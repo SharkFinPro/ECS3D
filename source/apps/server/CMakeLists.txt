@@ -49,6 +49,9 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
 # Copy nethost.dll next to the executable so it can boot the CLR (the C# transport + ScriptBridge).
 ecs3d_deploy_clr_runtime(${PROJECT_NAME})
 
+# UTF-8 process code page (Windows), so a non-Latin --project path survives argv.
+ecs3d_add_utf8_manifest(${PROJECT_NAME})
+
 # The sample project is generated in code (DefaultProject) rather than shipped as a file, so there's no
 # project to deploy next to the executable. Its models/textures (defaultAssets) DO need to ship next to
 # the executable, though: the renderer (editor/client, which share this bin) resolves the project's

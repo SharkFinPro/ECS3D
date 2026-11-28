@@ -50,6 +50,9 @@ endif()
 # Copy nethost.dll next to the executable so it can boot the CLR (the C# transport).
 ecs3d_deploy_clr_runtime(${PROJECT_NAME})
 
+# UTF-8 process code page (Windows), so a non-Latin --project path survives argv.
+ecs3d_add_utf8_manifest(${PROJECT_NAME})
+
 # Window, taskbar and Explorer icon (Windows); override with -DECS3D_EDITOR_ICON=<file.ico>.
 ecs3d_add_app_icon(${PROJECT_NAME} "${ECS3D_EDITOR_ICON}")
 

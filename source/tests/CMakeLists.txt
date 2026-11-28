@@ -311,6 +311,7 @@ add_executable(${PROJECT_NAME}
   ProjectLoadTrackerTest.cpp
   ProjectOriginTest.cpp
   ProjectPathsTest.cpp
+  NonLatinProjectPathTest.cpp
   SceneLightingCheck.h
   TemplateValidation.h
   TemplateValidationTest.cpp
@@ -572,6 +573,9 @@ target_compile_options(${PROJECT_NAME} PRIVATE
 # PresetsTest and AgentDocsTest read CMakePresets.json and the agent docs from the repo root, which is
 # CMAKE_SOURCE_DIR since this directory is only added when ECS3D is top-level.
 target_compile_definitions(${PROJECT_NAME} PRIVATE ECS3D_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+
+# Same UTF-8 code page as the apps (the helper is defined by apps/CMakeLists.txt, which is added first).
+ecs3d_add_utf8_manifest(${PROJECT_NAME})
 
 include(GoogleTest)
 

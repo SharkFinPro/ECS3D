@@ -25,10 +25,8 @@
 
 #if defined(_WIN32)
 namespace {
-  // The arguments can carry a file system path (the spawned server's log file), so the command line is
-  // converted through the ANSI code page rather than widened byte by byte: that alone would mangle a
-  // user name the code page spells with more than one byte. A name the code page cannot represent at
-  // all is already lost before this, when the path is narrowed to build the argument string.
+  // The arguments carry UTF-8: the spawned server's --project and --log-file paths come from path::string(),
+  // which is UTF-8 under the apps' manifest. Widening byte by byte would mangle any multi-byte character.
   std::wstring widen(const std::string& text)
   {
     if (text.empty())
@@ -36,7 +34,7 @@ namespace {
       return {};
     }
 
-    const int length = MultiByteToWideChar(CP_ACP, 0, text.data(), static_cast<int>(text.size()),
+    const int length = MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()),
                                            nullptr, 0);
     if (length <= 0)
     {
@@ -45,7 +43,7 @@ namespace {
 
     std::wstring wide;
     wide.resize(static_cast<size_t>(length));
-    MultiByteToWideChar(CP_ACP, 0, text.data(), static_cast<int>(text.size()), wide.data(), length);
+    MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), wide.data(), length);
 
     return wide;
   }
