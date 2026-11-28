@@ -144,6 +144,40 @@ TEST(TerrainWholeTerrain, AnEmptyTerrainOrOneTheViewFilledItselfIsWhole)
   EXPECT_FALSE(view.store.holdsWholeTerrain(firstLoad));
 }
 
+TEST(TerrainWholeTerrain, ATerrainFilledThroughTheStoreIsWholeEvenIfCarvedBeforeAnythingQueries)
+{
+  const auto fill = [](const bool throughStore) {
+    auto created = std::make_unique<View>();
+    terrain::TerrainVolume::ChunkMap chunks;
+    for (int x = 0; x < 3; ++x)
+    {
+      chunks[{ x, 0, 0 }] = terrain::TerrainChunk::uniform(-10, 1);
+    }
+
+    if (throughStore)
+    {
+      EXPECT_TRUE(created->store.restoreChunks(terrainId, chunks));
+    }
+    else
+    {
+      created->store.find(terrainId)->restoreChunks(chunks);
+    }
+
+    created->store.find(terrainId)->setChunk({ 0, 0, 0 }, nullptr);
+    return created;
+  };
+
+  const auto viaStore = fill(true);
+  EXPECT_TRUE(viaStore->whole());
+  EXPECT_FALSE(terrain::firstIncompleteTerrain(viaStore->store).has_value());
+
+  // Control: the direct fill never latched, so the carve leaves it incomplete.
+  const auto direct = fill(false);
+  EXPECT_FALSE(direct->whole());
+
+  EXPECT_FALSE(viaStore->store.restoreChunks(firstLoad, {}));
+}
+
 TEST(TerrainWholeTerrain, ACompletionLogLineAppearsOnceAndCarvingDoesNotRearmIt)
 {
   View view;

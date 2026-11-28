@@ -336,12 +336,32 @@ TEST(TerrainAssetUndo, ADeleteOfATerrainThatArrivedWholeAndWasThenCarvedIsStillR
   World world;
   world.create(false);
   const auto removeOp = replication::buildRemoveAsset(terrainId);
-  ASSERT_TRUE(edits::commandForRemoveAsset(removeOp, world.editor.assets, world.editor.scenes, &world.editor.store)
-                .has_value());
+  ASSERT_TRUE(world.editor.store.restoreChunks(terrainId, world.editor.store.find(terrainId)->snapshotChunks()));
 
   // The brush prediction erases a chunk through the volume; the description's chunkCount stays.
   world.editor.store.find(terrainId)->setChunk({ 0, 0, 0 }, nullptr);
   ASSERT_LT(world.editor.store.find(terrainId)->chunks().size(), world.editor.store.description(terrainId)->chunkCount);
   EXPECT_TRUE(edits::commandForRemoveAsset(removeOp, world.editor.assets, world.editor.scenes, &world.editor.store)
+                .has_value());
+}
+
+TEST(TerrainAssetUndo, ARestoredTerrainThatIsCarvedBeforeAnythingQueriesItIsStillWholeAndItsDeleteIsRecorded)
+{
+  World world;
+  world.create();
+  world.remove();
+
+  const auto undone = world.undo();
+  ASSERT_TRUE(undone.ok());
+  ASSERT_TRUE(undone.terrainRestore.has_value());
+  ASSERT_NE(edits::applyTerrainRestore(world.editor.assets, world.editor.scenes, world.editor.components,
+                                       world.editor.store, *undone.terrainRestore),
+            nullptr);
+
+  world.editor.store.find(terrainId)->setChunk({ 0, 0, 0 }, nullptr);
+  ASSERT_LT(world.editor.store.find(terrainId)->chunks().size(), world.editor.store.description(terrainId)->chunkCount);
+  EXPECT_TRUE(world.editor.store.holdsWholeTerrain(terrainId));
+  EXPECT_TRUE(edits::commandForRemoveAsset(replication::buildRemoveAsset(terrainId), world.editor.assets,
+                                           world.editor.scenes, &world.editor.store)
                 .has_value());
 }

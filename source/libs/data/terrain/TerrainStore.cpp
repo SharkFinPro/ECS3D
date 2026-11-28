@@ -297,6 +297,20 @@ namespace terrain
     return true;
   }
 
+  bool TerrainStore::restoreChunks(const uuids::uuid& uuid, TerrainVolume::ChunkMap chunks)
+  {
+    const auto it = m_terrains.find(uuid);
+    if (it == m_terrains.end())
+    {
+      return false;
+    }
+
+    it->second.volume->restoreChunks(std::move(chunks));
+    it->second.noteWhole();
+
+    return true;
+  }
+
   uint32_t TerrainStore::stampAllChunks(const uuids::uuid& uuid)
   {
     const uint32_t stamp = nextRevision(uuid);

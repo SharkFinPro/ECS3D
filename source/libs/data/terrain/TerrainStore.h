@@ -106,6 +106,11 @@ namespace terrain
     bool setChunk(const uuids::uuid& uuid, ChunkCoord coord, std::shared_ptr<const TerrainChunk> chunk,
                   uint32_t revision);
 
+    // Fills the held volume as TerrainVolume::restoreChunks does (it throws for a coordinate beyond maxChunkCoord),
+    // sets no revisions and latches holdsWholeTerrain when the fill reaches the description's chunkCount. False for an
+    // unknown uuid.
+    bool restoreChunks(const uuids::uuid& uuid, TerrainVolume::ChunkMap chunks);
+
     // Gives every chunk the terrain's volume holds one fresh revision from nextRevision and returns it; 0 for an
     // unknown uuid or an exhausted counter (nothing is stamped then). The server calls it after loading terrain files so every loaded chunk has a revision above a
     // view's 0.
@@ -132,8 +137,8 @@ namespace terrain
       // Survives a volume replacement so a revision handed out afterward is above every earlier one.
       uint32_t counter = 0;
       std::optional<uint32_t> expected;
-      // The current volume has held description.chunkCount chunks at some point. Mutable because the query records
-      // it: a volume filled directly through TerrainVolume and then carved is remembered if anything asked between.
+      // The current volume has held description.chunkCount chunks at some point. The store's mutators record it. Mutable
+      // because the query records it too, for a volume a caller fills directly through TerrainVolume.
       mutable bool whole = false;
 
       void noteWhole() const;
