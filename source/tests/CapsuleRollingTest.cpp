@@ -209,6 +209,9 @@ TEST(CapsuleRolling, ALyingCapsuleSpinningAboutTheNormalGrindsToExactRest)
     EXPECT_LT(grinding.spinSpeed(), frictionless.spinSpeed());
 
     grinding.run(270);
+    frictionless.run(270);
+    // Damping alone only shrinks the spin, so it never reaches the exact rest the grinding does.
+    EXPECT_GT(frictionless.spinSpeed(), 0.0f);
     EXPECT_EQ(grinding.spinSpeed(), 0.0f);
   }
 }

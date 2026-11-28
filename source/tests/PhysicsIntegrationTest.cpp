@@ -489,6 +489,6 @@ TEST(PhysicsIntegration, ATickAtTheServerStepScalesSpinByTheReferenceDamping)
 {
   const float kept = spinKept(PhysicsSystem::referenceStep, 1);
 
-  EXPECT_NEAR(kept, PhysicsSystem::referenceDamping, 1e-6f);
+  EXPECT_EQ(kept, 90.0f * PhysicsSystem::referenceDamping / 90.0f);
   EXPECT_LT(kept, 1.0f);
 }

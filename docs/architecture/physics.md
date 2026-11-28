@@ -29,7 +29,8 @@ contacts handed to the solver), `ContactSolver` (the response) and the narrow ph
   queued.
 - Spin below `PhysicsSystem::restAngularSpeed` does not turn a body, and every tick scales the angular velocity by
   `pow(referenceDamping, dt / referenceStep)`: 0.99 per server tick (`PhysicsSystem::referenceStep`, 1/50 s), so spin
-  decays at the same rate per second at any tick length. Nothing damps linear velocity, so a body in flight keeps its horizontal speed.
+  decays at the same rate per second at any tick length. Nothing damps linear velocity, so a body in flight keeps
+  its horizontal speed.
 - Whether a body is falling, and the normal of what it rests on (`RigidBody::getSupportNormal`), are what the
   previous tick's solve recorded: integration hands each tick's record on to the next and clears it. The support
   normal is the flattest upward contact normal that carried load, world up when there was none.

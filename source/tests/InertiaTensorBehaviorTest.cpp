@@ -134,8 +134,9 @@ TEST(InertiaTensorBehavior, ASolidSphereRollsDownASlopeAtItsOwnAccelerationNotTh
   const float acceleration = (ball.speed() - before) / 4.0f;
 
   EXPECT_GT(acceleration, 0.9f * resisted);
-  // A ball that lost its rolling resistance would reach about 0.97 of the unresisted rate over this window.
-  EXPECT_LT(acceleration, 0.95f * unresisted);
+  // A ball that lost its rolling resistance would reach about 0.95 of the unresisted rate over this window, this
+  // one about 0.48.
+  EXPECT_LT(acceleration, 0.75f * unresisted);
 }
 
 TEST(InertiaTensorBehavior, AnOffCenterPushSpinsASphereFiveThirdsAsFastAsTheBoxOfItsScale)
