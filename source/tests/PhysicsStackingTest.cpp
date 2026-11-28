@@ -140,8 +140,8 @@ TEST(PhysicsIntegration, ABoxTurningInPlaceOnItsFaceIsStoppedByFriction)
   // grinding on the ground can stop the box; it used to spin down by the angular damping alone.
   EXPECT_LT(glm::length(spinAfterTurningInPlace(0.5f)), 1.0f);
 
-  // Positive control: frictionless, it is still turning most of a circle a second.
-  EXPECT_GT(spinAfterTurningInPlace(0.0f).y, 200.0f);
+  // Positive control: frictionless, it is still turning over a quarter of a circle a second.
+  EXPECT_GT(spinAfterTurningInPlace(0.0f).y, 100.0f);
 }
 
 TEST(PhysicsIntegration, ABallRollingAlongTheGroundComesToRest)

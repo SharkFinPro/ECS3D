@@ -35,6 +35,13 @@ public:
   // per meter.
   static constexpr float unitsPerMeter = worldUnitsPerMeter;
 
+  // The server's fixed tick. Angular damping is defined per this step and scaled to any other dt, so spin decays
+  // at the same rate per second whatever the tick length.
+  static constexpr float referenceStep = 1.0f / 50.0f;
+
+  // The share of angular velocity kept after one referenceStep.
+  static constexpr float referenceDamping = 0.99f;
+
   // Degrees per second. Spin a resting body still carries relative to its support below this is dropped,
   // and any spin below it is too slow to turn a body at all.
   static constexpr float restAngularSpeed = 0.01f;

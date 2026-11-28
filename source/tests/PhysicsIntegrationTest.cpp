@@ -450,3 +450,45 @@ TEST(PhysicsIntegration, UnpackingABodyFloorsAMassOfZeroOrLess)
   // Positive control: an ordinary mass unpacks as given.
   EXPECT_FLOAT_EQ(massAfterUnpacking(12.5f), 12.5f);
 }
+
+namespace {
+  // The share of its spin a free body keeps after the given number of ticks of the given length.
+  float spinKept(const float tickLength, const int ticks)
+  {
+    const auto scene = makeScene();
+    const auto object = addObject(scene, "Spinning", { 0, 0, 0 });
+    const auto body = addBody(object, false);
+    constexpr float startSpeed = 90.0f;
+    body->setAngularVelocity({ 0, startSpeed, 0 });
+
+    for (int tick = 0; tick < ticks; ++tick)
+    {
+      PhysicsSystem::fixedUpdate(*scene.objectManager, tickLength);
+    }
+
+    return glm::length(body->getAngularVelocity()) / startSpeed;
+  }
+}
+
+TEST(PhysicsIntegration, SpinDecaysByTheSameShareEachSecondWhateverTheTickLength)
+{
+  const float retention = std::pow(PhysicsSystem::referenceDamping, 1.0f / PhysicsSystem::referenceStep);
+
+  const float coarse = spinKept(0.1f, 10);
+  const float fine = spinKept(PhysicsSystem::referenceStep, 50);
+
+  EXPECT_NEAR(coarse, retention, retention * 1e-3f);
+  EXPECT_NEAR(fine, retention, retention * 1e-3f);
+  EXPECT_NEAR(coarse, fine, fine * 1e-3f);
+  // Positive control: the spin did decay, so the matches above are not a body that never lost any.
+  EXPECT_LT(fine, 0.7f);
+  EXPECT_GT(fine, 0.5f);
+}
+
+TEST(PhysicsIntegration, ATickAtTheServerStepScalesSpinByTheReferenceDamping)
+{
+  const float kept = spinKept(PhysicsSystem::referenceStep, 1);
+
+  EXPECT_NEAR(kept, PhysicsSystem::referenceDamping, 1e-6f);
+  EXPECT_LT(kept, 1.0f);
+}

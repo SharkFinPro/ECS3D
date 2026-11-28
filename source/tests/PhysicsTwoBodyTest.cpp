@@ -229,8 +229,9 @@ TEST(PhysicsIntegration, ARotationTakesTheTimestepWhereAMoveDoesNot)
   expectNear("position", transformOf(object)->getPosition(), { 1, 0, 0 });
   expectNear("rotation", transformOf(object)->getRotation(), { 0, 10.0f * dt, 0 });
 
-  // And the spin is damped a percent per tick afterwards, so a body left alone stops turning.
-  expectNear("angular velocity", body->getAngularVelocity(), { 0, 9.9f, 0 });
+  // And the spin is damped afterwards, a percent per server tick, so a body left alone stops turning. A tick of
+  // dt is five of them.
+  expectNear("angular velocity", body->getAngularVelocity(), { 0, 10.0f * std::pow(0.99f, 5.0f), 0 });
 }
 
 TEST(PhysicsIntegration, SpinTurnsABodyAboutTheWorldAxisEvenWhenItIsAlreadyTurned)
@@ -296,5 +297,5 @@ TEST(PhysicsIntegration, ASpinTooSlowToSeeIsKeptButDoesNotRewriteTheRotation)
   EXPECT_EQ(transformOf(object)->getRotation().z, rotation.z);
 
   // Still there for a torque to build on, so a slow start to tipping is not lost - just damped as usual.
-  expectNear("angular velocity", body->getAngularVelocity(), { 0, 0.005f * 0.99f, 0 });
+  expectNear("angular velocity", body->getAngularVelocity(), { 0, 0.005f * std::pow(0.99f, 5.0f), 0 });
 }

@@ -161,7 +161,7 @@ void PhysicsSystem::integrate(RigidBody& body, Transform& transform, const float
 
   if (angularSpeed > 0.0f)
   {
-    constexpr float damping = 0.99f;
+    const float damping = std::pow(referenceDamping, dt / referenceStep);
     body.setAngularVelocity(angularVelocity * damping);
   }
 }

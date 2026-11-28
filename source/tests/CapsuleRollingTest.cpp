@@ -202,12 +202,14 @@ TEST(CapsuleRolling, ALyingCapsuleSpinningAboutTheNormalGrindsToExactRest)
     Config.friction = 0.0f;
     Roller frictionless(Config);
 
-    grinding.run(300);
-    frictionless.run(300);
-
-    EXPECT_EQ(grinding.spinSpeed(), 0.0f);
     // Positive control: only the damping slows it without friction, so the stop is the grinding.
+    grinding.run(30);
+    frictionless.run(30);
     EXPECT_GT(frictionless.spinSpeed(), 1.0f);
+    EXPECT_LT(grinding.spinSpeed(), frictionless.spinSpeed());
+
+    grinding.run(270);
+    EXPECT_EQ(grinding.spinSpeed(), 0.0f);
   }
 }
 
