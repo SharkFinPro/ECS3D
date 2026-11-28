@@ -6,7 +6,6 @@
 #include <Protocol.h>
 #include <LogEntry.h>
 #include <cstdint>
-#include <map>
 #include <memory>
 #include <optional>
 #include <set>
@@ -52,8 +51,8 @@ namespace terrain
     // Applies a terrainChunks message into the store and invalidates the bounds of the Terrain components bound to
     // that terrain. Hash-only entries the store could not satisfy come back as outcome.request for the caller to send
     // to the server. The log lines are for the caller to write: a refused message, an unknown terrain, that request
-    // and a terrain that now holds as many chunks as its description's chunkCount, once until it falls below that
-    // count again.
+    // and a terrain that now holds the whole terrain (TerrainStore::holdsWholeTerrain), once until a replaced volume
+    // is partial again.
     //
     // hold names chunks the view is predicting: their entries are skipped and never requested (applyTerrainChunks).
     ViewApplyOutcome apply(TerrainStore& store, const SceneManager& scenes, const net::Message& message,
@@ -63,18 +62,11 @@ namespace terrain
     ViewApplyOutcome apply(TerrainStore& store, const SceneManager& scenes, const TerrainChunksPayload& payload,
                            const ChunkHold* hold = nullptr);
 
-    // Whether this view has held the whole terrain (its description's chunkCount chunks) at least once in its current
-    // volume, recording it when the volume holds that many now. Chunks carved to air afterward do not undo it, since
-    // the count a snapshot carries is not refreshed by edits; a new load, reset() or a replaced volume (the terrain
-    // streams again) does.
-    [[nodiscard]] bool hasWholeTerrain(const TerrainStore& store, const uuids::uuid& terrain);
-
   private:
     void forgetCompletionIfIncomplete(const TerrainStore& store, const uuids::uuid& terrain);
 
     std::optional<uuids::uuid> m_loadId;
     std::set<uuids::uuid> m_completed;
-    std::map<uuids::uuid, std::weak_ptr<const TerrainVolume>> m_whole;
   };
 }
 

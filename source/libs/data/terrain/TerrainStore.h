@@ -33,8 +33,8 @@ namespace terrain
     uuids::uuid uuid;
     float voxelSize = 2.5f;
     std::vector<TerrainMaterial> palette;
-    // The chunk count a snapshot carries so a receiver knows when it holds the whole terrain; the store does not
-    // derive it.
+    // The chunk count a snapshot carries; the store does not derive it. A view's copy goes stale between snapshots
+    // when a sculpt erases chunks, so completeness is TerrainStore::holdsWholeTerrain, not a comparison with this.
     uint32_t chunkCount = 0;
 
     bool operator==(const TerrainDescription&) const = default;
@@ -71,11 +71,18 @@ namespace terrain
 
     // Replaces the description of a held terrain. The volume is kept while the voxel size is unchanged; a new voxel
     // size means different data, so it gets a fresh empty volume. False, with no change, for an invalid description
-    // or an unknown uuid.
+    // or an unknown uuid. A changed chunkCount re-evaluates holdsWholeTerrain against what the volume holds now; the
+    // same count keeps it.
     bool applyDescription(const TerrainDescription& description);
 
     // Gives every held terrain a fresh empty volume of its description's voxel size and keeps the descriptions.
     void resetVolumes();
+
+    // Whether the terrain's current volume has held at least its description's chunkCount chunks, and so is fully
+    // arrived. Chunks a sculpt erases afterward do not undo it, since chunkCount is not refreshed by edits; a
+    // replaced volume (adopt, a new voxel size, resetVolumes) does. False for an unknown uuid; a chunkCount of 0 is
+    // whole.
+    [[nodiscard]] bool holdsWholeTerrain(const uuids::uuid& uuid) const;
 
     // Sorted, so callers that pack or log get a deterministic order.
     [[nodiscard]] std::vector<uuids::uuid> terrains() const;
@@ -98,6 +105,11 @@ namespace terrain
     // coordinate beyond maxChunkCoord.
     bool setChunk(const uuids::uuid& uuid, ChunkCoord coord, std::shared_ptr<const TerrainChunk> chunk,
                   uint32_t revision);
+
+    // Fills the held volume as TerrainVolume::restoreChunks does (it throws for a coordinate beyond maxChunkCoord),
+    // sets no revisions and latches holdsWholeTerrain when the fill reaches the description's chunkCount. False for an
+    // unknown uuid.
+    bool restoreChunks(const uuids::uuid& uuid, TerrainVolume::ChunkMap chunks);
 
     // Gives every chunk the terrain's volume holds one fresh revision from nextRevision and returns it; 0 for an
     // unknown uuid or an exhausted counter (nothing is stamped then). The server calls it after loading terrain files so every loaded chunk has a revision above a
@@ -125,6 +137,11 @@ namespace terrain
       // Survives a volume replacement so a revision handed out afterward is above every earlier one.
       uint32_t counter = 0;
       std::optional<uint32_t> expected;
+      // The current volume has held description.chunkCount chunks at some point. The store's mutators record it. Mutable
+      // because the query records it too, for a volume a caller fills directly through TerrainVolume.
+      mutable bool whole = false;
+
+      void noteWhole() const;
     };
 
     std::unordered_map<uuids::uuid, Entry> m_terrains;
@@ -141,11 +158,12 @@ namespace terrain
     uint32_t expected = 0;
   };
 
-  // The first terrain (in uuid order) whose volume holds fewer chunks than its description's chunk count.
+  // The first terrain (in uuid order) that has not held its description's chunk count in its current volume, so a
+  // genuinely partial join or upload; a terrain that arrived whole and was then carved is not reported.
   [[nodiscard]] std::optional<IncompleteTerrain> firstIncompleteTerrain(const TerrainStore& store);
 
-  // The view side of the same gate: the first terrain (in uuid order) whose volume holds fewer chunks than its
-  // description's chunk count, as "Play waits for terrain <uuid>: N of M chunk(s) received"; nullopt when none does.
+  // The view side of the same gate: the first terrain (in uuid order) that has not held its description's chunk
+  // count, as "Play waits for terrain <uuid>: N of M chunk(s) received"; nullopt when none does.
   [[nodiscard]] std::optional<std::string> incompleteTerrainReason(const TerrainStore& store);
 }
 

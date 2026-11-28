@@ -19,8 +19,10 @@ namespace edits {
 struct TerrainPaletteStep {
   // The palette the terrain holds once the step applies.
   std::vector<terrain::TerrainMaterial> palette;
-  // Redo only: the remap the server applies in place of the chunks, built for the palette hashing to fromPaletteHash.
+  // Redo only: the remap the server applies in place of the chunks.
   std::optional<terrain::MaterialRemap> remap;
+  // The palette the step is made from (paletteHash): the remap is built for it, and the undo's palette replacement
+  // is refused unless the server still holds it.
   uint64_t fromPaletteHash = 0;
 };
 

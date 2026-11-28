@@ -8,6 +8,7 @@
 #include <objects/components/collisions/Terrain.h>
 #include <terrain/TerrainBinding.h>
 #include <terrain/TerrainBrush.h>
+#include <terrain/TerrainPalette.h>
 #include <terrain/TerrainRaycast.h>
 #include <terrain/TerrainStore.h>
 #include <terrain/TerrainVolume.h>
@@ -440,7 +441,8 @@ void EditorApp::driveTerrainBrush(const uuids::uuid& terrainUuid, const std::sha
   try
   {
     advanced = m_terrainBrush.advance(
-      terrainUuid, volume, m_serverEditable, pointer, hit,
+      terrainUuid, volume, terrain::paletteHash(paletteOf(*m_terrainStore, terrainUuid)), m_serverEditable, pointer,
+      hit,
       [this, tool, terrainUuid] {
         const uint8_t material =
           clampMaterial(m_terrainTool.activeMaterial(),
@@ -508,7 +510,7 @@ void EditorApp::updateTerrainMode(const gizmo::View& view, const bool sceneHover
     const editorTerrainSettings::BrushSettings settings =
       editorTerrainSettings::readBrush(*m_settings, toolIndex(m_terrainTool.tool()));
     hit = raycastCursor(frame, *target.volume, m_terrainBrush, view, m_terrainTool.tool() == TerrainTool::subtract,
-                        effectiveBrushRadius(settings.radius, *target.volume));
+                        m_terrainBrush.cursorRadius(settings.radius, *target.volume));
   }
 
   const TerrainPointer pointer = makeTerrainPointer(pressed, wasPressed, sceneHovered, m_viewCameraObject.has_value(),
@@ -522,6 +524,6 @@ void EditorApp::updateTerrainMode(const gizmo::View& view, const bool sceneHover
 
   const size_t tool = toolIndex(m_terrainTool.tool());
   const editorTerrainSettings::BrushSettings brush = editorTerrainSettings::readBrush(*m_settings, tool);
-  drawBrushRing(*rendering->getRenderer3D(), frame, *hit, effectiveBrushRadius(brush.radius, *target.volume),
+  drawBrushRing(*rendering->getRenderer3D(), frame, *hit, m_terrainBrush.cursorRadius(brush.radius, *target.volume),
                 toolColors[tool]);
 }

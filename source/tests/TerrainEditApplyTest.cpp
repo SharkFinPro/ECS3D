@@ -6,6 +6,7 @@
 #include "terrain/TerrainEditApply.h"
 #include "terrain/TerrainGenerators.h"
 #include "terrain/TerrainOps.h"
+#include "terrain/TerrainPalette.h"
 #include "terrain/TerrainStore.h"
 #include "terrain/TerrainTypes.h"
 #include "terrain/TerrainVolume.h"
@@ -131,6 +132,7 @@ namespace {
     edit.terrain = id;
     edit.kind = terrain::TerrainEditKind::brush;
     edit.brush = op;
+    edit.paletteHash = terrain::paletteHash({});
     return edit;
   }
 

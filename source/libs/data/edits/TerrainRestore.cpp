@@ -45,13 +45,10 @@ std::shared_ptr<const terrain::TerrainVolume> applyTerrainRestore(
     return nullptr;
   }
 
-  const auto volume = store.find(restore.description.uuid);
-  if (!volume)
+  if (!store.restoreChunks(restore.description.uuid, restore.chunks))
   {
     return nullptr;
   }
-
-  volume->restoreChunks(restore.chunks);
 
   auto upload = std::make_shared<terrain::TerrainVolume>(restore.description.voxelSize);
   upload->restoreChunks(restore.chunks);

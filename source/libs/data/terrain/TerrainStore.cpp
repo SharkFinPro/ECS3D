@@ -112,6 +112,16 @@ namespace terrain
     });
   }
 
+  void TerrainStore::Entry::noteWhole() const
+  {
+    // An empty terrain is trivially whole but must not latch: the count a later snapshot raises it to still has to
+    // arrive.
+    if (volume && description.chunkCount > 0 && volume->chunks().size() >= description.chunkCount)
+    {
+      whole = true;
+    }
+  }
+
   std::shared_ptr<TerrainVolume> TerrainStore::create(const TerrainDescription& description)
   {
     if (!isValidDescription(description) || m_terrains.contains(description.uuid))
@@ -120,7 +130,8 @@ namespace terrain
     }
 
     auto volume = std::make_shared<TerrainVolume>(description.voxelSize);
-    m_terrains.emplace(description.uuid, Entry{ .description = description, .volume = volume });
+    const auto it = m_terrains.emplace(description.uuid, Entry{ .description = description, .volume = volume }).first;
+    it->second.noteWhole();
 
     return volume;
   }
@@ -151,6 +162,8 @@ namespace terrain
     entry.volume = std::move(volume);
     entry.revisions.clear();
     entry.expected.reset();
+    entry.whole = false;
+    entry.noteWhole();
 
     return true;
   }
@@ -173,9 +186,16 @@ namespace terrain
     {
       entry.volume = std::make_shared<TerrainVolume>(description.voxelSize);
       entry.revisions.clear();
+      entry.whole = false;
+    }
+
+    if (entry.description.chunkCount != description.chunkCount)
+    {
+      entry.whole = false;
     }
 
     entry.description = description;
+    entry.noteWhole();
 
     return true;
   }
@@ -186,7 +206,22 @@ namespace terrain
     {
       entry.volume = std::make_shared<TerrainVolume>(entry.description.voxelSize);
       entry.revisions.clear();
+      entry.whole = false;
     }
+  }
+
+  bool TerrainStore::holdsWholeTerrain(const uuids::uuid& uuid) const
+  {
+    const auto it = m_terrains.find(uuid);
+    if (it == m_terrains.end())
+    {
+      return false;
+    }
+
+    const Entry& entry = it->second;
+    entry.noteWhole();
+
+    return entry.whole || entry.volume->chunks().size() >= entry.description.chunkCount;
   }
 
   std::vector<uuids::uuid> TerrainStore::terrains() const
@@ -257,6 +292,21 @@ namespace terrain
     entry.volume->setChunk(coord, std::move(chunk));
     entry.counter = std::max(entry.counter, revision);
     entry.revisions[coord] = revision;
+    entry.noteWhole();
+
+    return true;
+  }
+
+  bool TerrainStore::restoreChunks(const uuids::uuid& uuid, TerrainVolume::ChunkMap chunks)
+  {
+    const auto it = m_terrains.find(uuid);
+    if (it == m_terrains.end())
+    {
+      return false;
+    }
+
+    it->second.volume->restoreChunks(std::move(chunks));
+    it->second.noteWhole();
 
     return true;
   }
@@ -323,7 +373,7 @@ namespace terrain
       const auto volume = store.find(uuid);
       const size_t held = volume ? volume->chunks().size() : 0;
 
-      if (description && held < description->chunkCount)
+      if (description && !store.holdsWholeTerrain(uuid))
       {
         return IncompleteTerrain{ uuid, held, description->chunkCount };
       }

@@ -1,6 +1,7 @@
 #include "TerrainAddition.h"
 #include "assets/AssetRegistry.h"
 #include <nlohmann/json.hpp>
+#include <cstdio>
 #include <string>
 #include <utility>
 #include <vector>
@@ -104,6 +105,61 @@ namespace terrain
       { "path", terrainAssetPath(description.uuid) },
       { "body", body.dump() }
     };
+  }
+
+  Json paletteReplacementAssetJson(const TerrainDescription& replaced, const uint64_t fromPaletteHash)
+  {
+    auto asset = addTerrainAssetJson(replaced);
+
+    auto body = Json::parse(asset["body"].get<std::string>());
+    char digits[17];
+    std::snprintf(digits, sizeof(digits), "%016llx", static_cast<unsigned long long>(fromPaletteHash));
+    body["fromPaletteHash"] = std::string(digits);
+    asset["body"] = body.dump();
+
+    return asset;
+  }
+
+  std::optional<uint64_t> addedTerrainFromPaletteHash(const Json& asset)
+  {
+    if (!hasAddedTerrainBody(asset))
+    {
+      return std::nullopt;
+    }
+
+    const Json body = Json::parse(asset.value("body", std::string{}), nullptr, false);
+    if (!body.is_object() || !body.contains("fromPaletteHash") || !body["fromPaletteHash"].is_string())
+    {
+      return std::nullopt;
+    }
+
+    const auto& text = body["fromPaletteHash"].get_ref<const std::string&>();
+    if (text.size() != 16)
+    {
+      return std::nullopt;
+    }
+
+    uint64_t hash = 0;
+    for (const char digit : text)
+    {
+      uint64_t value = 0;
+      if (digit >= '0' && digit <= '9')
+      {
+        value = static_cast<uint64_t>(digit - '0');
+      }
+      else if (digit >= 'a' && digit <= 'f')
+      {
+        value = static_cast<uint64_t>(digit - 'a' + 10);
+      }
+      else
+      {
+        return std::nullopt;
+      }
+
+      hash = (hash << 4) | value;
+    }
+
+    return hash;
   }
 
   bool hasAddedTerrainBody(const Json& asset)

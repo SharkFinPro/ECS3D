@@ -195,6 +195,7 @@ namespace terrain
         {
           const auto brush = unpackBrushOp(reader);
           payload.brush = brush.value_or(BrushOp{});
+          payload.paletteHash = reader.read<uint64_t>();
           return brush.has_value();
         }
         case TerrainEditKind::redistance:
@@ -213,10 +214,12 @@ namespace terrain
     }
   }
 
-  net::Message packBrushEdit(const uuids::uuid& terrain, const uint64_t strokeId, const BrushOp& op)
+  net::Message packBrushEdit(const uuids::uuid& terrain, const uint64_t strokeId, const BrushOp& op,
+                             const uint64_t paletteHash)
   {
-    net::Message message = startEdit(terrain, strokeId, TerrainEditKind::brush, brushBytes);
+    net::Message message = startEdit(terrain, strokeId, TerrainEditKind::brush, brushBytes + sizeof(uint64_t));
     pack(message, op);
+    message.write(paletteHash);
     return message;
   }
 

@@ -82,7 +82,8 @@ std::vector<net::Message> packTerrainStep(const TerrainSetChunks& payload, const
   }
 
   auto messages = packSetChunksEdits(payload, strokeId);
-  messages.push_back(replication::packAddAsset(terrain::addTerrainAssetJson(*described)));
+  messages.push_back(replication::packAddAsset(
+    terrain::paletteReplacementAssetJson(*described, payload.palette->fromPaletteHash)));
   return messages;
 }
 

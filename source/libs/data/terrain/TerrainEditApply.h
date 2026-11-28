@@ -36,7 +36,9 @@ namespace terrain
   // name each coordinate once, as unpackTerrainEdit guarantees; a null or air chunk means air whatever its material. A
   // remapMaterials edit touches every held chunk (and sets back the samples of its restore, if any), so it is not
   // bounded by maxEditChunks; it is refused with paletteChanged unless the held palette hashes to its paletteHash, and
-  // its chunks and palette apply together.
+  // its chunks and palette apply together. A brush that writes a material (writesMaterial) is refused the same way,
+  // before any chunk is read, when the held palette does not hash to the paletteHash it was stamped with; subtract and
+  // smooth never are.
   [[nodiscard]] TerrainEditResult applyTerrainEdit(TerrainStore& store, const TerrainEditPayload& edit);
 
   // The repair for a remapMaterials edit refused with paletteChanged, whose sender already predicted it: the chunks the
@@ -46,6 +48,13 @@ namespace terrain
   // ordinary repair.
   // Empty, stamping nothing, for another kind, an unknown terrain, an invalid remap or an exhausted counter.
   [[nodiscard]] std::vector<ChunkCoord> restampRefusedRemap(TerrainStore& store, const TerrainEditPayload& edit);
+
+  // The repair for a brush refused with paletteChanged: the chunks the volume holds inside the brush's dirty box, in
+  // z, y, x order, each given one fresh revision. A refusal consumes no revision, so a full answer under the chunk's
+  // old revision would be dropped as stale by the view that predicted the brush. The caller leaves sending to the
+  // sender's release request. Empty, stamping nothing, for another kind, an unknown terrain, a brush with an empty
+  // dirty box or an exhausted counter.
+  [[nodiscard]] std::vector<ChunkCoord> restampRefusedBrush(TerrainStore& store, const TerrainEditPayload& edit);
 
   // Lower-case phrase for a log line, e.g. "the operation is too large".
   [[nodiscard]] std::string_view refusalText(TerrainEditRefusal refusal);

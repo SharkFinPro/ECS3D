@@ -8,6 +8,7 @@
 #include "terrain/TerrainEditEcho.h"
 #include "terrain/TerrainGenerators.h"
 #include "terrain/TerrainOps.h"
+#include "terrain/TerrainPalette.h"
 #include "terrain/TerrainReplication.h"
 #include "terrain/TerrainStore.h"
 #include "terrain/TerrainTypes.h"
@@ -148,7 +149,8 @@ namespace {
 
     std::optional<terrain::TerrainEditResult> serverBrush(const terrain::BrushOp& op, const int32_t connId)
     {
-      return serverEdit(terrain::packBrushEdit(terrainId, 1, op), connId);
+      const uint64_t hash = terrain::paletteHash(server.store.description(terrainId)->palette);
+      return serverEdit(terrain::packBrushEdit(terrainId, 1, op, hash), connId);
     }
 
     // The request branch of ServerApp::handleTerrainUpload.
@@ -401,7 +403,7 @@ TEST(TerrainEditFlow, MalformedAndRefusedEditsLeaveEveryStoreUnchanged)
   const auto serverBefore = flow.server.volume->snapshotChunks();
   const uint32_t counterBefore = flow.server.store.nextRevision(terrainId);
 
-  const auto good = terrain::packBrushEdit(terrainId, 1, bigBrushA);
+  const auto good = terrain::packBrushEdit(terrainId, 1, bigBrushA, 0);
   const auto goodBytes = good.bytes();
   const net::Message truncated(net::MessageType::terrainEdit, std::span<const uint8_t>(goodBytes).first(10));
 
@@ -414,7 +416,7 @@ TEST(TerrainEditFlow, MalformedAndRefusedEditsLeaveEveryStoreUnchanged)
   EXPECT_TRUE(tooBig->changed.empty());
 
   const auto unknown = flow.serverEdit(terrain::packBrushEdit(uuids::uuid::from_string(
-    "22222222-2222-2222-2222-222222222222").value(), 1, bigBrushA), connA);
+    "22222222-2222-2222-2222-222222222222").value(), 1, bigBrushA, 0), connA);
   ASSERT_TRUE(unknown.has_value());
   EXPECT_EQ(unknown->refusal, terrain::TerrainEditRefusal::unknownTerrain);
 

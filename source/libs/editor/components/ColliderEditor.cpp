@@ -399,7 +399,9 @@ namespace {
 
         const terrain::TerrainDescription* description = terrainStore
           ? terrainStore->description(terrain->getTerrainUUID()) : nullptr;
-        const std::string chunksText = terrain::terrainChunksText(held, description ? description->chunkCount : 0);
+        const bool arrived = terrainStore && terrainStore->holdsWholeTerrain(terrain->getTerrainUUID());
+        const std::string chunksText = terrain::terrainChunksText(
+          held, description && !arrived ? description->chunkCount : 0);
         gc::rowLabel("Chunks");
         ImGui::TextUnformatted(chunksText.c_str());
 

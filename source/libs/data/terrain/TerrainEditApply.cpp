@@ -183,6 +183,16 @@ namespace terrain
       return refused(TerrainEditRefusal::unknownTerrain);
     }
 
+    if (edit.kind == TerrainEditKind::brush && writesMaterial(edit.brush.kind))
+    {
+      const TerrainDescription* held = store.description(edit.terrain);
+
+      if (!held || paletteHash(held->palette) != edit.paletteHash)
+      {
+        return refused(TerrainEditRefusal::paletteChanged);
+      }
+    }
+
     Plan plan = edit.kind == TerrainEditKind::remapMaterials ? planRemap(store, *volume, edit)
                                                              : planEdit(*volume, edit);
 
@@ -243,6 +253,43 @@ namespace terrain
       if (store.setChunk(edit.terrain, entry.first, volume->chunk(entry.first), revision))
       {
         coords.push_back(entry.first);
+      }
+    }
+
+    return coords;
+  }
+
+  std::vector<ChunkCoord> restampRefusedBrush(TerrainStore& store, const TerrainEditPayload& edit)
+  {
+    const auto volume = store.find(edit.terrain);
+    if (!volume || edit.kind != TerrainEditKind::brush)
+    {
+      return {};
+    }
+
+    std::vector<ChunkCoord> held;
+    for (const ChunkCoord coord : chunksTouched(dirtyBox(*volume, edit.brush)))
+    {
+      if (volume->chunk(coord))
+      {
+        held.push_back(coord);
+      }
+    }
+
+    const uint32_t revision = held.empty() ? 0 : store.nextRevision(edit.terrain);
+    std::vector<ChunkCoord> coords;
+
+    if (revision == 0)
+    {
+      return coords;
+    }
+
+    coords.reserve(held.size());
+    for (const ChunkCoord coord : held)
+    {
+      if (store.setChunk(edit.terrain, coord, volume->chunk(coord), revision))
+      {
+        coords.push_back(coord);
       }
     }
 

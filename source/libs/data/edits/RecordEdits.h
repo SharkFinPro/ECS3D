@@ -57,7 +57,7 @@ namespace edits {
 // A scene record carries the whole scene (SceneAsset::serialize()) as its body, so undo re-adds it with its
 // objects and scripts; nullopt when the SceneManager has no scene under the uuid. A terrain record carries its
 // description and chunks from the store, so undo re-adds them. It is not recorded without a store that holds the
-// terrain, or while the store's volume holds fewer chunks than the description's chunkCount (the terrain has not fully
+// terrain, or while the store's volume has not yet held the description's chunkCount chunks (the terrain has not fully
 // arrived, and an undo would bring back a partial one); that refusal is logged at info.
 [[nodiscard]] std::optional<EditCommand> commandForRemoveAsset(const nlohmann::json& op,
                                                                const AssetRegistry& view,

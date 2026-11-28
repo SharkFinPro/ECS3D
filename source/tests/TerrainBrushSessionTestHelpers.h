@@ -9,6 +9,7 @@
 #include <terrain/TerrainEdit.h>
 #include <terrain/TerrainEditApply.h>
 #include <terrain/TerrainGenerators.h>
+#include <terrain/TerrainPalette.h>
 #include <terrain/TerrainRaycast.h>
 #include <terrain/TerrainStore.h>
 #include <terrain/TerrainTypes.h>
@@ -28,6 +29,9 @@ namespace brushSessionTest
   inline constexpr float voxel = 2.5f;
 
   inline const auto terrainId = uuids::uuid::from_string("11111111-1111-1111-1111-111111111111").value();
+
+  // The hash of the empty palette the test terrains hold.
+  inline const uint64_t emptyHash = terrain::paletteHash({});
 
   inline terrain::RayHit hitAt(const glm::vec3 point)
   {
@@ -107,7 +111,8 @@ namespace brushSessionTest
   {
     const float pressHeight = op.kind == terrain::BrushOp::Kind::flatten ? 14.0f : 10.0f;
 
-    ASSERT_TRUE(session.begin(terrainId, env.volume, op, hitAt({ 40.0f, pressHeight, 40.0f }), recorder.sender()));
+    ASSERT_TRUE(session.begin(terrainId, env.volume, emptyHash, op, hitAt({ 40.0f, pressHeight, 40.0f }),
+                              recorder.sender()));
     session.moveTo(hitAt({ 60.0f, 10.0f, 40.0f }), recorder.sender());
     session.moveTo(hitAt({ 60.0f, 10.0f, 70.0f }), recorder.sender());
   }
@@ -166,7 +171,7 @@ namespace brushSessionTest
 
     TerrainBrushSession::Advance frame(const TerrainPointer& pointer, const std::optional<terrain::RayHit>& hit)
     {
-      return session.advance(terrainId, env.volume, editable, pointer, hit,
+      return session.advance(terrainId, env.volume, emptyHash, editable, pointer, hit,
                              [this] {
                                ++templateCalls;
                                return templateOp(terrain::BrushOp::Kind::add);

@@ -65,8 +65,9 @@ packs the expected count for a terrain still awaiting its upload, so views know 
 sets each uploaded chunk with the server's own revision (the entry's is ignored), `requeue` sends the chunks on to
 every connection, including the uploader, and the expectation clears when the terrain holds the expected count
 (`Terrain <uuid> uploaded: N chunk(s)`). Play (`SceneControlOp::start`) is refused while any expectation is pending
-(`pendingUploadReason`), and the editor refuses Play itself while a terrain holds fewer chunks than its description
-says (`incompleteTerrainReason`) or while the snapshot of its own project load has not come back
+(`pendingUploadReason`), and the editor refuses Play itself while a terrain has not yet held the chunk count its description
+says (`incompleteTerrainReason`; `TerrainStore::holdsWholeTerrain` latches once the volume reaches it, so a sculpt that
+erases chunks afterward does not reopen the gate) or while the snapshot of its own project load has not come back
 (`ProjectLoadTracker::awaitingOwnLoad`; until then its store still holds the files it read), so a refused Play never
 queues a history swap. A load the server refuses never returns that snapshot, so Play waits until the project is
 opened again. While an upload is pending the server does not log stream finishes, since each uploaded batch revives
@@ -100,9 +101,13 @@ reports the description, and Play is refused until the upload completes.
 A palette edit is the same `addAsset` over a uuid the registry holds as a Terrain record and the store holds, the rule
 a prefab body replacement follows. `applyAddAssetWithTerrain` then replaces only the palette of the held description
 (`maxPaletteSize`, 16, the renderer's limit) and keeps the registry record, the voxel size, the chunk count and the
-volume; a body with another voxel size or an invalid palette is refused with nothing changed. It sets no upload
-expectation and leaves `*created` unset, and the server re-snapshots as for any addAsset, so every client receives the
-new palette. Only an editor connection may send it, like every asset mutation. `data/terrain/TerrainPalette.h` holds the
+volume; a body with another voxel size or an invalid palette is refused with nothing changed. The body also carries
+`fromPaletteHash`, the `paletteHash` of the palette the edit was made from as 16 lower-case hex digits
+(`paletteReplacementAssetJson`, read back with `addedTerrainFromPaletteHash`), and the apply refuses a replacement
+whose hash is missing or differs from the held palette, again with nothing changed; creating a terrain needs none. It
+sets no upload expectation and leaves `*created` unset, and the server re-snapshots after every addAsset, refused or
+not, so a refused sender receives the server's palette and every client receives an accepted one. Only an editor
+connection may send it, like every asset mutation. `data/terrain/TerrainPalette.h` holds the
 pure palette edits and `materialsInUse`; removing a material is refused while it or any later one is painted, since the
 later entries shift down.
 
@@ -110,7 +115,15 @@ Edits flow the other way as typed commands (`editComponent`, `sceneEdit`, `scene
 `renameAsset`, `removeAsset`, `terrainEdit`, and the editor's `terrainChunks` upload) that only a connection
 authorized as `Role::editor` on an `--edit` server may send. A `terrainEdit` message
 (`data/terrain/TerrainEdit.{h,cpp}`) carries the terrain uuid, a stroke id and one operation: a brush, a redistance
-box, a set of whole chunks or a material remap. A remap (`packRemapEdit`) carries a 256-byte table
+box, a set of whole chunks or a material remap. A brush also carries, after the operation, the `terrain::paletteHash`
+of the palette the stroke's material was chosen from, which the editor takes at the press and stamps on every brush of
+the stroke. The server refuses an add, flatten or paint (`writesMaterial`) with `paletteChanged` before reading any
+chunk when the held palette hashes to another value; subtract and smooth write no material and ignore the hash. A
+refused brush is not re-snapshotted, since a stroke sends many, and the server logs the refusal once per stroke. It
+gives every chunk the volume holds inside the brush's dirty box one fresh revision (`terrain::restampRefusedBrush`) and
+sends nothing: a refusal consumes no revision, so the answer to the stroke's release request would otherwise carry the
+revision the sender's view already holds and be dropped as stale, leaving the predicted brush in place. With the restamp
+that request repairs the sender's prediction. A remap (`packRemapEdit`) carries a 256-byte table
 (`terrain::MaterialRemap`, `data/terrain/TerrainMaterialRemap.h`) giving each old material index its new one, the
 `terrain::paletteHash` of the palette it was built for and the new palette; `unpackTerrainEdit` refuses a table that
 moves the reserved index or maps anything onto it, the identity without a restore (it can change nothing) and a
@@ -139,7 +152,8 @@ at most `maxTerrainChunksEntries` distinct valid coordinates whose chunks decode
 depend on the volume belong to the apply step. `applyTerrainEdit` (`data/terrain/TerrainEditApply`) bounds the
 operation against the volume, applies it through `TerrainStore::setChunk` with one fresh revision for every changed
 chunk, consumes no revision for an edit that changes nothing, and changes nothing when it refuses (unknown terrain,
-invalid operation, too large, revisions exhausted).
+invalid operation, too large, revisions exhausted, and `paletteChanged` for a remap or a material-writing brush whose
+palette hash is stale).
 `ServerApp::handleTerrainEdit` runs it between ticks, as the message arrives. A malformed edit logs
 `Refused a malformed terrain edit (N bytes) from connection C` and a refused one logs
 `Refused a terrain edit for terrain <uuid> from connection C: <reason>`; neither changes the store, and a good edit

@@ -22,6 +22,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 #include <uuid.h>
 
@@ -131,6 +132,8 @@ private:
   // A failing echo flush logs at most once per period; the count is of the failures since that line.
   std::chrono::steady_clock::time_point m_lastTerrainEchoFailureLog;
   size_t m_terrainEchoFailures = 0;
+  // A stale-palette brush refusal is logged once per stroke.
+  std::optional<std::pair<int32_t, uint64_t>> m_lastPaletteRefusalStroke;
 
   std::chrono::steady_clock::time_point m_previousTime;
   const float m_fixedUpdateDt = 1.0f / 50.0f;
