@@ -12,6 +12,7 @@
 #include "WireTypes.h"
 #include "edits/AssetWireType.h"
 #include "terrain/TerrainAddition.h"
+#include "terrain/TerrainPalette.h"
 #include "terrain/TerrainStore.h"
 #include "Log.h"
 #include <Protocol.h>
@@ -1795,6 +1796,14 @@ bool applyAddAssetWithTerrain(AssetRegistry& assetRegistry,
     if (description->voxelSize != held->voxelSize)
     {
       Log::warn(LogCategory::assets, "Ignored a terrain palette replacement: it changes the voxel size.");
+      return false;
+    }
+
+    // The server re-snapshots after every addAsset, so a sender refused here receives the server's palette.
+    const auto base = terrain::addedTerrainFromPaletteHash(asset);
+    if (!base || *base != terrain::paletteHash(held->palette))
+    {
+      Log::warn(LogCategory::assets, "Ignored a terrain palette replacement: it was made from another palette.");
       return false;
     }
 

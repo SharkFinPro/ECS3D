@@ -6,6 +6,7 @@
 #include "TerrainPaletteEditor.h"
 #include "TestScene.h"
 #include "Replication.h"
+#include "assets/AssetRegistry.h"
 #include "edits/EditHistory.h"
 #include "edits/RecordTerrainEdits.h"
 #include "edits/TerrainSetChunks.h"
@@ -86,6 +87,7 @@ namespace remapFlowFixtures
   {
     fixtures::Scene scene;
     SceneManager scenes;
+    AssetRegistry assets;
     Node server;
     Node a;
     Node b;
@@ -96,6 +98,7 @@ namespace remapFlowFixtures
     RemapFlow()
     {
       server.volume = server.store.create({ .uuid = terrainId, .voxelSize = 2.5f, .palette = namedPalette(4) });
+      assets.registerAsset({ .uuid = terrainId, .type = AssetType::Terrain, .path = terrainAssetPath(terrainId) });
 
       // Flat ground of material 1 with buried chunks of materials 2 and 3, so a removal shifts painted indices.
       terrain::ChunkEdits edits = terrain::fillFlat(*server.volume, { 64, 64 }, 10.0f, 20.0f, 1);
@@ -141,19 +144,18 @@ namespace remapFlowFixtures
       }
     }
 
-    // ServerApp::handleTerrainEdit (with resyncTerrainView) and handleAddAsset (a palette replacement), each flushing
-    // the echo before its snapshot.
+    // ServerApp::handleTerrainEdit (with resyncTerrainView) and handleAddAsset (a palette replacement through the real
+    // apply, refused as paletteChanged), each flushing the echo before its snapshot.
     terrain::TerrainEditRefusal send(const int32_t connId, const net::Message& message)
     {
       if (message.getType() == net::MessageType::addAsset)
       {
-        const auto parsed = terrain::parseAddedTerrain(replication::unpackAddAsset(message));
-        auto description = *server.store.description(terrainId);
-        description.palette = parsed ? parsed->palette : description.palette;
-        EXPECT_TRUE(parsed.has_value() && server.store.applyDescription(description));
+        const bool applied = replication::applyAddAssetWithTerrain(assets, scenes, scene.componentRegistry,
+                                                                   server.store, replication::unpackAddAsset(message),
+                                                                   false);
         deliver();
         snapshot();
-        return terrain::TerrainEditRefusal::none;
+        return applied ? terrain::TerrainEditRefusal::none : terrain::TerrainEditRefusal::paletteChanged;
       }
 
       const auto edit = terrain::unpackTerrainEdit(message);

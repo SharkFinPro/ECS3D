@@ -7,6 +7,7 @@
 #include "edits/RecordTerrainEdits.h"
 #include "edits/TerrainRestore.h"
 #include "terrain/TerrainAddition.h"
+#include "terrain/TerrainPalette.h"
 #include "terrain/TerrainStore.h"
 
 #include <Protocol.h>
@@ -30,8 +31,9 @@ namespace {
     }
 
     auto description = *world.editor.store.description(terrainId);
+    const auto fromHash = terrain::paletteHash(description.palette);
     description.palette = std::move(palette);
-    const auto asset = terrain::addTerrainAssetJson(description);
+    const auto asset = terrain::paletteReplacementAssetJson(description, fromHash);
 
     EXPECT_TRUE(replication::applyAddAssetWithTerrain(world.editor.assets, world.editor.scenes,
                                                       world.editor.components, world.editor.store, asset, false));

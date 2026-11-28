@@ -101,9 +101,13 @@ reports the description, and Play is refused until the upload completes.
 A palette edit is the same `addAsset` over a uuid the registry holds as a Terrain record and the store holds, the rule
 a prefab body replacement follows. `applyAddAssetWithTerrain` then replaces only the palette of the held description
 (`maxPaletteSize`, 16, the renderer's limit) and keeps the registry record, the voxel size, the chunk count and the
-volume; a body with another voxel size or an invalid palette is refused with nothing changed. It sets no upload
-expectation and leaves `*created` unset, and the server re-snapshots as for any addAsset, so every client receives the
-new palette. Only an editor connection may send it, like every asset mutation. `data/terrain/TerrainPalette.h` holds the
+volume; a body with another voxel size or an invalid palette is refused with nothing changed. The body also carries
+`fromPaletteHash`, the `paletteHash` of the palette the edit was made from as 16 lower-case hex digits
+(`paletteReplacementAssetJson`, read back with `addedTerrainFromPaletteHash`), and the apply refuses a replacement
+whose hash is missing or differs from the held palette, again with nothing changed; creating a terrain needs none. It
+sets no upload expectation and leaves `*created` unset, and the server re-snapshots after every addAsset, refused or
+not, so a refused sender receives the server's palette and every client receives an accepted one. Only an editor
+connection may send it, like every asset mutation. `data/terrain/TerrainPalette.h` holds the
 pure palette edits and `materialsInUse`; removing a material is refused while it or any later one is painted, since the
 later entries shift down.
 
