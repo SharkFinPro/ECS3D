@@ -152,6 +152,7 @@ void SettingsStore::scheduleWrite()
   m_writeDue = m_now() + m_writeDelay;
 }
 
+// An unreadable file is moved aside like load() does, so content from a newer build is never lost silently.
 void SettingsStore::mergeFromDisk()
 {
   std::ifstream in(m_file);
@@ -165,13 +166,21 @@ void SettingsStore::mergeFromDisk()
   {
     in >> onDisk;
   }
-  catch (const nlohmann::json::exception&)
+  catch (const nlohmann::json::exception& e)
   {
+    Log::warn(LogCategory::editor, "Settings file '" + m_file.string() + "' is not valid JSON ("
+      + e.what() + "); replacing it with this process's values.");
+    in.close();
+    setAside();
     return;
   }
 
   if (!onDisk.is_object())
   {
+    Log::warn(LogCategory::editor, "Settings file '" + m_file.string()
+      + "' is not a JSON object; replacing it with this process's values.");
+    in.close();
+    setAside();
     return;
   }
 

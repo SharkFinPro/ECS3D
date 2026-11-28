@@ -627,17 +627,29 @@ TEST_F(SettingsStoreTest, AKeyIsWrittenOnlyOnceAfterItsWriteSucceeds)
   EXPECT_EQ(readFile().at("count"), 9);
 }
 
-TEST_F(SettingsStoreTest, AnUnparseableFileAtWriteTimeIsReplacedWithTheInMemoryValues)
+TEST_F(SettingsStoreTest, AnUnparseableFileAtWriteTimeIsMovedAsideAndReplaced)
 {
   SettingsStore store(m_file);
   store.set("count", 4);
 
   writeFile("{ torn");
 
+  const auto sink = addRingBuffer();
+
   store.flush();
 
   EXPECT_EQ(readFile().at("count"), 4);
-  EXPECT_FALSE(std::filesystem::exists(m_file.string() + ".bad"));
+
+  auto spoiled = m_file;
+  spoiled += ".bad";
+  ASSERT_TRUE(std::filesystem::exists(spoiled));
+
+  std::ifstream in(spoiled);
+  std::string contents;
+  std::getline(in, contents);
+  EXPECT_EQ(contents, "{ torn");
+
+  EXPECT_TRUE(logged(*sink, LogLevel::warn, "is not valid JSON"));
 }
 
 TEST_F(SettingsStoreTest, FlushesOnDestruction)

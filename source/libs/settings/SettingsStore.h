@@ -20,7 +20,11 @@
 //
 // Several processes may share one file. A write re-reads the file and overlays only the keys this process
 // set or cleared since it last loaded or wrote, so keys another process changed survive and are adopted;
-// for a key both changed, the later writer wins.
+// for a key both changed, the later writer wins. The read-merge-write is not atomic across processes, so
+// writes landing within a few milliseconds of each other can still lose a key. A key's value is replaced whole,
+// so an object or array another process changed is not merged member by member. The merged disk state is adopted
+// even if moving the file into place then fails; the changed keys are kept for the retry. A file that is
+// unreadable at write time is moved aside to <name>.bad, as at load, and replaced.
 //
 // Not thread safe: it belongs to the app loop that calls update().
 class SettingsStore {
