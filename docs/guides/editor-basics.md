@@ -11,7 +11,7 @@ not allow edits, and the editing controls are disabled.
 
 The "Objects" panel is the hierarchy: every object in the current scene, as a tree.
 
-- Create a root object with the Create New Object button at the top.
+- Create a root object with the New Object button at the top.
 - A row shows a plus button (add a child) and a minus button (delete the object) while it is selected or under the
   mouse, so names get the full width of a narrow panel the rest of the time.
 - Right-click a row for Add Child, Duplicate, Save as Prefab and Delete.
@@ -131,7 +131,7 @@ view; the small triangle in a panel's top-left corner brings the tab bar back an
 - The play, pause and stop icon buttons. Play also resumes a paused scene. Buttons that do not apply are
   grayed out.
 - A readout of the scene name and its state: Stopped, Running or Paused. When the row is short of room the
-  name is left out; hover the state to see it.
+  name is left out; hover the state to see it. The View combo is as wide as its longest fixed entry.
 - The View combo chooses what the viewport looks through: Editor Camera, or any object in the scene that has
   a Camera component. A player's camera is labeled with its Player Controller slot. If the chosen object goes
   away, the view falls back to the Editor Camera.

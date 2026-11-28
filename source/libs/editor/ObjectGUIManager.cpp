@@ -351,7 +351,7 @@ void ObjectGUIManager::displayGui(const ObjectManager* objectManager)
   }
 
   ImGui::BeginDisabled(!m_editable || objectManager == nullptr);
-  if (gc::accentButton("Create New Object", gc::SecIcon::plus))
+  if (gc::accentButton("New Object", gc::SecIcon::plus))
   {
     const auto created = newObjectUUID();
     m_sceneEditCallback(replication::buildAddObject("Object", nullptr, &created));
@@ -601,6 +601,11 @@ void ObjectGUIManager::displayObjectTree(const std::shared_ptr<Object>& object)
     const float nameMax = rmax.x - textX - buttonsWidth - nameEndMargin;
     const std::string shown = gc::ellipsize(object->getName().c_str(), nameMax);
     dl->AddText(ImVec2(textX, cy - ImGui::GetTextLineHeight() * 0.5f), theme::u32(theme::t1), shown.c_str());
+
+    if (shown != object->getName() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenOverlappedByItem))
+    {
+      ImGui::SetTooltip("%s", object->getName().c_str());
+    }
   }
 
   // Drag this node onto another to reparent it (drop on empty space in the window reparents to root).

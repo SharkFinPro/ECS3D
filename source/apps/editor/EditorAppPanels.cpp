@@ -381,7 +381,9 @@ void EditorApp::displayCameraSelector()
   ImGui::TextColored(theme::t2, "%s", "View");
   ImGui::SameLine();
 
-  ImGui::SetNextItemWidth(140.0f);
+  const ImGuiStyle& style = ImGui::GetStyle();
+  ImGui::SetNextItemWidth(ImGui::CalcTextSize(freeFlyLabel).x + style.FramePadding.x * 2.0f +
+                          ImGui::GetFrameHeight());
   if (ImGui::BeginCombo("##ViewCamera", preview.c_str()))
   {
     if (ImGui::Selectable(freeFlyLabel, !m_viewCameraObject))

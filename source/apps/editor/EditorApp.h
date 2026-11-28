@@ -206,6 +206,7 @@ private:
   DockLayoutState m_dockLayout;
   TabBarHideGate m_sceneTabBarGate;
   TabBarHideGate m_toolbarTabBarGate;
+  TabBarHideGate m_inspectorNodeGate;
   int m_dockSettleFrames = 0;
   std::array<float, 3> m_dockFloorKey{};
   float m_sceneStatusFloor = 0.0f;

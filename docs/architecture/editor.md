@@ -299,9 +299,9 @@ bottom panel floors are re-applied whenever the viewport size or content scale c
 (height) of the window, so two side floors leave the central node at least 68% of the width; where a floor is larger than
 the fit, the floor wins. The change takes effect one frame after the resize.
 
-The default layout is sized by the headless `DefaultDockLayout.h`. Objects take 175 and Inspector 222 unscaled
+The default layout is sized by the headless `DefaultDockLayout.h`. Objects take 160 and Inspector 237 unscaled
 pixels, times the content scale, and together at most 31% of the width. The bottom dock takes 220 unscaled pixels
-and at most 18% of the height. The panel floors (the same constants the app applies) are 175 (Objects), 285
+and at most 18% of the height. The panel floors (the same constants the app applies) are 160 (Objects), 285
 (Inspector, Scene Scripts) and 150 (Assets) unscaled pixels, capped at 16% of the width for side panels and 17% of
 the height for bottom panels. At 1600x900 and scale 1.25 the scene view keeps about 69% of the width and of the
 height (menu bar included), which `DefaultDockLayoutTest` holds to at least 68% for every common window size and
@@ -310,7 +310,7 @@ of the width, and 60% of the height in a roomy window (at least 50% under 700 un
 with the Scene Status toolbar on one row. A toolbar that wraps onto more rows takes more.
 
 The scene view and the Scene Status toolbar are single windows, so `EditorApp::hideDockTabBars` gives their dock
-nodes `ImGuiDockNodeFlags_HiddenTabBar` once per node (`TabBarHideGate`); the corner triangle still drags the window
+nodes `ImGuiDockNodeFlags_HiddenTabBar` once per node (`TabBarHideGate`), and the Inspector's node loses its close button so its two tabs fit; the corner triangle still drags the window
 out and brings the tab bar back. The toolbar's height floor therefore has no title bar in it. The engine begins the
 scene view window inside `render()` with the global style, so `EditorApp` zeroes `WindowPadding` for that call only
 and the scene image fills its dock node.

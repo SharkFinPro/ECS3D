@@ -23,5 +23,13 @@ void EditorApp::hideDockTabBars(const DockTreeSides& tree)
 
   hideTabBar(m_sceneTabBarGate, sceneWindow != nullptr ? sceneWindow->DockNode : nullptr);
 
+  const ImGuiWindow* inspectorWindow = ImGui::FindWindowByName("Inspector");
+  ImGuiDockNode* inspectorNode = inspectorWindow != nullptr ? inspectorWindow->DockNode : nullptr;
+
+  if (inspectorNode != nullptr && m_inspectorNodeGate.shouldHide(reinterpret_cast<std::uintptr_t>(inspectorNode)))
+  {
+    inspectorNode->SetLocalFlags(inspectorNode->LocalFlags | ImGuiDockNodeFlags_NoCloseButton);
+  }
+
   hideTabBar(m_toolbarTabBarGate, tree.contentSized.empty() ? nullptr : tree.contentSized.front());
 }
