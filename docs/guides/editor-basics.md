@@ -5,7 +5,8 @@ assumes the editor is built and running. The editor starts its own edit server, 
 a command sent to that server, which owns the scene.
 
 If the menu bar shows a "READ-ONLY (server not in edit mode)" badge, you are attached to a server that does
-not allow edits, and the editing controls are disabled.
+not allow edits, and the editing controls are disabled. A "Not connected to a server" badge means the editor
+found no server to connect to; the panels stay read-only.
 
 ## The Objects panel
 

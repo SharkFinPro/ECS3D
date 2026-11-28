@@ -137,7 +137,8 @@ TEST(EditorConnectionStateTest, TrackerReadOnlyServerThenLossIsALostConnection)
 TEST(EditorConnectionStateTest, EveryNonConnectedStateHasAUniqueBadgeAndNotice)
 {
   const EditorConnectionState states[] = {EditorConnectionState::readOnlyServer, EditorConnectionState::connectionLost,
-                                          EditorConnectionState::editTokenRejected};
+                                          EditorConnectionState::editTokenRejected,
+                                          EditorConnectionState::notConnected};
 
   for (const auto a : states)
   {
@@ -161,4 +162,35 @@ TEST(EditorConnectionStateTest, LogMessagesNameTheCause)
   EXPECT_NE(std::strstr(editorConnectionLogMessage(EditorConnectionState::connectionLost), "was lost"), nullptr);
   EXPECT_NE(editorConnectionLogMessage(EditorConnectionState::connected), nullptr);
   EXPECT_NE(editorConnectionLogMessage(EditorConnectionState::readOnlyServer), nullptr);
+}
+
+TEST(EditorConnectionStateTest, FailedInitialConnectReadsAsNotConnected)
+{
+  EditorConnectionTracker tracker;
+  tracker.onConnect();
+  ASSERT_EQ(editorConnectionBadge(tracker.state()), nullptr);
+
+  tracker.onConnectFailed();
+
+  EXPECT_EQ(tracker.state(), EditorConnectionState::notConnected);
+  ASSERT_NE(editorConnectionBadge(tracker.state()), nullptr);
+  EXPECT_STREQ(editorConnectionBadge(tracker.state()), "Not connected to a server");
+  EXPECT_NE(editorConnectionPanelNotice(tracker.state()), nullptr);
+  EXPECT_NE(std::strstr(editorConnectionLogMessage(tracker.state()), "Could not connect"), nullptr);
+  EXPECT_TRUE(tracker.isLost());
+}
+
+TEST(EditorConnectionStateTest, ReconnectAfterAFailedConnectClearsTheBadge)
+{
+  EditorConnectionTracker tracker;
+  tracker.onConnectFailed();
+  tracker.onEditStatus(true);
+  EXPECT_EQ(tracker.state(), EditorConnectionState::notConnected);
+
+  tracker.onConnect();
+  tracker.onServerMessage();
+  tracker.onEditStatus(true);
+
+  EXPECT_EQ(tracker.state(), EditorConnectionState::connected);
+  EXPECT_EQ(editorConnectionBadge(tracker.state()), nullptr);
 }
