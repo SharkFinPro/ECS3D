@@ -30,10 +30,8 @@ namespace {
   constexpr int rollTicks = 100;
   // Long enough to land and settle; a body left on this slope much longer creeps down it and drops through.
   constexpr int slopeTicks = 30;
-  // A resting hull still wanders about 1e-4 over a few seconds, within a limit cycle of about 4e-5 per 50 ticks, so
-  // the window is half a second: short enough that the wander cannot reach the 1e-4 drift bound, long enough to see
-  // a body that is still moving.
-  constexpr int settledWindow = 25;
+  // Four seconds at the server's tick: a body that creeps shows it, and the rest of the suite's drops have stopped.
+  constexpr int settledWindow = 200;
   constexpr float groundTop = 1.0f;
 
   // A regular octagonal prism of radius one, standing on its axis.
@@ -113,6 +111,47 @@ TEST(PhysicsGenericRestingShapes, TetrahedronSettlesOnAFaceAfterATiltedDrop)
   {
     SCOPED_TRACE(rotation.x);
     expectLyingOnAFace(dropAndMeasure(convexFixtures::tetrahedron(), { { 0, 5, 0 }, rotation }), 3);
+  }
+}
+
+// Guards against a regression: a resting tetrahedron once crept at the server's tick, and what holds it still now is
+// that its island sleeps, so the drift is measured over two windows far apart.
+TEST(PhysicsGenericRestingShapes, TetrahedronDoesNotCreepOverALongRest)
+{
+  constexpr int earlyStart = 400;
+  constexpr int lateStart = 1800;
+  for (const glm::vec3 rotation : { glm::vec3(20, 0, 10), glm::vec3(130, 0, 20), glm::vec3(60, 30, 170) })
+  {
+    SCOPED_TRACE(rotation.x);
+    Rig rig(Shape::hull, Shape::box, { { 0, 5, 0 }, rotation }, convexFixtures::tetrahedron());
+    const auto transform = transformOf(rig.body);
+
+    const auto drift = [&](const int from)
+    {
+      const glm::vec3 start = transform->getPosition();
+      for (int tick = from; tick < from + settledWindow; ++tick)
+      {
+        rig.step(dropTick);
+      }
+      return glm::length(transform->getPosition() - start);
+    };
+
+    for (int tick = 0; tick < earlyStart; ++tick)
+    {
+      rig.step(dropTick);
+    }
+    EXPECT_TRUE(rig.rigidBody->isAsleep());
+
+    const float early = drift(earlyStart);
+    for (int tick = earlyStart + settledWindow; tick < lateStart; ++tick)
+    {
+      rig.step(dropTick);
+    }
+    const float late = drift(lateStart);
+
+    EXPECT_LT(early, 1e-4f);
+    EXPECT_LT(late, 1e-4f);
+    EXPECT_LE(late, early + 1e-5f);
   }
 }
 
