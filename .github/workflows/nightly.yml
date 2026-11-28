@@ -1,0 +1,18 @@
+# The full matrix once a day on main: Release and Debug on every toolchain, the Linux sanitize rows and the
+# coverage report. Pull requests run only the Debug rows, so this is where the rest is caught.
+name: Nightly
+
+on:
+  schedule:
+    # 09:00 UTC is 01:00 Pacific standard time.
+    - cron: '0 9 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  full-suite:
+    uses: ./.github/workflows/cmake-multi-platform.yml
+    with:
+      full: true
