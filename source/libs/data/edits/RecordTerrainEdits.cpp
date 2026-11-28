@@ -120,8 +120,8 @@ std::optional<EditCommand> commandForTerrainPalette(const uuids::uuid& terrainUU
     return std::nullopt;
   }
 
-  const auto before = terrain::addTerrainAssetJson(*current);
-  const auto after = terrain::addTerrainAssetJson(replaced);
+  const auto before = terrain::paletteReplacementAssetJson(*current, terrain::paletteHash(replaced.palette));
+  const auto after = terrain::paletteReplacementAssetJson(replaced, terrain::paletteHash(current->palette));
   const std::string path = before.value("path", std::string{});
 
   return EditCommand::replaceAsset(terrainUUID, AssetType::Terrain, path, {}, before.value("body", std::string{}),

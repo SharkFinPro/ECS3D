@@ -152,10 +152,11 @@ as the one `remapMaterials` edit, and `edits::predictTerrainStep` applies either
 `TerrainUndoState`. A trim drops the whole entry, and `pinnedBytes` counts its chunks like any stroke's;
 `TerrainRemapUndoTest.cpp` walks both directions against a server.
 
-Limitations: only the remap itself carries the hash of its base palette. Plain palette edits (`replaceAsset`) and the
-undo of a removal or move (setChunks then a palette addAsset) are validated in the editor against its own view, so
-concurrent palette edits from two editors can race, and the last writer wins, until every palette operation carries a
-base-palette hash end to end.
+The remap itself, plain palette edits (`replaceAsset`) and the palette half of a removal or move undo (setChunks then a
+palette addAsset) each carry the hash of the palette they were made from, and the server refuses one whose hash is not
+its held palette (`TerrainPaletteStep::fromPaletteHash`, the `fromPaletteHash` field of a replacement body). Not
+covered: the undo's setChunks half restores its recorded chunks whatever the server holds, and brush operations carry
+no palette hash, so either can still land over a palette another editor changed.
 
 A stroke entry pins every chunk it touched, before and after, so the depth limit alone does not bound memory.
 `EditCommand::pinnedBytes()` sums `byteSize()` over those chunks (a terrain asset command counts the chunk map it
@@ -234,8 +235,9 @@ Validation is the asset kinds' (record absent or present), plus the store: a com
 compare the volume, because strokes recorded after it sit above it on the stack and are undone first.
 
 A palette edit is a `replaceAsset` of the terrain record: `commandForTerrainPalette` (`edits/RecordTerrainEdits.h`)
-holds the description body before and after (`addTerrainAssetJson`), and undo and redo send an `addAsset` carrying that
-body, which the server applies as a palette replacement ([replication.md](replication.md)). The registry record does not
+holds the description body before and after (`paletteReplacementAssetJson`), and undo and redo send an `addAsset`
+carrying that body, which the server applies as a palette replacement ([replication.md](replication.md)). The after
+body names the before palette's hash and the before body the after palette's, each being sent in one direction only. The registry record does not
 change on a palette edit, so validation compares the live palette in the `TerrainStore` passed to `undo`/`redo`: a null
 store or an unknown terrain is `targetMissing`, and a palette other than the command's after (undo) or before (redo)
 palette is `targetChanged`. The editor applies an undo or redo payload that is such a replacement of a terrain its store

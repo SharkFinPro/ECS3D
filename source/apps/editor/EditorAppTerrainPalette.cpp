@@ -2,6 +2,7 @@
 #include <assets/AssetRegistry.h>
 #include <objects/components/collisions/Terrain.h>
 #include <terrain/TerrainAddition.h>
+#include <terrain/TerrainPalette.h>
 #include <terrain/TerrainStore.h>
 #include <terrain/TerrainVolume.h>
 #include <edits/RecordTerrainEdits.h>
@@ -70,8 +71,9 @@ std::optional<std::string> EditorApp::applyTerrainPalette(const uuids::uuid& ter
   }
 
   auto description = *m_terrainStore->description(terrainUuid);
+  const uint64_t fromHash = terrain::paletteHash(description.palette);
   description.palette = std::move(palette);
-  const auto asset = terrain::addTerrainAssetJson(description);
+  const auto asset = terrain::paletteReplacementAssetJson(description, fromHash);
 
   if (!replication::applyAddAssetWithTerrain(*m_assetRegistry, *m_sceneManager, m_componentRegistry, *m_terrainStore,
                                              asset, false))

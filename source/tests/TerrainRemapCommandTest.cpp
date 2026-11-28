@@ -4,7 +4,9 @@
 #include "TerrainPaletteEditor.h"
 #include "TestScene.h"
 #include "edits/EditCommand.h"
+#include "Replication.h"
 #include "edits/TerrainSetChunks.h"
+#include "terrain/TerrainAddition.h"
 #include "terrain/TerrainChunk.h"
 #include "terrain/TerrainEdit.h"
 #include "terrain/TerrainMaterialRemap.h"
@@ -15,6 +17,7 @@
 #include <Protocol.h>
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -127,6 +130,7 @@ TEST(TerrainRemapCommand, UndoCarriesTheBeforePaletteAndRedoTheRemapForIt)
   ASSERT_TRUE(undo.palette.has_value());
   EXPECT_EQ(undo.palette->palette, paletteOf(2));
   EXPECT_FALSE(undo.palette->remap.has_value());
+  EXPECT_EQ(undo.palette->fromPaletteHash, terrain::paletteHash(paletteOf(2, "n")));
   ASSERT_EQ(undo.chunks.size(), 1u);
   EXPECT_EQ(undo.chunks[0].chunk, recorded.before);
 
@@ -149,6 +153,8 @@ TEST(TerrainRemapCommand, AnUndoStepPacksTheChunksThenThePaletteAndARedoStepPack
   ASSERT_EQ(undoMessages.size(), 2u);
   EXPECT_EQ(undoMessages[0].getType(), net::MessageType::terrainEdit);
   EXPECT_EQ(undoMessages[1].getType(), net::MessageType::addAsset);
+  EXPECT_EQ(terrain::addedTerrainFromPaletteHash(replication::unpackAddAsset(undoMessages[1])),
+            std::optional(terrain::paletteHash(paletteOf(2, "n"))));
 
   const auto redoMessages = edits::packTerrainStep(recorded.command.buildRedoTerrainChunks(), recorded.store);
   ASSERT_EQ(redoMessages.size(), 1u);

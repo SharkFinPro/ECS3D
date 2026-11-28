@@ -15,6 +15,14 @@ namespace terrain
   // (voxelSize, chunkCount, palette), since the wire carries no terrain-specific field.
   [[nodiscard]] nlohmann::json addTerrainAssetJson(const TerrainDescription& description);
 
+  // addTerrainAssetJson for a palette replacement of a held terrain. The body also names the palette the edit was made
+  // from (paletteHash) as 16 lower-case hex digits, since a JSON number above 2^53 does not survive every reader.
+  [[nodiscard]] nlohmann::json paletteReplacementAssetJson(const TerrainDescription& replaced,
+                                                          uint64_t fromPaletteHash);
+
+  // The palette hash a replacement body names. Empty when the body has no such field or it is not 16 hex digits.
+  [[nodiscard]] std::optional<uint64_t> addedTerrainFromPaletteHash(const nlohmann::json& asset);
+
   // True when an addAsset blob carries a description body, valid or not.
   [[nodiscard]] bool hasAddedTerrainBody(const nlohmann::json& asset);
 

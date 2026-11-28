@@ -254,7 +254,8 @@ TEST(TerrainPaletteReplacement, ABodyOverAHeldTerrainReplacesOnlyThePalette)
 
   std::optional<terrain::TerrainDescription> created;
   EXPECT_TRUE(replication::applyAddAssetWithTerrain(server.assets, server.scenes, server.components, server.store,
-                                                    terrain::addTerrainAssetJson(replaced), true, &created));
+                                                    terrain::paletteReplacementAssetJson(replaced, terrain::paletteHash(before.palette)),
+                                                    true, &created));
 
   EXPECT_FALSE(created.has_value());
   EXPECT_EQ(server.store.description(terrainId)->palette, paletteOf(2));
@@ -276,7 +277,7 @@ TEST(TerrainPaletteReplacement, AResentCreateBodyOverAHeldTerrainReplacesOnlyThe
 
   auto resent = *server.store.description(terrainId);
   resent.palette = paletteOf(2);
-  auto asset = terrain::addTerrainAssetJson(resent);
+  auto asset = terrain::paletteReplacementAssetJson(resent, terrain::paletteHash(server.store.description(terrainId)->palette));
   asset["displayName"] = "Again";
 
   std::optional<terrain::TerrainDescription> created;
@@ -325,21 +326,22 @@ TEST(TerrainPaletteReplacement, AChangedVoxelSizeOrAnInvalidPaletteIsRefusedWith
   pair.setPalette(paletteOf(1));
 
   const auto held = *server.store.description(terrainId);
+  const auto heldHash = terrain::paletteHash(held.palette);
 
   auto control = held;
   control.palette = paletteOf(3);
-  EXPECT_TRUE(applyReplacement(server, terrain::addTerrainAssetJson(control)));
+  EXPECT_TRUE(applyReplacement(server, terrain::paletteReplacementAssetJson(control, heldHash)));
   EXPECT_EQ(server.store.description(terrainId)->palette.size(), 3u);
   pair.setPalette(paletteOf(1));
 
   auto otherVoxels = held;
   otherVoxels.voxelSize = 2.0f;
   otherVoxels.palette = paletteOf(3);
-  EXPECT_FALSE(applyReplacement(server, terrain::addTerrainAssetJson(otherVoxels)));
+  EXPECT_FALSE(applyReplacement(server, terrain::paletteReplacementAssetJson(otherVoxels, heldHash)));
 
   auto oversized = held;
   oversized.palette = paletteOf(17);
-  EXPECT_FALSE(applyReplacement(server, terrain::addTerrainAssetJson(oversized)));
+  EXPECT_FALSE(applyReplacement(server, terrain::paletteReplacementAssetJson(oversized, heldHash)));
 
   EXPECT_EQ(*server.store.description(terrainId), held);
   EXPECT_EQ(server.store.find(terrainId)->chunks().size(), static_cast<size_t>(createdChunks));
@@ -399,7 +401,7 @@ TEST(TerrainPaletteCommand, UndoAndRedoCarryThePaletteThroughTheWireWhenTheEdito
 
   auto description = *world.editor.store.description(terrainId);
   description.palette = paletteOf(3);
-  const auto asset = terrain::addTerrainAssetJson(description);
+  const auto asset = terrain::paletteReplacementAssetJson(description, terrain::paletteHash(beforePalette));
   ASSERT_TRUE(applyReplacement(world.editor, asset));
   world.sendAddAsset(replication::packAddAsset(asset));
   EXPECT_EQ(pair.serverPalette(), paletteOf(3));
@@ -542,7 +544,7 @@ TEST(TerrainPaletteReplacement, AColorEditReplacesAndUndoRestoresThePreviousColo
 
   auto description = *world.editor.store.description(terrainId);
   description.palette = second;
-  const auto asset = terrain::addTerrainAssetJson(description);
+  const auto asset = terrain::paletteReplacementAssetJson(description, terrain::paletteHash(first));
   ASSERT_TRUE(applyReplacement(world.editor, asset));
   world.sendAddAsset(replication::packAddAsset(asset));
   EXPECT_EQ(pair.serverPalette()[0].color, glm::vec3(0.9f, 0.8f, 0.7f));
@@ -553,4 +555,140 @@ TEST(TerrainPaletteReplacement, AColorEditReplacesAndUndoRestoresThePreviousColo
   world.sendAddAsset(*undone.messagePayload);
   EXPECT_EQ(pair.serverPalette(), first);
   EXPECT_EQ(world.editor.store.description(terrainId)->palette, first);
+}
+
+TEST(TerrainPaletteBaseHash, TheBodyRoundTripsAHashWithTheTopBitSetAndRejectsMalformedFields)
+{
+  const uint64_t hash = 0x8000000000000001ull;
+  const auto asset = terrain::paletteReplacementAssetJson(descriptionWith(terrainId, paletteOf(2)), hash);
+
+  EXPECT_EQ(terrain::addedTerrainFromPaletteHash(asset), std::optional<uint64_t>(hash));
+  ASSERT_TRUE(terrain::parseAddedTerrain(asset).has_value());
+  EXPECT_EQ(terrain::parseAddedTerrain(asset)->palette, paletteOf(2));
+
+  const auto body = nlohmann::json::parse(asset["body"].get<std::string>());
+  EXPECT_EQ(body["fromPaletteHash"], "8000000000000001");
+
+  EXPECT_FALSE(terrain::addedTerrainFromPaletteHash(terrain::addTerrainAssetJson(descriptionWith(terrainId, {}))));
+
+  for (const nlohmann::json bad : { nlohmann::json("8000000000000"), nlohmann::json("800000000000000g"),
+                                    nlohmann::json("80000000000000010"), nlohmann::json("8000000000000001"
+                                                                                       "ABCDEF"),
+                                    nlohmann::json("800000000000000A"), nlohmann::json(12345) })
+  {
+    auto changed = asset;
+    auto changedBody = body;
+    changedBody["fromPaletteHash"] = bad;
+    changed["body"] = changedBody.dump();
+    EXPECT_FALSE(terrain::addedTerrainFromPaletteHash(changed)) << bad.dump();
+  }
+}
+
+TEST(TerrainPaletteBaseHash, AReplacementAppliesOnlyOverThePaletteItWasMadeFrom)
+{
+  Pair pair;
+  auto& server = pair.world.server;
+  pair.setPalette(paletteOf(1));
+
+  const auto held = *server.store.description(terrainId);
+  auto replaced = held;
+  replaced.palette = paletteOf(3);
+
+  EXPECT_FALSE(applyReplacement(server, terrain::paletteReplacementAssetJson(replaced, terrain::paletteHash(paletteOf(2)))));
+  EXPECT_FALSE(applyReplacement(server, terrain::addTerrainAssetJson(replaced)));
+  EXPECT_EQ(*server.store.description(terrainId), held);
+  EXPECT_NE(server.assets.getByUUIDOfType(terrainId, AssetType::Terrain), nullptr);
+
+  EXPECT_TRUE(applyReplacement(server, terrain::paletteReplacementAssetJson(replaced, terrain::paletteHash(held.palette))));
+  EXPECT_EQ(server.store.description(terrainId)->palette, paletteOf(3));
+}
+
+TEST(TerrainPaletteBaseHash, CreatingATerrainNeedsNoHash)
+{
+  Side side;
+  side.components = std::make_shared<ComponentRegistry>();
+  const auto otherId = uuids::uuid::from_string("dddddddd-dddd-4ddd-8ddd-dddddddddddd").value();
+
+  EXPECT_TRUE(applyReplacement(side, terrain::addTerrainAssetJson(descriptionWith(otherId, paletteOf(1))), true));
+  EXPECT_NE(side.store.find(otherId), nullptr);
+}
+
+TEST(TerrainPaletteBaseHash, TheSecondOfTwoEditsMadeFromOnePaletteIsRefusedUntilRebuiltFromTheServersPalette)
+{
+  Pair pair;
+  auto& server = pair.world.server;
+  pair.setPalette(paletteOf(1));
+
+  const auto base = *server.store.description(terrainId);
+  const auto baseHash = terrain::paletteHash(base.palette);
+
+  auto fromA = base;
+  fromA.palette = paletteOf(2);
+  auto fromB = base;
+  fromB.palette = paletteOf(3);
+
+  EXPECT_TRUE(applyReplacement(server, terrain::paletteReplacementAssetJson(fromA, baseHash)));
+  EXPECT_FALSE(applyReplacement(server, terrain::paletteReplacementAssetJson(fromB, baseHash)));
+  EXPECT_EQ(server.store.description(terrainId)->palette, paletteOf(2));
+
+  EXPECT_TRUE(applyReplacement(
+    server, terrain::paletteReplacementAssetJson(fromB, terrain::paletteHash(server.store.description(terrainId)->palette))));
+  EXPECT_EQ(server.store.description(terrainId)->palette, paletteOf(3));
+}
+
+TEST(TerrainPaletteBaseHash, TheRecordedCommandBodiesNameThePaletteTheyReplace)
+{
+  Pair pair;
+  auto& world = pair.world;
+  pair.setPalette(paletteOf(3));
+
+  const auto command = edits::commandForTerrainPalette(terrainId, world.editor.store, paletteOf(1));
+  ASSERT_TRUE(command.has_value());
+  world.history.record(*command);
+  pair.setPalette(paletteOf(1));
+
+  const auto undone = world.undo();
+  ASSERT_TRUE(undone.ok());
+  const auto undoAsset = replication::unpackAddAsset(*undone.messagePayload);
+  EXPECT_EQ(terrain::addedTerrainFromPaletteHash(undoAsset), std::optional(terrain::paletteHash(paletteOf(1))));
+  ASSERT_TRUE(applyReplacement(world.editor, undoAsset));
+
+  const auto redone = world.redo();
+  ASSERT_TRUE(redone.ok());
+  const auto redoAsset = replication::unpackAddAsset(*redone.messagePayload);
+  EXPECT_EQ(terrain::addedTerrainFromPaletteHash(redoAsset), std::optional(terrain::paletteHash(paletteOf(3))));
+}
+
+TEST(TerrainPaletteBaseHash, UndoThenRedoApplyInSequenceAndAnUndoOverAThirdPartyChangeIsRefused)
+{
+  Pair pair;
+  auto& world = pair.world;
+  pair.setPalette(paletteOf(3));
+
+  const auto command = edits::commandForTerrainPalette(terrainId, world.editor.store, paletteOf(1));
+  ASSERT_TRUE(command.has_value());
+  world.history.record(*command);
+  pair.setPalette(paletteOf(1));
+
+  const auto undone = world.undo();
+  ASSERT_TRUE(undone.ok());
+  ASSERT_TRUE(applyReplacement(world.editor, replication::unpackAddAsset(*undone.messagePayload)));
+  EXPECT_TRUE(applyReplacement(world.server, replication::unpackAddAsset(*undone.messagePayload)));
+  EXPECT_EQ(pair.serverPalette(), paletteOf(3));
+
+  const auto redone = world.redo();
+  ASSERT_TRUE(redone.ok());
+  ASSERT_TRUE(applyReplacement(world.editor, replication::unpackAddAsset(*redone.messagePayload)));
+  EXPECT_TRUE(applyReplacement(world.server, replication::unpackAddAsset(*redone.messagePayload)));
+  EXPECT_EQ(pair.serverPalette(), paletteOf(1));
+
+  // Another editor changes the server's palette after this editor's last edit.
+  const auto undoAgain = world.undo();
+  ASSERT_TRUE(undoAgain.ok());
+  auto third = *world.server.store.description(terrainId);
+  third.palette = paletteOf(2);
+  ASSERT_TRUE(world.server.store.applyDescription(third));
+
+  EXPECT_FALSE(applyReplacement(world.server, replication::unpackAddAsset(*undoAgain.messagePayload)));
+  EXPECT_EQ(pair.serverPalette(), paletteOf(2));
 }
