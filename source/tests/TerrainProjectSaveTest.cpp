@@ -278,6 +278,30 @@ TEST_F(TerrainProjectSaveTest, TheEditorWriterRefusesAnIncompleteTerrainAndSaves
   EXPECT_TRUE(std::filesystem::exists(terrain::terrainFolder(target, uniformUuid) / terrain::indexFileName));
 }
 
+TEST_F(TerrainProjectSaveTest, TheEditorWriterSavesATerrainThatArrivedWholeAndWasThenCarved)
+{
+  AssetRegistry registry;
+  terrain::TerrainStore store;
+  fillSample(registry, store);
+  const auto target = root("target");
+
+  auto description = *store.description(denseUuid);
+  const auto volume = store.find(denseUuid);
+  description.chunkCount = static_cast<uint32_t>(volume->chunks().size());
+  ASSERT_TRUE(store.applyDescription(description));
+
+  // Positive control: the full terrain is complete, and that is the moment the store sees it.
+  ASSERT_FALSE(terrain::firstIncompleteTerrain(store).has_value());
+
+  // The brush prediction erases a chunk through the volume; chunkCount stays.
+  volume->setChunk({ 9, 0, 0 }, nullptr);
+  ASSERT_LT(volume->chunks().size(), description.chunkCount);
+
+  EXPECT_FALSE(terrain::firstIncompleteTerrain(store).has_value());
+  EXPECT_TRUE(writeEditorTerrains(target, registry, store));
+  EXPECT_TRUE(std::filesystem::exists(terrain::terrainFolder(target, denseUuid) / terrain::indexFileName));
+}
+
 TEST_F(TerrainProjectSaveTest, TheEditorWriterLetsAProjectWithNoFolderSave)
 {
   AssetRegistry registry;

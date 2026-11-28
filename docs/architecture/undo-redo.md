@@ -206,11 +206,12 @@ kinds. `makeTerrainRestore` sets the description's chunk count to the chunks hel
 many after the addAsset and a count left from before a sculpt would hold Play forever.
 
 Recording reads the store at the moment the op is sent. `commandForRemoveAsset` takes a `const terrain::TerrainStore*`
-(default null, which records nothing for a terrain) and needs it to hold the terrain's description and a volume with at
-least `description.chunkCount` chunks. A shorter volume is a join stream or upload that has not landed, and an undo would
-re-add a partial terrain and lose the rest, so that delete is not recorded (logged at info; `markEdited` still holds the
-project dirty). `chunkCount` is the stream's expectation and a sculpt does not refresh it, so a terrain whose sculpts
-erased chunks reads short as well and its delete goes unrecorded, the safe side; the same reading holds Play and saving.
+(default null, which records nothing for a terrain) and needs it to hold the terrain's description and a volume that
+`TerrainStore::holdsWholeTerrain`. A volume that never reached `description.chunkCount` chunks is a join stream or upload
+that has not landed, and an undo would re-add a partial terrain and lose the rest, so that delete is not recorded (logged
+at info; `markEdited` still holds the project dirty). `chunkCount` is the stream's expectation and a sculpt does not
+refresh it, so the store latches the first time the volume holds that many chunks and a terrain whose sculpts erased
+chunks afterward still counts as whole; the same latch gates Play and saving.
 `commandForAddAsset` never derives a terrain command. `EditorApp::onCreateTerrain` sends the addAsset without recording
 (`addAsset(..., recordHistory = false)`) and records `commandForTerrainAdd` once the chunks are in the store.
 `EditCommand::addAsset`/`removeAsset` throw `std::invalid_argument` when the `TerrainRestore` names another uuid. A create is

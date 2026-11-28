@@ -319,18 +319,29 @@ TEST(TerrainAssetUndo, ADeleteOfATerrainTheEditorHoldsOnlyPartlyIsNotRecorded)
   world.create(false);
   const auto removeOp = replication::buildRemoveAsset(terrainId);
 
-  // Positive control: the same terrain, held completely, records.
-  EXPECT_TRUE(edits::commandForRemoveAsset(removeOp, world.editor.assets, world.editor.scenes, &world.editor.store)
-                .has_value());
-
   // A join stream or upload that has not landed leaves the volume short of the description's chunk count.
   world.editor.store.find(terrainId)->setChunk({ 0, 0, 0 }, nullptr);
   ASSERT_LT(world.editor.store.find(terrainId)->chunks().size(), world.editor.store.description(terrainId)->chunkCount);
   EXPECT_FALSE(edits::commandForRemoveAsset(removeOp, world.editor.assets, world.editor.scenes, &world.editor.store)
                  .has_value());
 
-  // Once the missing chunk arrives it records again.
+  // Once the missing chunk arrives it records.
   world.editor.store.find(terrainId)->setChunk({ 0, 0, 0 }, noise(1));
+  EXPECT_TRUE(edits::commandForRemoveAsset(removeOp, world.editor.assets, world.editor.scenes, &world.editor.store)
+                .has_value());
+}
+
+TEST(TerrainAssetUndo, ADeleteOfATerrainThatArrivedWholeAndWasThenCarvedIsStillRecorded)
+{
+  World world;
+  world.create(false);
+  const auto removeOp = replication::buildRemoveAsset(terrainId);
+  ASSERT_TRUE(edits::commandForRemoveAsset(removeOp, world.editor.assets, world.editor.scenes, &world.editor.store)
+                .has_value());
+
+  // The brush prediction erases a chunk through the volume; the description's chunkCount stays.
+  world.editor.store.find(terrainId)->setChunk({ 0, 0, 0 }, nullptr);
+  ASSERT_LT(world.editor.store.find(terrainId)->chunks().size(), world.editor.store.description(terrainId)->chunkCount);
   EXPECT_TRUE(edits::commandForRemoveAsset(removeOp, world.editor.assets, world.editor.scenes, &world.editor.store)
                 .has_value());
 }

@@ -11,6 +11,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <vector>
 #include <uuid.h>
 
@@ -50,7 +51,7 @@ namespace {
 
     [[nodiscard]] bool whole()
     {
-      return sync.hasWholeTerrain(store, terrainId);
+      return store.holdsWholeTerrain(terrainId);
     }
 
     // The context EditorApp::terrainPaletteContext builds from it.
@@ -107,7 +108,7 @@ TEST(TerrainWholeTerrain, ANewLoadRefusesUntilTheTerrainArrivesAgain)
   EXPECT_TRUE(view.whole());
 }
 
-TEST(TerrainWholeTerrain, AReplacedVolumeOrAResetRefusesUntilTheTerrainArrivesAgain)
+TEST(TerrainWholeTerrain, AReplacedVolumeOrAVolumeResetRefusesUntilTheTerrainArrivesAgain)
 {
   View view;
   view.streamAll();
@@ -120,7 +121,7 @@ TEST(TerrainWholeTerrain, AReplacedVolumeOrAResetRefusesUntilTheTerrainArrivesAg
   EXPECT_TRUE(view.whole());
 
   view.receive(0, nullptr);
-  view.sync.reset();
+  view.store.resetVolumes();
   EXPECT_FALSE(view.whole());
 }
 
@@ -140,5 +141,34 @@ TEST(TerrainWholeTerrain, AnEmptyTerrainOrOneTheViewFilledItselfIsWhole)
   created.store.find(terrainId)->setChunk({ 0, 0, 0 }, nullptr);
   EXPECT_TRUE(created.whole());
 
-  EXPECT_FALSE(view.sync.hasWholeTerrain(view.store, firstLoad));
+  EXPECT_FALSE(view.store.holdsWholeTerrain(firstLoad));
+}
+
+TEST(TerrainWholeTerrain, ACompletionLogLineAppearsOnceAndCarvingDoesNotRearmIt)
+{
+  View view;
+  const auto completeLines = [](const terrain::ViewApplyOutcome& outcome) {
+    int count = 0;
+    for (const auto& line : outcome.log)
+    {
+      count += line.text.find("complete") != std::string::npos ? 1 : 0;
+    }
+    return count;
+  };
+  const auto feed = [&view](const int x, const std::shared_ptr<const terrain::TerrainChunk>& chunk) {
+    const std::vector<terrain::ChunkEntry> entries{ terrain::makeChunkEntry({ x, 0, 0 }, view.revision++, chunk) };
+    return view.sync.apply(view.store, view.scenes, terrain::packTerrainChunks(terrainId, entries));
+  };
+
+  EXPECT_EQ(completeLines(feed(0, terrain::TerrainChunk::uniform(-10, 1))), 0);
+  EXPECT_EQ(completeLines(feed(1, terrain::TerrainChunk::uniform(-10, 1))), 0);
+  EXPECT_EQ(completeLines(feed(2, terrain::TerrainChunk::uniform(-10, 1))), 1);
+
+  // The prediction carves a chunk through the volume, then an echo of another chunk arrives.
+  view.store.find(terrainId)->setChunk({ 0, 0, 0 }, nullptr);
+  EXPECT_EQ(completeLines(feed(1, terrain::TerrainChunk::uniform(-9, 1))), 0);
+  EXPECT_EQ(completeLines(feed(2, terrain::TerrainChunk::uniform(-9, 1))), 0);
+
+  // The echo restores the carved chunk, so the volume holds the count again without having fallen below it for good.
+  EXPECT_EQ(completeLines(feed(0, terrain::TerrainChunk::uniform(-9, 1))), 0);
 }

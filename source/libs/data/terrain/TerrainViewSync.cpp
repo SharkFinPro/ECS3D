@@ -15,7 +15,6 @@ namespace terrain
     {
       store.resetVolumes();
       m_completed.clear();
-      m_whole.clear();
     }
 
     return changed;
@@ -25,31 +24,6 @@ namespace terrain
   {
     m_loadId.reset();
     m_completed.clear();
-    m_whole.clear();
-  }
-
-  bool TerrainViewSync::hasWholeTerrain(const TerrainStore& store, const uuids::uuid& terrain)
-  {
-    const TerrainDescription* description = store.description(terrain);
-    const std::shared_ptr<const TerrainVolume> volume = store.find(terrain);
-    if (!description || !volume)
-    {
-      return false;
-    }
-
-    const auto recorded = m_whole.find(terrain);
-    if (recorded != m_whole.end() && recorded->second.lock() == volume)
-    {
-      return true;
-    }
-
-    if (volume->chunks().size() < description->chunkCount)
-    {
-      return false;
-    }
-
-    m_whole[terrain] = volume;
-    return true;
   }
 
   ViewApplyOutcome TerrainViewSync::apply(TerrainStore& store, const SceneManager& scenes, const net::Message& message,
@@ -97,13 +71,11 @@ namespace terrain
       invalidateTerrainBounds(scenes, payload.terrain);
     }
 
-    static_cast<void>(hasWholeTerrain(store, payload.terrain));
-
     const TerrainDescription* description = store.description(payload.terrain);
     const auto volume = store.find(payload.terrain);
 
-    if (description && volume && description->chunkCount > 0 && volume->chunks().size() >= description->chunkCount &&
-        m_completed.insert(payload.terrain).second)
+    if (description && volume && description->chunkCount > 0 &&
+        store.holdsWholeTerrain(payload.terrain) && m_completed.insert(payload.terrain).second)
     {
       outcome.log.push_back({ LogLevel::info, "Terrain " + name + " complete: "
                                                 + std::to_string(volume->chunks().size()) + " chunk(s)" });
@@ -117,7 +89,7 @@ namespace terrain
     const TerrainDescription* description = store.description(terrain);
     const auto volume = store.find(terrain);
 
-    if (!description || !volume || volume->chunks().size() < description->chunkCount)
+    if (!description || !volume || !store.holdsWholeTerrain(terrain))
     {
       m_completed.erase(terrain);
     }

@@ -65,8 +65,9 @@ packs the expected count for a terrain still awaiting its upload, so views know 
 sets each uploaded chunk with the server's own revision (the entry's is ignored), `requeue` sends the chunks on to
 every connection, including the uploader, and the expectation clears when the terrain holds the expected count
 (`Terrain <uuid> uploaded: N chunk(s)`). Play (`SceneControlOp::start`) is refused while any expectation is pending
-(`pendingUploadReason`), and the editor refuses Play itself while a terrain holds fewer chunks than its description
-says (`incompleteTerrainReason`) or while the snapshot of its own project load has not come back
+(`pendingUploadReason`), and the editor refuses Play itself while a terrain has not yet held the chunk count its description
+says (`incompleteTerrainReason`; `TerrainStore::holdsWholeTerrain` latches once the volume reaches it, so a sculpt that
+erases chunks afterward does not reopen the gate) or while the snapshot of its own project load has not come back
 (`ProjectLoadTracker::awaitingOwnLoad`; until then its store still holds the files it read), so a refused Play never
 queues a history swap. A load the server refuses never returns that snapshot, so Play waits until the project is
 opened again. While an upload is pending the server does not log stream finishes, since each uploaded batch revives
