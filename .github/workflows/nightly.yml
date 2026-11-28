@@ -7,8 +7,6 @@ on:
     # 09:00 UTC is 01:00 Pacific standard time.
     - cron: '0 9 * * *'
   workflow_dispatch:
-  push:
-    branches: [ "ci-nightly-full-suite" ]
 
 permissions:
   contents: read
