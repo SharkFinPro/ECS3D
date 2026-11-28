@@ -58,13 +58,11 @@ public class SceneEventTests : IDisposable
   public SceneEventTests()
   {
     Bridge.ResetForTests();
-    Bridge.Events.clear();
   }
 
   public void Dispose()
   {
     Bridge.ResetForTests();
-    Bridge.Events.clear();
   }
 
   [Fact]

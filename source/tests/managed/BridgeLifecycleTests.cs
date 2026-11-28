@@ -36,7 +36,6 @@ public class BridgeLifecycleTests : IDisposable
   public BridgeLifecycleTests()
   {
     Bridge.ResetForTests();
-    Bridge.Events.clear();
   }
 
   public void Dispose()
@@ -44,7 +43,6 @@ public class BridgeLifecycleTests : IDisposable
     try
     {
       Bridge.ResetForTests();
-      Bridge.Events.clear();
     }
     finally
     {
@@ -67,6 +65,22 @@ public class BridgeLifecycleTests : IDisposable
   private static void Fault(string uuid, string className)
   {
     Assert.False(Bridge.RunGuarded(uuid, className, "test", () => throw new InvalidOperationException("boom")));
+  }
+
+  [Fact]
+  public void ResetForTests_DropsEventSubscriptions()
+  {
+    var fired = 0;
+    Bridge.Events.subscribe("owner", "ping", _ => fired++);
+
+    // Positive control: the subscription is live until the reset.
+    Assert.Equal(1, Bridge.Events.publish("ping", null));
+    Assert.Equal(1, fired);
+
+    Bridge.ResetForTests();
+
+    Assert.Equal(0, Bridge.Events.publish("ping", null));
+    Assert.Equal(1, fired);
   }
 
   [Fact]

@@ -59,7 +59,6 @@ public unsafe class ScorePillarTests : IDisposable
     Scales.Clear();
     LogCalls.Clear();
     Bridge.ResetForTests();
-    Bridge.Events.clear();
 
     NativeBindings.Log = new LogBindings { write = &RecordLog };
     NativeBindings.Transform = new TransformBindings
@@ -74,7 +73,6 @@ public unsafe class ScorePillarTests : IDisposable
   public void Dispose()
   {
     Bridge.ResetForTests();
-    Bridge.Events.clear();
     NativeBindings.Log = _originalLog;
     LogCalls.Clear();
     var error = FakeNatives.LastError;
