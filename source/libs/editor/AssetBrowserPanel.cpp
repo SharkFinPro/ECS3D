@@ -558,7 +558,15 @@ void AssetBrowserPanel::displayCreateAssetPopup()
       return scriptFileExists(m_assetCache->getProjectRoot(), name);
     };
 
-    if (m_flow->validate(*m_assetRegistry, fileExists))
+    const bool sourceValid = m_flow->validateSource();
+    if (!sourceValid)
+    {
+      Log::warn(LogCategory::editor, "Import Model refused '" + pending.sourcePath + "': " + m_flow->error());
+    }
+
+    const bool valid = sourceValid && m_flow->validate(*m_assetRegistry, fileExists);
+
+    if (valid)
     {
       try
       {
