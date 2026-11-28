@@ -113,9 +113,8 @@ place until Save As; a template (see Build System's project root) is titled "Unt
 the window title and its Save acts as Save As into a free or empty folder, prefilled under `Documents/ECS3D
 Projects`, refusing the template's own folder or one inside it (`ProjectOrigin.h`); the Assets panel's import
 and new-script actions ask `SaveUI::blockAssetWrites` first, and a model import is checked by the headless
-`ModelImportCheck.h` (magic bytes, JSON `asset` member, NUL bytes) before anything is copied;
-every load and a root change reach
-`GpuAssetCache::setProjectRoot` through a callback; also owns the unsaved-changes gate - the save-point
+`ModelImportCheck.h` (magic bytes, JSON `asset` member, NUL bytes) before anything is copied; every load and a root
+change reach `GpuAssetCache::setProjectRoot` through a callback; also owns the unsaved-changes gate - the save-point
 comparison and the perform/ignore/prompt decision are the headless `UnsavedChanges.h` (see
 [undo-redo.md](undo-redo.md)): New/Open/a dropped file/closing the window all route through a guard that
 prompts Save/Don't Save/Cancel when the project differs from the last save/load - the window-close intercept

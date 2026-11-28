@@ -72,6 +72,20 @@ TEST_F(ModelImportCheckTest, AGltfMustBeAJsonObjectWithAnAssetMember)
   EXPECT_FALSE(refusalReason(write("ok.gltf", "{\"asset\":{\"version\":\"2.0\"}}")).has_value());
 }
 
+TEST_F(ModelImportCheckTest, ALargeGltfIsJudgedByItsHeadOnly)
+{
+  const std::string padding(modelImportCheck::headBytes * 2, ' ');
+  const auto big = write("big.gltf", "\xEF\xBB\xBF \n{\"asset\":{\"version\":\"2.0\"}}" + padding + "not json at all");
+  ASSERT_GT(std::filesystem::file_size(big), modelImportCheck::headBytes);
+
+  // Accepted although the whole file is not valid JSON, so it was not parsed whole.
+  EXPECT_FALSE(refusalReason(big).has_value());
+  EXPECT_FALSE(refusalReason(write("late.gltf", "{\"scenes\":[]}" + padding + "{\"asset\":{}}")).has_value());
+
+  EXPECT_TRUE(refusalReason(write("text.gltf", "this is not json" + padding)).has_value());
+  EXPECT_TRUE(refusalReason(write("blank.gltf", padding + padding)).has_value());
+}
+
 TEST_F(ModelImportCheckTest, AnObjMustBeNonEmptyTextWithoutNulBytes)
 {
   EXPECT_TRUE(refusalReason(write("empty.obj", "")).has_value());

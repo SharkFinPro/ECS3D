@@ -8,7 +8,6 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
-#include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -17,12 +16,35 @@
 // refused before it is copied into the project. A file that passes can still fail to parse; the renderer logs that
 // when it loads the model.
 namespace modelImportCheck {
-  // How much of a file the checks need, except .gltf, which is parsed whole.
-  inline constexpr std::size_t headBytes = 4096;
+  // How much of a file the checks read. A .gltf can embed hundreds of megabytes of base64 buffers, so only a file
+  // that fits in the head is parsed whole.
+  inline constexpr std::size_t headBytes = 65536;
+
+  // How far into the head a NUL byte counts against a text format.
+  inline constexpr std::size_t nulScanBytes = 4096;
 
   inline constexpr std::string_view fbxBinaryMagic = "Kaydara FBX Binary  ";
 
-  // head is the file's leading bytes (all of them for .gltf) and fileSize its full length. Returns the reason the
+  // A file that fits in the head must parse as a JSON object with an "asset" member. A larger one only has to start
+  // like a JSON object, since writers do not all put "asset" first.
+  [[nodiscard]] inline bool looksLikeGltf(std::string_view head, const std::uintmax_t fileSize)
+  {
+    if (head.size() < fileSize)
+    {
+      if (head.starts_with("\xEF\xBB\xBF"))
+      {
+        head.remove_prefix(3);
+      }
+
+      const auto first = head.find_first_not_of(" \t\r\n");
+      return first != std::string_view::npos && head[first] == '{';
+    }
+
+    const auto parsed = nlohmann::json::parse(head.begin(), head.end(), nullptr, false);
+    return parsed.is_object() && parsed.contains("asset");
+  }
+
+  // head is the file's leading bytes (at most headBytes) and fileSize its full length. Returns the reason the
   // file is refused, or nothing when it looks like its format. An extension with no check is accepted.
   [[nodiscard]] inline std::optional<std::string> refusalReason(std::string extension, const std::string_view head,
                                                                 const std::uintmax_t fileSize)
@@ -31,7 +53,7 @@ namespace modelImportCheck {
       return static_cast<char>(std::tolower(c));
     });
 
-    const bool hasNul = head.substr(0, headBytes).find('\0') != std::string_view::npos;
+    const bool hasNul = head.substr(0, nulScanBytes).find('\0') != std::string_view::npos;
 
     if (extension == ".glb")
     {
@@ -42,8 +64,7 @@ namespace modelImportCheck {
     }
     else if (extension == ".gltf")
     {
-      const auto parsed = nlohmann::json::parse(head.begin(), head.end(), nullptr, false);
-      if (!parsed.is_object() || !parsed.contains("asset"))
+      if (!looksLikeGltf(head, fileSize))
       {
         return "This file is not a valid .gltf model.";
       }
@@ -77,24 +98,11 @@ namespace modelImportCheck {
       return "The file could not be read.";
     }
 
-    const auto extension = file.extension().string();
-    const bool whole = std::ranges::equal(extension, std::string_view(".gltf"), [](const char a, const char b) {
-      return std::tolower(static_cast<unsigned char>(a)) == b;
-    });
+    std::string head(headBytes, '\0');
+    in.read(head.data(), static_cast<std::streamsize>(headBytes));
+    head.resize(static_cast<std::size_t>(in.gcount()));
 
-    std::string head;
-    if (whole)
-    {
-      head.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-    }
-    else
-    {
-      head.resize(headBytes);
-      in.read(head.data(), static_cast<std::streamsize>(headBytes));
-      head.resize(static_cast<std::size_t>(in.gcount()));
-    }
-
-    return refusalReason(extension, head, size);
+    return refusalReason(file.extension().string(), head, size);
   }
 }
 
