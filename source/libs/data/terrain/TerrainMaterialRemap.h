@@ -76,6 +76,16 @@ namespace terrain
   inline constexpr size_t maxRestoreChunks = 16384;
   inline constexpr size_t maxRestoreBytes = 16 * 1024 * 1024;
 
+  // Per restore entry before its runs: 3 x int32 coord, u32 run count. A run is two u16.
+  inline constexpr size_t restoreEntryHeaderBytes = 3 * sizeof(int32_t) + sizeof(uint32_t);
+  inline constexpr size_t restoreRunBytes = 2 * sizeof(uint16_t);
+
+  // The bytes the entries of restore take on the wire, as maxRestoreBytes counts them.
+  [[nodiscard]] size_t restoreEncodedBytes(const MaterialRestore& restore);
+
+  // Whether restore stays within maxRestoreChunks and maxRestoreBytes, so packRemapEdit accepts it.
+  [[nodiscard]] bool restoreFitsOneMessage(const MaterialRestore& restore);
+
   // The runs of samples in before whose material equals material; empty when none.
   [[nodiscard]] RestoreRuns restoreRunsFor(ChunkCoord coord, const TerrainChunk& before, uint8_t material);
 

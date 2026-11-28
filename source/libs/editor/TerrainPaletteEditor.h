@@ -37,6 +37,9 @@ public:
     // The remap of the painted samples that travels with the palette as one remapMaterials edit, so the ground keeps
     // its look; set for every removal and move.
     std::optional<terrain::MaterialRemap> remap;
+    // A removal: the index that was merged into its replacement, which lets the undo set those samples back. Unset
+    // for a move.
+    std::optional<uint8_t> merged;
 
     [[nodiscard]] bool ok() const
     {
@@ -148,6 +151,8 @@ public:
       {
         return { palette, "Choose another material for the painted ground.", std::nullopt };
       }
+
+      result.merged = static_cast<uint8_t>(index);
     }
 
     return result;
