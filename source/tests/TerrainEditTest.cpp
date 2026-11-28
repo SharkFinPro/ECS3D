@@ -25,6 +25,8 @@ namespace {
 
   constexpr uint64_t strokeId = 0x0102030405060708ull;
 
+  constexpr uint64_t brushPaletteHash = 0xF1E2D3C4B5A69788ull;
+
   // uuid, stroke id, kind byte.
   constexpr size_t headerBytes = 16 + 8 + 1;
   // header, count, then the first entry's x, y, z.
@@ -171,7 +173,7 @@ TEST(TerrainEdit, BrushRoundTripsEveryField)
     terrain::BrushOp op = sampleBrush();
     op.kind = kind;
 
-    const net::Message message = terrain::packBrushEdit(terrainUUID, strokeId, op);
+    const net::Message message = terrain::packBrushEdit(terrainUUID, strokeId, op, brushPaletteHash);
     EXPECT_EQ(message.getType(), net::MessageType::terrainEdit);
 
     const auto payload = terrain::unpackTerrainEdit(message);
@@ -187,7 +189,22 @@ TEST(TerrainEdit, BrushRoundTripsEveryField)
     EXPECT_EQ(payload->brush.material, op.material);
     EXPECT_EQ(payload->brush.planePoint, op.planePoint);
     EXPECT_EQ(payload->brush.planeNormal, op.planeNormal);
+    EXPECT_EQ(payload->paletteHash, brushPaletteHash);
     EXPECT_TRUE(payload->chunks.empty());
+  }
+}
+
+TEST(TerrainEdit, ABrushCutInsideItsPaletteHashIsRefused)
+{
+  const net::Message whole = terrain::packBrushEdit(terrainUUID, strokeId, sampleBrush(), brushPaletteHash);
+  const auto bytes = whole.bytes();
+  ASSERT_TRUE(terrain::unpackTerrainEdit(whole).has_value());
+
+  for (const size_t cut : { size_t{ 1 }, sizeof(uint64_t) / 2, sizeof(uint64_t) - 1 })
+  {
+    const net::Message truncated(net::MessageType::terrainEdit,
+                                 std::span<const uint8_t>(bytes).first(bytes.size() - cut));
+    EXPECT_FALSE(terrain::unpackTerrainEdit(truncated).has_value());
   }
 }
 
@@ -254,7 +271,7 @@ TEST(TerrainEdit, MessageTypeIsAMutationNamedTerrainEdit)
 {
   EXPECT_EQ(net::messageTypeName(net::MessageType::terrainEdit), "terrainEdit");
   EXPECT_TRUE(net::isMutationMessage(net::MessageType::terrainEdit));
-  EXPECT_EQ(terrain::packBrushEdit(terrainUUID, strokeId, sampleBrush()).getType(), net::MessageType::terrainEdit);
+  EXPECT_EQ(terrain::packBrushEdit(terrainUUID, strokeId, sampleBrush(), 0).getType(), net::MessageType::terrainEdit);
   EXPECT_EQ(terrain::packRedistanceEdit(terrainUUID, strokeId, sampleBox()).getType(),
             net::MessageType::terrainEdit);
   EXPECT_EQ(terrain::packSetChunksEdit(terrainUUID, strokeId, {}).getType(), net::MessageType::terrainEdit);
@@ -273,7 +290,7 @@ TEST(TerrainEdit, RefusesANilTerrainUuid)
 {
   EXPECT_TRUE(accepted(rawSetChunks(1, { validRaw() }, terrainUUID)));
   EXPECT_FALSE(accepted(rawSetChunks(1, { validRaw() }, uuids::uuid{})));
-  EXPECT_FALSE(accepted(terrain::packBrushEdit(uuids::uuid{}, strokeId, sampleBrush())));
+  EXPECT_FALSE(accepted(terrain::packBrushEdit(uuids::uuid{}, strokeId, sampleBrush(), 0)));
   EXPECT_FALSE(accepted(terrain::packRedistanceEdit(uuids::uuid{}, strokeId, sampleBox())));
 }
 
@@ -299,19 +316,19 @@ TEST(TerrainEdit, RefusesAnUnknownKind)
 
 TEST(TerrainEdit, RefusesABrushAReaderCannotTrust)
 {
-  EXPECT_TRUE(accepted(terrain::packBrushEdit(terrainUUID, strokeId, sampleBrush())));
+  EXPECT_TRUE(accepted(terrain::packBrushEdit(terrainUUID, strokeId, sampleBrush(), 0)));
 
   terrain::BrushOp zeroRadius = sampleBrush();
   zeroRadius.radius = 0.0f;
-  EXPECT_FALSE(accepted(terrain::packBrushEdit(terrainUUID, strokeId, zeroRadius)));
+  EXPECT_FALSE(accepted(terrain::packBrushEdit(terrainUUID, strokeId, zeroRadius, 0)));
 
   terrain::BrushOp strong = sampleBrush();
   strong.strength = 1.5f;
-  EXPECT_FALSE(accepted(terrain::packBrushEdit(terrainUUID, strokeId, strong)));
+  EXPECT_FALSE(accepted(terrain::packBrushEdit(terrainUUID, strokeId, strong, 0)));
 
   terrain::BrushOp badKind = sampleBrush();
   badKind.kind = static_cast<terrain::BrushOp::Kind>(9);
-  EXPECT_FALSE(accepted(terrain::packBrushEdit(terrainUUID, strokeId, badKind)));
+  EXPECT_FALSE(accepted(terrain::packBrushEdit(terrainUUID, strokeId, badKind, 0)));
 }
 
 TEST(TerrainEdit, RefusesAnEmptyRedistanceBox)
@@ -453,7 +470,7 @@ TEST(TerrainEdit, RefusesAHashThatDiffersFromTheDecodedChunk)
 TEST(TerrainEdit, RefusesTrailingBytes)
 {
   const std::vector<net::Message> goods{
-    terrain::packBrushEdit(terrainUUID, strokeId, sampleBrush()),
+    terrain::packBrushEdit(terrainUUID, strokeId, sampleBrush(), 0),
     terrain::packRedistanceEdit(terrainUUID, strokeId, sampleBox()),
     sampleRemapEdit(),
     rawSetChunks({ validRaw() })
@@ -472,7 +489,7 @@ TEST(TerrainEdit, RefusesTrailingBytes)
 TEST(TerrainEdit, RefusesEveryTruncation)
 {
   const std::vector<net::Message> goods{
-    terrain::packBrushEdit(terrainUUID, strokeId, sampleBrush()),
+    terrain::packBrushEdit(terrainUUID, strokeId, sampleBrush(), 0),
     terrain::packRedistanceEdit(terrainUUID, strokeId, sampleBox()),
     sampleRemapEdit(),
     rawSetChunks({ validRaw(), validRaw({ 5, 6, 7 }) })

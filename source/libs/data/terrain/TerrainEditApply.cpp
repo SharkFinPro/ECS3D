@@ -183,6 +183,16 @@ namespace terrain
       return refused(TerrainEditRefusal::unknownTerrain);
     }
 
+    if (edit.kind == TerrainEditKind::brush && writesMaterial(edit.brush.kind))
+    {
+      const TerrainDescription* held = store.description(edit.terrain);
+
+      if (!held || paletteHash(held->palette) != edit.paletteHash)
+      {
+        return refused(TerrainEditRefusal::paletteChanged);
+      }
+    }
+
     Plan plan = edit.kind == TerrainEditKind::remapMaterials ? planRemap(store, *volume, edit)
                                                              : planEdit(*volume, edit);
 

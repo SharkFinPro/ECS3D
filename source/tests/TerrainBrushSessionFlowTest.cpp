@@ -156,7 +156,7 @@ TEST(TerrainBrushAdvanceTest, AReplacedVolumeEndsTheStrokeWithItsRedistance)
   const size_t sentBefore = frames.recorder.sent.size();
 
   Env replacement;
-  const auto result = frames.session.advance(terrainId, replacement.volume, true, pressedAt(true),
+  const auto result = frames.session.advance(terrainId, replacement.volume, emptyHash, true, pressedAt(true),
                                             hitAt({ 60.0f, 10.0f, 40.0f }), [] { return terrain::BrushOp{}; },
                                             frames.recorder.sender());
 
@@ -217,7 +217,7 @@ TEST(TerrainBrushSessionTest, ASendThatThrowsAtReleaseLeavesTheSessionIdleAndLos
   EXPECT_GT(normal.sent.size() - beforeEnd, 1u);
 
   // The failed session takes a new stroke.
-  EXPECT_TRUE(session.begin(terrainId, env.volume, templateOp(terrain::BrushOp::Kind::add),
+  EXPECT_TRUE(session.begin(terrainId, env.volume, emptyHash, templateOp(terrain::BrushOp::Kind::add),
                             hitAt({ 40.0f, 10.0f, 40.0f }), recorder.sender()));
 }
 
@@ -230,30 +230,30 @@ TEST(TerrainBrushSessionFlowTest, AHeldPointerAppliesAgainAndRefreshesItsSurface
   const auto hit = hitAt({ 40.0f, 10.0f, 40.0f });
   auto now = std::chrono::steady_clock::time_point{} + std::chrono::hours(1);
 
-  session.advance(terrainId, env.volume, true, pressedAt(false), hit, makeTemplate, recorder.sender(), now);
+  session.advance(terrainId, env.volume, emptyHash, true, pressedAt(false), hit, makeTemplate, recorder.sender(), now);
   ASSERT_TRUE(session.active());
   const auto surfaceAtPress = session.strokeSurface();
   const size_t afterPress = recorder.payloads().size();
 
   // Held still for less than the interval: nothing more.
   now += TerrainBrushSession::holdInterval / 2;
-  session.advance(terrainId, env.volume, true, pressedAt(true), hit, makeTemplate, recorder.sender(), now);
+  session.advance(terrainId, env.volume, emptyHash, true, pressedAt(true), hit, makeTemplate, recorder.sender(), now);
   EXPECT_EQ(recorder.payloads().size(), afterPress);
 
   // Held past the interval: one more application at the same place.
   now += TerrainBrushSession::holdInterval;
-  session.advance(terrainId, env.volume, true, pressedAt(true), hit, makeTemplate, recorder.sender(), now);
+  session.advance(terrainId, env.volume, emptyHash, true, pressedAt(true), hit, makeTemplate, recorder.sender(), now);
   EXPECT_EQ(recorder.payloads().size(), afterPress + 1);
   EXPECT_EQ(session.strokeSurface(), surfaceAtPress);
 
   // Held past the surface refresh: the cursor now aims at the grown terrain.
   now += TerrainBrushSession::surfaceRefresh;
-  session.advance(terrainId, env.volume, true, pressedAt(true), hit, makeTemplate, recorder.sender(), now);
+  session.advance(terrainId, env.volume, emptyHash, true, pressedAt(true), hit, makeTemplate, recorder.sender(), now);
   EXPECT_NE(session.strokeSurface(), surfaceAtPress);
 
   // Without a clock a still pointer applies nothing.
   const size_t beforeUntimed = recorder.payloads().size();
-  session.advance(terrainId, env.volume, true, pressedAt(true), hit, makeTemplate, recorder.sender());
+  session.advance(terrainId, env.volume, emptyHash, true, pressedAt(true), hit, makeTemplate, recorder.sender());
   EXPECT_EQ(recorder.payloads().size(), beforeUntimed);
 }
 
@@ -263,12 +263,12 @@ TEST(TerrainBrushSessionFlowTest, ASubtractStrokeAimsAtTheLiveTerrain)
   Recorder recorder;
   TerrainBrushSession session;
 
-  ASSERT_TRUE(session.begin(terrainId, env.volume, templateOp(terrain::BrushOp::Kind::subtract),
+  ASSERT_TRUE(session.begin(terrainId, env.volume, emptyHash, templateOp(terrain::BrushOp::Kind::subtract),
                             hitAt({ 40.0f, 10.0f, 40.0f }), recorder.sender()));
   EXPECT_EQ(session.strokeSurface(), nullptr);
   static_cast<void>(session.end(recorder.sender()));
 
-  ASSERT_TRUE(session.begin(terrainId, env.volume, templateOp(terrain::BrushOp::Kind::add),
+  ASSERT_TRUE(session.begin(terrainId, env.volume, emptyHash, templateOp(terrain::BrushOp::Kind::add),
                             hitAt({ 40.0f, 10.0f, 40.0f }), recorder.sender()));
   EXPECT_NE(session.strokeSurface(), nullptr);
 }
@@ -280,20 +280,62 @@ TEST(TerrainBrushSessionFlowTest, ASubtractJumpStartsANewSegmentInsteadOfCutting
   TerrainBrushSession session;
   const auto makeTemplate = [] { return templateOp(terrain::BrushOp::Kind::subtract, 4.0f); };
 
-  session.advance(terrainId, env.volume, true, pressedAt(false), hitAt({ 40.0f, 2.0f, 40.0f }), makeTemplate,
+  session.advance(terrainId, env.volume, emptyHash, true, pressedAt(false), hitAt({ 40.0f, 2.0f, 40.0f }), makeTemplate,
                   recorder.sender());
   ASSERT_TRUE(session.active());
   const size_t afterPress = recorder.payloads().size();
 
   // From the bottom of a hole up to the surface far beyond a brush radius: one application at the hit, none between.
-  session.advance(terrainId, env.volume, true, pressedAt(true), hitAt({ 60.0f, 10.0f, 40.0f }), makeTemplate,
+  session.advance(terrainId, env.volume, emptyHash, true, pressedAt(true), hitAt({ 60.0f, 10.0f, 40.0f }), makeTemplate,
                   recorder.sender());
   ASSERT_EQ(recorder.payloads().size(), afterPress + 1);
   EXPECT_FLOAT_EQ(recorder.payloads().back().brush.center.x, 60.0f);
 
   // A fast drag across level ground is no rise out of a hole: it still bridges with spaced applications.
   const size_t beforeDrag = recorder.payloads().size();
-  session.advance(terrainId, env.volume, true, pressedAt(true), hitAt({ 80.0f, 10.0f, 40.0f }), makeTemplate,
+  session.advance(terrainId, env.volume, emptyHash, true, pressedAt(true), hitAt({ 80.0f, 10.0f, 40.0f }), makeTemplate,
                   recorder.sender());
   EXPECT_GT(recorder.payloads().size(), beforeDrag + 1);
+}
+
+TEST(TerrainBrushSessionFlowTest, EveryBrushOfAStrokeCarriesTheHashTakenAtThePress)
+{
+  constexpr uint64_t pressHash = 0x8123456789ABCDEFull;
+  constexpr uint64_t laterHash = 0x0FEDCBA987654321ull;
+  constexpr uint64_t nextStrokeHash = 0xC0FFEE0000000001ull;
+
+  Env env;
+  Recorder recorder;
+  TerrainBrushSession session;
+  const auto makeTemplate = [] { return templateOp(terrain::BrushOp::Kind::paint); };
+
+  session.advance(terrainId, env.volume, pressHash, true, pressedAt(false), hitAt({ 40.0f, 10.0f, 40.0f }),
+                  makeTemplate, recorder.sender());
+  session.advance(terrainId, env.volume, laterHash, true, pressedAt(true), hitAt({ 60.0f, 10.0f, 40.0f }),
+                  makeTemplate, recorder.sender());
+  session.advance(terrainId, env.volume, laterHash, true, pressedAt(true), hitAt({ 60.0f, 10.0f, 70.0f }),
+                  makeTemplate, recorder.sender());
+  session.advance(terrainId, env.volume, laterHash, true, makeTerrainPointer(false, true, true, false, false, true),
+                  hitAt({ 60.0f, 10.0f, 70.0f }), makeTemplate, recorder.sender());
+  ASSERT_FALSE(session.active());
+
+  size_t brushes = 0;
+
+  for (const auto& payload : recorder.payloads())
+  {
+    if (payload.kind == terrain::TerrainEditKind::brush)
+    {
+      EXPECT_EQ(payload.paletteHash, pressHash);
+      ++brushes;
+    }
+  }
+
+  EXPECT_GT(brushes, 2u);
+
+  Recorder second;
+  ASSERT_TRUE(session.begin(terrainId, env.volume, nextStrokeHash, templateOp(terrain::BrushOp::Kind::paint),
+                            hitAt({ 40.0f, 10.0f, 40.0f }), second.sender()));
+  const auto firstOfSecond = second.payloads();
+  ASSERT_FALSE(firstOfSecond.empty());
+  EXPECT_EQ(firstOfSecond.front().paletteHash, nextStrokeHash);
 }

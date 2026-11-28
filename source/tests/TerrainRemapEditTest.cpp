@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include "terrain/TerrainBrush.h"
 #include "terrain/TerrainChunk.h"
 #include "terrain/TerrainEdit.h"
 #include "terrain/TerrainEditApply.h"
@@ -80,6 +81,20 @@ namespace {
       return palette;
     }
   };
+
+  terrain::TerrainEditPayload brushEdit(const terrain::BrushOp::Kind kind, const uint64_t hash)
+  {
+    terrain::TerrainEditPayload edit;
+    edit.terrain = terrainId;
+    edit.kind = terrain::TerrainEditKind::brush;
+    edit.brush.kind = kind;
+    edit.brush.center = { 40.0f, 15.0f, 40.0f };
+    edit.brush.radius = 8.0f;
+    edit.brush.material = 2;
+    edit.brush.planePoint = { 40.0f, 18.0f, 40.0f };
+    edit.paletteHash = hash;
+    return edit;
+  }
 
   bool accepted(const net::Message& message)
   {
@@ -248,13 +263,20 @@ TEST(TerrainRemapApply, ARemapNoSampleUsesStillReplacesThePaletteAndTakesNoRevis
 
 TEST(TerrainRemapApply, OnlyAPaletteMismatchSendsTheSenderTheTerrainAgain)
 {
-  EXPECT_TRUE(terrainEditRefusalNeedsResync(terrain::TerrainEditRefusal::paletteChanged));
+  constexpr auto remap = terrain::TerrainEditKind::remapMaterials;
+  EXPECT_TRUE(terrainEditRefusalNeedsResync(remap, terrain::TerrainEditRefusal::paletteChanged));
 
   for (const auto refusal : { terrain::TerrainEditRefusal::none, terrain::TerrainEditRefusal::unknownTerrain,
                               terrain::TerrainEditRefusal::invalidOp, terrain::TerrainEditRefusal::tooLarge,
                               terrain::TerrainEditRefusal::revisionsExhausted })
   {
-    EXPECT_FALSE(terrainEditRefusalNeedsResync(refusal));
+    EXPECT_FALSE(terrainEditRefusalNeedsResync(remap, refusal));
+  }
+
+  for (const auto kind : { terrain::TerrainEditKind::brush, terrain::TerrainEditKind::redistance,
+                           terrain::TerrainEditKind::setChunks })
+  {
+    EXPECT_FALSE(terrainEditRefusalNeedsResync(kind, terrain::TerrainEditRefusal::paletteChanged));
   }
 }
 
@@ -302,4 +324,81 @@ TEST(TerrainPaletteHash, NegativeZeroHashesAsZero)
   EXPECT_EQ(terrain::paletteHash(negative), terrain::paletteHash(positive));
   positive[0].color.g = 0.0f;
   EXPECT_NE(terrain::paletteHash(negative), terrain::paletteHash(positive));
+}
+
+TEST(TerrainBrushPalette, AMaterialWritingBrushWithAStalePaletteHashIsRefusedAndChangesNothing)
+{
+  using Kind = terrain::BrushOp::Kind;
+
+  for (const Kind kind : { Kind::add, Kind::flatten, Kind::paint })
+  {
+    Env env;
+    const auto chunks = env.volume->snapshotChunks();
+    const uint32_t before = env.store.nextRevision(terrainId);
+    const uint64_t held = terrain::paletteHash(env.store.description(terrainId)->palette);
+
+    const auto result = terrain::applyTerrainEdit(env.store, brushEdit(kind, held ^ 0x8000000000000000ull));
+
+    EXPECT_EQ(result.refusal, terrain::TerrainEditRefusal::paletteChanged);
+    EXPECT_TRUE(result.changed.empty());
+    EXPECT_EQ(env.volume->snapshotChunks(), chunks);
+    EXPECT_EQ(env.store.nextRevision(terrainId), before + 1);
+
+    const auto control = terrain::applyTerrainEdit(env.store, brushEdit(kind, held));
+    EXPECT_EQ(control.refusal, terrain::TerrainEditRefusal::none);
+    EXPECT_FALSE(control.changed.empty());
+    EXPECT_NE(env.volume->snapshotChunks(), chunks);
+  }
+}
+
+TEST(TerrainBrushPalette, ABrushThatWritesNoMaterialIgnoresTheHash)
+{
+  using Kind = terrain::BrushOp::Kind;
+
+  for (const Kind kind : { Kind::subtract, Kind::smooth })
+  {
+    Env env;
+    const uint64_t stale = terrain::paletteHash(env.store.description(terrainId)->palette) ^ 1;
+
+    const auto result = terrain::applyTerrainEdit(env.store, brushEdit(kind, stale));
+
+    EXPECT_EQ(result.refusal, terrain::TerrainEditRefusal::none);
+
+    if (kind == Kind::subtract)
+    {
+      EXPECT_FALSE(result.changed.empty());
+    }
+  }
+}
+
+TEST(TerrainBrushPalette, APaintStampedBeforeThePaletteChangedIsRefusedAfterIt)
+{
+  Env env;
+  const uint64_t stamped = terrain::paletteHash(env.store.description(terrainId)->palette);
+  const auto chunks = env.volume->snapshotChunks();
+
+  EXPECT_EQ(terrain::applyTerrainEdit(env.store, brushEdit(terrain::BrushOp::Kind::paint, stamped)).refusal,
+            terrain::TerrainEditRefusal::none);
+
+  auto description = *env.store.description(terrainId);
+  std::swap(description.palette[1], description.palette[2]);
+  ASSERT_TRUE(env.store.applyDescription(description));
+  env.volume->restoreChunks(chunks);
+
+  const auto late = terrain::applyTerrainEdit(env.store, brushEdit(terrain::BrushOp::Kind::paint, stamped));
+
+  EXPECT_EQ(late.refusal, terrain::TerrainEditRefusal::paletteChanged);
+  EXPECT_TRUE(late.changed.empty());
+  EXPECT_EQ(env.volume->snapshotChunks(), chunks);
+}
+
+TEST(TerrainBrushPalette, WritesMaterialIsTrueExactlyForAddFlattenAndPaint)
+{
+  using Kind = terrain::BrushOp::Kind;
+
+  EXPECT_TRUE(terrain::writesMaterial(Kind::add));
+  EXPECT_TRUE(terrain::writesMaterial(Kind::flatten));
+  EXPECT_TRUE(terrain::writesMaterial(Kind::paint));
+  EXPECT_FALSE(terrain::writesMaterial(Kind::subtract));
+  EXPECT_FALSE(terrain::writesMaterial(Kind::smooth));
 }

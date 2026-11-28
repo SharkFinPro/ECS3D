@@ -37,8 +37,10 @@ namespace terrain
     SampleBox box;
     // setChunks only; a decoded air chunk stays a (non-null) air chunk.
     std::vector<SetChunkEntry> chunks;
-    // remapMaterials only: the table, the hash of the palette it was built for and the palette the terrain takes.
+    // remapMaterials only: the table and the palette the terrain takes.
     MaterialRemap remap = identityRemap();
+    // brush: the hash of the palette the material was chosen from. remapMaterials: the hash of the palette the remap
+    // was built for.
     uint64_t paletteHash = 0;
     std::vector<TerrainMaterial> palette;
   };
@@ -47,7 +49,10 @@ namespace terrain
   inline constexpr size_t setChunkEntryHeaderBytes =
     3 * sizeof(int32_t) + sizeof(uint64_t) + sizeof(uint32_t);
 
-  [[nodiscard]] net::Message packBrushEdit(const uuids::uuid& terrain, uint64_t strokeId, const BrushOp& op);
+  // paletteHash (paletteHash) names the palette the brush's material index was chosen from; the server refuses a
+  // material-writing brush when it holds another.
+  [[nodiscard]] net::Message packBrushEdit(const uuids::uuid& terrain, uint64_t strokeId, const BrushOp& op,
+                                           uint64_t paletteHash);
 
   [[nodiscard]] net::Message packRedistanceEdit(const uuids::uuid& terrain, uint64_t strokeId, const SampleBox& box);
 

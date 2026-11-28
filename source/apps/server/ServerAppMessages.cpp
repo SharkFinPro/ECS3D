@@ -267,6 +267,10 @@ void ServerApp::handleDisconnect(const int32_t connId)
 {
   m_terrainStreamer.forget(connId);
   m_terrainEcho.forget(connId);
+  if (m_lastPaletteRefusalStroke && m_lastPaletteRefusalStroke->first == connId)
+  {
+    m_lastPaletteRefusalStroke.reset();
+  }
   dropTerrainUploadFrom(connId);
   m_statsSubscriptions.forget(connId);
   m_joinNonces.erase(connId);

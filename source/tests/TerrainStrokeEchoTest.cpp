@@ -11,6 +11,7 @@
 #include <terrain/TerrainEditEcho.h>
 #include <terrain/TerrainGenerators.h>
 #include <terrain/TerrainOps.h>
+#include <terrain/TerrainPalette.h>
 #include <terrain/TerrainReplication.h>
 #include <terrain/TerrainStore.h>
 #include <terrain/TerrainTypes.h>
@@ -27,6 +28,9 @@
 #include <uuid.h>
 
 namespace {
+  // The hash of the empty palette the test terrains hold.
+  const uint64_t emptyHash = terrain::paletteHash({});
+
   constexpr float voxel = 2.5f;
   constexpr int32_t viewConnection = 1;
 
@@ -195,7 +199,7 @@ namespace {
     const float pressHeight = kind == terrain::BrushOp::Kind::flatten ? 14.0f : 10.0f;
     const auto send = world.sender();
 
-    EXPECT_TRUE(world.session.begin(terrainId, world.view.volume, op, hitAt({ 40.0f, pressHeight, 40.0f }), send));
+    EXPECT_TRUE(world.session.begin(terrainId, world.view.volume, emptyHash, op, hitAt({ 40.0f, pressHeight, 40.0f }), send));
     world.session.moveTo(hitAt({ 60.0f, 10.0f, 40.0f }), send);
     world.session.moveTo(hitAt({ 60.0f, 10.0f, 70.0f }), send);
 
@@ -262,7 +266,7 @@ TEST(TerrainChunkHoldTest, TheSessionHoldsItsTouchedChunksOnlyForItsTerrainUntil
 
   EXPECT_EQ(session.holdFor(terrainId), nullptr);
 
-  ASSERT_TRUE(session.begin(terrainId, env.volume, op, hitAt({ 40.0f, 10.0f, 40.0f }), send));
+  ASSERT_TRUE(session.begin(terrainId, env.volume, emptyHash, op, hitAt({ 40.0f, 10.0f, 40.0f }), send));
   ASSERT_NE(session.holdFor(terrainId), nullptr);
   EXPECT_FALSE(session.holdFor(terrainId)->empty());
   EXPECT_EQ(session.holdFor(otherTerrain), nullptr);
@@ -331,7 +335,7 @@ TEST(TerrainChunkHoldTest, AReleasedStrokeKeepsHoldingUntilTheChunkArrivesInFull
   op.radius = 10.0f;
   const auto send = [](const net::Message&) {};
 
-  ASSERT_TRUE(session.begin(terrainId, env.volume, op, hitAt({ 40.0f, 10.0f, 40.0f }), send));
+  ASSERT_TRUE(session.begin(terrainId, env.volume, emptyHash, op, hitAt({ 40.0f, 10.0f, 40.0f }), send));
   const terrain::ChunkHold touched = session.touched();
   ASSERT_FALSE(touched.empty());
   static_cast<void>(session.end(send));

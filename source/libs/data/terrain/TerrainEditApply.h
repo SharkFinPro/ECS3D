@@ -35,7 +35,9 @@ namespace terrain
   // TerrainStore::setChunk with one fresh revision, and changes nothing when it refuses. A setChunks payload must
   // name each coordinate once, as unpackTerrainEdit guarantees; a null or air chunk means air whatever its material. A
   // remapMaterials edit touches every held chunk, so it is not bounded by maxEditChunks; it is refused with
-  // paletteChanged unless the held palette hashes to its paletteHash, and its chunks and palette apply together.
+  // paletteChanged unless the held palette hashes to its paletteHash, and its chunks and palette apply together. A brush
+  // that writes a material (writesMaterial) is refused the same way, before any chunk is read, when the held palette
+  // does not hash to the paletteHash it was stamped with; subtract and smooth never are.
   [[nodiscard]] TerrainEditResult applyTerrainEdit(TerrainStore& store, const TerrainEditPayload& edit);
 
   // The repair for a remapMaterials edit refused with paletteChanged, whose sender already predicted it: the chunks the

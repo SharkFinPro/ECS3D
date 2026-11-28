@@ -8,6 +8,7 @@
 #include <objects/components/collisions/Terrain.h>
 #include <terrain/TerrainBinding.h>
 #include <terrain/TerrainBrush.h>
+#include <terrain/TerrainPalette.h>
 #include <terrain/TerrainRaycast.h>
 #include <terrain/TerrainStore.h>
 #include <terrain/TerrainVolume.h>
@@ -440,7 +441,8 @@ void EditorApp::driveTerrainBrush(const uuids::uuid& terrainUuid, const std::sha
   try
   {
     advanced = m_terrainBrush.advance(
-      terrainUuid, volume, m_serverEditable, pointer, hit,
+      terrainUuid, volume, terrain::paletteHash(paletteOf(*m_terrainStore, terrainUuid)), m_serverEditable, pointer,
+      hit,
       [this, tool, terrainUuid] {
         const uint8_t material =
           clampMaterial(m_terrainTool.activeMaterial(),

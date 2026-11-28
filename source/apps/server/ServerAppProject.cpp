@@ -243,10 +243,22 @@ void ServerApp::handleTerrainEdit(const net::Message& message, const int32_t sen
   const auto result = terrain::applyTerrainEdit(*m_terrainStore, *edit);
   if (result.refusal != terrain::TerrainEditRefusal::none)
   {
-    Log::warn(LogCategory::server, "Refused a terrain edit for terrain " + uuids::to_string(edit->terrain)
-      + " from connection " + connection + ": " + std::string(terrain::refusalText(result.refusal)));
+    const bool stalePaletteBrush = edit->kind == terrain::TerrainEditKind::brush
+      && result.refusal == terrain::TerrainEditRefusal::paletteChanged;
+    const std::pair<int32_t, uint64_t> stroke{ senderId, edit->strokeId };
 
-    if (terrainEditRefusalNeedsResync(result.refusal))
+    if (!stalePaletteBrush || m_lastPaletteRefusalStroke != stroke)
+    {
+      Log::warn(LogCategory::server, "Refused a terrain edit for terrain " + uuids::to_string(edit->terrain)
+        + " from connection " + connection + ": " + std::string(terrain::refusalText(result.refusal)));
+    }
+
+    if (stalePaletteBrush)
+    {
+      m_lastPaletteRefusalStroke = stroke;
+    }
+
+    if (terrainEditRefusalNeedsResync(edit->kind, result.refusal))
     {
       resyncTerrainView(*edit, senderId);
     }

@@ -110,7 +110,12 @@ Edits flow the other way as typed commands (`editComponent`, `sceneEdit`, `scene
 `renameAsset`, `removeAsset`, `terrainEdit`, and the editor's `terrainChunks` upload) that only a connection
 authorized as `Role::editor` on an `--edit` server may send. A `terrainEdit` message
 (`data/terrain/TerrainEdit.{h,cpp}`) carries the terrain uuid, a stroke id and one operation: a brush, a redistance
-box, a set of whole chunks or a material remap. A remap (`packRemapEdit`) carries a 256-byte table
+box, a set of whole chunks or a material remap. A brush also carries, after the operation, the `terrain::paletteHash`
+of the palette the stroke's material was chosen from, which the editor takes at the press and stamps on every brush of
+the stroke. The server refuses an add, flatten or paint (`writesMaterial`) with `paletteChanged` before reading any
+chunk when the held palette hashes to another value; subtract and smooth write no material and ignore the hash. A
+refused brush is not re-snapshotted, since a stroke sends many and the release request for the final chunks repairs the
+sender's prediction, and the server logs the refusal once per stroke. A remap (`packRemapEdit`) carries a 256-byte table
 (`terrain::MaterialRemap`, `data/terrain/TerrainMaterialRemap.h`) giving each old material index its new one, the
 `terrain::paletteHash` of the palette it was built for and the new palette; `unpackTerrainEdit` refuses a table that
 moves the reserved index or maps anything onto it, the identity (it can change nothing) and a palette over
