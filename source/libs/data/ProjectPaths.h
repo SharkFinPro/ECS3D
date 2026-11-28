@@ -31,6 +31,11 @@ struct ProjectLocation {
 [[nodiscard]] std::optional<std::filesystem::path> resolveAssetPath(const std::filesystem::path& projectRoot,
                                                                     const std::string& filePath);
 
+// True when an asset path recorded in a project stays inside it: not empty, no root, drive or UNC prefix, and no
+// ".." that climbs out. Judged lexically on the text, with a slash and a backslash both as separators, so every
+// platform reaches the same verdict for a path written on another.
+[[nodiscard]] bool isProjectRelativeAssetPath(const std::string& filePath);
+
 // A --project value ready to put on a spawned server's command line: double quoted, with trailing separators
 // removed since a final backslash would escape the closing quote. A drive root such as "C:\" keeps a
 // separator and gains a "." ("C:\."), because "C:" alone means the drive's current directory. A value

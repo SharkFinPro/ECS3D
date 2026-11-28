@@ -43,8 +43,8 @@ namespace recordEditsFixtures {
     return uuids::to_string(uuid);
   }
 
-  inline const std::string oldPrefabBody = R"({"name":"Old"})";
-  inline const std::string newPrefabBody = R"({"name":"New"})";
+  inline const std::string oldPrefabBody = R"({"name":"Old","components":[],"scripts":[]})";
+  inline const std::string newPrefabBody = R"({"name":"New","components":[],"scripts":[]})";
 }
 
 #endif // RECORDEDITSFIXTURES_H

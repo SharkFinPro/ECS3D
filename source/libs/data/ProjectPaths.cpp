@@ -111,6 +111,48 @@ std::optional<std::filesystem::path> resolveAssetPath(const std::filesystem::pat
   return path;
 }
 
+bool isProjectRelativeAssetPath(const std::string& filePath)
+{
+  if (filePath.empty() || filePath.front() == '/' || filePath.front() == '\\' ||
+      filePath.find('\0') != std::string::npos)
+  {
+    return false;
+  }
+
+  if (filePath.size() >= 2 && isAsciiLetter(filePath[0]) && filePath[1] == ':')
+  {
+    return false;
+  }
+
+  int depth = 0;
+  std::size_t start = 0;
+  while (start <= filePath.size())
+  {
+    auto end = filePath.find_first_of("/\\", start);
+    if (end == std::string::npos)
+    {
+      end = filePath.size();
+    }
+
+    const std::string_view part(filePath.data() + start, end - start);
+    if (part == "..")
+    {
+      if (--depth < 0)
+      {
+        return false;
+      }
+    }
+    else if (!part.empty() && part != ".")
+    {
+      ++depth;
+    }
+
+    start = end + 1;
+  }
+
+  return true;
+}
+
 std::filesystem::path projectFileInFolder(const std::filesystem::path& folder)
 {
   return folder / projectFileName;
