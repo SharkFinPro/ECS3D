@@ -4,8 +4,10 @@
 #include <WorldUnits.h>
 #include <glm/mat3x3.hpp>
 #include <glm/vec3.hpp>
+#include <memory>
 #include <optional>
 
+class Object;
 class ObjectManager;
 class Transform;
 class RigidBody;
@@ -15,6 +17,10 @@ public:
   // Moves every body by its velocity, then adds the tick's queued forces and gravity to that velocity. The
   // contact solver in CollisionSystem::fixedUpdate runs next and answers them before they move anything.
   static void fixedUpdate(const ObjectManager& objectManager, float dt);
+
+  // The body that moves the object's colliders: its own or the nearest ancestor's, except that a body on a terrain
+  // object is never simulated, so it resolves to none and the colliders are static geometry.
+  [[nodiscard]] static std::shared_ptr<RigidBody> simulatedBodyOf(const Object& object);
 
   // What fixedUpdate would have done this tick to a sleeper it passed by, for one woken later in the tick: the
   // support bookkeeping and gravity. A sleeper has no velocity, so the step would have moved it nowhere, and a force

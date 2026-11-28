@@ -297,6 +297,7 @@ TEST(TerrainResting, ARigidBodyOnTheTerrainObjectLeavesTheTerrainStaticAndStillH
 
   // Positive control: a body with no terrain falls under the same gravity in the same ticks.
   const auto freeObject = fixtures::addObject(world.scene, "Free", { 1000.0f, 50.0f, 1000.0f });
+  fixtures::addSphereCollider(freeObject, Body::sphereRadius);
   physicsFixtures::addBody(freeObject, true);
   const glm::vec3 freeStart = fixtures::positionOf(freeObject);
 
@@ -307,4 +308,26 @@ TEST(TerrainResting, ARigidBodyOnTheTerrainObjectLeavesTheTerrainStaticAndStillH
   EXPECT_TRUE(terrainBody->getPendingForces().empty());
   EXPECT_NEAR(sphere.position().y, Body::sphereRadius, 0.05f);
   EXPECT_LT(world.depth(sphere), 5.0f * penetrationSlop);
+}
+
+TEST(TerrainResting, AColliderUnderATerrainObjectWithARigidBodyIsStaticGeometry)
+{
+  World world(flatGround());
+  const auto terrainBody = physicsFixtures::addBody(world.object, true);
+  const auto ledge = fixtures::addChildObject(world.scene, "Ledge", world.object);
+  fixtures::transformOf(ledge)->setPosition({ center, 20.0f, center });
+  fixtures::transformOf(ledge)->setScale({ 10.0f, 1.0f, 10.0f });
+  fixtures::addBoxCollider(ledge);
+  terrainBody->addPendingForce({ 0.0f, 500.0f, 0.0f }, fixtures::positionOf(world.object), ForceMode::impulse);
+  const glm::vec3 terrainStart = fixtures::positionOf(world.object);
+
+  const Body sphere = addBody(world, Shape::sphere, { center, 30.0f, center }, glm::vec3(0), 0.5f);
+
+  // Positive control: a body falling onto the ledge from above is still stopped by it, so the ledge collides.
+  world.run(120);
+
+  EXPECT_EQ(fixtures::positionOf(world.object), terrainStart);
+  EXPECT_EQ(terrainBody->getVelocity(), glm::vec3(0));
+  EXPECT_TRUE(terrainBody->getPendingForces().empty());
+  EXPECT_NEAR(sphere.position().y, 21.0f + Body::sphereRadius, 0.05f);
 }

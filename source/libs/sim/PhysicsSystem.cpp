@@ -106,6 +106,19 @@ void PhysicsSystem::fixedUpdate(const ObjectManager& objectManager, const float 
   }
 }
 
+std::shared_ptr<RigidBody> PhysicsSystem::simulatedBodyOf(const Object& object)
+{
+  auto body = object.getComponent<RigidBody>(ComponentType::rigidBody);
+  if (!body || !body->getOwner())
+  {
+    return body;
+  }
+
+  const auto collider = body->getOwner()->getComponent<Collider>(ComponentType::collider);
+
+  return collider && collider->isTerrain() ? nullptr : body;
+}
+
 void PhysicsSystem::step(RigidBody& body, Transform& transform, const float dt)
 {
   // The body moves by the velocity the last tick's contacts left it, and only then takes this tick's forces
