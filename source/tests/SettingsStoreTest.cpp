@@ -72,6 +72,17 @@ namespace {
       return sink;
     }
 
+    [[nodiscard]] int countTemporaryFiles() const
+    {
+      int count = 0;
+      for (const auto& entry : std::filesystem::directory_iterator(m_directory))
+      {
+        count += entry.path().extension() == ".tmp" ? 1 : 0;
+      }
+
+      return count;
+    }
+
     [[nodiscard]] static bool logged(const RingBufferSink& sink, const LogLevel level, const std::string& text)
     {
       const auto entries = sink.snapshot();
@@ -506,21 +517,18 @@ TEST_F(SettingsStoreTest, SavesAStringThatIsNotValidUtf8)
   EXPECT_TRUE(readFile().contains("path"));
 }
 
-TEST_F(SettingsStoreTest, AnUnopenableTemporaryFileLogsAnErrorAndKeepsTheWritePending)
+TEST_F(SettingsStoreTest, AFixedNameTemporaryPathDoesNotBlockTheWrite)
 {
-  auto temporary = m_file;
-  temporary += ".tmp";
-  std::filesystem::create_directories(temporary);
-
-  const auto sink = addRingBuffer();
+  auto fixed = m_file;
+  fixed += ".tmp";
+  std::filesystem::create_directories(fixed);
 
   SettingsStore store(m_file);
   store.set("count", 1);
   store.flush();
 
-  EXPECT_TRUE(logged(*sink, LogLevel::error, "Could not write settings file"));
-  EXPECT_TRUE(store.hasPendingWrite());
-  EXPECT_FALSE(std::filesystem::exists(m_file));
+  EXPECT_FALSE(store.hasPendingWrite());
+  EXPECT_EQ(readFile().at("count"), 1);
 }
 
 TEST_F(SettingsStoreTest, LeavesNoTemporaryFileBehind)
@@ -528,11 +536,108 @@ TEST_F(SettingsStoreTest, LeavesNoTemporaryFileBehind)
   SettingsStore store(m_file);
   store.set("count", 1);
   store.flush();
+  store.set("count", 2);
+  store.flush();
 
-  auto temporary = m_file;
-  temporary += ".tmp";
+  EXPECT_EQ(readFile().at("count"), 2);
+  EXPECT_EQ(countTemporaryFiles(), 0);
+}
 
-  EXPECT_FALSE(std::filesystem::exists(temporary));
+TEST_F(SettingsStoreTest, TwoStoresOnOneFileKeepEachOthersKeys)
+{
+  SettingsStore first(m_file);
+  SettingsStore second(m_file);
+
+  first.set("fromFirst", 1);
+  second.set("fromSecond", 2);
+
+  first.flush();
+  second.flush();
+
+  const auto contents = readFile();
+  EXPECT_EQ(contents.value("fromFirst", 0), 1);
+  EXPECT_EQ(contents.value("fromSecond", 0), 2);
+
+  const SettingsStore third(m_file);
+  EXPECT_EQ(third.get<int>("fromFirst", 0), 1);
+  EXPECT_EQ(third.get<int>("fromSecond", 0), 2);
+
+  EXPECT_EQ(second.get<int>("fromFirst", 0), 1);
+  EXPECT_EQ(countTemporaryFiles(), 0);
+}
+
+TEST_F(SettingsStoreTest, TheLaterWriterWinsAKeyBothChanged)
+{
+  SettingsStore first(m_file);
+  SettingsStore second(m_file);
+
+  first.set("shared", 1);
+  second.set("shared", 2);
+  first.set("onlyFirst", 5);
+
+  first.flush();
+  EXPECT_EQ(readFile().at("shared"), 1);
+
+  second.flush();
+
+  const auto contents = readFile();
+  EXPECT_EQ(contents.at("shared"), 2);
+  EXPECT_EQ(contents.at("onlyFirst"), 5);
+}
+
+TEST_F(SettingsStoreTest, AClearedKeyStaysClearedAcrossAMergeAndKeepsOtherKeys)
+{
+  writeFile(R"({"version": 1, "doomed": 1, "kept": 2})");
+
+  SettingsStore first(m_file);
+  SettingsStore second(m_file);
+
+  second.set("added", 3);
+  second.flush();
+  ASSERT_EQ(readFile().at("added"), 3);
+
+  first.clear("doomed");
+  first.flush();
+
+  const auto contents = readFile();
+  EXPECT_FALSE(contents.contains("doomed"));
+  EXPECT_EQ(contents.at("kept"), 2);
+  EXPECT_EQ(contents.at("added"), 3);
+  EXPECT_EQ(first.get<int>("doomed", -1), -1);
+}
+
+TEST_F(SettingsStoreTest, AKeyIsWrittenOnlyOnceAfterItsWriteSucceeds)
+{
+  SettingsStore first(m_file);
+  SettingsStore second(m_file);
+
+  first.set("count", 1);
+  first.flush();
+
+  second.set("other", 1);
+  second.flush();
+
+  // The first store no longer owns "count", so another process's later change to it is not overwritten.
+  second.set("count", 9);
+  second.flush();
+
+  first.set("unrelated", 1);
+  first.flush();
+
+  EXPECT_EQ(readFile().at("count"), 9);
+}
+
+TEST_F(SettingsStoreTest, AnUnparseableFileAtWriteTimeIsReplacedWithTheInMemoryValues)
+{
+  SettingsStore store(m_file);
+  store.set("count", 4);
+
+  writeFile("{ torn");
+
+  store.flush();
+
+  EXPECT_EQ(readFile().at("count"), 4);
+  EXPECT_FALSE(std::filesystem::exists(m_file.string() + ".bad"));
 }
 
 TEST_F(SettingsStoreTest, FlushesOnDestruction)
@@ -826,9 +931,7 @@ TEST_F(SettingsStoreTest, AWriteThatCannotMoveIntoPlaceLogsAnErrorAndStaysPendin
   EXPECT_TRUE(store.hasPendingWrite());
   EXPECT_TRUE(std::filesystem::is_directory(m_file));
 
-  auto temporary = m_file;
-  temporary += ".tmp";
-  EXPECT_FALSE(std::filesystem::exists(temporary));
+  EXPECT_EQ(countTemporaryFiles(), 0);
 }
 
 TEST_F(SettingsStoreTest, ASettingsPathThatIsADirectoryLoadsAsDefaults)

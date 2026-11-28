@@ -22,7 +22,10 @@ at startup.
 ## ECS3DSettings
 
 `ECS3DSettings` — `SettingsStore`, per-user editor and client preferences on disk (in the directory `ECS3DLog`'s
-`userDataDirectory` resolves), plus `Keybinds` (`KeyChord`/`parseChord`/`formatChord`, the `EditorAction`
+`userDataDirectory` resolves). A write stages through a uniquely named `<file>.<hex>.tmp` (`uniqueTemporaryPath`, shared
+with `RecentProjects`), and first re-reads the file and overlays only the keys this process set or cleared since it
+last loaded or wrote, so two processes on one file keep each other's keys and the later writer wins a key both
+changed. The library also holds `Keybinds` (`KeyChord`/`parseChord`/`formatChord`, the `EditorAction`
 catalogue, and the bijective `KeybindTable`) - the headless keybind model, the numeric key/mod values of GLFW
 (the windowing library) spelled out as literals so this library still depends on nothing but json and ECS3DLog -
 `EditorCameraSettings` (clamped get/set for the editor viewport's free-fly camera speed, applied to

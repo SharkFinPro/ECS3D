@@ -1,7 +1,9 @@
 #include "SettingsStore.h"
+#include "TemporaryFile.h"
 #include <Log.h>
 #include <UserDataDirectory.h>
 #include <fstream>
+#include <optional>
 #include <utility>
 
 namespace {
@@ -52,6 +54,7 @@ SettingsStore::~SettingsStore()
 void SettingsStore::load()
 {
   m_values = nlohmann::json::object();
+  m_changedKeys.clear();
   m_writePending = false;
 
   std::error_code error;
@@ -100,6 +103,8 @@ void SettingsStore::clear(const std::string& key)
     return;
   }
 
+  m_changedKeys.insert(key);
+
   scheduleWrite();
 }
 
@@ -147,9 +152,49 @@ void SettingsStore::scheduleWrite()
   m_writeDue = m_now() + m_writeDelay;
 }
 
+void SettingsStore::mergeFromDisk()
+{
+  std::ifstream in(m_file);
+  if (!in)
+  {
+    return;
+  }
+
+  nlohmann::json onDisk;
+  try
+  {
+    in >> onDisk;
+  }
+  catch (const nlohmann::json::exception&)
+  {
+    return;
+  }
+
+  if (!onDisk.is_object())
+  {
+    return;
+  }
+
+  for (const auto& key : m_changedKeys)
+  {
+    if (const auto it = m_values.find(key); it != m_values.end())
+    {
+      onDisk[key] = *it;
+    }
+    else
+    {
+      onDisk.erase(key);
+    }
+  }
+
+  m_values = std::move(onDisk);
+}
+
 void SettingsStore::write()
 {
   m_writePending = false;
+
+  mergeFromDisk();
 
   // Only ever raise it: a file written by a newer build keeps its own version, or the migration anchor
   // this field exists to be would be destroyed by whichever build happened to write last.
@@ -159,50 +204,72 @@ void SettingsStore::write()
     m_values["version"] = settingsVersion;
   }
 
-  std::error_code error;
-  if (const auto directory = m_file.parent_path(); !directory.empty())
+  const auto serialized = serializeValues();
+  if (!serialized || !ensureDirectory() || !stageAndMove(*serialized))
   {
-    std::filesystem::create_directories(directory, error);
-    if (error)
-    {
-      Log::error(LogCategory::editor,
-        "Could not create settings directory '" + directory.string() + "': " + error.message());
-      scheduleWrite();
-      return;
-    }
-  }
-
-  std::string serialized;
-  try
-  {
-    // replace rather than strict: a preference holding a path in the native narrow encoding need not be
-    // valid UTF-8, and losing every setting to one bad byte is worse than mangling that one string.
-    serialized = m_values.dump(2, ' ', false, nlohmann::json::error_handler_t::replace);
-  }
-  catch (const std::exception& e)
-  {
-    Log::error(LogCategory::editor, std::string("Could not serialize settings: ") + e.what());
     scheduleWrite();
     return;
   }
 
+  m_changedKeys.clear();
+}
+
+std::optional<std::string> SettingsStore::serializeValues() const
+{
+  try
+  {
+    // replace rather than strict: a preference holding a path in the native narrow encoding need not be
+    // valid UTF-8, and losing every setting to one bad byte is worse than mangling that one string.
+    return m_values.dump(2, ' ', false, nlohmann::json::error_handler_t::replace);
+  }
+  catch (const std::exception& e)
+  {
+    Log::error(LogCategory::editor, std::string("Could not serialize settings: ") + e.what());
+    return std::nullopt;
+  }
+}
+
+bool SettingsStore::ensureDirectory() const
+{
+  const auto directory = m_file.parent_path();
+  if (directory.empty())
+  {
+    return true;
+  }
+
+  std::error_code error;
+  std::filesystem::create_directories(directory, error);
+  if (error)
+  {
+    Log::error(LogCategory::editor,
+      "Could not create settings directory '" + directory.string() + "': " + error.message());
+    return false;
+  }
+
+  return true;
+}
+
+bool SettingsStore::stageAndMove(const std::string& serialized) const
+{
   // Written beside the real file and moved into place, so a crash mid-write cannot leave the known-good
-  // settings truncated - which matters, since the last write happens during shutdown.
-  auto temporary = m_file;
-  temporary += ".tmp";
+  // settings truncated - which matters, since the last write happens during shutdown. The name is unique
+  // so another process writing this file never shares the staging file.
+  const auto temporary = uniqueTemporaryPath(m_file);
 
   {
     std::ofstream out(temporary, std::ios::trunc);
     if (!out)
     {
       Log::error(LogCategory::editor, "Could not write settings file '" + temporary.string() + "'.");
-      scheduleWrite();
-      return;
+      std::error_code ignored;
+      std::filesystem::remove(temporary, ignored);
+      return false;
     }
 
     out << serialized << std::endl;
   }
 
+  std::error_code error;
   if (!moveOnto(temporary, m_file, error))
   {
     Log::error(LogCategory::editor,
@@ -210,9 +277,10 @@ void SettingsStore::write()
 
     std::error_code ignored;
     std::filesystem::remove(temporary, ignored);
-
-    scheduleWrite();
+    return false;
   }
+
+  return true;
 }
 
 void SettingsStore::setAside() const

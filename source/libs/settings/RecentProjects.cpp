@@ -1,4 +1,5 @@
 #include "RecentProjects.h"
+#include "TemporaryFile.h"
 #include <Log.h>
 #include <UserDataDirectory.h>
 #include <algorithm>
@@ -7,7 +8,6 @@
 #include <fstream>
 #include <limits>
 #include <optional>
-#include <random>
 #include <string_view>
 #include <thread>
 #include <utility>
@@ -320,21 +320,6 @@ namespace {
     return true;
   }
 
-  // Unique per writer, so the editor and the launcher never interleave on one temporary file.
-  std::filesystem::path uniqueTemporary(const std::filesystem::path& file)
-  {
-    std::random_device device;
-    char suffix[16];
-    std::snprintf(suffix, sizeof(suffix), "%08x", static_cast<unsigned>(device()));
-
-    auto temporary = file;
-    temporary += ".";
-    temporary += suffix;
-    temporary += ".tmp";
-
-    return temporary;
-  }
-
   bool writeContents(const std::filesystem::path& file, const std::string& contents)
   {
     std::ofstream out(file, std::ios::trunc);
@@ -470,7 +455,7 @@ bool RecentProjects::save() const
     return false;
   }
 
-  const auto temporary = uniqueTemporary(m_file);
+  const auto temporary = uniqueTemporaryPath(m_file);
 
   if (!writeContents(temporary, *serialized))
   {
