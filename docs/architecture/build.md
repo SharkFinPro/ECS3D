@@ -51,7 +51,7 @@ Targets differ in compile definitions (VulkanEngine adds the `GLM_FORCE_*`/`VULK
 they do not share one. `windows.h` and GLFW stay out, since four files define macros before including
 them. A new multi-file target adds itself to that block. Turning the `ECS3D_PRECOMPILED_HEADERS`
 option off disables it. The `ecs3d-sanitize` preset does, so a local sanitize build catches a missing include in the
-libraries the test suite builds; CI no longer runs that preset. **Still
+libraries the test suite builds; the nightly clang sanitize row makes the same check. **Still
 include what you use** - the PCH is not a substitute.
 
 ## CLR host helpers
@@ -75,8 +75,14 @@ the flat-shaded models.
 
 ## Continuous integration
 
-`cmake-multi-platform.yml` — builds Release **and** Debug on Windows (MSVC), Linux (gcc+clang), macOS (clang)
-with the Vulkan SDK, then runs the suite through the `check` target; one row on ubuntu-24.04 with gcc-14 runs
-`ecs3d-coverage` and uploads a gcovr/cobertura `coverage-report` artifact (the report needs GCC 14's gcov:
-gcovr reads gcov's JSON, which keeps every template instantiation, only at that version, and the text output older
-gcov writes drops some). A newer push to a pull request cancels that pull request's previous run.
+`cmake-multi-platform.yml` — on every pull request and push to `main`, builds Debug on Windows (MSVC), Linux
+(gcc+clang) and macOS (clang) with the Vulkan SDK, plus Release on Linux clang (the fastest Release row), then runs
+the suite through the `check` target.
+
+`nightly.yml` — calls that workflow once a day (09:00 UTC) and on manual dispatch with `full: true`, which adds
+Release on the other three toolchains, `ecs3d-sanitize` on Linux gcc and clang (the gcc row turns precompiled headers
+back on, since it is the slowest job and the clang row still catches a missing include), and one row on
+ubuntu-24.04 with gcc-14 that runs `ecs3d-coverage` and uploads a gcovr/cobertura `coverage-report` artifact (the
+report needs GCC 14's gcov: gcovr reads gcov's JSON, which keeps every template instantiation, only at that
+version, and the text output older gcov writes drops some). To run the full matrix on a branch before merging,
+dispatch `nightly.yml` against it. A newer push to a pull request cancels that pull request's previous run.
