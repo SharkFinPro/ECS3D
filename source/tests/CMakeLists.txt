@@ -261,6 +261,7 @@ add_executable(${PROJECT_NAME}
   TerrainGateTest.cpp
   TerrainGeneratorsTest.cpp
   TerrainMaterialRemapTest.cpp
+  TerrainMaterialRestoreTest.cpp
   TerrainMeasurementTest.cpp
   TerrainOpsTest.cpp
   TerrainPaletteBindingTest.cpp

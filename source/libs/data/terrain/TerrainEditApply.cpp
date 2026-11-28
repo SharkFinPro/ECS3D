@@ -146,7 +146,7 @@ namespace terrain
     {
       const TerrainDescription* held = store.description(edit.terrain);
 
-      if (!held || !isValidRemap(edit.remap) || isIdentity(edit.remap))
+      if (!held || !isValidRemap(edit.remap) || (isIdentity(edit.remap) && edit.restore.chunks.empty()))
       {
         return refusedPlan(TerrainEditRefusal::invalidOp);
       }
@@ -164,7 +164,8 @@ namespace terrain
         return refusedPlan(TerrainEditRefusal::invalidOp);
       }
 
-      Plan plan{ TerrainEditRefusal::none, remapMaterials(volume, edit.remap), std::nullopt };
+      Plan plan{ TerrainEditRefusal::none, remapAndRestore(volume, edit.remap, edit.restore),
+                  std::nullopt };
       if (replaced.palette != held->palette)
       {
         plan.description = std::move(replaced);
@@ -228,7 +229,7 @@ namespace terrain
       return {};
     }
 
-    const ChunkEdits wouldChange = remapMaterials(*volume, edit.remap);
+    const ChunkEdits wouldChange = remapAndRestore(*volume, edit.remap, edit.restore);
     const uint32_t revision = wouldChange.empty() ? 0 : store.nextRevision(edit.terrain);
     std::vector<ChunkCoord> coords;
 

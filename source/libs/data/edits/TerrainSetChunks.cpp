@@ -77,7 +77,8 @@ std::vector<net::Message> packTerrainStep(const TerrainSetChunks& payload, const
   if (payload.palette->remap)
   {
     return { terrain::packRemapEdit(payload.terrain, strokeId, *payload.palette->remap,
-                                    payload.palette->fromPaletteHash, payload.palette->palette) };
+                                    payload.palette->fromPaletteHash, payload.palette->palette,
+                                    terrain::MaterialRestore{}) };
   }
 
   auto messages = packSetChunksEdits(payload, strokeId);

@@ -7,9 +7,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <utility>
+#include <vector>
 
 namespace terrain
 {
+  class TerrainChunk;
   class TerrainVolume;
 
   // remap[old] is the material index a sample carrying old is given.
@@ -40,6 +43,50 @@ namespace terrain
   // The remap that lets samples follow their material when moveMaterial moves entry from to to. nullopt for a palette
   // over maxPaletteSize or an index outside it; from == to is the identity.
   [[nodiscard]] std::optional<MaterialRemap> remapForMove(size_t paletteSize, size_t from, size_t to);
+
+  // The table that undoes remap. With merged unset remap must be a permutation and the result is its inverse. With
+  // merged = r, the index a removal merged into another, remap must be injective on every index but r and r must share
+  // its target with one of them; the result sends remap[i] back to i for each i != r and the one value nothing else
+  // reaches to r. nullopt when those conditions fail or the result is not isValidRemap.
+  [[nodiscard]] std::optional<MaterialRemap> invertRemap(const MaterialRemap& remap, std::optional<uint8_t> merged);
+
+  // Runs of samples in a chunk's linear sample order: (first sample, count), sorted, non-empty and non-overlapping.
+  using SampleRuns = std::vector<std::pair<uint16_t, uint16_t>>;
+
+  struct RestoreRuns
+  {
+    ChunkCoord coord;
+    SampleRuns runs;
+
+    [[nodiscard]] bool operator==(const RestoreRuns&) const = default;
+  };
+
+  // Which samples carried a merged-away material before a removal. Once the inverse table has applied they carry
+  // from, and those still doing so are set back to restored; a sample painted since keeps its material.
+  struct MaterialRestore
+  {
+    uint8_t restored = reservedMaterial;
+    uint8_t from = reservedMaterial;
+    std::vector<RestoreRuns> chunks;
+
+    [[nodiscard]] bool operator==(const MaterialRestore&) const = default;
+  };
+
+  // The restore rides one message so an undo stays atomic, which bounds its chunk count and encoded runs.
+  inline constexpr size_t maxRestoreChunks = 16384;
+  inline constexpr size_t maxRestoreBytes = 16 * 1024 * 1024;
+
+  // The runs of samples in before whose material equals material; empty when none.
+  [[nodiscard]] RestoreRuns restoreRunsFor(ChunkCoord coord, const TerrainChunk& before, uint8_t material);
+
+  // remapMaterials, then in each chunk a restore entry names that the volume holds, restored goes onto the samples of
+  // its runs that carry from. Distances are untouched, a chunk both steps change appears once and the result is in z,
+  // y, x order. An entry for a chunk the volume does not hold is skipped, and an identity remap still restores. The
+  // volume is never mutated.
+  [[nodiscard]] ChunkEdits remapAndRestore(const TerrainVolume& volume, const MaterialRemap& remap,
+                                           const MaterialRestore& restore);
+
+  ChunkEdits commitRemapAndRestore(TerrainVolume& volume, const MaterialRemap& remap, const MaterialRestore& restore);
 
   // Remaps every sample of every held chunk, air samples included since a later Add can expose them, and returns new
   // chunks for only the chunks whose content changed, in z, y, x order. Distances are copied unchanged and the

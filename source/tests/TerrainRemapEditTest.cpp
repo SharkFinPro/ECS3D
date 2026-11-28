@@ -118,7 +118,7 @@ TEST(TerrainRemapEdit, RoundTripsTheTableTheHashAndThePalette)
   palette[1].albedoTexture = textureId;
   palette[0].color = glm::vec3(0.25f, 0.5f, 0.75f);
 
-  const auto message = terrain::packRemapEdit(terrainId, 5, swapRemap(0, 1), 0x1122334455667788ull, palette);
+  const auto message = terrain::packRemapEdit(terrainId, 5, swapRemap(0, 1), 0x1122334455667788ull, palette, {});
   const auto payload = terrain::unpackTerrainEdit(message);
 
   ASSERT_TRUE(payload.has_value());
@@ -132,26 +132,26 @@ TEST(TerrainRemapEdit, RoundTripsTheTableTheHashAndThePalette)
 
 TEST(TerrainRemapEdit, RefusesATableThatMovesTheReservedIndexTheIdentityAndAnOversizedPalette)
 {
-  EXPECT_TRUE(accepted(terrain::packRemapEdit(terrainId, 1, swapRemap(0, 1), 0, paletteOf(16))));
+  EXPECT_TRUE(accepted(terrain::packRemapEdit(terrainId, 1, swapRemap(0, 1), 0, paletteOf(16), {})));
 
   auto reservedElsewhere = swapRemap(0, 1);
   reservedElsewhere[terrain::reservedMaterial] = 0;
-  EXPECT_FALSE(accepted(terrain::packRemapEdit(terrainId, 1, reservedElsewhere, 0, paletteOf(2))));
+  EXPECT_FALSE(accepted(terrain::packRemapEdit(terrainId, 1, reservedElsewhere, 0, paletteOf(2), {})));
 
   auto ontoReserved = swapRemap(0, 1);
   ontoReserved[7] = terrain::reservedMaterial;
-  EXPECT_FALSE(accepted(terrain::packRemapEdit(terrainId, 1, ontoReserved, 0, paletteOf(2))));
+  EXPECT_FALSE(accepted(terrain::packRemapEdit(terrainId, 1, ontoReserved, 0, paletteOf(2), {})));
 
-  EXPECT_FALSE(accepted(terrain::packRemapEdit(terrainId, 1, terrain::identityRemap(), 0, paletteOf(2))));
-  EXPECT_THROW(static_cast<void>(terrain::packRemapEdit(terrainId, 1, swapRemap(0, 1), 0, paletteOf(17))),
+  EXPECT_FALSE(accepted(terrain::packRemapEdit(terrainId, 1, terrain::identityRemap(), 0, paletteOf(2), {})));
+  EXPECT_THROW(static_cast<void>(terrain::packRemapEdit(terrainId, 1, swapRemap(0, 1), 0, paletteOf(17), {})),
                std::length_error);
 
   // The count is read before the entries, so a count over the limit is refused whatever follows it.
-  const auto empty = terrain::packRemapEdit(terrainId, 1, swapRemap(0, 1), 0, {});
+  const auto empty = terrain::packRemapEdit(terrainId, 1, swapRemap(0, 1), 0, {}, {});
   std::vector<uint8_t> bytes(empty.bytes().begin(), empty.bytes().end());
-  bytes[bytes.size() - 4] = 17;
+  bytes[bytes.size() - 10] = 17;
   EXPECT_FALSE(accepted(net::Message(net::MessageType::terrainEdit, bytes)));
-  bytes[bytes.size() - 4] = 0;
+  bytes[bytes.size() - 10] = 0;
   EXPECT_TRUE(accepted(net::Message(net::MessageType::terrainEdit, bytes)));
 }
 

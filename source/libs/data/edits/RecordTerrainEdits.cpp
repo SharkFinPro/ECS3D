@@ -66,7 +66,7 @@ std::optional<TerrainRemapPrediction> predictTerrainRemap(const uuids::uuid& ter
 
   TerrainPaletteRemap recorded{ held->palette, std::move(palette), remap };
   auto message = terrain::packRemapEdit(terrainUUID, strokeId, remap, terrain::paletteHash(recorded.before),
-                                        recorded.after);
+                                        recorded.after, terrain::MaterialRestore{});
 
   auto remapped = terrain::remapMaterials(*volume, remap);
   std::vector<TerrainStrokeChunk> chunks;
