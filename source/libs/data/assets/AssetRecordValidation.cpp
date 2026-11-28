@@ -43,7 +43,7 @@ std::optional<std::string> refuseAddedAssetReason(const nlohmann::json& asset)
   {
     if (asset.value(key, std::string{}).size() > maxAssetNameLength)
     {
-      return std::string("its ") + key + " is longer than " + std::to_string(maxAssetNameLength) + " characters";
+      return std::string("its ") + key + " is longer than " + std::to_string(maxAssetNameLength) + " bytes";
     }
   }
 

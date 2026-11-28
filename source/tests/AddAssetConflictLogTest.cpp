@@ -125,6 +125,30 @@ TEST_F(AddAssetConflictLogTest, RefusesUnusableRecordsAndRegistersValidOnes)
   EXPECT_FALSE(m_sink->snapshot().empty());
 }
 
+TEST_F(AddAssetConflictLogTest, AcceptsANameAtTheCapAndAScriptWithAClassAndNoPath)
+{
+  const fixtures::Scene scene;
+  AssetRegistry registry;
+  SceneManager sceneManager;
+  const auto apply = [&](const nlohmann::json& asset) {
+    return replication::applyAddAsset(registry, sceneManager, scene.componentRegistry, asset);
+  };
+  const auto otherUUID = uuids::uuid::from_string("66666666-6666-6666-6666-666666666666").value();
+
+  nlohmann::json atCap = { { "assetType", "scene" }, { "uuid", uuids::to_string(sceneUUID) },
+                           { "name", std::string(256, 's') } };
+  nlohmann::json overCap = { { "assetType", "scene" }, { "uuid", uuids::to_string(otherUUID) },
+                             { "name", std::string(257, 's') } };
+  const nlohmann::json script = { { "assetType", "script" }, { "uuid", uuids::to_string(modelUUID) },
+                                  { "path", "" }, { "className", "Mover" } };
+
+  EXPECT_TRUE(apply(atCap));
+  EXPECT_FALSE(apply(overCap));
+  EXPECT_TRUE(apply(script));
+  EXPECT_NE(registry.getByUUID(modelUUID), nullptr);
+  EXPECT_EQ(registry.getByUUID(otherUUID), nullptr);
+}
+
 TEST(ProjectRelativeAssetPathTest, JudgesPathsTheSameOnEveryPlatform)
 {
   EXPECT_TRUE(isProjectRelativeAssetPath("assets/models/cube.glb"));

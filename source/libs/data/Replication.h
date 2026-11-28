@@ -242,7 +242,7 @@ void applyObjectComponentsChanged(ObjectManager& objectManager, const net::Messa
 // removeAsset carries the removed record's own displayName this way, so the asset comes back under
 // whatever name it was renamed to.
 // Returns false when the add was refused: a record refuseAddedAssetReason rejects (nil uuid, a name over 256
-// characters, a file asset with an empty, absolute or climbing path, a prefab body that is not an object an Object
+// bytes, a file asset with an empty, absolute or climbing path, a prefab body that is not an object an Object
 // can load), an unparseable uuid, an unknown assetType, a scene body that does
 // not load, or a prefab/model/texture/script whose key already belongs to a record of another type (logged
 // as a warning), a prefab under a new name whose body is not a JSON object, or a uuid already registered

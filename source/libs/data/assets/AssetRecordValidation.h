@@ -6,7 +6,7 @@
 #include <optional>
 #include <string>
 
-// The longest display, scene or prefab name an addAsset may carry.
+// The longest display, scene or prefab name, in bytes, an addAsset may carry.
 inline constexpr std::size_t maxAssetNameLength = 256;
 
 // Why an addAsset blob (see applyAddAsset) is unusable as a record, or nullopt when it is fine. Checks the record

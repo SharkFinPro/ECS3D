@@ -42,6 +42,26 @@ TEST(RecordEdits, AddAssetOverANewUUIDRecordsAnAddAsset)
                                                    "models/thing.obj", "", ""));
 }
 
+TEST(RecordEdits, AddAssetRecordsNothingForARecordTheRegistryWouldRefuse)
+{
+  AssetScene scene;
+
+  const auto model = [](const std::string& path) {
+    return nlohmann::json{ { "assetType", "model" }, { "uuid", uuidString(someOtherUUID()) }, { "path", path } };
+  };
+  nlohmann::json longName = { { "assetType", "prefab" }, { "uuid", uuidString(someOtherUUID()) },
+                              { "name", std::string(257, 'n') }, { "body", newPrefabBody } };
+  nlohmann::json atCap = longName;
+  atCap["name"] = std::string(256, 'n');
+
+  EXPECT_FALSE(edits::commandForAddAsset(model("C:\\x.glb"), scene.assetRegistry).has_value());
+  EXPECT_FALSE(edits::commandForAddAsset(model("../x.glb"), scene.assetRegistry).has_value());
+  EXPECT_FALSE(edits::commandForAddAsset(model(""), scene.assetRegistry).has_value());
+  EXPECT_FALSE(edits::commandForAddAsset(longName, scene.assetRegistry).has_value());
+  EXPECT_TRUE(edits::commandForAddAsset(atCap, scene.assetRegistry).has_value());
+  EXPECT_TRUE(edits::commandForAddAsset(model("models/ok.glb"), scene.assetRegistry).has_value());
+}
+
 TEST(RecordEdits, AddAssetOverAnExistingUUIDRecordsAReplaceAssetCarryingTheOldBody)
 {
   AssetScene scene;
