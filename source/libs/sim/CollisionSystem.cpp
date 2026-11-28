@@ -28,7 +28,7 @@
 namespace {
   bool isTerrain(const Collider& collider)
   {
-    return collider.getColliderType() == ColliderType::terrainCollider;
+    return collider.isTerrain();
   }
 
   // A terrain with collision off or no volume to collide with takes part in no pair, so it never becomes a

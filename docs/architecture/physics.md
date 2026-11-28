@@ -263,8 +263,10 @@ those axes. Layer masks and `ignoreObject` apply as for any collider.
 
 **Edges.** A terrain with collision enabled and a bound volume is a static broad-phase edge, bounded by its
 `getBoundingBox()` like any collider and never carrying a body, so it meets only dynamic bodies. Otherwise it stays
-out of every pair and event (`isInert`). A terrain object must not carry a `RigidBody`: that is unsupported.
-Collision ignores the body and treats the terrain as static, but `PhysicsSystem` would still integrate it.
+out of every pair and event (`isInert`). A terrain is static whatever its object
+carries: collision ignores a `RigidBody` on a terrain object, and `PhysicsSystem` skips it (no gravity, no motion) and
+drops any force queued on it. The inspector's Add Component menu does not offer Rigid Body on a terrain object, but a
+scene that already has one still loads.
 
 **Sweep.** Only the dynamic side of a terrain pair asks. `probeTerrain` with the body's sweep answers both
 `intersectsTerrain`, which sets that side's `lowerSees` or `higherSees` flag (no witness), and `findTerrainContacts`,

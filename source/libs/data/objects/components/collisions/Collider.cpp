@@ -82,6 +82,11 @@ ColliderType Collider::getColliderType() const
   return m_colliderType;
 }
 
+bool Collider::isTerrain() const
+{
+  return m_colliderType == ColliderType::terrainCollider;
+}
+
 bool Collider::isTrigger() const
 {
   return m_isTrigger;

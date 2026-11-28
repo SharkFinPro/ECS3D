@@ -285,3 +285,26 @@ TEST(TerrainResting, AWideBoxOffCenterAcrossAGullySettlesOnItsWalls)
 {
   restWideBox(valleyGround(), 26.0f, 6.0f, 0.0f, "wide box off a gully");
 }
+
+TEST(TerrainResting, ARigidBodyOnTheTerrainObjectLeavesTheTerrainStaticAndStillHoldsABodyUp)
+{
+  World world(flatGround());
+  const auto terrainBody = physicsFixtures::addBody(world.object, true);
+  terrainBody->addPendingForce({ 0.0f, 500.0f, 0.0f }, fixtures::positionOf(world.object), ForceMode::impulse);
+  const glm::vec3 terrainStart = fixtures::positionOf(world.object);
+
+  const Body sphere = addBody(world, Shape::sphere, { center, 6.0f, center }, glm::vec3(0), 0.5f);
+
+  // Positive control: a body with no terrain falls under the same gravity in the same ticks.
+  const auto freeObject = fixtures::addObject(world.scene, "Free", { 1000.0f, 50.0f, 1000.0f });
+  physicsFixtures::addBody(freeObject, true);
+  const glm::vec3 freeStart = fixtures::positionOf(freeObject);
+
+  world.run(60);
+
+  EXPECT_LT(fixtures::positionOf(freeObject).y, freeStart.y - 1.0f);
+  EXPECT_EQ(fixtures::positionOf(world.object), terrainStart);
+  EXPECT_TRUE(terrainBody->getPendingForces().empty());
+  EXPECT_NEAR(sphere.position().y, Body::sphereRadius, 0.05f);
+  EXPECT_LT(world.depth(sphere), 5.0f * penetrationSlop);
+}

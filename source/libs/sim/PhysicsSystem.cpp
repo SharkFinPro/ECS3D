@@ -81,6 +81,14 @@ void PhysicsSystem::fixedUpdate(const ObjectManager& objectManager, const float 
       continue;
     }
 
+    // Terrain is static geometry whatever else its object carries, as it is for CollisionSystem.
+    const auto collider = object->getComponent<Collider>(ComponentType::collider);
+    if (collider && collider->isTerrain())
+    {
+      rigidBody->clearPendingForces();
+      continue;
+    }
+
     // A sleeper stays put, held as it was. Moved from outside since, it wakes and is stepped as usual.
     if (rigidBody->isAsleep())
     {
