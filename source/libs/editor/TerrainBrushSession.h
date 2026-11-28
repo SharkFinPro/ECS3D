@@ -90,8 +90,9 @@ enum class TerrainStrokeStep : uint8_t { none, begin, move, end };
 }
 
 // Performs a stroke's applications against the editor's own volume and sends each one as a terrainEdit, so the view
-// predicts what the server will compute. The store's revisions are never touched. The view holds the stroke's touched
-// chunks out of the server's echo (TerrainViewSync::apply), since the echo describes a server that is behind the
+// predicts what the server will compute. Every brush of a stroke carries the hash of the palette the stroke's material
+// was chosen from, taken at the press, so the server refuses a material-writing brush once the palette has changed.
+// The store's revisions are never touched. The view holds the stroke's touched chunks out of the server's echo (TerrainViewSync::apply), since the echo describes a server that is behind the
 // prediction. At release the session asks the server for the final state of every touched chunk, and the hold lasts
 // until that answer arrives: an echo flushed between the server's last brush and its redistance still describes the
 // unfinished stroke. The answer arrives after the redistance and replaces the prediction with the confirmed chunks and
@@ -245,9 +246,10 @@ public:
   }
 
   // Starts a stroke and performs its first application. False, with nothing sent, when a stroke is already active,
-  // the volume is null or the hit is not finite. templateOp's radius is clamped to what the server accepts.
+  // the volume is null or the hit is not finite. templateOp's radius is clamped to what the server accepts. Every
+  // brush of the stroke is stamped with paletteHash, the hash of the palette templateOp's material was chosen from.
   bool begin(const uuids::uuid& terrainUuid, const std::shared_ptr<terrain::TerrainVolume>& volume,
-             terrain::BrushOp templateOp, const terrain::RayHit& hit, const Send& send)
+             const uint64_t paletteHash, terrain::BrushOp templateOp, const terrain::RayHit& hit, const Send& send)
   {
     if (m_stroke.active() || !volume)
     {
@@ -270,6 +272,7 @@ public:
 
     m_terrain = terrainUuid;
     m_volume = volume;
+    m_paletteHash = paletteHash;
     m_redistances = strokeRedistances(templateOp.kind);
     m_movesSurface = ::strokeMovesSurface(templateOp.kind);
     // Subtract only ever takes material away, so it cannot climb toward the camera; it aims at the live terrain, so
@@ -343,12 +346,14 @@ public:
   };
 
   // One frame of the pointer. makeTemplate is called only when a stroke begins, so the brush settings are read once
-  // per press. A frame that cannot paint (no hit, off the scene, the camera flying) breaks the stroke's path so the
-  // next hit does not bridge the gap. A volume that differs from the stroke's ends it as endFor does. Without editing
-  // no stroke begins: nothing is predicted and nothing is sent. With now, a stroke held still applies again every
-  // holdInterval and refreshes its surface every surfaceRefresh; without it a still pointer applies nothing.
+  // per press; paletteHash is used only then too, and the stroke keeps it. A frame that cannot paint (no hit, off the
+  // scene, the camera flying) breaks the stroke's path so the next hit does not bridge the gap. A volume that differs
+  // from the stroke's ends it as endFor does. Without editing no stroke begins: nothing is predicted and nothing is
+  // sent. With now, a stroke held still applies again every holdInterval and refreshes its surface every
+  // surfaceRefresh; without it a still pointer applies nothing.
   Advance advance(const uuids::uuid& terrainUuid, const std::shared_ptr<terrain::TerrainVolume>& volume,
-                  const bool editable, TerrainPointer pointer, const std::optional<terrain::RayHit>& hit,
+                  const uint64_t paletteHash, const bool editable, TerrainPointer pointer,
+                  const std::optional<terrain::RayHit>& hit,
                   const std::function<terrain::BrushOp()>& makeTemplate, const Send& send,
                   const std::optional<std::chrono::steady_clock::time_point> now = std::nullopt)
   {
@@ -371,7 +376,7 @@ public:
     switch (nextStrokeStep(wasActive, pointer))
     {
       case TerrainStrokeStep::begin:
-        result.changed = begin(terrainUuid, volume, makeTemplate(), *hit, send);
+        result.changed = begin(terrainUuid, volume, paletteHash, makeTemplate(), *hit, send);
 
         if (now)
         {
@@ -548,7 +553,7 @@ private:
     const terrain::ChunkEdits edits = terrain::applyBrush(*m_volume, op);
     m_stroke.recordApplication(*m_volume, op, edits);
     terrain::commit(*m_volume, edits);
-    send(terrain::packBrushEdit(m_terrain, m_stroke.strokeId(), op));
+    send(terrain::packBrushEdit(m_terrain, m_stroke.strokeId(), op, m_paletteHash));
     return true;
   }
 
@@ -571,6 +576,7 @@ private:
   std::shared_ptr<terrain::TerrainVolume> m_awaitingVolume;
   std::chrono::steady_clock::time_point m_awaitingSince;
   terrain::ChunkHold m_hold;
+  uint64_t m_paletteHash = 0;
   bool m_redistances = true;
   bool m_movesSurface = true;
   uint64_t m_nextStrokeId = 1;

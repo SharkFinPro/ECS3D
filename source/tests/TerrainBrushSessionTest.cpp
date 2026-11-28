@@ -254,7 +254,7 @@ TEST(TerrainBrushSessionTest, StrokeIdsIncreaseAndAreNeverZero)
 
   for (int stroke = 0; stroke < 3; ++stroke)
   {
-    ASSERT_TRUE(session.begin(terrainId, env.volume, templateOp(terrain::BrushOp::Kind::add),
+    ASSERT_TRUE(session.begin(terrainId, env.volume, emptyHash, templateOp(terrain::BrushOp::Kind::add),
                               hitAt({ 40.0f + 10.0f * static_cast<float>(stroke), 10.0f, 40.0f }),
                               recorder.sender()));
     ids.push_back(session.end(recorder.sender())->strokeId);
@@ -272,7 +272,7 @@ TEST(TerrainBrushSessionTest, ARadiusAboveTheCapIsClampedToWhatTheServerAccepts)
   Recorder recorder;
   TerrainBrushSession session;
 
-  ASSERT_TRUE(session.begin(terrainId, env.volume, templateOp(terrain::BrushOp::Kind::add, 1000.0f),
+  ASSERT_TRUE(session.begin(terrainId, env.volume, emptyHash, templateOp(terrain::BrushOp::Kind::add, 1000.0f),
                             hitAt({ 40.0f, 10.0f, 40.0f }), recorder.sender()));
   static_cast<void>(session.end(recorder.sender()));
 
@@ -291,7 +291,7 @@ TEST(TerrainBrushSessionTest, ARadiusWithinTheCapIsSentAsIs)
   Recorder recorder;
   TerrainBrushSession session;
 
-  ASSERT_TRUE(session.begin(terrainId, env.volume, templateOp(terrain::BrushOp::Kind::add, 12.0f),
+  ASSERT_TRUE(session.begin(terrainId, env.volume, emptyHash, templateOp(terrain::BrushOp::Kind::add, 12.0f),
                             hitAt({ 40.0f, 10.0f, 40.0f }), recorder.sender()));
 
   const std::vector<terrain::TerrainEditPayload> payloads = recorder.payloads();
@@ -347,7 +347,7 @@ TEST(TerrainBrushSessionTest, AStrokeWithNoApplicationsSendsNothingAtRelease)
   TerrainBrushSession session;
 
   // Far outside what a volume addresses: the server would refuse the brush, so it is neither applied nor sent.
-  EXPECT_TRUE(session.begin(terrainId, env.volume, templateOp(terrain::BrushOp::Kind::add),
+  EXPECT_TRUE(session.begin(terrainId, env.volume, emptyHash, templateOp(terrain::BrushOp::Kind::add),
                             hitAt({ 1.0e12f, 10.0f, 40.0f }), recorder.sender()));
   const std::optional<TerrainStroke::Finished> finished = session.end(recorder.sender());
 
@@ -356,7 +356,7 @@ TEST(TerrainBrushSessionTest, AStrokeWithNoApplicationsSendsNothingAtRelease)
   EXPECT_TRUE(recorder.sent.empty());
 
   // The same stroke at a valid place sends its brush and its redistance.
-  EXPECT_TRUE(session.begin(terrainId, env.volume, templateOp(terrain::BrushOp::Kind::add),
+  EXPECT_TRUE(session.begin(terrainId, env.volume, emptyHash, templateOp(terrain::BrushOp::Kind::add),
                             hitAt({ 40.0f, 10.0f, 40.0f }), recorder.sender()));
   static_cast<void>(session.end(recorder.sender()));
   EXPECT_GE(recorder.sent.size(), 2u);
@@ -368,13 +368,13 @@ TEST(TerrainBrushSessionTest, ANonFiniteHitBeginsNoStrokeAndEndingWithoutOneSend
   Recorder recorder;
   TerrainBrushSession session;
 
-  EXPECT_FALSE(session.begin(terrainId, env.volume, templateOp(terrain::BrushOp::Kind::add),
+  EXPECT_FALSE(session.begin(terrainId, env.volume, emptyHash, templateOp(terrain::BrushOp::Kind::add),
                              hitAt({ std::numeric_limits<float>::quiet_NaN(), 10.0f, 40.0f }), recorder.sender()));
   EXPECT_FALSE(session.active());
   EXPECT_FALSE(session.end(recorder.sender()).has_value());
   EXPECT_TRUE(recorder.sent.empty());
 
-  EXPECT_TRUE(session.begin(terrainId, env.volume, templateOp(terrain::BrushOp::Kind::add),
+  EXPECT_TRUE(session.begin(terrainId, env.volume, emptyHash, templateOp(terrain::BrushOp::Kind::add),
                             hitAt({ 40.0f, 10.0f, 40.0f }), recorder.sender()));
   EXPECT_TRUE(session.active());
 }
@@ -385,11 +385,11 @@ TEST(TerrainBrushSessionTest, ASecondBeginWhileActiveIsRefused)
   Recorder recorder;
   TerrainBrushSession session;
 
-  ASSERT_TRUE(session.begin(terrainId, env.volume, templateOp(terrain::BrushOp::Kind::add),
+  ASSERT_TRUE(session.begin(terrainId, env.volume, emptyHash, templateOp(terrain::BrushOp::Kind::add),
                             hitAt({ 40.0f, 10.0f, 40.0f }), recorder.sender()));
   const size_t sentAfterFirst = recorder.sent.size();
 
-  EXPECT_FALSE(session.begin(terrainId, env.volume, templateOp(terrain::BrushOp::Kind::add),
+  EXPECT_FALSE(session.begin(terrainId, env.volume, emptyHash, templateOp(terrain::BrushOp::Kind::add),
                              hitAt({ 60.0f, 10.0f, 40.0f }), recorder.sender()));
   EXPECT_EQ(recorder.sent.size(), sentAfterFirst);
 }
@@ -420,13 +420,13 @@ TEST(TerrainBrushSessionTest, ARefusedBeginKeepsTheWaitAndTheTerrainOfTheLastStr
   releaseAwaiting(session, env, recorder);
 
   const float nan = std::numeric_limits<float>::quiet_NaN();
-  EXPECT_FALSE(session.begin(other, env.volume, templateOp(terrain::BrushOp::Kind::add), hitAt({ nan, 10.0f, 40.0f }),
-                             recorder.sender()));
+  EXPECT_FALSE(session.begin(other, env.volume, emptyHash, templateOp(terrain::BrushOp::Kind::add),
+                             hitAt({ nan, 10.0f, 40.0f }), recorder.sender()));
   EXPECT_TRUE(session.awaitingFinalChunks());
   EXPECT_EQ(session.terrain(), terrainId);
   EXPECT_NE(session.holdFor(terrainId), nullptr);
 
-  EXPECT_TRUE(session.begin(other, env.volume, templateOp(terrain::BrushOp::Kind::add),
+  EXPECT_TRUE(session.begin(other, env.volume, emptyHash, templateOp(terrain::BrushOp::Kind::add),
                             hitAt({ 40.0f, 10.0f, 40.0f }), recorder.sender()));
   EXPECT_EQ(session.terrain(), other);
   EXPECT_FALSE(session.awaitingFinalChunks());
@@ -439,7 +439,7 @@ TEST(TerrainBrushSessionTest, ABeginOnTheSameTerrainKeepsTheWait)
   TerrainBrushSession session;
   releaseAwaiting(session, env, recorder);
 
-  ASSERT_TRUE(session.begin(terrainId, env.volume, templateOp(terrain::BrushOp::Kind::add),
+  ASSERT_TRUE(session.begin(terrainId, env.volume, emptyHash, templateOp(terrain::BrushOp::Kind::add),
                             hitAt({ 40.0f, 10.0f, 40.0f }), recorder.sender()));
   EXPECT_TRUE(session.awaitingFinalChunks());
 }
@@ -464,7 +464,7 @@ TEST(TerrainBrushSessionTest, EndingASecondStrokeWithoutEditingEndsTheWait)
   TerrainBrushSession session;
   releaseAwaiting(session, env, recorder);
 
-  ASSERT_TRUE(session.begin(terrainId, env.volume, templateOp(terrain::BrushOp::Kind::add),
+  ASSERT_TRUE(session.begin(terrainId, env.volume, emptyHash, templateOp(terrain::BrushOp::Kind::add),
                             hitAt({ 40.0f, 10.0f, 40.0f }), recorder.sender()));
   ASSERT_TRUE(session.awaitingFinalChunks());
   const size_t sent = recorder.sent.size();
@@ -841,12 +841,12 @@ TEST(TerrainBrushSessionTest, OnlyAPaintStrokeLeavesTheSurfaceWhereItWas)
   Env env;
   Recorder recorder;
   TerrainBrushSession session;
-  ASSERT_TRUE(session.begin(terrainId, env.volume, templateOp(terrain::BrushOp::Kind::paint),
+  ASSERT_TRUE(session.begin(terrainId, env.volume, emptyHash, templateOp(terrain::BrushOp::Kind::paint),
                             hitAt({ 40.0f, 10.0f, 40.0f }), recorder.sender()));
   EXPECT_FALSE(session.strokeMovesSurface());
   static_cast<void>(session.end(recorder.sender()));
 
-  ASSERT_TRUE(session.begin(terrainId, env.volume, templateOp(terrain::BrushOp::Kind::add),
+  ASSERT_TRUE(session.begin(terrainId, env.volume, emptyHash, templateOp(terrain::BrushOp::Kind::add),
                             hitAt({ 40.0f, 10.0f, 40.0f }), recorder.sender()));
   EXPECT_TRUE(session.strokeMovesSurface());
 }
@@ -859,7 +859,8 @@ TEST(TerrainBrushSessionTest, AFastPaintDragKeepsPaintingTheGroundAfterAJumpPast
   terrain::BrushOp paint = templateOp(terrain::BrushOp::Kind::paint);
   paint.material = 5;
 
-  ASSERT_TRUE(session.begin(terrainId, env.volume, paint, hitAt({ 40.0f, 10.0f, 40.0f }), recorder.sender()));
+  ASSERT_TRUE(session.begin(terrainId, env.volume, emptyHash, paint, hitAt({ 40.0f, 10.0f, 40.0f }),
+                            recorder.sender()));
 
   const glm::vec3 eye{ 40.0f, 60.0f, 0.0f };
   const std::shared_ptr<const terrain::TerrainVolume>& surface = session.strokeSurface();

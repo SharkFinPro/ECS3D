@@ -36,7 +36,7 @@ namespace {
     explicit StrokeRun(const glm::vec3 center, const float radius)
       : pre(env.volume->snapshotChunks())
     {
-      EXPECT_TRUE(session.begin(terrainId, env.volume, templateOp(terrain::BrushOp::Kind::add, radius),
+      EXPECT_TRUE(session.begin(terrainId, env.volume, emptyHash, templateOp(terrain::BrushOp::Kind::add, radius),
                                 hitAt(center), recorder.sender()));
       session.moveTo(hitAt(center + glm::vec3(6.0f, 0.0f, 4.0f)), recorder.sender());
       brushTouched = session.touched().size();
@@ -138,7 +138,7 @@ TEST(TerrainBrushAdvanceFinishedTest, AReplacedVolumeLeavesFinishedUnset)
   frames.frame(pressedAt(true), hitAt({ 60.0f, 10.0f, 40.0f }));
 
   Env replacement;
-  const auto result = frames.session.advance(terrainId, replacement.volume, true, pressedAt(true),
+  const auto result = frames.session.advance(terrainId, replacement.volume, emptyHash, true, pressedAt(true),
                                             hitAt({ 60.0f, 10.0f, 40.0f }), [] { return terrain::BrushOp{}; },
                                             frames.recorder.sender());
 
@@ -170,10 +170,11 @@ TEST(TerrainBrushAdvanceFinishedTest, AStrokeThatChangedNothingLeavesFinishedUns
   Recorder recorder;
   TerrainBrushSession session;
   const terrain::RayHit overAir = hitAt({ 400.0f, 10.0f, 400.0f });
-  session.advance(terrainId, env.volume, true, pressedAt(false), overAir, subtract, recorder.sender());
+  session.advance(terrainId, env.volume, emptyHash, true, pressedAt(false), overAir, subtract, recorder.sender());
   ASSERT_TRUE(session.active());
 
-  const auto released = session.advance(terrainId, env.volume, true, release, overAir, subtract, recorder.sender());
+  const auto released = session.advance(terrainId, env.volume, emptyHash, true, release, overAir, subtract,
+                                        recorder.sender());
   EXPECT_TRUE(released.ended);
   EXPECT_FALSE(released.finished.has_value());
 
@@ -182,8 +183,9 @@ TEST(TerrainBrushAdvanceFinishedTest, AStrokeThatChangedNothingLeavesFinishedUns
   Recorder groundRecorder;
   TerrainBrushSession carving;
   const terrain::RayHit overGround = hitAt({ 40.0f, 10.0f, 40.0f });
-  carving.advance(terrainId, ground.volume, true, pressedAt(false), overGround, subtract, groundRecorder.sender());
-  const auto carved = carving.advance(terrainId, ground.volume, true, release, overGround, subtract,
+  carving.advance(terrainId, ground.volume, emptyHash, true, pressedAt(false), overGround, subtract,
+                  groundRecorder.sender());
+  const auto carved = carving.advance(terrainId, ground.volume, emptyHash, true, release, overGround, subtract,
                                       groundRecorder.sender());
   EXPECT_TRUE(carved.finished.has_value());
 }

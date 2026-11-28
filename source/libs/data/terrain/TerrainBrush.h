@@ -25,6 +25,12 @@ namespace terrain
     glm::vec3 planeNormal{ 0.0f, 1.0f, 0.0f };  // flatten only
   };
 
+  // Whether a brush of this kind writes its material index into the ground it changes.
+  [[nodiscard]] constexpr bool writesMaterial(const BrushOp::Kind kind)
+  {
+    return kind == BrushOp::Kind::add || kind == BrushOp::Kind::flatten || kind == BrushOp::Kind::paint;
+  }
+
   inline constexpr float maxBrushRadiusVoxels = 64.0f;
 
   // A trilinear cell's corners reach up to sqrt(3) voxels from the surface, so every corner of every cell the surface

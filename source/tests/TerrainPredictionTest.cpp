@@ -9,6 +9,7 @@
 #include <terrain/TerrainEditApply.h>
 #include <terrain/TerrainEditEcho.h>
 #include <terrain/TerrainGenerators.h>
+#include <terrain/TerrainPalette.h>
 #include <terrain/TerrainRaycast.h>
 #include <terrain/TerrainReplication.h>
 #include <terrain/TerrainStore.h>
@@ -28,6 +29,9 @@
 #include <uuid.h>
 
 namespace {
+  // The hash of the empty palette the test terrains hold.
+  const uint64_t emptyHash = terrain::paletteHash({});
+
   constexpr float voxel = 2.5f;
   constexpr int32_t viewConnection = 1;
 
@@ -231,7 +235,7 @@ namespace {
                                           { 60.0f, 70.0f }, { 40.0f, 70.0f }, { 40.0f, 60.0f }, { 60.0f, 60.0f } };
     size_t moves = 0;
 
-    EXPECT_TRUE(world.session.begin(terrainId, world.view.volume, op,
+    EXPECT_TRUE(world.session.begin(terrainId, world.view.volume, emptyHash, op,
                                     surfaceAt(*world.view.volume, path[0].x, path[0].y), send));
 
     for (size_t i = 1; i < path.size(); ++i)
