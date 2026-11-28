@@ -730,6 +730,9 @@ internal sealed class TcpBackend : TransportBackend
           return null;
         }
 
+        var deadlineBound = applyTimeout && deadline.HasValue &&
+                            CapReadTimeout(stream, deadline.Value, bodyReadTimeoutMs);
+
         if (filled == buffer.Length)
         {
           Array.Resize(ref buffer, Math.Min(buffer.Length * 2, bodyLen));
@@ -748,7 +751,9 @@ internal sealed class TcpBackend : TransportBackend
           // oversized-frame refusal above, since both are the same suspicious pattern: worth seeing, not
           // worth panicking over. The caller tears down only this connection, same as any other read
           // failure.
-          Transport.Log(TransportLogLevel.Warn, $"Dropped a connection: no body progress for {bodyReadTimeoutMs} ms.");
+          Transport.Log(TransportLogLevel.Warn, deadlineBound
+            ? "Dropped a connection: the handshake deadline passed before its body arrived."
+            : $"Dropped a connection: no body progress for {bodyReadTimeoutMs} ms.");
 
           return null;
         }
@@ -778,28 +783,60 @@ internal sealed class TcpBackend : TransportBackend
     return buffer;
   }
 
+  // Sets the stream's read timeout to the smaller of normalMs (infinite when not positive) and the time left
+  // before the deadline, at least 1 ms, so a blocking read never outlasts the deadline. Returns true when the
+  // deadline, not normalMs, set the value.
+  private static bool CapReadTimeout(Stream stream, long deadline, int normalMs)
+  {
+    var remaining = (int)Math.Clamp(deadline - Environment.TickCount64, 1, int.MaxValue);
+    var deadlineBound = normalMs <= 0 || remaining < normalMs;
+    stream.ReadTimeout = deadlineBound ? remaining : normalMs;
+
+    return deadlineBound;
+  }
+
   private static bool ReadExact(Stream stream, Span<byte> buffer, long? deadline = null)
   {
-    var read = 0;
-    while (read < buffer.Length)
+    var capTimeout = deadline.HasValue && stream.CanTimeout;
+    var normalMs = capTimeout ? stream.ReadTimeout : 0;
+
+    try
     {
-      // Checked before each syscall rather than relying on ReceiveTimeout alone: ReceiveTimeout bounds
-      // one Read call, but a partial frame keeps this loop calling Read again, so a peer trickling one
-      // byte in just under the timeout each time would otherwise never trip it.
-      if (deadline.HasValue && Environment.TickCount64 >= deadline.Value)
+      var read = 0;
+      while (read < buffer.Length)
       {
-        return false;
+        // Checked before each syscall rather than relying on ReceiveTimeout alone: ReceiveTimeout bounds
+        // one Read call, but a partial frame keeps this loop calling Read again, so a peer trickling one
+        // byte in just under the timeout each time would otherwise never trip it.
+        if (deadline.HasValue && Environment.TickCount64 >= deadline.Value)
+        {
+          return false;
+        }
+
+        // The blocking read must not outlast the deadline either, or a peer that sends one byte just before
+        // it and goes silent holds the connection for up to a whole extra timeout.
+        if (capTimeout)
+        {
+          CapReadTimeout(stream, deadline!.Value, normalMs);
+        }
+
+        var n = stream.Read(buffer.Slice(read));
+        if (n <= 0)
+        {
+          return false;
+        }
+
+        read += n;
       }
 
-      var n = stream.Read(buffer.Slice(read));
-      if (n <= 0)
-      {
-        return false;
-      }
-
-      read += n;
+      return true;
     }
-
-    return true;
+    finally
+    {
+      if (capTimeout)
+      {
+        stream.ReadTimeout = normalMs;
+      }
+    }
   }
 }

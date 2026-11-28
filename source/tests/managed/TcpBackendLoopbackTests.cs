@@ -1,6 +1,7 @@
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
@@ -308,6 +309,66 @@ public sealed class TcpBackendLoopbackTests : IDisposable
     Assert.True(writer.Wait(RefusalWaitMs));
     Assert.Empty(TransportRecorder.ServerAuthorized);
     Assert.Equal(0, server.ServerConnectionCount());
+  }
+
+  // A peer that sends one byte at 80% of the handshake timeout and then goes quiet must be dropped at the
+  // timeout, not a whole read timeout later. Returns how long the server took to close the socket.
+  private static long MillisecondsUntilDropped(int port, byte[] firstSend, byte[] lateSend, int handshakeTimeoutMs)
+  {
+    using var peer = new TcpClient { NoDelay = true };
+    var clock = System.Diagnostics.Stopwatch.StartNew();
+    peer.Connect(IPAddress.Loopback, port);
+    var stream = peer.GetStream();
+    stream.ReadTimeout = handshakeTimeoutMs * 4;
+    stream.Write(firstSend, 0, firstSend.Length);
+    Thread.Sleep(handshakeTimeoutMs * 8 / 10);
+    stream.Write(lateSend, 0, lateSend.Length);
+
+    try
+    {
+      Assert.Equal(0, stream.Read(new byte[1], 0, 1));
+    }
+    catch (IOException)
+    {
+      // A reset is a drop too.
+    }
+
+    return clock.ElapsedMilliseconds;
+  }
+
+  [Fact]
+  public void Handshake_DropsAPeerThatSendsOneLateHeaderByteThenStalls()
+  {
+    const int handshakeTimeoutMs = 1000;
+    var server = new TcpBackend { HandshakeTimeoutMs = handshakeTimeoutMs };
+    var port = Start(server);
+
+    var elapsed = MillisecondsUntilDropped(port, Array.Empty<byte>(), new byte[] { 0 }, handshakeTimeoutMs);
+
+    Assert.InRange(elapsed, handshakeTimeoutMs * 8 / 10, handshakeTimeoutMs * 3 / 2);
+    WaitFor(() => !TransportRecorder.ServerDisconnected.IsEmpty, "the stalled handshake to be reported", WaitMs,
+      RecorderState);
+    Assert.Empty(TransportRecorder.ServerAuthorized);
+  }
+
+  [Fact]
+  public void Handshake_DropsAPeerThatSendsOneLateBodyByteThenStalls()
+  {
+    const int handshakeTimeoutMs = 1000;
+    var server = new TcpBackend { HandshakeTimeoutMs = handshakeTimeoutMs };
+    var port = Start(server);
+
+    // Declares a 10 byte body right away, then sends the first body byte at 80% of the timeout.
+    var header = new byte[4];
+    BinaryPrimitives.WriteInt32BigEndian(header, 10);
+    var elapsed = MillisecondsUntilDropped(port, header, new byte[] { HandshakeType }, handshakeTimeoutMs);
+
+    Assert.InRange(elapsed, handshakeTimeoutMs * 8 / 10, handshakeTimeoutMs * 3 / 2);
+    WaitFor(() => !TransportRecorder.ServerDisconnected.IsEmpty, "the stalled handshake to be reported", WaitMs,
+      RecorderState);
+    Assert.True(TransportRecorder.LogContains("handshake deadline passed"));
+    Assert.False(TransportRecorder.LogContains("no body progress"));
+    Assert.Empty(TransportRecorder.ServerAuthorized);
   }
 
   [Fact]
