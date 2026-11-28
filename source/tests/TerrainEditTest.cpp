@@ -78,7 +78,7 @@ namespace {
     remap[0] = 1;
     remap[1] = 0;
     const std::vector<terrain::TerrainMaterial> palette{ { .name = "b" }, { .name = "a" } };
-    return terrain::packRemapEdit(terrainUUID, strokeId, remap, 77, palette);
+    return terrain::packRemapEdit(terrainUUID, strokeId, remap, 77, palette, {});
   }
 
   terrain::SampleBox sampleBox()

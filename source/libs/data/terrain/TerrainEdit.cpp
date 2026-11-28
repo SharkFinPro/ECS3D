@@ -21,6 +21,10 @@ namespace terrain
 
     constexpr size_t remapBytes = sizeof(MaterialRemap);
 
+    // Per restore entry before its runs: 3 x int32 coord, u32 run count. A run is two u16.
+    constexpr size_t restoreEntryHeaderBytes = 3 * sizeof(int32_t) + sizeof(uint32_t);
+    constexpr size_t restoreRunBytes = 2 * sizeof(uint16_t);
+
     std::shared_ptr<const TerrainChunk> airChunk()
     {
       static const auto air = TerrainChunk::uniform(airDistance, 0);
@@ -89,13 +93,76 @@ namespace terrain
 
       return true;
     }
+
+    bool unpackRestore(net::MessageReader& reader, MaterialRestore& restore)
+    {
+      restore.restored = reader.read<uint8_t>();
+      restore.from = reader.read<uint8_t>();
+      const auto count = reader.read<uint32_t>();
+
+      const bool none = count == 0;
+      const bool unset = restore.restored == reservedMaterial && restore.from == reservedMaterial;
+      const bool usable = restore.restored != reservedMaterial && restore.from != reservedMaterial &&
+                          restore.restored != restore.from;
+
+      if (count > maxRestoreChunks || count > reader.remaining() / restoreEntryHeaderBytes ||
+          (none ? !unset : !usable))
+      {
+        return false;
+      }
+
+      restore.chunks.reserve(count);
+      std::unordered_set<ChunkCoord> seen;
+      seen.reserve(count);
+      size_t bytes = 0;
+
+      for (uint32_t i = 0; i < count; ++i)
+      {
+        RestoreRuns entry;
+        entry.coord.x = reader.read<int32_t>();
+        entry.coord.y = reader.read<int32_t>();
+        entry.coord.z = reader.read<int32_t>();
+        const auto runCount = reader.read<uint32_t>();
+
+        bytes += restoreEntryHeaderBytes + static_cast<size_t>(runCount) * restoreRunBytes;
+
+        if (!isValidChunkCoord(entry.coord) || !seen.insert(entry.coord).second || runCount == 0 ||
+            runCount > samplesPerChunk / 2 + 1 || runCount > reader.remaining() / restoreRunBytes ||
+            bytes > maxRestoreBytes)
+        {
+          return false;
+        }
+
+        entry.runs.reserve(runCount);
+        size_t end = 0;
+
+        for (uint32_t run = 0; run < runCount; ++run)
+        {
+          const auto first = reader.read<uint16_t>();
+          const auto length = reader.read<uint16_t>();
+
+          if (length == 0 || first < end || static_cast<size_t>(first) + length > samplesPerChunk)
+          {
+            return false;
+          }
+
+          end = static_cast<size_t>(first) + length;
+          entry.runs.emplace_back(first, length);
+        }
+
+        restore.chunks.push_back(std::move(entry));
+      }
+
+      return true;
+    }
+
     bool unpackRemap(net::MessageReader& reader, TerrainEditPayload& payload)
     {
       std::ranges::copy(reader.readBytes(remapBytes), payload.remap.begin());
       payload.paletteHash = reader.read<uint64_t>();
       const auto count = reader.read<uint32_t>();
 
-      if (!isValidRemap(payload.remap) || isIdentity(payload.remap) || count > maxPaletteSize)
+      if (!isValidRemap(payload.remap) || count > maxPaletteSize)
       {
         return false;
       }
@@ -112,7 +179,12 @@ namespace terrain
         material.color.b = reader.read<float>();
       }
 
-      return true;
+      if (!unpackRestore(reader, payload.restore))
+      {
+        return false;
+      }
+
+      return !isIdentity(payload.remap) || !payload.restore.chunks.empty();
     }
 
     bool unpackBody(net::MessageReader& reader, TerrainEditPayload& payload)
@@ -195,15 +267,28 @@ namespace terrain
   }
 
   net::Message packRemapEdit(const uuids::uuid& terrain, const uint64_t strokeId, const MaterialRemap& remap,
-                             const uint64_t fromPaletteHash, const std::vector<TerrainMaterial>& palette)
+                             const uint64_t fromPaletteHash, const std::vector<TerrainMaterial>& palette,
+                             const MaterialRestore& restore)
   {
     if (palette.size() > maxPaletteSize)
     {
       throw std::length_error("Too many terrain materials for one palette");
     }
 
+    size_t restoreBytes = 0;
+    for (const RestoreRuns& entry : restore.chunks)
+    {
+      restoreBytes += restoreEntryHeaderBytes + entry.runs.size() * restoreRunBytes;
+    }
+
+    if (restore.chunks.size() > maxRestoreChunks || restoreBytes > maxRestoreBytes)
+    {
+      throw std::length_error("Too much terrain material restore data for one message");
+    }
+
     net::Message message = startEdit(terrain, strokeId, TerrainEditKind::remapMaterials,
-                                     remapBytes + sizeof(uint64_t) + sizeof(uint32_t));
+                                     remapBytes + sizeof(uint64_t) + sizeof(uint32_t) + 2 * sizeof(uint8_t) +
+                                     sizeof(uint32_t) + restoreBytes);
     message.appendBytes(remap);
     message.write(fromPaletteHash);
     message.write(static_cast<uint32_t>(palette.size()));
@@ -213,6 +298,20 @@ namespace terrain
       message.writeString(material.name);
       message.write(material.albedoTexture).write(material.specularTexture);
       message.write(material.color.r).write(material.color.g).write(material.color.b);
+    }
+
+    message.write(restore.restored).write(restore.from);
+    message.write(static_cast<uint32_t>(restore.chunks.size()));
+
+    for (const RestoreRuns& entry : restore.chunks)
+    {
+      message.write(entry.coord.x).write(entry.coord.y).write(entry.coord.z);
+      message.write(static_cast<uint32_t>(entry.runs.size()));
+
+      for (const auto& [first, length] : entry.runs)
+      {
+        message.write(first).write(length);
+      }
     }
 
     return message;

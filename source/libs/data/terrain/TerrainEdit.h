@@ -43,6 +43,8 @@ namespace terrain
     // was built for.
     uint64_t paletteHash = 0;
     std::vector<TerrainMaterial> palette;
+    // remapMaterials only: samples to set back after the table applies; empty for a plain remap.
+    MaterialRestore restore;
   };
 
   // Fixed bytes per setChunks entry before its encoded bytes: 3 x int32, hash, size.
@@ -63,17 +65,22 @@ namespace terrain
   // Remaps every sample of the terrain on the server and gives it palette in the same step, for a palette removal or
   // move that keeps painted ground looking the same. fromPaletteHash (paletteHash) names the palette the remap was
   // built for; the server refuses the edit when it holds another. Throws std::length_error for a palette over
-  // maxPaletteSize.
+  // maxPaletteSize or a restore over maxRestoreChunks entries or maxRestoreBytes encoded bytes. A non-empty restore
+  // names samples to set back after the table applies (see remapAndRestore), so an undo of a removal can ride one edit.
   [[nodiscard]] net::Message packRemapEdit(const uuids::uuid& terrain, uint64_t strokeId, const MaterialRemap& remap,
-                                           uint64_t fromPaletteHash, const std::vector<TerrainMaterial>& palette);
+                                           uint64_t fromPaletteHash, const std::vector<TerrainMaterial>& palette,
+                                           const MaterialRestore& restore);
 
   // nullopt for any malformed payload: wrong message type, truncated, nil uuid, an unknown kind, a brush a reader
   // cannot trust, an empty redistance box, a setChunks count of 0, above maxTerrainChunksEntries or one the remaining
   // bytes cannot hold, a coordinate beyond maxChunkCoord or repeated in one message, a size over maxEncodedChunkBytes,
   // bytes decodeChunk refuses (an empty entry included), a decoded chunk whose hash() differs from the entry's hash, a
-  // remap isValidRemap refuses or the identity (an edit that can change nothing), a remap palette over maxPaletteSize,
-  // or trailing bytes. Limits that depend on the volume (brush radius, box size, a valid palette) are the apply step's
-  // to enforce.
+  // remap isValidRemap refuses or the identity without a restore (an edit that can change nothing), a remap palette
+  // over maxPaletteSize, a restore over maxRestoreChunks entries or maxRestoreBytes or one the remaining bytes cannot
+  // hold, a restore coordinate beyond maxChunkCoord or repeated, an empty, unsorted, overlapping, oversized or
+  // out-of-range run list, a restore with entries whose restored or from index is reserved or the two are equal, a
+  // restore without entries whose indices are not both reserved, or trailing bytes. Limits that depend on the volume
+  // (brush radius, box size, a valid palette) are the apply step's to enforce.
   [[nodiscard]] std::optional<TerrainEditPayload> unpackTerrainEdit(const net::Message& message);
 }
 
