@@ -259,6 +259,43 @@ namespace terrain
     return coords;
   }
 
+  std::vector<ChunkCoord> restampRefusedBrush(TerrainStore& store, const TerrainEditPayload& edit)
+  {
+    const auto volume = store.find(edit.terrain);
+    if (!volume || edit.kind != TerrainEditKind::brush)
+    {
+      return {};
+    }
+
+    std::vector<ChunkCoord> held;
+    for (const ChunkCoord coord : chunksTouched(dirtyBox(*volume, edit.brush)))
+    {
+      if (volume->chunk(coord))
+      {
+        held.push_back(coord);
+      }
+    }
+
+    const uint32_t revision = held.empty() ? 0 : store.nextRevision(edit.terrain);
+    std::vector<ChunkCoord> coords;
+
+    if (revision == 0)
+    {
+      return coords;
+    }
+
+    coords.reserve(held.size());
+    for (const ChunkCoord coord : held)
+    {
+      if (store.setChunk(edit.terrain, coord, volume->chunk(coord), revision))
+      {
+        coords.push_back(coord);
+      }
+    }
+
+    return coords;
+  }
+
   std::string_view refusalText(const TerrainEditRefusal refusal)
   {
     switch (refusal)

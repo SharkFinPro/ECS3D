@@ -232,6 +232,7 @@ add_executable(${PROJECT_NAME}
   TerrainAssetRestoreTest.cpp
   TerrainAssetUndoTest.cpp
   TerrainBindingTest.cpp
+  TerrainBrushRefusalFlowTest.cpp
   TerrainBrushSessionFlowTest.cpp
   TerrainBrushSessionTest.cpp
   TerrainBrushSessionTestHelpers.h

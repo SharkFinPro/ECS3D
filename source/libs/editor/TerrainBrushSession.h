@@ -91,8 +91,8 @@ enum class TerrainStrokeStep : uint8_t { none, begin, move, end };
 
 // Performs a stroke's applications against the editor's own volume and sends each one as a terrainEdit, so the view
 // predicts what the server will compute. Every brush of a stroke carries the hash of the palette the stroke's material
-// was chosen from, taken at the press, so the server refuses a material-writing brush once the palette has changed. The store's revisions are never touched. The view holds the stroke's touched
-// chunks out of the server's echo (TerrainViewSync::apply), since the echo describes a server that is behind the
+// was chosen from, taken at the press, so the server refuses a material-writing brush once the palette has changed.
+// The store's revisions are never touched. The view holds the stroke's touched chunks out of the server's echo (TerrainViewSync::apply), since the echo describes a server that is behind the
 // prediction. At release the session asks the server for the final state of every touched chunk, and the hold lasts
 // until that answer arrives: an echo flushed between the server's last brush and its redistance still describes the
 // unfinished stroke. The answer arrives after the redistance and replaces the prediction with the confirmed chunks and
@@ -339,12 +339,14 @@ public:
   };
 
   // One frame of the pointer. makeTemplate is called only when a stroke begins, so the brush settings are read once
-  // per press; paletteHash is used only then too, and the stroke keeps it. A frame that cannot paint (no hit, off the scene, the camera flying) breaks the stroke's path so the
-  // next hit does not bridge the gap. A volume that differs from the stroke's ends it as endFor does. Without editing
-  // no stroke begins: nothing is predicted and nothing is sent. With now, a stroke held still applies again every
-  // holdInterval and refreshes its surface every surfaceRefresh; without it a still pointer applies nothing.
+  // per press; paletteHash is used only then too, and the stroke keeps it. A frame that cannot paint (no hit, off the
+  // scene, the camera flying) breaks the stroke's path so the next hit does not bridge the gap. A volume that differs
+  // from the stroke's ends it as endFor does. Without editing no stroke begins: nothing is predicted and nothing is
+  // sent. With now, a stroke held still applies again every holdInterval and refreshes its surface every
+  // surfaceRefresh; without it a still pointer applies nothing.
   Advance advance(const uuids::uuid& terrainUuid, const std::shared_ptr<terrain::TerrainVolume>& volume,
-                  const uint64_t paletteHash, const bool editable, TerrainPointer pointer, const std::optional<terrain::RayHit>& hit,
+                  const uint64_t paletteHash, const bool editable, TerrainPointer pointer,
+                  const std::optional<terrain::RayHit>& hit,
                   const std::function<terrain::BrushOp()>& makeTemplate, const Send& send,
                   const std::optional<std::chrono::steady_clock::time_point> now = std::nullopt)
   {

@@ -112,7 +112,9 @@ TEST(TerrainRemapUndo, UndoIsRefusedWholeWhenAnotherEditorPaintedARemappedChunk)
 
   const auto painted = terrain::applyBrush(*flow.server.volume, paintBrush(2));
   ASSERT_FALSE(painted.empty());
-  ASSERT_EQ(flow.send(connB, terrain::packBrushEdit(terrainId, 1, paintBrush(2), terrain::paletteHash(flow.server.palette()))), terrain::TerrainEditRefusal::none);
+  const uint64_t serverHash = terrain::paletteHash(flow.server.palette());
+  ASSERT_EQ(flow.send(connB, terrain::packBrushEdit(terrainId, 1, paintBrush(2), serverHash)),
+            terrain::TerrainEditRefusal::none);
   flow.settle();
   flow.expectConverged();
 
@@ -174,7 +176,9 @@ TEST(TerrainRemapUndo, ARemapABrushOvertookOnTheSamePaletteStillConverges)
   terrain::BrushOp add = paintBrush(3);
   add.kind = terrain::BrushOp::Kind::add;
   terrain::commit(*flow.b.volume, terrain::applyBrush(*flow.b.volume, add));
-  ASSERT_EQ(flow.send(connB, terrain::packBrushEdit(terrainId, 1, add, terrain::paletteHash(flow.server.palette()))), terrain::TerrainEditRefusal::none);
+  const uint64_t serverHash = terrain::paletteHash(flow.server.palette());
+  ASSERT_EQ(flow.send(connB, terrain::packBrushEdit(terrainId, 1, add, serverHash)),
+            terrain::TerrainEditRefusal::none);
   EXPECT_EQ(flow.send(connA, prediction->message), terrain::TerrainEditRefusal::none);
   flow.settle();
 

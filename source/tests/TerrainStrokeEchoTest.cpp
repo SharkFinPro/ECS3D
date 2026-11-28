@@ -199,7 +199,8 @@ namespace {
     const float pressHeight = kind == terrain::BrushOp::Kind::flatten ? 14.0f : 10.0f;
     const auto send = world.sender();
 
-    EXPECT_TRUE(world.session.begin(terrainId, world.view.volume, emptyHash, op, hitAt({ 40.0f, pressHeight, 40.0f }), send));
+    EXPECT_TRUE(world.session.begin(terrainId, world.view.volume, emptyHash, op, hitAt({ 40.0f, pressHeight, 40.0f }),
+                                    send));
     world.session.moveTo(hitAt({ 60.0f, 10.0f, 40.0f }), send);
     world.session.moveTo(hitAt({ 60.0f, 10.0f, 70.0f }), send);
 

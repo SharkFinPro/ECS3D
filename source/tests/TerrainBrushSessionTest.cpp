@@ -379,8 +379,8 @@ TEST(TerrainBrushSessionTest, ARefusedBeginKeepsTheWaitAndTheTerrainOfTheLastStr
   releaseAwaiting(session, env, recorder);
 
   const float nan = std::numeric_limits<float>::quiet_NaN();
-  EXPECT_FALSE(session.begin(other, env.volume, emptyHash, templateOp(terrain::BrushOp::Kind::add), hitAt({ nan, 10.0f, 40.0f }),
-                             recorder.sender()));
+  EXPECT_FALSE(session.begin(other, env.volume, emptyHash, templateOp(terrain::BrushOp::Kind::add),
+                             hitAt({ nan, 10.0f, 40.0f }), recorder.sender()));
   EXPECT_TRUE(session.awaitingFinalChunks());
   EXPECT_EQ(session.terrain(), terrainId);
   EXPECT_NE(session.holdFor(terrainId), nullptr);
@@ -818,7 +818,8 @@ TEST(TerrainBrushSessionTest, AFastPaintDragKeepsPaintingTheGroundAfterAJumpPast
   terrain::BrushOp paint = templateOp(terrain::BrushOp::Kind::paint);
   paint.material = 5;
 
-  ASSERT_TRUE(session.begin(terrainId, env.volume, emptyHash, paint, hitAt({ 40.0f, 10.0f, 40.0f }), recorder.sender()));
+  ASSERT_TRUE(session.begin(terrainId, env.volume, emptyHash, paint, hitAt({ 40.0f, 10.0f, 40.0f }),
+                            recorder.sender()));
 
   const glm::vec3 eye{ 40.0f, 60.0f, 0.0f };
   const std::shared_ptr<const terrain::TerrainVolume>& surface = session.strokeSurface();

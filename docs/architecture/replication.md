@@ -114,8 +114,11 @@ box, a set of whole chunks or a material remap. A brush also carries, after the 
 of the palette the stroke's material was chosen from, which the editor takes at the press and stamps on every brush of
 the stroke. The server refuses an add, flatten or paint (`writesMaterial`) with `paletteChanged` before reading any
 chunk when the held palette hashes to another value; subtract and smooth write no material and ignore the hash. A
-refused brush is not re-snapshotted, since a stroke sends many and the release request for the final chunks repairs the
-sender's prediction, and the server logs the refusal once per stroke. A remap (`packRemapEdit`) carries a 256-byte table
+refused brush is not re-snapshotted, since a stroke sends many, and the server logs the refusal once per stroke. It
+gives every chunk the volume holds inside the brush's dirty box one fresh revision (`terrain::restampRefusedBrush`) and
+sends nothing: a refusal consumes no revision, so the answer to the stroke's release request would otherwise carry the
+revision the sender's view already holds and be dropped as stale, leaving the predicted brush in place. With the restamp
+that request repairs the sender's prediction. A remap (`packRemapEdit`) carries a 256-byte table
 (`terrain::MaterialRemap`, `data/terrain/TerrainMaterialRemap.h`) giving each old material index its new one, the
 `terrain::paletteHash` of the palette it was built for and the new palette; `unpackTerrainEdit` refuses a table that
 moves the reserved index or maps anything onto it, the identity (it can change nothing) and a palette over
@@ -137,7 +140,8 @@ at most `maxTerrainChunksEntries` distinct valid coordinates whose chunks decode
 depend on the volume belong to the apply step. `applyTerrainEdit` (`data/terrain/TerrainEditApply`) bounds the
 operation against the volume, applies it through `TerrainStore::setChunk` with one fresh revision for every changed
 chunk, consumes no revision for an edit that changes nothing, and changes nothing when it refuses (unknown terrain,
-invalid operation, too large, revisions exhausted).
+invalid operation, too large, revisions exhausted, and `paletteChanged` for a remap or a material-writing brush whose
+palette hash is stale).
 `ServerApp::handleTerrainEdit` runs it between ticks, as the message arrives. A malformed edit logs
 `Refused a malformed terrain edit (N bytes) from connection C` and a refused one logs
 `Refused a terrain edit for terrain <uuid> from connection C: <reason>`; neither changes the store, and a good edit

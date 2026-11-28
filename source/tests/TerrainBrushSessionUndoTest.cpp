@@ -173,7 +173,8 @@ TEST(TerrainBrushAdvanceFinishedTest, AStrokeThatChangedNothingLeavesFinishedUns
   session.advance(terrainId, env.volume, emptyHash, true, pressedAt(false), overAir, subtract, recorder.sender());
   ASSERT_TRUE(session.active());
 
-  const auto released = session.advance(terrainId, env.volume, emptyHash, true, release, overAir, subtract, recorder.sender());
+  const auto released = session.advance(terrainId, env.volume, emptyHash, true, release, overAir, subtract,
+                                        recorder.sender());
   EXPECT_TRUE(released.ended);
   EXPECT_FALSE(released.finished.has_value());
 
@@ -182,7 +183,8 @@ TEST(TerrainBrushAdvanceFinishedTest, AStrokeThatChangedNothingLeavesFinishedUns
   Recorder groundRecorder;
   TerrainBrushSession carving;
   const terrain::RayHit overGround = hitAt({ 40.0f, 10.0f, 40.0f });
-  carving.advance(terrainId, ground.volume, emptyHash, true, pressedAt(false), overGround, subtract, groundRecorder.sender());
+  carving.advance(terrainId, ground.volume, emptyHash, true, pressedAt(false), overGround, subtract,
+                  groundRecorder.sender());
   const auto carved = carving.advance(terrainId, ground.volume, emptyHash, true, release, overGround, subtract,
                                       groundRecorder.sender());
   EXPECT_TRUE(carved.finished.has_value());

@@ -111,7 +111,8 @@ namespace brushSessionTest
   {
     const float pressHeight = op.kind == terrain::BrushOp::Kind::flatten ? 14.0f : 10.0f;
 
-    ASSERT_TRUE(session.begin(terrainId, env.volume, emptyHash, op, hitAt({ 40.0f, pressHeight, 40.0f }), recorder.sender()));
+    ASSERT_TRUE(session.begin(terrainId, env.volume, emptyHash, op, hitAt({ 40.0f, pressHeight, 40.0f }),
+                              recorder.sender()));
     session.moveTo(hitAt({ 60.0f, 10.0f, 40.0f }), recorder.sender());
     session.moveTo(hitAt({ 60.0f, 10.0f, 70.0f }), recorder.sender());
   }

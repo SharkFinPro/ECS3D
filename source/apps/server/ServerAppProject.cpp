@@ -262,6 +262,12 @@ void ServerApp::handleTerrainEdit(const net::Message& message, const int32_t sen
     {
       resyncTerrainView(*edit, senderId);
     }
+    else if (stalePaletteBrush)
+    {
+      // Each brush of the stroke can touch new chunks, and a full answer under their old revision would be dropped as
+      // stale by the editor that predicted the brush. The stroke's release request fetches them.
+      static_cast<void>(terrain::restampRefusedBrush(*m_terrainStore, *edit));
+    }
 
     return;
   }

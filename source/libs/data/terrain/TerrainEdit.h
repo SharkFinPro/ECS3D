@@ -49,7 +49,7 @@ namespace terrain
   inline constexpr size_t setChunkEntryHeaderBytes =
     3 * sizeof(int32_t) + sizeof(uint64_t) + sizeof(uint32_t);
 
-  // paletteHash (paletteHash) names the palette the brush's material index was chosen from; the server refuses a
+  // The palette hash names the palette the brush's material index was chosen from; the server refuses a
   // material-writing brush when it holds another.
   [[nodiscard]] net::Message packBrushEdit(const uuids::uuid& terrain, uint64_t strokeId, const BrushOp& op,
                                            uint64_t paletteHash);
