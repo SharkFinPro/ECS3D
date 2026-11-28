@@ -267,6 +267,7 @@ add_executable(${PROJECT_NAME}
   TerrainOpsTest.cpp
   TerrainPaletteBindingTest.cpp
   TerrainPaletteEditorTest.cpp
+  TerrainPalettePendingTest.cpp
   TerrainPaletteTest.cpp
   TerrainPaletteUndoApplyTest.cpp
   TerrainPhysicsTest.cpp

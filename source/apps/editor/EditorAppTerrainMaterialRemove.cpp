@@ -35,6 +35,7 @@ std::optional<std::string> EditorApp::sendTerrainRemap(const uuids::uuid& terrai
     return refusal;
   }
 
+  const uint64_t fromHash = heldTerrainPaletteHash(terrainUuid);
   auto prediction =
     edits::predictTerrainRemap(terrainUuid, *m_terrainStore, *result.remap, result.palette, result.merged);
   if (!prediction)
@@ -42,6 +43,7 @@ std::optional<std::string> EditorApp::sendTerrainRemap(const uuids::uuid& terrai
     return "That change leaves the materials as they are.";
   }
 
+  trackTerrainPaletteEdit(terrainUuid, fromHash);
   sendTerrainEdit(prediction->message);
 
   if (!prediction->command)

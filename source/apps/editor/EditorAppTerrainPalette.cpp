@@ -81,11 +81,33 @@ std::optional<std::string> EditorApp::applyTerrainPalette(const uuids::uuid& ter
     return "The editor could not apply the new materials.";
   }
 
+  trackTerrainPaletteEdit(terrainUuid, fromHash);
   m_netClient->send(replication::packAddAsset(asset));
   m_playHistory.current().record(std::move(*command));
   noteRecordedEdit();
 
   return std::nullopt;
+}
+
+uint64_t EditorApp::heldTerrainPaletteHash(const uuids::uuid& terrainUuid) const
+{
+  return terrain::paletteHash(paletteOf(*m_terrainStore, terrainUuid));
+}
+
+void EditorApp::trackTerrainPaletteEdit(const uuids::uuid& terrainUuid, const uint64_t fromHash)
+{
+  m_terrainPalettePending.record(terrainUuid, fromHash, heldTerrainPaletteHash(terrainUuid));
+}
+
+void EditorApp::reconcileTerrainPalettes(const std::vector<TerrainPalettePending::Held>& held, const bool sameProject)
+{
+  for (const auto& terrainUuid : m_terrainPalettePending.reconcile(*m_terrainStore, held, sameProject))
+  {
+    const size_t size = paletteOf(*m_terrainStore, terrainUuid).size();
+    m_terrainPaletteNote.raise(terrainUuid, clampMaterial(m_terrainTool.activeMaterial(), size),
+                               "The server's materials replaced the change made here. It may have been refused, or "
+                               "another editor may have changed them first.");
+  }
 }
 
 bool EditorApp::finishTerrainPaletteEdit(const uuids::uuid& terrainUuid, const size_t noteIndex,

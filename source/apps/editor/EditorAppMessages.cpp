@@ -93,7 +93,10 @@ void EditorApp::handleSnapshot(const net::Message& message)
   ECS3D_PROFILE_SCOPE("Snapshot apply");
 
   // Full state on join: rebuild the replicated scene from the packed project blob.
+  const auto previousLoadId = m_projectPacker->getProjectLoadId();
+  const auto heldPalettes = m_terrainPalettePending.hold(*m_terrainStore);
   m_projectPacker->unpack(message);
+  reconcileTerrainPalettes(heldPalettes, previousLoadId == m_projectPacker->getProjectLoadId());
   const bool snapshotIsCurrent = m_projectLoads.snapshotIsCurrent(m_projectPacker->getProjectLoadId());
   if (m_terrainSync.observeSnapshot(*m_terrainStore, m_projectPacker->getProjectLoadId()))
   {

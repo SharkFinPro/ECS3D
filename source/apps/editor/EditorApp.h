@@ -24,6 +24,7 @@
 #include <TerrainBrushSession.h>
 #include <TerrainMaterialPrompts.h>
 #include <TerrainPaletteEditor.h>
+#include <TerrainPalettePending.h>
 #include <TerrainToolState.h>
 #include <TerrainUndoState.h>
 #include <scenes/SceneManager.h>
@@ -312,6 +313,7 @@ private:
   // The widget the color picker last changed under, so only it holds a color edit open.
   uint32_t m_terrainColorWidget = 0;
   MaterialNote m_terrainPaletteNote;
+  TerrainPalettePending m_terrainPalettePending;
   MaterialRemovePrompt m_terrainRemovePrompt;
   TerrainBrushSession m_terrainBrush;
   bool m_terrainPointerWasDown = false;
@@ -528,6 +530,12 @@ private:
   // Predicts a removal's or move's remap and palette here, sends them as one edit and records one undo entry.
   [[nodiscard]] std::optional<std::string> sendTerrainRemap(const uuids::uuid& terrainUuid,
                                                             const TerrainPaletteEditor::Result& result);
+  // The hash of the palette the store holds for a terrain (0 for none), taken before a local palette change.
+  [[nodiscard]] uint64_t heldTerrainPaletteHash(const uuids::uuid& terrainUuid) const;
+  // Tracks the palette change just applied locally as unconfirmed until a snapshot holds it.
+  void trackTerrainPaletteEdit(const uuids::uuid& terrainUuid, uint64_t fromHash);
+  // Keeps the local palettes a stale snapshot predates, and notes the ones the server's palette replaced.
+  void reconcileTerrainPalettes(const std::vector<TerrainPalettePending::Held>& held, bool sameProject);
 
   // Commits a material name typed in a block that is no longer drawn.
   void flushTerrainMaterialName();

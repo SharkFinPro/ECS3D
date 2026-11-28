@@ -364,6 +364,7 @@ void EditorApp::connectToServer()
   // Whatever is on the stacks was recorded against the session being left; the join snapshot replaces
   // every object it named.
   clearEditHistory();
+  m_terrainPalettePending.clear();
   m_playHistory.reset();
   m_historyScope.reset(std::nullopt);
   m_projectLoads.reset();

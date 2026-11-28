@@ -280,12 +280,22 @@ bool EditorApp::sendHistoryMessage(const edits::HistoryOutcome& outcome, const s
 
   // A palette replacement applies here first, so the next undo or redo validates against the palette the server is
   // about to hold instead of the one from before this one.
-  if (TerrainPaletteUndo::appliesLocally(outcome, *m_terrainStore) &&
-      !replication::applyAddAssetWithTerrain(*m_assetRegistry, *m_sceneManager, m_componentRegistry, *m_terrainStore,
-                                             replication::unpackAddAsset(*outcome.messagePayload), false))
+  if (TerrainPaletteUndo::appliesLocally(outcome, *m_terrainStore))
   {
-    Log::warn(LogCategory::editor, "The terrain palette " + action +
-                                     " could not be applied here; the next undo may be refused.");
+    const auto asset = replication::unpackAddAsset(*outcome.messagePayload);
+    const auto terrainUuid = uuids::uuid::from_string(asset.value("uuid", std::string{})).value_or(uuids::uuid{});
+    const uint64_t fromHash = heldTerrainPaletteHash(terrainUuid);
+
+    if (replication::applyAddAssetWithTerrain(*m_assetRegistry, *m_sceneManager, m_componentRegistry, *m_terrainStore,
+                                              asset, false))
+    {
+      trackTerrainPaletteEdit(terrainUuid, fromHash);
+    }
+    else
+    {
+      Log::warn(LogCategory::editor, "The terrain palette " + action +
+                                       " could not be applied here; the next undo may be refused.");
+    }
   }
 
   m_netClient->send(*outcome.messagePayload);
@@ -311,10 +321,15 @@ bool EditorApp::sendHistoryTerrainStep(const edits::TerrainSetChunks& payload, c
     return false;
   }
 
+  const uint64_t fromHash = heldTerrainPaletteHash(payload.terrain);
   if (!edits::predictTerrainStep(*m_terrainStore, payload))
   {
     Log::warn(LogCategory::editor, "The terrain " + action +
                                      " could not be applied here; the server's chunks repair it.");
+  }
+  else if (payload.palette)
+  {
+    trackTerrainPaletteEdit(payload.terrain, fromHash);
   }
 
   terrain::invalidateTerrainBounds(*m_sceneManager, payload.terrain);
