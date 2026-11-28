@@ -24,8 +24,8 @@ namespace {
   // The drops land at about 20 units a second, two units a tick at dt 0.1, which is through the ground's thickness, so
   // they run at the server's tick instead.
   constexpr float dropTick = 1.0f / 50.0f;
-  // Every drop has stopped by tick 140 (the latest, a prism on its side, is the only one past tick 40), so 400 ticks
-  // leaves a wide margin to measure a body at rest.
+  // The drift is measured over the last settledWindow ticks, which start at tick 200, so every drop must have stopped
+  // moving before then.
   constexpr int dropTicks = 400;
   constexpr int rollTicks = 100;
   // Long enough to land and settle; a body left on this slope much longer creeps down it and drops through.
@@ -114,8 +114,8 @@ TEST(PhysicsGenericRestingShapes, TetrahedronSettlesOnAFaceAfterATiltedDrop)
   }
 }
 
-// Guards against a regression: a resting tetrahedron once crept at the server's tick, and what holds it still now is
-// that its island sleeps, so the drift is measured over two windows far apart.
+// A resting tetrahedron must not creep at the server's tick. Sleeping (isAsleep) is what holds it still and is the
+// real guard, so the drift is measured over two windows far apart.
 TEST(PhysicsGenericRestingShapes, TetrahedronDoesNotCreepOverALongRest)
 {
   constexpr int earlyStart = 400;
