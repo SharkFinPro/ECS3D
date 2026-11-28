@@ -76,10 +76,11 @@ the flat-shaded models.
 ## Continuous integration
 
 `cmake-multi-platform.yml` — on every pull request and push to `main`, builds Debug on Windows (MSVC), Linux
-(gcc+clang) and macOS (clang) with the Vulkan SDK, then runs the suite through the `check` target.
+(gcc+clang) and macOS (clang) with the Vulkan SDK, plus Release on Linux clang (the fastest Release row), then runs
+the suite through the `check` target.
 
 `nightly.yml` — calls that workflow once a day (09:00 UTC) and on manual dispatch with `full: true`, which adds
-Release on the same four toolchains, `ecs3d-sanitize` on Linux gcc and clang (the gcc row turns precompiled headers
+Release on the other three toolchains, `ecs3d-sanitize` on Linux gcc and clang (the gcc row turns precompiled headers
 back on, since it is the slowest job and the clang row still catches a missing include), and one row on
 ubuntu-24.04 with gcc-14 that runs `ecs3d-coverage` and uploads a gcovr/cobertura `coverage-report` artifact (the
 report needs GCC 14's gcov: gcovr reads gcov's JSON, which keeps every template instantiation, only at that

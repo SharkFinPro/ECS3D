@@ -74,7 +74,7 @@
 | `tools/shapes/` | Python generator for the committed default models and textures in `source/apps/server/defaultAssets/`. |
 | `docs/guides/` | User-facing guides. Keep their claims true to the code when editor or scripting behavior changes. |
 | `docs/architecture/` | Design notes, one topic per file; see the [documentation map](#documentation-map). |
-| `.github/workflows/` | `cmake-multi-platform.yml` builds Debug on Windows (MSVC), Linux (gcc, clang) and macOS (clang) and runs the `check` target for each pull request; `nightly.yml` adds Release, the Linux sanitize rows and coverage. |
+| `.github/workflows/` | `cmake-multi-platform.yml` builds Debug on Windows (MSVC), Linux (gcc, clang) and macOS (clang), plus Linux clang Release, and runs the `check` target for each pull request; `nightly.yml` adds the other Release rows, the Linux sanitize rows and coverage. |
 
 ## Build System
 

@@ -23,9 +23,10 @@ concurrency:
 jobs:
   matrix:
     # Rows are listed explicitly rather than as a cross product with excludes, so the per-run choice stays readable.
-    # Four toolchains - MSVC on Windows, gcc and clang on Linux, clang on macOS. Debug is the per-change row
-    # because it is where assert() and the standard library's debug checks are live. The full run adds:
-    # - Release on every toolchain.
+    # Four toolchains - MSVC on Windows, gcc and clang on Linux, clang on macOS. Every run builds Debug on each,
+    # since that is where assert() and the standard library's debug checks are live, plus Release on Linux clang,
+    # the fastest Release row, so an optimizer-only failure still shows up per change. The full run adds:
+    # - Release on the other toolchains.
     # - Sanitize (the ecs3d-sanitize preset: ASan, plus UBSan on gcc/clang) on Linux gcc and clang only: MSVC's
     #   ASan needs its runtime DLL on PATH and macOS is not worth the flake risk.
     # - Coverage (the ecs3d-coverage preset) on ubuntu-24.04 with gcc-14, publishing a report artifact: gcovr 8.6
@@ -48,9 +49,11 @@ jobs:
               dict(label='Linux clang', os='ubuntu-22.04', c_compiler='clang', cpp_compiler='clang++'),
               dict(label='macOS clang', os='macos-latest', c_compiler='clang', cpp_compiler='clang++'),
           ]
+          per_change_release = 'Linux clang'
           rows = [dict(t, build_type='Debug') for t in toolchains]
+          rows += [dict(t, build_type='Release') for t in toolchains if t['label'] == per_change_release]
           if os.environ['FULL'] == 'true':
-              rows += [dict(t, build_type='Release') for t in toolchains]
+              rows += [dict(t, build_type='Release') for t in toolchains if t['label'] != per_change_release]
               rows += [dict(t, build_type='Sanitize') for t in toolchains if t['os'].startswith('ubuntu')]
               rows.append(dict(label='Linux gcc-14', os='ubuntu-24.04', c_compiler='gcc-14', cpp_compiler='g++-14',
                                gcov='gcov-14', build_type='Coverage'))
