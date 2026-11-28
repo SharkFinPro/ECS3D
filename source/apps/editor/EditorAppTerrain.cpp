@@ -508,7 +508,7 @@ void EditorApp::updateTerrainMode(const gizmo::View& view, const bool sceneHover
     const editorTerrainSettings::BrushSettings settings =
       editorTerrainSettings::readBrush(*m_settings, toolIndex(m_terrainTool.tool()));
     hit = raycastCursor(frame, *target.volume, m_terrainBrush, view, m_terrainTool.tool() == TerrainTool::subtract,
-                        effectiveBrushRadius(settings.radius, *target.volume));
+                        m_terrainBrush.cursorRadius(settings.radius, *target.volume));
   }
 
   const TerrainPointer pointer = makeTerrainPointer(pressed, wasPressed, sceneHovered, m_viewCameraObject.has_value(),
@@ -522,6 +522,6 @@ void EditorApp::updateTerrainMode(const gizmo::View& view, const bool sceneHover
 
   const size_t tool = toolIndex(m_terrainTool.tool());
   const editorTerrainSettings::BrushSettings brush = editorTerrainSettings::readBrush(*m_settings, tool);
-  drawBrushRing(*rendering->getRenderer3D(), frame, *hit, effectiveBrushRadius(brush.radius, *target.volume),
+  drawBrushRing(*rendering->getRenderer3D(), frame, *hit, m_terrainBrush.cursorRadius(brush.radius, *target.volume),
                 toolColors[tool]);
 }

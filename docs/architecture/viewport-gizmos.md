@@ -46,7 +46,7 @@ runs from the scene overlay callback (inside a `Terrain mode` profiler scope), b
 view and the scene rect and runs before the 3D pass records its lines. It builds the pointer ray with
 `gizmo::mouseRay`, moves it into the terrain's local space (`TerrainFrame` in `TerrainCursor.h`: position plus
 orientation, no scale, as in `TerrainStreamFocus`), and calls `terrain::raycast` with the far plane as the longest
-distance. A hit draws the brush ring (`brushRing`: 48 points of a circle of `effectiveBrushRadius` in the plane
+distance. A hit draws the brush ring (`brushRing`: 48 points of a circle of `TerrainBrushSession::cursorRadius` (the active stroke's radius, else `effectiveBrushRadius`) in the plane
 perpendicular to the hit normal, +Y for a degenerate normal) with `Renderer3D::renderLine`, in the tool's color; no
 hit draws nothing and begins nothing. Looking through a scene camera hides the cursor and blocks strokes while the
 mode stays on (`makeTerrainPointer`), and a running scene leaves the mode altogether (`TerrainModeContext`).

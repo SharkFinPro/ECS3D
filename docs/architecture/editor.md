@@ -204,7 +204,8 @@ surface however far it jumps (the upright-plane fallback would land off the grou
 radio buttons wrap onto further rows when the section is narrow (`buttonRowBreaks`).
 The tool keybinds only switch the tool (`writeLastTool`) and never enter the mode, and the radius keybinds scale the current tool's radius by 1.25 or 0.8. A brush
 radius above `maxBrushRadiusVoxels` voxels is clamped (`effectiveBrushRadius`) when a stroke begins and when the ring is
-drawn, since the server refuses a larger brush. The headless parts are `TerrainStroke.h` (spacing along the pointer
+drawn, since the server refuses a larger brush. While a stroke is active the ring and the Subtract disk search use the
+stroke's radius (`TerrainBrushSession::cursorRadius`), so a radius change applies from the next stroke. The headless parts are `TerrainStroke.h` (spacing along the pointer
 path), `TerrainBrushSession.h` and `TerrainCursor.h`; the viewport side is in
 [viewport-gizmos.md](viewport-gizmos.md). A finished stroke is one undo step ([undo-redo.md](undo-redo.md)), and the
 unsaved flag is held for the length of a stroke. A new brush starts on material 0.
