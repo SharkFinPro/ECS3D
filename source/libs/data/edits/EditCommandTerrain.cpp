@@ -232,7 +232,8 @@ TerrainSetChunks EditCommand::buildUndoTerrainChunks() const
 
   if (data.palette)
   {
-    payload.palette = TerrainPaletteStep{ data.palette->before, std::nullopt, terrain::paletteHash(data.palette->after) };
+    payload.palette = TerrainPaletteStep{ data.palette->before, std::nullopt,
+                                          terrain::paletteHash(data.palette->after) };
   }
 
   return payload;

@@ -19,6 +19,7 @@
 
 #include <glm/vec3.hpp>
 #include <nlohmann/json.hpp>
+#include <cctype>
 #include <cmath>
 #include <limits>
 #include <bitset>
@@ -254,7 +255,8 @@ TEST(TerrainPaletteReplacement, ABodyOverAHeldTerrainReplacesOnlyThePalette)
 
   std::optional<terrain::TerrainDescription> created;
   EXPECT_TRUE(replication::applyAddAssetWithTerrain(server.assets, server.scenes, server.components, server.store,
-                                                    terrain::paletteReplacementAssetJson(replaced, terrain::paletteHash(before.palette)),
+                                                    terrain::paletteReplacementAssetJson(
+                                                      replaced, terrain::paletteHash(before.palette)),
                                                     true, &created));
 
   EXPECT_FALSE(created.has_value());
@@ -277,7 +279,8 @@ TEST(TerrainPaletteReplacement, AResentCreateBodyOverAHeldTerrainReplacesOnlyThe
 
   auto resent = *server.store.description(terrainId);
   resent.palette = paletteOf(2);
-  auto asset = terrain::paletteReplacementAssetJson(resent, terrain::paletteHash(server.store.description(terrainId)->palette));
+  auto asset = terrain::paletteReplacementAssetJson(
+    resent, terrain::paletteHash(server.store.description(terrainId)->palette));
   asset["displayName"] = "Again";
 
   std::optional<terrain::TerrainDescription> created;
@@ -584,6 +587,44 @@ TEST(TerrainPaletteBaseHash, TheBodyRoundTripsAHashWithTheTopBitSetAndRejectsMal
   }
 }
 
+TEST(TerrainPaletteBaseHash, AZeroHashRoundTripsAndUppercaseHexFromARealPaletteHashIsRefused)
+{
+  const auto zero = terrain::paletteReplacementAssetJson(descriptionWith(terrainId, paletteOf(1)), 0);
+  const auto zeroBody = nlohmann::json::parse(zero["body"].get<std::string>());
+  EXPECT_EQ(zeroBody["fromPaletteHash"], "0000000000000000");
+  EXPECT_EQ(terrain::addedTerrainFromPaletteHash(zero), std::optional<uint64_t>(0));
+
+  Pair pair;
+  auto& server = pair.world.server;
+  pair.setPalette(paletteOf(1));
+
+  const auto held = *server.store.description(terrainId);
+  const uint64_t hash = terrain::paletteHash(held.palette);
+  auto replaced = held;
+  replaced.palette = paletteOf(2);
+
+  auto lower = terrain::paletteReplacementAssetJson(replaced, hash);
+  auto body = nlohmann::json::parse(lower["body"].get<std::string>());
+  std::string text = body["fromPaletteHash"].get<std::string>();
+  std::string upper = text;
+  for (char& digit : upper)
+  {
+    digit = static_cast<char>(std::toupper(static_cast<unsigned char>(digit)));
+  }
+
+  ASSERT_NE(upper, text) << "the real hash must contain a letter digit for this test to bite";
+  auto uppercase = lower;
+  body["fromPaletteHash"] = upper;
+  uppercase["body"] = body.dump();
+
+  EXPECT_EQ(terrain::addedTerrainFromPaletteHash(lower), std::optional<uint64_t>(hash));
+  EXPECT_FALSE(terrain::addedTerrainFromPaletteHash(uppercase));
+  EXPECT_FALSE(applyReplacement(pair.world.server, uppercase));
+  EXPECT_EQ(pair.serverPalette(), paletteOf(1));
+  EXPECT_TRUE(applyReplacement(pair.world.server, lower));
+  EXPECT_EQ(pair.serverPalette(), paletteOf(2));
+}
+
 TEST(TerrainPaletteBaseHash, AReplacementAppliesOnlyOverThePaletteItWasMadeFrom)
 {
   Pair pair;
@@ -594,12 +635,14 @@ TEST(TerrainPaletteBaseHash, AReplacementAppliesOnlyOverThePaletteItWasMadeFrom)
   auto replaced = held;
   replaced.palette = paletteOf(3);
 
-  EXPECT_FALSE(applyReplacement(server, terrain::paletteReplacementAssetJson(replaced, terrain::paletteHash(paletteOf(2)))));
+  EXPECT_FALSE(applyReplacement(
+    server, terrain::paletteReplacementAssetJson(replaced, terrain::paletteHash(paletteOf(2)))));
   EXPECT_FALSE(applyReplacement(server, terrain::addTerrainAssetJson(replaced)));
   EXPECT_EQ(*server.store.description(terrainId), held);
   EXPECT_NE(server.assets.getByUUIDOfType(terrainId, AssetType::Terrain), nullptr);
 
-  EXPECT_TRUE(applyReplacement(server, terrain::paletteReplacementAssetJson(replaced, terrain::paletteHash(held.palette))));
+  EXPECT_TRUE(applyReplacement(
+    server, terrain::paletteReplacementAssetJson(replaced, terrain::paletteHash(held.palette))));
   EXPECT_EQ(server.store.description(terrainId)->palette, paletteOf(3));
 }
 
@@ -632,7 +675,8 @@ TEST(TerrainPaletteBaseHash, TheSecondOfTwoEditsMadeFromOnePaletteIsRefusedUntil
   EXPECT_EQ(server.store.description(terrainId)->palette, paletteOf(2));
 
   EXPECT_TRUE(applyReplacement(
-    server, terrain::paletteReplacementAssetJson(fromB, terrain::paletteHash(server.store.description(terrainId)->palette))));
+    server, terrain::paletteReplacementAssetJson(
+              fromB, terrain::paletteHash(server.store.description(terrainId)->palette))));
   EXPECT_EQ(server.store.description(terrainId)->palette, paletteOf(3));
 }
 
