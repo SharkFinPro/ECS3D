@@ -11,6 +11,7 @@
 #include <vector>
 #else
 #include <chrono>
+#include <cerrno>
 #include <climits>
 #include <csignal>
 #include <cstdint>
@@ -87,9 +88,16 @@ bool ServerProcess::hasExited() const
   const pid_t pid = static_cast<pid_t>(reinterpret_cast<intptr_t>(m_handle));
   // WNOWAIT leaves the child unreaped, so the destructor's terminate still collects it.
   siginfo_t info {};
-  if (waitid(P_PID, static_cast<id_t>(pid), &info, WEXITED | WNOHANG | WNOWAIT) != 0)
+  int result = 0;
+  do
   {
-    return true;
+    result = waitid(P_PID, static_cast<id_t>(pid), &info, WEXITED | WNOHANG | WNOWAIT);
+  }
+  while (result != 0 && errno == EINTR);
+
+  if (result != 0)
+  {
+    return errno == ECHILD;
   }
 
   return info.si_pid != 0;

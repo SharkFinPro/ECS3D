@@ -88,3 +88,12 @@ TEST(ServerArguments, PortFileArgumentsAreEmptyForAPathWithAQuote)
 {
   EXPECT_TRUE(net::serverPortFileArguments(std::filesystem::path("a\"b") / "port.txt").empty());
 }
+
+TEST(ServerArguments, PortFileArgumentsAreEmptyForANonAsciiPath)
+{
+  const std::filesystem::path plain = std::filesystem::path("plain") / "port.txt";
+  const std::filesystem::path accented = std::filesystem::path(std::u8string(u8"café")) / "port.txt";
+
+  EXPECT_FALSE(net::serverPortFileArguments(plain).empty());
+  EXPECT_TRUE(net::serverPortFileArguments(accented).empty());
+}

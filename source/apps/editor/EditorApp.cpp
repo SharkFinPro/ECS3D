@@ -358,6 +358,9 @@ void EditorApp::launchServer()
     if (!m_serverProcess->launch("ECS3DServer", arguments, m_options.showServerConsole))
     {
       Log::error(LogCategory::editor, "Failed to launch local server (ECS3DServer) next to this executable.");
+      net::removePortFile(m_portFile);
+      m_serverLaunchFailed = !m_portFile.empty();
+      m_portFile.clear();
     }
   }
   else
@@ -385,7 +388,7 @@ void EditorApp::connectToServer()
 
   // The (just-spawned) server needs a moment to boot the CLR and start listening, so retry.
   const auto deadline = std::chrono::steady_clock::now() + 15s;
-  if (!awaitSpawnedServerPort(deadline))
+  if (m_serverLaunchFailed || !awaitSpawnedServerPort(deadline))
   {
     return;
   }
@@ -435,8 +438,7 @@ bool EditorApp::awaitSpawnedServerPort(const std::chrono::steady_clock::time_poi
   const auto result = net::waitForPortFile(m_portFile, std::max(remaining, std::chrono::milliseconds(0)),
                                            [this] { return spawnedServerExited(); });
 
-  std::error_code ignored;
-  std::filesystem::remove(m_portFile, ignored);
+  net::removePortFile(m_portFile);
   m_portFile.clear();
 
   switch (result.status)
@@ -466,6 +468,11 @@ EditorApp::~EditorApp()
 
   saveLayout();
   m_settings->flush();
+
+  if (!m_portFile.empty())
+  {
+    net::removePortFile(m_portFile);
+  }
 
   if (m_netClient)
   {

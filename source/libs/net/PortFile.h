@@ -16,8 +16,12 @@ namespace net {
 [[nodiscard]] std::filesystem::path uniquePortFilePath();
 
 // The --port 0 and --port-file flags (with a leading space) for a spawned server. Empty when the path cannot be
-// quoted on a command line, so the caller can tell the flags were not produced.
+// quoted on a command line or is not plain ASCII (the command line is narrowed through the ANSI code page on
+// Windows), so the caller can tell the flags were not produced.
 [[nodiscard]] std::string serverPortFileArguments(const std::filesystem::path& file);
+
+// Deletes the port file and its temporary sibling, if they exist.
+void removePortFile(const std::filesystem::path& file);
 
 // Writes the port to a temporary sibling and renames it over the file, so a reader never sees a partial value.
 [[nodiscard]] bool writePortFile(const std::filesystem::path& file, int port);

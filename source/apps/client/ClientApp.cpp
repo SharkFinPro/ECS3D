@@ -388,7 +388,13 @@ void ClientApp::connectToServer()
     }
     if (!m_serverProcess->launch("ECS3DServer", arguments, m_options.showServerConsole))
     {
-      Log::error(LogCategory::client, "Failed to launch local server (ECS3DServer) next to this executable.");
+      m_connectionNotice = "Failed to launch local server (ECS3DServer) next to this executable.";
+      Log::error(LogCategory::client, m_connectionNotice);
+      if (!portFile.empty())
+      {
+        net::removePortFile(portFile);
+        return;
+      }
     }
   }
 
@@ -443,8 +449,7 @@ bool ClientApp::awaitSpawnedServerPort(const std::filesystem::path& portFile,
   const auto result = net::waitForPortFile(portFile, std::max(remaining, std::chrono::milliseconds(0)),
                                            [this] { return spawnedServerExited(); });
 
-  std::error_code ignored;
-  std::filesystem::remove(portFile, ignored);
+  net::removePortFile(portFile);
 
   switch (result.status)
   {

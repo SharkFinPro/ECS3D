@@ -152,3 +152,18 @@ TEST_F(PortFileTest, WaitStillReturnsAPortWrittenJustBeforeTheChildExited)
   EXPECT_EQ(result.status, net::PortFileWait::found);
   EXPECT_EQ(result.port, 6789);
 }
+
+TEST_F(PortFileTest, RemoveDeletesTheFileAndItsTemporarySibling)
+{
+  ASSERT_TRUE(net::writePortFile(m_file, 1234));
+  {
+    std::ofstream leftover(m_file.string() + ".tmp");
+    leftover << "9";
+  }
+  ASSERT_TRUE(std::filesystem::exists(m_file.string() + ".tmp"));
+
+  net::removePortFile(m_file);
+
+  EXPECT_FALSE(std::filesystem::exists(m_file));
+  EXPECT_FALSE(std::filesystem::exists(m_file.string() + ".tmp"));
+}

@@ -26,11 +26,15 @@ std::filesystem::path uniquePortFilePath()
 
 std::string serverPortFileArguments(const std::filesystem::path& file)
 {
-  const auto path = file.string();
-  if (path.find('"') != std::string::npos)
+  for (const auto c : file.native())
   {
-    return {};
+    if (c == '"' || static_cast<unsigned long>(c) > 0x7F)
+    {
+      return {};
+    }
   }
+
+  const auto path = file.string();
 
   return serverPortArgument(0) + " --port-file \"" + path + "\"";
 }
@@ -50,15 +54,31 @@ bool writePortFile(const std::filesystem::path& file, const int port)
     }
   }
 
+  // A scanner or indexer can hold the new file briefly, which fails a rename on Windows.
   std::error_code error;
-  std::filesystem::rename(temporary, file, error);
-  if (error)
+  for (int attempt = 0; attempt < 5; ++attempt)
   {
-    std::filesystem::remove(temporary, error);
-    return false;
+    std::filesystem::rename(temporary, file, error);
+    if (!error)
+    {
+      return true;
+    }
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
   }
 
-  return true;
+  std::filesystem::remove(temporary, error);
+  return false;
+}
+
+void removePortFile(const std::filesystem::path& file)
+{
+  auto temporary = file;
+  temporary += ".tmp";
+
+  std::error_code ignored;
+  std::filesystem::remove(file, ignored);
+  std::filesystem::remove(temporary, ignored);
 }
 
 std::optional<int> readPortFile(const std::filesystem::path& file)

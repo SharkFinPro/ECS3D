@@ -158,6 +158,8 @@ private:
   std::string m_authToken;
   // The file the spawned server writes its bound port to; empty when it listens on m_options.port.
   std::filesystem::path m_portFile;
+  // Set when the server could not be launched, so connecting does not wait for a port it will never report.
+  bool m_serverLaunchFailed = false;
 
   std::shared_ptr<ComponentRegistry> m_componentRegistry;
   std::shared_ptr<AssetRegistry> m_assetRegistry;
