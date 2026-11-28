@@ -74,8 +74,8 @@ namespace terrain
   // over maxPaletteSize, a restore over maxRestoreChunks entries or maxRestoreBytes or one the remaining bytes cannot
   // hold, a restore coordinate beyond maxChunkCoord or repeated, an empty, unsorted, overlapping, oversized or
   // out-of-range run list, a restore with entries whose restored or from index is reserved or the two are equal, a
-  // restore without entries whose indices are not both reserved, or trailing bytes. Limits that depend on the volume (brush radius, box size, a valid palette) are the apply step's
-  // to enforce.
+  // restore without entries whose indices are not both reserved, or trailing bytes. Limits that depend on the volume
+  // (brush radius, box size, a valid palette) are the apply step's to enforce.
   [[nodiscard]] std::optional<TerrainEditPayload> unpackTerrainEdit(const net::Message& message);
 }
 

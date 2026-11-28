@@ -156,6 +156,11 @@ TEST(TerrainInvertRemap, RefusesWhatIsNotInvertible)
   invalid[terrain::reservedMaterial] = 0;
   invalid[0] = terrain::reservedMaterial;
   EXPECT_FALSE(terrain::invertRemap(invalid, std::nullopt).has_value());
+
+  // Index 3 maps onto the reserved index, which no other entry collides with, so only the validity check refuses it.
+  auto ontoReserved = terrain::identityRemap();
+  ontoReserved[3] = terrain::reservedMaterial;
+  EXPECT_FALSE(terrain::invertRemap(ontoReserved, 3).has_value());
 }
 
 TEST(TerrainRestoreRuns, AChunkGivesRunsThatMergeAdjacentSamples)
@@ -227,6 +232,49 @@ TEST(TerrainRemapAndRestore, AnIdentityTableStillRestoresAndAnAbsentChunkIsSkipp
   terrain::TerrainVolume other;
   other.setChunk({ 0, 0, 0 }, chunkOf([](const int) { return static_cast<uint8_t>(3); }));
   EXPECT_TRUE(terrain::remapAndRestore(other, terrain::identityRemap(), restore).empty());
+}
+
+TEST(TerrainRemapAndRestore, ARestoreWithEqualOrReservedIndicesRestoresNothingButTheRemapStillApplies)
+{
+  terrain::TerrainVolume volume;
+  volume.setChunk({ 0, 0, 0 }, chunkOf([](const int i) { return static_cast<uint8_t>(i < 4 ? 1 : 4); }));
+  const std::vector<RestoreRuns> runs{ { { 0, 0, 0 }, { { 0, 4 } } } };
+
+  // Positive control: a real restore changes the chunk.
+  const auto control = terrain::remapAndRestore(volume, terrain::identityRemap(), restoreOf(2, 1, runs));
+  ASSERT_EQ(control.size(), 1u);
+  EXPECT_EQ(materialOf(control[0].second, 0), 2);
+
+  for (const auto& restore : { restoreOf(1, 1, runs), restoreOf(terrain::reservedMaterial, 1, runs),
+                               restoreOf(2, terrain::reservedMaterial, runs) })
+  {
+    EXPECT_TRUE(terrain::remapAndRestore(volume, terrain::identityRemap(), restore).empty());
+  }
+
+  auto table = terrain::identityRemap();
+  table[4] = 5;
+  const auto edits = terrain::remapAndRestore(volume, table, restoreOf(1, 1, runs));
+  ASSERT_EQ(edits.size(), 1u);
+  EXPECT_EQ(materialOf(edits[0].second, 0), 1);
+  EXPECT_EQ(materialOf(edits[0].second, 4), 5);
+}
+
+TEST(TerrainRemapAndRestore, AChunkWhoseResultEqualsTheHeldChunkIsNotReturned)
+{
+  terrain::TerrainVolume volume;
+  volume.setChunk({ 0, 0, 0 }, chunkOf([](const int i) { return static_cast<uint8_t>(i < 4 ? 2 : 1); }));
+
+  // The table sends 2 to 1 and the restore sets samples 0..3 back to 2, which is what the volume already holds.
+  auto table = terrain::identityRemap();
+  table[2] = 1;
+
+  EXPECT_TRUE(terrain::remapAndRestore(volume, table, restoreOf(2, 1, { { { 0, 0, 0 }, { { 0, 4 } } } })).empty());
+
+  // Positive control: a run one sample short leaves sample 3 changed.
+  const auto edits = terrain::remapAndRestore(volume, table, restoreOf(2, 1, { { { 0, 0, 0 }, { { 0, 3 } } } }));
+  ASSERT_EQ(edits.size(), 1u);
+  EXPECT_EQ(materialOf(edits[0].second, 2), 2);
+  EXPECT_EQ(materialOf(edits[0].second, 3), 1);
 }
 
 TEST(TerrainRemapAndRestore, AUniformChunkExpandsWhenTheRunsCoverPartOfIt)

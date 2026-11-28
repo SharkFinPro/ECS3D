@@ -87,7 +87,7 @@ namespace terrain
 
   std::optional<MaterialRemap> invertRemap(const MaterialRemap& remap, const std::optional<uint8_t> merged)
   {
-    if (merged && *merged == reservedMaterial)
+    if (!isValidRemap(remap) || (merged && *merged == reservedMaterial))
     {
       return std::nullopt;
     }
@@ -273,7 +273,8 @@ namespace terrain
   {
     ChunkEdits edits = remapMaterials(volume, remap);
 
-    if (restore.chunks.empty() || restore.restored == reservedMaterial || restore.from == reservedMaterial)
+    if (restore.chunks.empty() || restore.restored == reservedMaterial || restore.from == reservedMaterial ||
+        restore.restored == restore.from)
     {
       return edits;
     }
@@ -312,6 +313,12 @@ namespace terrain
         edits.emplace_back(entry.coord, std::move(restored));
       }
     }
+
+    std::erase_if(edits, [&volume](const auto& edit)
+    {
+      const auto held = volume.chunk(edit.first);
+      return held == edit.second || (held && held->hash() == edit.second->hash());
+    });
 
     std::ranges::sort(edits, [](const auto& a, const auto& b)
     {

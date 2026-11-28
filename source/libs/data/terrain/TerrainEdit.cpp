@@ -93,6 +93,7 @@ namespace terrain
 
       return true;
     }
+
     bool unpackRestore(net::MessageReader& reader, MaterialRestore& restore)
     {
       restore.restored = reader.read<uint8_t>();

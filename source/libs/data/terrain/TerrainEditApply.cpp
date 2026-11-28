@@ -164,8 +164,7 @@ namespace terrain
         return refusedPlan(TerrainEditRefusal::invalidOp);
       }
 
-      Plan plan{ TerrainEditRefusal::none, remapAndRestore(volume, edit.remap, edit.restore),
-                  std::nullopt };
+      Plan plan{ TerrainEditRefusal::none, remapAndRestore(volume, edit.remap, edit.restore), std::nullopt };
       if (replaced.palette != held->palette)
       {
         plan.description = std::move(replaced);

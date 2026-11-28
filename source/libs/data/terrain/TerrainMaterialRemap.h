@@ -79,10 +79,11 @@ namespace terrain
   // The runs of samples in before whose material equals material; empty when none.
   [[nodiscard]] RestoreRuns restoreRunsFor(ChunkCoord coord, const TerrainChunk& before, uint8_t material);
 
-  // remapMaterials, then in each chunk a restore entry names that the volume holds, restored goes onto the samples of
-  // its runs that carry from. Distances are untouched, a chunk both steps change appears once and the result is in z,
-  // y, x order. An entry for a chunk the volume does not hold is skipped, and an identity remap still restores. The
-  // volume is never mutated.
+  // remapMaterials, then restored goes onto the samples in each restore entry's runs that carry from, for every
+  // entry whose chunk the volume holds. Distances are untouched, a chunk both steps change appears once, a chunk whose
+  // result equals the held one is left out and the result is in z, y, x order. An entry for a chunk the volume does
+  // not hold is skipped, an identity remap still restores, and a restore whose restored equals from or either is the
+  // reserved index restores nothing. The volume is never mutated.
   [[nodiscard]] ChunkEdits remapAndRestore(const TerrainVolume& volume, const MaterialRemap& remap,
                                            const MaterialRestore& restore);
 
