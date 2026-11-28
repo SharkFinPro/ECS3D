@@ -146,6 +146,13 @@ public:
     return m_stroke.lastPoint();
   }
 
+  // The radius the cursor ring and the disk search show: the active stroke's, so they match what is applied; a new
+  // settings radius takes effect at the next press.
+  [[nodiscard]] float cursorRadius(const float settingsRadius, const terrain::TerrainVolume& volume) const
+  {
+    return m_stroke.active() ? m_stroke.radius() : effectiveBrushRadius(settingsRadius, volume);
+  }
+
   // How far one frame's cursor may jump along the surface before the stroke keeps to its upright plane instead
   // (strokeCursorHit's maxJump): two brush radii.
   [[nodiscard]] float strokeJumpLimit() const
