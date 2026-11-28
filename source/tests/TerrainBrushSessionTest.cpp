@@ -315,7 +315,7 @@ TEST(TerrainBrushSessionTest, TheCursorRadiusKeepsTheActiveStrokesRadiusUntilItE
   Recorder recorder;
   TerrainBrushSession session;
 
-  ASSERT_TRUE(session.begin(terrainId, env.volume, templateOp(terrain::BrushOp::Kind::add, 12.0f),
+  ASSERT_TRUE(session.begin(terrainId, env.volume, emptyHash, templateOp(terrain::BrushOp::Kind::add, 12.0f),
                             hitAt({ 40.0f, 10.0f, 40.0f }), recorder.sender()));
   ASSERT_TRUE(session.active());
 
@@ -334,7 +334,7 @@ TEST(TerrainBrushSessionTest, TheCursorRadiusOfAStrokeBeganAboveTheCapIsTheCap)
   TerrainBrushSession session;
   const float cap = terrain::maxBrushRadiusVoxels * voxel;
 
-  ASSERT_TRUE(session.begin(terrainId, env.volume, templateOp(terrain::BrushOp::Kind::add, 1000.0f),
+  ASSERT_TRUE(session.begin(terrainId, env.volume, emptyHash, templateOp(terrain::BrushOp::Kind::add, 1000.0f),
                             hitAt({ 40.0f, 10.0f, 40.0f }), recorder.sender()));
 
   EXPECT_FLOAT_EQ(session.cursorRadius(1.0f, *env.volume), cap);

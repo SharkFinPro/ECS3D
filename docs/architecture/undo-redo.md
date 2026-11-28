@@ -154,13 +154,13 @@ as the one `remapMaterials` edit, and `edits::predictTerrainStep` applies either
 
 The remap itself, plain palette edits (`replaceAsset`) and the palette half of a removal or move undo (setChunks then a
 palette addAsset) each carry the hash of the palette they were made from, and the server refuses one whose hash is not
-its held palette (`TerrainPaletteStep::fromPaletteHash`, the `fromPaletteHash` field of a replacement body). Not
-covered: brush operations carry no palette hash, and the undo's setChunks half restores its recorded chunks whatever
-the server holds. The undo of a removal or move therefore applies those two messages independently: when another
-editor changed the palette after the undo was built, the server applies the chunks and then refuses the palette
-addAsset, and ends with the chunks as they were before the removal or move under the other editor's palette, so the
-restored material indices can point at the wrong materials. Only concurrent palette edits from two editors reach this
-outcome; a single editor's undo is unaffected, since its palette still matches.
+its held palette (`TerrainPaletteStep::fromPaletteHash`, the `fromPaletteHash` field of a replacement body); a brush
+that writes a material carries one too ([replication.md](replication.md)). Not covered: the undo's setChunks half
+restores its recorded chunks whatever the server holds. The undo of a removal or move therefore applies those two
+messages independently: when another editor changed the palette after the undo was built, the server applies the chunks
+and then refuses the palette addAsset, and ends with the chunks as they were before the removal or move under the other
+editor's palette, so the restored material indices can point at the wrong materials. Only concurrent palette edits from
+two editors reach this outcome; a single editor's undo is unaffected, since its palette still matches.
 
 A stroke entry pins every chunk it touched, before and after, so the depth limit alone does not bound memory.
 `EditCommand::pinnedBytes()` sums `byteSize()` over those chunks (a terrain asset command counts the chunk map it
