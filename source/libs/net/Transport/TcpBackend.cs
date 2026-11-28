@@ -730,8 +730,7 @@ internal sealed class TcpBackend : TransportBackend
           return null;
         }
 
-        var deadlineBound = applyTimeout && deadline.HasValue &&
-                            CapReadTimeout(stream, deadline.Value, bodyReadTimeoutMs);
+        var deadlineBound = CapIfDeadline(stream, deadline, bodyReadTimeoutMs);
 
         if (filled == buffer.Length)
         {
@@ -751,9 +750,7 @@ internal sealed class TcpBackend : TransportBackend
           // oversized-frame refusal above, since both are the same suspicious pattern: worth seeing, not
           // worth panicking over. The caller tears down only this connection, same as any other read
           // failure.
-          Transport.Log(TransportLogLevel.Warn, deadlineBound
-            ? "Dropped a connection: the handshake deadline passed before its body arrived."
-            : $"Dropped a connection: no body progress for {bodyReadTimeoutMs} ms.");
+          LogBodyStall(deadlineBound, bodyReadTimeoutMs);
 
           return null;
         }
@@ -781,6 +778,19 @@ internal sealed class TcpBackend : TransportBackend
     // filled == bodyLen == buffer.Length here (the last grow, if any, always lands exactly on bodyLen),
     // so buffer already is the exact-length result.
     return buffer;
+  }
+
+  // CapReadTimeout when there is a deadline and the stream can time out; false (and no change) otherwise.
+  private static bool CapIfDeadline(Stream stream, long? deadline, int normalMs)
+  {
+    return deadline.HasValue && stream.CanTimeout && CapReadTimeout(stream, deadline.Value, normalMs);
+  }
+
+  private static void LogBodyStall(bool deadlineBound, int bodyReadTimeoutMs)
+  {
+    Transport.Log(TransportLogLevel.Warn, deadlineBound
+      ? "Dropped a connection: the handshake deadline passed before its body arrived."
+      : $"Dropped a connection: no body progress for {bodyReadTimeoutMs} ms.");
   }
 
   // Sets the stream's read timeout to the smaller of normalMs (infinite when not positive) and the time left
