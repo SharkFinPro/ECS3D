@@ -9,6 +9,8 @@
 #include <terrain/TerrainBinding.h>
 #include <terrain/TerrainViewSync.h>
 #include <cstdint>
+#include <chrono>
+#include <filesystem>
 #include <memory>
 #include <optional>
 #include <string>
@@ -43,6 +45,8 @@ public:
   struct ConnectOptions {
     std::string host = "127.0.0.1";
     int port = net::defaultPort;
+    // Whether --port was given. A spawned local server otherwise takes an OS-assigned port and reports it back.
+    bool explicitPort = false;
     bool launchLocalServer = false;
     bool showServerConsole = false;  // whether the spawned local server gets its own console window
     std::string project;
@@ -117,6 +121,12 @@ private:
   void toggleFullscreen();
 
   void connectToServer();
+  // Reads the port the spawned server bound from its port file, and stops early if the server exits first.
+  // True when connecting should go on; false after reporting why it cannot.
+  [[nodiscard]] bool awaitSpawnedServerPort(const std::filesystem::path& portFile,
+                                            std::chrono::steady_clock::time_point deadline);
+  [[nodiscard]] bool spawnedServerExited() const;
+  void reportSpawnedServerExited();
 
   void sendInput();
 

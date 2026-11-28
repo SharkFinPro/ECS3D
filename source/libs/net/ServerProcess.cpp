@@ -74,6 +74,28 @@ ServerProcess::~ServerProcess()
 #endif
 }
 
+bool ServerProcess::hasExited() const
+{
+  if (!m_handle)
+  {
+    return false;
+  }
+
+#if defined(_WIN32)
+  return WaitForSingleObject(static_cast<HANDLE>(m_handle), 0) == WAIT_OBJECT_0;
+#else
+  const pid_t pid = static_cast<pid_t>(reinterpret_cast<intptr_t>(m_handle));
+  // WNOWAIT leaves the child unreaped, so the destructor's terminate still collects it.
+  siginfo_t info {};
+  if (waitid(P_PID, static_cast<id_t>(pid), &info, WEXITED | WNOHANG | WNOWAIT) != 0)
+  {
+    return true;
+  }
+
+  return info.si_pid != 0;
+#endif
+}
+
 bool ServerProcess::launch(const std::string& exeBaseName, const std::string& arguments, const bool showConsole)
 {
 #if defined(_WIN32)

@@ -30,6 +30,7 @@
 #include <bindings/InputState.h>
 #include <bindings/BindingContext.h>
 #include <NetServer.h>
+#include <PortFile.h>
 #include <ManagedServerTransport.h>
 #include <ManagedHost.h>
 #include <Log.h>
@@ -128,8 +129,22 @@ ServerApp::ServerApp(LaunchOptions options)
   warmUp.get();
 
   m_netServer->start(m_options.port, m_options.editMode, m_options.authToken);
+  reportBoundPort();
 
   startLoadedScene();
+}
+
+void ServerApp::reportBoundPort() const
+{
+  if (m_options.portFile.empty())
+  {
+    return;
+  }
+
+  if (!net::writePortFile(std::filesystem::path(m_options.portFile), m_netServer->port()))
+  {
+    Log::error(LogCategory::server, "Could not write the port file " + m_options.portFile + ".");
+  }
 }
 
 void ServerApp::loadStartupProject()

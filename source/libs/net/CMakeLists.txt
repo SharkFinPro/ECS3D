@@ -18,6 +18,8 @@ add_library(${PROJECT_NAME}
   NetServer.h
   NetClient.cpp
   NetClient.h
+  PortFile.cpp
+  PortFile.h
   EditToken.h
   RemoteStats.cpp
   RemoteStats.h

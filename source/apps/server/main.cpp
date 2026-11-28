@@ -37,6 +37,23 @@ namespace
     return *port;
   }
 
+  // Consumes the value after --port-file at index (advancing index past it).
+  std::string parsePortFileOption(const int argc, char** argv, int& index)
+  {
+    if (index + 1 >= argc)
+    {
+      throw std::invalid_argument("--port-file needs a file path.");
+    }
+
+    const auto path = net::parsePortFileArgument(argv[++index]);
+    if (!path)
+    {
+      throw std::invalid_argument("--port-file needs a file path.");
+    }
+
+    return *path;
+  }
+
   // Consumes the value after --stats-interval at index (advancing index past it).
   int parseStatsIntervalOption(const int argc, char** argv, int& index)
   {
@@ -75,6 +92,10 @@ namespace
       else if (arg == "--port")
       {
         options.port = parsePortOption(argc, argv, i);
+      }
+      else if (arg == "--port-file")
+      {
+        options.portFile = parsePortFileOption(argc, argv, i);
       }
       else if (arg == "--stats-interval")
       {

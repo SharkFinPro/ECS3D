@@ -61,7 +61,9 @@
 #include <NetClient.h>
 #include <ManagedClientTransport.h>
 #include <ServerArguments.h>
+#include <PortFile.h>
 #include <ServerProcess.h>
+#include <UserDataDirectory.h>
 #include <EditToken.h>
 #include <ManagedHost.h>
 #include <Log.h>
@@ -73,6 +75,7 @@
 #include <VulkanEngine/components/renderingManager/RenderingManager.h>
 #include <nlohmann/json.hpp>
 #include <uuid.h>
+#include <algorithm>
 #include <chrono>
 #include <exception>
 #include <filesystem>
@@ -339,7 +342,18 @@ void EditorApp::launchServer()
     {
       arguments += " --project " + quotedProjectArgument(m_options.project);
     }
-    arguments += net::serverPortArgument(m_options.port);
+    std::string portArguments;
+    if (!m_options.explicitPort)
+    {
+      m_portFile = net::uniquePortFilePath();
+      portArguments = net::serverPortFileArguments(m_portFile);
+    }
+    if (portArguments.empty())
+    {
+      m_portFile.clear();
+      portArguments = net::serverPortArgument(m_options.port);
+    }
+    arguments += portArguments;
     arguments += " --token " + m_authToken;
     if (!m_serverProcess->launch("ECS3DServer", arguments, m_options.showServerConsole))
     {
@@ -371,8 +385,19 @@ void EditorApp::connectToServer()
 
   // The (just-spawned) server needs a moment to boot the CLR and start listening, so retry.
   const auto deadline = std::chrono::steady_clock::now() + 15s;
+  if (!awaitSpawnedServerPort(deadline))
+  {
+    return;
+  }
+
   do
   {
+    if (spawnedServerExited())
+    {
+      logSpawnedServerExited();
+      return;
+    }
+
     m_netClient->connect(m_options.host, m_options.port, net::Role::editor, m_authToken);
 
     if (m_netClient->isConnected())
@@ -385,6 +410,50 @@ void EditorApp::connectToServer()
   while (std::chrono::steady_clock::now() < deadline);
 
   Log::error(LogCategory::editor, "Could not connect to " + m_options.host + ":" + std::to_string(m_options.port) + ".");
+}
+
+bool EditorApp::spawnedServerExited() const
+{
+  return m_serverProcess && m_serverProcess->hasExited();
+}
+
+void EditorApp::logSpawnedServerExited() const
+{
+  Log::error(LogCategory::editor, "The editor's server exited before it started listening. See " +
+                                    defaultLogFile("editor-server").string() + ".");
+}
+
+bool EditorApp::awaitSpawnedServerPort(const std::chrono::steady_clock::time_point deadline)
+{
+  if (m_portFile.empty())
+  {
+    return true;
+  }
+
+  const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
+    deadline - std::chrono::steady_clock::now());
+  const auto result = net::waitForPortFile(m_portFile, std::max(remaining, std::chrono::milliseconds(0)),
+                                           [this] { return spawnedServerExited(); });
+
+  std::error_code ignored;
+  std::filesystem::remove(m_portFile, ignored);
+  m_portFile.clear();
+
+  switch (result.status)
+  {
+    case net::PortFileWait::found:
+      m_options.port = result.port;
+      return true;
+    case net::PortFileWait::childExited:
+      logSpawnedServerExited();
+      return false;
+    case net::PortFileWait::timedOut:
+      Log::error(LogCategory::editor, "The editor's server did not report a listening port in time. See " +
+                                        defaultLogFile("editor-server").string() + ".");
+      return false;
+  }
+
+  return false;
 }
 
 EditorApp::~EditorApp()

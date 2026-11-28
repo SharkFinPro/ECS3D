@@ -2,8 +2,11 @@
 
 #include "CommandLineSplit.h"
 #include "Protocol.h"
+#include "PortFile.h"
 #include "ServerArguments.h"
 
+#include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -57,4 +60,31 @@ TEST(ServerArguments, ParseStatsIntervalArgumentRejectsEverythingElse)
   {
     EXPECT_FALSE(net::parseStatsIntervalArgument(text).has_value()) << "'" << text << "'";
   }
+}
+
+TEST(ServerArguments, PortZeroIsAccepted)
+{
+  EXPECT_EQ(net::parsePortArgument("0"), std::optional<int>(0));
+  EXPECT_EQ(net::parsePortArgument("65535"), std::optional<int>(65535));
+  EXPECT_FALSE(net::parsePortArgument("65536").has_value());
+}
+
+TEST(ServerArguments, PortFileArgumentNeedsAValue)
+{
+  EXPECT_EQ(net::parsePortFileArgument("C:/tmp/port.txt"), std::optional<std::string>("C:/tmp/port.txt"));
+  EXPECT_FALSE(net::parsePortFileArgument("").has_value());
+}
+
+TEST(ServerArguments, PortFileArgumentsSplitIntoFlagsAndQuotedPath)
+{
+  const std::filesystem::path file = std::filesystem::path("some dir") / "port.txt";
+
+  const auto arguments = net::splitArguments("--edit" + net::serverPortFileArguments(file));
+
+  EXPECT_EQ(arguments, (Tokens{ "--edit", "--port", "0", "--port-file", file.string() }));
+}
+
+TEST(ServerArguments, PortFileArgumentsAreEmptyForAPathWithAQuote)
+{
+  EXPECT_TRUE(net::serverPortFileArguments(std::filesystem::path("a\"b") / "port.txt").empty());
 }

@@ -54,6 +54,8 @@ public:
   struct LaunchOptions {
     std::string project;
     int port = net::defaultPort;
+    // When set, the bound port is written here once the server is listening, for a parent that launched it with --port 0.
+    std::string portFile;
     bool editMode = false;
     // When set (an editor/client-spawned local server), the server exits once its last connection drops
     // instead of running until killed like a dedicated server.
@@ -201,6 +203,7 @@ private:
   // Runs after the loop exits: stops live scripts and flushes the log to editors before the sockets close.
   void shutDown();
 
+  void reportBoundPort() const;
   void loadStartupProject();
 
   void startLoadedScene();
