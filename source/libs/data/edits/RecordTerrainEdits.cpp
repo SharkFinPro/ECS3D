@@ -6,8 +6,10 @@
 #include "terrain/TerrainPalette.h"
 #include "terrain/TerrainStore.h"
 #include "terrain/TerrainVolume.h"
+#include <algorithm>
 #include <nlohmann/json.hpp>
 #include <string>
+#include <tuple>
 #include <unordered_set>
 #include <vector>
 
@@ -76,6 +78,13 @@ std::optional<RemapUndo> buildRemapUndo(const terrain::MaterialRemap& remap, con
       entries.push_back(std::move(runs));
     }
   }
+
+  // The held chunks come from an unordered map; z, y, x order (as remapMaterials uses) keeps the undo message the
+  // same on every platform.
+  std::sort(entries.begin(), entries.end(), [](const terrain::RestoreRuns& a, const terrain::RestoreRuns& b)
+  {
+    return std::tie(a.coord.z, a.coord.y, a.coord.x) < std::tie(b.coord.z, b.coord.y, b.coord.x);
+  });
 
   if (!entries.empty())
   {
