@@ -317,8 +317,9 @@ change at the same window size leaves them alone: they are fractions of the wind
 ## Connection state
 
 `EditorConnectionState.h` names why the editor cannot edit, apart from the `m_serverEditable` gate: `connected`,
-`readOnlyServer` (the server's `editStatus` said it is not in edit mode), `connectionLost`, `editTokenRejected` and `notConnected` (the initial connect loop gave up, so `EditorApp` also
-clears `m_serverEditable`).
+`readOnlyServer` (the server's `editStatus` said it is not in edit mode), `connectionLost`, `editTokenRejected` and
+`notConnected` (the initial connect loop gave up, so `EditorApp` also clears `m_serverEditable` and logs the state's
+text followed by the host and port it tried).
 It also holds the menu-bar badge, the Objects panel notice (`ObjectGUIManager::setReadOnlyNotice`) and the log line
 for each state. `EditorConnectionTracker` is the state machine `EditorApp` drives from its network loop.
 
