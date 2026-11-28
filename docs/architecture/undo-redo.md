@@ -147,10 +147,11 @@ the `remapMaterials` message with an `EditCommand::terrainPaletteRemap`: a `terr
 `pinnedBytes` and the editor's own view. `predictTerrainRemap` takes the index a removal merged (`merged`, set by
 `TerrainPaletteEditor::remove`, unset for a move) and builds the undo while the chunks are still the before chunks:
 the table from `invertRemap`, and for a removal a `MaterialRestore` whose runs (`restoreRunsFor`) cover every changed
-chunk's samples that carried the merged material and whose `from` is the replacement as indexed before. A move has an
+held chunk's samples that carried the merged material (a chunk the removal left unchanged can still carry it) and whose `from` is the replacement as indexed before. A move has an
 empty restore. When the remap has no inverse or the restore exceeds `maxRestoreChunks` or `maxRestoreBytes`
 (`restoreFitsOneMessage`), the removal is still applied and sent but `TerrainRemapPrediction::command` is empty, so
-nothing is recorded and `EditorApp::sendTerrainRemap` logs that it is too large to undo.
+nothing is recorded, `EditorApp::sendTerrainRemap` logs that it is too large to undo and clears the play session's
+history, so a pending redo or an older entry cannot later apply pre-removal indices.
 
 The payload's `TerrainSetChunks::palette` (`TerrainPaletteStep`) carries the palette the step leaves, the table, the
 restore and the hash of the palette the step starts from: the undo's step holds the inverse table, the restore and the
@@ -169,7 +170,8 @@ The remap and plain palette edits (`replaceAsset`) each carry the hash of the pa
 server refuses one whose hash is not its held palette (`TerrainPaletteStep::fromPaletteHash`, the `fromPaletteHash`
 field of a replacement body); a brush that writes a material carries one too ([replication.md](replication.md)). One
 case a restore cannot tell apart: a sample inside a restore run that another editor later painted with the replacement
-material is set back to the removed material too.
+material is set back to the removed material too. The restore is recorded once, at the removal, so samples painted with
+the removed material between an undo and the redo are not returned by a second undo.
 
 A stroke entry pins every chunk it touched, before and after, so the depth limit alone does not bound memory.
 `EditCommand::pinnedBytes()` sums `byteSize()` over those chunks (a terrain asset command counts the chunk map it

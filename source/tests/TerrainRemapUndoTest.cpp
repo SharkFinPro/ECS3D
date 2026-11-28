@@ -14,6 +14,10 @@
 
 #include <glm/vec3.hpp>
 #include <cstdint>
+#include <memory>
+#include <string>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 using namespace remapFlowFixtures;
@@ -48,6 +52,60 @@ namespace {
 
     EXPECT_EQ(flow.send(connB, replication::packAddAsset(terrain::paletteReplacementAssetJson(description, from))),
               terrain::TerrainEditRefusal::none);
+  }
+}
+
+namespace {
+  // A buried chunk of only material 0, and one that alternates 0 and 2, on the server and both views.
+  void addBuriedChunks(RemapFlow& flow)
+  {
+    std::vector<uint8_t> mixed(terrain::samplesPerChunk);
+    for (size_t i = 0; i < mixed.size(); ++i)
+    {
+      mixed[i] = i % 2 == 0 ? 0 : 2;
+    }
+
+    const std::vector<std::pair<terrain::ChunkCoord, std::shared_ptr<const terrain::TerrainChunk>>> chunks{
+      { { 2, -3, 0 }, terrain::TerrainChunk::uniform(-100, 0) },
+      { { 3, -3, 0 }, terrain::TerrainChunk::dense(std::vector<int16_t>(terrain::samplesPerChunk, -100), mixed) }
+    };
+
+    const uint32_t revision = flow.server.store.nextRevision(terrainId);
+    for (const auto& [coord, chunk] : chunks)
+    {
+      ASSERT_NE(chunk, nullptr);
+      for (Node* node : { &flow.server, &flow.a, &flow.b })
+      {
+        ASSERT_TRUE(node->store.setChunk(terrainId, coord, chunk, revision));
+      }
+    }
+  }
+}
+
+TEST(TerrainRemapUndo, AnUndoRestoresChunksTheRemovalLeftUnchangedWhenTheReplacementFollowsTheRemovedIndex)
+{
+  const std::vector<std::tuple<size_t, size_t>> removals{ { 0, 1 }, { 2, 3 } };
+
+  for (const auto& [removed, replacement] : removals)
+  {
+    SCOPED_TRACE("remove " + std::to_string(removed) + " into " + std::to_string(replacement));
+    RemapFlow flow;
+    addBuriedChunks(flow);
+    const Hashes original = hashesOf(*flow.server.volume);
+    ASSERT_EQ(hashesOf(*flow.a.volume), original);
+
+    ASSERT_EQ(flow.remove(flow.a, connA, removed, replacement), terrain::TerrainEditRefusal::none);
+    flow.settle();
+    ASSERT_NE(hashesOf(*flow.server.volume), original);
+    flow.expectConverged();
+
+    ASSERT_TRUE(flow.step(flow.a, connA, true).ok());
+    EXPECT_EQ(hashesOf(*flow.a.volume), original);
+    flow.settle();
+
+    EXPECT_EQ(hashesOf(*flow.server.volume), original);
+    EXPECT_EQ(flow.server.palette(), namedPalette(4));
+    flow.expectConverged();
   }
 }
 

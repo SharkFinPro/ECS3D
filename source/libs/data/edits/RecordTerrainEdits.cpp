@@ -53,7 +53,7 @@ struct RemapUndo {
 };
 
 std::optional<RemapUndo> buildRemapUndo(const terrain::MaterialRemap& remap, const std::optional<uint8_t> merged,
-                                        const std::vector<TerrainStrokeChunk>& chunks)
+                                        const terrain::TerrainVolume::ChunkMap& before)
 {
   const auto inverse = terrain::invertRemap(remap, merged);
   if (!inverse)
@@ -68,14 +68,10 @@ std::optional<RemapUndo> buildRemapUndo(const terrain::MaterialRemap& remap, con
   }
 
   std::vector<terrain::RestoreRuns> entries;
-  for (const auto& chunk : chunks)
+  // Every held chunk, not only the changed ones: a chunk the removal left alone can still carry the removed index.
+  for (const auto& [coord, chunk] : before)
   {
-    if (!chunk.before)
-    {
-      continue;
-    }
-
-    if (auto runs = terrain::restoreRunsFor(chunk.coord, *chunk.before, *merged); !runs.runs.empty())
+    if (auto runs = terrain::restoreRunsFor(coord, *chunk, *merged); !runs.runs.empty())
     {
       entries.push_back(std::move(runs));
     }
@@ -114,6 +110,7 @@ std::optional<TerrainRemapPrediction> predictTerrainRemap(const uuids::uuid& ter
   auto message = terrain::packRemapEdit(terrainUUID, strokeId, remap, terrain::paletteHash(recorded.before),
                                         recorded.after, terrain::MaterialRestore{});
 
+  const auto beforeChunks = volume->snapshotChunks();
   auto remapped = terrain::remapMaterials(*volume, remap);
   std::vector<TerrainStrokeChunk> chunks;
   chunks.reserve(remapped.size());
@@ -126,7 +123,7 @@ std::optional<TerrainRemapPrediction> predictTerrainRemap(const uuids::uuid& ter
 
   view.applyDescription(described);
 
-  const auto undo = buildRemapUndo(remap, merged, chunks);
+  const auto undo = buildRemapUndo(remap, merged, beforeChunks);
   if (!undo)
   {
     return TerrainRemapPrediction{ std::move(message), std::nullopt };

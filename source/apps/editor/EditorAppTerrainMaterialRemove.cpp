@@ -46,8 +46,9 @@ std::optional<std::string> EditorApp::sendTerrainRemap(const uuids::uuid& terrai
 
   if (!prediction->command)
   {
-    Log::info(LogCategory::editor,
-              "The material removal of terrain " + uuids::to_string(terrainUuid) + " is too large to undo");
+    m_playHistory.current().clear();
+    Log::info(LogCategory::editor, "The material removal of terrain " + uuids::to_string(terrainUuid) +
+                                     " is too large to undo; the undo history was cleared");
     m_saveUI->markEdited();
     return std::nullopt;
   }
