@@ -619,10 +619,9 @@ std::optional<EditCommand> commandForRemoveAsset(const nlohmann::json& op, const
       return std::nullopt;
     }
 
-    // A volume short of chunkCount is a join stream or upload that has not landed, and an undo would re-add the
-    // partial terrain and lose the rest. A sculpt does not refresh chunkCount, so one that erased chunks reads short
-    // too: that delete goes unrecorded, the safe side, and the same reading holds Play and saving.
-    if (volume->chunks().size() < description->chunkCount)
+    // A volume that never reached chunkCount is a join stream or upload that has not landed, and an undo would
+    // re-add the partial terrain and lose the rest. A terrain that arrived whole and was then carved is complete.
+    if (!terrains->holdsWholeTerrain(assetUUID.value()))
     {
       Log::info(LogCategory::editor, "The delete of terrain " + uuids::to_string(assetUUID.value()) +
                                        " cannot be undone because it has not fully arrived: " +

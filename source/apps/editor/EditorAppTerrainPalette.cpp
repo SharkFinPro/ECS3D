@@ -54,7 +54,7 @@ namespace {
 TerrainPaletteEditor::Context EditorApp::terrainPaletteContext(const uuids::uuid& terrainUuid)
 {
   const auto* description = m_terrainStore->description(terrainUuid);
-  const bool complete = m_terrainSync.hasWholeTerrain(*m_terrainStore, terrainUuid);
+  const bool complete = m_terrainStore->holdsWholeTerrain(terrainUuid);
   const bool strokeBusy = m_terrainBrush.active() || m_terrainBrush.awaitingFinalChunks();
 
   return { m_serverEditable, m_sceneStatus == SceneStatus::stopped, description != nullptr, complete, strokeBusy };

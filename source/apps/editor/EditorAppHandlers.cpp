@@ -172,12 +172,7 @@ void EditorApp::queueCreatedTerrainUpload(const GeneratedTerrain& generated)
 {
   try
   {
-    const auto volume = m_terrainStore->find(generated.description.uuid);
-    if (volume)
-    {
-      volume->restoreChunks(generated.volume->snapshotChunks());
-    }
-    else
+    if (!m_terrainStore->restoreChunks(generated.description.uuid, generated.volume->snapshotChunks()))
     {
       Log::error(LogCategory::editor, "The editor's terrain store lost the new terrain right after creating it.");
     }

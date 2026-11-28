@@ -627,3 +627,130 @@ TEST(TerrainStoreExpectations, RemoveReconcileAndAdoptForgetTheExpectation)
   ASSERT_NE(store.create(describe(secondUUID)), nullptr);
   EXPECT_FALSE(store.expectedChunks(secondUUID).has_value());
 }
+
+namespace {
+  terrain::TerrainDescription describeCount(const uuids::uuid& uuid, const uint32_t chunkCount,
+                                            const float voxelSize = 2.5f)
+  {
+    auto description = describe(uuid, voxelSize);
+    description.chunkCount = chunkCount;
+
+    return description;
+  }
+
+  void fill(terrain::TerrainVolume& volume, const int count)
+  {
+    for (int x = 0; x < count; ++x)
+    {
+      volume.setChunk({ x, 0, 0 }, solidChunk());
+    }
+  }
+}
+
+TEST(TerrainStoreWhole, ATerrainThatReachedItsCountStaysWholeAfterTheVolumeErasesAChunk)
+{
+  terrain::TerrainStore store;
+  const auto volume = store.create(describeCount(firstUUID, 3));
+  ASSERT_NE(volume, nullptr);
+  fill(*volume, 2);
+
+  EXPECT_FALSE(store.holdsWholeTerrain(firstUUID));
+  EXPECT_EQ(terrain::firstIncompleteTerrain(store)->uuid, firstUUID);
+
+  volume->setChunk({ 2, 0, 0 }, solidChunk());
+  EXPECT_TRUE(store.holdsWholeTerrain(firstUUID));
+
+  volume->setChunk({ 0, 0, 0 }, nullptr);
+  volume->setChunk({ 1, 0, 0 }, nullptr);
+  ASSERT_EQ(volume->chunks().size(), 1u);
+  EXPECT_TRUE(store.holdsWholeTerrain(firstUUID));
+  EXPECT_FALSE(terrain::firstIncompleteTerrain(store).has_value());
+  EXPECT_FALSE(terrain::incompleteTerrainReason(store).has_value());
+}
+
+TEST(TerrainStoreWhole, APartialJoinStaysIncompleteAndAnUnknownTerrainIsNotWhole)
+{
+  terrain::TerrainStore store;
+  const auto volume = store.create(describeCount(firstUUID, 3));
+  ASSERT_NE(volume, nullptr);
+  ASSERT_TRUE(store.setChunk(firstUUID, { 0, 0, 0 }, solidChunk(), 1));
+  ASSERT_TRUE(store.setChunk(firstUUID, { 1, 0, 0 }, solidChunk(), 2));
+
+  EXPECT_FALSE(store.holdsWholeTerrain(firstUUID));
+  const auto incomplete = terrain::firstIncompleteTerrain(store);
+  ASSERT_TRUE(incomplete.has_value());
+  EXPECT_EQ(incomplete->held, 2u);
+
+  EXPECT_FALSE(store.holdsWholeTerrain(secondUUID));
+
+  ASSERT_TRUE(store.setChunk(firstUUID, { 2, 0, 0 }, solidChunk(), 3));
+  EXPECT_TRUE(store.holdsWholeTerrain(firstUUID));
+}
+
+TEST(TerrainStoreWhole, ATerrainWithNoChunkCountIsWholeButDoesNotLatch)
+{
+  terrain::TerrainStore store;
+  ASSERT_NE(store.create(describe(firstUUID)), nullptr);
+  EXPECT_TRUE(store.holdsWholeTerrain(firstUUID));
+
+  auto description = describeCount(firstUUID, 2);
+  ASSERT_TRUE(store.applyDescription(description));
+  EXPECT_FALSE(store.holdsWholeTerrain(firstUUID));
+}
+
+TEST(TerrainStoreWhole, ReplacingTheVolumeClearsTheLatch)
+{
+  const auto reachCount = [](terrain::TerrainStore& store) {
+    fill(*store.find(firstUUID), 2);
+    ASSERT_TRUE(store.holdsWholeTerrain(firstUUID));
+    store.find(firstUUID)->setChunk({ 0, 0, 0 }, nullptr);
+    ASSERT_TRUE(store.holdsWholeTerrain(firstUUID));
+  };
+
+  {
+    terrain::TerrainStore store;
+    ASSERT_NE(store.create(describeCount(firstUUID, 2)), nullptr);
+    reachCount(store);
+    store.resetVolumes();
+    fill(*store.find(firstUUID), 1);
+    EXPECT_FALSE(store.holdsWholeTerrain(firstUUID));
+  }
+
+  {
+    terrain::TerrainStore store;
+    ASSERT_NE(store.create(describeCount(firstUUID, 2)), nullptr);
+    reachCount(store);
+    auto replacement = std::make_shared<terrain::TerrainVolume>(2.5f);
+    fill(*replacement, 1);
+    ASSERT_TRUE(store.adopt(describeCount(firstUUID, 2), replacement));
+    EXPECT_FALSE(store.holdsWholeTerrain(firstUUID));
+  }
+
+  {
+    terrain::TerrainStore store;
+    ASSERT_NE(store.create(describeCount(firstUUID, 2)), nullptr);
+    reachCount(store);
+    ASSERT_TRUE(store.applyDescription(describeCount(firstUUID, 2, 2.5f)));
+    EXPECT_TRUE(store.holdsWholeTerrain(firstUUID));
+
+    ASSERT_TRUE(store.applyDescription(describeCount(firstUUID, 2, 1.0f)));
+    fill(*store.find(firstUUID), 1);
+    EXPECT_FALSE(store.holdsWholeTerrain(firstUUID));
+  }
+}
+
+TEST(TerrainStoreWhole, ADescriptionThatRaisesOrLowersTheCountIsMeasuredAgainstWhatIsHeld)
+{
+  terrain::TerrainStore store;
+  const auto volume = store.create(describeCount(firstUUID, 2));
+  ASSERT_NE(volume, nullptr);
+  fill(*volume, 2);
+  ASSERT_TRUE(store.holdsWholeTerrain(firstUUID));
+
+  ASSERT_TRUE(store.applyDescription(describeCount(firstUUID, 4)));
+  EXPECT_FALSE(store.holdsWholeTerrain(firstUUID));
+  EXPECT_TRUE(terrain::firstIncompleteTerrain(store).has_value());
+
+  ASSERT_TRUE(store.applyDescription(describeCount(firstUUID, 2)));
+  EXPECT_TRUE(store.holdsWholeTerrain(firstUUID));
+}
