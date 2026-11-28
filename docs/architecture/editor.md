@@ -102,7 +102,8 @@ filter is a union of toggled chips, with an "All" chip to clear: `AssetFilter.h`
 label/name/icon/color rules, header-only), `PlayControls.h` (the headless play/pause/stop enable rules for the
 Scene Status toolbar's icon buttons, which stay drawn and gray out when unavailable), `SceneStatusLayout.h`
 (the toolbar wraps its control groups onto more rows when the panel is too narrow and raises the docked panel's
-height floor to fit), `SaveUI`
+height floor to fit; the Player combo sits in a "..." popup and the readout drops the scene name before the
+toolbar wraps), `SaveUI`
 (file I/O on the project folder layout, `<folder>/project.ecs3d` beside `assets/` and `scripts/`: Save As picks
 a folder, creates the subfolders, copies the previous folder's `assets/` and `scripts/` when the folder differs,
 and moves the editor's project root there; every save first runs the app's `ContentWriter` on the target folder,
@@ -298,15 +299,21 @@ bottom panel floors are re-applied whenever the viewport size or content scale c
 (height) of the window, so two side floors leave the central node at least 68% of the width; where a floor is larger than
 the fit, the floor wins. The change takes effect one frame after the resize.
 
-The default layout is sized by the headless `DefaultDockLayout.h`. Objects take 258 and Inspector 288 unscaled
-pixels, times the content scale, and together at most 37% of the width. The bottom dock takes 220 unscaled pixels,
-which shows the Assets search row, filter row and one row of tiles, and at most 26% of the height. At 2000x1087 and
-scale 1.25 that is about 16% (Objects), 65% (scene view) and 18% (Inspector) of the width, and 25% of the height for
-the bottom dock. The panel floors (the same constants the app applies) are 245 (Objects), 285 (Inspector, Scene
-Scripts) and 150 (Assets) unscaled pixels, capped at 16% of the width for side panels and 17% of the height for
-bottom panels. Small windows give up space gracefully: the scene view keeps at least 60% of the width, and 60% of the
-height in a roomy window (at least 50% under 700 unscaled pixels tall, 45% under 400) with the Scene Status toolbar
-on one row. A toolbar that wraps onto more rows takes more.
+The default layout is sized by the headless `DefaultDockLayout.h`. Objects take 175 and Inspector 222 unscaled
+pixels, times the content scale, and together at most 31% of the width. The bottom dock takes 220 unscaled pixels
+and at most 18% of the height. The panel floors (the same constants the app applies) are 175 (Objects), 285
+(Inspector, Scene Scripts) and 150 (Assets) unscaled pixels, capped at 16% of the width for side panels and 17% of
+the height for bottom panels. At 1600x900 and scale 1.25 the scene view keeps about 69% of the width and of the
+height (menu bar included), which `DefaultDockLayoutTest` holds to at least 68% for every common window size and
+scale at 1280x720 unscaled or larger. Smaller windows give up space gracefully: the scene view keeps at least 60%
+of the width, and 60% of the height in a roomy window (at least 50% under 700 unscaled pixels tall, 45% under 400)
+with the Scene Status toolbar on one row. A toolbar that wraps onto more rows takes more.
+
+The scene view and the Scene Status toolbar are single windows, so `EditorApp::hideDockTabBars` gives their dock
+nodes `ImGuiDockNodeFlags_HiddenTabBar` once per node (`TabBarHideGate`); the corner triangle still drags the window
+out and brings the tab bar back. The toolbar's height floor therefore has no title bar in it. The engine begins the
+scene view window inside `render()` with the global style, so `EditorApp` zeroes `WindowPadding` for that call only
+and the scene image fills its dock node.
 
 `DockLayoutState` holds the remembered proportions and decides each frame what to write back. A layout still at its
 defaults follows a new window size, or a new content scale at the same size, to the default pixel sizes, including a

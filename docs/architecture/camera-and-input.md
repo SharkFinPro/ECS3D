@@ -47,7 +47,7 @@ Connections are bound to slots by `PlayerSlotTable` (`data/PlayerSlots`).
 A join beyond the 256 slots (0..255) is left unbound: it still receives the snapshot and can watch, but gets no
 `playerSlot` and its input is dropped until a slot frees, when its next input binds it and it is told its slot.
 The editor joins with a nonce too, so it learns its slot the same way a client does.
-Its Scene Status "Player" combo (`EditorApp::displayPlayerSelector`) sends `possessSlot` to move its input to another slot.
+Its Scene Status "Player" combo, inside the toolbar's "..." popup (`EditorApp::displayPlayerSelector`), sends `possessSlot` to move its input to another slot.
 That is not a mutation message, but the server honors it only on an edit-mode server, from the authorized editor connection.
 The server refuses a slot another live connection holds.
 `ServerApp::handlePossessSlot` answers every request, granted or refused, with a `playerSlot` for that connection's nonce.

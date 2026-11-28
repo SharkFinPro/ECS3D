@@ -70,6 +70,50 @@ TEST(DefaultDockLayoutTest, SceneViewTakesTheMajorityOfEveryWindowAndScale)
   }
 }
 
+// The menu bar sits above the dock space and takes this much of the window height, unscaled.
+constexpr float menuBarBaseHeight = 30.0f;
+constexpr float targetSceneShare = 0.68f;
+constexpr float targetMinimumLogicalWidth = 1280.0f;
+constexpr float targetMinimumLogicalHeight = 720.0f;
+
+TEST(DefaultDockLayoutTest, SceneViewMeetsTheTargetShareInWindowsOfTheCommonSizes)
+{
+  constexpr std::array<std::array<float, 2>, 4> commonSizes = {{
+    {1280.0f, 720.0f}, {1600.0f, 900.0f}, {1920.0f, 1080.0f}, {2560.0f, 1440.0f}
+  }};
+  constexpr std::array<float, 3> commonScales = {1.0f, 1.25f, 2.0f};
+  int checked = 0;
+
+  for (const auto& [width, height] : commonSizes)
+  {
+    for (const float scale : commonScales)
+    {
+      if (width / scale < targetMinimumLogicalWidth || height / scale < targetMinimumLogicalHeight)
+      {
+        continue;
+      }
+
+      const EffectiveLayout layout = effectiveLayout(width, height, scale);
+      const float widthShare = 1.0f - (layout.left + layout.right) / width;
+      const float heightShare = 1.0f - (menuBarBaseHeight * scale + layout.top + layout.bottom) / height;
+
+      EXPECT_GE(widthShare, targetSceneShare) << width << "x" << height << " @" << scale;
+      EXPECT_GE(heightShare, targetSceneShare) << width << "x" << height << " @" << scale;
+      ++checked;
+    }
+  }
+
+  EXPECT_EQ(checked, 8);
+}
+
+TEST(DefaultDockLayoutTest, ObjectsAndInspectorKeepRoomForTheirContentAt1600x900)
+{
+  const EffectiveLayout layout = effectiveLayout(1600.0f, 900.0f, 1.25f);
+
+  EXPECT_GE(layout.left / 1.25f, 175.0f - 0.5f);
+  EXPECT_GE(layout.right / 1.25f, 215.0f);
+}
+
 TEST(DefaultDockLayoutTest, DefaultsStayWithinTheirBudgets)
 {
   for (const auto& [width, height] : windowSizes)
@@ -100,7 +144,7 @@ TEST(DefaultDockLayoutTest, SidePanelsShrinkTogetherKeepingTheirRatio)
 {
   const DefaultDockSizes sizes = defaultDockSizes(1000.0f, 1000.0f, 1.0f);
 
-  EXPECT_NEAR(sizes.left + sizes.right, 370.0f, 0.01f);
+  EXPECT_NEAR(sizes.left + sizes.right, 310.0f, 0.01f);
   EXPECT_NEAR(sizes.left / sizes.right, defaultDockLeftWidth / defaultDockRightWidth, 0.001f);
 }
 
@@ -385,12 +429,12 @@ TEST(DockLayoutStateTest, AContentScaleChangeLeavesAHandSizedLayoutAlone)
   EXPECT_TRUE(state.update(frameFor(1280.0f, 720.0f, 2.0f, false, moved)).sizes.empty());
 }
 
-TEST(DefaultDockLayoutTest, AFreshLaunchAt2000x1087LandsOnTheHandTunedProportions)
+TEST(DefaultDockLayoutTest, AFreshLaunchAt2000x1087LandsOnTheDefaultProportions)
 {
   const EffectiveLayout layout = effectiveLayout(2000.0f, 1087.0f, 1.25f);
 
-  EXPECT_NEAR(layout.left / 2000.0f, 0.157f, 0.02f);
-  EXPECT_NEAR(layout.right / 2000.0f, 0.18f, 0.02f);
-  EXPECT_NEAR(1.0f - (layout.left + layout.right) / 2000.0f, 0.66f, 0.025f);
-  EXPECT_NEAR(layout.bottom / 1087.0f, 0.253f, 0.02f);
+  EXPECT_NEAR(layout.left / 2000.0f, 0.109f, 0.02f);
+  EXPECT_NEAR(layout.right / 2000.0f, 0.16f, 0.02f);
+  EXPECT_NEAR(1.0f - (layout.left + layout.right) / 2000.0f, 0.731f, 0.025f);
+  EXPECT_NEAR(layout.bottom / 1087.0f, 0.18f, 0.02f);
 }

@@ -12,7 +12,8 @@ not allow edits, and the editing controls are disabled.
 The "Objects" panel is the hierarchy: every object in the current scene, as a tree.
 
 - Create a root object with the Create New Object button at the top.
-- Each row has a plus button (add a child) and a minus button (delete the object).
+- A row shows a plus button (add a child) and a minus button (delete the object) while it is selected or under the
+  mouse, so names get the full width of a narrow panel the rest of the time.
 - Right-click a row for Add Child, Duplicate, Save as Prefab and Delete.
 - Drag a row onto another row to make it a child of that row. Drop it on empty space to move it to the root.
   The thin drop zones between rows place it at that position among its siblings.
@@ -124,16 +125,19 @@ starts with one, a gray named Ground.
 ## Scene Status
 
 The "Scene Status" panel along the top holds the play controls and some view choices. On a narrow window the
-controls wrap onto more rows and the panel grows to fit.
+controls wrap onto more rows and the panel grows to fit. The panel has no tab bar, and neither does the scene
+view; the small triangle in a panel's top-left corner brings the tab bar back and drags the panel out.
 
 - The play, pause and stop icon buttons. Play also resumes a paused scene. Buttons that do not apply are
   grayed out.
-- A readout of the scene name and its state: Stopped, Running or Paused.
+- A readout of the scene name and its state: Stopped, Running or Paused. When the row is short of room the
+  name is left out; hover the state to see it.
 - The View combo chooses what the viewport looks through: Editor Camera, or any object in the scene that has
   a Camera component. A player's camera is labeled with its Player Controller slot. If the chosen object goes
   away, the view falls back to the Editor Camera.
-- The Player combo chooses which player slot receives your keyboard and mouse input while you play. Picking
-  another slot also points the View at that player's camera, if it has one.
+- The Player combo, inside the ... menu at the end of the controls, chooses which player slot receives your
+  keyboard and mouse input while you play. Picking another slot also points the View at that player's camera, if it
+  has one.
 
 A scene always starts Stopped after it is loaded. Scripts and physics run only while it is Running.
 

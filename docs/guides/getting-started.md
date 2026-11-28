@@ -86,7 +86,7 @@ These are fields on the Player prefab's `PlayerScript`, so you can change the ke
 
 In the editor, the mouse reaches the game only while the viewport looks through a scene camera. After pressing
 Play, choose your player's camera in the View combo in Scene Status. Choosing a slot in the Player combo
-points the View at that player's camera too. With the Editor Camera, the right-drag turns the editor's own
+(in the ... menu of Scene Status) points the View at that player's camera too. With the Editor Camera, the right-drag turns the editor's own
 camera instead.
 
 To play without the editing tools, choose Play from the project card's menu (the ... button) in the launcher.

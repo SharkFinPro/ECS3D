@@ -573,6 +573,14 @@ void ObjectGUIManager::displayObjectTree(const std::shared_ptr<Object>& object)
 
   // Icon + name + accent selection bar, drawn over the (empty-label) node row.
   const float rowHeight = ImGui::GetItemRectMax().y - ImGui::GetItemRectMin().y;
+
+  // The Add/Delete buttons take the row's right end only while the row is selected or under the mouse, so a
+  // narrow panel keeps room for the name the rest of the time.
+  const bool showRowButtons = rowVisible && (isSelected || (ImGui::IsWindowHovered() &&
+    ImGui::IsMouseHoveringRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax())));
+  constexpr float buttonGap = 3.0f;
+  constexpr float nameEndMargin = 8.0f;
+
   if (rowVisible)
   {
     const ImVec2 rmin = ImGui::GetItemRectMin();
@@ -589,7 +597,8 @@ void ObjectGUIManager::displayObjectTree(const std::shared_ptr<Object>& object)
     gc::drawSecIcon(dl, ImVec2(tx + 8.0f, cy), 16.0f, iconForObject(object), theme::u32(theme::t2));
 
     const float textX = tx + 22.0f;
-    const float nameMax = rmax.x - textX - 72.0f;
+    const float buttonsWidth = showRowButtons ? rowHeight * 2.0f + buttonGap : 0.0f;
+    const float nameMax = rmax.x - textX - buttonsWidth - nameEndMargin;
     const std::string shown = gc::ellipsize(object->getName().c_str(), nameMax);
     dl->AddText(ImVec2(textX, cy - ImGui::GetTextLineHeight() * 0.5f), theme::u32(theme::t1), shown.c_str());
   }
@@ -661,12 +670,11 @@ void ObjectGUIManager::displayObjectTree(const std::shared_ptr<Object>& object)
   }
 
   // Add/Delete Buttons, flush to the right edge of the row.
-  if (rowVisible)
+  if (showRowButtons)
   {
     ImGui::SameLine();
 
     const float buttonWidth = rowHeight;
-    constexpr float buttonGap = 3.0f;
     ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - buttonWidth * 2.0f - buttonGap);
 
     ImGui::SetNextItemAllowOverlap();

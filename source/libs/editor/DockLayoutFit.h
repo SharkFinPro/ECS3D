@@ -43,6 +43,27 @@ inline constexpr float dockEditTolerance = 1.0f;
   return std::min(baseFloor, extent * maxFraction);
 }
 
+// Hides a dock node's tab bar once per node: a node the gate has not seen yet is hidden, and one it has seen is
+// left alone so the user can bring the tab bar back through the corner triangle. A rebuilt node is a new key.
+class TabBarHideGate
+{
+public:
+  [[nodiscard]] bool shouldHide(const std::uintptr_t nodeKey) noexcept
+  {
+    if (nodeKey == 0 || nodeKey == m_seen)
+    {
+      return false;
+    }
+
+    m_seen = nodeKey;
+
+    return true;
+  }
+
+private:
+  std::uintptr_t m_seen = 0;
+};
+
 // The Scene Status toolbar is content-sized only as a leaf of its own in a vertical stack (a split along y).
 // Tabbed with other panels, or docked in a side column, it is an ordinary node. Node is ImGuiDockNode, or any
 // type with the same members.

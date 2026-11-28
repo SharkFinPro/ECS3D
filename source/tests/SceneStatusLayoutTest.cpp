@@ -141,3 +141,17 @@ TEST(SceneStatusLayoutTest, UniformButtonWidthGrowsToFitTheWidestLabel)
 {
   EXPECT_FLOAT_EQ(uniformLabelButtonWidth(46.0f, 11.0f, 60.0f), 68.0f);
 }
+
+TEST(SceneStatusLayoutTest, FitsAgreesWithWhetherPlaceContinuesTheRow)
+{
+  ToolbarFlow flow(100.0f);
+
+  EXPECT_FALSE(flow.fits(40.0f, 8.0f));
+  EXPECT_FALSE(flow.place(60.0f, 8.0f));
+
+  EXPECT_TRUE(flow.fits(32.0f, 8.0f));
+  EXPECT_FALSE(flow.fits(33.0f, 8.0f));
+
+  EXPECT_TRUE(flow.place(32.0f, 8.0f));
+  EXPECT_EQ(flow.rows(), 1);
+}
