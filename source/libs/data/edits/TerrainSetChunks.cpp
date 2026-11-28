@@ -1,5 +1,4 @@
 #include "TerrainSetChunks.h"
-#include "Replication.h"
 #include "terrain/TerrainAddition.h"
 #include "terrain/TerrainCodec.h"
 #include "terrain/TerrainPalette.h"
@@ -74,17 +73,9 @@ std::vector<net::Message> packTerrainStep(const TerrainSetChunks& payload, const
     return {};
   }
 
-  if (payload.palette->remap)
-  {
-    return { terrain::packRemapEdit(payload.terrain, strokeId, *payload.palette->remap,
-                                    payload.palette->fromPaletteHash, payload.palette->palette,
-                                    terrain::MaterialRestore{}) };
-  }
-
-  auto messages = packSetChunksEdits(payload, strokeId);
-  messages.push_back(replication::packAddAsset(
-    terrain::paletteReplacementAssetJson(*described, payload.palette->fromPaletteHash)));
-  return messages;
+  return { terrain::packRemapEdit(payload.terrain, strokeId, payload.palette->remap,
+                                  payload.palette->fromPaletteHash, payload.palette->palette,
+                                  payload.palette->restore) };
 }
 
 bool predictTerrainStep(terrain::TerrainStore& view, const TerrainSetChunks& payload)
@@ -98,9 +89,9 @@ bool predictTerrainStep(terrain::TerrainStore& view, const TerrainSetChunks& pay
     return false;
   }
 
-  if (payload.palette && payload.palette->remap)
+  if (payload.palette)
   {
-    static_cast<void>(terrain::commitRemap(*volume, *payload.palette->remap));
+    static_cast<void>(terrain::commitRemapAndRestore(*volume, payload.palette->remap, payload.palette->restore));
   }
   else
   {

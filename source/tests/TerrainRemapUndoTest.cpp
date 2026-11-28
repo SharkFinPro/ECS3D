@@ -14,7 +14,6 @@
 
 #include <glm/vec3.hpp>
 #include <cstdint>
-#include <functional>
 #include <vector>
 
 using namespace remapFlowFixtures;
@@ -35,33 +34,9 @@ namespace {
     return op;
   }
 
-  // The messages an undo of the editor's recorded remap sends, packed from the editor's own store.
-  std::vector<net::Message> undoMessages(RemapFlow& flow)
+  terrain::TerrainEditRefusal sendBrush(RemapFlow& flow, const terrain::BrushOp& op)
   {
-    const auto outcome = flow.a.history.undo(*flow.scene.objectManager, nullptr, nullptr, &flow.a.store);
-    EXPECT_TRUE(outcome.ok());
-    if (!outcome.ok() || !outcome.terrainPayload)
-    {
-      return {};
-    }
-
-    return edits::packTerrainStep(*outcome.terrainPayload, flow.a.store);
-  }
-
-  // Sends every undo message through the server's real paths and returns the refusal of the last, the palette half.
-  terrain::TerrainEditRefusal sendAll(RemapFlow& flow, const std::vector<net::Message>& messages)
-  {
-    EXPECT_GE(messages.size(), 2u);
-    EXPECT_EQ(messages.back().getType(), net::MessageType::addAsset);
-
-    auto last = terrain::TerrainEditRefusal::none;
-    for (const net::Message& message : messages)
-    {
-      last = flow.send(connA, message);
-    }
-
-    flow.settle();
-    return last;
+    return flow.send(connB, terrain::packBrushEdit(terrainId, 1, op, terrain::paletteHash(flow.server.palette())));
   }
 
   // Another editor's accepted palette change, made from the server's current palette.
@@ -73,34 +48,6 @@ namespace {
 
     EXPECT_EQ(flow.send(connB, replication::packAddAsset(terrain::paletteReplacementAssetJson(description, from))),
               terrain::TerrainEditRefusal::none);
-  }
-
-  void expectRemapUndoPaletteHalf(const std::function<terrain::TerrainEditRefusal(RemapFlow&)>& remap)
-  {
-    // Control: with no other palette change the undo's palette half is accepted by the real apply.
-    RemapFlow control;
-    const Hashes original = hashesOf(*control.server.volume);
-    ASSERT_EQ(remap(control), terrain::TerrainEditRefusal::none);
-    control.settle();
-    ASSERT_NE(control.server.palette(), namedPalette(4));
-
-    EXPECT_EQ(sendAll(control, undoMessages(control)), terrain::TerrainEditRefusal::none);
-    EXPECT_EQ(control.server.palette(), namedPalette(4));
-    EXPECT_EQ(hashesOf(*control.server.volume), original);
-
-    // Another editor changes the palette after the undo was built: the palette half is refused and the chunks stay
-    // applied.
-    RemapFlow raced;
-    ASSERT_EQ(remap(raced), terrain::TerrainEditRefusal::none);
-    raced.settle();
-    const auto messages = undoMessages(raced);
-    renameFirstMaterial(raced);
-    const auto thirdParty = raced.server.palette();
-    ASSERT_NE(thirdParty, namedPalette(4));
-
-    EXPECT_EQ(sendAll(raced, messages), terrain::TerrainEditRefusal::paletteChanged);
-    EXPECT_EQ(raced.server.palette(), thirdParty);
-    EXPECT_EQ(hashesOf(*raced.server.volume), original);
   }
 }
 
@@ -129,6 +76,7 @@ TEST(TerrainRemapUndo, ARemoveIsOneEntryWhoseUndoAndRedoMoveChunksAndPaletteToge
 
   EXPECT_EQ(hashesOf(*flow.server.volume), original);
   EXPECT_EQ(flow.server.palette(), namedPalette(4));
+  EXPECT_EQ(materialAt(flow.server, { 0, -3, 0 }), 2);
   EXPECT_FALSE(flow.a.history.canUndo());
   flow.expectConverged();
 
@@ -169,37 +117,144 @@ TEST(TerrainRemapUndo, AMoveIsOneEntryWhoseUndoAndRedoMoveChunksAndPaletteTogeth
   flow.expectConverged();
 }
 
-TEST(TerrainRemapUndo, UndoIsRefusedWholeWhenAnotherEditorPaintedARemappedChunk)
+TEST(TerrainRemapUndo, AMoveIsUndoneByOneRemapMessageWithNoChunksOrAddAsset)
 {
+  RemapFlow flow;
+  const Hashes original = hashesOf(*flow.server.volume);
+  ASSERT_EQ(flow.move(flow.a, connA, 1, 3), terrain::TerrainEditRefusal::none);
+  flow.settle();
+
+  const auto outcome = flow.a.history.undo(*flow.scene.objectManager, nullptr, nullptr, &flow.a.store);
+  ASSERT_TRUE(outcome.ok());
+  ASSERT_TRUE(outcome.terrainPayload.has_value());
+  EXPECT_TRUE(outcome.terrainPayload->chunks.empty());
+
+  const auto messages = edits::packTerrainStep(*outcome.terrainPayload, flow.a.store);
+  ASSERT_EQ(messages.size(), 1u);
+  EXPECT_EQ(messages[0].getType(), net::MessageType::terrainEdit);
+  const auto sent = terrain::unpackTerrainEdit(messages[0]);
+  ASSERT_TRUE(sent.has_value());
+  EXPECT_EQ(sent->kind, terrain::TerrainEditKind::remapMaterials);
+  EXPECT_TRUE(sent->restore.chunks.empty());
+
+  EXPECT_EQ(flow.send(connA, messages[0]), terrain::TerrainEditRefusal::none);
+  flow.settle();
+  EXPECT_EQ(hashesOf(*flow.server.volume), original);
+  EXPECT_EQ(flow.server.palette(), namedPalette(4));
+}
+
+TEST(TerrainRemapUndo, GroundPaintedAfterARemovalKeepsItsMaterialWhenTheRemovalIsUndone)
+{
+  // Control: the same paint of material 3 with no removal at all.
+  RemapFlow control;
+  const Hashes original = hashesOf(*control.server.volume);
+  ASSERT_EQ(sendBrush(control, paintBrush(3)), terrain::TerrainEditRefusal::none);
+  const Hashes expected = hashesOf(*control.server.volume);
+  ASSERT_NE(expected, original);
+
+  // Remove material 1 (its ground becomes 0, so m3 is now index 2) and paint m3 by its new index.
   RemapFlow flow;
   ASSERT_EQ(flow.remove(flow.a, connA, 1, 0), terrain::TerrainEditRefusal::none);
   flow.settle();
+  ASSERT_EQ(sendBrush(flow, paintBrush(2)), terrain::TerrainEditRefusal::none);
+  flow.settle();
+  flow.expectConverged();
 
-  // Control: the same removal with no paint afterward undoes.
+  ASSERT_TRUE(flow.step(flow.a, connA, true).ok());
+  EXPECT_EQ(hashesOf(*flow.a.volume), hashesOf(*flow.server.volume));
+  flow.settle();
+
+  EXPECT_EQ(hashesOf(*flow.server.volume), expected);
+  EXPECT_EQ(flow.server.palette(), namedPalette(4));
+  EXPECT_EQ(materialAt(flow.server, { 0, -3, 0 }), 2);
+  flow.expectConverged();
+}
+
+TEST(TerrainRemapUndo, AnUndoMadeOnAStalePaletteIsRefusedWholeAndTheViewIsRepaired)
+{
+  RemapFlow flow;
+  ASSERT_EQ(flow.remove(flow.a, connA, 2, 1), terrain::TerrainEditRefusal::none);
+  flow.settle();
+  const Hashes removed = hashesOf(*flow.server.volume);
+
+  // A builds its undo and predicts it, then B changes the palette before it arrives.
+  const auto outcome = flow.a.history.undo(*flow.scene.objectManager, nullptr, nullptr, &flow.a.store);
+  ASSERT_TRUE(outcome.ok());
+  ASSERT_TRUE(outcome.terrainPayload.has_value());
+  const auto messages = edits::packTerrainStep(*outcome.terrainPayload, flow.a.store);
+  ASSERT_EQ(messages.size(), 1u);
+  ASSERT_TRUE(edits::predictTerrainStep(flow.a.store, *outcome.terrainPayload));
+  ASSERT_NE(hashesOf(*flow.a.volume), removed);
+
+  renameFirstMaterial(flow);
+  const auto thirdParty = flow.server.palette();
+  ASSERT_NE(thirdParty, namedPalette(4));
+
+  EXPECT_EQ(flow.send(connA, messages[0]), terrain::TerrainEditRefusal::paletteChanged);
+  flow.settle();
+
+  EXPECT_EQ(hashesOf(*flow.server.volume), removed);
+  EXPECT_EQ(flow.server.palette(), thirdParty);
+  flow.expectConverged();
+}
+
+TEST(TerrainRemapUndo, AnUndoStillAppliesAfterAnotherEditorEditedARecordedChunk)
+{
+  terrain::BrushOp carve;
+  carve.kind = terrain::BrushOp::Kind::subtract;
+  carve.center = { 40.0f, -200.0f, 40.0f };
+  carve.radius = 30.0f;
+
+  // Control: the same carve with no removal.
   RemapFlow control;
-  ASSERT_EQ(control.remove(control.a, connA, 1, 0), terrain::TerrainEditRefusal::none);
-  control.settle();
-  EXPECT_TRUE(control.step(control.a, connA, true).ok());
+  const Hashes original = hashesOf(*control.server.volume);
+  ASSERT_EQ(sendBrush(control, carve), terrain::TerrainEditRefusal::none);
+  const Hashes expected = hashesOf(*control.server.volume);
+  ASSERT_NE(expected, original);
 
-  const auto painted = terrain::applyBrush(*flow.server.volume, paintBrush(2));
-  ASSERT_FALSE(painted.empty());
-  const uint64_t serverHash = terrain::paletteHash(flow.server.palette());
-  ASSERT_EQ(flow.send(connB, terrain::packBrushEdit(terrainId, 1, paintBrush(2), serverHash)),
-            terrain::TerrainEditRefusal::none);
+  // Remove material 2; chunk (0,-3,0) is one the removal recorded, and B carves it afterward.
+  RemapFlow flow;
+  ASSERT_EQ(flow.remove(flow.a, connA, 2, 1), terrain::TerrainEditRefusal::none);
   flow.settle();
-  flow.expectConverged();
-
-  const Hashes before = hashesOf(*flow.server.volume);
-  const auto palette = flow.server.palette();
-
-  const auto refused = flow.step(flow.a, connA, true);
-  EXPECT_EQ(refused.result, edits::HistoryResult::targetChanged);
-  EXPECT_FALSE(flow.a.history.canUndo());
+  ASSERT_EQ(sendBrush(flow, carve), terrain::TerrainEditRefusal::none);
   flow.settle();
 
-  EXPECT_EQ(hashesOf(*flow.server.volume), before);
-  EXPECT_EQ(flow.server.palette(), palette);
+  EXPECT_TRUE(flow.step(flow.a, connA, true).ok());
+  flow.settle();
+
+  EXPECT_EQ(hashesOf(*flow.server.volume), expected);
+  EXPECT_EQ(flow.server.palette(), namedPalette(4));
   flow.expectConverged();
+}
+
+TEST(TerrainRemapUndo, ARemovalSurvivesAnUndoRedoUndoRoundTrip)
+{
+  RemapFlow flow;
+  const Hashes original = hashesOf(*flow.server.volume);
+
+  ASSERT_EQ(flow.remove(flow.a, connA, 2, 1), terrain::TerrainEditRefusal::none);
+  flow.settle();
+  const Hashes removed = hashesOf(*flow.server.volume);
+  const auto removedPalette = flow.server.palette();
+
+  for (int round = 0; round < 2; ++round)
+  {
+    ASSERT_TRUE(flow.step(flow.a, connA, true).ok());
+    EXPECT_EQ(hashesOf(*flow.a.volume), hashesOf(*flow.server.volume));
+    EXPECT_EQ(hashesOf(*flow.server.volume), original);
+    EXPECT_EQ(flow.server.palette(), namedPalette(4));
+
+    ASSERT_TRUE(flow.step(flow.a, connA, false).ok());
+    EXPECT_EQ(hashesOf(*flow.a.volume), hashesOf(*flow.server.volume));
+    EXPECT_EQ(hashesOf(*flow.server.volume), removed);
+    EXPECT_EQ(flow.server.palette(), removedPalette);
+  }
+
+  ASSERT_TRUE(flow.step(flow.a, connA, true).ok());
+  flow.settle();
+  EXPECT_EQ(hashesOf(*flow.server.volume), original);
+  flow.expectConverged();
+  EXPECT_TRUE(flow.requests.empty());
 }
 
 TEST(TerrainRemapUndo, ARemoveAndAMoveRacingFromTwoEditorsRefuseTheSecondAndItsViewConverges)
@@ -209,13 +264,14 @@ TEST(TerrainRemapUndo, ARemoveAndAMoveRacingFromTwoEditorsRefuseTheSecondAndItsV
   // Both edits are built on the same palette; A's reaches the server first.
   auto moveResult = TerrainPaletteEditor::move(flow.a.palette(), 0, 3);
   auto removeResult = TerrainPaletteEditor::remove(flow.b.palette(), 2, 1);
-  auto movePrediction = edits::predictTerrainRemap(terrainId, flow.a.store, *moveResult.remap, moveResult.palette);
+  auto movePrediction = edits::predictTerrainRemap(terrainId, flow.a.store, *moveResult.remap, moveResult.palette,
+                                                   moveResult.merged);
   auto removePrediction = edits::predictTerrainRemap(terrainId, flow.b.store, *removeResult.remap,
-                                                     removeResult.palette);
-  ASSERT_TRUE(movePrediction.has_value());
-  ASSERT_TRUE(removePrediction.has_value());
-  flow.a.history.record(std::move(movePrediction->command));
-  flow.b.history.record(std::move(removePrediction->command));
+                                                     removeResult.palette, removeResult.merged);
+  ASSERT_TRUE(movePrediction.has_value() && movePrediction->command.has_value());
+  ASSERT_TRUE(removePrediction.has_value() && removePrediction->command.has_value());
+  flow.a.history.record(std::move(*movePrediction->command));
+  flow.b.history.record(std::move(*removePrediction->command));
 
   EXPECT_EQ(flow.send(connA, movePrediction->message), terrain::TerrainEditRefusal::none);
   const Hashes moved = hashesOf(*flow.server.volume);
@@ -227,7 +283,7 @@ TEST(TerrainRemapUndo, ARemoveAndAMoveRacingFromTwoEditorsRefuseTheSecondAndItsV
   EXPECT_EQ(flow.server.palette()[3].name, "m0");
   flow.expectConverged();
 
-  // B's recorded entry no longer matches the terrain, so its undo is refused rather than applied.
+  // B's recorded entry no longer matches the palette, so its undo is refused rather than applied.
   EXPECT_EQ(flow.step(flow.b, connB, true).result, edits::HistoryResult::targetChanged);
   EXPECT_TRUE(flow.step(flow.a, connA, true).ok());
   flow.settle();
@@ -239,9 +295,10 @@ TEST(TerrainRemapUndo, ARemapABrushOvertookOnTheSamePaletteStillConverges)
 {
   RemapFlow flow;
   const auto moveResult = TerrainPaletteEditor::move(flow.a.palette(), 1, 3);
-  auto prediction = edits::predictTerrainRemap(terrainId, flow.a.store, *moveResult.remap, moveResult.palette);
-  ASSERT_TRUE(prediction.has_value());
-  flow.a.history.record(std::move(prediction->command));
+  auto prediction = edits::predictTerrainRemap(terrainId, flow.a.store, *moveResult.remap, moveResult.palette,
+                                               moveResult.merged);
+  ASSERT_TRUE(prediction.has_value() && prediction->command.has_value());
+  flow.a.history.record(std::move(*prediction->command));
 
   // B adds material 3 before the server sees A's move, so A predicted from a volume the server no longer holds.
   terrain::BrushOp add = paintBrush(3);
@@ -258,17 +315,9 @@ TEST(TerrainRemapUndo, ARemapABrushOvertookOnTheSamePaletteStillConverges)
   EXPECT_EQ(flow.server.palette()[3].name, "m1");
   flow.expectConverged();
 
-  // A's entry was recorded from the stale volume, so it no longer describes the terrain and is refused whole.
-  EXPECT_EQ(flow.step(flow.a, connA, true).result, edits::HistoryResult::targetChanged);
+  // The undo is the inverse permutation over every chunk, so A's stale record does not matter.
+  EXPECT_TRUE(flow.step(flow.a, connA, true).ok());
+  flow.settle();
+  EXPECT_EQ(flow.server.palette(), namedPalette(4));
   flow.expectConverged();
-}
-
-TEST(TerrainRemapUndo, TheUndoOfARemoveHasItsPaletteHalfCheckedByTheServersRealApply)
-{
-  expectRemapUndoPaletteHalf([](RemapFlow& flow) { return flow.remove(flow.a, connA, 2, 1); });
-}
-
-TEST(TerrainRemapUndo, TheUndoOfAMoveHasItsPaletteHalfCheckedByTheServersRealApply)
-{
-  expectRemapUndoPaletteHalf([](RemapFlow& flow) { return flow.move(flow.a, connA, 1, 3); });
 }

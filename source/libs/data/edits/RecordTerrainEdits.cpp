@@ -45,10 +45,56 @@ std::optional<EditCommand> commandForTerrainStroke(
   return EditCommand::terrainStroke(terrainUUID, std::move(chunks));
 }
 
+namespace {
+
+struct RemapUndo {
+  terrain::MaterialRemap remap;
+  terrain::MaterialRestore restore;
+};
+
+std::optional<RemapUndo> buildRemapUndo(const terrain::MaterialRemap& remap, const std::optional<uint8_t> merged,
+                                        const std::vector<TerrainStrokeChunk>& chunks)
+{
+  const auto inverse = terrain::invertRemap(remap, merged);
+  if (!inverse)
+  {
+    return std::nullopt;
+  }
+
+  RemapUndo undo{ *inverse, {} };
+  if (!merged)
+  {
+    return undo;
+  }
+
+  std::vector<terrain::RestoreRuns> entries;
+  for (const auto& chunk : chunks)
+  {
+    if (!chunk.before)
+    {
+      continue;
+    }
+
+    if (auto runs = terrain::restoreRunsFor(chunk.coord, *chunk.before, *merged); !runs.runs.empty())
+    {
+      entries.push_back(std::move(runs));
+    }
+  }
+
+  if (!entries.empty())
+  {
+    undo.restore = { *merged, (*inverse)[remap[*merged]], std::move(entries) };
+  }
+
+  return terrain::restoreFitsOneMessage(undo.restore) ? std::optional(std::move(undo)) : std::nullopt;
+}
+
+}
+
 std::optional<TerrainRemapPrediction> predictTerrainRemap(const uuids::uuid& terrainUUID, terrain::TerrainStore& view,
                                                          const terrain::MaterialRemap& remap,
                                                          std::vector<terrain::TerrainMaterial> palette,
-                                                         const uint64_t strokeId)
+                                                         const std::optional<uint8_t> merged, const uint64_t strokeId)
 {
   const auto volume = view.find(terrainUUID);
   const auto* held = view.description(terrainUUID);
@@ -80,8 +126,17 @@ std::optional<TerrainRemapPrediction> predictTerrainRemap(const uuids::uuid& ter
 
   view.applyDescription(described);
 
-  auto command = EditCommand::terrainPaletteRemap(terrainUUID, std::move(chunks), std::move(recorded));
-  return TerrainRemapPrediction{ std::move(message), std::move(command) };
+  const auto undo = buildRemapUndo(remap, merged, chunks);
+  if (!undo)
+  {
+    return TerrainRemapPrediction{ std::move(message), std::nullopt };
+  }
+
+  recorded.undoRemap = undo->remap;
+  recorded.undoRestore = undo->restore;
+  return TerrainRemapPrediction{ std::move(message),
+                                 EditCommand::terrainPaletteRemap(terrainUUID, std::move(chunks),
+                                                                  std::move(recorded)) };
 }
 
 std::optional<EditCommand> commandForTerrainAdd(const nlohmann::json& asset, const terrain::TerrainStore& store)

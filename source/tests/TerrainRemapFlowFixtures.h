@@ -233,14 +233,16 @@ namespace remapFlowFixtures
     {
       EXPECT_TRUE(result.ok());
       EXPECT_TRUE(result.remap.has_value());
-      auto prediction = edits::predictTerrainRemap(terrainId, view.store, *result.remap, result.palette);
+      auto prediction =
+        edits::predictTerrainRemap(terrainId, view.store, *result.remap, result.palette, result.merged);
       EXPECT_TRUE(prediction.has_value());
-      if (!prediction)
+      if (!prediction || !prediction->command)
       {
+        ADD_FAILURE() << "The remap recorded no command";
         return terrain::TerrainEditRefusal::invalidOp;
       }
 
-      view.history.record(std::move(prediction->command));
+      view.history.record(std::move(*prediction->command));
       return send(connId, prediction->message);
     }
 
@@ -254,8 +256,9 @@ namespace remapFlowFixtures
       return edit(view, connId, TerrainPaletteEditor::move(view.palette(), from, to));
     }
 
-    // What EditorApp::sendHistoryTerrainStep does with an undo or redo.
-    edits::HistoryOutcome step(Node& view, const int32_t connId, const bool undo)
+    // What EditorApp::sendHistoryTerrainStep does with an undo or redo; every message is expected to draw expected.
+    edits::HistoryOutcome step(Node& view, const int32_t connId, const bool undo,
+                               const terrain::TerrainEditRefusal expected = terrain::TerrainEditRefusal::none)
     {
       auto outcome = undo ? view.history.undo(*scene.objectManager, nullptr, nullptr, &view.store)
                           : view.history.redo(*scene.objectManager, nullptr, nullptr, &view.store);
@@ -267,7 +270,7 @@ namespace remapFlowFixtures
 
         for (const net::Message& message : messages)
         {
-          EXPECT_EQ(send(connId, message), terrain::TerrainEditRefusal::none);
+          EXPECT_EQ(send(connId, message), expected);
         }
       }
 

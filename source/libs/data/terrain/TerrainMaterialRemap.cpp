@@ -174,6 +174,23 @@ namespace terrain
     return result;
   }
 
+  size_t restoreEncodedBytes(const MaterialRestore& restore)
+  {
+    size_t bytes = 0;
+
+    for (const RestoreRuns& entry : restore.chunks)
+    {
+      bytes += restoreEntryHeaderBytes + entry.runs.size() * restoreRunBytes;
+    }
+
+    return bytes;
+  }
+
+  bool restoreFitsOneMessage(const MaterialRestore& restore)
+  {
+    return restore.chunks.size() <= maxRestoreChunks && restoreEncodedBytes(restore) <= maxRestoreBytes;
+  }
+
   bool isIdentity(const MaterialRemap& remap)
   {
     return remap == identityRemap();

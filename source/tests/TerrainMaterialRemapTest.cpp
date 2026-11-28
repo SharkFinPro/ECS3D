@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "edits/RecordTerrainEdits.h"
+#include "edits/TerrainSetChunks.h"
 #include "terrain/TerrainChunk.h"
 #include "terrain/TerrainEdit.h"
 #include "terrain/TerrainMaterialRemap.h"
@@ -267,7 +268,7 @@ TEST(TerrainMaterialRemap, PredictionRemapsTheViewAndItsCommandHoldsTheBeforeChu
   auto after = palette(8);
   after[6].name = "renamed";
 
-  const auto prediction = edits::predictTerrainRemap(terrainId, view.store, mapping(1, 6), after, 9);
+  const auto prediction = edits::predictTerrainRemap(terrainId, view.store, mapping(1, 6), after, 1, 9);
   ASSERT_TRUE(prediction.has_value());
   EXPECT_EQ(view.volume->materialAtSample({ 1, 0, 0 }), 6);
   EXPECT_EQ(view.volume->chunk({ 2, 0, 0 }), untouched);
@@ -282,7 +283,8 @@ TEST(TerrainMaterialRemap, PredictionRemapsTheViewAndItsCommandHoldsTheBeforeChu
   EXPECT_EQ(sent->paletteHash, terrain::paletteHash(palette(8)));
   EXPECT_EQ(sent->palette, after);
 
-  const auto* recorded = prediction->command.terrainStrokeChunks();
+  ASSERT_TRUE(prediction->command.has_value());
+  const auto* recorded = prediction->command->terrainStrokeChunks();
   ASSERT_NE(recorded, nullptr);
   ASSERT_EQ(recorded->size(), 1u);
   EXPECT_EQ((*recorded)[0].coord, (ChunkCoord{ 0, 0, 0 }));
@@ -298,10 +300,12 @@ TEST(TerrainMaterialRemap, PredictionRecordsAPaletteOnlyEntryWhenTheViewHoldsNot
   auto after = palette(8);
   after[1].name = "moved";
 
-  const auto prediction = edits::predictTerrainRemap(terrainId, view.store, mapping(1, 6), after);
+  const auto prediction = edits::predictTerrainRemap(terrainId, view.store, mapping(1, 6), after, 1);
   ASSERT_TRUE(prediction.has_value());
-  ASSERT_NE(prediction->command.terrainStrokeChunks(), nullptr);
-  EXPECT_TRUE(prediction->command.terrainStrokeChunks()->empty());
+  ASSERT_TRUE(prediction->command.has_value());
+  ASSERT_NE(prediction->command->terrainStrokeChunks(), nullptr);
+  EXPECT_TRUE(prediction->command->terrainStrokeChunks()->empty());
+  EXPECT_EQ(prediction->command->buildUndoTerrainChunks().palette->restore, terrain::MaterialRestore{});
   EXPECT_TRUE(terrain::unpackTerrainEdit(prediction->message).has_value());
   EXPECT_EQ(view.volume->revision(), revision);
   EXPECT_EQ(view.store.description(terrainId)->palette, after);
@@ -317,16 +321,103 @@ TEST(TerrainMaterialRemap, PredictionRefusesBeforeTouchingTheView)
   auto badColor = after;
   badColor[0].color.r = 2.0f;
 
-  EXPECT_FALSE(edits::predictTerrainRemap(terrainId, view.store, terrain::identityRemap(), after).has_value());
-  EXPECT_FALSE(
-    edits::predictTerrainRemap(terrainId, view.store, mapping(4, terrain::reservedMaterial), after).has_value());
-  EXPECT_FALSE(edits::predictTerrainRemap(terrainId, view.store, mapping(1, 6), palette(8)).has_value());
-  EXPECT_FALSE(edits::predictTerrainRemap(terrainId, view.store, mapping(1, 6), badColor).has_value());
+  EXPECT_FALSE(edits::predictTerrainRemap(terrainId, view.store, terrain::identityRemap(), after, 1).has_value());
+  EXPECT_FALSE(edits::predictTerrainRemap(terrainId, view.store, mapping(4, terrain::reservedMaterial), after, 4)
+                 .has_value());
+  EXPECT_FALSE(edits::predictTerrainRemap(terrainId, view.store, mapping(1, 6), palette(8), 1).has_value());
+  EXPECT_FALSE(edits::predictTerrainRemap(terrainId, view.store, mapping(1, 6), badColor, 1).has_value());
   const auto other = uuids::uuid::from_string("44444444-4444-4444-4444-444444444444").value();
-  EXPECT_FALSE(edits::predictTerrainRemap(other, view.store, mapping(1, 6), after).has_value());
+  EXPECT_FALSE(edits::predictTerrainRemap(other, view.store, mapping(1, 6), after, 1).has_value());
   EXPECT_EQ(view.volume->revision(), revision);
   EXPECT_EQ(view.store.description(terrainId)->palette, palette(8));
 
-  EXPECT_TRUE(edits::predictTerrainRemap(terrainId, view.store, mapping(1, 6), after).has_value());
+  EXPECT_TRUE(edits::predictTerrainRemap(terrainId, view.store, mapping(1, 6), after, 1).has_value());
   EXPECT_NE(view.volume->revision(), revision);
+}
+
+namespace {
+  // The palette with entry index erased, as a removal leaves it.
+  std::vector<terrain::TerrainMaterial> erased(const size_t size, const size_t index)
+  {
+    auto result = palette(size);
+    result.erase(result.begin() + static_cast<std::ptrdiff_t>(index));
+    return result;
+  }
+}
+
+TEST(TerrainMaterialRemap, ARemovalRecordsTheInverseRemapAndTheRestoreOfEveryChunkThatCarriedTheMergedMaterial)
+{
+  View view(8);
+  const auto dense = mixedChunk();
+  const auto untouched = terrain::TerrainChunk::uniform(-50, 4);
+  const auto uniformOne = terrain::TerrainChunk::uniform(-50, 1);
+  view.volume->setChunk({ 0, 0, 0 }, dense);
+  view.volume->setChunk({ 2, 0, 0 }, untouched);
+  view.volume->setChunk({ 3, 0, 0 }, uniformOne);
+
+  const auto remap = terrain::remapForRemoval(8, 1, 0);
+  ASSERT_TRUE(remap.has_value());
+  const auto prediction = edits::predictTerrainRemap(terrainId, view.store, *remap, erased(8, 1), 1);
+  ASSERT_TRUE(prediction.has_value());
+  ASSERT_TRUE(prediction->command.has_value());
+
+  const auto undo = prediction->command->buildUndoTerrainChunks();
+  ASSERT_TRUE(undo.palette.has_value());
+  EXPECT_EQ(undo.palette->remap, terrain::invertRemap(*remap, 1));
+  EXPECT_EQ(undo.palette->restore.restored, 1);
+  EXPECT_EQ(undo.palette->restore.from, 0);
+  ASSERT_EQ(undo.palette->restore.chunks.size(), 2u);
+  EXPECT_EQ(undo.palette->restore.chunks[0], terrain::restoreRunsFor({ 0, 0, 0 }, *dense, 1));
+  EXPECT_EQ(undo.palette->restore.chunks[1], terrain::restoreRunsFor({ 3, 0, 0 }, *uniformOne, 1));
+
+  // Applying the step to the remapped view gives back every chunk as it was.
+  ASSERT_TRUE(edits::predictTerrainStep(view.store, undo));
+  EXPECT_EQ(view.volume->chunk({ 0, 0, 0 })->hash(), dense->hash());
+  EXPECT_EQ(view.volume->chunk({ 3, 0, 0 })->hash(), uniformOne->hash());
+  EXPECT_EQ(view.volume->chunk({ 2, 0, 0 })->hash(), untouched->hash());
+  EXPECT_EQ(view.store.description(terrainId)->palette, palette(8));
+}
+
+TEST(TerrainMaterialRemap, ARemovalWhoseRestoreIsTooLargeIsSentButRecordsNoCommand)
+{
+  View view(8);
+  const auto before = terrain::TerrainChunk::uniform(-50, 1);
+
+  for (int x = 0; x < 129; ++x)
+  {
+    for (int y = 0; y < 128; ++y)
+    {
+      view.volume->setChunk({ x, y, 0 }, before);
+    }
+  }
+
+  ASSERT_GT(129u * 128u, terrain::maxRestoreChunks);
+  const auto remap = terrain::remapForRemoval(8, 1, 0);
+  ASSERT_TRUE(remap.has_value());
+
+  const auto prediction = edits::predictTerrainRemap(terrainId, view.store, *remap, erased(8, 1), 1);
+  ASSERT_TRUE(prediction.has_value());
+  EXPECT_FALSE(prediction->command.has_value());
+  EXPECT_TRUE(terrain::unpackTerrainEdit(prediction->message).has_value());
+  EXPECT_EQ(view.store.description(terrainId)->palette, erased(8, 1));
+  EXPECT_EQ(view.volume->materialAtSample({ 0, 0, 0 }), 0);
+}
+
+TEST(TerrainMaterialRemap, ARestoreFitsOneMessageUpToTheChunkAndByteLimits)
+{
+  terrain::MaterialRestore restore;
+  restore.restored = 1;
+  restore.from = 0;
+  restore.chunks.assign(terrain::maxRestoreChunks, { { 0, 0, 0 }, { { 0, 1 } } });
+  EXPECT_TRUE(terrain::restoreFitsOneMessage(restore));
+  EXPECT_EQ(terrain::restoreEncodedBytes(restore),
+            terrain::maxRestoreChunks * (terrain::restoreEntryHeaderBytes + terrain::restoreRunBytes));
+
+  restore.chunks.push_back({ { 0, 0, 0 }, { { 0, 1 } } });
+  EXPECT_FALSE(terrain::restoreFitsOneMessage(restore));
+
+  terrain::MaterialRestore heavy;
+  heavy.chunks.assign(300, { { 0, 0, 0 }, terrain::SampleRuns(terrain::samplesPerChunk / 2, { 0, 1 }) });
+  EXPECT_GT(terrain::restoreEncodedBytes(heavy), terrain::maxRestoreBytes);
+  EXPECT_FALSE(terrain::restoreFitsOneMessage(heavy));
 }

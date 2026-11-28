@@ -55,7 +55,8 @@ namespace {
     std::shared_ptr<const terrain::TerrainChunk> before = terrain::TerrainChunk::uniform(-10, 0);
     std::shared_ptr<const terrain::TerrainChunk> after = terrain::TerrainChunk::uniform(-10, 1);
     edits::EditCommand command = edits::EditCommand::terrainPaletteRemap(
-      terrainId, { { { 0, 0, 0 }, before, after } }, { paletteOf(2), paletteOf(2, "n"), swapRemap() });
+      terrainId, { { { 0, 0, 0 }, before, after } },
+      { paletteOf(2), paletteOf(2, "n"), swapRemap(), swapRemap(), {} });
 
     Recorded()
     {
@@ -85,7 +86,7 @@ namespace {
 TEST(TerrainRemapCommand, APaletteRemapMayRecordNoChunkWhileAPlainStrokeMayNot)
 {
   const auto command = edits::EditCommand::terrainPaletteRemap(terrainId, {}, { paletteOf(2), paletteOf(2, "n"),
-                                                                              swapRemap() });
+                                                                              swapRemap(), swapRemap(), {} });
   EXPECT_EQ(command.kind(), edits::CommandKind::terrainStroke);
   EXPECT_EQ(command.pinnedBytes(), 0u);
   EXPECT_THROW(static_cast<void>(edits::EditCommand::terrainStroke(terrainId, {})), std::invalid_argument);
@@ -103,7 +104,20 @@ TEST(TerrainRemapCommand, ItsLabelNamesTheMaterialsAndItPinsItsChunks)
   EXPECT_EQ(stroke.describeForMenu(*scene.objectManager, nullptr), "Sculpt Terrain");
 }
 
-TEST(TerrainRemapCommand, UndoNeedsTheAfterChunksAndTheAfterPalette)
+TEST(TerrainRemapCommand, ItPinsTheRunsOfItsUndoRestore)
+{
+  const Recorded recorded;
+  auto restoring = edits::EditCommand::terrainPaletteRemap(
+    terrainId, { { { 0, 0, 0 }, recorded.before, recorded.after } },
+    { paletteOf(2), paletteOf(2, "n"), swapRemap(), swapRemap(),
+      { 0, 1, { { { 0, 0, 0 }, { { 0, 4 }, { 8, 2 } } }, { { 1, 0, 0 }, { { 0, 1 } } } } } });
+
+  const size_t runBytes = 3 * 2 * sizeof(uint16_t);
+  const size_t headerBytes = 2 * (3 * sizeof(int32_t) + sizeof(uint32_t));
+  EXPECT_EQ(restoring.pinnedBytes(), recorded.command.pinnedBytes() + headerBytes + runBytes);
+}
+
+TEST(TerrainRemapCommand, ItsValidationChecksOnlyThePaletteTheStepStartsFrom)
 {
   fixtures::Scene scene;
   Recorded recorded;
@@ -113,26 +127,31 @@ TEST(TerrainRemapCommand, UndoNeedsTheAfterChunksAndTheAfterPalette)
   recorded.setPalette(paletteOf(2));
   EXPECT_EQ(recorded.undo(scene).failure, edits::ValidationFailure::targetChanged);
 
-  recorded.setPalette(paletteOf(2, "n"));
-  recorded.volume->setChunk({ 0, 0, 0 }, recorded.before);
-  EXPECT_EQ(recorded.undo(scene).failure, edits::ValidationFailure::targetChanged);
-
-  // The before state on both halves is what redo needs.
-  recorded.setPalette(paletteOf(2));
+  // The server remaps every chunk, so a recorded chunk edited since does not stop either direction.
+  recorded.volume->setChunk({ 0, 0, 0 }, terrain::TerrainChunk::uniform(-5, 1));
   EXPECT_TRUE(recorded.redo(scene).ok());
+
+  recorded.setPalette(paletteOf(2, "n"));
+  EXPECT_TRUE(recorded.undo(scene).ok());
+
+  // A plain stroke still needs its recorded chunks.
+  const auto stroke =
+    edits::EditCommand::terrainStroke(terrainId, { { { 0, 0, 0 }, recorded.before, recorded.after } });
+  EXPECT_EQ(stroke.validateForUndo(*scene.objectManager, nullptr, nullptr, &recorded.store).failure,
+            edits::ValidationFailure::targetChanged);
 }
 
-TEST(TerrainRemapCommand, UndoCarriesTheBeforePaletteAndRedoTheRemapForIt)
+TEST(TerrainRemapCommand, UndoCarriesTheBeforePaletteAndItsInverseAndRedoTheRemapForIt)
 {
   const Recorded recorded;
 
   const auto undo = recorded.command.buildUndoTerrainChunks();
   ASSERT_TRUE(undo.palette.has_value());
   EXPECT_EQ(undo.palette->palette, paletteOf(2));
-  EXPECT_FALSE(undo.palette->remap.has_value());
+  EXPECT_EQ(undo.palette->remap, swapRemap());
+  EXPECT_EQ(undo.palette->restore, terrain::MaterialRestore{});
   EXPECT_EQ(undo.palette->fromPaletteHash, terrain::paletteHash(paletteOf(2, "n")));
-  ASSERT_EQ(undo.chunks.size(), 1u);
-  EXPECT_EQ(undo.chunks[0].chunk, recorded.before);
+  EXPECT_TRUE(undo.chunks.empty());
 
   const auto redo = recorded.command.buildRedoTerrainChunks();
   ASSERT_TRUE(redo.palette.has_value());
@@ -145,16 +164,23 @@ TEST(TerrainRemapCommand, UndoCarriesTheBeforePaletteAndRedoTheRemapForIt)
   EXPECT_FALSE(stroke.buildUndoTerrainChunks().palette.has_value());
 }
 
-TEST(TerrainRemapCommand, AnUndoStepPacksTheChunksThenThePaletteAndARedoStepPacksOneRemap)
+TEST(TerrainRemapCommand, EveryPaletteStepPacksAsOneRemapEditCarryingItsRestore)
 {
   Recorded recorded;
 
   const auto undoMessages = edits::packTerrainStep(recorded.command.buildUndoTerrainChunks(), recorded.store);
-  ASSERT_EQ(undoMessages.size(), 2u);
-  EXPECT_EQ(undoMessages[0].getType(), net::MessageType::terrainEdit);
-  EXPECT_EQ(undoMessages[1].getType(), net::MessageType::addAsset);
-  EXPECT_EQ(terrain::addedTerrainFromPaletteHash(replication::unpackAddAsset(undoMessages[1])),
-            std::optional(terrain::paletteHash(paletteOf(2, "n"))));
+  ASSERT_EQ(undoMessages.size(), 1u);
+  const auto undo = terrain::unpackTerrainEdit(undoMessages[0]);
+  ASSERT_TRUE(undo.has_value());
+  EXPECT_EQ(undo->kind, terrain::TerrainEditKind::remapMaterials);
+  EXPECT_EQ(undo->palette, paletteOf(2));
+  EXPECT_EQ(undo->paletteHash, terrain::paletteHash(paletteOf(2, "n")));
+
+  auto restoring = recorded.command.buildUndoTerrainChunks();
+  restoring.palette->restore = { 1, 0, { { { 0, 0, 0 }, { { 0, 4 }, { 8, 2 } } } } };
+  const auto withRestore = edits::packTerrainStep(restoring, recorded.store);
+  ASSERT_EQ(withRestore.size(), 1u);
+  EXPECT_EQ(terrain::unpackTerrainEdit(withRestore[0])->restore, restoring.palette->restore);
 
   const auto redoMessages = edits::packTerrainStep(recorded.command.buildRedoTerrainChunks(), recorded.store);
   ASSERT_EQ(redoMessages.size(), 1u);
@@ -162,18 +188,19 @@ TEST(TerrainRemapCommand, AnUndoStepPacksTheChunksThenThePaletteAndARedoStepPack
   ASSERT_TRUE(remap.has_value());
   EXPECT_EQ(remap->kind, terrain::TerrainEditKind::remapMaterials);
   EXPECT_EQ(remap->palette, paletteOf(2, "n"));
+  EXPECT_TRUE(remap->restore.chunks.empty());
 
   auto elsewhere = recorded.command.buildUndoTerrainChunks();
   elsewhere.terrain = otherTerrain;
   EXPECT_TRUE(edits::packTerrainStep(elsewhere, recorded.store).empty());
 }
 
-TEST(TerrainRemapCommand, PredictingAStepAppliesTheChunksOrTheRemapAndThePalette)
+TEST(TerrainRemapCommand, PredictingAStepAppliesTheRemapAndRestoreAndThePalette)
 {
   Recorded recorded;
 
   ASSERT_TRUE(edits::predictTerrainStep(recorded.store, recorded.command.buildUndoTerrainChunks()));
-  EXPECT_EQ(recorded.volume->chunk({ 0, 0, 0 }), recorded.before);
+  EXPECT_EQ(recorded.volume->chunk({ 0, 0, 0 })->hash(), recorded.before->hash());
   EXPECT_EQ(recorded.store.description(terrainId)->palette, paletteOf(2));
 
   ASSERT_TRUE(edits::predictTerrainStep(recorded.store, recorded.command.buildRedoTerrainChunks()));

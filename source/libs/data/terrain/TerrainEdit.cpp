@@ -21,10 +21,6 @@ namespace terrain
 
     constexpr size_t remapBytes = sizeof(MaterialRemap);
 
-    // Per restore entry before its runs: 3 x int32 coord, u32 run count. A run is two u16.
-    constexpr size_t restoreEntryHeaderBytes = 3 * sizeof(int32_t) + sizeof(uint32_t);
-    constexpr size_t restoreRunBytes = 2 * sizeof(uint16_t);
-
     std::shared_ptr<const TerrainChunk> airChunk()
     {
       static const auto air = TerrainChunk::uniform(airDistance, 0);
@@ -275,16 +271,12 @@ namespace terrain
       throw std::length_error("Too many terrain materials for one palette");
     }
 
-    size_t restoreBytes = 0;
-    for (const RestoreRuns& entry : restore.chunks)
-    {
-      restoreBytes += restoreEntryHeaderBytes + entry.runs.size() * restoreRunBytes;
-    }
-
-    if (restore.chunks.size() > maxRestoreChunks || restoreBytes > maxRestoreBytes)
+    if (!restoreFitsOneMessage(restore))
     {
       throw std::length_error("Too much terrain material restore data for one message");
     }
+
+    const size_t restoreBytes = restoreEncodedBytes(restore);
 
     net::Message message = startEdit(terrain, strokeId, TerrainEditKind::remapMaterials,
                                      remapBytes + sizeof(uint64_t) + sizeof(uint32_t) + 2 * sizeof(uint8_t) +

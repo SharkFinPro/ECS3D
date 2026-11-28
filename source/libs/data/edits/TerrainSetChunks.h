@@ -19,10 +19,11 @@ namespace edits {
 struct TerrainPaletteStep {
   // The palette the terrain holds once the step applies.
   std::vector<terrain::TerrainMaterial> palette;
-  // Redo only: the remap the server applies in place of the chunks.
-  std::optional<terrain::MaterialRemap> remap;
-  // The palette the step is made from (paletteHash): the remap is built for it, and the undo's palette replacement
-  // is refused unless the server still holds it.
+  // The remap the server applies to every chunk, and the restore that follows it (empty for a redo or a move's undo).
+  terrain::MaterialRemap remap = terrain::identityRemap();
+  terrain::MaterialRestore restore;
+  // The palette the step is made from (paletteHash): the remap is built for it, and the server refuses the step
+  // whole unless it still holds that palette.
   uint64_t fromPaletteHash = 0;
 };
 
@@ -44,13 +45,14 @@ inline constexpr std::size_t maxSetChunksMessageBytes = 32 * 1024 * 1024;
 // Sets each entry on the volume the way the server will, without touching a revision.
 void predictSetChunks(terrain::TerrainVolume& volume, const TerrainSetChunks& payload);
 
-// The messages an undo or redo payload sends, in order. Without a palette step: packSetChunksEdits. With one: the
-// remapMaterials edit alone when it carries a remap (redo), else the setChunks messages followed by the addAsset that
-// replaces the palette (undo). Empty, sending nothing, for a palette step whose terrain the view does not hold.
+// The messages an undo or redo payload sends, in order. Without a palette step: packSetChunksEdits. With one: the one
+// remapMaterials edit that carries its remap, restore and palette. Empty, sending nothing, for a palette step whose
+// terrain the view does not hold or whose palette is invalid.
 [[nodiscard]] std::vector<net::Message> packTerrainStep(const TerrainSetChunks& payload,
                                                         const terrain::TerrainStore& view, uint64_t strokeId = 0);
 
-// Applies the payload to the view the way the server will: the remap (commitRemap) or the chunks, then the palette.
+// Applies the payload to the view the way the server will: the remap and restore (commitRemapAndRestore) or the
+// chunks, then the palette.
 // False, with nothing applied, when the view does not hold the terrain or the palette is invalid.
 bool predictTerrainStep(terrain::TerrainStore& view, const TerrainSetChunks& payload);
 

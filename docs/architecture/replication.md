@@ -132,7 +132,7 @@ palette over `maxPaletteSize`. A remap may also carry a restore (`terrain::Mater
 (first, count) to set back, at most `maxRestoreChunks` chunks and `maxRestoreBytes` encoded bytes so the edit stays one
 message. After the table, the server sets `restored` on each run sample that still carries `from`, so an undo of a
 removal (`invertRemap` with the merged index) restores the merged-away samples without touching ground painted since;
-the editor does not send one yet. A restore cannot tell apart a sample inside a run that another editor later painted
+the editor sends one with the undo of a removal ([undo-redo.md](undo-redo.md)). A restore cannot tell apart a sample inside a run that another editor later painted
 with the replacement material, so that sample is set back to `restored` too. The server applies it only while the held
 palette hashes to that value, else refuses it with `paletteChanged`; it then remaps every sample of every held
 chunk (`remapMaterials`, air samples included, distances untouched, no `maxEditChunks` bound) and replaces the

@@ -142,25 +142,34 @@ coordinate. `recordBatch` refuses a `terrainStroke`.
 A material removal or move is one entry for both halves: `edits::predictTerrainRemap` (`edits/RecordTerrainEdits.h`)
 remaps the editor's volume and applies the new palette, capturing each changed chunk's pointer from before, and returns
 the `remapMaterials` message with an `EditCommand::terrainPaletteRemap`: a `terrainStroke` whose data also holds a
-`TerrainPaletteRemap` (the palette before and after and the table, `edits/TerrainStrokeTypes.h`). Its chunk list may
-be empty. Validation also compares the live palette with the after (undo) or before (redo) palette, so an entry whose
-palette or chunks changed underneath is refused and dropped whole. The payload's `TerrainSetChunks::palette`
-(`TerrainPaletteStep`) carries the palette the step leaves; a redo also carries the table and the hash of the before
-palette. `edits::packTerrainStep` packs an undo as the setChunks messages followed by the palette addAsset and a redo
-as the one `remapMaterials` edit, and `edits::predictTerrainStep` applies either to the editor's store first
-(`EditorApp::sendHistoryTerrainStep`). Such a step is answered by a snapshot, so it does not stage a terrain on
-`TerrainUndoState`. A trim drops the whole entry, and `pinnedBytes` counts its chunks like any stroke's;
+`TerrainPaletteRemap` (the palette before and after, the table and the undo's inverse table and restore,
+`edits/TerrainStrokeTypes.h`). Its chunk list may be empty and is no longer what undo or redo applies; it serves
+`pinnedBytes` and the editor's own view. `predictTerrainRemap` takes the index a removal merged (`merged`, set by
+`TerrainPaletteEditor::remove`, unset for a move) and builds the undo while the chunks are still the before chunks:
+the table from `invertRemap`, and for a removal a `MaterialRestore` whose runs (`restoreRunsFor`) cover every changed
+chunk's samples that carried the merged material and whose `from` is the replacement as indexed before. A move has an
+empty restore. When the remap has no inverse or the restore exceeds `maxRestoreChunks` or `maxRestoreBytes`
+(`restoreFitsOneMessage`), the removal is still applied and sent but `TerrainRemapPrediction::command` is empty, so
+nothing is recorded and `EditorApp::sendTerrainRemap` logs that it is too large to undo.
+
+The payload's `TerrainSetChunks::palette` (`TerrainPaletteStep`) carries the palette the step leaves, the table, the
+restore and the hash of the palette the step starts from: the undo's step holds the inverse table, the restore and the
+after palette's hash, and the redo's the forward table, an empty restore and the before palette's hash. Neither
+carries chunks. `edits::packTerrainStep` packs every palette step as exactly one `remapMaterials` edit and
+`edits::predictTerrainStep` applies it to the editor's store first (`commitRemapAndRestore`, then the palette;
+`EditorApp::sendHistoryTerrainStep`). Because the server applies the step to every chunk and refuses it whole when its
+palette is not the one the step starts from, validation compares only the live palette with the after (undo) or before
+(redo) palette and ignores the recorded chunks: a chunk painted or sculpted since keeps that edit, and another
+editor's palette change refuses the step with nothing applied (the refused remap's chunks are then re-sent by
+`restampRefusedRemap`). A palette step is answered by a snapshot, so it does not stage a terrain on `TerrainUndoState`.
+A trim drops the whole entry, and `pinnedBytes` counts its chunks like any stroke's plus the restore's encoded runs;
 `TerrainRemapUndoTest.cpp` walks both directions against a server.
 
-The remap itself, plain palette edits (`replaceAsset`) and the palette half of a removal or move undo (setChunks then a
-palette addAsset) each carry the hash of the palette they were made from, and the server refuses one whose hash is not
-its held palette (`TerrainPaletteStep::fromPaletteHash`, the `fromPaletteHash` field of a replacement body); a brush
-that writes a material carries one too ([replication.md](replication.md)). Not covered: the undo's setChunks half
-restores its recorded chunks whatever the server holds. The undo of a removal or move therefore applies those two
-messages independently: when another editor changed the palette after the undo was built, the server applies the chunks
-and then refuses the palette addAsset, and ends with the chunks as they were before the removal or move under the other
-editor's palette, so the restored material indices can point at the wrong materials. Only concurrent palette edits from
-two editors reach this outcome; a single editor's undo is unaffected, since its palette still matches.
+The remap and plain palette edits (`replaceAsset`) each carry the hash of the palette they were made from, and the
+server refuses one whose hash is not its held palette (`TerrainPaletteStep::fromPaletteHash`, the `fromPaletteHash`
+field of a replacement body); a brush that writes a material carries one too ([replication.md](replication.md)). One
+case a restore cannot tell apart: a sample inside a restore run that another editor later painted with the replacement
+material is set back to the removed material too.
 
 A stroke entry pins every chunk it touched, before and after, so the depth limit alone does not bound memory.
 `EditCommand::pinnedBytes()` sums `byteSize()` over those chunks (a terrain asset command counts the chunk map it

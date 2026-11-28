@@ -118,6 +118,11 @@ std::size_t EditCommand::pinnedBytes() const
     bytes += chunk.after ? chunk.after->byteSize() : 0;
   }
 
+  if (data->palette)
+  {
+    bytes += terrain::restoreEncodedBytes(data->palette->undoRestore);
+  }
+
   return bytes;
 }
 
@@ -131,18 +136,25 @@ Validation EditCommand::validateTerrainStroke(const terrain::TerrainStore* terra
     return { ValidationFailure::targetMissing, data.terrainUUID };
   }
 
+  if (data.palette)
+  {
+    // The server applies a palette step to every chunk and refuses it unless it holds the palette the step starts
+    // from, so later edits to the recorded chunks do not matter; only the palette is checked.
+    const auto* description = terrains->description(data.terrainUUID);
+    if (!description || description->palette != (forUndo ? data.palette->after : data.palette->before))
+    {
+      return { ValidationFailure::targetChanged, data.terrainUUID };
+    }
+
+    return {};
+  }
+
   for (const auto& chunk : data.chunks)
   {
     if (terrainChunksDiffer(volume->chunk(chunk.coord), forUndo ? chunk.after : chunk.before))
     {
       return { ValidationFailure::targetChanged, data.terrainUUID };
     }
-  }
-
-  const auto* description = terrains->description(data.terrainUUID);
-  if (data.palette && (!description || description->palette != (forUndo ? data.palette->after : data.palette->before)))
-  {
-    return { ValidationFailure::targetChanged, data.terrainUUID };
   }
 
   return {};
@@ -223,17 +235,19 @@ TerrainSetChunks EditCommand::buildUndoTerrainChunks() const
 
   TerrainSetChunks payload;
   payload.terrain = data.terrainUUID;
+
+  if (data.palette)
+  {
+    payload.palette = TerrainPaletteStep{ data.palette->before, data.palette->undoRemap, data.palette->undoRestore,
+                                          terrain::paletteHash(data.palette->after) };
+    return payload;
+  }
+
   payload.chunks.reserve(data.chunks.size());
 
   for (const auto& chunk : data.chunks)
   {
     payload.chunks.push_back({ chunk.coord, chunk.before });
-  }
-
-  if (data.palette)
-  {
-    payload.palette = TerrainPaletteStep{ data.palette->before, std::nullopt,
-                                          terrain::paletteHash(data.palette->after) };
   }
 
   return payload;
@@ -254,7 +268,7 @@ TerrainSetChunks EditCommand::buildRedoTerrainChunks() const
 
   if (data.palette)
   {
-    payload.palette = TerrainPaletteStep{ data.palette->after, data.palette->remap,
+    payload.palette = TerrainPaletteStep{ data.palette->after, data.palette->remap, terrain::MaterialRestore{},
                                           terrain::paletteHash(data.palette->before) };
   }
 

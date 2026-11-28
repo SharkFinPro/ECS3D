@@ -37,8 +37,9 @@ struct TerrainRemapPrediction {
   // The remapMaterials terrainEdit to send the server: the table, the hash of the palette it was built for and the
   // new palette, which the server applies together or not at all.
   net::Message message;
-  // The one undo entry for both halves (EditCommand::terrainPaletteRemap).
-  EditCommand command;
+  // The one undo entry for both halves (EditCommand::terrainPaletteRemap); nullopt when the removal cannot be reversed
+  // in one message (see predictTerrainRemap), so nothing is recorded.
+  std::optional<EditCommand> command;
 };
 
 // Predicts a remap and its new palette on the editor's own store, the way the server will apply them, and returns
@@ -46,12 +47,16 @@ struct TerrainRemapPrediction {
 // carries the same result, so the sender's hash-only entries match the prediction, and any other outcome (an edit
 // another connection made in between) mismatches and is fetched in full; a palette that changed underneath is
 // refused by the server, which then sends the terrain again. The caller must hold every chunk of the terrain, or the
-// undo entry misses chunks the server remaps. nullopt, with the store untouched, for an unknown terrain, an invalid
+// undo entry misses chunks the server remaps. merged is the index a removal merged into another (unset for a move):
+// the command then carries the inverse remap and the restore that sets the merged samples back, built from the chunks
+// as they were before. The command is nullopt, with the remap still applied and sent, when the remap has no inverse
+// or the restore exceeds the wire limits. nullopt, with the store untouched, for an unknown terrain, an invalid
 // or identity remap, or a palette that is invalid or equal to the current one: there is nothing to send.
 [[nodiscard]] std::optional<TerrainRemapPrediction> predictTerrainRemap(const uuids::uuid& terrainUUID,
                                                                        terrain::TerrainStore& view,
                                                                        const terrain::MaterialRemap& remap,
                                                                        std::vector<terrain::TerrainMaterial> palette,
+                                                                       std::optional<uint8_t> merged,
                                                                        uint64_t strokeId = 0);
 
 // The command for an addAsset that creates a terrain the store already holds: the description the asset carries (its
