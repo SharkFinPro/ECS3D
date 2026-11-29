@@ -13,4 +13,6 @@ section of [docs/architecture/testing.md](../../../docs/architecture/testing.md)
   Avalonia tests share the `AvaloniaHeadless` collection. A launcher view under test is linked into
   `ECS3DManagedTests.csproj` (code-behind plus an `AvaloniaXaml` item) and gets the theme resources it needs from
   the test; `LauncherCardMenuTests.ShowInWindow` hosts it in a themeless window that still joins the visual tree.
+  `LauncherViewSmokeTests` presses every control of the four tab views under the linked launcher theme, so a new
+  control there needs no test of its own to be pressed, and a new tab view is linked and added there.
 - A cold NuGet cache needs network access on the first run.

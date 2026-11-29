@@ -101,11 +101,18 @@ when the export is enabled and the generator is Ninja or Unix Makefiles.
 Managed tests (`source/tests/managed/`) build as `ECS3DManagedTests`, an xUnit project registered
 as a single CTest test through `add_test` in `tests/CMakeLists.txt` (guarded on `DOTNET_EXE`) rather
 than a native executable. The launcher's `source/Services` (plain C#, no Avalonia) are compiled into it by
-link, and so are its view models, models and `IconKeyConverter`, over the Avalonia and
-CommunityToolkit.Mvvm packages; the window, views and `DesignData` stay out. Launcher view helpers with
-Avalonia behavior (`CardMenu`) are tested on Avalonia's headless platform through `HeadlessUnitTestSession`,
-in the serial `AvaloniaHeadless` collection. No theme is loaded, so the tests give their windows a template
-with a content presenter and a `PART_VisualLayerManager` (popups need its overlay layer). The suite covers
+link, and so are its view models, models, `IconKeyConverter`, controls, the four tab views, the two dialogs and
+the launcher's `Theme.axaml`, `Icons.axaml` and `AppStyles.axaml`, over the Avalonia and CommunityToolkit.Mvvm
+packages; the window and `DesignData` stay out. Launcher views and helpers with Avalonia behavior are tested on
+Avalonia's headless platform through `HeadlessUnitTestSession`, in the serial `AvaloniaHeadless` collection. Most of
+those tests load no theme, so they give their windows a template with a content presenter and a
+`PART_VisualLayerManager` (popups need its overlay layer). `LauncherViewSmokeTests` instead installs the real theme
+(`FluentTheme` plus the linked launcher resources and styles, with the font keys replaced because the launcher's
+font assembly is absent) on the application for the length of one test and removes it afterwards. It builds each
+tab view over its real view model with fake services, counts the visible, enabled buttons, toggles and context-menu
+items, then presses each one in a fresh view through its automation peer and fails on a thrown exception, an
+unhandled dispatcher exception or a faulted fire-and-forget task. Canary tests prove the sweep reports each of those.
+The suite covers
 pure, testable
 logic via `ProjectReference`s to
 `Transport/ECS3DNetTransport.csproj` (wire framing/handshake) and `ScriptBridge/ScriptBridge.csproj`
