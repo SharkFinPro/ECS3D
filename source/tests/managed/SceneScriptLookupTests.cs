@@ -73,13 +73,11 @@ public unsafe class SceneScriptLookupTests : IDisposable
   public SceneScriptLookupTests()
   {
     Bridge.ResetForTests();
-    Bridge.Events.clear();
   }
 
   public void Dispose()
   {
     Bridge.ResetForTests();
-    Bridge.Events.clear();
   }
 
   private static readonly List<(int Level, string Message)> LogCalls = new();

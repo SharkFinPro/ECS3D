@@ -412,6 +412,7 @@ public static class Bridge
     {
         _instances.Clear();
         _faulted.Clear();
+        _events.clear();
         _ctx?.Unload();
         _ctx = null;
         _compiled = false;

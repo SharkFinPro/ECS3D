@@ -56,7 +56,6 @@ public unsafe class StarterScoringTests : IDisposable
   public StarterScoringTests()
   {
     Bridge.ResetForTests();
-    Bridge.Events.clear();
     LogCalls.Clear();
     NativeBindings.Log = new LogBindings { write = &RecordLog };
   }
@@ -66,7 +65,6 @@ public unsafe class StarterScoringTests : IDisposable
     NativeBindings.Log = _originalLog;
     LogCalls.Clear();
     Bridge.ResetForTests();
-    Bridge.Events.clear();
   }
 
   private static void SetField(object target, string name, object value)

@@ -94,13 +94,11 @@ public class SceneScriptTests : IDisposable
   public SceneScriptTests()
   {
     Bridge.ResetForTests();
-    Bridge.Events.clear();
   }
 
   public void Dispose()
   {
     Bridge.ResetForTests();
-    Bridge.Events.clear();
   }
 
   [Fact]
