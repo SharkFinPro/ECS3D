@@ -212,7 +212,9 @@ namespace {
 
     const glm::vec3 slopeNormal = glm::normalize(glm::vec3(-0.1f, 1.0f, 0.0f));
     const auto axes = glm::mat3_cast(transformOf(rig.body)->getOrientation());
-    EXPECT_GT(std::max({ glm::dot(axes[0], slopeNormal), glm::dot(axes[1], slopeNormal), glm::dot(axes[2], slopeNormal) }),
+    // Flush on either face of a side: a box that tumbled over can lie upside down.
+    EXPECT_GT(std::max({ std::fabs(glm::dot(axes[0], slopeNormal)), std::fabs(glm::dot(axes[1], slopeNormal)),
+                         std::fabs(glm::dot(axes[2], slopeNormal)) }),
               std::cos(glm::radians(0.5f)));
     EXPECT_LT(glm::length(rig.rigidBody->getAngularVelocity()), PhysicsSystem::restAngularSpeed);
   }

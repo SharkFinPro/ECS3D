@@ -4,6 +4,7 @@
 #include <Protocol.h>
 #include <PlayerSlots.h>
 #include <Lane.h>
+#include <PhysicsSystem.h>
 #include <SnapshotLog.h>
 #include "ServerStatsFeed.h"
 #include "StatsSummary.h"
@@ -136,7 +137,7 @@ private:
   std::optional<std::pair<int32_t, uint64_t>> m_lastPaletteRefusalStroke;
 
   std::chrono::steady_clock::time_point m_previousTime;
-  const float m_fixedUpdateDt = 1.0f / 50.0f;
+  const float m_fixedUpdateDt = PhysicsSystem::referenceStep;
   float m_timeAccumulator = 0.0f;
 
   // Whether the last run() iteration ticked the scene, so the pause and resume are each logged once.
