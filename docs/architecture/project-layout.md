@@ -23,7 +23,8 @@ editor opens one as "Untitled (from" plus the template's name, and its first Sav
 new folder. Until then an import or a new script (`assetWritesBlocked`) logs why, starts Save As and
 writes nothing, so the template stays as it was. The spawned server gets the
 project by the `loadProject` blob. Its own root, used for scripts, stays what `--project` gave it.
-Dialog and drop paths arrive as 8-bit Unicode text (`pathFromUtf8`), and logs use `pathToUtf8`.
+Dialog and drop paths arrive as 8-bit Unicode text (`pathFromUtf8`), and logs use `pathToUtf8`. On Windows the
+executables run with a UTF-8 code page ([build.md](build.md)), so a `--project` argument in any script survives argv.
 A `--project` server reads each terrain's files from `<root>/terrain/<uuid>/` after the project loads. A
 missing folder is an unsaved terrain and stays empty; an unreadable one is logged and also stays empty. A
 `loadProject` resets every terrain volume to empty, since it names a different project; terrain files are read by a

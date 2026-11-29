@@ -43,6 +43,19 @@ Visual Studio's CMake "Open Folder" mode also loads each `.csproj` into its C# p
 design-time build without `BuildRoot`, which writes generated `*AssemblyInfo.cs` into the source tree. The
 relocated CMake publish would otherwise compile those a second time and fail with CS0579.
 
+## UTF-8 code page (Windows)
+
+Windows converts a narrow `char** argv` with the system ANSI code page, which turns a path outside that code page
+(Cyrillic or CJK under cp1252) into `?` before `main` runs. Every C++ executable and `ECS3DTests` therefore embeds
+`source/apps/Utf8.manifest`, which declares `<activeCodePage>UTF-8</activeCodePage>` (Windows 10 1903 or newer).
+`ecs3d_add_utf8_manifest()` (`source/apps/Utf8Manifest.cmake`) adds it: MSVC's linker merges the `.manifest` source into
+the manifest it generates, so the result is one manifest; other Windows toolchains embed it as a resource. With it, argv,
+`std::filesystem::path(std::string)`, `path::string()` and the CRT's narrow file APIs carry UTF-8 as on Linux and
+macOS, and the apps stay on `main`. Windows 10 1903 is the floor for non-Latin paths: older Windows ignores
+`activeCodePage`, and `ServerProcess` widens its arguments with `CP_UTF8`, so the paths would be misread. Code that widens a narrow string for a Windows API (`ServerProcess`,
+`ManagedHost`) uses `CP_UTF8` explicitly. `NonLatinProjectPathTest` checks the code page and loads a project from
+Cyrillic and CJK folders.
+
 ## Precompiled headers
 
 Precompiled headers (PCH) are set up in one block at the end of `source/CMakeLists.txt`: each
