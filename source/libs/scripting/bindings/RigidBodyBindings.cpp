@@ -40,16 +40,16 @@ namespace {
     return rigidBody;
   }
 
-  // The component setters below silently ignore a non-finite write (RigidBody::setMass etc.), so calling
-  // recordComponentEdit unconditionally would broadcast a full component for a set that did nothing. Exact
-  // compare is correct here - it is only asking whether the setter actually wrote a new value, not doing
-  // float math of its own.
   // A script's velocity is meters per second; the body stores world units per tick.
   float unitsPerTickPerMeterSecond()
   {
     return worldUnitsPerMeter * BindingContext::getStepSeconds();
   }
 
+  // The component setters below silently ignore a non-finite write (RigidBody::setMass etc.), so calling
+  // recordComponentEdit unconditionally would broadcast a full component for a set that did nothing. Exact
+  // compare is correct here - it is only asking whether the setter actually wrote a new value, not doing
+  // float math of its own.
   template<typename T>
   bool valueChanged(const T& before, const T& after)
   {
