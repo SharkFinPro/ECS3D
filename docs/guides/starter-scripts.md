@@ -112,6 +112,9 @@ Events: none. Showcase use: used by Welcome (Buddy, who trots after the player).
 
 ### PingPongMover
 
+The speeds of PingPongMover and the other position movers are positional, in world units per second, unlike the
+meters-per-second velocity fields of the body scripts.
+
 Object script. Moves between its start position and start plus an offset (both in the parent's frame),
 pausing at each end with a timer, and can carry bodies standing on top of it. Warns on an object with a
 `RigidBody`: use it on a kinematic object. Carried riders must be root objects.

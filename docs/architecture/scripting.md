@@ -29,13 +29,16 @@ hook the camera uses to pick "whose view" (see [camera-and-input.md](camera-and-
 requested from a script are buffered on the `RigidBody` data (pending-force queue) and drained by
 `PhysicsSystem`, keeping `scripting` independent of `sim`. Each carries a `ForceMode` (`RigidBody.h`,
 mirrored by ScriptBridge's `ForceMode`) that says its units: a force is newtons and an acceleration meters per
-second squared, each acting for the tick's `dt` the way gravity does (scaled by `PhysicsSystem::unitsPerMeter * dt * dt`,
-so an acceleration of minus the body's gravity holds it up at any tick length); an impulse is newton-seconds and a velocity change
-is meters per second, scaled by `unitsPerMeter * dt`; a force and an impulse are divided by the mass. A script's linear
-velocity is meters per second everywhere: `getVelocity` and `setVelocity` convert at the binding with the fixed step
-`ScriptSystem::fixedUpdate` hands `BindingContext::setStepSeconds` each tick (the server's 1/50 s before the first tick), while the body
-stores world units per tick. Angular velocity stays in degrees per second. `PlayerScript` steers with velocity
-changes, so its movement does not depend on its mass. Five conventions worth inheriting: (1) reaching
+second squared, each acting for the tick's `dt` the way gravity does (scaled by
+`PhysicsSystem::unitsPerMeter * dt * dt`, so an acceleration of minus the body's gravity holds it up at any tick
+length); an impulse is newton-seconds and a velocity change is meters per second, scaled by `unitsPerMeter * dt`; a
+force and an impulse are divided by the mass. A script's linear velocity is meters per second everywhere:
+`getVelocity` and `setVelocity` convert at the binding with the fixed step `ScriptSystem::fixedUpdate` hands
+`BindingContext::setStepSeconds` each tick (the server's 1/50 s before the first tick), while the body stores world
+units per tick. Angular velocity stays in degrees per second. `PlayerScript` steers with velocity changes, so its
+movement does not depend on its mass. A script written for the older per-tick velocity API, including a project-local
+copy of `PlayerScript.cs`, must drop its manual `dt` and give velocities in meters per second; field values tuned in
+world units per second divide by 5. Five conventions worth inheriting: (1) reaching
 another object's component is a **`tryGet`** (`World.tryGetTransform(uuid, out t)` → false when
 absent/destroyed; it does not throw in the tick loop) — future component wrappers follow this; (2) a binding
 that mutates scene structure can't touch the net layer, so it **buffers the change on `BindingContext`**

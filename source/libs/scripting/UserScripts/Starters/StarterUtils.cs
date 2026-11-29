@@ -290,7 +290,8 @@ public static class StarterUtils
         return Vector3.Transform(v, eulerToQuaternion(eulerDegrees));
     }
 
-    // World units per meter: the engine's worldUnitsPerMeter. Velocities are in meters per second; positions are not.
+    // World units per meter. Must equal worldUnitsPerMeter in WorldUnits.h, the source of truth. Velocities are in
+    // meters per second; positions are not.
     public const float UnitsPerMeter = 5.0f;
 
     // Fields are per second and the engine is per tick; this converts a rate for one fixed step.

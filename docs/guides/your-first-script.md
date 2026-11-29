@@ -51,7 +51,9 @@ Every `ScriptBase` has these members:
 - `rigidBody`: `getVelocity()`, `setVelocity(...)`, `applyForce(force, position, ForceMode)`, `isFalling()`
   and more. Velocities are in meters per second, and the `ForceMode`s say their units: `Force` is newtons,
   `Acceleration` is meters per second squared, `Impulse` is newton-seconds and `VelocityChange` is meters per
-  second. A meter is 5 world units.
+  second. A meter is 5 world units. A script written for the older per-tick velocity API (including a project-local
+  copy of `PlayerScript.cs`) must drop its manual `dt` and give velocities in meters per second; field values tuned
+  in world units per second divide by 5.
 - `input`: this script's own player's keys and mouse, resolved through a Player Controller on the same
   object.
 - `camera`: this object's Camera component.

@@ -38,5 +38,5 @@ other stations loop on their own.
 ## Notes
 
 Bodies released by a spawner appear exactly on their surface, tilted to lie flat on it. The Spawner gives the
-hex log 0.6 meters per second (3 units per second) downhill, because its 30 degree facets would otherwise hold it still on the 25 degree ramp. The Capsule Along
-prefab has friction 0.2 so it slides rather than holding inside the friction cone at 25 degrees.
+hex log a push of 0.6 meters per second (3 world units per second) downhill, because its 30 degree facets would
+otherwise hold it still on the 25 degree ramp. The Capsule Along prefab has friction 0.2 so it slides rather than holding inside the friction cone at 25 degrees.
