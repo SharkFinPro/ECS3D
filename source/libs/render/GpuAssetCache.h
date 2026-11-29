@@ -62,6 +62,18 @@ public:
 
   std::shared_ptr<vke::Texture2D> getTexture(const uuids::uuid& uuid);
 
+  // A registered model or texture whose load failed, for the editor's Project Errors panel.
+  struct FailedAsset {
+    uuids::uuid uuid;
+    AssetType type;
+    std::string path;
+    std::string reason;
+  };
+
+  // The project's model and texture assets that failed to load and whose record is still registered, sorted by
+  // path. Engine assets (gizmos, placeholders) are not listed. Cleared by an asset reset, which retries the loads.
+  [[nodiscard]] std::vector<FailedAsset> failedAssets() const;
+
   // Keyed by owning object, not asset triple: two objects sharing a model get distinct render
   // objects. Rebuilds when the owner's model/texture/specular UUIDs change. A model or texture that cannot be
   // resolved is replaced by a magenta and black placeholder (logged once per asset), and the object rebuilds

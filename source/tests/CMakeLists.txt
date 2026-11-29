@@ -124,6 +124,7 @@ add_executable(${PROJECT_NAME}
   ColliderBindingsTest.cpp
   WorldBindingsTest.cpp
   ModelImportCheckTest.cpp
+  ProjectErrorListTest.cpp
   ModelRendererBindingsTest.cpp
   TransformRigidBodyBindingsTest.cpp
   LightRendererTest.cpp

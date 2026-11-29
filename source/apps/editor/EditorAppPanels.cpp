@@ -4,7 +4,11 @@
 #include <objects/ObjectManager.h>
 #include <objects/CameraSelection.h>
 #include <RenderSystem.h>
+#include <AssetDisplay.h>
 #include <EditorTheme.h>
+#include <GpuAssetCache.h>
+#include <ProjectErrorList.h>
+#include <assets/AssetRegistry.h>
 #include <GuiComponents.h>
 #include <PlayControls.h>
 #include <SceneStatusLayout.h>
@@ -160,7 +164,16 @@ void EditorApp::displayMessageLog()
 {
   ImGui::Begin("Project Errors");
 
-  if (m_errorMessages.empty())
+  std::vector<projectErrorList::AssetFailure> failures;
+  for (const auto& failed : m_assetCache->failedAssets())
+  {
+    const auto* record = m_assetRegistry->getByUUID(failed.uuid);
+    failures.push_back({ assetDisplay::typeLabel(failed.type), record ? assetDisplay::name(*record) : failed.path,
+                         failed.reason });
+  }
+
+  const auto lines = projectErrorList::lines(failures, m_errorMessages);
+  if (lines.empty())
   {
     // Mockup's reassuring empty state instead of a bare, blank panel.
     gc::successEmptyState("No problems detected");
@@ -168,19 +181,23 @@ void EditorApp::displayMessageLog()
     return;
   }
 
-  // Count badge + Clear on the header row.
-  gc::pill(std::to_string(m_errorMessages.size()).c_str(), theme::t3);
-  ImGui::SameLine();
-  if (ImGui::Button("Clear"))
+  // Count badge + Clear on the header row. Clear drops the logged messages only; a failing asset stays listed
+  // until it loads or is removed.
+  gc::pill(std::to_string(lines.size()).c_str(), theme::t3);
+  if (!m_errorMessages.empty())
   {
-    m_errorMessages.clear();
+    ImGui::SameLine();
+    if (ImGui::Button("Clear"))
+    {
+      m_errorMessages.clear();
+    }
   }
 
   ImGui::Spacing();
 
-  for (const auto& message : m_errorMessages)
+  for (const auto& line : lines)
   {
-    ImGui::TextWrapped("%s", message.c_str());
+    ImGui::TextWrapped("%s", line.c_str());
   }
 
   ImGui::End();
