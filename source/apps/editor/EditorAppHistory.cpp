@@ -8,6 +8,7 @@
 #include <Replication.h>
 #include <terrain/TerrainBinding.h>
 #include <terrain/TerrainStore.h>
+#include <terrain/TerrainPaletteAnswer.h>
 #include <SaveUI.h>
 #include <TerrainPaletteUndo.h>
 #include <NetClient.h>
@@ -280,25 +281,27 @@ bool EditorApp::sendHistoryMessage(const edits::HistoryOutcome& outcome, const s
 
   // A palette replacement applies here first, so the next undo or redo validates against the palette the server is
   // about to hold instead of the one from before this one.
-  if (TerrainPaletteUndo::appliesLocally(outcome, *m_terrainStore))
-  {
-    const auto asset = replication::unpackAddAsset(*outcome.messagePayload);
-    const auto terrainUuid = uuids::uuid::from_string(asset.value("uuid", std::string{})).value_or(uuids::uuid{});
-    const auto before = heldTerrainPalette(terrainUuid);
+  const bool isAddAsset = outcome.messagePayload->getType() == net::MessageType::addAsset;
+  const auto asset = isAddAsset ? replication::unpackAddAsset(*outcome.messagePayload) : nlohmann::json{};
+  const auto sent = isAddAsset ? terrain::paletteReplacementOf(asset, *m_assetRegistry, *m_terrainStore)
+                               : std::optional<terrain::PaletteAnswer>{};
+  const auto before = sent ? heldTerrainPalette(sent->terrain) : std::vector<terrain::TerrainMaterial>{};
 
-    if (replication::applyAddAssetWithTerrain(*m_assetRegistry, *m_sceneManager, m_componentRegistry, *m_terrainStore,
-                                              asset, false))
-    {
-      trackTerrainPaletteEdit(terrainUuid, before);
-    }
-    else
-    {
-      Log::warn(LogCategory::editor, "The terrain palette " + action +
-                                       " could not be applied here; the next undo may be refused.");
-    }
+  if (TerrainPaletteUndo::appliesLocally(outcome, *m_terrainStore) &&
+      !replication::applyAddAssetWithTerrain(*m_assetRegistry, *m_sceneManager, m_componentRegistry, *m_terrainStore,
+                                             asset, false))
+  {
+    Log::warn(LogCategory::editor, "The terrain palette " + action +
+                                     " could not be applied here; the next undo may be refused.");
   }
 
   m_netClient->send(*outcome.messagePayload);
+
+  if (sent)
+  {
+    trackTerrainPaletteEdit(*sent, before);
+  }
+
   return true;
 }
 
@@ -328,11 +331,6 @@ bool EditorApp::sendHistoryTerrainStep(const edits::TerrainSetChunks& payload, c
                                      " could not be applied here; the server's chunks repair it.");
   }
 
-  if (payload.palette)
-  {
-    trackTerrainPaletteEdit(payload.terrain, before);
-  }
-
   terrain::invalidateTerrainBounds(*m_sceneManager, payload.terrain);
 
   if (!payload.palette)
@@ -345,6 +343,12 @@ bool EditorApp::sendHistoryTerrainStep(const edits::TerrainSetChunks& payload, c
     for (const net::Message& message : messages)
     {
       m_netClient->send(message);
+    }
+
+    if (payload.palette && !messages.empty())
+    {
+      trackTerrainPaletteEdit({ payload.terrain, payload.palette->fromPaletteHash,
+                                terrain::paletteHash(payload.palette->palette), false }, before);
     }
   }
   catch (const std::exception& e)

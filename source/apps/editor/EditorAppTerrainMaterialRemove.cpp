@@ -5,6 +5,7 @@
 #include <terrain/TerrainVolume.h>
 #include <edits/RecordTerrainEdits.h>
 #include <Log.h>
+#include <terrain/TerrainPaletteAnswer.h>
 #include <SaveUI.h>
 #include <imgui.h>
 #include <uuid.h>
@@ -43,8 +44,9 @@ std::optional<std::string> EditorApp::sendTerrainRemap(const uuids::uuid& terrai
     return "That change leaves the materials as they are.";
   }
 
-  trackTerrainPaletteEdit(terrainUuid, before);
   sendTerrainEdit(prediction->message);
+  trackTerrainPaletteEdit({ terrainUuid, terrain::paletteHash(before), terrain::paletteHash(result.palette), false },
+                          before);
 
   if (!prediction->command)
   {

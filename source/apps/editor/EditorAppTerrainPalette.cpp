@@ -76,6 +76,7 @@ std::optional<std::string> EditorApp::applyTerrainPalette(const uuids::uuid& ter
   const uint64_t fromHash = terrain::paletteHash(description.palette);
   const auto before = description.palette;
   description.palette = std::move(palette);
+  const terrain::PaletteAnswer sent{ terrainUuid, fromHash, terrain::paletteHash(description.palette), false };
   const auto asset = terrain::paletteReplacementAssetJson(description, fromHash);
 
   if (!replication::applyAddAssetWithTerrain(*m_assetRegistry, *m_sceneManager, m_componentRegistry, *m_terrainStore,
@@ -84,8 +85,8 @@ std::optional<std::string> EditorApp::applyTerrainPalette(const uuids::uuid& ter
     return "The editor could not apply the new materials.";
   }
 
-  trackTerrainPaletteEdit(terrainUuid, before);
   m_netClient->send(replication::packAddAsset(asset));
+  trackTerrainPaletteEdit(sent, before);
   m_playHistory.current().record(std::move(*command));
   noteRecordedEdit();
 
@@ -97,10 +98,10 @@ std::vector<terrain::TerrainMaterial> EditorApp::heldTerrainPalette(const uuids:
   return paletteOf(*m_terrainStore, terrainUuid);
 }
 
-void EditorApp::trackTerrainPaletteEdit(const uuids::uuid& terrainUuid,
+void EditorApp::trackTerrainPaletteEdit(const terrain::PaletteAnswer& sent,
                                         const std::vector<terrain::TerrainMaterial>& before)
 {
-  m_terrainPalettePending.record(terrainUuid, before);
+  m_terrainPalettePending.record(sent, before);
 }
 
 void EditorApp::handleTerrainPaletteAnswer(const net::Message& message)

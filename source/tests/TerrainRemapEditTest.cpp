@@ -261,16 +261,16 @@ TEST(TerrainRemapApply, ARemapNoSampleUsesStillReplacesThePaletteAndTakesNoRevis
   EXPECT_EQ(env.store.nextRevision(terrainId), before + 1);
 }
 
-TEST(TerrainRemapApply, OnlyAPaletteMismatchSendsTheSenderTheTerrainAgain)
+TEST(TerrainRemapApply, EveryRefusedRemapSendsTheSenderTheTerrainAgain)
 {
   constexpr auto remap = terrain::TerrainEditKind::remapMaterials;
-  EXPECT_TRUE(terrainEditRefusalNeedsResync(remap, terrain::TerrainEditRefusal::paletteChanged));
+  EXPECT_FALSE(terrainEditRefusalNeedsResync(remap, terrain::TerrainEditRefusal::none));
 
-  for (const auto refusal : { terrain::TerrainEditRefusal::none, terrain::TerrainEditRefusal::unknownTerrain,
+  for (const auto refusal : { terrain::TerrainEditRefusal::paletteChanged, terrain::TerrainEditRefusal::unknownTerrain,
                               terrain::TerrainEditRefusal::invalidOp, terrain::TerrainEditRefusal::tooLarge,
                               terrain::TerrainEditRefusal::revisionsExhausted })
   {
-    EXPECT_FALSE(terrainEditRefusalNeedsResync(remap, refusal));
+    EXPECT_TRUE(terrainEditRefusalNeedsResync(remap, refusal));
   }
 
   for (const auto kind : { terrain::TerrainEditKind::brush, terrain::TerrainEditKind::redistance,
@@ -312,6 +312,30 @@ TEST(TerrainRemapApply, ARefusedRemapRestampsOnlyTheChunksItWouldHaveChanged)
   unknown.terrain = textureId;
   EXPECT_TRUE(terrain::restampRefusedRemap(env.store, unknown).empty());
   EXPECT_EQ(env.store.nextRevision(terrainId), before + 3);
+}
+
+TEST(TerrainRemapApply, ARemapRefusedForAnInvalidPaletteIsResyncedSoTheSendersChunksFollowTheServers)
+{
+  Env env;
+  const auto edit = env.swap(paletteOf(terrain::maxPaletteSize + 1));
+  const uint32_t before = env.store.nextRevision(terrainId);
+
+  const auto result = terrain::applyTerrainEdit(env.store, edit);
+  ASSERT_EQ(result.refusal, terrain::TerrainEditRefusal::invalidOp);
+  EXPECT_TRUE(terrainEditRefusalNeedsResync(edit.kind, result.refusal));
+
+  const auto coords = terrain::restampRefusedRemap(env.store, edit);
+  EXPECT_FALSE(coords.empty());
+  for (const auto& coord : coords)
+  {
+    EXPECT_GT(env.store.revision(terrainId, coord), before);
+  }
+
+  auto badTable = edit;
+  badTable.remap[terrain::reservedMaterial] = 0;
+  const uint32_t beforeBad = env.store.nextRevision(terrainId);
+  EXPECT_TRUE(terrain::restampRefusedRemap(env.store, badTable).empty());
+  EXPECT_EQ(env.store.nextRevision(terrainId), beforeBad + 1);
 }
 
 TEST(TerrainPaletteHash, NegativeZeroHashesAsZero)

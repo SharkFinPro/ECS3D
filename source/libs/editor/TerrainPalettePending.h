@@ -5,6 +5,7 @@
 #include <terrain/TerrainPaletteAnswer.h>
 #include <terrain/TerrainStore.h>
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <map>
@@ -27,22 +28,28 @@ public:
     doomed    // the answer to an edit made from a palette already given up: nothing to do
   };
 
+  // A snapshot with this many palette edits still unanswered drops them: the answer is never coming.
+  static constexpr size_t maxSnapshotsUnanswered = 64;
+
   struct Held {
     uuids::uuid terrain;
     std::vector<terrain::TerrainMaterial> palette;
   };
 
-  // A palette edit just applied locally and sent, made from the palette before.
-  void record(const uuids::uuid& terrain, const std::vector<terrain::TerrainMaterial>& before)
+  // A palette edit that was just sent, naming the palette hashes it was sent with. before is the palette the editor
+  // held, which stands as the server's until a snapshot says otherwise.
+  void record(const terrain::PaletteAnswer& sent, const std::vector<terrain::TerrainMaterial>& before)
   {
-    Chain& chain = m_chains[terrain];
+    Chain& chain = m_chains[sent.terrain];
 
     if (chain.queue.empty())
     {
       chain.server = before;
+      chain.serverKnown = false;
+      chain.snapshots = 0;
     }
 
-    chain.queue.push_back({ terrain::paletteHash(before), false });
+    chain.queue.push_back({ sent.fromHash, sent.toHash, false });
   }
 
   [[nodiscard]] bool pending(const uuids::uuid& terrain) const
@@ -74,13 +81,17 @@ public:
   }
 
   // After a snapshot is applied to the store: remembers each pending terrain's palette as the server's, then puts
-  // back the held local palettes. A snapshot of another project load forgets everything.
-  void reconcile(terrain::TerrainStore& store, const std::vector<Held>& held, const bool sameProject)
+  // back the held local palettes. A snapshot of another project load forgets everything. Returns the terrains whose
+  // edits went unanswered for maxSnapshotsUnanswered snapshots, which now hold the server's palette.
+  std::vector<uuids::uuid> reconcile(terrain::TerrainStore& store, const std::vector<Held>& held,
+                                     const bool sameProject)
   {
+    std::vector<uuids::uuid> abandoned;
+
     if (!sameProject)
     {
       clear();
-      return;
+      return abandoned;
     }
 
     for (auto it = m_chains.begin(); it != m_chains.end();)
@@ -93,6 +104,15 @@ public:
       }
 
       it->second.server = description->palette;
+      it->second.serverKnown = true;
+
+      if (++it->second.snapshots > maxSnapshotsUnanswered)
+      {
+        abandoned.push_back(it->first);
+        it = m_chains.erase(it);
+        continue;
+      }
+
       ++it;
     }
 
@@ -105,9 +125,12 @@ public:
         store.applyDescription(kept);
       }
     }
+
+    return abandoned;
   }
 
-  // The server's answer to the oldest unanswered edit. A refusal of a current edit puts the server's palette in the
+  // The server's answer to the oldest unanswered edit; an answer naming other hashes is none, and changes nothing.
+  // A refusal of a current edit puts the server's palette in the
   // store and gives up every edit queued behind it, since they were made from the refused palette.
   Outcome answer(terrain::TerrainStore& store, const terrain::PaletteAnswer& answer)
   {
@@ -119,13 +142,19 @@ public:
 
     Chain& chain = it->second;
     const Entry front = chain.queue.front();
+    if (front.fromHash != answer.fromHash || front.toHash != answer.toHash)
+    {
+      return Outcome::none;
+    }
+
     chain.queue.pop_front();
+    chain.snapshots = 0;
 
     Outcome outcome = Outcome::doomed;
 
     if (!front.doomed)
     {
-      outcome = answer.accepted && front.fromHash == answer.fromHash ? Outcome::accepted : Outcome::refused;
+      outcome = answer.accepted ? Outcome::accepted : Outcome::refused;
     }
 
     if (outcome == Outcome::refused)
@@ -154,7 +183,7 @@ private:
 
   static void adoptServerPalette(terrain::TerrainStore& store, const uuids::uuid& terrain, const Chain& chain)
   {
-    if (const auto* description = store.description(terrain))
+    if (const auto* description = chain.serverKnown ? store.description(terrain) : nullptr)
     {
       auto adopted = *description;
       adopted.palette = chain.server;
@@ -164,12 +193,15 @@ private:
 
   struct Entry {
     uint64_t fromHash = 0;
+    uint64_t toHash = 0;
     bool doomed = false;
   };
 
   struct Chain {
     std::deque<Entry> queue;
     std::vector<terrain::TerrainMaterial> server;
+    bool serverKnown = false;
+    size_t snapshots = 0;
 
     [[nodiscard]] bool live() const
     {

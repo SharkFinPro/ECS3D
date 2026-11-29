@@ -532,8 +532,9 @@ private:
                                                             const TerrainPaletteEditor::Result& result);
   // The palette the store holds for a terrain, taken before a local palette change.
   [[nodiscard]] std::vector<terrain::TerrainMaterial> heldTerrainPalette(const uuids::uuid& terrainUuid) const;
-  // Tracks the palette change just applied locally and sent as unanswered until the server answers it.
-  void trackTerrainPaletteEdit(const uuids::uuid& terrainUuid, const std::vector<terrain::TerrainMaterial>& before);
+  // Tracks a palette edit that was just sent as unanswered until the server answers it. Called only once the message
+  // is on its way, and for every path that sends one, so the queue lines up with the server's answers.
+  void trackTerrainPaletteEdit(const terrain::PaletteAnswer& sent, const std::vector<terrain::TerrainMaterial>& before);
   // Applies the server's answer to a palette edit; a refusal gives the server's palette back and raises a note.
   void handleTerrainPaletteAnswer(const net::Message& message);
 

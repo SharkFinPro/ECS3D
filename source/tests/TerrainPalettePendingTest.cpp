@@ -4,6 +4,7 @@
 #include "TerrainPalettePending.h"
 #include "ProjectPacker.h"
 #include "Replication.h"
+#include "edits/TerrainSetChunks.h"
 #include "terrain/TerrainAddition.h"
 #include "terrain/TerrainEdit.h"
 #include "terrain/TerrainPalette.h"
@@ -60,10 +61,10 @@ namespace {
 
     EXPECT_TRUE(replication::applyAddAssetWithTerrain(world.editor.assets, world.editor.scenes, world.editor.components,
                                                       world.editor.store, asset, false));
-    pending.record(terrainId, before);
 
     auto answer = terrain::paletteReplacementOf(asset, world.server.assets, world.server.store);
     EXPECT_TRUE(answer.has_value());
+    pending.record(*answer, before);
     answer->accepted = replication::applyAddAssetWithTerrain(world.server.assets, world.server.scenes,
                                                              world.server.components, world.server.store, asset, true);
 
@@ -171,7 +172,7 @@ TEST(TerrainPalettePending, TheLastAcceptedAnswerAdoptsTheServerPaletteAnEditTha
   world.create();
 
   TerrainPalettePending pending;
-  pending.record(terrainId, paletteOf(world.editor));
+  pending.record({ terrainId, terrain::paletteHash({}), 1, false }, paletteOf(world.editor));
   serverHoldsAnother(world, named({ "a" }));
   editorReceives(world, pending, snapshotOf(world.server));
   EXPECT_TRUE(paletteOf(world.editor).empty());
@@ -308,4 +309,95 @@ TEST(TerrainPaletteAnswer, TheServerAnswersOnlyAPaletteReplacementOfAHeldTerrain
 
   remap.kind = terrain::TerrainEditKind::brush;
   EXPECT_FALSE(terrain::paletteRemapOf(remap));
+}
+
+TEST(TerrainPalettePending, AnAnswerNamingOtherHashesIsIgnoredWhateverTheQueueHolds)
+{
+  World world;
+  world.create();
+
+  TerrainPalettePending pending;
+  const auto first = editorEdit(world, pending, named({ "a" }));
+
+  auto late = first;
+  late.fromHash ^= 1;
+  EXPECT_EQ(editorAnswered(world, pending, late), Outcome::none);
+  late = first;
+  late.toHash ^= 1;
+  late.accepted = false;
+  EXPECT_EQ(editorAnswered(world, pending, late), Outcome::none);
+  EXPECT_EQ(paletteOf(world.editor), named({ "a" }));
+  EXPECT_TRUE(pending.pending(terrainId));
+
+  EXPECT_EQ(editorAnswered(world, pending, first), Outcome::accepted);
+
+  pending.clear();
+  const auto second = editorEdit(world, pending, named({ "a", "b" }));
+  EXPECT_EQ(editorAnswered(world, pending, first), Outcome::none);
+  EXPECT_TRUE(pending.pending(terrainId));
+  EXPECT_EQ(editorAnswered(world, pending, second), Outcome::accepted);
+}
+
+TEST(TerrainPalettePending, AnEditNoAnswerEverComesForIsDroppedAfterTheSnapshotCap)
+{
+  World world;
+  world.create();
+  const auto snapshot = snapshotOf(world.server);
+
+  TerrainPalettePending pending;
+  static_cast<void>(editorEdit(world, pending, named({ "a" })));
+
+  for (size_t i = 0; i < TerrainPalettePending::maxSnapshotsUnanswered; ++i)
+  {
+    editorReceives(world, pending, snapshot);
+    ASSERT_EQ(paletteOf(world.editor), named({ "a" })) << i;
+  }
+
+  ProjectPacker packer(&world.editor.assets, &world.editor.scenes, world.editor.components, &world.editor.store);
+  const auto held = pending.hold(world.editor.store);
+  packer.unpack(snapshot);
+  const auto abandoned = pending.reconcile(world.editor.store, held, true);
+
+  ASSERT_EQ(abandoned.size(), 1u);
+  EXPECT_EQ(abandoned.front(), terrainId);
+  EXPECT_FALSE(pending.pending(terrainId));
+  EXPECT_TRUE(paletteOf(world.editor).empty());
+}
+
+TEST(TerrainPalettePending, AnAnsweredEditRestartsTheSnapshotCount)
+{
+  World world;
+  world.create();
+  const auto snapshot = snapshotOf(world.server);
+
+  TerrainPalettePending pending;
+  const auto first = editorEdit(world, pending, named({ "a" }));
+  const auto second = editorEdit(world, pending, named({ "a", "b" }));
+
+  for (size_t i = 0; i < TerrainPalettePending::maxSnapshotsUnanswered; ++i)
+  {
+    editorReceives(world, pending, snapshot);
+  }
+
+  EXPECT_EQ(editorAnswered(world, pending, first), Outcome::accepted);
+  editorReceives(world, pending, snapshot);
+  EXPECT_TRUE(pending.pending(terrainId));
+  EXPECT_EQ(paletteOf(world.editor), named({ "a", "b" }));
+  EXPECT_EQ(editorAnswered(world, pending, second), Outcome::accepted);
+}
+
+TEST(TerrainPalettePending, APaletteStepThatPacksNothingSendsNothingSoNothingIsTracked)
+{
+  World world;
+  world.create();
+
+  edits::TerrainSetChunks invalid;
+  invalid.terrain = terrainId;
+  invalid.palette = edits::TerrainPaletteStep{};
+  invalid.palette->palette = Palette(terrain::maxPaletteSize + 1);
+  EXPECT_TRUE(edits::packTerrainStep(invalid, world.editor.store).empty());
+
+  edits::TerrainSetChunks valid = invalid;
+  valid.palette->palette = named({ "a" });
+  EXPECT_EQ(edits::packTerrainStep(valid, world.editor.store).size(), 1u);
 }

@@ -99,9 +99,26 @@ void EditorApp::handleSnapshot(const net::Message& message)
   // Full state on join: rebuild the replicated scene from the packed project blob.
   const auto previousLoadId = m_projectPacker->getProjectLoadId();
   const auto heldPalettes = m_terrainPalettePending.hold(*m_terrainStore);
-  m_projectPacker->unpack(message);
-  m_terrainPalettePending.reconcile(*m_terrainStore, heldPalettes,
-                                    previousLoadId == m_projectPacker->getProjectLoadId());
+  const auto reconcilePalettes = [&] {
+    for (const auto& terrainUuid : m_terrainPalettePending.reconcile(
+           *m_terrainStore, heldPalettes, previousLoadId == m_projectPacker->getProjectLoadId()))
+    {
+      Log::warn(LogCategory::editor, "The server never answered a palette edit of terrain " +
+                                       uuids::to_string(terrainUuid) + "; its palette replaced the local one.");
+    }
+  };
+
+  try
+  {
+    m_projectPacker->unpack(message);
+  }
+  catch (...)
+  {
+    reconcilePalettes();
+    throw;
+  }
+
+  reconcilePalettes();
   const bool snapshotIsCurrent = m_projectLoads.snapshotIsCurrent(m_projectPacker->getProjectLoadId());
   if (m_terrainSync.observeSnapshot(*m_terrainStore, m_projectPacker->getProjectLoadId()))
   {
