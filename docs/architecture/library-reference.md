@@ -15,7 +15,8 @@ by the panel and its copy button), and the process-wide `Log` facade; `ConsoleWi
 allocates and attaches a console for GUI (graphical user interface) subsystem apps; `UserDataDirectory`'s
 `userDataDirectory`/`defaultLogFile` resolve the per-user, per-machine directory (settings and logs live there),
 and an overload takes the environment lookup so tests need not touch the real environment; `LogSetup`'s
-`addFileSinkFromArguments` registers an app's `FileSink` from its command line. Depends on nothing but the standard
+`addFileSinkFromArguments` registers an app's `FileSink` from its command line, in a per-instance log slot
+(`LogSlot`'s `acquireLogSlot`) unless `--log-file` is given. Depends on nothing but the standard
 library and, on Windows, the console API (for `openConsoleWindow`). Apps register a `ConsoleSink` and a `FileSink`
 at startup.
 

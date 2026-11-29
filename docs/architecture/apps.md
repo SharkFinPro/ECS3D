@@ -87,9 +87,12 @@ while playing) the same way it already undoes an edited Transform.
   with the server's log path. An explicit `--port` is passed through as is.
 - Each app's `main` registers a `ConsoleSink` with `Log` before anything else runs, then a `FileSink`
   writing to `<user data dir>/logs/<app>.log` (`editor`, `client` or `server`); `--log-file <path>`
-  writes elsewhere and `--no-log-file` registers none. A server the editor or client spawns is told to
-  log to `editor-server.log` / `client-server.log` instead, so two local servers do not share one file;
-  the parent's `--log-file`/`--no-log-file` are not forwarded to it. All app, server and net
+  writes elsewhere and `--no-log-file` registers none. Concurrent instances of one app take separate log
+  slots (`LogSlot`): slot 1 is `editor.log`, slot k is `editor-k.log`, each held by an exclusive OS lock on a
+  `.log.lock` file for the process lifetime, so a crash frees it and a leftover log file does not. If every
+  slot is held, the app shares slot 1's file. A server the editor or client spawns is told to log to
+  `editor-server.log` / `client-server.log` (`-k` in slot k) instead, so two local servers do not share one
+  file; the parent's `--log-file`/`--no-log-file` are not forwarded to it. All app, server and net
   (`ECS3DNet`) output goes through `Log`.
 - An `--edit` server started without `--token` generates a random 128-bit token (`net::generateEditToken`, in
   `libs/net/EditToken.h`) and logs it once, so an editor can still attach with `--host`/`--token`. The editor

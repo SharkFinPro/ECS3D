@@ -2,6 +2,7 @@
 
 #include "Log.h"
 #include "LogSetup.h"
+#include "LogSlot.h"
 #include "RingBufferSink.h"
 #include "SettingsStore.h"
 #include "UserDataDirectory.h"
@@ -269,4 +270,103 @@ TEST(UserDataDirectory, IsTheRelativeDirectoryWhenNothingIsSet)
 
   EXPECT_EQ(directory, std::filesystem::path("ECS3D"));
   EXPECT_TRUE(directory.is_relative());
+}
+
+TEST_F(LogFilePathTest, TheFirstLogSlotKeepsThePlainName)
+{
+  const auto first = acquireLogSlot(m_directory, "editor");
+
+  EXPECT_EQ(first.slot(), 1);
+  EXPECT_TRUE(first.holdsLock());
+  EXPECT_EQ(first.file(), m_directory / "editor.log");
+}
+
+TEST_F(LogFilePathTest, ALogSlotThatIsHeldPushesTheNextAcquisitionToTheNextSlot)
+{
+  const auto first = acquireLogSlot(m_directory, "editor");
+  const auto second = acquireLogSlot(m_directory, "editor");
+
+  EXPECT_EQ(first.slot(), 1);
+  EXPECT_EQ(second.slot(), 2);
+  EXPECT_EQ(second.file(), m_directory / "editor-2.log");
+  EXPECT_TRUE(second.holdsLock());
+
+  // A different app has its own slots.
+  EXPECT_EQ(acquireLogSlot(m_directory, "client").slot(), 1);
+}
+
+TEST_F(LogFilePathTest, AReleasedLogSlotIsTakenAgainAndHeldOnesAreSkipped)
+{
+  auto first = std::make_unique<LogSlot>(acquireLogSlot(m_directory, "editor"));
+  const auto second = acquireLogSlot(m_directory, "editor");
+  ASSERT_EQ(second.slot(), 2);
+
+  first.reset();
+  const auto again = acquireLogSlot(m_directory, "editor");
+  EXPECT_EQ(again.slot(), 1);
+
+  EXPECT_EQ(acquireLogSlot(m_directory, "editor").slot(), 3);
+}
+
+TEST_F(LogFilePathTest, ALeftoverLogFileDoesNotTakeASlot)
+{
+  {
+    std::ofstream(m_directory / "editor.log") << "from an earlier run";
+    std::ofstream(m_directory / "editor.log.lock") << "";
+  }
+
+  const auto slot = acquireLogSlot(m_directory, "editor");
+
+  EXPECT_EQ(slot.slot(), 1);
+  EXPECT_TRUE(slot.holdsLock());
+
+  // Positive control: the same files do push a second acquisition on once the lock is really held.
+  EXPECT_EQ(acquireLogSlot(m_directory, "editor").slot(), 2);
+}
+
+TEST_F(LogFilePathTest, WhenEverySlotIsHeldTheFirstSlotsNameIsSharedWithoutALock)
+{
+  std::vector<LogSlot> held;
+  for (int i = 0; i < LogSlot::maxSlots; ++i)
+  {
+    held.push_back(acquireLogSlot(m_directory, "editor"));
+    ASSERT_TRUE(held.back().holdsLock());
+    ASSERT_EQ(held.back().slot(), i + 1);
+  }
+
+  const auto overflow = acquireLogSlot(m_directory, "editor");
+
+  EXPECT_FALSE(overflow.holdsLock());
+  EXPECT_EQ(overflow.slot(), 1);
+  EXPECT_EQ(overflow.file(), m_directory / "editor.log");
+}
+
+TEST_F(LogFilePathTest, LogSlotNamesAppendTheSlotFromTheSecondOn)
+{
+  EXPECT_EQ(logSlotName("editor-server", 1), "editor-server");
+  EXPECT_EQ(logSlotName("editor-server", 3), "editor-server-3");
+}
+
+TEST_F(LogFilePathTest, ASpawnedServersLogFileFollowsThisProcessesSlot)
+{
+  // No default log was opened by this process, so it is in slot 1.
+  ASSERT_EQ(currentLogSlot(), 1);
+  EXPECT_EQ(spawnedServerLogFile("editor-server"), defaultLogFile("editor-server"));
+
+  const auto argument = spawnedServerLogFileArgument("client-server");
+  if (!argument.empty())
+  {
+    EXPECT_TRUE(argument.ends_with("client-server.log\""));
+  }
+}
+
+TEST_F(LogFilePathTest, AnExplicitLogFileAcquiresNoSlot)
+{
+  const auto sink = addSink({ "--log-file", m_file.string() });
+
+  ASSERT_NE(sink, nullptr);
+  EXPECT_EQ(currentLogSlot(), 1);
+  EXPECT_TRUE(std::filesystem::exists(m_file));
+  EXPECT_FALSE(std::filesystem::exists(m_directory / "app.log.lock"));
+  EXPECT_FALSE(std::filesystem::exists(m_directory / "testapp.log.lock"));
 }
