@@ -4,11 +4,13 @@
 #include "terrain/TerrainSampling.h"
 
 #include <glm/geometric.hpp>
+#include <glm/gtc/quaternion.hpp>
 #include <glm/trigonometric.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -358,4 +360,74 @@ TEST(TerrainResting, ATerrainOnAChildOfADynamicBodyIsStillStaticGroundForThatBod
   world.tickOnce();
 
   EXPECT_GT(fixtures::positionOf(parent).y, 0.5f * overlap);
+}
+
+namespace {
+  constexpr int dropColumns = 12;
+  constexpr int dropRows = 10;
+
+  // Boxes spread over the terrain from different heights and yaws, so each lands on its own tick and some are asleep
+  // while others are still falling. Every box is a candidate of the one terrain edge, which tests them in parallel.
+  std::vector<Body> dropBoxes(World& world)
+  {
+    std::vector<Body> boxes;
+    for (int i = 0; i < dropColumns; ++i)
+    {
+      for (int j = 0; j < dropRows; ++j)
+      {
+        const float height = 1.002f + 0.5f * static_cast<float>((i * 7 + j * 3) % 9);
+        boxes.push_back(addBody(world, Shape::box, { 60.0f + 5.0f * static_cast<float>(i), height,
+                                                     70.0f + 5.0f * static_cast<float>(j) },
+                                { 0.0f, 13.0f * static_cast<float>(i + j), 0.0f }, 0.5f));
+      }
+    }
+
+    return boxes;
+  }
+
+  // Every box's position and orientation after each tick.
+  std::vector<float> runDrop(const int ticks, const bool terrainCollides)
+  {
+    World world(flatGround());
+    world.terrain->setCollisionEnabled(terrainCollides);
+    const auto boxes = dropBoxes(world);
+
+    std::vector<float> trail;
+    for (int tickIndex = 0; tickIndex < ticks; ++tickIndex)
+    {
+      world.tickOnce();
+      for (const Body& box : boxes)
+      {
+        const glm::vec3 at = box.position();
+        const glm::quat turn = box.orientation();
+        trail.insert(trail.end(), { at.x, at.y, at.z, turn.w, turn.x, turn.y, turn.z });
+      }
+    }
+
+    return trail;
+  }
+}
+
+TEST(TerrainResting, ManyBoxesDroppedOnOneTerrainLandAndRestTheSameWayOnEveryRun)
+{
+  constexpr int ticks = 120;
+  const auto first = runDrop(ticks, true);
+  const auto second = runDrop(ticks, true);
+
+  ASSERT_EQ(first.size(), second.size());
+  EXPECT_EQ(std::memcmp(first.data(), second.data(), first.size() * sizeof(float)), 0);
+
+  // Every box ended up resting on the ground: a pair lost from the terrain's parallel loop leaves its box falling.
+  const size_t perTick = static_cast<size_t>(dropColumns * dropRows) * 7;
+  for (size_t box = 0; box < perTick / 7; ++box)
+  {
+    EXPECT_NEAR(first[first.size() - perTick + box * 7 + 1], 1.0f, 3.0f * penetrationSlop) << "box " << box;
+  }
+
+  // Positive control: without the terrain's collision the same boxes fall far below the ground.
+  const auto open = runDrop(ticks, false);
+  for (size_t box = 0; box < perTick / 7; ++box)
+  {
+    EXPECT_LT(open[open.size() - perTick + box * 7 + 1], -5.0f) << "box " << box;
+  }
 }

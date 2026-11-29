@@ -238,6 +238,15 @@ private:
   // visited once, from its lower-indexed edge, and only if at least one side is dynamic.
   void findCollisions(size_t index, std::vector<SweepHit>& hits) const;
 
+  // The edges after index that the sweep pairs with it and whose pair is not ruled out, ascending: calls
+  // visit(other, sleeping) for each, where sleeping means neither side is awake so the pair is not tested.
+  template <typename Visit>
+  void forEachCandidate(size_t index, Visit&& visit) const;
+
+  // findCollisions for a terrain edge, whose pairs are tested in a parallel loop of their own. Called outside a
+  // parallel region, since the loop is not meant to nest.
+  void findTerrainCollisions(size_t index, std::vector<SweepHit>& hits) const;
+
   // The narrow phase for the pair of edges index and other, index the lower: the hit to record, or nothing when the
   // pair neither touches nor approaches.
   [[nodiscard]] std::optional<SweepHit> testPair(size_t index, size_t other) const;
