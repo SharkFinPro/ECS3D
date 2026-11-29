@@ -19,9 +19,9 @@ Related design notes: [undo-redo.md](../../../docs/architecture/undo-redo.md),
   `Gizmo.h`, `AssetFilter.h`, `ObjectNameField.h`, `SettingsPanelLayout.h`, `DashedBoxLayout.h`,
   `ConsolePanelLayout.h`, `ConsoleView.h`, `FramePacingNotes.h`, `GizmoEditSending.h`, `SceneStatusLayout.h`,
   `PrefabBodyEdits.h`, `KeybindRebindFlow.h`, `AssetCreateFlow.h`, `ProfilerPanelState.h`, `ProfilerServerLane.h`,
-  `ProfilerReadout.h`, `TerrainReadout.h`, `ProfilerCapture.h`, `EditorConnectionState.h`, `DockLayoutFit.h`,
+  `ProfilerReadout.h`, `TerrainReadout.h`, `ProfilerCapture.h`, `EditorConnectionState.h`, `DockLayoutFit.h`, `TerrainPalettePending.h`,
   `DefaultDockLayout.h`, `PickClick.h`, `GizmoVisibility.h`, `TerrainStroke.h`, `TerrainToolState.h`,
-  `TerrainBrushSession.h`, `TerrainCursor.h`, `TerrainCreateFlow.h`, `TerrainPaletteEditor.h`, `TerrainPalettePending.h`,
+  `TerrainBrushSession.h`, `TerrainCursor.h`, `TerrainCreateFlow.h`, `TerrainPaletteEditor.h`,
   `TerrainMaterialPrompts.h`, `TerrainPaletteUndo.h`) so the test suite compiles them without ImGui. The ImGui code
   draws.
 - Numeric widgets come from `GuiComponents`, which refuse a non-finite entry.
