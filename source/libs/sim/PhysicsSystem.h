@@ -18,8 +18,9 @@ public:
   // contact solver in CollisionSystem::fixedUpdate runs next and answers them before they move anything.
   static void fixedUpdate(const ObjectManager& objectManager, float dt);
 
-  // The body that moves the object's colliders: its own or the nearest ancestor's, except that a body on a terrain
-  // object is never simulated, so it resolves to none and the colliders are static geometry.
+  // The body that moves the object's collider: its own or the nearest ancestor's. A terrain is static, so an object
+  // whose own collider is a terrain has none, and a body on a terrain object is never simulated, so it is none to
+  // the colliders below it as well.
   [[nodiscard]] static std::shared_ptr<RigidBody> simulatedBodyOf(const Object& object);
 
   // What fixedUpdate would have done this tick to a sleeper it passed by, for one woken later in the tick: the

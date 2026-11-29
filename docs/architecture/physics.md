@@ -267,8 +267,9 @@ out of every pair and event (`isInert`). A terrain is static whatever its object
 carries: collision ignores a `RigidBody` on a terrain object, and `PhysicsSystem` skips it (no gravity, no motion) and
 drops any force queued on it. The inspector's Add Component menu does not offer Rigid Body on a terrain object, but a
 scene that already has one still loads. Adding a Terrain to an object that already has a `RigidBody` is still possible,
-and the same rule covers it: `PhysicsSystem::simulatedBodyOf` resolves a body on a terrain object to none for the
-terrain and for any child collider under it, so those colliders are static geometry too.
+and the same rule covers it: `PhysicsSystem::simulatedBodyOf` resolves to none for an object whose own collider is a
+terrain (even under a dynamic parent) and for any collider whose body sits on a terrain object, so those colliders are
+static geometry too.
 
 **Sweep.** Only the dynamic side of a terrain pair asks. `probeTerrain` with the body's sweep answers both
 `intersectsTerrain`, which sets that side's `lowerSees` or `higherSees` flag (no witness), and `findTerrainContacts`,

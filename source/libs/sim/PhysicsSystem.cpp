@@ -1,4 +1,5 @@
 #include "PhysicsSystem.h"
+#include "ComponentAccess.h"
 #include "InertiaTensor.h"
 #include <objects/Object.h>
 #include <objects/ObjectManager.h>
@@ -108,15 +109,21 @@ void PhysicsSystem::fixedUpdate(const ObjectManager& objectManager, const float 
 
 std::shared_ptr<RigidBody> PhysicsSystem::simulatedBodyOf(const Object& object)
 {
-  auto body = object.getComponent<RigidBody>(ComponentType::rigidBody);
-  if (!body || !body->getOwner())
+  const auto holdsTerrain = [](const Object& owner)
   {
-    return body;
+    const auto* collider = componentAccess::own<Collider>(owner, ComponentType::collider);
+
+    return collider && collider->isTerrain();
+  };
+
+  if (holdsTerrain(object))
+  {
+    return nullptr;
   }
 
-  const auto collider = body->getOwner()->getComponent<Collider>(ComponentType::collider);
+  auto body = object.getComponent<RigidBody>(ComponentType::rigidBody);
 
-  return collider && collider->isTerrain() ? nullptr : body;
+  return body && body->getOwner() && holdsTerrain(*body->getOwner()) ? nullptr : body;
 }
 
 void PhysicsSystem::step(RigidBody& body, Transform& transform, const float dt)

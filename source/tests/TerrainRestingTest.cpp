@@ -297,6 +297,7 @@ TEST(TerrainResting, ARigidBodyOnTheTerrainObjectLeavesTheTerrainStaticAndStillH
 
   // Positive control: a body with no terrain falls under the same gravity in the same ticks.
   const auto freeObject = fixtures::addObject(world.scene, "Free", { 1000.0f, 50.0f, 1000.0f });
+  // A collider makes it a body the collision pass would also see, so it proves a non-terrain object still integrates.
   fixtures::addSphereCollider(freeObject, Body::sphereRadius);
   physicsFixtures::addBody(freeObject, true);
   const glm::vec3 freeStart = fixtures::positionOf(freeObject);
@@ -315,8 +316,11 @@ TEST(TerrainResting, AColliderUnderATerrainObjectWithARigidBodyIsStaticGeometry)
   World world(flatGround());
   const auto terrainBody = physicsFixtures::addBody(world.object, true);
   const auto ledge = fixtures::addChildObject(world.scene, "Ledge", world.object);
-  fixtures::transformOf(ledge)->setPosition({ center, 20.0f, center });
-  fixtures::transformOf(ledge)->setScale({ 10.0f, 1.0f, 10.0f });
+  // A box collider's half extents are its scale, so the ledge's top face is at 20 + 1.
+  constexpr float ledgeCenterY = 20.0f;
+  constexpr float ledgeHalfHeight = 1.0f;
+  fixtures::transformOf(ledge)->setPosition({ center, ledgeCenterY, center });
+  fixtures::transformOf(ledge)->setScale({ 10.0f, ledgeHalfHeight, 10.0f });
   fixtures::addBoxCollider(ledge);
   terrainBody->addPendingForce({ 0.0f, 500.0f, 0.0f }, fixtures::positionOf(world.object), ForceMode::impulse);
   const glm::vec3 terrainStart = fixtures::positionOf(world.object);
@@ -329,5 +333,29 @@ TEST(TerrainResting, AColliderUnderATerrainObjectWithARigidBodyIsStaticGeometry)
   EXPECT_EQ(fixtures::positionOf(world.object), terrainStart);
   EXPECT_EQ(terrainBody->getVelocity(), glm::vec3(0));
   EXPECT_TRUE(terrainBody->getPendingForces().empty());
-  EXPECT_NEAR(sphere.position().y, 21.0f + Body::sphereRadius, 0.05f);
+  EXPECT_NEAR(sphere.position().y, ledgeCenterY + ledgeHalfHeight + Body::sphereRadius, 0.05f);
+}
+
+TEST(TerrainResting, ATerrainOnAChildOfADynamicBodyIsStillStaticGroundForThatBodysOtherColliders)
+{
+  // The sphere is a sibling of the terrain under one body and overlaps the ground by 0.1. Resolving the parent's
+  // body for the terrain would make both one assembly and skip the pair.
+  constexpr float overlap = 0.1f;
+
+  World world(flatGround());
+  const auto parent = fixtures::addObject(world.scene, "Parent", glm::vec3(0));
+  physicsFixtures::addBody(parent, false);
+  world.object->setParent(parent);
+  fixtures::transformOf(world.object)->setPosition(glm::vec3(0));
+
+  const auto sphere = fixtures::addChildObject(world.scene, "Sphere", parent);
+  fixtures::transformOf(sphere)->setPosition({ center, Body::sphereRadius - overlap, center });
+  fixtures::addSphereCollider(sphere, Body::sphereRadius);
+
+  // Positive control: the ground sits at world height 0, so the pair has a contact to solve.
+  EXPECT_NEAR(fixtures::positionOf(world.object).y, 0.0f, 1e-3f);
+
+  world.tickOnce();
+
+  EXPECT_GT(fixtures::positionOf(parent).y, 0.5f * overlap);
 }
