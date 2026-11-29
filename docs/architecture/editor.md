@@ -299,9 +299,9 @@ bottom panel floors are re-applied whenever the viewport size or content scale c
 (height) of the window, so two side floors leave the central node at least 68% of the width; where a floor is larger than
 the fit, the floor wins. The change takes effect one frame after the resize.
 
-The default layout is sized by the headless `DefaultDockLayout.h`. Objects take 160 and Inspector 237 unscaled
+The default layout is sized by the headless `DefaultDockLayout.h`. Objects take 175 and Inspector 222 unscaled
 pixels, times the content scale, and together at most 31% of the width. The bottom dock takes 220 unscaled pixels
-and at most 18% of the height. The panel floors (the same constants the app applies) are 160 (Objects), 285
+and at most 18% of the height. The panel floors (the same constants the app applies) are 175 (Objects), 285
 (Inspector, Scene Scripts) and 150 (Assets) unscaled pixels, capped at 16% of the width for side panels and 17% of
 the height for bottom panels. At 1600x900 and scale 1.25 the scene view keeps about 69% of the width and of the
 height (menu bar included), which `DefaultDockLayoutTest` holds to at least 68% for every common window size and
