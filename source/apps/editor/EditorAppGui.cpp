@@ -13,6 +13,7 @@
 #include <ProfilerCapture.h>
 #include <ProfilerPanel.h>
 #include <SceneScriptsPanel.h>
+#include <SceneScriptsPanel.h>
 #include <SettingsStore.h>
 #include <SceneStatusLayout.h>
 #include <DefaultDockLayout.h>
@@ -389,7 +390,7 @@ void EditorApp::applyDockLocations() const
   gui->dockLeft("Objects");
 
   gui->dockRight("Inspector");
-  gui->dockRight("Scene Scripts");
+  gui->dockRight(sceneScriptsWindowName);
 
   gui->dockTop("Scene Status");
 
@@ -434,7 +435,7 @@ void EditorApp::applyDockPanelMinimumSizes() const
 
   gui->setDockedWindowMinimumSize("Objects", sideFloor(objectsBaseFloor));
   gui->setDockedWindowMinimumSize("Inspector", sideFloor(inspectorBaseFloor));
-  gui->setDockedWindowMinimumSize("Scene Scripts", sideFloor(sceneScriptsBaseFloor));
+  gui->setDockedWindowMinimumSize(sceneScriptsWindowName, sideFloor(sceneScriptsBaseFloor));
   gui->setDockedWindowMinimumSize("Assets", bottomFloor(assetsBaseFloor));
   gui->setDockedWindowMinimumSize("Project Errors", bottomFloor(projectErrorsBaseFloor));
   gui->setDockedWindowMinimumSize("Console", bottomFloor(consoleBaseFloor));

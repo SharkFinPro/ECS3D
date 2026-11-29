@@ -307,10 +307,10 @@ the height for bottom panels. At 1600x900 and scale 1.25 the scene view keeps ab
 height (menu bar included), which `DefaultDockLayoutTest` holds to at least 68% for every common window size and
 scale at 1280x720 unscaled or larger. Smaller windows give up space gracefully: the scene view keeps at least 60%
 of the width, and 60% of the height in a roomy window (at least 50% under 700 unscaled pixels tall, 45% under 400)
-with the Scene Status toolbar on one row. A toolbar that wraps onto more rows takes more.
+with the Scene Status toolbar on one row. A toolbar that wraps onto more rows takes more. The Objects panel is narrow by design, so a long object name ends in an ellipsis and shows in full as a tooltip on hover; that trade keeps the scene view at its share.
 
 The scene view and the Scene Status toolbar are single windows, so `EditorApp::hideDockTabBars` gives their dock
-nodes `ImGuiDockNodeFlags_HiddenTabBar` once per node (`TabBarHideGate`), and the Inspector's node loses its close button so its two tabs fit; the corner triangle still drags the window
+nodes `ImGuiDockNodeFlags_HiddenTabBar` once per node (`TabBarHideGate`), and the Inspector's node loses its close button so its two tabs fit, and the Scene Scripts window is named `Scripts###Scene Scripts` (`sceneScriptsWindowName`) so its tab reads "Scripts" while the id stays stable; the corner triangle still drags the window
 out and brings the tab bar back. The toolbar's height floor therefore has no title bar in it. The engine begins the
 scene view window inside `render()` with the global style, so `EditorApp` zeroes `WindowPadding` for that call only
 and the scene image fills its dock node.
