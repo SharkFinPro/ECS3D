@@ -2,6 +2,7 @@
 #include "RecordTerrainEdits.h"
 #include "AssetWireType.h"
 #include "Replication.h"
+#include "assets/AssetRecordValidation.h"
 #include "assets/AssetRegistry.h"
 #include "objects/Object.h"
 #include "objects/ObjectManager.h"
@@ -503,7 +504,7 @@ std::optional<EditCommand> commandForAddAsset(const nlohmann::json& asset, const
   }
 
   const auto assetUUID = parseUUIDField(asset, "uuid");
-  if (!assetUUID.has_value())
+  if (!assetUUID.has_value() || refuseAddedAssetReason(asset))
   {
     return std::nullopt;
   }

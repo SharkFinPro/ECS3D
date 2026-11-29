@@ -1,5 +1,6 @@
 #include "Replication.h"
 #include "ComponentRegistry.h"
+#include "assets/AssetRecordValidation.h"
 #include "assets/AssetRegistry.h"
 #include "scenes/SceneManager.h"
 #include "scenes/SceneAsset.h"
@@ -1728,6 +1729,13 @@ bool applyAddAsset(AssetRegistry& assetRegistry,
 
   const auto uuid = parsed.value();
   const std::string type = asset.value("assetType", std::string{});
+
+  if (const auto reason = refuseAddedAssetReason(asset))
+  {
+    Log::warn(LogCategory::assets, "Ignored an addAsset for " + type + ": " + *reason + ".");
+    return false;
+  }
+
   const std::string displayName = asset.value("displayName", std::string{});
 
   if (type == "scene")

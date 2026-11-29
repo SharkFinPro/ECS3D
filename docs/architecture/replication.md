@@ -295,6 +295,14 @@ already holds. A scene add whose name another scene or any registry path key (a 
 renamed with a " (N)" suffix, and so is a scene loaded from a snapshot or file. Any other add (prefab, model,
 texture, script) whose key belongs to a record of a different type is refused instead, with a warning
 (`applyAddAsset` returns false and the server logs the refusal); a same-type prefab updates its body.
+`applyAddAsset` also refuses, with a logged reason, a record `refuseAddedAssetReason` rejects: a nil uuid; a
+`name` or `displayName` over `maxAssetNameLength` (256) bytes; a model, texture, script or terrain whose path
+is empty, absolute (a leading slash or backslash, a drive letter) or climbs out with `..` (a script with a
+`className` may have no path); a prefab whose body is not a JSON object with a `name` string and `components` and
+`scripts` arrays. Loading a project from disk keeps its own rules and does not run this check, so a record loaded
+under the looser rules (an absolute or legacy path, an over-long name) cannot be restored by undoing its deletion,
+which the server would refuse. `commandForAddAsset` records nothing for a refused record, so a refused add never
+reaches the undo stack.
 The history is cleared when the
 active scene changes, and a new scene becomes active, so the `targetActive` refusal on undoing a scene add is a
 defensive guard, not a common path.

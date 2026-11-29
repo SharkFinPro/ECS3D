@@ -21,6 +21,8 @@ add_library(${PROJECT_NAME}
   Replication.h
   WireTypes.h
   WorldUnits.h
+  assets/AssetRecordValidation.cpp
+  assets/AssetRecordValidation.h
   assets/AssetRegistry.cpp
   assets/AssetRegistry.h
   assets/ScriptClassAssets.cpp

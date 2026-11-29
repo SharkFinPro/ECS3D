@@ -7,7 +7,8 @@ Asset paths (`assets/models/...`), managed assembly
 paths (`net/Transport/...`, `scripts/...`), and `nethost.dll` are all resolved relative to it. The
 server's `defaultAssets/` are copied into `bin/assets/` at configure time. A model or texture path in a
 project resolves against the project root first (`resolveAssetPath`), then against the executable's
-directory, so built-in assets need no copy; a relative path that climbs out with `..` is refused. The
+directory, so built-in assets need no copy; a relative path that climbs out with `..` is refused, and so is an `addAsset` carrying an absolute or climbing path
+(`isProjectRelativeAssetPath`), so no client is handed a path outside the project. The
 project root is a client-side notion: each app takes it from its own `--project` (a project folder or its
 `project.ecs3d`; a legacy `.json` file has none), and `GpuAssetCache` applies it. A remote editor or
 client started without the folder has no root and falls back to the built-in assets. The editor's Save,
