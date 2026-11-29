@@ -10,9 +10,11 @@ namespace editorLayoutSettings {
   inline constexpr const char* imguiLayoutKey = "editor.layout.imgui";
   inline constexpr const char* layoutVersionKey = "editor.layout.version";
 
+  // Version 3 also covers the Scene Scripts window id: its name is "Scripts###Scene Scripts", which hashes
+  // "###Scene Scripts", a different id from the old plain name, so stored layouts must not be restored.
   // Bump this whenever the default dock layout geometry changes. A layout stored by another version is ignored, so
   // the new defaults appear once and the next save replaces the old layout. A missing version reads as 0.
-  inline constexpr int currentLayoutVersion = 4;
+  inline constexpr int currentLayoutVersion = 3;
 
   // The ImGui ini text (window placement and dock tree); empty when none was saved.
   [[nodiscard]] std::string readImGuiLayout(const SettingsStore& settings);

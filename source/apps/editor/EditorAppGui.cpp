@@ -13,7 +13,6 @@
 #include <ProfilerCapture.h>
 #include <ProfilerPanel.h>
 #include <SceneScriptsPanel.h>
-#include <SceneScriptsPanel.h>
 #include <SettingsStore.h>
 #include <SceneStatusLayout.h>
 #include <DefaultDockLayout.h>
@@ -326,6 +325,12 @@ void EditorApp::fitDockToViewport()
   }
 
   m_dockSettleFrames = std::max(m_dockSettleFrames - 1, 0);
+
+  // The engine rebuilds the tree during the settle frames, and a rebuilt node has lost its flags.
+  if (frame.settling)
+  {
+    ++m_dockGeneration;
+  }
 
   hideDockTabBars(tree);
 

@@ -18,7 +18,7 @@
 #include <vector>
 
 namespace {
-    constexpr const char* addPopupName = "##addSceneScript";
+  constexpr const char* addPopupName = "##addSceneScript";
 }
 
 void SceneScriptsPanel::setAssetRegistry(const AssetRegistry* registry)

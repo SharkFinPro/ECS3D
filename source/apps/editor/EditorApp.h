@@ -207,6 +207,7 @@ private:
   TabBarHideGate m_sceneTabBarGate;
   TabBarHideGate m_toolbarTabBarGate;
   TabBarHideGate m_inspectorNodeGate;
+  std::uint32_t m_dockGeneration = 0;
   int m_dockSettleFrames = 0;
   std::array<float, 3> m_dockFloorKey{};
   float m_sceneStatusFloor = 0.0f;

@@ -10,6 +10,7 @@
 #include <objects/components/Component.h>
 #include <nlohmann/json.hpp>
 #include <imgui.h>
+#include <imgui_internal.h>
 #include <algorithm>
 #include <array>
 #include <functional>
@@ -523,6 +524,30 @@ void ObjectGUIManager::displaySortControl()
   }
 }
 
+namespace
+{
+// Whether keyboard navigation currently sits on this row's Add or Delete button (the row's id is on the stack).
+bool rowButtonHasNavFocus()
+{
+  const ImGuiID navId = ImGui::GetCurrentContext()->NavId;
+
+  if (navId == 0)
+  {
+    return false;
+  }
+
+  ImGui::PushID("addChild");
+  const ImGuiID addId = ImGui::GetID("##b");
+  ImGui::PopID();
+
+  ImGui::PushID("deleteObject");
+  const ImGuiID deleteId = ImGui::GetID("##b");
+  ImGui::PopID();
+
+  return navId == addId || navId == deleteId;
+}
+}
+
 void ObjectGUIManager::displayObjectTree(const std::shared_ptr<Object>& object)
 {
   ImGui::PushID(object->getUUIDCString());
@@ -574,10 +599,10 @@ void ObjectGUIManager::displayObjectTree(const std::shared_ptr<Object>& object)
   // Icon + name + accent selection bar, drawn over the (empty-label) node row.
   const float rowHeight = ImGui::GetItemRectMax().y - ImGui::GetItemRectMin().y;
 
-  // The Add/Delete buttons take the row's right end only while the row is selected or under the mouse, so a
-  // narrow panel keeps room for the name the rest of the time.
-  const bool showRowButtons = rowVisible && (isSelected || (ImGui::IsWindowHovered() &&
-    ImGui::IsMouseHoveringRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax())));
+  // The Add/Delete buttons take the row's right end only while the row is selected, hovered or holds keyboard
+  // focus (itself or one of its buttons), so a narrow panel keeps room for the name the rest of the time.
+  const bool showRowButtons = rowVisible && (isSelected || ImGui::IsItemFocused() || rowButtonHasNavFocus() ||
+    (ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax())));
   constexpr float buttonGap = 3.0f;
   constexpr float nameEndMargin = 8.0f;
 

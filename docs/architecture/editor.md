@@ -299,21 +299,23 @@ bottom panel floors are re-applied whenever the viewport size or content scale c
 (height) of the window, so two side floors leave the central node at least 68% of the width; where a floor is larger than
 the fit, the floor wins. The change takes effect one frame after the resize.
 
-The default layout is sized by the headless `DefaultDockLayout.h`. Objects take 175 and Inspector 222 unscaled
-pixels, times the content scale, and together at most 31% of the width. The bottom dock takes 220 unscaled pixels
-and at most 18% of the height. The panel floors (the same constants the app applies) are 175 (Objects), 285
-(Inspector, Scene Scripts) and 150 (Assets) unscaled pixels, capped at 16% of the width for side panels and 17% of
-the height for bottom panels. At 1600x900 and scale 1.25 the scene view keeps about 69% of the width and of the
-height (menu bar included), which `DefaultDockLayoutTest` holds to at least 68% for every common window size and
-scale at 1280x720 unscaled or larger. Smaller windows give up space gracefully: the scene view keeps at least 60%
-of the width, and 60% of the height in a roomy window (at least 50% under 700 unscaled pixels tall, 45% under 400)
-with the Scene Status toolbar on one row. A toolbar that wraps onto more rows takes more. The Objects panel is narrow by design, so a long object name ends in an ellipsis and shows in full as a tooltip on hover; that trade keeps the scene view at its share.
+The default layout is sized by the headless `DefaultDockLayout.h`. Objects take 175 and Inspector 222 unscaled pixels,
+times the content scale, and together at most 31% of the width. The bottom dock takes 220 unscaled pixels and at most
+18% of the height. The panel floors (the same constants the app applies) are 175 (Objects), 285 (Inspector, Scene
+Scripts) and 150 (Assets) unscaled pixels, capped at 16% of the width for side panels and 17% of the height for bottom
+panels. At 1600x900 and scale 1.25 the scene view keeps about 69% of the width and of the height (menu bar included),
+which `DefaultDockLayoutTest` holds to at least 68% for every common window size and scale at 1280x720 unscaled or
+larger. Smaller windows give up space gracefully: the scene view keeps at least 60% of the width, and 60% of the height
+in a roomy window (at least 50% under 700 unscaled pixels tall, 45% under 400) with the Scene Status toolbar on one row.
+A toolbar that wraps onto more rows takes more. The Objects panel is narrow by design (its Add and Delete buttons show only on a selected, hovered or keyboard-focused row), so a long object name ends in an
+ellipsis and shows in full as a tooltip on hover; that trade keeps the scene view at its share.
 
-The scene view and the Scene Status toolbar are single windows, so `EditorApp::hideDockTabBars` gives their dock
-nodes `ImGuiDockNodeFlags_HiddenTabBar` once per node (`TabBarHideGate`), and the Inspector's node loses its close button so its two tabs fit, and the Scene Scripts window is named `Scripts###Scene Scripts` (`sceneScriptsWindowName`) so its tab reads "Scripts" while the id stays stable; the corner triangle still drags the window
-out and brings the tab bar back. The toolbar's height floor therefore has no title bar in it. The engine begins the
-scene view window inside `render()` with the global style, so `EditorApp` zeroes `WindowPadding` for that call only
-and the scene image fills its dock node.
+The scene view and the Scene Status toolbar are single windows, so `EditorApp::hideDockTabBars` gives their dock nodes
+`ImGuiDockNodeFlags_HiddenTabBar` once per node id and dock generation (`TabBarHideGate`; the generation advances on every settle frame, so a node the engine rebuilds is hidden again, while one the user restored stays), and the Inspector's node loses its close button so
+its two tabs fit, and the Scene Scripts window is named `Scripts###Scene Scripts` (`sceneScriptsWindowName`) so its tab
+reads "Scripts" while the id stays stable; the corner triangle still drags the window out and brings the tab bar back.
+The toolbar's height floor therefore has no title bar in it. The engine begins the scene view window inside `render()`
+with the global style, so `EditorApp` zeroes `WindowPadding` for that call only and the scene image fills its dock node.
 
 `DockLayoutState` holds the remembered proportions and decides each frame what to write back. A layout still at its
 defaults follows a new window size, or a new content scale at the same size, to the default pixel sizes, including a

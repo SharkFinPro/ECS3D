@@ -44,24 +44,29 @@ inline constexpr float dockEditTolerance = 1.0f;
 }
 
 // Hides a dock node's tab bar once per node: a node the gate has not seen yet is hidden, and one it has seen is
-// left alone so the user can bring the tab bar back through the corner triangle. A rebuilt node is a new key.
+// left alone so the user can bring the tab bar back through the corner triangle. The key is the node id plus the
+// dock generation, which the caller advances for every frame the engine may rebuild the tree in; a rebuilt node
+// keeps its id but not its flags, so a new generation hides it again. Node addresses are not a usable key, since
+// ImGui can hand a freed address to the node that replaces it.
 class TabBarHideGate
 {
 public:
-  [[nodiscard]] bool shouldHide(const std::uintptr_t nodeKey) noexcept
+  [[nodiscard]] bool shouldHide(const std::uint32_t nodeId, const std::uint32_t generation) noexcept
   {
-    if (nodeKey == 0 || nodeKey == m_seen)
+    if (nodeId == 0 || (nodeId == m_seenId && generation == m_seenGeneration))
     {
       return false;
     }
 
-    m_seen = nodeKey;
+    m_seenId = nodeId;
+    m_seenGeneration = generation;
 
     return true;
   }
 
 private:
-  std::uintptr_t m_seen = 0;
+  std::uint32_t m_seenId = 0;
+  std::uint32_t m_seenGeneration = 0;
 };
 
 // The Scene Status toolbar is content-sized only as a leaf of its own in a vertical stack (a split along y).
