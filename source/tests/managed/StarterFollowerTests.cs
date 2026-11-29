@@ -71,7 +71,7 @@ public class StarterFollowerTests : StarterMotionTargetsFixture
     var force = Assert.Single(Forces);
     Assert.Equal("me", force.Uuid);
     Assert.Equal((int)ForceMode.VelocityChange, force.Mode);
-    AssertVec(new Vector3(0.04f, 0f, 0f), force.Force, 1e-4f);
+    AssertVec(new Vector3(0.08f, 0f, 0f), force.Force, 1e-4f);
   }
 
   [Fact]
@@ -122,18 +122,19 @@ public class StarterFollowerTests : StarterMotionTargetsFixture
   public void Follower_WithARigidBodyBrakesBeforeTheStopDistanceInsteadOfCoastingPast()
   {
     AddObject("me", Vector3.Zero);
-    AddBody("me", new Vector3(0.4f, 0f, 0f));
+    AddBody("me", new Vector3(0.8f, 0f, 0f));
     AddNamed("Target", "t1", new Vector3(3f, 0f, 0f));
     var script = Make<Follower>(("m_target", "Target"));
 
-    // One unit short of the stop point at 0.4 per tick, which carries on for about four units: brake.
+    // One unit short of the stop point at 0.8 meters per second (0.4 units per tick at this tick), which carries on
+    // for about four units: brake.
     Tick(script, 0.1f);
-    AssertVec(new Vector3(-0.04f, 0f, 0f), Assert.Single(Forces).Force, 1e-4f);
+    AssertVec(new Vector3(-0.08f, 0f, 0f), Assert.Single(Forces).Force, 1e-4f);
 
     // Control: the same distance at rest is still a push toward the target.
     Forces.Clear();
     Velocities["me"] = Vector3.Zero;
     Tick(script, 0.1f);
-    AssertVec(new Vector3(0.04f, 0f, 0f), Assert.Single(Forces).Force, 1e-4f);
+    AssertVec(new Vector3(0.08f, 0f, 0f), Assert.Single(Forces).Force, 1e-4f);
   }
 }

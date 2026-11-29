@@ -35,6 +35,19 @@ namespace {
     EXPECT_EQ(count(call("start", b, "Mover")), 1);
   }
 
+  TEST_F(ScriptSystemTest, FixedUpdateTellsTheBindingsTheStepSecondsOfTheTick)
+  {
+    addScriptedObject("A", { "Mover" });
+    scriptSystem.start(manager());
+    EXPECT_FLOAT_EQ(BindingContext::getStepSeconds(), BindingContext::defaultStepSeconds);
+
+    scriptSystem.fixedUpdate(manager(), 0.1f);
+    EXPECT_FLOAT_EQ(BindingContext::getStepSeconds(), 0.1f);
+
+    scriptSystem.fixedUpdate(manager(), 0.0f);
+    EXPECT_FLOAT_EQ(BindingContext::getStepSeconds(), 0.1f);
+  }
+
   TEST_F(ScriptSystemTest, TheRuntimeIsBuiltLazilyAndRetriedAfterAFailedBuild)
   {
     addScriptedObject("A", { "Mover" });

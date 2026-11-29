@@ -14,7 +14,7 @@ namespace ECS3DManagedTests;
 [Collection("BridgeInstances")]
 public unsafe class DragLauncherTests : IDisposable
 {
-  // Not the 1/50 default, so the per-second to per-tick conversion is exercised.
+  // Not the 1/50 default: the launch speed is in meters per second and must not depend on the tick.
   private const float Dt = 0.04f;
 
   private readonly IDisposable _natives = FakeNatives.Install();
@@ -90,6 +90,7 @@ public unsafe class DragLauncherTests : IDisposable
     var launcher = new DragLauncher { EntityId = "player" };
     launcher.initComponents();
     SetField(launcher, "m_strength", 4f);
+    SetField(launcher, "m_maxSpeed", 30f);
     Focus(true);
     Mouse(false);
     Cursor(0f);
@@ -125,7 +126,7 @@ public unsafe class DragLauncherTests : IDisposable
   }
 
   [Fact]
-  public void Release_LaunchesOppositeTheDragWithSpeedProportionalToItsLengthInUnitsPerTick()
+  public void Release_LaunchesOppositeTheDragWithSpeedProportionalToItsLengthInMetersPerSecond()
   {
     var launcher = NewLauncher();
 
@@ -134,8 +135,8 @@ public unsafe class DragLauncherTests : IDisposable
 
     var launches = Launches();
     Assert.Equal(2, launches.Count);
-    AssertVec(new Vector3(8f * Dt, 0f, 0f), Velocity(launches[0]));
-    AssertVec(new Vector3(-12f * Dt, 0f, 0f), Velocity(launches[1]));
+    AssertVec(new Vector3(8f, 0f, 0f), Velocity(launches[0]));
+    AssertVec(new Vector3(-12f, 0f, 0f), Velocity(launches[1]));
     Assert.Equal(-1.5f, Velocity(launches[1])[0] / Velocity(launches[0])[0], 1e-3f);
   }
 
@@ -149,8 +150,8 @@ public unsafe class DragLauncherTests : IDisposable
     Drag(launcher, -1f);
 
     var launches = Launches();
-    AssertVec(new Vector3(6f * Dt, 0f, 0f), Velocity(launches[0]));
-    AssertVec(new Vector3(4f * Dt, 0f, 0f), Velocity(launches[1]));
+    AssertVec(new Vector3(6f, 0f, 0f), Velocity(launches[0]));
+    AssertVec(new Vector3(4f, 0f, 0f), Velocity(launches[1]));
     Assert.Equal(new[] { "DragLauncher launched 'Ball' at 6.0", "DragLauncher launched 'Ball' at 4.0" }, Infos());
   }
 
@@ -293,7 +294,7 @@ public unsafe class DragLauncherTests : IDisposable
     FakeNatives.Set("InputUtils.cursorRayForObject", false);
     Release(launcher);
 
-    AssertVec(new Vector3(8f * Dt, 0f, 0f), Velocity(Assert.Single(Launches())));
+    AssertVec(new Vector3(8f, 0f, 0f), Velocity(Assert.Single(Launches())));
   }
 
   [Fact]
@@ -308,7 +309,7 @@ public unsafe class DragLauncherTests : IDisposable
     launcher.fixedUpdate(Dt);
     Release(launcher);
 
-    AssertVec(new Vector3(-4f * Dt, 0f, 0f), Velocity(Assert.Single(Launches())));
+    AssertVec(new Vector3(-4f, 0f, 0f), Velocity(Assert.Single(Launches())));
   }
 
   [Fact]
@@ -323,7 +324,7 @@ public unsafe class DragLauncherTests : IDisposable
     launcher.fixedUpdate(Dt);
     Release(launcher);
 
-    AssertVec(new Vector3(4f * Dt, 0f, 0f), Velocity(Assert.Single(Launches())));
+    AssertVec(new Vector3(4f, 0f, 0f), Velocity(Assert.Single(Launches())));
   }
 
   [Fact]

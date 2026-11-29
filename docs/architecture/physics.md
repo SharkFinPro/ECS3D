@@ -10,7 +10,8 @@ contacts handed to the solver), `ContactSolver` (the response) and the narrow ph
 
 ### Units and the step
 
-- Linear velocity is displacement per tick. Angular velocity is a world-space axis in degrees per second, so
+- Linear velocity is displacement per tick. Scripts read and write it in meters per second (`unitsPerMeter * dt`
+  converts), and queue an impulse or a velocity change in SI, scaled the same way. Angular velocity is a world-space axis in degrees per second, so
   convert it to radians per tick before combining the two; `applyVelocityChange`, `applyImpulse` and
   `CollisionSystem::fixedUpdate` take `dt` for that.
 - Gravity adds `g * unitsPerMeter * dt * dt` to the velocity each tick, so a fall covers the same distance at any

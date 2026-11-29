@@ -37,8 +37,8 @@ namespace
     CollisionSystem collisionSystem;
     for (int i = 0; i < ticks; ++i)
     {
-      const auto velocity = body->getVelocity();
-      const auto steer = (heading * (topSpeed * dt) - glm::vec3(velocity.x, 0.0f, velocity.z)) * playerGrip;
+      const auto velocity = body->getVelocity() / (PhysicsSystem::unitsPerMeter * dt);
+      const auto steer = (heading * topSpeed - glm::vec3(velocity.x, 0.0f, velocity.z)) * playerGrip;
       body->addPendingForce(steer, fixtures::positionOf(player), ForceMode::velocityChange);
       body->setAngularVelocity(glm::vec3(0.0f));
       PhysicsSystem::fixedUpdate(objectManager, dt);

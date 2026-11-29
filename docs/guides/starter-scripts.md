@@ -12,7 +12,8 @@ It assumes you have read [Your first script](your-first-script.md) and
 - **Object script** means the class derives from `ScriptBase` and goes on an object. **Scene script** means it
   derives from `SceneScript` and goes in the Scene Scripts panel.
 - The field tables use the exact label the Inspector shows (the text in `[ExposeToEditor("...")]`).
-- Fields are in units per second (or degrees per second). The engine works per tick, and the scripts convert.
+- Speeds and velocities are in meters per second (5 world units per meter), and spins in degrees per second. The
+  engine works per tick, and it converts.
 - Per-tick logic runs in `fixedUpdate(float dt)`, so behavior is the same on every machine.
 - Objects are referred to by name, and prefabs and textures by uuid (universally unique identifier) string.
 - A script that cannot find a named object logs one warning, does nothing, and looks again about once a second.
@@ -100,7 +101,7 @@ parent's frame.
 |-------|------|---------|
 | Target | string (object name) | empty |
 | Target Player Slot | int | -1 |
-| Speed | float (units per second) | 4 |
+| Speed | float (meters per second) | 0.8 |
 | Stop Distance | float | 2 |
 | Ignore Height | bool | true |
 
@@ -141,12 +142,12 @@ object itself must carry the `RigidBody`; a child collider of a compound body is
 
 | Label | Type | Default |
 |-------|------|---------|
-| Strength | float (units per second) | 12 |
+| Strength | float (meters per second) | 2.4 |
 | Direction | vector | (0, 1, 0) |
 | Cooldown | float (seconds) | 0.2 |
 
 Cooldown is per other body, in fixed time. Events: none. Showcase use: used by Welcome (the Bounce Pad) and
-Physics Playground (the bounce pads station, strengths 8, 14 and 20).
+Physics Playground (the bounce pads station, strengths 1.6, 2.8 and 4).
 
 ### Spawner
 
@@ -162,7 +163,7 @@ are read at start; the other fields apply live.
 | Max Alive | int | 10 |
 | Offset Radius | float | 2 |
 | Height Offset | float | 0 |
-| Initial Velocity | vector (units per second) | (0, 0, 0) |
+| Initial Velocity | vector (meters per second) | (0, 0, 0) |
 | Spawn On Start | bool | true |
 | Seed | int | 0 |
 
@@ -193,7 +194,7 @@ bodies it hit.
 |-------|------|---------|
 | Key | string | E |
 | Radius | float | 7 |
-| Strength | float (units per second at the center) | 18 |
+| Strength | float (meters per second at the center) | 3.6 |
 | Upward Bias | float | 0.3 |
 | Cooldown | float (seconds) | 1.5 |
 | Fire Every | float (seconds) | 0 |
@@ -246,8 +247,8 @@ window loses focus. A button already held when the script starts is not a press.
 
 | Label | Type | Default |
 |-------|------|---------|
-| Strength | float (units per second per unit of pull) | 4 |
-| Max Speed | float (units per second) | 30 |
+| Strength | float (meters per second per unit of pull) | 0.8 |
+| Max Speed | float (meters per second) | 6 |
 | Max Distance | float | 100 |
 | Min Drag | float | 0.1 |
 | Log Launches | bool | true |

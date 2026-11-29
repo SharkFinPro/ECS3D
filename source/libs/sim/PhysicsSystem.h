@@ -34,7 +34,7 @@ public:
   static void applyVelocityChange(RigidBody& body, const Transform& transform, const glm::vec3& velocityChange,
                                   const glm::vec3& position, float dt);
 
-  // In mass times units per tick, so the same impulse moves and turns a body of twice the mass half as far.
+  // In mass times units per tick (not the SI impulse of ForceMode::impulse), so the same impulse moves and turns a body of twice the mass half as far.
   static void applyImpulse(RigidBody& body, const Transform& transform, const glm::vec3& impulse,
                            const glm::vec3& position, float dt);
 

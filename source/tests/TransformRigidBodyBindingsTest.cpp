@@ -4,9 +4,11 @@
 #include "TestScene.h"
 
 #include "BindingContext.h"
+#include "PhysicsSystem.h"
 #include "RigidBodyBindings.h"
 #include "TransformBindings.h"
 
+#include "WorldUnits.h"
 #include "assets/AssetRegistry.h"
 #include "objects/Object.h"
 #include "objects/ObjectManager.h"
@@ -38,6 +40,7 @@ namespace {
     void TearDown() override
     {
       BindingContext::setObjectManager(nullptr);
+      BindingContext::setStepSeconds(BindingContext::defaultStepSeconds);
       BindingContext::setAssetRegistry(nullptr);
       BindingContext::setRaycast(nullptr);
       BindingContext::setOverlapSphere(nullptr);
@@ -164,17 +167,41 @@ namespace {
     const auto body = fixtures::addRigidBody(object);
     const auto uuid = uuidOf(object);
 
+    const float perMeterSecond = worldUnitsPerMeter * BindingContext::defaultStepSeconds;
     rigidBody.setVelocity(uuid.c_str(), 1.0f, 2.0f, 3.0f);
     rigidBody.setAngularVelocity(uuid.c_str(), 4.0f, 5.0f, 6.0f);
-    fixtures::expectNear("velocity", body->getVelocity(), glm::vec3(1, 2, 3));
+    fixtures::expectNear("velocity", body->getVelocity(), glm::vec3(1, 2, 3) * perMeterSecond);
     fixtures::expectNear("angular velocity", body->getAngularVelocity(), glm::vec3(4, 5, 6));
 
     rigidBody.setVelocity(uuid.c_str(), inf, 0.0f, 0.0f);
     rigidBody.setAngularVelocity(uuid.c_str(), 0.0f, inf, 0.0f);
-    fixtures::expectNear("velocity kept", body->getVelocity(), glm::vec3(1, 2, 3));
+    fixtures::expectNear("velocity kept", body->getVelocity(), glm::vec3(1, 2, 3) * perMeterSecond);
     fixtures::expectNear("angular velocity kept", body->getAngularVelocity(), glm::vec3(4, 5, 6));
 
     EXPECT_TRUE(BindingContext::takeComponentEdits().empty());
+  }
+
+  TEST_F(TransformRigidBodyBindingsTest, RigidBodyVelocityIsMetersPerSecondAtTheTickStep)
+  {
+    EXPECT_FLOAT_EQ(BindingContext::defaultStepSeconds, PhysicsSystem::referenceStep);
+
+    const auto object = fixtures::addObject(scene, "object");
+    const auto body = fixtures::addRigidBody(object);
+    const auto uuid = uuidOf(object);
+
+    for (const float step : { 0.1f, BindingContext::defaultStepSeconds })
+    {
+      BindingContext::setStepSeconds(step);
+      rigidBody.setVelocity(uuid.c_str(), 2.0f, -1.0f, 0.5f);
+
+      fixtures::expectNear("stored", body->getVelocity(),
+                           glm::vec3(2.0f, -1.0f, 0.5f) * PhysicsSystem::unitsPerMeter * step);
+      fixtures::expectNear("round trip", readVec3(rigidBody.getVelocity, uuid), glm::vec3(2.0f, -1.0f, 0.5f));
+    }
+
+    BindingContext::setStepSeconds(0.1f);
+    BindingContext::setStepSeconds(0.0f);
+    EXPECT_FLOAT_EQ(BindingContext::getStepSeconds(), 0.1f);
   }
 
   TEST_F(TransformRigidBodyBindingsTest, RigidBodyIsFallingAndHasReadTheLiveObject)

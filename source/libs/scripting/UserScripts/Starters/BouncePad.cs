@@ -6,9 +6,9 @@ using ScriptBridge;
 
 public class BouncePad : ScriptBase
 {
-    // Units per second along Direction; replaces the body's own speed along it, so every bounce is as high.
+    // Meters per second along Direction; replaces the body's own speed along it, so every bounce is as high.
     [ExposeToEditor("Strength")]
-    private float m_strength = 12.0f;
+    private float m_strength = 2.4f;
 
     [ExposeToEditor("Direction")]
     private Vector3 m_direction = new Vector3(0.0f, 1.0f, 0.0f);
@@ -17,20 +17,11 @@ public class BouncePad : ScriptBase
     [ExposeToEditor("Cooldown")]
     private float m_cooldown = 0.2f;
 
-    // The server's fixed step, until the first fixedUpdate reports the real one.
-    private const float DefaultDt = 1.0f / 50.0f;
-
-    private float m_dt = DefaultDt;
     private float m_time = 0.0f;
     private readonly Dictionary<string, float> m_readyAt = new();
 
     public override void fixedUpdate(float dt)
     {
-        if (dt > 0.0f)
-        {
-            m_dt = dt;
-        }
-
         m_time += dt;
     }
 
@@ -52,7 +43,7 @@ public class BouncePad : ScriptBase
         Vector3 direction = Vector3.Normalize(m_direction);
         Vector3 velocity = body.getVelocity();
         float along = Vector3.Dot(velocity, direction);
-        body.setVelocity(velocity - along * direction + StarterUtils.perTick(m_strength, m_dt) * direction);
+        body.setVelocity(velocity - along * direction + m_strength * direction);
     }
 
     private void pruneExpired()

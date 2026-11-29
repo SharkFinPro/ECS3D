@@ -49,7 +49,9 @@ Every `ScriptBase` has these members:
   `setPosition(Vector3)`, `setRotation(x, y, z)`, `move(x, y, z)`. The getters above return world
   values, while `setPosition` and `move` act on the local position.
 - `rigidBody`: `getVelocity()`, `setVelocity(...)`, `applyForce(force, position, ForceMode)`, `isFalling()`
-  and more.
+  and more. Velocities are in meters per second, and the `ForceMode`s say their units: `Force` is newtons,
+  `Acceleration` is meters per second squared, `Impulse` is newton-seconds and `VelocityChange` is meters per
+  second. A meter is 5 world units.
 - `input`: this script's own player's keys and mouse, resolved through a Player Controller on the same
   object.
 - `camera`: this object's Camera component.

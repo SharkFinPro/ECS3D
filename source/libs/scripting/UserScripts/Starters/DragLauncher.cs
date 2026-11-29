@@ -5,12 +5,12 @@ using ScriptBridge;
 
 public class DragLauncher : ScriptBase
 {
-    // Launch speed in units per second per unit of drag length.
+    // Launch speed in meters per second per unit of drag length.
     [ExposeToEditor("Strength")]
-    private float m_strength = 4.0f;
+    private float m_strength = 0.8f;
 
     [ExposeToEditor("Max Speed")]
-    private float m_maxSpeed = 30.0f;
+    private float m_maxSpeed = 6.0f;
 
     [ExposeToEditor("Max Distance")]
     private float m_maxDistance = 100.0f;
@@ -22,15 +22,11 @@ public class DragLauncher : ScriptBase
     [ExposeToEditor("Log Launches")]
     private bool m_logLaunches = true;
 
-    private const float DefaultDt = 1.0f / 50.0f;
-
     // InputUtils has no mouse edge query, so the previous state is tracked here. The first tick only records it,
     // so a button already held at start is not a press.
     private bool m_wasDown = false;
 
     private bool m_seenInput = false;
-
-    private float m_dt = DefaultDt;
 
     // The grabbed object's uuid, "" while nothing is held.
     private string m_target = "";
@@ -45,11 +41,6 @@ public class DragLauncher : ScriptBase
 
     public override void fixedUpdate(float dt)
     {
-        if (dt > 0.0f)
-        {
-            m_dt = dt;
-        }
-
         bool down = input.mouseButton(MouseButton.Left);
         bool pressed = m_seenInput && down && !m_wasDown;
         bool released = m_seenInput && !down && m_wasDown;
@@ -120,7 +111,6 @@ public class DragLauncher : ScriptBase
             return;
         }
 
-        // Strength and Max Speed are per second; the engine's velocity is per tick.
         Vector3 velocity = -m_pull * m_strength;
         float speed = velocity.Length();
         if (speed > m_maxSpeed)
@@ -129,7 +119,7 @@ public class DragLauncher : ScriptBase
             speed = m_maxSpeed;
         }
 
-        body.setVelocity(velocity * StarterUtils.perTick(1.0f, m_dt));
+        body.setVelocity(velocity);
         if (m_logLaunches)
         {
             Log.info(FormattableString.Invariant($"DragLauncher launched '{describe(m_target)}' at {speed:F1}"));

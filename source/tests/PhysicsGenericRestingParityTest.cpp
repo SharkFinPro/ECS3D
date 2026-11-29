@@ -59,7 +59,9 @@ namespace {
   void push(Rig& rig, const float dt)
   {
     const auto position = transformOf(rig.body)->getPosition();
-    rig.rigidBody->addPendingForce({ 2.0f * speedScale(dt), 0, 0 }, position + glm::vec3(0, 0.8f, 0), ForceMode::impulse);
+    const float perTickSpeed = PhysicsSystem::unitsPerMeter * dt;
+    rig.rigidBody->addPendingForce({ 2.0f * speedScale(dt) / perTickSpeed, 0, 0 }, position + glm::vec3(0, 0.8f, 0),
+                                   ForceMode::impulse);
   }
 
   // Some local axis points straight up, so the body lies on a face whatever way it faces about the vertical.

@@ -270,6 +270,7 @@ namespace scriptSystemFixtures {
     void TearDown() override
     {
       BindingContext::setObjectManager(nullptr);
+      BindingContext::setStepSeconds(BindingContext::defaultStepSeconds);
     }
 
     [[nodiscard]] ObjectManager& manager() const

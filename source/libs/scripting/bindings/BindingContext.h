@@ -70,6 +70,14 @@ public:
   // The distinct object uuids recordStructuralComponentChange saw since the last call, clearing the list.
   [[nodiscard]] static std::vector<uuids::uuid> takeStructuralComponentChanges();
 
+  // The fixed step in seconds that script velocities are converted with: a velocity in meters per second is
+  // stored as a displacement per tick. ScriptSystem sets it from each tick's dt; before the first tick it is the
+  // server's reference step.
+  static constexpr float defaultStepSeconds = 1.0f / 50.0f;
+
+  static void setStepSeconds(float stepSeconds);
+  [[nodiscard]] static float getStepSeconds();
+
   static void setRaycast(RaycastFn raycast);
   [[nodiscard]] static RaycastFn getRaycast();
 
@@ -85,6 +93,8 @@ private:
   static std::vector<std::pair<uuids::uuid, std::shared_ptr<Component>>> s_componentEdits;
 
   static std::vector<uuids::uuid> s_structuralComponentChanges;
+
+  static float s_stepSeconds;
 
   static RaycastFn s_raycast;
   static OverlapSphereFn s_overlapSphere;

@@ -112,7 +112,8 @@ TEST(PhysicsSleep, AQueuedForceWakesASleeperAndMovesIt)
   ASSERT_TRUE(box.body->isAsleep());
   const float startX = box.position().x;
 
-  box.body->addPendingForce({ 0.2f, 0, 0 }, box.position(), ForceMode::velocityChange);
+  box.body->addPendingForce({ 0.2f / (PhysicsSystem::unitsPerMeter * tick), 0, 0 }, box.position(),
+                            ForceMode::velocityChange);
   EXPECT_FALSE(box.body->isAsleep());
 
   world.run(5);

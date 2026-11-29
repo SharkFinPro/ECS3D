@@ -1,5 +1,6 @@
 #include "RigidBodyBindings.h"
 #include "BindingContext.h"
+#include <WorldUnits.h>
 #include <objects/Object.h>
 #include <objects/ObjectManager.h>
 #include <objects/components/Component.h>
@@ -43,6 +44,12 @@ namespace {
   // recordComponentEdit unconditionally would broadcast a full component for a set that did nothing. Exact
   // compare is correct here - it is only asking whether the setter actually wrote a new value, not doing
   // float math of its own.
+  // A script's velocity is meters per second; the body stores world units per tick.
+  float unitsPerTickPerMeterSecond()
+  {
+    return worldUnitsPerMeter * BindingContext::getStepSeconds();
+  }
+
   template<typename T>
   bool valueChanged(const T& before, const T& after)
   {
@@ -93,7 +100,7 @@ void RigidBodyBindingsProvider::bindSetVelocity(const char* uuid, float x, float
     return;
   }
 
-  rigidBody->setVelocity({ x, y, z });
+  rigidBody->setVelocity(glm::vec3(x, y, z) * unitsPerTickPerMeterSecond());
 }
 
 void RigidBodyBindingsProvider::bindSetAngularVelocity(const char* uuid, float x, float y, float z)
@@ -131,7 +138,7 @@ void RigidBodyBindingsProvider::bindGetVelocity(const char* uuid, float* x, floa
     return;
   }
 
-  const auto velocity = rigidBody->getVelocity();
+  const auto velocity = rigidBody->getVelocity() / unitsPerTickPerMeterSecond();
   *x = velocity.x;
   *y = velocity.y;
   *z = velocity.z;

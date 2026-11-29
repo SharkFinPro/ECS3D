@@ -42,10 +42,12 @@ namespace {
   }
 
   // Velocity is a displacement per tick, so an acceleration in meters per second squared adds
-  // a * unitsPerMeter * dt * dt, the same as gravity.
+  // a * unitsPerMeter * dt * dt, the same as gravity, and a change in meters per second adds
+  // v * unitsPerMeter * dt.
   glm::vec3 velocityChangeOf(const RigidBody::PendingForce& pending, const float mass, const float dt)
   {
     const float perTick = PhysicsSystem::unitsPerMeter * dt * dt;
+    const float perTickSpeed = PhysicsSystem::unitsPerMeter * dt;
 
     switch (pending.mode)
     {
@@ -54,9 +56,9 @@ namespace {
       case ForceMode::acceleration:
         return pending.force * perTick;
       case ForceMode::impulse:
-        return pending.force / mass;
+        return pending.force * (perTickSpeed / mass);
       case ForceMode::velocityChange:
-        return pending.force;
+        return pending.force * perTickSpeed;
     }
 
     return glm::vec3(0);

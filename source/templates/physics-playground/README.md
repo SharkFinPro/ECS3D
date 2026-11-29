@@ -27,7 +27,7 @@ other stations loop on their own.
 - **Cradle row** (north east): seven touching spheres; one more rolls down the feeder ramp on Play.
 - **Friction slopes** (west): identical pucks with friction 0, 0.5 and 1 on 35 degree slopes. A new puck
   appears every 8 seconds.
-- **Bounce pads** (east): pads with strengths 8, 14 and 20, each flashing red on contact, with balls
+- **Bounce pads** (east): pads with strengths 1.6, 2.8 and 4 meters per second, each flashing red on contact, with balls
   dropping onto them.
 - **Ramp race** (south west): a sphere, a drum, a hex log, a capsule lying across, a capsule lying along and
   a block go down a 25 degree ramp. Each lane releases a new body every 10 seconds; the hex log gets a
@@ -38,5 +38,5 @@ other stations loop on their own.
 ## Notes
 
 Bodies released by a spawner appear exactly on their surface, tilted to lie flat on it. The Spawner gives the
-hex log 3 units per second downhill, because its 30 degree facets would otherwise hold it still on the 25 degree ramp. The Capsule Along
+hex log 0.6 meters per second (3 units per second) downhill, because its 30 degree facets would otherwise hold it still on the 25 degree ramp. The Capsule Along
 prefab has friction 0.2 so it slides rather than holding inside the friction cone at 25 degrees.

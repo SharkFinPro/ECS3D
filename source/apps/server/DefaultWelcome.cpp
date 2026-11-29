@@ -312,7 +312,7 @@ namespace {
 
     const auto pad = withScripts(retextured(named(rigidBlock({ -25.0f, 0.25f, 22.0f }, { 2.5f, 0.25f, 2.5f }),
                                                   "Bounce Pad"), paletteGreenTexture), {
-      script("BouncePad", json::array({ floatField("m_strength", 12.0f) })),
+      script("BouncePad", json::array({ floatField("m_strength", 2.4f) })),
       script("ColorOnHit", json::array({ stringField("m_hitTexture", paletteRedTexture) }))
     });
 
@@ -425,7 +425,7 @@ namespace {
                                                                  "Buddy"), checkerOrangeTexture), 0.0f), {
       script("Follower", json::array({
         intField("m_targetPlayerSlot", 0),
-        floatField("m_speed", 5.0f),
+        floatField("m_speed", 1.0f),
         floatField("m_stopDistance", 2.5f)
       }))
     });

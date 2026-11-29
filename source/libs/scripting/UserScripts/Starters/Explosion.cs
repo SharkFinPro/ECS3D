@@ -11,9 +11,9 @@ public class Explosion : ScriptBase
     [ExposeToEditor("Radius")]
     private float m_radius = 7.0f;
 
-    // Units per second at the center; it falls off linearly to zero at the edge.
+    // Meters per second at the center; it falls off linearly to zero at the edge.
     [ExposeToEditor("Strength")]
-    private float m_strength = 18.0f;
+    private float m_strength = 3.6f;
 
     [ExposeToEditor("Upward Bias")]
     private float m_upwardBias = 0.3f;
@@ -52,13 +52,13 @@ public class Explosion : ScriptBase
 
         if ((pressed || timerDue) && m_cooldownLeft <= 0.0f)
         {
-            detonate(dt);
+            detonate();
             m_cooldownLeft = m_cooldown;
             m_sinceFire = 0.0f;
         }
     }
 
-    private void detonate(float dt)
+    private void detonate()
     {
         if (m_radius <= 0.0f)
         {
@@ -88,8 +88,7 @@ public class Explosion : ScriptBase
             }
 
             ++hit;
-            body.applyForce(blastDirection(offset, distance) * StarterUtils.perTick(magnitude, dt), position,
-                ForceMode.VelocityChange);
+            body.applyForce(blastDirection(offset, distance) * magnitude, position, ForceMode.VelocityChange);
         }
 
         Log.info($"Explosion hit {hit} bodies");

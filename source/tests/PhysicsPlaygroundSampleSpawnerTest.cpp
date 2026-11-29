@@ -115,7 +115,7 @@ TEST(PhysicsPlaygroundSampleSpawners, RaceLanesSpawnTheirPrefabsInOrderAndOnlyTh
   }
 
   const auto velocity = vec3Of(scriptField(only("Race Spawner Hex Log"), "Spawner", "m_initialVelocity"));
-  EXPECT_NEAR(glm::length(velocity), 3.0f, 1e-3f);
+  EXPECT_NEAR(glm::length(velocity), 0.6f, 1e-3f);
   EXPECT_LT(velocity.y, 0.0f);
   EXPECT_GT(velocity.z, 0.0f);
   EXPECT_FLOAT_EQ(velocity.x, 0.0f);

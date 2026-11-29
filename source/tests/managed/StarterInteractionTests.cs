@@ -200,19 +200,19 @@ public unsafe class StarterInteractionTests : IDisposable
     Hold(true);
     explosion.fixedUpdate(0.1f);
 
-    // Half of Radius 8: 18 * 0.5 = 9 units a second, 0.9 a tick, along (1, 0.3, 0) normalized.
+    // Half of Radius 8: 18 * 0.5 = 9 meters per second, along (1, 0.3, 0) normalized.
     var half = Numbers(CallsTo("RigidBody.applyForce").Single(c => c.StartsWith("RigidBody.applyForce(half,")));
-    AssertVec(Vector3.Normalize(new Vector3(1f, 0.3f, 0f)) * 0.9f, new Vector3(half[0], half[1], half[2]));
+    AssertVec(Vector3.Normalize(new Vector3(1f, 0.3f, 0f)) * 9f, new Vector3(half[0], half[1], half[2]));
     AssertVec(halfWay, new Vector3(half[3], half[4], half[5]));
     Assert.Equal((float)ForceMode.VelocityChange, half[6]);
 
-    // Distance 6 of 8: 18 * 0.25 = 4.5 a second, 0.45 a tick, along (0, 0.3, 1) normalized.
+    // Distance 6 of 8: 18 * 0.25 = 4.5 meters per second, along (0, 0.3, 1) normalized.
     var far = Numbers(CallsTo("RigidBody.applyForce").Single(c => c.StartsWith("RigidBody.applyForce(far,")));
-    AssertVec(Vector3.Normalize(new Vector3(0f, 0.3f, 1f)) * 0.45f, new Vector3(far[0], far[1], far[2]));
+    AssertVec(Vector3.Normalize(new Vector3(0f, 0.3f, 1f)) * 4.5f, new Vector3(far[0], far[1], far[2]));
 
-    // On the center: straight up, full strength (18 * 0.1 = 1.8 a tick).
+    // On the center: straight up, full strength (18 meters per second).
     var middle = Numbers(CallsTo("RigidBody.applyForce").Single(c => c.StartsWith("RigidBody.applyForce(middle,")));
-    AssertVec(new Vector3(0f, 1.8f, 0f), new Vector3(middle[0], middle[1], middle[2]));
+    AssertVec(new Vector3(0f, 18f, 0f), new Vector3(middle[0], middle[1], middle[2]));
 
     // At the edge the falloff reaches zero, so nothing is applied and the body is not counted.
     Assert.Equal(0, Blasts("edge"));
