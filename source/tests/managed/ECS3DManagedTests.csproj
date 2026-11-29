@@ -22,6 +22,7 @@
         <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
         <PackageReference Include="Avalonia" Version="12.0.5" />
         <PackageReference Include="Avalonia.Headless" Version="12.0.5" />
+        <PackageReference Include="Avalonia.Themes.Fluent" Version="12.0.5" />
         <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.1" />
     </ItemGroup>
 
@@ -52,9 +53,10 @@
     </ItemGroup>
 
     <!-- The launcher is an Avalonia WinExe, so it is not referenced. Its services, view models, models and the
-         XAML-free CardMenu helper compile into this assembly by link, over the two UI packages above. The New
-         Project and Join dialogs compile in with their XAML so a headless test drives the real bindings; their theme
-         resources are supplied by the test. The window, other views and DesignData stay out: DesignData builds
+         XAML-free CardMenu helper compile into this assembly by link, over the UI packages above. The four tab
+         views, the New Project and Join dialogs and EmptyState compile in with their XAML so a headless test drives
+         the real bindings, and the launcher's own Theme, Icons and AppStyles are linked so the views resolve their
+         real resources; LauncherViewSmokeTests installs them. The window and DesignData stay out: DesignData builds
          the real default view model against the user data folder. -->
     <ItemGroup>
         <Compile Include="../../apps/launcher/source/Services/**/*.cs"
@@ -83,6 +85,28 @@
                       Link="Launcher/Shell/%(Filename)%(Extension)" />
         <AvaloniaXaml Include="../../apps/launcher/source/Tabs/Templates/NewProjectDialog.axaml"
                       Link="Launcher/Tabs/Templates/%(Filename)%(Extension)" />
+        <Compile Include="../../apps/launcher/source/Tabs/Projects/ProjectsView.axaml.cs"
+                 Link="Launcher/Tabs/Projects/%(Filename)%(Extension)" />
+        <AvaloniaXaml Include="../../apps/launcher/source/Tabs/Projects/ProjectsView.axaml"
+                      Link="Launcher/Tabs/Projects/%(Filename)%(Extension)" />
+        <Compile Include="../../apps/launcher/source/Tabs/Library/LibraryView.axaml.cs"
+                 Link="Launcher/Tabs/Library/%(Filename)%(Extension)" />
+        <AvaloniaXaml Include="../../apps/launcher/source/Tabs/Library/LibraryView.axaml"
+                      Link="Launcher/Tabs/Library/%(Filename)%(Extension)" />
+        <Compile Include="../../apps/launcher/source/Tabs/Learn/LearnView.axaml.cs"
+                 Link="Launcher/Tabs/Learn/%(Filename)%(Extension)" />
+        <AvaloniaXaml Include="../../apps/launcher/source/Tabs/Learn/LearnView.axaml"
+                      Link="Launcher/Tabs/Learn/%(Filename)%(Extension)" />
+        <Compile Include="../../apps/launcher/source/Tabs/Settings/SettingsView.axaml.cs"
+                 Link="Launcher/Tabs/Settings/%(Filename)%(Extension)" />
+        <AvaloniaXaml Include="../../apps/launcher/source/Tabs/Settings/SettingsView.axaml"
+                      Link="Launcher/Tabs/Settings/%(Filename)%(Extension)" />
+        <AvaloniaXaml Include="../../apps/launcher/source/Shared/Resources/Theme.axaml"
+                      Link="Launcher/Shared/Resources/%(Filename)%(Extension)" />
+        <AvaloniaXaml Include="../../apps/launcher/source/Shared/Resources/Icons.axaml"
+                      Link="Launcher/Shared/Resources/%(Filename)%(Extension)" />
+        <AvaloniaXaml Include="../../apps/launcher/source/Shared/Styles/AppStyles.axaml"
+                      Link="Launcher/Shared/Styles/%(Filename)%(Extension)" />
     </ItemGroup>
 
     <!-- ShippedScriptsCompileTests finds the shipped scripts from the source tree this project lives in. -->
