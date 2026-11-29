@@ -384,7 +384,10 @@ void EditorApp::connectToServer()
   }
   while (std::chrono::steady_clock::now() < deadline);
 
-  Log::error(LogCategory::editor, "Could not connect to " + m_options.host + ":" + std::to_string(m_options.port) + ".");
+  m_connectionTracker.onConnectFailed();
+  Log::error(LogCategory::editor, std::string(editorConnectionLogMessage(m_connectionTracker.state())) + " Tried "
+                                    + m_options.host + ":" + std::to_string(m_options.port) + ".");
+  m_serverEditable = false;
 }
 
 EditorApp::~EditorApp()

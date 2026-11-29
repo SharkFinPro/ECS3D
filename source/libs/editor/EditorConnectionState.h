@@ -8,7 +8,8 @@ enum class EditorConnectionState
   connected,
   readOnlyServer,
   connectionLost,
-  editTokenRejected
+  editTokenRejected,
+  notConnected
 };
 
 [[nodiscard]] constexpr EditorConnectionState editorConnectionForEditStatus(const bool serverEditable) noexcept
@@ -43,6 +44,8 @@ enum class EditorConnectionState
       return "Disconnected from server";
     case EditorConnectionState::editTokenRejected:
       return "Edit token rejected (or the server refused the connection)";
+    case EditorConnectionState::notConnected:
+      return "Not connected to a server";
   }
 
   return nullptr;
@@ -60,6 +63,8 @@ enum class EditorConnectionState
       return "Read-only - disconnected from the server";
     case EditorConnectionState::editTokenRejected:
       return "Read-only - edit token rejected by the server";
+    case EditorConnectionState::notConnected:
+      return "Read-only - not connected to a server";
   }
 
   return nullptr;
@@ -72,6 +77,8 @@ enum class EditorConnectionState
     case EditorConnectionState::editTokenRejected:
       return "The server closed the connection before replying to the editor: the edit token was wrong or missing, or the "
              "server refused the editor. Check the --token value.";
+    case EditorConnectionState::notConnected:
+      return "Could not connect to the server. Check that it is running and that --host and --port are right.";
     default:
       return "Connection to the server was lost. Save your work and restart the editor.";
   }
@@ -87,6 +94,8 @@ public:
     m_receivedFromServer = false;
     m_state = EditorConnectionState::connected;
   }
+
+  void onConnectFailed() { m_state = EditorConnectionState::notConnected; }
 
   void onServerMessage() { m_receivedFromServer = true; }
 
@@ -110,7 +119,8 @@ public:
 
   [[nodiscard]] bool isLost() const noexcept
   {
-    return m_state == EditorConnectionState::connectionLost || m_state == EditorConnectionState::editTokenRejected;
+    return m_state == EditorConnectionState::connectionLost || m_state == EditorConnectionState::editTokenRejected
+           || m_state == EditorConnectionState::notConnected;
   }
 
 private:
