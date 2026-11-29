@@ -34,6 +34,12 @@ public:
     return false;
   }
 
+  // Whether place() with the same arguments would continue the current row.
+  [[nodiscard]] bool fits(const float width, const float gap) const noexcept
+  {
+    return m_rows > 0 && m_used + gap + width <= m_available;
+  }
+
   [[nodiscard]] int rows() const noexcept
   {
     return m_rows;

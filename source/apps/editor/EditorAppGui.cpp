@@ -326,6 +326,14 @@ void EditorApp::fitDockToViewport()
 
   m_dockSettleFrames = std::max(m_dockSettleFrames - 1, 0);
 
+  // The engine rebuilds the tree during the settle frames, and a rebuilt node has lost its flags.
+  if (frame.settling)
+  {
+    ++m_dockGeneration;
+  }
+
+  hideDockTabBars(tree);
+
   rescaleLayout(m_dockLayout.update(frame), tree);
 
   if (!frame.dragging)
@@ -387,7 +395,7 @@ void EditorApp::applyDockLocations() const
   gui->dockLeft("Objects");
 
   gui->dockRight("Inspector");
-  gui->dockRight("Scene Scripts");
+  gui->dockRight(sceneScriptsWindowName);
 
   gui->dockTop("Scene Status");
 
@@ -432,7 +440,7 @@ void EditorApp::applyDockPanelMinimumSizes() const
 
   gui->setDockedWindowMinimumSize("Objects", sideFloor(objectsBaseFloor));
   gui->setDockedWindowMinimumSize("Inspector", sideFloor(inspectorBaseFloor));
-  gui->setDockedWindowMinimumSize("Scene Scripts", sideFloor(sceneScriptsBaseFloor));
+  gui->setDockedWindowMinimumSize(sceneScriptsWindowName, sideFloor(sceneScriptsBaseFloor));
   gui->setDockedWindowMinimumSize("Assets", bottomFloor(assetsBaseFloor));
   gui->setDockedWindowMinimumSize("Project Errors", bottomFloor(projectErrorsBaseFloor));
   gui->setDockedWindowMinimumSize("Console", bottomFloor(consoleBaseFloor));
@@ -453,12 +461,12 @@ bool EditorApp::applyDockPercents() const
   const DefaultDockSizes sizes =
     defaultDockSizes(viewportSize.x, viewportSize.y, m_renderer->getWindow()->getContentScale());
 
-  // The default layout sizes Scene Status for one row of controls: title bar + padding + one control row
-  // fits it exactly at any font size or DPI, with no scrollbar. A narrow window wraps the controls onto more
-  // rows and displaySceneStatus raises the floor to fit them.
+  // The default layout sizes Scene Status for one row of controls: padding + one control row fits it exactly
+  // at any font size or DPI, with no scrollbar. A narrow window wraps the controls onto more rows and
+  // displaySceneStatus raises the floor to fit them. The toolbar has no tab bar, so no title bar height.
   constexpr int sceneStatusRows = 1;
-  const float topHeight = toolbarPanelHeight(sceneStatusRows, ImGui::GetFrameHeight(),
-                                             ImGui::GetStyle().WindowPadding.y, ImGui::GetFrameHeightWithSpacing());
+  const float topHeight = toolbarPanelHeight(sceneStatusRows, 0.0f, ImGui::GetStyle().WindowPadding.y,
+                                             ImGui::GetFrameHeightWithSpacing());
 
   const auto gui = m_renderer->getImGuiInstance();
 

@@ -31,7 +31,7 @@ cannot be put on a scene. If you do, the server logs one warning and leaves it u
    and change the base class to `SceneScript`. Then press Play, wait for "Reload successful." in the
    Console, and press Stop. A new script is only compiled while the scene runs, and a reload restarts
    scripts, so `onSceneLoaded` does not run on that first Play.
-2. Open Window, then Scene Scripts.
+2. Open Window, then Scene Scripts. The panel docks next to the Inspector under a tab labeled Scripts.
 3. Press Add Scene Script and pick the class. You can also drag a script asset onto the panel.
 4. Each script shows its exposed fields (`[ExposeToEditor]`, as for object scripts). Up and down arrows
    reorder the list and Remove deletes an entry.

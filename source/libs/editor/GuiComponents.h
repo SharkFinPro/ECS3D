@@ -1106,8 +1106,9 @@ namespace gc {
     constexpr float circleR = 24.0f;
     constexpr float gap = 13.0f;
     constexpr float subGap = 5.0f;
-    const ImVec2 ts = ImGui::CalcTextSize(text);
-    const ImVec2 ss = subtext ? ImGui::CalcTextSize(subtext) : ImVec2(0.0f, 0.0f);
+    const float wrapWidth = std::max(avail.x - 8.0f, 1.0f);
+    const ImVec2 ts = ImGui::CalcTextSize(text, nullptr, false, wrapWidth);
+    const ImVec2 ss = subtext ? ImGui::CalcTextSize(subtext, nullptr, false, wrapWidth) : ImVec2(0.0f, 0.0f);
     float blockH = circleR * 2.0f + gap + ts.y;
     if (subtext)
     {
@@ -1121,12 +1122,15 @@ namespace gc {
     dl->AddCircleFilled(cc, circleR, theme::u32(theme::head));
     drawSecIcon(dl, cc, circleR * 0.9f, icon, theme::u32(theme::t3));
 
+    ImFont* font = ImGui::GetFont();
+    const float fontSize = ImGui::GetFontSize();
+
     y += circleR * 2.0f + gap;
-    dl->AddText(ImVec2(cx - ts.x * 0.5f, y), theme::u32(theme::t2), text);
+    dl->AddText(font, fontSize, ImVec2(cx - ts.x * 0.5f, y), theme::u32(theme::t2), text, nullptr, wrapWidth);
     if (subtext)
     {
       y += ts.y + subGap;
-      dl->AddText(ImVec2(cx - ss.x * 0.5f, y), theme::u32(theme::t3), subtext);
+      dl->AddText(font, fontSize, ImVec2(cx - ss.x * 0.5f, y), theme::u32(theme::t3), subtext, nullptr, wrapWidth);
     }
   }
 }

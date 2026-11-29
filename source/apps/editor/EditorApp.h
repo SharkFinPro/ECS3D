@@ -210,6 +210,10 @@ private:
   std::unique_ptr<SettingsStore> m_settings;
   bool m_layoutRestored = false;
   DockLayoutState m_dockLayout;
+  TabBarHideGate m_sceneTabBarGate;
+  TabBarHideGate m_toolbarTabBarGate;
+  TabBarHideGate m_inspectorNodeGate;
+  std::uint32_t m_dockGeneration = 0;
   int m_dockSettleFrames = 0;
   std::array<float, 3> m_dockFloorKey{};
   float m_sceneStatusFloor = 0.0f;
@@ -636,10 +640,10 @@ private:
   void displayPlayControls();
 
   // The readout's width, so it can be placed before it is drawn.
-  [[nodiscard]] float sceneReadoutWidth() const;
+  [[nodiscard]] float sceneReadoutWidth(bool withSceneName) const;
 
   // continuesRow: whether it shares the previous group's row (after a gap) or starts its own.
-  void displaySceneReadout(float width, bool continuesRow, float gap) const;
+  void displaySceneReadout(float width, bool continuesRow, float gap, bool withSceneName) const;
 
   // The "View" combo: the editor's free-fly camera, or any Camera in the scene (a client's player camera
   // is labelled with its slot).
@@ -648,6 +652,9 @@ private:
   // The "Player" combo: picks which player slot this editor's input drives. A request, not a change - the
   // slot (and the camera) only move once the server's reply confirms it.
   void displayPlayerSelector();
+
+  // The "..." button and its popup, which holds the controls that do not earn a place on a short toolbar row.
+  void displaySceneStatusOverflow();
 
   // Move/Rotate/Scale mode buttons, disabled on a read-only server.
   void displayGizmoModeControls() const;
@@ -671,6 +678,10 @@ private:
   void updateDockMinimumSizesForViewport();
 
   void sizeSceneStatusNodes(const std::vector<ImGuiDockNode*>& nodes);
+
+  // The scene view and the Scene Status toolbar are single windows, so their tab bars only cost height; the
+  // corner triangle still brings one back and drags the window out.
+  void hideDockTabBars(const DockTreeSides& tree);
 
   void applyDockLocations() const;
   void applyDockMinimumSizes() const;

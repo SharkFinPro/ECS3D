@@ -18,7 +18,6 @@
 #include <vector>
 
 namespace {
-  constexpr const char* windowName = "Scene Scripts";
   constexpr const char* addPopupName = "##addSceneScript";
 }
 
@@ -126,7 +125,7 @@ void SceneScriptsPanel::displayGui()
     }
 
     bool stayOpen = true;
-    if (ImGui::Begin(windowName, &stayOpen))
+    if (ImGui::Begin(sceneScriptsWindowName, &stayOpen))
     {
       displayContents(scene.get());
     }

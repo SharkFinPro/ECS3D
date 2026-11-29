@@ -119,12 +119,12 @@ namespace {
   // Named `viewportGizmo` rather than `gizmo` so it doesn't shadow the `gizmo::` namespace below.
   void displayGizmoModeButtons(ViewportGizmo& viewportGizmo)
   {
-    constexpr float minimumModeButtonWidth = 60.0f;
+    constexpr float minimumModeButtonWidth = 52.0f;
+    constexpr float modeButtonPaddingX = 8.0f;
 
     const float widestLabel = std::max({ ImGui::CalcTextSize("Move").x, ImGui::CalcTextSize("Rotate").x,
                                          ImGui::CalcTextSize("Scale").x });
-    const float modeButtonWidth = uniformLabelButtonWidth(widestLabel, ImGui::GetStyle().FramePadding.x,
-                                                          minimumModeButtonWidth);
+    const float modeButtonWidth = uniformLabelButtonWidth(widestLabel, modeButtonPaddingX, minimumModeButtonWidth);
 
     const auto modeButton = [&](const char* label, const gizmo::Mode mode) {
       const bool active = viewportGizmo.mode() == mode;
@@ -194,6 +194,8 @@ void EditorApp::displaySceneStatus()
     return;
   }
 
+  expirePlayerSlotRequest();
+
   ToolbarFlow flow(ImGui::GetContentRegionAvail().x);
 
   // A group's width is measured as drawn and used for the next frame's placement.
@@ -219,15 +221,18 @@ void EditorApp::displaySceneStatus()
 
   drawGroup(groupGap, [&] { displayPlayControls(); });
   drawGroup(groupGap, [&] { displayCameraSelector(); });
-  drawGroup(groupGap, [&] { displayPlayerSelector(); });
   drawGroup(groupGap, [&] { displayGizmoModeControls(); });
   drawGroup(optionsGap, [&] { displayGizmoOptions(); });
+  drawGroup(groupGap, [&] { displaySceneStatusOverflow(); });
 
   assert(groupIndex == sceneStatusGroupCount);
 
-  const float readoutWidth = sceneReadoutWidth();
+  // The scene name is the first thing to go when the row is short of room; the status stays.
+  const float fullReadoutWidth = sceneReadoutWidth(true);
+  const bool showSceneName = flow.fits(fullReadoutWidth, groupGap);
+  const float readoutWidth = showSceneName ? fullReadoutWidth : sceneReadoutWidth(false);
   const bool readoutContinuesRow = flow.place(readoutWidth, groupGap);
-  displaySceneReadout(readoutWidth, readoutContinuesRow, groupGap);
+  displaySceneReadout(readoutWidth, readoutContinuesRow, groupGap, showSceneName);
 
   updateSceneStatusMinimumSize(flow.rows());
 
@@ -236,14 +241,10 @@ void EditorApp::displaySceneStatus()
 
 void EditorApp::updateSceneStatusMinimumSize(const int rows)
 {
-  float height = sceneStatusBaseMinimumHeight;
-  if (rows > 1)
-  {
-    const float contentScale = m_renderer->getWindow()->getContentScale();
-    const float panelHeight = toolbarPanelHeight(rows, ImGui::GetFrameHeight(), ImGui::GetStyle().WindowPadding.y,
-                                                 ImGui::GetFrameHeightWithSpacing());
-    height = std::max(height, panelHeight / contentScale);
-  }
+  const float contentScale = m_renderer->getWindow()->getContentScale();
+  const float panelHeight = toolbarPanelHeight(rows, 0.0f, ImGui::GetStyle().WindowPadding.y,
+                                               ImGui::GetFrameHeightWithSpacing());
+  const float height = std::max(sceneStatusBaseMinimumHeight, panelHeight / contentScale);
 
   m_sceneStatusFloor = height;
   m_renderer->getImGuiInstance()->setDockedWindowMinimumSize("Scene Status", { 0.0f, height });
@@ -300,12 +301,12 @@ namespace {
   constexpr float readoutDotToLabel = 18.0f;  // dot block start -> label text
 }
 
-float EditorApp::sceneReadoutWidth() const
+float EditorApp::sceneReadoutWidth(const bool withSceneName) const
 {
   const auto scene = m_sceneManager->getCurrentScene();
 
   float width = readoutDividerGap + readoutDotToLabel + ImGui::CalcTextSize(sceneStatusLabel(m_sceneStatus)).x;
-  if (scene)
+  if (scene && withSceneName)
   {
     width += ImGui::CalcTextSize(scene->getName().c_str()).x + readoutNameGap;
   }
@@ -313,7 +314,8 @@ float EditorApp::sceneReadoutWidth() const
   return width;
 }
 
-void EditorApp::displaySceneReadout(const float width, const bool continuesRow, const float gap) const
+void EditorApp::displaySceneReadout(const float width, const bool continuesRow, const float gap,
+                                    const bool withSceneName) const
 {
   // Status readout (divider + dot/label + scene name), right-aligned to the panel edge so the play
   // buttons stay put on the left regardless of the readout's width.
@@ -335,7 +337,7 @@ void EditorApp::displaySceneReadout(const float width, const bool continuesRow, 
   ImGui::SetCursorPosX(std::max(minimumX, ImGui::GetContentRegionMax().x - width));
 
   // Current scene name (muted) first, mirroring the mockup's toolbar.
-  if (scene)
+  if (scene && withSceneName)
   {
     ImGui::AlignTextToFramePadding();
     ImGui::TextColored(theme::t3, "%s", scene->getName().c_str());
@@ -357,6 +359,11 @@ void EditorApp::displaySceneReadout(const float width, const bool continuesRow, 
     ImGui::SetCursorScreenPos(ImVec2(p.x + dotToLabel, p.y));
     ImGui::AlignTextToFramePadding();
     ImGui::TextColored(theme::t2, "%s", label);
+
+    if (scene && !withSceneName)
+    {
+      ImGui::SetItemTooltip("%s", scene->getName().c_str());
+    }
   }
 }
 
@@ -374,7 +381,9 @@ void EditorApp::displayCameraSelector()
   ImGui::TextColored(theme::t2, "%s", "View");
   ImGui::SameLine();
 
-  ImGui::SetNextItemWidth(160.0f);
+  const ImGuiStyle& style = ImGui::GetStyle();
+  ImGui::SetNextItemWidth(ImGui::CalcTextSize(freeFlyLabel).x + style.FramePadding.x * 2.0f +
+                          ImGui::GetFrameHeight());
   if (ImGui::BeginCombo("##ViewCamera", preview.c_str()))
   {
     if (ImGui::Selectable(freeFlyLabel, !m_viewCameraObject))
@@ -388,10 +397,27 @@ void EditorApp::displayCameraSelector()
   }
 }
 
+void EditorApp::displaySceneStatusOverflow()
+{
+  constexpr auto popupId = "##sceneStatusMore";
+
+  if (ImGui::Button("...##sceneStatusMoreButton"))
+  {
+    ImGui::OpenPopup(popupId);
+  }
+
+  ImGui::SetItemTooltip("More: player");
+
+  if (ImGui::BeginPopup(popupId))
+  {
+    displayPlayerSelector();
+
+    ImGui::EndPopup();
+  }
+}
+
 void EditorApp::displayPlayerSelector()
 {
-  expirePlayerSlotRequest();
-
   const auto scene = m_sceneManager->getCurrentScene();
   const auto objectManager = scene ? scene->getObjectManager().get() : nullptr;
   const auto slots = playerSelectorSlots(objectManager, m_playerSlot);

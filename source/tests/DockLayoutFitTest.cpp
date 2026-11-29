@@ -461,3 +461,40 @@ TEST(DockLayoutFitTest, NodeWithoutASizeDoesNotCountAsUntracked)
 
   EXPECT_FALSE(proportions.tracks(nodes));
 }
+
+TEST(DockLayoutFitTest, ATabBarIsHiddenOncePerNode)
+{
+  TabBarHideGate gate;
+
+  EXPECT_TRUE(gate.shouldHide(100, 1));
+  EXPECT_FALSE(gate.shouldHide(100, 1));
+  EXPECT_FALSE(gate.shouldHide(100, 1));
+}
+
+TEST(DockLayoutFitTest, ARebuiltTreeHidesTheSameNodeIdAgain)
+{
+  TabBarHideGate gate;
+
+  EXPECT_TRUE(gate.shouldHide(100, 1));
+  EXPECT_FALSE(gate.shouldHide(100, 1));
+
+  EXPECT_TRUE(gate.shouldHide(100, 2));
+  EXPECT_FALSE(gate.shouldHide(100, 2));
+}
+
+TEST(DockLayoutFitTest, ANodeWithAnotherIdIsHiddenToo)
+{
+  TabBarHideGate gate;
+
+  EXPECT_TRUE(gate.shouldHide(100, 1));
+  EXPECT_TRUE(gate.shouldHide(200, 1));
+  EXPECT_FALSE(gate.shouldHide(200, 1));
+}
+
+TEST(DockLayoutFitTest, NoNodeLeavesTheTabBarAlone)
+{
+  TabBarHideGate gate;
+
+  EXPECT_FALSE(gate.shouldHide(0, 1));
+  EXPECT_TRUE(gate.shouldHide(100, 1));
+}

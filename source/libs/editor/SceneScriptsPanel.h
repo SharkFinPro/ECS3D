@@ -16,6 +16,10 @@ class GpuAssetCache;
 class SceneAsset;
 class SceneManager;
 
+// The window's ImGui name: the tab shows "Scripts" while the id stays "Scene Scripts", so docking, minimum sizes
+// and the layout find it by the part after the ###. Every caller that names the window uses this constant.
+inline constexpr const char* sceneScriptsWindowName = "Scripts###Scene Scripts";
+
 // The editor's "Scene Scripts" window: the current scene's ordered script list, with add, remove, reorder
 // and exposed-field editing. It sends the scene-script sceneEdit ops through the scene-edit callback and
 // leaves applying them to the rebroadcast snapshot, like every other structural edit.

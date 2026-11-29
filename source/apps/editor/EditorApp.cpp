@@ -707,6 +707,38 @@ void EditorApp::setupKeybinds()
   // bindable and shown in Settings, but a no-op until a later feature gives it behavior.
 }
 
+namespace
+{
+// The engine begins the scene view window inside render() with the global style, so zeroing the padding for that
+// call lets the scene image fill its dock node. The editor's own panels begin before render() and keep theirs.
+class ScopedZeroWindowPadding
+{
+public:
+  ScopedZeroWindowPadding()
+    : m_saved(ImGui::GetStyle().WindowPadding)
+  {
+    ImGui::GetStyle().WindowPadding = ImVec2{0.0f, 0.0f};
+  }
+
+  // A content scale change inside render() rebuilds the whole style; its padding is the current one, not ours.
+  ~ScopedZeroWindowPadding()
+  {
+    ImVec2& padding = ImGui::GetStyle().WindowPadding;
+
+    if (padding.x == 0.0f && padding.y == 0.0f)
+    {
+      padding = m_saved;
+    }
+  }
+
+  ScopedZeroWindowPadding(const ScopedZeroWindowPadding&) = delete;
+  ScopedZeroWindowPadding& operator=(const ScopedZeroWindowPadding&) = delete;
+
+private:
+  ImVec2 m_saved;
+};
+}
+
 void EditorApp::variableUpdate()
 {
   const auto scene = m_sceneManager->getCurrentScene();
@@ -736,6 +768,8 @@ void EditorApp::variableUpdate()
 
   {
     ECS3D_PROFILE_SCOPE("Renderer");
+
+    const ScopedZeroWindowPadding sceneWithoutPadding;
 
     m_renderer->render();
   }
