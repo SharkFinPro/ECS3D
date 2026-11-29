@@ -4,6 +4,7 @@
 #include <RingBufferSink.h>
 #include <SharedAssetLoads.h>
 
+#include <algorithm>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -183,4 +184,60 @@ TEST_F(SharedAssetLoadsTest, KeyedSuccessIsCachedPerKey)
   const auto b = m_loads.get("k2", "label", load);
   EXPECT_NE(a, b);
   EXPECT_EQ(calls, 2);
+}
+
+TEST_F(SharedAssetLoadsTest, FailuresListThrowingAndNullLoadersWithLabelAndReason)
+{
+  const auto throwing = []() -> std::shared_ptr<int> { throw std::runtime_error("Assimp Error: bad header"); };
+  const auto empty = [] { return std::shared_ptr<int>(); };
+  const auto good = [] { return std::make_shared<int>(1); };
+
+  static_cast<void>(m_loads.get("k-throw", "assets/models/a.glb", throwing));
+  static_cast<void>(m_loads.get("k-null", "assets/models/b.glb", empty));
+  static_cast<void>(m_loads.get("k-good", "assets/models/c.glb", good));
+
+  auto failures = m_loads.failures();
+  ASSERT_EQ(failures.size(), 2u);
+  std::ranges::sort(failures, [](const auto& a, const auto& b) { return a.key < b.key; });
+  EXPECT_EQ(failures[0].key, "k-null");
+  EXPECT_EQ(failures[0].label, "assets/models/b.glb");
+  EXPECT_FALSE(failures[0].reason.empty());
+  EXPECT_EQ(failures[1].key, "k-throw");
+  EXPECT_EQ(failures[1].label, "assets/models/a.glb");
+  EXPECT_EQ(failures[1].reason, "Assimp Error: bad header");
+}
+
+TEST_F(SharedAssetLoadsTest, FailureIsReportedOnceHoweverOftenGetIsCalled)
+{
+  int badCalls = 0;
+  const auto bad = [&badCalls]() -> std::shared_ptr<int> {
+    ++badCalls;
+    throw std::runtime_error("nope");
+  };
+
+  for (int i = 0; i < 3; ++i)
+  {
+    static_cast<void>(m_loads.get("bad.glb", bad));
+  }
+  static_cast<void>(m_loads.get("other.glb", bad));
+  static_cast<void>(m_loads.get("bad.glb", bad));
+
+  EXPECT_EQ(badCalls, 2);
+  EXPECT_EQ(m_loads.failures().size(), 2u);
+}
+
+TEST_F(SharedAssetLoadsTest, DrainRemovesFailuresAndALaterSuccessLeavesNone)
+{
+  const auto bad = []() -> std::shared_ptr<int> { throw std::runtime_error("nope"); };
+  const auto good = [] { return std::make_shared<int>(2); };
+
+  static_cast<void>(m_loads.get("a.glb", bad));
+  static_cast<void>(m_loads.get("b.glb", bad));
+  ASSERT_EQ(m_loads.failures().size(), 2u);
+
+  m_loads.drain([](std::shared_ptr<int>) {});
+  EXPECT_TRUE(m_loads.failures().empty());
+
+  EXPECT_NE(m_loads.get("a.glb", good), nullptr);
+  EXPECT_TRUE(m_loads.failures().empty());
 }

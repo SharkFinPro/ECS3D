@@ -124,6 +124,7 @@ add_executable(${PROJECT_NAME}
   ColliderBindingsTest.cpp
   WorldBindingsTest.cpp
   ModelImportCheckTest.cpp
+  ProjectErrorListTest.cpp
   ModelRendererBindingsTest.cpp
   TransformRigidBodyBindingsTest.cpp
   LightRendererTest.cpp
@@ -386,6 +387,7 @@ add_executable(${PROJECT_NAME}
   WireTruncation.h
   WireTruncationFixtures.h
   MessageQueueTest.cpp
+  FailedAssetListTest.cpp
   MissingAssetFallbackTest.cpp
   RenderComponentsTest.cpp
   LiveObjectTrackerTest.cpp

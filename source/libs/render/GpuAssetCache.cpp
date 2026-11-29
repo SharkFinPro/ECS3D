@@ -16,6 +16,7 @@
 #include <VulkanEngine/components/renderingManager/RenderingManager.h>
 #include <VulkanEngine/components/renderingManager/renderer3D/MousePicker.h>
 #include <VulkanEngine/components/renderingManager/renderer3D/Renderer3D.h>
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <exception>
@@ -90,6 +91,18 @@ std::shared_ptr<vke::Texture2D> GpuAssetCache::getTexture(const uuids::uuid& uui
   return m_textures.get(uuids::to_string(uuid), record->path + " (" + uuids::to_string(uuid) + ")", [this, &record] {
     return m_renderer->getAssetManager()->loadTexture(resolveRecordPath(record->path).c_str());
   });
+}
+
+std::vector<FailedAsset> GpuAssetCache::failedAssets() const
+{
+  const auto lookup = [this](const uuids::uuid& uuid) { return m_assetRegistry->getByUUID(uuid); };
+
+  auto result = failedAssetList::collect(m_models.failures(), lookup);
+  const auto textures = failedAssetList::collect(m_textures.failures(), lookup);
+  result.insert(result.end(), textures.begin(), textures.end());
+  failedAssetList::sortByPath(result);
+
+  return result;
 }
 
 GpuAssetCache::GpuRenderAssets GpuAssetCache::resolveRenderAssets(const uuids::uuid& modelUUID,

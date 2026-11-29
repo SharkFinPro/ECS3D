@@ -78,6 +78,7 @@ add_library(${PROJECT_NAME}
   AssetNaming.h
   AssetCreateFlow.h
   ModelImportCheck.h
+  ProjectErrorList.h
   KeybindDispatcher.cpp
   KeybindDispatcher.h
   KeybindCaptureFrame.h

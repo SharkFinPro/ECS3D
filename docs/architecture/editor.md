@@ -344,3 +344,11 @@ refuses the editor for another reason reads as a rejection too, which the wordin
 
 On a loss the loop applies the messages still queued before it classifies, so a server that answered and then died
 reads as lost. After a loss the tracker ignores a later `editStatus`, and the editor stays read-only.
+
+## Project Errors
+
+The Project Errors panel (`EditorApp::displayMessageLog`) lists two things through the headless `ProjectErrorList.h`:
+the models and textures that failed to load, derived each frame from `GpuAssetCache::failedAssets()`, then the logged
+messages in `m_errorMessages`. Clear dismisses the logged messages only. A failing asset stays listed until its
+record is removed or the project is reopened, which retries the file. "No problems detected" shows only when both
+lists are empty.
