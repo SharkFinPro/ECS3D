@@ -946,6 +946,26 @@ TEST_F(SettingsStoreTest, AWriteThatCannotMoveIntoPlaceLogsAnErrorAndStaysPendin
   EXPECT_EQ(countTemporaryFiles(), 0);
 }
 
+TEST_F(SettingsStoreTest, ASettingsPathThatIsADirectoryNeverThrowsOutOfAWrite)
+{
+  std::filesystem::create_directories(m_file / "inner");
+
+  const auto sink = addRingBuffer();
+  {
+    SettingsStore store(m_file);
+    store.set("count", 1);
+
+    EXPECT_NO_THROW(store.flush());
+    EXPECT_TRUE(store.hasPendingWrite());
+    EXPECT_FALSE(std::filesystem::exists(m_file.string() + ".bad"));
+    EXPECT_FALSE(logged(*sink, LogLevel::warn, "Could not read settings file"));
+  }
+
+  // Positive control: the failure was the move onto the directory, which is reported as an error.
+  EXPECT_TRUE(logged(*sink, LogLevel::error, "into place"));
+  EXPECT_TRUE(std::filesystem::is_directory(m_file));
+}
+
 TEST_F(SettingsStoreTest, ASettingsPathThatIsADirectoryLoadsAsDefaults)
 {
   std::filesystem::create_directories(m_file);

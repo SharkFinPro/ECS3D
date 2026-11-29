@@ -83,6 +83,12 @@ void SettingsStore::load()
     setAside();
     return;
   }
+  catch (const std::exception& e)
+  {
+    Log::warn(LogCategory::editor, "Could not read settings file '" + m_file.string() + "': " + e.what()
+      + "; using defaults.");
+    return;
+  }
 
   if (!parsed.is_object())
   {
@@ -155,6 +161,12 @@ void SettingsStore::scheduleWrite()
 // An unreadable file is moved aside like load() does, so content from a newer build is never lost silently.
 void SettingsStore::mergeFromDisk()
 {
+  std::error_code error;
+  if (!std::filesystem::is_regular_file(m_file, error) || error)
+  {
+    return;
+  }
+
   std::ifstream in(m_file);
   if (!in)
   {
@@ -172,6 +184,11 @@ void SettingsStore::mergeFromDisk()
       + e.what() + "); replacing it with this process's values.");
     in.close();
     setAside();
+    return;
+  }
+  catch (const std::exception& e)
+  {
+    Log::warn(LogCategory::editor, "Could not read settings file '" + m_file.string() + "' to merge: " + e.what());
     return;
   }
 
