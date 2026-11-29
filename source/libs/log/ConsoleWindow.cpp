@@ -25,6 +25,8 @@ bool openConsoleWindow()
     return false;
   }
 
+  SetConsoleOutputCP(CP_UTF8);
+
   FILE* f = nullptr;
   if (freopen_s(&f, "CONOUT$", "w", stdout) != 0 || freopen_s(&f, "CONOUT$", "w", stderr) != 0)
   {

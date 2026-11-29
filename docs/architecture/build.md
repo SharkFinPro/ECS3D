@@ -51,7 +51,8 @@ Windows converts a narrow `char** argv` with the system ANSI code page, which tu
 `ecs3d_add_utf8_manifest()` (`source/apps/Utf8Manifest.cmake`) adds it: MSVC's linker merges the `.manifest` source into
 the manifest it generates, so the result is one manifest; other Windows toolchains embed it as a resource. With it, argv,
 `std::filesystem::path(std::string)`, `path::string()` and the CRT's narrow file APIs carry UTF-8 as on Linux and
-macOS, and the apps stay on `main`. Code that widens a narrow string for a Windows API (`ServerProcess`,
+macOS, and the apps stay on `main`. Windows 10 1903 is the floor for non-Latin paths: older Windows ignores
+`activeCodePage`, and `ServerProcess` widens its arguments with `CP_UTF8`, so the paths would be misread. Code that widens a narrow string for a Windows API (`ServerProcess`,
 `ManagedHost`) uses `CP_UTF8` explicitly. `NonLatinProjectPathTest` checks the code page and loads a project from
 Cyrillic and CJK folders.
 

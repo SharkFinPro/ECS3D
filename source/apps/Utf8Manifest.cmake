@@ -7,7 +7,7 @@ function(ecs3d_add_utf8_manifest TARGET)
     return()
   endif()
 
-  set(_ecs3d_manifest "${CMAKE_SOURCE_DIR}/source/apps/Utf8.manifest")
+  set(_ecs3d_manifest "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/Utf8.manifest")
 
   if(MSVC)
     target_sources(${TARGET} PRIVATE "${_ecs3d_manifest}")
