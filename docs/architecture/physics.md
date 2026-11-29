@@ -53,7 +53,10 @@ An island is the bodies linked by dynamic-vs-dynamic hits or by one body's hiera
 nothing. A trigger pair is recorded for events and gets no response. Each island's pairs are ordered by the lower
 of their two bounding-box minY values (the bounds stretched by the tick's sweep), lowest first, so the solver's passes run up and down a stack and the order
 does not depend on where along x a body sits. With OpenMP the narrow phase runs per sweep edge and the solve per
-island, each island on one thread, so results match a serial pass.
+island, each island on one thread, so results match a serial pass. A terrain edge is the exception: it usually has the
+lowest min x and its sweep reaches every body, so one iteration would test them all serially. Its pairs are tested in a
+parallel loop of their own, run after the per-edge loop rather than nested in it, each writing its own slot so the hits
+stay in ascending edge order.
 
 For each pair of an island `CollisionSystem::solveIsland` asks `collisions::findContact` for the contact, the way
 the sweep saw the pair: from the overlap witness for a pair that overlaps, and with the approach sweeps, in the
@@ -388,9 +391,13 @@ crest at a cell corner drifts about 0.5 units in 60 s, because the one-sided tri
 normal about 0.95 degrees; the same stack at a mid-cell crest holds, and that is an enabled test. The trough and flank
 stacks and the balanced wide box on a ridge also fail when moved 0.37 voxel off the lattice (drifts of 0.03 to 0.05
 units, and the ridge box sinks 0.2 units into the analytic ridge). The lattice-aligned flank stack holds on MSVC Release
-but drifts 0.026 units in the macOS clang Debug build, so it is disabled too. The collision pass for the 200 resting
-boxes measured about 1.9 times the box floor's (Release, MSVC, simulation library optimized and test sources not),
-against a target of 1.25. The cost test runs only in Release builds.
+but drifts 0.026 units in the macOS clang Debug build, so it is disabled too.
+The collision pass for the 200 resting boxes
+measures about 1.2 times the box floor's with the boxes awake (target 1.25; Release, MSVC, simulation library
+optimized and test sources not). Terrain pairs run in their own parallel loop
+because one iteration of the per-edge loop would otherwise test every body serially. The boxes are woken before each
+timed tick, since a sleeping pile is not tested, and the test checks that almost none are asleep after a tick.
+The cost test runs only in Release builds.
 
 ## Convex mesh collider
 

@@ -301,17 +301,25 @@ namespace {
   struct Timing {
     double collisions = 0.0;
     double whole = 0.0;
+    int asleepAfterTick = 0;
   };
 
-  // Milliseconds per tick spent in the collision pass and in the whole step.
-  Timing timeTicks(World& world)
+  // Milliseconds per tick spent in the collision pass and in the whole step. A resting pile falls asleep and then costs
+  // almost nothing, so every box is woken before each tick (outside the timers) to measure the awake pass.
+  Timing timeTicks(World& world, const std::vector<Body>& boxes)
   {
     using Clock = std::chrono::steady_clock;
     std::chrono::duration<double, std::milli> collisions{ 0 };
     std::chrono::duration<double, std::milli> whole{ 0 };
+    int asleep = 0;
 
     for (int i = 0; i < timedTicks; ++i)
     {
+      for (const auto& box : boxes)
+      {
+        box.body->wake();
+      }
+
       const auto start = Clock::now();
       PhysicsSystem::fixedUpdate(*world.scene.objectManager, tick);
       const auto middle = Clock::now();
@@ -319,9 +327,14 @@ namespace {
       const auto end = Clock::now();
       collisions += end - middle;
       whole += end - start;
+
+      for (const auto& box : boxes)
+      {
+        asleep += box.body->isAsleep() ? 1 : 0;
+      }
     }
 
-    return { collisions.count() / timedTicks, whole.count() / timedTicks };
+    return { collisions.count() / timedTicks, whole.count() / timedTicks, asleep };
   }
 }
 
@@ -331,20 +344,23 @@ namespace {
     std::vector<double> floorTimes;
     std::vector<double> terrainWhole;
     std::vector<double> floorWhole;
+    int asleepAfterTick = 0;
   };
 
   // Times the two piles one after the other, so a slow moment on the machine hits both.
-  Costs timeBoth(World& onTerrain, World& onFloor)
+  Costs timeBoth(World& onTerrain, const std::vector<Body>& terrainBoxes, World& onFloor,
+                 const std::vector<Body>& floorBoxes)
   {
     Costs costs;
     for (int i = 0; i < repetitions; ++i)
     {
-      const Timing a = timeTicks(onTerrain);
-      const Timing b = timeTicks(onFloor);
+      const Timing a = timeTicks(onTerrain, terrainBoxes);
+      const Timing b = timeTicks(onFloor, floorBoxes);
       costs.terrainTimes.push_back(a.collisions);
       costs.floorTimes.push_back(b.collisions);
       costs.terrainWhole.push_back(a.whole);
       costs.floorWhole.push_back(b.whole);
+      costs.asleepAfterTick += a.asleepAfterTick + b.asleepAfterTick;
     }
 
     return costs;
@@ -371,9 +387,9 @@ namespace {
 
   void printCosts(const Costs& costs, const double ratio, const double wholeRatio)
   {
-    std::cout << "[gate] cost of 200 resting boxes per tick: terrain " << best(costs.terrainTimes) << " ms, box floor "
-              << best(costs.floorTimes) << " ms, collision ratio " << ratio << " (whole step " << wholeRatio
-              << ", target 1.25)\n";
+    std::cout << "[gate] cost of 200 awake resting boxes per tick: terrain " << best(costs.terrainTimes)
+              << " ms, box floor " << best(costs.floorTimes) << " ms, collision ratio " << ratio << " (whole step "
+              << wholeRatio << ", target 1.25)\n";
     for (int i = 0; i < repetitions; ++i)
     {
       std::cout << "[gate]   run " << i << ": terrain " << costs.terrainTimes[static_cast<size_t>(i)] << " ms, floor "
@@ -383,7 +399,8 @@ namespace {
 }
 
 // Release builds compile only this suite's own sources without optimization (source/tests/CMakeLists.txt); the simulation
-// library that does the timed work stays optimized.
+// library that does the timed work stays optimized. The boxes are kept awake while timed: asleep they are not tested,
+// and the ratio would measure nothing.
 TEST(TerrainResting, TheCostOfTwoHundredRestingBoxesIsMeasuredAgainstABoxFloor)
 {
 #ifndef NDEBUG
@@ -404,9 +421,12 @@ TEST(TerrainResting, TheCostOfTwoHundredRestingBoxesIsMeasuredAgainstABoxFloor)
   {
     ASSERT_NEAR(terrainBoxes[i].position().y, 1.0f, 3.0f * penetrationSlop);
     ASSERT_NEAR(floorBoxes[i].position().y, 1.0f, 3.0f * penetrationSlop);
+    // Positive control for waking them below: left alone these piles are asleep by now.
+    ASSERT_TRUE(terrainBoxes[i].body->isAsleep());
+    ASSERT_TRUE(floorBoxes[i].body->isAsleep());
   }
 
-  const Costs costs = timeBoth(onTerrain, onFloor);
+  const Costs costs = timeBoth(onTerrain, terrainBoxes, onFloor, floorBoxes);
   const double ratio = best(costs.terrainTimes) / best(costs.floorTimes);
   const double paired = medianPairedRatio(costs);
   printCosts(costs, ratio, best(costs.terrainWhole) / best(costs.floorWhole));
@@ -421,6 +441,10 @@ TEST(TerrainResting, TheCostOfTwoHundredRestingBoxesIsMeasuredAgainstABoxFloor)
   EXPECT_LT(paired, 4.0);
 
   // Positive control: both piles really were being solved, not skipped.
+  // A box that settles at the end of a tick is woken before the next one, so only a few may be asleep after a tick;
+  // a pile left asleep would put nearly every box here.
+  const int boxTicks = 2 * repetitions * timedTicks * pileColumns * pileRows;
+  EXPECT_LT(costs.asleepAfterTick * 10, boxTicks);
   EXPECT_GT(best(costs.terrainTimes), 0.0);
   EXPECT_GT(best(costs.floorTimes), 0.0);
 }

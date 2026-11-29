@@ -213,7 +213,20 @@ void CollisionSystem::checkCollisions(const float dt)
 #pragma omp parallel for default(none) shared(forwardHits) schedule(dynamic, 8) num_threads(6)
     for (int i = 0; i < m_collisionEdges.size(); ++i)
     {
-      findCollisions(i, forwardHits[i]);
+      if (!isTerrain(*m_collisionEdges[i].collider))
+      {
+        findCollisions(i, forwardHits[i]);
+      }
+    }
+
+    // A terrain usually has the lowest min x, so its sweep reaches every body: left in the loop above, one thread
+    // would test them all in turn. Each gets a parallel loop over its own pairs instead.
+    for (int i = 0; i < m_collisionEdges.size(); ++i)
+    {
+      if (isTerrain(*m_collisionEdges[i].collider))
+      {
+        findTerrainCollisions(i, forwardHits[i]);
+      }
     }
 
     wakeTouchedSleepers(dt);
@@ -832,10 +845,11 @@ void CollisionSystem::sleepRestingIslands(const std::vector<std::vector<PairRef>
   }
 }
 
-void CollisionSystem::findCollisions(const size_t index, std::vector<SweepHit>& hits) const
+template <typename Visit>
+void CollisionSystem::forEachCandidate(const size_t index, Visit&& visit) const
 {
-  // The bounds copied into m_sweepBoxes serially, before this parallel loop: reading them never touches a
-  // collider, and nothing moves a transform until the response pass after the loop.
+  // The bounds copied into m_sweepBoxes serially, before the parallel loops: reading them never touches a
+  // collider, and nothing moves a transform until the response pass after them.
   const auto& self = m_sweepBoxes[index];
   const auto& bbox = self.bounds;
 
@@ -876,17 +890,65 @@ void CollisionSystem::findCollisions(const size_t index, std::vector<SweepHit>& 
     }
 
     // Nothing in a pair of sleepers, or of a sleeper and static geometry, has moved since it fell asleep.
-    if (!self.awake && !box.awake)
+    visit(j, !self.awake && !box.awake);
+  }
+}
+
+void CollisionSystem::findCollisions(const size_t index, std::vector<SweepHit>& hits) const
+{
+  forEachCandidate(index, [this, index, &hits](const size_t j, const bool sleeping)
+  {
+    if (sleeping)
     {
       SweepHit hit{ j, false, false, std::nullopt, std::nullopt };
       hit.sleeping = true;
       hits.push_back(std::move(hit));
-      continue;
     }
-
-    if (auto hit = testPair(index, j))
+    else if (auto hit = testPair(index, j))
     {
       hits.push_back(std::move(*hit));
+    }
+  });
+}
+
+void CollisionSystem::findTerrainCollisions(const size_t index, std::vector<SweepHit>& hits) const
+{
+  struct Candidate {
+    size_t other;
+    bool sleeping;
+  };
+
+  std::vector<Candidate> candidates;
+  forEachCandidate(index, [&candidates](const size_t j, const bool sleeping)
+  {
+    candidates.push_back({ j, sleeping });
+  });
+
+  // Each iteration writes only its own slot, and the slots are gathered in candidate order, so the hits come out as
+  // findCollisions would append them.
+  std::vector<std::optional<SweepHit>> slots(candidates.size());
+
+#pragma omp parallel for default(none) shared(slots, candidates, index) schedule(dynamic, 4) num_threads(6)
+  for (int k = 0; k < static_cast<int>(candidates.size()); ++k)
+  {
+    const auto [other, sleeping] = candidates[static_cast<size_t>(k)];
+    auto& slot = slots[static_cast<size_t>(k)];
+    if (sleeping)
+    {
+      slot = SweepHit{ other, false, false, std::nullopt, std::nullopt };
+      slot->sleeping = true;
+    }
+    else
+    {
+      slot = testPair(index, other);
+    }
+  }
+
+  for (auto& slot : slots)
+  {
+    if (slot)
+    {
+      hits.push_back(std::move(*slot));
     }
   }
 }
