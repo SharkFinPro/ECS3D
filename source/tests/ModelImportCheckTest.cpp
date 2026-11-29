@@ -15,14 +15,17 @@ namespace {
   protected:
     void SetUp() override
     {
-      m_dir = std::filesystem::temp_directory_path() / "ecs3d_model_import_check";
-      std::filesystem::remove_all(m_dir);
+      const auto* info = testing::UnitTest::GetInstance()->current_test_info();
+      m_dir = std::filesystem::temp_directory_path() / (std::string("ecs3d_model_import_check_") + info->name());
+      std::error_code ec;
+      std::filesystem::remove_all(m_dir, ec);
       std::filesystem::create_directories(m_dir);
     }
 
     void TearDown() override
     {
-      std::filesystem::remove_all(m_dir);
+      std::error_code ec;
+      std::filesystem::remove_all(m_dir, ec);
     }
 
     [[nodiscard]] std::filesystem::path write(const std::string& name, const std::string& contents) const
