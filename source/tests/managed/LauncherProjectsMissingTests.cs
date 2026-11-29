@@ -287,7 +287,7 @@ public class LauncherProjectsMissingTests
     Assert.Equal(["/new/proj", Alpha], Stored().Select(node => (string)node["path"]!).ToArray());
     var launch = Assert.Single(_runner.Launches);
     Assert.EndsWith("ECS3DEditor", launch.FileName);
-    Assert.Equal(new[] { "--project", "/new/proj" }, ShellFixtures.WithoutLog(launch.Arguments));
+    Assert.Equal(new[] { "--project", "/new/proj" }, launch.Arguments);
     Assert.False(model.HasToast);
   }
 
@@ -301,7 +301,7 @@ public class LauncherProjectsMissingTests
     model.OpenExistingCommand.Execute(null);
 
     Assert.Equal("/new/old/game.json", (string)Assert.Single(Stored())["path"]!);
-    Assert.Equal(new[] { "--project", "/new/old/game.json" }, ShellFixtures.WithoutLog(Assert.Single(_runner.Launches).Arguments));
+    Assert.Equal(new[] { "--project", "/new/old/game.json" }, Assert.Single(_runner.Launches).Arguments);
     Assert.Equal("game", Card(model, "game").Name);
   }
 

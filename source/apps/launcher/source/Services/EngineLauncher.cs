@@ -35,11 +35,13 @@ public sealed class EngineLauncher
     public LaunchResult PlayProject(string projectFolder) =>
         Launch(EngineExecutable.Client, new List<string> { "--project", projectFolder }, false, false);
 
-    // ECS3DServer is a console application, so it runs with its window hidden.
+    // ECS3DServer is a console application, so it runs with its window hidden. The hosted server's log path is
+    // fixed, since the host panel reports it long after the start while other servers may be writing.
     public LaunchResult StartServer(string projectFolder, int port) =>
         Launch(
             EngineExecutable.Server,
             new List<string> { "--project", projectFolder, "--port", port.ToString(CultureInfo.InvariantCulture) },
+            true,
             true,
             true);
 
@@ -67,7 +69,8 @@ public sealed class EngineLauncher
         EngineExecutable executable,
         IReadOnlyList<string> arguments,
         bool hideWindow,
-        bool endWithLauncher)
+        bool endWithLauncher,
+        bool fixedLogFile = false)
     {
         if (!_engine.Found.TryGetValue(executable, out var path))
         {
@@ -75,10 +78,11 @@ public sealed class EngineLauncher
             return LaunchResult.Failed(EngineLocation.Sentence(_engine.Folder, missing));
         }
 
-        // An explicit log file keeps the log the launcher reports in sync with the one the app writes: an app
-        // that picks its own default file may use a numbered one when another instance holds the plain name.
-        var withLog = arguments.Concat(
-            new[] { "--log-file", Path.GetFullPath(_userData.LogFile(executable)) }).ToList();
+        // Editors and clients pick a numbered log when another instance holds the plain name, so they keep their
+        // default; an explicit file would also stop their spawned servers from getting a matching numbered log.
+        var withLog = fixedLogFile
+            ? arguments.Concat(new[] { "--log-file", Path.GetFullPath(_userData.LogFile(executable)) }).ToList()
+            : arguments;
 
         try
         {

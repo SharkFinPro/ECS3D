@@ -22,6 +22,11 @@ public sealed class EarlyExitWatcher
         _window = window;
     }
 
+    // An editor or client writes the log of its slot, so the newest one is the one that just exited; the
+    // hosted server's path is fixed.
+    private string LogFor(EngineExecutable executable) =>
+        executable == EngineExecutable.Server ? _userData.LogFile(executable) : _userData.LatestLogFile(executable);
+
     // A caller that kills the process itself must cancel the watch first, or the kill reads as an early exit.
     public async Task<EarlyExitResult> WatchAsync(
         IRunningProcess process,
@@ -49,6 +54,6 @@ public sealed class EarlyExitWatcher
             return new EarlyExitResult(EarlyExitKind.ExitedCleanly, executable, 0, null);
         }
 
-        return new EarlyExitResult(EarlyExitKind.ExitedEarly, executable, exitCode, _userData.LogFile(executable));
+        return new EarlyExitResult(EarlyExitKind.ExitedEarly, executable, exitCode, LogFor(executable));
     }
 }

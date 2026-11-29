@@ -152,7 +152,7 @@ public class LauncherJoinDialogTests
 
     var launch = Assert.Single(_runner.Launches);
     Assert.Equal(Path.Combine(LauncherRig.LauncherDir, "ECS3DClient"), launch.FileName);
-    Assert.Equal(new[] { "--host", "192.0.2.24", "--port", "3101" }, ShellFixtures.WithoutLog(launch.Arguments));
+    Assert.Equal(new[] { "--host", "192.0.2.24", "--port", "3101" }, launch.Arguments);
     Assert.Null(model.JoinDialog);
     var saved = _rig.Saved()!["lastJoin"]!;
     Assert.Equal("192.0.2.24", (string)saved["address"]!);

@@ -143,7 +143,7 @@ public class LauncherEngineServicesTests
 
     Assert.True(result.Succeeded);
     var launch = Assert.Single(runner.Launches);
-    Assert.Equal(new[] { "--project", "/p/Courtyard" }, ShellFixtures.WithoutLog(launch.Arguments));
+    Assert.Equal(new[] { "--project", "/p/Courtyard" }, launch.Arguments);
     Assert.Equal(Path.Combine(EngineRoot, "ECS3DEditor"), launch.FileName);
     Assert.False(launch.HideWindow);
   }
@@ -158,9 +158,9 @@ public class LauncherEngineServicesTests
     launcher.OpenProject("/p", new LaunchOptions(false, true));
     launcher.OpenProject("/p", new LaunchOptions(true, false));
 
-    Assert.Equal(new[] { "--project", "/p", "--console", "--server-console" }, ShellFixtures.WithoutLog(runner.Launches[0].Arguments));
-    Assert.Equal(new[] { "--project", "/p", "--server-console" }, ShellFixtures.WithoutLog(runner.Launches[1].Arguments));
-    Assert.Equal(new[] { "--project", "/p", "--console" }, ShellFixtures.WithoutLog(runner.Launches[2].Arguments));
+    Assert.Equal(new[] { "--project", "/p", "--console", "--server-console" }, runner.Launches[0].Arguments);
+    Assert.Equal(new[] { "--project", "/p", "--server-console" }, runner.Launches[1].Arguments);
+    Assert.Equal(new[] { "--project", "/p", "--console" }, runner.Launches[2].Arguments);
   }
 
   [Fact]
@@ -172,8 +172,8 @@ public class LauncherEngineServicesTests
     launcher.ExploreEngine(NoOptions);
     launcher.ExploreEngine(BothOptions);
 
-    Assert.Empty(ShellFixtures.WithoutLog(runner.Launches[0].Arguments));
-    Assert.Equal(new[] { "--console", "--server-console" }, ShellFixtures.WithoutLog(runner.Launches[1].Arguments));
+    Assert.Empty(runner.Launches[0].Arguments);
+    Assert.Equal(new[] { "--console", "--server-console" }, runner.Launches[1].Arguments);
     Assert.DoesNotContain("--project", runner.Launches[1].Arguments);
   }
 
@@ -186,7 +186,7 @@ public class LauncherEngineServicesTests
 
     var launch = Assert.Single(runner.Launches);
     Assert.Equal(Path.Combine(EngineRoot, "ECS3DClient"), launch.FileName);
-    Assert.Equal(new[] { "--project", "/p/Sample" }, ShellFixtures.WithoutLog(launch.Arguments));
+    Assert.Equal(new[] { "--project", "/p/Sample" }, launch.Arguments);
   }
 
   [Fact]
@@ -205,21 +205,24 @@ public class LauncherEngineServicesTests
   }
 
   [Fact]
-  public void EveryLaunchNamesTheLogFileTheLauncherReports()
+  public void OnlyTheHostedServerGetsAnExplicitLogFile()
   {
     var runner = new FakeProcessRunner();
     var launcher = new EngineLauncher(runner, CompleteEngine(), ShellFixtures.UserData);
 
     launcher.OpenProject("/p", NoOptions);
+    launcher.ExploreEngine(NoOptions);
     launcher.PlayProject("/p");
+    launcher.JoinGame("127.0.0.1", 3000);
     launcher.StartServer("/p", 3000);
 
-    var stems = new[] { "editor", "client", "server" };
-    for (var i = 0; i < stems.Length; i++)
+    var server = runner.Launches[4].Arguments;
+    Assert.Equal("--log-file", server[^2]);
+    Assert.Equal(Path.GetFullPath(ShellFixtures.ExpectedLog("server")), server[^1]);
+
+    for (var i = 0; i < 4; i++)
     {
-      var arguments = runner.Launches[i].Arguments;
-      Assert.Equal("--log-file", arguments[^2]);
-      Assert.Equal(Path.GetFullPath(ShellFixtures.ExpectedLog(stems[i])), arguments[^1]);
+      Assert.DoesNotContain("--log-file", runner.Launches[i].Arguments);
     }
   }
 
@@ -348,6 +351,65 @@ public class LauncherEngineServicesTests
   {
     var map = variables.ToDictionary(pair => pair.Name, pair => pair.Value);
     return new UserDataDirectory(os, name => map.GetValueOrDefault(name));
+  }
+
+  private static string NewLogsDirectory(out UserDataDirectory directory)
+  {
+    var root = Path.Combine(Path.GetTempPath(), "ecs3d-latestlog-" + Guid.NewGuid().ToString("N"));
+    var logs = Path.Combine(root, "ECS3D", "logs");
+    Directory.CreateDirectory(logs);
+    directory = UserData(HostOs.Linux, ("XDG_CONFIG_HOME", root));
+    return logs;
+  }
+
+  private static void WriteLog(string logs, string name, int minute)
+  {
+    var file = Path.Combine(logs, name);
+    File.WriteAllText(file, "x");
+    File.SetLastWriteTimeUtc(file, new DateTime(2026, 1, 1, 0, minute, 0, DateTimeKind.Utc));
+  }
+
+  [Fact]
+  public void LatestLogFilePicksTheNewestSlotLogOfTheApp()
+  {
+    var logs = NewLogsDirectory(out var directory);
+    try
+    {
+      WriteLog(logs, "editor.log", 5);
+      WriteLog(logs, "editor-2.log", 30);
+      WriteLog(logs, "editor-3.log", 10);
+      // Names that are not this app's slot logs never count, however new.
+      WriteLog(logs, "editor-server-2.log", 55);
+      WriteLog(logs, "editor-2.log.lock", 56);
+      WriteLog(logs, "client-4.log", 57);
+      WriteLog(logs, "editor-17.log", 58);
+
+      Assert.Equal(Path.Combine(logs, "editor-2.log"), directory.LatestLogFile(EngineExecutable.Editor));
+
+      // Positive control: the same rule finds the plain name once it is the newest.
+      WriteLog(logs, "editor.log", 40);
+      Assert.Equal(Path.Combine(logs, "editor.log"), directory.LatestLogFile(EngineExecutable.Editor));
+    }
+    finally
+    {
+      Directory.Delete(Path.GetDirectoryName(Path.GetDirectoryName(logs))!, true);
+    }
+  }
+
+  [Fact]
+  public void LatestLogFileFallsBackToThePlainNameWhenNoLogExists()
+  {
+    var logs = NewLogsDirectory(out var directory);
+    try
+    {
+      WriteLog(logs, "editor-server.log", 5);
+
+      Assert.Equal(Path.Combine(logs, "client.log"), directory.LatestLogFile(EngineExecutable.Client));
+    }
+    finally
+    {
+      Directory.Delete(Path.GetDirectoryName(Path.GetDirectoryName(logs))!, true);
+    }
   }
 
   [Fact]

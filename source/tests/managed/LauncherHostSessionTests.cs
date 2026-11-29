@@ -83,7 +83,7 @@ public class LauncherHostSessionTests
     Assert.Equal(new[] { "--project", Folder, "--port", "3001" }, ShellFixtures.WithoutLog(server.Arguments));
     Assert.True(server.HideWindow);
     var client = rig.Runner.Launches[1];
-    Assert.Equal(new[] { "--host", "127.0.0.1", "--port", "3001" }, ShellFixtures.WithoutLog(client.Arguments));
+    Assert.Equal(new[] { "--host", "127.0.0.1", "--port", "3001" }, client.Arguments);
     Assert.False(client.HideWindow);
     Assert.Contains("ECS3DClient", client.FileName);
     Assert.NotEmpty(rig.DelayLaunchCounts);
@@ -348,7 +348,7 @@ public class LauncherHostSessionTests
 
     Assert.Null(extra);
     Assert.Equal(3, rig.Runner.Launches.Count);
-    Assert.Equal(new[] { "--host", "127.0.0.1", "--port", "3001" }, ShellFixtures.WithoutLog(rig.Runner.Launches[2].Arguments));
+    Assert.Equal(new[] { "--host", "127.0.0.1", "--port", "3001" }, rig.Runner.Launches[2].Arguments);
   }
 
   [Fact]

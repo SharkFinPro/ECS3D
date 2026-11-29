@@ -259,11 +259,11 @@ public class LauncherSettingsTabTests
     launcher.OpenProject("/p", editor.Current.ToLaunchOptions());
     launcher.ExploreEngine(editor.Current.ToLaunchOptions());
 
-    Assert.Equal(new[] { "--project", "/p" }, ShellFixtures.WithoutLog(runner.Launches[0].Arguments));
-    Assert.Equal(new[] { "--project", "/p", "--server-console" }, ShellFixtures.WithoutLog(runner.Launches[1].Arguments));
+    Assert.Equal(new[] { "--project", "/p" }, runner.Launches[0].Arguments);
+    Assert.Equal(new[] { "--project", "/p", "--server-console" }, runner.Launches[1].Arguments);
     Assert.Equal(
-      new[] { "--project", "/p", "--console", "--server-console" }, ShellFixtures.WithoutLog(runner.Launches[2].Arguments));
-    Assert.Equal(new[] { "--console", "--server-console" }, ShellFixtures.WithoutLog(runner.Launches[3].Arguments));
+      new[] { "--project", "/p", "--console", "--server-console" }, runner.Launches[2].Arguments);
+    Assert.Equal(new[] { "--console", "--server-console" }, runner.Launches[3].Arguments);
   }
 
   [Fact]
