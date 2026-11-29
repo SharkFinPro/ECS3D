@@ -45,6 +45,7 @@ public:
   [[nodiscard]] const BoundingBox& cachedBoundingBox() const;
 
   [[nodiscard]] ColliderType getColliderType() const;
+  [[nodiscard]] bool isTerrain() const;
 
   // A trigger still produces collision events but no physical response (no MTV correction, no
   // impulses) - a volume scripts can react to without it blocking anything. Shared by every collider

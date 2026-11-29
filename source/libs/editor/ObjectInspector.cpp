@@ -11,6 +11,7 @@
 #include <objects/Object.h>
 #include <objects/components/Component.h>
 #include <objects/components/Script.h>
+#include <objects/components/collisions/Collider.h>
 #include <nlohmann/json.hpp>
 #include <imgui.h>
 #include <algorithm>
@@ -38,6 +39,25 @@ namespace {
     { "Player Controller", "PlayerController", ComponentType::playerController, gc::SecIcon::none     },
     { "Camera",            "Camera",           ComponentType::camera,           gc::SecIcon::none     }
   }};
+
+  // Whether the menu lists the entry for the object. A terrain is static geometry, so it takes no rigid body.
+  bool isOffered(const Object& object, const AddableComponent& entry)
+  {
+    const auto& components = object.getComponents();
+    if (components.contains(entry.checkType))
+    {
+      return false;
+    }
+
+    if (entry.checkType == ComponentType::rigidBody)
+    {
+      const auto collider = components.find(ComponentType::collider);
+
+      return collider == components.end() || !static_cast<const Collider&>(*collider->second).isTerrain();
+    }
+
+    return true;
+  }
 
   // Heuristic icon for an object derived from its components (the mockup shows a per-object glyph). The
   // object tree in ObjectGUIManager keeps its own copy of this mapping for the tree rows.
@@ -599,7 +619,7 @@ void ObjectInspector::displayAddComponent(const std::shared_ptr<Object>& object)
   int addableCount = 0;
   for (const auto& component : addableComponents)
   {
-    if (!object->getComponents().contains(component.checkType))
+    if (isOffered(*object, component))
     {
       ++addableCount;
     }
@@ -627,16 +647,16 @@ void ObjectInspector::displayAddComponent(const std::shared_ptr<Object>& object)
   }
   else
   {
-    for (const auto& [label, key, checkType, icon] : addableComponents)
+    for (const auto& entry : addableComponents)
     {
-      if (object->getComponents().contains(checkType))
+      if (!isOffered(*object, entry))
       {
         continue;
       }
 
-      if (gc::menuRow(label, icon, rowHeight) && m_sceneEditCallback)
+      if (gc::menuRow(entry.label, entry.icon, rowHeight) && m_sceneEditCallback)
       {
-        m_sceneEditCallback(replication::buildAddComponent(object->getUUID(), key));
+        m_sceneEditCallback(replication::buildAddComponent(object->getUUID(), entry.key));
         m_showComponentSelector = false;
       }
     }

@@ -1,4 +1,5 @@
 #include "PhysicsSystem.h"
+#include "ComponentAccess.h"
 #include "InertiaTensor.h"
 #include <objects/Object.h>
 #include <objects/ObjectManager.h>
@@ -81,6 +82,14 @@ void PhysicsSystem::fixedUpdate(const ObjectManager& objectManager, const float 
       continue;
     }
 
+    // Terrain is static geometry whatever else its object carries, as it is for CollisionSystem.
+    const auto collider = object->getComponent<Collider>(ComponentType::collider);
+    if (collider && collider->isTerrain())
+    {
+      rigidBody->clearPendingForces();
+      continue;
+    }
+
     // A sleeper stays put, held as it was. Moved from outside since, it wakes and is stepped as usual.
     if (rigidBody->isAsleep())
     {
@@ -96,6 +105,25 @@ void PhysicsSystem::fixedUpdate(const ObjectManager& objectManager, const float 
     rigidBody->setSkippedStep(false);
     step(*rigidBody, *transform, dt);
   }
+}
+
+std::shared_ptr<RigidBody> PhysicsSystem::simulatedBodyOf(const Object& object)
+{
+  const auto holdsTerrain = [](const Object& owner)
+  {
+    const auto* collider = componentAccess::own<Collider>(owner, ComponentType::collider);
+
+    return collider && collider->isTerrain();
+  };
+
+  if (holdsTerrain(object))
+  {
+    return nullptr;
+  }
+
+  auto body = object.getComponent<RigidBody>(ComponentType::rigidBody);
+
+  return body && body->getOwner() && holdsTerrain(*body->getOwner()) ? nullptr : body;
 }
 
 void PhysicsSystem::step(RigidBody& body, Transform& transform, const float dt)

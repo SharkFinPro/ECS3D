@@ -28,7 +28,7 @@
 namespace {
   bool isTerrain(const Collider& collider)
   {
-    return collider.getColliderType() == ColliderType::terrainCollider;
+    return collider.isTerrain();
   }
 
   // A terrain with collision off or no volume to collide with takes part in no pair, so it never becomes a
@@ -110,8 +110,7 @@ void CollisionSystem::fixedUpdate(const ObjectManager& objectManager, const floa
           continue;
         }
 
-        // Terrain is static whatever else its object carries.
-        auto body = isTerrain(*collider) ? nullptr : object->getComponent<RigidBody>(ComponentType::rigidBody);
+        auto body = PhysicsSystem::simulatedBodyOf(*object);
         m_collisionEdges.push_back({ object, collider, 0.0f, std::move(body) });
       }
     }
@@ -281,7 +280,7 @@ void CollisionSystem::resolveInIslands(const float dt)
       const Object* root = edge.body->getOwner();
       while (const auto up = root->getParent())
       {
-        const auto outer = up->getComponent<RigidBody>(ComponentType::rigidBody);
+        const auto outer = PhysicsSystem::simulatedBodyOf(*up);
         if (!outer)
         {
           break;
