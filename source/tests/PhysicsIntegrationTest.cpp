@@ -166,12 +166,13 @@ TEST(PhysicsIntegration, AQueuedForceIsAppliedOnceAndThenForgotten)
   const auto object = addObject(scene, "Pushed", { 0, 0, 0 });
   const auto body = addBody(object, false);
 
+  constexpr float change = 5.0f * PhysicsSystem::unitsPerMeter * dt;
   body->addPendingForce({ 0, 5, 0 }, transformOf(object)->getPosition(), ForceMode::velocityChange);
 
   PhysicsSystem::fixedUpdate(*scene.objectManager, dt);
 
   // The force changes the velocity this tick and moves the body from the next, once the contacts have seen it.
-  EXPECT_NEAR(body->getVelocity().y, 5.0f, 1e-5f);
+  EXPECT_NEAR(body->getVelocity().y, change, 1e-5f);
   EXPECT_NEAR(transformOf(object)->getPosition().y, 0.0f, 1e-5f);
 
   // A script queues a force for the tick, not forever. Draining is what stops one jump input from
@@ -181,8 +182,8 @@ TEST(PhysicsIntegration, AQueuedForceIsAppliedOnceAndThenForgotten)
   PhysicsSystem::fixedUpdate(*scene.objectManager, dt);
   PhysicsSystem::fixedUpdate(*scene.objectManager, dt);
 
-  EXPECT_NEAR(body->getVelocity().y, 5.0f, 1e-5f);
-  EXPECT_NEAR(transformOf(object)->getPosition().y, 10.0f, 1e-5f);
+  EXPECT_NEAR(body->getVelocity().y, change, 1e-5f);
+  EXPECT_NEAR(transformOf(object)->getPosition().y, 2.0f * change, 1e-5f);
 }
 
 TEST(PhysicsIntegration, AQueuedForceChangesTheVelocityByItsMode)
@@ -201,12 +202,13 @@ TEST(PhysicsIntegration, AQueuedForceChangesTheVelocityByItsMode)
   };
 
   // Acting for the tick, a force and an acceleration are scaled the way gravity is; a force and an
-  // impulse are divided by the mass.
+  // impulse are divided by the mass. An impulse and a velocity change are meters per second, scaled by one dt.
   constexpr float perTick = PhysicsSystem::unitsPerMeter * dt * dt;
+  constexpr float perTickSpeed = PhysicsSystem::unitsPerMeter * dt;
   EXPECT_NEAR(velocityAfter(ForceMode::force, 2.0f), 4.0f * perTick / 2.0f, 1e-6f);
   EXPECT_NEAR(velocityAfter(ForceMode::acceleration, 2.0f), 4.0f * perTick, 1e-6f);
-  EXPECT_NEAR(velocityAfter(ForceMode::impulse, 2.0f), 4.0f / 2.0f, 1e-6f);
-  EXPECT_NEAR(velocityAfter(ForceMode::velocityChange, 2.0f), 4.0f, 1e-6f);
+  EXPECT_NEAR(velocityAfter(ForceMode::impulse, 2.0f), 4.0f * perTickSpeed / 2.0f, 1e-6f);
+  EXPECT_NEAR(velocityAfter(ForceMode::velocityChange, 2.0f), 4.0f * perTickSpeed, 1e-6f);
 
   // The same impulse moves a body of twice the mass half as fast, and so half as far; a velocity change
   // moves both alike.
@@ -243,6 +245,55 @@ TEST(PhysicsIntegration, AnAccelerationOfMinusGravityHoldsABodyUpAtAnyTickLength
   {
     EXPECT_NEAR(heightAfterOneSecond(tickLength, ForceMode::acceleration, { 0, 9.81f, 0 }, defaultMass), 0.0f, 1e-4f)
       << "tick " << tickLength;
+  }
+}
+
+// Pushes a free body (no gravity) once and returns how far it moves along x in the second after the push tick. A tick
+// moves a body by the velocity it began with, so the push tick itself covers no distance.
+namespace {
+  float distanceAfterOneSecond(const float tickLength, const ForceMode mode, const float push, const float mass)
+  {
+    const auto scene = makeScene();
+    const auto object = addObject(scene, "Pushed", { 0, 0, 0 });
+    const auto body = addBody(object, false);
+    body->setMass(mass);
+    body->setGravity(0.0f);
+
+    body->addPendingForce({ push, 0, 0 }, transformOf(object)->getPosition(), mode);
+    const int ticks = static_cast<int>(std::lround(1.0f / tickLength)) + 1;
+    for (int tick = 0; tick < ticks; ++tick)
+    {
+      PhysicsSystem::fixedUpdate(*scene.objectManager, tickLength);
+    }
+
+    return transformOf(object)->getPosition().x;
+  }
+}
+
+TEST(PhysicsIntegration, AVelocityChangeAndAnImpulseMoveABodyTheSameDistanceAtAnyTickLength)
+{
+  for (const float tickLength : { 0.1f, serverTick })
+  {
+    const float byChange = distanceAfterOneSecond(tickLength, ForceMode::velocityChange, 2.0f, 4.0f);
+    const float byImpulse = distanceAfterOneSecond(tickLength, ForceMode::impulse, 8.0f, 4.0f);
+
+    EXPECT_NEAR(byImpulse, byChange, 1e-3f) << "tick " << tickLength;
+    EXPECT_GT(byChange, 1.0f) << "tick " << tickLength;
+  }
+
+  EXPECT_NEAR(distanceAfterOneSecond(0.1f, ForceMode::velocityChange, 2.0f, 4.0f),
+              distanceAfterOneSecond(serverTick, ForceMode::velocityChange, 2.0f, 4.0f), 1e-2f);
+  EXPECT_NEAR(distanceAfterOneSecond(0.1f, ForceMode::impulse, 8.0f, 4.0f),
+              distanceAfterOneSecond(serverTick, ForceMode::impulse, 8.0f, 4.0f), 1e-2f);
+}
+
+TEST(PhysicsIntegration, AVelocityChangeInMetersPerSecondMovesAFreeBodyThatManyMetersEachSecond)
+{
+  for (const float tickLength : { 0.1f, serverTick })
+  {
+    const float distance = distanceAfterOneSecond(tickLength, ForceMode::velocityChange, 3.0f, 1.0f);
+
+    EXPECT_NEAR(distance, 3.0f * PhysicsSystem::unitsPerMeter, 1e-3f) << "tick " << tickLength;
   }
 }
 

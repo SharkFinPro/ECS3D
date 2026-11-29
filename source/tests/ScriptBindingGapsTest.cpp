@@ -9,6 +9,7 @@
 #include "InputUtilsBindings.h"
 #include "RigidBodyBindings.h"
 #include "TransformBindings.h"
+#include "WorldUnits.h"
 
 #include "objects/Object.h"
 #include "objects/components/Camera.h"
@@ -146,7 +147,8 @@ namespace {
 
     float x = 0, y = 0, z = 0;
     bindings.getVelocity(uuid.c_str(), &x, &y, &z);
-    fixtures::expectNear("velocity", glm::vec3(x, y, z), glm::vec3(1, 2, 3));
+    fixtures::expectNear("velocity", glm::vec3(x, y, z),
+                         glm::vec3(1, 2, 3) / (worldUnitsPerMeter * BindingContext::defaultStepSeconds));
 
     bindings.getAngularVelocity(uuid.c_str(), &x, &y, &z);
     fixtures::expectNear("angular velocity", glm::vec3(x, y, z), glm::vec3(4, 5, 6));

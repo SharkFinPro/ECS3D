@@ -4,17 +4,17 @@ using ScriptBridge;
 
 public class PlayerScript : ScriptBase
 {
-    // Units per second, at a full stride.
+    // Meters per second, at a full stride.
     [ExposeToEditor("Top Speed")]
-    private float m_topSpeed = 9.0f;
+    private float m_topSpeed = 1.8f;
 
-    // Units per second at a full stride while the sprint key is held.
+    // Meters per second at a full stride while the sprint key is held.
     [ExposeToEditor("Sprint Speed")]
-    private float m_sprintSpeed = 18.0f;
+    private float m_sprintSpeed = 3.6f;
 
-    // The vertical speed, in units per second, a jump leaves at.
+    // The vertical speed, in meters per second, a jump leaves at.
     [ExposeToEditor("Jump Force")]
-    private float m_jumpForce = 15.0f;
+    private float m_jumpForce = 3.0f;
 
     [ExposeToEditor("Look Sensitivity")]
     private float m_lookSensitivity = 0.15f;
@@ -91,7 +91,7 @@ public class PlayerScript : ScriptBase
         }
 
         // Changes of velocity, so the player moves the same whatever its mass; the mass only decides how hard it
-        // pushes what it runs into. Velocity is in units per tick, hence dt.
+        // pushes what it runs into.
         Vector3 velocity = rigidBody.getVelocity();
         if (rigidBody.isFalling() || velocity.Y <= 0.0f)
         {
@@ -99,14 +99,14 @@ public class PlayerScript : ScriptBase
         }
 
         float speed = m_sprinting ? m_sprintSpeed : m_topSpeed;
-        Vector3 steer = (m_heading * (speed * dt) - new Vector3(velocity.X, 0.0f, velocity.Z)) * Grip;
+        Vector3 steer = (m_heading * speed - new Vector3(velocity.X, 0.0f, velocity.Z)) * Grip;
         if (m_jumpRequested)
         {
             // Replaces the vertical velocity rather than adding to it, so every jump leaves at the same speed
             // whatever the player was moving at when it pressed the key.
             // A support already rising faster than a jump leaves carries the player on untouched, and must not lock
             // out the next jump while it does.
-            steer.Y = MathF.Max(m_jumpForce * dt - velocity.Y, 0.0f);
+            steer.Y = MathF.Max(m_jumpForce - velocity.Y, 0.0f);
             m_rising = steer.Y > 0.0f;
         }
 

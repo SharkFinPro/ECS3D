@@ -98,7 +98,7 @@ public unsafe class StarterSpawningTests : IDisposable
     var sets = CallsTo("RigidBody.setVelocity");
     Assert.Single(sets);
     Assert.StartsWith("RigidBody.setVelocity(ball,", sets[0]);
-    AssertVec(new Vector3(1f, 1.2f, 2f), Args(sets[0]));
+    AssertVec(new Vector3(1f, 12f, 2f), Args(sets[0]));
   }
 
   [Fact]
@@ -138,20 +138,8 @@ public unsafe class StarterSpawningTests : IDisposable
 
     var sets = CallsTo("RigidBody.setVelocity");
     Assert.Equal(2, sets.Count);
-    AssertVec(new Vector3(2f, 1.2f, -1f), Args(sets[0]));
-    AssertVec(new Vector3(2f, 1.2f, -1f), Args(sets[1]));
-  }
-
-  [Fact]
-  public void BouncePad_UsesTheStepDefaultBeforeAnyFixedUpdate()
-  {
-    var pad = NewPad();
-    FakeNatives.Set("RigidBody.has", true);
-    Velocity(0f, 0f, 0f);
-
-    pad.onCollisionEnter("ball");
-
-    AssertVec(new Vector3(0f, 0.24f, 0f), Args(CallsTo("RigidBody.setVelocity").Single()));
+    AssertVec(new Vector3(2f, 12f, -1f), Args(sets[0]));
+    AssertVec(new Vector3(2f, 12f, -1f), Args(sets[1]));
   }
 
   [Fact]
@@ -304,14 +292,14 @@ public unsafe class StarterSpawningTests : IDisposable
   }
 
   [Fact]
-  public void Spawner_AppliesInitialVelocityPerTickOnlyToABody()
+  public void Spawner_AppliesInitialVelocityInMetersPerSecondOnlyToABody()
   {
     var withBody = NewSpawner();
     SetField(withBody, "m_initialVelocity", new Vector3(50f, 0f, -25f));
     FakeNatives.SetString("World.spawnPrefab", "ball");
     FakeNatives.Set("RigidBody.has", true);
     withBody.start();
-    AssertVec(new Vector3(1f, 0f, -0.5f), Args(CallsTo("RigidBody.setVelocity").Single()));
+    AssertVec(new Vector3(50f, 0f, -25f), Args(CallsTo("RigidBody.setVelocity").Single()));
 
     FakeNatives.Calls.Clear();
     FakeNatives.Set("RigidBody.has", false);
@@ -320,20 +308,6 @@ public unsafe class StarterSpawningTests : IDisposable
     withoutBody.start();
     Assert.Single(CallsTo("World.spawnPrefab"));
     Assert.Empty(CallsTo("RigidBody.setVelocity"));
-  }
-
-  [Fact]
-  public void Spawner_ConvertsTheInitialVelocityWithTheStepTheServerReports()
-  {
-    var spawner = NewSpawner(onStart: false);
-    SetField(spawner, "m_initialVelocity", new Vector3(50f, 0f, -25f));
-    FakeNatives.SetString("World.spawnPrefab", "ball");
-    FakeNatives.Set("RigidBody.has", true);
-    spawner.start();
-
-    NextSpawn(spawner, "ball");
-
-    AssertVec(new Vector3(25f, 0f, -12.5f), Args(CallsTo("RigidBody.setVelocity").Single()));
   }
 
   [Fact]

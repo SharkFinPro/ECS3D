@@ -344,7 +344,7 @@ public unsafe class StarterUtilsTests : IDisposable
 
     Press(Key.W);
     Step(player);
-    AssertVec(new Vector3(0f, 0f, -0.09f), LastSteer());
+    AssertVec(new Vector3(0f, 0f, -0.18f), LastSteer());
 
     FakeNatives.Calls.Clear();
     Press(Key.D);
@@ -359,14 +359,14 @@ public unsafe class StarterUtilsTests : IDisposable
     var walking = NewPlayer();
     Press(Key.W);
     Step(walking);
-    AssertVec(new Vector3(0f, 0f, -0.09f), LastSteer());
+    AssertVec(new Vector3(0f, 0f, -0.18f), LastSteer());
 
     FakeNatives.Calls.Clear();
     var sprinting = NewPlayer();
     Press(Key.W);
     Press(Key.LEFTSHIFT);
     Step(sprinting);
-    AssertVec(new Vector3(0f, 0f, -0.18f), LastSteer());
+    AssertVec(new Vector3(0f, 0f, -0.36f), LastSteer());
     Assert.Empty(Warnings());
   }
 
@@ -378,7 +378,7 @@ public unsafe class StarterUtilsTests : IDisposable
     Press(Key.RIGHTSHIFT);
     Step(player);
 
-    AssertVec(new Vector3(0f, 0f, -0.18f), LastSteer());
+    AssertVec(new Vector3(0f, 0f, -0.36f), LastSteer());
   }
 
   [Fact]
@@ -392,7 +392,7 @@ public unsafe class StarterUtilsTests : IDisposable
     FakeNatives.Calls.Clear();
     Press(Key.W);
     Step(player);
-    AssertVec(new Vector3(0f, 0f, -0.18f), LastSteer());
+    AssertVec(new Vector3(0f, 0f, -0.36f), LastSteer());
   }
 
   [Fact]
@@ -402,11 +402,11 @@ public unsafe class StarterUtilsTests : IDisposable
     Press(Key.W);
     Press(Key.LEFTSHIFT);
     Step(player);
-    AssertVec(new Vector3(0f, 0f, -0.18f), LastSteer());
+    AssertVec(new Vector3(0f, 0f, -0.36f), LastSteer());
 
     FakeNatives.Set($"InputUtils.keyIsPressedForObject:{(int)Key.LEFTSHIFT}", false);
     Step(player);
-    AssertVec(new Vector3(0f, 0f, -0.09f), LastSteer());
+    AssertVec(new Vector3(0f, 0f, -0.18f), LastSteer());
   }
 
   [Theory]
@@ -418,12 +418,12 @@ public unsafe class StarterUtilsTests : IDisposable
   }
 
   [Theory]
-  [InlineData(Key.S, 0f, 0f, 0.09f)]
-  [InlineData(Key.DOWN, 0f, 0f, 0.09f)]
-  [InlineData(Key.A, -0.09f, 0f, 0f)]
-  [InlineData(Key.LEFT, -0.09f, 0f, 0f)]
-  [InlineData(Key.UP, 0f, 0f, -0.09f)]
-  [InlineData(Key.RIGHT, 0.09f, 0f, 0f)]
+  [InlineData(Key.S, 0f, 0f, 0.18f)]
+  [InlineData(Key.DOWN, 0f, 0f, 0.18f)]
+  [InlineData(Key.A, -0.18f, 0f, 0f)]
+  [InlineData(Key.LEFT, -0.18f, 0f, 0f)]
+  [InlineData(Key.UP, 0f, 0f, -0.18f)]
+  [InlineData(Key.RIGHT, 0.18f, 0f, 0f)]
   public void PlayerScript_EveryDefaultAndArrowKeySteersItsOwnWay(Key key, float x, float y, float z)
   {
     var player = NewPlayer();
@@ -445,7 +445,7 @@ public unsafe class StarterUtilsTests : IDisposable
     Press(Key.W);
     Step(player);
 
-    AssertVec(new Vector3(-0.09f, 0f, 0f), LastSteer());
+    AssertVec(new Vector3(-0.18f, 0f, 0f), LastSteer());
   }
 
   [Fact]
@@ -460,7 +460,7 @@ public unsafe class StarterUtilsTests : IDisposable
     Step(player);
 
     float yaw = 170f * (MathF.PI / 180f);
-    AssertVec(new Vector3(-MathF.Sin(yaw), 0f, -MathF.Cos(yaw)) * 0.09f, LastSteer());
+    AssertVec(new Vector3(-MathF.Sin(yaw), 0f, -MathF.Cos(yaw)) * 0.18f, LastSteer());
   }
 
   [Fact]
@@ -508,7 +508,7 @@ public unsafe class StarterUtilsTests : IDisposable
     Press(Key.W);
     Step(player);
 
-    AssertVec(new Vector3(-0.09f, 0f, 0f), LastSteer());
+    AssertVec(new Vector3(-0.18f, 0f, 0f), LastSteer());
     Assert.Empty(SetRotationCalls());
   }
 
@@ -525,7 +525,7 @@ public unsafe class StarterUtilsTests : IDisposable
     var onSpace = NewPlayer();
     Press(Key.SPACE);
     Step(onSpace);
-    Assert.Equal(1.5f, LastSteer().Y, 1e-4f);
+    Assert.Equal(3.0f, LastSteer().Y, 1e-4f);
   }
 
   [Theory]
@@ -540,7 +540,7 @@ public unsafe class StarterUtilsTests : IDisposable
     Press(Key.SPACE);
     Step(player);
 
-    Assert.Equal(1.5f, verticalVelocity + LastSteer().Y, 1e-4f);
+    Assert.Equal(3.0f, verticalVelocity + LastSteer().Y, 1e-4f);
   }
 
   [Fact]
@@ -549,10 +549,10 @@ public unsafe class StarterUtilsTests : IDisposable
     var player = NewPlayer();
     Press(Key.SPACE);
     Step(player);
-    Assert.Equal(1.5f, LastSteer().Y, 1e-4f);
+    Assert.Equal(3.0f, LastSteer().Y, 1e-4f);
 
     // Still rising and the ground still counts as holding the player: no second jump.
-    FakeNatives.Set("RigidBody.getVelocity", new Vector3(0f, 1.4f, 0f));
+    FakeNatives.Set("RigidBody.getVelocity", new Vector3(0f, 2.8f, 0f));
     Step(player);
     Step(player);
     Assert.Equal(0f, LastSteer().Y, 1e-5f);
@@ -561,25 +561,25 @@ public unsafe class StarterUtilsTests : IDisposable
     FakeNatives.Set("RigidBody.isFalling", true);
     Step(player);
     FakeNatives.Set("RigidBody.isFalling", false);
-    FakeNatives.Set("RigidBody.getVelocity", new Vector3(0f, -0.3f, 0f));
+    FakeNatives.Set("RigidBody.getVelocity", new Vector3(0f, -0.6f, 0f));
     Step(player);
-    Assert.Equal(1.8f, LastSteer().Y, 1e-4f);
+    Assert.Equal(3.6f, LastSteer().Y, 1e-4f);
   }
 
   [Fact]
   public void PlayerScript_AJumpFromASupportRisingFasterThanAJumpDoesNotLockOutTheNext()
   {
     var player = NewPlayer();
-    FakeNatives.Set("RigidBody.getVelocity", new Vector3(0f, 2.0f, 0f));
+    FakeNatives.Set("RigidBody.getVelocity", new Vector3(0f, 4.0f, 0f));
     Press(Key.SPACE);
 
     Step(player);
     Assert.Equal(0f, LastSteer().Y, 1e-5f);
 
     // Still carried up by the support: the held key may jump again as soon as the support slows.
-    FakeNatives.Set("RigidBody.getVelocity", new Vector3(0f, 1.0f, 0f));
+    FakeNatives.Set("RigidBody.getVelocity", new Vector3(0f, 2.0f, 0f));
     Step(player);
-    Assert.Equal(0.5f, LastSteer().Y, 1e-4f);
+    Assert.Equal(1.0f, LastSteer().Y, 1e-4f);
   }
 
   [Fact]

@@ -59,7 +59,7 @@ namespace
   };
 
   // A boulder dropped from the spawner with the spawner's own Initial Velocity, set on the body the way
-  // Spawner does (units per second, stored per tick). Scripts do not run, so nothing else touches it.
+  // Spawner does (meters per second, stored in units per tick). Scripts do not run, so nothing else touches it.
   Throw throwBoulder(const glm::vec2& offset)
   {
     LoadedTemplate project(templateFolder);
@@ -72,7 +72,8 @@ namespace
 
     const auto boulder = place(objectManager, prefabNamed(projectJson(templateFolder), "Big Boulder").at("body"),
                                origin + glm::vec3(offset.x, 0.0f, offset.y));
-    boulder->getComponent<RigidBody>(ComponentType::rigidBody)->setVelocity(velocity * dt);
+    boulder->getComponent<RigidBody>(ComponentType::rigidBody)
+      ->setVelocity(velocity * PhysicsSystem::unitsPerMeter * dt);
 
     Throw result;
     CollisionSystem collisionSystem;
@@ -139,8 +140,8 @@ TEST(CoinRushSamplePhysics, APlayerSteeringUpARampReachesTheDaisTop)
   const auto player = place(objectManager, body, { 17, 1.02f, 0 });
   const auto rigidBody = player->getComponent<RigidBody>(ComponentType::rigidBody);
 
-  // PlayerScript's steer: close a tenth of the gap to topSpeed * dt along the heading each tick.
-  constexpr float topSpeed = 9.0f;
+  // PlayerScript's steer: close a tenth of the gap to topSpeed (meters per second) along the heading each tick.
+  constexpr float topSpeed = 1.8f;
   constexpr float grip = 0.1f;
   const glm::vec3 heading(-1.0f, 0.0f, 0.0f);
 
@@ -150,7 +151,7 @@ TEST(CoinRushSamplePhysics, APlayerSteeringUpARampReachesTheDaisTop)
   {
     auto velocity = rigidBody->getVelocity();
     const glm::vec3 horizontal(velocity.x, 0.0f, velocity.z);
-    velocity += (heading * (topSpeed * dt) - horizontal) * grip;
+    velocity += (heading * (topSpeed * PhysicsSystem::unitsPerMeter * dt) - horizontal) * grip;
     rigidBody->setVelocity(velocity);
 
     step(objectManager, collisionSystem);

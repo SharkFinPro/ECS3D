@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "PhysicsPlaygroundTestHelpers.h"
+#include "PhysicsSystem.h"
 #include "TemplateTestHelpers.h"
 #include "objects/Object.h"
 #include "objects/ObjectManager.h"
@@ -48,7 +49,7 @@ namespace
     {
       if (field.at("name") == "m_initialVelocity")
       {
-        object->getComponent<RigidBody>(ComponentType::rigidBody)->setVelocity(vec3Of(field.at("value")) * dt);
+        object->getComponent<RigidBody>(ComponentType::rigidBody)->setVelocity(vec3Of(field.at("value")) * PhysicsSystem::unitsPerMeter * dt);
       }
     }
 

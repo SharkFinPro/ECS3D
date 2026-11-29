@@ -1,5 +1,6 @@
 #include "BindingContext.h"
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 ObjectManager* BindingContext::s_objectManager = nullptr;
@@ -8,8 +9,22 @@ std::vector<std::shared_ptr<Object>> BindingContext::s_spawned;
 std::vector<uuids::uuid> BindingContext::s_destroyed;
 std::vector<std::pair<uuids::uuid, std::shared_ptr<Component>>> BindingContext::s_componentEdits;
 std::vector<uuids::uuid> BindingContext::s_structuralComponentChanges;
+float BindingContext::s_stepSeconds = BindingContext::defaultStepSeconds;
 BindingContext::RaycastFn BindingContext::s_raycast = nullptr;
 BindingContext::OverlapSphereFn BindingContext::s_overlapSphere = nullptr;
+
+void BindingContext::setStepSeconds(const float stepSeconds)
+{
+  if (stepSeconds > 0.0f && std::isfinite(stepSeconds))
+  {
+    s_stepSeconds = stepSeconds;
+  }
+}
+
+float BindingContext::getStepSeconds()
+{
+  return s_stepSeconds;
+}
 
 void BindingContext::setObjectManager(ObjectManager* objectManager)
 {

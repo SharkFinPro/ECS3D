@@ -6,18 +6,19 @@
 #include <cstdint>
 #include <vector>
 
-// How a queued force becomes a change of velocity. Velocity is in units per tick. A force and an acceleration act
-// for the tick's dt seconds the way a body's gravity does: meters per second squared, scaled to world units by
-// PhysicsSystem::unitsPerMeter, so an acceleration of minus the gravity holds a body up at any tick length. The
-// values cross the scripting ABI as ScriptBridge's ForceMode, so they are fixed.
+// How a queued force becomes a change of velocity. The body stores velocity in units per tick; a queued force is in
+// SI and PhysicsSystem scales it to world units by PhysicsSystem::unitsPerMeter. A force and an acceleration act
+// for the tick's dt seconds the way a body's gravity does, so an acceleration of minus the gravity holds a body up
+// at any tick length; an impulse and a velocity change are a speed, scaled by one dt. The values cross the scripting
+// ABI as ScriptBridge's ForceMode, so they are fixed.
 enum class ForceMode : std::uint8_t {
   // Mass times meters per second squared: the acceleration is force / mass.
   force = 0,
   // Meters per second squared, whatever the mass.
   acceleration = 1,
-  // Mass times units per tick: the velocity changes by impulse / mass.
+  // Newton-seconds: the velocity changes by impulse / mass meters per second.
   impulse = 2,
-  // Units per tick, added to the velocity whatever the mass.
+  // Meters per second, added to the velocity whatever the mass.
   velocityChange = 3
 };
 

@@ -213,6 +213,7 @@ void ScriptSystem::fixedUpdate(ObjectManager& objectManager, const float dt)
   // Point the C-ABI bindings at the scene so script callbacks (applyForce, move, ...) can resolve a
   // uuid to its object while they run.
   BindingContext::setObjectManager(&objectManager);
+  BindingContext::setStepSeconds(dt);
 
   checkForScriptChanges([&] { syncFieldsToData(objectManager); }, dt);
 
@@ -236,6 +237,7 @@ void ScriptSystem::fixedUpdate(SceneAsset& scene, const float dt)
 
   const auto objectManager = scene.getObjectManager();
   BindingContext::setObjectManager(objectManager.get());
+  BindingContext::setStepSeconds(dt);
 
   checkForScriptChanges([&] { syncFieldsToData(scene); }, dt);
 

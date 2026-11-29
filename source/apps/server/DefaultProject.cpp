@@ -308,8 +308,8 @@ const json& playerBody()
       { "type", "Script" },
       { "className", "PlayerScript" },
       { "fields", json::array({
-        { { "name", "m_topSpeed" }, { "type", "float" }, { "value", 9.0 } },
-        { { "name", "m_jumpForce" }, { "type", "float" }, { "value", 15.0 } }
+        { { "name", "m_topSpeed" }, { "type", "float" }, { "value", 1.8 } },
+        { { "name", "m_jumpForce" }, { "type", "float" }, { "value", 3.0 } }
       })}
     }
   }));

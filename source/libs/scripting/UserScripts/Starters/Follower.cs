@@ -13,9 +13,9 @@ public class Follower : ScriptBase
     [ExposeToEditor("Target Player Slot")]
     private int m_targetPlayerSlot = -1;
 
-    // Units per second.
+    // Meters per second.
     [ExposeToEditor("Speed")]
-    private float m_speed = 4.0f;
+    private float m_speed = 0.8f;
 
     [ExposeToEditor("Stop Distance")]
     private float m_stopDistance = 2.0f;
@@ -59,7 +59,7 @@ public class Follower : ScriptBase
 
         if (!arrived)
         {
-            Vector3 step = heading * Math.Min(m_speed * dt, distance - m_stopDistance);
+            Vector3 step = heading * Math.Min(m_speed * StarterUtils.UnitsPerMeter * dt, distance - m_stopDistance);
             transform.move(step.X, step.Y, step.Z);
         }
     }
@@ -72,14 +72,14 @@ public class Follower : ScriptBase
             velocity.Y = 0.0f;
         }
 
-        // Closing the gap by Grip each tick, a body carries on for about speed / Grip before it stops, so it
-        // starts braking that far out instead of coasting past the stop distance.
-        if (remaining < velocity.Length() / Grip)
+        // Closing the gap by Grip each tick, a body carries on for about its distance per tick / Grip before it
+        // stops, so it starts braking that far out instead of coasting past the stop distance.
+        if (remaining < velocity.Length() * StarterUtils.UnitsPerMeter * dt / Grip)
         {
             heading = Vector3.Zero;
         }
 
-        Vector3 change = (heading * (m_speed * dt) - velocity) * Grip;
+        Vector3 change = (heading * m_speed - velocity) * Grip;
         if (change.LengthSquared() > 0.0f)
         {
             rigidBody.applyForce(change, position, ForceMode.VelocityChange);

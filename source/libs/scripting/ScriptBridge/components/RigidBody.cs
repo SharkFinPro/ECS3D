@@ -25,19 +25,19 @@ public unsafe struct RigidBodyBindings
     public delegate* unmanaged<IntPtr, bool, void> setDoGravity;
 }
 
-// How RigidBody.applyForce turns a force into a change of velocity. Velocity is in units per tick, as getVelocity
-// and setVelocity read and write it. A force and an acceleration act for the tick's dt seconds the way a body's
-// gravity does: meters per second squared, scaled to world units by the engine, so an acceleration of minus the
-// gravity holds a body up at any tick length. The values must match the native ForceMode in RigidBody.h.
+// How RigidBody.applyForce turns a force into a change of velocity. Velocity is in meters per second, as getVelocity
+// and setVelocity read and write it. The engine scales every mode to world units for the tick's dt seconds, the way
+// a body's gravity is, so an acceleration of minus the gravity holds a body up and a velocity change moves a body
+// the same distance at any tick length. The values must match the native ForceMode in RigidBody.h.
 public enum ForceMode
 {
     // Mass times meters per second squared: the acceleration is force / mass.
     Force = 0,
     // Meters per second squared, whatever the mass.
     Acceleration = 1,
-    // Mass times units per tick: the velocity changes by impulse / mass.
+    // Newton-seconds: the velocity changes by impulse / mass meters per second.
     Impulse = 2,
-    // Units per tick, added to the velocity whatever the mass.
+    // Meters per second, added to the velocity whatever the mass.
     VelocityChange = 3
 }
 
@@ -62,6 +62,7 @@ public unsafe class RigidBody
     public void applyForce(Vector3 force, Vector3 position, ForceMode mode = ForceMode.Force)
         => applyForce(force.X, force.Y, force.Z, position.X, position.Y, position.Z, mode);
 
+    // Meters per second.
     public void setVelocity(float x, float y, float z) =>
         NativeBindings.RigidBody.setVelocity(_uuid, x, y, z);
 
@@ -75,6 +76,7 @@ public unsafe class RigidBody
 
     public bool isFalling() => NativeBindings.RigidBody.isFalling(_uuid);
 
+    // Meters per second.
     public Vector3 getVelocity()
     {
         float x = 0, y = 0, z = 0;

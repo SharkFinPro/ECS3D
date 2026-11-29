@@ -12,6 +12,8 @@ full notes are in [docs/architecture/scripting.md](../../../docs/architecture/sc
 - `bindings/` covers Transform, RigidBody, InputUtils, World, Camera, Collider, ModelRenderer, LightRenderer and
   PlayerController, plus `InputState` and `BindingContext`. `bindings/BindingCoverage.h` fails the build for a
   `ComponentType` with no scripting decision.
+- Script-facing linear velocity is meters per second. `RigidBodyBindings` converts with `BindingContext`'s step
+  seconds, which `ScriptSystem::fixedUpdate` sets from each tick's `dt`; the body stores units per tick.
 - Reaching another object's component is a `tryGet` that returns false when it is absent; nothing throws in the tick
   loop.
 - A binding that changes scene structure buffers the change on `BindingContext`, and `ServerApp` drains and
