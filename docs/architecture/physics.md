@@ -391,10 +391,13 @@ crest at a cell corner drifts about 0.5 units in 60 s, because the one-sided tri
 normal about 0.95 degrees; the same stack at a mid-cell crest holds, and that is an enabled test. The trough and flank
 stacks and the balanced wide box on a ridge also fail when moved 0.37 voxel off the lattice (drifts of 0.03 to 0.05
 units, and the ridge box sinks 0.2 units into the analytic ridge). The lattice-aligned flank stack holds on MSVC Release
-but drifts 0.026 units in the macOS clang Debug build, so it is disabled too. The collision pass for the 200 resting
-boxes measured about 1.8 times the box floor's with the boxes awake (Release, MSVC, simulation library optimized and test sources
-not) before the terrain's pairs were tested in parallel, and about 1.2 times after, against a target of 1.25. The boxes
-are woken before each timed tick, since a sleeping pile is not tested. The cost test runs only in Release builds.
+but drifts 0.026 units in the macOS clang Debug build, so it is disabled too.
+The collision pass for the 200 resting boxes
+measures about 1.2 times the box floor's with the boxes awake (target 1.25; Release, MSVC, simulation library
+optimized and test sources not). Terrain pairs run in their own parallel loop
+because one iteration of the per-edge loop would otherwise test every body serially. The boxes are woken before each
+timed tick, since a sleeping pile is not tested, and the test checks that almost none are asleep after a tick.
+The cost test runs only in Release builds.
 
 ## Convex mesh collider
 

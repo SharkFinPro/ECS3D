@@ -301,7 +301,7 @@ namespace {
   struct Timing {
     double collisions = 0.0;
     double whole = 0.0;
-    int asleepWhenTimed = 0;
+    int asleepAfterTick = 0;
   };
 
   // Milliseconds per tick spent in the collision pass and in the whole step. A resting pile falls asleep and then costs
@@ -318,7 +318,6 @@ namespace {
       for (const auto& box : boxes)
       {
         box.body->wake();
-        asleep += box.body->isAsleep() ? 1 : 0;
       }
 
       const auto start = Clock::now();
@@ -328,6 +327,11 @@ namespace {
       const auto end = Clock::now();
       collisions += end - middle;
       whole += end - start;
+
+      for (const auto& box : boxes)
+      {
+        asleep += box.body->isAsleep() ? 1 : 0;
+      }
     }
 
     return { collisions.count() / timedTicks, whole.count() / timedTicks, asleep };
@@ -340,7 +344,7 @@ namespace {
     std::vector<double> floorTimes;
     std::vector<double> terrainWhole;
     std::vector<double> floorWhole;
-    int asleepWhenTimed = 0;
+    int asleepAfterTick = 0;
   };
 
   // Times the two piles one after the other, so a slow moment on the machine hits both.
@@ -356,7 +360,7 @@ namespace {
       costs.floorTimes.push_back(b.collisions);
       costs.terrainWhole.push_back(a.whole);
       costs.floorWhole.push_back(b.whole);
-      costs.asleepWhenTimed += a.asleepWhenTimed + b.asleepWhenTimed;
+      costs.asleepAfterTick += a.asleepAfterTick + b.asleepAfterTick;
     }
 
     return costs;
@@ -437,7 +441,10 @@ TEST(TerrainResting, TheCostOfTwoHundredRestingBoxesIsMeasuredAgainstABoxFloor)
   EXPECT_LT(paired, 4.0);
 
   // Positive control: both piles really were being solved, not skipped.
-  EXPECT_EQ(costs.asleepWhenTimed, 0);
+  // A box that settles at the end of a tick is woken before the next one, so only a few may be asleep after a tick;
+  // a pile left asleep would put nearly every box here.
+  const int boxTicks = 2 * repetitions * timedTicks * pileColumns * pileRows;
+  EXPECT_LT(costs.asleepAfterTick * 10, boxTicks);
   EXPECT_GT(best(costs.terrainTimes), 0.0);
   EXPECT_GT(best(costs.floorTimes), 0.0);
 }
