@@ -250,7 +250,7 @@ public class LauncherSettingsTabTests
     AddEngine(LauncherDir);
     var editor = NewEditor();
     var runner = new FakeProcessRunner();
-    var launcher = new EngineLauncher(runner, editor.Engine);
+    var launcher = new EngineLauncher(runner, editor.Engine, ShellFixtures.UserData);
 
     launcher.OpenProject("/p", editor.Current.ToLaunchOptions());
     editor.SetServerConsole(true);
@@ -259,11 +259,11 @@ public class LauncherSettingsTabTests
     launcher.OpenProject("/p", editor.Current.ToLaunchOptions());
     launcher.ExploreEngine(editor.Current.ToLaunchOptions());
 
-    Assert.Equal(new[] { "--project", "/p" }, runner.Launches[0].Arguments.ToArray());
-    Assert.Equal(new[] { "--project", "/p", "--server-console" }, runner.Launches[1].Arguments.ToArray());
+    Assert.Equal(new[] { "--project", "/p" }, ShellFixtures.WithoutLog(runner.Launches[0].Arguments));
+    Assert.Equal(new[] { "--project", "/p", "--server-console" }, ShellFixtures.WithoutLog(runner.Launches[1].Arguments));
     Assert.Equal(
-      new[] { "--project", "/p", "--console", "--server-console" }, runner.Launches[2].Arguments.ToArray());
-    Assert.Equal(new[] { "--console", "--server-console" }, runner.Launches[3].Arguments.ToArray());
+      new[] { "--project", "/p", "--console", "--server-console" }, ShellFixtures.WithoutLog(runner.Launches[2].Arguments));
+    Assert.Equal(new[] { "--console", "--server-console" }, ShellFixtures.WithoutLog(runner.Launches[3].Arguments));
   }
 
   [Fact]

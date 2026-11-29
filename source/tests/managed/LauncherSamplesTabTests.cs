@@ -134,7 +134,7 @@ public class LauncherSamplesTabTests
 
     var launch = host.Runner.Launches[0];
     Assert.Contains("ECS3DServer", launch.FileName);
-    Assert.Equal(new[] { "--project", FolderOf(LauncherRig.LauncherDir, "rush"), "--port", EnginePorts.Default.ToString(CultureInfo.InvariantCulture) }, launch.Arguments);
+    Assert.Equal(new[] { "--project", FolderOf(LauncherRig.LauncherDir, "rush"), "--port", EnginePorts.Default.ToString(CultureInfo.InvariantCulture) }, ShellFixtures.WithoutLog(launch.Arguments));
     Assert.True(host.Main.Hosting.IsHosting);
     Assert.True(host.Main.Hosting.IsPanelOpen);
     Assert.Equal("Hosting Coin Rush", host.Main.Hosting.PillText);
@@ -326,7 +326,7 @@ public class LauncherSamplesTabTests
 
     var launch = Assert.Single(_runner.Launches);
     Assert.Equal(Path.Combine(Path.GetFullPath(LauncherRig.LauncherDir), "ECS3DClient"), launch.FileName);
-    Assert.Equal(new[] { "--project", FolderOf(LauncherRig.LauncherDir, "rush") }, launch.Arguments.ToArray());
+    Assert.Equal(new[] { "--project", FolderOf(LauncherRig.LauncherDir, "rush") }, ShellFixtures.WithoutLog(launch.Arguments));
     Assert.Equal(Path.GetFullPath(LauncherRig.LauncherDir), launch.WorkingDirectory);
   }
 
@@ -365,7 +365,7 @@ public class LauncherSamplesTabTests
     model.Library.Samples.PlayCommand.Execute(model.Library.Samples.Samples[0]);
     Assert.Equal(
       new[] { "--project", FolderOf(LauncherRig.OtherDir, "only") },
-      Assert.Single(_runner.Launches).Arguments.ToArray());
+      ShellFixtures.WithoutLog(Assert.Single(_runner.Launches).Arguments));
   }
 
   [Fact]
@@ -456,7 +456,7 @@ public class LauncherSamplesTabTests
 
     var launch = Assert.Single(runner.Launches);
     Assert.Equal(engine.Found[EngineExecutable.Client], launch.FileName);
-    Assert.Equal(new[] { "--project", "/engine/templates/rush" }, launch.Arguments.ToArray());
+    Assert.Equal(new[] { "--project", "/engine/templates/rush" }, ShellFixtures.WithoutLog(launch.Arguments));
     Assert.Equal(ShellFixtures.EngineFolder, launch.WorkingDirectory);
     Assert.Empty(recorder.Notices);
   }
@@ -558,7 +558,7 @@ public class LauncherSamplesTabTests
     var copy = Path.Combine(LauncherRig.DefaultProjects, "Coin Rush");
     var launch = Assert.Single(_runner.Launches);
     Assert.EndsWith("ECS3DEditor", launch.FileName);
-    Assert.Equal(new[] { "--project", copy }, launch.Arguments.ToArray());
+    Assert.Equal(new[] { "--project", copy }, ShellFixtures.WithoutLog(launch.Arguments));
     var entry = Assert.Single(
       (JsonArray)JsonNode.Parse(_rig.Files.TextOf(_rig.RecentsPath)!)!["projects"]!);
     Assert.Equal("rush", (string)entry!["template"]!);

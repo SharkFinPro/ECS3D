@@ -24,7 +24,7 @@ public class LauncherRunningEditorsTests
 
   private LaunchCoordinator NewCoordinator(RunningEditors editors, TimeSpan window, params EngineExecutable[] missing) =>
     new(
-      new EngineLauncher(_runner, ShellFixtures.EngineWithout(missing)),
+      new EngineLauncher(_runner, ShellFixtures.EngineWithout(missing), ShellFixtures.UserData),
       new EarlyExitWatcher(ShellFixtures.UserData, window),
       _notices.Record,
       editors);

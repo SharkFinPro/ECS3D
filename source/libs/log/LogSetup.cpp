@@ -29,9 +29,19 @@ int currentLogSlot()
   return heldSlot().slot();
 }
 
+void releaseCurrentLogSlot()
+{
+  heldSlot() = LogSlot();
+}
+
 std::filesystem::path spawnedServerLogFile(const std::string_view serverAppName)
 {
-  return defaultLogFile(logSlotName(serverAppName, currentLogSlot()));
+  return spawnedServerLogFile(serverAppName, currentLogSlot());
+}
+
+std::filesystem::path spawnedServerLogFile(const std::string_view serverAppName, const int slot)
+{
+  return defaultLogFile(logSlotName(serverAppName, slot));
 }
 
 std::string spawnedServerLogFileArgument(const std::string_view serverAppName)
@@ -42,6 +52,21 @@ std::string spawnedServerLogFileArgument(const std::string_view serverAppName)
 std::shared_ptr<FileSink> addFileSinkFromArguments(const int argc, char** argv,
                                                    const std::string_view appName,
                                                    const LogCategory category)
+{
+  try
+  {
+    return addFileSinkFromArguments(argc, argv, appName, category, defaultLogFile(appName).parent_path());
+  }
+  catch (...)
+  {
+    return nullptr;
+  }
+}
+
+std::shared_ptr<FileSink> addFileSinkFromArguments(const int argc, char** argv,
+                                                   const std::string_view appName,
+                                                   const LogCategory category,
+                                                   const std::filesystem::path& logDirectory)
 {
   try
   {
@@ -67,11 +92,11 @@ std::shared_ptr<FileSink> addFileSinkFromArguments(const int argc, char** argv,
       return nullptr;
     }
 
+    LogSlot slot;
     if (file.empty())
     {
-      auto slot = acquireLogSlot(defaultLogFile(appName).parent_path(), appName);
+      slot = acquireLogSlot(logDirectory, appName);
       file = slot.file();
-      heldSlot() = std::move(slot);
     }
 
     auto sink = std::make_shared<FileSink>(file);
@@ -80,6 +105,11 @@ std::shared_ptr<FileSink> addFileSinkFromArguments(const int argc, char** argv,
     {
       Log::warn(category, "Could not open log file " + file.string());
       return nullptr;
+    }
+
+    if (slot.holdsLock())
+    {
+      heldSlot() = std::move(slot);
     }
 
     Log::addSink(sink);

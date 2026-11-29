@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using ECS3DLauncher.Services;
+using Xunit;
 
 namespace ECS3DManagedTests;
 
@@ -72,6 +73,14 @@ internal static class ShellFixtures
   public static readonly UserDataDirectory UserData =
     new(HostOs.Linux, name => name == "XDG_CONFIG_HOME" ? "/cfg" : null);
 
+  // The launcher appends --log-file <path> to every launch; the path is pinned by its own test.
+  public static string[] WithoutLog(IEnumerable<string> arguments)
+  {
+    var list = arguments.ToArray();
+    Assert.True(list.Length >= 2 && list[^2] == "--log-file" && list[^1].EndsWith(".log"), string.Join(" ", list));
+    return list[..^2];
+  }
+
   public static string ExpectedLog(string stem) => Path.Combine("/cfg", "ECS3D", "logs", stem + ".log");
 
   // An engine folder holding every executable except the ones named.
@@ -89,5 +98,5 @@ internal static class ShellFixtures
     IProcessRunner runner,
     TimeSpan window,
     NoticeRecorder recorder) =>
-    new(new EngineLauncher(runner, engine), new EarlyExitWatcher(UserData, window), recorder.Record);
+    new(new EngineLauncher(runner, engine, UserData), new EarlyExitWatcher(UserData, window), recorder.Record);
 }

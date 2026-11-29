@@ -56,6 +56,8 @@
   that fails to start leaves the server running and toasts the error. The launcher then opens the hosting panel
   (running time, `address : port` rows with Copy, firewall note, Open another game window, Stop server, Hide) and shows
   a green pill naming the hosted project in the sidebar that reopens it.
+  The launcher passes `--log-file <user data>/logs/<app>.log` to every process it starts (`EngineLauncher`), so the log
+  it names in a toast is the file the process writes, even when another instance holds the plain name.
   A server that exits on its own closes the panel and toasts the code and `server.log`.
   The toast is one slot. One without a log link dismisses itself after 15 seconds (`ToastDelay` is the injectable
   pause; a newer notice restarts it, a manual dismiss cancels it); one with an Open logs link stays until dismissed.

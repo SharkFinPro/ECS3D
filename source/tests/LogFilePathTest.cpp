@@ -45,6 +45,7 @@ namespace {
     void TearDown() override
     {
       removeSink();
+      releaseCurrentLogSlot();
 
       std::error_code error;
       std::filesystem::remove_all(m_directory, error);
@@ -68,6 +69,25 @@ namespace {
 
       m_addedSink = addFileSinkFromArguments(static_cast<int>(argv.size()), argv.data(), "testapp",
                                              category);
+
+      return m_addedSink;
+    }
+
+    std::shared_ptr<FileSink> addSinkInDirectory(const std::vector<std::string>& arguments)
+    {
+      removeSink();
+
+      std::vector<std::string> storage{ "app" };
+      storage.insert(storage.end(), arguments.begin(), arguments.end());
+
+      std::vector<char*> argv;
+      for (auto& argument : storage)
+      {
+        argv.push_back(argument.data());
+      }
+
+      m_addedSink = addFileSinkFromArguments(static_cast<int>(argv.size()), argv.data(), "testapp",
+                                             LogCategory::engine, m_directory);
 
       return m_addedSink;
     }
@@ -347,26 +367,59 @@ TEST_F(LogFilePathTest, LogSlotNamesAppendTheSlotFromTheSecondOn)
   EXPECT_EQ(logSlotName("editor-server", 3), "editor-server-3");
 }
 
-TEST_F(LogFilePathTest, ASpawnedServersLogFileFollowsThisProcessesSlot)
+TEST_F(LogFilePathTest, ASpawnedServersLogFileFollowsTheSlotOfTheDefaultLog)
 {
-  // No default log was opened by this process, so it is in slot 1.
+  releaseCurrentLogSlot();
   ASSERT_EQ(currentLogSlot(), 1);
   EXPECT_EQ(spawnedServerLogFile("editor-server"), defaultLogFile("editor-server"));
+  EXPECT_TRUE(spawnedServerLogFileArgument("editor-server").ends_with("editor-server.log\""));
 
-  const auto argument = spawnedServerLogFileArgument("client-server");
-  if (!argument.empty())
-  {
-    EXPECT_TRUE(argument.ends_with("client-server.log\""));
-  }
+  const auto other = acquireLogSlot(m_directory, "testapp");
+  ASSERT_EQ(other.slot(), 1);
+
+  ASSERT_NE(addSinkInDirectory({}), nullptr);
+  ASSERT_EQ(currentLogSlot(), 2);
+
+  EXPECT_EQ(spawnedServerLogFile("editor-server").filename(), "editor-server-2.log");
+  EXPECT_TRUE(spawnedServerLogFileArgument("editor-server").ends_with("editor-server-2.log\""));
+  EXPECT_EQ(spawnedServerLogFile("editor-server", 5).filename(), "editor-server-5.log");
+
+  releaseCurrentLogSlot();
+  EXPECT_EQ(currentLogSlot(), 1);
 }
 
-TEST_F(LogFilePathTest, AnExplicitLogFileAcquiresNoSlot)
+TEST_F(LogFilePathTest, TheDefaultLogTakesASlotAndAnExplicitLogFileDoesNot)
 {
-  const auto sink = addSink({ "--log-file", m_file.string() });
+  releaseCurrentLogSlot();
 
-  ASSERT_NE(sink, nullptr);
+  ASSERT_NE(addSinkInDirectory({}), nullptr);
+  EXPECT_EQ(currentLogSlot(), 1);
+  EXPECT_TRUE(std::filesystem::exists(m_directory / "testapp.log"));
+  // The default path holds slot 1, so the next acquisition is pushed to slot 2.
+  EXPECT_EQ(acquireLogSlot(m_directory, "testapp").slot(), 2);
+
+  releaseCurrentLogSlot();
+  ASSERT_NE(addSinkInDirectory({ "--log-file", m_file.string() }), nullptr);
+
+  // Negative: with --log-file nothing is held, so slot 1 is free again.
+  EXPECT_EQ(acquireLogSlot(m_directory, "testapp").slot(), 1);
   EXPECT_EQ(currentLogSlot(), 1);
   EXPECT_TRUE(std::filesystem::exists(m_file));
-  EXPECT_FALSE(std::filesystem::exists(m_directory / "app.log.lock"));
-  EXPECT_FALSE(std::filesystem::exists(m_directory / "testapp.log.lock"));
+}
+
+TEST_F(LogFilePathTest, NoLogFileTakesNoSlot)
+{
+  releaseCurrentLogSlot();
+
+  EXPECT_EQ(addSinkInDirectory({ "--no-log-file" }), nullptr);
+  EXPECT_EQ(acquireLogSlot(m_directory, "testapp").slot(), 1);
+}
+
+TEST_F(LogFilePathTest, ADefaultLogThatCannotBeOpenedKeepsNoSlot)
+{
+  releaseCurrentLogSlot();
+  std::filesystem::create_directories(m_directory / "testapp.log");
+
+  EXPECT_EQ(addSinkInDirectory({}), nullptr);
+  EXPECT_EQ(acquireLogSlot(m_directory, "testapp").slot(), 1);
 }

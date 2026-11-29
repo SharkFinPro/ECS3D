@@ -139,11 +139,11 @@ public class LauncherEngineServicesTests
   {
     var runner = new FakeProcessRunner();
 
-    var result = new EngineLauncher(runner, CompleteEngine()).OpenProject("/p/Courtyard", NoOptions);
+    var result = new EngineLauncher(runner, CompleteEngine(), ShellFixtures.UserData).OpenProject("/p/Courtyard", NoOptions);
 
     Assert.True(result.Succeeded);
     var launch = Assert.Single(runner.Launches);
-    Assert.Equal(new[] { "--project", "/p/Courtyard" }, launch.Arguments.ToArray());
+    Assert.Equal(new[] { "--project", "/p/Courtyard" }, ShellFixtures.WithoutLog(launch.Arguments));
     Assert.Equal(Path.Combine(EngineRoot, "ECS3DEditor"), launch.FileName);
     Assert.False(launch.HideWindow);
   }
@@ -152,28 +152,28 @@ public class LauncherEngineServicesTests
   public void OptionsAreAppendedLastInFixedOrder()
   {
     var runner = new FakeProcessRunner();
-    var launcher = new EngineLauncher(runner, CompleteEngine());
+    var launcher = new EngineLauncher(runner, CompleteEngine(), ShellFixtures.UserData);
 
     launcher.OpenProject("/p", BothOptions);
     launcher.OpenProject("/p", new LaunchOptions(false, true));
     launcher.OpenProject("/p", new LaunchOptions(true, false));
 
-    Assert.Equal(new[] { "--project", "/p", "--console", "--server-console" }, runner.Launches[0].Arguments.ToArray());
-    Assert.Equal(new[] { "--project", "/p", "--server-console" }, runner.Launches[1].Arguments.ToArray());
-    Assert.Equal(new[] { "--project", "/p", "--console" }, runner.Launches[2].Arguments.ToArray());
+    Assert.Equal(new[] { "--project", "/p", "--console", "--server-console" }, ShellFixtures.WithoutLog(runner.Launches[0].Arguments));
+    Assert.Equal(new[] { "--project", "/p", "--server-console" }, ShellFixtures.WithoutLog(runner.Launches[1].Arguments));
+    Assert.Equal(new[] { "--project", "/p", "--console" }, ShellFixtures.WithoutLog(runner.Launches[2].Arguments));
   }
 
   [Fact]
   public void ExploreHasNoProjectButKeepsOptions()
   {
     var runner = new FakeProcessRunner();
-    var launcher = new EngineLauncher(runner, CompleteEngine());
+    var launcher = new EngineLauncher(runner, CompleteEngine(), ShellFixtures.UserData);
 
     launcher.ExploreEngine(NoOptions);
     launcher.ExploreEngine(BothOptions);
 
-    Assert.Empty(runner.Launches[0].Arguments);
-    Assert.Equal(new[] { "--console", "--server-console" }, runner.Launches[1].Arguments.ToArray());
+    Assert.Empty(ShellFixtures.WithoutLog(runner.Launches[0].Arguments));
+    Assert.Equal(new[] { "--console", "--server-console" }, ShellFixtures.WithoutLog(runner.Launches[1].Arguments));
     Assert.DoesNotContain("--project", runner.Launches[1].Arguments);
   }
 
@@ -182,33 +182,52 @@ public class LauncherEngineServicesTests
   {
     var runner = new FakeProcessRunner();
 
-    new EngineLauncher(runner, CompleteEngine()).PlayProject("/p/Sample");
+    new EngineLauncher(runner, CompleteEngine(), ShellFixtures.UserData).PlayProject("/p/Sample");
 
     var launch = Assert.Single(runner.Launches);
     Assert.Equal(Path.Combine(EngineRoot, "ECS3DClient"), launch.FileName);
-    Assert.Equal(new[] { "--project", "/p/Sample" }, launch.Arguments.ToArray());
+    Assert.Equal(new[] { "--project", "/p/Sample" }, ShellFixtures.WithoutLog(launch.Arguments));
   }
 
   [Fact]
   public void ServerStartsHiddenWithThePortAsAString()
   {
     var runner = new FakeProcessRunner();
-    var launcher = new EngineLauncher(runner, CompleteEngine());
+    var launcher = new EngineLauncher(runner, CompleteEngine(), ShellFixtures.UserData);
 
     launcher.StartServer("/p/Coin", 3000);
     launcher.PlayProject("/p/Coin");
 
-    Assert.Equal(new[] { "--project", "/p/Coin", "--port", "3000" }, runner.Launches[0].Arguments.ToArray());
+    Assert.Equal(new[] { "--project", "/p/Coin", "--port", "3000" }, ShellFixtures.WithoutLog(runner.Launches[0].Arguments));
     Assert.Equal(Path.Combine(EngineRoot, "ECS3DServer"), runner.Launches[0].FileName);
     Assert.True(runner.Launches[0].HideWindow);
     Assert.False(runner.Launches[1].HideWindow);
   }
 
   [Fact]
+  public void EveryLaunchNamesTheLogFileTheLauncherReports()
+  {
+    var runner = new FakeProcessRunner();
+    var launcher = new EngineLauncher(runner, CompleteEngine(), ShellFixtures.UserData);
+
+    launcher.OpenProject("/p", NoOptions);
+    launcher.PlayProject("/p");
+    launcher.StartServer("/p", 3000);
+
+    var stems = new[] { "editor", "client", "server" };
+    for (var i = 0; i < stems.Length; i++)
+    {
+      var arguments = runner.Launches[i].Arguments;
+      Assert.Equal("--log-file", arguments[^2]);
+      Assert.Equal(Path.GetFullPath(ShellFixtures.ExpectedLog(stems[i])), arguments[^1]);
+    }
+  }
+
+  [Fact]
   public void EveryLaunchRunsInTheEngineFolder()
   {
     var runner = new FakeProcessRunner();
-    var launcher = new EngineLauncher(runner, CompleteEngine());
+    var launcher = new EngineLauncher(runner, CompleteEngine(), ShellFixtures.UserData);
 
     launcher.OpenProject("/p", NoOptions);
     launcher.ExploreEngine(NoOptions);
@@ -224,7 +243,7 @@ public class LauncherEngineServicesTests
   {
     var runner = new FakeProcessRunner();
 
-    new EngineLauncher(runner, CompleteEngine()).OpenProject("/my projects/Cool Game", NoOptions);
+    new EngineLauncher(runner, CompleteEngine(), ShellFixtures.UserData).OpenProject("/my projects/Cool Game", NoOptions);
 
     Assert.Equal("/my projects/Cool Game", runner.Launches[0].Arguments[1]);
   }
@@ -235,7 +254,7 @@ public class LauncherEngineServicesTests
     var files = AllFiles(EngineRoot, HostOs.Linux).Where(path => !path.EndsWith("ECS3DEditor")).ToArray();
     var location = new EngineLocator(new FakeFileSystem(files), HostOs.Linux, LauncherDir).Locate(EngineRoot);
     var runner = new FakeProcessRunner();
-    var launcher = new EngineLauncher(runner, location);
+    var launcher = new EngineLauncher(runner, location, ShellFixtures.UserData);
 
     var missing = launcher.OpenProject("/p", NoOptions);
     var present = launcher.PlayProject("/p");
@@ -250,7 +269,7 @@ public class LauncherEngineServicesTests
   public void StartFailureSurfacesAsAnErrorResult()
   {
     var runner = new FakeProcessRunner { FailWith = "ECS3DEditor could not be started: access denied" };
-    var launcher = new EngineLauncher(runner, CompleteEngine());
+    var launcher = new EngineLauncher(runner, CompleteEngine(), ShellFixtures.UserData);
 
     var failed = launcher.OpenProject("/p", NoOptions);
     runner.FailWith = null;

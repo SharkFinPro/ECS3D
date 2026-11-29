@@ -14,6 +14,7 @@
 #include <unistd.h>
 #endif
 
+#include <cerrno>
 #include <cstdint>
 #include <string>
 #include <system_error>
@@ -22,13 +23,17 @@
 namespace {
   // Returns an object whose destruction releases the lock, or null when it is held elsewhere or cannot
   // be taken. Share mode 0 and flock both conflict within one process as well as across processes.
-  std::shared_ptr<void> tryLock(const std::filesystem::path& lockFile)
+  // heldElsewhere is cleared when the failure is anything but a lock that someone else holds, so the
+  // caller stops probing instead of creating a lock file per slot in a directory it cannot lock.
+  std::shared_ptr<void> tryLock(const std::filesystem::path& lockFile, bool& heldElsewhere)
   {
+    heldElsewhere = true;
 #ifdef _WIN32
     HANDLE handle = CreateFileW(lockFile.c_str(), GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS,
                                 FILE_ATTRIBUTE_NORMAL, nullptr);
     if (handle == INVALID_HANDLE_VALUE)
     {
+      heldElsewhere = GetLastError() == ERROR_SHARING_VIOLATION;
       return nullptr;
     }
 
@@ -37,11 +42,13 @@ namespace {
     const int descriptor = ::open(lockFile.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
     if (descriptor < 0)
     {
+      heldElsewhere = false;
       return nullptr;
     }
 
     if (::flock(descriptor, LOCK_EX | LOCK_NB) != 0)
     {
+      heldElsewhere = errno == EWOULDBLOCK;
       ::close(descriptor);
       return nullptr;
     }
@@ -90,9 +97,15 @@ LogSlot acquireLogSlot(const std::filesystem::path& directory, const std::string
       auto lockFile = file;
       lockFile += ".lock";
 
-      if (auto lock = tryLock(lockFile))
+      bool heldElsewhere = true;
+      if (auto lock = tryLock(lockFile, heldElsewhere))
       {
         return LogSlot(std::move(file), slot, std::move(lock));
+      }
+
+      if (!heldElsewhere)
+      {
+        break;
       }
     }
   }

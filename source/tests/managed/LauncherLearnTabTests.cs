@@ -195,6 +195,6 @@ public class LauncherLearnTabTests
 
     var launch = Assert.Single(_runner.Launches);
     Assert.Equal(Path.Combine(LauncherRig.OtherDir, "ECS3DEditor"), launch.FileName);
-    Assert.Empty(launch.Arguments);
+    Assert.Empty(ShellFixtures.WithoutLog(launch.Arguments));
   }
 }

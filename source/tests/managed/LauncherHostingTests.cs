@@ -155,7 +155,7 @@ public class LauncherHostingTests
 
     rig.Host(Alpha);
 
-    Assert.Equal(new[] { "--project", "/work/alpha", "--port", "3000" }, rig.Runner.Launches[0].Arguments);
+    Assert.Equal(new[] { "--project", "/work/alpha", "--port", "3000" }, ShellFixtures.WithoutLog(rig.Runner.Launches[0].Arguments));
     Assert.True(rig.Hosting.IsHosting);
     Assert.True(rig.Hosting.IsPanelOpen);
     Assert.Equal("Hosting Alpha", rig.Hosting.PillText);
@@ -408,7 +408,7 @@ public class LauncherHostingTests
     rig.Hosting.Panel!.OpenWindowCommand.Execute(null);
 
     Assert.Equal(before + 1, rig.Runner.Launches.Count);
-    Assert.Equal(new[] { "--host", "127.0.0.1", "--port", "3000" }, rig.Runner.Launches[^1].Arguments);
+    Assert.Equal(new[] { "--host", "127.0.0.1", "--port", "3000" }, ShellFixtures.WithoutLog(rig.Runner.Launches[^1].Arguments));
     Assert.Null(rig.Toast);
   }
 

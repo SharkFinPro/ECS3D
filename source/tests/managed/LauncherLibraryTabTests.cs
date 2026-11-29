@@ -302,7 +302,7 @@ public class LauncherLibraryTabTests
 
     var launch = Assert.Single(_runner.Launches);
     Assert.Equal(Path.Combine(LauncherRig.LauncherDir, "ECS3DEditor"), launch.FileName);
-    Assert.Empty(launch.Arguments);
+    Assert.Empty(ShellFixtures.WithoutLog(launch.Arguments));
   }
 
   [Fact]

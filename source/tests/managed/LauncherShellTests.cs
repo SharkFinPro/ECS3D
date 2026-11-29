@@ -127,7 +127,7 @@ public class LauncherShellTests
 
     var launch = Assert.Single(runner.Launches);
     Assert.Equal(engine.Found[EngineExecutable.Editor], launch.FileName);
-    Assert.Empty(launch.Arguments);
+    Assert.Empty(ShellFixtures.WithoutLog(launch.Arguments));
     Assert.Equal(ShellFixtures.EngineFolder, launch.WorkingDirectory);
   }
 
@@ -143,7 +143,7 @@ public class LauncherShellTests
     await watch;
 
     var launch = Assert.Single(runner.Launches);
-    Assert.Equal(new[] { "--project", "/projects/my game" }, launch.Arguments);
+    Assert.Equal(new[] { "--project", "/projects/my game" }, ShellFixtures.WithoutLog(launch.Arguments));
   }
 
   [Fact]
