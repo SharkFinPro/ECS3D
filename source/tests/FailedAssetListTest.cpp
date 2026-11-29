@@ -1,16 +1,19 @@
 #include <gtest/gtest.h>
 
 #include <FailedAssetList.h>
+#include <SharedAssetLoads.h>
 
 #include <string>
 #include <unordered_map>
 #include <vector>
 
 namespace {
-  struct Failure {
-    std::string key;
-    std::string reason;
-  };
+  using Failure = SharedAssetLoads<int>::Failure;
+
+  Failure failure(const uuids::uuid& uuid, const std::string& reason)
+  {
+    return { uuids::to_string(uuid), "", reason };
+  }
 
   const uuids::uuid idA = uuids::uuid::from_string("00000000-0000-0000-0000-00000000000a").value();
   const uuids::uuid idB = uuids::uuid::from_string("00000000-0000-0000-0000-00000000000b").value();
@@ -47,7 +50,7 @@ protected:
 
 TEST_F(FailedAssetListTest, RegisteredIsKeptAndUnregisteredIsSkipped)
 {
-  const auto result = collect({ { uuids::to_string(idA), "bad header" }, { uuids::to_string(idGone), "gone" } });
+  const auto result = collect({ failure(idA, "bad header"), failure(idGone, "gone") });
 
   ASSERT_EQ(result.size(), 1u);
   EXPECT_EQ(result[0].uuid, idA);
@@ -58,7 +61,7 @@ TEST_F(FailedAssetListTest, RegisteredIsKeptAndUnregisteredIsSkipped)
 
 TEST_F(FailedAssetListTest, UnparseableKeyIsSkipped)
 {
-  const auto result = collect({ { "not-a-uuid", "x" }, { uuids::to_string(idB), "corrupt" } });
+  const auto result = collect({ Failure{ "not-a-uuid", "", "x" }, failure(idB, "corrupt") });
 
   ASSERT_EQ(result.size(), 1u);
   EXPECT_EQ(result[0].uuid, idB);
@@ -67,7 +70,7 @@ TEST_F(FailedAssetListTest, UnparseableKeyIsSkipped)
 TEST_F(FailedAssetListTest, SortsByPathThenUuid)
 {
   m_records[idGone] = record(idGone, AssetType::Model, "models/a.glb");
-  auto result = collect({ { uuids::to_string(idB), "" }, { uuids::to_string(idGone), "" }, { uuids::to_string(idA), "" } });
+  auto result = collect({ failure(idB, ""), failure(idGone, ""), failure(idA, "") });
   failedAssetList::sortByPath(result);
 
   ASSERT_EQ(result.size(), 3u);
