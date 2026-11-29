@@ -169,7 +169,7 @@ public class LauncherProjectsTabTests
     Assert.Equal(["alpha", "beta"], Names(model));
     var launch = Assert.Single(_runner.Launches);
     Assert.EndsWith("ECS3DEditor", launch.FileName);
-    Assert.Equal(new[] { "--project", Alpha }, launch.Arguments.ToArray());
+    Assert.Equal(new[] { "--project", Alpha }, launch.Arguments);
   }
 
   [Fact]
@@ -195,7 +195,7 @@ public class LauncherProjectsTabTests
 
     model.OpenProjectCommand.Execute(Card(model, "legacy"));
 
-    Assert.Equal(new[] { "--project", Legacy }, Assert.Single(_runner.Launches).Arguments.ToArray());
+    Assert.Equal(new[] { "--project", Legacy }, Assert.Single(_runner.Launches).Arguments);
     Assert.Null(Card(model, "legacy").Thumbnail);
   }
 
@@ -212,7 +212,7 @@ public class LauncherProjectsTabTests
 
     var launch = Assert.Single(_runner.Launches);
     Assert.EndsWith("ECS3DClient", launch.FileName);
-    Assert.Equal(new[] { "--project", Alpha }, launch.Arguments.ToArray());
+    Assert.Equal(new[] { "--project", Alpha }, launch.Arguments);
   }
 
   [Fact]

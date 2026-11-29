@@ -369,7 +369,7 @@ void ClientApp::connectToServer()
     // Its own log file rather than the server's default: a client and an editor on one machine would
     // otherwise truncate and interleave the same one. This app's --log-file/--no-log-file are not
     // forwarded - the child's log is the child's.
-    std::string arguments = "--ephemeral " + logFileArgument("client-server");
+    std::string arguments = "--ephemeral " + spawnedServerLogFileArgument("client-server");
     std::string portArguments;
     if (!m_options.explicitPort)
     {
@@ -437,7 +437,7 @@ bool ClientApp::spawnedServerExited() const
 void ClientApp::reportSpawnedServerExited()
 {
   m_connectionNotice = "The local server exited before it started listening. See " +
-                       defaultLogFile("client-server").string() + ".";
+                       spawnedServerLogFile("client-server").string() + ".";
   Log::error(LogCategory::client, m_connectionNotice);
 }
 
@@ -461,7 +461,7 @@ bool ClientApp::awaitSpawnedServerPort(const std::filesystem::path& portFile,
       return false;
     case net::PortFileWait::timedOut:
       m_connectionNotice = "The local server did not report a listening port in time. See " +
-                           defaultLogFile("client-server").string() + ".";
+                           spawnedServerLogFile("client-server").string() + ".";
       Log::error(LogCategory::client, m_connectionNotice);
       return false;
   }

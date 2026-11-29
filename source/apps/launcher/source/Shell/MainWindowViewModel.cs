@@ -505,7 +505,7 @@ public class MainWindowViewModel : ObservableObject
         Projects.IsGridView = settings.Current.ProjectsView != LauncherSettings.ListView;
         Projects.ViewChosen = grid => ApplyUpdate(_settings.SetProjectsView(grid));
         Hosting = new HostingViewModel(
-            () => hosting.NewSession(new EngineLauncher(_runner, _engine)),
+            () => hosting.NewSession(new EngineLauncher(_runner, _engine, new UserDataDirectory())),
             hosting.Network,
             () => _settings.Current.HostPort,
             _post,
@@ -564,7 +564,7 @@ public class MainWindowViewModel : ObservableObject
     }
 
     private LaunchCoordinator NewCoordinator(EngineLocation engine) =>
-        new(new EngineLauncher(_runner, engine), _watcher, ShowNotice, _editors);
+        new(new EngineLauncher(_runner, engine, new UserDataDirectory()), _watcher, ShowNotice, _editors);
 
     // A failed save shows the toast; a moved engine folder replaces the located engine and what depends on it.
     private void ApplyUpdate(SettingsUpdate update)

@@ -26,7 +26,7 @@ public class LauncherHostSessionTests
       var location = new EngineLocator(new FakeFileSystem(files), HostOs.Linux, engine).Locate(engine);
       UserData = new UserDataDirectory(HostOs.Linux, name => name == "XDG_CONFIG_HOME" ? "cfg" : null);
       Session = new HostSession(
-        new EngineLauncher(Runner, location),
+        new EngineLauncher(Runner, location, UserData),
         Probe,
         UserData,
         Clock,
@@ -80,7 +80,7 @@ public class LauncherHostSessionTests
     Assert.Equal(HostStartKind.Started, result.Kind);
     Assert.Equal(2, rig.Runner.Launches.Count);
     var server = rig.Runner.Launches[0];
-    Assert.Equal(new[] { "--project", Folder, "--port", "3001" }, server.Arguments);
+    Assert.Equal(new[] { "--project", Folder, "--port", "3001" }, ShellFixtures.WithoutLog(server.Arguments));
     Assert.True(server.HideWindow);
     var client = rig.Runner.Launches[1];
     Assert.Equal(new[] { "--host", "127.0.0.1", "--port", "3001" }, client.Arguments);

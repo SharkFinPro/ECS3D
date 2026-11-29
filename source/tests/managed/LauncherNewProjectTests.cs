@@ -151,7 +151,7 @@ public class LauncherNewProjectTests : NewProjectFixture
     Assert.Equal(stored[0], model.Projects.Projects[0].Path);
     var launch = Assert.Single(_runner.Launches);
     Assert.EndsWith("ECS3DEditor", launch.FileName);
-    Assert.Equal(new[] { "--project", Folder("Game") }, launch.Arguments.ToArray());
+    Assert.Equal(new[] { "--project", Folder("Game") }, launch.Arguments);
   }
 
   [Fact]

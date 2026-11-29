@@ -139,11 +139,11 @@ public class LauncherEngineServicesTests
   {
     var runner = new FakeProcessRunner();
 
-    var result = new EngineLauncher(runner, CompleteEngine()).OpenProject("/p/Courtyard", NoOptions);
+    var result = new EngineLauncher(runner, CompleteEngine(), ShellFixtures.UserData).OpenProject("/p/Courtyard", NoOptions);
 
     Assert.True(result.Succeeded);
     var launch = Assert.Single(runner.Launches);
-    Assert.Equal(new[] { "--project", "/p/Courtyard" }, launch.Arguments.ToArray());
+    Assert.Equal(new[] { "--project", "/p/Courtyard" }, launch.Arguments);
     Assert.Equal(Path.Combine(EngineRoot, "ECS3DEditor"), launch.FileName);
     Assert.False(launch.HideWindow);
   }
@@ -152,28 +152,28 @@ public class LauncherEngineServicesTests
   public void OptionsAreAppendedLastInFixedOrder()
   {
     var runner = new FakeProcessRunner();
-    var launcher = new EngineLauncher(runner, CompleteEngine());
+    var launcher = new EngineLauncher(runner, CompleteEngine(), ShellFixtures.UserData);
 
     launcher.OpenProject("/p", BothOptions);
     launcher.OpenProject("/p", new LaunchOptions(false, true));
     launcher.OpenProject("/p", new LaunchOptions(true, false));
 
-    Assert.Equal(new[] { "--project", "/p", "--console", "--server-console" }, runner.Launches[0].Arguments.ToArray());
-    Assert.Equal(new[] { "--project", "/p", "--server-console" }, runner.Launches[1].Arguments.ToArray());
-    Assert.Equal(new[] { "--project", "/p", "--console" }, runner.Launches[2].Arguments.ToArray());
+    Assert.Equal(new[] { "--project", "/p", "--console", "--server-console" }, runner.Launches[0].Arguments);
+    Assert.Equal(new[] { "--project", "/p", "--server-console" }, runner.Launches[1].Arguments);
+    Assert.Equal(new[] { "--project", "/p", "--console" }, runner.Launches[2].Arguments);
   }
 
   [Fact]
   public void ExploreHasNoProjectButKeepsOptions()
   {
     var runner = new FakeProcessRunner();
-    var launcher = new EngineLauncher(runner, CompleteEngine());
+    var launcher = new EngineLauncher(runner, CompleteEngine(), ShellFixtures.UserData);
 
     launcher.ExploreEngine(NoOptions);
     launcher.ExploreEngine(BothOptions);
 
     Assert.Empty(runner.Launches[0].Arguments);
-    Assert.Equal(new[] { "--console", "--server-console" }, runner.Launches[1].Arguments.ToArray());
+    Assert.Equal(new[] { "--console", "--server-console" }, runner.Launches[1].Arguments);
     Assert.DoesNotContain("--project", runner.Launches[1].Arguments);
   }
 
@@ -182,33 +182,55 @@ public class LauncherEngineServicesTests
   {
     var runner = new FakeProcessRunner();
 
-    new EngineLauncher(runner, CompleteEngine()).PlayProject("/p/Sample");
+    new EngineLauncher(runner, CompleteEngine(), ShellFixtures.UserData).PlayProject("/p/Sample");
 
     var launch = Assert.Single(runner.Launches);
     Assert.Equal(Path.Combine(EngineRoot, "ECS3DClient"), launch.FileName);
-    Assert.Equal(new[] { "--project", "/p/Sample" }, launch.Arguments.ToArray());
+    Assert.Equal(new[] { "--project", "/p/Sample" }, launch.Arguments);
   }
 
   [Fact]
   public void ServerStartsHiddenWithThePortAsAString()
   {
     var runner = new FakeProcessRunner();
-    var launcher = new EngineLauncher(runner, CompleteEngine());
+    var launcher = new EngineLauncher(runner, CompleteEngine(), ShellFixtures.UserData);
 
     launcher.StartServer("/p/Coin", 3000);
     launcher.PlayProject("/p/Coin");
 
-    Assert.Equal(new[] { "--project", "/p/Coin", "--port", "3000" }, runner.Launches[0].Arguments.ToArray());
+    Assert.Equal(new[] { "--project", "/p/Coin", "--port", "3000" }, ShellFixtures.WithoutLog(runner.Launches[0].Arguments));
     Assert.Equal(Path.Combine(EngineRoot, "ECS3DServer"), runner.Launches[0].FileName);
     Assert.True(runner.Launches[0].HideWindow);
     Assert.False(runner.Launches[1].HideWindow);
   }
 
   [Fact]
+  public void OnlyTheHostedServerGetsAnExplicitLogFile()
+  {
+    var runner = new FakeProcessRunner();
+    var launcher = new EngineLauncher(runner, CompleteEngine(), ShellFixtures.UserData);
+
+    launcher.OpenProject("/p", NoOptions);
+    launcher.ExploreEngine(NoOptions);
+    launcher.PlayProject("/p");
+    launcher.JoinGame("127.0.0.1", 3000);
+    launcher.StartServer("/p", 3000);
+
+    var server = runner.Launches[4].Arguments;
+    Assert.Equal("--log-file", server[^2]);
+    Assert.Equal(Path.GetFullPath(ShellFixtures.ExpectedLog("server")), server[^1]);
+
+    for (var i = 0; i < 4; i++)
+    {
+      Assert.DoesNotContain("--log-file", runner.Launches[i].Arguments);
+    }
+  }
+
+  [Fact]
   public void EveryLaunchRunsInTheEngineFolder()
   {
     var runner = new FakeProcessRunner();
-    var launcher = new EngineLauncher(runner, CompleteEngine());
+    var launcher = new EngineLauncher(runner, CompleteEngine(), ShellFixtures.UserData);
 
     launcher.OpenProject("/p", NoOptions);
     launcher.ExploreEngine(NoOptions);
@@ -224,7 +246,7 @@ public class LauncherEngineServicesTests
   {
     var runner = new FakeProcessRunner();
 
-    new EngineLauncher(runner, CompleteEngine()).OpenProject("/my projects/Cool Game", NoOptions);
+    new EngineLauncher(runner, CompleteEngine(), ShellFixtures.UserData).OpenProject("/my projects/Cool Game", NoOptions);
 
     Assert.Equal("/my projects/Cool Game", runner.Launches[0].Arguments[1]);
   }
@@ -235,7 +257,7 @@ public class LauncherEngineServicesTests
     var files = AllFiles(EngineRoot, HostOs.Linux).Where(path => !path.EndsWith("ECS3DEditor")).ToArray();
     var location = new EngineLocator(new FakeFileSystem(files), HostOs.Linux, LauncherDir).Locate(EngineRoot);
     var runner = new FakeProcessRunner();
-    var launcher = new EngineLauncher(runner, location);
+    var launcher = new EngineLauncher(runner, location, ShellFixtures.UserData);
 
     var missing = launcher.OpenProject("/p", NoOptions);
     var present = launcher.PlayProject("/p");
@@ -250,7 +272,7 @@ public class LauncherEngineServicesTests
   public void StartFailureSurfacesAsAnErrorResult()
   {
     var runner = new FakeProcessRunner { FailWith = "ECS3DEditor could not be started: access denied" };
-    var launcher = new EngineLauncher(runner, CompleteEngine());
+    var launcher = new EngineLauncher(runner, CompleteEngine(), ShellFixtures.UserData);
 
     var failed = launcher.OpenProject("/p", NoOptions);
     runner.FailWith = null;
@@ -329,6 +351,157 @@ public class LauncherEngineServicesTests
   {
     var map = variables.ToDictionary(pair => pair.Name, pair => pair.Value);
     return new UserDataDirectory(os, name => map.GetValueOrDefault(name));
+  }
+
+  private static string NewLogsDirectory(out UserDataDirectory directory)
+  {
+    var root = Path.Combine(Path.GetTempPath(), "ecs3d-latestlog-" + Guid.NewGuid().ToString("N"));
+    var logs = Path.Combine(root, "ECS3D", "logs");
+    Directory.CreateDirectory(logs);
+    directory = UserData(HostOs.Linux, ("XDG_CONFIG_HOME", root));
+    return logs;
+  }
+
+  private static readonly DateTime LogEpoch = new(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
+  private static void WriteLog(string logs, string name, int minute)
+  {
+    var file = Path.Combine(logs, name);
+    File.WriteAllText(file, "x");
+    File.SetLastWriteTimeUtc(file, new DateTime(2026, 1, 1, 0, minute, 0, DateTimeKind.Utc));
+  }
+
+  [Fact]
+  public void LatestLogFilePicksTheNewestSlotLogOfTheApp()
+  {
+    var logs = NewLogsDirectory(out var directory);
+    try
+    {
+      WriteLog(logs, "editor.log", 5);
+      WriteLog(logs, "editor-2.log", 30);
+      WriteLog(logs, "editor-3.log", 10);
+      WriteLog(logs, "editor-16.log", 20);
+      // Names that are not this app's slot logs never count, however new.
+      WriteLog(logs, "editor-server-2.log", 55);
+      WriteLog(logs, "editor-2.log.lock", 56);
+      WriteLog(logs, "client-4.log", 57);
+      WriteLog(logs, "editor-17.log", 58);
+
+      Assert.Equal(Path.Combine(logs, "editor-2.log"), directory.LatestLogFile(EngineExecutable.Editor, LogEpoch));
+
+      // Positive control: the same rule finds the plain name once it is the newest.
+      WriteLog(logs, "editor.log", 40);
+      Assert.Equal(Path.Combine(logs, "editor.log"), directory.LatestLogFile(EngineExecutable.Editor, LogEpoch));
+    }
+    finally
+    {
+      Directory.Delete(Path.GetDirectoryName(Path.GetDirectoryName(logs))!, true);
+    }
+  }
+
+  [Fact]
+  public void LatestLogFileCountsSlotSixteen()
+  {
+    var logs = NewLogsDirectory(out var directory);
+    try
+    {
+      WriteLog(logs, "editor.log", 5);
+      WriteLog(logs, "editor-16.log", 20);
+
+      Assert.Equal(Path.Combine(logs, "editor-16.log"), directory.LatestLogFile(EngineExecutable.Editor, LogEpoch));
+    }
+    finally
+    {
+      Directory.Delete(Path.GetDirectoryName(Path.GetDirectoryName(logs))!, true);
+    }
+  }
+
+  [Fact]
+  public void LatestLogFileIgnoresLogsWrittenBeforeTheProcessStarted()
+  {
+    var logs = NewLogsDirectory(out var directory);
+    try
+    {
+      WriteLog(logs, "editor.log", 5);
+      WriteLog(logs, "editor-2.log", 30);
+      var started = LogEpoch.AddMinutes(10);
+
+      // Another instance's log that predates this launch is not the one that just exited.
+      Assert.Equal(Path.Combine(logs, "editor-2.log"), directory.LatestLogFile(EngineExecutable.Editor, LogEpoch));
+      Assert.Equal(Path.Combine(logs, "editor-2.log"), directory.LatestLogFile(EngineExecutable.Editor, started));
+      Assert.Equal(Path.Combine(logs, "editor.log"), directory.LatestLogFile(EngineExecutable.Editor, LogEpoch.AddMinutes(31)));
+    }
+    finally
+    {
+      Directory.Delete(Path.GetDirectoryName(Path.GetDirectoryName(logs))!, true);
+    }
+  }
+
+  [Theory]
+  [InlineData(EngineExecutable.Editor, "editor-2.log")]
+  [InlineData(EngineExecutable.Server, "server.log")]
+  public async Task EarlyExitReportsTheNewestSlotLogForAnEditorAndTheFixedLogForTheServer(
+    EngineExecutable kind,
+    string logName)
+  {
+    var logs = NewLogsDirectory(out var directory);
+    try
+    {
+      WriteLog(logs, "editor.log", 5);
+      WriteLog(logs, "editor-2.log", 30);
+      WriteLog(logs, "server.log", 5);
+      WriteLog(logs, "server-2.log", 30);
+      var watcher = new EarlyExitWatcher(directory, TimeSpan.FromMinutes(1), () => LogEpoch.AddMinutes(20));
+      var process = new FakeRunningProcess();
+
+      var watch = watcher.WatchAsync(process, kind, CancellationToken.None);
+      process.Exit(3);
+      var result = await watch;
+
+      Assert.Equal(Path.Combine(logs, logName), result.LogPath);
+    }
+    finally
+    {
+      Directory.Delete(Path.GetDirectoryName(Path.GetDirectoryName(logs))!, true);
+    }
+  }
+
+  [Fact]
+  public async Task EarlyExitDoesNotNameALogThatPredatesTheLaunch()
+  {
+    var logs = NewLogsDirectory(out var directory);
+    try
+    {
+      WriteLog(logs, "editor-2.log", 30);
+      var watcher = new EarlyExitWatcher(directory, TimeSpan.FromMinutes(1), () => LogEpoch.AddMinutes(50));
+      var process = new FakeRunningProcess();
+
+      var watch = watcher.WatchAsync(process, EngineExecutable.Editor, CancellationToken.None);
+      process.Exit(3);
+      var result = await watch;
+
+      Assert.Equal(Path.Combine(logs, "editor.log"), result.LogPath);
+    }
+    finally
+    {
+      Directory.Delete(Path.GetDirectoryName(Path.GetDirectoryName(logs))!, true);
+    }
+  }
+
+  [Fact]
+  public void LatestLogFileFallsBackToThePlainNameWhenNoLogExists()
+  {
+    var logs = NewLogsDirectory(out var directory);
+    try
+    {
+      WriteLog(logs, "editor-server.log", 5);
+
+      Assert.Equal(Path.Combine(logs, "client.log"), directory.LatestLogFile(EngineExecutable.Client, LogEpoch));
+    }
+    finally
+    {
+      Directory.Delete(Path.GetDirectoryName(Path.GetDirectoryName(logs))!, true);
+    }
   }
 
   [Fact]

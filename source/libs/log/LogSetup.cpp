@@ -1,13 +1,72 @@
 #include "LogSetup.h"
 #include "Log.h"
+#include "LogSlot.h"
 #include "UserDataDirectory.h"
 #include <filesystem>
 #include <string>
 #include <system_error>
+#include <utility>
+
+namespace {
+  std::filesystem::path absoluteOrSelf(const std::filesystem::path& file)
+  {
+    std::error_code error;
+    auto absolute = std::filesystem::absolute(file, error);
+
+    return error ? file : absolute;
+  }
+
+  LogSlot& heldSlot()
+  {
+    static LogSlot slot;
+
+    return slot;
+  }
+}
+
+int currentLogSlot()
+{
+  return heldSlot().slot();
+}
+
+void releaseCurrentLogSlot()
+{
+  heldSlot() = LogSlot();
+}
+
+std::filesystem::path spawnedServerLogFile(const std::string_view serverAppName)
+{
+  return spawnedServerLogFile(serverAppName, currentLogSlot());
+}
+
+std::filesystem::path spawnedServerLogFile(const std::string_view serverAppName, const int slot)
+{
+  return defaultLogFile(logSlotName(serverAppName, slot));
+}
+
+std::string spawnedServerLogFileArgument(const std::string_view serverAppName)
+{
+  return logFileArgumentForPath(absoluteOrSelf(spawnedServerLogFile(serverAppName)));
+}
 
 std::shared_ptr<FileSink> addFileSinkFromArguments(const int argc, char** argv,
                                                    const std::string_view appName,
                                                    const LogCategory category)
+{
+  try
+  {
+    return addFileSinkFromArguments(argc, argv, appName, category, defaultLogFile(appName).parent_path());
+  }
+  catch (...)
+  {
+    return nullptr;
+  }
+}
+
+std::shared_ptr<FileSink> addFileSinkFromArguments(const int argc, char** argv,
+                                                   const std::string_view appName,
+                                                   const LogCategory category,
+                                                   const std::filesystem::path& logDirectory)
 {
   try
   {
@@ -33,9 +92,11 @@ std::shared_ptr<FileSink> addFileSinkFromArguments(const int argc, char** argv,
       return nullptr;
     }
 
+    LogSlot slot;
     if (file.empty())
     {
-      file = defaultLogFile(appName);
+      slot = acquireLogSlot(logDirectory, appName);
+      file = slot.file();
     }
 
     auto sink = std::make_shared<FileSink>(file);
@@ -44,6 +105,11 @@ std::shared_ptr<FileSink> addFileSinkFromArguments(const int argc, char** argv,
     {
       Log::warn(category, "Could not open log file " + file.string());
       return nullptr;
+    }
+
+    if (slot.holdsLock())
+    {
+      heldSlot() = std::move(slot);
     }
 
     Log::addSink(sink);
@@ -59,14 +125,7 @@ std::shared_ptr<FileSink> addFileSinkFromArguments(const int argc, char** argv,
 
 std::string logFileArgument(const std::string_view appName)
 {
-  std::error_code error;
-  auto file = std::filesystem::absolute(defaultLogFile(appName), error);
-  if (error)
-  {
-    file = defaultLogFile(appName);
-  }
-
-  return logFileArgumentForPath(file);
+  return logFileArgumentForPath(absoluteOrSelf(defaultLogFile(appName)));
 }
 
 std::string logFileArgumentForPath(const std::filesystem::path& file)

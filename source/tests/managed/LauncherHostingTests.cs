@@ -155,7 +155,7 @@ public class LauncherHostingTests
 
     rig.Host(Alpha);
 
-    Assert.Equal(new[] { "--project", "/work/alpha", "--port", "3000" }, rig.Runner.Launches[0].Arguments);
+    Assert.Equal(new[] { "--project", "/work/alpha", "--port", "3000" }, ShellFixtures.WithoutLog(rig.Runner.Launches[0].Arguments));
     Assert.True(rig.Hosting.IsHosting);
     Assert.True(rig.Hosting.IsPanelOpen);
     Assert.Equal("Hosting Alpha", rig.Hosting.PillText);

@@ -87,7 +87,7 @@ public class LauncherKillOnCloseJobTests
       .Select(name => System.IO.Path.Combine(root, name))
       .ToArray());
     var location = new EngineLocator(files, HostOs.Linux, System.IO.Path.GetFullPath("launcher")).Locate(root);
-    var launcher = new EngineLauncher(runner, location);
+    var launcher = new EngineLauncher(runner, location, ShellFixtures.UserData);
 
     launcher.OpenProject("/p", new LaunchOptions(false, false));
     launcher.ExploreEngine(new LaunchOptions(false, false));

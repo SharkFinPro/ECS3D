@@ -200,7 +200,7 @@ public class LauncherMainWindowViewModelTests
     model.OpenProjectCommand.Execute(RealProject);
     var launch = Assert.Single(_runner.Launches);
     Assert.Equal(Path.Combine(LauncherRig.OtherDir, "ECS3DEditor"), launch.FileName);
-    Assert.Equal(new[] { "--project", "/work/alpha" }, launch.Arguments.ToArray());
+    Assert.Equal(new[] { "--project", "/work/alpha" }, launch.Arguments);
   }
 
   [Fact]

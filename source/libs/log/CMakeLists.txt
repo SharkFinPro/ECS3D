@@ -22,6 +22,8 @@ add_library(${PROJECT_NAME}
   UserDataDirectory.h
   LogSetup.cpp
   LogSetup.h
+  LogSlot.cpp
+  LogSlot.h
 )
 
 target_include_directories(${PROJECT_NAME} PUBLIC
