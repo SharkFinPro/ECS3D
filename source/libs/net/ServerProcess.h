@@ -22,6 +22,9 @@ public:
   // its own console window (Windows) / inherits stdout+stderr (POSIX). Returns true if the process started.
   bool launch(const std::string& exeBaseName, const std::string& arguments = "", bool showConsole = true);
 
+  // True once a launched child has exited. False before launch() and while the child runs.
+  [[nodiscard]] bool hasExited() const;
+
 private:
   void* m_handle = nullptr;
 };

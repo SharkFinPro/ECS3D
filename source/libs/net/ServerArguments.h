@@ -35,6 +35,17 @@ namespace net {
   return value;
 }
 
+// The value of a --port-file flag: any non-empty path.
+[[nodiscard]] inline std::optional<std::string> parsePortFileArgument(const std::string_view text)
+{
+  if (text.empty())
+  {
+    return std::nullopt;
+  }
+
+  return std::string(text);
+}
+
 // The value of a --stats-interval flag: a whole string of decimal digits naming seconds from 0 to 3600 (0 turns the
 // summary off). Anything else is nullopt.
 [[nodiscard]] inline std::optional<int> parseStatsIntervalArgument(const std::string_view text)

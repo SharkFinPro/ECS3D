@@ -115,6 +115,8 @@ public:
   struct LaunchOptions {
     std::string host = "127.0.0.1";
     int port = net::defaultPort;
+    // Whether --port was given. A spawned local server otherwise takes an OS-assigned port and reports it back.
+    bool explicitPort = false;
     bool launchLocalServer = true;  // the editor edits a local project, so it spawns its own server
     bool showServerConsole = false;  // whether the spawned local server gets its own console window
     std::string project;
@@ -154,6 +156,10 @@ private:
   // The token presented at the handshake to be authorized as Role::editor: generated per launch for a
   // spawned local server (and passed to it via --token), or taken from the launch options for --host.
   std::string m_authToken;
+  // The file the spawned server writes its bound port to; empty when it listens on m_options.port.
+  std::filesystem::path m_portFile;
+  // Set when the server could not be launched, so connecting does not wait for a port it will never report.
+  bool m_serverLaunchFailed = false;
 
   std::shared_ptr<ComponentRegistry> m_componentRegistry;
   std::shared_ptr<AssetRegistry> m_assetRegistry;
@@ -327,6 +333,11 @@ private:
 
   void launchServer();
   void connectToServer();
+  // Reads the port the spawned server bound from its port file, and stops early if the server exits first.
+  // True when connecting should go on; false after logging why it cannot.
+  [[nodiscard]] bool awaitSpawnedServerPort(std::chrono::steady_clock::time_point deadline);
+  [[nodiscard]] bool spawnedServerExited() const;
+  void logSpawnedServerExited() const;
 
   void registerEditors();
 

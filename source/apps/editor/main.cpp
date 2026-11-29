@@ -44,6 +44,7 @@ namespace
       else if (isValueFlag(arg, "--port", i, argc))
       {
         options.port = std::stoi(argv[++i]);
+        options.explicitPort = true;
       }
       else if (isValueFlag(arg, "--project", i, argc))
       {

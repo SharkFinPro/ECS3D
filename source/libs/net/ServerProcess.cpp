@@ -11,6 +11,7 @@
 #include <vector>
 #else
 #include <chrono>
+#include <cerrno>
 #include <climits>
 #include <csignal>
 #include <cstdint>
@@ -69,6 +70,35 @@ ServerProcess::~ServerProcess()
     terminateChildProcess(pid, std::chrono::seconds(3));
     m_handle = nullptr;
   }
+#endif
+}
+
+bool ServerProcess::hasExited() const
+{
+  if (!m_handle)
+  {
+    return false;
+  }
+
+#if defined(_WIN32)
+  return WaitForSingleObject(static_cast<HANDLE>(m_handle), 0) == WAIT_OBJECT_0;
+#else
+  const pid_t pid = static_cast<pid_t>(reinterpret_cast<intptr_t>(m_handle));
+  // WNOWAIT leaves the child unreaped, so the destructor's terminate still collects it.
+  siginfo_t info {};
+  int result = 0;
+  do
+  {
+    result = waitid(P_PID, static_cast<id_t>(pid), &info, WEXITED | WNOHANG | WNOWAIT);
+  }
+  while (result != 0 && errno == EINTR);
+
+  if (result != 0)
+  {
+    return errno == ECHILD;
+  }
+
+  return info.si_pid != 0;
 #endif
 }
 

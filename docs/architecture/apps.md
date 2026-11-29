@@ -28,7 +28,8 @@ while playing) the same way it already undoes an edited Transform.
 - **ECS3DServer** (`apps/server`) — headless authoritative sim. `main.cpp` parses `--project` (a project folder, its `project.ecs3d`, or a legacy `.json` file; the server records the root), `--port`
   (a whole number 0-65535, parsed by `net::parsePortArgument`; 0 lets the OS pick and the log reports the real port;
   a missing or malformed value, a port another process holds, and an out-of-range port each log an error and exit 1),
-  `--edit` (allow editor connections), `--open-edit` (`--edit` with no token required, development only),
+  `--port-file <path>` (write the bound port there once listening, through a temporary file and a rename; a
+  missing value logs an error and exits 1), `--edit` (allow editor connections), `--open-edit` (`--edit` with no token required, development only),
   `--ephemeral` (exit when the last connection drops — a spawned local server), `--token`,
   `--simulate-when-empty` (keep ticking with no one connected rather than pausing until a join),
   `--stats-interval` (seconds between stats log lines, a whole number 0-3600 parsed by
@@ -59,7 +60,7 @@ while playing) the same way it already undoes an edited Transform.
   registers a `RemoteLogSink` with `Log` and forwards it to editor connections every `run()` iteration,
   only when `--edit` is set — see [logging.md](logging.md).
   Each `run()` iteration also pumps the terrain join streams (see [replication.md](replication.md)).
-- **ECS3DClient** (`apps/client`) — the lightweight view. `--host`/`--port`/`--project` (folder or file; both it and `--port` are also passed to the spawned server)/`--console`/`--server-console`
+- **ECS3DClient** (`apps/client`) — the lightweight view. `--host`/`--port`/`--project` (folder or file; `--project` is also passed to the spawned server, and `--port` only when given)/`--console`/`--server-console`
   (opens a console window; Windows builds are GUI-subsystem and have none by
   default)/`--log-file`/`--no-log-file`/`--windowed`/`--stats`
   (starts with the stats overlay in its compact mode; F3 cycles off, compact and detailed, and is fixed in the
@@ -73,11 +74,17 @@ while playing) the same way it already undoes an edited Transform.
   when vsync off ended on any other mode). Links Data+Render+Settings+Net+ClrHost+Profile+Log. Spawns a local server
   for singleplayer; `--host` connects to an existing server instead.
 - **ECS3DEditor** (`apps/editor`) — client + ImGui tooling (object tree, inspector, asset browser, scene
-  controls, the viewport transform gizmo, save/load). `--host`/`--port`/`--project` (folder or file; both it and `--port` are also passed to the spawned server)/`--token` (edit token when attaching to an existing
+  controls, the viewport transform gizmo, save/load). `--host`/`--port`/`--project` (folder or file; `--project` is also passed to the spawned server, and `--port` only when given)/`--token` (edit token when attaching to an existing
   edit server)/`--console`/`--server-console` (`--console` opens a console window; Windows builds are GUI-subsystem and have none by
   default)/`--log-file`/`--no-log-file`. By default spawns its own `--edit` server with a generated
   token. Links Data+Render+EditorLib+Net+ClrHost+Profile+Log. It also registers a `RingBufferSink` for its Console panel, since
   it is the only app with a panel to show one.
+- **A spawned local server's port.** Unless `--port` was given, the editor and client spawn the server with
+  `--port 0 --port-file <unique temp file>` (`net::serverPortFileArguments`), wait for the file within the 15 second
+  connect deadline (`net::waitForPortFile`), delete it and connect to the port it names, so an app never connects to
+  another instance's server that holds a fixed port. The wait and the connect retries stop at once when the child
+  has exited (`ServerProcess::hasExited`), and the app logs that the server exited before it started listening,
+  with the server's log path. An explicit `--port` is passed through as is.
 - Each app's `main` registers a `ConsoleSink` with `Log` before anything else runs, then a `FileSink`
   writing to `<user data dir>/logs/<app>.log` (`editor`, `client` or `server`); `--log-file <path>`
   writes elsewhere and `--no-log-file` registers none. A server the editor or client spawns is told to

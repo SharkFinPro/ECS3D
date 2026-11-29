@@ -20,7 +20,9 @@
 #include <NetClient.h>
 #include <ManagedClientTransport.h>
 #include <ServerArguments.h>
+#include <PortFile.h>
 #include <ServerProcess.h>
+#include <UserDataDirectory.h>
 #include <ManagedHost.h>
 #include <Log.h>
 #include <ProfileScope.h>
@@ -358,6 +360,7 @@ void ClientApp::connectToServer()
   using namespace std::chrono_literals;
 
   // Singleplayer: spawn a local server (same netcode path as remote, just over loopback).
+  std::filesystem::path portFile;
   if (m_options.launchLocalServer)
   {
     m_serverProcess = std::make_unique<net::ServerProcess>();
@@ -367,22 +370,50 @@ void ClientApp::connectToServer()
     // otherwise truncate and interleave the same one. This app's --log-file/--no-log-file are not
     // forwarded - the child's log is the child's.
     std::string arguments = "--ephemeral " + logFileArgument("client-server");
-    arguments += net::serverPortArgument(m_options.port);
+    std::string portArguments;
+    if (!m_options.explicitPort)
+    {
+      portFile = net::uniquePortFilePath();
+      portArguments = net::serverPortFileArguments(portFile);
+    }
+    if (portArguments.empty())
+    {
+      portFile.clear();
+      portArguments = net::serverPortArgument(m_options.port);
+    }
+    arguments += portArguments;
     if (!m_options.project.empty())
     {
       arguments += " --project " + quotedProjectArgument(m_options.project);
     }
     if (!m_serverProcess->launch("ECS3DServer", arguments, m_options.showServerConsole))
     {
-      Log::error(LogCategory::client, "Failed to launch local server (ECS3DServer) next to this executable.");
+      m_connectionNotice = "Failed to launch local server (ECS3DServer) next to this executable.";
+      Log::error(LogCategory::client, m_connectionNotice);
+      if (!portFile.empty())
+      {
+        net::removePortFile(portFile);
+        return;
+      }
     }
   }
 
   // The server (especially a just-spawned one) needs a moment to boot the CLR and start listening, so
   // retry the connection rather than failing on the first refused attempt.
   const auto deadline = std::chrono::steady_clock::now() + 15s;
+  if (!portFile.empty() && !awaitSpawnedServerPort(portFile, deadline))
+  {
+    return;
+  }
+
   do
   {
+    if (spawnedServerExited())
+    {
+      reportSpawnedServerExited();
+      return;
+    }
+
     m_netClient->connect(m_options.host, m_options.port, net::Role::player, "");
 
     if (m_netClient->isConnected())
@@ -396,6 +427,46 @@ void ClientApp::connectToServer()
 
   m_connectionNotice = "Could not connect to " + m_options.host + ":" + std::to_string(m_options.port) + ".";
   Log::error(LogCategory::client, m_connectionNotice);
+}
+
+bool ClientApp::spawnedServerExited() const
+{
+  return m_serverProcess && m_serverProcess->hasExited();
+}
+
+void ClientApp::reportSpawnedServerExited()
+{
+  m_connectionNotice = "The local server exited before it started listening. See " +
+                       defaultLogFile("client-server").string() + ".";
+  Log::error(LogCategory::client, m_connectionNotice);
+}
+
+bool ClientApp::awaitSpawnedServerPort(const std::filesystem::path& portFile,
+                                       const std::chrono::steady_clock::time_point deadline)
+{
+  const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
+    deadline - std::chrono::steady_clock::now());
+  const auto result = net::waitForPortFile(portFile, std::max(remaining, std::chrono::milliseconds(0)),
+                                           [this] { return spawnedServerExited(); });
+
+  net::removePortFile(portFile);
+
+  switch (result.status)
+  {
+    case net::PortFileWait::found:
+      m_options.port = result.port;
+      return true;
+    case net::PortFileWait::childExited:
+      reportSpawnedServerExited();
+      return false;
+    case net::PortFileWait::timedOut:
+      m_connectionNotice = "The local server did not report a listening port in time. See " +
+                           defaultLogFile("client-server").string() + ".";
+      Log::error(LogCategory::client, m_connectionNotice);
+      return false;
+  }
+
+  return false;
 }
 
 void ClientApp::createRenderer()

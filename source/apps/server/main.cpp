@@ -19,6 +19,12 @@ namespace
     return arg == flag && index + 1 < argc;
   }
 
+  // A port for a log line; 0 means the OS picks one, which is reported once the server is listening.
+  std::string describePort(const int port)
+  {
+    return port == 0 ? "chosen by the OS and logged at startup" : std::to_string(port);
+  }
+
   // Consumes the value after --port at index (advancing index past it).
   int parsePortOption(const int argc, char** argv, int& index)
   {
@@ -35,6 +41,23 @@ namespace
     }
 
     return *port;
+  }
+
+  // Consumes the value after --port-file at index (advancing index past it).
+  std::string parsePortFileOption(const int argc, char** argv, int& index)
+  {
+    if (index + 1 >= argc)
+    {
+      throw std::invalid_argument("--port-file needs a file path.");
+    }
+
+    const auto path = net::parsePortFileArgument(argv[++index]);
+    if (!path)
+    {
+      throw std::invalid_argument("--port-file needs a file path.");
+    }
+
+    return *path;
   }
 
   // Consumes the value after --stats-interval at index (advancing index past it).
@@ -75,6 +98,10 @@ namespace
       else if (arg == "--port")
       {
         options.port = parsePortOption(argc, argv, i);
+      }
+      else if (arg == "--port-file")
+      {
+        options.portFile = parsePortFileOption(argc, argv, i);
       }
       else if (arg == "--stats-interval")
       {
@@ -123,16 +150,16 @@ int main(const int argc, char** argv)
 
     if (needsOpenEditWarning(options.openEdit, options.authToken))
     {
-      Log::warn(LogCategory::server, "--open-edit: any editor that can reach port " + std::to_string(options.port) +
-                                       " may edit this server. Use it for development only.");
+      Log::warn(LogCategory::server, "--open-edit: any editor that can reach this server's port (" +
+                                       describePort(options.port) + ") may edit this server. Use it for development only.");
     }
 
     if (needsGeneratedEditToken(options.editMode, options.openEdit, options.authToken))
     {
       options.authToken = net::generateEditToken();
       Log::info(LogCategory::server, "No --token given; generated edit token " + options.authToken +
-                                       ". Attach an editor with --host <host> --port " +
-                                       std::to_string(options.port) + " --token " + options.authToken + ".");
+                                       ". Attach an editor with --host <host> --port <" +
+                                       describePort(options.port) + "> --token " + options.authToken + ".");
     }
 
     ServerApp app(std::move(options));
