@@ -162,7 +162,11 @@ namespace {
 
 void EditorApp::displayMessageLog()
 {
-  ImGui::Begin("Project Errors");
+  if (!ImGui::Begin("Project Errors"))
+  {
+    ImGui::End();
+    return;
+  }
 
   std::vector<projectErrorList::AssetFailure> failures;
   for (const auto& failed : m_assetCache->failedAssets())

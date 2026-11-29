@@ -349,5 +349,6 @@ reads as lost. After a loss the tracker ignores a later `editStatus`, and the ed
 
 The Project Errors panel (`EditorApp::displayMessageLog`) lists two things through the headless `ProjectErrorList.h`:
 the models and textures that failed to load, derived each frame from `GpuAssetCache::failedAssets()`, then the logged
-messages in `m_errorMessages`. Clear empties the messages only; a failing asset stays listed until an asset reset
-retries it or its record is removed, and the "No problems detected" state shows only when both are empty.
+messages in `m_errorMessages`. Clear dismisses the logged messages only. A failing asset stays listed until its
+record is removed or the project is reopened, which retries the file. "No problems detected" shows only when both
+lists are empty.

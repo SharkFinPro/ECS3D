@@ -119,9 +119,10 @@ outline color so the outline mask merges them; the collider gizmo's shared mesh 
 texture assets that `getModel`/`getTexture` resolve by uuid, and only a record of that type (keyed by asset
 uuid, logged by path), load once through the headless `SharedAssetLoads.h`, which logs a throwing load once and
 remembers it, since the engine's loaders throw rather than return null; `getModel` and `getTexture` then
-return null, which every caller tolerates. `SharedAssetLoads::failures()` keeps each failed load's key, label and reason (`forget(key)` drops one so it
-retries; `drain` drops all), and `GpuAssetCache::failedAssets()` lists the project's failed models and textures whose
-record is still registered, which the editor's Project Errors panel shows. `getRenderObject` alone fills a slot it cannot resolve
+return null, which every caller tolerates. `SharedAssetLoads::failures()` keeps each failed
+load's key, label and reason (`drain` drops them), and `GpuAssetCache::failedAssets()` lists the project's failed
+models and textures whose record is still registered, through the headless `FailedAssetList.h`; the editor's Project
+Errors panel shows them. `getRenderObject` alone fills a slot it cannot resolve
 with a placeholder from the headless `MissingAssetFallback.h`: the magenta and black `missing_texture.png`, and for a
 missing model the `missing_model.glb` cube wearing that texture. Both are built-in files loaded once and kept across
 project resets, and are never registered in a project. A missing asset is logged once per uuid, and an entry showing

@@ -1,6 +1,7 @@
 #ifndef GPUASSETCACHE_H
 #define GPUASSETCACHE_H
 
+#include "FailedAssetList.h"
 #include "MissingAssetFallback.h"
 #include <array>
 #include "SharedAssetLoads.h"
@@ -61,14 +62,6 @@ public:
   std::shared_ptr<vke::Model> getModel(const uuids::uuid& uuid);
 
   std::shared_ptr<vke::Texture2D> getTexture(const uuids::uuid& uuid);
-
-  // A registered model or texture whose load failed, for the editor's Project Errors panel.
-  struct FailedAsset {
-    uuids::uuid uuid;
-    AssetType type;
-    std::string path;
-    std::string reason;
-  };
 
   // The project's model and texture assets that failed to load and whose record is still registered, sorted by
   // path. Engine assets (gizmos, placeholders) are not listed. Cleared by an asset reset, which retries the loads.

@@ -71,15 +71,6 @@ public:
     return result;
   }
 
-  // Forgets one failed load so the next get retries it. A loaded asset under the key is left alone.
-  void forget(const std::string& key)
-  {
-    if (m_failures.erase(key) > 0)
-    {
-      m_loads.erase(key);
-    }
-  }
-
   // Hands every loaded asset to release, then forgets all loads (failed ones included, so they are retried).
   template <typename Release>
   void drain(Release&& release)

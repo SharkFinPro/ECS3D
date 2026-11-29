@@ -93,28 +93,14 @@ std::shared_ptr<vke::Texture2D> GpuAssetCache::getTexture(const uuids::uuid& uui
   });
 }
 
-std::vector<GpuAssetCache::FailedAsset> GpuAssetCache::failedAssets() const
+std::vector<FailedAsset> GpuAssetCache::failedAssets() const
 {
-  std::vector<FailedAsset> result;
+  const auto lookup = [this](const uuids::uuid& uuid) { return m_assetRegistry->getByUUID(uuid); };
 
-  const auto collect = [this, &result](const auto& failures) {
-    for (const auto& failure : failures)
-    {
-      const auto uuid = uuids::uuid::from_string(failure.key);
-      const auto* record = uuid ? m_assetRegistry->getByUUID(*uuid) : nullptr;
-      if (record)
-      {
-        result.push_back({ *uuid, record->type, record->path, failure.reason });
-      }
-    }
-  };
-
-  collect(m_models.failures());
-  collect(m_textures.failures());
-
-  std::ranges::sort(result, [](const FailedAsset& a, const FailedAsset& b) {
-    return a.path != b.path ? a.path < b.path : a.uuid < b.uuid;
-  });
+  auto result = failedAssetList::collect(m_models.failures(), lookup);
+  const auto textures = failedAssetList::collect(m_textures.failures(), lookup);
+  result.insert(result.end(), textures.begin(), textures.end());
+  failedAssetList::sortByPath(result);
 
   return result;
 }

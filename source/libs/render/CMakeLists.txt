@@ -20,6 +20,7 @@ add_library(${PROJECT_NAME}
   InputFocus.h
   InputView.cpp
   InputView.h
+  FailedAssetList.h
   MissingAssetFallback.h
   OutlineColors.h
   ProfilerChartLayout.h

@@ -387,6 +387,7 @@ add_executable(${PROJECT_NAME}
   WireTruncation.h
   WireTruncationFixtures.h
   MessageQueueTest.cpp
+  FailedAssetListTest.cpp
   MissingAssetFallbackTest.cpp
   RenderComponentsTest.cpp
   LiveObjectTrackerTest.cpp

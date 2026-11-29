@@ -209,17 +209,24 @@ TEST_F(SharedAssetLoadsTest, FailuresListThrowingAndNullLoadersWithLabelAndReaso
 
 TEST_F(SharedAssetLoadsTest, FailureIsReportedOnceHoweverOftenGetIsCalled)
 {
-  const auto bad = []() -> std::shared_ptr<int> { throw std::runtime_error("nope"); };
+  int badCalls = 0;
+  const auto bad = [&badCalls]() -> std::shared_ptr<int> {
+    ++badCalls;
+    throw std::runtime_error("nope");
+  };
 
   for (int i = 0; i < 3; ++i)
   {
     static_cast<void>(m_loads.get("bad.glb", bad));
   }
+  static_cast<void>(m_loads.get("other.glb", bad));
+  static_cast<void>(m_loads.get("bad.glb", bad));
 
-  EXPECT_EQ(m_loads.failures().size(), 1u);
+  EXPECT_EQ(badCalls, 2);
+  EXPECT_EQ(m_loads.failures().size(), 2u);
 }
 
-TEST_F(SharedAssetLoadsTest, DrainAndForgetRemoveFailuresAndALaterSuccessLeavesNone)
+TEST_F(SharedAssetLoadsTest, DrainRemovesFailuresAndALaterSuccessLeavesNone)
 {
   const auto bad = []() -> std::shared_ptr<int> { throw std::runtime_error("nope"); };
   const auto good = [] { return std::make_shared<int>(2); };
@@ -228,27 +235,9 @@ TEST_F(SharedAssetLoadsTest, DrainAndForgetRemoveFailuresAndALaterSuccessLeavesN
   static_cast<void>(m_loads.get("b.glb", bad));
   ASSERT_EQ(m_loads.failures().size(), 2u);
 
-  m_loads.forget("a.glb");
-  const auto remaining = m_loads.failures();
-  ASSERT_EQ(remaining.size(), 1u);
-  EXPECT_EQ(remaining[0].key, "b.glb");
-
-  // The forgotten key retries, and succeeding leaves no failure behind.
-  EXPECT_NE(m_loads.get("a.glb", good), nullptr);
-  EXPECT_EQ(m_loads.failures().size(), 1u);
-
   m_loads.drain([](std::shared_ptr<int>) {});
   EXPECT_TRUE(m_loads.failures().empty());
-}
 
-TEST_F(SharedAssetLoadsTest, ForgetLeavesALoadedAssetCached)
-{
-  int calls = 0;
-  const auto good = [&calls] { return std::make_shared<int>(++calls); };
-
-  const auto first = m_loads.get("a.glb", good);
-  m_loads.forget("a.glb");
-
-  EXPECT_EQ(m_loads.get("a.glb", good), first);
-  EXPECT_EQ(calls, 1);
+  EXPECT_NE(m_loads.get("a.glb", good), nullptr);
+  EXPECT_TRUE(m_loads.failures().empty());
 }
