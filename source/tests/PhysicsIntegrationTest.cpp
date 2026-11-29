@@ -200,10 +200,11 @@ TEST(PhysicsIntegration, AQueuedForceChangesTheVelocityByItsMode)
     return body->getVelocity().x;
   };
 
-  // Acting for the tick, a force and an acceleration are scaled by dt, the way gravity is; a force and an
+  // Acting for the tick, a force and an acceleration are scaled the way gravity is; a force and an
   // impulse are divided by the mass.
-  EXPECT_NEAR(velocityAfter(ForceMode::force, 2.0f), 4.0f * dt / 2.0f, 1e-6f);
-  EXPECT_NEAR(velocityAfter(ForceMode::acceleration, 2.0f), 4.0f * dt, 1e-6f);
+  constexpr float perTick = PhysicsSystem::unitsPerMeter * dt * dt;
+  EXPECT_NEAR(velocityAfter(ForceMode::force, 2.0f), 4.0f * perTick / 2.0f, 1e-6f);
+  EXPECT_NEAR(velocityAfter(ForceMode::acceleration, 2.0f), 4.0f * perTick, 1e-6f);
   EXPECT_NEAR(velocityAfter(ForceMode::impulse, 2.0f), 4.0f / 2.0f, 1e-6f);
   EXPECT_NEAR(velocityAfter(ForceMode::velocityChange, 2.0f), 4.0f, 1e-6f);
 
@@ -211,6 +212,63 @@ TEST(PhysicsIntegration, AQueuedForceChangesTheVelocityByItsMode)
   // moves both alike.
   EXPECT_NEAR(velocityAfter(ForceMode::impulse, 4.0f), velocityAfter(ForceMode::impulse, 2.0f) / 2.0f, 1e-6f);
   EXPECT_NEAR(velocityAfter(ForceMode::velocityChange, 4.0f), velocityAfter(ForceMode::velocityChange, 2.0f), 1e-6f);
+}
+
+namespace {
+  constexpr float serverTick = 1.0f / 50.0f;
+
+  // Queues the same push every tick for one simulated second of ticks of the given length and returns the body's
+  // final height. The body has gravity and no floor.
+  float heightAfterOneSecond(const float tickLength, const ForceMode mode, const glm::vec3& push, const float mass)
+  {
+    const auto scene = makeScene();
+    const auto object = addObject(scene, "Pushed", { 0, 0, 0 });
+    const auto body = addBody(object, true);
+    body->setMass(mass);
+
+    const int ticks = static_cast<int>(std::lround(1.0f / tickLength));
+    for (int tick = 0; tick < ticks; ++tick)
+    {
+      body->addPendingForce(push, transformOf(object)->getPosition(), mode);
+      PhysicsSystem::fixedUpdate(*scene.objectManager, tickLength);
+    }
+
+    return transformOf(object)->getPosition().y;
+  }
+}
+
+TEST(PhysicsIntegration, AnAccelerationOfMinusGravityHoldsABodyUpAtAnyTickLength)
+{
+  for (const float tickLength : { 0.1f, serverTick })
+  {
+    EXPECT_NEAR(heightAfterOneSecond(tickLength, ForceMode::acceleration, { 0, 9.81f, 0 }, defaultMass), 0.0f, 1e-4f)
+      << "tick " << tickLength;
+  }
+}
+
+TEST(PhysicsIntegration, AForceActsAsItsAccelerationAtAnyTickLength)
+{
+  for (const float tickLength : { 0.1f, serverTick })
+  {
+    const float byAcceleration = heightAfterOneSecond(tickLength, ForceMode::acceleration, { 0, 3.0f, 0 }, 4.0f);
+    const float byForce = heightAfterOneSecond(tickLength, ForceMode::force, { 0, 12.0f, 0 }, 4.0f);
+
+    EXPECT_NEAR(byForce, byAcceleration, 1e-4f) << "tick " << tickLength;
+    EXPECT_GT(std::fabs(byForce), 1.0f) << "tick " << tickLength;
+  }
+}
+
+TEST(PhysicsIntegration, ASustainedAccelerationMovesABodyTheSameDistanceAtAnyTickLength)
+{
+  // The push of 5 adds to gravity's -9.81, so the net is the closed form 0.5 * a * t^2 over one second, short by
+  // the tick's share of it because a tick moves by the velocity it began with.
+  constexpr float net = (5.0f - 9.81f) * PhysicsSystem::unitsPerMeter;
+  for (const float tickLength : { 0.1f, serverTick })
+  {
+    const float height = heightAfterOneSecond(tickLength, ForceMode::acceleration, { 0, 5.0f, 0 }, defaultMass);
+
+    EXPECT_NEAR(height, 0.5f * net, std::fabs(0.5f * net) * (tickLength + 0.01f)) << "tick " << tickLength;
+  }
 }
 
 TEST(PhysicsIntegration, AForceThroughTheCentreOfMassDoesNotSpinTheBody)

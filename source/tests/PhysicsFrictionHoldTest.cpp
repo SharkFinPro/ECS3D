@@ -164,7 +164,7 @@ TEST(PhysicsFriction, APushedBoxBelowTheFrictionLimitStaysPut)
   Slope slope(15.0f);
   for (int tick = 0; tick < ticks; ++tick)
   {
-    slope.rigidBody->addPendingForce(slope.downhill * 0.15f, fixtures::transformOf(slope.body)->getPosition(),
+    slope.rigidBody->addPendingForce(slope.downhill * (1.5f / PhysicsSystem::unitsPerMeter), fixtures::transformOf(slope.body)->getPosition(),
                                      ForceMode::acceleration);
     slope.run(1, 0.1f);
   }
