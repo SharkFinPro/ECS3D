@@ -386,14 +386,14 @@ brush dig and fill under a resting box, a hull dropped into a dimple (it topples
 of 200 resting boxes against the same boxes on a box floor. A flat box's four corners at equal depth are in
 `TerrainContactTest.cpp`.
 
-Every depth in the gate is measured against the sampled field the contacts come from, not the analytic surface: the
-terrain is sampled at voxel 2.5 and interpolated, so the sampled surface cuts a chord about 0.2 units below the analytic
-apex of a ridge that falls between samples. The scenes off the lattice hold, the balanced wide box on a ridge included.
-The five-box stacks come to rest because their bodies sleep; awake, the off-lattice and flank stacks still creep a few
-hundredths of a unit over 60 s. The one `DISABLED_` scene is the stack on a lattice-aligned dome crest, a limit of the
-sampled field at voxel 2.5: at a crest on a cell corner the sampled surface is a tent about 0.66 degrees off flat, so
-the bottom box balances on a point and the stack creeps. The same stack at a mid-cell crest holds, and that is an
-enabled test.
+The five-box stacks and the wide boxes measure depth against the sampled field the contacts come from, not the
+analytic surface: the terrain is sampled at voxel 2.5 and interpolated, so the sampled surface cuts a chord about 0.2
+units below the analytic apex of a ridge that falls between samples. The scenes off the lattice hold, the balanced
+wide box on a ridge included. The five-box stacks come to rest because their bodies sleep; awake, the off-lattice and
+flank stacks still creep a few hundredths of a unit over 60 s. The one `DISABLED_` scene is the stack on a
+lattice-aligned dome crest, a limit of the sampled field at voxel 2.5: at a crest on a cell corner the sampled surface
+is a tent about 0.66 degrees off flat, so the bottom box balances on a point and the stack creeps. The same stack at a
+mid-cell crest holds, and that is an enabled test.
 
 The collision pass for the 200 resting boxes measures about 1.2 times the box floor's with the boxes awake (target 1.25;
 Release, MSVC, simulation library optimized and test sources not). Terrain pairs run in their own parallel loop because

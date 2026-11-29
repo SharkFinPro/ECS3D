@@ -172,6 +172,10 @@ namespace {
 
     EXPECT_LE(rest.settleTime, static_cast<float>(settleSeconds));
     EXPECT_LT(rest.drift, tolerance);
+    for (const Body& box : stack)
+    {
+      EXPECT_TRUE(box.body->isAsleep());
+    }
     EXPECT_LT(rest.finalSpeed, 1e-2f);
     EXPECT_LT(rest.deepest, 5.0f * penetrationSlop);
     EXPECT_NEAR(stack.back().position().y - stack.front().position().y, 4.0f * (2.0f + gap), 0.05f);
