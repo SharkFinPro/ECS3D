@@ -192,22 +192,18 @@ TEST(TerrainResting, AFiveBoxStackInATroughOfRollingTerrainStandsFor60Seconds)
   standFiveBoxes({ 60.0f, 20.0f }, 0.0f, "stack in a trough");
 }
 
-// Fails with the sampled-field generator: the top box drifts 0.034 units over 60 s and is still moving after 54 s.
-TEST(TerrainResting, DISABLED_AFiveBoxStackInATroughOffTheLatticeStandsFor60Seconds)
+TEST(TerrainResting, AFiveBoxStackInATroughOffTheLatticeStandsFor60Seconds)
 {
   standFiveBoxes({ 60.0f, 20.0f }, offLattice, "stack in a trough, off the lattice");
 }
 
-// On the edge of the gate: it holds on MSVC Release, but in the macOS clang Debug build the top box drifts 0.026 units
-// and is still moving after 54 s.
-TEST(TerrainResting, DISABLED_AFiveBoxStackOnTheFlankOfRollingTerrainStandsFor60Seconds)
+TEST(TerrainResting, AFiveBoxStackOnTheFlankOfRollingTerrainStandsFor60Seconds)
 {
   // A 6.7 degree slope, with the stack upright on it.
   standFiveBoxes({ 80.0f, 100.0f }, 0.0f, "stack on a flank");
 }
 
-// Fails with the sampled-field generator: the top box drifts 0.027 units over 60 s and is still moving after 19 s.
-TEST(TerrainResting, DISABLED_AFiveBoxStackOnTheFlankOffTheLatticeStandsFor60Seconds)
+TEST(TerrainResting, AFiveBoxStackOnTheFlankOffTheLatticeStandsFor60Seconds)
 {
   standFiveBoxes({ 80.0f, 100.0f }, offLattice, "stack on a flank, off the lattice");
 }
@@ -217,15 +213,16 @@ TEST(TerrainResting, AFiveBoxStackOnAMidCellDomeCrestStandsFor60Seconds)
   standFiveBoxes({ 100.0f, 100.0f }, midCell, "stack on a mid-cell dome crest");
 }
 
-// The gate scene that fails with the sampled-field generator: drift is about 0.48 units over 60 s, since the crest normal
-// is tilted about 0.95 degrees by the one-sided trilinear gradient at a cell corner. It passes at a mid-cell crest.
+// Stays disabled: at voxel size 2.5 the sampled surface at a crest on a cell corner is a tent about 0.66 degrees off
+// flat, so the bottom box balances on a point and the stack creeps. The mid-cell crest test holds.
 TEST(TerrainResting, DISABLED_AFiveBoxStackOnALatticeAlignedDomeCrestStandsFor60Seconds)
 {
   standFiveBoxes({ 100.0f, 100.0f }, 0.0f, "stack on a dome crest");
 }
 
 namespace {
-  // A box more than 20 voxels wide in x, dropped half a unit onto the feature with its middle the given distance off it.
+  // A box more than 20 voxels wide in x, dropped half a unit onto the feature with its middle the given distance off
+  // it, with its depth measured in the sampled field the contacts come from.
   void restWideBox(const Field& ground, const float surfaceHeight, const float offset, const float shift,
                    const std::string& name)
   {
@@ -238,7 +235,9 @@ namespace {
 
     World world(field);
     const Body box = addBody(world, Shape::box, start, glm::vec3(0), 0.5f, size);
-    const Rest rest = measureRest(world, box);
+    terrain::Sampler sampler(*world.volume);
+    const Field sampled = [&sampler](const glm::vec3 p) { return sampler.metricDistance(p); };
+    const Rest rest = measureRest(world, box, sampled);
     report(name, rest);
 
     EXPECT_LE(rest.settleTime, static_cast<float>(settleSeconds));
@@ -260,9 +259,7 @@ TEST(TerrainResting, AWideBoxBalancedOnARidgeRestsWithoutSinkingIntoIt)
   restWideBox(roofGround(10.0f), 0.0f, 0.0f, 0.0f, "wide box centered on a ridge");
 }
 
-// Fails with the sampled-field generator: it settles after 3.86 s, drifts 0.049 units, and its face sinks 0.2 units into
-// the analytic ridge.
-TEST(TerrainResting, DISABLED_AWideBoxBalancedOnARidgeOffTheLatticeRestsWithoutSinkingIntoIt)
+TEST(TerrainResting, AWideBoxBalancedOnARidgeOffTheLatticeRestsWithoutSinkingIntoIt)
 {
   restWideBox(roofGround(10.0f), 0.0f, 0.0f, offLattice, "wide box centered on a ridge, off the lattice");
 }
