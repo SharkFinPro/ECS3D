@@ -6,6 +6,8 @@
 #include <exception>
 #include <filesystem>
 #include <functional>
+#include <optional>
+#include <set>
 #include <string>
 
 // Per-user, per-machine editor and client preferences, held outside project data on purpose: project state is
@@ -15,6 +17,14 @@
 // Every key is read independently against a compiled-in default, and keys this build does not know are
 // carried through untouched, so a file written by a newer build survives an older one. "version" is
 // reserved by the store itself.
+//
+// Several processes may share one file. A write re-reads the file and overlays only the keys this process
+// set or cleared since it last loaded or wrote, so keys another process changed survive and are adopted;
+// for a key both changed, the later writer wins. The read-merge-write is not atomic across processes, so
+// writes landing within a few milliseconds of each other can still lose a key. A key's value is replaced whole,
+// so an object or array another process changed is not merged member by member. The merged disk state is adopted
+// even if moving the file into place then fails; the changed keys are kept for the retry. A file that is
+// unreadable at write time is moved aside to <name>.bad, as at load, and replaced.
 //
 // Not thread safe: it belongs to the app loop that calls update().
 class SettingsStore {
@@ -67,6 +77,7 @@ public:
     }
 
     m_values[key] = value;
+    m_changedKeys.insert(key);
 
     scheduleWrite();
   }
@@ -100,6 +111,8 @@ private:
 
   nlohmann::json m_values = nlohmann::json::object();
 
+  std::set<std::string> m_changedKeys;
+
   bool m_writePending = false;
   std::chrono::steady_clock::time_point m_writeDue;
   std::chrono::steady_clock::time_point m_writeFirstRequested;
@@ -109,6 +122,15 @@ private:
   void scheduleWrite();
 
   void write();
+
+  // Replaces m_values with the file's current contents overlaid with this process's changed keys.
+  void mergeFromDisk();
+
+  [[nodiscard]] std::optional<std::string> serializeValues() const;
+
+  [[nodiscard]] bool ensureDirectory() const;
+
+  [[nodiscard]] bool stageAndMove(const std::string& serialized) const;
 
   // Moves an unparseable file to <name>.bad so it is never silently overwritten.
   void setAside() const;

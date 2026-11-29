@@ -35,7 +35,7 @@ and write it, so this page is the one description of the schema. It lives in the
 ## Writer rules
 
 - Keep fields you do not know, both top-level and per entry.
-- Write atomically: a uniquely named temporary file (`recent-projects.json.<hex>.tmp`) in the same
+- Write atomically: a uniquely named temporary file (`recent-projects.json.<hex>.tmp`, named by `uniqueTemporaryPath` in `TemporaryFile.h`) in the same
   directory, then a rename over the target. Retry the rename a few times, since the other program may hold
   the target open. A failed write is logged and leaves no temporary file behind.
 - Compare paths after normalizing both sides (separators, trailing slash, case on Windows and macOS), so an
