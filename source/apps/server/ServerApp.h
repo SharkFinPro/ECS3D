@@ -11,6 +11,7 @@
 #include <StatsSubscriptions.h>
 #include <terrain/TerrainBinding.h>
 #include <terrain/TerrainEditEcho.h>
+#include <terrain/TerrainPaletteAnswer.h>
 #include <terrain/TerrainPlaySnapshot.h>
 #include <terrain/TerrainStreamer.h>
 #include <terrain/TerrainUploadOwners.h>
@@ -305,6 +306,8 @@ private:
   void stopScriptsLogged(SceneAsset& scene) const;
 
   void handleAddAsset(const net::Message& message, int32_t senderId);
+  // Tells the editor that sent a terrain palette edit whether it was accepted; nothing for any other edit.
+  void sendPaletteAnswer(int32_t connId, const std::optional<terrain::PaletteAnswer>& answer) const;
 
   void handleRenameAsset(const net::Message& message);
 

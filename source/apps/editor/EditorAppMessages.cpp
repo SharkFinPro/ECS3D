@@ -54,6 +54,10 @@ void EditorApp::applyMessage(const net::Message& message)
       handleObjectComponentsChanged(message);
       break;
 
+    case net::MessageType::terrainPaletteAnswer:
+      handleTerrainPaletteAnswer(message);
+      break;
+
     default:
       applyStatusMessage(message);
       break;
@@ -93,7 +97,28 @@ void EditorApp::handleSnapshot(const net::Message& message)
   ECS3D_PROFILE_SCOPE("Snapshot apply");
 
   // Full state on join: rebuild the replicated scene from the packed project blob.
-  m_projectPacker->unpack(message);
+  const auto previousLoadId = m_projectPacker->getProjectLoadId();
+  const auto heldPalettes = m_terrainPalettePending.hold(*m_terrainStore);
+  const auto reconcilePalettes = [&] {
+    for (const auto& terrainUuid : m_terrainPalettePending.reconcile(
+           *m_terrainStore, heldPalettes, previousLoadId == m_projectPacker->getProjectLoadId()))
+    {
+      Log::warn(LogCategory::editor, "The server never answered a palette edit of terrain " +
+                                       uuids::to_string(terrainUuid) + "; its palette replaced the local one.");
+    }
+  };
+
+  try
+  {
+    m_projectPacker->unpack(message);
+  }
+  catch (...)
+  {
+    reconcilePalettes();
+    throw;
+  }
+
+  reconcilePalettes();
   const bool snapshotIsCurrent = m_projectLoads.snapshotIsCurrent(m_projectPacker->getProjectLoadId());
   if (m_terrainSync.observeSnapshot(*m_terrainStore, m_projectPacker->getProjectLoadId()))
   {

@@ -7,6 +7,7 @@
 #include <scenes/SceneScriptEdits.h>
 #include <objects/ObjectManager.h>
 #include <terrain/TerrainAddition.h>
+#include <terrain/TerrainPaletteAnswer.h>
 #include <terrain/TerrainStore.h>
 #include <objects/components/Component.h>
 #include <objects/components/Script.h>
@@ -211,8 +212,15 @@ void ServerApp::handleAddAsset(const net::Message& message, const int32_t sender
 
   const std::string type = asset.value("assetType", std::string{});
   std::optional<terrain::TerrainDescription> created;
-  if (replication::applyAddAssetWithTerrain(*m_assetRegistry, *m_sceneManager, m_componentRegistry, *m_terrainStore,
-                                            asset, true, &created))
+  auto answer = terrain::paletteReplacementOf(asset, *m_assetRegistry, *m_terrainStore);
+  const bool applied = replication::applyAddAssetWithTerrain(*m_assetRegistry, *m_sceneManager, m_componentRegistry,
+                                                             *m_terrainStore, asset, true, &created);
+  if (answer)
+  {
+    answer->accepted = applied;
+  }
+
+  if (applied)
   {
     Log::info(LogCategory::server, "Registered asset (" + type + ").");
 
@@ -229,6 +237,16 @@ void ServerApp::handleAddAsset(const net::Message& message, const int32_t sender
   // A palette undo sends its setChunks just before this addAsset, so the chunks go out first, as they do for a remap.
   flushTerrainEcho(std::chrono::steady_clock::now(), true);
   broadcastSnapshot(net::SnapshotReason::assetChange);
+  sendPaletteAnswer(senderId, answer);
+}
+
+void ServerApp::sendPaletteAnswer(const int32_t connId, const std::optional<terrain::PaletteAnswer>& answer) const
+{
+  // Sent after the snapshot the edit caused, so the sender has applied that snapshot when the answer arrives.
+  if (answer)
+  {
+    m_netServer->sendTo(connId, terrain::packPaletteAnswer(*answer));
+  }
 }
 
 void ServerApp::handleRenameAsset(const net::Message& message)

@@ -8,6 +8,7 @@
 #include <Replication.h>
 #include <terrain/TerrainBinding.h>
 #include <terrain/TerrainStore.h>
+#include <terrain/TerrainPaletteAnswer.h>
 #include <SaveUI.h>
 #include <TerrainPaletteUndo.h>
 #include <NetClient.h>
@@ -280,15 +281,27 @@ bool EditorApp::sendHistoryMessage(const edits::HistoryOutcome& outcome, const s
 
   // A palette replacement applies here first, so the next undo or redo validates against the palette the server is
   // about to hold instead of the one from before this one.
+  const bool isAddAsset = outcome.messagePayload->getType() == net::MessageType::addAsset;
+  const auto asset = isAddAsset ? replication::unpackAddAsset(*outcome.messagePayload) : nlohmann::json{};
+  const auto sent = isAddAsset ? terrain::paletteReplacementOf(asset, *m_assetRegistry, *m_terrainStore)
+                               : std::optional<terrain::PaletteAnswer>{};
+  const auto before = sent ? heldTerrainPalette(sent->terrain) : std::vector<terrain::TerrainMaterial>{};
+
   if (TerrainPaletteUndo::appliesLocally(outcome, *m_terrainStore) &&
       !replication::applyAddAssetWithTerrain(*m_assetRegistry, *m_sceneManager, m_componentRegistry, *m_terrainStore,
-                                             replication::unpackAddAsset(*outcome.messagePayload), false))
+                                             asset, false))
   {
     Log::warn(LogCategory::editor, "The terrain palette " + action +
                                      " could not be applied here; the next undo may be refused.");
   }
 
   m_netClient->send(*outcome.messagePayload);
+
+  if (sent)
+  {
+    trackTerrainPaletteEdit(*sent, before);
+  }
+
   return true;
 }
 
@@ -311,6 +324,7 @@ bool EditorApp::sendHistoryTerrainStep(const edits::TerrainSetChunks& payload, c
     return false;
   }
 
+  const auto before = heldTerrainPalette(payload.terrain);
   if (!edits::predictTerrainStep(*m_terrainStore, payload))
   {
     Log::warn(LogCategory::editor, "The terrain " + action +
@@ -329,6 +343,12 @@ bool EditorApp::sendHistoryTerrainStep(const edits::TerrainSetChunks& payload, c
     for (const net::Message& message : messages)
     {
       m_netClient->send(message);
+    }
+
+    if (payload.palette && !messages.empty())
+    {
+      trackTerrainPaletteEdit({ payload.terrain, payload.palette->fromPaletteHash,
+                                terrain::paletteHash(payload.palette->palette), false }, before);
     }
   }
   catch (const std::exception& e)

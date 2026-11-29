@@ -64,6 +64,8 @@ add_library(${PROJECT_NAME}
   terrain/TerrainChunk.h
   terrain/TerrainCodec.cpp
   terrain/TerrainCodec.h
+  terrain/TerrainPaletteAnswer.cpp
+  terrain/TerrainPaletteAnswer.h
   terrain/TerrainEdit.cpp
   terrain/TerrainEdit.h
   terrain/TerrainEditApply.cpp

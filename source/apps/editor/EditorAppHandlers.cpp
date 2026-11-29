@@ -18,6 +18,7 @@
 #include <terrain/TerrainStore.h>
 #include <NetClient.h>
 #include <Log.h>
+#include <terrain/TerrainPaletteAnswer.h>
 #include <AssetDragDrop.h>
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -72,6 +73,9 @@ bool EditorApp::addAsset(const nlohmann::json& asset, const bool requireApplied,
   auto command = recordHistory ? edits::commandForAddAsset(asset, *m_assetRegistry)
                                : std::nullopt;
 
+  const auto sentPalette = terrain::paletteReplacementOf(asset, *m_assetRegistry, *m_terrainStore);
+  const auto paletteBefore = sentPalette ? heldTerrainPalette(sentPalette->terrain)
+                                         : std::vector<terrain::TerrainMaterial>{};
   const bool applied = replication::applyAddAssetWithTerrain(*m_assetRegistry, *m_sceneManager, m_componentRegistry,
                                                              *m_terrainStore, asset, false);
   if (requireApplied && !applied)
@@ -80,6 +84,11 @@ bool EditorApp::addAsset(const nlohmann::json& asset, const bool requireApplied,
   }
 
   m_netClient->send(replication::packAddAsset(asset));
+
+  if (sentPalette)
+  {
+    trackTerrainPaletteEdit(*sentPalette, paletteBefore);
+  }
 
   if (!recordHistory)
   {

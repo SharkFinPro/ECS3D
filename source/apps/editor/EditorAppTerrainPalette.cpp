@@ -2,6 +2,7 @@
 #include <assets/AssetRegistry.h>
 #include <objects/components/collisions/Terrain.h>
 #include <terrain/TerrainAddition.h>
+#include <terrain/TerrainPaletteAnswer.h>
 #include <terrain/TerrainPalette.h>
 #include <terrain/TerrainStore.h>
 #include <terrain/TerrainVolume.h>
@@ -11,6 +12,7 @@
 #include <EditorTheme.h>
 #include <GuiComponents.h>
 #include <NetClient.h>
+#include <Log.h>
 #include <imgui.h>
 #include <imgui_internal.h>
 #include <glm/vec3.hpp>
@@ -72,7 +74,9 @@ std::optional<std::string> EditorApp::applyTerrainPalette(const uuids::uuid& ter
 
   auto description = *m_terrainStore->description(terrainUuid);
   const uint64_t fromHash = terrain::paletteHash(description.palette);
+  const auto before = description.palette;
   description.palette = std::move(palette);
+  const terrain::PaletteAnswer sent{ terrainUuid, fromHash, terrain::paletteHash(description.palette), false };
   const auto asset = terrain::paletteReplacementAssetJson(description, fromHash);
 
   if (!replication::applyAddAssetWithTerrain(*m_assetRegistry, *m_sceneManager, m_componentRegistry, *m_terrainStore,
@@ -82,10 +86,40 @@ std::optional<std::string> EditorApp::applyTerrainPalette(const uuids::uuid& ter
   }
 
   m_netClient->send(replication::packAddAsset(asset));
+  trackTerrainPaletteEdit(sent, before);
   m_playHistory.current().record(std::move(*command));
   noteRecordedEdit();
 
   return std::nullopt;
+}
+
+std::vector<terrain::TerrainMaterial> EditorApp::heldTerrainPalette(const uuids::uuid& terrainUuid) const
+{
+  return paletteOf(*m_terrainStore, terrainUuid);
+}
+
+void EditorApp::trackTerrainPaletteEdit(const terrain::PaletteAnswer& sent,
+                                        const std::vector<terrain::TerrainMaterial>& before)
+{
+  m_terrainPalettePending.record(sent, before);
+}
+
+void EditorApp::handleTerrainPaletteAnswer(const net::Message& message)
+{
+  const auto answer = terrain::unpackPaletteAnswer(message);
+  if (!answer)
+  {
+    Log::warn(LogCategory::editor, "Ignored a malformed terrain palette answer.");
+    return;
+  }
+
+  if (m_terrainPalettePending.answer(*m_terrainStore, *answer) == TerrainPalettePending::Outcome::refused)
+  {
+    const size_t size = paletteOf(*m_terrainStore, answer->terrain).size();
+    m_terrainPaletteNote.raise(answer->terrain, clampMaterial(m_terrainTool.activeMaterial(), size),
+                               "The server's materials replaced the change made here. It may have been refused, or "
+                               "another editor may have changed them first.");
+  }
 }
 
 bool EditorApp::finishTerrainPaletteEdit(const uuids::uuid& terrainUuid, const size_t noteIndex,

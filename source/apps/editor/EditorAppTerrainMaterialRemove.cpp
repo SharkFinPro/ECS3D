@@ -5,6 +5,7 @@
 #include <terrain/TerrainVolume.h>
 #include <edits/RecordTerrainEdits.h>
 #include <Log.h>
+#include <terrain/TerrainPaletteAnswer.h>
 #include <SaveUI.h>
 #include <imgui.h>
 #include <uuid.h>
@@ -35,6 +36,7 @@ std::optional<std::string> EditorApp::sendTerrainRemap(const uuids::uuid& terrai
     return refusal;
   }
 
+  const auto before = heldTerrainPalette(terrainUuid);
   auto prediction =
     edits::predictTerrainRemap(terrainUuid, *m_terrainStore, *result.remap, result.palette, result.merged);
   if (!prediction)
@@ -43,6 +45,8 @@ std::optional<std::string> EditorApp::sendTerrainRemap(const uuids::uuid& terrai
   }
 
   sendTerrainEdit(prediction->message);
+  trackTerrainPaletteEdit({ terrainUuid, terrain::paletteHash(before), terrain::paletteHash(result.palette), false },
+                          before);
 
   if (!prediction->command)
   {

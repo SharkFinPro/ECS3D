@@ -233,7 +233,7 @@ namespace terrain
   std::vector<ChunkCoord> restampRefusedRemap(TerrainStore& store, const TerrainEditPayload& edit)
   {
     const auto volume = store.find(edit.terrain);
-    if (!volume || edit.kind != TerrainEditKind::remapMaterials)
+    if (!volume || edit.kind != TerrainEditKind::remapMaterials || !isValidRemap(edit.remap))
     {
       return {};
     }

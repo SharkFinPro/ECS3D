@@ -48,13 +48,14 @@ inline constexpr auto serverStatsPeriod = std::chrono::milliseconds(250);
   return pending && sinceLastFlush >= terrain::terrainEchoInterval;
 }
 
-// A remap refused for a palette the sender no longer shares was already predicted by the sender, chunks and palette
-// alike, and no echo will describe what the server kept, so the sender is sent the terrain again. A refused brush is
-// not: a stroke sends many, and the sender's request for the final chunks at release repairs its prediction.
+// A refused remap was already predicted by the sender, chunks and palette alike, and no echo will describe what the
+// server kept, so the sender is sent the terrain again, whatever the refusal: the palette snapshot that follows
+// would otherwise sit under chunks remapped for another palette. A refused brush is not: a stroke sends many, and the
+// sender's request for the final chunks at release repairs its prediction.
 [[nodiscard]] constexpr bool terrainEditRefusalNeedsResync(const terrain::TerrainEditKind kind,
                                                            const terrain::TerrainEditRefusal refusal) noexcept
 {
-  return kind == terrain::TerrainEditKind::remapMaterials && refusal == terrain::TerrainEditRefusal::paletteChanged;
+  return kind == terrain::TerrainEditKind::remapMaterials && refusal != terrain::TerrainEditRefusal::none;
 }
 
 // Hot reload is polled only where fixedUpdate never runs: an edit-mode server whose scene is stopped. A play

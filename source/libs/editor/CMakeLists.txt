@@ -67,6 +67,7 @@ add_library(${PROJECT_NAME}
   TerrainCursor.h
   TerrainMaterialPrompts.h
   TerrainPaletteEditor.h
+  TerrainPalettePending.h
   TerrainPaletteUndo.h
   TerrainStroke.h
   TerrainToolState.h

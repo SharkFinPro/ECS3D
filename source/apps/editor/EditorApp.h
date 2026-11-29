@@ -24,6 +24,7 @@
 #include <TerrainBrushSession.h>
 #include <TerrainMaterialPrompts.h>
 #include <TerrainPaletteEditor.h>
+#include <TerrainPalettePending.h>
 #include <TerrainToolState.h>
 #include <TerrainUndoState.h>
 #include <scenes/SceneManager.h>
@@ -322,6 +323,7 @@ private:
   // The widget the color picker last changed under, so only it holds a color edit open.
   uint32_t m_terrainColorWidget = 0;
   MaterialNote m_terrainPaletteNote;
+  TerrainPalettePending m_terrainPalettePending;
   MaterialRemovePrompt m_terrainRemovePrompt;
   TerrainBrushSession m_terrainBrush;
   bool m_terrainPointerWasDown = false;
@@ -543,6 +545,13 @@ private:
   // Predicts a removal's or move's remap and palette here, sends them as one edit and records one undo entry.
   [[nodiscard]] std::optional<std::string> sendTerrainRemap(const uuids::uuid& terrainUuid,
                                                             const TerrainPaletteEditor::Result& result);
+  // The palette the store holds for a terrain, taken before a local palette change.
+  [[nodiscard]] std::vector<terrain::TerrainMaterial> heldTerrainPalette(const uuids::uuid& terrainUuid) const;
+  // Tracks a palette edit that was just sent as unanswered until the server answers it. Called only once the message
+  // is on its way, and for every path that sends one, so the queue lines up with the server's answers.
+  void trackTerrainPaletteEdit(const terrain::PaletteAnswer& sent, const std::vector<terrain::TerrainMaterial>& before);
+  // Applies the server's answer to a palette edit; a refusal gives the server's palette back and raises a note.
+  void handleTerrainPaletteAnswer(const net::Message& message);
 
   // Commits a material name typed in a block that is no longer drawn.
   void flushTerrainMaterialName();
