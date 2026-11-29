@@ -2,6 +2,7 @@
 #define ASSETCREATEFLOW_H
 
 #include "AssetNaming.h"
+#include "ModelImportCheck.h"
 #include <assets/AssetRegistry.h>
 #include <nlohmann/json.hpp>
 #include <algorithm>
@@ -104,6 +105,24 @@ public:
     }
 
     return false;
+  }
+
+  // Checks the picked file of a model import against its extension, leaving the reason in error() when it is
+  // refused. Reads the file, so it is separate from validate(). Other types always pass.
+  [[nodiscard]] bool validateSource()
+  {
+    if (m_pending.type != Type::Model)
+    {
+      return true;
+    }
+
+    const auto reason = modelImportCheck::refusalReason(std::filesystem::path(m_pending.sourcePath));
+    if (reason)
+    {
+      m_error = *reason + " Pick a different file.";
+    }
+
+    return !reason.has_value();
   }
 
   // The addAsset blob for the pending request. importedPath is the project-relative path a model or texture

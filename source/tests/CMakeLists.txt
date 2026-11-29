@@ -123,6 +123,7 @@ add_executable(${PROJECT_NAME}
   TransformHierarchyTest.cpp
   ColliderBindingsTest.cpp
   WorldBindingsTest.cpp
+  ModelImportCheckTest.cpp
   ModelRendererBindingsTest.cpp
   TransformRigidBodyBindingsTest.cpp
   LightRendererTest.cpp

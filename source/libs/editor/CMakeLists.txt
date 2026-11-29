@@ -76,6 +76,7 @@ add_library(${PROJECT_NAME}
   SceneScriptsPanelLogic.h
   AssetNaming.h
   AssetCreateFlow.h
+  ModelImportCheck.h
   KeybindDispatcher.cpp
   KeybindDispatcher.h
   KeybindCaptureFrame.h
