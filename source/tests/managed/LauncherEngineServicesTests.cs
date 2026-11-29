@@ -362,6 +362,8 @@ public class LauncherEngineServicesTests
     return logs;
   }
 
+  private static readonly DateTime LogEpoch = new(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
   private static void WriteLog(string logs, string name, int minute)
   {
     var file = Path.Combine(logs, name);
@@ -378,17 +380,107 @@ public class LauncherEngineServicesTests
       WriteLog(logs, "editor.log", 5);
       WriteLog(logs, "editor-2.log", 30);
       WriteLog(logs, "editor-3.log", 10);
+      WriteLog(logs, "editor-16.log", 20);
       // Names that are not this app's slot logs never count, however new.
       WriteLog(logs, "editor-server-2.log", 55);
       WriteLog(logs, "editor-2.log.lock", 56);
       WriteLog(logs, "client-4.log", 57);
       WriteLog(logs, "editor-17.log", 58);
 
-      Assert.Equal(Path.Combine(logs, "editor-2.log"), directory.LatestLogFile(EngineExecutable.Editor));
+      Assert.Equal(Path.Combine(logs, "editor-2.log"), directory.LatestLogFile(EngineExecutable.Editor, LogEpoch));
 
       // Positive control: the same rule finds the plain name once it is the newest.
       WriteLog(logs, "editor.log", 40);
-      Assert.Equal(Path.Combine(logs, "editor.log"), directory.LatestLogFile(EngineExecutable.Editor));
+      Assert.Equal(Path.Combine(logs, "editor.log"), directory.LatestLogFile(EngineExecutable.Editor, LogEpoch));
+    }
+    finally
+    {
+      Directory.Delete(Path.GetDirectoryName(Path.GetDirectoryName(logs))!, true);
+    }
+  }
+
+  [Fact]
+  public void LatestLogFileCountsSlotSixteen()
+  {
+    var logs = NewLogsDirectory(out var directory);
+    try
+    {
+      WriteLog(logs, "editor.log", 5);
+      WriteLog(logs, "editor-16.log", 20);
+
+      Assert.Equal(Path.Combine(logs, "editor-16.log"), directory.LatestLogFile(EngineExecutable.Editor, LogEpoch));
+    }
+    finally
+    {
+      Directory.Delete(Path.GetDirectoryName(Path.GetDirectoryName(logs))!, true);
+    }
+  }
+
+  [Fact]
+  public void LatestLogFileIgnoresLogsWrittenBeforeTheProcessStarted()
+  {
+    var logs = NewLogsDirectory(out var directory);
+    try
+    {
+      WriteLog(logs, "editor.log", 5);
+      WriteLog(logs, "editor-2.log", 30);
+      var started = LogEpoch.AddMinutes(10);
+
+      // Another instance's log that predates this launch is not the one that just exited.
+      Assert.Equal(Path.Combine(logs, "editor-2.log"), directory.LatestLogFile(EngineExecutable.Editor, LogEpoch));
+      Assert.Equal(Path.Combine(logs, "editor-2.log"), directory.LatestLogFile(EngineExecutable.Editor, started));
+      Assert.Equal(Path.Combine(logs, "editor.log"), directory.LatestLogFile(EngineExecutable.Editor, LogEpoch.AddMinutes(31)));
+    }
+    finally
+    {
+      Directory.Delete(Path.GetDirectoryName(Path.GetDirectoryName(logs))!, true);
+    }
+  }
+
+  [Theory]
+  [InlineData(EngineExecutable.Editor, "editor-2.log")]
+  [InlineData(EngineExecutable.Server, "server.log")]
+  public async Task EarlyExitReportsTheNewestSlotLogForAnEditorAndTheFixedLogForTheServer(
+    EngineExecutable kind,
+    string logName)
+  {
+    var logs = NewLogsDirectory(out var directory);
+    try
+    {
+      WriteLog(logs, "editor.log", 5);
+      WriteLog(logs, "editor-2.log", 30);
+      WriteLog(logs, "server.log", 5);
+      WriteLog(logs, "server-2.log", 30);
+      var watcher = new EarlyExitWatcher(directory, TimeSpan.FromMinutes(1), () => LogEpoch.AddMinutes(20));
+      var process = new FakeRunningProcess();
+
+      var watch = watcher.WatchAsync(process, kind, CancellationToken.None);
+      process.Exit(3);
+      var result = await watch;
+
+      Assert.Equal(Path.Combine(logs, logName), result.LogPath);
+    }
+    finally
+    {
+      Directory.Delete(Path.GetDirectoryName(Path.GetDirectoryName(logs))!, true);
+    }
+  }
+
+  [Fact]
+  public async Task EarlyExitDoesNotNameALogThatPredatesTheLaunch()
+  {
+    var logs = NewLogsDirectory(out var directory);
+    try
+    {
+      WriteLog(logs, "editor-2.log", 30);
+      var watcher = new EarlyExitWatcher(directory, TimeSpan.FromMinutes(1), () => LogEpoch.AddMinutes(50));
+      var process = new FakeRunningProcess();
+
+      var watch = watcher.WatchAsync(process, EngineExecutable.Editor, CancellationToken.None);
+      process.Exit(3);
+      var result = await watch;
+
+      Assert.Equal(Path.Combine(logs, "editor.log"), result.LogPath);
     }
     finally
     {
@@ -404,7 +496,7 @@ public class LauncherEngineServicesTests
     {
       WriteLog(logs, "editor-server.log", 5);
 
-      Assert.Equal(Path.Combine(logs, "client.log"), directory.LatestLogFile(EngineExecutable.Client));
+      Assert.Equal(Path.Combine(logs, "client.log"), directory.LatestLogFile(EngineExecutable.Client, LogEpoch));
     }
     finally
     {

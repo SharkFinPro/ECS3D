@@ -105,7 +105,8 @@ firewall allows incoming TCP on the port you chose.
   starts for you logs to `client-server.log` or `editor-server.log` instead. A second copy of the same program
   running at once writes `editor-2.log`, `client-2.log` and so on, so the first one's log is kept, and the server
   it starts gets the matching `editor-server-2.log`. Add `--console` to a client or editor to see its log in a
-  console window as well.
+  console window as well. A server that the launcher hosts always writes `server.log`, so two servers hosted at
+  once from the launcher share it.
 - **Frame and network figures.** Press F3 in a client to cycle a statistics overlay through off, compact and
   detailed; start a client with `--stats` to open it in compact mode.
 - **Fullscreen.** Press F11 in a client to switch between windowed and fullscreen. The client remembers the choice

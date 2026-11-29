@@ -372,7 +372,8 @@ TEST_F(LogFilePathTest, ASpawnedServersLogFileFollowsTheSlotOfTheDefaultLog)
   releaseCurrentLogSlot();
   ASSERT_EQ(currentLogSlot(), 1);
   EXPECT_EQ(spawnedServerLogFile("editor-server"), defaultLogFile("editor-server"));
-  EXPECT_TRUE(spawnedServerLogFileArgument("editor-server").ends_with("editor-server.log\""));
+  EXPECT_EQ(spawnedServerLogFileArgument("editor-server"),
+            logFileArgumentForPath(std::filesystem::absolute(defaultLogFile("editor-server"))));
 
   const auto other = acquireLogSlot(m_directory, "testapp");
   ASSERT_EQ(other.slot(), 1);
@@ -381,7 +382,8 @@ TEST_F(LogFilePathTest, ASpawnedServersLogFileFollowsTheSlotOfTheDefaultLog)
   ASSERT_EQ(currentLogSlot(), 2);
 
   EXPECT_EQ(spawnedServerLogFile("editor-server").filename(), "editor-server-2.log");
-  EXPECT_TRUE(spawnedServerLogFileArgument("editor-server").ends_with("editor-server-2.log\""));
+  EXPECT_EQ(spawnedServerLogFileArgument("editor-server"),
+            logFileArgumentForPath(std::filesystem::absolute(defaultLogFile("editor-server-2"))));
   EXPECT_EQ(spawnedServerLogFile("editor-server", 5).filename(), "editor-server-5.log");
 
   releaseCurrentLogSlot();

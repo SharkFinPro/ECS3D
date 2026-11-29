@@ -77,7 +77,7 @@ internal static class ShellFixtures
   public static string[] WithoutLog(IEnumerable<string> arguments)
   {
     var list = arguments.ToArray();
-    Assert.True(list.Length >= 2 && list[^2] == "--log-file" && list[^1].EndsWith(".log"), string.Join(" ", list));
+    Assert.True(list.Length >= 2 && list[^2] == "--log-file" && list[^1].EndsWith(".log", StringComparison.Ordinal), string.Join(" ", list));
     return list[..^2];
   }
 

@@ -22,18 +22,18 @@ public sealed class EngineLauncher
     {
         var arguments = new List<string> { "--project", projectFolder };
         AppendEditorOptions(arguments, options);
-        return Launch(EngineExecutable.Editor, arguments, false, false);
+        return Launch(EngineExecutable.Editor, arguments, false, false, fixedLogFile: false);
     }
 
     public LaunchResult ExploreEngine(LaunchOptions options)
     {
         var arguments = new List<string>();
         AppendEditorOptions(arguments, options);
-        return Launch(EngineExecutable.Editor, arguments, false, false);
+        return Launch(EngineExecutable.Editor, arguments, false, false, fixedLogFile: false);
     }
 
     public LaunchResult PlayProject(string projectFolder) =>
-        Launch(EngineExecutable.Client, new List<string> { "--project", projectFolder }, false, false);
+        Launch(EngineExecutable.Client, new List<string> { "--project", projectFolder }, false, false, fixedLogFile: false);
 
     // ECS3DServer is a console application, so it runs with its window hidden. The hosted server's log path is
     // fixed, since the host panel reports it long after the start while other servers may be writing.
@@ -43,14 +43,15 @@ public sealed class EngineLauncher
             new List<string> { "--project", projectFolder, "--port", port.ToString(CultureInfo.InvariantCulture) },
             true,
             true,
-            true);
+            fixedLogFile: true);
 
     public LaunchResult JoinGame(string address, int port) =>
         Launch(
             EngineExecutable.Client,
             new List<string> { "--host", address, "--port", port.ToString(CultureInfo.InvariantCulture) },
             false,
-            false);
+            false,
+            fixedLogFile: false);
 
     private static void AppendEditorOptions(List<string> arguments, LaunchOptions options)
     {
@@ -70,7 +71,7 @@ public sealed class EngineLauncher
         IReadOnlyList<string> arguments,
         bool hideWindow,
         bool endWithLauncher,
-        bool fixedLogFile = false)
+        bool fixedLogFile)
     {
         if (!_engine.Found.TryGetValue(executable, out var path))
         {

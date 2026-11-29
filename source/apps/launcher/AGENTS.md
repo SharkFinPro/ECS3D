@@ -57,8 +57,9 @@
   (running time, `address : port` rows with Copy, firewall note, Open another game window, Stop server, Hide) and shows
   a green pill naming the hosted project in the sidebar that reopens it.
   The launcher passes `--log-file <user data>/logs/server.log` only to the server it hosts (`EngineLauncher`), so the
-  path the host panel reports stays right. Editors and clients keep their default log slot, and an early exit of
-  one names the newest of `<app>.log` and `<app>-<k>.log` (`UserDataDirectory.LatestLogFile`).
+  path the host panel reports stays right; that server takes no log slot, so a second concurrently hosted server
+  shares `server.log`. Editors and clients keep their default log slot, and an early exit of
+  one names the newest of `<app>.log` and `<app>-<k>.log` written since the launch (`UserDataDirectory.LatestLogFile`).
   A server that exits on its own closes the panel and toasts the code and `server.log`.
   The toast is one slot. One without a log link dismisses itself after 15 seconds (`ToastDelay` is the injectable
   pause; a newer notice restarts it, a manual dismiss cancels it); one with an Open logs link stays until dismissed.
