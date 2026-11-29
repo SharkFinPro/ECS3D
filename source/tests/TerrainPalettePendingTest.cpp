@@ -5,28 +5,28 @@
 #include "ProjectPacker.h"
 #include "Replication.h"
 #include "terrain/TerrainAddition.h"
+#include "terrain/TerrainEdit.h"
 #include "terrain/TerrainPalette.h"
+#include "terrain/TerrainPaletteAnswer.h"
 #include "terrain/TerrainStore.h"
 
 #include <Protocol.h>
 #include <cstdint>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
 #include <uuid.h>
 
 using namespace terrainAssetUndoFixtures;
-using Verdict = TerrainPalettePending::Verdict;
+using Outcome = TerrainPalettePending::Outcome;
 
 namespace {
-  constexpr uint64_t p0 = 100;
-  constexpr uint64_t p1 = 101;
-  constexpr uint64_t p2 = 102;
-  constexpr uint64_t foreign = 999;
+  using Palette = std::vector<terrain::TerrainMaterial>;
 
-  std::vector<terrain::TerrainMaterial> named(const std::vector<std::string>& names)
+  Palette named(const std::vector<std::string>& names)
   {
-    std::vector<terrain::TerrainMaterial> palette;
+    Palette palette;
     for (const auto& name : names)
     {
       palette.push_back({ name, {}, {} });
@@ -44,189 +44,268 @@ namespace {
     return message;
   }
 
-  // What EditorApp::applyTerrainPalette does: apply locally, track, send. False when the server refuses the edit.
-  bool editorEdit(World& world, TerrainPalettePending& pending, std::vector<terrain::TerrainMaterial> palette,
-                  uint64_t* sentFromHash = nullptr)
+  const Palette& paletteOf(const Side& side)
+  {
+    return side.store.description(terrainId)->palette;
+  }
+
+  // What EditorApp::applyTerrainPalette does (apply locally, track, send) and what ServerApp::handleAddAsset does
+  // with the edit; returns the answer the server sends back.
+  terrain::PaletteAnswer editorEdit(World& world, TerrainPalettePending& pending, Palette next)
   {
     auto description = *world.editor.store.description(terrainId);
-    const auto fromHash = terrain::paletteHash(description.palette);
-    description.palette = std::move(palette);
-    const auto asset = terrain::paletteReplacementAssetJson(description, fromHash);
+    const auto before = description.palette;
+    description.palette = std::move(next);
+    const auto asset = terrain::paletteReplacementAssetJson(description, terrain::paletteHash(before));
 
     EXPECT_TRUE(replication::applyAddAssetWithTerrain(world.editor.assets, world.editor.scenes, world.editor.components,
                                                       world.editor.store, asset, false));
-    pending.record(terrainId, fromHash, terrain::paletteHash(world.editor.store.description(terrainId)->palette));
+    pending.record(terrainId, before);
 
-    if (sentFromHash)
-    {
-      *sentFromHash = fromHash;
-    }
+    auto answer = terrain::paletteReplacementOf(asset, world.server.assets, world.server.store);
+    EXPECT_TRUE(answer.has_value());
+    answer->accepted = replication::applyAddAssetWithTerrain(world.server.assets, world.server.scenes,
+                                                             world.server.components, world.server.store, asset, true);
 
-    return replication::applyAddAssetWithTerrain(world.server.assets, world.server.scenes, world.server.components,
-                                                 world.server.store, asset, true);
+    return *answer;
   }
 
   // What EditorApp::handleSnapshot does around the unpack.
-  std::vector<uuids::uuid> editorReceives(World& world, TerrainPalettePending& pending, const net::Message& snapshot)
+  void editorReceives(World& world, TerrainPalettePending& pending, const net::Message& snapshot)
   {
     ProjectPacker packer(&world.editor.assets, &world.editor.scenes, world.editor.components, &world.editor.store);
     const auto held = pending.hold(world.editor.store);
     packer.unpack(snapshot);
+    pending.reconcile(world.editor.store, held, true);
+  }
 
-    return pending.reconcile(world.editor.store, held, true);
+  Outcome editorAnswered(World& world, TerrainPalettePending& pending, const terrain::PaletteAnswer& answer)
+  {
+    return pending.answer(world.editor.store, answer);
+  }
+
+  void serverHoldsAnother(World& world, Palette other)
+  {
+    auto description = *world.server.store.description(terrainId);
+    description.palette = std::move(other);
+    ASSERT_TRUE(world.server.store.applyDescription(description));
   }
 }
 
-TEST(TerrainPalettePending, ASnapshotWithNothingPendingIsAdopted)
+TEST(TerrainPalettePending, AStaleSnapshotKeepsTheLocalPaletteSoTheNextEditStartsFromTheServerOnes)
 {
-  TerrainPalettePending pending;
+  World world;
+  world.create();
+  const auto stale = snapshotOf(world.server);
 
-  EXPECT_FALSE(pending.pending(terrainId));
-  EXPECT_EQ(pending.observe(terrainId, p0), Verdict::adopt);
+  TerrainPalettePending pending;
+  const auto first = editorEdit(world, pending, named({ "a" }));
+  editorReceives(world, pending, stale);
+  EXPECT_EQ(paletteOf(world.editor), named({ "a" }));
+
+  const auto second = editorEdit(world, pending, named({ "a", "b" }));
+  EXPECT_EQ(second.fromHash, first.toHash);
+  EXPECT_TRUE(second.accepted);
+  EXPECT_EQ(paletteOf(world.server), named({ "a", "b" }));
 }
 
-TEST(TerrainPalettePending, AStaleSnapshotKeepsTheLocalPaletteAndTheEditConfirmsOnTheNext)
+TEST(TerrainPalettePending, WithoutTheTrackerAStaleSnapshotMakesTheNextEditRefused)
 {
-  TerrainPalettePending pending;
-  pending.record(terrainId, p0, p1);
+  World world;
+  world.create();
+  const auto stale = snapshotOf(world.server);
 
-  EXPECT_EQ(pending.observe(terrainId, p0), Verdict::keepLocal);
+  TerrainPalettePending pending;
+  static_cast<void>(editorEdit(world, pending, named({ "a" })));
+
+  ProjectPacker packer(&world.editor.assets, &world.editor.scenes, world.editor.components, &world.editor.store);
+  packer.unpack(stale);
+  ASSERT_TRUE(paletteOf(world.editor).empty());
+
+  EXPECT_FALSE(editorEdit(world, pending, named({ "b" })).accepted);
+}
+
+TEST(TerrainPalettePending, ABurstOfStaleSnapshotsNeverReplacesTheLocalPalette)
+{
+  World world;
+  world.create();
+  const auto stale = snapshotOf(world.server);
+
+  TerrainPalettePending pending;
+  const auto answer = editorEdit(world, pending, named({ "a" }));
+
+  for (int i = 0; i < 6; ++i)
+  {
+    editorReceives(world, pending, stale);
+    EXPECT_EQ(paletteOf(world.editor), named({ "a" })) << i;
+  }
+
+  EXPECT_EQ(editorAnswered(world, pending, answer), Outcome::accepted);
+  EXPECT_FALSE(pending.pending(terrainId));
+}
+
+TEST(TerrainPalettePending, AnEditAndItsUndoAreAnsweredInOrderAndAStaleOriginalDoesNotConfirmThem)
+{
+  World world;
+  world.create();
+  const auto original = snapshotOf(world.server);
+
+  TerrainPalettePending pending;
+  const auto edit = editorEdit(world, pending, named({ "a" }));
+  const auto undo = editorEdit(world, pending, Palette{});
+  EXPECT_EQ(edit.fromHash, undo.toHash);
+
+  editorReceives(world, pending, original);
+  EXPECT_EQ(editorAnswered(world, pending, edit), Outcome::accepted);
   EXPECT_TRUE(pending.pending(terrainId));
 
-  EXPECT_EQ(pending.observe(terrainId, p1), Verdict::confirmed);
+  editorReceives(world, pending, snapshotOf(world.server));
+  EXPECT_EQ(editorAnswered(world, pending, undo), Outcome::accepted);
   EXPECT_FALSE(pending.pending(terrainId));
-  EXPECT_EQ(pending.observe(terrainId, p1), Verdict::adopt);
+  EXPECT_TRUE(paletteOf(world.editor).empty());
 }
 
-TEST(TerrainPalettePending, AChainOfTwoEditsConfirmsOneStepAtATime)
+TEST(TerrainPalettePending, TheLastAcceptedAnswerAdoptsTheServerPaletteAnEditThatFailedToApplyLocallyLeftBehind)
 {
-  TerrainPalettePending pending;
-  pending.record(terrainId, p0, p1);
-  pending.record(terrainId, p1, p2);
+  World world;
+  world.create();
 
-  EXPECT_EQ(pending.observe(terrainId, p0), Verdict::keepLocal);
-  EXPECT_EQ(pending.observe(terrainId, p1), Verdict::keepLocal);
+  TerrainPalettePending pending;
+  pending.record(terrainId, paletteOf(world.editor));
+  serverHoldsAnother(world, named({ "a" }));
+  editorReceives(world, pending, snapshotOf(world.server));
+  EXPECT_TRUE(paletteOf(world.editor).empty());
+
+  EXPECT_EQ(editorAnswered(world, pending, { terrainId, terrain::paletteHash({}), 1, true }), Outcome::accepted);
+  EXPECT_EQ(paletteOf(world.editor), named({ "a" }));
+}
+
+TEST(TerrainPalettePending, ARefusalAdoptsTheServerPaletteAndGivesUpTheEditsBuiltOnTheRefusedOne)
+{
+  World world;
+  world.create();
+
+  TerrainPalettePending pending;
+  serverHoldsAnother(world, named({ "elsewhere" }));
+
+  const auto first = editorEdit(world, pending, named({ "a" }));
+  const auto second = editorEdit(world, pending, named({ "a", "b" }));
+  ASSERT_FALSE(first.accepted);
+  ASSERT_FALSE(second.accepted);
+
+  editorReceives(world, pending, snapshotOf(world.server));
+  EXPECT_EQ(paletteOf(world.editor), named({ "a", "b" }));
+
+  EXPECT_EQ(editorAnswered(world, pending, first), Outcome::refused);
+  EXPECT_EQ(paletteOf(world.editor), named({ "elsewhere" }));
+
+  const auto third = editorEdit(world, pending, named({ "elsewhere", "c" }));
+  EXPECT_TRUE(third.accepted);
+
+  EXPECT_EQ(editorAnswered(world, pending, second), Outcome::doomed);
+  EXPECT_EQ(paletteOf(world.editor), named({ "elsewhere", "c" }));
   EXPECT_TRUE(pending.pending(terrainId));
 
-  EXPECT_EQ(pending.observe(terrainId, p2), Verdict::confirmed);
+  EXPECT_EQ(editorAnswered(world, pending, third), Outcome::accepted);
   EXPECT_FALSE(pending.pending(terrainId));
 }
 
-TEST(TerrainPalettePending, AChainConfirmsInOneStepWhenTheNewestResultArrives)
+TEST(TerrainPalettePending, ASnapshotWithNothingPendingIsAdoptedAndAnUnmatchedAnswerChangesNothing)
 {
-  TerrainPalettePending pending;
-  pending.record(terrainId, p0, p1);
-  pending.record(terrainId, p1, p2);
+  World world;
+  world.create();
 
-  EXPECT_EQ(pending.observe(terrainId, p2), Verdict::confirmed);
-  EXPECT_FALSE(pending.pending(terrainId));
+  TerrainPalettePending pending;
+  serverHoldsAnother(world, named({ "elsewhere" }));
+
+  editorReceives(world, pending, snapshotOf(world.server));
+  EXPECT_EQ(paletteOf(world.editor), named({ "elsewhere" }));
+  EXPECT_EQ(editorAnswered(world, pending, { terrainId, 1, 2, false }), Outcome::none);
+  EXPECT_EQ(paletteOf(world.editor), named({ "elsewhere" }));
 }
 
-TEST(TerrainPalettePending, APaletteNoEditWasMadeFromOrLeftIsTheServerOnesAndForgetsTheChain)
+TEST(TerrainPalettePending, ASnapshotOfAnotherProjectLoadAndClearForgetThePendingEdits)
 {
+  World world;
+  world.create();
+
   TerrainPalettePending pending;
-  pending.record(terrainId, p0, p1);
-
-  EXPECT_EQ(pending.observe(terrainId, foreign), Verdict::replaced);
-  EXPECT_FALSE(pending.pending(terrainId));
-  EXPECT_EQ(pending.observe(terrainId, p0), Verdict::adopt);
-}
-
-TEST(TerrainPalettePending, ARefusedEditStopsBeingKeptAfterTheSnapshotsAnEditCanOwe)
-{
-  TerrainPalettePending pending;
-  pending.record(terrainId, p0, p1);
-
-  EXPECT_EQ(pending.observe(terrainId, p0), Verdict::keepLocal);
-  EXPECT_EQ(pending.observe(terrainId, p0), Verdict::keepLocal);
-  EXPECT_EQ(pending.observe(terrainId, p0), Verdict::replaced);
-  EXPECT_FALSE(pending.pending(terrainId));
-}
-
-TEST(TerrainPalettePending, AnEditThatChangesNothingIsNotTrackedAndClearForgetsEveryTerrain)
-{
-  TerrainPalettePending pending;
-  pending.record(terrainId, p0, p0);
+  static_cast<void>(editorEdit(world, pending, named({ "a" })));
+  pending.reconcile(world.editor.store, pending.hold(world.editor.store), false);
   EXPECT_FALSE(pending.pending(terrainId));
 
-  pending.record(terrainId, p0, p1);
+  static_cast<void>(editorEdit(world, pending, named({ "a", "b" })));
   EXPECT_TRUE(pending.pending(terrainId));
-
   pending.clear();
   EXPECT_FALSE(pending.pending(terrainId));
 }
 
-TEST(TerrainPalettePending, AStaleSnapshotLeavesTheNextEditFromThePaletteTheServerHolds)
+TEST(TerrainPaletteAnswer, RoundTripsAndRefusesEveryTruncationAndABadFlag)
 {
-  World world;
-  world.create();
-  const auto stale = snapshotOf(world.server);
+  const terrain::PaletteAnswer answer{ terrainId, 0x0123456789abcdefULL, 0xfedcba9876543210ULL, true };
+  const auto message = terrain::packPaletteAnswer(answer);
+  EXPECT_EQ(message.getType(), net::MessageType::terrainPaletteAnswer);
+  EXPECT_EQ(net::messageTypeName(net::MessageType::terrainPaletteAnswer), "terrainPaletteAnswer");
 
-  TerrainPalettePending pending;
-  uint64_t firstFrom = 0;
-  ASSERT_TRUE(editorEdit(world, pending, named({ "a" }), &firstFrom));
-  const auto serverHash = terrain::paletteHash(world.server.store.description(terrainId)->palette);
+  const auto back = terrain::unpackPaletteAnswer(message);
+  ASSERT_TRUE(back.has_value());
+  EXPECT_EQ(back->terrain, terrainId);
+  EXPECT_EQ(back->fromHash, answer.fromHash);
+  EXPECT_EQ(back->toHash, answer.toHash);
+  EXPECT_TRUE(back->accepted);
 
-  EXPECT_TRUE(editorReceives(world, pending, stale).empty());
-  EXPECT_EQ(world.editor.store.description(terrainId)->palette, named({ "a" }));
+  const std::vector<uint8_t> bytes(message.bytes().begin(), message.bytes().end());
+  for (size_t cut = 1; cut <= bytes.size(); ++cut)
+  {
+    const net::Message truncated(net::MessageType::terrainPaletteAnswer,
+                                 std::span<const uint8_t>(bytes).first(bytes.size() - cut));
+    EXPECT_FALSE(terrain::unpackPaletteAnswer(truncated).has_value()) << cut;
+  }
 
-  uint64_t secondFrom = 0;
-  EXPECT_TRUE(editorEdit(world, pending, named({ "a", "b" }), &secondFrom));
-  EXPECT_EQ(secondFrom, serverHash);
-  EXPECT_NE(secondFrom, firstFrom);
-  EXPECT_EQ(world.server.store.description(terrainId)->palette, named({ "a", "b" }));
+  auto longer = bytes;
+  longer.push_back(0);
+  EXPECT_FALSE(terrain::unpackPaletteAnswer(net::Message(net::MessageType::terrainPaletteAnswer, longer)));
 
-  EXPECT_TRUE(editorReceives(world, pending, snapshotOf(world.server)).empty());
-  EXPECT_FALSE(pending.pending(terrainId));
-  EXPECT_EQ(world.editor.store.description(terrainId)->palette, named({ "a", "b" }));
+  auto badFlag = bytes;
+  badFlag.back() = 2;
+  EXPECT_FALSE(terrain::unpackPaletteAnswer(net::Message(net::MessageType::terrainPaletteAnswer, badFlag)));
+  EXPECT_FALSE(terrain::unpackPaletteAnswer(net::Message(net::MessageType::terrainEdit, bytes)));
+
+  terrain::PaletteAnswer nil = answer;
+  nil.terrain = {};
+  EXPECT_FALSE(terrain::unpackPaletteAnswer(terrain::packPaletteAnswer(nil)));
 }
 
-TEST(TerrainPalettePending, WithoutTheHoldAStaleSnapshotMakesTheNextEditFromAPaletteTheServerRefuses)
-{
-  World world;
-  world.create();
-  const auto stale = snapshotOf(world.server);
-
-  TerrainPalettePending pending;
-  ASSERT_TRUE(editorEdit(world, pending, named({ "a" })));
-
-  ProjectPacker packer(&world.editor.assets, &world.editor.scenes, world.editor.components, &world.editor.store);
-  packer.unpack(stale);
-  ASSERT_TRUE(world.editor.store.description(terrainId)->palette.empty());
-
-  EXPECT_FALSE(editorEdit(world, pending, named({ "b" })));
-  EXPECT_EQ(world.server.store.description(terrainId)->palette, named({ "a" }));
-}
-
-TEST(TerrainPalettePending, ASnapshotWithAnotherPaletteReplacesTheLocalOneAndNamesTheTerrain)
+TEST(TerrainPaletteAnswer, TheServerAnswersOnlyAPaletteReplacementOfAHeldTerrainAndARemapEdit)
 {
   World world;
   world.create();
 
-  TerrainPalettePending pending;
-  ASSERT_TRUE(editorEdit(world, pending, named({ "a" })));
+  auto description = *world.server.store.description(terrainId);
+  description.palette = named({ "a" });
+  const auto replacement = terrain::paletteReplacementAssetJson(description, 7);
+  const auto answer = terrain::paletteReplacementOf(replacement, world.server.assets, world.server.store);
+  ASSERT_TRUE(answer.has_value());
+  EXPECT_EQ(answer->terrain, terrainId);
+  EXPECT_EQ(answer->fromHash, 7u);
+  EXPECT_EQ(answer->toHash, terrain::paletteHash(named({ "a" })));
+  EXPECT_FALSE(answer->accepted);
 
-  auto other = *world.server.store.description(terrainId);
-  other.palette = named({ "elsewhere" });
-  ASSERT_TRUE(world.server.store.applyDescription(other));
+  const terrain::TerrainStore emptyStore;
+  EXPECT_FALSE(terrain::paletteReplacementOf(replacement, world.server.assets, emptyStore));
+  EXPECT_FALSE(terrain::paletteReplacementOf({ { "assetType", "model" }, { "uuid", uuids::to_string(terrainId) } },
+                                             world.server.assets, world.server.store));
 
-  const auto replaced = editorReceives(world, pending, snapshotOf(world.server));
-  ASSERT_EQ(replaced.size(), 1u);
-  EXPECT_EQ(replaced.front(), terrainId);
-  EXPECT_EQ(world.editor.store.description(terrainId)->palette, named({ "elsewhere" }));
-  EXPECT_FALSE(pending.pending(terrainId));
-}
+  terrain::TerrainEditPayload remap;
+  remap.terrain = terrainId;
+  remap.kind = terrain::TerrainEditKind::remapMaterials;
+  remap.paletteHash = 5;
+  remap.palette = named({ "b" });
+  const auto remapAnswer = terrain::paletteRemapOf(remap);
+  ASSERT_TRUE(remapAnswer.has_value());
+  EXPECT_EQ(remapAnswer->fromHash, 5u);
+  EXPECT_EQ(remapAnswer->toHash, terrain::paletteHash(named({ "b" })));
 
-TEST(TerrainPalettePending, ASnapshotOfAnotherProjectLoadForgetsThePendingEdits)
-{
-  World world;
-  world.create();
-
-  TerrainPalettePending pending;
-  ASSERT_TRUE(editorEdit(world, pending, named({ "a" })));
-
-  const auto held = pending.hold(world.editor.store);
-  ASSERT_EQ(held.size(), 1u);
-  EXPECT_TRUE(pending.reconcile(world.editor.store, held, false).empty());
-  EXPECT_FALSE(pending.pending(terrainId));
+  remap.kind = terrain::TerrainEditKind::brush;
+  EXPECT_FALSE(terrain::paletteRemapOf(remap));
 }

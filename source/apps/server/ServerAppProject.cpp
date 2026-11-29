@@ -6,6 +6,7 @@
 #include <terrain/TerrainAddition.h>
 #include <terrain/TerrainEdit.h>
 #include <terrain/TerrainEditApply.h>
+#include <terrain/TerrainPaletteAnswer.h>
 #include <terrain/TerrainReplication.h>
 #include <terrain/TerrainStore.h>
 #include <objects/ObjectManager.h>
@@ -240,7 +241,13 @@ void ServerApp::handleTerrainEdit(const net::Message& message, const int32_t sen
     return;
   }
 
+  auto answer = terrain::paletteRemapOf(*edit);
   const auto result = terrain::applyTerrainEdit(*m_terrainStore, *edit);
+  if (answer)
+  {
+    answer->accepted = result.refusal == terrain::TerrainEditRefusal::none;
+  }
+
   if (result.refusal != terrain::TerrainEditRefusal::none)
   {
     const bool stalePaletteBrush = edit->kind == terrain::TerrainEditKind::brush
@@ -269,6 +276,7 @@ void ServerApp::handleTerrainEdit(const net::Message& message, const int32_t sen
       static_cast<void>(terrain::restampRefusedBrush(*m_terrainStore, *edit));
     }
 
+    sendPaletteAnswer(senderId, answer);
     return;
   }
 
@@ -284,6 +292,8 @@ void ServerApp::handleTerrainEdit(const net::Message& message, const int32_t sen
     flushTerrainEcho(std::chrono::steady_clock::now(), true);
     broadcastSnapshot(net::SnapshotReason::assetChange);
   }
+
+  sendPaletteAnswer(senderId, answer);
 }
 
 void ServerApp::resyncTerrainView(const terrain::TerrainEditPayload& edit, const int32_t senderId)

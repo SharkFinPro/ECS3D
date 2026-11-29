@@ -530,12 +530,12 @@ private:
   // Predicts a removal's or move's remap and palette here, sends them as one edit and records one undo entry.
   [[nodiscard]] std::optional<std::string> sendTerrainRemap(const uuids::uuid& terrainUuid,
                                                             const TerrainPaletteEditor::Result& result);
-  // The hash of the palette the store holds for a terrain (0 for none), taken before a local palette change.
-  [[nodiscard]] uint64_t heldTerrainPaletteHash(const uuids::uuid& terrainUuid) const;
-  // Tracks the palette change just applied locally as unconfirmed until a snapshot holds it.
-  void trackTerrainPaletteEdit(const uuids::uuid& terrainUuid, uint64_t fromHash);
-  // Keeps the local palettes a stale snapshot predates, and notes the ones the server's palette replaced.
-  void reconcileTerrainPalettes(const std::vector<TerrainPalettePending::Held>& held, bool sameProject);
+  // The palette the store holds for a terrain, taken before a local palette change.
+  [[nodiscard]] std::vector<terrain::TerrainMaterial> heldTerrainPalette(const uuids::uuid& terrainUuid) const;
+  // Tracks the palette change just applied locally and sent as unanswered until the server answers it.
+  void trackTerrainPaletteEdit(const uuids::uuid& terrainUuid, const std::vector<terrain::TerrainMaterial>& before);
+  // Applies the server's answer to a palette edit; a refusal gives the server's palette back and raises a note.
+  void handleTerrainPaletteAnswer(const net::Message& message);
 
   // Commits a material name typed in a block that is no longer drawn.
   void flushTerrainMaterialName();

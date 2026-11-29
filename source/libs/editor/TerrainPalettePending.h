@@ -2,26 +2,29 @@
 #define TERRAINPALETTEPENDING_H
 
 #include <terrain/TerrainPalette.h>
+#include <terrain/TerrainPaletteAnswer.h>
 #include <terrain/TerrainStore.h>
 #include <algorithm>
-#include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <map>
 #include <utility>
 #include <vector>
 #include <uuid.h>
 
-// The palette edits this editor has sent and the server has not yet confirmed, per terrain. The editor applies a palette
-// edit locally before sending it, so a snapshot that was already in flight can bring back the palette from before the
-// edit. Applying that one would make the next edit start from a palette the server no longer holds, and the server would
-// refuse it. A snapshot is judged by the hash of the palette it carries (terrain::paletteHash), with no ImGui.
+// The terrain palette edits this editor has sent and the server has not answered yet, per terrain, with no ImGui.
+// The editor applies a palette edit locally before sending it, so a snapshot already in flight can carry the palette
+// from before the edit. While an edit is unanswered every snapshot's palette for that terrain is replaced by the
+// local one, so the next edit is made from the palette the server will hold. The server answers every such edit in
+// order (terrain::PaletteAnswer), after the snapshot the edit caused: an accepted edit is dropped from the queue, and
+// a refused one makes the server's latest snapshot palette the local one again.
 class TerrainPalettePending {
 public:
-  enum class Verdict {
-    adopt,     // nothing is pending for the terrain: the snapshot's palette stands
-    keepLocal, // the snapshot predates a pending edit: the local palette stays
-    confirmed, // the snapshot holds the newest local palette: nothing is pending any more
-    replaced   // the snapshot differs from every palette this editor made: the server's palette stands
+  enum class Outcome {
+    none,     // the answer matches nothing this editor is waiting for
+    accepted, // the edit is confirmed
+    refused,  // the server's palette replaced the local one
+    doomed    // the answer to an edit made from a palette already given up: nothing to do
   };
 
   struct Held {
@@ -29,17 +32,17 @@ public:
     std::vector<terrain::TerrainMaterial> palette;
   };
 
-  // An edit made from the palette hashed fromHash that leaves the palette hashed toHash, applied locally and sent.
-  void record(const uuids::uuid& terrain, const uint64_t fromHash, const uint64_t toHash)
+  // A palette edit just applied locally and sent, made from the palette before.
+  void record(const uuids::uuid& terrain, const std::vector<terrain::TerrainMaterial>& before)
   {
-    if (fromHash == toHash)
+    Chain& chain = m_chains[terrain];
+
+    if (chain.queue.empty())
     {
-      return;
+      chain.server = before;
     }
 
-    Chain& chain = m_chains[terrain];
-    chain.steps.push_back({ fromHash, toHash });
-    chain.staleSeen = 0;
+    chain.queue.push_back({ terrain::paletteHash(before), false });
   }
 
   [[nodiscard]] bool pending(const uuids::uuid& terrain) const
@@ -52,14 +55,16 @@ public:
     m_chains.clear();
   }
 
-  // The local palettes of the terrains with pending edits, taken before a snapshot is applied.
+  // The local palettes of the terrains that have an edit the server still owes an answer for, taken before a snapshot
+  // is applied.
   [[nodiscard]] std::vector<Held> hold(const terrain::TerrainStore& store) const
   {
     std::vector<Held> held;
 
     for (const auto& [terrain, chain] : m_chains)
     {
-      if (const auto* description = store.description(terrain))
+      const auto* description = store.description(terrain);
+      if (description && chain.live())
       {
         held.push_back({ terrain, description->palette });
       }
@@ -68,103 +73,108 @@ public:
     return held;
   }
 
-  // Judges the snapshot already applied to the store against the held palettes, puts back each local palette the
-  // snapshot predates, and returns the terrains whose local palette the server's replaced. A snapshot of another
-  // project load forgets everything.
-  std::vector<uuids::uuid> reconcile(terrain::TerrainStore& store, const std::vector<Held>& held,
-                                     const bool sameProject)
+  // After a snapshot is applied to the store: remembers each pending terrain's palette as the server's, then puts
+  // back the held local palettes. A snapshot of another project load forgets everything.
+  void reconcile(terrain::TerrainStore& store, const std::vector<Held>& held, const bool sameProject)
   {
-    std::vector<uuids::uuid> replaced;
-
     if (!sameProject)
     {
       clear();
-      return replaced;
+      return;
     }
 
-    std::erase_if(m_chains, [&held](const auto& entry) {
-      return std::ranges::none_of(held, [&entry](const Held& item) { return item.terrain == entry.first; });
-    });
-
-    for (const Held& item : held)
+    for (auto it = m_chains.begin(); it != m_chains.end();)
     {
-      const auto* now = store.description(item.terrain);
-      if (!now)
+      const auto* description = store.description(it->first);
+      if (!description)
       {
-        m_chains.erase(item.terrain);
+        it = m_chains.erase(it);
         continue;
       }
 
-      const Verdict verdict = observe(item.terrain, terrain::paletteHash(now->palette));
+      it->second.server = description->palette;
+      ++it;
+    }
 
-      if (verdict == Verdict::keepLocal)
+    for (const Held& item : held)
+    {
+      if (const auto* description = store.description(item.terrain); description && pending(item.terrain))
       {
-        auto kept = *now;
+        auto kept = *description;
         kept.palette = item.palette;
         store.applyDescription(kept);
       }
-      else if (verdict == Verdict::replaced)
-      {
-        replaced.push_back(item.terrain);
-      }
     }
-
-    return replaced;
   }
 
-  // Judges a snapshot's palette hash and updates the chain. A snapshot holding the result of an edit
-  // confirms that edit and every one before it; a palette an edit was made from predates that edit. The server answers each edit with
-  // a snapshot, so at most one snapshot per pending edit, plus one already in flight, can predate the chain: a palette
-  // that keeps predating it was refused, and the server's stands.
-  Verdict observe(const uuids::uuid& terrain, const uint64_t snapshotHash)
+  // The server's answer to the oldest unanswered edit. A refusal of a current edit puts the server's palette in the
+  // store and gives up every edit queued behind it, since they were made from the refused palette.
+  Outcome answer(terrain::TerrainStore& store, const terrain::PaletteAnswer& answer)
   {
-    const auto it = m_chains.find(terrain);
+    const auto it = m_chains.find(answer.terrain);
     if (it == m_chains.end())
     {
-      return Verdict::adopt;
+      return Outcome::none;
     }
 
     Chain& chain = it->second;
-    const auto confirmedTo = std::find_if(chain.steps.rbegin(), chain.steps.rend(),
-                                          [snapshotHash](const Step& step) { return step.toHash == snapshotHash; });
+    const Entry front = chain.queue.front();
+    chain.queue.pop_front();
 
-    if (confirmedTo != chain.steps.rend())
+    Outcome outcome = Outcome::doomed;
+
+    if (!front.doomed)
     {
-      chain.steps.erase(chain.steps.begin(), confirmedTo.base());
-      chain.staleSeen = 0;
+      outcome = answer.accepted && front.fromHash == answer.fromHash ? Outcome::accepted : Outcome::refused;
+    }
 
-      if (chain.steps.empty())
+    if (outcome == Outcome::refused)
+    {
+      for (Entry& entry : chain.queue)
       {
-        m_chains.erase(it);
-        return Verdict::confirmed;
+        entry.doomed = true;
       }
-
-      return Verdict::keepLocal;
     }
 
-    const bool predates = std::ranges::any_of(chain.steps, [snapshotHash](const Step& step) {
-      return step.fromHash == snapshotHash;
-    });
-
-    if (predates && chain.staleSeen <= chain.steps.size())
+    if (outcome == Outcome::refused || (outcome == Outcome::accepted && !chain.live()))
     {
-      ++chain.staleSeen;
-      return Verdict::keepLocal;
+      adoptServerPalette(store, answer.terrain, chain);
     }
 
-    m_chains.erase(it);
-    return Verdict::replaced;
+    if (chain.queue.empty())
+    {
+      m_chains.erase(it);
+    }
+
+    return outcome;
   }
 
 private:
-  struct Step {
+  struct Chain;
+
+  static void adoptServerPalette(terrain::TerrainStore& store, const uuids::uuid& terrain, const Chain& chain)
+  {
+    if (const auto* description = store.description(terrain))
+    {
+      auto adopted = *description;
+      adopted.palette = chain.server;
+      store.applyDescription(adopted);
+    }
+  }
+
+  struct Entry {
     uint64_t fromHash = 0;
-    uint64_t toHash = 0;
+    bool doomed = false;
   };
 
   struct Chain {
-    std::vector<Step> steps;
-    size_t staleSeen = 0;
+    std::deque<Entry> queue;
+    std::vector<terrain::TerrainMaterial> server;
+
+    [[nodiscard]] bool live() const
+    {
+      return std::ranges::any_of(queue, [](const Entry& entry) { return !entry.doomed; });
+    }
   };
 
   std::map<uuids::uuid, Chain> m_chains;

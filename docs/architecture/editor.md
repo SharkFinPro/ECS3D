@@ -251,7 +251,7 @@ the replacement through `applyAddAssetWithTerrain` (no upload expected), sends t
 Every intent is built from the palette the store holds when it runs, and once one edit has applied in a frame (Add
 material, or one in the details) no other runs that frame, so two edits never race on a stale copy. Undo and redo
 apply the palette payload locally first ([undo-redo.md](undo-redo.md)). Every local palette change (this, a remap,
-an undo or a redo) is also tracked in `TerrainPalettePending` until a snapshot confirms it, so a stale snapshot does
+an undo or a redo) is also tracked in `TerrainPalettePending` until the server answers it, so a stale snapshot does
 not undo it ([replication.md](replication.md)).
 
 A name or a dragged color is a `PendingField` (`MaterialNameField`, `MaterialColorField`): it commits one palette edit

@@ -284,12 +284,12 @@ bool EditorApp::sendHistoryMessage(const edits::HistoryOutcome& outcome, const s
   {
     const auto asset = replication::unpackAddAsset(*outcome.messagePayload);
     const auto terrainUuid = uuids::uuid::from_string(asset.value("uuid", std::string{})).value_or(uuids::uuid{});
-    const uint64_t fromHash = heldTerrainPaletteHash(terrainUuid);
+    const auto before = heldTerrainPalette(terrainUuid);
 
     if (replication::applyAddAssetWithTerrain(*m_assetRegistry, *m_sceneManager, m_componentRegistry, *m_terrainStore,
                                               asset, false))
     {
-      trackTerrainPaletteEdit(terrainUuid, fromHash);
+      trackTerrainPaletteEdit(terrainUuid, before);
     }
     else
     {
@@ -321,15 +321,16 @@ bool EditorApp::sendHistoryTerrainStep(const edits::TerrainSetChunks& payload, c
     return false;
   }
 
-  const uint64_t fromHash = heldTerrainPaletteHash(payload.terrain);
+  const auto before = heldTerrainPalette(payload.terrain);
   if (!edits::predictTerrainStep(*m_terrainStore, payload))
   {
     Log::warn(LogCategory::editor, "The terrain " + action +
                                      " could not be applied here; the server's chunks repair it.");
   }
-  else if (payload.palette)
+
+  if (payload.palette)
   {
-    trackTerrainPaletteEdit(payload.terrain, fromHash);
+    trackTerrainPaletteEdit(payload.terrain, before);
   }
 
   terrain::invalidateTerrainBounds(*m_sceneManager, payload.terrain);

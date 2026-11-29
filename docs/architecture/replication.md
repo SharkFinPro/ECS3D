@@ -107,14 +107,18 @@ volume; a body with another voxel size or an invalid palette is refused with not
 whose hash is missing or differs from the held palette, again with nothing changed; creating a terrain needs none. It
 sets no upload expectation and leaves `*created` unset, and the server re-snapshots after every addAsset, refused or
 not, so a refused sender receives the server's palette and every client receives an accepted one. Only an editor
-connection may send it, like every asset mutation. The editor applies each palette change locally before sending
-it, so a snapshot already in flight can carry the palette from before the change; `TerrainPalettePending`
-(`libs/editor`) records each change's from and result hashes per terrain, and `EditorApp::handleSnapshot` puts the
-local palette back after the unpack when the snapshot's palette hashes to a recorded from-hash, so the next edit is made
-from the palette the server holds. A snapshot holding the result of an edit confirms it and every earlier one; any
-other palette, or one that keeps predating the chain for more snapshots than the chain has edits, is the server's and
-replaces the local one with a note beside the material list. Chunks never ride the snapshot, so the local chunks that a
-kept remap predicted stay consistent with the kept palette. A new project load or a reconnect forgets the chain.
+connection may send it, like every asset mutation. The editor applies each palette change locally before sending it, so a snapshot already in flight can carry the
+palette from before the change. For every palette edit it accepts or refuses (an addAsset replacement of a held
+terrain, or a `remapMaterials` terrainEdit) the server therefore sends the sender alone a `terrainPaletteAnswer`
+(`terrain::PaletteAnswer`: terrain, from hash, result hash, accepted), after the snapshot the edit caused. The
+transport keeps one send queue per connection, so the sender has applied that snapshot when the answer arrives.
+`TerrainPalettePending` (`libs/editor`) keeps a queue of unanswered edits per terrain: while any current one is
+queued, `EditorApp::handleSnapshot` puts the local palette back after the unpack, however many stale snapshots
+arrive. An accepted answer pops the oldest edit. A refused one makes the latest snapshot's palette the local one,
+gives up the edits queued behind it (their answers pop silently) and raises a note beside the material list. Chunks
+never ride the snapshot, so the local chunks a kept remap predicted stay consistent with the kept palette. A new
+project load or a reconnect forgets the queues. An edit the server drops without answering (a malformed payload, a
+connection it did not authorize) leaves its queue until then.
 `data/terrain/TerrainPalette.h` holds the
 pure palette edits and `materialsInUse`; removing a material is refused while it or any later one is painted, since the
 later entries shift down.

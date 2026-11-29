@@ -54,6 +54,10 @@ void EditorApp::applyMessage(const net::Message& message)
       handleObjectComponentsChanged(message);
       break;
 
+    case net::MessageType::terrainPaletteAnswer:
+      handleTerrainPaletteAnswer(message);
+      break;
+
     default:
       applyStatusMessage(message);
       break;
@@ -96,7 +100,8 @@ void EditorApp::handleSnapshot(const net::Message& message)
   const auto previousLoadId = m_projectPacker->getProjectLoadId();
   const auto heldPalettes = m_terrainPalettePending.hold(*m_terrainStore);
   m_projectPacker->unpack(message);
-  reconcileTerrainPalettes(heldPalettes, previousLoadId == m_projectPacker->getProjectLoadId());
+  m_terrainPalettePending.reconcile(*m_terrainStore, heldPalettes,
+                                    previousLoadId == m_projectPacker->getProjectLoadId());
   const bool snapshotIsCurrent = m_projectLoads.snapshotIsCurrent(m_projectPacker->getProjectLoadId());
   if (m_terrainSync.observeSnapshot(*m_terrainStore, m_projectPacker->getProjectLoadId()))
   {
