@@ -110,11 +110,14 @@ those tests load no theme, so they give their windows a template with a content 
 (`FluentTheme` plus the linked launcher resources and styles, with the font keys replaced because the launcher's
 font assembly is absent) on the application for the length of one test and removes it afterwards. It builds each
 tab view over its real view model with fake services, counts the visible, enabled buttons, toggles and context-menu
-items, then presses each one in a fresh view through its automation peer and fails on a thrown exception, an
-unhandled dispatcher exception or a faulted fire-and-forget task. Canary tests prove the sweep reports each of those.
-The suite covers
-pure, testable
-logic via `ProjectReference`s to
+items, then presses each one in a fresh view through its automation peer (buttons and menu items are invoked,
+toggles are toggled) and fails on a thrown exception, an unhandled dispatcher exception, a faulted fire-and-forget
+task or a button with no command (only the `...` buttons, which use a click handler, are exempt). Errors raised while
+a view closes are blamed on the target that was pressed. A new control is therefore pressed by the sweep, which
+catches throws and an unbound command, but its effect still needs its own assertion. Canary tests
+(`LauncherViewSmokeCanaryTests`) prove the sweep reports each of those failures.
+
+The suite covers pure, testable logic via `ProjectReference`s to
 `Transport/ECS3DNetTransport.csproj` (wire framing/handshake) and `ScriptBridge/ScriptBridge.csproj`
 (the `[ExposeToEditor]` field reflection/JSON and value-conversion logic behind `getExposedFields`/
 `getField*`/`setField*` — `Bridge.BuildExposedFieldsJson`/`FindExposedField`/`ReadExposedField`/

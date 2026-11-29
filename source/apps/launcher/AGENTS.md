@@ -134,8 +134,9 @@ written atomically, keeps unknown fields, and falls back to defaults with a line
   links `source/Services/**`, the view models (`Shell/*ViewModel.cs`,
   `Tabs/**/*ViewModel.cs`), `Shared/Models`, `Shared/Converters`, the controls, the four tab views, the two dialogs
   and `Theme.axaml`, `Icons.axaml` and `AppStyles.axaml`. `LauncherViewSmokeTests` builds each tab view over its view
-  model and presses every enabled button and context-menu item, so a new control in a tab view is covered by it; a new
-  tab view must be linked and added there. A view model not named
+  model and presses every enabled button, toggle and context-menu item (toggles are toggled, not clicked). A new
+  control in a tab view is pressed by it, which catches throws and an unbound command, but its effect still needs its
+  own assertion; a new tab view must be linked and added there. A view model not named
   `*ViewModel.cs` must be added to that link list. Anything that touches the
   filesystem, processes or the environment goes behind an interface or an injected function.
 - **Navigation is centralized.** `MainWindowViewModel.ActiveNav` (a string key) selects `CurrentTab`; the
