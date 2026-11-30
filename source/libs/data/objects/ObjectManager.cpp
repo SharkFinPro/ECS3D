@@ -2,6 +2,7 @@
 #include "Object.h"
 #include "WorldPlacement.h"
 #include "components/Component.h"
+#include "components/HingeJoint.h"
 #include <nlohmann/json.hpp>
 #include <Log.h>
 #include <Protocol.h>
@@ -9,7 +10,9 @@
 #include <array>
 #include <atomic>
 #include <functional>
+#include <optional>
 #include <stdexcept>
+#include <unordered_map>
 
 ObjectManager::ObjectManager(std::shared_ptr<ComponentRegistry> componentRegistry)
   : m_componentRegistry(std::move(componentRegistry)),
@@ -195,6 +198,36 @@ namespace {
     }
   }
 
+  void mapUuids(const Object& source, const Object& copy, std::unordered_map<uuids::uuid, uuids::uuid>& sourceToCopy)
+  {
+    sourceToCopy[source.getUUID()] = copy.getUUID();
+
+    const auto& sourceChildren = source.getChildren();
+    const auto& copyChildren = copy.getChildren();
+
+    for (std::size_t i = 0; i < std::min(sourceChildren.size(), copyChildren.size()); ++i)
+    {
+      mapUuids(*sourceChildren[i], *copyChildren[i], sourceToCopy);
+    }
+  }
+
+  // copyLiveValues carries the source's live connectedObject over, which names the source's own tree.
+  void retargetLiveJoints(const Object& copy, const std::unordered_map<uuids::uuid, uuids::uuid>& sourceToCopy)
+  {
+    if (const auto joint = copy.getComponent<HingeJoint>(ComponentType::hingeJoint))
+    {
+      if (const auto it = sourceToCopy.find(joint->getConnectedObject()); it != sourceToCopy.end())
+      {
+        joint->setConnectedObject(it->second);
+      }
+    }
+
+    for (const auto& child : copy.getChildren())
+    {
+      retargetLiveJoints(*child, sourceToCopy);
+    }
+  }
+
   // Number of ancestors above object (root = 0), by a plain walk up getParent() - never more than
   // maxObjectDepth steps for any object that arrived through a depth-checked path.
   std::size_t ancestorDepth(const std::shared_ptr<Object>& object)
@@ -230,13 +263,16 @@ namespace {
 
 namespace
 {
-  std::string toLowerAscii(std::string text)
+  // uuids::uuid::from_string also accepts braced and upper-case forms, so references are keyed by the parsed value.
+  [[nodiscard]] std::optional<std::string> canonicalUuid(const std::string& text)
   {
-    std::ranges::transform(text, text.begin(), [](const unsigned char c) {
-      return static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
-    });
+    const auto parsed = uuids::uuid::from_string(text);
+    if (!parsed.has_value())
+    {
+      return std::nullopt;
+    }
 
-    return text;
+    return uuids::to_string(*parsed);
   }
 
   // The tree's depth was already checked by the pass that built renamed, so this one does not repeat it.
@@ -258,7 +294,13 @@ namespace
           continue;
         }
 
-        if (const auto it = renamed.find(toLowerAscii(connected->get<std::string>())); it != renamed.end())
+        const auto key = canonicalUuid(connected->get<std::string>());
+        if (!key.has_value())
+        {
+          continue;
+        }
+
+        if (const auto it = renamed.find(*key); it != renamed.end())
         {
           *connected = it->second;
         }
@@ -288,7 +330,10 @@ void ObjectManager::assignFreshUUIDs(nlohmann::json& objectData, const std::size
 
   if (const auto old = objectData.find("uuid"); old != objectData.end() && old->is_string())
   {
-    renamed[toLowerAscii(old->get<std::string>())] = freshUUID;
+    if (const auto key = canonicalUuid(old->get<std::string>()); key.has_value())
+    {
+      renamed[*key] = freshUUID;
+    }
   }
 
   objectData["uuid"] = freshUUID;
@@ -372,6 +417,10 @@ void ObjectManager::duplicateObject(const std::shared_ptr<Object>& object, const
   if (m_started)
   {
     copyLiveValues(*object, *copy);
+
+    std::unordered_map<uuids::uuid, uuids::uuid> sourceToCopy;
+    mapUuids(*object, *copy, sourceToCopy);
+    retargetLiveJoints(*copy, sourceToCopy);
   }
 }
 

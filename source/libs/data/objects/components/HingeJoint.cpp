@@ -5,15 +5,36 @@
 #include <Protocol.h>
 #include <glm/geometric.hpp>
 #include <algorithm>
+#include <cmath>
 #include <string>
 
 namespace {
   // Shorter than this has no usable direction; the same floor applies to every path that can set the axis.
   constexpr float kMinAxisLength = 1e-6f;
 
-  [[nodiscard]] bool isUsableAxis(const glm::vec3& axis)
+  // Scaled by the largest component first so a huge finite axis neither overflows the length nor normalizes to zero.
+  [[nodiscard]] bool normalizeAxis(const glm::vec3& axis, glm::vec3& normalized)
   {
-    return finiteCheck::isFinite(axis) && glm::length(axis) >= kMinAxisLength;
+    if (!finiteCheck::isFinite(axis))
+    {
+      return false;
+    }
+
+    const float largest = std::max({ std::abs(axis.x), std::abs(axis.y), std::abs(axis.z) });
+    if (largest == 0.0f)
+    {
+      return false;
+    }
+
+    const glm::vec3 scaled = axis / largest;
+    const float scaledLength = glm::length(scaled);
+    if (largest * scaledLength < kMinAxisLength)
+    {
+      return false;
+    }
+
+    normalized = scaled / scaledLength;
+    return finiteCheck::isFinite(normalized);
   }
 
   // Absent keeps the current value; an empty string is nil; anything else has to be a uuid.
@@ -90,12 +111,13 @@ glm::vec3 HingeJoint::getAxis() const
 
 void HingeJoint::setAxis(const glm::vec3& axis)
 {
-  if (!isUsableAxis(axis))
+  glm::vec3 normalized;
+  if (!normalizeAxis(axis, normalized))
   {
     return;
   }
 
-  m_axis.set(glm::normalize(axis));
+  m_axis.set(normalized);
 }
 
 bool HingeJoint::getCollideConnected() const
@@ -193,7 +215,8 @@ void HingeJoint::unpack(net::MessageReader& messageReader)
     throw RefusedPayload("HingeJoint: non-finite anchor");
   }
 
-  if (!isUsableAxis(axis))
+  glm::vec3 normalizedAxis;
+  if (!normalizeAxis(axis, normalizedAxis))
   {
     throw RefusedPayload("HingeJoint: axis is zero or non-finite");
   }
@@ -205,7 +228,7 @@ void HingeJoint::unpack(net::MessageReader& messageReader)
 
   setConnectedObject(connectedObject);
   setAnchor(anchor);
-  setAxis(axis);
+  setAxis(normalizedAxis);
   setCollideConnected(collideConnected);
   setBearingDamping(bearingDamping);
 }

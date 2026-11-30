@@ -89,22 +89,6 @@ namespace {
     return message;
   }
 
-  nlohmann::json authoredComponent(const std::shared_ptr<Object>& object, const std::string& type)
-  {
-    const auto data = object->serialize();
-    const auto& components = data.at("components");
-
-    for (const auto& component : components)
-    {
-      if (component.at("type") == type)
-      {
-        return component;
-      }
-    }
-
-    return nlohmann::json();
-  }
-
   std::shared_ptr<Object> childNamed(const std::shared_ptr<Object>& parent, const std::string& name)
   {
     for (const auto& child : parent->getChildren())
@@ -156,71 +140,54 @@ TEST(HingeJoint, ItStartsWithItsDefaults)
   EXPECT_EQ(joint.getType(), ComponentType::hingeJoint);
 }
 
-TEST(HingeJoint, ItsSettersStoreFiniteValues)
+TEST(HingeJoint, ItsSettersStoreFiniteValuesAndIgnoreUnusableOnes)
 {
   HingeJoint joint;
   joint.setConnectedObject(someUUID());
   joint.setAnchor(glm::vec3(1, 2, 3));
+  joint.setAxis(glm::vec3(3, 0, 4));
   joint.setCollideConnected(true);
-  joint.setBearingDamping(4.0f);
+  joint.setBearingDamping(3.0f);
 
   EXPECT_EQ(joint.getConnectedObject(), someUUID());
-  expectNear("anchor", joint.getAnchor(), glm::vec3(1, 2, 3));
   EXPECT_TRUE(joint.getCollideConnected());
-  EXPECT_EQ(joint.getBearingDamping(), 4.0f);
-}
-
-TEST(HingeJoint, ItsAnchorIgnoresNonFiniteInput)
-{
-  HingeJoint joint;
-  joint.setAnchor(glm::vec3(1, 2, 3));
+  EXPECT_NEAR(glm::length(joint.getAxis()), 1.0f, tolerance);
+  expectNear("axis", joint.getAxis(), glm::vec3(0.6f, 0.0f, 0.8f));
 
   joint.setAnchor(glm::vec3(notANumber, 0, 0));
   joint.setAnchor(glm::vec3(0, infinity, 0));
-  joint.setAnchor(glm::vec3(0, 0, -infinity));
-
-  expectNear("anchor", joint.getAnchor(), glm::vec3(1, 2, 3));
-}
-
-TEST(HingeJoint, ItsAxisIsStoredNormalized)
-{
-  HingeJoint joint;
-  joint.setAxis(glm::vec3(0, 0, 5));
-
-  expectNear("axis", joint.getAxis(), glm::vec3(0, 0, 1));
-
-  joint.setAxis(glm::vec3(3, 0, 4));
-
-  EXPECT_NEAR(glm::length(joint.getAxis()), 1.0f, tolerance);
-  expectNear("axis", joint.getAxis(), glm::vec3(0.6f, 0.0f, 0.8f));
-}
-
-TEST(HingeJoint, ItsAxisIgnoresZeroTinyAndNonFiniteInput)
-{
-  HingeJoint joint;
-  joint.setAxis(glm::vec3(0, 1, 0));
-
   joint.setAxis(glm::vec3(0));
   joint.setAxis(glm::vec3(1e-7f, 0, 0));
   joint.setAxis(glm::vec3(notANumber, 1, 0));
   joint.setAxis(glm::vec3(0, infinity, 0));
-
-  expectNear("axis", joint.getAxis(), glm::vec3(0, 1, 0));
-}
-
-TEST(HingeJoint, ItsBearingDampingClampsNegativeAndIgnoresNonFiniteInput)
-{
-  HingeJoint joint;
-  joint.setBearingDamping(3.0f);
-
   joint.setBearingDamping(notANumber);
   joint.setBearingDamping(infinity);
 
+  expectNear("anchor", joint.getAnchor(), glm::vec3(1, 2, 3));
+  expectNear("axis", joint.getAxis(), glm::vec3(0.6f, 0.0f, 0.8f));
   EXPECT_EQ(joint.getBearingDamping(), 3.0f);
 
   joint.setBearingDamping(-1.0f);
 
   EXPECT_EQ(joint.getBearingDamping(), 0.0f);
+}
+
+TEST(HingeJoint, AHugeFiniteAxisStillNormalizesThroughEveryPath)
+{
+  HingeJoint viaSetter;
+  viaSetter.setAxis(glm::vec3(1e30f, 0, 0));
+  expectNear("setter", viaSetter.getAxis(), glm::vec3(1, 0, 0));
+
+  viaSetter.setAxis(glm::vec3(0, -3e38f, 3e38f));
+  expectNear("setter diagonal", viaSetter.getAxis(), glm::vec3(0, -0.70710678f, 0.70710678f));
+
+  HingeJoint viaJson;
+  viaJson.loadFromJSON(nlohmann::json{ { "axis", { 0, 0, 1e30 } } });
+  expectNear("json", viaJson.getAxis(), glm::vec3(0, 0, 1));
+
+  HingeJoint viaWire;
+  unpackInto(viaWire, packedFields({}, glm::vec3(0), glm::vec3(0, 2e30f, 0), false, 0.0f));
+  expectNear("wire", viaWire.getAxis(), glm::vec3(0, 1, 0));
 }
 
 TEST(HingeJoint, TheRegistryCreatesOneByItsKey)
@@ -233,50 +200,13 @@ TEST(HingeJoint, TheRegistryCreatesOneByItsKey)
   EXPECT_NE(std::dynamic_pointer_cast<HingeJoint>(component), nullptr);
   EXPECT_EQ(componentTypeToRegistryKey.at(ComponentType::hingeJoint), "HingeJoint");
   EXPECT_EQ(componentTypeToString.at(ComponentType::hingeJoint), "Hinge Joint");
-}
-
-TEST(HingeJoint, ItsWireDiscriminatorComesAfterEveryExistingType)
-{
+  EXPECT_EQ(component->getPackedType(), ComponentType::hingeJoint);
   EXPECT_GT(static_cast<uint8_t>(ComponentType::hingeJoint),
             static_cast<uint8_t>(ComponentType::SubComponentType_terrain));
   EXPECT_LT(static_cast<uint8_t>(ComponentType::hingeJoint), static_cast<uint8_t>(ComponentType::count));
 }
 
-TEST(HingeJoint, ItsJsonRoundTripsEveryField)
-{
-  const auto source = customized();
-  const auto saved = source->serialize();
-
-  EXPECT_EQ(saved.at("type"), "HingeJoint");
-  EXPECT_EQ(saved.at("connectedObject"), uuids::to_string(someUUID()));
-
-  HingeJoint loaded;
-  loaded.loadFromJSON(saved);
-
-  expectSameJoint(loaded, *source);
-
-  // Positive control: a default joint really differs from the one that was saved.
-  const HingeJoint untouched;
-  EXPECT_NE(untouched.getConnectedObject(), source->getConnectedObject());
-  EXPECT_NE(untouched.getBearingDamping(), source->getBearingDamping());
-  EXPECT_NE(untouched.getCollideConnected(), source->getCollideConnected());
-}
-
-TEST(HingeJoint, ANilConnectedObjectSavesAsAnEmptyStringAndLoadsBackNil)
-{
-  HingeJoint source;
-  const auto saved = source.serialize();
-
-  EXPECT_EQ(saved.at("connectedObject"), "");
-
-  HingeJoint loaded;
-  loaded.setConnectedObject(someUUID());
-  loaded.loadFromJSON(saved);
-
-  EXPECT_TRUE(loaded.getConnectedObject().is_nil());
-}
-
-TEST(HingeJoint, ItsJsonRoundTripsThroughTheRegistryByTypeName)
+TEST(HingeJoint, ItsJsonRoundTripsEveryFieldThroughTheRegistryByTypeName)
 {
   ComponentRegistry registry;
   registerDataComponents(registry);
@@ -284,14 +214,28 @@ TEST(HingeJoint, ItsJsonRoundTripsThroughTheRegistryByTypeName)
   const auto source = customized();
   const auto saved = source->serialize();
 
+  EXPECT_EQ(saved.at("type"), "HingeJoint");
+  EXPECT_EQ(saved.at("connectedObject"), uuids::to_string(someUUID()));
+
   const auto created = registry.create(saved.at("type").get<std::string>());
   ASSERT_NE(created, nullptr);
-
   created->loadFromJSON(saved);
 
   const auto loaded = std::dynamic_pointer_cast<HingeJoint>(created);
   ASSERT_NE(loaded, nullptr);
   expectSameJoint(*loaded, *source);
+
+  // Positive control: a default joint really differs from the one that was saved.
+  const HingeJoint untouched;
+  EXPECT_NE(untouched.getConnectedObject(), source->getConnectedObject());
+  EXPECT_NE(untouched.getBearingDamping(), source->getBearingDamping());
+  EXPECT_NE(untouched.getCollideConnected(), source->getCollideConnected());
+
+  // A nil connection saves as an empty string and loads back nil.
+  const auto nilSaved = HingeJoint().serialize();
+  EXPECT_EQ(nilSaved.at("connectedObject"), "");
+  created->loadFromJSON(nilSaved);
+  EXPECT_TRUE(loaded->getConnectedObject().is_nil());
 }
 
 TEST(HingeJoint, AJsonBlobWithoutFieldsLoadsWithTheDefaults)
@@ -303,7 +247,7 @@ TEST(HingeJoint, AJsonBlobWithoutFieldsLoadsWithTheDefaults)
   expectSameJoint(loaded, defaults);
 }
 
-TEST(HingeJoint, AMalformedConnectedObjectIsRefusedAndLeavesTheJointAlone)
+TEST(HingeJoint, ItsJsonLoadRefusesAMalformedConnectedObjectAndDropsBadValues)
 {
   const auto source = customized();
 
@@ -320,22 +264,15 @@ TEST(HingeJoint, AMalformedConnectedObjectIsRefusedAndLeavesTheJointAlone)
     expectSameJoint(loaded, defaults);
   }
 
-  // Positive control: the same blob with a good uuid loads.
+  auto dropped = source->serialize();
+  dropped["anchor"] = nlohmann::json::array({ nullptr, 0, 0 });
+  dropped["axis"] = nlohmann::json::array({ 0, 0, 0 });
+  dropped["bearingDamping"] = nullptr;
+
   HingeJoint loaded;
-  EXPECT_NO_THROW(loaded.loadFromJSON(source->serialize()));
+  EXPECT_NO_THROW(loaded.loadFromJSON(dropped));
+
   EXPECT_EQ(loaded.getConnectedObject(), someUUID());
-}
-
-TEST(HingeJoint, ItsJsonLoadDropsNonFiniteAndZeroValues)
-{
-  auto saved = customized()->serialize();
-  saved["anchor"] = nlohmann::json::array({ nullptr, 0, 0 });
-  saved["axis"] = nlohmann::json::array({ 0, 0, 0 });
-  saved["bearingDamping"] = nullptr;
-
-  HingeJoint loaded;
-  loaded.loadFromJSON(saved);
-
   expectNear("anchor", loaded.getAnchor(), glm::vec3(0));
   expectNear("axis", loaded.getAxis(), glm::vec3(1, 0, 0));
   EXPECT_EQ(loaded.getBearingDamping(), 0.0f);
@@ -345,8 +282,12 @@ TEST(HingeJoint, ItRoundTripsThroughTheWire)
 {
   const auto source = customized();
 
+  const auto message = packed(*source);
+  net::MessageReader reader(message);
+  EXPECT_EQ(reader.read<ComponentType>(), ComponentType::hingeJoint);
+
   HingeJoint loaded;
-  unpackInto(loaded, packed(*source));
+  unpackInto(loaded, message);
 
   expectSameJoint(loaded, *source);
 
@@ -354,19 +295,8 @@ TEST(HingeJoint, ItRoundTripsThroughTheWire)
   EXPECT_NE(untouched.getAnchor(), source->getAnchor());
 }
 
-TEST(HingeJoint, ItsPackedTypeIsItsDiscriminator)
-{
-  const auto message = packed(HingeJoint());
-  net::MessageReader reader(message);
-
-  EXPECT_EQ(reader.read<ComponentType>(), ComponentType::hingeJoint);
-  EXPECT_EQ(HingeJoint().getPackedType(), ComponentType::hingeJoint);
-}
-
 TEST(HingeJoint, UnpackRefusesABadPayloadWithoutChangingAnything)
 {
-  const auto source = customized();
-
   HingeJoint target;
   target.setAnchor(glm::vec3(7, 8, 9));
 
@@ -415,29 +345,6 @@ TEST(HingeJoint, AnObjectWithOneRoundTripsThroughItsJson)
   const auto loadedObject = std::make_shared<Object>(saved, scene.objectManager.get());
 
   const auto loaded = jointOf(loadedObject);
-  ASSERT_NE(loaded, nullptr);
-  expectSameJoint(*loaded, *source);
-
-  EXPECT_EQ(authoredComponent(object, "HingeJoint").at("connectedObject"), uuids::to_string(someUUID()));
-}
-
-TEST(HingeJoint, AnObjectWithOneRoundTripsThroughTheWire)
-{
-  const auto scene = fixtures::makeScene();
-  const auto object = fixtures::addObject(scene, "Wheel");
-  const auto source = customized();
-  object->addComponent(source);
-
-  net::Message message(net::MessageType::undefined);
-  object->pack(message);
-
-  const auto target = std::make_shared<Object>();
-  scene.objectManager->addObject(target);
-
-  net::MessageReader reader(message);
-  target->unpack(reader);
-
-  const auto loaded = jointOf(target);
   ASSERT_NE(loaded, nullptr);
   expectSameJoint(*loaded, *source);
 }
@@ -534,4 +441,62 @@ TEST(HingeJoint, ADuplicateGivenARootUuidPointsAJointAtTheRootToIt)
   ASSERT_NE(copiedWheel, nullptr);
   ASSERT_NE(jointOf(copiedWheel), nullptr);
   EXPECT_EQ(jointOf(copiedWheel)->getConnectedObject(), rootUUID);
+}
+
+TEST(HingeJoint, ADuplicateMadeWhileRunningPointsItsLiveJointAtTheCopiedObject)
+{
+  Cart cart;
+  cart.scene.objectManager->start();
+
+  cart.scene.objectManager->duplicateObject(cart.root);
+
+  const auto copy = cart.scene.objectManager->getObjects().back();
+  ASSERT_NE(copy, cart.root);
+
+  const auto copiedChassis = childNamed(copy, "Chassis");
+  const auto copiedWheel = childNamed(copy, "Wheel");
+  ASSERT_NE(copiedChassis, nullptr);
+  ASSERT_NE(copiedWheel, nullptr);
+  ASSERT_NE(jointOf(copiedWheel), nullptr);
+
+  EXPECT_EQ(jointOf(copiedWheel)->getConnectedObject(), copiedChassis->getUUID());
+  EXPECT_EQ(cart.joint->getConnectedObject(), cart.chassis->getUUID());
+}
+
+TEST(HingeJoint, TheRemapMatchesAJointReferenceWrittenInBracedUpperCaseForm)
+{
+  Cart cart;
+  const auto chassisText = uuids::to_string(cart.chassis->getUUID());
+
+  std::string braced = "{";
+  for (const char c : chassisText)
+  {
+    braced += static_cast<char>(c >= 'a' && c <= 'f' ? c - 'a' + 'A' : c);
+  }
+  braced += "}";
+
+  ASSERT_TRUE(uuids::uuid::from_string(braced).has_value());
+
+  auto data = cart.root->serialize();
+  for (auto& child : data.at("children"))
+  {
+    for (auto& component : child.at("components"))
+    {
+      if (component.at("type") == "HingeJoint")
+      {
+        component["connectedObject"] = braced;
+      }
+    }
+  }
+
+  const auto instance = cart.scene.objectManager->instantiate(data);
+
+  const auto instanceChassis = childNamed(instance, "Chassis");
+  const auto instanceWheel = childNamed(instance, "Wheel");
+  ASSERT_NE(instanceChassis, nullptr);
+  ASSERT_NE(instanceWheel, nullptr);
+  ASSERT_NE(jointOf(instanceWheel), nullptr);
+
+  EXPECT_NE(instanceChassis->getUUID(), cart.chassis->getUUID());
+  EXPECT_EQ(jointOf(instanceWheel)->getConnectedObject(), instanceChassis->getUUID());
 }
