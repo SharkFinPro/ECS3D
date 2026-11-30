@@ -1,4 +1,5 @@
 #include "CollisionSystem.h"
+#include "ComponentAccess.h"
 #include "ContactSolver.h"
 #include "PhysicsSystem.h"
 #include "collisions/FaceManifold.h"
@@ -8,12 +9,14 @@
 #include <objects/Object.h>
 #include <objects/ObjectManager.h>
 #include <objects/components/Component.h>
+#include <objects/components/HingeJoint.h>
 #include <objects/components/RigidBody.h>
 #include <objects/components/Transform.h>
 #include <objects/components/collisions/Collider.h>
 #include <objects/components/collisions/Terrain.h>
 #include <terrain/TerrainVolume.h>
 #include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
 #include <algorithm>
 #include <cmath>
 #include <exception>
@@ -24,6 +27,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
+#include <uuid.h>
 
 namespace {
   bool isTerrain(const Collider& collider)
@@ -85,10 +89,83 @@ namespace {
 
     return a.object->isAncestorOf(b.object) || b.object->isAncestorOf(a.object);
   }
+
+  // What a hinge names a side by: its rigid body, or for static geometry the object itself.
+  const void* jointKeyOf(const std::shared_ptr<RigidBody>& body, const std::shared_ptr<Object>& object)
+  {
+    return body ? static_cast<const void*>(body.get()) : static_cast<const void*>(object.get());
+  }
+
+  constexpr size_t maxJointsLookedUpByScan = 8;
+
+  // The one order the jointed pairs are sorted, deduplicated and searched by.
+  struct JointedPairLess {
+    bool operator()(const std::pair<const void*, const void*>& a, const std::pair<const void*, const void*>& b) const
+    {
+      constexpr std::less<const void*> less{};
+
+      return less(a.first, b.first) || (!less(b.first, a.first) && less(a.second, b.second));
+    }
+  };
+
+  std::pair<const void*, const void*> orderedKeys(const void* a, const void* b)
+  {
+    return std::less<const void*>{}(b, a) ? std::pair{ b, a } : std::pair{ a, b };
+  }
+
+  bool hasTransform(const Object& object)
+  {
+    return object.getComponents().contains(ComponentType::transform);
+  }
+
+  // A rigid body whose owner has no Transform has nowhere to be, so a hinge to it holds nothing.
+  bool isPlaced(const std::shared_ptr<RigidBody>& body)
+  {
+    return !body || (body->getOwner() && hasTransform(*body->getOwner()));
+  }
+
+  // The hinge's anchor through the owner's world position, rotation and scale, as a child's position is.
+  glm::vec3 worldAnchorOf(const Transform& transform, const glm::vec3& anchor)
+  {
+    return transform.getPosition() + transform.getOrientation() * (transform.getScale() * anchor);
+  }
+
+  glm::vec3 worldAxisOf(const Transform& transform, const glm::vec3& axis)
+  {
+    const auto rotated = transform.getOrientation() * axis;
+    const float length = glm::length(rotated);
+
+    return length > 0.0f ? rotated / length : axis;
+  }
+
+  // The object of the outermost rigid body a body is nested under, which is the body's own when none encloses it.
+  const Object* rootBodyOwnerOf(const RigidBody& body)
+  {
+    const Object* root = body.getOwner();
+    while (const auto up = root->getParent())
+    {
+      const auto outer = PhysicsSystem::simulatedBodyOf(*up);
+      if (!outer)
+      {
+        break;
+      }
+
+      root = outer->getOwner();
+    }
+
+    return root;
+  }
+
+  bool isFinite(const glm::vec3& v)
+  {
+    return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
+  }
 }
 
 void CollisionSystem::fixedUpdate(const ObjectManager& objectManager, const float dt)
 {
+  std::vector<std::pair<std::shared_ptr<Object>, const HingeJoint*>> jointOwners;
+
   {
     ECS3D_PROFILE_SCOPE("Broad phase");
 
@@ -96,6 +173,11 @@ void CollisionSystem::fixedUpdate(const ObjectManager& objectManager, const floa
 
     for (const auto& object : objectManager.getAllObjects())
     {
+      if (const auto* joint = componentAccess::own<HingeJoint>(*object, ComponentType::hingeJoint))
+      {
+        jointOwners.emplace_back(object, joint);
+      }
+
       if (const auto collider = object->getComponent<Collider>(ComponentType::collider))
       {
         // A collider with no Transform has nothing to place it; its accessors throw, which would abandon
@@ -116,7 +198,209 @@ void CollisionSystem::fixedUpdate(const ObjectManager& objectManager, const floa
     }
   }
 
+  gatherJoints(objectManager, jointOwners);
+
   checkCollisions(dt);
+}
+
+void CollisionSystem::gatherJoints(const ObjectManager& objectManager,
+                                   const std::vector<std::pair<std::shared_ptr<Object>, const HingeJoint*>>& owners)
+{
+  m_jointLinks.clear();
+  m_jointedPairs.clear();
+
+  // One scan per joint is cheapest for a few; past that the scene is indexed once.
+  std::unordered_map<uuids::uuid, std::shared_ptr<Object>> byUuid;
+  if (owners.size() > maxJointsLookedUpByScan)
+  {
+    for (const auto& object : objectManager.getAllObjects())
+    {
+      byUuid.emplace(object->getUUID(), object);
+    }
+  }
+
+  const auto lookUp = [&](const uuids::uuid& id) -> std::shared_ptr<Object>
+  {
+    if (const auto found = byUuid.find(id); found != byUuid.end())
+    {
+      return found->second;
+    }
+
+    return objectManager.getObjectByUUID(id);
+  };
+
+  for (const auto& [object, joint] : owners)
+  {
+    if (!hasTransform(*object))
+    {
+      continue;
+    }
+
+    JointLink link;
+    link.joint = joint;
+    link.owner = object;
+    link.body = PhysicsSystem::simulatedBodyOf(*object);
+
+    const auto connectedId = joint->getConnectedObject();
+    if (!connectedId.is_nil())
+    {
+      link.connected = lookUp(connectedId);
+      if (!link.connected)
+      {
+        continue;
+      }
+
+      link.otherBody = PhysicsSystem::simulatedBodyOf(*link.connected);
+
+      // Static geometry is held to by its own frame, so it has to have one.
+      if (!link.otherBody && !hasTransform(*link.connected))
+      {
+        continue;
+      }
+    }
+
+    if ((link.body && link.body == link.otherBody) || (!link.body && !link.otherBody) || !isPlaced(link.body) ||
+        !isPlaced(link.otherBody))
+    {
+      continue;
+    }
+
+    link.anchor = joint->getAnchor();
+    link.axis = joint->getAxis();
+    const auto& transform = *componentAccess::own<Transform>(*link.owner, ComponentType::transform);
+    if (!isFinite(worldAnchorOf(transform, link.anchor)) || !isFinite(worldAxisOf(transform, link.axis)))
+    {
+      continue;
+    }
+
+    link.bearingDamping = std::max(joint->getBearingDamping(), 0.0f);
+    link.collideConnected = joint->getCollideConnected();
+    m_jointLinks.push_back(std::move(link));
+  }
+
+  std::unordered_set<const HingeJoint*> seen;
+  for (auto& link : m_jointLinks)
+  {
+    seen.insert(link.joint);
+
+    if (!link.collideConnected && link.connected)
+    {
+      m_jointedPairs.push_back(orderedKeys(jointKeyOf(link.body, link.owner),
+                                           jointKeyOf(link.otherBody, link.connected)));
+    }
+
+    const auto* frame = frameOf(link);
+    const uint64_t frameStamp = frame ? frame->getWorldUpdateID() : 0;
+    const auto& transform = *componentAccess::own<Transform>(*link.owner, ComponentType::transform);
+    const auto connectedId = link.connected ? link.connected->getUUID() : uuids::uuid{};
+    const auto found = m_jointBindings.find(link.joint);
+    if (found != m_jointBindings.end() && found->second.ownerId == link.owner->getUUID() &&
+        found->second.connectedId == connectedId && found->second.anchor == link.anchor &&
+        found->second.axis == link.axis && found->second.frameBody == link.otherBody.get())
+    {
+      // A static frame that moved takes the joint's body with it, which may be asleep.
+      link.frameMoved = !link.otherBody && found->second.frameStamp != frameStamp;
+      found->second.frameStamp = frameStamp;
+      continue;
+    }
+
+    // Bound where the hinge is first solved, so the pose it was authored in is the one it holds.
+    JointBinding binding;
+    binding.ownerId = link.owner->getUUID();
+    binding.connectedId = connectedId;
+    binding.anchor = link.anchor;
+    binding.axis = link.axis;
+    binding.frameBody = link.otherBody.get();
+    binding.frameStamp = frameStamp;
+    binding.localAnchor = worldAnchorOf(transform, link.anchor);
+    binding.localAxis = worldAxisOf(transform, link.axis);
+    if (frame)
+    {
+      const auto inverse = glm::inverse(frame->getOrientation());
+      binding.localAnchor = inverse * (binding.localAnchor - frame->getPosition());
+      binding.localAxis = inverse * binding.localAxis;
+    }
+
+    m_jointBindings.insert_or_assign(link.joint, binding);
+  }
+
+  std::erase_if(m_jointBindings, [&seen](const auto& entry)
+  {
+    return !seen.contains(entry.first);
+  });
+
+  std::ranges::sort(m_jointedPairs, JointedPairLess{});
+  m_jointedPairs.erase(std::unique(m_jointedPairs.begin(), m_jointedPairs.end(),
+                                   [](const auto& a, const auto& b)
+                                   {
+                                     return !JointedPairLess{}(a, b) && !JointedPairLess{}(b, a);
+                                   }),
+                       m_jointedPairs.end());
+}
+
+const Transform* CollisionSystem::frameOf(const JointLink& link)
+{
+  const Object* owner = link.otherBody ? link.otherBody->getOwner() : link.connected.get();
+
+  return owner ? componentAccess::own<Transform>(*owner, ComponentType::transform) : nullptr;
+}
+
+JointPair CollisionSystem::makeJointPair(const JointLink& link) const
+{
+  const auto& binding = m_jointBindings.at(link.joint);
+  const auto& transform = *componentAccess::own<Transform>(*link.owner, ComponentType::transform);
+
+  JointPair pair;
+  pair.joint = link.joint;
+  pair.body = link.body.get();
+  pair.otherBody = link.otherBody.get();
+  pair.anchor = worldAnchorOf(transform, link.anchor);
+  pair.axis = worldAxisOf(transform, link.axis);
+  pair.otherAnchor = binding.localAnchor;
+  pair.otherAxis = binding.localAxis;
+  if (const auto* frame = frameOf(link))
+  {
+    pair.otherAnchor = frame->getPosition() + frame->getOrientation() * binding.localAnchor;
+    pair.otherAxis = frame->getOrientation() * binding.localAxis;
+  }
+
+  pair.bearingDamping = link.bearingDamping;
+  pair.linearImpulse = binding.linearImpulse;
+  pair.angularImpulse = binding.angularImpulse;
+
+  return pair;
+}
+
+bool CollisionSystem::isJointedPair(const CollisionEdge& a, const CollisionEdge& b) const
+{
+  return std::ranges::binary_search(m_jointedPairs, orderedKeys(jointKeyOf(a.body, a.object),
+                                                                jointKeyOf(b.body, b.object)), JointedPairLess{});
+}
+
+void CollisionSystem::wakeJointedSleepers(const float dt)
+{
+  // A woken group can hold a body another hinge joins to a sleeper, so go on until none is left.
+  for (bool woke = true; woke;)
+  {
+    woke = false;
+    for (const auto& link : m_jointLinks)
+    {
+      if (link.frameMoved && link.body && link.body->isAsleep())
+      {
+        wakeGroup(*link.body, dt);
+        woke = true;
+        continue;
+      }
+
+      if (!link.body || !link.otherBody || link.body->isAsleep() == link.otherBody->isAsleep())
+      {
+        continue;
+      }
+
+      wakeGroup(link.body->isAsleep() ? *link.body : *link.otherBody, dt);
+      woke = true;
+    }
+  }
 }
 
 void CollisionSystem::checkCollisions(const float dt)
@@ -263,6 +547,9 @@ void CollisionSystem::checkCollisions(const float dt)
 
 void CollisionSystem::resolveInIslands(const float dt)
 {
+  // A body the sweep woke may be hinged to a sleeper, which then has to move with it.
+  wakeJointedSleepers(dt);
+
   const size_t edgeCount = m_collisionEdges.size();
 
   std::vector<size_t> parent(edgeCount);
@@ -290,19 +577,7 @@ void CollisionSystem::resolveInIslands(const float dt)
     const auto& edge = m_collisionEdges[i];
     if (edge.body)
     {
-      const Object* root = edge.body->getOwner();
-      while (const auto up = root->getParent())
-      {
-        const auto outer = PhysicsSystem::simulatedBodyOf(*up);
-        if (!outer)
-        {
-          break;
-        }
-
-        root = outer->getOwner();
-      }
-
-      if (const auto [entry, inserted] = edgeOfRootBody.try_emplace(root, i); !inserted)
+      if (const auto [entry, inserted] = edgeOfRootBody.try_emplace(rootBodyOwnerOf(*edge.body), i); !inserted)
       {
         parent[find(i)] = find(entry->second);
       }
@@ -327,8 +602,67 @@ void CollisionSystem::resolveInIslands(const float dt)
     }
   }
 
-  std::vector<std::vector<PairRef>> islands;
-  std::vector<size_t> islandOf(edgeCount, std::numeric_limits<size_t>::max());
+  // A hinge between two dynamic bodies links their islands, and each is solved in the island of its dynamic body. A
+  // body with no collider has no edge, so it takes a node of its own, linked to the body it is nested under as a
+  // collider's edge is.
+  constexpr size_t noNode = std::numeric_limits<size_t>::max();
+  std::vector<size_t> jointNode;
+  if (!m_jointLinks.empty())
+  {
+    jointNode.assign(m_jointLinks.size(), noNode);
+
+    std::unordered_map<const RigidBody*, size_t> nodeOfBody;
+    for (size_t i = 0; i < edgeCount; ++i)
+    {
+      if (m_collisionEdges[i].body)
+      {
+        nodeOfBody.try_emplace(m_collisionEdges[i].body.get(), i);
+      }
+    }
+
+    const auto nodeOf = [&](const std::shared_ptr<RigidBody>& body)
+    {
+      if (!body)
+      {
+        return noNode;
+      }
+
+      const auto [entry, inserted] = nodeOfBody.try_emplace(body.get(), parent.size());
+      if (inserted)
+      {
+        parent.push_back(entry->second);
+        if (const auto [root, first] = edgeOfRootBody.try_emplace(rootBodyOwnerOf(*body), entry->second); !first)
+        {
+          parent[find(entry->second)] = find(root->second);
+        }
+      }
+
+      return entry->second;
+    };
+
+    for (size_t k = 0; k < m_jointLinks.size(); ++k)
+    {
+      const auto& link = m_jointLinks[k];
+
+      // A hinge between sleepers has nothing to solve.
+      if ((!link.body || link.body->isAsleep()) && (!link.otherBody || link.otherBody->isAsleep()))
+      {
+        continue;
+      }
+
+      const size_t node = nodeOf(link.body);
+      const size_t otherNode = nodeOf(link.otherBody);
+      if (node != noNode && otherNode != noNode)
+      {
+        parent[find(node)] = find(otherNode);
+      }
+
+      jointNode[k] = node != noNode ? node : otherNode;
+    }
+  }
+
+  std::vector<IslandWork> islands;
+  std::vector<size_t> islandOf(parent.size(), std::numeric_limits<size_t>::max());
   for (size_t i = 0; i < edgeCount; ++i)
   {
     for (const auto& hit : m_forwardHits[i])
@@ -351,28 +685,46 @@ void CollisionSystem::resolveInIslands(const float dt)
 
       // A blown-up transform gives a NaN bound, which would break the sort's ordering.
       const float bottom = std::min(edge.bounds.minY, other.bounds.minY);
-      islands[slot].push_back({ i, &hit, std::isnan(bottom) ? std::numeric_limits<float>::lowest() : bottom });
+      islands[slot].pairs.push_back({ i, &hit, std::isnan(bottom) ? std::numeric_limits<float>::lowest() : bottom });
     }
+  }
+
+  for (size_t k = 0; k < jointNode.size(); ++k)
+  {
+    if (jointNode[k] == noNode)
+    {
+      continue;
+    }
+
+    auto& slot = islandOf[find(jointNode[k])];
+    if (slot == std::numeric_limits<size_t>::max())
+    {
+      slot = islands.size();
+      islands.emplace_back();
+    }
+
+    islands[slot].joints.push_back(k);
   }
 
   // Lowest first, so the solver's passes run up and down each stack rather than across it in sweep order, and
   // the order does not depend on where along x a body sits.
   for (auto& island : islands)
   {
-    std::ranges::stable_sort(island, std::ranges::less{}, &PairRef::bottom);
+    std::ranges::stable_sort(island.pairs, std::ranges::less{}, &PairRef::bottom);
   }
 
   // Largest first, so the long islands start early and the small ones fill in the gaps behind them.
-  std::ranges::stable_sort(islands, std::ranges::greater{}, [](const std::vector<PairRef>& island)
+  std::ranges::stable_sort(islands, std::ranges::greater{}, [](const IslandWork& island)
   {
-    return island.size();
+    return island.pairs.size() + island.joints.size();
   });
 
   std::exception_ptr failure;
   const int islandCount = static_cast<int>(islands.size());
   std::vector<std::vector<ContactSolver::CachedContact>> resolved(islands.size());
+  std::vector<std::vector<JointImpulse>> resolvedJoints(islands.size());
 
-#pragma omp parallel default(none) shared(islands, resolved, failure, dt, islandCount) num_threads(6)
+#pragma omp parallel default(none) shared(islands, resolved, resolvedJoints, failure, dt, islandCount) num_threads(6)
   {
     // A worker's inertia cache would otherwise carry entries from earlier ticks.
     PhysicsSystem::clearInertiaCache();
@@ -382,7 +734,7 @@ void CollisionSystem::resolveInIslands(const float dt)
     {
       try
       {
-        solveIsland(islands[n], resolved[n], dt);
+        solveIsland(islands[n], resolved[n], resolvedJoints[n], dt);
       }
       catch (...)
       {
@@ -421,6 +773,18 @@ void CollisionSystem::resolveInIslands(const float dt)
     }
   }
 
+  for (const auto& island : resolvedJoints)
+  {
+    for (const auto& impulse : island)
+    {
+      if (const auto binding = m_jointBindings.find(impulse.joint); binding != m_jointBindings.end())
+      {
+        binding->second.linearImpulse = impulse.linearImpulse;
+        binding->second.angularImpulse = impulse.angularImpulse;
+      }
+    }
+  }
+
   if (failure)
   {
     std::rethrow_exception(failure);
@@ -429,13 +793,13 @@ void CollisionSystem::resolveInIslands(const float dt)
   sleepRestingIslands(islands, dt);
 }
 
-void CollisionSystem::solveIsland(const std::vector<PairRef>& island,
-                                  std::vector<ContactSolver::CachedContact>& resolved, const float dt) const
+void CollisionSystem::solveIsland(const IslandWork& island, std::vector<ContactSolver::CachedContact>& resolved,
+                                  std::vector<JointImpulse>& resolvedJoints, const float dt) const
 {
   std::vector<ContactPair> pairs;
-  pairs.reserve(island.size());
+  pairs.reserve(island.pairs.size());
 
-  for (const auto& ref : island)
+  for (const auto& ref : island.pairs)
   {
     // The narrow phase is not symmetric in its arguments, so the contact is asked for the way the sweep saw it.
     const auto& hit = *ref.hit;
@@ -503,7 +867,16 @@ void CollisionSystem::solveIsland(const std::vector<PairRef>& island,
   }
 
   liftOutOfStatic(pairs);
-  ContactSolver::solve(pairs, m_contactCache, resolved, dt);
+
+  // After the lift, which may have moved a body the hinge holds.
+  std::vector<JointPair> joints;
+  joints.reserve(island.joints.size());
+  for (const auto k : island.joints)
+  {
+    joints.push_back(makeJointPair(m_jointLinks[k]));
+  }
+
+  ContactSolver::solve(pairs, joints, m_contactCache, resolved, resolvedJoints, dt);
 }
 
 void CollisionSystem::recordCollisionEvents()
@@ -559,6 +932,9 @@ void CollisionSystem::recordCollisionEvents()
 void CollisionSystem::reset()
 {
   m_contactCache.clear();
+  m_jointBindings.clear();
+  m_jointLinks.clear();
+  m_jointedPairs.clear();
   m_sleepGroups.clear();
   m_restedColliders.clear();
   m_staticSignature = 0;
@@ -703,6 +1079,8 @@ void CollisionSystem::wakeChangedSleepers(const float dt)
     wakeGroupMembers(rested->second.group, dt);
     rested = m_restedColliders.erase(rested);
   }
+
+  wakeJointedSleepers(dt);
 }
 
 void CollisionSystem::wakeTouchedSleepers(const float dt)
@@ -780,7 +1158,7 @@ void CollisionSystem::wakeTouchedSleepers(const float dt)
   }
 }
 
-void CollisionSystem::sleepRestingIslands(const std::vector<std::vector<PairRef>>& islands, const float dt)
+void CollisionSystem::sleepRestingIslands(const std::vector<IslandWork>& islands, const float dt)
 {
   const int restTicksToSleep = static_cast<int>(std::ceil(sleepSeconds / dt));
   const float sleepStep = sleepSpeed * dt;
@@ -789,11 +1167,22 @@ void CollisionSystem::sleepRestingIslands(const std::vector<std::vector<PairRef>
   for (const auto& island : islands)
   {
     std::vector<std::shared_ptr<RigidBody>> bodies;
-    for (const auto& ref : island)
+    for (const auto& ref : island.pairs)
     {
       for (const size_t side : { ref.lower, ref.hit->other })
       {
         const auto& body = m_collisionEdges[side].body;
+        if (body && solved.insert(body.get()).second)
+        {
+          bodies.push_back(body);
+        }
+      }
+    }
+
+    for (const auto k : island.joints)
+    {
+      for (const auto& body : { m_jointLinks[k].body, m_jointLinks[k].otherBody })
+      {
         if (body && solved.insert(body.get()).second)
         {
           bodies.push_back(body);
@@ -885,6 +1274,11 @@ void CollisionSystem::forEachCandidate(const size_t index, Visit&& visit) const
     }
 
     if (partOfSameAssembly(m_collisionEdges[index], m_collisionEdges[j]))
+    {
+      continue;
+    }
+
+    if (!m_jointedPairs.empty() && isJointedPair(m_collisionEdges[index], m_collisionEdges[j]))
     {
       continue;
     }

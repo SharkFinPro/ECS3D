@@ -42,17 +42,19 @@ contacts handed to the solver), `ContactSolver` (the response) and the narrow ph
 pair that meets within the tick is found before it overlaps. Each edge scans forward only and tests a pair once,
 from its lower-indexed edge, when either side is dynamic. A pair whose colliders resolve to the same rigid body, or
 where one object is an ancestor of the other, is skipped before the narrow phase, and so is a pair whose layers do
-not collide.
+not collide and a pair a joint keeps apart (see [Joints](#joints)).
 
 The narrow phase is not symmetric in its arguments, so each dynamic side asks `collisions::intersects` with itself
 first and keeps its own answer and GJK's final simplex (`OverlapWitness`). A pair neither side sees overlapping is
 asked whether it `approaches`: with the two sweeps against each other, and with each alone against the other
 standing still, since a body about to be stopped by its own support no longer moves with what falls onto it.
 
-An island is the bodies linked by dynamic-vs-dynamic hits or by one body's hierarchy; static colliders link
-nothing. A trigger pair is recorded for events and gets no response. Each island's pairs are ordered by the lower
-of their two bounding-box minY values (the bounds stretched by the tick's sweep), lowest first, so the solver's passes run up and down a stack and the order
-does not depend on where along x a body sits. With OpenMP the narrow phase runs per sweep edge and the solve per
+An island is the bodies linked by dynamic-vs-dynamic hits, by one body's hierarchy or by a joint between them; static
+colliders link nothing. An island may hold joints and no contacts, so a jointed assembly in free fall is still solved.
+A trigger pair is recorded for events and gets no response. Each island's pairs are ordered by the lower of their two
+bounding-box minY values (the bounds stretched by the tick's sweep), lowest first, so the solver's passes run up and
+down a stack and the order does not depend on where along x a body sits. With OpenMP the narrow phase runs per sweep
+edge and the solve per
 island, each island on one thread, so results match a serial pass. A terrain edge is the exception: it usually has the
 lowest min x and its sweep reaches every body, so one iteration would test them all serially. Its pairs are tested in a
 parallel loop of their own, run after the per-edge loop rather than nested in it, each writing its own slot so the hits
@@ -150,10 +152,32 @@ leaves differs in its last bits.
 ### Joints
 
 A `HingeJoint` (data only, in `ECS3DData`) is solved inside the island solver, so a jointed assembly and the
-contacts on it settle together. `ContactSolver::solve` takes the island's joints as world-space `JointPair`s, each
-naming its two bodies (null for static geometry) with an anchor and axis on each side and the impulses it ended the
-last tick with, and returns the impulses each ends with.
+contacts on it settle together.
 
+- **Gather.** `CollisionSystem::fixedUpdate` reads the `HingeJoint` on each object's own components (never a parent's)
+  once per tick, serially. Side A is the owner's `PhysicsSystem::simulatedBodyOf`, side B the connected object's, or the
+  world when the uuid is nil. A joint is inert, with no log, when the uuid names no object, when B resolves to no body
+  and its object has no `Transform` (a joint to a static object, with a collider or without, holds A to that object's
+  frame), when both sides are the same body, when neither side is dynamic, when the owner or a body's object has no
+  `Transform`, or when A's world anchor or axis is not finite. The connected object is looked up with
+  `ObjectManager::getObjectByUUID`, and a scene with no joints does no joint work.
+- **Binding.** A joint holds the pose it is first solved in. `m_jointBindings`, keyed by the component, keeps the anchor
+  and axis in B's frame (position and orientation, no scale; a static B's own transform), or in world space when B is
+  the world, and the impulses the joint ended the last tick with. A missing entry, or one whose owner, connected uuid,
+  anchor, axis or frame body differs from the component's now, binds again from the current pose; an entry for a joint
+  not gathered this tick is dropped, and `reset` clears them all, so each run binds from its start pose. Side A's world
+  anchor and axis come from the owner's transform every tick (the anchor through the owner's position, rotation and
+  scale, as a child's position goes) and B's from its current frame, so a joint follows a static object that moves, and
+  a sleeper held to one wakes when that object's `Transform::getWorldUpdateID` changes. None of this is serialized or
+  replicated.
+- **Collision filter.** A jointed pair collides only when `collideConnected` is set. The pairs are sorted once per tick
+  (keyed by the body, or for static geometry the object) and `forEachCandidate` skips them beside the assembly check,
+  so the narrow phase, the events and the solve never see them.
+- **Islands.** The union-find links the islands of a joint's two dynamic bodies, and a jointed body with no collider
+  gets a node of its own, joined to the body it is nested under as a collider's edge is. Each joint is solved in the
+  island of its dynamic body, and a joint whose bodies all sleep is left out. `solveIsland` builds the world-space
+  `JointPair`s after `liftOutOfStatic`, so they use the poses the solve starts from, and the impulses each ends with go
+  back to the bindings serially.
 - **Rows.** Per joint the solver computes once per tick the arms from the two centers, the 3x3 point effective mass
   `(1/mA + 1/mB) I - [rA]x IA^-1 [rA]x - [rB]x IB^-1 [rB]x`, two unit directions perpendicular to A's world axis and
   their 2x2 angular effective mass. The point row (relative anchor velocity to zero, an accumulated vector impulse) and
@@ -172,7 +196,11 @@ last tick with, and returns the impulses each ends with.
 - **Support.** The joints on a body hold it up as a contact does when their velocity impulses on it add up to a
   direction past `sideContactNormalY` and an upward part of at least `jointCarryShare` of the body's weight over the
   tick: the body is not falling, its next support normal is that direction when it is flatter than the one it has, and
-  it counts as steady. Direction alone is not load, so a cart in free fall is never resting.
+  it counts as steady. Direction alone is not load, so a cart in free fall is never resting. A chassis on jointed wheels
+  is so resting, and a resting cart can sleep.
+
+The solve is a Gauss-Seidel sweep, so it converges as fast as the mass ratio allows: the cold first ticks of a chassis
+four times the mass of its four wheels sag the anchors a few thousandths of a unit before the warm start settles them.
 
 ### Sleeping
 
@@ -186,7 +214,8 @@ saved or replicated.
   edge on the ground leaning on another is; not balanced on one edge or corner), slower than `sleepSpeed` (0.05 units
   per second) and turning slower than `sleepAngularSpeed` (1 degree per second). When every body of an island has
   been at rest for `sleepSeconds` (0.5) in a row, the whole island sleeps as one group, with its velocities zeroed.
-  One restless body keeps its island awake.
+  One restless body keeps its island awake. The bodies of an island's joints count with the rest, so a jointed
+  assembly sleeps as one group.
 - **Asleep.** `PhysicsSystem` does not move or accelerate a sleeper. The sweep does not test a pair with no awake
   body in it (two sleepers, or a sleeper and static geometry): the pair is recorded as `sleeping`, is not solved,
   keeps last tick's touch for the collision events (so a resting pair keeps reporting stay), and its cached impulses
@@ -200,6 +229,8 @@ saved or replicated.
   - any change to the static colliders' bounds, layers, masks or trigger flags, or a terrain's revision
     (`wakeChangedSleepers` hashes them). It wakes every sleeper, since a pile may rest on what changed, so a static
     collider a script moves every tick keeps the whole scene awake;
+  - a joint to an awake body, or to a static frame that moved (`wakeJointedSleepers`, before the sweep and again before
+    the solve), so a joint never spans an awake body and a sleeping one;
   - an awake body touching or about to meet it (`wakeTouchedSleepers`, after the narrow phase). The woken bodies'
     untested pairs are then tested as the sweep would have, which may reach more sleepers, before the islands are
     built, so the woken pile is solved with all its contacts that tick. Pairs are found from bounds swept before
