@@ -61,6 +61,7 @@ add_executable(${PROJECT_NAME}
   CameraRangeTest.cpp
   CameraSelectionTest.cpp
   HingeJointTest.cpp
+  HingeJointInspectorTest.cpp
   ComponentRegistryTest.cpp
   AssetRegistryTest.cpp
   AssetDragDropTest.cpp

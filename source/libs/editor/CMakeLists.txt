@@ -15,6 +15,8 @@ add_library(${PROJECT_NAME}
   ObjectInspector.cpp
   ObjectInspector.h
   ObjectNameField.h
+  AddComponentOffer.h
+  HingeJointChoices.h
   AssetInspector.cpp
   AssetInspector.h
   TransientObject.cpp
@@ -119,6 +121,8 @@ add_library(${PROJECT_NAME}
   components/PlayerControllerEditor.h
   components/CameraEditor.cpp
   components/CameraEditor.h
+  components/HingeJointEditor.cpp
+  components/HingeJointEditor.h
 )
 
 target_include_directories(${PROJECT_NAME} PUBLIC

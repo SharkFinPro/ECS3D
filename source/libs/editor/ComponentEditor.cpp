@@ -13,6 +13,7 @@ namespace {
       case ComponentType::lightRenderer:  return gc::SecIcon::image;
       case ComponentType::rigidBody:      return gc::SecIcon::rigid;
       case ComponentType::collider:       return gc::SecIcon::collider;
+      case ComponentType::hingeJoint:     return gc::SecIcon::rigid;
       default:                            return gc::SecIcon::none;
     }
   }

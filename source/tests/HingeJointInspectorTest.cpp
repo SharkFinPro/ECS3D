@@ -1,0 +1,268 @@
+#include <gtest/gtest.h>
+
+#include "TestScene.h"
+#include <AddComponentOffer.h>
+#include <ComponentRegistry.h>
+#include <HingeJointChoices.h>
+#include <objects/Object.h>
+#include <objects/ObjectManager.h>
+#include <objects/components/HingeJoint.h>
+#include <objects/components/collisions/Terrain.h>
+
+#include <algorithm>
+#include <memory>
+#include <string>
+#include <vector>
+#include <uuid.h>
+
+namespace {
+  using namespace hingeJointChoices;
+
+  std::vector<std::string> labelsOf(const std::vector<Choice>& choices)
+  {
+    std::vector<std::string> labels;
+    for (const auto& choice : choices)
+    {
+      labels.push_back(choice.label);
+    }
+
+    return labels;
+  }
+
+  std::string labelIn(const std::vector<Choice>& choices, const uuids::uuid& uuid)
+  {
+    for (const auto& choice : choices)
+    {
+      if (choice.uuid == uuid)
+      {
+        return choice.label;
+      }
+    }
+
+    return {};
+  }
+
+  bool offers(const std::vector<Choice>& choices, const uuids::uuid& uuid)
+  {
+    for (const auto& choice : choices)
+    {
+      if (choice.uuid == uuid)
+      {
+        return true;
+      }
+    }
+
+    return false;
+  }
+}
+
+TEST(HingeJointChoices, WorldComesFirstWithTheNilUuid)
+{
+  const auto scene = fixtures::makeScene();
+  const auto door = fixtures::addObject(scene, "Door");
+
+  const auto choices = buildChoices(scene.objectManager.get(), { door->getUUID() });
+
+  ASSERT_FALSE(choices.empty());
+  EXPECT_EQ(choices.front().label, worldLabel);
+  EXPECT_TRUE(choices.front().uuid.is_nil());
+}
+
+TEST(HingeJointChoices, NoManagerStillOffersWorld)
+{
+  const auto choices = buildChoices(nullptr, {});
+
+  ASSERT_EQ(choices.size(), 1u);
+  EXPECT_EQ(choices.front().label, worldLabel);
+}
+
+TEST(HingeJointChoices, ListsTheOtherObjectsInTreeOrderAndLeavesOutTheOwner)
+{
+  const auto scene = fixtures::makeScene();
+  const auto frame = fixtures::addObject(scene, "Frame");
+  const auto door = fixtures::addObject(scene, "Door");
+  const auto crate = fixtures::addObject(scene, "Crate");
+
+  const auto choices = buildChoices(scene.objectManager.get(), { door->getUUID() });
+
+  EXPECT_EQ(labelsOf(choices), (std::vector<std::string>{ worldLabel, "Frame", "Crate" }));
+  EXPECT_TRUE(offers(choices, frame->getUUID()));
+  EXPECT_TRUE(offers(choices, crate->getUUID()));
+  EXPECT_FALSE(offers(choices, door->getUUID()));
+}
+
+TEST(HingeJointChoices, ChildrenFollowTheirParentAndCarryItsPath)
+{
+  const auto scene = fixtures::makeScene();
+  const auto frame = fixtures::addObject(scene, "Frame");
+  const auto hinge = fixtures::addChildObject(scene, "Hinge", frame);
+  fixtures::addObject(scene, "Crate");
+  const auto door = fixtures::addObject(scene, "Door");
+
+  const auto choices = buildChoices(scene.objectManager.get(), { door->getUUID() });
+
+  EXPECT_EQ(labelsOf(choices), (std::vector<std::string>{ worldLabel, "Frame", "Frame / Hinge", "Crate" }));
+  EXPECT_TRUE(offers(choices, hinge->getUUID()));
+}
+
+TEST(HingeJointChoices, ChildOwnerIsExcludedButItsParentStays)
+{
+  const auto scene = fixtures::makeScene();
+  const auto frame = fixtures::addObject(scene, "Frame");
+  const auto leaf = fixtures::addChildObject(scene, "Leaf", frame);
+
+  const auto choices = buildChoices(scene.objectManager.get(), { leaf->getUUID() });
+
+  EXPECT_TRUE(offers(choices, frame->getUUID()));
+  EXPECT_FALSE(offers(choices, leaf->getUUID()));
+}
+
+TEST(HingeJointChoices, DuplicateNamesGetAShortUuidSuffix)
+{
+  const auto scene = fixtures::makeScene();
+  const auto first = fixtures::addObject(scene, "Crate");
+  const auto second = fixtures::addObject(scene, "Crate");
+  const auto lone = fixtures::addObject(scene, "Barrel");
+  const auto owner = fixtures::addObject(scene, "Door");
+
+  const auto choices = buildChoices(scene.objectManager.get(), { owner->getUUID() });
+
+  const auto firstLabel = labelIn(choices, first->getUUID());
+  const auto secondLabel = labelIn(choices, second->getUUID());
+  EXPECT_NE(firstLabel, secondLabel);
+  EXPECT_EQ(firstLabel, "Crate (" + uuids::to_string(first->getUUID()).substr(0, 8) + ")");
+  EXPECT_EQ(secondLabel, "Crate (" + uuids::to_string(second->getUUID()).substr(0, 8) + ")");
+  EXPECT_EQ(labelIn(choices, lone->getUUID()), "Barrel");
+}
+
+TEST(HingeJointChoices, EveryExcludedObjectIsLeftOut)
+{
+  const auto scene = fixtures::makeScene();
+  const auto first = fixtures::addObject(scene, "First");
+  const auto second = fixtures::addObject(scene, "Second");
+  const auto third = fixtures::addObject(scene, "Third");
+
+  const auto choices = buildChoices(scene.objectManager.get(), { first->getUUID(), second->getUUID() });
+
+  EXPECT_EQ(labelsOf(choices), (std::vector<std::string>{ worldLabel, "Third" }));
+  EXPECT_TRUE(offers(choices, third->getUUID()));
+  EXPECT_FALSE(offers(choices, first->getUUID()));
+  EXPECT_FALSE(offers(choices, second->getUUID()));
+}
+
+TEST(HingeJointChoices, SameNamedChildrenUnderDifferentParentsNeedNoSuffix)
+{
+  const auto scene = fixtures::makeScene();
+  const auto left = fixtures::addObject(scene, "Left");
+  const auto right = fixtures::addObject(scene, "Right");
+  const auto leftDoor = fixtures::addChildObject(scene, "Door", left);
+  const auto rightDoor = fixtures::addChildObject(scene, "Door", right);
+  const auto owner = fixtures::addObject(scene, "Owner");
+
+  const auto choices = buildChoices(scene.objectManager.get(), { owner->getUUID() });
+
+  EXPECT_EQ(labelFor(scene.objectManager.get(), owner->getUUID(), leftDoor->getUUID()), "Left / Door");
+  EXPECT_EQ(labelFor(scene.objectManager.get(), owner->getUUID(), rightDoor->getUUID()), "Right / Door");
+  EXPECT_EQ(labelsOf(choices),
+            (std::vector<std::string>{ worldLabel, "Left", "Left / Door", "Right", "Right / Door" }));
+}
+
+TEST(HingeJointChoices, WorldIsNotCountedAsADuplicateName)
+{
+  const auto scene = fixtures::makeScene();
+  const auto lookalike = fixtures::addObject(scene, worldLabel);
+  const auto owner = fixtures::addObject(scene, "Door");
+
+  const auto choices = buildChoices(scene.objectManager.get(), { owner->getUUID() });
+
+  ASSERT_EQ(choices.size(), 2u);
+  EXPECT_EQ(choices.front().label, worldLabel);
+  EXPECT_EQ(choices.back().label, worldLabel);
+  EXPECT_EQ(choices.back().uuid, lookalike->getUUID());
+}
+
+TEST(HingeJointChoices, LabelForNamesWorldAnObjectSelfAndAMissingUuid)
+{
+  const auto scene = fixtures::makeScene();
+  const auto frame = fixtures::addObject(scene, "Frame");
+  const auto door = fixtures::addObject(scene, "Door");
+  const auto stranger = uuids::uuid::from_string("123e4567-e89b-12d3-a456-426614174000").value();
+  const auto* manager = scene.objectManager.get();
+
+  EXPECT_EQ(labelFor(manager, door->getUUID(), uuids::uuid{}), worldLabel);
+  EXPECT_EQ(labelFor(manager, door->getUUID(), frame->getUUID()), "Frame");
+  EXPECT_EQ(labelFor(manager, door->getUUID(), stranger), missingLabel);
+  EXPECT_EQ(labelFor(manager, door->getUUID(), door->getUUID()), selfLabel);
+  EXPECT_EQ(labelFor(nullptr, door->getUUID(), frame->getUUID()), missingLabel);
+}
+
+TEST(HingeJointChoices, ClosedLabelMatchesTheOpenListEntry)
+{
+  const auto scene = fixtures::makeScene();
+  const auto frame = fixtures::addObject(scene, "Frame");
+  const auto hinge = fixtures::addChildObject(scene, "Hinge", frame);
+  const auto owner = fixtures::addObject(scene, "Door");
+
+  const auto choices = buildChoices(scene.objectManager.get(), { owner->getUUID() });
+
+  for (const auto& choice : choices)
+  {
+    if (choice.uuid.is_nil())
+    {
+      continue;
+    }
+
+    EXPECT_EQ(labelFor(scene.objectManager.get(), owner->getUUID(), choice.uuid), choice.label);
+  }
+  EXPECT_TRUE(offers(choices, hinge->getUUID()));
+}
+
+TEST(HingeJointChoices, PickingTheCurrentTargetIsNotAnEditEvenWhenTheSelectionDisagrees)
+{
+  const auto current = uuids::uuid::from_string("123e4567-e89b-12d3-a456-426614174000").value();
+  const auto other = uuids::uuid::from_string("123e4567-e89b-12d3-a456-426614174001").value();
+
+  EXPECT_TRUE(shouldSetConnected(true, other, current));
+  EXPECT_FALSE(shouldSetConnected(true, current, current));
+  EXPECT_FALSE(shouldSetConnected(false, other, current));
+}
+
+TEST(AddComponentOffer, HingeJointIsOfferedOnABodyAndNotOnATerrain)
+{
+  const auto scene = fixtures::makeScene();
+  const auto body = fixtures::addObject(scene, "Body");
+  fixtures::addBoxCollider(body);
+  const auto terrain = fixtures::addObject(scene, "Ground");
+  terrain->addComponent(std::make_shared<Terrain>());
+
+  const auto hinge = std::ranges::find(addComponentOffer::entries, ComponentType::hingeJoint,
+                                       &addComponentOffer::Entry::checkType);
+  const auto rigid = std::ranges::find(addComponentOffer::entries, ComponentType::rigidBody,
+                                       &addComponentOffer::Entry::checkType);
+  ASSERT_NE(hinge, addComponentOffer::entries.end());
+  ASSERT_NE(rigid, addComponentOffer::entries.end());
+
+  EXPECT_TRUE(addComponentOffer::isOffered(*body, *hinge));
+  EXPECT_TRUE(addComponentOffer::isOffered(*body, *rigid));
+  EXPECT_FALSE(addComponentOffer::isOffered(*terrain, *hinge));
+  EXPECT_FALSE(addComponentOffer::isOffered(*terrain, *rigid));
+
+  body->addComponent(std::make_shared<HingeJoint>());
+  EXPECT_FALSE(addComponentOffer::isOffered(*body, *hinge));
+}
+
+TEST(AddComponentOffer, EveryEntryKeyIsARegistryKey)
+{
+  const auto scene = fixtures::makeScene();
+
+  for (const auto& entry : addComponentOffer::entries)
+  {
+    EXPECT_NE(scene.componentRegistry->create(entry.key), nullptr) << entry.key;
+  }
+
+  const auto hinge = std::ranges::find(addComponentOffer::entries, ComponentType::hingeJoint,
+                                       &addComponentOffer::Entry::checkType);
+  ASSERT_NE(hinge, addComponentOffer::entries.end());
+  EXPECT_STREQ(hinge->key, "HingeJoint");
+  EXPECT_EQ(scene.componentRegistry->create(hinge->key)->getType(), ComponentType::hingeJoint);
+}
