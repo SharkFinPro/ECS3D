@@ -55,10 +55,6 @@ namespace {
   // Joint velocity passes run again after the settle pass, which moves a body's velocity without its joints.
   constexpr int postSettleJointPasses = 4;
 
-  // A joint's effective mass is inverted only when its determinant is this much of what a well-conditioned matrix of
-  // the same trace would have, so the guard holds at any scale of mass and arm.
-  constexpr float minJointConditioning = 1e-9f;
-
   // A joint holds a body up when the impulse it gives the body upward is at least this share of the body's weight over
   // the tick. A body in free fall feels none, and one hanging from or standing on its joints feels all of it.
   constexpr float jointCarryShare = 0.25f;
@@ -443,7 +439,9 @@ namespace {
       solverBody.transform = transform;
       solverBody.center = transform->getPosition();
       solverBody.inverseMass = 1.0f / mass;
-      solverBody.weight = mass * std::fabs(body->getGravity()) * PhysicsSystem::unitsPerMeter * m_dt * m_dt;
+      solverBody.weight = body->getDoGravity()
+                            ? mass * std::fabs(body->getGravity()) * PhysicsSystem::unitsPerMeter * m_dt * m_dt
+                            : 0.0f;
       if (const auto inverseInertia = PhysicsSystem::worldInverseInertia(*body, *transform))
       {
         solverBody.inverseInertia = *inverseInertia * solverBody.inverseMass;
@@ -551,11 +549,17 @@ namespace {
       const glm::mat3 response = glm::mat3(body.inverseMass + other.inverseMass) -
                                  armSkew * body.inverseInertia * armSkew -
                                  otherArmSkew * other.inverseInertia * otherArmSkew;
-      const float trace = response[0][0] + response[1][1] + response[2][2];
-      const float determinant = glm::determinant(response);
-      if (std::isfinite(determinant) && std::fabs(determinant) > minJointConditioning * trace * trace * trace)
+      // The matrix is symmetric positive definite, so a double inverse stays accurate however far the anchor is from
+      // the center; only a non-positive or non-finite result is refused.
+      const glm::dmat3 wideResponse(response);
+      const double determinant = glm::determinant(wideResponse);
+      if (std::isfinite(determinant) && determinant > 0.0)
       {
-        joint.pointMass = glm::inverse(response);
+        const glm::mat3 inverse(glm::inverse(wideResponse));
+        if (isFinite(inverse[0]) && isFinite(inverse[1]) && isFinite(inverse[2]))
+        {
+          joint.pointMass = inverse;
+        }
       }
 
       joint.axis = pair.axis;
@@ -567,15 +571,17 @@ namespace {
       const glm::mat3 inverseInertia = body.inverseInertia + other.inverseInertia;
       const auto& b1 = joint.perpendicular[0];
       const auto& b2 = joint.perpendicular[1];
-      const float m00 = glm::dot(b1, inverseInertia * b1);
-      const float m01 = glm::dot(b1, inverseInertia * b2);
-      const float m11 = glm::dot(b2, inverseInertia * b2);
-      const float angularDeterminant = m00 * m11 - m01 * m01;
-      const float angularTrace = m00 + m11;
-      if (std::isfinite(angularDeterminant) &&
-          std::fabs(angularDeterminant) > minJointConditioning * angularTrace * angularTrace)
+      const double m00 = glm::dot(b1, inverseInertia * b1);
+      const double m01 = glm::dot(b1, inverseInertia * b2);
+      const double m11 = glm::dot(b2, inverseInertia * b2);
+      const double angularDeterminant = m00 * m11 - m01 * m01;
+      if (std::isfinite(angularDeterminant) && angularDeterminant > 0.0)
       {
-        joint.angularMass = glm::vec3(m11, -m01, m00) / angularDeterminant;
+        const glm::vec3 inverse(glm::dvec3(m11, -m01, m00) / angularDeterminant);
+        if (isFinite(inverse))
+        {
+          joint.angularMass = inverse;
+        }
       }
 
       joint.axialMass = inverseOrZero(glm::dot(joint.axis, inverseInertia * joint.axis));
@@ -721,7 +727,7 @@ namespace {
           const auto contribution = sign * joint.linearImpulse.y;
           const float length = glm::length(total);
           if (side == staticSlot || contribution <= 0.0f || !(length > 0.0f) || !std::isfinite(length) ||
-              !(total.y > jointCarryShare * m_bodies[side].weight))
+              !(m_bodies[side].weight > 0.0f) || !(total.y > jointCarryShare * m_bodies[side].weight))
           {
             continue;
           }

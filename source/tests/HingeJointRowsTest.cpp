@@ -371,3 +371,60 @@ TEST(HingeJointRows, AJointWithAnAnchorThatIsNotFiniteLeavesTheRestOfTheIslandAl
     EXPECT_NEAR(held.position().y, 10.0f, 0.01f);
   }
 }
+
+TEST(HingeJointRows, ARodHingedFarFromItsCenterHoldsItsAnchor)
+{
+  Rig rig;
+  const glm::vec3 reach(76.8f, 89.6f, 38.4f);
+  const auto rod = rig.box("Rod", { 0, 10, 0 }, { 0.5f, 0.05f, 0.05f }, 10.0f);
+  std::vector<Hinge> hinges(1);
+  hinges[0].part = &rod;
+  hinges[0].anchor = reach;
+  hinges[0].otherAnchor = rod.position() + reach;
+
+  float worstGap = 0.0f;
+  float lowest = rod.position().y;
+  for (int i = 0; i < 50; ++i)
+  {
+    rig.step(hinges);
+    worstGap = std::max(worstGap, hinges[0].gap());
+    lowest = std::min(lowest, rod.position().y);
+  }
+
+  // The arm is some 120 times the rod's reach, so the passes leave a gap of centimeters; a float inverse of the
+  // ill-conditioned point matrix leaves several times that.
+  EXPECT_LT(worstGap, 0.3f);
+  EXPECT_LT(lowest, 10.0f - 0.2f);
+}
+
+TEST(HingeJointRows, ABodyThatDoesNotDoGravityIsNeverMarkedSupportedByItsHinge)
+{
+  Rig rig;
+  const auto weightless = rig.box("Weightless", { 0, 8, 0 }, glm::vec3(1), 10.0f);
+  const auto heavy = rig.box("Heavy", { 20, 8, 0 }, glm::vec3(1), 10.0f);
+  weightless.body->setDoGravity(false);
+  std::vector<Hinge> hinges(2);
+  for (size_t i = 0; i < hinges.size(); ++i)
+  {
+    const auto& part = i == 0 ? weightless : heavy;
+    hinges[i].part = &part;
+    hinges[i].anchor = { 0, 2, 0 };
+    hinges[i].otherAnchor = { part.position().x, 10, 0 };
+  }
+
+  // Swinging through the bottom of its arc, the weightless body is pulled up by the hinge as the heavy one is.
+  weightless.body->setVelocity({ 0.5f, 0, 0 });
+  heavy.body->setVelocity({ 0.5f, 0, 0 });
+
+  bool weightlessStayedFalling = true;
+  bool heavyWasHeld = false;
+  for (int i = 0; i < 20; ++i)
+  {
+    rig.step(hinges);
+    weightlessStayedFalling = weightlessStayedFalling && weightless.body->isFalling();
+    heavyWasHeld = heavyWasHeld || !heavy.body->isFalling();
+  }
+
+  EXPECT_TRUE(heavyWasHeld);
+  EXPECT_TRUE(weightlessStayedFalling);
+}
