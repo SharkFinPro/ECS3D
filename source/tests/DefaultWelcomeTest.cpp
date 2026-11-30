@@ -421,6 +421,29 @@ TEST(DefaultWelcome, TheGroundIsSixteenTilesCoveringTheFloor)
   EXPECT_NEAR(high, 40.0f, 1e-3f);
 }
 
+namespace {
+  // The tire cylinder's own y axis is the hinge axis, so the tire spins about the axle it is drawn on.
+  void expectOneTireOnItsHingeAxis(const Object& wheel, const HingeJoint& joint)
+  {
+    const auto hingeAxis =
+      wheel.getComponent<Transform>(ComponentType::transform)->getOrientation() * joint.getAxis();
+    size_t visuals = 0;
+    for (const auto& child : wheel.getChildren())
+    {
+      if (child->getName() == "Wheel Visual")
+      {
+        const auto cylinderAxis =
+          child->getComponent<Transform>(ComponentType::transform)->getOrientation() * glm::vec3(0.0f, 1.0f, 0.0f);
+        EXPECT_GT(std::abs(glm::dot(glm::normalize(hingeAxis), glm::normalize(cylinderAxis))),
+                  std::cos(glm::radians(1.0f)));
+        ++visuals;
+      }
+    }
+
+    EXPECT_EQ(visuals, 1u);
+  }
+}
+
 TEST(DefaultWelcome, TheCartHoldsItsChassisAndFourHingedWheelsUnderABodylessRoot)
 {
   LoadedProject loaded;
@@ -460,22 +483,7 @@ TEST(DefaultWelcome, TheCartHoldsItsChassisAndFourHingedWheelsUnderABodylessRoot
     EXPECT_NEAR(glm::length(joint->getAnchor()), 0.0f, 1e-6f);
     EXPECT_NEAR(glm::length(joint->getAxis()), 1.0f, 1e-5f);
 
-    // The tire cylinder's own y axis is the hinge axis, so the tire spins about the axle it is drawn on.
-    const auto hingeAxis = wheel->getComponent<Transform>(ComponentType::transform)->getOrientation() * joint->getAxis();
-    size_t visuals = 0;
-    for (const auto& child : wheel->getChildren())
-    {
-      if (child->getName() == "Wheel Visual")
-      {
-        const auto cylinderAxis =
-          child->getComponent<Transform>(ComponentType::transform)->getOrientation() * glm::vec3(0.0f, 1.0f, 0.0f);
-        EXPECT_GT(std::abs(glm::dot(glm::normalize(hingeAxis), glm::normalize(cylinderAxis))),
-                  std::cos(glm::radians(1.0f)));
-        ++visuals;
-      }
-    }
-
-    EXPECT_EQ(visuals, 1u);
+    expectOneTireOnItsHingeAxis(*wheel, *joint);
   }
 
   EXPECT_EQ(wheelNames, (std::set<std::string>{ "Wheel Front Left", "Wheel Front Right", "Wheel Rear Left",
