@@ -11,6 +11,7 @@
 #include <vector>
 
 class Collider;
+class HingeJoint;
 class RigidBody;
 
 // One touching pair of colliders. contact is from collider's point of view: its normal pushes body away from
@@ -25,6 +26,30 @@ struct ContactPair {
   glm::vec3 sweep{ 0 };
   // The ordinal of this contact among the ones a single pair of colliders produces (terrain gives several).
   uint32_t manifold = 0;
+};
+
+// One hinge in world space, as the solver sees it this tick: anchor and axis on each side, where otherAnchor is the
+// point the other side holds (fixed for a null body). Either body is null for static geometry, never both. The
+// impulses are the ones the hinge ended the last tick with, in world axes, on body (and the reverse on otherBody).
+struct JointPair {
+  const HingeJoint* joint = nullptr;
+  RigidBody* body = nullptr;
+  RigidBody* otherBody = nullptr;
+  glm::vec3 anchor{ 0 };
+  glm::vec3 otherAnchor{ 0 };
+  glm::vec3 axis{ 1, 0, 0 };
+  glm::vec3 otherAxis{ 1, 0, 0 };
+  // Per second.
+  float bearingDamping = 0.0f;
+  glm::vec3 linearImpulse{ 0 };
+  glm::vec3 angularImpulse{ 0 };
+};
+
+// The impulses a hinge ended a tick with, which the next tick starts from.
+struct JointImpulse {
+  const HingeJoint* joint = nullptr;
+  glm::vec3 linearImpulse{ 0 };
+  glm::vec3 angularImpulse{ 0 };
 };
 
 // Resolves the contacts of one island together: every contact point is a constraint on the relative velocity of
@@ -77,6 +102,11 @@ public:
   // overlap. previous is only read; the impulses this solve ends with are appended to resolved.
   static void solve(std::span<const ContactPair> pairs, const Cache& previous, std::vector<CachedContact>& resolved,
                     float dt);
+
+  // As above for an island that also holds hinges: they are relaxed with the contacts, and the impulses each ends
+  // with are appended to resolvedJoints.
+  static void solve(std::span<const ContactPair> pairs, std::span<const JointPair> joints, const Cache& previous,
+                    std::vector<CachedContact>& resolved, std::vector<JointImpulse>& resolvedJoints, float dt);
 };
 
 #endif //CONTACTSOLVER_H

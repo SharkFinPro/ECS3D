@@ -60,6 +60,7 @@ add_executable(${PROJECT_NAME}
   ComponentLookupTest.cpp
   CameraRangeTest.cpp
   CameraSelectionTest.cpp
+  HingeJointRowsTest.cpp
   HingeJointTest.cpp
   HingeJointInspectorTest.cpp
   ComponentRegistryTest.cpp

@@ -86,7 +86,8 @@ four points and a depth for each. `advance` is how much of the depth the first c
 
 ### The solver
 
-`ContactSolver::solve` resolves one island's contacts together (`ContactSolver.h`). Every contact point is a
+`ContactSolver::solve` resolves one island's contacts together (`ContactSolver.h`), with the island's joints
+relaxed in the same passes (see [Joints](#joints)). Every contact point is a
 constraint along the normal and two tangents, each keeping the total impulse it has applied so a later pass can
 take some back. Static geometry is one body with no inverse mass. In order:
 
@@ -145,6 +146,33 @@ leaves differs in its last bits.
   matrix multiply in each impulse was the largest part of them.
 - **To undo it:** have `relax` and `holdSliding` call `apply` with the impulse vector again and drop the turn fields.
   Nothing else depends on them.
+
+### Joints
+
+A `HingeJoint` (data only, in `ECS3DData`) is solved inside the island solver, so a jointed assembly and the
+contacts on it settle together. `ContactSolver::solve` takes the island's joints as world-space `JointPair`s, each
+naming its two bodies (null for static geometry) with an anchor and axis on each side and the impulses it ended the
+last tick with, and returns the impulses each ends with.
+
+- **Rows.** Per joint the solver computes once per tick the arms from the two centers, the 3x3 point effective mass
+  `(1/mA + 1/mB) I - [rA]x IA^-1 [rA]x - [rB]x IB^-1 [rB]x`, two unit directions perpendicular to A's world axis and
+  their 2x2 angular effective mass. The point row (relative anchor velocity to zero, an accumulated vector impulse) and
+  the two angular rows (relative spin on each perpendicular direction to zero) are warm started from the last tick,
+  then relaxed in every one of the 32 velocity passes: after the contacts going forward and before them coming back,
+  so a change still travels both ways. A joint takes a full share, never `shareTakenBy`. The settle pass changes a
+  wheel's velocity without its joints, so the joints take four more passes after it. A matrix is inverted only when
+  its determinant is a fixed fraction of the trace's power, so the guard holds at any scale; a joint whose anchors,
+  axes or gap are not finite is left out of the solve.
+- **Drift** is corrected in the separation passes, never with a velocity bias: each pass drives the anchor gap to zero by
+  `separationShare` of its starting gap, and A's axis toward B's (the turn `cross(axisA, axisB)`, which is already off
+  the hinge axis) the same way, through `applyPush` and the same effective masses, accumulated and unclamped. The
+  velocity rows therefore stay exact and a joint adds no speed.
+- **Bearing damping** removes `min(1, bearingDamping * dt)` of the relative spin about the axis once per tick before the
+  passes, through the axial effective mass. It is not warm started, so it brakes a wheel without fighting the rows.
+- **Support.** The joints on a body hold it up as a contact does when their velocity impulses on it add up to a
+  direction past `sideContactNormalY` and an upward part of at least `jointCarryShare` of the body's weight over the
+  tick: the body is not falling, its next support normal is that direction when it is flatter than the one it has, and
+  it counts as steady. Direction alone is not load, so a cart in free fall is never resting.
 
 ### Sleeping
 
