@@ -27,5 +27,9 @@ resting or the contact manifold: that behavior is tuned as a whole, and the suit
 - Bodies at rest sleep (physics.md, Sleeping). A new way to move a body, change what holds it up or edit static
   geometry must wake the sleepers it affects, through a `RigidBody` setter, the transform or the static signature
   `CollisionSystem::wakeChangedSleepers` hashes, or a sleeper stays floating where it was.
+- Joints are solved inside the island solver with the contacts, never on their own: a joint links its bodies' islands,
+  its velocity rows run in every velocity pass, and its drift is corrected in the separation passes, never by a
+  velocity bias. The binding cache in `CollisionSystem` is runtime only (never serialized or replicated) and `reset`
+  clears it.
 - The narrow phase entry points are `collisions::findContact` and `collisions::intersects` (`collisions/NarrowPhase.h`).
 - Compare physics results in tests with a tolerance: results pass through matrix math and accumulation.

@@ -13,6 +13,7 @@
 #include <cstring>
 #include <memory>
 #include <optional>
+#include <utility>
 #include <unordered_map>
 #include <vector>
 #include <uuid.h>
@@ -20,7 +21,9 @@
 class ObjectManager;
 class Object;
 class Collider;
+class HingeJoint;
 class RigidBody;
+class Transform;
 
 struct CollisionEdge {
   std::shared_ptr<Object> object;
@@ -146,6 +149,46 @@ private:
     float bottom;
   };
 
+  // What one island solves together: its contacts, lowest first, and the hinges (indices into m_jointLinks) whose
+  // dynamic bodies it holds.
+  struct IslandWork {
+    std::vector<PairRef> pairs;
+    std::vector<size_t> joints;
+  };
+
+  // A HingeJoint this tick, read once serially. body is the owner's rigid body and otherBody the connected
+  // object's; either is null for static geometry or the world, never both.
+  struct JointLink {
+    const HingeJoint* joint = nullptr;
+    std::shared_ptr<Object> owner;
+    std::shared_ptr<Object> connected;
+    std::shared_ptr<RigidBody> body;
+    std::shared_ptr<RigidBody> otherBody;
+    glm::vec3 anchor{ 0 };
+    glm::vec3 axis{ 1, 0, 0 };
+    float bearingDamping = 0.0f;
+    bool collideConnected = false;
+    // The static frame the hinge holds to moved since last tick.
+    bool frameMoved = false;
+  };
+
+  // The pose a hinge holds, from the tick it was first solved in, and the impulses it ended the last tick with. The
+  // anchor and axis are in the connected body's frame (position and orientation, no scale), or in world space when
+  // it is static or the world. Runtime only: never saved or replicated.
+  struct JointBinding {
+    uuids::uuid ownerId;
+    uuids::uuid connectedId;
+    glm::vec3 anchor{ 0 };
+    glm::vec3 axis{ 1, 0, 0 };
+    const RigidBody* frameBody = nullptr;
+    // The frame's Transform::getWorldUpdateID when last read, to tell a static frame moved.
+    uint64_t frameStamp = 0;
+    glm::vec3 localAnchor{ 0 };
+    glm::vec3 localAxis{ 1, 0, 0 };
+    glm::vec3 linearImpulse{ 0 };
+    glm::vec3 angularImpulse{ 0 };
+  };
+
   // What the sweep's inner loop reads per candidate, packed so scanning neighbors streams through a few cache
   // lines instead of striding over whole CollisionEdges.
   struct SweepBox {
@@ -167,6 +210,12 @@ private:
 
   // Last tick's solved impulses by collider pair, which this tick's solve starts from.
   ContactSolver::Cache m_contactCache;
+
+  std::vector<JointLink> m_jointLinks;
+  std::unordered_map<const HingeJoint*, JointBinding> m_jointBindings;
+  // The pairs of bodies (or static objects) a hinge keeps from colliding, each ordered, sorted. Read-only while the
+  // sweep runs in parallel.
+  std::vector<std::pair<const void*, const void*>> m_jointedPairs;
 
   // Sorted set of colliding pairs from the previous tick, diffed against the current tick to produce
   // the enter/stay/exit lists.
@@ -197,6 +246,25 @@ private:
 
   void checkCollisions(float dt);
 
+  // Reads every HingeJoint that has something to hold, binds the ones not yet bound at their current pose, and
+  // drops the bindings of joints no longer there.
+  // owners are the objects with a HingeJoint, found by the broad phase's pass over the scene.
+  void gatherJoints(const ObjectManager& objectManager,
+                    const std::vector<std::pair<std::shared_ptr<Object>, const HingeJoint*>>& owners);
+
+  // The Transform whose position and orientation the hinge's other side is held in: the connected body's owner, or
+  // the connected object for static geometry. Null for the world.
+  [[nodiscard]] static const Transform* frameOf(const JointLink& link);
+
+  // The hinge in world space as the solver takes it, from where its bodies are now.
+  [[nodiscard]] JointPair makeJointPair(const JointLink& link) const;
+
+  // Wakes the sleeping side of a hinge whose other side is awake, with its whole group, so a hinge never spans an
+  // awake body and a sleeping one.
+  void wakeJointedSleepers(float dt);
+
+  [[nodiscard]] bool isJointedPair(const CollisionEdge& a, const CollisionEdge& b) const;
+
   // Wakes the sleepers something changed under or about since last tick, before the sweep pairs anything.
   void wakeChangedSleepers(float dt);
 
@@ -212,7 +280,7 @@ private:
 
   // Counts each solved island's bodies at rest toward sleeping, and puts an island whose bodies have all rested long
   // enough to sleep.
-  void sleepRestingIslands(const std::vector<std::vector<PairRef>>& islands, float dt);
+  void sleepRestingIslands(const std::vector<IslandWork>& islands, float dt);
 
   // Build this tick's sorted pair set from the per-edge touches and diff it against the previous tick to
   // refresh m_enters/m_stays/m_exits.
@@ -222,9 +290,9 @@ private:
   // one thread, and separate islands in parallel.
   void resolveInIslands(float dt);
 
-  // Measures the island's contacts and hands them to the solver.
-  void solveIsland(const std::vector<PairRef>& island, std::vector<ContactSolver::CachedContact>& resolved,
-                   float dt) const;
+  // Measures the island's contacts and hands them, with its hinges, to the solver.
+  void solveIsland(const IslandWork& island, std::vector<ContactSolver::CachedContact>& resolved,
+                   std::vector<JointImpulse>& resolvedJoints, float dt) const;
 
   // The displacements of first relative to second to look for an approach along: the two as they move now, then
   // each one moving alone. One that repeats an earlier one is zero, and a zero sweep is not asked.
