@@ -228,22 +228,85 @@ namespace {
   }
 }
 
-void ObjectManager::reassignUUIDs(nlohmann::json& objectData, const std::size_t depth)
+namespace
+{
+  std::string toLowerAscii(std::string text)
+  {
+    std::ranges::transform(text, text.begin(), [](const unsigned char c) {
+      return static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+    });
+
+    return text;
+  }
+
+  // The tree's depth was already checked by the pass that built renamed, so this one does not repeat it.
+  void rewriteJointReferences(nlohmann::json& objectData, const std::unordered_map<std::string, std::string>& renamed)
+  {
+    if (const auto components = objectData.find("components"); components != objectData.end() && components->is_array())
+    {
+      for (auto& component : *components)
+      {
+        const auto type = component.is_object() ? component.find("type") : component.end();
+        if (type == component.end() || !type->is_string() || type->get<std::string>() != "HingeJoint")
+        {
+          continue;
+        }
+
+        const auto connected = component.find("connectedObject");
+        if (connected == component.end() || !connected->is_string())
+        {
+          continue;
+        }
+
+        if (const auto it = renamed.find(toLowerAscii(connected->get<std::string>())); it != renamed.end())
+        {
+          *connected = it->second;
+        }
+      }
+    }
+
+    if (const auto children = objectData.find("children"); children != objectData.end() && children->is_array())
+    {
+      for (auto& child : *children)
+      {
+        rewriteJointReferences(child, renamed);
+      }
+    }
+  }
+}
+
+void ObjectManager::assignFreshUUIDs(nlohmann::json& objectData, const std::size_t depth,
+                                     const uuids::uuid* rootUUID,
+                                     std::unordered_map<std::string, std::string>& renamed)
 {
   if (depth > maxObjectDepth)
   {
     throw std::runtime_error("Object nesting exceeds maximum depth");
   }
 
-  objectData["uuid"] = uuids::to_string(createUUID());
+  const auto freshUUID = uuids::to_string(rootUUID ? *rootUUID : createUUID());
+
+  if (const auto old = objectData.find("uuid"); old != objectData.end() && old->is_string())
+  {
+    renamed[toLowerAscii(old->get<std::string>())] = freshUUID;
+  }
+
+  objectData["uuid"] = freshUUID;
 
   if (objectData.contains("children"))
   {
     for (auto& child : objectData.at("children"))
     {
-      reassignUUIDs(child, depth + 1);
+      assignFreshUUIDs(child, depth + 1, nullptr, renamed);
     }
   }
+}
+
+void ObjectManager::reassignUUIDs(nlohmann::json& objectData, const std::size_t depth, const uuids::uuid* rootUUID)
+{
+  std::unordered_map<std::string, std::string> renamed;
+  assignFreshUUIDs(objectData, depth, rootUUID, renamed);
+  rewriteJointReferences(objectData, renamed);
 }
 
 std::shared_ptr<Object> ObjectManager::instantiateUnder(const nlohmann::json& objectData,
@@ -261,14 +324,7 @@ std::shared_ptr<Object> ObjectManager::instantiateUnder(const nlohmann::json& ob
 
   // Give the new object (and every descendant) fresh uuids - reusing the originals would collide in the
   // uuid-keyed replication/picking.
-  reassignUUIDs(data, baseDepth);
-
-  // Written over the freshly generated one rather than skipping the root in reassignUUIDs, so the depth
-  // walk that assigns the descendants is the same one either way.
-  if (rootUUID)
-  {
-    data["uuid"] = uuids::to_string(*rootUUID);
-  }
+  reassignUUIDs(data, baseDepth, rootUUID);
 
   const auto newObject = std::make_shared<Object>(data, this);
   newObject->setParent(parent);
