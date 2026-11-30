@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <tuple>
 #include <utility>
 
 namespace {
@@ -51,6 +52,17 @@ namespace {
 
   constexpr float minMove = 1e-7f;
 
+  // Joint velocity passes run again after the settle pass, which moves a body's velocity without its joints.
+  constexpr int postSettleJointPasses = 4;
+
+  // A joint's effective mass is inverted only when its determinant is this much of what a well-conditioned matrix of
+  // the same trace would have, so the guard holds at any scale of mass and arm.
+  constexpr float minJointConditioning = 1e-9f;
+
+  // A joint holds a body up when the impulse it gives the body upward is at least this share of the body's weight over
+  // the tick. A body in free fall feels none, and one hanging from or standing on its joints feels all of it.
+  constexpr float jointCarryShare = 0.25f;
+
   struct SolverBody {
     RigidBody* body = nullptr;
     Transform* transform = nullptr;
@@ -63,6 +75,8 @@ namespace {
     // The move out of overlap, kept apart from the velocity so it adds no speed.
     glm::vec3 push{ 0 };
     glm::vec3 turn{ 0 };
+    // Its weight as the impulse gravity gives it over one tick.
+    float weight = 0.0f;
     bool resting = false;
     glm::vec3 supportNormal{ 0.0f, 1.0f, 0.0f };
     // Held steady on a support this tick, and the spin of what holds it.
@@ -119,6 +133,41 @@ namespace {
     glm::vec3 rollAxis{ 0 };
     glm::vec3 rollingImpulse{ 0 };
   };
+
+  // The hinge as the solver holds it: a point row (the anchors move together) and two angular rows (the bodies turn
+  // together about every direction but the axis). The velocity rows keep their accumulated impulses, and the drift
+  // is corrected by pushes kept apart from them, as a contact's overlap is.
+  struct JointConstraint {
+    size_t body = 0;
+    size_t other = 0;
+    const JointPair* pair = nullptr;
+    glm::vec3 arm{ 0 };
+    glm::vec3 otherArm{ 0 };
+    // The inverse of the point's effective mass, zero when it has none.
+    glm::mat3 pointMass{ 0.0f };
+    glm::vec3 axis{ 1, 0, 0 };
+    std::array<glm::vec3, 2> perpendicular{};
+    // The inverse effective mass of the spin on the two perpendicular directions, as a symmetric 2x2: (00, 01, 11).
+    glm::vec3 angularMass{ 0 };
+    float axialMass = 0.0f;
+    // How far the anchors are apart, and the turn that takes the axis to the other side's.
+    glm::vec3 gap{ 0 };
+    glm::vec3 misalignment{ 0 };
+    glm::vec3 linearImpulse{ 0 };
+    glm::vec2 angularImpulse{ 0 };
+    glm::vec3 pushLinear{ 0 };
+    glm::vec3 pushAngular{ 0 };
+  };
+
+  [[nodiscard]] glm::mat3 skew(const glm::vec3& r)
+  {
+    return glm::mat3(0.0f, r.z, -r.y, -r.z, 0.0f, r.x, r.y, -r.x, 0.0f);
+  }
+
+  [[nodiscard]] bool isFinite(const glm::vec3& v)
+  {
+    return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
+  }
 
   [[nodiscard]] glm::vec3 velocityAt(const SolverBody& body, const glm::vec3& arm)
   {
@@ -260,7 +309,8 @@ namespace {
 
   class Island {
   public:
-    Island(const std::span<const ContactPair> pairs, const ContactSolver::Cache& previous, const float dt)
+    Island(const std::span<const ContactPair> pairs, const std::span<const JointPair> joints,
+           const ContactSolver::Cache& previous, const float dt)
       : m_dt(dt)
     {
       // The first slot is staticSlot.
@@ -270,6 +320,12 @@ namespace {
       for (const auto& pair : pairs)
       {
         addConstraint(pair, previous);
+      }
+
+      m_joints.reserve(joints.size());
+      for (const auto& joint : joints)
+      {
+        addJoint(joint);
       }
     }
 
@@ -282,15 +338,26 @@ namespace {
         warmStart(constraint);
       }
 
-      // Alternating the direction carries a change both up and down a stack within two passes.
+      for (auto& joint : m_joints)
+      {
+        warmStartJoint(joint);
+        dampBearing(joint);
+      }
+
+      // Alternating the direction carries a change both up and down a stack within two passes. The joints follow the
+      // contacts going forward and lead them coming back, so a change still travels both ways through a body held by
+      // contacts on one side and joints on the other.
       for (int pass = 0; pass < velocityPasses; ++pass)
       {
         if (pass % 2 == 0)
         {
           std::ranges::for_each(m_constraints, [this](Constraint& constraint) { relax(constraint); });
+          std::ranges::for_each(m_joints, [this](JointConstraint& joint) { relaxJoint(joint); });
         }
         else
         {
+          std::ranges::for_each(m_joints.rbegin(), m_joints.rend(),
+                                [this](JointConstraint& joint) { relaxJoint(joint); });
           std::ranges::for_each(m_constraints.rbegin(), m_constraints.rend(),
                                 [this](Constraint& constraint) { relax(constraint); });
         }
@@ -298,24 +365,44 @@ namespace {
 
       settleOnSupports(false);
 
+      for (int pass = 0; pass < postSettleJointPasses; ++pass)
+      {
+        for (auto& joint : m_joints)
+        {
+          relaxJoint(joint);
+        }
+      }
+
       for (int pass = 0; pass < separationPasses; ++pass)
       {
         for (auto& constraint : m_constraints)
         {
           separate(constraint);
         }
+
+        for (auto& joint : m_joints)
+        {
+          separateJoint(joint);
+        }
       }
 
       settleOnSupports(true);
     }
 
-    void finish(std::vector<ContactSolver::CachedContact>& resolved)
+    void finish(std::vector<ContactSolver::CachedContact>& resolved, std::vector<JointImpulse>& resolvedJoints)
     {
       for (const auto& constraint : m_constraints)
       {
         noteSupport(constraint);
         resolved.push_back(cached(constraint));
       }
+
+      for (const auto& joint : m_joints)
+      {
+        resolvedJoints.push_back({ joint.pair->joint, joint.linearImpulse, angularTorque(joint, joint.angularImpulse) });
+      }
+
+      noteJointSupport();
 
       for (size_t i = 1; i < m_bodies.size(); ++i)
       {
@@ -328,6 +415,7 @@ namespace {
     std::vector<SolverBody> m_bodies;
     std::unordered_map<const RigidBody*, size_t> m_bodyIndex;
     std::vector<Constraint> m_constraints;
+    std::vector<JointConstraint> m_joints;
 
     [[nodiscard]] size_t indexOf(RigidBody* body)
     {
@@ -355,6 +443,7 @@ namespace {
       solverBody.transform = transform;
       solverBody.center = transform->getPosition();
       solverBody.inverseMass = 1.0f / mass;
+      solverBody.weight = mass * std::fabs(body->getGravity()) * PhysicsSystem::unitsPerMeter * m_dt * m_dt;
       if (const auto inverseInertia = PhysicsSystem::worldInverseInertia(*body, *transform))
       {
         solverBody.inverseInertia = *inverseInertia * solverBody.inverseMass;
@@ -431,6 +520,215 @@ namespace {
       setUpRolling(constraint, pair);
       loadCached(constraint, previous);
       m_constraints.push_back(constraint);
+    }
+
+    void addJoint(const JointPair& pair)
+    {
+      // A blown-up transform would carry NaN through the rows into every body of the island.
+      if (!isFinite(pair.anchor) || !isFinite(pair.otherAnchor) || !isFinite(pair.axis) || !isFinite(pair.otherAxis) ||
+          !isFinite(pair.anchor - pair.otherAnchor))
+      {
+        return;
+      }
+
+      JointConstraint joint;
+      joint.pair = &pair;
+      joint.body = indexOf(pair.body);
+      joint.other = indexOf(pair.otherBody);
+      if (joint.body == joint.other)
+      {
+        return;
+      }
+
+      const auto& body = m_bodies[joint.body];
+      const auto& other = m_bodies[joint.other];
+
+      joint.arm = pair.anchor - body.center;
+      joint.otherArm = pair.otherAnchor - other.center;
+
+      const auto armSkew = skew(joint.arm);
+      const auto otherArmSkew = skew(joint.otherArm);
+      const glm::mat3 response = glm::mat3(body.inverseMass + other.inverseMass) -
+                                 armSkew * body.inverseInertia * armSkew -
+                                 otherArmSkew * other.inverseInertia * otherArmSkew;
+      const float trace = response[0][0] + response[1][1] + response[2][2];
+      const float determinant = glm::determinant(response);
+      if (std::isfinite(determinant) && std::fabs(determinant) > minJointConditioning * trace * trace * trace)
+      {
+        joint.pointMass = glm::inverse(response);
+      }
+
+      joint.axis = pair.axis;
+      joint.perpendicular[0] = glm::normalize(std::fabs(joint.axis.x) > 0.57735f
+                                                ? glm::vec3(joint.axis.y, -joint.axis.x, 0.0f)
+                                                : glm::vec3(0.0f, joint.axis.z, -joint.axis.y));
+      joint.perpendicular[1] = glm::cross(joint.axis, joint.perpendicular[0]);
+
+      const glm::mat3 inverseInertia = body.inverseInertia + other.inverseInertia;
+      const auto& b1 = joint.perpendicular[0];
+      const auto& b2 = joint.perpendicular[1];
+      const float m00 = glm::dot(b1, inverseInertia * b1);
+      const float m01 = glm::dot(b1, inverseInertia * b2);
+      const float m11 = glm::dot(b2, inverseInertia * b2);
+      const float angularDeterminant = m00 * m11 - m01 * m01;
+      const float angularTrace = m00 + m11;
+      if (std::isfinite(angularDeterminant) &&
+          std::fabs(angularDeterminant) > minJointConditioning * angularTrace * angularTrace)
+      {
+        joint.angularMass = glm::vec3(m11, -m01, m00) / angularDeterminant;
+      }
+
+      joint.axialMass = inverseOrZero(glm::dot(joint.axis, inverseInertia * joint.axis));
+      joint.gap = pair.anchor - pair.otherAnchor;
+      joint.misalignment = glm::cross(pair.axis, pair.otherAxis);
+
+      joint.linearImpulse = pair.linearImpulse;
+      const auto turning = pair.angularImpulse - joint.axis * glm::dot(joint.axis, pair.angularImpulse);
+      joint.angularImpulse = { glm::dot(turning, b1), glm::dot(turning, b2) };
+
+      m_joints.push_back(joint);
+    }
+
+    // Moves the first side by the impulse at its anchor and the second back by it; static geometry takes none.
+    void applyJoint(const JointConstraint& joint, const glm::vec3& impulse)
+    {
+      if (joint.body != staticSlot)
+      {
+        applyImpulse(m_bodies[joint.body], impulse, joint.arm);
+      }
+
+      if (joint.other != staticSlot)
+      {
+        applyImpulse(m_bodies[joint.other], -impulse, joint.otherArm);
+      }
+    }
+
+    void applyJointTurn(const JointConstraint& joint, const glm::vec3& torque)
+    {
+      if (joint.body != staticSlot)
+      {
+        m_bodies[joint.body].spin += m_bodies[joint.body].inverseInertia * torque;
+      }
+
+      if (joint.other != staticSlot)
+      {
+        m_bodies[joint.other].spin -= m_bodies[joint.other].inverseInertia * torque;
+      }
+    }
+
+    [[nodiscard]] static glm::vec3 angularTorque(const JointConstraint& joint, const glm::vec2& impulse)
+    {
+      return impulse.x * joint.perpendicular[0] + impulse.y * joint.perpendicular[1];
+    }
+
+    // The two angular rows: the impulse that takes the error in the relative spin (or turn) along each direction
+    // perpendicular to the axis to zero.
+    [[nodiscard]] static glm::vec2 solveAngular(const JointConstraint& joint, const glm::vec2& error)
+    {
+      return -glm::vec2(joint.angularMass.x * error.x + joint.angularMass.y * error.y,
+                        joint.angularMass.y * error.x + joint.angularMass.z * error.y);
+    }
+
+    void warmStartJoint(const JointConstraint& joint)
+    {
+      applyJoint(joint, joint.linearImpulse);
+      applyJointTurn(joint, angularTorque(joint, joint.angularImpulse));
+    }
+
+    // The bearing takes a share of the relative spin about the axis each tick, before the rows run, so it brakes a
+    // wheel without fighting them.
+    void dampBearing(const JointConstraint& joint)
+    {
+      const float share = std::min(1.0f, joint.pair->bearingDamping * m_dt);
+      if (!(share > 0.0f))
+      {
+        return;
+      }
+
+      const float relative = glm::dot(m_bodies[joint.body].spin - m_bodies[joint.other].spin, joint.axis);
+      applyJointTurn(joint, joint.axis * (-share * relative * joint.axialMass));
+    }
+
+    void relaxJoint(JointConstraint& joint)
+    {
+      const auto closing = velocityAt(m_bodies[joint.body], joint.arm) -
+                           velocityAt(m_bodies[joint.other], joint.otherArm);
+      const auto point = -(joint.pointMass * closing);
+      joint.linearImpulse += point;
+      applyJoint(joint, point);
+
+      const auto spin = m_bodies[joint.body].spin - m_bodies[joint.other].spin;
+      const auto turn = solveAngular(joint, { glm::dot(spin, joint.perpendicular[0]),
+                                              glm::dot(spin, joint.perpendicular[1]) });
+      joint.angularImpulse += turn;
+      applyJointTurn(joint, angularTorque(joint, turn));
+    }
+
+    void separateJoint(JointConstraint& joint)
+    {
+      const auto turned = m_bodies[joint.body].turn - m_bodies[joint.other].turn;
+      const auto turn = solveAngular(
+        joint, { glm::dot(turned, joint.perpendicular[0]) -
+                   separationShare * glm::dot(joint.misalignment, joint.perpendicular[0]),
+                 glm::dot(turned, joint.perpendicular[1]) -
+                   separationShare * glm::dot(joint.misalignment, joint.perpendicular[1]) });
+      const auto torque = angularTorque(joint, turn);
+      joint.pushAngular += torque;
+      if (joint.body != staticSlot)
+      {
+        m_bodies[joint.body].turn += m_bodies[joint.body].inverseInertia * torque;
+      }
+
+      if (joint.other != staticSlot)
+      {
+        m_bodies[joint.other].turn -= m_bodies[joint.other].inverseInertia * torque;
+      }
+
+      const auto apart = pushAt(m_bodies[joint.body], joint.arm) - pushAt(m_bodies[joint.other], joint.otherArm) +
+                         separationShare * joint.gap;
+      const auto point = -(joint.pointMass * apart);
+      joint.pushLinear += point;
+      if (joint.body != staticSlot)
+      {
+        applyPush(m_bodies[joint.body], point, joint.arm);
+      }
+
+      if (joint.other != staticSlot)
+      {
+        applyPush(m_bodies[joint.other], -point, joint.otherArm);
+      }
+    }
+
+    // The joints on a body hold it up as a contact does when together they push it up with a real share of its
+    // weight: the body is then not falling, and steady, since a hinge is a point and an axis held rather than a
+    // balance on an edge. Direction alone is not load, or a cart in free fall would count as resting. Only the
+    // velocity impulse counts: the push that corrects drift is a move, and carries no weight.
+    void noteJointSupport()
+    {
+      std::vector<glm::vec3> load(m_bodies.size(), glm::vec3(0));
+      for (const auto& joint : m_joints)
+      {
+        load[joint.body] += joint.linearImpulse;
+        load[joint.other] -= joint.linearImpulse;
+      }
+
+      for (const auto& joint : m_joints)
+      {
+        for (const auto& [side, support, sign] : { std::tuple{ joint.body, joint.other, 1.0f },
+                                                    std::tuple{ joint.other, joint.body, -1.0f } })
+        {
+          const auto& total = load[side];
+          const auto contribution = sign * joint.linearImpulse.y;
+          const float length = glm::length(total);
+          if (side == staticSlot || contribution <= 0.0f || !(length > 0.0f) || !std::isfinite(length) ||
+              !(total.y > jointCarryShare * m_bodies[side].weight))
+          {
+            continue;
+          }
+
+          noteSupport(m_bodies[side], m_bodies[support], total / length, true);
+        }
+      }
     }
 
     // The cached contact of this pair's own sub-index when it still faces the same way. A terrain orders its
@@ -981,12 +1279,20 @@ ContactSolver::PairKey ContactSolver::keyOf(const Collider* collider, const Coll
 void ContactSolver::solve(const std::span<const ContactPair> pairs, const Cache& previous,
                           std::vector<CachedContact>& resolved, const float dt)
 {
-  if (pairs.empty())
+  std::vector<JointImpulse> none;
+  solve(pairs, {}, previous, resolved, none, dt);
+}
+
+void ContactSolver::solve(const std::span<const ContactPair> pairs, const std::span<const JointPair> joints,
+                          const Cache& previous, std::vector<CachedContact>& resolved,
+                          std::vector<JointImpulse>& resolvedJoints, const float dt)
+{
+  if (pairs.empty() && joints.empty())
   {
     return;
   }
 
-  Island island(pairs, previous, dt);
+  Island island(pairs, joints, previous, dt);
   island.solve();
-  island.finish(resolved);
+  island.finish(resolved, resolvedJoints);
 }
