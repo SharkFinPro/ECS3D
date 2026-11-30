@@ -199,11 +199,11 @@ contacts on it settle together.
   it counts as steady. Direction alone is not load, so a cart in free fall is never resting. A chassis on jointed wheels
   is so resting, and a resting cart can sleep.
 
-The Welcome scene's cart (`buildRollingCart` in `DefaultWelcome.cpp`) is a chassis on four sphere wheels, each hinged to
-the chassis, siblings under a root with no body; `DefaultWelcomePhysicsTest.cpp` rolls it down its ramp and pushes it.
-
 The solve is a Gauss-Seidel sweep, so it converges as fast as the mass ratio allows: the cold first ticks of a chassis
 four times the mass of its four wheels sag the anchors a few thousandths of a unit before the warm start settles them.
+
+The Welcome scene's cart (`buildRollingCart` in `DefaultWelcome.cpp`) is a chassis on four sphere wheels, each hinged to
+the chassis, siblings under a root with no body; `DefaultWelcomePhysicsTest.cpp` rolls it down its ramp and pushes it.
 
 ### Sleeping
 

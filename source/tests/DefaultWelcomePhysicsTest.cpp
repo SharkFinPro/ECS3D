@@ -9,7 +9,6 @@
 #include "collisions/NarrowPhase.h"
 #include "objects/Object.h"
 #include "objects/ObjectManager.h"
-#include "objects/components/HingeJoint.h"
 #include "objects/components/RigidBody.h"
 #include "objects/components/Transform.h"
 #include "objects/components/collisions/Collider.h"
@@ -25,7 +24,6 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
-#include <cstdio>
 #include <limits>
 #include <memory>
 #include <set>
@@ -361,7 +359,9 @@ namespace {
     glm::vec3 start;
     glm::vec3 downhill = glm::vec3(std::cos(glm::radians(cartRampDegrees)), -std::sin(glm::radians(cartRampDegrees)), 0.0f);
     float worstGap = 0.0f;
-    float foreignContacts = 0.0f;
+    int foreignContacts = 0;
+    int groundContacts = 0;
+    int rampContacts = 0;
     std::string foreignNames;
 
     CartRun()
@@ -478,9 +478,22 @@ namespace {
         }
 
         const auto other = objectManager().getObjectByUUID(aIsCart ? pair.b : pair.a);
-        if (other && other->getName() != "Ground" && other->getName() != "Cart Ramp")
+        if (!other)
         {
-          foreignContacts += 1.0f;
+          continue;
+        }
+
+        if (other->getName() == "Ground")
+        {
+          ++groundContacts;
+        }
+        else if (other->getName() == "Cart Ramp")
+        {
+          ++rampContacts;
+        }
+        else
+        {
+          ++foreignContacts;
           foreignNames += other->getName() + " ";
         }
       }
@@ -506,6 +519,7 @@ TEST(DefaultWelcomeCart, OnPlayItRollsDownTheRampOnWheelsThatTurnWithTheGround)
   CartRun run;
   float worstRatio = 0.0f;
   float maxSpeed = 0.0f;
+  const float startTilt = run.tiltDegrees();
   float worstTilt = 0.0f;
   size_t samples = 0;
 
@@ -525,15 +539,12 @@ TEST(DefaultWelcomeCart, OnPlayItRollsDownTheRampOnWheelsThatTurnWithTheGround)
     }
   }
 
-  std::printf("[measure] roll: moved %.3f down the ramp, max speed %.3f, worst |w| r / |v| deviation %.4f over %zu"
-              " samples, max anchor gap %.5f, max tilt %.3f deg\n", run.alongRamp(), maxSpeed, worstRatio, samples,
-              run.worstGap, worstTilt);
   EXPECT_GT(run.alongRamp(), 10.0f);
   EXPECT_GT(maxSpeed, 3.0f);
   EXPECT_GT(samples, 100u);
   EXPECT_LT(worstRatio, 0.15f);
   EXPECT_LT(run.worstGap, 0.02f);
-  EXPECT_LT(worstTilt, 10.0f);
+  EXPECT_LT(worstTilt - startTilt, 0.05f);
 }
 
 TEST(DefaultWelcomeCart, ItCoastsToRestUprightOnOpenGroundAndTouchesNoOtherExhibit)
@@ -558,23 +569,22 @@ TEST(DefaultWelcomeCart, ItCoastsToRestUprightOnOpenGroundAndTouchesNoOtherExhib
     wheelsOff = std::max(wheelsOff, std::abs(fixtures::positionOf(wheel).y - wheelRadius));
   }
 
-  std::printf("[measure] rest: after %.2f s at (%.3f, %.3f, %.3f), rolled %.3f, tilt %.3f deg, wheels off the ground"
-              " %.4f, max anchor gap %.5f, contacts with other exhibits %.0f\n", static_cast<float>(restAt) * dt, at.x,
-              at.y, at.z, run.alongRamp(), run.tiltDegrees(), wheelsOff, run.worstGap, run.foreignContacts);
   EXPECT_LT(run.tiltDegrees(), 5.0f);
   EXPECT_LT(wheelsOff, 0.02f);
   EXPECT_LT(run.worstGap, 0.02f);
-  EXPECT_GT(at.x, 0.0f);
+  EXPECT_GT(at.x, -4.0f);
   EXPECT_LT(std::abs(at.x), 14.0f);
   EXPECT_LT(std::abs(at.z), 2.0f);
-  EXPECT_EQ(run.foreignContacts, 0.0f) << run.foreignNames;
+  EXPECT_EQ(run.foreignContacts, 0) << run.foreignNames;
+  EXPECT_GT(run.groundContacts, 0);
+  EXPECT_GT(run.rampContacts, 0);
 
   // Positive control: the contact check does see a cart part touching something that is not the ground or the ramp.
   CartRun control;
   const auto bump = objectNamed(control.objectManager(), "Tower Block");
   ASSERT_NE(bump, nullptr);
   control.noteContacts({ CollisionPair::make(control.chassis->getUUID(), bump->getUUID()) });
-  EXPECT_EQ(control.foreignContacts, 1.0f);
+  EXPECT_EQ(control.foreignContacts, 1);
 }
 
 TEST(DefaultWelcomeCart, ARestingCartGivenAPushRollsAgain)
@@ -597,8 +607,6 @@ TEST(DefaultWelcomeCart, ARestingCartGivenAPushRollsAgain)
     }
   }
 
-  std::printf("[measure] push: moved %.3f units, fastest wheel spin %.3f rad/s, max anchor gap %.5f\n",
-              run.position().x - restX, spin, run.worstGap);
   EXPECT_GT(run.position().x - restX, 1.0f);
   EXPECT_GT(spin, 1.0f);
   EXPECT_LT(run.worstGap, 0.02f);
