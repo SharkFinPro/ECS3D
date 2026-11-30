@@ -295,3 +295,90 @@ TEST(HingeJointSolver, AHangingBodyAsleepOnAMovingStaticPivotWakesAndFollows)
   const auto anchor = beam.position() + beam.orientation() * glm::vec3(0, 2, 0);
   EXPECT_LT(glm::length(anchor - glm::vec3(4, 10, 0)), 0.05f);
 }
+
+TEST(HingeJointSolver, APivotNestedUnderAMovingBodyCarriesItsHingedBodyAlong)
+{
+  World world(false);
+  const auto carrier = world.box("Carrier", { 0, 10, 0 }, glm::vec3(1), 10.0f);
+  carrier.body->setDoGravity(false);
+  const auto pivot = fixtures::addChildObject(world.scene, "Pivot", carrier.object);
+  transformOf(pivot)->setPosition({ 0, 0, 0 });
+  const auto beam = world.box("Beam", { 0, 8, 0 }, { 0.2f, 2.0f, 0.2f }, 10.0f);
+  hinge(beam, pivot->getUUID(), { 0, 1, 0 }, { 0, 0, 1 });
+  carrier.body->setVelocity({ 0.05f, 0, 0 });
+
+  float worstGap = 0.0f;
+  for (int i = 0; i < 2 * ticksPerSecond; ++i)
+  {
+    world.step();
+    const auto anchor = beam.position() + beam.orientation() * glm::vec3(0, 2, 0);
+    const float gap = glm::length(anchor - transformOf(pivot)->getPosition());
+    worstGap = std::max(worstGap, gap);
+  }
+
+  EXPECT_GT(carrier.position().x, 1.0f);
+  EXPECT_GT(beam.position().x, 1.0f);
+  EXPECT_LT(worstGap, 0.1f);
+}
+
+TEST(HingeJointSolver, AJointOwnedUnderAMovingBodyCarriesItsHingedBodyAlong)
+{
+  World world(false);
+  const auto carrier = world.box("Carrier", { 0, 10, 0 }, glm::vec3(1), 10.0f);
+  carrier.body->setDoGravity(false);
+  const auto owner = fixtures::addChildObject(world.scene, "Owner", carrier.object);
+  transformOf(owner)->setPosition({ 0, 0, 0 });
+  const auto beam = world.box("Beam", { 0, 8, 0 }, { 0.2f, 2.0f, 0.2f }, 10.0f);
+  hinge({ owner, nullptr }, beam.object->getUUID(), { 0, 0, 0 }, { 0, 0, 1 });
+  carrier.body->setVelocity({ 0.05f, 0, 0 });
+
+  float worstGap = 0.0f;
+  for (int i = 0; i < 2 * ticksPerSecond; ++i)
+  {
+    world.step();
+    const auto anchor = beam.position() + beam.orientation() * glm::vec3(0, 2, 0);
+    const float gap = glm::length(anchor - transformOf(owner)->getPosition());
+    worstGap = std::max(worstGap, gap);
+  }
+
+  EXPECT_GT(carrier.position().x, 1.0f);
+  EXPECT_GT(beam.position().x, 1.0f);
+  EXPECT_LT(worstGap, 0.1f);
+}
+
+TEST(HingeJointSolver, ManyJointedPairsAllBindAndHold)
+{
+  World world(false);
+  constexpr int pairs = 20;
+  std::vector<std::pair<Part, Part>> bodies;
+  for (int i = 0; i < pairs; ++i)
+  {
+    const float x = static_cast<float>(i) * 6.0f;
+    const auto anchored = world.box("Anchored" + std::to_string(i), { x, 10, 0 }, glm::vec3(0.5f), 10.0f);
+    anchored.body->setDoGravity(false);
+    const auto swinging = world.box("Swinging" + std::to_string(i), { x + 1.5f, 10, 0 }, { 1.5f, 0.2f, 0.2f }, 10.0f);
+    hinge(swinging, anchored.object->getUUID(), { -1, 0, 0 }, { 0, 0, 1 });
+    bodies.emplace_back(anchored, swinging);
+  }
+
+  // A joint to nowhere among the many is inert, and what it did not bind is still not held.
+  const auto stray = world.box("Stray", { -6, 10, 0 }, glm::vec3(1), 10.0f);
+  hinge(stray, uuids::uuid::from_string("123e4567-e89b-12d3-a456-426614174000").value(), glm::vec3(0), { 0, 0, 1 });
+
+  float worstGap = 0.0f;
+  float lowest = 10.0f;
+  for (int i = 0; i < 2 * ticksPerSecond; ++i)
+  {
+    world.step();
+    for (const auto& [anchored, swinging] : bodies)
+    {
+      const auto anchor = swinging.position() + swinging.orientation() * glm::vec3(-1.5f, 0, 0);
+      worstGap = std::max(worstGap, glm::length(anchor - anchored.position()));
+      lowest = std::min(lowest, swinging.position().y);
+    }
+  }
+
+  EXPECT_LT(worstGap, maxGap);
+  EXPECT_LT(lowest, 10.0f - 0.5f);
+  EXPECT_LT(stray.position().y, 10.0f - 5.0f);
+}

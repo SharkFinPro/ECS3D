@@ -27,6 +27,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
+#include <uuid.h>
 
 namespace {
   bool isTerrain(const Collider& collider)
@@ -95,11 +96,13 @@ namespace {
     return body ? static_cast<const void*>(body.get()) : static_cast<const void*>(object.get());
   }
 
+  constexpr size_t maxJointsLookedUpByScan = 8;
+
   // The one order the jointed pairs are sorted, deduplicated and searched by.
   struct JointedPairLess {
     bool operator()(const std::pair<const void*, const void*>& a, const std::pair<const void*, const void*>& b) const
     {
-      constexpr std::less<const void*> less;
+      constexpr std::less<const void*> less{};
 
       return less(a.first, b.first) || (!less(b.first, a.first) && less(a.second, b.second));
     }
@@ -206,6 +209,26 @@ void CollisionSystem::gatherJoints(const ObjectManager& objectManager,
   m_jointLinks.clear();
   m_jointedPairs.clear();
 
+  // One scan per joint is cheapest for a few; past that the scene is indexed once.
+  std::unordered_map<uuids::uuid, std::shared_ptr<Object>> byUuid;
+  if (owners.size() > maxJointsLookedUpByScan)
+  {
+    for (const auto& object : objectManager.getAllObjects())
+    {
+      byUuid.emplace(object->getUUID(), object);
+    }
+  }
+
+  const auto lookUp = [&](const uuids::uuid& id) -> std::shared_ptr<Object>
+  {
+    if (const auto found = byUuid.find(id); found != byUuid.end())
+    {
+      return found->second;
+    }
+
+    return objectManager.getObjectByUUID(id);
+  };
+
   for (const auto& [object, joint] : owners)
   {
     if (!hasTransform(*object))
@@ -221,7 +244,7 @@ void CollisionSystem::gatherJoints(const ObjectManager& objectManager,
     const auto connectedId = joint->getConnectedObject();
     if (!connectedId.is_nil())
     {
-      link.connected = objectManager.getObjectByUUID(connectedId);
+      link.connected = lookUp(connectedId);
       if (!link.connected)
       {
         continue;
