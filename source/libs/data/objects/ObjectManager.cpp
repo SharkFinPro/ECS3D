@@ -2,6 +2,7 @@
 #include "Object.h"
 #include "WorldPlacement.h"
 #include "components/Component.h"
+#include "components/HingeJoint.h"
 #include <nlohmann/json.hpp>
 #include <Log.h>
 #include <Protocol.h>
@@ -9,7 +10,9 @@
 #include <array>
 #include <atomic>
 #include <functional>
+#include <optional>
 #include <stdexcept>
+#include <unordered_map>
 
 ObjectManager::ObjectManager(std::shared_ptr<ComponentRegistry> componentRegistry)
   : m_componentRegistry(std::move(componentRegistry)),
@@ -195,6 +198,36 @@ namespace {
     }
   }
 
+  void mapUuids(const Object& source, const Object& copy, std::unordered_map<uuids::uuid, uuids::uuid>& sourceToCopy)
+  {
+    sourceToCopy[source.getUUID()] = copy.getUUID();
+
+    const auto& sourceChildren = source.getChildren();
+    const auto& copyChildren = copy.getChildren();
+
+    for (std::size_t i = 0; i < std::min(sourceChildren.size(), copyChildren.size()); ++i)
+    {
+      mapUuids(*sourceChildren[i], *copyChildren[i], sourceToCopy);
+    }
+  }
+
+  // copyLiveValues carries the source's live connectedObject over, which names the source's own tree.
+  void retargetLiveJoints(const Object& copy, const std::unordered_map<uuids::uuid, uuids::uuid>& sourceToCopy)
+  {
+    if (const auto joint = copy.getComponent<HingeJoint>(ComponentType::hingeJoint))
+    {
+      if (const auto it = sourceToCopy.find(joint->getConnectedObject()); it != sourceToCopy.end())
+      {
+        joint->setConnectedObject(it->second);
+      }
+    }
+
+    for (const auto& child : copy.getChildren())
+    {
+      retargetLiveJoints(*child, sourceToCopy);
+    }
+  }
+
   // Number of ancestors above object (root = 0), by a plain walk up getParent() - never more than
   // maxObjectDepth steps for any object that arrived through a depth-checked path.
   std::size_t ancestorDepth(const std::shared_ptr<Object>& object)
@@ -228,22 +261,97 @@ namespace {
   }
 }
 
-void ObjectManager::reassignUUIDs(nlohmann::json& objectData, const std::size_t depth)
+namespace
+{
+  // uuids::uuid::from_string also accepts braced and upper-case forms, so references are keyed by the parsed value.
+  [[nodiscard]] std::optional<std::string> canonicalUuid(const std::string& text)
+  {
+    const auto parsed = uuids::uuid::from_string(text);
+    if (!parsed.has_value())
+    {
+      return std::nullopt;
+    }
+
+    return uuids::to_string(*parsed);
+  }
+
+  // The tree's depth was already checked by the pass that built renamed, so this one does not repeat it.
+  void rewriteJointReferences(nlohmann::json& objectData, const std::unordered_map<std::string, std::string>& renamed)
+  {
+    if (const auto components = objectData.find("components"); components != objectData.end() && components->is_array())
+    {
+      for (auto& component : *components)
+      {
+        const auto type = component.is_object() ? component.find("type") : component.end();
+        if (type == component.end() || !type->is_string() || type->get<std::string>() != "HingeJoint")
+        {
+          continue;
+        }
+
+        const auto connected = component.find("connectedObject");
+        if (connected == component.end() || !connected->is_string())
+        {
+          continue;
+        }
+
+        const auto key = canonicalUuid(connected->get<std::string>());
+        if (!key.has_value())
+        {
+          continue;
+        }
+
+        if (const auto it = renamed.find(*key); it != renamed.end())
+        {
+          *connected = it->second;
+        }
+      }
+    }
+
+    if (const auto children = objectData.find("children"); children != objectData.end() && children->is_array())
+    {
+      for (auto& child : *children)
+      {
+        rewriteJointReferences(child, renamed);
+      }
+    }
+  }
+}
+
+void ObjectManager::assignFreshUUIDs(nlohmann::json& objectData, const std::size_t depth,
+                                     const uuids::uuid* rootUUID,
+                                     std::unordered_map<std::string, std::string>& renamed)
 {
   if (depth > maxObjectDepth)
   {
     throw std::runtime_error("Object nesting exceeds maximum depth");
   }
 
-  objectData["uuid"] = uuids::to_string(createUUID());
+  const auto freshUUID = uuids::to_string(rootUUID ? *rootUUID : createUUID());
+
+  if (const auto old = objectData.find("uuid"); old != objectData.end() && old->is_string())
+  {
+    if (const auto key = canonicalUuid(old->get<std::string>()); key.has_value())
+    {
+      renamed[*key] = freshUUID;
+    }
+  }
+
+  objectData["uuid"] = freshUUID;
 
   if (objectData.contains("children"))
   {
     for (auto& child : objectData.at("children"))
     {
-      reassignUUIDs(child, depth + 1);
+      assignFreshUUIDs(child, depth + 1, nullptr, renamed);
     }
   }
+}
+
+void ObjectManager::reassignUUIDs(nlohmann::json& objectData, const std::size_t depth, const uuids::uuid* rootUUID)
+{
+  std::unordered_map<std::string, std::string> renamed;
+  assignFreshUUIDs(objectData, depth, rootUUID, renamed);
+  rewriteJointReferences(objectData, renamed);
 }
 
 std::shared_ptr<Object> ObjectManager::instantiateUnder(const nlohmann::json& objectData,
@@ -261,14 +369,7 @@ std::shared_ptr<Object> ObjectManager::instantiateUnder(const nlohmann::json& ob
 
   // Give the new object (and every descendant) fresh uuids - reusing the originals would collide in the
   // uuid-keyed replication/picking.
-  reassignUUIDs(data, baseDepth);
-
-  // Written over the freshly generated one rather than skipping the root in reassignUUIDs, so the depth
-  // walk that assigns the descendants is the same one either way.
-  if (rootUUID)
-  {
-    data["uuid"] = uuids::to_string(*rootUUID);
-  }
+  reassignUUIDs(data, baseDepth, rootUUID);
 
   const auto newObject = std::make_shared<Object>(data, this);
   newObject->setParent(parent);
@@ -316,6 +417,10 @@ void ObjectManager::duplicateObject(const std::shared_ptr<Object>& object, const
   if (m_started)
   {
     copyLiveValues(*object, *copy);
+
+    std::unordered_map<uuids::uuid, uuids::uuid> sourceToCopy;
+    mapUuids(*object, *copy, sourceToCopy);
+    retargetLiveJoints(*copy, sourceToCopy);
   }
 }
 

@@ -53,7 +53,7 @@ Development Principles.
 `ECS3DData` — the foundation. Component **data** (Transform, RigidBody, ModelRenderer, LightRenderer (a `LightType` of point, spot or directional, plus a `range` where 0 is unbounded and unattenuated and a `shadowDistance` that only directional lights read; a file with the old `isSpotlight` flag and no `lightType` still loads), Colliders
 (box, sphere and capsule; their cached bounds, support geometry and box frame key on `Transform::getWorldUpdateID`,
 which also moves when an ancestor does or the object is reparented, plus `Collider::getGeometryRevision` for the
-collider's own fields; a convex mesh collider also holds sim-filled caches: face outlines, world face normals and faces, and its local mass distribution, which the sim carries to the world through the collider's world matrix), Script, PlayerController, Camera) - whose float and
+collider's own fields; a convex mesh collider also holds sim-filled caches: face outlines, world face normals and faces, and its local mass distribution, which the sim carries to the world through the collider's world matrix), Script, PlayerController, Camera, HingeJoint) - whose float and
 vec3 setters ignore non-finite input, since a non-finite float saves as json null and makes the file unreadable -
 `Transform`'s world getters compose with the parent as `parentWorld * local` (position through the parent's
 turn and scale, orientation by quaternion with the `RotationConvention.h` Euler mapping every system shares,
@@ -78,7 +78,11 @@ pre-edit replicated view; see [undo-redo.md](undo-redo.md)), and `scenes/SceneSc
 list's `sceneEdit` op builders and apply). `templates/TemplateManifest`
 (`parseTemplateManifest`/`loadTemplateManifest`, the headless `template.json` parser). A `CapsuleCollider`
 points along local +Y, and its `height` is the total height including both caps. Its radius scales with the
-larger of the object's x and z scale, and its half-height with y. `terrain/` holds the sparse signed-distance volume in
+larger of the object's x and z scale, and its half-height with y.
+
+A `HingeJoint` joins its owner's rigid body to the body of `connectedObject` (a uuid, nil for a fixed point in the world); it holds an `anchor` (owner-local, default zero), a normalized owner-local `axis` (default +X; a zero or non-finite axis is ignored by the setter and refused by `unpack`), `collideConnected` (default false) and `bearingDamping` (per second, clamped to at least zero, default zero). It is data only: the solver lives in `ECS3DSim`, and it is not yet script-bound. `Object::getComponent` never inherits a joint from the parent. `ObjectManager::reassignUUIDs` (instantiate and duplicate) rewrites a joint whose `connectedObject` names an object inside the copied tree to that object's new uuid, matching uuids by their parsed value, and keeps a reference to an object outside it; a duplicate made while the scene runs applies the same mapping to the copy's live `connectedObject`. In `loadFromJSON`, a malformed `connectedObject` string throws `RefusedPayload` before anything is assigned, while a non-bool `collideConnected` throws a json type_error part way through, as in `RigidBody`; non-finite vectors and floats are dropped by their setters.
+
+`terrain/` holds the sparse signed-distance volume in
 `namespace terrain`: `TerrainVolume` maps chunk coordinates to immutable 32-sample `TerrainChunk`s that an edit swaps
 copy-on-write (its `revision()` is unique across all volumes and changes with every edit), `encodeChunk`/`decodeChunk` are the chunk byte format, and `Sampler` reads trilinear distance and
 gradient from it, which `raycast` sphere-traces with absent chunks skipped. A `Sampler` keeps the last two cells it

@@ -1,0 +1,234 @@
+#include "HingeJoint.h"
+#include "FiniteCheck.h"
+#include "WireTypes.h"
+#include <nlohmann/json.hpp>
+#include <Protocol.h>
+#include <glm/geometric.hpp>
+#include <algorithm>
+#include <cmath>
+#include <string>
+
+namespace {
+  // Shorter than this has no usable direction; the same floor applies to every path that can set the axis.
+  constexpr float kMinAxisLength = 1e-6f;
+
+  // Scaled by the largest component first so a huge finite axis neither overflows the length nor normalizes to zero.
+  [[nodiscard]] bool normalizeAxis(const glm::vec3& axis, glm::vec3& normalized)
+  {
+    if (!finiteCheck::isFinite(axis))
+    {
+      return false;
+    }
+
+    const float largest = std::max({ std::abs(axis.x), std::abs(axis.y), std::abs(axis.z) });
+    if (largest == 0.0f)
+    {
+      return false;
+    }
+
+    const glm::vec3 scaled = axis / largest;
+    const float scaledLength = glm::length(scaled);
+    if (largest * scaledLength < kMinAxisLength)
+    {
+      return false;
+    }
+
+    normalized = scaled / scaledLength;
+    return finiteCheck::isFinite(normalized);
+  }
+
+  // Absent keeps the current value; an empty string is nil; anything else has to be a uuid.
+  [[nodiscard]] bool readConnectedObject(const nlohmann::json& data, uuids::uuid& connectedObject)
+  {
+    const auto it = data.find("connectedObject");
+    if (it == data.end())
+    {
+      return false;
+    }
+
+    if (!it->is_string())
+    {
+      throw RefusedPayload("HingeJoint: connectedObject is not a string");
+    }
+
+    const std::string text = it->get<std::string>();
+    if (text.empty())
+    {
+      connectedObject = uuids::uuid{};
+      return true;
+    }
+
+    const auto parsed = uuids::uuid::from_string(text);
+    if (!parsed.has_value())
+    {
+      throw RefusedPayload("HingeJoint: connectedObject is not a uuid");
+    }
+
+    connectedObject = *parsed;
+    return true;
+  }
+}
+
+HingeJoint::HingeJoint()
+  : Component(ComponentType::hingeJoint)
+{
+  loadVariable(m_connectedObject);
+  loadVariable(m_anchor);
+  loadVariable(m_axis);
+  loadVariable(m_collideConnected);
+  loadVariable(m_bearingDamping);
+}
+
+uuids::uuid HingeJoint::getConnectedObject() const
+{
+  return m_connectedObject.get();
+}
+
+void HingeJoint::setConnectedObject(const uuids::uuid& connectedObject)
+{
+  m_connectedObject.set(connectedObject);
+}
+
+glm::vec3 HingeJoint::getAnchor() const
+{
+  return m_anchor.get();
+}
+
+void HingeJoint::setAnchor(const glm::vec3& anchor)
+{
+  if (!finiteCheck::isFinite(anchor))
+  {
+    return;
+  }
+
+  m_anchor.set(anchor);
+}
+
+glm::vec3 HingeJoint::getAxis() const
+{
+  return m_axis.get();
+}
+
+void HingeJoint::setAxis(const glm::vec3& axis)
+{
+  glm::vec3 normalized;
+  if (!normalizeAxis(axis, normalized))
+  {
+    return;
+  }
+
+  m_axis.set(normalized);
+}
+
+bool HingeJoint::getCollideConnected() const
+{
+  return m_collideConnected.get();
+}
+
+void HingeJoint::setCollideConnected(const bool collideConnected)
+{
+  m_collideConnected.set(collideConnected);
+}
+
+float HingeJoint::getBearingDamping() const
+{
+  return m_bearingDamping.get();
+}
+
+void HingeJoint::setBearingDamping(const float bearingDamping)
+{
+  if (!finiteCheck::isFinite(bearingDamping))
+  {
+    return;
+  }
+
+  m_bearingDamping.set(std::max(bearingDamping, 0.0f));
+}
+
+nlohmann::json HingeJoint::serialize()
+{
+  const auto connectedObject = m_connectedObject.getInitialValue();
+  const auto anchor = m_anchor.getInitialValue();
+  const auto axis = m_axis.getInitialValue();
+
+  return {
+    { "type", "HingeJoint" },
+    { "connectedObject", connectedObject.is_nil() ? "" : uuids::to_string(connectedObject) },
+    { "anchor", { anchor.x, anchor.y, anchor.z } },
+    { "axis", { axis.x, axis.y, axis.z } },
+    { "collideConnected", m_collideConnected.getInitialValue() },
+    { "bearingDamping", m_bearingDamping.getInitialValue() }
+  };
+}
+
+void HingeJoint::loadFromJSON(const nlohmann::json& componentData)
+{
+  // Parsed before anything is assigned, so a bad uuid leaves the component as it was.
+  uuids::uuid connectedObject;
+  if (readConnectedObject(componentData, connectedObject))
+  {
+    setConnectedObject(connectedObject);
+  }
+
+  if (const auto it = componentData.find("anchor"); it != componentData.end())
+  {
+    setAnchor(finiteCheck::readVec3OrNaN(*it));
+  }
+
+  if (const auto it = componentData.find("axis"); it != componentData.end())
+  {
+    setAxis(finiteCheck::readVec3OrNaN(*it));
+  }
+
+  if (const auto it = componentData.find("collideConnected"); it != componentData.end())
+  {
+    setCollideConnected(*it);
+  }
+
+  if (const auto it = componentData.find("bearingDamping"); it != componentData.end())
+  {
+    setBearingDamping(finiteCheck::readFloatOrNaN(*it));
+  }
+}
+
+void HingeJoint::pack(net::Message& message) const
+{
+  message.write(ComponentType::hingeJoint);
+
+  message.write(m_connectedObject.get());
+  message.write(m_anchor.get());
+  message.write(m_axis.get());
+  message.write(m_collideConnected.get());
+  message.write(m_bearingDamping.get());
+}
+
+void HingeJoint::unpack(net::MessageReader& messageReader)
+{
+  const auto connectedObject = messageReader.read<uuids::uuid>();
+  const auto anchor = messageReader.read<glm::vec3>();
+  const auto axis = messageReader.read<glm::vec3>();
+  const auto collideConnected = messageReader.read<bool>();
+  const auto bearingDamping = messageReader.read<float>();
+
+  if (!finiteCheck::isFinite(anchor))
+  {
+    throw RefusedPayload("HingeJoint: non-finite anchor");
+  }
+
+  glm::vec3 normalizedAxis;
+  if (!normalizeAxis(axis, normalizedAxis))
+  {
+    throw RefusedPayload("HingeJoint: axis is zero or non-finite");
+  }
+
+  if (!finiteCheck::isFinite(bearingDamping))
+  {
+    throw RefusedPayload("HingeJoint: non-finite bearingDamping");
+  }
+
+  setConnectedObject(connectedObject);
+  setAnchor(anchor);
+  setAxis(normalizedAxis);
+  setCollideConnected(collideConnected);
+  setBearingDamping(bearingDamping);
+}

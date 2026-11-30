@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <memory>
 #include <random>
+#include <string>
 #include <unordered_map>
 #include <vector>
 #include <uuid.h>
@@ -199,9 +200,14 @@ private:
 
   void eraseSubtree(const std::shared_ptr<Object>& object);
 
-  // Recursively replace the serialized object's (and its children's) uuids with fresh ones. Throws past
+  // Recursively replace the serialized object's (and its children's) uuids with fresh ones, and point every
+  // HingeJoint that names an object inside the tree at that object's new uuid (a reference to an object outside
+  // it is kept). rootUUID, when given, is the uuid the root takes instead of a generated one. Throws past
   // maxObjectDepth (Object.h) rather than recursing further into an attacker-sized prefab/duplicate body.
-  void reassignUUIDs(nlohmann::json& objectData, std::size_t depth = 0);
+  void reassignUUIDs(nlohmann::json& objectData, std::size_t depth = 0, const uuids::uuid* rootUUID = nullptr);
+
+  void assignFreshUUIDs(nlohmann::json& objectData, std::size_t depth, const uuids::uuid* rootUUID,
+                        std::unordered_map<std::string, std::string>& renamed);
 };
 
 // An independent copy of source: same uuids and tree shape, wired to no SceneManager/replication/scripts.

@@ -135,6 +135,8 @@ add_library(${PROJECT_NAME}
   objects/components/PlayerController.h
   objects/components/Camera.cpp
   objects/components/Camera.h
+  objects/components/HingeJoint.cpp
+  objects/components/HingeJoint.h
   objects/components/ModelRenderer.cpp
   objects/components/ModelRenderer.h
   objects/components/LightRenderer.cpp
