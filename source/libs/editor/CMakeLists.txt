@@ -15,6 +15,7 @@ add_library(${PROJECT_NAME}
   ObjectInspector.cpp
   ObjectInspector.h
   ObjectNameField.h
+  AddComponentOffer.h
   HingeJointChoices.h
   AssetInspector.cpp
   AssetInspector.h

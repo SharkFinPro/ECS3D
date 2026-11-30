@@ -1,4 +1,5 @@
 #include "ObjectInspector.h"
+#include "AddComponentOffer.h"
 #include "AssetDragDrop.h"
 #include "ComponentEditor.h"
 #include "GuiComponents.h"
@@ -19,46 +20,28 @@
 #include <cstddef>
 #include <exception>
 #include <string>
+#include <string_view>
 #include <unordered_set>
 #include <utility>
 #include <vector>
 
 namespace {
-  // The components the "Add Component" menu can attach.
-  // checkType is the ComponentType whose presence on the object hides this entry.
-  // Transform is omitted (every object already has one); scripts attach via drag & drop only.
-  struct AddableComponent { const char* label; const char* key; ComponentType checkType; gc::SecIcon icon; };
-  constexpr std::array<AddableComponent, 10> addableComponents {{
-    { "Rigid Body",        "RigidBody",        ComponentType::rigidBody,        gc::SecIcon::rigid    },
-    { "Hinge Joint",       "HingeJoint",       ComponentType::hingeJoint,       gc::SecIcon::rigid    },
-    { "Model Renderer",    "ModelRenderer",    ComponentType::modelRenderer,    gc::SecIcon::image    },
-    { "Light Renderer",    "LightRenderer",    ComponentType::lightRenderer,    gc::SecIcon::light    },
-    { "Box Collider",      "Box",              ComponentType::collider,         gc::SecIcon::collider },
-    { "Sphere Collider",   "Sphere",           ComponentType::collider,         gc::SecIcon::sphere   },
-    { "Capsule Collider",  "Capsule",          ComponentType::collider,         gc::SecIcon::collider },
-    { "Convex Mesh Collider", "ConvexMesh",    ComponentType::collider,         gc::SecIcon::collider },
-    { "Player Controller", "PlayerController", ComponentType::playerController, gc::SecIcon::none     },
-    { "Camera",            "Camera",           ComponentType::camera,           gc::SecIcon::none     }
-  }};
-
-  // Whether the menu lists the entry for the object. A terrain is static geometry, so it takes no rigid body
-  // and no joint.
-  bool isOffered(const Object& object, const AddableComponent& entry)
+  gc::SecIcon iconForAddable(const addComponentOffer::Entry& entry)
   {
-    const auto& components = object.getComponents();
-    if (components.contains(entry.checkType))
+    switch (entry.checkType)
     {
-      return false;
+    case ComponentType::rigidBody:
+    case ComponentType::hingeJoint:
+      return gc::SecIcon::rigid;
+    case ComponentType::modelRenderer:
+      return gc::SecIcon::image;
+    case ComponentType::lightRenderer:
+      return gc::SecIcon::light;
+    case ComponentType::collider:
+      return std::string_view(entry.key) == "Sphere" ? gc::SecIcon::sphere : gc::SecIcon::collider;
+    default:
+      return gc::SecIcon::none;
     }
-
-    if (entry.checkType == ComponentType::rigidBody || entry.checkType == ComponentType::hingeJoint)
-    {
-      const auto collider = components.find(ComponentType::collider);
-
-      return collider == components.end() || !static_cast<const Collider&>(*collider->second).isTerrain();
-    }
-
-    return true;
   }
 
   // Heuristic icon for an object derived from its components (the mockup shows a per-object glyph). The
@@ -521,7 +504,15 @@ void ObjectInspector::displayMultiComponent(const std::vector<std::shared_ptr<Ob
     ImGui::TextColored(theme::t3, "%s", mixedLabel.c_str());
   }
 
-  const MixedFields mixedFields(std::unordered_set<std::string>(mixedKeys.begin(), mixedKeys.end()));
+  std::vector<uuids::uuid> selectedUUIDs;
+  selectedUUIDs.reserve(objects.size());
+  for (const auto& object : objects)
+  {
+    selectedUUIDs.push_back(object->getUUID());
+  }
+
+  const MixedFields mixedFields(std::unordered_set<std::string>(mixedKeys.begin(), mixedKeys.end()),
+                                std::move(selectedUUIDs));
 
   const bool gatheringThisComponent = m_multiPendingSignature == signature;
   const auto key = componentTypeToString.at(
@@ -619,9 +610,9 @@ void ObjectInspector::displayAddComponent(const std::shared_ptr<Object>& object)
   // rather than getComponent: the latter falls back to the parent for a RigidBody, which would hide the
   // entry on every child of an object that has one.
   int addableCount = 0;
-  for (const auto& component : addableComponents)
+  for (const auto& component : addComponentOffer::entries)
   {
-    if (isOffered(*object, component))
+    if (addComponentOffer::isOffered(*object, component))
     {
       ++addableCount;
     }
@@ -649,14 +640,14 @@ void ObjectInspector::displayAddComponent(const std::shared_ptr<Object>& object)
   }
   else
   {
-    for (const auto& entry : addableComponents)
+    for (const auto& entry : addComponentOffer::entries)
     {
-      if (!isOffered(*object, entry))
+      if (!addComponentOffer::isOffered(*object, entry))
       {
         continue;
       }
 
-      if (gc::menuRow(entry.label, entry.icon, rowHeight) && m_sceneEditCallback)
+      if (gc::menuRow(entry.label, iconForAddable(entry), rowHeight) && m_sceneEditCallback)
       {
         m_sceneEditCallback(replication::buildAddComponent(object->getUUID(), entry.key));
         m_showComponentSelector = false;

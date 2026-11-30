@@ -4,12 +4,14 @@
 #include "../HingeJointChoices.h"
 #include "../MixedFields.h"
 #include <objects/Object.h>
+#include <objects/ObjectManager.h>
 #include <objects/components/HingeJoint.h>
 #include <glm/vec3.hpp>
 #include <imgui.h>
 #include <algorithm>
 #include <memory>
 #include <string>
+#include <vector>
 
 void registerHingeJointEditor(ComponentEditor& componentEditor)
 {
@@ -27,8 +29,14 @@ void registerHingeJointEditor(ComponentEditor& componentEditor)
     if (ComponentEditor::displayHeader(component))
     {
       const Object* owner = joint->getOwner();
-      const auto choices = hingeJointChoices::buildChoices(
-        owner ? owner->getManager() : nullptr, owner ? owner->getUUID() : uuids::uuid{});
+      const ObjectManager* manager = owner ? owner->getManager() : nullptr;
+      const uuids::uuid ownerUUID = owner ? owner->getUUID() : uuids::uuid{};
+
+      std::vector<uuids::uuid> selectedUUIDs = mixed.selected();
+      if (selectedUUIDs.empty())
+      {
+        selectedUUIDs.push_back(ownerUUID);
+      }
 
       const uuids::uuid connected = joint->getConnectedObject();
       const bool connectedMixed = mixed.contains("connectedObject");
@@ -37,17 +45,19 @@ void registerHingeJointEditor(ComponentEditor& componentEditor)
       ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
       ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, connectedMixed);
       const bool open = ImGui::BeginCombo("##ConnectedObject",
-                                          hingeJointChoices::labelFor(choices, connected).c_str());
+                                          hingeJointChoices::labelFor(manager, ownerUUID, connected).c_str());
       ImGui::PopItemFlag();
       if (open)
       {
+        const auto choices = hingeJointChoices::buildChoices(manager, selectedUUIDs);
+
         for (const auto& choice : choices)
         {
           ImGui::PushID(uuids::to_string(choice.uuid).c_str());
           const bool picked = ImGui::Selectable(choice.label.c_str(), choice.uuid == connected && !connectedMixed);
           ImGui::PopID();
 
-          if (picked && (connectedMixed || choice.uuid != connected))
+          if (hingeJointChoices::shouldSetConnected(picked, choice.uuid, connected))
           {
             joint->setConnectedObject(choice.uuid);
             edited = true;

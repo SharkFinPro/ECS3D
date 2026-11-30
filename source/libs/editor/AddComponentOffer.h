@@ -1,0 +1,55 @@
+#ifndef ADDCOMPONENTOFFER_H
+#define ADDCOMPONENTOFFER_H
+
+#include <objects/Object.h>
+#include <objects/components/Component.h>
+#include <objects/components/collisions/Collider.h>
+#include <array>
+#include <memory>
+
+namespace addComponentOffer {
+  // The components the "Add Component" menu can attach. `checkType` is the ComponentType whose presence on the
+  // object hides the entry and `key` is the ComponentRegistry name the server creates it by. Transform is
+  // omitted (every object has one); scripts attach by drag and drop only.
+  struct Entry
+  {
+    const char* label;
+    const char* key;
+    ComponentType checkType;
+  };
+
+  inline constexpr std::array<Entry, 10> entries {{
+    { "Rigid Body",           "RigidBody",        ComponentType::rigidBody        },
+    { "Hinge Joint",          "HingeJoint",       ComponentType::hingeJoint       },
+    { "Model Renderer",       "ModelRenderer",    ComponentType::modelRenderer    },
+    { "Light Renderer",       "LightRenderer",    ComponentType::lightRenderer    },
+    { "Box Collider",         "Box",              ComponentType::collider         },
+    { "Sphere Collider",      "Sphere",           ComponentType::collider         },
+    { "Capsule Collider",     "Capsule",          ComponentType::collider         },
+    { "Convex Mesh Collider", "ConvexMesh",       ComponentType::collider         },
+    { "Player Controller",    "PlayerController", ComponentType::playerController },
+    { "Camera",               "Camera",           ComponentType::camera           }
+  }};
+
+  // Whether the menu lists the entry for the object. A terrain is static geometry, so it takes no rigid body
+  // and no joint.
+  [[nodiscard]] inline bool isOffered(const Object& object, const Entry& entry)
+  {
+    const auto& components = object.getComponents();
+    if (components.contains(entry.checkType))
+    {
+      return false;
+    }
+
+    if (entry.checkType == ComponentType::rigidBody || entry.checkType == ComponentType::hingeJoint)
+    {
+      const auto collider = components.find(ComponentType::collider);
+
+      return collider == components.end() || !static_cast<const Collider&>(*collider->second).isTerrain();
+    }
+
+    return true;
+  }
+}
+
+#endif //ADDCOMPONENTOFFER_H

@@ -141,11 +141,14 @@ the edit, and an edit that leaves the primary unchanged propagates only its disa
 `ECS3DData` + `ECS3DRender` + `ECS3DSettings` + `nfd`.
 
 The Hinge Joint section (`components/HingeJointEditor.cpp`) edits `connectedObject` through a combo whose entries the
-headless `HingeJointChoices.h` builds: "(World)" (the nil uuid) first, then every object but the joint's own in the
-tree's authored order, each labeled by its ancestor path ("Frame / Hinge"), with a short uuid suffix when two labels
-still match. A uuid no entry carries reads "(missing)" and is kept until another entry is picked. Anchor and Axis use
+headless `HingeJointChoices.h` builds only while the combo is open: "(World)" (the nil uuid) first, then every object
+but the selected ones in the tree's authored order, each labeled by its ancestor path ("Frame / Hinge"), with a short
+uuid suffix when two object labels still match. The closed combo resolves the current target directly: a uuid that
+names no object reads "(missing)" and is kept until another entry is picked, and the joint's own uuid reads "(self)".
+Picking the primary's own target while the selection disagrees is no edit, because a multi-edit propagates only the
+fields that changed on the primary. `MixedFields` carries the selected uuids for that exclusion. Anchor and Axis use
 `xyzGuiBoxed`, so a non-finite entry is refused; the component normalizes the axis and ignores a zero one. The Add
-Component menu offers Hinge Joint under the same rule as Rigid Body: not on a terrain.
+Component menu (`AddComponentOffer.h`) offers Hinge Joint under the same rule as Rigid Body: not on a terrain.
 
 The Terrain component section also shows read-only `Chunks` (held against the count the snapshot announced) and
 `Surface` (none, ready, percent pending, growing, too large to draw or to grow) rows, formatted by the headless
