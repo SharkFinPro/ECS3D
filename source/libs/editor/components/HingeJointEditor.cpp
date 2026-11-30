@@ -1,0 +1,98 @@
+#include "HingeJointEditor.h"
+#include "../ComponentEditor.h"
+#include "../GuiComponents.h"
+#include "../HingeJointChoices.h"
+#include "../MixedFields.h"
+#include <objects/Object.h>
+#include <objects/components/HingeJoint.h>
+#include <glm/vec3.hpp>
+#include <imgui.h>
+#include <algorithm>
+#include <memory>
+#include <string>
+
+void registerHingeJointEditor(ComponentEditor& componentEditor)
+{
+  // Keyed by the componentTypeToString display name ("Hinge Joint") ObjectGUIManager looks the handler up by.
+  componentEditor.registerHandler("Hinge Joint",
+    [](const std::shared_ptr<Component>& component, const MixedFields& mixed) -> bool {
+    const auto joint = std::dynamic_pointer_cast<HingeJoint>(component);
+    if (!joint)
+    {
+      return false;
+    }
+
+    bool edited = false;
+
+    if (ComponentEditor::displayHeader(component))
+    {
+      const Object* owner = joint->getOwner();
+      const auto choices = hingeJointChoices::buildChoices(
+        owner ? owner->getManager() : nullptr, owner ? owner->getUUID() : uuids::uuid{});
+
+      const uuids::uuid connected = joint->getConnectedObject();
+      const bool connectedMixed = mixed.contains("connectedObject");
+
+      gc::rowLabel("Connected");
+      ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+      ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, connectedMixed);
+      const bool open = ImGui::BeginCombo("##ConnectedObject",
+                                          hingeJointChoices::labelFor(choices, connected).c_str());
+      ImGui::PopItemFlag();
+      if (open)
+      {
+        for (const auto& choice : choices)
+        {
+          ImGui::PushID(uuids::to_string(choice.uuid).c_str());
+          const bool picked = ImGui::Selectable(choice.label.c_str(), choice.uuid == connected && !connectedMixed);
+          ImGui::PopID();
+
+          if (picked && (connectedMixed || choice.uuid != connected))
+          {
+            joint->setConnectedObject(choice.uuid);
+            edited = true;
+          }
+        }
+
+        ImGui::EndCombo();
+      }
+
+      glm::vec3 anchor = joint->getAnchor();
+      glm::vec3 axis = joint->getAxis();
+      bool collideConnected = joint->getCollideConnected();
+      float bearingDamping = joint->getBearingDamping();
+
+      if (gc::xyzGuiBoxed("Anchor", &anchor.x, &anchor.y, &anchor.z, 0.01f, mixed.contains("anchor")))
+      {
+        joint->setAnchor(anchor);
+        edited = true;
+      }
+
+      // The component stores a normalized axis and ignores a zero one.
+      if (gc::xyzGuiBoxed("Axis", &axis.x, &axis.y, &axis.z, 0.01f, mixed.contains("axis")))
+      {
+        joint->setAxis(axis);
+        edited = true;
+      }
+
+      if (gc::accentCheckbox("Collide Connected", &collideConnected, mixed.contains("collideConnected")))
+      {
+        joint->setCollideConnected(collideConnected);
+        edited = true;
+      }
+
+      if (gc::labeledDrag("Bearing Damping", &bearingDamping, 0.01f, mixed.contains("bearingDamping")))
+      {
+        joint->setBearingDamping(std::max(bearingDamping, 0.0f));
+        edited = true;
+      }
+
+      if (ImGui::IsItemHovered())
+      {
+        ImGui::SetTooltip("Per second: how fast the bearing brakes the bodies' relative spin about the axis.");
+      }
+    }
+
+    return edited;
+  });
+}

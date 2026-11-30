@@ -58,6 +58,7 @@
 #include <components/ScriptEditor.h>
 #include <components/PlayerControllerEditor.h>
 #include <components/CameraEditor.h>
+#include <components/HingeJointEditor.h>
 #include <NetClient.h>
 #include <ManagedClientTransport.h>
 #include <ServerArguments.h>
@@ -652,6 +653,7 @@ void EditorApp::registerEditors()
   registerScriptEditor(*m_componentEditor, m_assetRegistry.get(), m_assetCache);
   registerPlayerControllerEditor(*m_componentEditor);
   registerCameraEditor(*m_componentEditor);
+  registerHingeJointEditor(*m_componentEditor);
 }
 
 void EditorApp::setupKeybinds()

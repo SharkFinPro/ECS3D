@@ -28,8 +28,9 @@ namespace {
   // checkType is the ComponentType whose presence on the object hides this entry.
   // Transform is omitted (every object already has one); scripts attach via drag & drop only.
   struct AddableComponent { const char* label; const char* key; ComponentType checkType; gc::SecIcon icon; };
-  constexpr std::array<AddableComponent, 9> addableComponents {{
+  constexpr std::array<AddableComponent, 10> addableComponents {{
     { "Rigid Body",        "RigidBody",        ComponentType::rigidBody,        gc::SecIcon::rigid    },
+    { "Hinge Joint",       "HingeJoint",       ComponentType::hingeJoint,       gc::SecIcon::rigid    },
     { "Model Renderer",    "ModelRenderer",    ComponentType::modelRenderer,    gc::SecIcon::image    },
     { "Light Renderer",    "LightRenderer",    ComponentType::lightRenderer,    gc::SecIcon::light    },
     { "Box Collider",      "Box",              ComponentType::collider,         gc::SecIcon::collider },
@@ -40,7 +41,8 @@ namespace {
     { "Camera",            "Camera",           ComponentType::camera,           gc::SecIcon::none     }
   }};
 
-  // Whether the menu lists the entry for the object. A terrain is static geometry, so it takes no rigid body.
+  // Whether the menu lists the entry for the object. A terrain is static geometry, so it takes no rigid body
+  // and no joint.
   bool isOffered(const Object& object, const AddableComponent& entry)
   {
     const auto& components = object.getComponents();
@@ -49,7 +51,7 @@ namespace {
       return false;
     }
 
-    if (entry.checkType == ComponentType::rigidBody)
+    if (entry.checkType == ComponentType::rigidBody || entry.checkType == ComponentType::hingeJoint)
     {
       const auto collider = components.find(ComponentType::collider);
 

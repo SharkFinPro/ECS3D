@@ -140,6 +140,13 @@ per gesture, and Rebuild hull is disabled while those keys differ. A model drop 
 the edit, and an edit that leaves the primary unchanged propagates only its disagreeing hull keys. Depends on
 `ECS3DData` + `ECS3DRender` + `ECS3DSettings` + `nfd`.
 
+The Hinge Joint section (`components/HingeJointEditor.cpp`) edits `connectedObject` through a combo whose entries the
+headless `HingeJointChoices.h` builds: "(World)" (the nil uuid) first, then every object but the joint's own in the
+tree's authored order, each labeled by its ancestor path ("Frame / Hinge"), with a short uuid suffix when two labels
+still match. A uuid no entry carries reads "(missing)" and is kept until another entry is picked. Anchor and Axis use
+`xyzGuiBoxed`, so a non-finite entry is refused; the component normalizes the axis and ignores a zero one. The Add
+Component menu offers Hinge Joint under the same rule as Rigid Body: not on a terrain.
+
 The Terrain component section also shows read-only `Chunks` (held against the count the snapshot announced) and
 `Surface` (none, ready, percent pending, growing, too large to draw or to grow) rows, formatted by the headless
 `TerrainReadout.h` from `GpuAssetCache::terrainSurfaceStatus` and the terrain store.

@@ -16,7 +16,7 @@ Related design notes: [undo-redo.md](../../../docs/architecture/undo-redo.md),
 - A continuous edit, such as a slider drag, sends as it moves but records one before/after pair once no widget is
   active. A prefab body edit flushes to the network only then, since each flush re-snapshots the whole project.
 - Keep decisions in headless headers (`ObjectTreeOrder.h`, `PlayControls.h`, `UnsavedChanges.h`, `UndoRequestGate.h`,
-  `Gizmo.h`, `AssetFilter.h`, `ObjectNameField.h`, `SettingsPanelLayout.h`, `DashedBoxLayout.h`,
+  `Gizmo.h`, `AssetFilter.h`, `ObjectNameField.h`, `HingeJointChoices.h`, `SettingsPanelLayout.h`, `DashedBoxLayout.h`,
   `ConsolePanelLayout.h`, `ConsoleView.h`, `FramePacingNotes.h`, `GizmoEditSending.h`, `SceneStatusLayout.h`,
   `PrefabBodyEdits.h`, `KeybindRebindFlow.h`, `AssetCreateFlow.h`, `ProfilerPanelState.h`, `ProfilerServerLane.h`,
   `ProfilerReadout.h`, `TerrainReadout.h`, `ProfilerCapture.h`, `EditorConnectionState.h`, `DockLayoutFit.h`, `TerrainPalettePending.h`,
