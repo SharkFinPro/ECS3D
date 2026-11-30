@@ -4,6 +4,7 @@
 #include "RestPose.h"
 #include <nlohmann/json.hpp>
 #include <glm/geometric.hpp>
+#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <algorithm>
 #include <cmath>
@@ -22,6 +23,26 @@ namespace {
   const glm::vec3 shelfScale(1.5f, 0.5f, 4.0f);
   constexpr float shapeScale = 0.5f;
   constexpr float welcomeSunArcTiltDegrees = 30.0f;
+
+  // The cart's ramp is a static wedge rising toward -x, so the cart rolls downhill toward +x. The cart is laid out
+  // in the slope's frame: its wheels sit a radius above the surface.
+  constexpr float cartRampDegrees = 8.0f;
+  constexpr float cartRampEndX = -6.0f;
+  constexpr float cartZ = 0.0f;
+  constexpr float cartRampHalfRun = 3.5f;
+  constexpr float cartRampHalfWidth = 2.5f;
+  constexpr float cartStartAlongRamp = 1.5f;
+  const glm::vec3 cartChassisHalf(1.5f, 0.3f, 0.8f);
+  constexpr float cartWheelRadius = 0.5f;
+  constexpr float cartWheelX = 1.0f;
+  constexpr float cartWheelY = -0.3f;
+  constexpr float cartWheelZ = 1.3f;
+  constexpr float cartTireWidth = 0.3f;
+  constexpr float cartChassisHeight = cartWheelRadius - cartWheelY;
+  constexpr float cartChassisMass = 10.0f;
+  constexpr float cartWheelMass = 1.0f;
+  constexpr float cartWheelFriction = 0.5f;
+  constexpr float cartBearingDamping = 0.05f;
 
   json named(json object, const std::string& name)
   {
@@ -63,6 +84,22 @@ namespace {
     for (const auto& component : object.at("components"))
     {
       if (component.at("type") != "RigidBody")
+      {
+        kept.push_back(component);
+      }
+    }
+
+    object["components"] = std::move(kept);
+
+    return object;
+  }
+
+  json withoutModel(json object)
+  {
+    json kept = json::array();
+    for (const auto& component : object.at("components"))
+    {
+      if (component.at("type") != "ModelRenderer")
       {
         kept.push_back(component);
       }
@@ -419,6 +456,93 @@ namespace {
     return json::array({ child(body, nose), marker });
   }
 
+  json hingeJoint(const std::string& connectedObject, const glm::vec3& axis, const float bearingDamping)
+  {
+    return {
+      { "type", "HingeJoint" },
+      { "connectedObject", connectedObject },
+      { "anchor", vec(glm::vec3(0.0f)) },
+      { "axis", vec(axis) },
+      { "collideConnected", false },
+      { "bearingDamping", bearingDamping }
+    };
+  }
+
+  // A cylinder model has its axis along local y; turned a quarter about x it lies along the object's z.
+  json axleCylinder(const std::string& name, const glm::vec3& position, const glm::vec3& scale,
+                    const std::string& texture)
+  {
+    return makeObject(name, json::array({
+      transform(position, scale, { 90.0f, 0.0f, 0.0f }),
+      modelRenderer(cylinderModel, texture, whiteTexture)
+    }));
+  }
+
+  // The chassis rides on four sphere wheels, each hinged to it about the z axis, and nothing drives them: the
+  // cart goes only where gravity on the ramp and a shove take it. The moving parts are siblings under a root with
+  // no body, since a body cannot move under another body.
+  json buildRollingCart()
+  {
+    constexpr float radians = std::numbers::pi_v<float> / 180.0f;
+    const float tilt = cartRampDegrees * radians;
+    const glm::vec2 downhill(std::cos(tilt), -std::sin(tilt));
+
+    // The wedge's thin edge lies on the ground at the lower end, so the cart rolls off the ramp with no step.
+    const float rise = cartRampHalfRun * std::tan(tilt);
+    const glm::vec2 top(cartRampEndX - 2.0f * cartRampHalfRun, 2.0f * rise);
+    const glm::vec3 slabRotation(0.0f, 0.0f, -cartRampDegrees);
+
+    const auto ramp = named(instanceOf(rampBody(), { cartRampEndX - cartRampHalfRun, rise, cartZ },
+                                       { cartRampHalfRun, rise, cartRampHalfWidth }, { 0.0f, 180.0f, 0.0f }),
+                            "Cart Ramp");
+
+    const glm::vec2 seat = top + cartStartAlongRamp * downhill;
+    auto chassis = retextured(withMass(named(block({ 0.0f, cartChassisHeight, 0.0f }, cartChassisHalf),
+                                             "Chassis"), cartChassisMass), paletteBlueTexture);
+
+    for (const float side : { 1.0f, -1.0f })
+    {
+      constexpr float rodRadius = 0.08f;
+      chassis = child(std::move(chassis), axleCylinder("Axle", { side * cartWheelX / cartChassisHalf.x,
+                                                                 cartWheelY / cartChassisHalf.y, 0.0f },
+                                                       { rodRadius / cartChassisHalf.x,
+                                                         cartWheelZ / cartChassisHalf.y,
+                                                         rodRadius / cartChassisHalf.z },
+                                                       paletteYellowTexture));
+    }
+
+    const std::string chassisUuid = chassis.at("uuid");
+
+    struct Wheel
+    {
+      const char* name;
+      glm::vec3 position;
+    };
+
+    const Wheel wheels[] = {
+      { "Wheel Front Left", { cartWheelX, cartWheelY, -cartWheelZ } },
+      { "Wheel Front Right", { cartWheelX, cartWheelY, cartWheelZ } },
+      { "Wheel Rear Left", { -cartWheelX, cartWheelY, -cartWheelZ } },
+      { "Wheel Rear Right", { -cartWheelX, cartWheelY, cartWheelZ } }
+    };
+
+    auto root = makeObject("Cart", json::array({ transform({ seat.x, seat.y, cartZ }, glm::vec3(1.0f), slabRotation) }));
+    root = child(std::move(root), chassis);
+
+    for (const auto& wheel : wheels)
+    {
+      auto body = withFriction(withMass(withoutModel(named(sphere(glm::vec3(0.0f, cartChassisHeight, 0.0f) + wheel.position,
+                                                                   glm::vec3(cartWheelRadius)), wheel.name)),
+                                        cartWheelMass), cartWheelFriction);
+      body["components"].push_back(hingeJoint(chassisUuid, { 0.0f, 0.0f, 1.0f }, cartBearingDamping));
+      body = child(std::move(body), axleCylinder("Wheel Visual", glm::vec3(0.0f), { 1.0f, cartTireWidth, 1.0f },
+                                                 checkerOrangeTexture));
+      root = child(std::move(root), body);
+    }
+
+    return json::array({ ramp, root });
+  }
+
   json buildPlayers()
   {
     const auto buddy = withScripts(withFriction(retextured(named(sphere({ 19.0f, 0.6f, 18.0f }, glm::vec3(0.6f)),
@@ -449,6 +573,7 @@ json buildWelcomeObjects()
   append(objects, buildHero());
   append(objects, buildLights());
   append(objects, buildPhysicsCorner());
+  append(objects, buildRollingCart());
   append(objects, buildMotionGarden());
   append(objects, buildWatcher());
   append(objects, buildPlayers());

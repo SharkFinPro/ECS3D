@@ -1,12 +1,17 @@
 #include <gtest/gtest.h>
 
 #include "DefaultProject.h"
+#include "DefaultProjectParts.h"
 #include "DefaultWelcomeTestHelpers.h"
 #include "SceneLightingCheck.h"
 #include "TestScene.h"
 #include "objects/Object.h"
 #include "objects/ObjectManager.h"
+#include "objects/components/HingeJoint.h"
+#include "objects/components/RigidBody.h"
 #include "objects/components/Transform.h"
+#include "objects/components/collisions/Collider.h"
+#include "objects/components/collisions/SphereCollider.h"
 #include "scenes/SceneAsset.h"
 #include "scenes/SceneManager.h"
 
@@ -412,4 +417,94 @@ TEST(DefaultWelcome, TheGroundIsSixteenTilesCoveringTheFloor)
   EXPECT_EQ(centers.size(), 16u);
   EXPECT_NEAR(low, -40.0f, 1e-3f);
   EXPECT_NEAR(high, 40.0f, 1e-3f);
+}
+
+TEST(DefaultWelcome, TheCartHoldsItsChassisAndFourHingedWheelsUnderABodylessRoot)
+{
+  LoadedProject loaded;
+  load(loaded, buildDefaultProject());
+  const auto& objectManager = *loaded.sceneManager.getCurrentScene()->getObjectManager();
+
+  const auto cart = objectNamed(objectManager, "Cart");
+  ASSERT_NE(cart, nullptr);
+  EXPECT_NE(cart->getComponent<Transform>(ComponentType::transform), nullptr);
+  EXPECT_EQ(cart->getComponent<RigidBody>(ComponentType::rigidBody), nullptr);
+  EXPECT_EQ(cart->getComponent<Collider>(ComponentType::collider), nullptr);
+
+  const auto chassis = objectNamed(objectManager, "Chassis");
+  ASSERT_NE(chassis, nullptr);
+  EXPECT_EQ(chassis->getParent(), cart);
+  EXPECT_NE(chassis->getComponent<RigidBody>(ComponentType::rigidBody), nullptr);
+  EXPECT_NE(chassis->getComponent<Collider>(ComponentType::collider), nullptr);
+
+  std::set<std::string> wheelNames;
+  for (const auto& wheel : cart->getChildren())
+  {
+    if (wheel == chassis)
+    {
+      continue;
+    }
+
+    SCOPED_TRACE(wheel->getName());
+    wheelNames.insert(wheel->getName());
+    EXPECT_NE(wheel->getComponent<RigidBody>(ComponentType::rigidBody), nullptr);
+    EXPECT_NE(std::dynamic_pointer_cast<SphereCollider>(wheel->getComponent<Collider>(ComponentType::collider)),
+              nullptr);
+
+    const auto joint = wheel->getComponent<HingeJoint>(ComponentType::hingeJoint);
+    ASSERT_NE(joint, nullptr);
+    EXPECT_EQ(joint->getConnectedObject(), chassis->getUUID());
+    EXPECT_GT(joint->getBearingDamping(), 0.0f);
+    EXPECT_NEAR(glm::length(joint->getAnchor()), 0.0f, 1e-6f);
+    EXPECT_NEAR(glm::length(joint->getAxis()), 1.0f, 1e-5f);
+  }
+
+  EXPECT_EQ(wheelNames, (std::set<std::string>{ "Wheel Front Left", "Wheel Front Right", "Wheel Rear Left",
+                                                "Wheel Rear Right" }));
+  EXPECT_EQ(cart->getChildren().size(), 5u);
+}
+
+TEST(DefaultWelcome, TheCartsVisualPartsAreOnlyModelsAndTheTiresShowACheckerTexture)
+{
+  const auto project = buildDefaultProject();
+  const auto known = assetUuids(project);
+  const auto& cart = objectNamedIn(sceneNamed(project, "Welcome").at("objects"), "Cart");
+
+  size_t axles = 0;
+  size_t tires = 0;
+  for (const auto& part : cart.at("children"))
+  {
+    for (const auto& visual : part.at("children"))
+    {
+      const auto name = visual.at("name").get<std::string>();
+      SCOPED_TRACE(name);
+      axles += name == "Axle" ? 1 : 0;
+      tires += name == "Wheel Visual" ? 1 : 0;
+      EXPECT_TRUE(visual.at("children").empty());
+
+      std::set<std::string> types;
+      for (const auto& component : visual.at("components"))
+      {
+        types.insert(component.at("type").get<std::string>());
+      }
+
+      EXPECT_EQ(types, (std::set<std::string>{ "Transform", "ModelRenderer" }));
+
+      if (name == "Wheel Visual")
+      {
+        EXPECT_EQ(visual.at("components").at(1).at("textureUUID"), defaultproject::checkerOrangeTexture);
+      }
+    }
+  }
+
+  EXPECT_EQ(axles, 2u);
+  EXPECT_EQ(tires, 4u);
+
+  std::vector<std::string> references;
+  collectAssetReferences(cart, references);
+  EXPECT_GT(references.size(), 12u);
+  for (const auto& reference : references)
+  {
+    EXPECT_TRUE(known.contains(reference)) << reference;
+  }
 }

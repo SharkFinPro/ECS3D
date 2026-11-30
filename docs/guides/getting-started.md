@@ -32,6 +32,8 @@ The sidebar lists Projects, Library and Learn. The Library page is one list of t
 marked Tour, Template or Sample, so it is the place to start a project, run an example or take the tour once you have projects. On first run the Projects page has no projects yet
 and shows three cards instead: Explore the engine, Start a project and Try a sample. Explore the engine opens the
 editor on the built-in Welcome scene. That project is unsaved, so nothing is written until you choose to save it.
+In that scene, a small cart on four hinged wheels rolls down a gentle ramp as soon as you press Play, coasts to a stop
+on the ground and rolls again if you push it. It has no engine; it moves only on gravity and your shoves.
 
 ## Start a project from the First-Person template
 
