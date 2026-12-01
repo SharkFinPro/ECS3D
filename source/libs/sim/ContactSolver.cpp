@@ -8,6 +8,7 @@
 #include <objects/components/Transform.h>
 #include <objects/components/collisions/CapsuleCollider.h>
 #include <objects/components/collisions/Collider.h>
+#include <objects/components/collisions/CylinderCollider.h>
 #include <objects/components/collisions/SphereCollider.h>
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
@@ -258,12 +259,19 @@ namespace {
     glm::vec3 axis{ 0 };
   };
 
-  // The world radius a sphere or capsule rolls with, and a capsule's axis. No radius for any other shape.
+  // The world radius a sphere, capsule or cylinder rolls with, and a capsule's or cylinder's axis. No radius for
+  // any other shape.
   [[nodiscard]] Rolling rollingOf(Collider& collider)
   {
     if (collider.getColliderType() == ColliderType::sphereCollider)
     {
       return { static_cast<SphereCollider&>(collider).getRadius(), glm::vec3(0) };
+    }
+
+    if (collider.getColliderType() == ColliderType::cylinderCollider)
+    {
+      auto& cylinder = static_cast<CylinderCollider&>(collider);
+      return { cylinder.getRadius(), cylinder.getAxis() };
     }
 
     if (collider.getColliderType() != ColliderType::capsuleCollider)
@@ -279,22 +287,31 @@ namespace {
     return { capsule.getRadius(), length > 1e-6f ? along / length : glm::vec3(0) };
   }
 
+  // A cylinder within 45 degrees of standing on a cap rests on that face like a box and has no rolling arm.
+  [[nodiscard]] bool isRolling(Collider& collider, const Rolling& rolling, const glm::vec3& normal)
+  {
+    return rolling.radius > 0.0f &&
+           (collider.getColliderType() != ColliderType::cylinderCollider ||
+            std::fabs(glm::dot(rolling.axis, normal)) <= 0.7071f);
+  }
+
   void setUpRolling(Constraint& constraint, const ContactPair& pair)
   {
     auto rolling = rollingOf(*pair.collider);
-    if (rolling.radius <= 0.0f)
+    if (!isRolling(*pair.collider, rolling, constraint.normal))
     {
+      // A standing cylinder falls through to the other collider's roll, if it has one.
       rolling = rollingOf(*pair.other);
-    }
-
-    if (rolling.radius <= 0.0f)
-    {
-      return;
+      if (!isRolling(*pair.other, rolling, constraint.normal))
+      {
+        return;
+      }
     }
 
     constraint.rollingGrip = rollingResistanceShare * constraint.friction * rolling.radius;
 
-    // Lying along a line the capsule's contacts already hold it against pitching, so only its own axis is free.
+    // Lying along a line, a capsule's or cylinder's contacts already hold it against pitching, so only its own axis
+    // is free.
     if (constraint.pointCount == 2)
     {
       const auto inPlane = rolling.axis - glm::dot(rolling.axis, constraint.normal) * constraint.normal;
