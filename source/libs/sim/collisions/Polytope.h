@@ -71,6 +71,9 @@ private:
 
   [[nodiscard]] std::vector<collisions::ManifoldPoint> hullContactPoints() const;
 
+  // The manifold of a capsule or cylinder against another, from both touching features held inside both footprints.
+  [[nodiscard]] std::vector<collisions::ManifoldPoint> pooledRoundPoints() const;
+
   // The manifold of whichever shapes the pair holds, never empty.
   [[nodiscard]] std::vector<collisions::ManifoldPoint> shapeContactPoints() const;
 
