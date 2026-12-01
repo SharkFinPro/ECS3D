@@ -92,8 +92,9 @@ namespace wiretest {
     return canonical(scene.objectManager->serialize());
   }
 
-  // A parent with a box collider, model renderer and script, a child with a sphere collider, and a
-  // grandchild with a capsule collider and a great-grandchild with a cylinder collider: several strings, nested objects and component kinds in one payload.
+  // A parent with a box collider, model renderer and script, a child with a sphere collider, a grandchild with
+  // a capsule collider and a great-grandchild with a cylinder collider: several strings, nested objects and
+  // component kinds in one payload.
   inline std::shared_ptr<Object> buildTree(const Scene& scene)
   {
     const auto parent = addObject(scene, "Spawned Parent", { 1.0f, 2.0f, 3.0f });

@@ -7,14 +7,12 @@
 #include "PhysicsTestHelpers.h"
 #include "TestPrinters.h"
 #include "TestScene.h"
-#include "WireTypes.h"
 #include "objects/Object.h"
 #include "objects/ObjectManager.h"
 #include "objects/components/Transform.h"
 #include "objects/components/collisions/CylinderCollider.h"
 
 #include <Protocol.h>
-#include <glm/common.hpp>
 #include <glm/geometric.hpp>
 #include <glm/vec3.hpp>
 #include <nlohmann/json.hpp>
@@ -87,7 +85,7 @@ namespace {
     cylinder->setRadius(0.75f);
     cylinder->setHeight(3.5f);
     cylinder->setRenderCollider(true);
-    cylinder->setIsTrigger(true);
+    cylinder->setIsTrigger(false);
     cylinder->setLayer(5);
     cylinder->setMask(0xF0F0u);
 
@@ -150,6 +148,8 @@ TEST(CylinderCollider, ItsJsonSaysCylinderAndRoundTrips)
   loaded.loadFromJSON(saved);
 
   expectSameShape(loaded, *source);
+  EXPECT_TRUE(loaded.getRenderCollider());
+  EXPECT_FALSE(loaded.isTrigger());
 
   // Positive control: the default cylinder really differs from the one that was saved.
   CylinderCollider untouched;
@@ -160,11 +160,18 @@ TEST(CylinderCollider, ItsJsonSaysCylinderAndRoundTrips)
 TEST(CylinderCollider, ItRoundTripsThroughTheWire)
 {
   const auto source = customized();
+  const auto message = packed(*source);
+
+  const auto bytes = message.bytes();
+  ASSERT_GE(bytes.size(), sizeof(ComponentType));
+  EXPECT_EQ(static_cast<uint8_t>(bytes[0]), static_cast<uint8_t>(ComponentType::SubComponentType_cylinderCollider));
 
   CylinderCollider loaded;
-  unpackInto(loaded, packed(*source));
+  unpackInto(loaded, message);
 
   expectSameShape(loaded, *source);
+  EXPECT_TRUE(loaded.getRenderCollider());
+  EXPECT_FALSE(loaded.isTrigger());
 
   CylinderCollider untouched;
   EXPECT_NE(untouched.getLocalRadius(), source->getLocalRadius());
@@ -241,7 +248,8 @@ TEST(CylinderCollider, AnObjectHoldingOneSavesAndLoadsItBack)
   ASSERT_EQ(target.objectManager->getAllObjects().size(), 1u);
 
   const auto loaded = target.objectManager->getAllObjects().front();
-  const auto cylinder = std::dynamic_pointer_cast<CylinderCollider>(loaded->getComponent<Collider>(ComponentType::collider));
+  const auto cylinder =
+    std::dynamic_pointer_cast<CylinderCollider>(loaded->getComponent<Collider>(ComponentType::collider));
   ASSERT_NE(cylinder, nullptr);
   EXPECT_EQ(cylinder->getLocalRadius(), 0.75f);
   EXPECT_EQ(cylinder->getLocalHeight(), 3.5f);
@@ -500,17 +508,22 @@ TEST(CylinderCollider, RadiusAndHeightClampAtZeroAndIgnoreNonFiniteInput)
 
 TEST(CylinderCollider, StartingAndStoppingRevertTheCachedSupportToTheAuthoredValues)
 {
+  // Started and stopped on the component alone, so the transform's update id does not move and only the
+  // collider's own overrides can refresh the cache.
   const auto [object, cylinder] = makeCylinder();
-  object->start();
+  cylinder->start();
 
   cylinder->setHeight(6.0f);
   EXPECT_NEAR(cylinder->getWorldSupport().halfHeight, 3.0f, tolerance);
+  EXPECT_NEAR(cylinder->getBoundingBox().maxY, 3.0f, tolerance);
 
-  object->stop();
+  cylinder->stop();
   EXPECT_NEAR(cylinder->getWorldSupport().halfHeight, 0.5f, tolerance);
+  EXPECT_NEAR(cylinder->getBoundingBox().maxY, 0.5f, tolerance);
 
-  object->start();
+  cylinder->start();
   EXPECT_NEAR(cylinder->getWorldSupport().halfHeight, 0.5f, tolerance);
+  EXPECT_NEAR(cylinder->getBoundingBox().maxY, 0.5f, tolerance);
 }
 
 namespace {
@@ -549,7 +562,7 @@ namespace {
   }
 }
 
-TEST(CylinderCollider, TakesPartInNoCollisionPairUntilItHasAContactGenerator)
+TEST(CylinderCollider, TakesPartInNoCollisionPair)
 {
   // The cylinder falls straight through the floor without a crash.
   EXPECT_LT(heightAfterDrop(true), -2.0f);
