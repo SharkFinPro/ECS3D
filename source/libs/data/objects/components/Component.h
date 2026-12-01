@@ -76,7 +76,8 @@ const std::unordered_map<ComponentType, ComponentType> subComponentTypeToParent 
 
 // Maps a packed ComponentType (the discriminator each component writes first in pack()) back to its
 // ComponentRegistry factory key, so unpack() can reconstruct components from scratch. Colliders pack
-// their subtype, which is keyed by "Box"/"Sphere"/"Capsule"/"Cylinder"/"ConvexMesh"/"Terrain" (matching Object::loadFromJSON's registry lookup).
+// their subtype, which is keyed by "Box"/"Sphere"/"Capsule"/"Cylinder"/"ConvexMesh"/"Terrain" (matching
+// Object::loadFromJSON's registry lookup).
 const std::unordered_map<ComponentType, std::string> componentTypeToRegistryKey {
   {ComponentType::transform, "Transform"},
   {ComponentType::modelRenderer, "ModelRenderer"},
