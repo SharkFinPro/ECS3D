@@ -248,6 +248,9 @@ the thresholds stop. On the Terrain Basin benchmark (`BasinBenchmarkTest`) about
 
 ### Narrow phase
 
+A `CylinderCollider` has a support function but no contact generation, so `CollisionSystem::isInert` keeps it out
+of every pair; the other shape switches in sim give it no inertia, support faces or scene query hits.
+
 `NarrowPhase.h`'s `findContact`, `intersects` and `approaches` are the entry points. GJK and EPA query each
 collider through a `SupportShape` refreshed once per call, and `findContact` starts EPA from the sweep's witness
 simplex while neither collider's world update id or geometry revision has moved since. A pair of spheres and

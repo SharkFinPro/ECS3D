@@ -25,6 +25,7 @@ enum class ColliderType {
   boxCollider,
   sphereCollider,
   capsuleCollider,
+  cylinderCollider,
   convexMeshCollider,
   terrainCollider
 };

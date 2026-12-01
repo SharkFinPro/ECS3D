@@ -18,6 +18,7 @@
 #include "objects/components/Transform.h"
 #include "objects/components/collisions/BoxCollider.h"
 #include "objects/components/collisions/CapsuleCollider.h"
+#include "objects/components/collisions/CylinderCollider.h"
 #include "objects/components/collisions/ConvexMeshCollider.h"
 #include "objects/components/collisions/SphereCollider.h"
 
@@ -260,6 +261,27 @@ TEST(NonFiniteValues, CapsuleColliderSettersIgnoreThem)
     [&] { return collider.getLocalPosition(); });
 
   expectVec3SetterIgnoresNonFinite("CapsuleCollider rotation",
+    [&](const glm::vec3& value) { collider.setRotation(value); },
+    [&] { return collider.getLocalRotation(); });
+}
+
+TEST(NonFiniteValues, CylinderColliderSettersIgnoreThem)
+{
+  CylinderCollider collider;
+
+  expectFloatSetterIgnoresNonFinite("CylinderCollider radius", 2.5f,
+    [&](const float value) { collider.setRadius(value); },
+    [&] { return collider.getLocalRadius(); });
+
+  expectFloatSetterIgnoresNonFinite("CylinderCollider height", 4.5f,
+    [&](const float value) { collider.setHeight(value); },
+    [&] { return collider.getLocalHeight(); });
+
+  expectVec3SetterIgnoresNonFinite("CylinderCollider position",
+    [&](const glm::vec3& value) { collider.setPosition(value); },
+    [&] { return collider.getLocalPosition(); });
+
+  expectVec3SetterIgnoresNonFinite("CylinderCollider rotation",
     [&](const glm::vec3& value) { collider.setRotation(value); },
     [&] { return collider.getLocalRotation(); });
 }

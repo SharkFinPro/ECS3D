@@ -4,6 +4,7 @@
 #include <objects/components/collisions/BoxCollider.h>
 #include <objects/components/collisions/CapsuleCollider.h>
 #include <objects/components/collisions/ConvexMeshCollider.h>
+#include <objects/components/collisions/CylinderCollider.h>
 #include <objects/components/collisions/SphereCollider.h>
 #include <glm/geometric.hpp>
 #include <glm/vec3.hpp>
@@ -45,6 +46,8 @@ private:
         return m_sphere.furthestPoint(direction);
       case ColliderType::capsuleCollider:
         return m_capsule.furthestPoint(direction);
+      case ColliderType::cylinderCollider:
+        return m_cylinder.furthestPoint(direction);
       case ColliderType::convexMeshCollider:
         return ConvexMeshCollider::furthestOf(m_hullVertices, direction);
       case ColliderType::terrainCollider:
@@ -59,6 +62,7 @@ private:
   const BoxSupport* m_box = nullptr;
   SphereSupport m_sphere;
   CapsuleSupport m_capsule;
+  CylinderSupport m_cylinder;
   std::span<const glm::vec3> m_hullVertices;
 };
 

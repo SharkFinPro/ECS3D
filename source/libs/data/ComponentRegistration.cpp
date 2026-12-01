@@ -6,6 +6,7 @@
 #include "objects/components/LightRenderer.h"
 #include "objects/components/collisions/BoxCollider.h"
 #include "objects/components/collisions/CapsuleCollider.h"
+#include "objects/components/collisions/CylinderCollider.h"
 #include "objects/components/collisions/ConvexMeshCollider.h"
 #include "objects/components/collisions/SphereCollider.h"
 #include "objects/components/collisions/Terrain.h"
@@ -26,10 +27,11 @@ void registerDataComponents(ComponentRegistry& componentRegistry)
   componentRegistry.registerComponent("LightRenderer", [] { return std::make_shared<LightRenderer>(); });
 
   // Colliders serialize as type "Collider" + a subType; they are keyed here by that subType
-  // ("Box"/"Sphere"/"Capsule"/"ConvexMesh"/"Terrain"), which Object::loadFromJSON looks up.
+  // ("Box"/"Sphere"/"Capsule"/"Cylinder"/"ConvexMesh"/"Terrain"), which Object::loadFromJSON looks up.
   componentRegistry.registerComponent("Box", [] { return std::make_shared<BoxCollider>(); });
   componentRegistry.registerComponent("Sphere", [] { return std::make_shared<SphereCollider>(); });
   componentRegistry.registerComponent("Capsule", [] { return std::make_shared<CapsuleCollider>(); });
+  componentRegistry.registerComponent("Cylinder", [] { return std::make_shared<CylinderCollider>(); });
   componentRegistry.registerComponent("ConvexMesh", [] { return std::make_shared<ConvexMeshCollider>(); });
   componentRegistry.registerComponent("Terrain", [] { return std::make_shared<Terrain>(); });
 

@@ -7,6 +7,7 @@
 
 class BoxCollider;
 class CapsuleCollider;
+class CylinderCollider;
 class ComponentRegistry;
 class Object;
 class ObjectManager;
@@ -62,6 +63,10 @@ namespace fixtures {
   // height is the total height including both caps.
   std::shared_ptr<CapsuleCollider> addCapsuleCollider(const std::shared_ptr<Object>& object, float radius,
                                                       float height);
+
+  // height is the full height from cap to cap.
+  std::shared_ptr<CylinderCollider> addCylinderCollider(const std::shared_ptr<Object>& object, float radius,
+                                                        float height);
 
   // Whether an object has one of these decides whether the collision sweep looks at it at all: an edge
   // with no rigid body on either end is never tested.

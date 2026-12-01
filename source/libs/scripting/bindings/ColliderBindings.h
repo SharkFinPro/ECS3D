@@ -10,9 +10,9 @@
 // current ObjectManager via BindingContext.
 //
 // getShape returns a small integer shared with the managed ColliderShape enum: 0 = none (no collider, or
-// an unresolved uuid), 1 = box, 2 = sphere, 3 = capsule, 4 = convex mesh, 5 = terrain. The common get* accessors (isTrigger/layer/mask) return a
-// neutral default when the object has no collider - the same convention as
-// ModelRendererBindings::getShouldRender.
+// an unresolved uuid), 1 = box, 2 = sphere, 3 = capsule, 4 = convex mesh, 5 = terrain, 6 = cylinder. The
+// common get* accessors (isTrigger/layer/mask) return a neutral default when the object has no collider - the
+// same convention as ModelRendererBindings::getShouldRender.
 //
 // The box-only, sphere-only, capsule-only and convex-mesh-only accessors fail safely when the collider is the other shape (or missing):
 // a getter returns false and leaves its out params untouched, a setter returns false and changes nothing.

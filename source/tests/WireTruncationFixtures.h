@@ -17,6 +17,7 @@
 #include "objects/components/Transform.h"
 #include "objects/components/collisions/BoxCollider.h"
 #include "objects/components/collisions/CapsuleCollider.h"
+#include "objects/components/collisions/CylinderCollider.h"
 #include "objects/components/collisions/ConvexHull.h"
 #include "objects/components/collisions/ConvexMeshCollider.h"
 #include "objects/components/collisions/SphereCollider.h"
@@ -91,8 +92,9 @@ namespace wiretest {
     return canonical(scene.objectManager->serialize());
   }
 
-  // A parent with a box collider, model renderer and script, a child with a sphere collider, and a
-  // grandchild with a capsule collider: several strings, nested objects and component kinds in one payload.
+  // A parent with a box collider, model renderer and script, a child with a sphere collider, a grandchild with
+  // a capsule collider and a great-grandchild with a cylinder collider: several strings, nested objects and
+  // component kinds in one payload.
   inline std::shared_ptr<Object> buildTree(const Scene& scene)
   {
     const auto parent = addObject(scene, "Spawned Parent", { 1.0f, 2.0f, 3.0f });
@@ -109,7 +111,9 @@ namespace wiretest {
 
     const auto child = addChildObject(scene, "Child A", parent);
     fixtures::addSphereCollider(child, 2.5f);
-    fixtures::addCapsuleCollider(addChildObject(scene, "Grandchild", child), 0.75f, 3.0f);
+    const auto grandchild = addChildObject(scene, "Grandchild", child);
+    fixtures::addCapsuleCollider(grandchild, 0.75f, 3.0f);
+    fixtures::addCylinderCollider(addChildObject(scene, "Great Grandchild", grandchild), 0.6f, 2.5f);
 
     return parent;
   }
