@@ -670,7 +670,7 @@ void Object::loadFromJSON(const nlohmann::json& objectData)
   {
     const auto componentType = componentData.at("type").get<std::string>();
 
-    // A Collider serializes as type "Collider" with a "subType" (Box/Sphere/Capsule); colliders are
+    // A Collider serializes as type "Collider" with a "subType" (Box/Sphere/Capsule/Cylinder); colliders are
     // registered under that subType, so resolve the registry key accordingly.
     const auto registryKey = componentType == "Collider"
       ? componentData.at("subType").get<std::string>()

@@ -234,6 +234,7 @@ void collisions::warmContactCaches(Collider& collider)
     }
     case ColliderType::sphereCollider:
     case ColliderType::capsuleCollider:
+    case ColliderType::cylinderCollider:
     case ColliderType::terrainCollider:
       break;
   }

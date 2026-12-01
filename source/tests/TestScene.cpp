@@ -10,6 +10,7 @@
 #include "objects/components/Transform.h"
 #include "objects/components/collisions/BoxCollider.h"
 #include "objects/components/collisions/CapsuleCollider.h"
+#include "objects/components/collisions/CylinderCollider.h"
 #include "objects/components/collisions/SphereCollider.h"
 
 #include <stdexcept>
@@ -95,6 +96,17 @@ namespace fixtures {
                                                       const float height)
   {
     auto collider = std::make_shared<CapsuleCollider>();
+    object->addComponent(collider);
+    collider->setRadius(radius);
+    collider->setHeight(height);
+
+    return collider;
+  }
+
+  std::shared_ptr<CylinderCollider> addCylinderCollider(const std::shared_ptr<Object>& object, const float radius,
+                                                        const float height)
+  {
+    auto collider = std::make_shared<CylinderCollider>();
     object->addComponent(collider);
     collider->setRadius(radius);
     collider->setHeight(height);

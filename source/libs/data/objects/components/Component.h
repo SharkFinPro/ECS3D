@@ -41,6 +41,7 @@ enum class ComponentType : uint8_t {
   SubComponentType_convexMeshCollider,
   SubComponentType_terrain,
   hingeJoint,
+  SubComponentType_cylinderCollider,
   // Sentinel: total enumerator count, for compile-time completeness checks (see scripting's
   // BindingCoverage.h). Never a real component - new types are appended just above it (the packed
   // value is the wire discriminator, so order among real types still matters).
@@ -60,7 +61,8 @@ const std::unordered_map<ComponentType, std::string> componentTypeToString {
   {ComponentType::script, "Script"},
   {ComponentType::playerController, "Player Controller"},
   {ComponentType::camera, "Camera"},
-  {ComponentType::hingeJoint, "Hinge Joint"}
+  {ComponentType::hingeJoint, "Hinge Joint"},
+  {ComponentType::SubComponentType_cylinderCollider, "Cylinder Collider"}
 };
 
 const std::unordered_map<ComponentType, ComponentType> subComponentTypeToParent {
@@ -68,12 +70,13 @@ const std::unordered_map<ComponentType, ComponentType> subComponentTypeToParent 
   {ComponentType::SubComponentType_sphereCollider, ComponentType::collider},
   {ComponentType::SubComponentType_capsuleCollider, ComponentType::collider},
   {ComponentType::SubComponentType_convexMeshCollider, ComponentType::collider},
-  {ComponentType::SubComponentType_terrain, ComponentType::collider}
+  {ComponentType::SubComponentType_terrain, ComponentType::collider},
+  {ComponentType::SubComponentType_cylinderCollider, ComponentType::collider}
 };
 
 // Maps a packed ComponentType (the discriminator each component writes first in pack()) back to its
 // ComponentRegistry factory key, so unpack() can reconstruct components from scratch. Colliders pack
-// their subtype, which is keyed by "Box"/"Sphere"/"Capsule"/"ConvexMesh"/"Terrain" (matching Object::loadFromJSON's registry lookup).
+// their subtype, which is keyed by "Box"/"Sphere"/"Capsule"/"Cylinder"/"ConvexMesh"/"Terrain" (matching Object::loadFromJSON's registry lookup).
 const std::unordered_map<ComponentType, std::string> componentTypeToRegistryKey {
   {ComponentType::transform, "Transform"},
   {ComponentType::modelRenderer, "ModelRenderer"},
@@ -87,7 +90,8 @@ const std::unordered_map<ComponentType, std::string> componentTypeToRegistryKey 
   {ComponentType::script, "Script"},
   {ComponentType::playerController, "PlayerController"},
   {ComponentType::camera, "Camera"},
-  {ComponentType::hingeJoint, "HingeJoint"}
+  {ComponentType::hingeJoint, "HingeJoint"},
+  {ComponentType::SubComponentType_cylinderCollider, "Cylinder"}
 };
 
 class ComponentVariableBase {

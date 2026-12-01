@@ -84,6 +84,15 @@ TEST_F(ColliderBindingsTest, GetShapeNamesEachColliderAndNoneOtherwise)
   EXPECT_EQ(m_bindings.getShape(uuids::to_string(objectManagerFixtures::unknownUUID()).c_str()), 0);
 }
 
+TEST_F(ColliderBindingsTest, GetShapeNamesACylinder)
+{
+  const auto cylinderObject = fixtures::addObject(m_scene, "Cylinder");
+  fixtures::addCylinderCollider(cylinderObject, 0.5f, 1.0f);
+
+  EXPECT_EQ(m_bindings.getShape(uuidOf(cylinderObject).c_str()), 6);
+  EXPECT_EQ(m_bindings.getShape(uuidOf(m_capsuleObject).c_str()), 3);
+}
+
 TEST_F(ColliderBindingsTest, GetShapeNamesATerrain)
 {
   const auto terrainObject = fixtures::addObject(m_scene, "Terrain");

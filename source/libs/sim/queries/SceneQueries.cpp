@@ -392,6 +392,8 @@ namespace {
         return hull && hullQueries::rayHull(origin, dir, hull->getWorldVertices(), hull->getHull().indices,
                                             maxDistance, t, normal);
       }
+      case ColliderType::cylinderCollider:
+        return false;
       case ColliderType::terrainCollider:
       {
         const auto terrain = std::dynamic_pointer_cast<Terrain>(collider);
@@ -437,6 +439,8 @@ namespace {
         return hull && hullQueries::sphereOverlapsHull(center, radius, hull->getWorldVertices(),
                                                        hull->getHull().indices);
       }
+      case ColliderType::cylinderCollider:
+        return false;
       case ColliderType::terrainCollider:
       {
         const auto terrain = std::dynamic_pointer_cast<Terrain>(collider);

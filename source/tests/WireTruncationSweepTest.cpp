@@ -130,7 +130,7 @@ TEST(WireTruncationSweep, EveryPrefixOfAnObjectSpawnedIsRefusedAndLeavesTheScene
   });
 
   replication::applyObjectSpawned(*target.objectManager, message);
-  EXPECT_EQ(target.objectManager->getAllObjects().size(), objectCount + 3);
+  EXPECT_EQ(target.objectManager->getAllObjects().size(), objectCount + 4);
   EXPECT_NE(stateOf(target), before);
 }
 
@@ -146,7 +146,7 @@ TEST(WireTruncationSweep, ARefusedObjectSpawnedLeavesNoUuidBehindInTheScene)
     EXPECT_ANY_THROW(replication::applyObjectSpawned(*target.objectManager, prefix));
   });
 
-  ASSERT_EQ(spawned.size(), 3u);
+  ASSERT_EQ(spawned.size(), 4u);
   for (const auto& object : spawned)
   {
     EXPECT_EQ(target.objectManager->getObjectByUUID(object->getUUID()), nullptr);

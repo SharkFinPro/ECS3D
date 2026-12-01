@@ -20,6 +20,9 @@ SupportShape::SupportShape(Collider& collider, const glm::vec3& sweep)
     case ColliderType::capsuleCollider:
       m_capsule = static_cast<CapsuleCollider&>(collider).getWorldSupport();
       break;
+    case ColliderType::cylinderCollider:
+      m_cylinder = static_cast<CylinderCollider&>(collider).getWorldSupport();
+      break;
     case ColliderType::convexMeshCollider:
       m_hullVertices = static_cast<ConvexMeshCollider&>(collider).getWorldVertices();
       break;

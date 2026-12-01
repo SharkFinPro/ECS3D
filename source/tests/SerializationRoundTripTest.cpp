@@ -16,6 +16,7 @@
 #include "objects/components/Transform.h"
 #include "objects/components/collisions/BoxCollider.h"
 #include "objects/components/collisions/CapsuleCollider.h"
+#include "objects/components/collisions/CylinderCollider.h"
 #include "objects/components/collisions/ConvexHull.h"
 #include "objects/components/collisions/ConvexMeshCollider.h"
 #include "objects/components/collisions/SphereCollider.h"
@@ -236,6 +237,15 @@ namespace {
     capsuleCollider->setRotation({ 0.0f, 0.0f, 90.0f });
     capsuleCollider->setRenderCollider(true);
     pill->addComponent(capsuleCollider);
+
+    const auto drum = addObject(scene, "Drum");
+
+    const auto cylinderCollider = std::make_shared<CylinderCollider>();
+    cylinderCollider->setRadius(0.75f);
+    cylinderCollider->setHeight(3.5f);
+    cylinderCollider->setRotation({ 0.0f, 0.0f, 90.0f });
+    cylinderCollider->setRenderCollider(true);
+    drum->addComponent(cylinderCollider);
   }
 
   void addLamp(const std::shared_ptr<SceneAsset>& scene)

@@ -258,6 +258,16 @@ public class ColliderWrapperTests : IDisposable
   }
 
   [Fact]
+  public void Collider_ShapeReportsCylinder()
+  {
+    var collider = new Collider(Id);
+    FakeNatives.Set("Collider.getShape", (int)ColliderShape.Cylinder);
+
+    Assert.Equal(ColliderShape.Cylinder, collider.getShape());
+    Assert.Equal(6, (int)ColliderShape.Cylinder);
+  }
+
+  [Fact]
   public void Collider_ShapeReportsTerrain()
   {
     var collider = new Collider(Id);
