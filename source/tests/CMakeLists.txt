@@ -58,6 +58,8 @@ add_executable(${PROJECT_NAME}
   CapsuleRollingTest.cpp
   CapsuleSceneQueryTest.cpp
   CylinderColliderTest.cpp
+  CylinderNarrowPhaseTest.cpp
+  CylinderPhysicsTest.cpp
   ComponentLookupTest.cpp
   CameraRangeTest.cpp
   CameraSelectionTest.cpp

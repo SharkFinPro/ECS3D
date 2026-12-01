@@ -9,6 +9,7 @@
 #include "objects/components/collisions/BoxCollider.h"
 #include "objects/components/collisions/CapsuleCollider.h"
 #include "objects/components/collisions/ConvexMeshCollider.h"
+#include "objects/components/collisions/CylinderCollider.h"
 #include "objects/components/collisions/SphereCollider.h"
 #include "objects/components/collisions/Terrain.h"
 #include "terrain/TerrainChunk.h"
@@ -1057,4 +1058,20 @@ TEST(TerrainContact, ProbeTerrainAnswersAsIntersectsAndFindTerrainContactsDo)
   EXPECT_GT(tally.touching, 20);
   EXPECT_GT(tally.approaching, 10);
   EXPECT_GT(tally.apart, 10);
+}
+
+TEST(TerrainContact, ACylinderSunkIntoGroundMakesNoContactWhileASphereThereDoes)
+{
+  World world(flatGround());
+
+  const auto sphere = world.sphereAt({ centerX, 0.8f, centerZ }, 1.0f);
+  ASSERT_EQ(contactsOf(world, *sphere).size(), 1u);
+  EXPECT_TRUE(collisions::intersectsTerrain(*sphere, *world.terrain));
+
+  const auto cylinder = fixtures::addCylinderCollider(
+    fixtures::addObject(world.scene, "Cylinder", world.worldOf({ centerX, 0.4f, centerZ })), 0.5f, 1.0f);
+
+  EXPECT_TRUE(contactsOf(world, *cylinder).empty());
+  EXPECT_TRUE(contactsOf(world, *cylinder, { 0, -0.5f, 0 }).empty());
+  EXPECT_FALSE(collisions::intersectsTerrain(*cylinder, *world.terrain));
 }

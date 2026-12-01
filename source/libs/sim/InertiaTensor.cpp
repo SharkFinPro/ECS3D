@@ -7,6 +7,7 @@
 #include <objects/components/collisions/CapsuleCollider.h>
 #include <objects/components/collisions/Collider.h>
 #include <objects/components/collisions/ConvexMeshCollider.h>
+#include <objects/components/collisions/CylinderCollider.h>
 #include <objects/components/collisions/SphereCollider.h>
 #include <glm/glm.hpp>
 #include <glm/gtc/constants.hpp>
@@ -64,6 +65,13 @@ namespace {
     const auto segment = collider.getSegment();
 
     return inertia::capsule(segment.start, segment.end, collider.getRadius());
+  }
+
+  inertia::Distribution cylinderOf(CylinderCollider& collider)
+  {
+    const auto& support = collider.getWorldSupport();
+
+    return inertia::cylinder(support.center, support.axis, support.halfHeight, support.radius);
   }
 
   // The hull's own distribution is integrated once. An affine placement carries mass the way it carries points:
@@ -166,6 +174,22 @@ namespace inertia {
     return { volume, center, glm::mat3(across) + (along - across) * glm::outerProduct(axis, axis) };
   }
 
+  Distribution cylinder(const glm::vec3& center, const glm::vec3& axis, const float halfHeight, const float radius)
+  {
+    const float r = std::abs(radius);
+    const float h = std::abs(halfHeight);
+    const float volume = glm::pi<float>() * r * r * 2.0f * h;
+    if (!(volume > minVolume) || !std::isfinite(volume))
+    {
+      return {};
+    }
+
+    const float across = r * r / 4.0f;
+    const float along = h * h / 3.0f;
+
+    return { volume, center, glm::mat3(across) + (along - across) * glm::outerProduct(axis, axis) };
+  }
+
   Distribution hull(const std::span<const glm::vec3> vertices, const std::span<const uint32_t> indices)
   {
     if (vertices.empty() || indices.size() < 3)
@@ -213,6 +237,7 @@ namespace inertia {
       case ColliderType::convexMeshCollider:
         return hullOf(static_cast<ConvexMeshCollider&>(collider));
       case ColliderType::cylinderCollider:
+        return cylinderOf(static_cast<CylinderCollider&>(collider));
       case ColliderType::terrainCollider:
         break;
     }

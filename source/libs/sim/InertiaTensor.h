@@ -30,6 +30,9 @@ namespace inertia {
   // The core segment swept by a sphere, so the caps are hemispheres on its ends.
   [[nodiscard]] Distribution capsule(const glm::vec3& start, const glm::vec3& end, float radius);
 
+  // A solid cylinder about the unit axis, with the half height along it.
+  [[nodiscard]] Distribution cylinder(const glm::vec3& center, const glm::vec3& axis, float halfHeight, float radius);
+
   // A closed triangle mesh in either winding. Zero volume for an empty or flat one.
   [[nodiscard]] Distribution hull(std::span<const glm::vec3> vertices, std::span<const uint32_t> indices);
 

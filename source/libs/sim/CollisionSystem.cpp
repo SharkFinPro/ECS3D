@@ -36,15 +36,9 @@ namespace {
   }
 
   // A terrain with collision off or no volume to collide with takes part in no pair, so it never becomes a
-  // broad-phase edge: no bounds, sort, scan or event. A cylinder has no contact generation, so it takes part
-  // in no pair either.
+  // broad-phase edge: no bounds, sort, scan or event.
   bool isInert(const Collider& collider)
   {
-    if (collider.getColliderType() == ColliderType::cylinderCollider)
-    {
-      return true;
-    }
-
     if (!isTerrain(collider))
     {
       return false;
