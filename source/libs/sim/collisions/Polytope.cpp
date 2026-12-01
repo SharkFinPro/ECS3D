@@ -192,26 +192,27 @@ std::vector<collisions::ManifoldPoint> cylinderContactPoints(CylinderCollider& c
   const std::array<glm::vec3, 2> rim = { support.center + support.halfHeight * axis + support.radius * radial,
                                          support.center - support.halfHeight * axis + support.radius * radial };
 
-  float extreme = std::numeric_limits<float>::lowest();
-  for (const auto& candidate : samples)
-  {
-    extreme = std::max(extreme, glm::dot(candidate, towardOther));
-  }
-  for (const auto& candidate : rim)
-  {
-    extreme = std::max(extreme, glm::dot(candidate, towardOther));
-  }
+  const float capExtreme = std::max(glm::dot(samples[0], towardOther), std::max(glm::dot(samples[1], towardOther),
+                                    std::max(glm::dot(samples[2], towardOther), glm::dot(samples[3], towardOther))));
+  const float capRimReach = glm::dot(facingCap + support.radius * radial, towardOther);
 
-  const float epsilon = std::max(1e-3f * std::max(support.radius, 1.0f) +
-                                   0.02f * std::max(2.0f * support.halfHeight, 2.0f * support.radius), margin);
+  // Tolerances scale with the dimension each decides on: a cap is flush by its own diameter, and a side line by its
+  // length, so neither depends on how tall or wide the other dimension is.
+  const float base = 1e-3f * std::max(support.radius, 1.0f);
+  const float capFlush = base + 0.02f * 2.0f * support.radius;
+  const float sideFlush = base + 0.02f * 2.0f * support.halfHeight;
+
+  const bool standing = capRimReach - std::min({ glm::dot(samples[0], towardOther), glm::dot(samples[1], towardOther),
+                                                 glm::dot(samples[2], towardOther),
+                                                 glm::dot(samples[3], towardOther) }) <= capFlush;
 
   std::vector<collisions::ManifoldPoint> points;
   points.reserve(samples.size() + rim.size());
 
-  const auto addIfFlush = [&](const glm::vec3& candidate)
+  const auto add = [&](const glm::vec3& candidate, const float extreme, const float flush)
   {
     const float reach = glm::dot(candidate, towardOther);
-    if (reach < extreme - epsilon)
+    if (reach < extreme - flush)
     {
       return;
     }
@@ -227,28 +228,28 @@ std::vector<collisions::ManifoldPoint> cylinderContactPoints(CylinderCollider& c
     }
   };
 
-  const bool standing = std::ranges::all_of(samples, [&](const glm::vec3& sample)
-  {
-    return glm::dot(sample, towardOther) >= extreme - epsilon;
-  });
-
   if (standing)
   {
     for (const auto& sample : samples)
     {
-      addIfFlush(sample);
+      add(sample, capExtreme, capFlush);
     }
   }
   else
   {
+    float extreme = std::max(capRimReach, std::max(glm::dot(rim[0], towardOther), glm::dot(rim[1], towardOther)));
+    extreme = std::max(extreme, capExtreme);
+
+    // The margin takes in a rim point that has not arrived yet; the cap samples are not widened by it, so a thin
+    // rod lying flat does not pick up its end's samples.
     for (const auto& candidate : rim)
     {
-      addIfFlush(candidate);
+      add(candidate, extreme, std::max(sideFlush, margin));
     }
 
     for (const auto& sample : samples)
     {
-      addIfFlush(sample);
+      add(sample, extreme, capFlush);
     }
 
     std::ranges::stable_sort(points, [](const collisions::ManifoldPoint& a, const collisions::ManifoldPoint& b)
@@ -541,7 +542,9 @@ namespace {
 
 std::vector<collisions::ManifoldPoint> Polytope::shapeContactPoints() const
 {
-  if (isHullPair())
+  // A capsule or cylinder against a hull, or against another of the two, clips both shapes' touching features, so
+  // the points stay within the other shape. Against a box its feature points are clamped to the footprint instead.
+  if (isHullPair() || (::hasRoundFeature(*m_collider) && ::hasRoundFeature(*m_otherCollider)))
   {
     return hullContactPoints();
   }

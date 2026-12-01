@@ -163,6 +163,20 @@ TEST(CylinderPhysics, TwoCylindersStackedCapOnCapStayStanding)
   EXPECT_TRUE(isStill(upper));
 }
 
+TEST(CylinderPhysics, ACylinderStackedPastTheEdgeOfTheOneBelowTipsOffInsteadOfHovering)
+{
+  const auto scene = makeScene();
+  addGround(scene);
+  const auto lower = addCylinderBody(scene, { 0, 1.5f, 0 });
+  // Its center is past the lower cap's rim (0.5), so nothing under it holds it level.
+  const auto upper = addCylinderBody(scene, { 0.8f, 2.52f, 0 });
+  CollisionSystem collisions;
+
+  run(scene, collisions, 300);
+
+  EXPECT_LT(transformOf(upper.object)->getPosition().y, 2.3f);
+}
+
 TEST(CylinderInertia, AnUprightCylinderHasTheTextbookMomentsAboutAndAcrossItsAxis)
 {
   constexpr float radius = 0.5f;

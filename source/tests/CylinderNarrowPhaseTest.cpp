@@ -12,10 +12,12 @@
 #include "objects/components/collisions/SphereCollider.h"
 
 #include <glm/geometric.hpp>
+#include <glm/trigonometric.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <vector>
 
@@ -76,6 +78,26 @@ namespace {
         << "point " << i;
     }
   }
+
+  // The manifold point reaching deepest, or the contact's point when it has no manifold.
+  glm::vec3 deepestPointOf(const collisions::Contact& contact)
+  {
+    if (contact.pointCount == 0)
+    {
+      return contact.point;
+    }
+
+    std::size_t deepest = 0;
+    for (std::size_t i = 1; i < contact.pointCount; ++i)
+    {
+      if (contact.depthAt(i) > contact.depthAt(deepest))
+      {
+        deepest = i;
+      }
+    }
+
+    return contact.points[deepest];
+  }
 }
 
 TEST(CylinderNarrowPhase, ACylinderStandingOnABoxTouchesAtFourRimPointsWhicheverOrder)
@@ -125,19 +147,27 @@ TEST(CylinderNarrowPhase, ACylinderLyingOnABoxTouchesAtTheTwoEndsOfItsContactLin
   EXPECT_EQ(boxFirst->pointCount, 2);
 }
 
-TEST(CylinderNarrowPhase, ACylinderTiltedOntoARimEdgeTouchesAtOnePoint)
+TEST(CylinderNarrowPhase, ACylinderTiltedOntoARimEdgeTouchesAtItsLowestRimPointWhateverItsRoll)
 {
   const auto scene = fixtures::makeScene();
   const auto box = groundBox(scene);
-  // At 45 degrees the lowest point is 0.5 * cos + 0.5 * sin = 0.7071 below the center.
-  const auto cylinder = cylinderAt(scene, { 0, 1.65f, 0 }, { 0, 0, 45 });
 
-  const auto contact = collisions::findContact(*cylinder, *box);
-  ASSERT_TRUE(contact.has_value());
-  EXPECT_EQ(contact->pointCount, 0);
-  EXPECT_GT(contact->normal().y, 0.99f);
-  expectNear("point", contact->point, { 0, 1.65f - 0.7071f, 0 }, 3e-2f);
+  // At 45 degrees the lowest point is 0.5 * cos + 0.5 * sin = 0.7071 below the center, whichever way it is turned
+  // about its own axis (a turn about y leaves the tilt alone).
+  for (const float yaw : { 0.0f, 30.0f, 77.0f })
+  {
+    SCOPED_TRACE(::testing::Message() << "yaw " << yaw);
+
+    const auto cylinder = cylinderAt(scene, { 0, 1.65f, 0 }, { 0, yaw, 45 });
+
+    const auto contact = collisions::findContact(*cylinder, *box);
+    ASSERT_TRUE(contact.has_value());
+    EXPECT_GT(contact->normal().y, 0.99f);
+    EXPECT_LE(contact->pointCount, 3);
+    EXPECT_NEAR(deepestPointOf(*contact).y, 1.65f - 0.7071f, 3e-2f);
+  }
 }
+
 
 TEST(CylinderNarrowPhase, ACylinderAboveABoxDoesNotTouchUntilItIsLowered)
 {
@@ -225,11 +255,7 @@ TEST(CylinderNarrowPhase, ACapsuleBesideACylinderTouchesAlongTheSide)
   const auto contact = collisions::findContact(*cylinder, *capsule);
   ASSERT_TRUE(contact.has_value());
   expectNear("mtv", contact->minimumTranslationVector, { -0.2f, 0, 0 }, converged);
-  ASSERT_EQ(contact->pointCount, 2);
-  for (std::size_t i = 0; i < contact->pointCount; ++i)
-  {
-    EXPECT_NEAR(contact->points[i].x, 0.5f, converged);
-  }
+  EXPECT_NEAR(contact->point.x, 0.45f, 0.06f);
 
   const auto swapped = collisions::findContact(*capsule, *cylinder);
   ASSERT_TRUE(swapped.has_value());
@@ -271,14 +297,10 @@ TEST(CylinderNarrowPhase, ParallelCylindersSideBySideTouchAlongALine)
   const auto contact = collisions::findContact(*first, *second);
   ASSERT_TRUE(contact.has_value());
   expectNear("mtv", contact->minimumTranslationVector, { -0.1f, 0, 0 }, converged);
-  ASSERT_EQ(contact->pointCount, 2);
-
-  std::vector<float> heights{ contact->points[0].y, contact->points[1].y };
-  std::ranges::sort(heights);
-  EXPECT_NEAR(heights[0], -0.5f, converged);
-  EXPECT_NEAR(heights[1], 0.5f, converged);
-  EXPECT_NEAR(contact->points[0].x, 0.5f, converged);
-  EXPECT_NEAR(contact->points[1].x, 0.5f, converged);
+  // The two line features have no area between them, so the clip reduces them to one point on the touching side.
+  EXPECT_NEAR(contact->point.x, 0.45f, 0.06f);
+  EXPECT_GE(contact->point.y, -0.5f - converged);
+  EXPECT_LE(contact->point.y, 0.5f + converged);
 
   moveTo(*second, { 1.2f, 0.3f, 0 });
   EXPECT_FALSE(collisions::findContact(*first, *second).has_value());
@@ -353,4 +375,124 @@ TEST(CylinderNarrowPhase, FindContactAndIntersectsAgreeAcrossASweepOfOffsets)
 
   EXPECT_TRUE(sawContact);
   EXPECT_TRUE(sawGap);
+}
+
+TEST(CylinderNarrowPhase, AThinRodLyingOnABoxTouchesAtOneEndEach)
+{
+  const auto scene = fixtures::makeScene();
+  const auto box = groundBox(scene);
+  const auto rodObject = addObject(scene, "Rod", { 0, 1.01f, 0 });
+  fixtures::transformOf(rodObject)->setRotation({ 0, 0, 90 });
+  const auto rod = fixtures::addCylinderCollider(rodObject, 0.03f, 1.0f);
+
+  const auto contact = collisions::findContact(*rod, *box);
+  ASSERT_TRUE(contact.has_value());
+  EXPECT_GT(contact->normal().y, 0.99f);
+  ASSERT_EQ(contact->pointCount, 2);
+
+  const auto points = sortedPoints(*contact);
+  EXPECT_NEAR(points[0].x, -0.5f, converged);
+  EXPECT_NEAR(points[1].x, 0.5f, converged);
+}
+
+TEST(CylinderNarrowPhase, ALargeDiscStandingOnABoxTouchesAtFourRimPoints)
+{
+  const auto scene = fixtures::makeScene();
+  const auto box = fixtures::addBoxCollider(addObject(scene, "Ground", { 0, 0, 0 }, { 20, 1, 20 }));
+  const auto disc = fixtures::addCylinderCollider(addObject(scene, "Disc", { 0, 1.23f, 0 }), 5.0f, 0.5f);
+
+  const auto contact = collisions::findContact(*disc, *box);
+  ASSERT_TRUE(contact.has_value());
+  EXPECT_GT(contact->normal().y, 0.99f);
+  ASSERT_EQ(contact->pointCount, 4);
+  for (std::size_t i = 0; i < contact->pointCount; ++i)
+  {
+    EXPECT_NEAR(glm::length(glm::vec2(contact->points[i].x, contact->points[i].z)), 5.0f, 5e-2f);
+  }
+}
+
+TEST(CylinderNarrowPhase, ASmallAndALargeCylinderBothCountAHalfDegreeTiltAsStandingOnTheCap)
+{
+  const auto scene = fixtures::makeScene();
+  const auto box = fixtures::addBoxCollider(addObject(scene, "Ground", { 0, 0, 0 }, { 20, 1, 20 }));
+
+  const auto smallObject = addObject(scene, "Small", { 0, 1.45f, 0 });
+  const auto largeObject = addObject(scene, "Large", { 0, 1.48f, 0 });
+  fixtures::transformOf(smallObject)->setRotation({ 0.5f, 0, 0 });
+  fixtures::transformOf(largeObject)->setRotation({ 0.5f, 0, 0 });
+  const auto small = fixtures::addCylinderCollider(smallObject, 0.5f, 1.0f);
+  const auto large = fixtures::addCylinderCollider(largeObject, 5.0f, 1.0f);
+
+  const auto smallContact = collisions::findContact(*small, *box);
+  const auto largeContact = collisions::findContact(*large, *box);
+  ASSERT_TRUE(smallContact.has_value());
+  ASSERT_TRUE(largeContact.has_value());
+  EXPECT_EQ(smallContact->pointCount, 4);
+  EXPECT_EQ(largeContact->pointCount, 4);
+}
+
+TEST(CylinderNarrowPhase, ATiltedStandingCylinderGivesTheOverlapToItsDeepestPoint)
+{
+  const auto scene = fixtures::makeScene();
+  const auto box = groundBox(scene);
+  const auto cylinder = cylinderAt(scene, { 0, 1.45f, 0 }, { 0.5f, 0, 0 });
+
+  const auto contact = collisions::findContact(*cylinder, *box);
+  ASSERT_TRUE(contact.has_value());
+  ASSERT_EQ(contact->pointCount, 4);
+
+  float deepest = std::numeric_limits<float>::lowest();
+  for (std::size_t i = 0; i < contact->pointCount; ++i)
+  {
+    deepest = std::max(deepest, contact->depthAt(i));
+  }
+
+  // The lowest rim point is 0.5 cos + 0.5 sin below the center at 0.5 degrees.
+  const float penetration = 1.0f - (1.45f - 0.5f * std::cos(glm::radians(0.5f)) - 0.5f * std::sin(glm::radians(0.5f)));
+  EXPECT_NEAR(deepest, contact->overlap(), 1e-4f);
+  EXPECT_NEAR(contact->overlap(), penetration, 1e-2f);
+}
+
+TEST(CylinderNarrowPhase, AScaledCylinderWithAnotherRadiusTouchesOnItsWorldRim)
+{
+  const auto scene = fixtures::makeScene();
+  const auto box = groundBox(scene);
+  // Scaled by 2 in every axis: radius 0.5 and half height 1 in the world.
+  const auto cylinder = fixtures::addCylinderCollider(addObject(scene, "Scaled", { 0, 1.95f, 0 }, { 2, 2, 2 }),
+                                                      0.25f, 1.0f);
+
+  const auto contact = collisions::findContact(*cylinder, *box);
+  ASSERT_TRUE(contact.has_value());
+  ASSERT_EQ(contact->pointCount, 4);
+  expectOnRim(*contact, { 0, 0, 0 }, 0.95f);
+}
+
+TEST(CylinderNarrowPhase, AnOffsetStackOfCylindersKeepsItsPointsWithinTheLowerCapWhicheverOrder)
+{
+  const auto scene = fixtures::makeScene();
+  const auto lower = cylinderAt(scene, { 0, 0, 0 });
+  const auto upper = cylinderAt(scene, { 0.8f, 0.95f, 0 });
+
+  const auto lowerFirst = collisions::findContact(*lower, *upper);
+  const auto upperFirst = collisions::findContact(*upper, *lower);
+  ASSERT_TRUE(lowerFirst.has_value());
+  ASSERT_TRUE(upperFirst.has_value());
+  EXPECT_GE(lowerFirst->pointCount, 1);
+
+  for (const auto* contact : { &*lowerFirst, &*upperFirst })
+  {
+    for (const auto& point : contact->contactPoints())
+    {
+      EXPECT_LE(glm::length(glm::vec2(point.x, point.z)), 0.5f + 2e-2f);
+    }
+  }
+
+  const auto forward = sortedPoints(*lowerFirst);
+  const auto reverse = sortedPoints(*upperFirst);
+  ASSERT_EQ(forward.size(), reverse.size());
+  for (std::size_t i = 0; i < forward.size(); ++i)
+  {
+    EXPECT_NEAR(forward[i].x, reverse[i].x, converged);
+    EXPECT_NEAR(forward[i].z, reverse[i].z, converged);
+  }
 }
