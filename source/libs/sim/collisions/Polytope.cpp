@@ -209,7 +209,7 @@ std::vector<collisions::ManifoldPoint> cylinderContactPoints(CylinderCollider& c
   std::vector<collisions::ManifoldPoint> points;
   points.reserve(samples.size() + rim.size());
 
-  const auto add = [&](const glm::vec3& candidate, const float extreme, const float flush)
+  const auto add = [&](const glm::vec3& candidate, const float extreme, const float flush, const float apart)
   {
     const float reach = glm::dot(candidate, towardOther);
     if (reach < extreme - flush)
@@ -219,7 +219,7 @@ std::vector<collisions::ManifoldPoint> cylinderContactPoints(CylinderCollider& c
 
     const bool duplicate = std::ranges::any_of(points, [&](const collisions::ManifoldPoint& existing)
     {
-      return glm::distance(existing.point, candidate) < 0.02f * support.radius;
+      return glm::distance(existing.point, candidate) < apart * support.radius;
     });
 
     if (!duplicate)
@@ -232,7 +232,7 @@ std::vector<collisions::ManifoldPoint> cylinderContactPoints(CylinderCollider& c
   {
     for (const auto& sample : samples)
     {
-      add(sample, capExtreme, capFlush);
+      add(sample, capExtreme, capFlush, 0.02f);
     }
   }
   else
@@ -244,12 +244,14 @@ std::vector<collisions::ManifoldPoint> cylinderContactPoints(CylinderCollider& c
     // rod lying flat does not pick up its end's samples.
     for (const auto& candidate : rim)
     {
-      add(candidate, extreme, std::max(sideFlush, margin));
+      add(candidate, extreme, std::max(sideFlush, margin), 0.02f);
     }
 
+    // A sample a few degrees round the rim from a rim point is the same contact; counted twice it loads one end of
+    // a rolling cylinder more than the other and tips it.
     for (const auto& sample : samples)
     {
-      add(sample, extreme, capFlush);
+      add(sample, extreme, capFlush, 0.35f);
     }
 
     std::ranges::stable_sort(points, [](const collisions::ManifoldPoint& a, const collisions::ManifoldPoint& b)

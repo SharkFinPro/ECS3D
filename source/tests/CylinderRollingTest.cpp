@@ -298,11 +298,9 @@ TEST(CylinderRolling, ACylinderOnAnEightDegreeRampRollsDownAndOneOnAGentleRampHo
   const auto drift = runWatchingAxis(rolling, 120);
   holding.run(120);
 
-  // The contact clip leaves a little wobble in the axis over thirty units of travel; a tipped or veering cylinder
-  // is several times that.
   EXPECT_GT(rolling.x() - startX, 3.0f);
-  EXPECT_LT(drift.tilt, 3.0f);
-  EXPECT_LT(drift.veer, 3.0f);
+  EXPECT_LT(drift.tilt, 0.1f);
+  EXPECT_LT(drift.veer, 0.1f);
   EXPECT_LT(std::fabs(holding.x() - gentle.position.x), 0.05f);
   EXPECT_TRUE(holding.isStill());
 }
