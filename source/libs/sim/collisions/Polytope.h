@@ -41,8 +41,8 @@ public:
     glm::vec3 point;
 
     // Up to four distinct world-space points spanning the contact: the incident face's vertices clamped into
-    // the reference face on a box or hull pair, or a capsule's cap points facing the other shape. Empty when
-    // only point applies, as against a sphere.
+    // the reference face on a box or hull pair, or a capsule's or cylinder's feature points facing the other shape.
+    // Empty when only point applies, as against a sphere.
     std::vector<glm::vec3> manifold;
 
     // Each manifold point's depth past the reference face, negative for one still short of it, or NaN where the
@@ -64,7 +64,8 @@ private:
 
   [[nodiscard]] std::vector<collisions::ManifoldPoint> boxContactPoints() const;
 
-  [[nodiscard]] bool isCapsulePair() const;
+  // Whether either shape is a capsule or cylinder, which supply their own feature points.
+  [[nodiscard]] bool hasRoundFeature() const;
 
   [[nodiscard]] bool isHullPair() const;
 
@@ -73,7 +74,7 @@ private:
   // The manifold of whichever shapes the pair holds, never empty.
   [[nodiscard]] std::vector<collisions::ManifoldPoint> shapeContactPoints() const;
 
-  [[nodiscard]] std::vector<collisions::ManifoldPoint> capsuleFeaturePoints() const;
+  [[nodiscard]] std::vector<collisions::ManifoldPoint> roundFeaturePoints() const;
 
   [[nodiscard]] static std::vector<collisions::ManifoldPoint> distinctPoints(
     const std::vector<collisions::ManifoldPoint>& points);

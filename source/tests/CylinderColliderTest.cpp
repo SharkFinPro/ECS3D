@@ -1,10 +1,7 @@
 #include <gtest/gtest.h>
 
-#include "CollisionSystem.h"
 #include "ComponentRegistration.h"
 #include "ComponentRegistry.h"
-#include "PhysicsSystem.h"
-#include "PhysicsTestHelpers.h"
 #include "TestPrinters.h"
 #include "TestScene.h"
 #include "WireTypes.h"
@@ -511,49 +508,4 @@ TEST(CylinderCollider, StartingAndStoppingRevertTheCachedSupportToTheAuthoredVal
 
   object->start();
   EXPECT_NEAR(cylinder->getWorldSupport().halfHeight, 0.5f, tolerance);
-}
-
-namespace {
-  void addGround(const fixtures::Scene& scene)
-  {
-    const auto ground = fixtures::addObject(scene, "Ground", { 0, 0, 0 });
-    fixtures::transformOf(ground)->setScale({ 10, 1, 10 });
-    fixtures::addBoxCollider(ground);
-  }
-
-  // Drops a body that starts overlapping the floor's top face (y = 0.5) and returns where it ends up.
-  float heightAfterDrop(const bool cylinder)
-  {
-    const auto scene = fixtures::makeScene();
-    addGround(scene);
-
-    const auto falling = fixtures::addObject(scene, "Falling", { 0, 1.0f, 0 });
-    if (cylinder)
-    {
-      fixtures::addCylinderCollider(falling, 0.5f, 1.0f);
-    }
-    else
-    {
-      fixtures::addSphereCollider(falling, 0.5f);
-    }
-    physicsFixtures::addBody(falling, true);
-
-    CollisionSystem collisionSystem;
-    for (int tick = 0; tick < 100; ++tick)
-    {
-      PhysicsSystem::fixedUpdate(*scene.objectManager, physicsFixtures::dt);
-      collisionSystem.fixedUpdate(*scene.objectManager, physicsFixtures::dt);
-    }
-
-    return fixtures::transformOf(falling)->getPosition().y;
-  }
-}
-
-TEST(CylinderCollider, TakesPartInNoCollisionPairUntilItHasAContactGenerator)
-{
-  // The cylinder falls straight through the floor without a crash.
-  EXPECT_LT(heightAfterDrop(true), -2.0f);
-
-  // Positive control: a sphere of the same size from the same place is held up by the floor.
-  EXPECT_GT(heightAfterDrop(false), 0.0f);
 }

@@ -11,6 +11,7 @@
 #include <objects/components/collisions/BoxCollider.h>
 #include <objects/components/collisions/CapsuleCollider.h>
 #include <objects/components/collisions/ConvexMeshCollider.h>
+#include <objects/components/collisions/CylinderCollider.h>
 #include <objects/components/collisions/SphereCollider.h>
 #include <objects/components/Transform.h>
 #include <objects/Object.h>
@@ -117,6 +118,23 @@ glm::vec3 clampToFootprint(const glm::vec3& point, const BoxGeometry& box, const
   return clamped;
 }
 
+// Against a box, pulls each point onto the box's footprint, like a box's touching vertices.
+void clampToBoxFootprint(std::vector<collisions::ManifoldPoint>& points, Collider& other, const glm::vec3& towardOther)
+{
+  if (other.getColliderType() != ColliderType::boxCollider)
+  {
+    return;
+  }
+
+  const auto box = boxGeometryOf(other);
+  const int axisIndex = dominantAxisIndex(box, towardOther);
+
+  for (auto& point : points)
+  {
+    point.point = clampToFootprint(point.point, box, axisIndex);
+  }
+}
+
 // The capsule's two cap points facing the other shape, those within a tolerance of the deepest along that
 // direction: both when it lies flat against a surface, one when it stands on an end. Against a box they are
 // pulled onto the box's footprint, like a box's touching vertices. Each comes with how far short of the deepest it
@@ -143,29 +161,141 @@ std::vector<collisions::ManifoldPoint> capsuleContactPoints(CapsuleCollider& cap
     }
   }
 
-  if (other.getColliderType() == ColliderType::boxCollider)
-  {
-    const auto box = boxGeometryOf(other);
-    const int axisIndex = dominantAxisIndex(box, towardOther);
-
-    for (auto& point : points)
-    {
-      point.point = clampToFootprint(point.point, box, axisIndex);
-    }
-  }
+  clampToBoxFootprint(points, other, towardOther);
 
   return points;
 }
 
-// The part of a shape that touches along towardOther: a capsule's cap points, otherwise the extreme vertices.
+// The cylinder's points facing the other shape, as capsuleContactPoints gives a capsule's. Four spaced samples of the
+// rim of the cap facing it when it stands flat on that cap; otherwise the rim points reaching furthest along
+// towardOther, which are two when it lies on its side and one when it is tilted onto a rim edge. The cap samples sit
+// in a basis that does not depend on towardOther, so a resting cylinder's points do not wander.
+std::vector<collisions::ManifoldPoint> cylinderContactPoints(CylinderCollider& cylinder, Collider& other,
+                                                             const glm::vec3& towardOther, const float margin)
+{
+  const auto support = cylinder.getWorldSupport();
+  const glm::vec3& axis = support.axis;
+  const float along = glm::dot(towardOther, axis);
+
+  const glm::vec3 radialPart = towardOther - along * axis;
+  const float radialLength = glm::length(radialPart);
+  const glm::vec3 least = std::fabs(axis.x) <= std::fabs(axis.y) && std::fabs(axis.x) <= std::fabs(axis.z)
+                            ? glm::vec3(1, 0, 0)
+                            : (std::fabs(axis.y) <= std::fabs(axis.z) ? glm::vec3(0, 1, 0) : glm::vec3(0, 0, 1));
+  const glm::vec3 first = glm::normalize(glm::cross(axis, least));
+  const glm::vec3 second = glm::cross(axis, first);
+  const glm::vec3 radial = radialLength > 1e-6f ? radialPart / radialLength : first;
+
+  const glm::vec3 facingCap = support.center + (along >= 0.0f ? support.halfHeight : -support.halfHeight) * axis;
+  const std::array<glm::vec3, 4> samples = { facingCap + support.radius * first, facingCap + support.radius * second,
+                                             facingCap - support.radius * first, facingCap - support.radius * second };
+  const std::array<glm::vec3, 2> rim = { support.center + support.halfHeight * axis + support.radius * radial,
+                                         support.center - support.halfHeight * axis + support.radius * radial };
+
+  float extreme = std::numeric_limits<float>::lowest();
+  for (const auto& candidate : samples)
+  {
+    extreme = std::max(extreme, glm::dot(candidate, towardOther));
+  }
+  for (const auto& candidate : rim)
+  {
+    extreme = std::max(extreme, glm::dot(candidate, towardOther));
+  }
+
+  const float epsilon = std::max(1e-3f * std::max(support.radius, 1.0f) +
+                                   0.02f * std::max(2.0f * support.halfHeight, 2.0f * support.radius), margin);
+
+  std::vector<collisions::ManifoldPoint> points;
+  points.reserve(samples.size() + rim.size());
+
+  const auto addIfFlush = [&](const glm::vec3& candidate)
+  {
+    const float reach = glm::dot(candidate, towardOther);
+    if (reach < extreme - epsilon)
+    {
+      return;
+    }
+
+    const bool duplicate = std::ranges::any_of(points, [&](const collisions::ManifoldPoint& existing)
+    {
+      return glm::distance(existing.point, candidate) < 0.02f * support.radius;
+    });
+
+    if (!duplicate)
+    {
+      points.push_back({ candidate, reach - extreme });
+    }
+  };
+
+  const bool standing = std::ranges::all_of(samples, [&](const glm::vec3& sample)
+  {
+    return glm::dot(sample, towardOther) >= extreme - epsilon;
+  });
+
+  if (standing)
+  {
+    for (const auto& sample : samples)
+    {
+      addIfFlush(sample);
+    }
+  }
+  else
+  {
+    for (const auto& candidate : rim)
+    {
+      addIfFlush(candidate);
+    }
+
+    for (const auto& sample : samples)
+    {
+      addIfFlush(sample);
+    }
+
+    std::ranges::stable_sort(points, [](const collisions::ManifoldPoint& a, const collisions::ManifoldPoint& b)
+    {
+      return a.depth > b.depth;
+    });
+
+    constexpr size_t maxPoints = std::tuple_size_v<decltype(collisions::Contact::points)>;
+    if (points.size() > maxPoints)
+    {
+      points.resize(maxPoints);
+    }
+  }
+
+  clampToBoxFootprint(points, other, towardOther);
+
+  return points;
+}
+
+bool hasRoundFeature(const Collider& collider)
+{
+  return collider.getColliderType() == ColliderType::capsuleCollider ||
+         collider.getColliderType() == ColliderType::cylinderCollider;
+}
+
+// The points of a capsule or cylinder facing the other shape.
+std::vector<collisions::ManifoldPoint> roundFeaturePointsOf(Collider& collider, Collider& other,
+                                                            const glm::vec3& towardOther, const float margin)
+{
+  if (collider.getColliderType() == ColliderType::cylinderCollider)
+  {
+    return cylinderContactPoints(dynamic_cast<CylinderCollider&>(collider), other, towardOther, margin);
+  }
+
+  return capsuleContactPoints(dynamic_cast<CapsuleCollider&>(collider), other, towardOther, margin);
+}
+
+// The part of a shape that touches along towardOther: a capsule's or cylinder's feature points, otherwise the
+// extreme vertices.
 std::vector<glm::vec3> touchingFeatureOf(Collider& collider, Collider& other, const glm::vec3& towardOther)
 {
-  if (collider.getColliderType() == ColliderType::capsuleCollider)
+  if (hasRoundFeature(collider))
   {
     std::vector<glm::vec3> points;
-    for (const auto& cap : capsuleContactPoints(dynamic_cast<CapsuleCollider&>(collider), other, towardOther, 0.0f))
+    for (const auto& feature : roundFeaturePointsOf(collider, other, towardOther, 0.0f))
     {
-      points.push_back(cap.point);
+      points.push_back(feature.point);
     }
 
     return points;
@@ -416,7 +546,7 @@ std::vector<collisions::ManifoldPoint> Polytope::shapeContactPoints() const
     return hullContactPoints();
   }
 
-  return distinctPoints(isCapsulePair() ? capsuleFeaturePoints() : boxContactPoints());
+  return distinctPoints(hasRoundFeature() ? roundFeaturePoints() : boxContactPoints());
 }
 
 bool Polytope::isHullPair() const
@@ -431,7 +561,7 @@ std::vector<collisions::ManifoldPoint> Polytope::hullContactPoints() const
   // and the second along its reverse.
   const auto normal = glm::normalize(m_closestFaceData.closestPoint);
 
-  if (!isCapsulePair())
+  if (!hasRoundFeature())
   {
     const auto first = facesOf(*m_collider);
     const auto second = facesOf(*m_otherCollider);
@@ -449,26 +579,23 @@ std::vector<collisions::ManifoldPoint> Polytope::hullContactPoints() const
                                                  maxManifoldPoints));
 }
 
-bool Polytope::isCapsulePair() const
+bool Polytope::hasRoundFeature() const
 {
-  return m_collider->getColliderType() == ColliderType::capsuleCollider ||
-         m_otherCollider->getColliderType() == ColliderType::capsuleCollider;
+  return ::hasRoundFeature(*m_collider) || ::hasRoundFeature(*m_otherCollider);
 }
 
-std::vector<collisions::ManifoldPoint> Polytope::capsuleFeaturePoints() const
+std::vector<collisions::ManifoldPoint> Polytope::roundFeaturePoints() const
 {
   // closestPoint runs from m_collider toward m_otherCollider (see sphereContactPoint), so the direction
-  // toward the other shape is its normal when the capsule is m_collider and the reverse when it is not.
+  // toward the other shape is its normal when the capsule or cylinder is m_collider and the reverse when not.
   const auto normal = glm::normalize(m_closestFaceData.closestPoint);
 
-  if (m_collider->getColliderType() == ColliderType::capsuleCollider)
+  if (::hasRoundFeature(*m_collider))
   {
-    return capsuleContactPoints(dynamic_cast<CapsuleCollider&>(*m_collider), *m_otherCollider, normal,
-                                collisions::contactMargin);
+    return roundFeaturePointsOf(*m_collider, *m_otherCollider, normal, collisions::contactMargin);
   }
 
-  return capsuleContactPoints(dynamic_cast<CapsuleCollider&>(*m_otherCollider), *m_collider, -normal,
-                              collisions::contactMargin);
+  return roundFeaturePointsOf(*m_otherCollider, *m_collider, -normal, collisions::contactMargin);
 }
 
 std::vector<collisions::ManifoldPoint> Polytope::distinctPoints(const std::vector<collisions::ManifoldPoint>& points)
@@ -493,7 +620,7 @@ std::vector<collisions::ManifoldPoint> Polytope::distinctPoints(const std::vecto
 
 std::optional<glm::vec3> Polytope::faceOnDirection() const
 {
-  if (hasSphere() || isCapsulePair())
+  if (hasSphere() || hasRoundFeature())
   {
     return std::nullopt;
   }

@@ -248,16 +248,17 @@ the thresholds stop. On the Terrain Basin benchmark (`BasinBenchmarkTest`) about
 
 ### Narrow phase
 
-A `CylinderCollider` has a support function but no contact generation yet, so `CollisionSystem::isInert` keeps it out
-of every pair; the other shape switches in sim give it no inertia, support faces or scene query hits.
-
 `NarrowPhase.h`'s `findContact`, `intersects` and `approaches` are the entry points. GJK and EPA query each
 collider through a `SupportShape` refreshed once per call, and `findContact` starts EPA from the sweep's witness
 simplex while neither collider's world update id or geometry revision has moved since. A pair of spheres and
 capsules skips GJK, since a sphere is a capsule with a zero-length core segment. That pair is solved from the
 closest points between the two core segments, treated as two spheres. Parallel overlapping capsules report two
 manifold points. Every other pair goes through GJK/EPA, where a capsule's contact feature is its cap points facing
-the other shape, clamped onto a box's footprint.
+the other shape, clamped onto a box's footprint. A cylinder's is four spaced points on the rim of the cap facing the
+other shape when it stands flat on that cap, and otherwise the rim points reaching furthest toward it (two lying on its
+side, one tilted onto a rim edge), at most `Contact::points` wide. A cylinder is not a round shape for the analytic
+path, so every pair holding one goes through GJK/EPA. Against terrain a cylinder makes no contact yet: the terrain
+generators cover spheres, capsules, boxes and hulls only.
 
 EPA grows its polytope in double precision, winding each new face from the horizon edge it replaces. The closest
 face's distance bounds the depth from below, and the support along its normal from above, since moving by that
@@ -304,15 +305,15 @@ polygon can have more than four corners, and then the deepest is kept with the t
 pair goes through the same function. So a box-shaped hull makes the same `Contact` a box does. A side with no faces
 falls back to the clipping above.
 A pair holding a capsule and a hull takes its manifold from that clipping in `Polytope`, at most
-`Contact::points` wide, with the capsule's cap points as its feature.
+`Contact::points` wide, with the capsule's cap points or the cylinder's feature points as its feature.
 
 ## Inertia
 
 `sim/InertiaTensor.h` computes each collider shape's world-space mass distribution: volume, centroid
 and second moment per unit mass. It combines a body's colliders by volume share into one per-unit-mass inertia
 tensor about the owner's position, with the parallel-axis theorem. `PhysicsSystem::worldInverseInertia` inverts it
-for a body, so a sphere, capsule or hull spins and tips as its own shape does. A body with no usable collider falls
-back to the box of its scale.
+for a body, so a sphere, capsule, cylinder or hull spins and tips as its own shape does. A body with no usable collider
+falls back to the box of its scale.
 
 ## Hull validation
 
