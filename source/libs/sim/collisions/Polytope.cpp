@@ -540,13 +540,155 @@ namespace {
   }
 }
 
+namespace {
+  // The part of a capsule's or cylinder's footprint in the contact plane that the other shape's points are held to: a
+  // disc about the axis when a cylinder faces the contact with a cap, otherwise the line it touches along.
+  struct RoundFootprint
+  {
+    glm::vec3 center{ 0.0f };
+    glm::vec3 axis{ 0.0f, 1.0f, 0.0f };
+    float halfLength = 0.0f;
+    float radius = 0.0f;
+    bool isDisc = false;
+    glm::vec3 across{ 0.0f };
+  };
+
+  // Where a cylinder's cap counts as facing the contact, about 25 degrees from square.
+  constexpr float capFacingCosine = 0.9f;
+
+  RoundFootprint footprintOf(Collider& collider, const glm::vec3& normal, const glm::vec3& towardOther)
+  {
+    RoundFootprint footprint;
+
+    if (collider.getColliderType() == ColliderType::cylinderCollider)
+    {
+      const auto support = dynamic_cast<CylinderCollider&>(collider).getWorldSupport();
+      footprint = { support.center, support.axis, support.halfHeight, support.radius,
+                    std::fabs(glm::dot(normal, support.axis)) >= capFacingCosine, glm::vec3(0.0f) };
+    }
+    else
+    {
+      const auto [start, end] = dynamic_cast<CapsuleCollider&>(collider).getSegment();
+      const float length = glm::distance(start, end);
+      footprint.center = (start + end) * 0.5f;
+      footprint.axis = length > 1e-6f ? (end - start) / length : glm::vec3(0.0f, 1.0f, 0.0f);
+      footprint.halfLength = length * 0.5f;
+      footprint.radius = dynamic_cast<CapsuleCollider&>(collider).getRadius();
+    }
+
+    const auto perpendicular = towardOther - glm::dot(towardOther, footprint.axis) * footprint.axis;
+    if (const float length = glm::length(perpendicular); length > 1e-3f)
+    {
+      footprint.across = perpendicular / length * footprint.radius;
+    }
+
+    return footprint;
+  }
+
+  glm::vec3 clampIntoFootprint(const glm::vec3& point, const RoundFootprint& footprint, const glm::vec3& normal)
+  {
+    const auto offset = point - footprint.center;
+    const float along = glm::dot(offset, footprint.axis);
+
+    if (footprint.isDisc)
+    {
+      const auto radial = offset - along * footprint.axis;
+      const float distance = glm::length(radial);
+
+      return distance > footprint.radius ? point - radial * (1.0f - footprint.radius / distance) : point;
+    }
+
+    const auto base = footprint.center + std::clamp(along, -footprint.halfLength, footprint.halfLength) *
+                      footprint.axis + footprint.across;
+
+    return base + normal * glm::dot(point - base, normal);
+  }
+
+  // Whole numbers of a thousandth, so a sort by them does not flip on float noise between the two pair orders.
+  std::array<int, 3> gridKey(const glm::vec3& point)
+  {
+    return { static_cast<int>(std::lround(point.x * 1000.0f)), static_cast<int>(std::lround(point.y * 1000.0f)),
+             static_cast<int>(std::lround(point.z * 1000.0f)) };
+  }
+}
+
+std::vector<collisions::ManifoldPoint> Polytope::pooledRoundPoints() const
+{
+  const auto normal = glm::normalize(m_closestFaceData.closestPoint);
+  const auto firstFootprint = footprintOf(*m_collider, normal, normal);
+  const auto secondFootprint = footprintOf(*m_otherCollider, normal, -normal);
+
+  auto points = touchingFeatureOf(*m_collider, *m_otherCollider, normal);
+  const auto secondPoints = touchingFeatureOf(*m_otherCollider, *m_collider, -normal);
+  points.insert(points.end(), secondPoints.begin(), secondPoints.end());
+
+  // Each point is held to both footprints by alternating projection, which settles inside their overlap.
+  for (auto& point : points)
+  {
+    for (int pass = 0; pass < 24; ++pass)
+    {
+      const auto held = clampIntoFootprint(clampIntoFootprint(point, secondFootprint, normal), firstFootprint, normal);
+      const bool settled = glm::distance(held, point) < 1e-5f;
+      point = held;
+      if (settled)
+      {
+        break;
+      }
+    }
+  }
+
+  // Both features sit a little apart along the normal while they overlap; one plane midway between them holds the
+  // points, whichever shape comes first.
+  float middle = 0.0f;
+  for (const auto& point : points)
+  {
+    middle += glm::dot(point, normal);
+  }
+
+  middle /= static_cast<float>(points.size());
+  for (auto& point : points)
+  {
+    point += normal * (middle - glm::dot(point, normal));
+  }
+
+  // Snapped to a fine grid, so ties between spread-out candidates break the same way in either pair order.
+  for (auto& point : points)
+  {
+    point = glm::round(point * 1024.0f) / 1024.0f;
+  }
+
+  std::ranges::sort(points, [](const glm::vec3& a, const glm::vec3& b) { return gridKey(a) < gridKey(b); });
+
+  const float near = 0.02f * std::min(firstFootprint.radius, secondFootprint.radius);
+  std::vector<collisions::detail::Candidate> candidates;
+  for (const auto& point : points)
+  {
+    const bool duplicate = std::ranges::any_of(candidates, [&](const collisions::detail::Candidate& existing)
+    {
+      return glm::distance(existing.point, point) < near;
+    });
+
+    if (!duplicate)
+    {
+      candidates.push_back({ point, 0.0f });
+    }
+  }
+
+  return atContactDepth(collisions::detail::spreadOut(candidates, maxManifoldPoints));
+}
+
 std::vector<collisions::ManifoldPoint> Polytope::shapeContactPoints() const
 {
-  // A capsule or cylinder against a hull, or against another of the two, clips both shapes' touching features, so
-  // the points stay within the other shape. Against a box its feature points are clamped to the footprint instead.
-  if (isHullPair() || (::hasRoundFeature(*m_collider) && ::hasRoundFeature(*m_otherCollider)))
+  // A capsule or cylinder against a hull clips the two touching features. Against another of the two, both are pooled
+  // and held inside both footprints; against a box its feature points are clamped to the footprint instead.
+  if (isHullPair())
   {
     return hullContactPoints();
+  }
+
+  if (::hasRoundFeature(*m_collider) && ::hasRoundFeature(*m_otherCollider))
+  {
+    return pooledRoundPoints();
   }
 
   return distinctPoints(hasRoundFeature() ? roundFeaturePoints() : boxContactPoints());

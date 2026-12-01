@@ -17,6 +17,7 @@
 #include <glm/mat3x3.hpp>
 #include <glm/matrix.hpp>
 #include <glm/trigonometric.hpp>
+#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <array>
 #include <cmath>
@@ -165,16 +166,21 @@ TEST(CylinderPhysics, TwoCylindersStackedCapOnCapStayStanding)
 
 TEST(CylinderPhysics, ACylinderStackedPastTheEdgeOfTheOneBelowTipsOffInsteadOfHovering)
 {
-  const auto scene = makeScene();
-  addGround(scene);
-  const auto lower = addCylinderBody(scene, { 0, 1.5f, 0 });
-  // Its center is past the lower cap's rim (0.5), so nothing under it holds it level.
-  const auto upper = addCylinderBody(scene, { 0.8f, 2.52f, 0 });
-  CollisionSystem collisions;
+  // Along a sample direction of the cap and diagonal to it: each puts the upper center past the lower cap's rim (0.5).
+  for (const glm::vec2 offset : { glm::vec2(0.8f, 0.0f), glm::vec2(0.566f, 0.566f) })
+  {
+    SCOPED_TRACE(::testing::Message() << "offset " << offset.x << " " << offset.y);
 
-  run(scene, collisions, 300);
+    const auto scene = makeScene();
+    addGround(scene);
+    addCylinderBody(scene, { 0, 1.5f, 0 });
+    const auto upper = addCylinderBody(scene, { offset.x, 2.52f, offset.y });
+    CollisionSystem collisions;
 
-  EXPECT_LT(transformOf(upper.object)->getPosition().y, 2.3f);
+    run(scene, collisions, 300);
+
+    EXPECT_LT(transformOf(upper.object)->getPosition().y, 2.3f);
+  }
 }
 
 TEST(CylinderInertia, AnUprightCylinderHasTheTextbookMomentsAboutAndAcrossItsAxis)

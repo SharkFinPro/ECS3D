@@ -255,13 +255,17 @@ capsules skips GJK, since a sphere is a capsule with a zero-length core segment.
 closest points between the two core segments, treated as two spheres. Parallel overlapping capsules report two
 manifold points. Every other pair goes through GJK/EPA, where a capsule's contact feature is its cap points facing
 the other shape, clamped onto a box's footprint. A cylinder's is four spaced points on the rim of the cap facing the
-other shape when that cap is flush (every sample within 1e-3 * max(r, 1) + 0.02 * the cap diameter of the cap's
-extreme, whatever the height), and otherwise the rim points reaching furthest toward it (two lying on its side, one
-tilted onto a rim edge), taken in within a tolerance scaled by the cylinder's length, or the contact margin if larger,
-at most `Contact::points` wide. Depths are measured from the deepest point emitted. A cylinder paired with a capsule or
-another cylinder clips both shapes' feature points against each other (see Contact clipping), so the points stay within
-both. A cylinder is not a round shape for the analytic
+other shape when that cap is flush: the cap rim's reach along the contact normal exceeds the lowest of the four samples
+by at most `1e-3 * max(r, 1) + 0.02 * 2r` (the cap diameter, whatever the height). Otherwise it is the rim points
+reaching furthest toward the shape (two lying on its side, one tilted onto a rim edge), taken in within a tolerance
+scaled by the cylinder's length, or the contact margin if larger, at most `Contact::points` wide. Depths are measured
+from the deepest point emitted. A cylinder paired with a capsule or another cylinder pools both shapes' feature points
+and holds each inside both footprints in the contact plane (a disc about the axis for a cap, the touching line for a
+side or a capsule) by alternating projection, drops near-duplicates and keeps at most four spread apart; the points
+do not depend on the pair order. Two parallel lying round features (parallel cylinders, a capsule beside a cylinder)
+touch at a single point. A cylinder is not a round shape for the analytic
 path, so every pair holding one goes through GJK/EPA. Against terrain a cylinder makes no contact yet: the terrain
+generators cover spheres, capsules, boxes and hulls only.
 generators cover spheres, capsules, boxes and hulls only.
 
 EPA grows its polytope in double precision, winding each new face from the horizon edge it replaces. The closest
@@ -309,8 +313,7 @@ polygon can have more than four corners, and then the deepest is kept with the t
 pair goes through the same function. So a box-shaped hull makes the same `Contact` a box does. A side with no faces
 falls back to the clipping above.
 A pair holding a capsule and a hull takes its manifold from that clipping in `Polytope`, at most
-`Contact::points` wide, with the capsule's cap points or the cylinder's feature points as its feature. A capsule
-and a cylinder, or two cylinders, take their manifold from the same clipping.
+`Contact::points` wide, with the capsule's cap points or the cylinder's feature points as its feature.
 
 ## Inertia
 
