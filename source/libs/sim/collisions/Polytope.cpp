@@ -16,6 +16,7 @@
 #include <objects/components/Transform.h>
 #include <objects/Object.h>
 #include <glm/common.hpp>
+#include <glm/vec2.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <algorithm>
 #include <array>
@@ -585,14 +586,46 @@ namespace {
     return dynamic_cast<CapsuleCollider&>(collider).getRadius();
   }
 
-  // Pulls the point radially to within the disc's radius of its axis, leaving its place along the axis alone.
-  glm::vec3 clampIntoDisc(const glm::vec3& point, const CapDisc& disc)
+  // Pulls the point toward the disc's axis to within its radius, moving it only within the contact plane so its place
+  // along the normal is kept.
+  glm::vec3 clampIntoDisc(const glm::vec3& point, const CapDisc& disc, const glm::vec3& normal)
   {
     const auto offset = point - disc.center;
     const auto radial = offset - glm::dot(offset, disc.axis) * disc.axis;
     const float distance = glm::length(radial);
+    if (!(distance > disc.radius))
+    {
+      return point;
+    }
 
-    return distance > disc.radius ? point - radial * (1.0f - disc.radius / distance) : point;
+    auto move = -radial * (1.0f - disc.radius / distance);
+    move -= glm::dot(move, normal) * normal;
+
+    return point + move;
+  }
+
+  // How far the point is outside the solid capsule or cylinder, zero inside it.
+  float distanceToRound(Collider& collider, const glm::vec3& point)
+  {
+    if (collider.getColliderType() == ColliderType::cylinderCollider)
+    {
+      const auto support = dynamic_cast<CylinderCollider&>(collider).getWorldSupport();
+      const auto offset = point - support.center;
+      const float along = glm::dot(offset, support.axis);
+      const float across = glm::length(offset - along * support.axis);
+
+      return glm::length(glm::vec2(std::max(std::fabs(along) - support.halfHeight, 0.0f),
+                                   std::max(across - support.radius, 0.0f)));
+    }
+
+    auto& capsule = dynamic_cast<CapsuleCollider&>(collider);
+    const auto [start, end] = capsule.getSegment();
+    const auto segment = end - start;
+    const float lengthSquared = glm::dot(segment, segment);
+    const float t = lengthSquared > 0.0f ? std::clamp(glm::dot(point - start, segment) / lengthSquared, 0.0f, 1.0f)
+                                         : 0.0f;
+
+    return std::max(glm::distance(point, start + segment * t) - capsule.getRadius(), 0.0f);
   }
 
   constexpr int maxDiscPasses = 16;
@@ -602,12 +635,12 @@ namespace {
 std::vector<collisions::ManifoldPoint> Polytope::clippedRoundPoints() const
 {
   const auto normal = glm::normalize(m_closestFaceData.closestPoint);
-  auto points = collisions::clipManifold(touchingFeatureOf(*m_collider, *m_otherCollider, normal),
-                                         touchingFeatureOf(*m_otherCollider, *m_collider, -normal), normal,
-                                         maxManifoldPoints);
+  const auto firstFeature = touchingFeatureOf(*m_collider, *m_otherCollider, normal);
+  const auto secondFeature = touchingFeatureOf(*m_otherCollider, *m_collider, -normal);
+  auto points = collisions::clipManifold(firstFeature, secondFeature, normal, maxManifoldPoints);
 
   // A cylinder standing on its cap touches only within that cap's disc; the clip alone can reach past it when the
-  // other shape's feature is wider. A tilted cylinder keeps the clip's lowest rim point or line.
+  // other shape's feature is wider.
   std::vector<CapDisc> discs;
   const std::array<std::pair<Collider*, glm::vec3>, 2> sides = { std::pair{ m_collider, normal },
                                                                  std::pair{ m_otherCollider, -normal } };
@@ -631,7 +664,7 @@ std::vector<collisions::ManifoldPoint> Polytope::clippedRoundPoints() const
     {
       for (auto& point : points)
       {
-        const auto clamped = clampIntoDisc(point, disc);
+        const auto clamped = clampIntoDisc(point, disc, normal);
         moved = std::max(moved, glm::distance(clamped, point));
         point = clamped;
       }
@@ -643,7 +676,41 @@ std::vector<collisions::ManifoldPoint> Polytope::clippedRoundPoints() const
     }
   }
 
-  const float duplicateDistance = 0.02f * std::min(roundRadiusOf(*m_collider), roundRadiusOf(*m_otherCollider));
+  // The clip can hand back points of a wider feature that touch neither solid, for instance when a tilted cylinder
+  // is its reference. Only points on both solids, to the scale of the overlap, are contacts.
+  const float smaller = std::min(roundRadiusOf(*m_collider), roundRadiusOf(*m_otherCollider));
+  const float tolerance = glm::length(m_closestFaceData.closestPoint) + 0.02f * smaller;
+  std::erase_if(points, [&](const glm::vec3& point)
+  {
+    return distanceToRound(*m_collider, point) > tolerance || distanceToRound(*m_otherCollider, point) > tolerance;
+  });
+
+  if (points.empty())
+  {
+    // The deepest point of either touching feature, which lies on its own shape; the midpoint of the two when neither
+    // reaches the other shape.
+    const auto reach = [&normal](const glm::vec3& a, const glm::vec3& b)
+    {
+      return glm::dot(a, normal) < glm::dot(b, normal);
+    };
+    const auto first = *std::ranges::max_element(firstFeature, reach);
+    const auto second = *std::ranges::min_element(secondFeature, reach);
+
+    if (distanceToRound(*m_otherCollider, first) <= tolerance)
+    {
+      points.push_back(first);
+    }
+    else if (distanceToRound(*m_collider, second) <= tolerance)
+    {
+      points.push_back(second);
+    }
+    else
+    {
+      points.push_back((first + second) * 0.5f);
+    }
+  }
+
+  const float duplicateDistance = 0.02f * smaller;
   std::vector<collisions::detail::Candidate> candidates;
   for (const auto& point : points)
   {

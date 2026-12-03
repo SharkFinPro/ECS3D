@@ -260,10 +260,12 @@ by at most `1e-3 * max(r, 1) + 0.02 * 2r` (the cap diameter, whatever the height
 reaching furthest toward the shape (two lying on its side, one tilted onto a rim edge), taken in within a tolerance
 scaled by the cylinder's length, or the contact margin if larger, at most `Contact::points` wide. Depths are measured
 from the deepest point emitted. A cylinder paired with a capsule or another cylinder clips the two shapes' touching
-features as a hull pair does, then pulls every point radially into the cap disc of each cylinder that is flush on a cap
-(the same test as above), alternating between the two discs for a cap on a cap; a tilted cylinder keeps the clip's
-lowest rim point or line. Near-duplicates are dropped and at most four points are kept, spread apart. The result can
-depend on the pair order. Two parallel lying round features (parallel cylinders, a capsule beside a cylinder) touch at
+features as a hull pair does, then pulls every point within the contact plane into the cap disc of each cylinder that
+is flush on a cap (the same test as above), alternating between the two discs for a cap on a cap. A tilted cylinder is
+not clamped. Points farther from either solid than the overlap plus 0.02 times the smaller radius are dropped, since the
+clip can return points of a wider feature that touch neither; if none remain, the deepest touching-feature point stands
+alone. Near-duplicates are dropped and at most four points are kept, spread apart. The result can depend on the pair
+order. Two parallel lying round features (parallel cylinders, a capsule beside a cylinder) touch at
 a single point, since two lines have no area to clip. A cylinder is not a round shape for the analytic path, so every
 pair holding one goes through GJK/EPA. Against terrain a cylinder makes no contact yet: the terrain generators cover
 spheres, capsules, boxes and hulls only.
