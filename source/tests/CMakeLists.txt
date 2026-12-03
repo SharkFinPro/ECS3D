@@ -552,6 +552,9 @@ target_include_directories(${PROJECT_NAME} PRIVATE
   ${ECS3D_STB_SOURCE_DIR}
   ${ECS3D_IMGUI_SOURCE_DIR}
   ${ECS3D_VULKANENGINE_INCLUDE}
+  # VulkanEngine's files include each other by paths rooted at its source/ directory, which the engine target
+  # exports; this target compiles engine sources and headers without linking it, so it adds that root itself.
+  ${ECS3D_VULKANENGINE_SOURCE_DIR}/source
   ${CMAKE_CURRENT_SOURCE_DIR}/../apps/server
   ${CMAKE_CURRENT_SOURCE_DIR}/../libs/net
   ${CMAKE_CURRENT_SOURCE_DIR}/../libs/scripting/bindings
