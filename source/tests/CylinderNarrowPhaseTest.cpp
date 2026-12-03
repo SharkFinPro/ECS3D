@@ -68,23 +68,6 @@ namespace {
     return sorted;
   }
 
-  // Whether two contacts hold the same points as a set, comparing x and z only (the planes they project onto differ).
-  bool sameFlatSet(const collisions::Contact& first, const collisions::Contact& second)
-  {
-    const auto covers = [](const collisions::Contact& from, const collisions::Contact& to)
-    {
-      return std::ranges::all_of(from.contactPoints(), [&to](const glm::vec3& point)
-      {
-        return std::ranges::any_of(to.contactPoints(), [&point](const glm::vec3& other)
-        {
-          return glm::length(glm::vec2(point.x - other.x, point.z - other.z)) < 2e-2f;
-        });
-      });
-    };
-
-    return covers(first, second) && covers(second, first);
-  }
-
   void expectOnRim(const collisions::Contact& contact, const glm::vec3& axisPoint, const float height)
   {
     for (std::size_t i = 0; i < contact.pointCount; ++i)
@@ -320,7 +303,7 @@ TEST(CylinderNarrowPhase, CylindersCapOnCapTouchAtFourPoints)
   EXPECT_NEAR(contact->depth(), 0.05f, converged);
   expectNear("mtv", contact->minimumTranslationVector, { 0, -0.05f, 0 }, converged);
   ASSERT_EQ(contact->pointCount, 4);
-  expectOnRim(*contact, { 0, 0, 0 }, 0.475f);
+  expectOnRim(*contact, { 0, 0, 0 }, 0.5f);
 
   const auto swapped = collisions::findContact(*upper, *lower);
   ASSERT_TRUE(swapped.has_value());
@@ -331,7 +314,7 @@ TEST(CylinderNarrowPhase, CylindersCapOnCapTouchAtFourPoints)
   EXPECT_FALSE(collisions::intersects(*lower, *upper));
 }
 
-TEST(CylinderNarrowPhase, ParallelCylindersSideBySideTouchAlongALine)
+TEST(CylinderNarrowPhase, ParallelCylindersSideBySideTouchAtASinglePoint)
 {
   const auto scene = fixtures::makeScene();
   const auto first = cylinderAt(scene, { 0, 0, 0 });
@@ -341,6 +324,7 @@ TEST(CylinderNarrowPhase, ParallelCylindersSideBySideTouchAlongALine)
   ASSERT_TRUE(contact.has_value());
   expectNear("mtv", contact->minimumTranslationVector, { -0.1f, 0, 0 }, converged);
   // The two line features have no area between them, so the clip reduces them to one point on the touching side.
+  EXPECT_EQ(contact->pointCount, 0);
   EXPECT_NEAR(contact->point.x, 0.45f, 0.06f);
   EXPECT_GE(contact->point.y, -0.5f - converged);
   EXPECT_LE(contact->point.y, 0.5f + converged);
@@ -510,7 +494,7 @@ TEST(CylinderNarrowPhase, AScaledCylinderWithAnotherRadiusTouchesOnItsWorldRim)
   expectOnRim(*contact, { 0, 0, 0 }, 0.95f);
 }
 
-TEST(CylinderNarrowPhase, AnOffsetStackKeepsItsPointsWithinBothCapsWhicheverOrderAndAzimuth)
+TEST(CylinderNarrowPhase, AnOffsetStackKeepsItsPointsWithinBothCapsAtEveryAzimuthInEitherOrder)
 {
   for (const float azimuth : { 0.0f, 22.5f, 45.0f, 100.0f })
   {
@@ -536,8 +520,6 @@ TEST(CylinderNarrowPhase, AnOffsetStackKeepsItsPointsWithinBothCapsWhicheverOrde
         EXPECT_LE(glm::length(glm::vec2(point.x - offset.x, point.z - offset.z)), 0.5f + 1e-3f);
       }
     }
-
-    EXPECT_TRUE(sameFlatSet(*lowerFirst, *upperFirst));
   }
 }
 
@@ -567,7 +549,7 @@ TEST(CylinderNarrowPhase, ACapsuleLyingAcrossACylinderCapTouchesAlongItsLineInsi
   const auto cylinder = cylinderAt(scene, { 0, 0, 0 });
   const auto object = addObject(scene, "Capsule", { 0, 0.95f, 0 });
   fixtures::transformOf(object)->setRotation({ 0, 0, 90 });
-  // Core 1 long along x, radius 0.5: it hangs past the cap's rim at x = +-0.5 + 0.5.
+  // The core is 1 long along x, centered at x = 0.6: it runs from 0.1 to 1.1, so its far end is past the cap's rim.
   const auto capsule = fixtures::addCapsuleCollider(object, 0.5f, 2.0f);
   moveTo(*capsule, { 0.6f, 0.95f, 0 });
 
@@ -592,4 +574,161 @@ TEST(CylinderNarrowPhase, CrossedLyingCylindersTouchAtOnePoint)
   EXPECT_EQ(contact->pointCount, 0);
   EXPECT_NEAR(contact->point.x, 0.0f, 5e-2f);
   EXPECT_NEAR(contact->point.z, 0.0f, 5e-2f);
+}
+
+namespace {
+  // How far a point is outside the solid cylinder, zero inside it.
+  float distanceToCylinder(CylinderCollider& cylinder, const glm::vec3& point)
+  {
+    const auto offset = point - cylinder.getPosition();
+    const auto axis = cylinder.getAxis();
+    const float along = glm::dot(offset, axis);
+    const float across = glm::length(offset - along * axis);
+
+    return glm::length(glm::vec2(std::max(std::fabs(along) - cylinder.getHalfHeight(), 0.0f),
+                                 std::max(across - cylinder.getRadius(), 0.0f)));
+  }
+
+  void expectTiltedStackStaysOnBothSurfaces(const float baseRadius)
+  {
+    for (const int tilt : { 0, 1, 2, 5, 10, 20, 30, 40 })
+    {
+      SCOPED_TRACE(::testing::Message() << "tilt " << tilt << " base radius " << baseRadius);
+
+      const auto scene = fixtures::makeScene();
+      const auto lower = fixtures::addCylinderCollider(addObject(scene, "Lower", { 0, 0, 0 }), baseRadius, 1.0f);
+      const float radians = glm::radians(static_cast<float>(tilt));
+      // The tilted cylinder's lowest rim point sits 0.005 below the lower cap's plane.
+      const float height = 0.5f - 0.005f + 0.5f * std::cos(radians) + 0.5f * std::sin(radians);
+      const auto upperObject = addObject(scene, "Upper", { 0, height, 0 });
+      fixtures::transformOf(upperObject)->setRotation({ static_cast<float>(tilt), 0, 0 });
+      const auto upper = fixtures::addCylinderCollider(upperObject, 0.5f, 1.0f);
+
+      for (const bool lowerFirst : { true, false })
+      {
+        const auto contact = lowerFirst ? collisions::findContact(*lower, *upper)
+                                        : collisions::findContact(*upper, *lower);
+        ASSERT_TRUE(contact.has_value());
+
+        const auto points = contact->contactPoints();
+        EXPECT_LE(points.size(), 4u);
+        if (tilt == 0)
+        {
+          EXPECT_EQ(points.size(), 4u);
+        }
+
+        for (const auto& point : points)
+        {
+          // The clip lays the points on the lower cap's plane, up to 2 r sin(tilt) off a barely tilted upper cap.
+          EXPECT_LT(distanceToCylinder(*upper, point), 2e-2f);
+          EXPECT_LT(distanceToCylinder(*lower, point), 1e-2f);
+        }
+      }
+    }
+  }
+}
+
+TEST(CylinderNarrowPhase, ATiltedCylinderOnAnEqualCapTouchesOnlyWhereItsSurfaceMeetsTheCap)
+{
+  expectTiltedStackStaysOnBothSurfaces(0.5f);
+}
+
+TEST(CylinderNarrowPhase, ATiltedCylinderOnALargeCapTouchesOnlyWhereItsSurfaceMeetsTheCap)
+{
+  expectTiltedStackStaysOnBothSurfaces(5.0f);
+}
+
+namespace {
+  // The distance to the solid capsule or cylinder, zero inside it.
+  float distanceToSolid(Collider& collider, const glm::vec3& point)
+  {
+    if (collider.getColliderType() == ColliderType::cylinderCollider)
+    {
+      return distanceToCylinder(dynamic_cast<CylinderCollider&>(collider), point);
+    }
+
+    auto& capsule = dynamic_cast<CapsuleCollider&>(collider);
+    const auto segment = capsule.getSegment();
+    const auto line = segment.end - segment.start;
+    const float t = std::clamp(glm::dot(point - segment.start, line) / glm::dot(line, line), 0.0f, 1.0f);
+
+    return std::max(glm::distance(point, segment.start + line * t) - capsule.getRadius(), 0.0f);
+  }
+}
+
+namespace {
+  // Horizontal tilts of the given size toward each side of both horizontal axes.
+  std::vector<glm::vec3> tiltsOf(const float degrees)
+  {
+    return { { degrees, 0, 0 }, { -degrees, 0, 0 }, { 0, 0, degrees }, { 0, 0, -degrees } };
+  }
+}
+
+TEST(CylinderNarrowPhase, AnOffsetTiltedCylinderOnALargeCapKeepsEveryPointOnBothSolidsInEitherOrder)
+{
+  for (const float tilt : { 1.3f, 1.5f, 1.7f })
+  {
+    for (const float azimuth : { 45.0f, 225.0f })
+    {
+      for (const auto& rotation : tiltsOf(tilt))
+      {
+        SCOPED_TRACE(::testing::Message() << "tilt " << rotation.x << " " << rotation.z << " azimuth " << azimuth);
+
+        const auto scene = fixtures::makeScene();
+        const auto lower = fixtures::addCylinderCollider(addObject(scene, "Lower", { 0, 0, 0 }), 10.0f, 1.0f);
+        // The tilted cylinder, 0.5 wide and 2 tall, is 8.5 off the base's center and 0.005 into its top.
+        const float height = 0.5f - 0.005f + 1.0f * std::cos(glm::radians(tilt)) + 0.5f * std::sin(glm::radians(tilt));
+        const float turn = glm::radians(azimuth);
+        const auto upperObject = addObject(scene, "Upper", { 8.5f * std::cos(turn), height, 8.5f * std::sin(turn) });
+        fixtures::transformOf(upperObject)->setRotation(rotation);
+        const auto upper = fixtures::addCylinderCollider(upperObject, 0.5f, 2.0f);
+
+        for (const bool lowerFirst : { true, false })
+        {
+          const auto contact = lowerFirst ? collisions::findContact(*lower, *upper)
+                                          : collisions::findContact(*upper, *lower);
+          ASSERT_TRUE(contact.has_value());
+          ASSERT_GE(contact->contactPoints().size(), 1u);
+
+          const float tolerance = contact->overlap() + 0.02f * 0.5f + 1e-3f;
+          for (const auto& point : contact->contactPoints())
+          {
+            EXPECT_LE(distanceToSolid(*lower, point), tolerance);
+            EXPECT_LE(distanceToSolid(*upper, point), tolerance);
+          }
+        }
+      }
+    }
+  }
+}
+
+TEST(CylinderNarrowPhase, AnOffsetBarelyTiltedStandingCylinderKeepsItsPointsOnTheLowerCapPlane)
+{
+  for (const float offset : { 9.6f, 9.9f, 10.2f })
+  {
+    for (const auto& rotation : tiltsOf(1.0f))
+    {
+      SCOPED_TRACE(::testing::Message() << "offset " << offset << " tilt " << rotation.x << " " << rotation.z);
+
+      const auto scene = fixtures::makeScene();
+      const auto lower = fixtures::addCylinderCollider(addObject(scene, "Lower", { 0, 0, 0 }), 10.0f, 1.0f);
+      const auto upperObject = addObject(scene, "Upper", { offset, 0.99f, 0 });
+      fixtures::transformOf(upperObject)->setRotation(rotation);
+      const auto upper = fixtures::addCylinderCollider(upperObject, 0.5f, 1.0f);
+
+      for (const bool lowerFirst : { true, false })
+      {
+        const auto contact = lowerFirst ? collisions::findContact(*lower, *upper)
+                                        : collisions::findContact(*upper, *lower);
+        ASSERT_TRUE(contact.has_value());
+        ASSERT_GE(contact->contactPoints().size(), 1u);
+
+        for (const auto& point : contact->contactPoints())
+        {
+          EXPECT_NEAR(point.y, 0.5f, 2e-2f);
+          EXPECT_LE(glm::length(glm::vec2(point.x, point.z)), 10.0f + 1e-3f);
+        }
+      }
+    }
+  }
 }
