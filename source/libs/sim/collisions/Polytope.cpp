@@ -166,6 +166,37 @@ std::vector<collisions::ManifoldPoint> capsuleContactPoints(CapsuleCollider& cap
   return points;
 }
 
+// Two unit vectors square to the axis and to each other, fixed by the axis alone so a resting cylinder's cap samples do
+// not wander.
+std::pair<glm::vec3, glm::vec3> capBasisOf(const glm::vec3& axis)
+{
+  const glm::vec3 least = std::fabs(axis.x) <= std::fabs(axis.y) && std::fabs(axis.x) <= std::fabs(axis.z)
+                            ? glm::vec3(1, 0, 0)
+                            : (std::fabs(axis.y) <= std::fabs(axis.z) ? glm::vec3(0, 1, 0) : glm::vec3(0, 0, 1));
+  const glm::vec3 first = glm::normalize(glm::cross(axis, least));
+
+  return { first, glm::cross(axis, first) };
+}
+
+// Whether the cap facing towardOther is flush to it: the rim's reach along towardOther exceeds the lowest of four
+// spaced samples of the rim by no more than a tolerance scaled by the cap's diameter, whatever the height.
+bool isStandingOnCap(const CylinderSupport& support, const glm::vec3& towardOther)
+{
+  const float along = glm::dot(towardOther, support.axis);
+  const auto radialPart = towardOther - along * support.axis;
+  const auto [first, second] = capBasisOf(support.axis);
+  const auto radial = glm::length(radialPart) > 1e-6f ? glm::normalize(radialPart) : first;
+  const auto facingCap = support.center + (along >= 0.0f ? support.halfHeight : -support.halfHeight) * support.axis;
+
+  const float lowest = std::min({ glm::dot(facingCap + support.radius * first, towardOther),
+                                  glm::dot(facingCap + support.radius * second, towardOther),
+                                  glm::dot(facingCap - support.radius * first, towardOther),
+                                  glm::dot(facingCap - support.radius * second, towardOther) });
+  const float flush = 1e-3f * std::max(support.radius, 1.0f) + 0.02f * 2.0f * support.radius;
+
+  return glm::dot(facingCap + support.radius * radial, towardOther) - lowest <= flush;
+}
+
 // The cylinder's points facing the other shape, as capsuleContactPoints gives a capsule's. Four spaced samples of the
 // rim of the cap facing it when it stands flat on that cap; otherwise the rim points reaching furthest along
 // towardOther, which are two when it lies on its side and one when it is tilted onto a rim edge. The cap samples sit
@@ -179,11 +210,7 @@ std::vector<collisions::ManifoldPoint> cylinderContactPoints(CylinderCollider& c
 
   const glm::vec3 radialPart = towardOther - along * axis;
   const float radialLength = glm::length(radialPart);
-  const glm::vec3 least = std::fabs(axis.x) <= std::fabs(axis.y) && std::fabs(axis.x) <= std::fabs(axis.z)
-                            ? glm::vec3(1, 0, 0)
-                            : (std::fabs(axis.y) <= std::fabs(axis.z) ? glm::vec3(0, 1, 0) : glm::vec3(0, 0, 1));
-  const glm::vec3 first = glm::normalize(glm::cross(axis, least));
-  const glm::vec3 second = glm::cross(axis, first);
+  const auto [first, second] = capBasisOf(axis);
   const glm::vec3 radial = radialLength > 1e-6f ? radialPart / radialLength : first;
 
   const glm::vec3 facingCap = support.center + (along >= 0.0f ? support.halfHeight : -support.halfHeight) * axis;
@@ -202,9 +229,7 @@ std::vector<collisions::ManifoldPoint> cylinderContactPoints(CylinderCollider& c
   const float capFlush = base + 0.02f * 2.0f * support.radius;
   const float sideFlush = base + 0.02f * 2.0f * support.halfHeight;
 
-  const bool standing = capRimReach - std::min({ glm::dot(samples[0], towardOther), glm::dot(samples[1], towardOther),
-                                                 glm::dot(samples[2], towardOther),
-                                                 glm::dot(samples[3], towardOther) }) <= capFlush;
+  const bool standing = isStandingOnCap(support, towardOther);
 
   std::vector<collisions::ManifoldPoint> points;
   points.reserve(samples.size() + rim.size());
@@ -543,131 +568,88 @@ namespace {
 }
 
 namespace {
-  // The part of a capsule's or cylinder's footprint in the contact plane that the other shape's points are held to: a
-  // disc about the axis when a cylinder faces the contact with a cap, otherwise the line it touches along.
-  struct RoundFootprint
+  struct CapDisc
   {
-    glm::vec3 center{ 0.0f };
-    glm::vec3 axis{ 0.0f, 1.0f, 0.0f };
-    float halfLength = 0.0f;
-    float radius = 0.0f;
-    bool isDisc = false;
-    glm::vec3 across{ 0.0f };
+    glm::vec3 center;
+    glm::vec3 axis;
+    float radius;
   };
 
-  // Where a cylinder's cap counts as facing the contact, about 25 degrees from square.
-  constexpr float capFacingCosine = 0.9f;
-
-  RoundFootprint footprintOf(Collider& collider, const glm::vec3& normal, const glm::vec3& towardOther)
+  float roundRadiusOf(Collider& collider)
   {
-    RoundFootprint footprint;
-
     if (collider.getColliderType() == ColliderType::cylinderCollider)
     {
-      const auto support = dynamic_cast<CylinderCollider&>(collider).getWorldSupport();
-      footprint = { support.center, support.axis, support.halfHeight, support.radius,
-                    std::fabs(glm::dot(normal, support.axis)) >= capFacingCosine, glm::vec3(0.0f) };
-    }
-    else
-    {
-      const auto [start, end] = dynamic_cast<CapsuleCollider&>(collider).getSegment();
-      const float length = glm::distance(start, end);
-      footprint.center = (start + end) * 0.5f;
-      footprint.axis = length > 1e-6f ? (end - start) / length : glm::vec3(0.0f, 1.0f, 0.0f);
-      footprint.halfLength = length * 0.5f;
-      footprint.radius = dynamic_cast<CapsuleCollider&>(collider).getRadius();
+      return dynamic_cast<CylinderCollider&>(collider).getWorldSupport().radius;
     }
 
-    const auto perpendicular = towardOther - glm::dot(towardOther, footprint.axis) * footprint.axis;
-    if (const float length = glm::length(perpendicular); length > 1e-3f)
-    {
-      footprint.across = perpendicular / length * footprint.radius;
-    }
-
-    return footprint;
+    return dynamic_cast<CapsuleCollider&>(collider).getRadius();
   }
 
-  glm::vec3 clampIntoFootprint(const glm::vec3& point, const RoundFootprint& footprint, const glm::vec3& normal)
+  // Pulls the point radially to within the disc's radius of its axis, leaving its place along the axis alone.
+  glm::vec3 clampIntoDisc(const glm::vec3& point, const CapDisc& disc)
   {
-    const auto offset = point - footprint.center;
-    const float along = glm::dot(offset, footprint.axis);
+    const auto offset = point - disc.center;
+    const auto radial = offset - glm::dot(offset, disc.axis) * disc.axis;
+    const float distance = glm::length(radial);
 
-    if (footprint.isDisc)
-    {
-      const auto radial = offset - along * footprint.axis;
-      const float distance = glm::length(radial);
-
-      return distance > footprint.radius ? point - radial * (1.0f - footprint.radius / distance) : point;
-    }
-
-    const auto base = footprint.center + std::clamp(along, -footprint.halfLength, footprint.halfLength) *
-                      footprint.axis + footprint.across;
-
-    return base + normal * glm::dot(point - base, normal);
+    return distance > disc.radius ? point - radial * (1.0f - disc.radius / distance) : point;
   }
 
-  // Whole numbers of a thousandth, so a sort by them does not flip on float noise between the two pair orders.
-  std::array<int, 3> gridKey(const glm::vec3& point)
-  {
-    return { static_cast<int>(std::lround(point.x * 1000.0f)), static_cast<int>(std::lround(point.y * 1000.0f)),
-             static_cast<int>(std::lround(point.z * 1000.0f)) };
-  }
+  constexpr int maxDiscPasses = 16;
+  constexpr float discSettled = 1e-6f;
 }
 
-std::vector<collisions::ManifoldPoint> Polytope::pooledRoundPoints() const
+std::vector<collisions::ManifoldPoint> Polytope::clippedRoundPoints() const
 {
   const auto normal = glm::normalize(m_closestFaceData.closestPoint);
-  const auto firstFootprint = footprintOf(*m_collider, normal, normal);
-  const auto secondFootprint = footprintOf(*m_otherCollider, normal, -normal);
+  auto points = collisions::clipManifold(touchingFeatureOf(*m_collider, *m_otherCollider, normal),
+                                         touchingFeatureOf(*m_otherCollider, *m_collider, -normal), normal,
+                                         maxManifoldPoints);
 
-  auto points = touchingFeatureOf(*m_collider, *m_otherCollider, normal);
-  const auto secondPoints = touchingFeatureOf(*m_otherCollider, *m_collider, -normal);
-  points.insert(points.end(), secondPoints.begin(), secondPoints.end());
-
-  // Each point is held to both footprints by alternating projection, which settles inside their overlap.
-  for (auto& point : points)
+  // A cylinder standing on its cap touches only within that cap's disc; the clip alone can reach past it when the
+  // other shape's feature is wider. A tilted cylinder keeps the clip's lowest rim point or line.
+  std::vector<CapDisc> discs;
+  const std::array<std::pair<Collider*, glm::vec3>, 2> sides = { std::pair{ m_collider, normal },
+                                                                 std::pair{ m_otherCollider, -normal } };
+  for (const auto& [collider, toward] : sides)
   {
-    for (int pass = 0; pass < 24; ++pass)
+    if (collider->getColliderType() == ColliderType::cylinderCollider)
     {
-      const auto held = clampIntoFootprint(clampIntoFootprint(point, secondFootprint, normal), firstFootprint, normal);
-      const bool settled = glm::distance(held, point) < 1e-5f;
-      point = held;
-      if (settled)
+      const auto support = dynamic_cast<CylinderCollider&>(*collider).getWorldSupport();
+      if (isStandingOnCap(support, toward))
       {
-        break;
+        discs.push_back({ support.center, support.axis, support.radius });
       }
     }
   }
 
-  // Both features sit a little apart along the normal while they overlap; one plane midway between them holds the
-  // points, whichever shape comes first.
-  float middle = 0.0f;
-  for (const auto& point : points)
+  // Discs in parallel planes meet in a lens, which alternating projection onto each reaches.
+  for (int pass = 0; pass < maxDiscPasses && !discs.empty(); ++pass)
   {
-    middle += glm::dot(point, normal);
+    float moved = 0.0f;
+    for (const auto& disc : discs)
+    {
+      for (auto& point : points)
+      {
+        const auto clamped = clampIntoDisc(point, disc);
+        moved = std::max(moved, glm::distance(clamped, point));
+        point = clamped;
+      }
+    }
+
+    if (moved < discSettled)
+    {
+      break;
+    }
   }
 
-  middle /= static_cast<float>(points.size());
-  for (auto& point : points)
-  {
-    point += normal * (middle - glm::dot(point, normal));
-  }
-
-  // Snapped to a fine grid, so ties between spread-out candidates break the same way in either pair order.
-  for (auto& point : points)
-  {
-    point = glm::round(point * 1024.0f) / 1024.0f;
-  }
-
-  std::ranges::sort(points, [](const glm::vec3& a, const glm::vec3& b) { return gridKey(a) < gridKey(b); });
-
-  const float near = 0.02f * std::min(firstFootprint.radius, secondFootprint.radius);
+  const float duplicateDistance = 0.02f * std::min(roundRadiusOf(*m_collider), roundRadiusOf(*m_otherCollider));
   std::vector<collisions::detail::Candidate> candidates;
   for (const auto& point : points)
   {
     const bool duplicate = std::ranges::any_of(candidates, [&](const collisions::detail::Candidate& existing)
     {
-      return glm::distance(existing.point, point) < near;
+      return glm::distance(existing.point, point) < duplicateDistance;
     });
 
     if (!duplicate)
@@ -690,7 +672,7 @@ std::vector<collisions::ManifoldPoint> Polytope::shapeContactPoints() const
 
   if (::hasRoundFeature(*m_collider) && ::hasRoundFeature(*m_otherCollider))
   {
-    return pooledRoundPoints();
+    return clippedRoundPoints();
   }
 
   return distinctPoints(hasRoundFeature() ? roundFeaturePoints() : boxContactPoints());

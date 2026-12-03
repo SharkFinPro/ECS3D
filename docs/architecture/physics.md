@@ -259,14 +259,14 @@ other shape when that cap is flush: the cap rim's reach along the contact normal
 by at most `1e-3 * max(r, 1) + 0.02 * 2r` (the cap diameter, whatever the height). Otherwise it is the rim points
 reaching furthest toward the shape (two lying on its side, one tilted onto a rim edge), taken in within a tolerance
 scaled by the cylinder's length, or the contact margin if larger, at most `Contact::points` wide. Depths are measured
-from the deepest point emitted. A cylinder paired with a capsule or another cylinder pools both shapes' feature points
-and holds each inside both footprints in the contact plane (a disc about the axis for a cap, the touching line for a
-side or a capsule) by alternating projection, drops near-duplicates and keeps at most four spread apart; the points
-do not depend on the pair order. Two parallel lying round features (parallel cylinders, a capsule beside a cylinder)
-touch at a single point. A cylinder is not a round shape for the analytic
-path, so every pair holding one goes through GJK/EPA. Against terrain a cylinder makes no contact yet: the terrain
-generators cover spheres, capsules, boxes and hulls only.
-generators cover spheres, capsules, boxes and hulls only.
+from the deepest point emitted. A cylinder paired with a capsule or another cylinder clips the two shapes' touching
+features as a hull pair does, then pulls every point radially into the cap disc of each cylinder that is flush on a cap
+(the same test as above), alternating between the two discs for a cap on a cap; a tilted cylinder keeps the clip's
+lowest rim point or line. Near-duplicates are dropped and at most four points are kept, spread apart. The result can
+depend on the pair order. Two parallel lying round features (parallel cylinders, a capsule beside a cylinder) touch at
+a single point, since two lines have no area to clip. A cylinder is not a round shape for the analytic path, so every
+pair holding one goes through GJK/EPA. Against terrain a cylinder makes no contact yet: the terrain generators cover
+spheres, capsules, boxes and hulls only.
 
 EPA grows its polytope in double precision, winding each new face from the horizon edge it replaces. The closest
 face's distance bounds the depth from below, and the support along its normal from above, since moving by that
