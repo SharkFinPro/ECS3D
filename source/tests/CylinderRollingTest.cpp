@@ -1,12 +1,15 @@
 #include <gtest/gtest.h>
 
 #include "CollisionSystem.h"
+#include "ContactSolver.h"
 #include "PhysicsSystem.h"
 #include "PhysicsTestHelpers.h"
 #include "TestScene.h"
 #include "objects/Object.h"
 #include "objects/components/RigidBody.h"
 #include "objects/components/Transform.h"
+#include "objects/components/collisions/BoxCollider.h"
+#include "objects/components/collisions/CylinderCollider.h"
 
 #include <glm/geometric.hpp>
 #include <glm/trigonometric.hpp>
@@ -14,6 +17,8 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <span>
+#include <vector>
 
 namespace {
   using namespace physicsFixtures;
@@ -128,6 +133,64 @@ namespace {
     return glm::degrees(std::acos(std::clamp(glm::dot(first, second), -1.0f, 1.0f)));
   }
 
+  // One solve of a cylinder pressed into the slab (top face y = 1) along its normal, from the contact points the
+  // test gives, so the rolling setup is checked without the narrow phase choosing them.
+  struct Solved {
+    ContactSolver::CachedContact resolved;
+    glm::vec3 spin{ 0 };
+  };
+
+  Solved solveCylinder(const glm::vec3& rotation, const glm::vec3& center, const glm::vec3& spin,
+                       const std::vector<glm::vec3>& points, const glm::vec3& cachedRoll = glm::vec3(0))
+  {
+    const auto scene = makeScene();
+    const auto ground = addObject(scene, "Ground", { 0, 0, 0 }, { 20, 1, 20 });
+    const auto groundCollider = fixtures::addBoxCollider(ground);
+    const auto object = addObject(scene, "Cylinder", center);
+    transformOf(object)->setRotation(rotation);
+    const auto collider = fixtures::addCylinderCollider(object, 0.5f, 2.0f);
+    const auto body = addBody(object, false);
+    body->setVelocity({ 0, -0.1f, 0 });
+    body->setAngularVelocity(spin);
+
+    ContactPair pair{ body.get(), nullptr, collider.get(), groundCollider.get(), {} };
+    pair.contact.minimumTranslationVector = { 0, 0.001f, 0 };
+    for (size_t i = 0; i < points.size(); ++i)
+    {
+      pair.contact.points[i] = points[i];
+      pair.contact.depths[i] = 0.001f;
+    }
+    pair.contact.pointCount = static_cast<std::uint8_t>(points.size());
+
+    ContactSolver::Cache previous;
+    if (glm::length(cachedRoll) > 0.0f)
+    {
+      ContactSolver::CachedContact cached;
+      cached.first = collider.get();
+      cached.second = groundCollider.get();
+      cached.normal = { 0, 1, 0 };
+      cached.rollingImpulse = cachedRoll;
+      cached.pointCount = static_cast<std::uint8_t>(points.size());
+      for (size_t i = 0; i < points.size(); ++i)
+      {
+        cached.points[i] = { points[i], 0.25f, glm::vec3(0) };
+      }
+      previous.emplace(ContactSolver::keyOf(collider.get(), groundCollider.get()), cached);
+    }
+
+    std::vector<ContactSolver::CachedContact> resolved;
+    ContactSolver::solve(std::span<const ContactPair>(&pair, 1), previous, resolved, 0.02f);
+
+    return { resolved.at(0), body->getAngularVelocity() };
+  }
+
+  // A cylinder whose axis is tilted the given degrees from the contact normal, on the single rim point that touches.
+  Solved solveTilted(const float degrees)
+  {
+    const float height = 1.0f + std::cos(glm::radians(degrees)) + 0.5f * std::sin(glm::radians(degrees));
+    return solveCylinder({ 0, 0, degrees }, { 0, height, 0 }, { 0, 0, 40 }, { { 0, 1, 0 } });
+  }
+
   // The worst angle the axis made with the horizontal, and with where it started.
   struct AxisDrift {
     float tilt = 0.0f;
@@ -230,11 +293,12 @@ TEST(CylinderRolling, ACylinderSlidingAlongItsAxisStopsWithoutRolling)
   auto boxConfig = config;
   boxConfig.shape = Shape::box;
   boxConfig.rotation = { 0, 0, 0 };
+  boxConfig.position = { 0, 2, 0 };
   Roller box(boxConfig);
   box.run(60);
 
   EXPECT_GT(box.x(), 1.0f);
-  EXPECT_NEAR(cylinder.x(), box.x(), 0.05f);
+  EXPECT_NEAR(cylinder.x(), box.x(), 0.01f);
   EXPECT_LT(roll, 0.5f);
   EXPECT_LT(cylinder.speed(), restSpeed);
 
@@ -268,7 +332,7 @@ TEST(CylinderRolling, ACylinderStandingOnACapSlidesToAStopLikeABoxWithoutTipping
   box.run(60);
 
   EXPECT_GT(box.x(), 1.0f);
-  EXPECT_NEAR(cylinder.x(), box.x(), 0.05f);
+  EXPECT_NEAR(cylinder.x(), box.x(), 0.01f);
   EXPECT_LT(tilt, 1.0f);
   EXPECT_LT(cylinder.speed(), restSpeed);
 
@@ -303,4 +367,47 @@ TEST(CylinderRolling, ACylinderOnAnEightDegreeRampRollsDownAndOneOnAGentleRampHo
   EXPECT_LT(drift.veer, 0.1f);
   EXPECT_LT(std::fabs(holding.x() - gentle.position.x), 0.05f);
   EXPECT_TRUE(holding.isStill());
+}
+
+TEST(CylinderRolling, ACylinderOnACapKeepsNoRollingImpulseFromWhenItRolled)
+{
+  const glm::vec3 carried(0.3f, 0, 0);
+  const std::vector<glm::vec3> capPoints = { { 0.5f, 1, 0 }, { -0.5f, 1, 0 }, { 0, 1, 0.5f }, { 0, 1, -0.5f } };
+  const std::vector<glm::vec3> linePoints = { { 0, 1, -1 }, { 0, 1, 1 } };
+
+  const auto standing = solveCylinder({ 0, 0, 0 }, { 0, 2, 0 }, glm::vec3(0), capPoints, carried);
+  EXPECT_EQ(glm::length(standing.resolved.rollingImpulse), 0.0f);
+  EXPECT_NEAR(glm::length(standing.spin), 0.0f, 1e-3f);
+
+  // Positive control: lying on its side, the same carried impulse is still in use.
+  const auto lying = solveCylinder({ 90, 0, 0 }, { 0, 1.5f, 0 }, glm::vec3(0), linePoints, carried);
+  EXPECT_GT(glm::length(lying.resolved.rollingImpulse), 0.0f);
+}
+
+TEST(CylinderRolling, OnlyAContactWithinFortyFiveDegreesOfTheAxisIsFreeOfRollingResistance)
+{
+  const auto nearCap = solveTilted(30.0f);
+  const auto nearSide = solveTilted(60.0f);
+
+  EXPECT_EQ(nearCap.resolved.pointCount, 1);
+  EXPECT_EQ(glm::length(nearCap.resolved.rollingImpulse), 0.0f);
+
+  EXPECT_EQ(nearSide.resolved.pointCount, 1);
+  EXPECT_GT(glm::length(nearSide.resolved.rollingImpulse), 0.0f);
+  EXPECT_LT(glm::length(nearSide.spin), glm::length(nearCap.spin));
+}
+
+TEST(CylinderRolling, ATwoPointContactRestrictsTheRollToTheAxisOnlyWhenTheLineIsAlongIt)
+{
+  const glm::vec3 spin(40, 0, 0);
+  const auto along = solveCylinder({ 90, 0, 0 }, { 0, 1.5f, 0 }, spin, { { 0, 1, -1 }, { 0, 1, 1 } });
+  const auto across = solveCylinder({ 90, 0, 0 }, { 0, 1.5f, 0 }, spin, { { -0.3f, 1, 0 }, { 0.3f, 1, 0 } });
+
+  // The axis is z, so a roll about x is not one the cylinder may make along a line: nothing resists it.
+  EXPECT_EQ(along.resolved.pointCount, 2);
+  EXPECT_EQ(glm::length(along.resolved.rollingImpulse), 0.0f);
+
+  // Two points that are not along the axis do not hold it against pitching, so the roll about x is resisted.
+  EXPECT_EQ(across.resolved.pointCount, 2);
+  EXPECT_GT(std::fabs(across.resolved.rollingImpulse.x), 0.0f);
 }

@@ -287,22 +287,44 @@ namespace {
     return { capsule.getRadius(), length > 1e-6f ? along / length : glm::vec3(0) };
   }
 
-  // A cylinder within 45 degrees of standing on a cap rests on that face like a box and has no rolling arm.
+  // A cylinder whose contact normal is within 45 degrees of its axis rests on a cap face like a box.
+  constexpr float capStandingCosine = 0.7071f;
+
+  // A cylinder's two contact points count as a line along its axis within about 11 degrees; other pairs of points
+  // (crossed shapes, a rim point and a cap sample) leave it free to roll about any axis.
+  constexpr float axisLineCosine = 0.98f;
+
   [[nodiscard]] bool isRolling(Collider& collider, const Rolling& rolling, const glm::vec3& normal)
   {
     return rolling.radius > 0.0f &&
            (collider.getColliderType() != ColliderType::cylinderCollider ||
-            std::fabs(glm::dot(rolling.axis, normal)) <= 0.7071f);
+            std::fabs(glm::dot(rolling.axis, normal)) <= capStandingCosine);
+  }
+
+  // Capsule contacts are always a line along the axis; a cylinder's two points are checked.
+  [[nodiscard]] bool onAxisLine(const Constraint& constraint, const Collider& roller, const glm::vec3& axis)
+  {
+    if (roller.getColliderType() != ColliderType::cylinderCollider)
+    {
+      return true;
+    }
+
+    const auto line = constraint.points[1].position - constraint.points[0].position;
+    const float length = glm::length(line);
+
+    return length > 1e-6f && std::fabs(glm::dot(line, axis)) >= axisLineCosine * length;
   }
 
   void setUpRolling(Constraint& constraint, const ContactPair& pair)
   {
-    auto rolling = rollingOf(*pair.collider);
-    if (!isRolling(*pair.collider, rolling, constraint.normal))
+    auto* roller = pair.collider;
+    auto rolling = rollingOf(*roller);
+    if (!isRolling(*roller, rolling, constraint.normal))
     {
       // A standing cylinder falls through to the other collider's roll, if it has one.
-      rolling = rollingOf(*pair.other);
-      if (!isRolling(*pair.other, rolling, constraint.normal))
+      roller = pair.other;
+      rolling = rollingOf(*roller);
+      if (!isRolling(*roller, rolling, constraint.normal))
       {
         return;
       }
@@ -312,7 +334,7 @@ namespace {
 
     // Lying along a line, a capsule's or cylinder's contacts already hold it against pitching, so only its own axis
     // is free.
-    if (constraint.pointCount == 2)
+    if (constraint.pointCount == 2 && onAxisLine(constraint, *roller, rolling.axis))
     {
       const auto inPlane = rolling.axis - glm::dot(rolling.axis, constraint.normal) * constraint.normal;
       const float length = glm::length(inPlane);
@@ -811,7 +833,11 @@ namespace {
       const auto& cached = *match;
       const float side = cached.first == constraint.pair->collider ? 1.0f : -1.0f;
 
-      constraint.rollingImpulse = cached.rollingImpulse * side;
+      // A constraint that does not resist rolling carries no cached roll: nothing would ever clamp it.
+      if (constraint.rollingGrip > 0.0f)
+      {
+        constraint.rollingImpulse = cached.rollingImpulse * side;
+      }
 
       std::array<bool, 4> taken{};
       for (size_t i = 0; i < constraint.pointCount; ++i)

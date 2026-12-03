@@ -119,7 +119,7 @@ What the constraints are made of:
   coefficient is the geometric mean of the two bodies', and the body's own against static geometry.
 - **Rolling resistance** applies when either collider is a sphere, a capsule or a cylinder: an angular impulse up to a
   tenth of the friction coefficient times the shape's world radius times the load. A capsule or cylinder lying along a
-  two-point contact rolls only about its own axis. A cylinder whose contact normal is within 45 degrees of its axis
+  two-point contact (for a cylinder, one whose points lie along its axis) rolls only about its own axis. A cylinder whose contact normal is within 45 degrees of its axis
   stands on a cap and has no rolling resistance, so it rests like a box.
 - **Restitution** applies between two bodies only; what lands on static geometry does not bounce. It is full for a
   body in flight or one struck level with its support, and falls linearly to none as the hit presses a resting
