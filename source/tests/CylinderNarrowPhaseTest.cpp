@@ -164,6 +164,32 @@ TEST(CylinderNarrowPhase, ACylinderLyingOnABoxTouchesAtTheTwoEndsOfItsContactLin
   EXPECT_EQ(boxFirst->pointCount, 2);
 }
 
+// On a ramp the lowest rim point sits a few degrees round the rim from a fixed cap sample; that sample is the same
+// contact and must not become a third point loading one end twice.
+TEST(CylinderNarrowPhase, ACylinderLyingOnARampTouchesOnceAtEachEndWhateverTheSlope)
+{
+  for (const float slope : { 0.0f, 4.0f, 8.0f, 12.0f, 20.0f })
+  {
+    SCOPED_TRACE(slope);
+    const auto scene = fixtures::makeScene();
+    const auto rampObject = addObject(scene, "Ramp", { 0, 0, 0 });
+    fixtures::transformOf(rampObject)->setRotation({ 0, 0, slope });
+    const auto ramp = fixtures::addBoxCollider(rampObject);
+
+    const float radians = glm::radians(slope);
+    const glm::vec3 up(-std::sin(radians), std::cos(radians), 0.0f);
+    const auto cylinder = cylinderAt(scene, up * 1.45f, { 90, 0, 0 });
+
+    const auto contact = collisions::findContact(*cylinder, *ramp);
+    ASSERT_TRUE(contact.has_value());
+    EXPECT_GT(glm::dot(contact->normal(), up), 0.99f);
+    ASSERT_EQ(contact->pointCount, 2);
+
+    const auto points = sortedPoints(*contact);
+    EXPECT_NEAR(std::abs(points[0].z - points[1].z), 1.0f, converged);
+  }
+}
+
 TEST(CylinderNarrowPhase, ATiltedCylinderPutsItsDeepestPointAtTheLowestRimPointWhateverTheRoll)
 {
   const auto scene = fixtures::makeScene();
