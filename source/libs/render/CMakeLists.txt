@@ -11,6 +11,7 @@ add_library(${PROJECT_NAME}
   Billboard.cpp
   Billboard.h
   CapsuleGizmo.h
+  CylinderGizmo.h
   LightGizmoVisibility.h
   GridVisibility.h
   HullGizmoMesh.h

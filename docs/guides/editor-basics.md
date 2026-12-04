@@ -37,7 +37,8 @@ The "Inspector" shows the selected object: a Name field, its components, and its
 - Rename an object in the Name field. The rename applies when you press Enter or click away, as one undo step,
   and selecting another object first applies a name you were still typing.
 - Add Component lists Rigid Body, Hinge Joint, Model Renderer, Light Renderer, Box Collider, Sphere Collider, Capsule
-  Collider, Convex Mesh Collider, Player Controller and Camera. A type the object already has is hidden.
+  Collider, Cylinder Collider, Convex Mesh Collider, Player Controller and Camera. A type the object already has is
+  hidden.
   An object has at most one collider, so once it has one, the other collider kinds are hidden too.
   A terrain takes neither a Rigid Body nor a Hinge Joint. A Hinge Joint's Connected field picks another object
   (or World) to hinge to, by name with its parent path. It shows (missing) if no object has the saved id and

@@ -2,6 +2,7 @@
 #include "GpuAssetCache.h"
 #include "Billboard.h"
 #include "CapsuleGizmo.h"
+#include "CylinderGizmo.h"
 #include "OutlineColors.h"
 #include "RenderComponents.h"
 #include "TerrainSurfacePlan.h"
@@ -18,6 +19,7 @@
 #include <objects/components/collisions/CapsuleCollider.h>
 #include <objects/components/collisions/SphereCollider.h>
 #include <objects/components/collisions/ConvexMeshCollider.h>
+#include <objects/components/collisions/CylinderCollider.h>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 #include <glm/common.hpp>
@@ -308,6 +310,21 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
     else if (const auto capsule = components.capsule; capsule && capsule->getRenderCollider())
     {
       gizmoParts = drawCapsuleGizmo(renderer, assetCache, uuid, *capsule);
+    }
+    else if (const auto cylinder = components.cylinder; cylinder && cylinder->getRenderCollider())
+    {
+      const auto layout = layoutCylinderGizmo(cylinder->getWorldSupport());
+
+      if (const auto gizmo = assetCache.getColliderGizmo(uuid, "assets/models/cylinder.glb"))
+      {
+        gizmo->setPosition(layout.position);
+        gizmo->setScale(layout.scale);
+        gizmo->setOrientationEuler(cylinder->getRotation());
+
+        renderer->getRenderingManager()->getRenderer3D()->renderOutline(gizmo, colliderOutlineColor);
+      }
+
+      gizmoParts = 1;
     }
     else if (const auto convex = components.convexMesh; convex && convex->getRenderCollider())
     {

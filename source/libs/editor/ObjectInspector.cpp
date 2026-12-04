@@ -65,6 +65,10 @@ namespace {
       {
         return gc::SecIcon::collider;
       }
+      if (collider->second->getSubType() == ComponentType::SubComponentType_cylinderCollider)
+      {
+        return gc::SecIcon::collider;
+      }
       if (collider->second->getSubType() == ComponentType::SubComponentType_convexMeshCollider)
       {
         return gc::SecIcon::model;
@@ -104,6 +108,10 @@ namespace {
       if (collider->second->getSubType() == ComponentType::SubComponentType_capsuleCollider)
       {
         return "Capsule";
+      }
+      if (collider->second->getSubType() == ComponentType::SubComponentType_cylinderCollider)
+      {
+        return "Cylinder";
       }
       if (collider->second->getSubType() == ComponentType::SubComponentType_convexMeshCollider)
       {
