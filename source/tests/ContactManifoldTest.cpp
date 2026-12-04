@@ -167,6 +167,41 @@ TEST(ContactManifold, TwoCrossedEdgesMeetAtOnePointMidwayBetweenThem)
   expectNear("point", manifold[0], { 0, -0.05f, 0 }, tolerance);
 }
 
+TEST(ContactManifold, ParallelEdgesHoldAtBothEndsOfTheirOverlap)
+{
+  const std::vector<glm::vec3> upperEdge{ { -1, 0, 0 }, { 1, 0, 0 } };
+  const std::vector<glm::vec3> lowerEdge{ { 0.5f, -0.1f, 0 }, { 2, -0.1f, 0 } };
+
+  for (const bool upperFirst : { true, false })
+  {
+    const auto manifold = upperFirst ? collisions::clipManifold(upperEdge, lowerEdge, { 0, -1, 0 }, 4)
+                                     : collisions::clipManifold(lowerEdge, upperEdge, { 0, 1, 0 }, 4);
+
+    ASSERT_EQ(manifold.size(), 2u);
+    EXPECT_EQ(hasPointNear(manifold, { 0.5f, upperFirst ? 0.0f : -0.1f, 0 }), true);
+    EXPECT_EQ(hasPointNear(manifold, { 1.0f, upperFirst ? 0.0f : -0.1f, 0 }), true);
+  }
+
+  // The control: slightly tilted edges still count as parallel, but a clearly crossed pair does not.
+  const std::vector<glm::vec3> tilted{ { 0.5f, -0.1f, 0 }, { 2, -0.1f, 0.01f } };
+  EXPECT_EQ(collisions::clipManifold(upperEdge, tilted, { 0, -1, 0 }, 4).size(), 2u);
+
+  const std::vector<glm::vec3> crossed{ { 0.5f, -0.1f, -1 }, { 0.5f, -0.1f, 1 } };
+  EXPECT_EQ(collisions::clipManifold(upperEdge, crossed, { 0, -1, 0 }, 4).size(), 1u);
+}
+
+TEST(ContactManifold, ParallelEdgesThatShareNoLengthMeetAtOnePoint)
+{
+  const std::vector<glm::vec3> upperEdge{ { -1, 0, 0 }, { 1, 0, 0 } };
+  const std::vector<glm::vec3> apart{ { 1.5f, -0.1f, 0 }, { 3, -0.1f, 0 } };
+  const std::vector<glm::vec3> sharing{ { 0.5f, -0.1f, 0 }, { 3, -0.1f, 0 } };
+
+  EXPECT_EQ(collisions::clipManifold(upperEdge, apart, { 0, -1, 0 }, 4).size(), 1u);
+
+  // The control: the same edge slid back to share length gets both ends.
+  EXPECT_EQ(collisions::clipManifold(upperEdge, sharing, { 0, -1, 0 }, 4).size(), 2u);
+}
+
 TEST(ContactManifold, MoreThanTheCapKeepsTheSpreadOutPointsDeterministically)
 {
   std::vector<glm::vec3> octagon;

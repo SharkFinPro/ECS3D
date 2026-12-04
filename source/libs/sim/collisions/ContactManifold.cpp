@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <optional>
 #include <utility>
 
 namespace collisions {
@@ -270,6 +271,75 @@ namespace collisions {
       return (closestA + closestB) * 0.5f;
     }
 
+    // Two lines side by side count as parallel within about a degree, the same 2% the round features take as flush.
+    constexpr float parallelSine = 0.02f;
+
+    // The two ends of a feature that is a straight line of points, or nothing when it is a point or has width.
+    [[nodiscard]] std::optional<std::pair<glm::vec3, glm::vec3>> lineEnds(const std::span<const glm::vec3> feature)
+    {
+      const auto farthestFrom = [&feature](const glm::vec3& from) {
+        return *std::ranges::max_element(feature, [&from](const glm::vec3& a, const glm::vec3& b) {
+          return glm::distance(a, from) < glm::distance(b, from);
+        });
+      };
+
+      const glm::vec3 start = farthestFrom(feature.front());
+      const glm::vec3 end = farthestFrom(start);
+      const float length = glm::distance(start, end);
+      if (length <= dedupeDistance)
+      {
+        return std::nullopt;
+      }
+
+      const bool straight = std::ranges::all_of(feature, [&](const glm::vec3& point) {
+        return glm::distance(point, closestPointOnSegment(point, start, end)) <= 1e-3f * std::max(length, 1.0f);
+      });
+
+      return straight ? std::optional(std::pair{ start, end }) : std::nullopt;
+    }
+
+    // The ends of the stretch two near-parallel line features share, on the reference line's contact plane; empty
+    // when either is not a line, they cross, or they do not overlap along their length.
+    [[nodiscard]] std::vector<glm::vec3> parallelOverlap(const std::span<const glm::vec3> reference,
+                                                         const std::span<const glm::vec3> incident,
+                                                         const glm::vec3& normal)
+    {
+      const auto referenceEnds = lineEnds(reference);
+      const auto incidentEnds = lineEnds(incident);
+      if (!referenceEnds || !incidentEnds)
+      {
+        return {};
+      }
+
+      const glm::vec3 origin = referenceEnds->first;
+      const glm::vec3 referenceSpan = referenceEnds->second - origin;
+      const glm::vec3 incidentSpan = incidentEnds->second - incidentEnds->first;
+      const glm::vec3 direction = glm::normalize(referenceSpan);
+      if (glm::length(glm::cross(direction, incidentSpan)) > parallelSine * glm::length(incidentSpan))
+      {
+        return {};
+      }
+
+      const float incidentStart = glm::dot(incidentEnds->first - origin, direction);
+      const float incidentEnd = glm::dot(incidentEnds->second - origin, direction);
+      const float low = std::max(0.0f, std::min(incidentStart, incidentEnd));
+      const float high = std::min(glm::length(referenceSpan), std::max(incidentStart, incidentEnd));
+      if (high - low <= dedupeDistance)
+      {
+        return {};
+      }
+
+      const glm::vec3 planePoint = origin + referenceSpan * 0.5f;
+      std::vector<glm::vec3> ends;
+      for (const float along : { low, high })
+      {
+        const glm::vec3 point = origin + direction * along;
+        ends.push_back(point - normal * glm::dot(point - planePoint, normal));
+      }
+
+      return ends;
+    }
+
   }
 
   namespace detail {
@@ -386,6 +456,13 @@ namespace collisions {
     const auto polygon = orderedPolygon(reference, normal);
     if (!hasUsableArea(polygon, normal))
     {
+      if (auto overlap = parallelOverlap(reference, incident, normal); !overlap.empty())
+      {
+        overlap.resize(std::min(overlap.size(), std::max<size_t>(maxPoints, 1)));
+
+        return overlap;
+      }
+
       return { midwayPoint(featureA, featureB) };
     }
 
