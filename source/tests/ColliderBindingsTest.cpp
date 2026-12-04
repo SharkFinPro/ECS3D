@@ -11,6 +11,7 @@
 #include "objects/components/collisions/CapsuleCollider.h"
 #include "objects/components/collisions/ConvexHull.h"
 #include "objects/components/collisions/ConvexMeshCollider.h"
+#include "objects/components/collisions/CylinderCollider.h"
 #include "objects/components/collisions/SphereCollider.h"
 #include "objects/components/collisions/Terrain.h"
 
@@ -40,6 +41,9 @@ namespace {
       m_capsuleObject = fixtures::addObject(m_scene, "Capsule");
       m_capsule = fixtures::addCapsuleCollider(m_capsuleObject, 0.5f, 2.0f);
 
+      m_cylinderObject = fixtures::addObject(m_scene, "Cylinder");
+      m_cylinder = fixtures::addCylinderCollider(m_cylinderObject, 0.5f, 2.0f);
+
       m_bareObject = fixtures::addObject(m_scene, "Bare");
 
       BindingContext::setObjectManager(m_scene.objectManager.get());
@@ -66,6 +70,8 @@ namespace {
     std::shared_ptr<SphereCollider> m_sphere;
     std::shared_ptr<Object> m_capsuleObject;
     std::shared_ptr<CapsuleCollider> m_capsule;
+    std::shared_ptr<Object> m_cylinderObject;
+    std::shared_ptr<CylinderCollider> m_cylinder;
     std::shared_ptr<Object> m_bareObject;
     ColliderBindings m_bindings{};
   };
@@ -322,6 +328,7 @@ TEST_F(ColliderBindingsTest, EveryFiniteSetterRecordsExactlyOneEditForItsCompone
   const auto box = uuidOf(m_boxObject);
   const auto sphere = uuidOf(m_sphereObject);
   const auto capsule = uuidOf(m_capsuleObject);
+  const auto cylinder = uuidOf(m_cylinderObject);
   const auto hullUUID = uuidOf(hullObject);
 
   struct Case {
@@ -348,6 +355,12 @@ TEST_F(ColliderBindingsTest, EveryFiniteSetterRecordsExactlyOneEditForItsCompone
       m_capsuleObject->getUUID(), m_capsule },
     { "setCapsuleHeight", [&] { return m_bindings.setCapsuleHeight(capsule.c_str(), 3.0f); },
       m_capsuleObject->getUUID(), m_capsule },
+    { "setCylinderOffset", [&] { return m_bindings.setCylinderOffset(cylinder.c_str(), 1.0f, 2.0f, 3.0f); },
+      m_cylinderObject->getUUID(), m_cylinder },
+    { "setCylinderRadius", [&] { return m_bindings.setCylinderRadius(cylinder.c_str(), 0.75f); },
+      m_cylinderObject->getUUID(), m_cylinder },
+    { "setCylinderHeight", [&] { return m_bindings.setCylinderHeight(cylinder.c_str(), 3.0f); },
+      m_cylinderObject->getUUID(), m_cylinder },
     { "setConvexMeshOffset", [&] { return m_bindings.setConvexMeshOffset(hullUUID.c_str(), 1.0f, 2.0f, 3.0f); },
       hullObject->getUUID(), hull }
   };
@@ -444,7 +457,7 @@ TEST_F(ColliderBindingsTest, CapsuleAccessorsFailSafelyOnOtherShapes)
   const auto bareUUID = uuidOf(m_bareObject);
 
   float x = 7, y = 7, z = 7, value = 7;
-  for (const auto& uuid : { boxUUID, bareUUID })
+  for (const auto& uuid : { boxUUID, bareUUID, uuidOf(m_cylinderObject) })
   {
     EXPECT_FALSE(m_bindings.getCapsuleOffset(uuid.c_str(), &x, &y, &z));
     EXPECT_FALSE(m_bindings.setCapsuleOffset(uuid.c_str(), 1.0f, 1.0f, 1.0f));
@@ -480,6 +493,120 @@ TEST_F(ColliderBindingsTest, ACapsuleSetRecordsAnEditOnlyWhenTheValueChanged)
   ASSERT_EQ(edits.size(), 1u);
   EXPECT_EQ(edits[0].first, m_capsuleObject->getUUID());
   EXPECT_EQ(edits[0].second, m_capsule);
+}
+
+TEST_F(ColliderBindingsTest, CylinderAccessorsRoundTripAndIgnoreInvalidInput)
+{
+  const auto cylinderUUID = uuidOf(m_cylinderObject);
+
+  float x = 7, y = 7, z = 7, radius = 7, height = 7;
+  ASSERT_TRUE(m_bindings.getCylinderOffset(cylinderUUID.c_str(), &x, &y, &z));
+  EXPECT_EQ(glm::vec3(x, y, z), glm::vec3(0.0f));
+  ASSERT_TRUE(m_bindings.getCylinderRadius(cylinderUUID.c_str(), &radius));
+  EXPECT_EQ(radius, 0.5f);
+  ASSERT_TRUE(m_bindings.getCylinderHeight(cylinderUUID.c_str(), &height));
+  EXPECT_EQ(height, 2.0f);
+
+  EXPECT_TRUE(m_bindings.setCylinderOffset(cylinderUUID.c_str(), 1.0f, 2.0f, 3.0f));
+  EXPECT_TRUE(m_bindings.setCylinderRadius(cylinderUUID.c_str(), 0.75f));
+  EXPECT_TRUE(m_bindings.setCylinderHeight(cylinderUUID.c_str(), 3.0f));
+  EXPECT_EQ(m_cylinder->getLocalPosition(), glm::vec3(1.0f, 2.0f, 3.0f));
+  EXPECT_EQ(m_cylinder->getLocalRadius(), 0.75f);
+  EXPECT_EQ(m_cylinder->getLocalHeight(), 3.0f);
+
+  ASSERT_TRUE(m_bindings.getCylinderOffset(cylinderUUID.c_str(), &x, &y, &z));
+  EXPECT_EQ(glm::vec3(x, y, z), glm::vec3(1.0f, 2.0f, 3.0f));
+  ASSERT_TRUE(m_bindings.getCylinderRadius(cylinderUUID.c_str(), &radius));
+  EXPECT_EQ(radius, 0.75f);
+  ASSERT_TRUE(m_bindings.getCylinderHeight(cylinderUUID.c_str(), &height));
+  EXPECT_EQ(height, 3.0f);
+
+  const auto nan = std::numeric_limits<float>::quiet_NaN();
+  const auto inf = std::numeric_limits<float>::infinity();
+  EXPECT_TRUE(m_bindings.setCylinderOffset(cylinderUUID.c_str(), nan, 0.0f, 0.0f));
+  EXPECT_TRUE(m_bindings.setCylinderOffset(cylinderUUID.c_str(), 0.0f, inf, 0.0f));
+  EXPECT_TRUE(m_bindings.setCylinderRadius(cylinderUUID.c_str(), nan));
+  EXPECT_TRUE(m_bindings.setCylinderRadius(cylinderUUID.c_str(), inf));
+  EXPECT_TRUE(m_bindings.setCylinderHeight(cylinderUUID.c_str(), nan));
+  EXPECT_TRUE(m_bindings.setCylinderHeight(cylinderUUID.c_str(), -inf));
+  EXPECT_EQ(m_cylinder->getLocalPosition(), glm::vec3(1.0f, 2.0f, 3.0f));
+  EXPECT_EQ(m_cylinder->getLocalRadius(), 0.75f);
+  EXPECT_EQ(m_cylinder->getLocalHeight(), 3.0f);
+
+  // The component clamps a negative radius or height to zero rather than refusing it.
+  EXPECT_TRUE(m_bindings.setCylinderRadius(cylinderUUID.c_str(), -1.0f));
+  EXPECT_TRUE(m_bindings.setCylinderHeight(cylinderUUID.c_str(), -1.0f));
+  EXPECT_EQ(m_cylinder->getLocalRadius(), 0.0f);
+  EXPECT_EQ(m_cylinder->getLocalHeight(), 0.0f);
+}
+
+TEST_F(ColliderBindingsTest, CylinderAccessorsFailSafelyOnOtherShapesAndTheOtherWayRound)
+{
+  const auto cylinderUUID = uuidOf(m_cylinderObject);
+  const auto unknown = uuids::to_string(objectManagerFixtures::unknownUUID());
+
+  float x = 7, y = 7, z = 7, value = 7;
+  for (const auto& uuid : { uuidOf(m_boxObject), uuidOf(m_sphereObject), uuidOf(m_capsuleObject),
+                            uuidOf(m_bareObject), unknown })
+  {
+    EXPECT_FALSE(m_bindings.getCylinderOffset(uuid.c_str(), &x, &y, &z));
+    EXPECT_FALSE(m_bindings.setCylinderOffset(uuid.c_str(), 1.0f, 1.0f, 1.0f));
+    EXPECT_FALSE(m_bindings.getCylinderRadius(uuid.c_str(), &value));
+    EXPECT_FALSE(m_bindings.setCylinderRadius(uuid.c_str(), 9.0f));
+    EXPECT_FALSE(m_bindings.getCylinderHeight(uuid.c_str(), &value));
+    EXPECT_FALSE(m_bindings.setCylinderHeight(uuid.c_str(), 9.0f));
+  }
+  EXPECT_EQ(glm::vec3(x, y, z), glm::vec3(7.0f));
+  EXPECT_EQ(value, 7.0f);
+  EXPECT_EQ(m_capsule->getLocalRadius(), 0.5f);
+  EXPECT_EQ(m_capsule->getLocalHeight(), 2.0f);
+  EXPECT_EQ(m_capsule->getLocalPosition(), glm::vec3(0.0f));
+  EXPECT_TRUE(BindingContext::takeComponentEdits().empty());
+
+  // The other shapes' accessors refuse the cylinder, with its state untouched.
+  EXPECT_FALSE(m_bindings.getBoxOffset(cylinderUUID.c_str(), &x, &y, &z));
+  EXPECT_FALSE(m_bindings.setBoxSize(cylinderUUID.c_str(), 5.0f, 5.0f, 5.0f));
+  EXPECT_FALSE(m_bindings.getSphereRadius(cylinderUUID.c_str(), &value));
+  EXPECT_FALSE(m_bindings.setSphereRadius(cylinderUUID.c_str(), 5.0f));
+  EXPECT_FALSE(m_bindings.getCapsuleOffset(cylinderUUID.c_str(), &x, &y, &z));
+  EXPECT_FALSE(m_bindings.setCapsuleOffset(cylinderUUID.c_str(), 5.0f, 5.0f, 5.0f));
+  EXPECT_FALSE(m_bindings.getCapsuleRadius(cylinderUUID.c_str(), &value));
+  EXPECT_FALSE(m_bindings.setCapsuleRadius(cylinderUUID.c_str(), 5.0f));
+  EXPECT_FALSE(m_bindings.getCapsuleHeight(cylinderUUID.c_str(), &value));
+  EXPECT_FALSE(m_bindings.setCapsuleHeight(cylinderUUID.c_str(), 5.0f));
+  EXPECT_FALSE(m_bindings.getConvexMeshOffset(cylinderUUID.c_str(), &x, &y, &z));
+  EXPECT_FALSE(m_bindings.setConvexMeshOffset(cylinderUUID.c_str(), 5.0f, 5.0f, 5.0f));
+  EXPECT_EQ(glm::vec3(x, y, z), glm::vec3(7.0f));
+  EXPECT_EQ(value, 7.0f);
+  EXPECT_EQ(m_cylinder->getLocalPosition(), glm::vec3(0.0f));
+  EXPECT_EQ(m_cylinder->getLocalRadius(), 0.5f);
+  EXPECT_EQ(m_cylinder->getLocalHeight(), 2.0f);
+  EXPECT_TRUE(BindingContext::takeComponentEdits().empty());
+
+  // Positive control: the cylinder accessors succeed on the cylinder.
+  EXPECT_TRUE(m_bindings.getCylinderRadius(cylinderUUID.c_str(), &value));
+  EXPECT_EQ(value, 0.5f);
+}
+
+TEST_F(ColliderBindingsTest, ACylinderSetRecordsAnEditOnlyWhenTheValueChanged)
+{
+  const auto cylinderUUID = uuidOf(m_cylinderObject);
+  const auto nan = std::numeric_limits<float>::quiet_NaN();
+
+  EXPECT_TRUE(m_bindings.setCylinderRadius(cylinderUUID.c_str(), nan));
+  EXPECT_TRUE(m_bindings.setCylinderHeight(cylinderUUID.c_str(), nan));
+  EXPECT_TRUE(m_bindings.setCylinderOffset(cylinderUUID.c_str(), nan, 0.0f, 0.0f));
+  EXPECT_TRUE(m_bindings.setCylinderHeight(cylinderUUID.c_str(), 2.0f));
+  EXPECT_TRUE(m_bindings.setCylinderRadius(cylinderUUID.c_str(), 0.5f));
+  EXPECT_TRUE(m_bindings.setCylinderOffset(cylinderUUID.c_str(), 0.0f, 0.0f, 0.0f));
+  EXPECT_TRUE(BindingContext::takeComponentEdits().empty());
+
+  EXPECT_TRUE(m_bindings.setCylinderHeight(cylinderUUID.c_str(), 4.0f));
+
+  const auto edits = BindingContext::takeComponentEdits();
+  ASSERT_EQ(edits.size(), 1u);
+  EXPECT_EQ(edits[0].first, m_cylinderObject->getUUID());
+  EXPECT_EQ(edits[0].second, m_cylinder);
 }
 
 TEST_F(ColliderBindingsTest, GetShapeNamesAConvexMeshAndItsAccessorsReadAndWriteTheOffset)

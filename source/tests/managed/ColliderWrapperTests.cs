@@ -207,6 +207,57 @@ public class ColliderWrapperTests : IDisposable
   }
 
   [Fact]
+  public void Collider_CylinderAccessorsReturnValuesOnlyWhenNativeSucceeds()
+  {
+    var collider = new Collider(Id);
+    FakeNatives.Set("Collider.getCylinderOffset", new Vector3(1f, 2f, 3f));
+    FakeNatives.Set("Collider.getCylinderRadius", 0.75f);
+    FakeNatives.Set("Collider.getCylinderHeight", 3.5f);
+
+    FakeNatives.Set("Collider.getCylinderOffset.ok", true);
+    FakeNatives.Set("Collider.getCylinderRadius.ok", true);
+    FakeNatives.Set("Collider.getCylinderHeight.ok", true);
+    Assert.True(collider.tryGetCylinderOffset(out var offset));
+    Assert.Equal(new Vector3(1f, 2f, 3f), offset);
+    Assert.True(collider.tryGetCylinderRadius(out var radius));
+    Assert.Equal(0.75f, radius);
+    Assert.True(collider.tryGetCylinderHeight(out var height));
+    Assert.Equal(3.5f, height);
+
+    FakeNatives.Set("Collider.getCylinderOffset.ok", false);
+    FakeNatives.Set("Collider.getCylinderRadius.ok", false);
+    FakeNatives.Set("Collider.getCylinderHeight.ok", false);
+    Assert.False(collider.tryGetCylinderOffset(out offset));
+    Assert.Equal(Vector3.Zero, offset);
+    Assert.False(collider.tryGetCylinderRadius(out radius));
+    Assert.Equal(0f, radius);
+    Assert.False(collider.tryGetCylinderHeight(out height));
+    Assert.Equal(0f, height);
+  }
+
+  [Fact]
+  public void Collider_CylinderSettersSendValuesAndReturnNativeResult()
+  {
+    var collider = new Collider(Id);
+    FakeNatives.Set("Collider.setCylinderOffset", true);
+    FakeNatives.Set("Collider.setCylinderRadius", false);
+    FakeNatives.Set("Collider.setCylinderHeight", true);
+
+    Assert.True(collider.setCylinderOffset(1f, 2f, 3f));
+    Assert.True(collider.setCylinderOffset(new Vector3(4f, 5f, 6f)));
+    Assert.False(collider.setCylinderRadius(1.5f));
+    Assert.True(collider.setCylinderHeight(4f));
+
+    Assert.Equal(new[]
+    {
+      "Collider.setCylinderOffset(obj-1,1,2,3)",
+      "Collider.setCylinderOffset(obj-1,4,5,6)",
+      "Collider.setCylinderRadius(obj-1,1.5)",
+      "Collider.setCylinderHeight(obj-1,4)"
+    }, FakeNatives.Calls);
+  }
+
+  [Fact]
   public void Collider_ConvexMeshAccessorsReturnValuesOnlyWhenNativeSucceeds()
   {
     var collider = new Collider(Id);
