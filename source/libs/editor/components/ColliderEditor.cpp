@@ -12,6 +12,7 @@
 #include <objects/components/collisions/BoxCollider.h>
 #include <objects/components/collisions/CapsuleCollider.h>
 #include <objects/components/collisions/ConvexMeshCollider.h>
+#include <objects/components/collisions/CylinderCollider.h>
 #include <objects/components/collisions/SphereCollider.h>
 #include <objects/components/collisions/Terrain.h>
 #include <uuid.h>
@@ -183,49 +184,54 @@ namespace {
     return false;
   }
 
-  // The capsule's own fields; radius and height clamp to zero in their setters, so a drag below it holds there.
-  bool capsuleShapeEditor(const std::shared_ptr<CapsuleCollider>& capsule, const MixedFields& mixed)
+  // The fields of a collider that is a round shape along local +Y (capsule, cylinder); radius and height clamp to
+  // zero in their setters, so a drag below it holds there. idLabel keeps each type's position and rotation widgets
+  // on their own ImGui ids.
+  template <typename Shape>
+  bool axialShapeEditor(const std::shared_ptr<Shape>& shape, const char* idLabel, const MixedFields& mixed)
   {
     bool edited = false;
 
-    glm::vec3 position = capsule->getLocalPosition();
-    glm::vec3 rotation = capsule->getLocalRotation();
+    glm::vec3 position = shape->getLocalPosition();
+    glm::vec3 rotation = shape->getLocalRotation();
 
-    ImGui::PushID("CapsuleCollider");
+    ImGui::PushID(idLabel);
     if (gc::xyzGuiBoxed("Position", &position.x, &position.y, &position.z, 0.1f, mixed.contains("position")))
     {
-      capsule->setPosition(position);
+      shape->setPosition(position);
       edited = true;
     }
 
     if (gc::xyzGuiBoxed("Rotation", &rotation.x, &rotation.y, &rotation.z, 0.1f, mixed.contains("rotation")))
     {
-      capsule->setRotation(rotation);
+      shape->setRotation(rotation);
       edited = true;
     }
     ImGui::PopID();
 
-    float radius = capsule->getLocalRadius();
+    float radius = shape->getLocalRadius();
     if (gc::labeledDrag("Radius", &radius, 0.1f, mixed.contains("radius")))
     {
-      capsule->setRadius(radius);
+      shape->setRadius(radius);
       edited = true;
     }
 
-    float height = capsule->getLocalHeight();
+    float height = shape->getLocalHeight();
     if (gc::labeledDrag("Height", &height, 0.1f, mixed.contains("height")))
     {
-      capsule->setHeight(height);
+      shape->setHeight(height);
       edited = true;
     }
 
     return edited;
   }
 
-  bool capsuleColliderEditor(const std::shared_ptr<Component>& component, const MixedFields& mixed)
+  template <typename Shape>
+  bool axialColliderEditor(const std::shared_ptr<Component>& component, const char* idLabel,
+                           const MixedFields& mixed)
   {
-    const auto capsule = std::dynamic_pointer_cast<CapsuleCollider>(component);
-    if (!capsule)
+    const auto shape = std::dynamic_pointer_cast<Shape>(component);
+    if (!shape)
     {
       return false;
     }
@@ -234,20 +240,30 @@ namespace {
 
     if (ComponentEditor::displayHeader(component))
     {
-      edited |= colliderRenderGizmoEditor(capsule, mixed);
+      edited |= colliderRenderGizmoEditor(shape, mixed);
 
-      bool isTrigger = capsule->isTrigger();
+      bool isTrigger = shape->isTrigger();
       if (gc::accentCheckbox("Is Trigger", &isTrigger, mixed.contains("isTrigger")))
       {
-        capsule->setIsTrigger(isTrigger);
+        shape->setIsTrigger(isTrigger);
         edited = true;
       }
 
-      edited |= colliderLayerMaskEditor(capsule, mixed);
-      edited |= capsuleShapeEditor(capsule, mixed);
+      edited |= colliderLayerMaskEditor(shape, mixed);
+      edited |= axialShapeEditor(shape, idLabel, mixed);
     }
 
     return edited;
+  }
+
+  bool capsuleColliderEditor(const std::shared_ptr<Component>& component, const MixedFields& mixed)
+  {
+    return axialColliderEditor<CapsuleCollider>(component, "CapsuleCollider", mixed);
+  }
+
+  bool cylinderColliderEditor(const std::shared_ptr<Component>& component, const MixedFields& mixed)
+  {
+    return axialColliderEditor<CylinderCollider>(component, "CylinderCollider", mixed);
   }
 
   // The source model slot, the hull vertex count and the Rebuild button. Picking a model builds its hull at
@@ -573,6 +589,7 @@ void registerColliderEditors(ComponentEditor& componentEditor, std::shared_ptr<G
   });
 
   componentEditor.registerHandler("Capsule Collider", capsuleColliderEditor);
+  componentEditor.registerHandler("Cylinder Collider", cylinderColliderEditor);
 
   // The collider debug gizmo (the shape drawn as an outline when "Render Collider"
   // is on) is handled by ECS3DRender's RenderSystem via GpuAssetCache::getColliderGizmo.

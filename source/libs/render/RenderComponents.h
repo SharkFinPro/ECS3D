@@ -9,6 +9,7 @@
 #include <objects/components/collisions/BoxCollider.h>
 #include <objects/components/collisions/CapsuleCollider.h>
 #include <objects/components/collisions/ConvexMeshCollider.h>
+#include <objects/components/collisions/CylinderCollider.h>
 #include <objects/components/collisions/SphereCollider.h>
 #include <objects/components/collisions/Terrain.h>
 
@@ -20,6 +21,7 @@ struct RenderComponents {
   BoxCollider* box = nullptr;
   SphereCollider* sphere = nullptr;
   CapsuleCollider* capsule = nullptr;
+  CylinderCollider* cylinder = nullptr;
   ConvexMeshCollider* convexMesh = nullptr;
   Terrain* terrain = nullptr;
 };
@@ -55,6 +57,9 @@ struct RenderComponents {
             break;
           case ComponentType::SubComponentType_capsuleCollider:
             found.capsule = static_cast<CapsuleCollider*>(component.get());
+            break;
+          case ComponentType::SubComponentType_cylinderCollider:
+            found.cylinder = static_cast<CylinderCollider*>(component.get());
             break;
           case ComponentType::SubComponentType_convexMeshCollider:
             found.convexMesh = static_cast<ConvexMeshCollider*>(component.get());

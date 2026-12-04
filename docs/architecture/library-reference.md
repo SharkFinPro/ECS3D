@@ -81,7 +81,8 @@ points along local +Y, and its `height` is the total height including both caps.
 larger of the object's x and z scale, and its half-height with y. A `CylinderCollider` is a solid cylinder along
 local +Y (`radius` default 0.5, full `height` default 1, scaled the same way) with a cached `CylinderSupport`.
 `CollisionSystem` collides it with every other shape through GJK/EPA and scene queries hit it exactly (see
-physics.md); the editor has no inspector handler or gizmo for it, so a cylinder is authored in JSON or by a script.
+physics.md). The editor adds one through Add Component and edits its position, rotation, radius and height
+in the inspector (the same handler shape as the capsule), and its outline gizmo is placed by `CylinderGizmo.h`.
 
 A `HingeJoint` joins its owner's rigid body to the body of `connectedObject` (a uuid, nil for a fixed point in the world); it holds an `anchor` (owner-local, default zero), a normalized owner-local `axis` (default +X; a zero or non-finite axis is ignored by the setter and refused by `unpack`), `collideConnected` (default false) and `bearingDamping` (per second, clamped to at least zero, default zero). It is data only: the solver lives in `ECS3DSim`, and it is not yet script-bound. `Object::getComponent` never inherits a joint from the parent. `ObjectManager::reassignUUIDs` (instantiate and duplicate) rewrites a joint whose `connectedObject` names an object inside the copied tree to that object's new uuid, matching uuids by their parsed value, and keeps a reference to an object outside it; a duplicate made while the scene runs applies the same mapping to the copy's live `connectedObject`. In `loadFromJSON`, a malformed `connectedObject` string throws `RefusedPayload` before anything is assigned, while a non-bool `collideConnected` throws a json type_error part way through, as in `RigidBody`; non-finite vectors and floats are dropped by their setters.
 
@@ -119,7 +120,8 @@ shows only when the preference is on and the View is free-fly; `RenderSystem::se
 frame, and the client hides the grid), `GpuAssetCache` (UUID → `vke` GPU objects, incl. the per-owner light
 gizmo and the collider gizmo. The collider gizmo takes a part index, so a shape drawn from several meshes keeps
 one render object per part, and `trimColliderGizmo` releases parts a shape no longer needs. A capsule is a
-cylinder (`models/cylinder.glb`) plus two end spheres, placed by the headless `CapsuleGizmo.h`. A convex mesh
+cylinder (`models/cylinder.glb`) plus two end spheres, placed by the headless `CapsuleGizmo.h`. A cylinder is the same
+mesh alone, placed at its world center by `CylinderGizmo.h`. A convex mesh
 collider's hull gets its own per-owner model that `createModel` builds from the hull's triangles through the
 headless `HullGizmoMesh.h`, flat-shaded and outlined like the box gizmo, rebuilt and the old model released only
 when the hull's content changes, and released when the object stops drawing a hull gizmo. All parts share one

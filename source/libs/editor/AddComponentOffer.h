@@ -18,7 +18,7 @@ namespace addComponentOffer {
     ComponentType checkType;
   };
 
-  inline constexpr std::array<Entry, 10> entries {{
+  inline constexpr std::array<Entry, 11> entries {{
     { "Rigid Body",           "RigidBody",        ComponentType::rigidBody        },
     { "Hinge Joint",          "HingeJoint",       ComponentType::hingeJoint       },
     { "Model Renderer",       "ModelRenderer",    ComponentType::modelRenderer    },
@@ -26,6 +26,7 @@ namespace addComponentOffer {
     { "Box Collider",         "Box",              ComponentType::collider         },
     { "Sphere Collider",      "Sphere",           ComponentType::collider         },
     { "Capsule Collider",     "Capsule",          ComponentType::collider         },
+    { "Cylinder Collider",    "Cylinder",         ComponentType::collider         },
     { "Convex Mesh Collider", "ConvexMesh",       ComponentType::collider         },
     { "Player Controller",    "PlayerController", ComponentType::playerController },
     { "Camera",               "Camera",           ComponentType::camera           }

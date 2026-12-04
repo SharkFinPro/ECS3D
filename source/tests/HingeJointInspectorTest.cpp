@@ -7,11 +7,13 @@
 #include <objects/Object.h>
 #include <objects/ObjectManager.h>
 #include <objects/components/HingeJoint.h>
+#include <objects/components/collisions/CylinderCollider.h>
 #include <objects/components/collisions/Terrain.h>
 
 #include <algorithm>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 #include <uuid.h>
 
@@ -265,4 +267,37 @@ TEST(AddComponentOffer, EveryEntryKeyIsARegistryKey)
   ASSERT_NE(hinge, addComponentOffer::entries.end());
   EXPECT_STREQ(hinge->key, "HingeJoint");
   EXPECT_EQ(scene.componentRegistry->create(hinge->key)->getType(), ComponentType::hingeJoint);
+}
+
+TEST(AddComponentOffer, CylinderColliderFollowsCapsuleAndTakesTheOneColliderSlot)
+{
+  const auto scene = fixtures::makeScene();
+  const auto plain = fixtures::addObject(scene, "Plain");
+  const auto holder = fixtures::addObject(scene, "Holder");
+  fixtures::addCylinderCollider(holder, 0.5f, 1.0f);
+
+  const auto byKey = [](const std::string_view key)
+  {
+    return std::ranges::find_if(addComponentOffer::entries,
+                                [key](const addComponentOffer::Entry& entry) { return key == entry.key; });
+  };
+
+  const auto cylinder = byKey("Cylinder");
+  const auto capsule = byKey("Capsule");
+  const auto box = byKey("Box");
+  ASSERT_NE(cylinder, addComponentOffer::entries.end());
+  ASSERT_NE(capsule, addComponentOffer::entries.end());
+  ASSERT_NE(box, addComponentOffer::entries.end());
+
+  EXPECT_STREQ(cylinder->label, "Cylinder Collider");
+  EXPECT_EQ(cylinder, capsule + 1);
+  EXPECT_EQ(cylinder->checkType, ComponentType::collider);
+
+  EXPECT_TRUE(addComponentOffer::isOffered(*plain, *cylinder));
+  EXPECT_FALSE(addComponentOffer::isOffered(*holder, *cylinder));
+  EXPECT_FALSE(addComponentOffer::isOffered(*holder, *box));
+
+  const auto created = scene.componentRegistry->create(cylinder->key);
+  ASSERT_NE(created, nullptr);
+  EXPECT_EQ(created->getSubType(), ComponentType::SubComponentType_cylinderCollider);
 }
