@@ -15,7 +15,6 @@
 #include <glm/geometric.hpp>
 #include <algorithm>
 #include <cmath>
-#include <limits>
 #include <optional>
 #include <span>
 #include <utility>
@@ -28,8 +27,8 @@ namespace collisions::detail {
     // A cylinder not on a cap rests on the two ends of its line, as a capsule lying on the ground does.
     constexpr size_t cylinderLinePoints = 2;
 
-    // How far a wall cluster's members may fall short of its nearest, in world units.
-    constexpr float wallSlack = 0.02f;
+    // How much shallower than the deepest line the lowest one may be and still be kept, in world units.
+    constexpr float lineSlack = 1e-3f;
 
     // A count of segments or cells is rounded up only past this much of one, so a 20 unit edge over 1 unit voxels
     // is 20 segments whatever the last bit of its length says.
@@ -393,8 +392,6 @@ namespace collisions::detail {
       std::vector<TerrainCandidate> candidates;
       // What the same points measured with no sweep would say: whether any is inside the ground.
       bool touching = false;
-      // A cylinder stands on a cap, so its contact keeps four points.
-      bool onCap = false;
     };
 
     // Measures each query point, taken offset along from where it is, against the ground that is near enough to touch
@@ -411,14 +408,17 @@ namespace collisions::detail {
       const auto touchBackward = stepBackDirection(ground.frame, glm::vec3(0));
 
       std::vector<glm::vec3> points;
-      size_t lowestCount = std::numeric_limits<size_t>::max();
+      std::vector<size_t> sources;
+      size_t capBegin = 0;
+      size_t capEnd = 0;
       Measured measured;
       if (collider.getColliderType() == ColliderType::cylinderCollider)
       {
         auto cylinder = cylinderQueryPoints(static_cast<CylinderCollider&>(collider), ground, sampler, offset);
         points = std::move(cylinder.points);
-        lowestCount = cylinder.lowest;
-        measured.onCap = cylinder.onCap;
+        sources = std::move(cylinder.sources);
+        capBegin = cylinder.capBegin;
+        capEnd = cylinder.lowest;
       }
       else
       {
@@ -450,7 +450,11 @@ namespace collisions::detail {
         {
           candidate = measureCandidate(ground.frame, *surface, local, centerDistance, 0.0f);
           candidate->point = world;
-          candidate->lowest = index < lowestCount;
+          if (!sources.empty())
+          {
+            candidate->source = sources[index];
+            candidate->cap = index >= capBegin && index < capEnd;
+          }
           measured.candidates.push_back(*candidate);
         }
 
@@ -492,18 +496,30 @@ namespace collisions::detail {
       }
     }
 
-    // A cylinder's contact keeps the points of its lowest line and cap: on a wall that line is the one the further
-    // lines have only sampled, and the points of those that are not the nearest are dropped.
-    void settleCylinderCluster(TerrainCluster& cluster)
+    // A cylinder's contact keeps the points of the one line that reaches deepest into the cluster's wall, the lowest
+    // line and cap when it is as deep (within lineSlack), since that line is exact where the others are sampled.
+    // Whether the points kept are the cap's.
+    [[nodiscard]] bool settleCylinderCluster(TerrainCluster& cluster)
     {
-      if (std::ranges::any_of(cluster, [](const TerrainCandidate& member) { return member.lowest; }))
+      size_t keep = cluster.front().source;
+      for (const auto& member : cluster)
       {
-        std::erase_if(cluster, [](const TerrainCandidate& member) { return !member.lowest; });
+        if (member.source == 0 && member.distance <= cluster.front().distance + lineSlack)
+        {
+          keep = 0;
+          break;
+        }
       }
-      else
+
+      std::erase_if(cluster, [keep](const TerrainCandidate& member)
       {
-        trimToNearest(cluster, wallSlack);
-      }
+        return member.source != keep;
+      });
+
+      return std::ranges::any_of(cluster, [](const TerrainCandidate& member)
+      {
+        return member.cap;
+      });
     }
 
     // How far along sweep the collider first comes near the ground: its bounding sphere (the center of its bounds,
@@ -650,8 +666,7 @@ namespace collisions::detail {
         size_t points = polytopeManifoldPoints;
         if (collider.getColliderType() == ColliderType::cylinderCollider)
         {
-          settleCylinderCluster(cluster);
-          points = measured.onCap ? polytopeManifoldPoints : cylinderLinePoints;
+          points = settleCylinderCluster(cluster) ? polytopeManifoldPoints : cylinderLinePoints;
         }
 
         probe.contacts.push_back(makeTerrainContact(cluster, points, remaining));

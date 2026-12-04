@@ -929,8 +929,8 @@ TEST(TerrainPhysics, ACylinderOnASlopeRollsDownhillAsFarAsOnABoxRamp)
   EXPECT_NEAR(terrainTravel, rampTravel, 0.05f * rampTravel);
 
   // Its spin about the axis rises on every tick, with no step back as the contact passes from one facet to the next,
-  // by a good part of what frictionless rolling of a solid cylinder gives: g sin(slope) / 1.5 along the slope, turned
-  // into degrees per second of spin about a radius of 0.5.
+  // by a good part of what no-slip rolling of a solid cylinder gives (friction 0.5 exceeds tan 20 degrees):
+  // g sin(slope) / 1.5 along the slope, turned into degrees per second of spin about a radius of 0.5.
   float smallestGain = std::fabs(spin[1]) - std::fabs(spin[0]);
   for (size_t i = 2; i < spin.size(); ++i)
   {

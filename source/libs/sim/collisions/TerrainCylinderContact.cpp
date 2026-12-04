@@ -4,10 +4,8 @@
 #include "objects/components/collisions/CylinderCollider.h"
 #include "terrain/TerrainSampling.h"
 #include "terrain/TerrainVolume.h"
-#include <glm/common.hpp>
 #include <glm/geometric.hpp>
 #include <glm/gtc/constants.hpp>
-#include <glm/trigonometric.hpp>
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -123,20 +121,6 @@ namespace collisions::detail {
       }
     }
 
-    [[nodiscard]] size_t capPointCount(const CylinderSupport& support, const float voxelSize)
-    {
-      const float spacing = std::max(voxelSize, support.radius / maxCapRings);
-      const size_t rings = ringsOf(support.radius, spacing);
-
-      size_t count = 1;
-      for (size_t ring = 1; ring <= rings; ++ring)
-      {
-        count += ringPoints(support.radius * static_cast<float>(ring) / static_cast<float>(rings), spacing);
-      }
-
-      return count;
-    }
-
     void appendLine(const CylinderSupport& support, const glm::vec3& direction, const size_t segments,
                     std::vector<glm::vec3>& points)
     {
@@ -167,6 +151,7 @@ namespace collisions::detail {
     CylinderPoints result;
     appendLine(support, radial, segmentsAlong(length, voxelSize), result.points);
 
+    result.capBegin = result.points.size();
     result.onCap = standsOnCap(support, down);
     if (result.onCap)
     {
@@ -175,6 +160,7 @@ namespace collisions::detail {
     }
 
     result.lowest = result.points.size();
+    result.sources.assign(result.lowest, 0);
 
     // The other lines see walls and valleys the lowest one cannot. They share what is left of the budget, and a
     // wide or long cylinder coarsens their spacing rather than losing lines.
@@ -198,6 +184,7 @@ namespace collisions::detail {
     {
       const float angle = glm::two_pi<float>() * static_cast<float>(line) / static_cast<float>(lines);
       appendLine(support, std::cos(angle) * radial + std::sin(angle) * across, segments, result.points);
+      result.sources.insert(result.sources.end(), segments + 1, line);
     }
 
     return result;

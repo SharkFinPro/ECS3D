@@ -1378,3 +1378,34 @@ TEST(TerrainContact, TheQueryPointsOfACylinderKeepLinesRoundItsSideAndStayWithin
     EXPECT_GE(huge.points.size(), huge.lowest + 7u * 2u);
   }
 }
+
+TEST(TerrainContact, AWideCylinderInALopsidedCreaseReportsTheDeeperLineBesideItsLowestOne)
+{
+  // The walls are 14 and 5 degrees off flat, so with the blended normal under the apex the clusters take them as one
+  // wall. A radius of 3 has a line every 19 degrees round it, and the one nearest the steeper wall's tangent is
+  // deeper than the lowest line, which is on the apex.
+  const float steep = std::tan(glm::radians(14.0f));
+  const float shallow = std::tan(glm::radians(5.0f));
+  World world([steep, shallow](const glm::vec3 p)
+  {
+    const float left = (p.y - steep * (centerX - p.x)) / std::sqrt(1.0f + steep * steep);
+    const float right = (p.y - shallow * (p.x - centerX)) / std::sqrt(1.0f + shallow * shallow);
+
+    return std::min(left, right);
+  });
+
+  const auto contacts = contactsOf(world, *world.cylinderAt({ centerX, 3.0f, centerZ }, 3.0f, 2.0f, { 90, 0, 0 }));
+
+  ASSERT_FALSE(contacts.empty());
+  float deepest = contacts[0].overlap();
+  for (const auto& contact : contacts)
+  {
+    deepest = std::max(deepest, contact.overlap());
+  }
+
+  EXPECT_GT(deepest, 0.06f);
+  EXPECT_LT(deepest, 0.1f);
+
+  // Positive control: lifted 0.2 clear of both walls it touches nothing.
+  EXPECT_TRUE(contactsOf(world, *world.cylinderAt({ centerX, 3.3f, centerZ }, 3.0f, 2.0f, { 90, 0, 0 })).empty());
+}

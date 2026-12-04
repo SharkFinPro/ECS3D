@@ -437,14 +437,15 @@ side does not count), that cap's center and rings out to its rim, a voxel apart 
 rings; then at least seven more lines round the side, at angles evenly spaced from the lowest line, as many as keep them
 a voxel apart at the rim up to 64. Those lines, whose ends are the rim rings of both caps, see a wall, a ledge or a
 valley beside the cylinder that the lowest line cannot. All the points stay within `maxTerrainQueryPoints` because the
-further lines' spacing is coarsened until they fit, never by dropping lines. The lowest line and the cap are the points
-that win: in a cluster of one wall that holds any of them, the points of the further lines are dropped, so a lying
-cylinder on smooth ground is measured only at its exact lowest line; a cluster of a wall only the further lines reach (a
-valley's two walls, a wall beside a cylinder resting on the floor) is cut to the points within 0.02 of its nearest. A
-cylinder standing on a cap keeps four points per contact, otherwise two, the ends of the lowest line, as a capsule lying
-on the ground rests on both; one tilted onto a rim edge touches at that rim point alone. Whether it stands on a cap is
-decided once, in the query points, and the contact reads it from there. If the lowest point has no usable gradient the
-normal stays as it was, and the deep-penetration stepping below still lifts a cylinder that is sunk past the band.
+further lines' spacing is coarsened until they fit, never by dropping lines. A cluster of one wall keeps the points of
+the single line that reaches deepest into it, the lowest line and cap when they are within 0.001 of that, so a lying
+cylinder on smooth ground is measured only at its exact lowest line and a line a gentle crease makes deeper is not lost.
+A wall reached only by the further lines has its depth quantized by their angular spacing, up to about R(1 - cos(pi /
+lines)). A contact whose kept points are the cap's keeps four of them and any other two, the ends of the lowest line, as
+a capsule lying on the ground rests on both; one tilted onto a rim edge touches at that rim point alone. Whether it
+stands on a cap is decided once, in the query points, and the contact reads it from there. If the lowest point has no
+usable gradient the normal stays as it was, and the deep-penetration stepping below still lifts a cylinder that is sunk
+past the band.
 
 **Fast bodies.** Past the band the field is flat and has no gradient, so a body whose sweep is longer than a voxel could
 start in saturated air and end past or inside the ground with no contact reported. `reachAlongSweep` sphere traces

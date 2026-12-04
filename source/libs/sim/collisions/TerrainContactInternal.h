@@ -54,12 +54,13 @@ namespace collisions::detail {
   };
 
   // World space; distance is how far the collider's surface is from the ground along normal (negative inside).
-  // lowest is false only for a cylinder's side lines other than the one lowest into the ground.
+  // source is which line of a cylinder the point is on, zero for its lowest line and cap; cap is set for the cap's.
   struct TerrainCandidate {
     glm::vec3 point;
     glm::vec3 normal;
     float distance;
-    bool lowest = true;
+    size_t source = 0;
+    bool cap = false;
   };
 
   using TerrainCluster = std::vector<TerrainCandidate>;
@@ -147,10 +148,13 @@ namespace collisions::detail {
                                                            const glm::vec3& offset = glm::vec3(0));
 
   // A cylinder's query points: the first lowest of them are the line along its side that is lowest into the ground
-  // and, when onCap, the cap it stands on; the rest are further lines round its side.
+  // and, when onCap, the cap it stands on, from capBegin; the rest are further lines round its side. sources gives
+  // each point's line, zero for all of the first group.
   struct CylinderPoints {
     std::vector<glm::vec3> points;
+    std::vector<size_t> sources;
     size_t lowest = 0;
+    size_t capBegin = 0;
     bool onCap = false;
   };
 
