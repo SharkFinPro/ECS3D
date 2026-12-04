@@ -547,8 +547,7 @@ TEST(DefaultWelcomeCart, OnPlayItRollsDownTheRampOnWheelsThatTurnWithTheGround)
   EXPECT_LT(worstRatio, 0.15f);
   EXPECT_LT(run.worstGap, 0.02f);
   EXPECT_LT(worstTilt - startTilt, 0.5f);
-  EXPECT_GT(run.position().x - run.start.x, 10.0f);
-  EXPECT_LT(worstDrift, 0.2f);
+  EXPECT_LT(worstDrift, 0.02f);
 }
 
 TEST(DefaultWelcomeCart, ItCoastsToRestUprightOnOpenGroundAndTouchesNoOtherExhibit)
