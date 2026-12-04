@@ -123,6 +123,32 @@ namespace {
     return object;
   }
 
+  // Replaces the object's collider with a solid cylinder whose axis, local y turned a quarter about x, is the
+  // object's z.
+  json withAxleCylinderCollider(json object, const float radius, const float height)
+  {
+    for (auto& component : object.at("components"))
+    {
+      if (component.at("type") == "Collider")
+      {
+        component = {
+          { "type", "Collider" },
+          { "subType", "Cylinder" },
+          { "position", vec(glm::vec3(0.0f)) },
+          { "rotation", vec(glm::vec3(90.0f, 0.0f, 0.0f)) },
+          { "radius", radius },
+          { "height", height },
+          { "renderCollider", false },
+          { "isTrigger", false },
+          { "layer", 0u },
+          { "mask", 0xFFFFFFFFu }
+        };
+      }
+    }
+
+    return object;
+  }
+
   json field(const std::string& name, const std::string& type, json value)
   {
     json entry;
@@ -478,7 +504,7 @@ namespace {
     }));
   }
 
-  // The chassis rides on four sphere wheels, each hinged to it about the z axis, and nothing drives them: the
+  // The chassis rides on four cylinder wheels, each hinged to it about the z axis, and nothing drives them: the
   // cart goes only where gravity on the ramp and a shove take it. The moving parts are siblings under a root with
   // no body, since a body cannot move under another body.
   json buildRollingCart()
@@ -531,11 +557,12 @@ namespace {
 
     for (const auto& wheel : wheels)
     {
-      auto body = withFriction(withMass(withoutModel(named(sphere(glm::vec3(0.0f, cartChassisHeight, 0.0f) + wheel.position,
-                                                                   glm::vec3(cartWheelRadius)), wheel.name)),
-                                        cartWheelMass), cartWheelFriction);
+      auto body = withFriction(withMass(withAxleCylinderCollider(
+        withoutModel(named(sphere(glm::vec3(0.0f, cartChassisHeight, 0.0f) + wheel.position, glm::vec3(1.0f)),
+                           wheel.name)), cartWheelRadius, cartTireWidth), cartWheelMass), cartWheelFriction);
       body["components"].push_back(hingeJoint(chassisUuid, { 0.0f, 0.0f, 1.0f }, cartBearingDamping));
-      body = child(std::move(body), axleCylinder("Wheel Visual", glm::vec3(0.0f), { 1.0f, cartTireWidth, 1.0f },
+      body = child(std::move(body), axleCylinder("Wheel Visual", glm::vec3(0.0f),
+                                                 { cartWheelRadius, cartTireWidth / 2.0f, cartWheelRadius },
                                                  checkerOrangeTexture));
       root = child(std::move(root), body);
     }

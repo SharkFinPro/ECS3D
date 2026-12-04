@@ -11,7 +11,7 @@
 #include "objects/components/RigidBody.h"
 #include "objects/components/Transform.h"
 #include "objects/components/collisions/Collider.h"
-#include "objects/components/collisions/SphereCollider.h"
+#include "objects/components/collisions/CylinderCollider.h"
 #include "scenes/SceneAsset.h"
 #include "scenes/SceneManager.h"
 
@@ -473,11 +473,18 @@ TEST(DefaultWelcome, TheCartHoldsItsChassisAndFourHingedWheelsUnderABodylessRoot
     SCOPED_TRACE(wheel->getName());
     wheelNames.insert(wheel->getName());
     EXPECT_NE(wheel->getComponent<RigidBody>(ComponentType::rigidBody), nullptr);
-    EXPECT_NE(std::dynamic_pointer_cast<SphereCollider>(wheel->getComponent<Collider>(ComponentType::collider)),
-              nullptr);
 
     const auto joint = wheel->getComponent<HingeJoint>(ComponentType::hingeJoint);
     ASSERT_NE(joint, nullptr);
+
+    const auto tire =
+      std::dynamic_pointer_cast<CylinderCollider>(wheel->getComponent<Collider>(ComponentType::collider));
+    ASSERT_NE(tire, nullptr);
+    EXPECT_NEAR(tire->getRadius(), 0.5f, 1e-4f);
+    EXPECT_NEAR(tire->getHalfHeight(), 0.15f, 1e-4f);
+    const auto hingeAxis =
+      wheel->getComponent<Transform>(ComponentType::transform)->getOrientation() * joint->getAxis();
+    EXPECT_NEAR(std::abs(glm::dot(glm::normalize(tire->getAxis()), glm::normalize(hingeAxis))), 1.0f, 1e-4f);
     EXPECT_EQ(joint->getConnectedObject(), chassis->getUUID());
     EXPECT_GT(joint->getBearingDamping(), 0.0f);
     EXPECT_NEAR(glm::length(joint->getAnchor()), 0.0f, 1e-6f);
