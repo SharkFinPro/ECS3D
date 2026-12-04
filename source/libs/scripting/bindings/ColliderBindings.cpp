@@ -7,6 +7,7 @@
 #include <objects/components/collisions/CapsuleCollider.h>
 #include <objects/components/collisions/Collider.h>
 #include <objects/components/collisions/ConvexMeshCollider.h>
+#include <objects/components/collisions/CylinderCollider.h>
 #include <objects/components/collisions/SphereCollider.h>
 #include <memory>
 #include <string>
@@ -60,32 +61,51 @@ namespace {
     return std::dynamic_pointer_cast<CapsuleCollider>(find(uuid, outObjectUUID));
   }
 
+  std::shared_ptr<CylinderCollider> findCylinder(const char* uuid, uuids::uuid* outObjectUUID = nullptr)
+  {
+    return std::dynamic_pointer_cast<CylinderCollider>(find(uuid, outObjectUUID));
+  }
+
   std::shared_ptr<ConvexMeshCollider> findConvexMesh(const char* uuid, uuids::uuid* outObjectUUID = nullptr)
   {
     return std::dynamic_pointer_cast<ConvexMeshCollider>(find(uuid, outObjectUUID));
   }
 
-  // Applies a capsule setter and replicates the edit only when the stored value changed: the setters drop
-  // non-finite input and clamp negatives, so the requested value says nothing about what was kept.
+  // Applies a setter to a capsule or cylinder and replicates the edit only when the stored value changed: the
+  // setters drop non-finite input and clamp negatives, so the requested value says nothing about what was kept.
+  template <typename Shape, typename Getter, typename Setter>
+  bool editShape(const std::shared_ptr<Shape>& shape, const uuids::uuid& objectUUID, Getter getter, Setter setter)
+  {
+    if (!shape)
+    {
+      return false;
+    }
+
+    const auto before = getter(*shape);
+    setter(*shape);
+
+    if (getter(*shape) != before)
+    {
+      BindingContext::recordComponentEdit(objectUUID, shape);
+    }
+
+    return true;
+  }
+
   template <typename Getter, typename Setter>
   bool editCapsule(const char* uuid, Getter getter, Setter setter)
   {
     uuids::uuid objectUUID;
     const auto capsule = findCapsule(uuid, &objectUUID);
-    if (!capsule)
-    {
-      return false;
-    }
+    return editShape(capsule, objectUUID, getter, setter);
+  }
 
-    const auto before = getter(*capsule);
-    setter(*capsule);
-
-    if (getter(*capsule) != before)
-    {
-      BindingContext::recordComponentEdit(objectUUID, capsule);
-    }
-
-    return true;
+  template <typename Getter, typename Setter>
+  bool editCylinder(const char* uuid, Getter getter, Setter setter)
+  {
+    uuids::uuid objectUUID;
+    const auto cylinder = findCylinder(uuid, &objectUUID);
+    return editShape(cylinder, objectUUID, getter, setter);
   }
 }
 
@@ -116,7 +136,13 @@ ColliderBindings ColliderBindingsProvider::getBindings()
     .setCapsuleHeight = &bindSetCapsuleHeight,
     .getConvexMeshOffset = &bindGetConvexMeshOffset,
     .setConvexMeshOffset = &bindSetConvexMeshOffset,
-    .getConvexMeshVertexCount = &bindGetConvexMeshVertexCount
+    .getConvexMeshVertexCount = &bindGetConvexMeshVertexCount,
+    .getCylinderOffset = &bindGetCylinderOffset,
+    .setCylinderOffset = &bindSetCylinderOffset,
+    .getCylinderRadius = &bindGetCylinderRadius,
+    .setCylinderRadius = &bindSetCylinderRadius,
+    .getCylinderHeight = &bindGetCylinderHeight,
+    .setCylinderHeight = &bindSetCylinderHeight
   };
 }
 
@@ -493,4 +519,67 @@ bool ColliderBindingsProvider::bindGetConvexMeshVertexCount(const char* uuid, ui
   *count = static_cast<uint32_t>(hull->getHull().vertices.size());
 
   return true;
+}
+
+bool ColliderBindingsProvider::bindGetCylinderOffset(const char* uuid, float* x, float* y, float* z)
+{
+  const auto cylinder = findCylinder(uuid);
+  if (!cylinder)
+  {
+    return false;
+  }
+
+  const auto offset = cylinder->getLocalPosition();
+  *x = offset.x;
+  *y = offset.y;
+  *z = offset.z;
+
+  return true;
+}
+
+bool ColliderBindingsProvider::bindSetCylinderOffset(const char* uuid, const float x, const float y, const float z)
+{
+  return editCylinder(uuid,
+                      [](const CylinderCollider& cylinder) { return cylinder.getLocalPosition(); },
+                      [&](CylinderCollider& cylinder) { cylinder.setPosition({ x, y, z }); });
+}
+
+bool ColliderBindingsProvider::bindGetCylinderRadius(const char* uuid, float* radius)
+{
+  const auto cylinder = findCylinder(uuid);
+  if (!cylinder)
+  {
+    return false;
+  }
+
+  *radius = cylinder->getLocalRadius();
+
+  return true;
+}
+
+bool ColliderBindingsProvider::bindSetCylinderRadius(const char* uuid, const float radius)
+{
+  return editCylinder(uuid,
+                      [](const CylinderCollider& cylinder) { return cylinder.getLocalRadius(); },
+                      [&](CylinderCollider& cylinder) { cylinder.setRadius(radius); });
+}
+
+bool ColliderBindingsProvider::bindGetCylinderHeight(const char* uuid, float* height)
+{
+  const auto cylinder = findCylinder(uuid);
+  if (!cylinder)
+  {
+    return false;
+  }
+
+  *height = cylinder->getLocalHeight();
+
+  return true;
+}
+
+bool ColliderBindingsProvider::bindSetCylinderHeight(const char* uuid, const float height)
+{
+  return editCylinder(uuid,
+                      [](const CylinderCollider& cylinder) { return cylinder.getLocalHeight(); },
+                      [&](CylinderCollider& cylinder) { cylinder.setHeight(height); });
 }

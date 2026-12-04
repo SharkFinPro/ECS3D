@@ -40,6 +40,13 @@ public unsafe struct ColliderBindings
     public delegate* unmanaged<IntPtr, float*, float*, float*, bool> getConvexMeshOffset;
     public delegate* unmanaged<IntPtr, float, float, float, bool> setConvexMeshOffset;
     public delegate* unmanaged<IntPtr, uint*, bool> getConvexMeshVertexCount;
+
+    public delegate* unmanaged<IntPtr, float*, float*, float*, bool> getCylinderOffset;
+    public delegate* unmanaged<IntPtr, float, float, float, bool> setCylinderOffset;
+    public delegate* unmanaged<IntPtr, float*, bool> getCylinderRadius;
+    public delegate* unmanaged<IntPtr, float, bool> setCylinderRadius;
+    public delegate* unmanaged<IntPtr, float*, bool> getCylinderHeight;
+    public delegate* unmanaged<IntPtr, float, bool> setCylinderHeight;
 }
 
 // A collider's shape (backed by ColliderBindings.getShape) so a script can branch without knowing the
@@ -61,7 +68,7 @@ public enum ColliderShape
 }
 
 // Reached via World.tryGetCollider like Transform/RigidBody. getShape() names the concrete shape; the
-// box-only, sphere-only, capsule-only and convex-mesh-only accessors below fail safely (false / neutral default, nothing changed) when
+// box-only, sphere-only, capsule-only, cylinder-only and convex-mesh-only accessors below fail safely (false / neutral default, nothing changed) when
 // called on the wrong shape - check getShape() first, or just take the false and move on.
 public unsafe class Collider
 {
@@ -168,6 +175,39 @@ public unsafe class Collider
     }
 
     public bool setCapsuleHeight(float height) => NativeBindings.Collider.setCapsuleHeight(_uuid, height);
+
+    public bool tryGetCylinderOffset(out Vector3 offset)
+    {
+        float x = 0, y = 0, z = 0;
+        var ok = NativeBindings.Collider.getCylinderOffset(_uuid, &x, &y, &z);
+        offset = ok ? new Vector3(x, y, z) : Vector3.Zero;
+        return ok;
+    }
+
+    public bool setCylinderOffset(float x, float y, float z) => NativeBindings.Collider.setCylinderOffset(_uuid, x, y, z);
+
+    public bool setCylinderOffset(Vector3 offset) => setCylinderOffset(offset.X, offset.Y, offset.Z);
+
+    public bool tryGetCylinderRadius(out float radius)
+    {
+        float r = 0;
+        var ok = NativeBindings.Collider.getCylinderRadius(_uuid, &r);
+        radius = ok ? r : 0f;
+        return ok;
+    }
+
+    public bool setCylinderRadius(float radius) => NativeBindings.Collider.setCylinderRadius(_uuid, radius);
+
+    // The full height from cap to cap.
+    public bool tryGetCylinderHeight(out float height)
+    {
+        float h = 0;
+        var ok = NativeBindings.Collider.getCylinderHeight(_uuid, &h);
+        height = ok ? h : 0f;
+        return ok;
+    }
+
+    public bool setCylinderHeight(float height) => NativeBindings.Collider.setCylinderHeight(_uuid, height);
 
     public bool tryGetConvexMeshOffset(out Vector3 offset)
     {
