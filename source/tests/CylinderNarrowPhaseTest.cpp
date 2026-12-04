@@ -330,13 +330,15 @@ TEST(CylinderNarrowPhase, ParallelCylindersSideBySideTouchAtBothEndsOfTheirOverl
                converged);
     ASSERT_EQ(contact->pointCount, 2);
 
-    auto points = std::vector<glm::vec3>(contact->points.begin(), contact->points.begin() + 2);
+    const auto found = contact->contactPoints();
+    auto points = std::vector<glm::vec3>(found.begin(), found.end());
     std::ranges::sort(points, [](const glm::vec3& a, const glm::vec3& b) { return a.y < b.y; });
     EXPECT_NEAR(points[0].y, -0.2f, converged);
     EXPECT_NEAR(points[1].y, 0.5f, converged);
     for (const auto& point : points)
     {
-      EXPECT_NEAR(point.x, 0.45f, 0.06f);
+      // The clip lays the points on the reference side's touching line: x = 0.5 on the first, 0.4 on the second.
+      EXPECT_NEAR(point.x, firstOrder ? 0.5f : 0.4f, converged);
       EXPECT_NEAR(point.z, 0.0f, converged);
     }
   }
@@ -359,7 +361,8 @@ TEST(CylinderNarrowPhase, ACapsuleBesideALyingCylinderTouchesAtBothEndsOfTheirOv
     ASSERT_TRUE(contact.has_value());
     ASSERT_EQ(contact->pointCount, 2);
 
-    auto points = std::vector<glm::vec3>(contact->points.begin(), contact->points.begin() + 2);
+    const auto found = contact->contactPoints();
+    auto points = std::vector<glm::vec3>(found.begin(), found.end());
     std::ranges::sort(points, [](const glm::vec3& a, const glm::vec3& b) { return a.y < b.y; });
     EXPECT_NEAR(points[0].y, -0.2f, converged);
     EXPECT_NEAR(points[1].y, 0.5f, converged);

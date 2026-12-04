@@ -103,6 +103,10 @@ namespace collisions {
     // A reference polygon thinner than this fraction of its squared radius has no usable edge planes.
     constexpr float minPolygonAreaRatio = 1e-5f;
 
+    // Two lines side by side count as parallel within about a degree, the same 2% the round features take as flush.
+    // The same fraction of their shared length bounds how far a tilt that small can carry one line off the other.
+    constexpr float parallelSine = 0.02f;
+
     [[nodiscard]] float featureEpsilon(const std::span<const glm::vec3> vertices)
     {
       glm::vec3 low = vertices.front();
@@ -271,9 +275,6 @@ namespace collisions {
       return (closestA + closestB) * 0.5f;
     }
 
-    // Two lines side by side count as parallel within about a degree, the same 2% the round features take as flush.
-    constexpr float parallelSine = 0.02f;
-
     // The two ends of a feature that is a straight line of points, or nothing when it is a point or has width.
     [[nodiscard]] std::optional<std::pair<glm::vec3, glm::vec3>> lineEnds(const std::span<const glm::vec3> feature)
     {
@@ -320,11 +321,22 @@ namespace collisions {
         return {};
       }
 
-      const float incidentStart = glm::dot(incidentEnds->first - origin, direction);
-      const float incidentEnd = glm::dot(incidentEnds->second - origin, direction);
-      const float low = std::max(0.0f, std::min(incidentStart, incidentEnd));
-      const float high = std::min(glm::length(referenceSpan), std::max(incidentStart, incidentEnd));
+      const float incidentLow = glm::dot(incidentEnds->first - origin, direction);
+      const float incidentHigh = glm::dot(incidentEnds->second - origin, direction);
+      const float low = std::max(0.0f, std::min(incidentLow, incidentHigh));
+      const float high = std::min(glm::length(referenceSpan), std::max(incidentLow, incidentHigh));
       if (high - low <= dedupeDistance)
+      {
+        return {};
+      }
+
+      // Side by side in the contact plane, not just parallel: a line shifted sideways is not held along its length.
+      const float middle = (low + high) * 0.5f;
+      const glm::vec3 incidentMiddle = incidentEnds->first +
+                                       incidentSpan * ((middle - incidentLow) / (incidentHigh - incidentLow));
+      glm::vec3 sideways = incidentMiddle - (origin + direction * middle);
+      sideways -= normal * glm::dot(sideways, normal);
+      if (glm::length(sideways) > parallelSine * (high - low))
       {
         return {};
       }
@@ -339,7 +351,6 @@ namespace collisions {
 
       return ends;
     }
-
   }
 
   namespace detail {
@@ -456,11 +467,12 @@ namespace collisions {
     const auto polygon = orderedPolygon(reference, normal);
     if (!hasUsableArea(polygon, normal))
     {
-      if (auto overlap = parallelOverlap(reference, incident, normal); !overlap.empty())
+      if (maxPoints >= 2)
       {
-        overlap.resize(std::min(overlap.size(), std::max<size_t>(maxPoints, 1)));
-
-        return overlap;
+        if (auto overlap = parallelOverlap(reference, incident, normal); !overlap.empty())
+        {
+          return overlap;
+        }
       }
 
       return { midwayPoint(featureA, featureB) };

@@ -320,7 +320,8 @@ polygon can have more than four corners, and then the deepest is kept with the t
 pair goes through the same function. So a box-shaped hull makes the same `Contact` a box does. A side with no faces
 falls back to the clipping above.
 A pair holding a capsule and a hull takes its manifold from that clipping in `Polytope`, at most
-`Contact::points` wide, with the capsule's cap points or the cylinder's feature points as its feature.
+`Contact::points` wide, with the capsule's cap points or the cylinder's feature points as its feature. So a capsule or
+cylinder lying along a hull edge gets the two-point overlap too.
 
 ## Inertia
 
