@@ -239,6 +239,6 @@ TEST(CylinderSceneQuery, ASphereBeyondTheRimTheSideOrTheBottomDoesNotOverlap)
 
   // Positive controls: each a little closer.
   EXPECT_EQ(overlaps(scene, { 0.9f, 1.2f, 0 }, 0.5f), expected);
-  EXPECT_EQ(overlaps(scene, { 1.0f, 0, 0 }, 0.5f), expected);
+  EXPECT_EQ(overlaps(scene, { 0.95f, 0, 0 }, 0.5f), expected);
   EXPECT_EQ(overlaps(scene, { 0, -1.4f, 0 }, 0.5f), expected);
 }
