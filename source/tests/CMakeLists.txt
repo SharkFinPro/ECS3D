@@ -61,6 +61,7 @@ add_executable(${PROJECT_NAME}
   CylinderNarrowPhaseTest.cpp
   CylinderPhysicsTest.cpp
   CylinderRollingTest.cpp
+  CylinderSceneQueryTest.cpp
   ComponentLookupTest.cpp
   CameraRangeTest.cpp
   CameraSelectionTest.cpp

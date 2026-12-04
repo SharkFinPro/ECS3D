@@ -9,6 +9,7 @@
 #include <objects/components/collisions/BoxCollider.h>
 #include <objects/components/collisions/CapsuleCollider.h>
 #include <objects/components/collisions/ConvexMeshCollider.h>
+#include <objects/components/collisions/CylinderCollider.h>
 #include <objects/components/collisions/SphereCollider.h>
 #include <objects/components/collisions/Terrain.h>
 #include <terrain/TerrainRaycast.h>
@@ -187,6 +188,135 @@ namespace {
     const glm::vec3 delta = point - (segment.start + span * along);
 
     return dot(delta, delta);
+  }
+
+  // Ray vs the curved side of a solid cylinder, clipped to its caps. dir must be normalized and the origin outside.
+  bool rayCylinderSide(const glm::vec3& origin, const glm::vec3& dir, const CylinderSupport& cylinder,
+                       const float maxDistance, float& tHit, glm::vec3& normal)
+  {
+    const glm::vec3 oc = origin - cylinder.center;
+    const float originAlong = dot(oc, cylinder.axis);
+    const glm::vec3 originPerp = oc - cylinder.axis * originAlong;
+    const float dirAlong = dot(dir, cylinder.axis);
+    const glm::vec3 dirPerp = dir - cylinder.axis * dirAlong;
+
+    // Parallel to the axis: the side is never crossed.
+    const float a = dot(dirPerp, dirPerp);
+    if (a < kEpsilon)
+    {
+      return false;
+    }
+
+    const float b = dot(originPerp, dirPerp);
+    const float discriminant = b * b - a * (dot(originPerp, originPerp) - cylinder.radius * cylinder.radius);
+    if (discriminant < 0.0f)
+    {
+      return false;
+    }
+
+    const float t = (-b - std::sqrt(discriminant)) / a;
+    if (t < 0.0f || t > maxDistance || std::abs(originAlong + dirAlong * t) > cylinder.halfHeight)
+    {
+      return false;
+    }
+
+    const glm::vec3 offset = originPerp + dirPerp * t;
+    const float offsetLength = length(offset);
+    tHit = t;
+    normal = offsetLength > kEpsilon ? offset / offsetLength : -dir;
+    return true;
+  }
+
+  // Ray vs one flat cap disc of a solid cylinder; sign picks the +axis or -axis cap. dir must be normalized.
+  bool rayCylinderCap(const glm::vec3& origin, const glm::vec3& dir, const CylinderSupport& cylinder,
+                      const float sign, const float maxDistance, float& tHit, glm::vec3& normal)
+  {
+    const float dirAlong = dot(dir, cylinder.axis);
+    if (std::abs(dirAlong) < kEpsilon)
+    {
+      return false;
+    }
+
+    const glm::vec3 oc = origin - cylinder.center;
+    const float originAlong = dot(oc, cylinder.axis);
+    const float t = (sign * cylinder.halfHeight - originAlong) / dirAlong;
+    if (t < 0.0f || t > maxDistance)
+    {
+      return false;
+    }
+
+    const glm::vec3 radial = oc + dir * t - cylinder.axis * (originAlong + dirAlong * t);
+    if (dot(radial, radial) > cylinder.radius * cylinder.radius)
+    {
+      return false;
+    }
+
+    tHit = t;
+    normal = cylinder.axis * sign;
+    return true;
+  }
+
+  // Ray vs a solid cylinder: the nearest hit among its side and its two flat caps. A ray that starts inside reports
+  // contact at the origin, like the other shapes. dir must be normalized.
+  bool rayCylinder(const glm::vec3& origin, const glm::vec3& dir, const CylinderSupport& cylinder,
+                   const float maxDistance, float& tHit, glm::vec3& normal)
+  {
+    if (cylinder.radius < kEpsilon || cylinder.halfHeight < kEpsilon)
+    {
+      return false;
+    }
+
+    const glm::vec3 oc = origin - cylinder.center;
+    const float originAlong = dot(oc, cylinder.axis);
+    const glm::vec3 originPerp = oc - cylinder.axis * originAlong;
+    if (std::abs(originAlong) <= cylinder.halfHeight
+        && dot(originPerp, originPerp) <= cylinder.radius * cylinder.radius)
+    {
+      tHit = 0.0f;
+      normal = -dir;
+      return maxDistance >= 0.0f;
+    }
+
+    bool hit = false;
+    float nearest = maxDistance;
+
+    float t = 0.0f;
+    glm::vec3 hitNormal(0.0f);
+
+    // Same ordering concern as rayCapsule: t and hitNormal are read after the query that wrote them returns.
+    const auto consider = [&](const bool found)
+    {
+      if (found && t <= nearest)
+      {
+        hit = true;
+        nearest = t;
+        tHit = t;
+        normal = hitNormal;
+      }
+    };
+
+    consider(rayCylinderSide(origin, dir, cylinder, nearest, t, hitNormal));
+    consider(rayCylinderCap(origin, dir, cylinder, 1.0f, nearest, t, hitNormal));
+    consider(rayCylinderCap(origin, dir, cylinder, -1.0f, nearest, t, hitNormal));
+
+    return hit;
+  }
+
+  // Whether a sphere overlaps a solid cylinder, via the closest point on the cylinder to the sphere center.
+  bool sphereOverlapsCylinder(const glm::vec3& center, const float radius, const CylinderSupport& cylinder)
+  {
+    const glm::vec3 delta = center - cylinder.center;
+    const float along = std::clamp(dot(delta, cylinder.axis), -cylinder.halfHeight, cylinder.halfHeight);
+    glm::vec3 radial = delta - cylinder.axis * dot(delta, cylinder.axis);
+    const float radialLength = length(radial);
+    if (radialLength > cylinder.radius)
+    {
+      radial *= cylinder.radius / radialLength;
+    }
+
+    const glm::vec3 closest = cylinder.center + cylinder.axis * along + radial;
+    const glm::vec3 offset = center - closest;
+    return dot(offset, offset) <= radius * radius;
   }
 
   // Ray vs oriented box, via the box's world matrix: bring the ray into the box's local [-1,1]^3 space
@@ -393,7 +523,10 @@ namespace {
                                             maxDistance, t, normal);
       }
       case ColliderType::cylinderCollider:
-        return false;
+      {
+        const auto cylinder = std::dynamic_pointer_cast<CylinderCollider>(collider);
+        return cylinder && rayCylinder(origin, dir, cylinder->getWorldSupport(), maxDistance, t, normal);
+      }
       case ColliderType::terrainCollider:
       {
         const auto terrain = std::dynamic_pointer_cast<Terrain>(collider);
@@ -440,7 +573,10 @@ namespace {
                                                        hull->getHull().indices);
       }
       case ColliderType::cylinderCollider:
-        return false;
+      {
+        const auto cylinder = std::dynamic_pointer_cast<CylinderCollider>(collider);
+        return cylinder && sphereOverlapsCylinder(center, radius, cylinder->getWorldSupport());
+      }
       case ColliderType::terrainCollider:
       {
         const auto terrain = std::dynamic_pointer_cast<Terrain>(collider);

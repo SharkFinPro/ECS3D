@@ -80,8 +80,8 @@ list's `sceneEdit` op builders and apply). `templates/TemplateManifest`
 points along local +Y, and its `height` is the total height including both caps. Its radius scales with the
 larger of the object's x and z scale, and its half-height with y. A `CylinderCollider` is a solid cylinder along
 local +Y (`radius` default 0.5, full `height` default 1, scaled the same way) with a cached `CylinderSupport`.
-`CollisionSystem` collides it with every other shape through GJK/EPA (see physics.md); scene queries do not hit it,
-and the editor has no inspector handler or gizmo for it, so a cylinder is authored in JSON or by a script.
+`CollisionSystem` collides it with every other shape through GJK/EPA and scene queries hit it exactly (see
+physics.md); the editor has no inspector handler or gizmo for it, so a cylinder is authored in JSON or by a script.
 
 A `HingeJoint` joins its owner's rigid body to the body of `connectedObject` (a uuid, nil for a fixed point in the world); it holds an `anchor` (owner-local, default zero), a normalized owner-local `axis` (default +X; a zero or non-finite axis is ignored by the setter and refused by `unpack`), `collideConnected` (default false) and `bearingDamping` (per second, clamped to at least zero, default zero). It is data only: the solver lives in `ECS3DSim`, and it is not yet script-bound. `Object::getComponent` never inherits a joint from the parent. `ObjectManager::reassignUUIDs` (instantiate and duplicate) rewrites a joint whose `connectedObject` names an object inside the copied tree to that object's new uuid, matching uuids by their parsed value, and keeps a reference to an object outside it; a duplicate made while the scene runs applies the same mapping to the copy's live `connectedObject`. In `loadFromJSON`, a malformed `connectedObject` string throws `RefusedPayload` before anything is assigned, while a non-bool `collideConnected` throws a json type_error part way through, as in `RigidBody`; non-finite vectors and floats are dropped by their setters.
 

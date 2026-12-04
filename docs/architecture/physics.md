@@ -294,7 +294,9 @@ collider's lazy caches (box world frame, hull face normals and support faces) be
 parallel.
 
 `queries/HullQueries` answers raycasts and sphere overlaps against a convex hull exactly, orienting each face away
-from the hull center so a mirrored transform still works. The library operates on `ECS3DData` via accessors.
+from the hull center so a mirrored transform still works. `SceneQueries` answers a cylinder in place: its side
+and flat caps for raycasts, the closest point on the solid for sphere overlaps. The library operates on
+`ECS3DData` via accessors.
 
 ## Contact clipping
 
