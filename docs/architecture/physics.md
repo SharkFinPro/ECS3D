@@ -203,8 +203,9 @@ contacts on it settle together.
 The solve is a Gauss-Seidel sweep, so it converges as fast as the mass ratio allows: the cold first ticks of a chassis
 four times the mass of its four wheels sag the anchors a few thousandths of a unit before the warm start settles them.
 
-The Welcome scene's cart (`buildRollingCart` in `DefaultWelcome.cpp`) is a chassis on four sphere wheels, each hinged to
-the chassis, siblings under a root with no body; `DefaultWelcomePhysicsTest.cpp` rolls it down its ramp and pushes it.
+The Welcome scene's cart (`buildRollingCart` in `DefaultWelcome.cpp`) is a chassis on four cylinder wheels (radius 0.5,
+tire width 0.3), each hinged to the chassis, siblings under a root with no body; `DefaultWelcomePhysicsTest.cpp` rolls
+it down its ramp and pushes it.
 
 ### Sleeping
 

@@ -521,6 +521,7 @@ TEST(DefaultWelcomeCart, OnPlayItRollsDownTheRampOnWheelsThatTurnWithTheGround)
   float maxSpeed = 0.0f;
   const float startTilt = run.tiltDegrees();
   float worstTilt = 0.0f;
+  float worstDrift = 0.0f;
   size_t samples = 0;
 
   for (int i = 0; i < 4 * 50; ++i)
@@ -528,6 +529,7 @@ TEST(DefaultWelcomeCart, OnPlayItRollsDownTheRampOnWheelsThatTurnWithTheGround)
     run.step();
     maxSpeed = std::max(maxSpeed, glm::length(CartRun::speedOf(run.chassis)));
     worstTilt = std::max(worstTilt, run.tiltDegrees());
+    worstDrift = std::max(worstDrift, std::abs(run.position().z - run.start.z));
 
     for (size_t w = 0; w < run.wheels.size(); ++w)
     {
@@ -545,6 +547,8 @@ TEST(DefaultWelcomeCart, OnPlayItRollsDownTheRampOnWheelsThatTurnWithTheGround)
   EXPECT_LT(worstRatio, 0.15f);
   EXPECT_LT(run.worstGap, 0.02f);
   EXPECT_LT(worstTilt - startTilt, 0.5f);
+  EXPECT_GT(run.position().x - run.start.x, 10.0f);
+  EXPECT_LT(worstDrift, 0.2f);
 }
 
 TEST(DefaultWelcomeCart, ItCoastsToRestUprightOnOpenGroundAndTouchesNoOtherExhibit)
