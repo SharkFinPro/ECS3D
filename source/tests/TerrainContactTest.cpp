@@ -102,6 +102,21 @@ namespace {
     return [](const glm::vec3 p) { return centerX - p.x; };
   }
 
+  // Solid below y = 0 and for x > centerX: a floor with a vertical wall rising from it.
+  Field cornerGround()
+  {
+    return [](const glm::vec3 p) { return std::min(p.y, centerX - p.x); };
+  }
+
+  // Solid below y = 0, and for x > centerX between y = 0.5 and y = 6: a floor with a slab overhanging it.
+  Field ledgeGround()
+  {
+    return [](const glm::vec3 p)
+    {
+      return std::min(p.y, std::max(centerX - p.x, std::max(0.5f - p.y, p.y - 6.0f)));
+    };
+  }
+
   // The exact distance to the solid wedge below y = -|x - apexX|, whose two faces slope at 45 degrees.
   Field roofGround(const float apexX)
   {
@@ -1159,7 +1174,8 @@ TEST(TerrainContact, ACylinderTiltedOntoARimTouchesAtThatRimPointAlone)
 {
   World world(flatGround());
 
-  // Tilted 30 degrees about z, its lower cap's lowest rim point is 0.1 into the ground, at x = centerX + 0.067.
+  // Tilted 30 degrees about z, its lower cap's lowest rim point is 0.1 into the ground, at x = centerX + 0.067. The
+  // next sample along the line is a voxel on and 0.5 higher, past the margin.
   const auto cylinder = world.cylinderAt({ centerX, 1.016f, centerZ }, 0.5f, 2.0f, { 0, 0, 30 });
 
   const auto contacts = contactsOf(world, *cylinder);
@@ -1211,4 +1227,154 @@ TEST(TerrainContact, AFastCylinderIsStoppedAtTheSurfaceBySweepTracing)
   EXPECT_NEAR(contacts[0].overlap(), -2.5f, tolerance);
   EXPECT_NEAR(contacts[0].depth(), 0.5f, tolerance);
   EXPECT_EQ(contacts[0].contactPoints().size(), 2u);
+}
+
+TEST(TerrainContact, AnInvertedCylinderStandingOnItsOtherCapTouchesAcrossIt)
+{
+  World world(flatGround());
+  const auto cylinder = world.cylinderAt({ centerX, 0.4f, centerZ }, 1.0f, 1.0f, { 0, 0, 180 });
+
+  const auto contacts = contactsOf(world, *cylinder);
+
+  ASSERT_EQ(contacts.size(), 1u);
+  expectNormal(contacts[0], up());
+  EXPECT_NEAR(contacts[0].overlap(), 0.1f, tightTolerance);
+  ASSERT_GE(contacts[0].contactPoints().size(), 3u);
+  for (size_t i = 0; i < contacts[0].contactPoints().size(); ++i)
+  {
+    EXPECT_NEAR(contacts[0].contactPoints()[i].y, -0.1f, tightTolerance);
+  }
+}
+
+TEST(TerrainContact, AStandingCylinderOnASlopeTouchesAtOneRimPoint)
+{
+  // The cap is 20 degrees off the slope, so only its uphill rim point is down at the surface; the cap is not flush
+  // and no more than that one point of the lowest line is within the margin.
+  World world(slopedGround());
+  const auto normal = slopeNormal();
+  const float x = centerX + 0.5f;
+  const glm::vec3 rimPoint = glm::vec3(x, x * std::tan(glm::radians(20.0f)), centerZ) - 0.1f * normal;
+  const auto cylinder = world.cylinderAt(rimPoint + glm::vec3(-0.5f, 0.5f, 0.0f), 0.5f, 1.0f);
+
+  const auto contacts = contactsOf(world, *cylinder);
+
+  ASSERT_EQ(contacts.size(), 1u);
+  expectNormal(contacts[0], normal);
+  EXPECT_NEAR(contacts[0].overlap(), 0.1f, tolerance);
+  ASSERT_EQ(contacts[0].contactPoints().size(), 1u);
+  fixtures::expectNear("rim point", contacts[0].point, rimPoint, tolerance);
+
+  // Positive control: lifted clear along the normal it touches nothing.
+  EXPECT_TRUE(contactsOf(world, *world.cylinderAt(rimPoint + glm::vec3(-0.5f, 0.5f, 0.0f) + normal, 0.5f, 1.0f))
+                .empty());
+}
+
+TEST(TerrainContact, ALyingRodStaysOnItsLineWhileAnUprightOneTouchesAcrossItsCap)
+{
+  World world(flatGround());
+
+  // A radius of 0.05 makes the cap's diameter no more than the margin, but a rod on its side does not face the ground
+  // with it.
+  const auto lying = contactsOf(world, *world.cylinderAt({ centerX, 0.04f, centerZ }, 0.05f, 2.0f, { 0, 0, 90 }));
+  ASSERT_EQ(lying.size(), 1u);
+  ASSERT_EQ(lying[0].contactPoints().size(), 2u);
+  EXPECT_NEAR(std::fabs(lying[0].contactPoints()[0].x - lying[0].contactPoints()[1].x), 2.0f, tightTolerance);
+
+  const auto upright = contactsOf(world, *world.cylinderAt({ centerX, 1.0f - 0.01f, centerZ }, 0.05f, 2.0f));
+  ASSERT_EQ(upright.size(), 1u);
+  EXPECT_GE(upright[0].contactPoints().size(), 3u);
+}
+
+TEST(TerrainContact, ALyingCylinderInAValleyTouchesBothWalls)
+{
+  World world(valleyGround());
+  const float root = std::sqrt(2.0f);
+
+  // Radius 1 rests touching both walls with its center root 2 above the apex; here it is 0.1 into each.
+  const auto cylinder = world.cylinderAt({ centerX, 0.9f * root, centerZ }, 1.0f, 2.0f, { 90, 0, 0 });
+  const auto contacts = contactsOf(world, *cylinder);
+
+  ASSERT_EQ(contacts.size(), 2u);
+  for (const auto& contact : contacts)
+  {
+    EXPECT_NEAR(std::fabs(contact.normal().x), 1.0f / root, 1e-2f);
+    EXPECT_NEAR(contact.normal().y, 1.0f / root, 1e-2f);
+    EXPECT_NEAR(contact.overlap(), 0.1f, tolerance);
+    EXPECT_EQ(contact.contactPoints().size(), 2u);
+  }
+  EXPECT_LT(contacts[0].normal().x * contacts[1].normal().x, 0.0f);
+
+  // Positive control: 0.5 clear of both walls it touches neither.
+  EXPECT_TRUE(contactsOf(world, *world.cylinderAt({ centerX, 1.5f * root, centerZ }, 1.0f, 2.0f, { 90, 0, 0 }))
+                .empty());
+}
+
+TEST(TerrainContact, ALyingCylinderPressedIntoAWallAboveAFloorTouchesBoth)
+{
+  World world(cornerGround());
+
+  const auto contacts = contactsOf(world, *world.cylinderAt({ centerX - 0.4f, 0.5f, centerZ }, 0.5f, 2.0f,
+                                                            { 90, 0, 0 }));
+
+  const auto wall = std::ranges::find_if(contacts, [](const collisions::Contact& c) { return c.normal().x < -0.9f; });
+  ASSERT_NE(wall, contacts.end());
+  EXPECT_NEAR(wall->overlap(), 0.1f, tolerance);
+  EXPECT_EQ(wall->contactPoints().size(), 2u);
+  EXPECT_NE(std::ranges::find_if(contacts, [](const collisions::Contact& c) { return c.normal().y > 0.9f; }),
+            contacts.end());
+
+  // Positive control: 0.6 from the wall the floor is all it touches.
+  const auto apart = contactsOf(world, *world.cylinderAt({ centerX - 1.0f, 0.5f, centerZ }, 0.5f, 2.0f, { 90, 0, 0 }));
+  EXPECT_EQ(std::ranges::count_if(apart, [](const collisions::Contact& c) { return c.normal().x < -0.5f; }), 0);
+  EXPECT_FALSE(apart.empty());
+}
+
+TEST(TerrainContact, AStandingCylinderBesideAnOverhangingSlabTouchesItsFace)
+{
+  World world(ledgeGround());
+
+  // Three tall, standing on the floor, with its side 0.1 into a slab whose face starts half a unit above the floor.
+  const auto contacts = contactsOf(world, *world.cylinderAt({ centerX - 0.4f, 1.5f, centerZ }, 0.5f, 3.0f));
+
+  const auto face = std::ranges::find_if(contacts, [](const collisions::Contact& c) { return c.normal().x < -0.9f; });
+  ASSERT_NE(face, contacts.end());
+  EXPECT_GT(face->overlap(), 0.03f);
+
+  // Positive control: 0.7 further off it still stands on the floor, and the slab is out of reach.
+  const auto apart = contactsOf(world, *world.cylinderAt({ centerX - 1.2f, 1.5f, centerZ }, 0.5f, 3.0f));
+  EXPECT_FALSE(apart.empty());
+  EXPECT_EQ(std::ranges::count_if(apart, [](const collisions::Contact& c) { return c.normal().x < -0.5f; }), 0);
+}
+
+TEST(TerrainContact, TheQueryPointsOfACylinderKeepLinesRoundItsSideAndStayWithinTheCap)
+{
+  World world(flatGround());
+  const auto ground = collisions::detail::prepareGround(*world.terrain);
+  ASSERT_TRUE(ground.has_value());
+  terrain::Sampler sampler(*world.volume);
+  const auto pointsOf = [&](Collider& collider)
+  {
+    return collisions::detail::cylinderQueryPoints(dynamic_cast<CylinderCollider&>(collider), *ground, sampler,
+                                                   glm::vec3(0));
+  };
+
+  // Lying, a default cylinder is a voxel long: the lowest line has two points, and seven more lines two each.
+  const auto lying = pointsOf(*world.cylinderAt({ centerX, 0.5f, centerZ }, 0.5f, 1.0f, { 90, 0, 0 }));
+  EXPECT_EQ(lying.points.size(), 2u + 7u * 2u);
+  EXPECT_EQ(lying.lowest, 2u);
+  EXPECT_FALSE(lying.onCap);
+
+  // Standing, the cap's points follow the lowest line's, before the other lines'.
+  const auto standing = pointsOf(*world.cylinderAt({ centerX, 0.5f, centerZ }, 0.5f, 1.0f));
+  EXPECT_TRUE(standing.onCap);
+  EXPECT_GT(standing.lowest, 2u);
+  EXPECT_EQ(standing.points.size(), standing.lowest + 7u * 2u);
+
+  // A cylinder of 30 by 90, lying or standing, is held to the cap by coarser lines, none dropped.
+  for (const glm::vec3 rotation : { glm::vec3(0), glm::vec3(90, 0, 0) })
+  {
+    const auto huge = pointsOf(*world.cylinderAt({ centerX, 30.0f, centerZ }, 30.0f, 90.0f, rotation));
+    EXPECT_LE(huge.points.size(), collisions::detail::maxTerrainQueryPoints);
+    EXPECT_GE(huge.points.size(), huge.lowest + 7u * 2u);
+  }
 }

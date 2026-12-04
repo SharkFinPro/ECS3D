@@ -1,5 +1,6 @@
 #include "TerrainContactInternal.h"
 #include "FaceManifold.h"
+#include "Polytope.h"
 #include "objects/components/collisions/CylinderCollider.h"
 #include "terrain/TerrainSampling.h"
 #include "terrain/TerrainVolume.h"
@@ -9,7 +10,6 @@
 #include <glm/trigonometric.hpp>
 #include <algorithm>
 #include <cmath>
-#include <utility>
 #include <vector>
 
 namespace collisions::detail {
@@ -23,11 +23,17 @@ namespace collisions::detail {
     // A count of segments is rounded up only past this much of one, as in the polytope path.
     constexpr float spanSlack = 1e-3f;
 
-    constexpr size_t maxLineSegments = 127;
+    constexpr float maxLineSegments = 127.0f;
 
-    constexpr size_t maxCapPoints = 256;
+    constexpr float minRingPoints = 6.0f;
 
-    constexpr size_t minRingPoints = 6;
+    constexpr float maxCapRings = 7.0f;
+
+    // Lines round the side, the lowest one included: at least this many so a wall beside the cylinder is seen, at
+    // most this many however wide it is.
+    constexpr float minSideLines = 8.0f;
+
+    constexpr float maxSideLines = 64.0f;
 
     constexpr float spacingGrowth = 1.25f;
 
@@ -35,14 +41,13 @@ namespace collisions::detail {
 
     constexpr int rimTraceSamples = 8;
 
-    std::pair<glm::vec3, glm::vec3> basisOf(const glm::vec3& axis)
-    {
-      const auto least = std::abs(axis.x) <= std::abs(axis.y) && std::abs(axis.x) <= std::abs(axis.z)
-                           ? glm::vec3(1, 0, 0)
-                           : (std::abs(axis.y) <= std::abs(axis.z) ? glm::vec3(0, 1, 0) : glm::vec3(0, 0, 1));
-      const auto first = glm::normalize(glm::cross(axis, least));
+    // A cap counts as facing the ground only within this sine of tilt, however small it is.
+    constexpr float maxCapTilt = 0.5f;
 
-      return { first, glm::cross(axis, first) };
+    // A count from a float that may be huge or not a number, held to [low, high].
+    [[nodiscard]] size_t countOf(const float value, const float low, const float high)
+    {
+      return static_cast<size_t>(value >= low ? std::min(value, high) : low);
     }
 
     // The direction the cylinder is pushed into the ground along: opposite the ground's normal under its lowest
@@ -73,42 +78,37 @@ namespace collisions::detail {
       return down;
     }
 
+    // The tolerance is the ground margin, not isStandingOnCap's relative one: the cap's points only matter while all
+    // of the cap is within the margin of the ground, which a wide cap tilted a few degrees is not.
+    [[nodiscard]] bool standsOnCap(const CylinderSupport& support, const glm::vec3& down)
+    {
+      const auto sideways = glm::length(down - glm::dot(down, support.axis) * support.axis);
+
+      return sideways <= maxCapTilt && 2.0f * support.radius * sideways <= contactMargin;
+    }
+
+    [[nodiscard]] size_t segmentsAlong(const float length, const float spacing)
+    {
+      return countOf(std::ceil(length / spacing - spanSlack), 1.0f, maxLineSegments);
+    }
+
+    [[nodiscard]] size_t ringsOf(const float radius, const float spacing)
+    {
+      return countOf(std::ceil(radius / spacing - spanSlack), 1.0f, maxCapRings);
+    }
+
     [[nodiscard]] size_t ringPoints(const float radius, const float spacing)
     {
-      return std::max(minRingPoints, static_cast<size_t>(std::ceil(glm::two_pi<float>() * radius / spacing -
-                                                                    spanSlack)));
+      return countOf(std::ceil(glm::two_pi<float>() * radius / spacing - spanSlack), minRingPoints, 1024.0f);
     }
 
-    [[nodiscard]] size_t ringCount(const float radius, const float spacing)
-    {
-      return std::max<size_t>(1, static_cast<size_t>(std::ceil(radius / spacing - spanSlack)));
-    }
-
-    [[nodiscard]] size_t capPointCount(const float radius, const float spacing)
-    {
-      const size_t rings = ringCount(radius, spacing);
-
-      size_t count = 1;
-      for (size_t ring = 1; ring <= rings; ++ring)
-      {
-        count += ringPoints(radius * static_cast<float>(ring) / static_cast<float>(rings), spacing);
-      }
-
-      return count;
-    }
-
-    // The cap's center, then rings out to its rim, at the finest spacing from a voxel up that keeps to the budget.
+    // The cap's center, then rings out to its rim, a voxel apart, or wider where that would pass maxCapRings rings.
     void appendCap(const glm::vec3& capCenter, const CylinderSupport& support, const float voxelSize,
                    std::vector<glm::vec3>& points)
     {
-      float spacing = voxelSize;
-      for (int level = 0; level < spacingLevels && capPointCount(support.radius, spacing) > maxCapPoints; ++level)
-      {
-        spacing *= spacingGrowth;
-      }
-
-      const auto [first, second] = basisOf(support.axis);
-      const size_t rings = ringCount(support.radius, spacing);
+      const float spacing = std::max(voxelSize, support.radius / maxCapRings);
+      const auto [first, second] = capBasisOf(support.axis);
+      const size_t rings = ringsOf(support.radius, spacing);
 
       points.push_back(capCenter);
       for (size_t ring = 1; ring <= rings; ++ring)
@@ -122,17 +122,36 @@ namespace collisions::detail {
         }
       }
     }
+
+    [[nodiscard]] size_t capPointCount(const CylinderSupport& support, const float voxelSize)
+    {
+      const float spacing = std::max(voxelSize, support.radius / maxCapRings);
+      const size_t rings = ringsOf(support.radius, spacing);
+
+      size_t count = 1;
+      for (size_t ring = 1; ring <= rings; ++ring)
+      {
+        count += ringPoints(support.radius * static_cast<float>(ring) / static_cast<float>(rings), spacing);
+      }
+
+      return count;
+    }
+
+    void appendLine(const CylinderSupport& support, const glm::vec3& direction, const size_t segments,
+                    std::vector<glm::vec3>& points)
+    {
+      const float length = 2.0f * support.halfHeight;
+      const auto start = support.center + direction * support.radius - support.axis * support.halfHeight;
+
+      for (size_t i = 0; i <= segments; ++i)
+      {
+        points.push_back(start + support.axis * (length * static_cast<float>(i) / static_cast<float>(segments)));
+      }
+    }
   }
 
-  bool cylinderStandsOnCap(const CylinderSupport& support, const glm::vec3& down)
-  {
-    const auto sideways = down - glm::dot(down, support.axis) * support.axis;
-
-    return 2.0f * support.radius * glm::length(sideways) <= contactMargin;
-  }
-
-  std::vector<glm::vec3> cylinderQueryPoints(CylinderCollider& cylinder, const TerrainGround& ground,
-                                             terrain::Sampler& sampler, const glm::vec3& offset)
+  CylinderPoints cylinderQueryPoints(CylinderCollider& cylinder, const TerrainGround& ground,
+                                     terrain::Sampler& sampler, const glm::vec3& offset)
   {
     const CylinderSupport support = cylinder.getWorldSupport();
     const float voxelSize = ground.volume->voxelSize();
@@ -141,32 +160,53 @@ namespace collisions::detail {
     const float along = glm::dot(down, support.axis);
     const auto sideways = down - along * support.axis;
     const float sidewaysLength = glm::length(sideways);
-    const auto radial = sidewaysLength > 1e-6f ? sideways / sidewaysLength : basisOf(support.axis).first;
+    const auto radial = sidewaysLength > 1e-6f ? sideways / sidewaysLength : capBasisOf(support.axis).first;
 
     const float length = 2.0f * support.halfHeight;
-    const auto segments = std::clamp(static_cast<size_t>(std::ceil(length / voxelSize - spanSlack)), size_t(1),
-                                     maxLineSegments);
 
-    std::vector<glm::vec3> points;
-    const auto lineStart = support.center + radial * support.radius - support.axis * support.halfHeight;
-    for (size_t i = 0; i <= segments; ++i)
-    {
-      points.push_back(lineStart + support.axis * (length * static_cast<float>(i) / static_cast<float>(segments)));
-    }
+    CylinderPoints result;
+    appendLine(support, radial, segmentsAlong(length, voxelSize), result.points);
 
-    if (cylinderStandsOnCap(support, down))
+    result.onCap = standsOnCap(support, down);
+    if (result.onCap)
     {
       appendCap(support.center + (along >= 0.0f ? support.halfHeight : -support.halfHeight) * support.axis, support,
-                voxelSize, points);
+                voxelSize, result.points);
     }
 
-    return points;
+    result.lowest = result.points.size();
+
+    // The other lines see walls and valleys the lowest one cannot. They share what is left of the budget, and a
+    // wide or long cylinder coarsens their spacing rather than losing lines.
+    const size_t left = maxTerrainQueryPoints > result.lowest ? maxTerrainQueryPoints - result.lowest : 0;
+    float spacing = voxelSize;
+    size_t lines = 0;
+    size_t segments = 0;
+    for (int level = 0; level < spacingLevels; ++level, spacing *= spacingGrowth)
+    {
+      lines = countOf(std::ceil(glm::two_pi<float>() * support.radius / spacing - spanSlack), minSideLines,
+                      maxSideLines);
+      segments = segmentsAlong(length, spacing);
+      if ((lines - 1) * (segments + 1) <= left)
+      {
+        break;
+      }
+    }
+
+    const auto across = glm::cross(support.axis, radial);
+    for (size_t line = 1; line < lines; ++line)
+    {
+      const float angle = glm::two_pi<float>() * static_cast<float>(line) / static_cast<float>(lines);
+      appendLine(support, std::cos(angle) * radial + std::sin(angle) * across, segments, result.points);
+    }
+
+    return result;
   }
 
   std::vector<glm::vec3> cylinderRimPoints(CylinderCollider& cylinder)
   {
     const CylinderSupport support = cylinder.getWorldSupport();
-    const auto [first, second] = basisOf(support.axis);
+    const auto [first, second] = capBasisOf(support.axis);
 
     std::vector<glm::vec3> points;
     for (int cap = 0; cap < 2; ++cap)
@@ -181,10 +221,5 @@ namespace collisions::detail {
     }
 
     return points;
-  }
-
-  size_t cylinderManifoldPoints(CylinderCollider& cylinder, const glm::vec3& normal)
-  {
-    return cylinderStandsOnCap(cylinder.getWorldSupport(), -normal) ? 4 : 2;
   }
 }

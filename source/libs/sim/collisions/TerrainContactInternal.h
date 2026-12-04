@@ -15,7 +15,6 @@
 class Collider;
 class CylinderCollider;
 class Terrain;
-struct CylinderSupport;
 
 namespace terrain {
   class Sampler;
@@ -23,8 +22,8 @@ namespace terrain {
 }
 
 // What the sphere and capsule path in TerrainContact.cpp and the polytope path in TerrainPolytopeContact.cpp share;
-// not part of the terrain contact interface. A cylinder takes the polytope path with its own query points
-// (TerrainCylinderContact.cpp).
+// not part of the terrain contact interface. The polytope path serves boxes, convex hulls and cylinders, a cylinder
+// with its own query points (TerrainCylinderContact.cpp).
 namespace collisions::detail {
   struct TerrainFrame {
     glm::vec3 origin;
@@ -55,10 +54,12 @@ namespace collisions::detail {
   };
 
   // World space; distance is how far the collider's surface is from the ground along normal (negative inside).
+  // lowest is false only for a cylinder's side lines other than the one lowest into the ground.
   struct TerrainCandidate {
     glm::vec3 point;
     glm::vec3 normal;
     float distance;
+    bool lowest = true;
   };
 
   using TerrainCluster = std::vector<TerrainCandidate>;
@@ -126,9 +127,10 @@ namespace collisions::detail {
 
   inline constexpr size_t maxTerrainQueryPoints = 512;
 
-  // A box, convex hull or cylinder.
+  // Whether the collider takes the sampled-surface path: a box, convex hull or cylinder.
   [[nodiscard]] bool isPolytopeCollider(const Collider& collider);
 
+  // These three are findTerrainContacts, intersectsTerrain and probeTerrain for a box, convex hull or cylinder.
   [[nodiscard]] std::vector<Contact> findPolytopeTerrainContacts(Collider& collider, Terrain& terrain,
                                                                  const glm::vec3& sweep);
 
@@ -144,22 +146,25 @@ namespace collisions::detail {
                                                            terrain::Sampler& sampler,
                                                            const glm::vec3& offset = glm::vec3(0));
 
-  // The points on a cylinder's own surface, found taking it to stand offset from where it is: the line along its
-  // side that is lowest into the ground, no more than a voxel apart and ending on its rims, and, when it stands
-  // flat on a cap, that cap's center and rings out to its rim. The line runs where the ground's normal under the
-  // cylinder's lowest point puts it, so a cylinder rolling on smooth ground is measured at its exact lowest line.
-  [[nodiscard]] std::vector<glm::vec3> cylinderQueryPoints(CylinderCollider& cylinder, const TerrainGround& ground,
-                                                           terrain::Sampler& sampler, const glm::vec3& offset);
+  // A cylinder's query points: the first lowest of them are the line along its side that is lowest into the ground
+  // and, when onCap, the cap it stands on; the rest are further lines round its side.
+  struct CylinderPoints {
+    std::vector<glm::vec3> points;
+    size_t lowest = 0;
+    bool onCap = false;
+  };
+
+  // The points on a cylinder's own surface, found taking it to stand offset from where it is. The lowest line is
+  // no more than a voxel between points and ends on the rims; it runs where the ground's normal under the cylinder's
+  // lowest point puts it, so a cylinder rolling on smooth ground is measured at its exact lowest line. When it stands
+  // flat on a cap, that cap's center and rings out to its rim follow. At least seven more lines round the side, and
+  // so its rims, see a wall, ledge or valley beside it that the lowest line cannot; all together are kept to
+  // maxTerrainQueryPoints by widening the spacing of the further lines.
+  [[nodiscard]] CylinderPoints cylinderQueryPoints(CylinderCollider& cylinder, const TerrainGround& ground,
+                                                   terrain::Sampler& sampler, const glm::vec3& offset);
 
   // Points round both rims, for tracing a cylinder's sweep.
   [[nodiscard]] std::vector<glm::vec3> cylinderRimPoints(CylinderCollider& cylinder);
-
-  // Whether a cap pushed into the ground along down is flush enough for all of it to be within the contact margin.
-  [[nodiscard]] bool cylinderStandsOnCap(const CylinderSupport& support, const glm::vec3& down);
-
-  // How many points a cylinder's contact keeps: four across a cap it stands on, otherwise the two ends of its
-  // lowest line, as a capsule lying on the ground rests on both.
-  [[nodiscard]] size_t cylinderManifoldPoints(CylinderCollider& cylinder, const glm::vec3& normal);
 }
 
 #endif //TERRAINCONTACTINTERNAL_H

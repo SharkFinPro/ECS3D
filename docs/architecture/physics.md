@@ -426,22 +426,30 @@ cluster is reduced with `detail::spreadOut` on quantized depths to at most four 
 four bottom corners as one contact. The points are the collider's own surface points, as `referenceFaceManifold`
 reports for a box on a static box, and their depths are positive inside the ground and negative while short of it.
 
-A cylinder takes the same path (`collisions/TerrainCylinderContact.cpp` makes its query points), with the points on
-its true surface rather than a polygon's, so one lying on its side rolls without bumping from facet to facet. The
-ground's normal under the cylinder's lowest point (`furthestPoint` along straight down in terrain space, then
-refined three times along the surface normal found there) gives the direction it is pushed into the ground. The points
-are the line along its side that is lowest in that direction, no more than a voxel apart and ending on both rims
-(at most 128 points), and, when the cap facing the ground is flush enough that all of it is within `contactMargin`
-(its diameter times the sine of its tilt is at most the margin), that cap's center and rings out to its rim, spaced a
-voxel apart and thinned to at most 256 points. A cluster's contact keeps four of them for a cylinder standing on a cap
-and otherwise two, the ends of the lowest line, as a capsule lying on the ground rests on both; one tilted onto a rim
-edge touches at that rim point alone. If the lowest point has no usable gradient the normal stays as it was, and the
-deep-penetration stepping below still lifts a cylinder that is sunk past the band.
+A cylinder takes the same path (`collisions/TerrainCylinderContact.cpp` makes its query points), with the points on its
+true surface rather than a polygon's, so one lying on its side rolls without bumping from facet to facet. The ground's
+normal under the cylinder's lowest point (`furthestPoint` along straight down in terrain space, then refined up to three
+times along the surface normal found there) gives the direction it is pushed into the ground. The query points are,
+first, the line along its side that is lowest in that direction, no more than a voxel apart and ending on both rims (at
+most 128 points); then, when the cap facing the ground is flush enough that all of it is within `contactMargin` (the
+cap's diameter times the sine of its tilt is at most the margin, and the tilt is under 30 degrees, so a thin rod on its
+side does not count), that cap's center and rings out to its rim, a voxel apart or wider where that would pass seven
+rings; then at least seven more lines round the side, at angles evenly spaced from the lowest line, as many as keep them
+a voxel apart at the rim up to 64. Those lines, whose ends are the rim rings of both caps, see a wall, a ledge or a
+valley beside the cylinder that the lowest line cannot. All the points stay within `maxTerrainQueryPoints` because the
+further lines' spacing is coarsened until they fit, never by dropping lines. The lowest line and the cap are the points
+that win: in a cluster of one wall that holds any of them, the points of the further lines are dropped, so a lying
+cylinder on smooth ground is measured only at its exact lowest line; a cluster of a wall only the further lines reach (a
+valley's two walls, a wall beside a cylinder resting on the floor) is cut to the points within 0.02 of its nearest. A
+cylinder standing on a cap keeps four points per contact, otherwise two, the ends of the lowest line, as a capsule lying
+on the ground rests on both; one tilted onto a rim edge touches at that rim point alone. Whether it stands on a cap is
+decided once, in the query points, and the contact reads it from there. If the lowest point has no usable gradient the
+normal stays as it was, and the deep-penetration stepping below still lifts a cylinder that is sunk past the band.
 
 **Fast bodies.** Past the band the field is flat and has no gradient, so a body whose sweep is longer than a voxel could
 start in saturated air and end past or inside the ground with no contact reported. `reachAlongSweep` sphere traces
 first: a sphere or capsule traces each core point with its radius, a box, hull or cylinder its bounding sphere (the
-center of its bounds, the distance to its furthest vertex, which for a cylinder is a point round a rim). Each step is
+center of its bounds, the distance to its furthest vertex, which for a cylinder is a sample round a rim). Each step is
 the clearance (the smaller of the metric and raw distance, minus the radius) less half the contact margin, at least a
 tenth of a voxel, capped at 256 steps, until the clearance is within `contactMargin` or the sweep is used up; a sweep of
 a voxel or less is not traced, and a trace that reaches nothing leaves the query as it was. The contacts are then made
@@ -454,7 +462,8 @@ long lever arm). With a sweep longer than a voxel, each cluster is trimmed to th
 nearest, since every vertex of a box then reaches the ground but only the leading ones are about to touch, and a
 manifold that took a trailing one would turn the body. A box or hull whose bounding sphere is wider than half the band
 sees no ground through it, so each of its vertices is traced as a point and the earliest taken. If the step cap runs out
-the fraction reached is used rather than none.
+the fraction reached is used rather than none. A cylinder too wide for its bounding sphere to see the ground is traced
+by eight samples round each rim, so it can be stopped slightly late, as a box or hull is between its vertices.
 
 **Deep penetration.** A query point whose raw distance is at or below -3.9 voxels reads saturated inside the ground,
 with no gradient. `findDeepSurface` steps it back a voxel at a time (at most 64) against the sweep, or up in terrain

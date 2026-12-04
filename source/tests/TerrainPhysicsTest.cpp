@@ -21,6 +21,7 @@
 #include "terrain/TerrainVolume.h"
 
 #include <glm/geometric.hpp>
+#include <glm/gtc/constants.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <glm/trigonometric.hpp>
 #include <glm/vec2.hpp>
@@ -927,13 +928,31 @@ TEST(TerrainPhysics, ACylinderOnASlopeRollsDownhillAsFarAsOnABoxRamp)
   EXPECT_GT(rampTravel, 5.0f);
   EXPECT_NEAR(terrainTravel, rampTravel, 0.05f * rampTravel);
 
-  // Its spin about the axis rises on every tick, with no step back as the contact passes from one facet to the next.
+  // Its spin about the axis rises on every tick, with no step back as the contact passes from one facet to the next,
+  // by a good part of what frictionless rolling of a solid cylinder gives: g sin(slope) / 1.5 along the slope, turned
+  // into degrees per second of spin about a radius of 0.5.
   float smallestGain = std::fabs(spin[1]) - std::fabs(spin[0]);
   for (size_t i = 2; i < spin.size(); ++i)
   {
     smallestGain = std::min(smallestGain, std::fabs(spin[i]) - std::fabs(spin[i - 1]));
   }
 
-  EXPECT_GT(std::fabs(spin.back()), 1000.0f);
-  EXPECT_GT(smallestGain, 40.0f);
+  const float rollingGain = std::fabs(onTerrain.body->getGravity()) * PhysicsSystem::unitsPerMeter * dt *
+    std::sin(radians) / (1.5f * 0.5f) * 180.0f / glm::pi<float>();
+  EXPECT_GT(std::fabs(spin.back()), 0.5f * rollingGain * static_cast<float>(spin.size()));
+  EXPECT_GT(smallestGain, 0.25f * rollingGain);
+}
+
+TEST(TerrainPhysics, ACylinderDroppedLyingInAValleyRestsOnBothWalls)
+{
+  auto world = World::field(valleyGround());
+  Drum drum(world.scene, world.worldOf({ centerX, 4.0f, 48 }), { 90, 0, 0 });
+
+  world.run(300);
+
+  // Touching both 45 degree walls, its center is radius times root 2 above the apex.
+  const auto local = world.localOf(drum.position());
+  EXPECT_NEAR(local.y, 0.5f * std::sqrt(2.0f), 0.03f);
+  EXPECT_NEAR(local.x, centerX, 0.05f);
+  EXPECT_LT(glm::length(drum.body->getVelocity()), 1e-3f);
 }

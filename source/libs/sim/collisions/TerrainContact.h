@@ -23,7 +23,8 @@ namespace collisions {
   // across a cap it stands on or the two ends of its lowest line.
   //
   // Reads the collider's world shape (CapsuleCollider::worldShape through getSegment and getRadius, a sphere's
-  // transform, a box's world frame, a hull's world vertices and faces), which caches lazily, so a caller on several
+  // transform, a box's world frame, a hull's world vertices and faces, a cylinder's getWorldSupport), which caches
+  // lazily, so a caller on several
   // threads must warm the collider first (collisions::warmContactCaches for a box or hull); the terrain side only
   // reads.
   [[nodiscard]] std::vector<Contact> findTerrainContacts(Collider& collider, Terrain& terrain, const glm::vec3& sweep);
