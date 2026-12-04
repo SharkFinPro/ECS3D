@@ -5,6 +5,7 @@
 #include "objects/components/collisions/BoxCollider.h"
 #include "objects/components/collisions/Collider.h"
 #include "objects/components/collisions/ConvexMeshCollider.h"
+#include "objects/components/collisions/CylinderCollider.h"
 #include "objects/components/collisions/Terrain.h"
 #include "objects/components/collisions/WorldFace.h"
 #include "terrain/TerrainSampling.h"
@@ -453,6 +454,19 @@ namespace collisions::detail {
       return measured;
     }
 
+    [[nodiscard]] std::vector<glm::vec3> traceVertices(Collider& collider)
+    {
+      switch (collider.getColliderType())
+      {
+        case ColliderType::boxCollider:
+          return boxCorners(static_cast<BoxCollider&>(collider));
+        case ColliderType::cylinderCollider:
+          return cylinderRimPoints(static_cast<CylinderCollider&>(collider));
+        default:
+          return static_cast<ConvexMeshCollider&>(collider).getWorldVertices();
+      }
+    }
+
     // How far along sweep the collider first comes near the ground: its bounding sphere (the center of its bounds,
     // out to its furthest vertex) is traced, or, when that is too big to see the ground through the band, each vertex
     // as a point and the earliest taken. Nothing is done for a sweep of a voxel or less.
@@ -469,9 +483,7 @@ namespace collisions::detail {
       const glm::vec3 center(0.5f * (bounds.minX + bounds.maxX), 0.5f * (bounds.minY + bounds.maxY),
                              0.5f * (bounds.minZ + bounds.maxZ));
 
-      const auto vertices = collider.getColliderType() == ColliderType::boxCollider
-                              ? boxCorners(static_cast<BoxCollider&>(collider))
-                              : static_cast<ConvexMeshCollider&>(collider).getWorldVertices();
+      const auto vertices = traceVertices(collider);
 
       float radius = 0.0f;
       for (const auto& vertex : vertices)
@@ -596,7 +608,12 @@ namespace collisions::detail {
           trimToNearest(cluster, 0.5f * ground->volume->voxelSize());
         }
 
-        probe.contacts.push_back(makeTerrainContact(cluster, polytopeManifoldPoints, remaining));
+        const size_t points = collider.getColliderType() == ColliderType::cylinderCollider
+                                ? cylinderManifoldPoints(static_cast<CylinderCollider&>(collider),
+                                                         cluster.front().normal)
+                                : polytopeManifoldPoints;
+
+        probe.contacts.push_back(makeTerrainContact(cluster, points, remaining));
         shiftTracedContact(probe.contacts.back(), sweep, fraction);
       }
 
@@ -607,7 +624,8 @@ namespace collisions::detail {
   bool isPolytopeCollider(const Collider& collider)
   {
     return collider.getColliderType() == ColliderType::boxCollider ||
-      collider.getColliderType() == ColliderType::convexMeshCollider;
+      collider.getColliderType() == ColliderType::convexMeshCollider ||
+      collider.getColliderType() == ColliderType::cylinderCollider;
   }
 
   // Built on every call from the collider's own world caches: generating the points is cheap next to sampling them,
@@ -615,6 +633,11 @@ namespace collisions::detail {
   std::vector<glm::vec3> polytopeQueryPoints(Collider& collider, const TerrainGround& ground,
                                              terrain::Sampler& sampler, const glm::vec3& offset)
   {
+    if (collider.getColliderType() == ColliderType::cylinderCollider)
+    {
+      return cylinderQueryPoints(static_cast<CylinderCollider&>(collider), ground, sampler, offset);
+    }
+
     return cappedPoints(geometryOf(collider), ground, sampler, offset);
   }
 

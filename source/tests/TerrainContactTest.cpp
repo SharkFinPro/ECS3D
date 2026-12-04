@@ -157,6 +157,15 @@ namespace {
       return fixtures::addCapsuleCollider(object, radius, height);
     }
 
+    std::shared_ptr<CylinderCollider> cylinderAt(const glm::vec3& local, const float radius, const float height,
+                                                 const glm::vec3& rotation = glm::vec3(0))
+    {
+      const auto object = fixtures::addObject(scene, "Cylinder", worldOf(local));
+      fixtures::transformOf(object)->setRotation(rotation);
+
+      return fixtures::addCylinderCollider(object, radius, height);
+    }
+
     std::shared_ptr<BoxCollider> boxAt(const glm::vec3& local, const glm::vec3& halfExtents,
                                        const glm::vec3& rotation = glm::vec3(0))
     {
@@ -1060,18 +1069,146 @@ TEST(TerrainContact, ProbeTerrainAnswersAsIntersectsAndFindTerrainContactsDo)
   EXPECT_GT(tally.apart, 10);
 }
 
-TEST(TerrainContact, ACylinderSunkIntoGroundMakesNoContactWhileASphereThereDoes)
+TEST(TerrainContact, ACylinderLyingSunkIntoFlatGroundTouchesAlongItsSideLine)
 {
   World world(flatGround());
 
-  const auto sphere = world.sphereAt({ centerX, 0.8f, centerZ }, 1.0f);
-  ASSERT_EQ(contactsOf(world, *sphere).size(), 1u);
-  EXPECT_TRUE(collisions::intersectsTerrain(*sphere, *world.terrain));
+  // Axis along x: radius 0.5, height 2, its lowest line 0.1 into the ground.
+  const auto cylinder = world.cylinderAt({ centerX, 0.4f, centerZ }, 0.5f, 2.0f, { 0, 0, 90 });
 
-  const auto cylinder = fixtures::addCylinderCollider(
-    fixtures::addObject(world.scene, "Cylinder", world.worldOf({ centerX, 0.4f, centerZ })), 0.5f, 1.0f);
+  const auto contacts = contactsOf(world, *cylinder);
 
+  ASSERT_EQ(contacts.size(), 1u);
+  expectNormal(contacts[0], up());
+  EXPECT_NEAR(contacts[0].overlap(), 0.1f, tightTolerance);
+  ASSERT_EQ(contacts[0].contactPoints().size(), 2u);
+
+  const auto first = contacts[0].contactPoints()[0];
+  const auto second = contacts[0].contactPoints()[1];
+  EXPECT_NEAR(std::fabs(first.x - second.x), 2.0f, tightTolerance);
+  for (size_t i = 0; i < 2; ++i)
+  {
+    EXPECT_NEAR(contacts[0].depthAt(i), 0.1f, tightTolerance);
+    EXPECT_NEAR(contacts[0].contactPoints()[i].y, -0.1f, tightTolerance);
+    EXPECT_NEAR(contacts[0].contactPoints()[i].z, centerZ, tightTolerance);
+  }
+
+  // Positive control: lifted well clear of the ground it touches nothing.
+  const auto lifted = world.cylinderAt({ centerX, 1.0f, centerZ }, 0.5f, 2.0f, { 0, 0, 90 });
+  EXPECT_TRUE(contactsOf(world, *lifted).empty());
+}
+
+TEST(TerrainContact, ALyingCylinderIsMeasuredAtItsLowestLineOnASlope)
+{
+  // Its axis runs across the slope, so the lowest line is where the surface normal points, not straight down. The
+  // overlap must stay the cylinder's own sink at every angle, which a polygonal rim would not give.
+  for (const float degrees : { 5.0f, 10.0f, 20.0f, 30.0f, 45.0f })
+  {
+    const float angle = glm::radians(degrees);
+    const glm::vec3 normal(-std::sin(angle), std::cos(angle), 0.0f);
+    World world([normal](const glm::vec3 p) { return glm::dot(p, normal); });
+
+    const glm::vec3 onSurface(centerX, centerX * std::tan(angle), centerZ);
+    const auto cylinder = world.cylinderAt(onSurface + normal * 0.4f, 0.5f, 2.0f, { 90, 0, 0 });
+
+    const auto contacts = contactsOf(world, *cylinder);
+
+    ASSERT_EQ(contacts.size(), 1u) << degrees;
+    expectNormal(contacts[0], normal);
+    EXPECT_NEAR(contacts[0].overlap(), 0.1f, tightTolerance) << degrees;
+    EXPECT_EQ(contacts[0].contactPoints().size(), 2u) << degrees;
+
+    const auto lifted = world.cylinderAt(onSurface + normal * 1.0f, 0.5f, 2.0f, { 90, 0, 0 });
+    EXPECT_TRUE(contactsOf(world, *lifted).empty()) << degrees;
+  }
+}
+
+TEST(TerrainContact, ACylinderStandingOnACapTouchesAcrossTheCap)
+{
+  World world(flatGround());
+  const auto cylinder = world.cylinderAt({ centerX, 0.4f, centerZ }, 1.0f, 1.0f);
+
+  const auto contacts = contactsOf(world, *cylinder);
+
+  ASSERT_EQ(contacts.size(), 1u);
+  expectNormal(contacts[0], up());
+  EXPECT_NEAR(contacts[0].overlap(), 0.1f, tightTolerance);
+
+  const auto points = contacts[0].contactPoints();
+  ASSERT_GE(points.size(), 3u);
+
+  float widest = 0.0f;
+  for (size_t i = 0; i < points.size(); ++i)
+  {
+    EXPECT_NEAR(contacts[0].depthAt(i), 0.1f, tightTolerance);
+    EXPECT_NEAR(points[i].y, -0.1f, tightTolerance);
+    EXPECT_LE(glm::distance(points[i], glm::vec3(centerX, -0.1f, centerZ)), 1.0f + tightTolerance);
+    for (const auto& other : points)
+    {
+      widest = std::max(widest, glm::distance(points[i], other));
+    }
+  }
+
+  EXPECT_GT(widest, 1.5f);
+
+  // Positive control: lifted clear of the ground it touches nothing.
+  EXPECT_TRUE(contactsOf(world, *world.cylinderAt({ centerX, 1.0f, centerZ }, 1.0f, 1.0f)).empty());
+}
+
+TEST(TerrainContact, ACylinderTiltedOntoARimTouchesAtThatRimPointAlone)
+{
+  World world(flatGround());
+
+  // Tilted 30 degrees about z, its lower cap's lowest rim point is 0.1 into the ground, at x = centerX + 0.067.
+  const auto cylinder = world.cylinderAt({ centerX, 1.016f, centerZ }, 0.5f, 2.0f, { 0, 0, 30 });
+
+  const auto contacts = contactsOf(world, *cylinder);
+
+  ASSERT_EQ(contacts.size(), 1u);
+  expectNormal(contacts[0], up());
+  EXPECT_NEAR(contacts[0].overlap(), 0.1f, tolerance);
+  ASSERT_EQ(contacts[0].contactPoints().size(), 1u);
+  fixtures::expectNear("rim point", contacts[0].point, { centerX + 0.067f, -0.1f, centerZ }, tolerance);
+
+  // Positive control: standing upright, the same cylinder touches across its cap instead.
+  const auto upright = world.cylinderAt({ centerX, 0.9f, centerZ }, 0.5f, 2.0f);
+  ASSERT_EQ(contactsOf(world, *upright).size(), 1u);
+  EXPECT_GE(contactsOf(world, *upright)[0].contactPoints().size(), 3u);
+}
+
+TEST(TerrainContact, ACylinderIsInsideTheGroundOnlyWhileSunkIntoIt)
+{
+  World world(flatGround());
+
+  const auto sunk = world.cylinderAt({ centerX, 0.4f, centerZ }, 0.5f, 2.0f, { 0, 0, 90 });
+  EXPECT_TRUE(collisions::intersectsTerrain(*sunk, *world.terrain));
+  EXPECT_TRUE(collisions::probeTerrain(*sunk, *world.terrain, glm::vec3(0)).touching);
+
+  const auto hovering = world.cylinderAt({ centerX, 0.55f, centerZ }, 0.5f, 2.0f, { 0, 0, 90 });
+  EXPECT_FALSE(collisions::intersectsTerrain(*hovering, *world.terrain));
+  EXPECT_EQ(contactsOf(world, *hovering).size(), 1u);
+
+  const auto clear = world.cylinderAt({ centerX, 1.0f, centerZ }, 0.5f, 2.0f, { 0, 0, 90 });
+  EXPECT_FALSE(collisions::intersectsTerrain(*clear, *world.terrain));
+  EXPECT_FALSE(collisions::probeTerrain(*clear, *world.terrain, glm::vec3(0)).touching);
+
+  const auto standing = world.cylinderAt({ centerX, 0.4f, centerZ }, 1.0f, 1.0f);
+  EXPECT_TRUE(collisions::intersectsTerrain(*standing, *world.terrain));
+}
+
+TEST(TerrainContact, AFastCylinderIsStoppedAtTheSurfaceBySweepTracing)
+{
+  World world(flatGround());
+  const auto cylinder = world.cylinderAt({ centerX, 3.0f, centerZ }, 0.5f, 2.0f, { 0, 0, 90 });
+
+  // Positive control: standing still it is nowhere near the ground.
   EXPECT_TRUE(contactsOf(world, *cylinder).empty());
-  EXPECT_TRUE(contactsOf(world, *cylinder, { 0, -0.5f, 0 }).empty());
-  EXPECT_FALSE(collisions::intersectsTerrain(*cylinder, *world.terrain));
+
+  const auto contacts = contactsOf(world, *cylinder, { 0, -3.0f, 0 });
+
+  ASSERT_EQ(contacts.size(), 1u);
+  expectNormal(contacts[0], up());
+  EXPECT_NEAR(contacts[0].overlap(), -2.5f, tolerance);
+  EXPECT_NEAR(contacts[0].depth(), 0.5f, tolerance);
+  EXPECT_EQ(contacts[0].contactPoints().size(), 2u);
 }

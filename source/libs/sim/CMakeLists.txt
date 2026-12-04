@@ -32,6 +32,7 @@ add_library(${PROJECT_NAME}
   collisions/TerrainContact.cpp
   collisions/TerrainContact.h
   collisions/TerrainContactInternal.h
+  collisions/TerrainCylinderContact.cpp
   collisions/TerrainPolytopeContact.cpp
   queries/HullQueries.cpp
   queries/HullQueries.h

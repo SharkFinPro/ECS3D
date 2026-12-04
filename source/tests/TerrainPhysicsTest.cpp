@@ -11,6 +11,7 @@
 #include "objects/components/Transform.h"
 #include "objects/components/collisions/BoxCollider.h"
 #include "objects/components/collisions/CapsuleCollider.h"
+#include "objects/components/collisions/CylinderCollider.h"
 #include "objects/components/collisions/SphereCollider.h"
 #include "objects/components/collisions/Terrain.h"
 #include "terrain/TerrainChunk.h"
@@ -204,6 +205,34 @@ namespace {
     [[nodiscard]] glm::vec3 position() const
     {
       return fixtures::positionOf(object);
+    }
+  };
+
+  // A cylinder of radius 0.5 and height 1 whose axis is its local +Y, turned by rotationDegrees.
+  struct Drum {
+    std::shared_ptr<Object> object;
+    std::shared_ptr<RigidBody> body;
+    std::shared_ptr<CylinderCollider> collider;
+
+    Drum(const fixtures::Scene& scene, const glm::vec3& world, const glm::vec3& rotationDegrees,
+         const float friction = 0.5f, const float height = 1.0f)
+      : object(fixtures::addObject(scene, "Drum", world))
+    {
+      fixtures::transformOf(object)->setRotation(rotationDegrees);
+      collider = fixtures::addCylinderCollider(object, 0.5f, height);
+      body = addBody(object, true);
+      body->setMass(1.0f);
+      body->setFriction(friction);
+    }
+
+    [[nodiscard]] glm::vec3 position() const
+    {
+      return fixtures::positionOf(object);
+    }
+
+    [[nodiscard]] glm::vec3 axis() const
+    {
+      return localUpOf(fixtures::transformOf(object)->getRotation());
     }
   };
 
@@ -827,4 +856,84 @@ TEST(TerrainPhysics, ASphereFiredAtAThinWallOfARotatedTerrainStopsAtItsFace)
 
   EXPECT_GT(farthest, 56.5f - 0.05f);
   EXPECT_LT(farthest, 56.5f + 5.0f * penetrationSlop);
+}
+
+TEST(TerrainPhysics, ACylinderDroppedOnItsSideRestsWithItsAxisLevelAtItsRadiusHeight)
+{
+  auto world = World::flat();
+  Drum drum(world.scene, world.worldOf({ 48, 3.0f, 48 }), { 90, 0, 0 }, 0.5f, 2.0f);
+
+  world.run(300);
+
+  EXPECT_NEAR(world.localOf(drum.position()).y, 0.5f, 0.02f);
+  EXPECT_LT(std::fabs(drum.axis().y), 0.02f);
+  EXPECT_LT(glm::length(drum.body->getVelocity()), 1e-3f);
+
+  // Positive control: it fell to get there.
+  auto falling = World::flat();
+  Drum dropped(falling.scene, falling.worldOf({ 48, 6.0f, 48 }), { 90, 0, 0 }, 0.5f, 2.0f);
+
+  falling.run(3);
+
+  EXPECT_LT(dropped.position().y, 5.5f);
+  EXPECT_GT(dropped.position().y, 0.6f);
+}
+
+TEST(TerrainPhysics, ACylinderDroppedStandingRestsFlatOnItsCap)
+{
+  auto world = World::flat();
+  Drum drum(world.scene, world.worldOf({ 48, 3.0f, 48 }), { 0, 0, 0 });
+
+  world.run(300);
+
+  EXPECT_NEAR(world.localOf(drum.position()).y, 0.5f, 0.02f);
+  EXPECT_GT(drum.axis().y, std::cos(glm::radians(1.0f)));
+  EXPECT_LT(glm::length(drum.body->getVelocity()), 1e-3f);
+}
+
+TEST(TerrainPhysics, ACylinderOnASlopeRollsDownhillAsFarAsOnABoxRamp)
+{
+  constexpr float degrees = 20.0f;
+  const float rise = std::tan(glm::radians(degrees));
+  const float height = 48.0f * rise + 0.5f / std::cos(glm::radians(degrees)) + 0.05f;
+
+  auto world = World::field(slopeGround(degrees));
+  Drum onTerrain(world.scene, { 48, height, 48 }, { 90, 0, 0 }, 0.5f, 2.0f);
+
+  // A box ramp with the same surface: its top face passes through the same plane.
+  auto rampScene = fixtures::makeScene();
+  const float radians = glm::radians(degrees);
+  const auto ramp = fixtures::addObject(rampScene, "Ramp",
+                                        { 48 + std::sin(radians), 48.0f * rise - std::cos(radians), 48 },
+                                        { 100, 1, 100 });
+  fixtures::transformOf(ramp)->setRotation({ 0, 0, degrees });
+  fixtures::addBoxCollider(ramp);
+  CollisionSystem rampCollisions;
+  Drum onRamp(rampScene, { 48, height, 48 }, { 90, 0, 0 }, 0.5f, 2.0f);
+
+  std::vector<float> spin;
+  for (int i = 0; i < 30; ++i)
+  {
+    world.tick();
+    PhysicsSystem::fixedUpdate(*rampScene.objectManager, dt);
+    rampCollisions.fixedUpdate(*rampScene.objectManager, dt);
+    spin.push_back(glm::dot(onTerrain.body->getAngularVelocity(), onTerrain.axis()));
+  }
+
+  const float terrainTravel = 48.0f - onTerrain.position().x;
+  const float rampTravel = 48.0f - onRamp.position().x;
+
+  // Positive control: the ramp's cylinder rolled a good way downhill.
+  EXPECT_GT(rampTravel, 5.0f);
+  EXPECT_NEAR(terrainTravel, rampTravel, 0.05f * rampTravel);
+
+  // Its spin about the axis rises on every tick, with no step back as the contact passes from one facet to the next.
+  float smallestGain = std::fabs(spin[1]) - std::fabs(spin[0]);
+  for (size_t i = 2; i < spin.size(); ++i)
+  {
+    smallestGain = std::min(smallestGain, std::fabs(spin[i]) - std::fabs(spin[i - 1]));
+  }
+
+  EXPECT_GT(std::fabs(spin.back()), 1000.0f);
+  EXPECT_GT(smallestGain, 40.0f);
 }
