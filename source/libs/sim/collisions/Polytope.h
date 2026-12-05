@@ -14,6 +14,9 @@ class Simplex;
 class Collider;
 class SupportShape;
 
+// Two unit vectors square to the axis and to each other, fixed by the axis alone, for a cylinder's cap samples.
+std::pair<glm::vec3, glm::vec3> capBasisOf(const glm::vec3& axis);
+
 struct ClosestFaceData {
   // The translation EPA found, in the Minkowski difference: its direction runs from the first collider toward the
   // second and its length is how far they overlap along it. Zero when they only touch.

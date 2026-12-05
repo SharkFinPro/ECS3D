@@ -13,6 +13,7 @@
 #include <vector>
 
 class Collider;
+class CylinderCollider;
 class Terrain;
 
 namespace terrain {
@@ -21,7 +22,8 @@ namespace terrain {
 }
 
 // What the sphere and capsule path in TerrainContact.cpp and the polytope path in TerrainPolytopeContact.cpp share;
-// not part of the terrain contact interface.
+// not part of the terrain contact interface. The polytope path serves boxes, convex hulls and cylinders, a cylinder
+// with its own query points (TerrainCylinderContact.cpp).
 namespace collisions::detail {
   struct TerrainFrame {
     glm::vec3 origin;
@@ -52,10 +54,13 @@ namespace collisions::detail {
   };
 
   // World space; distance is how far the collider's surface is from the ground along normal (negative inside).
+  // source is which line of a cylinder the point is on, zero for its lowest line and cap; cap is set for the cap's.
   struct TerrainCandidate {
     glm::vec3 point;
     glm::vec3 normal;
     float distance;
+    size_t source = 0;
+    bool cap = false;
   };
 
   using TerrainCluster = std::vector<TerrainCandidate>;
@@ -123,8 +128,10 @@ namespace collisions::detail {
 
   inline constexpr size_t maxTerrainQueryPoints = 512;
 
+  // Whether the collider takes the sampled-surface path: a box, convex hull or cylinder.
   [[nodiscard]] bool isPolytopeCollider(const Collider& collider);
 
+  // These three are findTerrainContacts, intersectsTerrain and probeTerrain for a box, convex hull or cylinder.
   [[nodiscard]] std::vector<Contact> findPolytopeTerrainContacts(Collider& collider, Terrain& terrain,
                                                                  const glm::vec3& sweep);
 
@@ -132,12 +139,36 @@ namespace collisions::detail {
 
   [[nodiscard]] TerrainProbe probePolytopeTerrain(Collider& collider, Terrain& terrain, const glm::vec3& sweep);
 
-  // The world-space points a box or convex hull is tested at: every vertex, then points along its edges and over its
-  // faces no more than a voxel apart, thinned to maxTerrainQueryPoints except for the vertices.
+  // The world-space points a box, convex hull or cylinder is tested at. A box or hull's are every vertex, then
+  // points along its edges and over its faces no more than a voxel apart, thinned to maxTerrainQueryPoints except
+  // for the vertices.
   // offset is where the collider is taken to stand, relative to where it is, for ranking the edges and faces.
   [[nodiscard]] std::vector<glm::vec3> polytopeQueryPoints(Collider& collider, const TerrainGround& ground,
                                                            terrain::Sampler& sampler,
                                                            const glm::vec3& offset = glm::vec3(0));
+
+  // A cylinder's query points: the first lowest of them are the line along its side that is lowest into the ground
+  // and, when onCap, the cap it stands on, from capBegin; the rest are further lines round its side. sources gives
+  // each point's line, zero for all of the first group.
+  struct CylinderPoints {
+    std::vector<glm::vec3> points;
+    std::vector<size_t> sources;
+    size_t lowest = 0;
+    size_t capBegin = 0;
+    bool onCap = false;
+  };
+
+  // The points on a cylinder's own surface, found taking it to stand offset from where it is. The lowest line is
+  // no more than a voxel between points and ends on the rims; it runs where the ground's normal under the cylinder's
+  // lowest point puts it, so a cylinder rolling on smooth ground is measured at its exact lowest line. When it stands
+  // flat on a cap, that cap's center and rings out to its rim follow. At least seven more lines round the side, and
+  // so its rims, see a wall, ledge or valley beside it that the lowest line cannot; all together are kept to
+  // maxTerrainQueryPoints by widening the spacing of the further lines.
+  [[nodiscard]] CylinderPoints cylinderQueryPoints(CylinderCollider& cylinder, const TerrainGround& ground,
+                                                   terrain::Sampler& sampler, const glm::vec3& offset);
+
+  // Points round both rims, for tracing a cylinder's sweep.
+  [[nodiscard]] std::vector<glm::vec3> cylinderRimPoints(CylinderCollider& cylinder);
 }
 
 #endif //TERRAINCONTACTINTERNAL_H
