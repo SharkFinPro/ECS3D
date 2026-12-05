@@ -270,7 +270,7 @@ alone. Near-duplicates are dropped and at most four points are kept, spread apar
 order. Two parallel lying round features (parallel cylinders, a capsule beside a cylinder) touch at
 both ends of the stretch they share, since two lines have no area to clip. A cylinder is not a round shape for the
 analytic path, so every pair holding one goes through GJK/EPA. Against terrain a cylinder takes the terrain polytope
-path with its own query points (see Terrain).
+path with its own query points (see [terrain.md](terrain.md#physics)).
 
 EPA grows its polytope in double precision, winding each new face from the horizon edge it replaces. The closest
 face's distance bounds the depth from below, and the support along its normal from above, since moving by that
@@ -339,174 +339,11 @@ not its convexity: vertex and index counts within the limits, finite vertices, e
 
 ## Terrain
 
-The `Terrain` component (`data/objects/components/collisions/`) is a `Collider` that names terrain data by uuid and
-never is a trigger. Its support is the box around the volume's occupied chunks, placed by the owner's position and
-rotation but not its scale, since terrain space is metric. The volume is not serialized or packed: the app hands it
-over with `setVolume`, and an edit to it calls `invalidateBounds`. It adds nothing to a body's inertia.
-Scene queries hit it while its collision is enabled: `SceneQueries::raycast` casts in the terrain's local space with `terrain::raycast`, and
-`overlapSphere` reads `Sampler::metricDistance` at the sphere center. The field saturates at the band, so for a sphere
-whose radius is above 0.75 of the band and whose center reads the band, a ray along each of the six local axis
-directions, as long as the radius, also counts as an overlap. That fallback is axis-only and can miss ground off
-those axes. Layer masks and `ignoreObject` apply as for any collider.
-
-**Edges.** A terrain with collision enabled and a bound volume is a static broad-phase edge, bounded by its
-`getBoundingBox()` like any collider and never carrying a body, so it meets only dynamic bodies. Otherwise it stays
-out of every pair and event (`isInert`). A terrain is static whatever its object
-carries: collision ignores a `RigidBody` on a terrain object, and `PhysicsSystem` skips it (no gravity, no motion) and
-drops any force queued on it. The inspector's Add Component menu does not offer Rigid Body on a terrain object, but a
-scene that already has one still loads. Adding a Terrain to an object that already has a `RigidBody` is still possible,
-and the same rule covers it: `PhysicsSystem::simulatedBodyOf` resolves to none for an object whose own collider is a
-terrain (even under a dynamic parent) and for any collider whose body sits on a terrain object, so those colliders are
-static geometry too.
-
-**Sweep.** Only the dynamic side of a terrain pair asks. `probeTerrain` with the body's sweep answers both
-`intersectsTerrain`, which sets that side's `lowerSees` or `higherSees` flag (no witness), and `findTerrainContacts`,
-whose contacts set `approaching` when it does not intersect and are kept on the `SweepHit` for the solve. A box or hull
-whose sweep is not traced, and a cylinder likewise, is measured once for both answers. A trigger pair asks only
-`intersectsTerrain`. A terrain
-never reaches `intersects`, `approaches` or `findContact`. Events come from those flags, so enter, stay and exit name
-the terrain object's uuid. A trigger body gets events and no response, as against any collider.
-
-**Solve.** `solveIsland` takes the contacts the sweep found (nothing moves a body between the two) and pushes one
-`ContactPair` per contact: the body and its collider against the terrain with no other body, `manifold` the contact's
-index. The solver
-caches impulses under `PairKey` with that index as `subIndex` (zero for every other pair), so each wall of a gully keeps
-its own warm start. Contacts are ordered by depth, so near-equal walls can swap ordinals between ticks: when the
-exact sub-index is missing or faces another way, the lookup tries the pair's other sub-indices and takes the best
-facing one. The normal and point re-validation still rejects a stale match.
-`liftOutOfStatic` re-measures a terrain pair with `findTerrainContacts` and keeps the contact whose normal is closest to
-the pair's own, dropping the pair when none is within 15 degrees.
-
-**Threads.** Chunks are immutable and the `Sampler` is a stack local, so the narrow phase and the island solve read the
-volume safely. The generator reads the terrain's `Transform` position and orientation, which are computed and cache
-nothing, and its body's collider through `CapsuleCollider::getSegment`, `CylinderCollider::getWorldSupport`,
-`SphereCollider::getPosition` and `getRadius`, which lazily rebuild the world shape and the transform pointer. The
-serial broad-phase `getBoundingBox()` of every edge warms those first, since a bounding box recompute goes through the
-same `worldShape` and transform pointer. It does not fill a box's `getWorldFrame` or a hull's `hullSupportFaces`, which
-the polytope path reads, so while a terrain is among the edges the same serial loop calls
-`collisions::warmContactCaches` on every dynamic edge's collider. A hull's world vertices are already current from the
-bounding box. There is no profile scope for terrain: its work runs inside the narrow-phase and island regions, where
-scopes are not allowed.
-
-**Not covered yet:** a sphere or capsule whose radius is above the band (see below), and a box or hull whose own
-bounding sphere is larger than the band, which the sweep trace treats as touching from the start.
-
-`collisions::findTerrainContacts` (`sim/collisions/TerrainContact.h`) is the contact generator for a collider
-against a terrain; `CollisionSystem` calls it. It samples in terrain-local space with one
-`terrain::Sampler` per call and returns early when every chunk the shape's swept bounds touch is absent or air.
-A sphere or capsule is queried at its center or core points at most a voxel apart. Each one's surface is estimated from
-the distance and gradient, then refined once at the estimate, giving a normal, a surface point and the shape's
-distance from the ground. That distance is the larger of the tangent-plane distance (exact on a concave wall) and the
-field's own distance at the center minus the radius (exact on a ridge or dome, where the tangent plane passes under
-the shape); the raw field is used because `metricDistance` overshoots in a crease cell. A sphere also probes from
-beside its center, because one sample blends the two walls of a gully into a single normal; a probe on the same wall
-(within 15 degrees) as one already kept is dropped, since on a convex hilltop its tangent plane would overstate the
-depth. When the center's cell reads a gradient shorter than 0.9 per voxel and the probes found two walls facing each
-other, the blended center candidate is dropped in favor of those walls. Candidates within the contact margin, widened
-by the part of the sweep that closes on the ground (a body moving away gets no speculative contact), are clustered by
-normal (15 degrees, at most `maxTerrainManifolds`), deepest first, and each cluster becomes one `Contact`: a sphere
-reports its deepest point, a capsule up to two spread apart. Contact points sit on the surface. The depths and
-`advance` follow `findRoundApproach`: `overlap()` is the deepest point's depth, negative while apart, and `depth()` is
-never zero.
-
-A box or convex hull takes the polytope path (`collisions/TerrainPolytopeContact.cpp`, sharing the terrain frame,
-surface refinement, clustering and contact builder with the above through `TerrainContactInternal.h`). Its early-out
-uses the collider's bounding box, widened by the sweep, the margin and a voxel, and also returns when every sample that
-box reads is air (`TerrainVolume::isAirWithin`, answered per 8-sample brick) and the band's edge is beyond the furthest
-a point is measured from. Query points have radius zero: every
-vertex, then points along each edge and over each face (`hullSupportFaces` polygons for a hull, six rectangles for a box)
-no more than a voxel apart, with face points on cell centers kept when inside the polygon. They are built on every call
-from the collider's world caches, not cached on the collider, since a lazy cache would be written by several threads in
-the narrow phase. The total is capped at `maxTerrainQueryPoints` (512) with the vertices always kept: when the
-full-density points would pass it, edges and faces are ranked by the raw field distance at their middle, nearest
-first, and each in turn takes the finest spacing (steps
-of 25 percent over a voxel) that leaves room for the groups after it, so a face lying on the ground keeps its full grid
-while it fits. A point whose raw distance is beyond the margin and the sweep's length (`furthestReach`) is skipped
-before its surface is looked for: a candidate is never nearer the ground than its point's raw reading, so it could not
-reach. So is one with no usable gradient. The rest are measured like a sphere of radius zero and clustered by normal as above; a
-cluster is reduced with `detail::spreadOut` on quantized depths to at most four points, so a box lying flat reports its
-four bottom corners as one contact. The points are the collider's own surface points, as `referenceFaceManifold`
-reports for a box on a static box, and their depths are positive inside the ground and negative while short of it.
-
-A cylinder takes the same path (`collisions/TerrainCylinderContact.cpp` makes its query points), with the points on its
-true surface rather than a polygon's, so one lying on its side rolls without bumping from facet to facet. The ground's
-normal under the cylinder's lowest point (`furthestPoint` along straight down in terrain space, then refined up to three
-times along the surface normal found there) gives the direction it is pushed into the ground. The query points are,
-first, the line along its side that is lowest in that direction, no more than a voxel apart and ending on both rims (at
-most 128 points); then, when the cap facing the ground is flush enough that all of it is within `contactMargin` (the
-cap's diameter times the sine of its tilt is at most the margin, and the tilt is under 30 degrees, so a thin rod on its
-side does not count), that cap's center and rings out to its rim, a voxel apart or wider where that would pass seven
-rings; then at least seven more lines round the side, at angles evenly spaced from the lowest line, as many as keep them
-a voxel apart at the rim up to 64. Those lines, whose ends are the rim rings of both caps, see a wall, a ledge or a
-valley beside the cylinder that the lowest line cannot. All the points stay within `maxTerrainQueryPoints` because the
-further lines' spacing is coarsened until they fit, never by dropping lines. A cluster of one wall keeps the points of
-the single line that reaches deepest into it, the lowest line and cap when they are within 0.001 of that, so a lying
-cylinder on smooth ground is measured only at its exact lowest line and a line a gentle crease makes deeper is not lost.
-A wall reached only by the further lines has its depth quantized by their angular spacing, up to about R(1 - cos(pi /
-lines)). A contact whose kept points are the cap's keeps four of them and any other two, the ends of the lowest line, as
-a capsule lying on the ground rests on both; one tilted onto a rim edge touches at that rim point alone. Whether it
-stands on a cap is decided once, in the query points, and the contact reads it from there. If the lowest point has no
-usable gradient the normal stays as it was, and the deep-penetration stepping below still lifts a cylinder that is sunk
-past the band.
-
-**Fast bodies.** Past the band the field is flat and has no gradient, so a body whose sweep is longer than a voxel could
-start in saturated air and end past or inside the ground with no contact reported. `reachAlongSweep` sphere traces
-first: a sphere or capsule traces each core point with its radius, a box, hull or cylinder its bounding sphere (the
-center of its bounds, the distance to its furthest vertex, which for a cylinder is a sample round a rim). Each step is
-the clearance (the smaller of the metric and raw distance, minus the radius) less half the contact margin, at least a
-tenth of a voxel, capped at 256 steps, until the clearance is within `contactMargin` or the sweep is used up; a sweep of
-a voxel or less is not traced, and a trace that reaches nothing leaves the query as it was. The contacts are then made
-as if the collider stood at that fraction `t` of the sweep, with the rest of the sweep, and `shiftTracedContact`
-re-expresses them where the collider really is: `depth()` is unchanged, `advance` grows by `t` times the sweep's closing
-speed along the normal and every point depth shrinks by the same, so `overlap()` is the whole gap and the solver lets
-the body travel exactly to the surface. The points move back by the distance travelled, which keeps their arms about the
-collider's center as they were where it touched (left at the touch, a sphere's far-off point would give the solver a
-long lever arm). With a sweep longer than a voxel, each cluster is trimmed to the members within half a voxel of its
-nearest, since every vertex of a box then reaches the ground but only the leading ones are about to touch, and a
-manifold that took a trailing one would turn the body. A box or hull whose bounding sphere is wider than half the band
-sees no ground through it, so each of its vertices is traced as a point and the earliest taken. If the step cap runs out
-the fraction reached is used rather than none. A cylinder too wide for its bounding sphere to see the ground is traced
-by eight samples round each rim, so it can be stopped slightly late, as a box or hull is between its vertices.
-
-**Deep penetration.** A query point whose raw distance is at or below -3.9 voxels reads saturated inside the ground,
-with no gradient. `findDeepSurface` steps it back a voxel at a time (at most 64) against the sweep, or up in terrain
-space when there is none, until the field leaves saturation, then finds the surface there. The contact is measured
-from the original point against that surface, so its depth is the stepped distance plus the depth where the band was
-found, with the raw field taken as unknown. A step that jumps from saturated inside to a reading at or above zero
-(which an absent chunk gives, as +4) bisects between the last inside point and that one for the zero crossing and takes
-the field gradient there as the normal, or the step direction when the gradient is unusable, so where the steps land on
-the lattice does not change the answer: a point deep in a column that reaches the volume's edge takes the edge as the
-way out. Sphere, capsule, box and hull points all take it, and `intersectsTerrain` sees it. `liftOutOfStatic` then
-lifts the body, and its re-measure finds the contact again because the lift ends within half a margin of the surface.
-
-The shape's radius must stay below the distance band, about 3.5 voxels: a larger one reads a saturated center with no
-gradient and loses its contact, and larger shapes are later work. The collider's world shape caches lazily, so a caller
-on several threads warms the collider first; the terrain side only reads. The early-out walks only as many chunks as the
-box or the volume holds, whichever is fewer.
-
-`TerrainRestingTest.cpp` and `TerrainGateTest.cpp` are the quality gate for the contact generator: scenes at the server
-tick on a 2.5 unit voxel, run with the solver and generator as they are, that print what they measure. It covers a box,
-hull, capsule and sphere on a 20 degree slope (a sphere or a capsule lying across it rolls on a box ramp too, so its
-gate is the same roll as on the ramp), five-box stacks and boxes over 20 voxels wide on rolling terrain, a ridge and a
-gully, each both on and off the voxel lattice, downward raycasts against the sampled surface and the analytic height, a
-brush dig and fill under a resting box, a hull dropped into a dimple (it topples onto an edge and rests), and the cost
-of 200 resting boxes against the same boxes on a box floor. A flat box's four corners at equal depth are in
-`TerrainContactTest.cpp`.
-
-The five-box stacks and the wide boxes measure depth against the sampled field the contacts come from, not the
-analytic surface: the terrain is sampled at voxel 2.5 and interpolated, so the sampled surface cuts a chord about 0.2
-units below the analytic apex of a ridge that falls between samples. The scenes off the lattice hold, the balanced
-wide box on a ridge included. The five-box stacks come to rest because their bodies sleep; awake, the off-lattice and
-flank stacks still creep a few hundredths of a unit over 60 s. The one `DISABLED_` scene is the stack on a
-lattice-aligned dome crest, a limit of the sampled field at voxel 2.5: at a crest on a cell corner the sampled surface
-is a tent about 0.66 degrees off flat, so the bottom box balances on a point and the stack creeps. The same stack at a
-mid-cell crest holds, and that is an enabled test.
-
-The collision pass for the 200 resting boxes measures about 1.2 times the box floor's with the boxes awake (target 1.25;
-Release, MSVC, simulation library optimized and test sources not). Terrain pairs run in their own parallel loop because
-one iteration of the per-edge loop would otherwise test every body serially. The boxes are woken before each timed tick,
-since a sleeping pile is not tested, and the test checks that almost none are asleep after a tick. The cost test runs
-only in Release builds.
+The `Terrain` component is a `Collider` that names a signed distance volume by uuid. It is a static broad-phase edge
+that meets only dynamic bodies, and it ignores any `RigidBody` on its object. The sweep, solve and lift treat its
+contacts like any other static contact, with the contact index as the solver's warm-start `subIndex`. The contact
+generator (`collisions::findTerrainContacts`), fast-body tracing, deep penetration, scene queries, thread safety and
+the known limits are in [terrain.md](terrain.md#physics).
 
 ## Convex mesh collider
 

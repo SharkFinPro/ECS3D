@@ -49,7 +49,7 @@ before state from the replicated view while that view still holds it, and record
 nothing faithful can be derived for (a stale view, an op with no matching kind, a creating op with no
 usable uuid) is logged at debug and
 skipped rather than refused. Terrain asset removal is recorded when the caller passes a `TerrainStore` that holds the terrain completely and a terrain create is recorded by the create flow, see
-[Terrain assets](#terrain-assets). The `replaceAsset` kind exists for the other asset recording: an `addAsset` over a uuid - or a
+[terrain.md](terrain.md#undo-and-redo). The `replaceAsset` kind exists for the other asset recording: an `addAsset` over a uuid - or a
 prefab name - the registry already holds replaces a record rather than adding one (a prefab body edit,
 "Save as Prefab" over an existing name, which mints a fresh uuid the name-keyed registry then discards),
 and `addAsset`'s reverse would delete the prefab instead of restoring its previous body. A `renameAsset` of a scene
@@ -119,147 +119,15 @@ The four scene script ops each have an undo kind (`addSceneScript`, `removeScene
 scene passed to `EditHistory::undo`/`redo`; with no scene they are refused, naming the scene's uuid. `recordBatch` refuses
 them, since group undo simulates on a scratch `ObjectManager` that has no script list.
 
-## Terrain strokes
+## Terrain
 
-A finished sculpt stroke is one `terrainStroke` command (`EditCommand::terrainStroke`): the terrain's uuid and, for each
-chunk the stroke changed, the chunk from before and after it (chunks are immutable, so the pointers are the
-recorded state; null is air). `commandForTerrainStroke` (`edits/RecordTerrainEdits.h`) builds it from
-`TerrainStroke::Finished::before` and the volume as it stands after the stroke, drops a chunk whose hash did not
-change, and returns nullopt when none did, so a stroke that changed nothing records nothing.
-
-Undo and redo validate against the `TerrainStore` passed as the last argument of `EditHistory::undo`/`redo`: a null
-store or an unknown terrain is `targetMissing`, and a live chunk whose hash is not the recorded after chunk (undo) or
-before chunk (redo) is `targetChanged`, both naming the terrain. The payload form is `PayloadForm::terrainChunks`:
-`HistoryOutcome::terrainPayload` holds a `TerrainSetChunks` carrying every chunk's before (undo) or after (redo).
-The caller sends it with `packSetChunksEdits`, which splits it into `terrainEdit` setChunks messages of at most
-`maxTerrainChunksEntries` entries and `maxSetChunksMessageBytes`, and applies it to its own volume with
-`predictSetChunks`, as a brush is predicted; the caller applies that prediction before the next undo or redo, or
-validation reads a stale volume and refuses. Null and air are the same chunk when comparing. The factory throws
-`std::invalid_argument` for an empty chunk list, a repeated coordinate or one beyond `maxChunkCoord`, since the server
-refuses a setChunks message with either as a whole; `commandForTerrainStroke` keeps the first entry of a repeated
-coordinate. `recordBatch` refuses a `terrainStroke`.
-
-A material removal or move is one entry for both halves: `edits::predictTerrainRemap` (`edits/RecordTerrainEdits.h`)
-remaps the editor's volume and applies the new palette, capturing each changed chunk's pointer from before, and returns
-the `remapMaterials` message with an `EditCommand::terrainPaletteRemap`: a `terrainStroke` whose data also holds a
-`TerrainPaletteRemap` (the palette before and after, the table and the undo's inverse table and restore,
-`edits/TerrainStrokeTypes.h`). Its chunk list may be empty and is no longer what undo or redo applies; it serves
-`pinnedBytes` and the editor's own view. `predictTerrainRemap` takes the index a removal merged (`merged`, set by
-`TerrainPaletteEditor::remove`, unset for a move) and builds the undo while the chunks are still the before chunks:
-the table from `invertRemap`, and for a removal a `MaterialRestore` whose runs (`restoreRunsFor`) cover every changed
-held chunk's samples that carried the merged material (a chunk the removal left unchanged can still carry it) and whose `from` is the replacement as indexed before. A move has an
-empty restore. When the remap has no inverse or the restore exceeds `maxRestoreChunks` or `maxRestoreBytes`
-(`restoreFitsOneMessage`), the removal is still applied and sent but `TerrainRemapPrediction::command` is empty, so
-nothing is recorded, `EditorApp::sendTerrainRemap` logs that it is too large to undo and clears the play session's
-history, so a pending redo or an older entry cannot later apply pre-removal indices.
-
-The payload's `TerrainSetChunks::palette` (`TerrainPaletteStep`) carries the palette the step leaves, the table, the
-restore and the hash of the palette the step starts from: the undo's step holds the inverse table, the restore and the
-after palette's hash, and the redo's the forward table, an empty restore and the before palette's hash. Neither
-carries chunks. `edits::packTerrainStep` packs every palette step as exactly one `remapMaterials` edit and
-`edits::predictTerrainStep` applies it to the editor's store first (`commitRemapAndRestore`, then the palette;
-`EditorApp::sendHistoryTerrainStep`). Because the server applies the step to every chunk and refuses it whole when its
-palette is not the one the step starts from, validation compares only the live palette with the after (undo) or before
-(redo) palette and ignores the recorded chunks: a chunk painted or sculpted since keeps that edit, and another
-editor's palette change refuses the step with nothing applied (the refused remap's chunks are then re-sent by
-`restampRefusedRemap`). A palette step is answered by a snapshot, so it does not stage a terrain on `TerrainUndoState`.
-A trim drops the whole entry, and `pinnedBytes` counts its chunks like any stroke's plus the restore's encoded runs;
-`TerrainRemapUndoTest.cpp` walks both directions against a server.
-
-The remap and plain palette edits (`replaceAsset`) each carry the hash of the palette they were made from, and the
-server refuses one whose hash is not its held palette (`TerrainPaletteStep::fromPaletteHash`, the `fromPaletteHash`
-field of a replacement body); a brush that writes a material carries one too ([replication.md](replication.md)). One
-case a restore cannot tell apart: a sample inside a restore run that another editor later painted with the replacement
-material is set back to the removed material too. The restore is recorded once, at the removal, so samples painted with
-the removed material between an undo and the redo are not returned by a second undo.
-
-A stroke entry pins every chunk it touched, before and after, so the depth limit alone does not bound memory.
-`EditCommand::pinnedBytes()` sums `byteSize()` over those chunks (a terrain asset command counts the chunk map it
-holds; 0 for every other command, no deduplication), and `EditHistory` keeps the total over both stacks exact
-(`pinnedBytes()`). When recording leaves the total over `maxPinnedBytes` (512 MiB; a constructor takes another
-budget), the oldest undo entries are trimmed until it fits. The entry just recorded is never trimmed, so a single
-stroke over the budget is still undoable. A trim treats the save point like a depth trim: it gives the base state a
-fresh token, a save point still on the stack survives and one that was trimmed never matches again.
-
-### Terrain strokes in the editor
-
-`TerrainBrushSession::finish` adds every chunk the release redistance changed that no brush touched to
-`Finished::before`, with its pointer from before that redistance piece's commit, and sets `Finished::predicted` when the
-redistance was also committed to the editor's volume. `TerrainBrushSession::Advance::finished` carries the stroke only
-then (not for a replaced volume, lost editing or a stroke that recorded nothing). `EditorApp::finishTerrainStroke`
-turns it into `commandForTerrainStroke` and records it on `m_playHistory.current()`, so a stroke drawn while playing
-lands on the play history that Stop discards; the terrain returns to its Start state through the chunks the server sends
-on Stop. The dirty flag is held (`SaveUI::beginUncommittedEdit`) from the press until the stroke ends.
-
-Every end of an active stroke goes through `finishTerrainStroke`: a release, leaving the mode, a replaced volume, lost
-editing, a lost connection (`cancelTerrainStroke`) and a send that throws while the release is sent (the session clears
-the stroke first, so the end is still reported and the exception then propagates). Each releases the dirty hold. A
-stroke that recorded a step moves the history position like any other edit; one that sent brushes but recorded none
-calls `SaveUI::markEdited`, since the server changed and the history cannot reverse it. A stroke that sent nothing does
-neither.
-
-`TerrainUndoState` (`editor/TerrainUndoState.h`, headless) holds the decisions. While a stroke is active every undo and
-redo is refused with "finish the terrain stroke first". While the final state of a released stroke has not arrived
-only a request whose top entry (`EditHistory::nextUndoKind`/`nextUndoPrimaryUUID`, or the redo pair) is a
-`terrainStroke` of the brush session's terrain is refused, with "waiting for the server's final terrain"; every other
-kind proceeds. `reportHistoryOutcome` packs `packSetChunksEdits` first (a failure clears the history and sends
-nothing), applies `terrainPayload` to the editor's volume with `predictSetChunks`, invalidates the terrain's bounds and
-sends the messages. A send that fails partway is logged and leaves the view ahead of the server until the echo's hash
-mismatch makes the view request full chunks.
-
-The terrain a request changed is staged while its payload is built and bound to the in-flight gate when
-`beginUndoRedoPending` begins it, replacing whatever an earlier request bound, so a structural request waits on no
-terrain. The server answers with a hash-only terrainChunks echo that matches the prediction, and that message about
-the bound terrain releases the gate (`noteTerrainChunks`), rather than a snapshot. A gate that already timed out
-releases nothing and drops the bound terrain, so a late echo cannot release an unrelated later request.
-
-## Terrain assets
-
-A terrain's volume lives outside the asset registry, so its `addAsset` and `removeAsset` commands hold a
-`TerrainRestore` (`edits/TerrainRestore.h`) beside the record fields: the description, a `ChunkMap` snapshot (shared
-immutable chunks, nothing copied) and the display name. They are the existing kinds with an optional terrain part, not new
-kinds. `makeTerrainRestore` sets the description's chunk count to the chunks held, since the server waits for exactly that
-many after the addAsset and a count left from before a sculpt would hold Play forever.
-
-Recording reads the store at the moment the op is sent. `commandForRemoveAsset` takes a `const terrain::TerrainStore*`
-(default null, which records nothing for a terrain) and needs it to hold the terrain's description and a volume that
-`TerrainStore::holdsWholeTerrain`. A volume that never reached `description.chunkCount` chunks is a join stream or upload
-that has not landed, and an undo would re-add a partial terrain and lose the rest, so that delete is not recorded (logged
-at info; `markEdited` still holds the project dirty). `chunkCount` is the stream's expectation and a sculpt does not
-refresh it, so the store latches the first time the volume holds that many chunks and a terrain whose sculpts erased
-chunks afterward still counts as whole; the same latch gates Play and saving.
-`commandForAddAsset` never derives a terrain command. `EditorApp::onCreateTerrain` sends the addAsset without recording
-(`addAsset(..., recordHistory = false)`) and records `commandForTerrainAdd` once the chunks are in the store.
-`EditCommand::addAsset`/`removeAsset` throw `std::invalid_argument` when the `TerrainRestore` names another uuid. A create is
-therefore two entries, the asset and then the placement object (a grouped sceneEdit): the first Ctrl+Z removes the object,
-the next removes the terrain asset, and redo brings them back in the opposite order, the asset first. Grouping them is
-impossible, since a group must be all sceneEdit kinds.
-
-Undo of a delete and redo of a create re-add the terrain. `HistoryOutcome::terrainRestore` is set beside the addAsset
-`messagePayload`, which carries only the description. `reportHistoryOutcome` then calls `restoreTerrainAndSend` (`edits/TerrainRestore.h`): it applies the restore to the
-editor's own registry and store through `applyTerrainRestore` (the same `applyAddAssetWithTerrain` a create uses, so the
-snapshot that follows keeps the description and chunks instead of creating an empty default terrain), sends the addAsset,
-then queues the chunks on `m_terrainUpload`, so the server never expects chunks the editor has no queue for. The server
-expects those chunks, so Play is held until the re-upload lands. Any throw rolls the registry, store and queue back and
-logs an error. The editor then clears the edit history, as it does for a refused restore, and when the throw came after the
-send (`TerrainRestoreResult::failedAfterSend`) it also sends the removeAsset. Undo
-of a create and redo of a delete send the removeAsset as any asset kind does and set `HistoryOutcome::terrainRemoved`,
-whose pending upload the editor drops.
-
-Validation is the asset kinds' (record absent or present), plus the store: a command that adds the terrain back is
-`targetChanged` when the store already holds the uuid and `targetMissing` for a null store. Undo of a create does not
-compare the volume, because strokes recorded after it sit above it on the stack and are undone first.
-
-A palette edit is a `replaceAsset` of the terrain record: `commandForTerrainPalette` (`edits/RecordTerrainEdits.h`)
-holds the description body before and after (`paletteReplacementAssetJson`), and undo and redo send an `addAsset`
-carrying that body, which the server applies as a palette replacement ([replication.md](replication.md)). The after
-body names the before palette's hash and the before body the after palette's, each being sent in one direction only.
-The registry record does not
-change on a palette edit, so validation compares the live palette in the `TerrainStore` passed to `undo`/`redo`: a null
-store or an unknown terrain is `targetMissing`, and a palette other than the command's after (undo) or before (redo)
-palette is `targetChanged`. The editor applies an undo or redo payload that is such a replacement of a terrain its store
-holds (`TerrainPaletteUndo::appliesLocally`) to its own store before sending it, as it does for any asset edit, so the
-next undo validates against the palette the server is about to hold and not the one from before this step.
+A sculpt stroke is one `terrainStroke` entry holding the chunks before and after, so undo and redo send `setChunks`
+edits validated against the `TerrainStore` passed as the last argument of `EditHistory::undo` and `redo`. Palette
+edits, material removals and moves, and terrain asset create and delete carry their own entry shapes. Stroke entries
+pin chunk memory, so `EditHistory` also trims against `maxPinnedBytes` (512 MiB) over both stacks, never trimming the
+entry just recorded. A trim treats the save point like a depth trim: it gives the base state a fresh token, so a save
+point still on the stack survives and one that was trimmed never matches again. The entry shapes, validation and
+editor gating are in [terrain.md](terrain.md#undo-and-redo).
 
 ## Editor wiring
 
