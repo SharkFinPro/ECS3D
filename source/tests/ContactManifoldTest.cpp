@@ -167,6 +167,121 @@ TEST(ContactManifold, TwoCrossedEdgesMeetAtOnePointMidwayBetweenThem)
   expectNear("point", manifold[0], { 0, -0.05f, 0 }, tolerance);
 }
 
+TEST(ContactManifold, ParallelEdgesHoldAtBothEndsOfTheirOverlap)
+{
+  const std::vector<glm::vec3> upperEdge{ { -1, 0, 0 }, { 1, 0, 0 } };
+  const std::vector<glm::vec3> lowerEdge{ { 0.5f, -0.1f, 0 }, { 2, -0.1f, 0 } };
+
+  for (const bool upperFirst : { true, false })
+  {
+    const auto manifold = upperFirst ? collisions::clipManifold(upperEdge, lowerEdge, { 0, -1, 0 }, 4)
+                                     : collisions::clipManifold(lowerEdge, upperEdge, { 0, 1, 0 }, 4);
+
+    // Both have two points, so the first argument is the reference and the ends land on its plane.
+    const float plane = upperFirst ? 0.0f : -0.1f;
+    ASSERT_EQ(manifold.size(), 2u);
+    EXPECT_TRUE(hasPointNear(manifold, { 0.5f, plane, 0 }));
+    EXPECT_TRUE(hasPointNear(manifold, { 1.0f, plane, 0 }));
+  }
+}
+
+TEST(ContactManifold, ParallelEdgesAreHeldOnlyWithinAboutADegreeOfParallel)
+{
+  const std::vector<glm::vec3> upperEdge{ { -1, 0, 0 }, { 1, 0, 0 } };
+
+  // Tilted in the contact plane about the incident edge's start by about 0.9 and about 3 degrees.
+  const std::vector<glm::vec3> nearlyParallel{ { 0.5f, -0.1f, 0 }, { 2, -0.1f, 0.0236f } };
+  const std::vector<glm::vec3> clearlyTilted{ { 0.5f, -0.1f, 0 }, { 2, -0.1f, 0.0786f } };
+
+  EXPECT_EQ(collisions::clipManifold(upperEdge, nearlyParallel, { 0, -1, 0 }, 4).size(), 2u);
+  EXPECT_EQ(collisions::clipManifold(upperEdge, clearlyTilted, { 0, -1, 0 }, 4).size(), 1u);
+
+  const std::vector<glm::vec3> crossed{ { 0.5f, -0.1f, -1 }, { 0.5f, -0.1f, 1 } };
+  EXPECT_EQ(collisions::clipManifold(upperEdge, crossed, { 0, -1, 0 }, 4).size(), 1u);
+}
+
+TEST(ContactManifold, ParallelEdgesShiftedSidewaysInTheContactPlaneMeetAtOnePoint)
+{
+  const std::vector<glm::vec3> upperEdge{ { -1, 0, 0 }, { 1, 0, 0 } };
+  const std::vector<glm::vec3> inLine{ { 0.5f, -0.1f, 0 }, { 2, -0.1f, 0 } };
+  const std::vector<glm::vec3> shifted{ { 0.5f, -0.1f, 0.5f }, { 2, -0.1f, 0.5f } };
+
+  EXPECT_EQ(collisions::clipManifold(upperEdge, shifted, { 0, -1, 0 }, 4).size(), 1u);
+
+  // The control: the same edge back in line gets both ends.
+  EXPECT_EQ(collisions::clipManifold(upperEdge, inLine, { 0, -1, 0 }, 4).size(), 2u);
+}
+
+TEST(ContactManifold, AReversedOrCollinearManyPointEdgeGivesTheSameOverlap)
+{
+  const std::vector<glm::vec3> upperEdge{ { -1, 0, 0 }, { 1, 0, 0 } };
+  const std::vector<glm::vec3> reversed{ { 2, -0.1f, 0 }, { 0.5f, -0.1f, 0 } };
+  const std::vector<glm::vec3> manyPoints{ { 1.2f, -0.1f, 0 }, { 0.5f, -0.1f, 0 }, { 2, -0.1f, 0 },
+                                           { 0.9f, -0.1f, 0 } };
+
+  for (const auto* incident : { &reversed, &manyPoints })
+  {
+    const auto manifold = collisions::clipManifold(upperEdge, *incident, { 0, -1, 0 }, 4);
+
+    // The side with more points is the reference, so the many-point edge carries the plane.
+    const float plane = incident->size() > upperEdge.size() ? -0.1f : 0.0f;
+    ASSERT_EQ(manifold.size(), 2u);
+    EXPECT_TRUE(hasPointNear(manifold, { 0.5f, plane, 0 }));
+    EXPECT_TRUE(hasPointNear(manifold, { 1.0f, plane, 0 }));
+  }
+
+  // Three collinear points on the reference side too: the ends of the line, not its middle point.
+  const std::vector<glm::vec3> referenceWithMiddle{ { 0, 0, 0 }, { -1, 0, 0 }, { 1, 0, 0 } };
+  const auto manifold = collisions::clipManifold(referenceWithMiddle, reversed, { 0, -1, 0 }, 4);
+  ASSERT_EQ(manifold.size(), 2u);
+  EXPECT_TRUE(hasPointNear(manifold, { 0.5f, 0, 0 }));
+  EXPECT_TRUE(hasPointNear(manifold, { 1.0f, 0, 0 }));
+}
+
+TEST(ContactManifold, AnEdgeInsideAnotherGivesTheInnerEdgesEnds)
+{
+  const std::vector<glm::vec3> outer{ { -2, 0, 0 }, { 2, 0, 0 }, { 0, 0, 0 } };
+  const std::vector<glm::vec3> inner{ { -0.5f, -0.1f, 0 }, { 0.5f, -0.1f, 0 } };
+
+  // The reference runs the whole 4, and the inner edge is held at its own two ends.
+  auto manifold = collisions::clipManifold(outer, inner, { 0, -1, 0 }, 4);
+  ASSERT_EQ(manifold.size(), 2u);
+  EXPECT_TRUE(hasPointNear(manifold, { -0.5f, 0, 0 }));
+  EXPECT_TRUE(hasPointNear(manifold, { 0.5f, 0, 0 }));
+
+  // The incident edge holds the whole reference: both ends are the reference's own.
+  const std::vector<glm::vec3> wide{ { -2, -0.1f, 0 }, { 2, -0.1f, 0 } };
+  const std::vector<glm::vec3> narrow{ { -1, 0, 0 }, { 1, 0, 0 }, { 0, 0, 0 } };
+  manifold = collisions::clipManifold(narrow, wide, { 0, -1, 0 }, 4);
+  ASSERT_EQ(manifold.size(), 2u);
+  EXPECT_TRUE(hasPointNear(manifold, { -1, 0, 0 }));
+  EXPECT_TRUE(hasPointNear(manifold, { 1, 0, 0 }));
+}
+
+TEST(ContactManifold, ParallelEdgesThatShareNoLengthMeetAtOnePoint)
+{
+  const std::vector<glm::vec3> upperEdge{ { -1, 0, 0 }, { 1, 0, 0 } };
+  const std::vector<glm::vec3> apart{ { 1.5f, -0.1f, 0 }, { 3, -0.1f, 0 } };
+  const std::vector<glm::vec3> sharing{ { 0.5f, -0.1f, 0 }, { 3, -0.1f, 0 } };
+
+  EXPECT_EQ(collisions::clipManifold(upperEdge, apart, { 0, -1, 0 }, 4).size(), 1u);
+
+  // The control: the same edge slid back to share length gets both ends.
+  EXPECT_EQ(collisions::clipManifold(upperEdge, sharing, { 0, -1, 0 }, 4).size(), 2u);
+}
+
+TEST(ContactManifold, ParallelEdgesNeedRoomForTwoPoints)
+{
+  const std::vector<glm::vec3> upperEdge{ { -1, 0, 0 }, { 1, 0, 0 } };
+  const std::vector<glm::vec3> lowerEdge{ { 0.5f, -0.1f, 0 }, { 2, -0.1f, 0 } };
+
+  const auto single = collisions::clipManifold(upperEdge, lowerEdge, { 0, -1, 0 }, 1);
+  ASSERT_EQ(single.size(), 1u);
+  EXPECT_NEAR(single[0].y, -0.05f, tolerance);
+
+  EXPECT_EQ(collisions::clipManifold(upperEdge, lowerEdge, { 0, -1, 0 }, 2).size(), 2u);
+}
+
 TEST(ContactManifold, MoreThanTheCapKeepsTheSpreadOutPointsDeterministically)
 {
   std::vector<glm::vec3> octagon;

@@ -314,23 +314,59 @@ TEST(CylinderNarrowPhase, CylindersCapOnCapTouchAtFourPoints)
   EXPECT_FALSE(collisions::intersects(*lower, *upper));
 }
 
-TEST(CylinderNarrowPhase, ParallelCylindersSideBySideTouchAtASinglePoint)
+TEST(CylinderNarrowPhase, ParallelCylindersSideBySideTouchAtBothEndsOfTheirOverlap)
 {
   const auto scene = fixtures::makeScene();
   const auto first = cylinderAt(scene, { 0, 0, 0 });
   const auto second = cylinderAt(scene, { 0.9f, 0.3f, 0 });
 
-  const auto contact = collisions::findContact(*first, *second);
-  ASSERT_TRUE(contact.has_value());
-  expectNear("mtv", contact->minimumTranslationVector, { -0.1f, 0, 0 }, converged);
-  // The two line features have no area between them, so the clip reduces them to one point on the touching side.
-  EXPECT_EQ(contact->pointCount, 0);
-  EXPECT_NEAR(contact->point.x, 0.45f, 0.06f);
-  EXPECT_GE(contact->point.y, -0.5f - converged);
-  EXPECT_LE(contact->point.y, 0.5f + converged);
+  // The side lines run y in [-0.5, 0.5] and [-0.2, 0.8], so they share y in [-0.2, 0.5].
+  for (const bool firstOrder : { true, false })
+  {
+    const auto contact = firstOrder ? collisions::findContact(*first, *second)
+                                    : collisions::findContact(*second, *first);
+    ASSERT_TRUE(contact.has_value());
+    expectNear("mtv", contact->minimumTranslationVector, firstOrder ? glm::vec3(-0.1f, 0, 0) : glm::vec3(0.1f, 0, 0),
+               converged);
+    ASSERT_EQ(contact->pointCount, 2);
+
+    const auto found = contact->contactPoints();
+    auto points = std::vector<glm::vec3>(found.begin(), found.end());
+    std::ranges::sort(points, [](const glm::vec3& a, const glm::vec3& b) { return a.y < b.y; });
+    EXPECT_NEAR(points[0].y, -0.2f, converged);
+    EXPECT_NEAR(points[1].y, 0.5f, converged);
+    for (const auto& point : points)
+    {
+      // The clip lays the points on the reference side's touching line: x = 0.5 on the first, 0.4 on the second.
+      EXPECT_NEAR(point.x, firstOrder ? 0.5f : 0.4f, converged);
+      EXPECT_NEAR(point.z, 0.0f, converged);
+    }
+  }
 
   moveTo(*second, { 1.2f, 0.3f, 0 });
   EXPECT_FALSE(collisions::findContact(*first, *second).has_value());
+}
+
+TEST(CylinderNarrowPhase, ACapsuleBesideALyingCylinderTouchesAtBothEndsOfTheirOverlap)
+{
+  const auto scene = fixtures::makeScene();
+  const auto cylinder = cylinderAt(scene, { 0, 0, 0 });
+  const auto capsule = fixtures::addCapsuleCollider(addObject(scene, "Capsule", { 0.8f, 0.3f, 0 }), 0.5f, 2.0f);
+
+  // The cylinder's side line runs y in [-0.5, 0.5] and the capsule's core y in [-0.2, 0.8].
+  for (const bool cylinderFirst : { true, false })
+  {
+    const auto contact = cylinderFirst ? collisions::findContact(*cylinder, *capsule)
+                                       : collisions::findContact(*capsule, *cylinder);
+    ASSERT_TRUE(contact.has_value());
+    ASSERT_EQ(contact->pointCount, 2);
+
+    const auto found = contact->contactPoints();
+    auto points = std::vector<glm::vec3>(found.begin(), found.end());
+    std::ranges::sort(points, [](const glm::vec3& a, const glm::vec3& b) { return a.y < b.y; });
+    EXPECT_NEAR(points[0].y, -0.2f, converged);
+    EXPECT_NEAR(points[1].y, 0.5f, converged);
+  }
 }
 
 TEST(CylinderNarrowPhase, ACylinderStandingOnAHullTouchesAcrossTheCap)
@@ -574,6 +610,12 @@ TEST(CylinderNarrowPhase, CrossedLyingCylindersTouchAtOnePoint)
   EXPECT_EQ(contact->pointCount, 0);
   EXPECT_NEAR(contact->point.x, 0.0f, 5e-2f);
   EXPECT_NEAR(contact->point.z, 0.0f, 5e-2f);
+
+  // The control: turned parallel to the lower one, the same pair is held at two points.
+  upper->getOwner()->getComponent<Transform>(ComponentType::transform)->setRotation({ 0, 0, 90 });
+  const auto parallel = collisions::findContact(*lower, *upper);
+  ASSERT_TRUE(parallel.has_value());
+  EXPECT_EQ(parallel->pointCount, 2);
 }
 
 namespace {
