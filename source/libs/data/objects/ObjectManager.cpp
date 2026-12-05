@@ -2,6 +2,7 @@
 #include "Object.h"
 #include "WorldPlacement.h"
 #include "components/Component.h"
+#include "components/FixedJoint.h"
 #include "components/HingeJoint.h"
 #include <nlohmann/json.hpp>
 #include <Log.h>
@@ -214,13 +215,21 @@ namespace {
   // copyLiveValues carries the source's live connectedObject over, which names the source's own tree.
   void retargetLiveJoints(const Object& copy, const std::unordered_map<uuids::uuid, uuids::uuid>& sourceToCopy)
   {
-    if (const auto joint = copy.getComponent<HingeJoint>(ComponentType::hingeJoint))
+    const auto retarget = [&sourceToCopy](const auto& joint)
     {
+      if (!joint)
+      {
+        return;
+      }
+
       if (const auto it = sourceToCopy.find(joint->getConnectedObject()); it != sourceToCopy.end())
       {
         joint->setConnectedObject(it->second);
       }
-    }
+    };
+
+    retarget(copy.getComponent<HingeJoint>(ComponentType::hingeJoint));
+    retarget(copy.getComponent<FixedJoint>(ComponentType::fixedJoint));
 
     for (const auto& child : copy.getChildren())
     {
@@ -283,7 +292,8 @@ namespace
       for (auto& component : *components)
       {
         const auto type = component.is_object() ? component.find("type") : component.end();
-        if (type == component.end() || !type->is_string() || type->get<std::string>() != "HingeJoint")
+        if (type == component.end() || !type->is_string()
+            || (type->get<std::string>() != "HingeJoint" && type->get<std::string>() != "FixedJoint"))
         {
           continue;
         }

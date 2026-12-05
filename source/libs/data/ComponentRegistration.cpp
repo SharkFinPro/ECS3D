@@ -13,6 +13,7 @@
 #include "objects/components/Script.h"
 #include "objects/components/PlayerController.h"
 #include "objects/components/Camera.h"
+#include "objects/components/FixedJoint.h"
 #include "objects/components/HingeJoint.h"
 #include <memory>
 
@@ -46,5 +47,6 @@ void registerDataComponents(ComponentRegistry& componentRegistry)
   componentRegistry.registerComponent("Camera", [] { return std::make_shared<Camera>(); });
 
   // Joins the owner's rigid body to another object's; the solver lives in ECS3DSim.
+  componentRegistry.registerComponent("FixedJoint", [] { return std::make_shared<FixedJoint>(); });
   componentRegistry.registerComponent("HingeJoint", [] { return std::make_shared<HingeJoint>(); });
 }
