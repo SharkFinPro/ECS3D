@@ -101,6 +101,42 @@ void registerHingeJointEditor(ComponentEditor& componentEditor)
       {
         ImGui::SetTooltip("Per second: how fast the bearing brakes the bodies' relative spin about the axis.");
       }
+
+      bool limitsEnabled = joint->getLimitsEnabled();
+      const bool limitsMixed = mixed.contains("limitsEnabled");
+      if (gc::accentCheckbox("Limits", &limitsEnabled, limitsMixed))
+      {
+        joint->setLimitsEnabled(limitsEnabled);
+        edited = true;
+      }
+
+      if (limitsEnabled || limitsMixed)
+      {
+        float lowerLimit = joint->getLowerLimit();
+        float upperLimit = joint->getUpperLimit();
+
+        if (gc::labeledDrag("Lower Limit", &lowerLimit, 0.5f, mixed.contains("lowerLimit")))
+        {
+          joint->setLowerLimit(lowerLimit);
+          edited = true;
+        }
+
+        if (ImGui::IsItemHovered())
+        {
+          ImGui::SetTooltip("Degrees from the pose the joint was first solved in (changing the anchor, axis or connected object resets it).");
+        }
+
+        if (gc::labeledDrag("Upper Limit", &upperLimit, 0.5f, mixed.contains("upperLimit")))
+        {
+          joint->setUpperLimit(upperLimit);
+          edited = true;
+        }
+
+        if (ImGui::IsItemHovered())
+        {
+          ImGui::SetTooltip("Degrees from the pose the joint was first solved in (changing the anchor, axis or connected object resets it).");
+        }
+      }
     }
 
     return edited;

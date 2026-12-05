@@ -46,6 +46,9 @@ namespace {
     joint->setAxis(glm::vec3(0.0f, 0.0f, 3.0f));
     joint->setCollideConnected(true);
     joint->setBearingDamping(2.5f);
+    joint->setLimitsEnabled(true);
+    joint->setLowerLimit(-30.0f);
+    joint->setUpperLimit(60.0f);
 
     return joint;
   }
@@ -57,6 +60,9 @@ namespace {
     expectNear("axis", actual.getAxis(), expected.getAxis());
     EXPECT_EQ(actual.getCollideConnected(), expected.getCollideConnected());
     EXPECT_NEAR(actual.getBearingDamping(), expected.getBearingDamping(), tolerance);
+    EXPECT_EQ(actual.getLimitsEnabled(), expected.getLimitsEnabled());
+    EXPECT_NEAR(actual.getLowerLimit(), expected.getLowerLimit(), tolerance);
+    EXPECT_NEAR(actual.getUpperLimit(), expected.getUpperLimit(), tolerance);
   }
 
   net::Message packed(const HingeJoint& joint)
@@ -76,7 +82,8 @@ namespace {
   }
 
   net::Message packedFields(const uuids::uuid& connectedObject, const glm::vec3& anchor, const glm::vec3& axis,
-                            const bool collideConnected, const float bearingDamping)
+                            const bool collideConnected, const float bearingDamping, const float lowerLimit = -45.0f,
+                            const float upperLimit = 45.0f)
   {
     net::Message message(net::MessageType::undefined);
     message.write(ComponentType::hingeJoint);
@@ -85,6 +92,9 @@ namespace {
     message.write(axis);
     message.write(collideConnected);
     message.write(bearingDamping);
+    message.write(false);
+    message.write(lowerLimit);
+    message.write(upperLimit);
 
     return message;
   }
@@ -137,7 +147,69 @@ TEST(HingeJoint, ItStartsWithItsDefaults)
   expectNear("axis", joint.getAxis(), glm::vec3(1, 0, 0));
   EXPECT_FALSE(joint.getCollideConnected());
   EXPECT_EQ(joint.getBearingDamping(), 0.0f);
+  EXPECT_FALSE(joint.getLimitsEnabled());
+  EXPECT_EQ(joint.getLowerLimit(), -45.0f);
+  EXPECT_EQ(joint.getUpperLimit(), 45.0f);
   EXPECT_EQ(joint.getType(), ComponentType::hingeJoint);
+}
+
+TEST(HingeJoint, ItsLimitsAreClampedToAHalfTurnIgnoreNonFiniteValuesAndKeepTheirOrder)
+{
+  HingeJoint joint;
+  joint.setLowerLimit(90.0f);
+  joint.setUpperLimit(-90.0f);
+
+  EXPECT_EQ(joint.getLowerLimit(), 90.0f);
+  EXPECT_EQ(joint.getUpperLimit(), -90.0f);
+
+  joint.setLowerLimit(-500.0f);
+  joint.setUpperLimit(500.0f);
+  EXPECT_EQ(joint.getLowerLimit(), -180.0f);
+  EXPECT_EQ(joint.getUpperLimit(), 180.0f);
+
+  joint.setLowerLimit(notANumber);
+  joint.setUpperLimit(infinity);
+  EXPECT_EQ(joint.getLowerLimit(), -180.0f);
+  EXPECT_EQ(joint.getUpperLimit(), 180.0f);
+}
+
+TEST(HingeJoint, ItsLimitsRoundTripThroughJsonAndTheWireAndAbsentKeysKeepTheirValues)
+{
+  const auto source = customized();
+
+  HingeJoint viaJson;
+  viaJson.loadFromJSON(source->serialize());
+  expectSameJoint(viaJson, *source);
+  EXPECT_TRUE(viaJson.getLimitsEnabled());
+  EXPECT_EQ(viaJson.getLowerLimit(), -30.0f);
+  EXPECT_EQ(viaJson.getUpperLimit(), 60.0f);
+
+  HingeJoint viaWire;
+  unpackInto(viaWire, packed(*source));
+  expectSameJoint(viaWire, *source);
+
+  viaJson.loadFromJSON(nlohmann::json{ { "type", "HingeJoint" } });
+  EXPECT_TRUE(viaJson.getLimitsEnabled());
+  EXPECT_EQ(viaJson.getLowerLimit(), -30.0f);
+
+  viaJson.loadFromJSON(nlohmann::json{ { "lowerLimit", nullptr }, { "upperLimit", 400.0f } });
+  EXPECT_EQ(viaJson.getLowerLimit(), -30.0f);
+  EXPECT_EQ(viaJson.getUpperLimit(), 180.0f);
+}
+
+TEST(HingeJoint, UnpackRefusesANonFiniteLimit)
+{
+  HingeJoint target;
+
+  EXPECT_THROW(unpackInto(target, packedFields(someUUID(), glm::vec3(0), glm::vec3(0, 1, 0), true, 1.0f, notANumber)),
+               RefusedPayload);
+  EXPECT_THROW(unpackInto(target, packedFields(someUUID(), glm::vec3(0), glm::vec3(0, 1, 0), true, 1.0f, 0.0f,
+                                               infinity)),
+               RefusedPayload);
+  EXPECT_TRUE(target.getConnectedObject().is_nil());
+  EXPECT_NO_THROW(unpackInto(target, packedFields(someUUID(), glm::vec3(0), glm::vec3(0, 1, 0), true, 1.0f, -5.0f,
+                                                  5.0f)));
+  EXPECT_EQ(target.getLowerLimit(), -5.0f);
 }
 
 TEST(HingeJoint, ItsSettersStoreFiniteValuesAndIgnoreUnusableOnes)

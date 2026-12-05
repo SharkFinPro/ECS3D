@@ -10,6 +10,7 @@
 #include <objects/components/collisions/Collider.h>
 #include <objects/components/collisions/CylinderCollider.h>
 #include <objects/components/collisions/SphereCollider.h>
+#include <glm/gtc/constants.hpp>
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <algorithm>
@@ -147,6 +148,16 @@ namespace {
     // The inverse effective mass of the spin on the two perpendicular directions, as a symmetric 2x2: (00, 01, 11).
     glm::vec3 angularMass{ 0 };
     float axialMass = 0.0f;
+    // The angle limit rows, one-sided about the axis. The impulses are accumulated like the velocity rows', the
+    // pushes like the drift pushes.
+    bool limited = false;
+    float angle = 0.0f;
+    float lower = 0.0f;
+    float upper = 0.0f;
+    float lowerImpulse = 0.0f;
+    float upperImpulse = 0.0f;
+    float lowerPush = 0.0f;
+    float upperPush = 0.0f;
     // How far the anchors are apart, and the turn that takes the axis to the other side's.
     glm::vec3 gap{ 0 };
     glm::vec3 misalignment{ 0 };
@@ -434,7 +445,9 @@ namespace {
 
       for (const auto& joint : m_joints)
       {
-        resolvedJoints.push_back({ joint.pair->joint, joint.linearImpulse, angularTorque(joint, joint.angularImpulse) });
+        resolvedJoints.push_back({ joint.pair->joint, joint.linearImpulse,
+                                   angularTorque(joint, joint.angularImpulse) +
+                                     joint.axis * (joint.lowerImpulse + joint.upperImpulse) });
       }
 
       noteJointSupport();
@@ -631,7 +644,54 @@ namespace {
       const auto turning = pair.angularImpulse - joint.axis * glm::dot(joint.axis, pair.angularImpulse);
       joint.angularImpulse = { glm::dot(turning, b1), glm::dot(turning, b2) };
 
+      setUpLimits(joint, pair);
+
       m_joints.push_back(joint);
+    }
+
+    // The angle is the turn that takes the other side's reference to this side's, both flattened across the axis.
+    // A reference along the axis, or not finite, has no angle, and the hinge then turns freely.
+    static void setUpLimits(JointConstraint& joint, const JointPair& pair)
+    {
+      if (!pair.limitsEnabled || !std::isfinite(pair.lowerLimit) || !std::isfinite(pair.upperLimit))
+      {
+        return;
+      }
+
+      const auto flatten = [&joint](const glm::vec3& direction)
+      {
+        return direction - joint.axis * glm::dot(joint.axis, direction);
+      };
+      const auto reference = flatten(pair.reference);
+      const auto otherReference = flatten(pair.otherReference);
+      constexpr float minLengthSquared = 1e-6f;
+      if (!isFinite(reference) || !isFinite(otherReference) || glm::dot(reference, reference) < minLengthSquared ||
+          glm::dot(otherReference, otherReference) < minLengthSquared)
+      {
+        return;
+      }
+
+      const float raw = std::atan2(glm::dot(glm::cross(otherReference, reference), joint.axis),
+                                   glm::dot(otherReference, reference));
+      if (!std::isfinite(raw))
+      {
+        return;
+      }
+
+      // Unwrapped about the middle of the range, so no range of up to a full turn has a jump inside it.
+      constexpr float turn = glm::two_pi<float>();
+      const float middle = 0.5f * (pair.lowerLimit + pair.upperLimit);
+      const float offset = raw - middle;
+      joint.angle = middle + (offset - turn * std::floor((offset + glm::pi<float>()) / turn));
+
+      joint.limited = true;
+      joint.lower = pair.lowerLimit;
+      joint.upper = pair.upperLimit;
+
+      // A limit's impulse only carries over to the row that pushes the same way.
+      const float carried = glm::dot(joint.axis, pair.angularImpulse);
+      joint.lowerImpulse = std::max(carried, 0.0f);
+      joint.upperImpulse = std::min(carried, 0.0f);
     }
 
     // Moves the first side by the impulse at its anchor and the second back by it; static geometry takes none.
@@ -677,7 +737,8 @@ namespace {
     void warmStartJoint(const JointConstraint& joint)
     {
       applyJoint(joint, joint.linearImpulse);
-      applyJointTurn(joint, angularTorque(joint, joint.angularImpulse));
+      applyJointTurn(joint, angularTorque(joint, joint.angularImpulse) +
+                              joint.axis * (joint.lowerImpulse + joint.upperImpulse));
     }
 
     // The bearing takes a share of the relative spin about the axis each tick, before the rows run, so it brakes a
@@ -707,6 +768,68 @@ namespace {
                                               glm::dot(spin, joint.perpendicular[1]) });
       joint.angularImpulse += turn;
       applyJointTurn(joint, angularTorque(joint, turn));
+
+      if (joint.limited)
+      {
+        limitSpin(joint);
+      }
+    }
+
+    // Each side may only approach its limit as far as is left this tick, and not at all once at or past it. Drift
+    // beyond the limit is left to the separation passes, so the rows add no speed.
+    void limitSpin(JointConstraint& joint)
+    {
+      const float spin = glm::dot(m_bodies[joint.body].spin - m_bodies[joint.other].spin, joint.axis);
+
+      const float lowest = std::min(joint.lower - joint.angle, 0.0f);
+      const float raised = std::max(joint.lowerImpulse - (spin - lowest) * joint.axialMass, 0.0f);
+      applyJointTurn(joint, joint.axis * (raised - joint.lowerImpulse));
+      joint.lowerImpulse = raised;
+
+      const float highest = std::max(joint.upper - joint.angle, 0.0f);
+      const float spinNow = glm::dot(m_bodies[joint.body].spin - m_bodies[joint.other].spin, joint.axis);
+      const float lowered = std::min(joint.upperImpulse - (spinNow - highest) * joint.axialMass, 0.0f);
+      applyJointTurn(joint, joint.axis * (lowered - joint.upperImpulse));
+      joint.upperImpulse = lowered;
+    }
+
+    // Moves the bodies' turn, not their spin.
+    void applyJointShift(const JointConstraint& joint, const glm::vec3& torque)
+    {
+      if (joint.body != staticSlot)
+      {
+        m_bodies[joint.body].turn += m_bodies[joint.body].inverseInertia * torque;
+      }
+
+      if (joint.other != staticSlot)
+      {
+        m_bodies[joint.other].turn -= m_bodies[joint.other].inverseInertia * torque;
+      }
+    }
+
+    void separateLimits(JointConstraint& joint)
+    {
+      const auto turned = glm::dot(m_bodies[joint.body].turn - m_bodies[joint.other].turn, joint.axis);
+
+      const float below = joint.lower - joint.angle;
+      if (below > 0.0f)
+      {
+        const float pushed = std::max(joint.lowerPush - (turned - separationShare * below) * joint.axialMass, 0.0f);
+        applyJointShift(joint, joint.axis * (pushed - joint.lowerPush));
+        joint.pushAngular += joint.axis * (pushed - joint.lowerPush);
+        joint.lowerPush = pushed;
+      }
+
+      const float above = joint.upper - joint.angle;
+      if (above < 0.0f)
+      {
+        const auto turnedNow = glm::dot(m_bodies[joint.body].turn - m_bodies[joint.other].turn, joint.axis);
+        const float pushed = std::min(joint.upperPush - (turnedNow - separationShare * above) * joint.axialMass,
+                                      0.0f);
+        applyJointShift(joint, joint.axis * (pushed - joint.upperPush));
+        joint.pushAngular += joint.axis * (pushed - joint.upperPush);
+        joint.upperPush = pushed;
+      }
     }
 
     void separateJoint(JointConstraint& joint)
@@ -719,14 +842,11 @@ namespace {
                    separationShare * glm::dot(joint.misalignment, joint.perpendicular[1]) });
       const auto torque = angularTorque(joint, turn);
       joint.pushAngular += torque;
-      if (joint.body != staticSlot)
-      {
-        m_bodies[joint.body].turn += m_bodies[joint.body].inverseInertia * torque;
-      }
+      applyJointShift(joint, torque);
 
-      if (joint.other != staticSlot)
+      if (joint.limited)
       {
-        m_bodies[joint.other].turn -= m_bodies[joint.other].inverseInertia * torque;
+        separateLimits(joint);
       }
 
       const auto apart = pushAt(m_bodies[joint.body], joint.arm) - pushAt(m_bodies[joint.other], joint.otherArm) +

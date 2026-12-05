@@ -167,6 +167,10 @@ private:
     glm::vec3 anchor{ 0 };
     glm::vec3 axis{ 1, 0, 0 };
     float bearingDamping = 0.0f;
+    // In radians, lower at most upper.
+    bool limitsEnabled = false;
+    float lowerLimit = 0.0f;
+    float upperLimit = 0.0f;
     bool collideConnected = false;
     // The static frame the hinge holds to moved since last tick.
     bool frameMoved = false;
@@ -174,7 +178,8 @@ private:
 
   // The pose a hinge holds, from the tick it was first solved in, and the impulses it ended the last tick with. The
   // anchor and axis are in the connected body's frame (position and orientation, no scale), or in world space when
-  // it is static or the world. Runtime only: never saved or replicated.
+  // it is static or the world. The references are one direction across the axis in that pose, in the owner's frame
+  // and the connected one, which the hinge angle is measured against. Runtime only: never saved or replicated.
   struct JointBinding {
     uuids::uuid ownerId;
     uuids::uuid connectedId;
@@ -185,6 +190,8 @@ private:
     uint64_t frameStamp = 0;
     glm::vec3 localAnchor{ 0 };
     glm::vec3 localAxis{ 1, 0, 0 };
+    glm::vec3 ownerReference{ 1, 0, 0 };
+    glm::vec3 localReference{ 1, 0, 0 };
     glm::vec3 linearImpulse{ 0 };
     glm::vec3 angularImpulse{ 0 };
   };
