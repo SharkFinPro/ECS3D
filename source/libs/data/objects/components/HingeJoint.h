@@ -37,7 +37,8 @@ public:
 
   // Degrees within [-180, 180], measured from the pose the joint is first solved in (0), positive turning the owner
   // right-handed about the axis relative to the other side. The pair is not reordered, so the order they are set in
-  // does not matter; the solver limits to the range between the smaller and the larger.
+  // does not matter; the solver limits to the range between the smaller and the larger. Editing a limit never moves
+  // angle 0, but editing the anchor, axis or connected object rebinds the joint and so does.
   [[nodiscard]] float getLowerLimit() const;
   void setLowerLimit(float lowerLimit);
 

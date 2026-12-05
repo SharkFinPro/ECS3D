@@ -123,7 +123,7 @@ void registerHingeJointEditor(ComponentEditor& componentEditor)
 
         if (ImGui::IsItemHovered())
         {
-          ImGui::SetTooltip("Degrees from the pose the joint was first solved in.");
+          ImGui::SetTooltip("Degrees from the pose the joint was first solved in (changing the anchor, axis or connected object resets it).");
         }
 
         if (gc::labeledDrag("Upper Limit", &upperLimit, 0.5f, mixed.contains("upperLimit")))
@@ -134,7 +134,7 @@ void registerHingeJointEditor(ComponentEditor& componentEditor)
 
         if (ImGui::IsItemHovered())
         {
-          ImGui::SetTooltip("Degrees from the pose the joint was first solved in.");
+          ImGui::SetTooltip("Degrees from the pose the joint was first solved in (changing the anchor, axis or connected object resets it).");
         }
       }
     }

@@ -263,3 +263,84 @@ TEST(HingeJointLimits, ChangingTheLimitsDoesNotMoveTheZeroAngle)
 
   EXPECT_NEAR(angleZ(spinner.part), 10.0f, 1.0f);
 }
+
+TEST(HingeJointLimits, ARangeEndingAtAHalfTurnHoldsThereWithoutJumpingThroughTheRange)
+{
+  Spinner limited(240.0f);
+  limited.limit(0.0f, 180.0f);
+  const auto angles = limited.angles(200);
+
+  EXPECT_GT(std::fabs(angles[30]), 90.0f);
+  for (size_t i = 100; i < angles.size(); ++i)
+  {
+    EXPECT_GT(std::fabs(angles[i]), 180.0f - limitSlack) << i;
+  }
+}
+
+TEST(HingeJointLimits, ABodyJustPastAHalfTurnLimitIsPushedBackTheShortWay)
+{
+  Spinner pushed(0.0f);
+  pushed.limit(90.0f, 180.0f);
+  transformOf(pushed.part.object)->setWorldRotation(glm::vec3(0, 0, -179));
+
+  for (const float angle : pushed.angles(40))
+  {
+    EXPECT_GT(std::fabs(angle), 150.0f);
+  }
+}
+
+TEST(HingeJointLimits, ARotatedScaledOwnerIsLimitedAboutItsOwnAxis)
+{
+  World world(false);
+  const auto part = world.box("Tilted", { 0, 10, 0 }, { 1.0f, 2.0f, 0.5f }, 10.0f);
+  part.body->setDoGravity(false);
+  transformOf(part.object)->setWorldRotation(glm::vec3(30, 40, 20));
+  const auto joint = hinge(part, uuids::uuid{}, glm::vec3(0), { 0, 1, 0 });
+  joint->setLimitsEnabled(true);
+  joint->setLowerLimit(-30.0f);
+  joint->setUpperLimit(30.0f);
+  world.step();
+
+  const auto bind = part.orientation();
+  const auto axis = part.orientation() * glm::vec3(0, 1, 0);
+  part.body->setAngularVelocity(axis * 180.0f);
+
+  float widest = 0.0f;
+  float turned = 0.0f;
+  for (int i = 0; i < 80; ++i)
+  {
+    world.step();
+    const auto relative = part.orientation() * glm::inverse(bind);
+    turned = glm::degrees(2.0f * std::atan2(glm::dot(glm::vec3(relative.x, relative.y, relative.z), axis), relative.w));
+    widest = std::max(widest, turned);
+  }
+
+  EXPECT_LT(widest, 30.0f + limitSlack);
+  EXPECT_NEAR(turned, 30.0f, limitSlack);
+}
+
+TEST(HingeJointLimits, AHingeToAStaticFrameObjectIsLimitedFromItsBindPose)
+{
+  World world(false);
+  const auto frame = addObject(world.scene, "Frame", { 0, 10, 0 }, glm::vec3(0.5f));
+  fixtures::addBoxCollider(frame);
+  transformOf(frame)->setWorldRotation(glm::vec3(0, 0, 25));
+  const auto part = world.box("Spinner", { 0, 10, 0 }, glm::vec3(1), 10.0f);
+  part.body->setDoGravity(false);
+  const auto joint = hinge(part, frame->getUUID(), glm::vec3(0), { 0, 0, 1 });
+  joint->setLimitsEnabled(true);
+  joint->setLowerLimit(-30.0f);
+  joint->setUpperLimit(30.0f);
+  world.step();
+  part.body->setAngularVelocity({ 0, 0, 180 });
+
+  float widest = 0.0f;
+  for (int i = 0; i < 80; ++i)
+  {
+    world.step();
+    widest = std::max(widest, angleZ(part));
+  }
+
+  EXPECT_LT(widest, 30.0f + limitSlack);
+  EXPECT_NEAR(angleZ(part), 30.0f, limitSlack);
+}

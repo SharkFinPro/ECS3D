@@ -171,7 +171,8 @@ contacts on it settle together.
   scale, as a child's position goes) and B's from its current frame, so a joint follows a static object that moves, and
   a sleeper held to one wakes when that object's `Transform::getWorldUpdateID` changes. The binding also keeps one
   reference direction across the axis, in the owner's frame and in B's, which is what the limit angle is measured
-  against; a change of the limits never rebinds, so angle 0 stays the bind pose. None of this is serialized or
+  against; a change of the limits never rebinds, so angle 0 stays the bind pose, while a change of the anchor, axis
+  or connected object rebinds and so moves angle 0. None of this is serialized or
   replicated.
 - **Collision filter.** A jointed pair collides only when `collideConnected` is set. The pairs are sorted once per tick
   (keyed by the body, or for static geometry the object) and `forEachCandidate` skips them beside the assembly check,
@@ -191,8 +192,8 @@ contacts on it settle together.
   its determinant is a fixed fraction of the trace's power, so the guard holds at any scale; a joint whose anchors,
   axes or gap are not finite is left out of the solve.
 - **Limits.** With `limitsEnabled`, the hinge angle is the turn from B's reference to A's, both flattened across A's
-  axis (`atan2` of the axial part of their cross product over their dot), positive right-handed about the axis, in
-  (-180, 180]; a reference along the axis leaves the hinge unlimited that tick. The solver orders the pair (lower is
+  axis (`atan2` of the axial part of their cross product over their dot), positive right-handed about the axis, unwrapped about
+  the middle of the limits so a range of up to a full turn has no jump inside it; a reference along the axis leaves the hinge unlimited that tick. The solver orders the pair (lower is
   the smaller). Two one-sided rows about the axis, solved in `relaxJoint` beside the angular rows through the axial
   effective mass, bound the relative spin `w` per tick: `w >= min(lower - angle, 0)` and `w <= max(upper - angle, 0)`,
   so a body may approach a limit only as far as is left this tick and not at all once at or past it. Their impulses

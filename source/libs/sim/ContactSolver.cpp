@@ -10,6 +10,7 @@
 #include <objects/components/collisions/Collider.h>
 #include <objects/components/collisions/CylinderCollider.h>
 #include <objects/components/collisions/SphereCollider.h>
+#include <glm/gtc/constants.hpp>
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <algorithm>
@@ -670,12 +671,18 @@ namespace {
         return;
       }
 
-      joint.angle = std::atan2(glm::dot(glm::cross(otherReference, reference), joint.axis),
-                               glm::dot(otherReference, reference));
-      if (!std::isfinite(joint.angle))
+      const float raw = std::atan2(glm::dot(glm::cross(otherReference, reference), joint.axis),
+                                   glm::dot(otherReference, reference));
+      if (!std::isfinite(raw))
       {
         return;
       }
+
+      // Unwrapped about the middle of the range, so no range of up to a full turn has a jump inside it.
+      constexpr float turn = glm::two_pi<float>();
+      const float middle = 0.5f * (pair.lowerLimit + pair.upperLimit);
+      const float offset = raw - middle;
+      joint.angle = middle + (offset - turn * std::floor((offset + glm::pi<float>()) / turn));
 
       joint.limited = true;
       joint.lower = pair.lowerLimit;
