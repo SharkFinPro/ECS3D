@@ -5,6 +5,7 @@ Short, practical guides for people who have the engine built and want to make so
 - [Getting started](getting-started.md): what ships in `bin/`, the launcher, a First-Person project, play and stop,
   and the controls.
 - [Editor basics](editor-basics.md): the panels, the viewport, play and stop, undo, settings and saving.
+- [Terrain](terrain.md): create a terrain, dig and paint it with the brush, and play on it.
 - [Your first script](your-first-script.md): write a C# script for an object, expose fields and hot reload it.
 - [Scene scripts and events](scene-scripts-and-events.md): scene-wide scripts, and events between scripts.
 - [Starter scripts](starter-scripts.md): the 18 ready-made scripts, their fields, events and where the samples use

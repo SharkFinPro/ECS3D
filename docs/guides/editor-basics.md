@@ -80,52 +80,9 @@ The selected object shows a gizmo for moving, rotating or scaling it.
 
 ### Terrain mode
 
-Select one object that has a Terrain collider and check Sculpt in its Terrain section (or press T) to shape the
-terrain with a brush. It works only while the editor can edit the server.
-
-- Pick Add, Subtract, Smooth, Flatten or Paint in the Terrain section, or press Alt+1 to Alt+5. Radius, Strength and
-  Falloff are remembered for each tool. Add, Flatten and Paint use the material chosen in the Material swatches: Add and
-  Flatten give the ground they raise that material, and Paint recolors existing ground without changing its shape.
-  PageUp and PageDown grow and shrink the current tool's radius.
-- A ring follows the cursor on the terrain. A radius change applies from the next stroke, and the ring shows the
-  radius of the stroke in progress. Left-drag to sculpt; Flatten levels to the height where you press. A
-  stroke follows the ground as it was when you pressed, so a drag draws along the terrain instead of piling toward
-  the camera; drag up past the horizon to raise a column on an upright plane through the stroke's last point. Ground
-  more than two brush radii from the stroke's last point (a wall behind a column) does not catch the line. Hold
-  still to keep building: Add slowly grows toward the camera and Subtract digs deeper. Subtract always works on the
-  terrain that is there now, so erasing reaches whatever is left, even nearer than where you pressed, and it finds
-  terrain anywhere under its ring, not only under the cursor.
-  Right-drag still flies the camera.
-- Ctrl+click picking and the transform gizmo are off while Sculpt is on. Changing the selection, starting Play or
-  losing the connection to the server turns Sculpt off.
-- Looking through a scene camera instead of the Editor Camera hides the ring and blocks sculpting, but Sculpt
-  stays on for when you switch back.
-- Sculpting works only while the scene is stopped.
-- A radius larger than 64 voxels is limited to that size.
-- Undoing strokes is not available yet.
-
-#### Terrain materials
-
-The Terrain section lists the terrain's materials under Materials, a header you can click to collapse. A new terrain
-starts with one, a gray named Ground.
-
-- Each line shows a material's swatch (its color, or a thumbnail of its texture) and its name. The list scrolls once it
-  holds more than eight.
-- Click a line to select it. The selected material is the one Add, Flatten and Paint use, and its details show below
-  the list: its name, Color or Texture, its textures, Move up, Move down and Remove.
-- Add material appends an entry (up to 16) with its own color and selects it. Type in the name field to rename the
-  selected material, and use Move up and Move down to reorder it. Painted ground keeps its look when materials move.
-- Each material is either a Color or a Texture. Color shows a color swatch: click it to pick the color. Texture shows an
-  Albedo slot: drag a texture from the Assets panel onto it. Switching to Color removes the albedo texture. Either way,
-  the Specular slot takes a specular map.
-- Remove deletes the selected material and selects its neighbor. If the material is painted on the terrain, a window
-  asks what the painted ground becomes (the material before it, unless you pick another); Remove there repaints that
-  ground and removes the material, and Cancel keeps it. Ground painted with later materials keeps its look. The last
-  material cannot be removed.
-- Materials can be edited only while the editor can edit the server and the scene is stopped. Undo and redo cover
-  every change; removing or moving a material is one undo step that restores the palette and the painted ground
-  together. Removing or moving a material waits until the whole terrain has arrived from the server and no brush
-  stroke is still finishing.
+Select one object that has a Terrain component and check Sculpt in its Terrain section (or press T) to shape the
+terrain with a brush. Ctrl+click picking and the transform gizmo are off while it is on. See
+[Terrain](terrain.md) for the tools, materials and limits.
 
 ## Scene Status
 
@@ -168,9 +125,8 @@ and type filter chips.
   New Scene, New Prefab, New Script and New Terrain. The Assets menu also has Import Model and Import
   Texture, which open a file dialog. Import Model refuses a file whose contents plainly do not match its extension (for
   example a text file named `.glb`), with the reason in the dialog and a warning in the Console; a model that passes
-  this check but still fails to parse is logged by name when the renderer first loads it. New Terrain asks for a name, a
-  voxel size and either a flat footprint or a heightmap image (the footprint is then the image size times the voxel
-  size) with a height scale, all in meters, and adds the terrain and an object that shows it to the active scene.
+  this check but still fails to parse is logged by name when the renderer first loads it. New Terrain is covered in
+  [Terrain](terrain.md).
 - Double-click a scene to make it the active scene. You can also drag a scene onto the viewport.
 - Drag a model or texture onto a matching slot in the Inspector. Drag a prefab onto the Objects panel to
   instantiate it, or onto an object row to instantiate it as a child.
@@ -239,7 +195,7 @@ The default keybinds are:
 
 Holding Ctrl+Z, Ctrl+Shift+Z or Ctrl+D repeats the action; holding Ctrl+D adds a copy on each repeat, and each
 copy is its own undo step. Ctrl+A in the Objects panel is local to that panel and is not a rebindable action.
-Focus Selection and the Terrain actions can be bound, but they have no behavior yet. Keybinds are ignored while a
+Focus Selection can be bound, but it has no behavior yet. Keybinds are ignored while a
 text field wants keyboard input.
 
 ## Saving and opening
