@@ -158,5 +158,6 @@ other unsaved change.
   The 4096-chunk limit also bounds a heightmap, so a tall one needs a larger voxel size or a smaller image.
 - A brush radius is at most 64 voxels.
 - The voxel size is fixed when you create the terrain, so choose it before you sculpt.
+- Terrain also appears in the ray traced view when ray tracing is turned on in Settings.
 - A terrain streams to a joining client at about 12 MB per second, so a very large terrain takes a while to
   arrive.
