@@ -169,6 +169,17 @@ TEST(FixedJoint, ItsJsonLoadRefusesAMalformedConnectedObjectAndChangesNothing)
   EXPECT_TRUE(joint.getCollideConnected());
 }
 
+TEST(FixedJoint, ItsJsonLoadThrowsOnANonBoolCollideConnected)
+{
+  FixedJoint joint;
+  EXPECT_THROW(joint.loadFromJSON({ { "collideConnected", "x" } }), nlohmann::json::exception);
+  EXPECT_FALSE(joint.getCollideConnected());
+
+  // Positive control: a bool loads.
+  EXPECT_NO_THROW(joint.loadFromJSON({ { "collideConnected", true } }));
+  EXPECT_TRUE(joint.getCollideConnected());
+}
+
 TEST(FixedJoint, ItRoundTripsThroughTheWire)
 {
   const auto source = customized();

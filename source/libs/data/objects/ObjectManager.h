@@ -201,8 +201,8 @@ private:
   void eraseSubtree(const std::shared_ptr<Object>& object);
 
   // Recursively replace the serialized object's (and its children's) uuids with fresh ones, and point every
-  // HingeJoint or FixedJoint that names an object inside the tree at that object's new uuid (a reference to an object outside
-  // it is kept). rootUUID, when given, is the uuid the root takes instead of a generated one. Throws past
+  // HingeJoint or FixedJoint that names an object inside the tree at that object's new uuid (a reference to an
+  // object outside it is kept). rootUUID, when given, is the uuid the root takes instead of a generated one. Throws past
   // maxObjectDepth (Object.h) rather than recursing further into an attacker-sized prefab/duplicate body.
   void reassignUUIDs(nlohmann::json& objectData, std::size_t depth = 0, const uuids::uuid* rootUUID = nullptr);
 
