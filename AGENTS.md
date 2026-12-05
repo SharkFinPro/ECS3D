@@ -131,6 +131,7 @@ Each design note is the single home for its topic. A folder's `AGENTS.md` loads 
 | Transport and CLR | `Protocol.h` framing, size limits, the C# backends, handshake roles, shutdown | [transport.md](docs/architecture/transport.md) |
 | Scripting runtime | `ScriptSystem`, script lifecycle, hot reload, scene scripts, script events | [scripting.md](docs/architecture/scripting.md) |
 | Script bindings | a binding provider or `BindingCoverage.h` | [script-bindings.md](docs/architecture/script-bindings.md) |
+| Terrain | the terrain volume, its files, terrain messages, terrain collision or the terrain editing mode | [terrain.md](docs/architecture/terrain.md) |
 | Physics and collision | response, friction, resting, the narrow phase, inertia, hulls | [physics.md](docs/architecture/physics.md) |
 | Editor library | inspector, selection, asset panel, settings, save/load | [editor.md](docs/architecture/editor.md) |
 | Undo and redo | an edit kind, `EditHistory`, an editor mutation path | [undo-redo.md](docs/architecture/undo-redo.md) |
@@ -144,8 +145,8 @@ Each design note is the single home for its topic. A folder's `AGENTS.md` loads 
 | Tests | fixtures, the sources compiled into the suite, the managed test project | [testing.md](docs/architecture/testing.md) |
 | Applications | the client/server loop, an app's flags, startup or logging | [apps.md](docs/architecture/apps.md) |
 
-Folders with their own `AGENTS.md`: `source/libs/{data,sim,render,editor,net,profile,scripting}`, `source/apps/{server,editor,launcher}`,
-`source/tests` and `source/tests/managed`.
+Folders with their own `AGENTS.md`: `source/libs/{data,sim,render,editor,net,profile,scripting}`,
+`source/libs/data/terrain`, `source/apps/{server,editor,launcher}`, `source/tests` and `source/tests/managed`.
 
 ## Development Principles
 

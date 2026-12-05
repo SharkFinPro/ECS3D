@@ -41,10 +41,10 @@ persisting; the client keys live in `client-settings.json`, the editor keys in `
 a saved string holds a dock tree),
 `EditorGizmoSettings` (clamped get/set for the viewport gizmo's snap toggle and translate/rotate/scale step
 sizes; returns plain values rather than a `gizmo::Snap`, which keeps settings below the editor lib in the
-dependency direction under Build System), `EditorTerrainSettings` (per-tool brush radius, strength and falloff
-under `editor.terrain.<tool>.radius|strength|falloff`, plus the last tool under `editor.terrain.tool`; tools are
-plain indices 0..3 for add, subtract, smooth and flatten, in the editor's `TerrainTool` order, and every value is
-clamped on read and write), and `RecentProjects` (the recent-projects list the editor and the
+dependency direction under Build System), `EditorTerrainSettings` (per-tool brush radius, strength and falloff under
+`editor.terrain.<tool>.radius|strength|falloff`, plus the last tool under `editor.terrain.tool`; every value is
+clamped on read and write, see [terrain.md](terrain.md#terrain-mode-and-the-brush)), and `RecentProjects`
+(the recent-projects list the editor and the
 launcher share; headless, schema in `source/libs/settings/RecentProjects.md`). **Not** project data: see
 Development Principles.
 
@@ -88,25 +88,8 @@ A `HingeJoint` joins its owner's rigid body to the body of `connectedObject` (a 
 
 A `FixedJoint` welds its owner's rigid body to the body of `connectedObject` (nil for the world): it holds only `connectedObject` and `collideConnected` (default false), with no anchor or axis because every degree of freedom is locked. It is data only, not yet script-bound, and follows `HingeJoint`'s `connectedObject` parsing, refusal and `reassignUUIDs` remapping rules.
 
-`terrain/` holds the sparse signed-distance volume in
-`namespace terrain`: `TerrainVolume` maps chunk coordinates to immutable 32-sample `TerrainChunk`s that an edit swaps
-copy-on-write (its `revision()` is unique across all volumes and changes with every edit), `encodeChunk`/`decodeChunk` are the chunk byte format, and `Sampler` reads trilinear distance and
-gradient from it, which `raycast` sphere-traces with absent chunks skipped. A `Sampler` keeps the last two cells it
-read, so the distance and gradient at one position cost one fetch. Each chunk also records which of its 8-sample bricks
-hold anything but air, which `TerrainVolume::isAirWithin` answers from without reading samples.
-`TerrainStreamPlan` is the headless planner for streaming a volume to a joining view: it queues every chunk nearest a
-focus first, `next` takes a batch whose wire-framed size fits a byte budget (the first chunk always goes, so the stream
-cannot stall), and `requeue` sends a coordinate again after an edit, reading the chunk from the volume at `next` time.
-A terrain is an `AssetType::Terrain` record whose path is always `terrainAssetPath(uuid)` (`terrain/<uuid>`;
-`registerAsset` refuses any other, since the path names a folder under the project root). The record never carries
-data: `TerrainStore` holds each terrain's volume and `TerrainDescription` (voxel size, material palette), and
-`reconcile` follows the registry while keeping the volume of every terrain that stays.
-Each app keeps a `TerrainBinder` that points every scene's `Terrain` components at their store volumes once a tick.
-It caches the components a scan found and scans again only when the scene set or `ObjectManager::structureRevision`
-changes. That process-wide counter advances whenever any manager's object list changes or any object gains or loses
-a collider, so a new path that changes either must go through `ObjectManager` or `Object::add/removeComponent`.
-On disk a terrain is `<root>/terrain/<uuid>/`: a `terrain.json` index (voxel size, palette, and per region a tag, the file's byte size, a hash of its bytes and every chunk's hash) and one `r.<x>.<y>.<z>.<tag>.bin` file per 8x8x8 chunk region, where the tag hashes the region's chunk set. A save never overwrites a file the current index names: it writes the missing region files, replaces the index through a temporary file, and only then deletes region files the new index does not reference, so a process crash or failed write at any step leaves the old index with all its files intact. That holds for one writer per terrain folder (saves are not synchronized), and a power loss can still lose the latest save because files are not flushed. A save rewrites a region file whose size or byte hash disagrees with the index. Load follows the index and checks every region file's hash and every decoded chunk's hash.
-`TerrainOps` turns an operation into `ChunkEdits` (replacement chunks, null for air) through the shared `editSamples`, which caps an edit at `maxEditChunks`, and `commit` applies them; `fillFlat`/`fillFromHeightmap` generate ground that ends at a chunk boundary. `redistance` restores a distance-like slope in a box while holding every sample next to the surface fixed, so the zero crossing does not move. It iterates Jacobi passes (each sample from the previous pass only) on `terrain::parallelFor`'s worker pool until nothing changes, skipping rows out of the band's reach and rows whose neighborhood did not change, so its result does not depend on thread count and the editor's prediction matches the server. `editRows` is `editSamples` over whole rows, for edits that skip most of a row (the brush keeps to its sphere's run); `editSamples` also takes a uniform-chunk hint and a chunk-skip hint, and with `parallel` set edits chunks on the pool. Brushes (`BrushOp`, add/subtract/smooth/flatten/paint) name their `dirtyBox` before `applyBrush` runs and refuse a radius over `maxBrushRadiusVoxels`, and `pack`/`unpackBrushOp` are their wire form.
+`terrain/` holds the sparse signed-distance terrain volume and everything that moves it: the store, operations, files,
+messages and streaming. It is described in [terrain.md](terrain.md).
 **No Vulkan, no ImGui.**
 
 ## ECS3DRender
@@ -146,33 +129,7 @@ headless `LiveObjectTracker.h` detects with an order-independent signature. A mo
 position, scale and rotation pushed only when `Transform::getWorldUpdateID` differs from the last push, which the
 headless `TransformPushGate.h` remembers per cached render object, so a rebuilt render object is always pushed.
 
-A `Terrain` component is drawn through the engine's volume surface. `GpuAssetCache::getTerrainSurface` keeps one
-surface per terrain uuid, and the surface reads a `TerrainSurfaceFeed` (headless), the chunk snapshot a
-`TerrainVolumeSource` answers fills from on the engine's worker threads. The feed swaps the snapshot and reports the
-change to the surfaces under one exclusive lock, so no fill sees an edit before its `invalidate`; no worker holds the
-volume itself. Bounds are the occupied chunks plus an air sample, rounded to `surfaceBoundsStep`. A terrain that
-outgrows them gets a larger surface built behind the drawn one, promoted as soon as its `pendingFraction()` is no
-higher than the drawn surface's (so a terrain whose chunks change every frame still shows its growth), and one past
-`maxSurfaceChunks` is logged once and not drawn or grown. Changed chunks are reported once per frame per terrain. `RenderSystem::setTerrainStore` gives it each terrain's palette, which `GpuAssetCache` resolves through the headless
-`TerrainPaletteBinding.h` (first 16 entries; an entry with no albedo texture draws its flat `TerrainMaterial::color`, handed over as
-`vke::VolumeMaterial::color` and part of the palette comparison, a nil specular is white, and a texture that does not
-resolve draws `missing_texture.png`, logged once per asset) and hands to `VolumeSurface::setPalette` on the drawn and the growing
-surface only when it differs from what that surface was last given. An unchanged palette that resolved without a
-placeholder is not resolved again, and one that used a placeholder is, so a texture that arrives later re-applies
-once. Textures repeat `terrainTextureRepeatsPerUnit` (0.1) times per world unit.
-Surfaces are released through the engine's deferred release on a new voxel size, a project reset, or when no object
-draws the terrain. The decisions are the headless `TerrainSurfacePlan.h`, and the model matrix has no scale because
-terrain space is metric. A terrain is pickable (`RenderSystem::requestPick` answers with its object uuid; the first
-object drawing a shared surface wins) and outlined when its object is
-selected; the engine matches a pick to the surface it was drawn with, so a click on the frame a larger surface is
-promoted selects nothing. Submissions wait until every object has voted, and the surface casts shadows when any
-object drawing it has `castShadows` on (the headless `TerrainShadowVotes.h`). `openSides` is a mask of `terrain::TerrainSide` bits (-X, +X, -Z,
-+Z): the surface is left open on those sides of the occupied box. It meshes the box inset by one sample on each open side (`openSurfaceBounds`; closed sides keep
-`surfaceBounds`' rounded-out air), and the outermost column there is an apron the engine reads only for the normals
-just inside it (`VolumeSource::sampleBounds`, built by `TerrainVolumeSource::forSurface` from `openSampleBounds`), so
-tiles overlapping by that column shade their seams alike. It changes geometry, so it is voted before any surface is
-fetched and each side holds only when every object drawing the terrain asks for it (the headless
-`TerrainSideVotes.h`); a change starts the surface over, and an open surface is kept only on an exact bounds match
-(`planTerrainSurface`'s `exactMatch`). The Terrain Basin tiles open only the sides facing a neighbor, so the world's
-perimeter stays closed. Depends on `ECS3DData` +
+A `Terrain` component is drawn through the engine's volume surface, fed by the headless surface feed and palette
+binding. The bridge, its bounds rules, materials, picking and open sides are in [terrain.md](terrain.md#rendering).
+Depends on `ECS3DData` +
 `VulkanEngine`.

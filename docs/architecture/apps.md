@@ -39,7 +39,7 @@ while playing) the same way it already undoes an edited Transform.
   `run()` polls through `shouldKeepRunning`: the loop exits, live scripts are stopped and the shutdown is logged.
   `main` installs the handlers before boot and `run()` installs them again once the CLR is up, in case the
   runtime replaced them. A second signal ends the process at once.
-  A `--project` server loads each terrain's files after the project (see [project-layout.md](project-layout.md)).
+  A `--project` server loads each terrain's files after the project (see [terrain.md](terrain.md#data-model-and-files)).
   Ships `defaultAssets/` (each file's source and license in `defaultAssets/LICENSES.md`) and generates a
   built-in `DefaultProject` when no `--project` is given. Its Terrain Showcase scene (the landscape centered on the
   origin at player scale, 1.5-unit voxels and a 480 x 480 unit (96 m) footprint, with a player on the ground south
@@ -59,7 +59,7 @@ while playing) the same way it already undoes an edited Transform.
   mirror `tools/shapes/library.py`, and a test pins coordinates from both. Also
   registers a `RemoteLogSink` with `Log` and forwards it to editor connections every `run()` iteration,
   only when `--edit` is set — see [logging.md](logging.md).
-  Each `run()` iteration also pumps the terrain join streams (see [replication.md](replication.md)).
+  Each `run()` iteration also pumps the terrain join streams (see [terrain.md](terrain.md#join-streaming)).
 - **ECS3DClient** (`apps/client`) — the lightweight view. `--host`/`--port`/`--project` (folder or file; `--project` is also passed to the spawned server, and `--port` only when given)/`--console`/`--server-console`
   (opens a console window; Windows builds are GUI-subsystem and have none by
   default)/`--log-file`/`--no-log-file`/`--windowed`/`--stats`
