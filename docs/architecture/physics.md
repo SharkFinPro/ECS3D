@@ -192,14 +192,15 @@ contacts on it settle together.
   its determinant is a fixed fraction of the trace's power, so the guard holds at any scale; a joint whose anchors,
   axes or gap are not finite is left out of the solve.
 - **Limits.** With `limitsEnabled`, the hinge angle is the turn from B's reference to A's, both flattened across A's
-  axis (`atan2` of the axial part of their cross product over their dot), positive right-handed about the axis, unwrapped about
-  the middle of the limits so a range of up to a full turn has no jump inside it; a reference along the axis leaves the hinge unlimited that tick. The solver orders the pair (lower is
-  the smaller). Two one-sided rows about the axis, solved in `relaxJoint` beside the angular rows through the axial
-  effective mass, bound the relative spin `w` per tick: `w >= min(lower - angle, 0)` and `w <= max(upper - angle, 0)`,
-  so a body may approach a limit only as far as is left this tick and not at all once at or past it. Their impulses
-  are accumulated, clamped to their sign, and always present while limits are on, so a body well inside its range
-  moves as an unlimited hinge does; equal limits make a two-sided window and hold the angle. The net limit impulse
-  rides in the axial part of the joint's angular impulse, so it warm starts the row of its own sign.
+  axis (`atan2` of the axial part of their cross product over their dot), positive right-handed about the axis,
+  unwrapped about the middle of the limits so a range of up to a full turn has no jump inside it; a reference along the
+  axis leaves the hinge unlimited that tick. The solver orders the pair (lower is the smaller). Two one-sided rows about
+  the axis, solved in `relaxJoint` beside the angular rows through the axial effective mass, bound the relative spin `w`
+  per tick: `w >= min(lower - angle, 0)` and `w <= max(upper - angle, 0)`, so a body may approach a limit only as far as
+  is left this tick and not at all once at or past it. Their impulses are accumulated, clamped to their sign, and always
+  present while limits are on, so a body well inside its range moves as an unlimited hinge does; equal limits make a
+  two-sided window and hold the angle. The net limit impulse rides in the axial part of the joint's angular impulse, so
+  it warm starts the row of its own sign.
 - **Drift** is corrected in the separation passes, never with a velocity bias: each pass drives the anchor gap to zero by
   `separationShare` of its starting gap, and A's axis toward B's (the turn `cross(axisA, axisB)`, which is already off
   the hinge axis) the same way, through `applyPush` and the same effective masses, accumulated and unclamped. The
