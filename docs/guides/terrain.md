@@ -60,8 +60,8 @@ Select the object and look at its Terrain section in the Inspector:
 - Sculpt turns on the brush (below). Materials lists the paint materials (below).
 - Collision turns physics off for the terrain when unchecked. Cast Shadows, and the Layer and Mask fields, work as
   on other colliders.
-- Open Sides leaves the picture open on the sides you check (-X, +X, -Z, +Z). It is for tiles that share edge columns with
-  a neighbor, as the Terrain Basin tiles do, and most terrains leave it alone.
+- Open Sides leaves the picture open on the sides you check (-X, +X, -Z, +Z). It is for tiles that share edge
+  columns with a neighbor, as the Terrain Basin tiles do, and most terrains leave it alone.
 
 A terrain takes no Rigid Body and no Hinge Joint. It is always static. Add Component does not offer Terrain, so if
 you remove the component, make the terrain again with New Terrain.
