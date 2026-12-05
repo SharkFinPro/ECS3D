@@ -50,7 +50,7 @@ preferences are local, not replicated; Appearance edits the `EditorTheme.h` pale
 the free-fly camera speed (`EditorCameraSettings`, applied to `vke::Camera::setSpeed` immediately) and the
 viewport gizmo's Snap toggle + translate/rotate/scale step sizes (`EditorGizmoSettings`); the terrain brush
 preferences (`EditorTerrainSettings`, no panel yet) are described in
-[library-reference.md](library-reference.md); Display holds vsync and the
+[terrain.md](terrain.md#terrain-mode-and-the-brush); Display holds vsync and the
 frame rate limit (`editor.display.vsync`/`editor.display.maxFps`, applied at renderer creation and live through
 `RenderingManager`; the numeric field commits on deactivation only, and `FramePacingNotes.h` decides the
 explanatory notes; its Reset to defaults covers frame pacing only), then a Rendering block with the Ray tracing checkbox (`editor.display.rayTracing`, default on like
@@ -150,135 +150,10 @@ fields that changed on the primary. `MixedFields` carries the selected uuids for
 `xyzGuiBoxed`, so a non-finite entry is refused; the component normalizes the axis and ignores a zero one. The Add
 Component menu (`AddComponentOffer.h`) offers Hinge Joint under the same rule as Rigid Body: not on a terrain.
 
-The Terrain component section also shows read-only `Chunks` (held against the count the snapshot announced) and
-`Surface` (none, ready, percent pending, growing, too large to draw or to grow) rows, formatted by the headless
-`TerrainReadout.h` from `GpuAssetCache::terrainSurfaceStatus` and the terrain store.
-
-The Assets panel's Create items include "New Terrain", which opens its own modal (less invasive than extending
-`AssetCreateFlow`'s name-only one). The form takes a name, a Flat or Heightmap shape, a voxel size in meters and, for
-Flat, a footprint in meters. A heightmap adds an image picker and a height scale in meters, and its footprint is the
-image size times the voxel size. Sizes are converted at `worldUnitsPerMeter` (`WorldUnits.h`, which
-`PhysicsSystem::unitsPerMeter` reads). Enter and Escape act on the form only when no numeric field is being edited
-or the name field is.
-
-The headless `TerrainCreateFlow.h` holds the request, its validation, the heightmap decode and the generated volume:
-
-- Validation checks a free terrain display name, finite positive numbers and the voxel size inside
-  `minVoxelSize`/`maxVoxelSize` after conversion. It also checks a chunk estimate within `maxCreateChunks` (4096),
-  before anything is allocated. Generation runs on the frame Create is pressed, so the cap sits well under the
-  server's `maxEditChunks` and `maxAddedTerrainChunks` bounds, which stay. The image sample and file-size limits
-  derive from the same cap, and the form shows the estimated chunks and a memory ceiling.
-- The decode uses `stbi_load_16` forced to one channel, with 8-bit scaled by 257. A picked path is UTF-8
-  (`pathFromUtf8`).
-- The volume is `fillFlat` over a few voxels of solid, or `fillFromHeightmap`, and the description holds one palette entry, "Ground", a flat gray (0.6) without textures.
-
-Create sends the terrain through `EditorApp::onCreateTerrain`:
-
-- The addAsset built by `terrain::addTerrainAssetJson` (plus the display name) goes through `addAsset`, so the
-  editor's own store gets the empty volume. A local refusal sends nothing, and the form is not editable while the
-  server is not.
-- The generated chunks are restored into the store and queued on `m_terrainUpload` for the server.
-- The asset is recorded for undo once the chunks are in the store (`commandForTerrainAdd`), so redo can upload them again.
-- A `terrainCreate::placementEdit` batch (a root object with a Terrain component) goes through `onSceneEdit`, so it is
-  recorded for undo as the next entry. Ctrl+Z removes the object first and the terrain asset second; see
-  [undo-redo.md](undo-redo.md#terrain-assets).
-- The object is selected once the server's rebroadcast brings it in, waiting up to 10 s, and the pending selection is
-  dropped if the user selects something else first.
-
-A queued upload whose terrain a snapshot no longer holds (the server refused it) is dropped with a warning
-(`terrain::forgetUnknownTerrains`). Two cases keep it: a terrain created within a few seconds, since an older
-snapshot does not list it yet, and any snapshot sent before the server applied this editor's own project load
-(`ProjectLoadTracker::snapshotIsCurrent`), which still lists the old project. Another editor's project load clears
-the queue. On an untitled template the menu item calls `SaveUI::blockAssetWrites` instead
-(`TerrainCreateFlow::gate`), since the terrain would have no folder to be saved into. A generation or decode error
-shows in the form and leaves nothing created.
-
-Terrain mode is the viewport brush for the one selected terrain object. `EditorApp` owns a `TerrainToolState` and
-builds its `TerrainModeContext` every frame: exactly one selected object whose Terrain collider names a volume in
-`m_terrainStore`, `m_serverEditable`, and a stopped scene. `refreshTerrainMode` runs after the network step, so a
-change of selection, a lost connection, a started Play or a volume that vanished leaves the mode and ends any stroke.
-The mode is entered from the Sculpt checkbox the Terrain section draws (`registerColliderEditors` takes a
-`drawSculpt` callback, and `EditorApp::drawTerrainSculpt` draws it only for the selected object's own component, so a
-prefab body shows none) or with the `terrainMode` keybind. While it is on, the section shows a radio button per tool
-(Add, Subtract, Smooth, Flatten, Paint) and Radius, Strength and Falloff, all written through
-`editorTerrainSettings::writeBrush` for the current tool (Paint hides Strength and Falloff, and its template
-forces strength 1 and falloff 0). Add, Flatten and Paint also show a Material row of color swatches, one per entry of the terrain's
-palette (the eight renderer default colors when it has none; `selectableMaterials`) that sets `TerrainToolState::activeMaterial`,
-a session choice that `clampMaterial` bounds when the stroke template is built. The row wraps like the tool buttons,
-the active swatch has an accent outline and the tooltip is the `materialLabel`. `materialSwatch` alone decides a
-swatch: the renderer's default color (wrapped by index) for an empty palette, an entry's flat color, or its albedo
-texture, which `EditorApp::drawTerrainMaterialSwatch` draws as an `ImGui::ImageButton` of the thumbnail
-`textureThumbnail` (`components/AssetSlot.h`) gets from `GpuAssetCache`, falling back to a neutral gray while the
-thumbnail is not available. Add and Flatten write
-the material into the ground they raise and Paint into existing ground. A Paint stroke changes materials only, so
-`strokeRedistances` makes its release send and predict no redistance, and `strokeAim` keeps its cursor on the starting
-surface however far it jumps (the upright-plane fallback would land off the ground, where it paints nothing). The tool
-radio buttons wrap onto further rows when the section is narrow (`buttonRowBreaks`).
-The tool keybinds only switch the tool (`writeLastTool`) and never enter the mode, and the radius keybinds scale the current tool's radius by 1.25 or 0.8. A brush
-radius above `maxBrushRadiusVoxels` voxels is clamped (`effectiveBrushRadius`) when a stroke begins and when the ring is
-drawn, since the server refuses a larger brush. While a stroke is active the ring and the Subtract disk search use the
-stroke's radius (`TerrainBrushSession::cursorRadius`), so a radius change applies from the next stroke. The headless
-parts are `TerrainStroke.h` (spacing along the pointer path), `TerrainBrushSession.h` and `TerrainCursor.h`; the
-viewport side is in
-[viewport-gizmos.md](viewport-gizmos.md). A finished stroke is one undo step ([undo-redo.md](undo-redo.md)), and the
-unsaved flag is held for the length of a stroke. A new brush starts on material 0.
-
-The Terrain section also draws a Materials block, through a second `registerColliderEditors` callback
-(`drawMaterials`, `EditorApp::drawTerrainMaterials`, in `EditorAppTerrainPalette.cpp`), whether or not Sculpt is on. It is
-an `ImGui::CollapsingHeader`, open by default, holding a bordered list of one line per palette entry (its swatch and
-its `materialLabel` as a Selectable) whose height `TerrainPaletteEditor::listHeight` caps at `maxVisibleRows` (8) lines,
-scrolling beyond. The selected entry is `TerrainToolState::activeMaterial` (clamped), so clicking a line also picks the
-paint material, and the toolbar swatches move the selection too. Add material sits under the list and selects the new
-entry. Only the selected entry's details are drawn below it: a name field, a Color or Texture choice, a specular
-texture slot (`drawAssetSlot`), Move up, Move down and Remove; Add material is disabled at `terrain::maxPaletteSize`
-entries. The headless `TerrainPaletteEditor.h` turns each intent into a new palette or a
-refusal string with the `TerrainPalette.h` functions (a new entry is "Material N"; Remove scans `materialsInUse` only
-when clicked) and gates editing on an editable connection, a stopped scene and a terrain the store holds: a palette edit
-during Play would outlive Stop on the server while the play history is discarded. The gate's reason shows under the
-block; an intent's refusal is a `MaterialNote` (`TerrainMaterialPrompts.h`) raised on the material the edit was about,
-shown beside Remove in the secondary text color, and cleared once a frame draws another material or terrain. After an
-applied move or remove of the shown terrain `selectionToFollow` keeps a moved entry selected and hands a removed one's
-selection to its neighbor; no other edit touches the selection. The frame Add material applies skips the details, so a
-pending name or color settles the next frame through `endFrame` rather than being dropped.
-
-Remove and the moves keep painted ground looking the same (`EditorAppTerrainMaterialRemove.cpp`).
-`TerrainPaletteEditor::remove` and `move` always return, beside the palette, the `remapForRemoval` or `remapForMove`
-table: `materialsInUse` sees only solid samples, and air samples that a later Add exposes must shift too. Both are
-refused by `TerrainPaletteEditor::remapRefusal` unless the ordinary gate passes, the view has received the whole terrain
-once (`TerrainStore::holdsWholeTerrain`: its volume reached the description's `chunkCount`, so `materialsInUse` and
-the undo capture see every chunk; carving chunks to air afterward does not undo it, and a new load or a replaced volume
-does) and no
-brush stroke is active or awaiting its final chunks. On the click the editor scans `materialsInUse`, and removing an
-entry solid ground paints first opens a `MaterialRemovePrompt` modal listing the other
-materials (swatch and label) for what its ground becomes, defaulting to `defaultReplacement` (the previous entry, or the
-next one for entry 0); the prompt closes without acting if the palette changes underneath it or a frame does not draw
-the Materials block (`endFrame`). The last material is never removed: a terrain keeps at least one.
-`finishTerrainPaletteEdit` sends a removal or move through `sendTerrainRemap`, which predicts the remap and the new
-palette with `edits::predictTerrainRemap` (refusing a palette that is invalid or unchanged before anything is sent),
-sends the one `remapMaterials` terrainEdit and records its one undo entry ([undo-redo.md](undo-redo.md)); no separate
-palette addAsset is sent. The data side keeps `terrain::removeMaterial`, which refuses a painted
-entry, and adds `eraseMaterial` for the remapped path.
-`EditorApp::applyTerrainPalette` builds the command with `commandForTerrainPalette` from the pre-edit store, applies
-the replacement through `applyAddAssetWithTerrain` (no upload expected), sends the addAsset and records the command.
-Every intent is built from the palette the store holds when it runs, and once one edit has applied in a frame (Add
-material, or one in the details) no other runs that frame, so two edits never race on a stale copy. Undo and redo
-apply the palette payload locally first ([undo-redo.md](undo-redo.md)). Every local palette change (this, a remap,
-an undo or a redo) is also tracked in `TerrainPalettePending` until the server answers it, so a stale snapshot does
-not undo it ([replication.md](replication.md)).
-
-A name or a dragged color is a `PendingField` (`MaterialNameField`, `MaterialColorField`): it commits one palette edit
-when it settles (the field is left, the picker's own widget is released), compares colors with a small tolerance, and
-belongs to the material it started on. It settles as soon as a frame draws without its details (another terrain,
-another material selected, the block collapsed), and it is dropped when the material at its index is no longer the one
-it started on.
-
-A material is a flat Color while its albedo texture is nil (derived, not stored): Color shows an `ImGui::ColorEdit3` and
-Texture shows the albedo slot. Switching to Color clears the albedo and keeps the color and specular. A row switched to
-Texture before a texture is picked is held by `TextureModeRows`: it follows its material through the block's own moves
-and removes, ends when the row gets an albedo, and is dropped when the palette changes any other way (undo, redo,
-snapshot) or another terrain is shown. New entries take `vke::s_defaultVolumeColors` by index, and the swatches in the
-list and the toolbar show an entry's color or its albedo texture's thumbnail. A terrain created
-from the asset browser starts with one gray "Ground" entry without textures.
+The Terrain component section draws a read-only Chunks and Surface readout, a Sculpt checkbox (terrain mode) and a
+Materials block, and the Assets panel's Create items include "New Terrain". The create flow, terrain mode, the brush
+session and the palette inspector are in [terrain.md](terrain.md#editor), and the viewport side of terrain mode is in
+[viewport-gizmos.md](viewport-gizmos.md).
 
 The panel layout (window placement, detached panels and the dock tree) is a user preference, not project data.
 `EditorApp` runs ImGui without an ini file and keeps the ini text in `ECS3DSettings` under `editor.layout.imgui`

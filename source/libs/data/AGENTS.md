@@ -5,7 +5,7 @@ notes are in the ECS3DData section of [docs/architecture/library-reference.md](.
 
 Related design notes: [replication.md](../../../docs/architecture/replication.md),
 [prefabs.md](../../../docs/architecture/prefabs.md), [undo-redo.md](../../../docs/architecture/undo-redo.md),
-[physics.md](../../../docs/architecture/physics.md).
+[physics.md](../../../docs/architecture/physics.md), [terrain.md](../../../docs/architecture/terrain.md).
 
 - The headless server links this library, so it takes no Vulkan or ImGui include. Lifting that needs a deliberate
   architecture decision recorded in the root `AGENTS.md`.
@@ -23,5 +23,4 @@ Related design notes: [replication.md](../../../docs/architecture/replication.md
   `ObjectManager::noteStructureChange()`, or `TerrainBinder` keeps a stale cache.
 - Recursion into a wire or JSON object tree stops at `maxObjectDepth` (`objects/Object.h`).
 - A user preference belongs in `ECS3DSettings`, not in a scene, a prefab or a snapshot.
-- Terrain chunks are immutable: there is no mutable accessor, and an edit builds new chunks and swaps pointers in the
-  volume (copy on write).
+- Terrain data has its own rules in [terrain/AGENTS.md](terrain/AGENTS.md).
