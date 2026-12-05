@@ -43,6 +43,7 @@ The "Inspector" shows the selected object: a Name field, its components, and its
   A terrain takes neither a Rigid Body nor a Hinge Joint. A Hinge Joint's Connected field picks another object
   (or World) to hinge to, by name with its parent path. It shows (missing) if no object has the saved id and
   (self) if the id is the joint's own object. With several objects selected, the list leaves out all of them.
+  Tick Limits to keep the hinge between a Lower and an Upper Limit, in degrees from the pose it first runs in.
   Every object has a Transform, which cannot be added or removed.
 - Scripts are not in that list. Drag a script asset from the Assets panel onto the Inspector's Scripts
   area. See [Your first script](your-first-script.md).

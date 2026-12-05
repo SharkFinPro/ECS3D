@@ -12,6 +12,8 @@ namespace {
   // Shorter than this has no usable direction; the same floor applies to every path that can set the axis.
   constexpr float kMinAxisLength = 1e-6f;
 
+  constexpr float kMaxLimit = 180.0f;
+
   // Scaled by the largest component first so a huge finite axis neither overflows the length nor normalizes to zero.
   [[nodiscard]] bool normalizeAxis(const glm::vec3& axis, glm::vec3& normalized)
   {
@@ -77,6 +79,9 @@ HingeJoint::HingeJoint()
   loadVariable(m_axis);
   loadVariable(m_collideConnected);
   loadVariable(m_bearingDamping);
+  loadVariable(m_limitsEnabled);
+  loadVariable(m_lowerLimit);
+  loadVariable(m_upperLimit);
 }
 
 uuids::uuid HingeJoint::getConnectedObject() const
@@ -145,6 +150,46 @@ void HingeJoint::setBearingDamping(const float bearingDamping)
   m_bearingDamping.set(std::max(bearingDamping, 0.0f));
 }
 
+bool HingeJoint::getLimitsEnabled() const
+{
+  return m_limitsEnabled.get();
+}
+
+void HingeJoint::setLimitsEnabled(const bool limitsEnabled)
+{
+  m_limitsEnabled.set(limitsEnabled);
+}
+
+float HingeJoint::getLowerLimit() const
+{
+  return m_lowerLimit.get();
+}
+
+void HingeJoint::setLowerLimit(const float lowerLimit)
+{
+  if (!finiteCheck::isFinite(lowerLimit))
+  {
+    return;
+  }
+
+  m_lowerLimit.set(std::clamp(lowerLimit, -kMaxLimit, kMaxLimit));
+}
+
+float HingeJoint::getUpperLimit() const
+{
+  return m_upperLimit.get();
+}
+
+void HingeJoint::setUpperLimit(const float upperLimit)
+{
+  if (!finiteCheck::isFinite(upperLimit))
+  {
+    return;
+  }
+
+  m_upperLimit.set(std::clamp(upperLimit, -kMaxLimit, kMaxLimit));
+}
+
 nlohmann::json HingeJoint::serialize()
 {
   const auto connectedObject = m_connectedObject.getInitialValue();
@@ -157,7 +202,10 @@ nlohmann::json HingeJoint::serialize()
     { "anchor", { anchor.x, anchor.y, anchor.z } },
     { "axis", { axis.x, axis.y, axis.z } },
     { "collideConnected", m_collideConnected.getInitialValue() },
-    { "bearingDamping", m_bearingDamping.getInitialValue() }
+    { "bearingDamping", m_bearingDamping.getInitialValue() },
+    { "limitsEnabled", m_limitsEnabled.getInitialValue() },
+    { "lowerLimit", m_lowerLimit.getInitialValue() },
+    { "upperLimit", m_upperLimit.getInitialValue() }
   };
 }
 
@@ -189,6 +237,21 @@ void HingeJoint::loadFromJSON(const nlohmann::json& componentData)
   {
     setBearingDamping(finiteCheck::readFloatOrNaN(*it));
   }
+
+  if (const auto it = componentData.find("limitsEnabled"); it != componentData.end())
+  {
+    setLimitsEnabled(*it);
+  }
+
+  if (const auto it = componentData.find("lowerLimit"); it != componentData.end())
+  {
+    setLowerLimit(finiteCheck::readFloatOrNaN(*it));
+  }
+
+  if (const auto it = componentData.find("upperLimit"); it != componentData.end())
+  {
+    setUpperLimit(finiteCheck::readFloatOrNaN(*it));
+  }
 }
 
 void HingeJoint::pack(net::Message& message) const
@@ -200,6 +263,9 @@ void HingeJoint::pack(net::Message& message) const
   message.write(m_axis.get());
   message.write(m_collideConnected.get());
   message.write(m_bearingDamping.get());
+  message.write(m_limitsEnabled.get());
+  message.write(m_lowerLimit.get());
+  message.write(m_upperLimit.get());
 }
 
 void HingeJoint::unpack(net::MessageReader& messageReader)
@@ -209,6 +275,9 @@ void HingeJoint::unpack(net::MessageReader& messageReader)
   const auto axis = messageReader.read<glm::vec3>();
   const auto collideConnected = messageReader.read<bool>();
   const auto bearingDamping = messageReader.read<float>();
+  const auto limitsEnabled = messageReader.read<bool>();
+  const auto lowerLimit = messageReader.read<float>();
+  const auto upperLimit = messageReader.read<float>();
 
   if (!finiteCheck::isFinite(anchor))
   {
@@ -226,9 +295,17 @@ void HingeJoint::unpack(net::MessageReader& messageReader)
     throw RefusedPayload("HingeJoint: non-finite bearingDamping");
   }
 
+  if (!finiteCheck::isFinite(lowerLimit) || !finiteCheck::isFinite(upperLimit))
+  {
+    throw RefusedPayload("HingeJoint: non-finite limit");
+  }
+
   setConnectedObject(connectedObject);
   setAnchor(anchor);
   setAxis(normalizedAxis);
   setCollideConnected(collideConnected);
   setBearingDamping(bearingDamping);
+  setLimitsEnabled(limitsEnabled);
+  setLowerLimit(lowerLimit);
+  setUpperLimit(upperLimit);
 }

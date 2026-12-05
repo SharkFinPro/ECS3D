@@ -30,7 +30,8 @@ struct ContactPair {
 
 // One hinge in world space, as the solver sees it this tick: anchor and axis on each side, where otherAnchor is the
 // point the other side holds (fixed for a null body). Either body is null for static geometry, never both. The
-// impulses are the ones the hinge ended the last tick with, in world axes, on body (and the reverse on otherBody).
+// impulses are the ones the hinge ended the last tick with, in world axes, on body (and the reverse on otherBody);
+// the part of angularImpulse along the axis is the limit's.
 struct JointPair {
   const HingeJoint* joint = nullptr;
   RigidBody* body = nullptr;
@@ -41,6 +42,13 @@ struct JointPair {
   glm::vec3 otherAxis{ 1, 0, 0 };
   // Per second.
   float bearingDamping = 0.0f;
+  // The angle limits, in radians from the pose the hinge was bound in, lower at most upper. reference and
+  // otherReference are the same direction across the axis in the bind pose, carried by each side since.
+  bool limitsEnabled = false;
+  float lowerLimit = 0.0f;
+  float upperLimit = 0.0f;
+  glm::vec3 reference{ 1, 0, 0 };
+  glm::vec3 otherReference{ 1, 0, 0 };
   glm::vec3 linearImpulse{ 0 };
   glm::vec3 angularImpulse{ 0 };
 };

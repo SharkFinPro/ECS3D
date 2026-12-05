@@ -138,6 +138,13 @@ namespace {
     return length > 0.0f ? rotated / length : axis;
   }
 
+  // Any direction across the axis will do, but the same one every time.
+  glm::vec3 perpendicularTo(const glm::vec3& axis)
+  {
+    return glm::normalize(std::fabs(axis.x) > 0.57735f ? glm::vec3(axis.y, -axis.x, 0.0f)
+                                                       : glm::vec3(0.0f, axis.z, -axis.y));
+  }
+
   // The object of the outermost rigid body a body is nested under, which is the body's own when none encloses it.
   const Object* rootBodyOwnerOf(const RigidBody& body)
   {
@@ -274,6 +281,9 @@ void CollisionSystem::gatherJoints(const ObjectManager& objectManager,
     }
 
     link.bearingDamping = std::max(joint->getBearingDamping(), 0.0f);
+    link.limitsEnabled = joint->getLimitsEnabled();
+    link.lowerLimit = glm::radians(std::min(joint->getLowerLimit(), joint->getUpperLimit()));
+    link.upperLimit = glm::radians(std::max(joint->getLowerLimit(), joint->getUpperLimit()));
     link.collideConnected = joint->getCollideConnected();
     m_jointLinks.push_back(std::move(link));
   }
@@ -314,11 +324,15 @@ void CollisionSystem::gatherJoints(const ObjectManager& objectManager,
     binding.frameStamp = frameStamp;
     binding.localAnchor = worldAnchorOf(transform, link.anchor);
     binding.localAxis = worldAxisOf(transform, link.axis);
+    const auto reference = perpendicularTo(binding.localAxis);
+    binding.ownerReference = glm::inverse(transform.getOrientation()) * reference;
+    binding.localReference = reference;
     if (frame)
     {
       const auto inverse = glm::inverse(frame->getOrientation());
       binding.localAnchor = inverse * (binding.localAnchor - frame->getPosition());
       binding.localAxis = inverse * binding.localAxis;
+      binding.localReference = inverse * binding.localReference;
     }
 
     m_jointBindings.insert_or_assign(link.joint, binding);
@@ -358,13 +372,19 @@ JointPair CollisionSystem::makeJointPair(const JointLink& link) const
   pair.axis = worldAxisOf(transform, link.axis);
   pair.otherAnchor = binding.localAnchor;
   pair.otherAxis = binding.localAxis;
+  pair.reference = transform.getOrientation() * binding.ownerReference;
+  pair.otherReference = binding.localReference;
   if (const auto* frame = frameOf(link))
   {
     pair.otherAnchor = frame->getPosition() + frame->getOrientation() * binding.localAnchor;
     pair.otherAxis = frame->getOrientation() * binding.localAxis;
+    pair.otherReference = frame->getOrientation() * binding.localReference;
   }
 
   pair.bearingDamping = link.bearingDamping;
+  pair.limitsEnabled = link.limitsEnabled;
+  pair.lowerLimit = link.lowerLimit;
+  pair.upperLimit = link.upperLimit;
   pair.linearImpulse = binding.linearImpulse;
   pair.angularImpulse = binding.angularImpulse;
 

@@ -169,7 +169,9 @@ contacts on it settle together.
   not gathered this tick is dropped, and `reset` clears them all, so each run binds from its start pose. Side A's world
   anchor and axis come from the owner's transform every tick (the anchor through the owner's position, rotation and
   scale, as a child's position goes) and B's from its current frame, so a joint follows a static object that moves, and
-  a sleeper held to one wakes when that object's `Transform::getWorldUpdateID` changes. None of this is serialized or
+  a sleeper held to one wakes when that object's `Transform::getWorldUpdateID` changes. The binding also keeps one
+  reference direction across the axis, in the owner's frame and in B's, which is what the limit angle is measured
+  against; a change of the limits never rebinds, so angle 0 stays the bind pose. None of this is serialized or
   replicated.
 - **Collision filter.** A jointed pair collides only when `collideConnected` is set. The pairs are sorted once per tick
   (keyed by the body, or for static geometry the object) and `forEachCandidate` skips them beside the assembly check,
@@ -188,10 +190,20 @@ contacts on it settle together.
   wheel's velocity without its joints, so the joints take four more passes after it. A matrix is inverted only when
   its determinant is a fixed fraction of the trace's power, so the guard holds at any scale; a joint whose anchors,
   axes or gap are not finite is left out of the solve.
+- **Limits.** With `limitsEnabled`, the hinge angle is the turn from B's reference to A's, both flattened across A's
+  axis (`atan2` of the axial part of their cross product over their dot), positive right-handed about the axis, in
+  (-180, 180]; a reference along the axis leaves the hinge unlimited that tick. The solver orders the pair (lower is
+  the smaller). Two one-sided rows about the axis, solved in `relaxJoint` beside the angular rows through the axial
+  effective mass, bound the relative spin `w` per tick: `w >= min(lower - angle, 0)` and `w <= max(upper - angle, 0)`,
+  so a body may approach a limit only as far as is left this tick and not at all once at or past it. Their impulses
+  are accumulated, clamped to their sign, and always present while limits are on, so a body well inside its range
+  moves as an unlimited hinge does; equal limits make a two-sided window and hold the angle. The net limit impulse
+  rides in the axial part of the joint's angular impulse, so it warm starts the row of its own sign.
 - **Drift** is corrected in the separation passes, never with a velocity bias: each pass drives the anchor gap to zero by
   `separationShare` of its starting gap, and A's axis toward B's (the turn `cross(axisA, axisB)`, which is already off
   the hinge axis) the same way, through `applyPush` and the same effective masses, accumulated and unclamped. The
-  velocity rows therefore stay exact and a joint adds no speed.
+  velocity rows therefore stay exact and a joint adds no speed. Overshoot of a limit is corrected the same way: a
+  one-sided push about the axis toward `separationShare` of the overshoot, through the axial effective mass.
 - **Bearing damping** removes `min(1, bearingDamping * dt)` of the relative spin about the axis once per tick before the
   passes, through the axial effective mass. It is not warm started, so it brakes a wheel without fighting the rows.
 - **Support.** The joints on a body hold it up as a contact does when their velocity impulses on it add up to a
