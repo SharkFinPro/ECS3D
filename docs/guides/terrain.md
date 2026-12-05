@@ -60,10 +60,11 @@ Select the object and look at its Terrain section in the Inspector:
 - Sculpt turns on the brush (below). Materials lists the paint materials (below).
 - Collision turns physics off for the terrain when unchecked. Cast Shadows, and the Layer and Mask fields, work as
   on other colliders.
-- Open Sides leaves the picture open at one side of the terrain. It is for tiles that share edge columns with
+- Open Sides leaves the picture open on the sides you check (-X, +X, -Z, +Z). It is for tiles that share edge columns with
   a neighbor, as the Terrain Basin tiles do, and most terrains leave it alone.
 
-A terrain takes no Rigid Body and no Hinge Joint. It is always static.
+A terrain takes no Rigid Body and no Hinge Joint. It is always static. Add Component does not offer Terrain, so if
+you remove the component, make the terrain again with New Terrain.
 
 ## Shape it
 
@@ -73,7 +74,7 @@ server connection, or the server is read-only. While it is on, Ctrl+click pickin
 work, and looking through a scene camera hides the brush ring and blocks sculpting. You can sculpt only while the
 scene is stopped.
 
-The Terrain section shows one radio button per tool:
+While Sculpt is on, the Terrain section shows the brush controls, with one radio button per tool:
 
 | Tool | Key | What it does |
 |------|-----|--------------|
@@ -159,5 +160,5 @@ other unsaved change.
 - A brush radius is at most 64 voxels.
 - The voxel size is fixed when you create the terrain, so choose it before you sculpt.
 - Terrain also appears in the ray traced view when ray tracing is turned on in Settings.
-- A terrain streams to a joining client at about 12 MB per second, so a very large terrain takes a while to
+- A terrain streams to a joining client at up to about 12 MB per second, so a very large terrain takes a while to
   arrive.
