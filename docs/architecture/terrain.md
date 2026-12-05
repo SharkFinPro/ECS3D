@@ -83,7 +83,8 @@ accessors in the script bindings.
 ([TerrainFiles.h](../../source/libs/data/terrain/TerrainFiles.h),
 [TerrainFormat.h](../../source/libs/data/terrain/TerrainFormat.h)):
 
-- `terrain.json`, the index: format version (`terrainFormatVersion` 1), voxel size, the palette and, per region, a tag,
+- `terrain.json`, the index: format version (`terrainFormatVersion` 1), voxel size, the palette and, per region, a
+  tag,
   the file's byte size, a hash of its bytes and the hash of every chunk. The index is at most `maxIndexBytes` (8 MiB)
   and names at most `maxRegions` (65536) regions. The description's `chunkCount` is not stored.
 - One `r.<x>.<y>.<z>.<tag>.bin` per region, a block of `regionSize`^3 (8^3) chunks. The tag hashes the region's chunk
@@ -107,6 +108,7 @@ also stays empty. The editor's Save and Save As write every terrain it holds (`s
 - A volume holding no chunks is never saved over files that hold some, so Save cannot delete saved data.
 - Save is refused while a terrain holds fewer chunks than its snapshot named, and until the server has answered the
   editor's own project load.
+- A terrain write can succeed and the project-file write then fail, which leaves the rewritten terrain files in place.
 - A legacy `.json` project saves without terrain and logs a warning. A template saves only through Save As.
 
 The server's built-in default project generates its terrains in memory and never writes them (see
@@ -117,7 +119,8 @@ The server's built-in default project generates its terrains in memory and never
 All operations are pure functions from a volume to `ChunkEdits` (replacement chunks, null for air). `commit` applies
 them. The server and an editor's local prediction run the same code, so their results match.
 
-- **Sample editing** ([TerrainOps.h](../../source/libs/data/terrain/TerrainOps.h)): `editSamples` and `editRows` rebuild
+- **Sample editing** ([TerrainOps.h](../../source/libs/data/terrain/TerrainOps.h)): `editSamples` and `editRows`
+  rebuild
   the chunks a box touches and return only chunks whose content changed. They refuse a box over `maxEditChunks`
   (16384). Optional hints skip untouched chunks or write a whole uniform chunk without visiting samples. With
   `parallel` set, chunks are edited on `terrain::parallelFor`'s worker pool and the result is identical.
@@ -125,12 +128,15 @@ them. The server and an editor's local prediction run the same code, so their re
   boundary below the surface up past the band, so chunks below the surface collapse to uniform solid. A heightmap
   pixel `(u, v)` sits at column `x = u`, `z = v`; its height is `pixel / 65535 * heightScale` and the distance is the
   first-order estimate `(y - h) / sqrt(1 + |grad h|^2)`.
-- **Brushes** (`BrushOp`: add, subtract, smooth, flatten, paint): a center, radius and falloff in terrain-local units, a
+- **Brushes** (`BrushOp`: add, subtract, smooth, flatten, paint): a center, radius and falloff in terrain-local
+  units, a
   strength in [0, 1] and a material. Flatten also carries a plane. `dirtyBox` names every sample `applyBrush` can
-  change, including a border of `brushBorderVoxels` (2), because a trilinear cell reaches up to sqrt(3) voxels from the
+  change, including a border of `brushBorderVoxels` (2), because a trilinear cell reaches up to sqrt(3) voxels from
+  the
   surface. A radius over `maxBrushRadiusVoxels` (64) voxels is invalid. `writesMaterial` is true for add, flatten and
   paint. Subtract and smooth ignore the material.
-- **Redistance** (`redistance`): restores a distance-like slope in a box while holding every sample next to the surface
+- **Redistance** (`redistance`): restores a distance-like slope in a box while holding every sample next to the
+  surface
   fixed, so the zero crossing never moves. It runs Jacobi passes (each sample from the previous pass only) until
   nothing changes, so the result does not depend on thread count. A box whose grid with a one-sample margin exceeds
   `maxRedistanceSamples` (160^3) is refused, so callers split large regions. A brush edits the field and a stroke ends
@@ -142,12 +148,14 @@ them. The server and an editor's local prediction run the same code, so their re
 - **Raycast** (`terrain::raycast`): sphere-traces in terrain-local space with absent chunks skipped. A ray starting
   inside ground hits at distance 0, and a non-finite input or zero direction finds nothing.
 - **Palette** (`TerrainPalette.h`, `TerrainMaterialRemap.h`): pure palette edits and `materialsInUse` (every index a
-  solid sample carries). Removing a material is refused while it or any later one is painted, since later entries shift
+  solid sample carries). Removing a material is refused while it or any later one is painted, since later entries
+  shift
   down. A `MaterialRemap` is a 256-byte table giving each old index its new one. It never moves the reserved index or
   maps anything onto it. `remapForRemoval` and `remapForMove` build the tables that keep painted ground looking the
   same, `invertRemap` builds the undo, and `remapMaterials` remaps every sample of every held chunk (air included,
   distances untouched). A `MaterialRestore` lists runs of samples to set back to a `restored` index after the table
-  applies, only where they still carry `from`. `paletteHash` is a 64-bit FNV-1a over every field of every entry.
+  applies, only where they still carry `from`. `paletteHash` is a 64-bit Fowler-Noll-Vo 1a (FNV-1a) hash over every
+  field of every entry.
 
 ## Replication
 
@@ -194,7 +202,8 @@ brought into the terrain owner's local frame by `streamFocus`, or the world orig
 - A peer that reads slower eventually reaches the transport's 64 MiB send-queue cap and is dropped.
 - `requeue` sends a coordinate again after an edit. A chunk is read from the live volume when its batch is taken.
 - The server stamps every loaded chunk with a revision after loading files. A project load empties the volumes and
-  restarts every stream. A snapshot that reconciles a terrain in, out or to a replaced volume restarts its streams from
+  restarts every stream. A snapshot that reconciles a terrain in, out or to a replaced volume restarts its streams
+  from
   the terrain's origin (`captureVolumes`, `replacedVolumes`).
 - The server logs `Streamed N terrain chunk(s) to connection C` when a stream runs out.
 
@@ -212,7 +221,8 @@ only the authorized editor may send).
 - **Play is refused** while any expectation is pending (`pendingUploadReason`). The editor also refuses Play while a
   terrain has not held its description's chunk count (`incompleteTerrainReason`) or while its own load's snapshot has
   not come back (`ProjectLoadTracker::awaitingOwnLoad`). A load the server refuses never returns that snapshot.
-- Each pending terrain has one owning connection (`TerrainUploadOwners`). The owner's disconnect drops the expectations
+- Each pending terrain has one owning connection (`TerrainUploadOwners`). The owner's disconnect drops the
+  expectations
   of its own terrains only. Those terrains stay incomplete until a project is opened again.
 - The editor pumps the upload at most once per 20 ms. A dropped connection stops it.
 
@@ -228,7 +238,8 @@ terrain field, so the existing `body` string carries it, and the registry record
   uuid as another asset type.
 - Otherwise it registers the record and creates the empty volume. Only the server sets the upload expectation. The
   editor's own Play gate waits for the fill.
-- `ServerApp::onTerrainCreated` restarts the terrain's join streams. The creator owns the upload.
+- `ServerApp::onTerrainCreated` restarts the terrain's join streams. The creator owns the upload only when the
+  description's `chunkCount` is above 0.
 - A terrain `addAsset` with no body only registers the record, and reconcile gives it a default empty terrain.
 
 ### Palette edits
@@ -269,16 +280,21 @@ chunks decode to the stated hash, a valid remap, bounded restore). Limits that d
 `applyTerrainEdit` ([TerrainEditApply.h](../../source/libs/data/terrain/TerrainEditApply.h)). It applies through
 `TerrainStore::setChunk` with one fresh revision per changed chunk, consumes no revision for an edit that changes
 nothing, and changes nothing when it refuses (unknown terrain, invalid operation, too large, revisions exhausted,
-`paletteChanged`). A remap replaces the palette in the same step it remaps the chunks, so two editors racing on one
-palette cannot both apply.
+`paletteChanged`). `unpackTerrainEdit` refuses the identity remap with no restore, since it can change nothing. A
+palette-replacing `addAsset` is accepted only from an editor connection. A remap replaces the palette in the same
+step it remaps the chunks, so two editors racing on one
+palette cannot both apply. The editor predicts a remap with `edits::predictTerrainRemap` and holds nothing back from
+the echo: the echo
+carries the same result, so its hash-only entries confirm the prediction.
 
 `ServerApp::handleTerrainEdit` runs between ticks, as the message arrives. A malformed edit logs `Refused a malformed
 terrain edit (N bytes) from connection C`, a refused one logs the reason, and a good one logs nothing since a stroke
 sends many. Refusals repair the sender's prediction:
 
-- **A refused brush** gives every chunk inside its dirty box one fresh revision (`restampRefusedBrush`) and sends
-  nothing. A refusal consumes no revision, so the answer to the stroke's release request would otherwise carry the
-  revision the sender already holds and be dropped as stale. The server logs the refusal once per stroke.
+- **A brush refused for a stale palette hash** gives every chunk inside its dirty box one fresh revision
+  (`restampRefusedBrush`) and sends nothing. A refusal consumes no revision, so the answer to the stroke's release
+  request would otherwise carry the revision the sender already holds and be dropped as stale. The server logs this
+  refusal once per stroke (`m_lastPaletteRefusalStroke`). Every other refusal logs each time and restamps nothing.
 - **A refused remap** (`terrainEditRefusalNeedsResync`) restamps the chunks it would have changed
   (`restampRefusedRemap`), sends those in full to the sender and re-snapshots (`resyncTerrainView`).
 - An accepted remap flushes the echo at once and re-snapshots, so the chunks reach a view just before the palette.
@@ -286,7 +302,8 @@ sends many. Refusals repair the sender's prediction:
 
 **Echo.** `TerrainEditEcho` records the chunks each edit changed with the sender's connection id. The run loop flushes
 once `terrainEchoInterval` (50 ms) has passed and something is recorded (`terrainEchoDue`), to joined connections in
-id order. Each chunk is sent once with its latest state: hash-only to a connection that was the only sender of it since
+id order. Each chunk is sent once with its latest state: hash-only to a connection that was the only sender of it
+since
 the last flush (its prediction already holds the content), full to every other connection. An edit sends no snapshot
 and requeues nothing on the streams. A view whose hash-only entry mismatches what it holds answers with a request
 (`makeChunkRequest`, all entries hash-only, `isChunkRequest`), which the server answers in full to the requester only
@@ -296,8 +313,10 @@ terrain the reconcile adds, drops or replaces drops its own records (`forgetTerr
 **Prediction and hold.** An editor predicts every edit locally. The server echoes while the view is ahead of it, so a
 view that is predicting a stroke passes the stroke's touched chunks as a hold to `TerrainViewSync::apply`: held
 entries, full or hash-only, are skipped and counted, and nothing is requested for them.
-`TerrainBrushSession` ends a stroke by sending the redistance, then one request for every touched chunk and every chunk
-its local redistance changed. The hold covers those chunks until a full entry for each arrives (`confirmChunks`), since
+`TerrainBrushSession` ends a stroke by sending the redistance, then one request for every touched chunk and every
+chunk
+its local redistance changed. The hold covers those chunks until a full entry for each arrives (`confirmChunks`),
+since
 a hash-only echo flushed before the redistance would otherwise read as a mismatch. A wait also ends on a lost
 connection, a new project load, a volume that is no longer the one the stroke finished on (`dropAwaitingIfReplaced`),
 or `awaitTimeout` (5 s, `expireAwaiting` each frame). Any full entry ends the wait for its chunk, so another editor's
@@ -331,7 +350,8 @@ runtime changes like any other and are discarded by Stop.
 
 The Terrain collider is a **static** broad-phase edge (see [physics.md](physics.md) for the engine around it). Only
 dynamic bodies meet it. With collision disabled or no bound volume it stays out of every pair and event. Collision
-ignores a `RigidBody` on a terrain object and `PhysicsSystem` skips it, and `simulatedBodyOf` resolves to no body for
+ignores a `RigidBody` on a terrain object. `PhysicsSystem` gives it no gravity or motion and drops any force queued
+on it, and `simulatedBodyOf` resolves to no body for
 a terrain's own collider or any collider whose body sits on a terrain object. The inspector does not offer Rigid Body
 or Hinge Joint on a terrain object, but a scene that already has one still loads.
 
@@ -340,7 +360,8 @@ or Hinge Joint on a terrain object, but a scene that already has one still loads
 `findTerrainContacts` (whose contacts are kept on the `SweepHit` for the solve). A trigger pair asks only
 `intersectsTerrain`. A terrain never reaches `intersects`, `approaches` or `findContact`. `solveIsland` pushes one
 `ContactPair` per contact (the body against the terrain, no other body) with `manifold` the contact's index. The
-solver caches impulses under `PairKey` with that index as `subIndex`, so each wall of a gully keeps its own warm start.
+solver caches impulses under `PairKey` with that index as `subIndex`, so each wall of a gully keeps its own warm
+start.
 Contacts are ordered by depth, so near-equal walls can swap ordinals between ticks. The lookup then takes the best
 facing sub-index. `liftOutOfStatic` re-measures with `findTerrainContacts` and keeps the contact whose normal is
 closest to the pair's own, dropping the pair when none is within 15 degrees.
@@ -348,7 +369,8 @@ closest to the pair's own, dropping the pair when none is within 15 degrees.
 **Threads.** Chunks are immutable and the `Sampler` is a stack local, so the narrow phase and the island solve read
 safely. The generator reads collider and transform caches that rebuild lazily, so the serial broad-phase
 `getBoundingBox()` warms them first, and while a terrain is among the edges the same loop calls
-`collisions::warmContactCaches` on every dynamic collider. Terrain pairs run in their own parallel loop. There is no
+`collisions::warmContactCaches` on each body whose bounds overlap a terrain's. Terrain pairs run in their own
+parallel loop. There is no
 profile scope for terrain, since its work runs inside the narrow-phase and island regions where scopes are not
 allowed.
 
@@ -360,7 +382,11 @@ bounds touch is absent or air.
   from distance and gradient, refined once at the estimate. The shape's distance from the ground is the larger of the
   tangent-plane distance (exact on a concave wall) and the field distance minus the radius (exact on a ridge or dome).
   A sphere also probes from beside its center, because one sample blends the two walls of a gully into one normal. A
-  probe on the same wall (within 15 degrees) as one already kept is dropped. Candidates within `contactMargin` (0.1),
+  probe on the same wall (within 15 degrees) as one already kept is dropped. When the center's gradient is shorter
+  than
+  `reliableGradientLength` (0.9 per voxel) and the probes found two facing walls, the blended center candidate is
+  dropped in favor of those walls. A sphere reports its deepest point and a capsule up to two spread apart.
+  Candidates within `contactMargin` (0.1),
   widened by the part of the sweep that closes on the ground, are clustered by normal (15 degrees, at most
   `maxTerrainManifolds` = 4), deepest first. Each cluster becomes one contact with points on the surface.
 - **Box and convex hull** take the polytope path (`TerrainPolytopeContact.cpp`). Query points have radius zero: every
@@ -382,22 +408,29 @@ Depths and `advance` follow `findRoundApproach`: `overlap()` is the deepest poin
 saturated air and end inside the ground with no contact. `reachAlongSweep` sphere-traces first (a sphere or capsule
 traces each core point, a box, hull or cylinder its bounding sphere). Each step is the clearance less half the contact
 margin, at least a tenth of a voxel, capped at 256 steps. The contacts are then made as if the collider stood at that
-fraction of the sweep, and `shiftTracedContact` re-expresses them where it really is: `depth()` is unchanged, `advance`
+fraction of the sweep, and `shiftTracedContact` re-expresses them where it really is: `depth()` is unchanged,
+`advance`
 grows, and the points move back by the distance travelled, so the solver lets the body travel exactly to the surface.
 A cluster is trimmed to members within half a voxel of its nearest. A box or hull whose bounding sphere is wider than
 half the band traces each vertex as a point. A cylinder too wide for its bounding sphere traces eight samples round
-each rim, so it can stop slightly late.
+each rim, so it can stop slightly late. A sweep of a voxel or less is not traced, and a trace that reaches nothing
+leaves the query as it was.
 
 **Deep penetration.** A query point whose raw distance is at or below -3.9 voxels (`deepVoxels`) reads saturated
-inside the ground with no gradient. `findDeepSurface` steps it back a voxel at a time (at most 64) against the sweep, or
-up in terrain space when there is none, until the field leaves saturation. A step that jumps from saturated inside to a
+inside the ground with no gradient. `findDeepSurface` steps it back a voxel at a time (at most 64) against the
+sweep, or
+up in terrain space when there is none, until the field leaves saturation. A step that jumps from saturated inside
+to a
 reading at or above zero (an absent chunk reads +4) bisects between the two for the zero crossing, so where steps land
 on the lattice does not change the answer. The contact is measured from the original point, so a deep point in a
 column reaching the volume's edge takes the edge as the way out. `liftOutOfStatic` then lifts the body and its
-re-measure finds the contact again.
+re-measure finds the contact again. Sphere, capsule, box and hull points all take the deep step and
+`intersectsTerrain` sees it. The normal is the field gradient at the crossing, or the step direction when the gradient
+is unusable.
 
 **Scene queries** (`SceneQueries`, [physics.md](physics.md)). While collision is enabled, `raycast` casts in the
-terrain's local space with `terrain::raycast`, and `overlapSphere` reads `Sampler::metricDistance` at the center. For a
+terrain's local space with `terrain::raycast`, and `overlapSphere` reads `Sampler::metricDistance` at the center.
+For a
 sphere whose radius exceeds 0.75 of the band and whose center reads the band, six axis rays as long as the radius also
 count as an overlap. That fallback is axis-only and can miss ground off those axes. Layer masks and `ignoreObject`
 apply as for any collider.
@@ -407,7 +440,8 @@ apply as for any collider.
 - A shape's radius must stay below the band (about 3.5 voxels). A larger sphere or capsule reads a saturated center
   with no gradient and loses its contact. A box or hull whose bounding sphere exceeds the band is treated as touching
   from the start by the sweep trace.
-- At a crest on a lattice cell corner the sampled surface is a tent about 0.66 degrees off flat at voxel 2.5, so a stack
+- At a crest on a lattice cell corner the sampled surface is a tent about 0.66 degrees off flat at voxel 2.5, so a
+  stack
   on a lattice-aligned dome crest creeps. The same stack at a mid-cell crest holds.
 - Awake five-box stacks off the lattice and on flanks creep a few hundredths of a unit over 60 s. They rest once they
   sleep.
@@ -415,7 +449,8 @@ apply as for any collider.
 
 **Quality gate.** `TerrainRestingTest.cpp` and `TerrainGateTest.cpp` run scenes at the server tick on a 2.5-unit voxel
 (boxes, hulls, capsules and spheres on a 20 degree slope, stacks and wide boxes on rolling terrain, ridges and
-gullies on and off the lattice, a brush dig under a resting box, a hull in a dimple, and the collision cost of 200
+gullies on and off the lattice, a brush dig and a brush fill under a resting box, a hull in a dimple, and the
+collision cost of 200
 resting boxes against a box floor, which runs only in Release). `TerrainContactTest.cpp` covers contact shapes.
 The one `DISABLED_` scene is the lattice-aligned dome crest stack.
 
@@ -431,7 +466,8 @@ Meshing, shading, shadows and the pick pass are the engine's. `ECS3DRender` owns
   lock, so no fill sees an edit before its `invalidate`. No worker holds the volume itself. Changed chunks are
   reported once per frame per terrain.
 - **Bounds** are the occupied chunks plus an air sample, rounded to `surfaceBoundsStep` (64 samples). A terrain that
-  outgrows them gets a larger surface built behind the drawn one, promoted as soon as its pending fraction is no higher
+  outgrows them gets a larger surface built behind the drawn one, promoted as soon as its pending fraction is no
+  higher
   than the drawn surface's (`TerrainSurfacePlan.h`). A terrain past `maxSurfaceChunks` (32768) is logged once and not
   drawn or grown. Surfaces are released through the engine's deferred release on a new voxel size, a project reset or
   when no object draws the terrain. The model matrix carries no scale.
@@ -440,10 +476,12 @@ Meshing, shading, shadows and the pick pass are the engine's. `ECS3DRender` owns
   nil specular is white, and a texture that does not resolve draws `missing_texture.png`, logged once per asset. An
   empty palette draws the engine's default flat colors (`vke::s_defaultVolumeColors`). The palette goes to
   `VolumeSurface::setPalette` on the drawn and the growing surface only when it differs from what that surface was
-  last given. A palette that used a placeholder is resolved again, so a texture that arrives later re-applies. Textures
+  last given. A palette that used a placeholder is resolved again, so a texture that arrives later re-applies.
+  Textures
   repeat `terrainTextureRepeatsPerUnit` (0.1) times per world unit.
 - **Picking and shadows.** A terrain is pickable (`RenderSystem::requestPick` answers with its object uuid) and
-  outlined when selected. Several objects can draw one surface, so they vote and the submission waits for all votes: the
+  outlined when selected. Several objects can draw one surface, so they vote and the submission waits for all votes:
+  the
   surface casts shadows when any voter has `castShadows` on (`TerrainShadowVotes.h`).
 - **Open sides.** `openSides` leaves the surface open on the chosen sides of the occupied box (`TerrainSide`:
   -X, +X, -Z, +Z). It meshes the box inset by one sample on each open side (`openSurfaceBounds`), and the outermost
@@ -451,7 +489,9 @@ Meshing, shading, shadows and the pick pass are the engine's. `ECS3DRender` owns
   that column shade their seams alike. Sides are voted before any surface is fetched and each holds only when every
   object drawing the terrain asks for it (`TerrainSideVotes.h`). A change starts the surface over. The built-in
   Terrain Basin tiles open only the sides facing a neighbor.
-- **Readout.** The inspector's `Surface` row (none, ready, percent pending, growing, too large) comes from
+- **Readout.** The inspector shows a read-only `Chunks` row (chunks held against the count the snapshot announced)
+  and a
+  `Surface` row (none, ready, percent pending, growing, too large) comes from
   `GpuAssetCache::terrainSurfaceStatus`, formatted by `TerrainReadout.h`.
 
 ## Editor
@@ -466,16 +506,20 @@ The Assets panel's Create items include "New Terrain", a modal of its own. The f
 shape and a voxel size in meters. Flat also takes a footprint in meters. A heightmap adds an image picker and a height
 scale, and its footprint is the image size times the voxel size. Sizes convert at `worldUnitsPerMeter`.
 
-[TerrainCreateFlow.h](../../source/libs/editor/TerrainCreateFlow.h) holds the request, validation, heightmap decode and
-generated volume. Validation checks a free display name, finite positive numbers, a voxel size in the valid range and a
+[TerrainCreateFlow.h](../../source/libs/editor/TerrainCreateFlow.h) holds the request, validation, heightmap decode
+and
+generated volume. Validation checks a free display name, finite positive numbers, a voxel size in the valid range
+and a
 chunk estimate within `maxCreateChunks` (4096) before anything is allocated. The cap sits well under the server's
 `maxEditChunks` and `maxAddedTerrainChunks`, which stay. A heightmap decodes through `stbi_load_16` as one channel
 (8-bit values scaled by 257). The volume is `fillFlat` over a few voxels of solid or `fillFromHeightmap`, with one
-palette entry, "Ground", a flat gray (0.6) without textures. On an untitled template the item calls
+palette entry, "Ground", without textures, whose flat color is the renderer's first default volume color
+(`vke::s_defaultVolumeColors[0]`). On an untitled template the item calls
 `SaveUI::blockAssetWrites` instead, since the terrain would have no folder.
 
 `EditorApp::onCreateTerrain` sends the `addAsset` (so the editor's own store gets the empty volume), restores the
-generated chunks into the store and queues them on the upload. It records the asset for undo once the chunks are in the
+generated chunks into the store and queues them on the upload. It records the asset for undo once the chunks are in
+the
 store, then sends a placement batch (a root object with a Terrain component) as the next undo entry. The object is
 selected once the server's rebroadcast brings it in, waiting up to 10 s. A queued upload whose terrain a snapshot no
 longer holds is dropped with a warning (`forgetUnknownTerrains`), except for a terrain created within a few seconds
@@ -496,27 +540,34 @@ shown for a prefab body) or with the `terrainMode` keybind.
 - **Preferences** are user settings, not project data (`EditorTerrainSettings` in `ECS3DSettings`, keys
   `editor.terrain.<tool>.radius|strength|falloff` and `editor.terrain.tool`). Defaults: radius 10, strength 0.5
   (Subtract 0.1), falloff 0.5. The tool keybinds (`terrainAdd` through `terrainPaint`) only switch the tool, and
-  `terrainRadiusUp`/`terrainRadiusDown` scale the radius by 1.25 or 0.8. A radius above `maxBrushRadiusVoxels` voxels is
+  `terrainRadiusUp`/`terrainRadiusDown` scale the radius by 1.25 or 0.8. A radius above `maxBrushRadiusVoxels`
+  voxels is
   clamped when a stroke begins and when the ring is drawn.
 - **The cursor** (`TerrainCursor.h`, from the scene overlay callback inside a `Terrain mode` profiler scope): the
   pointer ray moves into the terrain's local frame (position and orientation, no scale), `terrain::raycast` finds the
   hit, and `brushRing` draws 48 points in the plane perpendicular to the hit normal. No hit draws nothing and begins
-  nothing. Looking through a scene camera hides the cursor and blocks strokes while the mode stays on. While the mode is
-  on the editor owns the left button over the scene: the transform gizmo draws nothing and picking refuses every click.
+  nothing. Looking through a scene camera hides the cursor and blocks strokes while the mode stays on. While the
+  mode is
+  on the editor owns the left button over the scene: the transform gizmo draws nothing and picking refuses every
+  click.
   The right-drag camera fly is untouched.
 - **The stroke session** (`TerrainBrushSession`, `TerrainStroke.h`): a stroke begins on a fresh press over the scene
   that has a hit, and reads the brush template once at that press. While held, each frame performs the applications
-  `TerrainStroke` spaces a quarter radius apart: `applyBrush`, record, `terrain::commit` on the editor's own volume (the
+  `TerrainStroke` spaces a quarter radius apart: `applyBrush`, record, `terrain::commit` on the editor's own volume
+  (the
   prediction) and a `terrainEdit` brush. A frame with no usable hit calls `breakPath`, so the next hit starts a new
   segment. Release, leaving the mode, a lost connection or a replaced volume ends the stroke with the redistance and
-  chunk request described under Replication. A stroke with no editing is dropped and sends nothing. `strokeRedistances`
+  chunk request described under Replication. A stroke with no editing is dropped and sends nothing.
+  `strokeRedistances`
   makes a Paint release send no redistance, and `strokeAim` keeps its cursor on the starting surface.
 - The unsaved flag is held (`SaveUI::beginUncommittedEdit`) from the press until the stroke ends.
 
 ### Materials and the palette inspector
 
-The Terrain section draws a Materials block (`TerrainPaletteEditor.h`): a bordered list of one line per entry, scrolling
-beyond `maxVisibleRows` (8), with Add material (disabled at `maxPaletteSize`), and for the selected entry a name field,
+The Terrain section draws a Materials block (`TerrainPaletteEditor.h`): a bordered list of one line per entry,
+scrolling
+beyond `maxVisibleRows` (8), with Add material (disabled at `maxPaletteSize`), and for the selected entry a name
+field,
 a Color or Texture choice, a specular slot, Move up, Move down and Remove. The selected entry is `activeMaterial`, so
 clicking a line also picks the paint material. A material is a flat Color while its albedo is nil (derived, not
 stored). A new entry is "Material N" and takes `vke::s_defaultVolumeColors` by index.
@@ -525,7 +576,8 @@ stored). A new entry is "Material N" and takes `vke::s_defaultVolumeColors` by i
   during Play would outlive Stop on the server while the play history is discarded. Intents that refuse raise a
   `MaterialNote` beside Remove.
 - **Add and plain edits** send a palette `addAsset` through `applyTerrainPalette`, built from the pre-edit store with
-  `commandForTerrainPalette`, applied locally through `applyAddAssetWithTerrain`, then recorded for undo. Only one edit
+  `commandForTerrainPalette`, applied locally through `applyAddAssetWithTerrain`, then recorded for undo. Only one
+  edit
   applies per frame, and every intent is built from the palette the store holds when it runs. A name or dragged color
   is a pending field that commits one edit when it settles.
 - **Remove and Move** keep painted ground looking the same: `remove` and `move` return the remap table beside the
@@ -547,7 +599,8 @@ The generic model is in [undo-redo.md](undo-redo.md). Terrain adds four entry sh
 each chunk the stroke changed, the chunk from before and after (pointers, null is air). `commandForTerrainStroke`
 ([RecordTerrainEdits.h](../../source/libs/data/edits/RecordTerrainEdits.h)) drops chunks whose hash did not change and
 records nothing for a stroke that changed nothing. Undo and redo require the live chunk to hash as the recorded after
-(undo) or before (redo) chunk, else `targetChanged`. The payload (`PayloadForm::terrainChunks`,
+(undo) or before (redo) chunk, else `targetChanged`. Null and air compare as the same chunk. The payload
+(`PayloadForm::terrainChunks`,
 `HistoryOutcome::terrainPayload`) is a `TerrainSetChunks` that the editor sends with `packSetChunksEdits` and applies
 to its own volume with `predictSetChunks`, before the next undo or redo validates. The factory throws
 `std::invalid_argument` for an empty list, a repeated coordinate or one beyond `maxChunkCoord`. `recordBatch` refuses
@@ -555,14 +608,17 @@ a `terrainStroke`.
 
 **History budget.** A stroke pins every chunk it touched, so depth alone does not bound memory.
 `EditCommand::pinnedBytes()` sums `byteSize()` of those chunks (no deduplication), and `EditHistory` keeps the total
-over both stacks. When recording leaves it over `maxPinnedBytes` (512 MiB), the oldest undo entries are trimmed until it
+over both stacks. When recording leaves it over `maxPinnedBytes` (512 MiB), the oldest undo entries are trimmed
+until it
 fits. The entry just recorded is never trimmed.
 
-**In the editor.** `TerrainBrushSession::finish` adds every chunk the release redistance changed that no brush touched.
+**In the editor.** `TerrainBrushSession::finish` adds every chunk the release redistance changed that no brush
+touched.
 `EditorApp::finishTerrainStroke` records the command on the play history, so a stroke drawn while playing lands on the
 history that Stop discards. Every end of a stroke goes through it (release, leaving the mode, a replaced volume, lost
 editing, a lost connection, a throwing send). `TerrainUndoState` (headless) refuses every undo and redo while a stroke
-is active ("finish the terrain stroke first"). While the released stroke's final state has not arrived, it refuses only
+is active ("finish the terrain stroke first"). While the released stroke's final state has not arrived, it refuses
+only
 a request whose top entry is a `terrainStroke` of the brush session's terrain. The terrain a request changed is bound
 to the in-flight gate, and the server's matching hash-only echo releases it (`noteTerrainChunks`).
 
@@ -579,7 +635,9 @@ later painted with the replacement material. `TerrainRemapUndoTest.cpp` walks bo
 
 **Asset entries.** A volume lives outside the asset registry, so `addAsset` and `removeAsset` commands hold a
 `TerrainRestore` ([TerrainRestore.h](../../source/libs/data/edits/TerrainRestore.h)): the description, a chunk-map
-snapshot (shared, nothing copied) and the display name. Recording reads the store when the op is sent:
+snapshot (shared, nothing copied) and the display name. `makeTerrainRestore` sets the description's chunk count to the
+chunks held, since a count left from before a sculpt would hold Play on chunks that never arrive. Recording reads
+the store when the op is sent:
 
 - `commandForRemoveAsset` records a terrain only when the store holds its description and a volume that
   `holdsWholeTerrain`. Otherwise the delete is not recorded (logged at info, the project still turns dirty).
@@ -588,7 +646,9 @@ snapshot (shared, nothing copied) and the display name. Recording reads the stor
 - Undo of a delete and redo of a create call `restoreTerrainAndSend`: the restore is applied to the editor's registry
   and store through `applyTerrainRestore` (the same `applyAddAssetWithTerrain` a create uses), the `addAsset` is sent,
   and the chunks are queued on the upload. The server expects them, so Play waits for the re-upload. Any throw rolls
-  registry, store and queue back, clears the history and, after a send, also sends the `removeAsset`.
+  registry, store and queue back, clears the history and, after a send, also sends the `removeAsset`. Undo of a create
+  and redo of a delete send the `removeAsset` and set `HistoryOutcome::terrainRemoved`, which drops the pending
+  upload.
 - Undo of a create validates the store (`targetChanged` when it already holds the uuid), not the volume, since later
   strokes sit above it and undo first.
 
