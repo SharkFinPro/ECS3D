@@ -286,6 +286,43 @@ TEST(ConvexMeshNarrowPhase, ACapsuleLyingOnAHullFaceGetsATwoPointManifoldOnTheFa
   EXPECT_FALSE(collisions::findContact(*hull, *capsule).has_value());
 }
 
+TEST(ConvexMeshNarrowPhase, ACapsuleLyingAlongAHullEdgeGetsATwoPointManifoldAlongTheOverlap)
+{
+  // The cube turned 45 degrees about z has its top edge along z at x = 0, y = sqrt(2), spanning z in [-1, 1]. A capsule
+  // of radius 0.5 and height 2 lies along z on it, 0.05 deep, so its core spans z in [-0.5, 0.5].
+  const auto scene = fixtures::makeScene();
+  const auto hull = hullAt(scene, { 0, 0, 0 }, { 1, 1, 1 }, { 0, 0, 45 });
+  const float edgeHeight = std::sqrt(2.0f);
+
+  const auto capsuleObject = addObject(scene, "Capsule", { 0, edgeHeight + 0.45f, 0 });
+  transformOf(capsuleObject)->setRotation({ 90, 0, 0 });
+  const auto capsule = fixtures::addCapsuleCollider(capsuleObject, 0.5f, 2.0f);
+
+  constexpr float converged = 2e-2f;
+
+  for (const bool hullFirst : { true, false })
+  {
+    SCOPED_TRACE(::testing::Message() << "hull first " << hullFirst);
+
+    const auto contact = hullFirst ? collisions::findContact(*hull, *capsule)
+                                   : collisions::findContact(*capsule, *hull);
+    ASSERT_TRUE(contact.has_value());
+
+    ASSERT_EQ(contact->pointCount, 2);
+    const auto points = contact->contactPoints();
+    EXPECT_NEAR(std::fabs(points[0].z), 0.5f, converged);
+    EXPECT_NEAR(std::fabs(points[1].z), 0.5f, converged);
+    EXPECT_NEAR(points[0].z, -points[1].z, converged);
+    for (const auto& point : points)
+    {
+      EXPECT_NEAR(point.x, 0.0f, converged);
+    }
+  }
+
+  moveTo(*capsule, { 0, 4.0f, 0 });
+  EXPECT_FALSE(collisions::findContact(*hull, *capsule).has_value());
+}
+
 TEST(ConvexMeshNarrowPhase, AScaledHullTakesItsSizeFromTheTransformLikeABox)
 {
   // Spans x -3..3 once scaled, so a unit box centered at 3.5 overlaps it by 0.5 - only true if the scale

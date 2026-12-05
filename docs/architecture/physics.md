@@ -268,9 +268,9 @@ not clamped. Points farther from either solid than the overlap plus 0.02 times t
 clip can return points of a wider feature that touch neither; if none remain, the deepest touching-feature point stands
 alone. Near-duplicates are dropped and at most four points are kept, spread apart. The result can depend on the pair
 order. Two parallel lying round features (parallel cylinders, a capsule beside a cylinder) touch at
-a single point, since two lines have no area to clip. A cylinder is not a round shape for the analytic path, so every
-pair holding one goes through GJK/EPA. Against terrain a cylinder takes the terrain polytope path with its own query
-points (see Terrain).
+both ends of the stretch they share, since two lines have no area to clip. A cylinder is not a round shape for the
+analytic path, so every pair holding one goes through GJK/EPA. Against terrain a cylinder takes the terrain polytope
+path with its own query points (see Terrain).
 
 EPA grows its polytope in double precision, winding each new face from the horizon edge it replaces. The closest
 face's distance bounds the depth from below, and the support along its normal from above, since moving by that
@@ -305,7 +305,8 @@ and flat caps for raycasts, the closest point on the solid for sphere overlaps. 
 plain vertex spans. Each shape's touching feature is the vertices within a tolerance of the extreme one along
 the contact normal. The side with more points is the reference polygon; the other side is ordered into a
 polygon, clipped to the reference's edge planes (Sutherland-Hodgman) and projected onto its plane. Features
-with no area reduce to one point midway between their closest points.
+with no area reduce to one point midway between their closest points, except two lines within about a degree of
+parallel that overlap along their length, which give the two ends of the overlap, laid on the reference line's plane.
 A pair holding a convex mesh collider and a box or another hull takes its manifold from
 `referenceFaceManifold` (`FaceManifold.h`), built the way the box pair is. Each shape offers its face normals
 (`hullFaceNormals` for a hull, skipping slivers). The side whose face is more nearly parallel to the contact
@@ -319,7 +320,8 @@ polygon can have more than four corners, and then the deepest is kept with the t
 pair goes through the same function. So a box-shaped hull makes the same `Contact` a box does. A side with no faces
 falls back to the clipping above.
 A pair holding a capsule and a hull takes its manifold from that clipping in `Polytope`, at most
-`Contact::points` wide, with the capsule's cap points or the cylinder's feature points as its feature.
+`Contact::points` wide, with the capsule's cap points or the cylinder's feature points as its feature. So a capsule or
+cylinder lying along a hull edge gets the two-point overlap too.
 
 ## Inertia
 
