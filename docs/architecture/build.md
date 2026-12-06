@@ -45,8 +45,8 @@ because `CMAKE_HOST_SYSTEM_PROCESSOR` is empty before `project()`. `VCPKG_TARGET
 `VCPKG_DEFAULT_TRIPLET` win. VulkanEngine builds its dependencies as shared libraries and the apps call glfw directly,
 so there must be exactly one shared glfw. That is why Linux and macOS use dynamic triplets: vcpkg's defaults there are
 static, and so are those of a toolchain you pass yourself. On Windows vcpkg copies the DLLs next to each executable.
-Elsewhere the root sets `CMAKE_INSTALL_RPATH_USE_LINK_PATH` under vcpkg, so the executables in `bin/` find libraries in
-`vcpkg_installed`. `cmake/vcpkg-triplets/` holds release-only overlay triplets that CI uses (see below); pass
+Elsewhere the root appends `vcpkg_installed/<triplet>/lib` to the build and install RPATH under vcpkg, after `$ORIGIN`,
+so the executables in `bin/` find the libraries there and a library copied next to them wins. `cmake/vcpkg-triplets/` holds release-only overlay triplets that CI uses (see below); pass
 `-DVCPKG_OVERLAY_TRIPLETS=<repo>/cmake/vcpkg-triplets` and `-DVCPKG_TARGET_TRIPLET=<name>-release` to use one locally.
 
 **How a package is chosen.** Under vcpkg's toolchain each `FetchContent_Declare` carries `FIND_PACKAGE_ARGS`, so

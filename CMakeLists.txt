@@ -52,9 +52,11 @@ if (CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
     list(APPEND CMAKE_BUILD_RPATH "$ORIGIN")
   endif()
 
-  # Shared vcpkg libraries live in vcpkg_installed, outside bin, so their directories must stay on the RPATH.
-  if (VCPKG_TOOLCHAIN)
-    set(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
+  # Shared vcpkg libraries live in vcpkg_installed, outside bin, so the executables also search its lib directory.
+  # $ORIGIN stays first, so libraries copied next to them win.
+  if (UNIX AND VCPKG_TOOLCHAIN)
+    list(APPEND CMAKE_BUILD_RPATH "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/lib")
+    list(APPEND CMAKE_INSTALL_RPATH "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/lib")
   endif()
 
   # compile_commands.json, which is what gives clangd and the IDEs navigation across the whole tree, and

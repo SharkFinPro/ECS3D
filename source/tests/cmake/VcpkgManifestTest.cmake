@@ -2,6 +2,9 @@
 # dependency versions either way. Run as: cmake -D MANIFEST=... -D LIBS_CMAKE=... -D TESTS_CMAKE=...
 # -D RENDERER_EXTERNAL_CMAKE=... -P VcpkgManifestTest.cmake
 
+# cmake -P starts with no policies set, and older CMake versions then reject if(... IN_LIST ...).
+cmake_minimum_required(VERSION 3.29)
+
 foreach (_required MANIFEST LIBS_CMAKE TESTS_CMAKE RENDERER_EXTERNAL_CMAKE)
   if (NOT EXISTS "${${_required}}")
     message(FATAL_ERROR "${_required} does not name an existing file: '${${_required}}'")
