@@ -31,6 +31,7 @@
 #include <VulkanEngine/components/window/Window.h>
 #include <VulkanEngine/components/imGui/ImGuiInstance.h>
 #include <VulkanEngine/components/renderingManager/RenderingManager.h>
+#include <VulkanEngine/components/renderingManager/View.h>
 #include <VulkanEngine/components/window/PresentMode.h>
 #include <ProfilerCharts.h>
 #include <ClientDisplaySettings.h>
@@ -85,6 +86,7 @@ ClientApp::ClientApp(ConnectOptions options)
   }
   m_renderSystem = std::make_shared<RenderSystem>();
   m_renderSystem->setTerrainStore(m_terrainStore);
+  m_renderSystem->setView(m_sceneView);
 
   m_netClient = std::make_shared<net::NetClient>(std::make_shared<net::ManagedClientTransport>(m_host));
 
@@ -211,7 +213,7 @@ void ClientApp::sendInput()
     }
   }
 
-  const auto rect = m_renderer->getRenderingManager()->getSceneViewRect();
+  const auto rect = m_sceneView->getRect();
   const auto& mousePos = ImGui::GetIO().MousePos;
   input::setView(snapshot, mousePos.x, mousePos.y, { rect.x, rect.y, rect.width, rect.height },
                  snapshot.focused ? viewCamera : std::nullopt);
@@ -496,6 +498,11 @@ void ClientApp::createRenderer()
   };
 
   m_renderer = std::make_shared<vke::VulkanEngine>(engineConfig);
+  m_sceneView = m_renderer->getRenderingManager()->createView({
+    .name = "Scene View",
+    .presentation = vke::ViewPresentation::mainWindow,
+    .camera = m_renderer->getCamera()
+  });
 
   logFramePacing(vsync);
 

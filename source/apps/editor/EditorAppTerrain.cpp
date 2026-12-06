@@ -25,6 +25,7 @@
 #include <TerrainCursor.h>
 #include <VulkanEngine/VulkanEngine.h>
 #include <VulkanEngine/components/renderingManager/RenderingManager.h>
+#include <VulkanEngine/components/renderingManager/View.h>
 #include <VulkanEngine/components/renderingManager/renderer3D/Renderer3D.h>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
@@ -514,7 +515,7 @@ void EditorApp::updateTerrainMode(const gizmo::View& view, const bool sceneHover
   }
 
   const TerrainPointer pointer = makeTerrainPointer(pressed, wasPressed, sceneHovered, m_viewCameraObject.has_value(),
-                                                    rendering->isSceneRightDragged(), hit.has_value());
+                                                    m_sceneView->isRightDragged(), hit.has_value());
   driveTerrainBrush(target.component->getTerrainUUID(), target.volume, pointer, hit);
 
   if (!hit || pointer.flying)

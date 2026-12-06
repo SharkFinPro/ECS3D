@@ -4,7 +4,7 @@ The root `AGENTS.md` summarizes this topic and links here. Read this file before
 and update it in the same change when that behavior moves.
 
 The selected object's translate/rotate/scale gizmo is drawn through the VulkanEngine
-scene overlay hook (`RenderingManager::setSceneOverlay`, one callback per frame into the scene window's own
+scene overlay hook (`View::setOverlay` on the editor's scene view, one callback per frame into the scene window's own
 `ImDrawList`) rather than a separate render pass; `RenderSystem::viewParams` gives the overlay the view
 matrix and projection whichever camera (free-fly or a component `Camera`) is currently live. `ViewportGizmo`
 builds a `gizmo::Input` from the target's `Transform` each frame, runs the headless `gizmo::` core (hit-
