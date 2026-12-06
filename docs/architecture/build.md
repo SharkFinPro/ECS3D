@@ -70,8 +70,8 @@ transitive override with no tag to compare.
 needs a name mapping in that script. Bumping the baseline can change what a package's other dependencies resolve to,
 so rebuild afterwards.
 
-**CI.** The Debug and Release rows clone vcpkg at the manifest's baseline (a blobless clone, because a shallow one
-lacks the git trees the overrides need), bootstrap it, and cache its binary packages with `actions/cache`. The
+**CI.** The Debug and Release rows clone vcpkg at the manifest's baseline (a full clone: a shallow one lacks the
+history the overrides need, and a blobless one fetches it lazily during configure), bootstrap it, and cache its binary packages with `actions/cache`. The
 Sanitize and Coverage rows pass `-DECS3D_USE_VCPKG=OFF`, so their dependencies build with the same instrumentation and
 CI keeps exercising the FetchContent path.
 

@@ -160,8 +160,9 @@ jobs:
       - name: Set up vcpkg
         # The Debug and Release rows resolve dependencies through vcpkg, as a developer with VCPKG_ROOT set does.
         # Sanitize and Coverage stay on FetchContent (see Configure), where the dependencies build with the same
-        # instrumentation, and so does the fallback path keep being exercised. The clone is blobless rather than
-        # shallow because the manifest's overrides need the git trees of older port versions.
+        # instrumentation, and so does the fallback path keep being exercised. The clone is full: a shallow one
+        # lacks the history the manifest's overrides need, and a blobless one fetches it lazily during configure,
+        # which failed to resolve github.com on the Windows runner.
         if: ${{ matrix.build_type == 'Debug' || matrix.build_type == 'Release' }}
         shell: bash
         run: |
@@ -172,7 +173,7 @@ jobs:
             cache=$(cygpath -m "$cache")
           fi
           baseline=$(sed -n 's/.*"builtin-baseline": *"\([0-9a-f]*\)".*/\1/p' vcpkg.json)
-          git clone --filter=blob:none https://github.com/microsoft/vcpkg "$root"
+          git clone https://github.com/microsoft/vcpkg "$root"
           git -C "$root" checkout "$baseline"
           if [ "$RUNNER_OS" = "Windows" ]; then
             cmd //c "$(cygpath -w "$root")\\bootstrap-vcpkg.bat" -disableMetrics
