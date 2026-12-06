@@ -96,9 +96,10 @@ parser is proven by the ordinary builds too.
 `ECS3DCompileCommandsExported` checks that `compile_commands.json` exists in the build directory. It registers only
 when the export is enabled and the generator is Ninja or Unix Makefiles.
 
-`ECS3DVcpkgManifest` runs `cmake/VcpkgManifestTest.cmake`, which fails when a version in `vcpkg.json` differs from the
-FetchContent tag of the same package, or when a manifest dependency has no override. See
-[build.md](build.md#dependencies-and-vcpkg).
+`ECS3DVcpkgManifest` runs `source/tests/cmake/VcpkgManifestTest.cmake`, which fails when a version in `vcpkg.json`
+differs from the FetchContent tag of the same package, or when a manifest dependency has no override. It also compares
+`vcpkg.json` with VulkanEngine's own manifest (dependencies, platforms, features, baseline and override versions), so a
+change to the renderer's manifest fails it until `vcpkg.json` follows. See [build.md](build.md#dependencies-and-vcpkg).
 
 ## Managed suite
 

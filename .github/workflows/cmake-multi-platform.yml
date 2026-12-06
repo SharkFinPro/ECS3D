@@ -174,6 +174,7 @@ jobs:
             "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
           fi
           mkdir -p "$RUNNER_TEMP/vcpkg-binary-cache"
+          # ECS3D_VCPKG_REQUIRED makes a failed vcpkg install fail the row rather than quietly build from source.
           # The overlay triplets build release libraries only, which halves the build time and the cache. Windows
           # Debug rows keep the full triplet: its debug runtime must match the debug libraries. On Linux and macOS
           # the release shared libraries serve a Debug build as well, so one cache covers both.
@@ -183,7 +184,7 @@ jobs:
             Linux-*) triplet=x64-linux-dynamic-release ;;
             macOS-*) triplet=arm64-osx-dynamic-release ;;
           esac
-          echo "ECS3D_VCPKG_ARGS=-DVCPKG_TARGET_TRIPLET=$triplet -DVCPKG_OVERLAY_TRIPLETS=${{ github.workspace }}/cmake/vcpkg-triplets" >> "$GITHUB_ENV"
+          echo "ECS3D_VCPKG_ARGS=-DECS3D_VCPKG_REQUIRED=ON -DVCPKG_TARGET_TRIPLET=$triplet -DVCPKG_OVERLAY_TRIPLETS=${{ github.workspace }}/cmake/vcpkg-triplets" >> "$GITHUB_ENV"
           echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
           echo "VCPKG_DEFAULT_BINARY_CACHE=$RUNNER_TEMP/vcpkg-binary-cache" >> "$GITHUB_ENV"
           echo "VCPKG_BINARY_SOURCES=clear;files,$RUNNER_TEMP/vcpkg-binary-cache,readwrite" >> "$GITHUB_ENV"

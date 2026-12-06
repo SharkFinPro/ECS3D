@@ -1,11 +1,11 @@
 # Checks that the versions vcpkg.json pins match the tags FetchContent fetches, so a build resolves the same
 # dependency versions either way. Run as: cmake -D MANIFEST=... -D LIBS_CMAKE=... -D TESTS_CMAKE=...
-# -D RENDERER_EXTERNAL_CMAKE=... -P VcpkgManifestTest.cmake
+# -D RENDERER_EXTERNAL_CMAKE=... -D RENDERER_MANIFEST=... -P VcpkgManifestTest.cmake
 
 # cmake -P starts with no policies set, and older CMake versions then reject if(... IN_LIST ...).
 cmake_minimum_required(VERSION 3.29)
 
-foreach (_required MANIFEST LIBS_CMAKE TESTS_CMAKE RENDERER_EXTERNAL_CMAKE)
+foreach (_required MANIFEST LIBS_CMAKE TESTS_CMAKE RENDERER_EXTERNAL_CMAKE RENDERER_MANIFEST)
   if (NOT EXISTS "${${_required}}")
     message(FATAL_ERROR "${_required} does not name an existing file: '${${_required}}'")
   endif()
@@ -198,8 +198,120 @@ foreach (dependencyName IN LISTS dependencyNames)
   endif()
 endforeach()
 
-if (_failures)
-  message(FATAL_ERROR "vcpkg.json and the FetchContent tags disagree:${_failures}")
+# vcpkg reads only the top-level manifest, so this one must carry everything VulkanEngine's own manifest asks for, at
+# the same baseline, platforms, features, versions and port revisions. Reads <prefix>_baseline, <prefix>_deps,
+# <prefix>_platform_<port>, <prefix>_defaultFeatures_<port>, <prefix>_features_<port> (sorted names),
+# <prefix>_overrides, <prefix>_version_<port> and <prefix>_port_<port>.
+function(read_manifest file prefix)
+  file(READ "${file}" json)
+  string(JSON baseline ERROR_VARIABLE error GET "${json}" builtin-baseline)
+  if (error)
+    set(baseline "")
+  endif()
+  set(${prefix}_baseline "${baseline}" PARENT_SCOPE)
+
+  set(deps "")
+  string(JSON count LENGTH "${json}" dependencies)
+  if (count GREATER 0)
+    math(EXPR last "${count} - 1")
+    foreach (i RANGE ${last})
+      string(JSON type TYPE "${json}" dependencies ${i})
+      set(platform "")
+      set(defaultFeatures ON)
+      set(featureNames "")
+      if (type STREQUAL "STRING")
+        string(JSON port GET "${json}" dependencies ${i})
+      else()
+        string(JSON port GET "${json}" dependencies ${i} name)
+        string(JSON platform ERROR_VARIABLE error GET "${json}" dependencies ${i} platform)
+        if (error)
+          set(platform "")
+        endif()
+        string(JSON defaultFeatures ERROR_VARIABLE error GET "${json}" dependencies ${i} default-features)
+        if (error)
+          set(defaultFeatures ON)
+        endif()
+        string(JSON featureCount ERROR_VARIABLE error LENGTH "${json}" dependencies ${i} features)
+        if (NOT error AND featureCount GREATER 0)
+          math(EXPR lastFeature "${featureCount} - 1")
+          foreach (j RANGE ${lastFeature})
+            string(JSON featureType TYPE "${json}" dependencies ${i} features ${j})
+            if (featureType STREQUAL "STRING")
+              string(JSON featureName GET "${json}" dependencies ${i} features ${j})
+            else()
+              string(JSON featureName GET "${json}" dependencies ${i} features ${j} name)
+            endif()
+            list(APPEND featureNames "${featureName}")
+          endforeach()
+          list(SORT featureNames)
+        endif()
+      endif()
+      list(APPEND deps "${port}")
+      set(${prefix}_platform_${port} "${platform}" PARENT_SCOPE)
+      set(${prefix}_defaultFeatures_${port} "${defaultFeatures}" PARENT_SCOPE)
+      set(${prefix}_features_${port} "${featureNames}" PARENT_SCOPE)
+    endforeach()
+  endif()
+  set(${prefix}_deps "${deps}" PARENT_SCOPE)
+
+  set(overrides "")
+  string(JSON count LENGTH "${json}" overrides)
+  if (count GREATER 0)
+    math(EXPR last "${count} - 1")
+    foreach (i RANGE ${last})
+      string(JSON port GET "${json}" overrides ${i} name)
+      string(JSON version GET "${json}" overrides ${i} version)
+      string(JSON portVersion ERROR_VARIABLE error GET "${json}" overrides ${i} port-version)
+      if (error)
+        set(portVersion 0)
+      endif()
+      list(APPEND overrides "${port}")
+      set(${prefix}_version_${port} "${version}" PARENT_SCOPE)
+      set(${prefix}_port_${port} "${portVersion}" PARENT_SCOPE)
+    endforeach()
+  endif()
+  set(${prefix}_overrides "${overrides}" PARENT_SCOPE)
+endfunction()
+
+read_manifest("${MANIFEST}" ours)
+read_manifest("${RENDERER_MANIFEST}" renderer)
+
+if (NOT "${ours_baseline}" STREQUAL "${renderer_baseline}")
+  add_failure("builtin-baseline is '${ours_baseline}' in vcpkg.json but "
+    "'${renderer_baseline}' in the renderer's manifest")
 endif()
 
-message(STATUS "vcpkg.json overrides match the FetchContent tags")
+foreach (port IN LISTS renderer_deps)
+  if (NOT port IN_LIST ours_deps)
+    add_failure("renderer dependency '${port}' is missing from vcpkg.json")
+  elseif (NOT "${ours_platform_${port}}" STREQUAL "${renderer_platform_${port}}")
+    add_failure("'${port}' has platform '${ours_platform_${port}}' in vcpkg.json but "
+      "'${renderer_platform_${port}}' in the renderer's manifest")
+  endif()
+  if (port IN_LIST ours_deps)
+    if (NOT "${ours_defaultFeatures_${port}}" STREQUAL "${renderer_defaultFeatures_${port}}")
+      add_failure("'${port}' has default-features ${ours_defaultFeatures_${port}} in vcpkg.json but "
+        "${renderer_defaultFeatures_${port}} in the renderer's manifest")
+    endif()
+    if (NOT "${ours_features_${port}}" STREQUAL "${renderer_features_${port}}")
+      add_failure("'${port}' has features '${ours_features_${port}}' in vcpkg.json but "
+        "'${renderer_features_${port}}' in the renderer's manifest")
+    endif()
+  endif()
+endforeach()
+
+foreach (port IN LISTS renderer_overrides)
+  if (NOT port IN_LIST ours_overrides)
+    add_failure("the renderer's override of '${port}' is missing from vcpkg.json")
+  elseif (NOT "${ours_version_${port}}" STREQUAL "${renderer_version_${port}}"
+      OR NOT "${ours_port_${port}}" STREQUAL "${renderer_port_${port}}")
+    add_failure("'${port}' is pinned to ${ours_version_${port}}#${ours_port_${port}} in vcpkg.json but to "
+      "${renderer_version_${port}}#${renderer_port_${port}} in the renderer's manifest")
+  endif()
+endforeach()
+
+if (_failures)
+  message(FATAL_ERROR "vcpkg.json drifted from the FetchContent tags or the renderer's manifest:${_failures}")
+endif()
+
+message(STATUS "vcpkg.json matches the FetchContent tags and the renderer's manifest")
