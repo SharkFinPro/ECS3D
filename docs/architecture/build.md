@@ -39,11 +39,15 @@ install, or an unknown host triplet, prints a warning with the log location (`vc
 directory) and sets no toolchain, so every package comes from `FetchContent`. A successful install leaves a stamp in the
 build directory, so a reconfigure with nothing changed does not run vcpkg again.
 
-`ECS3D_VCPKG_REQUIRED` (default OFF) turns those fallbacks into errors: a failed install, an unknown triplet, or a missing
-`VCPKG_ROOT` stops the configure instead. CI sets it on the vcpkg rows, so a broken vcpkg path cannot pass by building from
-source. Independently of the option, a failed reinstall in a build directory that already uses vcpkg's toolchain is an
-error, because that directory cannot fall back: fix the manifest or vcpkg, or use a fresh directory (with
-`-DECS3D_USE_VCPKG=OFF` to avoid vcpkg).
+`ECS3D_VCPKG_REQUIRED` (default OFF) turns those fallbacks into errors: a failed install, an unknown triplet, or a
+missing `VCPKG_ROOT` stops the configure instead. CI sets it on the vcpkg rows, so a broken vcpkg path cannot pass by
+building from source. It does not apply when you pass your own toolchain (`-DCMAKE_TOOLCHAIN_FILE` or a preset),
+because that bypasses this module.
+
+Independently of the option, a build directory that already uses vcpkg's toolchain cannot fall back, since the cached
+toolchain would keep resolving packages against a stale `vcpkg_installed`. A failed reinstall, an unset
+`VCPKG_ROOT` or an unknown triplet there is an error: fix the problem, or configure a fresh build directory, with
+`-DECS3D_USE_VCPKG=OFF` if you do not want vcpkg.
 
 **Triplets.** The root picks a triplet only when it sets the toolchain: `<arch>-windows`, `<arch>-linux-dynamic` or
 `<arch>-osx-dynamic`. It reads the architecture from the compiler environment on Windows and from `uname -m` elsewhere,
@@ -87,8 +91,12 @@ transitive override with no tag to compare.
 **Keeping them in step.** Change a tag and its manifest override together. The `ECS3DVcpkgManifest` test
 (`source/tests/cmake/VcpkgManifestTest.cmake`) fails when an override differs from a tag in `libs/CMakeLists.txt`,
 `tests/CMakeLists.txt` or VulkanEngine's `External.cmake`, when a dependency has no override, and when a declare with
-find arguments and a manifest dependency do not pair up. A new dependency needs a name mapping in that script. Bumping
-the baseline can change what a package's other dependencies resolve to, so rebuild afterwards.
+find arguments and a manifest dependency do not pair up. It also compares `vcpkg.json` with VulkanEngine's own manifest:
+every renderer dependency must be present with the same platform, default-features and features, the baseline must
+match, and every renderer override (minizip included) must match in version and port-version. VulkanEngine is fetched at
+`main`, so a change to its manifest fails `ECS3DVcpkgManifest` until ECS3D's `vcpkg.json` follows. A new
+dependency needs a name mapping in that script. Bumping the baseline can change what a package's other dependencies resolve to, so rebuild
+afterwards.
 
 **CI.** The Debug and Release rows clone vcpkg in full at the manifest's baseline (a shallow clone lacks the history
 the overrides need, and a blobless one fetches it lazily during configure) and bootstrap it. The clone itself is not

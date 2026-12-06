@@ -134,8 +134,15 @@ function(ecs3d_vcpkg_install root triplet out)
   set(${out} "" PARENT_SCOPE)
 endfunction()
 
-# The reason vcpkg cannot be used: a warning and a build from source by default, an error under ECS3D_VCPKG_REQUIRED
+# Called when vcpkg cannot be used. A build directory that already uses vcpkg's toolchain has no fallback, since the
+# cached toolchain would keep resolving packages against a stale vcpkg_installed; ECS3D_VCPKG_REQUIRED forbids the
+# fallback too. Otherwise this warns and the dependencies come from FetchContent.
 function(ecs3d_vcpkg_unavailable reason)
+  if (ECS3D_VCPKG_TOOLCHAIN_SET)
+    message(FATAL_ERROR "${reason}. This build directory already uses vcpkg's toolchain, so it cannot fall back to "
+      "FetchContent. Fix the problem, or configure a fresh build directory, with -DECS3D_USE_VCPKG=OFF if you do not "
+      "want vcpkg.")
+  endif()
   if (ECS3D_VCPKG_REQUIRED)
     message(FATAL_ERROR "${reason}. ECS3D_VCPKG_REQUIRED is on, so there is no fallback to FetchContent.")
   endif()
@@ -145,14 +152,14 @@ endfunction()
 
 function(ecs3d_setup_vcpkg)
   # A toolchain this module set is revisited on every configure, since the manifest may have changed; one the user
-  # passed is left alone.
+  # passed is left alone, and ECS3D_VCPKG_REQUIRED does not apply to it.
   if (DEFINED CMAKE_TOOLCHAIN_FILE AND NOT ECS3D_VCPKG_TOOLCHAIN_SET)
     return()
   endif()
 
   if (NOT DEFINED ENV{VCPKG_ROOT} OR NOT EXISTS "$ENV{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake")
-    if (ECS3D_VCPKG_REQUIRED)
-      message(FATAL_ERROR "ECS3D_VCPKG_REQUIRED is on, but VCPKG_ROOT does not name a vcpkg checkout.")
+    if (ECS3D_VCPKG_TOOLCHAIN_SET OR ECS3D_VCPKG_REQUIRED)
+      ecs3d_vcpkg_unavailable("VCPKG_ROOT does not name a vcpkg checkout")
     endif()
     return()
   endif()
@@ -166,13 +173,6 @@ function(ecs3d_setup_vcpkg)
 
   ecs3d_vcpkg_install("$ENV{VCPKG_ROOT}" "${triplet}" failure)
   if (failure)
-    # The cached toolchain would stay active and resolve packages against a stale vcpkg_installed, so building from
-    # source is not an option here.
-    if (ECS3D_VCPKG_TOOLCHAIN_SET)
-      message(FATAL_ERROR "${failure}. This build directory already uses vcpkg's toolchain, so it cannot fall back to "
-        "FetchContent. Fix the manifest or vcpkg, configure a fresh build directory, or configure a fresh build "
-        "directory with -DECS3D_USE_VCPKG=OFF.")
-    endif()
     ecs3d_vcpkg_unavailable("${failure}")
     return()
   endif()
