@@ -19,7 +19,7 @@ endif()
 # Shared, render-free dependencies. Declared here so every library below can link them
 # directly instead of going through ECS3DCore. Re-declaring the same names in core is a no-op.
 FetchContent_Declare(
-  json
+  nlohmann_json
   GIT_REPOSITORY https://github.com/nlohmann/json.git
   GIT_TAG v3.12.0
   GIT_SHALLOW TRUE
@@ -103,7 +103,7 @@ set(CMAKE_WARN_DEPRECATED OFF CACHE BOOL "" FORCE)
 set(CMAKE_POLICY_VERSION_MINIMUM 3.10)
 
 FetchContent_MakeAvailable(
-  json
+  nlohmann_json
   glm
   uuid
   nfd
@@ -119,7 +119,7 @@ function(ecs3d_report_dependency name)
   endif()
 endfunction()
 
-foreach (_name json glm uuid nfd)
+foreach (_name nlohmann_json glm uuid nfd)
   ecs3d_report_dependency(${_name})
 endforeach()
 

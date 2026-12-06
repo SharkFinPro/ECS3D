@@ -57,7 +57,7 @@ read_tags("${RENDERER_EXTERNAL_CMAKE}" renderer)
 # vcpkg package -> FetchContent name and the file that declares it. glm is also declared by the renderer, and the
 # two must agree, so it is listed twice.
 set(_mapping
-  "nlohmann-json|libs|json"
+  "nlohmann-json|libs|nlohmann_json"
   "glm|libs|glm"
   "glm|renderer|glm"
   "stduuid|libs|uuid"
