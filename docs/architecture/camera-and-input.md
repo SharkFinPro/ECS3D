@@ -9,17 +9,19 @@ and update it in the same change when that behavior moves.
 math and the View combo's labels live in the headless `data/objects/CameraSelection`), builds
 `lookAt(pos, pos + q·direction, worldUp)` — `q` is the object's orientation, so the camera turns as the
 object turns, but `worldUp` (not an orientation-derived up) keeps the horizon level — then disables
-`vke::Camera`'s free-fly and calls `Renderer3D::setCameraParameters`; no active camera re-enables free-fly
-(`RenderSystem::useFreeFlyCamera`, which also pushes the free-fly pose once on the handover — `render()`
-only pushes it while the scene view is focused, so without that the component camera's last pose lingers).
+`vke::Camera`'s free-fly and calls `View::setCameraParameters` on the app's scene view (`RenderSystem::setView`); no
+active camera re-enables free-fly (`RenderSystem::useFreeFlyCamera`; the engine copies an enabled camera's pose into
+the view each frame, so enabling it is enough). Each app creates one view from `RenderingManager::createView` with
+the free-fly camera attached: `ClientApp` a `mainWindow` view, the editor a "Scene View" `imGuiWindow` view.
 The editor's **View** combo (Scene Status) picks what its viewport looks through: its own free-fly camera
 (the default) or any object in the scene carrying a `Camera`, which is how you see a client's view — a
 player camera is labelled with its `PlayerController` slot. A stale choice (object gone, `Camera` removed)
 falls back to free-fly. **Field of view (FOV) and near/far drive the actual projection**:
-`RenderSystem::updateCamera` also pushes the active `Camera`'s fov/near/far into `Renderer3D::setProjectionParameters` (only when they
-differ from what was last applied), and the free-fly fallback (`RenderSystem::enableFreeFlyCamera`) resets
-it to a named default (45/0.1/1000, `vke`'s own defaults) unless that default is already applied.
-`setProjectionParameters` throws for a degenerate triple; `RenderSystem` catches that and logs once, though
+`RenderSystem::updateCamera` also pushes the active `Camera`'s fov/near/far into `View::setProjectionParameters`
+(only when they differ from what was last applied), and the free-fly fallback
+(`RenderSystem::enableFreeFlyCamera`) resets it to a named default (45/0.1/1000, `vke`'s own defaults)
+unless that default is already applied.
+`View::setProjectionParameters` throws for a degenerate triple; `RenderSystem` catches that and logs once, though
 the `Camera` setters already clamp to a valid range so it should not fire in practice.
 One upstream caveat carries through: raster geometry is clipped at roughly twice the near plane,
 since the projection maps depth to -1..1 while Vulkan clips at 0. A client picks its
@@ -37,7 +39,7 @@ forward axis. **The editor must not gate forwarded mouse input on `io.WantCaptur
 *is* an ImGui window under the dockspace, so that flag is set whenever the cursor is over the scene, and
 gating on it silently swallows the right-drag mouse-look. `EditorApp::captureGatedInput` (called from `sendInput`) instead forwards the mouse
 only while the viewport looks through a scene camera (in free-fly the right-drag belongs to the editor's own
-camera, so forwarding it too would turn the player at the same time) **and** `RenderingManager::isSceneFocused()`
+camera, so forwarding it too would turn the player at the same time) **and** `View::isFocused()`
 is true — the same signal `vke` gates its free-fly camera on. The keyboard still gates on
 `io.WantCaptureKeyboard`, which only trips for text input, so WASD (the movement keys) reaches the game from either view.
 `input::capture` reports the snapshot as focused when the main window or any detached ImGui panel window (a
@@ -63,7 +65,7 @@ the server builds the ray from its own current copy of the camera: it stays righ
 still cursor, and no extra input is sent for it. `ClientApp` sends `findActiveCamera` on its player camera; the
 editor sends `m_viewCameraObject` only while `mouseDrivesGame` holds, the same gate that zeroes its buttons, so
 free-fly or an unfocused scene yields no ray. Both pair `ImGui::GetIO().MousePos` with
-`RenderingManager::getSceneViewRect()` through `input::setView`. `InputState` keeps the latest view per slot,
+`View::getRect()` through `input::setView`. `InputState` keeps the latest view per slot,
 `cameraRayThrough` (`data/objects/CameraSelection`) turns it into a ray with the gizmo's projection math, and
 `PlayerInput.tryGetCursorRay` hands that ray to a script, which picks with `World.raycast`. `ServerApp` stores the
 camera only if it is the slot's own player camera (`findPlayerCamera`), except from an authorized editor

@@ -17,6 +17,7 @@
 #include <uuid.h>
 
 namespace vke {
+  class View;
   class VulkanEngine;
 }
 
@@ -82,6 +83,7 @@ private:
   std::unique_ptr<SettingsStore> m_settings;
 
   std::shared_ptr<vke::VulkanEngine> m_renderer;
+  std::shared_ptr<vke::View> m_sceneView;
   std::shared_ptr<GpuAssetCache> m_assetCache;
   std::shared_ptr<RenderSystem> m_renderSystem;
 

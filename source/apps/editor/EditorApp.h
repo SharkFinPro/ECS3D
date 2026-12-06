@@ -46,6 +46,7 @@
 #include <vector>
 
 namespace vke {
+  class View;
   class VulkanEngine;
 }
 
@@ -257,6 +258,7 @@ private:
   TerrainUndoState m_terrainUndo;
 
   std::vector<std::string> m_errorMessages;
+  std::shared_ptr<vke::View> m_sceneView;
   std::string m_sceneViewName;
   bool m_shouldDisplayGui = true;
 

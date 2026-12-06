@@ -20,6 +20,7 @@ namespace vke {
   class PointLight;
   class RenderObject;
   class SpotLight;
+  class View;
   class VolumeSurface;
   class VulkanEngine;
 }
@@ -36,6 +37,9 @@ public:
   // The store whose terrain palettes the terrain surfaces are drawn with; without one every terrain uses the
   // engine's default flat colors.
   void setTerrainStore(std::shared_ptr<const terrain::TerrainStore> terrainStore);
+
+  // The view whose camera pose and projection updateCamera drives. Without one those calls leave the pose alone.
+  void setView(std::shared_ptr<vke::View> view);
 
   // Every object in highlightUUIDs (the editor's selected objects) is outlined. The client passes none.
   void variableUpdate(const ObjectManager& objectManager, GpuAssetCache& assetCache,
@@ -98,8 +102,8 @@ private:
     std::shared_ptr<vke::DirectionalLight> directionalLight;
   };
 
-  // The values last pushed to (or rejected by) Renderer3D::setProjectionParameters, so a per-frame call
-  // only reaches the renderer when the active camera's fov/near/far actually changed, and a persistently
+  // The values last pushed to (or rejected by) View::setProjectionParameters, so a per-frame call
+  // only reaches the view when the active camera's fov/near/far actually changed, and a persistently
   // invalid triple is only logged once instead of every frame.
   struct ProjectionParams {
     float fov;
@@ -112,7 +116,7 @@ private:
   // Applies params to Renderer3D unless they match what was last applied or last rejected. Renderer3D
   // throws std::invalid_argument for a degenerate triple; that is caught and logged rather than crashing,
   // since it is a safety net - the Camera component's own setters already clamp to a valid range.
-  void applyProjection(const std::shared_ptr<vke::VulkanEngine>& renderer, const ProjectionParams& params);
+  void applyProjection(const ProjectionParams& params);
 
   // Re-enables the built-in free-fly camera if it was disabled, and always applies the free-fly
   // projection default - even when the camera was already enabled, so switching back from a component
@@ -136,6 +140,8 @@ private:
 
   // renderVolumeSurface only makes a surface pickable when given a flag; the engine writes it, nothing reads it.
   bool m_pickSink = false;
+
+  std::shared_ptr<vke::View> m_view;
 
   std::optional<ProjectionParams> m_appliedProjection;
   std::optional<ProjectionParams> m_rejectedProjection;

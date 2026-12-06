@@ -74,6 +74,8 @@
 #include <VulkanEngine/components/camera/Camera.h>
 #include <VulkanEngine/components/imGui/ImGuiInstance.h>
 #include <VulkanEngine/components/renderingManager/RenderingManager.h>
+#include <VulkanEngine/components/renderingManager/View.h>
+#include <VulkanEngine/components/renderingManager/ViewRules.h>
 #include <nlohmann/json.hpp>
 #include <uuid.h>
 #include <algorithm>
@@ -142,6 +144,7 @@ EditorApp::EditorApp(LaunchOptions options)
   }
   m_renderSystem = std::make_shared<RenderSystem>();
   m_renderSystem->setTerrainStore(m_terrainStore);
+  m_renderSystem->setView(m_sceneView);
 
   m_componentEditor = std::make_shared<ComponentEditor>();
   registerEditors();
@@ -189,8 +192,8 @@ void EditorApp::setupSceneOverlay()
 {
   // Runs once per frame inside m_renderer->render(), right after the scene image is drawn - safe before
   // the first snapshot, since getCurrentScene()/objectUUID() are both null-tolerant.
-  m_renderer->getRenderingManager()->setSceneOverlay(
-    [this](ImDrawList* drawList, const vke::SceneViewRect& rect) {
+  m_sceneView->setOverlay(
+    [this](ImDrawList* drawList, const vke::ViewRect& rect) {
       const auto scene = m_sceneManager->getCurrentScene();
       const auto objectManager = scene ? scene->getObjectManager().get() : nullptr;
 
@@ -209,7 +212,7 @@ void EditorApp::setupSceneOverlay()
       snap.rotateStepDegrees = editorGizmoSettings::readRotateStepDegrees(*m_settings);
       snap.scaleStep = editorGizmoSettings::readScaleStep(*m_settings);
 
-      const bool sceneHovered = m_renderer->getRenderingManager()->isSceneHovered();
+      const bool sceneHovered = m_sceneView->isHovered();
 
       const auto gizmoTarget = shouldDrawTransformGizmo(m_viewCameraObject.has_value(), m_terrainTool.active())
         ? m_selection->objectUUID()
@@ -469,7 +472,7 @@ EditorApp::~EditorApp()
   // other shared_ptr holders (GpuAssetCache, SettingsPanel, SaveUI, KeybindDispatcher) can keep m_renderer
   // - and its RenderingManager - alive past those members' own destruction, so the callback is dropped
   // here rather than left to outlive what it captures.
-  m_renderer->getRenderingManager()->setSceneOverlay({});
+  m_sceneView->setOverlay({});
 
   saveLayout();
   m_settings->flush();
@@ -625,7 +628,12 @@ void EditorApp::createRenderer()
   // at the tuned speed rather than resetting to 1x.
   m_renderer->getCamera()->setSpeed(editorCameraSettings::readSpeed(*m_settings));
 
-  m_sceneViewName = engineConfig.imGui.sceneViewName;
+  m_sceneView = m_renderer->getRenderingManager()->createView({
+    .name = "Scene View",
+    .presentation = vke::ViewPresentation::imGuiWindow,
+    .camera = m_renderer->getCamera()
+  });
+  m_sceneViewName = m_sceneView->getName();
 
   const auto rendering = m_renderer->getRenderingManager();
   applyRayTracing(*rendering, editorViewportSettings::rayTracingAtStartup(

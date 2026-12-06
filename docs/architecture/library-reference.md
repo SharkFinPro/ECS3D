@@ -98,7 +98,7 @@ messages and streaming. It is described in [terrain.md](terrain.md).
 gizmos via `Renderer3D::renderOutline`, colored by the headless `OutlineColors.h`, the editor-only light gizmo -
 a camera-facing, constant-screen-size billboard per `LightRenderer` drawn through `drawLightGizmos` and pickable
 like a model, whose orientation/size math is the headless `Billboard.h` (with `LightGizmoVisibility.h` deciding
-when it is drawn) - drives the `vke::Camera`/`Renderer3D` view from the scene's active `Camera` component, and
+when it is drawn) - drives `vke::Camera` and the `vke::View` it is given from the scene's active `Camera` component, and
 reports that same view back through `viewParams` - the view matrix + fov/near/far the editor's viewport
 transform gizmo builds its `gizmo::View` from), `GridVisibility.h` (headless `shouldShowGrid`: the editor grid
 shows only when the preference is on and the View is free-fly; `RenderSystem::setGridVisible` applies it each

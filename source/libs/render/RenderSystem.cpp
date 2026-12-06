@@ -40,6 +40,7 @@
 #include <VulkanEngine/components/lighting/lights/SpotLight.h>
 #include <VulkanEngine/components/pipelines/implementations/common/PipelineTypes.h>
 #include <VulkanEngine/components/renderingManager/RenderingManager.h>
+#include <VulkanEngine/components/renderingManager/View.h>
 #include <VulkanEngine/components/renderingManager/renderer3D/MousePicker.h>
 #include <VulkanEngine/components/renderingManager/renderer3D/Renderer3D.h>
 
@@ -56,8 +57,8 @@ namespace {
     return glm::normalize(direction);
   }
 
-  // Renderer3D's own defaults before setProjectionParameters is ever called; named here so the editor's
-  // free-fly view keeps exactly today's look.
+  // vke::ViewConfig's defaults, which a new view starts with; named here so the editor's free-fly view keeps
+  // exactly today's look.
   constexpr float defaultFreeFlyFovDegrees = 45.0f;
   constexpr float defaultFreeFlyNearPlane = 0.1f;
   constexpr float defaultFreeFlyFarPlane = 1000.0f;
@@ -99,6 +100,11 @@ namespace {
 
     return layout.capPositions.size() + 1;
   }
+}
+
+void RenderSystem::setView(std::shared_ptr<vke::View> view)
+{
+  m_view = std::move(view);
 }
 
 void RenderSystem::setTerrainStore(std::shared_ptr<const terrain::TerrainStore> terrainStore)
@@ -482,10 +488,14 @@ void RenderSystem::updateCamera(const ObjectManager& objectManager, GpuAssetCach
   {
     if (const auto cameraView = cameraViewOf(*object))
     {
-      // Take over from the built-in free-fly camera (render() skips it while disabled, so this pose sticks).
+      // Take over from the built-in free-fly camera (the engine leaves a disabled camera's view pose alone, so
+      // this pose sticks).
       renderer->getCamera()->disable();
-      renderer->getRenderingManager()->getRenderer3D()->setCameraParameters(cameraView->position, cameraView->view);
-      applyProjection(renderer, { cameraView->fov, cameraView->nearPlane, cameraView->farPlane });
+      if (m_view)
+      {
+        m_view->setCameraParameters(cameraView->position, cameraView->view);
+      }
+      applyProjection({ cameraView->fov, cameraView->nearPlane, cameraView->farPlane });
 
       m_freeFlyActive = false;
       m_componentCameraView = cameraView->view;
@@ -497,16 +507,21 @@ void RenderSystem::updateCamera(const ObjectManager& objectManager, GpuAssetCach
   enableFreeFlyCamera(renderer);
 }
 
-void RenderSystem::applyProjection(const std::shared_ptr<vke::VulkanEngine>& renderer, const ProjectionParams& params)
+void RenderSystem::applyProjection(const ProjectionParams& params)
 {
   if (m_appliedProjection == params || m_rejectedProjection == params)
   {
     return;
   }
 
+  if (!m_view)
+  {
+    return;
+  }
+
   try
   {
-    renderer->getRenderingManager()->getRenderer3D()->setProjectionParameters(params.fov, params.nearPlane, params.farPlane);
+    m_view->setProjectionParameters(params.fov, params.nearPlane, params.farPlane);
     m_appliedProjection = params;
     m_rejectedProjection.reset();
   }
@@ -520,20 +535,18 @@ void RenderSystem::applyProjection(const std::shared_ptr<vke::VulkanEngine>& ren
 
 void RenderSystem::enableFreeFlyCamera(const std::shared_ptr<vke::VulkanEngine>& renderer)
 {
-  // Hand the viewport back to the built-in free-fly camera. render() only pushes the free-fly pose while
-  // the scene view is focused, so push it once here too: otherwise the component camera's last pose would
-  // linger until the user happens to focus the viewport.
+  // Hand the view back to the built-in free-fly camera. The engine copies an enabled camera's pose into the
+  // view each frame, so enabling it is enough.
   const auto camera = renderer->getCamera();
 
   if (!camera->isEnabled())
   {
     camera->enable();
-    renderer->getRenderingManager()->getRenderer3D()->setCameraParameters(camera->getPosition(), camera->getViewMatrix());
   }
 
   // Always reconciled, even when the camera itself was already enabled, so switching back from a
   // component camera (which may have changed the projection) still resets it.
-  applyProjection(renderer, { defaultFreeFlyFovDegrees, defaultFreeFlyNearPlane, defaultFreeFlyFarPlane });
+  applyProjection({ defaultFreeFlyFovDegrees, defaultFreeFlyNearPlane, defaultFreeFlyFarPlane });
 
   m_freeFlyActive = true;
 }

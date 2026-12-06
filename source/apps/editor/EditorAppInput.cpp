@@ -16,6 +16,7 @@
 #include <VulkanEngine/VulkanEngine.h>
 #include <VulkanEngine/components/imGui/ImGuiInstance.h>
 #include <VulkanEngine/components/renderingManager/RenderingManager.h>
+#include <VulkanEngine/components/renderingManager/View.h>
 #include <VulkanEngine/components/renderingManager/renderer3D/Renderer3D.h>
 #include <VulkanEngine/components/renderingManager/renderer3D/MousePicker.h>
 #include <objects/Object.h>
@@ -96,7 +97,7 @@ input::InputSnapshot EditorApp::captureGatedInput() const
   // reads. Forward the mouse only while looking through a scene camera (in free-fly the right-drag is
   // the editor's own camera) and while the scene view is focused.
   const bool mouseDrivesGame = m_viewCameraObject.has_value()
-                            && m_renderer->getRenderingManager()->isSceneFocused();
+                            && m_sceneView->isFocused();
 
   if (!mouseDrivesGame)
   {
@@ -107,7 +108,7 @@ input::InputSnapshot EditorApp::captureGatedInput() const
   }
 
   // The same gate as the buttons: a free-fly or unfocused view carries no camera, so no ray can be cast.
-  const auto rect = m_renderer->getRenderingManager()->getSceneViewRect();
+  const auto rect = m_sceneView->getRect();
   input::setView(snapshot, io.MousePos.x, io.MousePos.y, { rect.x, rect.y, rect.width, rect.height },
                  mouseDrivesGame ? m_viewCameraObject : std::nullopt);
 
