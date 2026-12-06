@@ -45,8 +45,7 @@ function(ecs3d_vcpkg_triplet out)
     return()
   endif()
 
-  # Dynamic, so the libraries match the shared libraries VulkanEngine builds; the static Linux and macOS defaults
-  # would not
+  # Dynamic to match the shared libraries VulkanEngine builds; the static Linux and macOS defaults would not
   if (CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
     set(${out} "${arch}-linux-dynamic" PARENT_SCOPE)
   elseif (CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
