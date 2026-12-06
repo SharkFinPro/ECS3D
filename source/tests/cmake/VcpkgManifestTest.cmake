@@ -63,6 +63,10 @@ set(_mapping
   "freetype|renderer|freetype"
 )
 
+# Overrides that pin a port's own dependency rather than a library FetchContent fetches: the assimp port links the
+# minizip target of minizip 1.3.1, which later minizip ports no longer define.
+set(_transitiveOverrides minizip)
+
 function(normalize_tag tag out)
   string(REGEX REPLACE "^(v|VER-)" "" tag "${tag}")
   string(REPLACE "-" "." tag "${tag}")
@@ -127,6 +131,19 @@ foreach (entry IN LISTS _mapping)
 
   if (NOT pinned STREQUAL tagVersion)
     add_failure("'${package}' is pinned to ${pinned} in vcpkg.json but ${source} fetches ${tagVersion}")
+  endif()
+endforeach()
+
+# Only the version field is compared: port-version selects a port revision and has no FetchContent counterpart.
+foreach (overrideName IN LISTS overrideVersion_names)
+  set(mapped FALSE)
+  foreach (entry IN LISTS _mapping)
+    if (entry MATCHES "^${overrideName}\\|")
+      set(mapped TRUE)
+    endif()
+  endforeach()
+  if (NOT mapped AND NOT overrideName IN_LIST _transitiveOverrides)
+    add_failure("override '${overrideName}' has no FetchContent mapping and is not a listed transitive override")
   endif()
 endforeach()
 

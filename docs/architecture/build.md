@@ -59,6 +59,11 @@ pin each package to the version the FetchContent tag names, and `builtin-baselin
 exception is freetype, where vcpkg has no 2.14.1 and the manifest pins 2.14.3 while the renderer's tag stays
 `VER-2-14-1`.
 
+Some overrides also carry a `port-version`: glm 1.0.1 and assimp 6.0.2 need a later port revision of the same upstream
+version, and `minizip` is pinned to 1.3.1 only because the assimp port links that version's target. The renderer's
+build note explains each pin. The version check compares the `version` field only, and `minizip` is a listed
+transitive override with no tag to compare.
+
 **Keeping them in step.** Change a tag and its manifest override together. The `ECS3DVcpkgManifest` test
 (`source/tests/cmake/VcpkgManifestTest.cmake`) fails when an override differs from a tag in `libs/CMakeLists.txt`,
 `tests/CMakeLists.txt` or VulkanEngine's `External.cmake`, or when a dependency has no override. A new dependency
