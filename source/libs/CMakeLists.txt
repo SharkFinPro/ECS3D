@@ -2,14 +2,18 @@ include(FetchContent)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/clrHost/cmake")
 
-# Under the vcpkg toolchain each package is looked up first and only fetched when vcpkg does not provide it
-# (nfd on Linux). Without vcpkg nothing is looked up, so a system or Homebrew copy is never picked up.
+# Under the vcpkg toolchain each package is looked up first and fetched only when that finds nothing. Without it
+# nothing is looked up, so a system or Homebrew copy is never picked up. nfd is looked up only where the manifest
+# lists it (Windows and macOS): on Linux the vcpkg port would use the xdg portal through dbus where the fetched build
+# uses GTK, and a system libnfd must not stand in.
 # The versions in vcpkg.json must match the tags below; the ECS3DVcpkgManifest test enforces it.
 if (VCPKG_TOOLCHAIN)
   set(ECS3D_FIND_JSON FIND_PACKAGE_ARGS NAMES nlohmann_json CONFIG GLOBAL)
   set(ECS3D_FIND_GLM FIND_PACKAGE_ARGS CONFIG GLOBAL)
   set(ECS3D_FIND_UUID FIND_PACKAGE_ARGS NAMES stduuid CONFIG GLOBAL)
-  set(ECS3D_FIND_NFD FIND_PACKAGE_ARGS CONFIG GLOBAL)
+  if (CMAKE_SYSTEM_NAME STREQUAL "Windows" OR CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+    set(ECS3D_FIND_NFD FIND_PACKAGE_ARGS CONFIG GLOBAL)
+  endif()
 endif()
 
 # Shared, render-free dependencies. Declared here so every library below can link them
@@ -105,13 +109,13 @@ FetchContent_MakeAvailable(
   nfd
 )
 
-# A package that was fetched has a source directory; one found through vcpkg does not.
+# A package that was fetched has a source directory; one found with find_package does not.
 function(ecs3d_report_dependency name)
   FetchContent_GetProperties(${name} SOURCE_DIR sourceDir)
   if (sourceDir)
-    message(STATUS "ECS3D dependency ${name}: FetchContent")
+    message(STATUS "${name}: fetched with FetchContent")
   else()
-    message(STATUS "ECS3D dependency ${name}: vcpkg")
+    message(STATUS "${name}: found with find_package")
   endif()
 endfunction()
 

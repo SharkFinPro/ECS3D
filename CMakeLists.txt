@@ -8,33 +8,14 @@ if(NOT _ecs3d_version MATCHES "^[0-9]+(\\.[0-9]+)?(\\.[0-9]+)?(\\.[0-9]+)?$")
 endif()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION")
 
-# vcpkg is opt-out and applies only when ECS3D is the top-level project: the toolchain file has to be chosen before
-# project(), and it takes effect on the first configure of a build directory only. Without VCPKG_ROOT (or with
-# -DECS3D_USE_VCPKG=OFF) every dependency comes from FetchContent. An explicit toolchain or triplet always wins.
+# A toolchain file is read by project(), so vcpkg is set up here, and only when ECS3D is the top-level project. When
+# VCPKG_ROOT is set, cmake/Vcpkg.cmake installs the manifest itself and sets the toolchain only if that succeeded; on a
+# failure it warns and every dependency comes from FetchContent. An explicit toolchain or triplet always wins.
 if (CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
-  option(ECS3D_USE_VCPKG "Resolve dependencies through vcpkg when VCPKG_ROOT is set" ON)
+  option(ECS3D_USE_VCPKG "Use vcpkg for the dependencies when VCPKG_ROOT is set (read on the first configure of a build directory only)" ON)
 
-  if (ECS3D_USE_VCPKG AND NOT CMAKE_TOOLCHAIN_FILE AND DEFINED ENV{VCPKG_ROOT}
-      AND EXISTS "$ENV{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake")
-    set(CMAKE_TOOLCHAIN_FILE "$ENV{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake" CACHE FILEPATH "vcpkg toolchain")
-
-    # The renderer builds its dependencies shared and the apps call glfw directly, so there must be one shared
-    # glfw. Windows' default triplet is already dynamic; the Linux and macOS defaults are static.
-    if (NOT DEFINED VCPKG_TARGET_TRIPLET)
-      if (CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
-        if (CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
-          set(VCPKG_TARGET_TRIPLET "arm64-linux-dynamic" CACHE STRING "vcpkg triplet")
-        else()
-          set(VCPKG_TARGET_TRIPLET "x64-linux-dynamic" CACHE STRING "vcpkg triplet")
-        endif()
-      elseif (CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
-        if (CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
-          set(VCPKG_TARGET_TRIPLET "arm64-osx-dynamic" CACHE STRING "vcpkg triplet")
-        else()
-          set(VCPKG_TARGET_TRIPLET "x64-osx-dynamic" CACHE STRING "vcpkg triplet")
-        endif()
-      endif()
-    endif()
+  if (ECS3D_USE_VCPKG)
+    include(cmake/Vcpkg.cmake)
   endif()
 endif()
 

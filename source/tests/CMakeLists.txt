@@ -30,9 +30,9 @@ FetchContent_MakeAvailable(googletest)
 
 FetchContent_GetProperties(googletest SOURCE_DIR ECS3D_GOOGLETEST_SOURCE_DIR)
 if(ECS3D_GOOGLETEST_SOURCE_DIR)
-  message(STATUS "ECS3D dependency googletest: FetchContent")
+  message(STATUS "googletest: fetched with FetchContent")
 else()
-  message(STATUS "ECS3D dependency googletest: vcpkg")
+  message(STATUS "googletest: found with find_package")
 endif()
 
 # VulkanEngine fetches imgui, which libs/ configures before this directory. Read its source directory from
