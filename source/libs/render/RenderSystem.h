@@ -116,7 +116,7 @@ private:
   // Applies params to Renderer3D unless they match what was last applied or last rejected. Renderer3D
   // throws std::invalid_argument for a degenerate triple; that is caught and logged rather than crashing,
   // since it is a safety net - the Camera component's own setters already clamp to a valid range.
-  void applyProjection(const std::shared_ptr<vke::VulkanEngine>& renderer, const ProjectionParams& params);
+  void applyProjection(const ProjectionParams& params);
 
   // Re-enables the built-in free-fly camera if it was disabled, and always applies the free-fly
   // projection default - even when the camera was already enabled, so switching back from a component

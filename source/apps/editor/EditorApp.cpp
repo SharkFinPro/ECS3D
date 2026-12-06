@@ -75,6 +75,7 @@
 #include <VulkanEngine/components/imGui/ImGuiInstance.h>
 #include <VulkanEngine/components/renderingManager/RenderingManager.h>
 #include <VulkanEngine/components/renderingManager/View.h>
+#include <VulkanEngine/components/renderingManager/ViewRules.h>
 #include <nlohmann/json.hpp>
 #include <uuid.h>
 #include <algorithm>

@@ -32,6 +32,7 @@
 #include <VulkanEngine/components/imGui/ImGuiInstance.h>
 #include <VulkanEngine/components/renderingManager/RenderingManager.h>
 #include <VulkanEngine/components/renderingManager/View.h>
+#include <VulkanEngine/components/renderingManager/ViewRules.h>
 #include <VulkanEngine/components/window/PresentMode.h>
 #include <ProfilerCharts.h>
 #include <ClientDisplaySettings.h>

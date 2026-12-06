@@ -10,17 +10,17 @@ math and the View combo's labels live in the headless `data/objects/CameraSelect
 `lookAt(pos, pos + q·direction, worldUp)` — `q` is the object's orientation, so the camera turns as the
 object turns, but `worldUp` (not an orientation-derived up) keeps the horizon level — then disables
 `vke::Camera`'s free-fly and calls `View::setCameraParameters` on the app's scene view (`RenderSystem::setView`); no
-active camera re-enables free-fly (`RenderSystem::useFreeFlyCamera`, which also pushes the free-fly pose once on the
-handover - the engine copies an enabled attached camera's pose into the view every frame, and the push keeps the switch
-immediate). Each app creates one view from `RenderingManager::createView` with the free-fly camera attached: `ClientApp`
-a `mainWindow` view, the editor a "Scene View" `imGuiWindow` view.
+active camera re-enables free-fly (`RenderSystem::useFreeFlyCamera`; the engine copies an enabled camera's pose into
+the view each frame, so enabling it is enough). Each app creates one view from `RenderingManager::createView` with
+the free-fly camera attached: `ClientApp` a `mainWindow` view, the editor a "Scene View" `imGuiWindow` view.
 The editor's **View** combo (Scene Status) picks what its viewport looks through: its own free-fly camera
 (the default) or any object in the scene carrying a `Camera`, which is how you see a client's view — a
 player camera is labelled with its `PlayerController` slot. A stale choice (object gone, `Camera` removed)
 falls back to free-fly. **Field of view (FOV) and near/far drive the actual projection**:
-`RenderSystem::updateCamera` also pushes the active `Camera`'s fov/near/far into `View::setProjectionParameters` (only when they
-differ from what was last applied), and the free-fly fallback (`RenderSystem::enableFreeFlyCamera`) resets
-it to a named default (45/0.1/1000, `vke`'s own defaults) unless that default is already applied.
+`RenderSystem::updateCamera` also pushes the active `Camera`'s fov/near/far into `View::setProjectionParameters`
+(only when they differ from what was last applied), and the free-fly fallback
+(`RenderSystem::enableFreeFlyCamera`) resets it to a named default (45/0.1/1000, `vke`'s own defaults)
+unless that default is already applied.
 `View::setProjectionParameters` throws for a degenerate triple; `RenderSystem` catches that and logs once, though
 the `Camera` setters already clamp to a valid range so it should not fire in practice.
 One upstream caveat carries through: raster geometry is clipped at roughly twice the near plane,
