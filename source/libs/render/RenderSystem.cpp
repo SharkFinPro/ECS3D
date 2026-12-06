@@ -488,7 +488,8 @@ void RenderSystem::updateCamera(const ObjectManager& objectManager, GpuAssetCach
   {
     if (const auto cameraView = cameraViewOf(*object))
     {
-      // Take over from the built-in free-fly camera (the engine leaves a disabled camera's view pose alone, so this pose sticks).
+      // Take over from the built-in free-fly camera (the engine leaves a disabled camera's view pose alone, so
+      // this pose sticks).
       renderer->getCamera()->disable();
       if (m_view)
       {

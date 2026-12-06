@@ -17,5 +17,5 @@ Related design notes: [camera-and-input.md](../../../docs/architecture/camera-an
   (built-in files, never registered in a project), so a missing asset is visible rather than invisible.
 - `vke::raii` owns Vulkan handles. Release GPU objects through the engine's deferred release, which waits for the last
   frame that could use them; a project root change applies that way in `RenderSystem::variableUpdate`.
-- `View::setProjectionParameters` throws for a degenerate fov/near/far triple. `RenderSystem` pushes the projection only when
-  it changes, and catches and logs that throw once.
+- `View::setProjectionParameters` throws for a degenerate fov/near/far triple. `RenderSystem` pushes the projection
+  only when it changes, and catches and logs that throw once.
