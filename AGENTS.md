@@ -55,6 +55,7 @@
 | `.clang-format`, `.editorconfig` | The intended style: 2-space indent, 120 columns, braces on their own line for functions and control flow. **The tree has not been reformatted to match them yet**, so read them as intent. |
 | `CMakeLists.txt` (root) | C++23, `bin/` output when top-level, `include(CTest)`, the `ECS3D_SANITIZE`, `ECS3D_COVERAGE` and `ECS3D_PROFILE` options, Microsoft Visual C++ (MSVC) export-all-symbols. |
 | `CMakePresets.json` | Configure presets `ecs3d-debug`, `-release`, `-sanitize`, `-coverage`, `-profile`, each writing to `cmake-build-<preset>`. `cmake --preset ecs3d-debug` then `cmake --build cmake-build-ecs3d-debug --target check` is the documented way in. |
+| `cmake/`, `vcpkg.json` | The vcpkg setup with its overlay triplets, and the dependency manifest. |
 | `source/libs/` | The engine libraries. `libs/CMakeLists.txt` fetches the shared dependencies and the managed-assembly helpers, then adds each library. |
 | `source/libs/log/` | `ECS3DLog` - the `Log` facade, its sinks (console, file, ring buffer, remote), `LogFilter` and the per-user data directory. |
 | `source/libs/profile/` | `ECS3DProfile` - scope timers recorded into per-thread lanes and a sample history. Depends on nothing. |
@@ -82,7 +83,8 @@
 - **Dependencies** are declared with `FetchContent` in `source/libs/CMakeLists.txt` (nlohmann/json, glm, stduuid,
   nativefiledialog-extended, VulkanEngine); test-only ones go in `source/tests/CMakeLists.txt`. **glm is declared
   first on purpose:** FetchContent is first-wins and VulkanEngine also fetches glm, so one pinned copy serves both.
-  If VulkanEngine bumps glm, bump the tag here to match.
+  If VulkanEngine bumps glm, bump the tag here to match. With `VCPKG_ROOT` set, vcpkg supplies them first, else FetchContent. Keep the
+  `vcpkg.json` versions equal to those tags; [build.md](docs/architecture/build.md) says how, and a test checks it.
 - **dotnet 10** builds the managed assemblies through `ecs3d_add_managed_assembly()`, which publishes them beside
   the executables: `bin/scripts/ScriptBridge`, `bin/net/Transport` and `bin/scripts/UserScripts`.
 - **The runtime current working directory is the executable's directory.** Asset, managed-assembly and

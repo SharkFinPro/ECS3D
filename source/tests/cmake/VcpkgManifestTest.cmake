@@ -1,0 +1,205 @@
+# Checks that the versions vcpkg.json pins match the tags FetchContent fetches, so a build resolves the same
+# dependency versions either way. Run as: cmake -D MANIFEST=... -D LIBS_CMAKE=... -D TESTS_CMAKE=...
+# -D RENDERER_EXTERNAL_CMAKE=... -P VcpkgManifestTest.cmake
+
+# cmake -P starts with no policies set, and older CMake versions then reject if(... IN_LIST ...).
+cmake_minimum_required(VERSION 3.29)
+
+foreach (_required MANIFEST LIBS_CMAKE TESTS_CMAKE RENDERER_EXTERNAL_CMAKE)
+  if (NOT EXISTS "${${_required}}")
+    message(FATAL_ERROR "${_required} does not name an existing file: '${${_required}}'")
+  endif()
+endforeach()
+
+set(_failures "")
+
+function(add_failure text)
+  set(_failures "${_failures}\n  ${text}" PARENT_SCOPE)
+endfunction()
+
+# Reads every FetchContent_Declare block of a file into <prefix>_<name> = GIT_TAG. Line based, so a
+# parenthesis inside a block cannot end it early.
+function(read_tags file prefix)
+  file(STRINGS "${file}" lines)
+  set(state "")
+  set(name "")
+  foreach (line IN LISTS lines)
+    string(STRIP "${line}" line)
+    if (state STREQUAL "")
+      if (line MATCHES "^FetchContent_Declare\\(([A-Za-z0-9_]*)$")
+        set(name "${CMAKE_MATCH_1}")
+        set(state "block")
+        if (NOT name STREQUAL "")
+          set(state "body")
+        endif()
+      endif()
+    elseif (state STREQUAL "block")
+      if (NOT line STREQUAL "" AND NOT line MATCHES "^#")
+        set(name "${line}")
+        set(state "body")
+      endif()
+    else()
+      if (line MATCHES "^GIT_TAG[ \t]+([^ \t]+)$")
+        set(${prefix}_${name} "${CMAKE_MATCH_1}" PARENT_SCOPE)
+      elseif (line MATCHES "_FIND_")
+        set(${prefix}_lookedUp_${name} TRUE PARENT_SCOPE)
+      elseif (line STREQUAL ")")
+        set(state "")
+      endif()
+    endif()
+  endforeach()
+endfunction()
+
+read_tags("${LIBS_CMAKE}" libs)
+read_tags("${TESTS_CMAKE}" tests)
+read_tags("${RENDERER_EXTERNAL_CMAKE}" renderer)
+
+# vcpkg package -> FetchContent name and the file that declares it. glm is also declared by the renderer, and the
+# two must agree, so it is listed twice.
+set(_mapping
+  "nlohmann-json|libs|json"
+  "glm|libs|glm"
+  "glm|renderer|glm"
+  "stduuid|libs|uuid"
+  "nativefiledialog-extended|libs|nfd"
+  "gtest|tests|googletest"
+  "glfw3|renderer|glfw"
+  "assimp|renderer|assimp"
+  "freetype|renderer|freetype"
+)
+
+# Overrides that pin a port's own dependency rather than a library FetchContent fetches: the assimp port links the
+# minizip target of minizip 1.3.1, which later minizip ports no longer define.
+set(_transitiveOverrides minizip)
+
+function(normalize_tag tag out)
+  string(REGEX REPLACE "^(v|VER-)" "" tag "${tag}")
+  string(REPLACE "-" "." tag "${tag}")
+  set(${out} "${tag}" PARENT_SCOPE)
+endfunction()
+
+file(READ "${MANIFEST}" manifest)
+
+string(JSON overrideCount LENGTH "${manifest}" overrides)
+set(overrideVersion_names "")
+if (overrideCount GREATER 0)
+  math(EXPR lastOverride "${overrideCount} - 1")
+  foreach (i RANGE ${lastOverride})
+    string(JSON overrideName GET "${manifest}" overrides ${i} name)
+    string(JSON overrideValue GET "${manifest}" overrides ${i} version)
+    set(overrideVersion_${overrideName} "${overrideValue}")
+    list(APPEND overrideVersion_names "${overrideName}")
+  endforeach()
+endif()
+
+string(JSON dependencyCount LENGTH "${manifest}" dependencies)
+set(dependencyNames "")
+if (dependencyCount GREATER 0)
+  math(EXPR lastDependency "${dependencyCount} - 1")
+  foreach (i RANGE ${lastDependency})
+    string(JSON dependencyType TYPE "${manifest}" dependencies ${i})
+    if (dependencyType STREQUAL "STRING")
+      string(JSON dependencyName GET "${manifest}" dependencies ${i})
+    else()
+      string(JSON dependencyName GET "${manifest}" dependencies ${i} name)
+    endif()
+    list(APPEND dependencyNames "${dependencyName}")
+
+    if (NOT dependencyName IN_LIST overrideVersion_names)
+      add_failure("dependency '${dependencyName}' has no entry in overrides")
+    endif()
+  endforeach()
+endif()
+
+foreach (transitiveName IN LISTS _transitiveOverrides)
+  if (NOT transitiveName IN_LIST overrideVersion_names)
+    add_failure("transitive override '${transitiveName}' is not in the vcpkg.json overrides")
+  endif()
+endforeach()
+
+# A declare that is looked up with find_package (its find arguments variable) and a manifest dependency must go
+# together: otherwise vcpkg installs a package nothing looks for, or find_package looks for one vcpkg never installed
+# and may pick up a system copy.
+set(_lookedUpPackages "")
+foreach (entry IN LISTS _mapping)
+  string(REPLACE "|" ";" parts "${entry}")
+  list(GET parts 0 package)
+  list(GET parts 1 source)
+  list(GET parts 2 fetchName)
+
+  if (${source}_lookedUp_${fetchName})
+    list(APPEND _lookedUpPackages "${package}")
+    if (NOT package IN_LIST dependencyNames)
+      add_failure("'${fetchName}' (${source}) is looked up with find_package but '${package}' is not a vcpkg.json dependency")
+    endif()
+  endif()
+endforeach()
+
+foreach (dependencyName IN LISTS dependencyNames)
+  if (NOT dependencyName IN_LIST _lookedUpPackages)
+    add_failure("dependency '${dependencyName}' has no FetchContent_Declare with find arguments")
+  endif()
+endforeach()
+
+foreach (entry IN LISTS _mapping)
+  string(REPLACE "|" ";" parts "${entry}")
+  list(GET parts 0 package)
+  list(GET parts 1 source)
+  list(GET parts 2 fetchName)
+
+  if (NOT package IN_LIST dependencyNames)
+    add_failure("'${package}' is mapped to a FetchContent tag but is not a dependency in vcpkg.json")
+    continue()
+  endif()
+  if (NOT DEFINED overrideVersion_${package})
+    continue()
+  endif()
+  if (NOT DEFINED ${source}_${fetchName})
+    add_failure("no FetchContent_Declare of '${fetchName}' with a GIT_TAG was found for '${package}' (${source})")
+    continue()
+  endif()
+
+  normalize_tag("${${source}_${fetchName}}" tagVersion)
+  set(pinned "${overrideVersion_${package}}")
+
+  # vcpkg has no freetype 2.14.1, so it pins the nearest release, 2.14.3. Keyed on exactly these two values:
+  # any other drift still fails.
+  if (package STREQUAL "freetype" AND pinned STREQUAL "2.14.3" AND tagVersion STREQUAL "2.14.1")
+    continue()
+  endif()
+
+  if (NOT pinned STREQUAL tagVersion)
+    add_failure("'${package}' is pinned to ${pinned} in vcpkg.json but ${source} fetches ${tagVersion}")
+  endif()
+endforeach()
+
+# Only the version field is compared: port-version selects a port revision and has no FetchContent counterpart.
+foreach (overrideName IN LISTS overrideVersion_names)
+  set(mapped FALSE)
+  foreach (entry IN LISTS _mapping)
+    if (entry MATCHES "^${overrideName}\\|")
+      set(mapped TRUE)
+    endif()
+  endforeach()
+  if (NOT mapped AND NOT overrideName IN_LIST _transitiveOverrides)
+    add_failure("override '${overrideName}' has no FetchContent mapping and is not a listed transitive override")
+  endif()
+endforeach()
+
+foreach (dependencyName IN LISTS dependencyNames)
+  set(mapped FALSE)
+  foreach (entry IN LISTS _mapping)
+    if (entry MATCHES "^${dependencyName}\\|")
+      set(mapped TRUE)
+    endif()
+  endforeach()
+  if (NOT mapped)
+    add_failure("dependency '${dependencyName}' has no FetchContent mapping in VcpkgManifestTest.cmake")
+  endif()
+endforeach()
+
+if (_failures)
+  message(FATAL_ERROR "vcpkg.json and the FetchContent tags disagree:${_failures}")
+endif()
+
+message(STATUS "vcpkg.json overrides match the FetchContent tags")

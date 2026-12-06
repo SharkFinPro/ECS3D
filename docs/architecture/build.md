@@ -6,7 +6,7 @@ and update it in the same change when that behavior moves.
 ## Top-level configuration
 
 Top-level config: C++23, `bin/` output (executables and shared libraries) when top-level, `compile_commands.json`, `include(CTest)`, the
-`ECS3D_SANITIZE`, `ECS3D_COVERAGE` and `ECS3D_PROFILE` options, `CMAKE_CXX_SCAN_FOR_MODULES` off by default,
+`ECS3D_SANITIZE`, `ECS3D_COVERAGE`, `ECS3D_PROFILE` and `ECS3D_USE_VCPKG` options, `CMAKE_CXX_SCAN_FOR_MODULES` off by default,
 MSVC (the Microsoft Visual C++ compiler) export-all-symbols. `compile_commands.json` is exported by default for the
 Ninja and Makefile generators, and an explicit false value such as `-DCMAKE_EXPORT_COMPILE_COMMANDS=OFF` opts out. Then `add_subdirectory(source)`.
 
@@ -23,6 +23,73 @@ modules, and on MSVC the scan cost about an eighth of a clean build.
 The repo-root `VERSION` file is the engine's single version source. Root CMake reads it for `project(VERSION)`, and the
 launcher's `Version.props` (also imported by the managed test project) reads it for the .NET `Version`. Bump it there. The value must be dotted numeric (one to four parts, such as
 `1.2.3`), because CMake's `project(VERSION)` accepts nothing else; root CMake fails the configure otherwise.
+
+## Dependencies and vcpkg
+
+Every dependency is declared with `FetchContent` and builds from source by default. When vcpkg is available, the same
+packages are installed from it instead, which is much faster once its binary cache is warm. `FetchContent` stays as the
+fallback, both for a package vcpkg does not provide and when vcpkg fails.
+
+**Enabling it.** Set `VCPKG_ROOT` to a vcpkg checkout and configure a fresh build directory. The choice is cached with
+the toolchain, so `-DECS3D_USE_VCPKG=OFF` on an existing build directory changes nothing; use a new one. Only when
+ECS3D is the top-level project and no toolchain was passed does the root `CMakeLists.txt` include `cmake/Vcpkg.cmake`
+before `project()`. That module runs `vcpkg install` for the root `vcpkg.json` manifest itself (bootstrapping vcpkg if
+needed) and sets vcpkg's toolchain file, with `VCPKG_MANIFEST_INSTALL` off, only if the install succeeded. A failed
+install, or an unknown host triplet, prints a warning with the log location (`vcpkg-manifest-install.log` in the build
+directory) and sets no toolchain, so every package comes from `FetchContent`. A successful install leaves a stamp in the
+build directory, so a reconfigure with nothing changed does not run vcpkg again.
+
+**Triplets.** The root picks a triplet only when it sets the toolchain: `<arch>-windows`, `<arch>-linux-dynamic` or
+`<arch>-osx-dynamic`. It reads the architecture from the compiler environment on Windows and from `uname -m` elsewhere,
+because `CMAKE_HOST_SYSTEM_PROCESSOR` is empty before `project()`. `VCPKG_TARGET_TRIPLET` and then
+`VCPKG_DEFAULT_TRIPLET` win. VulkanEngine builds its dependencies as shared libraries and the apps call glfw directly,
+so there must be exactly one shared glfw. That is why Linux and macOS use dynamic triplets: vcpkg's defaults there are
+static, and so are those of a toolchain you pass yourself. On Windows vcpkg copies the DLLs next to each executable.
+Elsewhere the root appends `vcpkg_installed/<triplet>/lib` to the build and install RPATH under vcpkg, after `$ORIGIN`,
+so the executables in `bin/` find the libraries there and a library copied next to them wins. `cmake/vcpkg-triplets/` holds release-only overlay triplets that CI uses (see below); pass
+`-DVCPKG_OVERLAY_TRIPLETS=<repo>/cmake/vcpkg-triplets` and `-DVCPKG_TARGET_TRIPLET=<name>-release` to use one locally.
+
+**How a package is chosen.** Under vcpkg's toolchain each `FetchContent_Declare` carries `FIND_PACKAGE_ARGS`, so
+`find_package` runs first and the fetch is the fallback. Without the toolchain no lookup happens, so a system or
+Homebrew copy is never picked up. A package is also not looked up where the manifest does not list it, so a system copy
+cannot stand in there. Configure prints one line per package: `fetched with FetchContent` or `found with find_package`.
+
+| Package | Source under vcpkg | Why |
+|---------|--------------------|-----|
+| nlohmann/json, glm, stduuid, GoogleTest | vcpkg | Declared in `libs/CMakeLists.txt` and `tests/CMakeLists.txt`. |
+| nativefiledialog-extended | vcpkg on Windows and macOS, FetchContent on Linux | The FetchContent build uses GTK, but the vcpkg port uses the xdg portal through dbus. |
+| glfw | vcpkg on Windows and macOS, FetchContent on Linux | The manifest lists glfw3 for `!linux`; the vcpkg port builds X11 only, where the fetched build has X11 and Wayland. |
+| assimp, freetype, glm (renderer's copy) | vcpkg | Declared by VulkanEngine's `External.cmake`. |
+| VulkanEngine, imgui, stb | FetchContent | VulkanEngine is not packaged. The test suite reads the imgui and stb source directories, which only a fetch provides. |
+
+The vcpkg ports are not identical to the fetched builds. The assimp port builds every importer and exporter where the
+fetched build has only glTF and OBJ, so treat the vcpkg build as a superset.
+
+vcpkg reads only the top-level manifest, so `vcpkg.json` also lists the packages VulkanEngine needs. Its `overrides`
+pin each package to the version the FetchContent tag names, and `builtin-baseline` fixes the port tree. The
+exception is freetype, where vcpkg has no 2.14.1 and the manifest pins 2.14.3 while the renderer's tag stays
+`VER-2-14-1`.
+
+Some overrides also carry a `port-version`: glm 1.0.1 and assimp 6.0.2 need a later port revision of the same upstream
+version, and `minizip` is pinned to 1.3.1 only because the assimp port links that version's target. The renderer's
+build note explains each pin. The version check compares the `version` field only, and `minizip` is a listed
+transitive override with no tag to compare.
+
+**Keeping them in step.** Change a tag and its manifest override together. The `ECS3DVcpkgManifest` test
+(`source/tests/cmake/VcpkgManifestTest.cmake`) fails when an override differs from a tag in `libs/CMakeLists.txt`,
+`tests/CMakeLists.txt` or VulkanEngine's `External.cmake`, when a dependency has no override, and when a declare with
+find arguments and a manifest dependency do not pair up. A new dependency needs a name mapping in that script. Bumping
+the baseline can change what a package's other dependencies resolve to, so rebuild afterwards.
+
+**CI.** The Debug and Release rows clone vcpkg in full at the manifest's baseline (a shallow clone lacks the history
+the overrides need, and a blobless one fetches it lazily during configure) and bootstrap it. The clone itself is not
+cached, only vcpkg's binary cache. The newest cache for the operating system is restored, whatever the compiler or build
+type, since ports build with the platform's default compiler. A step right after a successful configure saves a new one
+when the hash of the cached file names changed, so a red build or test still leaves a warm cache. The rows use the
+release-only overlay triplets, except Windows Debug, whose debug runtime needs the debug libraries. On Linux and macOS
+a Debug build links release shared libraries without trouble, so one cache serves both. The Sanitize and Coverage rows
+pass `-DECS3D_USE_VCPKG=OFF`, so their dependencies build with the same instrumentation and CI keeps exercising the
+`FetchContent` path.
 
 ## Managed assemblies
 
@@ -90,7 +157,8 @@ the flat-shaded models.
 
 `cmake-multi-platform.yml` — on every pull request and push to `main`, builds Debug on Windows (MSVC), Linux
 (gcc+clang) and macOS (clang) with the Vulkan SDK, plus Release on Linux clang (the fastest Release row), then runs
-the suite through the `check` target.
+the suite through the `check` target. Its Debug and Release rows resolve dependencies through vcpkg (see
+[Dependencies and vcpkg](#dependencies-and-vcpkg)).
 
 `nightly.yml` — calls that workflow once a day (09:00 UTC) and on manual dispatch with `full: true`, which adds
 Release on the other three toolchains, `ecs3d-sanitize` on Linux gcc and clang (the gcc row turns precompiled headers

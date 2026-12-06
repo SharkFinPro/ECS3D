@@ -157,18 +157,81 @@ jobs:
         # command here, serially, so first-run setup is done before the parallel publishes start.
         run: dotnet nuget locals all --list
 
+      - name: Set up vcpkg
+        # The Debug and Release rows resolve dependencies through vcpkg, as a developer with VCPKG_ROOT set does; the
+        # configure step picks it up from there. Sanitize and Coverage stay on FetchContent (see Configure), where the
+        # dependencies build with the same instrumentation, and CI keeps exercising the fallback. The clone is full: a
+        # shallow one lacks the history the manifest's overrides need, and a blobless one fetches it lazily during
+        # configure, where a network failure breaks the build.
+        if: ${{ matrix.build_type == 'Debug' || matrix.build_type == 'Release' }}
+        shell: bash
+        run: |
+          git clone https://github.com/microsoft/vcpkg "$RUNNER_TEMP/vcpkg"
+          git -C "$RUNNER_TEMP/vcpkg" checkout "$(jq -r '."builtin-baseline"' vcpkg.json | tr -d '\r')"
+          if [ "$RUNNER_OS" == "Windows" ]; then
+            "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.bat" -disableMetrics
+          else
+            "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
+          fi
+          mkdir -p "$RUNNER_TEMP/vcpkg-binary-cache"
+          # The overlay triplets build release libraries only, which halves the build time and the cache. Windows
+          # Debug rows keep the full triplet: its debug runtime must match the debug libraries. On Linux and macOS
+          # the release shared libraries serve a Debug build as well, so one cache covers both.
+          case "$RUNNER_OS-${{ matrix.build_type }}" in
+            Windows-Debug) triplet=x64-windows ;;
+            Windows-*) triplet=x64-windows-release ;;
+            Linux-*) triplet=x64-linux-dynamic-release ;;
+            macOS-*) triplet=arm64-osx-dynamic-release ;;
+          esac
+          echo "ECS3D_VCPKG_ARGS=-DVCPKG_TARGET_TRIPLET=$triplet -DVCPKG_OVERLAY_TRIPLETS=${{ github.workspace }}/cmake/vcpkg-triplets" >> "$GITHUB_ENV"
+          echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
+          echo "VCPKG_DEFAULT_BINARY_CACHE=$RUNNER_TEMP/vcpkg-binary-cache" >> "$GITHUB_ENV"
+          echo "VCPKG_BINARY_SOURCES=clear;files,$RUNNER_TEMP/vcpkg-binary-cache,readwrite" >> "$GITHUB_ENV"
+
+      - name: Restore vcpkg packages
+        # The newest cache for this OS, whatever the compiler or build type: ports build with the platform's default
+        # compiler, and their entries are named by ABI hash, so whatever still matches is reused
+        if: ${{ matrix.build_type == 'Debug' || matrix.build_type == 'Release' }}
+        id: vcpkg-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ runner.temp }}/vcpkg-binary-cache
+          key: vcpkg-${{ matrix.os }}-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-${{ matrix.os }}-
+
       - name: Configure CMake
         # Through the configure preset, so that CMakePresets.json is exercised by CI rather than
         # described by it: the generator, the build directory and the build type all come from the file
         # a developer uses. Only the compilers are passed here, because they are the one thing the
         # matrix varies and the preset deliberately does not pin. The one exception: the sanitize preset turns
         # precompiled headers off so a row catches a missing include, and the gcc row turns them back on because
-        # it is the slowest job and the clang row still makes that check.
+        # it is the slowest job and the clang row still makes that check. The vcpkg rows add their triplet;
+        # Sanitize and Coverage opt out of vcpkg.
+        id: configure
         run: >
           cmake --preset ${{ steps.strings.outputs.preset }}
           -DCMAKE_CXX_COMPILER=${{ matrix.cpp_compiler }}
           -DCMAKE_C_COMPILER=${{ matrix.c_compiler }}
           ${{ matrix.build_type == 'Sanitize' && matrix.c_compiler == 'gcc' && '-DECS3D_PRECOMPILED_HEADERS=ON' || '' }}
+          ${{ (matrix.build_type == 'Sanitize' || matrix.build_type == 'Coverage') && '-DECS3D_USE_VCPKG=OFF' || env.ECS3D_VCPKG_ARGS }}
+
+      - name: Name the vcpkg cache
+        # The key is a hash of the cached file names, so it changes whenever packages were added or rebuilt, for
+        # example after a runner image or compiler update changes their ABI hashes
+        if: ${{ matrix.build_type == 'Debug' || matrix.build_type == 'Release' }}
+        id: vcpkg-cache-key
+        shell: bash
+        run: |
+          echo "key=vcpkg-${{ matrix.os }}-$(cd "${{ runner.temp }}/vcpkg-binary-cache" && find . -type f | sort | sha256sum | cut -c1-32)" >> "$GITHUB_OUTPUT"
+
+      - name: Save vcpkg packages
+        # Saved here, not by the cache action's post step, which is skipped when a later step fails, so a red build or
+        # test would leave every following run cold
+        if: ${{ (matrix.build_type == 'Debug' || matrix.build_type == 'Release') && !cancelled() && steps.configure.outcome == 'success' && steps.vcpkg-cache.outputs.cache-matched-key != steps.vcpkg-cache-key.outputs.key }}
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ runner.temp }}/vcpkg-binary-cache
+          key: ${{ steps.vcpkg-cache-key.outputs.key }}
 
       - name: Build
         # Sanitize and Coverage skip the apps: the check target below builds the headless suite it runs.

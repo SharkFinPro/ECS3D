@@ -2,6 +2,20 @@ include(FetchContent)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/clrHost/cmake")
 
+# Under the vcpkg toolchain each package is looked up first and fetched only when that finds nothing. Without it
+# nothing is looked up, so a system or Homebrew copy is never picked up. nfd is looked up only where the manifest
+# lists it (Windows and macOS): on Linux the vcpkg port would use the xdg portal through dbus where the fetched build
+# uses GTK, and a system libnfd must not stand in.
+# The versions in vcpkg.json must match the tags below; the ECS3DVcpkgManifest test enforces it.
+if (VCPKG_TOOLCHAIN)
+  set(ECS3D_FIND_JSON FIND_PACKAGE_ARGS NAMES nlohmann_json CONFIG GLOBAL)
+  set(ECS3D_FIND_GLM FIND_PACKAGE_ARGS CONFIG GLOBAL)
+  set(ECS3D_FIND_UUID FIND_PACKAGE_ARGS NAMES stduuid CONFIG GLOBAL)
+  if (CMAKE_SYSTEM_NAME STREQUAL "Windows" OR CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+    set(ECS3D_FIND_NFD FIND_PACKAGE_ARGS CONFIG GLOBAL)
+  endif()
+endif()
+
 # Shared, render-free dependencies. Declared here so every library below can link them
 # directly instead of going through ECS3DCore. Re-declaring the same names in core is a no-op.
 FetchContent_Declare(
@@ -9,19 +23,22 @@ FetchContent_Declare(
   GIT_REPOSITORY https://github.com/nlohmann/json.git
   GIT_TAG v3.12.0
   GIT_SHALLOW TRUE
+  ${ECS3D_FIND_JSON}
 )
 
 # glm is header-only (no Vulkan), so ECS3DData can hold vector/matrix fields without depending on
 # the renderer. We declare it ourselves (rather than reuse VulkanEngine's) so the render-free libs
-# don't transitively pull in the renderer just to use glm. This tag MUST stay in sync with the glm
-# version VulkanEngine fetches (currently 1.0.1, in its source/cmake/External.cmake): FetchContent is
-# first-wins and we declare first, so this copy becomes the single glm target both sides resolve to.
-# If they diverge, bump this to match VulkanEngine's tag.
+# don't transitively pull in the renderer just to use glm. This tag, and the glm version pinned in
+# vcpkg.json, MUST stay in sync with the glm version VulkanEngine uses (currently 1.0.1, in its
+# source/cmake/External.cmake and vcpkg.json): FetchContent is first-wins and we declare first, so this
+# copy becomes the single glm target both sides resolve to. If they diverge, bump both to match
+# VulkanEngine's.
 FetchContent_Declare(
   glm
   GIT_REPOSITORY https://github.com/g-truc/glm.git
   GIT_TAG 1.0.1
   GIT_SHALLOW TRUE
+  ${ECS3D_FIND_GLM}
 )
 
 # stduuid: Object/ObjectManager key objects by uuid.
@@ -30,6 +47,7 @@ FetchContent_Declare(
   GIT_REPOSITORY https://github.com/mariusbancila/stduuid.git
   GIT_TAG v1.2.3
   GIT_SHALLOW TRUE
+  ${ECS3D_FIND_UUID}
 )
 
 # nfd (native file dialogs): the editor's SaveUI (and, later, AssetBrowserPanel import) opens OS
@@ -39,6 +57,7 @@ FetchContent_Declare(
   GIT_REPOSITORY https://github.com/btzy/nativefiledialog-extended.git
   GIT_TAG v1.3.0
   GIT_SHALLOW TRUE
+  ${ECS3D_FIND_NFD}
 )
 
 # VulkanEngine: the renderer ECS3DRender (and, transitively, ECS3DEditorLib) builds against. It also
@@ -89,6 +108,20 @@ FetchContent_MakeAvailable(
   uuid
   nfd
 )
+
+# A package that was fetched has a source directory; one found with find_package does not.
+function(ecs3d_report_dependency name)
+  FetchContent_GetProperties(${name} SOURCE_DIR sourceDir)
+  if (sourceDir)
+    message(STATUS "${name}: fetched with FetchContent")
+  else()
+    message(STATUS "${name}: found with find_package")
+  endif()
+endfunction()
+
+foreach (_name json glm uuid nfd)
+  ecs3d_report_dependency(${_name})
+endforeach()
 
 if(DEFINED _ecs3d_saved_warn_deprecated)
   set(CMAKE_WARN_DEPRECATED "${_ecs3d_saved_warn_deprecated}" CACHE BOOL "" FORCE)

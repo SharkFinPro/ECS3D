@@ -8,6 +8,17 @@ if(NOT _ecs3d_version MATCHES "^[0-9]+(\\.[0-9]+)?(\\.[0-9]+)?(\\.[0-9]+)?$")
 endif()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION")
 
+# A toolchain file is read by project(), so vcpkg is set up here, and only when ECS3D is the top-level project. When
+# VCPKG_ROOT is set, cmake/Vcpkg.cmake installs the manifest itself and sets the toolchain only if that succeeded; on a
+# failure it warns and every dependency comes from FetchContent. An explicit toolchain or triplet always wins.
+if (CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
+  option(ECS3D_USE_VCPKG "Use vcpkg for the dependencies when VCPKG_ROOT is set (read on the first configure of a build directory only)" ON)
+
+  if (ECS3D_USE_VCPKG)
+    include(cmake/Vcpkg.cmake)
+  endif()
+endif()
+
 project(ECS3D VERSION ${_ecs3d_version})
 
 # Enable Objective-C support on macOS
@@ -39,6 +50,13 @@ if (CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
   # Keeps bin runnable after it is copied elsewhere, since the absolute build RPATH would then point nowhere.
   if (UNIX AND NOT APPLE)
     list(APPEND CMAKE_BUILD_RPATH "$ORIGIN")
+  endif()
+
+  # Shared vcpkg libraries live in vcpkg_installed, outside bin, so the executables also search its lib directory.
+  # $ORIGIN stays first, so libraries copied next to them win.
+  if (UNIX AND VCPKG_TOOLCHAIN)
+    list(APPEND CMAKE_BUILD_RPATH "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/lib")
+    list(APPEND CMAKE_INSTALL_RPATH "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/lib")
   endif()
 
   # compile_commands.json, which is what gives clangd and the IDEs navigation across the whole tree, and
