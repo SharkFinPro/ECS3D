@@ -14,6 +14,8 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_
 if (CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
   option(ECS3D_USE_VCPKG "Use vcpkg for the dependencies when VCPKG_ROOT is set (read on the first configure of a build directory only)" ON)
 
+  option(ECS3D_VCPKG_REQUIRED "Fail the configure instead of falling back to FetchContent when vcpkg cannot be used" OFF)
+
   if (ECS3D_USE_VCPKG)
     include(cmake/Vcpkg.cmake)
   endif()

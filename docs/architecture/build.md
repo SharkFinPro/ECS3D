@@ -39,6 +39,12 @@ install, or an unknown host triplet, prints a warning with the log location (`vc
 directory) and sets no toolchain, so every package comes from `FetchContent`. A successful install leaves a stamp in the
 build directory, so a reconfigure with nothing changed does not run vcpkg again.
 
+`ECS3D_VCPKG_REQUIRED` (default OFF) turns those fallbacks into errors: a failed install, an unknown triplet, or a missing
+`VCPKG_ROOT` stops the configure instead. CI sets it on the vcpkg rows, so a broken vcpkg path cannot pass by building from
+source. Independently of the option, a failed reinstall in a build directory that already uses vcpkg's toolchain is an
+error, because that directory cannot fall back: fix the manifest or vcpkg, or use a fresh directory (with
+`-DECS3D_USE_VCPKG=OFF` to avoid vcpkg).
+
 **Triplets.** The root picks a triplet only when it sets the toolchain: `<arch>-windows`, `<arch>-linux-dynamic` or
 `<arch>-osx-dynamic`. It reads the architecture from the compiler environment on Windows and from `uname -m` elsewhere,
 because `CMAKE_HOST_SYSTEM_PROCESSOR` is empty before `project()`. `VCPKG_TARGET_TRIPLET` and then
@@ -46,8 +52,11 @@ because `CMAKE_HOST_SYSTEM_PROCESSOR` is empty before `project()`. `VCPKG_TARGET
 so there must be exactly one shared glfw. That is why Linux and macOS use dynamic triplets: vcpkg's defaults there are
 static, and so are those of a toolchain you pass yourself. On Windows vcpkg copies the DLLs next to each executable.
 Elsewhere the root appends `vcpkg_installed/<triplet>/lib` to the build and install RPATH under vcpkg, after `$ORIGIN`,
-so the executables in `bin/` find the libraries there and a library copied next to them wins. `cmake/vcpkg-triplets/` holds release-only overlay triplets that CI uses (see below); pass
-`-DVCPKG_OVERLAY_TRIPLETS=<repo>/cmake/vcpkg-triplets` and `-DVCPKG_TARGET_TRIPLET=<name>-release` to use one locally.
+so the executables in `bin/` find the libraries there and a library copied next to them wins.
+
+`cmake/vcpkg-triplets/` holds release-only overlay triplets that CI uses (see below). They suit Release builds only: a
+Debug build on Windows needs the full triplet, whose debug libraries match the debug C runtime. To use one locally, pass
+`-DVCPKG_OVERLAY_TRIPLETS=<repo>/cmake/vcpkg-triplets` and `-DVCPKG_TARGET_TRIPLET=<name>-release`.
 
 **How a package is chosen.** Under vcpkg's toolchain each `FetchContent_Declare` carries `FIND_PACKAGE_ARGS`, so
 `find_package` runs first and the fetch is the fallback. Without the toolchain no lookup happens, so a system or
@@ -59,7 +68,7 @@ cannot stand in there. Configure prints one line per package: `fetched with Fetc
 | nlohmann/json, glm, stduuid, GoogleTest | vcpkg | Declared in `libs/CMakeLists.txt` and `tests/CMakeLists.txt`. |
 | nativefiledialog-extended | vcpkg on Windows and macOS, FetchContent on Linux | The FetchContent build uses GTK, but the vcpkg port uses the xdg portal through dbus. |
 | glfw | vcpkg on Windows and macOS, FetchContent on Linux | The manifest lists glfw3 for `!linux`; the vcpkg port builds X11 only, where the fetched build has X11 and Wayland. |
-| assimp, freetype, glm (renderer's copy) | vcpkg | Declared by VulkanEngine's `External.cmake`. |
+| assimp, freetype | vcpkg | Declared by VulkanEngine's `External.cmake`. Its glm declare is ignored, since ECS3D's is made available first. |
 | VulkanEngine, imgui, stb | FetchContent | VulkanEngine is not packaged. The test suite reads the imgui and stb source directories, which only a fetch provides. |
 
 The vcpkg ports are not identical to the fetched builds. The assimp port builds every importer and exporter where the

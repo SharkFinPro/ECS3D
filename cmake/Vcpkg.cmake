@@ -45,7 +45,8 @@ function(ecs3d_vcpkg_triplet out)
     return()
   endif()
 
-  # Dynamic, so the libraries match the shared libraries VulkanEngine builds; the static Linux and macOS defaults would not
+  # Dynamic, so the libraries match the shared libraries VulkanEngine builds; the static Linux and macOS defaults
+  # would not
   if (CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
     set(${out} "${arch}-linux-dynamic" PARENT_SCOPE)
   elseif (CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
@@ -134,28 +135,46 @@ function(ecs3d_vcpkg_install root triplet out)
   set(${out} "" PARENT_SCOPE)
 endfunction()
 
-function(ecs3d_setup_vcpkg)
-  if (NOT DEFINED ENV{VCPKG_ROOT} OR NOT EXISTS "$ENV{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake")
-    return()
+# The reason vcpkg cannot be used: a warning and a build from source by default, an error under ECS3D_VCPKG_REQUIRED
+function(ecs3d_vcpkg_unavailable reason)
+  if (ECS3D_VCPKG_REQUIRED)
+    message(FATAL_ERROR "${reason}. ECS3D_VCPKG_REQUIRED is on, so there is no fallback to FetchContent.")
   endif()
+  message(WARNING "${reason}. Building dependencies from source with FetchContent. "
+    "Use a fresh build directory, or set -DECS3D_USE_VCPKG=OFF, to silence this.")
+endfunction()
 
+function(ecs3d_setup_vcpkg)
   # A toolchain this module set is revisited on every configure, since the manifest may have changed; one the user
   # passed is left alone.
   if (DEFINED CMAKE_TOOLCHAIN_FILE AND NOT ECS3D_VCPKG_TOOLCHAIN_SET)
     return()
   endif()
 
+  if (NOT DEFINED ENV{VCPKG_ROOT} OR NOT EXISTS "$ENV{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake")
+    if (ECS3D_VCPKG_REQUIRED)
+      message(FATAL_ERROR "ECS3D_VCPKG_REQUIRED is on, but VCPKG_ROOT does not name a vcpkg checkout.")
+    endif()
+    return()
+  endif()
+
   ecs3d_vcpkg_triplet(triplet)
   if (triplet STREQUAL "")
-    message(WARNING "VCPKG_ROOT is set, but the vcpkg triplet for this host is unknown; building dependencies "
-      "from source. Pass -DVCPKG_TARGET_TRIPLET=<triplet> to use vcpkg.")
+    ecs3d_vcpkg_unavailable("VCPKG_ROOT is set, but the vcpkg triplet for this host is unknown; "
+      "pass -DVCPKG_TARGET_TRIPLET=<triplet> to use vcpkg")
     return()
   endif()
 
   ecs3d_vcpkg_install("$ENV{VCPKG_ROOT}" "${triplet}" failure)
   if (failure)
-    message(WARNING "${failure}. Building dependencies from source with FetchContent. "
-      "Use a fresh build directory, or set -DECS3D_USE_VCPKG=OFF, to silence this.")
+    # The cached toolchain would stay active and resolve packages against a stale vcpkg_installed, so building from
+    # source is not an option here.
+    if (ECS3D_VCPKG_TOOLCHAIN_SET)
+      message(FATAL_ERROR "${failure}. This build directory already uses vcpkg's toolchain, so it cannot fall back to "
+        "FetchContent. Fix the manifest or vcpkg, configure a fresh build directory, or configure a fresh build "
+        "directory with -DECS3D_USE_VCPKG=OFF.")
+    endif()
+    ecs3d_vcpkg_unavailable("${failure}")
     return()
   endif()
 

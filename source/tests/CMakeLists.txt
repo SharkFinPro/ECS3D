@@ -695,6 +695,7 @@ add_test(
     -D "LIBS_CMAKE=${CMAKE_CURRENT_SOURCE_DIR}/../libs/CMakeLists.txt"
     -D "TESTS_CMAKE=${CMAKE_CURRENT_SOURCE_DIR}/CMakeLists.txt"
     -D "RENDERER_EXTERNAL_CMAKE=${ECS3D_VULKANENGINE_SOURCE_DIR}/source/cmake/External.cmake"
+    -D "RENDERER_MANIFEST=${ECS3D_VULKANENGINE_SOURCE_DIR}/vcpkg.json"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VcpkgManifestTest.cmake"
 )
 
