@@ -8,6 +8,36 @@ if(NOT _ecs3d_version MATCHES "^[0-9]+(\\.[0-9]+)?(\\.[0-9]+)?(\\.[0-9]+)?$")
 endif()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION")
 
+# vcpkg is opt-out and applies only when ECS3D is the top-level project: the toolchain file has to be chosen before
+# project(), and it takes effect on the first configure of a build directory only. Without VCPKG_ROOT (or with
+# -DECS3D_USE_VCPKG=OFF) every dependency comes from FetchContent. An explicit toolchain or triplet always wins.
+if (CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
+  option(ECS3D_USE_VCPKG "Resolve dependencies through vcpkg when VCPKG_ROOT is set" ON)
+
+  if (ECS3D_USE_VCPKG AND NOT CMAKE_TOOLCHAIN_FILE AND DEFINED ENV{VCPKG_ROOT}
+      AND EXISTS "$ENV{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake")
+    set(CMAKE_TOOLCHAIN_FILE "$ENV{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake" CACHE FILEPATH "vcpkg toolchain")
+
+    # The renderer builds its dependencies shared and the apps call glfw directly, so there must be one shared
+    # glfw. Windows' default triplet is already dynamic; the Linux and macOS defaults are static.
+    if (NOT DEFINED VCPKG_TARGET_TRIPLET)
+      if (CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
+        if (CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
+          set(VCPKG_TARGET_TRIPLET "arm64-linux-dynamic" CACHE STRING "vcpkg triplet")
+        else()
+          set(VCPKG_TARGET_TRIPLET "x64-linux-dynamic" CACHE STRING "vcpkg triplet")
+        endif()
+      elseif (CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
+        if (CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
+          set(VCPKG_TARGET_TRIPLET "arm64-osx-dynamic" CACHE STRING "vcpkg triplet")
+        else()
+          set(VCPKG_TARGET_TRIPLET "x64-osx-dynamic" CACHE STRING "vcpkg triplet")
+        endif()
+      endif()
+    endif()
+  endif()
+endif()
+
 project(ECS3D VERSION ${_ecs3d_version})
 
 # Enable Objective-C support on macOS
@@ -39,6 +69,11 @@ if (CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
   # Keeps bin runnable after it is copied elsewhere, since the absolute build RPATH would then point nowhere.
   if (UNIX AND NOT APPLE)
     list(APPEND CMAKE_BUILD_RPATH "$ORIGIN")
+  endif()
+
+  # Shared vcpkg libraries live in vcpkg_installed, outside bin, so their directories must stay on the RPATH.
+  if (VCPKG_TOOLCHAIN)
+    set(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
   endif()
 
   # compile_commands.json, which is what gives clangd and the IDEs navigation across the whole tree, and

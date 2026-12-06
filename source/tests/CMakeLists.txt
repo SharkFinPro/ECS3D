@@ -7,19 +7,33 @@ find_package(Threads REQUIRED)
 
 # GoogleTest is the only test-only dependency, so it is declared here rather than alongside the shared
 # runtime deps in libs/: a build with BUILD_TESTING off never fetches it.
+# Looked up first only under the vcpkg toolchain, as in libs/CMakeLists.txt.
+if (VCPKG_TOOLCHAIN)
+  set(ECS3D_FIND_GOOGLETEST FIND_PACKAGE_ARGS NAMES GTest CONFIG GLOBAL)
+endif()
+
 FetchContent_Declare(
   googletest
   GIT_REPOSITORY https://github.com/google/googletest.git
   GIT_TAG v1.18.0
   GIT_SHALLOW TRUE
+  ${ECS3D_FIND_GOOGLETEST}
 )
 
 # GoogleTest links the static MSVC runtime by default; the rest of the tree uses the dynamic one.
+# These options apply to the FetchContent build only.
 set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
 set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
 set(BUILD_GMOCK OFF CACHE BOOL "" FORCE)
 
 FetchContent_MakeAvailable(googletest)
+
+FetchContent_GetProperties(googletest SOURCE_DIR ECS3D_GOOGLETEST_SOURCE_DIR)
+if(ECS3D_GOOGLETEST_SOURCE_DIR)
+  message(STATUS "ECS3D dependency googletest: FetchContent")
+else()
+  message(STATUS "ECS3D dependency googletest: vcpkg")
+endif()
 
 # VulkanEngine fetches imgui, which libs/ configures before this directory. Read its source directory from
 # the global FetchContent property, as for stb below, and compile the core files directly: linking the
@@ -670,6 +684,18 @@ add_test(
     -D "REGISTER_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/cmake/RegisterTestSuites.cmake"
     -D "WORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/suite-registration"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/RegisterTestSuitesTest.cmake"
+)
+
+# Fails when a version pinned in vcpkg.json drifts from the tag FetchContent fetches, since the two builds of a
+# dependency must agree. The renderer's tags are read from its fetched source directory.
+add_test(
+  NAME ECS3DVcpkgManifest
+  COMMAND ${CMAKE_COMMAND}
+    -D "MANIFEST=${CMAKE_SOURCE_DIR}/vcpkg.json"
+    -D "LIBS_CMAKE=${CMAKE_CURRENT_SOURCE_DIR}/../libs/CMakeLists.txt"
+    -D "TESTS_CMAKE=${CMAKE_CURRENT_SOURCE_DIR}/CMakeLists.txt"
+    -D "RENDERER_EXTERNAL_CMAKE=${ECS3D_VULKANENGINE_SOURCE_DIR}/source/cmake/External.cmake"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VcpkgManifestTest.cmake"
 )
 
 # Ninja and Makefile configures emit compile_commands.json when the top-level project enables the export.

@@ -82,7 +82,8 @@
 - **Dependencies** are declared with `FetchContent` in `source/libs/CMakeLists.txt` (nlohmann/json, glm, stduuid,
   nativefiledialog-extended, VulkanEngine); test-only ones go in `source/tests/CMakeLists.txt`. **glm is declared
   first on purpose:** FetchContent is first-wins and VulkanEngine also fetches glm, so one pinned copy serves both.
-  If VulkanEngine bumps glm, bump the tag here to match.
+  If VulkanEngine bumps glm, bump the tag here to match. With `VCPKG_ROOT` set, vcpkg supplies them first. Keep the
+  `vcpkg.json` versions equal to those tags; [build.md](docs/architecture/build.md) says how, and a test checks it.
 - **dotnet 10** builds the managed assemblies through `ecs3d_add_managed_assembly()`, which publishes them beside
   the executables: `bin/scripts/ScriptBridge`, `bin/net/Transport` and `bin/scripts/UserScripts`.
 - **The runtime current working directory is the executable's directory.** Asset, managed-assembly and

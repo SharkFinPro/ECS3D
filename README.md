@@ -42,6 +42,10 @@ cmake --build cmake-build-ecs3d-debug
 `ecs3d-release` is the same with optimizations on, writing to `cmake-build-ecs3d-release`, so the two can
 coexist. For profiling, see [Profiling](#profiling).
 
+With the `VCPKG_ROOT` environment variable set to a [vcpkg](https://github.com/microsoft/vcpkg) checkout, a
+freshly configured build directory installs its dependencies through vcpkg instead of building them from source;
+pass `-DECS3D_USE_VCPKG=OFF` to opt out. Details are in [build.md](docs/architecture/build.md).
+
 The C# projects are built **through CMake**, never directly. Running `dotnet build` or `dotnet publish`
 on them produces a second set of generated attributes and the next CMake build fails with `CS0579:
 Duplicate attribute`.
