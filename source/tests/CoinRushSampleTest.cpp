@@ -80,8 +80,8 @@ TEST(CoinRushSample, FloorIsSixtyBySixtyOfNineGridTiles)
   }
 
   EXPECT_EQ(corners.size(), 9u);
-  EXPECT_TRUE(corners.contains({ -20, -20 }));
-  EXPECT_TRUE(corners.contains({ 20, 20 }));
+  EXPECT_TRUE(corners.contains({ -20.0f, -20.0f }));
+  EXPECT_TRUE(corners.contains({ 20.0f, 20.0f }));
 }
 
 TEST(CoinRushSample, HasExactlyOneSun)

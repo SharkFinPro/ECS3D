@@ -122,7 +122,9 @@ TEST(FirstPersonTemplate, GroundIsFortyByFortyOfFourGridTiles)
     corners.emplace(positionOfJson(tile).x, positionOfJson(tile).z);
   }
 
-  const std::set<std::pair<float, float>> expected = { { -10, -10 }, { 10, -10 }, { -10, 10 }, { 10, 10 } };
+  const std::set<std::pair<float, float>> expected = {
+    { -10.0f, -10.0f }, { 10.0f, -10.0f }, { -10.0f, 10.0f }, { 10.0f, 10.0f }
+  };
   EXPECT_EQ(corners, expected);
 }
 
