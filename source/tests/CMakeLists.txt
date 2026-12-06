@@ -604,6 +604,11 @@ set_target_properties(${PROJECT_NAME} PROPERTIES
 # The suite is hundreds of small translation units, which makes up most of a Release build's compile time, and
 # the code it runs hot lives in the libraries it links, which stay optimized. The tests themselves are compiled
 # without optimization in Release, where the optimizer would otherwise cost about a third of each unit's time.
+if (MSVC)
+  # cl warns (D9025) when /Od is added on top of the /O2 the Release flags already carry, so drop that first.
+  string(REGEX REPLACE "/O[12bdistxy]+" "" CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE}")
+  string(REGEX REPLACE "/O[12bdistxy]+" "" CMAKE_CXX_FLAGS_RELWITHDEBINFO "${CMAKE_CXX_FLAGS_RELWITHDEBINFO}")
+endif()
 target_compile_options(${PROJECT_NAME} PRIVATE
   $<$<AND:$<CONFIG:Release>,$<CXX_COMPILER_ID:MSVC>>:/Od>
   $<$<AND:$<CONFIG:Release>,$<NOT:$<CXX_COMPILER_ID:MSVC>>>:-O0>
