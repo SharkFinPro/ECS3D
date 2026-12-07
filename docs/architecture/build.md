@@ -74,7 +74,8 @@ cannot stand in there. Configure prints one line per package: `fetched with Fetc
 | glfw | vcpkg on Windows and macOS, FetchContent on Linux | The manifest lists glfw3 for `!linux`; the vcpkg port builds X11 only, where the fetched build has X11 and Wayland. |
 | assimp, freetype | vcpkg | Declared by VulkanEngine's `External.cmake`. Its glm declare is ignored, since ECS3D's is made available first. |
 | imgui | vcpkg on Windows and macOS, FetchContent on Linux | The manifest lists imgui for `!linux`, as for glfw, whose backend it builds against. VulkanEngine compiles the Vulkan backend itself from the same tag. The test suite reads the source directory of whichever fetch it finds. |
-| VulkanEngine, stb | FetchContent | VulkanEngine is not packaged, and the test suite reads the stb source directory, which only a fetch provides. |
+| stb | vcpkg, FetchContent as the fallback | Header-only, but listed so CI restores a small cached package instead of cloning stb's full history. VulkanEngine looks it up itself (a find module), versioned by date. The test suite reads the include directory from `VKE_STB_INCLUDE_DIR`, which VulkanEngine sets either way. |
+| VulkanEngine | FetchContent | VulkanEngine is not packaged. It is pinned to a commit of its `main`. |
 
 The vcpkg ports are not identical to the fetched builds. The assimp port builds every importer and exporter where the
 fetched build has only glTF and OBJ, so treat the vcpkg build as a superset.

@@ -564,12 +564,12 @@ add_executable(${PROJECT_NAME}
 )
 
 
-# stb is fetched by VulkanEngine, which libs/ configures before this directory. FetchContent_MakeAvailable
-# sets stb_SOURCE_DIR only in the scope that called it, so read the global FetchContent property instead.
-FetchContent_GetProperties(stb SOURCE_DIR ECS3D_STB_SOURCE_DIR)
-if(NOT ECS3D_STB_SOURCE_DIR)
-  message(FATAL_ERROR "stb was not fetched; ECS3DTests needs it for ThumbnailImage")
+# VulkanEngine finds stb (vcpkg's port) or fetches it, and caches the headers' directory either way, whichever
+# directory scope that happened in.
+if(NOT VKE_STB_INCLUDE_DIR)
+  message(FATAL_ERROR "VulkanEngine did not provide stb; ECS3DTests needs it for ThumbnailImage")
 endif()
+set(ECS3D_STB_SOURCE_DIR "${VKE_STB_INCLUDE_DIR}")
 
 target_include_directories(${PROJECT_NAME} PRIVATE
   ${ECS3D_STB_SOURCE_DIR}

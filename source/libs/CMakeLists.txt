@@ -67,7 +67,7 @@ FetchContent_Declare(
 FetchContent_Declare(
   VulkanEngine
   GIT_REPOSITORY https://github.com/SharkFinPro/VulkanRenderer.git
-  GIT_TAG c4407aceb8ec923fa3021e1f27ccd7c07e22fe7b
+  GIT_TAG 5504ceb688e712951054afc7db4742e5afa1a7b6
   GIT_SHALLOW TRUE
 )
 

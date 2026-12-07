@@ -19,6 +19,7 @@
       "name": "freetype",
       "default-features": false
     },
+    "stb",
     {
       "name": "imgui",
       "platform": "!linux",
@@ -38,6 +39,7 @@
     { "name": "glfw3", "version": "3.5.1" },
     { "name": "assimp", "version": "6.0.6" },
     { "name": "freetype", "version": "2.15.0" },
-    { "name": "imgui", "version": "1.93.1" }
+    { "name": "imgui", "version": "1.93.1" },
+    { "name": "stb", "version-date": "2026-08-02" }
   ]
 }
