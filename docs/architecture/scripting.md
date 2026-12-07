@@ -96,14 +96,20 @@ such as the new-script action's, merges into the existing one and fills in the p
 
 A hot reload compiles before swapping (`reloadScripts` reports whether it did), so a compile error leaves the previous scripts running and `ScriptSystem` keeps its attachments; a missing or empty script directory still unloads them.
 A project's own scripts, `<project root>/scripts/**/*.cs`, compile together with the built-in
-`scripts/UserScripts` into one script assembly, at startup and on every hot reload.
+`scripts/UserScripts` into one script assembly, at startup, on every hot reload and when a project load rebuilds the
+script system.
 `scripting::scriptDirectories` (`ScriptDirectories.h`) builds the list, built-in first, and `ServerApp` creates
 its `ScriptSystem` after locating the project so it can pass the root.
 The bridge's `init` takes the list as one string joined with newlines, and `ScriptSystem` polls every listed
 directory for changes. A project without a `scripts` folder is normal and silent.
 Files under `bin`, `obj` and dot-folders are skipped, so an IDE project there cannot inject generated sources.
 A class declared in both a project script and a built-in script is a compile error naming both files.
-The root is fixed at startup, so loading another project at runtime keeps the first project's scripts.
+An editor that spawned its server sends the opened project's root after the packed project in `loadProject`
+(`appendProjectScriptRoot`), and the server rebuilds its `ScriptSystem` with the new directories when the root
+changed. Only a server spawned with `--ephemeral` accepts the root, and only an absolute one; a server reached with
+`--host` keeps its own root, since it cannot read the editor's folder. The rebuild compiles before the load's snapshot,
+so the tick blocks for the compile. Save As to a new folder does not yet move the server's root: scripts added there
+compile only after the project is opened again.
 `ScriptSystem::pollScriptChanges(scene, dt)` makes the same throttled check for a scene that is not ticking:
 `ServerApp` calls it every `run()` iteration on an edit-mode server whose scene is stopped (a paused scene is
 left alone). After a successful reload it attaches the scene's scripts without starting them and reads their

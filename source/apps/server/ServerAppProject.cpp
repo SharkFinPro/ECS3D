@@ -1,6 +1,9 @@
 #include "ServerApp.h"
 #include "ServerPolicy.h"
 #include <ProjectPacker.h>
+#include <ProjectPaths.h>
+#include <Protocol.h>
+#include <Replication.h>
 #include <scenes/SceneManager.h>
 #include <scenes/SceneAsset.h>
 #include <terrain/TerrainAddition.h>
@@ -18,6 +21,8 @@
 #include <uuid.h>
 #include <chrono>
 #include <exception>
+#include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -42,11 +47,13 @@ void ServerApp::handleLoadProject(const net::Message& message, const int32_t sen
   m_terrainRequestWarned.clear();
   m_terrainUploadOwners.clear();
 
+  net::MessageReader reader(message);
+
   try
   {
     // Same packed shape as a snapshot: unpack clears + rebuilds the AssetRegistry/SceneManager and loads
     // the current scene. ProjectSerializer stays the JSON path for file save/load.
-    m_projectPacker->unpack(message);
+    m_projectPacker->unpack(reader);
   }
   catch (const std::exception& e)
   {
@@ -65,11 +72,47 @@ void ServerApp::handleLoadProject(const net::Message& message, const int32_t sen
     return;
   }
 
+  // Read after the unpack has committed, so a malformed root cannot fail a load that already happened.
+  const bool rootPresent = reader.remaining() > 0;
+  auto scriptRoot = replication::readProjectScriptRootOrIgnore(reader);
+  if (rootPresent && !scriptRoot)
+  {
+    Log::warn(LogCategory::server, "The project root after the project was malformed and was ignored.");
+  }
+
+  if (scriptRoot && !acceptsProjectScriptRoot(m_options.exitWhenEmpty, *scriptRoot))
+  {
+    Log::warn(LogCategory::server, m_options.exitWhenEmpty
+                                     ? "The project root was ignored: it is not an absolute path."
+                                     : "The project root was ignored: this is not a server the editor spawned.");
+    scriptRoot.reset();
+  }
+
   m_terrainPlaySnapshot.clear();
 
   // The project is in; a failure here leaves terrain behind it, not the scene, so the load still finishes.
   resetTerrainForLoadedProject();
   m_terrainUploadOwners.claimExpected(*m_terrainStore, senderId);
+
+  if (const auto newRoot = scriptRootChange(m_projectRoot, scriptRoot))
+  {
+    m_projectRoot = *newRoot;
+    Log::info(LogCategory::server, m_projectRoot.empty()
+                                     ? std::string("Project scripts now compile from built-in scripts only.")
+                                     : "Project scripts now compile from " + pathToUtf8(m_projectRoot));
+
+    buildScriptSystem();
+
+    try
+    {
+      m_scriptSystem->warmUp();
+    }
+    catch (const std::exception& e)
+    {
+      Log::error(LogCategory::server,
+                 std::string("Script runtime failed to initialize for the loaded project: ") + e.what());
+    }
+  }
 
   finishProjectLoad();
 }

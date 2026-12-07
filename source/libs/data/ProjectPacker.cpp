@@ -83,7 +83,11 @@ uint64_t ProjectPacker::getProjectFingerprint() const
 void ProjectPacker::unpack(const net::Message& message)
 {
   net::MessageReader reader(message);
+  unpack(reader);
+}
 
+void ProjectPacker::unpack(net::MessageReader& reader)
+{
   // Atomic load (mirrors ProjectSerializer::deserialize): parse everything that can throw into local
   // instances first, while the live AssetRegistry/SceneManager are untouched.
   AssetRegistry parsedAssets;

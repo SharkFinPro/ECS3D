@@ -4,6 +4,7 @@
 #include <nlohmann/json_fwd.hpp>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <memory>
 #include <optional>
 #include <string>
@@ -27,6 +28,7 @@ enum class LogCategory;
 
 namespace net {
   class Message;
+  class MessageReader;
 }
 
 // Per-tick state replication. The full Snapshot (on join) is the packed project blob (ProjectPacker);
@@ -383,6 +385,17 @@ struct PlayerSlotPayload {
 
 // nullopt when the payload holds no complete nonce.
 [[nodiscard]] std::optional<uint64_t> parseJoinNonce(const net::Message& message);
+
+// Ends a loadProject message with the opened project's root as one UTF-8 string, empty for no root. The server
+// compiles that root's scripts.
+void appendProjectScriptRoot(net::Message& message, const std::filesystem::path& root);
+
+// nullopt when nothing follows the packed project (an editor attached with --host sends no root). Throws on a
+// malformed string.
+[[nodiscard]] std::optional<std::filesystem::path> readProjectScriptRoot(net::MessageReader& reader);
+
+// Like readProjectScriptRoot, but a malformed string reads as absent; never throws.
+[[nodiscard]] std::optional<std::filesystem::path> readProjectScriptRootOrIgnore(net::MessageReader& reader) noexcept;
 
 [[nodiscard]] net::Message buildSceneStatus(SceneStatus status);
 

@@ -532,6 +532,12 @@ void EditorApp::onLoadProject()
   net::Message message(net::MessageType::loadProject);
   m_projectPacker->pack(message);
 
+  // A server reached with --host cannot read this machine's folder, so only one this editor spawned gets the root.
+  if (m_options.launchLocalServer)
+  {
+    replication::appendProjectScriptRoot(message, m_projectRoot);
+  }
+
   Log::info(LogCategory::editor, "Sending loadProject (" + std::to_string(message.size()) + " bytes) to server.");
 
   m_netClient->send(message);

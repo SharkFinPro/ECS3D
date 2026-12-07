@@ -49,6 +49,12 @@
 #include <utility>
 #include <vector>
 
+void ServerApp::buildScriptSystem()
+{
+  const auto scriptDirs = scripting::scriptDirectories(scripting::defaultUserScriptsDir, m_projectRoot);
+  m_scriptSystem = std::make_shared<ScriptSystem>(makeScriptEngineFactory(m_host, scriptDirs), scriptDirs);
+}
+
 ServerApp::ServerApp(LaunchOptions options)
   : m_options(std::move(options)),
     m_host(std::make_shared<ManagedHost>()),
@@ -107,8 +113,7 @@ ServerApp::ServerApp(LaunchOptions options)
     m_projectRoot = locateProject(m_options.project).root;
   }
 
-  const auto scriptDirs = scripting::scriptDirectories(scripting::defaultUserScriptsDir, m_projectRoot);
-  m_scriptSystem = std::make_shared<ScriptSystem>(makeScriptEngineFactory(m_host, scriptDirs), scriptDirs);
+  buildScriptSystem();
 
   // Compiling the user scripts is the slowest part of boot; doing it before listening keeps it off the
   // first editor's join, whose snapshot would otherwise wait on it. It touches no project data, so it runs
