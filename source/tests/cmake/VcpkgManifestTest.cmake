@@ -66,14 +66,15 @@ set(_mapping
   "glfw3|renderer|glfw"
   "assimp|renderer|assimp"
   "freetype|renderer|freetype"
+  "imgui|renderer|imgui"
 )
 
-# Overrides that pin a port's own dependency rather than a library FetchContent fetches: the assimp port links the
-# minizip target of minizip 1.3.1, which later minizip ports no longer define.
-set(_transitiveOverrides minizip)
+# Overrides that pin a port's own dependency rather than a library FetchContent fetches. None now.
+set(_transitiveOverrides "")
 
 function(normalize_tag tag out)
   string(REGEX REPLACE "^(v|VER-)" "" tag "${tag}")
+  string(REGEX REPLACE "-docking$" "" tag "${tag}")
   string(REPLACE "-" "." tag "${tag}")
   set(${out} "${tag}" PARENT_SCOPE)
 endfunction()
@@ -161,12 +162,6 @@ foreach (entry IN LISTS _mapping)
 
   normalize_tag("${${source}_${fetchName}}" tagVersion)
   set(pinned "${overrideVersion_${package}}")
-
-  # vcpkg has no freetype 2.14.1, so it pins the nearest release, 2.14.3. Keyed on exactly these two values:
-  # any other drift still fails.
-  if (package STREQUAL "freetype" AND pinned STREQUAL "2.14.3" AND tagVersion STREQUAL "2.14.1")
-    continue()
-  endif()
 
   if (NOT pinned STREQUAL tagVersion)
     add_failure("'${package}' is pinned to ${pinned} in vcpkg.json but ${source} fetches ${tagVersion}")

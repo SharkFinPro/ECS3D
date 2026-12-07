@@ -73,27 +73,25 @@ cannot stand in there. Configure prints one line per package: `fetched with Fetc
 | nativefiledialog-extended | vcpkg on Windows and macOS, FetchContent on Linux | The FetchContent build uses GTK, but the vcpkg port uses the xdg portal through dbus. |
 | glfw | vcpkg on Windows and macOS, FetchContent on Linux | The manifest lists glfw3 for `!linux`; the vcpkg port builds X11 only, where the fetched build has X11 and Wayland. |
 | assimp, freetype | vcpkg | Declared by VulkanEngine's `External.cmake`. Its glm declare is ignored, since ECS3D's is made available first. |
-| VulkanEngine, imgui, stb | FetchContent | VulkanEngine is not packaged. The test suite reads the imgui and stb source directories, which only a fetch provides. |
+| imgui | vcpkg on Windows and macOS, FetchContent on Linux | The manifest lists imgui for `!linux`, as for glfw, whose backend it builds against. VulkanEngine compiles the Vulkan backend itself from the same tag. The test suite reads the source directory of whichever fetch it finds. |
+| VulkanEngine, stb | FetchContent | VulkanEngine is not packaged, and the test suite reads the stb source directory, which only a fetch provides. |
 
 The vcpkg ports are not identical to the fetched builds. The assimp port builds every importer and exporter where the
 fetched build has only glTF and OBJ, so treat the vcpkg build as a superset.
 
 vcpkg reads only the top-level manifest, so `vcpkg.json` also lists the packages VulkanEngine needs. Its `overrides`
-pin each package to the version the FetchContent tag names, and `builtin-baseline` fixes the port tree. The
-exception is freetype, where vcpkg has no 2.14.1 and the manifest pins 2.14.3 while the renderer's tag stays
-`VER-2-14-1`.
+pin each package to the version the FetchContent tag names, and `builtin-baseline` fixes the port tree. The imgui tag
+ends in `-docking`, which the version check ignores: the port's `docking-experimental` feature builds the same source.
 
-Some overrides also carry a `port-version`: glm 1.0.1 and assimp 6.0.2 need a later port revision of the same upstream
-version, and `minizip` is pinned to 1.3.1 only because the assimp port links that version's target. The renderer's
-build note explains each pin. The version check compares the `version` field only, and `minizip` is a listed
-transitive override with no tag to compare.
+An override may carry a `port-version` when a package's first port revision does not build; none does now. The
+renderer's build note explains each pin. The version check compares the `version` field only.
 
 **Keeping them in step.** Change a tag and its manifest override together. The `ECS3DVcpkgManifest` test
 (`source/tests/cmake/VcpkgManifestTest.cmake`) fails when an override differs from a tag in `libs/CMakeLists.txt`,
 `tests/CMakeLists.txt` or VulkanEngine's `External.cmake`, when a dependency has no override, and when a declare with
 find arguments and a manifest dependency do not pair up. It also compares `vcpkg.json` with VulkanEngine's own manifest:
 every renderer dependency must be present with the same platform, default-features and features, the baseline must
-match, and every renderer override (minizip included) must match in version and port-version. VulkanEngine is fetched at
+match, and every renderer override must match in version and port-version. VulkanEngine is fetched at
 `main`, so a change to its manifest fails `ECS3DVcpkgManifest` until ECS3D's `vcpkg.json` follows. A new
 dependency needs a name mapping in that script. Bumping the baseline can change what a package's other dependencies resolve to, so rebuild
 afterwards.

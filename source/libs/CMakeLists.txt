@@ -29,14 +29,14 @@ FetchContent_Declare(
 # glm is header-only (no Vulkan), so ECS3DData can hold vector/matrix fields without depending on
 # the renderer. We declare it ourselves (rather than reuse VulkanEngine's) so the render-free libs
 # don't transitively pull in the renderer just to use glm. This tag, and the glm version pinned in
-# vcpkg.json, MUST stay in sync with the glm version VulkanEngine uses (currently 1.0.1, in its
+# vcpkg.json, MUST stay in sync with the glm version VulkanEngine uses (currently 1.0.3, in its
 # source/cmake/External.cmake and vcpkg.json): FetchContent is first-wins and we declare first, so this
 # copy becomes the single glm target both sides resolve to. If they diverge, bump both to match
 # VulkanEngine's.
 FetchContent_Declare(
   glm
   GIT_REPOSITORY https://github.com/g-truc/glm.git
-  GIT_TAG 1.0.1
+  GIT_TAG 1.0.3
   GIT_SHALLOW TRUE
   ${ECS3D_FIND_GLM}
 )
@@ -69,7 +69,7 @@ FetchContent_Declare(
   GIT_SHALLOW TRUE
 )
 
-# glm (1.0.1) and stduuid (v1.2.3) each carry their own cmake_minimum_required() below 3.10, which
+# glm (1.0.3) and stduuid (v1.2.3) each carry their own cmake_minimum_required() below 3.10, which
 # trips CMake's "Compatibility with CMake < 3.10 will be removed" deprecation warning (added in
 # CMake 3.31: https://cmake.org/cmake/help/latest/command/cmake_minimum_required.html). It does not
 # yet risk the hard error CMake 4.0 added, since that only fires below 3.5

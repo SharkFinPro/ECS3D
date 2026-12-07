@@ -35,10 +35,14 @@ else()
   message(STATUS "googletest: found with find_package")
 endif()
 
-# VulkanEngine fetches imgui, which libs/ configures before this directory. Read its source directory from
-# the global FetchContent property, as for stb below, and compile the core files directly: linking the
+# VulkanEngine fetches imgui, which libs/ configures before this directory, unless vcpkg supplies it; then it
+# fetches the same tag as imgui_backends for its Vulkan backend. Read the source directory from the global
+# FetchContent property of whichever was fetched, as for stb below, and compile the core files directly: linking the
 # imgui target would pull in Vulkan and glfw.
 FetchContent_GetProperties(imgui SOURCE_DIR ECS3D_IMGUI_SOURCE_DIR)
+if(NOT ECS3D_IMGUI_SOURCE_DIR)
+  FetchContent_GetProperties(imgui_backends SOURCE_DIR ECS3D_IMGUI_SOURCE_DIR)
+endif()
 if(NOT ECS3D_IMGUI_SOURCE_DIR)
   message(FATAL_ERROR "imgui was not fetched; ECS3DTests needs it for ObjectGUIManager")
 endif()
