@@ -61,11 +61,13 @@ FetchContent_Declare(
 )
 
 # VulkanEngine: the renderer ECS3DRender (and, transitively, ECS3DEditorLib) builds against. It also
-# pulls glm, but glm is declared above first, so the first-wins FetchContent uses our pinned copy.
+# pulls glm, but glm is declared above first, so the first-wins FetchContent uses our pinned copy. The tag is a commit of
+# the renderer's main: a build is reproducible, and a new commit reaches a build directory by changing this hash (the
+# next configure refetches) instead of by deleting _deps. Bump it together with vcpkg.json.
 FetchContent_Declare(
   VulkanEngine
   GIT_REPOSITORY https://github.com/SharkFinPro/VulkanRenderer.git
-  GIT_TAG main
+  GIT_TAG c4407aceb8ec923fa3021e1f27ccd7c07e22fe7b
   GIT_SHALLOW TRUE
 )
 

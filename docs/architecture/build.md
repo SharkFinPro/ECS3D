@@ -92,7 +92,10 @@ renderer's build note explains each pin. The version check compares the `version
 find arguments and a manifest dependency do not pair up. It also compares `vcpkg.json` with VulkanEngine's own manifest:
 every renderer dependency must be present with the same platform, default-features and features, the baseline must
 match, and every renderer override must match in version and port-version. VulkanEngine is fetched at
-`main`, so a change to its manifest fails `ECS3DVcpkgManifest` until ECS3D's `vcpkg.json` follows. A new
+the commit `libs/CMakeLists.txt` pins (a hash of its `main`, not `main` itself), so a new renderer commit reaches a
+build only by bumping that hash, and the bump fails `ECS3DVcpkgManifest` if the renderer's manifest changed until
+ECS3D's `vcpkg.json` follows. Change the hash and the manifest together; a changed hash makes FetchContent refetch on
+the next configure, with no `_deps` to delete. A new
 dependency needs a name mapping in that script. Bumping the baseline can change what a package's other dependencies resolve to, so rebuild
 afterwards.
 
