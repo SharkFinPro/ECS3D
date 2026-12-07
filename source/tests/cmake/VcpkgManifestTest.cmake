@@ -66,14 +66,21 @@ set(_mapping
   "glfw3|renderer|glfw"
   "assimp|renderer|assimp"
   "freetype|renderer|freetype"
+  "imgui|renderer|imgui"
+  "imgui|renderer|imgui_backends"
 )
 
-# Overrides that pin a port's own dependency rather than a library FetchContent fetches: the assimp port links the
-# minizip target of minizip 1.3.1, which later minizip ports no longer define.
-set(_transitiveOverrides minizip)
+# Overrides that pin a port's own dependency rather than a library FetchContent fetches. None now.
+set(_transitiveOverrides "")
+
+# Ports the renderer finds with a find module of its own (find_package(Stb)) instead of FIND_PACKAGE_ARGS, and which
+# vcpkg versions by date. ECS3D declares no FetchContent tag for them: the renderer's pin and the renderer-manifest
+# comparison below cover them. They stay in the manifest for the binary cache, which spares CI a full clone.
+set(_findModules stb)
 
 function(normalize_tag tag out)
   string(REGEX REPLACE "^(v|VER-)" "" tag "${tag}")
+  string(REGEX REPLACE "-docking$" "" tag "${tag}")
   string(REPLACE "-" "." tag "${tag}")
   set(${out} "${tag}" PARENT_SCOPE)
 endfunction()
@@ -86,7 +93,10 @@ if (overrideCount GREATER 0)
   math(EXPR lastOverride "${overrideCount} - 1")
   foreach (i RANGE ${lastOverride})
     string(JSON overrideName GET "${manifest}" overrides ${i} name)
-    string(JSON overrideValue GET "${manifest}" overrides ${i} version)
+    string(JSON overrideValue ERROR_VARIABLE noVersion GET "${manifest}" overrides ${i} version)
+    if (noVersion)
+      string(JSON overrideValue GET "${manifest}" overrides ${i} version-date)
+    endif()
     set(overrideVersion_${overrideName} "${overrideValue}")
     list(APPEND overrideVersion_names "${overrideName}")
   endforeach()
@@ -136,7 +146,7 @@ foreach (entry IN LISTS _mapping)
 endforeach()
 
 foreach (dependencyName IN LISTS dependencyNames)
-  if (NOT dependencyName IN_LIST _lookedUpPackages)
+  if (NOT dependencyName IN_LIST _lookedUpPackages AND NOT dependencyName IN_LIST _findModules)
     add_failure("dependency '${dependencyName}' has no FetchContent_Declare with find arguments")
   endif()
 endforeach()
@@ -162,12 +172,6 @@ foreach (entry IN LISTS _mapping)
   normalize_tag("${${source}_${fetchName}}" tagVersion)
   set(pinned "${overrideVersion_${package}}")
 
-  # vcpkg has no freetype 2.14.1, so it pins the nearest release, 2.14.3. Keyed on exactly these two values:
-  # any other drift still fails.
-  if (package STREQUAL "freetype" AND pinned STREQUAL "2.14.3" AND tagVersion STREQUAL "2.14.1")
-    continue()
-  endif()
-
   if (NOT pinned STREQUAL tagVersion)
     add_failure("'${package}' is pinned to ${pinned} in vcpkg.json but ${source} fetches ${tagVersion}")
   endif()
@@ -181,7 +185,7 @@ foreach (overrideName IN LISTS overrideVersion_names)
       set(mapped TRUE)
     endif()
   endforeach()
-  if (NOT mapped AND NOT overrideName IN_LIST _transitiveOverrides)
+  if (NOT mapped AND NOT overrideName IN_LIST _transitiveOverrides AND NOT overrideName IN_LIST _findModules)
     add_failure("override '${overrideName}' has no FetchContent mapping and is not a listed transitive override")
   endif()
 endforeach()
@@ -193,7 +197,7 @@ foreach (dependencyName IN LISTS dependencyNames)
       set(mapped TRUE)
     endif()
   endforeach()
-  if (NOT mapped)
+  if (NOT mapped AND NOT dependencyName IN_LIST _findModules)
     add_failure("dependency '${dependencyName}' has no FetchContent mapping in VcpkgManifestTest.cmake")
   endif()
 endforeach()
@@ -260,7 +264,10 @@ function(read_manifest file prefix)
     math(EXPR last "${count} - 1")
     foreach (i RANGE ${last})
       string(JSON port GET "${json}" overrides ${i} name)
-      string(JSON version GET "${json}" overrides ${i} version)
+      string(JSON version ERROR_VARIABLE noVersion GET "${json}" overrides ${i} version)
+      if (noVersion)
+        string(JSON version GET "${json}" overrides ${i} version-date)
+      endif()
       string(JSON portVersion ERROR_VARIABLE error GET "${json}" overrides ${i} port-version)
       if (error)
         set(portVersion 0)

@@ -45,7 +45,7 @@ cobertura output in `<build-dir>/coverage/managed`; the native side is read with
 `render/ThumbnailImage.cpp` is also compiled straight into the suite; it needs only stb_image_write.
 ImGui's core sources and `editor/ObjectGUIManager.cpp` compile in too, so panel tests can run a real headless
 frame (the backends and Vulkan stay out).
-VulkanEngine fetches stb, so the suite reads its include directory from the global `stb` FetchContent property.
+VulkanEngine supplies stb (vcpkg's port or a fetch), so the suite reads its include directory from the cached `VKE_STB_INCLUDE_DIR`.
 `render/TerrainVolumeSource.cpp` compiles in too (it needs only the engine's header-only `VolumeSource.h`), together with
 the engine's headless `MarchingCubesExtractor.cpp` and `VolumeChunking.cpp`, which `TerrainSeamNormalsTest` uses to mesh
 tiles as the renderer does. They come from the fetched VulkanEngine source directory, read from the global
