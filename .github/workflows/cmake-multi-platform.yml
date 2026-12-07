@@ -128,8 +128,6 @@ jobs:
           arch: x64
 
       - name: Prepare Vulkan SDK
-        # The action has been seen to stay running after it logs Done; fail instead of waiting for the job limit
-        timeout-minutes: 10
         uses: jakoch/install-vulkan-sdk-action@7fe84289ddbf750f7eff9f8e4588e600e1dd06c8 # v1.8.1
         with:
           vulkan_version: 1.4.363.1
