@@ -68,7 +68,8 @@ FetchContent_Declare(
   VulkanEngine
   GIT_REPOSITORY https://github.com/SharkFinPro/VulkanRenderer.git
   GIT_TAG 5504ceb688e712951054afc7db4742e5afa1a7b6
-  GIT_SHALLOW TRUE
+  # Not GIT_SHALLOW: a shallow clone holds only the tip of the renderer's main, so a pinned commit that is no longer
+  # the tip fails to check out ("unable to read tree").
 )
 
 # glm (1.0.3) and stduuid (v1.2.3) each carry their own cmake_minimum_required() below 3.10, which
