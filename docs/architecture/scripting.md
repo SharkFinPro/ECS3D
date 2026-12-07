@@ -103,7 +103,9 @@ The bridge's `init` takes the list as one string joined with newlines, and `Scri
 directory for changes. A project without a `scripts` folder is normal and silent.
 Files under `bin`, `obj` and dot-folders are skipped, so an IDE project there cannot inject generated sources.
 A class declared in both a project script and a built-in script is a compile error naming both files.
-The root is fixed at startup, so loading another project at runtime keeps the first project's scripts.
+An editor that spawned its server sends the opened project's root after the packed project in `loadProject`
+(`appendProjectScriptRoot`), and the server rebuilds its `ScriptSystem` with the new directories when the root
+changed. A server reached with `--host` keeps its own root, since it cannot read the editor's folder.
 `ScriptSystem::pollScriptChanges(scene, dt)` makes the same throttled check for a scene that is not ticking:
 `ServerApp` calls it every `run()` iteration on an edit-mode server whose scene is stopped (a paused scene is
 left alone). After a successful reload it attaches the scene's scripts without starting them and reads their

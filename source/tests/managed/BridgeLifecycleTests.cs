@@ -294,6 +294,45 @@ public class BridgeLifecycleTests : IDisposable
   }
 
   [Fact]
+  public void Initialize_AgainWithOtherDirectoriesSwapsTheScripts()
+  {
+    var firstDir = Path.Combine(_dir, "first");
+    var secondDir = Path.Combine(_dir, "second");
+    Directory.CreateDirectory(firstDir);
+    Directory.CreateDirectory(secondDir);
+    File.WriteAllText(Path.Combine(firstDir, "script.cs"), ScriptSource("FirstScript"));
+    File.WriteAllText(Path.Combine(secondDir, "script.cs"), ScriptSource("SecondScript"));
+
+    Bridge.Initialize(firstDir);
+    Assert.Equal(new[] { "FirstScript" }, Bridge.LoadedScriptTypeNames);
+
+    var instance = new StopCounter();
+    Bridge.AddInstance(Uuid, "Healthy", instance);
+    Assert.True(Bridge.TryFindScript(Uuid, "Healthy", out _));
+
+    Bridge.Initialize(secondDir);
+
+    Assert.Equal(new[] { "SecondScript" }, Bridge.LoadedScriptTypeNames);
+    Assert.Equal(1, instance.StopCalls);
+    Assert.False(Bridge.TryFindScript(Uuid, "Healthy", out _));
+  }
+
+  [Fact]
+  public void Initialize_WithTwoDirectoriesLoadsClassesFromBoth()
+  {
+    var builtInDir = Path.Combine(_dir, "builtin");
+    var projectDir = Path.Combine(_dir, "project");
+    Directory.CreateDirectory(builtInDir);
+    Directory.CreateDirectory(projectDir);
+    File.WriteAllText(Path.Combine(builtInDir, "script.cs"), ScriptSource("BuiltInScript"));
+    File.WriteAllText(Path.Combine(projectDir, "script.cs"), ScriptSource("ProjectScript"));
+
+    Bridge.Initialize(new[] { builtInDir, projectDir });
+
+    Assert.Equal(new[] { "BuiltInScript", "ProjectScript" }, Bridge.LoadedScriptTypeNames.OrderBy(name => name).ToArray());
+  }
+
+  [Fact]
   public void Reload_ThrowingStopIsContainedAndOthersStillStop()
   {
     WriteScript("script.cs", ScriptSource(ClassName));

@@ -10,6 +10,7 @@
 #include "objects/components/Component.h"
 #include "objects/components/Transform.h"
 #include "objects/components/Script.h"
+#include "ProjectPaths.h"
 #include "WireTypes.h"
 #include "edits/AssetWireType.h"
 #include "terrain/TerrainAddition.h"
@@ -2209,6 +2210,21 @@ std::optional<uint64_t> parseJoinNonce(const net::Message& message)
   }
 
   return reader.read<uint64_t>();
+}
+
+void appendProjectScriptRoot(net::Message& message, const std::filesystem::path& root)
+{
+  message.writeString(pathToUtf8(root));
+}
+
+std::optional<std::filesystem::path> readProjectScriptRoot(net::MessageReader& reader)
+{
+  if (reader.remaining() == 0)
+  {
+    return std::nullopt;
+  }
+
+  return pathFromUtf8(reader.readString().c_str());
 }
 
 net::Message buildSceneStatus(const SceneStatus status)

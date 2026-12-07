@@ -22,7 +22,8 @@ default) or whose folder holds a `template.json` is a template (`ProjectOrigin.h
 editor opens one as "Untitled (from" plus the template's name, and its first Save acts as Save As into a
 new folder. Until then an import or a new script (`assetWritesBlocked`) logs why, starts Save As and
 writes nothing, so the template stays as it was. The spawned server gets the
-project by the `loadProject` blob. Its own root, used for scripts, stays what `--project` gave it.
+project by the `loadProject` blob, followed by the project root so it compiles that project's scripts
+([scripting.md](scripting.md)).
 Dialog and drop paths arrive as 8-bit Unicode text (`pathFromUtf8`), and logs use `pathToUtf8`. On Windows the
 executables run with a UTF-8 code page ([build.md](build.md)), so a `--project` argument in any script survives argv.
 A terrain's files live in `<root>/terrain/<uuid>/`. A `--project` server reads them after the project loads, and the

@@ -15,6 +15,7 @@ namespace terrain {
 
 namespace net {
   class Message;
+  class MessageReader;
 }
 
 // The binary counterpart of ProjectSerializer's serialize()/deserialize, used exclusively for the
@@ -41,6 +42,9 @@ public:
   // first and only commits (clearing + replacing the live state) once everything has parsed, so a
   // malformed packet leaves the current project intact.
   void unpack(const net::Message& message);
+
+  // The same, leaving the reader just after the terrain descriptions so a caller can read what follows.
+  void unpack(net::MessageReader& reader);
 
   void setProjectLoadId(const uuids::uuid& id);
 

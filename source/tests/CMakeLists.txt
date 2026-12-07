@@ -346,6 +346,7 @@ add_executable(${PROJECT_NAME}
   ProjectLoadTrackerTest.cpp
   ProjectOriginTest.cpp
   ProjectPathsTest.cpp
+  ProjectScriptRootTest.cpp
   NonLatinProjectPathTest.cpp
   SceneLightingCheck.h
   TemplateValidation.h

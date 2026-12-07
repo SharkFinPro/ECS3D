@@ -83,6 +83,9 @@ public:
   [[nodiscard]] const std::filesystem::path& projectRoot() const { return m_projectRoot; }
 
 private:
+  // Builds m_scriptSystem from the built-in scripts and the scripts folder of m_projectRoot.
+  void buildScriptSystem();
+
   LaunchOptions m_options;
 
   std::filesystem::path m_projectRoot;

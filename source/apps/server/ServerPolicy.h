@@ -12,6 +12,8 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <optional>
 #include <string>
 
 // ServerApp cannot be built into the headless test suite (its constructor boots the CLR), so the pure
@@ -23,6 +25,19 @@
                                                   const bool connectionIsEditor) noexcept
 {
   return !net::isMutationMessage(type) || (editMode && connectionIsEditor);
+}
+
+// The root an editor sent with a loaded project, when it differs from the one scripts compile from now; an
+// absent root (an editor attached with --host, which cannot share its folder) changes nothing.
+[[nodiscard]] inline std::optional<std::filesystem::path> scriptRootChange(
+  const std::filesystem::path& current, const std::optional<std::filesystem::path>& requested)
+{
+  if (requested && *requested != current)
+  {
+    return requested;
+  }
+
+  return std::nullopt;
 }
 
 // A play server admits an editor connection without a token, so forwarding its log there would hand the log

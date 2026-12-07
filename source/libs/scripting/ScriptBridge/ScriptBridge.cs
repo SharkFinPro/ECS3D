@@ -331,9 +331,45 @@ public static class Bridge
             _compiled = true;
             if (compiled is not null)
             {
-                _ctx = compiled;
+                if (_ctx is not null)
+                {
+                    SwapContext(compiled);
+                }
+                else
+                {
+                    _ctx = compiled;
+                }
             }
         }
+    }
+
+    // Stops and drops every instance, fault and event subscription, then makes next the loaded context and unloads
+    // the previous one.
+    private static void SwapContext(ScriptContext? next)
+    {
+        foreach (var instance in _instances.Values)
+        {
+            try
+            {
+                instance.stop();
+            }
+            catch (Exception ex)
+            {
+                ReportReloadCleanupFault(instance.OwnerId, instance.GetType().Name, ex);
+            }
+        }
+
+        _instances.Clear();
+        _faulted.Clear();
+        _events.clear();
+
+        var previous = _ctx;
+        _ctx = next;
+        _compiled = true;
+        previous?.Unload();
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
     }
 
     // Returns 1 when the new scripts replaced the old ones, 0 when the previous scripts were kept.
@@ -364,29 +400,7 @@ public static class Bridge
             return false;
         }
 
-        foreach (var instance in _instances.Values)
-        {
-            try
-            {
-                instance.stop();
-            }
-            catch (Exception ex)
-            {
-                ReportReloadCleanupFault(instance.OwnerId, instance.GetType().Name, ex);
-            }
-        }
-
-        _instances.Clear();
-        _faulted.Clear();
-        _events.clear();
-
-        var previous = _ctx;
-        _ctx = next;
-        _compiled = true;
-        previous?.Unload();
-
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
+        SwapContext(next);
 
         return true;
     }

@@ -9,8 +9,10 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <limits>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -566,4 +568,20 @@ TEST(ServerPolicy, DroppedStepCountIsWholeFixedStepsOnly)
   EXPECT_EQ(droppedStepCount(0.125f, 0.25f), 0);
   EXPECT_EQ(droppedStepCount(0.25f, 0.25f), 1);
   EXPECT_EQ(droppedStepCount(4.375f, 0.25f), 17);
+}
+
+TEST(ServerPolicy, ScriptRootChangesOnlyWhenARootIsRequestedThatDiffers)
+{
+  const std::filesystem::path current = "projects/first";
+
+  EXPECT_FALSE(scriptRootChange(current, std::nullopt).has_value());
+  EXPECT_FALSE(scriptRootChange(current, current).has_value());
+
+  const auto changed = scriptRootChange(current, std::filesystem::path("projects/second"));
+  ASSERT_TRUE(changed.has_value());
+  EXPECT_EQ(*changed, std::filesystem::path("projects/second"));
+
+  const auto cleared = scriptRootChange(current, std::filesystem::path());
+  ASSERT_TRUE(cleared.has_value());
+  EXPECT_TRUE(cleared->empty());
 }

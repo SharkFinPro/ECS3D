@@ -36,7 +36,8 @@ enum class MessageType : uint8_t {
   editComponent, // editor -> server -> all: a single component value edit (replication::buildComponentEdit)
   sceneEdit,     // editor -> server: a structural edit (add/remove object/component); server re-snapshots
   sceneControl,  // editor -> server: scene lifecycle (SceneControlOp + optional scene uuid); server re-snapshots
-  loadProject,   // editor -> server: replace the project with this serialized blob; server re-snapshots
+  loadProject,   // editor -> server: replace the project with this packed blob, then optionally the project root
+                 // (one string, see appendProjectScriptRoot) the server compiles scripts from; server re-snapshots
   addAsset,      // editor -> server: register a new asset (model/texture/script/scene); server re-snapshots
   editStatus,    // server -> client: whether this server accepts edits ({ editable: bool }); sent on join
   sceneStatus,   // server -> client: current scene lifecycle state ({ status: "running"|"paused"|"stopped" })
