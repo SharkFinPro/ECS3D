@@ -110,3 +110,21 @@ TEST(ProjectScriptRoot, ATruncatedRootThrows)
 
   EXPECT_THROW((void)replication::readProjectScriptRoot(reader), std::runtime_error);
 }
+
+TEST(ProjectScriptRoot, OrIgnoreReadsATruncatedRootAsAbsent)
+{
+  net::Message truncated(net::MessageType::loadProject);
+  truncated.write(static_cast<uint32_t>(64));
+  truncated.write(static_cast<uint8_t>('x'));
+  net::MessageReader truncatedReader(truncated);
+
+  EXPECT_FALSE(replication::readProjectScriptRootOrIgnore(truncatedReader).has_value());
+
+  net::Message whole(net::MessageType::loadProject);
+  replication::appendProjectScriptRoot(whole, std::filesystem::path("proj"));
+  net::MessageReader wholeReader(whole);
+  const auto root = replication::readProjectScriptRootOrIgnore(wholeReader);
+
+  ASSERT_TRUE(root.has_value());
+  EXPECT_EQ(*root, std::filesystem::path("proj"));
+}

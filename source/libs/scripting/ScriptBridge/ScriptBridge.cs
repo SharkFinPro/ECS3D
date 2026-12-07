@@ -326,7 +326,15 @@ public static class Bridge
         _scriptDirs = scriptDirs.ToArray();
 
         Log.info($"Script directories: {string.Join(", ", _scriptDirs)}");
-        if (TryCompile(out var compiled))
+        var reinitializing = _ctx is not null || _compiled;
+        if (!TryCompile(out var compiled))
+        {
+            if (reinitializing)
+            {
+                Log.error("The previous scripts keep running.");
+            }
+        }
+        else
         {
             _compiled = true;
             if (compiled is not null)

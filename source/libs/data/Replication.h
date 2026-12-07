@@ -394,6 +394,9 @@ void appendProjectScriptRoot(net::Message& message, const std::filesystem::path&
 // malformed string.
 [[nodiscard]] std::optional<std::filesystem::path> readProjectScriptRoot(net::MessageReader& reader);
 
+// Like readProjectScriptRoot, but a malformed string reads as absent; never throws.
+[[nodiscard]] std::optional<std::filesystem::path> readProjectScriptRootOrIgnore(net::MessageReader& reader) noexcept;
+
 [[nodiscard]] net::Message buildSceneStatus(SceneStatus status);
 
 // nullopt for a truncated payload or a value that is not a SceneStatus; never throws.

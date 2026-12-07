@@ -47,15 +47,13 @@ void ServerApp::handleLoadProject(const net::Message& message, const int32_t sen
   m_terrainRequestWarned.clear();
   m_terrainUploadOwners.clear();
 
-  std::optional<std::filesystem::path> scriptRoot;
+  net::MessageReader reader(message);
 
   try
   {
     // Same packed shape as a snapshot: unpack clears + rebuilds the AssetRegistry/SceneManager and loads
     // the current scene. ProjectSerializer stays the JSON path for file save/load.
-    net::MessageReader reader(message);
     m_projectPacker->unpack(reader);
-    scriptRoot = replication::readProjectScriptRoot(reader);
   }
   catch (const std::exception& e)
   {
@@ -72,6 +70,22 @@ void ServerApp::handleLoadProject(const net::Message& message, const int32_t sen
     }
 
     return;
+  }
+
+  // Read after the unpack has committed, so a malformed root cannot fail a load that already happened.
+  const bool rootPresent = reader.remaining() > 0;
+  auto scriptRoot = replication::readProjectScriptRootOrIgnore(reader);
+  if (rootPresent && !scriptRoot)
+  {
+    Log::warn(LogCategory::server, "The project root after the project was malformed and was ignored.");
+  }
+
+  if (scriptRoot && !acceptsProjectScriptRoot(m_options.exitWhenEmpty, *scriptRoot))
+  {
+    Log::warn(LogCategory::server, m_options.exitWhenEmpty
+                                     ? "The project root was ignored: it is not an absolute path."
+                                     : "The project root was ignored: this is not a server the editor spawned.");
+    scriptRoot.reset();
   }
 
   m_terrainPlaySnapshot.clear();

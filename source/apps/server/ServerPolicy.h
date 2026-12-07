@@ -40,6 +40,13 @@
   return std::nullopt;
 }
 
+// Only a server the app spawned (--ephemeral) may take a script root from a client, and only an absolute one: a
+// server reached any other way would compile whatever folder of its own disk an editor names.
+[[nodiscard]] inline bool acceptsProjectScriptRoot(const bool spawnedByApp, const std::filesystem::path& root)
+{
+  return spawnedByApp && (root.empty() || root.is_absolute());
+}
+
 // A play server admits an editor connection without a token, so forwarding its log there would hand the log
 // to anyone who claims the role. Only an edit-mode server, where the token check applies, forwards it.
 [[nodiscard]] constexpr bool forwardsLogToEditors(const bool editMode) noexcept

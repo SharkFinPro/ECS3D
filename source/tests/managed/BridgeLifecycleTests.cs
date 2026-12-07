@@ -318,6 +318,23 @@ public class BridgeLifecycleTests : IDisposable
   }
 
   [Fact]
+  public void Initialize_AgainWithScriptsThatDoNotCompileKeepsThePreviousScripts()
+  {
+    var firstDir = Path.Combine(_dir, "first");
+    var brokenDir = Path.Combine(_dir, "broken");
+    Directory.CreateDirectory(firstDir);
+    Directory.CreateDirectory(brokenDir);
+    File.WriteAllText(Path.Combine(firstDir, "script.cs"), ScriptSource("FirstScript"));
+    File.WriteAllText(Path.Combine(brokenDir, "script.cs"),
+                      "using ScriptBridge;\npublic class Broken : ScriptBase { int x = ; }\n");
+
+    Bridge.Initialize(firstDir);
+    Bridge.Initialize(brokenDir);
+
+    Assert.Equal(new[] { "FirstScript" }, Bridge.LoadedScriptTypeNames);
+  }
+
+  [Fact]
   public void Initialize_WithTwoDirectoriesLoadsClassesFromBoth()
   {
     var builtInDir = Path.Combine(_dir, "builtin");

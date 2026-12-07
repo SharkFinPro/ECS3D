@@ -585,3 +585,13 @@ TEST(ServerPolicy, ScriptRootChangesOnlyWhenARootIsRequestedThatDiffers)
   ASSERT_TRUE(cleared.has_value());
   EXPECT_TRUE(cleared->empty());
 }
+
+TEST(ServerPolicyTest, ProjectScriptRootIsAcceptedOnlyAbsoluteFromASpawnedServer)
+{
+  const auto absolute = std::filesystem::absolute("proj");
+
+  EXPECT_TRUE(acceptsProjectScriptRoot(true, absolute));
+  EXPECT_TRUE(acceptsProjectScriptRoot(true, std::filesystem::path()));
+  EXPECT_FALSE(acceptsProjectScriptRoot(true, std::filesystem::path("proj")));
+  EXPECT_FALSE(acceptsProjectScriptRoot(false, absolute));
+}

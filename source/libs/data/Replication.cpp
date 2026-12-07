@@ -2227,6 +2227,18 @@ std::optional<std::filesystem::path> readProjectScriptRoot(net::MessageReader& r
   return pathFromUtf8(reader.readString().c_str());
 }
 
+std::optional<std::filesystem::path> readProjectScriptRootOrIgnore(net::MessageReader& reader) noexcept
+{
+  try
+  {
+    return readProjectScriptRoot(reader);
+  }
+  catch (const std::exception&)
+  {
+    return std::nullopt;
+  }
+}
+
 net::Message buildSceneStatus(const SceneStatus status)
 {
   net::Message message(net::MessageType::sceneStatus);
