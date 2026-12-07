@@ -67,6 +67,7 @@ set(_mapping
   "assimp|renderer|assimp"
   "freetype|renderer|freetype"
   "imgui|renderer|imgui"
+  "imgui|renderer|imgui_backends"
 )
 
 # Overrides that pin a port's own dependency rather than a library FetchContent fetches. None now.
