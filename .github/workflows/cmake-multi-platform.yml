@@ -123,13 +123,17 @@ jobs:
 
       - name: Set up MSVC environment (Windows)
         if: ${{ matrix.os == 'windows-latest' }}
-        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
+        uses: TheMrMilchmann/setup-msvc-dev@b01428496a7be6ea8716337c299ffccc9fadc0c8 # v4.1.1
+        with:
+          arch: x64
 
       - name: Prepare Vulkan SDK
-        uses: humbletim/install-vulkan-sdk@e7d6e7b937bde4503c7ba5c9584c9dc68f44c4b8 # main
+        uses: jakoch/install-vulkan-sdk-action@7fe84289ddbf750f7eff9f8e4588e600e1dd06c8 # v1.8.1
         with:
-          version: 1.4.309.0
+          vulkan_version: 1.4.363.1
           cache: true
+          # Rows of one OS share a cache key, and a second save of it fails; only the Debug row saves it
+          cache_save_if: ${{ matrix.build_type == 'Debug' && matrix.label != 'Linux clang' }}
 
       - name: Clear stale dotnet shared-memory state (macOS)
         # The macOS runner image ships a pre-warmed dotnet install, and its /tmp/.dotnet/shm session
