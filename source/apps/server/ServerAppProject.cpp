@@ -32,9 +32,6 @@ void ServerApp::handleLoadProject(const net::Message& message, const int32_t sen
   // and snapshot so every view rebuilds. The blob is sent (not a path) so it works off-machine too.
   Log::info(LogCategory::server, "Received loadProject (" + std::to_string(message.bytes().size()) + " bytes).");
 
-  // A newly loaded project supersedes a root still waiting for the old scene to stop.
-  m_pendingScriptRoot.reset();
-
   // Only a failed load needs this: the scene that survives it was running, so its scripts are restarted.
   const bool wasRunning = m_sceneManager->getSceneStatus() == SceneStatus::running;
 
@@ -79,6 +76,9 @@ void ServerApp::handleLoadProject(const net::Message& message, const int32_t sen
   const bool rootPresent = reader.remaining() > 0;
   auto scriptRoot = replication::readProjectScriptRootOrIgnore(reader);
   acceptScriptRoot(scriptRoot, rootPresent);
+
+  // The loaded project supersedes a root still waiting for the old scene to stop; a failed load keeps it.
+  m_pendingScriptRoot.reset();
 
   m_terrainPlaySnapshot.clear();
 
@@ -135,39 +135,47 @@ void ServerApp::handleProjectRoot(const net::Message& message)
   auto root = replication::readProjectScriptRootOrIgnore(reader);
   acceptScriptRoot(root, true);
 
-  const auto newRoot = scriptRootChange(m_projectRoot, root);
-  if (!newRoot)
-  {
-    m_pendingScriptRoot.reset();
-    return;
-  }
+  const auto plan = planRequestedScriptRoot(
+    m_projectRoot, m_pendingScriptRoot, root,
+    appliesScriptRootNow(m_sceneManager->getCurrentScene() != nullptr, m_sceneManager->getSceneStatus()));
 
-  const auto scene = m_sceneManager->getCurrentScene();
-  if (!appliesScriptRootNow(scene != nullptr, m_sceneManager->getSceneStatus()))
+  if (plan.pending && plan.pending != m_pendingScriptRoot)
   {
-    m_pendingScriptRoot = *newRoot;
     Log::info(LogCategory::server, "Project scripts will compile from the new project root once the scene stops.");
-    return;
   }
 
-  m_pendingScriptRoot.reset();
-  applyScriptRoot(*newRoot);
+  m_pendingScriptRoot = plan.pending;
+
+  if (plan.applyNow)
+  {
+    applyScriptRoot(*plan.applyNow);
+  }
 }
 
 void ServerApp::applyPendingScriptRoot()
 {
-  if (!m_pendingScriptRoot
-      || !appliesScriptRootNow(m_sceneManager->getCurrentScene() != nullptr, m_sceneManager->getSceneStatus()))
+  if (!m_pendingScriptRoot)
   {
     return;
   }
 
-  const auto pending = *m_pendingScriptRoot;
-  m_pendingScriptRoot.reset();
+  const auto plan = planPendingScriptRoot(
+    m_projectRoot, m_pendingScriptRoot,
+    appliesScriptRootNow(m_sceneManager->getCurrentScene() != nullptr, m_sceneManager->getSceneStatus()));
+  m_pendingScriptRoot = plan.pending;
 
-  if (const auto newRoot = scriptRootChange(m_projectRoot, pending))
+  if (!plan.applyNow)
   {
-    applyScriptRoot(*newRoot);
+    return;
+  }
+
+  try
+  {
+    applyScriptRoot(*plan.applyNow);
+  }
+  catch (const std::exception& e)
+  {
+    Log::error(LogCategory::server, std::string("Applying the new project root failed: ") + e.what());
   }
 }
 

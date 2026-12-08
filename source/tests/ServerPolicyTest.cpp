@@ -612,3 +612,56 @@ TEST(ServerPolicyTest, AScriptRootAppliesNowOnlyWithoutALiveScene)
   EXPECT_FALSE(appliesScriptRootNow(true, SceneStatus::running));
   EXPECT_FALSE(appliesScriptRootNow(true, SceneStatus::paused));
 }
+
+TEST(ServerPolicyTest, ARequestedRootWaitsWhileTheSceneIsLiveAndAppliesWhenStopped)
+{
+  const std::filesystem::path current = "a";
+  const std::optional<std::filesystem::path> requested = std::filesystem::path("b");
+
+  EXPECT_EQ(planRequestedScriptRoot(current, std::nullopt, requested, false), (ScriptRootPlan{std::nullopt, requested}));
+  EXPECT_EQ(planRequestedScriptRoot(current, std::nullopt, requested, true), (ScriptRootPlan{requested, std::nullopt}));
+  EXPECT_EQ(planRequestedScriptRoot(current, std::filesystem::path("c"), requested, true),
+            (ScriptRootPlan{requested, std::nullopt}));
+}
+
+TEST(ServerPolicyTest, ARequestedRootEqualToTheCurrentOneClearsAWaitingRoot)
+{
+  const std::filesystem::path current = "a";
+
+  EXPECT_EQ(planRequestedScriptRoot(current, std::filesystem::path("b"), current, false), ScriptRootPlan{});
+  EXPECT_EQ(planRequestedScriptRoot(current, std::filesystem::path("b"), current, true), ScriptRootPlan{});
+  EXPECT_EQ(planRequestedScriptRoot(current, std::nullopt, std::filesystem::path("b"), false).pending,
+            std::optional<std::filesystem::path>("b"));
+}
+
+TEST(ServerPolicyTest, ANewerRequestedRootReplacesTheWaitingOne)
+{
+  const std::optional<std::filesystem::path> newer = std::filesystem::path("c");
+
+  EXPECT_EQ(planRequestedScriptRoot("a", std::filesystem::path("b"), newer, false), (ScriptRootPlan{std::nullopt, newer}));
+}
+
+TEST(ServerPolicyTest, NoRequestedRootChangesNothing)
+{
+  const std::optional<std::filesystem::path> waiting = std::filesystem::path("b");
+
+  EXPECT_EQ(planRequestedScriptRoot("a", std::nullopt, std::nullopt, true), ScriptRootPlan{});
+  EXPECT_EQ(planRequestedScriptRoot("a", waiting, std::nullopt, true), (ScriptRootPlan{std::nullopt, waiting}));
+  EXPECT_EQ(planRequestedScriptRoot("a", waiting, std::nullopt, false), (ScriptRootPlan{std::nullopt, waiting}));
+}
+
+TEST(ServerPolicyTest, AWaitingRootIsAppliedOnceWhenTheSceneStopsThenCleared)
+{
+  const std::optional<std::filesystem::path> waiting = std::filesystem::path("b");
+
+  EXPECT_EQ(planPendingScriptRoot("a", waiting, false), (ScriptRootPlan{std::nullopt, waiting}));
+  EXPECT_EQ(planPendingScriptRoot("a", waiting, true), (ScriptRootPlan{waiting, std::nullopt}));
+  EXPECT_EQ(planPendingScriptRoot("b", std::nullopt, true), ScriptRootPlan{});
+}
+
+TEST(ServerPolicyTest, AWaitingRootEqualToTheCurrentOneIsDroppedAtStop)
+{
+  EXPECT_EQ(planPendingScriptRoot("b", std::filesystem::path("b"), true), ScriptRootPlan{});
+  EXPECT_EQ(planPendingScriptRoot("b", std::filesystem::path("b"), false).pending,
+            std::optional<std::filesystem::path>("b"));
+}
