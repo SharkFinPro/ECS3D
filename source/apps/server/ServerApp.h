@@ -234,6 +234,24 @@ private:
 
   void handleLoadProject(const net::Message& message, int32_t senderId);
 
+  // The editor's project root changed without a load (Save As): scripts compile from it at once when the scene is
+  // stopped, else once it stops.
+  void handleProjectRoot(const net::Message& message);
+
+  // Drops a root the policy refuses, with the warnings; rootPresent says whether the message carried one at all.
+  void acceptScriptRoot(std::optional<std::filesystem::path>& root, bool rootPresent) const;
+
+  // Sets m_projectRoot, rebuilds the script system from it and warms it up; forWhat names the cause in a failure.
+  void rebuildScriptsFromRoot(const std::filesystem::path& root, const std::string& forWhat);
+
+  // Detaches the live scripts, rebuilds from root and snapshots so the editor sees the new classes.
+  void applyScriptRoot(const std::filesystem::path& root);
+
+  // Applies m_pendingScriptRoot once the scene is stopped.
+  void applyPendingScriptRoot();
+
+  std::optional<std::filesystem::path> m_pendingScriptRoot;
+
   // Empties the terrain volumes, expects the loaded project's chunk counts and restarts the streams; logs a failure.
   void resetTerrainForLoadedProject();
   // Puts back the chunks play changed and resends them to every connection; logs the count.

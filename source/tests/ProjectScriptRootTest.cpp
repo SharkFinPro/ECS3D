@@ -128,3 +128,39 @@ TEST(ProjectScriptRoot, OrIgnoreReadsATruncatedRootAsAbsent)
   ASSERT_TRUE(root.has_value());
   EXPECT_EQ(*root, std::filesystem::path("proj"));
 }
+
+TEST(ProjectScriptRoot, BuildProjectRootCarriesTheRootAsItsWholePayload)
+{
+  const auto message = replication::buildProjectRoot(nonAsciiRoot);
+
+  EXPECT_EQ(message.getType(), net::MessageType::projectRoot);
+
+  net::MessageReader reader(message);
+  const auto root = replication::readProjectScriptRootOrIgnore(reader);
+
+  ASSERT_TRUE(root.has_value());
+  EXPECT_EQ(*root, nonAsciiRoot);
+  EXPECT_EQ(reader.remaining(), 0u);
+}
+
+TEST(ProjectScriptRoot, BuildProjectRootRoundTripsAnEmptyRoot)
+{
+  const auto message = replication::buildProjectRoot(std::filesystem::path());
+
+  net::MessageReader reader(message);
+  const auto root = replication::readProjectScriptRootOrIgnore(reader);
+
+  ASSERT_TRUE(root.has_value());
+  EXPECT_TRUE(root->empty());
+}
+
+TEST(ProjectScriptRoot, ATruncatedProjectRootMessageReadsAsAbsent)
+{
+  net::Message truncated(net::MessageType::projectRoot);
+  truncated.write(static_cast<uint32_t>(64));
+  truncated.write(static_cast<uint8_t>('x'));
+
+  net::MessageReader reader(truncated);
+
+  EXPECT_FALSE(replication::readProjectScriptRootOrIgnore(reader).has_value());
+}

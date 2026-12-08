@@ -17,7 +17,7 @@ The terrain messages, revisions, streaming, upload, palette answers and the play
 [terrain.md](terrain.md#replication).
 
 Edits flow the other way as typed commands (`editComponent`, `sceneEdit`, `sceneControl`, `loadProject`, `addAsset`,
-`renameAsset`, `removeAsset`, `terrainEdit`, and the editor's `terrainChunks` upload) that only a connection
+`renameAsset`, `removeAsset`, `projectRoot`, `terrainEdit`, and the editor's `terrainChunks` upload) that only a connection
 authorized as `Role::editor` on an `--edit` server may send. The terrain messages (`terrainEdit`, the `terrainChunks`
 upload and chunk request, and the `terrainPaletteAnswer` that comes back) are in
 [terrain.md](terrain.md#replication). A third direction exists for `serverLog` alone: server → editor

@@ -2217,6 +2217,14 @@ void appendProjectScriptRoot(net::Message& message, const std::filesystem::path&
   message.writeString(pathToUtf8(root));
 }
 
+net::Message buildProjectRoot(const std::filesystem::path& root)
+{
+  net::Message message(net::MessageType::projectRoot);
+  appendProjectScriptRoot(message, root);
+
+  return message;
+}
+
 std::optional<std::filesystem::path> readProjectScriptRoot(net::MessageReader& reader)
 {
   if (reader.remaining() == 0)

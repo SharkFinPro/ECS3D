@@ -32,6 +32,9 @@ void ServerApp::handleLoadProject(const net::Message& message, const int32_t sen
   // and snapshot so every view rebuilds. The blob is sent (not a path) so it works off-machine too.
   Log::info(LogCategory::server, "Received loadProject (" + std::to_string(message.bytes().size()) + " bytes).");
 
+  // A newly loaded project supersedes a root still waiting for the old scene to stop.
+  m_pendingScriptRoot.reset();
+
   // Only a failed load needs this: the scene that survives it was running, so its scripts are restarted.
   const bool wasRunning = m_sceneManager->getSceneStatus() == SceneStatus::running;
 
@@ -75,18 +78,7 @@ void ServerApp::handleLoadProject(const net::Message& message, const int32_t sen
   // Read after the unpack has committed, so a malformed root cannot fail a load that already happened.
   const bool rootPresent = reader.remaining() > 0;
   auto scriptRoot = replication::readProjectScriptRootOrIgnore(reader);
-  if (rootPresent && !scriptRoot)
-  {
-    Log::warn(LogCategory::server, "The project root after the project was malformed and was ignored.");
-  }
-
-  if (scriptRoot && !acceptsProjectScriptRoot(m_options.exitWhenEmpty, *scriptRoot))
-  {
-    Log::warn(LogCategory::server, m_options.exitWhenEmpty
-                                     ? "The project root was ignored: it is not an absolute path."
-                                     : "The project root was ignored: this is not a server the editor spawned.");
-    scriptRoot.reset();
-  }
+  acceptScriptRoot(scriptRoot, rootPresent);
 
   m_terrainPlaySnapshot.clear();
 
@@ -96,25 +88,99 @@ void ServerApp::handleLoadProject(const net::Message& message, const int32_t sen
 
   if (const auto newRoot = scriptRootChange(m_projectRoot, scriptRoot))
   {
-    m_projectRoot = *newRoot;
-    Log::info(LogCategory::server, m_projectRoot.empty()
-                                     ? std::string("Project scripts now compile from built-in scripts only.")
-                                     : "Project scripts now compile from " + pathToUtf8(m_projectRoot));
-
-    buildScriptSystem();
-
-    try
-    {
-      m_scriptSystem->warmUp();
-    }
-    catch (const std::exception& e)
-    {
-      Log::error(LogCategory::server,
-                 std::string("Script runtime failed to initialize for the loaded project: ") + e.what());
-    }
+    rebuildScriptsFromRoot(*newRoot, "the loaded project");
   }
 
   finishProjectLoad();
+}
+
+void ServerApp::acceptScriptRoot(std::optional<std::filesystem::path>& root, const bool rootPresent) const
+{
+  if (rootPresent && !root)
+  {
+    Log::warn(LogCategory::server, "The project root after the project was malformed and was ignored.");
+  }
+
+  if (root && !acceptsProjectScriptRoot(m_options.exitWhenEmpty, *root))
+  {
+    Log::warn(LogCategory::server, m_options.exitWhenEmpty
+                                     ? "The project root was ignored: it is not an absolute path."
+                                     : "The project root was ignored: this is not a server the editor spawned.");
+    root.reset();
+  }
+}
+
+void ServerApp::rebuildScriptsFromRoot(const std::filesystem::path& root, const std::string& forWhat)
+{
+  m_projectRoot = root;
+  Log::info(LogCategory::server, m_projectRoot.empty()
+                                   ? std::string("Project scripts now compile from built-in scripts only.")
+                                   : "Project scripts now compile from " + pathToUtf8(m_projectRoot));
+
+  buildScriptSystem();
+
+  try
+  {
+    m_scriptSystem->warmUp();
+  }
+  catch (const std::exception& e)
+  {
+    Log::error(LogCategory::server, "Script runtime failed to initialize for " + forWhat + ": " + e.what());
+  }
+}
+
+void ServerApp::handleProjectRoot(const net::Message& message)
+{
+  net::MessageReader reader(message);
+  auto root = replication::readProjectScriptRootOrIgnore(reader);
+  acceptScriptRoot(root, true);
+
+  const auto newRoot = scriptRootChange(m_projectRoot, root);
+  if (!newRoot)
+  {
+    m_pendingScriptRoot.reset();
+    return;
+  }
+
+  const auto scene = m_sceneManager->getCurrentScene();
+  if (!appliesScriptRootNow(scene != nullptr, m_sceneManager->getSceneStatus()))
+  {
+    m_pendingScriptRoot = *newRoot;
+    Log::info(LogCategory::server, "Project scripts will compile from the new project root once the scene stops.");
+    return;
+  }
+
+  m_pendingScriptRoot.reset();
+  applyScriptRoot(*newRoot);
+}
+
+void ServerApp::applyPendingScriptRoot()
+{
+  if (!m_pendingScriptRoot
+      || !appliesScriptRootNow(m_sceneManager->getCurrentScene() != nullptr, m_sceneManager->getSceneStatus()))
+  {
+    return;
+  }
+
+  const auto pending = *m_pendingScriptRoot;
+  m_pendingScriptRoot.reset();
+
+  if (const auto newRoot = scriptRootChange(m_projectRoot, pending))
+  {
+    applyScriptRoot(*newRoot);
+  }
+}
+
+void ServerApp::applyScriptRoot(const std::filesystem::path& root)
+{
+  // The old system's instances are detached before it is replaced.
+  if (const auto scene = m_sceneManager->getCurrentScene())
+  {
+    stopScriptsLogged(*scene);
+  }
+
+  rebuildScriptsFromRoot(root, "the new project root");
+  broadcastSnapshot(net::SnapshotReason::scriptReload);
 }
 
 void ServerApp::resetTerrainForLoadedProject()

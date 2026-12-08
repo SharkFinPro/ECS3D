@@ -328,6 +328,13 @@ TEST(ProtocolFraming, IsMutationMessageMatchesTheDocumentedEditorMutationPath)
   EXPECT_TRUE(net::isMutationMessage(net::MessageType::removeAsset));
   EXPECT_TRUE(net::isMutationMessage(net::MessageType::terrainChunks));
   EXPECT_TRUE(net::isMutationMessage(net::MessageType::terrainEdit));
+  EXPECT_TRUE(net::isMutationMessage(net::MessageType::projectRoot));
+}
+
+TEST(ProtocolFraming, ProjectRootIsNamed)
+{
+  EXPECT_EQ(net::messageTypeName(net::MessageType::projectRoot), "projectRoot");
+  EXPECT_EQ(static_cast<std::size_t>(net::MessageType::projectRoot) + 1, net::messageTypeCount);
 }
 
 TEST(ProtocolFraming, IsMutationMessageIsFalseForEverythingElse)
@@ -358,7 +365,7 @@ TEST(ProtocolFraming, EveryMessageTypeIsClassifiedAsExactlyTheDocumentedMutation
     net::MessageType::editComponent, net::MessageType::sceneEdit, net::MessageType::sceneControl,
     net::MessageType::loadProject, net::MessageType::addAsset, net::MessageType::renameAsset,
     net::MessageType::removeAsset, net::MessageType::terrainChunks,
-    net::MessageType::terrainEdit
+    net::MessageType::terrainEdit, net::MessageType::projectRoot
   };
 
   // Every byte value, not just the named enumerators, so a mutation type appended without updating the set

@@ -311,6 +311,11 @@ void EditorApp::setupSaveUI()
     {
       m_assetCache->requestAssetReset();
     }
+    else if (m_options.launchLocalServer && m_netClient)
+    {
+      Log::info(LogCategory::editor, "Sending projectRoot to server.");
+      m_netClient->send(replication::buildProjectRoot(root));
+    }
   });
   m_saveUI->setContentWriter([this](const std::filesystem::path& root) {
     // Until the server answers this editor's own project load, the store still holds the previous project's terrain.

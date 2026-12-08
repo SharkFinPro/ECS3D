@@ -442,6 +442,7 @@ void ServerApp::run()
 
     {
       ECS3D_PROFILE_SCOPE("Script reload check");
+      applyPendingScriptRoot();
       pollScriptChangesWhileStopped(dt);
     }
 

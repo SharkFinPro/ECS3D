@@ -34,6 +34,7 @@ namespace {
       case net::MessageType::removeAsset:
       case net::MessageType::terrainChunks:
       case net::MessageType::terrainEdit:
+      case net::MessageType::projectRoot:
         return true;
 
       case net::MessageType::undefined:
@@ -145,7 +146,7 @@ TEST(ServerPolicyTest, MutationSetMatchesIndependentlyStatedExpectation)
     }
   }
 
-  EXPECT_EQ(mutations, 9);
+  EXPECT_EQ(mutations, 10);
 }
 
 TEST(ServerPolicyTest, MutationsPassOnlyOnEditServerFromEditorConnection)
@@ -172,7 +173,7 @@ TEST(ServerPolicyTest, NamedMutationTypes)
                           net::MessageType::sceneControl, net::MessageType::loadProject,
                           net::MessageType::addAsset, net::MessageType::renameAsset,
                           net::MessageType::removeAsset, net::MessageType::terrainChunks,
-                          net::MessageType::terrainEdit})
+                          net::MessageType::terrainEdit, net::MessageType::projectRoot})
   {
     EXPECT_TRUE(isMutationAuthorized(type, true, true)) << static_cast<int>(type);
     EXPECT_FALSE(isMutationAuthorized(type, true, false)) << static_cast<int>(type);
@@ -594,4 +595,20 @@ TEST(ServerPolicyTest, ProjectScriptRootIsAcceptedOnlyAbsoluteFromASpawnedServer
   EXPECT_TRUE(acceptsProjectScriptRoot(true, std::filesystem::path()));
   EXPECT_FALSE(acceptsProjectScriptRoot(true, std::filesystem::path("proj")));
   EXPECT_FALSE(acceptsProjectScriptRoot(false, absolute));
+}
+
+TEST(ServerPolicyTest, ProjectRootIsAuthorizedOnlyForTheEditorOnAnEditServer)
+{
+  EXPECT_TRUE(isMutationAuthorized(net::MessageType::projectRoot, true, true));
+  EXPECT_FALSE(isMutationAuthorized(net::MessageType::projectRoot, true, false));
+  EXPECT_FALSE(isMutationAuthorized(net::MessageType::projectRoot, false, true));
+  EXPECT_FALSE(isMutationAuthorized(net::MessageType::projectRoot, false, false));
+}
+
+TEST(ServerPolicyTest, AScriptRootAppliesNowOnlyWithoutALiveScene)
+{
+  EXPECT_TRUE(appliesScriptRootNow(false, SceneStatus::running));
+  EXPECT_TRUE(appliesScriptRootNow(true, SceneStatus::stopped));
+  EXPECT_FALSE(appliesScriptRootNow(true, SceneStatus::running));
+  EXPECT_FALSE(appliesScriptRootNow(true, SceneStatus::paused));
 }
