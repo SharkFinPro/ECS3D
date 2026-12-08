@@ -108,8 +108,11 @@ An editor that spawned its server sends the opened project's root after the pack
 (`appendProjectScriptRoot`), and the server rebuilds its `ScriptSystem` with the new directories when the root
 changed. Only a server spawned with `--ephemeral` accepts the root, and only an absolute one; a server reached with
 `--host` keeps its own root, since it cannot read the editor's folder. The rebuild compiles before the load's snapshot,
-so the tick blocks for the compile. Save As to a new folder does not yet move the server's root: scripts added there
-compile only after the project is opened again.
+so the tick blocks for the compile. Save As to a new folder (and the first Save of a template) sends a `projectRoot`
+message (`buildProjectRoot`) instead, under the same acceptance rules. The server applies it at once when its scene is
+stopped; otherwise it keeps it pending (`m_pendingScriptRoot`) and applies it when the scene next stops, since a rebuild
+drops the live script instances. Either way the rebuild is followed by a `scriptReload` snapshot. A `loadProject`
+supersedes a pending root.
 `ScriptSystem::pollScriptChanges(scene, dt)` makes the same throttled check for a scene that is not ticking:
 `ServerApp` calls it every `run()` iteration on an edit-mode server whose scene is stopped (a paused scene is
 left alone). After a successful reload it attaches the scene's scripts without starting them and reads their

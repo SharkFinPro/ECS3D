@@ -75,6 +75,10 @@ void ServerApp::handleEditorMessage(const net::Message& message, const int32_t s
       handleLoadProject(message, senderId);
       break;
 
+    case net::MessageType::projectRoot:
+      handleProjectRoot(message);
+      break;
+
     case net::MessageType::addAsset:
       handleAddAsset(message, senderId);
       break;

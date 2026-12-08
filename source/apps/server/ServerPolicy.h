@@ -47,6 +47,53 @@
   return spawnedByApp && (root.empty() || root.is_absolute());
 }
 
+// A rebuild drops the live script instances, so a running or paused scene keeps its scripts until it stops.
+[[nodiscard]] constexpr bool appliesScriptRootNow(const bool hasScene, const SceneStatus status) noexcept
+{
+  return !hasScene || status == SceneStatus::stopped;
+}
+
+// What to do with a script root: apply one now, and which one to keep waiting for the scene to stop.
+struct ScriptRootPlan
+{
+  std::optional<std::filesystem::path> applyNow;
+  std::optional<std::filesystem::path> pending;
+
+  [[nodiscard]] bool operator==(const ScriptRootPlan&) const = default;
+};
+
+// An accepted root arrived from the editor. One equal to the current root cancels a waiting one; an absent root
+// changes nothing; a different one applies now or replaces the waiting root.
+[[nodiscard]] inline ScriptRootPlan planRequestedScriptRoot(
+  const std::filesystem::path& current, const std::optional<std::filesystem::path>& pending,
+  const std::optional<std::filesystem::path>& requested, const bool appliesNow)
+{
+  if (!requested)
+  {
+    return {std::nullopt, pending};
+  }
+
+  const auto change = scriptRootChange(current, requested);
+  if (!change)
+  {
+    return {};
+  }
+
+  return appliesNow ? ScriptRootPlan{change, std::nullopt} : ScriptRootPlan{std::nullopt, change};
+}
+
+// The waiting root once the scene may take it: applied if it still differs from the current one, cleared either way.
+[[nodiscard]] inline ScriptRootPlan planPendingScriptRoot(
+  const std::filesystem::path& current, const std::optional<std::filesystem::path>& pending, const bool appliesNow)
+{
+  if (!pending || !appliesNow)
+  {
+    return {std::nullopt, pending};
+  }
+
+  return {scriptRootChange(current, pending), std::nullopt};
+}
+
 // A play server admits an editor connection without a token, so forwarding its log there would hand the log
 // to anyone who claims the role. Only an edit-mode server, where the token check applies, forwards it.
 [[nodiscard]] constexpr bool forwardsLogToEditors(const bool editMode) noexcept

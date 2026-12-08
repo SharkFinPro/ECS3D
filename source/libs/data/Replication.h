@@ -390,6 +390,9 @@ struct PlayerSlotPayload {
 // compiles that root's scripts.
 void appendProjectScriptRoot(net::Message& message, const std::filesystem::path& root);
 
+// A projectRoot message whose whole payload is the root, as appendProjectScriptRoot packs it.
+[[nodiscard]] net::Message buildProjectRoot(const std::filesystem::path& root);
+
 // nullopt when nothing follows the packed project (an editor attached with --host sends no root). Throws on a
 // malformed string.
 [[nodiscard]] std::optional<std::filesystem::path> readProjectScriptRoot(net::MessageReader& reader);
