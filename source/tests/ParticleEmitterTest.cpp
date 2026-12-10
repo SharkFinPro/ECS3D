@@ -189,6 +189,60 @@ TEST(ParticleEmitter, AbsentKeysKeepTheCurrentValues)
   EXPECT_TRUE(emitter.getDestroyWhenFinished());
 }
 
+TEST(ParticleEmitter, ItsJsonDoesNotCarryPlaying)
+{
+  const auto saved = customized()->serialize();
+  EXPECT_FALSE(saved.contains("playing"));
+
+  // Positive control: the other runtime-seeded key is written.
+  EXPECT_TRUE(saved.contains("playOnStart"));
+}
+
+TEST(ParticleEmitter, ALoadWithOnlyPlayOnStartSeedsPlaying)
+{
+  for (const bool playOnStart : { true, false })
+  {
+    ParticleEmitter emitter;
+    emitter.setPlayOnStart(!playOnStart);
+
+    nlohmann::json data = nlohmann::json::object();
+    data["playOnStart"] = playOnStart;
+    emitter.loadFromJSON(data);
+
+    EXPECT_EQ(emitter.getPlayOnStart(), playOnStart);
+    EXPECT_EQ(emitter.getPlaying(), playOnStart);
+
+    emitter.start();
+    EXPECT_EQ(emitter.getPlaying(), playOnStart);
+  }
+}
+
+TEST(ParticleEmitter, ALoadIgnoresAStalePlayingKey)
+{
+  nlohmann::json stale = nlohmann::json::object();
+  stale["playOnStart"] = false;
+  stale["playing"] = true;
+
+  ParticleEmitter emitter;
+  emitter.loadFromJSON(stale);
+  emitter.start();
+  EXPECT_FALSE(emitter.getPlaying());
+
+  // Even a wrongly typed value is ignored rather than refused.
+  stale["playing"] = "yes";
+  EXPECT_NO_THROW(emitter.loadFromJSON(stale));
+
+  // Positive control: the same blob without the conflict, the other way round.
+  ParticleEmitter playing;
+  nlohmann::json otherWay = nlohmann::json::object();
+  otherWay["playOnStart"] = true;
+  otherWay["playing"] = false;
+  playing.setPlayOnStart(false);
+  playing.loadFromJSON(otherWay);
+  playing.start();
+  EXPECT_TRUE(playing.getPlaying());
+}
+
 TEST(ParticleEmitter, SpeedClampsToItsRangeAndIgnoresNonFiniteInput)
 {
   ParticleEmitter emitter;
@@ -234,7 +288,6 @@ TEST(ParticleEmitter, ItsJsonLoadRefusesMalformedFieldsAndChangesNothing)
     { "effect", nlohmann::json("not-a-uuid") },
     { "effect", nlohmann::json(7) },
     { "playOnStart", nlohmann::json("yes") },
-    { "playing", nlohmann::json(1) },
     { "destroyWhenFinished", nlohmann::json(nullptr) },
     { "restartSequence", nlohmann::json(-1) },
     { "restartSequence", nlohmann::json(1.5) },
@@ -352,10 +405,14 @@ TEST(ParticleEmitter, PlayOnStartSeedsTheAuthoredPlayingSoAStartedSceneBeginsAsA
     emitter.start();
     EXPECT_EQ(emitter.getPlaying(), playOnStart);
 
-    // The live value moves on its own, and stopping brings the authored one back.
+    // While live, setPlayOnStart does not reseed playing: the seed (playOnStart) differs from the live value.
     emitter.setPlaying(!playOnStart);
+    emitter.setPlayOnStart(playOnStart);
     EXPECT_EQ(emitter.getPlaying(), !playOnStart);
+
+    // A live playOnStart change stays live too; stopping brings both authored values back.
     emitter.setPlayOnStart(!playOnStart);
+    EXPECT_EQ(emitter.getPlayOnStart(), !playOnStart);
     EXPECT_EQ(emitter.getPlaying(), !playOnStart);
 
     emitter.stop();
@@ -465,7 +522,7 @@ TEST(ParticleEmitter, AnObjectWithOneRoundTripsThroughItsJson)
   expectSameEmitter(*loaded, *source);
 }
 
-TEST(ParticleEmitter, AnEditComponentMessageAppliesToTheEmittersLiveFields)
+TEST(ParticleEmitter, AnEditComponentMessageAppliesToAStoppedEmitterAndARefusedOneChangesNothing)
 {
   const auto scene = fixtures::makeScene();
   const auto object = fixtures::addObject(scene, "Fire");
@@ -495,4 +552,24 @@ TEST(ParticleEmitter, AnEditComponentMessageAppliesToTheEmittersLiveFields)
   EXPECT_FLOAT_EQ(emitter->getSpeed(), 4.0f);
   EXPECT_EQ(emitter->getEffect(), someUUID());
   EXPECT_EQ(emitter->getRestartSequence(), 7u);
+}
+
+TEST(ParticleEmitter, AnEditComponentMessageOnARunningEmitterWritesLiveFieldsAndStopRestoresTheAuthoredOnes)
+{
+  const auto scene = fixtures::makeScene();
+  const auto object = fixtures::addObject(scene, "Fire");
+  const auto emitter = baseline();
+  object->addComponent(emitter);
+  scene.objectManager->start();
+  EXPECT_TRUE(emitter->getPlaying());
+
+  const auto source = customized();
+  const auto edit = replication::buildComponentEdit(object->getUUID(), source);
+  EXPECT_EQ(replication::applyComponentEdit(*scene.objectManager, edit), replication::ComponentEditResult::applied);
+
+  expectSameEmitter(*emitter, *source);
+  EXPECT_FALSE(emitter->getPlaying());
+
+  scene.objectManager->stop();
+  expectBaseline(*emitter);
 }

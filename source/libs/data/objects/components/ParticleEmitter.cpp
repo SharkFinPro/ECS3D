@@ -187,7 +187,6 @@ nlohmann::json ParticleEmitter::serialize()
     { "type", "ParticleEmitter" },
     { "effect", effect.is_nil() ? "" : uuids::to_string(effect) },
     { "playOnStart", m_playOnStart.getInitialValue() },
-    { "playing", m_playing.getInitialValue() },
     { "restartSequence", m_restartSequence.getInitialValue() },
     { "speed", m_speed.getInitialValue() },
     { "destroyWhenFinished", m_destroyWhenFinished.getInitialValue() }
@@ -196,10 +195,10 @@ nlohmann::json ParticleEmitter::serialize()
 
 void ParticleEmitter::loadFromJSON(const nlohmann::json& componentData)
 {
-  // Everything is parsed before anything is assigned, so a bad field leaves the component as it was.
+  // Everything is parsed before anything is assigned, so a bad field leaves the component as it was. A "playing"
+  // key from an older file is ignored: playing is runtime state, so the authored value follows playOnStart.
   const auto effect = readEffect(componentData);
   const auto playOnStart = readBool(componentData, "playOnStart");
-  const auto playing = readBool(componentData, "playing");
   const auto restartSequence = readRestartSequence(componentData);
   const auto speed = readSpeed(componentData);
   const auto destroyWhenFinished = readBool(componentData, "destroyWhenFinished");
@@ -212,11 +211,6 @@ void ParticleEmitter::loadFromJSON(const nlohmann::json& componentData)
   if (playOnStart)
   {
     setPlayOnStart(*playOnStart);
-  }
-
-  if (playing)
-  {
-    setPlaying(*playing);
   }
 
   if (restartSequence)

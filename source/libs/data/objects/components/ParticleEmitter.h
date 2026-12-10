@@ -17,12 +17,14 @@ public:
   [[nodiscard]] uuids::uuid getEffect() const;
   void setEffect(const uuids::uuid& effect);
 
-  // Whether the effect plays when the scene starts. While stopped, the setter also sets the authored `playing`
-  // (a setPlaying afterwards wins), so start() seeds the live value like any field and a running snapshot's
-  // `playing` survives Object::unpack's stop and restart.
+  // Whether the effect plays when the scene starts. While stopped, the setter also sets the authored `playing`,
+  // so start() seeds the live value like any field.
   [[nodiscard]] bool getPlayOnStart() const;
   void setPlayOnStart(bool playOnStart);
 
+  // Runtime state: the file format does not carry it (the authored value always follows playOnStart), but the
+  // wire does, so a running object's snapshot keeps the server's live value across Object::unpack's stop and
+  // restart.
   [[nodiscard]] bool getPlaying() const;
   void setPlaying(bool playing);
 
