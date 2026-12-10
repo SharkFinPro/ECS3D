@@ -1,4 +1,5 @@
 #include "AssetRegistry.h"
+#include "particles/ParticleEffect.h"
 #include <nlohmann/json.hpp>
 #include <Log.h>
 #include <Protocol.h>
@@ -14,6 +15,13 @@ namespace {
     const auto parsed = nlohmann::json::parse(body, nullptr, false);
 
     return !parsed.is_discarded() && parsed.is_object();
+  }
+
+  bool isLoadableEffectBody(const std::string& body)
+  {
+    const auto parsed = nlohmann::json::parse(body, nullptr, false);
+
+    return !parsed.is_discarded() && ParticleEffect::loadFromJSON(parsed, nullptr).has_value();
   }
 
   bool isCanonicalTerrainRecord(const AssetRecord& record)
@@ -34,6 +42,13 @@ void AssetRegistry::registerAsset(const AssetRecord& record)
     return;
   }
 
+  if (record.type == AssetType::ParticleEffect && !isLoadableEffectBody(record.body))
+  {
+    Log::warn(LogCategory::assets, "Refused particle effect '" + record.path + "': its body does not load.");
+
+    return;
+  }
+
   if (record.type == AssetType::Terrain && !isCanonicalTerrainRecord(record))
   {
     Log::warn(LogCategory::assets, "Refused terrain record '" + record.path + "': not the canonical record.");
@@ -44,13 +59,13 @@ void AssetRegistry::registerAsset(const AssetRecord& record)
   if (const auto pathIt = m_loadedPaths.find(record.path);
       !record.path.empty() && pathIt != m_loadedPaths.end())
   {
-    // A prefab is the one asset whose payload can change after registration: re-saving an object under an
-    // existing prefab name updates the body in place and KEEPS the original uuid, so a script or scene
+    // Prefabs and particle effects are the assets whose payload can change after registration: re-saving
+    // under an existing name updates the body in place and KEEPS the original uuid, so a script or scene
     // holding that uuid keeps working. Every other type is first-wins (re-importing a file is a no-op).
     // The body was already validated above, so a corrupt update never overwrites a good one.
     if (const auto existing = m_assets.find(pathIt->second);
-        record.type == AssetType::Prefab && existing != m_assets.end()
-        && existing->second.type == AssetType::Prefab)
+        (record.type == AssetType::Prefab || record.type == AssetType::ParticleEffect)
+        && existing != m_assets.end() && existing->second.type == record.type)
     {
       existing->second.body = record.body;
       ++m_version;
@@ -151,6 +166,7 @@ void AssetRegistry::removeAsset(const uuids::uuid& uuid)
     m_loadedPaths.erase(pathIt);
   }
 
+  m_effectCache.erase(uuid);
   m_assets.erase(it);
   ++m_version;
 }
@@ -159,6 +175,7 @@ void AssetRegistry::clear()
 {
   m_assets.clear();
   m_loadedPaths.clear();
+  m_effectCache.clear();
   ++m_version;
 }
 
@@ -222,6 +239,33 @@ nlohmann::json AssetRegistry::getPrefabBody(const uuids::uuid& uuid) const
   return body.is_discarded() || !body.is_object() ? nlohmann::json(nullptr) : body;
 }
 
+std::shared_ptr<const ParticleEffect> AssetRegistry::particleEffect(const uuids::uuid& uuid) const
+{
+  const auto* record = getByUUIDOfType(uuid, AssetType::ParticleEffect);
+  if (!record)
+  {
+    return nullptr;
+  }
+
+  if (const auto cached = m_effectCache.find(uuid); cached != m_effectCache.end() && cached->second.body == record->body)
+  {
+    return cached->second.effect;
+  }
+
+  std::shared_ptr<const ParticleEffect> effect;
+  if (const auto body = nlohmann::json::parse(record->body, nullptr, false); !body.is_discarded())
+  {
+    if (auto loaded = ParticleEffect::loadFromJSON(body, nullptr))
+    {
+      effect = std::make_shared<const ParticleEffect>(std::move(*loaded));
+    }
+  }
+
+  m_effectCache.insert_or_assign(uuid, ParsedEffect{ record->body, effect });
+
+  return effect;
+}
+
 nlohmann::json AssetRegistry::serialize() const
 {
   // Scenes are NOT serialized here - they carry their object tree and belong to the SceneManager.
@@ -231,6 +275,7 @@ nlohmann::json AssetRegistry::serialize() const
     { "textures", nlohmann::json::array() },
     { "scripts", nlohmann::json::array() },
     { "prefabs", nlohmann::json::array() },
+    { "particleEffects", nlohmann::json::array() },
     { "terrains", nlohmann::json::array() }
   };
 
@@ -273,6 +318,17 @@ nlohmann::json AssetRegistry::serialize() const
         auto body = nlohmann::json::parse(record.body, nullptr, false);
 
         data["prefabs"].push_back(withDisplayName({
+          { "name", record.path },
+          { "uuid", uuidString },
+          { "body", body.is_discarded() ? nlohmann::json(nullptr) : std::move(body) }
+        }, record));
+        break;
+      }
+      case AssetType::ParticleEffect:
+      {
+        auto body = nlohmann::json::parse(record.body, nullptr, false);
+
+        data["particleEffects"].push_back(withDisplayName({
           { "name", record.path },
           { "uuid", uuidString },
           { "body", body.is_discarded() ? nlohmann::json(nullptr) : std::move(body) }
@@ -360,6 +416,20 @@ void AssetRegistry::loadFromJSON(const nlohmann::json& assetsData)
       });
     }
   }
+
+  if (assetsData.contains("particleEffects"))
+  {
+    for (const auto& assetData : assetsData.at("particleEffects"))
+    {
+      registerAsset({
+        .uuid = uuids::uuid::from_string(std::string(assetData.at("uuid"))).value(),
+        .type = AssetType::ParticleEffect,
+        .path = assetData.at("name"),
+        .body = assetData.value("body", nlohmann::json()).dump(),
+        .displayName = assetData.value("displayName", std::string{})
+      });
+    }
+  }
 }
 
 void AssetRegistry::pack(net::Message& message) const
@@ -372,7 +442,7 @@ void AssetRegistry::pack(net::Message& message) const
   {
     if (record.type == AssetType::Model || record.type == AssetType::Texture
         || record.type == AssetType::Script || record.type == AssetType::Prefab
-        || record.type == AssetType::Terrain)
+        || record.type == AssetType::ParticleEffect || record.type == AssetType::Terrain)
     {
       records.push_back(&record);
     }
@@ -385,7 +455,7 @@ void AssetRegistry::pack(net::Message& message) const
     message.writeString(uuids::to_string(record->uuid));
     message.writeString(record->path);
     message.writeString(record->className);   // empty for non-scripts
-    message.writeString(record->body);        // empty for non-prefabs
+    message.writeString(record->body);        // empty for non-prefabs and non-effects
     message.writeString(record->displayName); // empty unless renamed (append-only wire field)
     message.write(record->scriptKind);        // Either unless a compiled script (append-only wire field)
   }

@@ -19,6 +19,7 @@ namespace edits {
     case AssetType::Prefab: return "prefab";
     case AssetType::Scene: return "scene";
     case AssetType::Terrain: return "terrain";
+    case AssetType::ParticleEffect: return "particleEffect";
     default: return "";
   }
 }
@@ -53,6 +54,11 @@ namespace edits {
   if (type == "terrain")
   {
     return AssetType::Terrain;
+  }
+
+  if (type == "particleEffect")
+  {
+    return AssetType::ParticleEffect;
   }
 
   return AssetType::Unknown;

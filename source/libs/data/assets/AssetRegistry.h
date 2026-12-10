@@ -3,9 +3,12 @@
 
 #include <nlohmann/json_fwd.hpp>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <uuid.h>
+
+struct ParticleEffect;
 
 namespace net {
   class Message;
@@ -20,7 +23,8 @@ enum class AssetType {
   Scene,
   Script,
   Prefab,
-  Terrain
+  Terrain,
+  ParticleEffect
 };
 
 // Which host a Script record's class can attach to. Packed raw over the wire, so only ever APPEND.
@@ -37,9 +41,9 @@ enum class ScriptKind : uint8_t {
 struct AssetRecord {
   uuids::uuid uuid;
   AssetType type = AssetType::Unknown;
-  std::string path;        // scenes and prefabs store their display name here instead; terrains terrainAssetPath
+  std::string path;        // scenes, prefabs and particle effects store their display name here instead; terrains terrainAssetPath
   std::string className;   // scripts only
-  std::string body;        // prefabs only: a serialized Object blob (Object::serialize().dump())
+  std::string body;        // prefabs and particle effects only: a serialized Object blob (Object::serialize().dump()) or effect JSON
   std::string displayName; // optional rename override: when non-empty it replaces the derived display
                            // name (see assetDisplay::name). The file on disk and `path` (the registry
                            // key) never change - a rename is display-only.
@@ -53,11 +57,13 @@ struct AssetRecord {
 // A Prefab is the exception that carries its payload: the body travels inline (in the project file and
 // the snapshot) rather than as a file on disk, because the authoritative server needs it to instantiate
 // and may share no filesystem with the editor that made it. It is an opaque JSON blob threaded straight
-// through serialize/pack, exactly like Script::m_fields.
+// through serialize/pack, exactly like Script::m_fields. A ParticleEffect record works the same way, with the
+// effect JSON as its body.
 class AssetRegistry {
 public:
   // First-wins: re-registering an existing path or an existing uuid keeps the original record. The one
-  // exception is a Prefab, whose body is updated in place (keeping its uuid) - see registerAsset.
+  // exception is a Prefab or ParticleEffect, whose body is updated in place (keeping its uuid). A
+  // ParticleEffect whose body does not load is refused.
   void registerAsset(const AssetRecord& record);
 
   // Set a record's display-name override (a display-only rename; the file on disk and `path` - the
@@ -94,6 +100,11 @@ public:
   // the uuid isn't a registered prefab or its body is empty/malformed, so callers skip rather than throw.
   [[nodiscard]] nlohmann::json getPrefabBody(const uuids::uuid& uuid) const;
 
+  // The parsed effect of a ParticleEffect record, cached per uuid against the body string it came from.
+  // Null for an unknown uuid, a record of another type or a body that does not load, so callers skip. The
+  // cache is mutated here, so this const method is not thread-safe, like the rest of the registry.
+  [[nodiscard]] std::shared_ptr<const ParticleEffect> particleEffect(const uuids::uuid& uuid) const;
+
   // Monotonically incremented by registerAsset and clear. Consumers can cache
   // derived views and invalidate when this value changes.
   [[nodiscard]] size_t getVersion() const;
@@ -103,14 +114,21 @@ public:
   void loadFromJSON(const nlohmann::json& assetsData);
 
   // Binary equivalents of serialize()/loadFromJSON for the network snapshot. Like serialize(), pack()
-  // only writes the flat file assets (Model/Texture/Script/Prefab/Terrain); Scene records belong to the
+  // only writes the flat file assets (Model/Texture/Script/Prefab/ParticleEffect/Terrain); Scene records belong to the
   // SceneManager.
   void pack(net::Message& message) const;
 
   void unpack(net::MessageReader& messageReader);
 
 private:
+  struct ParsedEffect {
+    std::string body;
+    std::shared_ptr<const ParticleEffect> effect;
+  };
+
   std::unordered_map<uuids::uuid, AssetRecord> m_assets;
+
+  mutable std::unordered_map<uuids::uuid, ParsedEffect> m_effectCache;
 
   std::unordered_map<std::string, uuids::uuid> m_loadedPaths;
 

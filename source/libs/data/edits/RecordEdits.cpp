@@ -521,8 +521,9 @@ std::optional<EditCommand> commandForAddAsset(const nlohmann::json& asset, const
     return std::nullopt;
   }
 
-  // Prefabs and scenes carry their display name where the file assets carry a path (AssetRecord::path).
-  const bool nameKeyed = type == AssetType::Prefab || type == AssetType::Scene;
+  // Prefabs, scenes and particle effects carry their display name where the file assets carry a path
+  // (AssetRecord::path).
+  const bool nameKeyed = type == AssetType::Prefab || type == AssetType::Scene || type == AssetType::ParticleEffect;
   const std::string path = nameKeyed ? stringField(asset, "name") : stringField(asset, "path");
   const std::string className = stringField(asset, "className");
   const std::string body = stringField(asset, "body");
@@ -535,12 +536,13 @@ std::optional<EditCommand> commandForAddAsset(const nlohmann::json& asset, const
 
   // registerAsset keys off the path, not the uuid, and the uuid an op carries for a new asset is minted
   // fresh every time (see ObjectGUIManager::saveAsPrefab). So an op whose uuid is unknown but whose path
-  // is already registered does NOT create anything under that uuid: a prefab updates the record already
-  // under that name and keeps ITS uuid, and every other type is refused outright (first-wins). Recording
+  // is already registered does NOT create anything under that uuid: a prefab or effect updates the record
+  // already under that name and keeps ITS uuid, and every other type is refused outright (first-wins). Recording
   // the incoming uuid either way would put a command on the stack targeting an asset that does not exist.
   if (const auto* byPath = !path.empty() ? view.getByPath(path) : nullptr)
   {
-    if (type != AssetType::Prefab || byPath->type != AssetType::Prefab)
+    const bool bodyOwned = type == AssetType::Prefab || type == AssetType::ParticleEffect;
+    if (!bodyOwned || byPath->type != type)
     {
       return std::nullopt;
     }

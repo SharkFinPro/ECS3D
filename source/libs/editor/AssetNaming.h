@@ -15,10 +15,13 @@ namespace assetNaming {
     return record.type == AssetType::Script ? record.className : record.path;
   }
 
-  // The registry keys scenes and prefabs by one shared path map, so they share a name space.
+  // The registry keys scenes, prefabs and particle effects by one shared path map, so they share a name space.
   [[nodiscard]] inline bool sharesNameSpace(const AssetType a, const AssetType b)
   {
-    const auto named = [](const AssetType t) { return t == AssetType::Scene || t == AssetType::Prefab; };
+    const auto named = [](const AssetType t)
+    {
+      return t == AssetType::Scene || t == AssetType::Prefab || t == AssetType::ParticleEffect;
+    };
     return a == b || (named(a) && named(b));
   }
 

@@ -1,5 +1,6 @@
 #include "AssetRecordValidation.h"
 #include "ProjectPaths.h"
+#include "particles/ParticleEffect.h"
 #include <nlohmann/json.hpp>
 #include <uuid.h>
 
@@ -12,6 +13,13 @@ namespace
     return parsed.is_object() && parsed.contains("name") && parsed.at("name").is_string() &&
            parsed.contains("components") && parsed.at("components").is_array() &&
            parsed.contains("scripts") && parsed.at("scripts").is_array();
+  }
+
+  bool isLoadableEffectBody(const std::string& body)
+  {
+    const auto parsed = nlohmann::json::parse(body, nullptr, false);
+
+    return !parsed.is_discarded() && ParticleEffect::loadFromJSON(parsed, nullptr).has_value();
   }
 
   std::optional<std::string> refuseFilePath(const nlohmann::json& asset, const std::string& type)
@@ -56,6 +64,11 @@ std::optional<std::string> refuseAddedAssetReason(const nlohmann::json& asset)
   if (type == "prefab" && !isLoadablePrefabBody(asset.value("body", std::string{})))
   {
     return "its body is not a prefab";
+  }
+
+  if (type == "particleEffect" && !isLoadableEffectBody(asset.value("body", std::string{})))
+  {
+    return "its body is not a particle effect";
   }
 
   return std::nullopt;

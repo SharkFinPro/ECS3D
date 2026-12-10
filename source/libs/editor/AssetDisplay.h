@@ -24,6 +24,7 @@ namespace assetDisplay {
       case AssetType::Script:  return "Script";
       case AssetType::Prefab:  return "Prefab";
       case AssetType::Terrain: return "Terrain";
+      case AssetType::ParticleEffect: return "Particle Effect";
       default:                 return "Unknown";
     }
   }
@@ -39,9 +40,10 @@ namespace assetDisplay {
 
     switch (record.type)
     {
-      // Scenes and prefabs store their display name in `path` (neither is a file on disk).
+      // Scenes, prefabs and particle effects store their display name in `path` (none is a file on disk).
       case AssetType::Scene:
-      case AssetType::Prefab: return record.path;
+      case AssetType::Prefab:
+      case AssetType::ParticleEffect: return record.path;
       case AssetType::Script: return record.className;
       case AssetType::Terrain: return "Terrain " + std::filesystem::path(record.path).filename().string().substr(0, 8);
       default:                return std::filesystem::path(record.path).filename().string();
@@ -58,6 +60,7 @@ namespace assetDisplay {
       case AssetType::Scene:   return gc::SecIcon::scene;
       case AssetType::Prefab:  return gc::SecIcon::block;
       case AssetType::Terrain: return gc::SecIcon::sphere;
+      case AssetType::ParticleEffect: return gc::SecIcon::block;
       default:                 return gc::SecIcon::none;
     }
   }
@@ -71,6 +74,7 @@ namespace assetDisplay {
       case AssetType::Scene:  return theme::sceneGreen;
       case AssetType::Prefab: return theme::prefabBlue;
       case AssetType::Terrain: return theme::sceneGreen;
+      case AssetType::ParticleEffect: return theme::prefabBlue;
       case AssetType::Texture:
       default:                return theme::accent;
     }

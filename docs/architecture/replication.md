@@ -127,12 +127,13 @@ body that does not parse or load adds nothing, and so does a scene add for a uui
 already holds. A scene add whose name another scene or any registry path key (a prefab, say) already holds is
 renamed with a " (N)" suffix, and so is a scene loaded from a snapshot or file. Any other add (prefab, model,
 texture, script) whose key belongs to a record of a different type is refused instead, with a warning
-(`applyAddAsset` returns false and the server logs the refusal); a same-type prefab updates its body.
+(`applyAddAsset` returns false and the server logs the refusal); a same-type prefab or particle effect updates its body.
 `applyAddAsset` also refuses, with a logged reason, a record `refuseAddedAssetReason` rejects: a nil uuid; a
 `name` or `displayName` over `maxAssetNameLength` (256) bytes; a model, texture, script or terrain whose path
 is empty, absolute (a leading slash or backslash, a drive letter) or climbs out with `..` (a script with a
 `className` may have no path); a prefab whose body is not a JSON object with a `name` string and `components` and
-`scripts` arrays. Loading a project from disk keeps its own rules and does not run this check, so a record loaded
+`scripts` arrays; a `particleEffect` whose body `ParticleEffect::loadFromJSON` rejects (clamping is not a rejection).
+Loading a project from disk keeps its own rules and does not run this check, so a record loaded
 under the looser rules (an absolute or legacy path, an over-long name) cannot be restored by undoing its deletion,
 which the server would refuse. `commandForAddAsset` records nothing for a refused record, so a refused add never
 reaches the undo stack.
@@ -143,7 +144,8 @@ The Assets panel also creates scenes, scripts and empty prefabs.
 It offers them from a "+" button and an empty-space context menu, not only the menu bar.
 Each prefills a unique default name (`AssetNaming.h`).
 The panel refuses a taken script name, and a taken scene or prefab name.
-Scenes and prefabs share one name space, because the registry keys both by path.
+Scenes, prefabs and particle effects share one name space, because the registry keys them by path.
+A particle effect is a name-keyed record like a prefab, with its JSON body inline and the wire type `particleEffect`; `AssetRegistry::particleEffect(uuid)` returns the parsed effect, cached against the body string. Projects save effects in a `particleEffects` array beside `prefabs`, and the snapshot carries them with the other flat assets.
 
 ## Project identity
 
