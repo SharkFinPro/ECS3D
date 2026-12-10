@@ -115,6 +115,11 @@ public:
     m_live = false;
   }
 
+  [[nodiscard]] bool isLive() const
+  {
+    return m_live;
+  }
+
 protected:
   bool m_live = false;
 };

@@ -120,6 +120,11 @@ bool ParticleEmitter::getPlayOnStart() const
 void ParticleEmitter::setPlayOnStart(const bool playOnStart)
 {
   m_playOnStart.set(playOnStart);
+
+  if (!m_playOnStart.isLive())
+  {
+    m_playing.set(playOnStart);
+  }
 }
 
 bool ParticleEmitter::getPlaying() const
@@ -172,13 +177,6 @@ bool ParticleEmitter::getDestroyWhenFinished() const
 void ParticleEmitter::setDestroyWhenFinished(const bool destroyWhenFinished)
 {
   m_destroyWhenFinished.set(destroyWhenFinished);
-}
-
-void ParticleEmitter::start()
-{
-  Component::start();
-
-  setPlaying(getPlayOnStart());
 }
 
 nlohmann::json ParticleEmitter::serialize()

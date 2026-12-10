@@ -17,7 +17,9 @@ public:
   [[nodiscard]] uuids::uuid getEffect() const;
   void setEffect(const uuids::uuid& effect);
 
-  // Whether the effect plays when the scene starts.
+  // Whether the effect plays when the scene starts. While stopped, the setter also sets the authored `playing`
+  // (a setPlaying afterwards wins), so start() seeds the live value like any field and a running snapshot's
+  // `playing` survives Object::unpack's stop and restart.
   [[nodiscard]] bool getPlayOnStart() const;
   void setPlayOnStart(bool playOnStart);
 
@@ -36,9 +38,6 @@ public:
   // Whether the owner is destroyed once the effect has finished.
   [[nodiscard]] bool getDestroyWhenFinished() const;
   void setDestroyWhenFinished(bool destroyWhenFinished);
-
-  // The live `playing` follows playOnStart, so a scene starts with the authored intent.
-  void start() override;
 
   [[nodiscard]] nlohmann::json serialize() override;
 

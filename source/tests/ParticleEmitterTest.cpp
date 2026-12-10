@@ -340,44 +340,52 @@ TEST(ParticleEmitter, RestartIncrementsTheSequenceAndWrapsAtTheMaximum)
   EXPECT_EQ(emitter.getRestartSequence(), 0u);
 }
 
-TEST(ParticleEmitter, StartTakesTheLivePlayingStateFromPlayOnStart)
+TEST(ParticleEmitter, PlayOnStartSeedsTheAuthoredPlayingSoAStartedSceneBeginsAsAsked)
 {
   for (const bool playOnStart : { true, false })
   {
     ParticleEmitter emitter;
+    emitter.setPlayOnStart(!playOnStart);
     emitter.setPlayOnStart(playOnStart);
-    emitter.setPlaying(!playOnStart);
+    EXPECT_EQ(emitter.getPlaying(), playOnStart);
 
     emitter.start();
     EXPECT_EQ(emitter.getPlaying(), playOnStart);
 
-    // The live value moves on its own, and stopping brings the authored values back.
+    // The live value moves on its own, and stopping brings the authored one back.
     emitter.setPlaying(!playOnStart);
+    EXPECT_EQ(emitter.getPlaying(), !playOnStart);
+    emitter.setPlayOnStart(!playOnStart);
     EXPECT_EQ(emitter.getPlaying(), !playOnStart);
 
     emitter.stop();
-    EXPECT_EQ(emitter.getPlaying(), !playOnStart);
+    EXPECT_EQ(emitter.getPlaying(), playOnStart);
     EXPECT_EQ(emitter.getPlayOnStart(), playOnStart);
+
+    // An explicit playing set after playOnStart while stopped wins over it.
+    emitter.setPlaying(!playOnStart);
+    emitter.start();
+    EXPECT_EQ(emitter.getPlaying(), !playOnStart);
   }
 }
 
 TEST(ParticleEmitter, RuntimeChangesStayOutOfTheSavedValuesAndStopRestoresThem)
 {
   const auto emitter = customized();
-  emitter->setPlayOnStart(true);
   const auto authored = emitter->serialize();
 
   emitter->start();
-  EXPECT_TRUE(emitter->getPlaying());
+  EXPECT_FALSE(emitter->getPlaying());
 
   emitter->setEffect(uuids::uuid{});
   emitter->setSpeed(9.0f);
   emitter->restart();
   emitter->setDestroyWhenFinished(false);
-  emitter->setPlaying(false);
+  emitter->setPlaying(true);
 
   EXPECT_FLOAT_EQ(emitter->getSpeed(), 9.0f);
   EXPECT_EQ(emitter->getRestartSequence(), 8u);
+  EXPECT_TRUE(emitter->getPlaying());
   EXPECT_EQ(emitter->serialize(), authored);
 
   emitter->stop();
@@ -396,16 +404,51 @@ TEST(ParticleEmitter, AnEmitterAddedToARunningObjectStartsPlayingFromPlayOnStart
 
   const auto idle = std::make_shared<ParticleEmitter>();
   idle->setPlayOnStart(false);
-  idle->setPlaying(true);
   object->addComponent(idle);
   EXPECT_FALSE(idle->getPlaying());
 
   const auto other = fixtures::addObject(scene, "Smoke");
   const auto playing = std::make_shared<ParticleEmitter>();
+  playing->setPlayOnStart(false);
   playing->setPlayOnStart(true);
-  playing->setPlaying(false);
   other->addComponent(playing);
   EXPECT_TRUE(playing->getPlaying());
+}
+
+TEST(ParticleEmitter, ARunningObjectsSnapshotKeepsTheServersLivePlaying)
+{
+  for (const bool playOnStart : { true, false })
+  {
+    for (const bool livePlaying : { true, false })
+    {
+      const auto source = fixtures::makeScene();
+      const auto sourceObject = fixtures::addObject(source, "Fire");
+      const auto sourceEmitter = std::make_shared<ParticleEmitter>();
+      sourceEmitter->setPlayOnStart(playOnStart);
+      sourceObject->addComponent(sourceEmitter);
+      source.objectManager->start();
+      sourceEmitter->setPlaying(livePlaying);
+
+      net::Message message(net::MessageType::undefined);
+      sourceObject->pack(message);
+
+      // The receiving side is running too and starts from a different authored state.
+      const auto target = fixtures::makeScene();
+      const auto targetObject = fixtures::addObject(target, "Fire");
+      const auto targetEmitter = std::make_shared<ParticleEmitter>();
+      targetEmitter->setPlayOnStart(!playOnStart);
+      targetObject->addComponent(targetEmitter);
+      target.objectManager->start();
+
+      net::MessageReader reader(message);
+      targetObject->unpack(reader);
+
+      const auto received = emitterOf(targetObject);
+      ASSERT_NE(received, nullptr);
+      EXPECT_EQ(received->getPlaying(), livePlaying) << playOnStart << " " << livePlaying;
+      EXPECT_EQ(received->getPlayOnStart(), playOnStart);
+    }
+  }
 }
 
 TEST(ParticleEmitter, AnObjectWithOneRoundTripsThroughItsJson)
