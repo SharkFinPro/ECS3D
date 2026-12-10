@@ -194,6 +194,9 @@ TEST(ParticleEffectTest, MinimumsClamp)
   EXPECT_EQ(layer.flipbookColumns, 1u);
   EXPECT_EQ(layer.flipbookRows, ParticleLayer::maxFlipbookCells);
   EXPECT_FLOAT_EQ(layer.flipbookFps, ParticleLayer::maxFlipbookFps);
+  EXPECT_TRUE(warned(loaded, "maxParticles"));
+  EXPECT_TRUE(warned(loaded, "duration"));
+  EXPECT_TRUE(warned(loaded, "noiseFrequency"));
   EXPECT_TRUE(warned(loaded, "flipbookColumns"));
   EXPECT_TRUE(warned(loaded, "flipbookRows"));
   EXPECT_TRUE(warned(loaded, "flipbookFps"));
@@ -217,6 +220,39 @@ TEST(ParticleEffectTest, ForcesClamp)
   EXPECT_TRUE(warned(loaded, "constantForce"));
   EXPECT_TRUE(warned(loaded, "noiseStrength"));
   EXPECT_TRUE(warned(loaded, "noiseFrequency"));
+
+  const auto inRange = loadLayer({{"gravity", -9.5}, {"drag", 0.5}, {"constantForce", {1.0, 0.0, -1.0}},
+                                  {"noiseStrength", 2.0}, {"noiseFrequency", 3.0}});
+  EXPECT_TRUE(inRange.warnings.empty());
+  EXPECT_FLOAT_EQ(firstLayer(inRange).gravity, -9.5f);
+  EXPECT_FLOAT_EQ(firstLayer(inRange).constantForce.z, -1.0f);
+}
+
+TEST(ParticleEffectTest, BoundValuesDoNotWarnButRealOvershootDoes)
+{
+  const auto atBound = loadLayer({{"duration", 0.05}});
+  EXPECT_TRUE(atBound.warnings.empty());
+  EXPECT_EQ(firstLayer(atBound).duration, ParticleLayer::minDuration);
+
+  const auto below = loadLayer({{"duration", 0.04}});
+  EXPECT_TRUE(warned(below, "duration"));
+  EXPECT_EQ(firstLayer(below).duration, ParticleLayer::minDuration);
+
+  const auto huge = loadLayer({{"rate", 1e300}, {"gravity", -1e300}});
+  EXPECT_TRUE(warned(huge, "rate"));
+  EXPECT_TRUE(warned(huge, "gravity"));
+  EXPECT_FLOAT_EQ(firstLayer(huge).rate, ParticleLayer::maxRate);
+  EXPECT_FLOAT_EQ(firstLayer(huge).gravity, -ParticleLayer::maxForce);
+}
+
+TEST(ParticleEffectTest, FractionalCountsWarnAndTruncate)
+{
+  const auto loaded = loadLayer({{"maxParticles", 10.9}, {"flipbookColumns", 2.0}});
+
+  EXPECT_EQ(firstLayer(loaded).maxParticles, 10u);
+  EXPECT_EQ(firstLayer(loaded).flipbookColumns, 2u);
+  EXPECT_TRUE(warned(loaded, "maxParticles: not a whole number"));
+  EXPECT_FALSE(warned(loaded, "flipbookColumns"));
 }
 
 TEST(ParticleEffectTest, RangesClamp)
@@ -317,6 +353,23 @@ TEST(ParticleEffectTest, NameRules)
   const auto fine = loadLayer({{"name", std::string(64, 'y')}});
   EXPECT_EQ(firstLayer(fine).name.size(), 64u);
   EXPECT_TRUE(fine.warnings.empty());
+}
+
+TEST(ParticleEffectTest, LongNameIsCutOnACodePointBoundary)
+{
+  const std::string name = std::string(63, 'a') + "\xC3\xA9";
+
+  const auto loaded = loadLayer({{"name", name}});
+
+  ASSERT_TRUE(loaded.effect.has_value());
+  EXPECT_EQ(firstLayer(loaded).name, std::string(63, 'a'));
+  EXPECT_TRUE(warned(loaded, "name"));
+  EXPECT_NO_THROW((void)loaded.effect->serialize().dump());
+
+  const std::string fits = std::string(62, 'a') + "\xC3\xA9";
+  const auto kept = loadLayer({{"name", fits}});
+  EXPECT_EQ(firstLayer(kept).name, fits);
+  EXPECT_TRUE(kept.warnings.empty());
 }
 
 TEST(ParticleEffectTest, ExtraLayersBurstsAndKeysAreDropped)
@@ -460,6 +513,10 @@ TEST(ParticleEffectTest, TextureHandling)
   const auto empty = loadLayer({{"texture", ""}});
   EXPECT_FALSE(firstLayer(empty).texture.has_value());
   EXPECT_TRUE(empty.warnings.empty());
+
+  const auto nil = loadLayer({{"texture", "00000000-0000-0000-0000-000000000000"}});
+  EXPECT_FALSE(firstLayer(nil).texture.has_value());
+  EXPECT_TRUE(warned(nil, "texture"));
 
   const auto null = loadLayer({{"texture", nullptr}});
   EXPECT_FALSE(firstLayer(null).texture.has_value());
