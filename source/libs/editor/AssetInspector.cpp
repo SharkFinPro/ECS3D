@@ -93,7 +93,8 @@ namespace {
   bool isRenamable(const AssetType type)
   {
     return type == AssetType::Model || type == AssetType::Texture
-        || type == AssetType::Script || type == AssetType::Prefab;
+        || type == AssetType::Script || type == AssetType::Prefab
+        || type == AssetType::ParticleEffect;
   }
 
   bool isDeletable(const AssetType type)

@@ -41,9 +41,11 @@ enum class ScriptKind : uint8_t {
 struct AssetRecord {
   uuids::uuid uuid;
   AssetType type = AssetType::Unknown;
-  std::string path;        // scenes, prefabs and particle effects store their display name here instead; terrains terrainAssetPath
+  std::string path;        // scenes, prefabs and particle effects store their display name here instead;
+                           // terrains terrainAssetPath
   std::string className;   // scripts only
-  std::string body;        // prefabs and particle effects only: a serialized Object blob (Object::serialize().dump()) or effect JSON
+  std::string body;        // prefabs and particle effects only: a serialized Object blob
+                           // (Object::serialize().dump()) or the effect JSON
   std::string displayName; // optional rename override: when non-empty it replaces the derived display
                            // name (see assetDisplay::name). The file on disk and `path` (the registry
                            // key) never change - a rename is display-only.
@@ -111,6 +113,7 @@ public:
 
   [[nodiscard]] nlohmann::json serialize() const;
 
+  // A prefab or particle effect whose body no longer loads is refused here, so it is dropped on the next save.
   void loadFromJSON(const nlohmann::json& assetsData);
 
   // Binary equivalents of serialize()/loadFromJSON for the network snapshot. Like serialize(), pack()

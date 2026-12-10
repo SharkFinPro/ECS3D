@@ -1,4 +1,5 @@
 #include "AssetRegistry.h"
+#include "AssetRecordValidation.h"
 #include "particles/ParticleEffect.h"
 #include <nlohmann/json.hpp>
 #include <Log.h>
@@ -17,16 +18,10 @@ namespace {
     return !parsed.is_discarded() && parsed.is_object();
   }
 
-  bool isLoadableEffectBody(const std::string& body)
-  {
-    const auto parsed = nlohmann::json::parse(body, nullptr, false);
-
-    return !parsed.is_discarded() && ParticleEffect::loadFromJSON(parsed, nullptr).has_value();
-  }
-
   bool isCanonicalTerrainRecord(const AssetRecord& record)
   {
-    return !record.uuid.is_nil() && record.path == terrainAssetPath(record.uuid) && record.className.empty() && record.body.empty();
+    return !record.uuid.is_nil() && record.path == terrainAssetPath(record.uuid) && record.className.empty()
+           && record.body.empty();
   }
 }
 
@@ -247,7 +242,8 @@ std::shared_ptr<const ParticleEffect> AssetRegistry::particleEffect(const uuids:
     return nullptr;
   }
 
-  if (const auto cached = m_effectCache.find(uuid); cached != m_effectCache.end() && cached->second.body == record->body)
+  if (const auto cached = m_effectCache.find(uuid);
+      cached != m_effectCache.end() && cached->second.body == record->body)
   {
     return cached->second.effect;
   }

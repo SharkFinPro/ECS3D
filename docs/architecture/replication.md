@@ -145,7 +145,7 @@ It offers them from a "+" button and an empty-space context menu, not only the m
 Each prefills a unique default name (`AssetNaming.h`).
 The panel refuses a taken script name, and a taken scene or prefab name.
 Scenes, prefabs and particle effects share one name space, because the registry keys them by path.
-A particle effect is a name-keyed record like a prefab, with its JSON body inline and the wire type `particleEffect`; `AssetRegistry::particleEffect(uuid)` returns the parsed effect, cached against the body string. Projects save effects in a `particleEffects` array beside `prefabs`, and the snapshot carries them with the other flat assets.
+A particle effect is a name-keyed record like a prefab, with its JSON body inline and the wire type `particleEffect`; `AssetRegistry::particleEffect(uuid)` returns the parsed effect, cached against the body string. Projects save effects in a `particleEffects` array beside `prefabs`, and the snapshot carries them with the other flat assets. A project record whose effect body no longer loads is refused on load and so dropped on the next save, the same as a prefab.
 
 ## Project identity
 

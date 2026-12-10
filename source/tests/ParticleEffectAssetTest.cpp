@@ -16,6 +16,7 @@
 #include <nlohmann/json.hpp>
 #include <string>
 #include <uuid.h>
+#include <vector>
 
 namespace {
   using json = nlohmann::json;
@@ -23,7 +24,9 @@ namespace {
 
   std::string effectBody(const std::string& layerName, const float rate = 10.0f)
   {
-    return json{ { "version", 1 }, { "layers", json::array({ json{ { "name", layerName }, { "rate", rate } } }) } }.dump();
+    const json layer = { { "name", layerName }, { "rate", rate } };
+
+    return json{ { "version", 1 }, { "layers", json::array({ layer }) } }.dump();
   }
 
   AssetRecord effectRecord(const uuids::uuid& uuid, const std::string& name, const std::string& body)
@@ -119,18 +122,21 @@ TEST(ParticleEffectAsset, ABodyThatOnlyNeedsClampingIsAccepted)
 TEST(ParticleEffectAsset, ParticleEffectIsNullForAnUnknownUuidAndForOtherTypes)
 {
   AssetRegistry registry;
-  registry.registerAsset({ .uuid = someOtherUUID(), .type = AssetType::Prefab, .path = "Block", .body = oldPrefabBody });
+  registry.registerAsset({ .uuid = someOtherUUID(), .type = AssetType::Prefab, .path = "Block",
+                           .body = oldPrefabBody });
   registry.registerAsset(effectRecord(anotherUUID(), "Fire", effectBody("Layer")));
 
   EXPECT_NE(registry.particleEffect(anotherUUID()), nullptr);
   EXPECT_EQ(registry.particleEffect(someOtherUUID()), nullptr);
-  EXPECT_EQ(registry.particleEffect(uuids::uuid::from_string("00000000-0000-0000-0000-0000000000ff").value()), nullptr);
+  const auto unknown = uuids::uuid::from_string("00000000-0000-0000-0000-0000000000ff").value();
+  EXPECT_EQ(registry.particleEffect(unknown), nullptr);
 }
 
 TEST(ParticleEffectAsset, APrefabAndAnEffectCannotShareAName)
 {
   AssetRegistry registry;
-  registry.registerAsset({ .uuid = someOtherUUID(), .type = AssetType::Prefab, .path = "Shared", .body = oldPrefabBody });
+  registry.registerAsset({ .uuid = someOtherUUID(), .type = AssetType::Prefab, .path = "Shared",
+                           .body = oldPrefabBody });
   registry.registerAsset(effectRecord(anotherUUID(), "Shared", effectBody("Layer")));
 
   EXPECT_EQ(registry.getByUUID(anotherUUID()), nullptr);
@@ -138,14 +144,15 @@ TEST(ParticleEffectAsset, APrefabAndAnEffectCannotShareAName)
 
   AssetRegistry reversed;
   reversed.registerAsset(effectRecord(anotherUUID(), "Shared", effectBody("Layer")));
-  reversed.registerAsset({ .uuid = someOtherUUID(), .type = AssetType::Prefab, .path = "Shared", .body = oldPrefabBody });
+  reversed.registerAsset({ .uuid = someOtherUUID(), .type = AssetType::Prefab, .path = "Shared",
+                          .body = oldPrefabBody });
 
   EXPECT_EQ(reversed.getByUUID(someOtherUUID()), nullptr);
   EXPECT_EQ(reversed.getByPath("Shared")->type, AssetType::ParticleEffect);
   EXPECT_EQ(reversed.getByPath("Shared")->body, effectBody("Layer"));
 }
 
-TEST(ParticleEffectAsset, RemovingTheRecordDropsTheCachedEffect)
+TEST(ParticleEffectAsset, ARemovedEffectIsGoneAndItsNameCanBeReRegisteredUnderANewUuid)
 {
   AssetRegistry registry;
   registry.registerAsset(effectRecord(someOtherUUID(), "Fire", effectBody("First")));
@@ -212,7 +219,8 @@ TEST(ParticleEffectAsset, AddAssetValidationRefusesAnUnloadableBody)
   EXPECT_FALSE(refuseAddedAssetReason(addBlob(someOtherUUID(), "Fire", effectBody("Layer"))).has_value());
   EXPECT_FALSE(refuseAddedAssetReason(addBlob(someOtherUUID(), "Fire", effectBody("Hot", 1.0e9f))).has_value());
 
-  for (const std::string body : { std::string("nope"), std::string("[]"), std::string(R"({"version":1})"), std::string() })
+  const std::vector<std::string> bodies = { "nope", "[]", R"({"version":1})", "" };
+  for (const auto& body : bodies)
   {
     const auto reason = refuseAddedAssetReason(addBlob(someOtherUUID(), "Fire", body));
     ASSERT_TRUE(reason.has_value()) << body;
@@ -282,8 +290,145 @@ TEST(ParticleEffectAsset, AnEffectOpOverAPrefabNameIsNotRecorded)
   scene.assetRegistry.registerAsset({ .uuid = someOtherUUID(), .type = AssetType::Prefab, .path = "Block",
                                       .body = oldPrefabBody });
 
-  EXPECT_FALSE(edits::commandForAddAsset(addBlob(anotherUUID(), "Block", effectBody("Layer")), scene.assetRegistry)
-                 .has_value());
-  EXPECT_TRUE(edits::commandForAddAsset(addBlob(anotherUUID(), "Free", effectBody("Layer")), scene.assetRegistry)
-                .has_value());
+  const auto overPrefab = addBlob(anotherUUID(), "Block", effectBody("Layer"));
+  const auto free = addBlob(anotherUUID(), "Free", effectBody("Layer"));
+
+  EXPECT_FALSE(edits::commandForAddAsset(overPrefab, scene.assetRegistry).has_value());
+  EXPECT_TRUE(edits::commandForAddAsset(free, scene.assetRegistry).has_value());
+}
+
+TEST(ParticleEffectAsset, UndoingAReplaceRestoresTheOldEffectAndRedoReappliesTheNewOne)
+{
+  AssetScene scene;
+  SceneManager sceneManager;
+  scene.assetRegistry.registerAsset(effectRecord(someOtherUUID(), "Fire", effectBody("Old")));
+
+  const auto blob = addBlob(anotherUUID(), "Fire", effectBody("New"));
+  const auto command = edits::commandForAddAsset(blob, scene.assetRegistry);
+  ASSERT_TRUE(command.has_value());
+  replication::applyAddAsset(scene.assetRegistry, sceneManager, scene.componentRegistry, blob);
+
+  edits::EditHistory history;
+  history.record(*command);
+
+  const auto undoOutcome = history.undo(*scene.objectManager, &scene.assetRegistry);
+  ASSERT_EQ(undoOutcome.result, edits::HistoryResult::applied);
+  replication::applyAddAsset(scene.assetRegistry, sceneManager, scene.componentRegistry,
+                             replication::unpackAddAsset(*undoOutcome.messagePayload));
+  ASSERT_NE(scene.assetRegistry.particleEffect(someOtherUUID()), nullptr);
+  EXPECT_EQ(scene.assetRegistry.particleEffect(someOtherUUID())->layers.at(0).name, "Old");
+
+  const auto redoOutcome = history.redo(*scene.objectManager, &scene.assetRegistry);
+  ASSERT_EQ(redoOutcome.result, edits::HistoryResult::applied);
+  replication::applyAddAsset(scene.assetRegistry, sceneManager, scene.componentRegistry,
+                             replication::unpackAddAsset(*redoOutcome.messagePayload));
+  EXPECT_EQ(scene.assetRegistry.getByUUID(someOtherUUID())->body, effectBody("New"));
+  ASSERT_NE(scene.assetRegistry.particleEffect(someOtherUUID()), nullptr);
+  EXPECT_EQ(scene.assetRegistry.particleEffect(someOtherUUID())->layers.at(0).name, "New");
+}
+
+TEST(ParticleEffectAsset, UndoingTheAddOfANewEffectRemovesItAndRedoRestoresIt)
+{
+  AssetScene scene;
+  SceneManager sceneManager;
+
+  const auto blob = addBlob(someOtherUUID(), "Fire", effectBody("Flames"));
+  const auto command = edits::commandForAddAsset(blob, scene.assetRegistry);
+  ASSERT_TRUE(command.has_value());
+  EXPECT_EQ(*command, edits::EditCommand::addAsset(someOtherUUID(), AssetType::ParticleEffect, "Fire", "",
+                                                   effectBody("Flames")));
+
+  replication::applyAddAsset(scene.assetRegistry, sceneManager, scene.componentRegistry, blob);
+  ASSERT_NE(scene.assetRegistry.particleEffect(someOtherUUID()), nullptr);
+
+  edits::EditHistory history;
+  history.record(*command);
+
+  const auto undoOutcome = history.undo(*scene.objectManager, &scene.assetRegistry);
+  ASSERT_EQ(undoOutcome.result, edits::HistoryResult::applied);
+  ASSERT_TRUE(undoOutcome.messagePayload.has_value());
+  EXPECT_TRUE(replication::applyRemoveAsset(scene.assetRegistry, sceneManager,
+                                            replication::unpackRemoveAsset(*undoOutcome.messagePayload)));
+  EXPECT_EQ(scene.assetRegistry.getByUUID(someOtherUUID()), nullptr);
+  EXPECT_EQ(scene.assetRegistry.particleEffect(someOtherUUID()), nullptr);
+
+  const auto redoOutcome = history.redo(*scene.objectManager, &scene.assetRegistry);
+  ASSERT_EQ(redoOutcome.result, edits::HistoryResult::applied);
+  ASSERT_TRUE(redoOutcome.messagePayload.has_value());
+  EXPECT_TRUE(replication::applyAddAsset(scene.assetRegistry, sceneManager, scene.componentRegistry,
+                                         replication::unpackAddAsset(*redoOutcome.messagePayload)));
+  ASSERT_NE(scene.assetRegistry.particleEffect(someOtherUUID()), nullptr);
+  EXPECT_EQ(scene.assetRegistry.particleEffect(someOtherUUID())->layers.at(0).name, "Flames");
+}
+
+TEST(ParticleEffectAsset, UndoingTheRemovalOfAnEffectRestoresItsUuidBodyAndDisplayName)
+{
+  AssetScene scene;
+  SceneManager sceneManager;
+  scene.assetRegistry.registerAsset(effectRecord(someOtherUUID(), "Fire", effectBody("Flames")));
+  scene.assetRegistry.renameAsset(someOtherUUID(), "Campfire");
+
+  const auto op = replication::buildRemoveAsset(someOtherUUID());
+  const auto command = edits::commandForRemoveAsset(op, scene.assetRegistry, sceneManager);
+  ASSERT_TRUE(command.has_value());
+  ASSERT_TRUE(replication::applyRemoveAsset(scene.assetRegistry, sceneManager, op));
+  ASSERT_EQ(scene.assetRegistry.particleEffect(someOtherUUID()), nullptr);
+
+  edits::EditHistory history;
+  history.record(*command);
+
+  const auto undoOutcome = history.undo(*scene.objectManager, &scene.assetRegistry);
+  ASSERT_EQ(undoOutcome.result, edits::HistoryResult::applied);
+  ASSERT_TRUE(undoOutcome.messagePayload.has_value());
+  EXPECT_TRUE(replication::applyAddAsset(scene.assetRegistry, sceneManager, scene.componentRegistry,
+                                         replication::unpackAddAsset(*undoOutcome.messagePayload)));
+
+  const auto* restored = scene.assetRegistry.getByUUID(someOtherUUID());
+  ASSERT_NE(restored, nullptr);
+  EXPECT_EQ(restored->type, AssetType::ParticleEffect);
+  EXPECT_EQ(restored->path, "Fire");
+  EXPECT_EQ(restored->body, effectBody("Flames"));
+  EXPECT_EQ(restored->displayName, "Campfire");
+  ASSERT_NE(scene.assetRegistry.particleEffect(someOtherUUID()), nullptr);
+  EXPECT_EQ(scene.assetRegistry.particleEffect(someOtherUUID())->layers.at(0).name, "Flames");
+}
+
+TEST(ParticleEffectAsset, ASceneAndAPrefabCannotTakeAnEffectName)
+{
+  AssetScene scene;
+  SceneManager sceneManager;
+  ASSERT_TRUE(replication::applyAddAsset(scene.assetRegistry, sceneManager, scene.componentRegistry,
+                                         addBlob(someOtherUUID(), "Shared", effectBody("Flames"))));
+
+  const json sceneBlob = { { "assetType", "scene" }, { "uuid", uuidString(anotherUUID()) }, { "name", "Shared" } };
+  EXPECT_TRUE(replication::applyAddAsset(scene.assetRegistry, sceneManager, scene.componentRegistry, sceneBlob));
+  const auto* sceneRecord = scene.assetRegistry.getByUUID(anotherUUID());
+  ASSERT_NE(sceneRecord, nullptr);
+  EXPECT_EQ(sceneRecord->type, AssetType::Scene);
+  EXPECT_EQ(sceneRecord->path, "Shared (2)");
+
+  const json prefabBlob = { { "assetType", "prefab" }, { "uuid", uuidString(someOtherUUID()) },
+                            { "name", "Shared" }, { "body", oldPrefabBody } };
+  EXPECT_FALSE(replication::applyAddAsset(scene.assetRegistry, sceneManager, scene.componentRegistry, prefabBlob));
+  EXPECT_EQ(scene.assetRegistry.getByPath("Shared")->type, AssetType::ParticleEffect);
+  EXPECT_EQ(scene.assetRegistry.getByPath("Shared")->body, effectBody("Flames"));
+  EXPECT_NE(scene.assetRegistry.particleEffect(someOtherUUID()), nullptr);
+}
+
+TEST(ParticleEffectAsset, LoadingAProjectKeepsLoadableEffectsAndDropsOnesWhoseBodyNoLongerLoads)
+{
+  const auto entry = [](const uuids::uuid& uuid, const std::string& name, const json& body) {
+    return json{ { "name", name }, { "uuid", uuidString(uuid) }, { "body", body } };
+  };
+  const json project = { { "particleEffects", json::array({
+    entry(someOtherUUID(), "Good", json::parse(effectBody("Flames"))),
+    entry(anotherUUID(), "Broken", json{ { "version", 1 }, { "layers", json::array() } }) }) } };
+
+  AssetRegistry registry;
+  registry.loadFromJSON(project);
+
+  EXPECT_NE(registry.particleEffect(someOtherUUID()), nullptr);
+  EXPECT_EQ(registry.getByUUID(anotherUUID()), nullptr);
+  EXPECT_EQ(registry.getAssets().size(), 1u);
+  EXPECT_EQ(registry.serialize().at("particleEffects").size(), 1u);
 }

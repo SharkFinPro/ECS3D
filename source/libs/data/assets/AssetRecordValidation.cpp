@@ -15,13 +15,6 @@ namespace
            parsed.contains("scripts") && parsed.at("scripts").is_array();
   }
 
-  bool isLoadableEffectBody(const std::string& body)
-  {
-    const auto parsed = nlohmann::json::parse(body, nullptr, false);
-
-    return !parsed.is_discarded() && ParticleEffect::loadFromJSON(parsed, nullptr).has_value();
-  }
-
   std::optional<std::string> refuseFilePath(const nlohmann::json& asset, const std::string& type)
   {
     const std::string path = asset.value("path", std::string{});
@@ -37,6 +30,13 @@ namespace
 
     return std::nullopt;
   }
+}
+
+bool isLoadableEffectBody(const std::string& body)
+{
+  const auto parsed = nlohmann::json::parse(body, nullptr, false);
+
+  return !parsed.is_discarded() && ParticleEffect::loadFromJSON(parsed, nullptr).has_value();
 }
 
 std::optional<std::string> refuseAddedAssetReason(const nlohmann::json& asset)
