@@ -38,7 +38,8 @@ constexpr std::array<BindingCoverageEntry, static_cast<size_t>(ComponentType::co
   { ComponentType::SubComponentType_terrain,       BindingStatus::bound },        // ColliderBindings: shape only, nothing terrain-specific
   { ComponentType::hingeJoint,                     BindingStatus::notYetBound },  // no script access to joints yet
   { ComponentType::SubComponentType_cylinderCollider, BindingStatus::bound },      // ColliderBindings
-  { ComponentType::fixedJoint,                     BindingStatus::notYetBound }  // no script access to joints yet
+  { ComponentType::fixedJoint,                     BindingStatus::notYetBound },  // no script access to joints yet
+  { ComponentType::particleEmitter,                BindingStatus::notYetBound }  // no script access to emitters yet
 }};
 
 // The table is filled positionally: row i must describe ComponentType i, not just appear somewhere in

@@ -15,6 +15,7 @@
 #include "objects/components/Camera.h"
 #include "objects/components/FixedJoint.h"
 #include "objects/components/HingeJoint.h"
+#include "objects/components/ParticleEmitter.h"
 #include <memory>
 
 void registerDataComponents(ComponentRegistry& componentRegistry)
@@ -49,4 +50,7 @@ void registerDataComponents(ComponentRegistry& componentRegistry)
   // Joins the owner's rigid body to another object's; the solver lives in ECS3DSim.
   componentRegistry.registerComponent("FixedJoint", [] { return std::make_shared<FixedJoint>(); });
   componentRegistry.registerComponent("HingeJoint", [] { return std::make_shared<HingeJoint>(); });
+
+  // Plays a particle effect on its owner; playback lives in the renderer.
+  componentRegistry.registerComponent("ParticleEmitter", [] { return std::make_shared<ParticleEmitter>(); });
 }
