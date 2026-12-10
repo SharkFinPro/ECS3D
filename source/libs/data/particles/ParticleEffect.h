@@ -36,7 +36,7 @@ enum class ParticleSpace : uint8_t { world, local };
 
 struct ParticleLayer {
   // The clamp bounds loadFromJSON enforces; editor sliders share them.
-  static constexpr uint32_t maxNameLength = 64;
+  static constexpr uint32_t maxNameLength = 64; // bytes, cut on a UTF-8 boundary
   static constexpr float minDuration = 0.05f;
   static constexpr float maxDuration = 3600.0f;
   static constexpr float maxRate = 100000.0f;
