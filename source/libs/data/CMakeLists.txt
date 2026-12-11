@@ -46,6 +46,11 @@ add_library(${PROJECT_NAME}
   edits/TerrainSetChunks.cpp
   edits/TerrainSetChunks.h
   edits/TerrainStrokeTypes.h
+  particles/ParticleEffect.cpp
+  particles/ParticleEffectCodec.cpp
+  particles/ParticleEffectCodecWrite.cpp
+  particles/ParticleEffectCodec.h
+  particles/ParticleEffect.h
   scenes/SceneManager.cpp
   scenes/SceneManager.h
   scenes/SceneAsset.cpp

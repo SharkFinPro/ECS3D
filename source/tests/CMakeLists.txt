@@ -85,6 +85,7 @@ add_executable(${PROJECT_NAME}
   CameraRangeTest.cpp
   CameraSelectionTest.cpp
   FixedJointTest.cpp
+  ParticleEffectTest.cpp
   HingeJointCartTest.cpp
   HingeJointFixtures.h
   HingeJointLimitsTest.cpp
