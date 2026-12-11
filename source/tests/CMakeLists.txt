@@ -95,6 +95,7 @@ add_executable(${PROJECT_NAME}
   HingeJointInspectorTest.cpp
   ComponentRegistryTest.cpp
   AssetRegistryTest.cpp
+  ParticleEffectAssetTest.cpp
   AssetDragDropTest.cpp
   UndoRequestGateTest.cpp
   ConsoleViewTest.cpp

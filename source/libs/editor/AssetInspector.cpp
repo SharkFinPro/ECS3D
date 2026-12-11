@@ -93,7 +93,8 @@ namespace {
   bool isRenamable(const AssetType type)
   {
     return type == AssetType::Model || type == AssetType::Texture
-        || type == AssetType::Script || type == AssetType::Prefab;
+        || type == AssetType::Script || type == AssetType::Prefab
+        || type == AssetType::ParticleEffect;
   }
 
   bool isDeletable(const AssetType type)
@@ -146,7 +147,8 @@ void AssetInspector::display(const AssetRecord& record, const std::optional<uuid
     case AssetType::Script:  displayScriptBody();         break;
     case AssetType::Scene:   displaySceneBody(record, activeSceneUUID); break;
     case AssetType::Prefab:  displayPrefabBody(record);   break;
-    case AssetType::Terrain: break;
+    case AssetType::Terrain:
+    case AssetType::ParticleEffect: break;
     default: break;
   }
 
@@ -201,7 +203,7 @@ void AssetInspector::displayHeader(const AssetRecord& record)
   // Scenes and prefabs have no file on disk (their `path` holds the display name), so only the file-backed
   // types show a source path.
   if (record.type != AssetType::Scene && record.type != AssetType::Prefab && record.type != AssetType::Terrain
-      && !record.path.empty())
+      && record.type != AssetType::ParticleEffect && !record.path.empty())
   {
     gc::rowLabel("Path");
     ImGui::TextColored(theme::t2, "%s", record.path.c_str());
@@ -307,7 +309,7 @@ void AssetInspector::refreshMeta(const AssetRecord& record)
 
   // Only file-backed types have a path on disk; scenes carry their name there, prefabs their inline body.
   if (record.type == AssetType::Scene || record.type == AssetType::Prefab || record.type == AssetType::Terrain
-      || record.path.empty())
+      || record.type == AssetType::ParticleEffect || record.path.empty())
   {
     return;
   }

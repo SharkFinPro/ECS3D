@@ -1778,6 +1778,19 @@ bool applyAddAsset(AssetRegistry& assetRegistry,
       .body = asset.value("body", std::string{}), .displayName = displayName });
   }
 
+  if (type == "particleEffect")
+  {
+    // Name-keyed like a prefab: an existing name updates that effect's body in place, keeping its uuid.
+    const std::string name = asset.value("name", std::string{});
+    if (refuseCrossTypeKey(assetRegistry, AssetType::ParticleEffect, name))
+    {
+      return false;
+    }
+
+    return registerReportingPresence(assetRegistry, { .uuid = uuid, .type = AssetType::ParticleEffect, .path = name,
+      .body = asset.value("body", std::string{}), .displayName = displayName });
+  }
+
   return false;
 }
 

@@ -65,7 +65,7 @@ rebuilds a hull over `maxConvexHullVertices` from the vertices furthest along th
 directions, and refuses any input `HullVerification.h` cannot verify as a closed convex hull; the face type and
 plane math are `HullFace.h`, the starting tetrahedron search `InitialSimplex.h`, all in `namespace hull`),
 `ProjectOrigin` (the headless template rules: `isTemplateProject`, `untitledTitle`, `defaultSaveFolder`,
-`saveActsAsSaveAs`), `AssetRegistry` (incl. prefab bodies), `ComponentRegistry`, `ProjectFingerprint`
+`saveActsAsSaveAs`), `AssetRegistry` (incl. prefab and particle effect bodies), `ComponentRegistry`, `ProjectFingerprint`
 (`fingerprintBytes`/`fingerprintProjectFile`, the 64-bit Fowler-Noll-Vo 1a content hash a snapshot carries to
 name the server's project), `ProjectPaths` (headless `locateProject` - a `--project` folder or `.ecs3d` file to
 its project file and root - and `resolveAssetPath`), `ProjectSerializer` (JSON file save/load - a load that
