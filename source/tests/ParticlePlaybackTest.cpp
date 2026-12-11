@@ -348,3 +348,154 @@ TEST(ParticlePlaybackTest, BadFrameDeltaAdvancesNothing)
     EXPECT_TRUE(actions.draw);
   }
 }
+
+TEST(ParticlePlaybackTest, RestartResendsEmittingWhenNotPlaying)
+{
+  ParticleEmitter emitter;
+  emitter.setEffect(effectA());
+  emitter.setPlaying(false);
+  ParticlePlayback playback;
+  EXPECT_TRUE(playback.step(emitter, runningFrame()).create);
+  EXPECT_FALSE(playback.step(emitter, runningFrame()).setEmitting.has_value());
+
+  emitter.restart();
+  const auto bumped = playback.step(emitter, runningFrame());
+  EXPECT_TRUE(bumped.restart);
+  ASSERT_TRUE(bumped.setEmitting.has_value());
+  EXPECT_FALSE(*bumped.setEmitting);
+  EXPECT_FALSE(playback.step(emitter, runningFrame()).setEmitting.has_value());
+}
+
+TEST(ParticlePlaybackTest, TransitionRestartResendsEmitting)
+{
+  ParticleEmitter emitter;
+  emitter.setEffect(effectA());
+  emitter.setPlaying(false);
+  ParticlePlayback playback;
+  EXPECT_TRUE(playback.step(emitter, editorFrame(true, false)).create);
+
+  auto running = editorFrame(true, false);
+  running.sceneStatus = SceneStatus::running;
+  const auto toRunning = playback.step(emitter, running);
+  EXPECT_TRUE(toRunning.restart);
+  ASSERT_TRUE(toRunning.setEmitting.has_value());
+  EXPECT_FALSE(*toRunning.setEmitting);
+
+  const auto toStopped = playback.step(emitter, editorFrame(true, false));
+  EXPECT_TRUE(toStopped.restart);
+  ASSERT_TRUE(toStopped.setEmitting.has_value());
+  EXPECT_TRUE(*toStopped.setEmitting);
+}
+
+TEST(ParticlePlaybackTest, PausingAndResumingDoesNotRestart)
+{
+  ParticleEmitter emitter;
+  emitter.setEffect(effectA());
+  ParticlePlayback playback;
+  EXPECT_TRUE(playback.step(emitter, runningFrame()).create);
+
+  auto paused = runningFrame();
+  paused.sceneStatus = SceneStatus::paused;
+  const auto pausedActions = playback.step(emitter, paused);
+  EXPECT_FALSE(pausedActions.restart);
+  EXPECT_TRUE(pausedActions.draw);
+
+  const auto resumed = playback.step(emitter, runningFrame());
+  EXPECT_FALSE(resumed.restart);
+  EXPECT_TRUE(resumed.draw);
+  EXPECT_FLOAT_EQ(resumed.advance, 0.5f);
+}
+
+TEST(ParticlePlaybackTest, ReplayOnlyAppliesToStoppedEditorOneShots)
+{
+  ParticleEmitter emitter;
+  emitter.setEffect(effectA());
+
+  ParticlePlayback running;
+  auto runningFinished = editorFrame(true, false);
+  runningFinished.sceneStatus = SceneStatus::running;
+  runningFinished.effectLooping = false;
+  runningFinished.finished = true;
+  EXPECT_TRUE(running.step(emitter, runningFinished).create);
+  for (int i = 0; i < 4; ++i)
+  {
+    EXPECT_FALSE(running.step(emitter, runningFinished).restart);
+  }
+
+  ParticlePlayback looping;
+  auto loopingFinished = editorFrame(true, false);
+  loopingFinished.finished = true;
+  EXPECT_TRUE(looping.step(emitter, loopingFinished).create);
+  for (int i = 0; i < 4; ++i)
+  {
+    EXPECT_FALSE(looping.step(emitter, loopingFinished).restart);
+  }
+
+  ParticlePlayback control;
+  auto oneShot = loopingFinished;
+  oneShot.effectLooping = false;
+  EXPECT_TRUE(control.step(emitter, oneShot).create);
+  EXPECT_FALSE(control.step(emitter, oneShot).restart);
+  EXPECT_TRUE(control.step(emitter, oneShot).restart);
+}
+
+TEST(ParticlePlaybackTest, OtherRestartsResetTheReplayCount)
+{
+  ParticleEmitter emitter;
+  emitter.setEffect(effectA());
+  ParticlePlayback playback;
+
+  auto frame = editorFrame(true, false);
+  frame.effectLooping = false;
+  frame.finished = true;
+  frame.frameDelta = 0.75f;
+  EXPECT_TRUE(playback.step(emitter, frame).create);
+  EXPECT_FALSE(playback.step(emitter, frame).restart);
+
+  emitter.restart();
+  EXPECT_TRUE(playback.step(emitter, frame).restart);
+  frame.frameDelta = 0.5f;
+  EXPECT_FALSE(playback.step(emitter, frame).restart);
+  EXPECT_TRUE(playback.step(emitter, frame).restart);
+
+  frame.frameDelta = 0.75f;
+  EXPECT_FALSE(playback.step(emitter, frame).restart);
+  frame.preview.restartRequested = true;
+  EXPECT_TRUE(playback.step(emitter, frame).restart);
+  frame.preview.restartRequested = false;
+  frame.frameDelta = 0.5f;
+  EXPECT_FALSE(playback.step(emitter, frame).restart);
+  EXPECT_TRUE(playback.step(emitter, frame).restart);
+}
+
+TEST(ParticlePlaybackTest, ReplayFiresAtExactlyOneSecond)
+{
+  ParticleEmitter emitter;
+  emitter.setEffect(effectA());
+  ParticlePlayback playback;
+
+  auto frame = editorFrame(true, false);
+  frame.effectLooping = false;
+  frame.finished = true;
+  EXPECT_TRUE(playback.step(emitter, frame).create);
+  EXPECT_FALSE(playback.step(emitter, frame).restart);
+  EXPECT_TRUE(playback.step(emitter, frame).restart);
+}
+
+TEST(ParticlePlaybackTest, NonFinitePreviewSpeedAdvancesNothing)
+{
+  ParticleEmitter emitter;
+  emitter.setEffect(effectA());
+  ParticlePlayback playback;
+
+  auto frame = editorFrame(true, false);
+  EXPECT_FLOAT_EQ(playback.step(emitter, frame).advance, 0.5f);
+
+  for (const float bad : {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(), -2.0f})
+  {
+    frame.preview.speed = bad;
+    const auto actions = playback.step(emitter, frame);
+    EXPECT_FLOAT_EQ(actions.advance, 0.0f);
+    EXPECT_TRUE(actions.draw);
+  }
+}

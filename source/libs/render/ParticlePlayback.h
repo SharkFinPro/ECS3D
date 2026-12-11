@@ -5,11 +5,13 @@
 #include <scenes/SceneManager.h>
 
 #include <cmath>
+#include <cstdint>
 #include <optional>
 #include <uuid.h>
 
 // Decides, once per frame, what the renderer does with one emitter's live particle instance. The bridge applies
-// the returned actions in order: destroy first, then create, restart, setEmitting, advance and draw.
+// the returned actions in order: destroy first, then create, restart, setEmitting, advance and draw. A restart
+// clears the emission state, so setEmitting is re-sent on every restart frame.
 
 struct ParticlePreviewOverride
 {
@@ -114,7 +116,7 @@ public:
 
       actions.restart = restart;
 
-      if (m_emitting != emitting)
+      if (restart || m_emitting != emitting)
       {
         actions.setEmitting = emitting;
         m_emitting = emitting;

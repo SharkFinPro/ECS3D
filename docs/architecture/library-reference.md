@@ -133,10 +133,11 @@ headless `LiveObjectTracker.h` detects with an order-independent signature. A mo
 position, scale and rotation pushed only when `Transform::getWorldUpdateID` differs from the last push, which the
 headless `TransformPushGate.h` remembers per cached render object, so a rebuilt render object is always pushed.
 
-A `Terrain` component is drawn through the engine's volume surface, fed by the headless surface feed and palette
-binding. The bridge, its bounds rules, materials, picking and open sides are in [terrain.md](terrain.md#rendering).
 `ParticlePlayback.h` is the headless per-emitter playback state machine: each frame it turns the emitter, the scene
 status and the editor preview controls into create/restart/destroy/emit/advance/draw actions. `ParticlePlaybackTest`
 enforces its rules.
+
+A `Terrain` component is drawn through the engine's volume surface, fed by the headless surface feed and palette
+binding. The bridge, its bounds rules, materials, picking and open sides are in [terrain.md](terrain.md#rendering).
 Depends on `ECS3DData` +
 `VulkanEngine`.
