@@ -358,8 +358,9 @@ public static unsafe class World
 
     // Generic component operations, keyed by the same type-name strings the editor's component list and
     // ComponentRegistry use ("RigidBody", "Box", "Sphere", "ModelRenderer", "LightRenderer",
-    // "ParticleEmitter", "PlayerController", "Camera", "Transform"). Transform is queryable but not addable/removable (it is
-    // structural); Script is not addressable through this API at all (adding one needs a class name).
+    // "ParticleEmitter", "PlayerController", "Camera", "Transform"). Transform is queryable but not
+    // addable/removable (it is structural); Script is not addressable through this API at all (adding one
+    // needs a class name).
     //
     // addComponent/removeComponent apply immediately - a hasComponent call later in the same tick already
     // reflects them - but replicate to clients via a full re-snapshot after the tick finishes, the same as
