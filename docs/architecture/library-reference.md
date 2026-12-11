@@ -65,7 +65,7 @@ rebuilds a hull over `maxConvexHullVertices` from the vertices furthest along th
 directions, and refuses any input `HullVerification.h` cannot verify as a closed convex hull; the face type and
 plane math are `HullFace.h`, the starting tetrahedron search `InitialSimplex.h`, all in `namespace hull`),
 `ProjectOrigin` (the headless template rules: `isTemplateProject`, `untitledTitle`, `defaultSaveFolder`,
-`saveActsAsSaveAs`), `AssetRegistry` (incl. prefab bodies), `ComponentRegistry`, `ProjectFingerprint`
+`saveActsAsSaveAs`), `AssetRegistry` (incl. prefab and particle effect bodies), `ComponentRegistry`, `ProjectFingerprint`
 (`fingerprintBytes`/`fingerprintProjectFile`, the 64-bit Fowler-Noll-Vo 1a content hash a snapshot carries to
 name the server's project), `ProjectPaths` (headless `locateProject` - a `--project` folder or `.ecs3d` file to
 its project file and root - and `resolveAssetPath`), `ProjectSerializer` (JSON file save/load - a load that
@@ -88,7 +88,7 @@ A `HingeJoint` joins its owner's rigid body to the body of `connectedObject` (a 
 
 A `FixedJoint` welds its owner's rigid body to the body of `connectedObject` (nil for the world): it holds only `connectedObject` and `collideConnected` (default false), with no anchor or axis because every degree of freedom is locked. It is data only, not yet script-bound, and follows `HingeJoint`'s `connectedObject` parsing, refusal and `reassignUUIDs` remapping rules.
 
-`particles/ParticleEffect` is the plain data of a particle effect (up to `ParticleEffect::maxLayers` `ParticleLayer`s: emission, shape, over-life curves, forces and look) with its JSON codec. `serialize` writes `{"version": 1, "layers": [...]}`; `loadFromJSON` clamps every value into the bounds named on `ParticleLayer`, replaces non-finite or wrong-typed input with the default, drops extra layers, bursts and keys, sorts keys by time, and reports each change as a warning string. It returns nullopt unless the body is an object with a non-empty `layers` array. `finiteDuration` is the time until a non-looping effect has finished. An effect is stored as an `AssetType::ParticleEffect` record whose name is its `path` and whose body is that JSON; `registerAsset` refuses a body that does not load and updates an existing name in place.
+`particles/ParticleEffect` is the plain data of a particle effect (up to `ParticleEffect::maxLayers` `ParticleLayer`s: emission, shape, over-life curves, forces and look) with its JSON codec. `serialize` writes `{"version": 1, "layers": [...]}`; `loadFromJSON` clamps every value into the bounds named on `ParticleLayer`, replaces non-finite or wrong-typed input with the default, drops extra layers, bursts and keys, sorts keys by time, and reports each change as a warning string. It returns nullopt unless the body is an object with a non-empty `layers` array. `finiteDuration` is the time until a non-looping effect has finished.
 
 `terrain/` holds the sparse signed-distance terrain volume and everything that moves it: the store, operations, files,
 messages and streaming. It is described in [terrain.md](terrain.md).
