@@ -16,6 +16,7 @@ namespace assetDragDrop {
   inline constexpr const char* script = "asset_script";
   inline constexpr const char* prefab = "asset_prefab";
   inline constexpr const char* scene = "asset_scene";
+  inline constexpr const char* particleEffect = "asset_particle_effect";
 
   [[nodiscard]] inline const char* payloadId(const AssetType type)
   {
@@ -26,8 +27,8 @@ namespace assetDragDrop {
       case AssetType::Script: return script;
       case AssetType::Prefab: return prefab;
       case AssetType::Scene: return scene;
-      case AssetType::Terrain:
-      case AssetType::ParticleEffect: return nullptr;
+      case AssetType::ParticleEffect: return particleEffect;
+      case AssetType::Terrain: return nullptr;
       default: return nullptr;
     }
   }
@@ -40,7 +41,7 @@ namespace assetDragDrop {
     }
 
     for (const AssetType type : { AssetType::Model, AssetType::Texture, AssetType::Script, AssetType::Prefab,
-                                  AssetType::Scene })
+                                  AssetType::Scene, AssetType::ParticleEffect })
     {
       if (std::strcmp(id, payloadId(type)) == 0)
       {

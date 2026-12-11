@@ -141,6 +141,10 @@ public class BridgeFieldMarshallingTests
     [TextureReference]
     public string texture = "";
 
+    [ExposeToEditor("Effect")]
+    [ParticleEffectReference]
+    public string effect = "";
+
     [ExposeToEditor("Label")]
     public string label = "";
 
@@ -163,6 +167,7 @@ public class BridgeFieldMarshallingTests
     Assert.Equal("prefab", byName["prefab"].GetProperty("asset").GetString());
     Assert.Equal("model", byName["model"].GetProperty("asset").GetString());
     Assert.Equal("texture", byName["texture"].GetProperty("asset").GetString());
+    Assert.Equal("particleEffect", byName["effect"].GetProperty("asset").GetString());
     Assert.Equal("string", byName["prefab"].GetProperty("type").GetString());
     Assert.Equal("Prefab", byName["prefab"].GetProperty("displayName").GetString());
     Assert.False(byName["label"].TryGetProperty("asset", out _));
@@ -176,6 +181,7 @@ public class BridgeFieldMarshallingTests
     Assert.Equal("prefab", new PrefabReferenceAttribute().Asset);
     Assert.Equal("model", new ModelReferenceAttribute().Asset);
     Assert.Equal("texture", new TextureReferenceAttribute().Asset);
+    Assert.Equal("particleEffect", new ParticleEffectReferenceAttribute().Asset);
   }
 
   [Fact]

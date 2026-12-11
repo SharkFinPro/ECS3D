@@ -71,7 +71,8 @@ TEST(AssetDragDropPayloadIdTest,SceneIdIsDistinctFromEveryOtherType)
 {
   EXPECT_STREQ(assetDragDrop::payloadId(AssetType::Scene), assetDragDrop::scene);
 
-  const AssetType others[] = { AssetType::Model, AssetType::Texture, AssetType::Script, AssetType::Prefab };
+  const AssetType others[] = { AssetType::Model, AssetType::Texture, AssetType::Script, AssetType::Prefab,
+                               AssetType::ParticleEffect };
   for (const AssetType type : others)
   {
     const char* id = assetDragDrop::payloadId(type);
@@ -86,7 +87,7 @@ TEST(AssetDragDropPayloadIdTest,SceneIdIsDistinctFromEveryOtherType)
 TEST_F(AssetDragDropTest, TypeOfPayloadInvertsPayloadId)
 {
   const AssetType all[] = { AssetType::Model, AssetType::Texture, AssetType::Script, AssetType::Prefab,
-                            AssetType::Scene };
+                            AssetType::Scene, AssetType::ParticleEffect };
   for (const AssetType type : all)
   {
     EXPECT_EQ(assetDragDrop::typeOfPayload(assetDragDrop::payloadId(type)), type);
@@ -107,6 +108,15 @@ TEST_F(AssetDragDropTest, SlotRecordShowsOnlyARecordOfTheSlotsType)
   const auto* texture = assetDragDrop::slotRecord(m_registry, assetDragDrop::texture, textureUUID);
   ASSERT_NE(texture, nullptr);
   EXPECT_EQ(texture->uuid, textureUUID);
+
+  const auto effectUUID = uuidFrom("44444444-4444-4444-4444-444444444444");
+  m_registry.registerAsset({ .uuid = effectUUID, .type = AssetType::ParticleEffect, .path = "Spark",
+                               .body = R"({"version":1,"layers":[{"name":"a","rate":10}]})" });
+  const auto* effect = assetDragDrop::slotRecord(m_registry, assetDragDrop::particleEffect, effectUUID);
+  ASSERT_NE(effect, nullptr);
+  EXPECT_EQ(effect->uuid, effectUUID);
+  EXPECT_EQ(assetDragDrop::slotRecord(m_registry, assetDragDrop::particleEffect, textureUUID), nullptr);
+  EXPECT_EQ(assetDragDrop::slotRecord(m_registry, assetDragDrop::texture, effectUUID), nullptr);
 
   EXPECT_EQ(assetDragDrop::slotRecord(m_registry, assetDragDrop::texture, modelUUID), nullptr);
   EXPECT_EQ(assetDragDrop::slotRecord(m_registry, assetDragDrop::model, textureUUID), nullptr);

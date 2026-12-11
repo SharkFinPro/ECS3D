@@ -16,6 +16,7 @@ namespace {
     EXPECT_EQ(scriptFieldAssetType(assetField("string", "prefab")), AssetType::Prefab);
     EXPECT_EQ(scriptFieldAssetType(assetField("string", "model")), AssetType::Model);
     EXPECT_EQ(scriptFieldAssetType(assetField("string", "texture")), AssetType::Texture);
+    EXPECT_EQ(scriptFieldAssetType(assetField("string", "particleEffect")), AssetType::ParticleEffect);
   }
 
   TEST(ScriptFieldAsset, AFieldWithoutAUsableAssetKindHasNoType)
