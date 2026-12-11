@@ -81,8 +81,8 @@ private. Supported types are `float`, `int`, `bool`, `string` and `Vector3`. Any
 
 Put `[PrefabReference]`, `[ModelReference]`, `[TextureReference]` or `[ParticleEffectReference]` on a `string` field as
 well and the Inspector draws a slot for that kind of asset instead of a text box. Drag a prefab, model, texture or
-particle effect from the Assets panel onto it. Right-click the slot and choose Clear to empty it. The field still holds the asset's
-uuid as text.
+particle effect from the Assets panel onto it. Right-click the slot and choose Clear to empty it. The field still holds
+the asset's uuid as text.
 
 The Inspector widget shows the field's label. In these guides the field name matches its label. Values you
 set in the Inspector are saved with the scene and are kept when scripts reload. Other fields reset.
