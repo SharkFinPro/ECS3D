@@ -40,6 +40,11 @@
     return AssetType::Texture;
   }
 
+  if (kind == "particleEffect")
+  {
+    return AssetType::ParticleEffect;
+  }
+
   return std::nullopt;
 }
 
