@@ -1,0 +1,86 @@
+using System;
+using System.Runtime.InteropServices;
+
+namespace ScriptBridge;
+
+[StructLayout(LayoutKind.Sequential)]
+public unsafe struct ParticleEmitterBindings
+{
+    public delegate* unmanaged<IntPtr, IntPtr> getEffectUUID;
+    public delegate* unmanaged<IntPtr, IntPtr, bool> setEffectUUID;
+    public delegate* unmanaged<IntPtr, bool> getPlaying;
+    public delegate* unmanaged<IntPtr, bool, void> setPlaying;
+    public delegate* unmanaged<IntPtr, void> restart;
+    public delegate* unmanaged<IntPtr, uint> getRestartSequence;
+    public delegate* unmanaged<IntPtr, float> getSpeed;
+    public delegate* unmanaged<IntPtr, float, void> setSpeed;
+    public delegate* unmanaged<IntPtr, bool> getPlayOnStart;
+    public delegate* unmanaged<IntPtr, bool, void> setPlayOnStart;
+    public delegate* unmanaged<IntPtr, bool> getDestroyWhenFinished;
+    public delegate* unmanaged<IntPtr, bool, void> setDestroyWhenFinished;
+    public delegate* unmanaged<IntPtr, bool> has;
+}
+
+// Plays a particle effect on an object. Reached via World.tryGetParticleEmitter like the other components,
+// since a script typically drives another object's effect rather than its own.
+//
+// setEffect takes an effect asset uuid (as shown by the editor's asset browser), or an empty string to clear it,
+// and returns false without changing anything when the uuid does not name a registered particle effect. Every
+// setter goes through the native component's own setter, so speed clamps to [0, 10] and a non-finite speed is
+// ignored. Each change replicates to clients; restart() bumps getRestartSequence() and always replicates.
+public unsafe class ParticleEmitter
+{
+    private readonly IntPtr _uuid;
+
+    internal ParticleEmitter(string uuid)
+    {
+        _uuid = Marshal.StringToCoTaskMemUTF8(uuid);
+    }
+
+    ~ParticleEmitter()
+    {
+        Marshal.FreeCoTaskMem(_uuid);
+    }
+
+    public string getEffectUUID() =>
+        Marshal.PtrToStringUTF8(NativeBindings.ParticleEmitter.getEffectUUID(_uuid)) ?? "";
+
+    public bool setEffect(string effectUUID)
+    {
+        var assetPtr = Marshal.StringToCoTaskMemUTF8(effectUUID);
+        try
+        {
+            return NativeBindings.ParticleEmitter.setEffectUUID(_uuid, assetPtr);
+        }
+        finally
+        {
+            Marshal.FreeCoTaskMem(assetPtr);
+        }
+    }
+
+    public bool getPlaying() => NativeBindings.ParticleEmitter.getPlaying(_uuid);
+
+    public void setPlaying(bool playing) => NativeBindings.ParticleEmitter.setPlaying(_uuid, playing);
+
+    public void play() => setPlaying(true);
+
+    public void stop() => setPlaying(false);
+
+    public void restart() => NativeBindings.ParticleEmitter.restart(_uuid);
+
+    public uint getRestartSequence() => NativeBindings.ParticleEmitter.getRestartSequence(_uuid);
+
+    public float getSpeed() => NativeBindings.ParticleEmitter.getSpeed(_uuid);
+
+    public void setSpeed(float speed) => NativeBindings.ParticleEmitter.setSpeed(_uuid, speed);
+
+    public bool getPlayOnStart() => NativeBindings.ParticleEmitter.getPlayOnStart(_uuid);
+
+    public void setPlayOnStart(bool playOnStart) =>
+        NativeBindings.ParticleEmitter.setPlayOnStart(_uuid, playOnStart);
+
+    public bool getDestroyWhenFinished() => NativeBindings.ParticleEmitter.getDestroyWhenFinished(_uuid);
+
+    public void setDestroyWhenFinished(bool destroyWhenFinished) =>
+        NativeBindings.ParticleEmitter.setDestroyWhenFinished(_uuid, destroyWhenFinished);
+}

@@ -9,6 +9,7 @@
 #include "bindings/ColliderBindings.h"
 #include "bindings/ModelRendererBindings.h"
 #include "bindings/LightRendererBindings.h"
+#include "bindings/ParticleEmitterBindings.h"
 #include "bindings/PlayerControllerBindings.h"
 #include "bindings/LogBindings.h"
 #include "ScriptDirectories.h"
@@ -146,6 +147,11 @@ void ScriptEngine::registerBindings(const std::string& assemblyPath,
   const auto registerLightRenderer =
     reinterpret_cast<RegisterLightRendererFn>(m_host->getDelegate(assemblyPath, typeName, "registerLightRendererBindings"));
   registerLightRenderer(LightRendererBindingsProvider::getBindings());
+
+  using RegisterParticleEmitterFn = void(*)(ParticleEmitterBindings);
+  const auto registerParticleEmitter =
+    reinterpret_cast<RegisterParticleEmitterFn>(m_host->getDelegate(assemblyPath, typeName, "registerParticleEmitterBindings"));
+  registerParticleEmitter(ParticleEmitterBindingsProvider::getBindings());
 
   using RegisterPlayerControllerFn = void(*)(PlayerControllerBindings);
   const auto registerPlayerController =

@@ -854,6 +854,12 @@ public static class Bridge
     }
 
     [UnmanagedCallersOnly]
+    public static unsafe void registerParticleEmitterBindings(ParticleEmitterBindings bindings)
+    {
+        NativeBindings.ParticleEmitter = bindings;
+    }
+
+    [UnmanagedCallersOnly]
     public static unsafe void registerPlayerControllerBindings(PlayerControllerBindings bindings)
     {
         NativeBindings.PlayerController = bindings;

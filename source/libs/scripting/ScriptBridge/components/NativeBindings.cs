@@ -20,6 +20,8 @@ internal static unsafe class NativeBindings
 
     internal static LightRendererBindings LightRenderer;
 
+    internal static ParticleEmitterBindings ParticleEmitter;
+
     internal static PlayerControllerBindings PlayerController;
 
     internal static LogBindings Log;

@@ -9,7 +9,7 @@ full notes are in [docs/architecture/scripting.md](../../../docs/architecture/sc
   built by `ScriptEngineFactory`.
 - Each native binding is a function-pointer struct mirrored by a C# `[StructLayout(Sequential)]` struct and
   registered through `Bridge`. **Add new fields at the end of both**, or the layouts stop matching.
-- `bindings/` covers Transform, RigidBody, InputUtils, World, Camera, Collider, ModelRenderer, LightRenderer and
+- `bindings/` covers Transform, RigidBody, InputUtils, World, Camera, Collider, ModelRenderer, LightRenderer, ParticleEmitter and
   PlayerController, plus `InputState` and `BindingContext`. `bindings/BindingCoverage.h` fails the build for a
   `ComponentType` with no scripting decision.
 - Script-facing linear velocity is meters per second. `RigidBodyBindings` converts with `BindingContext`'s step

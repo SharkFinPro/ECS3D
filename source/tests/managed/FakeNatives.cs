@@ -66,6 +66,7 @@ internal static unsafe class FakeNatives
     private readonly ColliderBindings _collider = NativeBindings.Collider;
     private readonly ModelRendererBindings _modelRenderer = NativeBindings.ModelRenderer;
     private readonly LightRendererBindings _lightRenderer = NativeBindings.LightRenderer;
+    private readonly ParticleEmitterBindings _particleEmitter = NativeBindings.ParticleEmitter;
     private readonly PlayerControllerBindings _playerController = NativeBindings.PlayerController;
 
     internal Scope()
@@ -83,6 +84,7 @@ internal static unsafe class FakeNatives
       NativeBindings.Collider = FakeColliderNatives.Make();
       NativeBindings.ModelRenderer = FakeModelRendererNatives.Make();
       NativeBindings.LightRenderer = FakeLightRendererNatives.Make();
+      NativeBindings.ParticleEmitter = FakeParticleEmitterNatives.Make();
       NativeBindings.PlayerController = FakePlayerControllerNatives.Make();
     }
 
@@ -97,6 +99,7 @@ internal static unsafe class FakeNatives
       NativeBindings.Collider = _collider;
       NativeBindings.ModelRenderer = _modelRenderer;
       NativeBindings.LightRenderer = _lightRenderer;
+      NativeBindings.ParticleEmitter = _particleEmitter;
       NativeBindings.PlayerController = _playerController;
 
       foreach (var ptr in Allocated)
