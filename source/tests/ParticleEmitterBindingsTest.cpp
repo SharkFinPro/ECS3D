@@ -141,6 +141,58 @@ TEST_F(ParticleEmitterBindingsTest, SetPlayingRecordsOneEditOnlyWhenTheValueChan
   EXPECT_EQ(edits[0].second, m_emitter);
 }
 
+TEST_F(ParticleEmitterBindingsTest, SetPlayingOnAStartedEmitterRecordsOneEditAndReadsBack)
+{
+  const auto id = uuid();
+  m_emitter->start();
+  ASSERT_TRUE(m_bindings.getPlaying(id.c_str()));
+
+  m_bindings.setPlaying(id.c_str(), false);
+  EXPECT_FALSE(m_bindings.getPlaying(id.c_str()));
+  EXPECT_FALSE(m_emitter->getPlaying());
+  EXPECT_EQ(BindingContext::takeComponentEdits().size(), 1u);
+
+  m_bindings.setPlaying(id.c_str(), false);
+  EXPECT_TRUE(BindingContext::takeComponentEdits().empty());
+
+  m_bindings.setPlaying(id.c_str(), true);
+  EXPECT_TRUE(m_bindings.getPlaying(id.c_str()));
+  EXPECT_EQ(BindingContext::takeComponentEdits().size(), 1u);
+
+  // The live value is discarded with the run: stopping restores the authored playing.
+  m_bindings.setPlaying(id.c_str(), false);
+  static_cast<void>(BindingContext::takeComponentEdits());
+  m_emitter->stop();
+  EXPECT_TRUE(m_bindings.getPlaying(id.c_str()));
+}
+
+TEST_F(ParticleEmitterBindingsTest, SetPlayOnStartWhileStoppedFollowsIntoPlayingAndRecordsAnEdit)
+{
+  const auto id = uuid();
+  ASSERT_TRUE(m_bindings.getPlaying(id.c_str()));
+
+  m_bindings.setPlayOnStart(id.c_str(), false);
+  EXPECT_FALSE(m_bindings.getPlayOnStart(id.c_str()));
+  EXPECT_FALSE(m_bindings.getPlaying(id.c_str()));
+  EXPECT_EQ(BindingContext::takeComponentEdits().size(), 1u);
+
+  m_bindings.setPlayOnStart(id.c_str(), true);
+  EXPECT_TRUE(m_bindings.getPlaying(id.c_str()));
+  EXPECT_EQ(BindingContext::takeComponentEdits().size(), 1u);
+}
+
+TEST_F(ParticleEmitterBindingsTest, SetPlayOnStartOnAStartedEmitterLeavesPlayingAlone)
+{
+  const auto id = uuid();
+  m_emitter->start();
+
+  m_bindings.setPlayOnStart(id.c_str(), false);
+
+  EXPECT_FALSE(m_bindings.getPlayOnStart(id.c_str()));
+  EXPECT_TRUE(m_bindings.getPlaying(id.c_str()));
+  EXPECT_EQ(BindingContext::takeComponentEdits().size(), 1u);
+}
+
 TEST_F(ParticleEmitterBindingsTest, SetSpeedClampsToTheComponentRange)
 {
   const auto id = uuid();

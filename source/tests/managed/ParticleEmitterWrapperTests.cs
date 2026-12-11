@@ -43,6 +43,23 @@ public class ParticleEmitterWrapperTests : IDisposable
   }
 
   [Fact]
+  public void BoolReads_EachGetterAnswersItsOwnNative()
+  {
+    var emitter = new ParticleEmitter(Id);
+
+    foreach (var pattern in new[] { (true, false, false), (false, true, false), (false, false, true) })
+    {
+      FakeNatives.Set("ParticleEmitter.getPlaying", pattern.Item1);
+      FakeNatives.Set("ParticleEmitter.getPlayOnStart", pattern.Item2);
+      FakeNatives.Set("ParticleEmitter.getDestroyWhenFinished", pattern.Item3);
+
+      Assert.Equal(pattern.Item1, emitter.getPlaying());
+      Assert.Equal(pattern.Item2, emitter.getPlayOnStart());
+      Assert.Equal(pattern.Item3, emitter.getDestroyWhenFinished());
+    }
+  }
+
+  [Fact]
   public void PlayStopAndRestart_CallTheMatchingNatives()
   {
     var emitter = new ParticleEmitter(Id);
