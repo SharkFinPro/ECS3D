@@ -135,7 +135,8 @@ headless `TransformPushGate.h` remembers per cached render object, so a rebuilt 
 
 A `Terrain` component is drawn through the engine's volume surface, fed by the headless surface feed and palette
 binding. The bridge, its bounds rules, materials, picking and open sides are in [terrain.md](terrain.md#rendering).
-`ParticlePlayback.h` is the headless per-emitter playback state machine: each frame it turns the emitter, the scene status
-and the editor preview controls into create/restart/destroy/emit/advance/draw actions. `ParticlePlaybackTest` enforces its rules.
+`ParticlePlayback.h` is the headless per-emitter playback state machine: each frame it turns the emitter, the scene
+status and the editor preview controls into create/restart/destroy/emit/advance/draw actions. `ParticlePlaybackTest`
+enforces its rules.
 Depends on `ECS3DData` +
 `VulkanEngine`.
