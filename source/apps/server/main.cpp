@@ -6,6 +6,7 @@
 #include <ServerArguments.h>
 #include <Log.h>
 #include <ConsoleSink.h>
+#include <CrashReporting.h>
 #include <LogSetup.h>
 #include <memory>
 #include <stdexcept>
@@ -143,6 +144,7 @@ int main(const int argc, char** argv)
     Log::addSink(std::make_shared<ConsoleSink>());
 
     addFileSinkFromArguments(argc, argv, "server", LogCategory::server);
+    initCrashReporting("server");
 
     installShutdownSignalHandlers();
 
