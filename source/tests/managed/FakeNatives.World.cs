@@ -72,6 +72,13 @@ internal static unsafe class FakeWorldNatives
   }
 
   [UnmanagedCallersOnly]
+  private static IntPtr WorldSpawnEffect(IntPtr effect, float x, float y, float z, float rx, float ry, float rz)
+  {
+    Rec("World.spawnEffect", effect, x, y, z, rx, ry, rz);
+    return Get<IntPtr>("World.spawnEffect");
+  }
+
+  [UnmanagedCallersOnly]
   private static byte WorldSetObjectName(IntPtr u, IntPtr name)
   {
     Rec("World.setObjectName", u, name);
@@ -89,6 +96,7 @@ internal static unsafe class FakeWorldNatives
     raycast = &WorldRaycast,
     overlapSphere = &WorldOverlapSphere,
     spawnPrefab = &WorldSpawnPrefab,
-    setObjectName = (delegate* unmanaged<IntPtr, IntPtr, bool>)(void*)(delegate* unmanaged<IntPtr, IntPtr, byte>)&WorldSetObjectName
+    setObjectName = (delegate* unmanaged<IntPtr, IntPtr, bool>)(void*)(delegate* unmanaged<IntPtr, IntPtr, byte>)&WorldSetObjectName,
+    spawnEffect = &WorldSpawnEffect
   };
 }

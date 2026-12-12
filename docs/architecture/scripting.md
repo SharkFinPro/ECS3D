@@ -172,6 +172,11 @@ values back.
 `World.setObjectName(uuid, name)` renames a live object at once, refusing an unknown or marked-for-deletion object
 or an empty name. It replicates through the same deduped `objectComponentsChanged` resync as the component ops
 below, since `Object::pack`/`unpack` carry the name.
+`World.spawnEffect(effectUuid, position[, rotation])` spawns an object named after the effect with a `ParticleEmitter`
+that has `destroyWhenFinished` on, through the same `objectSpawned` path as `spawnPrefab` and with the same refusals
+(scene stopped, uuid not a `ParticleEffect` whose body loads). `ParticleLifetimeSystem` (sim, ticked by `ServerApp`
+after the script events) marks it for deletion once the effect's finite duration plus a short grace has elapsed from
+its play start, and records the destroy so it replicates like a script destroy. A looping effect never finishes.
 `ComponentOpsBindings` (`World.hasComponent`/`addComponent`/`removeComponent`/`getComponentTypes`) gives
 scripts generic access to an object's component set, keyed by the same `ComponentRegistry` type-name
 strings unpack/loadFromJSON use ("RigidBody", "Box", "Sphere", ...) rather than `ComponentType`'s packed

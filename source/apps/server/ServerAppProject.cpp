@@ -15,6 +15,7 @@
 #include <objects/ObjectManager.h>
 #include <objects/components/Component.h>
 #include <CollisionSystem.h>
+#include <ParticleLifetimeSystem.h>
 #include <ScriptSystem.h>
 #include <Log.h>
 #include <nlohmann/json.hpp>
@@ -429,6 +430,7 @@ void ServerApp::finishProjectLoad()
 {
   // New project/scene: any contact history belongs to the project we just swapped out.
   m_collisionSystem->reset();
+  m_particleLifetimeSystem->reset();
 
   // unpack() leaves the scene stopped, and a loaded project stays that way until the editor presses play.
   if (const auto scene = m_sceneManager->getCurrentScene())
@@ -497,6 +499,7 @@ void ServerApp::loadScene(const std::string& sceneUUID)
 
   // New scene: contact history from the previous scene is meaningless here.
   m_collisionSystem->reset();
+  m_particleLifetimeSystem->reset();
 
   Log::info(LogCategory::server, "Switched to scene '" + scene->getName() + "' ("
     + std::to_string(scene->getObjectManager()->getAllObjects().size()) + " objects, stopped).");

@@ -23,6 +23,7 @@ struct WorldBindings
                               const char* ignoreUuid);
   const char*(*spawnPrefab)(const char* prefabUuid, float x, float y, float z);
   bool(*setObjectName)(const char* uuid, const char* name);
+  const char*(*spawnEffect)(const char* effectUuid, float x, float y, float z, float rx, float ry, float rz);
 };
 
 class WorldBindingsProvider {
@@ -48,6 +49,12 @@ private:
   // uuid, or "" when the prefab uuid isn't a registered prefab or its body is malformed. The body is
   // resolved through the AssetRegistry injected into BindingContext.
   static const char* bindSpawnPrefab(const char* prefabUuid, float x, float y, float z);
+
+  // Spawn an object that plays a particle effect once and is destroyed by the server when it finishes; returns
+  // its uuid, or "" when the uuid isn't a particle effect whose body loads or the scene is not running.
+  // The rotation is Euler degrees.
+  static const char* bindSpawnEffect(const char* effectUuid, float x, float y, float z, float rx, float ry,
+                                     float rz);
 
   // Ray/overlap queries delegate to the sim implementation the app injected into BindingContext. Both
   // return a comma-delimited string the managed side parses: raycast -> "uuid,dist,px,py,pz,nx,ny,nz" (or

@@ -3,6 +3,8 @@ project(ECS3DSim)
 add_library(${PROJECT_NAME}
   PhysicsSystem.cpp
   PhysicsSystem.h
+  ParticleLifetimeSystem.cpp
+  ParticleLifetimeSystem.h
   FixedTimestep.cpp
   FixedTimestep.h
   ComponentAccess.h

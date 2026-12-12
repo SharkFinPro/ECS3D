@@ -5,6 +5,7 @@
 #include <objects/Object.h>
 #include <objects/ObjectManager.h>
 #include <objects/components/Component.h>
+#include <objects/components/ParticleEmitter.h>
 #include <objects/components/Transform.h>
 #include <glm/vec3.hpp>
 #include <nlohmann/json.hpp>
@@ -51,7 +52,8 @@ WorldBindings WorldBindingsProvider::getBindings()
     .raycast = &bindRaycast,
     .overlapSphere = &bindOverlapSphere,
     .spawnPrefab = &bindSpawnPrefab,
-    .setObjectName = &bindSetObjectName
+    .setObjectName = &bindSetObjectName,
+    .spawnEffect = &bindSpawnEffect
   };
 }
 
@@ -278,6 +280,56 @@ const char* WorldBindingsProvider::bindSpawnPrefab(const char* prefabUuid, const
   }
 
   // One recorded spawn: Object::pack carries the whole subtree, so the client splices in the same tree.
+  BindingContext::recordSpawn(object);
+
+  return store(uuids::to_string(object->getUUID()));
+}
+
+const char* WorldBindingsProvider::bindSpawnEffect(const char* effectUuid, const float x, const float y, const float z,
+                                                   const float rx, const float ry, const float rz)
+{
+  const auto objectManager = BindingContext::getObjectManager();
+  const auto assetRegistry = BindingContext::getAssetRegistry();
+  if (!objectManager || !assetRegistry || !effectUuid)
+  {
+    return store("");
+  }
+
+  if (!objectManager->isStarted())
+  {
+    Log::warn(LogCategory::script, "World.spawnEffect ignored: the scene is not running.");
+    return store("");
+  }
+
+  const auto parsed = uuids::uuid::from_string(std::string(effectUuid));
+  if (!parsed.has_value())
+  {
+    return store("");
+  }
+
+  const auto* record = assetRegistry->getByUUIDOfType(parsed.value(), AssetType::ParticleEffect);
+  if (!record || !assetRegistry->particleEffect(parsed.value()))
+  {
+    Log::warn(LogCategory::script, std::string("No particle effect for ") + effectUuid);
+    return store("");
+  }
+
+  // A component added before addObject is seeded by the object's start, so the emitter is live and playing at once.
+  auto object = std::make_shared<Object>(record->displayName.empty() ? record->path : record->displayName);
+
+  const auto emitter = std::make_shared<ParticleEmitter>();
+  emitter->setEffect(parsed.value());
+  emitter->setDestroyWhenFinished(true);
+  object->addComponent(emitter);
+
+  objectManager->addObject(object);
+
+  if (const auto transform = object->getComponent<Transform>(ComponentType::transform))
+  {
+    transform->setPosition({ x, y, z });
+    transform->setRotation({ rx, ry, rz });
+  }
+
   BindingContext::recordSpawn(object);
 
   return store(uuids::to_string(object->getUUID()));
