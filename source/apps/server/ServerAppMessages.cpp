@@ -8,6 +8,7 @@
 #include <objects/Object.h>
 #include <objects/components/Component.h>
 #include <CollisionSystem.h>
+#include <ParticleLifetimeSystem.h>
 #include <ScriptSystem.h>
 #include <bindings/InputState.h>
 #include <NetServer.h>
@@ -445,5 +446,6 @@ void ServerApp::applySceneControl(const net::SceneControlOp op, SceneAsset& scen
   if (plan.resetCollisions)
   {
     m_collisionSystem->reset();
+    m_particleLifetimeSystem->reset();
   }
 }

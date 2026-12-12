@@ -10,6 +10,8 @@
 #include "assets/AssetRegistry.h"
 #include "objects/Object.h"
 #include "objects/ObjectManager.h"
+#include "objects/components/ParticleEmitter.h"
+#include "objects/components/Transform.h"
 #include <Protocol.h>
 
 #include <glm/vec3.hpp>
@@ -327,6 +329,108 @@ namespace {
     EXPECT_EQ(copyOut(bindings.spawnPrefab(uuids::to_string(prefabUUID).c_str(), 0, 0, 0)), "");
     EXPECT_TRUE(BindingContext::takeSpawned().empty());
     EXPECT_EQ(scene.objectManager->getAllObjects().size(), before);
+  }
+
+  TEST_F(WorldBindingsTest, SpawnEffectCreatesAPlayingOneShotEmitterAtThePose)
+  {
+    scene.objectManager->start();
+
+    const auto effectUUID = scene.objectManager->createUUID();
+    registry.registerAsset({ .uuid = effectUUID, .type = AssetType::ParticleEffect, .path = "Sparks",
+                             .body = R"({"version":1,"layers":[{"name":"Layer"}]})" });
+    BindingContext::setAssetRegistry(&registry);
+
+    const auto uuidText = copyOut(bindings.spawnEffect(uuids::to_string(effectUUID).c_str(),
+                                                       1.0f, 2.0f, 3.0f, 10.0f, 20.0f, 30.0f));
+
+    const auto parsed = uuids::uuid::from_string(uuidText);
+    ASSERT_TRUE(parsed.has_value());
+    const auto object = scene.objectManager->getObjectByUUID(parsed.value());
+    ASSERT_NE(object, nullptr);
+    EXPECT_EQ(object->getName(), "Sparks");
+
+    const auto transform = object->getComponent<Transform>(ComponentType::transform);
+    ASSERT_NE(transform, nullptr);
+    fixtures::expectNear(transform->getPosition(), glm::vec3(1, 2, 3));
+    fixtures::expectNear(transform->getRotation(), glm::vec3(10, 20, 30), 1e-3f);
+
+    const auto emitter = object->getComponent<ParticleEmitter>(ComponentType::particleEmitter);
+    ASSERT_NE(emitter, nullptr);
+    EXPECT_EQ(emitter->getEffect(), effectUUID);
+    EXPECT_TRUE(emitter->getDestroyWhenFinished());
+    EXPECT_TRUE(emitter->getPlaying());
+
+    const auto spawned = BindingContext::takeSpawned();
+    ASSERT_EQ(spawned.size(), 1u);
+    EXPECT_EQ(spawned[0], object);
+  }
+
+  TEST_F(WorldBindingsTest, SpawnEffectPrefersTheRenamedDisplayName)
+  {
+    scene.objectManager->start();
+
+    const auto effectUUID = scene.objectManager->createUUID();
+    registry.registerAsset({ .uuid = effectUUID, .type = AssetType::ParticleEffect, .path = "Sparks",
+                             .body = R"({"version":1,"layers":[{"name":"Layer"}]})", .displayName = "Fancy" });
+    BindingContext::setAssetRegistry(&registry);
+
+    const auto parsed = uuids::uuid::from_string(
+      copyOut(bindings.spawnEffect(uuids::to_string(effectUUID).c_str(), 0, 0, 0, 0, 0, 0)));
+    ASSERT_TRUE(parsed.has_value());
+    EXPECT_EQ(scene.objectManager->getObjectByUUID(parsed.value())->getName(), "Fancy");
+  }
+
+  TEST_F(WorldBindingsTest, SpawnEffectRefusesWhatIsNotAUsableEffect)
+  {
+    scene.objectManager->start();
+
+    const auto source = fixtures::addObject(scene, "PrefabSource");
+    const auto effectUUID = scene.objectManager->createUUID();
+    const auto prefabUUID = scene.objectManager->createUUID();
+    const auto modelUUID = scene.objectManager->createUUID();
+    registry.registerAsset({ .uuid = effectUUID, .type = AssetType::ParticleEffect, .path = "Sparks",
+                             .body = R"({"version":1,"layers":[{"name":"Layer"}]})" });
+    registry.registerAsset({ prefabUUID, AssetType::Prefab, "Thing", "", source->serialize().dump(), "" });
+    registry.registerAsset({ modelUUID, AssetType::Model, "models/a.obj", "", "", "" });
+
+    const auto effectText = uuids::to_string(effectUUID);
+
+    // No registry injected yet: a valid effect uuid still yields nothing.
+    EXPECT_EQ(copyOut(bindings.spawnEffect(effectText.c_str(), 0, 0, 0, 0, 0, 0)), "");
+    EXPECT_TRUE(BindingContext::takeSpawned().empty());
+
+    BindingContext::setAssetRegistry(&registry);
+
+    EXPECT_EQ(copyOut(bindings.spawnEffect(uuids::to_string(unknownUUID()).c_str(), 0, 0, 0, 0, 0, 0)), "");
+    EXPECT_EQ(copyOut(bindings.spawnEffect(uuids::to_string(prefabUUID).c_str(), 0, 0, 0, 0, 0, 0)), "");
+    EXPECT_EQ(copyOut(bindings.spawnEffect(uuids::to_string(modelUUID).c_str(), 0, 0, 0, 0, 0, 0)), "");
+    EXPECT_EQ(copyOut(bindings.spawnEffect("not-a-uuid", 0, 0, 0, 0, 0, 0)), "");
+    EXPECT_EQ(copyOut(bindings.spawnEffect(nullptr, 0, 0, 0, 0, 0, 0)), "");
+    EXPECT_TRUE(BindingContext::takeSpawned().empty());
+
+    // Positive control: with the registry set, the valid effect does spawn.
+    EXPECT_NE(copyOut(bindings.spawnEffect(effectText.c_str(), 0, 0, 0, 0, 0, 0)), "");
+    EXPECT_EQ(BindingContext::takeSpawned().size(), 1u);
+  }
+
+  TEST_F(WorldBindingsTest, SpawnEffectIsRefusedWhileTheSceneIsStopped)
+  {
+    const auto effectUUID = scene.objectManager->createUUID();
+    registry.registerAsset({ .uuid = effectUUID, .type = AssetType::ParticleEffect, .path = "Sparks",
+                             .body = R"({"version":1,"layers":[{"name":"Layer"}]})" });
+    BindingContext::setAssetRegistry(&registry);
+    const auto effectText = uuids::to_string(effectUUID);
+
+    const auto before = scene.objectManager->getAllObjects().size();
+
+    EXPECT_EQ(copyOut(bindings.spawnEffect(effectText.c_str(), 0, 0, 0, 0, 0, 0)), "");
+    EXPECT_EQ(scene.objectManager->getAllObjects().size(), before);
+    EXPECT_TRUE(BindingContext::takeSpawned().empty());
+
+    scene.objectManager->start();
+
+    EXPECT_NE(copyOut(bindings.spawnEffect(effectText.c_str(), 0, 0, 0, 0, 0, 0)), "");
+    EXPECT_EQ(BindingContext::takeSpawned().size(), 1u);
   }
 
   TEST_F(WorldBindingsTest, SpawnObjectIsRefusedWhileTheSceneIsStopped)

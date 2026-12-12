@@ -198,6 +198,7 @@ add_executable(${PROJECT_NAME}
   BillboardTest.cpp
   ThumbnailImageTest.cpp
   LightGizmoVisibilityTest.cpp
+  ParticleLifetimeSystemTest.cpp
   ParticlePlaybackTest.cpp
   EditorConnectionStateTest.cpp
   PlayControlsTest.cpp

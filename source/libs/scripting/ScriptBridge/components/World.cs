@@ -18,6 +18,7 @@ public unsafe struct WorldBindings
     public delegate* unmanaged<float, float, float, float, uint, IntPtr, IntPtr> overlapSphere;
     public delegate* unmanaged<IntPtr, float, float, float, IntPtr> spawnPrefab;
     public delegate* unmanaged<IntPtr, IntPtr, bool> setObjectName;
+    public delegate* unmanaged<IntPtr, float, float, float, float, float, float, IntPtr> spawnEffect;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -268,6 +269,28 @@ public static unsafe class World
 
     public static string spawnPrefab(string prefabUuid, Vector3 position)
         => spawnPrefab(prefabUuid, position.X, position.Y, position.Z);
+
+    // Spawn an object that plays a particle effect asset once at the given position and rotation (Euler
+    // degrees), and return its uuid. The server destroys the object when the effect has finished, so a looping
+    // effect stays until the script destroys it. Returns "" when effectUuid isn't a particle effect whose body
+    // loads, and while the scene is stopped. The effect's asset uuid is the one shown by the editor's asset
+    // browser.
+    public static string spawnEffect(string effectUuid, Vector3 position, Vector3 rotation)
+    {
+        var uuidPtr = Marshal.StringToCoTaskMemUTF8(effectUuid);
+        try
+        {
+            return Marshal.PtrToStringUTF8(NativeBindings.World.spawnEffect(
+                uuidPtr, position.X, position.Y, position.Z, rotation.X, rotation.Y, rotation.Z)) ?? "";
+        }
+        finally
+        {
+            Marshal.FreeCoTaskMem(uuidPtr);
+        }
+    }
+
+    public static string spawnEffect(string effectUuid, Vector3 position)
+        => spawnEffect(effectUuid, position, Vector3.Zero);
 
     // Destroy an object at runtime. Safe if the uuid is unknown/already gone (no-op). The removal takes
     // effect at the end of the tick (mark-for-deletion), so a wrapper held for this uuid degrades to

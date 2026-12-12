@@ -40,6 +40,7 @@ namespace terrain {
 class ProjectSerializer;
 class ProjectPacker;
 class CollisionSystem;
+class ParticleLifetimeSystem;
 class ScriptSystem;
 class ObjectManager;
 class SceneAsset;
@@ -109,6 +110,7 @@ private:
   std::shared_ptr<ProjectPacker> m_projectPacker;
 
   std::shared_ptr<CollisionSystem> m_collisionSystem;
+  std::shared_ptr<ParticleLifetimeSystem> m_particleLifetimeSystem;
   std::shared_ptr<ScriptSystem> m_scriptSystem;
 
   // Registered with Log so the server's own log (including script output, which already reaches Log via

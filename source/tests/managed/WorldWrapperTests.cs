@@ -220,6 +220,27 @@ public class WorldWrapperTests : IDisposable
   }
 
   [Fact]
+  public void SpawnEffect_PassesUuidPositionAndRotationAndReturnsTheUuid()
+  {
+    FakeNatives.SetString("World.spawnEffect", "fx-uuid");
+
+    Assert.Equal("fx-uuid", World.spawnEffect("effect-1", new Vector3(1f, 2f, 3f), new Vector3(10f, 20f, 30f)));
+    Assert.Equal("fx-uuid", World.spawnEffect("effect-1", new Vector3(7f, 8f, 9f)));
+    Assert.Equal(new[] { "World.spawnEffect(effect-1,1,2,3,10,20,30)", "World.spawnEffect(effect-1,7,8,9,0,0,0)" },
+                 FakeNatives.Calls);
+  }
+
+  [Fact]
+  public void SpawnEffect_RefusalIsEmptyString()
+  {
+    FakeNatives.SetString("World.spawnEffect", "fx-uuid");
+    Assert.Equal("fx-uuid", World.spawnEffect("known", Vector3.Zero));
+
+    FakeNatives.SetString("World.spawnEffect", "");
+    Assert.Equal("", World.spawnEffect("missing", Vector3.Zero));
+  }
+
+  [Fact]
   public void Destroy_PassesUuid()
   {
     World.destroy("u-9");

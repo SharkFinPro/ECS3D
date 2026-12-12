@@ -67,6 +67,9 @@ Vectors are `System.Numerics.Vector3`. To reach other objects, use `World`:
 - `World.spawnPrefab(prefabUuid, position)` and `World.destroy(uuid)` change the scene. A destroy takes
   effect at the end of the tick. A spawn returns an empty string while the scene is stopped, for example
   from a constructor before you press Play.
+- `World.spawnEffect(effectUuid, position)` (or with a rotation in degrees as a third argument) plays a particle
+  effect once where you say. The object removes itself when the effect has finished, so a looping effect stays until
+  you destroy it.
 
 Log with `Log.trace`, `Log.debug`, `Log.info`, `Log.warn` and `Log.error`. The output appears in the
 editor's Console with a "[server] " prefix.

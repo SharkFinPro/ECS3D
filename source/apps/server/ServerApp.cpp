@@ -23,6 +23,7 @@
 #include <FixedTimestep.h>
 #include <ProfileScope.h>
 #include <CollisionSystem.h>
+#include <ParticleLifetimeSystem.h>
 #include <queries/SceneQueries.h>
 #include <ScriptSystem.h>
 #include <ScriptDirectories.h>
@@ -83,6 +84,7 @@ ServerApp::ServerApp(LaunchOptions options)
   m_projectPacker = std::make_shared<ProjectPacker>(m_assetRegistry.get(), m_sceneManager.get(), m_componentRegistry,
                                                   m_terrainStore.get());
   m_collisionSystem = std::make_shared<CollisionSystem>();
+  m_particleLifetimeSystem = std::make_shared<ParticleLifetimeSystem>();
   m_netServer = std::make_shared<net::NetServer>(std::make_shared<net::ManagedServerTransport>(m_host));
 
   // Feeds forwardLogToEditors: the server is headless, so this is the only way a connected editor - local
@@ -780,6 +782,14 @@ void ServerApp::fixedUpdate(const float dt) const
     {
       ECS3D_PROFILE_SCOPE("Script events");
       dispatchCollisionEvents(objectManager);
+    }
+
+    {
+      ECS3D_PROFILE_SCOPE("Particle lifetime");
+      for (const auto& uuid : m_particleLifetimeSystem->fixedUpdate(objectManager, *m_assetRegistry, dt))
+      {
+        BindingContext::recordDestroy(uuid);
+      }
     }
   }
   catch (const std::exception& e)
