@@ -34,6 +34,12 @@ native binding exists): typed through `World.tryGetScript<T>`/`ScriptBase.getScr
 through `World.tryGetScript(uuid, className, out ScriptHandle)`, whose `tryGetField` reads only
 `[ExposeToEditor]` fields and whose `tryInvoke` runs under the target's fault gate and refuses `ScriptBase`'s
 lifecycle methods.
+`ParticleEmitterBindings` covers every field on `ParticleEmitter`: the effect (as a uuid string, validated against
+the `AssetRegistry` as an `AssetType::ParticleEffect` record, with an empty or nil uuid clearing it), playing, play on
+start, speed, destroy when finished, `restart` and the read-only restart sequence, reached via
+`World.tryGetParticleEmitter`. Every setter replicates through the component-edit path, and only when it changed the
+component (speed is clamped and a non-finite speed ignored by the component's own setter); `restart` always changes
+the sequence, so it always replicates.
 The current scene's scene scripts are reached through `World.tryGetSceneScript<T>` or, from any script,
 `getSceneScript<T>` and `requireSceneScript<T>`, which logs one error per caller instance and type for each stretch when
 none is attached. A faulted scene script is skipped, as an object script is.

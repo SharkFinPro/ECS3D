@@ -174,6 +174,18 @@ public static unsafe class World
         return false;
     }
 
+    public static bool tryGetParticleEmitter(string uuid, out ParticleEmitter particleEmitter)
+    {
+        if (has(NativeBindings.ParticleEmitter.has, uuid))
+        {
+            particleEmitter = new ParticleEmitter(uuid);
+            return true;
+        }
+
+        particleEmitter = null!;
+        return false;
+    }
+
     // Also reaches the script's own object's PlayerController: pass ScriptBase.EntityId as uuid.
     public static bool tryGetPlayerController(string uuid, out PlayerController playerController)
     {
@@ -346,8 +358,9 @@ public static unsafe class World
 
     // Generic component operations, keyed by the same type-name strings the editor's component list and
     // ComponentRegistry use ("RigidBody", "Box", "Sphere", "ModelRenderer", "LightRenderer",
-    // "PlayerController", "Camera", "Transform"). Transform is queryable but not addable/removable (it is
-    // structural); Script is not addressable through this API at all (adding one needs a class name).
+    // "ParticleEmitter", "PlayerController", "Camera", "Transform"). Transform is queryable but not
+    // addable/removable (it is structural); Script is not addressable through this API at all (adding one
+    // needs a class name).
     //
     // addComponent/removeComponent apply immediately - a hasComponent call later in the same tick already
     // reflects them - but replicate to clients via a full re-snapshot after the tick finishes, the same as

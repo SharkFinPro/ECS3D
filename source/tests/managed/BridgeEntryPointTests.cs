@@ -506,6 +506,7 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
     var previousCollider = NativeBindings.Collider;
     var previousModelRenderer = NativeBindings.ModelRenderer;
     var previousLightRenderer = NativeBindings.LightRenderer;
+    var previousParticleEmitter = NativeBindings.ParticleEmitter;
     var previousPlayerController = NativeBindings.PlayerController;
     try
     {
@@ -520,6 +521,7 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
       NativeBindings.Collider = default;
       NativeBindings.ModelRenderer = default;
       NativeBindings.LightRenderer = default;
+      NativeBindings.ParticleEmitter = default;
       NativeBindings.PlayerController = default;
 
       delegate* unmanaged<int, IntPtr, void> fakeWrite = &FakeLogWrite;
@@ -541,6 +543,8 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
       delegate* unmanaged<ColliderBindings, void> registerCollider = &Bridge.registerColliderBindings;
       delegate* unmanaged<ModelRendererBindings, void> registerModelRenderer = &Bridge.registerModelRendererBindings;
       delegate* unmanaged<LightRendererBindings, void> registerLightRenderer = &Bridge.registerLightRendererBindings;
+      delegate* unmanaged<ParticleEmitterBindings, void> registerParticleEmitter =
+        &Bridge.registerParticleEmitterBindings;
       delegate* unmanaged<PlayerControllerBindings, void> registerPlayerController =
         &Bridge.registerPlayerControllerBindings;
 
@@ -554,6 +558,7 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
       registerCollider(new ColliderBindings { has = fakePredicate });
       registerModelRenderer(new ModelRendererBindings { has = fakePredicate });
       registerLightRenderer(new LightRendererBindings { has = fakePredicate });
+      registerParticleEmitter(new ParticleEmitterBindings { has = fakePredicate });
       registerPlayerController(new PlayerControllerBindings { has = fakePredicate });
 
       Assert.True(NativeBindings.Log.write == fakeWrite);
@@ -566,6 +571,7 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
       Assert.True(NativeBindings.Collider.has == fakePredicate);
       Assert.True(NativeBindings.ModelRenderer.has == fakePredicate);
       Assert.True(NativeBindings.LightRenderer.has == fakePredicate);
+      Assert.True(NativeBindings.ParticleEmitter.has == fakePredicate);
       Assert.True(NativeBindings.PlayerController.has == fakePredicate);
     }
     finally
@@ -580,6 +586,7 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
       NativeBindings.Collider = previousCollider;
       NativeBindings.ModelRenderer = previousModelRenderer;
       NativeBindings.LightRenderer = previousLightRenderer;
+      NativeBindings.ParticleEmitter = previousParticleEmitter;
       NativeBindings.PlayerController = previousPlayerController;
     }
   }
