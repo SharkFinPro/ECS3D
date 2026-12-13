@@ -48,7 +48,6 @@ ParticleLayer flames()
   layer.gravity = -0.05f;
   layer.noiseStrength = 0.4f;
   layer.noiseFrequency = 2.0f;
-  layer.blend = ParticleBlend::additive;
   return layer;
 }
 
@@ -73,7 +72,6 @@ ParticleLayer embers()
   layer.gravity = -0.02f;
   layer.noiseStrength = 1.5f;
   layer.noiseFrequency = 1.5f;
-  layer.blend = ParticleBlend::additive;
   return layer;
 }
 
@@ -125,7 +123,6 @@ ParticleLayer sparks()
     colorKey(1.0f, 0.6f, 0.1f, 0.0f, 0.0f)
   };
   layer.gravity = 0.4f;
-  layer.blend = ParticleBlend::additive;
   layer.facing = ParticleFacing::velocity;
   return layer;
 }
@@ -176,6 +173,8 @@ json explosionScript(const float fireEvery, const std::string& effect)
     { "className", "Explosion" },
     { "fields", json::array({
       { { "name", "m_fireEvery" }, { "type", "float" }, { "value", fireEvery } },
+      { { "name", "m_strength" }, { "type", "float" }, { "value", 2.0 } },
+      { { "name", "m_upwardBias" }, { "type", "float" }, { "value", 1.5 } },
       { { "name", "m_effect" }, { "type", "string" }, { "value", effect } }
     })}
   };
