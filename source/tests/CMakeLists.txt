@@ -369,6 +369,7 @@ add_executable(${PROJECT_NAME}
   PhysicsTwoBodyTest.cpp
   PhysicsFrictionHoldTest.cpp
   PhysicsSlopeStackTest.cpp
+  DefaultParticlesTest.cpp
   DefaultProjectTest.cpp
   EmptyTemplateTest.cpp
   DefaultShapesTest.cpp
@@ -514,6 +515,7 @@ add_executable(${PROJECT_NAME}
 
   # The server's built-in project is plain JSON over json, glm and uuid, so it is compiled in the same way
   # rather than linking the server app.
+  ../apps/server/DefaultParticles.cpp
   ../apps/server/DefaultProject.cpp
   ../apps/server/DefaultScenes.cpp
   ../apps/server/DefaultShapes.cpp

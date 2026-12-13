@@ -25,6 +25,11 @@ public class Explosion : ScriptBase
     [ExposeToEditor("Fire Every")]
     private float m_fireEvery = 0.0f;
 
+    // A particle effect spawned at the center on each blast; empty spawns none.
+    [ExposeToEditor("Effect")]
+    [ParticleEffectReference]
+    private string m_effect = "";
+
     private readonly KeyBinding m_keyBinding = new KeyBinding("Explosion Key");
 
     // InputUtils has no edge detection, so the previous state is tracked here.
@@ -33,6 +38,8 @@ public class Explosion : ScriptBase
     private float m_cooldownLeft = 0.0f;
 
     private float m_sinceFire = 0.0f;
+
+    private bool m_warnedBadEffect = false;
 
     public override void fixedUpdate(float dt)
     {
@@ -66,6 +73,12 @@ public class Explosion : ScriptBase
         }
 
         Vector3 center = transform.getPosition();
+        if (m_effect.Length > 0 && World.spawnEffect(m_effect, center).Length == 0 && !m_warnedBadEffect)
+        {
+            m_warnedBadEffect = true;
+            Log.warn($"Explosion: effect '{m_effect}' could not be spawned; check the Effect uuid.");
+        }
+
         int hit = 0;
 
         foreach (string other in overlapSphere(center, m_radius))

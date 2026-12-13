@@ -201,11 +201,15 @@ bodies it hit.
 | Upward Bias | float | 0.3 |
 | Cooldown | float (seconds) | 1.5 |
 | Fire Every | float (seconds) | 0 |
+| Effect | particle effect uuid | empty |
 
 Key accepts a letter A to Z, Space, LeftShift, RightShift, Left, Right, Up or Down (not case sensitive); an unknown name logs one
 warning and leaves the key unbound. A Fire Every of 0 turns the timer off. Cooldown applies to both triggers.
+Effect names a particle effect asset that plays at the center on each blast;
+leave it empty for none, and a uuid that is not a particle effect logs one warning.
 
-Events: none. Showcase use: used by Physics Playground (the explosion pit).
+Events: none. Showcase use: used by Physics Playground (the explosion pit) and the built-in project's Particles
+scene (the Blast Pad, with the Debris effect).
 
 ### Collectible
 
