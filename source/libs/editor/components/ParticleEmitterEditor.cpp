@@ -54,8 +54,9 @@ void registerParticleEmitterEditor(ComponentEditor& componentEditor,
         edited = true;
       }
 
-      // Read-only: playing is runtime state outside serialize(), which multi-select mixing, undo and snapshots all
-      // go through, so an edit here would not be recorded or kept.
+      // Read-only: playing is live runtime state whose authored value must follow Play On Start (an edit while
+      // stopped would make the object start paused, contrary to the file), and serialize-based undo records and
+      // multi-select deltas do not see it.
       bool playing = emitter->getPlaying();
       ImGui::BeginDisabled();
       gc::accentCheckbox("Playing", &playing);

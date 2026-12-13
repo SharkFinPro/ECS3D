@@ -7,8 +7,8 @@ class ComponentEditor;
 class GpuAssetCache;
 class AssetRegistry;
 
-// The cache and registry let the effect slot show the assigned effect's name. Both may be null, in which case
-// the slot shows "None".
+// The registry gives the effect slot the assigned effect's name; without it the slot shows "None". The cache is
+// unused by this non-texture slot and is accepted to match the other asset-slot handlers.
 void registerParticleEmitterEditor(ComponentEditor& componentEditor,
                                    std::shared_ptr<GpuAssetCache> assetCache = nullptr,
                                    const AssetRegistry* assetRegistry = nullptr);

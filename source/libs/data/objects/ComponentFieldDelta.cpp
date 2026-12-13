@@ -278,6 +278,17 @@ namespace componentFieldDelta {
     return linked;
   }
 
+  std::vector<std::string> reassertedMixedKeys(const std::vector<std::string>& mixedKeys)
+  {
+    std::vector<std::string> reasserted;
+    std::ranges::copy_if(mixedKeys, std::back_inserter(reasserted), [](const std::string& key)
+    {
+      return inHullGroup(key) || key == "effect";
+    });
+
+    return reasserted;
+  }
+
   std::vector<std::string> withLinkedKeys(const std::vector<std::string>& keys, const nlohmann::json& after)
   {
     constexpr auto inGroup = inHullGroup;
