@@ -37,13 +37,16 @@ when the effect plays.
   - Over Life: a color gradient and Size and Speed curves across a particle's life. Double-click the strip or
     canvas to add a key, drag a key to move it, right-click a key to remove it, and use the Time and Value or Color
     fields under it for exact numbers.
-  - Forces: Gravity (a multiple of the world's gravity, negative lifts), Drag, a constant Force, and Noise with its
-    frequency.
-  - Rendering: an optional Texture (without one the layer draws a soft round sprite), flipbook Columns, Rows and
-    FPS, Blend (Alpha or Additive), Facing (Camera, Velocity or Horizontal) and Space (World or Local).
+  - Forces: Gravity (a multiple of the world's gravity, negative lifts), Drag, a constant Force, and
+    Noise with Noise Freq.
+  - Rendering: an optional Texture (without one the layer draws a soft round sprite), flipbook Flip Columns,
+    Flip Rows and Flip FPS, Blend (Alpha or Additive), Facing (Camera, Velocity or Horizontal) and Space
+    (World or Local).
 - Edits go to the server like any other editor edit, and Ctrl+Z undoes them.
 
-Values are clamped to sane limits when an effect loads, so a number typed past a limit lands on the limit. The
+Speed, size and radius are in world units (5 per meter), while Gravity is a multiple of the world's gravity, so
+Gravity 1 pulls a particle down like a falling body. Values are clamped to sane limits when an effect loads, so a
+number typed past a limit lands on the limit. The
 limits are 8 layers, 65,536 particles per layer, 8 bursts per layer and 8 keys per curve or gradient.
 
 ## Play an effect on an object

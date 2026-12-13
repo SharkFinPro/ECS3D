@@ -15,13 +15,13 @@ It assumes you have read [Your first script](your-first-script.md) and
 - Speeds and velocities are in meters per second (5 world units per meter), and spins in degrees per second. The
   engine works per tick, and it converts.
 - Per-tick logic runs in `fixedUpdate(float dt)`, so behavior is the same on every machine.
-- Objects are referred to by name, and prefabs and textures by uuid (universally unique identifier) string.
+- Objects are referred to by name, and prefabs, textures and particle effects by uuid (universally unique identifier) string.
 - A script that cannot find a named object logs one warning, does nothing, and looks again about once a second.
 - Several scripts move an object's position or rotation directly. On an object that also has a `RigidBody`,
   most of them log one warning that physics and the script will fight. The notes below say which cooperate.
 
 Showcase use lists the planned sample scenes that use each script: the Welcome scene, the Physics Playground
-sample and the Coin Rush sample.
+sample, the Coin Rush sample and the built-in project's Particles scene.
 
 ## Motion
 
@@ -201,12 +201,13 @@ bodies it hit.
 | Upward Bias | float | 0.3 |
 | Cooldown | float (seconds) | 1.5 |
 | Fire Every | float (seconds) | 0 |
-| Effect | particle effect uuid | empty |
+| Effect | particle effect slot (uuid string) | empty |
 
 Key accepts a letter A to Z, Space, LeftShift, RightShift, Left, Right, Up or Down (not case sensitive); an unknown name logs one
 warning and leaves the key unbound. A Fire Every of 0 turns the timer off. Cooldown applies to both triggers.
 Effect names a particle effect asset that plays at the center on each blast;
-leave it empty for none, and a uuid that is not a particle effect logs one warning.
+leave it empty for none. A uuid that is not a particle effect makes the script log one warning, and the server
+logs "No particle effect for" that uuid on every blast.
 
 Events: none. Showcase use: used by Physics Playground (the explosion pit) and the built-in project's Particles
 scene (the Blast Pad, with the Debris effect).

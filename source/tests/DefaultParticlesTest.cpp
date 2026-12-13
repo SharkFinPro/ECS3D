@@ -9,6 +9,8 @@
 #include "scenes/SceneAsset.h"
 #include "scenes/SceneManager.h"
 
+#include <glm/geometric.hpp>
+#include <glm/vec3.hpp>
 #include <nlohmann/json.hpp>
 #include <particles/ParticleEffect.h>
 #include <uuid.h>
@@ -132,6 +134,8 @@ TEST(DefaultParticles, TheParticlesSceneEmitsTheLoopingSamplesAndBlastsDebris)
                                     defaultproject::sparksEffect }));
 
   size_t blasts = 0;
+  size_t bodiesAroundThePad = 0;
+  glm::vec3 padCenter(0.0f);
   for (const auto& object : sceneNamed(project, "Particles").at("objects"))
   {
     if (object.at("name") != "Blast Pad")
@@ -139,11 +143,19 @@ TEST(DefaultParticles, TheParticlesSceneEmitsTheLoopingSamplesAndBlastsDebris)
       continue;
     }
 
+    const auto& position = object.at("components").at(0).at("position");
+    padCenter = { position.at(0).get<float>(), position.at(1).get<float>(), position.at(2).get<float>() };
+
     for (const auto& script : object.at("scripts"))
     {
       EXPECT_EQ(script.at("className"), "Explosion");
       for (const auto& field : script.at("fields"))
       {
+        if (field.at("name") == "m_fireEvery")
+        {
+          EXPECT_FLOAT_EQ(field.at("value").get<float>(), 3.0f);
+        }
+
         if (field.at("name") == "m_effect")
         {
           EXPECT_EQ(field.at("type"), "string");
@@ -155,6 +167,28 @@ TEST(DefaultParticles, TheParticlesSceneEmitsTheLoopingSamplesAndBlastsDebris)
   }
 
   EXPECT_EQ(blasts, 1u);
+
+  for (const auto& object : sceneNamed(project, "Particles").at("objects"))
+  {
+    bool dynamic = false;
+    glm::vec3 position(0.0f);
+    for (const auto& component : object.at("components"))
+    {
+      dynamic = dynamic || component.at("type") == "RigidBody";
+      if (component.at("type") == "Transform")
+      {
+        const auto& at = component.at("position");
+        position = { at.at(0).get<float>(), at.at(1).get<float>(), at.at(2).get<float>() };
+      }
+    }
+
+    if (dynamic && glm::distance(position, padCenter) < 4.0f)
+    {
+      ++bodiesAroundThePad;
+    }
+  }
+
+  EXPECT_EQ(bodiesAroundThePad, 4u);
 }
 
 TEST(DefaultParticles, TheLoadedProjectResolvesEveryEffectAndTheSceneInstantiatesEmitters)
