@@ -644,6 +644,9 @@ private:
   // Draws the local playback controls at the bottom-left of the scene view while a particle emitter is selected.
   void drawParticlePreviewOverlay(const vke::ViewRect& rect);
 
+  // The widgets inside the overlay box.
+  void drawParticlePreviewControls(const uuids::uuid& target);
+
   void fillServerLane();
 
   // Not const: unlike the rest of the menu bar, Edit's items call requestUndo()/requestRedo(), which

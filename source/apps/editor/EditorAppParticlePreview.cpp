@@ -35,6 +35,34 @@ void EditorApp::retargetParticlePreview(const ObjectManager& objectManager)
   }
 }
 
+void EditorApp::drawParticlePreviewControls(const uuids::uuid& target)
+{
+  if (ImGui::Button(m_particlePreview.paused() ? "Play" : "Pause"))
+  {
+    m_particlePreview.togglePaused();
+  }
+
+  ImGui::SameLine();
+
+  if (ImGui::Button("Restart"))
+  {
+    m_particlePreview.requestRestart();
+  }
+
+  float speed = m_particlePreview.speed();
+  ImGui::SetNextItemWidth(-FLT_MIN);
+
+  if (ImGui::SliderFloat("##particlePreviewSpeed", &speed, ParticlePreviewControls::minSpeed,
+                         ParticlePreviewControls::maxSpeed, "%.2fx", ImGuiSliderFlags_Logarithmic))
+  {
+    m_particlePreview.setSpeed(speed);
+  }
+
+  const auto status = m_renderSystem->particlePreviewStatus(target);
+  const std::string readout = status ? particlePreviewReadout(status->elapsed, status->alive) : std::string("-");
+  ImGui::TextColored(theme::t2, "%s", readout.c_str());
+}
+
 void EditorApp::drawParticlePreviewOverlay(const vke::ViewRect& rect)
 {
   const auto& target = m_particlePreview.target();
@@ -71,30 +99,7 @@ void EditorApp::drawParticlePreviewOverlay(const vke::ViewRect& rect)
   {
     childFocused = ImGui::IsWindowFocused();
 
-    if (ImGui::Button(m_particlePreview.paused() ? "Play" : "Pause"))
-    {
-      m_particlePreview.togglePaused();
-    }
-
-    ImGui::SameLine();
-
-    if (ImGui::Button("Restart"))
-    {
-      m_particlePreview.requestRestart();
-    }
-
-    float speed = m_particlePreview.speed();
-    ImGui::SetNextItemWidth(-FLT_MIN);
-
-    if (ImGui::SliderFloat("##particlePreviewSpeed", &speed, ParticlePreviewControls::minSpeed,
-                           ParticlePreviewControls::maxSpeed, "%.2fx", ImGuiSliderFlags_Logarithmic))
-    {
-      m_particlePreview.setSpeed(speed);
-    }
-
-    const auto status = m_renderSystem->particlePreviewStatus(*target);
-    const std::string readout = status ? particlePreviewReadout(status->elapsed, status->alive) : std::string("-");
-    ImGui::TextColored(theme::t2, "%s", readout.c_str());
+    drawParticlePreviewControls(*target);
   }
 
   ImGui::EndChild();
