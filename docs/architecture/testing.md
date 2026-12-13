@@ -48,7 +48,8 @@ frame (the backends and Vulkan stay out).
 VulkanEngine supplies stb (vcpkg's port or a fetch), so the suite reads its include directory from the cached `VKE_STB_INCLUDE_DIR`.
 `render/TerrainVolumeSource.cpp` compiles in too (it needs only the engine's header-only `VolumeSource.h`), together with
 the engine's headless `MarchingCubesExtractor.cpp` and `VolumeChunking.cpp`, which `TerrainSeamNormalsTest` uses to mesh
-tiles as the renderer does. They come from the fetched VulkanEngine source directory, read from the global
+tiles as the renderer does. `render/ParticleDescription.cpp` compiles in as well, with the engine's headless
+`ParticleEmitterDescription.cpp` (the validator its test calls). The engine files come from the fetched VulkanEngine source directory, read from the global
 `vulkanengine` FetchContent property; `source/tests/CMakeLists.txt` stops the configure with a FATAL_ERROR when it is
 missing.
 

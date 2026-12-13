@@ -69,18 +69,23 @@ struct ParticleLayer {
   std::vector<ParticleBurst> bursts;
   ParticleShape shape = ParticleShape::cone;
   float radius = 0.1f;
+  // Cone half angle, in degrees.
   float angle = 25.0f;
+  // Half extents, as the box collider has.
   glm::vec3 boxExtents{0.5f};
   bool emitFromSurface = false;
   bool randomDirection = false;
   ParticleRange lifetime{1.0f, 1.5f};
   ParticleRange speed{1.0f, 2.0f};
   ParticleRange size{0.2f, 0.3f};
+  // Degrees.
   ParticleRange rotation{0.0f, 0.0f};
+  // Degrees per second.
   ParticleRange angularVelocity{0.0f, 0.0f};
   std::vector<ParticleColorKey> colorOverLife;
   std::vector<ParticleCurveKey> sizeOverLife;
   std::vector<ParticleCurveKey> speedOverLife;
+  // A multiple of the world's gravity.
   float gravity = 0.0f;
   float drag = 0.0f;
   glm::vec3 constantForce{0.0f};
