@@ -1,7 +1,11 @@
 #ifndef PARTICLEEFFECTINSPECTOR_H
 #define PARTICLEEFFECTINSPECTOR_H
 
+#include "ParticleCurveEditor.h"
 #include "ParticleEffectEdits.h"
+#include "ParticleGradientEditor.h"
+#include <uuid.h>
+#include <cstddef>
 #include <memory>
 
 struct AssetRecord;
@@ -33,6 +37,12 @@ private:
   const AssetRegistry* m_assetRegistry = nullptr;
   bool m_editable = true;
   ParticleEffectEdits m_edits;
+  ParticleGradientEditor m_colorGradient;
+  ParticleCurveEditor m_sizeCurve;
+  ParticleCurveEditor m_speedCurve;
+  // The keys the over-life editors last showed; any other set (or a rebuilt body) clears their selected key.
+  uuids::uuid m_overLifeAsset;
+  size_t m_overLifeLayer = 0;
 
   // The layer name being typed, and the layer it was started on; applied when the field loses focus.
   char m_nameBuffer[ParticleLayer::maxNameLength + 1] = {};
