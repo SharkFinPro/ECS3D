@@ -246,7 +246,7 @@ bool ParticleGradientEditor::display(const char* label, std::vector<ParticleColo
   if (m_selected)
   {
     float time = keys[*m_selected].t;
-    if (gc::labeledDrag("Time", &time, 0.005f))
+    if (gc::labeledDrag("Time", &time, 0.005f) && clampTime(time) != keys[*m_selected].t)
     {
       m_selected = moveKey(keys, *m_selected, time);
       changed = true;

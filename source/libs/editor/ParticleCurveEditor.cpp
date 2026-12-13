@@ -236,7 +236,7 @@ bool ParticleCurveEditor::display(const char* label, std::vector<ParticleCurveKe
   if (m_selected)
   {
     float time = keys[*m_selected].t;
-    if (gc::labeledDrag("Time", &time, 0.005f))
+    if (gc::labeledDrag("Time", &time, 0.005f) && clampTime(time) != keys[*m_selected].t)
     {
       m_selected = moveKey(keys, *m_selected, time);
       changed = true;

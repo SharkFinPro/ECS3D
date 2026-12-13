@@ -174,13 +174,17 @@ void ParticleEffectInspector::display(const AssetRecord& record)
 
   displayLayerList();
 
-  if (rebuilt || record.uuid != m_overLifeAsset || m_edits.selectedLayerIndex() != m_overLifeLayer)
+  // The layer count catches a removal that leaves the next layer at the selected index.
+  const size_t layerCount = m_edits.effect()->layers.size();
+  if (rebuilt || record.uuid != m_overLifeAsset || m_edits.selectedLayerIndex() != m_overLifeLayer ||
+      layerCount != m_overLifeLayerCount)
   {
     m_colorGradient.clearSelection();
     m_sizeCurve.clearSelection();
     m_speedCurve.clearSelection();
     m_overLifeAsset = record.uuid;
     m_overLifeLayer = m_edits.selectedLayerIndex();
+    m_overLifeLayerCount = layerCount;
   }
 
   ImGui::Spacing();
