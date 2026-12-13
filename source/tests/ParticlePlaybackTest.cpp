@@ -516,6 +516,28 @@ TEST(ParticlePlaybackTest, ReplayFiresAtExactlyOneSecond)
   EXPECT_TRUE(playback.step(emitter, frame).restart);
 }
 
+TEST(ParticlePlaybackTest, APausedPreviewHoldsTheReplayGap)
+{
+  ParticleEmitter emitter;
+  emitter.setEffect(effectA());
+  ParticlePlayback playback;
+
+  auto frame = editorFrame(true, false);
+  frame.effectLooping = false;
+  frame.finished = true;
+  EXPECT_TRUE(playback.step(emitter, frame).create);
+  EXPECT_FALSE(playback.step(emitter, frame).restart);
+
+  frame.preview.paused = true;
+  for (int i = 0; i < 6; ++i)
+  {
+    EXPECT_FALSE(playback.step(emitter, frame).restart);
+  }
+
+  frame.preview.paused = false;
+  EXPECT_TRUE(playback.step(emitter, frame).restart);
+}
+
 TEST(ParticlePlaybackTest, NonFinitePreviewSpeedAdvancesNothing)
 {
   ParticleEmitter emitter;
