@@ -147,7 +147,11 @@ holds the decisions and mirrors the prefab body's coalescing: every edit preview
 the viewport follows a drag, with no send and no history), and once no widget is active, or the selection changes, one
 commit records a single history entry (the body when the change began as the before) and sends the addAsset. An edit
 that ends where it began commits nothing, and the echo of the commit does not rebuild the working copy, while a
-different body (an undo) does. The over-life keys are shown as a count with a Reset button until a curve editor exists.
+different body (an undo) does. The over-life size and speed curves and the color gradient are drawn by
+`ParticleCurveEditor` and `ParticleGradientEditor` over the headless `ParticleCurveEdit.h`, whose evaluation matches
+the shader (flat outside the keys, the later of equal-time keys wins) and whose `addKeyAt` places a key on the curve
+so its shape is unchanged. A double-click adds a key, a drag moves it and a right-click removes it; each canvas is one
+held ImGui item, so a drag is one coalesced edit.
 
 The viewport's "Preview effects" preference (`editorViewportSettings::readPreviewEffects`, default on, in Settings >
 Viewport and the scene toolbar's "..." popup) lets looping effects play while the scene is stopped; the playback rules

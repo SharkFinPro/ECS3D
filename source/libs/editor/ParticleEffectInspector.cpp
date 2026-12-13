@@ -123,28 +123,6 @@ namespace {
     return edited;
   }
 
-  // There is no curve editor yet: the keys are shown as a count and can only be cleared to the default.
-  template <typename Key>
-  bool overLifeRow(const char* label, std::vector<Key>& keys)
-  {
-    gc::rowLabel(label);
-    ImGui::TextDisabled("%zu keys", keys.size());
-    ImGui::SameLine();
-
-    ImGui::PushID(label);
-    ImGui::BeginDisabled(keys.empty());
-    const bool reset = ImGui::Button("Reset");
-    ImGui::EndDisabled();
-    ImGui::PopID();
-
-    if (reset)
-    {
-      keys.clear();
-    }
-
-    return reset;
-  }
-
   bool section(const char* label)
   {
     return gc::sectionHeader(label, false, nullptr);
@@ -182,7 +160,7 @@ void ParticleEffectInspector::settle()
 
 void ParticleEffectInspector::display(const AssetRecord& record)
 {
-  m_edits.select(record.uuid, record.path, record.body);
+  const bool rebuilt = m_edits.select(record.uuid, record.path, record.body);
 
   ImGui::Spacing();
   gc::sectionLabel("Layers");
@@ -195,6 +173,19 @@ void ParticleEffectInspector::display(const AssetRecord& record)
   }
 
   displayLayerList();
+
+  // The layer count catches a removal that leaves the next layer at the selected index.
+  const size_t layerCount = m_edits.effect()->layers.size();
+  if (rebuilt || record.uuid != m_overLifeAsset || m_edits.selectedLayerIndex() != m_overLifeLayer ||
+      layerCount != m_overLifeLayerCount)
+  {
+    m_colorGradient.clearSelection();
+    m_sizeCurve.clearSelection();
+    m_speedCurve.clearSelection();
+    m_overLifeAsset = record.uuid;
+    m_overLifeLayer = m_edits.selectedLayerIndex();
+    m_overLifeLayerCount = layerCount;
+  }
 
   ImGui::Spacing();
 
@@ -407,9 +398,9 @@ bool ParticleEffectInspector::displayOverLife(ParticleLayer& layer)
     return false;
   }
 
-  edited |= overLifeRow("Color", layer.colorOverLife);
-  edited |= overLifeRow("Size", layer.sizeOverLife);
-  edited |= overLifeRow("Speed", layer.speedOverLife);
+  edited |= m_colorGradient.display("Color", layer.colorOverLife);
+  edited |= m_sizeCurve.display("Size", layer.sizeOverLife);
+  edited |= m_speedCurve.display("Speed", layer.speedOverLife);
 
   return edited;
 }

@@ -21,6 +21,10 @@ add_library(${PROJECT_NAME}
   AssetInspector.h
   ParticleEffectInspector.cpp
   ParticleEffectInspector.h
+  ParticleCurveEditor.cpp
+  ParticleCurveEditor.h
+  ParticleGradientEditor.cpp
+  ParticleGradientEditor.h
   TransientObject.cpp
   TransientObject.h
   PrefabBodyEdits.h
