@@ -26,6 +26,12 @@ public:
     }
 
     m_target = emitter;
+    reset();
+  }
+
+  // Clears pause, speed and any pending restart but keeps the target.
+  void reset()
+  {
     m_paused = false;
     m_speed = 1.0f;
     m_restartPending = false;

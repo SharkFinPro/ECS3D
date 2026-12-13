@@ -125,6 +125,23 @@ TEST(ParticlePreviewControlsTest, RetargetingToNothingResets)
   EXPECT_FLOAT_EQ(controls.speed(), 1.0f);
 }
 
+TEST(ParticlePreviewControlsTest, ResetClearsTheStateAndKeepsTheTarget)
+{
+  ParticlePreviewControls controls;
+  controls.retarget(emitterA);
+  controls.togglePaused();
+  controls.setSpeed(3.0f);
+  controls.requestRestart();
+
+  controls.reset();
+
+  EXPECT_EQ(controls.target(), emitterA);
+  const auto override = controls.takeOverride();
+  EXPECT_FALSE(override.paused);
+  EXPECT_FLOAT_EQ(override.speed, 1.0f);
+  EXPECT_FALSE(override.restartRequested);
+}
+
 TEST(ParticlePreviewControlsTest, ReadoutFormatsElapsedTimeAndAliveCount)
 {
   EXPECT_EQ(particlePreviewReadout(1.25f, 340), "1.25 s, 340 alive");

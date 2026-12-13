@@ -29,6 +29,8 @@ struct ParticleFrameContext
   bool editor = false;
   bool previewEffects = false;
   ParticlePreviewOverride preview{};
+  // The emitter `preview` applies to; it counts as selected even when the Highlight setting is off.
+  std::optional<uuids::uuid> previewTarget;
 };
 
 // What the viewport's preview readout shows for one emitter's live instance.
@@ -46,14 +48,17 @@ struct ParticlePreviewStatus
   return !looping && time >= duration && alive == 0;
 }
 
-// The playback rules apply `preview` only to selected emitters.
-[[nodiscard]] inline ParticlePlaybackFrame particlePlaybackFrame(const ParticleFrameContext& context)
+[[nodiscard]] inline ParticlePlaybackFrame particlePlaybackFrame(const ParticleFrameContext& context,
+                                                                 const uuids::uuid& emitter, const bool highlighted)
 {
+  const bool isTarget = emitter == context.previewTarget;
+
   ParticlePlaybackFrame frame;
   frame.sceneStatus = context.sceneStatus;
   frame.editor = context.editor;
   frame.previewEffects = context.previewEffects;
-  frame.preview = context.preview;
+  frame.selected = highlighted || isTarget;
+  frame.preview = isTarget ? context.preview : ParticlePreviewOverride{};
   return frame;
 }
 

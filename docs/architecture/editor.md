@@ -153,9 +153,11 @@ The viewport's "Preview effects" preference (`editorViewportSettings::readPrevie
 Viewport and the scene toolbar's "..." popup) lets looping effects play while the scene is stopped; the playback rules
 are in `ParticlePlayback.h`. While the primary selection is a particle emitter, `EditorAppParticlePreview.cpp` draws a
 box at the scene view's bottom-left with Pause/Play, Restart, a Speed slider and an elapsed-time and alive-count
-readout. `ParticlePreviewControls.h` holds that state, which resets when the selection changes and is never sent to the
-server. Each frame its override rides `ParticleFrameContext::preview` into the bridge, and the playback rules apply it
-to selected emitters only. The readout comes from `RenderSystem::particlePreviewStatus`.
+readout. The box is hidden while a scene camera is the view and when the scene rect cannot hold it.
+`ParticlePreviewControls.h` holds that state, which resets when the selection or the scene status changes and is never
+sent to the server. Each frame its override rides `ParticleFrameContext::preview` into the bridge, which hands it only
+to `previewTarget` (the primary selection); the target counts as selected even with the Inspector's Highlight off. The
+readout comes from `RenderSystem::particlePreviewStatus`.
 
 The Hinge Joint section (`components/HingeJointEditor.cpp`) edits `connectedObject` through a combo whose entries the
 headless `HingeJointChoices.h` builds only while the combo is open: "(World)" (the nil uuid) first, then every object

@@ -93,9 +93,9 @@ void ParticleBridge::update(const ObjectManager& objectManager, GpuAssetCache& a
     auto& instance = m_instances[uuid];
     instance.lastSeenFrame = m_frame;
 
-    ParticlePlaybackFrame frame = particlePlaybackFrame(context);
+    ParticlePlaybackFrame frame = particlePlaybackFrame(
+      context, uuid, std::ranges::find(highlightUUIDs, uuid) != highlightUUIDs.end());
     frame.frameDelta = frameDelta;
-    frame.selected = std::ranges::find(highlightUUIDs, uuid) != highlightUUIDs.end();
     frame.effectLoaded = effect != nullptr;
     frame.effectLooping = !effect || !effect->finiteDuration();
     frame.finished = !instance.systems.empty() &&

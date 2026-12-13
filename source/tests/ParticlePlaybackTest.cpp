@@ -169,8 +169,11 @@ TEST(ParticlePlaybackTest, PreviewOffPlaysOnlySelectedEvenWhenNotPlaying)
   EXPECT_FALSE(deselected.draw);
 }
 
-TEST(ParticlePlaybackTest, TheBridgeFrameCarriesTheContextAndThePreviewOverride)
+TEST(ParticlePlaybackTest, TheBridgeFrameCarriesTheContextAndTheOverrideOnlyForTheTarget)
 {
+  const auto target = uuids::uuid::from_string("11111111-1111-4111-8111-111111111111").value();
+  const auto other = uuids::uuid::from_string("22222222-2222-4222-8222-222222222222").value();
+
   ParticleFrameContext context;
   context.sceneStatus = SceneStatus::running;
   context.editor = true;
@@ -178,19 +181,31 @@ TEST(ParticlePlaybackTest, TheBridgeFrameCarriesTheContextAndThePreviewOverride)
   context.preview.paused = true;
   context.preview.speed = 2.5f;
   context.preview.restartRequested = true;
+  context.previewTarget = target;
 
-  const auto frame = particlePlaybackFrame(context);
+  const auto targeted = particlePlaybackFrame(context, target, false);
 
-  EXPECT_EQ(frame.sceneStatus, SceneStatus::running);
-  EXPECT_TRUE(frame.editor);
-  EXPECT_TRUE(frame.previewEffects);
-  EXPECT_TRUE(frame.preview.paused);
-  EXPECT_FLOAT_EQ(frame.preview.speed, 2.5f);
-  EXPECT_TRUE(frame.preview.restartRequested);
+  EXPECT_EQ(targeted.sceneStatus, SceneStatus::running);
+  EXPECT_TRUE(targeted.editor);
+  EXPECT_TRUE(targeted.previewEffects);
+  EXPECT_TRUE(targeted.selected);
+  EXPECT_TRUE(targeted.preview.paused);
+  EXPECT_FLOAT_EQ(targeted.preview.speed, 2.5f);
+  EXPECT_TRUE(targeted.preview.restartRequested);
 
-  const auto plain = particlePlaybackFrame(ParticleFrameContext{});
-  EXPECT_FALSE(plain.preview.paused);
-  EXPECT_FALSE(plain.preview.restartRequested);
+  const auto highlighted = particlePlaybackFrame(context, other, true);
+  EXPECT_TRUE(highlighted.selected);
+  EXPECT_FALSE(highlighted.preview.paused);
+  EXPECT_FLOAT_EQ(highlighted.preview.speed, 1.0f);
+  EXPECT_FALSE(highlighted.preview.restartRequested);
+
+  const auto neither = particlePlaybackFrame(context, other, false);
+  EXPECT_FALSE(neither.selected);
+  EXPECT_FALSE(neither.preview.paused);
+
+  const auto noTarget = particlePlaybackFrame(ParticleFrameContext{}, target, false);
+  EXPECT_FALSE(noTarget.selected);
+  EXPECT_FALSE(noTarget.preview.restartRequested);
 }
 
 TEST(ParticlePlaybackTest, ALayerIsFinishedOnlyWhenNonLoopingPastItsDurationWithNothingAlive)

@@ -301,6 +301,7 @@ private:
   bool m_statsSubscribed = false;
   bool m_statsReadoutOn = false;
   ParticlePreviewControls m_particlePreview;
+  SceneStatus m_particlePreviewSeenStatus = initialEditorSceneStatus;
   uint32_t m_serverNodesEpoch = 0;
 
   // The player slot the server bound this connection's input to (-1 until it says). Changes only when the
@@ -636,7 +637,8 @@ private:
   // Draws the stats readout at the top-right of the scene view's rectangle when its setting is on.
   void drawStatsReadout(ImDrawList* drawList, float sceneX, float sceneY, float sceneWidth);
 
-  // Points the preview controls at the primary selection when it is a particle emitter.
+  // Points the preview controls at the primary selection when it is a particle emitter, and clears them when the
+  // scene status changed since the last frame.
   void retargetParticlePreview(const ObjectManager& objectManager);
 
   // Draws the local playback controls at the bottom-left of the scene view while a particle emitter is selected.

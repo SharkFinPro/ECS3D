@@ -63,6 +63,8 @@ The scene window is the viewport. By default it looks through the Editor Camera,
   gizmo handle.
 - A Light Renderer's Type is Point, Spot or Directional. A directional light is a sun: it shines along its Direction from everywhere, so its position does not matter. Point and spot lights have a Range (0 means unlimited); a ranged light fades out, so raise Diffuse above 1 to light anything far away. Only a directional light has a Shadow Distance.
 - Lights show a small icon at their position while the scene is stopped. Ctrl+click it to select the light.
+- Selecting a Particle Emitter shows Pause/Play, Restart, a Speed slider and the elapsed time and alive count at the
+  bottom-left of the viewport. They preview only in this editor and are never sent to the server or saved.
 
 ### The transform gizmo
 

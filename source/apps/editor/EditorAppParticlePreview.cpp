@@ -27,13 +27,19 @@ void EditorApp::retargetParticlePreview(const ObjectManager& objectManager)
   }
 
   m_particlePreview.retarget(target);
+
+  if (m_sceneStatus != m_particlePreviewSeenStatus)
+  {
+    m_particlePreviewSeenStatus = m_sceneStatus;
+    m_particlePreview.reset();
+  }
 }
 
 void EditorApp::drawParticlePreviewOverlay(const vke::ViewRect& rect)
 {
   const auto& target = m_particlePreview.target();
 
-  if (!target)
+  if (!target || m_viewCameraObject)
   {
     return;
   }
@@ -46,16 +52,25 @@ void EditorApp::drawParticlePreviewOverlay(const vke::ViewRect& rect)
   const float spacing = ImGui::GetStyle().ItemSpacing.y;
   const float height = 2.0f * ImGui::GetFrameHeight() + ImGui::GetTextLineHeight() + 2.0f * spacing + 2.0f * padding.y;
 
+  if (rect.width < width + 2.0f * margin || rect.height < height + 2.0f * margin)
+  {
+    return;
+  }
+
   ImGui::SetCursorScreenPos(ImVec2(rect.x + margin, rect.y + rect.height - margin - height));
 
   ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(0, 0, 0, 140));
   ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 4.0f);
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, padding);
 
+  bool childFocused = false;
+
   if (ImGui::BeginChild("##particlePreview", ImVec2(width, height),
                         ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding,
                         ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse))
   {
+    childFocused = ImGui::IsWindowFocused();
+
     if (ImGui::Button(m_particlePreview.paused() ? "Play" : "Pause"))
     {
       m_particlePreview.togglePaused();
@@ -83,6 +98,13 @@ void EditorApp::drawParticlePreviewOverlay(const vke::ViewRect& rect)
   }
 
   ImGui::EndChild();
+
+  // A click inside the child focuses it, and the scene view reads focus from its own window without children.
+  if (childFocused)
+  {
+    ImGui::SetWindowFocus();
+  }
+
   ImGui::PopStyleVar(2);
   ImGui::PopStyleColor();
 }

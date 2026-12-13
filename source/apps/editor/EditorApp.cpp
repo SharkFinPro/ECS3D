@@ -781,7 +781,7 @@ void EditorApp::variableUpdate()
     {
       retargetParticlePreview(*objectManager);
       m_renderSystem->setParticleFrame({m_sceneStatus, true, editorViewportSettings::readPreviewEffects(*m_settings),
-                                        m_particlePreview.takeOverride()});
+                                        m_particlePreview.takeOverride(), m_particlePreview.target()});
       m_renderSystem->variableUpdate(*objectManager, *m_assetCache, m_inspectorPanel->getHighlightUUIDs());
     }
 
