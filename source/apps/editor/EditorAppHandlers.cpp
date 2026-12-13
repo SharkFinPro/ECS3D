@@ -523,6 +523,12 @@ void EditorApp::onPreviewParticleEffect(const uuids::uuid& assetUUID, const std:
 void EditorApp::onCommitParticleEffect(const uuids::uuid& assetUUID, const std::string& name,
                                        const std::string& before, const std::string& after)
 {
+  if (!m_assetRegistry->getByUUID(assetUUID))
+  {
+    Log::info(LogCategory::editor, "A particle effect edit was dropped: the effect no longer exists.");
+    return;
+  }
+
   static_cast<void>(replication::applyAddAsset(*m_assetRegistry, *m_sceneManager, m_componentRegistry,
                                                particleEffectAsset(assetUUID, name, before)));
   onAddAsset(particleEffectAsset(assetUUID, name, after));

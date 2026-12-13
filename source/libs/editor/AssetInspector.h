@@ -87,8 +87,8 @@ public:
   // loaded scene (for the scene inspector's is-active indicator); nullopt when no scene is loaded.
   void display(const AssetRecord& record, const std::optional<uuids::uuid>& activeSceneUUID);
 
-  // Sends a prefab body or particle effect edit still pending (a name typed but not yet committed, a debounced component edit)
-  // for the frames that do not draw the prefab body: another selection, or no asset at all.
+  // Sends a prefab body or particle effect edit still pending (a name typed but not yet committed, a debounced
+  // component edit) for the frames that do not draw the prefab body: another selection, or no asset at all.
   void commitPendingEdit();
 
 private:

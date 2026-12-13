@@ -1,8 +1,14 @@
 #include <gtest/gtest.h>
 
-#include <AssetNaming.h>
+#include "TestScene.h"
 #include <ParticleEffectEdits.h>
+#include <Replication.h>
+#include <assets/AssetRegistry.h>
+#include <edits/EditHistory.h>
+#include <edits/RecordEdits.h>
+#include <objects/ObjectManager.h>
 #include <particles/ParticleEffect.h>
+#include <scenes/SceneManager.h>
 
 #include <cstdio>
 #include <nlohmann/json.hpp>
@@ -17,6 +23,14 @@ namespace {
     return uuids::uuid::from_string(text).value();
   }
 
+  std::string defaultBody()
+  {
+    ParticleEffect effect;
+    effect.layers.emplace_back();
+
+    return effect.serialize().dump();
+  }
+
   struct Commit {
     uuids::uuid uuid;
     std::string name;
@@ -29,7 +43,7 @@ namespace {
   protected:
     void SetUp() override
     {
-      m_body = assetNaming::defaultParticleEffectBody();
+      m_body = defaultBody();
       m_edits.setPreviewCallback([this](const uuids::uuid&, const std::string&, const std::string& body) {
         m_previews.push_back(body);
       });
@@ -50,7 +64,7 @@ namespace {
     [[nodiscard]] static std::string bodyWithRate(const float rate)
     {
       ParticleEffect effect = *ParticleEffect::loadFromJSON(nlohmann::json::parse(
-        assetNaming::defaultParticleEffectBody()), nullptr);
+        defaultBody()), nullptr);
       effect.layers[0].rate = rate;
 
       return effect.serialize().dump();
@@ -301,4 +315,57 @@ TEST_F(ParticleEffectEditsTest, RenamingRefusesABlankOrUnchangedName)
 
   EXPECT_TRUE(m_edits.renameLayer(0, "Embers"));
   EXPECT_EQ(m_previews.size(), 1u);
+}
+
+// The editor's commit path: the preview left the new body in the registry, so the old one goes back before the
+// addAsset derives its undo command.
+TEST(ParticleEffectCommitPath, TheReplaceAssetCommandUndoesToTheBodyBeforeThePreview)
+{
+  const fixtures::Scene scene;
+  AssetRegistry registry;
+  SceneManager sceneManager;
+
+  const auto uuid = makeUUID(7);
+  const std::string bodyB = defaultBody();
+  ParticleEffect changed = *ParticleEffect::loadFromJSON(nlohmann::json::parse(bodyB), nullptr);
+  changed.layers[0].rate = 12.0f;
+  const std::string bodyA = changed.serialize().dump();
+  ASSERT_NE(bodyA, bodyB);
+
+  const auto asset = [&](const std::string& body) {
+    return nlohmann::json{ { "assetType", "particleEffect" }, { "uuid", uuids::to_string(uuid) },
+                           { "name", "Smoke" }, { "body", body } };
+  };
+
+  registry.registerAsset({ .uuid = uuid, .type = AssetType::ParticleEffect, .path = "Smoke", .body = bodyB });
+
+  // Preview, then the body put back.
+  ASSERT_TRUE(replication::applyAddAsset(registry, sceneManager, scene.componentRegistry, asset(bodyA)));
+  ASSERT_EQ(registry.getByUUID(uuid)->body, bodyA);
+  ASSERT_TRUE(replication::applyAddAsset(registry, sceneManager, scene.componentRegistry, asset(bodyB)));
+  ASSERT_EQ(registry.getByUUID(uuid)->body, bodyB);
+
+  auto command = edits::commandForAddAsset(asset(bodyA), registry);
+  ASSERT_TRUE(command.has_value());
+  EXPECT_EQ(command->kind(), edits::CommandKind::replaceAsset);
+
+  ASSERT_TRUE(replication::applyAddAsset(registry, sceneManager, scene.componentRegistry, asset(bodyA)));
+
+  edits::EditHistory history;
+  history.record(std::move(*command));
+
+  const auto undoOutcome = history.undo(*scene.objectManager, &registry);
+  ASSERT_TRUE(undoOutcome.ok());
+  ASSERT_TRUE(undoOutcome.messagePayload.has_value());
+  EXPECT_TRUE(replication::applyAddAsset(registry, sceneManager, scene.componentRegistry,
+                                         replication::unpackAddAsset(*undoOutcome.messagePayload)));
+  EXPECT_EQ(registry.getByUUID(uuid)->body, bodyB);
+
+  // Positive control: redo brings the edited body back.
+  const auto redoOutcome = history.redo(*scene.objectManager, &registry);
+  ASSERT_TRUE(redoOutcome.ok());
+  ASSERT_TRUE(redoOutcome.messagePayload.has_value());
+  EXPECT_TRUE(replication::applyAddAsset(registry, sceneManager, scene.componentRegistry,
+                                         replication::unpackAddAsset(*redoOutcome.messagePayload)));
+  EXPECT_EQ(registry.getByUUID(uuid)->body, bodyA);
 }

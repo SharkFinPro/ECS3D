@@ -34,9 +34,10 @@ private:
   bool m_editable = true;
   ParticleEffectEdits m_edits;
 
-  // The layer name being typed; applied when the field loses focus.
+  // The layer name being typed, and the layer it was started on; applied when the field loses focus.
   char m_nameBuffer[ParticleLayer::maxNameLength + 1] = {};
   bool m_nameFieldActive = false;
+  size_t m_nameLayer = 0;
 
   void displayLayerList();
 

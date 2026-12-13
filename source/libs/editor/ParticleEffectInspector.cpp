@@ -69,7 +69,13 @@ namespace {
   bool dragVec3(const char* label, glm::vec3& value, const float lo, const float hi, const float speed = 0.05f)
   {
     const glm::vec3 previous = value;
-    if (!gc::xyzGui(label, &value.x, &value.y, &value.z, speed))
+
+    // xyzGui's axis ids are fixed, so two rows in one section need their own scope.
+    ImGui::PushID(label);
+    const bool edited = gc::xyzGui(label, &value.x, &value.y, &value.z, speed);
+    ImGui::PopID();
+
+    if (!edited)
     {
       return false;
     }
@@ -262,11 +268,19 @@ void ParticleEffectInspector::displayLayerList()
   gc::rowLabel("Name");
   ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
   ImGui::InputText("##layerName", m_nameBuffer, sizeof(m_nameBuffer));
-  m_nameFieldActive = ImGui::IsItemActive();
+
+  // The list above may have changed the selection while the field was still being typed in.
+  const bool active = ImGui::IsItemActive();
+  if (active && !m_nameFieldActive)
+  {
+    m_nameLayer = m_edits.selectedLayerIndex();
+  }
+
+  m_nameFieldActive = active;
 
   if (ImGui::IsItemDeactivatedAfterEdit())
   {
-    m_edits.renameLayer(m_edits.selectedLayerIndex(), m_nameBuffer);
+    m_edits.renameLayer(m_nameLayer, m_nameBuffer);
   }
 
   ImGui::EndDisabled();
