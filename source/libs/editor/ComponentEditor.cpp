@@ -14,6 +14,7 @@ namespace {
       case ComponentType::rigidBody:      return gc::SecIcon::rigid;
       case ComponentType::collider:       return gc::SecIcon::collider;
       case ComponentType::hingeJoint:     return gc::SecIcon::rigid;
+      case ComponentType::particleEmitter: return gc::SecIcon::sphere;
       default:                            return gc::SecIcon::none;
     }
   }

@@ -59,6 +59,7 @@
 #include <components/PlayerControllerEditor.h>
 #include <components/CameraEditor.h>
 #include <components/HingeJointEditor.h>
+#include <components/ParticleEmitterEditor.h>
 #include <NetClient.h>
 #include <ManagedClientTransport.h>
 #include <ServerArguments.h>
@@ -667,6 +668,7 @@ void EditorApp::registerEditors()
   registerPlayerControllerEditor(*m_componentEditor);
   registerCameraEditor(*m_componentEditor);
   registerHingeJointEditor(*m_componentEditor);
+  registerParticleEmitterEditor(*m_componentEditor, m_assetCache, m_assetRegistry.get());
 }
 
 void EditorApp::setupKeybinds()

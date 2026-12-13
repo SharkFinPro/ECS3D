@@ -62,6 +62,11 @@ namespace componentFieldDelta {
   // it was (a drop of what it already holds) propagates these and nothing else.
   [[nodiscard]] std::vector<std::string> linkedMixedKeys(const std::vector<std::string>& mixedKeys);
 
+  // The members of `mixedKeys` that an edit leaving the primary unchanged still applies to the whole selection:
+  // the linked hull group, plus an asset slot's "effect" (dropping or clearing to what the primary already holds
+  // means "set the selection to this"). Any other mixed key is left alone.
+  [[nodiscard]] std::vector<std::string> reassertedMixedKeys(const std::vector<std::string>& mixedKeys);
+
   // `target` with each of `keys` updated from `after`, using `before` to tell which part of a key actually
   // changed. For most keys this is a whole-value replacement (a nested vec3, stored as an array, is
   // swapped in whole rather than merged element-by-element). A key whose `before`/`after` value is a
