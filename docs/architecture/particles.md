@@ -1,16 +1,17 @@
 # Particles
 
 The root `AGENTS.md` links here. Read this note before changing an effect body, the emitter component, playback, the
-render bridge or effect lifetime, and update it in the same change when that behavior moves. Other notes link into it
-instead of restating particle design.
+render bridge or effect lifetime, and update it in the same change when that behavior moves. This note is the
+cross-folder overview; `library-reference.md`, `replication.md` and `scripting.md` keep the detail of their own area.
 
 ## Shape of the system
 
 An effect is **data every peer holds, and pixels only a client makes**. The server and every client keep the effect
 asset and the emitter component; only a client simulates and draws, through VulkanRenderer's `vke::ParticleSystem`.
 The server never simulates a particle and links no renderer, so particles are visual only: they do not collide and
-change nothing in gameplay. Each client runs its own particles. Two screens show the same effect at the same time and
-place, not the same particles (the seed is stable per object and layer, but frame deltas are wall time).
+change nothing in gameplay. Each client runs its own particles: two screens show the same effect at the same place, but
+each clocks it from when it first draws it and advances it by its own frame deltas, so not at the same moment and not
+with the same particles.
 
 | Piece | Home | Why it lives there |
 |-------|------|--------------------|
@@ -38,14 +39,16 @@ assets. The wire type is `particleEffect`; the rules for `addAsset` are in [repl
 - **Parsed once.** `AssetRegistry::particleEffect(uuid)` returns the parsed `ParticleEffect`, cached against the body
   string it came from. A new body gives a new pointer, which is how the bridge notices a change.
 - **Clamped, not rejected.** `ParticleEffect::loadFromJSON` returns nullopt only when the body is not an object with a
-  non-empty `layers` array. Everything else is repaired: values clamp into the bounds on `ParticleLayer`, a
-  non-finite or wrongly typed value takes the default, a range with min above max is swapped, keys sort by time, and
-  each repair is a warning string for callers that pass a list. The registry's own loads pass none.
+  `layers` array, or when no layer entry survives (an entry that is not an object is dropped). Everything else is
+  repaired: values clamp into the bounds on `ParticleLayer`, a non-finite or wrongly typed value takes the default, a
+  range with min above max is swapped, keys sort by time, and each repair is a warning string for callers that pass a
+  list. The registry's own loads pass none.
 - **Limits.** `ParticleEffect::maxLayers`, `maxParticlesPerLayer`, `maxBursts` and `maxCurveKeys` cap what a body
   holds, and the clamp bounds on `ParticleLayer` are the same constants the editor's sliders use, so a slider cannot
   produce a value the codec would change.
-- **Duration.** `ParticleEffect::finiteDuration` is the time until every layer has finished, or nullopt when any layer
-  loops. The server (effect lifetime) and the client (preview rules) both use it.
+- **Duration.** `ParticleEffect::finiteDuration` is the latest emission end of any layer (its duration if `rate` is
+  above zero, else its last burst time) plus the longest particle lifetime, or nullopt when any layer loops. The
+  server (effect lifetime) and the client (preview rules) both use it.
 
 ## The emitter component
 
@@ -101,13 +104,15 @@ zero, and bursts at or after the duration or with no particles are dropped. The 
   re-describes every system. A layer's sprite comes from `GpuAssetCache::getTexture`, and a missing one draws the
   engine's soft sprite.
 - A failed create or `setDescription` is logged once per object and body and leaves that emitter without an instance.
-- The bridge measures the frame delta itself and clamps it (`clampParticleFrameDelta`), so a hitch does not fast-forward
-  an effect.
+- The bridge measures the frame delta itself and clamps it to 0.25 s (`clampParticleFrameDelta`), so a hitch does not
+  fast-forward an effect.
 - Whether a one-shot has finished is `particleLayerFinished` (not looping, past its duration, nothing alive). The
   bridge cannot use `vke::ParticleSystem::isFinished`, which stays false while a system is submitted every frame.
 
-**Views.** `RenderSystem::setParticleFrame` carries the scene status and the editor flags, and `setSceneViewMask`
-limits which views a scene submission draws in. `drawIsolatedParticleEffect` plays one extra instance at the origin
+**Views.** `RenderSystem::setParticleFrame` carries the scene status and the editor flags; `ClientApp` and `EditorApp`
+feed it the status they track from the server's `sceneStatus` messages. `setSceneViewMask` limits which views a scene
+submission draws in: all of them by default, and the editor masks the Particle Preview view out while the panel is
+open. `drawIsolatedParticleEffect` plays one extra instance at the origin
 under `isolatedParticlePlaybackFrame`, drawn only in its own view mask, which is how the Particle Preview panel shows an
 effect alone.
 
@@ -143,25 +148,27 @@ section, previews with the viewport controls and the Particle Preview panel, and
 
 ## Tests
 
-| Suite | Pins |
-|-------|------|
-| `ParticleEffectTest` | the codec: clamping, warnings, limits, `finiteDuration` |
-| `ParticleEffectAssetTest` | the registry record, validation, cache, `addAsset`, snapshot round trip, undo |
-| `ParticleEmitterTest` | the component's fields, `playing`, `restart`, JSON and wire refusals |
-| `ParticlePlaybackTest` | the playback rules, `particlePlaybackFrame`, the isolated frame, `particleLayerFinished` |
-| `ParticleDescriptionTest` | the mapping and the guarantee that a loaded layer passes the renderer's validator |
-| `ParticleLifetimeSystemTest` | the server clock rules |
-| `ParticleEmitterBindingsTest`, `ParticleEmitterWrapperTests` (managed) | the native bindings and the C# wrapper |
-| `ParticleEffectEditsTest`, `ParticleCurveEditTest`, `ParticleEmitterInspectorTest`, `ParticlePreviewControlsTest` | the editor's headless decisions |
+| Test file | Pins |
+|-----------|------|
+| `ParticleEffectTest.cpp` | the codec: clamping, warnings, limits, `finiteDuration` |
+| `ParticleEffectAssetTest.cpp` | the registry record, validation, cache, `addAsset`, snapshot round trip, undo |
+| `ParticleEmitterTest.cpp` | the component's fields, `playing`, `restart`, JSON and wire refusals |
+| `ParticlePlaybackTest.cpp` | the playback rules, `particlePlaybackFrame`, the isolated frame, `particleLayerFinished` |
+| `ParticleDescriptionTest.cpp` | the mapping and the guarantee that a loaded layer passes the renderer's validator |
+| `ParticleLifetimeSystemTest.cpp` | the server clock rules |
+| `ParticleEmitterBindingsTest.cpp`, `ParticleEmitterWrapperTests.cs` (managed) | the native bindings and the C# wrapper |
+| `ParticleEffectEditsTest.cpp`, `ParticleCurveEditTest.cpp`, `ParticleEmitterInspectorTest.cpp`, `ParticlePreviewControlsTest.cpp` | the editor's headless decisions |
 
 `ParticleBridge::update` needs a device and is not unit tested. Its decisions live in the headless seams above.
 
 ## Known limits
 
-- Particles draw once per view after the models, terrain surfaces, foliage and smoke, depth tested and not written. Each
-  system sorts only its own particles, so they can sort wrongly against other blended surfaces and against each other.
+- Particles draw once per view after the models, terrain surfaces, foliage and smoke, depth tested and not written. The
+  renderer orders the systems farthest center first, alpha ones before additive ones (`particleSystemDrawOrder`), and
+  sorts the particles of an alpha system per view; additive particles are not sorted. A system is drawn whole, so the
+  particles of two overlapping systems interleave wrongly, and they can sort wrongly against other blended surfaces.
 - They are unlit and never sample the scene depth, so there are no lit or soft particles: an intersection with geometry
   is a hard edge.
 - There is no collision with geometry, depth or physics bodies.
-- A layer holds at most `ParticleEffect::maxParticlesPerLayer` particles and an effect `ParticleEffect::maxLayers`
-  layers, and the renderer limits a layer's capacity further to `vke::MAX_PARTICLE_CAPACITY`.
+- A layer holds at most `ParticleEffect::maxParticlesPerLayer` (65536) particles and an effect
+  `ParticleEffect::maxLayers` (8) layers.
