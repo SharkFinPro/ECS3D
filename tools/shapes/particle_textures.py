@@ -1,9 +1,7 @@
-"""Particle sprites and flipbook sheets: white RGBA, shape in alpha, so a layer's color tints them.
-
-The renderer multiplies the sampled texel by the particle color, and both blend modes weight the color by the
-product alpha. Frame f of a sheet sits in row f // columns, column f % columns, counted from the top left; the
-sprite's up (+v here) is the top of the image.
-"""
+"""Particle sprites and flipbook sheets: white RGBA, shape in alpha, so a layer's color tints them."""
+# The renderer multiplies the sampled texel by the particle color, and both blend modes weight the color by the
+# product alpha. Frame f of a sheet sits in row f // columns, column f % columns, counted from the top left; the
+# sprite's up (+v here) is the top of the image.
 import math
 
 from textures import fbm, write_png_rgba
