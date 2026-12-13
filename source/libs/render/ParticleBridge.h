@@ -38,6 +38,14 @@ struct ParticlePreviewStatus
   uint32_t alive = 0;
 };
 
+// The bridge does not use vke::ParticleSystem::isFinished: it stays false while the system is submitted every frame,
+// since a readback is always in flight.
+[[nodiscard]] inline bool particleLayerFinished(const bool looping, const float duration, const float time,
+                                                const uint32_t alive)
+{
+  return !looping && time >= duration && alive == 0;
+}
+
 // The playback rules apply `preview` only to selected emitters.
 [[nodiscard]] inline ParticlePlaybackFrame particlePlaybackFrame(const ParticleFrameContext& context)
 {

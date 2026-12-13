@@ -99,7 +99,11 @@ void ParticleBridge::update(const ObjectManager& objectManager, GpuAssetCache& a
     frame.effectLoaded = effect != nullptr;
     frame.effectLooping = !effect || !effect->finiteDuration();
     frame.finished = !instance.systems.empty() &&
-                     std::ranges::all_of(instance.systems, [](const auto& system) { return system->isFinished(); });
+                     std::ranges::all_of(instance.systems, [](const auto& system) {
+                       const auto& description = system->getDescription();
+                       return particleLayerFinished(description.looping, description.duration, system->getTime(),
+                                                    system->getAliveCount());
+                     });
 
     step(uuid, instance, *components.particleEmitter, *components.transform, effect, assetCache, frame);
   }

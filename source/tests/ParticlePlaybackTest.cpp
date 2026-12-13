@@ -193,6 +193,15 @@ TEST(ParticlePlaybackTest, TheBridgeFrameCarriesTheContextAndThePreviewOverride)
   EXPECT_FALSE(plain.preview.restartRequested);
 }
 
+TEST(ParticlePlaybackTest, ALayerIsFinishedOnlyWhenNonLoopingPastItsDurationWithNothingAlive)
+{
+  EXPECT_TRUE(particleLayerFinished(false, 2.0f, 2.5f, 0));
+  EXPECT_TRUE(particleLayerFinished(false, 2.0f, 2.0f, 0));
+  EXPECT_FALSE(particleLayerFinished(true, 2.0f, 2.5f, 0));
+  EXPECT_FALSE(particleLayerFinished(false, 2.0f, 1.5f, 0));
+  EXPECT_FALSE(particleLayerFinished(false, 2.0f, 2.5f, 3));
+}
+
 TEST(ParticlePlaybackTest, PreviewOnPlaysUnselectedLoopingButNotOneShots)
 {
   ParticleEmitter emitter;
