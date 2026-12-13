@@ -37,6 +37,11 @@ std::shared_ptr<vke::VulkanEngine> GpuAssetCache::getRenderer() const
   return m_renderer;
 }
 
+const AssetRegistry* GpuAssetCache::getAssetRegistry() const
+{
+  return m_assetRegistry;
+}
+
 void GpuAssetCache::setProjectRoot(std::filesystem::path projectRoot)
 {
   if (projectRoot != m_projectRoot)

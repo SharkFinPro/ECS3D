@@ -43,6 +43,8 @@ public:
 
   [[nodiscard]] std::shared_ptr<vke::VulkanEngine> getRenderer() const;
 
+  [[nodiscard]] const AssetRegistry* getAssetRegistry() const;
+
   // The project folder asset paths resolve against first; empty means built-in assets only. A different
   // root schedules a reset of the loaded models, textures and render objects (see requestAssetReset).
   void setProjectRoot(std::filesystem::path projectRoot);

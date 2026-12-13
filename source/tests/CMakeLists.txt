@@ -200,6 +200,7 @@ add_executable(${PROJECT_NAME}
   LightGizmoVisibilityTest.cpp
   ParticleLifetimeSystemTest.cpp
   ParticlePlaybackTest.cpp
+  ParticleDescriptionTest.cpp
   EditorConnectionStateTest.cpp
   PlayControlsTest.cpp
   SceneStatusLayoutTest.cpp
@@ -561,6 +562,11 @@ add_executable(${PROJECT_NAME}
   # The engine's headless surface extractor and chunk grid, so the suite can mesh terrain exactly as the renderer does.
   ${ECS3D_VULKANENGINE_SOURCE_DIR}/source/components/assets/volume/MarchingCubesExtractor.cpp
   ${ECS3D_VULKANENGINE_SOURCE_DIR}/source/components/assets/volume/VolumeChunking.cpp
+
+  # The layer-to-description mapping is plain data; with the engine's own validator it checks that every loadable layer
+  # is accepted by the renderer.
+  ../libs/render/ParticleDescription.cpp
+  ${ECS3D_VULKANENGINE_SOURCE_DIR}/source/components/assets/particleSystems/ParticleEmitterDescription.cpp
 
   # The thumbnail letterbox and PNG encode depend only on the standard library and stb_image_write.
   ../libs/render/ThumbnailImage.cpp

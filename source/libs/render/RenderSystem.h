@@ -2,6 +2,7 @@
 #define RENDERSYSTEM_H
 
 #include "LiveObjectTracker.h"
+#include "ParticleBridge.h"
 #include "TerrainShadowVotes.h"
 #include "TerrainSideVotes.h"
 #include <glm/mat4x4.hpp>
@@ -40,6 +41,9 @@ public:
 
   // The view whose camera pose and projection updateCamera drives. Without one those calls leave the pose alone.
   void setView(std::shared_ptr<vke::View> view);
+
+  // What the particle emitters need besides the objects themselves; the app sets it before each variableUpdate.
+  void setParticleFrame(const ParticleFrameContext& context);
 
   // Every object in highlightUUIDs (the editor's selected objects) is outlined. The client passes none.
   void variableUpdate(const ObjectManager& objectManager, GpuAssetCache& assetCache,
@@ -156,6 +160,9 @@ private:
   LiveObjectTracker m_liveObjects;
 
   std::vector<std::shared_ptr<vke::RenderObject>> m_selectionOutlines;
+
+  ParticleBridge m_particleBridge;
+  ParticleFrameContext m_particleFrame;
 
   // The terrains drawn this frame; kept as a member so the set does not allocate every frame.
   std::unordered_set<uuids::uuid> m_drawnTerrains;

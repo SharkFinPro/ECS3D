@@ -1,0 +1,76 @@
+#ifndef PARTICLEBRIDGE_H
+#define PARTICLEBRIDGE_H
+
+#include "ParticlePlayback.h"
+#include <scenes/SceneManager.h>
+#include <chrono>
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <span>
+#include <unordered_map>
+#include <vector>
+#include <uuid.h>
+
+namespace vke {
+  class ParticleSystem;
+}
+
+class AssetRegistry;
+class GpuAssetCache;
+class ObjectManager;
+class Transform;
+struct ParticleEffect;
+
+// What the app knows about the scene that the objects do not say.
+struct ParticleFrameContext
+{
+  SceneStatus sceneStatus = SceneStatus::stopped;
+  bool editor = false;
+  bool previewEffects = false;
+};
+
+// Turns every ParticleEmitter into one vke::ParticleSystem per effect layer: ParticlePlayback decides what happens
+// to an emitter's instance each frame and this class carries it out. Call update from RenderSystem::variableUpdate,
+// before the frame's render().
+class ParticleBridge {
+public:
+  void update(const ObjectManager& objectManager, GpuAssetCache& assetCache,
+              std::span<const uuids::uuid> highlightUUIDs, const ParticleFrameContext& context);
+
+private:
+  struct Instance {
+    ParticlePlayback playback;
+    std::vector<std::shared_ptr<vke::ParticleSystem>> systems;
+    // The effect body the systems were built from, or were last tried to be built from.
+    std::shared_ptr<const ParticleEffect> effect;
+    // The body whose failure was logged, so one broken body is reported once however often it is retried.
+    std::shared_ptr<const ParticleEffect> reportedFailure;
+    bool emitting = false;
+    uint64_t lastSeenFrame = 0;
+
+    void clear();
+    void setEmitting(bool emit);
+  };
+
+  void step(const uuids::uuid& uuid, Instance& instance, const ParticleEmitter& emitter, const Transform& transform,
+            const std::shared_ptr<const ParticleEffect>& effect, GpuAssetCache& assetCache,
+            const ParticlePlaybackFrame& frame);
+
+  // Creates a system for every layer of the effect; on a failure logs it, and the instance keeps no systems.
+  void build(const uuids::uuid& uuid, Instance& instance, const std::shared_ptr<const ParticleEffect>& effect,
+             GpuAssetCache& assetCache);
+
+  // Moves existing systems to a changed effect body, keeping their live particles when the layer count matches.
+  void refresh(const uuids::uuid& uuid, Instance& instance, const std::shared_ptr<const ParticleEffect>& effect,
+               GpuAssetCache& assetCache);
+
+  void reportFailure(const uuids::uuid& uuid, Instance& instance, const std::shared_ptr<const ParticleEffect>& effect,
+                     const char* what);
+
+  std::unordered_map<uuids::uuid, Instance> m_instances;
+  std::optional<std::chrono::steady_clock::time_point> m_lastUpdate;
+  uint64_t m_frame = 0;
+};
+
+#endif //PARTICLEBRIDGE_H

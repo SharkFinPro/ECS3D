@@ -112,6 +112,11 @@ void RenderSystem::setTerrainStore(std::shared_ptr<const terrain::TerrainStore> 
   m_terrainStore = std::move(terrainStore);
 }
 
+void RenderSystem::setParticleFrame(const ParticleFrameContext& context)
+{
+  m_particleFrame = context;
+}
+
 void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCache& assetCache,
                                  std::span<const uuids::uuid> highlightUUIDs)
 {
@@ -409,6 +414,9 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
     }
   }
   m_terrainDraws.clear();
+
+  // Particle systems submitted after the compute is recorded are ignored, so they go in before render().
+  m_particleBridge.update(objectManager, assetCache, highlightUUIDs, m_particleFrame);
 
   // Release every render resource keyed by a uuid no longer in the scene (object deleted, scene
   // switched, project reloaded) - otherwise these caches grow for the life of the process, and a
