@@ -104,7 +104,7 @@ public:
       {
         m_finishedTime = 0.0f;
       }
-      else
+      else if (!(preview && frame.preview.paused))
       {
         m_finishedTime += sanitize(frame.frameDelta);
         if (m_finishedTime >= replayDelay)

@@ -373,6 +373,12 @@ void SettingsPanel::displayViewport()
     editorViewportSettings::writeStatsReadout(*m_settings, statsReadout);
   }
 
+  bool previewEffects = editorViewportSettings::readPreviewEffects(*m_settings);
+  if (gc::accentCheckbox("Preview effects", &previewEffects))
+  {
+    editorViewportSettings::writePreviewEffects(*m_settings, previewEffects);
+  }
+
   ImGui::Spacing();
   ImGui::Separator();
   ImGui::Spacing();

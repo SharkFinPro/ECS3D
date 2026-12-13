@@ -28,7 +28,39 @@ struct ParticleFrameContext
   SceneStatus sceneStatus = SceneStatus::stopped;
   bool editor = false;
   bool previewEffects = false;
+  ParticlePreviewOverride preview{};
+  // The emitter `preview` applies to; it counts as selected even when the Highlight setting is off.
+  std::optional<uuids::uuid> previewTarget;
 };
+
+// What the viewport's preview readout shows for one emitter's live instance.
+struct ParticlePreviewStatus
+{
+  float elapsed = 0.0f;
+  uint32_t alive = 0;
+};
+
+// The bridge does not use vke::ParticleSystem::isFinished: it stays false while the system is submitted every frame,
+// since a readback is always in flight.
+[[nodiscard]] inline bool particleLayerFinished(const bool looping, const float duration, const float time,
+                                                const uint32_t alive)
+{
+  return !looping && time >= duration && alive == 0;
+}
+
+[[nodiscard]] inline ParticlePlaybackFrame particlePlaybackFrame(const ParticleFrameContext& context,
+                                                                 const uuids::uuid& emitter, const bool highlighted)
+{
+  const bool isTarget = emitter == context.previewTarget;
+
+  ParticlePlaybackFrame frame;
+  frame.sceneStatus = context.sceneStatus;
+  frame.editor = context.editor;
+  frame.previewEffects = context.previewEffects;
+  frame.selected = highlighted || isTarget;
+  frame.preview = isTarget ? context.preview : ParticlePreviewOverride{};
+  return frame;
+}
 
 // Turns every ParticleEmitter into one vke::ParticleSystem per effect layer: ParticlePlayback decides what happens
 // to an emitter's instance each frame and this class carries it out. Call update from RenderSystem::variableUpdate,
@@ -37,6 +69,9 @@ class ParticleBridge {
 public:
   void update(const ObjectManager& objectManager, GpuAssetCache& assetCache,
               std::span<const uuids::uuid> highlightUUIDs, const ParticleFrameContext& context);
+
+  // Empty when the emitter has no live systems; alive comes from a GPU readback a few frames late.
+  [[nodiscard]] std::optional<ParticlePreviewStatus> previewStatus(const uuids::uuid& emitter) const;
 
 private:
   struct Instance {

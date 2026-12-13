@@ -15,6 +15,7 @@
 #include <ViewportGizmo.h>
 #include <Gizmo.h>
 #include <EditorGizmoSettings.h>
+#include <EditorViewportSettings.h>
 #include <SettingsStore.h>
 #include <objects/components/Component.h>
 #include <objects/components/Camera.h>
@@ -427,11 +428,17 @@ void EditorApp::displaySceneStatusOverflow()
     ImGui::OpenPopup(popupId);
   }
 
-  ImGui::SetItemTooltip("More: player");
+  ImGui::SetItemTooltip("More: player, effect preview");
 
   if (ImGui::BeginPopup(popupId))
   {
     displayPlayerSelector();
+
+    bool previewEffects = editorViewportSettings::readPreviewEffects(*m_settings);
+    if (gc::accentCheckbox("Preview effects", &previewEffects))
+    {
+      editorViewportSettings::writePreviewEffects(*m_settings, previewEffects);
+    }
 
     ImGui::EndPopup();
   }

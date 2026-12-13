@@ -44,6 +44,26 @@ TEST_F(EditorViewportSettings, ShowGridDefaultsToTrue)
   EXPECT_TRUE(editorViewportSettings::readShowGrid(settings));
 }
 
+TEST_F(EditorViewportSettings, PreviewEffectsDefaultsToOn)
+{
+  const SettingsStore settings(m_file);
+
+  EXPECT_TRUE(editorViewportSettings::defaultPreviewEffects);
+  EXPECT_TRUE(editorViewportSettings::readPreviewEffects(settings));
+}
+
+TEST_F(EditorViewportSettings, PreviewEffectsRoundTripsAndIsIndependentOfTheGrid)
+{
+  SettingsStore settings(m_file);
+
+  editorViewportSettings::writePreviewEffects(settings, false);
+  EXPECT_FALSE(editorViewportSettings::readPreviewEffects(settings));
+  EXPECT_TRUE(editorViewportSettings::readShowGrid(settings));
+
+  editorViewportSettings::writePreviewEffects(settings, true);
+  EXPECT_TRUE(editorViewportSettings::readPreviewEffects(settings));
+}
+
 TEST_F(EditorViewportSettings, StatsReadoutDefaultsToOff)
 {
   const SettingsStore settings(m_file);

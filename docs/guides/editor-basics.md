@@ -63,6 +63,8 @@ The scene window is the viewport. By default it looks through the Editor Camera,
   gizmo handle.
 - A Light Renderer's Type is Point, Spot or Directional. A directional light is a sun: it shines along its Direction from everywhere, so its position does not matter. Point and spot lights have a Range (0 means unlimited); a ranged light fades out, so raise Diffuse above 1 to light anything far away. Only a directional light has a Shadow Distance.
 - Lights show a small icon at their position while the scene is stopped. Ctrl+click it to select the light.
+- Selecting a Particle Emitter shows Pause/Play, Restart, a Speed slider and the elapsed time and alive count at the
+  bottom-left of the viewport. They preview only in this editor and are never sent to the server or saved.
 
 ### The transform gizmo
 
@@ -159,7 +161,8 @@ Open Window, then Settings. It has four sections.
 
 - Appearance: the editor's colors.
 - Viewport: camera speed, Show Grid, the Stats readout (frame, server tick and network figures in the viewport
-  corner) and the gizmo snap options. The grid shows only through the Editor Camera.
+  corner), Preview effects (looping particle effects play while the scene is stopped) and the gizmo
+  snap options. The grid shows only through the Editor Camera.
 - Display: Vertical sync and a frame rate limit (10 to 1000 fps, or Unlimited frame rate). Type a limit and press
   Enter or click away to apply it. The section shows the present mode in use; if the display cannot turn vsync off,
   it says so. Below that, Rendering has a Ray tracing checkbox. It is a local setting the editor remembers, grayed

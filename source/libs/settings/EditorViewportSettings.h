@@ -8,11 +8,14 @@ namespace editorViewportSettings {
 
   inline constexpr bool defaultStatsReadout = false;
 
+  inline constexpr bool defaultPreviewEffects = true;
+
   // Matches the engine's own default, so a user who never touched the setting sees no change.
   inline constexpr bool defaultRayTracing = true;
 
   inline constexpr const char* showGridKey = "editor.viewport.showGrid";
   inline constexpr const char* statsReadoutKey = "editor.viewport.statsReadout";
+  inline constexpr const char* previewEffectsKey = "editor.viewport.previewEffects";
   inline constexpr const char* rayTracingKey = "editor.display.rayTracing";
 
   [[nodiscard]] bool readShowGrid(const SettingsStore& settings);
@@ -20,6 +23,9 @@ namespace editorViewportSettings {
 
   [[nodiscard]] bool readStatsReadout(const SettingsStore& settings);
   void writeStatsReadout(SettingsStore& settings, bool show);
+
+  [[nodiscard]] bool readPreviewEffects(const SettingsStore& settings);
+  void writePreviewEffects(SettingsStore& settings, bool enabled);
 
   [[nodiscard]] bool readRayTracing(const SettingsStore& settings);
   void writeRayTracing(SettingsStore& settings, bool enabled);

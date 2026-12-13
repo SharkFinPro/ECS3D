@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include "ParticleBridge.h"
 #include "ParticlePlayback.h"
 #include <objects/components/ParticleEmitter.h>
 #include <scenes/SceneManager.h>
@@ -166,6 +167,54 @@ TEST(ParticlePlaybackTest, PreviewOffPlaysOnlySelectedEvenWhenNotPlaying)
   const auto deselected = selected.step(emitter, editorFrame(false, false));
   EXPECT_TRUE(deselected.destroy);
   EXPECT_FALSE(deselected.draw);
+}
+
+TEST(ParticlePlaybackTest, TheBridgeFrameCarriesTheContextAndTheOverrideOnlyForTheTarget)
+{
+  const auto target = uuids::uuid::from_string("11111111-1111-4111-8111-111111111111").value();
+  const auto other = uuids::uuid::from_string("22222222-2222-4222-8222-222222222222").value();
+
+  ParticleFrameContext context;
+  context.sceneStatus = SceneStatus::running;
+  context.editor = true;
+  context.previewEffects = true;
+  context.preview.paused = true;
+  context.preview.speed = 2.5f;
+  context.preview.restartRequested = true;
+  context.previewTarget = target;
+
+  const auto targeted = particlePlaybackFrame(context, target, false);
+
+  EXPECT_EQ(targeted.sceneStatus, SceneStatus::running);
+  EXPECT_TRUE(targeted.editor);
+  EXPECT_TRUE(targeted.previewEffects);
+  EXPECT_TRUE(targeted.selected);
+  EXPECT_TRUE(targeted.preview.paused);
+  EXPECT_FLOAT_EQ(targeted.preview.speed, 2.5f);
+  EXPECT_TRUE(targeted.preview.restartRequested);
+
+  const auto highlighted = particlePlaybackFrame(context, other, true);
+  EXPECT_TRUE(highlighted.selected);
+  EXPECT_FALSE(highlighted.preview.paused);
+  EXPECT_FLOAT_EQ(highlighted.preview.speed, 1.0f);
+  EXPECT_FALSE(highlighted.preview.restartRequested);
+
+  const auto neither = particlePlaybackFrame(context, other, false);
+  EXPECT_FALSE(neither.selected);
+  EXPECT_FALSE(neither.preview.paused);
+
+  const auto noTarget = particlePlaybackFrame(ParticleFrameContext{}, target, false);
+  EXPECT_FALSE(noTarget.selected);
+  EXPECT_FALSE(noTarget.preview.restartRequested);
+}
+
+TEST(ParticlePlaybackTest, ALayerIsFinishedOnlyWhenNonLoopingPastItsDurationWithNothingAlive)
+{
+  EXPECT_TRUE(particleLayerFinished(false, 2.0f, 2.5f, 0));
+  EXPECT_TRUE(particleLayerFinished(false, 2.0f, 2.0f, 0));
+  EXPECT_FALSE(particleLayerFinished(true, 2.0f, 2.5f, 0));
+  EXPECT_FALSE(particleLayerFinished(false, 2.0f, 1.5f, 0));
+  EXPECT_FALSE(particleLayerFinished(false, 2.0f, 2.5f, 3));
 }
 
 TEST(ParticlePlaybackTest, PreviewOnPlaysUnselectedLoopingButNotOneShots)
@@ -479,6 +528,28 @@ TEST(ParticlePlaybackTest, ReplayFiresAtExactlyOneSecond)
   frame.finished = true;
   EXPECT_TRUE(playback.step(emitter, frame).create);
   EXPECT_FALSE(playback.step(emitter, frame).restart);
+  EXPECT_TRUE(playback.step(emitter, frame).restart);
+}
+
+TEST(ParticlePlaybackTest, APausedPreviewHoldsTheReplayGap)
+{
+  ParticleEmitter emitter;
+  emitter.setEffect(effectA());
+  ParticlePlayback playback;
+
+  auto frame = editorFrame(true, false);
+  frame.effectLooping = false;
+  frame.finished = true;
+  EXPECT_TRUE(playback.step(emitter, frame).create);
+  EXPECT_FALSE(playback.step(emitter, frame).restart);
+
+  frame.preview.paused = true;
+  for (int i = 0; i < 6; ++i)
+  {
+    EXPECT_FALSE(playback.step(emitter, frame).restart);
+  }
+
+  frame.preview.paused = false;
   EXPECT_TRUE(playback.step(emitter, frame).restart);
 }
 

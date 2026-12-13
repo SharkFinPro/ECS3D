@@ -22,6 +22,16 @@ namespace editorViewportSettings {
     settings.set(statsReadoutKey, show);
   }
 
+  bool readPreviewEffects(const SettingsStore& settings)
+  {
+    return settings.get<bool>(previewEffectsKey, defaultPreviewEffects);
+  }
+
+  void writePreviewEffects(SettingsStore& settings, const bool enabled)
+  {
+    settings.set(previewEffectsKey, enabled);
+  }
+
   bool readRayTracing(const SettingsStore& settings)
   {
     return settings.get<bool>(rayTracingKey, defaultRayTracing);

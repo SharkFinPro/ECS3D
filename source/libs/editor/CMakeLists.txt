@@ -26,6 +26,7 @@ add_library(${PROJECT_NAME}
   PrefabBodyEdits.h
   ParticleEffectEdits.h
   ParticleCurveEdit.h
+  ParticlePreviewControls.h
   AssetDisplay.h
   Selection.h
   PickClick.h

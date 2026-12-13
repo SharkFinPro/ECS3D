@@ -93,22 +93,43 @@ void ParticleBridge::update(const ObjectManager& objectManager, GpuAssetCache& a
     auto& instance = m_instances[uuid];
     instance.lastSeenFrame = m_frame;
 
-    ParticlePlaybackFrame frame;
-    frame.sceneStatus = context.sceneStatus;
+    ParticlePlaybackFrame frame = particlePlaybackFrame(
+      context, uuid, std::ranges::find(highlightUUIDs, uuid) != highlightUUIDs.end());
     frame.frameDelta = frameDelta;
-    frame.editor = context.editor;
-    frame.previewEffects = context.previewEffects;
-    frame.selected = std::ranges::find(highlightUUIDs, uuid) != highlightUUIDs.end();
     frame.effectLoaded = effect != nullptr;
     frame.effectLooping = !effect || !effect->finiteDuration();
     frame.finished = !instance.systems.empty() &&
-                     std::ranges::all_of(instance.systems, [](const auto& system) { return system->isFinished(); });
+                     std::ranges::all_of(instance.systems, [](const auto& system) {
+                       const auto& description = system->getDescription();
+                       return particleLayerFinished(description.looping, description.duration, system->getTime(),
+                                                    system->getAliveCount());
+                     });
 
     step(uuid, instance, *components.particleEmitter, *components.transform, effect, assetCache, frame);
   }
 
   // Dropping the last reference retires a system's buffers once no frame in flight uses them.
   std::erase_if(m_instances, [this](const auto& entry) { return entry.second.lastSeenFrame != m_frame; });
+}
+
+std::optional<ParticlePreviewStatus> ParticleBridge::previewStatus(const uuids::uuid& emitter) const
+{
+  const auto found = m_instances.find(emitter);
+
+  if (found == m_instances.end() || found->second.systems.empty())
+  {
+    return std::nullopt;
+  }
+
+  ParticlePreviewStatus status;
+
+  for (const auto& system : found->second.systems)
+  {
+    status.elapsed = std::max(status.elapsed, system->getTime());
+    status.alive += system->getAliveCount();
+  }
+
+  return status;
 }
 
 void ParticleBridge::step(const uuids::uuid& uuid, Instance& instance, const ParticleEmitter& emitter,
