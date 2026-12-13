@@ -2,6 +2,7 @@
 
 #include <AssetCreateFlow.h>
 #include <assets/AssetRegistry.h>
+#include <particles/ParticleEffect.h>
 
 #include <cstdio>
 #include <cstring>
@@ -33,6 +34,12 @@ namespace {
     {
       m_registry.registerAsset({ .uuid = makeUUID(++m_next), .type = AssetType::Prefab, .path = name,
                                  .body = "{}" });
+    }
+
+    void addParticleEffect(const std::string& name)
+    {
+      m_registry.registerAsset({ .uuid = makeUUID(++m_next), .type = AssetType::ParticleEffect, .path = name,
+                                 .body = assetNaming::defaultParticleEffectBody() });
     }
 
     void addScript(const std::string& className)
@@ -176,14 +183,65 @@ TEST_F(AssetCreateFlowTest, ASceneNameCollidingWithAPrefabIsRefusedAndTheOtherWa
 
   m_flow.begin(AssetCreateFlow::Type::Scene, "", "Shared");
   EXPECT_FALSE(m_flow.validate(m_registry, noFiles));
-  EXPECT_EQ(m_flow.error(), "A scene or prefab named Shared already exists.");
+  EXPECT_EQ(m_flow.error(), "A scene, prefab or particle effect named Shared already exists.");
 
   m_flow.begin(AssetCreateFlow::Type::Prefab, "", "Level");
   EXPECT_FALSE(m_flow.validate(m_registry, noFiles));
-  EXPECT_EQ(m_flow.error(), "A scene or prefab named Level already exists.");
+  EXPECT_EQ(m_flow.error(), "A scene, prefab or particle effect named Level already exists.");
 
   m_flow.begin(AssetCreateFlow::Type::Scene, "", "Unused");
   EXPECT_TRUE(m_flow.validate(m_registry, noFiles));
+}
+
+TEST_F(AssetCreateFlowTest, AParticleEffectNameSharesTheSceneAndPrefabNameSpace)
+{
+  using Type = AssetCreateFlow::Type;
+
+  addScene("Level");
+  addPrefab("Crate");
+  addParticleEffect("Smoke");
+
+  for (const char* taken : { "Level", "Crate", "Smoke" })
+  {
+    m_flow.begin(Type::ParticleEffect, "", taken);
+    EXPECT_FALSE(m_flow.validate(m_registry, noFiles)) << taken;
+    EXPECT_EQ(m_flow.error(), std::string("A scene, prefab or particle effect named ") + taken + " already exists.");
+  }
+
+  m_flow.begin(Type::ParticleEffect, "", "Sparks");
+  EXPECT_TRUE(m_flow.validate(m_registry, noFiles));
+
+  // A scene or prefab collides with an effect the same way.
+  m_flow.begin(Type::Prefab, "", "Smoke");
+  EXPECT_FALSE(m_flow.validate(m_registry, noFiles));
+}
+
+TEST_F(AssetCreateFlowTest, TheDefaultParticleEffectNameSkipsATakenOne)
+{
+  EXPECT_EQ(assetNaming::uniqueParticleEffectName(m_registry, "New Particle Effect"), "New Particle Effect");
+
+  addParticleEffect("New Particle Effect");
+  EXPECT_EQ(assetNaming::uniqueParticleEffectName(m_registry, "New Particle Effect"), "New Particle Effect (2)");
+
+  addPrefab("New Particle Effect (2)");
+  EXPECT_EQ(assetNaming::uniqueParticleEffectName(m_registry, "New Particle Effect"), "New Particle Effect (3)");
+}
+
+TEST_F(AssetCreateFlowTest, ParticleEffectJsonCarriesTheDefaultBodyWithOneLayer)
+{
+  const auto id = makeUUID(20);
+
+  m_flow.begin(AssetCreateFlow::Type::ParticleEffect, "", "Smoke");
+  const auto json = m_flow.addAssetJson(id, "", "proj", "unused");
+
+  EXPECT_EQ(json.at("assetType"), "particleEffect");
+  EXPECT_EQ(json.at("uuid"), uuids::to_string(id));
+  EXPECT_EQ(json.at("name"), "Smoke");
+
+  const auto body = nlohmann::json::parse(json.at("body").get<std::string>());
+  const auto effect = ParticleEffect::loadFromJSON(body, nullptr);
+  ASSERT_TRUE(effect.has_value());
+  EXPECT_EQ(effect->layers.size(), 1u);
 }
 
 TEST_F(AssetCreateFlowTest, ASceneOrPrefabNameDoesNotCollideWithAScriptName)
@@ -220,6 +278,7 @@ TEST(AssetCreateFlowTypes, OnlyModelTextureAndScriptWriteFiles)
   EXPECT_TRUE(AssetCreateFlow::writesFiles(Type::Script));
   EXPECT_FALSE(AssetCreateFlow::writesFiles(Type::Scene));
   EXPECT_FALSE(AssetCreateFlow::writesFiles(Type::Prefab));
+  EXPECT_FALSE(AssetCreateFlow::writesFiles(Type::ParticleEffect));
   EXPECT_FALSE(AssetCreateFlow::writesFiles(Type::None));
 }
 
@@ -303,7 +362,7 @@ TEST_F(AssetCreateFlowTest, OnlyASceneIsRememberedForActivation)
 {
   using Type = AssetCreateFlow::Type;
 
-  for (const Type type : { Type::Model, Type::Texture, Type::Script, Type::Prefab })
+  for (const Type type : { Type::Model, Type::Texture, Type::Script, Type::Prefab, Type::ParticleEffect })
   {
     m_flow.begin(type, "src", "Thing");
     m_flow.committed(makeUUID(13));
