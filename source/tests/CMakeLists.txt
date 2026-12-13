@@ -237,6 +237,7 @@ add_executable(${PROJECT_NAME}
   SceneScriptsPanelTest.cpp
   AssetNamingTest.cpp
   AssetCreateFlowTest.cpp
+  ParticleEffectEditsTest.cpp
   ObjectNameFieldTest.cpp
   PrefabTest.cpp
   FixedTimestepTest.cpp
