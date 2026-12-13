@@ -46,20 +46,12 @@ namespace {
   }
 }
 
-TEST(ParticleDescriptionTest, DefaultLayerMapsFieldByField)
+TEST(ParticleDescriptionTest, LayerMapsEmissionShapeAndRanges)
 {
   ParticleLayer layer;
   layer.bursts = {{0.5f, 20}};
   layer.rotation = {-90.0f, 180.0f};
   layer.angularVelocity = {10.0f, 20.0f};
-  layer.constantForce = {1.0f, 2.0f, 3.0f};
-  layer.gravity = 0.5f;
-  layer.drag = 0.25f;
-  layer.noiseStrength = 2.0f;
-  layer.noiseFrequency = 3.0f;
-  layer.flipbookColumns = 4;
-  layer.flipbookRows = 2;
-  layer.flipbookFps = 12.0f;
   layer.emitFromSurface = true;
   layer.randomDirection = true;
   layer.looping = false;
@@ -92,6 +84,23 @@ TEST(ParticleDescriptionTest, DefaultLayerMapsFieldByField)
   EXPECT_NEAR(description.rotation.max, pi, 1e-5f);
   EXPECT_NEAR(description.angularVelocity.min, 10.0f * pi / 180.0f, 1e-5f);
   EXPECT_NEAR(description.angularVelocity.max, 20.0f * pi / 180.0f, 1e-5f);
+
+  expectValid(description);
+}
+
+TEST(ParticleDescriptionTest, LayerMapsForcesAndFlipbook)
+{
+  ParticleLayer layer;
+  layer.constantForce = {1.0f, 2.0f, 3.0f};
+  layer.gravity = 0.5f;
+  layer.drag = 0.25f;
+  layer.noiseStrength = 2.0f;
+  layer.noiseFrequency = 3.0f;
+  layer.flipbookColumns = 4;
+  layer.flipbookRows = 2;
+  layer.flipbookFps = 12.0f;
+
+  const auto description = describeParticleLayer(layer, nullptr);
 
   EXPECT_FLOAT_EQ(description.gravityMultiplier, 0.5f);
   EXPECT_FLOAT_EQ(description.drag, 0.25f);
