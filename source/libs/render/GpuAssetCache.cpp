@@ -722,6 +722,7 @@ void GpuAssetCache::applyPendingReset()
   }
 
   m_resetPending = false;
+  ++m_resetCount;
 
   const auto assetManager = m_renderer->getAssetManager();
 
@@ -743,6 +744,11 @@ void GpuAssetCache::applyPendingReset()
   m_textures.drain([&assetManager](std::shared_ptr<vke::Texture2D> texture) {
     assetManager->release(std::move(texture));
   });
+}
+
+std::uint64_t GpuAssetCache::getResetCount() const
+{
+  return m_resetCount;
 }
 
 void GpuAssetCache::pruneStale(const std::unordered_set<uuids::uuid>& liveUUIDs)

@@ -71,6 +71,7 @@ private:
   std::unordered_map<uuids::uuid, Instance> m_instances;
   std::optional<std::chrono::steady_clock::time_point> m_lastUpdate;
   uint64_t m_frame = 0;
+  uint64_t m_seenResetCount = 0;
 };
 
 #endif //PARTICLEBRIDGE_H

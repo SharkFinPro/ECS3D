@@ -67,6 +67,17 @@ void ParticleBridge::update(const ObjectManager& objectManager, GpuAssetCache& a
 
   const auto* registry = assetCache.getAssetRegistry();
 
+  // A reset released every texture the systems were described with; forgetting the effect re-describes them.
+  if (assetCache.getResetCount() != m_seenResetCount)
+  {
+    m_seenResetCount = assetCache.getResetCount();
+
+    for (auto& entry : m_instances)
+    {
+      entry.second.effect.reset();
+    }
+  }
+
   for (const auto& object : objectManager.getAllObjects())
   {
     const auto components = gatherRenderComponents(*object);
