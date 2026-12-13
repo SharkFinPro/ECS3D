@@ -1,5 +1,6 @@
 #include "ParticleDescription.h"
 
+#include <WorldUnits.h>
 #include <glm/common.hpp>
 #include <glm/trigonometric.hpp>
 #include <algorithm>
@@ -187,7 +188,9 @@ vke::ParticleEmitterDescription describeParticleLayer(const ParticleLayer& layer
   description.sizeOverLife = mapCurve(layer.sizeOverLife);
   description.speedOverLife = mapCurve(layer.speedOverLife);
 
-  description.gravityMultiplier = finiteOr(layer.gravity, 0.0f);
+  // A rigid body falls at 9.81 m/s^2, which is worldUnitsPerMeter times the renderer's 9.81 world units/s^2, so
+  // scaling makes a layer gravity of 1 fall like a body.
+  description.gravityMultiplier = finiteOr(layer.gravity, 0.0f) * worldUnitsPerMeter;
   description.drag = atLeast(layer.drag, 0.0f);
   description.constantForce = {finiteOr(layer.constantForce.x, 0.0f), finiteOr(layer.constantForce.y, 0.0f),
                                finiteOr(layer.constantForce.z, 0.0f)};

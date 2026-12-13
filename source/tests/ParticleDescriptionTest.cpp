@@ -2,6 +2,7 @@
 
 #include "ParticleDescription.h"
 
+#include <WorldUnits.h>
 #include <nlohmann/json.hpp>
 #include <cmath>
 #include <limits>
@@ -33,11 +34,11 @@ namespace {
     EXPECT_TRUE(problems.empty()) << joined(problems);
   }
 
-  ParticleLayer loadedLayer(const json& layer)
+  void loadLayer(const json& layer, ParticleLayer& out)
   {
     const auto effect = ParticleEffect::loadFromJSON({{"version", 1}, {"layers", json::array({layer})}}, nullptr);
-    EXPECT_TRUE(effect.has_value());
-    return effect->layers.front();
+    ASSERT_TRUE(effect.has_value());
+    out = effect->layers.front();
   }
 
   uuids::uuid objectA()
@@ -102,7 +103,7 @@ TEST(ParticleDescriptionTest, LayerMapsForcesAndFlipbook)
 
   const auto description = describeParticleLayer(layer, nullptr);
 
-  EXPECT_FLOAT_EQ(description.gravityMultiplier, 0.5f);
+  EXPECT_FLOAT_EQ(description.gravityMultiplier, 0.5f * worldUnitsPerMeter);
   EXPECT_FLOAT_EQ(description.drag, 0.25f);
   EXPECT_EQ(description.constantForce, glm::vec3(1.0f, 2.0f, 3.0f));
   EXPECT_FLOAT_EQ(description.noiseStrength, 2.0f);
@@ -216,7 +217,8 @@ TEST(ParticleDescriptionTest, EveryEnumValueMapsToItsNamesake)
 
 TEST(ParticleDescriptionTest, LoadedExtremesStillValidate)
 {
-  const auto layer = loadedLayer({
+  ParticleLayer layer;
+  loadLayer({
     {"maxParticles", 1000000}, {"duration", 0.05}, {"rate", 1e9}, {"angle", 500.0}, {"radius", -3.0},
     {"boxExtents", {-1.0, 0.0, 5000.0}},
     {"bursts", {{{"time", 0.05}, {"count", 5}}, {{"time", 0.0}, {"count", 0}}, {{"time", 10.0}, {"count", 3}}}},
@@ -229,7 +231,11 @@ TEST(ParticleDescriptionTest, LoadedExtremesStillValidate)
     {"sizeOverLife", {{{"t", 2.0}, {"value", -4.0}}, {{"t", -1.0}, {"value", 1000.0}}}},
     {"speedOverLife", {{{"t", 0.5}, {"value", -4.0}}}},
     {"gravity", -5000.0}, {"drag", -1.0}, {"noiseStrength", -1.0}, {"noiseFrequency", 0.0},
-    {"flipbookColumns", 0}, {"flipbookRows", 1000}, {"flipbookFps", -4.0}});
+    {"flipbookColumns", 0}, {"flipbookRows", 1000}, {"flipbookFps", -4.0}}, layer);
+  if (HasFatalFailure())
+  {
+    return;
+  }
 
   const auto description = describeParticleLayer(layer, nullptr);
 
@@ -239,6 +245,18 @@ TEST(ParticleDescriptionTest, LoadedExtremesStillValidate)
   EXPECT_FLOAT_EQ(description.bursts[0].time, 0.0f);
   EXPECT_GE(description.speed.min, 0.0f);
   EXPECT_LE(description.shape.coneAngle, pi);
+}
+
+TEST(ParticleDescriptionTest, ConeAngleBelowPiForAHandBuiltLayer)
+{
+  ParticleLayer layer;
+  layer.angle = 200.0f;
+
+  const auto description = describeParticleLayer(layer, nullptr);
+
+  EXPECT_LT(description.shape.coneAngle, pi);
+  EXPECT_GT(description.shape.coneAngle, pi / 2.0f);
+  expectValid(description);
 }
 
 TEST(ParticleDescriptionTest, BurstsKeepOnlyThoseInsideTheCycle)
@@ -298,6 +316,11 @@ TEST(ParticleDescriptionTest, SeedIsStableAndVariesByLayerAndObject)
 
   const auto other = uuids::uuid::from_string("223e4567-e89b-12d3-a456-426614174000").value();
   EXPECT_NE(particleSeed(objectA(), 0), particleSeed(other, 0));
+}
+
+TEST(ParticleDescriptionTest, SeedMatchesTheGoldenValue)
+{
+  EXPECT_EQ(particleSeed(objectA(), 1), 1480744977u);
 }
 
 TEST(ParticleDescriptionTest, FrameDeltaIsClamped)
