@@ -8,6 +8,7 @@ import os  # noqa: E402
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import library  # noqa: E402
+import particle_textures  # noqa: E402
 import primitives  # noqa: E402
 import textures  # noqa: E402
 from glb import write_glb  # noqa: E402
@@ -47,6 +48,10 @@ def main():
     textures.checker(os.path.join(tex, "missing_texture.png"), textures.CHECKER_MISSING)
     for name, color in textures.PALETTE.items():
         textures.solid(os.path.join(tex, "palette_%s.png" % name), color)
+    for name, shade_alpha in particle_textures.SPRITES.items():
+        particle_textures.write_sprite(os.path.join(tex, name + ".png"), shade_alpha)
+    for name, (columns, rows, frame_pixel) in particle_textures.FLIPBOOKS.items():
+        particle_textures.write_flipbook(os.path.join(tex, name + ".png"), columns, rows, frame_pixel)
 
 
 if __name__ == "__main__":

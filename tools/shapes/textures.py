@@ -1,4 +1,5 @@
 """PNG writer and the default textures. Standard library only, deterministic output."""
+import math
 import struct
 import zlib
 
@@ -38,6 +39,57 @@ def write_png(path, width, height, pixel):
     data += _chunk(b"IEND", b"")
     with open(path, "wb") as f:
         f.write(data)
+
+
+def write_png_rgba(path, width, height, pixel):
+    """Write an 8-bit RGBA PNG whose pixel(x, y) callback returns (r, g, b, a)."""
+    rows = bytearray()
+    for y in range(height):
+        rows.append(0)
+        for x in range(width):
+            rows.extend(pixel(x, y))
+    data = b"\x89PNG\r\n\x1a\n"
+    data += _chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0))
+    data += _chunk(b"IDAT", zlib.compress(bytes(rows), 9))
+    data += _chunk(b"IEND", b"")
+    with open(path, "wb") as f:
+        f.write(data)
+
+
+def hash01(ix, iy, seed):
+    """Integer lattice hash in [0, 1]; explicit 32-bit arithmetic keeps output identical everywhere."""
+    mask = 0xFFFFFFFF
+    h = (ix * 374761393 + iy * 668265263 + seed * 2246822519) & mask
+    h = ((h ^ (h >> 13)) * 1274126177) & mask
+    h ^= h >> 16
+    return h / mask
+
+
+def value_noise(x, y, seed):
+    """Smoothly interpolated lattice noise in [0, 1]."""
+    ix = math.floor(x)
+    iy = math.floor(y)
+    fx = x - ix
+    fy = y - iy
+    fx = fx * fx * (3.0 - 2.0 * fx)
+    fy = fy * fy * (3.0 - 2.0 * fy)
+    top = hash01(ix, iy, seed) * (1.0 - fx) + hash01(ix + 1, iy, seed) * fx
+    bottom = hash01(ix, iy + 1, seed) * (1.0 - fx) + hash01(ix + 1, iy + 1, seed) * fx
+    return top * (1.0 - fy) + bottom * fy
+
+
+def fbm(x, y, seed, octaves=4):
+    """Fractal sum of value noise, normalized to [0, 1]."""
+    total = 0.0
+    amplitude = 1.0
+    norm = 0.0
+    for octave in range(octaves):
+        total += amplitude * value_noise(x, y, seed + octave * 31)
+        norm += amplitude
+        x *= 2.0
+        y *= 2.0
+        amplitude *= 0.5
+    return total / norm
 
 
 def grid_checker(path, size=512, cells=8, heavy_every=4):

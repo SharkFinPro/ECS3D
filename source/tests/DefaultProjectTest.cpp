@@ -27,9 +27,11 @@
 #include <glm/vec3.hpp>
 #include <nlohmann/json.hpp>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
 #include <map>
 #include <memory>
 #include <numbers>
@@ -163,8 +165,49 @@ namespace {
     { "66a8a6fc-d151-4567-9ce5-2e17cc675fe0", "assets/textures/palette_blue.png" },
     { "1d5edebf-57f9-499c-9840-b84a57174422", "assets/textures/palette_yellow.png" },
     { "ea184ad8-ca64-48cd-b69e-92bcb4649158", "assets/textures/palette_orange.png" },
-    { "8925b024-c923-4839-9e6b-fa67e69e6752", "assets/textures/palette_purple.png" }
+    { "8925b024-c923-4839-9e6b-fa67e69e6752", "assets/textures/palette_purple.png" },
+    { "4d314556-c013-41cb-a791-a5b0550cbd7f", "assets/textures/particle_glow.png" },
+    { "2c8ee38b-757b-460a-829d-56a84cfec637", "assets/textures/particle_spark.png" },
+    { "68e357ae-7946-450b-bf8d-4030a59ba2b3", "assets/textures/particle_ring.png" },
+    { "2f16f640-ccc8-488f-9dad-269f5784d45a", "assets/textures/particle_leaf.png" },
+    { "4638b4a0-31d6-4800-a325-7e3377f6e58d", "assets/textures/particle_snowflake.png" },
+    { "b39c3d9e-b139-4156-8715-9509e2bf5bcc", "assets/textures/particle_bubble.png" },
+    { "d8cbe940-faf3-483c-b9fb-3a960fea1080", "assets/textures/particle_smoke_4x4.png" },
+    { "0574f7f8-4f79-41e9-acdc-aecb86888e3b", "assets/textures/particle_flame_4x4.png" },
+    { "2dbcf426-5c24-49dd-8ee3-a5e5eaffa156", "assets/textures/particle_twinkle_2x2.png" }
   };
+
+  struct PngHeader
+  {
+    uint32_t width = 0;
+    uint32_t height = 0;
+    int colorType = -1;
+  };
+
+  PngHeader readPngHeader(const std::filesystem::path& path)
+  {
+    std::ifstream file(path, std::ios::binary);
+    std::array<unsigned char, 26> bytes {};
+    file.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+
+    const std::array<unsigned char, 8> signature = { 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n' };
+    if (file.gcount() != static_cast<std::streamsize>(bytes.size()) ||
+        !std::equal(signature.begin(), signature.end(), bytes.begin()) ||
+        !std::equal(bytes.begin() + 12, bytes.begin() + 16, "IHDR"))
+    {
+      return {};
+    }
+
+    const auto bigEndian = [&bytes](const size_t offset) {
+      return (static_cast<uint32_t>(bytes[offset]) << 24) | (static_cast<uint32_t>(bytes[offset + 1]) << 16) |
+             (static_cast<uint32_t>(bytes[offset + 2]) << 8) | static_cast<uint32_t>(bytes[offset + 3]);
+    };
+
+    return { bigEndian(16), bigEndian(20), bytes[25] };
+  }
+
+  const std::filesystem::path defaultTextures =
+    std::filesystem::path(ECS3D_SOURCE_DIR) / "source" / "apps" / "server" / "defaultAssets" / "textures";
 
   ConvexHull hullOfCollider(const nlohmann::json& collider)
   {
@@ -483,6 +526,51 @@ TEST(DefaultProject, EveryAssetFileExistsInTheDefaultAssetsFolder)
 
   // The checks above would pass vacuously on an empty list.
   EXPECT_GE(checked, newModels.size() + newTextures.size());
+}
+
+TEST(DefaultProject, TheParticleTexturesAreRegisteredRgbaImagesOfTheExpectedSize)
+{
+  const auto project = buildDefaultProject();
+
+  const std::map<std::string, std::pair<uint32_t, uint32_t>> expected = {
+    { "particle_glow", { 128, 128 } },        { "particle_spark", { 128, 128 } },
+    { "particle_ring", { 128, 128 } },        { "particle_leaf", { 128, 128 } },
+    { "particle_snowflake", { 128, 128 } },   { "particle_bubble", { 128, 128 } },
+    { "particle_smoke_4x4", { 512, 512 } },   { "particle_flame_4x4", { 512, 512 } },
+    { "particle_twinkle_2x2", { 256, 256 } }
+  };
+
+  size_t registered = 0;
+  for (const auto& [uuid, path] : newTextures)
+  {
+    if (!path.starts_with("assets/textures/particle_"))
+    {
+      continue;
+    }
+
+    SCOPED_TRACE(path);
+    ++registered;
+
+    const auto name = std::filesystem::path(path).stem().string();
+    ASSERT_TRUE(expected.contains(name));
+    ASSERT_NE(assetWithUUID(project, uuid), nullptr);
+
+    const auto header = readPngHeader(defaultTextures / std::filesystem::path(path).filename());
+    EXPECT_EQ(header.colorType, 6);
+    EXPECT_EQ(header.width, expected.at(name).first);
+    EXPECT_EQ(header.height, expected.at(name).second);
+  }
+
+  EXPECT_EQ(registered, expected.size());
+}
+
+TEST(DefaultProject, ThePngHeaderReaderTellsRgbFromRgba)
+{
+  const auto rgb = readPngHeader(defaultTextures / "palette_red.png");
+  EXPECT_EQ(rgb.colorType, 2);
+  EXPECT_GT(rgb.width, 0u);
+
+  EXPECT_EQ(readPngHeader(defaultTextures / "no_such_texture.png").colorType, -1);
 }
 
 TEST(DefaultProject, TheNewPrefabsAreRegisteredWithStableUuids)
