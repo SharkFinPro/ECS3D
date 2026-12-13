@@ -123,6 +123,8 @@ add_library(${PROJECT_NAME}
   components/CameraEditor.h
   components/HingeJointEditor.cpp
   components/HingeJointEditor.h
+  components/ParticleEmitterEditor.cpp
+  components/ParticleEmitterEditor.h
 )
 
 target_include_directories(${PROJECT_NAME} PUBLIC
