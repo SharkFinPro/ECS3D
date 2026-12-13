@@ -159,6 +159,11 @@ fields that changed on the primary. `MixedFields` carries the selected uuids for
 `xyzGuiBoxed`, so a non-finite entry is refused; the component normalizes the axis and ignores a zero one. The Add
 Component menu (`AddComponentOffer.h`) offers Hinge Joint under the same rule as Rigid Body: not on a terrain.
 
+The Particle Emitter section (`components/ParticleEmitterEditor.cpp`) has an Effect asset slot (drop a particle effect; a
+Clear button resets it to none), Play On Start, Speed and Destroy When Finished. Playing is shown read-only: it is live
+runtime state whose authored value must follow Play On Start (an edit while stopped would make the object start paused,
+contrary to the file), and serialize-based undo records and multi-select deltas do not see it.
+
 The Terrain component section draws a read-only Chunks and Surface readout, a Sculpt checkbox (terrain mode) and a
 Materials block, and the Assets panel's Create items include "New Terrain". The create flow, terrain mode, the brush
 session and the palette inspector are in [terrain.md](terrain.md#editor), and the viewport side of terrain mode is in

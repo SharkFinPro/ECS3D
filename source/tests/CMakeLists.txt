@@ -163,6 +163,7 @@ add_executable(${PROJECT_NAME}
   TransformRigidBodyBindingsTest.cpp
   LightRendererTest.cpp
   ParticleEmitterTest.cpp
+  ParticleEmitterInspectorTest.cpp
   LightRendererBindingsTest.cpp
   ParticleEmitterBindingsTest.cpp
   PlayerControllerBindingsTest.cpp

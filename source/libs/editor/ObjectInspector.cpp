@@ -37,6 +37,8 @@ namespace {
       return gc::SecIcon::image;
     case ComponentType::lightRenderer:
       return gc::SecIcon::light;
+    case ComponentType::particleEmitter:
+      return gc::SecIcon::sphere;
     case ComponentType::collider:
       return std::string_view(entry.key) == "Sphere" ? gc::SecIcon::sphere : gc::SecIcon::collider;
     default:
@@ -549,8 +551,9 @@ void ObjectInspector::displayMultiComponent(const std::vector<std::shared_ptr<Ob
     auto primaryChanged = componentFieldDelta::changedTopLevelKeys(primaryBefore, primaryAfter);
     if (primaryChanged.empty())
     {
-      // A drop of the hull the primary already holds still means "set the selection to this".
-      primaryChanged = componentFieldDelta::linkedMixedKeys(mixedKeys);
+      // A drop of the hull or effect the primary already holds (or a clear of an empty effect) still means
+      // "set the selection to this".
+      primaryChanged = componentFieldDelta::reassertedMixedKeys(mixedKeys);
     }
     const auto changedKeys = componentFieldDelta::withLinkedKeys(primaryChanged, primaryAfter);
 
