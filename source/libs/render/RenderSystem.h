@@ -5,6 +5,7 @@
 #include "ParticleBridge.h"
 #include "TerrainShadowVotes.h"
 #include "TerrainSideVotes.h"
+#include <VulkanEngine/components/renderingManager/ViewMask.h>
 #include <glm/mat4x4.hpp>
 #include <cstddef>
 #include <functional>

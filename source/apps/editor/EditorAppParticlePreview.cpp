@@ -134,21 +134,30 @@ void EditorApp::syncParticlePreviewView()
 
   if (m_particlePreviewPanelOpen && !m_particlePreviewView)
   {
+    std::shared_ptr<vke::View> created;
+
     try
     {
-      m_particlePreviewView = rendering->createView({
+      created = rendering->createView({
         .name = "Particle Preview",
         .presentation = vke::ViewPresentation::imGuiWindow,
         .camera = nullptr,
         .draws2D = false
       });
-      m_particlePreviewView->setOverlay(
+      created->setOverlay(
         [this](ImDrawList*, const vke::ViewRect& rect) { drawParticlePreviewPanelOverlay(rect); });
+      m_particlePreviewView = created;
     }
     catch (const std::exception& e)
     {
       Log::warn(LogCategory::editor, std::string("Could not open the Particle Preview: ") + e.what());
       m_particlePreviewPanelOpen = false;
+
+      if (created)
+      {
+        rendering->destroyView(created);
+      }
+
       m_particlePreviewView.reset();
     }
   }
@@ -167,23 +176,22 @@ void EditorApp::syncParticlePreviewView()
 
 std::optional<uuids::uuid> EditorApp::particlePreviewEffect(const ObjectManager* objectManager) const
 {
-  if (const auto asset = m_selection->assetUUID(); asset && m_assetRegistry->particleEffect(*asset))
-  {
-    return asset;
-  }
+  const auto asset = m_selection->assetUUID();
+  const bool isEffect = asset && m_assetRegistry->particleEffect(*asset);
+  std::optional<uuids::uuid> emitterEffect;
 
   if (const auto selected = m_selection->objectUUID(); selected && objectManager)
   {
     const auto object = objectManager->getObjectByUUID(*selected);
     const auto emitter = object ? object->getComponent<ParticleEmitter>(ComponentType::particleEmitter) : nullptr;
 
-    if (emitter && !emitter->getEffect().is_nil())
+    if (emitter)
     {
-      return emitter->getEffect();
+      emitterEffect = emitter->getEffect();
     }
   }
 
-  return std::nullopt;
+  return particlePanelEffect(asset, isEffect, emitterEffect);
 }
 
 void EditorApp::drawParticlePreviewPanel(const ObjectManager* objectManager)
@@ -203,13 +211,8 @@ void EditorApp::drawParticlePreviewPanel(const ObjectManager* objectManager)
                                              m_particlePreviewView->getViewMask());
 }
 
-void EditorApp::drawParticlePreviewPanelOverlay(const vke::ViewRect& rect)
+void EditorApp::handleParticlePreviewOrbitInput(const vke::ViewRect& rect)
 {
-  if (!m_particlePreviewView)
-  {
-    return;
-  }
-
   const ImGuiIO& io = ImGui::GetIO();
 
   // The view is not hovered over the controls box, a child window, so a press there never starts an orbit; the
@@ -237,6 +240,16 @@ void EditorApp::drawParticlePreviewPanelOverlay(const vke::ViewRect& rect)
   {
     m_particlePreviewCamera.zoom(io.MouseWheel);
   }
+}
+
+void EditorApp::drawParticlePreviewPanelOverlay(const vke::ViewRect& rect)
+{
+  if (!m_particlePreviewView)
+  {
+    return;
+  }
+
+  handleParticlePreviewOrbitInput(rect);
 
   if (!m_particlePanelControls.target())
   {

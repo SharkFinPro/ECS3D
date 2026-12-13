@@ -147,9 +147,10 @@ layer count is unchanged, keeping live particles, and rebuilds them otherwise. A
 frame are dropped, which retires their buffers once no frame in flight uses them. A failed create or `setDescription`
 is logged once per object and effect body and leaves that emitter without an instance. The wall time between updates
 is clamped to 0.25 s so a hitch does not fast-forward effects. `RenderSystem::setParticleFrame` carries the scene
-status and the editor flags; `RenderSystem::setSceneViewMask` sets the views every scene submission is drawn in (all by
-default), and `drawIsolatedParticleEffect` plays one extra instance at the origin in the views of its own mask, which the
-editor's Particle Preview panel uses with the headless `OrbitCamera.h`; the client tracks the server's status from its `sceneStatus` messages.
+status and the editor flags; `RenderSystem::setSceneViewMask` sets the views every scene submission is drawn in (all
+by default), and `drawIsolatedParticleEffect` plays one extra instance at the origin in the views of its own mask,
+which the editor's Particle Preview panel uses with the headless `OrbitCamera.h`. The client tracks the server's
+status from its `sceneStatus` messages.
 
 `ParticleDescription.h` maps a `ParticleLayer` to the renderer's `vke::ParticleEmitterDescription` without Vulkan: angles
 and rotation go from degrees to radians, the layer's half box extents become the renderer's full box size, `gravity` is scaled by `worldUnitsPerMeter` so 1 falls like a rigid body, an empty

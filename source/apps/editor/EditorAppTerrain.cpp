@@ -27,6 +27,7 @@
 #include <VulkanEngine/VulkanEngine.h>
 #include <VulkanEngine/components/renderingManager/RenderingManager.h>
 #include <VulkanEngine/components/renderingManager/View.h>
+#include <VulkanEngine/components/renderingManager/ViewMask.h>
 #include <VulkanEngine/components/renderingManager/renderer3D/Renderer3D.h>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>

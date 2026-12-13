@@ -171,7 +171,8 @@ with or without a scene, posing the view from an `OrbitCamera` (left drag orbits
 `RenderSystem::drawIsolatedParticleEffect`, which plays one `ParticleBridge` instance at the origin under
 `isolatedParticlePlaybackFrame`: it looks like a selected emitter in the stopped editor whatever the scene is doing, so
 looping effects loop and one-shots replay. The panel has its own `ParticlePreviewControls` and status
-(`isolatedParticleStatus`). The ground grid has no view mask, so it follows the viewport grid setting.
+(`isolatedParticleStatus`). The ground grid and the scene lights take no view mask, so the grid follows the viewport
+grid setting and the lights still light the panel.
 
 The Hinge Joint section (`components/HingeJointEditor.cpp`) edits `connectedObject` through a combo whose entries the
 headless `HingeJointChoices.h` builds only while the combo is open: "(World)" (the nil uuid) first, then every object

@@ -674,6 +674,7 @@ private:
 
   // The panel view's overlay: orbit and zoom input, and the controls box.
   void drawParticlePreviewPanelOverlay(const vke::ViewRect& rect);
+  void handleParticlePreviewOrbitInput(const vke::ViewRect& rect);
 
   void fillServerLane();
 

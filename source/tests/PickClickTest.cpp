@@ -78,6 +78,15 @@ TEST(PickClickRequestTest, ACursorOffTheSceneDoesNotRequest)
   EXPECT_TRUE(shouldRequestPick(freshCtrlClick()));
 }
 
+TEST(PickClickRequestTest, AClickOverAnotherViewDoesNotRequest)
+{
+  auto click = freshCtrlClick();
+  click.otherViewHovered = true;
+
+  EXPECT_FALSE(shouldRequestPick(click));
+  EXPECT_TRUE(shouldRequestPick(freshCtrlClick()));
+}
+
 TEST(PickClickRequestTest, AGizmoHandleCapturesTheClick)
 {
   auto click = freshCtrlClick();
