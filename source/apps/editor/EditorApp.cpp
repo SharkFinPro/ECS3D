@@ -490,6 +490,11 @@ EditorApp::~EditorApp()
   // here rather than left to outlive what it captures.
   m_sceneView->setOverlay({});
 
+  if (m_particlePreviewView)
+  {
+    m_particlePreviewView->setOverlay({});
+  }
+
   saveLayout();
   m_settings->flush();
 
@@ -772,6 +777,8 @@ void EditorApp::variableUpdate()
   const auto scene = m_sceneManager->getCurrentScene();
   const auto objectManager = scene ? scene->getObjectManager().get() : nullptr;
 
+  syncParticlePreviewView();
+
   {
     ECS3D_PROFILE_SCOPE("Scene prep");
 
@@ -784,6 +791,8 @@ void EditorApp::variableUpdate()
                                         m_particlePreview.takeOverride(), m_particlePreview.target()});
       m_renderSystem->variableUpdate(*objectManager, *m_assetCache, m_inspectorPanel->getHighlightUUIDs());
     }
+
+    drawParticlePreviewPanel(objectManager);
 
     dropStaleViewCamera(objectManager);
     applyViewCamera(objectManager);

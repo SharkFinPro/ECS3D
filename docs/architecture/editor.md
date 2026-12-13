@@ -163,6 +163,16 @@ sent to the server. Each frame its override rides `ParticleFrameContext::preview
 to `previewTarget` (the primary selection); the target counts as selected even with the Inspector's Highlight off. The
 readout comes from `RenderSystem::particlePreviewStatus`.
 
+The Particle Preview panel (Window menu, closed by default, not persisted) shows the selected particle effect asset, or
+the effect of the selected object's emitter, on its own. While it is open `EditorApp::syncParticlePreviewView` owns a
+second `vke::View` with no camera of its own and calls `RenderSystem::setSceneViewMask` so every scene submission skips
+that view; closing it destroys the view and restores the all-views mask. `drawParticlePreviewPanel` runs each frame,
+with or without a scene, posing the view from an `OrbitCamera` (left drag orbits, the wheel zooms) and calling
+`RenderSystem::drawIsolatedParticleEffect`, which plays one `ParticleBridge` instance at the origin under
+`isolatedParticlePlaybackFrame`: it looks like a selected emitter in the stopped editor whatever the scene is doing, so
+looping effects loop and one-shots replay. The panel has its own `ParticlePreviewControls` and status
+(`isolatedParticleStatus`). The ground grid has no view mask, so it follows the viewport grid setting.
+
 The Hinge Joint section (`components/HingeJointEditor.cpp`) edits `connectedObject` through a combo whose entries the
 headless `HingeJointChoices.h` builds only while the combo is open: "(World)" (the nil uuid) first, then every object
 but the selected ones in the tree's authored order, each labeled by its ancestor path ("Frame / Hinge"), with a short

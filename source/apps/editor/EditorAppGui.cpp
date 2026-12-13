@@ -145,7 +145,7 @@ void EditorApp::displayMenuBar()
   }
 }
 
-void EditorApp::displayWindowMenu() const
+void EditorApp::displayWindowMenu()
 {
   if (ImGui::BeginMenu("Window"))
   {
@@ -190,6 +190,11 @@ void EditorApp::displayWindowMenu() const
     if (ImGui::MenuItem("Profiler", nullptr, m_profilerPanel->isOpen()))
     {
       m_profilerPanel->toggle();
+    }
+
+    if (ImGui::MenuItem("Particle Preview", nullptr, m_particlePreviewPanelOpen))
+    {
+      m_particlePreviewPanelOpen = !m_particlePreviewPanelOpen;
     }
 
     ImGui::EndMenu();
