@@ -41,16 +41,19 @@ void EditorApp::drawParticlePreviewOverlay(const vke::ViewRect& rect)
   constexpr float margin = 8.0f;
   constexpr float width = 230.0f;
 
-  const float padding = ImGui::GetStyle().WindowPadding.x;
+  // The scene view zeroes the window padding while it draws, so the box sets its own.
+  const ImVec2 padding(8.0f, 6.0f);
   const float spacing = ImGui::GetStyle().ItemSpacing.y;
-  const float height = 2.0f * ImGui::GetFrameHeight() + ImGui::GetTextLineHeight() + 2.0f * spacing + 2.0f * padding;
+  const float height = 2.0f * ImGui::GetFrameHeight() + ImGui::GetTextLineHeight() + 2.0f * spacing + 2.0f * padding.y;
 
   ImGui::SetCursorScreenPos(ImVec2(rect.x + margin, rect.y + rect.height - margin - height));
 
   ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(0, 0, 0, 140));
   ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 4.0f);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, padding);
 
-  if (ImGui::BeginChild("##particlePreview", ImVec2(width, height), ImGuiChildFlags_Borders,
+  if (ImGui::BeginChild("##particlePreview", ImVec2(width, height),
+                        ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding,
                         ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse))
   {
     if (ImGui::Button(m_particlePreview.paused() ? "Play" : "Pause"))
@@ -80,6 +83,6 @@ void EditorApp::drawParticlePreviewOverlay(const vke::ViewRect& rect)
   }
 
   ImGui::EndChild();
-  ImGui::PopStyleVar();
+  ImGui::PopStyleVar(2);
   ImGui::PopStyleColor();
 }
