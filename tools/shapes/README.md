@@ -8,7 +8,9 @@ python tools/shapes/generate.py
 ```
 
 The output is committed, so building the engine never needs Python. Output is deterministic: running the
-generator twice produces identical bytes. Re-run it and commit the result whenever a builder changes.
+generator twice with the same Python and zlib build produces identical bytes. Floating-point math (libm) and zlib
+can differ across platforms, so a regeneration elsewhere may change the bytes without changing the images.
+Re-run it and commit the result whenever a builder changes.
 
 - `glb.py` - one-mesh `.glb` writer (positions, normals, UVs, 16 or 32 bit indices) that refuses a triangle
   wound against its normals. `flat_faces` turns convex polygons into a flat-shaded mesh (one normal per face,
@@ -68,7 +70,8 @@ dark fringe.
 | `particle_twinkle_2x2` | 256 x 256 | 4-frame twinkling star that loops |
 
 Flipbook frame `f` is in row `f / columns` and column `f % columns`, counted from the top left. Each cell is
-128 x 128 and its edge texels are transparent, so frames do not bleed into their neighbors. Use columns and rows
+128 x 128 and its edge texels are transparent, so frames do not bleed into their neighbors. That is a property of the generator, not checked by a test.
+Use columns and rows
 that match the sheet name (4 x 4, 2 x 2).
 
 ## Ground tiles

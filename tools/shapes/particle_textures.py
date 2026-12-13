@@ -150,18 +150,19 @@ def smoke_frame(u, v, frame, frames=16):
 def flame_frame(u, v, frame, frames=16):
     t = frame / (frames - 1.0)
     if t < 0.25:
-        height = 0.35 + 0.65 * (t / 0.25)
+        height = 0.35 + 0.55 * (t / 0.25)
     elif t < 0.65:
-        height = 1.0 - 0.1 * math.sin((t - 0.25) / 0.4 * 2.0 * math.pi)
+        height = 0.9 - 0.1 * math.sin((t - 0.25) / 0.4 * 2.0 * math.pi)
     else:
-        height = 0.9 - 0.45 * (t - 0.65) / 0.35
+        height = 0.9 - 0.4 * (t - 0.65) / 0.35
     y = (v + 0.85) / 1.7
     if y <= 0.0:
         return texel(1.0, 0.0)
     yn = y / height
-    sway = 0.14 * math.sin(2.0 * math.pi * (t * 2.0) + 1.3) * min(yn, 1.0) ** 2
     if yn >= 1.0:
         return texel(1.0, 0.0)
+    wobble = (fbm(t * 5.0 + 2.0, yn * 1.5, 22, 2) - 0.5) * 0.3
+    sway = (0.14 * math.sin(2.0 * math.pi * (t * 2.0) + 1.3) + wobble) * yn ** 2
     flicker = fbm(u * 3.0 + 5.0, v * 3.0 - t * 4.0, 21)
     base = 0.46 * (1.0 - yn) ** 0.9 * (0.35 + 0.65 * smoothstep(0.0, 0.22, yn))
     half_width = base * (0.75 + 0.5 * flicker)
