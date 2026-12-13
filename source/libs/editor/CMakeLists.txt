@@ -25,6 +25,7 @@ add_library(${PROJECT_NAME}
   TransientObject.h
   PrefabBodyEdits.h
   ParticleEffectEdits.h
+  ParticleCurveEdit.h
   ParticlePreviewControls.h
   AssetDisplay.h
   Selection.h
