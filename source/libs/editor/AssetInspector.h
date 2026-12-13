@@ -18,6 +18,7 @@ class ComponentRegistry;
 class ComponentEditor;
 class GpuAssetCache;
 class ObjectInspector;
+class ParticleEffectInspector;
 class PrefabBodyEdits;
 
 // The Inspector's renderer for the Asset selection kind: a common header (type chip, display name, uuid,
@@ -41,6 +42,13 @@ public:
   using UpdatePrefabBodyCallback = std::function<void(const uuids::uuid& assetUUID, const std::string& name,
                                                       const std::string& body)>;
 
+  // A particle effect edit: the preview re-registers the effect locally only, the commit records the history entry
+  // and sends it (see ParticleEffectEdits).
+  using PreviewParticleEffectCallback = std::function<void(const uuids::uuid& assetUUID, const std::string& name,
+                                                           const std::string& body)>;
+  using CommitParticleEffectCallback = std::function<void(const uuids::uuid& assetUUID, const std::string& name,
+                                                          const std::string& before, const std::string& after)>;
+
   AssetInspector(std::shared_ptr<GpuAssetCache> assetCache,
                  std::shared_ptr<ComponentRegistry> componentRegistry,
                  std::shared_ptr<ComponentEditor> componentEditor);
@@ -56,6 +64,8 @@ public:
   void setReferenceCountCallback(ReferenceCountCallback callback);
 
   void setUpdatePrefabBodyCallback(UpdatePrefabBodyCallback callback);
+
+  void setParticleEffectCallbacks(PreviewParticleEffectCallback preview, CommitParticleEffectCallback commit);
 
   // The registry backs the reused prefab-body ObjectInspector's script drop zone (resolving a dropped
   // script asset to its class name) and validates a scene rename against the names already in use. Same
@@ -77,8 +87,8 @@ public:
   // loaded scene (for the scene inspector's is-active indicator); nullopt when no scene is loaded.
   void display(const AssetRecord& record, const std::optional<uuids::uuid>& activeSceneUUID);
 
-  // Sends a prefab body edit still pending (a name typed but not yet committed, a debounced component edit)
-  // for the frames that do not draw the prefab body: another selection, or no asset at all.
+  // Sends a prefab body or particle effect edit still pending (a name typed but not yet committed, a debounced
+  // component edit) for the frames that do not draw the prefab body: another selection, or no asset at all.
   void commitPendingEdit();
 
 private:
@@ -102,6 +112,7 @@ private:
   // detached object immediately (instant local feedback), but the SEND is coalesced there.
   std::unique_ptr<PrefabBodyEdits> m_prefabEdits;
   std::unique_ptr<ObjectInspector> m_prefabInspector;
+  std::unique_ptr<ParticleEffectInspector> m_particleEffectInspector;
 
   // Buffer for the in-place display-name field. Re-seeded (from the effective display name) whenever the
   // selected asset changes, so an external rename doesn't clobber what the user is typing - matching

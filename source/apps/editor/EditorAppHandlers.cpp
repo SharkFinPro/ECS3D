@@ -499,6 +499,41 @@ void EditorApp::onUpdatePrefabBody(const uuids::uuid& assetUUID, const std::stri
   });
 }
 
+namespace {
+  nlohmann::json particleEffectAsset(const uuids::uuid& assetUUID, const std::string& name, const std::string& body)
+  {
+    return {
+      { "assetType", "particleEffect" },
+      { "uuid", uuids::to_string(assetUUID) },
+      { "name", name },
+      { "body", body }
+    };
+  }
+}
+
+// Local only, so the viewport follows an edit while a widget is still being dragged.
+void EditorApp::onPreviewParticleEffect(const uuids::uuid& assetUUID, const std::string& name, const std::string& body)
+{
+  static_cast<void>(replication::applyAddAsset(*m_assetRegistry, *m_sceneManager, m_componentRegistry,
+                                               particleEffectAsset(assetUUID, name, body)));
+}
+
+// The preview already put the new body in the registry, so the old one goes back first: addAsset derives the undo
+// command from the registry's current record.
+void EditorApp::onCommitParticleEffect(const uuids::uuid& assetUUID, const std::string& name,
+                                       const std::string& before, const std::string& after)
+{
+  if (!m_assetRegistry->getByUUID(assetUUID))
+  {
+    Log::info(LogCategory::editor, "A particle effect edit was dropped: the effect no longer exists.");
+    return;
+  }
+
+  static_cast<void>(replication::applyAddAsset(*m_assetRegistry, *m_sceneManager, m_componentRegistry,
+                                               particleEffectAsset(assetUUID, name, before)));
+  onAddAsset(particleEffectAsset(assetUUID, name, after));
+}
+
 void EditorApp::onLoadProject()
 {
   // Open/New: the server owns the running sim, so send it the packed project (SaveUI already applied it
