@@ -76,6 +76,13 @@ public:
   void setUpdatePrefabBodyCallback(std::function<void(const uuids::uuid& assetUUID, const std::string& name,
                                                       const std::string& body)> callback);
 
+  // Forwarded to the asset inspector's particle effect editor: the preview updates the local registry only; the
+  // commit records the one history entry and sends the edit.
+  void setParticleEffectCallbacks(
+    std::function<void(const uuids::uuid& assetUUID, const std::string& name, const std::string& body)> preview,
+    std::function<void(const uuids::uuid& assetUUID, const std::string& name, const std::string& before,
+                       const std::string& after)> commit);
+
   // objectManager may be null (no scene loaded yet): the window is still drawn (empty) so it stays
   // present/dockable instead of popping in and out. activeSceneUUID is the currently loaded scene, used
   // by the scene inspector's is-active indicator (nullopt when no scene is loaded).

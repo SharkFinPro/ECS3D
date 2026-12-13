@@ -278,6 +278,14 @@ void EditorApp::setupInspectorPanel()
                                                        const std::string& body) {
     onUpdatePrefabBody(assetUUID, name, body);
   });
+  m_inspectorPanel->setParticleEffectCallbacks(
+    [this](const uuids::uuid& assetUUID, const std::string& name, const std::string& body) {
+      onPreviewParticleEffect(assetUUID, name, body);
+    },
+    [this](const uuids::uuid& assetUUID, const std::string& name, const std::string& before,
+           const std::string& after) {
+      onCommitParticleEffect(assetUUID, name, before, after);
+    });
 }
 
 void EditorApp::setupSceneScriptsPanel()

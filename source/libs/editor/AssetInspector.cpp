@@ -3,6 +3,7 @@
 #include "AssetNaming.h"
 #include "GuiComponents.h"
 #include "ObjectInspector.h"
+#include "ParticleEffectInspector.h"
 #include "PrefabBodyEdits.h"
 #include <GpuAssetCache.h>
 #include <ProjectPaths.h>
@@ -31,7 +32,8 @@ AssetInspector::AssetInspector(std::shared_ptr<GpuAssetCache> assetCache,
   : m_assetCache(std::move(assetCache)),
     m_componentRegistry(std::move(componentRegistry)),
     m_prefabEdits(std::make_unique<PrefabBodyEdits>(m_componentRegistry)),
-    m_prefabInspector(std::make_unique<ObjectInspector>(std::move(componentEditor)))
+    m_prefabInspector(std::make_unique<ObjectInspector>(std::move(componentEditor))),
+    m_particleEffectInspector(std::make_unique<ParticleEffectInspector>(m_assetCache))
 {
   // The reused inspector edits a detached object, so its edits must apply locally rather than travel to the
   // server. A value edit already mutated the component in place - just mark the body dirty. A structural
@@ -80,9 +82,17 @@ void AssetInspector::setUpdatePrefabBodyCallback(UpdatePrefabBodyCallback callba
   m_prefabEdits->setSendCallback(std::move(callback));
 }
 
+void AssetInspector::setParticleEffectCallbacks(PreviewParticleEffectCallback preview,
+                                                CommitParticleEffectCallback commit)
+{
+  m_particleEffectInspector->setPreviewCallback(std::move(preview));
+  m_particleEffectInspector->setCommitCallback(std::move(commit));
+}
+
 void AssetInspector::setAssetRegistry(const AssetRegistry* registry)
 {
   m_assetRegistry = registry;
+  m_particleEffectInspector->setAssetRegistry(registry);
   m_prefabInspector->setAssetRegistry(registry);
 }
 
@@ -107,6 +117,7 @@ void AssetInspector::setEditable(const bool editable)
 {
   m_editable = editable;
   m_prefabInspector->setEditable(editable);
+  m_particleEffectInspector->setEditable(editable);
 }
 
 void AssetInspector::setSceneStopped(const bool stopped)
@@ -130,6 +141,11 @@ void AssetInspector::display(const AssetRecord& record, const std::optional<uuid
     m_prefabEdits->settle();
   }
 
+  if (record.type != AssetType::ParticleEffect)
+  {
+    m_particleEffectInspector->settle();
+  }
+
   // Recompute the file metadata only when the selection changes, not every frame.
   if (!m_metaLoaded || m_metaUUID != record.uuid)
   {
@@ -147,8 +163,8 @@ void AssetInspector::display(const AssetRecord& record, const std::optional<uuid
     case AssetType::Script:  displayScriptBody();         break;
     case AssetType::Scene:   displaySceneBody(record, activeSceneUUID); break;
     case AssetType::Prefab:  displayPrefabBody(record);   break;
-    case AssetType::Terrain:
-    case AssetType::ParticleEffect: break;
+    case AssetType::ParticleEffect: m_particleEffectInspector->display(record); break;
+    case AssetType::Terrain: break;
     default: break;
   }
 
@@ -563,6 +579,7 @@ void AssetInspector::displayPrefabBody(const AssetRecord& record)
 void AssetInspector::commitPendingEdit()
 {
   m_prefabEdits->settle();
+  m_particleEffectInspector->settle();
 }
 
 size_t AssetInspector::sceneCount() const

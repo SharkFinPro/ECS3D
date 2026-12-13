@@ -489,6 +489,12 @@ void AssetBrowserPanel::displayCreateItems()
     beginCreate(AssetCreateFlow::Type::Prefab, "", assetNaming::uniquePrefabName(*m_assetRegistry, "New Prefab"));
   }
 
+  if (ImGui::MenuItem("New Particle Effect"))
+  {
+    beginCreate(AssetCreateFlow::Type::ParticleEffect, "",
+                assetNaming::uniqueParticleEffectName(*m_assetRegistry, "New Particle Effect"));
+  }
+
   if (ImGui::MenuItem("New Script"))
   {
     beginCreate(AssetCreateFlow::Type::Script, "",

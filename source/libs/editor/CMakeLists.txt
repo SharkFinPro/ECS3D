@@ -19,9 +19,12 @@ add_library(${PROJECT_NAME}
   HingeJointChoices.h
   AssetInspector.cpp
   AssetInspector.h
+  ParticleEffectInspector.cpp
+  ParticleEffectInspector.h
   TransientObject.cpp
   TransientObject.h
   PrefabBodyEdits.h
+  ParticleEffectEdits.h
   AssetDisplay.h
   Selection.h
   PickClick.h

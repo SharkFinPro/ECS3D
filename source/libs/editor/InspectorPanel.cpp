@@ -89,6 +89,14 @@ void InspectorPanel::setUpdatePrefabBodyCallback(std::function<void(const uuids:
   m_assetInspector->setUpdatePrefabBodyCallback(std::move(callback));
 }
 
+void InspectorPanel::setParticleEffectCallbacks(
+  std::function<void(const uuids::uuid& assetUUID, const std::string& name, const std::string& body)> preview,
+  std::function<void(const uuids::uuid& assetUUID, const std::string& name, const std::string& before,
+                     const std::string& after)> commit)
+{
+  m_assetInspector->setParticleEffectCallbacks(std::move(preview), std::move(commit));
+}
+
 void InspectorPanel::setSceneStopped(const bool stopped)
 {
   m_assetInspector->setSceneStopped(stopped);

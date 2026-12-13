@@ -140,6 +140,15 @@ per gesture, and Rebuild hull is disabled while those keys differ. A model drop 
 the edit, and an edit that leaves the primary unchanged propagates only its disagreeing hull keys. Depends on
 `ECS3DData` + `ECS3DRender` + `ECS3DSettings` + `nfd`.
 
+A particle effect asset is created from the Assets panel's "New Particle Effect" item (`AssetCreateFlow`, a name in the
+scene/prefab/effect name space, a body of one default layer from `assetNaming::defaultParticleEffectBody`) and edited by
+`ParticleEffectInspector`, which only draws the layer list and the selected layer's sections. `ParticleEffectEdits.h`
+holds the decisions and mirrors the prefab body's coalescing: every edit previews at once (a local registry update, so
+the viewport follows a drag, with no send and no history), and once no widget is active, or the selection changes, one
+commit records a single history entry (the body when the change began as the before) and sends the addAsset. An edit
+that ends where it began commits nothing, and the echo of the commit does not rebuild the working copy, while a
+different body (an undo) does. The over-life keys are shown as a count with a Reset button until a curve editor exists.
+
 The Hinge Joint section (`components/HingeJointEditor.cpp`) edits `connectedObject` through a combo whose entries the
 headless `HingeJointChoices.h` builds only while the combo is open: "(World)" (the nil uuid) first, then every object
 but the selected ones in the tree's authored order, each labeled by its ancestor path ("Frame / Hinge"), with a short
