@@ -3,6 +3,7 @@
 
 #include <assets/AssetRegistry.h>
 #include <assets/ScriptClassAssets.h>
+#include <particles/ParticleEffect.h>
 #include <functional>
 #include <nlohmann/json.hpp>
 #include <string>
@@ -161,6 +162,20 @@ namespace assetNaming {
     };
 
     return body.dump();
+  }
+
+  // The body of a new particle effect: one layer with the default settings.
+  [[nodiscard]] inline std::string defaultParticleEffectBody()
+  {
+    ParticleEffect effect;
+    effect.layers.emplace_back();
+
+    return effect.serialize().dump();
+  }
+
+  [[nodiscard]] inline std::string uniqueParticleEffectName(const AssetRegistry& registry, const std::string& base)
+  {
+    return uniqueNameOfType(registry, AssetType::ParticleEffect, base);
   }
 
   // A C# class name cannot hold a space or parentheses, so the suffix is a bare number.

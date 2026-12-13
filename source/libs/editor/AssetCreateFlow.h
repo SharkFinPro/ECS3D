@@ -18,9 +18,9 @@
 // addAsset blob per type and the scene activated after a create. The panel draws, copies and writes files.
 class AssetCreateFlow {
 public:
-  enum class Type { None, Model, Texture, Scene, Script, Prefab };
+  enum class Type { None, Model, Texture, Scene, Script, Prefab, ParticleEffect };
 
-  // A model/texture import or scene/script/prefab creation awaiting a name.
+  // A model/texture import or scene/script/prefab/particle effect creation awaiting a name.
   struct PendingAsset {
     Type type = Type::None;
     std::string sourcePath; // the picked file, for Model/Texture
@@ -94,10 +94,11 @@ public:
     {
       m_error = "A script named " + name + " already exists.";
     }
-    else if ((m_pending.type == Type::Prefab || m_pending.type == Type::Scene) &&
+    else if ((m_pending.type == Type::Prefab || m_pending.type == Type::Scene ||
+              m_pending.type == Type::ParticleEffect) &&
              assetNaming::isNameTaken(registry, AssetType::Prefab, name))
     {
-      m_error = "A scene or prefab named " + name + " already exists.";
+      m_error = "A scene, prefab or particle effect named " + name + " already exists.";
     }
     else
     {
@@ -145,6 +146,9 @@ public:
       case Type::Prefab:
         return { { "assetType", "prefab" }, { "uuid", uuid }, { "name", name },
                  { "body", assetNaming::emptyPrefabBody(name, prefabObjectUUID) } };
+      case Type::ParticleEffect:
+        return { { "assetType", "particleEffect" }, { "uuid", uuid }, { "name", name },
+                 { "body", assetNaming::defaultParticleEffectBody() } };
       case Type::Script:
       {
         const std::filesystem::path file = name + ".cs";
