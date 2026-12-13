@@ -62,6 +62,7 @@ void EditorApp::handlePicking()
   click.sceneHovered = mousePicker->canMousePick();
   click.gizmoCaptured = m_viewportGizmo->capturesMouseAt({ io.MousePos.x, io.MousePos.y });
   click.toolOwnsMouse = m_terrainTool.active();
+  click.otherViewHovered = m_particlePreviewView && m_particlePreviewView->isHovered();
 
   m_mouseWasPressed = pressed;
 

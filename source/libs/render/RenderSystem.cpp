@@ -67,7 +67,7 @@ namespace {
   // the outline mask merges them into a single silhouette. The end spheres are gizmo parts 0 and 1 and the
   // cylinder is part 2, so a capsule with no core segment needs only the first two. Returns the part count.
   std::size_t drawCapsuleGizmo(const std::shared_ptr<vke::VulkanEngine>& renderer, GpuAssetCache& assetCache,
-                        const uuids::uuid& uuid, CapsuleCollider& capsule)
+                        const uuids::uuid& uuid, CapsuleCollider& capsule, const vke::ViewMask viewMask)
   {
     const auto [start, end] = capsule.getSegment();
     const auto layout = layoutCapsuleGizmo(start, end, capsule.getRadius());
@@ -80,7 +80,7 @@ namespace {
         cap->setPosition(layout.capPositions[i]);
         cap->setScale(layout.capScale);
 
-        renderer3D->renderOutline(cap, colliderOutlineColor);
+        renderer3D->renderOutline(cap, colliderOutlineColor, viewMask);
       }
     }
 
@@ -95,7 +95,7 @@ namespace {
       cylinder->setScale(layout.cylinderScale);
       cylinder->setOrientationEuler(capsule.getRotation());
 
-      renderer3D->renderOutline(cylinder, colliderOutlineColor);
+      renderer3D->renderOutline(cylinder, colliderOutlineColor, viewMask);
     }
 
     return layout.capPositions.size() + 1;
@@ -120,6 +120,27 @@ void RenderSystem::setParticleFrame(const ParticleFrameContext& context)
 std::optional<ParticlePreviewStatus> RenderSystem::particlePreviewStatus(const uuids::uuid& emitter) const
 {
   return m_particleBridge.previewStatus(emitter);
+}
+
+void RenderSystem::setSceneViewMask(const vke::ViewMask mask)
+{
+  m_sceneViewMask = mask;
+}
+
+vke::ViewMask RenderSystem::sceneViewMask() const
+{
+  return m_sceneViewMask;
+}
+
+void RenderSystem::drawIsolatedParticleEffect(GpuAssetCache& assetCache, const std::optional<uuids::uuid>& effect,
+                                              const ParticlePreviewOverride& preview, const vke::ViewMask viewMask)
+{
+  m_particleBridge.updateIsolated(effect, assetCache, preview, viewMask);
+}
+
+std::optional<ParticlePreviewStatus> RenderSystem::isolatedParticleStatus() const
+{
+  return m_particleBridge.isolatedStatus();
 }
 
 void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCache& assetCache,
@@ -193,7 +214,8 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
 
         renderer->getRenderingManager()->getRenderer3D()->renderPickableObject(
           renderObject,
-          modelRenderer->getUseStandardPipeline() ? vke::PipelineType::object : vke::PipelineType::ellipticalDots
+          modelRenderer->getUseStandardPipeline() ? vke::PipelineType::object : vke::PipelineType::ellipticalDots,
+          m_sceneViewMask
         );
 
         notePickOwner(renderObject.get(), uuid);
@@ -306,7 +328,7 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
         gizmo->setScale(box->getScale());
         gizmo->setOrientationEuler(box->getRotation());
 
-        renderer->getRenderingManager()->getRenderer3D()->renderOutline(gizmo, colliderOutlineColor);
+        renderer->getRenderingManager()->getRenderer3D()->renderOutline(gizmo, colliderOutlineColor, m_sceneViewMask);
       }
 
       gizmoParts = 1;
@@ -318,14 +340,14 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
         gizmo->setPosition(sphere->getPosition());
         gizmo->setScale(glm::vec3(sphere->getRadius()));
 
-        renderer->getRenderingManager()->getRenderer3D()->renderOutline(gizmo, colliderOutlineColor);
+        renderer->getRenderingManager()->getRenderer3D()->renderOutline(gizmo, colliderOutlineColor, m_sceneViewMask);
       }
 
       gizmoParts = 1;
     }
     else if (const auto capsule = components.capsule; capsule && capsule->getRenderCollider())
     {
-      gizmoParts = drawCapsuleGizmo(renderer, assetCache, uuid, *capsule);
+      gizmoParts = drawCapsuleGizmo(renderer, assetCache, uuid, *capsule, m_sceneViewMask);
     }
     else if (const auto cylinder = components.cylinder; cylinder && cylinder->getRenderCollider())
     {
@@ -337,7 +359,7 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
         gizmo->setScale(layout.scale);
         gizmo->setOrientationEuler(cylinder->getRotation());
 
-        renderer->getRenderingManager()->getRenderer3D()->renderOutline(gizmo, colliderOutlineColor);
+        renderer->getRenderingManager()->getRenderer3D()->renderOutline(gizmo, colliderOutlineColor, m_sceneViewMask);
       }
 
       gizmoParts = 1;
@@ -352,7 +374,7 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
         gizmo->setScale(convex->getScale());
         gizmo->setOrientationEuler(convex->getRotation());
 
-        renderer->getRenderingManager()->getRenderer3D()->renderOutline(gizmo, colliderOutlineColor);
+        renderer->getRenderingManager()->getRenderer3D()->renderOutline(gizmo, colliderOutlineColor, m_sceneViewMask);
       }
     }
 
@@ -399,7 +421,7 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
   for (const auto& draw : m_terrainDraws)
   {
     draw.surface->setCastsShadows(m_terrainShadowVotes.castsShadows(draw.terrainUUID));
-    renderer3D->renderVolumeSurface(draw.surface, draw.model, &m_pickSink);
+    renderer3D->renderVolumeSurface(draw.surface, draw.model, &m_pickSink, m_sceneViewMask);
     notePickOwner(draw.surface.get(), draw.objectUUID);
   }
 
@@ -407,7 +429,7 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
   // any collider gizmo outline.
   for (const auto& selected : m_selectionOutlines)
   {
-    renderer3D->renderOutline(selected, selectionOutlineColor);
+    renderer3D->renderOutline(selected, selectionOutlineColor, m_sceneViewMask);
   }
   m_selectionOutlines.clear();
 
@@ -415,13 +437,13 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
   {
     if (std::ranges::find(highlightUUIDs, draw.objectUUID) != highlightUUIDs.end())
     {
-      renderer3D->renderOutline(draw.surface, draw.model, selectionOutlineColor);
+      renderer3D->renderOutline(draw.surface, draw.model, selectionOutlineColor, m_sceneViewMask);
     }
   }
   m_terrainDraws.clear();
 
   // Particle systems submitted after the compute is recorded are ignored, so they go in before render().
-  m_particleBridge.update(objectManager, assetCache, highlightUUIDs, m_particleFrame);
+  m_particleBridge.update(objectManager, assetCache, highlightUUIDs, m_particleFrame, m_sceneViewMask);
 
   // Release every render resource keyed by a uuid no longer in the scene (object deleted, scene
   // switched, project reloaded) - otherwise these caches grow for the life of the process, and a
@@ -481,12 +503,12 @@ void RenderSystem::drawLightGizmos(const ObjectManager& objectManager, GpuAssetC
     gizmo->setScale(*size);
 
     // A pick of the sprite names the light's object, so the editor selects the light the way it selects a model.
-    renderer3D->renderPickableObject(gizmo, vke::PipelineType::texturedPlane);
+    renderer3D->renderPickableObject(gizmo, vke::PipelineType::texturedPlane, m_sceneViewMask);
     notePickOwner(gizmo.get(), uuid);
 
     if (std::ranges::find(highlightUUIDs, uuid) != highlightUUIDs.end())
     {
-      renderer3D->renderOutline(gizmo, selectionOutlineColor);
+      renderer3D->renderOutline(gizmo, selectionOutlineColor, m_sceneViewMask);
     }
   }
 }

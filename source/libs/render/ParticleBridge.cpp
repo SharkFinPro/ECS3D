@@ -56,7 +56,8 @@ void ParticleBridge::Instance::setEmitting(const bool emit)
 }
 
 void ParticleBridge::update(const ObjectManager& objectManager, GpuAssetCache& assetCache,
-                            const std::span<const uuids::uuid> highlightUUIDs, const ParticleFrameContext& context)
+                            const std::span<const uuids::uuid> highlightUUIDs, const ParticleFrameContext& context,
+                            const vke::ViewMask viewMask)
 {
   const auto now = std::chrono::steady_clock::now();
   const float frameDelta = m_lastUpdate
@@ -67,16 +68,7 @@ void ParticleBridge::update(const ObjectManager& objectManager, GpuAssetCache& a
 
   const auto* registry = assetCache.getAssetRegistry();
 
-  // A reset released every texture the systems were described with; forgetting the effect re-describes them.
-  if (assetCache.getResetCount() != m_seenResetCount)
-  {
-    m_seenResetCount = assetCache.getResetCount();
-
-    for (auto& entry : m_instances)
-    {
-      entry.second.effect.reset();
-    }
-  }
+  applyAssetReset(assetCache);
 
   for (const auto& object : objectManager.getAllObjects())
   {
@@ -98,32 +90,63 @@ void ParticleBridge::update(const ObjectManager& objectManager, GpuAssetCache& a
     frame.frameDelta = frameDelta;
     frame.effectLoaded = effect != nullptr;
     frame.effectLooping = !effect || !effect->finiteDuration();
-    frame.finished = !instance.systems.empty() &&
-                     std::ranges::all_of(instance.systems, [](const auto& system) {
-                       const auto& description = system->getDescription();
-                       return particleLayerFinished(description.looping, description.duration, system->getTime(),
-                                                    system->getAliveCount());
-                     });
+    frame.finished = instanceFinished(instance);
 
-    step(uuid, instance, *components.particleEmitter, *components.transform, effect, assetCache, frame);
+    step(uuid, instance, *components.particleEmitter, objectMatrix(*components.transform), effect, assetCache, frame,
+         viewMask);
   }
 
   // Dropping the last reference retires a system's buffers once no frame in flight uses them.
   std::erase_if(m_instances, [this](const auto& entry) { return entry.second.lastSeenFrame != m_frame; });
 }
 
+void ParticleBridge::updateIsolated(const std::optional<uuids::uuid>& effect, GpuAssetCache& assetCache,
+                                    const ParticlePreviewOverride& preview, const vke::ViewMask viewMask)
+{
+  const auto now = std::chrono::steady_clock::now();
+  const float frameDelta = m_isolatedLastUpdate
+    ? clampParticleFrameDelta(std::chrono::duration<double>(now - *m_isolatedLastUpdate).count())
+    : 0.0f;
+  m_isolatedLastUpdate = now;
+
+  applyAssetReset(assetCache);
+
+  const uuids::uuid key = effect.value_or(uuids::uuid{});
+  const auto body = effect ? assetCache.getAssetRegistry()->particleEffect(key) : nullptr;
+
+  m_isolatedEmitter.setEffect(key);
+
+  ParticlePlaybackFrame frame = isolatedParticlePlaybackFrame(preview);
+  frame.frameDelta = frameDelta;
+  frame.effectLoaded = body != nullptr;
+  frame.effectLooping = !body || !body->finiteDuration();
+  frame.finished = instanceFinished(m_isolated);
+
+  step(key, m_isolated, m_isolatedEmitter, glm::mat4(1.0f), body, assetCache, frame, viewMask);
+}
+
 std::optional<ParticlePreviewStatus> ParticleBridge::previewStatus(const uuids::uuid& emitter) const
 {
   const auto found = m_instances.find(emitter);
 
-  if (found == m_instances.end() || found->second.systems.empty())
+  return found == m_instances.end() ? std::nullopt : statusOf(found->second);
+}
+
+std::optional<ParticlePreviewStatus> ParticleBridge::isolatedStatus() const
+{
+  return statusOf(m_isolated);
+}
+
+std::optional<ParticlePreviewStatus> ParticleBridge::statusOf(const Instance& instance)
+{
+  if (instance.systems.empty())
   {
     return std::nullopt;
   }
 
   ParticlePreviewStatus status;
 
-  for (const auto& system : found->second.systems)
+  for (const auto& system : instance.systems)
   {
     status.elapsed = std::max(status.elapsed, system->getTime());
     status.alive += system->getAliveCount();
@@ -132,9 +155,36 @@ std::optional<ParticlePreviewStatus> ParticleBridge::previewStatus(const uuids::
   return status;
 }
 
+bool ParticleBridge::instanceFinished(const Instance& instance)
+{
+  return !instance.systems.empty() &&
+         std::ranges::all_of(instance.systems, [](const auto& system) {
+           const auto& description = system->getDescription();
+           return particleLayerFinished(description.looping, description.duration, system->getTime(),
+                                        system->getAliveCount());
+         });
+}
+
+void ParticleBridge::applyAssetReset(const GpuAssetCache& assetCache)
+{
+  // A reset released every texture the systems were described with; forgetting the effect re-describes them.
+  if (assetCache.getResetCount() == m_seenResetCount)
+  {
+    return;
+  }
+
+  m_seenResetCount = assetCache.getResetCount();
+  m_isolated.effect.reset();
+
+  for (auto& entry : m_instances)
+  {
+    entry.second.effect.reset();
+  }
+}
+
 void ParticleBridge::step(const uuids::uuid& uuid, Instance& instance, const ParticleEmitter& emitter,
-                          const Transform& transform, const std::shared_ptr<const ParticleEffect>& effect,
-                          GpuAssetCache& assetCache, const ParticlePlaybackFrame& frame)
+                          const glm::mat4& model, const std::shared_ptr<const ParticleEffect>& effect,
+                          GpuAssetCache& assetCache, const ParticlePlaybackFrame& frame, const vke::ViewMask viewMask)
 {
   const auto actions = instance.playback.step(emitter, frame);
 
@@ -173,11 +223,9 @@ void ParticleBridge::step(const uuids::uuid& uuid, Instance& instance, const Par
   if (actions.draw)
   {
     const auto renderer3D = assetCache.getRenderer()->getRenderingManager()->getRenderer3D();
-    const auto model = objectMatrix(transform);
-
     for (const auto& system : instance.systems)
     {
-      renderer3D->renderParticleSystem(system, model);
+      renderer3D->renderParticleSystem(system, model, viewMask);
     }
   }
 }

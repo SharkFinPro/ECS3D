@@ -15,6 +15,7 @@
 #include <edits/RecordTerrainEdits.h>
 #include <EditorTerrainSettings.h>
 #include <GuiComponents.h>
+#include <RenderSystem.h>
 #include <SaveUI.h>
 #include <Gizmo.h>
 #include <NetClient.h>
@@ -26,6 +27,7 @@
 #include <VulkanEngine/VulkanEngine.h>
 #include <VulkanEngine/components/renderingManager/RenderingManager.h>
 #include <VulkanEngine/components/renderingManager/View.h>
+#include <VulkanEngine/components/renderingManager/ViewMask.h>
 #include <VulkanEngine/components/renderingManager/renderer3D/Renderer3D.h>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
@@ -278,14 +280,14 @@ namespace {
   }
 
   void drawBrushRing(vke::Renderer3D& renderer3D, const TerrainFrame& frame, const terrain::RayHit& hit, const float radius,
-                     const glm::vec4& color)
+                     const glm::vec4& color, const vke::ViewMask viewMask)
   {
     const terrain::RayHit worldHit = hitToWorld(frame, hit);
     const std::vector<glm::vec3> ring = brushRing(worldHit.point, worldHit.normal, radius);
 
     for (size_t index = 0; index < ring.size(); ++index)
     {
-      renderer3D.renderLine(ring[index], ring[(index + 1) % ring.size()], color, 2.0f, 0.0f, vke::DebugDepth::xray);
+      renderer3D.renderLine(ring[index], ring[(index + 1) % ring.size()], color, 2.0f, 0.0f, vke::DebugDepth::xray, viewMask);
     }
   }
 }
@@ -526,5 +528,5 @@ void EditorApp::updateTerrainMode(const gizmo::View& view, const bool sceneHover
   const size_t tool = toolIndex(m_terrainTool.tool());
   const editorTerrainSettings::BrushSettings brush = editorTerrainSettings::readBrush(*m_settings, tool);
   drawBrushRing(*rendering->getRenderer3D(), frame, *hit, m_terrainBrush.cursorRadius(brush.radius, *target.volume),
-                toolColors[tool]);
+                toolColors[tool], m_renderSystem->sceneViewMask());
 }

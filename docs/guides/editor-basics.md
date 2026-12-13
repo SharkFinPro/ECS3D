@@ -65,6 +65,9 @@ The scene window is the viewport. By default it looks through the Editor Camera,
 - Lights show a small icon at their position while the scene is stopped. Ctrl+click it to select the light.
 - Selecting a Particle Emitter shows Pause/Play, Restart, a Speed slider and the elapsed time and alive count at the
   bottom-left of the viewport. They preview only in this editor and are never sent to the server or saved.
+- Window, then Particle Preview opens a panel that shows the selected particle effect asset (or the selected emitter's
+  effect) by itself. Drag with the left mouse button to orbit and scroll to zoom; the panel has its own Pause/Play,
+  Restart and Speed controls.
 
 ### The transform gizmo
 

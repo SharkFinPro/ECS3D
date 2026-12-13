@@ -208,6 +208,7 @@ add_executable(${PROJECT_NAME}
   DockLayoutFitTest.cpp
   DefaultDockLayoutTest.cpp
   GridVisibilityTest.cpp
+  OrbitCameraTest.cpp
   GizmoVisibilityTest.cpp
   EditorViewportSettingsTest.cpp
   ClientDisplaySettingsTest.cpp

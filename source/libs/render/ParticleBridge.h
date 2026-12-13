@@ -3,6 +3,8 @@
 
 #include "ParticlePlayback.h"
 #include <scenes/SceneManager.h>
+#include <glm/mat4x4.hpp>
+#include <VulkanEngine/components/renderingManager/ViewMask.h>
 #include <chrono>
 #include <cstdint>
 #include <memory>
@@ -19,7 +21,6 @@ namespace vke {
 class AssetRegistry;
 class GpuAssetCache;
 class ObjectManager;
-class Transform;
 struct ParticleEffect;
 
 // What the app knows about the scene that the objects do not say.
@@ -62,16 +63,36 @@ struct ParticlePreviewStatus
   return frame;
 }
 
+// The Particle Preview panel plays whatever the scene is doing, so its frame always looks like a selected emitter in
+// the stopped editor: one-shots repeat and only the panel's own controls pause it.
+[[nodiscard]] inline ParticlePlaybackFrame isolatedParticlePlaybackFrame(const ParticlePreviewOverride& preview)
+{
+  ParticlePlaybackFrame frame;
+  frame.sceneStatus = SceneStatus::stopped;
+  frame.editor = true;
+  frame.previewEffects = true;
+  frame.selected = true;
+  frame.preview = preview;
+  return frame;
+}
+
 // Turns every ParticleEmitter into one vke::ParticleSystem per effect layer: ParticlePlayback decides what happens
 // to an emitter's instance each frame and this class carries it out. Call update from RenderSystem::variableUpdate,
 // before the frame's render().
 class ParticleBridge {
 public:
   void update(const ObjectManager& objectManager, GpuAssetCache& assetCache,
-              std::span<const uuids::uuid> highlightUUIDs, const ParticleFrameContext& context);
+              std::span<const uuids::uuid> highlightUUIDs, const ParticleFrameContext& context, vke::ViewMask viewMask);
+
+  // Plays one instance of the effect at the origin, drawn only in the views viewMask includes, whether or not a scene
+  // is loaded. No effect releases the instance.
+  void updateIsolated(const std::optional<uuids::uuid>& effect, GpuAssetCache& assetCache,
+                      const ParticlePreviewOverride& preview, vke::ViewMask viewMask);
 
   // Empty when the emitter has no live systems; alive comes from a GPU readback a few frames late.
   [[nodiscard]] std::optional<ParticlePreviewStatus> previewStatus(const uuids::uuid& emitter) const;
+
+  [[nodiscard]] std::optional<ParticlePreviewStatus> isolatedStatus() const;
 
 private:
   struct Instance {
@@ -88,9 +109,16 @@ private:
     void setEmitting(bool emit);
   };
 
-  void step(const uuids::uuid& uuid, Instance& instance, const ParticleEmitter& emitter, const Transform& transform,
+  void step(const uuids::uuid& uuid, Instance& instance, const ParticleEmitter& emitter, const glm::mat4& model,
             const std::shared_ptr<const ParticleEffect>& effect, GpuAssetCache& assetCache,
-            const ParticlePlaybackFrame& frame);
+            const ParticlePlaybackFrame& frame, vke::ViewMask viewMask);
+
+  // A reset released every texture the systems were described with; forgetting the effect re-describes them.
+  void applyAssetReset(const GpuAssetCache& assetCache);
+
+  [[nodiscard]] static std::optional<ParticlePreviewStatus> statusOf(const Instance& instance);
+
+  [[nodiscard]] static bool instanceFinished(const Instance& instance);
 
   // Creates a system for every layer of the effect; on a failure logs it, and the instance keeps no systems.
   void build(const uuids::uuid& uuid, Instance& instance, const std::shared_ptr<const ParticleEffect>& effect,
@@ -104,7 +132,10 @@ private:
                      const char* what);
 
   std::unordered_map<uuids::uuid, Instance> m_instances;
+  Instance m_isolated;
+  ParticleEmitter m_isolatedEmitter;
   std::optional<std::chrono::steady_clock::time_point> m_lastUpdate;
+  std::optional<std::chrono::steady_clock::time_point> m_isolatedLastUpdate;
   uint64_t m_frame = 0;
   uint64_t m_seenResetCount = 0;
 };

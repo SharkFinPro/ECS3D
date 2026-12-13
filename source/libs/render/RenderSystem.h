@@ -5,6 +5,7 @@
 #include "ParticleBridge.h"
 #include "TerrainShadowVotes.h"
 #include "TerrainSideVotes.h"
+#include <VulkanEngine/components/renderingManager/ViewMask.h>
 #include <glm/mat4x4.hpp>
 #include <cstddef>
 #include <functional>
@@ -46,6 +47,18 @@ public:
   void setParticleFrame(const ParticleFrameContext& context);
 
   [[nodiscard]] std::optional<ParticlePreviewStatus> particlePreviewStatus(const uuids::uuid& emitter) const;
+
+  // The views every scene submission (models, outlines, terrain, particles, light gizmos) is drawn in. The default
+  // is every view; the editor masks the Particle Preview view out so the scene does not show there.
+  void setSceneViewMask(vke::ViewMask mask);
+  [[nodiscard]] vke::ViewMask sceneViewMask() const;
+
+  // Plays one instance of the effect at the origin, drawn only in the views viewMask includes, with no scene needed.
+  // A nullopt effect releases the instance. Call it each frame before render().
+  void drawIsolatedParticleEffect(GpuAssetCache& assetCache, const std::optional<uuids::uuid>& effect,
+                                  const ParticlePreviewOverride& preview, vke::ViewMask viewMask);
+
+  [[nodiscard]] std::optional<ParticlePreviewStatus> isolatedParticleStatus() const;
 
   // Every object in highlightUUIDs (the editor's selected objects) is outlined. The client passes none.
   void variableUpdate(const ObjectManager& objectManager, GpuAssetCache& assetCache,
@@ -165,6 +178,7 @@ private:
 
   ParticleBridge m_particleBridge;
   ParticleFrameContext m_particleFrame;
+  vke::ViewMask m_sceneViewMask;
 
   // The terrains drawn this frame; kept as a member so the set does not allocate every frame.
   std::unordered_set<uuids::uuid> m_drawnTerrains;

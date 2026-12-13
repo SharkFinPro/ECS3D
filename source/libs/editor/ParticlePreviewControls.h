@@ -93,6 +93,25 @@ private:
   bool m_restartPending = false;
 };
 
+// The effect the Particle Preview panel shows: the selected asset when it is an effect, else the selected emitter's
+// effect when it has one.
+[[nodiscard]] inline std::optional<uuids::uuid> particlePanelEffect(
+  const std::optional<uuids::uuid>& selectedAsset, const bool selectedAssetIsEffect,
+  const std::optional<uuids::uuid>& selectedEmitterEffect)
+{
+  if (selectedAsset && selectedAssetIsEffect)
+  {
+    return selectedAsset;
+  }
+
+  if (selectedEmitterEffect && !selectedEmitterEffect->is_nil())
+  {
+    return selectedEmitterEffect;
+  }
+
+  return std::nullopt;
+}
+
 // "1.25 s, 340 alive": the overlay's readout.
 [[nodiscard]] inline std::string particlePreviewReadout(const float elapsedSeconds, const std::uint32_t alive)
 {

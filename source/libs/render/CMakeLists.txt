@@ -27,6 +27,7 @@ add_library(${PROJECT_NAME}
   ParticleBridge.h
   ParticleDescription.cpp
   ParticleDescription.h
+  OrbitCamera.h
   OutlineColors.h
   ProfilerChartLayout.h
   ProfilerCharts.cpp

@@ -1,8 +1,14 @@
 #include "EditorApp.h"
 #include <EditorTheme.h>
+#include <Log.h>
 #include <ParticlePreviewControls.h>
 #include <RenderSystem.h>
+#include <Selection.h>
+#include <VulkanEngine/VulkanEngine.h>
+#include <VulkanEngine/components/renderingManager/RenderingManager.h>
 #include <VulkanEngine/components/renderingManager/View.h>
+#include <VulkanEngine/components/renderingManager/ViewMask.h>
+#include <assets/AssetRegistry.h>
 #include <imgui.h>
 #include <objects/Object.h>
 #include <objects/ObjectManager.h>
@@ -10,6 +16,7 @@
 #include <objects/components/ParticleEmitter.h>
 #include <scenes/SceneManager.h>
 #include <cfloat>
+#include <exception>
 #include <string>
 
 void EditorApp::retargetParticlePreview(const ObjectManager& objectManager)
@@ -35,30 +42,30 @@ void EditorApp::retargetParticlePreview(const ObjectManager& objectManager)
   }
 }
 
-void EditorApp::drawParticlePreviewControls(const uuids::uuid& target)
+void EditorApp::drawParticlePreviewControls(ParticlePreviewControls& controls,
+                                            const std::optional<ParticlePreviewStatus>& status)
 {
-  if (ImGui::Button(m_particlePreview.paused() ? "Play" : "Pause"))
+  if (ImGui::Button(controls.paused() ? "Play" : "Pause"))
   {
-    m_particlePreview.togglePaused();
+    controls.togglePaused();
   }
 
   ImGui::SameLine();
 
   if (ImGui::Button("Restart"))
   {
-    m_particlePreview.requestRestart();
+    controls.requestRestart();
   }
 
-  float speed = m_particlePreview.speed();
+  float speed = controls.speed();
   ImGui::SetNextItemWidth(-FLT_MIN);
 
   if (ImGui::SliderFloat("##particlePreviewSpeed", &speed, ParticlePreviewControls::minSpeed,
                          ParticlePreviewControls::maxSpeed, "%.2fx", ImGuiSliderFlags_Logarithmic))
   {
-    m_particlePreview.setSpeed(speed);
+    controls.setSpeed(speed);
   }
 
-  const auto status = m_renderSystem->particlePreviewStatus(target);
   const std::string readout = status ? particlePreviewReadout(status->elapsed, status->alive) : std::string("-");
   ImGui::TextColored(theme::t2, "%s", readout.c_str());
 }
@@ -72,6 +79,13 @@ void EditorApp::drawParticlePreviewOverlay(const vke::ViewRect& rect)
     return;
   }
 
+  drawParticlePreviewBox("##particlePreview", rect, m_particlePreview, m_renderSystem->particlePreviewStatus(*target));
+}
+
+void EditorApp::drawParticlePreviewBox(const char* const id, const vke::ViewRect& rect,
+                                       ParticlePreviewControls& controls,
+                                       const std::optional<ParticlePreviewStatus>& status)
+{
   constexpr float margin = 8.0f;
   constexpr float width = 230.0f;
 
@@ -93,13 +107,13 @@ void EditorApp::drawParticlePreviewOverlay(const vke::ViewRect& rect)
 
   bool childFocused = false;
 
-  if (ImGui::BeginChild("##particlePreview", ImVec2(width, height),
+  if (ImGui::BeginChild(id, ImVec2(width, height),
                         ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding,
                         ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse))
   {
     childFocused = ImGui::IsWindowFocused();
 
-    drawParticlePreviewControls(*target);
+    drawParticlePreviewControls(controls, status);
   }
 
   ImGui::EndChild();
@@ -112,4 +126,140 @@ void EditorApp::drawParticlePreviewOverlay(const vke::ViewRect& rect)
 
   ImGui::PopStyleVar(2);
   ImGui::PopStyleColor();
+}
+
+void EditorApp::syncParticlePreviewView()
+{
+  const auto rendering = m_renderer->getRenderingManager();
+
+  if (m_particlePreviewPanelOpen && !m_particlePreviewView)
+  {
+    std::shared_ptr<vke::View> created;
+
+    try
+    {
+      created = rendering->createView({
+        .name = "Particle Preview",
+        .presentation = vke::ViewPresentation::imGuiWindow,
+        .camera = nullptr,
+        .draws2D = false
+      });
+      created->setOverlay(
+        [this](ImDrawList*, const vke::ViewRect& rect) { drawParticlePreviewPanelOverlay(rect); });
+      m_particlePreviewView = created;
+    }
+    catch (const std::exception& e)
+    {
+      Log::warn(LogCategory::editor, std::string("Could not open the Particle Preview: ") + e.what());
+      m_particlePreviewPanelOpen = false;
+
+      if (created)
+      {
+        rendering->destroyView(created);
+      }
+
+      m_particlePreviewView.reset();
+    }
+  }
+  else if (!m_particlePreviewPanelOpen && m_particlePreviewView)
+  {
+    m_particlePreviewView->setOverlay({});
+    rendering->destroyView(m_particlePreviewView);
+    m_particlePreviewView.reset();
+    m_particlePreviewOrbiting = false;
+  }
+
+  m_renderSystem->setSceneViewMask(m_particlePreviewView
+    ? vke::ViewMask::all().without(m_particlePreviewView->getViewMask())
+    : vke::ViewMask::all());
+}
+
+std::optional<uuids::uuid> EditorApp::particlePreviewEffect(const ObjectManager* objectManager) const
+{
+  const auto asset = m_selection->assetUUID();
+  const bool isEffect = asset && m_assetRegistry->particleEffect(*asset);
+  std::optional<uuids::uuid> emitterEffect;
+
+  if (const auto selected = m_selection->objectUUID(); selected && objectManager)
+  {
+    const auto object = objectManager->getObjectByUUID(*selected);
+    const auto emitter = object ? object->getComponent<ParticleEmitter>(ComponentType::particleEmitter) : nullptr;
+
+    if (emitter)
+    {
+      emitterEffect = emitter->getEffect();
+    }
+  }
+
+  return particlePanelEffect(asset, isEffect, emitterEffect);
+}
+
+void EditorApp::drawParticlePreviewPanel(const ObjectManager* objectManager)
+{
+  if (!m_particlePreviewView)
+  {
+    m_particlePanelControls.retarget(std::nullopt);
+    m_renderSystem->drawIsolatedParticleEffect(*m_assetCache, std::nullopt, {}, vke::ViewMask::none());
+    return;
+  }
+
+  const auto effect = particlePreviewEffect(objectManager);
+  m_particlePanelControls.retarget(effect);
+
+  m_particlePreviewView->setCameraParameters(m_particlePreviewCamera.position(), m_particlePreviewCamera.viewMatrix());
+  m_renderSystem->drawIsolatedParticleEffect(*m_assetCache, effect, m_particlePanelControls.takeOverride(),
+                                             m_particlePreviewView->getViewMask());
+}
+
+void EditorApp::handleParticlePreviewOrbitInput(const vke::ViewRect& rect)
+{
+  const ImGuiIO& io = ImGui::GetIO();
+
+  // The view is not hovered over the controls box, a child window, so a press there never starts an orbit; the
+  // rectangle test keeps a press on the window's title bar or border from starting one.
+  const bool hovered = m_particlePreviewView->isHovered() && io.MousePos.x >= rect.x &&
+                       io.MousePos.x < rect.x + rect.width && io.MousePos.y >= rect.y &&
+                       io.MousePos.y < rect.y + rect.height;
+
+  if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+  {
+    m_particlePreviewOrbiting = true;
+  }
+
+  if (!ImGui::IsMouseDown(ImGuiMouseButton_Left))
+  {
+    m_particlePreviewOrbiting = false;
+  }
+
+  if (m_particlePreviewOrbiting)
+  {
+    m_particlePreviewCamera.orbit(io.MouseDelta.x, io.MouseDelta.y);
+  }
+
+  if (hovered)
+  {
+    m_particlePreviewCamera.zoom(io.MouseWheel);
+  }
+}
+
+void EditorApp::drawParticlePreviewPanelOverlay(const vke::ViewRect& rect)
+{
+  if (!m_particlePreviewView)
+  {
+    return;
+  }
+
+  handleParticlePreviewOrbitInput(rect);
+
+  if (!m_particlePanelControls.target())
+  {
+    constexpr const char* hint = "Select a particle effect asset";
+    const ImVec2 size = ImGui::CalcTextSize(hint);
+
+    ImGui::SetCursorScreenPos(ImVec2(rect.x + (rect.width - size.x) * 0.5f, rect.y + (rect.height - size.y) * 0.5f));
+    ImGui::TextColored(theme::t2, "%s", hint);
+    return;
+  }
+
+  drawParticlePreviewBox("##particlePanel", rect, m_particlePanelControls, m_renderSystem->isolatedParticleStatus());
 }

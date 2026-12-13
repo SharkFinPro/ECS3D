@@ -570,3 +570,119 @@ TEST(ParticlePlaybackTest, NonFinitePreviewSpeedAdvancesNothing)
     EXPECT_TRUE(actions.draw);
   }
 }
+
+TEST(ParticlePlaybackTest, TheIsolatedFrameLooksLikeASelectedEmitterInTheStoppedEditor)
+{
+  ParticlePreviewOverride preview;
+  preview.paused = true;
+  preview.speed = 2.0f;
+
+  const auto frame = isolatedParticlePlaybackFrame(preview);
+
+  EXPECT_EQ(frame.sceneStatus, SceneStatus::stopped);
+  EXPECT_TRUE(frame.editor);
+  EXPECT_TRUE(frame.previewEffects);
+  EXPECT_TRUE(frame.selected);
+  EXPECT_TRUE(frame.preview.paused);
+  EXPECT_FLOAT_EQ(frame.preview.speed, 2.0f);
+}
+
+TEST(ParticlePlaybackTest, AnIsolatedLoopingEffectIsDrawnAndAdvancesWhateverTheSceneDoes)
+{
+  ParticleEmitter emitter;
+  emitter.setEffect(effectA());
+  ParticlePlayback playback;
+
+  auto frame = isolatedParticlePlaybackFrame({});
+  frame.frameDelta = 0.5f;
+
+  const auto first = playback.step(emitter, frame);
+  EXPECT_TRUE(first.create);
+  EXPECT_TRUE(first.draw);
+  EXPECT_FLOAT_EQ(first.advance, 0.5f);
+
+  const auto second = playback.step(emitter, frame);
+  EXPECT_TRUE(second.draw);
+  EXPECT_FALSE(second.destroy);
+  EXPECT_FLOAT_EQ(second.advance, 0.5f);
+
+  // Contrast: a plain frame of a paused scene freezes the same emitter.
+  ParticlePlayback scenePlayback;
+  auto scene = runningFrame();
+  EXPECT_TRUE(scenePlayback.step(emitter, scene).create);
+  scene.sceneStatus = SceneStatus::paused;
+  const auto frozen = scenePlayback.step(emitter, scene);
+  EXPECT_TRUE(frozen.draw);
+  EXPECT_FLOAT_EQ(frozen.advance, 0.0f);
+}
+
+TEST(ParticlePlaybackTest, AnIsolatedFinishedOneShotReplaysAfterTheDelay)
+{
+  ParticleEmitter emitter;
+  emitter.setEffect(effectA());
+  ParticlePlayback playback;
+
+  auto frame = isolatedParticlePlaybackFrame({});
+  frame.frameDelta = 0.5f;
+  frame.effectLooping = false;
+  frame.finished = true;
+
+  EXPECT_TRUE(playback.step(emitter, frame).create);
+  EXPECT_FALSE(playback.step(emitter, frame).restart);
+  EXPECT_TRUE(playback.step(emitter, frame).restart);
+}
+
+TEST(ParticlePlaybackTest, TheIsolatedPreviewPausesScalesAndRestarts)
+{
+  ParticleEmitter emitter;
+  emitter.setEffect(effectA());
+  ParticlePlayback playback;
+
+  ParticlePreviewOverride preview;
+  auto frame = isolatedParticlePlaybackFrame(preview);
+  frame.frameDelta = 0.5f;
+  EXPECT_TRUE(playback.step(emitter, frame).create);
+  EXPECT_FLOAT_EQ(playback.step(emitter, frame).advance, 0.5f);
+
+  preview.speed = 2.0f;
+  frame = isolatedParticlePlaybackFrame(preview);
+  frame.frameDelta = 0.5f;
+  EXPECT_FLOAT_EQ(playback.step(emitter, frame).advance, 1.0f);
+
+  preview.paused = true;
+  frame = isolatedParticlePlaybackFrame(preview);
+  frame.frameDelta = 0.5f;
+  const auto paused = playback.step(emitter, frame);
+  EXPECT_TRUE(paused.draw);
+  EXPECT_FLOAT_EQ(paused.advance, 0.0f);
+
+  preview.paused = false;
+  preview.restartRequested = true;
+  frame = isolatedParticlePlaybackFrame(preview);
+  frame.frameDelta = 0.5f;
+  EXPECT_TRUE(playback.step(emitter, frame).restart);
+
+  preview.restartRequested = false;
+  frame = isolatedParticlePlaybackFrame(preview);
+  frame.frameDelta = 0.5f;
+  EXPECT_FALSE(playback.step(emitter, frame).restart);
+}
+
+TEST(ParticlePlaybackTest, ANilIsolatedEffectDestroysTheInstance)
+{
+  ParticleEmitter emitter;
+  emitter.setEffect(effectA());
+  ParticlePlayback playback;
+
+  auto frame = isolatedParticlePlaybackFrame({});
+  frame.frameDelta = 0.5f;
+  EXPECT_TRUE(playback.step(emitter, frame).create);
+  EXPECT_TRUE(playback.hasInstance());
+
+  emitter.setEffect(uuids::uuid{});
+  const auto actions = playback.step(emitter, frame);
+
+  EXPECT_TRUE(actions.destroy);
+  EXPECT_FALSE(actions.draw);
+  EXPECT_FALSE(playback.hasInstance());
+}

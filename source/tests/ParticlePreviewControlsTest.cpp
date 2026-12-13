@@ -142,6 +142,28 @@ TEST(ParticlePreviewControlsTest, ResetClearsTheStateAndKeepsTheTarget)
   EXPECT_FALSE(override.restartRequested);
 }
 
+TEST(ParticlePreviewControlsTest, AnEffectAssetWinsOverAnEmitter)
+{
+  EXPECT_EQ(particlePanelEffect(emitterA, true, emitterB), emitterA);
+}
+
+TEST(ParticlePreviewControlsTest, ANonEffectAssetFallsThroughToTheEmitter)
+{
+  EXPECT_EQ(particlePanelEffect(emitterA, false, emitterB), emitterB);
+  EXPECT_EQ(particlePanelEffect(std::nullopt, false, emitterB), emitterB);
+}
+
+TEST(ParticlePreviewControlsTest, ANilEmitterEffectGivesNothing)
+{
+  EXPECT_FALSE(particlePanelEffect(std::nullopt, false, uuids::uuid{}).has_value());
+  EXPECT_FALSE(particlePanelEffect(emitterA, false, uuids::uuid{}).has_value());
+}
+
+TEST(ParticlePreviewControlsTest, NothingSelectedGivesNothing)
+{
+  EXPECT_FALSE(particlePanelEffect(std::nullopt, false, std::nullopt).has_value());
+}
+
 TEST(ParticlePreviewControlsTest, ReadoutFormatsElapsedTimeAndAliveCount)
 {
   EXPECT_EQ(particlePreviewReadout(1.25f, 340), "1.25 s, 340 alive");

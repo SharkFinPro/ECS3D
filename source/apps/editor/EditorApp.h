@@ -15,6 +15,8 @@
 #include <UndoRequestGate.h>
 #include <ProjectIdentityCheck.h>
 #include <ProjectLoadTracker.h>
+#include <OrbitCamera.h>
+#include <ParticleBridge.h>
 #include <ParticlePreviewControls.h>
 #include <PlayControls.h>
 #include <Selection.h>
@@ -302,6 +304,14 @@ private:
   bool m_statsReadoutOn = false;
   ParticlePreviewControls m_particlePreview;
   SceneStatus m_particlePreviewSeenStatus = initialEditorSceneStatus;
+
+  // The Particle Preview panel: a second view that shows one effect alone. It exists only while the panel is open,
+  // and the scene is masked out of it while it does. The state is the editor's own and is never sent anywhere.
+  std::shared_ptr<vke::View> m_particlePreviewView;
+  bool m_particlePreviewPanelOpen = false;
+  OrbitCamera m_particlePreviewCamera;
+  ParticlePreviewControls m_particlePanelControls;
+  bool m_particlePreviewOrbiting = false;
   uint32_t m_serverNodesEpoch = 0;
 
   // The player slot the server bound this connection's input to (-1 until it says). Changes only when the
@@ -644,8 +654,27 @@ private:
   // Draws the local playback controls at the bottom-left of the scene view while a particle emitter is selected.
   void drawParticlePreviewOverlay(const vke::ViewRect& rect);
 
-  // The widgets inside the overlay box.
-  void drawParticlePreviewControls(const uuids::uuid& target);
+  // The bottom-left box both preview overlays draw, titled by id; it leaves the view alone when it does not fit.
+  void drawParticlePreviewBox(const char* id, const vke::ViewRect& rect, ParticlePreviewControls& controls,
+                              const std::optional<ParticlePreviewStatus>& status);
+
+  // The widgets inside the box.
+  void drawParticlePreviewControls(ParticlePreviewControls& controls,
+                                   const std::optional<ParticlePreviewStatus>& status);
+
+  // Creates or destroys the Particle Preview view to match the panel, and masks the scene out of it. Runs before
+  // the frame's first render submission.
+  void syncParticlePreviewView();
+
+  // The effect the panel shows: the selected effect asset, else the effect of the selected object's emitter.
+  [[nodiscard]] std::optional<uuids::uuid> particlePreviewEffect(const ObjectManager* objectManager) const;
+
+  // Points the panel's camera and draws its effect, or releases the effect while the panel is closed.
+  void drawParticlePreviewPanel(const ObjectManager* objectManager);
+
+  // The panel view's overlay: orbit and zoom input, and the controls box.
+  void drawParticlePreviewPanelOverlay(const vke::ViewRect& rect);
+  void handleParticlePreviewOrbitInput(const vke::ViewRect& rect);
 
   void fillServerLane();
 
@@ -663,7 +692,7 @@ private:
   // requestUndo()/requestRedo() a click invokes.
   void displayUndoRedoMenuItem(bool isUndo, const std::optional<std::string>& label, bool enabled);
 
-  void displayWindowMenu() const;
+  void displayWindowMenu();
 
   void displaySceneStatus();
 
