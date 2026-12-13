@@ -159,9 +159,46 @@ TEST(ParticleCurveEdit, AddKeyClampsTime)
   ASSERT_TRUE(addKey(keys, ParticleCurveKey{2.0f, 1.0f}).has_value());
   EXPECT_NEAR(keys.back().t, 1.0f, 1e-6f);
 
-  ASSERT_TRUE(addKey(keys, ParticleCurveKey{nan, 1.0f}).has_value());
-  EXPECT_NEAR(keys.front().t, 0.0f, 1e-6f);
-  EXPECT_EQ(keys.size(), 4u);
+  const auto nanIndex = addKey(keys, ParticleCurveKey{nan, 2.0f});
+  ASSERT_TRUE(nanIndex.has_value());
+  EXPECT_EQ(*nanIndex, 1u);
+  EXPECT_NEAR(keys[1].t, 0.0f, 1e-6f);
+  EXPECT_NEAR(keys[1].value, 2.0f, 1e-6f);
+
+  const auto infIndex = addKey(keys, ParticleCurveKey{std::numeric_limits<float>::infinity(), 3.0f});
+  ASSERT_TRUE(infIndex.has_value());
+  EXPECT_EQ(*infIndex, 2u);
+  EXPECT_NEAR(keys[2].value, 3.0f, 1e-6f);
+
+  ASSERT_EQ(keys.size(), 5u);
+  for (const auto& key : keys)
+  {
+    EXPECT_TRUE(std::isfinite(key.t));
+    EXPECT_GE(key.t, 0.0f);
+    EXPECT_LE(key.t, 1.0f);
+  }
+}
+
+TEST(ParticleCurveEdit, NonFiniteInputFallsBack)
+{
+  const float nan = std::numeric_limits<float>::quiet_NaN();
+
+  ParticleCurveKey curveKey{0.5f, nan};
+  clampKey(curveKey);
+  EXPECT_NEAR(curveKey.value, 1.0f, 1e-6f);
+
+  ParticleColorKey colorKey{0.5f, glm::vec4(nan, 0.25f, nan, nan)};
+  clampKey(colorKey);
+  EXPECT_NEAR(colorKey.color.r, 1.0f, 1e-6f);
+  EXPECT_NEAR(colorKey.color.g, 0.25f, 1e-6f);
+  EXPECT_NEAR(colorKey.color.b, 1.0f, 1e-6f);
+  EXPECT_NEAR(colorKey.color.a, 1.0f, 1e-6f);
+
+  // A non-finite time reads as the start, as clampTime does.
+  const std::vector<ParticleCurveKey> curve = twoKeyCurve();
+  EXPECT_NEAR(evaluate(curve, 1.0f), 4.0f, 1e-6f);
+  EXPECT_NEAR(evaluate(curve, nan), 0.0f, 1e-6f);
+  EXPECT_NEAR(evaluate(curve, std::numeric_limits<float>::infinity()), 0.0f, 1e-6f);
 }
 
 TEST(ParticleCurveEdit, AddKeyClampsValues)
@@ -334,8 +371,24 @@ TEST(ParticleCurveEdit, MoveKeyWithABadIndexChangesNothing)
   EXPECT_NEAR(keys[0].t, 0.0f, 1e-6f);
   EXPECT_NEAR(keys[1].t, 1.0f, 1e-6f);
 
-  EXPECT_NE(moveKey(keys, 0, 0.5f), 2u);
+  EXPECT_EQ(moveKey(keys, 0, 0.5f), 0u);
   EXPECT_NEAR(keys[0].t, 0.5f, 1e-6f);
+}
+
+TEST(ParticleCurveEdit, MovingAKeyToItsOwnTimeKeepsItsPlace)
+{
+  std::vector<ParticleCurveKey> keys;
+  keys.push_back({0.5f, 1.0f});
+  keys.push_back({0.5f, 3.0f});
+
+  EXPECT_EQ(moveKey(keys, 0, 0.5f), 0u);
+  ASSERT_EQ(keys.size(), 2u);
+  EXPECT_NEAR(keys[0].value, 1.0f, 1e-6f);
+  EXPECT_NEAR(keys[1].value, 3.0f, 1e-6f);
+  EXPECT_NEAR(evaluate(keys, 0.5f), 3.0f, 1e-6f);
+
+  EXPECT_EQ(moveKey(keys, 0, 0.6f), 1u);
+  EXPECT_NEAR(keys[1].value, 1.0f, 1e-6f);
 }
 
 TEST(ParticleCurveEdit, RemoveKeyRemovesTheRightOne)

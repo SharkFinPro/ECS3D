@@ -139,11 +139,12 @@ namespace particleCurveEdit {
     return addKey(keys, ParticleColorKey{time, color});
   }
 
-  // Returns the key's index after the move. A key that lands on a neighbor's time stays on the side it came from.
+  // Returns the key's index after the move. A key that lands on a neighbor's time stays on the side it came from,
+  // and one that keeps its time keeps its place, so a step between equal-time keys survives a vertical drag.
   template <typename Key>
   size_t moveKey(std::vector<Key>& keys, const size_t index, const float t)
   {
-    if (index >= keys.size() || !std::isfinite(t))
+    if (index >= keys.size() || !std::isfinite(t) || clampTime(t) == keys[index].t)
     {
       return index;
     }
