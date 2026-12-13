@@ -88,7 +88,7 @@ A `HingeJoint` joins its owner's rigid body to the body of `connectedObject` (a 
 
 A `FixedJoint` welds its owner's rigid body to the body of `connectedObject` (nil for the world): it holds only `connectedObject` and `collideConnected` (default false), with no anchor or axis because every degree of freedom is locked. It is data only, not yet script-bound, and follows `HingeJoint`'s `connectedObject` parsing, refusal and `reassignUUIDs` remapping rules.
 
-A `ParticleEmitter` puts a particle effect on its owner and is data only (the renderer plays it, see `ParticleBridge`). It holds the `effect` uuid (nil for none, saved as an empty string), `playOnStart` (default true), `playing` (default true), `restartSequence` (an unsigned counter that `restart()` increments and that wraps at its maximum), `speed` (default 1, clamped to 0..10, non-finite input ignored) and `destroyWhenFinished` (default false). `playing` is runtime state: the file format does not carry it (`serialize` omits it and `loadFromJSON` ignores a `playing` key from an older file), and while the component is stopped `setPlayOnStart` also sets the authored `playing`, so a scene, or an emitter added to or spawned into a running scene, starts playing as `playOnStart` says. The wire does carry `playing` (`pack` writes the live value), so a running object's snapshot keeps the server's live value across `Object::unpack`'s stop and restart. Like the joints it is not yet script-bound and has no inspector. `loadFromJSON` parses every key before assigning: a malformed `effect` or a wrongly typed `playOnStart`, `destroyWhenFinished` or `restartSequence` (or one out of the uint32 range) throws `RefusedPayload` and changes nothing, while a non-number or out-of-range `speed` is ignored or clamped, as for every float setter. `unpack` refuses a non-finite `speed`.
+A `ParticleEmitter` puts a particle effect on its owner and is data only (clients play it; the design is in [particles.md](particles.md)). It holds the `effect` uuid (nil for none, saved as an empty string), `playOnStart` (default true), `playing` (default true), `restartSequence` (an unsigned counter that `restart()` increments and that wraps at its maximum), `speed` (default 1, clamped to 0..10, non-finite input ignored) and `destroyWhenFinished` (default false). `playing` is runtime state: the file format does not carry it (`serialize` omits it and `loadFromJSON` ignores a `playing` key from an older file), and while the component is stopped `setPlayOnStart` also sets the authored `playing`, so a scene, or an emitter added to or spawned into a running scene, starts playing as `playOnStart` says. The wire does carry `playing` (`pack` writes the live value), so a running object's snapshot keeps the server's live value across `Object::unpack`'s stop and restart. `loadFromJSON` parses every key before assigning: a malformed `effect` or a wrongly typed `playOnStart`, `destroyWhenFinished` or `restartSequence` (or one out of the uint32 range) throws `RefusedPayload` and changes nothing, while a non-number or out-of-range `speed` is ignored or clamped, as for every float setter. `unpack` refuses a non-finite `speed`.
 
 `particles/ParticleEffect` is the plain data of a particle effect (up to `ParticleEffect::maxLayers` `ParticleLayer`s: emission, shape, over-life curves, forces and look) with its JSON codec. `serialize` writes `{"version": 1, "layers": [...]}`; `loadFromJSON` clamps every value into the bounds named on `ParticleLayer`, replaces non-finite or wrong-typed input with the default, drops extra layers, bursts and keys, sorts keys by time, and reports each change as a warning string. It returns nullopt unless the body is an object with a non-empty `layers` array. `finiteDuration` is the time until a non-looping effect has finished.
 
@@ -133,32 +133,13 @@ headless `LiveObjectTracker.h` detects with an order-independent signature. A mo
 position, scale and rotation pushed only when `Transform::getWorldUpdateID` differs from the last push, which the
 headless `TransformPushGate.h` remembers per cached render object, so a rebuilt render object is always pushed.
 
-`ParticlePlayback.h` is the headless per-emitter playback state machine: each frame it turns the emitter, the scene
-status and the editor preview controls into create/restart/destroy/emit/advance/draw actions. `ParticlePlaybackTest`
-enforces its rules.
-
-`ParticleBridge` (owned by `RenderSystem`, run from `variableUpdate` before the frame is rendered) carries those actions
-out. For each object with a Transform and a `ParticleEmitter` it keeps a `ParticlePlayback`, the effect body the
-systems were built from and one `vke::ParticleSystem` per effect layer, drawn under the object's world matrix. The
-systems are seeded from the object uuid and layer index, so an object's random sequence is repeatable (frame deltas are wall time, so runs still differ). A re-registered
-effect body (a new `AssetRegistry::particleEffect` pointer) updates the systems in place with `setDescription` when the
-layer count is unchanged, keeping live particles, and rebuilds them otherwise. An applied asset reset (`GpuAssetCache::getResetCount` changed) re-describes every system so each fetches its texture again. A layer's sprite comes from
-`GpuAssetCache::getTexture`; a missing one draws the engine's soft sprite. Entries of objects that were not seen this
-frame are dropped, which retires their buffers once no frame in flight uses them. A failed create or `setDescription`
-is logged once per object and effect body and leaves that emitter without an instance. The wall time between updates
-is clamped to 0.25 s so a hitch does not fast-forward effects. `RenderSystem::setParticleFrame` carries the scene
-status and the editor flags; `RenderSystem::setSceneViewMask` sets the views every scene submission is drawn in (all
-by default), and `drawIsolatedParticleEffect` plays one extra instance at the origin in the views of its own mask,
-which the editor's Particle Preview panel uses with the headless `OrbitCamera.h`. The client tracks the server's
-status from its `sceneStatus` messages.
-
-`ParticleDescription.h` maps a `ParticleLayer` to the renderer's `vke::ParticleEmitterDescription` without Vulkan: angles
-and rotation go from degrees to radians, the layer's half box extents become the renderer's full box size, `gravity` is scaled by `worldUnitsPerMeter` so 1 falls like a rigid body, an empty
-`colorOverLife` becomes a white gradient fading to transparent (the renderer's empty gradient is opaque white), a
-negative speed becomes zero, and bursts that start at or after the duration, or have no particles, are dropped. The
-result passes `vke::findParticleEmitterProblems` for every layer `ParticleEffect::loadFromJSON` can produce, so the
-bridge does not see a validation throw for a loaded effect. `ParticleDescriptionTest` checks the mapping and that
-guarantee; the bridge itself needs a device and is not unit tested.
+`ParticlePlayback.h` (the headless per-emitter playback rules), `ParticleBridge` (owned by `RenderSystem`, one
+`vke::ParticleSystem` per effect layer) and `ParticleDescription.h` (the layer-to-renderer mapping, also headless)
+play every `ParticleEmitter`. Their rules, the bridge's lifetime and the view mask are in
+[particles.md](particles.md#client-side). The apps drive them through `RenderSystem::setParticleFrame`,
+`setSceneViewMask` and `drawIsolatedParticleEffect`; `OrbitCamera.h` is the headless camera the Particle Preview panel
+uses. The bridge needs a device and is not unit tested; `ParticlePlaybackTest` and `ParticleDescriptionTest` cover the
+headless parts.
 
 A `Terrain` component is drawn through the engine's volume surface, fed by the headless surface feed and palette
 binding. The bridge, its bounds rules, materials, picking and open sides are in [terrain.md](terrain.md#rendering).

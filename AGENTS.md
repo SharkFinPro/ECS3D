@@ -133,6 +133,7 @@ Each design note is the single home for its topic. A folder's `AGENTS.md` loads 
 | Scripting runtime | `ScriptSystem`, script lifecycle, hot reload, scene scripts, script events | [scripting.md](docs/architecture/scripting.md) |
 | Script bindings | a binding provider or `BindingCoverage.h` | [script-bindings.md](docs/architecture/script-bindings.md) |
 | Terrain | the terrain volume, its files, terrain messages, terrain collision or the terrain editing mode | [terrain.md](docs/architecture/terrain.md) |
+| Particles | an effect body, the emitter component, playback, the render bridge or effect lifetime | [particles.md](docs/architecture/particles.md) |
 | Physics and collision | response, friction, resting, the narrow phase, inertia, hulls | [physics.md](docs/architecture/physics.md) |
 | Editor library | inspector, selection, asset panel, settings, save/load | [editor.md](docs/architecture/editor.md) |
 | Undo and redo | an edit kind, `EditHistory`, an editor mutation path | [undo-redo.md](docs/architecture/undo-redo.md) |

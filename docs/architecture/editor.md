@@ -140,6 +140,7 @@ per gesture, and Rebuild hull is disabled while those keys differ. A model drop 
 the edit, and an edit that leaves the primary unchanged propagates only its disagreeing hull keys. Depends on
 `ECS3DData` + `ECS3DRender` + `ECS3DSettings` + `nfd`.
 
+The particle design that spans the editor, the renderer and the server is in [particles.md](particles.md).
 A particle effect asset is created from the Assets panel's "New Particle Effect" item (`AssetCreateFlow`, a name in the
 scene/prefab/effect name space, a body of one default layer from `assetNaming::defaultParticleEffectBody`) and edited by
 `ParticleEffectInspector`, which only draws the layer list and the selected layer's sections. `ParticleEffectEdits.h`
