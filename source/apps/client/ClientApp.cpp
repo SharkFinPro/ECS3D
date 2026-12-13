@@ -554,6 +554,7 @@ void ClientApp::variableUpdate() const
 
     if (const auto scene = m_sceneManager->getCurrentScene())
     {
+      m_renderSystem->setParticleFrame({m_sceneStatus, false, false});
       m_renderSystem->variableUpdate(*scene->getObjectManager(), *m_assetCache);
 
       // Render through this client's own player camera (the object with our PlayerController slot + a
@@ -603,6 +604,10 @@ void ClientApp::applyMessage(const net::Message& message)
 
     case net::MessageType::playerSlot:
       handlePlayerSlot(message);
+      break;
+
+    case net::MessageType::sceneStatus:
+      handleSceneStatus(message);
       break;
 
     default: break;
@@ -691,6 +696,14 @@ void ClientApp::handlePlayerSlot(const net::Message& message) const
   if (payload && payload->nonce == m_joinNonce)
   {
     m_playerSlot = payload->slot;
+  }
+}
+
+void ClientApp::handleSceneStatus(const net::Message& message)
+{
+  if (const auto status = replication::parseSceneStatus(message))
+  {
+    m_sceneStatus = *status;
   }
 }
 

@@ -23,6 +23,10 @@ add_library(${PROJECT_NAME}
   InputView.h
   FailedAssetList.h
   MissingAssetFallback.h
+  ParticleBridge.cpp
+  ParticleBridge.h
+  ParticleDescription.cpp
+  ParticleDescription.h
   OutlineColors.h
   ProfilerChartLayout.h
   ProfilerCharts.cpp

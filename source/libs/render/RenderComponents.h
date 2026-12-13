@@ -5,6 +5,7 @@
 #include <objects/components/Component.h>
 #include <objects/components/LightRenderer.h>
 #include <objects/components/ModelRenderer.h>
+#include <objects/components/ParticleEmitter.h>
 #include <objects/components/Transform.h>
 #include <objects/components/collisions/BoxCollider.h>
 #include <objects/components/collisions/CapsuleCollider.h>
@@ -18,6 +19,7 @@ struct RenderComponents {
   Transform* transform = nullptr;
   ModelRenderer* modelRenderer = nullptr;
   LightRenderer* lightRenderer = nullptr;
+  ParticleEmitter* particleEmitter = nullptr;
   BoxCollider* box = nullptr;
   SphereCollider* sphere = nullptr;
   CapsuleCollider* capsule = nullptr;
@@ -45,6 +47,9 @@ struct RenderComponents {
         break;
       case ComponentType::lightRenderer:
         found.lightRenderer = static_cast<LightRenderer*>(component.get());
+        break;
+      case ComponentType::particleEmitter:
+        found.particleEmitter = static_cast<ParticleEmitter*>(component.get());
         break;
       case ComponentType::collider:
         switch (component->getSubType())

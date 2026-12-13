@@ -6,6 +6,7 @@
 #include <Replication.h>
 #include <StatsOverlay.h>
 #include <TrafficRates.h>
+#include <scenes/SceneManager.h>
 #include <terrain/TerrainBinding.h>
 #include <terrain/TerrainViewSync.h>
 #include <cstdint>
@@ -112,6 +113,9 @@ private:
   // which object's Camera the client renders through. mutable: set from the const message-apply path.
   mutable int32_t m_playerSlot = -1;
 
+  // The server's play state, which decides whether particle effects draw.
+  SceneStatus m_sceneStatus = SceneStatus::stopped;
+
   // Set once a connection problem needs the user's attention (lost connection, failed to connect, a
   // malformed message) and shown on screen until the user closes it. Empty means nothing to show.
   std::string m_connectionNotice;
@@ -158,6 +162,8 @@ private:
   void handleObjectComponentsChanged(const net::Message& message) const;
 
   void handlePlayerSlot(const net::Message& message) const;
+
+  void handleSceneStatus(const net::Message& message);
 
   // The object this client should render through: the one carrying a PlayerController for this client's
   // player slot and a Camera. nullopt when the slot is still unknown or no such camera exists - the

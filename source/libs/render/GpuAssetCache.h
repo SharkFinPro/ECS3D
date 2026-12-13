@@ -43,6 +43,8 @@ public:
 
   [[nodiscard]] std::shared_ptr<vke::VulkanEngine> getRenderer() const;
 
+  [[nodiscard]] const AssetRegistry* getAssetRegistry() const;
+
   // The project folder asset paths resolve against first; empty means built-in assets only. A different
   // root schedules a reset of the loaded models, textures and render objects (see requestAssetReset).
   void setProjectRoot(std::filesystem::path projectRoot);
@@ -57,6 +59,9 @@ public:
   // texture may still be in flight). Called at the start of RenderSystem::variableUpdate, before this
   // frame's render objects are submitted; ImGui texture handles taken earlier must not be reused afterward.
   void applyPendingReset();
+
+  // Counts the resets that applied, so a holder of textures can tell when what it fetched was released.
+  [[nodiscard]] std::uint64_t getResetCount() const;
 
   // Both return nullptr for an unknown uuid or an asset that fails to load (logged once per path).
   std::shared_ptr<vke::Model> getModel(const uuids::uuid& uuid);
@@ -226,6 +231,7 @@ private:
   std::filesystem::path m_projectRoot;
 
   bool m_resetPending = false;
+  std::uint64_t m_resetCount = 0;
 
   // Keyed by asset uuid, so a record removed and re-added gets a fresh load; a failing asset is logged once
   // and not retried.
