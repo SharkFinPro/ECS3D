@@ -43,6 +43,15 @@ inline const std::string paletteBlueTexture = "66a8a6fc-d151-4567-9ce5-2e17cc675
 inline const std::string paletteYellowTexture = "1d5edebf-57f9-499c-9840-b84a57174422";
 inline const std::string paletteOrangeTexture = "ea184ad8-ca64-48cd-b69e-92bcb4649158";
 inline const std::string palettePurpleTexture = "8925b024-c923-4839-9e6b-fa67e69e6752";
+inline const std::string particleGlowTexture = "4d314556-c013-41cb-a791-a5b0550cbd7f";
+inline const std::string particleSparkTexture = "2c8ee38b-757b-460a-829d-56a84cfec637";
+inline const std::string particleRingTexture = "68e357ae-7946-450b-bf8d-4030a59ba2b3";
+inline const std::string particleLeafTexture = "2f16f640-ccc8-488f-9dad-269f5784d45a";
+inline const std::string particleSnowflakeTexture = "4638b4a0-31d6-4800-a325-7e3377f6e58d";
+inline const std::string particleBubbleTexture = "b39c3d9e-b139-4156-8715-9509e2bf5bcc";
+inline const std::string particleSmoke4x4Texture = "d8cbe940-faf3-483c-b9fb-3a960fea1080";
+inline const std::string particleFlame4x4Texture = "0574f7f8-4f79-41e9-acdc-aecb86888e3b";
+inline const std::string particleTwinkle2x2Texture = "2dbcf426-5c24-49dd-8ee3-a5e5eaffa156";
 
 // Stable prefab UUIDs, so a script can spawn one by a uuid it can hardcode (World.spawnPrefab).
 inline const std::string blockPrefab = "0a1e5c2d-7b3f-4a91-8c60-1d4e2f6a8b03";

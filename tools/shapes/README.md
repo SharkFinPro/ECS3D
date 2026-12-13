@@ -8,13 +8,17 @@ python tools/shapes/generate.py
 ```
 
 The output is committed, so building the engine never needs Python. Output is deterministic: running the
-generator twice produces identical bytes. Re-run it and commit the result whenever a builder changes.
+generator twice with the same Python and zlib build produces identical bytes. Floating-point math (libm) and zlib
+can differ across platforms, so a regeneration elsewhere may change the bytes without changing the images.
+Re-run it and commit the result whenever a builder changes.
 
 - `glb.py` - one-mesh `.glb` writer (positions, normals, UVs, 16 or 32 bit indices) that refuses a triangle
   wound against its normals. `flat_faces` turns convex polygons into a flat-shaded mesh (one normal per face,
   vertices duplicated per face).
 - `primitives.py` - `capsule`, `ramp`, `plane_tile`, `torus`, `missing_cube`.
-- `textures.py` - the PNG writer and texture definitions.
+- `textures.py` - the RGB and RGBA PNG writers, the integer-hash value noise and the grid, checker and solid
+  textures.
+- `particle_textures.py` - the particle sprites and flipbook sheets (see Particle textures).
 - `library.py` - the convex shape library (D4, D8, D12, D20, Hex Prism, Drum, Gem, Boulder): the vertex
   formulas, a brute-force convex hull for small point sets that merges coplanar triangles into polygons, and
   flat-shaded models from them. The Boulder's points come from an explicit 32-bit xorshift with a fixed seed,
@@ -45,6 +49,30 @@ generator twice produces identical bytes. Re-run it and commit the result whenev
 
 `missing_model.glb` and `missing_texture.png` are the renderer's placeholders for a model or texture that is not
 on disk. They are never registered in a project, so they are not listed or selectable as project assets.
+
+## Particle textures
+
+White RGBA with the shape in alpha (some carry light gray shading), so a particle layer's color gradient tints them:
+the renderer multiplies the sampled texel by the particle color, and alpha and additive blending both weight the
+result by the product alpha. PNGs load as linear 8-bit RGBA. Transparent texels are white so mip filtering leaves no
+dark fringe.
+
+| Texture | Size | Use |
+| --- | --- | --- |
+| `particle_glow` | 128 x 128 | soft radial sprite with a brighter core |
+| `particle_spark` | 128 x 128 | bright core with a thin 4-point flare |
+| `particle_ring` | 128 x 128 | soft ring, for shockwaves with horizontal facing |
+| `particle_leaf` | 128 x 128 | leaf silhouette with a midrib |
+| `particle_snowflake` | 128 x 128 | six-armed flake |
+| `particle_bubble` | 128 x 128 | faint interior, bright rim and a highlight |
+| `particle_smoke_4x4` | 512 x 512 | 16-frame puff that expands and breaks up |
+| `particle_flame_4x4` | 512 x 512 | 16-frame flame tongue that flickers and dissipates |
+| `particle_twinkle_2x2` | 256 x 256 | 4-frame twinkling star that loops |
+
+Flipbook frame `f` is in row `f / columns` and column `f % columns`, counted from the top left. Each cell is
+128 x 128 and its edge texels are transparent, so frames do not bleed into their neighbors. That is a property of the generator, not checked by a test.
+Use columns and rows
+that match the sheet name (4 x 4, 2 x 2).
 
 ## Ground tiles
 

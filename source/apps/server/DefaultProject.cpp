@@ -540,7 +540,16 @@ json textureAssets()
     { { "filePath", "assets/textures/palette_blue.png" }, { "name", "assets/textures/palette_blue.png" }, { "uuid", paletteBlueTexture } },
     { { "filePath", "assets/textures/palette_yellow.png" }, { "name", "assets/textures/palette_yellow.png" }, { "uuid", paletteYellowTexture } },
     { { "filePath", "assets/textures/palette_orange.png" }, { "name", "assets/textures/palette_orange.png" }, { "uuid", paletteOrangeTexture } },
-    { { "filePath", "assets/textures/palette_purple.png" }, { "name", "assets/textures/palette_purple.png" }, { "uuid", palettePurpleTexture } }
+    { { "filePath", "assets/textures/palette_purple.png" }, { "name", "assets/textures/palette_purple.png" }, { "uuid", palettePurpleTexture } },
+    { { "filePath", "assets/textures/particle_glow.png" }, { "name", "assets/textures/particle_glow.png" }, { "uuid", particleGlowTexture } },
+    { { "filePath", "assets/textures/particle_spark.png" }, { "name", "assets/textures/particle_spark.png" }, { "uuid", particleSparkTexture } },
+    { { "filePath", "assets/textures/particle_ring.png" }, { "name", "assets/textures/particle_ring.png" }, { "uuid", particleRingTexture } },
+    { { "filePath", "assets/textures/particle_leaf.png" }, { "name", "assets/textures/particle_leaf.png" }, { "uuid", particleLeafTexture } },
+    { { "filePath", "assets/textures/particle_snowflake.png" }, { "name", "assets/textures/particle_snowflake.png" }, { "uuid", particleSnowflakeTexture } },
+    { { "filePath", "assets/textures/particle_bubble.png" }, { "name", "assets/textures/particle_bubble.png" }, { "uuid", particleBubbleTexture } },
+    { { "filePath", "assets/textures/particle_smoke_4x4.png" }, { "name", "assets/textures/particle_smoke_4x4.png" }, { "uuid", particleSmoke4x4Texture } },
+    { { "filePath", "assets/textures/particle_flame_4x4.png" }, { "name", "assets/textures/particle_flame_4x4.png" }, { "uuid", particleFlame4x4Texture } },
+    { { "filePath", "assets/textures/particle_twinkle_2x2.png" }, { "name", "assets/textures/particle_twinkle_2x2.png" }, { "uuid", particleTwinkle2x2Texture } }
   });
 }
 
