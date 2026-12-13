@@ -149,6 +149,14 @@ commit records a single history entry (the body when the change began as the bef
 that ends where it began commits nothing, and the echo of the commit does not rebuild the working copy, while a
 different body (an undo) does. The over-life keys are shown as a count with a Reset button until a curve editor exists.
 
+The viewport's "Preview effects" preference (`editorViewportSettings::readPreviewEffects`, default on, in Settings >
+Viewport and the scene toolbar's "..." popup) lets looping effects play while the scene is stopped; the playback rules
+are in `ParticlePlayback.h`. While the primary selection is a particle emitter, `EditorAppParticlePreview.cpp` draws a
+box at the scene view's bottom-left with Pause/Play, Restart, a Speed slider and an elapsed-time and alive-count
+readout. `ParticlePreviewControls.h` holds that state, which resets when the selection changes and is never sent to the
+server. Each frame its override rides `ParticleFrameContext::preview` into the bridge, and the playback rules apply it
+to selected emitters only. The readout comes from `RenderSystem::particlePreviewStatus`.
+
 The Hinge Joint section (`components/HingeJointEditor.cpp`) edits `connectedObject` through a combo whose entries the
 headless `HingeJointChoices.h` builds only while the combo is open: "(World)" (the nil uuid) first, then every object
 but the selected ones in the tree's authored order, each labeled by its ancestor path ("Frame / Hinge"), with a short

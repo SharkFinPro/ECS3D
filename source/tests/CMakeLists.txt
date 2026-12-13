@@ -238,6 +238,7 @@ add_executable(${PROJECT_NAME}
   AssetNamingTest.cpp
   AssetCreateFlowTest.cpp
   ParticleEffectEditsTest.cpp
+  ParticlePreviewControlsTest.cpp
   ObjectNameFieldTest.cpp
   PrefabTest.cpp
   FixedTimestepTest.cpp

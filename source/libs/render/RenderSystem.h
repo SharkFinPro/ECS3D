@@ -45,6 +45,8 @@ public:
   // What the particle emitters need besides the objects themselves; the app sets it before each variableUpdate.
   void setParticleFrame(const ParticleFrameContext& context);
 
+  [[nodiscard]] std::optional<ParticlePreviewStatus> particlePreviewStatus(const uuids::uuid& emitter) const;
+
   // Every object in highlightUUIDs (the editor's selected objects) is outlined. The client passes none.
   void variableUpdate(const ObjectManager& objectManager, GpuAssetCache& assetCache,
                       std::span<const uuids::uuid> highlightUUIDs = {});

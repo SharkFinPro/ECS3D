@@ -159,7 +159,8 @@ Open Window, then Settings. It has four sections.
 
 - Appearance: the editor's colors.
 - Viewport: camera speed, Show Grid, the Stats readout (frame, server tick and network figures in the viewport
-  corner) and the gizmo snap options. The grid shows only through the Editor Camera.
+  corner), Preview effects (looping particle effects play while the scene is stopped) and the gizmo
+  snap options. The grid shows only through the Editor Camera.
 - Display: Vertical sync and a frame rate limit (10 to 1000 fps, or Unlimited frame rate). Type a limit and press
   Enter or click away to apply it. The section shows the present mode in use; if the display cannot turn vsync off,
   it says so. Below that, Rendering has a Ray tracing checkbox. It is a local setting the editor remembers, grayed

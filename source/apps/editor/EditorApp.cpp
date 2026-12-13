@@ -226,6 +226,8 @@ void EditorApp::setupSceneOverlay()
       acceptSceneDrop(rect.x, rect.y, rect.width, rect.height);
 
       drawStatsReadout(drawList, rect.x, rect.y, rect.width);
+
+      drawParticlePreviewOverlay(rect);
     });
 }
 
@@ -735,9 +737,6 @@ void EditorApp::setupKeybinds()
 
 namespace
 {
-// The default of the viewport's "Preview effects" preference.
-constexpr bool previewEffectsDefault = true;
-
 // The engine begins the scene view window inside render() with the global style, so zeroing the padding for that
 // call lets the scene image fill its dock node. The editor's own panels begin before render() and keep theirs.
 class ScopedZeroWindowPadding
@@ -780,7 +779,9 @@ void EditorApp::variableUpdate()
 
     if (objectManager)
     {
-      m_renderSystem->setParticleFrame({m_sceneStatus, true, previewEffectsDefault});
+      retargetParticlePreview(*objectManager);
+      m_renderSystem->setParticleFrame({m_sceneStatus, true, editorViewportSettings::readPreviewEffects(*m_settings),
+                                        m_particlePreview.takeOverride()});
       m_renderSystem->variableUpdate(*objectManager, *m_assetCache, m_inspectorPanel->getHighlightUUIDs());
     }
 

@@ -28,7 +28,26 @@ struct ParticleFrameContext
   SceneStatus sceneStatus = SceneStatus::stopped;
   bool editor = false;
   bool previewEffects = false;
+  ParticlePreviewOverride preview{};
 };
+
+// What the viewport's preview readout shows for one emitter's live instance.
+struct ParticlePreviewStatus
+{
+  float elapsed = 0.0f;
+  uint32_t alive = 0;
+};
+
+// The playback rules apply `preview` only to selected emitters.
+[[nodiscard]] inline ParticlePlaybackFrame particlePlaybackFrame(const ParticleFrameContext& context)
+{
+  ParticlePlaybackFrame frame;
+  frame.sceneStatus = context.sceneStatus;
+  frame.editor = context.editor;
+  frame.previewEffects = context.previewEffects;
+  frame.preview = context.preview;
+  return frame;
+}
 
 // Turns every ParticleEmitter into one vke::ParticleSystem per effect layer: ParticlePlayback decides what happens
 // to an emitter's instance each frame and this class carries it out. Call update from RenderSystem::variableUpdate,
@@ -37,6 +56,9 @@ class ParticleBridge {
 public:
   void update(const ObjectManager& objectManager, GpuAssetCache& assetCache,
               std::span<const uuids::uuid> highlightUUIDs, const ParticleFrameContext& context);
+
+  // Empty when the emitter has no live systems; alive comes from a GPU readback a few frames late.
+  [[nodiscard]] std::optional<ParticlePreviewStatus> previewStatus(const uuids::uuid& emitter) const;
 
 private:
   struct Instance {

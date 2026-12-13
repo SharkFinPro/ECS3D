@@ -10,6 +10,7 @@ add_executable(${PROJECT_NAME}
   EditorAppInput.cpp
   EditorAppMessages.cpp
   EditorAppPanels.cpp
+  EditorAppParticlePreview.cpp
   EditorAppProfiler.cpp
   EditorAppTerrain.cpp
   EditorAppTerrainMaterialRemove.cpp

@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include "ParticleBridge.h"
 #include "ParticlePlayback.h"
 #include <objects/components/ParticleEmitter.h>
 #include <scenes/SceneManager.h>
@@ -166,6 +167,30 @@ TEST(ParticlePlaybackTest, PreviewOffPlaysOnlySelectedEvenWhenNotPlaying)
   const auto deselected = selected.step(emitter, editorFrame(false, false));
   EXPECT_TRUE(deselected.destroy);
   EXPECT_FALSE(deselected.draw);
+}
+
+TEST(ParticlePlaybackTest, TheBridgeFrameCarriesTheContextAndThePreviewOverride)
+{
+  ParticleFrameContext context;
+  context.sceneStatus = SceneStatus::running;
+  context.editor = true;
+  context.previewEffects = true;
+  context.preview.paused = true;
+  context.preview.speed = 2.5f;
+  context.preview.restartRequested = true;
+
+  const auto frame = particlePlaybackFrame(context);
+
+  EXPECT_EQ(frame.sceneStatus, SceneStatus::running);
+  EXPECT_TRUE(frame.editor);
+  EXPECT_TRUE(frame.previewEffects);
+  EXPECT_TRUE(frame.preview.paused);
+  EXPECT_FLOAT_EQ(frame.preview.speed, 2.5f);
+  EXPECT_TRUE(frame.preview.restartRequested);
+
+  const auto plain = particlePlaybackFrame(ParticleFrameContext{});
+  EXPECT_FALSE(plain.preview.paused);
+  EXPECT_FALSE(plain.preview.restartRequested);
 }
 
 TEST(ParticlePlaybackTest, PreviewOnPlaysUnselectedLoopingButNotOneShots)

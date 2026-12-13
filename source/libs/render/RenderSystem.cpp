@@ -117,6 +117,11 @@ void RenderSystem::setParticleFrame(const ParticleFrameContext& context)
   m_particleFrame = context;
 }
 
+std::optional<ParticlePreviewStatus> RenderSystem::particlePreviewStatus(const uuids::uuid& emitter) const
+{
+  return m_particleBridge.previewStatus(emitter);
+}
+
 void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCache& assetCache,
                                  std::span<const uuids::uuid> highlightUUIDs)
 {
