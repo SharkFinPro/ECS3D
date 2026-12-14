@@ -327,7 +327,7 @@ json buildTerrainShowcase()
     emitterObject("Torch", rightPost + glm::vec3(0.0f, postHalf.y + 0.05f, 0.0f), torchEffect),
     emitterObject("Falling Leaves", onShowcaseGround(-10.0f, -88.0f, 11.0f), fallingLeavesEffect),
     emitterObject("Snowfall", onShowcaseGround(10.0f, -90.0f, 8.0f), snowfallEffect),
-    emitterObject("Tunnel Fireflies", onShowcaseGround(0.0f, -76.0f, 2.5f), firefliesEffect)
+    emitterObject("Tunnel Fireflies", onShowcaseGround(0.0f, -80.0f, 2.5f), firefliesEffect)
   });
 }
 

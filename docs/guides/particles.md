@@ -36,8 +36,9 @@ The other fourteen use the particle textures or plain soft sprites:
 | Portal Swirl | purple and cyan sparks in local space | none | the Portal Swirl object in Particles, which spins |
 | Dust Puffs | brown puffs | none | Ramps, Tower Collapse, Particles |
 
-They use both blend modes: everything is Alpha except the small glints in Torch and Magic Twinkles. A scene here
-is a bright day, where additive particles wash out to white. The sprite textures are white with their shape in the
+They use both blend modes: everything is Alpha except the small glints in Torch, Magic Twinkles and Stardust.
+Additive only shows its color over darker backgrounds, and a scene here is a bright day, so the glints are saturated
+and dim to stay colored. The sprite textures are white with their shape in the
 alpha channel, so a layer's color gradient tints them.
 
 Those assets exist only in memory until you use Save As, which writes them into your project.

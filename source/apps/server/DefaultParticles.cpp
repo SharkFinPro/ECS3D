@@ -87,6 +87,55 @@ json pedestal(const std::string& name, const glm::vec3& center, const glm::vec3&
   return object;
 }
 
+namespace {
+
+void addCenterRow(json& objects)
+{
+  objects.push_back(rigidBlock({ -8.0f, 0.2f, 0.0f }, { 1.4f, 0.2f, 0.3f }));
+  objects.push_back(rigidBlock({ -8.0f, 0.6f, 0.0f }, { 0.3f, 0.2f, 1.4f }));
+  objects.push_back(emitterObject("Campfire", { -8.0f, 1.0f, 0.0f }, fireEffect));
+  objects.push_back(pointLight({ -8.0f, 2.5f, 0.0f }, { 1.0f, 0.5f, 0.15f }, 6.0f, 3.0f, 12.0f));
+  objects.push_back(rigidBlock({ -3.0f, 2.0f, 0.0f }, { 0.5f, 2.0f, 0.5f }));
+  objects.push_back(emitterObject("Chimney", { -3.0f, 4.2f, 0.0f }, smokeEffect));
+  objects.push_back(rigidBlock({ 2.0f, 0.3f, 0.0f }, { 0.7f, 0.3f, 0.7f }));
+  objects.push_back(emitterObject("Spark Fountain", { 2.0f, 0.7f, 0.0f }, sparksEffect));
+  objects.push_back(rigidBlock({ 8.0f, 0.2f, 0.0f }, { 3.0f, 0.2f, 3.0f }));
+  objects.push_back(explosionObject("Blast Pad", { 8.0f, 1.0f, 0.0f }, 3.0f, debrisEffect));
+  objects.push_back(block({ 6.2f, 0.9f, 1.5f }, glm::vec3(0.5f)));
+  objects.push_back(block({ 9.5f, 0.9f, -1.0f }, glm::vec3(0.5f)));
+  objects.push_back(sphere({ 8.0f, 0.9f, 2.0f }, glm::vec3(0.5f)));
+  objects.push_back(sphere({ 6.5f, 0.9f, -1.5f }, glm::vec3(0.5f)));
+  objects.push_back(pedestal("Torch Post", { -12.5f, 0.6f, 0.0f }, { 0.3f, 0.6f, 0.3f }, paletteOrangeTexture));
+  objects.push_back(emitterObject("Torch", { -12.5f, 1.25f, 0.0f }, torchEffect));
+  objects.push_back(emitterObject("Billowing Smoke", { 12.5f, 0.3f, 0.0f }, billowingSmokeEffect));
+}
+
+void addNearRow(json& objects)
+{
+  objects.push_back(emitterObject("Magic Twinkles", { -9.0f, 2.0f, 9.0f }, magicTwinklesEffect));
+  objects.push_back(emitterObject("Bubbles", { -6.0f, 0.3f, 9.0f }, bubblesEffect));
+  objects.push_back(pedestal("Fountain Basin", { -3.0f, 0.25f, 9.0f }, { 0.9f, 0.25f, 0.9f }, paletteBlueTexture));
+  objects.push_back(emitterObject("Fountain", { -3.0f, 0.55f, 9.0f }, fountainEffect));
+  objects.push_back(pedestal("Confetti Cannon", { 0.0f, 0.3f, 9.0f }, { 0.35f, 0.3f, 0.35f }, paletteRedTexture));
+  objects.push_back(emitterObject("Confetti", { 0.0f, 0.65f, 9.0f }, confettiEffect));
+  objects.push_back(emitterObject("Dust Puffs", { 3.0f, 0.2f, 9.0f }, dustPuffsEffect));
+  objects.push_back(pedestal("Portal Post", { 6.0f, 1.0f, 9.0f }, { 0.2f, 1.0f, 0.2f }, palettePurpleTexture));
+  objects.push_back(spinningEmitterObject("Portal Swirl", { 6.0f, 3.3f, 9.0f }, portalSwirlEffect,
+                                          glm::normalize(glm::vec3(0.3f, 1.0f, 0.2f)), 90.0f));
+  objects.push_back(emitterObject("Fireflies", { 9.0f, 1.5f, 9.0f }, firefliesEffect));
+}
+
+void addBackRow(json& objects)
+{
+  objects.push_back(explosionObject("Shockwave Pad", { 0.0f, 0.15f, -6.0f }, 4.0f, blastEffect));
+  objects.push_back(emitterObject("Falling Leaves", { -17.0f, 11.0f, -12.0f }, fallingLeavesEffect));
+  objects.push_back(emitterObject("Snowfall", { -7.0f, 8.0f, -12.0f }, snowfallEffect));
+  objects.push_back(emitterObject("Stardust", { 5.0f, 6.0f, -12.0f }, stardustEffect));
+  objects.push_back(emitterObject("Rain", { 15.0f, 7.0f, -12.0f }, rainEffect));
+}
+
+}
+
 // The ground is a 60 x 60 slab with its top at y = 0. The campfire, chimney, spark fountain and blast pad stand in a
 // row at z = 0. A row of small effects stands nearer the camera and the area effects stand behind, so one view holds
 // every effect.
@@ -95,49 +144,12 @@ json buildParticlesScene()
   json objects = json::array({
     daySun(60.0f),
     rigidBlock({ 0.0f, -1.0f, 0.0f }, { 30.0f, 1.0f, 30.0f }),
-    player({ 0.0f, 1.0f, 24.0f }, 0, glm::normalize(glm::vec3(0.0f, -0.1f, -1.0f))),
-    rigidBlock({ -8.0f, 0.2f, 0.0f }, { 1.4f, 0.2f, 0.3f }),
-    rigidBlock({ -8.0f, 0.6f, 0.0f }, { 0.3f, 0.2f, 1.4f }),
-    emitterObject("Campfire", { -8.0f, 1.0f, 0.0f }, fireEffect),
-    pointLight({ -8.0f, 2.5f, 0.0f }, { 1.0f, 0.5f, 0.15f }, 6.0f, 3.0f, 12.0f),
-    rigidBlock({ -3.0f, 2.0f, 0.0f }, { 0.5f, 2.0f, 0.5f }),
-    emitterObject("Chimney", { -3.0f, 4.2f, 0.0f }, smokeEffect),
-    rigidBlock({ 2.0f, 0.3f, 0.0f }, { 0.7f, 0.3f, 0.7f }),
-    emitterObject("Spark Fountain", { 2.0f, 0.7f, 0.0f }, sparksEffect),
-    rigidBlock({ 8.0f, 0.2f, 0.0f }, { 3.0f, 0.2f, 3.0f }),
-    explosionObject("Blast Pad", { 8.0f, 1.0f, 0.0f }, 3.0f, debrisEffect),
-    block({ 6.2f, 0.9f, 1.5f }, glm::vec3(0.5f)),
-    block({ 9.5f, 0.9f, -1.0f }, glm::vec3(0.5f)),
-    sphere({ 8.0f, 0.9f, 2.0f }, glm::vec3(0.5f)),
-    sphere({ 6.5f, 0.9f, -1.5f }, glm::vec3(0.5f))
+    player({ 0.0f, 1.0f, 24.0f }, 0, glm::normalize(glm::vec3(0.0f, -0.1f, -1.0f)))
   });
 
-  const auto add = [&objects](json object)
-  {
-    objects.push_back(std::move(object));
-  };
-
-  add(pedestal("Torch Post", { -12.5f, 0.6f, 0.0f }, { 0.3f, 0.6f, 0.3f }, paletteOrangeTexture));
-  add(emitterObject("Torch", { -12.5f, 1.25f, 0.0f }, torchEffect));
-  add(emitterObject("Billowing Smoke", { 12.5f, 0.3f, 0.0f }, billowingSmokeEffect));
-
-  add(emitterObject("Magic Twinkles", { -9.0f, 2.0f, 9.0f }, magicTwinklesEffect));
-  add(emitterObject("Bubbles", { -6.0f, 0.3f, 9.0f }, bubblesEffect));
-  add(pedestal("Fountain Basin", { -3.0f, 0.25f, 9.0f }, { 0.9f, 0.25f, 0.9f }, paletteBlueTexture));
-  add(emitterObject("Fountain", { -3.0f, 0.55f, 9.0f }, fountainEffect));
-  add(pedestal("Confetti Cannon", { 0.0f, 0.3f, 9.0f }, { 0.35f, 0.3f, 0.35f }, paletteRedTexture));
-  add(emitterObject("Confetti", { 0.0f, 0.65f, 9.0f }, confettiEffect));
-  add(emitterObject("Dust Puffs", { 3.0f, 0.2f, 9.0f }, dustPuffsEffect));
-  add(pedestal("Portal Post", { 6.0f, 1.0f, 9.0f }, { 0.2f, 1.0f, 0.2f }, palettePurpleTexture));
-  add(spinningEmitterObject("Portal Swirl", { 6.0f, 3.3f, 9.0f }, portalSwirlEffect,
-                          glm::normalize(glm::vec3(0.3f, 1.0f, 0.2f)), 90.0f));
-  add(emitterObject("Fireflies", { 9.0f, 1.5f, 9.0f }, firefliesEffect));
-
-  add(explosionObject("Shockwave Pad", { 0.0f, 0.15f, -6.0f }, 4.0f, blastEffect));
-  add(emitterObject("Falling Leaves", { -17.0f, 11.0f, -12.0f }, fallingLeavesEffect));
-  add(emitterObject("Snowfall", { -7.0f, 8.0f, -12.0f }, snowfallEffect));
-  add(emitterObject("Stardust", { 5.0f, 5.0f, -12.0f }, stardustEffect));
-  add(emitterObject("Rain", { 15.0f, 7.0f, -12.0f }, rainEffect));
+  addCenterRow(objects);
+  addNearRow(objects);
+  addBackRow(objects);
 
   return objects;
 }

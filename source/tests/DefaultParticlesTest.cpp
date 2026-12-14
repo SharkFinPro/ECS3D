@@ -47,37 +47,6 @@ namespace {
     return effect.value_or(ParticleEffect{});
   }
 
-  // The effect of every ParticleEmitter and every Explosion script in the objects and their children.
-  void collectEffectUses(const nlohmann::json& objects, std::vector<std::string>& effects)
-  {
-    for (const auto& object : objects)
-    {
-      for (const auto& component : object.at("components"))
-      {
-        if (component.at("type") == "ParticleEmitter")
-        {
-          effects.push_back(component.at("effect").get<std::string>());
-        }
-      }
-
-      for (const auto& script : object.at("scripts"))
-      {
-        if (script.at("className") == "Explosion")
-        {
-          for (const auto& field : script.at("fields"))
-          {
-            if (field.at("name") == "m_effect" && !field.at("value").get<std::string>().empty())
-            {
-              effects.push_back(field.at("value").get<std::string>());
-            }
-          }
-        }
-      }
-
-      collectEffectUses(object.at("children"), effects);
-    }
-  }
-
   void collectEmitterEffects(const nlohmann::json& objects, std::vector<std::string>& effects)
   {
     for (const auto& object : objects)
@@ -92,6 +61,37 @@ namespace {
 
       collectEmitterEffects(object.at("children"), effects);
     }
+  }
+
+  void collectExplosionEffects(const nlohmann::json& objects, std::vector<std::string>& effects)
+  {
+    for (const auto& object : objects)
+    {
+      for (const auto& script : object.at("scripts"))
+      {
+        if (script.at("className") != "Explosion")
+        {
+          continue;
+        }
+
+        for (const auto& field : script.at("fields"))
+        {
+          if (field.at("name") == "m_effect" && !field.at("value").get<std::string>().empty())
+          {
+            effects.push_back(field.at("value").get<std::string>());
+          }
+        }
+      }
+
+      collectExplosionEffects(object.at("children"), effects);
+    }
+  }
+
+  // The effect of every ParticleEmitter and every Explosion script in the objects and their children.
+  void collectEffectUses(const nlohmann::json& objects, std::vector<std::string>& effects)
+  {
+    collectEmitterEffects(objects, effects);
+    collectExplosionEffects(objects, effects);
   }
 
   std::map<std::string, std::string> effectUuidsByName(const nlohmann::json& project)
@@ -193,6 +193,13 @@ TEST(DefaultParticles, TheProjectShipsEighteenEffectsWithStableUuids)
 {
   const auto project = buildDefaultProject();
   const auto uuids = effectUuidsByName(project);
+
+  std::set<std::string> distinct;
+  for (const auto& [name, uuid] : uuids)
+  {
+    distinct.insert(uuid);
+  }
+  EXPECT_EQ(distinct.size(), 18u);
 
   const std::map<std::string, std::string> expected = {
     { "Fire", defaultproject::fireEffect },
@@ -357,7 +364,7 @@ TEST(DefaultParticles, EveryBuiltInSceneEmitsAtLeastTwoRegisteredEffects)
     std::vector<std::string> emitters;
     collectEmitterEffects(scene.at("objects"), emitters);
 
-    EXPECT_GE(emitters.size(), 2u);
+    EXPECT_GE(std::set<std::string>(emitters.begin(), emitters.end()).size(), 2u);
     for (const auto& effect : emitters)
     {
       EXPECT_TRUE(known.contains(effect)) << effect;

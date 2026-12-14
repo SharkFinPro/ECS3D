@@ -221,8 +221,8 @@ ParticleLayer torchGlints()
   layer.speed = { 1.5f, 3.0f };
   layer.size = { 0.12f, 0.2f };
   layer.colorOverLife = {
-    colorKey(0.0f, 1.0f, 0.85f, 0.5f, 0.9f),
-    colorKey(1.0f, 1.0f, 0.5f, 0.15f, 0.0f)
+    colorKey(0.0f, 1.0f, 0.45f, 0.05f, 0.5f),
+    colorKey(1.0f, 1.0f, 0.3f, 0.05f, 0.0f)
   };
   layer.gravity = -0.02f;
   layer.noiseStrength = 0.8f;
@@ -289,7 +289,8 @@ ParticleLayer twinkles(const std::string& name, const glm::vec3& color, const fl
 
 ParticleLayer twinkleGlint(const float radius, const bool surface)
 {
-  auto layer = twinkles("Glint", { 1.0f, 1.0f, 0.95f }, radius, surface, 4.0f, { 0.15f, 0.25f }, { 0.05f, 0.2f });
+  auto layer = twinkles("Glint", { 1.0f, 0.7f, 0.1f }, radius, surface, 4.0f, { 0.15f, 0.25f }, { 0.05f, 0.2f });
+  layer.colorOverLife = fadedColor(1.0f, 0.7f, 0.1f, 0.5f, 0.2f, 0.8f);
   layer.blend = ParticleBlend::additive;
   return layer;
 }
