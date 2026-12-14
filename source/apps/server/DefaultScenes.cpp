@@ -18,13 +18,6 @@ using nlohmann::json;
 
 namespace defaultproject {
 
-namespace {
-
-// Dust Puffs loops, so the ImpactEffect script destroys each puff after this long.
-constexpr float impactPlaySeconds = 1.4f;
-
-}
-
 json buildScene1()
 {
   const glm::vec3 cyanLightPosition(-4, -6.5f, 3);
@@ -60,11 +53,9 @@ json buildScene2()
     daySun(60.0f),
     pointLight({ -4, -6.5f, 3 }, { 0.0f, 1.0f, 1.0f }, 8.0f, 4.0f, 20.0f),
     pointLight({ 4, -6.5f, 3 }, { 1.0f, 0.0f, 0.0f }, 8.0f, 4.0f, 20.0f),
-    withImpactEffect(rigidBlock({ 0, -10, 0 }, { 10, 1, 10 }), "Floor", dustPuffsEffect, impactPlaySeconds),
-    withImpactEffect(rigidBlock({ 18, -5, 0 }, { 10, 1, 10 }, { 0, 0, 30 }), "Right Ramp", dustPuffsEffect,
-                     impactPlaySeconds),
-    withImpactEffect(rigidBlock({ -18, -5, 0 }, { 10, 1, 10 }, { 0, 0, -30 }), "Left Ramp", dustPuffsEffect,
-                     impactPlaySeconds),
+    withContactEffect(rigidBlock({ 0, -10, 0 }, { 10, 1, 10 }), "Floor", kickedDustEffect),
+    withContactEffect(rigidBlock({ 18, -5, 0 }, { 10, 1, 10 }, { 0, 0, 30 }), "Right Ramp", kickedDustEffect),
+    withContactEffect(rigidBlock({ -18, -5, 0 }, { 10, 1, 10 }, { 0, 0, -30 }), "Left Ramp", kickedDustEffect),
     block({ -22, 10, -3 }),
     sphere({ 2, 0, 3 }),
     player({ 5, 0, 5 }, 0, glm::normalize(glm::vec3(-5, 0, -5)))
@@ -125,7 +116,7 @@ json buildScene3()
     daySun(LightRenderer::maxShadowDistance),
     pointLight({ -25, 3.0f, 3 }, { 0.0f, 1.0f, 1.0f }, 40.0f, 20.0f, 40.0f),
     pointLight({ 25, 3.0f, 3 }, { 1.0f, 0.0f, 0.0f }, 40.0f, 20.0f, 40.0f),
-    withImpactEffect(rigidBlock({ 0, -9, 0 }, { 100, 10, 100 }), "Floor", dustPuffsEffect, impactPlaySeconds)
+    withContactEffect(rigidBlock({ 0, -9, 0 }, { 100, 10, 100 }), "Floor", kickedDustEffect)
   });
 
   addTower(objects);
@@ -144,7 +135,7 @@ json buildFallingBalls()
     daySun(100.0f),
     pointLight({ -10, -9.5f, 3 }, { 0.0f, 1.0f, 1.0f }, 12.0f, 6.0f, 30.0f),
     pointLight({ 10, -9.5f, 3 }, { 1.0f, 0.0f, 0.0f }, 12.0f, 6.0f, 30.0f),
-    withImpactEffect(rigidBlock({ 0, -15, 0 }, { 100, 3, 100 }), "Floor", dustPuffsEffect, impactPlaySeconds)
+    withContactEffect(rigidBlock({ 0, -15, 0 }, { 100, 3, 100 }), "Floor", kickedDustEffect)
   });
 
   std::random_device rd;
@@ -363,9 +354,9 @@ json buildTerrainBasin()
                         basin::tileOpenSides(row, col))
       }));
 
-      // The tower over the arena tile is what lands on it.
+      // The tower over the arena tile lands and slides on it.
       const bool arena = row == 1 && col == 1;
-      objects.push_back(arena ? withImpactEffect(std::move(tile), name, dustPuffsEffect, impactPlaySeconds)
+      objects.push_back(arena ? withContactEffect(std::move(tile), name, kickedDustEffect)
                               : std::move(tile));
     }
   }

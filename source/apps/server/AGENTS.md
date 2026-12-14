@@ -21,5 +21,5 @@ full notes are in [docs/architecture/apps.md](../../../docs/architecture/apps.md
 - Which refused edits answer with a resync snapshot is decided in `ServerPolicy.h`.
 - `DefaultParticleEffects.cpp`, `DefaultParticleLayers.cpp`, `DefaultParticles.cpp`, `DefaultProject.cpp`, `DefaultScenes.cpp`, `DefaultShapes.cpp`, `DefaultTerrain.cpp`, `DefaultTerrainCaves.cpp`, `DefaultTerrainPaint.cpp`,
   `DefaultTerrainTiles.cpp`, `DefaultWelcome.cpp`, `RestPose.cpp` and `ShutdownSignal.cpp` compile into the test suite. The shape formulas mirror `tools/shapes/library.py`, and a test pins coordinates from both.
-- Outside the Particles gallery, a built-in scene places an effect only at the object that motivates it (a light, a landmark, a terrain feature). Add the row to `DefaultParticlesTest`'s motivation table with it. An effect an `ImpactEffect` script plays where bodies land is stated in its host table instead.
+- Outside the Particles gallery, a built-in scene places an effect only at the object that motivates it (a light, a landmark, a terrain feature). Add the row to `DefaultParticlesTest`'s motivation table with it. An effect a `ContactEffect` script plays where bodies land and slide is stated in its host table instead.
 - Each file in `defaultAssets/` has its source and license in `defaultAssets/LICENSES.md`.

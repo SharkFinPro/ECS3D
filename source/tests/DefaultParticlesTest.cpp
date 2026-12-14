@@ -253,8 +253,32 @@ namespace {
     return std::nullopt;
   }
 
-  // The scene and object name of every object carrying an ImpactEffect script, one entry per script.
-  std::vector<std::pair<std::string, std::string>> impactEffectHosts(const nlohmann::json& project)
+  // The one object with this name has a collider, no body and exactly one ContactEffect script playing Kicked Dust.
+  void expectContactHost(const nlohmann::json& objects, const std::string& name)
+  {
+    size_t named = 0;
+    for (const auto& object : objects)
+    {
+      if (object.at("name") != name)
+      {
+        continue;
+      }
+
+      ++named;
+      EXPECT_TRUE(hasComponentOfType(object, "Collider"));
+      EXPECT_FALSE(hasComponentOfType(object, "RigidBody"));
+
+      ASSERT_EQ(object.at("scripts").size(), 1u);
+      const auto& script = object.at("scripts").at(0);
+      EXPECT_EQ(script.at("className"), "ContactEffect");
+      EXPECT_EQ(scriptField(script, "m_effect").at("value"), defaultproject::kickedDustEffect);
+    }
+
+    EXPECT_EQ(named, 1u);
+  }
+
+  // The scene and object name of every object carrying a ContactEffect script, one entry per script.
+  std::vector<std::pair<std::string, std::string>> contactEffectHosts(const nlohmann::json& project)
   {
     std::vector<std::pair<std::string, std::string>> found;
     for (const auto& scene : sceneNames(project))
@@ -263,7 +287,7 @@ namespace {
       {
         for (const auto& script : object.at("scripts"))
         {
-          if (script.at("className") == "ImpactEffect")
+          if (script.at("className") == "ContactEffect")
           {
             found.emplace_back(scene, object.at("name").get<std::string>());
           }
@@ -340,7 +364,7 @@ namespace {
   }
 }
 
-TEST(DefaultParticles, TheProjectShipsEighteenEffectsWithStableUuids)
+TEST(DefaultParticles, TheProjectShipsNineteenEffectsWithStableUuids)
 {
   const auto project = buildDefaultProject();
   const auto uuids = effectUuidsByName(project);
@@ -350,7 +374,7 @@ TEST(DefaultParticles, TheProjectShipsEighteenEffectsWithStableUuids)
   {
     distinct.insert(uuid);
   }
-  EXPECT_EQ(distinct.size(), 18u);
+  EXPECT_EQ(distinct.size(), 19u);
 
   const std::map<std::string, std::string> expected = {
     { "Fire", defaultproject::fireEffect },
@@ -370,17 +394,18 @@ TEST(DefaultParticles, TheProjectShipsEighteenEffectsWithStableUuids)
     { "Rain", defaultproject::rainEffect },
     { "Confetti", defaultproject::confettiEffect },
     { "Portal Swirl", defaultproject::portalSwirlEffect },
-    { "Dust Puffs", defaultproject::dustPuffsEffect }
+    { "Dust Puffs", defaultproject::dustPuffsEffect },
+    { "Kicked Dust", defaultproject::kickedDustEffect }
   };
 
-  EXPECT_EQ(project.at("assets").at("particleEffects").size(), 18u);
+  EXPECT_EQ(project.at("assets").at("particleEffects").size(), 19u);
   EXPECT_EQ(uuids, expected);
 }
 
 TEST(DefaultParticles, EveryBodyLoadsWithoutWarningsAndIsCanonical)
 {
   const auto bodies = effectBodies(buildDefaultProject());
-  ASSERT_EQ(bodies.size(), 18u);
+  ASSERT_EQ(bodies.size(), 19u);
 
   for (const auto& [name, body] : bodies)
   {
@@ -399,7 +424,7 @@ TEST(DefaultParticles, OnlyTheOneShotsFinishAndTheyDoSoInAFewSeconds)
   {
     SCOPED_TRACE(name);
     const auto duration = loadClean(body).finiteDuration();
-    if (name == "Debris" || name == "Blast")
+    if (name == "Debris" || name == "Blast" || name == "Kicked Dust")
     {
       ASSERT_TRUE(duration.has_value());
       EXPECT_GT(*duration, 0.0f);
@@ -533,15 +558,15 @@ TEST(DefaultParticles, EachSceneUsesOnlyItsMotivatedEffects)
     { "Welcome", { "Stardust", "Portal Swirl" } },
     // The cyan and red point lights are bare floating orbs that glitter.
     { "Lights and Players", { "Magic Twinkles" } },
-    // Bodies land on the floors and ramps, and Dust Puffs rise where they do.
-    { "Ramps", { "Dust Puffs" } },
-    { "Tower Collapse", { "Dust Puffs" } },
-    { "Falling Balls", { "Dust Puffs" } },
+    // Bodies land and slide on the floors and ramps, and kick up dust where they do.
+    { "Ramps", { "Kicked Dust" } },
+    { "Tower Collapse", { "Kicked Dust" } },
+    { "Falling Balls", { "Kicked Dust" } },
     // The torches flank the tunnel mouth, fireflies hang in the tunnel and stardust glitters over the floating island.
     { "Terrain Showcase", { "Torch", "Fireflies", "Stardust" } },
     // The camp at the north cave's mouth burns on its logs and its smoke leaves the open trench. The tower lands on the
-    // arena tile and raises dust.
-    { "Terrain Basin", { "Fire", "Billowing Smoke", "Dust Puffs" } }
+    // arena tile and kicks up dust.
+    { "Terrain Basin", { "Fire", "Billowing Smoke", "Kicked Dust" } }
   };
 
   const auto project = buildDefaultProject();
@@ -560,7 +585,8 @@ TEST(DefaultParticles, EachSceneUsesOnlyItsMotivatedEffects)
 TEST(DefaultParticles, GalleryOnlyEffectsStayInTheGallery)
 {
   const std::set<std::string> galleryOnly = {
-    "Falling Leaves", "Snowfall", "Rain", "Bubbles", "Fountain", "Confetti", "Blast", "Smoke", "Debris", "Sparks"
+    "Falling Leaves", "Snowfall", "Rain", "Bubbles", "Fountain", "Confetti", "Blast", "Smoke", "Debris", "Sparks",
+    "Dust Puffs"
   };
 
   const auto project = buildDefaultProject();
@@ -587,57 +613,62 @@ TEST(DefaultParticles, GalleryOnlyEffectsStayInTheGallery)
   }
 }
 
-TEST(DefaultParticles, TheImpactEffectHostsAreStaticFloorsWhereBodiesLand)
+TEST(DefaultParticles, TheContactEffectHostsAreStaticSurfacesWhereBodiesLandAndSlide)
 {
   const std::vector<std::pair<std::string, std::string>> hosts = {
     { "Ramps", "Floor" }, { "Ramps", "Left Ramp" }, { "Ramps", "Right Ramp" },
     { "Tower Collapse", "Floor" },
     { "Falling Balls", "Floor" },
-    { "Terrain Basin", "Terrain Tile 1 1" }
+    { "Terrain Basin", "Terrain Tile 1 1" },
+    { "Particles", "Ground" }, { "Particles", "Dust Slide" }
   };
 
   const auto project = buildDefaultProject();
 
-  // Dust Puffs loops, so the script has to end each puff itself.
-  const auto bodies = effectBodies(project);
-  EXPECT_FALSE(loadClean(bodies.at("Dust Puffs")).finiteDuration().has_value());
+  // Kicked Dust finishes by itself, so the script has nothing to destroy early.
+  EXPECT_TRUE(loadClean(effectBodies(project).at("Kicked Dust")).finiteDuration().has_value());
 
   for (const auto& [scene, name] : hosts)
   {
     SCOPED_TRACE(scene + " / " + name);
-    const auto& objects = sceneNamed(project, scene).at("objects");
-
-    size_t named = 0;
-    for (const auto& object : objects)
-    {
-      if (object.at("name") != name)
-      {
-        continue;
-      }
-
-      ++named;
-      EXPECT_TRUE(hasComponentOfType(object, "Collider"));
-      EXPECT_FALSE(hasComponentOfType(object, "RigidBody"));
-
-      ASSERT_EQ(object.at("scripts").size(), 1u);
-      const auto& script = object.at("scripts").at(0);
-      EXPECT_EQ(script.at("className"), "ImpactEffect");
-      EXPECT_EQ(scriptField(script, "m_effect").at("value"), defaultproject::dustPuffsEffect);
-      EXPECT_GT(scriptField(script, "m_playSeconds").at("value").get<float>(), 0.0f);
-    }
-
-    EXPECT_EQ(named, 1u);
+    expectContactHost(sceneNamed(project, scene).at("objects"), name);
   }
 
-  const auto found = impactEffectHosts(project);
+  const auto found = contactEffectHosts(project);
   for (const auto& host : found)
   {
     EXPECT_NE(std::find(hosts.begin(), hosts.end(), host), hosts.end())
-      << host.first << " has an unlisted ImpactEffect host: " << host.second;
+      << host.first << " has an unlisted ContactEffect host: " << host.second;
   }
 
   // Positive control: the walk reaches every host.
   EXPECT_EQ(found.size(), hosts.size());
+}
+
+TEST(DefaultParticles, TheDustSlideSpawnerDropsBlocksOntoTheHighEndOfTheSlide)
+{
+  const auto project = buildDefaultProject();
+  const auto& objects = sceneNamed(project, "Particles").at("objects");
+  const auto& slide = sceneObjectNamed(objects, "Dust Slide");
+  const auto& spawner = sceneObjectNamed(objects, "Dust Slide Spawner");
+
+  ASSERT_EQ(spawner.at("scripts").size(), 1u);
+  const auto& script = spawner.at("scripts").at(0);
+  EXPECT_EQ(script.at("className"), "Spawner");
+  EXPECT_EQ(scriptField(script, "m_prefab").at("value"), defaultproject::blockPrefab);
+  EXPECT_GT(scriptField(script, "m_interval").at("value").get<float>(), 0.0f);
+
+  // The slide is tilted about z with its high end at +x, so the spawner sits in its footprint and above its top.
+  const glm::vec3 slideAt = positionOf(slide);
+  const glm::vec3 spawnerAt = positionOf(spawner);
+  EXPECT_GT(spawnerAt.x, slideAt.x);
+  EXPECT_LT(spawnerAt.x, slideAt.x + 4.0f);
+  EXPECT_NEAR(spawnerAt.z, slideAt.z, 2.5f);
+  EXPECT_GT(spawnerAt.y, slideAt.y + 2.0f);
+
+  // The slide is a static object and carries no emitter of its own.
+  EXPECT_FALSE(hasComponentOfType(slide, "RigidBody"));
+  EXPECT_FALSE(hasComponentOfType(slide, "ParticleEmitter"));
 }
 
 TEST(DefaultParticles, EveryNonGalleryEmitterSitsAtItsMotivation)

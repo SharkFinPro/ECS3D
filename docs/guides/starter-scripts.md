@@ -212,33 +212,40 @@ logs "No particle effect for" that uuid on every blast.
 Events: none. Showcase use: used by Physics Playground (the explosion pit) and the built-in project's Particles
 scene (the Blast Pad, with the Debris effect).
 
-### ImpactEffect
+### ContactEffect
 
-Object script. Goes on a static floor (an object with a collider and no `RigidBody`). When a body with a
-`RigidBody` lands on it, plays a particle effect where it touched, such as a puff of dust. The spot is found by
-casting a ray straight down from the body. When the ray hits the host itself (a terrain tile included),
-the hit point is used, so the effect appears on the surface even on a tilted ramp. When it hits some object other than
-the host, such as a body landing on a neighbor's edge, or nothing within 20 units, the body's own position is used.
+Object script. Goes on a static floor, ramp or terrain (an object with a collider and no `RigidBody`). It plays a
+particle effect where a body with a `RigidBody` lands on it, and leaves a trail of the effect behind a body that
+slides or rolls along it. A landing is a body touching the object after it has been away from it for Landing After
+seconds (the first touch always counts), so bounces and the contact flicker of a resting body raise nothing. While a
+body stays in contact and moves faster than Min Trail Speed, one effect plays for every Trail Spacing meters it
+travels. The spot is found by casting a ray straight down from the body. When the ray hits the host itself (a terrain
+tile included), the hit point is used, so the effect appears on the surface even on a tilted ramp. When it hits some
+object other than the host, or nothing within 20 units, the body's own position is used.
 
 | Label | Type | Default |
 |-------|------|---------|
 | Effect | particle effect slot (uuid string) | empty |
-| Play Seconds | float (seconds) | 0 |
-| Body Cooldown | float (seconds) | 1 |
-| Max Per Second | float | 6 |
+| Landing After | float (seconds) | 0.3 |
+| Trail Spacing | float (meters) | 0.6 |
+| Min Trail Speed | float (meters per second) | 0.8 |
+| Max Per Second | float | 20 |
+| Destroy After | float (seconds) | 3 |
 
-Effect names the particle effect to play; leave it empty to do nothing. Play Seconds is how long the spawned effect
-lasts: above 0 the effect is destroyed after that many seconds, which a looping effect such as Dust Puffs needs, and
-0 leaves it to finish by itself, which suits a one-shot effect. Body Cooldown is how long the same body must wait
-before it can raise another effect, since a bouncing body keeps touching the floor. Max Per Second caps the effects
-this script raises over all bodies, so a pile of hundreds of bodies cannot flood the server with spawns; the cap is per
-script, so each of the three hosts in Ramps has its own. A rate below 1 works too (0.5 allows one effect every two
-seconds), and 0 turns the script off. A body turned away by the cap gets no cooldown and can raise one on its next
-touch. A uuid that is not a particle effect makes the script log one warning. A hot reload during play drops the script's pending timers, so looping effects
-spawned just before it stay until the scene stops.
+Effect names the particle effect to play; leave it empty to do nothing. A Trail Spacing of 0 or less turns trails
+off, and landings still play. A body slower than Min Trail Speed leaves no trail, and the distance it creeps does not
+add up. A player leaves no trail, as walking would puff at every step, but a player's landing still plays. Max Per
+Second caps the effects this script raises over all bodies, so a pile of hundreds of bodies cannot flood the server
+with spawns; the cap is per script, so each of the three hosts in Ramps has its own. A rate below 1 works too (0.5
+allows one effect every two seconds), and 0 or less turns the script off. A trail that finds the cap empty waits and
+plays as soon as it refills. Destroy After destroys a spawned effect after that many seconds if it still exists, so
+a looping effect cannot pile up; 0 never destroys, and a one-shot effect has finished by then. A uuid that is not a
+particle effect makes the script log one warning. A hot reload during play drops the script's pending timers, so
+looping effects spawned just before it stay until the scene stops.
 
-Events: none. Showcase use: the built-in project's Ramps, Tower Collapse, Falling Balls and Terrain Basin scenes
-(Dust Puffs where bodies land).
+Events: none. Showcase use: the built-in project's Ramps, Tower Collapse, Falling Balls and Terrain Basin scenes (the
+Kicked Dust effect where bodies land and slide) and the Particles scene's Dust Slide, where a spawner drops blocks down
+a ramp.
 
 ### Collectible
 

@@ -1,7 +1,9 @@
 #include "DefaultProjectParts.h"
 #include <nlohmann/json.hpp>
 #include <glm/geometric.hpp>
+#include <glm/trigonometric.hpp>
 #include <glm/vec3.hpp>
+#include <cmath>
 #include <string>
 #include <utility>
 
@@ -37,14 +39,28 @@ json explosionScript(const float fireEvery, const std::string& effect)
   };
 }
 
-json impactEffectScript(const std::string& effect, const float playSeconds)
+json contactEffectScript(const std::string& effect)
 {
   return {
     { "type", "Script" },
-    { "className", "ImpactEffect" },
+    { "className", "ContactEffect" },
     { "fields", json::array({
-      { { "name", "m_effect" }, { "type", "string" }, { "value", effect } },
-      { { "name", "m_playSeconds" }, { "type", "float" }, { "value", playSeconds } }
+      { { "name", "m_effect" }, { "type", "string" }, { "value", effect } }
+    })}
+  };
+}
+
+json dropperScript(const std::string& prefab, const float interval, const int maxAlive)
+{
+  return {
+    { "type", "Script" },
+    { "className", "Spawner" },
+    { "fields", json::array({
+      { { "name", "m_prefab" }, { "type", "string" }, { "value", prefab } },
+      { { "name", "m_interval" }, { "type", "float" }, { "value", interval } },
+      { { "name", "m_maxAlive" }, { "type", "int" }, { "value", maxAlive } },
+      { { "name", "m_offsetRadius" }, { "type", "float" }, { "value", 0.0f } },
+      { { "name", "m_spawnOnStart" }, { "type", "bool" }, { "value", true } }
     })}
   };
 }
@@ -74,10 +90,10 @@ json explosionObject(const std::string& name, const glm::vec3& position, const f
   return makeObject(name, json::array({ transform(position) }), json::array({ explosionScript(fireEvery, effect) }));
 }
 
-json withImpactEffect(json object, const std::string& name, const std::string& effect, const float playSeconds)
+json withContactEffect(json object, const std::string& name, const std::string& effect)
 {
   object["name"] = name;
-  object.at("scripts").push_back(impactEffectScript(effect, playSeconds));
+  object.at("scripts").push_back(contactEffectScript(effect));
 
   return object;
 }
@@ -154,6 +170,28 @@ void addBackRow(json& objects)
   objects.push_back(emitterObject("Rain", { 15.0f, 7.0f, -12.0f }, rainEffect));
 }
 
+// A ramp tilted 28 degrees about z with its low end (-x) on the ground. A spawner above the high end drops a block
+// every few seconds that slides down it and out across the ground, leaving a trail of Kicked Dust.
+void addDustSlide(json& objects)
+{
+  constexpr float tiltDegrees = 28.0f;
+  constexpr float halfLength = 4.0f;
+  constexpr float halfThickness = 0.25f;
+  const float tilt = glm::radians(tiltDegrees);
+  const float centerX = 15.0f;
+  const float centerZ = 5.5f;
+  const float centerY = halfLength * std::sin(tilt) + halfThickness * std::cos(tilt);
+
+  objects.push_back(withContactEffect(rigidBlock({ centerX, centerY, centerZ }, { halfLength, halfThickness, 2.5f },
+                                                 { 0.0f, 0.0f, tiltDegrees }),
+                                      "Dust Slide", kickedDustEffect));
+
+  const float highEndX = centerX + halfLength * std::cos(tilt) - 0.5f;
+  auto spawner = makeObject("Dust Slide Spawner", json::array({ transform({ highEndX, centerY + 3.5f, centerZ }) }),
+                            json::array({ dropperScript(blockPrefab, 3.0f, 3) }));
+  objects.push_back(std::move(spawner));
+}
+
 }
 
 // The ground is a 60 x 60 slab with its top at y = 0. The campfire, chimney, spark fountain and blast pad stand in a
@@ -163,13 +201,14 @@ json buildParticlesScene()
 {
   json objects = json::array({
     daySun(60.0f),
-    rigidBlock({ 0.0f, -1.0f, 0.0f }, { 30.0f, 1.0f, 30.0f }),
+    withContactEffect(rigidBlock({ 0.0f, -1.0f, 0.0f }, { 30.0f, 1.0f, 30.0f }), "Ground", kickedDustEffect),
     player({ 0.0f, 1.0f, 24.0f }, 0, glm::normalize(glm::vec3(0.0f, -0.1f, -1.0f)))
   });
 
   addCenterRow(objects);
   addNearRow(objects);
   addBackRow(objects);
+  addDustSlide(objects);
 
   return objects;
 }

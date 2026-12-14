@@ -90,6 +90,7 @@ inline const std::string rainEffect = "331e6773-4bf8-459a-8c02-1ff345e9a714";
 inline const std::string confettiEffect = "7b73b6fb-fde0-4d98-9839-ab7ac45a44da";
 inline const std::string portalSwirlEffect = "5e8879c0-e9b7-4cb6-b60c-3aec70a90e97";
 inline const std::string dustPuffsEffect = "58373d5f-4cf6-490f-bd60-2830236c4c60";
+inline const std::string kickedDustEffect = "8c60894c-1a74-4b8c-aa63-882315892b22";
 
 // The built-in project's one terrain, generated in memory at server startup.
 inline const std::string showcaseTerrain = "5b0c7e42-3f1d-4a86-9e27-c4d81a6f2b95";
@@ -191,10 +192,10 @@ struct LibraryShape
 [[nodiscard]] nlohmann::json explosionObject(const std::string& name, const glm::vec3& position, float fireEvery,
                                              const std::string& effect);
 
-// The object renamed, with the ImpactEffect starter script added: it plays the effect where a body lands on it and
-// destroys that effect after playSeconds.
-[[nodiscard]] nlohmann::json withImpactEffect(nlohmann::json object, const std::string& name, const std::string& effect,
-                                              float playSeconds);
+// The object renamed, with the ContactEffect starter script added: it plays the effect where a body lands on it and
+// along the trail of a body that slides or rolls on it.
+[[nodiscard]] nlohmann::json withContactEffect(nlohmann::json object, const std::string& name,
+                                               const std::string& effect);
 
 // A static block with no body, tinted by a texture, for an emitter to stand on.
 [[nodiscard]] nlohmann::json pedestal(const std::string& name, const glm::vec3& center, const glm::vec3& halfExtents,
