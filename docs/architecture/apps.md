@@ -53,6 +53,9 @@ while playing) the same way it already undoes an edited Transform.
   tile, and a stack on top of and inside each feature (`basin::caves::stacks()`) are sized by the constants in `basin`
   and placed at random per launch. The noise and the heightmap fill and slope painting the terrains share live in
   `DefaultTerrainNoise.h` and `DefaultTerrainPaint`.
+  Its Particles scene plays the four sample effects `DefaultParticles` builds (Fire, Smoke, Sparks and the one-shot
+  Debris) into the project's `particleEffects` assets: a campfire, a chimney, a spark fountain and a blast pad whose
+  Explosion script spawns Debris every 3 seconds.
   `DefaultShapes` builds the hulls of its Cylinder
   and Ramp prefabs from formula vertices through `buildConvexHull`. It also builds the nine shape library
   hulls (D4, D6, D8, D12, D20, Hex Prism, Drum, Gem, Boulder), whose formulas and seeded Boulder generator

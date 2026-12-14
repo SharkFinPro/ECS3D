@@ -144,7 +144,7 @@ namespace {
   std::set<std::string> assetUuids(const nlohmann::json& project)
   {
     std::set<std::string> uuids;
-    for (const char* list : { "models", "textures", "prefabs", "scripts" })
+    for (const char* list : { "models", "textures", "prefabs", "scripts", "particleEffects" })
     {
       for (const auto& asset : project.at("assets").at(list))
       {
@@ -181,6 +181,11 @@ namespace {
       scripts.push_back(script);
     }
 
+    for (const auto& object : sceneNamed(project, "Particles").at("objects"))
+    {
+      collectScripts(object, scripts);
+    }
+
     for (const auto& prefab : project.at("assets").at("prefabs"))
     {
       collectScripts(prefab.at("body"), scripts);
@@ -211,7 +216,7 @@ TEST(DefaultWelcome, IsTheFirstAndCurrentSceneAndTheOthersAreRenamed)
   const auto project = buildDefaultProject();
   const auto& scenes = project.at("assets").at("scenes");
 
-  ASSERT_EQ(scenes.size(), 7u);
+  ASSERT_EQ(scenes.size(), 8u);
   EXPECT_EQ(scenes.at(0).at("name"), "Welcome");
   EXPECT_EQ(project.at("currentSceneUUID"), scenes.at(0).at("uuid"));
 
@@ -222,7 +227,7 @@ TEST(DefaultWelcome, IsTheFirstAndCurrentSceneAndTheOthersAreRenamed)
   }
 
   for (const char* name : { "Lights and Players", "Ramps", "Tower Collapse", "Falling Balls", "Terrain Showcase",
-                            "Terrain Basin" })
+                            "Terrain Basin", "Particles" })
   {
     EXPECT_NE(std::find(names.begin(), names.end(), name), names.end()) << name;
   }

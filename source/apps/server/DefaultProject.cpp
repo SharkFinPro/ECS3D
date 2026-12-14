@@ -608,7 +608,8 @@ json sceneAssets(json welcome)
     scene("Tower Collapse", newUUID(), buildScene3()),
     scene("Falling Balls", newUUID(), buildFallingBalls()),
     scene("Terrain Showcase", newUUID(), buildTerrainShowcase()),
-    scene("Terrain Basin", newUUID(), buildTerrainBasin())
+    scene("Terrain Basin", newUUID(), buildTerrainBasin()),
+    scene("Particles", newUUID(), buildParticlesScene())
   });
 }
 
@@ -630,6 +631,7 @@ json buildDefaultProject()
       // editor's asset browser, or spawn it from a script with World.spawnPrefab(uuid, position).
       { "prefabs", prefabAssets() },
       { "terrains", terrainAssets() },
+      { "particleEffects", particleEffectAssets() },
       { "scenes", sceneAssets(std::move(welcome)) }
     }},
     { "currentSceneUUID", welcomeUUID }

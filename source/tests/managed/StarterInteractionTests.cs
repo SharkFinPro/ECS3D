@@ -186,6 +186,60 @@ public unsafe class StarterInteractionTests : IDisposable
   }
 
   [Fact]
+  public void Explosion_WithAnEffectSpawnsItOnceAtItsPositionPerBlast()
+  {
+    const string effect = "0dc387b9-29f5-403a-bab2-4cdb49aa5f3e";
+    var explosion = NewExplosion();
+    SetField(explosion, "m_effect", effect);
+    FakeNatives.SetString("World.spawnEffect", "fx1");
+    Body("a", new Vector3(14f, 0f, 0f));
+    FakeNatives.SetString("World.overlapSphere", "a");
+
+    Hold(true);
+    explosion.fixedUpdate(0.1f);
+
+    Assert.Equal(1, Blasts("a"));
+    Assert.Equal(new[] { $"World.spawnEffect({effect},10,0,0,0,0,0)" }, CallsTo("World.spawnEffect"));
+    Assert.Empty(Warnings());
+  }
+
+  [Fact]
+  public void Explosion_WithoutAnEffectBlastsButSpawnsNone()
+  {
+    var explosion = NewExplosion();
+    Body("a", new Vector3(14f, 0f, 0f));
+    FakeNatives.SetString("World.overlapSphere", "a");
+
+    Hold(true);
+    explosion.fixedUpdate(0.1f);
+
+    Assert.Equal(1, Blasts("a"));
+    Assert.Empty(CallsTo("World.spawnEffect"));
+  }
+
+  [Fact]
+  public void Explosion_AnEffectThatFailsToSpawnWarnsOnce()
+  {
+    var explosion = NewExplosion();
+    SetField(explosion, "m_effect", "not-an-effect");
+    FakeNatives.SetString("World.spawnEffect", "");
+    Body("a", new Vector3(14f, 0f, 0f));
+    FakeNatives.SetString("World.overlapSphere", "a");
+
+    for (var blast = 0; blast < 2; blast++)
+    {
+      Hold(false);
+      explosion.fixedUpdate(0.1f);
+      Hold(true);
+      explosion.fixedUpdate(0.1f);
+    }
+
+    Assert.Equal(2, Blasts("a"));
+    Assert.Equal(2, CallsTo("World.spawnEffect").Count);
+    Assert.Single(Warnings());
+  }
+
+  [Fact]
   public void Explosion_PushesAwayAndTiltedUpWithLinearFalloff()
   {
     var explosion = NewExplosion();
