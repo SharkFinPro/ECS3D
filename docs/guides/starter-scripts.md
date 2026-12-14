@@ -1,6 +1,6 @@
 # Starter Scripts
 
-ECS3D ships 18 ready-made C# scripts in `source/libs/scripting/UserScripts/Starters/`. Drop one on an object
+ECS3D ships 19 ready-made C# scripts in `source/libs/scripting/UserScripts/Starters/`. Drop one on an object
 (or add it to a scene) and it does something visible with no edits. Read them as examples, copy them, or use
 them as they are.
 
@@ -211,6 +211,31 @@ logs "No particle effect for" that uuid on every blast.
 
 Events: none. Showcase use: used by Physics Playground (the explosion pit) and the built-in project's Particles
 scene (the Blast Pad, with the Debris effect).
+
+### ImpactEffect
+
+Object script. Goes on a static floor (an object with a collider and no `RigidBody`). When a body with a
+`RigidBody` lands on it, plays a particle effect where it touched, such as a puff of dust. The spot is found by
+casting a ray straight down from the body onto the floor, so the effect appears on the surface even on a tilted
+ramp. If the ray hits some other object first (a body landing on a neighbor's edge) or the terrain, the body's own
+position is used.
+
+| Label | Type | Default |
+|-------|------|---------|
+| Effect | particle effect slot (uuid string) | empty |
+| Play Seconds | float (seconds) | 0 |
+| Body Cooldown | float (seconds) | 1 |
+| Max Per Second | float | 6 |
+
+Effect names the particle effect to play; leave it empty to do nothing. Play Seconds is how long the spawned effect
+lasts: above 0 the effect is destroyed after that many seconds, which a looping effect such as Dust Puffs needs, and
+0 leaves it to finish by itself, which suits a one-shot effect. Body Cooldown is how long the same body must wait
+before it can raise another effect, since a bouncing body keeps touching the floor. Max Per Second caps the effects
+over all bodies, so a pile of hundreds of bodies cannot flood the server with spawns; a body turned away by the
+cap can raise one on its next touch. A uuid that is not a particle effect makes the script log one warning.
+
+Events: none. Showcase use: the built-in project's Ramps, Tower Collapse, Falling Balls and Terrain Basin scenes
+(Dust Puffs where bodies land).
 
 ### Collectible
 

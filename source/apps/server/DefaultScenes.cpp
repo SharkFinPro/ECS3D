@@ -18,6 +18,13 @@ using nlohmann::json;
 
 namespace defaultproject {
 
+namespace {
+
+// Dust Puffs loops, so the ImpactEffect script destroys each puff after this long.
+constexpr float impactPlaySeconds = 1.4f;
+
+}
+
 json buildScene1()
 {
   const glm::vec3 cyanLightPosition(-4, -6.5f, 3);
@@ -53,9 +60,11 @@ json buildScene2()
     daySun(60.0f),
     pointLight({ -4, -6.5f, 3 }, { 0.0f, 1.0f, 1.0f }, 8.0f, 4.0f, 20.0f),
     pointLight({ 4, -6.5f, 3 }, { 1.0f, 0.0f, 0.0f }, 8.0f, 4.0f, 20.0f),
-    rigidBlock({ 0, -10, 0 }, { 10, 1, 10 }),
-    rigidBlock({ 18, -5, 0 }, { 10, 1, 10 }, { 0, 0, 30 }),
-    rigidBlock({ -18, -5, 0 }, { 10, 1, 10 }, { 0, 0, -30 }),
+    withImpactEffect(rigidBlock({ 0, -10, 0 }, { 10, 1, 10 }), "Floor", dustPuffsEffect, impactPlaySeconds),
+    withImpactEffect(rigidBlock({ 18, -5, 0 }, { 10, 1, 10 }, { 0, 0, 30 }), "Right Ramp", dustPuffsEffect,
+                     impactPlaySeconds),
+    withImpactEffect(rigidBlock({ -18, -5, 0 }, { 10, 1, 10 }, { 0, 0, -30 }), "Left Ramp", dustPuffsEffect,
+                     impactPlaySeconds),
     block({ -22, 10, -3 }),
     sphere({ 2, 0, 3 }),
     player({ 5, 0, 5 }, 0, glm::normalize(glm::vec3(-5, 0, -5)))
@@ -116,7 +125,7 @@ json buildScene3()
     daySun(LightRenderer::maxShadowDistance),
     pointLight({ -25, 3.0f, 3 }, { 0.0f, 1.0f, 1.0f }, 40.0f, 20.0f, 40.0f),
     pointLight({ 25, 3.0f, 3 }, { 1.0f, 0.0f, 0.0f }, 40.0f, 20.0f, 40.0f),
-    rigidBlock({ 0, -9, 0 }, { 100, 10, 100 })
+    withImpactEffect(rigidBlock({ 0, -9, 0 }, { 100, 10, 100 }), "Floor", dustPuffsEffect, impactPlaySeconds)
   });
 
   addTower(objects);
@@ -135,7 +144,7 @@ json buildFallingBalls()
     daySun(100.0f),
     pointLight({ -10, -9.5f, 3 }, { 0.0f, 1.0f, 1.0f }, 12.0f, 6.0f, 30.0f),
     pointLight({ 10, -9.5f, 3 }, { 1.0f, 0.0f, 0.0f }, 12.0f, 6.0f, 30.0f),
-    rigidBlock({ 0, -15, 0 }, { 100, 3, 100 })
+    withImpactEffect(rigidBlock({ 0, -15, 0 }, { 100, 3, 100 }), "Floor", dustPuffsEffect, impactPlaySeconds)
   });
 
   std::random_device rd;
@@ -347,11 +356,16 @@ json buildTerrainBasin()
   {
     for (int col = 0; col < basin::tilesPerSide; ++col)
     {
-      objects.push_back(makeObject("Terrain Tile " + std::to_string(row) + " " + std::to_string(col), json::array({
+      const std::string name = "Terrain Tile " + std::to_string(row) + " " + std::to_string(col);
+      auto tile = makeObject(name, json::array({
         transform(basin::tileOrigin(row, col)),
         terrainCollider(basinTerrains[static_cast<size_t>(row * basin::tilesPerSide + col)],
                         basin::tileOpenSides(row, col))
-      })));
+      }));
+
+      // The tower over the arena tile is what lands on it.
+      objects.push_back(row == 1 && col == 1 ? withImpactEffect(std::move(tile), name, dustPuffsEffect, impactPlaySeconds)
+                                             : std::move(tile));
     }
   }
 

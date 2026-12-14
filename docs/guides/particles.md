@@ -7,7 +7,8 @@ To see some first, start the editor with the built-in project (choose Explore th
 `ECS3DEditor` with no `--project`). The project's assets hold 18 sample effects you can select and edit. Every
 built-in scene plays an effect only where something in the scene calls for it, so you meet them as you explore:
 stardust around the Welcome Earth, twinkles on the floating lights, torches at the Terrain Showcase tunnel and a
-campfire in the Terrain Basin cave. Ramps, Tower Collapse and Falling Balls have none.
+campfire in the Terrain Basin cave. Ramps, Tower Collapse, Falling Balls and the Terrain Basin arena raise Dust Puffs
+where bodies land.
 
 The Particles scene is a gallery with every effect in one view, laid out in rows from the camera. Its first row
 holds the original four:
@@ -36,7 +37,7 @@ The other fourteen use the particle textures or plain soft sprites:
 | Rain | fast thin streaks from a wide box | none | Particles |
 | Confetti | five colors burst up and flutter down | none | Particles |
 | Portal Swirl | purple and cyan sparks in local space | none | the middle spinner ring in Welcome, which it turns with, and the Portal Swirl object in Particles |
-| Dust Puffs | brown puffs | none | Particles |
+| Dust Puffs | brown puffs | none | the floors and ramps of Ramps, Tower Collapse and Falling Balls and the Terrain Basin arena tile, where the ImpactEffect starter script plays it, Particles |
 
 They use both blend modes: everything is Alpha except the small glints in Torch, Magic Twinkles and Stardust.
 Additive only shows its color over darker backgrounds, and a scene here is a bright day, so the glints are saturated
@@ -138,7 +139,7 @@ public class SparkOnHit : ScriptBase
 }
 ```
 
-The Explosion starter script has the same Effect field; see [Starter scripts](starter-scripts.md).
+The Explosion and ImpactEffect starter scripts have the same Effect field; see [Starter scripts](starter-scripts.md).
 
 ## In multiplayer
 

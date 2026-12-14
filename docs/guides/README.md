@@ -10,7 +10,7 @@ Short, practical guides for people who have the engine built and want to make so
   preview them in the editor.
 - [Your first script](your-first-script.md): write a C# script for an object, expose fields and hot reload it.
 - [Scene scripts and events](scene-scripts-and-events.md): scene-wide scripts, and events between scripts.
-- [Starter scripts](starter-scripts.md): the 18 ready-made scripts, their fields, events and where the samples use
+- [Starter scripts](starter-scripts.md): the 19 ready-made scripts, their fields, events and where the samples use
   them.
 - [Multiplayer](multiplayer.md): host Coin Rush from the command line, share your address and join from other
   machines.

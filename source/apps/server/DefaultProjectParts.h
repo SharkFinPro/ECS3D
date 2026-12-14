@@ -191,6 +191,11 @@ struct LibraryShape
 [[nodiscard]] nlohmann::json explosionObject(const std::string& name, const glm::vec3& position, float fireEvery,
                                              const std::string& effect);
 
+// The object renamed, with the ImpactEffect starter script added: it plays the effect where a body lands on it and
+// destroys that effect after playSeconds.
+[[nodiscard]] nlohmann::json withImpactEffect(nlohmann::json object, const std::string& name, const std::string& effect,
+                                              float playSeconds);
+
 // A static block with no body, tinted by a texture, for an emitter to stand on.
 [[nodiscard]] nlohmann::json pedestal(const std::string& name, const glm::vec3& center, const glm::vec3& halfExtents,
                                       const std::string& texture);

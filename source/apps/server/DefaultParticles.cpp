@@ -37,6 +37,18 @@ json explosionScript(const float fireEvery, const std::string& effect)
   };
 }
 
+json impactEffectScript(const std::string& effect, const float playSeconds)
+{
+  return {
+    { "type", "Script" },
+    { "className", "ImpactEffect" },
+    { "fields", json::array({
+      { { "name", "m_effect" }, { "type", "string" }, { "value", effect } },
+      { { "name", "m_playSeconds" }, { "type", "float" }, { "value", playSeconds } }
+    })}
+  };
+}
+
 json spinnerScript(const glm::vec3& axis, const float degreesPerSecond)
 {
   return {
@@ -60,6 +72,14 @@ json explosionObject(const std::string& name, const glm::vec3& position, const f
                      const std::string& effect)
 {
   return makeObject(name, json::array({ transform(position) }), json::array({ explosionScript(fireEvery, effect) }));
+}
+
+json withImpactEffect(json object, const std::string& name, const std::string& effect, const float playSeconds)
+{
+  object["name"] = name;
+  object.at("scripts").push_back(impactEffectScript(effect, playSeconds));
+
+  return object;
 }
 
 json spinningEmitterObject(const std::string& name, const glm::vec3& position, const std::string& effect,

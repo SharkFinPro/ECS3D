@@ -512,14 +512,15 @@ TEST(DefaultParticles, EachSceneUsesOnlyItsMotivatedEffects)
     { "Welcome", { "Stardust", "Portal Swirl" } },
     // The cyan and red point lights are bare floating orbs that glitter.
     { "Lights and Players", { "Magic Twinkles" } },
-    // Nothing in these three scenes calls for an effect.
-    { "Ramps", {} },
-    { "Tower Collapse", {} },
-    { "Falling Balls", {} },
+    // Bodies land on the floors and ramps, and Dust Puffs rise where they do.
+    { "Ramps", { "Dust Puffs" } },
+    { "Tower Collapse", { "Dust Puffs" } },
+    { "Falling Balls", { "Dust Puffs" } },
     // The torches flank the tunnel mouth, fireflies hang in the tunnel and stardust glitters over the floating island.
     { "Terrain Showcase", { "Torch", "Fireflies", "Stardust" } },
-    // The camp at the north cave's mouth burns on its logs and its smoke leaves the open trench.
-    { "Terrain Basin", { "Fire", "Billowing Smoke" } }
+    // The camp at the north cave's mouth burns on its logs and its smoke leaves the open trench. The tower lands on the
+    // arena tile and raises dust.
+    { "Terrain Basin", { "Fire", "Billowing Smoke", "Dust Puffs" } }
   };
 
   const auto project = buildDefaultProject();
@@ -538,8 +539,7 @@ TEST(DefaultParticles, EachSceneUsesOnlyItsMotivatedEffects)
 TEST(DefaultParticles, GalleryOnlyEffectsStayInTheGallery)
 {
   const std::set<std::string> galleryOnly = {
-    "Falling Leaves", "Snowfall", "Rain", "Bubbles", "Fountain", "Confetti", "Blast", "Smoke", "Debris", "Sparks",
-    "Dust Puffs"
+    "Falling Leaves", "Snowfall", "Rain", "Bubbles", "Fountain", "Confetti", "Blast", "Smoke", "Debris", "Sparks"
   };
 
   const auto project = buildDefaultProject();
@@ -564,6 +564,72 @@ TEST(DefaultParticles, GalleryOnlyEffectsStayInTheGallery)
       EXPECT_FALSE(galleryOnly.contains(effect)) << effect;
     }
   }
+}
+
+TEST(DefaultParticles, TheImpactEffectHostsAreStaticFloorsWhereBodiesLand)
+{
+  const std::vector<std::pair<std::string, std::string>> hosts = {
+    { "Ramps", "Floor" }, { "Ramps", "Left Ramp" }, { "Ramps", "Right Ramp" },
+    { "Tower Collapse", "Floor" },
+    { "Falling Balls", "Floor" },
+    { "Terrain Basin", "Terrain Tile 1 1" }
+  };
+
+  const auto project = buildDefaultProject();
+
+  // Dust Puffs loops, so the script has to end each puff itself.
+  const auto bodies = effectBodies(project);
+  EXPECT_FALSE(loadClean(bodies.at("Dust Puffs")).finiteDuration().has_value());
+
+  for (const auto& [scene, name] : hosts)
+  {
+    SCOPED_TRACE(scene + " / " + name);
+    const auto& objects = sceneNamed(project, scene).at("objects");
+
+    size_t named = 0;
+    for (const auto& object : objects)
+    {
+      if (object.at("name") != name)
+      {
+        continue;
+      }
+
+      ++named;
+      EXPECT_TRUE(hasComponentOfType(object, "Collider"));
+      EXPECT_FALSE(hasComponentOfType(object, "RigidBody"));
+
+      ASSERT_EQ(object.at("scripts").size(), 1u);
+      const auto& script = object.at("scripts").at(0);
+      EXPECT_EQ(script.at("className"), "ImpactEffect");
+      EXPECT_EQ(scriptField(script, "m_effect").at("value"), defaultproject::dustPuffsEffect);
+      EXPECT_GT(scriptField(script, "m_playSeconds").at("value").get<float>(), 0.0f);
+    }
+
+    EXPECT_EQ(named, 1u);
+  }
+
+  size_t found = 0;
+  for (const auto& scene : sceneNames(project))
+  {
+    for (const auto& object : sceneNamed(project, scene).at("objects"))
+    {
+      for (const auto& script : object.at("scripts"))
+      {
+        if (script.at("className") != "ImpactEffect")
+        {
+          continue;
+        }
+
+        ++found;
+        const std::pair<std::string, std::string> host = { scene, object.at("name").get<std::string>() };
+        EXPECT_NE(std::find(hosts.begin(), hosts.end(), host), hosts.end())
+          << scene << " has an unlisted ImpactEffect host: " << object.at("name");
+      }
+    }
+  }
+
+  // Positive control: the walk reaches every host.
+  EXPECT_EQ(found, hosts.size());
 }
 
 TEST(DefaultParticles, EveryNonGalleryEmitterSitsAtItsMotivation)
