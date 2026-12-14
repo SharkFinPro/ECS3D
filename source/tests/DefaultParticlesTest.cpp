@@ -188,6 +188,20 @@ namespace {
     throw std::runtime_error(object.at("name").get<std::string>() + " has no Transform");
   }
 
+  glm::vec3 transformVec3(const nlohmann::json& object, const std::string& key)
+  {
+    for (const auto& component : object.at("components"))
+    {
+      if (component.at("type") == "Transform")
+      {
+        const auto& at = component.at(key);
+        return { at.at(0).get<float>(), at.at(1).get<float>(), at.at(2).get<float>() };
+      }
+    }
+
+    throw std::runtime_error(object.at("name").get<std::string>() + " has no Transform");
+  }
+
   std::set<std::string> effectNamesUsedBy(const nlohmann::json& project, const std::string& sceneName)
   {
     std::map<std::string, std::string> namesByUuid;
@@ -658,14 +672,23 @@ TEST(DefaultParticles, TheDustSlideSpawnerDropsBlocksOntoTheHighEndOfTheSlide)
   EXPECT_EQ(scriptField(script, "m_prefab").at("value"), defaultproject::blockPrefab);
   EXPECT_GT(scriptField(script, "m_interval").at("value").get<float>(), 0.0f);
 
-  // The slide is tilted about z with its high end at +x, so the spawner sits in its footprint and above its top.
+  // The slide is tilted about x, so its -z end is the high one: the spawner stands over that half, inside the slide's
+  // footprint and above its top, and the low end rests on the ground.
   const glm::vec3 slideAt = positionOf(slide);
   const glm::vec3 spawnerAt = positionOf(spawner);
-  EXPECT_GT(spawnerAt.x, slideAt.x);
-  EXPECT_LT(spawnerAt.x, slideAt.x + 4.0f);
-  EXPECT_NEAR(spawnerAt.z, slideAt.z, 2.5f);
+  const glm::vec3 halfExtents = transformVec3(slide, "scale");
+  const float tilt = glm::radians(transformVec3(slide, "rotation").x);
+
+  EXPECT_GT(tilt, 0.0f);
+  EXPECT_LT(spawnerAt.z, slideAt.z);
+  EXPECT_GT(spawnerAt.z, slideAt.z - halfExtents.z);
+  EXPECT_NEAR(spawnerAt.x, slideAt.x, halfExtents.x);
   EXPECT_GT(spawnerAt.y, slideAt.y + 2.0f);
 
+  const float lowEndY = slideAt.y - halfExtents.z * std::sin(tilt) - halfExtents.y * std::cos(tilt);
+  const float highEndY = slideAt.y + halfExtents.z * std::sin(tilt) - halfExtents.y * std::cos(tilt);
+  EXPECT_NEAR(lowEndY, 0.0f, 0.05f);
+  EXPECT_GT(highEndY, lowEndY + 2.0f);
   // The slide is a static object and carries no emitter of its own.
   EXPECT_FALSE(hasComponentOfType(slide, "RigidBody"));
   EXPECT_FALSE(hasComponentOfType(slide, "ParticleEmitter"));

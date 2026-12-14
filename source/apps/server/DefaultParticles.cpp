@@ -170,30 +170,32 @@ void addBackRow(json& objects)
   objects.push_back(emitterObject("Rain", { 15.0f, 7.0f, -12.0f }, rainEffect));
 }
 
-// A ramp tilted 28 degrees about z with its low end (-x) on the ground. A spawner above the high end drops a block
-// every few seconds that slides down it and out across the ground, leaving a trail of Kicked Dust.
+// A ramp at the back left, tilted 25 degrees about x so its high end is the -z end and its low end rests on the ground
+// toward the camera. A spawner above the high end drops a block every few seconds that slides down toward the camera,
+// leaving a trail of Kicked Dust on the slope's face.
 void addDustSlide(json& objects)
 {
-  constexpr float tiltDegrees = 28.0f;
-  constexpr float halfLength = 4.0f;
-  constexpr float halfThickness = 0.25f;
+  constexpr float tiltDegrees = 25.0f;
+  constexpr float halfLength = 3.5f;
+  constexpr float halfThickness = 0.2f;
+  constexpr float centerX = -16.0f;
+  constexpr float centerZ = -5.5f;
+  constexpr float spawnerBehindCenter = 2.5f;
   const float tilt = glm::radians(tiltDegrees);
-  const float centerX = 15.0f;
-  const float centerZ = 5.5f;
   const float centerY = halfLength * std::sin(tilt) + halfThickness * std::cos(tilt);
 
-  objects.push_back(withContactEffect(rigidBlock({ centerX, centerY, centerZ }, { halfLength, halfThickness, 2.5f },
-                                                 { 0.0f, 0.0f, tiltDegrees }),
+  objects.push_back(withContactEffect(rigidBlock({ centerX, centerY, centerZ }, { 1.5f, halfThickness, halfLength },
+                                                 { tiltDegrees, 0.0f, 0.0f }),
                                       "Dust Slide", kickedDustEffect));
 
-  const float highEndX = centerX + halfLength * std::cos(tilt) - 0.5f;
-  auto spawner = makeObject("Dust Slide Spawner", json::array({ transform({ highEndX, centerY + 3.5f, centerZ }) }),
+  const float surfaceY = centerY + spawnerBehindCenter * std::tan(tilt) + halfThickness / std::cos(tilt);
+  auto spawner = makeObject("Dust Slide Spawner",
+                            json::array({ transform({ centerX, surfaceY + 2.0f, centerZ - spawnerBehindCenter }) }),
                             json::array({ dropperScript(blockPrefab, 3.0f, 3) }));
   objects.push_back(std::move(spawner));
 }
 
 }
-
 // The ground is a 60 x 60 slab with its top at y = 0. The campfire, chimney, spark fountain and blast pad stand in a
 // row at z = 0. A row of small effects stands nearer the camera and the area effects stand behind, so one view holds
 // every effect.
