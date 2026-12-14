@@ -239,7 +239,7 @@ public unsafe class StarterContactEffectTests : IDisposable
   }
 
   [Fact]
-  public void APlayerLeavesNoTrailButStillLands()
+  public void APlayerRaisesNeitherALandingNorATrail()
   {
     var floor = NewFloor();
     SetField(floor, "m_trailSpacing", 1f);
@@ -250,8 +250,10 @@ public unsafe class StarterContactEffectTests : IDisposable
 
     floor.onCollisionEnter("player");
     StayTicks(floor, "player", 8, 0.125f);
-    Assert.Equal(1, Spawns());
+    floor.onCollisionExit("player");
+    Assert.Equal(0, Spawns());
 
+    floor.onCollisionEnter("ball");
     StayTicks(floor, "ball", 8, 0.125f);
     Assert.Equal(5, Spawns());
   }

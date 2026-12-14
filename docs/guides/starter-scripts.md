@@ -234,7 +234,7 @@ object other than the host, or nothing within 20 units, the body's own position 
 
 Effect names the particle effect to play; leave it empty to do nothing. A Trail Spacing of 0 or less turns trails
 off, and landings still play. A body slower than Min Trail Speed leaves no trail, and the distance it creeps does not
-add up. A player leaves no trail, as walking would puff at every step, but a player's landing still plays. Max Per
+add up. A player raises no effect at all, landing or trail, because a first-person camera sits inside its own landing puff. Max Per
 Second caps the effects this script raises over all bodies, so a pile of hundreds of bodies cannot flood the server
 with spawns; the cap is per script, so each of the three hosts in Ramps has its own. A rate below 1 works too (0.5
 allows one effect every two seconds), and 0 or less turns the script off. A trail that finds the cap empty waits and

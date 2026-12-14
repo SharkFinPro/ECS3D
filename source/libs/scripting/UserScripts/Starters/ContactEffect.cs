@@ -98,7 +98,7 @@ public class ContactEffect : ScriptBase
 
         contact.lastTouch = m_time;
 
-        if (m_trailSpacing > 0.0f && !World.tryGetPlayerController(otherUuid, out _))
+        if (m_trailSpacing > 0.0f)
         {
             extendTrail(otherUuid, contact, body.getVelocity().Length());
         }
@@ -115,7 +115,9 @@ public class ContactEffect : ScriptBase
     private bool accepts(string otherUuid, out RigidBody body)
     {
         body = null!;
-        return m_effect.Length > 0 && m_maxPerSecond > 0.0f && World.tryGetRigidBody(otherUuid, out body);
+        // A player is skipped: a first-person camera sits inside its own landing puff.
+        return m_effect.Length > 0 && m_maxPerSecond > 0.0f && World.tryGetRigidBody(otherUuid, out body) &&
+               !World.tryGetPlayerController(otherUuid, out _);
     }
 
     private void extendTrail(string otherUuid, Contact contact, float speed)
