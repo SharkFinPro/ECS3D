@@ -11,6 +11,7 @@ add_executable(${PROJECT_NAME}
   DefaultProject.cpp
   DefaultProject.h
   DefaultParticleEffects.cpp
+  DefaultParticleLayers.cpp
   DefaultParticles.cpp
   DefaultProjectParts.h
   DefaultScenes.cpp
