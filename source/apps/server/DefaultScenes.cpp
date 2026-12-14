@@ -34,7 +34,14 @@ json buildScene1()
     // Two players so an editor (slot 0) and a client (slot 1) each have their own camera POV when testing.
     // Each camera's direction aims back toward the scene (origin) from opposite sides.
     player({ 5, 0, 5 }, 0, glm::normalize(glm::vec3(-5, 0, -5))),
-    player({ -5, 0, 5 }, 1, glm::normalize(glm::vec3(5, 0, -5)))
+    player({ -5, 0, 5 }, 1, glm::normalize(glm::vec3(5, 0, -5))),
+    // Torches on the far corners, where both players look, and sparkles between the two colored lights.
+    pedestal("Torch Post", { -8, -8.5f, -7 }, { 0.4f, 0.5f, 0.4f }, paletteOrangeTexture),
+    emitterObject("Torch", { -8, -7.9f, -7 }, torchEffect),
+    pedestal("Torch Post", { 8, -8.5f, -7 }, { 0.4f, 0.5f, 0.4f }, paletteOrangeTexture),
+    emitterObject("Torch", { 8, -7.9f, -7 }, torchEffect),
+    emitterObject("Magic Twinkles", { 0, -7.0f, -1 }, magicTwinklesEffect),
+    emitterObject("Fireflies", { 0, -7.3f, 3 }, firefliesEffect)
   });
 }
 
@@ -49,7 +56,12 @@ json buildScene2()
     rigidBlock({ -18, -5, 0 }, { 10, 1, 10 }, { 0, 0, -30 }),
     block({ -22, 10, -3 }),
     sphere({ 2, 0, 3 }),
-    player({ 5, 0, 5 }, 0, glm::normalize(glm::vec3(-5, 0, -5)))
+    player({ 5, 0, 5 }, 0, glm::normalize(glm::vec3(-5, 0, -5))),
+    // A fountain on the floor ahead of the player and dust where each ramp meets it.
+    pedestal("Fountain Basin", { -4, -8.7f, -7 }, { 0.8f, 0.3f, 0.8f }, paletteBlueTexture),
+    emitterObject("Fountain", { -4, -8.4f, -7 }, fountainEffect),
+    emitterObject("Dust Puffs", { -8, -8.8f, -1 }, dustPuffsEffect),
+    emitterObject("Dust Puffs", { 8, -8.8f, -1 }, dustPuffsEffect)
   });
 }
 
@@ -64,7 +76,14 @@ json buildScene3()
     daySun(LightRenderer::maxShadowDistance),
     pointLight({ -25, 3.0f, 3 }, { 0.0f, 1.0f, 1.0f }, 40.0f, 20.0f, 40.0f),
     pointLight({ 25, 3.0f, 3 }, { 1.0f, 0.0f, 0.0f }, 40.0f, 20.0f, 40.0f),
-    rigidBlock({ 0, -9, 0 }, { 100, 10, 100 })
+    rigidBlock({ 0, -9, 0 }, { 100, 10, 100 }),
+    // Torches in front of the tower, clear of the grid's footprint, and dust where the bodies come down.
+    pedestal("Torch Post", { -14, 2.0f, 20 }, { 0.5f, 1.0f, 0.5f }, paletteOrangeTexture),
+    emitterObject("Torch", { -14, 3.1f, 20 }, torchEffect),
+    pedestal("Torch Post", { 14, 2.0f, 20 }, { 0.5f, 1.0f, 0.5f }, paletteOrangeTexture),
+    emitterObject("Torch", { 14, 3.1f, 20 }, torchEffect),
+    emitterObject("Dust Puffs", { -16, 1.2f, 0 }, dustPuffsEffect),
+    emitterObject("Dust Puffs", { 16, 1.2f, 0 }, dustPuffsEffect)
   });
 
   std::random_device rd;
@@ -115,7 +134,11 @@ json buildFallingBalls()
     daySun(100.0f),
     pointLight({ -10, -9.5f, 3 }, { 0.0f, 1.0f, 1.0f }, 12.0f, 6.0f, 30.0f),
     pointLight({ 10, -9.5f, 3 }, { 1.0f, 0.0f, 0.0f }, 12.0f, 6.0f, 30.0f),
-    rigidBlock({ 0, -15, 0 }, { 100, 3, 100 })
+    rigidBlock({ 0, -15, 0 }, { 100, 3, 100 }),
+    // The pad sits under the landing zone and its blast throws the balls that settled there.
+    explosionObject("Blast Pad", { -1.5f, -11.9f, 6 }, 6.0f, blastEffect),
+    emitterObject("Bubbles", { -14, -11.8f, 6 }, bubblesEffect),
+    emitterObject("Confetti", { 12, -11.8f, 6 }, confettiEffect)
   });
 
   std::random_device rd;
@@ -296,6 +319,16 @@ json buildTerrainBasin()
 
   objects.push_back(daySun(LightRenderer::maxShadowDistance));
   objects.push_back(player({ 0.0f, 3.0f, -60.0f }, 0, glm::vec3(0.0f, 0.0f, -1.0f), 180.0f));
+
+  // A campfire with smoke and a drift of leaves on the arena floor ahead of the player. They are emitters only, so
+  // the bodies stay the whole physics load.
+  constexpr float campX = -6.0f;
+  constexpr float campZ = -48.0f;
+  const float campGround = basin::worldGroundY(campX, campZ);
+  objects.push_back(emitterObject("Campfire", { campX, campGround + 0.3f, campZ }, fireEffect));
+  objects.push_back(emitterObject("Campfire Smoke", { campX, campGround + 1.8f, campZ }, billowingSmokeEffect));
+  objects.push_back(emitterObject("Falling Leaves", { 7.0f, basin::worldGroundY(7.0f, -46.0f) + 11.0f, -46.0f },
+                                  fallingLeavesEffect));
 
   std::random_device rd;
   std::mt19937 gen(rd());

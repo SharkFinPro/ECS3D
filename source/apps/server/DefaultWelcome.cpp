@@ -570,6 +570,24 @@ namespace {
     return json::array({ ramp, root });
   }
 
+  // Effects in view of the spawn point: torches flanking the way in, a fountain and a confetti cannon on the plaza,
+  // stardust around the Earth and fireflies off to one side. Only the posts have colliders, and they touch nothing.
+  json buildEffects()
+  {
+    return json::array({
+      pedestal("Torch Post", { -6.0f, 0.5f, 6.0f }, { 0.35f, 0.5f, 0.35f }, paletteOrangeTexture),
+      emitterObject("Torch", { -6.0f, 1.1f, 6.0f }, torchEffect),
+      pedestal("Torch Post", { 6.0f, 0.5f, 6.0f }, { 0.35f, 0.5f, 0.35f }, paletteOrangeTexture),
+      emitterObject("Torch", { 6.0f, 1.1f, 6.0f }, torchEffect),
+      pedestal("Fountain Basin", { 9.0f, 0.4f, -9.0f }, { 1.2f, 0.4f, 1.2f }, paletteBlueTexture),
+      emitterObject("Fountain", { 9.0f, 0.9f, -9.0f }, fountainEffect),
+      pedestal("Confetti Cannon", { -9.0f, 0.3f, -9.0f }, { 0.5f, 0.3f, 0.5f }, paletteRedTexture),
+      emitterObject("Confetti", { -9.0f, 0.7f, -9.0f }, confettiEffect),
+      emitterObject("Earth Stardust", { 0.0f, 8.0f, -16.0f }, stardustEffect),
+      emitterObject("Fireflies", { -16.0f, 1.8f, -10.0f }, firefliesEffect)
+    });
+  }
+
   json buildPlayers()
   {
     const auto buddy = withScripts(withFriction(retextured(named(sphere({ 19.0f, 0.6f, 18.0f }, glm::vec3(0.6f)),
@@ -603,6 +621,7 @@ json buildWelcomeObjects()
   append(objects, buildRollingCart());
   append(objects, buildMotionGarden());
   append(objects, buildWatcher());
+  append(objects, buildEffects());
   append(objects, buildPlayers());
 
   return objects;

@@ -292,15 +292,42 @@ void installDefaultTerrains(terrain::TerrainStore& store)
 
 namespace defaultproject {
 
+namespace {
+
+// The base ground's world height where the heightmap pass puts it, which the carved and added features do not move
+// on the flat approach to the tunnel.
+glm::vec3 onShowcaseGround(const float worldX, const float worldZ, const float above)
+{
+  const glm::vec3 origin = showcase::terrainOrigin();
+  const float height = groundAt((worldX - origin.x) / showcase::voxelSize, (worldZ - origin.z) / showcase::voxelSize);
+
+  return { worldX, origin.y + height * showcase::voxelSize + above, worldZ };
+}
+
+}
+
 json buildTerrainShowcase()
 {
+  const glm::vec3 postHalf(0.4f, 0.6f, 0.4f);
+
+  const glm::vec3 leftPost = onShowcaseGround(-9.0f, -84.0f, postHalf.y - 0.1f);
+  const glm::vec3 rightPost = onShowcaseGround(9.0f, -84.0f, postHalf.y - 0.1f);
+
+  // Everything stands on the approach the player faces, with the fireflies at the tunnel mouth beyond it.
   return json::array({
     makeObject("Terrain", json::array({
       transform(showcase::terrainOrigin()),
       terrainCollider(showcaseTerrain)
     })),
     player(showcase::playerSpawn(), 0, glm::vec3(0.0f, 0.0f, -1.0f), 180.0f),
-    daySun(LightRenderer::maxShadowDistance)
+    daySun(LightRenderer::maxShadowDistance),
+    pedestal("Torch Post", leftPost, postHalf, paletteOrangeTexture),
+    emitterObject("Torch", leftPost + glm::vec3(0.0f, postHalf.y + 0.05f, 0.0f), torchEffect),
+    pedestal("Torch Post", rightPost, postHalf, paletteOrangeTexture),
+    emitterObject("Torch", rightPost + glm::vec3(0.0f, postHalf.y + 0.05f, 0.0f), torchEffect),
+    emitterObject("Falling Leaves", onShowcaseGround(-10.0f, -88.0f, 11.0f), fallingLeavesEffect),
+    emitterObject("Snowfall", onShowcaseGround(10.0f, -90.0f, 8.0f), snowfallEffect),
+    emitterObject("Tunnel Fireflies", onShowcaseGround(0.0f, -76.0f, 2.5f), firefliesEffect)
   });
 }
 
