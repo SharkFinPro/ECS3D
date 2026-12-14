@@ -5,13 +5,15 @@ play. It assumes the editor is running (see [Editor basics](editor-basics.md)).
 
 To see some first, start the editor with the built-in project (choose Explore the engine in the launcher, or run
 `ECS3DEditor` with no `--project`). The project's assets hold 18 sample effects you can select and edit. Every
-built-in scene plays some of them, so you meet them as you explore: the Welcome scene has torches, a fountain, a
-confetti cannon, stardust around the Earth and fireflies, and the other scenes add their own.
+built-in scene plays an effect only where something in the scene calls for it, so you meet them as you explore:
+stardust around the Welcome Earth, twinkles on the floating lights, torches at the Terrain Showcase tunnel and a
+campfire in the Terrain Basin cave. Ramps, Tower Collapse and Falling Balls have none.
 
 The Particles scene is a gallery with every effect in one view, laid out in rows from the camera. Its first row
 holds the original four:
 
-- Fire: a Campfire with flames and embers, lit by an orange point light.
+- Fire: a Campfire with flames and embers, lit by an orange point light. The Terrain Basin has one at its north
+  cave.
 - Smoke: a Chimney that puffs gray smoke upward.
 - Sparks: a Spark Fountain that throws bright sparks that fall back under gravity.
 - Debris: a one-shot burst. The Blast Pad object runs the Explosion starter script every 3 seconds and spawns
@@ -21,20 +23,20 @@ The other fourteen use the particle textures or plain soft sprites:
 
 | Effect | Look | Texture | Where it plays |
 |--------|------|---------|----------------|
-| Torch | flame with a glint of sparks | flame flipbook (4 x 4), spark | torch posts in Welcome, Lights and Players, Tower Collapse and Terrain Showcase |
-| Billowing Smoke | slow turning smoke | smoke flipbook (4 x 4) | Terrain Basin campfire, Particles |
-| Magic Twinkles | gold, cyan and pink sparkles | twinkle flipbook (2 x 2, 8 frames per second) | Lights and Players, Particles |
-| Stardust | a shell of sparkles around a large object | twinkle flipbook | around the Earth in Welcome, Particles |
-| Falling Leaves | autumn leaves drifting down | leaf | Terrain Showcase, Terrain Basin, Particles |
-| Snowfall | snow from a wide box overhead | snowflake | Terrain Showcase, Particles |
-| Bubbles | bubbles rising and wobbling | bubble | Falling Balls, Particles |
-| Blast | a one-shot ring, fireball and sparks | ring, glow, spark | the Explosion in Falling Balls, and the Shockwave Pad in Particles |
-| Fireflies | blinking green and yellow glows | glow | Welcome, Lights and Players, the Terrain Showcase tunnel, Particles |
-| Fountain | a water jet with spray | none | Welcome, Ramps, Particles |
+| Torch | flame with a glint of sparks | flame flipbook (4 x 4), spark | the two torches flanking the Terrain Showcase tunnel, Particles |
+| Billowing Smoke | slow turning smoke | smoke flipbook (4 x 4) | the Terrain Basin cave campfire, Particles |
+| Magic Twinkles | gold, cyan and pink sparkles | twinkle flipbook (2 x 2, 8 frames per second) | the two floating lights in Lights and Players, Particles |
+| Stardust | a shell of sparkles around a large object | twinkle flipbook | around the Earth in Welcome, over the floating island in Terrain Showcase (found by exploring), Particles |
+| Falling Leaves | autumn leaves drifting down | leaf | Particles |
+| Snowfall | snow from a wide box overhead | snowflake | Particles |
+| Bubbles | bubbles rising and wobbling | bubble | Particles |
+| Blast | a one-shot ring, fireball and sparks | ring, glow, spark | the Shockwave Pad in Particles |
+| Fireflies | blinking green and yellow glows | glow | inside the Terrain Showcase tunnel, Particles |
+| Fountain | a water jet with spray | none | Particles |
 | Rain | fast thin streaks from a wide box | none | Particles |
-| Confetti | five colors burst up and flutter down | none | Welcome, Falling Balls, Particles |
-| Portal Swirl | purple and cyan sparks in local space | none | the Portal Swirl object in Particles, which spins |
-| Dust Puffs | brown puffs | none | Ramps, Tower Collapse, Particles |
+| Confetti | five colors burst up and flutter down | none | Particles |
+| Portal Swirl | purple and cyan sparks in local space | none | the middle spinner ring in Welcome, which it turns with, and the Portal Swirl object in Particles |
+| Dust Puffs | brown puffs | none | Particles |
 
 They use both blend modes: everything is Alpha except the small glints in Torch, Magic Twinkles and Stardust.
 Additive only shows its color over darker backgrounds, and a scene here is a bright day, so the glints are saturated

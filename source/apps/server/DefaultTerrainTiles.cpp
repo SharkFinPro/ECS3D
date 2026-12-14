@@ -306,6 +306,23 @@ namespace basin
     return (groundAt((worldX - origin.x) / voxelSize, (worldZ - origin.z) / voxelSize) -
             static_cast<float>(groundHeight)) * voxelSize;
   }
+
+  std::optional<float> caveCampZ()
+  {
+    constexpr float trenchEdgeX = 16.0f;
+    constexpr float riserHeight = 8.0f;
+    constexpr float campSetback = 6.0f;
+
+    for (float z = caveCampScanStartZ; z <= caveCampScanEndZ; z += voxelSize)
+    {
+      if (worldGroundY(trenchEdgeX, z) > riserHeight || worldGroundY(-trenchEdgeX, z) > riserHeight)
+      {
+        return z - campSetback;
+      }
+    }
+
+    return std::nullopt;
+  }
 }
 
 void generateBasinTiles(const std::array<terrain::TerrainVolume*, basin::tileCount>& tiles)

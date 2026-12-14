@@ -2,6 +2,8 @@
 
 #include "DefaultProject.h"
 #include "DefaultProjectParts.h"
+#include "DefaultTerrain.h"
+#include "DefaultTerrainTiles.h"
 #include "DefaultWelcomeTestHelpers.h"
 #include "objects/Object.h"
 #include "objects/ObjectManager.h"
@@ -15,8 +17,11 @@
 #include <particles/ParticleEffect.h>
 #include <uuid.h>
 #include <algorithm>
+#include <cmath>
+#include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -63,17 +68,12 @@ namespace {
     }
   }
 
-  void collectExplosionEffects(const nlohmann::json& objects, std::vector<std::string>& effects)
+  void collectScriptEffects(const nlohmann::json& objects, std::vector<std::string>& effects)
   {
     for (const auto& object : objects)
     {
       for (const auto& script : object.at("scripts"))
       {
-        if (script.at("className") != "Explosion")
-        {
-          continue;
-        }
-
         for (const auto& field : script.at("fields"))
         {
           if (field.at("name") == "m_effect" && !field.at("value").get<std::string>().empty())
@@ -83,15 +83,15 @@ namespace {
         }
       }
 
-      collectExplosionEffects(object.at("children"), effects);
+      collectScriptEffects(object.at("children"), effects);
     }
   }
 
-  // The effect of every ParticleEmitter and every Explosion script in the objects and their children.
+  // The effect of every ParticleEmitter and every script with an m_effect field in the objects and their children.
   void collectEffectUses(const nlohmann::json& objects, std::vector<std::string>& effects)
   {
     collectEmitterEffects(objects, effects);
-    collectExplosionEffects(objects, effects);
+    collectScriptEffects(objects, effects);
   }
 
   std::map<std::string, std::string> effectUuidsByName(const nlohmann::json& project)
@@ -186,6 +186,136 @@ namespace {
     }
 
     throw std::runtime_error(object.at("name").get<std::string>() + " has no Transform");
+  }
+
+  std::set<std::string> effectNamesUsedBy(const nlohmann::json& project, const std::string& sceneName)
+  {
+    std::map<std::string, std::string> namesByUuid;
+    for (const auto& [name, uuid] : effectUuidsByName(project))
+    {
+      namesByUuid[uuid] = name;
+    }
+
+    std::vector<std::string> uses;
+    collectEffectUses(sceneNamed(project, sceneName).at("objects"), uses);
+
+    std::set<std::string> names;
+    for (const auto& use : uses)
+    {
+      const auto found = namesByUuid.find(use);
+      names.insert(found == namesByUuid.end() ? "unregistered " + use : found->second);
+    }
+
+    return names;
+  }
+
+  std::vector<std::string> sceneNames(const nlohmann::json& project)
+  {
+    std::vector<std::string> names;
+    for (const auto& scene : project.at("assets").at("scenes"))
+    {
+      names.push_back(scene.at("name").get<std::string>());
+    }
+
+    return names;
+  }
+
+  float distanceToNearestNamed(const nlohmann::json& objects, const glm::vec3& from, const std::string& name)
+  {
+    float nearest = 1.0e9f;
+    for (const auto& object : objects)
+    {
+      if (object.at("name") == name)
+      {
+        nearest = std::min(nearest, glm::distance(positionOf(object), from));
+      }
+    }
+
+    return nearest;
+  }
+
+  // The color of the point light that sits exactly at the position, or nothing when no light does.
+  std::optional<glm::vec3> pointLightColorAt(const nlohmann::json& objects, const glm::vec3& at)
+  {
+    for (const auto& object : objects)
+    {
+      for (const auto& component : object.at("components"))
+      {
+        if (component.at("type") == "LightRenderer" && component.at("lightType") == "point" &&
+            glm::distance(positionOf(object), at) <= 0.01f)
+        {
+          const auto& color = component.at("color");
+          return glm::vec3(color.at(0).get<float>(), color.at(1).get<float>(), color.at(2).get<float>());
+        }
+      }
+    }
+
+    return std::nullopt;
+  }
+
+  // One emitter outside the gallery and the check that it sits at what motivates it.
+  struct Motivation
+  {
+    std::string scene;
+    std::string emitter;
+    std::function<void(const nlohmann::json& objects, const glm::vec3& at)> check;
+  };
+
+  Motivation within(const std::string& scene, const std::string& emitter, const std::string& motivator,
+                    const float maxDistance)
+  {
+    return { scene, emitter, [motivator, maxDistance](const nlohmann::json& objects, const glm::vec3& at)
+    {
+      EXPECT_LE(distanceToNearestNamed(objects, at, motivator), maxDistance) << motivator;
+    } };
+  }
+
+  Motivation onPointLight(const std::string& scene, const std::string& emitter, const glm::vec3& expectedColor)
+  {
+    return { scene, emitter, [expectedColor](const nlohmann::json& objects, const glm::vec3& at)
+    {
+      const auto color = pointLightColorAt(objects, at);
+      ASSERT_TRUE(color.has_value());
+      EXPECT_EQ(*color, expectedColor);
+    } };
+  }
+
+  // Inside the carved tunnel: x within its radius, z between its mouths and y between the floor and the roof.
+  void expectInsideTheShowcaseTunnel(const nlohmann::json&, const glm::vec3& at)
+  {
+    const glm::vec3 origin = showcase::terrainOrigin();
+    const float radius = static_cast<float>(showcase::tunnelRadius) * showcase::voxelSize;
+    const float startZ = origin.z + static_cast<float>(showcase::tunnelStartZ) * showcase::voxelSize;
+    const float endZ = origin.z + static_cast<float>(showcase::tunnelEndZ) * showcase::voxelSize;
+    const float centerX = origin.x + static_cast<float>(showcase::tunnelX) * showcase::voxelSize;
+
+    EXPECT_LT(std::abs(at.x - centerX), radius / 2.0f);
+    EXPECT_GT(at.z, startZ);
+    EXPECT_LT(at.z, endZ);
+    EXPECT_GT(at.y, 0.0f);
+    EXPECT_LT(at.y, radius);
+  }
+
+  void expectAboveTheShowcaseIsland(const nlohmann::json&, const glm::vec3& at)
+  {
+    const glm::vec3 island = showcase::islandCenter();
+
+    EXPECT_NEAR(at.x, island.x, 5.0f);
+    EXPECT_NEAR(at.z, island.z, 5.0f);
+    EXPECT_GT(at.y - island.y, 21.0f);
+    EXPECT_LT(at.y - island.y, 35.0f);
+  }
+
+  // On the cave trench floor, between the arena and the chamber, and at the logs the fire burns on.
+  Motivation atTheCaveCamp(const std::string& emitter)
+  {
+    return { "Terrain Basin", emitter, [](const nlohmann::json& objects, const glm::vec3& at)
+    {
+      EXPECT_LE(distanceToNearestNamed(objects, at, "Cave Camp Log"), 3.0f);
+      EXPECT_LT(std::abs(at.x), 13.5f);
+      EXPECT_GT(at.z, basin::caveCampScanStartZ - 10.0f);
+      EXPECT_LT(at.z, basin::caveCampScanEndZ);
+    } };
   }
 }
 
@@ -345,7 +475,7 @@ TEST(DefaultParticles, TheParticlesSceneIsAGalleryOfEveryEffect)
   EXPECT_EQ(std::set<std::string>(effects.begin(), effects.end()), known);
 }
 
-TEST(DefaultParticles, EveryBuiltInSceneEmitsAtLeastTwoRegisteredEffects)
+TEST(DefaultParticles, EveryEffectReferenceInEveryScenePointsAtARegisteredEffect)
 {
   const auto project = buildDefaultProject();
   std::set<std::string> known;
@@ -357,30 +487,152 @@ TEST(DefaultParticles, EveryBuiltInSceneEmitsAtLeastTwoRegisteredEffects)
   const auto& scenes = project.at("assets").at("scenes");
   ASSERT_EQ(scenes.size(), 8u);
 
-  std::set<std::string> used;
+  size_t references = 0;
   for (const auto& scene : scenes)
   {
     SCOPED_TRACE(scene.at("name").get<std::string>());
-    std::vector<std::string> emitters;
-    collectEmitterEffects(scene.at("objects"), emitters);
-
-    EXPECT_GE(std::set<std::string>(emitters.begin(), emitters.end()).size(), 2u);
-    for (const auto& effect : emitters)
-    {
-      EXPECT_TRUE(known.contains(effect)) << effect;
-    }
-
     std::vector<std::string> uses;
     collectEffectUses(scene.at("objects"), uses);
-    used.insert(uses.begin(), uses.end());
+    references += uses.size();
+
+    for (const auto& use : uses)
+    {
+      EXPECT_TRUE(known.contains(use)) << use;
+    }
   }
 
-  // The Welcome scene is what a user sees first, so it carries several.
-  std::vector<std::string> welcome;
-  collectEmitterEffects(sceneNamed(project, "Welcome").at("objects"), welcome);
-  EXPECT_GE(welcome.size(), 5u);
+  EXPECT_GT(references, 20u);
+}
 
-  EXPECT_EQ(used, known);
+// The design record: each scene plays only the effects its own objects call for, and a comment names that object.
+TEST(DefaultParticles, EachSceneUsesOnlyItsMotivatedEffects)
+{
+  const std::map<std::string, std::set<std::string>> allowed = {
+    // Earth: the spinning planet is wrapped in stardust. Spinner Ring Y: the middle purple ring carries a portal swirl.
+    { "Welcome", { "Stardust", "Portal Swirl" } },
+    // The cyan and red point lights are bare floating orbs that glitter.
+    { "Lights and Players", { "Magic Twinkles" } },
+    // Nothing in these three scenes calls for an effect.
+    { "Ramps", {} },
+    { "Tower Collapse", {} },
+    { "Falling Balls", {} },
+    // The torches flank the tunnel mouth, fireflies hang in the tunnel and stardust glitters over the floating island.
+    { "Terrain Showcase", { "Torch", "Fireflies", "Stardust" } },
+    // The camp at the north cave's mouth burns on its logs and its smoke leaves the open trench.
+    { "Terrain Basin", { "Fire", "Billowing Smoke" } }
+  };
+
+  const auto project = buildDefaultProject();
+  for (const auto& [scene, effects] : allowed)
+  {
+    SCOPED_TRACE(scene);
+    EXPECT_EQ(effectNamesUsedBy(project, scene), effects);
+  }
+
+  for (const auto& scene : sceneNames(project))
+  {
+    EXPECT_TRUE(scene == "Particles" || allowed.contains(scene)) << scene;
+  }
+}
+
+TEST(DefaultParticles, GalleryOnlyEffectsStayInTheGallery)
+{
+  const std::set<std::string> galleryOnly = {
+    "Falling Leaves", "Snowfall", "Rain", "Bubbles", "Fountain", "Confetti", "Blast", "Smoke", "Debris", "Sparks",
+    "Dust Puffs"
+  };
+
+  const auto project = buildDefaultProject();
+
+  // Positive control: the gallery plays every one of them.
+  const auto gallery = effectNamesUsedBy(project, "Particles");
+  for (const auto& effect : galleryOnly)
+  {
+    EXPECT_TRUE(gallery.contains(effect)) << effect;
+  }
+
+  for (const auto& scene : sceneNames(project))
+  {
+    if (scene == "Particles")
+    {
+      continue;
+    }
+
+    SCOPED_TRACE(scene);
+    for (const auto& effect : effectNamesUsedBy(project, scene))
+    {
+      EXPECT_FALSE(galleryOnly.contains(effect)) << effect;
+    }
+  }
+}
+
+TEST(DefaultParticles, EveryNonGalleryEmitterSitsAtItsMotivation)
+{
+  const std::vector<Motivation> motivations = {
+    within("Welcome", "Earth Stardust", "Earth", 0.01f),
+    within("Welcome", "Ring Portal Swirl", "Spinner Ring Y", 0.01f),
+    onPointLight("Lights and Players", "Cyan Light Twinkles", { 0.0f, 1.0f, 1.0f }),
+    onPointLight("Lights and Players", "Red Light Twinkles", { 1.0f, 0.0f, 0.0f }),
+    within("Terrain Showcase", "Mouth Torch", "Mouth Torch Post", 2.5f),
+    within("Terrain Showcase", "Mouth Torch", "Mouth Torch Light", 3.0f),
+    { "Terrain Showcase", "Tunnel Fireflies", expectInsideTheShowcaseTunnel },
+    { "Terrain Showcase", "Island Stardust", expectAboveTheShowcaseIsland },
+    atTheCaveCamp("Cave Campfire"),
+    atTheCaveCamp("Cave Campfire Smoke"),
+    within("Terrain Basin", "Cave Campfire Smoke", "Cave Campfire", 2.0f),
+    within("Terrain Basin", "Cave Campfire", "Cave Campfire Light", 2.0f)
+  };
+
+  const auto project = buildDefaultProject();
+  std::set<std::pair<std::string, std::string>> covered;
+  for (const auto& motivation : motivations)
+  {
+    SCOPED_TRACE(motivation.scene + " / " + motivation.emitter);
+    const auto& objects = sceneNamed(project, motivation.scene).at("objects");
+
+    size_t found = 0;
+    for (const auto& object : objects)
+    {
+      if (object.at("name") == motivation.emitter && hasComponentOfType(object, "ParticleEmitter"))
+      {
+        ++found;
+        motivation.check(objects, positionOf(object));
+      }
+    }
+
+    EXPECT_GT(found, 0u);
+    covered.insert({ motivation.scene, motivation.emitter });
+  }
+
+  for (const auto& scene : sceneNames(project))
+  {
+    if (scene == "Particles")
+    {
+      continue;
+    }
+
+    for (const auto& object : sceneNamed(project, scene).at("objects"))
+    {
+      if (hasComponentOfType(object, "ParticleEmitter"))
+      {
+        EXPECT_TRUE(covered.contains({ scene, object.at("name").get<std::string>() }))
+          << scene << " has an emitter without a stated motivation: " << object.at("name");
+      }
+    }
+  }
+}
+
+TEST(DefaultParticles, TheCaveCampStandsOnTheTrenchFloorBeforeTheFirstRiser)
+{
+  const auto campZ = basin::caveCampZ();
+
+  ASSERT_TRUE(campZ.has_value());
+  EXPECT_GT(*campZ, basin::caveCampScanStartZ - 10.0f);
+  EXPECT_LT(*campZ, basin::caveCampScanEndZ);
+
+  // The trench floor is the arena floor, and the riser is the terrace the camp stands six units short of.
+  EXPECT_NEAR(basin::worldGroundY(basin::caveCampX, *campZ), 0.0f, 0.5f);
+  EXPECT_GT(std::max(basin::worldGroundY(16.0f, *campZ + 6.0f), basin::worldGroundY(-16.0f, *campZ + 6.0f)), 8.0f);
 }
 
 TEST(DefaultParticles, EmittersAddNoPhysicsToTheScenes)
@@ -407,7 +659,7 @@ TEST(DefaultParticles, EmittersAddNoPhysicsToTheScenes)
   }
 
   // Positive control: the walk reaches the emitters.
-  EXPECT_GT(emitterObjects, 30u);
+  EXPECT_GT(emitterObjects, 20u);
 }
 
 TEST(DefaultParticles, TheBlastPadFiresDebrisEveryThreeSeconds)

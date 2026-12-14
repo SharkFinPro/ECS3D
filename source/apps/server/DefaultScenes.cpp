@@ -18,30 +18,15 @@ using nlohmann::json;
 
 namespace defaultproject {
 
-namespace {
-
-void addTorch(json& objects, const glm::vec3& postCenter, const glm::vec3& postHalfExtents)
-{
-  objects.push_back(pedestal("Torch Post", postCenter, postHalfExtents, paletteOrangeTexture));
-  objects.push_back(emitterObject("Torch", postCenter + glm::vec3(0.0f, postHalfExtents.y + 0.1f, 0.0f),
-                                  torchEffect));
-}
-
-void addFountain(json& objects, const glm::vec3& basinCenter, const glm::vec3& basinHalfExtents)
-{
-  objects.push_back(pedestal("Fountain Basin", basinCenter, basinHalfExtents, paletteBlueTexture));
-  objects.push_back(emitterObject("Fountain", basinCenter + glm::vec3(0.0f, basinHalfExtents.y, 0.0f),
-                                  fountainEffect));
-}
-
-}
-
 json buildScene1()
 {
+  const glm::vec3 cyanLightPosition(-4, -6.5f, 3);
+  const glm::vec3 redLightPosition(4, -6.5f, 3);
+
   json objects = json::array({
     daySun(60.0f),
-    pointLight({ -4, -6.5f, 3 }, { 0.0f, 1.0f, 1.0f }, 8.0f, 4.0f, 20.0f),
-    pointLight({ 4, -6.5f, 3 }, { 1.0f, 0.0f, 0.0f }, 8.0f, 4.0f, 20.0f),
+    pointLight(cyanLightPosition, { 0.0f, 1.0f, 1.0f }, 8.0f, 4.0f, 20.0f),
+    pointLight(redLightPosition, { 1.0f, 0.0f, 0.0f }, 8.0f, 4.0f, 20.0f),
     spotLight({ 0, 8, 0 }, { 0, -1, 0 }, 28.0f, { 1.0f, 0.8f, 0.5f }, 30.0f, 15.0f, 25.0f),
     rigidBlock({ 0, -10, 0 }, { 10, 1, 10 }),
     block({ 5, 5, 0 }),
@@ -55,11 +40,9 @@ json buildScene1()
     player({ -5, 0, 5 }, 1, glm::normalize(glm::vec3(5, 0, -5)))
   });
 
-  // Torches on the far corners, where both players look, and sparkles between the two colored lights.
-  addTorch(objects, { -8, -8.5f, -7 }, { 0.4f, 0.5f, 0.4f });
-  addTorch(objects, { 8, -8.5f, -7 }, { 0.4f, 0.5f, 0.4f });
-  objects.push_back(emitterObject("Magic Twinkles", { 0, -7.0f, -1 }, magicTwinklesEffect));
-  objects.push_back(emitterObject("Fireflies", { 0, -7.3f, 3 }, firefliesEffect));
+  // Glitter on the two bare floating point lights so they read as wisps.
+  objects.push_back(emitterObject("Cyan Light Twinkles", cyanLightPosition, magicTwinklesEffect));
+  objects.push_back(emitterObject("Red Light Twinkles", redLightPosition, magicTwinklesEffect));
 
   return objects;
 }
@@ -77,11 +60,6 @@ json buildScene2()
     sphere({ 2, 0, 3 }),
     player({ 5, 0, 5 }, 0, glm::normalize(glm::vec3(-5, 0, -5)))
   });
-
-  // A fountain on the floor ahead of the player and dust where each ramp meets it.
-  addFountain(objects, { -4, -8.7f, -7 }, { 0.8f, 0.3f, 0.8f });
-  objects.push_back(emitterObject("Dust Puffs", { -8, -8.8f, -1 }, dustPuffsEffect));
-  objects.push_back(emitterObject("Dust Puffs", { 8, -8.8f, -1 }, dustPuffsEffect));
 
   return objects;
 }
@@ -141,12 +119,6 @@ json buildScene3()
     rigidBlock({ 0, -9, 0 }, { 100, 10, 100 })
   });
 
-  // The free camera starts at (0, 5, -50) looking +z, so the effects sit on its side of the tower.
-  addTorch(objects, { -12, 2.0f, -24 }, { 0.5f, 1.0f, 0.5f });
-  addTorch(objects, { 12, 2.0f, -24 }, { 0.5f, 1.0f, 0.5f });
-  objects.push_back(emitterObject("Dust Puffs", { -16, 1.2f, -18 }, dustPuffsEffect));
-  objects.push_back(emitterObject("Dust Puffs", { 16, 1.2f, -18 }, dustPuffsEffect));
-
   addTower(objects);
 
   return objects;
@@ -165,14 +137,6 @@ json buildFallingBalls()
     pointLight({ 10, -9.5f, 3 }, { 1.0f, 0.0f, 0.0f }, 12.0f, 6.0f, 30.0f),
     rigidBlock({ 0, -15, 0 }, { 100, 3, 100 })
   });
-
-  // The free camera starts far off at (0, 5, -50), so tall fountains flank the pile and the smaller effects sit in
-  // front of it. The pad stands between them, and its blast catches only the balls that rolled out toward it.
-  addFountain(objects, { -16, -11.7f, 0 }, { 0.8f, 0.3f, 0.8f });
-  addFountain(objects, { 16, -11.7f, 0 }, { 0.8f, 0.3f, 0.8f });
-  objects.push_back(emitterObject("Bubbles", { -10, -11.8f, -18 }, bubblesEffect));
-  objects.push_back(emitterObject("Confetti", { 10, -11.8f, -18 }, confettiEffect));
-  objects.push_back(explosionObject("Blast Pad", { 0, -11.9f, -14 }, 6.0f, blastEffect));
 
   std::random_device rd;
   std::mt19937 gen(rd());
@@ -329,15 +293,26 @@ void addStack(json& objects, std::mt19937& gen, const float centerX, const float
   addStackAt(objects, gen, centerX, centerZ, bottomY, columns, layers);
 }
 
+// A campfire on the cave trench floor (y = 0) in front of the first terrace riser, with the smoke leaving the open
+// trench and a ranged light that warms the walls.
 void addBasinEffects(json& objects)
 {
-  constexpr float campX = -6.0f;
-  constexpr float campZ = -48.0f;
-  const float campGround = basin::worldGroundY(campX, campZ);
-  objects.push_back(emitterObject("Campfire", { campX, campGround + 0.3f, campZ }, fireEffect));
-  objects.push_back(emitterObject("Campfire Smoke", { campX, campGround + 1.8f, campZ }, billowingSmokeEffect));
-  objects.push_back(emitterObject("Falling Leaves", { 7.0f, basin::worldGroundY(7.0f, -46.0f) + 11.0f, -46.0f },
-                                  fallingLeavesEffect));
+  const auto campZ = basin::caveCampZ();
+  if (!campZ)
+  {
+    throw std::runtime_error("The basin's north cave has no terrace riser to place the campfire before");
+  }
+
+  const float campX = basin::caveCampX;
+  const float z = *campZ;
+  objects.push_back(pedestal("Cave Camp Log", { campX, 0.2f, z }, { 1.4f, 0.2f, 0.3f }, paletteOrangeTexture));
+  objects.push_back(pedestal("Cave Camp Log", { campX, 0.6f, z }, { 0.3f, 0.2f, 1.4f }, paletteOrangeTexture));
+  objects.push_back(emitterObject("Cave Campfire", { campX, 1.0f, z }, fireEffect));
+  objects.push_back(emitterObject("Cave Campfire Smoke", { campX, 2.2f, z }, billowingSmokeEffect));
+
+  auto light = pointLight({ campX, 2.5f, z }, { 1.0f, 0.5f, 0.15f }, 6.0f, 3.0f, 20.0f);
+  light["name"] = "Cave Campfire Light";
+  objects.push_back(std::move(light));
 }
 
 void addTileStacks(json& objects, std::mt19937& gen)
@@ -383,8 +358,6 @@ json buildTerrainBasin()
   objects.push_back(daySun(LightRenderer::maxShadowDistance));
   objects.push_back(player({ 0.0f, 3.0f, -60.0f }, 0, glm::vec3(0.0f, 0.0f, -1.0f), 180.0f));
 
-  // A campfire with smoke and a drift of leaves on the arena floor ahead of the player. They are emitters only, so
-  // the bodies stay the whole physics load.
   addBasinEffects(objects);
 
   std::random_device rd;

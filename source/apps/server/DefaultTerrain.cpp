@@ -304,31 +304,47 @@ glm::vec3 onShowcaseGround(const float worldX, const float worldZ, const float a
   return { worldX, origin.y + height * showcase::voxelSize + above, worldZ };
 }
 
+// A torch on the heightmap beside the tunnel mouth: a post, a flame on top and a warm ranged light above it.
+json torchStand(const float worldX, const float worldZ)
+{
+  const glm::vec3 postHalf(0.3f, 1.0f, 0.3f);
+  const glm::vec3 postCenter = onShowcaseGround(worldX, worldZ, postHalf.y - 0.1f);
+  const glm::vec3 postTop = postCenter + glm::vec3(0.0f, postHalf.y, 0.0f);
+
+  auto light = pointLight(postTop + glm::vec3(0.0f, 2.2f, 0.0f), { 1.0f, 0.55f, 0.2f }, 6.0f, 3.0f, 22.0f);
+  light["name"] = "Mouth Torch Light";
+
+  return json::array({
+    pedestal("Mouth Torch Post", postCenter, postHalf, paletteOrangeTexture),
+    emitterObject("Mouth Torch", postTop + glm::vec3(0.0f, 0.1f, 0.0f), torchEffect),
+    light
+  });
+}
+
 }
 
 json buildTerrainShowcase()
 {
-  const glm::vec3 postHalf(0.4f, 0.6f, 0.4f);
-
-  const glm::vec3 leftPost = onShowcaseGround(-9.0f, -84.0f, postHalf.y - 0.1f);
-  const glm::vec3 rightPost = onShowcaseGround(9.0f, -84.0f, postHalf.y - 0.1f);
-
-  // Everything stands on the approach the player faces, with the fireflies at the tunnel mouth beyond it.
-  return json::array({
+  json objects = json::array({
     makeObject("Terrain", json::array({
       transform(showcase::terrainOrigin()),
       terrainCollider(showcaseTerrain)
     })),
     player(showcase::playerSpawn(), 0, glm::vec3(0.0f, 0.0f, -1.0f), 180.0f),
     daySun(LightRenderer::maxShadowDistance),
-    pedestal("Torch Post", leftPost, postHalf, paletteOrangeTexture),
-    emitterObject("Torch", leftPost + glm::vec3(0.0f, postHalf.y + 0.05f, 0.0f), torchEffect),
-    pedestal("Torch Post", rightPost, postHalf, paletteOrangeTexture),
-    emitterObject("Torch", rightPost + glm::vec3(0.0f, postHalf.y + 0.05f, 0.0f), torchEffect),
-    emitterObject("Falling Leaves", onShowcaseGround(-10.0f, -88.0f, 11.0f), fallingLeavesEffect),
-    emitterObject("Snowfall", onShowcaseGround(10.0f, -90.0f, 8.0f), snowfallEffect),
-    emitterObject("Tunnel Fireflies", onShowcaseGround(0.0f, -80.0f, 2.5f), firefliesEffect)
+    emitterObject("Tunnel Fireflies", glm::vec3(0.0f, 5.0f, -38.0f), firefliesEffect),
+    emitterObject("Island Stardust", showcase::islandCenter() + glm::vec3(0.0f, 28.0f, 0.0f), stardustEffect)
   });
+
+  for (const float x : { -14.0f, 14.0f })
+  {
+    for (const auto& part : torchStand(x, -62.0f))
+    {
+      objects.push_back(part);
+    }
+  }
+
+  return objects;
 }
 
 }
