@@ -411,4 +411,107 @@ public unsafe class StarterContactEffectTests : IDisposable
 
     Assert.Empty(CallsTo("World.destroyObject"));
   }
+
+  [Fact]
+  public void ARecordUntouchedForMoreThanFiveSecondsIsForgotten()
+  {
+    var floor = NewFloor();
+    SetField(floor, "m_landingAfter", 1000f);
+    Body("ball", new Vector3(0f, 1f, 0f));
+
+    floor.onCollisionEnter("ball");
+    floor.onCollisionExit("ball");
+    floor.onCollisionEnter("ball");
+    Assert.Equal(1, Spawns());
+
+    for (var i = 0; i < 14; i++)
+    {
+      Step(floor, 0.5f);
+    }
+
+    floor.onCollisionEnter("ball");
+    Assert.Equal(2, Spawns());
+  }
+
+  [Fact]
+  public void ARecordKeptAliveByStaysSurvivesThePruning()
+  {
+    var floor = NewFloor();
+    SetField(floor, "m_landingAfter", 1000f);
+    Body("ball", new Vector3(0f, 1f, 0f));
+
+    floor.onCollisionEnter("ball");
+    StayTicks(floor, "ball", 20, 0.5f);
+    floor.onCollisionEnter("ball");
+
+    Assert.Equal(1, Spawns());
+  }
+
+  [Fact]
+  public void AStayBeforeAnyEnterStartsATrailWithoutALanding()
+  {
+    var floor = NewFloor();
+    SetField(floor, "m_trailSpacing", 1f);
+    Body("ball", new Vector3(0f, 1f, 0f));
+    Speed(4f);
+
+    StayTicks(floor, "ball", 1, 0.125f);
+    Assert.Equal(0, Spawns());
+
+    StayTicks(floor, "ball", 1, 0.125f);
+    Assert.Equal(1, Spawns());
+  }
+
+  [Fact]
+  public void TrailDistanceAccumulatesWithTheDtOfTheLastFixedUpdate()
+  {
+    var floor = NewFloor();
+    SetField(floor, "m_trailSpacing", 1f);
+    Body("ball", new Vector3(0f, 1f, 0f));
+    Speed(4f);
+
+    StayTicks(floor, "ball", 1, 0.0625f);
+    Assert.Equal(0, Spawns());
+
+    StayTicks(floor, "ball", 1, 0.5f);
+    Assert.Equal(1, Spawns());
+  }
+
+  [Fact]
+  public void TheBodyOfARecordIsResolvedOnceNotOnEveryStay()
+  {
+    var floor = NewFloor();
+    Body("player", new Vector3(0f, 1f, 0f));
+    Body("ball", new Vector3(5f, 1f, 0f));
+    FakeNatives.Set("PlayerController.has:player", true);
+
+    StayTicks(floor, "player", 8, 0.125f);
+    StayTicks(floor, "ball", 8, 0.125f);
+
+    Assert.Equal(new[] { "PlayerController.has(player)", "PlayerController.has(ball)" },
+      CallsTo("PlayerController.has"));
+    Assert.Equal(new[] { "RigidBody.has(player)", "RigidBody.has(ball)" }, CallsTo("RigidBody.has"));
+  }
+
+  [Fact]
+  public void ABadEffectWarnsAgainAfterAGoodSpawn()
+  {
+    var floor = NewFloor();
+    for (var i = 0; i < 3; i++)
+    {
+      Body($"b{i}", new Vector3(i, 1f, 0f));
+    }
+
+    FakeNatives.SetString("World.spawnEffect", null);
+    floor.onCollisionEnter("b0");
+    Assert.Single(Warnings());
+
+    FakeNatives.SetString("World.spawnEffect", "puff");
+    floor.onCollisionEnter("b1");
+    Assert.Single(Warnings());
+
+    FakeNatives.SetString("World.spawnEffect", null);
+    floor.onCollisionEnter("b2");
+    Assert.Equal(2, Warnings().Count);
+  }
 }

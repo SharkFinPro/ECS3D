@@ -28,7 +28,6 @@ constexpr float sphereMass = 4.18879f;
 // A unit sphere (the two hemispheres) plus a radius-one cylinder two units tall.
 constexpr float capsuleMass = 4.0f / 3.0f * std::numbers::pi_v<float> + 2.0f * std::numbers::pi_v<float>;
 
-constexpr float propFriction = 0.5f;
 // PlayerScript steers the player's velocity itself; friction with the ground would only fight it.
 constexpr float playerFriction = 0.0f;
 

@@ -53,6 +53,10 @@ inline const std::string particleSmoke4x4Texture = "d8cbe940-faf3-483c-b9fb-3a96
 inline const std::string particleFlame4x4Texture = "0574f7f8-4f79-41e9-acdc-aecb86888e3b";
 inline const std::string particleTwinkle2x2Texture = "2dbcf426-5c24-49dd-8ee3-a5e5eaffa156";
 
+// Friction of the default project's props (blocks, spheres, capsules, library shapes); a body slides on a slope whose
+// tangent exceeds it.
+inline constexpr float propFriction = 0.5f;
+
 // Stable prefab UUIDs, so a script can spawn one by a uuid it can hardcode (World.spawnPrefab).
 inline const std::string blockPrefab = "0a1e5c2d-7b3f-4a91-8c60-1d4e2f6a8b03";
 inline const std::string rigidBlockPrefab = "3f8c1a47-92d5-4e08-b1a6-5c7e09f4d2b1";

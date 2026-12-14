@@ -234,18 +234,19 @@ object other than the host, or nothing within 20 units, the body's own position 
 
 Effect names the particle effect to play; leave it empty to do nothing. A Trail Spacing of 0 or less turns trails
 off, and landings still play. A body slower than Min Trail Speed leaves no trail, and the distance it creeps does not
-add up. A player raises no effect at all, landing or trail, because a first-person camera sits inside its own landing puff. Max Per
-Second caps the effects this script raises over all bodies, so a pile of hundreds of bodies cannot flood the server
-with spawns; the cap is per script, so each of the three hosts in Ramps has its own. A rate below 1 works too (0.5
-allows one effect every two seconds), and 0 or less turns the script off. A trail that finds the cap empty waits and
+add up. A player raises no effect at all, landing or trail, because a first-person camera sits inside its own
+landing puff. Max Per Second caps the effects this script raises over all bodies, so a pile of hundreds of bodies
+cannot flood the server with spawns; the cap is per script, so each of the three hosts in Ramps has its own. A
+rate below 1 works too (0.5 allows one effect every two seconds), and 0 or less turns the script off. A trail that
+finds the cap empty waits and
 plays as soon as it refills. Destroy After destroys a spawned effect after that many seconds if it still exists, so
 a looping effect cannot pile up; 0 never destroys, and a one-shot effect has finished by then. A uuid that is not a
 particle effect makes the script log one warning. A hot reload during play drops the script's pending timers, so
 looping effects spawned just before it stay until the scene stops.
 
 Events: none. Showcase use: the built-in project's Ramps, Tower Collapse, Falling Balls and Terrain Basin scenes (the
-Kicked Dust effect where bodies land and slide) and the Particles scene's Dust Slide, where a spawner drops blocks down
-a ramp.
+Kicked Dust effect where bodies land and slide) and the Particles scene's Dust Slide, where a spawner drops blocks
+down a ramp, and its Ground, where bodies thrown by the blast pads kick up dust.
 
 ### Collectible
 

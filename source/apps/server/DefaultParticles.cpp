@@ -171,8 +171,8 @@ void addBackRow(json& objects)
 }
 
 // A ramp at the back left, tilted 35 degrees about z so its high end is the -x end and its low end rests on the ground.
-// It is steeper than the 26.6 degrees at which a body with the prop friction of 0.5 starts to slide. A spawner above the
-// high end drops a block every few seconds that slides across the view, leaving a trail of Kicked Dust on the slope.
+// It is steeper than the slope at which a body with the prop friction starts to slide. A spawner above the high end
+// drops a block every few seconds that slides across the view, leaving a trail of Kicked Dust on the slope.
 void addDustSlide(json& objects)
 {
   constexpr float tiltDegrees = 35.0f;
@@ -188,7 +188,7 @@ void addDustSlide(json& objects)
                                                  { 0.0f, 0.0f, -tiltDegrees }),
                                       "Dust Slide", kickedDustEffect));
 
-  const float surfaceY = centerY + spawnerAlongSlope * std::tan(tilt) + halfThickness / std::cos(tilt);
+  const float surfaceY = centerY + spawnerAlongSlope * std::sin(tilt) + halfThickness / std::cos(tilt);
   auto spawner = makeObject("Dust Slide Spawner",
                             json::array({ transform({ centerX - spawnerAlongSlope * std::cos(tilt), surfaceY + 2.0f,
                                                       centerZ }) }),
@@ -197,6 +197,7 @@ void addDustSlide(json& objects)
 }
 
 }
+
 // The ground is a 60 x 60 slab with its top at y = 0. The campfire, chimney, spark fountain and blast pad stand in a
 // row at z = 0. A row of small effects stands nearer the camera and the area effects stand behind, so one view holds
 // every effect.

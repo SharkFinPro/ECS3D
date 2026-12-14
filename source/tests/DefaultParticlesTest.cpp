@@ -12,6 +12,7 @@
 #include "scenes/SceneManager.h"
 
 #include <glm/geometric.hpp>
+#include <glm/trigonometric.hpp>
 #include <glm/vec3.hpp>
 #include <nlohmann/json.hpp>
 #include <particles/ParticleEffect.h>
@@ -659,6 +660,48 @@ TEST(DefaultParticles, TheContactEffectHostsAreStaticSurfacesWhereBodiesLandAndS
   EXPECT_EQ(found.size(), hosts.size());
 }
 
+TEST(DefaultParticles, TheRampsKeepOnePlayerOneSphereAndOneBlock)
+{
+  const auto project = buildDefaultProject();
+  const auto& objects = sceneNamed(project, "Ramps").at("objects");
+
+  std::vector<std::string> bodies;
+  std::vector<std::string> statics;
+  for (const auto& object : objects)
+  {
+    if (!hasComponentOfType(object, "Collider"))
+    {
+      continue;
+    }
+
+    const bool body = hasComponentOfType(object, "RigidBody");
+    const bool isPlayer = hasComponentOfType(object, "PlayerController");
+    std::string subType;
+    for (const auto& component : object.at("components"))
+    {
+      if (component.at("type") == "Collider")
+      {
+        subType = component.at("subType").get<std::string>();
+      }
+    }
+
+    if (!body)
+    {
+      statics.push_back(object.at("name").get<std::string>());
+      continue;
+    }
+
+    const glm::vec3 at = positionOf(object);
+    const std::string kind = isPlayer ? "player" : subType == "Sphere" ? "sphere" : subType == "Box" ? "block" : "?";
+    bodies.push_back(kind + " " + std::to_string(static_cast<int>(at.x)) + " " +
+                     std::to_string(static_cast<int>(at.y)) + " " + std::to_string(static_cast<int>(at.z)));
+  }
+
+  std::sort(bodies.begin(), bodies.end());
+  std::sort(statics.begin(), statics.end());
+  EXPECT_EQ(bodies, (std::vector<std::string>{ "block -22 10 -3", "player 5 0 5", "sphere 2 0 3" }));
+  EXPECT_EQ(statics, (std::vector<std::string>{ "Floor", "Left Ramp", "Right Ramp" }));
+}
 TEST(DefaultParticles, TheDustSlideSpawnerDropsBlocksOntoTheHighEndOfTheSlide)
 {
   const auto project = buildDefaultProject();
@@ -680,13 +723,15 @@ TEST(DefaultParticles, TheDustSlideSpawnerDropsBlocksOntoTheHighEndOfTheSlide)
   const float tiltDegrees = -transformVec3(slide, "rotation").z;
   const float tilt = glm::radians(tiltDegrees);
 
-  // A block slides only on a slope steeper than atan(friction); the blocks have the default prop friction of 0.5, which
-  // is private to the project builder, so its angle of about 26.6 degrees is written here.
-  EXPECT_GT(tiltDegrees, 27.0f);
+  // A block slides only on a slope whose tangent exceeds its friction.
+  EXPECT_GT(std::tan(tilt), defaultproject::propFriction);
   EXPECT_LT(spawnerAt.x, slideAt.x);
   EXPECT_GT(spawnerAt.x, slideAt.x - halfExtents.x);
   EXPECT_NEAR(spawnerAt.z, slideAt.z, halfExtents.z);
-  EXPECT_GT(spawnerAt.y, slideAt.y + 2.0f);
+  const float surfaceAtSpawner =
+    slideAt.y + (slideAt.x - spawnerAt.x) * std::tan(tilt) + halfExtents.y / std::cos(tilt);
+  EXPECT_GT(spawnerAt.y - surfaceAtSpawner, 1.5f);
+  EXPECT_LT(spawnerAt.y - surfaceAtSpawner, 3.0f);
 
   const float lowEndY = slideAt.y - halfExtents.x * std::sin(tilt) - halfExtents.y * std::cos(tilt);
   const float highEndY = slideAt.y + halfExtents.x * std::sin(tilt) - halfExtents.y * std::cos(tilt);

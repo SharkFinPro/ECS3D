@@ -38,6 +38,7 @@ public class ContactEffect : ScriptBase
     {
         public double lastTouch;
         public float distance;
+        public RigidBody? body;
     }
 
     private const double ForgetAfter = 5.0;
@@ -68,39 +69,41 @@ public class ContactEffect : ScriptBase
 
     public override void onCollisionEnter(string otherUuid)
     {
-        if (!accepts(otherUuid, out _))
+        if (!active())
         {
             return;
         }
 
-        bool landing = !m_contacts.TryGetValue(otherUuid, out Contact? contact) ||
-                       m_time - contact.lastTouch >= m_landingAfter;
-        if (landing)
+        bool known = m_contacts.TryGetValue(otherUuid, out Contact? contact);
+        contact ??= addContact(otherUuid);
+
+        bool landing = !known || m_time - contact.lastTouch >= m_landingAfter;
+        if (landing && contact.body != null)
         {
             spawnAt(otherUuid);
         }
 
-        m_contacts[otherUuid] = new Contact { lastTouch = m_time };
+        contact.lastTouch = m_time;
+        contact.distance = 0.0f;
     }
 
     public override void onCollisionStay(string otherUuid)
     {
-        if (!accepts(otherUuid, out RigidBody body))
+        if (!active())
         {
             return;
         }
 
         if (!m_contacts.TryGetValue(otherUuid, out Contact? contact))
         {
-            contact = new Contact();
-            m_contacts[otherUuid] = contact;
+            contact = addContact(otherUuid);
         }
 
         contact.lastTouch = m_time;
 
-        if (m_trailSpacing > 0.0f)
+        if (contact.body != null && m_trailSpacing > 0.0f)
         {
-            extendTrail(otherUuid, contact, body.getVelocity().Length());
+            extendTrail(otherUuid, contact, contact.body.getVelocity().Length());
         }
     }
 
@@ -112,14 +115,21 @@ public class ContactEffect : ScriptBase
         }
     }
 
-    private bool accepts(string otherUuid, out RigidBody body)
-    {
-        body = null!;
-        // A player is skipped: a first-person camera sits inside its own landing puff.
-        return m_effect.Length > 0 && m_maxPerSecond > 0.0f && World.tryGetRigidBody(otherUuid, out body) &&
-               !World.tryGetPlayerController(otherUuid, out _);
-    }
+    private bool active() => m_effect.Length > 0 && m_maxPerSecond > 0.0f;
 
+    // The body is resolved once per record; an object without a RigidBody, or a player, keeps a record with no body so
+    // it is not queried every tick. A player is skipped because a first-person camera sits inside its own landing puff.
+    private Contact addContact(string otherUuid)
+    {
+        RigidBody? body = World.tryGetRigidBody(otherUuid, out RigidBody found) &&
+                          !World.tryGetPlayerController(otherUuid, out _)
+            ? found
+            : null;
+
+        var contact = new Contact { body = body };
+        m_contacts[otherUuid] = contact;
+        return contact;
+    }
     private void extendTrail(string otherUuid, Contact contact, float speed)
     {
         if (speed < m_minTrailSpeed)
@@ -149,7 +159,7 @@ public class ContactEffect : ScriptBase
         m_tokens -= 1.0f;
 
         Vector3 position = other.getPosition();
-        Vector3 point = World.raycast(position, -Vector3.UnitY, 20.0f, out RaycastHit hit, 0xFFFFFFFFu, otherUuid) &&
+        Vector3 point = World.raycast(position, -Vector3.UnitY, 20.0f, out RaycastHit hit, ignoreUuid: otherUuid) &&
                         hit.objectUuid == EntityId
             ? hit.point
             : position;
@@ -159,9 +169,13 @@ public class ContactEffect : ScriptBase
         {
             warnBadEffect();
         }
-        else if (m_destroyAfter > 0.0f)
+        else
         {
-            after(m_destroyAfter, () => World.destroy(id));
+            m_warnedBadEffect = false;
+            if (m_destroyAfter > 0.0f)
+            {
+                after(m_destroyAfter, () => World.destroy(id));
+            }
         }
 
         return true;
