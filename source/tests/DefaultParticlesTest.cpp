@@ -14,9 +14,11 @@
 #include <nlohmann/json.hpp>
 #include <particles/ParticleEffect.h>
 #include <uuid.h>
+#include <algorithm>
 #include <map>
 #include <memory>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -58,6 +60,53 @@ namespace {
 
       collectEmitterEffects(object.at("children"), effects);
     }
+  }
+
+  const nlohmann::json& sceneObjectNamed(const nlohmann::json& objects, const std::string& name)
+  {
+    for (const auto& object : objects)
+    {
+      if (object.at("name") == name)
+      {
+        return object;
+      }
+    }
+
+    throw std::runtime_error("no object named " + name);
+  }
+
+  const nlohmann::json& scriptField(const nlohmann::json& script, const std::string& name)
+  {
+    for (const auto& field : script.at("fields"))
+    {
+      if (field.at("name") == name)
+      {
+        return field;
+      }
+    }
+
+    throw std::runtime_error("no script field named " + name);
+  }
+
+  bool hasComponentOfType(const nlohmann::json& object, const std::string& type)
+  {
+    const auto& components = object.at("components");
+    return std::any_of(components.begin(), components.end(),
+                       [&type](const nlohmann::json& component) { return component.at("type") == type; });
+  }
+
+  glm::vec3 positionOf(const nlohmann::json& object)
+  {
+    for (const auto& component : object.at("components"))
+    {
+      if (component.at("type") == "Transform")
+      {
+        const auto& at = component.at("position");
+        return { at.at(0).get<float>(), at.at(1).get<float>(), at.at(2).get<float>() };
+      }
+    }
+
+    throw std::runtime_error(object.at("name").get<std::string>() + " has no Transform");
   }
 }
 
@@ -113,7 +162,7 @@ TEST(DefaultParticles, TheLoopingEffectsLoopAndDebrisFinishesInAFewSeconds)
   EXPECT_LT(*debris, 5.0f);
 }
 
-TEST(DefaultParticles, TheParticlesSceneEmitsTheLoopingSamplesAndBlastsDebris)
+TEST(DefaultParticles, TheParticlesSceneEmitsTheLoopingSamples)
 {
   const auto project = buildDefaultProject();
   const std::set<std::string> known = {
@@ -132,62 +181,48 @@ TEST(DefaultParticles, TheParticlesSceneEmitsTheLoopingSamplesAndBlastsDebris)
   EXPECT_EQ(std::set<std::string>(effects.begin(), effects.end()),
             (std::set<std::string>{ defaultproject::fireEffect, defaultproject::smokeEffect,
                                     defaultproject::sparksEffect }));
+}
 
-  size_t blasts = 0;
+TEST(DefaultParticles, TheBlastPadFiresDebrisEveryThreeSeconds)
+{
+  const auto project = buildDefaultProject();
+  const auto& pad = sceneObjectNamed(sceneNamed(project, "Particles").at("objects"), "Blast Pad");
+
+  ASSERT_EQ(pad.at("scripts").size(), 1u);
+  const auto& script = pad.at("scripts").at(0);
+  EXPECT_EQ(script.at("className"), "Explosion");
+
+  const auto& fireEvery = scriptField(script, "m_fireEvery");
+  EXPECT_FLOAT_EQ(fireEvery.at("value").get<float>(), 3.0f);
+
+  const auto& effect = scriptField(script, "m_effect");
+  EXPECT_EQ(effect.at("type"), "string");
+  EXPECT_EQ(effect.at("value"), defaultproject::debrisEffect);
+}
+
+TEST(DefaultParticles, FourBodiesRestOnTheBlastPad)
+{
+  const auto project = buildDefaultProject();
+  const auto& objects = sceneNamed(project, "Particles").at("objects");
+  const glm::vec3 padCenter = positionOf(sceneObjectNamed(objects, "Blast Pad"));
+
   size_t bodiesAroundThePad = 0;
-  glm::vec3 padCenter(0.0f);
-  for (const auto& object : sceneNamed(project, "Particles").at("objects"))
+  size_t bodiesInTheScene = 0;
+  for (const auto& object : objects)
   {
-    if (object.at("name") != "Blast Pad")
+    if (!hasComponentOfType(object, "RigidBody"))
     {
       continue;
     }
 
-    const auto& position = object.at("components").at(0).at("position");
-    padCenter = { position.at(0).get<float>(), position.at(1).get<float>(), position.at(2).get<float>() };
-
-    for (const auto& script : object.at("scripts"))
-    {
-      EXPECT_EQ(script.at("className"), "Explosion");
-      for (const auto& field : script.at("fields"))
-      {
-        if (field.at("name") == "m_fireEvery")
-        {
-          EXPECT_FLOAT_EQ(field.at("value").get<float>(), 3.0f);
-        }
-
-        if (field.at("name") == "m_effect")
-        {
-          EXPECT_EQ(field.at("type"), "string");
-          EXPECT_EQ(field.at("value"), defaultproject::debrisEffect);
-          ++blasts;
-        }
-      }
-    }
-  }
-
-  EXPECT_EQ(blasts, 1u);
-
-  for (const auto& object : sceneNamed(project, "Particles").at("objects"))
-  {
-    bool dynamic = false;
-    glm::vec3 position(0.0f);
-    for (const auto& component : object.at("components"))
-    {
-      dynamic = dynamic || component.at("type") == "RigidBody";
-      if (component.at("type") == "Transform")
-      {
-        const auto& at = component.at("position");
-        position = { at.at(0).get<float>(), at.at(1).get<float>(), at.at(2).get<float>() };
-      }
-    }
-
-    if (dynamic && glm::distance(position, padCenter) < 4.0f)
+    ++bodiesInTheScene;
+    if (glm::distance(positionOf(object), padCenter) < 4.0f)
     {
       ++bodiesAroundThePad;
     }
   }
 
+  EXPECT_GT(bodiesInTheScene, 4u);
   EXPECT_EQ(bodiesAroundThePad, 4u);
 }
 
