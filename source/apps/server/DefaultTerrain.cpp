@@ -292,16 +292,59 @@ void installDefaultTerrains(terrain::TerrainStore& store)
 
 namespace defaultproject {
 
+namespace {
+
+// The base ground's world height where the heightmap pass puts it, which the carved and added features do not move
+// on the flat approach to the tunnel.
+glm::vec3 onShowcaseGround(const float worldX, const float worldZ, const float above)
+{
+  const glm::vec3 origin = showcase::terrainOrigin();
+  const float height = groundAt((worldX - origin.x) / showcase::voxelSize, (worldZ - origin.z) / showcase::voxelSize);
+
+  return { worldX, origin.y + height * showcase::voxelSize + above, worldZ };
+}
+
+// A torch on the heightmap beside the tunnel mouth: a post, a flame on top and a warm ranged light above it.
+json torchStand(const float worldX, const float worldZ)
+{
+  const glm::vec3 postHalf(0.3f, 1.0f, 0.3f);
+  const glm::vec3 postCenter = onShowcaseGround(worldX, worldZ, postHalf.y - 0.1f);
+  const glm::vec3 postTop = postCenter + glm::vec3(0.0f, postHalf.y, 0.0f);
+
+  auto light = pointLight(postTop + glm::vec3(0.0f, 2.2f, 0.0f), { 1.0f, 0.55f, 0.2f }, 6.0f, 3.0f, 22.0f);
+  light["name"] = "Mouth Torch Light";
+
+  return json::array({
+    pedestal("Mouth Torch Post", postCenter, postHalf, paletteOrangeTexture),
+    emitterObject("Mouth Torch", postTop + glm::vec3(0.0f, 0.1f, 0.0f), torchEffect),
+    light
+  });
+}
+
+}
+
 json buildTerrainShowcase()
 {
-  return json::array({
+  json objects = json::array({
     makeObject("Terrain", json::array({
       transform(showcase::terrainOrigin()),
       terrainCollider(showcaseTerrain)
     })),
     player(showcase::playerSpawn(), 0, glm::vec3(0.0f, 0.0f, -1.0f), 180.0f),
-    daySun(LightRenderer::maxShadowDistance)
+    daySun(LightRenderer::maxShadowDistance),
+    emitterObject("Tunnel Fireflies", glm::vec3(0.0f, 5.0f, -38.0f), firefliesEffect),
+    emitterObject("Island Stardust", showcase::islandCenter() + glm::vec3(0.0f, 28.0f, 0.0f), stardustEffect)
   });
+
+  for (const float x : { -14.0f, 14.0f })
+  {
+    for (const auto& part : torchStand(x, -62.0f))
+    {
+      objects.push_back(part);
+    }
+  }
+
+  return objects;
 }
 
 }

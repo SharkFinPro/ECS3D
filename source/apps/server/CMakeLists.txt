@@ -10,6 +10,8 @@ add_executable(${PROJECT_NAME}
   ServerApp.h
   DefaultProject.cpp
   DefaultProject.h
+  DefaultParticleEffects.cpp
+  DefaultParticleLayers.cpp
   DefaultParticles.cpp
   DefaultProjectParts.h
   DefaultScenes.cpp

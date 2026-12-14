@@ -54,6 +54,13 @@ namespace showcase
     return { -half, -static_cast<float>(groundHeight) * voxelSize, -half };
   }
 
+  // The island's center in world units; its grassy top is about 21 units above it.
+  [[nodiscard]] inline glm::vec3 islandCenter()
+  {
+    return terrainOrigin() + glm::vec3(static_cast<float>(islandX), static_cast<float>(islandY),
+                                       static_cast<float>(islandZ)) * voxelSize;
+  }
+
   // Where the scene's player stands, on the flat ground south of the tunnel and facing it.
   [[nodiscard]] inline glm::vec3 playerSpawn()
   {

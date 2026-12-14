@@ -1,158 +1,15 @@
 #include "DefaultProjectParts.h"
-#include <particles/ParticleEffect.h>
 #include <nlohmann/json.hpp>
+#include <glm/geometric.hpp>
 #include <glm/vec3.hpp>
-#include <glm/vec4.hpp>
 #include <string>
 #include <utility>
-#include <vector>
 
 using nlohmann::json;
 
 namespace defaultproject {
 
 namespace {
-
-ParticleColorKey colorKey(const float t, const float r, const float g, const float b, const float a)
-{
-  return { t, glm::vec4(r, g, b, a) };
-}
-
-json effectAsset(const std::string& name, const std::string& uuid, std::vector<ParticleLayer> layers)
-{
-  ParticleEffect effect;
-  effect.layers = std::move(layers);
-
-  return { { "name", name }, { "uuid", uuid }, { "body", effect.serialize() } };
-}
-
-ParticleLayer flames()
-{
-  ParticleLayer layer;
-  layer.name = "Flames";
-  layer.maxParticles = 400;
-  layer.duration = 1.0f;
-  layer.rate = 30.0f;
-  layer.shape = ParticleShape::cone;
-  layer.radius = 0.3f;
-  layer.angle = 12.0f;
-  layer.lifetime = { 0.6f, 1.0f };
-  layer.speed = { 1.0f, 2.0f };
-  layer.size = { 0.6f, 0.9f };
-  layer.sizeOverLife = { { 0.0f, 1.0f }, { 0.6f, 0.8f }, { 1.0f, 0.1f } };
-  layer.colorOverLife = {
-    colorKey(0.0f, 1.0f, 0.55f, 0.15f, 0.45f),
-    colorKey(0.4f, 1.0f, 0.3f, 0.05f, 0.35f),
-    colorKey(1.0f, 0.6f, 0.05f, 0.0f, 0.0f)
-  };
-  layer.gravity = -0.05f;
-  layer.noiseStrength = 0.4f;
-  layer.noiseFrequency = 2.0f;
-  return layer;
-}
-
-ParticleLayer embers()
-{
-  ParticleLayer layer;
-  layer.name = "Embers";
-  layer.maxParticles = 60;
-  layer.duration = 1.0f;
-  layer.rate = 6.0f;
-  layer.shape = ParticleShape::cone;
-  layer.radius = 0.2f;
-  layer.angle = 25.0f;
-  layer.lifetime = { 1.0f, 1.6f };
-  layer.speed = { 0.8f, 1.5f };
-  layer.size = { 0.08f, 0.15f };
-  layer.colorOverLife = {
-    colorKey(0.0f, 1.0f, 0.6f, 0.2f, 1.0f),
-    colorKey(0.6f, 1.0f, 0.3f, 0.05f, 0.8f),
-    colorKey(1.0f, 0.6f, 0.1f, 0.0f, 0.0f)
-  };
-  layer.gravity = -0.02f;
-  layer.noiseStrength = 1.5f;
-  layer.noiseFrequency = 1.5f;
-  return layer;
-}
-
-ParticleLayer smoke()
-{
-  ParticleLayer layer;
-  layer.name = "Smoke";
-  layer.maxParticles = 200;
-  layer.duration = 1.0f;
-  layer.rate = 12.0f;
-  layer.shape = ParticleShape::cone;
-  layer.radius = 0.1f;
-  layer.angle = 10.0f;
-  layer.lifetime = { 3.0f, 5.0f };
-  layer.speed = { 1.0f, 1.6f };
-  layer.size = { 0.8f, 1.2f };
-  layer.sizeOverLife = { { 0.0f, 0.4f }, { 1.0f, 2.2f } };
-  layer.rotation = { 0.0f, 360.0f };
-  layer.angularVelocity = { -30.0f, 30.0f };
-  layer.colorOverLife = {
-    colorKey(0.0f, 0.35f, 0.35f, 0.35f, 0.0f),
-    colorKey(0.2f, 0.45f, 0.45f, 0.45f, 0.5f),
-    colorKey(1.0f, 0.6f, 0.6f, 0.6f, 0.0f)
-  };
-  layer.drag = 0.4f;
-  layer.constantForce = glm::vec3(0.0f, 0.3f, 0.0f);
-  layer.noiseStrength = 0.6f;
-  layer.noiseFrequency = 0.5f;
-  return layer;
-}
-
-ParticleLayer sparks()
-{
-  ParticleLayer layer;
-  layer.name = "Sparks";
-  layer.maxParticles = 600;
-  layer.duration = 1.0f;
-  layer.rate = 30.0f;
-  layer.bursts = { { 0.0f, 15 } };
-  layer.shape = ParticleShape::cone;
-  layer.radius = 0.1f;
-  layer.angle = 30.0f;
-  layer.lifetime = { 0.8f, 1.4f };
-  layer.speed = { 6.0f, 12.0f };
-  layer.size = { 0.12f, 0.2f };
-  layer.colorOverLife = {
-    colorKey(0.0f, 1.0f, 0.7f, 0.25f, 0.9f),
-    colorKey(0.5f, 1.0f, 0.4f, 0.08f, 0.8f),
-    colorKey(1.0f, 0.6f, 0.1f, 0.0f, 0.0f)
-  };
-  layer.gravity = 0.4f;
-  layer.facing = ParticleFacing::velocity;
-  return layer;
-}
-
-ParticleLayer debris()
-{
-  ParticleLayer layer;
-  layer.name = "Debris";
-  layer.maxParticles = 200;
-  layer.duration = 0.5f;
-  layer.looping = false;
-  layer.rate = 0.0f;
-  layer.bursts = { { 0.0f, 90 } };
-  layer.shape = ParticleShape::cone;
-  layer.radius = 0.4f;
-  layer.angle = 65.0f;
-  layer.lifetime = { 1.5f, 2.5f };
-  layer.speed = { 6.0f, 14.0f };
-  layer.size = { 0.15f, 0.35f };
-  layer.rotation = { 0.0f, 360.0f };
-  layer.angularVelocity = { -360.0f, 360.0f };
-  layer.colorOverLife = {
-    colorKey(0.0f, 0.4f, 0.3f, 0.2f, 1.0f),
-    colorKey(0.7f, 0.3f, 0.3f, 0.3f, 1.0f),
-    colorKey(1.0f, 0.25f, 0.25f, 0.25f, 0.0f)
-  };
-  layer.gravity = 0.3f;
-  layer.drag = 0.2f;
-  return layer;
-}
 
 json particleEmitter(const std::string& effect)
 {
@@ -180,40 +37,119 @@ json explosionScript(const float fireEvery, const std::string& effect)
   };
 }
 
-}
-
-json particleEffectAssets()
+json spinnerScript(const glm::vec3& axis, const float degreesPerSecond)
 {
-  return json::array({
-    effectAsset("Fire", fireEffect, { flames(), embers() }),
-    effectAsset("Smoke", smokeEffect, { smoke() }),
-    effectAsset("Sparks", sparksEffect, { sparks() }),
-    effectAsset("Debris", debrisEffect, { debris() })
-  });
+  return {
+    { "type", "Script" },
+    { "className", "Spinner" },
+    { "fields", json::array({
+      { { "name", "m_axis" }, { "type", "vector3" }, { "value", vec(axis) } },
+      { { "name", "m_degreesPerSecond" }, { "type", "float" }, { "value", degreesPerSecond } }
+    })}
+  };
 }
 
+}
+
+json emitterObject(const std::string& name, const glm::vec3& position, const std::string& effect)
+{
+  return makeObject(name, json::array({ transform(position), particleEmitter(effect) }));
+}
+
+json explosionObject(const std::string& name, const glm::vec3& position, const float fireEvery,
+                     const std::string& effect)
+{
+  return makeObject(name, json::array({ transform(position) }), json::array({ explosionScript(fireEvery, effect) }));
+}
+
+json spinningEmitterObject(const std::string& name, const glm::vec3& position, const std::string& effect,
+                           const glm::vec3& axis, const float degreesPerSecond)
+{
+  return makeObject(name, json::array({ transform(position), particleEmitter(effect) }),
+                    json::array({ spinnerScript(axis, degreesPerSecond) }));
+}
+
+json pedestal(const std::string& name, const glm::vec3& center, const glm::vec3& halfExtents,
+              const std::string& texture)
+{
+  auto object = rigidBlock(center, halfExtents);
+  object["name"] = name;
+
+  for (auto& component : object.at("components"))
+  {
+    if (component.at("type") == "ModelRenderer")
+    {
+      component["textureUUID"] = texture;
+      component["specularMapUUID"] = whiteTexture;
+    }
+  }
+
+  return object;
+}
+
+namespace {
+
+void addCenterRow(json& objects)
+{
+  objects.push_back(rigidBlock({ -8.0f, 0.2f, 0.0f }, { 1.4f, 0.2f, 0.3f }));
+  objects.push_back(rigidBlock({ -8.0f, 0.6f, 0.0f }, { 0.3f, 0.2f, 1.4f }));
+  objects.push_back(emitterObject("Campfire", { -8.0f, 1.0f, 0.0f }, fireEffect));
+  objects.push_back(pointLight({ -8.0f, 2.5f, 0.0f }, { 1.0f, 0.5f, 0.15f }, 6.0f, 3.0f, 12.0f));
+  objects.push_back(rigidBlock({ -3.0f, 2.0f, 0.0f }, { 0.5f, 2.0f, 0.5f }));
+  objects.push_back(emitterObject("Chimney", { -3.0f, 4.2f, 0.0f }, smokeEffect));
+  objects.push_back(rigidBlock({ 2.0f, 0.3f, 0.0f }, { 0.7f, 0.3f, 0.7f }));
+  objects.push_back(emitterObject("Spark Fountain", { 2.0f, 0.7f, 0.0f }, sparksEffect));
+  objects.push_back(rigidBlock({ 8.0f, 0.2f, 0.0f }, { 3.0f, 0.2f, 3.0f }));
+  objects.push_back(explosionObject("Blast Pad", { 8.0f, 1.0f, 0.0f }, 3.0f, debrisEffect));
+  objects.push_back(block({ 6.2f, 0.9f, 1.5f }, glm::vec3(0.5f)));
+  objects.push_back(block({ 9.5f, 0.9f, -1.0f }, glm::vec3(0.5f)));
+  objects.push_back(sphere({ 8.0f, 0.9f, 2.0f }, glm::vec3(0.5f)));
+  objects.push_back(sphere({ 6.5f, 0.9f, -1.5f }, glm::vec3(0.5f)));
+  objects.push_back(pedestal("Torch Post", { -12.5f, 0.6f, 0.0f }, { 0.3f, 0.6f, 0.3f }, paletteOrangeTexture));
+  objects.push_back(emitterObject("Torch", { -12.5f, 1.25f, 0.0f }, torchEffect));
+  objects.push_back(emitterObject("Billowing Smoke", { 12.5f, 0.3f, 0.0f }, billowingSmokeEffect));
+}
+
+void addNearRow(json& objects)
+{
+  objects.push_back(emitterObject("Magic Twinkles", { -9.0f, 2.0f, 9.0f }, magicTwinklesEffect));
+  objects.push_back(emitterObject("Bubbles", { -6.0f, 0.3f, 9.0f }, bubblesEffect));
+  objects.push_back(pedestal("Fountain Basin", { -3.0f, 0.25f, 9.0f }, { 0.9f, 0.25f, 0.9f }, paletteBlueTexture));
+  objects.push_back(emitterObject("Fountain", { -3.0f, 0.55f, 9.0f }, fountainEffect));
+  objects.push_back(pedestal("Confetti Cannon", { 0.0f, 0.3f, 9.0f }, { 0.35f, 0.3f, 0.35f }, paletteRedTexture));
+  objects.push_back(emitterObject("Confetti", { 0.0f, 0.65f, 9.0f }, confettiEffect));
+  objects.push_back(emitterObject("Dust Puffs", { 3.0f, 0.2f, 9.0f }, dustPuffsEffect));
+  objects.push_back(pedestal("Portal Post", { 6.0f, 1.0f, 9.0f }, { 0.2f, 1.0f, 0.2f }, palettePurpleTexture));
+  objects.push_back(spinningEmitterObject("Portal Swirl", { 6.0f, 3.3f, 9.0f }, portalSwirlEffect,
+                                          glm::normalize(glm::vec3(0.3f, 1.0f, 0.2f)), 90.0f));
+  objects.push_back(emitterObject("Fireflies", { 9.0f, 1.5f, 9.0f }, firefliesEffect));
+}
+
+void addBackRow(json& objects)
+{
+  objects.push_back(explosionObject("Shockwave Pad", { 0.0f, 0.15f, -6.0f }, 4.0f, blastEffect));
+  objects.push_back(emitterObject("Falling Leaves", { -17.0f, 11.0f, -12.0f }, fallingLeavesEffect));
+  objects.push_back(emitterObject("Snowfall", { -7.0f, 8.0f, -12.0f }, snowfallEffect));
+  objects.push_back(emitterObject("Stardust", { 5.0f, 6.0f, -12.0f }, stardustEffect));
+  objects.push_back(emitterObject("Rain", { 15.0f, 7.0f, -12.0f }, rainEffect));
+}
+
+}
+
+// The ground is a 60 x 60 slab with its top at y = 0. The campfire, chimney, spark fountain and blast pad stand in a
+// row at z = 0. A row of small effects stands nearer the camera and the area effects stand behind, so one view holds
+// every effect.
 json buildParticlesScene()
 {
   json objects = json::array({
     daySun(60.0f),
     rigidBlock({ 0.0f, -1.0f, 0.0f }, { 30.0f, 1.0f, 30.0f }),
-    player({ 0.0f, 1.0f, 16.0f }, 0, glm::vec3(0.0f, 0.0f, -1.0f)),
-    rigidBlock({ -8.0f, 0.2f, 0.0f }, { 1.4f, 0.2f, 0.3f }),
-    rigidBlock({ -8.0f, 0.6f, 0.0f }, { 0.3f, 0.2f, 1.4f }),
-    makeObject("Campfire", json::array({ transform({ -8.0f, 1.0f, 0.0f }), particleEmitter(fireEffect) })),
-    pointLight({ -8.0f, 2.5f, 0.0f }, { 1.0f, 0.5f, 0.15f }, 6.0f, 3.0f, 12.0f),
-    rigidBlock({ -3.0f, 2.0f, 0.0f }, { 0.5f, 2.0f, 0.5f }),
-    makeObject("Chimney", json::array({ transform({ -3.0f, 4.2f, 0.0f }), particleEmitter(smokeEffect) })),
-    rigidBlock({ 2.0f, 0.3f, 0.0f }, { 0.7f, 0.3f, 0.7f }),
-    makeObject("Spark Fountain", json::array({ transform({ 2.0f, 0.7f, 0.0f }), particleEmitter(sparksEffect) })),
-    rigidBlock({ 8.0f, 0.2f, 0.0f }, { 3.0f, 0.2f, 3.0f }),
-    makeObject("Blast Pad", json::array({ transform({ 8.0f, 1.0f, 0.0f }) }),
-               json::array({ explosionScript(3.0f, debrisEffect) })),
-    block({ 6.2f, 0.9f, 1.5f }, glm::vec3(0.5f)),
-    block({ 9.5f, 0.9f, -1.0f }, glm::vec3(0.5f)),
-    sphere({ 8.0f, 0.9f, 2.0f }, glm::vec3(0.5f)),
-    sphere({ 6.5f, 0.9f, -1.5f }, glm::vec3(0.5f))
+    player({ 0.0f, 1.0f, 24.0f }, 0, glm::normalize(glm::vec3(0.0f, -0.1f, -1.0f)))
   });
+
+  addCenterRow(objects);
+  addNearRow(objects);
+  addBackRow(objects);
 
   return objects;
 }

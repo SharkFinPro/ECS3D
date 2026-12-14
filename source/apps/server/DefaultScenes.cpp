@@ -20,10 +20,13 @@ namespace defaultproject {
 
 json buildScene1()
 {
-  return json::array({
+  const glm::vec3 cyanLightPosition(-4, -6.5f, 3);
+  const glm::vec3 redLightPosition(4, -6.5f, 3);
+
+  json objects = json::array({
     daySun(60.0f),
-    pointLight({ -4, -6.5f, 3 }, { 0.0f, 1.0f, 1.0f }, 8.0f, 4.0f, 20.0f),
-    pointLight({ 4, -6.5f, 3 }, { 1.0f, 0.0f, 0.0f }, 8.0f, 4.0f, 20.0f),
+    pointLight(cyanLightPosition, { 0.0f, 1.0f, 1.0f }, 8.0f, 4.0f, 20.0f),
+    pointLight(redLightPosition, { 1.0f, 0.0f, 0.0f }, 8.0f, 4.0f, 20.0f),
     spotLight({ 0, 8, 0 }, { 0, -1, 0 }, 28.0f, { 1.0f, 0.8f, 0.5f }, 30.0f, 15.0f, 25.0f),
     rigidBlock({ 0, -10, 0 }, { 10, 1, 10 }),
     block({ 5, 5, 0 }),
@@ -36,11 +39,17 @@ json buildScene1()
     player({ 5, 0, 5 }, 0, glm::normalize(glm::vec3(-5, 0, -5))),
     player({ -5, 0, 5 }, 1, glm::normalize(glm::vec3(5, 0, -5)))
   });
+
+  // Glitter on the two bare floating point lights so they read as wisps.
+  objects.push_back(emitterObject("Cyan Light Twinkles", cyanLightPosition, magicTwinklesEffect));
+  objects.push_back(emitterObject("Red Light Twinkles", redLightPosition, magicTwinklesEffect));
+
+  return objects;
 }
 
 json buildScene2()
 {
-  return json::array({
+  json objects = json::array({
     daySun(60.0f),
     pointLight({ -4, -6.5f, 3 }, { 0.0f, 1.0f, 1.0f }, 8.0f, 4.0f, 20.0f),
     pointLight({ 4, -6.5f, 3 }, { 1.0f, 0.0f, 0.0f }, 8.0f, 4.0f, 20.0f),
@@ -51,21 +60,17 @@ json buildScene2()
     sphere({ 2, 0, 3 }),
     player({ 5, 0, 5 }, 0, glm::normalize(glm::vec3(-5, 0, -5)))
   });
+
+  return objects;
 }
 
-// Procedurally-generated tower of random spheres/blocks.
-json buildScene3()
+namespace {
+
+void addTower(json& objects)
 {
   constexpr int gridSize = 6;
   constexpr int gridHeight = 15;
   constexpr int ballSpacing = 5;
-
-  json objects = json::array({
-    daySun(LightRenderer::maxShadowDistance),
-    pointLight({ -25, 3.0f, 3 }, { 0.0f, 1.0f, 1.0f }, 40.0f, 20.0f, 40.0f),
-    pointLight({ 25, 3.0f, 3 }, { 1.0f, 0.0f, 0.0f }, 40.0f, 20.0f, 40.0f),
-    rigidBlock({ 0, -9, 0 }, { 100, 10, 100 })
-  });
 
   std::random_device rd;
   std::mt19937 gen(rd());
@@ -100,6 +105,21 @@ json buildScene3()
       }
     }
   }
+}
+
+}
+
+// Procedurally-generated tower of random spheres/blocks.
+json buildScene3()
+{
+  json objects = json::array({
+    daySun(LightRenderer::maxShadowDistance),
+    pointLight({ -25, 3.0f, 3 }, { 0.0f, 1.0f, 1.0f }, 40.0f, 20.0f, 40.0f),
+    pointLight({ 25, 3.0f, 3 }, { 1.0f, 0.0f, 0.0f }, 40.0f, 20.0f, 40.0f),
+    rigidBlock({ 0, -9, 0 }, { 100, 10, 100 })
+  });
+
+  addTower(objects);
 
   return objects;
 }
@@ -273,6 +293,47 @@ void addStack(json& objects, std::mt19937& gen, const float centerX, const float
   addStackAt(objects, gen, centerX, centerZ, bottomY, columns, layers);
 }
 
+// A campfire on the cave trench floor (y = 0) in front of the first terrace riser, with the smoke leaving the open
+// trench and a ranged light that warms the walls.
+void addBasinEffects(json& objects)
+{
+  const auto campZ = basin::caveCampZ();
+  if (!campZ)
+  {
+    throw std::runtime_error("The basin's north cave has no terrace riser to place the campfire before");
+  }
+
+  const float campX = basin::caveCampX;
+  const float z = *campZ;
+  objects.push_back(pedestal("Cave Camp Log", { campX, 0.2f, z }, { 1.4f, 0.2f, 0.3f }, paletteOrangeTexture));
+  objects.push_back(pedestal("Cave Camp Log", { campX, 0.6f, z }, { 0.3f, 0.2f, 1.4f }, paletteOrangeTexture));
+  objects.push_back(emitterObject("Cave Campfire", { campX, 1.0f, z }, fireEffect));
+  objects.push_back(emitterObject("Cave Campfire Smoke", { campX, 2.2f, z }, billowingSmokeEffect));
+
+  auto light = pointLight({ campX, 2.5f, z }, { 1.0f, 0.5f, 0.15f }, 6.0f, 3.0f, 20.0f);
+  light["name"] = "Cave Campfire Light";
+  objects.push_back(std::move(light));
+}
+
+void addTileStacks(json& objects, std::mt19937& gen)
+{
+  for (int row = 0; row < basin::tilesPerSide; ++row)
+  {
+    for (int col = 0; col < basin::tilesPerSide; ++col)
+    {
+      if (row == 1 && col == 1)
+      {
+        continue;
+      }
+
+      const glm::vec3 origin = basin::tileOrigin(row, col);
+      addStack(objects, gen, origin.x + static_cast<float>(basin::tileStride / 2) * basin::voxelSize,
+               origin.z + static_cast<float>(basin::tileStride / 2) * basin::voxelSize, basin::stackColumns,
+               basin::stackLayers);
+    }
+  }
+}
+
 }
 
 // Nine terrain tiles that join into one basin, a tower of mixed bodies over the arena and a smaller stack over each
@@ -297,25 +358,12 @@ json buildTerrainBasin()
   objects.push_back(daySun(LightRenderer::maxShadowDistance));
   objects.push_back(player({ 0.0f, 3.0f, -60.0f }, 0, glm::vec3(0.0f, 0.0f, -1.0f), 180.0f));
 
+  addBasinEffects(objects);
+
   std::random_device rd;
   std::mt19937 gen(rd());
   addStack(objects, gen, 0.0f, 0.0f, basin::towerColumns, basin::towerLayers);
-
-  for (int row = 0; row < basin::tilesPerSide; ++row)
-  {
-    for (int col = 0; col < basin::tilesPerSide; ++col)
-    {
-      if (row == 1 && col == 1)
-      {
-        continue;
-      }
-
-      const glm::vec3 origin = basin::tileOrigin(row, col);
-      addStack(objects, gen, origin.x + static_cast<float>(basin::tileStride / 2) * basin::voxelSize,
-               origin.z + static_cast<float>(basin::tileStride / 2) * basin::voxelSize, basin::stackColumns,
-               basin::stackLayers);
-    }
-  }
+  addTileStacks(objects, gen);
 
   for (const auto& stack : basin::caves::stacks())
   {

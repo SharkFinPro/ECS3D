@@ -570,6 +570,16 @@ namespace {
     return json::array({ ramp, root });
   }
 
+  // Stardust around the spinning Earth and a portal swirl on the middle spinner ring, turning at the ring's own rate.
+  json buildEffects()
+  {
+    return json::array({
+      emitterObject("Earth Stardust", { 0.0f, 8.0f, -16.0f }, stardustEffect),
+      spinningEmitterObject("Ring Portal Swirl", { 32.0f, 3.0f, -8.0f }, portalSwirlEffect, { 0.0f, 1.0f, 0.0f },
+                            60.0f)
+    });
+  }
+
   json buildPlayers()
   {
     const auto buddy = withScripts(withFriction(retextured(named(sphere({ 19.0f, 0.6f, 18.0f }, glm::vec3(0.6f)),
@@ -603,6 +613,7 @@ json buildWelcomeObjects()
   append(objects, buildRollingCart());
   append(objects, buildMotionGarden());
   append(objects, buildWatcher());
+  append(objects, buildEffects());
   append(objects, buildPlayers());
 
   return objects;

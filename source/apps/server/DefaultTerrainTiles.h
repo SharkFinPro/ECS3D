@@ -5,6 +5,7 @@
 #include <terrain/TerrainTypes.h>
 #include <array>
 #include <cstdint>
+#include <optional>
 
 namespace terrain
 {
@@ -57,6 +58,13 @@ namespace basin
   [[nodiscard]] glm::vec3 tileOrigin(int row, int col);
 
   [[nodiscard]] float worldGroundY(float worldX, float worldZ);
+
+  // The campfire at the north cave's mouth: x is inside the open trench, and z is the flat floor just before the first
+  // terrace riser the trench cuts through, or nothing when the scan finds no riser. The floor there is y = 0.
+  inline constexpr float caveCampX = -4.0f;
+  inline constexpr float caveCampScanStartZ = 100.0f;
+  inline constexpr float caveCampScanEndZ = 200.0f;
+  [[nodiscard]] std::optional<float> caveCampZ();
 
   // The terrain::TerrainSide bits tile (row, col) leaves open: the sides that face another tile.
   [[nodiscard]] uint8_t tileOpenSides(int row, int col);

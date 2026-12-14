@@ -71,11 +71,25 @@ inline const std::string drumPrefab = "41980fde-c3d9-4672-87a3-71d80acdc734";
 inline const std::string gemPrefab = "98f4b839-f256-4562-b8ff-266094c98725";
 inline const std::string boulderPrefab = "dca2e8d6-7dab-4706-84f2-61da7ad076f1";
 
-// Stable particle effect UUIDs for the four samples the Particles scene plays.
+// Stable particle effect UUIDs for the samples the scenes play.
 inline const std::string fireEffect = "0dc387b9-29f5-403a-bab2-4cdb49aa5f3e";
 inline const std::string smokeEffect = "580d3838-1cd4-4c39-b1cb-b084ed4e3979";
 inline const std::string sparksEffect = "f862b05d-6536-496c-a975-e210518e8f2e";
 inline const std::string debrisEffect = "bb4c7560-d1f1-48fd-b3ef-b7b7ae876699";
+inline const std::string torchEffect = "a3749904-a0ec-4c70-b337-6d6ca838c124";
+inline const std::string billowingSmokeEffect = "74e8a674-f3d6-42d4-ab1b-0c8f0cf3fabe";
+inline const std::string magicTwinklesEffect = "14f62ac1-ec05-4ec8-aa72-30c5ae6d16f7";
+inline const std::string stardustEffect = "67e41d9d-e40e-4a12-a61b-83768d016e49";
+inline const std::string fallingLeavesEffect = "6f3d9833-7e8b-491b-9749-219636042880";
+inline const std::string snowfallEffect = "d7f56171-5337-45e2-aadc-d653d51ac2aa";
+inline const std::string bubblesEffect = "c1edc713-0dc6-4abd-96c4-2466e3e00b18";
+inline const std::string blastEffect = "84b5d650-dc76-4498-b394-85dc91dadac4";
+inline const std::string firefliesEffect = "0f94bb83-c61e-4a35-ae09-2af360fa2c41";
+inline const std::string fountainEffect = "168cf042-b720-4660-9627-bf57081ddcf1";
+inline const std::string rainEffect = "331e6773-4bf8-459a-8c02-1ff345e9a714";
+inline const std::string confettiEffect = "7b73b6fb-fde0-4d98-9839-ab7ac45a44da";
+inline const std::string portalSwirlEffect = "5e8879c0-e9b7-4cb6-b60c-3aec70a90e97";
+inline const std::string dustPuffsEffect = "58373d5f-4cf6-490f-bd60-2830236c4c60";
 
 // The built-in project's one terrain, generated in memory at server startup.
 inline const std::string showcaseTerrain = "5b0c7e42-3f1d-4a86-9e27-c4d81a6f2b95";
@@ -168,6 +182,23 @@ struct LibraryShape
 
 // The sample effects as particleEffects asset entries: name, uuid and the body ParticleEffect::serialize writes.
 [[nodiscard]] nlohmann::json particleEffectAssets();
+
+// An object with only a Transform and a ParticleEmitter that plays the effect from the start.
+[[nodiscard]] nlohmann::json emitterObject(const std::string& name, const glm::vec3& position,
+                                           const std::string& effect);
+
+// An emitter object that also runs the Explosion starter script, which spawns the effect every fireEvery seconds.
+[[nodiscard]] nlohmann::json explosionObject(const std::string& name, const glm::vec3& position, float fireEvery,
+                                             const std::string& effect);
+
+// A static block with no body, tinted by a texture, for an emitter to stand on.
+[[nodiscard]] nlohmann::json pedestal(const std::string& name, const glm::vec3& center, const glm::vec3& halfExtents,
+                                      const std::string& texture);
+
+// An emitter object with a Spinner script, so an effect in local space turns with it.
+[[nodiscard]] nlohmann::json spinningEmitterObject(const std::string& name, const glm::vec3& position,
+                                                   const std::string& effect, const glm::vec3& axis,
+                                                   float degreesPerSecond);
 
 }
 
