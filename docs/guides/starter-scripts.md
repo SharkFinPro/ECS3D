@@ -216,9 +216,9 @@ scene (the Blast Pad, with the Debris effect).
 
 Object script. Goes on a static floor (an object with a collider and no `RigidBody`). When a body with a
 `RigidBody` lands on it, plays a particle effect where it touched, such as a puff of dust. The spot is found by
-casting a ray straight down from the body onto the floor, so the effect appears on the surface even on a tilted
-ramp. If the ray hits some other object first (a body landing on a neighbor's edge) or the terrain, the body's own
-position is used.
+casting a ray straight down from the body. When the ray hits the host itself (a terrain tile included),
+the hit point is used, so the effect appears on the surface even on a tilted ramp. When it hits some object other than
+the host, such as a body landing on a neighbor's edge, or nothing within 20 units, the body's own position is used.
 
 | Label | Type | Default |
 |-------|------|---------|
@@ -231,8 +231,11 @@ Effect names the particle effect to play; leave it empty to do nothing. Play Sec
 lasts: above 0 the effect is destroyed after that many seconds, which a looping effect such as Dust Puffs needs, and
 0 leaves it to finish by itself, which suits a one-shot effect. Body Cooldown is how long the same body must wait
 before it can raise another effect, since a bouncing body keeps touching the floor. Max Per Second caps the effects
-over all bodies, so a pile of hundreds of bodies cannot flood the server with spawns; a body turned away by the
-cap can raise one on its next touch. A uuid that is not a particle effect makes the script log one warning.
+this script raises over all bodies, so a pile of hundreds of bodies cannot flood the server with spawns; the cap is per
+script, so each of the three hosts in Ramps has its own. A rate below 1 works too (0.5 allows one effect every two
+seconds), and 0 turns the script off. A body turned away by the cap gets no cooldown and can raise one on its next
+touch. A uuid that is not a particle effect makes the script log one warning. A hot reload during play drops the script's pending timers, so looping effects
+spawned just before it stay until the scene stops.
 
 Events: none. Showcase use: the built-in project's Ramps, Tower Collapse, Falling Balls and Terrain Basin scenes
 (Dust Puffs where bodies land).

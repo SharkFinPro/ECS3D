@@ -12,7 +12,8 @@ public class ImpactEffect : ScriptBase
     [ParticleEffectReference]
     private string m_effect = "";
 
-    // Seconds after which the spawned effect is destroyed; a looping effect needs it. 0 leaves a one-shot to finish by itself.
+    // Seconds after which the spawned effect is destroyed; a looping effect needs it.
+    // 0 leaves a one-shot to finish by itself.
     [ExposeToEditor("Play Seconds")]
     private float m_playSeconds = 0.0f;
 
@@ -20,31 +21,32 @@ public class ImpactEffect : ScriptBase
     [ExposeToEditor("Body Cooldown")]
     private float m_bodyCooldown = 1.0f;
 
+    // Effects per second over all bodies on this floor; 0 or less turns the script off.
     [ExposeToEditor("Max Per Second")]
     private float m_maxPerSecond = 6.0f;
 
-    private float m_time = 0.0f;
+    private double m_time = 0.0;
     private float m_tokens = 0.0f;
     private bool m_bucketReady = false;
     private bool m_warnedBadEffect = false;
-    private readonly Dictionary<string, float> m_readyAt = new();
+    private readonly Dictionary<string, double> m_readyAt = new();
 
     public override void fixedUpdate(float dt)
     {
         m_time += dt;
 
         ensureBucket();
-        m_tokens = MathF.Min(capacity(), m_tokens + dt * m_maxPerSecond);
+        m_tokens = MathF.Max(0.0f, MathF.Min(capacity(), m_tokens + dt * m_maxPerSecond));
     }
 
     public override void onCollisionEnter(string otherUuid)
     {
-        if (m_effect.Length == 0 || !World.tryGetRigidBody(otherUuid, out RigidBody _))
+        if (m_effect.Length == 0 || m_maxPerSecond <= 0.0f || !World.tryGetRigidBody(otherUuid, out RigidBody _))
         {
             return;
         }
 
-        if (m_readyAt.TryGetValue(otherUuid, out float readyAt) && m_time < readyAt)
+        if (m_readyAt.TryGetValue(otherUuid, out double readyAt) && m_time < readyAt)
         {
             return;
         }
@@ -100,7 +102,7 @@ public class ImpactEffect : ScriptBase
     private void pruneExpired()
     {
         List<string>? expired = null;
-        foreach (KeyValuePair<string, float> entry in m_readyAt)
+        foreach (KeyValuePair<string, double> entry in m_readyAt)
         {
             if (entry.Value <= m_time)
             {

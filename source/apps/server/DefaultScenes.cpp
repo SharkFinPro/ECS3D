@@ -364,8 +364,9 @@ json buildTerrainBasin()
       }));
 
       // The tower over the arena tile is what lands on it.
-      objects.push_back(row == 1 && col == 1 ? withImpactEffect(std::move(tile), name, dustPuffsEffect, impactPlaySeconds)
-                                             : std::move(tile));
+      const bool arena = row == 1 && col == 1;
+      objects.push_back(arena ? withImpactEffect(std::move(tile), name, dustPuffsEffect, impactPlaySeconds)
+                              : std::move(tile));
     }
   }
 

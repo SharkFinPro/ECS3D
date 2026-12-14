@@ -259,4 +259,77 @@ public unsafe class StarterImpactEffectTests : IDisposable
 
     Assert.Empty(CallsTo("World.destroyObject"));
   }
+
+  [Fact]
+  public void AMaxPerSecondOfZeroTurnsItOff()
+  {
+    var off = NewFloor(maxPerSecond: 0f);
+    Body("ball", new Vector3(0f, 1f, 0f));
+
+    off.onCollisionEnter("ball");
+    Step(off, 0.5f);
+    off.onCollisionEnter("ball");
+    Assert.Empty(CallsTo("World.spawnEffect"));
+
+    var on = NewFloor(maxPerSecond: 1f);
+    on.onCollisionEnter("ball");
+    Assert.Single(CallsTo("World.spawnEffect"));
+  }
+
+  [Fact]
+  public void AFractionalRateRefillsOneTokenAfterTwoSeconds()
+  {
+    var floor = NewFloor(maxPerSecond: 0.5f);
+    for (var i = 0; i < 3; i++)
+    {
+      Body($"b{i}", new Vector3(i, 1f, 0f));
+    }
+
+    floor.onCollisionEnter("b0");
+    floor.onCollisionEnter("b1");
+    Assert.Single(CallsTo("World.spawnEffect"));
+
+    for (var i = 0; i < 3; i++)
+    {
+      Step(floor, 0.5f);
+    }
+
+    floor.onCollisionEnter("b1");
+    Assert.Single(CallsTo("World.spawnEffect"));
+
+    Step(floor, 0.5f);
+    floor.onCollisionEnter("b1");
+    Assert.Equal(2, CallsTo("World.spawnEffect").Count);
+  }
+
+  [Fact]
+  public void ABodyWithoutATransformSpawnsNothingAndConsumesNoToken()
+  {
+    var floor = NewFloor(maxPerSecond: 1f);
+    FakeNatives.Set("Transform.has", false);
+    Body("ghost", new Vector3(0f, 1f, 0f));
+    floor.onCollisionEnter("ghost");
+    Assert.Empty(CallsTo("World.spawnEffect"));
+
+    FakeNatives.Set("Transform.has", true);
+    Body("ball", new Vector3(1f, 1f, 0f));
+    floor.onCollisionEnter("ball");
+    Assert.Single(CallsTo("World.spawnEffect"));
+  }
+
+  [Fact]
+  public void ABodyTurnedAwayByAnEmptyBucketGetsNoCooldown()
+  {
+    var floor = NewFloor(cooldown: 10f, maxPerSecond: 1f);
+    Body("first", new Vector3(0f, 1f, 0f));
+    Body("second", new Vector3(1f, 1f, 0f));
+
+    floor.onCollisionEnter("first");
+    floor.onCollisionEnter("second");
+    Assert.Single(CallsTo("World.spawnEffect"));
+
+    Step(floor, 1f);
+    floor.onCollisionEnter("second");
+    Assert.Equal(2, CallsTo("World.spawnEffect").Count);
+  }
 }

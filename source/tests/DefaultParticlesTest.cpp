@@ -783,8 +783,8 @@ TEST(DefaultParticles, TheLoadedProjectResolvesEveryEffectAndTheSceneInstantiate
     EXPECT_NE(loaded.assetRegistry.particleEffect(uuids::uuid::from_string(effect).value()), nullptr);
   }
 
-  EXPECT_EQ(loaded.assetRegistry.particleEffect(uuids::uuid::from_string("00000000-0000-4000-8000-000000000000").value()),
-            nullptr);
+  const auto missing = uuids::uuid::from_string("00000000-0000-4000-8000-000000000000").value();
+  EXPECT_EQ(loaded.assetRegistry.particleEffect(missing), nullptr);
 
   std::shared_ptr<SceneAsset> particles;
   for (const auto& [uuid, scene] : loaded.sceneManager.getScenes())
