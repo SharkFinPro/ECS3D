@@ -227,7 +227,7 @@ object other than the host, or nothing within 20 units, the body's own position 
 |-------|------|---------|
 | Effect | particle effect slot (uuid string) | empty |
 | Landing After | float (seconds) | 0.3 |
-| Trail Spacing | float (meters) | 0.6 |
+| Trail Spacing | float (meters) | 0.2 |
 | Min Trail Speed | float (meters per second) | 0.8 |
 | Max Per Second | float | 20 |
 | Destroy After | float (seconds) | 3 |

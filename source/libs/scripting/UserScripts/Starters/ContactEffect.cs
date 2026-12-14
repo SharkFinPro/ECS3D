@@ -19,7 +19,7 @@ public class ContactEffect : ScriptBase
 
     // Meters a touching body travels per trail effect; 0 or less turns trails off.
     [ExposeToEditor("Trail Spacing")]
-    private float m_trailSpacing = 0.6f;
+    private float m_trailSpacing = 0.2f;
 
     // Meters per second; slower bodies leave no trail and their distance does not accumulate.
     [ExposeToEditor("Min Trail Speed")]

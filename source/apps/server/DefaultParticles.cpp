@@ -170,27 +170,28 @@ void addBackRow(json& objects)
   objects.push_back(emitterObject("Rain", { 15.0f, 7.0f, -12.0f }, rainEffect));
 }
 
-// A ramp at the back left, tilted 25 degrees about x so its high end is the -z end and its low end rests on the ground
-// toward the camera. A spawner above the high end drops a block every few seconds that slides down toward the camera,
-// leaving a trail of Kicked Dust on the slope's face.
+// A ramp at the back left, tilted 35 degrees about z so its high end is the -x end and its low end rests on the ground.
+// It is steeper than the 26.6 degrees at which a body with the prop friction of 0.5 starts to slide. A spawner above the
+// high end drops a block every few seconds that slides across the view, leaving a trail of Kicked Dust on the slope.
 void addDustSlide(json& objects)
 {
-  constexpr float tiltDegrees = 25.0f;
+  constexpr float tiltDegrees = 35.0f;
   constexpr float halfLength = 3.5f;
   constexpr float halfThickness = 0.2f;
-  constexpr float centerX = -16.0f;
-  constexpr float centerZ = -5.5f;
-  constexpr float spawnerBehindCenter = 2.5f;
+  constexpr float centerX = -15.5f;
+  constexpr float centerZ = -5.0f;
+  constexpr float spawnerAlongSlope = 2.0f;
   const float tilt = glm::radians(tiltDegrees);
   const float centerY = halfLength * std::sin(tilt) + halfThickness * std::cos(tilt);
 
-  objects.push_back(withContactEffect(rigidBlock({ centerX, centerY, centerZ }, { 1.5f, halfThickness, halfLength },
-                                                 { tiltDegrees, 0.0f, 0.0f }),
+  objects.push_back(withContactEffect(rigidBlock({ centerX, centerY, centerZ }, { halfLength, halfThickness, 1.5f },
+                                                 { 0.0f, 0.0f, -tiltDegrees }),
                                       "Dust Slide", kickedDustEffect));
 
-  const float surfaceY = centerY + spawnerBehindCenter * std::tan(tilt) + halfThickness / std::cos(tilt);
+  const float surfaceY = centerY + spawnerAlongSlope * std::tan(tilt) + halfThickness / std::cos(tilt);
   auto spawner = makeObject("Dust Slide Spawner",
-                            json::array({ transform({ centerX, surfaceY + 2.0f, centerZ - spawnerBehindCenter }) }),
+                            json::array({ transform({ centerX - spawnerAlongSlope * std::cos(tilt), surfaceY + 2.0f,
+                                                      centerZ }) }),
                             json::array({ dropperScript(blockPrefab, 3.0f, 3) }));
   objects.push_back(std::move(spawner));
 }

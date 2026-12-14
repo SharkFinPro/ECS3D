@@ -672,21 +672,24 @@ TEST(DefaultParticles, TheDustSlideSpawnerDropsBlocksOntoTheHighEndOfTheSlide)
   EXPECT_EQ(scriptField(script, "m_prefab").at("value"), defaultproject::blockPrefab);
   EXPECT_GT(scriptField(script, "m_interval").at("value").get<float>(), 0.0f);
 
-  // The slide is tilted about x, so its -z end is the high one: the spawner stands over that half, inside the slide's
+  // The slide is tilted about z, so its -x end is the high one: the spawner stands over that half, inside the slide's
   // footprint and above its top, and the low end rests on the ground.
   const glm::vec3 slideAt = positionOf(slide);
   const glm::vec3 spawnerAt = positionOf(spawner);
   const glm::vec3 halfExtents = transformVec3(slide, "scale");
-  const float tilt = glm::radians(transformVec3(slide, "rotation").x);
+  const float tiltDegrees = -transformVec3(slide, "rotation").z;
+  const float tilt = glm::radians(tiltDegrees);
 
-  EXPECT_GT(tilt, 0.0f);
-  EXPECT_LT(spawnerAt.z, slideAt.z);
-  EXPECT_GT(spawnerAt.z, slideAt.z - halfExtents.z);
-  EXPECT_NEAR(spawnerAt.x, slideAt.x, halfExtents.x);
+  // A block slides only on a slope steeper than atan(friction); the blocks have the default prop friction of 0.5, which
+  // is private to the project builder, so its angle of about 26.6 degrees is written here.
+  EXPECT_GT(tiltDegrees, 27.0f);
+  EXPECT_LT(spawnerAt.x, slideAt.x);
+  EXPECT_GT(spawnerAt.x, slideAt.x - halfExtents.x);
+  EXPECT_NEAR(spawnerAt.z, slideAt.z, halfExtents.z);
   EXPECT_GT(spawnerAt.y, slideAt.y + 2.0f);
 
-  const float lowEndY = slideAt.y - halfExtents.z * std::sin(tilt) - halfExtents.y * std::cos(tilt);
-  const float highEndY = slideAt.y + halfExtents.z * std::sin(tilt) - halfExtents.y * std::cos(tilt);
+  const float lowEndY = slideAt.y - halfExtents.x * std::sin(tilt) - halfExtents.y * std::cos(tilt);
+  const float highEndY = slideAt.y + halfExtents.x * std::sin(tilt) - halfExtents.y * std::cos(tilt);
   EXPECT_NEAR(lowEndY, 0.0f, 0.05f);
   EXPECT_GT(highEndY, lowEndY + 2.0f);
   // The slide is a static object and carries no emitter of its own.

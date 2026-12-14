@@ -312,18 +312,18 @@ ParticleLayer kickedDust()
   layer.shape = ParticleShape::cone;
   layer.radius = 0.5f;
   layer.angle = 75.0f;
-  layer.lifetime = { 0.6f, 1.0f };
-  layer.speed = { 1.5f, 3.5f };
-  layer.size = { 0.6f, 1.0f };
+  layer.lifetime = { 1.0f, 1.6f };
+  layer.speed = { 1.0f, 2.5f };
+  layer.size = { 1.0f, 1.6f };
   layer.sizeOverLife = { { 0.0f, 0.6f }, { 1.0f, 2.2f } };
   layer.rotation = { 0.0f, 360.0f };
   layer.angularVelocity = { -60.0f, 60.0f };
   layer.colorOverLife = {
-    colorKey(0.0f, 0.66f, 0.58f, 0.48f, 0.0f),
-    colorKey(0.15f, 0.66f, 0.58f, 0.48f, 0.5f),
-    colorKey(1.0f, 0.66f, 0.58f, 0.48f, 0.0f)
+    colorKey(0.0f, 0.55f, 0.47f, 0.38f, 0.0f),
+    colorKey(0.15f, 0.55f, 0.47f, 0.38f, 0.65f),
+    colorKey(1.0f, 0.55f, 0.47f, 0.38f, 0.0f)
   };
-  layer.drag = 3.0f;
+  layer.drag = 2.0f;
   layer.noiseStrength = 0.3f;
   layer.noiseFrequency = 1.0f;
   return layer;
