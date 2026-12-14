@@ -158,7 +158,7 @@ public unsafe class StarterImpactEffectTests : IDisposable
   [Fact]
   public void TheCooldownIsPerBodyAndLapsesAfterTheConfiguredTime()
   {
-    var floor = NewFloor(cooldown: 1f);
+    var floor = NewFloor();
     Body("ball", new Vector3(0f, 1f, 0f));
     Body("other", new Vector3(5f, 1f, 0f));
     Step(floor, 0.5f);
@@ -223,7 +223,7 @@ public unsafe class StarterImpactEffectTests : IDisposable
   [Fact]
   public void ZeroPlaySecondsNeverDestroysTheEffect()
   {
-    var floor = NewFloor(playSeconds: 0f);
+    var floor = NewFloor();
     Body("ball", new Vector3(0f, 1f, 0f));
 
     floor.onCollisionEnter("ball");

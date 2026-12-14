@@ -253,6 +253,27 @@ namespace {
     return std::nullopt;
   }
 
+  // The scene and object name of every object carrying an ImpactEffect script, one entry per script.
+  std::vector<std::pair<std::string, std::string>> impactEffectHosts(const nlohmann::json& project)
+  {
+    std::vector<std::pair<std::string, std::string>> found;
+    for (const auto& scene : sceneNames(project))
+    {
+      for (const auto& object : sceneNamed(project, scene).at("objects"))
+      {
+        for (const auto& script : object.at("scripts"))
+        {
+          if (script.at("className") == "ImpactEffect")
+          {
+            found.emplace_back(scene, object.at("name").get<std::string>());
+          }
+        }
+      }
+    }
+
+    return found;
+  }
+
   // One emitter outside the gallery and the check that it sits at what motivates it.
   struct Motivation
   {
@@ -608,28 +629,15 @@ TEST(DefaultParticles, TheImpactEffectHostsAreStaticFloorsWhereBodiesLand)
     EXPECT_EQ(named, 1u);
   }
 
-  size_t found = 0;
-  for (const auto& scene : sceneNames(project))
+  const auto found = impactEffectHosts(project);
+  for (const auto& host : found)
   {
-    for (const auto& object : sceneNamed(project, scene).at("objects"))
-    {
-      for (const auto& script : object.at("scripts"))
-      {
-        if (script.at("className") != "ImpactEffect")
-        {
-          continue;
-        }
-
-        ++found;
-        const std::pair<std::string, std::string> host = { scene, object.at("name").get<std::string>() };
-        EXPECT_NE(std::find(hosts.begin(), hosts.end(), host), hosts.end())
-          << scene << " has an unlisted ImpactEffect host: " << object.at("name");
-      }
-    }
+    EXPECT_NE(std::find(hosts.begin(), hosts.end(), host), hosts.end())
+      << host.first << " has an unlisted ImpactEffect host: " << host.second;
   }
 
   // Positive control: the walk reaches every host.
-  EXPECT_EQ(found, hosts.size());
+  EXPECT_EQ(found.size(), hosts.size());
 }
 
 TEST(DefaultParticles, EveryNonGalleryEmitterSitsAtItsMotivation)
