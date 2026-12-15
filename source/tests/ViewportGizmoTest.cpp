@@ -367,15 +367,18 @@ TEST_F(ViewportGizmoTest, RegainingEditabilityWithTheButtonStillHeldDoesNotResum
   const auto editsAtLoss = edits.size();
   const nlohmann::json poseAtLoss = transform->serialize();
 
-  step(target, lastMouse + glm::vec2(15.0f, 0.0f), true);
-  step(target, lastMouse + glm::vec2(30.0f, 0.0f), true);
+  // Hold the button with the cursor right on the moved arrow, where a fresh press would start a drag.
+  const glm::vec2 heldTip = xArrowTip(object, m_view);
+  step(target, heldTip, true);
+  ASSERT_TRUE(m_gizmo.capturesMouseAt(heldTip));
+  step(target, heldTip + glm::vec2(movePixels, 0.0f), true);
 
   EXPECT_EQ(edits.size(), editsAtLoss);
   EXPECT_EQ(commits.size(), 1u);
   EXPECT_EQ(gesturesEnded, 1);
   EXPECT_EQ(transform->serialize(), poseAtLoss);
 
-  step(target, lastMouse + glm::vec2(30.0f, 0.0f), false);
+  step(target, heldTip + glm::vec2(movePixels, 0.0f), false);
   EXPECT_EQ(commits.size(), 1u);
   EXPECT_EQ(gesturesEnded, 1);
 
