@@ -53,9 +53,9 @@ json buildScene2()
     daySun(60.0f),
     pointLight({ -4, -6.5f, 3 }, { 0.0f, 1.0f, 1.0f }, 8.0f, 4.0f, 20.0f),
     pointLight({ 4, -6.5f, 3 }, { 1.0f, 0.0f, 0.0f }, 8.0f, 4.0f, 20.0f),
-    rigidBlock({ 0, -10, 0 }, { 10, 1, 10 }),
-    rigidBlock({ 18, -5, 0 }, { 10, 1, 10 }, { 0, 0, 30 }),
-    rigidBlock({ -18, -5, 0 }, { 10, 1, 10 }, { 0, 0, -30 }),
+    withContactEffect(rigidBlock({ 0, -10, 0 }, { 10, 1, 10 }), "Floor", kickedDustEffect),
+    withContactEffect(rigidBlock({ 18, -5, 0 }, { 10, 1, 10 }, { 0, 0, 30 }), "Right Ramp", kickedDustEffect),
+    withContactEffect(rigidBlock({ -18, -5, 0 }, { 10, 1, 10 }, { 0, 0, -30 }), "Left Ramp", kickedDustEffect),
     block({ -22, 10, -3 }),
     sphere({ 2, 0, 3 }),
     player({ 5, 0, 5 }, 0, glm::normalize(glm::vec3(-5, 0, -5)))
@@ -116,7 +116,7 @@ json buildScene3()
     daySun(LightRenderer::maxShadowDistance),
     pointLight({ -25, 3.0f, 3 }, { 0.0f, 1.0f, 1.0f }, 40.0f, 20.0f, 40.0f),
     pointLight({ 25, 3.0f, 3 }, { 1.0f, 0.0f, 0.0f }, 40.0f, 20.0f, 40.0f),
-    rigidBlock({ 0, -9, 0 }, { 100, 10, 100 })
+    withContactEffect(rigidBlock({ 0, -9, 0 }, { 100, 10, 100 }), "Floor", kickedDustEffect)
   });
 
   addTower(objects);
@@ -135,7 +135,7 @@ json buildFallingBalls()
     daySun(100.0f),
     pointLight({ -10, -9.5f, 3 }, { 0.0f, 1.0f, 1.0f }, 12.0f, 6.0f, 30.0f),
     pointLight({ 10, -9.5f, 3 }, { 1.0f, 0.0f, 0.0f }, 12.0f, 6.0f, 30.0f),
-    rigidBlock({ 0, -15, 0 }, { 100, 3, 100 })
+    withContactEffect(rigidBlock({ 0, -15, 0 }, { 100, 3, 100 }), "Floor", kickedDustEffect)
   });
 
   std::random_device rd;
@@ -347,11 +347,17 @@ json buildTerrainBasin()
   {
     for (int col = 0; col < basin::tilesPerSide; ++col)
     {
-      objects.push_back(makeObject("Terrain Tile " + std::to_string(row) + " " + std::to_string(col), json::array({
+      const std::string name = "Terrain Tile " + std::to_string(row) + " " + std::to_string(col);
+      auto tile = makeObject(name, json::array({
         transform(basin::tileOrigin(row, col)),
         terrainCollider(basinTerrains[static_cast<size_t>(row * basin::tilesPerSide + col)],
                         basin::tileOpenSides(row, col))
-      })));
+      }));
+
+      // The tower over the arena tile lands and slides on it.
+      const bool arena = row == 1 && col == 1;
+      objects.push_back(arena ? withContactEffect(std::move(tile), name, kickedDustEffect)
+                              : std::move(tile));
     }
   }
 

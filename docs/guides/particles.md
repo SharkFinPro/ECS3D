@@ -4,10 +4,11 @@ This guide covers particle effects: fire, smoke, sparks and bursts you build as 
 play. It assumes the editor is running (see [Editor basics](editor-basics.md)).
 
 To see some first, start the editor with the built-in project (choose Explore the engine in the launcher, or run
-`ECS3DEditor` with no `--project`). The project's assets hold 18 sample effects you can select and edit. Every
+`ECS3DEditor` with no `--project`). The project's assets hold 19 sample effects you can select and edit. Every
 built-in scene plays an effect only where something in the scene calls for it, so you meet them as you explore:
 stardust around the Welcome Earth, twinkles on the floating lights, torches at the Terrain Showcase tunnel and a
-campfire in the Terrain Basin cave. Ramps, Tower Collapse and Falling Balls have none.
+campfire in the Terrain Basin cave. Ramps, Tower Collapse, Falling Balls and the Terrain Basin arena kick up dust
+where bodies land and slide.
 
 The Particles scene is a gallery with every effect in one view, laid out in rows from the camera. Its first row
 holds the original four:
@@ -19,7 +20,7 @@ holds the original four:
 - Debris: a one-shot burst. The Blast Pad object runs the Explosion starter script every 3 seconds and spawns
   Debris where it fires, so the blocks and spheres around it are thrown while the debris plays.
 
-The other fourteen use the particle textures or plain soft sprites:
+The other fifteen use the particle textures or plain soft sprites:
 
 | Effect | Look | Texture | Where it plays |
 |--------|------|---------|----------------|
@@ -37,6 +38,7 @@ The other fourteen use the particle textures or plain soft sprites:
 | Confetti | five colors burst up and flutter down | none | Particles |
 | Portal Swirl | purple and cyan sparks in local space | none | the middle spinner ring in Welcome, which it turns with, and the Portal Swirl object in Particles |
 | Dust Puffs | brown puffs | none | Particles |
+| Kicked Dust | a one-shot cloud of tan dust | none | the ContactEffect starter script plays it where bodies land and slide on the floors and ramps of Ramps, Tower Collapse and Falling Balls, the Terrain Basin arena tile and the Particles scene's Dust Slide and Ground (so bodies thrown by the blast pads kick up dust too) |
 
 They use both blend modes: everything is Alpha except the small glints in Torch, Magic Twinkles and Stardust.
 Additive only shows its color over darker backgrounds, and a scene here is a bright day, so the glints are saturated
@@ -138,7 +140,7 @@ public class SparkOnHit : ScriptBase
 }
 ```
 
-The Explosion starter script has the same Effect field; see [Starter scripts](starter-scripts.md).
+The Explosion and ContactEffect starter scripts have the same Effect field; see [Starter scripts](starter-scripts.md).
 
 ## In multiplayer
 

@@ -12,6 +12,7 @@
 #include "scenes/SceneManager.h"
 
 #include <glm/geometric.hpp>
+#include <glm/trigonometric.hpp>
 #include <glm/vec3.hpp>
 #include <nlohmann/json.hpp>
 #include <particles/ParticleEffect.h>
@@ -188,6 +189,20 @@ namespace {
     throw std::runtime_error(object.at("name").get<std::string>() + " has no Transform");
   }
 
+  glm::vec3 transformVec3(const nlohmann::json& object, const std::string& key)
+  {
+    for (const auto& component : object.at("components"))
+    {
+      if (component.at("type") == "Transform")
+      {
+        const auto& at = component.at(key);
+        return { at.at(0).get<float>(), at.at(1).get<float>(), at.at(2).get<float>() };
+      }
+    }
+
+    throw std::runtime_error(object.at("name").get<std::string>() + " has no Transform");
+  }
+
   std::set<std::string> effectNamesUsedBy(const nlohmann::json& project, const std::string& sceneName)
   {
     std::map<std::string, std::string> namesByUuid;
@@ -251,6 +266,51 @@ namespace {
     }
 
     return std::nullopt;
+  }
+
+  // The one object with this name has a collider, no body and exactly one ContactEffect script playing Kicked Dust.
+  void expectContactHost(const nlohmann::json& objects, const std::string& name)
+  {
+    size_t named = 0;
+    for (const auto& object : objects)
+    {
+      if (object.at("name") != name)
+      {
+        continue;
+      }
+
+      ++named;
+      EXPECT_TRUE(hasComponentOfType(object, "Collider"));
+      EXPECT_FALSE(hasComponentOfType(object, "RigidBody"));
+
+      ASSERT_EQ(object.at("scripts").size(), 1u);
+      const auto& script = object.at("scripts").at(0);
+      EXPECT_EQ(script.at("className"), "ContactEffect");
+      EXPECT_EQ(scriptField(script, "m_effect").at("value"), defaultproject::kickedDustEffect);
+    }
+
+    EXPECT_EQ(named, 1u);
+  }
+
+  // The scene and object name of every object carrying a ContactEffect script, one entry per script.
+  std::vector<std::pair<std::string, std::string>> contactEffectHosts(const nlohmann::json& project)
+  {
+    std::vector<std::pair<std::string, std::string>> found;
+    for (const auto& scene : sceneNames(project))
+    {
+      for (const auto& object : sceneNamed(project, scene).at("objects"))
+      {
+        for (const auto& script : object.at("scripts"))
+        {
+          if (script.at("className") == "ContactEffect")
+          {
+            found.emplace_back(scene, object.at("name").get<std::string>());
+          }
+        }
+      }
+    }
+
+    return found;
   }
 
   // One emitter outside the gallery and the check that it sits at what motivates it.
@@ -319,7 +379,7 @@ namespace {
   }
 }
 
-TEST(DefaultParticles, TheProjectShipsEighteenEffectsWithStableUuids)
+TEST(DefaultParticles, TheProjectShipsNineteenEffectsWithStableUuids)
 {
   const auto project = buildDefaultProject();
   const auto uuids = effectUuidsByName(project);
@@ -329,7 +389,7 @@ TEST(DefaultParticles, TheProjectShipsEighteenEffectsWithStableUuids)
   {
     distinct.insert(uuid);
   }
-  EXPECT_EQ(distinct.size(), 18u);
+  EXPECT_EQ(distinct.size(), 19u);
 
   const std::map<std::string, std::string> expected = {
     { "Fire", defaultproject::fireEffect },
@@ -349,17 +409,18 @@ TEST(DefaultParticles, TheProjectShipsEighteenEffectsWithStableUuids)
     { "Rain", defaultproject::rainEffect },
     { "Confetti", defaultproject::confettiEffect },
     { "Portal Swirl", defaultproject::portalSwirlEffect },
-    { "Dust Puffs", defaultproject::dustPuffsEffect }
+    { "Dust Puffs", defaultproject::dustPuffsEffect },
+    { "Kicked Dust", defaultproject::kickedDustEffect }
   };
 
-  EXPECT_EQ(project.at("assets").at("particleEffects").size(), 18u);
+  EXPECT_EQ(project.at("assets").at("particleEffects").size(), 19u);
   EXPECT_EQ(uuids, expected);
 }
 
 TEST(DefaultParticles, EveryBodyLoadsWithoutWarningsAndIsCanonical)
 {
   const auto bodies = effectBodies(buildDefaultProject());
-  ASSERT_EQ(bodies.size(), 18u);
+  ASSERT_EQ(bodies.size(), 19u);
 
   for (const auto& [name, body] : bodies)
   {
@@ -378,7 +439,7 @@ TEST(DefaultParticles, OnlyTheOneShotsFinishAndTheyDoSoInAFewSeconds)
   {
     SCOPED_TRACE(name);
     const auto duration = loadClean(body).finiteDuration();
-    if (name == "Debris" || name == "Blast")
+    if (name == "Debris" || name == "Blast" || name == "Kicked Dust")
     {
       ASSERT_TRUE(duration.has_value());
       EXPECT_GT(*duration, 0.0f);
@@ -512,14 +573,15 @@ TEST(DefaultParticles, EachSceneUsesOnlyItsMotivatedEffects)
     { "Welcome", { "Stardust", "Portal Swirl" } },
     // The cyan and red point lights are bare floating orbs that glitter.
     { "Lights and Players", { "Magic Twinkles" } },
-    // Nothing in these three scenes calls for an effect.
-    { "Ramps", {} },
-    { "Tower Collapse", {} },
-    { "Falling Balls", {} },
+    // Bodies land and slide on the floors and ramps, and kick up dust where they do.
+    { "Ramps", { "Kicked Dust" } },
+    { "Tower Collapse", { "Kicked Dust" } },
+    { "Falling Balls", { "Kicked Dust" } },
     // The torches flank the tunnel mouth, fireflies hang in the tunnel and stardust glitters over the floating island.
     { "Terrain Showcase", { "Torch", "Fireflies", "Stardust" } },
-    // The camp at the north cave's mouth burns on its logs and its smoke leaves the open trench.
-    { "Terrain Basin", { "Fire", "Billowing Smoke" } }
+    // The camp at the north cave's mouth burns on its logs and its smoke leaves the open trench. The tower lands on the
+    // arena tile and kicks up dust.
+    { "Terrain Basin", { "Fire", "Billowing Smoke", "Kicked Dust" } }
   };
 
   const auto project = buildDefaultProject();
@@ -564,6 +626,120 @@ TEST(DefaultParticles, GalleryOnlyEffectsStayInTheGallery)
       EXPECT_FALSE(galleryOnly.contains(effect)) << effect;
     }
   }
+}
+
+TEST(DefaultParticles, TheContactEffectHostsAreStaticSurfacesWhereBodiesLandAndSlide)
+{
+  const std::vector<std::pair<std::string, std::string>> hosts = {
+    { "Ramps", "Floor" }, { "Ramps", "Left Ramp" }, { "Ramps", "Right Ramp" },
+    { "Tower Collapse", "Floor" },
+    { "Falling Balls", "Floor" },
+    { "Terrain Basin", "Terrain Tile 1 1" },
+    { "Particles", "Ground" }, { "Particles", "Dust Slide" }
+  };
+
+  const auto project = buildDefaultProject();
+
+  // Kicked Dust finishes by itself, so the script has nothing to destroy early.
+  EXPECT_TRUE(loadClean(effectBodies(project).at("Kicked Dust")).finiteDuration().has_value());
+
+  for (const auto& [scene, name] : hosts)
+  {
+    SCOPED_TRACE(scene + " / " + name);
+    expectContactHost(sceneNamed(project, scene).at("objects"), name);
+  }
+
+  const auto found = contactEffectHosts(project);
+  for (const auto& host : found)
+  {
+    EXPECT_NE(std::find(hosts.begin(), hosts.end(), host), hosts.end())
+      << host.first << " has an unlisted ContactEffect host: " << host.second;
+  }
+
+  // Positive control: the walk reaches every host.
+  EXPECT_EQ(found.size(), hosts.size());
+}
+
+TEST(DefaultParticles, TheRampsKeepOnePlayerOneSphereAndOneBlock)
+{
+  const auto project = buildDefaultProject();
+  const auto& objects = sceneNamed(project, "Ramps").at("objects");
+
+  std::vector<std::string> bodies;
+  std::vector<std::string> statics;
+  for (const auto& object : objects)
+  {
+    if (!hasComponentOfType(object, "Collider"))
+    {
+      continue;
+    }
+
+    const bool body = hasComponentOfType(object, "RigidBody");
+    const bool isPlayer = hasComponentOfType(object, "PlayerController");
+    std::string subType;
+    for (const auto& component : object.at("components"))
+    {
+      if (component.at("type") == "Collider")
+      {
+        subType = component.at("subType").get<std::string>();
+      }
+    }
+
+    if (!body)
+    {
+      statics.push_back(object.at("name").get<std::string>());
+      continue;
+    }
+
+    const glm::vec3 at = positionOf(object);
+    const std::string kind = isPlayer ? "player" : subType == "Sphere" ? "sphere" : subType == "Box" ? "block" : "?";
+    bodies.push_back(kind + " " + std::to_string(static_cast<int>(at.x)) + " " +
+                     std::to_string(static_cast<int>(at.y)) + " " + std::to_string(static_cast<int>(at.z)));
+  }
+
+  std::sort(bodies.begin(), bodies.end());
+  std::sort(statics.begin(), statics.end());
+  EXPECT_EQ(bodies, (std::vector<std::string>{ "block -22 10 -3", "player 5 0 5", "sphere 2 0 3" }));
+  EXPECT_EQ(statics, (std::vector<std::string>{ "Floor", "Left Ramp", "Right Ramp" }));
+}
+TEST(DefaultParticles, TheDustSlideSpawnerDropsBlocksOntoTheHighEndOfTheSlide)
+{
+  const auto project = buildDefaultProject();
+  const auto& objects = sceneNamed(project, "Particles").at("objects");
+  const auto& slide = sceneObjectNamed(objects, "Dust Slide");
+  const auto& spawner = sceneObjectNamed(objects, "Dust Slide Spawner");
+
+  ASSERT_EQ(spawner.at("scripts").size(), 1u);
+  const auto& script = spawner.at("scripts").at(0);
+  EXPECT_EQ(script.at("className"), "Spawner");
+  EXPECT_EQ(scriptField(script, "m_prefab").at("value"), defaultproject::blockPrefab);
+  EXPECT_GT(scriptField(script, "m_interval").at("value").get<float>(), 0.0f);
+
+  // The slide is tilted about z, so its -x end is the high one: the spawner stands over that half, inside the slide's
+  // footprint and above its top, and the low end rests on the ground.
+  const glm::vec3 slideAt = positionOf(slide);
+  const glm::vec3 spawnerAt = positionOf(spawner);
+  const glm::vec3 halfExtents = transformVec3(slide, "scale");
+  const float tiltDegrees = -transformVec3(slide, "rotation").z;
+  const float tilt = glm::radians(tiltDegrees);
+
+  // A block slides only on a slope whose tangent exceeds its friction.
+  EXPECT_GT(std::tan(tilt), defaultproject::propFriction);
+  EXPECT_LT(spawnerAt.x, slideAt.x);
+  EXPECT_GT(spawnerAt.x, slideAt.x - halfExtents.x);
+  EXPECT_NEAR(spawnerAt.z, slideAt.z, halfExtents.z);
+  const float surfaceAtSpawner =
+    slideAt.y + (slideAt.x - spawnerAt.x) * std::tan(tilt) + halfExtents.y / std::cos(tilt);
+  EXPECT_GT(spawnerAt.y - surfaceAtSpawner, 1.5f);
+  EXPECT_LT(spawnerAt.y - surfaceAtSpawner, 3.0f);
+
+  const float lowEndY = slideAt.y - halfExtents.x * std::sin(tilt) - halfExtents.y * std::cos(tilt);
+  const float highEndY = slideAt.y + halfExtents.x * std::sin(tilt) - halfExtents.y * std::cos(tilt);
+  EXPECT_NEAR(lowEndY, 0.0f, 0.05f);
+  EXPECT_GT(highEndY, lowEndY + 2.0f);
+  // The slide is a static object and carries no emitter of its own.
+  EXPECT_FALSE(hasComponentOfType(slide, "RigidBody"));
+  EXPECT_FALSE(hasComponentOfType(slide, "ParticleEmitter"));
 }
 
 TEST(DefaultParticles, EveryNonGalleryEmitterSitsAtItsMotivation)
@@ -717,8 +893,8 @@ TEST(DefaultParticles, TheLoadedProjectResolvesEveryEffectAndTheSceneInstantiate
     EXPECT_NE(loaded.assetRegistry.particleEffect(uuids::uuid::from_string(effect).value()), nullptr);
   }
 
-  EXPECT_EQ(loaded.assetRegistry.particleEffect(uuids::uuid::from_string("00000000-0000-4000-8000-000000000000").value()),
-            nullptr);
+  const auto missing = uuids::uuid::from_string("00000000-0000-4000-8000-000000000000").value();
+  EXPECT_EQ(loaded.assetRegistry.particleEffect(missing), nullptr);
 
   std::shared_ptr<SceneAsset> particles;
   for (const auto& [uuid, scene] : loaded.sceneManager.getScenes())

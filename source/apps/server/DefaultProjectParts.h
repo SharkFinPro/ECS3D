@@ -53,6 +53,10 @@ inline const std::string particleSmoke4x4Texture = "d8cbe940-faf3-483c-b9fb-3a96
 inline const std::string particleFlame4x4Texture = "0574f7f8-4f79-41e9-acdc-aecb86888e3b";
 inline const std::string particleTwinkle2x2Texture = "2dbcf426-5c24-49dd-8ee3-a5e5eaffa156";
 
+// Friction of the default project's props (blocks, spheres, capsules, library shapes); a body slides on a slope whose
+// tangent exceeds it.
+inline constexpr float propFriction = 0.5f;
+
 // Stable prefab UUIDs, so a script can spawn one by a uuid it can hardcode (World.spawnPrefab).
 inline const std::string blockPrefab = "0a1e5c2d-7b3f-4a91-8c60-1d4e2f6a8b03";
 inline const std::string rigidBlockPrefab = "3f8c1a47-92d5-4e08-b1a6-5c7e09f4d2b1";
@@ -90,6 +94,7 @@ inline const std::string rainEffect = "331e6773-4bf8-459a-8c02-1ff345e9a714";
 inline const std::string confettiEffect = "7b73b6fb-fde0-4d98-9839-ab7ac45a44da";
 inline const std::string portalSwirlEffect = "5e8879c0-e9b7-4cb6-b60c-3aec70a90e97";
 inline const std::string dustPuffsEffect = "58373d5f-4cf6-490f-bd60-2830236c4c60";
+inline const std::string kickedDustEffect = "8c60894c-1a74-4b8c-aa63-882315892b22";
 
 // The built-in project's one terrain, generated in memory at server startup.
 inline const std::string showcaseTerrain = "5b0c7e42-3f1d-4a86-9e27-c4d81a6f2b95";
@@ -190,6 +195,11 @@ struct LibraryShape
 // An emitter object that also runs the Explosion starter script, which spawns the effect every fireEvery seconds.
 [[nodiscard]] nlohmann::json explosionObject(const std::string& name, const glm::vec3& position, float fireEvery,
                                              const std::string& effect);
+
+// The object renamed, with the ContactEffect starter script added: it plays the effect where a body lands on it and
+// along the trail of a body that slides or rolls on it.
+[[nodiscard]] nlohmann::json withContactEffect(nlohmann::json object, const std::string& name,
+                                               const std::string& effect);
 
 // A static block with no body, tinted by a texture, for an emitter to stand on.
 [[nodiscard]] nlohmann::json pedestal(const std::string& name, const glm::vec3& center, const glm::vec3& halfExtents,

@@ -299,6 +299,35 @@ ParticleLayer dustBurst()
   layer.noiseFrequency = 1.0f;
   return layer;
 }
+
+ParticleLayer kickedDust()
+{
+  ParticleLayer layer;
+  layer.name = "Kicked Dust";
+  layer.maxParticles = 24;
+  layer.duration = 0.1f;
+  layer.looping = false;
+  layer.rate = 0.0f;
+  layer.bursts = { { 0.0f, 6 } };
+  layer.shape = ParticleShape::cone;
+  layer.radius = 0.5f;
+  layer.angle = 75.0f;
+  layer.lifetime = { 1.0f, 1.6f };
+  layer.speed = { 1.0f, 2.5f };
+  layer.size = { 1.0f, 1.6f };
+  layer.sizeOverLife = { { 0.0f, 0.6f }, { 1.0f, 2.2f } };
+  layer.rotation = { 0.0f, 360.0f };
+  layer.angularVelocity = { -60.0f, 60.0f };
+  layer.colorOverLife = {
+    colorKey(0.0f, 0.55f, 0.47f, 0.38f, 0.0f),
+    colorKey(0.15f, 0.55f, 0.47f, 0.38f, 0.65f),
+    colorKey(1.0f, 0.55f, 0.47f, 0.38f, 0.0f)
+  };
+  layer.drag = 2.0f;
+  layer.noiseStrength = 0.3f;
+  layer.noiseFrequency = 1.0f;
+  return layer;
+}
 }
 
 json particleEffectAssets()
@@ -346,7 +375,8 @@ json particleEffectAssets()
       portalShell("Purple", { 0.65f, 0.25f, 1.0f }),
       portalShell("Cyan", { 0.2f, 0.9f, 1.0f })
     }),
-    effectAsset("Dust Puffs", dustPuffsEffect, { dustBurst() })
+    effectAsset("Dust Puffs", dustPuffsEffect, { dustBurst() }),
+    effectAsset("Kicked Dust", kickedDustEffect, { kickedDust() })
   });
 }
 

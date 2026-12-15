@@ -1,7 +1,9 @@
 #include "DefaultProjectParts.h"
 #include <nlohmann/json.hpp>
 #include <glm/geometric.hpp>
+#include <glm/trigonometric.hpp>
 #include <glm/vec3.hpp>
+#include <cmath>
 #include <string>
 #include <utility>
 
@@ -37,6 +39,32 @@ json explosionScript(const float fireEvery, const std::string& effect)
   };
 }
 
+json contactEffectScript(const std::string& effect)
+{
+  return {
+    { "type", "Script" },
+    { "className", "ContactEffect" },
+    { "fields", json::array({
+      { { "name", "m_effect" }, { "type", "string" }, { "value", effect } }
+    })}
+  };
+}
+
+json dropperScript(const std::string& prefab, const float interval, const int maxAlive)
+{
+  return {
+    { "type", "Script" },
+    { "className", "Spawner" },
+    { "fields", json::array({
+      { { "name", "m_prefab" }, { "type", "string" }, { "value", prefab } },
+      { { "name", "m_interval" }, { "type", "float" }, { "value", interval } },
+      { { "name", "m_maxAlive" }, { "type", "int" }, { "value", maxAlive } },
+      { { "name", "m_offsetRadius" }, { "type", "float" }, { "value", 0.0f } },
+      { { "name", "m_spawnOnStart" }, { "type", "bool" }, { "value", true } }
+    })}
+  };
+}
+
 json spinnerScript(const glm::vec3& axis, const float degreesPerSecond)
 {
   return {
@@ -60,6 +88,14 @@ json explosionObject(const std::string& name, const glm::vec3& position, const f
                      const std::string& effect)
 {
   return makeObject(name, json::array({ transform(position) }), json::array({ explosionScript(fireEvery, effect) }));
+}
+
+json withContactEffect(json object, const std::string& name, const std::string& effect)
+{
+  object["name"] = name;
+  object.at("scripts").push_back(contactEffectScript(effect));
+
+  return object;
 }
 
 json spinningEmitterObject(const std::string& name, const glm::vec3& position, const std::string& effect,
@@ -134,6 +170,32 @@ void addBackRow(json& objects)
   objects.push_back(emitterObject("Rain", { 15.0f, 7.0f, -12.0f }, rainEffect));
 }
 
+// A ramp at the back left, tilted 35 degrees about z so its high end is the -x end and its low end rests on the ground.
+// It is steeper than the slope at which a body with the prop friction starts to slide. A spawner above the high end
+// drops a block every few seconds that slides across the view, leaving a trail of Kicked Dust on the slope.
+void addDustSlide(json& objects)
+{
+  constexpr float tiltDegrees = 35.0f;
+  constexpr float halfLength = 3.5f;
+  constexpr float halfThickness = 0.2f;
+  constexpr float centerX = -15.5f;
+  constexpr float centerZ = -5.0f;
+  constexpr float spawnerAlongSlope = 2.0f;
+  const float tilt = glm::radians(tiltDegrees);
+  const float centerY = halfLength * std::sin(tilt) + halfThickness * std::cos(tilt);
+
+  objects.push_back(withContactEffect(rigidBlock({ centerX, centerY, centerZ }, { halfLength, halfThickness, 1.5f },
+                                                 { 0.0f, 0.0f, -tiltDegrees }),
+                                      "Dust Slide", kickedDustEffect));
+
+  const float surfaceY = centerY + spawnerAlongSlope * std::sin(tilt) + halfThickness / std::cos(tilt);
+  auto spawner = makeObject("Dust Slide Spawner",
+                            json::array({ transform({ centerX - spawnerAlongSlope * std::cos(tilt), surfaceY + 2.0f,
+                                                      centerZ }) }),
+                            json::array({ dropperScript(blockPrefab, 3.0f, 3) }));
+  objects.push_back(std::move(spawner));
+}
+
 }
 
 // The ground is a 60 x 60 slab with its top at y = 0. The campfire, chimney, spark fountain and blast pad stand in a
@@ -143,13 +205,14 @@ json buildParticlesScene()
 {
   json objects = json::array({
     daySun(60.0f),
-    rigidBlock({ 0.0f, -1.0f, 0.0f }, { 30.0f, 1.0f, 30.0f }),
+    withContactEffect(rigidBlock({ 0.0f, -1.0f, 0.0f }, { 30.0f, 1.0f, 30.0f }), "Ground", kickedDustEffect),
     player({ 0.0f, 1.0f, 24.0f }, 0, glm::normalize(glm::vec3(0.0f, -0.1f, -1.0f)))
   });
 
   addCenterRow(objects);
   addNearRow(objects);
   addBackRow(objects);
+  addDustSlide(objects);
 
   return objects;
 }

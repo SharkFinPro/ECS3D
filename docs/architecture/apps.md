@@ -53,7 +53,7 @@ while playing) the same way it already undoes an edited Transform.
   tile, and a stack on top of and inside each feature (`basin::caves::stacks()`) are sized by the constants in `basin`
   and placed at random per launch. The noise and the heightmap fill and slope painting the terrains share live in
   `DefaultTerrainNoise.h` and `DefaultTerrainPaint`.
-  `DefaultParticleEffects` and `DefaultParticleLayers` (the textured layers) build the 18 sample effects the project ships in its `particleEffects` assets, nine of
+  `DefaultParticleEffects` and `DefaultParticleLayers` (the textured layers) build the 19 sample effects the project ships in its `particleEffects` assets, nine of
   them textured with the particle textures (three as flipbooks). A scene outside the Particles scene places an effect
   only at the object that motivates it, as an emitter object (a Transform and a ParticleEmitter): stardust on the
   Welcome Earth, a swirl on its middle spinner ring, twinkles on the Lights and Players point lights, torches with
