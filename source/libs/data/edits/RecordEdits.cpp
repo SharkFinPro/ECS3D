@@ -528,15 +528,24 @@ std::optional<EditCommand> commandForAddAsset(const nlohmann::json& asset, const
   const std::string className = stringField(asset, "className");
   const std::string body = stringField(asset, "body");
 
+  const bool bodyOwned = type == AssetType::Prefab || type == AssetType::ParticleEffect;
+
+  // A same-type op over its own uuid and name changes something only when it replaces a prefab's or effect's
+  // body. Every other asset type, and an identical body, leaves the registry as it was.
   const auto* record = view.getByUUID(assetUUID.value());
-  if (record && record->type == type)
+  if (record && record->type == type && path == record->path)
   {
+    if (!bodyOwned || body == record->body)
+    {
+      return std::nullopt;
+    }
+
     return EditCommand::replaceAsset(assetUUID.value(), type, record->path, record->className,
                                      record->body, path, className, body);
   }
 
-  // registerAsset drops an op whose uuid is held under another type, unless its name updates a same-type
-  // prefab or effect in place - the path branch below records that.
+  // registerAsset drops an op whose uuid is already held, unless its name updates a same-type prefab or
+  // effect in place - the path branch below records that.
   if (record && (path.empty() || !view.getByPath(path)))
   {
     return std::nullopt;
@@ -549,7 +558,6 @@ std::optional<EditCommand> commandForAddAsset(const nlohmann::json& asset, const
   // the incoming uuid either way would put a command on the stack targeting an asset that does not exist.
   if (const auto* byPath = !path.empty() ? view.getByPath(path) : nullptr)
   {
-    const bool bodyOwned = type == AssetType::Prefab || type == AssetType::ParticleEffect;
     if (!bodyOwned || byPath->type != type)
     {
       return std::nullopt;

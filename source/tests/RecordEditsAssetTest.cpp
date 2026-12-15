@@ -122,12 +122,7 @@ TEST(RecordEdits, AddAssetOverAUUIDHeldUnderAnotherTypeIsNotRecorded)
   EXPECT_EQ(scene.assetRegistry.getByUUID(anotherUUID())->type, AssetType::Prefab);
   EXPECT_EQ(scene.assetRegistry.getByPath("Fire"), nullptr);
 
-  // Positive controls: the same type over the same uuids still records a replacement.
-  const nlohmann::json modelOverModel = {
-    { "assetType", "model" },
-    { "uuid", uuidString(someOtherUUID()) },
-    { "path", "models/thing.obj" }
-  };
+  // Positive control: the same type over the same uuid and name with a new body still records a replacement.
   const nlohmann::json prefabOverPrefab = {
     { "assetType", "prefab" },
     { "uuid", uuidString(anotherUUID()) },
@@ -135,11 +130,10 @@ TEST(RecordEdits, AddAssetOverAUUIDHeldUnderAnotherTypeIsNotRecorded)
     { "body", newPrefabBody }
   };
 
-  const auto modelCommand = edits::commandForAddAsset(modelOverModel, scene.assetRegistry);
-  ASSERT_TRUE(modelCommand.has_value());
-  EXPECT_EQ(*modelCommand, edits::EditCommand::replaceAsset(someOtherUUID(), AssetType::Model, "models/thing.obj",
-                                                            "", "", "models/thing.obj", "", ""));
-  EXPECT_TRUE(edits::commandForAddAsset(prefabOverPrefab, scene.assetRegistry).has_value());
+  const auto prefabCommand = edits::commandForAddAsset(prefabOverPrefab, scene.assetRegistry);
+  ASSERT_TRUE(prefabCommand.has_value());
+  EXPECT_EQ(*prefabCommand, edits::EditCommand::replaceAsset(anotherUUID(), AssetType::Prefab, "Block", "",
+                                                             oldPrefabBody, "Block", "", newPrefabBody));
 }
 
 TEST(RecordEdits, AddAssetOverAUUIDHeldUnderAnotherTypeStillRecordsAnInPlaceUpdateByName)
@@ -566,4 +560,156 @@ TEST(RecordEdits, TerrainAddAndRemoveAreNotRecordedButRenameIs)
                                                     scene.assetRegistry);
   ASSERT_TRUE(renamed.has_value());
   EXPECT_EQ(*renamed, edits::EditCommand::renameAsset(terrainUUID, "Hills", "Dunes"));
+}
+
+// --- A same-type op over a held uuid is recorded only when the registry updates that record's body.
+
+namespace {
+  struct RecordSnapshot
+  {
+    bool present = false;
+    AssetType type = AssetType::Unknown;
+    std::string path;
+    std::string body;
+
+    bool operator==(const RecordSnapshot&) const = default;
+  };
+
+  RecordSnapshot snapshotOf(const AssetRegistry& registry, const uuids::uuid& uuid)
+  {
+    const auto* record = registry.getByUUID(uuid);
+    return record ? RecordSnapshot{ true, record->type, record->path, record->body } : RecordSnapshot{};
+  }
+
+  const nlohmann::json& prefabOp(const uuids::uuid& uuid, const std::string& name, const std::string& body)
+  {
+    static nlohmann::json op;
+    op = { { "assetType", "prefab" }, { "uuid", uuidString(uuid) }, { "name", name }, { "body", body } };
+    return op;
+  }
+}
+
+TEST(RecordEdits, AddAssetOverItsOwnUUIDAndNameWithANewBodyRecordsAReplaceThatUndoRestores)
+{
+  AssetScene scene;
+  SceneManager sceneManager;
+  scene.assetRegistry.registerAsset({ .uuid = someOtherUUID(), .type = AssetType::Prefab,
+                                      .path = "Block", .body = oldPrefabBody });
+
+  const auto op = prefabOp(someOtherUUID(), "Block", newPrefabBody);
+  const auto command = edits::commandForAddAsset(op, scene.assetRegistry);
+  ASSERT_TRUE(command.has_value());
+  EXPECT_EQ(*command, edits::EditCommand::replaceAsset(someOtherUUID(), AssetType::Prefab, "Block", "",
+                                                       oldPrefabBody, "Block", "", newPrefabBody));
+
+  replication::applyAddAsset(scene.assetRegistry, sceneManager, scene.componentRegistry, op);
+  ASSERT_EQ(scene.assetRegistry.getByUUID(someOtherUUID())->body, newPrefabBody);
+
+  edits::EditHistory history;
+  history.record(*command);
+  const auto undoOutcome = history.undo(*scene.objectManager, &scene.assetRegistry);
+  ASSERT_EQ(undoOutcome.result, edits::HistoryResult::applied);
+  ASSERT_TRUE(undoOutcome.messagePayload.has_value());
+  replication::applyAddAsset(scene.assetRegistry, sceneManager, scene.componentRegistry,
+                             replication::unpackAddAsset(*undoOutcome.messagePayload));
+  EXPECT_EQ(scene.assetRegistry.getByUUID(someOtherUUID())->body, oldPrefabBody);
+}
+
+TEST(RecordEdits, AddAssetOfASceneOverAnExistingSceneIsNotRecorded)
+{
+  AssetScene scene;
+  SceneManager sceneManager;
+
+  const nlohmann::json sceneOp = { { "assetType", "scene" }, { "uuid", uuidString(someOtherUUID()) },
+                                   { "name", "Main" } };
+  ASSERT_TRUE(replication::applyAddAsset(scene.assetRegistry, sceneManager, scene.componentRegistry, sceneOp));
+  const auto before = snapshotOf(scene.assetRegistry, someOtherUUID());
+  ASSERT_TRUE(before.present);
+
+  EXPECT_FALSE(edits::commandForAddAsset(sceneOp, scene.assetRegistry).has_value());
+  replication::applyAddAsset(scene.assetRegistry, sceneManager, scene.componentRegistry, sceneOp);
+  EXPECT_EQ(snapshotOf(scene.assetRegistry, someOtherUUID()), before);
+
+  // Positive control: a scene under a fresh uuid and name is an addition.
+  const nlohmann::json freshScene = { { "assetType", "scene" }, { "uuid", uuidString(anotherUUID()) },
+                                      { "name", "Other" } };
+  EXPECT_TRUE(edits::commandForAddAsset(freshScene, scene.assetRegistry).has_value());
+}
+
+TEST(RecordEdits, AddAssetOfAPrefabOverItsOwnUUIDUnderANewNameIsNotRecorded)
+{
+  AssetScene scene;
+  SceneManager sceneManager;
+  scene.assetRegistry.registerAsset({ .uuid = someOtherUUID(), .type = AssetType::Prefab,
+                                      .path = "Block", .body = oldPrefabBody });
+  const auto before = snapshotOf(scene.assetRegistry, someOtherUUID());
+
+  const auto renamed = prefabOp(someOtherUUID(), "Brick", newPrefabBody);
+  EXPECT_FALSE(edits::commandForAddAsset(renamed, scene.assetRegistry).has_value());
+  replication::applyAddAsset(scene.assetRegistry, sceneManager, scene.componentRegistry, renamed);
+  EXPECT_EQ(snapshotOf(scene.assetRegistry, someOtherUUID()), before);
+  EXPECT_EQ(scene.assetRegistry.getByPath("Brick"), nullptr);
+
+  // Positive control: the same op under the record's own name records.
+  EXPECT_TRUE(edits::commandForAddAsset(prefabOp(someOtherUUID(), "Block", newPrefabBody),
+                                        scene.assetRegistry).has_value());
+}
+
+TEST(RecordEdits, AddAssetOfAModelOverItsOwnUUIDAndPathIsNotRecorded)
+{
+  AssetScene scene;
+  SceneManager sceneManager;
+  scene.assetRegistry.registerAsset({ .uuid = someOtherUUID(), .type = AssetType::Model,
+                                      .path = "models/thing.obj" });
+  const auto before = snapshotOf(scene.assetRegistry, someOtherUUID());
+
+  const nlohmann::json op = { { "assetType", "model" }, { "uuid", uuidString(someOtherUUID()) },
+                              { "path", "models/thing.obj" } };
+  EXPECT_FALSE(edits::commandForAddAsset(op, scene.assetRegistry).has_value());
+  replication::applyAddAsset(scene.assetRegistry, sceneManager, scene.componentRegistry, op);
+  EXPECT_EQ(snapshotOf(scene.assetRegistry, someOtherUUID()), before);
+
+  // Positive control: a model under a fresh uuid and path is an addition.
+  const nlohmann::json fresh = { { "assetType", "model" }, { "uuid", uuidString(anotherUUID()) },
+                                 { "path", "models/other.obj" } };
+  EXPECT_TRUE(edits::commandForAddAsset(fresh, scene.assetRegistry).has_value());
+}
+
+TEST(RecordEdits, AddAssetOfAPrefabOverItsOwnUUIDAndNameWithAnIdenticalBodyIsNotRecorded)
+{
+  AssetScene scene;
+  SceneManager sceneManager;
+  scene.assetRegistry.registerAsset({ .uuid = someOtherUUID(), .type = AssetType::Prefab,
+                                      .path = "Block", .body = oldPrefabBody });
+  const auto before = snapshotOf(scene.assetRegistry, someOtherUUID());
+
+  const auto same = prefabOp(someOtherUUID(), "Block", oldPrefabBody);
+  EXPECT_FALSE(edits::commandForAddAsset(same, scene.assetRegistry).has_value());
+  replication::applyAddAsset(scene.assetRegistry, sceneManager, scene.componentRegistry, same);
+  EXPECT_EQ(snapshotOf(scene.assetRegistry, someOtherUUID()), before);
+
+  // Positive control: a different body records.
+  EXPECT_TRUE(edits::commandForAddAsset(prefabOp(someOtherUUID(), "Block", newPrefabBody),
+                                        scene.assetRegistry).has_value());
+}
+
+TEST(RecordEdits, AddAssetOfAPrefabOverItsOwnUUIDUnderAnotherPrefabsNameReplacesThatPrefab)
+{
+  AssetScene scene;
+  SceneManager sceneManager;
+  scene.assetRegistry.registerAsset({ .uuid = someOtherUUID(), .type = AssetType::Prefab,
+                                      .path = "Block", .body = oldPrefabBody });
+  scene.assetRegistry.registerAsset({ .uuid = anotherUUID(), .type = AssetType::Prefab,
+                                      .path = "Brick", .body = oldPrefabBody });
+  const auto ownerBefore = snapshotOf(scene.assetRegistry, someOtherUUID());
+
+  const auto op = prefabOp(someOtherUUID(), "Brick", newPrefabBody);
+  const auto command = edits::commandForAddAsset(op, scene.assetRegistry);
+  ASSERT_TRUE(command.has_value());
+  EXPECT_EQ(*command, edits::EditCommand::replaceAsset(anotherUUID(), AssetType::Prefab, "Brick", "",
+                                                       oldPrefabBody, "Brick", "", newPrefabBody));
+
+  replication::applyAddAsset(scene.assetRegistry, sceneManager, scene.componentRegistry, op);
+  EXPECT_EQ(scene.assetRegistry.getByUUID(anotherUUID())->body, newPrefabBody);
+  EXPECT_EQ(snapshotOf(scene.assetRegistry, someOtherUUID()), ownerBefore);
 }

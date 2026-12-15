@@ -49,11 +49,12 @@ before state from the replicated view while that view still holds it, and record
 nothing faithful can be derived for (a stale view, an op with no matching kind, a creating op with no
 usable uuid) is logged at debug and
 skipped rather than refused. Terrain asset removal is recorded when the caller passes a `TerrainStore` that holds the terrain completely and a terrain create is recorded by the create flow, see
-[terrain.md](terrain.md#undo-and-redo). The `replaceAsset` kind exists for the other asset recording: an `addAsset` over a uuid - or a
-prefab name - the registry already holds under the op's own type replaces a record rather than adding one
+[terrain.md](terrain.md#undo-and-redo). The `replaceAsset` kind exists for the other asset recording: an `addAsset` that updates the body of a
+prefab or particle effect the registry already holds replaces a record rather than adding one
 (a prefab body edit,
 "Save as Prefab" over an existing name, which mints a fresh uuid the name-keyed registry then discards),
-and `addAsset`'s reverse would delete the prefab instead of restoring its previous body. A `renameAsset` of a scene
+and `addAsset`'s reverse would delete the prefab instead of restoring its previous body. An op over a held
+uuid that the registry ignores (a scene or file asset, an identical body, a new name) records nothing. A `renameAsset` of a scene
 records the scene's name (its record's `path`) as the before value, since a scene has no display override, and
 its undo and redo validations compare against that name. Both stacks are cleared wherever the authored scene they refer to is replaced: load project
 (New/Open), scene switch, and (re)connect (any stashed authored history goes too). A snapshot clears them too when its active scene
