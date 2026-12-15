@@ -393,6 +393,67 @@ TEST_F(ViewportGizmoTest, RegainingEditabilityWithTheButtonStillHeldDoesNotResum
   EXPECT_EQ(gesturesEnded, 2);
 }
 
+TEST_F(ViewportGizmoTest, APressMadeWhileReadOnlyDoesNotStartADragWhenEditingReturns)
+{
+  m_gizmo.setMode(gizmo::Mode::translate);
+  const auto object = fixtures::addObject(m_scene, "Object");
+  const auto transform = fixtures::transformOf(object);
+  const auto target = object->getUUID();
+
+  const glm::vec2 tip = xArrowTip(object, m_view);
+  const nlohmann::json poseBefore = transform->serialize();
+
+  step(target, tip, false, false);
+  step(target, tip, true, false);
+  step(target, tip, true);
+  step(target, tip + glm::vec2(movePixels, 0.0f), true);
+
+  EXPECT_TRUE(edits.empty());
+  EXPECT_TRUE(commits.empty());
+  EXPECT_EQ(gesturesEnded, 0);
+  EXPECT_EQ(transform->serialize(), poseBefore);
+
+  step(target, tip + glm::vec2(movePixels, 0.0f), false);
+  EXPECT_TRUE(commits.empty());
+
+  pressAndMove(object, tip, glm::vec2(movePixels, 0.0f), 2);
+  EXPECT_FALSE(edits.empty());
+  EXPECT_GT(transform->getPosition().x, 0.0f);
+
+  step(target, tip + glm::vec2(2.0f * movePixels, 0.0f), false);
+  EXPECT_EQ(commits.size(), 1u);
+  EXPECT_EQ(gesturesEnded, 1);
+}
+
+TEST_F(ViewportGizmoTest, APressMadeWithNoTargetDoesNotStartADragWhenTheTargetAppears)
+{
+  m_gizmo.setMode(gizmo::Mode::translate);
+  const auto object = fixtures::addObject(m_scene, "Object");
+  const auto transform = fixtures::transformOf(object);
+  const auto target = object->getUUID();
+
+  const glm::vec2 tip = xArrowTip(object, m_view);
+  const nlohmann::json poseBefore = transform->serialize();
+
+  step(std::nullopt, tip, false);
+  step(std::nullopt, tip, true);
+  step(target, tip, true);
+  step(target, tip + glm::vec2(movePixels, 0.0f), true);
+
+  EXPECT_TRUE(edits.empty());
+  EXPECT_TRUE(commits.empty());
+  EXPECT_EQ(gesturesEnded, 0);
+  EXPECT_EQ(transform->serialize(), poseBefore);
+
+  step(target, tip + glm::vec2(movePixels, 0.0f), false);
+  pressAndMove(object, tip, glm::vec2(movePixels, 0.0f), 2);
+  EXPECT_FALSE(edits.empty());
+  EXPECT_GT(transform->getPosition().x, 0.0f);
+
+  step(target, tip + glm::vec2(2.0f * movePixels, 0.0f), false);
+  EXPECT_EQ(commits.size(), 1u);
+}
+
 TEST_F(ViewportGizmoTest, LosingTheTargetObjectMidDragEndsTheGestureWithoutACommit)
 {
   m_gizmo.setMode(gizmo::Mode::translate);
