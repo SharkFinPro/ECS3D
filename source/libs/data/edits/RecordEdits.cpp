@@ -535,7 +535,7 @@ std::optional<EditCommand> commandForAddAsset(const nlohmann::json& asset, const
   if (type == AssetType::Scene && !view.getByUUID(assetUUID.value()))
   {
     const std::string sceneName = SceneManager::uniqueName(
-      asset.value("name", std::string{ "New Scene" }), [&](const std::string& candidate) {
+      asset.contains("name") ? path : std::string{ "New Scene" }, [&](const std::string& candidate) {
         return view.isPathOwnedByOther(candidate, assetUUID.value());
       });
 
