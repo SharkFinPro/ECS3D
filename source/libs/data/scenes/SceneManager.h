@@ -47,7 +47,7 @@ public:
                                             const std::function<bool(const std::string&)>& isTakenElsewhere = {}) const;
 
   // The suffix rule behind uniqueSceneName, for callers that hold no SceneManager: `desiredName` (or "Scene" when
-  // empty) if `isTaken` rejects nothing, otherwise the lowest free " (N)" variant.
+  // empty) if `isTaken` does not reject it, otherwise the lowest free " (N)" variant.
   [[nodiscard]] static std::string uniqueName(const std::string& desiredName,
                                               const std::function<bool(const std::string&)>& isTaken);
 
