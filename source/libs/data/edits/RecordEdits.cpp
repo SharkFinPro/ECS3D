@@ -554,11 +554,11 @@ std::optional<EditCommand> commandForAddAsset(const nlohmann::json& asset, const
   // registerAsset keys off the path, not the uuid, and the uuid an op carries for a new asset is minted
   // fresh every time (see ObjectGUIManager::saveAsPrefab). So an op whose uuid is unknown but whose path
   // is already registered does NOT create anything under that uuid: a prefab or effect updates the record
-  // already under that name and keeps ITS uuid, and every other type is refused outright (first-wins). Recording
-  // the incoming uuid either way would put a command on the stack targeting an asset that does not exist.
+  // already under that name and keeps ITS uuid. Recording the incoming uuid would put a command on the stack
+  // targeting an asset that does not exist, so only that in-place body update is recorded here.
   if (const auto* byPath = !path.empty() ? view.getByPath(path) : nullptr)
   {
-    if (!bodyOwned || byPath->type != type)
+    if (!bodyOwned || byPath->type != type || body == byPath->body)
     {
       return std::nullopt;
     }

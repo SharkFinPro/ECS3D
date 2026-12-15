@@ -581,11 +581,9 @@ namespace {
     return record ? RecordSnapshot{ true, record->type, record->path, record->body } : RecordSnapshot{};
   }
 
-  const nlohmann::json& prefabOp(const uuids::uuid& uuid, const std::string& name, const std::string& body)
+  nlohmann::json prefabOp(const uuids::uuid& uuid, const std::string& name, const std::string& body)
   {
-    static nlohmann::json op;
-    op = { { "assetType", "prefab" }, { "uuid", uuidString(uuid) }, { "name", name }, { "body", body } };
-    return op;
+    return { { "assetType", "prefab" }, { "uuid", uuidString(uuid) }, { "name", name }, { "body", body } };
   }
 }
 
@@ -687,6 +685,12 @@ TEST(RecordEdits, AddAssetOfAPrefabOverItsOwnUUIDAndNameWithAnIdenticalBodyIsNot
   EXPECT_FALSE(edits::commandForAddAsset(same, scene.assetRegistry).has_value());
   replication::applyAddAsset(scene.assetRegistry, sceneManager, scene.componentRegistry, same);
   EXPECT_EQ(snapshotOf(scene.assetRegistry, someOtherUUID()), before);
+
+  // The same body saved as a prefab over that name under a fresh uuid is the same no-op.
+  EXPECT_FALSE(edits::commandForAddAsset(prefabOp(anotherUUID(), "Block", oldPrefabBody),
+                                         scene.assetRegistry).has_value());
+  EXPECT_TRUE(edits::commandForAddAsset(prefabOp(anotherUUID(), "Block", newPrefabBody),
+                                        scene.assetRegistry).has_value());
 
   // Positive control: a different body records.
   EXPECT_TRUE(edits::commandForAddAsset(prefabOp(someOtherUUID(), "Block", newPrefabBody),
