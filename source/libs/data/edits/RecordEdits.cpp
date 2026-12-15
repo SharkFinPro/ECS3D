@@ -528,16 +528,18 @@ std::optional<EditCommand> commandForAddAsset(const nlohmann::json& asset, const
   const std::string className = stringField(asset, "className");
   const std::string body = stringField(asset, "body");
 
-  if (const auto* record = view.getByUUID(assetUUID.value()))
+  const auto* record = view.getByUUID(assetUUID.value());
+  if (record && record->type == type)
   {
-    // registerAsset drops an op whose uuid is held under another type, so there is nothing to record.
-    if (record->type != type)
-    {
-      return std::nullopt;
-    }
-
     return EditCommand::replaceAsset(assetUUID.value(), type, record->path, record->className,
                                      record->body, path, className, body);
+  }
+
+  // registerAsset drops an op whose uuid is held under another type, unless its name updates a same-type
+  // prefab or effect in place - the path branch below records that.
+  if (record && (path.empty() || !view.getByPath(path)))
+  {
+    return std::nullopt;
   }
 
   // registerAsset keys off the path, not the uuid, and the uuid an op carries for a new asset is minted
