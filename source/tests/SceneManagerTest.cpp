@@ -338,6 +338,24 @@ TEST(SceneManager, UniqueSceneNameSkipsANameTheExtraPredicateRejects)
   EXPECT_EQ(sceneManager.uniqueSceneName(secondUUID, "Other", taken), "Other");
 }
 
+TEST(SceneManager, StaticUniqueNameAgreesWithTheMemberOnSuffixGrowth)
+{
+  const auto componentRegistry = makeRegistry();
+
+  SceneManager sceneManager;
+  sceneManager.addScene(makeScene(firstUUID, "Level", componentRegistry));
+  sceneManager.addScene(makeScene(secondUUID, "Level (2)", componentRegistry));
+
+  const auto thirdUUID = uuids::uuid::from_string("33333333-3333-3333-3333-333333333333").value();
+  const auto taken = [](const std::string& name) { return name == "Level" || name == "Level (2)"; };
+
+  EXPECT_EQ(SceneManager::uniqueName("Level (2)", taken), "Level (3)");
+  EXPECT_EQ(SceneManager::uniqueName("Level (2)", taken), sceneManager.uniqueSceneName(thirdUUID, "Level (2)"));
+  // Positive controls: a free name is kept, and an empty one defaults.
+  EXPECT_EQ(SceneManager::uniqueName("Other", taken), "Other");
+  EXPECT_EQ(SceneManager::uniqueName("", taken), "Scene");
+}
+
 TEST(SceneManager, UniqueSceneNameFallsBackForAnEmptyName)
 {
   const auto componentRegistry = makeRegistry();

@@ -53,7 +53,9 @@ skipped rather than refused. Terrain asset removal is recorded when the caller p
 prefab or particle effect the registry already holds replaces a record rather than adding one
 (a prefab body edit,
 "Save as Prefab" over an existing name, which mints a fresh uuid the name-keyed registry then discards),
-and `addAsset`'s reverse would delete the prefab instead of restoring its previous body. An op over a held
+and `addAsset`'s reverse would delete the prefab instead of restoring its previous body.
+A new scene is recorded under the unique name the server gives it, so a taken name still undoes.
+An op over a held
 uuid that the registry ignores (a scene or file asset, an identical body, a new name) records nothing. A `renameAsset` of a scene
 records the scene's name (its record's `path`) as the before value, since a scene has no display override, and
 its undo and redo validations compare against that name. Both stacks are cleared wherever the authored scene they refer to is replaced: load project
