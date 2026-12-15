@@ -141,6 +141,8 @@ void ViewportGizmo::update(ObjectManager* objectManager, const std::optional<uui
   if (!transform || !editable || targetChanged)
   {
     abandonDrag(objectManager);
+    // A press made while inactive must not read as a fresh press when the gizmo becomes active again.
+    m_state.mouseDownLastFrame = ImGui::GetIO().MouseDown[0];
     m_lastInput.reset();
     return;
   }

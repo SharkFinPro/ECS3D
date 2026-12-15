@@ -19,7 +19,8 @@ when the final `serialize()` differs from the drag's start.
 Losing editability mid-drag (the editor drops to read-only when its connection is lost; a server's edit status is
 fixed per process) ends the drag through the same abandon path: it commits what the drag did, once, and ends the
 gesture. If its button is still held when editing returns, that drag does not resume; only a fresh press starts
-a new one.
+a new one, and only a press made while the gizmo is active counts: a press made while read-only or with no target
+does not start a drag when editing or the target returns.
 `ViewportGizmoTest` drives the class through a headless ImGui context for these cases and for parented targets.
 
 A new `gizmo::State` is in local space and snapping defaults off (a stored preference wins). While the editor views
