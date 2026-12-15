@@ -530,6 +530,12 @@ std::optional<EditCommand> commandForAddAsset(const nlohmann::json& asset, const
 
   if (const auto* record = view.getByUUID(assetUUID.value()))
   {
+    // registerAsset drops an op whose uuid is held under another type, so there is nothing to record.
+    if (record->type != type)
+    {
+      return std::nullopt;
+    }
+
     return EditCommand::replaceAsset(assetUUID.value(), type, record->path, record->className,
                                      record->body, path, className, body);
   }

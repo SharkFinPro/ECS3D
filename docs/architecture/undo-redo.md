@@ -50,7 +50,7 @@ nothing faithful can be derived for (a stale view, an op with no matching kind, 
 usable uuid) is logged at debug and
 skipped rather than refused. Terrain asset removal is recorded when the caller passes a `TerrainStore` that holds the terrain completely and a terrain create is recorded by the create flow, see
 [terrain.md](terrain.md#undo-and-redo). The `replaceAsset` kind exists for the other asset recording: an `addAsset` over a uuid - or a
-prefab name - the registry already holds replaces a record rather than adding one (a prefab body edit,
+prefab name - the registry already holds under the op's own type replaces a record rather than adding one (a prefab body edit,
 "Save as Prefab" over an existing name, which mints a fresh uuid the name-keyed registry then discards),
 and `addAsset`'s reverse would delete the prefab instead of restoring its previous body. A `renameAsset` of a scene
 records the scene's name (its record's `path`) as the before value, since a scene has no display override, and

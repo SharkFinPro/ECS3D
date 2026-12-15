@@ -82,6 +82,66 @@ TEST(RecordEdits, AddAssetOverAnExistingUUIDRecordsAReplaceAssetCarryingTheOldBo
                                                        oldPrefabBody, "Block", "", newPrefabBody));
 }
 
+TEST(RecordEdits, AddAssetOverAUUIDHeldUnderAnotherTypeIsNotRecorded)
+{
+  AssetScene scene;
+  SceneManager sceneManager;
+
+  scene.assetRegistry.registerAsset({ .uuid = someOtherUUID(), .type = AssetType::Model,
+                                      .path = "models/thing.obj" });
+  scene.assetRegistry.registerAsset({ .uuid = anotherUUID(), .type = AssetType::Prefab,
+                                      .path = "Block", .body = oldPrefabBody });
+
+  const nlohmann::json prefabOverModel = {
+    { "assetType", "prefab" },
+    { "uuid", uuidString(someOtherUUID()) },
+    { "name", "Crate" },
+    { "body", newPrefabBody }
+  };
+
+  const std::string effectBody = R"({"version":1,"layers":[{"name":"Spark","rate":10.0}]})";
+  const nlohmann::json effectOverPrefab = {
+    { "assetType", "particleEffect" },
+    { "uuid", uuidString(anotherUUID()) },
+    { "name", "Fire" },
+    { "body", effectBody }
+  };
+
+  EXPECT_FALSE(edits::commandForAddAsset(prefabOverModel, scene.assetRegistry).has_value());
+  EXPECT_FALSE(edits::commandForAddAsset(effectOverPrefab, scene.assetRegistry).has_value());
+
+  // Recording nothing has to match what the registry does with those ops: nothing.
+  replication::applyAddAsset(scene.assetRegistry, sceneManager, scene.componentRegistry, prefabOverModel);
+  replication::applyAddAsset(scene.assetRegistry, sceneManager, scene.componentRegistry, effectOverPrefab);
+
+  ASSERT_NE(scene.assetRegistry.getByUUID(someOtherUUID()), nullptr);
+  EXPECT_EQ(scene.assetRegistry.getByUUID(someOtherUUID())->type, AssetType::Model);
+  EXPECT_EQ(scene.assetRegistry.getByUUID(someOtherUUID())->path, "models/thing.obj");
+  EXPECT_EQ(scene.assetRegistry.getByPath("Crate"), nullptr);
+  ASSERT_NE(scene.assetRegistry.getByUUID(anotherUUID()), nullptr);
+  EXPECT_EQ(scene.assetRegistry.getByUUID(anotherUUID())->type, AssetType::Prefab);
+  EXPECT_EQ(scene.assetRegistry.getByPath("Fire"), nullptr);
+
+  // Positive controls: the same type over the same uuids still records a replacement.
+  const nlohmann::json modelOverModel = {
+    { "assetType", "model" },
+    { "uuid", uuidString(someOtherUUID()) },
+    { "path", "models/thing.obj" }
+  };
+  const nlohmann::json prefabOverPrefab = {
+    { "assetType", "prefab" },
+    { "uuid", uuidString(anotherUUID()) },
+    { "name", "Block" },
+    { "body", newPrefabBody }
+  };
+
+  const auto modelCommand = edits::commandForAddAsset(modelOverModel, scene.assetRegistry);
+  ASSERT_TRUE(modelCommand.has_value());
+  EXPECT_EQ(*modelCommand, edits::EditCommand::replaceAsset(someOtherUUID(), AssetType::Model, "models/thing.obj",
+                                                            "", "", "models/thing.obj", "", ""));
+  EXPECT_TRUE(edits::commandForAddAsset(prefabOverPrefab, scene.assetRegistry).has_value());
+}
+
 // "Save as Prefab" mints a fresh uuid every time and the registry keys prefabs by name, so the incoming
 // uuid is the one thing about the op that does not survive: the record already under that name is updated
 // in place and keeps its own. Recording the incoming uuid would leave a command naming an asset that was
