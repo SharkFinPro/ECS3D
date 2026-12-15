@@ -452,6 +452,7 @@ TEST_F(ViewportGizmoTest, APressMadeWithNoTargetDoesNotStartADragWhenTheTargetAp
 
   step(target, tip + glm::vec2(2.0f * movePixels, 0.0f), false);
   EXPECT_EQ(commits.size(), 1u);
+  EXPECT_EQ(gesturesEnded, 1);
 }
 
 TEST_F(ViewportGizmoTest, LosingTheTargetObjectMidDragEndsTheGestureWithoutACommit)
