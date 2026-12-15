@@ -16,6 +16,10 @@ other connected views see it move smoothly) and one committed edit - one undo en
 handle without movement sends nothing. That bookkeeping is `GizmoEditSending` (headless, in `ECS3DTests`):
 a frame sends only when it changed the Transform's live local pose, and the commit fires only
 when the final `serialize()` differs from the drag's start.
+Losing editability mid-drag (the editor drops to read-only when its connection is lost; a server's edit status is
+fixed per process) ends the drag through the same abandon path: it commits what the drag did, once, and ends the
+gesture. A button still held when editing returns does not resume it; only a fresh press starts a new drag.
+`ViewportGizmoTest` drives the class through a headless ImGui context for these cases and for parented targets.
 
 A new `gizmo::State` is in local space and snapping defaults off (a stored preference wins). While the editor views
 the scene through a scene camera (`shouldDrawTransformGizmo`, `GizmoVisibility.h`), `EditorApp` hands

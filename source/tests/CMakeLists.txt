@@ -217,6 +217,7 @@ add_executable(${PROJECT_NAME}
   EditorTerrainSettingsTest.cpp
   GizmoTest.cpp
   GizmoEditSendingTest.cpp
+  ViewportGizmoTest.cpp
   GizmoDragTest.cpp
   GizmoDragParentedTest.cpp
   EditorSelectionTest.cpp
@@ -535,6 +536,11 @@ add_executable(${PROJECT_NAME}
 
   # The gizmo's edit sending depends only on ECS3DData, Gizmo.h and json.
   ../libs/editor/GizmoEditSending.cpp
+
+  # The viewport gizmo and its ImGui renderer need only ImGui core, ECS3DData, Gizmo and GizmoEditSending, so a
+  # headless ImGui context can drive them.
+  ../libs/editor/ViewportGizmo.cpp
+  ../libs/editor/ImGuiGizmoRenderer.cpp
 
   # The capture writer depends only on ECS3DProfile, json and the standard library.
   ../libs/editor/ProfilerCapture.cpp
