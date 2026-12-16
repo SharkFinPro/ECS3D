@@ -60,6 +60,21 @@ FetchContent_Declare(
   ${ECS3D_FIND_NFD}
 )
 
+# Optional crash and error reporting (Sentry). Off by default: no dependency is fetched and the reporting calls compile
+# to nothing. Even when built in, nothing is sent unless ECS3D_SENTRY_DSN names a project at run time.
+option(ECS3D_SENTRY "Build with Sentry crash reporting" OFF)
+if (ECS3D_SENTRY)
+  FetchContent_Declare(
+    sentry
+    GIT_REPOSITORY https://github.com/getsentry/sentry-native.git
+    GIT_TAG 0.17.8
+    GIT_SHALLOW TRUE
+  )
+  set(SENTRY_BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+  set(SENTRY_BACKEND native CACHE STRING "" FORCE)
+  FetchContent_MakeAvailable(sentry)
+endif()
+
 # VulkanEngine: the renderer ECS3DRender (and, transitively, ECS3DEditorLib) builds against. It also
 # pulls glm, but glm is declared above first, so the first-wins FetchContent uses our pinned copy. The tag is a commit of
 # the renderer's main: a build is reproducible, and a new commit reaches a build directory by changing this hash (the
