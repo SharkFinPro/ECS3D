@@ -46,6 +46,21 @@ const std::unordered_map<uuids::uuid, std::shared_ptr<SceneAsset>>& SceneManager
 std::string SceneManager::uniqueSceneName(const uuids::uuid& uuid, const std::string& desiredName,
                                           const std::function<bool(const std::string&)>& isTakenElsewhere) const
 {
+  return uniqueName(desiredName, [&](const std::string& candidate) {
+    for (const auto& [otherUUID, otherScene] : m_scenes)
+    {
+      if (otherUUID != uuid && otherScene->getName() == candidate)
+      {
+        return true;
+      }
+    }
+    return isTakenElsewhere && isTakenElsewhere(candidate);
+  });
+}
+
+std::string SceneManager::uniqueName(const std::string& desiredName,
+                                     const std::function<bool(const std::string&)>& isTaken)
+{
   const std::string base = desiredName.empty() ? "Scene" : desiredName;
 
   // Strip a trailing " (N)" suffix so colliding with an already-suffixed name grows the number instead
@@ -60,18 +75,7 @@ std::string SceneManager::uniqueSceneName(const uuids::uuid& uuid, const std::st
     }
   }
 
-  const auto ownedByOther = [&](const std::string& candidate) {
-    for (const auto& [otherUUID, otherScene] : m_scenes)
-    {
-      if (otherUUID != uuid && otherScene->getName() == candidate)
-      {
-        return true;
-      }
-    }
-    return isTakenElsewhere && isTakenElsewhere(candidate);
-  };
-
-  if (!ownedByOther(base))
+  if (!isTaken(base))
   {
     return base;
   }
@@ -79,7 +83,7 @@ std::string SceneManager::uniqueSceneName(const uuids::uuid& uuid, const std::st
   for (size_t n = 2;; ++n)
   {
     std::string candidate = stem + " (" + std::to_string(n) + ")";
-    if (!ownedByOther(candidate))
+    if (!isTaken(candidate))
     {
       return candidate;
     }

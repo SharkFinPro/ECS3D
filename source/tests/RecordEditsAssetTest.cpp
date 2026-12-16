@@ -6,6 +6,7 @@
 #include "edits/EditHistory.h"
 #include "edits/RecordEdits.h"
 #include "assets/AssetRegistry.h"
+#include "scenes/SceneAsset.h"
 #include "scenes/SceneManager.h"
 #include "objects/components/Component.h"
 #include <Protocol.h>
@@ -716,4 +717,94 @@ TEST(RecordEdits, AddAssetOfAPrefabOverItsOwnUUIDUnderAnotherPrefabsNameReplaces
   replication::applyAddAsset(scene.assetRegistry, sceneManager, scene.componentRegistry, op);
   EXPECT_EQ(scene.assetRegistry.getByUUID(anotherUUID())->body, newPrefabBody);
   EXPECT_EQ(snapshotOf(scene.assetRegistry, someOtherUUID()), ownerBefore);
+}
+
+// --- A new scene is recorded under the unique name the server registers it as.
+
+namespace {
+  nlohmann::json sceneOp(const uuids::uuid& uuid, const std::string& name)
+  {
+    return { { "assetType", "scene" }, { "uuid", uuidString(uuid) }, { "name", name } };
+  }
+}
+
+TEST(RecordEdits, AddAssetOfANewSceneUnderATakenNameRecordsTheUniqueNameThatUndoAndRedoCarry)
+{
+  AssetScene scene;
+  SceneManager sceneManager;
+  ASSERT_TRUE(replication::applyAddAsset(scene.assetRegistry, sceneManager, scene.componentRegistry,
+                                         sceneOp(someOtherUUID(), "Main")));
+
+  const auto op = sceneOp(anotherUUID(), "Main");
+  const auto command = edits::commandForAddAsset(op, scene.assetRegistry);
+  ASSERT_TRUE(command.has_value());
+  EXPECT_EQ(*command, edits::EditCommand::addAsset(anotherUUID(), AssetType::Scene, "Main (2)", "", ""));
+
+  ASSERT_TRUE(replication::applyAddAsset(scene.assetRegistry, sceneManager, scene.componentRegistry, op));
+  ASSERT_NE(scene.assetRegistry.getByUUID(anotherUUID()), nullptr);
+  EXPECT_EQ(scene.assetRegistry.getByUUID(anotherUUID())->path, "Main (2)");
+  ASSERT_NE(sceneManager.getScene(anotherUUID()), nullptr);
+  EXPECT_EQ(sceneManager.getScene(anotherUUID())->getName(), "Main (2)");
+
+  edits::EditHistory history;
+  history.record(*command);
+
+  const auto undoOutcome = history.undo(*scene.objectManager, &scene.assetRegistry);
+  ASSERT_EQ(undoOutcome.result, edits::HistoryResult::applied);
+  ASSERT_TRUE(undoOutcome.messagePayload.has_value());
+  ASSERT_TRUE(replication::applyRemoveAsset(scene.assetRegistry, sceneManager,
+                                            replication::unpackRemoveAsset(*undoOutcome.messagePayload)));
+  EXPECT_EQ(scene.assetRegistry.getByUUID(anotherUUID()), nullptr);
+  EXPECT_EQ(sceneManager.getScene(anotherUUID()), nullptr);
+  ASSERT_NE(scene.assetRegistry.getByUUID(someOtherUUID()), nullptr);
+  EXPECT_EQ(scene.assetRegistry.getByUUID(someOtherUUID())->path, "Main");
+  EXPECT_EQ(sceneManager.getScene(someOtherUUID())->getName(), "Main");
+
+  const auto redoOutcome = history.redo(*scene.objectManager, &scene.assetRegistry);
+  ASSERT_EQ(redoOutcome.result, edits::HistoryResult::applied);
+  ASSERT_TRUE(redoOutcome.messagePayload.has_value());
+  ASSERT_TRUE(replication::applyAddAsset(scene.assetRegistry, sceneManager, scene.componentRegistry,
+                                         replication::unpackAddAsset(*redoOutcome.messagePayload)));
+  ASSERT_NE(scene.assetRegistry.getByUUID(anotherUUID()), nullptr);
+  EXPECT_EQ(scene.assetRegistry.getByUUID(anotherUUID())->path, "Main (2)");
+  EXPECT_EQ(sceneManager.getScene(anotherUUID())->getName(), "Main (2)");
+}
+
+TEST(RecordEdits, AddAssetOfANewSceneNamedLikeAPrefabRecordsTheUniqueName)
+{
+  AssetScene scene;
+  SceneManager sceneManager;
+  scene.assetRegistry.registerAsset({ .uuid = someOtherUUID(), .type = AssetType::Prefab,
+                                      .path = "Block", .body = oldPrefabBody });
+
+  const auto op = sceneOp(anotherUUID(), "Block");
+  const auto command = edits::commandForAddAsset(op, scene.assetRegistry);
+  ASSERT_TRUE(command.has_value());
+  EXPECT_EQ(*command, edits::EditCommand::addAsset(anotherUUID(), AssetType::Scene, "Block (2)", "", ""));
+
+  ASSERT_TRUE(replication::applyAddAsset(scene.assetRegistry, sceneManager, scene.componentRegistry, op));
+  ASSERT_NE(scene.assetRegistry.getByUUID(anotherUUID()), nullptr);
+  EXPECT_EQ(scene.assetRegistry.getByUUID(anotherUUID())->path, "Block (2)");
+  EXPECT_EQ(scene.assetRegistry.getByUUID(someOtherUUID())->type, AssetType::Prefab);
+}
+
+TEST(RecordEdits, AddAssetOfANewSceneUnderAFreeOrEmptyNameRecordsTheNameTheServerRegisters)
+{
+  AssetScene scene;
+  SceneManager sceneManager;
+
+  EXPECT_EQ(edits::commandForAddAsset(sceneOp(anotherUUID(), "Other"), scene.assetRegistry),
+            edits::EditCommand::addAsset(anotherUUID(), AssetType::Scene, "Other", "", ""));
+
+  const auto emptyName = sceneOp(anotherUUID(), "");
+  EXPECT_EQ(edits::commandForAddAsset(emptyName, scene.assetRegistry),
+            edits::EditCommand::addAsset(anotherUUID(), AssetType::Scene, "Scene", "", ""));
+  ASSERT_TRUE(replication::applyAddAsset(scene.assetRegistry, sceneManager, scene.componentRegistry, emptyName));
+  EXPECT_EQ(scene.assetRegistry.getByUUID(anotherUUID())->path, "Scene");
+
+  const nlohmann::json unnamed = { { "assetType", "scene" }, { "uuid", uuidString(someOtherUUID()) } };
+  EXPECT_EQ(edits::commandForAddAsset(unnamed, scene.assetRegistry),
+            edits::EditCommand::addAsset(someOtherUUID(), AssetType::Scene, "New Scene", "", ""));
+  ASSERT_TRUE(replication::applyAddAsset(scene.assetRegistry, sceneManager, scene.componentRegistry, unnamed));
+  EXPECT_EQ(scene.assetRegistry.getByUUID(someOtherUUID())->path, "New Scene");
 }

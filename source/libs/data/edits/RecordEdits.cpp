@@ -530,6 +530,18 @@ std::optional<EditCommand> commandForAddAsset(const nlohmann::json& asset, const
 
   const bool bodyOwned = type == AssetType::Prefab || type == AssetType::ParticleEffect;
 
+  // A new scene is registered under the unique name the server gives it (Replication's addSceneAsset), so a
+  // name another asset holds still creates one - record that name, not the requested one.
+  if (type == AssetType::Scene && !view.getByUUID(assetUUID.value()))
+  {
+    const std::string sceneName = SceneManager::uniqueName(
+      asset.contains("name") ? path : std::string{ "New Scene" }, [&](const std::string& candidate) {
+        return view.isPathOwnedByOther(candidate, assetUUID.value());
+      });
+
+    return EditCommand::addAsset(assetUUID.value(), type, sceneName, className, body);
+  }
+
   // A same-type op over its own uuid and name changes something only when it replaces a prefab's or effect's
   // body. Every other asset type, and an identical body, leaves the registry as it was.
   const auto* record = view.getByUUID(assetUUID.value());
