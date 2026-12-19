@@ -163,6 +163,8 @@ class PackageTest(unittest.TestCase):
         lib = os.path.join(installed, "x64-linux-dynamic-release", "lib")
         _touch(os.path.join(lib, "libassimp.so.5.4.3"))
         _touch(os.path.join(lib, "libstatic.a"))
+        _touch(os.path.join(lib, "libgtest.so.1.18.0"))
+        _touch(os.path.join(lib, "libgmock.so"))
         _touch(os.path.join(lib, "manual-link", "libmanual.so"))
         _touch(os.path.join(installed, "x64-linux-dynamic-release", "debug", "lib", "libdebug.so"))
         _touch(os.path.join(installed, "vcpkg", "lib", "libmeta.so"))
@@ -175,7 +177,8 @@ class PackageTest(unittest.TestCase):
         top = "ECS3D-nightly-20261218.42-linux-x64/"
         names = archive_names(archive)
         self.assertIn(top + "libassimp.so.5.4.3", names)
-        for unwanted in ["libstatic.a", "libmanual.so", "libdebug.so", "libmeta.so"]:
+        unwanted_names = ["libstatic.a", "libmanual.so", "libdebug.so", "libmeta.so", "libgtest.so.1.18.0", "libgmock.so"]
+        for unwanted in unwanted_names:
             self.assertNotIn(top + unwanted, names)
 
     @unittest.skipUnless(_symlinks_work(), "symlinks are not available on this host")

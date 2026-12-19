@@ -23,6 +23,8 @@ REQUIRED_DIRS = ["assets", "templates", "scripts", "net"]
 EXCLUDED_PATTERNS = ["*.pdb", "*.ilk", "*.lib", "*.exp", "*.a", "*.dSYM", "imgui.ini"]
 VERSION_PATTERN = re.compile(r"^[0-9]+(\.[0-9]+)?(\.[0-9]+)?(\.[0-9]+)?$")
 SYSTEM_LIBRARIES = ["libvulkan.so.1"]
+# The test suite links these; no app does.
+TEST_LIBRARY_PREFIXES = ("libgtest", "libgmock")
 WINDOWS_CRT_DLLS = ["vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll"]
 MACHO_MAGIC = {b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe", b"\xca\xfe\xba\xbe", b"\xfe\xed\xfa\xcf"}
 MACOS_SYSTEM_PREFIXES = ("/usr/lib/", "/System/")
@@ -85,6 +87,8 @@ def check_required(stage, platform):
 
 
 def _is_shared_library(name, platform):
+    if name.startswith(TEST_LIBRARY_PREFIXES):
+        return False
     if platform.startswith("macos"):
         return name.endswith(".dylib")
     return name.endswith(".so") or ".so." in name
