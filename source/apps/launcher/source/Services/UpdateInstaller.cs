@@ -130,6 +130,16 @@ public sealed class UpdateInstaller
         {
             TryDelete(target);
         }
+
+        // An update files the old version away while that version's launcher is still running, which Windows refuses.
+        try
+        {
+            PromoteNext();
+        }
+        catch (UpdateInstallException ex)
+        {
+            _log.Warn($"The earlier version is still waiting to be filed away: {ex.Message}");
+        }
     }
 
     private static bool IsPackage(string directory) => File.Exists(Path.Combine(directory, BuildFile));

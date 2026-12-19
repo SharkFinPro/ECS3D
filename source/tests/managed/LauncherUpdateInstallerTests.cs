@@ -197,16 +197,30 @@ public sealed class LauncherUpdateInstallerTests
   }
 
   [Fact]
-  public void CleanUpKeepsAPreviousThatIsStillWaitingToBeFiledAway()
+  public void CleanUpFilesAwayAPreviousThatIsStillWaiting()
   {
     using var rig = new UpdateRig();
     InstallFirstWithoutFilingAway(rig);
     var installer = rig.Installer();
+    Assert.Equal(rig.NextDirectory, installer.PreviousPackageDirectory);
+
+    installer.CleanUp();
+
+    Assert.False(Directory.Exists(rig.NextDirectory));
+    Assert.Equal(rig.Original, UpdateRig.Snapshot(rig.Layout.PreviousDirectory));
+    Assert.Equal(rig.Layout.PreviousDirectory, installer.PreviousPackageDirectory);
+  }
+
+  [Fact]
+  public void CleanUpKeepsAPreviousItStillCannotFileAway()
+  {
+    using var rig = new UpdateRig();
+    InstallFirstWithoutFilingAway(rig);
+    var installer = rig.Installer(new FailingMover(1, 5));
 
     installer.CleanUp();
 
     Assert.Equal(rig.Original, UpdateRig.Snapshot(rig.NextDirectory));
-    Assert.True(installer.HasPrevious);
     Assert.Equal(rig.NextDirectory, installer.PreviousPackageDirectory);
   }
   [Fact]
