@@ -110,12 +110,13 @@ public sealed class LauncherUpdateRecoveryTests
 
     for (int install = 1; install <= total; install++)
     {
-      for (int recovery = 1; ; recovery++)
+      bool finished = false;
+      for (int recovery = 1; !finished; recovery++)
       {
         using var rig = new UpdateRig();
         rig.Stage("new");
         Assert.Throws<SimulatedCrashException>(() => rig.Installer(new CrashingMover(install)).Install(rig.StagedDirectory));
-        bool finished = true;
+        finished = true;
         try
         {
           rig.Installer(new CrashingMover(recovery)).Recover();
@@ -132,10 +133,6 @@ public sealed class LauncherUpdateRecoveryTests
         }
 
         rig.AssertSettled(rig.Original, null);
-        if (finished)
-        {
-          break;
-        }
       }
     }
   }

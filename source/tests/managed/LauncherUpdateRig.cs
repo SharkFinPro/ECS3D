@@ -41,7 +41,7 @@ internal sealed class UpdateRig : IDisposable
 
   public string Stage(string marker, string folder = "pkg")
   {
-    string staged = Path.Combine(Layout.StagingDirectory, folder);
+    string staged = Path.Combine(Layout.StagingDirectory, Path.GetFileName(folder));
     Directory.CreateDirectory(Path.Combine(staged, "newdir"));
     File.WriteAllText(Path.Combine(staged, "build.json"), marker);
     File.WriteAllText(Path.Combine(staged, Layout.LauncherFileName), marker + "-launcher");
@@ -216,6 +216,6 @@ internal static class UpdateMoveCounts
     return mover.Calls.Count - 1;
   }
 }
-internal sealed class SimulatedCrashException : Exception
+public sealed class SimulatedCrashException : Exception
 {
 }

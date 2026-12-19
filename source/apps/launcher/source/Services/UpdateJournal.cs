@@ -23,16 +23,35 @@ internal sealed record UpdateJournal(string Phase, string Source, string Displac
     // Anything that does not parse, or names a path outside the update folder, is not trusted.
     public static UpdateJournal? TryParse(string text, string updateRoot, HostOs os)
     {
+        JsonObject? root;
         try
         {
-            JsonNode? node = JsonNode.Parse(text);
-            string? phase = node?["phase"]?.GetValue<string>();
-            string? source = Resolve(node?["source"]?.GetValue<string>(), updateRoot, os);
-            string? displaced = Resolve(node?["displaced"]?.GetValue<string>(), updateRoot, os);
-            bool valid = (phase == OutPhase || phase == InPhase) && source is not null && displaced is not null;
-            return valid ? new UpdateJournal(phase!, source!, displaced!) : null;
+            root = JsonNode.Parse(text) as JsonObject;
         }
-        catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
+        catch (JsonException)
+        {
+            return null;
+        }
+
+        string? phase = ReadString(root, "phase");
+        if (phase is not (OutPhase or InPhase))
+        {
+            return null;
+        }
+
+        string? source = Resolve(ReadString(root, "source"), updateRoot, os);
+        string? displaced = Resolve(ReadString(root, "displaced"), updateRoot, os);
+        return source is null || displaced is null ? null : new UpdateJournal(phase, source, displaced);
+    }
+
+    // A repeated key surfaces as ArgumentException only when the object is first read.
+    private static string? ReadString(JsonObject? root, string key)
+    {
+        try
+        {
+            return root?[key] is JsonValue value && value.TryGetValue(out string? text) ? text : null;
+        }
+        catch (ArgumentException)
         {
             return null;
         }

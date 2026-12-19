@@ -5,7 +5,7 @@ namespace ECS3DLauncher.Services;
 // Every folder lives under one root inside the install folder, so each move stays on one volume.
 public sealed class UpdateLayout
 {
-    public const string FolderName = ".update";
+    public static string FolderName => ".update";
 
     public UpdateLayout(string installDirectory, HostOs os)
     {

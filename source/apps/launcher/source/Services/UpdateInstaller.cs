@@ -349,7 +349,8 @@ public sealed class UpdateInstaller
     // Antivirus and indexers hold new files briefly, so a busy file is tried again after a short sleep.
     private T Retry<T>(Func<T> action)
     {
-        for (int attempt = 1; ; attempt++)
+        int attempt = 1;
+        while (true)
         {
             try
             {
@@ -358,6 +359,7 @@ public sealed class UpdateInstaller
             catch (Exception ex) when (attempt < Attempts && ex is IOException or UnauthorizedAccessException)
             {
                 _sleep(RetryDelay);
+                attempt++;
             }
         }
     }
