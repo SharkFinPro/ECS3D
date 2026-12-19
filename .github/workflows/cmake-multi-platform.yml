@@ -22,6 +22,10 @@ on:
         description: The release tag the packages are named after; required with package_version.
         type: string
         default: ''
+      packages_only:
+        description: Run only the rows that package, to iterate on the release steps quickly.
+        type: boolean
+        default: false
 
 # Only pull request runs share a group: main pushes get their own run id, since a shared group would queue
 # them and GitHub keeps one pending run per group, silently dropping the rest.
@@ -54,6 +58,7 @@ jobs:
           FULL: ${{ inputs.full && 'true' || 'false' }}
           PACKAGE_VERSION: ${{ inputs.package_version }}
           PACKAGE_TAG: ${{ inputs.package_tag }}
+          PACKAGES_ONLY: ${{ inputs.packages_only && 'true' || 'false' }}
         run: |
           import json, os
           toolchains = [
@@ -77,6 +82,8 @@ jobs:
               for row in rows:
                   if row['build_type'] == 'Release' and row['label'] in package_ids:
                       row['package'] = package_ids[row['label']]
+              if os.environ['PACKAGES_ONLY'] == 'true':
+                  rows = [row for row in rows if 'package' in row]
           with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
               print(f"include={json.dumps(rows)}", file=out)
 
@@ -265,11 +272,12 @@ jobs:
 
       - name: Package
         # Runs before the tests so nothing they write to bin/ ends up in the archive.
+        # Not named PLATFORM: Windows env names ignore case, and the MSVC environment already sets Platform.
         if: ${{ matrix.package }}
         shell: bash
         env:
           BUILD_DIR: ${{ steps.strings.outputs.build_dir }}
-          PLATFORM: ${{ matrix.package }}
+          PACKAGE_PLATFORM: ${{ matrix.package }}
           PACKAGE_VERSION: ${{ inputs.package_version }}
           PACKAGE_TAG: ${{ inputs.package_tag }}
         run: |
@@ -287,7 +295,7 @@ jobs:
               extra=(--vcpkg-installed "$BUILD_DIR/vcpkg_installed")
               ;;
           esac
-          "$PY" tools/release/release.py package --bin "$BUILD_DIR/bin" --platform "$PLATFORM" \
+          "$PY" tools/release/release.py package --bin "$BUILD_DIR/bin" --platform "$PACKAGE_PLATFORM" \
             --version "$PACKAGE_VERSION" --tag "$PACKAGE_TAG" --commit "$GITHUB_SHA" \
             --out-dir "$RUNNER_TEMP/package" "${extra[@]}"
 
@@ -308,13 +316,13 @@ jobs:
         shell: bash
         env:
           BUILD_DIR: ${{ steps.strings.outputs.build_dir }}
-          PLATFORM: ${{ matrix.package }}
+          PACKAGE_PLATFORM: ${{ matrix.package }}
         run: |
           if [ "$RUNNER_OS" == "Windows" ]; then PY=python; else PY=python3; fi
           if [ "$RUNNER_OS" != "Windows" ]; then mv "$BUILD_DIR" "$BUILD_DIR-moved"; fi
           archive=$(find "$RUNNER_TEMP/package" -maxdepth 1 -type f -name 'ECS3D-*')
           test "$(echo "$archive" | wc -l)" -eq 1
-          "$PY" tools/release/release.py smoke --archive "$archive" --platform "$PLATFORM"
+          "$PY" tools/release/release.py smoke --archive "$archive" --platform "$PACKAGE_PLATFORM"
 
       - name: Upload package
         if: ${{ matrix.package }}

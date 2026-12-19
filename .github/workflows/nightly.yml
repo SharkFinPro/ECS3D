@@ -8,6 +8,11 @@ on:
     # 09:00 UTC is 01:00 Pacific standard time.
     - cron: '0 9 * * *'
   workflow_dispatch:
+    inputs:
+      packages_only:
+        description: Build only the three package rows, for iterating on packaging; such a run never publishes.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -33,6 +38,7 @@ jobs:
     uses: ./.github/workflows/cmake-multi-platform.yml
     with:
       full: true
+      packages_only: ${{ inputs.packages_only == true }}
       package_version: ${{ needs.version.outputs.version }}
       package_tag: ${{ needs.version.outputs.tag }}
 
@@ -41,7 +47,7 @@ jobs:
     # Runs even when an unrelated row (sanitize, coverage) failed: each package was built only after its own row's
     # tests passed, and the manifest step fails, publishing nothing, unless all three packages exist. A dispatch on
     # another branch builds and smoke tests the packages but never publishes.
-    if: ${{ !cancelled() && needs.version.result == 'success' && github.ref == 'refs/heads/main' }}
+    if: ${{ !cancelled() && needs.version.result == 'success' && github.ref == 'refs/heads/main' && inputs.packages_only != true }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
