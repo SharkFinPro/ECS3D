@@ -185,4 +185,33 @@ back on, since it is the slowest job and the clang row still catches a missing i
 ubuntu-24.04 with gcc-14 that runs `ecs3d-coverage` and uploads a gcovr/cobertura `coverage-report` artifact (the
 report needs GCC 14's gcov: gcovr reads gcov's JSON, which keeps every template instantiation, only at that
 version, and the text output older gcov writes drops some). To run the full matrix on a branch before merging,
-dispatch `nightly.yml` against it. A newer push to a pull request cancels that pull request's previous run.
+dispatch `nightly.yml` against it. A newer push to a pull request cancels that pull request's previous run. After
+the matrix it publishes the nightly prerelease described below. A `release-tools` job in the other workflow runs the
+unit tests of `tools/release/release.py` on every pull request.
+
+### Nightly releases
+
+With `package_version` set, which only `nightly.yml` does, the Release rows of Windows MSVC, Linux gcc and macOS
+clang also package `bin/` through `tools/release/release.py`, smoke test the package and upload it as an artifact.
+The packages add what a copied `bin/` lacks: the vcpkg shared libraries on Linux and macOS, the Vulkan loader on
+macOS, the app-local C runtime on Windows (required), and a `build.json` naming the exact build. The package step
+runs right after the build, before the tests, so test output never reaches an archive; the upload follows the
+tests. The macOS build RPATH includes `@executable_path`, as Linux includes `$ORIGIN`, so the libraries beside the
+executables are found.
+
+- **Version:** the root `VERSION` plus `+nightly.<date>.<run>`. It is build metadata so that the launcher, which drops
+  a `+` suffix, still sees the core version when it checks a template's `minEngineVersion`; a `-nightly`
+  pre-release would sort below it. The tag is `nightly-<date>.<run>`, and asset names use the tag, never the `+`.
+- **Smoke test:** on Linux and macOS the build directory is renamed first, so the absolute build RPATHs and the vcpkg
+  tree are gone, as on a user's machine. The Windows directory is not renamed: it has no such RPATHs, and a lingering
+  build process can hold it open. The extracted package is checked with `ldd` (Linux) or `otool -L` (macOS) for
+  dependencies it does not carry, then must start `ECS3DServer` and have it report its port. The GUI apps are not
+  launched, because the runners have no display.
+- **Publishing:** the `release` job runs only on `main`, even when an unrelated row such as sanitize or coverage
+  failed, because each package was built after its own row's tests passed. `manifest` fails unless all three
+  packages exist, so a partial release is never published. The release carries the three archives, `manifest.json`
+  and `SHA256SUMS`; it is a prerelease, and the job keeps the newest 14 `nightly-*` releases, deleting older ones
+  with their tags. A dispatch on another branch builds and tests the packages but publishes nothing.
+- **Manifest:** `manifest.json` names the version, tag and commit beside each archive's url, sha256 and size, so a
+  build can be checked without downloading it, and it is the contract a future updater reads. The schema, the naming
+  rules and the runtime prerequisites are in [tools/release/README.md](../../tools/release/README.md).

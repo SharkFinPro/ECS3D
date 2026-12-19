@@ -2,6 +2,22 @@
 
 This project focuses on developing a robust 3D Entity Component System, which is seamlessly integrated with a high-performance 3D rendering engine.
 
+## Download a nightly build
+
+Every night a prerelease with prebuilt Windows, Linux and macOS packages is published on the
+[Releases page](https://github.com/SharkFinPro/ECS3D/releases). Download the archive for your OS, extract it and run
+`ECS3DLauncher`. You need:
+
+- All platforms: the .NET 10 runtime.
+- Windows: a GPU driver with Vulkan support. The binaries are unsigned, so SmartScreen may warn (More info, then Run
+  anyway), and the zip may need Unblock in its Properties before extracting.
+- Linux: Ubuntu 22.04, Debian 12, Fedora 36 or newer (glibc 2.35), a Vulkan driver and loader (`libvulkan1`),
+  GTK 3, `libfontconfig1` and X11 or Wayland.
+- macOS (Apple silicon): the Vulkan SDK installed with its system-global option, which supplies MoltenVK; the loader
+  ships in the package. The binaries are unsigned, so run `xattr -dr com.apple.quarantine <folder>` after extracting.
+
+More detail is in [tools/release/README.md](tools/release/README.md).
+
 ## Build Instructions
 
 ### Prerequisites
