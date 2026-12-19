@@ -263,15 +263,8 @@ jobs:
         if: ${{ matrix.build_type != 'Sanitize' && matrix.build_type != 'Coverage' }}
         run: cmake --build ${{ steps.strings.outputs.build_dir }}
 
-      - name: Test
-        # Run the suite through the check target rather than ctest directly, so CI exercises the target
-        # developers use - its --test-dir scoping and its config handling included. A defect in check
-        # otherwise lands on main green, which is how a broken generator expression in it got through.
-        # check carries --output-on-failure and --no-tests=error, the latter being what makes a suite
-        # that registers nothing fail instead of pass.
-        run: cmake --build ${{ steps.strings.outputs.build_dir }} --target check
-
       - name: Package
+        # Runs before the tests so nothing they write to bin/ ends up in the archive.
         if: ${{ matrix.package }}
         shell: bash
         env:
@@ -280,27 +273,45 @@ jobs:
           PACKAGE_VERSION: ${{ inputs.package_version }}
           PACKAGE_TAG: ${{ inputs.package_tag }}
         run: |
-          PY=$(command -v python3 || command -v python)
-          if [ "$RUNNER_OS" == "Windows" ]; then
-            extra=(--windows-crt "$VCToolsRedistDir")
-          else
-            extra=(--vcpkg-installed "$BUILD_DIR/vcpkg_installed")
-          fi
+          if [ "$RUNNER_OS" == "Windows" ]; then PY=python; else PY=python3; fi
+          case "$RUNNER_OS" in
+            Windows)
+              : "${VCToolsRedistDir:?}"
+              extra=(--windows-crt "$VCToolsRedistDir")
+              ;;
+            macOS)
+              : "${VULKAN_SDK:?}"
+              extra=(--vcpkg-installed "$BUILD_DIR/vcpkg_installed" --vulkan-sdk "$VULKAN_SDK")
+              ;;
+            *)
+              extra=(--vcpkg-installed "$BUILD_DIR/vcpkg_installed")
+              ;;
+          esac
           "$PY" tools/release/release.py package --bin "$BUILD_DIR/bin" --platform "$PLATFORM" \
             --version "$PACKAGE_VERSION" --tag "$PACKAGE_TAG" --commit "$GITHUB_SHA" \
             --out-dir "$RUNNER_TEMP/package" "${extra[@]}"
 
+      - name: Test
+        # Run the suite through the check target rather than ctest directly, so CI exercises the target
+        # developers use - its --test-dir scoping and its config handling included. A defect in check
+        # otherwise lands on main green, which is how a broken generator expression in it got through.
+        # check carries --output-on-failure and --no-tests=error, the latter being what makes a suite
+        # that registers nothing fail instead of pass.
+        run: cmake --build ${{ steps.strings.outputs.build_dir }} --target check
+
       - name: Smoke test the package
-        # The build directory is renamed first, so the absolute build RPATHs and the vcpkg tree are gone, as on a
-        # user's machine. Nothing after this step may use the build directory.
+        # Uploading only after the row's tests passed keeps untested builds out of a release. On Linux and macOS the
+        # build directory is renamed first, so the absolute build RPATHs and the vcpkg tree are gone, as on a user's
+        # machine; Windows has no such RPATHs, and a lingering build process can hold the directory open. Nothing
+        # after this step may use the build directory.
         if: ${{ matrix.package }}
         shell: bash
         env:
           BUILD_DIR: ${{ steps.strings.outputs.build_dir }}
           PLATFORM: ${{ matrix.package }}
         run: |
-          PY=$(command -v python3 || command -v python)
-          mv "$BUILD_DIR" "$BUILD_DIR-moved"
+          if [ "$RUNNER_OS" == "Windows" ]; then PY=python; else PY=python3; fi
+          if [ "$RUNNER_OS" != "Windows" ]; then mv "$BUILD_DIR" "$BUILD_DIR-moved"; fi
           archive=$(find "$RUNNER_TEMP/package" -maxdepth 1 -type f -name 'ECS3D-*')
           test "$(echo "$archive" | wc -l)" -eq 1
           "$PY" tools/release/release.py smoke --archive "$archive" --platform "$PLATFORM"

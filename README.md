@@ -9,10 +9,12 @@ Every night a prerelease with prebuilt Windows, Linux and macOS packages is publ
 `ECS3DLauncher`. You need:
 
 - All platforms: the .NET 10 runtime.
-- Windows: a GPU driver with Vulkan support.
-- Linux: a Vulkan driver and loader (`libvulkan1`), GTK 3 and X11 or Wayland.
-- macOS (Apple silicon): the Vulkan SDK installed with its system-global option. The binaries are unsigned, so run
-  `xattr -dr com.apple.quarantine <folder>` after extracting.
+- Windows: a GPU driver with Vulkan support. The binaries are unsigned, so SmartScreen may warn (More info, then Run
+  anyway), and the zip may need Unblock in its Properties before extracting.
+- Linux: Ubuntu 22.04, Debian 12, Fedora 36 or newer (glibc 2.35), a Vulkan driver and loader (`libvulkan1`),
+  GTK 3, `libfontconfig1` and X11 or Wayland.
+- macOS (Apple silicon): the Vulkan SDK installed with its system-global option, which supplies MoltenVK; the loader
+  ships in the package. The binaries are unsigned, so run `xattr -dr com.apple.quarantine <folder>` after extracting.
 
 More detail is in [tools/release/README.md](tools/release/README.md).
 

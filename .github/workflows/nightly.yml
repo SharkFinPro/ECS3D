@@ -65,15 +65,17 @@ jobs:
           --commit "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --dist dist
 
       - name: Publish the release
+        shell: bash
         run: |
           gh release create "$TAG" dist/* --prerelease --target "$GITHUB_SHA" --title "Nightly $VERSION" \
             --notes "Nightly build of commit $GITHUB_SHA. Runtime prerequisites are in tools/release/README.md."
 
       - name: Prune old nightlies
         # Only tags with the nightly- prefix are ever listed, so other releases are never touched.
+        shell: bash
         run: |
-          gh release list --limit 200 --json tagName,createdAt \
-            --jq '[.[] | select(.tagName | startswith("nightly-"))] | sort_by(.createdAt) | reverse | .['"$KEEP_NIGHTLIES"':] | .[].tagName' |
+          gh release list --limit 200 --json tagName,publishedAt \
+            --jq '[.[] | select(.tagName | startswith("nightly-"))] | sort_by(.publishedAt) | reverse | .['"$KEEP_NIGHTLIES"':] | .[].tagName' |
             while read -r old; do
               gh release delete "$old" --cleanup-tag --yes
             done

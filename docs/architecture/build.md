@@ -193,15 +193,19 @@ unit tests of `tools/release/release.py` on every pull request.
 
 With `package_version` set, which only `nightly.yml` does, the Release rows of Windows MSVC, Linux gcc and macOS
 clang also package `bin/` through `tools/release/release.py`, smoke test the package and upload it as an artifact.
-The packages add what a copied `bin/` lacks: the vcpkg shared libraries on Linux and macOS, the app-local C runtime on
-Windows, and a `build.json` naming the exact build. The macOS build RPATH includes `@executable_path`, as Linux
+The packages add what a copied `bin/` lacks: the vcpkg shared libraries on Linux and macOS, the Vulkan loader on
+macOS, the app-local C runtime on Windows (required), and a `build.json` naming the exact build. The package step
+runs right after the build, before the tests, so test output never reaches an archive; the upload follows the tests. The macOS build RPATH includes `@executable_path`, as Linux
 includes `$ORIGIN`, so the libraries beside the executables are found.
 
 - **Version:** the root `VERSION` plus `+nightly.<date>.<run>`. It is build metadata so that the launcher, which drops
   a `+` suffix, still sees the core version when it checks a template's `minEngineVersion`; a `-nightly`
   pre-release would sort below it. The tag is `nightly-<date>.<run>`, and asset names use the tag, never the `+`.
-- **Smoke test:** the build directory is renamed first, so the absolute build RPATHs and the vcpkg tree are gone, as
-  on a user's machine. The extracted package must then start `ECS3DServer` and have it report its port.
+- **Smoke test:** on Linux and macOS the build directory is renamed first, so the absolute build RPATHs and the vcpkg
+  tree are gone, as on a user's machine. The Windows directory is not renamed: it has no such RPATHs, and a lingering
+  build process can hold it open. The extracted package is checked with `ldd` (Linux) or `otool -L` (macOS) for
+  dependencies it does not carry, then must start `ECS3DServer` and have it report its port. The GUI apps are not
+  launched, because the runners have no display.
 - **Publishing:** the `release` job runs only on `main`, even when an unrelated row such as sanitize or coverage
   failed, because each package was built after its own row's tests passed. `manifest` fails unless all three
   packages exist, so a partial release is never published. It then creates a prerelease and keeps the newest 14

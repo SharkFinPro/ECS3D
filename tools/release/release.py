@@ -23,6 +23,10 @@ REQUIRED_DIRS = ["assets", "templates", "scripts", "net"]
 EXCLUDED_PATTERNS = ["*.pdb", "*.ilk", "*.lib", "*.exp", "*.a", "*.dSYM", "imgui.ini"]
 VERSION_PATTERN = re.compile(r"^[0-9]+(\.[0-9]+)?(\.[0-9]+)?(\.[0-9]+)?$")
 SYSTEM_LIBRARIES = ["libvulkan.so.1"]
+WINDOWS_CRT_DLLS = ["vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll"]
+MACHO_MAGIC = {b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe", b"\xca\xfe\xba\xbe", b"\xfe\xed\xfa\xcf"}
+MACOS_SYSTEM_PREFIXES = ("/usr/lib/", "/System/")
+MACOS_RELATIVE_PREFIXES = ("@rpath/", "@executable_path/", "@loader_path/")
 
 
 class ReleaseError(Exception):
@@ -62,10 +66,10 @@ def archive_name(tag, platform):
     return package_stem(tag, platform) + extension
 
 
-def _ignore(_directory, names):
+def _ignore(directory, names):
     ignored = set()
     for pattern in EXCLUDED_PATTERNS:
-        ignored.update(shutil.ignore_patterns(pattern)(_directory, names))
+        ignored.update(shutil.ignore_patterns(pattern)(directory, names))
     return ignored
 
 
@@ -97,6 +101,8 @@ def copy_vcpkg_libraries(vcpkg_installed, stage, platform):
             if _is_shared_library(name, platform) and not os.path.isdir(source):
                 _copy_entry(source, os.path.join(stage, name))
                 copied.append(name)
+    if not copied:
+        raise ReleaseError(f"no shared libraries found under {vcpkg_installed}")
     return copied
 
 
@@ -109,6 +115,17 @@ def _copy_entry(source, destination):
         shutil.copy2(source, destination)
 
 
+def copy_vulkan_loader(vulkan_sdk, stage):
+    """Copies the Vulkan loader dylibs from a Vulkan SDK's lib folder, keeping symlinks."""
+    lib_dir = os.path.join(vulkan_sdk, "lib")
+    sources = glob.glob(os.path.join(lib_dir, "libvulkan.1*.dylib"))
+    sources += glob.glob(os.path.join(lib_dir, "libvulkan.dylib"))
+    if not sources:
+        raise ReleaseError(f"no Vulkan loader found under {lib_dir}")
+    for source in sorted(sources):
+        _copy_entry(source, os.path.join(stage, os.path.basename(source)))
+
+
 def copy_windows_crt(redist_dir, stage):
     """Copies the app-local C runtime DLLs from a VC redist directory."""
     dlls = glob.glob(os.path.join(redist_dir, "x64", "Microsoft.VC*.CRT", "*.dll"))
@@ -116,6 +133,14 @@ def copy_windows_crt(redist_dir, stage):
         raise ReleaseError(f"no CRT DLLs found under {redist_dir}")
     for dll in dlls:
         shutil.copy2(dll, stage)
+
+
+def check_windows_crt(stage):
+    """Fails when the staged tree lacks one of the C runtime DLLs the executables link."""
+    present = {name.lower() for name in os.listdir(stage)}
+    missing = [name for name in WINDOWS_CRT_DLLS if name not in present]
+    if missing:
+        raise ReleaseError("the C runtime is missing: " + ", ".join(missing))
 
 
 def write_json(path, data):
@@ -129,7 +154,7 @@ def make_archive(stage, archive, platform):
     """Archives the staged folder with the folder itself as the single top-level entry."""
     top = os.path.basename(stage)
     if is_windows(platform):
-        with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as bundle:
+        with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, strict_timestamps=False) as bundle:
             for root, dirs, files in os.walk(stage):
                 dirs.sort()
                 relative = os.path.relpath(root, os.path.dirname(stage))
@@ -139,6 +164,22 @@ def make_archive(stage, archive, platform):
     else:
         with tarfile.open(archive, "w:gz") as bundle:
             bundle.add(stage, arcname=top)
+
+
+def add_runtime_libraries(args, stage):
+    """Adds the libraries a copied bin/ lacks: the C runtime on Windows, vcpkg and the loader elsewhere."""
+    if is_windows(args.platform):
+        if not args.windows_crt:
+            raise ReleaseError("--windows-crt is required for a Windows package")
+        copy_windows_crt(args.windows_crt, stage)
+        check_windows_crt(stage)
+        return
+    if args.vcpkg_installed:
+        copy_vcpkg_libraries(args.vcpkg_installed, stage, args.platform)
+    if args.vulkan_sdk:
+        if not args.platform.startswith("macos"):
+            raise ReleaseError("--vulkan-sdk applies to macOS packages only")
+        copy_vulkan_loader(args.vulkan_sdk, stage)
 
 
 def package(args):
@@ -151,10 +192,7 @@ def package(args):
     os.makedirs(args.out_dir, exist_ok=True)
     shutil.copytree(args.bin, stage, symlinks=True, ignore=_ignore)
     check_required(stage, args.platform)
-    if args.vcpkg_installed and not is_windows(args.platform):
-        copy_vcpkg_libraries(args.vcpkg_installed, stage, args.platform)
-    if args.windows_crt:
-        copy_windows_crt(args.windows_crt, stage)
+    add_runtime_libraries(args, stage)
     write_json(os.path.join(stage, "build.json"), {
         "name": NAME, "channel": args.channel, "version": args.version, "tag": args.tag,
         "platform": args.platform, "commit": args.commit,
@@ -219,30 +257,69 @@ def extract_archive(archive, destination):
             bundle.extractall(destination)
     else:
         with tarfile.open(archive, "r:gz") as bundle:
-            bundle.extractall(destination)
+            if hasattr(tarfile, "data_filter"):
+                bundle.extractall(destination, filter="data")
+            else:
+                bundle.extractall(destination)
     entries = os.listdir(destination)
     if len(entries) != 1:
         raise ReleaseError(f"expected one top-level folder in the archive, found {entries}")
     return os.path.join(destination, entries[0])
 
 
-def _is_elf(path):
-    with open(path, "rb") as handle:
-        return handle.read(4) == b"\x7fELF"
+def ldd_problems(ldd_output):
+    """Returns the ldd lines that report something not found, except the allowed system libraries."""
+    problems = []
+    for line in ldd_output.splitlines():
+        library = line.split("=>")[0].strip()
+        if "not found" in line and library not in SYSTEM_LIBRARIES:
+            problems.append(line.strip())
+    return problems
+
+
+def unresolved_macho_dependencies(file_name, otool_output, package_names):
+    """Returns the dependencies in otool -L output that a user's machine could not resolve."""
+    problems = []
+    for line in otool_output.splitlines()[1:]:
+        dependency = line.strip().split(" (compatibility", 1)[0].strip()
+        if not dependency or os.path.basename(dependency) == file_name:
+            continue
+        if dependency.startswith(MACOS_SYSTEM_PREFIXES):
+            continue
+        if dependency.startswith(MACOS_RELATIVE_PREFIXES) and os.path.basename(dependency) in package_names:
+            continue
+        problems.append(f"{file_name}: {dependency}")
+    return problems
+
+
+def _package_files(folder, magics):
+    for name in sorted(os.listdir(folder)):
+        path = os.path.join(folder, name)
+        if os.path.islink(path) or not os.path.isfile(path):
+            continue
+        with open(path, "rb") as handle:
+            if handle.read(4) in magics:
+                yield name, path
+
+
+def _tool_output(command):
+    return subprocess.run(command, capture_output=True, text=True, check=False).stdout
 
 
 def missing_libraries(folder):
     """Lists the unresolved libraries ldd reports for every ELF file in the folder."""
     problems = []
-    for name in sorted(os.listdir(folder)):
-        path = os.path.join(folder, name)
-        if os.path.islink(path) or not os.path.isfile(path) or not _is_elf(path):
-            continue
-        output = subprocess.run(["ldd", path], capture_output=True, text=True, check=False).stdout
-        for line in output.splitlines():
-            library = line.split("=>")[0].strip()
-            if "not found" in line and library not in SYSTEM_LIBRARIES:
-                problems.append(f"{name}: {line.strip()}")
+    for name, path in _package_files(folder, {b"\x7fELF"}):
+        problems += [f"{name}: {line}" for line in ldd_problems(_tool_output(["ldd", path]))]
+    return problems
+
+
+def macho_problems(folder):
+    """Lists the dependencies of every Mach-O file in the folder that the package does not satisfy."""
+    names = set(os.listdir(folder))
+    problems = []
+    for name, path in _package_files(folder, MACHO_MAGIC):
+        problems += unresolved_macho_dependencies(name, _tool_output(["otool", "-L", path]), names)
     return problems
 
 
@@ -269,7 +346,7 @@ def _stop(process):
 
 
 def run_server(folder, port_file, timeout, platform):
-    """Starts the packaged server and returns whether it reported its port, plus its output."""
+    """Starts the packaged server and returns whether it reported its port, its output and its exit code."""
     suffix = ".exe" if is_windows(platform) else ""
     log_path = os.path.join(os.path.dirname(port_file), "server.log")
     with open(log_path, "w+", encoding="utf-8", errors="replace") as log:
@@ -278,10 +355,11 @@ def run_server(folder, port_file, timeout, platform):
             cwd=folder, stdout=log, stderr=subprocess.STDOUT)
         try:
             started = _wait_for_port(process, port_file, timeout)
+            exit_code = process.poll()
         finally:
             _stop(process)
         log.seek(0)
-        return started, log.read()
+        return started, log.read(), exit_code
 
 
 def smoke(args):
@@ -289,13 +367,17 @@ def smoke(args):
     check_platform(args.platform)
     with tempfile.TemporaryDirectory() as work:
         folder = extract_archive(args.archive, os.path.join(work, "extract"))
+        problems = []
         if args.platform.startswith("linux"):
             problems = missing_libraries(folder)
-            if problems:
-                raise ReleaseError("unresolved libraries:\n" + "\n".join(problems))
-        started, output = run_server(folder, os.path.join(work, "port"), args.timeout, args.platform)
+        elif args.platform.startswith("macos"):
+            problems = macho_problems(folder)
+        if problems:
+            raise ReleaseError("unresolved libraries:\n" + "\n".join(problems))
+        started, output, exit_code = run_server(folder, os.path.join(work, "port"), args.timeout, args.platform)
         if not started:
-            raise ReleaseError(f"the packaged server did not report a port within {args.timeout}s:\n{output}")
+            reason = f"exited with code {exit_code}" if exit_code is not None else f"timed out after {args.timeout}s"
+            raise ReleaseError(f"the packaged server did not report a port ({reason}):\n{output}")
 
 
 def read_core_version(path):
@@ -348,6 +430,7 @@ def build_parser():
     pack.add_argument("--out-dir", required=True)
     pack.add_argument("--vcpkg-installed")
     pack.add_argument("--windows-crt")
+    pack.add_argument("--vulkan-sdk")
     pack.set_defaults(handler=_package_command)
 
     index = commands.add_parser("manifest", help="write manifest.json and SHA256SUMS")
@@ -370,7 +453,7 @@ def main(argv=None):
     args = build_parser().parse_args(argv)
     try:
         args.handler(args)
-    except (ReleaseError, OSError) as error:
+    except (ReleaseError, OSError, tarfile.TarError, zipfile.BadZipFile, ValueError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
     return 0

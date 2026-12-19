@@ -1,6 +1,8 @@
 """Unit tests for the release script, run against fake build trees in temp directories."""
 import argparse
+import contextlib
 import hashlib
+import io
 import json
 import os
 import tarfile
@@ -39,9 +41,14 @@ def make_bin(root, platform):
         _touch(os.path.join(root, "nethost.dll"))
 
 
+def make_crt(redist, names=None):
+    for name in names or release.WINDOWS_CRT_DLLS:
+        _touch(os.path.join(redist, "x64", "Microsoft.VC143.CRT", name))
+
+
 def package_args(bin_dir, out_dir, platform, **extra):
     values = dict(bin=bin_dir, platform=platform, version=VERSION, tag=TAG, commit="abc123", out_dir=out_dir,
-                  channel="nightly", vcpkg_installed=None, windows_crt=None)
+                  channel="nightly", vcpkg_installed=None, windows_crt=None, vulkan_sdk=None)
     values.update(extra)
     return argparse.Namespace(**values)
 
@@ -91,6 +98,11 @@ class PackageTest(unittest.TestCase):
         make_bin(path, platform)
         return path
 
+    def make_redist(self):
+        redist = os.path.join(self.root, "redist")
+        make_crt(redist)
+        return redist
+
     def test_linux_package_drops_excluded_files(self):
         bin_dir = self.make_bin("linux-x64")
         _touch(os.path.join(bin_dir, "assets", "deep", "imgui.ini"))
@@ -113,7 +125,7 @@ class PackageTest(unittest.TestCase):
     def test_windows_package_is_zip_with_build_json(self):
         bin_dir = self.make_bin("windows-x64")
         _touch(os.path.join(bin_dir, "ECS3DServer.pdb"))
-        archive = release.package(package_args(bin_dir, self.out, "windows-x64"))
+        archive = release.package(package_args(bin_dir, self.out, "windows-x64", windows_crt=self.make_redist()))
         top = "ECS3D-nightly-20261218.42-windows-x64"
         self.assertTrue(archive.endswith(top + ".zip"))
         names = archive_names(archive)
@@ -132,7 +144,7 @@ class PackageTest(unittest.TestCase):
         os.remove(os.path.join(bin_dir, "ECS3DEditor.exe"))
         os.remove(os.path.join(bin_dir, "nethost.dll"))
         with self.assertRaises(release.ReleaseError) as caught:
-            release.package(package_args(bin_dir, self.out, "windows-x64"))
+            release.package(package_args(bin_dir, self.out, "windows-x64", windows_crt=self.make_redist()))
         self.assertIn("ECS3DEditor.exe", str(caught.exception))
         self.assertIn("nethost.dll", str(caught.exception))
         self.assertNotIn("ECS3DServer.exe", str(caught.exception))
@@ -163,7 +175,7 @@ class PackageTest(unittest.TestCase):
         top = "ECS3D-nightly-20261218.42-linux-x64/"
         names = archive_names(archive)
         self.assertIn(top + "libassimp.so.5.4.3", names)
-        for unwanted in ["libstatic.a", "manual-link/libmanual.so", "libmanual.so", "libdebug.so", "libmeta.so"]:
+        for unwanted in ["libstatic.a", "libmanual.so", "libdebug.so", "libmeta.so"]:
             self.assertNotIn(top + unwanted, names)
 
     @unittest.skipUnless(_symlinks_work(), "symlinks are not available on this host")
@@ -187,16 +199,68 @@ class PackageTest(unittest.TestCase):
         self.assertIn("ECS3D-nightly-20261218.42-macos-arm64/libassimp.5.dylib", names)
         self.assertNotIn("ECS3D-nightly-20261218.42-macos-arm64/libother.so", names)
 
+    def test_empty_vcpkg_folder_fails(self):
+        bin_dir = self.make_bin("linux-x64")
+        installed = os.path.join(self.root, "vcpkg_installed")
+        _touch(os.path.join(installed, "x64-linux", "lib", "libstatic.a"))
+        with self.assertRaises(release.ReleaseError):
+            release.package(package_args(bin_dir, self.out, "linux-x64", vcpkg_installed=installed))
+        _touch(os.path.join(installed, "x64-linux", "lib", "libreal.so"))
+        self.assertTrue(release.package(package_args(bin_dir, self.out, "linux-x64", vcpkg_installed=installed)))
+
+    def test_macos_vulkan_loader_is_copied(self):
+        bin_dir = self.make_bin("macos-arm64")
+        sdk = os.path.join(self.root, "sdk")
+        _touch(os.path.join(sdk, "lib", "libvulkan.1.4.363.dylib"))
+        _touch(os.path.join(sdk, "lib", "libvulkan.1.dylib"))
+        _touch(os.path.join(sdk, "lib", "libMoltenVK.dylib"))
+        archive = release.package(package_args(bin_dir, self.out, "macos-arm64", vulkan_sdk=sdk))
+        names = archive_names(archive)
+        top = "ECS3D-nightly-20261218.42-macos-arm64/"
+        self.assertIn(top + "libvulkan.1.dylib", names)
+        self.assertIn(top + "libvulkan.1.4.363.dylib", names)
+        self.assertNotIn(top + "libMoltenVK.dylib", names)
+
+    def test_macos_vulkan_loader_missing_fails(self):
+        bin_dir = self.make_bin("macos-arm64")
+        sdk = os.path.join(self.root, "sdk")
+        _touch(os.path.join(sdk, "lib", "libMoltenVK.dylib"))
+        with self.assertRaises(release.ReleaseError):
+            release.package(package_args(bin_dir, self.out, "macos-arm64", vulkan_sdk=sdk))
+        _touch(os.path.join(sdk, "lib", "libvulkan.1.dylib"))
+        self.assertTrue(release.package(package_args(bin_dir, self.out, "macos-arm64", vulkan_sdk=sdk)))
+
+    def test_vulkan_sdk_is_macos_only(self):
+        bin_dir = self.make_bin("linux-x64")
+        with self.assertRaises(release.ReleaseError):
+            release.package(package_args(bin_dir, self.out, "linux-x64", vulkan_sdk=self.root))
+
+    @unittest.skipIf(os.name == "nt", "exec bits are not available on Windows hosts")
+    def test_exec_bit_is_kept_in_tar(self):
+        bin_dir = self.make_bin("linux-x64")
+        os.chmod(os.path.join(bin_dir, "ECS3DServer"), 0o755)
+        archive = release.package(package_args(bin_dir, self.out, "linux-x64"))
+        with tarfile.open(archive, "r:gz") as bundle:
+            member = bundle.getmember("ECS3D-nightly-20261218.42-linux-x64/ECS3DServer")
+        self.assertTrue(member.mode & 0o100)
+
     def test_windows_crt_is_copied(self):
         bin_dir = self.make_bin("windows-x64")
-        redist = os.path.join(self.root, "redist")
-        _touch(os.path.join(redist, "x64", "Microsoft.VC143.CRT", "vcruntime140.dll"))
+        redist = self.make_redist()
         _touch(os.path.join(redist, "x64", "Microsoft.VC143.CRT", "notes.txt"))
         archive = release.package(package_args(bin_dir, self.out, "windows-x64", windows_crt=redist))
         names = archive_names(archive)
         top = "ECS3D-nightly-20261218.42-windows-x64/"
-        self.assertIn(top + "vcruntime140.dll", names)
+        self.assertIn(top + "vcruntime140_1.dll", names)
         self.assertNotIn(top + "notes.txt", names)
+
+    def test_windows_crt_is_required(self):
+        bin_dir = self.make_bin("windows-x64")
+        with self.assertRaises(release.ReleaseError) as caught:
+            release.package(package_args(bin_dir, self.out, "windows-x64"))
+        self.assertIn("--windows-crt", str(caught.exception))
+        self.assertTrue(release.package(package_args(bin_dir, self.out, "windows-x64",
+                                                     windows_crt=self.make_redist())))
 
     def test_windows_crt_fails_when_empty(self):
         bin_dir = self.make_bin("windows-x64")
@@ -204,7 +268,16 @@ class PackageTest(unittest.TestCase):
         os.makedirs(os.path.join(redist, "x64", "Microsoft.VC143.CRT"))
         with self.assertRaises(release.ReleaseError):
             release.package(package_args(bin_dir, self.out, "windows-x64", windows_crt=redist))
-        _touch(os.path.join(redist, "x64", "Microsoft.VC143.CRT", "msvcp140.dll"))
+
+    def test_windows_crt_fails_when_incomplete(self):
+        bin_dir = self.make_bin("windows-x64")
+        redist = os.path.join(self.root, "redist")
+        make_crt(redist, ["vcruntime140.dll", "msvcp140.dll"])
+        with self.assertRaises(release.ReleaseError) as caught:
+            release.package(package_args(bin_dir, self.out, "windows-x64", windows_crt=redist))
+        self.assertIn("vcruntime140_1.dll", str(caught.exception))
+        self.assertNotIn("msvcp140.dll", str(caught.exception))
+        make_crt(redist)
         self.assertTrue(release.package(package_args(bin_dir, self.out, "windows-x64", windows_crt=redist)))
 
 
@@ -262,6 +335,101 @@ class ManifestTest(unittest.TestCase):
             release.manifest(self.args())
         os.remove(os.path.join(self.dist, "ECS3D-nightly-20261217.41-linux-x64.tar.gz"))
         release.manifest(self.args())
+
+
+LDD_SAMPLE = """\tlinux-vdso.so.1 (0x00007ffd)
+\tlibc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x00007f)
+"""
+
+OTOOL_SAMPLE = """/work/pkg/ECS3DClient:
+\t@rpath/libVulkanEngine.dylib (compatibility version 0.0.0, current version 0.0.0)
+\t@rpath/libvulkan.1.dylib (compatibility version 1.0.0, current version 1.4.363)
+\t/usr/lib/libc++.1.dylib (compatibility version 1.0.0, current version 1700.0.0)
+\t/System/Library/Frameworks/Metal.framework/Versions/A/Metal (compatibility version 1.0.0)
+"""
+
+
+class DependencyCheckTest(unittest.TestCase):
+    def test_ldd_allows_the_vulkan_loader_only(self):
+        self.assertEqual(release.ldd_problems(LDD_SAMPLE), [])
+        self.assertEqual(release.ldd_problems(LDD_SAMPLE + "\tlibvulkan.so.1 => not found\n"), [])
+        problems = release.ldd_problems(LDD_SAMPLE + "\tlibfoo.so.2 => not found\n")
+        self.assertEqual(problems, ["libfoo.so.2 => not found"])
+
+    def test_ldd_reports_missing_symbol_versions(self):
+        text = LDD_SAMPLE + "\t./libx.so: version `GLIBCXX_3.4.32' not found (required by ./libx.so)\n"
+        problems = release.ldd_problems(text)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("GLIBCXX_3.4.32", problems[0])
+
+    def test_otool_accepts_system_and_packaged_libraries(self):
+        names = {"ECS3DClient", "libVulkanEngine.dylib", "libvulkan.1.dylib"}
+        self.assertEqual(release.unresolved_macho_dependencies("ECS3DClient", OTOOL_SAMPLE, names), [])
+
+    def test_otool_reports_unpackaged_and_absolute_dependencies(self):
+        names = {"ECS3DClient", "libVulkanEngine.dylib"}
+        problems = release.unresolved_macho_dependencies("ECS3DClient", OTOOL_SAMPLE, names)
+        self.assertEqual(problems, ["ECS3DClient: @rpath/libvulkan.1.dylib"])
+        text = OTOOL_SAMPLE + "\t/Users/runner/work/build/vcpkg_installed/lib/libassimp.5.dylib (compatibility)\n"
+        problems = release.unresolved_macho_dependencies("ECS3DClient", text, names | {"libvulkan.1.dylib"})
+        self.assertEqual(len(problems), 1)
+        self.assertIn("/Users/runner/work/build/vcpkg_installed/lib/libassimp.5.dylib", problems[0])
+
+    def test_otool_ignores_a_dylibs_own_install_name(self):
+        text = "libfoo.dylib:\n\t@rpath/libfoo.dylib (compatibility version 1.0.0)\n\t/usr/lib/libSystem.B.dylib (x)\n"
+        self.assertEqual(release.unresolved_macho_dependencies("libfoo.dylib", text, {"libfoo.dylib"}), [])
+
+
+class ExtractArchiveTest(unittest.TestCase):
+    def setUp(self):
+        self._temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._temp.cleanup)
+        self.root = self._temp.name
+
+    def make_archive(self, kind, tops):
+        source = os.path.join(self.root, "source-" + kind + str(len(tops)))
+        for top in tops:
+            _touch(os.path.join(source, top, "file.txt"))
+        archive = os.path.join(self.root, f"a{len(tops)}.{kind}")
+        if kind == "zip":
+            with zipfile.ZipFile(archive, "w") as bundle:
+                for top in tops:
+                    bundle.write(os.path.join(source, top, "file.txt"), top + "/file.txt")
+        else:
+            with tarfile.open(archive, "w:gz") as bundle:
+                for top in tops:
+                    bundle.add(os.path.join(source, top), arcname=top)
+        return archive
+
+    def test_one_top_level_folder_is_accepted_and_two_are_rejected(self):
+        for kind in ["zip", "tar.gz"]:
+            one = release.extract_archive(self.make_archive(kind, ["only"]), os.path.join(self.root, "x1" + kind))
+            self.assertTrue(os.path.isfile(os.path.join(one, "file.txt")))
+            with self.assertRaises(release.ReleaseError):
+                release.extract_archive(self.make_archive(kind, ["a", "b"]), os.path.join(self.root, "x2" + kind))
+
+
+class MainTest(unittest.TestCase):
+    def run_version(self, date):
+        with tempfile.TemporaryDirectory() as root:
+            version_file = os.path.join(root, "VERSION")
+            with open(version_file, "w", encoding="utf-8") as handle:
+                handle.write("0.1.0\n")
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = release.main(["version", "--channel", "nightly", "--date", date, "--run", "42",
+                                     "--version-file", version_file])
+        return code, out.getvalue(), err.getvalue()
+
+    def test_main_returns_zero_on_success(self):
+        code, out, _ = self.run_version("20261218")
+        self.assertEqual(code, 0)
+        self.assertIn("tag=" + TAG, out)
+
+    def test_main_reports_release_errors(self):
+        code, _, err = self.run_version("2026")
+        self.assertEqual(code, 1)
+        self.assertTrue(err.startswith("error:"))
 
 
 class SmokeArgumentsTest(unittest.TestCase):
