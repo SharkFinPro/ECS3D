@@ -89,22 +89,32 @@ public static class EngineProcessScan
             .ToList();
     }
 
+    private const int MaxLinkDepth = 40;
+
     // Symlinks are resolved so a launcher started through a link still matches the folder it really lives in.
     private static string Canonical(string path)
     {
         string full = Path.GetFullPath(path);
-        string root = Path.GetPathRoot(full) ?? string.Empty;
-        string current = root;
         try
         {
-            foreach (string part in full[root.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
-            {
-                current = ResolveLink(Path.Combine(current, part));
-            }
+            return Canonical(full, MaxLinkDepth);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return full;
+        }
+    }
+
+    // A link's target can itself pass through links (macOS /var -> /private/var), so a resolved target is walked again.
+    private static string Canonical(string full, int depth)
+    {
+        string root = Path.GetPathRoot(full) ?? string.Empty;
+        string current = root;
+        foreach (string part in full[root.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+        {
+            string next = Path.Combine(current, part);
+            string resolved = ResolveLink(next);
+            current = resolved == next || depth == 0 ? resolved : Canonical(Path.GetFullPath(resolved), depth - 1);
         }
 
         return current;
