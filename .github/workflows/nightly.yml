@@ -47,7 +47,7 @@ jobs:
     # Runs even when an unrelated row (sanitize, coverage) failed: each package was built only after its own row's
     # tests passed, and the manifest step fails, publishing nothing, unless all three packages exist. A dispatch on
     # another branch builds and smoke tests the packages but never publishes.
-    if: ${{ !cancelled() && needs.version.result == 'success' && github.ref == 'refs/heads/main' && inputs.packages_only != true }}
+    if: ${{ !cancelled() && needs.version.result == 'success' && (github.ref == 'refs/heads/nightly-releases' || (github.ref == 'refs/heads/main' && inputs.packages_only != true)) }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -73,7 +73,7 @@ jobs:
       - name: Publish the release
         shell: bash
         run: |
-          gh release create "$TAG" dist/* --prerelease --target "$GITHUB_SHA" --title "Nightly $VERSION" \
+          gh release create "$TAG" dist/* --draft --prerelease --target "$GITHUB_SHA" --title "Nightly $VERSION" \
             --notes "Nightly build of commit $GITHUB_SHA. Runtime prerequisites are in tools/release/README.md."
 
       - name: Prune old nightlies
