@@ -320,6 +320,11 @@ jobs:
         run: |
           if [ "$RUNNER_OS" == "Windows" ]; then PY=python; else PY=python3; fi
           if [ "$RUNNER_OS" != "Windows" ]; then mv "$BUILD_DIR" "$BUILD_DIR-moved"; fi
+          # The macOS runner's dotnet lives in ~/.dotnet, which no installer registers, so the host is told where it is
+          # as an installed runtime would be found on a user's machine.
+          if [ "$RUNNER_OS" != "Windows" ] && [ -z "${DOTNET_ROOT:-}" ]; then
+            DOTNET_ROOT=$(dirname "$(realpath "$(command -v dotnet)")"); export DOTNET_ROOT
+          fi
           archive=$(find "$RUNNER_TEMP/package" -maxdepth 1 -type f -name 'ECS3D-*')
           test "$(echo "$archive" | wc -l)" -eq 1
           "$PY" tools/release/release.py smoke --archive "$archive" --platform "$PACKAGE_PLATFORM"
