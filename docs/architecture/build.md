@@ -208,10 +208,10 @@ executables are found.
   dependencies it does not carry, then must start `ECS3DServer` and have it report its port. The GUI apps are not
   launched, because the runners have no display.
 - **Publishing:** the `release` job runs only on `main`, even when an unrelated row such as sanitize or coverage
-  failed, because each package was built after its own row's tests passed. `verify` fails unless all three
-  packages exist, so a partial release is never published. The release carries only the three archives; it is a
-  prerelease, and the job keeps the newest 14 `nightly-*` releases, deleting older ones with their tags. A dispatch
-  on another branch builds and tests the packages but publishes nothing.
-- **Updater contract:** the release list (prereleases tagged `nightly-*`), the GitHub API's `sha256` digest on each
-  asset, and the `build.json` inside each package; the naming rules and the runtime prerequisites are in
-  [tools/release/README.md](../../tools/release/README.md).
+  failed, because each package was built after its own row's tests passed. `manifest` fails unless all three
+  packages exist, so a partial release is never published. The release carries the three archives, `manifest.json`
+  and `SHA256SUMS`; it is a prerelease, and the job keeps the newest 14 `nightly-*` releases, deleting older ones
+  with their tags. A dispatch on another branch builds and tests the packages but publishes nothing.
+- **Manifest:** `manifest.json` names the version, tag and commit beside each archive's url, sha256 and size, so a
+  build can be checked without downloading it, and it is the contract a future updater reads. The schema, the naming
+  rules and the runtime prerequisites are in [tools/release/README.md](../../tools/release/README.md).

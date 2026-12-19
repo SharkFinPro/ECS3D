@@ -39,7 +39,7 @@ jobs:
   release:
     needs: [version, full-suite]
     # Runs even when an unrelated row (sanitize, coverage) failed: each package was built only after its own row's
-    # tests passed, and the verify step fails, publishing nothing, unless all three packages exist. A dispatch on
+    # tests passed, and the manifest step fails, publishing nothing, unless all three packages exist. A dispatch on
     # another branch builds and smoke tests the packages but never publishes.
     if: ${{ !cancelled() && needs.version.result == 'success' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
@@ -59,13 +59,15 @@ jobs:
           merge-multiple: true
           path: dist
 
-      - name: Check all three packages are present
-        run: python3 tools/release/release.py verify --tag "$TAG" --dist dist
+      - name: Write the manifest
+        run: >
+          python3 tools/release/release.py manifest --channel nightly --version "$VERSION" --tag "$TAG"
+          --commit "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --dist dist
 
       - name: Publish the release
         shell: bash
         run: |
-          gh release create "$TAG" dist/ECS3D-* --prerelease --target "$GITHUB_SHA" --title "Nightly $VERSION" \
+          gh release create "$TAG" dist/* --prerelease --target "$GITHUB_SHA" --title "Nightly $VERSION" \
             --notes "Nightly build of commit $GITHUB_SHA. Runtime prerequisites are in tools/release/README.md."
 
       - name: Prune old nightlies
