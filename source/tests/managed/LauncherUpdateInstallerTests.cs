@@ -188,10 +188,12 @@ public sealed class LauncherUpdateInstallerTests
   {
     using var rig = new UpdateRig();
     Assert.False(rig.Installer().HasPrevious);
+    Assert.Null(rig.Installer().PreviousPackageDirectory);
 
     rig.InstallFirst();
 
     Assert.True(rig.Installer().HasPrevious);
+    Assert.Equal(rig.Layout.PreviousDirectory, rig.Installer().PreviousPackageDirectory);
   }
 
   [Fact]
@@ -205,6 +207,7 @@ public sealed class LauncherUpdateInstallerTests
 
     Assert.Equal(rig.Original, UpdateRig.Snapshot(rig.NextDirectory));
     Assert.True(installer.HasPrevious);
+    Assert.Equal(rig.NextDirectory, installer.PreviousPackageDirectory);
   }
   [Fact]
   public void AnInstallFilesAwayALeftoverPreviousBeforeSwapping()

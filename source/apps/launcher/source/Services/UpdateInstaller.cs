@@ -35,7 +35,11 @@ public sealed class UpdateInstaller
         _sleep = sleep;
     }
 
-    public bool HasPrevious => IsPackage(NextDirectory) || IsPackage(_layout.PreviousDirectory);
+    public bool HasPrevious => PreviousPackageDirectory is not null;
+
+    // The kept version's folder; a finished swap whose final rename failed still holds it in previous.next.
+    public string? PreviousPackageDirectory =>
+        IsPackage(NextDirectory) ? NextDirectory : IsPackage(_layout.PreviousDirectory) ? _layout.PreviousDirectory : null;
 
     private string NextDirectory => Path.Combine(_layout.UpdateRoot, "previous.next");
 
