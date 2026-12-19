@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       packages_only:
-        description: Build only the three package rows, for iterating on packaging; such a run never publishes.
+        description: Build only the three package rows, without the tests, for iterating on packaging; such a run never publishes.
         type: boolean
         default: false
 

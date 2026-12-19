@@ -23,7 +23,7 @@ on:
         type: string
         default: ''
       packages_only:
-        description: Run only the rows that package, to iterate on the release steps quickly.
+        description: Run only the rows that package, without building or running the tests, to iterate on the release steps quickly.
         type: boolean
         default: false
 
@@ -246,6 +246,7 @@ jobs:
           -DCMAKE_C_COMPILER=${{ matrix.c_compiler }}
           ${{ matrix.build_type == 'Sanitize' && matrix.c_compiler == 'gcc' && '-DECS3D_PRECOMPILED_HEADERS=ON' || '' }}
           ${{ (matrix.build_type == 'Sanitize' || matrix.build_type == 'Coverage') && '-DECS3D_USE_VCPKG=OFF' || env.ECS3D_VCPKG_ARGS }}
+          ${{ inputs.packages_only && '-DBUILD_TESTING=OFF' || '' }}
 
       - name: Name the vcpkg cache
         # The key is a hash of the cached file names, so it changes whenever packages were added or rebuilt, for
@@ -304,7 +305,8 @@ jobs:
         # developers use - its --test-dir scoping and its config handling included. A defect in check
         # otherwise lands on main green, which is how a broken generator expression in it got through.
         # check carries --output-on-failure and --no-tests=error, the latter being what makes a suite
-        # that registers nothing fail instead of pass.
+        # that registers nothing fail instead of pass. A packages_only run neither builds nor runs the suite.
+        if: ${{ !inputs.packages_only }}
         run: cmake --build ${{ steps.strings.outputs.build_dir }} --target check
 
       - name: Smoke test the package

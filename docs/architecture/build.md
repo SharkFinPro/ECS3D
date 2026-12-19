@@ -210,7 +210,7 @@ includes `$ORIGIN`, so the libraries beside the executables are found.
   failed, because each package was built after its own row's tests passed. `manifest` fails unless all three
   packages exist, so a partial release is never published. It then creates a prerelease and keeps the newest 14
   `nightly-*` releases, deleting older ones with their tags. A dispatch on another branch builds and tests the
-  packages but publishes nothing. Dispatching with `packages_only` runs just the three package rows, which is the
-  quick way to iterate on packaging; such a run never publishes, on `main` either.
+  packages but publishes nothing. Dispatching with `packages_only` runs just the three package rows and skips the
+  tests (configured with `BUILD_TESTING=OFF`), the quick way to iterate on packaging; such a run never publishes.
 - **Manifest:** `manifest.json` is the contract a future updater reads; the schema, the naming rules and the runtime
   prerequisites are in [tools/release/README.md](../../tools/release/README.md).
