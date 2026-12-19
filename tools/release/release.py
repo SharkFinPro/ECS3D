@@ -280,7 +280,10 @@ def ldd_problems(ldd_output):
 def unresolved_macho_dependencies(file_name, otool_output, package_names):
     """Returns the dependencies in otool -L output that a user's machine could not resolve."""
     problems = []
-    for line in otool_output.splitlines()[1:]:
+    for line in otool_output.splitlines():
+        # Dependencies are indented; unindented lines name the file, once per slice of a universal binary.
+        if not line[:1].isspace():
+            continue
         dependency = line.strip().split(" (compatibility", 1)[0].strip()
         if not dependency or os.path.basename(dependency) == file_name:
             continue

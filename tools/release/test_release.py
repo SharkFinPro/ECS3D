@@ -379,6 +379,15 @@ class DependencyCheckTest(unittest.TestCase):
         text = "libfoo.dylib:\n\t@rpath/libfoo.dylib (compatibility version 1.0.0)\n\t/usr/lib/libSystem.B.dylib (x)\n"
         self.assertEqual(release.unresolved_macho_dependencies("libfoo.dylib", text, {"libfoo.dylib"}), [])
 
+    def test_otool_skips_the_header_of_each_universal_slice(self):
+        text = ("/tmp/x/libvulkan.1.4.dylib (architecture x86_64):\n\t@rpath/libvulkan.1.dylib (compatibility)\n"
+                "\t/usr/lib/libSystem.B.dylib (x)\n"
+                "/tmp/x/libvulkan.1.4.dylib (architecture arm64):\n\t@rpath/libvulkan.1.dylib (compatibility)\n")
+        names = {"libvulkan.1.4.dylib", "libvulkan.1.dylib"}
+        self.assertEqual(release.unresolved_macho_dependencies("libvulkan.1.4.dylib", text, names), [])
+        problems = release.unresolved_macho_dependencies("libvulkan.1.4.dylib", text, {"libvulkan.1.4.dylib"})
+        self.assertEqual(problems, ["libvulkan.1.4.dylib: @rpath/libvulkan.1.dylib"] * 2)
+
 
 class ExtractArchiveTest(unittest.TestCase):
     def setUp(self):
