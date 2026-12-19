@@ -1,5 +1,6 @@
 # The full matrix once a day on main: Release and Debug on every toolchain, the Linux sanitize rows and the
-# coverage report. Pull requests run only the Debug rows, so this is where the rest is caught.
+# coverage report. Pull requests run only the Debug rows, so this is where the rest is caught. The Release rows of
+# Windows, Linux and macOS also produce packages, which the last job publishes as a nightly prerelease.
 name: Nightly
 
 on:
@@ -12,7 +13,67 @@ permissions:
   contents: read
 
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - id: version
+        run: >
+          python3 tools/release/release.py version --channel nightly
+          --date "$(date -u +%Y%m%d)" --run "$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+
   full-suite:
+    needs: version
     uses: ./.github/workflows/cmake-multi-platform.yml
     with:
       full: true
+      package_version: ${{ needs.version.outputs.version }}
+      package_tag: ${{ needs.version.outputs.tag }}
+
+  release:
+    needs: [version, full-suite]
+    # Runs even when an unrelated row (sanitize, coverage) failed: each package was built only after its own row's
+    # tests passed, and the manifest step fails, publishing nothing, unless all three packages exist. A dispatch on
+    # another branch builds and smoke tests the packages but never publishes.
+    if: ${{ !cancelled() && needs.version.result == 'success' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      KEEP_NIGHTLIES: 14
+      VERSION: ${{ needs.version.outputs.version }}
+      TAG: ${{ needs.version.outputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: package-*
+          merge-multiple: true
+          path: dist
+
+      - name: Write the manifest
+        run: >
+          python3 tools/release/release.py manifest --channel nightly --version "$VERSION" --tag "$TAG"
+          --commit "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --dist dist
+
+      - name: Publish the release
+        run: |
+          gh release create "$TAG" dist/* --prerelease --target "$GITHUB_SHA" --title "Nightly $VERSION" \
+            --notes "Nightly build of commit $GITHUB_SHA. Runtime prerequisites are in tools/release/README.md."
+
+      - name: Prune old nightlies
+        # Only tags with the nightly- prefix are ever listed, so other releases are never touched.
+        run: |
+          gh release list --limit 200 --json tagName,createdAt \
+            --jq '[.[] | select(.tagName | startswith("nightly-"))] | sort_by(.createdAt) | reverse | .['"$KEEP_NIGHTLIES"':] | .[].tagName' |
+            while read -r old; do
+              gh release delete "$old" --cleanup-tag --yes
+            done

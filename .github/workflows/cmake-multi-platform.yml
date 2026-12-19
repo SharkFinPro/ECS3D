@@ -1,5 +1,6 @@
 # Pull requests and pushes to main build each toolchain once, in Debug. nightly.yml calls this workflow with
-# `full: true` for the whole matrix: Release as well, the sanitize rows and the coverage report.
+# `full: true` for the whole matrix: Release as well, the sanitize rows and the coverage report, and with
+# `package_version` set the Release rows of the three desktop platforms also package, smoke test and upload bin/.
 name: CMake on multiple platforms
 
 on:
@@ -13,6 +14,14 @@ on:
         description: Run the full matrix (Release, Sanitize and Coverage rows) rather than one Debug row per toolchain.
         type: boolean
         default: false
+      package_version:
+        description: When set, the Release rows of Windows MSVC, Linux gcc and macOS clang also package bin/, smoke test the package and upload it as an artifact.
+        type: string
+        default: ''
+      package_tag:
+        description: The release tag the packages are named after; required with package_version.
+        type: string
+        default: ''
 
 # Only pull request runs share a group: main pushes get their own run id, since a shared group would queue
 # them and GitHub keeps one pending run per group, silently dropping the rest.
@@ -32,6 +41,8 @@ jobs:
     # - Coverage (the ecs3d-coverage preset) on ubuntu-24.04 with gcc-14, publishing a report artifact: gcovr 8.6
     #   reads gcov's JSON (which keeps every template instantiation) only at format version 2, from GCC 14 on;
     #   older gcov falls back to text output that drops some instantiations.
+    # With package_version set, the Windows MSVC, Linux gcc and macOS clang Release rows carry a `package` key
+    # naming their platform id, which switches on the packaging steps below.
     runs-on: ubuntu-latest
     permissions: {}
     outputs:
@@ -41,6 +52,8 @@ jobs:
         shell: python
         env:
           FULL: ${{ inputs.full && 'true' || 'false' }}
+          PACKAGE_VERSION: ${{ inputs.package_version }}
+          PACKAGE_TAG: ${{ inputs.package_tag }}
         run: |
           import json, os
           toolchains = [
@@ -57,6 +70,13 @@ jobs:
               rows += [dict(t, build_type='Sanitize') for t in toolchains if t['os'].startswith('ubuntu')]
               rows.append(dict(label='Linux gcc-14', os='ubuntu-24.04', c_compiler='gcc-14', cpp_compiler='g++-14',
                                gcov='gcov-14', build_type='Coverage'))
+          if os.environ['PACKAGE_VERSION']:
+              if not os.environ['PACKAGE_TAG']:
+                  raise SystemExit('package_version needs package_tag')
+              package_ids = {'Windows MSVC': 'windows-x64', 'Linux gcc': 'linux-x64', 'macOS clang': 'macos-arm64'}
+              for row in rows:
+                  if row['build_type'] == 'Release' and row['label'] in package_ids:
+                      row['package'] = package_ids[row['label']]
           with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
               print(f"include={json.dumps(rows)}", file=out)
 
@@ -251,6 +271,50 @@ jobs:
         # that registers nothing fail instead of pass.
         run: cmake --build ${{ steps.strings.outputs.build_dir }} --target check
 
+      - name: Package
+        if: ${{ matrix.package }}
+        shell: bash
+        env:
+          BUILD_DIR: ${{ steps.strings.outputs.build_dir }}
+          PLATFORM: ${{ matrix.package }}
+          PACKAGE_VERSION: ${{ inputs.package_version }}
+          PACKAGE_TAG: ${{ inputs.package_tag }}
+        run: |
+          PY=$(command -v python3 || command -v python)
+          if [ "$RUNNER_OS" == "Windows" ]; then
+            extra=(--windows-crt "$VCToolsRedistDir")
+          else
+            extra=(--vcpkg-installed "$BUILD_DIR/vcpkg_installed")
+          fi
+          "$PY" tools/release/release.py package --bin "$BUILD_DIR/bin" --platform "$PLATFORM" \
+            --version "$PACKAGE_VERSION" --tag "$PACKAGE_TAG" --commit "$GITHUB_SHA" \
+            --out-dir "$RUNNER_TEMP/package" "${extra[@]}"
+
+      - name: Smoke test the package
+        # The build directory is renamed first, so the absolute build RPATHs and the vcpkg tree are gone, as on a
+        # user's machine. Nothing after this step may use the build directory.
+        if: ${{ matrix.package }}
+        shell: bash
+        env:
+          BUILD_DIR: ${{ steps.strings.outputs.build_dir }}
+          PLATFORM: ${{ matrix.package }}
+        run: |
+          PY=$(command -v python3 || command -v python)
+          mv "$BUILD_DIR" "$BUILD_DIR-moved"
+          archive=$(find "$RUNNER_TEMP/package" -maxdepth 1 -type f -name 'ECS3D-*')
+          test "$(echo "$archive" | wc -l)" -eq 1
+          "$PY" tools/release/release.py smoke --archive "$archive" --platform "$PLATFORM"
+
+      - name: Upload package
+        if: ${{ matrix.package }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: package-${{ matrix.package }}
+          path: ${{ runner.temp }}/package/ECS3D-*
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
       - name: Install gcovr
         if: ${{ matrix.build_type == 'Coverage' }}
         run: pipx install gcovr==8.6
@@ -319,3 +383,14 @@ jobs:
           path: |
             coverage/native
             ${{ steps.strings.outputs.build_dir }}/coverage/managed
+
+  release-tools:
+    name: Release tools tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Run the release script's tests
+        run: python3 -m unittest discover -s tools/release -v

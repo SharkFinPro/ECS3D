@@ -52,6 +52,8 @@ if (CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
   # Keeps bin runnable after it is copied elsewhere, since the absolute build RPATH would then point nowhere.
   if (UNIX AND NOT APPLE)
     list(APPEND CMAKE_BUILD_RPATH "$ORIGIN")
+  elseif (APPLE)
+    list(APPEND CMAKE_BUILD_RPATH "@executable_path")
   endif()
 
   # Shared vcpkg libraries live in vcpkg_installed, outside bin, so the executables also search its lib directory.
