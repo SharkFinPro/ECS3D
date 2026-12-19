@@ -111,8 +111,10 @@ public sealed class LauncherUpdateRecoveryTests
     for (int install = 1; install <= total; install++)
     {
       bool finished = false;
-      for (int recovery = 1; !finished; recovery++)
+      int recovery = 0;
+      while (!finished)
       {
+        recovery++;
         using var rig = new UpdateRig();
         rig.Stage("new");
         Assert.Throws<SimulatedCrashException>(() => rig.Installer(new CrashingMover(install)).Install(rig.StagedDirectory));
