@@ -51,8 +51,11 @@ public class LauncherUpdateIdentityTests
     Assert.True(newer > older);
     Assert.True(older < newer);
     Assert.True(new NightlyBuildId(20261219, 3) > new NightlyBuildId(20261219, 2));
-    Assert.True(new NightlyBuildId(20261219, 2) >= new NightlyBuildId(20261219, 2));
-    Assert.True(new NightlyBuildId(20261219, 2) <= new NightlyBuildId(20261219, 2));
+    var same = new NightlyBuildId(20261219, 2);
+    var copy = new NightlyBuildId(20261219, 2);
+    Assert.True(same >= copy);
+    Assert.True(same <= copy);
+    Assert.False(same > copy);
     Assert.Equal(0, new NightlyBuildId(20261219, 2).CompareTo(new NightlyBuildId(20261219, 2)));
   }
 

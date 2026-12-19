@@ -8,7 +8,7 @@ namespace ECS3DLauncher.Services;
 // The build.json a release package carries in its root, naming the exact build the launcher belongs to.
 public sealed record InstalledBuild(string Name, string Channel, string Version, string Tag, string Platform, string Commit)
 {
-    public const string FileName = "build.json";
+    public static string FileName => "build.json";
 
     // Null when the package has no build.json (a development build) or the file cannot be understood.
     public static InstalledBuild? Read(IFileSystem fileSystem, ILauncherLog log, string directory)

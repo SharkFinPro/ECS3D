@@ -4,9 +4,9 @@ namespace ECS3DLauncher.Services;
 
 public static class PackagePlatform
 {
-    public const string WindowsX64 = "windows-x64";
-    public const string LinuxX64 = "linux-x64";
-    public const string MacOsArm64 = "macos-arm64";
+    public static string WindowsX64 => "windows-x64";
+    public static string LinuxX64 => "linux-x64";
+    public static string MacOsArm64 => "macos-arm64";
 
     public static string? For(HostOs os, Architecture architecture) => (os, architecture) switch
     {
