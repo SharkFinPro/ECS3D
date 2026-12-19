@@ -22,10 +22,6 @@ on:
         description: The release tag the packages are named after; required with package_version.
         type: string
         default: ''
-      packages_only:
-        description: Run only the rows that package, without building or running the tests, to iterate on the release steps quickly.
-        type: boolean
-        default: false
 
 # Only pull request runs share a group: main pushes get their own run id, since a shared group would queue
 # them and GitHub keeps one pending run per group, silently dropping the rest.
@@ -58,7 +54,6 @@ jobs:
           FULL: ${{ inputs.full && 'true' || 'false' }}
           PACKAGE_VERSION: ${{ inputs.package_version }}
           PACKAGE_TAG: ${{ inputs.package_tag }}
-          PACKAGES_ONLY: ${{ inputs.packages_only && 'true' || 'false' }}
         run: |
           import json, os
           toolchains = [
@@ -82,8 +77,6 @@ jobs:
               for row in rows:
                   if row['build_type'] == 'Release' and row['label'] in package_ids:
                       row['package'] = package_ids[row['label']]
-              if os.environ['PACKAGES_ONLY'] == 'true':
-                  rows = [row for row in rows if 'package' in row]
           with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
               print(f"include={json.dumps(rows)}", file=out)
 
@@ -246,7 +239,6 @@ jobs:
           -DCMAKE_C_COMPILER=${{ matrix.c_compiler }}
           ${{ matrix.build_type == 'Sanitize' && matrix.c_compiler == 'gcc' && '-DECS3D_PRECOMPILED_HEADERS=ON' || '' }}
           ${{ (matrix.build_type == 'Sanitize' || matrix.build_type == 'Coverage') && '-DECS3D_USE_VCPKG=OFF' || env.ECS3D_VCPKG_ARGS }}
-          ${{ inputs.packages_only && '-DBUILD_TESTING=OFF' || '' }}
 
       - name: Name the vcpkg cache
         # The key is a hash of the cached file names, so it changes whenever packages were added or rebuilt, for
@@ -305,8 +297,7 @@ jobs:
         # developers use - its --test-dir scoping and its config handling included. A defect in check
         # otherwise lands on main green, which is how a broken generator expression in it got through.
         # check carries --output-on-failure and --no-tests=error, the latter being what makes a suite
-        # that registers nothing fail instead of pass. A packages_only run neither builds nor runs the suite.
-        if: ${{ !inputs.packages_only }}
+        # that registers nothing fail instead of pass.
         run: cmake --build ${{ steps.strings.outputs.build_dir }} --target check
 
       - name: Smoke test the package

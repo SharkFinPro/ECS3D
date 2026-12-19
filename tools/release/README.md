@@ -10,7 +10,7 @@ newer). `.github/workflows/nightly.yml` and `.github/workflows/cmake-multi-platf
 |---------|------|
 | `version` | Prints `version=` and `tag=` lines for `$GITHUB_OUTPUT` from the repo-root `VERSION`, a date and a run number. |
 | `package` | Copies a build's `bin/` into `ECS3D-<tag>-<platform>/`, adds runtime libraries and `build.json`, archives it. |
-| `manifest` | Writes `manifest.json` and `SHA256SUMS` for the three archives in a folder. |
+| `verify` | Fails unless a folder holds exactly the three platform archives for a tag. |
 | `smoke` | Extracts an archive, checks its library dependencies, and starts the packaged `ECS3DServer` with `--port 0 --port-file`. |
 
 ## Names
@@ -35,31 +35,12 @@ build directory alone, since Windows binaries carry no such paths.
 Each package carries a `build.json` with `name`, `channel`, `version`, `tag`, `platform` and `commit`, so an
 installed copy knows its exact build.
 
-## manifest.json
+## Releases
 
-`schema` is `1`. An updater reads this file from the release and compares `version` and `tag` with its own
-`build.json`.
-
-```json
-{
-  "schema": 1,
-  "channel": "nightly",
-  "version": "0.1.0+nightly.20261218.42",
-  "tag": "nightly-20261218.42",
-  "commit": "<sha>",
-  "published": "2026-12-18T09:30:00Z",
-  "platforms": {
-    "linux-x64": {
-      "file": "ECS3D-nightly-20261218.42-linux-x64.tar.gz",
-      "url": "https://github.com/OWNER/NAME/releases/download/nightly-20261218.42/<file>",
-      "sha256": "<lowercase hex>",
-      "size": 123
-    }
-  }
-}
-```
-
-`platforms` always holds all three ids, sorted by key. `SHA256SUMS` lists the same hashes in `sha256sum` format.
+A nightly release carries only the three archives. An updater finds the newest nightly by listing the repository's
+prereleases whose tag starts with `nightly-`, takes the asset for its platform, and checks the download against the
+`sha256:` digest the GitHub releases API reports for every asset. It compares the release tag with the `tag` in its
+installed `build.json` to tell whether it is current.
 
 ## Runtime prerequisites
 

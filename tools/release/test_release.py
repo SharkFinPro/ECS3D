@@ -1,7 +1,6 @@
 """Unit tests for the release script, run against fake build trees in temp directories."""
 import argparse
 import contextlib
-import hashlib
 import io
 import json
 import os
@@ -284,60 +283,45 @@ class PackageTest(unittest.TestCase):
         self.assertTrue(release.package(package_args(bin_dir, self.out, "windows-x64", windows_crt=redist)))
 
 
-class ManifestTest(unittest.TestCase):
+class VerifyTest(unittest.TestCase):
     def setUp(self):
         self._temp = tempfile.TemporaryDirectory()
         self.addCleanup(self._temp.cleanup)
         self.dist = self._temp.name
 
-    def add_archive(self, platform, content):
-        _touch(os.path.join(self.dist, release.archive_name(TAG, platform)), content)
-
-    def add_all(self):
-        for platform in release.PLATFORMS:
-            self.add_archive(platform, platform.encode())
+    def add_archive(self, platform):
+        _touch(os.path.join(self.dist, release.archive_name(TAG, platform)))
 
     def args(self):
-        return argparse.Namespace(channel="nightly", version=VERSION, tag=TAG, commit="abc123",
-                                  repo="Owner/Repo", dist=self.dist, published="2026-12-18T09:00:00Z")
-
-    def test_manifest_and_sums(self):
-        self.add_all()
-        release.manifest(self.args())
-        with open(os.path.join(self.dist, "manifest.json"), encoding="utf-8") as handle:
-            data = json.load(handle)
-        self.assertEqual(data["schema"], 1)
-        self.assertEqual(data["published"], "2026-12-18T09:00:00Z")
-        self.assertEqual(list(data["platforms"]), sorted(release.PLATFORMS))
-        entry = data["platforms"]["linux-x64"]
-        name = "ECS3D-nightly-20261218.42-linux-x64.tar.gz"
-        self.assertEqual(entry["file"], name)
-        self.assertEqual(entry["url"], "https://github.com/Owner/Repo/releases/download/" + TAG + "/" + name)
-        self.assertEqual(entry["sha256"], hashlib.sha256(b"linux-x64").hexdigest())
-        self.assertEqual(entry["size"], len(b"linux-x64"))
-        with open(os.path.join(self.dist, "SHA256SUMS"), encoding="utf-8") as handle:
-            lines = handle.read().splitlines()
-        self.assertEqual(len(lines), 3)
-        self.assertEqual(lines, sorted(lines, key=lambda line: line.split("  ")[1]))
-        self.assertIn(entry["sha256"] + "  " + name, lines)
+        return argparse.Namespace(tag=TAG, dist=self.dist)
 
     def test_missing_platform_fails(self):
-        self.add_archive("linux-x64", b"a")
-        self.add_archive("windows-x64", b"b")
+        self.add_archive("linux-x64")
+        self.add_archive("windows-x64")
         with self.assertRaises(release.ReleaseError) as caught:
-            release.manifest(self.args())
+            release.verify(self.args())
         self.assertIn("macos-arm64", str(caught.exception))
         self.assertNotIn("linux-x64", str(caught.exception))
-        self.add_archive("macos-arm64", b"c")
-        release.manifest(self.args())
+        self.add_archive("macos-arm64")
+        release.verify(self.args())
 
     def test_extra_archive_fails(self):
-        self.add_all()
-        _touch(os.path.join(self.dist, "ECS3D-nightly-20261217.41-linux-x64.tar.gz"))
+        for platform in release.PLATFORMS:
+            self.add_archive(platform)
+        stale = os.path.join(self.dist, "ECS3D-nightly-20261217.41-linux-x64.tar.gz")
+        _touch(stale)
         with self.assertRaises(release.ReleaseError):
-            release.manifest(self.args())
-        os.remove(os.path.join(self.dist, "ECS3D-nightly-20261217.41-linux-x64.tar.gz"))
-        release.manifest(self.args())
+            release.verify(self.args())
+        os.remove(stale)
+        release.verify(self.args())
+
+    def test_cli_runs_verify(self):
+        for platform in release.PLATFORMS:
+            self.add_archive(platform)
+        self.assertEqual(release.main(["verify", "--tag", TAG, "--dist", self.dist]), 0)
+        os.remove(os.path.join(self.dist, release.archive_name(TAG, "linux-x64")))
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(release.main(["verify", "--tag", TAG, "--dist", self.dist]), 1)
 
 
 LDD_SAMPLE = """\tlinux-vdso.so.1 (0x00007ffd)

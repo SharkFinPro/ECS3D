@@ -1,9 +1,7 @@
-"""Builds the version, package, manifest and smoke test steps of an ECS3D release."""
+"""Builds the version, package, verify and smoke test steps of an ECS3D release."""
 # Standard library only, so a CI runner needs nothing installed beyond Python.
 import argparse
-import datetime
 import glob
-import hashlib
 import json
 import os
 import re
@@ -207,15 +205,6 @@ def package(args):
     return archive
 
 
-def file_sha256(path):
-    """Returns the lowercase hex SHA-256 of a file."""
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for chunk in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
 def _find_archives(dist, tag):
     expected = {platform: archive_name(tag, platform) for platform in PLATFORMS}
     present = {os.path.basename(path) for path in glob.glob(os.path.join(dist, NAME + "-*"))}
@@ -228,30 +217,9 @@ def _find_archives(dist, tag):
     return expected
 
 
-def _utc_now():
-    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def manifest(args):
-    """Writes manifest.json and SHA256SUMS for the three archives in the dist folder."""
-    files = _find_archives(args.dist, args.tag)
-    platforms = {}
-    for platform in sorted(files):
-        path = os.path.join(args.dist, files[platform])
-        platforms[platform] = {
-            "file": files[platform],
-            "url": f"https://github.com/{args.repo}/releases/download/{args.tag}/{files[platform]}",
-            "sha256": file_sha256(path),
-            "size": os.path.getsize(path),
-        }
-    write_json(os.path.join(args.dist, "manifest.json"), {
-        "schema": 1, "channel": args.channel, "version": args.version, "tag": args.tag,
-        "commit": args.commit, "published": args.published or _utc_now(), "platforms": platforms,
-    })
-    sums = sorted((entry["file"], entry["sha256"]) for entry in platforms.values())
-    with open(os.path.join(args.dist, "SHA256SUMS"), "w", encoding="utf-8", newline="\n") as handle:
-        for name, digest in sums:
-            handle.write(f"{digest}  {name}\n")
+def verify(args):
+    """Fails unless the dist folder holds exactly the three platform archives for the tag."""
+    _find_archives(args.dist, args.tag)
 
 
 def extract_archive(archive, destination):
@@ -403,8 +371,8 @@ def _package_command(args):
     print(package(args))
 
 
-def _manifest_command(args):
-    manifest(args)
+def _verify_command(args):
+    verify(args)
 
 
 def _smoke_command(args):
@@ -440,12 +408,10 @@ def build_parser():
     pack.add_argument("--vulkan-sdk")
     pack.set_defaults(handler=_package_command)
 
-    index = commands.add_parser("manifest", help="write manifest.json and SHA256SUMS")
-    _add_release_arguments(index)
-    index.add_argument("--repo", required=True)
-    index.add_argument("--dist", required=True)
-    index.add_argument("--published")
-    index.set_defaults(handler=_manifest_command)
+    verify_parser = commands.add_parser("verify", help="check a folder holds exactly the three platform archives")
+    verify_parser.add_argument("--tag", required=True)
+    verify_parser.add_argument("--dist", required=True)
+    verify_parser.set_defaults(handler=_verify_command)
 
     check = commands.add_parser("smoke", help="start the packaged server from an extracted archive")
     check.add_argument("--archive", required=True)

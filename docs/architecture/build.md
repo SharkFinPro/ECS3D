@@ -195,8 +195,9 @@ With `package_version` set, which only `nightly.yml` does, the Release rows of W
 clang also package `bin/` through `tools/release/release.py`, smoke test the package and upload it as an artifact.
 The packages add what a copied `bin/` lacks: the vcpkg shared libraries on Linux and macOS, the Vulkan loader on
 macOS, the app-local C runtime on Windows (required), and a `build.json` naming the exact build. The package step
-runs right after the build, before the tests, so test output never reaches an archive; the upload follows the tests. The macOS build RPATH includes `@executable_path`, as Linux
-includes `$ORIGIN`, so the libraries beside the executables are found.
+runs right after the build, before the tests, so test output never reaches an archive; the upload follows the
+tests. The macOS build RPATH includes `@executable_path`, as Linux includes `$ORIGIN`, so the libraries beside the
+executables are found.
 
 - **Version:** the root `VERSION` plus `+nightly.<date>.<run>`. It is build metadata so that the launcher, which drops
   a `+` suffix, still sees the core version when it checks a template's `minEngineVersion`; a `-nightly`
@@ -207,10 +208,10 @@ includes `$ORIGIN`, so the libraries beside the executables are found.
   dependencies it does not carry, then must start `ECS3DServer` and have it report its port. The GUI apps are not
   launched, because the runners have no display.
 - **Publishing:** the `release` job runs only on `main`, even when an unrelated row such as sanitize or coverage
-  failed, because each package was built after its own row's tests passed. `manifest` fails unless all three
-  packages exist, so a partial release is never published. It then creates a prerelease and keeps the newest 14
-  `nightly-*` releases, deleting older ones with their tags. A dispatch on another branch builds and tests the
-  packages but publishes nothing. Dispatching with `packages_only` runs just the three package rows and skips the
-  tests (configured with `BUILD_TESTING=OFF`), the quick way to iterate on packaging; such a run never publishes.
-- **Manifest:** `manifest.json` is the contract a future updater reads; the schema, the naming rules and the runtime
-  prerequisites are in [tools/release/README.md](../../tools/release/README.md).
+  failed, because each package was built after its own row's tests passed. `verify` fails unless all three
+  packages exist, so a partial release is never published. The release carries only the three archives; it is a
+  prerelease, and the job keeps the newest 14 `nightly-*` releases, deleting older ones with their tags. A dispatch
+  on another branch builds and tests the packages but publishes nothing.
+- **Updater contract:** the release list (prereleases tagged `nightly-*`), the GitHub API's `sha256` digest on each
+  asset, and the `build.json` inside each package; the naming rules and the runtime prerequisites are in
+  [tools/release/README.md](../../tools/release/README.md).
