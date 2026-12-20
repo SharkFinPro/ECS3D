@@ -37,8 +37,12 @@ internal static class ExtractedFileCheck
         var root = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(stagingDirectory));
         var full = System.IO.Path.GetFullPath(System.IO.Path.Combine(root, entryPath));
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        var isRoot = string.Equals(System.IO.Path.TrimEndingDirectorySeparator(full), root, comparison);
-        if (!isRoot && !full.StartsWith(root + System.IO.Path.DirectorySeparatorChar, comparison))
+        if (string.Equals(System.IO.Path.TrimEndingDirectorySeparator(full), root, comparison))
+        {
+            return root;
+        }
+
+        if (!full.StartsWith(root + System.IO.Path.DirectorySeparatorChar, comparison))
         {
             throw new PackageVerificationException($"{entryPath} points outside the extraction folder.");
         }
