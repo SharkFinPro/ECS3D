@@ -187,23 +187,39 @@ struct EditorTitleBarGeometry
   return boxes;
 }
 
-// Which menu is open after this frame, as -1 for none. A press on the menu that was open last frame closes it (the
-// press already closed its popup before the button saw it, so it must not reopen); a press on another opens it;
-// hovering another menu while one is open switches to it.
-[[nodiscard]] inline int nextOpenTitleMenu(const int openLastFrame, const int openNow, const int clicked,
-                                           const int hovered)
+// Decides which title bar menu is open. Menus open on hover with no click needed and stay open when the pointer leaves
+// them: only ImGui closes one (a click outside, an item, Escape). All ids are -1 for none, and the result is a single
+// menu, so two dropdowns are never asked for at once.
+class TitleMenuHover
 {
-  if (clicked >= 0)
+public:
+  // openNow is after ImGui's own closing this frame. Returns the menu to have open after this frame.
+  [[nodiscard]] int update(const int openLastFrame, const int openNow, const int hovered)
   {
-    return clicked == openLastFrame ? -1 : clicked;
+    // ImGui closed the menu under the pointer (a press on its button, or Escape): keep it closed until the pointer
+    // leaves, so it does not spring back open.
+    if (openLastFrame >= 0 && openNow < 0 && hovered == openLastFrame)
+    {
+      m_suppressed = hovered;
+
+      return -1;
+    }
+
+    if (hovered != m_suppressed)
+    {
+      m_suppressed = -1;
+    }
+
+    if (hovered >= 0 && hovered != m_suppressed)
+    {
+      return hovered;
+    }
+
+    return openNow;
   }
 
-  if (openNow >= 0 && hovered >= 0 && hovered != openNow)
-  {
-    return hovered;
-  }
-
-  return openNow;
-}
+private:
+  int m_suppressed = -1;
+};
 
 #endif //EDITORTITLEBARLAYOUT_H

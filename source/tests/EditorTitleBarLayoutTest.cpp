@@ -194,26 +194,57 @@ TEST(EditorTitleBarLayoutTest, NoLabelsGiveNoBoxes)
   EXPECT_TRUE(layoutTitleBarMenus({}, 100.0f, 1.0f, 42.0f).empty());
 }
 
-TEST(EditorTitleBarLayoutTest, ClickOnTheMenuOpenLastFrameClosesIt)
+TEST(EditorTitleBarLayoutTest, HoverOpensAMenuAndNoHoverLeavesNoneOpen)
 {
-  EXPECT_EQ(nextOpenTitleMenu(2, -1, 2, 2), -1);
+  TitleMenuHover hover;
+
+  EXPECT_EQ(hover.update(-1, -1, 2), 2);
+  EXPECT_EQ(hover.update(-1, -1, -1), -1);
 }
 
-TEST(EditorTitleBarLayoutTest, ClickOnAnotherMenuOpensIt)
+TEST(EditorTitleBarLayoutTest, AnOpenMenuStaysOpenWhileTheButtonIsNotHovered)
 {
-  EXPECT_EQ(nextOpenTitleMenu(2, 2, 1, 1), 1);
-  EXPECT_EQ(nextOpenTitleMenu(-1, -1, 1, 1), 1);
+  TitleMenuHover hover;
+
+  for (int frame = 0; frame < 1000; ++frame)
+  {
+    EXPECT_EQ(hover.update(1, 1, -1), 1);
+  }
 }
 
-TEST(EditorTitleBarLayoutTest, HoverSwitchesOnlyWhileAMenuIsOpen)
+TEST(EditorTitleBarLayoutTest, HoveringAnotherButtonSwitchesToExactlyThatMenu)
 {
-  EXPECT_EQ(nextOpenTitleMenu(0, 0, -1, 2), 2);
-  EXPECT_EQ(nextOpenTitleMenu(-1, -1, -1, 2), -1);
+  TitleMenuHover hover;
+
+  EXPECT_EQ(hover.update(0, 0, 2), 2);
+  EXPECT_EQ(hover.update(2, 2, -1), 2);
+  EXPECT_EQ(hover.update(2, 2, 0), 0);
 }
 
-TEST(EditorTitleBarLayoutTest, HoveringTheOpenMenuKeepsItOpen)
+TEST(EditorTitleBarLayoutTest, ClosingTheHoveredMenuKeepsItClosedUntilThePointerLeaves)
 {
-  EXPECT_EQ(nextOpenTitleMenu(1, 1, -1, 1), 1);
-  EXPECT_EQ(nextOpenTitleMenu(1, 1, -1, -1), 1);
-  EXPECT_EQ(nextOpenTitleMenu(-1, -1, -1, -1), -1);
+  TitleMenuHover hover;
+
+  EXPECT_EQ(hover.update(1, -1, 1), -1);
+  EXPECT_EQ(hover.update(-1, -1, 1), -1);
+
+  EXPECT_EQ(hover.update(-1, -1, -1), -1);
+  EXPECT_EQ(hover.update(-1, -1, 1), 1);
+}
+
+TEST(EditorTitleBarLayoutTest, HoveringADifferentMenuWhileSuppressedOpensThatOne)
+{
+  TitleMenuHover hover;
+
+  EXPECT_EQ(hover.update(1, -1, 1), -1);
+  EXPECT_EQ(hover.update(-1, -1, 2), 2);
+  EXPECT_EQ(hover.update(2, 2, 1), 1);
+}
+
+TEST(EditorTitleBarLayoutTest, ClosingWithoutHoveringTheButtonDoesNotSuppress)
+{
+  TitleMenuHover hover;
+
+  EXPECT_EQ(hover.update(1, -1, -1), -1);
+  EXPECT_EQ(hover.update(-1, -1, 1), 1);
 }

@@ -24,6 +24,16 @@
 #include <string>
 #include <vector>
 
+struct TitleBarFrame
+{
+  ImDrawList* drawList = nullptr;
+  ImVec2 origin;
+  float scale = 1.0f;
+  float width = 0.0f;
+  float textTop = 0.0f;
+  EditorTitleBarGeometry geometry;
+};
+
 namespace
 {
 constexpr const char* markPath = "assets/editor/editor-mark.png";
@@ -47,43 +57,62 @@ void strokeLine(ImDrawList* drawList, const ImVec2 from, const ImVec2 to, const 
   drawList->AddCircleFilled(to, thickness * 0.5f, color);
 }
 
+void drawMinimizeGlyph(ImDrawList* drawList, const ImVec2 center, const float scale, const ImU32 color)
+{
+  strokeLine(drawList, { center.x - 5.0f * scale, center.y }, { center.x + 5.0f * scale, center.y }, color,
+             1.3f * scale);
+}
+
+void drawMaximizeGlyph(ImDrawList* drawList, const ImVec2 center, const float scale, const ImU32 color)
+{
+  const ImVec2 min = snap({ center.x - 4.5f * scale, center.y - 4.5f * scale });
+  drawList->AddRect(min, { min.x + 9.0f * scale, min.y + 9.0f * scale }, color, 2.0f * scale, 0, 1.3f * scale);
+}
+
+void drawRestoreGlyph(ImDrawList* drawList, const ImVec2 center, const float scale, const ImU32 color)
+{
+  const float stroke = 1.3f * scale;
+  const ImVec2 origin = snap({ center.x - 5.5f * scale, center.y - 5.5f * scale });
+  drawList->AddRect({ origin.x, origin.y + 3.5f * scale }, { origin.x + 7.5f * scale, origin.y + 11.0f * scale },
+                    color, 2.0f * scale, 0, stroke);
+
+  drawList->PathLineTo({ origin.x + 3.5f * scale, origin.y + 1.5f * scale });
+  drawList->PathLineTo({ origin.x + 7.5f * scale, origin.y + 1.5f * scale });
+  drawList->PathArcTo({ origin.x + 7.5f * scale, origin.y + 3.5f * scale }, 2.0f * scale, -pi * 0.5f, 0.0f);
+  drawList->PathLineTo({ origin.x + 9.5f * scale, origin.y + 7.5f * scale });
+  drawList->PathStroke(color, 0, stroke);
+}
+
+void drawCloseGlyph(ImDrawList* drawList, const ImVec2 center, const float scale, const ImU32 color)
+{
+  strokeLine(drawList, { center.x - 5.0f * scale, center.y - 5.0f * scale },
+             { center.x + 5.0f * scale, center.y + 5.0f * scale }, color, 1.25f * scale);
+  strokeLine(drawList, { center.x - 5.0f * scale, center.y + 5.0f * scale },
+             { center.x + 5.0f * scale, center.y - 5.0f * scale }, color, 1.25f * scale);
+}
+
 void drawGlyph(ImDrawList* drawList, const vke::TitleBarControl control, const ImVec2 center, const float scale,
                const bool maximized, const ImU32 color)
 {
-  const float stroke = 1.3f * scale;
-
   switch (control)
   {
     case vke::TitleBarControl::minimize:
-      strokeLine(drawList, { center.x - 5.0f * scale, center.y }, { center.x + 5.0f * scale, center.y }, color,
-                 stroke);
+      drawMinimizeGlyph(drawList, center, scale, color);
       break;
 
     case vke::TitleBarControl::maximize:
       if (maximized)
       {
-        const ImVec2 origin = snap({ center.x - 5.5f * scale, center.y - 5.5f * scale });
-        drawList->AddRect({ origin.x, origin.y + 3.5f * scale }, { origin.x + 7.5f * scale, origin.y + 11.0f * scale },
-                          color, 2.0f * scale, 0, stroke);
-
-        drawList->PathLineTo({ origin.x + 3.5f * scale, origin.y + 1.5f * scale });
-        drawList->PathLineTo({ origin.x + 7.5f * scale, origin.y + 1.5f * scale });
-        drawList->PathArcTo({ origin.x + 7.5f * scale, origin.y + 3.5f * scale }, 2.0f * scale, -pi * 0.5f, 0.0f);
-        drawList->PathLineTo({ origin.x + 9.5f * scale, origin.y + 7.5f * scale });
-        drawList->PathStroke(color, 0, stroke);
+        drawRestoreGlyph(drawList, center, scale, color);
       }
       else
       {
-        const ImVec2 min = snap({ center.x - 4.5f * scale, center.y - 4.5f * scale });
-        drawList->AddRect(min, { min.x + 9.0f * scale, min.y + 9.0f * scale }, color, 2.0f * scale, 0, stroke);
+        drawMaximizeGlyph(drawList, center, scale, color);
       }
       break;
 
     case vke::TitleBarControl::close:
-      strokeLine(drawList, { center.x - 5.0f * scale, center.y - 5.0f * scale },
-                 { center.x + 5.0f * scale, center.y + 5.0f * scale }, color, 1.25f * scale);
-      strokeLine(drawList, { center.x - 5.0f * scale, center.y + 5.0f * scale },
-                 { center.x + 5.0f * scale, center.y - 5.0f * scale }, color, 1.25f * scale);
+      drawCloseGlyph(drawList, center, scale, color);
       break;
   }
 }
@@ -107,6 +136,112 @@ void drawWindowButton(ImDrawList* drawList, const vke::Window& window, const vke
 
   const ImVec2 center { (min.x + max.x) * 0.5f, (min.y + max.y) * 0.5f };
   drawGlyph(drawList, control, center, scale, window.isMaximized(), glyph);
+}
+
+constexpr std::array<const char*, 4> menuLabels { "File", "Edit", "Assets", "Window" };
+constexpr std::array<const char*, 4> menuButtonIds { "##FileButton", "##EditButton", "##AssetsButton",
+                                                     "##WindowButton" };
+constexpr std::array<const char*, 4> menuPopupIds { "##FileMenu", "##EditMenu", "##AssetsMenu", "##WindowMenu" };
+
+EditorTitleBarGeometry geometryFor(const vke::Window& window, const float width)
+{
+  const vke::TitleBarCapabilities capabilities = window.getTitleBarCapabilities();
+  const float leftInset = capabilities.systemControls
+    ? capabilities.systemControlsArea.x + capabilities.systemControlsArea.width
+    : 0.0f;
+
+  return layoutEditorTitleBar({
+    .width = width,
+    .scale = window.getContentScale(),
+    .leftInset = leftInset,
+    .windowButtons = capabilities.customTitleBar && !capabilities.systemControls
+  });
+}
+
+float menusLeft(const std::vector<TitleBarBox>& boxes)
+{
+  return boxes.empty() ? 0.0f : boxes.front().x;
+}
+
+float menusRight(const std::vector<TitleBarBox>& boxes)
+{
+  return boxes.empty() ? 0.0f : boxes.back().right();
+}
+
+// The index of the menu whose popup is open, or -1.
+int openMenuIndex()
+{
+  for (std::size_t i = 0; i < menuPopupIds.size(); ++i)
+  {
+    if (ImGui::IsPopupOpen(menuPopupIds[i]))
+    {
+      return static_cast<int>(i);
+    }
+  }
+
+  return -1;
+}
+
+// Lays an invisible button over each menu and returns the one the pointer is on, or -1.
+int hoveredMenu(const TitleBarFrame& frame, const std::vector<TitleBarBox>& boxes)
+{
+  int hovered = -1;
+  for (std::size_t i = 0; i < boxes.size(); ++i)
+  {
+    ImGui::SetCursorScreenPos({ frame.origin.x + boxes[i].x, frame.origin.y + boxes[i].y });
+    ImGui::InvisibleButton(menuButtonIds[i], { boxes[i].width, boxes[i].height });
+
+    // An open dropdown has focus, and a focused popup hides every other window from the default hover, which would
+    // stop one menu from switching to another. A modal and an active drag still block it.
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByPopup))
+    {
+      hovered = static_cast<int>(i);
+    }
+  }
+
+  return hovered;
+}
+
+void drawMenuButton(const TitleBarFrame& frame, const TitleBarBox& box, const char* label, const bool lit)
+{
+  const ImVec2 min { frame.origin.x + box.x, frame.origin.y + box.y };
+  if (lit)
+  {
+    frame.drawList->AddRectFilled(min, { min.x + box.width, min.y + box.height }, ImGui::GetColorU32(theme::hover),
+                                  std::round(editorTitleBar::buttonCornerRadius * frame.scale));
+  }
+
+  frame.drawList->AddText({ min.x + std::round(editorTitleBar::menuPaddingX * frame.scale), frame.textTop },
+                          ImGui::GetColorU32(lit ? theme::t1 : theme::t2), label);
+}
+
+void drawWindowButtons(const TitleBarFrame& frame, const vke::Window& window)
+{
+  const EditorTitleBarGeometry& geometry = frame.geometry;
+  if (geometry.close.isEmpty())
+  {
+    return;
+  }
+
+  drawWindowButton(frame.drawList, window, vke::TitleBarControl::minimize, geometry.minimize, frame.origin, frame.scale);
+  drawWindowButton(frame.drawList, window, vke::TitleBarControl::maximize, geometry.maximize, frame.origin, frame.scale);
+  drawWindowButton(frame.drawList, window, vke::TitleBarControl::close, geometry.close, frame.origin, frame.scale);
+}
+
+void reportTitleBarLayout(vke::Window& window, const EditorTitleBarGeometry& geometry,
+                          const std::vector<TitleBarBox>& boxes)
+{
+  const std::array interactive {
+    vke::TitleBarRect { menusLeft(boxes), 0.0f, menusRight(boxes) - menusLeft(boxes), geometry.height }
+  };
+
+  window.setTitleBarLayout({
+    .caption = toRect(geometry.caption),
+    .minimizeButton = toRect(geometry.minimize),
+    .maximizeButton = toRect(geometry.maximize),
+    .closeButton = toRect(geometry.close),
+    .interactive = std::span<const vke::TitleBarRect>(interactive)
+  });
 }
 }
 
@@ -161,22 +296,8 @@ void EditorApp::displayFileMenuItems()
 void EditorApp::displayTitleBar()
 {
   const auto window = m_renderer->getWindow();
-  const vke::TitleBarCapabilities capabilities = window->getTitleBarCapabilities();
-  const float scale = window->getContentScale();
   ImGuiViewport* viewport = ImGui::GetMainViewport();
-
-  const EditorTitleBarGeometry geometry = layoutEditorTitleBar({
-    .width = viewport->Size.x,
-    .scale = scale,
-    .leftInset = capabilities.systemControls
-      ? capabilities.systemControlsArea.x + capabilities.systemControlsArea.width
-      : 0.0f,
-    .windowButtons = capabilities.customTitleBar && !capabilities.systemControls
-  });
-
-  const float height = geometry.height;
-  const float gap = std::round(editorTitleBar::menuGap * scale);
-  std::vector<TitleBarBox> menuBoxes;
+  const EditorTitleBarGeometry geometry = geometryFor(*window, viewport->Size.x);
 
   ImGui::PushStyleColor(ImGuiCol_WindowBg, theme::titleBar);
   ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
@@ -185,186 +306,196 @@ void EditorApp::displayTitleBar()
 
   constexpr ImGuiWindowFlags flags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
                                      ImGuiWindowFlags_NoSavedSettings;
-  const bool open = ImGui::BeginViewportSideBar("##EditorTitleBar", viewport, ImGuiDir_Up, height, flags);
+  const bool open = ImGui::BeginViewportSideBar("##EditorTitleBar", viewport, ImGuiDir_Up, geometry.height, flags);
 
   // Style is latched at Begin, so popping here keeps the bar's zero padding and colors off the popups below.
   ImGui::PopStyleVar(3);
   ImGui::PopStyleColor();
 
+  std::vector<TitleBarBox> menuBoxes;
   if (open)
   {
-    ImDrawList* drawList = ImGui::GetWindowDrawList();
-    const ImVec2 origin = ImGui::GetWindowPos();
-    const float textTop = std::round(origin.y + (height - ImGui::GetFontSize()) * 0.5f);
-
-    if (m_titleBarMark)
-    {
-      drawList->AddImage(m_titleBarMark->getImGuiTexture(), { origin.x + geometry.mark.x, origin.y + geometry.mark.y },
-                         { origin.x + geometry.mark.right(), origin.y + geometry.mark.bottom() });
-    }
-
-    const float labelGap = std::round(editorTitleBar::labelGap * scale);
-    const float brandX = origin.x + geometry.mark.right() + labelGap;
-    const float editorX = brandX + ImGui::CalcTextSize("ECS3D").x + labelGap;
-    drawList->AddText({ brandX, textTop }, ImGui::GetColorU32(theme::t1), "ECS3D");
-    drawList->AddText({ editorX, textTop }, ImGui::GetColorU32(theme::t3), "Editor");
-
-    const float brandRight = editorX + ImGui::CalcTextSize("Editor").x - origin.x;
-    const TitleBarBox divider = titleBarDivider(brandRight, scale, height);
-    drawList->AddRectFilled({ origin.x + divider.x, origin.y + divider.y },
-                            { origin.x + divider.right(), origin.y + divider.bottom() },
-                            ImGui::GetColorU32(theme::line));
-
-    constexpr std::array<const char*, 4> menuLabels { "File", "Edit", "Assets", "Window" };
-    constexpr std::array<const char*, 4> menuButtonIds { "##FileButton", "##EditButton", "##AssetsButton",
-                                                         "##WindowButton" };
-    constexpr std::array<const char*, 4> menuPopupIds { "##FileMenu", "##EditMenu", "##AssetsMenu", "##WindowMenu" };
-
-    std::array<float, 4> labelWidths {};
-    for (std::size_t i = 0; i < menuLabels.size(); ++i)
-    {
-      labelWidths[i] = ImGui::CalcTextSize(menuLabels[i]).x;
-    }
-    menuBoxes = layoutTitleBarMenus(labelWidths, titleBarMenusLeft(brandRight, scale), scale, height);
-
-    int hovered = -1;
-    int clicked = -1;
-    int openNow = -1;
-    for (int i = 0; i < static_cast<int>(menuBoxes.size()); ++i)
-    {
-      const TitleBarBox& box = menuBoxes[static_cast<std::size_t>(i)];
-      ImGui::SetCursorScreenPos({ origin.x + box.x, origin.y + box.y });
-      ImGui::InvisibleButton(menuButtonIds[static_cast<std::size_t>(i)], { box.width, box.height });
-
-      // An open popup would otherwise hide the buttons from hover, and hover is how a menu switches.
-      if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByPopup))
-      {
-        hovered = i;
-        if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
-        {
-          clicked = i;
-        }
-      }
-
-      if (ImGui::IsPopupOpen(menuPopupIds[static_cast<std::size_t>(i)]))
-      {
-        openNow = i;
-      }
-    }
-
-    const int next = nextOpenTitleMenu(m_titleMenuOpenLastFrame, openNow, clicked, hovered);
-    if (next >= 0 && next != openNow)
-    {
-      ImGui::OpenPopup(menuPopupIds[static_cast<std::size_t>(next)]);
-    }
-
-    for (int i = 0; i < static_cast<int>(menuBoxes.size()); ++i)
-    {
-      const auto index = static_cast<std::size_t>(i);
-      const TitleBarBox& box = menuBoxes[index];
-      const bool active = i == next || (i == hovered && next < 0);
-      if (active)
-      {
-        drawList->AddRectFilled({ origin.x + box.x, origin.y + box.y }, { origin.x + box.right(), origin.y + box.bottom() },
-                                ImGui::GetColorU32(theme::hover), std::round(editorTitleBar::buttonCornerRadius * scale));
-      }
-
-      drawList->AddText({ origin.x + box.x + std::round(editorTitleBar::menuPaddingX * scale), textTop },
-                        ImGui::GetColorU32(active ? theme::t1 : theme::t2), menuLabels[index]);
-
-      ImGui::SetNextWindowPos({ origin.x + box.x, origin.y + height + std::round(editorTitleBar::popupOffset * scale) });
-      ImGui::SetNextWindowSizeConstraints({ menuPopupMinWidth(scale), 0.0f }, { FLT_MAX, FLT_MAX });
-      if (ImGui::BeginPopup(menuPopupIds[index]))
-      {
-        if (i != next)
-        {
-          ImGui::CloseCurrentPopup();
-        }
-        else if (i == 0)
-        {
-          displayFileMenuItems();
-        }
-        else if (i == 1)
-        {
-          displayEditMenuItems();
-        }
-        else if (i == 2)
-        {
-          m_assetBrowser->displayMenuItems();
-        }
-        else
-        {
-          displayWindowMenuItems();
-        }
-
-        ImGui::EndPopup();
-      }
-    }
-
-    m_titleMenuOpenLastFrame = -1;
-    for (int i = 0; i < static_cast<int>(menuBoxes.size()); ++i)
-    {
-      if (ImGui::IsPopupOpen(menuPopupIds[static_cast<std::size_t>(i)]))
-      {
-        m_titleMenuOpenLastFrame = i;
-      }
-    }
-
-    float rightLimit = origin.x + geometry.buttonsLeft - gap;
-
-    // A persistent status chip, right-aligned, whenever the editor cannot edit; the text names why.
-    if (const char* badge = editorConnectionBadge(m_connectionTracker.state()); badge && !m_serverEditable)
-    {
-      const float chipHeight = std::round(editorTitleBar::badgeHeight * scale);
-      const float chipPadding = std::round(editorTitleBar::badgePaddingX * scale);
-      const float chipWidth = std::round(ImGui::CalcTextSize(badge).x + 2.0f * chipPadding);
-      const ImVec2 chipMin { rightLimit - chipWidth, origin.y + std::round((height - chipHeight) * 0.5f) };
-
-      ImVec4 fill = theme::scriptAmber;
-      fill.w = editorTitleBar::badgeFillAlpha;
-      drawList->AddRectFilled(chipMin, { chipMin.x + chipWidth, chipMin.y + chipHeight }, ImGui::GetColorU32(fill),
-                              std::round(editorTitleBar::buttonCornerRadius * scale));
-      drawList->AddText({ chipMin.x + chipPadding, textTop }, ImGui::GetColorU32(theme::scriptAmber), badge);
-      rightLimit = chipMin.x - gap;
-    }
-
-    if (const std::optional<std::string> title = m_saveUI->documentTitle())
-    {
-      const float menusRight = menuBoxes.empty() ? 0.0f : menuBoxes.back().right();
-      const float titleWidth = ImGui::CalcTextSize(title->c_str()).x;
-      if (const auto x = centeredLabelX(viewport->Size.x, titleWidth, menusRight + gap, rightLimit - origin.x))
-      {
-        drawList->AddText({ origin.x + *x, textTop }, ImGui::GetColorU32(theme::t2), title->c_str());
-      }
-    }
-
-    if (!geometry.close.isEmpty())
-    {
-      drawWindowButton(drawList, *window, vke::TitleBarControl::minimize, geometry.minimize, origin, scale);
-      drawWindowButton(drawList, *window, vke::TitleBarControl::maximize, geometry.maximize, origin, scale);
-      drawWindowButton(drawList, *window, vke::TitleBarControl::close, geometry.close, origin, scale);
-    }
-
-    drawList->AddRectFilled({ origin.x, origin.y + height - 1.0f }, { origin.x + viewport->Size.x, origin.y + height },
-                            ImGui::GetColorU32(theme::line));
+    menuBoxes = drawTitleBar(*window, geometry, window->getContentScale(), viewport->Size.x);
   }
 
   ImGui::End();
 
-  if (capabilities.customTitleBar)
+  if (window->getTitleBarCapabilities().customTitleBar)
   {
-    const float menusLeft = menuBoxes.empty() ? 0.0f : menuBoxes.front().x;
-    const float menusRight = menuBoxes.empty() ? 0.0f : menuBoxes.back().right();
-    const std::array interactive {
-      vke::TitleBarRect { menusLeft, 0.0f, menusRight - menusLeft, height }
-    };
+    reportTitleBarLayout(*window, geometry, menuBoxes);
+  }
+}
 
-    window->setTitleBarLayout({
-      .caption = toRect(geometry.caption),
-      .minimizeButton = toRect(geometry.minimize),
-      .maximizeButton = toRect(geometry.maximize),
-      .closeButton = toRect(geometry.close),
-      .interactive = std::span<const vke::TitleBarRect>(interactive)
-    });
+std::vector<TitleBarBox> EditorApp::drawTitleBar(const vke::Window& window, const EditorTitleBarGeometry& geometry,
+                                                 const float scale, const float width)
+{
+  const ImVec2 origin = ImGui::GetWindowPos();
+  const TitleBarFrame frame {
+    .drawList = ImGui::GetWindowDrawList(),
+    .origin = origin,
+    .scale = scale,
+    .width = width,
+    .textTop = std::round(origin.y + (geometry.height - ImGui::GetFontSize()) * 0.5f),
+    .geometry = geometry
+  };
+
+  const float brandRight = drawTitleBarBrand(frame);
+  const std::vector<TitleBarBox> menuBoxes = displayTitleBarMenus(frame, brandRight);
+  drawTitleBarStatus(frame, menusRight(menuBoxes));
+  drawWindowButtons(frame, window);
+
+  frame.drawList->AddRectFilled({ origin.x, origin.y + geometry.height - 1.0f },
+                                { origin.x + width, origin.y + geometry.height }, ImGui::GetColorU32(theme::line));
+
+  return menuBoxes;
+}
+
+float EditorApp::drawTitleBarBrand(const TitleBarFrame& frame) const
+{
+  const EditorTitleBarGeometry& geometry = frame.geometry;
+  const ImVec2 origin = frame.origin;
+
+  if (m_titleBarMark)
+  {
+    frame.drawList->AddImage(m_titleBarMark->getImGuiTexture(), { origin.x + geometry.mark.x, origin.y + geometry.mark.y },
+                             { origin.x + geometry.mark.right(), origin.y + geometry.mark.bottom() });
+  }
+
+  const float labelGap = std::round(editorTitleBar::labelGap * frame.scale);
+  const float brandX = origin.x + geometry.mark.right() + labelGap;
+  const float editorX = brandX + ImGui::CalcTextSize("ECS3D").x + labelGap;
+  frame.drawList->AddText({ brandX, frame.textTop }, ImGui::GetColorU32(theme::t1), "ECS3D");
+  frame.drawList->AddText({ editorX, frame.textTop }, ImGui::GetColorU32(theme::t3), "Editor");
+
+  const float brandRight = editorX + ImGui::CalcTextSize("Editor").x - origin.x;
+  const TitleBarBox divider = titleBarDivider(brandRight, frame.scale, geometry.height);
+  frame.drawList->AddRectFilled({ origin.x + divider.x, origin.y + divider.y },
+                                { origin.x + divider.right(), origin.y + divider.bottom() },
+                                ImGui::GetColorU32(theme::line));
+
+  return brandRight;
+}
+
+std::vector<TitleBarBox> EditorApp::displayTitleBarMenus(const TitleBarFrame& frame, const float brandRight)
+{
+  std::array<float, 4> labelWidths {};
+  for (std::size_t i = 0; i < menuLabels.size(); ++i)
+  {
+    labelWidths[i] = ImGui::CalcTextSize(menuLabels[i]).x;
+  }
+
+  const std::vector<TitleBarBox> boxes = layoutTitleBarMenus(labelWidths, titleBarMenusLeft(brandRight, frame.scale),
+                                                             frame.scale, frame.geometry.height);
+
+  const int hovered = hoveredMenu(frame, boxes);
+  const int openNow = openMenuIndex();
+  const int next = m_titleMenuHover.update(m_titleMenuOpenLastFrame, openNow, hovered);
+
+  // OpenPopup at the bar's level replaces whatever dropdown is open, so only one shows at a time.
+  if (next >= 0 && next != openNow)
+  {
+    ImGui::OpenPopup(menuPopupIds[static_cast<std::size_t>(next)]);
+  }
+
+  for (std::size_t i = 0; i < boxes.size(); ++i)
+  {
+    const int index = static_cast<int>(i);
+    drawMenuButton(frame, boxes[i], menuLabels[i], index == next || (next < 0 && index == hovered));
+    displayTitleBarMenuPopup(frame, boxes[i], index, next);
+  }
+
+  m_titleMenuOpenLastFrame = openMenuIndex();
+
+  return boxes;
+}
+
+void EditorApp::displayTitleBarMenuPopup(const TitleBarFrame& frame, const TitleBarBox& button, const int index,
+                                         const int next)
+{
+  const float scale = frame.scale;
+  ImGui::SetNextWindowPos({ frame.origin.x + button.x,
+                            frame.origin.y + frame.geometry.height + std::round(editorTitleBar::popupOffset * scale) });
+  ImGui::SetNextWindowSizeConstraints({ menuPopupMinWidth(scale), 0.0f }, { FLT_MAX, FLT_MAX });
+  if (!ImGui::BeginPopup(menuPopupIds[static_cast<std::size_t>(index)]))
+  {
+    return;
+  }
+
+  if (index == next)
+  {
+    displayTitleBarMenuItems(index);
+  }
+  else
+  {
+    ImGui::CloseCurrentPopup();
+  }
+
+  ImGui::EndPopup();
+}
+
+void EditorApp::displayTitleBarMenuItems(const int index)
+{
+  switch (index)
+  {
+    case 0:
+      displayFileMenuItems();
+      break;
+
+    case 1:
+      displayEditMenuItems();
+      break;
+
+    case 2:
+      m_assetBrowser->displayMenuItems();
+      break;
+
+    default:
+      displayWindowMenuItems();
+      break;
+  }
+}
+
+float EditorApp::drawTitleBarBadge(const TitleBarFrame& frame, const float rightLimit) const
+{
+  const char* badge = editorConnectionBadge(m_connectionTracker.state());
+  if (!badge || m_serverEditable)
+  {
+    return rightLimit;
+  }
+
+  const float scale = frame.scale;
+  const float chipHeight = std::round(editorTitleBar::badgeHeight * scale);
+  const float chipPadding = std::round(editorTitleBar::badgePaddingX * scale);
+  const float chipWidth = std::round(ImGui::CalcTextSize(badge).x + 2.0f * chipPadding);
+  const ImVec2 chipMin { rightLimit - chipWidth,
+                         frame.origin.y + std::round((frame.geometry.height - chipHeight) * 0.5f) };
+
+  ImVec4 fill = theme::scriptAmber;
+  fill.w = editorTitleBar::badgeFillAlpha;
+  frame.drawList->AddRectFilled(chipMin, { chipMin.x + chipWidth, chipMin.y + chipHeight }, ImGui::GetColorU32(fill),
+                                std::round(editorTitleBar::buttonCornerRadius * scale));
+  frame.drawList->AddText({ chipMin.x + chipPadding, frame.textTop }, ImGui::GetColorU32(theme::scriptAmber), badge);
+
+  return chipMin.x - std::round(editorTitleBar::menuGap * scale);
+}
+
+// A persistent status chip, right-aligned, whenever the editor cannot edit (its text names why), and the centered
+// label of a project that is not saved to a folder yet.
+void EditorApp::drawTitleBarStatus(const TitleBarFrame& frame, const float menusRight)
+{
+  const float gap = std::round(editorTitleBar::menuGap * frame.scale);
+  const float rightLimit = drawTitleBarBadge(frame, frame.origin.x + frame.geometry.buttonsLeft - gap);
+
+  const std::optional<std::string> title = m_saveUI->documentTitle();
+  if (!title)
+  {
+    return;
+  }
+
+  const float titleWidth = ImGui::CalcTextSize(title->c_str()).x;
+  const auto x = centeredLabelX(frame.width, titleWidth, menusRight + gap, rightLimit - frame.origin.x);
+  if (x)
+  {
+    frame.drawList->AddText({ frame.origin.x + *x, frame.textTop }, ImGui::GetColorU32(theme::t2), title->c_str());
   }
 }

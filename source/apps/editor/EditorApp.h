@@ -23,6 +23,7 @@
 #include <TerrainCreateFlow.h>
 #include <DefaultDockLayout.h>
 #include <DockLayoutFit.h>
+#include <EditorTitleBarLayout.h>
 #include <EditorConnectionState.h>
 #include <TerrainBrushSession.h>
 #include <TerrainMaterialPrompts.h>
@@ -56,6 +57,7 @@ namespace vke {
 }
 
 class ManagedHost;
+struct TitleBarFrame;
 struct ImDrawList;
 struct ImGuiDockNode;
 struct ImVec2;
@@ -197,6 +199,7 @@ private:
   // Index of the title bar menu whose popup was open at the end of the last frame, or -1. A press on its button
   // closes the popup before the button sees the press, so this is what tells that press from one on a closed menu.
   int m_titleMenuOpenLastFrame = -1;
+  TitleMenuHover m_titleMenuHover;
   std::shared_ptr<GpuAssetCache> m_assetCache;
   std::shared_ptr<RenderSystem> m_renderSystem;
 
@@ -688,6 +691,16 @@ private:
   // const: unlike the rest of the menus, Edit's items call requestUndo()/requestRedo(), which mutate the in-flight
   // gate above.
   void displayTitleBar();
+
+  // The parts of displayTitleBar, called inside the side bar window.
+  [[nodiscard]] std::vector<TitleBarBox> drawTitleBar(const vke::Window& window, const EditorTitleBarGeometry& geometry,
+                                                      float scale, float width);
+  [[nodiscard]] float drawTitleBarBrand(const TitleBarFrame& frame) const;
+  [[nodiscard]] std::vector<TitleBarBox> displayTitleBarMenus(const TitleBarFrame& frame, float brandRight);
+  void displayTitleBarMenuPopup(const TitleBarFrame& frame, const TitleBarBox& button, int index, int next);
+  void displayTitleBarMenuItems(int index);
+  void drawTitleBarStatus(const TitleBarFrame& frame, float menusRight);
+  [[nodiscard]] float drawTitleBarBadge(const TitleBarFrame& frame, float rightLimit) const;
 
   // Leaves m_titleBarMark null when the image is missing or fails to load, so the bar just draws without it.
   void loadTitleBarMark();
