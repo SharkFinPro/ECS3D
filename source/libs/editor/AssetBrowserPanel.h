@@ -54,7 +54,7 @@ public:
 
   void displayGui();
 
-  void displayMenuWidget();
+  void displayMenuItems();
 
 private:
   // Switches to the scene commitAsset just created, if it created one. Called after the create popup

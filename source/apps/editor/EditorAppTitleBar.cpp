@@ -15,11 +15,13 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <exception>
 #include <filesystem>
 #include <optional>
 #include <span>
 #include <string>
+#include <vector>
 
 namespace
 {
@@ -126,6 +128,35 @@ void EditorApp::loadTitleBarMark()
   }
 }
 
+void EditorApp::displayFileMenuItems()
+{
+  // Save serializes the replicated project to disk; New/Open send it to the server (which reloads +
+  // re-snapshots). New/Open are mutations, disabled on a read-only server; Save stays available.
+  ImGui::BeginDisabled(!m_serverEditable);
+  if (ImGui::MenuItem("New"))
+  {
+    m_saveUI->requestNewProject();
+  }
+
+  if (ImGui::MenuItem("Open"))
+  {
+    m_saveUI->requestOpen();
+  }
+  ImGui::EndDisabled();
+
+  ImGui::Separator();
+
+  if (ImGui::MenuItem("Save", "Ctrl+S"))
+  {
+    static_cast<void>(m_saveUI->save());
+  }
+
+  if (ImGui::MenuItem("Save As...", "Ctrl+Shift+S"))
+  {
+    m_saveUI->saveAs();
+  }
+}
+
 void EditorApp::displayTitleBar()
 {
   const auto window = m_renderer->getWindow();
@@ -144,25 +175,16 @@ void EditorApp::displayTitleBar()
 
   const float height = geometry.height;
   const float gap = std::round(editorTitleBar::menuGap * scale);
-  float menusLeft = 0.0f;
-  float menusRight = 0.0f;
+  std::vector<TitleBarBox> menuBoxes;
 
-  // A menu bar is FontSize + 2 * FramePadding.y tall, so this padding makes it the bar's height and centers the
-  // menu labels in it; it is popped before any menu opens so the menus keep their normal padding.
   ImGui::PushStyleColor(ImGuiCol_WindowBg, theme::titleBar);
-  ImGui::PushStyleColor(ImGuiCol_MenuBarBg, theme::titleBar);
   ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
   ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
-  ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,
-                      { ImGui::GetStyle().FramePadding.x, (height - ImGui::GetFontSize()) * 0.5f });
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { 0.0f, 0.0f });
 
-  constexpr ImGuiWindowFlags flags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings |
-                                     ImGuiWindowFlags_MenuBar;
-  const bool open = ImGui::BeginViewportSideBar("##EditorTitleBar", viewport, ImGuiDir_Up, height, flags);
-  const bool menuBarOpen = open && ImGui::BeginMenuBar();
-  ImGui::PopStyleVar();
-
-  if (menuBarOpen)
+  constexpr ImGuiWindowFlags flags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
+                                     ImGuiWindowFlags_NoSavedSettings;
+  if (ImGui::BeginViewportSideBar("##EditorTitleBar", viewport, ImGuiDir_Up, height, flags))
   {
     ImDrawList* drawList = ImGui::GetWindowDrawList();
     const ImVec2 origin = ImGui::GetWindowPos();
@@ -180,65 +202,129 @@ void EditorApp::displayTitleBar()
     drawList->AddText({ brandX, textTop }, ImGui::GetColorU32(theme::t1), "ECS3D");
     drawList->AddText({ editorX, textTop }, ImGui::GetColorU32(theme::t3), "Editor");
 
-    menusLeft = editorX + ImGui::CalcTextSize("Editor").x + gap;
-    ImGui::SetCursorScreenPos({ menusLeft, ImGui::GetCursorScreenPos().y });
+    const float brandRight = editorX + ImGui::CalcTextSize("Editor").x - origin.x;
+    const TitleBarBox divider = titleBarDivider(brandRight, scale, height);
+    drawList->AddRectFilled({ origin.x + divider.x, origin.y + divider.y },
+                            { origin.x + divider.right(), origin.y + divider.bottom() },
+                            ImGui::GetColorU32(theme::line));
 
-    if (ImGui::BeginMenu("File"))
+    constexpr std::array<const char*, 4> menuLabels { "File", "Edit", "Assets", "Window" };
+    constexpr std::array<const char*, 4> menuButtonIds { "##FileButton", "##EditButton", "##AssetsButton",
+                                                         "##WindowButton" };
+    constexpr std::array<const char*, 4> menuPopupIds { "##FileMenu", "##EditMenu", "##AssetsMenu", "##WindowMenu" };
+
+    std::array<float, 4> labelWidths {};
+    for (std::size_t i = 0; i < menuLabels.size(); ++i)
     {
-      // Save serializes the replicated project to disk; New/Open send it to the server (which reloads +
-      // re-snapshots). New/Open are mutations, disabled on a read-only server; Save stays available.
-      ImGui::BeginDisabled(!m_serverEditable);
-      if (ImGui::MenuItem("New"))
+      labelWidths[i] = ImGui::CalcTextSize(menuLabels[i]).x;
+    }
+    menuBoxes = layoutTitleBarMenus(labelWidths, titleBarMenusLeft(brandRight, scale), scale, height);
+
+    int hovered = -1;
+    int clicked = -1;
+    int openNow = -1;
+    for (int i = 0; i < static_cast<int>(menuBoxes.size()); ++i)
+    {
+      const TitleBarBox& box = menuBoxes[static_cast<std::size_t>(i)];
+      ImGui::SetCursorScreenPos({ origin.x + box.x, origin.y + box.y });
+      ImGui::InvisibleButton(menuButtonIds[static_cast<std::size_t>(i)], { box.width, box.height });
+
+      // An open popup would otherwise hide the buttons from hover, and hover is how a menu switches.
+      if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByPopup))
       {
-        m_saveUI->requestNewProject();
+        hovered = i;
+        if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+        {
+          clicked = i;
+        }
       }
 
-      if (ImGui::MenuItem("Open"))
+      if (ImGui::IsPopupOpen(menuPopupIds[static_cast<std::size_t>(i)]))
       {
-        m_saveUI->requestOpen();
+        openNow = i;
       }
-      ImGui::EndDisabled();
-
-      ImGui::Separator();
-
-      if (ImGui::MenuItem("Save", "Ctrl+S"))
-      {
-        static_cast<void>(m_saveUI->save());
-      }
-
-      if (ImGui::MenuItem("Save As...", "Ctrl+Shift+S"))
-      {
-        m_saveUI->saveAs();
-      }
-
-      ImGui::EndMenu();
     }
 
-    displayEditMenu();
+    const int next = nextOpenTitleMenu(m_titleMenuOpenLastFrame, openNow, clicked, hovered);
+    if (next >= 0 && next != openNow)
+    {
+      ImGui::OpenPopup(menuPopupIds[static_cast<std::size_t>(next)]);
+    }
 
-    m_assetBrowser->displayMenuWidget();
+    for (int i = 0; i < static_cast<int>(menuBoxes.size()); ++i)
+    {
+      const auto index = static_cast<std::size_t>(i);
+      const TitleBarBox& box = menuBoxes[index];
+      const bool active = i == next || (i == hovered && next < 0);
+      if (active)
+      {
+        drawList->AddRectFilled({ origin.x + box.x, origin.y + box.y }, { origin.x + box.right(), origin.y + box.bottom() },
+                                ImGui::GetColorU32(theme::hover), std::round(editorTitleBar::buttonCornerRadius * scale));
+      }
 
-    displayWindowMenu();
+      drawList->AddText({ origin.x + box.x + std::round(editorTitleBar::menuPaddingX * scale), textTop },
+                        ImGui::GetColorU32(active ? theme::t1 : theme::t2), menuLabels[index]);
 
-    // The last item's right edge: GetItemRectMax would name an open menu's popup instead.
-    menusRight = ImGui::GetCurrentWindow()->DC.CursorPosPrevLine.x;
+      ImGui::SetNextWindowPos({ origin.x + box.x, origin.y + height + std::round(editorTitleBar::popupOffset * scale) });
+      if (ImGui::BeginPopup(menuPopupIds[index]))
+      {
+        if (i != next)
+        {
+          ImGui::CloseCurrentPopup();
+        }
+        else if (i == 0)
+        {
+          displayFileMenuItems();
+        }
+        else if (i == 1)
+        {
+          displayEditMenuItems();
+        }
+        else if (i == 2)
+        {
+          m_assetBrowser->displayMenuItems();
+        }
+        else
+        {
+          displayWindowMenuItems();
+        }
+
+        ImGui::EndPopup();
+      }
+    }
+
+    m_titleMenuOpenLastFrame = -1;
+    for (int i = 0; i < static_cast<int>(menuBoxes.size()); ++i)
+    {
+      if (ImGui::IsPopupOpen(menuPopupIds[static_cast<std::size_t>(i)]))
+      {
+        m_titleMenuOpenLastFrame = i;
+      }
+    }
 
     float rightLimit = origin.x + geometry.buttonsLeft - gap;
 
-    // A persistent badge, right-aligned, whenever the editor cannot edit; the text names why.
+    // A persistent status chip, right-aligned, whenever the editor cannot edit; the text names why.
     if (const char* badge = editorConnectionBadge(m_connectionTracker.state()); badge && !m_serverEditable)
     {
-      const float badgeWidth = ImGui::CalcTextSize(badge).x;
-      rightLimit -= badgeWidth;
-      drawList->AddText({ rightLimit, textTop }, ImGui::GetColorU32(theme::scriptAmber), badge);
-      rightLimit -= gap;
+      const float chipHeight = std::round(editorTitleBar::badgeHeight * scale);
+      const float chipPadding = std::round(editorTitleBar::badgePaddingX * scale);
+      const float chipWidth = std::round(ImGui::CalcTextSize(badge).x + 2.0f * chipPadding);
+      const ImVec2 chipMin { rightLimit - chipWidth, origin.y + std::round((height - chipHeight) * 0.5f) };
+
+      ImVec4 fill = theme::scriptAmber;
+      fill.w = editorTitleBar::badgeFillAlpha;
+      drawList->AddRectFilled(chipMin, { chipMin.x + chipWidth, chipMin.y + chipHeight }, ImGui::GetColorU32(fill),
+                              std::round(editorTitleBar::buttonCornerRadius * scale));
+      drawList->AddText({ chipMin.x + chipPadding, textTop }, ImGui::GetColorU32(theme::scriptAmber), badge);
+      rightLimit = chipMin.x - gap;
     }
 
     if (const std::optional<std::string> title = m_saveUI->documentTitle())
     {
+      const float menusRight = menuBoxes.empty() ? 0.0f : menuBoxes.back().right();
       const float titleWidth = ImGui::CalcTextSize(title->c_str()).x;
-      if (const auto x = centeredLabelX(viewport->Size.x, titleWidth, menusRight + gap - origin.x,
-                                        rightLimit - origin.x))
+      if (const auto x = centeredLabelX(viewport->Size.x, titleWidth, menusRight + gap, rightLimit - origin.x))
       {
         drawList->AddText({ origin.x + *x, textTop }, ImGui::GetColorU32(theme::t2), title->c_str());
       }
@@ -253,18 +339,18 @@ void EditorApp::displayTitleBar()
 
     drawList->AddRectFilled({ origin.x, origin.y + height - 1.0f }, { origin.x + viewport->Size.x, origin.y + height },
                             ImGui::GetColorU32(theme::line));
-
-    ImGui::EndMenuBar();
   }
 
   ImGui::End();
-  ImGui::PopStyleVar(2);
-  ImGui::PopStyleColor(2);
+  ImGui::PopStyleVar(3);
+  ImGui::PopStyleColor();
 
   if (capabilities.customTitleBar)
   {
+    const float menusLeft = menuBoxes.empty() ? 0.0f : menuBoxes.front().x;
+    const float menusRight = menuBoxes.empty() ? 0.0f : menuBoxes.back().right();
     const std::array interactive {
-      vke::TitleBarRect { menusLeft - viewport->Pos.x, 0.0f, std::max(menusRight - menusLeft, 0.0f), height }
+      vke::TitleBarRect { menusLeft, 0.0f, menusRight - menusLeft, height }
     };
 
     window->setTitleBarLayout({

@@ -106,13 +106,8 @@ void EditorApp::displayUndoRedoMenuItem(const bool isUndo, const std::optional<s
   ImGui::EndDisabled();
 }
 
-void EditorApp::displayEditMenu()
+void EditorApp::displayEditMenuItems()
 {
-  if (!ImGui::BeginMenu("Edit"))
-  {
-    return;
-  }
-
   const auto scene = m_sceneManager->getCurrentScene();
   const auto* objectManager = scene ? scene->getObjectManager().get() : nullptr;
 
@@ -130,6 +125,4 @@ void EditorApp::displayEditMenu()
 
   displayUndoRedoMenuItem(true, undoLabel, canActOnHistoryItem(undoLabel, m_serverEditable, requestInFlight));
   displayUndoRedoMenuItem(false, redoLabel, canActOnHistoryItem(redoLabel, m_serverEditable, requestInFlight));
-
-  ImGui::EndMenu();
 }

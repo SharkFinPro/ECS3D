@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cmath>
 
 #include "EditorTitleBarLayout.h"
@@ -149,4 +150,63 @@ TEST(EditorTitleBarLayoutTest, LabelExactlyFillingTheGapFits)
 
   ASSERT_TRUE(x.has_value());
   EXPECT_FLOAT_EQ(*x, 100.0f);
+}
+
+TEST(EditorTitleBarLayoutTest, MenusStartPastTheDivider)
+{
+  const auto divider = titleBarDivider(100.0f, 1.0f, 42.0f);
+
+  expectBox(divider, 112.0f, 13.0f, 1.0f, 16.0f);
+  EXPECT_FLOAT_EQ(titleBarMenusLeft(100.0f, 1.0f), 121.0f);
+}
+
+TEST(EditorTitleBarLayoutTest, MenuButtonsMatchTheWindowButtons)
+{
+  const std::array<float, 3> widths { 20.0f, 30.0f, 40.0f };
+  const auto boxes = layoutTitleBarMenus(widths, 121.0f, 1.0f, 42.0f);
+
+  ASSERT_EQ(boxes.size(), 3u);
+  expectBox(boxes[0], 121.0f, 7.0f, 40.0f, 28.0f);
+  expectBox(boxes[1], 163.0f, 7.0f, 50.0f, 28.0f);
+  expectBox(boxes[2], 215.0f, 7.0f, 60.0f, 28.0f);
+}
+
+TEST(EditorTitleBarLayoutTest, MenuButtonsScaleAndRound)
+{
+  const std::array<float, 1> widths { 20.0f };
+  const auto boxes = layoutTitleBarMenus(widths, 100.0f, 1.25f, std::round(42.0f * 1.25f));
+
+  ASSERT_EQ(boxes.size(), 1u);
+  EXPECT_FLOAT_EQ(boxes[0].width, std::round(20.0f + 2.0f * 10.0f * 1.25f));
+  EXPECT_FLOAT_EQ(boxes[0].height, std::round(28.0f * 1.25f));
+  EXPECT_FLOAT_EQ(boxes[0].y, std::round((53.0f - boxes[0].height) * 0.5f));
+}
+
+TEST(EditorTitleBarLayoutTest, NoLabelsGiveNoBoxes)
+{
+  EXPECT_TRUE(layoutTitleBarMenus({}, 100.0f, 1.0f, 42.0f).empty());
+}
+
+TEST(EditorTitleBarLayoutTest, ClickOnTheMenuOpenLastFrameClosesIt)
+{
+  EXPECT_EQ(nextOpenTitleMenu(2, -1, 2, 2), -1);
+}
+
+TEST(EditorTitleBarLayoutTest, ClickOnAnotherMenuOpensIt)
+{
+  EXPECT_EQ(nextOpenTitleMenu(2, 2, 1, 1), 1);
+  EXPECT_EQ(nextOpenTitleMenu(-1, -1, 1, 1), 1);
+}
+
+TEST(EditorTitleBarLayoutTest, HoverSwitchesOnlyWhileAMenuIsOpen)
+{
+  EXPECT_EQ(nextOpenTitleMenu(0, 0, -1, 2), 2);
+  EXPECT_EQ(nextOpenTitleMenu(-1, -1, -1, 2), -1);
+}
+
+TEST(EditorTitleBarLayoutTest, HoveringTheOpenMenuKeepsItOpen)
+{
+  EXPECT_EQ(nextOpenTitleMenu(1, 1, -1, 1), 1);
+  EXPECT_EQ(nextOpenTitleMenu(1, 1, -1, -1), 1);
+  EXPECT_EQ(nextOpenTitleMenu(-1, -1, -1, -1), -1);
 }

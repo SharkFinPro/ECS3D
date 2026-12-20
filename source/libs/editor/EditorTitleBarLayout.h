@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <cmath>
 #include <optional>
+#include <span>
+#include <vector>
 
 // Where the editor's custom title bar puts its parts. Header-only and free of ImGui and the renderer so the
 // geometry runs in the headless tests. All boxes are in bar coordinates: the bar's top left is the window's
@@ -44,6 +46,19 @@ namespace editorTitleBar
   inline constexpr float buttonRightMargin = 6.0f;
   inline constexpr float buttonCornerRadius = 6.0f;
   inline constexpr float menuGap = 16.0f;
+
+  // The menus are ghost buttons shaped like the window buttons, set off from the brand by a divider.
+  inline constexpr float menuPaddingX = 10.0f;
+  inline constexpr float dividerGapBefore = 12.0f;
+  inline constexpr float dividerGapAfter = 8.0f;
+  inline constexpr float dividerHeight = 16.0f;
+  inline constexpr float dividerWidth = 1.0f;
+  inline constexpr float popupOffset = 2.0f;
+
+  // The read-only status chip.
+  inline constexpr float badgeHeight = 22.0f;
+  inline constexpr float badgePaddingX = 8.0f;
+  inline constexpr float badgeFillAlpha = 0.15f;
 }
 
 struct EditorTitleBarInput
@@ -123,6 +138,65 @@ struct EditorTitleBarGeometry
   const float centered = (barWidth - labelWidth) * 0.5f;
 
   return std::clamp(centered, minLeft, maxRight - labelWidth);
+}
+
+// The vertical rule between the brand and the menus.
+[[nodiscard]] inline TitleBarBox titleBarDivider(const float brandRight, const float scale, const float barHeight)
+{
+  const float height = std::round(editorTitleBar::dividerHeight * scale);
+
+  return { std::round(brandRight + editorTitleBar::dividerGapBefore * scale), std::round((barHeight - height) * 0.5f),
+           editorTitleBar::dividerWidth, height };
+}
+
+// Where the first menu starts: past the divider and its gap.
+[[nodiscard]] inline float titleBarMenusLeft(const float brandRight, const float scale)
+{
+  return std::round(titleBarDivider(brandRight, scale, 0.0f).right() + editorTitleBar::dividerGapAfter * scale);
+}
+
+// One button box per label, laid left to right from `left`, vertically centered in the bar.
+[[nodiscard]] inline std::vector<TitleBarBox> layoutTitleBarMenus(const std::span<const float> labelWidths,
+                                                                  const float left,
+                                                                  const float scale,
+                                                                  const float barHeight)
+{
+  const float height = std::round(editorTitleBar::buttonHeight * scale);
+  const float top = std::round((barHeight - height) * 0.5f);
+  const float padding = editorTitleBar::menuPaddingX * scale;
+  const float gap = std::round(editorTitleBar::buttonGap * scale);
+
+  std::vector<TitleBarBox> boxes;
+  boxes.reserve(labelWidths.size());
+
+  float x = std::round(left);
+  for (const float labelWidth : labelWidths)
+  {
+    const float width = std::round(labelWidth + 2.0f * padding);
+    boxes.push_back({ x, top, width, height });
+    x += width + gap;
+  }
+
+  return boxes;
+}
+
+// Which menu is open after this frame, as -1 for none. A press on the menu that was open last frame closes it (the
+// press already closed its popup before the button saw it, so it must not reopen); a press on another opens it;
+// hovering another menu while one is open switches to it.
+[[nodiscard]] inline int nextOpenTitleMenu(const int openLastFrame, const int openNow, const int clicked,
+                                           const int hovered)
+{
+  if (clicked >= 0)
+  {
+    return clicked == openLastFrame ? -1 : clicked;
+  }
+
+  if (openNow >= 0 && hovered >= 0 && hovered != openNow)
+  {
+    return hovered;
+  }
+
+  return openNow;
 }
 
 #endif //EDITORTITLEBARLAYOUT_H

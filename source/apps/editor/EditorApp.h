@@ -193,6 +193,10 @@ private:
 
   std::shared_ptr<vke::VulkanEngine> m_renderer;
   std::shared_ptr<vke::Texture2D> m_titleBarMark;
+
+  // Index of the title bar menu whose popup was open at the end of the last frame, or -1. A press on its button
+  // closes the popup before the button sees the press, so this is what tells that press from one on a closed menu.
+  int m_titleMenuOpenLastFrame = -1;
   std::shared_ptr<GpuAssetCache> m_assetCache;
   std::shared_ptr<RenderSystem> m_renderSystem;
 
@@ -688,17 +692,20 @@ private:
   // Leaves m_titleBarMark null when the image is missing or fails to load, so the bar just draws without it.
   void loadTitleBarMark();
 
-  // Between File and Window: "Undo <label>"/"Redo <label>" naming the next action (see
+  // The File menu's items.
+  void displayFileMenuItems();
+
+  // The Edit menu's items, between File and Window: "Undo <label>"/"Redo <label>" naming the next action (see
   // EditCommand::describeForMenu), disabled with nothing to act on, a read-only server, or a request
   // already in flight.
-  void displayEditMenu();
+  void displayEditMenuItems();
 
-  // One "Undo <label>"/"Redo <label>" menu item, split out of displayEditMenu() to keep that function's
+  // One "Undo <label>"/"Redo <label>" menu item, split out of displayEditMenuItems() to keep that function's
   // branching down: isUndo picks the verb, the EditorAction the shortcut comes from, and which of
   // requestUndo()/requestRedo() a click invokes.
   void displayUndoRedoMenuItem(bool isUndo, const std::optional<std::string>& label, bool enabled);
 
-  void displayWindowMenu();
+  void displayWindowMenuItems();
 
   void displaySceneStatus();
 

@@ -428,17 +428,11 @@ void AssetBrowserPanel::displayAsset(const uuids::uuid& uuid, const AssetRecord&
   gc::assetCardLabel(name.c_str(), cellSize);
 }
 
-void AssetBrowserPanel::displayMenuWidget()
+void AssetBrowserPanel::displayMenuItems()
 {
-  if (ImGui::BeginMenu("Assets"))
-  {
-    displayCreateItems();
-
-    ImGui::EndMenu();
-  }
-
-  // The popup itself is opened/drawn from displayGui at the top level (not here, inside the menu bar),
-  // where ImGui popups behave reliably - the items only record the request.
+  // The popup itself is opened/drawn from displayGui at the top level (not here, inside the menu), where
+  // ImGui popups behave reliably - the items only record the request.
+  displayCreateItems();
 }
 
 void AssetBrowserPanel::displayCreateItems()

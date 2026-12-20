@@ -260,6 +260,16 @@ engine's hover and press state (`Window::getTitleBarControlState`); the engine h
 editor reports the bar's layout through `Window::setTitleBarLayout`: the whole bar is the caption, and the menus are an
 interactive rectangle so a click on them reaches ImGui instead of moving the window.
 
+The menus (File, Edit, Assets, Window) are ghost buttons in the same family as the window buttons: 28 unscaled pixels
+tall with a 6 pixel radius, 10 pixels of padding each side of the label, 2 pixels apart, set off from the brand by a
+1 pixel divider. A label is `theme::t2` at rest and `theme::t1` on a `theme::hover` fill when hovered or open. They are
+not ImGui menu-bar items: each is an invisible button plus a popup that opens under the button's left edge, and the
+popup bodies are the item-only `displayFileMenuItems`, `displayEditMenuItems`, `displayWindowMenuItems` and
+`AssetBrowserPanel::displayMenuItems`. A click opens a menu, a click on the open menu's button closes it, and hovering
+another button while one is open switches to it. ImGui closes the popup on the press, before the button sees it, so
+`m_titleMenuOpenLastFrame` remembers what was open; the decision is `nextOpenTitleMenu`. The read-only badge is a status
+chip (`theme::scriptAmber` text on a translucent fill).
+
 - On macOS the window system's traffic lights stay, so the bar draws no buttons and starts its brand after them.
 - Where the custom decoration is unavailable (Wayland) the window system's bar stays, and this bar is drawn without
   window buttons as a toolbar. No layout is reported.

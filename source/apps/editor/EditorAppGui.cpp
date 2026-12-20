@@ -91,59 +91,54 @@ void EditorApp::updateGui()
   // scene-selector widget.
 }
 
-void EditorApp::displayWindowMenu()
+void EditorApp::displayWindowMenuItems()
 {
-  if (ImGui::BeginMenu("Window"))
+  // Checked rather than a plain item, so the menu says whether the panel is already up: it is a
+  // dockable window that may be sitting behind another tab rather than closed.
+  if (ImGui::MenuItem("Settings", nullptr, m_settingsPanel->isOpen()))
   {
-    // Checked rather than a plain item, so the menu says whether the panel is already up: it is a
-    // dockable window that may be sitting behind another tab rather than closed.
-    if (ImGui::MenuItem("Settings", nullptr, m_settingsPanel->isOpen()))
+    if (m_settingsPanel->isOpen())
     {
-      if (m_settingsPanel->isOpen())
-      {
-        m_settingsPanel->setOpen(false);
-      }
-      else
-      {
-        m_settingsPanel->open();
-      }
+      m_settingsPanel->setOpen(false);
     }
-
-    if (ImGui::MenuItem("Scene Scripts", nullptr, m_sceneScriptsPanel->isOpen()))
+    else
     {
-      if (m_sceneScriptsPanel->isOpen())
-      {
-        m_sceneScriptsPanel->setOpen(false);
-      }
-      else
-      {
-        m_sceneScriptsPanel->open();
-      }
+      m_settingsPanel->open();
     }
+  }
 
-    if (ImGui::MenuItem("Console", nullptr, m_consolePanel->isOpen()))
+  if (ImGui::MenuItem("Scene Scripts", nullptr, m_sceneScriptsPanel->isOpen()))
+  {
+    if (m_sceneScriptsPanel->isOpen())
     {
-      if (m_consolePanel->isOpen())
-      {
-        m_consolePanel->setOpen(false);
-      }
-      else
-      {
-        m_consolePanel->open();
-      }
+      m_sceneScriptsPanel->setOpen(false);
     }
-
-    if (ImGui::MenuItem("Profiler", nullptr, m_profilerPanel->isOpen()))
+    else
     {
-      m_profilerPanel->toggle();
+      m_sceneScriptsPanel->open();
     }
+  }
 
-    if (ImGui::MenuItem("Particle Preview", nullptr, m_particlePreviewPanelOpen))
+  if (ImGui::MenuItem("Console", nullptr, m_consolePanel->isOpen()))
+  {
+    if (m_consolePanel->isOpen())
     {
-      m_particlePreviewPanelOpen = !m_particlePreviewPanelOpen;
+      m_consolePanel->setOpen(false);
     }
+    else
+    {
+      m_consolePanel->open();
+    }
+  }
 
-    ImGui::EndMenu();
+  if (ImGui::MenuItem("Profiler", nullptr, m_profilerPanel->isOpen()))
+  {
+    m_profilerPanel->toggle();
+  }
+
+  if (ImGui::MenuItem("Particle Preview", nullptr, m_particlePreviewPanelOpen))
+  {
+    m_particlePreviewPanelOpen = !m_particlePreviewPanelOpen;
   }
 }
 
