@@ -7,6 +7,8 @@ namespace ECS3DManagedTests;
 
 internal sealed class FakeUpdateFeed(UpdateChannel channel, FeedRelease? latest) : IUpdateFeed
 {
+  public FeedRelease? Latest { get; set; } = latest;
+
   public int LatestCalls { get; private set; }
 
   public Exception? Failure { get; set; }
@@ -17,7 +19,7 @@ internal sealed class FakeUpdateFeed(UpdateChannel channel, FeedRelease? latest)
   {
     LatestCalls++;
     cancellationToken.ThrowIfCancellationRequested();
-    return Failure is null ? Task.FromResult(latest) : throw Failure;
+    return Failure is null ? Task.FromResult(Latest) : throw Failure;
   }
 
   public bool IsNewer(string candidateTag, string installedTag) =>
