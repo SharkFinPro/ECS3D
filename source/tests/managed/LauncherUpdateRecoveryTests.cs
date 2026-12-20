@@ -52,7 +52,7 @@ public sealed class LauncherUpdateRecoveryTests
   }
 
   [Fact]
-  public void ACrashBeforeTheFinalFilingAwayLeavesTheOldPackageAsTheSavedVersion()
+  public void ACrashBeforeTheFinalFilingAwayLeavesTheOldPackageAsTheRollbackVersion()
   {
     foreach (bool withPrevious in new[] { false, true })
     {
@@ -66,8 +66,11 @@ public sealed class LauncherUpdateRecoveryTests
       Assert.Equal("second", installed["build.json"]);
       Assert.False(Directory.Exists(rig.Layout.PreviousDirectory));
       Assert.True(Directory.Exists(rig.NextDirectory));
-      Assert.True(rig.Installer().HasPrevious);
+      var installer = rig.Installer();
+      Assert.True(installer.HasPrevious);
       Assert.Equal(baseline, UpdateRig.Snapshot(rig.NextDirectory));
+      installer.RollBack();
+      rig.AssertSettled(baseline, null);
     }
   }
 
@@ -101,6 +104,40 @@ public sealed class LauncherUpdateRecoveryTests
     installer.Install(rig.Stage("second", "pkg2"));
 
     Assert.Equal("second", rig.Current()["build.json"]);
+  }
+
+  [Fact]
+  public void ARollBackCrashAtAnyMoveIsUndoneByRecover()
+  {
+    int total = UpdateMoveCounts.RollBack();
+    foreach (bool after in new[] { false, true })
+    {
+      for (int index = 1; index <= total; index++)
+      {
+        using var rig = new UpdateRig();
+        var firstUpdate = rig.InstallFirst();
+        Assert.Throws<SimulatedCrashException>(() => rig.Installer(new CrashingMover(index, after)).RollBack());
+
+        Assert.True(rig.Installer().Recover());
+
+        rig.AssertSettled(firstUpdate, rig.Original);
+      }
+    }
+  }
+
+  [Fact]
+  public void ARollBackAfterARecoveredCrashReturnsToTheOriginal()
+  {
+    using var rig = Prepare(true, out var firstUpdate);
+    Assert.Throws<SimulatedCrashException>(() => rig.Installer(new CrashingMover(7)).Install(rig.SecondStagedDirectory));
+    var installer = rig.Installer();
+    Assert.Throws<UpdateInstallException>(installer.RollBack);
+    Assert.True(installer.Recover());
+    Assert.Equal(firstUpdate, rig.Current());
+
+    installer.RollBack();
+
+    rig.AssertSettled(rig.Original, null);
   }
 
   [Fact]
@@ -237,7 +274,7 @@ public sealed class LauncherUpdateRecoveryTests
   }
 
   [Fact]
-  public void ASetAsideJournalBlocksInstallAndCleanUp()
+  public void ASetAsideJournalBlocksInstallRollBackAndCleanUp()
   {
     using var rig = new UpdateRig();
     var firstUpdate = rig.InstallFirst();
@@ -249,6 +286,7 @@ public sealed class LauncherUpdateRecoveryTests
     var mover = new CountingMover();
 
     Assert.Throws<UpdateInstallException>(() => rig.Installer(mover).Install(rig.SecondStagedDirectory));
+    Assert.Throws<UpdateInstallException>(() => rig.Installer(mover).RollBack());
     installer.CleanUp();
 
     Assert.Empty(mover.Calls);
@@ -285,7 +323,7 @@ public sealed class LauncherUpdateRecoveryTests
   }
 
   [Fact]
-  public void AnUnfinishedUpdateBlocksInstallBeforeTouchingAnything()
+  public void AnUnfinishedUpdateBlocksInstallAndRollBackBeforeTouchingAnything()
   {
     using var rig = Prepare(true, out var firstUpdate);
     var installer = rig.Installer();
@@ -295,6 +333,7 @@ public sealed class LauncherUpdateRecoveryTests
     var journal = File.ReadAllText(rig.Layout.JournalFile);
 
     Assert.Throws<UpdateInstallException>(() => installer.Install(rig.SecondStagedDirectory));
+    Assert.Throws<UpdateInstallException>(installer.RollBack);
 
     Assert.Equal(displaced, UpdateRig.Snapshot(rig.NextDirectory));
     Assert.Equal(previous, rig.Previous());

@@ -173,14 +173,21 @@ public sealed class LauncherUpdateInstallerTests
   }
 
   [Fact]
-  public void APreviousThatCouldNotBeFiledAwayIsStillTheSavedVersion()
+  public void APreviousThatCouldNotBeFiledAwayIsStillTheRollbackVersion()
   {
     using var rig = new UpdateRig();
-    InstallFirstWithoutFilingAway(rig);
+    var firstUpdate = InstallFirstWithoutFilingAway(rig);
 
     Assert.False(Directory.Exists(rig.Layout.PreviousDirectory));
     Assert.Equal(rig.Original, UpdateRig.Snapshot(rig.NextDirectory));
-    Assert.True(rig.Installer().HasPrevious);
+    var installer = rig.Installer();
+    Assert.True(installer.HasPrevious);
+    Assert.Equal(rig.NextDirectory, installer.PreviousPackageDirectory);
+
+    installer.RollBack();
+
+    rig.AssertSettled(rig.Original, null);
+    Assert.NotEqual(firstUpdate, rig.Current());
   }
 
   [Fact]
@@ -222,7 +229,10 @@ public sealed class LauncherUpdateInstallerTests
 
     Assert.Equal(rig.Original, UpdateRig.Snapshot(rig.NextDirectory));
     Assert.Equal(rig.NextDirectory, installer.PreviousPackageDirectory);
+    installer.RollBack();
+    rig.AssertSettled(rig.Original, null);
   }
+
   [Fact]
   public void AnInstallFilesAwayALeftoverPreviousBeforeSwapping()
   {
@@ -237,6 +247,76 @@ public sealed class LauncherUpdateInstallerTests
   }
 
   [Fact]
+  public void RollBackRestoresTheOriginalAndDropsThePrevious()
+  {
+    using var rig = new UpdateRig();
+    rig.InstallFirst();
+
+    rig.Installer().RollBack();
+
+    rig.AssertSettled(rig.Original, null);
+  }
+
+  [Fact]
+  public void RollBackWithoutAPreviousThrowsAndChangesNothing()
+  {
+    using var rig = new UpdateRig();
+    var installer = rig.Installer();
+
+    Assert.Throws<UpdateInstallException>(installer.RollBack);
+    rig.AssertSettled(rig.Original, null);
+
+    rig.InstallFirst();
+    installer.RollBack();
+    Assert.Throws<UpdateInstallException>(installer.RollBack);
+    rig.AssertSettled(rig.Original, null);
+  }
+
+  [Fact]
+  public void AFailureAtAnyRollBackMoveRestoresTheCurrentInstall()
+  {
+    int total = UpdateMoveCounts.RollBack();
+    Assert.True(total > 6);
+
+    for (int index = 1; index <= total; index++)
+    {
+      using var rig = new UpdateRig();
+      var firstUpdate = rig.InstallFirst();
+
+      Assert.Throws<UpdateInstallException>(() => rig.Installer(new FailingMover(index, 5)).RollBack());
+
+      rig.AssertSettled(firstUpdate, rig.Original);
+    }
+  }
+
+  [Fact]
+  public void RollBackClearsALeftoverRolledBackFolder()
+  {
+    using var rig = new UpdateRig();
+    rig.InstallFirst();
+    string leftover = Path.Combine(rig.Layout.UpdateRoot, "rolledback");
+    Directory.CreateDirectory(leftover);
+    File.WriteAllText(Path.Combine(leftover, "build.json"), "stale");
+
+    rig.Installer().RollBack();
+
+    rig.AssertSettled(rig.Original, null);
+  }
+
+  [Fact]
+  public void TwoInstallsThenARollBackReturnToTheFirstUpdateWithNothingEarlier()
+  {
+    using var rig = new UpdateRig();
+    var firstUpdate = rig.InstallFirst();
+    var installer = rig.Installer();
+    installer.Install(rig.Stage("second", "pkg2"));
+
+    installer.RollBack();
+
+    rig.AssertSettled(firstUpdate, null);
+  }
+
+  [Fact]
   public void CleanUpRemovesTheWorkFoldersButKeepsThePrevious()
   {
     using var rig = new UpdateRig();
@@ -244,12 +324,14 @@ public sealed class LauncherUpdateInstallerTests
     var firstUpdate = rig.InstallFirst();
     Directory.CreateDirectory(Path.Combine(rig.Layout.DownloadDirectory, "d"));
     rig.Stage("again", "pkg2");
+    Directory.CreateDirectory(Path.Combine(rig.Layout.UpdateRoot, "rolledback"));
     Directory.CreateDirectory(Path.Combine(rig.Layout.UpdateRoot, "discard-abc"));
 
     installer.CleanUp();
 
     Assert.False(Directory.Exists(rig.Layout.DownloadDirectory));
     Assert.False(Directory.Exists(rig.Layout.StagingDirectory));
+    Assert.False(Directory.Exists(Path.Combine(rig.Layout.UpdateRoot, "rolledback")));
     Assert.False(Directory.Exists(Path.Combine(rig.Layout.UpdateRoot, "discard-abc")));
     rig.AssertSettled(firstUpdate, rig.Original);
     installer.CleanUp();
@@ -270,6 +352,21 @@ public sealed class LauncherUpdateInstallerTests
 
     rig.Installer(mover).Install(rig.StagedDirectory);
     Assert.Equal("new", rig.Current()["build.json"]);
+  }
+
+  [Fact]
+  public void RollBackStopsWhenAnotherLauncherHoldsTheUpdateLock()
+  {
+    using var rig = new UpdateRig();
+    var firstUpdate = rig.InstallFirst();
+    using (HoldLock(rig))
+    {
+      Assert.Throws<UpdateInstallException>(() => rig.Installer().RollBack());
+      rig.AssertSettled(firstUpdate, rig.Original);
+    }
+
+    rig.Installer().RollBack();
+    rig.AssertSettled(rig.Original, null);
   }
 
   [Fact]
@@ -330,7 +427,7 @@ public sealed class LauncherUpdateInstallerTests
   }
 
   [Fact]
-  public void SymlinksInAPackageSurviveInstall_OnUnix()
+  public void SymlinksInAPackageSurviveInstallAndRollBack_OnUnix()
   {
     if (OperatingSystem.IsWindows())
     {
@@ -343,10 +440,18 @@ public sealed class LauncherUpdateInstallerTests
     string staged = rig.Stage("new");
     File.CreateSymbolicLink(Path.Combine(staged, "new-file-link"), "a.txt");
     Directory.CreateSymbolicLink(Path.Combine(staged, "new-dir-link"), "newdir");
-    rig.Installer().Install(staged);
+    var installer = rig.Installer();
+
+    installer.Install(staged);
 
     Assert.Equal("newdir", new DirectoryInfo(Path.Combine(rig.Root, "new-dir-link")).LinkTarget);
     Assert.Equal("a.txt", new FileInfo(Path.Combine(rig.Root, "new-file-link")).LinkTarget);
     Assert.Equal("sub", new DirectoryInfo(Path.Combine(rig.Layout.PreviousDirectory, "old-dir-link")).LinkTarget);
+
+    installer.RollBack();
+
+    Assert.Equal("sub", new DirectoryInfo(Path.Combine(rig.Root, "old-dir-link")).LinkTarget);
+    Assert.Equal("a.txt", new FileInfo(Path.Combine(rig.Root, "old-file-link")).LinkTarget);
+    Assert.True(Directory.Exists(Path.Combine(rig.Root, "sub")));
   }
 }
