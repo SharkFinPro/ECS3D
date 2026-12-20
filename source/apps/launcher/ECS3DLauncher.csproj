@@ -17,6 +17,7 @@
     <Company>SharkFinPro</Company>
     <Product>ECS3D</Product>
     <Description>ECS3D Launcher</Description>
+    <AssemblyTitle>ECS3D Launcher</AssemblyTitle>
     <Copyright>Copyright (c) $([System.DateTime]::UtcNow.Year) SharkFinPro</Copyright>
 
     <!-- The exe icon Explorer and a pinned shortcut show. MainWindow sets its own Icon from the same file. -->
