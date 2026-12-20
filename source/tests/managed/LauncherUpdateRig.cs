@@ -68,6 +68,7 @@ internal sealed class UpdateRig : IDisposable
     Assert.Equal(install, Current());
     Assert.False(File.Exists(Layout.JournalFile));
     Assert.False(Directory.Exists(NextDirectory));
+    Assert.False(Directory.Exists(Path.Combine(Layout.UpdateRoot, "rolledback")));
     Assert.Equal(previous is not null, Installer().HasPrevious);
     if (previous is not null)
     {
@@ -215,7 +216,22 @@ internal static class UpdateMoveCounts
     rig.Installer(mover).Install(rig.SecondStagedDirectory);
     return mover.Calls.Count - 1;
   }
+
+  public static int RollBack()
+  {
+    using var rig = new UpdateRig();
+    rig.InstallFirst();
+    var mover = new CountingMover();
+    rig.Installer(mover).RollBack();
+    return mover.Calls.Count;
+  }
 }
 public sealed class SimulatedCrashException : Exception
 {
+}
+
+// Fails every move with an exception no update code expects.
+internal sealed class ThrowingMover(Exception failure) : IUpdateMover
+{
+  public void Move(string source, string destination) => throw failure;
 }

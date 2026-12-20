@@ -43,6 +43,8 @@ public sealed class UpdateInstaller
 
     private string NextDirectory => Path.Combine(_layout.UpdateRoot, "previous.next");
 
+    private string RolledBackDirectory => Path.Combine(_layout.UpdateRoot, "rolledback");
+
     private string TempJournalFile => _layout.JournalFile + ".tmp";
 
     public void Install(string stagedPackageDirectory)
@@ -60,6 +62,21 @@ public sealed class UpdateInstaller
         {
             _log.Warn($"The update is installed, but the earlier version could not be filed away yet: {ex.Message}");
         }
+    }
+
+    public void RollBack()
+    {
+        using FileStream guard = AcquireLock();
+        ThrowIfUnfinished();
+        if (!HasPrevious)
+        {
+            throw new UpdateInstallException("There is no earlier version to go back to.");
+        }
+
+        PromoteNext();
+        ClearDirectory(RolledBackDirectory);
+        Swap(_layout.PreviousDirectory, RolledBackDirectory);
+        TryDelete(RolledBackDirectory);
     }
 
     // Undoes an interrupted swap. Returns false when none was in flight.
@@ -111,7 +128,7 @@ public sealed class UpdateInstaller
             return;
         }
 
-        var targets = new List<string> { _layout.DownloadDirectory, _layout.StagingDirectory };
+        var targets = new List<string> { _layout.DownloadDirectory, _layout.StagingDirectory, RolledBackDirectory };
         try
         {
             if (Directory.Exists(_layout.UpdateRoot))
