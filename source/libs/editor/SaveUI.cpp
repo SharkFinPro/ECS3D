@@ -105,12 +105,21 @@ void SaveUI::setOrigin(const ProjectLocation& location)
   updateWindowTitle();
 }
 
+std::optional<std::string> SaveUI::documentTitle() const
+{
+  if (!saveActsAsSaveAs(m_isTemplate, m_savedToFolderSinceOpen))
+  {
+    return std::nullopt;
+  }
+
+  return untitledTitle(m_templateName);
+}
+
 void SaveUI::updateWindowTitle()
 {
   const std::string base = "ECS3D Editor";
-  const auto title = saveActsAsSaveAs(m_isTemplate, m_savedToFolderSinceOpen)
-    ? untitledTitle(m_templateName) + " - " + base
-    : base;
+  const auto document = documentTitle();
+  const auto title = document ? *document + " - " + base : base;
 
   glfwSetWindowTitle(m_renderer->getWindow()->getWindow(), title.c_str());
 }

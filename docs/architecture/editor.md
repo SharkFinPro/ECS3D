@@ -231,7 +231,7 @@ The default layout is sized by the headless `DefaultDockLayout.h`. Objects take 
 times the content scale, and together at most 31% of the width. The bottom dock takes 220 unscaled pixels and at most
 18% of the height. The panel floors (the same constants the app applies) are 175 (Objects), 285 (Inspector, Scene
 Scripts) and 150 (Assets) unscaled pixels, capped at 16% of the width for side panels and 17% of the height for bottom
-panels. At 1600x900 and scale 1.25 the scene view keeps about 69% of the width and of the height (menu bar included),
+panels. At 1600x900 and scale 1.25 the scene view keeps about 69% of the width and of the height (title bar included),
 which `DefaultDockLayoutTest` holds to at least 68% for every common window size and scale at 1280x720 unscaled or
 larger. Smaller windows give up space gracefully: the scene view keeps at least 60% of the width, and 60% of the height
 in a roomy window (at least 50% under 700 unscaled pixels tall, 45% under 400) with the Scene Status toolbar on one row.
@@ -250,6 +250,23 @@ defaults follows a new window size, or a new content scale at the same size, to 
 resize during the settle frames. Only the end of a drag that moved or added a node ends that, so the engine's own
 startup rebuilds never do. After that, the remembered fractions are rescaled as described above, and a content scale
 change at the same window size leaves them alone: they are fractions of the window.
+
+## Title bar
+
+The window uses the renderer's custom decoration (`vke::WindowDecoration::custom`), and the editor draws the bar in
+`EditorAppTitleBar.cpp`: the mark and the "ECS3D Editor" brand, the menus, the untitled-project label
+(`SaveUI::documentTitle()`), the read-only badge and the window buttons. The window buttons are drawn from the
+engine's hover and press state (`Window::getTitleBarControlState`); the engine handles their clicks. Every frame the
+editor reports the bar's layout through `Window::setTitleBarLayout`: the whole bar is the caption, and the menus are an
+interactive rectangle so a click on them reaches ImGui instead of moving the window.
+
+- On macOS the window system's traffic lights stay, so the bar draws no buttons and starts its brand after them.
+- Where the custom decoration is unavailable (Wayland) the window system's bar stays, and this bar is drawn without
+  window buttons as a toolbar. No layout is reported.
+- The bar is drawn before the GUI toggle's early return, so it stays when the toggle hides the panels.
+- The mark is `assets/editor/editor-mark.png` beside the executable; a missing file only drops the mark.
+- The geometry (sizes, the button boxes, the untitled label's position) is the headless `EditorTitleBarLayout.h`,
+  held by `EditorTitleBarLayoutTest.cpp`. Values are the launcher's bar scaled by the content scale.
 
 ## Connection state
 

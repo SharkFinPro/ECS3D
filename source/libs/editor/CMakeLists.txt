@@ -51,6 +51,7 @@ add_library(${PROJECT_NAME}
   EditorConnectionState.h
   PlayControls.h
   SceneStatusLayout.h
+  EditorTitleBarLayout.h
   DockLayoutFit.h
   DefaultDockLayout.h
   AssetReferences.cpp

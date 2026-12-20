@@ -17,5 +17,7 @@ full notes are in [docs/architecture/apps.md](../../../docs/architecture/apps.md
 - Picking runs from `run()` after `sendInput()`, not from the scene overlay, and asks the renderer for a pick only
   on a Ctrl+click (`PickClick.h`); the result arrives in a callback during a later `render()`.
   `ViewportGizmo::capturesMouseAt` answers whether a click lands on a gizmo handle.
+- The title bar is window chrome: `displayTitleBar()` runs before the GUI toggle's early return and reports its layout
+  to the window every frame. The window buttons are drawn from the engine's state, not as ImGui buttons.
 - `setupImGuiStyle` sets `ConfigWindowsMoveFromTitleBarOnly`, so a drag inside a detached scene window drives the
   gizmo instead of moving the window.

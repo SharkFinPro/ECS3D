@@ -12,6 +12,7 @@ add_executable(${PROJECT_NAME}
   EditorAppPanels.cpp
   EditorAppParticlePreview.cpp
   EditorAppProfiler.cpp
+  EditorAppTitleBar.cpp
   EditorAppTerrain.cpp
   EditorAppTerrainMaterialRemove.cpp
   EditorAppTerrainPalette.cpp
@@ -60,6 +61,9 @@ ecs3d_add_version_info(${PROJECT_NAME} "ECS3D Editor")
 
 # Window, taskbar and Explorer icon (Windows); override with -DECS3D_EDITOR_ICON=<file.ico>.
 ecs3d_add_app_icon(${PROJECT_NAME} "${ECS3D_EDITOR_ICON}")
+
+# The title bar's mark ships next to the executable, copied at configure time like the server's defaultAssets.
+file(COPY "${CMAKE_CURRENT_SOURCE_DIR}/assets/" DESTINATION "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/assets/editor/")
 
 # The editor spawns ECS3DServer as a separate process at runtime, so force it to be built whenever
 # the editor is built. (Requires server to be added before this dir; see ../CMakeLists.txt.)

@@ -34,6 +34,9 @@ void EditorApp::updateGui()
   // hidden, and the prompt must not be hideable out from under the user.
   m_saveUI->displayUnsavedChangesModal();
 
+  // The window's chrome, so it stays when the GUI is hidden: without it the window could not be moved or closed.
+  displayTitleBar();
+
   if (!m_shouldDisplayGui)
   {
     m_settingsPanel->abandonKeyCapture();
@@ -49,8 +52,6 @@ void EditorApp::updateGui()
   m_assetBrowser->setEditable(m_serverEditable);
   m_sceneScriptsPanel->setEditable(m_serverEditable);
   m_saveUI->setEditable(m_serverEditable);
-
-  displayMenuBar();
 
   updateDockSpace();
 
@@ -88,61 +89,6 @@ void EditorApp::updateGui()
 
   // Scenes are browsed/switched from the "Assets" panel (double-click a scene tile), not a separate
   // scene-selector widget.
-}
-
-void EditorApp::displayMenuBar()
-{
-  if (ImGui::BeginMainMenuBar())
-  {
-    m_renderer->getImGuiInstance()->setMenuBarHeight(ImGui::GetWindowSize().y);
-
-    if (ImGui::BeginMenu("File"))
-    {
-      // Save serializes the replicated project to disk; New/Open send it to the server (which reloads +
-      // re-snapshots). New/Open are mutations, disabled on a read-only server; Save stays available.
-      ImGui::BeginDisabled(!m_serverEditable);
-      if (ImGui::MenuItem("New"))
-      {
-        m_saveUI->requestNewProject();
-      }
-
-      if (ImGui::MenuItem("Open"))
-      {
-        m_saveUI->requestOpen();
-      }
-      ImGui::EndDisabled();
-
-      ImGui::Separator();
-
-      if (ImGui::MenuItem("Save", "Ctrl+S"))
-      {
-        static_cast<void>(m_saveUI->save());
-      }
-
-      if (ImGui::MenuItem("Save As...", "Ctrl+Shift+S"))
-      {
-        m_saveUI->saveAs();
-      }
-
-      ImGui::EndMenu();
-    }
-
-    displayEditMenu();
-
-    m_assetBrowser->displayMenuWidget();
-
-    displayWindowMenu();
-
-    // A persistent badge, right-aligned, whenever the editor cannot edit; the text names why.
-    if (const char* badge = editorConnectionBadge(m_connectionTracker.state()); badge && !m_serverEditable)
-    {
-      const float badgeWidth = ImGui::CalcTextSize(badge).x;
-      ImGui::SameLine(ImGui::GetWindowWidth() - badgeWidth - ImGui::GetStyle().WindowPadding.x * 2.0f);
-      ImGui::TextColored(theme::scriptAmber, "%s", badge);
-    }
-
-    ImGui::EndMainMenuBar();
-  }
 }
 
 void EditorApp::displayWindowMenu()

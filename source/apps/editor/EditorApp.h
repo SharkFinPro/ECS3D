@@ -49,6 +49,7 @@
 #include <vector>
 
 namespace vke {
+  class Texture2D;
   class View;
   struct ViewRect;
   class VulkanEngine;
@@ -191,6 +192,7 @@ private:
   std::shared_ptr<ProjectPacker> m_projectPacker;
 
   std::shared_ptr<vke::VulkanEngine> m_renderer;
+  std::shared_ptr<vke::Texture2D> m_titleBarMark;
   std::shared_ptr<GpuAssetCache> m_assetCache;
   std::shared_ptr<RenderSystem> m_renderSystem;
 
@@ -678,9 +680,13 @@ private:
 
   void fillServerLane();
 
-  // Not const: unlike the rest of the menu bar, Edit's items call requestUndo()/requestRedo(), which
-  // mutate the in-flight gate above.
-  void displayMenuBar();
+  // The window's custom title bar: brand, menus, untitled-project label, read-only badge and window buttons. Not
+  // const: unlike the rest of the menus, Edit's items call requestUndo()/requestRedo(), which mutate the in-flight
+  // gate above.
+  void displayTitleBar();
+
+  // Leaves m_titleBarMark null when the image is missing or fails to load, so the bar just draws without it.
+  void loadTitleBarMark();
 
   // Between File and Window: "Undo <label>"/"Redo <label>" naming the next action (see
   // EditCommand::describeForMenu), disabled with nothing to act on, a read-only server, or a request

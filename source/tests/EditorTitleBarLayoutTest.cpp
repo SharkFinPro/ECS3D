@@ -1,0 +1,152 @@
+#include <gtest/gtest.h>
+
+#include <cmath>
+
+#include "EditorTitleBarLayout.h"
+
+namespace
+{
+  EditorTitleBarGeometry layoutAt(const float width, const float scale, const float leftInset = 0.0f,
+                                  const bool windowButtons = true)
+  {
+    return layoutEditorTitleBar({ .width = width, .scale = scale, .leftInset = leftInset,
+                                  .windowButtons = windowButtons });
+  }
+
+  void expectBox(const TitleBarBox& box, const float x, const float y, const float width, const float height)
+  {
+    EXPECT_FLOAT_EQ(box.x, x);
+    EXPECT_FLOAT_EQ(box.y, y);
+    EXPECT_FLOAT_EQ(box.width, width);
+    EXPECT_FLOAT_EQ(box.height, height);
+  }
+}
+
+TEST(EditorTitleBarLayoutTest, BoxIsEmptyWithZeroWidth)
+{
+  EXPECT_TRUE((TitleBarBox{ 5.0f, 5.0f, 0.0f, 10.0f }).isEmpty());
+}
+
+TEST(EditorTitleBarLayoutTest, BoxIsEmptyWithZeroHeight)
+{
+  EXPECT_TRUE((TitleBarBox{ 5.0f, 5.0f, 10.0f, 0.0f }).isEmpty());
+}
+
+TEST(EditorTitleBarLayoutTest, RealBoxIsNotEmptyAndReportsEdges)
+{
+  const TitleBarBox box{ 5.0f, 6.0f, 10.0f, 20.0f };
+
+  EXPECT_FALSE(box.isEmpty());
+  EXPECT_FLOAT_EQ(box.right(), 15.0f);
+  EXPECT_FLOAT_EQ(box.bottom(), 26.0f);
+}
+
+TEST(EditorTitleBarLayoutTest, UnscaledBarMatchesTheLauncher)
+{
+  const auto geometry = layoutAt(1280.0f, 1.0f);
+
+  EXPECT_FLOAT_EQ(geometry.height, 42.0f);
+  expectBox(geometry.caption, 0.0f, 0.0f, 1280.0f, 42.0f);
+  expectBox(geometry.mark, 13.0f, 10.0f, 22.0f, 22.0f);
+  EXPECT_FLOAT_EQ(geometry.brandLeft, 13.0f);
+  expectBox(geometry.close, 1240.0f, 7.0f, 34.0f, 28.0f);
+  EXPECT_FLOAT_EQ(geometry.maximize.right() + 2.0f, geometry.close.x);
+  EXPECT_FLOAT_EQ(geometry.minimize.right() + 2.0f, geometry.maximize.x);
+  EXPECT_FLOAT_EQ(geometry.buttonsLeft, geometry.minimize.x);
+  EXPECT_FLOAT_EQ(geometry.buttonsLeft, 1168.0f);
+}
+
+TEST(EditorTitleBarLayoutTest, ScaledBarRoundsEachValue)
+{
+  const auto geometry = layoutAt(1600.0f, 1.25f);
+
+  EXPECT_FLOAT_EQ(geometry.height, std::round(42.0f * 1.25f));
+  EXPECT_FLOAT_EQ(geometry.close.width, std::round(34.0f * 1.25f));
+  EXPECT_FLOAT_EQ(geometry.close.height, std::round(28.0f * 1.25f));
+  EXPECT_FLOAT_EQ(geometry.close.right(), 1600.0f - std::round(6.0f * 1.25f));
+  EXPECT_FLOAT_EQ(geometry.mark.width, std::round(22.0f * 1.25f));
+}
+
+TEST(EditorTitleBarLayoutTest, DoubleScaleDoublesTheBar)
+{
+  const auto geometry = layoutAt(2560.0f, 2.0f);
+
+  EXPECT_FLOAT_EQ(geometry.height, 84.0f);
+  expectBox(geometry.close, 2560.0f - 12.0f - 68.0f, 14.0f, 68.0f, 56.0f);
+  expectBox(geometry.mark, 26.0f, 20.0f, 44.0f, 44.0f);
+}
+
+TEST(EditorTitleBarLayoutTest, ButtonsStayInsideTheBarAndCentered)
+{
+  for (const float scale : { 1.0f, 1.25f, 1.5f, 2.0f })
+  {
+    const auto geometry = layoutAt(1280.0f * scale, scale);
+
+    for (const TitleBarBox& box : { geometry.minimize, geometry.maximize, geometry.close })
+    {
+      EXPECT_GE(box.y, 0.0f);
+      EXPECT_LE(box.bottom(), geometry.height);
+      EXPECT_LE(std::abs(box.y - (geometry.height - box.bottom())), 1.0f);
+    }
+  }
+}
+
+TEST(EditorTitleBarLayoutTest, LeftInsetMovesTheMark)
+{
+  EXPECT_FLOAT_EQ(layoutAt(1280.0f, 1.0f, 0.0f).mark.x, 13.0f);
+  EXPECT_FLOAT_EQ(layoutAt(1280.0f, 1.0f, 70.0f).mark.x, 81.0f);
+  EXPECT_FLOAT_EQ(layoutAt(1280.0f, 1.0f, 70.0f).brandLeft, 81.0f);
+}
+
+TEST(EditorTitleBarLayoutTest, NoWindowButtonsLeavesTheBoxesEmpty)
+{
+  const auto without = layoutAt(1280.0f, 1.0f, 0.0f, false);
+
+  EXPECT_TRUE(without.minimize.isEmpty());
+  EXPECT_TRUE(without.maximize.isEmpty());
+  EXPECT_TRUE(without.close.isEmpty());
+  EXPECT_FLOAT_EQ(without.buttonsLeft, 1280.0f);
+
+  const auto with = layoutAt(1280.0f, 1.0f, 0.0f, true);
+
+  EXPECT_FALSE(with.minimize.isEmpty());
+  EXPECT_FALSE(with.maximize.isEmpty());
+  EXPECT_FALSE(with.close.isEmpty());
+}
+
+TEST(EditorTitleBarLayoutTest, LabelCentersWhenThereIsRoom)
+{
+  const auto x = centeredLabelX(1000.0f, 200.0f, 100.0f, 900.0f);
+
+  ASSERT_TRUE(x.has_value());
+  EXPECT_FLOAT_EQ(*x, 400.0f);
+}
+
+TEST(EditorTitleBarLayoutTest, LabelIsNudgedRightOfTheMenus)
+{
+  const auto x = centeredLabelX(1000.0f, 200.0f, 450.0f, 900.0f);
+
+  ASSERT_TRUE(x.has_value());
+  EXPECT_FLOAT_EQ(*x, 450.0f);
+}
+
+TEST(EditorTitleBarLayoutTest, LabelIsNudgedLeftOfTheBadge)
+{
+  const auto x = centeredLabelX(1000.0f, 200.0f, 100.0f, 650.0f);
+
+  ASSERT_TRUE(x.has_value());
+  EXPECT_FLOAT_EQ(*x, 450.0f);
+}
+
+TEST(EditorTitleBarLayoutTest, LabelWiderThanTheGapDoesNotFit)
+{
+  EXPECT_FALSE(centeredLabelX(1000.0f, 801.0f, 100.0f, 900.0f).has_value());
+}
+
+TEST(EditorTitleBarLayoutTest, LabelExactlyFillingTheGapFits)
+{
+  const auto x = centeredLabelX(1000.0f, 800.0f, 100.0f, 900.0f);
+
+  ASSERT_TRUE(x.has_value());
+  EXPECT_FLOAT_EQ(*x, 100.0f);
+}
