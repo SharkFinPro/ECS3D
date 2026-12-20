@@ -22,7 +22,7 @@ public class LauncherUpdateViewModelTests : IDisposable
   public void Dispose() => _flow.Dispose();
 
   private UpdateViewModel Model(UpdateCoordinator coordinator, SettingsEditor editor) =>
-    new(coordinator, editor, _applied.Add, action => action(), _notices.Add, (request, answer) => _questions.Add((request, answer)));
+    new(coordinator, editor, _applied.Add, action => action(), _notices.Add, (request, answer) => _questions.Add((request, answer)), () => null);
 
   // A packaged launcher with a newer build on offer, checked once.
   private async Task<(UpdateViewModel Model, UpdateOffer Offer, FakeUpdateFeed Feed)> Offered(bool checkNow = true)

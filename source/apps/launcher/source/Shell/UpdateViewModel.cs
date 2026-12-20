@@ -45,7 +45,7 @@ public sealed class UpdateViewModel : ObservableObject, IDisposable
         Action<Action> post,
         Action<LaunchNotice> notify,
         Action<PromptRequest, Action<bool>> ask,
-        Func<string?>? hold = null)
+        Func<string?> hold)
     {
         _coordinator = coordinator;
         _settings = settings;
@@ -53,7 +53,7 @@ public sealed class UpdateViewModel : ObservableObject, IDisposable
         _post = post;
         _notify = notify;
         _ask = ask;
-        _hold = hold ?? (() => null);
+        _hold = hold;
         _stopping = _lifetime.Token;
         Channels = UpdateChannels.All.Select(info => new UpdateChannelItem(info.Channel, info.DisplayName, info.Available)).ToList();
         _statusText = coordinator.Installed is null ? DevelopmentBuildText : "";
