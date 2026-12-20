@@ -258,19 +258,24 @@
                     </Button>
                 </Grid>
 
-                <!-- Engine-not-found banner: on every tab while an executable is missing -->
-                <Border Grid.Row="1" IsVisible="{Binding HasEngineBanner}" Margin="28,0,28,12" Padding="14,10"
-                        CornerRadius="8" Background="{StaticResource DangerDim}"
-                        BorderBrush="{StaticResource DangerBrush}" BorderThickness="1">
-                    <Grid ColumnDefinitions="*,Auto">
-                        <TextBlock Grid.Column="0" Text="{Binding EngineBannerText}" TextWrapping="Wrap" LineHeight="18"
-                                   VerticalAlignment="Center" />
-                        <Button Grid.Column="1" Classes="secondary" Theme="{StaticResource BareButton}"
-                                Content="Open Settings" Margin="14,0,0,0"
-                                Command="{Binding OpenSettingsCommand}"
-                                IsVisible="{Binding ShowBannerSettingsButton}" />
-                    </Grid>
-                </Border>
+                <StackPanel Grid.Row="1">
+                    <!-- Engine-not-found banner: on every tab while an executable is missing -->
+                    <Border IsVisible="{Binding HasEngineBanner}" Margin="28,0,28,12" Padding="14,10"
+                            CornerRadius="8" Background="{StaticResource DangerDim}"
+                            BorderBrush="{StaticResource DangerBrush}" BorderThickness="1">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Grid.Column="0" Text="{Binding EngineBannerText}" TextWrapping="Wrap" LineHeight="18"
+                                       VerticalAlignment="Center" />
+                            <Button Grid.Column="1" Classes="secondary" Theme="{StaticResource BareButton}"
+                                    Content="Open Settings" Margin="14,0,0,0"
+                                    Command="{Binding OpenSettingsCommand}"
+                                    IsVisible="{Binding ShowBannerSettingsButton}" />
+                        </Grid>
+                    </Border>
+
+                    <!-- Update banner: a newer build is available, downloading, or blocked by running apps -->
+                    <shell:UpdateBanner DataContext="{Binding Updates}" />
+                </StackPanel>
 
                 <!-- Content: the active tab's view model, templated to its view.
                      Padding lives on the content, not the ScrollViewer: ScrollViewer

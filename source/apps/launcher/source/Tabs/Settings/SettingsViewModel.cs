@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ECS3DLauncher.Services;
+using ECS3DLauncher.Shell;
 
 namespace ECS3DLauncher.Tabs.Settings;
 
@@ -20,8 +21,15 @@ public sealed class SettingsViewModel : ObservableObject
     private string _portText;
 
     public SettingsViewModel(SettingsEditor editor, Action<SettingsUpdate> applied, Action<string> fail, string version)
+        : this(editor, applied, fail, version, InertUpdates(editor))
+    {
+    }
+
+    public SettingsViewModel(
+        SettingsEditor editor, Action<SettingsUpdate> applied, Action<string> fail, string version, UpdateViewModel updates)
     {
         _editor = editor;
+        Updates = updates;
         Version = version;
         _applied = applied;
         _fail = fail;
@@ -34,6 +42,8 @@ public sealed class SettingsViewModel : ObservableObject
     }
 
     public string Version { get; }
+
+    public UpdateViewModel Updates { get; }
 
     // Set by the view, which owns the OS folder picker.
     public Func<Task<string?>>? PickEngineFolder { get; set; }
@@ -125,6 +135,9 @@ public sealed class SettingsViewModel : ObservableObject
     public string LastJoinText => _editor.LastJoinText;
 
     public void RefreshLastJoin() => OnPropertyChanged(nameof(LastJoinText));
+
+    private static UpdateViewModel InertUpdates(SettingsEditor editor) =>
+        new(UpdateCoordinatorFactory.Inert(), editor, _ => { }, action => action(), _ => { }, (_, _) => { }, () => null);
 
     private void Change(SettingsUpdate update, string property)
     {

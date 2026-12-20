@@ -60,6 +60,10 @@ public class MainWindowViewModel : ObservableObject
     public LearnViewModel Learn { get; }
     public SettingsViewModel Settings { get; }
     public HostingViewModel Hosting { get; }
+    public UpdateViewModel Updates { get; }
+
+    // Restarts the launcher into an update; the app sets its Exit once the lifetime exists.
+    public LauncherRestart Restart { get; private set; } = new(_ => { });
 
     // Which library section is showing. CurrentTab is the active tab's view
     // model; the window's ContentControl maps it to a view by type.
@@ -267,8 +271,14 @@ public class MainWindowViewModel : ObservableObject
     public IRelayCommand OpenLogsCommand { get; }
 
     public MainWindowViewModel()
+        : this(NewSettings(), new LauncherRestart(new LauncherRelauncher(
+            new SystemProcessRunner(), new UpdateLayout(AppContext.BaseDirectory, HostOsDetector.Current())).Start))
+    {
+    }
+
+    private MainWindowViewModel(SettingsEditor settings, LauncherRestart restart)
         : this(
-            NewSettings(),
+            settings,
             NewRecents(),
             new SystemProcessRunner(),
             new EarlyExitWatcher(new UserDataDirectory()),
@@ -276,8 +286,14 @@ public class MainWindowViewModel : ObservableObject
             LoadThumbnail,
             AppVersion.Current(),
             action => Dispatcher.UIThread.Post(action),
-            TimeProvider.System.GetUtcNow)
+            TimeProvider.System.GetUtcNow,
+            new PhysicalFileSystem(),
+            work => Task.Run(work).Forget(),
+            new ProjectCreator(new PhysicalFileSystem(), SharedLog),
+            HostingServices.System,
+            UpdateCoordinatorFactory.Create(AppContext.BaseDirectory, settings, SharedLog, restart))
     {
+        Restart = restart;
     }
 
     public MainWindowViewModel(
@@ -409,6 +425,39 @@ public class MainWindowViewModel : ObservableObject
         Action<Action> runInBackground,
         ProjectCreator creator,
         HostingServices hosting)
+        : this(
+            settings,
+            recents,
+            runner,
+            watcher,
+            catalog,
+            loadThumbnail,
+            version,
+            post,
+            now,
+            fileSystem,
+            runInBackground,
+            creator,
+            hosting,
+            UpdateCoordinatorFactory.Inert())
+    {
+    }
+
+    public MainWindowViewModel(
+        SettingsEditor settings,
+        RecentProjectsStore recents,
+        IProcessRunner runner,
+        EarlyExitWatcher watcher,
+        TemplateCatalog catalog,
+        Func<string, Bitmap?> loadThumbnail,
+        string version,
+        Action<Action> post,
+        Func<DateTimeOffset> now,
+        IFileSystem fileSystem,
+        Action<Action> runInBackground,
+        ProjectCreator creator,
+        HostingServices hosting,
+        UpdateCoordinator updates)
     {
         _creator = creator;
         _post = post;
@@ -526,12 +575,17 @@ public class MainWindowViewModel : ObservableObject
                 Prompt = null;
             }
         };
+        Updates = new UpdateViewModel(updates, settings, ApplyUpdate, post, ShowNotice, Ask, UpdateHold);
         Settings = new SettingsViewModel(settings, ApplyUpdate, message => ApplyNotice(EarlyExitNotice.Failure(message)),
-            VersionLabel.Format(version));
+            VersionLabel.Format(version), Updates);
 
         CurrentTab = Projects;
         UpdateActiveFlags();
     }
+
+    // An update restarts the launcher, which stops a hosted server and abandons a project copy without asking.
+    private string? UpdateHold() =>
+        Hosting.IsBusy ? "a game is being hosted" : NewProject is { IsCreating: true } ? "a project is being created" : null;
 
     private static SettingsEditor NewSettings()
     {

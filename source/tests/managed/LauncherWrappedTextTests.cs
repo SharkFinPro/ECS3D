@@ -17,7 +17,7 @@ public class LauncherWrappedTextTests
   private static readonly string[] FilesWithWrappedText =
   {
     "JoinDialog.axaml", "LearnView.axaml", "LibraryView.axaml", "MainWindow.axaml", "NewProjectDialog.axaml",
-    "ProjectsView.axaml", "SettingsView.axaml"
+    "ProjectsView.axaml", "SettingsView.axaml", "UpdateBanner.axaml"
   };
 
   private static string LauncherSource() =>

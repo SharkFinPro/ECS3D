@@ -16,7 +16,9 @@ Every night a prerelease with prebuilt Windows, Linux and macOS packages is publ
 - macOS (Apple silicon): the Vulkan SDK installed with its system-global option, which supplies MoltenVK; the loader
   ships in the package. The binaries are unsigned, so run `xattr -dr com.apple.quarantine <folder>` after extracting.
 
-More detail is in [tools/release/README.md](tools/release/README.md).
+Once it runs, the launcher offers newer nightly builds itself (Update, Later or Skip this version), and Settings has a
+Check now button and a way to roll back to the previous build. More detail is in
+[tools/release/README.md](tools/release/README.md).
 
 ## Build Instructions
 

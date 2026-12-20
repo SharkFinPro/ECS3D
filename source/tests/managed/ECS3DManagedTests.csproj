@@ -83,6 +83,10 @@
                  Link="Launcher/Shell/%(Filename)%(Extension)" />
         <AvaloniaXaml Include="../../apps/launcher/source/Shell/JoinDialog.axaml"
                       Link="Launcher/Shell/%(Filename)%(Extension)" />
+        <Compile Include="../../apps/launcher/source/Shell/UpdateBanner.axaml.cs"
+                 Link="Launcher/Shell/%(Filename)%(Extension)" />
+        <AvaloniaXaml Include="../../apps/launcher/source/Shell/UpdateBanner.axaml"
+                      Link="Launcher/Shell/%(Filename)%(Extension)" />
         <AvaloniaXaml Include="../../apps/launcher/source/Tabs/Templates/NewProjectDialog.axaml"
                       Link="Launcher/Tabs/Templates/%(Filename)%(Extension)" />
         <Compile Include="../../apps/launcher/source/Tabs/Projects/ProjectsView.axaml.cs"
