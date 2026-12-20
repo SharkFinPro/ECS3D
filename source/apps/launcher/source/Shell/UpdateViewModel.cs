@@ -9,14 +9,9 @@ using ECS3DLauncher.Services;
 
 namespace ECS3DLauncher.Shell;
 
-public sealed record UpdateChannelItem(UpdateChannel Channel, string DisplayName, bool IsEnabled)
-{
-    public string Label => IsEnabled ? DisplayName : DisplayName + " (coming later)";
-}
-
 // Shell state for self-updates: the banner offering a newer build, the UPDATES settings and the timer that checks.
 // Check and update never overlap; everything here runs on the UI thread.
-public sealed partial class UpdateViewModel : ObservableObject, IDisposable
+public sealed class UpdateViewModel : ObservableObject, IDisposable
 {
     public static readonly TimeSpan StartupDelay = TimeSpan.FromSeconds(10);
     public static readonly TimeSpan CheckInterval = TimeSpan.FromHours(12);
@@ -42,17 +37,6 @@ public sealed partial class UpdateViewModel : ObservableObject, IDisposable
     private string _statusText;
     private CancellationTokenSource? _updateCancel;
 
-    public UpdateViewModel(
-        UpdateCoordinator coordinator,
-        SettingsEditor settings,
-        Action<SettingsUpdate> applied,
-        Action<Action> post,
-        Action<LaunchNotice> notify,
-        Action<PromptRequest, Action<bool>> ask)
-        : this(coordinator, settings, applied, post, notify, ask, () => null)
-    {
-    }
-
     // hold names what stops an update right now (a hosted game, a project being created), or returns null.
     public UpdateViewModel(
         UpdateCoordinator coordinator,
@@ -61,7 +45,7 @@ public sealed partial class UpdateViewModel : ObservableObject, IDisposable
         Action<Action> post,
         Action<LaunchNotice> notify,
         Action<PromptRequest, Action<bool>> ask,
-        Func<string?> hold)
+        Func<string?>? hold = null)
     {
         _coordinator = coordinator;
         _settings = settings;
@@ -69,7 +53,7 @@ public sealed partial class UpdateViewModel : ObservableObject, IDisposable
         _post = post;
         _notify = notify;
         _ask = ask;
-        _hold = hold;
+        _hold = hold ?? (() => null);
         _stopping = _lifetime.Token;
         Channels = UpdateChannels.All.Select(info => new UpdateChannelItem(info.Channel, info.DisplayName, info.Available)).ToList();
         _statusText = coordinator.Installed is null ? DevelopmentBuildText : "";
@@ -165,6 +149,49 @@ public sealed partial class UpdateViewModel : ObservableObject, IDisposable
         get => _statusText;
         private set => SetProperty(ref _statusText, value);
     }
+
+    public UpdateChannelItem SelectedChannel
+    {
+        get => Channels.First(item => item.Channel == _settings.Current.UpdateChannel);
+        set
+        {
+            if (value is not { IsEnabled: true } || value.Channel == _settings.Current.UpdateChannel)
+            {
+                OnPropertyChanged(nameof(SelectedChannel));
+                return;
+            }
+
+            _applied(_settings.SetUpdateChannel(value.Channel));
+            OnPropertyChanged(nameof(SelectedChannel));
+            if (!_isWorking)
+            {
+                ClearOffer();
+                CheckNowAsync().Forget();
+            }
+        }
+    }
+
+    public bool CheckAutomatically
+    {
+        get => _settings.Current.CheckForUpdates;
+        set
+        {
+            _applied(_settings.SetCheckForUpdates(value));
+            OnPropertyChanged(nameof(CheckAutomatically));
+        }
+    }
+
+    public string InstalledText => _coordinator.Installed is { } build
+        ? $"{UpdateText.Build(build.Tag)} (version {build.Version})"
+        : "Development build";
+
+    public InstalledBuild? Installed => _coordinator.Installed;
+
+    public bool HasRollBack => _coordinator.CanRollBack;
+
+    public string RollBackText => _coordinator.PreviousBuild is { } previous
+        ? "Roll back to " + UpdateText.Build(previous.Tag)
+        : "Roll back to the previous build";
 
     private bool HasOffer => _offer is { } offer && offer.Tag != _laterTag;
 
@@ -321,20 +348,13 @@ public sealed partial class UpdateViewModel : ObservableObject, IDisposable
     {
         StatusText = UpdateText.CheckStatus(
             result, manual, UpdateChannels.Info(_settings.Current.UpdateChannel).DisplayName, DevelopmentBuildText);
-        switch (result.Status)
+        ReplaceOffer(result.Status switch
         {
-            case UpdateCheckStatus.Available:
-                ReplaceOffer(result.Offer);
-                break;
-            case UpdateCheckStatus.Skipped:
-                ReplaceOffer(manual ? result.Offer : null);
-                break;
-            case UpdateCheckStatus.UpToDate:
-                ReplaceOffer(null);
-                break;
-            default:
-                break;
-        }
+            UpdateCheckStatus.Available => result.Offer,
+            UpdateCheckStatus.Skipped => manual ? result.Offer : null,
+            UpdateCheckStatus.UpToDate => null,
+            _ => _offer,
+        });
 
         RefreshBanner();
     }
@@ -369,23 +389,25 @@ public sealed partial class UpdateViewModel : ObservableObject, IDisposable
     private void ShowOutcome(UpdateApplyResult result, bool isUpdate)
     {
         var action = isUpdate ? "update" : "roll back";
-        var notRestarted = false;
-        switch (result.Status)
+        if (result.Status == UpdateApplyStatus.Restarting)
         {
-            case UpdateApplyStatus.Restarting:
-                ProgressText = "Restarting...";
-                WatchRestartAsync().Forget();
-                return;
-            case UpdateApplyStatus.Blocked:
-                ShowBlocked(UpdateText.Blocked(result.Running!, action), isUpdate);
-                break;
-            case UpdateApplyStatus.Failed:
-                _notify(EarlyExitNotice.Failure(FailureText(action, result.Error)));
-                break;
-            case UpdateApplyStatus.InstalledNotRestarted:
-                _notify(EarlyExitNotice.Failure(result.Error ?? UpdateText.RestartNeeded));
-                notRestarted = true;
-                break;
+            ProgressText = "Restarting...";
+            WatchRestartAsync().Forget();
+            return;
+        }
+
+        var notRestarted = result.Status == UpdateApplyStatus.InstalledNotRestarted;
+        if (result.Status == UpdateApplyStatus.Blocked)
+        {
+            ShowBlocked(UpdateText.Blocked(result.Running!, action), isUpdate);
+        }
+        else if (result.Status == UpdateApplyStatus.Failed)
+        {
+            _notify(EarlyExitNotice.Failure(FailureText(action, result.Error)));
+        }
+        else if (notRestarted)
+        {
+            _notify(EarlyExitNotice.Failure(result.Error ?? UpdateText.RestartNeeded));
         }
 
         IsBusy = false;
@@ -457,6 +479,70 @@ public sealed partial class UpdateViewModel : ObservableObject, IDisposable
         _applied(_coordinator.Skip(offer));
         StatusText = $"Skipped {UpdateText.Build(offer.Tag)} - Check now shows it again.";
         ClearOffer();
+    }
+
+    private void AskRollBack()
+    {
+        if (_isWorking || _coordinator.PreviousBuild is not { } previous)
+        {
+            return;
+        }
+
+        var current = _coordinator.Installed is { } installed ? UpdateText.Build(installed.Tag) : "this build";
+        _ask(
+            new PromptRequest(
+                "Roll back?",
+                $"Go back to {UpdateText.Build(previous.Tag)}? The launcher restarts, and {current} is not offered again until a newer build exists.",
+                "Roll back",
+                "Cancel"),
+            confirmed =>
+            {
+                if (confirmed)
+                {
+                    RollBackAsync().Forget();
+                }
+            });
+    }
+
+    // The swap moves a whole install folder, so it runs off the UI thread like the update does.
+    private async Task RollBackAsync()
+    {
+        if (_isWorking || _restartNeeded)
+        {
+            return;
+        }
+
+        if (_hold() is { } reason)
+        {
+            _notify(EarlyExitNotice.Failure(UpdateText.Held(reason, "roll back")));
+            return;
+        }
+
+        var status = StatusText;
+        BeginWork();
+        IsBusy = true;
+        ProgressFraction = 1;
+        ProgressText = "Rolling back...";
+        StatusText = ProgressText;
+        UpdateApplyResult? result = null;
+        try
+        {
+            result = await Task.Run(_coordinator.RollBack);
+        }
+        finally
+        {
+            if (result is null)
+            {
+                IsBusy = false;
+                EndWork();
+            }
+        }
+
+        ShowOutcome(result, isUpdate: false);
+        if (result.Status != UpdateApplyStatus.Restarting && !_restartNeeded)
+        {
+            StatusText = status;
+        }
     }
 
     private void Report(DownloadProgress progress)
