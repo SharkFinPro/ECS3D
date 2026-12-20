@@ -248,3 +248,33 @@ TEST(EditorTitleBarLayoutTest, ClosingWithoutHoveringTheButtonDoesNotSuppress)
   EXPECT_EQ(hover.update(1, -1, -1), -1);
   EXPECT_EQ(hover.update(-1, -1, 1), 1);
 }
+
+TEST(EditorTitleBarLayoutTest, ClickingTheOpenMenusButtonClosesItAtTheEndOfThePressFrame)
+{
+  TitleMenuHover hover;
+
+  EXPECT_EQ(hover.update(1, 1, 1), 1);
+  EXPECT_EQ(hover.update(1, -1, 1), -1);
+  EXPECT_EQ(hover.update(-1, -1, 1), -1);
+}
+
+TEST(EditorTitleBarLayoutTest, AMenuClosedExternallyWithNothingHoveredStaysClosed)
+{
+  TitleMenuHover hover;
+
+  EXPECT_EQ(hover.update(2, -1, -1), -1);
+  EXPECT_EQ(hover.update(-1, -1, -1), -1);
+}
+
+TEST(EditorTitleBarLayoutTest, NativeChromeInteractionDismissesAnOpenMenu)
+{
+  EXPECT_TRUE(shouldDismissTitleMenu(true, false, false, false));
+  EXPECT_TRUE(shouldDismissTitleMenu(false, true, false, false));
+  EXPECT_TRUE(shouldDismissTitleMenu(false, false, true, false));
+  EXPECT_TRUE(shouldDismissTitleMenu(false, false, false, true));
+}
+
+TEST(EditorTitleBarLayoutTest, NothingChangedKeepsTheMenuOpen)
+{
+  EXPECT_FALSE(shouldDismissTitleMenu(false, false, false, false));
+}

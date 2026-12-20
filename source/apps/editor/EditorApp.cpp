@@ -73,6 +73,7 @@
 #include <LogSetup.h>
 #include <VulkanEngine/VulkanEngine.h>
 #include <VulkanEngine/components/window/TitleBar.h>
+#include <VulkanEngine/components/assets/AssetManager.h>
 #include <VulkanEngine/components/camera/Camera.h>
 #include <VulkanEngine/components/imGui/ImGuiInstance.h>
 #include <VulkanEngine/components/renderingManager/RenderingManager.h>
@@ -490,6 +491,12 @@ EditorApp::~EditorApp()
   // - and its RenderingManager - alive past those members' own destruction, so the callback is dropped
   // here rather than left to outlive what it captures.
   m_sceneView->setOverlay({});
+
+  // Released through the asset manager so the image outlives the last submitted frame that samples it.
+  if (m_titleBarMark)
+  {
+    m_renderer->getAssetManager()->release(std::move(m_titleBarMark));
+  }
 
   if (m_particlePreviewView)
   {

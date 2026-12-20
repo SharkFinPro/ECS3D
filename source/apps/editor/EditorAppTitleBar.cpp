@@ -18,6 +18,7 @@
 #include <cmath>
 #include <cstddef>
 #include <exception>
+#include <system_error>
 #include <filesystem>
 #include <optional>
 #include <span>
@@ -32,12 +33,15 @@ struct TitleBarFrame
   float width = 0.0f;
   float textTop = 0.0f;
   EditorTitleBarGeometry geometry;
+
+  // Menus are drawn only while the GUI is; an open one closes when the window system handled the window.
+  bool showMenus = true;
+  bool dismissMenus = false;
 };
 
 namespace
 {
 constexpr const char* markPath = "assets/editor/editor-mark.png";
-constexpr float pi = 3.14159265358979f;
 
 vke::TitleBarRect toRect(const TitleBarBox& box)
 {
@@ -78,7 +82,7 @@ void drawRestoreGlyph(ImDrawList* drawList, const ImVec2 center, const float sca
 
   drawList->PathLineTo({ origin.x + 3.5f * scale, origin.y + 1.5f * scale });
   drawList->PathLineTo({ origin.x + 7.5f * scale, origin.y + 1.5f * scale });
-  drawList->PathArcTo({ origin.x + 7.5f * scale, origin.y + 3.5f * scale }, 2.0f * scale, -pi * 0.5f, 0.0f);
+  drawList->PathArcTo({ origin.x + 7.5f * scale, origin.y + 3.5f * scale }, 2.0f * scale, -IM_PI * 0.5f, 0.0f);
   drawList->PathLineTo({ origin.x + 9.5f * scale, origin.y + 7.5f * scale });
   drawList->PathStroke(color, 0, stroke);
 }
@@ -182,6 +186,19 @@ int openMenuIndex()
   return -1;
 }
 
+// Closes whichever dropdown is open; BeginPopup is false for the ones that are not.
+void closeMenuPopups()
+{
+  for (const char* id : menuPopupIds)
+  {
+    if (ImGui::BeginPopup(id))
+    {
+      ImGui::CloseCurrentPopup();
+      ImGui::EndPopup();
+    }
+  }
+}
+
 // Lays an invisible button over each menu and returns the one the pointer is on, or -1.
 int hoveredMenu(const TitleBarFrame& frame, const std::vector<TitleBarBox>& boxes)
 {
@@ -247,7 +264,8 @@ void reportTitleBarLayout(vke::Window& window, const EditorTitleBarGeometry& geo
 
 void EditorApp::loadTitleBarMark()
 {
-  if (!std::filesystem::exists(markPath))
+  std::error_code error;
+  if (!std::filesystem::exists(markPath, error))
   {
     Log::warn(LogCategory::editor, std::string("The title bar mark is missing: ") + markPath);
 
@@ -305,17 +323,18 @@ void EditorApp::displayTitleBar()
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { 0.0f, 0.0f });
 
   constexpr ImGuiWindowFlags flags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
-                                     ImGuiWindowFlags_NoSavedSettings;
+                                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNavFocus;
   const bool open = ImGui::BeginViewportSideBar("##EditorTitleBar", viewport, ImGuiDir_Up, geometry.height, flags);
 
   // Style is latched at Begin, so popping here keeps the bar's zero padding and colors off the popups below.
   ImGui::PopStyleVar(3);
   ImGui::PopStyleColor();
 
+  const bool dismiss = nativeChromeActive(*window);
   std::vector<TitleBarBox> menuBoxes;
   if (open)
   {
-    menuBoxes = drawTitleBar(*window, geometry, window->getContentScale(), viewport->Size.x);
+    menuBoxes = drawTitleBar(*window, geometry, window->getContentScale(), viewport->Size.x, dismiss);
   }
 
   ImGui::End();
@@ -326,8 +345,26 @@ void EditorApp::displayTitleBar()
   }
 }
 
+bool EditorApp::nativeChromeActive(const vke::Window& window)
+{
+  const ImGuiViewport* viewport = ImGui::GetMainViewport();
+  const std::array<float, 4> rect { viewport->Pos.x, viewport->Pos.y, viewport->Size.x, viewport->Size.y };
+  const bool moved = rect[0] != m_titleBarViewportRect[0] || rect[1] != m_titleBarViewportRect[1];
+  const bool resized = rect[2] != m_titleBarViewportRect[2] || rect[3] != m_titleBarViewportRect[3];
+  m_titleBarViewportRect = rect;
+
+  bool controlPressed = false;
+  for (const auto control : { vke::TitleBarControl::minimize, vke::TitleBarControl::maximize,
+                              vke::TitleBarControl::close })
+  {
+    controlPressed = controlPressed || window.getTitleBarControlState(control).pressed;
+  }
+
+  return shouldDismissTitleMenu(moved, resized, controlPressed, ImGui::GetIO().AppFocusLost);
+}
+
 std::vector<TitleBarBox> EditorApp::drawTitleBar(const vke::Window& window, const EditorTitleBarGeometry& geometry,
-                                                 const float scale, const float width)
+                                                 const float scale, const float width, const bool dismissMenus)
 {
   const ImVec2 origin = ImGui::GetWindowPos();
   const TitleBarFrame frame {
@@ -336,12 +373,14 @@ std::vector<TitleBarBox> EditorApp::drawTitleBar(const vke::Window& window, cons
     .scale = scale,
     .width = width,
     .textTop = std::round(origin.y + (geometry.height - ImGui::GetFontSize()) * 0.5f),
-    .geometry = geometry
+    .geometry = geometry,
+    .showMenus = m_shouldDisplayGui,
+    .dismissMenus = dismissMenus
   };
 
   const float brandRight = drawTitleBarBrand(frame);
   const std::vector<TitleBarBox> menuBoxes = displayTitleBarMenus(frame, brandRight);
-  drawTitleBarStatus(frame, menusRight(menuBoxes));
+  drawTitleBarStatus(frame, std::max(menusRight(menuBoxes), brandRight));
   drawWindowButtons(frame, window);
 
   frame.drawList->AddRectFilled({ origin.x, origin.y + geometry.height - 1.0f },
@@ -378,6 +417,14 @@ float EditorApp::drawTitleBarBrand(const TitleBarFrame& frame) const
 
 std::vector<TitleBarBox> EditorApp::displayTitleBarMenus(const TitleBarFrame& frame, const float brandRight)
 {
+  if (!frame.showMenus)
+  {
+    closeMenuPopups();
+    m_titleMenuOpenLastFrame = -1;
+
+    return {};
+  }
+
   std::array<float, 4> labelWidths {};
   for (std::size_t i = 0; i < menuLabels.size(); ++i)
   {
@@ -389,7 +436,8 @@ std::vector<TitleBarBox> EditorApp::displayTitleBarMenus(const TitleBarFrame& fr
 
   const int hovered = hoveredMenu(frame, boxes);
   const int openNow = openMenuIndex();
-  const int next = m_titleMenuHover.update(m_titleMenuOpenLastFrame, openNow, hovered);
+  const int update = m_titleMenuHover.update(m_titleMenuOpenLastFrame, openNow, hovered);
+  const int next = frame.dismissMenus ? -1 : update;
 
   // OpenPopup at the bar's level replaces whatever dropdown is open, so only one shows at a time.
   if (next >= 0 && next != openNow)
@@ -455,7 +503,7 @@ void EditorApp::displayTitleBarMenuItems(const int index)
   }
 }
 
-float EditorApp::drawTitleBarBadge(const TitleBarFrame& frame, const float rightLimit) const
+float EditorApp::drawTitleBarBadge(const TitleBarFrame& frame, const float rightLimit, const float leftLimit) const
 {
   const char* badge = editorConnectionBadge(m_connectionTracker.state());
   if (!badge || m_serverEditable)
@@ -469,6 +517,10 @@ float EditorApp::drawTitleBarBadge(const TitleBarFrame& frame, const float right
   const float chipWidth = std::round(ImGui::CalcTextSize(badge).x + 2.0f * chipPadding);
   const ImVec2 chipMin { rightLimit - chipWidth,
                          frame.origin.y + std::round((frame.geometry.height - chipHeight) * 0.5f) };
+  if (chipMin.x < leftLimit)
+  {
+    return rightLimit;
+  }
 
   ImVec4 fill = theme::scriptAmber;
   fill.w = editorTitleBar::badgeFillAlpha;
@@ -484,7 +536,8 @@ float EditorApp::drawTitleBarBadge(const TitleBarFrame& frame, const float right
 void EditorApp::drawTitleBarStatus(const TitleBarFrame& frame, const float menusRight)
 {
   const float gap = std::round(editorTitleBar::menuGap * frame.scale);
-  const float rightLimit = drawTitleBarBadge(frame, frame.origin.x + frame.geometry.buttonsLeft - gap);
+  const float rightLimit = drawTitleBarBadge(frame, frame.origin.x + frame.geometry.buttonsLeft - gap,
+                                             frame.origin.x + menusRight + gap);
 
   const std::optional<std::string> title = m_saveUI->documentTitle();
   if (!title)

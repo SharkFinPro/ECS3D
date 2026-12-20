@@ -259,7 +259,7 @@ void AssetBrowserPanel::displayGui()
   ImGui::End();
 
   // Open + draw the create-asset modal at the top level (the menu only flags it). Opening it from
-  // inside the main menu bar is unreliable.
+  // inside a title bar menu is unreliable.
   if (m_flow->takeOpenRequest())
   {
     ImGui::OpenPopup("Create Asset");

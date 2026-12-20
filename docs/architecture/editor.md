@@ -231,8 +231,8 @@ The default layout is sized by the headless `DefaultDockLayout.h`. Objects take 
 times the content scale, and together at most 31% of the width. The bottom dock takes 220 unscaled pixels and at most
 18% of the height. The panel floors (the same constants the app applies) are 175 (Objects), 285 (Inspector, Scene
 Scripts) and 150 (Assets) unscaled pixels, capped at 16% of the width for side panels and 17% of the height for bottom
-panels. At 1600x900 and scale 1.25 the scene view keeps about 69% of the width and of the height (title bar included),
-which `DefaultDockLayoutTest` holds to at least 68% for every common window size and scale at 1280x720 unscaled or
+panels. At 1600x900 and scale 1.25 the scene view keeps about 69% of the width and 67% of the height (title bar included),
+which `DefaultDockLayoutTest` holds to at least 67% for every common window size and scale at 1280x720 unscaled or
 larger. Smaller windows give up space gracefully: the scene view keeps at least 60% of the width, and 60% of the height
 in a roomy window (at least 50% under 700 unscaled pixels tall, 45% under 400) with the Scene Status toolbar on one row.
 A toolbar that wraps onto more rows takes more. The Objects panel is narrow by design (its Add and Delete buttons show only on a selected, hovered or keyboard-focused row), so a long object name ends in an
@@ -267,8 +267,8 @@ not ImGui menu-bar items: each is an invisible button plus a popup that opens un
 popup bodies are the item-only `displayFileMenuItems`, `displayEditMenuItems`, `displayWindowMenuItems` and
 `AssetBrowserPanel::displayMenuItems`. Menus open on hover, with no click to enter a menu mode, and stay open when the
 pointer leaves: only ImGui closes one (a click outside, choosing an item, Escape). Hovering another button switches to
-that menu, and only one dropdown is ever open. A click on the open menu's button closes it, and it stays closed until
-the pointer leaves that button. Hover is read with `AllowWhenBlockedByPopup`, because a focused popup hides other
+that menu, and only one dropdown is ever open. A click on the open menu's button closes it (ImGui closes the popup at the end of the
+press frame), and it stays closed until the pointer leaves that button. Hover is read with `AllowWhenBlockedByPopup`, because a focused popup hides other
 windows from the default hover and would stop one menu switching to another; a modal and an active drag still block it.
 `TitleMenuHover` makes the decision and `m_titleMenuOpenLastFrame` tells it what was open. The read-only badge is a status
 chip (`theme::scriptAmber` text on a translucent fill).
@@ -276,7 +276,13 @@ chip (`theme::scriptAmber` text on a translucent fill).
 - On macOS the window system's traffic lights stay, so the bar draws no buttons and starts its brand after them.
 - Where the custom decoration is unavailable (Wayland) the window system's bar stays, and this bar is drawn without
   window buttons as a toolbar. No layout is reported.
-- The bar is drawn before the GUI toggle's early return, so it stays when the toggle hides the panels.
+- The bar is drawn before the GUI toggle's early return, so it stays when the toggle hides the panels. The editable
+  state that the panels and the bar read is propagated above that return too. While the GUI is hidden the bar draws
+  without the menus (brand, status chip and window buttons only), since Assets and Window act through panels that are
+  not drawn then; any open menu is closed and the interactive rectangle is empty.
+- An open menu also closes when the window system handles something ImGui never sees: the window moved or resized, a
+  window button was pressed, or the window lost focus (`shouldDismissTitleMenu`).
+- The read-only chip is drawn only when it fits to the right of the menus.
 - The mark is `assets/editor/editor-mark.png` beside the executable; a missing file only drops the mark.
 - The geometry (sizes, the button boxes, the untitled label's position) is the headless `EditorTitleBarLayout.h`,
   held by `EditorTitleBarLayoutTest.cpp`. Values are the launcher's bar scaled by the content scale.

@@ -106,7 +106,7 @@ private:
 
   void displayFilterChips();
 
-  // The import/create items shared by the menu bar, the search row's "+" popup and the grid's
+  // The import/create items shared by the Assets menu, the search row's "+" popup and the grid's
   // empty-space context menu. They only record the request; displayGui opens the modal.
   void displayCreateItems();
 

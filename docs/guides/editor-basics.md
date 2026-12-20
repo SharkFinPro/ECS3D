@@ -4,7 +4,7 @@ This guide covers the ECS3D editor: where things are, how to build a scene, and 
 assumes the editor is built and running. The editor starts its own edit server, so every change you make is
 a command sent to that server, which owns the scene.
 
-If the menu bar shows a "READ-ONLY (server not in edit mode)" badge, you are attached to a server that does
+If the title bar shows a "READ-ONLY (server not in edit mode)" badge, you are attached to a server that does
 not allow edits, and the editing controls are disabled. A "Not connected to a server" badge means the editor
 found no server to connect to; the panels stay read-only.
 
@@ -127,7 +127,7 @@ separate history for the play session, and Stop returns you to your authored his
 The "Assets" panel shows models, textures, scripts, prefabs and scenes. It has a search box, a sort combo
 and type filter chips.
 
-- The plus button, the right-click menu on empty space, and the Assets menu in the menu bar create assets:
+- The plus button, the right-click menu on empty space, and the Assets menu in the title bar create assets:
   New Scene, New Prefab, New Script and New Terrain. The Assets menu also has Import Model and Import
   Texture, which open a file dialog. Import Model refuses a file whose contents plainly do not match its extension (for
   example a text file named `.glb`), with the reason in the dialog and a warning in the Console; a model that passes

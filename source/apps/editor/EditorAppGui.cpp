@@ -34,6 +34,15 @@ void EditorApp::updateGui()
   // hidden, and the prompt must not be hideable out from under the user.
   m_saveUI->displayUnsavedChangesModal();
 
+  // Propagate the server's editability so the panels disable their mutating affordances (and show a
+  // read-only cue) on a non-edit server.
+  m_objectGUIManager->setEditable(m_serverEditable);
+  m_objectGUIManager->setReadOnlyNotice(editorConnectionPanelNotice(m_connectionTracker.state()));
+  m_inspectorPanel->setEditable(m_serverEditable);
+  m_assetBrowser->setEditable(m_serverEditable);
+  m_sceneScriptsPanel->setEditable(m_serverEditable);
+  m_saveUI->setEditable(m_serverEditable);
+
   // The window's chrome, so it stays when the GUI is hidden: without it the window could not be moved or closed.
   displayTitleBar();
 
@@ -43,15 +52,6 @@ void EditorApp::updateGui()
 
     return;
   }
-
-  // Propagate the server's editability so the panels disable their mutating affordances (and show a
-  // read-only cue) on a non-edit server.
-  m_objectGUIManager->setEditable(m_serverEditable);
-  m_objectGUIManager->setReadOnlyNotice(editorConnectionPanelNotice(m_connectionTracker.state()));
-  m_inspectorPanel->setEditable(m_serverEditable);
-  m_assetBrowser->setEditable(m_serverEditable);
-  m_sceneScriptsPanel->setEditable(m_serverEditable);
-  m_saveUI->setEditable(m_serverEditable);
 
   updateDockSpace();
 

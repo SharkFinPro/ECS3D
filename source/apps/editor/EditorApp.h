@@ -196,10 +196,14 @@ private:
   std::shared_ptr<vke::VulkanEngine> m_renderer;
   std::shared_ptr<vke::Texture2D> m_titleBarMark;
 
-  // Index of the title bar menu whose popup was open at the end of the last frame, or -1. A press on its button
-  // closes the popup before the button sees the press, so this is what tells that press from one on a closed menu.
+  // Index of the title bar menu whose popup was open at the end of the last frame, or -1. ImGui closes a popup at
+  // the end of the frame a press lands outside it, so this is what tells a press on the open menu's own button
+  // from a hover over a closed one.
   int m_titleMenuOpenLastFrame = -1;
   TitleMenuHover m_titleMenuHover;
+
+  // The main viewport's position and size last frame, to notice the window system moving or resizing the window.
+  std::array<float, 4> m_titleBarViewportRect {};
   std::shared_ptr<GpuAssetCache> m_assetCache;
   std::shared_ptr<RenderSystem> m_renderSystem;
 
@@ -700,7 +704,8 @@ private:
   void displayTitleBarMenuPopup(const TitleBarFrame& frame, const TitleBarBox& button, int index, int next);
   void displayTitleBarMenuItems(int index);
   void drawTitleBarStatus(const TitleBarFrame& frame, float menusRight);
-  [[nodiscard]] float drawTitleBarBadge(const TitleBarFrame& frame, float rightLimit) const;
+  [[nodiscard]] float drawTitleBarBadge(const TitleBarFrame& frame, float rightLimit, float leftLimit) const;
+  [[nodiscard]] bool nativeChromeActive(const vke::Window& window);
 
   // Leaves m_titleBarMark null when the image is missing or fails to load, so the bar just draws without it.
   void loadTitleBarMark();

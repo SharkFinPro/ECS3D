@@ -196,8 +196,8 @@ public:
   // openNow is after ImGui's own closing this frame. Returns the menu to have open after this frame.
   [[nodiscard]] int update(const int openLastFrame, const int openNow, const int hovered)
   {
-    // ImGui closed the menu under the pointer (a press on its button, or Escape): keep it closed until the pointer
-    // leaves, so it does not spring back open.
+    // ImGui closed the menu under the pointer (a press on its button closes it at the end of that frame, or Escape):
+    // keep it closed until the pointer leaves, so it does not spring back open.
     if (openLastFrame >= 0 && openNow < 0 && hovered == openLastFrame)
     {
       m_suppressed = hovered;
@@ -221,5 +221,13 @@ public:
 private:
   int m_suppressed = -1;
 };
+
+// Whether an open menu should close because the window system handled something ImGui never sees: the window moved or
+// resized, a window button was pressed, or the window lost focus.
+[[nodiscard]] inline bool shouldDismissTitleMenu(const bool moved, const bool resized, const bool controlPressed,
+                                                 const bool focusLost)
+{
+  return moved || resized || controlPressed || focusLost;
+}
 
 #endif //EDITORTITLEBARLAYOUT_H
