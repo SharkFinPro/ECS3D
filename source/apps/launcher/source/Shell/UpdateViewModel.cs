@@ -16,7 +16,7 @@ public sealed record UpdateChannelItem(UpdateChannel Channel, string DisplayName
 
 // Shell state for self-updates: the banner offering a newer build, the UPDATES settings and the timer that checks.
 // Check and update never overlap; everything here runs on the UI thread.
-public sealed class UpdateViewModel : ObservableObject
+public sealed partial class UpdateViewModel : ObservableObject, IDisposable
 {
     public static readonly TimeSpan StartupDelay = TimeSpan.FromSeconds(10);
     public static readonly TimeSpan CheckInterval = TimeSpan.FromHours(12);
@@ -30,6 +30,7 @@ public sealed class UpdateViewModel : ObservableObject
     private readonly Action<PromptRequest, Action<bool>> _ask;
     private readonly Func<string?> _hold;
     private readonly CancellationTokenSource _lifetime = new();
+    private readonly CancellationToken _stopping;
     private UpdateOffer? _offer;
     private string? _laterTag;
     private bool _isBusy;
@@ -69,6 +70,7 @@ public sealed class UpdateViewModel : ObservableObject
         _notify = notify;
         _ask = ask;
         _hold = hold;
+        _stopping = _lifetime.Token;
         Channels = UpdateChannels.All.Select(info => new UpdateChannelItem(info.Channel, info.DisplayName, info.Available)).ToList();
         _statusText = coordinator.Installed is null ? DevelopmentBuildText : "";
         UpdateCommand = new RelayCommand(() => UpdateAsync().Forget(), () => CanUpdate);
@@ -164,49 +166,6 @@ public sealed class UpdateViewModel : ObservableObject
         private set => SetProperty(ref _statusText, value);
     }
 
-    public UpdateChannelItem SelectedChannel
-    {
-        get => Channels.First(item => item.Channel == _settings.Current.UpdateChannel);
-        set
-        {
-            if (value is not { IsEnabled: true } || value.Channel == _settings.Current.UpdateChannel)
-            {
-                OnPropertyChanged(nameof(SelectedChannel));
-                return;
-            }
-
-            _applied(_settings.SetUpdateChannel(value.Channel));
-            OnPropertyChanged(nameof(SelectedChannel));
-            if (!_isWorking)
-            {
-                ClearOffer();
-                CheckNowAsync().Forget();
-            }
-        }
-    }
-
-    public bool CheckAutomatically
-    {
-        get => _settings.Current.CheckForUpdates;
-        set
-        {
-            _applied(_settings.SetCheckForUpdates(value));
-            OnPropertyChanged(nameof(CheckAutomatically));
-        }
-    }
-
-    public string InstalledText => _coordinator.Installed is { } build
-        ? $"{UpdateText.Build(build.Tag)} (version {build.Version})"
-        : "Development build";
-
-    public InstalledBuild? Installed => _coordinator.Installed;
-
-    public bool HasRollBack => _coordinator.CanRollBack;
-
-    public string RollBackText => _coordinator.PreviousBuild is { } previous
-        ? "Roll back to " + UpdateText.Build(previous.Tag)
-        : "Roll back to the previous build";
-
     private bool HasOffer => _offer is { } offer && offer.Tag != _laterTag;
 
     private bool CanUpdate => _offer is not null && !_isWorking && !_restartNeeded;
@@ -216,7 +175,7 @@ public sealed class UpdateViewModel : ObservableObject
     {
         if (_coordinator.Installed is not null)
         {
-            AutomaticChecksAsync(_lifetime.Token).Forget();
+            AutomaticChecksAsync(_stopping).Forget();
         }
     }
 
@@ -224,6 +183,12 @@ public sealed class UpdateViewModel : ObservableObject
     {
         _lifetime.Cancel();
         _updateCancel?.Cancel();
+    }
+
+    public void Dispose()
+    {
+        Stop();
+        _lifetime.Dispose();
     }
 
     public Task CheckNowAsync() => CheckAsync(manual: true);
@@ -246,7 +211,7 @@ public sealed class UpdateViewModel : ObservableObject
         IsBusy = true;
         ProgressFraction = 0;
         ProgressText = "Starting...";
-        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(_stopping);
         _updateCancel = cancel;
         var progress = new PostedProgress(_post, Report);
         UpdateApplyResult? result = null;
@@ -284,7 +249,7 @@ public sealed class UpdateViewModel : ObservableObject
         }
         catch (OperationCanceledException)
         {
-            return;
+            // Stop ends the loop.
         }
     }
 
@@ -342,7 +307,7 @@ public sealed class UpdateViewModel : ObservableObject
     {
         try
         {
-            return await _coordinator.CheckAsync(_lifetime.Token);
+            return await _coordinator.CheckAsync(_stopping);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -366,6 +331,8 @@ public sealed class UpdateViewModel : ObservableObject
                 break;
             case UpdateCheckStatus.UpToDate:
                 ReplaceOffer(null);
+                break;
+            default:
                 break;
         }
 
@@ -434,7 +401,7 @@ public sealed class UpdateViewModel : ObservableObject
     {
         try
         {
-            await Delay(RestartWait, _lifetime.Token);
+            await Delay(RestartWait, _stopping);
         }
         catch (OperationCanceledException)
         {
@@ -490,70 +457,6 @@ public sealed class UpdateViewModel : ObservableObject
         _applied(_coordinator.Skip(offer));
         StatusText = $"Skipped {UpdateText.Build(offer.Tag)} - Check now shows it again.";
         ClearOffer();
-    }
-
-    private void AskRollBack()
-    {
-        if (_isWorking || _coordinator.PreviousBuild is not { } previous)
-        {
-            return;
-        }
-
-        var current = _coordinator.Installed is { } installed ? UpdateText.Build(installed.Tag) : "this build";
-        _ask(
-            new PromptRequest(
-                "Roll back?",
-                $"Go back to {UpdateText.Build(previous.Tag)}? The launcher restarts, and {current} is not offered again until a newer build exists.",
-                "Roll back",
-                "Cancel"),
-            confirmed =>
-            {
-                if (confirmed)
-                {
-                    RollBackAsync().Forget();
-                }
-            });
-    }
-
-    // The swap moves a whole install folder, so it runs off the UI thread like the update does.
-    private async Task RollBackAsync()
-    {
-        if (_isWorking || _restartNeeded)
-        {
-            return;
-        }
-
-        if (_hold() is { } reason)
-        {
-            _notify(EarlyExitNotice.Failure(UpdateText.Held(reason, "roll back")));
-            return;
-        }
-
-        var status = StatusText;
-        BeginWork();
-        IsBusy = true;
-        ProgressFraction = 1;
-        ProgressText = "Rolling back...";
-        StatusText = ProgressText;
-        UpdateApplyResult? result = null;
-        try
-        {
-            result = await Task.Run(_coordinator.RollBack);
-        }
-        finally
-        {
-            if (result is null)
-            {
-                IsBusy = false;
-                EndWork();
-            }
-        }
-
-        ShowOutcome(result, isUpdate: false);
-        if (result.Status != UpdateApplyStatus.Restarting && !_restartNeeded)
-        {
-            StatusText = status;
-        }
     }
 
     private void Report(DownloadProgress progress)
