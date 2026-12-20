@@ -80,6 +80,45 @@ public class LauncherUpdateHttpTests
   }
 
   [Fact]
+  public async Task GetStringAsync_turns_a_body_cut_off_mid_read_into_a_feed_exception()
+  {
+    using var client = new HttpUpdateClient(Handler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new CutOffStream()) }));
+    var error = await Assert.ThrowsAsync<UpdateFeedException>(() => client.GetStringAsync(Address, CancellationToken.None));
+    Assert.Contains("ended prematurely", error.Message);
+  }
+
+  private sealed class CutOffStream : Stream
+  {
+    public override bool CanRead => true;
+
+    public override bool CanSeek => false;
+
+    public override bool CanWrite => false;
+
+    public override long Length => throw new NotSupportedException();
+
+    public override long Position
+    {
+      get => throw new NotSupportedException();
+      set => throw new NotSupportedException();
+    }
+
+    public override int Read(byte[] buffer, int offset, int count) => throw new IOException("the response ended prematurely");
+
+    public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+      throw new IOException("the response ended prematurely");
+
+    public override void Flush()
+    {
+    }
+
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+    public override void SetLength(long value) => throw new NotSupportedException();
+
+    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+  }
+  [Fact]
   public async Task GetStringAsync_turns_a_stalled_server_into_a_feed_exception()
   {
     using var client = Impatient(Stalled());

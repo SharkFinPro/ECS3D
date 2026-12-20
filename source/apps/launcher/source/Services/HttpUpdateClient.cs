@@ -53,7 +53,7 @@ public sealed class HttpUpdateClient : IUpdateHttp, IDisposable
         {
             throw TimedOut(uri);
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (ex is HttpRequestException or IOException)
         {
             throw Unreachable(uri, ex);
         }
@@ -81,7 +81,7 @@ public sealed class HttpUpdateClient : IUpdateHttp, IDisposable
         {
             throw TimedOut(uri);
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (ex is HttpRequestException or IOException)
         {
             throw Unreachable(uri, ex);
         }

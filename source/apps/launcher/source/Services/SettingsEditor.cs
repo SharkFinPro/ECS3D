@@ -122,6 +122,20 @@ public sealed class SettingsEditor
         return view == _settings.ProjectsView ? SettingsUpdate.None : Commit(_settings with { ProjectsView = view }, null);
     }
 
+    public SettingsUpdate SetUpdateChannel(UpdateChannel channel) =>
+        channel == _settings.UpdateChannel && !_settings.KeepChannelAsRead
+            ? SettingsUpdate.None
+            : Commit(_settings with { UpdateChannel = channel, KeepChannelAsRead = false }, null);
+
+    public SettingsUpdate SetCheckForUpdates(bool value) =>
+        value == _settings.CheckForUpdates ? SettingsUpdate.None : Commit(_settings with { CheckForUpdates = value }, null);
+
+    public SettingsUpdate SetSkippedUpdate(string? tag)
+    {
+        var skipped = string.IsNullOrEmpty(tag) ? null : tag;
+        return skipped == _settings.SkippedUpdate ? SettingsUpdate.None : Commit(_settings with { SkippedUpdate = skipped }, null);
+    }
+
     private SettingsUpdate Commit(LauncherSettings next, EngineLocation? engine)
     {
         _settings = next;

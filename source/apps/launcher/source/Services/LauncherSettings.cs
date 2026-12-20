@@ -24,5 +24,16 @@ public sealed record LauncherSettings
 
     public string ProjectsView { get; init; } = GridView;
 
+    public UpdateChannel UpdateChannel { get; init; } = UpdateChannel.Nightly;
+
+    // The file named a channel this launcher does not know or cannot offer; it is written back as read until the
+    // user picks one.
+    public bool KeepChannelAsRead { get; init; }
+
+    public bool CheckForUpdates { get; init; } = true;
+
+    // The tag of the build the user chose not to be offered; null when none.
+    public string? SkippedUpdate { get; init; }
+
     public LaunchOptions ToLaunchOptions() => new(EditorConsole, ServerConsole);
 }
