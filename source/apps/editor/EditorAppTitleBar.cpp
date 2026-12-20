@@ -246,11 +246,10 @@ void drawWindowButtons(const TitleBarFrame& frame, const vke::Window& window)
 }
 
 void reportTitleBarLayout(vke::Window& window, const EditorTitleBarGeometry& geometry,
-                          const std::vector<TitleBarBox>& boxes)
+                          const std::vector<TitleBarBox>& boxes, const bool menuOpen)
 {
-  const std::array interactive {
-    vke::TitleBarRect { menusLeft(boxes), 0.0f, menusRight(boxes) - menusLeft(boxes), geometry.height }
-  };
+  const TitleBarBox menus { menusLeft(boxes), 0.0f, menusRight(boxes) - menusLeft(boxes), geometry.height };
+  const std::array interactive { toRect(titleBarInteractiveBox(menus, geometry.caption, menuOpen)) };
 
   window.setTitleBarLayout({
     .caption = toRect(geometry.caption),
@@ -341,7 +340,7 @@ void EditorApp::displayTitleBar()
 
   if (window->getTitleBarCapabilities().customTitleBar)
   {
-    reportTitleBarLayout(*window, geometry, menuBoxes);
+    reportTitleBarLayout(*window, geometry, menuBoxes, m_titleMenuOpenLastFrame >= 0);
   }
 }
 

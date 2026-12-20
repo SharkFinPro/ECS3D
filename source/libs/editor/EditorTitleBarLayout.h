@@ -230,4 +230,13 @@ private:
   return moved || resized || controlPressed || focusLost;
 }
 
+// The rectangle the window system leaves to the application. It is the menus, so the rest of the caption drags the
+// window; while a menu is open it is the whole bar, so a press anywhere on the bar reaches ImGui and dismisses the
+// menu, as it does in a native menu. The window buttons and resize edges stay native either way.
+[[nodiscard]] inline TitleBarBox titleBarInteractiveBox(const TitleBarBox& menus, const TitleBarBox& caption,
+                                                        const bool menuOpen)
+{
+  return menuOpen ? caption : menus;
+}
+
 #endif //EDITORTITLEBARLAYOUT_H

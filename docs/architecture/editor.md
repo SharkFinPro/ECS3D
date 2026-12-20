@@ -280,6 +280,8 @@ chip (`theme::scriptAmber` text on a translucent fill).
   state that the panels and the bar read is propagated above that return too. While the GUI is hidden the bar draws
   without the menus (brand, status chip and window buttons only), since Assets and Window act through panels that are
   not drawn then; any open menu is closed and the interactive rectangle is empty.
+- While a menu is open the whole bar is reported as interactive, so a click on the empty bar reaches ImGui and only
+  dismisses the menu instead of starting a window move; the window buttons and resize edges stay native.
 - An open menu also closes when the window system handles something ImGui never sees: the window moved or resized, a
   window button was pressed, or the window lost focus (`shouldDismissTitleMenu`).
 - The read-only chip is drawn only when it fits to the right of the menus.

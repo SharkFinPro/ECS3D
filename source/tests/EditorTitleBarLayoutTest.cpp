@@ -278,3 +278,19 @@ TEST(EditorTitleBarLayoutTest, NothingChangedKeepsTheMenuOpen)
 {
   EXPECT_FALSE(shouldDismissTitleMenu(false, false, false, false));
 }
+
+TEST(EditorTitleBarLayoutTest, InteractiveRectIsTheMenusWhileNoMenuIsOpen)
+{
+  const TitleBarBox menus { 120.0f, 7.0f, 300.0f, 28.0f };
+  const TitleBarBox caption { 0.0f, 0.0f, 1280.0f, 42.0f };
+
+  expectBox(titleBarInteractiveBox(menus, caption, false), 120.0f, 7.0f, 300.0f, 28.0f);
+}
+
+TEST(EditorTitleBarLayoutTest, InteractiveRectIsTheWholeBarWhileAMenuIsOpen)
+{
+  const TitleBarBox menus { 120.0f, 7.0f, 300.0f, 28.0f };
+  const TitleBarBox caption { 0.0f, 0.0f, 1280.0f, 42.0f };
+
+  expectBox(titleBarInteractiveBox(menus, caption, true), 0.0f, 0.0f, 1280.0f, 42.0f);
+}
