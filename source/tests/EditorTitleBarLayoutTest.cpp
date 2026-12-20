@@ -132,10 +132,10 @@ TEST(EditorTitleBarLayoutTest, LabelIsNudgedRightOfTheMenus)
 
 TEST(EditorTitleBarLayoutTest, LabelIsNudgedLeftOfTheBadge)
 {
-  const auto x = centeredLabelX(1000.0f, 200.0f, 100.0f, 650.0f);
+  const auto x = centeredLabelX(1000.0f, 200.0f, 100.0f, 550.0f);
 
   ASSERT_TRUE(x.has_value());
-  EXPECT_FLOAT_EQ(*x, 450.0f);
+  EXPECT_FLOAT_EQ(*x, 350.0f);
 }
 
 TEST(EditorTitleBarLayoutTest, LabelWiderThanTheGapDoesNotFit)
