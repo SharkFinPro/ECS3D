@@ -61,7 +61,7 @@
     <ItemGroup>
         <Compile Include="../../apps/launcher/source/Services/**/*.cs"
                  Link="Launcher/Services/%(RecursiveDir)%(Filename)%(Extension)" />
-        <Compile Include="../../apps/launcher/source/Shell/*ViewModel.cs"
+        <Compile Include="../../apps/launcher/source/Shell/*ViewModel.cs;../../apps/launcher/source/Shell/UpdateChannelItem.cs"
                  Link="Launcher/Shell/%(Filename)%(Extension)" />
         <Compile Include="../../apps/launcher/source/Tabs/**/*ViewModel.cs"
                  Link="Launcher/Tabs/%(RecursiveDir)%(Filename)%(Extension)" />
