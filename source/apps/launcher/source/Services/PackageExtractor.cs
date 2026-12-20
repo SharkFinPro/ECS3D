@@ -14,9 +14,15 @@ public static class PackageExtractor
         CancellationToken cancellationToken)
         => ExtractToStaging(archivePath, stagingDirectory, cancellationToken, null, null);
 
-    // wrapTarSource and onZipEntry are seams that let tests act in the middle of an extraction.
     internal static string ExtractToStaging(string archivePath, string stagingDirectory,
         CancellationToken cancellationToken, Func<Stream, Stream>? wrapTarSource, Action? onZipEntry)
+        => ExtractToStaging(archivePath, stagingDirectory, cancellationToken, wrapTarSource, onZipEntry, null, null);
+
+    // The seams let tests act in the middle of an extraction: wrapTarSource and onZipEntry while reading,
+    // afterExtract (given the staging folder) before the file check, and probe in place of opening each file.
+    internal static string ExtractToStaging(string archivePath, string stagingDirectory,
+        CancellationToken cancellationToken, Func<Stream, Stream>? wrapTarSource, Action? onZipEntry,
+        Action<string>? afterExtract, Action<string>? probe)
     {
         var name = Path.GetFileName(archivePath);
         var isZip = archivePath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
@@ -49,7 +55,13 @@ public static class PackageExtractor
                 ExtractTar(archivePath, stagingDirectory, cancellationToken, wrapTarSource);
             }
 
-            return FindPackageRoot(stagingDirectory, name);
+            var root = FindPackageRoot(stagingDirectory, name);
+            afterExtract?.Invoke(stagingDirectory);
+            var listed = isZip
+                ? ArchiveEntryLister.ListZip(archivePath, cancellationToken)
+                : ArchiveEntryLister.ListTar(archivePath, cancellationToken);
+            ExtractedFileCheck.Verify(listed, stagingDirectory, probe, cancellationToken);
+            return root;
         }
         catch (Exception ex) when (IsArchiveFault(ex))
         {
