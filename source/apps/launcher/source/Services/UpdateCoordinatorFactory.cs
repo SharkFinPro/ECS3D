@@ -71,9 +71,11 @@ internal sealed class SilentLog : ILauncherLog
 {
     public void Warn(string message)
     {
+        // The inert coordinator has nothing worth logging.
     }
 
     public void Error(string message)
     {
+        // The inert coordinator has nothing worth logging.
     }
 }

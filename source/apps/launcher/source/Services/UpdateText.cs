@@ -42,16 +42,16 @@ public static class UpdateText
         };
     }
 
-    public static string Progress(DownloadProgress progress)
+    public static string Progress(DownloadProgress report)
     {
-        if (progress.Total > 0 && progress.Received >= progress.Total)
+        if (report.Total > 0 && report.Received >= report.Total)
         {
             return "Installing...";
         }
 
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"Downloading {progress.Received / BytesPerMegabyte:F1} of {progress.Total / BytesPerMegabyte:F1} MB");
+            $"Downloading {report.Received / BytesPerMegabyte:F1} of {report.Total / BytesPerMegabyte:F1} MB");
     }
 
     // "Close 1 editor and 2 game windows to update."
