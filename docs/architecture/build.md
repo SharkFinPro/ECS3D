@@ -142,6 +142,10 @@ macOS, and the apps stay on `main`. Windows 10 1903 is the floor for non-Latin p
 `ManagedHost`) uses `CP_UTF8` explicitly. `NonLatinProjectPathTest` checks the code page and loads a project from
 Cyrillic and CJK folders.
 
+**Version resource.** `ecs3d_add_version_info()` (`source/apps/VersionInfo.cmake`) gives ECS3DServer, ECS3DClient and
+ECS3DEditor a Win32 VERSIONINFO resource from `VersionInfo.rc.in`: company, product, description and file name, with
+the version taken from the root `VERSION` file (the launcher's csproj sets the same fields). Inert off Windows.
+
 ## Precompiled headers
 
 Precompiled headers (PCH) are set up in one block at the end of `source/CMakeLists.txt`: each

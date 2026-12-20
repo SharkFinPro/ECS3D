@@ -1,5 +1,6 @@
 include("${CMAKE_CURRENT_LIST_DIR}/AppIcon.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/Utf8Manifest.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/VersionInfo.cmake")
 
 # Window and executable icons for the apps that have a window. A game built on the engine points these at its
 # own .ico files.

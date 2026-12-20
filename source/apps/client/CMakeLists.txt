@@ -32,6 +32,9 @@ ecs3d_deploy_clr_runtime(${PROJECT_NAME})
 # UTF-8 process code page (Windows), so a non-Latin --project path survives argv.
 ecs3d_add_utf8_manifest(${PROJECT_NAME})
 
+# Company, product and version resource (Windows).
+ecs3d_add_version_info(${PROJECT_NAME} "ECS3D Client")
+
 # Window, taskbar and Explorer icon (Windows); override with -DECS3D_CLIENT_ICON=<file.ico>.
 ecs3d_add_app_icon(${PROJECT_NAME} "${ECS3D_CLIENT_ICON}")
 

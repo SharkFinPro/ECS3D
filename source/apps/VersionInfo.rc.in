@@ -1,0 +1,32 @@
+#pragma code_page(65001)
+
+// Numeric flags instead of winver.h names, so no SDK include path is needed: VS_FFI_FILEFLAGSMASK,
+// VOS_NT_WINDOWS32, VFT_APP, VFT2_UNKNOWN.
+1 VERSIONINFO
+ FILEVERSION @ECS3D_RC_FILE_VERSION_COMMA@
+ PRODUCTVERSION @ECS3D_RC_FILE_VERSION_COMMA@
+ FILEFLAGSMASK 0x3F
+ FILEFLAGS 0
+ FILEOS 0x40004
+ FILETYPE 0x1
+ FILESUBTYPE 0x0
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName", "SharkFinPro"
+      VALUE "FileDescription", "@ECS3D_RC_DESCRIPTION@"
+      VALUE "FileVersion", "@ECS3D_RC_FILE_VERSION_DOTS@"
+      VALUE "InternalName", "@ECS3D_RC_FILENAME@"
+      VALUE "LegalCopyright", "Copyright (c) @ECS3D_RC_YEAR@ SharkFinPro"
+      VALUE "OriginalFilename", "@ECS3D_RC_FILENAME@"
+      VALUE "ProductName", "ECS3D"
+      VALUE "ProductVersion", "@ECS3D_RC_FILE_VERSION_DOTS@"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0409, 1200
+  END
+END
