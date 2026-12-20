@@ -182,6 +182,13 @@ TEST(EditorTitleBarLayoutTest, MenuButtonsScaleAndRound)
   EXPECT_FLOAT_EQ(boxes[0].y, std::round((53.0f - boxes[0].height) * 0.5f));
 }
 
+TEST(EditorTitleBarLayoutTest, PopupMinimumWidthScalesAndRounds)
+{
+  EXPECT_FLOAT_EQ(menuPopupMinWidth(1.0f), 180.0f);
+  EXPECT_FLOAT_EQ(menuPopupMinWidth(1.25f), 225.0f);
+  EXPECT_FLOAT_EQ(menuPopupMinWidth(1.5f), 270.0f);
+}
+
 TEST(EditorTitleBarLayoutTest, NoLabelsGiveNoBoxes)
 {
   EXPECT_TRUE(layoutTitleBarMenus({}, 100.0f, 1.0f, 42.0f).empty());

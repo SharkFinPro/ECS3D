@@ -54,6 +54,7 @@ namespace editorTitleBar
   inline constexpr float dividerHeight = 16.0f;
   inline constexpr float dividerWidth = 1.0f;
   inline constexpr float popupOffset = 2.0f;
+  inline constexpr float menuPopupMinWidth = 180.0f;
 
   // The read-only status chip.
   inline constexpr float badgeHeight = 22.0f;
@@ -153,6 +154,12 @@ struct EditorTitleBarGeometry
 [[nodiscard]] inline float titleBarMenusLeft(const float brandRight, const float scale)
 {
   return std::round(titleBarDivider(brandRight, scale, 0.0f).right() + editorTitleBar::dividerGapAfter * scale);
+}
+
+// The narrowest a menu's popup gets, so a short menu does not hug its labels.
+[[nodiscard]] inline float menuPopupMinWidth(const float scale)
+{
+  return std::round(editorTitleBar::menuPopupMinWidth * scale);
 }
 
 // One button box per label, laid left to right from `left`, vertically centered in the bar.

@@ -14,6 +14,7 @@
 #include <imgui_internal.h>
 #include <algorithm>
 #include <array>
+#include <cfloat>
 #include <cmath>
 #include <cstddef>
 #include <exception>
@@ -184,7 +185,13 @@ void EditorApp::displayTitleBar()
 
   constexpr ImGuiWindowFlags flags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
                                      ImGuiWindowFlags_NoSavedSettings;
-  if (ImGui::BeginViewportSideBar("##EditorTitleBar", viewport, ImGuiDir_Up, height, flags))
+  const bool open = ImGui::BeginViewportSideBar("##EditorTitleBar", viewport, ImGuiDir_Up, height, flags);
+
+  // Style is latched at Begin, so popping here keeps the bar's zero padding and colors off the popups below.
+  ImGui::PopStyleVar(3);
+  ImGui::PopStyleColor();
+
+  if (open)
   {
     ImDrawList* drawList = ImGui::GetWindowDrawList();
     const ImVec2 origin = ImGui::GetWindowPos();
@@ -266,6 +273,7 @@ void EditorApp::displayTitleBar()
                         ImGui::GetColorU32(active ? theme::t1 : theme::t2), menuLabels[index]);
 
       ImGui::SetNextWindowPos({ origin.x + box.x, origin.y + height + std::round(editorTitleBar::popupOffset * scale) });
+      ImGui::SetNextWindowSizeConstraints({ menuPopupMinWidth(scale), 0.0f }, { FLT_MAX, FLT_MAX });
       if (ImGui::BeginPopup(menuPopupIds[index]))
       {
         if (i != next)
@@ -342,8 +350,6 @@ void EditorApp::displayTitleBar()
   }
 
   ImGui::End();
-  ImGui::PopStyleVar(3);
-  ImGui::PopStyleColor();
 
   if (capabilities.customTitleBar)
   {
