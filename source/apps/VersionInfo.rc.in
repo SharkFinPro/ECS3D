@@ -1,0 +1,31 @@
+#pragma code_page(65001)
+#include <winver.h>
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION @ECS3D_RC_FILE_VERSION_COMMA@
+ PRODUCTVERSION @ECS3D_RC_FILE_VERSION_COMMA@
+ FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+ FILEFLAGS 0
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+ FILESUBTYPE VFT2_UNKNOWN
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName", "SharkFinPro"
+      VALUE "FileDescription", "@ECS3D_RC_DESCRIPTION@"
+      VALUE "FileVersion", "@ECS3D_RC_FILE_VERSION_DOTS@"
+      VALUE "InternalName", "@ECS3D_RC_FILENAME@"
+      VALUE "LegalCopyright", "Copyright (c) @ECS3D_RC_YEAR@ SharkFinPro"
+      VALUE "OriginalFilename", "@ECS3D_RC_FILENAME@"
+      VALUE "ProductName", "ECS3D"
+      VALUE "ProductVersion", "@ECS3D_RC_FILE_VERSION_DOTS@"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0409, 1200
+  END
+END

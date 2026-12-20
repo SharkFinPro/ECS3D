@@ -12,6 +12,13 @@
     <AssemblyName>ECS3DLauncher</AssemblyName>
     <RootNamespace>ECS3DLauncher</RootNamespace>
 
+    <!-- Explorer's Details tab. Version, FileVersion and InformationalVersion come from the repo-root VERSION file
+         through Version.props. -->
+    <Company>SharkFinPro</Company>
+    <Product>ECS3D</Product>
+    <Description>ECS3D Launcher</Description>
+    <Copyright>Copyright (c) $([System.DateTime]::UtcNow.Year) SharkFinPro</Copyright>
+
     <!-- The exe icon Explorer and a pinned shortcut show. MainWindow sets its own Icon from the same file. -->
     <ApplicationIcon>source/Assets/launcher.ico</ApplicationIcon>
 
