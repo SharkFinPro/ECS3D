@@ -198,9 +198,9 @@ private:
 
   // Index of the title bar menu whose popup was open at the end of the last frame, or -1. ImGui closes a popup at
   // the end of the frame a press lands outside it, so this is what tells a press on the open menu's own button
-  // from a hover over a closed one.
+  // from a press on a closed one.
   int m_titleMenuOpenLastFrame = -1;
-  TitleMenuHover m_titleMenuHover;
+  TitleMenuState m_titleMenuState;
 
   // The main viewport's position and size last frame, to notice the window system moving or resizing the window.
   std::array<float, 4> m_titleBarViewportRect {};

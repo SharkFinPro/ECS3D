@@ -265,12 +265,14 @@ tall with a 6 pixel radius, 10 pixels of padding each side of the label, 2 pixel
 1 pixel divider. A label is `theme::t2` at rest and `theme::t1` on a `theme::hover` fill when hovered or open. They are
 not ImGui menu-bar items: each is an invisible button plus a popup that opens under the button's left edge, and the
 popup bodies are the item-only `displayFileMenuItems`, `displayEditMenuItems`, `displayWindowMenuItems` and
-`AssetBrowserPanel::displayMenuItems`. Menus open on hover, with no click to enter a menu mode, and stay open when the
-pointer leaves: only ImGui closes one (a click outside, choosing an item, Escape). Hovering another button switches to
-that menu, and only one dropdown is ever open. A click on the open menu's button closes it (ImGui closes the popup at the end of the
-press frame), and it stays closed until the pointer leaves that button. Hover is read with `AllowWhenBlockedByPopup`, because a focused popup hides other
-windows from the default hover and would stop one menu switching to another; a modal and an active drag still block it.
-`TitleMenuHover` makes the decision and `m_titleMenuOpenLastFrame` tells it what was open. The read-only badge is a status
+`AssetBrowserPanel::displayMenuItems`. Menus work like a classic menu bar: with none open, hovering a button only highlights it and a
+press opens its dropdown (on press, not release); with one open, hovering another button switches to it. Only one
+dropdown is open at a time, and it stays open when the pointer leaves: ImGui closes it on a click outside, on choosing
+an item, or on Escape, and a click on the open menu's own button closes it too (ImGui closes the popup at the end of the
+press frame, and the click is also handled directly if it reaches the button). It then stays closed until the pointer
+leaves that button. Hover is read with `AllowWhenBlockedByPopup`, because a focused popup hides other windows from the
+default hover and would stop one menu switching to another; a modal and an active drag still block it. `TitleMenuState`
+makes the decision and `m_titleMenuOpenLastFrame` tells it what was open. The read-only badge is a status
 chip (`theme::scriptAmber` text on a translucent fill).
 
 - On macOS the window system's traffic lights stay, so the bar draws no buttons and starts its brand after them.

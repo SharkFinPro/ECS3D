@@ -199,10 +199,16 @@ void closeMenuPopups()
   }
 }
 
-// Lays an invisible button over each menu and returns the one the pointer is on, or -1.
-int hoveredMenu(const TitleBarFrame& frame, const std::vector<TitleBarBox>& boxes)
+struct MenuPointer
 {
   int hovered = -1;
+  int clicked = -1;
+};
+
+// Lays an invisible button over each menu and returns the one the pointer is on and the one pressed this frame.
+MenuPointer pointerOnMenus(const TitleBarFrame& frame, const std::vector<TitleBarBox>& boxes)
+{
+  MenuPointer pointer;
   for (std::size_t i = 0; i < boxes.size(); ++i)
   {
     ImGui::SetCursorScreenPos({ frame.origin.x + boxes[i].x, frame.origin.y + boxes[i].y });
@@ -212,11 +218,17 @@ int hoveredMenu(const TitleBarFrame& frame, const std::vector<TitleBarBox>& boxe
     // stop one menu from switching to another. A modal and an active drag still block it.
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByPopup))
     {
-      hovered = static_cast<int>(i);
+      pointer.hovered = static_cast<int>(i);
+
+      // On press, like a native menu bar, not on release.
+      if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+      {
+        pointer.clicked = pointer.hovered;
+      }
     }
   }
 
-  return hovered;
+  return pointer;
 }
 
 void drawMenuButton(const TitleBarFrame& frame, const TitleBarBox& box, const char* label, const bool lit)
@@ -433,9 +445,9 @@ std::vector<TitleBarBox> EditorApp::displayTitleBarMenus(const TitleBarFrame& fr
   const std::vector<TitleBarBox> boxes = layoutTitleBarMenus(labelWidths, titleBarMenusLeft(brandRight, frame.scale),
                                                              frame.scale, frame.geometry.height);
 
-  const int hovered = hoveredMenu(frame, boxes);
+  const MenuPointer pointer = pointerOnMenus(frame, boxes);
   const int openNow = openMenuIndex();
-  const int update = m_titleMenuHover.update(m_titleMenuOpenLastFrame, openNow, hovered);
+  const int update = m_titleMenuState.update(m_titleMenuOpenLastFrame, openNow, pointer.hovered, pointer.clicked);
   const int next = frame.dismissMenus ? -1 : update;
 
   // OpenPopup at the bar's level replaces whatever dropdown is open, so only one shows at a time.
@@ -447,7 +459,7 @@ std::vector<TitleBarBox> EditorApp::displayTitleBarMenus(const TitleBarFrame& fr
   for (std::size_t i = 0; i < boxes.size(); ++i)
   {
     const int index = static_cast<int>(i);
-    drawMenuButton(frame, boxes[i], menuLabels[i], index == next || (next < 0 && index == hovered));
+    drawMenuButton(frame, boxes[i], menuLabels[i], index == next || (next < 0 && index == pointer.hovered));
     displayTitleBarMenuPopup(frame, boxes[i], index, next);
   }
 

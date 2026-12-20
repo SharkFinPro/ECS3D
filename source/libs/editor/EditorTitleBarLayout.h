@@ -187,20 +187,24 @@ struct EditorTitleBarGeometry
   return boxes;
 }
 
-// Decides which title bar menu is open. Menus open on hover with no click needed and stay open when the pointer leaves
-// them: only ImGui closes one (a click outside, an item, Escape). All ids are -1 for none, and the result is a single
-// menu, so two dropdowns are never asked for at once.
-class TitleMenuHover
+// Decides which title bar menu is open, as a classic menu bar does: with none open, hovering only highlights and a click
+// opens; with one open, hovering another button switches to it. An open menu stays open when the pointer leaves it, and
+// only ImGui closes it (a click outside, an item, Escape). All ids are -1 for none, and the result is a single menu, so
+// two dropdowns are never asked for at once.
+class TitleMenuState
 {
 public:
   // openNow is after ImGui's own closing this frame. Returns the menu to have open after this frame.
-  [[nodiscard]] int update(const int openLastFrame, const int openNow, const int hovered)
+  [[nodiscard]] int update(const int openLastFrame, const int openNow, const int hovered, const int clicked)
   {
-    // ImGui closed the menu under the pointer (a press on its button closes it at the end of that frame, or Escape):
-    // keep it closed until the pointer leaves, so it does not spring back open.
-    if (openLastFrame >= 0 && openNow < 0 && hovered == openLastFrame)
+    // A press on the open menu's own button closes it. ImGui usually does that at the end of the press frame, which
+    // the next frame sees as the menu vanishing under the pointer; either way it stays closed until the pointer
+    // leaves, so it does not spring back open.
+    const bool closedUnderPointer = openLastFrame >= 0 && openNow < 0 && hovered == openLastFrame;
+    const bool clickedOpenMenu = openNow >= 0 && clicked == openNow;
+    if (closedUnderPointer || clickedOpenMenu)
     {
-      m_suppressed = hovered;
+      m_suppressed = closedUnderPointer ? hovered : clicked;
 
       return -1;
     }
@@ -210,7 +214,12 @@ public:
       m_suppressed = -1;
     }
 
-    if (hovered >= 0 && hovered != m_suppressed)
+    if (clicked >= 0 && clicked != m_suppressed)
+    {
+      return clicked;
+    }
+
+    if (openNow >= 0 && hovered >= 0 && hovered != m_suppressed)
     {
       return hovered;
     }

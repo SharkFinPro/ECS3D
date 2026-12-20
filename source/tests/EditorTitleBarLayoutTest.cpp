@@ -194,76 +194,82 @@ TEST(EditorTitleBarLayoutTest, NoLabelsGiveNoBoxes)
   EXPECT_TRUE(layoutTitleBarMenus({}, 100.0f, 1.0f, 42.0f).empty());
 }
 
-TEST(EditorTitleBarLayoutTest, HoverOpensAMenuAndNoHoverLeavesNoneOpen)
+TEST(EditorTitleBarLayoutTest, HoveringWithNothingOpenDoesNotOpenAMenu)
 {
-  TitleMenuHover hover;
+  TitleMenuState state;
 
-  EXPECT_EQ(hover.update(-1, -1, 2), 2);
-  EXPECT_EQ(hover.update(-1, -1, -1), -1);
+  EXPECT_EQ(state.update(-1, -1, 2, -1), -1);
+  EXPECT_EQ(state.update(-1, -1, -1, -1), -1);
+}
+
+TEST(EditorTitleBarLayoutTest, ClickingAButtonOpensItsMenu)
+{
+  TitleMenuState state;
+
+  EXPECT_EQ(state.update(-1, -1, 2, 2), 2);
+}
+
+TEST(EditorTitleBarLayoutTest, HoveringAnotherButtonWhileOpenSwitchesToExactlyThatMenu)
+{
+  TitleMenuState state;
+
+  EXPECT_EQ(state.update(0, 0, 2, -1), 2);
+  EXPECT_EQ(state.update(2, 2, -1, -1), 2);
+  EXPECT_EQ(state.update(2, 2, 0, -1), 0);
 }
 
 TEST(EditorTitleBarLayoutTest, AnOpenMenuStaysOpenWhileTheButtonIsNotHovered)
 {
-  TitleMenuHover hover;
+  TitleMenuState state;
 
   for (int frame = 0; frame < 1000; ++frame)
   {
-    EXPECT_EQ(hover.update(1, 1, -1), 1);
+    EXPECT_EQ(state.update(1, 1, -1, -1), 1);
   }
 }
 
-TEST(EditorTitleBarLayoutTest, HoveringAnotherButtonSwitchesToExactlyThatMenu)
+TEST(EditorTitleBarLayoutTest, ClickingTheOpenMenusButtonClosesItWhenTheClickReachesTheButton)
 {
-  TitleMenuHover hover;
+  TitleMenuState state;
 
-  EXPECT_EQ(hover.update(0, 0, 2), 2);
-  EXPECT_EQ(hover.update(2, 2, -1), 2);
-  EXPECT_EQ(hover.update(2, 2, 0), 0);
-}
-
-TEST(EditorTitleBarLayoutTest, ClosingTheHoveredMenuKeepsItClosedUntilThePointerLeaves)
-{
-  TitleMenuHover hover;
-
-  EXPECT_EQ(hover.update(1, -1, 1), -1);
-  EXPECT_EQ(hover.update(-1, -1, 1), -1);
-
-  EXPECT_EQ(hover.update(-1, -1, -1), -1);
-  EXPECT_EQ(hover.update(-1, -1, 1), 1);
-}
-
-TEST(EditorTitleBarLayoutTest, HoveringADifferentMenuWhileSuppressedOpensThatOne)
-{
-  TitleMenuHover hover;
-
-  EXPECT_EQ(hover.update(1, -1, 1), -1);
-  EXPECT_EQ(hover.update(-1, -1, 2), 2);
-  EXPECT_EQ(hover.update(2, 2, 1), 1);
-}
-
-TEST(EditorTitleBarLayoutTest, ClosingWithoutHoveringTheButtonDoesNotSuppress)
-{
-  TitleMenuHover hover;
-
-  EXPECT_EQ(hover.update(1, -1, -1), -1);
-  EXPECT_EQ(hover.update(-1, -1, 1), 1);
+  EXPECT_EQ(state.update(1, 1, 1, 1), -1);
+  EXPECT_EQ(state.update(-1, -1, 1, -1), -1);
 }
 
 TEST(EditorTitleBarLayoutTest, ClickingTheOpenMenusButtonClosesItAtTheEndOfThePressFrame)
 {
-  TitleMenuHover hover;
+  TitleMenuState state;
 
-  EXPECT_EQ(hover.update(1, 1, 1), 1);
-  EXPECT_EQ(hover.update(1, -1, 1), -1);
-  EXPECT_EQ(hover.update(-1, -1, 1), -1);
+  EXPECT_EQ(state.update(1, 1, 1, -1), 1);
+  EXPECT_EQ(state.update(1, -1, 1, -1), -1);
+  EXPECT_EQ(state.update(-1, -1, 1, -1), -1);
+}
+
+TEST(EditorTitleBarLayoutTest, AClosedMenuStaysClosedWhileHoveredAndReopensOnAClickAfterLeaving)
+{
+  TitleMenuState state;
+
+  EXPECT_EQ(state.update(1, -1, 1, -1), -1);
+  EXPECT_EQ(state.update(-1, -1, 1, 1), -1);
+
+  EXPECT_EQ(state.update(-1, -1, -1, -1), -1);
+  EXPECT_EQ(state.update(-1, -1, 1, 1), 1);
+}
+
+TEST(EditorTitleBarLayoutTest, ClickingADifferentMenuWhileSuppressedOpensThatOne)
+{
+  TitleMenuState state;
+
+  EXPECT_EQ(state.update(1, -1, 1, -1), -1);
+  EXPECT_EQ(state.update(-1, -1, 2, 2), 2);
 }
 
 TEST(EditorTitleBarLayoutTest, AMenuClosedExternallyWithNothingHoveredStaysClosed)
 {
-  TitleMenuHover hover;
+  TitleMenuState state;
 
-  EXPECT_EQ(hover.update(2, -1, -1), -1);
-  EXPECT_EQ(hover.update(-1, -1, -1), -1);
+  EXPECT_EQ(state.update(2, -1, -1, -1), -1);
+  EXPECT_EQ(state.update(-1, -1, -1, -1), -1);
 }
 
 TEST(EditorTitleBarLayoutTest, NativeChromeInteractionDismissesAnOpenMenu)
