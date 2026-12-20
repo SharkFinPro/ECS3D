@@ -34,11 +34,11 @@ internal static class ExtractedFileCheck
 
     private static string ResolveInside(string stagingDirectory, string entryPath)
     {
-        var root = System.IO.Path.GetFullPath(stagingDirectory);
+        var root = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(stagingDirectory));
         var full = System.IO.Path.GetFullPath(System.IO.Path.Combine(root, entryPath));
-        var isRoot = string.Equals(System.IO.Path.TrimEndingDirectorySeparator(full),
-            System.IO.Path.TrimEndingDirectorySeparator(root), StringComparison.Ordinal);
-        if (!isRoot && !PackageExtractor.IsInside(root, full))
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var isRoot = string.Equals(System.IO.Path.TrimEndingDirectorySeparator(full), root, comparison);
+        if (!isRoot && !full.StartsWith(root + System.IO.Path.DirectorySeparatorChar, comparison))
         {
             throw new PackageVerificationException($"{entryPath} points outside the extraction folder.");
         }

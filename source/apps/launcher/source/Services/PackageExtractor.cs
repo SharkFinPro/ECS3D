@@ -101,7 +101,7 @@ public static class PackageExtractor
         }
     }
 
-    internal static bool IsInside(string directory, string path)
+    private static bool IsInside(string directory, string path)
     {
         var prefix = Path.TrimEndingDirectorySeparator(directory) + Path.DirectorySeparatorChar;
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
