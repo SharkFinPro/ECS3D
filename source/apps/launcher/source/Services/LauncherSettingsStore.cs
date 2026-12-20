@@ -118,6 +118,8 @@ public sealed class LauncherSettingsStore
     private LauncherSettings Parse(SettingsFieldReader reader)
     {
         var defaults = Defaults();
+        var updates = reader.ReadUpdates(
+            "updates", new UpdateSettings(defaults.UpdateChannel, defaults.CheckForUpdates, defaults.SkippedUpdate, false));
         return new LauncherSettings
         {
             EngineDirectory = reader.ReadNullableString("engineDirectory", defaults.EngineDirectory),
@@ -129,6 +131,10 @@ public sealed class LauncherSettingsStore
             LastJoin = reader.ReadLastJoin("lastJoin"),
             ProjectsView = reader.ReadChoice(
                 "projectsView", defaults.ProjectsView, LauncherSettings.GridView, LauncherSettings.ListView),
+            UpdateChannel = updates.Channel,
+            KeepChannelAsRead = updates.KeepChannelAsRead,
+            CheckForUpdates = updates.CheckAutomatically,
+            SkippedUpdate = updates.SkippedTag,
         };
     }
 
@@ -145,6 +151,31 @@ public sealed class LauncherSettingsStore
         _root["hostPort"] = settings.HostPort;
         _root["projectsView"] = settings.ProjectsView;
         ApplyLastJoin(settings.LastJoin);
+        ApplyUpdates(settings);
+    }
+
+    private void ApplyUpdates(LauncherSettings settings)
+    {
+        if (_root["updates"] is not JsonObject updates)
+        {
+            updates = new JsonObject();
+            _root["updates"] = updates;
+        }
+
+        if (!settings.KeepChannelAsRead)
+        {
+            updates["channel"] = UpdateChannels.Key(settings.UpdateChannel);
+        }
+
+        updates["checkAutomatically"] = settings.CheckForUpdates;
+        if (settings.SkippedUpdate is null)
+        {
+            updates.Remove("skippedTag");
+        }
+        else
+        {
+            updates["skippedTag"] = settings.SkippedUpdate;
+        }
     }
 
     // Edits the existing object in place so fields this version does not know survive.
