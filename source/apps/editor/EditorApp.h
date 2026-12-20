@@ -698,7 +698,7 @@ private:
 
   // The parts of displayTitleBar, called inside the side bar window.
   [[nodiscard]] std::vector<TitleBarBox> drawTitleBar(const vke::Window& window, const EditorTitleBarGeometry& geometry,
-                                                      float scale, float width);
+                                                      float scale, float width, bool dismissMenus);
   [[nodiscard]] float drawTitleBarBrand(const TitleBarFrame& frame) const;
   [[nodiscard]] std::vector<TitleBarBox> displayTitleBarMenus(const TitleBarFrame& frame, float brandRight);
   void displayTitleBarMenuPopup(const TitleBarFrame& frame, const TitleBarBox& button, int index, int next);
