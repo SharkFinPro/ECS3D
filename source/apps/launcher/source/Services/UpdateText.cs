@@ -6,7 +6,7 @@ namespace ECS3DLauncher.Services;
 // The plain-English wording of the update flow.
 public static class UpdateText
 {
-    public const string RestartNeeded = "Close and reopen the launcher to finish updating.";
+    public static string RestartNeeded => "Close and reopen the launcher to finish updating.";
 
     private const double BytesPerMegabyte = 1024.0 * 1024.0;
 

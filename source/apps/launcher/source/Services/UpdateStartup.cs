@@ -13,8 +13,8 @@ public sealed record UpdateRecovery(bool Recovered, string? Failure)
 // What the launcher does about updates before its window exists, and how it reports one that just finished.
 public static class UpdateStartup
 {
-    public const string UpdatedFrom = "--updated-from";
-    public const string RolledBackFrom = "--rolled-back-from";
+    public static string UpdatedFrom => "--updated-from";
+    public static string RolledBackFrom => "--rolled-back-from";
 
     // Undoes an interrupted update and tidies leftovers, but only in a folder that holds an installed package. An
     // interrupted swap has moved build.json out of the folder, so its journal counts as that evidence too.
