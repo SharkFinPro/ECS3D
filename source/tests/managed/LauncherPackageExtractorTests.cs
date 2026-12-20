@@ -48,6 +48,12 @@ public class LauncherPackageExtractorTests : IDisposable
     using var zip = new ZipArchive(stream, ZipArchiveMode.Create);
     foreach (var name in entries)
     {
+      if (name.EndsWith('/'))
+      {
+        zip.CreateEntry(name);
+        continue;
+      }
+
       using var writer = new StreamWriter(zip.CreateEntry(name).Open());
       writer.Write("content of " + name);
     }
@@ -63,7 +69,9 @@ public class LauncherPackageExtractorTests : IDisposable
     using var tar = new TarWriter(gzip, TarEntryFormat.Pax, leaveOpen: false);
     foreach (var name in entries)
     {
-      tar.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, name) { DataStream = Content(name) });
+      tar.WriteEntry(name.EndsWith('/')
+        ? new PaxTarEntry(TarEntryType.Directory, name)
+        : new PaxTarEntry(TarEntryType.RegularFile, name) { DataStream = Content(name) });
     }
 
     extra?.Invoke(tar);
@@ -250,7 +258,7 @@ public class LauncherPackageExtractorTests : IDisposable
         {
           cts.Cancel();
         }
-      }));
+      }, null, null));
 
     Assert.Equal(3, seen);
     Assert.Empty(Directory.GetFileSystemEntries(_work));
@@ -263,7 +271,7 @@ public class LauncherPackageExtractorTests : IDisposable
     var archive = MakeTar(ManyFiles());
 
     Assert.ThrowsAny<OperationCanceledException>(() => PackageExtractor.ExtractToStaging(archive, Staging, cts.Token,
-      inner => new CancelingStream(inner, cts, 2000), null));
+      inner => new CancelingStream(inner, cts, 2000), null, null, null));
 
     Assert.Empty(Directory.GetFileSystemEntries(_work));
   }
@@ -273,7 +281,7 @@ public class LauncherPackageExtractorTests : IDisposable
   {
     using var cts = new CancellationTokenSource();
     var root = PackageExtractor.ExtractToStaging(MakeTar(ManyFiles()), Staging, cts.Token,
-      inner => new CancelingStream(inner, cts, long.MaxValue), null);
+      inner => new CancelingStream(inner, cts, long.MaxValue), null, null, null);
 
     Assert.True(File.Exists(Path.Combine(root, "f39")));
   }
@@ -362,6 +370,257 @@ public class LauncherPackageExtractorTests : IDisposable
     var ex = Assert.Throws<PackageVerificationException>(() => Extract(MakeZip(ValidFiles)));
 
     Assert.Contains("could not be cleared", ex.Message);
+  }
+
+  private const string Victim = Top + "/ECS3DEditor";
+
+  private string Archive(bool zip) => zip ? MakeZip(ValidFiles) : MakeTar(ValidFiles);
+
+  private string ExtractWith(string archive, Action<string>? afterExtract, Action<string>? probe,
+    CancellationToken token = default)
+    => PackageExtractor.ExtractToStaging(archive, Staging, token, null, null, afterExtract, probe);
+
+  private PackageVerificationException AssertCheckFails(bool zip, Action<string>? afterExtract, Action<string>? probe)
+  {
+    var ex = Assert.Throws<PackageVerificationException>(() => ExtractWith(Archive(zip), afterExtract, probe));
+    Assert.Empty(Directory.GetFileSystemEntries(_work));
+    return ex;
+  }
+
+  [Theory]
+  [InlineData(true)]
+  [InlineData(false)]
+  public void FileDeletedAfterExtractionFailsNamingThePath(bool zip)
+  {
+    var ex = AssertCheckFails(zip, staging => File.Delete(Path.Combine(staging, Top, "ECS3DEditor")), null);
+
+    Assert.Contains(Victim, ex.Message);
+    Assert.Contains("disappeared after extraction", ex.Message);
+    Assert.Contains("false positive", ex.Message);
+    Assert.True(File.Exists(Path.Combine(ExtractWith(Archive(zip), null, null), "ECS3DEditor")));
+  }
+
+  [Theory]
+  [InlineData(true)]
+  [InlineData(false)]
+  public void TruncatedFileFailsNamingThePath(bool zip)
+  {
+    var ex = AssertCheckFails(zip,
+      staging => File.WriteAllText(Path.Combine(staging, Top, "ECS3DEditor"), "x"), null);
+
+    Assert.Contains(Victim, ex.Message);
+    Assert.Contains("expected", ex.Message);
+  }
+
+  private static readonly string[] WithEmptyFolder =
+    { Top + "/", Top + "/build.json", Top + "/ECS3DEditor", Top + "/empty/" };
+
+  [Theory]
+  [InlineData(true)]
+  [InlineData(false)]
+  public void EmptyFolderRemovedAfterExtractionFails(bool zip)
+  {
+    var archive = zip ? MakeZip(WithEmptyFolder) : MakeTar(WithEmptyFolder);
+    Assert.True(Directory.Exists(Path.Combine(ExtractWith(archive, null, null), "empty")));
+
+    var ex = Assert.Throws<PackageVerificationException>(
+      () => ExtractWith(archive, staging => Directory.Delete(Path.Combine(staging, Top, "empty")), null));
+
+    Assert.Equal(Top + "/empty could not be read after extraction: the folder is missing", ex.Message);
+  }
+
+  [Fact]
+  public void DotSlashPrefixedTarNamesPass()
+  {
+    var names = new[] { "./", "./" + Top + "/", "./" + Top + "/build.json", "./" + Top + "/lib/", "./" + Top + "/lib/a" };
+    var probed = new List<string>();
+
+    var root = ExtractWith(MakeTar(names), null, probed.Add);
+
+    Assert.True(File.Exists(Path.Combine(root, "lib", "a")));
+    Assert.Equal(2, probed.Count);
+  }
+
+  [Fact]
+  public void ZipWithTrailingSlashFolderEntryPasses()
+  {
+    var root = ExtractWith(MakeZip(WithEmptyFolder), null, null);
+
+    Assert.True(Directory.Exists(Path.Combine(root, "empty")));
+  }
+
+  [Fact]
+  public void EntryOutsideStagingIsRejectedByTheCheck()
+  {
+    var staging = Path.Combine(_work, "s");
+    Directory.CreateDirectory(staging);
+    File.WriteAllText(Path.Combine(_work, "x"), "x");
+    var ok = new ExtractedEntry("inside", ExtractedEntryKind.File, 1, true);
+    File.WriteAllText(Path.Combine(staging, "inside"), "x");
+
+    ExtractedFileCheck.Verify(new[] { ok }, staging, null, CancellationToken.None);
+    var ex = Assert.Throws<PackageVerificationException>(() => ExtractedFileCheck.Verify(
+      new[] { ok, new ExtractedEntry("../x", ExtractedEntryKind.File, 1, true) }, staging, null,
+      CancellationToken.None));
+
+    Assert.Contains("../x", ex.Message);
+  }
+
+  [Fact]
+  public void TarFileWithoutOwnerReadIsNotOpenedButStillChecked()
+  {
+    if (OperatingSystem.IsWindows())
+    {
+      return; // Unix modes only exist on Unix file systems.
+    }
+
+    PaxTarEntry Entry(string name, int mode) => new(TarEntryType.RegularFile, Top + "/" + name)
+    {
+      DataStream = Content(name),
+      Mode = (UnixFileMode)mode,
+    };
+
+    var archive = MakeTar(ValidFiles, tar =>
+    {
+      tar.WriteEntry(Entry("sealed", 0));
+      tar.WriteEntry(Entry("open", Convert.ToInt32("644", 8)));
+    });
+    var probed = new List<string>();
+
+    ExtractWith(archive, null, probed.Add);
+
+    Assert.Contains(probed, p => p.EndsWith("open", StringComparison.Ordinal));
+    Assert.DoesNotContain(probed, p => p.EndsWith("sealed", StringComparison.Ordinal));
+
+    var ex = Assert.Throws<PackageVerificationException>(() => ExtractWith(archive,
+      staging => File.Delete(Path.Combine(staging, Top, "sealed")), null));
+    Assert.Contains(Top + "/sealed", ex.Message);
+  }
+
+  [Theory]
+  [InlineData(0x800700E1)]
+  [InlineData(0x800700E2)]
+  public void WindowsSecurityBlockGetsTheSecurityMessage(uint hresult)
+  {
+    var probed = new List<string>();
+    void Probe(string path)
+    {
+      probed.Add(path);
+      if (path.EndsWith("ECS3DEditor", StringComparison.Ordinal))
+      {
+        throw new IOException("Operation did not complete successfully because the file contains a virus.",
+          unchecked((int)hresult));
+      }
+    }
+
+    var ex = AssertCheckFails(true, null, Probe);
+
+    Assert.StartsWith("Windows security blocked " + Victim + ". The update was not installed.", ex.Message);
+    Assert.Contains("false positive", ex.Message);
+    Assert.NotNull(ex.InnerException);
+
+    probed.Clear();
+    ExtractWith(Archive(true), null, p => probed.Add(p));
+    Assert.Equal(ValidFiles.Length, probed.Count);
+  }
+
+  [Fact]
+  public void OtherReadFailuresGetTheGenericMessage()
+  {
+    var ex = AssertCheckFails(false, null, path =>
+    {
+      if (path.EndsWith("ECS3DEditor", StringComparison.Ordinal))
+      {
+        throw new IOException("disk on fire");
+      }
+    });
+
+    Assert.Equal(Victim + " could not be read after extraction: disk on fire", ex.Message);
+  }
+
+  [Fact]
+  public void AccessDeniedIsReportedAsUnreadable()
+  {
+    var ex = AssertCheckFails(true, null, _ => throw new UnauthorizedAccessException("denied"));
+
+    Assert.Contains("could not be read after extraction: denied", ex.Message);
+  }
+
+  [Fact]
+  public void FileHeldOpenExclusivelyIsReportedAsUnreadable()
+  {
+    if (!OperatingSystem.IsWindows())
+    {
+      return; // Only Windows refuses a read of a file another handle holds without sharing.
+    }
+
+    FileStream? held = null;
+    try
+    {
+      var ex = Assert.Throws<PackageVerificationException>(() => ExtractWith(Archive(true),
+        staging => held = new FileStream(Path.Combine(staging, Top, "ECS3DEditor"),
+          FileMode.Open, FileAccess.ReadWrite, FileShare.None), null));
+
+      Assert.StartsWith(Victim + " could not be read after extraction", ex.Message);
+      Assert.Contains("The staging folder could not be removed: " + Staging, ex.Message);
+    }
+    finally
+    {
+      held?.Dispose();
+    }
+  }
+
+  [Fact]
+  public void CancellationIsHonoredDuringTheFileCheck()
+  {
+    using var cts = new CancellationTokenSource();
+    var probed = 0;
+
+    Assert.ThrowsAny<OperationCanceledException>(() => ExtractWith(MakeZip(ManyFiles()), null, _ =>
+    {
+      if (++probed == 2)
+      {
+        cts.Cancel();
+      }
+    }, cts.Token));
+
+    Assert.Equal(2, probed);
+    Assert.Empty(Directory.GetFileSystemEntries(_work));
+  }
+
+  [Fact]
+  public void SymlinksAreCheckedAsLinksAndNotFollowed()
+  {
+    if (OperatingSystem.IsWindows())
+    {
+      return; // Creating symlinks needs a privilege on Windows.
+    }
+
+    string Make() => MakeTar(ValidFiles, tar =>
+      tar.WriteEntry(new PaxTarEntry(TarEntryType.SymbolicLink, Top + "/dangling") { LinkName = "nowhere" }));
+
+    var probed = new List<string>();
+    var root = ExtractWith(Make(), null, probed.Add);
+    Assert.Equal("nowhere", new FileInfo(Path.Combine(root, "dangling")).LinkTarget);
+    Assert.DoesNotContain(probed, p => p.EndsWith("dangling", StringComparison.Ordinal));
+    Assert.Equal(ValidFiles.Length, probed.Count);
+  }
+
+  [Fact]
+  public void RemovedSymlinkFailsTheCheck()
+  {
+    if (OperatingSystem.IsWindows())
+    {
+      return; // Creating symlinks needs a privilege on Windows.
+    }
+
+    var archive = MakeTar(ValidFiles, tar =>
+      tar.WriteEntry(new PaxTarEntry(TarEntryType.SymbolicLink, Top + "/link") { LinkName = "build.json" }));
+
+    var ex = Assert.Throws<PackageVerificationException>(() =>
+      ExtractWith(archive, staging => File.Delete(Path.Combine(staging, Top, "link")), null));
+
+    Assert.Contains(Top + "/link", ex.Message);
   }
 
   [Fact]

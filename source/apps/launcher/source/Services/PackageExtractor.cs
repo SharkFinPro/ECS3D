@@ -12,11 +12,13 @@ public static class PackageExtractor
 
     public static string ExtractToStaging(string archivePath, string stagingDirectory,
         CancellationToken cancellationToken)
-        => ExtractToStaging(archivePath, stagingDirectory, cancellationToken, null, null);
+        => ExtractToStaging(archivePath, stagingDirectory, cancellationToken, null, null, null, null);
 
-    // wrapTarSource and onZipEntry are seams that let tests act in the middle of an extraction.
+    // The seams let tests act in the middle of an extraction: wrapTarSource and onZipEntry while reading,
+    // afterExtract (given the staging folder) before the file check, and probe in place of opening each file.
     internal static string ExtractToStaging(string archivePath, string stagingDirectory,
-        CancellationToken cancellationToken, Func<Stream, Stream>? wrapTarSource, Action? onZipEntry)
+        CancellationToken cancellationToken, Func<Stream, Stream>? wrapTarSource, Action? onZipEntry,
+        Action<string>? afterExtract, Action<string>? probe)
     {
         var name = Path.GetFileName(archivePath);
         var isZip = archivePath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
@@ -49,7 +51,23 @@ public static class PackageExtractor
                 ExtractTar(archivePath, stagingDirectory, cancellationToken, wrapTarSource);
             }
 
-            return FindPackageRoot(stagingDirectory, name);
+            var root = FindPackageRoot(stagingDirectory, name);
+            afterExtract?.Invoke(stagingDirectory);
+            var listed = isZip
+                ? ArchiveEntryLister.ListZip(archivePath, cancellationToken)
+                : ArchiveEntryLister.ListTar(archivePath, cancellationToken);
+            ExtractedFileCheck.Verify(listed, stagingDirectory, probe, cancellationToken);
+            return root;
+        }
+        catch (PackageVerificationException ex)
+        {
+            if (DeleteQuietly(stagingDirectory))
+            {
+                throw;
+            }
+
+            throw new PackageVerificationException(
+                $"{ex.Message} The staging folder could not be removed: {stagingDirectory}", ex);
         }
         catch (Exception ex) when (IsArchiveFault(ex))
         {
@@ -144,16 +162,17 @@ public static class PackageExtractor
         return root.FullName;
     }
 
-    private static void DeleteQuietly(string directory)
+    private static bool DeleteQuietly(string directory)
     {
         try
         {
             Directory.Delete(directory, recursive: true);
+            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // Best effort: the original failure is the one worth reporting.
-            return;
+            return false;
         }
     }
 }
