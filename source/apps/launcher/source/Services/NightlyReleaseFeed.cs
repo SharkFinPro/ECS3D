@@ -9,7 +9,7 @@ namespace ECS3DLauncher.Services;
 
 public sealed class NightlyReleaseFeed : IUpdateFeed
 {
-    public const string DefaultRepository = "SharkFinPro/ECS3D";
+    public static string DefaultRepository => "SharkFinPro/ECS3D";
 
     private const string ManifestAsset = "manifest.json";
 
@@ -33,24 +33,14 @@ public sealed class NightlyReleaseFeed : IUpdateFeed
     {
         var listUri = new Uri($"https://api.github.com/repos/{_repository}/releases?per_page=30");
         var releases = ParseList(await _http.GetStringAsync(listUri, cancellationToken).ConfigureAwait(false));
-
-        NightlyBuildId? best = null;
-        JsonObject? bestRelease = null;
-        foreach (var node in releases)
-        {
-            if (node is JsonObject release && IsPublishedNightly(release, out var id) && (best is null || id > best))
-            {
-                best = id;
-                bestRelease = release;
-            }
-        }
-
-        if (best is not { } latest || bestRelease is null)
+        if (Newest(releases) is not { } newest)
         {
             return null;
         }
 
-        var manifestUri = FindManifestUri(bestRelease, latest.Tag);
+        var (latest, release) = newest;
+
+        var manifestUri = FindManifestUri(release, latest.Tag);
         var text = await _http.GetStringAsync(manifestUri, cancellationToken).ConfigureAwait(false);
         var manifest = ReleaseManifestParser.Parse(text);
         if (manifest.Tag != latest.Tag || manifest.Channel != UpdateChannels.Key(Channel))
@@ -62,6 +52,20 @@ public sealed class NightlyReleaseFeed : IUpdateFeed
         CheckPackageUrls(manifest);
 
         return new FeedRelease(manifest.Tag, manifest.Version, manifest);
+    }
+
+    private static (NightlyBuildId Id, JsonObject Release)? Newest(JsonArray releases)
+    {
+        (NightlyBuildId Id, JsonObject Release)? best = null;
+        foreach (var node in releases)
+        {
+            if (node is JsonObject release && IsPublishedNightly(release, out var id) && (best is null || id > best.Value.Id))
+            {
+                best = (id, release);
+            }
+        }
+
+        return best;
     }
 
     public bool IsNewer(string candidateTag, string installedTag)
