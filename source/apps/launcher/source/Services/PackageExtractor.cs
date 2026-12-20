@@ -12,11 +12,7 @@ public static class PackageExtractor
 
     public static string ExtractToStaging(string archivePath, string stagingDirectory,
         CancellationToken cancellationToken)
-        => ExtractToStaging(archivePath, stagingDirectory, cancellationToken, null, null);
-
-    internal static string ExtractToStaging(string archivePath, string stagingDirectory,
-        CancellationToken cancellationToken, Func<Stream, Stream>? wrapTarSource, Action? onZipEntry)
-        => ExtractToStaging(archivePath, stagingDirectory, cancellationToken, wrapTarSource, onZipEntry, null, null);
+        => ExtractToStaging(archivePath, stagingDirectory, cancellationToken, null, null, null, null);
 
     // The seams let tests act in the middle of an extraction: wrapTarSource and onZipEntry while reading,
     // afterExtract (given the staging folder) before the file check, and probe in place of opening each file.
@@ -63,6 +59,16 @@ public static class PackageExtractor
             ExtractedFileCheck.Verify(listed, stagingDirectory, probe, cancellationToken);
             return root;
         }
+        catch (PackageVerificationException ex)
+        {
+            if (DeleteQuietly(stagingDirectory))
+            {
+                throw;
+            }
+
+            throw new PackageVerificationException(
+                $"{ex.Message} The staging folder could not be removed: {stagingDirectory}", ex);
+        }
         catch (Exception ex) when (IsArchiveFault(ex))
         {
             DeleteQuietly(stagingDirectory);
@@ -95,7 +101,7 @@ public static class PackageExtractor
         }
     }
 
-    private static bool IsInside(string directory, string path)
+    internal static bool IsInside(string directory, string path)
     {
         var prefix = Path.TrimEndingDirectorySeparator(directory) + Path.DirectorySeparatorChar;
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
@@ -156,16 +162,17 @@ public static class PackageExtractor
         return root.FullName;
     }
 
-    private static void DeleteQuietly(string directory)
+    private static bool DeleteQuietly(string directory)
     {
         try
         {
             Directory.Delete(directory, recursive: true);
+            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // Best effort: the original failure is the one worth reporting.
-            return;
+            return false;
         }
     }
 }

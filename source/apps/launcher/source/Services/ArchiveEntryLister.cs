@@ -18,7 +18,7 @@ internal static class ArchiveEntryLister
             cancellationToken.ThrowIfCancellationRequested();
             var isDirectory = entry.FullName.EndsWith('/') || entry.FullName.EndsWith('\\');
             list.Add(new ExtractedEntry(Normalize(entry.FullName),
-                isDirectory ? ExtractedEntryKind.Directory : ExtractedEntryKind.File, entry.Length));
+                isDirectory ? ExtractedEntryKind.Directory : ExtractedEntryKind.File, entry.Length, true));
         }
 
         return list;
@@ -35,12 +35,16 @@ internal static class ArchiveEntryLister
             cancellationToken.ThrowIfCancellationRequested();
             if (KindOf(entry.EntryType) is { } kind)
             {
-                list.Add(new ExtractedEntry(Normalize(entry.Name), kind, entry.Length));
+                list.Add(new ExtractedEntry(Normalize(entry.Name), kind, entry.Length, IsOwnerReadable(entry)));
             }
         }
 
         return list;
     }
+
+    // A mode without the owner-read bit extracts to a file this process cannot open on Unix by design.
+    private static bool IsOwnerReadable(TarEntry entry)
+        => OperatingSystem.IsWindows() || entry.Mode.HasFlag(UnixFileMode.UserRead);
 
     private static ExtractedEntryKind? KindOf(TarEntryType type) => type switch
     {

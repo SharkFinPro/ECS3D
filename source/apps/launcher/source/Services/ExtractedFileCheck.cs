@@ -12,7 +12,7 @@ internal enum ExtractedEntryKind
     Link,
 }
 
-internal sealed record ExtractedEntry(string Path, ExtractedEntryKind Kind, long Length);
+internal sealed record ExtractedEntry(string Path, ExtractedEntryKind Kind, long Length, bool Readable);
 
 // Windows Defender can block or delete a file right after it is written, so the swap must not start until every
 // extracted file still exists, has the archive's length and can be opened.
@@ -28,8 +28,22 @@ internal static class ExtractedFileCheck
         foreach (var entry in entries)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            CheckEntry(entry, System.IO.Path.Combine(stagingDirectory, entry.Path), canRead);
+            CheckEntry(entry, ResolveInside(stagingDirectory, entry.Path), canRead);
         }
+    }
+
+    private static string ResolveInside(string stagingDirectory, string entryPath)
+    {
+        var root = System.IO.Path.GetFullPath(stagingDirectory);
+        var full = System.IO.Path.GetFullPath(System.IO.Path.Combine(root, entryPath));
+        var isRoot = string.Equals(System.IO.Path.TrimEndingDirectorySeparator(full),
+            System.IO.Path.TrimEndingDirectorySeparator(root), StringComparison.Ordinal);
+        if (!isRoot && !PackageExtractor.IsInside(root, full))
+        {
+            throw new PackageVerificationException($"{entryPath} points outside the extraction folder.");
+        }
+
+        return full;
     }
 
     private static void CheckEntry(ExtractedEntry entry, string fullPath, Action<string> canRead)
@@ -62,12 +76,19 @@ internal static class ExtractedFileCheck
         var file = new FileInfo(fullPath);
         if (!file.Exists)
         {
-            throw Unreadable(entry.Path, "the file is missing");
+            throw new PackageVerificationException($"{entry.Path} disappeared after extraction; security software "
+                + "may have removed it. The update was not installed. The file may be a false positive; "
+                + "consider reporting this release.");
         }
 
         if (file.Length != entry.Length)
         {
             throw Unreadable(entry.Path, $"expected {entry.Length} bytes but found {file.Length}");
+        }
+
+        if (!entry.Readable)
+        {
+            return;
         }
 
         try

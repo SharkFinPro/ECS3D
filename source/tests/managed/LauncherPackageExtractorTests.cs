@@ -48,6 +48,12 @@ public class LauncherPackageExtractorTests : IDisposable
     using var zip = new ZipArchive(stream, ZipArchiveMode.Create);
     foreach (var name in entries)
     {
+      if (name.EndsWith('/'))
+      {
+        zip.CreateEntry(name);
+        continue;
+      }
+
       using var writer = new StreamWriter(zip.CreateEntry(name).Open());
       writer.Write("content of " + name);
     }
@@ -63,7 +69,9 @@ public class LauncherPackageExtractorTests : IDisposable
     using var tar = new TarWriter(gzip, TarEntryFormat.Pax, leaveOpen: false);
     foreach (var name in entries)
     {
-      tar.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, name) { DataStream = Content(name) });
+      tar.WriteEntry(name.EndsWith('/')
+        ? new PaxTarEntry(TarEntryType.Directory, name)
+        : new PaxTarEntry(TarEntryType.RegularFile, name) { DataStream = Content(name) });
     }
 
     extra?.Invoke(tar);
@@ -250,7 +258,7 @@ public class LauncherPackageExtractorTests : IDisposable
         {
           cts.Cancel();
         }
-      }));
+      }, null, null));
 
     Assert.Equal(3, seen);
     Assert.Empty(Directory.GetFileSystemEntries(_work));
@@ -263,7 +271,7 @@ public class LauncherPackageExtractorTests : IDisposable
     var archive = MakeTar(ManyFiles());
 
     Assert.ThrowsAny<OperationCanceledException>(() => PackageExtractor.ExtractToStaging(archive, Staging, cts.Token,
-      inner => new CancelingStream(inner, cts, 2000), null));
+      inner => new CancelingStream(inner, cts, 2000), null, null, null));
 
     Assert.Empty(Directory.GetFileSystemEntries(_work));
   }
@@ -273,7 +281,7 @@ public class LauncherPackageExtractorTests : IDisposable
   {
     using var cts = new CancellationTokenSource();
     var root = PackageExtractor.ExtractToStaging(MakeTar(ManyFiles()), Staging, cts.Token,
-      inner => new CancelingStream(inner, cts, long.MaxValue), null);
+      inner => new CancelingStream(inner, cts, long.MaxValue), null, null, null);
 
     Assert.True(File.Exists(Path.Combine(root, "f39")));
   }
@@ -387,7 +395,8 @@ public class LauncherPackageExtractorTests : IDisposable
     var ex = AssertCheckFails(zip, staging => File.Delete(Path.Combine(staging, Top, "ECS3DEditor")), null);
 
     Assert.Contains(Victim, ex.Message);
-    Assert.Contains("missing", ex.Message);
+    Assert.Contains("disappeared after extraction", ex.Message);
+    Assert.Contains("false positive", ex.Message);
     Assert.True(File.Exists(Path.Combine(ExtractWith(Archive(zip), null, null), "ECS3DEditor")));
   }
 
@@ -403,14 +412,89 @@ public class LauncherPackageExtractorTests : IDisposable
     Assert.Contains("expected", ex.Message);
   }
 
+  private static readonly string[] WithEmptyFolder =
+    { Top + "/", Top + "/build.json", Top + "/ECS3DEditor", Top + "/empty/" };
+
   [Theory]
   [InlineData(true)]
   [InlineData(false)]
-  public void FolderRemovedAfterExtractionFails(bool zip)
+  public void EmptyFolderRemovedAfterExtractionFails(bool zip)
   {
-    var ex = AssertCheckFails(zip, staging => Directory.Delete(Path.Combine(staging, Top, "lib"), true), null);
+    var archive = zip ? MakeZip(WithEmptyFolder) : MakeTar(WithEmptyFolder);
+    Assert.True(Directory.Exists(Path.Combine(ExtractWith(archive, null, null), "empty")));
 
-    Assert.Contains(Top + "/lib", ex.Message);
+    var ex = Assert.Throws<PackageVerificationException>(
+      () => ExtractWith(archive, staging => Directory.Delete(Path.Combine(staging, Top, "empty")), null));
+
+    Assert.Equal(Top + "/empty could not be read after extraction: the folder is missing", ex.Message);
+  }
+
+  [Fact]
+  public void DotSlashPrefixedTarNamesPass()
+  {
+    var names = new[] { "./", "./" + Top + "/", "./" + Top + "/build.json", "./" + Top + "/lib/", "./" + Top + "/lib/a" };
+    var probed = new List<string>();
+
+    var root = ExtractWith(MakeTar(names), null, probed.Add);
+
+    Assert.True(File.Exists(Path.Combine(root, "lib", "a")));
+    Assert.Equal(2, probed.Count);
+  }
+
+  [Fact]
+  public void ZipWithTrailingSlashFolderEntryPasses()
+  {
+    var root = ExtractWith(MakeZip(WithEmptyFolder), null, null);
+
+    Assert.True(Directory.Exists(Path.Combine(root, "empty")));
+  }
+
+  [Fact]
+  public void EntryOutsideStagingIsRejectedByTheCheck()
+  {
+    var staging = Path.Combine(_work, "s");
+    Directory.CreateDirectory(staging);
+    File.WriteAllText(Path.Combine(_work, "x"), "x");
+    var ok = new ExtractedEntry("inside", ExtractedEntryKind.File, 1, true);
+    File.WriteAllText(Path.Combine(staging, "inside"), "x");
+
+    ExtractedFileCheck.Verify(new[] { ok }, staging, null, CancellationToken.None);
+    var ex = Assert.Throws<PackageVerificationException>(() => ExtractedFileCheck.Verify(
+      new[] { ok, new ExtractedEntry("../x", ExtractedEntryKind.File, 1, true) }, staging, null,
+      CancellationToken.None));
+
+    Assert.Contains("../x", ex.Message);
+  }
+
+  [Fact]
+  public void TarFileWithoutOwnerReadIsNotOpenedButStillChecked()
+  {
+    if (OperatingSystem.IsWindows())
+    {
+      return; // Unix modes only exist on Unix file systems.
+    }
+
+    PaxTarEntry Entry(string name, int mode) => new(TarEntryType.RegularFile, Top + "/" + name)
+    {
+      DataStream = Content(name),
+      Mode = (UnixFileMode)mode,
+    };
+
+    var archive = MakeTar(ValidFiles, tar =>
+    {
+      tar.WriteEntry(Entry("sealed", 0));
+      tar.WriteEntry(Entry("open", Convert.ToInt32("644", 8)));
+    });
+    var probed = new List<string>();
+
+    ExtractWith(archive, null, probed.Add);
+
+    Assert.Contains(probed, p => p.EndsWith("open", StringComparison.Ordinal));
+    Assert.DoesNotContain(probed, p => p.EndsWith("sealed", StringComparison.Ordinal));
+
+    var ex = Assert.Throws<PackageVerificationException>(() => ExtractWith(archive,
+      staging => File.Delete(Path.Combine(staging, Top, "sealed")), null));
+    Assert.Contains(Top + "/sealed", ex.Message);
   }
 
   [Theory]
@@ -478,6 +562,7 @@ public class LauncherPackageExtractorTests : IDisposable
           FileMode.Open, FileAccess.ReadWrite, FileShare.None), null));
 
       Assert.StartsWith(Victim + " could not be read after extraction", ex.Message);
+      Assert.Contains("The staging folder could not be removed: " + Staging, ex.Message);
     }
     finally
     {
