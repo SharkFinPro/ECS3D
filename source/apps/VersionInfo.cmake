@@ -22,7 +22,7 @@ function(ecs3d_add_version_info TARGET DESCRIPTION)
 
   list(JOIN _ecs3d_ver_parts "," ECS3D_RC_FILE_VERSION_COMMA)
   list(JOIN _ecs3d_ver_parts "." ECS3D_RC_FILE_VERSION_DOTS)
-  set(ECS3D_RC_DESCRIPTION "${DESCRIPTION}")
+  string(REPLACE "\"" "\"\"" ECS3D_RC_DESCRIPTION "${DESCRIPTION}")
   set(ECS3D_RC_FILENAME "${TARGET}.exe")
   string(TIMESTAMP ECS3D_RC_YEAR "%Y" UTC)
 

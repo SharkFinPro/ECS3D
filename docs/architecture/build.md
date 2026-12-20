@@ -144,8 +144,7 @@ Cyrillic and CJK folders.
 
 **Version resource.** `ecs3d_add_version_info()` (`source/apps/VersionInfo.cmake`) gives ECS3DServer, ECS3DClient and
 ECS3DEditor a Win32 VERSIONINFO resource from `VersionInfo.rc.in`: company, product, description and file name, with
-the version taken from the root `VERSION` file (the launcher's csproj sets the same fields). Unsigned binaries with no
-version resource are the profile that machine-learning scanners tend to flag. Inert off Windows.
+the version taken from the root `VERSION` file (the launcher's csproj sets the same fields). Inert off Windows.
 
 ## Precompiled headers
 
