@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="using:ECS3DLauncher.Tabs.Settings"
+             xmlns:shell="using:ECS3DLauncher.Shell"
              x:Class="ECS3DLauncher.Tabs.Settings.SettingsView"
              x:DataType="local:SettingsViewModel">
 
@@ -64,6 +65,36 @@
         <TextBlock Text="Last joined" FontWeight="SemiBold" Margin="0,8,0,0" />
         <TextBlock Text="{Binding LastJoinText}" FontFamily="{StaticResource MonoFontFamily}"
                    Foreground="{StaticResource T2Brush}" />
+
+        <TextBlock Classes="section" Text="UPDATES" />
+        <StackPanel DataContext="{Binding Updates}" x:DataType="shell:UpdateViewModel" Spacing="8">
+            <TextBlock Text="Channel" FontWeight="SemiBold" />
+            <ComboBox ItemsSource="{Binding Channels}" SelectedItem="{Binding SelectedChannel}" Width="220"
+                      HorizontalAlignment="Left" AutomationProperties.Name="Update channel">
+                <ComboBox.Styles>
+                    <Style Selector="ComboBoxItem" x:DataType="shell:UpdateChannelItem">
+                        <Setter Property="IsEnabled" Value="{Binding IsEnabled}" />
+                    </Style>
+                </ComboBox.Styles>
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="shell:UpdateChannelItem">
+                        <TextBlock Text="{Binding Label}" />
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+            <CheckBox IsChecked="{Binding CheckAutomatically}" Content="Check for updates automatically" />
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <Button Classes="secondary" Theme="{StaticResource BareButton}" Content="Check now"
+                        Command="{Binding CheckNowCommand}" />
+                <TextBlock Classes="hint" Text="{Binding StatusText}" VerticalAlignment="Center" MaxWidth="440" />
+            </StackPanel>
+            <TextBlock Text="Installed build" FontWeight="SemiBold" Margin="0,8,0,0" />
+            <TextBlock Text="{Binding InstalledText}" FontFamily="{StaticResource MonoFontFamily}"
+                       Foreground="{StaticResource T2Brush}" />
+            <Button Classes="secondary" Theme="{StaticResource BareButton}" Content="{Binding RollBackText}"
+                    Command="{Binding RollBackCommand}" IsVisible="{Binding HasRollBack}"
+                    HorizontalAlignment="Left" />
+        </StackPanel>
 
         <TextBlock Classes="section" Text="ABOUT" />
         <TextBlock Text="Version" FontWeight="SemiBold" />

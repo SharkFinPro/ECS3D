@@ -219,3 +219,5 @@ executables are found.
 - **Manifest:** `manifest.json` names the version, tag and commit beside each archive's url, sha256 and size, so a
   build can be checked without downloading it, and it is the contract a future updater reads. The schema, the naming
   rules and the runtime prerequisites are in [tools/release/README.md](../../tools/release/README.md).
+- **Updater:** the launcher checks this feed, downloads and swaps the whole package, and restarts into it; see
+  `source/apps/launcher/AGENTS.md`. The editor, client and server never check.

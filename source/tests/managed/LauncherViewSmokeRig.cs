@@ -44,7 +44,7 @@ internal sealed class SmokeRig
   public MainWindowViewModel Main { get; }
 
   public object[] CommandOwners =>
-    [Main, Main.Projects, Main.Library, Main.Library.Samples, Main.Library.Templates, Main.Learn, Main.Settings];
+    [Main, Main.Projects, Main.Library, Main.Library.Samples, Main.Library.Templates, Main.Learn, Main.Settings, Main.Updates];
 
   private static HostingServices NewHosting()
   {

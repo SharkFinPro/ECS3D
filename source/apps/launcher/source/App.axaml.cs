@@ -35,19 +35,55 @@ public class App : Application
         FireAndForget.Install(error => Dispatcher.UIThread.Post(() => _errors.HandleTaskException(error)));
     }
 
+    // The restart runs on the UI thread; the hosted server is already refused by the running-app check, and
+    // stopping it again is only a precaution.
+    private static void ConnectUpdates(
+        IClassicDesktopStyleApplicationLifetime desktop, MainWindow window, MainWindowViewModel viewModel,
+        UpdateRecovery recovery)
+    {
+        viewModel.Restart.Exit = () => Dispatcher.UIThread.Invoke(() =>
+        {
+            viewModel.StopHosting();
+            desktop.Shutdown();
+        });
+        var notice = UpdateStartup.Notice(desktop.Args ?? [], viewModel.Updates.Installed);
+        window.Opened += (_, _) =>
+        {
+            if (notice is not null)
+            {
+                viewModel.ShowNotice(new LaunchNotice(notice, null));
+            }
+
+            if (UpdateStartup.FailureNotice(recovery) is { } failure)
+            {
+                viewModel.ShowNotice(EarlyExitNotice.Failure(failure));
+            }
+
+            viewModel.Updates.StartAutomaticChecks();
+        };
+    }
+
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            var recovery = UpdateStartup.Recover(AppContext.BaseDirectory, MainWindowViewModel.SharedLog);
+
             // Wire the view to its view model explicitly - no ViewLocator needed
             // while there is a single window.
             var viewModel = new MainWindowViewModel();
-            desktop.MainWindow = new MainWindow
+            var window = new MainWindow
             {
                 DataContext = viewModel
             };
+            desktop.MainWindow = window;
             _errors.ShowNotice = viewModel.ShowNotice;
-            desktop.Exit += (_, _) => viewModel.StopHosting();
+            desktop.Exit += (_, _) =>
+            {
+                viewModel.Updates.Dispose();
+                viewModel.StopHosting();
+            };
+            ConnectUpdates(desktop, window, viewModel, recovery);
         }
 
         base.OnFrameworkInitializationCompleted();

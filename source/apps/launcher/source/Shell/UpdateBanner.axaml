@@ -1,0 +1,34 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:ECS3DLauncher.Shell"
+             x:Class="ECS3DLauncher.Shell.UpdateBanner"
+             x:DataType="local:UpdateViewModel">
+
+    <Border IsVisible="{Binding HasBanner}" Margin="28,0,28,12" Padding="14,10"
+            CornerRadius="8" Background="{StaticResource AccDim}"
+            BorderBrush="{StaticResource AccBrush}" BorderThickness="1">
+        <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Grid.Column="0" Spacing="6" VerticalAlignment="Center">
+                <TextBlock Text="{Binding BannerText}" TextWrapping="Wrap" LineHeight="18" />
+                <ProgressBar Maximum="1" Value="{Binding ProgressFraction}" IsVisible="{Binding IsBusy}" />
+                <TextBlock Text="{Binding ProgressText}" IsVisible="{Binding IsBusy}" FontSize="12"
+                           LineHeight="16" Foreground="{StaticResource T2Brush}" />
+                <TextBlock Text="{Binding BlockedText}" IsVisible="{Binding IsBlocked}" TextWrapping="Wrap"
+                           LineHeight="18" Foreground="{StaticResource T2Brush}" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="14,0,0,0"
+                        VerticalAlignment="Center">
+                <Button Classes="cta" Theme="{StaticResource BareButton}" Content="Update"
+                        Command="{Binding UpdateCommand}" IsVisible="{Binding CanOfferUpdate}" />
+                <Button Classes="cta" Theme="{StaticResource BareButton}" Content="Try again"
+                        Command="{Binding RetryCommand}" IsVisible="{Binding IsBlocked}" />
+                <Button Classes="secondary" Theme="{StaticResource BareButton}" Content="Later"
+                        Command="{Binding LaterCommand}" IsVisible="{Binding CanDismiss}" />
+                <Button Classes="secondary" Theme="{StaticResource BareButton}" Content="Skip this version"
+                        Command="{Binding SkipCommand}" IsVisible="{Binding CanDismiss}" />
+                <Button Classes="secondary" Theme="{StaticResource BareButton}" Content="Cancel"
+                        Command="{Binding CancelCommand}" IsVisible="{Binding IsBusy}" />
+            </StackPanel>
+        </Grid>
+    </Border>
+</UserControl>
