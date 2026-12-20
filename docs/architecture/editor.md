@@ -231,8 +231,8 @@ The default layout is sized by the headless `DefaultDockLayout.h`. Objects take 
 times the content scale, and together at most 31% of the width. The bottom dock takes 220 unscaled pixels and at most
 18% of the height. The panel floors (the same constants the app applies) are 175 (Objects), 285 (Inspector, Scene
 Scripts) and 150 (Assets) unscaled pixels, capped at 16% of the width for side panels and 17% of the height for bottom
-panels. At 1600x900 and scale 1.25 the scene view keeps about 69% of the width and of the height (menu bar included),
-which `DefaultDockLayoutTest` holds to at least 68% for every common window size and scale at 1280x720 unscaled or
+panels. At 1600x900 and scale 1.25 the scene view keeps about 69% of the width and 67% of the height (title bar included),
+which `DefaultDockLayoutTest` holds to at least 67% for every common window size and scale at 1280x720 unscaled or
 larger. Smaller windows give up space gracefully: the scene view keeps at least 60% of the width, and 60% of the height
 in a roomy window (at least 50% under 700 unscaled pixels tall, 45% under 400) with the Scene Status toolbar on one row.
 A toolbar that wraps onto more rows takes more. The Objects panel is narrow by design (its Add and Delete buttons show only on a selected, hovered or keyboard-focused row), so a long object name ends in an
@@ -250,6 +250,46 @@ defaults follows a new window size, or a new content scale at the same size, to 
 resize during the settle frames. Only the end of a drag that moved or added a node ends that, so the engine's own
 startup rebuilds never do. After that, the remembered fractions are rescaled as described above, and a content scale
 change at the same window size leaves them alone: they are fractions of the window.
+
+## Title bar
+
+The window uses the renderer's custom decoration (`vke::WindowDecoration::custom`), and the editor draws the bar in
+`EditorAppTitleBar.cpp`: the mark and the "ECS3D Editor" brand, the menus, the untitled-project label
+(`SaveUI::documentTitle()`), the read-only badge and the window buttons. The window buttons are drawn from the
+engine's hover and press state (`Window::getTitleBarControlState`); the engine handles their clicks. Every frame the
+editor reports the bar's layout through `Window::setTitleBarLayout`: the whole bar is the caption, and the menus are an
+interactive rectangle so a click on them reaches ImGui instead of moving the window.
+
+The menus (File, Edit, Assets, Window) are ghost buttons in the same family as the window buttons: 28 unscaled pixels
+tall with a 6 pixel radius, 10 pixels of padding each side of the label, 2 pixels apart, set off from the brand by a
+1 pixel divider. A label is `theme::t2` at rest and `theme::t1` on a `theme::hover` fill when hovered or open. They are
+not ImGui menu-bar items: each is an invisible button plus a popup that opens under the button's left edge, and the
+popup bodies are the item-only `displayFileMenuItems`, `displayEditMenuItems`, `displayWindowMenuItems` and
+`AssetBrowserPanel::displayMenuItems`. Menus work like a classic menu bar: with none open, hovering a button only highlights it and a
+press opens its dropdown (on press, not release); with one open, hovering another button switches to it. Only one
+dropdown is open at a time, and it stays open when the pointer leaves: ImGui closes it on a click outside, on choosing
+an item, or on Escape, and a click on the open menu's own button closes it too (ImGui closes the popup at the end of the
+press frame, and the click is also handled directly if it reaches the button). It then stays closed until the pointer
+leaves that button. Hover is read with `AllowWhenBlockedByPopup`, because a focused popup hides other windows from the
+default hover and would stop one menu switching to another; a modal and an active drag still block it. `TitleMenuState`
+makes the decision and `m_titleMenuOpenLastFrame` tells it what was open. The read-only badge is a status
+chip (`theme::scriptAmber` text on a translucent fill).
+
+- On macOS the window system's traffic lights stay, so the bar draws no buttons and starts its brand after them.
+- Where the custom decoration is unavailable (Wayland) the window system's bar stays, and this bar is drawn without
+  window buttons as a toolbar. No layout is reported.
+- The bar is drawn before the GUI toggle's early return, so it stays when the toggle hides the panels. The editable
+  state that the panels and the bar read is propagated above that return too. While the GUI is hidden the bar draws
+  without the menus (brand, status chip and window buttons only), since Assets and Window act through panels that are
+  not drawn then; any open menu is closed and the interactive rectangle is empty.
+- While a menu is open the whole bar is reported as interactive, so a click on the empty bar reaches ImGui and only
+  dismisses the menu instead of starting a window move; the window buttons and resize edges stay native.
+- An open menu also closes when the window system handles something ImGui never sees: the window moved or resized, a
+  window button was pressed, or the window lost focus (`shouldDismissTitleMenu`).
+- The read-only chip is drawn only when it fits to the right of the menus.
+- The mark is `assets/editor/editor-mark.png` beside the executable; a missing file only drops the mark.
+- The geometry (sizes, the button boxes, the untitled label's position) is the headless `EditorTitleBarLayout.h`,
+  held by `EditorTitleBarLayoutTest.cpp`. Values are the launcher's bar scaled by the content scale.
 
 ## Connection state
 

@@ -114,6 +114,10 @@ public:
   // UI.
   void displayUnsavedChangesModal();
 
+  // The label for a project that is not saved to a folder yet (an untitled template or a new project); nothing
+  // once it is.
+  [[nodiscard]] std::optional<std::string> documentTitle() const;
+
 private:
   // What to do once the unsaved-changes prompt (if any) has been resolved.
   enum class PendingDiscard {

@@ -23,6 +23,7 @@
 #include <TerrainCreateFlow.h>
 #include <DefaultDockLayout.h>
 #include <DockLayoutFit.h>
+#include <EditorTitleBarLayout.h>
 #include <EditorConnectionState.h>
 #include <TerrainBrushSession.h>
 #include <TerrainMaterialPrompts.h>
@@ -49,12 +50,14 @@
 #include <vector>
 
 namespace vke {
+  class Texture2D;
   class View;
   struct ViewRect;
   class VulkanEngine;
 }
 
 class ManagedHost;
+struct TitleBarFrame;
 struct ImDrawList;
 struct ImGuiDockNode;
 struct ImVec2;
@@ -191,6 +194,16 @@ private:
   std::shared_ptr<ProjectPacker> m_projectPacker;
 
   std::shared_ptr<vke::VulkanEngine> m_renderer;
+  std::shared_ptr<vke::Texture2D> m_titleBarMark;
+
+  // Index of the title bar menu whose popup was open at the end of the last frame, or -1. ImGui closes a popup at
+  // the end of the frame a press lands outside it, so this is what tells a press on the open menu's own button
+  // from a press on a closed one.
+  int m_titleMenuOpenLastFrame = -1;
+  TitleMenuState m_titleMenuState;
+
+  // The main viewport's position and size last frame, to notice the window system moving or resizing the window.
+  std::array<float, 4> m_titleBarViewportRect {};
   std::shared_ptr<GpuAssetCache> m_assetCache;
   std::shared_ptr<RenderSystem> m_renderSystem;
 
@@ -678,21 +691,39 @@ private:
 
   void fillServerLane();
 
-  // Not const: unlike the rest of the menu bar, Edit's items call requestUndo()/requestRedo(), which
-  // mutate the in-flight gate above.
-  void displayMenuBar();
+  // The window's custom title bar: brand, menus, untitled-project label, read-only badge and window buttons. Not
+  // const: unlike the rest of the menus, Edit's items call requestUndo()/requestRedo(), which mutate the in-flight
+  // gate above.
+  void displayTitleBar();
 
-  // Between File and Window: "Undo <label>"/"Redo <label>" naming the next action (see
+  // The parts of displayTitleBar, called inside the side bar window.
+  [[nodiscard]] std::vector<TitleBarBox> drawTitleBar(const vke::Window& window, const EditorTitleBarGeometry& geometry,
+                                                      float scale, float width, bool dismissMenus);
+  [[nodiscard]] float drawTitleBarBrand(const TitleBarFrame& frame) const;
+  [[nodiscard]] std::vector<TitleBarBox> displayTitleBarMenus(const TitleBarFrame& frame, float brandRight);
+  void displayTitleBarMenuPopup(const TitleBarFrame& frame, const TitleBarBox& button, int index, int next);
+  void displayTitleBarMenuItems(int index);
+  void drawTitleBarStatus(const TitleBarFrame& frame, float menusRight);
+  [[nodiscard]] float drawTitleBarBadge(const TitleBarFrame& frame, float rightLimit, float leftLimit) const;
+  [[nodiscard]] bool nativeChromeActive(const vke::Window& window);
+
+  // Leaves m_titleBarMark null when the image is missing or fails to load, so the bar just draws without it.
+  void loadTitleBarMark();
+
+  // The File menu's items.
+  void displayFileMenuItems();
+
+  // The Edit menu's items, between File and Window: "Undo <label>"/"Redo <label>" naming the next action (see
   // EditCommand::describeForMenu), disabled with nothing to act on, a read-only server, or a request
   // already in flight.
-  void displayEditMenu();
+  void displayEditMenuItems();
 
-  // One "Undo <label>"/"Redo <label>" menu item, split out of displayEditMenu() to keep that function's
+  // One "Undo <label>"/"Redo <label>" menu item, split out of displayEditMenuItems() to keep that function's
   // branching down: isUndo picks the verb, the EditorAction the shortcut comes from, and which of
   // requestUndo()/requestRedo() a click invokes.
   void displayUndoRedoMenuItem(bool isUndo, const std::optional<std::string>& label, bool enabled);
 
-  void displayWindowMenu();
+  void displayWindowMenuItems();
 
   void displaySceneStatus();
 

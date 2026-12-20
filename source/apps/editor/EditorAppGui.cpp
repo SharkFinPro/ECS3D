@@ -34,13 +34,6 @@ void EditorApp::updateGui()
   // hidden, and the prompt must not be hideable out from under the user.
   m_saveUI->displayUnsavedChangesModal();
 
-  if (!m_shouldDisplayGui)
-  {
-    m_settingsPanel->abandonKeyCapture();
-
-    return;
-  }
-
   // Propagate the server's editability so the panels disable their mutating affordances (and show a
   // read-only cue) on a non-edit server.
   m_objectGUIManager->setEditable(m_serverEditable);
@@ -50,7 +43,15 @@ void EditorApp::updateGui()
   m_sceneScriptsPanel->setEditable(m_serverEditable);
   m_saveUI->setEditable(m_serverEditable);
 
-  displayMenuBar();
+  // The window's chrome, so it stays when the GUI is hidden: without it the window could not be moved or closed.
+  displayTitleBar();
+
+  if (!m_shouldDisplayGui)
+  {
+    m_settingsPanel->abandonKeyCapture();
+
+    return;
+  }
 
   updateDockSpace();
 
@@ -90,114 +91,54 @@ void EditorApp::updateGui()
   // scene-selector widget.
 }
 
-void EditorApp::displayMenuBar()
+void EditorApp::displayWindowMenuItems()
 {
-  if (ImGui::BeginMainMenuBar())
+  // Checked rather than a plain item, so the menu says whether the panel is already up: it is a
+  // dockable window that may be sitting behind another tab rather than closed.
+  if (ImGui::MenuItem("Settings", nullptr, m_settingsPanel->isOpen()))
   {
-    m_renderer->getImGuiInstance()->setMenuBarHeight(ImGui::GetWindowSize().y);
-
-    if (ImGui::BeginMenu("File"))
+    if (m_settingsPanel->isOpen())
     {
-      // Save serializes the replicated project to disk; New/Open send it to the server (which reloads +
-      // re-snapshots). New/Open are mutations, disabled on a read-only server; Save stays available.
-      ImGui::BeginDisabled(!m_serverEditable);
-      if (ImGui::MenuItem("New"))
-      {
-        m_saveUI->requestNewProject();
-      }
-
-      if (ImGui::MenuItem("Open"))
-      {
-        m_saveUI->requestOpen();
-      }
-      ImGui::EndDisabled();
-
-      ImGui::Separator();
-
-      if (ImGui::MenuItem("Save", "Ctrl+S"))
-      {
-        static_cast<void>(m_saveUI->save());
-      }
-
-      if (ImGui::MenuItem("Save As...", "Ctrl+Shift+S"))
-      {
-        m_saveUI->saveAs();
-      }
-
-      ImGui::EndMenu();
+      m_settingsPanel->setOpen(false);
     }
-
-    displayEditMenu();
-
-    m_assetBrowser->displayMenuWidget();
-
-    displayWindowMenu();
-
-    // A persistent badge, right-aligned, whenever the editor cannot edit; the text names why.
-    if (const char* badge = editorConnectionBadge(m_connectionTracker.state()); badge && !m_serverEditable)
+    else
     {
-      const float badgeWidth = ImGui::CalcTextSize(badge).x;
-      ImGui::SameLine(ImGui::GetWindowWidth() - badgeWidth - ImGui::GetStyle().WindowPadding.x * 2.0f);
-      ImGui::TextColored(theme::scriptAmber, "%s", badge);
+      m_settingsPanel->open();
     }
-
-    ImGui::EndMainMenuBar();
   }
-}
 
-void EditorApp::displayWindowMenu()
-{
-  if (ImGui::BeginMenu("Window"))
+  if (ImGui::MenuItem("Scene Scripts", nullptr, m_sceneScriptsPanel->isOpen()))
   {
-    // Checked rather than a plain item, so the menu says whether the panel is already up: it is a
-    // dockable window that may be sitting behind another tab rather than closed.
-    if (ImGui::MenuItem("Settings", nullptr, m_settingsPanel->isOpen()))
+    if (m_sceneScriptsPanel->isOpen())
     {
-      if (m_settingsPanel->isOpen())
-      {
-        m_settingsPanel->setOpen(false);
-      }
-      else
-      {
-        m_settingsPanel->open();
-      }
+      m_sceneScriptsPanel->setOpen(false);
     }
-
-    if (ImGui::MenuItem("Scene Scripts", nullptr, m_sceneScriptsPanel->isOpen()))
+    else
     {
-      if (m_sceneScriptsPanel->isOpen())
-      {
-        m_sceneScriptsPanel->setOpen(false);
-      }
-      else
-      {
-        m_sceneScriptsPanel->open();
-      }
+      m_sceneScriptsPanel->open();
     }
+  }
 
-    if (ImGui::MenuItem("Console", nullptr, m_consolePanel->isOpen()))
+  if (ImGui::MenuItem("Console", nullptr, m_consolePanel->isOpen()))
+  {
+    if (m_consolePanel->isOpen())
     {
-      if (m_consolePanel->isOpen())
-      {
-        m_consolePanel->setOpen(false);
-      }
-      else
-      {
-        m_consolePanel->open();
-      }
+      m_consolePanel->setOpen(false);
     }
-
-    if (ImGui::MenuItem("Profiler", nullptr, m_profilerPanel->isOpen()))
+    else
     {
-      m_profilerPanel->toggle();
+      m_consolePanel->open();
     }
+  }
 
-    if (ImGui::MenuItem("Particle Preview", nullptr, m_particlePreviewPanelOpen))
-    {
-      m_particlePreviewPanelOpen = !m_particlePreviewPanelOpen;
-    }
+  if (ImGui::MenuItem("Profiler", nullptr, m_profilerPanel->isOpen()))
+  {
+    m_profilerPanel->toggle();
+  }
 
-    ImGui::EndMenu();
+  if (ImGui::MenuItem("Particle Preview", nullptr, m_particlePreviewPanelOpen))
+  {
+    m_particlePreviewPanelOpen = !m_particlePreviewPanelOpen;
   }
 }
 

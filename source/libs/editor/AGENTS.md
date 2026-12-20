@@ -17,7 +17,7 @@ Related design notes: [undo-redo.md](../../../docs/architecture/undo-redo.md),
   active. A prefab body edit flushes to the network only then, since each flush re-snapshots the whole project.
 - Keep decisions in headless headers (`ObjectTreeOrder.h`, `PlayControls.h`, `UnsavedChanges.h`, `UndoRequestGate.h`,
   `Gizmo.h`, `AssetFilter.h`, `ObjectNameField.h`, `HingeJointChoices.h`, `AddComponentOffer.h`, `SettingsPanelLayout.h`, `DashedBoxLayout.h`,
-  `ConsolePanelLayout.h`, `ConsoleView.h`, `FramePacingNotes.h`, `GizmoEditSending.h`, `SceneStatusLayout.h`,
+  `ConsolePanelLayout.h`, `ConsoleView.h`, `FramePacingNotes.h`, `GizmoEditSending.h`, `SceneStatusLayout.h`, `EditorTitleBarLayout.h`,
   `PrefabBodyEdits.h`, `ParticleEffectEdits.h`, `ParticleCurveEdit.h`, `KeybindRebindFlow.h`, `AssetCreateFlow.h`, `ProfilerPanelState.h`, `ProfilerServerLane.h`,
   `ParticlePreviewControls.h`,
   `ProfilerReadout.h`, `TerrainReadout.h`, `ProfilerCapture.h`, `EditorConnectionState.h`, `DockLayoutFit.h`, `TerrainPalettePending.h`,

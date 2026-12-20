@@ -72,6 +72,8 @@
 #include <ProfileScope.h>
 #include <LogSetup.h>
 #include <VulkanEngine/VulkanEngine.h>
+#include <VulkanEngine/components/window/TitleBar.h>
+#include <VulkanEngine/components/assets/AssetManager.h>
 #include <VulkanEngine/components/camera/Camera.h>
 #include <VulkanEngine/components/imGui/ImGuiInstance.h>
 #include <VulkanEngine/components/renderingManager/RenderingManager.h>
@@ -490,6 +492,12 @@ EditorApp::~EditorApp()
   // here rather than left to outlive what it captures.
   m_sceneView->setOverlay({});
 
+  // Released through the asset manager so the image outlives the last submitted frame that samples it.
+  if (m_titleBarMark)
+  {
+    m_renderer->getAssetManager()->release(std::move(m_titleBarMark));
+  }
+
   if (m_particlePreviewView)
   {
     m_particlePreviewView->setOverlay({});
@@ -624,7 +632,8 @@ void EditorApp::createRenderer()
     .window {
       .width = 1280,
       .height = 720,
-      .title = "ECS3D Editor"
+      .title = "ECS3D Editor",
+      .decoration = vke::WindowDecoration::custom
     },
     .camera {
       .position = { 0, 5, -50 }
@@ -664,10 +673,12 @@ void EditorApp::createRenderer()
             vke::toString(rendering->getActivePresentMode()) + "), " +
             (maxFps > 0 ? std::to_string(maxFps) + " fps limit" : std::string("no frame rate limit")));
 
-  // The title bar is native chrome ImGui never touches; follow the theme by luminance of the panel
+  // Where a native frame still shows (the Wayland fallback), it follows the theme by luminance of the panel
   // token, the same surface the rest of the window is drawn on.
   const float panelLuminance = 0.299f * theme::panel.x + 0.587f * theme::panel.y + 0.114f * theme::panel.z;
   applyDarkTitleBar(m_renderer->getWindow()->getWindow(), panelLuminance < 0.5f);
+
+  loadTitleBarMark();
 }
 
 void EditorApp::registerEditors()

@@ -205,6 +205,7 @@ add_executable(${PROJECT_NAME}
   EditorConnectionStateTest.cpp
   PlayControlsTest.cpp
   SceneStatusLayoutTest.cpp
+  EditorTitleBarLayoutTest.cpp
   DockLayoutFitTest.cpp
   DefaultDockLayoutTest.cpp
   GridVisibilityTest.cpp

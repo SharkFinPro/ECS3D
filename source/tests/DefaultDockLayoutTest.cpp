@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "DefaultDockLayout.h"
+#include "EditorTitleBarLayout.h"
 #include "DockLayoutFit.h"
 
 namespace
@@ -70,9 +71,11 @@ TEST(DefaultDockLayoutTest, SceneViewTakesTheMajorityOfEveryWindowAndScale)
   }
 }
 
-// The menu bar sits above the dock space and takes this much of the window height, unscaled.
-constexpr float menuBarBaseHeight = 30.0f;
-constexpr float targetSceneShare = 0.68f;
+// The title bar sits above the dock space and takes this much of the window height, unscaled. At the smallest common
+// window (1280x720 unscaled) the scene keeps 1 - (42 + 64 + 129.6) / 720, about 67.3%, which the same fraction holds at
+// every scale of that logical size.
+constexpr float titleBarBaseHeight = editorTitleBar::barHeight;
+constexpr float targetSceneShare = 0.67f;
 constexpr float targetMinimumLogicalWidth = 1280.0f;
 constexpr float targetMinimumLogicalHeight = 720.0f;
 
@@ -95,7 +98,7 @@ TEST(DefaultDockLayoutTest, SceneViewMeetsTheTargetShareInWindowsOfTheCommonSize
 
       const EffectiveLayout layout = effectiveLayout(width, height, scale);
       const float widthShare = 1.0f - (layout.left + layout.right) / width;
-      const float heightShare = 1.0f - (menuBarBaseHeight * scale + layout.top + layout.bottom) / height;
+      const float heightShare = 1.0f - (titleBarBaseHeight * scale + layout.top + layout.bottom) / height;
 
       EXPECT_GE(widthShare, targetSceneShare) << width << "x" << height << " @" << scale;
       EXPECT_GE(heightShare, targetSceneShare) << width << "x" << height << " @" << scale;
