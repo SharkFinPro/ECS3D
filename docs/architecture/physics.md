@@ -61,8 +61,9 @@ parallel loop of their own, run after the per-edge loop rather than nested in it
 stay in ascending edge order.
 
 An exception may not leave an OpenMP loop, so the narrow-phase and island loops catch it per iteration. A failed
-narrow-phase iteration drops only the hits it had not yet found; the tick still solves the rest and records events,
-then `fixedUpdate` rethrows the first error for the caller to log. An island failure is rethrown after its loop.
+narrow-phase iteration drops only the hits it had not yet found, and the tick still solves the rest. It records no
+collision events, so the next good tick diffs against the last dispatched set, and `fixedUpdate` rethrows the first
+error for the caller to log. An island failure is rethrown after its loop.
 
 For each pair of an island `CollisionSystem::solveIsland` asks `collisions::findContact` for the contact, the way
 the sweep saw the pair: from the overlap witness for a pair that overlaps, and with the approach sweeps, in the

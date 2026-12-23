@@ -12,6 +12,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace {
   const std::string narrowPhaseError = "narrow phase test failure";
@@ -65,17 +66,20 @@ namespace {
   }
 
   // The throwing tick still stops the falling body on its ground, and once the thrower is out of the way the next
-  // tick goes through and does so again.
+  // tick, with the body back where it touches, goes through and does so again.
   void expectFailureSparesTheRest(CollisionSystem& collisions, const ObjectManager& objectManager,
                                   ThrowingCollider& thrower, RigidBody& falling)
   {
     constexpr glm::vec3 fall{ 0.0f, -0.5f, 0.0f };
+    const auto transform = fixtures::transformOf(falling.getOwner()->shared_from_this());
+    const auto start = transform->getPosition();
 
     falling.setVelocity(fall);
     EXPECT_EQ(errorOf(collisions, objectManager), narrowPhaseError);
     EXPECT_NEAR(falling.getVelocity().y, 0.0f, 0.05f);
 
     thrower.setMask(0);
+    transform->setPosition(start);
     falling.setVelocity(fall);
     EXPECT_EQ(errorOf(collisions, objectManager), "");
     EXPECT_NEAR(falling.getVelocity().y, 0.0f, 0.05f);
@@ -109,6 +113,10 @@ TEST(CollisionLoopFailure, NarrowPhaseErrorReachesTheCallerAfterTheOtherPairsAre
 
   CollisionSystem collisions;
   expectFailureSparesTheRest(collisions, *scene.objectManager, *thrower, *falling);
+
+  // The failed tick recorded no events, so the touch it solved is still new to the first good one.
+  const std::vector<CollisionPair> entered{ CollisionPair::make(floor->getUUID(), box->getUUID()) };
+  EXPECT_EQ(collisions.getCollisionEnters(), entered);
 }
 
 TEST(CollisionLoopFailure, TerrainPairErrorReachesTheCallerAfterTheOtherPairsAreSolved)

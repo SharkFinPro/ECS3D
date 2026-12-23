@@ -536,7 +536,7 @@ void CollisionSystem::checkCollisions(const float dt)
   // Losing either half of that (a collider left cold, or a response sneaking back into this loop) turns
   // it into two threads racing a write on m_boundingBox / the collider's support mesh.
   // Dynamic scheduling because the work per edge depends on how many colliders overlap it in x.
-  // A narrow-phase failure is rethrown at the end, so every other pair is still solved this tick.
+  // A narrow-phase failure is rethrown at the end, so the pairs already found are still solved this tick.
   FirstFailure failure;
   {
     ECS3D_PROFILE_SCOPE("Narrow phase");
@@ -574,7 +574,14 @@ void CollisionSystem::checkCollisions(const float dt)
       }
     }
 
-    wakeTouchedSleepers(dt);
+    try
+    {
+      wakeTouchedSleepers(dt);
+    }
+    catch (...)
+    {
+      failure.capture();
+    }
   }
 
   {
@@ -602,7 +609,11 @@ void CollisionSystem::checkCollisions(const float dt)
     // would invalidate a collider cache another thread might still be reading if this ran inside the loop above.
     resolveInIslands(dt);
 
-    recordCollisionEvents();
+    // The caller dispatches no events for a tick that throws, so the next good one diffs against the last it did.
+    if (!failure.error)
+    {
+      recordCollisionEvents();
+    }
   }
 
   failure.rethrow();
@@ -1146,6 +1157,9 @@ void CollisionSystem::wakeTouchedSleepers(const float dt)
     return body && !body->isAsleep();
   };
 
+  // A pair that throws is dropped, and the failure is rethrown once the rest are tested.
+  FirstFailure failure;
+
   // Each round can only turn untested pairs into tested ones, so it ends.
   for (bool woke = true; woke;)
   {
@@ -1194,7 +1208,17 @@ void CollisionSystem::wakeTouchedSleepers(const float dt)
         }
 
         const size_t other = hit.other;
-        if (auto tested = testPair(i, other))
+        std::optional<SweepHit> tested;
+        try
+        {
+          tested = testPair(i, other);
+        }
+        catch (...)
+        {
+          failure.capture();
+        }
+
+        if (tested)
         {
           hit = std::move(*tested);
         }
@@ -1210,6 +1234,8 @@ void CollisionSystem::wakeTouchedSleepers(const float dt)
       });
     }
   }
+
+  failure.rethrow();
 }
 
 void CollisionSystem::sleepRestingIslands(const std::vector<IslandWork>& islands, const float dt)
