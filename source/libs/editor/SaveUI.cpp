@@ -152,6 +152,8 @@ bool SaveUI::blockAssetWrites()
 
 bool SaveUI::saveAs()
 {
+  const auto activity = m_discardActivity.begin();
+
   std::filesystem::path folder;
   std::filesystem::path startIn;
   std::string defaultName;
@@ -264,6 +266,8 @@ void SaveUI::setProjectRoot(const std::filesystem::path& root, const bool reopen
 
 void SaveUI::open()
 {
+  const auto activity = m_discardActivity.begin();
+
   std::filesystem::path file;
   if (chooseProjectFile(file))
   {
@@ -519,8 +523,8 @@ void SaveUI::registerWindowEvents()
   });
 
   m_closeRequestListener = window->on<vke::CloseRequestEvent>([this](const vke::CloseRequestEvent&) {
-    if (answerCloseRequest(*m_renderer->getWindow(), isDirty(), m_showUnsavedChangesModal) !=
-        DiscardDecision::performNow)
+    if (answerCloseRequest(*m_renderer->getWindow(), isDirty(), m_showUnsavedChangesModal,
+                           m_discardActivity.isBusy()) != DiscardDecision::performNow)
     {
       guardDiscard(PendingDiscard::closeWindow);
     }
@@ -530,7 +534,7 @@ void SaveUI::registerWindowEvents()
 void SaveUI::guardDiscard(const PendingDiscard action, std::filesystem::path path)
 {
   // A drag-and-drop drop fires straight from GLFW and isn't blocked by the modal the way menu items are.
-  switch (decideDiscard(isDirty(), m_showUnsavedChangesModal))
+  switch (decideDiscard(isDirty(), m_showUnsavedChangesModal, m_discardActivity.isBusy()))
   {
     case DiscardDecision::performNow:
       performDiscard(action, path);
@@ -538,7 +542,7 @@ void SaveUI::guardDiscard(const PendingDiscard action, std::filesystem::path pat
 
     case DiscardDecision::ignore:
       Log::info(LogCategory::editor,
-        "Already waiting on an unsaved-changes prompt; ignoring another discard request.");
+        "A prompt or file dialog is already waiting; ignoring another discard request.");
       return;
 
     case DiscardDecision::prompt:
@@ -552,6 +556,8 @@ void SaveUI::guardDiscard(const PendingDiscard action, std::filesystem::path pat
 
 void SaveUI::performDiscard(const PendingDiscard action, const std::filesystem::path& path)
 {
+  const auto activity = m_discardActivity.begin();
+
   switch (action)
   {
     case PendingDiscard::newProject:
@@ -598,6 +604,8 @@ void SaveUI::displayUnsavedChangesModal()
     {
       m_showUnsavedChangesModal = false;
       ImGui::CloseCurrentPopup();
+
+      const auto activity = m_discardActivity.begin();
 
       // Only proceed with the pending action if the save actually landed; a canceled Save As (no path
       // yet) or a write failure aborts the whole request, same as Cancel.

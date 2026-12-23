@@ -121,8 +121,11 @@ comparison and the perform/ignore/prompt decision are the headless `UnsavedChang
 prompts Save/Don't Save/Cancel when the project differs from the last save/load - closing is guarded through a
 `vke::CloseRequestEvent` listener, which the title bar's close button and the system's close requests both
 reach, and which vetoes with `cancelClose()` before returning; a confirmed close uses `close()`, which does not
-ask again, and editor code that closes the window calls `requestClose()`; each successful open and save is
-added to the shared recent-projects list through `RecentProjectRecording.h`, except an untitled template, which
+ask again, and editor code that closes the window calls `requestClose()`. A close that needs the prompt
+restores a minimized window. While a file dialog or a discard is on the stack (`DiscardActivity`), close and drop
+requests start nothing. The prompt opens over any popup, so a modal that asks to open every frame uses
+`ModalPopups.h`, which makes it wait its turn and ignores a held or carried-over Enter; each successful open and save
+is added to the shared recent-projects list through `RecentProjectRecording.h`, except an untitled template, which
 waits for its first save to a folder; `forgetSaveTarget` drops the save file and folder when `ProjectLoadTracker.h` sees
 another editor's load), `GuiComponents` (whose numeric widgets refuse a non-finite ctrl-click entry, restoring
 the previous value and logging a warning, since a non-finite float serializes as json null), `Gizmo` (the

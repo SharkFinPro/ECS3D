@@ -162,6 +162,7 @@ private:
   vke::EventListener<vke::CloseRequestEvent> m_closeRequestListener;
 
   UnsavedChanges m_unsavedChanges;
+  DiscardActivity m_discardActivity;
   std::function<std::uint64_t()> m_historyPosition;
   [[nodiscard]] std::uint64_t historyPosition() const;
 

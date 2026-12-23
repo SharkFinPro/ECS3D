@@ -16,7 +16,18 @@ namespace {
   // close: it is set first, then the listener runs.
   struct FakeWindow {
     bool shouldClose = false;
+    bool minimized = false;
     std::function<void()> onCloseRequest;
+
+    [[nodiscard]] bool isMinimized() const
+    {
+      return minimized;
+    }
+
+    void restore()
+    {
+      minimized = false;
+    }
 
     void requestClose()
     {
@@ -44,12 +55,13 @@ namespace {
     FakeWindow window;
     bool dirty = false;
     bool promptShowing = false;
+    DiscardActivity activity;
     DiscardDecision decision = DiscardDecision::performNow;
 
     ClosingEditor()
     {
       window.onCloseRequest = [this] {
-        decision = answerCloseRequest(window, dirty, promptShowing);
+        decision = answerCloseRequest(window, dirty, promptShowing, activity.isBusy());
         promptShowing = promptShowing || decision == DiscardDecision::prompt;
       };
     }
@@ -437,5 +449,67 @@ TEST(UnsavedChanges, ARepeatedCloseRequestKeepsTheWindowOpenUntilThePromptIsConf
 
   editor.window.close();
 
+  EXPECT_FALSE(editor.window.isOpen());
+}
+
+TEST(UnsavedChanges, ACloseRequestInsideAFileDialogIsVetoedAndStartsNothing)
+{
+  for (const bool dirty : { false, true })
+  {
+    ClosingEditor editor;
+    editor.dirty = dirty;
+    editor.window.minimized = true;
+
+    {
+      // A Save As dialog opened from the Save button: two scopes deep.
+      const auto resolving = editor.activity.begin();
+      {
+        const auto dialog = editor.activity.begin();
+      }
+
+      editor.window.requestClose();
+    }
+
+    EXPECT_EQ(editor.decision, DiscardDecision::ignore);
+    EXPECT_TRUE(editor.window.isOpen());
+    EXPECT_FALSE(editor.promptShowing);
+    EXPECT_TRUE(editor.window.minimized);
+    EXPECT_FALSE(editor.activity.isBusy());
+  }
+}
+
+TEST(UnsavedChanges, ADiscardRequestInsideAFileDialogIsIgnored)
+{
+  EXPECT_EQ(decideDiscard(false, false, true), DiscardDecision::ignore);
+  EXPECT_EQ(decideDiscard(true, false, true), DiscardDecision::ignore);
+  EXPECT_EQ(decideDiscard(true, false, false), DiscardDecision::prompt);
+}
+
+TEST(UnsavedChanges, ACloseRequestThatNeedsThePromptRestoresAMinimizedWindow)
+{
+  ClosingEditor editor;
+  editor.dirty = true;
+  editor.window.minimized = true;
+
+  editor.window.requestClose();
+
+  EXPECT_FALSE(editor.window.minimized);
+
+  // Minimized again with the prompt still waiting.
+  editor.window.minimized = true;
+  editor.window.requestClose();
+
+  EXPECT_FALSE(editor.window.minimized);
+  EXPECT_TRUE(editor.window.isOpen());
+}
+
+TEST(UnsavedChanges, ACloseRequestOnACleanProjectLeavesAMinimizedWindowAlone)
+{
+  ClosingEditor editor;
+  editor.window.minimized = true;
+
+  editor.window.requestClose();
+
+  EXPECT_TRUE(editor.window.minimized);
   EXPECT_FALSE(editor.window.isOpen());
 }

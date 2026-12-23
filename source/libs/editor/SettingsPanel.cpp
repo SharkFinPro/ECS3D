@@ -4,6 +4,7 @@
 #include "FramePacing.h"
 #include "FramePacingNotes.h"
 #include "KeybindDispatcher.h"
+#include "ModalPopups.h"
 #include "RayTracingApply.h"
 #include "SettingsPanelLayout.h"
 #include <EditorCameraSettings.h>
@@ -695,7 +696,7 @@ void SettingsPanel::displayKeybindConflictModal()
   // reads through a cleared optional.
   const bool offerChooseAnother = conflict->offerChooseAnother;
 
-  ImGui::OpenPopup(popupName);
+  openModalWhenClear(popupName);
 
   if (ImGui::BeginPopupModal(popupName, nullptr, ImGuiWindowFlags_AlwaysAutoResize))
   {
