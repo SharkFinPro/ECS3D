@@ -110,15 +110,18 @@ editor without a token, so there it is held like a player.
 
 The first two are enforced in C# (`InboundLimits`, `InboundBudget`): TCP checks the declared frame length before it
 allocates the body, WebSocket the bytes as they arrive. The burst is two seconds of the rate and never less than one
-maximum message. A server passes the player figures down through `serverSetPlayerLimits` before `serverStart`.
+maximum message. The rate charges each message its size plus 64 bytes (`InboundBudget.MessageOverheadBytes`, the queue's
+`messageOverheadBytes`), once per message however it is fragmented. A server passes the player figures
+down through `serverSetPlayerLimits` before `serverStart`.
 
 The queue limit is enforced in C++. `MessageQueue` counts each sender's waiting payload bytes plus
 `messageOverheadBytes` per message, `NetServer::enqueue` picks the limit, and the native receive callback returns 0
-so the backend drops the connection. A queue limit smaller than a message refuses that message. The client's inbox has
-no limit. Every refusal logs one warning naming the connection and closes that connection only.
+so the backend drops the connection. A refusal also discards everything that sender has waiting, so reconnecting
+does not leave a full queue behind each time. A queue limit smaller than a message refuses that message. The client's
+inbox has no limit. Every refusal logs one warning naming the connection and closes that connection only.
 
 The largest `inputState`, all polled keys held while looking through a camera, is about 215 bytes, so a client
-sending one every frame at 1000 frames per second stays near 215 KiB/s.
+sending one every frame at 1000 frames per second stays near 275 KiB/s of the rate, the per-message charge included.
 
 ## Traffic counters
 

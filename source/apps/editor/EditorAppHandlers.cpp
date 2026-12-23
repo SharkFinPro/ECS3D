@@ -538,13 +538,6 @@ void EditorApp::onLoadProject()
 {
   // Open/New: the server owns the running sim, so send it the packed project (SaveUI already applied it
   // to our managers); it reloads and re-snapshots.
-  // A server that takes no edits would discard the project, and drop this connection for one over its player limits.
-  if (!m_serverEditable)
-  {
-    Log::warn(LogCategory::editor, "The project was not sent: the server does not accept edits.");
-    return;
-  }
-
   clearEditHistory();
   const auto loadedScene = m_sceneManager->getCurrentScene();
   m_historyScope.reset(loadedScene ? std::optional(loadedScene->getUUID()) : std::nullopt);
@@ -552,7 +545,6 @@ void EditorApp::onLoadProject()
   const auto loadId = makeProjectLoadId();
   m_projectPacker->setProjectLoadId(loadId);
   m_projectPacker->setProjectFingerprint(0);
-  m_projectLoads.expectOwnLoad(loadId);
 
   // The server resets its terrain on loadProject and expects the chunk counts the packed descriptions carry, so the
   // project's terrain files load into our store before packing and go up afterward.
@@ -571,6 +563,24 @@ void EditorApp::onLoadProject()
     Log::info(LogCategory::editor, "Loaded " + std::to_string(report.loaded) + " terrain(s) for upload");
   }
 
+  m_terrainUpload.clear();
+  m_terrainUploadSent = 0;
+
+  // A server that takes no edits would discard the project, and drop this connection for one over its player limits.
+  if (m_serverEditable)
+  {
+    sendOpenedProject(loadId);
+  }
+  else if (m_netClient->isConnected())
+  {
+    Log::warn(LogCategory::editor, "The project was not sent: the server does not accept edits.");
+  }
+}
+
+void EditorApp::sendOpenedProject(const uuids::uuid& loadId)
+{
+  m_projectLoads.expectOwnLoad(loadId);
+
   net::Message message(net::MessageType::loadProject);
   m_projectPacker->pack(message);
 
@@ -585,9 +595,6 @@ void EditorApp::onLoadProject()
   m_netClient->send(message);
 
   // Holds the volumes themselves: our store is reset again when our own snapshot comes back.
-  m_terrainUpload.clear();
-  m_terrainUploadSent = 0;
-
   for (const auto& uuid : m_terrainStore->terrains())
   {
     if (const auto volume = m_terrainStore->find(uuid); volume && !volume->chunks().empty())

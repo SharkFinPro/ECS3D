@@ -13,7 +13,9 @@ internal sealed record InboundLimits(int MaxMessageBytes, int BytesPerSecond, lo
   // The burst absorbs what a stalled link delivers at once, and always fits one maximum-size message.
   public static InboundLimits Player(int maxMessageBytes, int bytesPerSecond)
   {
-    var burst = bytesPerSecond > 0 ? Math.Max(2L * bytesPerSecond, maxMessageBytes) : 0;
+    var burst = bytesPerSecond > 0
+      ? Math.Max(2L * bytesPerSecond, (long)maxMessageBytes + InboundBudget.MessageOverheadBytes)
+      : 0;
 
     return new InboundLimits(maxMessageBytes, Math.Max(bytesPerSecond, 0), burst);
   }

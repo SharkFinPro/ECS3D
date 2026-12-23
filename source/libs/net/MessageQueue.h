@@ -4,9 +4,9 @@
 #include <Protocol.h>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <limits>
 #include <mutex>
-#include <queue>
 #include <unordered_map>
 
 namespace net {
@@ -23,8 +23,8 @@ public:
   };
 
   // senderId is the stable connection id of the message's origin (server inbox); it is 0 where there is
-  // no distinct sender (the client inbox has a single peer). Returns false, queuing nothing, when the
-  // sender's waiting bytes would pass limitBytes.
+  // no distinct sender (the client inbox has a single peer). Returns false when the sender's waiting bytes
+  // would pass limitBytes: it is to be dropped, so everything it has waiting is discarded too.
   bool push(Message message, int32_t senderId = 0, std::size_t limitBytes = unlimited);
 
   [[nodiscard]] bool pop(Message& message, int32_t& senderId);
@@ -42,7 +42,7 @@ private:
 
   mutable std::mutex m_mutex;
 
-  std::queue<Entry> m_messages;
+  std::deque<Entry> m_messages;
 
   // Only senders with something waiting have an entry.
   std::unordered_map<int32_t, Waiting> m_waiting;

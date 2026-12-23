@@ -962,6 +962,41 @@ public sealed class WebSocketBackendLoopbackTests : IDisposable
   }
 
   [Fact]
+  public void APlayerFloodingTinyMessages_IsDroppedAlone()
+  {
+    // By size alone all 200 two-byte messages fit the burst; the charge per message is what stops them.
+    var server = new WebSocketBackend { PlayerLimits = new InboundLimits(64 * 1024, 1, 4096) };
+    var port = Start(server);
+
+    AssertOnlyTheFlooderIsDropped(server, port, flooder =>
+    {
+      for (var i = 0; i < 200; ++i)
+      {
+        TransportRecorder.ClientSend(flooder, 40, new byte[1]);
+      }
+    }, "over the limit of 1 bytes per second");
+
+    Assert.InRange(TransportRecorder.ServerReceived.Count(m => m.Type == 40), 1, 4096 / 66);
+  }
+
+  [Fact]
+  public void APlayerSendingInputAtAHighRate_IsNotDropped()
+  {
+    var server = new WebSocketBackend();
+    var port = Start(server);
+    var player = Connect(port, RolePlayer);
+    WaitFor(() => server.ServerConnectionCount() == 1, "the player to join");
+
+    for (var i = 0; i < 2000; ++i)
+    {
+      TransportRecorder.ClientSend(player, 40, new byte[215]);
+    }
+
+    WaitFor(() => TransportRecorder.ServerReceived.Count(m => m.Type == 40) == 2000, "every input to arrive", 20000);
+    Assert.Empty(TransportRecorder.ServerDisconnected);
+  }
+
+  [Fact]
   public void APlayerMessageOverTheDefaultCeiling_DropsThatPlayerAlone()
   {
     var server = new WebSocketBackend();

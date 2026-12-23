@@ -51,7 +51,7 @@ public sealed class InboundLimitsTests
 
   [Theory]
   [InlineData(1024, 1000, 2000)]
-  [InlineData(8192, 1000, 8192)]
+  [InlineData(8192, 1000, 8256)]
   [InlineData(1024, 0, 0)]
   public void PlayerLimits_BurstCoversTwoSecondsAndOneWholeMessage(int maxMessageBytes, int bytesPerSecond,
     long burstBytes)

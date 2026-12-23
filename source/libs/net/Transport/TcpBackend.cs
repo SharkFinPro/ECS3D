@@ -696,7 +696,7 @@ internal sealed class TcpBackend : TransportBackend
       return false;
     }
 
-    if (budget != null && !budget.TryCharge(bodyLen))
+    if (budget != null && !budget.TryCharge((long)bodyLen + InboundBudget.MessageOverheadBytes))
     {
       Transport.Log(TransportLogLevel.Warn,
         $"{who}Refused a {bodyLen} byte frame; over the limit of {budget.BytesPerSecond} bytes per second.");

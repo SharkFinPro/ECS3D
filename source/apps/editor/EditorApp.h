@@ -442,6 +442,8 @@ private:
 
   void onLoadProject();
 
+  void sendOpenedProject(const uuids::uuid& loadId);
+
   void applyMessage(const net::Message& message);
 
   // Not const: clears the undo/redo in-flight gate (see UndoRequestGate.h) as the rebroadcast a request

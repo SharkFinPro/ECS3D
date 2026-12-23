@@ -6,6 +6,10 @@ namespace ECS3DNetTransport;
 // receive thread. The clock counts milliseconds.
 internal sealed class InboundBudget(int connId, InboundLimits limits, Func<long> clock)
 {
+  // Added to each message's size, so a flood of tiny ones costs something. Mirrors
+  // net::MessageQueue::messageOverheadBytes.
+  public const int MessageOverheadBytes = 64;
+
   private double _available = limits.BurstBytes;
   private long _refilledAt = clock();
 
@@ -13,7 +17,7 @@ internal sealed class InboundBudget(int connId, InboundLimits limits, Func<long>
   public int BytesPerSecond => limits.BytesPerSecond;
 
   // False, charging nothing, when the bytes are more than what is left.
-  public bool TryCharge(int bytes)
+  public bool TryCharge(long bytes)
   {
     if (limits.BytesPerSecond == 0)
     {

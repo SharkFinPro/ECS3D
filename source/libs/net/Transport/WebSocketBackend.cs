@@ -843,7 +843,9 @@ internal sealed class WebSocketBackend : TransportBackend
         return null;
       }
 
-      if (!Admits(assembled.Length + result.Count, result.Count, maxBytes, budget))
+      // The per-message charge falls on the last fragment only.
+      var charge = result.Count + (result.EndOfMessage ? InboundBudget.MessageOverheadBytes : 0);
+      if (!Admits(assembled.Length + result.Count, charge, maxBytes, budget))
       {
         return null;
       }
@@ -861,7 +863,7 @@ internal sealed class WebSocketBackend : TransportBackend
 
   // A fragmented message has no declared length, so both limits apply to what has actually arrived: a peer
   // can otherwise keep sending continuation frames, never set the end bit, and grow the buffer without end.
-  private static bool Admits(long assembledBytes, int arrivedBytes, int maxBytes, InboundBudget? budget)
+  private static bool Admits(long assembledBytes, int charge, int maxBytes, InboundBudget? budget)
   {
     var who = budget == null ? "" : $"Dropping connection {budget.ConnId}. ";
 
@@ -871,7 +873,7 @@ internal sealed class WebSocketBackend : TransportBackend
       return false;
     }
 
-    if (budget != null && !budget.TryCharge(arrivedBytes))
+    if (budget != null && !budget.TryCharge(charge))
     {
       Transport.Log(TransportLogLevel.Warn,
         $"{who}Refused a message; over the limit of {budget.BytesPerSecond} bytes per second.");

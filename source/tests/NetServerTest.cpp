@@ -533,9 +533,9 @@ namespace {
   {
     const std::vector<uint8_t> payload(36);
     int kept = 0;
-    for (int i = 0; i < 5; ++i)
+    while (kept < 5 && callbacks.receive(connId, deltaType, payload.data(), static_cast<int32_t>(payload.size())))
     {
-      kept += callbacks.receive(connId, deltaType, payload.data(), static_cast<int32_t>(payload.size()));
+      ++kept;
     }
 
     return kept;
@@ -594,8 +594,9 @@ TEST(PlayerLimits, TheDefaultsLeaveFiveTimesTheLargestInputStateAtAThousandFrame
   const auto message = replication::buildInputState(true, keys, 1, 1, 1, 1, 1, 7, view);
   const net::PlayerLimits limits;
 
-  // The transport charges the type byte along with the payload.
-  EXPECT_GE(static_cast<std::size_t>(limits.bytesPerSecond), 5 * 1000 * (message.size() + 1));
+  // The transport charges the type byte along with the payload, and the rate a fixed figure per message.
+  EXPECT_GE(static_cast<std::size_t>(limits.bytesPerSecond),
+            5 * 1000 * (message.size() + 1 + net::MessageQueue::messageOverheadBytes));
   EXPECT_GE(static_cast<std::size_t>(limits.maxMessageBytes), 5 * (message.size() + 1));
   EXPECT_GE(limits.queueBytes, 5 * 1000 * (message.size() + net::MessageQueue::messageOverheadBytes));
 }

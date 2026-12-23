@@ -14,6 +14,10 @@ bool MessageQueue::push(Message message, const int32_t senderId, const std::size
   const std::size_t used = found == m_waiting.end() ? 0 : found->second.bytes;
   if (cost > limitBytes || used > limitBytes - cost)
   {
+    // Left queued, a flooder that reconnects under a new id would add a full allowance every time.
+    std::erase_if(m_messages, [senderId](const Entry& entry) { return entry.senderId == senderId; });
+    m_waiting.erase(senderId);
+
     return false;
   }
 
@@ -21,7 +25,7 @@ bool MessageQueue::push(Message message, const int32_t senderId, const std::size
   waiting.bytes += cost;
   ++waiting.messages;
 
-  m_messages.push(Entry{ std::move(message), senderId });
+  m_messages.push_back(Entry{ std::move(message), senderId });
 
   return true;
 }
@@ -45,7 +49,7 @@ bool MessageQueue::pop(Message& message, int32_t& senderId)
   }
 
   message = std::move(m_messages.front().message);
-  m_messages.pop();
+  m_messages.pop_front();
 
   return true;
 }
