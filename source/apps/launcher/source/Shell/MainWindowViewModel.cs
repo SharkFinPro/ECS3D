@@ -81,6 +81,8 @@ public class MainWindowViewModel : ObservableObject
     private bool _quitApproved;
     private JoinDialogViewModel? _joinDialog;
     private int _openPickers;
+    private bool _toastInformational;
+    private readonly EditorCloseGate _closeGate;
 
     public string ActiveNav
     {
@@ -477,6 +479,9 @@ public class MainWindowViewModel : ObservableObject
         _catalog = catalog;
         _engine = settings.Engine;
         _actions = new EngineActions(_engine);
+        _closeGate = new EditorCloseGate(
+            () => _settings.Current.CloseAfterOpen && !IsStillNeeded(),
+            () => CloseWindow?.Invoke());
         _coordinator = NewCoordinator(_engine);
 
         SelectNavCommand = new RelayCommand<string?>(key =>
@@ -629,23 +634,20 @@ public class MainWindowViewModel : ObservableObject
             ShowNotice,
             _editors,
             (span, token) => EditorWindowDelay(span, token));
-        coordinator.EditorOpened += () => _post(CloseAfterOpening);
+        coordinator.WatchStarted += process => _post(() => _closeGate.WatchStarted(process));
+        coordinator.WatchEnded += process => _post(() => _closeGate.WatchEnded(process));
+        coordinator.EditorOpened += process => _post(() => _closeGate.Opened(process));
         return coordinator;
     }
 
-    // Read on the UI thread when the editor comes up, so the setting and what is on screen are current.
-    private void CloseAfterOpening()
-    {
-        if (_settings.Current.CloseAfterOpen && !IsStillNeeded())
-        {
-            CloseWindow?.Invoke();
-        }
-    }
-
-    // Quitting now would stop a hosted server, abandon a project copy or an update, or drop an open question.
+    // Quitting now would stop a hosted server, abandon an update, hide a failure or drop what is being asked.
     private bool IsStillNeeded() =>
-        Hosting.IsBusy || NewProject is not null || Prompt is not null || JoinDialog is not null || _openPickers > 0
-            || Updates.IsBusy || Updates.IsRestartNeeded;
+        Hosting.IsBusy || Updates.IsBusy || Updates.IsRestartNeeded || (HasToast && !_toastInformational) || IsAsking();
+
+    // The New Project dialog also covers a project being created.
+    private bool IsAsking() =>
+        NewProject is not null || Prompt is not null || JoinDialog is not null || _openPickers > 0
+            || Settings.IsBrowsing;
 
     // A failed save shows the toast; a moved engine folder replaces the located engine and what depends on it.
     private void ApplyUpdate(SettingsUpdate update)
@@ -1251,6 +1253,7 @@ public class MainWindowViewModel : ObservableObject
     private void ApplyNotice(LaunchNotice notice)
     {
         _toastTopic = notice.Topic;
+        _toastInformational = notice.IsInformational;
         ToastLogPath = notice.LogPath;
         ToastMessage = notice.Message;
         OpenLogsCommand.NotifyCanExecuteChanged();

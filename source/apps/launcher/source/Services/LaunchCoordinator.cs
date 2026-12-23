@@ -12,6 +12,9 @@ public sealed class LaunchCoordinator
 {
     private static readonly TimeSpan WindowPollInterval = TimeSpan.FromMilliseconds(200);
 
+    // The editor shows its window before it has loaded and connected, so it can still fail right after.
+    private static readonly TimeSpan WindowSettleTime = TimeSpan.FromSeconds(3);
+
     private readonly EngineLauncher _launcher;
     private readonly EarlyExitWatcher _watcher;
     private readonly Action<LaunchNotice> _notify;
@@ -47,9 +50,14 @@ public sealed class LaunchCoordinator
         _delay = delay;
     }
 
-    // Raised once per editor that comes up: when its window appears, or, where that cannot be told, when it is
-    // still running as the watch window ends. May be raised on any thread.
-    public event Action? EditorOpened;
+    // Raised once per editor that comes up: when it is still running a settle time after its window appeared, or
+    // when the watch window ends first with it running. Where no window can be seen, only the latter.
+    public event Action<IRunningProcess>? EditorOpened;
+
+    // Bracket every launch that started; WatchEnded follows the notice about it. All three may come on any thread.
+    public event Action<IRunningProcess>? WatchStarted;
+
+    public event Action<IRunningProcess>? WatchEnded;
 
     // The returned task ends when the watch window does; callers that do not care may drop it.
     public Task OpenProjectAsync(string projectFolder, LaunchOptions options) =>
@@ -75,10 +83,21 @@ public sealed class LaunchCoordinator
         // The editor's console window belongs to its process and would pass for the editor's own window.
         var lookForWindow = process.CanDetectWindow && !options.EditorConsole;
         using var watchOver = new CancellationTokenSource();
+        var opened = false;
+        void Open()
+        {
+            if (!opened)
+            {
+                opened = true;
+                EditorOpened?.Invoke(process);
+            }
+        }
+
         var watch = _watcher.WatchAsync(process, EngineExecutable.Editor, CancellationToken.None);
-        var look = lookForWindow ? AwaitWindowAsync(process, watchOver.Token) : Task.CompletedTask;
+        var look = lookForWindow ? AwaitWindowAsync(process, Open, watchOver.Token) : Task.FromResult(false);
 
         EarlyExitResult outcome;
+        var seen = false;
         try
         {
             outcome = await watch;
@@ -87,36 +106,41 @@ public sealed class LaunchCoordinator
         {
             // The caller releases the handle, so the polling has to be over first.
             watchOver.Cancel();
-            await look;
+            seen = await look;
         }
 
-        if (!lookForWindow && outcome.Kind == EarlyExitKind.StillRunning)
+        if (outcome.Kind == EarlyExitKind.StillRunning && (seen || !lookForWindow))
         {
-            EditorOpened?.Invoke();
+            Open();
         }
 
         return outcome;
     }
 
-    private async Task AwaitWindowAsync(IRunningProcess process, CancellationToken watchOver)
+    // True when the window was seen, whether or not the settle time was over before the watch ended.
+    private async Task<bool> AwaitWindowAsync(IRunningProcess process, Action open, CancellationToken watchOver)
     {
+        var seen = false;
         try
         {
-            while (!watchOver.IsCancellationRequested)
+            while (!process.HasWindow)
             {
-                if (process.HasWindow)
-                {
-                    EditorOpened?.Invoke();
-                    return;
-                }
-
                 await _delay(WindowPollInterval, watchOver);
+            }
+
+            seen = true;
+            await _delay(WindowSettleTime, watchOver);
+            if (!process.HasExited)
+            {
+                open();
             }
         }
         catch (OperationCanceledException) when (watchOver.IsCancellationRequested)
         {
-            // The watch ended first, so no window is coming that this launch can report.
+            // The watch ended first; its outcome decides.
         }
+
+        return seen;
     }
 
     // Callers drop the task, so nothing the start or the watch throws may escape it.
@@ -124,6 +148,28 @@ public sealed class LaunchCoordinator
         Func<LaunchResult> start,
         Func<IRunningProcess, Task<EarlyExitResult>> watch,
         string? trackedProject)
+    {
+        if (Start(start) is not { } process)
+        {
+            return;
+        }
+
+        WatchStarted?.Invoke(process);
+        try
+        {
+            if (await WatchToEndAsync(process, watch, trackedProject) is { } notice)
+            {
+                _notify(notice);
+            }
+        }
+        finally
+        {
+            WatchEnded?.Invoke(process);
+        }
+    }
+
+    // Null, with the failure reported, when nothing was started.
+    private IRunningProcess? Start(Func<LaunchResult> start)
     {
         LaunchResult result;
         try
@@ -133,18 +179,24 @@ public sealed class LaunchCoordinator
         catch (Exception exception) when (IsLaunchFailure(exception))
         {
             _notify(EarlyExitNotice.Failure(exception.Message));
-            return;
+            return null;
         }
 
         if (result.Process is null)
         {
             _notify(EarlyExitNotice.Failure(result.Error ?? "The process could not be started."));
-            return;
         }
 
-        // Disposing releases the launcher's handle only; the process keeps running. A tracked editor's
-        // handle is released by the tracker once the process exits.
-        var process = result.Process;
+        return result.Process;
+    }
+
+    // Disposing releases the launcher's handle only; the process keeps running. A tracked editor's handle is
+    // released by the tracker once the process exits.
+    private async Task<LaunchNotice?> WatchToEndAsync(
+        IRunningProcess process,
+        Func<IRunningProcess, Task<EarlyExitResult>> watch,
+        string? trackedProject)
+    {
         var tracked = _editors is not null && trackedProject is not null;
         var watchEnded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         if (tracked)
@@ -152,15 +204,13 @@ public sealed class LaunchCoordinator
             TrackAsync(process, trackedProject!, watchEnded.Task).Forget();
         }
 
-        LaunchNotice? notice;
         try
         {
-            var outcome = await watch(process);
-            notice = EarlyExitNotice.From(outcome);
+            return EarlyExitNotice.From(await watch(process));
         }
         catch (Exception exception) when (IsLaunchFailure(exception))
         {
-            notice = EarlyExitNotice.Failure(exception.Message);
+            return EarlyExitNotice.Failure(exception.Message);
         }
         finally
         {
@@ -169,11 +219,6 @@ public sealed class LaunchCoordinator
             {
                 process.Dispose();
             }
-        }
-
-        if (notice is not null)
-        {
-            _notify(notice);
         }
     }
 
