@@ -47,6 +47,11 @@ ECS3DServer --project templates/coin-rush --port 3000
 
 Port 3000 is the default, so `--port` can be left out. The server prints its log in the terminal that started it.
 Press Ctrl+C in that terminal to stop the server; a second Ctrl+C forces it closed.
+To edit a running game from an editor, start the server with `--edit --token <a secret you choose>` and attach with
+`ECS3DEditor --host <address> --port 3000 --token <the same secret>`. Other users of a machine can see a program's
+command line, so on a shared one leave `--token` off the server: it then generates a token and prints it in the
+terminal, without writing it to its log. The editor's `--token` is on its command line either way.
+
 Then open your own window as a client of that server:
 
 ```

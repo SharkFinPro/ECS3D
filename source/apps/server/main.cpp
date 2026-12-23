@@ -1,4 +1,5 @@
 #include "ServerApp.h"
+#include "ParentChannel.h"
 #include "ServerPolicy.h"
 #include "ShutdownSignal.h"
 #include <ProjectPaths.h>
@@ -6,7 +7,9 @@
 #include <ServerArguments.h>
 #include <Log.h>
 #include <ConsoleSink.h>
+#include <ConsoleWindow.h>
 #include <LogSetup.h>
+#include <iostream>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -84,7 +87,8 @@ namespace
   // editor may edit (development only); an explicit --token still applies.
   // An empty project runs the built-in sample (Welcome and the demo scenes); --project loads a file.
   // --simulate-when-empty keeps the scene ticking with no one connected; by default it pauses until a join.
-  ServerApp::LaunchOptions parseOptions(const int argc, char** argv)
+  // --control-stdin takes the token from the parent process instead (ParentChannel), so it excludes --token.
+  ServerApp::LaunchOptions parseOptions(const int argc, char** argv, bool& controlStdin)
   {
     ServerApp::LaunchOptions options;
 
@@ -126,13 +130,52 @@ namespace
       {
         options.simulateWhenEmpty = true;
       }
+      else if (arg == "--control-stdin")
+      {
+        controlStdin = true;
+      }
       else if (isValueFlag(arg, "--token", i, argc))
       {
         options.authToken = argv[++i];
       }
     }
 
+    if (controlStdin && !options.authToken.empty())
+    {
+      throw std::invalid_argument("--control-stdin takes the token from stdin, so it cannot be used with --token.");
+    }
+
     return options;
+  }
+
+  // False when the parent closed the pipe before sending the token line, so there is no one to serve.
+  bool connectToParent(std::string& authToken)
+  {
+    ParentInput input = takeParentInput();
+    TokenLine line = readTokenLine(input);
+    if (line.status == TokenLineStatus::tooLong)
+    {
+      throw std::invalid_argument("The token line on stdin is longer than " + std::to_string(maxParentTokenLine) +
+                                  " bytes.");
+    }
+
+    if (line.status == TokenLineStatus::ended)
+    {
+      return false;
+    }
+
+    authToken = std::move(line.token);
+    shutDownWhenInputEnds(std::move(input));
+    return true;
+  }
+
+  // The token goes to the console only, never through Log, which would keep the secret in a file.
+  void announceGeneratedToken(const std::string& token, const int port)
+  {
+    std::cout << "Generated edit token " << token << ". Attach an editor with --host <host> --port <"
+              << describePort(port) << "> --token " << token << "." << std::endl;
+    Log::info(LogCategory::server, "No --token given; generated an edit token and printed it to the console. With no "
+                                   "console to read it from, restart with --token <token>.");
   }
 }
 
@@ -140,13 +183,20 @@ int main(const int argc, char** argv)
 {
   try
   {
+    attachMissingOutputToConsole();
     Log::addSink(std::make_shared<ConsoleSink>());
 
     addFileSinkFromArguments(argc, argv, "server", LogCategory::server);
 
-    installShutdownSignalHandlers();
+    bool controlStdin = false;
+    auto options = parseOptions(argc, argv, controlStdin);
 
-    auto options = parseOptions(argc, argv);
+    if (controlStdin && !connectToParent(options.authToken))
+    {
+      return EXIT_SUCCESS;
+    }
+
+    installShutdownSignalHandlers();
 
     if (needsOpenEditWarning(options.openEdit, options.authToken))
     {
@@ -157,9 +207,7 @@ int main(const int argc, char** argv)
     if (needsGeneratedEditToken(options.editMode, options.openEdit, options.authToken))
     {
       options.authToken = net::generateEditToken();
-      Log::info(LogCategory::server, "No --token given; generated edit token " + options.authToken +
-                                       ". Attach an editor with --host <host> --port <" +
-                                       describePort(options.port) + "> --token " + options.authToken + ".");
+      announceGeneratedToken(options.authToken, options.port);
     }
 
     ServerApp app(std::move(options));

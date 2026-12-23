@@ -41,6 +41,15 @@ TEST_F(ShutdownSignalTest, TerminateRequestsShutdownAndRestoresTheDefault)
   expectRaisedSignalRequestsShutdown(SIGTERM);
 }
 
+TEST_F(ShutdownSignalTest, ARequestSetsTheSameFlagAsASignal)
+{
+  ASSERT_FALSE(shutdownRequested());
+
+  requestShutdown();
+
+  EXPECT_TRUE(shutdownRequested());
+}
+
 #if defined(SIGBREAK)
 TEST_F(ShutdownSignalTest, BreakRequestsShutdownAndRestoresTheDefault)
 {
