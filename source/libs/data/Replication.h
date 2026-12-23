@@ -89,7 +89,8 @@ void logMissedComponentEdit(ComponentEditResult result, const net::Message& edit
 // uuid for the object they create, carried as "uuid". Without it the authority picks one and the sender
 // never learns which object its edit produced, which is what the undo history needs to record the edit
 // (see edits/EditCommand.h). A uuid that does not parse is a malformed edit; the nil uuid, or one the
-// scene already holds, is refused rather than merged into or quietly replaced.
+// scene already holds, is refused rather than merged into or quietly replaced. The uuids of a named object's
+// descendants are derived from it (see ObjectManager::instantiateUnder).
 [[nodiscard]] nlohmann::json buildAddObject(const std::string& name,
                                             const uuids::uuid* parentUUID = nullptr,
                                             const uuids::uuid* objectUUID = nullptr);

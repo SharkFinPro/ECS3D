@@ -36,13 +36,18 @@ none of the descendants' uuids) and redo by re-sending the original creating op 
 command also carries the prefab asset's body as it was at record time, since `AssetRegistry` lets a
 prefab's body be replaced in place under the same uuid - a re-save between undo and redo - and
 `validateForRedo` refuses rather than silently instantiating whatever the registry holds now). Redoing that way - rather
-than replaying a captured subtree - means a duplicate's or prefab instance's descendants get fresh uuids
-each time it is recreated, while the created root keeps its uuid: the three creating ops (`addObject`,
-`duplicateObject`, `instantiatePrefab`) must name the uuid of what they create, `RecordEdits` records no command
+than replaying a captured subtree - needs nothing extra in the history or on the wire. A duplicate's or prefab
+instance's descendants keep their uuids across redo, because they are derived from the root's: the three
+creating ops (`addObject`, `duplicateObject`, `instantiatePrefab`) must name the uuid of what they create,
+`RecordEdits` records no command
 for one that does not (absent, unparseable or nil), and each redo re-sends the op with that same uuid
 (`EditCommand::buildRedoJSON`), so the entry left on the undo stack still targets a live object. The editor
 waits for the server to confirm a structural edit and rebuild the snapshot rather than applying it to its own
-view up front, so the descendants' uuids are not known when the command is derived. **Every
+view up front, so the command does not store the descendants' uuids. Instead
+`ObjectManager` derives each one as a version 5 UUID (Universally Unique Identifier). The namespace is the
+root's uuid, and the name is the node's uuid in the copied tree, or its position when that is missing or
+repeated. If another live object already holds a derived uuid, such as a child moved out of an earlier copy,
+that node gets a random one. **Every
 editor mutation is recorded**: each of `EditorApp`'s mutation callbacks (component edit, scene edit, add
 asset, rename/remove asset) asks `edits/RecordEdits.h` for the command before it sends, deriving the
 before state from the replicated view while that view still holds it, and records what comes back; an edit

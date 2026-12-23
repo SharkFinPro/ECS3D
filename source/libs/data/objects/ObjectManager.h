@@ -46,8 +46,8 @@ public:
 
   void removeObjectFromRoot(const std::shared_ptr<Object>& object);
 
-  // rootUUID, when given, is the uuid the copy's root takes instead of a generated one; its descendants
-  // are still given fresh ones. Passed through to instantiateUnder - see there.
+  // rootUUID, when given, is the uuid the copy's root takes instead of a generated one; its descendants'
+  // uuids are then derived from it. Passed through to instantiateUnder - see there.
   void duplicateObject(const std::shared_ptr<Object>& object, const uuids::uuid* rootUUID = nullptr);
 
   // Build a live object (and its whole subtree) from a serialized-object blob, giving every node a fresh
@@ -62,9 +62,9 @@ public:
   // Same as instantiate, but rooted under parent (null = scene root) instead of always at the root - the
   // editor's instantiatePrefab op uses this when the prefab was dropped onto an existing object.
   //
-  // rootUUID, when given, is the uuid the new root takes instead of the generated one; the descendants
-  // still get fresh uuids. The caller is the one claiming that uuid is free - nothing here checks the
-  // scene for it.
+  // rootUUID, when given, is the uuid the new root takes instead of the generated one, and the descendants'
+  // uuids are derived from it, so the same op creates the same tree again (redo). The caller is the one
+  // claiming that uuid is free - nothing here checks the scene for it.
   std::shared_ptr<Object> instantiateUnder(const nlohmann::json& objectData,
                                            const std::shared_ptr<Object>& parent,
                                            const uuids::uuid* rootUUID = nullptr);
@@ -200,14 +200,19 @@ private:
 
   void eraseSubtree(const std::shared_ptr<Object>& object);
 
-  // Recursively replace the serialized object's (and its children's) uuids with fresh ones, and point every
+  // Recursively replace the serialized object's (and its children's) uuids with new ones, and point every
   // HingeJoint or FixedJoint that names an object inside the tree at that object's new uuid (a reference to an
   // object outside it is kept). rootUUID, when given, is the uuid the root takes instead of a generated one. Throws past
   // maxObjectDepth (Object.h) rather than recursing further into an attacker-sized prefab/duplicate body.
   void reassignUUIDs(nlohmann::json& objectData, std::size_t depth = 0, const uuids::uuid* rootUUID = nullptr);
 
+  struct UuidAssignment;
+
+  [[nodiscard]] uuids::uuid descendantUUID(const uuids::uuid& root, const std::string& name);
+
+  // path is the node's position in the tree, such as "0/2/1".
   void assignFreshUUIDs(nlohmann::json& objectData, std::size_t depth, const uuids::uuid* rootUUID,
-                        std::unordered_map<std::string, std::string>& renamed);
+                        const std::string& path, UuidAssignment& assignment);
 };
 
 // An independent copy of source: same uuids and tree shape, wired to no SceneManager/replication/scripts.

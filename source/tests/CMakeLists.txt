@@ -143,6 +143,7 @@ add_executable(${PROJECT_NAME}
   RecordEditsAssetTest.cpp
   RecordEditsObjectTest.cpp
   RecordEditsReorderTest.cpp
+  RedoDescendantUuidTest.cpp
   CollisionMathTest.cpp
   ContactManifoldTest.cpp
   SweepEquivalenceTest.cpp

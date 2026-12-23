@@ -11,7 +11,7 @@ is *server-side gameplay data the server needs to instantiate*, and the editor a
 filesystem. Prefabs (like scenes) key off a display name in `path`; `registerAsset` is first-wins for every
 other type, but **re-registering an existing prefab name updates its body in place, keeping the uuid**, so
 "Save as Prefab" over an existing name means *update it*. Instantiation is
-`ObjectManager::instantiate(body)` — fresh uuids via `reassignUUIDs`, the shared core of `duplicateObject` —
+`ObjectManager::instantiate(body)` — new uuids via `reassignUUIDs`, the shared core of `duplicateObject` —
 reachable two ways: the editor's `instantiatePrefab` **`sceneEdit` op** (the one op keyed by an asset, hence
 the `const AssetRegistry*` parameter on `applySceneEdit`; it takes an optional parent uuid, so dropping a
 prefab onto an object in the hierarchy instantiates it as that object's child via `instantiateUnder` instead
