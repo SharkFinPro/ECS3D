@@ -118,8 +118,10 @@ and new-script actions ask `SaveUI::blockAssetWrites` first, and a model import 
 change reach `GpuAssetCache::setProjectRoot` through a callback; also owns the unsaved-changes gate - the save-point
 comparison and the perform/ignore/prompt decision are the headless `UnsavedChanges.h` (see
 [undo-redo.md](undo-redo.md)): New/Open/a dropped file/closing the window all route through a guard that
-prompts Save/Don't Save/Cancel when the project differs from the last save/load - the window-close intercept
-sets its own raw `glfwSetWindowCloseCallback`, since `vke::Window` sets none; each successful open and save is
+prompts Save/Don't Save/Cancel when the project differs from the last save/load - closing is guarded through a
+`vke::CloseRequestEvent` listener, which the title bar's close button and the system's close requests both
+reach, and which vetoes with `cancelClose()` before returning; a confirmed close uses `close()`, which does not
+ask again, and editor code that closes the window calls `requestClose()`; each successful open and save is
 added to the shared recent-projects list through `RecentProjectRecording.h`, except an untitled template, which
 waits for its first save to a folder; `forgetSaveTarget` drops the save file and folder when `ProjectLoadTracker.h` sees
 another editor's load), `GuiComponents` (whose numeric widgets refuse a non-finite ctrl-click entry, restoring

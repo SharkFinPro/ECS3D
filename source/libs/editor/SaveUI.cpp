@@ -19,31 +19,19 @@
 #include <utility>
 #include <vector>
 
-namespace {
-  // GLFW's close callback is a plain function pointer with no room for a captured `this`, and only one
-  // SaveUI (one window) exists per editor process, so a single back-pointer is enough to reach it.
-  SaveUI* s_activeSaveUI = nullptr;
-}
-
 SaveUI::SaveUI(ProjectSerializer* projectSerializer, std::shared_ptr<vke::VulkanEngine> renderer)
   : m_projectSerializer(projectSerializer),
     m_renderer(std::move(renderer))
 {
-  s_activeSaveUI = this;
-
   registerWindowEvents();
 }
 
 SaveUI::~SaveUI()
 {
-  if (s_activeSaveUI == this)
-  {
-    s_activeSaveUI = nullptr;
-  }
-
   if (m_renderer)
   {
     m_renderer->getWindow()->removeListener(m_dropEventListener);
+    m_renderer->getWindow()->removeListener(m_closeRequestListener);
   }
 }
 
@@ -530,9 +518,13 @@ void SaveUI::registerWindowEvents()
     }
   });
 
-  // vke sets no close callback of its own (see Window.h), so this is free to claim. GLFW callbacks can't
-  // capture state, hence the s_activeSaveUI back-pointer above.
-  glfwSetWindowCloseCallback(window->getWindow(), windowCloseCallback);
+  m_closeRequestListener = window->on<vke::CloseRequestEvent>([this](const vke::CloseRequestEvent&) {
+    if (answerCloseRequest(*m_renderer->getWindow(), isDirty(), m_showUnsavedChangesModal) !=
+        DiscardDecision::performNow)
+    {
+      guardDiscard(PendingDiscard::closeWindow);
+    }
+  });
 }
 
 void SaveUI::guardDiscard(const PendingDiscard action, std::filesystem::path path)
@@ -575,28 +567,13 @@ void SaveUI::performDiscard(const PendingDiscard action, const std::filesystem::
       break;
 
     case PendingDiscard::closeWindow:
-      // Re-affirm the close the window-close callback vetoed; now that it's resolved, let GLFW proceed.
-      glfwSetWindowShouldClose(m_renderer->getWindow()->getWindow(), true);
+      // Not requestClose(), which would ask again.
+      m_renderer->getWindow()->close();
       break;
 
     case PendingDiscard::none:
       break;
   }
-}
-
-void SaveUI::windowCloseCallback(GLFWwindow* window)
-{
-  if (!s_activeSaveUI || !s_activeSaveUI->isDirty())
-  {
-    // Nothing to lose - let the close proceed as GLFW already intends.
-    return;
-  }
-
-  // Veto it here; guardDiscard re-affirms the close (PendingDiscard::closeWindow, above) once the
-  // unsaved-changes prompt resolves, or leaves it vetoed on Cancel.
-  glfwSetWindowShouldClose(window, false);
-
-  s_activeSaveUI->guardDiscard(PendingDiscard::closeWindow);
 }
 
 void SaveUI::displayUnsavedChangesModal()
@@ -650,8 +627,6 @@ void SaveUI::displayUnsavedChangesModal()
 
     ImGui::SameLine();
 
-    // No Escape shortcut here: vke::Window::update() quits on Escape held regardless of this modal, so
-    // binding Escape to Cancel would make it read as "dismiss the prompt" while it actually closes the app.
     if (ImGui::Button("Cancel", ImVec2(100, 0)))
     {
       m_showUnsavedChangesModal = false;

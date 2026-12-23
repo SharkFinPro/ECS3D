@@ -27,6 +27,20 @@ enum class DiscardDecision {
   return DiscardDecision::prompt;
 }
 
+// Answers a window's close request. The window is already marked to close, and the frame loop reads that
+// before any GUI code runs, so a close that has to wait is vetoed here.
+template<typename Window>
+[[nodiscard]] DiscardDecision answerCloseRequest(Window& window, const bool dirty, const bool promptShowing)
+{
+  const auto decision = decideDiscard(dirty, promptShowing);
+  if (decision != DiscardDecision::performNow)
+  {
+    window.cancelClose();
+  }
+
+  return decision;
+}
+
 // Whether an edit that went into the undo history must also hold the project dirty until the next save.
 [[nodiscard]] inline bool editNeedsLatch(const bool playSessionRunning, const bool connected)
 {

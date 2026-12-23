@@ -6,10 +6,54 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <type_traits>
 
 namespace {
   using namespace editHistoryFixtures;
+
+  // The should-close flag as vke::Window keeps it, for both the title bar's requestClose() and a native
+  // close: it is set first, then the listener runs.
+  struct FakeWindow {
+    bool shouldClose = false;
+    std::function<void()> onCloseRequest;
+
+    void requestClose()
+    {
+      shouldClose = true;
+      onCloseRequest();
+    }
+
+    void cancelClose()
+    {
+      shouldClose = false;
+    }
+
+    void close()
+    {
+      shouldClose = true;
+    }
+
+    [[nodiscard]] bool isOpen() const
+    {
+      return !shouldClose;
+    }
+  };
+
+  struct ClosingEditor {
+    FakeWindow window;
+    bool dirty = false;
+    bool promptShowing = false;
+    DiscardDecision decision = DiscardDecision::performNow;
+
+    ClosingEditor()
+    {
+      window.onCloseRequest = [this] {
+        decision = answerCloseRequest(window, dirty, promptShowing);
+        promptShowing = promptShowing || decision == DiscardDecision::prompt;
+      };
+    }
+  };
 
   // A scene, its history and the unsaved-changes tracker, wired the way the editor wires them: the
   // tracker reads the history's position, and a recorded edit does not call markEdited.
@@ -353,4 +397,45 @@ TEST(UnsavedChanges, AnEditHistoryCannotBeCopied)
   static_assert(!std::is_copy_assignable_v<edits::EditHistory>);
   static_assert(std::is_move_constructible_v<edits::EditHistory>);
   SUCCEED();
+}
+
+TEST(UnsavedChanges, ACloseRequestOnACleanProjectCloses)
+{
+  ClosingEditor editor;
+
+  editor.window.requestClose();
+
+  EXPECT_EQ(editor.decision, DiscardDecision::performNow);
+  EXPECT_FALSE(editor.window.isOpen());
+  EXPECT_FALSE(editor.promptShowing);
+}
+
+TEST(UnsavedChanges, ACloseRequestOnADirtyProjectIsHeldForThePrompt)
+{
+  ClosingEditor editor;
+  editor.dirty = true;
+
+  editor.window.requestClose();
+
+  EXPECT_EQ(editor.decision, DiscardDecision::prompt);
+  EXPECT_TRUE(editor.window.isOpen());
+  EXPECT_TRUE(editor.promptShowing);
+}
+
+TEST(UnsavedChanges, ARepeatedCloseRequestKeepsTheWindowOpenUntilThePromptIsConfirmed)
+{
+  ClosingEditor editor;
+  editor.dirty = true;
+  editor.window.requestClose();
+  ASSERT_TRUE(editor.promptShowing);
+
+  editor.window.requestClose();
+
+  EXPECT_EQ(editor.decision, DiscardDecision::ignore);
+  EXPECT_TRUE(editor.window.isOpen());
+  EXPECT_TRUE(editor.promptShowing);
+
+  editor.window.close();
+
+  EXPECT_FALSE(editor.window.isOpen());
 }
