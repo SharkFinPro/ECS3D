@@ -24,8 +24,15 @@ add_library(${PROJECT_NAME}
   LogSetup.h
   LogSlot.cpp
   LogSlot.h
+  CrashReporting.cpp
+  CrashReporting.h
 )
 
 target_include_directories(${PROJECT_NAME} PUBLIC
   ${CMAKE_CURRENT_SOURCE_DIR}
 )
+
+if (ECS3D_SENTRY)
+  target_link_libraries(${PROJECT_NAME} PUBLIC sentry::sentry)
+  target_compile_definitions(${PROJECT_NAME} PUBLIC ECS3D_SENTRY=1)
+endif()

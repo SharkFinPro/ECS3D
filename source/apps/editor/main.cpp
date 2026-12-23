@@ -3,6 +3,7 @@
 #include <ProjectPaths.h>
 #include <Log.h>
 #include <ConsoleSink.h>
+#include <CrashReporting.h>
 #include <LogSetup.h>
 #include <memory>
 #include <iostream>
@@ -79,6 +80,7 @@ int main(const int argc, char** argv)
     }
 
     addFileSinkFromArguments(argc, argv, "editor", LogCategory::editor);
+    initCrashReporting("editor");
 
     EditorApp app(parseOptions(argc, argv));
 

@@ -4,6 +4,7 @@
 #include <ProjectPaths.h>
 #include <Log.h>
 #include <ConsoleSink.h>
+#include <CrashReporting.h>
 #include <LogSetup.h>
 #include <memory>
 #include <stdexcept>
@@ -104,6 +105,7 @@ int main(const int argc, char** argv)
     }
 
     addFileSinkFromArguments(argc, argv, "client", LogCategory::client);
+    initCrashReporting("client");
 
     ClientApp app(parseOptions(argc, argv));
 
