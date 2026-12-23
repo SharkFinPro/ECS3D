@@ -98,7 +98,7 @@ void AssetInspector::setAssetRegistry(const AssetRegistry* registry)
 }
 
 namespace {
-  // Whether the asset is a flat file asset (or prefab) the registry owns, so it takes a live display-name
+  // Whether the asset is a flat file asset (or prefab) the registry owns, so it takes a display-name
   // override and can be deleted from here. A Scene record is regenerated from the SceneManager on every
   // snapshot, so a scene rename changes the scene's real name instead (displaySceneNameField).
   bool isRenamable(const AssetType type)
