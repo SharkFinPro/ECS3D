@@ -323,6 +323,37 @@ TEST(FastBody, ATerrainWallStopsAFastBall)
   }
 }
 
+// Faster than this the terrain trace, which starts on the floor, misses the wall even in a sweep of the solve.
+TEST(FastBody, ATerrainWallStopsAFastBallRestingOnTheSameTerrain)
+{
+  constexpr float face = 120.0f;
+  constexpr float floor = 40.0f;
+
+  for (const auto speed : { 10.0f, 20.0f, 30.0f, 60.0f })
+  {
+    for (const auto distance : { 0.5f, 4.0f, 8.0f })
+    {
+      SCOPED_TRACE(::testing::Message() << "speed " << speed << ", distance " << distance);
+      World world;
+      const auto ground = addObject(world.scene, "Terrain");
+      const auto terrain = std::make_shared<Terrain>();
+      const auto volume = std::make_shared<terrain::TerrainVolume>(terrainResting::voxel);
+      terrainResting::fillField(*volume, [](const glm::vec3 p)
+      {
+        return std::min(p.y - floor, std::max(face - p.x, p.x - face - 10.0f));
+      });
+      ground->addComponent(terrain);
+      terrain->setVolume(volume);
+      const auto object = world.add(Shape::sphere, { face - 1.0f - distance, floor + 0.995f, 120 });
+      bodyOf(object)->setVelocity(perTick(speed));
+
+      const float furthest = furthestReach(world, object, 1.0f, { distance, speed });
+
+      EXPECT_LE(furthest, face + slop);
+    }
+  }
+}
+
 TEST(FastBody, AFastBodyWithNothingInItsWayMovesOnTheTickItsVelocityIsSet)
 {
   World world;
