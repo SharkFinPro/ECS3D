@@ -21,6 +21,8 @@ Related design notes: [replication.md](../../../docs/architecture/replication.md
   system shares. Collider caches key on `Transform::getWorldUpdateID`.
 - A change to `ObjectManager`'s object list or to an object's collider slot calls
   `ObjectManager::noteStructureChange()`, or `TerrainBinder` keeps a stale cache.
+- A `sceneEdit` op that `replayableEdit` accepts is replayed by every view. It must give the same result there as on
+  the server ([replication.md](../../../docs/architecture/replication.md#replayed-edits)).
 - Recursion into a wire or JSON object tree stops at `maxObjectDepth` (`objects/Object.h`).
 - A user preference belongs in `ECS3DSettings`, not in a scene, a prefab or a snapshot.
 - Terrain data has its own rules in [terrain/AGENTS.md](terrain/AGENTS.md).

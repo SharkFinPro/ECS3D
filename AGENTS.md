@@ -117,8 +117,8 @@ lives on a spawned `--edit` server, so **edits are commands sent to the server, 
 scene starts stopped until the editor presses play, and **stopping a scene discards every runtime change**: `stop()`
 rebuilds the object tree from the snapshot `start()` took, uuids preserved.
 
-**Replication.** Structure travels as a full `ProjectPacker` snapshot, per-tick motion as a binary `stateDelta`,
-and editor edits as typed commands that only a connection the transport authorized as `Role::editor` may send.
+**Replication.** Structure travels as a `ProjectPacker` snapshot or a replayed edit, per-tick motion as a binary
+`stateDelta`, and editor edits as typed commands that only a connection authorized as `Role::editor` may send.
 Undo sends a new reverse edit through that same path rather than rewinding locally.
 
 ## Documentation map

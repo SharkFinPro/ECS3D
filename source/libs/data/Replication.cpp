@@ -1234,7 +1234,7 @@ namespace {
       }
 
       // Dropping an object back onto the parent it already has would only move it to the end of the
-      // sibling list and cost a re-snapshot.
+      // sibling list and cost a broadcast.
       if (object->getParent() == parent)
       {
         return SceneEditResult::rejected;
@@ -1343,7 +1343,7 @@ namespace {
       }
 
       // Same slot it already occupies (removing then reinserting at its own old index reproduces the
-      // same arrangement) - well formed, but a no-op not worth a re-snapshot.
+      // same arrangement) - well formed, but a no-op not worth a broadcast.
       if (!changesParent
           && static_cast<std::size_t>(currentIt - targetSiblings.begin()) == index)
       {
@@ -1478,6 +1478,22 @@ namespace {
 
     return SceneEditResult::malformedEdit;
   }
+}
+
+std::string_view describe(const SceneEditResult result)
+{
+  switch (result)
+  {
+    case SceneEditResult::malformedEdit: return "the edit is missing a field it needs";
+    case SceneEditResult::unknownObject: return "no such object";
+    case SceneEditResult::unknownComponent: return "no such component";
+    case SceneEditResult::unknownAsset: return "no such prefab";
+    case SceneEditResult::rejected: return "it would change nothing, or make a cycle";
+    case SceneEditResult::failed: return "it threw part way through";
+    case SceneEditResult::applied: return "it was applied";
+  }
+
+  return "it was applied";
 }
 
 SceneEditResult applySceneEdit(ObjectManager& objectManager, const nlohmann::json& edit,

@@ -34,7 +34,8 @@ enum class MessageType : uint8_t {
                  // widths are fixed so a 32-bit peer and a 64-bit one agree; byte order is still the
                  // host's, so peers of differing endianness would not.
   editComponent, // editor -> server -> all: a single component value edit (replication::buildComponentEdit)
-  sceneEdit,     // editor -> server: a structural edit (add/remove object/component); server re-snapshots
+  sceneEdit,     // editor -> server: a structural edit (add/remove object/component); the server sends it back to
+                 // every view to replay (replication::replayableEdit), or re-snapshots
   sceneControl,  // editor -> server: scene lifecycle (SceneControlOp + optional scene uuid); server re-snapshots
   loadProject,   // editor -> server: replace the project with this packed blob, then optionally the project root
                  // (one string, see appendProjectScriptRoot) the server compiles scripts from; server re-snapshots

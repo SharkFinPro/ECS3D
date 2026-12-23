@@ -130,8 +130,8 @@ private:
   // Whether to draw the Highlight toggle (see setShowHighlightToggle).
   bool m_showHighlightToggle = true;
 
-  // Components whose deletion we've already sent (markedAsDeleted persists until the next snapshot
-  // rebuilds the object), so we don't re-send the same removeComponent every frame. Keyed by the
+  // Components whose deletion we've already sent (markedAsDeleted persists until the server's answer
+  // removes the component), so we don't re-send the same removeComponent every frame. Keyed by the
   // owning object's uuid plus the component's type identity (see componentIdentity in the .cpp),
   // never by address: an address can be reused by a same-size allocation right after a free
   // (TransientObject::rebuild, replication::applySceneEdit's add/remove component path), which would
