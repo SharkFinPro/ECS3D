@@ -84,6 +84,7 @@ namespace
   // editor may edit (development only); an explicit --token still applies.
   // An empty project runs the built-in sample (Welcome and the demo scenes); --project loads a file.
   // --simulate-when-empty keeps the scene ticking with no one connected; by default it pauses until a join.
+  // --debug-scripts compiles the scripts without optimization; by default they are optimized.
   ServerApp::LaunchOptions parseOptions(const int argc, char** argv)
   {
     ServerApp::LaunchOptions options;
@@ -125,6 +126,10 @@ namespace
       else if (arg == "--simulate-when-empty")
       {
         options.simulateWhenEmpty = true;
+      }
+      else if (arg == "--debug-scripts")
+      {
+        options.debugScripts = true;
       }
       else if (isValueFlag(arg, "--token", i, argc))
       {

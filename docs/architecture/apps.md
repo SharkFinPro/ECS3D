@@ -34,6 +34,7 @@ while playing) the same way it already undoes an edited Transform.
   `--simulate-when-empty` (keep ticking with no one connected rather than pausing until a join),
   `--stats-interval` (seconds between stats log lines, a whole number 0-3600 parsed by
   `net::parseStatsIntervalArgument`, default 10, 0 disables; a missing or invalid value logs an error and exits 1),
+  `--debug-scripts` (compile scripts unoptimized, see [scripting.md](scripting.md#compilation-and-hot-reload)),
   `--log-file`/`--no-log-file`. Links Data+Sim+Scripting+Net+ClrHost+Profile+Log.
   Ctrl+C and Ctrl+Break (SIGINT and SIGTERM on POSIX) request an orderly stop through `ShutdownSignal`, which
   `run()` polls through `shouldKeepRunning`: the loop exits, live scripts are stopped and the shutdown is logged.
@@ -93,6 +94,8 @@ while playing) the same way it already undoes an edited Transform.
   another instance's server that holds a fixed port. The wait and the connect retries stop at once when the child
   has exited (`ServerProcess::hasExited`), and the app logs that the server exited before it started listening,
   with the server's log path. An explicit `--port` is passed through as is.
+- **Debug scripts.** The editor adds `--debug-scripts` to the server it spawns when the `editor.scripts.debug`
+  preference is on (`net::debugScriptsArgument`), read once at startup. The client's server is always optimized.
 - Each app's `main` registers a `ConsoleSink` with `Log` before anything else runs, then a `FileSink`
   writing to `<user data dir>/logs/<app>.log` (`editor`, `client` or `server`); `--log-file <path>`
   writes elsewhere and `--no-log-file` registers none. An app writing its default log takes a log slot

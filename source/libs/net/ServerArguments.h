@@ -65,6 +65,12 @@ namespace net {
   return value;
 }
 
+// The --debug-scripts flag (with its leading space) for a spawned local server; empty when off.
+[[nodiscard]] inline std::string debugScriptsArgument(const bool debug)
+{
+  return debug ? " --debug-scripts" : "";
+}
+
 }
 
 #endif //SERVERARGUMENTS_H

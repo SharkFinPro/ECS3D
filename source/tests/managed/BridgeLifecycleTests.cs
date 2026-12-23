@@ -624,7 +624,7 @@ public class BridgeLifecycleTests : IDisposable
     var first = WriteIn(builtIn, "a.cs", ScriptSource("Shared"));
     var second = WriteIn(project, "b.cs", ScriptSource("Shared"));
 
-    var result = ScriptCompiler.Compile(Bridge.CollectSourceFiles(new[] { builtIn, project }));
+    var result = ScriptCompiler.Compile(Bridge.CollectSourceFiles(new[] { builtIn, project }), debug: false);
 
     Assert.False(result.Success);
     var message = Assert.Single(result.DuplicateMessages);

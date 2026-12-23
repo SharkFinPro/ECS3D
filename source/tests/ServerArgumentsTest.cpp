@@ -31,6 +31,14 @@ TEST(ServerArguments, PortArgumentKeepsTheTokenLastArgumentLast)
   EXPECT_EQ(net::splitArguments(arguments), (Tokens{ "--edit", "--ephemeral", "--port", "3100", "--token", "abc" }));
 }
 
+TEST(ServerArguments, DebugScriptsFlagIsPassedOnlyWhenOn)
+{
+  EXPECT_EQ(net::splitArguments("--edit" + net::debugScriptsArgument(true) + " --token abc"),
+            (Tokens{ "--edit", "--debug-scripts", "--token", "abc" }));
+  EXPECT_EQ(net::splitArguments("--edit" + net::debugScriptsArgument(false) + " --token abc"),
+            (Tokens{ "--edit", "--token", "abc" }));
+}
+
 TEST(ServerArguments, ParsePortArgumentAcceptsWholeDecimalPortsInRange)
 {
   EXPECT_EQ(net::parsePortArgument("0"), 0);

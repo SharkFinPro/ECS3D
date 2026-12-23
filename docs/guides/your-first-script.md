@@ -168,8 +168,12 @@ scripts keep running." They run unchanged. The server does not retry the same br
 again the next time a file changes. A script whose class cannot be created logs one warning and is left
 unattached, with its saved field values kept.
 
-If a running script throws an exception, the server logs it and stops calling that script. Other scripts
-keep running. Fix the code and save it, and the next reload gives it a fresh start.
+If a running script throws an exception, the server logs it with a stack trace naming the file and line, and stops
+calling that script. Other scripts keep running. Fix the code and save it, and the next reload gives it a fresh
+start.
+
+Scripts are compiled optimized. To step through one in a debugger, turn on Debug scripts under Window, Settings,
+Scripts, and restart the editor. A server started by hand takes `--debug-scripts` instead.
 
 ## Next
 

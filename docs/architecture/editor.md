@@ -56,7 +56,8 @@ frame rate limit (`editor.display.vsync`/`editor.display.maxFps`, applied at ren
 explanatory notes; its Reset to defaults covers frame pacing only), then a Rendering block with the Ray tracing checkbox (`editor.display.rayTracing`, default on like
 the engine's; `EditorViewportSettings.h` holds the read/write helpers and `rayTracingAtStartup`, which keeps a stored
 true off on a device that cannot ray trace; applied after renderer creation and live, greyed out when unsupported);
-Keybinds lists every
+Scripts holds the "Debug scripts" checkbox (`editor.scripts.debug`, `EditorScriptSettings`, default off) and names
+the mode of this session's server, which the preference only changes at the next editor start; Keybinds lists every
 `EditorAction`, its current chord, and Rebind/Unbind/Reset controls, driving `KeybindDispatcher`'s capture mode
 and showing a conflict modal - naming the holding action, no reassign option - when a rebind targets an
 already-held chord; `KeybindRebindFlow::reconcileCapture` keeps the flow and the dispatcher's capture in

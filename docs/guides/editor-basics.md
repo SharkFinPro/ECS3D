@@ -160,7 +160,7 @@ in your scripts appear here too.
 
 ## Settings
 
-Open Window, then Settings. It has four sections.
+Open Window, then Settings. It has five sections.
 
 - Appearance: the editor's colors.
 - Viewport: camera speed, Show Grid, the Stats readout (frame, server tick and network figures in the viewport
@@ -172,6 +172,8 @@ Open Window, then Settings. It has four sections.
   out if the device cannot ray trace.
 - Keybinds: every action with its current key, plus Rebind, Unbind and Reset buttons, and Reset all to
   defaults. Rebinding to a key another action already uses is refused and names that action.
+- Scripts: Debug scripts compiles your scripts without optimization, for stepping through them in a debugger. It
+  applies from the next time the editor starts, and the section shows the mode of the current session.
 
 Settings belong to you and your machine. They are not saved in the project.
 
