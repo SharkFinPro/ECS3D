@@ -230,6 +230,7 @@ add_executable(${PROJECT_NAME}
   SerializationRoundTripTest.cpp
   ProjectSerializerLogTest.cpp
   StateDeltaTest.cpp
+  StateDeltaStreamTest.cpp
   StatusPayloadTest.cpp
   SceneDeleteTest.cpp
   SceneManagerTest.cpp

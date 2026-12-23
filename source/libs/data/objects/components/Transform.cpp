@@ -311,6 +311,16 @@ uint64_t Transform::getWorldUpdateID() const
   return worldID;
 }
 
+uint64_t Transform::getLocalUpdateID() const
+{
+  return m_worldStamp;
+}
+
+uint64_t Transform::latestUpdateID()
+{
+  return g_stampClock;
+}
+
 void Transform::markReparented()
 {
   m_worldStamp = nextStamp();

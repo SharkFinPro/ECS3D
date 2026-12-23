@@ -6,6 +6,7 @@
 #include <Lane.h>
 #include <PhysicsSystem.h>
 #include <SnapshotLog.h>
+#include <StateDeltaStream.h>
 #include "ServerStatsFeed.h"
 #include "StatsSummary.h"
 #include <StatsSubscriptions.h>
@@ -117,6 +118,8 @@ private:
   // LogBindings) can be forwarded to editor connections - the local console window some launches show is
   // separate from this and keeps working either way. Null on a non-edit server. See forwardLogToEditors.
   std::shared_ptr<RemoteLogSink> m_remoteLogSink;
+
+  StateDeltaStream m_stateDeltaStream;
 
   profile::Lane m_lane;
   StatsCounters m_counters;
@@ -368,7 +371,7 @@ private:
 
   void broadcastSceneStatus() const;
 
-  void broadcastStateDelta() const;
+  void broadcastStateDelta();
 
   // Drain the spawn/destroy a script requested this tick (buffered on BindingContext): broadcast an
   // objectSpawned/objectDestroyed per change, then actually delete the marked objects. Runs after the

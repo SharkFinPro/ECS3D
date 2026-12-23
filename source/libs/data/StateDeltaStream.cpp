@@ -1,0 +1,25 @@
+#include "StateDeltaStream.h"
+#include "Replication.h"
+#include "objects/components/Transform.h"
+
+std::optional<net::Message> StateDeltaStream::next(const ObjectManager& objectManager, const SceneStatus status)
+{
+  if (status != SceneStatus::running)
+  {
+    return std::nullopt;
+  }
+
+  // Read before packing, so a write made after it is never skipped by the next call.
+  const auto packedAt = Transform::latestUpdateID();
+
+  net::Message message(net::MessageType::stateDelta);
+  const auto count = replication::packStateDelta(message, objectManager, m_changedAfter);
+  m_changedAfter = packedAt;
+
+  if (count == 0)
+  {
+    return std::nullopt;
+  }
+
+  return message;
+}
