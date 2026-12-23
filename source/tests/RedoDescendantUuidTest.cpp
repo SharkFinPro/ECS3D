@@ -114,7 +114,7 @@ namespace {
   {
     return {
       { "name", name },
-      { "components", nlohmann::json::array() },
+      { "components", nlohmann::json::array({ Transform().serialize() }) },
       { "scripts", nlohmann::json::array() },
       { "children", children }
     };
