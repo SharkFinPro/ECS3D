@@ -1,10 +1,13 @@
 #include <gtest/gtest.h>
 
 #include <NewUuid.h>
+#include <NewUuidSeed.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <random>
 #include <set>
 #include <sstream>
 #include <string>
@@ -32,6 +35,18 @@ namespace {
     text << file.rdbuf();
     return text.str();
   }
+
+  // Returns firstWord once, then counts up from rest.
+  struct FakeDevice {
+    std::uint32_t firstWord = 1;
+    std::uint32_t rest = 2;
+    std::size_t draws = 0;
+
+    std::uint32_t operator()()
+    {
+      return draws++ == 0 ? firstWord : rest++;
+    }
+  };
 
   struct GeneratorScan {
     std::size_t visited = 0;
@@ -63,6 +78,27 @@ namespace {
     }
     return scan;
   }
+}
+
+TEST(NewUuidTest, SeedingDrawsEveryStateWordFromTheDevice)
+{
+  FakeDevice device;
+  const auto engine = seededEngine(device);
+
+  EXPECT_EQ(device.draws, std::mt19937::state_size);
+  EXPECT_NE(engine, std::mt19937{});
+}
+
+TEST(NewUuidTest, DevicesAgreeingOnlyOnTheFirstWordSeedDifferentEngines)
+{
+  FakeDevice first{ .firstWord = 7, .rest = 100 };
+  FakeDevice second{ .firstWord = 7, .rest = 200 };
+  FakeDevice same{ .firstWord = 7, .rest = 100 };
+
+  const auto engine = seededEngine(first);
+
+  EXPECT_EQ(engine, seededEngine(same));
+  EXPECT_NE(engine, seededEngine(second));
 }
 
 TEST(NewUuidTest, IdsAreUniqueRandomUuids)

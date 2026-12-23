@@ -7,6 +7,7 @@ add_library(${PROJECT_NAME}
   ComponentRegistration.h
   NewUuid.cpp
   NewUuid.h
+  NewUuidSeed.h
   ProjectFingerprint.cpp
   ProjectFingerprint.h
   ProjectOrigin.cpp
