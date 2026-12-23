@@ -18,6 +18,9 @@ public:
 
   ~NetServer();
 
+  // How long a connection may send nothing before it is dropped, 0 never dropping one; call before start.
+  void setClientTimeout(int32_t seconds) const;
+
   // editMode enables granting Role::editor at the handshake; authToken (if non-empty) is the token an
   // editor must then present to be authorized. Throws std::runtime_error, leaving the server stopped, when
   // the transport cannot listen on port (taken, out of range, or any other failure).

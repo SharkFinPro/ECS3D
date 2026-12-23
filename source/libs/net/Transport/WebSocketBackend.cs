@@ -100,6 +100,9 @@ internal sealed class WebSocketBackend : TransportBackend
   // connect timeout (~21 s on Windows) and outlives the whole budget on its own.
   private const int ConnectTimeoutMs = 3000;
 
+  private static readonly byte[] PingMessage = [PingType];
+  private static readonly byte[] PongMessage = [PongType];
+
   // A WebSocket is safe for one concurrent send and one concurrent receive, but not for concurrent sends.
   // Only the connection's sender thread sends server-side; the send lock keeps any future sender honest.
   private sealed class Connection(WebSocket socket, CancellationTokenSource cts, int connId, SendQueue outbox)
@@ -112,6 +115,7 @@ internal sealed class WebSocketBackend : TransportBackend
     public readonly SendQueue Outbox = outbox;
     // Drains Outbox onto the socket. Set once, before the connection joins the broadcast list.
     public Thread? Sender;
+    public readonly PeerLiveness Liveness = new();
   }
 
   public override int ServerStart(int port, bool editMode, string expectedToken)
@@ -141,6 +145,7 @@ internal sealed class WebSocketBackend : TransportBackend
     var boundPort = BoundPort();
     _boundPort = boundPort;
     _serverRunning = true;
+    Pinger.Start(PingIntervalMs, PingTick);
 
     _acceptThread = new Thread(AcceptLoop) { IsBackground = true, Name = "ecs3d-net-accept" };
     _acceptThread.Start();
@@ -184,6 +189,7 @@ internal sealed class WebSocketBackend : TransportBackend
     // the thread to actually finish. Join here so ServerStop (and therefore NetServer::stop, and therefore
     // ServerApp's destructor) does not return while a socket thread can still call back into the C++
     // NetServer it is tearing down.
+    Pinger.Stop();
     JoinThread(_acceptThread, "accept");
     foreach (var thread in connectionThreads)
     {
@@ -284,6 +290,35 @@ internal sealed class WebSocketBackend : TransportBackend
         }
 
         return;
+      }
+
+      if (ReferenceEquals(message, PingMessage))
+      {
+        conn.Liveness.PingWritten();
+      }
+    }
+  }
+
+  // Runs on the ping thread: drops the peers that have gone silent and queues a ping for the rest.
+  private void PingTick()
+  {
+    Connection[] connections;
+    lock (_clientsLock)
+    {
+      connections = _connections.ToArray();
+    }
+
+    foreach (var conn in connections)
+    {
+      if (!conn.Liveness.IsSilent(SilenceTimeoutMs, PingReplyWindowMs))
+      {
+        // A full queue is left to the next data message, which drops the peer for it.
+        conn.Outbox.TryEnqueue(PingMessage);
+      }
+      else if (Reap(conn))
+      {
+        Transport.Log(TransportLogLevel.Warn,
+          $"Dropping connection {conn.ConnId}: nothing arrived from it for {SilenceTimeoutMs} ms.");
       }
     }
   }
@@ -423,15 +458,21 @@ internal sealed class WebSocketBackend : TransportBackend
         _connections.Add(conn);
       }
 
+      Action heard = admitted.Liveness.Heard;
       while (_serverRunning)
       {
-        var message = ReceiveMessage(ws, cts.Token);
+        var message = ReceiveMessage(ws, cts.Token, progressed: heard);
         if (message is null || message.Length < 1)
         {
           break;
         }
 
-        Transport.DeliverServer(connId, message[0], Payload(message));
+        heard();
+
+        if (message[0] < PongType)
+        {
+          Transport.DeliverServer(connId, message[0], Payload(message));
+        }
       }
     }
     catch
@@ -575,6 +616,30 @@ internal sealed class WebSocketBackend : TransportBackend
     return 1;
   }
 
+  // Runs on the receive thread. A send holding the lock is itself a sign of life to the server, and waiting
+  // for it would stop this thread reading.
+  private void SendPong(ClientConnection connection)
+  {
+    if (!_clientSendLock.Wait(0))
+    {
+      return;
+    }
+
+    try
+    {
+      connection.Socket.SendAsync(new ArraySegment<byte>(PongMessage), WebSocketMessageType.Binary,
+        endOfMessage: true, connection.Cts.Token).GetAwaiter().GetResult();
+    }
+    catch
+    {
+      // The connection is going away; the receive loop reports it.
+    }
+    finally
+    {
+      _clientSendLock.Release();
+    }
+  }
+
   // A connect that fails before the client fields take ownership leaves the socket and its invoker as
   // locals that DisconnectClient cannot see, so a retry loop would otherwise drop a pair per attempt.
   // Safe to call once the fields did take them: both disposals are idempotent.
@@ -653,7 +718,14 @@ internal sealed class WebSocketBackend : TransportBackend
           break;
         }
 
-        Transport.DeliverClient(message[0], Payload(message));
+        if (message[0] == PingType)
+        {
+          SendPong(connection);
+        }
+        else if (message[0] < PongType)
+        {
+          Transport.DeliverClient(message[0], Payload(message));
+        }
       }
     }
     catch
@@ -809,7 +881,8 @@ internal sealed class WebSocketBackend : TransportBackend
   //
   // Internal (rather than private) so ECS3DManagedTests can drive it against a server-side WebSocket
   // built over hand-built client frames via InternalsVisibleTo (see Transport/AssemblyInfo.cs).
-  internal static byte[]? ReceiveMessage(WebSocket ws, CancellationToken token, int maxBytes = MaxMessageBytes)
+  internal static byte[]? ReceiveMessage(WebSocket ws, CancellationToken token, int maxBytes = MaxMessageBytes,
+    Action? progressed = null)
   {
     var buffer = new byte[8192];
     using var assembled = new MemoryStream();
@@ -842,6 +915,8 @@ internal sealed class WebSocketBackend : TransportBackend
       }
 
       assembled.Write(buffer, 0, result.Count);
+      // A large message still arriving counts as a sign of life.
+      progressed?.Invoke();
 
       if (result.EndOfMessage)
       {

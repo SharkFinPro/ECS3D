@@ -22,12 +22,31 @@ public enum TransportProtocol
 // handshake/authorization policy, which lives here.
 internal abstract class TransportBackend
 {
-  // The connection handshake is the first message on every connection: a reserved type byte (outside the
-  // C++ MessageType enum, so it's consumed here and never delivered to C++) carrying [role byte][token
-  // UTF-8]. The server authorizes the connection from it before any protocol message flows.
+  // Type bytes from PongType up are reserved: outside the C++ MessageType enum, consumed here and never
+  // delivered to C++. The connection handshake is the first message on every connection, carrying [role
+  // byte][token UTF-8]; the server authorizes the connection from it before any protocol message flows. Once
+  // admitted, the server pings the client, which replies with a pong.
   protected const byte HandshakeType = 0xFF;
+  protected const byte PingType = 0xFD;
+  protected const byte PongType = 0xFC;
   protected const byte RolePlayer = 0;
   protected const byte RoleEditor = 1;
+
+  // The liveness timings, internal so ECS3DManagedTests can shrink them.
+  internal int PingIntervalMs = 5000;
+  internal int SilenceTimeoutMs = 20000;
+
+  private protected readonly Heartbeat Pinger = new();
+
+  // clientTimeoutSeconds of 0 never drops a silent peer.
+  public void SetClientTimeout(int clientTimeoutSeconds)
+  {
+    SilenceTimeoutMs = clientTimeoutSeconds * 1000;
+  }
+
+  // How long an unanswered ping is waited on: a silent peer is then dropped about SilenceTimeoutMs after it was
+  // last heard, since its first unanswered ping goes out within PingIntervalMs of that.
+  protected int PingReplyWindowMs => Math.Max(SilenceTimeoutMs - PingIntervalMs, PingIntervalMs);
 
   // The most a single inbound message may be before the connection is dropped. A peer declares its own
   // frame length, so without a ceiling a peer that has not even handshaked yet can name any number and
@@ -152,7 +171,7 @@ internal abstract class TransportBackend
   // instead of waiting past it. A no-op for null, an already-finished thread, or the calling thread
   // itself - joining the current thread would deadlock, and ServerStop/DisconnectClient could in
   // principle be reached from a callback running on one of these threads.
-  protected static void JoinThread(Thread? thread, string label)
+  internal static void JoinThread(Thread? thread, string label)
   {
     if (thread == null || thread == Thread.CurrentThread || !thread.IsAlive)
     {

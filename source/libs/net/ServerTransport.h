@@ -26,6 +26,9 @@ class ServerTransport {
 public:
   virtual ~ServerTransport() = default;
 
+  // How long a connection may send nothing before it is dropped, 0 never dropping one; call before start.
+  virtual void setClientTimeout(int32_t seconds) = 0;
+
   // Registers the callbacks, then starts listening. Returns the bound port, or a negative ServerStartError.
   virtual int32_t start(int32_t port, bool editMode, const std::string& authToken,
                         const ServerCallbacks& callbacks) = 0;

@@ -107,6 +107,8 @@ firewall allows incoming TCP on the port you chose.
   it starts gets the matching `editor-server-2.log`. Add `--console` to a client or editor to see its log in a
   console window as well. A server that the launcher hosts always writes `server.log`, so two servers hosted at
   once from the launcher share it.
+- **A player was dropped.** The server drops a client it has heard nothing from for 20 seconds, which frees the
+  player's place. Change the wait with `--client-timeout <seconds>` (10-3600, or 0 to never drop).
 - **Frame and network figures.** Press F3 in a client to cycle a statistics overlay through off, compact and
   detailed; start a client with `--stats` to open it in compact mode.
 - **Fullscreen.** Press F11 in a client to switch between windowed and fullscreen. The client remembers the choice

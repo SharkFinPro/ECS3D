@@ -21,6 +21,10 @@ namespace net {
 // box instead of defaulting to port 0.
 inline constexpr int defaultPort = 3000;
 
+// The C# transport owns the type bytes from 0xFC up, which never reach C++: 0xFF is the handshake, and the server
+// pings an admitted connection with 0xFD, which the client answers with 0xFC.
+inline constexpr uint8_t firstReservedTypeByte = 0xFC;
+
 enum class MessageType : uint8_t {
   undefined,
   join,         // client -> server: request the initial Snapshot (carries role + auth at handshake)
@@ -95,6 +99,7 @@ enum class MessageType : uint8_t {
 inline constexpr std::size_t messageTypeCount = 26;
 static_assert(messageTypeCount == static_cast<std::size_t>(MessageType::projectRoot) + 1,
               "messageTypeCount must be one past the last MessageType");
+static_assert(messageTypeCount <= firstReservedTypeByte, "a MessageType must not use a reserved type byte");
 
 [[nodiscard]] constexpr std::string_view messageTypeName(const MessageType type) noexcept
 {

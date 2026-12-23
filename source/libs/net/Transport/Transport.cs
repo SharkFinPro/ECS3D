@@ -148,6 +148,13 @@ public static unsafe class Transport
     }
   }
 
+  // Called before serverStart; see TransportBackend.SetClientTimeout.
+  [UnmanagedCallersOnly]
+  public static void serverSetClientTimeout(int clientTimeoutSeconds)
+  {
+    _backend.SetClientTimeout(clientTimeoutSeconds);
+  }
+
   [UnmanagedCallersOnly]
   public static void serverStop()
   {

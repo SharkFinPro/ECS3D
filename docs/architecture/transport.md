@@ -105,3 +105,17 @@ the socket threads. TCP adds 4 framing bytes per message that the counters do no
 counters are relaxed atomics read as monotonic totals: a reader diffs two reads, as the server's stats line does, which
 also reports sends refused as too large. The refusal path is tested through `TrafficCounters` only, because a real
 oversize message is impractical in a unit test.
+
+## Pings and the silence timeout
+
+The type bytes from 0xFC up belong to the C# backends and are never delivered to C++. The timeout reaches the
+backend through `Transport.serverSetClientTimeout` (`NetServer::setClientTimeout`, called before `start`).
+
+One `ecs3d-net-ping` thread per server queues a ping (0xFD) on every admitted connection each `PingIntervalMs`
+(5 s), and the client's receive thread answers with a pong (0xFC). It skips the pong while a send holds the
+client's write lock, so that the thread never stops reading. The server drops a connection from which nothing has
+arrived for `SilenceTimeoutMs` (20 s by default), checked at each ping; a body still arriving counts. The drop
+takes the ordinary disconnect path, so the player slot is freed. A connection is only judged once a ping has
+been written to its socket and has had `SilenceTimeoutMs - PingIntervalMs` to be answered, so a peer still
+receiving a large message, with the ping queued behind it, is not taken for silent. Neither side depends on the
+tick thread, and the client does not time the server out.

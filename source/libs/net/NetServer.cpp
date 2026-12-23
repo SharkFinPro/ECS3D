@@ -56,6 +56,11 @@ NetServer::~NetServer()
   g_activeServer.compare_exchange_strong(expected, nullptr, std::memory_order_acq_rel);
 }
 
+void NetServer::setClientTimeout(const int32_t seconds) const
+{
+  m_transport->setClientTimeout(seconds);
+}
+
 void NetServer::start(const int port, const bool editMode, const std::string& authToken)
 {
   if (m_started)

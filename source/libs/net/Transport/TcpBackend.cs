@@ -45,6 +45,7 @@ internal sealed class TcpBackend : TransportBackend
     public readonly SendQueue Outbox = outbox;
     // Drains Outbox onto the socket. Set once, before the connection joins the broadcast list.
     public Thread? Sender;
+    public readonly PeerLiveness Liveness = new();
   }
 
   // A stable, monotonically-increasing id handed to each accepted connection, surfaced to C++ on every
@@ -68,8 +69,13 @@ internal sealed class TcpBackend : TransportBackend
   // Lets a test hold a connection's thread between closing its socket and delivering its disconnect.
   internal Action<int>? ServerConnectionExiting;
 
+  private static readonly byte[] PingFrame = FrameBytes(PingType, []);
+  private static readonly byte[] PongFrame = FrameBytes(PongType, []);
+
   // -- Client --
   private TcpClient? _client;
+  // The app thread's sends and the receive thread's pongs must not interleave on the socket.
+  private readonly object _clientWriteLock = new();
   private Thread? _clientThread;
   private volatile bool _clientRunning;
 
@@ -105,6 +111,7 @@ internal sealed class TcpBackend : TransportBackend
     var boundPort = BoundPort();
     _boundPort = boundPort;
     _serverRunning = true;
+    Pinger.Start(PingIntervalMs, PingTick);
 
     _acceptThread = new Thread(AcceptLoop) { IsBackground = true, Name = "ecs3d-net-accept" };
     _acceptThread.Start();
@@ -155,6 +162,7 @@ internal sealed class TcpBackend : TransportBackend
     // thread to actually finish. Join here so ServerStop (and therefore NetServer::stop, and therefore
     // ServerApp's destructor) does not return while a socket thread can still call back into the C++
     // NetServer it is tearing down.
+    Pinger.Stop();
     JoinThread(_acceptThread, "accept");
     foreach (var thread in connectionThreads)
     {
@@ -251,6 +259,11 @@ internal sealed class TcpBackend : TransportBackend
       {
         conn.Client.GetStream().Write(frame, 0, frame.Length);
         sent = true;
+
+        if (ReferenceEquals(frame, PingFrame))
+        {
+          conn.Liveness.PingWritten();
+        }
       }
       catch
       {
@@ -293,6 +306,30 @@ internal sealed class TcpBackend : TransportBackend
     try { conn.Client.Close(); } catch { /* ignore */ }
 
     return removed;
+  }
+
+  // Runs on the ping thread: drops the peers that have gone silent and queues a ping for the rest.
+  private void PingTick()
+  {
+    Connection[] clients;
+    lock (_clientsLock)
+    {
+      clients = _clients.ToArray();
+    }
+
+    foreach (var conn in clients)
+    {
+      if (!conn.Liveness.IsSilent(SilenceTimeoutMs, PingReplyWindowMs))
+      {
+        // A full queue is left to the next data message, which drops the peer for it.
+        conn.Outbox.TryEnqueue(PingFrame);
+      }
+      else if (Reap(conn))
+      {
+        Transport.Log(TransportLogLevel.Warn,
+          $"Dropping connection {conn.ConnId}: nothing arrived from it for {SilenceTimeoutMs} ms.");
+      }
+    }
   }
 
   private void AcceptLoop()
@@ -397,14 +434,21 @@ internal sealed class TcpBackend : TransportBackend
           _clients.Add(conn);
         }
 
+        Action heard = conn.Liveness.Heard;
         while (_serverRunning)
         {
-          if (!ReadFrame(stream, out var type, out var payload, bodyReadTimeoutMs: BodyReadTimeoutMs))
+          if (!ReadFrame(stream, out var type, out var payload, bodyReadTimeoutMs: BodyReadTimeoutMs,
+                progressed: heard))
           {
             break;
           }
 
-          Transport.DeliverServer(connId, type, payload);
+          heard();
+
+          if (type < PongType)
+          {
+            Transport.DeliverServer(connId, type, payload);
+          }
         }
       }
       else
@@ -511,6 +555,29 @@ internal sealed class TcpBackend : TransportBackend
     return 1;
   }
 
+  // Runs on the receive thread. A send holding the lock is itself a sign of life to the server, and waiting
+  // for it would stop this thread reading.
+  private void SendPong(TcpClient client)
+  {
+    if (!Monitor.TryEnter(_clientWriteLock))
+    {
+      return;
+    }
+
+    try
+    {
+      client.GetStream().Write(PongFrame, 0, PongFrame.Length);
+    }
+    catch
+    {
+      // The connection is going away; the receive loop reports it.
+    }
+    finally
+    {
+      Monitor.Exit(_clientWriteLock);
+    }
+  }
+
   public override void ClientDisconnect()
   {
     DisconnectClient();
@@ -544,7 +611,10 @@ internal sealed class TcpBackend : TransportBackend
     {
       // GetStream() is in the try too: a racing teardown can dispose client between the read above and
       // here, and that throws ObjectDisposedException out of GetStream() itself, not just Write.
-      client.GetStream().Write(frame, 0, frame.Length);
+      lock (_clientWriteLock)
+      {
+        client.GetStream().Write(frame, 0, frame.Length);
+      }
     }
     catch
     {
@@ -568,7 +638,14 @@ internal sealed class TcpBackend : TransportBackend
           break;
         }
 
-        Transport.DeliverClient(type, payload);
+        if (type == PingType)
+        {
+          SendPong(client);
+        }
+        else if (type < PongType)
+        {
+          Transport.DeliverClient(type, payload);
+        }
       }
     }
     catch
@@ -639,7 +716,7 @@ internal sealed class TcpBackend : TransportBackend
   // Internal (rather than private) so ECS3DManagedTests can decode a frame straight off a MemoryStream
   // via InternalsVisibleTo (see Transport/AssemblyInfo.cs), the counterpart to FrameBytes above.
   internal static bool ReadFrame(Stream stream, out byte type, out byte[] payload, int maxBytes = MaxMessageBytes,
-    long? deadline = null, int bodyReadTimeoutMs = DefaultBodyReadTimeoutMs)
+    long? deadline = null, int bodyReadTimeoutMs = DefaultBodyReadTimeoutMs, Action? progressed = null)
   {
     type = 0;
     payload = Array.Empty<byte>();
@@ -669,7 +746,7 @@ internal sealed class TcpBackend : TransportBackend
       return false;
     }
 
-    var body = ReadBody(stream, bodyLen, deadline, bodyReadTimeoutMs);
+    var body = ReadBody(stream, bodyLen, deadline, bodyReadTimeoutMs, progressed);
     if (body is null)
     {
       return false;
@@ -703,7 +780,8 @@ internal sealed class TcpBackend : TransportBackend
   // time never costs more than roughly twice what it has actually sent, not the whole declared length.
   // A body that fits the starting size - the common case - fills it exactly with no grow and no extra
   // copy at all; a larger one costs at most O(log(bodyLen / BodyReadChunkBytes)) resize copies on top.
-  private static byte[]? ReadBody(Stream stream, int bodyLen, long? deadline, int bodyReadTimeoutMs)
+  private static byte[]? ReadBody(Stream stream, int bodyLen, long? deadline, int bodyReadTimeoutMs,
+    Action? progressed)
   {
     var buffer = new byte[Math.Min(BodyReadChunkBytes, bodyLen)];
     var filled = 0;
@@ -765,6 +843,8 @@ internal sealed class TcpBackend : TransportBackend
         }
 
         filled += n;
+        // A large body still arriving counts as a sign of life.
+        progressed?.Invoke();
       }
     }
     finally

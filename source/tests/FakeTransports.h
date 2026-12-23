@@ -40,10 +40,16 @@ public:
   std::vector<StartCall> startCalls;
   int stopCalls = 0;
   net::ServerCallbacks callbacks;
+  std::vector<int32_t> clientTimeouts;
 
   mutable std::vector<BroadcastCall> broadcastCalls;
   mutable std::vector<SendToManyCall> sendToManyCalls;
   mutable int connectionCountCalls = 0;
+
+  void setClientTimeout(const int32_t seconds) override
+  {
+    clientTimeouts.push_back(seconds);
+  }
 
   int32_t start(const int32_t port, const bool editMode, const std::string& authToken,
                 const net::ServerCallbacks& registered) override

@@ -23,6 +23,7 @@ public sealed class WebSocketBackendLoopbackTests : IDisposable
   private const byte RolePlayer = 0;
   private const byte RoleEditor = 1;
   private const byte HandshakeType = 0xFF;
+  private const byte PingType = 0xFD;
   private const int WaitMs = 5000;
 
   // A stalled peer is dropped about SendTimeoutMs (4000 in the test that waits for it) after its sender thread
@@ -938,6 +939,36 @@ public sealed class WebSocketBackendLoopbackTests : IDisposable
 
     Connect(heldPort, RolePlayer);
     WaitFor(() => first.ServerConnectionCount() == 1, "the original holder to still accept a client");
+  }
+
+  [Fact]
+  public void Ping_DropsASilentPeerAndKeepsAClientThatOnlyAnswers()
+  {
+    var server = new WebSocketBackend { PingIntervalMs = 100, SilenceTimeoutMs = 600 };
+    var port = Start(server);
+
+    Connect(port, RolePlayer);
+    WaitFor(() => server.ServerConnectionCount() == 1, "the client to join");
+    var clientId = Authorized()[0].ConnId;
+    var silent = ConnectRaw(port);
+    WaitFor(() => server.ServerConnectionCount() == 2, "the silent peer to join");
+    var silentId = Authorized()[1].ConnId;
+
+    // Read before the drop: closing the server's socket can discard what the peer has not taken.
+    Assert.Equal(new[] { PingType }, silent.Receive());
+
+    WaitFor(() => TransportRecorder.ServerDisconnected.Contains(silentId), "the silent peer to be dropped");
+    WaitFor(() => TransportRecorder.LogContains($"Dropping connection {silentId}: nothing arrived from it for 600 ms."),
+      "the drop to be logged");
+
+    // Well past the timeout again, the client that only answers pings is still there.
+    Thread.Sleep(900);
+    Assert.DoesNotContain(clientId, TransportRecorder.ServerDisconnected);
+    Assert.Equal(1, server.ServerConnectionCount());
+
+    // Neither pings nor pongs ever reach C++.
+    Assert.Empty(TransportRecorder.ServerReceived);
+    Assert.Empty(TransportRecorder.ClientReceived);
   }
 
   [Fact]
