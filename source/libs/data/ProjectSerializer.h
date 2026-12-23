@@ -24,8 +24,8 @@ public:
   // "assets" is an object, so an empty or blanked file is an error rather than an empty project.
   void deserialize(const nlohmann::json& saveData) const;
 
-  // Returns false (and logs why) if the file could not be written, so callers can avoid discarding
-  // pending state on a save that didn't actually land.
+  // Replaces the file as a whole (FileReplacement.h). Returns false (and logs why) if that failed, leaving any
+  // previous file as it was, so callers can avoid discarding pending state on a save that didn't actually land.
   [[nodiscard]] bool save(const std::filesystem::path& path) const;
 
   // Returns false (and logs why) on a missing/malformed project, so callers can react instead of

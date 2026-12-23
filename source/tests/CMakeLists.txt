@@ -191,6 +191,7 @@ add_executable(${PROJECT_NAME}
   SettingsStoreTest.cpp
   RecentProjectsTest.cpp
   RecentProjectRecordingTest.cpp
+  FileReplacementTest.cpp
   FileSinkTest.cpp
   LogFilePathTest.cpp
   RemoteLogSinkTest.cpp
@@ -360,6 +361,7 @@ add_executable(${PROJECT_NAME}
   ProjectLoadTrackerTest.cpp
   ProjectOriginTest.cpp
   ProjectPathsTest.cpp
+  ProjectSaveTest.cpp
   ProjectScriptRootTest.cpp
   NonLatinProjectPathTest.cpp
   SceneLightingCheck.h

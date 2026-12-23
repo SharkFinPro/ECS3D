@@ -68,7 +68,8 @@ plane math are `HullFace.h`, the starting tetrahedron search `InitialSimplex.h`,
 `saveActsAsSaveAs`), `AssetRegistry` (incl. prefab and particle effect bodies), `ComponentRegistry`, `ProjectFingerprint`
 (`fingerprintBytes`/`fingerprintProjectFile`, the 64-bit Fowler-Noll-Vo 1a content hash a snapshot carries to
 name the server's project), `ProjectPaths` (headless `locateProject` - a `--project` folder or `.ecs3d` file to
-its project file and root - and `resolveAssetPath`), `ProjectSerializer` (JSON file save/load - a load that
+its project file and root - and `resolveAssetPath`), `FileReplacement` (`replaceFile`, which writes a
+temporary file and renames it onto the target), `ProjectSerializer` (JSON file save/load - a load that
 fails names the scene and the object it choked on) / `ProjectPacker` (binary wire snapshot), `Replication`,
 `PlayerSlots` (`PlayerSlotTable`, the connection-to-slot bookkeeping, plus
 `playerSlotsInScene`/`findPlayerCamera`), `edits/` (`EditCommand`/`EditHistory` — the undo/redo stack —

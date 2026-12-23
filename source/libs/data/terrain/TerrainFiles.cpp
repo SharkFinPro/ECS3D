@@ -1,10 +1,10 @@
 #include "TerrainFiles.h"
+#include "FileReplacement.h"
 #include "ProjectPaths.h"
 #include "assets/AssetRegistry.h"
 #include "TerrainFormat.h"
 #include "TerrainTypes.h"
 #include <algorithm>
-#include <chrono>
 #include <exception>
 #include <cstdint>
 #include <fstream>
@@ -15,7 +15,6 @@
 #include <span>
 #include <string>
 #include <system_error>
-#include <thread>
 #include <utility>
 #include <vector>
 
@@ -25,11 +24,6 @@ namespace terrain
   {
     using ChunksByRegion = std::map<ChunkKey, ChunksByKey>;
 
-    constexpr int moveAttempts = 3;
-    constexpr auto moveRetryDelay = std::chrono::milliseconds(20);
-
-    constexpr const char* temporarySuffix = ".tmp";
-
     std::string failure(const std::filesystem::path& file, const std::string& what)
     {
       return pathToUtf8(file) + ": " + what;
@@ -37,7 +31,7 @@ namespace terrain
 
     bool isOwnTemporaryName(const std::string& name)
     {
-      const std::string suffix = temporarySuffix;
+      const std::string suffix = temporaryFileSuffix;
 
       if (!name.ends_with(suffix))
       {
@@ -48,81 +42,11 @@ namespace terrain
       return base == indexFileName || isRegionFileName(base);
     }
 
-    // Windows can refuse a rename while another process briefly holds a file, so a few short retries cover it.
-    bool moveOnto(const std::filesystem::path& from, const std::filesystem::path& to, std::error_code& error)
-    {
-      for (int attempt = 0; attempt < moveAttempts; ++attempt)
-      {
-        std::filesystem::rename(from, to, error);
-
-        if (!error)
-        {
-          return true;
-        }
-
-        if (attempt + 1 < moveAttempts)
-        {
-          std::this_thread::sleep_for(moveRetryDelay);
-        }
-      }
-
-      return false;
-    }
-
     bool writeFile(const std::filesystem::path& file, const std::span<const uint8_t> bytes, std::string& error)
     {
-      auto temporary = file;
-      temporary += temporarySuffix;
-
-      std::string problem;
-
-      {
-        std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
-
-        if (!out)
-        {
-          problem = "could not open the temporary file for writing";
-        }
-        else
-        {
-          out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
-          out.flush();
-
-          if (!out)
-          {
-            problem = "could not write the temporary file";
-          }
-          else
-          {
-            out.close();
-
-            if (out.fail())
-            {
-              problem = "could not close the temporary file";
-            }
-          }
-        }
-      }
-
-      if (!problem.empty())
-      {
-        std::error_code ignored;
-        std::filesystem::remove(temporary, ignored);
-        error = failure(temporary, problem);
-        return false;
-      }
-
-      std::error_code moveError;
-
-      if (!moveOnto(temporary, file, moveError))
-      {
-        std::error_code ignored;
-        std::filesystem::remove(temporary, ignored);
-        error = failure(file, "could not move the new file into place: " + moveError.message());
-        return false;
-      }
-
-      return true;
+      return replaceFile(file, [bytes](std::ostream& out) {
+        out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+      }, error);
     }
 
     bool readFile(const std::filesystem::path& file, const uintmax_t maxBytes, std::vector<uint8_t>& bytes,
