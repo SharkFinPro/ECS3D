@@ -267,6 +267,7 @@ TEST(AssetBroadcastTest, RefusedEditsAndTerrainKeepTheSnapshot)
   auto& server = session.server;
   server.assets.registerAsset({ .uuid = numbered(2), .type = AssetType::Terrain,
                                 .path = terrainAssetPath(numbered(2)) });
+  ASSERT_TRUE(server.assets.getByUUID(numbered(2)));
 
   EXPECT_FALSE(replication::removeAssetBroadcast(server.assets, replication::buildRemoveAsset(numbered(2))));
   EXPECT_FALSE(replication::renameAssetBroadcast(server.assets, replication::buildRenameAsset(numbered(2), "Hill")));
