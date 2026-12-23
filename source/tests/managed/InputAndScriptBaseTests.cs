@@ -196,8 +196,7 @@ public class InputAndScriptBaseTests : IDisposable
   [Fact]
   public void SceneQueries_ForwardIncludeTriggers()
   {
-    var probe = new ProbeScript();
-    probe.attach("self-1");
+    var probe = MakeProbe("self-1");
     FakeNatives.SetString("World.raycast", "");
     FakeNatives.SetString("World.overlapSphere", "");
 
