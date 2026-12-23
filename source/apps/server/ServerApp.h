@@ -46,6 +46,10 @@ class ObjectManager;
 class SceneAsset;
 class RemoteLogSink;
 
+namespace replication {
+  struct PlannedEdit;
+}
+
 namespace net {
   class NetServer;
   class Message;
@@ -230,6 +234,12 @@ private:
   void handleEditComponent(const net::Message& message);
 
   void handleSceneEdit(const net::Message& message);
+
+  // Sends every view what an applied sceneEdit did: the edit, the objects it created, or a snapshot.
+  void broadcastAppliedEdit(SceneAsset& scene, const replication::PlannedEdit& plan);
+
+  // False when the created objects cannot be sent, so the caller re-snapshots.
+  [[nodiscard]] bool broadcastCreatedObjects(SceneAsset& scene, const nlohmann::json& edit) const;
 
   // Sends an applied edit for every view to replay, then the field values of any script it added.
   void broadcastReplayedEdit(SceneAsset& scene, const nlohmann::json& edit) const;

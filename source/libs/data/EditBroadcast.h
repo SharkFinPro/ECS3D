@@ -17,8 +17,28 @@ namespace net {
 }
 
 // Object and component edits the server accepts are broadcast back as sceneEdit messages, which every view
-// replays with applySceneEdit. A replayed op must leave a view holding what the server holds.
+// replays with applySceneEdit. A replayed op must leave a view holding what the server holds. An edit that
+// creates objects under fresh uuids is broadcast as its result instead: a restoreObject of what it made.
 namespace replication {
+
+enum class Broadcast {
+  snapshot,
+  replay,
+  createdObjects
+};
+
+struct PlannedEdit {
+  // What the server applies: the request, with any uuid it leaves to the server filled in.
+  nlohmann::json edit;
+  Broadcast broadcast = Broadcast::snapshot;
+};
+
+[[nodiscard]] PlannedEdit planSceneEdit(const nlohmann::json& edit);
+
+// The messages for an applied createdObjects edit: the restoreObject of each new subtree, then, while the scene
+// runs, the live values serialize() leaves out. nullopt when the result cannot go out as JSON.
+[[nodiscard]] std::optional<std::vector<net::Message>> buildCreatedObjectMessages(const ObjectManager& objectManager,
+                                                                                const nlohmann::json& edit);
 
 // The edit the server applies and then broadcasts, or nullopt when any op in it needs a snapshot instead. An
 // addObject with no uuid is given one here, so every view creates the object under the server's uuid.
@@ -31,7 +51,7 @@ struct AddedScript {
   std::string className;
 };
 
-// The scripts an edit added, batched ops included.
+// The scripts an edit added, batched ops and restored subtrees included.
 [[nodiscard]] std::vector<AddedScript> addedScripts(const nlohmann::json& edit);
 
 // One editComponent per script the edit added that is still on its object. A script's field values come from

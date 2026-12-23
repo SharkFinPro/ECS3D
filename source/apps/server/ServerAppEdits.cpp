@@ -117,8 +117,8 @@ void ServerApp::handleEditComponent(const net::Message& message)
 
 void ServerApp::handleSceneEdit(const net::Message& message)
 {
-  // An editor changed the scene graph: apply it, then broadcast it for every view to replay, or re-snapshot
-  // for an op that cannot be replayed. The registry is passed so the prefab op can resolve its asset uuid.
+  // An editor changed the scene graph: apply it, then broadcast it or what it created, or re-snapshot for an
+  // op that can be sent neither way. The registry is passed so the prefab op can resolve its asset uuid.
   const auto scene = m_sceneManager->getCurrentScene();
   if (!scene)
   {
@@ -134,8 +134,8 @@ void ServerApp::handleSceneEdit(const net::Message& message)
     return;
   }
 
-  const auto replay = replication::replayableEdit(*parsed);
-  const auto& json = replay ? *replay : *parsed;
+  const auto plan = replication::planSceneEdit(*parsed);
+  const auto& json = plan.edit;
 
   const bool sceneScriptEdit = replication::isSceneScriptEdit(json);
 
@@ -159,20 +159,48 @@ void ServerApp::handleSceneEdit(const net::Message& message)
     pushSceneScriptFields(*scene, json);
   }
 
-  if (replay)
-  {
-    broadcastReplayedEdit(*scene, json);
-  }
-  else
-  {
-    broadcastSnapshot(net::SnapshotReason::sceneEdit);
-  }
+  broadcastAppliedEdit(*scene, plan);
 
   if (applied.tracked)
   {
     notifyObjectEvents(applied.changes.added, applied.changes.removed);
     broadcastStructuralChanges();
   }
+}
+
+void ServerApp::broadcastAppliedEdit(SceneAsset& scene, const replication::PlannedEdit& plan)
+{
+  if (plan.broadcast == replication::Broadcast::replay)
+  {
+    broadcastReplayedEdit(scene, plan.edit);
+    return;
+  }
+
+  if (plan.broadcast == replication::Broadcast::createdObjects && broadcastCreatedObjects(scene, plan.edit))
+  {
+    return;
+  }
+
+  broadcastSnapshot(net::SnapshotReason::sceneEdit);
+}
+
+bool ServerApp::broadcastCreatedObjects(SceneAsset& scene, const nlohmann::json& edit) const
+{
+  // Synced first: the broadcast bodies carry the new scripts' field values.
+  syncScripts(scene);
+
+  const auto messages = replication::buildCreatedObjectMessages(*scene.getObjectManager(), edit);
+  if (!messages)
+  {
+    return false;
+  }
+
+  for (const auto& message : *messages)
+  {
+    m_netServer->broadcast(message);
+  }
+
+  return true;
 }
 
 void ServerApp::broadcastReplayedEdit(SceneAsset& scene, const nlohmann::json& edit) const
