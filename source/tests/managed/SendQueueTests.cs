@@ -175,6 +175,38 @@ public sealed class SendQueueTests
     Assert.Null(queue.Take());
   }
 
+  [Theory]
+  [InlineData(false)]
+  [InlineData(true)]
+  public void ClosingOrAbandoning_CountsAsALossOnlyForMessagesThatCannotBeDropped(bool droppable)
+  {
+    var queued = new SendQueue(1024);
+    queued.TryEnqueue(Message(4), droppable);
+    queued.Close();
+
+    var inFlight = new SendQueue(1024);
+    inFlight.TryEnqueue(Message(4), droppable);
+    inFlight.Take();
+    inFlight.Abandon();
+
+    Assert.Equal(!droppable, queued.LostMessages);
+    Assert.Equal(!droppable, inFlight.LostMessages);
+  }
+
+  [Fact]
+  public void AbandoningAfterEverythingWasSent_LosesNothing()
+  {
+    var queue = new SendQueue(1024);
+    queue.TryEnqueue(Message(4));
+    queue.Complete();
+
+    Assert.NotNull(queue.Take());
+    Assert.Null(queue.Take());
+    queue.Abandon();
+
+    Assert.False(queue.LostMessages);
+  }
+
   [Fact]
   public void EnqueueAfterClose_ReportsSuccessAndDropsTheMessage()
   {

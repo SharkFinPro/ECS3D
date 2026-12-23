@@ -18,8 +18,25 @@ internal sealed class SendQueue(long maxQueuedBytes)
   private readonly Queue<LinkedListNode<Entry>> _droppable = new();
   // Bytes of the messages that cannot be dropped.
   private long _queuedBytes;
+  // Whether the message last taken cannot be dropped and may still be on its way out.
+  private bool _sendingUndroppable;
+  private bool _lostMessages;
   private bool _completed;
   private bool _closed;
+
+  public long MaxQueuedBytes => maxQueuedBytes;
+
+  // True once a message that cannot be dropped was discarded unsent or abandoned while being sent.
+  public bool LostMessages
+  {
+    get
+    {
+      lock (_lock)
+      {
+        return _lostMessages;
+      }
+    }
+  }
 
   public bool TryEnqueue(byte[] message)
   {
@@ -71,6 +88,9 @@ internal sealed class SendQueue(long maxQueuedBytes)
   {
     lock (_lock)
     {
+      // Asking for the next message means the last one was sent.
+      _sendingUndroppable = false;
+
       while (!_closed && !_completed && _messages.Count == 0)
       {
         Monitor.Wait(_lock);
@@ -91,6 +111,7 @@ internal sealed class SendQueue(long maxQueuedBytes)
       else
       {
         _queuedBytes -= entry.Message.Length;
+        _sendingUndroppable = true;
       }
 
       return entry.Message;
@@ -107,11 +128,22 @@ internal sealed class SendQueue(long maxQueuedBytes)
     }
   }
 
+  // Close, for when the message last taken did not get through either.
+  public void Abandon()
+  {
+    lock (_lock)
+    {
+      _lostMessages |= _sendingUndroppable;
+      Close();
+    }
+  }
+
   // Discards what is queued.
   public void Close()
   {
     lock (_lock)
     {
+      _lostMessages |= _queuedBytes != 0;
       _closed = true;
       _messages.Clear();
       _droppable.Clear();

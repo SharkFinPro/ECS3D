@@ -562,11 +562,23 @@ internal sealed class TcpBackend : TransportBackend
     var deadline = Environment.TickCount64 + ClientFlushTimeoutMs;
     link.Closing = true;
     link.Outbox.Complete();
+    ClientFlushStarted?.Invoke();
 
-    if (!JoinUntil(link.Sender, deadline))
+    var drained = JoinUntil(link.Sender, deadline);
+    if (!drained)
     {
-      Transport.Log(TransportLogLevel.Warn,
-        $"The server did not take the queued messages within {ClientFlushTimeoutMs} ms; they are lost.");
+      link.Outbox.Abandon();
+    }
+
+    if (link.Outbox.LostMessages)
+    {
+      LogQueuedLoss(drained);
+      return;
+    }
+
+    // Only droppable messages were left behind.
+    if (!drained)
+    {
       return;
     }
 
@@ -582,7 +594,10 @@ internal sealed class TcpBackend : TransportBackend
       return;
     }
 
-    JoinUntil(_clientThread, deadline);
+    if (!JoinUntil(_clientThread, deadline))
+    {
+      LogUnconfirmedClose();
+    }
   }
 
   public override void ClientSend(byte type, nint data, int len, bool droppable)
@@ -596,7 +611,7 @@ internal sealed class TcpBackend : TransportBackend
     if (!link.Outbox.TryEnqueue(Frame(type, data, len), droppable) && DropClient(link))
     {
       Transport.Log(TransportLogLevel.Warn,
-        $"Closing the connection: {MaxQueuedClientBytes} bytes are already waiting to be sent to the server.");
+        $"Closing the connection: {link.Outbox.MaxQueuedBytes} bytes are already waiting to be sent to the server.");
     }
   }
 
@@ -612,6 +627,7 @@ internal sealed class TcpBackend : TransportBackend
       catch
       {
         // The connection is gone; closing it makes the receive loop report that.
+        link.Outbox.Abandon();
         DropClient(link);
         return;
       }

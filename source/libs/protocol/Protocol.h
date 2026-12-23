@@ -153,8 +153,8 @@ static_assert(messageTypeCount == static_cast<std::size_t>(MessageType::projectR
   }
 }
 
-// Messages a sender may discard for newer ones while the peer is behind, as each carries the whole current
-// state; the mouse movement and scroll in a discarded inputState are lost.
+// Messages a sender may discard for newer ones while the peer is behind, as each carries the whole current state.
+// Lost with them: mouse movement, scroll, and any key tap or click that starts and ends inside discarded ones.
 [[nodiscard]] constexpr bool isDroppableWhenBehind(const MessageType type) noexcept
 {
   return type == MessageType::inputState;

@@ -54,6 +54,9 @@ internal abstract class TransportBackend
   // Internal and mutable so ECS3DManagedTests can change it.
   internal int ClientFlushTimeoutMs = 1000;
 
+  // Lets a test act once ClientDisconnect has stopped delivery and begun to flush.
+  internal Action? ClientFlushStarted;
+
   // The handshake is [role byte][token], so it has no business being large - and it is the one frame
   // read before the peer has been authorized at all. Capping it separately means the pre-auth surface is
   // a few kilobytes rather than the whole ceiling above, which everything after the handshake gets.
@@ -80,6 +83,20 @@ internal abstract class TransportBackend
     Transport.Log(TransportLogLevel.Error, $"Refusing to send a {1 + len} byte message; the limit is {MaxMessageBytes}.");
 
     return true;
+  }
+
+  // drained is whether the sender finished its queue inside the flush bound.
+  protected void LogQueuedLoss(bool drained)
+  {
+    Transport.Log(TransportLogLevel.Warn, drained
+      ? "The connection failed while disconnecting; queued messages are lost."
+      : $"The server did not take the queued messages within {ClientFlushTimeoutMs} ms; they are lost.");
+  }
+
+  protected void LogUnconfirmedClose()
+  {
+    Transport.Log(TransportLogLevel.Warn,
+      $"The server did not close the connection within {ClientFlushTimeoutMs} ms; the last messages may be lost.");
   }
 
   // editMode is the launch-capability gate: only an edit-mode server may grant Role.editor at the

@@ -85,7 +85,9 @@ messages a queue may discard: past `SendQueue.MaxQueuedDroppable` waiting, the o
 always survives. Everything else is kept in order, and a backlog of it past `MaxQueuedClientBytes` (256 MiB) closes
 the connection, as does a failed send; either is reported as a lost connection. `ClientDisconnect` gives the queue
 up to `ClientFlushTimeoutMs` to drain, half-closes (a close frame on WebSocket) and waits for the server to close
-within the same bound, then closes the socket; what a stalled server has not taken by then is lost, with a warning.
+within the same bound, then closes the socket. Nothing arriving after the disconnect began is delivered. It logs one
+warning when a message that is not droppable is still unsent at the bound or is discarded by a failed connection, or
+when the server has not closed within the bound, as the last messages sent may then be lost.
 Shutdown joins every socket thread it started before returning: `ServerStop` flips `_serverRunning` and
 takes its snapshot of started threads in the same lock the accept loop checks that flag and registers a
 new thread under, so a thread that starts is one this call goes on to join; it then closes the listener

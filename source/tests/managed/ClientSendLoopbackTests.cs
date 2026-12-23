@@ -86,25 +86,90 @@ public sealed class ClientSendLoopbackTests : IDisposable
       return tcp;
     }
 
-    public (byte Type, byte[] Payload) Read()
+    private NetworkStream Stream()
     {
       Assert.True(_accepted.Wait(WaitMs), "The client was never accepted.");
-      var stream = _accepted.Result.GetStream();
+      return _accepted.Result.GetStream();
+    }
+
+    private WebSocket Upgraded(NetworkStream stream)
+    {
+      return _socket ??= WebSocket.CreateFromStream(stream, isServer: true, subProtocol: null,
+        keepAliveInterval: TimeSpan.Zero);
+    }
+
+    public (byte Type, byte[] Payload) Read()
+    {
+      var message = ReadNext();
+      Assert.True(message.HasValue, "The stream ended early.");
+      return message.Value;
+    }
+
+    // Null once the client has ended its side cleanly; a reset fails the test.
+    public (byte Type, byte[] Payload)? ReadNext()
+    {
+      var stream = Stream();
 
       if (!_webSocket)
       {
         stream.ReadTimeout = WaitMs;
-        Assert.True(TcpBackend.ReadFrame(stream, out var type, out var payload), "The stream ended early.");
-        return (type, payload);
+        return TcpBackend.ReadFrame(stream, out var type, out var payload) ? (type, payload) : null;
       }
 
-      _socket ??= WebSocket.CreateFromStream(stream, isServer: true, subProtocol: null,
-        keepAliveInterval: TimeSpan.Zero);
+      var socket = Upgraded(stream);
+      using var timeout = new CancellationTokenSource(WaitMs);
+      var message = WebSocketBackend.ReceiveMessage(socket, timeout.Token);
+      if (message is null)
+      {
+        Assert.Equal(WebSocketState.CloseReceived, socket.State);
+        return null;
+      }
+
+      return (message[0], message[1..]);
+    }
+
+    public void Send(byte type, byte[] payload)
+    {
+      var stream = Stream();
+
+      if (!_webSocket)
+      {
+        var frame = TcpBackend.FrameBytes(type, payload);
+        stream.Write(frame, 0, frame.Length);
+        return;
+      }
+
+      var message = new byte[1 + payload.Length];
+      message[0] = type;
+      payload.CopyTo(message, 1);
 
       using var timeout = new CancellationTokenSource(WaitMs);
-      var message = WebSocketBackend.ReceiveMessage(_socket, timeout.Token);
-      Assert.NotNull(message);
-      return (message[0], message[1..]);
+      Upgraded(stream)
+        .SendAsync(new ArraySegment<byte>(message), WebSocketMessageType.Binary, endOfMessage: true, timeout.Token)
+        .GetAwaiter().GetResult();
+    }
+
+    public void KeepSending(CancellationToken stop)
+    {
+      var payload = new byte[1024];
+      try
+      {
+        while (!stop.IsCancellationRequested)
+        {
+          Send(EditType, payload);
+          Thread.Sleep(1);
+        }
+      }
+      catch (Exception)
+      {
+        // The client is gone; the reading side reports how the connection ended.
+      }
+    }
+
+    public void Drop()
+    {
+      Assert.True(_accepted.Wait(WaitMs), "The client was never accepted.");
+      _accepted.Result.Close();
     }
 
     public void Dispose()
@@ -155,9 +220,26 @@ public sealed class ClientSendLoopbackTests : IDisposable
 
   private static void RunWithDeadline(Action action, string what)
   {
-    var task = Task.Run(action);
+    AwaitDone(Task.Run(action), what);
+  }
+
+  private static void AwaitDone(Task task, string what)
+  {
     Assert.True(task.Wait(WaitMs), $"{what} did not return.");
     task.GetAwaiter().GetResult();
+  }
+
+  private static string[] LossWarnings()
+  {
+    return TransportRecorder.Logs.Where(line => line.Contains("lost", StringComparison.Ordinal)).ToArray();
+  }
+
+  private static void SendBig(TransportBackend client, int count)
+  {
+    for (var i = 0; i < count; ++i)
+    {
+      TransportRecorder.ClientSend(client, EditType, Big(i));
+    }
   }
 
   private static void WaitFor(Func<bool> condition, string what)
@@ -229,15 +311,118 @@ public sealed class ClientSendLoopbackTests : IDisposable
     // Generous, so a loaded machine still drains it all.
     client.ClientFlushTimeoutMs = WaitMs;
 
-    for (var i = 0; i < messages; ++i)
-    {
-      TransportRecorder.ClientSend(client, EditType, Big(i));
-    }
+    SendBig(client, messages);
 
     RunWithDeadline(client.ClientDisconnect, "ClientDisconnect");
 
     WaitFor(() => TransportRecorder.ServerReceived.Count == messages, "every message to arrive");
-    Assert.False(TransportRecorder.LogContains("did not take the queued messages"));
+    Assert.Empty(LossWarnings());
+  }
+
+  [Theory]
+  [InlineData(false)]
+  [InlineData(true)]
+  public void DisconnectWhileTheServerKeepsSending_DeliversEverything_AndReceivesNothingMore(bool webSocket)
+  {
+    const int messages = 16;
+    var server = Stall(webSocket);
+    var client = Connect(webSocket, server.Port);
+    client.ClientFlushTimeoutMs = 2 * WaitMs;
+    using var began = new ManualResetEventSlim();
+    client.ClientFlushStarted = began.Set;
+
+    server.Send(InputType, new byte[] { 1 });
+    WaitFor(() => TransportRecorder.ClientReceived.Count == 1, "delivery before the disconnect");
+
+    SendBig(client, messages);
+    var disconnect = Task.Run(client.ClientDisconnect);
+    Assert.True(began.Wait(WaitMs), "The flush never started.");
+
+    // Some arrive while the client is certainly still flushing, then more for as long as it takes.
+    for (var i = 0; i < 32; ++i)
+    {
+      server.Send(EditType, new byte[1024]);
+    }
+
+    using var stop = new CancellationTokenSource();
+    var sending = Task.Run(() => server.KeepSending(stop.Token));
+
+    Assert.Equal(HandshakeType, server.Read().Type);
+    for (var i = 0; i < messages; ++i)
+    {
+      var (type, payload) = server.Read();
+      Assert.Equal(EditType, type);
+      Assert.Equal(MiB, payload.Length);
+      Assert.Equal(i, BinaryPrimitives.ReadInt32LittleEndian(payload));
+    }
+
+    Assert.Null(server.ReadNext());
+
+    stop.Cancel();
+    AwaitDone(sending, "The server's sending");
+    server.Drop();
+    AwaitDone(disconnect, "ClientDisconnect");
+
+    Assert.Single(TransportRecorder.ClientReceived);
+    Assert.Empty(LossWarnings());
+  }
+
+  [Theory]
+  [InlineData(false)]
+  [InlineData(true)]
+  public void ConnectionFailingDuringTheFlush_WarnsOnce(bool webSocket)
+  {
+    var server = Stall(webSocket);
+    var client = Connect(webSocket, server.Port);
+    client.ClientFlushTimeoutMs = 2 * WaitMs;
+    using var began = new ManualResetEventSlim();
+    client.ClientFlushStarted = began.Set;
+    SendBig(client, 16);
+
+    var disconnect = Task.Run(client.ClientDisconnect);
+    Assert.True(began.Wait(WaitMs), "The flush never started.");
+    server.Drop();
+    AwaitDone(disconnect, "ClientDisconnect");
+
+    Assert.Contains("failed while disconnecting", Assert.Single(LossWarnings()));
+  }
+
+  [Theory]
+  [InlineData(false)]
+  [InlineData(true)]
+  public void ServerThatNeverCloses_WarnsOnce(bool webSocket)
+  {
+    var client = Connect(webSocket, Stall(webSocket).Port);
+    client.ClientFlushTimeoutMs = 500;
+    TransportRecorder.ClientSend(client, EditType, new byte[] { 1 });
+
+    RunWithDeadline(client.ClientDisconnect, "ClientDisconnect");
+
+    Assert.Contains("did not close the connection", Assert.Single(LossWarnings()));
+  }
+
+  [Theory]
+  [InlineData(false)]
+  [InlineData(true)]
+  public void LeavingOnlyDroppableMessagesBehind_DoesNotWarn(bool webSocket)
+  {
+    var client = Connect(webSocket, Stall(webSocket).Port);
+    client.ClientFlushTimeoutMs = 300;
+    for (var i = 0; i <= SendQueue.MaxQueuedDroppable; ++i)
+    {
+      TransportRecorder.ClientSendDroppable(client, InputType, Big(i));
+    }
+
+    RunWithDeadline(client.ClientDisconnect, "ClientDisconnect");
+
+    Assert.Empty(LossWarnings());
+
+    // The same stall with messages that must arrive does warn.
+    Assert.Equal(1, client.ClientConnect("127.0.0.1", Stall(webSocket).Port, RoleEditor, ""));
+    SendBig(client, 16);
+    RunWithDeadline(client.ClientDisconnect, "The second ClientDisconnect");
+
+    Assert.Single(LossWarnings());
   }
 
   [Theory]
@@ -248,10 +433,7 @@ public sealed class ClientSendLoopbackTests : IDisposable
     var server = Stall(webSocket);
     var client = Connect(webSocket, server.Port);
     client.ClientFlushTimeoutMs = 300;
-    for (var i = 0; i < 16; ++i)
-    {
-      TransportRecorder.ClientSend(client, EditType, Big(i));
-    }
+    RunWithDeadline(() => SendBig(client, 16), "Sending to a server that does not read");
 
     var clock = Stopwatch.StartNew();
     RunWithDeadline(client.ClientDisconnect, "ClientDisconnect");
@@ -272,8 +454,11 @@ public sealed class ClientSendLoopbackTests : IDisposable
   public void BacklogPastTheCap_ClosesTheConnectionAndReportsItLost(bool webSocket)
   {
     var server = Stall(webSocket);
-    var client = Connect(webSocket, server.Port);
+    var client = Create(webSocket);
+    _clients.Add(client);
+    // Before connecting, as the connection's queue takes the cap when it is made.
     client.MaxQueuedClientBytes = 4 * MiB;
+    Assert.Equal(1, client.ClientConnect("127.0.0.1", server.Port, RoleEditor, ""));
 
     RunWithDeadline(() =>
     {
@@ -283,7 +468,7 @@ public sealed class ClientSendLoopbackTests : IDisposable
       }
     }, "Sending past the cap");
 
-    Assert.True(TransportRecorder.LogContains("bytes are already waiting to be sent to the server"));
+    Assert.True(TransportRecorder.LogContains($"{4 * MiB} bytes are already waiting to be sent to the server"));
     WaitFor(() => TransportRecorder.ClientDisconnects == 1, "the lost connection to be reported");
   }
 }

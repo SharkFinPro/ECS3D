@@ -635,11 +635,23 @@ internal sealed class WebSocketBackend : TransportBackend
     var deadline = Environment.TickCount64 + ClientFlushTimeoutMs;
     connection.Closing = true;
     connection.Outbox.Complete();
+    ClientFlushStarted?.Invoke();
 
-    if (!JoinUntil(connection.Sender, deadline))
+    var drained = JoinUntil(connection.Sender, deadline);
+    if (!drained)
     {
-      Transport.Log(TransportLogLevel.Warn,
-        $"The server did not take the queued messages within {ClientFlushTimeoutMs} ms; they are lost.");
+      connection.Outbox.Abandon();
+    }
+
+    if (connection.Outbox.LostMessages)
+    {
+      LogQueuedLoss(drained);
+      return;
+    }
+
+    // Only droppable messages were left behind.
+    if (!drained)
+    {
       return;
     }
 
@@ -657,7 +669,10 @@ internal sealed class WebSocketBackend : TransportBackend
       return;
     }
 
-    JoinUntil(_clientThread, deadline);
+    if (!JoinUntil(_clientThread, deadline))
+    {
+      LogUnconfirmedClose();
+    }
   }
 
   private static void Release(ClientConnection connection)
@@ -678,7 +693,8 @@ internal sealed class WebSocketBackend : TransportBackend
     if (!connection.Outbox.TryEnqueue(BuildMessage(type, data, len), droppable) && DropClient(connection))
     {
       Transport.Log(TransportLogLevel.Warn,
-        $"Closing the connection: {MaxQueuedClientBytes} bytes are already waiting to be sent to the server.");
+        $"Closing the connection: {connection.Outbox.MaxQueuedBytes} bytes are already waiting " +
+        "to be sent to the server.");
     }
   }
 
@@ -690,6 +706,7 @@ internal sealed class WebSocketBackend : TransportBackend
       if (!SendToServer(connection, message))
       {
         // Closing makes the receive loop report the loss.
+        connection.Outbox.Abandon();
         DropClient(connection);
         return;
       }
