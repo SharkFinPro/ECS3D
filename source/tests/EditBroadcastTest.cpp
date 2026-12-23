@@ -488,7 +488,7 @@ namespace {
       ASSERT_EQ(replication::applySceneScriptEdit(server, *replay), SceneEditResult::applied);
       if (!instanceFields.is_null())
       {
-        server.findScript(replay->at("className"))->setFields(instanceFields);
+        server.findScript(replay->at("className").get<std::string>())->setFields(instanceFields);
       }
 
       EXPECT_NE(server.serialize().at("scripts"), before.at("scripts")) << "the edit changed nothing";
