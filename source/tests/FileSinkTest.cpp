@@ -103,7 +103,7 @@ TEST_F(FileSinkTest, CreatesMissingParentDirectories)
   EXPECT_NE(lines[0].find("nested"), std::string::npos);
 }
 
-TEST_F(FileSinkTest, TruncatesAnExistingFile)
+TEST_F(FileSinkTest, StartsAFreshFileOverAnExistingOne)
 {
   {
     std::ofstream stale(m_file, std::ios::trunc);
@@ -120,7 +120,7 @@ TEST_F(FileSinkTest, TruncatesAnExistingFile)
     EXPECT_EQ(line.find("stale line"), std::string::npos);
   }
 
-  // Positive control: the new entry actually landed, so the absence above is truncation rather than
+  // Positive control: the new entry actually landed, so the absence above is a fresh file rather than
   // write() silently failing.
   bool foundFresh = false;
   for (const auto& line : lines)

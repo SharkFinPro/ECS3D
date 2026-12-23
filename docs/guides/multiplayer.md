@@ -104,7 +104,10 @@ firewall allows incoming TCP on the port you chose.
   macOS, and `$XDG_CONFIG_HOME` (or `~/.config` when it is unset) on Linux. A server that a client or editor
   starts for you logs to `client-server.log` or `editor-server.log` instead. A second copy of the same program
   running at once writes `editor-2.log`, `client-2.log` and so on, so the first one's log is kept, and the server
-  it starts gets the matching `editor-server-2.log`. Add `--console` to a client or editor to see its log in a
+  it starts gets the matching `editor-server-2.log`. The file with the plain name belongs to the newest run. The
+  next run renames it after the time that run started, in UTC (`server.2026-12-23T01-02-03Z.log`, with `-2` added
+  if two runs started in the same second), so after a crash and a restart the crash is in the newest of those. The
+  five newest earlier runs of each name are kept. Add `--console` to a client or editor to see its log in a
   console window as well. A server that the launcher hosts always writes `server.log`, so two servers hosted at
   once from the launcher share it.
 - **Frame and network figures.** Press F3 in a client to cycle a statistics overlay through off, compact and

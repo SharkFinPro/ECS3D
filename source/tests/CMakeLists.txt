@@ -192,6 +192,7 @@ add_executable(${PROJECT_NAME}
   RecentProjectsTest.cpp
   RecentProjectRecordingTest.cpp
   FileSinkTest.cpp
+  LogFileArchiveTest.cpp
   LogFilePathTest.cpp
   RemoteLogSinkTest.cpp
   KeybindsTest.cpp
