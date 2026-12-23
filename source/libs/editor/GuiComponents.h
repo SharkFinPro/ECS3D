@@ -769,14 +769,26 @@ namespace gc {
     return s + "...";
   }
 
-  // Draws a thumbnail into [p0,p1]: the texture image when `thumb != 0`, otherwise a centered type icon
-  // on a faint tinted backdrop.
+  // The part of a texture a thumbnail shows, and its width over height.
+  struct ThumbRegion
+  {
+    ImVec2 uv0 = ImVec2(0, 0);
+    ImVec2 uv1 = ImVec2(1, 1);
+    float aspect = 1.0f;
+  };
+
+  // Draws a thumbnail into the square [p0,p1]: the region of the texture centered at its aspect when
+  // `thumb != 0`, otherwise a centered type icon on a faint tinted backdrop.
   inline void drawThumb(ImDrawList* dl, const ImVec2& p0, const ImVec2& p1, const ImTextureID thumb,
-                        const SecIcon icon, const ImVec4& iconCol, const float rounding)
+                        const SecIcon icon, const ImVec4& iconCol, const float rounding,
+                        const ThumbRegion& region = {})
   {
     if (thumb != 0)
     {
-      dl->AddImageRounded(thumb, p0, p1, ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, rounding);
+      const float insetX = (p1.x - p0.x) * 0.5f * (1.0f - std::min(region.aspect, 1.0f));
+      const float insetY = (p1.y - p0.y) * 0.5f * (1.0f - std::min(1.0f / region.aspect, 1.0f));
+      dl->AddImageRounded(thumb, ImVec2(p0.x + insetX, p0.y + insetY), ImVec2(p1.x - insetX, p1.y - insetY),
+                          region.uv0, region.uv1, IM_COL32_WHITE, rounding);
       return;
     }
 
@@ -792,7 +804,7 @@ namespace gc {
   // true when clicked. Draw the filename underneath with assetCardLabel().
   inline bool assetCard(const float size, const ImTextureID thumb, const SecIcon icon,
                         const ImVec4& iconCol, const char* kind, const ImVec4& kindCol,
-                        const bool selected = false)
+                        const bool selected = false, const ThumbRegion& region = {})
   {
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     const bool clicked = ImGui::InvisibleButton("##tile", ImVec2(size, size));
@@ -802,7 +814,7 @@ namespace gc {
     const ImVec2 p1(pos.x + size, pos.y + size);
 
     dl->AddRectFilled(pos, p1, theme::u32(theme::inset), 8.0f);
-    drawThumb(dl, pos, p1, thumb, icon, iconCol, 8.0f);
+    drawThumb(dl, pos, p1, thumb, icon, iconCol, 8.0f, region);
     // Selected tiles get a solid 2px accent ring; otherwise hover tints the border and the rest sit on
     // the faint line color.
     if (selected)

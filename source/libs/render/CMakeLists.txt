@@ -53,6 +53,8 @@ add_library(${PROJECT_NAME}
   TerrainVolumeSource.h
   TextureThumbnail.cpp
   TextureThumbnail.h
+  TextureThumbnails.cpp
+  TextureThumbnails.h
   ThumbnailAtlas.cpp
   ThumbnailAtlas.h
   ThumbnailCell.h
@@ -60,6 +62,8 @@ add_library(${PROJECT_NAME}
   ThumbnailImage.h
   ThumbnailStore.cpp
   ThumbnailStore.h
+  ThumbnailPageLoader.cpp
+  ThumbnailPageLoader.h
   ThumbnailWorker.cpp
   ThumbnailWorker.h
 )

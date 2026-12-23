@@ -219,6 +219,7 @@ add_executable(${PROJECT_NAME}
   BillboardTest.cpp
   ThumbnailImageTest.cpp
   ThumbnailStoreTest.cpp
+  TextureThumbnailsTest.cpp
   ThumbnailAtlasTest.cpp
   AtlasPageWriterTest.cpp
   ThumbnailWorkerTest.cpp
@@ -631,6 +632,7 @@ add_executable(${PROJECT_NAME}
   # The texture thumbnail decode and its disk cache depend only on ECS3DData and stb_image.
   ../libs/render/TextureThumbnail.cpp
   ../libs/render/ThumbnailStore.cpp
+  ../libs/render/TextureThumbnails.cpp
   # The thumbnail atlas and its page writer depend only on the standard library.
   ../libs/render/AtlasPageWriter.cpp
   ../libs/render/ThumbnailAtlas.cpp

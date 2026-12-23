@@ -46,7 +46,7 @@ namespace thumbnail
     AtlasPageWriter& operator=(const AtlasPageWriter&) = delete;
 
     // Returns a ticket that grows with every call.
-    std::uint64_t place(std::uint32_t page, std::uint32_t cell, CellImage image);
+    std::uint64_t place(std::uint32_t page, std::uint32_t cell, RgbaImage image);
 
     // Removes a collected file that is no longer needed.
     void release(std::filesystem::path file);
@@ -62,7 +62,7 @@ namespace thumbnail
     {
       std::uint32_t page;
       std::uint32_t cell;
-      CellImage image;
+      RgbaImage image;
       std::uint64_t ticket;
     };
 

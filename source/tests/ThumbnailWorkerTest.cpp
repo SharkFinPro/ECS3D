@@ -25,7 +25,7 @@ namespace
     std::mutex mutex;
     std::vector<std::string> made;
 
-    std::optional<CellImage> operator()(const std::filesystem::path& file)
+    std::optional<RgbaImage> operator()(const std::filesystem::path& file)
     {
       const std::string name = file.filename().string();
       {
