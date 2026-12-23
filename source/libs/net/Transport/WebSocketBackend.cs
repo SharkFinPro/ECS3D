@@ -124,7 +124,7 @@ internal sealed class WebSocketBackend : TransportBackend
     EditMode = editMode;
     ExpectedToken = expectedToken;
 
-    _listener = new TcpListener(BindAddress, port);
+    _listener = CreateListener(BindAddress, port);
 
     try
     {

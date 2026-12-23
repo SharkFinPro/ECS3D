@@ -88,7 +88,7 @@ internal sealed class TcpBackend : TransportBackend
     EditMode = editMode;
     ExpectedToken = expectedToken;
 
-    _listener = new TcpListener(BindAddress, port);
+    _listener = CreateListener(BindAddress, port);
 
     try
     {

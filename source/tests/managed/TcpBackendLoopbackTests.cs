@@ -943,6 +943,71 @@ public sealed class TcpBackendLoopbackTests : IDisposable
   }
 
   [Fact]
+  public void ServerStart_OnEveryInterface_IsRefusedWhileALoopbackServerHoldsThePort()
+  {
+    // BSD address reuse lets the two share a port on macOS, and the transport keeps that default there.
+    if (OperatingSystem.IsMacOS())
+    {
+      return;
+    }
+
+    var loopback = new TcpBackend { BindAddress = IPAddress.Loopback };
+    var heldPort = Start(loopback);
+    // Refused at the bind, so it never listens on every interface.
+    var wildcard = new TcpBackend { BindAddress = IPAddress.Any };
+    _servers.Add(wildcard);
+
+    var error = Assert.Throws<SocketException>(() => wildcard.ServerStart(heldPort, false, ""));
+    Assert.Equal(ServerStartError.AddressInUse, Transport.StartErrorFor(error.SocketErrorCode));
+
+    Connect(heldPort, RolePlayer);
+    WaitFor(() => loopback.ServerConnectionCount() == 1, "the loopback holder to still accept a client");
+  }
+
+  [Fact]
+  public void ServerStart_OnLoopback_IsRefusedWhileAWildcardListenerHoldsThePort()
+  {
+    // Elsewhere a socket that is bound but not listening holds nothing against a reusing listener.
+    if (!OperatingSystem.IsWindows())
+    {
+      return;
+    }
+
+    // The backends' own listener, bound without listening so that no firewall prompt is raised.
+    var wildcard = TransportBackend.CreateListener(IPAddress.Any, 0);
+    var loopback = new TcpBackend { BindAddress = IPAddress.Loopback };
+    _servers.Add(loopback);
+    int heldPort;
+
+    using (wildcard.Server)
+    {
+      wildcard.Server.Bind(new IPEndPoint(IPAddress.Any, 0));
+      heldPort = ((IPEndPoint)wildcard.Server.LocalEndPoint!).Port;
+
+      var error = Assert.Throws<SocketException>(() => loopback.ServerStart(heldPort, false, ""));
+      Assert.Equal(ServerStartError.AddressInUse, Transport.StartErrorFor(error.SocketErrorCode));
+    }
+
+    Assert.Equal(heldPort, loopback.ServerStart(heldPort, false, ""));
+  }
+
+  [Fact]
+  public void ServerStart_OnThePortItJustClosed_ListensAgain()
+  {
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback };
+    var port = Start(server);
+    Connect(port, RolePlayer);
+    WaitFor(() => server.ServerConnectionCount() == 1, "the first client to join");
+
+    // The server closes first, which leaves its end of the connection lingering on the port.
+    RunWithDeadline(server.ServerStop, "ServerStop");
+
+    Assert.Equal(port, server.ServerStart(port, false, ""));
+    Connect(port, RolePlayer);
+    WaitFor(() => server.ServerConnectionCount() == 1, "a client to join the restarted server");
+  }
+
+  [Fact]
   public void ServerStart_WithPortZero_ReturnsThePortTheOsPickedAndListensOnIt()
   {
     var server = new TcpBackend { BindAddress = IPAddress.Loopback };

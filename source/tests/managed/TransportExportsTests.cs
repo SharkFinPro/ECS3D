@@ -170,6 +170,35 @@ public sealed unsafe class TransportExportsTests : IDisposable
     }
   }
 
+  [Fact]
+  public void ServerStart_ReportsAddressInUseWhileAnExclusiveWildcardListenerHoldsThePort()
+  {
+    // Only Windows lets a bound socket that is not listening hold the port against the server.
+    if (!OperatingSystem.IsWindows())
+    {
+      return;
+    }
+
+    delegate* unmanaged<int, byte, IntPtr, IntPtr, int> serverStart = &Transport.serverStart;
+
+    var wildcard = TransportBackend.CreateListener(IPAddress.Any, 0);
+    var token = Marshal.StringToCoTaskMemUTF8("");
+    var host = Marshal.StringToCoTaskMemUTF8("127.0.0.1");
+    try
+    {
+      wildcard.Server.Bind(new IPEndPoint(IPAddress.Any, 0));
+      var heldPort = ((IPEndPoint)wildcard.Server.LocalEndPoint!).Port;
+
+      Assert.Equal(-1, serverStart(heldPort, 0, token, host));
+    }
+    finally
+    {
+      wildcard.Server.Dispose();
+      Marshal.FreeCoTaskMem(token);
+      Marshal.FreeCoTaskMem(host);
+    }
+  }
+
   [Theory]
   [InlineData(null, "0.0.0.0")]
   [InlineData("", "0.0.0.0")]
@@ -179,6 +208,17 @@ public sealed unsafe class TransportExportsTests : IDisposable
   {
     Assert.True(Transport.TryParseBindAddress(text, out var address));
     Assert.Equal(IPAddress.Parse(expected), address);
+  }
+
+  [Theory]
+  [InlineData("0")]
+  [InlineData("127.1")]
+  [InlineData("192.168.1")]
+  [InlineData("0x7f.0.0.1")]
+  public void TryParseBindAddress_RejectsIpv4Shorthand(string text)
+  {
+    Assert.True(Transport.TryParseBindAddress("192.168.0.1", out _));
+    Assert.False(Transport.TryParseBindAddress(text, out _));
   }
 
   [Fact]

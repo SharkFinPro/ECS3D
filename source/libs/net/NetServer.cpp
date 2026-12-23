@@ -25,7 +25,7 @@ namespace {
     switch (error)
     {
       case ServerStartError::addressInUse:
-        throw std::runtime_error("Port " + portText + " is already in use by another process. "
+        throw std::runtime_error("Port " + portText + " is already in use or not permitted. "
                                  "Start the server with --port <other port>.");
       case ServerStartError::invalidPort:
         throw std::runtime_error("Port " + portText + " is out of range (0-65535).");

@@ -135,9 +135,28 @@ public static unsafe class Transport
       return true;
     }
 
-    var parsed = IPAddress.TryParse(text, out var result);
-    address = result ?? IPAddress.None;
-    return parsed;
+    // IPv4 must be written in full: the parser reads "192.168.1" as 192.168.0.1 and "0" as every interface.
+    if (!IPAddress.TryParse(text, out var parsed) ||
+        (parsed.AddressFamily == AddressFamily.InterNetwork && parsed.ToString() != text))
+    {
+      address = IPAddress.None;
+      return false;
+    }
+
+    address = parsed;
+    return true;
+  }
+
+  // An exclusive listener elsewhere on the port makes Windows report AccessDenied rather than
+  // AddressAlreadyInUse. A reserved or privileged port reports it too.
+  internal static ServerStartError StartErrorFor(SocketError error)
+  {
+    return error switch
+    {
+      SocketError.AddressAlreadyInUse or SocketError.AccessDenied => ServerStartError.AddressInUse,
+      SocketError.AddressNotAvailable => ServerStartError.InvalidAddress,
+      _ => ServerStartError.Failed,
+    };
   }
 
   [UnmanagedCallersOnly]
@@ -157,13 +176,15 @@ public static unsafe class Transport
       _backend.BindAddress = bindAddress;
       return _backend.ServerStart(port, editMode != 0, Marshal.PtrToStringUTF8(expectedTokenUtf8) ?? "");
     }
-    catch (SocketException e) when (e.SocketErrorCode == SocketError.AddressAlreadyInUse)
+    catch (SocketException e)
     {
-      return (int)ServerStartError.AddressInUse;
-    }
-    catch (SocketException e) when (e.SocketErrorCode == SocketError.AddressNotAvailable)
-    {
-      return (int)ServerStartError.InvalidAddress;
+      var error = StartErrorFor(e.SocketErrorCode);
+      if (error == ServerStartError.Failed)
+      {
+        Log(TransportLogLevel.Error, $"Server start failed: {e.Message}");
+      }
+
+      return (int)error;
     }
     catch (ArgumentOutOfRangeException)
     {
