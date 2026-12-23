@@ -22,7 +22,7 @@ inline constexpr const char* sceneScriptsWindowName = "Scripts###Scene Scripts";
 
 // The editor's "Scene Scripts" window: the current scene's ordered script list, with add, remove, reorder
 // and exposed-field editing. It sends the scene-script sceneEdit ops through the scene-edit callback and
-// leaves applying them to the rebroadcast snapshot, like every other structural edit.
+// leaves applying them to the server's rebroadcast, like every other structural edit.
 class SceneScriptsPanel {
 public:
   using SceneEditCallback = std::function<void(const nlohmann::json& edit)>;

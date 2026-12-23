@@ -164,7 +164,7 @@ only started scene scripts. `start(scene)` delivers loaded, and `stop(scene)` de
 they happen. A scene script started mid-run misses `onSceneLoaded` and the start-time joins. A failed project load
 that restarts the scene delivers unloading then loaded again. Handler spawns stay pending until `ServerApp` flushes
 them right after each out-of-tick dispatch, and a stop discards what unloading handlers buffered. A
-`setSceneScriptFields` edit is pushed to the live instance before the snapshot, since the snapshot reads instance
+`setSceneScriptFields` edit is pushed to the live instance before it is sent back, since the server reads instance
 values back.
 
 ## Structural operations from scripts

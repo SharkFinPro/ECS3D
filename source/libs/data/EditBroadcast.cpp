@@ -3,6 +3,8 @@
 #include "objects/ObjectManager.h"
 #include "objects/components/Component.h"
 #include "objects/components/Script.h"
+#include "scenes/SceneAsset.h"
+#include "scenes/SceneScriptEdits.h"
 #include "Log.h"
 #include <Protocol.h>
 #include <algorithm>
@@ -96,10 +98,30 @@ namespace {
 
     return nullptr;
   }
+
+  void logReplayFailure(const std::optional<nlohmann::json>& edit, const SceneEditResult result,
+                        const LogCategory category)
+  {
+    if (result == SceneEditResult::applied)
+    {
+      return;
+    }
+
+    const auto op = edit ? opName(*edit) : std::string{};
+
+    Log::error(category, "Could not replay a scene edit (" + (op.empty() ? std::string("no op") : op) + "): " +
+                           std::string(describe(result)) + "; the view may be out of sync until the next snapshot.");
+  }
 }
 
 std::optional<nlohmann::json> replayableEdit(const nlohmann::json& edit)
 {
+  // Never inside a batch, which applySceneEdit applies and so refuses with one of these in it.
+  if (isSceneScriptEdit(edit))
+  {
+    return edit;
+  }
+
   if (opName(edit) != "batch")
   {
     return replayableOp(edit);
@@ -175,19 +197,52 @@ std::vector<net::Message> buildAddedScriptEdits(const ObjectManager& objectManag
   return messages;
 }
 
+std::vector<net::Message> buildSceneScriptEdits(const SceneAsset& scene, const nlohmann::json& edit)
+{
+  const auto op = opName(edit);
+  std::vector<net::Message> messages;
+
+  // The sent values may not be what the instance took, so only the server's are passed on.
+  if (op != "setSceneScriptFields")
+  {
+    messages.push_back(buildSceneEditMessage(edit));
+  }
+
+  if (op != "addSceneScript" && op != "setSceneScriptFields")
+  {
+    return messages;
+  }
+
+  if (const auto script = scene.findScript(edit.value("className", std::string{})))
+  {
+    messages.push_back(
+      buildSceneEditMessage(buildSetSceneScriptFields(script->getClassName(), script->getFields())));
+  }
+
+  return messages;
+}
+
 SceneEditResult applyReplayedEdit(ObjectManager& objectManager, const net::Message& message,
                                   const AssetRegistry* assetRegistry, const LogCategory category)
 {
   const auto edit = parseSceneEditMessage(message);
   const auto result = edit ? applySceneEdit(objectManager, *edit, assetRegistry) : SceneEditResult::malformedEdit;
+  logReplayFailure(edit, result, category);
 
-  if (result != SceneEditResult::applied)
+  return result;
+}
+
+SceneEditResult applyReplayedEdit(SceneAsset& scene, const net::Message& message,
+                                  const AssetRegistry* assetRegistry, const LogCategory category)
+{
+  const auto edit = parseSceneEditMessage(message);
+  if (!edit || !isSceneScriptEdit(*edit))
   {
-    const auto op = edit ? opName(*edit) : std::string{};
-
-    Log::error(category, "Could not replay a scene edit (" + (op.empty() ? std::string("no op") : op) + "): " +
-                           std::string(describe(result)) + "; the view may be out of sync until the next snapshot.");
+    return applyReplayedEdit(*scene.getObjectManager(), message, assetRegistry, category);
   }
+
+  const auto result = applySceneScriptEdit(scene, *edit);
+  logReplayFailure(edit, result, category);
 
   return result;
 }

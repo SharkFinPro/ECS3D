@@ -55,8 +55,12 @@ A script's field values come from the server's live instance, so the server foll
 `editComponent` for each script the edit added. It attaches added scripts and stops removed ones itself, as a
 snapshot would. A view that cannot replay an edit logs an error: it has diverged, and the next snapshot repairs it.
 
-Every other op (`duplicateObject`, `instantiatePrefab`, `restoreObject`, the scene script ops, or a batch holding
-one) is answered with a snapshot.
+The four scene script ops are replayed too, applied to the view's scene. The server syncs its scripts first. An
+added script is followed by a `setSceneScriptFields` holding its instance's fields. An accepted
+`setSceneScriptFields` is sent back with the values the instance took, which may differ from the ones requested.
+
+Every other op (`duplicateObject`, `instantiatePrefab`, `restoreObject`, or a batch holding one) is answered with a
+snapshot.
 
 ## Structural sceneEdit ops
 

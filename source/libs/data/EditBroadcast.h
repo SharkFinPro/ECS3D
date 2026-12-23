@@ -10,13 +10,14 @@
 
 class AssetRegistry;
 class ObjectManager;
+class SceneAsset;
 enum class LogCategory;
 
 namespace net {
   class Message;
 }
 
-// Object and component edits the server accepts are broadcast back as sceneEdit messages, which every view
+// Object, component and scene script edits the server accepts are broadcast back as sceneEdit messages, which every view
 // replays with applySceneEdit. A replayed op must leave a view holding what the server holds.
 namespace replication {
 
@@ -39,9 +40,17 @@ struct AddedScript {
 [[nodiscard]] std::vector<net::Message> buildAddedScriptEdits(const ObjectManager& objectManager,
                                                               const nlohmann::json& edit);
 
+// What the server broadcasts for a scene script edit it applied, built after it synced the scripts. An added or
+// edited script's field values follow as a setSceneScriptFields holding what the live instance took.
+[[nodiscard]] std::vector<net::Message> buildSceneScriptEdits(const SceneAsset& scene, const nlohmann::json& edit);
+
 // A view's side of a broadcast sceneEdit. A failure means the view no longer matches the server, so it is
 // logged as an error.
 SceneEditResult applyReplayedEdit(ObjectManager& objectManager, const net::Message& message,
+                                  const AssetRegistry* assetRegistry, LogCategory category);
+
+// The same for a view's scene, which also takes the scene script ops.
+SceneEditResult applyReplayedEdit(SceneAsset& scene, const net::Message& message,
                                   const AssetRegistry* assetRegistry, LogCategory category);
 
 }

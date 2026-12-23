@@ -680,7 +680,7 @@ void ClientApp::handleSceneEdit(const net::Message& message) const
 {
   if (const auto scene = m_sceneManager->getCurrentScene())
   {
-    replication::applyReplayedEdit(*scene->getObjectManager(), message, m_assetRegistry.get(), LogCategory::client);
+    replication::applyReplayedEdit(*scene, message, m_assetRegistry.get(), LogCategory::client);
   }
 }
 
