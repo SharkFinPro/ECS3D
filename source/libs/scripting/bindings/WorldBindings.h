@@ -18,9 +18,9 @@ struct WorldBindings
   const char*(*spawnObject)(const char* name, float x, float y, float z);
   void(*destroyObject)(const char* uuid);
   const char*(*raycast)(float ox, float oy, float oz, float dx, float dy, float dz,
-                        float maxDistance, uint32_t layerMask, const char* ignoreUuid);
+                        float maxDistance, uint32_t layerMask, const char* ignoreUuid, bool includeTriggers);
   const char*(*overlapSphere)(float cx, float cy, float cz, float radius, uint32_t layerMask,
-                              const char* ignoreUuid);
+                              const char* ignoreUuid, bool includeTriggers);
   const char*(*spawnPrefab)(const char* prefabUuid, float x, float y, float z);
   bool(*setObjectName)(const char* uuid, const char* name);
   const char*(*spawnEffect)(const char* effectUuid, float x, float y, float z, float rx, float ry, float rz);
@@ -60,9 +60,10 @@ private:
   // return a comma-delimited string the managed side parses: raycast -> "uuid,dist,px,py,pz,nx,ny,nz" (or
   // "" on a miss); overlapSphere -> a comma-separated uuid list (or "").
   static const char* bindRaycast(float ox, float oy, float oz, float dx, float dy, float dz,
-                                 float maxDistance, uint32_t layerMask, const char* ignoreUuid);
+                                 float maxDistance, uint32_t layerMask, const char* ignoreUuid,
+                                 bool includeTriggers);
   static const char* bindOverlapSphere(float cx, float cy, float cz, float radius, uint32_t layerMask,
-                                       const char* ignoreUuid);
+                                       const char* ignoreUuid, bool includeTriggers);
 };
 
 

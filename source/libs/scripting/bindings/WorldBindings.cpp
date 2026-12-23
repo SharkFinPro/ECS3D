@@ -368,7 +368,7 @@ void WorldBindingsProvider::bindDestroyObject(const char* uuid)
 const char* WorldBindingsProvider::bindRaycast(const float ox, const float oy, const float oz,
                                                const float dx, const float dy, const float dz,
                                                const float maxDistance, const uint32_t layerMask,
-                                               const char* ignoreUuid)
+                                               const char* ignoreUuid, const bool includeTriggers)
 {
   const auto objectManager = BindingContext::getObjectManager();
   const auto raycast = BindingContext::getRaycast();
@@ -383,7 +383,7 @@ const char* WorldBindingsProvider::bindRaycast(const float ox, const float oy, c
   float hitDistance = 0.0f;
 
   if (!raycast(*objectManager, { ox, oy, oz }, { dx, dy, dz }, maxDistance, layerMask,
-               parseIgnore(ignoreUuid), hitObject, hitPoint, hitNormal, hitDistance))
+               parseIgnore(ignoreUuid), hitObject, hitPoint, hitNormal, hitDistance, includeTriggers))
   {
     return store("");
   }
@@ -402,7 +402,7 @@ const char* WorldBindingsProvider::bindRaycast(const float ox, const float oy, c
 
 const char* WorldBindingsProvider::bindOverlapSphere(const float cx, const float cy, const float cz,
                                                      const float radius, const uint32_t layerMask,
-                                                     const char* ignoreUuid)
+                                                     const char* ignoreUuid, const bool includeTriggers)
 {
   const auto objectManager = BindingContext::getObjectManager();
   const auto overlapSphere = BindingContext::getOverlapSphere();
@@ -412,7 +412,7 @@ const char* WorldBindingsProvider::bindOverlapSphere(const float cx, const float
   }
 
   std::vector<uuids::uuid> results;
-  overlapSphere(*objectManager, { cx, cy, cz }, radius, layerMask, parseIgnore(ignoreUuid), results);
+  overlapSphere(*objectManager, { cx, cy, cz }, radius, layerMask, parseIgnore(ignoreUuid), results, includeTriggers);
 
   std::string out;
   for (const auto& uuid : results)

@@ -789,3 +789,37 @@ TEST(SceneQuery, IgnoringABodyThatOwnsACollider)
   ASSERT_EQ(byChild.size(), 1u);
   EXPECT_EQ(byChild.front(), separate->getUUID());
 }
+
+TEST(SceneQuery, RaycastPassesThroughATriggerUnlessAskedForIt)
+{
+  const auto scene = makeScene();
+  const auto trigger = addBox(scene, { 0, 0, 5 }, glm::vec3(1));
+  const auto wall = addBox(scene, { 0, 0, 10 }, glm::vec3(1));
+  trigger->getComponent<Collider>(ComponentType::collider)->setIsTrigger(true);
+
+  QueryHit hit;
+  ASSERT_TRUE(castRay(scene, { 0, 0, 0 }, { 0, 0, 1 }, 100.0f, hit));
+  EXPECT_EQ(hit.object, wall->getUUID());
+  EXPECT_NEAR(hit.distance, 9.0f, 1e-4f);
+
+  ASSERT_TRUE(SceneQueries::raycast(*scene.objectManager, { 0, 0, 0 }, { 0, 0, 1 }, 100.0f, allLayers, {},
+                                    hit.object, hit.point, hit.normal, hit.distance, true));
+  EXPECT_EQ(hit.object, trigger->getUUID());
+  EXPECT_NEAR(hit.distance, 4.0f, 1e-4f);
+}
+
+TEST(SceneQuery, OverlapSphereOmitsATriggerUnlessAskedForIt)
+{
+  const auto scene = makeScene();
+  const auto trigger = addBox(scene, { 0, 0, 5 }, glm::vec3(1));
+  const auto wall = addBox(scene, { 0, 0, 10 }, glm::vec3(1));
+  trigger->getComponent<Collider>(ComponentType::collider)->setIsTrigger(true);
+
+  EXPECT_EQ(sphereOverlaps(scene, { 0, 0, 7.5f }, 2.0f), std::vector{ wall->getUUID() });
+
+  std::vector<uuids::uuid> results;
+  SceneQueries::overlapSphere(*scene.objectManager, { 0, 0, 7.5f }, 2.0f, allLayers, {}, results, true);
+  EXPECT_EQ(results.size(), 2u);
+  EXPECT_NE(std::ranges::find(results, trigger->getUUID()), results.end());
+  EXPECT_NE(std::ranges::find(results, wall->getUUID()), results.end());
+}

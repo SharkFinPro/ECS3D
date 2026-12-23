@@ -20,18 +20,19 @@ public:
   // ignoreObject (nil = none) is skipped along with every collider on the same rigid body (or, for an
   // object with no body, its bodiless descendants), so a caster can exclude its own compound body. A
   // descendant with a rigid body of its own is a separate body and stays hittable. A ray that starts
-  // inside a collider reports it at contact (distance 0).
+  // inside a collider reports it at contact (distance 0). Trigger colliders are skipped unless includeTriggers.
   static bool raycast(ObjectManager& objectManager,
                       const glm::vec3& origin, const glm::vec3& direction, float maxDistance,
                       uint32_t layerMask, const uuids::uuid& ignoreObject,
-                      uuids::uuid& hitObject, glm::vec3& hitPoint, glm::vec3& hitNormal, float& hitDistance);
+                      uuids::uuid& hitObject, glm::vec3& hitPoint, glm::vec3& hitNormal, float& hitDistance,
+                      bool includeTriggers = false);
 
   // Collect the uuid of every object whose collider overlaps the sphere and whose layer is in layerMask.
-  // ignoreObject (nil = none) is skipped along with its own body's colliders, as in raycast.
+  // ignoreObject (nil = none) is skipped along with its own body's colliders, and triggers are skipped, as in raycast.
   static void overlapSphere(ObjectManager& objectManager,
                             const glm::vec3& center, float radius, uint32_t layerMask,
                             const uuids::uuid& ignoreObject,
-                            std::vector<uuids::uuid>& results);
+                            std::vector<uuids::uuid>& results, bool includeTriggers = false);
 };
 
 

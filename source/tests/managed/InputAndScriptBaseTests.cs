@@ -138,6 +138,12 @@ public class InputAndScriptBaseTests : IDisposable
       raycast(origin, direction, maxDistance, out hit);
 
     internal string[] Overlap(Vector3 center, float radius) => overlapSphere(center, radius);
+
+    internal void QueryWithTriggers()
+    {
+      raycast(Vector3.Zero, Vector3.UnitX, 5f, out _, includeTriggers: true);
+      overlapSphere(Vector3.Zero, 2f, includeTriggers: true);
+    }
   }
 
   private static Probe MakeProbe(string uuid)
@@ -182,8 +188,25 @@ public class InputAndScriptBaseTests : IDisposable
 
     Assert.Equal(new[]
     {
-      "World.raycast(0,0,0,1,0,0,5,4294967295,self-1)",
-      "World.overlapSphere(1,2,3,2,4294967295,self-1)"
+      "World.raycast(0,0,0,1,0,0,5,4294967295,self-1,0)",
+      "World.overlapSphere(1,2,3,2,4294967295,self-1,0)"
+    }, FakeNatives.Calls);
+  }
+
+  [Fact]
+  public void SceneQueries_ForwardIncludeTriggers()
+  {
+    var probe = new ProbeScript();
+    probe.attach("self-1");
+    FakeNatives.SetString("World.raycast", "");
+    FakeNatives.SetString("World.overlapSphere", "");
+
+    probe.QueryWithTriggers();
+
+    Assert.Equal(new[]
+    {
+      "World.raycast(0,0,0,1,0,0,5,4294967295,self-1,1)",
+      "World.overlapSphere(0,0,0,2,4294967295,self-1,1)"
     }, FakeNatives.Calls);
   }
 

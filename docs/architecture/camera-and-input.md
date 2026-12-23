@@ -67,7 +67,8 @@ editor sends `m_viewCameraObject` only while `mouseDrivesGame` holds, the same g
 free-fly or an unfocused scene yields no ray. Both pair `ImGui::GetIO().MousePos` with
 `View::getRect()` through `input::setView`. `InputState` keeps the latest view per slot,
 `cameraRayThrough` (`data/objects/CameraSelection`) turns it into a ray with the gizmo's projection math, and
-`PlayerInput.tryGetCursorRay` hands that ray to a script, which picks with `World.raycast`. `ServerApp` stores the
-camera only if it is the slot's own player camera (`findPlayerCamera`), except from an authorized editor
-connection, which may name any scene camera (`permittedViewCamera`). The ray is absent
+`PlayerInput.tryGetCursorRay` hands that ray to a script, which picks with `World.raycast` (through trigger
+colliders by default). `ServerApp` stores the camera only if it is the slot's own player camera
+(`findPlayerCamera`), except from an authorized editor connection, which may name any scene camera
+(`permittedViewCamera`). The ray is absent
 without a view, a usable scene camera or a cursor inside the view.

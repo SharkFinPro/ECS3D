@@ -36,6 +36,7 @@ namespace {
     float maxDistance = 0.0f;
     uint32_t layerMask = 0;
     uuids::uuid ignore;
+    bool includeTriggers = false;
   };
 
   struct OverlapCall
@@ -45,6 +46,7 @@ namespace {
     float radius = 0.0f;
     uint32_t layerMask = 0;
     uuids::uuid ignore;
+    bool includeTriggers = false;
   };
 
   // The injected queries are plain function pointers, so what they see has to live at namespace scope.
@@ -58,7 +60,8 @@ namespace {
                                                    const glm::vec3& direction, const float maxDistance,
                                                    const uint32_t layerMask, const uuids::uuid& ignore,
                                                    uuids::uuid& hitObject, glm::vec3& hitPoint,
-                                                   glm::vec3& hitNormal, float& hitDistance) -> bool
+                                                   glm::vec3& hitNormal, float& hitDistance,
+                                                   const bool includeTriggers) -> bool
   {
     ++g_raycast.calls;
     g_raycast.origin = origin;
@@ -66,6 +69,7 @@ namespace {
     g_raycast.maxDistance = maxDistance;
     g_raycast.layerMask = layerMask;
     g_raycast.ignore = ignore;
+    g_raycast.includeTriggers = includeTriggers;
 
     if (!g_raycastHits)
     {
@@ -80,13 +84,14 @@ namespace {
   };
 
   void fakeOverlapSphere(ObjectManager&, const glm::vec3& center, const float radius, const uint32_t layerMask,
-                         const uuids::uuid& ignore, std::vector<uuids::uuid>& results)
+                         const uuids::uuid& ignore, std::vector<uuids::uuid>& results, const bool includeTriggers)
   {
     ++g_overlap.calls;
     g_overlap.center = center;
     g_overlap.radius = radius;
     g_overlap.layerMask = layerMask;
     g_overlap.ignore = ignore;
+    g_overlap.includeTriggers = includeTriggers;
     results = g_overlapResults;
   }
 
@@ -627,7 +632,7 @@ namespace {
     BindingContext::setRaycast(fakeRaycast);
 
     const auto result = copyOut(bindings.raycast(1.0f, 2.0f, 3.0f, 4.0f, -5.0f, 6.0f, 50.0f, 0x5u,
-                                                 uuidOf(ignored).c_str()));
+                                                 uuidOf(ignored).c_str(), false));
 
     ASSERT_EQ(g_raycast.calls, 1);
     fixtures::expectNear("origin", g_raycast.origin, glm::vec3(1, 2, 3));
@@ -651,14 +656,14 @@ namespace {
     BindingContext::setRaycast(fakeRaycast);
 
     g_raycastHits = false;
-    EXPECT_EQ(copyOut(bindings.raycast(0, 0, 0, 0, 0, 1, 10.0f, 1u, nullptr)), "");
+    EXPECT_EQ(copyOut(bindings.raycast(0, 0, 0, 0, 0, 1, 10.0f, 1u, nullptr, false)), "");
     EXPECT_EQ(g_raycast.calls, 1);
     EXPECT_TRUE(g_raycast.ignore.is_nil());
 
     // A malformed ignore uuid means "ignore nothing", and the query still runs.
     g_raycastHits = true;
     g_hitObject = unknownUUID();
-    EXPECT_NE(copyOut(bindings.raycast(0, 0, 0, 0, 0, 1, 10.0f, 1u, "garbage")), "");
+    EXPECT_NE(copyOut(bindings.raycast(0, 0, 0, 0, 0, 1, 10.0f, 1u, "garbage", false)), "");
     EXPECT_EQ(g_raycast.calls, 2);
     EXPECT_TRUE(g_raycast.ignore.is_nil());
   }
@@ -669,16 +674,34 @@ namespace {
     g_hitObject = unknownUUID();
     g_overlapResults = { unknownUUID() };
 
-    EXPECT_EQ(copyOut(bindings.raycast(0, 0, 0, 0, 0, 1, 10.0f, 1u, nullptr)), "");
-    EXPECT_EQ(copyOut(bindings.overlapSphere(0, 0, 0, 1.0f, 1u, nullptr)), "");
+    EXPECT_EQ(copyOut(bindings.raycast(0, 0, 0, 0, 0, 1, 10.0f, 1u, nullptr, false)), "");
+    EXPECT_EQ(copyOut(bindings.overlapSphere(0, 0, 0, 1.0f, 1u, nullptr, false)), "");
     EXPECT_EQ(g_raycast.calls, 0);
     EXPECT_EQ(g_overlap.calls, 0);
 
     // Positive control: once injected, the same calls reach the functions and report results.
     BindingContext::setRaycast(fakeRaycast);
     BindingContext::setOverlapSphere(&fakeOverlapSphere);
-    EXPECT_NE(copyOut(bindings.raycast(0, 0, 0, 0, 0, 1, 10.0f, 1u, nullptr)), "");
-    EXPECT_NE(copyOut(bindings.overlapSphere(0, 0, 0, 1.0f, 1u, nullptr)), "");
+    EXPECT_NE(copyOut(bindings.raycast(0, 0, 0, 0, 0, 1, 10.0f, 1u, nullptr, false)), "");
+    EXPECT_NE(copyOut(bindings.overlapSphere(0, 0, 0, 1.0f, 1u, nullptr, false)), "");
+  }
+
+  TEST_F(WorldBindingsTest, QueriesPassIncludeTriggersThrough)
+  {
+    BindingContext::setRaycast(fakeRaycast);
+    BindingContext::setOverlapSphere(&fakeOverlapSphere);
+
+    for (const bool includeTriggers : { true, false })
+    {
+      static_cast<void>(bindings.raycast(0, 0, 0, 0, 0, 1, 10.0f, 1u, nullptr, includeTriggers));
+      static_cast<void>(bindings.overlapSphere(0, 0, 0, 1.0f, 1u, nullptr, includeTriggers));
+
+      EXPECT_EQ(g_raycast.includeTriggers, includeTriggers);
+      EXPECT_EQ(g_overlap.includeTriggers, includeTriggers);
+    }
+
+    EXPECT_EQ(g_raycast.calls, 2);
+    EXPECT_EQ(g_overlap.calls, 2);
   }
 
   TEST_F(WorldBindingsTest, OverlapSpherePassesItsArgumentsAndListsTheResults)
@@ -689,7 +712,7 @@ namespace {
     g_overlapResults = { a, b };
     BindingContext::setOverlapSphere(&fakeOverlapSphere);
 
-    const auto result = copyOut(bindings.overlapSphere(1.0f, 2.0f, 3.0f, 4.5f, 0x3u, uuidOf(ignored).c_str()));
+    const auto result = copyOut(bindings.overlapSphere(1.0f, 2.0f, 3.0f, 4.5f, 0x3u, uuidOf(ignored).c_str(), false));
 
     ASSERT_EQ(g_overlap.calls, 1);
     fixtures::expectNear("center", g_overlap.center, glm::vec3(1, 2, 3));
@@ -699,7 +722,7 @@ namespace {
     EXPECT_EQ(result, uuids::to_string(a) + "," + uuids::to_string(b));
 
     g_overlapResults.clear();
-    EXPECT_EQ(copyOut(bindings.overlapSphere(0, 0, 0, 1.0f, 1u, nullptr)), "");
+    EXPECT_EQ(copyOut(bindings.overlapSphere(0, 0, 0, 1.0f, 1u, nullptr, false)), "");
     EXPECT_EQ(g_overlap.calls, 2);
   }
 }

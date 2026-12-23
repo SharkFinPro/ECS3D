@@ -47,13 +47,14 @@ public abstract class ScriptBase : ScriptInstance
     // Scene queries that automatically ignore this script's own object and the colliders of its own body
     // (a compound body's child colliders), so a ray/overlap cast from an object does not report itself.
     // Use these instead of the World.* versions unless you specifically want
-    // self included (World.raycast/overlapSphere take an optional ignoreUuid too).
+    // self included (World.raycast/overlapSphere take an optional ignoreUuid too). Triggers are skipped by default.
     protected bool raycast(Vector3 origin, Vector3 direction, float maxDistance, out RaycastHit hit,
-                           uint layerMask = 0xFFFFFFFF)
-        => World.raycast(origin, direction, maxDistance, out hit, layerMask, EntityId);
+                           uint layerMask = 0xFFFFFFFF, bool includeTriggers = false)
+        => World.raycast(origin, direction, maxDistance, out hit, layerMask, EntityId, includeTriggers);
 
-    protected string[] overlapSphere(Vector3 center, float radius, uint layerMask = 0xFFFFFFFF)
-        => World.overlapSphere(center, radius, layerMask, EntityId);
+    protected string[] overlapSphere(Vector3 center, float radius, uint layerMask = 0xFFFFFFFF,
+                                     bool includeTriggers = false)
+        => World.overlapSphere(center, radius, layerMask, EntityId, includeTriggers);
 
     // Contact events, dispatched by the server after each tick's collision pass. otherUuid is the object
     // this one is touching; onCollisionEnter fires the tick contact begins, onCollisionStay every tick it

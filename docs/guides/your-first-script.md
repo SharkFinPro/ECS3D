@@ -70,6 +70,9 @@ Vectors are `System.Numerics.Vector3`. To reach other objects, use `World`:
 - `World.spawnEffect(effectUuid, position)` (or with a rotation in degrees as a third argument) plays a particle
   effect once where you say. The object removes itself when the effect has finished, so a looping effect stays until
   you destroy it.
+- `World.raycast(origin, direction, maxDistance, out hit)` finds the nearest collider along a ray, and
+  `World.overlapSphere(center, radius)` lists the objects a sphere touches. Both ignore trigger colliders unless you
+  pass `includeTriggers: true`. Inside a script, plain `raycast` and `overlapSphere` also skip your own object.
 
 Log with `Log.trace`, `Log.debug`, `Log.info`, `Log.warn` and `Log.error`. The output appears in the
 editor's Console with a "[server] " prefix.
