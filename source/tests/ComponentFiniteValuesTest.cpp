@@ -360,23 +360,25 @@ TEST(ComponentFiniteValues, ACameraNearPlaneAtTheFloatLimitKeepsTheFarPlaneFinit
 {
   constexpr float largest = std::numeric_limits<float>::max();
 
+  // The path a script takes.
   Camera camera;
-  const auto defaults = camera.serialize();
-  auto data = defaults;
-  data["nearPlane"] = largest;
-  camera.loadFromJSON(data);
-  EXPECT_EQ(camera.serialize(), defaults);
+  camera.setNearPlane(largest);
+  EXPECT_EQ(camera.getNearPlane(), largest);
+  EXPECT_EQ(camera.getFarPlane(), largest);
+  EXPECT_TRUE(holdsOnlyFinite(camera.serialize()));
+
+  Camera loaded;
+  loaded.loadFromJSON(camera.serialize());
+  EXPECT_EQ(loaded.serialize(), camera.serialize());
 
   net::Message message(net::MessageType::undefined);
-  message.write(glm::vec3(0.0f, 0.0f, 1.0f));
-  message.write(45.0f);
-  message.write(largest);
-  message.write(1000.0f);
-  message.write(true);
+  camera.pack(message);
   net::MessageReader reader(message);
+  static_cast<void>(reader.read<ComponentType>());
 
-  EXPECT_THROW(camera.unpack(reader), RefusedPayload);
-  EXPECT_EQ(camera.serialize(), defaults);
+  Camera unpacked;
+  EXPECT_NO_THROW(unpacked.unpack(reader));
+  EXPECT_EQ(unpacked.serialize(), camera.serialize());
 }
 
 TEST(ComponentFiniteValues, ANonFiniteBoxEditIsMalformedAndChangesNothing)

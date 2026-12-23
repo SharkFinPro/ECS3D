@@ -80,8 +80,9 @@ float Camera::minFarPlaneFor(const float nearPlane)
   const float nextRepresentable = std::nextafter(nearPlane, std::numeric_limits<float>::infinity());
 
   // withClearance can round back down to nearPlane once float's ULP exceeds minFarPlaneClearance; taking
-  // the max with the next representable float guarantees the result is still strictly greater than near.
-  return std::max(withClearance, nextRepresentable);
+  // the max with the next representable float keeps the result strictly greater than near. Capped at float's
+  // largest value, since an infinite far plane would save as json null.
+  return std::min(std::max(withClearance, nextRepresentable), std::numeric_limits<float>::max());
 }
 
 void Camera::setNearFarPlanes(const float nearPlane, const float farPlane)
@@ -127,15 +128,8 @@ void Camera::loadFromJSON(const nlohmann::json& componentData)
 
   setFov(readOptionalFloat(*this, componentData, "fov", 45.0f, m_fov));
 
-  float nearPlane = readOptionalFloat(*this, componentData, "nearPlane", 0.1f, m_nearPlane);
+  const float nearPlane = readOptionalFloat(*this, componentData, "nearPlane", 0.1f, m_nearPlane);
   const float farPlane = readOptionalFloat(*this, componentData, "farPlane", 1000.0f, m_farPlane);
-
-  // A near plane at float's limit would push the far plane to infinity.
-  if (!finiteCheck::isFinite(minFarPlaneFor(std::max(nearPlane, minNearPlane))))
-  {
-    componentField::warnNotFinite(*this, "nearPlane");
-    nearPlane = m_nearPlane;
-  }
 
   setNearFarPlanes(nearPlane, farPlane);
   m_active = componentData.value("active", true);
@@ -164,8 +158,6 @@ void Camera::unpack(net::MessageReader& messageReader)
   componentField::requireFinite(fov, "Camera: non-finite fov");
   componentField::requireFinite(nearPlane, "Camera: non-finite nearPlane");
   componentField::requireFinite(farPlane, "Camera: non-finite farPlane");
-  componentField::requireFinite(minFarPlaneFor(std::max(nearPlane, minNearPlane)),
-                                "Camera: non-finite farPlane for the nearPlane");
 
   setDirection(direction);
   setFov(fov);
