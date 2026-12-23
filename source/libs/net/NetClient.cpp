@@ -44,11 +44,11 @@ NetClient::~NetClient()
   g_activeClient.compare_exchange_strong(expected, nullptr, std::memory_order_acq_rel);
 }
 
-void NetClient::connect(const std::string& host, const int port, const Role role, const std::string& authToken)
+ConnectResult NetClient::connect(const std::string& host, const int port, const Role role, const std::string& authToken)
 {
   if (m_state.isConnected())
   {
-    return;
+    return ConnectResult::accepted;
   }
 
   m_state.beginConnect();
@@ -56,10 +56,10 @@ void NetClient::connect(const std::string& host, const int port, const Role role
   g_activeClient.store(this, std::memory_order_release);
 
   const ClientCallbacks callbacks{&ecs3dNetClientReceive, &ecs3dNetClientDisconnect};
-  bool connected = false;
+  auto result = ConnectResult::failed;
   try
   {
-    connected = m_transport->connect(host, static_cast<int32_t>(port), role, authToken, callbacks);
+    result = m_transport->connect(host, static_cast<int32_t>(port), role, authToken, callbacks);
   }
   catch (...)
   {
@@ -67,7 +67,9 @@ void NetClient::connect(const std::string& host, const int port, const Role role
     throw;
   }
 
-  m_state.setConnected(connected);
+  m_state.setConnected(result == ConnectResult::accepted);
+
+  return result;
 }
 
 void NetClient::disconnect()

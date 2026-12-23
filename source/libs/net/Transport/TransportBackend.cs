@@ -1,4 +1,6 @@
 using System;
+using System.Buffers.Binary;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -22,12 +24,29 @@ public enum TransportProtocol
 // handshake/authorization policy, which lives here.
 internal abstract class TransportBackend
 {
-  // The connection handshake is the first message on every connection: a reserved type byte (outside the
-  // C++ MessageType enum, so it's consumed here and never delivered to C++) carrying [role byte][token
-  // UTF-8]. The server authorizes the connection from it before any protocol message flows.
+  // Type bytes from ConnectAnswerType up are reserved: outside the C++ MessageType enum, consumed here and never
+  // delivered to C++. The connection handshake is the first message on every connection, carrying [protocol
+  // version, uint16 big-endian][role byte][token UTF-8]. The server answers each with ConnectAnswerType
+  // [ConnectResult byte].
   protected const byte HandshakeType = 0xFF;
+  protected const byte ConnectAnswerType = 0xFE;
   protected const byte RolePlayer = 0;
   protected const byte RoleEditor = 1;
+
+  // Raise whenever an incompatible wire change ships; a server refuses any other version.
+  internal const ushort ProtocolVersion = 1;
+
+  // The version this backend's client sends, internal so ECS3DManagedTests can send another.
+  internal ushort AnnouncedVersion = ProtocolVersion;
+
+  // How long a refused peer is given to take its answer and close.
+  private const int RefusalBoundMs = 1000;
+
+  // Bounds a whole connect attempt, the server's answer included. Comfortably under the callers' 15 s retry
+  // budget so several attempts fit, and long enough for a real WAN handshake. Unbounded, one attempt against a
+  // host that routes but never answers runs to the OS connect timeout (~21 s on Windows) and outlives the whole
+  // budget on its own.
+  internal int ConnectTimeoutMs = 3000;
 
   // The most a single inbound message may be before the connection is dropped. A peer declares its own
   // frame length, so without a ceiling a peer that has not even handshaked yet can name any number and
@@ -46,7 +65,7 @@ internal abstract class TransportBackend
   // fallen hopelessly behind.
   protected const long DefaultMaxQueuedSendBytes = MaxMessageBytes;
 
-  // The handshake is [role byte][token], so it has no business being large - and it is the one frame
+  // The handshake is [version][role byte][token], so it has no business being large - and it is the one frame
   // read before the peer has been authorized at all. Capping it separately means the pre-auth surface is
   // a few kilobytes rather than the whole ceiling above, which everything after the handshake gets.
   protected const int MaxHandshakeBytes = 4 * 1024;
@@ -99,47 +118,115 @@ internal abstract class TransportBackend
   public abstract void ClientSend(byte type, nint data, int len);
 
   // Decides whether a connection whose first frame is (type, payload) is allowed onto the server at all.
-  // The frame must be the handshake: [role byte][token UTF-8]. Players connect freely. An editor is
-  // admitted too - even against a non-edit server, where it gets a read-only view (the server simply
-  // honors no edits from it). Hard rejections: a wrong frame type, a role that is neither player nor
+  // The frame must be a handshake of this version. Players connect freely. An editor is admitted too - even
+  // against a non-edit server, where it gets a read-only view (the server simply honors no edits from it).
+  // Hard rejections: a wrong frame type or shape, another protocol version, a role that is neither player nor
   // editor, and an editor offering the wrong token to an edit server that configured one. The token is
   // compared in constant time. grantedRole is always one of our own constants, never the byte the peer
-  // sent, and is only meaningful when this returns true. Whether an admitted editor may actually edit is
+  // sent, and is only meaningful when this returns Accepted. Whether an admitted editor may actually edit is
   // conveyed separately via editStatus.
   // Internal (rather than protected) so ECS3DManagedTests can call it directly against a concrete backend
   // instance via InternalsVisibleTo (see Transport/AssemblyInfo.cs).
-  internal bool TryAuthorizeHandshake(byte type, byte[] payload, out byte grantedRole)
+  internal ConnectResult TryAuthorizeHandshake(byte type, byte[] payload, out byte grantedRole)
   {
     grantedRole = RolePlayer;
 
-    if (type != HandshakeType || payload.Length < 1)
+    if (type != HandshakeType || payload.Length < 3)
     {
-      return false;
+      return ConnectResult.BadHandshake;
     }
 
-    if (payload[0] == RolePlayer)
+    if (BinaryPrimitives.ReadUInt16BigEndian(payload) != ProtocolVersion)
     {
-      return true;
+      return ConnectResult.WrongVersion;
     }
 
-    if (payload[0] != RoleEditor)
+    var role = payload[2];
+    if (role == RolePlayer)
     {
-      return false;
+      return ConnectResult.Accepted;
+    }
+
+    if (role != RoleEditor)
+    {
+      return ConnectResult.BadHandshake;
     }
 
     if (EditMode && ExpectedToken.Length != 0)
     {
-      var presented = new ReadOnlySpan<byte>(payload, 1, payload.Length - 1);
+      var presented = new ReadOnlySpan<byte>(payload, 3, payload.Length - 3);
 
       if (!CryptographicOperations.FixedTimeEquals(presented, Encoding.UTF8.GetBytes(ExpectedToken)))
       {
-        return false;
+        return ConnectResult.WrongToken;
       }
     }
 
     grantedRole = RoleEditor;
 
-    return true;
+    return ConnectResult.Accepted;
+  }
+
+  protected byte[] HandshakePayload(byte role, string token)
+  {
+    var tokenBytes = Encoding.UTF8.GetBytes(token);
+
+    var payload = new byte[3 + tokenBytes.Length];
+    BinaryPrimitives.WriteUInt16BigEndian(payload, AnnouncedVersion);
+    payload[2] = role;
+    Array.Copy(tokenBytes, 0, payload, 3, tokenBytes.Length);
+
+    return payload;
+  }
+
+  // The result a server's first frame carries; Failed for anything that is not an answer.
+  private protected static ConnectResult ReadAnswer(byte type, byte[] payload)
+  {
+    if (type != ConnectAnswerType || payload.Length != 1 || !Enum.IsDefined((ConnectResult)payload[0]))
+    {
+      return ConnectResult.Failed;
+    }
+
+    return (ConnectResult)payload[0];
+  }
+
+  private protected static ConnectResult FailureFrom(Exception error)
+  {
+    for (Exception? e = error; e != null; e = e.InnerException)
+    {
+      if (e is SocketException socketError)
+      {
+        return socketError.SocketErrorCode switch
+        {
+          SocketError.ConnectionRefused => ConnectResult.Refused,
+          SocketError.TimedOut => ConnectResult.TimedOut,
+          _ => ConnectResult.Failed,
+        };
+      }
+    }
+
+    return ConnectResult.Failed;
+  }
+
+  // Writes a refusal, ends the send side, then reads until the peer closes. Closing with unread bytes waiting
+  // resets the connection, which can lose the answer before the peer reads it.
+  private protected static void AnswerAndLinger(TcpClient client, byte[] answer)
+  {
+    client.SendTimeout = RefusalBoundMs;
+    var stream = client.GetStream();
+    stream.Write(answer, 0, answer.Length);
+    client.Client.Shutdown(SocketShutdown.Send);
+
+    var deadline = Environment.TickCount64 + RefusalBoundMs;
+    var discard = new byte[1024];
+    while (Environment.TickCount64 < deadline)
+    {
+      stream.ReadTimeout = (int)Math.Max(1, deadline - Environment.TickCount64);
+      if (stream.Read(discard, 0, discard.Length) <= 0)
+      {
+        return;
+      }
+    }
   }
 
   // How long ServerStop/DisconnectClient wait for a socket thread to exit after its socket is closed.

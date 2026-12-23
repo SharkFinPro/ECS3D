@@ -300,12 +300,11 @@ text followed by the host and port it tried).
 It also holds the menu-bar badge, the Objects panel notice (`ObjectGUIManager::setReadOnlyNotice`) and the log line
 for each state. `EditorConnectionTracker` is the state machine `EditorApp` drives from its network loop.
 
-The transport carries no close reason, so rejection is inferred. A server that accepts the editor's join replies with
-an edit status and then a snapshot. A rejecting server closes the socket silently
-(`TransportBackend.TryAuthorizeHandshake`), with or without a token having been given. So a loss before any server
-message, on a server the editor did not spawn (`--host`), is `editTokenRejected`. A server the editor spawned uses a
-token the editor generated, so that drop is `connectionLost`, as is any drop after the first message. A server that
-refuses the editor for another reason reads as a rejection too, which the wording admits.
+A refused handshake is reported by the connect itself (see [transport.md](transport.md#handshake)):
+a wrong token is `editTokenRejected` and any other final refusal is `notConnected`, both logged with the reason.
+An accepted editor's join is answered with an edit status and then a snapshot, and a loss before any server
+message, on a server the editor did not spawn (`--host`), is also taken as `editTokenRejected`, which the wording
+hedges. A server the editor spawned gives `connectionLost` there, as does any drop after the first message.
 
 On a loss the loop applies the messages still queued before it classifies, so a server that answered and then died
 reads as lost. After a loss the tracker ignores a later `editStatus`, and the editor stays read-only.

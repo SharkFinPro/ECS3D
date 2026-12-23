@@ -1,6 +1,7 @@
 #ifndef CLIENTTRANSPORT_H
 #define CLIENTTRANSPORT_H
 
+#include "ConnectResult.h"
 #include <Protocol.h>
 #include <cstdint>
 #include <span>
@@ -18,9 +19,9 @@ class ClientTransport {
 public:
   virtual ~ClientTransport() = default;
 
-  // Registers the callbacks, then connects. Returns whether the connection was established.
-  virtual bool connect(const std::string& host, int32_t port, Role role, const std::string& authToken,
-                       const ClientCallbacks& callbacks) = 0;
+  // Registers the callbacks, then connects. Only accepted means the connection is established.
+  virtual ConnectResult connect(const std::string& host, int32_t port, Role role, const std::string& authToken,
+                                const ClientCallbacks& callbacks) = 0;
 
   virtual void disconnect() = 0;
 

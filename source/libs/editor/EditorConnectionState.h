@@ -18,9 +18,9 @@ enum class EditorConnectionState
 }
 
 // A server that accepts the editor's join replies with an edit status and a snapshot, so an external server that
-// drops the editor before sending anything refused it at the handshake. The transport reports no distinct close
-// reason, so a server that refused the editor for another reason lands here too. A server the editor spawned
-// uses a token the editor generated, so a drop from that one is never a rejection.
+// drops the editor before sending anything is taken to have turned it away. A refused handshake is reported by
+// the connect itself instead. A server the editor spawned uses a token the editor generated, so a drop from that
+// one is never a rejection.
 [[nodiscard]] constexpr EditorConnectionState editorConnectionAfterLoss(const bool receivedFromServer,
                                                                         const bool externalServer) noexcept
 {
@@ -96,6 +96,8 @@ public:
   }
 
   void onConnectFailed() { m_state = EditorConnectionState::notConnected; }
+
+  void onTokenRejected() { m_state = EditorConnectionState::editTokenRejected; }
 
   void onServerMessage() { m_receivedFromServer = true; }
 

@@ -97,8 +97,8 @@ firewall allows incoming TCP on the port you chose.
   server logs that the port is already in use and exits with an error; pick another with `--port`. Give the same number to every client.
 - **A client cannot connect.** Check the address and port, that the server is still running (the launcher toasts
   the exit code and `server.log` if it stopped), and that the firewall allows it.
-- **Use the same build.** Run the server and every client from the same build of ECS3D. The connection does not
-  compare versions, so a mismatch can fail in confusing ways.
+- **Use the same build.** Run the server and every client from the same build of ECS3D. The server compares the
+  protocol version and turns away a client that speaks another, which the client reports as a different version.
 - **Logs.** Each program writes a log file in `ECS3D/logs` under your user data folder: `server.log`,
   `client.log` and `editor.log`. That folder is `%APPDATA%` on Windows, `~/Library/Application Support` on
   macOS, and `$XDG_CONFIG_HOME` (or `~/.config` when it is unset) on Linux. A server that a client or editor

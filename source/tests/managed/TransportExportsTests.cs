@@ -211,12 +211,10 @@ public sealed unsafe class TransportExportsTests : IDisposable
 
     var port = StartEditServer("secret");
 
-    // The connect itself succeeds at the TCP level; the refusal arrives as the server dropping the socket.
-    Assert.Equal(1, ConnectClient(port, 1, "wrong"));
-    WaitFor(() => !TransportRecorder.ServerDisconnected.IsEmpty, "the wrong-token editor to be dropped");
-    WaitFor(() => TransportRecorder.ClientDisconnects == 1, "the refused client to be told");
+    Assert.Equal((byte)ConnectResult.WrongToken, ConnectClient(port, 1, "wrong"));
     Assert.Empty(TransportRecorder.ServerAuthorized);
     Assert.Equal(0, ConnectionCount());
+    Assert.Equal(0, TransportRecorder.ClientDisconnects);
     clientDisconnect();
 
     Assert.Equal(1, ConnectClient(port, 1, "secret"));

@@ -6,6 +6,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <set>
+#include <string>
 #include <vector>
 
 namespace {
@@ -55,7 +57,7 @@ TEST_F(NetClientTest, ConnectForwardsHostPortRoleAndToken)
 
 TEST_F(NetClientTest, AFailedConnectLeavesTheClientDisconnectedAndSendsNothing)
 {
-  transport->connectResult = false;
+  transport->connectResult = net::ConnectResult::refused;
 
   client->connect("localhost", 3000, net::Role::player, "");
 
@@ -86,14 +88,52 @@ TEST_F(NetClientTest, AThrowingTransportLeavesTheClientDisconnectedAndUnreachabl
 
 TEST_F(NetClientTest, AFailedConnectCanBeRetried)
 {
-  transport->connectResult = false;
+  transport->connectResult = net::ConnectResult::refused;
   client->connect("localhost", 3000, net::Role::player, "");
 
-  transport->connectResult = true;
+  transport->connectResult = net::ConnectResult::accepted;
   client->connect("localhost", 3000, net::Role::player, "");
 
   EXPECT_TRUE(client->isConnected());
   EXPECT_EQ(transport->connectCalls.size(), 2u);
+}
+
+TEST_F(NetClientTest, ConnectReturnsTheTransportsResultAndOnlyAcceptedConnects)
+{
+  transport->connectResult = net::ConnectResult::serverFull;
+  EXPECT_EQ(client->connect("localhost", 3000, net::Role::player, ""), net::ConnectResult::serverFull);
+  EXPECT_FALSE(client->isConnected());
+
+  transport->connectResult = net::ConnectResult::accepted;
+  EXPECT_EQ(client->connect("localhost", 3000, net::Role::player, ""), net::ConnectResult::accepted);
+  EXPECT_TRUE(client->isConnected());
+  EXPECT_EQ(client->connect("localhost", 3000, net::Role::player, ""), net::ConnectResult::accepted);
+}
+
+TEST(ConnectResultTest, OnlyAnswersThatRetryingCannotChangeEndTheRetries)
+{
+  for (const auto result : { net::ConnectResult::serverFull, net::ConnectResult::tooManyFromAddress,
+                             net::ConnectResult::wrongToken, net::ConnectResult::wrongVersion })
+  {
+    EXPECT_TRUE(net::endsConnectRetries(result)) << net::describe(result);
+  }
+
+  for (const auto result : { net::ConnectResult::failed, net::ConnectResult::accepted, net::ConnectResult::refused,
+                             net::ConnectResult::timedOut, net::ConnectResult::badHandshake })
+  {
+    EXPECT_FALSE(net::endsConnectRetries(result)) << net::describe(result);
+  }
+}
+
+TEST(ConnectResultTest, EveryFailureHasItsOwnReason)
+{
+  std::set<std::string> reasons;
+  for (int value = 0; value <= static_cast<int>(net::ConnectResult::badHandshake); ++value)
+  {
+    reasons.insert(net::describe(static_cast<net::ConnectResult>(value)));
+  }
+
+  EXPECT_EQ(reasons.size(), 9u);
 }
 
 TEST_F(NetClientTest, ConnectWhileConnectedDoesNotCallTheTransportAgain)

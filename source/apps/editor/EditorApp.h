@@ -25,6 +25,7 @@
 #include <DockLayoutFit.h>
 #include <EditorTitleBarLayout.h>
 #include <EditorConnectionState.h>
+#include <ConnectResult.h>
 #include <TerrainBrushSession.h>
 #include <TerrainMaterialPrompts.h>
 #include <TerrainPaletteEditor.h>
@@ -373,6 +374,8 @@ private:
   [[nodiscard]] bool awaitSpawnedServerPort(std::chrono::steady_clock::time_point deadline);
   [[nodiscard]] bool spawnedServerExited() const;
   void logSpawnedServerExited() const;
+  // The server refused the editor for good; shows and logs why.
+  void reportConnectRefused(net::ConnectResult result);
 
   void registerEditors();
 

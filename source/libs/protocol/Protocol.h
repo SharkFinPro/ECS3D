@@ -21,6 +21,12 @@ namespace net {
 // box instead of defaulting to port 0.
 inline constexpr int defaultPort = 3000;
 
+// Ahead of any MessageType, a connection opens with a handshake the C# transport owns: type byte 0xFF carrying
+// [protocol version, uint16 big-endian][role byte][token UTF-8] (TransportBackend.ProtocolVersion; raise it with
+// any incompatible wire change). The server answers with 0xFE [net::ConnectResult byte]. The type bytes from 0xFE
+// up are reserved for the transport.
+inline constexpr uint8_t firstReservedTypeByte = 0xFE;
+
 enum class MessageType : uint8_t {
   undefined,
   join,         // client -> server: request the initial Snapshot (carries role + auth at handshake)
@@ -85,7 +91,7 @@ enum class MessageType : uint8_t {
                  // load (Save As). A mutation message: it makes the server compile a folder.
   // editComponent/sceneEdit/sceneControl/loadProject/addAsset/renameAsset/removeAsset/terrainChunks/terrainEdit/projectRoot are the editor's mutation path; the server
   // only honors them from a connection it authorized as Role::editor at the transport handshake (which
-  // carries role + token out of band, ahead of any message here), and only on an edit-mode server. An
+  // carries version + role + token out of band, ahead of any message here), and only on an edit-mode server. An
   // editor connecting to a non-edit server is admitted read-only (it views but cannot mutate).
 };
 
@@ -95,6 +101,7 @@ enum class MessageType : uint8_t {
 inline constexpr std::size_t messageTypeCount = 26;
 static_assert(messageTypeCount == static_cast<std::size_t>(MessageType::projectRoot) + 1,
               "messageTypeCount must be one past the last MessageType");
+static_assert(messageTypeCount <= firstReservedTypeByte, "a MessageType must not use a reserved type byte");
 
 [[nodiscard]] constexpr std::string_view messageTypeName(const MessageType type) noexcept
 {

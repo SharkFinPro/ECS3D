@@ -417,10 +417,18 @@ void ClientApp::connectToServer()
       return;
     }
 
-    m_netClient->connect(m_options.host, m_options.port, net::Role::player, "");
+    const auto result = m_netClient->connect(m_options.host, m_options.port, net::Role::player, "");
 
     if (m_netClient->isConnected())
     {
+      return;
+    }
+
+    if (net::endsConnectRetries(result))
+    {
+      m_connectionNotice = "Could not connect to " + m_options.host + ":" + std::to_string(m_options.port) + ": "
+                           + net::describe(result) + ".";
+      Log::error(LogCategory::client, m_connectionNotice);
       return;
     }
 

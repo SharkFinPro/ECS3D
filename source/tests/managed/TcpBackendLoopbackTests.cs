@@ -28,6 +28,7 @@ public sealed class TcpBackendLoopbackTests : IDisposable
   private const byte RolePlayer = 0;
   private const byte RoleEditor = 1;
   private const byte HandshakeType = 0xFF;
+  private const byte ConnectAnswerType = 0xFE;
   private const int WaitMs = 5000;
 
   // A stalled peer is dropped about SendTimeoutMs (4000 in the test that waits for it) after its sender thread
@@ -86,6 +87,9 @@ public sealed class TcpBackendLoopbackTests : IDisposable
 
     public NetworkStream Stream { get; }
 
+    // The server's answer to the handshake, the first frame it sends.
+    public ConnectResult Answer { get; }
+
     public RawPeer(int port, byte role, string token, int? receiveBufferBytes)
     {
       _tcp = new TcpClient { NoDelay = true };
@@ -98,8 +102,11 @@ public sealed class TcpBackendLoopbackTests : IDisposable
       Stream = _tcp.GetStream();
       Stream.ReadTimeout = WaitMs;
 
-      var payload = new[] { role }.Concat(Encoding.UTF8.GetBytes(token)).ToArray();
-      Write(TcpBackend.FrameBytes(HandshakeType, payload));
+      Write(TcpBackend.FrameBytes(HandshakeType, HandshakePayload(role, token)));
+
+      Assert.True(TcpBackend.ReadFrame(Stream, out var type, out var answer));
+      Assert.Equal(ConnectAnswerType, type);
+      Answer = (ConnectResult)Assert.Single(answer);
     }
 
     public void Write(byte[] bytes, int offset = 0, int count = -1)
@@ -154,11 +161,29 @@ public sealed class TcpBackendLoopbackTests : IDisposable
     return client;
   }
 
+  private static byte[] HandshakePayload(byte role, string token = "")
+  {
+    return new byte[] { 0, (byte)TransportBackend.ProtocolVersion, role }.Concat(Encoding.UTF8.GetBytes(token))
+      .ToArray();
+  }
+
   private RawPeer ConnectRaw(int port, int? receiveBufferBytes = null, byte role = RolePlayer)
   {
     var peer = new RawPeer(port, role, "", receiveBufferBytes);
     _peers.Add(peer);
     return peer;
+  }
+
+  private ConnectResult Attempt(int port, byte role = RolePlayer, string token = "", ushort? version = null)
+  {
+    var client = new TcpBackend();
+    _clients.Add(client);
+    if (version.HasValue)
+    {
+      client.AnnouncedVersion = version.Value;
+    }
+
+    return (ConnectResult)client.ClientConnect("127.0.0.1", port, role, token);
   }
 
   private static void WaitFor(Func<bool> condition, string what, int timeoutMs = WaitMs, Func<string>? state = null)
@@ -221,13 +246,11 @@ public sealed class TcpBackendLoopbackTests : IDisposable
     var port = Start(server, editMode: true, token: "secret");
 
     // The wrong token goes first so its refusal is settled before anything else is on the server.
-    Connect(port, RoleEditor, "wrong");
+    Assert.Equal(ConnectResult.WrongToken, Attempt(port, RoleEditor, "wrong"));
     WaitFor(() => !TransportRecorder.ServerDisconnected.IsEmpty, "the refused editor to be dropped", RefusalWaitMs,
       RecorderState);
     var refusedId = TransportRecorder.ServerDisconnected.Single();
     Assert.True(TransportRecorder.LogContains("Rejected a connection that failed the handshake."));
-    WaitFor(() => TransportRecorder.ClientDisconnects == 1, "the refused client to be told", RefusalWaitMs,
-      RecorderState);
 
     var editor = Connect(port, RoleEditor, "secret");
     var player = Connect(port, RolePlayer);
@@ -257,8 +280,8 @@ public sealed class TcpBackendLoopbackTests : IDisposable
     var server = new TcpBackend { HandshakeTimeoutMs = NoHandshakeTimeoutMs };
     var port = Start(server);
 
-    // The body is the type byte, the role byte and the token, so a 4094 byte token makes exactly 4096.
-    Connect(port, RolePlayer, new string('a', 4094));
+    // The body is the type byte, the version, the role byte and the token, so a 4092 byte token makes exactly 4096.
+    Connect(port, RolePlayer, new string('a', 4092));
     WaitFor(() => server.ServerConnectionCount() == 1, "the handshake at the ceiling to be admitted",
       state: RecorderState);
     Assert.Empty(TransportRecorder.ServerDisconnected);
@@ -378,7 +401,7 @@ public sealed class TcpBackendLoopbackTests : IDisposable
     var server = new TcpBackend { HandshakeTimeoutMs = NoHandshakeTimeoutMs };
     var port = Start(server, editMode: true, token: "secret");
 
-    ConnectRaw(port, role: unknownRole);
+    Assert.Equal(ConnectResult.BadHandshake, ConnectRaw(port, role: unknownRole).Answer);
     WaitFor(() => !TransportRecorder.ServerDisconnected.IsEmpty, "the unknown-role peer to be dropped", RefusalWaitMs,
       RecorderState);
     Assert.Single(TransportRecorder.ServerDisconnected);
@@ -772,7 +795,8 @@ public sealed class TcpBackendLoopbackTests : IDisposable
       holder.Bind(new IPEndPoint(IPAddress.Loopback, 0));
       var heldPort = ((IPEndPoint)holder.LocalEndPoint!).Port;
 
-      Assert.Equal(0, client.ClientConnect("127.0.0.1", heldPort, RolePlayer, ""));
+      var failure = (ConnectResult)client.ClientConnect("127.0.0.1", heldPort, RolePlayer, "");
+      Assert.Contains(failure, new[] { ConnectResult.Refused, ConnectResult.TimedOut });
       Assert.True(TransportRecorder.LogContains("Client failed to connect") ||
                   TransportRecorder.LogContains("timed out"), RecorderState());
     }
@@ -784,26 +808,21 @@ public sealed class TcpBackendLoopbackTests : IDisposable
   }
 
   [Fact]
-  public void ClientConnect_StaysConnectedToAListenerThatNeverAnswersTheHandshake()
+  public void ClientConnect_TimesOutOnAListenerThatNeverAnswersTheHandshake()
   {
-    // The connect completes at the TCP level, so a listener that accepts and says nothing neither fails
-    // the connect nor ends the connection. The connect timeout cannot be provoked deterministically
-    // over loopback.
+    // The connect completes at the TCP level, so only the wait for the server's answer can end the attempt.
     var silent = new TcpListener(IPAddress.Loopback, 0);
     silent.Start();
     try
     {
       var port = ((IPEndPoint)silent.LocalEndpoint).Port;
-      var client = new TcpBackend();
+      var client = new TcpBackend { ConnectTimeoutMs = 500 };
       _clients.Add(client);
 
-      Assert.Equal(1, client.ClientConnect("127.0.0.1", port, RolePlayer, ""));
+      Assert.Equal((byte)ConnectResult.TimedOut, client.ClientConnect("127.0.0.1", port, RolePlayer, ""));
 
-      using var accepted = silent.AcceptTcpClient();
-      AssertStays(() => TransportRecorder.ClientDisconnects, 0, "client disconnect callbacks while connected");
-
-      RunWithDeadline(client.ClientDisconnect, "ClientDisconnect");
-      WaitFor(() => TransportRecorder.ClientDisconnects == 1, "the disconnect callback after ClientDisconnect");
+      // A failed connect is its result alone, never also a lost connection.
+      AssertStays(() => TransportRecorder.ClientDisconnects, 0, "client disconnect callbacks");
     }
     finally
     {
@@ -838,7 +857,7 @@ public sealed class TcpBackendLoopbackTests : IDisposable
     TransportRecorder.ClientSend(clientA, 5, new byte[] { 2 });
     var late = new TcpBackend();
     _clients.Add(late);
-    Assert.Equal(0, late.ClientConnect("127.0.0.1", port, RolePlayer, ""));
+    Assert.NotEqual((byte)ConnectResult.Accepted, late.ClientConnect("127.0.0.1", port, RolePlayer, ""));
 
     AssertStays(() => TransportRecorder.ServerReceived.Count, received, "messages received after ServerStop");
     AssertStays(() => TransportRecorder.ServerAuthorized.Count, authorized, "authorizations after ServerStop");
@@ -956,5 +975,49 @@ public sealed class TcpBackendLoopbackTests : IDisposable
     WaitFor(() => server.ServerConnectionCount() == 1, "the client to join the OS-picked port");
 
     Assert.Equal(port, server.ServerStart(0, false, ""));
+  }
+
+  [Fact]
+  public void Handshake_AWrongVersionIsToldSo()
+  {
+    var server = new TcpBackend { HandshakeTimeoutMs = NoHandshakeTimeoutMs };
+    var port = Start(server);
+
+    Assert.Equal(ConnectResult.WrongVersion, Attempt(port, version: TransportBackend.ProtocolVersion + 1));
+    Assert.Empty(Authorized());
+    Assert.Equal(ConnectResult.Accepted, Attempt(port));
+  }
+
+  [Fact]
+  public void Handshake_AcceptedIsTheFirstFrameEvenWhileTheServerBroadcasts()
+  {
+    var server = new TcpBackend();
+    var port = Start(server);
+    using var stop = new CancellationTokenSource();
+    var broadcasts = Task.Run(() =>
+    {
+      while (!stop.IsCancellationRequested)
+      {
+        TransportRecorder.ServerBroadcast(server, 12, new byte[] { 2 });
+        Thread.Sleep(1);
+      }
+    });
+
+    try
+    {
+      for (var i = 0; i < 10; ++i)
+      {
+        // RawPeer asserts its first frame is the answer.
+        var peer = ConnectRaw(port);
+        Assert.Equal(ConnectResult.Accepted, peer.Answer);
+        Assert.True(TcpBackend.ReadFrame(peer.Stream, out var type, out _));
+        Assert.Equal(12, type);
+      }
+    }
+    finally
+    {
+      stop.Cancel();
+      broadcasts.Wait(WaitMs);
+    }
   }
 }

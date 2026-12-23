@@ -98,7 +98,7 @@ public:
     std::vector<uint8_t> payload;
   };
 
-  bool connectResult = true;
+  net::ConnectResult connectResult = net::ConnectResult::accepted;
   bool throwOnConnect = false;
 
   // Models the receive thread waking and reporting the drop before the managed disconnect returns.
@@ -110,8 +110,8 @@ public:
 
   mutable std::vector<SendCall> sendCalls;
 
-  bool connect(const std::string& host, const int32_t port, const net::Role role, const std::string& authToken,
-               const net::ClientCallbacks& registered) override
+  net::ConnectResult connect(const std::string& host, const int32_t port, const net::Role role,
+                             const std::string& authToken, const net::ClientCallbacks& registered) override
   {
     connectCalls.push_back({host, port, role, authToken});
     callbacks = registered;
