@@ -1837,7 +1837,7 @@ bool applyAddAssetWithTerrain(AssetRegistry& assetRegistry,
       return false;
     }
 
-    // The server re-snapshots after every addAsset, so a sender refused here receives the server's palette.
+    // The server re-snapshots after every terrain addAsset, so a sender refused here receives the server's palette.
     const auto base = terrain::addedTerrainFromPaletteHash(asset);
     if (!base || *base != terrain::paletteHash(held->palette))
     {

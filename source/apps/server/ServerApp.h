@@ -360,6 +360,12 @@ private:
 
   void broadcastSnapshot(net::SnapshotReason reason);
 
+  // Sends an applied asset edit to every view, or a snapshot when there is no message for it.
+  void broadcastAssetChange(const std::optional<net::Message>& change);
+
+  // True when reconciling the Script records with the compiled classes changed the registry.
+  [[nodiscard]] bool syncScriptAssets() const;
+
   // Attaches the scene's scripts (detaching the removed ones) and reads their field values into the data.
   // A script bridge failure is logged, not thrown.
   void syncScripts(SceneAsset& scene) const;

@@ -1,6 +1,7 @@
 #include "EditorApp.h"
 #include <ProjectPacker.h>
 #include <SaveUI.h>
+#include <AssetBroadcast.h>
 #include <EditBroadcast.h>
 #include <Replication.h>
 #include <WireTypes.h>
@@ -89,6 +90,12 @@ void EditorApp::applyStatusMessage(const net::Message& message)
       handlePlayerSlot(message);
       break;
 
+    case net::MessageType::addAsset:
+    case net::MessageType::renameAsset:
+    case net::MessageType::removeAsset:
+      handleAssetChange(message);
+      break;
+
     case net::MessageType::serverStats:
       m_remoteStats.apply(message);
       break;
@@ -142,8 +149,8 @@ void EditorApp::handleSnapshot(const net::Message& message)
   const auto scene = m_sceneManager->getCurrentScene();
   logSnapshotApplied(message, scene);
 
-  // The server re-snapshots after every asset mutation and every sceneEdit it does not broadcast back, so this
-  // is the rebroadcast such an undo/redo request is waiting on - see the in-flight gate on
+  // The server re-snapshots after every terrain asset mutation and every edit it does not broadcast back, so
+  // this is the rebroadcast such an undo/redo request is waiting on - see the in-flight gate on
   // requestUndo()/requestRedo().
   clearUndoRedoPending();
 
@@ -262,6 +269,15 @@ void EditorApp::handleEditComponent(const net::Message& message)
   // release the gate earlier than the request it was actually waiting on. Accepted: a stale second press
   // let through early is still caught by EditHistory's own validation against the live scene, the same
   // safety net a single-editor session relies on for every other refusal.
+  clearUndoRedoPending();
+}
+
+void EditorApp::handleAssetChange(const net::Message& message)
+{
+  replication::applyAssetBroadcast(*m_assetRegistry, *m_sceneManager, m_componentRegistry, message,
+                                   LogCategory::editor);
+
+  // The rebroadcast an asset undo/redo request is waiting on.
   clearUndoRedoPending();
 }
 
