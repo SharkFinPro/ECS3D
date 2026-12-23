@@ -17,10 +17,11 @@ The terrain messages, revisions, streaming, upload, palette answers and the play
 [terrain.md](terrain.md#replication).
 
 The server's `StateDeltaStream` (`data/StateDeltaStream.{h,cpp}`) puts in a delta only the objects whose own
-transform was written since the previous one, judged by `Transform::getLocalUpdateID`, and sends nothing when there are
-none or the scene is stopped. A paused scene still sends, since script event handlers can move things. So a value that changed and changed back is still sent, and a child is not sent
-when only its parent moves. What changes while stopped goes out with the first delta after it; until then views see
-it only if a snapshot or a rebroadcast edit carries it.
+transform was written since the previous one, judged by `Transform::getLocalUpdateID`, and sends nothing when there
+are none or the scene is stopped. So a value that changed and changed back is still sent, and a child is not sent
+when only its parent moves. A paused scene still sends, since script event handlers can move things. What changes
+while stopped goes out with the first delta after it; until then views see it only if a snapshot or a rebroadcast
+edit carries it.
 
 Late and slow views stay right without repeats. A joiner's snapshot carries every live transform, and later deltas
 carry every later change. The transports queue each connection's messages in order and drop a connection that falls

@@ -35,7 +35,7 @@ public:
   // newer than that reading.
   [[nodiscard]] uint64_t getLocalUpdateID() const;
 
-  // The newest update id any transform holds.
+  // The newest update id handed out.
   [[nodiscard]] static uint64_t latestUpdateID();
 
   // A new parent, or an ancestor gaining or losing its Transform, changes the world transform without

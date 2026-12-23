@@ -177,11 +177,13 @@ and fps over one second plus the inbound rate; detailed adds the frame chart ove
 interval, the top five inbound types and the last snapshot's size. The interval is the `stateInterval` counter on the
 client lane, in microseconds: `run()` times each drained `stateDelta` against the previous one
 (`StateUpdateGap`) and adds the frame's largest gap, so frames without a stateDelta hold 0 and are skipped by
-`summarizeIntervals`. The server sends a stateDelta only when a transform changed, so a gap longer than
-`StateUpdateGap::restGap` (1 s) is taken as a rest and not recorded. Inbound rates come from `net::TrafficRateMeter` (`TrafficRates.h`) over `NetClient::traffic()`,
+`summarizeIntervals`. The server sends a stateDelta only for transforms that changed or were reparented (a write
+that leaves the value as it was may count too), and none while the scene is stopped. A gap longer than
+`StateUpdateGap::restGap` (1 s) is therefore taken as a rest and not recorded, while a shorter rest also shows as a
+long interval. Inbound rates come from `net::TrafficRateMeter` (`TrafficRates.h`) over `NetClient::traffic()`,
 recomputed every 500 ms and updated every frame, whatever the overlay mode, so it never averages over the time the
-overlay was off. The interval is measured at drain, so a client frame stall or a server hitch of up to that limit also
-shows as a long interval.
+overlay was off. The interval is measured at drain, so a client frame stall or a server hitch of up to that limit
+also shows as a long interval.
 
 ## Server lane in the Profiler panel
 

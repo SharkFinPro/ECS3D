@@ -214,6 +214,54 @@ TEST(StateDeltaStream, AnObjectAddedLaterIsSent)
   EXPECT_EQ(sentUuids(nextRunning(stream, scene)), std::set<std::string>{ idOf(later) });
 }
 
+TEST(StateDeltaStream, AReparentedObjectIsSentAgain)
+{
+  const auto scene = makeScene();
+  addObject(scene, "First");
+  const auto second = addObject(scene, "Second");
+  const auto child = addObject(scene, "Child");
+  StateDeltaStream stream;
+  ASSERT_TRUE(nextRunning(stream, scene).has_value());
+
+  child->setParent(second);
+
+  EXPECT_EQ(sentUuids(nextRunning(stream, scene)), std::set<std::string>{ idOf(child) });
+}
+
+TEST(StateDeltaStream, AChildIsSentWhenItsParentLosesOrGainsItsTransform)
+{
+  const auto scene = makeScene();
+  const auto parent = addObject(scene, "Parent");
+  const auto child = fixtures::addChildObject(scene, "Child", parent);
+  const auto parentTransform = transformOf(parent);
+  StateDeltaStream stream;
+  ASSERT_TRUE(nextRunning(stream, scene).has_value());
+
+  parent->removeComponent(parentTransform);
+
+  EXPECT_EQ(sentUuids(nextRunning(stream, scene)), std::set<std::string>{ idOf(child) });
+
+  parent->addComponent(parentTransform);
+
+  EXPECT_EQ(sentUuids(nextRunning(stream, scene)), std::set<std::string>{ idOf(child) });
+}
+
+TEST(StateDeltaStream, StoppingAndStartingSendsEveryObjectAgain)
+{
+  const auto scene = makeScene();
+  const auto objects = addObjects(scene, 3);
+  scene.objectManager->start();
+  StateDeltaStream stream;
+  ASSERT_TRUE(nextRunning(stream, scene).has_value());
+  ASSERT_FALSE(nextRunning(stream, scene).has_value());
+
+  scene.objectManager->stop();
+  scene.objectManager->start();
+
+  EXPECT_EQ(sentUuids(nextRunning(stream, scene)),
+            (std::set<std::string>{ idOf(objects[0]), idOf(objects[1]), idOf(objects[2]) }));
+}
+
 TEST(StateDeltaStream, AViewThatJoinsMidRunMatchesAfterOnlyTheFollowingDeltas)
 {
   const auto scene = makeScene();
