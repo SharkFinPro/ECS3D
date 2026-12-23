@@ -3,6 +3,7 @@
 #include "GuiComponents.h"
 #include "ObjectTreeOrder.h"
 #include "Selection.h"
+#include <NewUuid.h>
 #include <Replication.h>
 #include <SettingsStore.h>
 #include <objects/Object.h>
@@ -12,9 +13,6 @@
 #include <imgui.h>
 #include <imgui_internal.h>
 #include <algorithm>
-#include <array>
-#include <functional>
-#include <random>
 #include <string>
 #include <utility>
 #include <vector>
@@ -26,42 +24,6 @@ namespace {
   using objectTreeOrder::rangeBetween;
   using objectTreeOrder::sortModeToString;
   using objectTreeOrder::sortedForDisplay;
-
-  // The panel's uuid source, seeded the way ObjectManager seeds its own: a single random_device word
-  // would leave mt19937 with 2^32 possible streams, and a toolchain whose random_device is deterministic
-  // would hand every run of the editor the same sequence - so the first object created in one run would
-  // carry the uuid the first object of the previous run already has, and the server would refuse it.
-  // Held across calls rather than reseeded per uuid; only the UI thread reaches this.
-  [[nodiscard]] uuids::uuid newUUID()
-  {
-    static std::mt19937 rng = [] {
-      std::random_device rd;
-      auto seedData = std::array<int, std::mt19937::state_size>{};
-      std::ranges::generate(seedData, std::ref(rd));
-      std::seed_seq seq(seedData.begin(), seedData.end());
-      return std::mt19937(seq);
-    }();
-    static uuids::uuid_random_generator generator{ rng };
-
-    return generator();
-  }
-
-  // A fresh asset uuid for a saved prefab. (AssetBrowserPanel has its own for the assets it creates;
-  // asset uuids are unrelated to the scene's object uuids, so ObjectManager's generator is not the right
-  // source here.)
-  [[nodiscard]] std::string newAssetUUID()
-  {
-    return uuids::to_string(newUUID());
-  }
-
-  // The uuid this panel asks the server to give an object it is creating, so the edit it sends names the
-  // object it produces rather than one only the server knows about. The panel is only ever handed a const
-  // ObjectManager, so this generates its own instead of borrowing the manager's generator; the server
-  // refuses a uuid already in use either way.
-  [[nodiscard]] uuids::uuid newObjectUUID()
-  {
-    return newUUID();
-  }
 
   // Heuristic icon for an object derived from its components (the mockup shows a per-object glyph). The
   // Inspector's ObjectInspector keeps its own copy of this mapping for the selected-object header chip.
@@ -173,7 +135,7 @@ bool ObjectGUIManager::performDuplicate(const ObjectManager* objectManager,
 
   if (targets.size() == 1)
   {
-    const auto duplicate = newObjectUUID();
+    const auto duplicate = newUuid();
     m_sceneEditCallback(replication::buildDuplicateObject(targets.front(), &duplicate));
     return true;
   }
@@ -210,7 +172,7 @@ bool ObjectGUIManager::performDuplicate(const ObjectManager* objectManager,
       continue;
     }
 
-    const auto duplicate = newObjectUUID();
+    const auto duplicate = newUuid();
     ops.push_back(replication::buildDuplicateObject(targetUUID, &duplicate));
   }
 
@@ -358,7 +320,7 @@ void ObjectGUIManager::displayGui(const ObjectManager* objectManager)
   ImGui::BeginDisabled(!m_editable || objectManager == nullptr);
   if (gc::accentButton("New Object", gc::SecIcon::plus))
   {
-    const auto created = newObjectUUID();
+    const auto created = newUuid();
     m_sceneEditCallback(replication::buildAddObject("Object", nullptr, &created));
   }
   ImGui::EndDisabled();
@@ -407,7 +369,7 @@ void ObjectGUIManager::displayGui(const ObjectManager* objectManager)
         if (const auto prefab = uuids::uuid::from_string(uuidStr); prefab.has_value() && m_sceneEditCallback)
         {
           // The server resolves the prefab uuid to its body on disk, instantiates, and re-snapshots.
-          const auto instance = newObjectUUID();
+          const auto instance = newUuid();
           m_sceneEditCallback(replication::buildInstantiatePrefab(prefab.value(), nullptr, &instance));
         }
       }
@@ -666,7 +628,7 @@ void ObjectGUIManager::displayObjectTree(const std::shared_ptr<Object>& object)
       {
         // Same op as the empty-space drop, but with this row as the parent instead of the scene root.
         const auto parent = object->getUUID();
-        const auto instance = newObjectUUID();
+        const auto instance = newUuid();
         m_sceneEditCallback(replication::buildInstantiatePrefab(prefab.value(), &parent, &instance));
       }
     }
@@ -681,7 +643,7 @@ void ObjectGUIManager::displayObjectTree(const std::shared_ptr<Object>& object)
     if (ImGui::MenuItem("Add Child") && m_sceneEditCallback)
     {
       const auto parent = object->getUUID();
-      const auto created = newObjectUUID();
+      const auto created = newUuid();
       m_sceneEditCallback(replication::buildAddObject("Object", &parent, &created));
     }
 
@@ -715,7 +677,7 @@ void ObjectGUIManager::displayObjectTree(const std::shared_ptr<Object>& object)
     if (gc::rowIconButton("addChild", gc::SecIcon::plus, false, buttonWidth, rowHeight))
     {
       const auto parent = object->getUUID();
-      const auto created = newObjectUUID();
+      const auto created = newUuid();
       m_sceneEditCallback(replication::buildAddObject("Object", &parent, &created));
     }
 
@@ -827,7 +789,7 @@ void ObjectGUIManager::saveAsPrefab(const std::shared_ptr<Object>& object) const
   // (keeping its uuid) rather than adding a second one. The uuid here is only used when the name is new.
   m_addAssetCallback({
     { "assetType", "prefab" },
-    { "uuid", newAssetUUID() },
+    { "uuid", uuids::to_string(newUuid()) },
     { "name", object->getName() },
     { "body", object->serialize().dump() }
   });

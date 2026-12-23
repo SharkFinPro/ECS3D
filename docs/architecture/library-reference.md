@@ -50,6 +50,10 @@ Development Principles.
 
 ## ECS3DData
 
+Every new random id in the engine and apps comes from `newUuid()` (`NewUuid.h`): one engine for the process, seeded
+to its full state and locked, so any thread may call it. Script class assets are the exception: their ids are derived
+from the class name.
+
 `ECS3DData` — the foundation. Component **data** (Transform, RigidBody, ModelRenderer, LightRenderer (a `LightType` of point, spot or directional, plus a `range` where 0 is unbounded and unattenuated and a `shadowDistance` that only directional lights read; a file with the old `isSpotlight` flag and no `lightType` still loads), Colliders
 (box, sphere, capsule and cylinder; their cached bounds, support geometry and box frame key on `Transform::getWorldUpdateID`,
 which also moves when an ancestor does or the object is reparented, plus `Collider::getGeometryRevision` for the

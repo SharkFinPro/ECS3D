@@ -424,6 +424,7 @@ add_executable(${PROJECT_NAME}
   FakeTransports.h
   NetClientTest.cpp
   NetServerTest.cpp
+  NewUuidTest.cpp
   InputStatePayloadTest.cpp
   InputFocusTest.cpp
   InputViewTest.cpp

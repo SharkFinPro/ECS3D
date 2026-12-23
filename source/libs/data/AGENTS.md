@@ -22,5 +22,6 @@ Related design notes: [replication.md](../../../docs/architecture/replication.md
 - A change to `ObjectManager`'s object list or to an object's collider slot calls
   `ObjectManager::noteStructureChange()`, or `TerrainBinder` keeps a stale cache.
 - Recursion into a wire or JSON object tree stops at `maxObjectDepth` (`objects/Object.h`).
+- A new id comes from `newUuid()` (`NewUuid.h`), never from a generator of its own.
 - A user preference belongs in `ECS3DSettings`, not in a scene, a prefab or a snapshot.
 - Terrain data has its own rules in [terrain/AGENTS.md](terrain/AGENTS.md).

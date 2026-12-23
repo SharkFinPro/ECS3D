@@ -5,6 +5,8 @@ add_library(${PROJECT_NAME}
   ComponentRegistry.h
   ComponentRegistration.cpp
   ComponentRegistration.h
+  NewUuid.cpp
+  NewUuid.h
   ProjectFingerprint.cpp
   ProjectFingerprint.h
   ProjectOrigin.cpp
