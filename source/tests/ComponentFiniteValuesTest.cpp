@@ -100,6 +100,109 @@ namespace {
     }
   }
 
+  // A valid value other than the one given, so that a component holding it differs from a fresh one.
+  nlohmann::json changed(const std::string& key, const nlohmann::json& value)
+  {
+    if (key == "type" || key == "subType" || key == "indices")
+    {
+      return value;
+    }
+
+    if (value.is_array())
+    {
+      nlohmann::json result = nlohmann::json::array();
+      for (const auto& item : value)
+      {
+        result.push_back(changed(key, item));
+      }
+
+      return result;
+    }
+
+    if (value.is_number_float())
+    {
+      return value.get<double>() + 0.25;
+    }
+
+    if (value.is_number_integer())
+    {
+      const auto number = value.get<std::int64_t>();
+      return number == 0 ? 1 : number - 1;
+    }
+
+    if (value.is_boolean())
+    {
+      return !value.get<bool>();
+    }
+
+    if (value.is_string())
+    {
+      if (key == "lightType")
+      {
+        return "spot";
+      }
+
+      return key == "className" ? "Mover" : "12345678-1234-1234-1234-123456789abc";
+    }
+
+    return { { "speed", 2 } };
+  }
+
+  // A component of one registry key with every serialized field away from its default.
+  std::shared_ptr<Component> changedComponent(const ComponentRegistry& registry, const std::string& key)
+  {
+    const auto component = registry.create(key);
+    const auto defaults = component->serialize();
+
+    auto data = defaults;
+    for (const auto& [field, value] : defaults.items())
+    {
+      // A terrain refuses to be a trigger.
+      if (key != "Terrain" || field != "isTrigger")
+      {
+        data[field] = changed(field, value);
+      }
+    }
+
+    component->loadFromJSON(data);
+    const auto held = component->serialize();
+
+    for (const auto& [field, value] : defaults.items())
+    {
+      if (field != "type" && field != "subType" && field != "indices" && field != "isTrigger")
+      {
+        EXPECT_NE(held.at(field), value) << key << " " << field;
+      }
+    }
+
+    return component;
+  }
+
+  // Equal up to float rounding, which renormalizing a held axis can introduce.
+  bool nearlyEqual(const nlohmann::json& actual, const nlohmann::json& expected)
+  {
+    if (actual.is_number_float() && expected.is_number_float())
+    {
+      return std::abs(actual.get<double>() - expected.get<double>()) < 1e-5;
+    }
+
+    if (!actual.is_structured() || actual.type() != expected.type() || actual.size() != expected.size())
+    {
+      return actual == expected;
+    }
+
+    for (const auto& [key, value] : expected.items())
+    {
+      const bool present = actual.is_array() || actual.contains(key);
+      if (!present || !nearlyEqual(actual.is_array() ? actual.at(std::stoul(key)) : actual.at(key), value))
+      {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
   std::string fieldOf(const nlohmann::json::json_pointer& path)
   {
     const std::string text = path.to_string();
@@ -147,7 +250,8 @@ namespace {
     return packed.size() - reader.remaining();
   }
 
-  // Unpacks a payload with four bytes overwritten and returns whether the component refused it.
+  // Unpacks a payload with four bytes overwritten, into a component that differs from the payload's source in
+  // every field, and returns whether the component refused it.
   bool unpackOverwritten(const ComponentRegistry& registry, const std::string& key, const net::Message& packed,
                          const std::size_t start, const std::size_t offset, const float value)
   {
@@ -155,7 +259,7 @@ namespace {
     std::memcpy(bytes.data() + offset, &value, sizeof(value));
     const net::Message corrupted(net::MessageType::undefined, bytes);
 
-    const auto component = registry.create(key);
+    const auto component = changedComponent(registry, key);
     const auto before = component->serialize();
 
     net::MessageReader reader(corrupted);
@@ -185,45 +289,33 @@ namespace {
     return refused;
   }
 
-  // A component of one registry key, owned by a named object so that warnings can name it.
-  struct Owned {
-    std::shared_ptr<Component> component;
-    std::shared_ptr<Object> object;
-  };
-
-  Owned ownedComponent(const ComponentRegistry& registry, const std::string& key)
-  {
-    Owned owned;
-    owned.component = registry.create(key);
-    owned.object = std::make_shared<Object>(std::vector<std::shared_ptr<Component>>{}, "Crate");
-    owned.object->addComponent(owned.component);
-    return owned;
-  }
-
-  // Loads the defaults with one value replaced. Hull vertices are validated as a whole shape and refused;
-  // every other float keeps its default with a warning.
+  // Loads a component's own values with one replaced, onto a component that holds them, so that keeping the
+  // held value and falling back to the default differ. Hull vertices are validated as a whole shape and
+  // refused; every other float keeps the held value with a warning.
   void expectReplacementHandled(const ComponentRegistry& registry, const std::string& key,
-                                const nlohmann::json& defaults, const nlohmann::json::json_pointer& path,
-                                const nlohmann::json& replacement)
+                                const nlohmann::json::json_pointer& path, const nlohmann::json& replacement)
   {
-    auto data = defaults;
+    const auto component = changedComponent(registry, key);
+    const auto object = std::make_shared<Object>(std::vector<std::shared_ptr<Component>>{}, "Crate");
+    object->addComponent(component);
+
+    const auto held = component->serialize();
+    auto data = held;
     data[path] = replacement;
     const std::string context = key + " " + path.to_string() + " = " + replacement.dump();
-
-    const auto owned = ownedComponent(registry, key);
     const LogCapture log;
 
     if (key == "ConvexMesh" && fieldOf(path) == "vertices")
     {
-      EXPECT_ANY_THROW(owned.component->loadFromJSON(data)) << context;
-      EXPECT_EQ(owned.component->serialize(), defaults) << context;
+      EXPECT_ANY_THROW(component->loadFromJSON(data)) << context;
+      EXPECT_EQ(component->serialize(), held) << context;
       return;
     }
 
-    EXPECT_NO_THROW(owned.component->loadFromJSON(data)) << context;
-    const auto loaded = owned.component->serialize();
+    EXPECT_NO_THROW(component->loadFromJSON(data)) << context;
+    const auto loaded = component->serialize();
     EXPECT_TRUE(holdsOnlyFinite(loaded)) << context;
-    EXPECT_EQ(loaded, defaults) << context;
+    EXPECT_TRUE(nearlyEqual(loaded, held)) << context << ": " << loaded.dump();
     EXPECT_TRUE(log.warned("Crate", fieldOf(path))) << context;
   }
 
@@ -312,24 +404,23 @@ TEST(ComponentFiniteValues, NoJsonValueStoresANonFiniteFloat)
   {
     const auto source = registry->create(key);
     ASSERT_NE(source, nullptr) << key;
-    const auto defaults = source->serialize();
 
     std::vector<nlohmann::json::json_pointer> floats;
     std::vector<nlohmann::json::json_pointer> arrays;
-    collectFloatPaths(defaults, nlohmann::json::json_pointer(), floats, arrays);
+    collectFloatPaths(source->serialize(), nlohmann::json::json_pointer(), floats, arrays);
 
     for (const auto& path : floats)
     {
       for (const auto& replacement : replacements)
       {
-        expectReplacementHandled(*registry, key, defaults, path, replacement);
+        expectReplacementHandled(*registry, key, path, replacement);
       }
     }
 
     // A whole vector saved as null.
     for (const auto& path : arrays)
     {
-      expectReplacementHandled(*registry, key, defaults, path, nullptr);
+      expectReplacementHandled(*registry, key, path, nullptr);
     }
   }
 }
@@ -363,8 +454,9 @@ TEST(ComponentFiniteValues, ACameraNearPlaneAtTheFloatLimitKeepsTheFarPlaneFinit
   // The path a script takes.
   Camera camera;
   camera.setNearPlane(largest);
-  EXPECT_EQ(camera.getNearPlane(), largest);
+  EXPECT_EQ(camera.getNearPlane(), std::nextafter(largest, 0.0f));
   EXPECT_EQ(camera.getFarPlane(), largest);
+  EXPECT_GT(camera.getFarPlane(), camera.getNearPlane());
   EXPECT_TRUE(holdsOnlyFinite(camera.serialize()));
 
   Camera loaded;

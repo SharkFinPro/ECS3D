@@ -80,14 +80,16 @@ float Camera::minFarPlaneFor(const float nearPlane)
   const float nextRepresentable = std::nextafter(nearPlane, std::numeric_limits<float>::infinity());
 
   // withClearance can round back down to nearPlane once float's ULP exceeds minFarPlaneClearance; taking
-  // the max with the next representable float keeps the result strictly greater than near. Capped at float's
-  // largest value, since an infinite far plane would save as json null.
-  return std::min(std::max(withClearance, nextRepresentable), std::numeric_limits<float>::max());
+  // the max with the next representable float guarantees the result is still strictly greater than near.
+  return std::max(withClearance, nextRepresentable);
 }
 
 void Camera::setNearFarPlanes(const float nearPlane, const float farPlane)
 {
-  const float newNear = finiteCheck::isFinite(nearPlane) ? std::max(nearPlane, minNearPlane) : m_nearPlane;
+  // Near stops one step short of float's largest value, so a finite far plane always fits beyond it.
+  const float maxNearPlane = std::nextafter(std::numeric_limits<float>::max(), 0.0f);
+  const float newNear = finiteCheck::isFinite(nearPlane) ? std::clamp(nearPlane, minNearPlane, maxNearPlane)
+                                                         : m_nearPlane;
   const float newFar = finiteCheck::isFinite(farPlane) ? farPlane : m_farPlane;
 
   // far is always the one adjusted to satisfy the relation, never near, so a caller's near value is

@@ -43,7 +43,7 @@ public:
   // The smallest far-plane value that is strictly greater than nearPlane. Past roughly a near of 32768,
   // float's representable spacing exceeds minFarPlaneClearance, so nearPlane + minFarPlaneClearance can
   // round back down to nearPlane itself; this falls back to the next representable float above nearPlane
-  // so far > near holds for every near below float's largest value, where far equals it. Shared by the component's own clamp and the editor UI so
+  // so far > near holds for every finite near. Shared by the component's own clamp and the editor UI so
   // the widget never sends a value the component immediately overrides.
   [[nodiscard]] static float minFarPlaneFor(float nearPlane);
 

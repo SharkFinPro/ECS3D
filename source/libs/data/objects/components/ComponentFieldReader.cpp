@@ -86,7 +86,7 @@ namespace componentField {
     const std::string subject = owner != nullptr ? "Object '" + owner->getName() + "': " : "";
 
     Log::warn(LogCategory::assets, subject + componentTypeToString.at(component.getPackedType()) + " " + field
-      + " is not a finite number; using the default.");
+      + " is not a finite number; keeping the current value.");
   }
 
   void requireFinite(const float value, const char* refusal)
