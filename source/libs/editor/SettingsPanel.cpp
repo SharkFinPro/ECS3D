@@ -452,8 +452,8 @@ void SettingsPanel::displayScripts()
 
   ImGui::PushTextWrapPos(0.0f);
   ImGui::TextColored(theme::t2, "Compiles scripts without optimization, which is easier to step through in a "
-                                 "debugger. Stack traces show the file and line either way. Used from the next time "
-                                 "the editor starts.");
+                                 "debugger. Stack traces name the file and line either way, though optimized code "
+                                 "can leave out a small helper. Used from the next time the editor starts.");
   ImGui::PopTextWrapPos();
 
   ImGui::Spacing();

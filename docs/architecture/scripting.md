@@ -98,7 +98,8 @@ such as the new-script action's, merges into the existing one and fills in the p
 Scripts compile optimized by default. The server's `--debug-scripts` flag compiles them unoptimized instead, for
 stepping through them in a debugger. The mode goes to the bridge's `init` and holds for every later reload, and the
 compile log line names it ("(optimized)" or "(debug)"). Both modes emit a portable PDB that is loaded with the
-assembly, so a faulting script's logged stack trace names its source file and line. The editor passes the flag to the
+assembly, so a faulting script's logged stack trace names its source file and line. Optimized code can be inlined, and
+an inlined helper has no frame of its own. The editor passes the flag to the
 server it spawns when its "Debug scripts" preference is on; the client never passes it.
 
 A hot reload compiles before swapping (`reloadScripts` reports whether it did), so a compile error leaves the previous scripts running and `ScriptSystem` keeps its attachments; a missing or empty script directory still unloads them.

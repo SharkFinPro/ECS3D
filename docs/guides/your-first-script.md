@@ -172,8 +172,9 @@ If a running script throws an exception, the server logs it with a stack trace n
 calling that script. Other scripts keep running. Fix the code and save it, and the next reload gives it a fresh
 start.
 
-Scripts are compiled optimized. To step through one in a debugger, turn on Debug scripts under Window, Settings,
-Scripts, and restart the editor. A server started by hand takes `--debug-scripts` instead.
+Scripts are compiled optimized, so a small helper method can be missing from a stack trace. To step
+through one in a debugger, turn on Debug scripts under Window, Settings, Scripts, and restart the editor.
+A server started by hand takes `--debug-scripts` instead.
 
 ## Next
 

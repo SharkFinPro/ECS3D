@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using ScriptBridge;
 using Xunit;
 
@@ -85,6 +86,26 @@ public class ScriptCompileModeTests : IDisposable
     {
       context.Unload();
     }
+  }
+
+  [Theory]
+  [InlineData(0, false)]
+  [InlineData(1, true)]
+  public unsafe void TheInitEntryPoint_ReadsTheModeByte(byte mode, bool debug)
+  {
+    Write("First.cs", "using ScriptBridge;\npublic class First : ScriptBase { }\n");
+    delegate* unmanaged<IntPtr, byte, void> init = &Bridge.init;
+    var dirs = Marshal.StringToCoTaskMemUTF8(_dir);
+    try
+    {
+      init(dirs, mode);
+    }
+    finally
+    {
+      Marshal.FreeCoTaskMem(dirs);
+    }
+
+    Assert.Equal(debug, IsOptimizerDisabled(Bridge.LoadedScriptAssembly!));
   }
 
   [Theory]

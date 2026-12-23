@@ -310,7 +310,7 @@ public static class Bridge
             .OfType<ScriptBase>()
             .Where(script => script.EntityId == uuid);
 
-    // The native side joins the directories with '\n' into the one string this export always took. A newline is
+    // The native side joins the directories with '\n' into one string. A newline is
     // legal in a POSIX name but no realistic path holds one; such a path is skipped. The first directory is
     // the built-in scripts; the rest are optional, such as a project's own. debug is 1 to compile unoptimized.
     [UnmanagedCallersOnly]
