@@ -131,7 +131,8 @@ it yet). `RenderSystem` gathers each object's render components in one pass over
 headless `RenderComponents.h`, and prunes its per-uuid caches only when the set of drawn uuids changes, which the
 headless `LiveObjectTracker.h` detects with an order-independent signature. A model's render object gets its
 position, scale and rotation pushed only when `Transform::getWorldUpdateID` differs from the last push, which the
-headless `TransformPushGate.h` remembers per cached render object, so a rebuilt render object is always pushed.
+headless `TransformPushGate.h` remembers per cached render object, so a rebuilt render object is always pushed. Writing
+a transform the value it already holds (a setter, `loadFromJSON` or `unpack`) does not change that id.
 
 `ParticlePlayback.h` (the headless per-emitter playback rules), `ParticleBridge` (owned by `RenderSystem`, one
 `vke::ParticleSystem` per effect layer) and `ParticleDescription.h` (the layer-to-renderer mapping, also headless)
