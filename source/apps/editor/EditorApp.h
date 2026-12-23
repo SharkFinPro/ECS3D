@@ -269,6 +269,7 @@ private:
   // undo/redo request is ignored (and the Edit menu's items disabled) until the server's rebroadcast of
   // the one already sent lands (cleared in handleSnapshot/handleEditComponent) or its timeout passes.
   UndoRequestGate m_undoRedoGate{defaultUndoRedoPendingTimeout};
+  std::size_t m_historyReplies = 1; // rebroadcasts the last sent undo/redo is answered with
 
   // The terrain a pending terrain undo/redo changed: a terrain edit is answered with a terrainChunks message about it
   // rather than a snapshot, so that message is what releases the gate.
@@ -427,6 +428,9 @@ private:
 
   void noteRecordedEdit() const;
   void onEditCommitted(const uuids::uuid& objectUUID, const nlohmann::json& before, const nlohmann::json& after);
+
+  // One Inspector change to a multi-selection, recorded as a single history entry.
+  void onMultiEditCommitted(std::vector<edits::EditCommand> commands);
 
   void onLoadScene(const uuids::uuid& sceneUUID);
 

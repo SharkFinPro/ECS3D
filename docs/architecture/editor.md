@@ -26,7 +26,8 @@ since the flag only changes the rendering), and hand-drawn for `accentCheckbox`/
 built on a stock widget (`accentSlider` draws its value, or the mixed dash, in the primary text color in a
 fixed-width column right of the track, laid out by the headless `AccentSliderLayout.h`); a residual "Mixed
 values" line still names the few fields with no per-widget indicator (an asset reference slot, the collider mask popup, a non-numeric script field), and each object's edit still
-goes out and is recorded through the normal single-object path, so undo records one entry per object; Add/Remove
+goes out as its own message, and the finished gesture is recorded as one history entry for all changed objects, see
+[undo-redo.md](undo-redo.md#grouped-entries); Add/Remove
 Component and the name field are left out of this view for now, since wiring them up would mean deciding which
 object they act on) and the asset kind to `AssetInspector` (per-`AssetType` views — read-only detail plus a
 display-name rename field (a scene's name field commits once, when editing ends) and a delete button with a

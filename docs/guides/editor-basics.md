@@ -34,6 +34,7 @@ same place in the world.
 The "Inspector" shows the selected object: a Name field, its components, and its scripts.
 
 - Edit a component by changing its widgets. Dragging a slider is one undo step, not one per frame.
+  With several objects selected, one change to all of them is also one undo step.
 - Rename an object in the Name field. The rename applies when you press Enter or click away, as one undo step,
   and selecting another object first applies a name you were still typing.
 - Add Component lists Rigid Body, Hinge Joint, Model Renderer, Light Renderer, Box Collider, Sphere Collider, Capsule

@@ -269,6 +269,9 @@ void EditorApp::setupInspectorPanel()
                                                     const nlohmann::json& after) {
     onEditCommitted(objectUUID, before, after);
   });
+  m_inspectorPanel->setMultiEditCommittedCallback([this](std::vector<edits::EditCommand> commands) {
+    onMultiEditCommitted(std::move(commands));
+  });
   m_inspectorPanel->setGestureEndedCallback([this] { m_saveUI->endUncommittedEdit(); });
   m_inspectorPanel->setSceneEditCallback([this](const nlohmann::json& edit) { onSceneEdit(edit); });
   m_inspectorPanel->setLoadSceneCallback([this](const uuids::uuid& sceneUUID) { onLoadScene(sceneUUID); });

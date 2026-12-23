@@ -387,6 +387,12 @@ void EditorApp::onEditCommitted(const uuids::uuid& objectUUID, const nlohmann::j
   noteRecordedEdit();
 }
 
+void EditorApp::onMultiEditCommitted(std::vector<edits::EditCommand> commands)
+{
+  m_playHistory.current().recordBatch(std::move(commands));
+  noteRecordedEdit();
+}
+
 // A recorded edit is covered by the history position, except while a play session runs (its history is
 // discarded on Stop) or the connection is down (the edit never reached the server, so undoing it proves
 // nothing); those keep the project dirty the way an unrecorded edit does.
