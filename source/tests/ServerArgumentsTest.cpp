@@ -97,3 +97,15 @@ TEST(ServerArguments, PortFileArgumentsAreEmptyForANonAsciiPath)
   EXPECT_FALSE(net::serverPortFileArguments(plain).empty());
   EXPECT_TRUE(net::serverPortFileArguments(accented).empty());
 }
+
+TEST(ServerArguments, ASpawnedServerIsBoundToLoopback)
+{
+  EXPECT_EQ(net::splitArguments("--edit" + net::spawnedServerBindArgument() + " --token abc"),
+            (Tokens{ "--edit", "--bind", "127.0.0.1", "--token", "abc" }));
+}
+
+TEST(ServerArguments, BindArgumentNeedsAValue)
+{
+  EXPECT_EQ(net::parseBindArgument("::1"), std::optional<std::string>("::1"));
+  EXPECT_FALSE(net::parseBindArgument("").has_value());
+}

@@ -16,6 +16,12 @@ namespace net {
   return " --port " + std::to_string(port);
 }
 
+// The --bind flag for a spawned local server, so only this machine can reach it.
+[[nodiscard]] inline std::string spawnedServerBindArgument()
+{
+  return " --bind 127.0.0.1";
+}
+
 // The value of a --port flag: a whole string of decimal digits naming a port from 0 to 65535 (0 lets the OS
 // pick). Anything else - empty, signed, padded, trailing characters, out of range - is nullopt.
 [[nodiscard]] inline std::optional<int> parsePortArgument(const std::string_view text)
@@ -37,6 +43,17 @@ namespace net {
 
 // The value of a --port-file flag: any non-empty path.
 [[nodiscard]] inline std::optional<std::string> parsePortFileArgument(const std::string_view text)
+{
+  if (text.empty())
+  {
+    return std::nullopt;
+  }
+
+  return std::string(text);
+}
+
+// The value of a --bind flag: any non-empty text. The transport decides whether it is an address.
+[[nodiscard]] inline std::optional<std::string> parseBindArgument(const std::string_view text)
 {
   if (text.empty())
   {

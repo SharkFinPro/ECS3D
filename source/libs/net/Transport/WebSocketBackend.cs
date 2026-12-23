@@ -17,7 +17,7 @@ namespace ECS3DNetTransport;
 // no length prefix on the wire.
 //
 // The server speaks WebSocket over a raw TCP accept: it performs the RFC 6455 upgrade handshake by hand
-// (so it can bind IPAddress.Any without an HttpListener URL reservation) and then wraps the stream with
+// (so it can bind any address without an HttpListener URL reservation) and then wraps the stream with
 // WebSocket.CreateFromStream. The client uses ClientWebSocket against ws://host:port/. Inbound delivery is
 // push (Transport.DeliverServer/DeliverClient). Server outbound is queued per connection and written by that
 // connection's own sender thread, so the tick thread never blocks on a peer; the client sends directly from
@@ -124,7 +124,7 @@ internal sealed class WebSocketBackend : TransportBackend
     EditMode = editMode;
     ExpectedToken = expectedToken;
 
-    _listener = new TcpListener(IPAddress.Any, port);
+    _listener = new TcpListener(BindAddress, port);
 
     try
     {
@@ -145,10 +145,14 @@ internal sealed class WebSocketBackend : TransportBackend
     _acceptThread = new Thread(AcceptLoop) { IsBackground = true, Name = "ecs3d-net-accept" };
     _acceptThread.Start();
 
-    Transport.Log(TransportLogLevel.Info, $"WebSocket server listening on port {boundPort} (editMode={EditMode}).");
+    Transport.Log(TransportLogLevel.Info,
+      $"WebSocket server listening on port {boundPort} at {BindAddress} (editMode={EditMode}).");
 
     return boundPort;
   }
+
+  // Null while the server is not listening.
+  internal IPEndPoint? ListenerEndpoint => (IPEndPoint?)_listener?.LocalEndpoint;
 
   private int BoundPort()
   {

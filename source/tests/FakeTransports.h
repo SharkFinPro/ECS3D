@@ -16,6 +16,7 @@ public:
   struct StartCall
   {
     int32_t port = 0;
+    std::string bindAddress;
     bool editMode = false;
     std::string authToken;
   };
@@ -45,10 +46,10 @@ public:
   mutable std::vector<SendToManyCall> sendToManyCalls;
   mutable int connectionCountCalls = 0;
 
-  int32_t start(const int32_t port, const bool editMode, const std::string& authToken,
+  int32_t start(const int32_t port, const std::string& bindAddress, const bool editMode, const std::string& authToken,
                 const net::ServerCallbacks& registered) override
   {
-    startCalls.push_back({port, editMode, authToken});
+    startCalls.push_back({port, bindAddress, editMode, authToken});
     callbacks = registered;
 
     if (throwOnStart)

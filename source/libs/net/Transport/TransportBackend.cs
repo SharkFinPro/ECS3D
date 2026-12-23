@@ -1,4 +1,5 @@
 using System;
+using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -80,6 +81,8 @@ internal abstract class TransportBackend
   // backend instance via InternalsVisibleTo (see Transport/AssemblyInfo.cs).
   internal bool EditMode;
   internal string ExpectedToken = "";
+  // The interface ServerStart listens on; any interface by default.
+  internal IPAddress BindAddress = IPAddress.Any;
 
   // Returns the port actually bound (differs from port when port is 0). Throws if the listener cannot start.
   public abstract int ServerStart(int port, bool editMode, string expectedToken);

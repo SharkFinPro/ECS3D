@@ -1,4 +1,5 @@
 using System;
+using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 
@@ -10,6 +11,7 @@ internal enum ServerStartError
   AddressInUse = -1,
   InvalidPort = -2,
   Failed = -3,
+  InvalidAddress = -4,
 }
 
 // Matches net::LogLevel's trace..error == 0..4 (asserted on the native side); passed as the int in
@@ -124,18 +126,44 @@ public static unsafe class Transport
     _serverAuthorized = (delegate* unmanaged<int, byte, void>)fn;
   }
 
+  // Null or empty means every interface. Takes IPv4 or IPv6 literals, not host names.
+  internal static bool TryParseBindAddress(string? text, out IPAddress address)
+  {
+    if (string.IsNullOrEmpty(text))
+    {
+      address = IPAddress.Any;
+      return true;
+    }
+
+    var parsed = IPAddress.TryParse(text, out var result);
+    address = result ?? IPAddress.None;
+    return parsed;
+  }
+
   [UnmanagedCallersOnly]
-  public static int serverStart(int port, byte editMode, IntPtr expectedTokenUtf8)
+  public static int serverStart(int port, byte editMode, IntPtr expectedTokenUtf8, IntPtr bindAddressUtf8)
   {
     // Returns the bound port, or a ServerStartError. An exception escaping an UnmanagedCallersOnly
     // method terminates the process, so nothing may propagate from here.
     try
     {
+      var bindText = Marshal.PtrToStringUTF8(bindAddressUtf8);
+      if (!TryParseBindAddress(bindText, out var bindAddress))
+      {
+        Log(TransportLogLevel.Error, $"Server start failed: '{bindText}' is not an IP address.");
+        return (int)ServerStartError.InvalidAddress;
+      }
+
+      _backend.BindAddress = bindAddress;
       return _backend.ServerStart(port, editMode != 0, Marshal.PtrToStringUTF8(expectedTokenUtf8) ?? "");
     }
     catch (SocketException e) when (e.SocketErrorCode == SocketError.AddressAlreadyInUse)
     {
       return (int)ServerStartError.AddressInUse;
+    }
+    catch (SocketException e) when (e.SocketErrorCode == SocketError.AddressNotAvailable)
+    {
+      return (int)ServerStartError.InvalidAddress;
     }
     catch (ArgumentOutOfRangeException)
     {
