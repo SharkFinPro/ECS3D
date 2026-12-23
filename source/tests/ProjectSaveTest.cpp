@@ -17,6 +17,12 @@
 #include <system_error>
 
 namespace {
+  constexpr const char* firstScene = "11111111-1111-1111-1111-111111111111";
+  constexpr const char* secondScene = "22222222-2222-2222-2222-222222222222";
+#ifdef __linux__
+  constexpr const char* thirdScene = "33333333-3333-3333-3333-333333333333";
+#endif
+
   class ProjectSaveTest : public testing::Test {
   protected:
     void SetUp() override
@@ -102,10 +108,6 @@ namespace {
       EXPECT_EQ(savedBytes(), kept);
     }
 #endif
-
-    static constexpr const char* firstScene = "11111111-1111-1111-1111-111111111111";
-    static constexpr const char* secondScene = "22222222-2222-2222-2222-222222222222";
-    static constexpr const char* thirdScene = "33333333-3333-3333-3333-333333333333";
 
     std::filesystem::path m_directory;
     std::filesystem::path m_file;

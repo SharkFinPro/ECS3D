@@ -31,6 +31,8 @@ namespace {
     void TearDown() override
     {
       std::error_code error;
+      std::filesystem::permissions(m_file, std::filesystem::perms::owner_write, std::filesystem::perm_options::add,
+                                   error);
       std::filesystem::remove_all(m_directory, error);
     }
 
@@ -117,6 +119,73 @@ TEST_F(FileReplacementTest, ALeftoverTemporaryFileIsOverwritten)
 
   EXPECT_EQ(contentsOf(m_file), "new");
   EXPECT_FALSE(std::filesystem::exists(m_temporary));
+}
+
+TEST_F(FileReplacementTest, AReadOnlyFileIsRefusedAndKept)
+{
+  using std::filesystem::perms;
+
+  put(m_file, "old");
+  const auto writeBits = perms::owner_write | perms::group_write | perms::others_write;
+  std::filesystem::permissions(m_file, writeBits, std::filesystem::perm_options::remove);
+
+  EXPECT_FALSE(replaceWith(m_file, "new"));
+
+  EXPECT_EQ(contentsOf(m_file), "old");
+  EXPECT_FALSE(std::filesystem::exists(m_temporary));
+  EXPECT_NE(m_error.find("data.bin"), std::string::npos) << m_error;
+  EXPECT_NE(m_error.find("read-only"), std::string::npos) << m_error;
+
+  // Positive control: the same replacement succeeds once the file is writable.
+  std::filesystem::permissions(m_file, perms::owner_write, std::filesystem::perm_options::add);
+  EXPECT_TRUE(replaceWith(m_file, "new")) << m_error;
+  EXPECT_EQ(contentsOf(m_file), "new");
+}
+
+#ifndef _WIN32
+TEST_F(FileReplacementTest, TheNewFileKeepsTheModeFromBeforeItsContentsAreWritten)
+{
+  using std::filesystem::perms;
+
+  const auto privateMode = perms::owner_read | perms::owner_write;
+  const auto sharedMode = privateMode | perms::group_read | perms::group_write | perms::others_read;
+
+  for (const auto mode : { privateMode, sharedMode })
+  {
+    put(m_file, "old");
+    std::filesystem::permissions(m_file, mode);
+    auto whileWritten = perms::unknown;
+
+    EXPECT_TRUE(replaceFile(m_file, [&](std::ostream& out) {
+      whileWritten = std::filesystem::status(m_temporary).permissions();
+      out << "new";
+    }, m_error)) << m_error;
+
+    EXPECT_EQ(whileWritten, mode);
+    EXPECT_EQ(std::filesystem::status(m_file).permissions(), mode);
+  }
+}
+#endif
+
+TEST_F(FileReplacementTest, ALinkInTheTemporaryFilesPlaceIsRefused)
+{
+  put(m_file, "old");
+  put(m_directory / "other.bin", "other");
+
+  std::error_code linkError;
+  std::filesystem::create_symlink("other.bin", m_temporary, linkError);
+
+  if (linkError)
+  {
+    GTEST_SKIP() << "cannot create a symbolic link: " << linkError.message();
+  }
+
+  EXPECT_FALSE(replaceWith(m_file, "new"));
+
+  EXPECT_FALSE(std::filesystem::is_symlink(m_file));
+  EXPECT_EQ(contentsOf(m_file), "old");
+  EXPECT_FALSE(std::filesystem::exists(std::filesystem::symlink_status(m_temporary)));
+  EXPECT_NE(m_error.find("symbolic link"), std::string::npos) << m_error;
 }
 
 TEST_F(FileReplacementTest, ASymbolicLinkStaysALinkAndItsTargetIsReplaced)
