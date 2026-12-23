@@ -182,6 +182,7 @@ TEST_F(LogFileArchiveTest, ALogThatAnotherWriterHoldsOpenStillOpens)
   FileSink sink(m_file);
   ASSERT_TRUE(sink.isOpen());
   sink.write(infoEntry("fresh"));
+  sink.flush();
 
   EXPECT_NE(readFile(m_file).find("fresh"), std::string::npos);
 }

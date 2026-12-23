@@ -7,6 +7,7 @@
 #include "SettingsStore.h"
 #include "UserDataDirectory.h"
 
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -161,6 +162,7 @@ TEST_F(LogFilePathTest, LogFileArgumentOverridesTheDefaultAndReceivesEntries)
   Log::info(LogCategory::engine, "through the registered sink");
 
   removeSink();
+  sink->flush();
 
   const auto contents = readFile(m_file);
   EXPECT_NE(contents.find("through the registered sink"), std::string::npos);
@@ -168,6 +170,7 @@ TEST_F(LogFilePathTest, LogFileArgumentOverridesTheDefaultAndReceivesEntries)
   // Negative control: an entry written after the sink was removed must not land, so the line above
   // reaching the file is registration rather than the sink writing regardless.
   Log::info(LogCategory::engine, "after removal");
+  sink->flush();
   EXPECT_EQ(readFile(m_file).find("after removal"), std::string::npos);
 }
 
@@ -424,4 +427,30 @@ TEST_F(LogFilePathTest, ADefaultLogThatCannotBeOpenedKeepsNoSlot)
 
   EXPECT_EQ(addSinkInDirectory({}), nullptr);
   EXPECT_EQ(acquireLogSlot(m_directory, "testapp").slot(), 1);
+}
+
+namespace {
+  // Read by an exit handler, which takes no argument.
+  std::filesystem::path g_fileCheckedAtExit;
+
+  void exitWithWhetherTheLastLineLanded()
+  {
+    std::_Exit(readFile(g_fileCheckedAtExit).find("last line") == std::string::npos ? 1 : 42);
+  }
+}
+
+TEST_F(LogFilePathTest, TheLastLinesAreWrittenWhenTheProcessExits)
+{
+  GTEST_FLAG_SET(death_test_style, "threadsafe");
+
+  EXPECT_EXIT(
+    {
+      g_fileCheckedAtExit = m_file;
+      // Registered before the sink's own handler, so it runs after it.
+      std::atexit(exitWithWhetherTheLastLineLanded);
+      addSink({ "--log-file", m_file.string() });
+      Log::info(LogCategory::engine, "last line");
+      std::exit(0);
+    },
+    testing::ExitedWithCode(42), "");
 }

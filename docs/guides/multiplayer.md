@@ -107,7 +107,10 @@ firewall allows incoming TCP on the port you chose.
   it starts gets the matching `editor-server-2.log`. The file with the plain name belongs to the newest run. The
   next run renames it after the time that run started, in UTC (`server.2026-12-23T01-02-03Z.log`, with `-2` added
   if two runs started in the same second), so after a crash and a restart the crash is in the newest of those. The
-  five newest earlier runs of each name are kept. Add `--console` to a client or editor to see its log in a
+  five newest earlier runs of each name are kept. A run whose file passes 5 MiB continues in a new one and keeps the
+  lines before it in `server.<its start time>.part.log`, replacing that part each time, so the logs of one name take
+  at most about 60 MiB. Errors are written at once; a program that crashes hard or is killed can lose about the last
+  20 ms of the other lines. Add `--console` to a client or editor to see its log in a
   console window as well. A server that the launcher hosts always writes `server.log`, so two servers hosted at
   once from the launcher share it.
 - **Frame and network figures.** Press F3 in a client to cycle a statistics overlay through off, compact and

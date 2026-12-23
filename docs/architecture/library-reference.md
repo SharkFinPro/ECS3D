@@ -8,7 +8,8 @@ and update it in the same change when that behavior moves.
 `ECS3DLog` — a central log sink: `LogLevel`/`LogCategory` (+ `toString`), `LogEntry`, the `LogSink` interface,
 `ConsoleSink` (stdout/stderr, today's behavior), `RingBufferSink` (recent entries for the editor's console
 panel), `RemoteLogSink` (a bounded queue a server drains to forward its log to editor connections over the wire
-— see [logging.md](logging.md)), `FileSink` (UTC-timestamped lines to a file; `LogFileArchive` renames and prunes earlier runs' logs), `LogFilter`
+— see [logging.md](logging.md)), `FileSink` (UTC-timestamped lines to a file from a worker thread; `LogFileArchive`
+renames and prunes earlier runs' logs), `LogFilter`
 (level/category toggles + a case-insensitive text search over a `LogEntry`, headless so it is testable without
 ImGui) and `formatEntry` (the shared `[level][category] message` rendering, prefixed with the time of day, used
 by the panel and its copy button), and the process-wide `Log` facade; `ConsoleWindow`'s `openConsoleWindow`

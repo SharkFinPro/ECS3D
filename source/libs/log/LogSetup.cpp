@@ -2,6 +2,7 @@
 #include "Log.h"
 #include "LogSlot.h"
 #include "UserDataDirectory.h"
+#include <cstdlib>
 #include <filesystem>
 #include <string>
 #include <system_error>
@@ -21,6 +22,37 @@ namespace {
     static LogSlot slot;
 
     return slot;
+  }
+
+  // Leaked, so it can still be read however late the exit handler runs.
+  std::weak_ptr<FileSink>& sinkToFinish()
+  {
+    static auto* sink = new std::weak_ptr<FileSink>();
+
+    return *sink;
+  }
+
+  void finishSinkAtExit()
+  {
+    try
+    {
+      if (const auto sink = sinkToFinish().lock())
+      {
+        sink->finish();
+      }
+    }
+    catch (...)
+    {
+    }
+  }
+
+  // Log never destroys its sinks, so without this the lines still queued at exit would be lost.
+  void finishAtExit(const std::shared_ptr<FileSink>& sink)
+  {
+    sinkToFinish() = sink;
+
+    static const int registered = std::atexit(finishSinkAtExit);
+    static_cast<void>(registered);
   }
 }
 
@@ -112,6 +144,7 @@ std::shared_ptr<FileSink> addFileSinkFromArguments(const int argc, char** argv,
       heldSlot() = std::move(slot);
     }
 
+    finishAtExit(sink);
     Log::addSink(sink);
     Log::info(category, "Logging to " + file.string());
 
