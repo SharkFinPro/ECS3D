@@ -8609,5 +8609,6 @@
       }
     ]
   },
-  "currentSceneUUID": "f384e82b-78d4-46cc-ae80-fd3c4e4118e4"
+  "currentSceneUUID": "f384e82b-78d4-46cc-ae80-fd3c4e4118e4",
+  "formatVersion": 1
 }

@@ -57,8 +57,9 @@ collider's own fields; a convex mesh collider also holds sim-filled caches: face
 vec3 setters ignore non-finite input, since a non-finite float saves as json null and makes the file unreadable -
 `Transform`'s world getters compose with the parent as `parentWorld * local` (position through the parent's
 turn and scale, orientation by quaternion with the `RotationConvention.h` Euler mapping every system shares,
-scale component-wise; a child box collider's rotation composes through the parent while its position offset
-stays world-axis) - `Object`/`ObjectManager`, scenes (a `SceneAsset` also carries an ordered list of scene
+scale component-wise; a child box collider's rotation composes through the parent. A collider's position offset is
+local: its world center is `position + orientation * (scale * offset)` of the object's `Transform`, the rule a hinge
+anchor uses, held in `collisions/ColliderPlacement.h`) - `Object`/`ObjectManager`, scenes (a `SceneAsset` also carries an ordered list of scene
 scripts - `Script` data entries, at most one per class - that saves, packs and is restored on stop with the
 object tree), `collisions/ConvexHull.h`/`QuickHull.h` (the headless 3D Quickhull behind `buildConvexHull`, which
 rebuilds a hull over `maxConvexHullVertices` from the vertices furthest along that many Fibonacci-sphere

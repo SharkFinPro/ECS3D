@@ -156,6 +156,8 @@ add_executable(${PROJECT_NAME}
   ColliderWorldTransformTest.cpp
   TransformHierarchyTest.cpp
   ColliderBindingsTest.cpp
+  ColliderOffsetMigrationTest.cpp
+  ColliderOffsetTest.cpp
   WorldBindingsTest.cpp
   ModelImportCheckTest.cpp
   ProjectErrorListTest.cpp

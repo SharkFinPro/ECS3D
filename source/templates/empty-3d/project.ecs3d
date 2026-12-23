@@ -319,5 +319,6 @@
       }
     ]
   },
-  "currentSceneUUID": "c9d1e3f5-7a9b-4c1d-8e3f-5a7b9c1d3e5f"
+  "currentSceneUUID": "c9d1e3f5-7a9b-4c1d-8e3f-5a7b9c1d3e5f",
+  "formatVersion": 1
 }
