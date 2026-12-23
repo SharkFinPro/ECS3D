@@ -974,15 +974,16 @@ public sealed class TcpBackendLoopbackTests : IDisposable
     }
 
     // The backends' own listener, bound without listening so that no firewall prompt is raised.
-    var wildcard = TransportBackend.CreateListener(IPAddress.Any, 0);
+    // Read once: the property sets the option again, which a bound socket refuses.
+    var wildcard = TransportBackend.CreateListener(IPAddress.Any, 0).Server;
     var loopback = new TcpBackend { BindAddress = IPAddress.Loopback };
     _servers.Add(loopback);
     int heldPort;
 
-    using (wildcard.Server)
+    using (wildcard)
     {
-      wildcard.Server.Bind(new IPEndPoint(IPAddress.Any, 0));
-      heldPort = ((IPEndPoint)wildcard.Server.LocalEndPoint!).Port;
+      wildcard.Bind(new IPEndPoint(IPAddress.Any, 0));
+      heldPort = ((IPEndPoint)wildcard.LocalEndPoint!).Port;
 
       var error = Assert.Throws<SocketException>(() => loopback.ServerStart(heldPort, false, ""));
       Assert.Equal(ServerStartError.AddressInUse, Transport.StartErrorFor(error.SocketErrorCode));

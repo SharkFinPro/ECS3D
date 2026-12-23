@@ -181,19 +181,20 @@ public sealed unsafe class TransportExportsTests : IDisposable
 
     delegate* unmanaged<int, byte, IntPtr, IntPtr, int> serverStart = &Transport.serverStart;
 
-    var wildcard = TransportBackend.CreateListener(IPAddress.Any, 0);
+    // Read once: the property sets the option again, which a bound socket refuses.
+    var wildcard = TransportBackend.CreateListener(IPAddress.Any, 0).Server;
     var token = Marshal.StringToCoTaskMemUTF8("");
     var host = Marshal.StringToCoTaskMemUTF8("127.0.0.1");
     try
     {
-      wildcard.Server.Bind(new IPEndPoint(IPAddress.Any, 0));
-      var heldPort = ((IPEndPoint)wildcard.Server.LocalEndPoint!).Port;
+      wildcard.Bind(new IPEndPoint(IPAddress.Any, 0));
+      var heldPort = ((IPEndPoint)wildcard.LocalEndPoint!).Port;
 
       Assert.Equal(-1, serverStart(heldPort, 0, token, host));
     }
     finally
     {
-      wildcard.Server.Dispose();
+      wildcard.Dispose();
       Marshal.FreeCoTaskMem(token);
       Marshal.FreeCoTaskMem(host);
     }
@@ -217,7 +218,7 @@ public sealed unsafe class TransportExportsTests : IDisposable
   [InlineData("0x7f.0.0.1")]
   public void TryParseBindAddress_RejectsIpv4Shorthand(string text)
   {
-    Assert.True(Transport.TryParseBindAddress("192.168.0.1", out _));
+    Assert.True(Transport.TryParseBindAddress("203.0.113.1", out _));
     Assert.False(Transport.TryParseBindAddress(text, out _));
   }
 
