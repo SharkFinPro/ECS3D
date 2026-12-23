@@ -116,7 +116,7 @@ while playing) the same way it already undoes an edited Transform.
   read. The server (`ParentChannel`) reads that line before it boots, at most 4096 bytes, and then waits for end of
   file, which requests the same orderly stop as Ctrl+C. The parent closing the pipe or dying both end it, so a
   spawned server does not outlive a parent that crashed before connecting. A pipe that ends before the newline
-  makes the server exit at once with success.
+  makes the server log that and exit at once with success.
 - `ServerProcess::stop()`, which its destructor calls, closes the pipe and waits up to 5 seconds for the child to
   exit. A child still running is then ended: `TerminateProcess` on Windows; SIGTERM, a further 3 seconds and SIGKILL
   on POSIX (`net::terminateChildProcess`), so a child stuck in its shutdown cannot hang its parent's exit. The editor

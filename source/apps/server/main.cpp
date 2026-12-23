@@ -22,12 +22,6 @@ namespace
     return arg == flag && index + 1 < argc;
   }
 
-  // A port for a log line; 0 means the OS picks one, which is reported once the server is listening.
-  std::string describePort(const int port)
-  {
-    return port == 0 ? "chosen by the OS and logged at startup" : std::to_string(port);
-  }
-
   // Consumes the value after --port at index (advancing index past it).
   int parsePortOption(const int argc, char** argv, int& index)
   {
@@ -140,7 +134,7 @@ namespace
       }
     }
 
-    if (controlStdin && !options.authToken.empty())
+    if (hasTwoTokenSources(controlStdin, options.authToken))
     {
       throw std::invalid_argument("--control-stdin takes the token from stdin, so it cannot be used with --token.");
     }
@@ -172,8 +166,7 @@ namespace
   // The token goes to the console only, never through Log, which would keep the secret in a file.
   void announceGeneratedToken(const std::string& token, const int port)
   {
-    std::cout << "Generated edit token " << token << ". Attach an editor with --host <host> --port <"
-              << describePort(port) << "> --token " << token << "." << std::endl;
+    std::cout << generatedTokenAnnouncement(token, port) << std::endl;
     Log::info(LogCategory::server, "No --token given; generated an edit token and printed it to the console. With no "
                                    "console to read it from, restart with --token <token>.");
   }
@@ -193,6 +186,7 @@ int main(const int argc, char** argv)
 
     if (controlStdin && !connectToParent(options.authToken))
     {
+      Log::info(LogCategory::server, "The parent closed the control channel before the server started.");
       return EXIT_SUCCESS;
     }
 
