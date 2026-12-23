@@ -1,6 +1,8 @@
 using System;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -18,7 +20,14 @@ public sealed class SystemProcessRunner : IProcessRunner
             WorkingDirectory = launch.WorkingDirectory,
             UseShellExecute = false,
             CreateNoWindow = launch.HideWindow,
+            RedirectStandardInput = launch.ControlInput,
         };
+
+        if (launch.ControlInput)
+        {
+            // Without a byte order mark, which would become part of the token line.
+            startInfo.StandardInputEncoding = new UTF8Encoding(false);
+        }
 
         foreach (var argument in launch.Arguments)
         {
@@ -34,11 +43,30 @@ public sealed class SystemProcessRunner : IProcessRunner
                 TieToLauncher(process);
             }
 
+            if (launch.ControlInput)
+            {
+                SendEmptyToken(process);
+            }
+
             return new SystemRunningProcess(process);
         }
         catch (Exception exception) when (exception is Win32Exception or InvalidOperationException)
         {
             throw new ProcessStartException($"{launch.FileName} could not be started: {exception.Message}", exception);
+        }
+    }
+
+    // The first line is the edit token, which a hosted play server does not use. The pipe then stays open.
+    private static void SendEmptyToken(Process process)
+    {
+        try
+        {
+            process.StandardInput.Write('\n');
+            process.StandardInput.Flush();
+        }
+        catch (IOException)
+        {
+            // The process exited already; whoever waits on it reports that.
         }
     }
 
@@ -114,8 +142,25 @@ public sealed class SystemProcessRunner : IProcessRunner
 
         public async Task<int> WaitForExitAsync(CancellationToken cancellationToken)
         {
-            await _process.WaitForExitAsync(cancellationToken);
-            return _process.ExitCode;
+            await _process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+            return ExitCode ?? -1;
+        }
+
+        public void CloseInput()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            try
+            {
+                _process.StandardInput.Close();
+            }
+            catch (Exception exception) when (exception is InvalidOperationException or IOException)
+            {
+                // No redirected input, or the process is gone; the stop's wait and kill still apply.
+            }
         }
 
         public void Kill()

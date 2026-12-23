@@ -35,12 +35,16 @@ public sealed class EngineLauncher
     public LaunchResult PlayProject(string projectFolder) =>
         Launch(EngineExecutable.Client, new List<string> { "--project", projectFolder }, false, false, logFile: null);
 
-    // ECS3DServer is a console application, so it runs with its window hidden. The hosted server is told where to
-    // log, since its path is reported long after the start while other servers may be writing.
+    // ECS3DServer is a console application, so it runs with its window hidden, and it stops when its input closes.
+    // The hosted server is told where to log, since its path is reported long after the start while other servers
+    // may be writing.
     public LaunchResult StartServer(string projectFolder, int port) =>
         Launch(
             EngineExecutable.Server,
-            new List<string> { "--project", projectFolder, "--port", port.ToString(CultureInfo.InvariantCulture) },
+            new List<string>
+            {
+                "--project", projectFolder, "--port", port.ToString(CultureInfo.InvariantCulture), "--control-stdin",
+            },
             true,
             true,
             logFile: _userData.HostedServerLogFile(projectFolder, port));
@@ -87,7 +91,8 @@ public sealed class EngineLauncher
 
         try
         {
-            var launch = new ProcessLaunch(path, withLog, _engine.Folder, hideWindow, endWithLauncher);
+            var controlInput = executable == EngineExecutable.Server;
+            var launch = new ProcessLaunch(path, withLog, _engine.Folder, hideWindow, endWithLauncher, controlInput);
             return LaunchResult.Started(_runner.Start(launch));
         }
         catch (ProcessStartException exception)

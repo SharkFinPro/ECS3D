@@ -19,7 +19,7 @@ public sealed class LauncherRelauncher
     public void Start(IReadOnlyList<string> arguments)
     {
         var file = Path.Combine(_layout.InstallDirectory, _layout.LauncherFileName);
-        _runner.Start(new ProcessLaunch(file, arguments, _layout.InstallDirectory, HideWindow: false, EndWithLauncher: false))
+        _runner.Start(new ProcessLaunch(file, arguments, _layout.InstallDirectory, HideWindow: false, EndWithLauncher: false, ControlInput: false))
             .Dispose();
     }
 }

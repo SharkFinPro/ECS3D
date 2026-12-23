@@ -30,7 +30,7 @@ Hide closes the panel, and the green "Hosting Coin Rush" pill in the sidebar reo
 for everyone in it. Quitting the
 launcher while a game is hosted asks whether to stop the server or keep hosting, in which case the launcher
 minimizes instead of closing.
-If the launcher is killed or crashes, Windows ends the hosted server with it, so the port is free again.
+If the launcher is killed or crashes, the hosted server ends too, so the port is free again.
 
 Each player who joins gets a body at a spawn point. The controls are the same as in
 [Getting started](getting-started.md): W, A, S, D, Space, and the right mouse button to look.

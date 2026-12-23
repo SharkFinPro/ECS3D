@@ -18,6 +18,11 @@ public class LauncherHostSessionTests
   private sealed class Rig
   {
     public Rig(TimeSpan window)
+      : this(window, TimeSpan.FromMinutes(1))
+    {
+    }
+
+    public Rig(TimeSpan window, TimeSpan stopGrace)
     {
       var engine = Path.GetFullPath("engine");
       var files = Enum.GetValues<EngineExecutable>()
@@ -38,7 +43,10 @@ public class LauncherHostSessionTests
           DelayLaunchCounts.Add(Runner.Launches.Count);
           OnDelay?.Invoke();
           return Task.CompletedTask;
-        });
+        })
+      {
+        StopGrace = stopGrace,
+      };
     }
 
     public RecordingProcessRunner Runner { get; } = new();
@@ -89,7 +97,7 @@ public class LauncherHostSessionTests
     Assert.Equal(HostStartKind.Started, result.Kind);
     Assert.Equal(2, rig.Runner.Launches.Count);
     var server = rig.Runner.Launches[0];
-    Assert.Equal(new[] { "--project", Folder, "--port", "3001" }, ShellFixtures.WithoutLog(server.Arguments));
+    Assert.Equal(new[] { "--project", Folder, "--port", "3001", "--control-stdin" }, ShellFixtures.WithoutLog(server.Arguments));
     Assert.True(server.HideWindow);
     var client = rig.Runner.Launches[1];
     Assert.Equal(new[] { "--host", "127.0.0.1", "--port", "3001" }, client.Arguments);
@@ -312,22 +320,77 @@ public class LauncherHostSessionTests
   }
 
   [Fact]
-  public async Task StopKillsTheServerWithoutReportingACrash()
+  public async Task StopEndsTheServerWithoutReportingACrash()
   {
     var rig = NewRig().ListenAfterFirstWait();
     var endedCount = 0;
     rig.Session.Ended += _ => Interlocked.Increment(ref endedCount);
     await rig.StartAsync();
+    rig.Runner.Processes[0].ExitsOnInputClose = false;
 
     var stopped = rig.Session.Stop();
     // The fake's continuations run inline, so a watch still registered would raise Ended inside Exit.
     rig.Runner.Processes[0].Exit(1);
+    await rig.Session.Stopping;
 
     Assert.True(stopped);
-    Assert.True(rig.Runner.Processes[0].Killed);
+    Assert.True(rig.Runner.Processes[0].InputClosed);
     Assert.False(rig.Session.IsRunning);
     Assert.Equal(0, endedCount);
     Assert.False(rig.Session.Stop());
+  }
+
+  [Fact]
+  public async Task StopAsksTheServerToShutDownAndDoesNotKillOneThatDoes()
+  {
+    var rig = NewRig().ListenAfterFirstWait();
+    await rig.StartAsync();
+
+    rig.Session.Stop();
+    await rig.Session.Stopping;
+
+    var server = rig.Runner.Processes[0];
+    Assert.True(server.InputClosed);
+    Assert.False(server.Killed);
+    Assert.Equal(1, server.DisposeCount);
+  }
+
+  [Fact]
+  public async Task StopKillsAServerStillRunningAfterTheGraceWithoutBlocking()
+  {
+    var rig = new Rig(TimeSpan.FromSeconds(10), TimeSpan.FromMilliseconds(50)).ListenAfterFirstWait();
+    await rig.StartAsync();
+    var server = rig.Runner.Processes[0];
+    server.ExitsOnInputClose = false;
+
+    rig.Session.Stop();
+
+    Assert.True(server.InputClosed);
+    Assert.False(rig.Session.Stopping.IsCompleted);
+    Assert.False(server.Killed);
+    Assert.Equal(0, server.DisposeCount);
+    await rig.Session.Stopping.WaitAsync(TimeSpan.FromSeconds(5));
+    Assert.True(server.Killed);
+    Assert.Equal(1, server.DisposeCount);
+  }
+
+  [Fact]
+  public async Task AStartRightAfterStopWaitsForTheOldServerToExit()
+  {
+    var rig = NewRig().ListenAfterFirstWait();
+    await rig.StartAsync();
+    var old = rig.Runner.Processes[0];
+    old.ExitsOnInputClose = false;
+    rig.Session.Stop();
+    rig.Probe.Accepts = false;
+    var probeCalls = rig.Probe.Calls;
+
+    var second = rig.StartAsync();
+
+    Assert.False(second.IsCompleted);
+    Assert.Equal(probeCalls, rig.Probe.Calls);
+    old.Exit(0);
+    Assert.Equal(HostStartKind.Started, (await second.WaitAsync(TimeSpan.FromSeconds(5))).Kind);
   }
 
   [Fact]

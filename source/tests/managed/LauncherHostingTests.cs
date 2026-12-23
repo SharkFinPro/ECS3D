@@ -62,6 +62,9 @@ public class LauncherHostingTests
 
     public Action? OnDelay { get; set; }
 
+    // Read when a session is made, which each host from idle does.
+    public TimeSpan StopGrace { get; set; } = TimeSpan.FromMinutes(1);
+
     public string? Toast => Main.ToastMessage;
 
     public List<Action> Deferred { get; } = [];
@@ -84,7 +87,10 @@ public class LauncherHostingTests
             Clock.Advance(span);
             OnDelay?.Invoke();
             return Task.CompletedTask;
-          }));
+          })
+        {
+          StopGrace = StopGrace,
+        });
       return new MainWindowViewModel(
         _launcher.NewEditor(),
         _launcher.NewRecents(),
@@ -155,7 +161,7 @@ public class LauncherHostingTests
 
     rig.Host(Alpha);
 
-    Assert.Equal(new[] { "--project", "/work/alpha", "--port", "3000" }, ShellFixtures.WithoutLog(rig.Runner.Launches[0].Arguments));
+    Assert.Equal(new[] { "--project", "/work/alpha", "--port", "3000", "--control-stdin" }, ShellFixtures.WithoutLog(rig.Runner.Launches[0].Arguments));
     Assert.True(rig.Hosting.IsHosting);
     Assert.True(rig.Hosting.IsPanelOpen);
     Assert.Equal("Hosting Alpha", rig.Hosting.PillText);
@@ -304,7 +310,7 @@ public class LauncherHostingTests
     rig.Main.Prompt!.ConfirmCommand.Execute(null);
 
     Assert.False(rig.Main.HasPrompt);
-    Assert.True(rig.Runner.Processes[0].Killed);
+    Assert.True(rig.Runner.Processes[0].InputClosed);
     Assert.Equal("Hosting Beta", rig.Hosting.PillText);
     Assert.Contains("/work/beta", rig.Runner.Launches.Select(launch => launch.Arguments).Last(
       arguments => arguments.Contains("--project")));
@@ -358,14 +364,14 @@ public class LauncherHostingTests
   }
 
   [Fact]
-  public void StopServerKillsItAndRemovesThePanelAndThePill()
+  public void StopServerEndsItAndRemovesThePanelAndThePill()
   {
     var rig = new Rig().ListenAfterFirstWait();
     rig.Host(Alpha);
 
     rig.Hosting.Panel!.StopCommand.Execute(null);
 
-    Assert.True(rig.Runner.Processes[0].Killed);
+    Assert.True(rig.Runner.Processes[0].InputClosed);
     Assert.False(rig.Hosting.IsHosting);
     Assert.False(rig.Hosting.IsPanelOpen);
     Assert.Null(rig.Toast);
@@ -631,7 +637,7 @@ public class LauncherHostingTests
 
     rig.Main.Prompt!.ConfirmCommand.Execute(null);
 
-    Assert.True(rig.Runner.Processes[0].Killed);
+    Assert.True(rig.Runner.Processes[0].InputClosed);
     Assert.False(rig.Hosting.IsHosting);
     Assert.Equal(1, closed);
     Assert.False(rig.Main.HasPrompt);
@@ -746,7 +752,7 @@ public class LauncherHostingTests
     Assert.True(rig.Main.RequestClose(true));
 
     Assert.False(rig.Main.HasPrompt);
-    Assert.True(rig.Runner.Processes[0].Killed);
+    Assert.True(rig.Runner.Processes[0].InputClosed);
     Assert.False(rig.Hosting.IsHosting);
   }
 
@@ -788,18 +794,99 @@ public class LauncherHostingTests
   }
 
   [Fact]
-  public void StopServerAndQuitStillClosesWhenTheServerCannotBeKilled()
+  public async Task StopServerAndQuitStillClosesWhenTheServerCannotBeKilled()
   {
-    var rig = new Rig().ListenAfterFirstWait();
-    var closed = 0;
-    rig.Main.CloseWindow = () => closed++;
+    var rig = new Rig { StopGrace = TimeSpan.FromMilliseconds(20) }.ListenAfterFirstWait();
+    var closed = new TaskCompletionSource();
+    rig.Main.CloseWindow = () => closed.TrySetResult();
     rig.Host(Alpha);
+    rig.Runner.Processes[0].ExitsOnInputClose = false;
     rig.Runner.Processes[0].KillThrows = true;
     rig.Main.RequestClose();
 
     rig.Main.Prompt!.ConfirmCommand.Execute(null);
 
-    Assert.Equal(1, closed);
+    await closed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    Assert.True(rig.Runner.Processes[0].Killed);
+  }
+
+  [Fact]
+  public async Task StopServerAndQuitClosesOnlyOnceTheServerIsGone()
+  {
+    var rig = new Rig().ListenAfterFirstWait();
+    var closed = new TaskCompletionSource();
+    rig.Main.CloseWindow = () => closed.TrySetResult();
+    rig.Host(Alpha);
+    var server = rig.Runner.Processes[0];
+    server.ExitsOnInputClose = false;
+    rig.Main.RequestClose();
+
+    rig.Main.Prompt!.ConfirmCommand.Execute(null);
+
+    Assert.True(server.InputClosed);
+    Assert.False(closed.Task.IsCompleted);
+    Assert.False(rig.Main.IsBackgroundEnabled);
+    Assert.False(rig.Main.RequestClose());
+    server.Exit(0);
+    await closed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    Assert.False(server.Killed);
+    Assert.True(rig.Main.IsBackgroundEnabled);
+    Assert.True(rig.Main.RequestClose());
+  }
+
+  [Fact]
+  public async Task ClosingRightAfterStopServerWaitsForItToExit()
+  {
+    var rig = new Rig().ListenAfterFirstWait();
+    var closed = new TaskCompletionSource();
+    rig.Main.CloseWindow = () => closed.TrySetResult();
+    rig.Host(Alpha);
+    var server = rig.Runner.Processes[0];
+    server.ExitsOnInputClose = false;
+    rig.Hosting.Panel!.StopCommand.Execute(null);
+
+    Assert.False(rig.Main.RequestClose());
+    Assert.False(rig.Main.HasPrompt);
+    Assert.False(closed.Task.IsCompleted);
+
+    server.Exit(0);
+    await closed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+  }
+
+  [Fact]
+  public void ASystemShutdownWaitsOutAHungServerAndKillsIt()
+  {
+    var rig = new Rig { StopGrace = TimeSpan.FromMilliseconds(20) }.ListenAfterFirstWait();
+    rig.Host(Alpha);
+    rig.Runner.Processes[0].ExitsOnInputClose = false;
+
+    Assert.True(rig.Main.RequestClose(true));
+
+    Assert.True(rig.Runner.Processes[0].Killed);
+  }
+
+  [Fact]
+  public async Task HostingAgainRightAfterStopStartsOnlyOnceTheOldServerIsGone()
+  {
+    var rig = new Rig().ListenAfterFirstWait();
+    rig.Host(Alpha);
+    var old = rig.Runner.Processes[0];
+    old.ExitsOnInputClose = false;
+    rig.Hosting.Panel!.StopCommand.Execute(null);
+    rig.Probe.Accepts = false;
+    var launches = rig.Runner.Launches.Count;
+
+    rig.Host(Beta);
+
+    Assert.True(rig.Hosting.IsStarting);
+    Assert.Equal(launches, rig.Runner.Launches.Count);
+    old.Exit(0);
+    for (var i = 0; i < 500 && !rig.Hosting.IsHosting; i++)
+    {
+      await Task.Delay(10);
+    }
+
+    Assert.Equal("Hosting Beta", rig.Hosting.PillText);
   }
 
   [Fact]

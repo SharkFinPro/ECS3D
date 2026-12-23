@@ -87,6 +87,12 @@ public class HostingViewModel : ObservableObject
 
     public string StartingText => _startingName is null ? "" : $"Starting {_startingName}...";
 
+    // Completes once a stopped server is gone.
+    public Task Stopping => _session.Stopping;
+
+    // Blocks until a stopped server is gone, for an exit that cannot wait any other way. Bounded.
+    public void WaitForStop() => _session.Stopping.Wait(_session.StopGrace + TimeSpan.FromSeconds(1));
+
     public void Tick() => Panel?.Tick();
 
     // Starts hosting the folder, after asking whether to stop a game that is already running or starting.
@@ -158,7 +164,9 @@ public class HostingViewModel : ObservableObject
         {
             if (!_session.IsRunning && !_session.IsStarting)
             {
+                var stopping = _session.Stopping;
                 _session = NewSession();
+                _session.StartAfter(stopping);
             }
 
             SetStarting(name);

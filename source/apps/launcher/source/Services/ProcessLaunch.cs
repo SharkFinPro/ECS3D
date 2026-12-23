@@ -7,4 +7,6 @@ public sealed record ProcessLaunch(
     IReadOnlyList<string> Arguments,
     string WorkingDirectory,
     bool HideWindow,
-    bool EndWithLauncher);
+    bool EndWithLauncher,
+    // Redirects standard input and sends the empty token line of the server's --control-stdin.
+    bool ControlInput);
