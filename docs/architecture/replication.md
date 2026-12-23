@@ -49,7 +49,7 @@ ordered stream as every other, so all views apply edits in the server's order an
 `replayableEdit` decides this before the edit is applied. It also gives an `addObject` that names no `"uuid"` one,
 so every view creates the object under the server's uuid. A replayable op must produce the same result on a view as
 on the server. Transforms rewritten while the scene runs are computed from a view's last `stateDelta`, and the next
-one corrects them; the server sends one for every planned step, paused and stopped scenes included.
+one corrects them.
 
 A script's field values come from the server's live instance, so the server follows the edit with one
 `editComponent` for each script the edit added. It attaches added scripts and stops removed ones itself, as a
