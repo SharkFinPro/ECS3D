@@ -20,3 +20,5 @@ Related design notes: [camera-and-input.md](../../../docs/architecture/camera-an
   frame that could use them; a project root change applies that way in `RenderSystem::variableUpdate`.
 - `View::setProjectionParameters` throws for a degenerate fov/near/far triple. `RenderSystem` pushes the projection
   only when it changes, and catches and logs that throw once.
+- The engine's light setters throw for a non-finite value and a zero direction. Put anything a scene can make so
+  through `LightPlacement.h` first: a throw from the frame loop closes the app.
