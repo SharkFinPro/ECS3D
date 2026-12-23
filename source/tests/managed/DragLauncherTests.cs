@@ -70,7 +70,28 @@ public unsafe class DragLauncherTests : IDisposable
     FakeNatives.Set("InputUtils.cursorRayForObject.direction", new Vector3(0f, 0f, -1f));
   }
 
-  private static void Mouse(bool down) => FakeNatives.Set("InputUtils.mouseButtonForObject", down);
+  private bool _mouseDown;
+
+  // Sets the held state, and the press or release the server reports on the next tick.
+  private void Mouse(bool down)
+  {
+    FakeNatives.Set("InputUtils.mouseButtonForObject", down);
+    FakeNatives.Set("InputUtils.wasMouseButtonPressedThisTickForObject", down && !_mouseDown);
+    FakeNatives.Set("InputUtils.wasMouseButtonReleasedThisTickForObject", !down && _mouseDown);
+    _mouseDown = down;
+  }
+
+  private static void Edges(bool pressed, bool released)
+  {
+    FakeNatives.Set("InputUtils.wasMouseButtonPressedThisTickForObject", pressed);
+    FakeNatives.Set("InputUtils.wasMouseButtonReleasedThisTickForObject", released);
+  }
+
+  private static void Tick(DragLauncher launcher)
+  {
+    launcher.fixedUpdate(Dt);
+    Edges(false, false);
+  }
 
   private static void Focus(bool focused) => FakeNatives.Set("InputUtils.windowIsFocusedForObject", focused);
 
@@ -84,8 +105,7 @@ public unsafe class DragLauncherTests : IDisposable
     FakeNatives.Set("Transform.getPosition:ball", Vector3.Zero);
   }
 
-  // Primed with one idle tick, since the first tick only records the button state.
-  private static DragLauncher NewLauncher(bool prime = true)
+  private DragLauncher NewLauncher()
   {
     var launcher = new DragLauncher { EntityId = "player" };
     launcher.initComponents();
@@ -95,31 +115,26 @@ public unsafe class DragLauncherTests : IDisposable
     Mouse(false);
     Cursor(0f);
     HitBall();
-    if (prime)
-    {
-      launcher.fixedUpdate(Dt);
-    }
-
     return launcher;
   }
 
   // Press on the ball with the cursor at x = 0 and move the cursor to dragX, still holding.
-  private static void Press(DragLauncher launcher, float dragX)
+  private void Press(DragLauncher launcher, float dragX)
   {
     Mouse(true);
     Cursor(0f);
-    launcher.fixedUpdate(Dt);
+    Tick(launcher);
     Cursor(dragX);
-    launcher.fixedUpdate(Dt);
+    Tick(launcher);
   }
 
-  private static void Release(DragLauncher launcher)
+  private void Release(DragLauncher launcher)
   {
     Mouse(false);
-    launcher.fixedUpdate(Dt);
+    Tick(launcher);
   }
 
-  private static void Drag(DragLauncher launcher, float dragX)
+  private void Drag(DragLauncher launcher, float dragX)
   {
     Press(launcher, dragX);
     Release(launcher);
@@ -215,9 +230,9 @@ public unsafe class DragLauncherTests : IDisposable
     var launcher = NewLauncher();
     FakeNatives.Set("InputUtils.cursorRayForObject", false);
     Mouse(true);
-    launcher.fixedUpdate(Dt);
+    Tick(launcher);
     Cursor(-2f);
-    launcher.fixedUpdate(Dt);
+    Tick(launcher);
     Release(launcher);
     Assert.Empty(Launches());
 
@@ -235,9 +250,9 @@ public unsafe class DragLauncherTests : IDisposable
     Press(launcher, -2f);
     Focus(false);
     Mouse(false);
-    launcher.fixedUpdate(Dt);
+    Tick(launcher);
     Focus(true);
-    launcher.fixedUpdate(Dt);
+    Tick(launcher);
 
     Assert.Single(Launches());
   }
@@ -248,9 +263,9 @@ public unsafe class DragLauncherTests : IDisposable
     var launcher = NewLauncher();
     Press(launcher, -2f);
     Focus(false);
-    launcher.fixedUpdate(Dt);
+    Tick(launcher);
     Focus(true);
-    launcher.fixedUpdate(Dt);
+    Tick(launcher);
     Release(launcher);
 
     Assert.Empty(Launches());
@@ -303,10 +318,10 @@ public unsafe class DragLauncherTests : IDisposable
     var launcher = NewLauncher();
     Mouse(true);
     Cursor(0f);
-    launcher.fixedUpdate(Dt);
+    Tick(launcher);
 
     Cursor(1f);
-    launcher.fixedUpdate(Dt);
+    Tick(launcher);
     Release(launcher);
 
     AssertVec(new Vector3(-4f, 0f, 0f), Velocity(Assert.Single(Launches())));
@@ -318,30 +333,63 @@ public unsafe class DragLauncherTests : IDisposable
     var launcher = NewLauncher();
     Mouse(true);
     Cursor(0f);
-    launcher.fixedUpdate(Dt);
+    Tick(launcher);
 
     FakeNatives.Set("Transform.getPosition:ball", new Vector3(1f, 0f, 0f));
-    launcher.fixedUpdate(Dt);
+    Tick(launcher);
     Release(launcher);
 
     AssertVec(new Vector3(4f, 0f, 0f), Velocity(Assert.Single(Launches())));
   }
 
   [Fact]
-  public void ButtonAlreadyHeldOnTheFirstTickIsNotAPress()
+  public void AHeldButtonWithNoPressEventGrabsNothing()
   {
-    var launcher = NewLauncher(prime: false);
-    Mouse(true);
-    launcher.fixedUpdate(Dt);
+    var launcher = NewLauncher();
+    FakeNatives.Set("InputUtils.mouseButtonForObject", true);
+    Tick(launcher);
     Cursor(-2f);
-    launcher.fixedUpdate(Dt);
-    Release(launcher);
-
+    Tick(launcher);
     Assert.Empty(Raycasts());
+
+    Drag(launcher, -2f);
+    Assert.Single(Launches());
+  }
+
+  [Fact]
+  public void AClickWithinOneTickHoldsNothing()
+  {
+    var launcher = NewLauncher();
+    Edges(pressed: true, released: true);
+    Tick(launcher);
+
+    // Nothing is held, so a later release with the cursor moved launches nothing.
+    Cursor(-2f);
+    Edges(pressed: false, released: true);
+    Tick(launcher);
     Assert.Empty(Launches());
 
     Drag(launcher, -2f);
     Assert.Single(Launches());
+  }
+
+  [Fact]
+  public void AReleaseAndANewPressOnOneTickLaunchTheDragAndGrabAgain()
+  {
+    var launcher = NewLauncher();
+    Press(launcher, -2f);
+
+    FakeNatives.Calls.Clear();
+    Edges(pressed: true, released: true);
+    Tick(launcher);
+
+    Assert.Single(Launches());
+    Assert.Single(Raycasts());
+
+    // The new grab is live, so releasing it launches too.
+    Cursor(-4f);
+    Release(launcher);
+    Assert.Equal(2, Launches().Count);
   }
 
   [Fact]
@@ -350,7 +398,7 @@ public unsafe class DragLauncherTests : IDisposable
     var launcher = NewLauncher();
     Cursor(1.5f, 0.5f);
     Mouse(true);
-    launcher.fixedUpdate(Dt);
+    Tick(launcher);
 
     var args = Assert.Single(Raycasts()).Substring("World.raycast(".Length).TrimEnd(')').Split(',');
     var ray = args.Take(7).Select(a => float.Parse(a, CultureInfo.InvariantCulture)).ToArray();
