@@ -108,6 +108,7 @@ internal abstract class TransportBackend
   internal int MaxConnectionsPerAddress = 32;
 
   private protected readonly ConnectionLimiter Limiter = new();
+  private protected readonly Refusals Refusing = new(8);
   private protected readonly RateLimitedLog Rejections = new(3, 1000, () => Environment.TickCount64);
 
   // Applies to connections accepted from now on.
@@ -372,8 +373,10 @@ internal abstract class TransportBackend
       $"Dropping connection {connId}: its messages waiting to be handled reached the queue limit.");
   }
 
-  // Claims a slot for a just-accepted socket. Over a cap, the socket is closed and this returns false.
-  private protected bool TryClaimSlot(TcpClient client, out IPAddress address)
+  // Claims a slot for a just-accepted socket. Over a cap, the socket is handed to a refusal thread, which
+  // runs answer, and this returns false. Never blocks the accept thread.
+  private protected bool TryClaimSlot(TcpClient client, Action<TcpClient, ConnectResult> answer,
+    out IPAddress address)
   {
     address = IPAddress.None;
     try
@@ -388,15 +391,20 @@ internal abstract class TransportBackend
     }
 
     var result = Limiter.TryClaim(address, MaxConnections, MaxConnectionsPerAddress);
-    if (result == SlotResult.Claimed)
+    if (result == ConnectResult.Accepted)
     {
       return true;
     }
 
     Rejections.Warn($"Rejected a connection: {result}.");
-    try { client.Close(); } catch { /* ignore */ }
+    Refusing.Run(client, refused => answer(refused, result));
 
     return false;
+  }
+
+  private protected static long RefusalDeadline()
+  {
+    return Environment.TickCount64 + RefusalBoundMs;
   }
 
   // How long ServerStop/DisconnectClient wait for a socket thread to exit after its socket is closed.
