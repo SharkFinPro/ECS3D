@@ -198,6 +198,7 @@ add_executable(${PROJECT_NAME}
   KeybindRebindFlowTest.cpp
   BillboardTest.cpp
   ThumbnailImageTest.cpp
+  ThumbnailStoreTest.cpp
   LightGizmoVisibilityTest.cpp
   ParticleLifetimeSystemTest.cpp
   ParticlePlaybackTest.cpp
@@ -586,6 +587,10 @@ add_executable(${PROJECT_NAME}
 
   # The thumbnail letterbox and PNG encode depend only on the standard library and stb_image_write.
   ../libs/render/ThumbnailImage.cpp
+
+  # The texture thumbnail decode and its disk cache depend only on ECS3DData and stb_image.
+  ../libs/render/TextureThumbnail.cpp
+  ../libs/render/ThumbnailStore.cpp
 
   # ImGui's core is backend-free and needs no window or GPU, so it compiles in with the Objects panel to
   # let the suite drive a real frame of it headlessly. The glfw and Vulkan backends stay out.

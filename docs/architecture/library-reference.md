@@ -127,7 +127,12 @@ missing model the `missing_model.glb` cube wearing that texture. Both are built-
 project resets, and are never registered in a project. A missing asset is logged once per uuid, and an entry showing
 a placeholder is rebuilt when the real asset resolves, so an undone delete draws on the next frame), `InputCapture`,
 `ThumbnailImage` (headless letterbox resize and PNG encode for project thumbnails, via stb_image_write; nothing calls
-it yet). `RenderSystem` gathers each object's render components in one pass over its component map through the
+it yet). `TextureThumbnail.h` decodes an image file with stb_image and shrinks it to fit 128x128, keeping aspect and
+alpha and never enlarging. It refuses a header over 16384 a side or 512 MB decoded. `ThumbnailStore` keeps those
+thumbnails on disk under a folder the caller passes in. Each is keyed by a 128-bit hash of the source file's
+bytes. A per-path index entry (size and modification time) saves reading an unchanged source again. Damaged files
+are rebuilt, writes are renamed into place, the folder is held to about 256 MB by dropping the least recently
+used, and an unwritable folder only means nothing is cached. Nothing calls it yet. `RenderSystem` gathers each object's render components in one pass over its component map through the
 headless `RenderComponents.h`, and prunes its per-uuid caches only when the set of drawn uuids changes, which the
 headless `LiveObjectTracker.h` detects with an order-independent signature. A model's render object gets its
 position, scale and rotation pushed only when `Transform::getWorldUpdateID` differs from the last push, which the

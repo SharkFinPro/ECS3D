@@ -11,6 +11,7 @@ add_library(${PROJECT_NAME}
   Billboard.cpp
   Billboard.h
   CapsuleGizmo.h
+  ContentHash.h
   CylinderGizmo.h
   LightGizmoVisibility.h
   GridVisibility.h
@@ -43,8 +44,12 @@ add_library(${PROJECT_NAME}
   TerrainSurfaceSampling.h
   TerrainVolumeSource.cpp
   TerrainVolumeSource.h
+  TextureThumbnail.cpp
+  TextureThumbnail.h
   ThumbnailImage.cpp
   ThumbnailImage.h
+  ThumbnailStore.cpp
+  ThumbnailStore.h
 )
 
 target_include_directories(${PROJECT_NAME} PUBLIC
