@@ -10,7 +10,7 @@ Related design notes: [camera-and-input.md](../../../docs/architecture/camera-an
 
 - The server does not link this library. Logic worth testing goes in a headless header (`Billboard.h`,
   `CapsuleGizmo.h`, `HullGizmoMesh.h`, `SharedAssetLoads.h`, `MissingAssetFallback.h`, `GridVisibility.h`,
-  `LightGizmoVisibility.h`, `OutlineColors.h`, `InputView.h`, `InputFocus.h`, `ProfilerChartLayout.h`,
+  `LightGizmoVisibility.h`, `LightPlacement.h`, `OutlineColors.h`, `InputView.h`, `InputFocus.h`, `ProfilerChartLayout.h`,
   `StatsOverlay.h`, `RenderComponents.h`, `LiveObjectTracker.h`, `TransformPushGate.h`, `TerrainSurfaceSampling.h`, `TerrainPaletteBinding.h`, `TerrainSurfacePlan.h`, `TerrainSurfaceFeed.h`, `TerrainShadowVotes.h`, `TerrainSideVotes.h`, `TerrainVolumeSource.h`, `ParticlePlayback.h`, `ParticleDescription.h`, `OrbitCamera.h`) that the test suite compiles without Vulkan.
 - The engine's loaders throw rather than return null. `GpuAssetCache` loads through `SharedAssetLoads.h`, which logs a
   failed load once and remembers it, so `getModel` and `getTexture` return null instead, and every caller tolerates
