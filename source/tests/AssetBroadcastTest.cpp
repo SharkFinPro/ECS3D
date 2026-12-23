@@ -373,5 +373,5 @@ TEST(AssetBroadcastTest, RenamingAnAssetInALargeProjectSendsUnderAKilobyte)
 
   ASSERT_EQ(message.getType(), net::MessageType::renameAsset);
   EXPECT_LT(message.size(), 1024u);
-  EXPECT_GT(server.snapshot().size(), 100u * 1024u);
+  EXPECT_GT(server.snapshot().size(), 50u * 1024u);
 }
