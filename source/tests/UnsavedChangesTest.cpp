@@ -24,6 +24,11 @@ namespace {
       return minimized;
     }
 
+    void minimize()
+    {
+      minimized = true;
+    }
+
     void restore()
     {
       minimized = false;
@@ -58,7 +63,8 @@ namespace {
     DiscardActivity activity;
     DiscardDecision decision = DiscardDecision::performNow;
 
-    ClosingEditor()
+    explicit ClosingEditor(const bool unsavedEdits = false)
+      : dirty(unsavedEdits)
     {
       window.onCloseRequest = [this] {
         decision = answerCloseRequest(window, dirty, promptShowing, activity.isBusy());
@@ -424,8 +430,7 @@ TEST(UnsavedChanges, ACloseRequestOnACleanProjectCloses)
 
 TEST(UnsavedChanges, ACloseRequestOnADirtyProjectIsHeldForThePrompt)
 {
-  ClosingEditor editor;
-  editor.dirty = true;
+  ClosingEditor editor(true);
 
   editor.window.requestClose();
 
@@ -436,8 +441,7 @@ TEST(UnsavedChanges, ACloseRequestOnADirtyProjectIsHeldForThePrompt)
 
 TEST(UnsavedChanges, ARepeatedCloseRequestKeepsTheWindowOpenUntilThePromptIsConfirmed)
 {
-  ClosingEditor editor;
-  editor.dirty = true;
+  ClosingEditor editor(true);
   editor.window.requestClose();
   ASSERT_TRUE(editor.promptShowing);
 
@@ -456,9 +460,8 @@ TEST(UnsavedChanges, ACloseRequestInsideAFileDialogIsVetoedAndStartsNothing)
 {
   for (const bool dirty : { false, true })
   {
-    ClosingEditor editor;
-    editor.dirty = dirty;
-    editor.window.minimized = true;
+    ClosingEditor editor(dirty);
+    editor.window.minimize();
 
     {
       // A Save As dialog opened from the Save button: two scopes deep.
@@ -487,16 +490,15 @@ TEST(UnsavedChanges, ADiscardRequestInsideAFileDialogIsIgnored)
 
 TEST(UnsavedChanges, ACloseRequestThatNeedsThePromptRestoresAMinimizedWindow)
 {
-  ClosingEditor editor;
-  editor.dirty = true;
-  editor.window.minimized = true;
+  ClosingEditor editor(true);
+  editor.window.minimize();
 
   editor.window.requestClose();
 
   EXPECT_FALSE(editor.window.minimized);
 
   // Minimized again with the prompt still waiting.
-  editor.window.minimized = true;
+  editor.window.minimize();
   editor.window.requestClose();
 
   EXPECT_FALSE(editor.window.minimized);
@@ -506,7 +508,7 @@ TEST(UnsavedChanges, ACloseRequestThatNeedsThePromptRestoresAMinimizedWindow)
 TEST(UnsavedChanges, ACloseRequestOnACleanProjectLeavesAMinimizedWindowAlone)
 {
   ClosingEditor editor;
-  editor.window.minimized = true;
+  editor.window.minimize();
 
   editor.window.requestClose();
 
