@@ -59,6 +59,8 @@ add_library(${PROJECT_NAME}
   edits/EditHistory.h
   edits/HistoryScope.cpp
   edits/HistoryScope.h
+  edits/HistoryWire.cpp
+  edits/HistoryWire.h
   edits/PlaySessionHistory.cpp
   edits/PlaySessionHistory.h
   edits/RecordEdits.cpp

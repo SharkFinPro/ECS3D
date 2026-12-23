@@ -82,6 +82,7 @@ void ServerApp::handleEditComponent(const net::Message& message, const int32_t s
     {
       reportBadMessage(senderId, "Discarded a component edit of " + std::to_string(message.size()) + " bytes: "
         + std::string(replication::describe(result)) + ".", componentEditRefusalSeverity(result));
+      m_editRefusal = std::string(replication::describe(result));
 
       if (componentEditRefusalNeedsResync(result))
       {
@@ -112,6 +113,10 @@ void ServerApp::handleEditComponent(const net::Message& message, const int32_t s
       }
     }
   }
+  else
+  {
+    m_editRefusal = "no scene is loaded";
+  }
 }
 
 void ServerApp::handleSceneEdit(const net::Message& message, const int32_t senderId)
@@ -122,6 +127,7 @@ void ServerApp::handleSceneEdit(const net::Message& message, const int32_t sende
   if (!scene)
   {
     reportBadMessage(senderId, "Discarded a scene edit: no scene is loaded.", BadMessageSeverity::refusal);
+    m_editRefusal = "no scene is loaded";
     return;
   }
 
@@ -130,6 +136,7 @@ void ServerApp::handleSceneEdit(const net::Message& message, const int32_t sende
   {
     reportBadMessage(senderId, "Discarded a scene edit of " + std::to_string(message.size())
       + " bytes: it is not JSON.", BadMessageSeverity::offense);
+    m_editRefusal = "it is not JSON";
     return;
   }
 
@@ -144,6 +151,7 @@ void ServerApp::handleSceneEdit(const net::Message& message, const int32_t sende
   if (applied.result != replication::SceneEditResult::applied)
   {
     reportBadMessage(senderId, describeRefusal(applied.result, json), sceneEditRefusalSeverity(applied.result));
+    m_editRefusal = describe(applied.result);
 
     if (sceneEditRefusalNeedsResync(applied.result))
     {
@@ -255,6 +263,7 @@ void ServerApp::handleAddAsset(const net::Message& message, const int32_t sender
   catch (const std::exception&)
   {
     reportBadMessage(senderId, "Discarded a malformed addAsset.", BadMessageSeverity::offense);
+    m_editRefusal = "the asset could not be read";
     return;
   }
 
@@ -280,6 +289,7 @@ void ServerApp::handleAddAsset(const net::Message& message, const int32_t sender
   else
   {
     reportBadMessage(senderId, "Refused to add an asset (" + type + ").", BadMessageSeverity::refusal);
+    m_editRefusal = "the asset could not be added";
   }
 
   noteProjectEdit();
@@ -331,6 +341,7 @@ void ServerApp::handleRenameAsset(const net::Message& message, const int32_t sen
   catch (const std::exception&)
   {
     reportBadMessage(senderId, "Discarded a malformed renameAsset.", BadMessageSeverity::offense);
+    m_editRefusal = "the rename could not be read";
     return;
   }
 
@@ -344,6 +355,7 @@ void ServerApp::handleRenameAsset(const net::Message& message, const int32_t sen
     // Re-snapshot so an editor that applied the rename locally converges on the server's state.
     reportBadMessage(senderId, "Refused asset rename.", BadMessageSeverity::refusal);
     resyncRefusedEdit(net::SnapshotReason::assetChange);
+    m_editRefusal = "the name is not available";
   }
 
   noteProjectEdit();
@@ -361,6 +373,7 @@ void ServerApp::handleRemoveAsset(const net::Message& message, const int32_t sen
   catch (const std::exception&)
   {
     reportBadMessage(senderId, "Discarded a malformed removeAsset.", BadMessageSeverity::offense);
+    m_editRefusal = "the removal could not be read";
     return;
   }
 
@@ -371,6 +384,7 @@ void ServerApp::handleRemoveAsset(const net::Message& message, const int32_t sen
     reportBadMessage(senderId, "Refused to remove an asset: it is unknown, or it is the active or only scene.",
                      BadMessageSeverity::refusal);
     resyncRefusedEdit(net::SnapshotReason::assetChange);
+    m_editRefusal = "the asset is unknown, or it is the active or only scene";
   }
   else
   {

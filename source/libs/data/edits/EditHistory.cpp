@@ -153,7 +153,8 @@ void EditHistory::pushUndo(std::vector<EditCommand> commands)
   clearRedoStack();
 
   m_pinnedBytes += entryBytes(commands);
-  m_undoStack.push_back({ std::move(commands), newToken() });
+  const auto token = newToken();
+  m_undoStack.push_back({ std::move(commands), token, token });
 
   // The entry just recorded is never trimmed, so one stroke over the budget is still undoable.
   while (m_undoStack.size() > 1 && (m_undoStack.size() > maxDepth || m_pinnedBytes > m_pinnedByteBudget))
@@ -178,11 +179,11 @@ void EditHistory::dropUndoStack()
   m_baseToken = newToken();
 }
 
-void EditHistory::retoken(std::deque<Entry>& stack)
+void EditHistory::retoken(std::deque<Entry>& stack, const std::size_t from)
 {
-  for (auto& entry : stack)
+  for (std::size_t index = from; index < stack.size(); ++index)
   {
-    entry.token = newToken();
+    stack[index].token = newToken();
   }
 }
 
@@ -573,6 +574,7 @@ HistoryOutcome EditHistory::undo(const ObjectManager& objectManager, const Asset
 
   if (outcome.ok())
   {
+    outcome.entryId = m_undoStack.back().id;
     moveUndoToRedo();
     return outcome;
   }
@@ -602,6 +604,7 @@ HistoryOutcome EditHistory::redo(const ObjectManager& objectManager, const Asset
 
   if (outcome.ok())
   {
+    outcome.entryId = m_redoStack.back().id;
     moveRedoToUndo();
     return outcome;
   }
@@ -612,20 +615,35 @@ HistoryOutcome EditHistory::redo(const ObjectManager& objectManager, const Asset
   return outcome;
 }
 
-void EditHistory::reportUndoRejected()
+std::optional<HistoryRejection> EditHistory::reportRejected(const std::uint64_t entryId,
+                                                            const ObjectManager& objectManager,
+                                                            const AssetRegistry* assetRegistry)
 {
-  if (!m_redoStack.empty())
+  const bool wasUndo = std::ranges::find(m_redoStack, entryId, &Entry::id) != m_redoStack.end();
+  auto& stack = wasUndo ? m_redoStack : m_undoStack;
+  const auto found = std::ranges::find(stack, entryId, &Entry::id);
+  if (found == stack.end())
   {
-    eraseEntry(m_redoStack, m_redoStack.size() - 1);
+    return std::nullopt;
   }
-}
 
-void EditHistory::reportRedoRejected()
-{
-  if (!m_undoStack.empty())
+  const auto index = static_cast<std::size_t>(found - stack.begin());
+  HistoryRejection rejection{ wasUndo, describeGroup(found->commands, objectManager, assetRegistry) };
+  auto seeds = entryTargets(found->commands);
+  eraseEntry(stack, index);
+  // The entries past the removed one were reached with its effect, or without it; neither state exists now.
+  retoken(stack, index);
+
+  auto& other = wasUndo ? m_undoStack : m_redoStack;
+  rejection.droppedDependents = dropDependents(other, std::move(seeds), std::nullopt);
+  retoken(other);
+
+  if (wasUndo)
   {
-    eraseEntry(m_undoStack, m_undoStack.size() - 1);
+    m_baseToken = newToken();
   }
+
+  return rejection;
 }
 
 void EditHistory::clear()

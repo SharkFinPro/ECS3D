@@ -265,6 +265,12 @@ private:
 
   void handleEditorMessage(const net::Message& message, int32_t senderId);
 
+  // Handles the edit a historyStep wraps, and answers historyRefused to the sender when it is refused.
+  void handleHistoryStep(const net::Message& message, int32_t senderId);
+
+  // The reason the edit being handled was refused; only handleHistoryStep reads it.
+  std::optional<std::string> m_editRefusal;
+
   void handleJoin(const net::Message& message, int32_t senderId);
 
   // A view whose checksum mismatched asks for the project again; only that connection is sent it.

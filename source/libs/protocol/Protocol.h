@@ -93,19 +93,24 @@ enum class MessageType : uint8_t {
                  // load (Save As). A mutation message: it makes the server compile a folder.
   projectChecksum, // server -> views: (scope uint8, hash uint64), a checksum of the project the server holds
                  // (replication::buildProjectChecksum), sent after edits go quiet so a view can notice it drifted.
-  snapshotRequest // view -> server: empty; asks for a snapshot after the view's checksum mismatched. Changes no
+  snapshotRequest, // view -> server: empty; asks for a snapshot after the view's checksum mismatched. Changes no
                  // project data, so it is not a mutation message.
-  // editComponent/sceneEdit/sceneControl/loadProject/addAsset/renameAsset/removeAsset/terrainChunks/terrainEdit/projectRoot are the editor's mutation path; the server
-  // only honors them from a connection it authorized as Role::editor at the transport handshake (which
-  // carries version + role + token out of band, ahead of any message here), and only on an edit-mode server. An
-  // editor connecting to a non-edit server is admitted read-only (it views but cannot mutate).
+  historyStep,   // editor -> server: one message of an undo or redo step, wrapped with its history entry id
+                 // (edits::packHistoryStep). A mutation message.
+  historyRefused // server -> editor: (entry id, reason) - the edit a historyStep wrapped was refused
+                 // (edits::packHistoryRefusal). Sent to the sending connection alone.
+  // editComponent/sceneEdit/sceneControl/loadProject/addAsset/renameAsset/removeAsset/terrainChunks/terrainEdit/
+  // projectRoot/historyStep are the editor's mutation path; the server only honors them from a connection it
+  // authorized as Role::editor at the transport handshake (which carries version + role + token out of band, ahead of
+  // any message here), and only on an edit-mode server. An editor connecting to a non-edit server is admitted
+  // read-only (it views but cannot mutate).
 };
 
 // One past the last enumerator. The assert only pins this to the enumerator it names, so it cannot notice a newly
 // appended type: appending a MessageType means updating messageTypeCount, the assert's last enumerator and
 // messageTypeName together. A type left out is counted in bucket 0 and named "unknown".
-inline constexpr std::size_t messageTypeCount = 28;
-static_assert(messageTypeCount == static_cast<std::size_t>(MessageType::snapshotRequest) + 1,
+inline constexpr std::size_t messageTypeCount = 30;
+static_assert(messageTypeCount == static_cast<std::size_t>(MessageType::historyRefused) + 1,
               "messageTypeCount must be one past the last MessageType");
 static_assert(messageTypeCount <= firstReservedTypeByte, "a MessageType must not use a reserved type byte");
 
@@ -141,6 +146,8 @@ static_assert(messageTypeCount <= firstReservedTypeByte, "a MessageType must not
     case MessageType::projectRoot: return "projectRoot";
     case MessageType::projectChecksum: return "projectChecksum";
     case MessageType::snapshotRequest: return "snapshotRequest";
+    case MessageType::historyStep: return "historyStep";
+    case MessageType::historyRefused: return "historyRefused";
   }
 
   return "unknown";
@@ -162,6 +169,7 @@ static_assert(messageTypeCount <= firstReservedTypeByte, "a MessageType must not
     case MessageType::terrainChunks:
     case MessageType::terrainEdit:
     case MessageType::projectRoot:
+    case MessageType::historyStep:
       return true;
     default:
       return false;

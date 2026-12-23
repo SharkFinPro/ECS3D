@@ -1,0 +1,40 @@
+#ifndef HISTORYWIRE_H
+#define HISTORYWIRE_H
+
+#include <Protocol.h>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+
+// The wire forms of an undo or redo step: the editor wraps each message a step sends in a historyStep naming its
+// history entry, and the server answers a refused one with a historyRefused naming the same entry.
+namespace edits {
+
+inline constexpr std::size_t maxHistoryRefusalReason = 256;
+
+struct HistoryStep {
+  std::uint64_t entryId = 0;
+  net::Message inner;
+};
+
+struct HistoryRefusal {
+  std::uint64_t entryId = 0;
+  std::string reason;
+};
+
+// historyStep: entry id (uint64), the inner message's type (uint8), then its payload.
+[[nodiscard]] net::Message packHistoryStep(std::uint64_t entryId, const net::Message& inner);
+
+// nullopt for another type, a truncated header, or an inner type an undo or redo never sends.
+[[nodiscard]] std::optional<HistoryStep> unpackHistoryStep(const net::Message& message);
+
+// historyRefused: entry id (uint64), then the reason, cut to maxHistoryRefusalReason bytes.
+[[nodiscard]] net::Message packHistoryRefusal(std::uint64_t entryId, std::string_view reason);
+
+[[nodiscard]] std::optional<HistoryRefusal> unpackHistoryRefusal(const net::Message& message);
+
+}
+
+#endif //HISTORYWIRE_H

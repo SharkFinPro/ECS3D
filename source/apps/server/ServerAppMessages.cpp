@@ -2,6 +2,7 @@
 #include "ServerPolicy.h"
 #include <scenes/SceneManager.h>
 #include <scenes/SceneAsset.h>
+#include <edits/HistoryWire.h>
 #include <terrain/TerrainReplication.h>
 #include <terrain/TerrainStore.h>
 #include <objects/ObjectManager.h>
@@ -109,11 +110,47 @@ void ServerApp::handleEditorMessage(const net::Message& message, const int32_t s
       handleTerrainEdit(message, senderId);
       break;
 
+    case net::MessageType::historyStep:
+      handleHistoryStep(message, senderId);
+      break;
+
     default:
       reportBadMessage(senderId, "Ignored a message of unknown type "
         + std::to_string(static_cast<int>(message.getType())) + ".", BadMessageSeverity::offense);
       break;
   }
+}
+
+void ServerApp::handleHistoryStep(const net::Message& message, const int32_t senderId)
+{
+  const auto step = edits::unpackHistoryStep(message);
+  if (!step)
+  {
+    reportBadMessage(senderId, "Discarded a malformed undo step.", BadMessageSeverity::offense);
+    return;
+  }
+
+  const auto answer = [this, &step, senderId] {
+    if (m_editRefusal)
+    {
+      m_netServer->sendTo(senderId, edits::packHistoryRefusal(step->entryId, *m_editRefusal));
+    }
+  };
+
+  m_editRefusal.reset();
+
+  try
+  {
+    handleEditorMessage(step->inner, senderId);
+  }
+  catch (...)
+  {
+    m_editRefusal = "the server could not apply it";
+    answer();
+    throw;
+  }
+
+  answer();
 }
 
 bool ServerApp::isMessageAuthorized(const net::Message& message, const int32_t senderId) const

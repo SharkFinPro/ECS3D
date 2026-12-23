@@ -31,6 +31,11 @@ public:
   // Call with each sceneStatus the server reports. Returns whether the histories were swapped.
   bool observeStatus(SceneStatus status);
 
+  // EditHistory::reportRejected on the current history, else on the stashed one the step was sent from.
+  [[nodiscard]] std::optional<HistoryRejection> reportRejected(std::uint64_t entryId,
+                                                               const ObjectManager& objectManager,
+                                                               const AssetRegistry* assetRegistry = nullptr);
+
   // Drops both histories and any pending expectations; the last reported status is kept.
   void clear();
 
