@@ -1,4 +1,5 @@
 #include "CylinderCollider.h"
+#include "../ComponentFieldReader.h"
 #include "../FiniteCheck.h"
 #include "../RotationConvention.h"
 #include "../Transform.h"
@@ -126,10 +127,10 @@ void CylinderCollider::loadFromJSON(const nlohmann::json& componentData)
   const auto& position = componentData.at("position");
   const auto& rotation = componentData.at("rotation");
 
-  m_position.set(glm::vec3(position.at(0), position.at(1), position.at(2)));
-  m_rotation.set(glm::vec3(rotation.at(0), rotation.at(1), rotation.at(2)));
-  m_radius.set(componentData.at("radius"));
-  m_height.set(componentData.at("height"));
+  m_position.set(componentField::readVec3(*this, position, "position", m_position.get()));
+  m_rotation.set(componentField::readVec3(*this, rotation, "rotation", m_rotation.get()));
+  m_radius.set(componentField::readFloat(*this, componentData.at("radius"), "radius", m_radius.get()));
+  m_height.set(componentField::readFloat(*this, componentData.at("height"), "height", m_height.get()));
 
   // value() (not at()): a hand-authored blob may leave the flags out, and at() would throw the project away.
   m_renderCollider = componentData.value("renderCollider", false);
@@ -187,14 +188,28 @@ void CylinderCollider::pack(net::Message& message) const
 
 void CylinderCollider::unpack(net::MessageReader& messageReader)
 {
-  m_renderCollider = messageReader.read<bool>();
-  m_position.set(messageReader.read<glm::vec3>());
-  m_rotation.set(messageReader.read<glm::vec3>());
-  m_radius.set(messageReader.read<float>());
-  m_height.set(messageReader.read<float>());
-  m_isTrigger = messageReader.read<bool>();
-  setLayer(messageReader.read<uint32_t>());
-  m_mask = messageReader.read<uint32_t>();
+  const auto renderCollider = messageReader.read<bool>();
+  const auto position = messageReader.read<glm::vec3>();
+  const auto rotation = messageReader.read<glm::vec3>();
+  const auto radius = messageReader.read<float>();
+  const auto height = messageReader.read<float>();
+  const auto isTrigger = messageReader.read<bool>();
+  const auto layer = messageReader.read<uint32_t>();
+  const auto mask = messageReader.read<uint32_t>();
+
+  componentField::requireFinite(position, "CylinderCollider: non-finite position");
+  componentField::requireFinite(rotation, "CylinderCollider: non-finite rotation");
+  componentField::requireFinite(radius, "CylinderCollider: non-finite radius");
+  componentField::requireFinite(height, "CylinderCollider: non-finite height");
+
+  m_renderCollider = renderCollider;
+  m_position.set(position);
+  m_rotation.set(rotation);
+  m_radius.set(radius);
+  m_height.set(height);
+  m_isTrigger = isTrigger;
+  setLayer(layer);
+  m_mask = mask;
 
   invalidateShape();
 }

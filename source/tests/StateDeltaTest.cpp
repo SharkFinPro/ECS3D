@@ -50,8 +50,8 @@ namespace {
     target.objectManager->unpack(reader);
   }
 
-  // Delivers a transform the way a peer would: straight off the wire. Transform::unpack drops a non-finite
-  // vector and keeps the previous one, like every setter.
+  // Delivers a non-finite transform the way a peer would: straight off the wire, where Transform::unpack
+  // refuses it.
   // Argument order follows Transform::unpack: position, rotation, scale.
   void unpackTransform(const std::shared_ptr<Object>& object, const glm::vec3& position,
                        const glm::vec3& rotation, const glm::vec3& scale)
@@ -62,7 +62,7 @@ namespace {
     message.write(scale);
 
     net::MessageReader reader(message);
-    transformOf(object)->unpack(reader);
+    EXPECT_THROW(transformOf(object)->unpack(reader), RefusedPayload);
   }
 
   net::Message deltaOf(const Scene& scene)

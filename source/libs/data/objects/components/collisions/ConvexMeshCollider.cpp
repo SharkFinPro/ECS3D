@@ -1,4 +1,5 @@
 #include "ConvexMeshCollider.h"
+#include "../ComponentFieldReader.h"
 #include "../FiniteCheck.h"
 #include "../RotationConvention.h"
 #include "../Transform.h"
@@ -14,12 +15,12 @@
 #include <Protocol.h>
 
 namespace {
-  [[nodiscard]] glm::vec3 readVec3(const nlohmann::json& value)
+  // A non-number reads as NaN, which isValidConvexHull then refuses.
+  [[nodiscard]] float readCoordinate(const nlohmann::json& value)
   {
-    return { value.at(0).get<float>(), value.at(1).get<float>(), value.at(2).get<float>() };
+    return value.is_number() ? value.get<float>() : std::numeric_limits<float>::quiet_NaN();
   }
 
-  // A non-number reads as NaN, which isValidConvexHull then refuses.
   [[nodiscard]] std::vector<glm::vec3> readVertices(const nlohmann::json& flat)
   {
     if (!flat.is_array() || flat.size() % 3 != 0 || flat.size() > maxConvexHullVertices * 3)
@@ -32,8 +33,7 @@ namespace {
 
     for (size_t i = 0; i < flat.size(); i += 3)
     {
-      vertices.emplace_back(finiteCheck::readFloatOrNaN(flat[i]), finiteCheck::readFloatOrNaN(flat[i + 1]),
-                            finiteCheck::readFloatOrNaN(flat[i + 2]));
+      vertices.emplace_back(readCoordinate(flat[i]), readCoordinate(flat[i + 1]), readCoordinate(flat[i + 2]));
     }
 
     return vertices;
@@ -290,9 +290,10 @@ nlohmann::json ConvexMeshCollider::serialize()
 void ConvexMeshCollider::loadFromJSON(const nlohmann::json& componentData)
 {
   Data data;
-  data.position = readVec3(componentData.at("position"));
-  data.rotation = readVec3(componentData.at("rotation"));
-  data.scale = readVec3(componentData.at("scale"));
+  using componentField::readVec3;
+  data.position = readVec3(*this, componentData.at("position"), "position", m_position.get());
+  data.rotation = readVec3(*this, componentData.at("rotation"), "rotation", m_rotation.get());
+  data.scale = readVec3(*this, componentData.at("scale"), "scale", m_scale.get());
   data.hull = { readVertices(componentData.at("vertices")), readIndices(componentData.at("indices")) };
   requireValidData(data);
 

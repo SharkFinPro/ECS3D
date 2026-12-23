@@ -33,9 +33,9 @@ the joiner via `NetServer::sendTo`. A connection is answered on its first join o
 and logged once per connection (`planJoin` in `ServerPolicy.h`). An `editComponent` a replicated view could
 not apply is reported through `replication::logMissedComponentEdit` — debug for an absent object/component
 (routine, since the server rebroadcasts to views that may be a round trip behind), error for a malformed or
-partially applied payload (a real divergence). Some components refuse a payload before assigning anything, as the convex
-mesh collider does for an over-limit count, an invalid hull or a non-finite offset. That refusal throws a
-`RefusedPayload` from `Component.h`. The edit then reports `malformedPayload` instead of `partiallyApplied`.
+partially applied payload (a real divergence). Some payloads are refused before anything is assigned: any
+component's non-finite float, or the convex mesh collider's over-limit count or invalid hull. That refusal
+throws a `RefusedPayload` from `Component.h`. The edit then reports `malformedPayload` instead of `partiallyApplied`.
 (`sceneEdit` carries the prefab-instantiation op too — see [prefabs.md](prefabs.md).)
 
 ## Structural sceneEdit ops

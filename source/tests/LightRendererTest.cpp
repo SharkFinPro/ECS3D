@@ -486,7 +486,7 @@ TEST(LightRenderer, ANullRangeOrShadowDistanceInJsonIsDroppedWithoutThrowing)
   EXPECT_FLOAT_EQ(light->getShadowDistance(), 200.0f);
 }
 
-TEST(LightRenderer, ANonFiniteRangeOrShadowDistanceOffTheWireKeepsThePriorValues)
+TEST(LightRenderer, ANonFiniteRangeOrShadowDistanceOffTheWireIsRefused)
 {
   const auto light = makeLight();
   ASSERT_NE(light, nullptr);
@@ -512,7 +512,7 @@ TEST(LightRenderer, ANonFiniteRangeOrShadowDistanceOffTheWireKeepsThePriorValues
   const auto bad = packWith(nan, nan);
   net::MessageReader badReader(bad);
   static_cast<void>(badReader.read<ComponentType>());
-  light->unpack(badReader);
+  EXPECT_THROW(light->unpack(badReader), RefusedPayload);
 
   EXPECT_FLOAT_EQ(light->getRange(), 12.0f);
   EXPECT_FLOAT_EQ(light->getShadowDistance(), 300.0f);

@@ -128,6 +128,8 @@ add_library(${PROJECT_NAME}
   objects/WorldPlacement.h
   objects/components/Component.cpp
   objects/components/Component.h
+  objects/components/ComponentFieldReader.cpp
+  objects/components/ComponentFieldReader.h
   objects/components/FiniteCheck.h
   objects/components/RotationConvention.h
   objects/components/Transform.cpp

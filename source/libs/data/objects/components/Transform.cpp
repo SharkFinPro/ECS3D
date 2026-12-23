@@ -1,4 +1,5 @@
 #include "Transform.h"
+#include "ComponentFieldReader.h"
 #include "FiniteCheck.h"
 #include "RotationConvention.h"
 #include "../Object.h"
@@ -34,15 +35,6 @@ namespace {
     }
 
     return nullptr;
-  }
-
-  // Drops a non-finite value, keeping the previous one.
-  void setFiniteLocal(ComponentVariable<glm::vec3>& variable, const glm::vec3& value)
-  {
-    if (finiteCheck::isFinite(value))
-    {
-      variable.set(value);
-    }
   }
 }
 
@@ -258,9 +250,10 @@ void Transform::loadFromJSON(const nlohmann::json& componentData)
   const auto& rotation = componentData.at("rotation");
   const auto& scale = componentData.at("scale");
 
-  setFiniteLocal(m_position, finiteCheck::readVec3OrNaN(position));
-  setFiniteLocal(m_rotation, finiteCheck::readVec3OrNaN(rotation));
-  setFiniteLocal(m_scale, finiteCheck::readVec3OrNaN(scale));
+  constexpr auto skipped = componentField::NonNumber::skipped;
+  m_position.set(componentField::readVec3(*this, position, "position", m_position.get(), skipped));
+  m_rotation.set(componentField::readVec3(*this, rotation, "rotation", m_rotation.get(), skipped));
+  m_scale.set(componentField::readVec3(*this, scale, "scale", m_scale.get(), skipped));
 
   // Bypasses the setters, so bump directly - a collider cache keyed on the world stamp has to know this
   // geometry changed.
@@ -278,9 +271,17 @@ void Transform::pack(net::Message& message) const
 
 void Transform::unpack(net::MessageReader& messageReader)
 {
-  setFiniteLocal(m_position, messageReader.read<glm::vec3>());
-  setFiniteLocal(m_rotation, messageReader.read<glm::vec3>());
-  setFiniteLocal(m_scale, messageReader.read<glm::vec3>());
+  const auto position = messageReader.read<glm::vec3>();
+  const auto rotation = messageReader.read<glm::vec3>();
+  const auto scale = messageReader.read<glm::vec3>();
+
+  componentField::requireFinite(position, "Transform: non-finite position");
+  componentField::requireFinite(rotation, "Transform: non-finite rotation");
+  componentField::requireFinite(scale, "Transform: non-finite scale");
+
+  m_position.set(position);
+  m_rotation.set(rotation);
+  m_scale.set(scale);
 
   // Bypasses the setters, so bump directly - see loadFromJSON.
   touch();

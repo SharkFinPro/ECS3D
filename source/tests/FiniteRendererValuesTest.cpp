@@ -96,7 +96,7 @@ namespace {
   }
 }
 
-TEST(FiniteRendererValues, LightUnpackKeepsPriorValuesForNonFiniteInput)
+TEST(FiniteRendererValues, LightUnpackRefusesNonFiniteInputAndChangesNothing)
 {
   for (const float bad : { notANumber, infinity })
   {
@@ -108,16 +108,10 @@ TEST(FiniteRendererValues, LightUnpackKeepsPriorValuesForNonFiniteInput)
 
     const auto message = packedLight({ bad, 0.0f, 0.0f }, bad, { 0.0f, bad, 0.0f });
     auto reader = readerPastTag(message);
-    light->unpack(reader);
+    const auto before = light->serialize();
+    EXPECT_THROW(light->unpack(reader), RefusedPayload);
 
-    EXPECT_EQ(light->getColor(), glm::vec3(0.1f, 0.2f, 0.3f));
-    EXPECT_FLOAT_EQ(light->getAmbient(), 0.7f);
-    EXPECT_EQ(light->getDirection(), glm::vec3(1.0f, 0.0f, 0.0f));
-
-    EXPECT_FLOAT_EQ(light->getDiffuse(), 0.5f);
-    EXPECT_FLOAT_EQ(light->getSpecular(), 0.25f);
-    EXPECT_FLOAT_EQ(light->getConeAngle(), 30.0f);
-    EXPECT_EQ(light->getLightType(), LightType::spot);
+    EXPECT_EQ(light->serialize(), before);
   }
 }
 
@@ -170,7 +164,7 @@ TEST(FiniteRendererValues, LightLoadFromJSONAppliesFiniteInput)
   EXPECT_FLOAT_EQ(light->getDiffuse(), 0.5f);
 }
 
-TEST(FiniteRendererValues, ModelUnpackKeepsPriorReflectivityForNonFiniteInput)
+TEST(FiniteRendererValues, ModelUnpackRefusesNonFiniteReflectivityAndChangesNothing)
 {
   for (const float bad : { notANumber, infinity })
   {
@@ -181,10 +175,10 @@ TEST(FiniteRendererValues, ModelUnpackKeepsPriorReflectivityForNonFiniteInput)
 
     const auto message = packedModel(bad);
     auto reader = readerPastTag(message);
-    model->unpack(reader);
+    EXPECT_THROW(model->unpack(reader), RefusedPayload);
 
     EXPECT_FLOAT_EQ(model->getReflectivity(), 0.3f);
-    EXPECT_FALSE(model->getShouldRender());
+    EXPECT_TRUE(model->getShouldRender());
   }
 }
 
@@ -243,7 +237,7 @@ TEST(FiniteRendererValues, ModelLoadFromJSONAppliesFiniteReflectivityAndDefaults
   EXPECT_FLOAT_EQ(model->getReflectivity(), 0.0f);
 }
 
-TEST(FiniteRendererValues, TransformUnpackKeepsPriorValuesForNonFiniteInput)
+TEST(FiniteRendererValues, TransformUnpackRefusesNonFiniteInputAndChangesNothing)
 {
   for (const float bad : { notANumber, infinity })
   {
@@ -255,10 +249,10 @@ TEST(FiniteRendererValues, TransformUnpackKeepsPriorValuesForNonFiniteInput)
 
     const auto message = packedTransform({ bad, 0.0f, 0.0f }, { 4.0f, 5.0f, 6.0f }, { 1.0f, bad, 1.0f });
     auto reader = readerPastTag(message);
-    transform->unpack(reader);
+    EXPECT_THROW(transform->unpack(reader), RefusedPayload);
 
     EXPECT_EQ(transform->getLocalPosition(), glm::vec3(1.0f, 2.0f, 3.0f));
-    EXPECT_EQ(transform->getLocalRotation(), glm::vec3(4.0f, 5.0f, 6.0f));
+    EXPECT_EQ(transform->getLocalRotation(), glm::vec3(0.0f, 0.0f, 0.0f));
     EXPECT_EQ(transform->getLocalScale(), glm::vec3(1.0f, 1.0f, 1.0f));
   }
 }
