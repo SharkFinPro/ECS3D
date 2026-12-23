@@ -38,7 +38,7 @@ public:
   // the delete-confirmation modal. Computed by the EditorApp, which owns the scenes and the registry.
   using ReferenceCountCallback = std::function<int(const uuids::uuid& assetUUID)>;
   // A prefab body edit: the EditorApp re-registers the prefab under its existing name (which updates the
-  // body in place, keeping the uuid - the "Save as Prefab" over an existing name path) and re-snapshots.
+  // body in place, keeping the uuid - the "Save as Prefab" over an existing name path).
   using UpdatePrefabBodyCallback = std::function<void(const uuids::uuid& assetUUID, const std::string& name,
                                                       const std::string& body)>;
 
@@ -153,7 +153,7 @@ private:
   void displayHeader(const AssetRecord& record);
 
   // A scene's name field. Unlike the live display-name field it commits once, when editing ends, because each
-  // scene rename re-snapshots the project and a half-typed name could collide with another asset's. The
+  // scene rename reaches every view and a half-typed name could collide with another asset's. The
   // decisions are in AssetNaming.h.
   void displaySceneNameField(const AssetRecord& record);
 

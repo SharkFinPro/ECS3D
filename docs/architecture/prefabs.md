@@ -29,9 +29,9 @@ preserved so the body is stable across edits — and draws it with a reused `Obj
 locally (value edits in place; structural edits deferred past `display()` then `applySceneEdit`'d, so the
 component map isn't mutated mid-iteration), and each change re-serializes the body and re-registers it under
 the prefab's existing name via the `addAsset` op (updating the body in place, keeping the uuid — the same
-"Save as Prefab" path), which re-snapshots. `TransientObject::markSynced` records the just-sent body so the
-local-apply/snapshot echo doesn't rebuild the object mid-edit. Because that body update makes the server
-re-snapshot the **whole project** (unlike a live object's cheap `editComponent` rebroadcast), the send is
+"Save as Prefab" path), which the server sends back. `TransientObject::markSynced` records the just-sent body so
+the echo doesn't rebuild the object mid-edit. Because each update carries the **whole body** (unlike a live
+object's small `editComponent`), the send is
 **coalesced**: edits mutate the detached object live for instant local feedback but only flush to the network
 once no ImGui widget is active (drag released) or the selection changes, so a whole slider drag is one
-snapshot rather than one per frame.
+update rather than one per frame.

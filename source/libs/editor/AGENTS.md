@@ -14,7 +14,7 @@ Related design notes: [undo-redo.md](../../../docs/architecture/undo-redo.md),
 - `EditorApp` records every mutation's undo command from the pre-edit replicated view before it sends
   (`edits/RecordEdits.h` in `ECS3DData`). A new mutation path does the same.
 - A continuous edit, such as a slider drag, sends as it moves but records one before/after pair once no widget is
-  active. A prefab body edit flushes to the network only then, since each flush re-snapshots the whole project.
+  active. A prefab body edit flushes to the network only then, since each flush carries the whole body.
 - Keep decisions in headless headers (`ObjectTreeOrder.h`, `PlayControls.h`, `UnsavedChanges.h`, `UndoRequestGate.h`,
   `Gizmo.h`, `AssetFilter.h`, `ObjectNameField.h`, `HingeJointChoices.h`, `AddComponentOffer.h`, `SettingsPanelLayout.h`, `DashedBoxLayout.h`,
   `ConsolePanelLayout.h`, `ConsoleView.h`, `FramePacingNotes.h`, `GizmoEditSending.h`, `SceneStatusLayout.h`, `EditorTitleBarLayout.h`,

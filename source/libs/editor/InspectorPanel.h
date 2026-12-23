@@ -72,7 +72,7 @@ public:
   void setAssetReferenceCountCallback(std::function<int(const uuids::uuid& assetUUID)> callback);
 
   // Forwarded to the asset inspector's editable prefab body: a prefab body edit (re-register under the
-  // existing name to update the body in place, keeping the uuid; the server re-snapshots).
+  // existing name to update the body in place, keeping the uuid).
   void setUpdatePrefabBodyCallback(std::function<void(const uuids::uuid& assetUUID, const std::string& name,
                                                       const std::string& body)> callback);
 
