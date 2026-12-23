@@ -1,6 +1,7 @@
 #ifndef REPLICATION_H
 #define REPLICATION_H
 
+#include "KeyEvent.h"
 #include <nlohmann/json_fwd.hpp>
 #include <cstddef>
 #include <cstdint>
@@ -324,6 +325,9 @@ bool applyRemoveAsset(AssetRegistry& assetRegistry, SceneManager& sceneManager, 
 // A uuid string is 36 bytes; a longer camera string is not one.
 inline constexpr std::size_t maxViewCameraBytes = 64;
 
+// Key presses and releases one message carries; the held key list settles whatever is left out.
+inline constexpr std::size_t maxKeyEvents = 64;
+
 struct InputView {
   std::string camera;
   float cursorX = 0.0f;
@@ -337,6 +341,8 @@ struct InputView {
 struct InputStatePayload {
   bool focused = false;
   std::vector<int> keysPressed;
+  // Presses and releases since the last message, oldest first, so a tap between two messages is not lost.
+  std::vector<KeyEvent> keyEvents;
 
   bool hasMouse = false;
   float mouseX = 0.0f;
@@ -349,12 +355,10 @@ struct InputStatePayload {
   std::optional<InputView> view;
 };
 
-[[nodiscard]] net::Message buildInputState(bool focused, const std::vector<int>& keysPressed,
-                                           float mouseX, float mouseY, float mouseDeltaX, float mouseDeltaY,
-                                           float scrollY, uint8_t buttons,
-                                           const std::optional<InputView>& view = std::nullopt);
+// Always writes the mouse block (hasMouse is only the parser's) and at most maxKeyEvents events.
+[[nodiscard]] net::Message buildInputState(const InputStatePayload& input);
 
-// nullopt only for a key count that claims more keys than the payload has bytes left to hold - every
+// nullopt only for a key or key event count that claims more than the payload has bytes left to hold - every
 // other malformed shape (a truncated bool/count, or a reader run off the end) throws std::runtime_error
 // the same way every other wire read here does. The mouse block is optional on the wire (an older client
 // may predate it): fewer bytes than the block needs leaves hasMouse false rather than throwing, so those

@@ -19,6 +19,7 @@ add_library(${PROJECT_NAME}
   PlayerSlots.h
   Replication.cpp
   Replication.h
+  KeyEvent.h
   WireTypes.h
   WorldUnits.h
   assets/AssetRecordValidation.cpp

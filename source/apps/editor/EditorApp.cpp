@@ -41,6 +41,7 @@
 #include <EditorCameraSettings.h>
 #include <EditorGizmoSettings.h>
 #include <EditorLayoutSettings.h>
+#include <KeyEventRecorder.h>
 #include <KeybindDispatcher.h>
 #include <GizmoVisibility.h>
 #include <ViewportGizmo.h>
@@ -120,6 +121,7 @@ EditorApp::EditorApp(LaunchOptions options)
   SettingsPanel::applyStoredTheme(*m_settings);
 
   createRenderer();
+  m_keyEventRecorder = std::make_unique<input::KeyEventRecorder>(m_renderer);
 
   setupKeybinds();
 

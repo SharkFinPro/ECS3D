@@ -2060,38 +2060,80 @@ nlohmann::json unpackRemoveAsset(const net::Message& message)
   return op;
 }
 
-net::Message buildInputState(const bool focused, const std::vector<int>& keysPressed,
-                             const float mouseX, const float mouseY, const float mouseDeltaX,
-                             const float mouseDeltaY, const float scrollY, const uint8_t buttons,
-                             const std::optional<InputView>& view)
+namespace {
+  constexpr std::size_t keyEventBytes = sizeof(int32_t) + sizeof(uint8_t);
+
+  void writeKeyEvents(net::Message& message, const std::vector<KeyEvent>& events, const std::size_t count)
+  {
+    message.write(static_cast<uint32_t>(count));
+    for (std::size_t i = 0; i < count; ++i)
+    {
+      message.write(static_cast<int32_t>(events[i].key));
+      message.write(static_cast<uint8_t>(events[i].down));
+    }
+  }
+
+  // False for a count the payload has no bytes for. Events past maxKeyEvents are read and dropped, so what
+  // follows them stays aligned.
+  bool readKeyEvents(net::MessageReader& reader, std::vector<KeyEvent>& events)
+  {
+    if (reader.remaining() < sizeof(uint32_t))
+    {
+      return true;
+    }
+
+    const auto count = reader.read<uint32_t>();
+    if (count > reader.remaining() / keyEventBytes)
+    {
+      return false;
+    }
+
+    for (uint32_t i = 0; i < count; ++i)
+    {
+      const auto key = reader.read<int32_t>();
+      const bool down = reader.read<uint8_t>() != 0;
+      if (events.size() < maxKeyEvents)
+      {
+        events.push_back({ key, down });
+      }
+    }
+
+    return true;
+  }
+}
+
+net::Message buildInputState(const InputStatePayload& input)
 {
-  constexpr std::size_t fixedBytes = sizeof(uint8_t) + sizeof(uint32_t) + 5 * sizeof(float) + sizeof(uint8_t);
+  constexpr std::size_t fixedBytes = sizeof(uint8_t) + 2 * sizeof(uint32_t) + 5 * sizeof(float) + sizeof(uint8_t);
   constexpr std::size_t viewFixedBytes = sizeof(uint32_t) + 4 * sizeof(float);
-  const std::size_t viewBytes = view ? viewFixedBytes + view->camera.size() : 0;
+  const std::size_t viewBytes = input.view ? viewFixedBytes + input.view->camera.size() : 0;
+  const std::size_t eventCount = std::min(input.keyEvents.size(), maxKeyEvents);
 
   net::Message message(net::MessageType::inputState);
-  message.reserve(fixedBytes + keysPressed.size() * sizeof(int32_t) + viewBytes);
-  message.write(focused);
-  message.write(static_cast<uint32_t>(keysPressed.size()));
-  for (const auto& key : keysPressed)
+  message.reserve(fixedBytes + input.keysPressed.size() * sizeof(int32_t) + eventCount * keyEventBytes + viewBytes);
+  message.write(input.focused);
+  message.write(static_cast<uint32_t>(input.keysPressed.size()));
+  for (const auto& key : input.keysPressed)
   {
     message.write(static_cast<int32_t>(key));
   }
 
-  message.write(mouseX);
-  message.write(mouseY);
-  message.write(mouseDeltaX);
-  message.write(mouseDeltaY);
-  message.write(scrollY);
-  message.write(buttons);
+  writeKeyEvents(message, input.keyEvents, eventCount);
 
-  if (view)
+  message.write(input.mouseX);
+  message.write(input.mouseY);
+  message.write(input.mouseDeltaX);
+  message.write(input.mouseDeltaY);
+  message.write(input.scrollY);
+  message.write(input.buttons);
+
+  if (input.view)
   {
-    message.writeString(view->camera);
-    message.write(view->cursorX);
-    message.write(view->cursorY);
-    message.write(view->width);
-    message.write(view->height);
+    message.writeString(input.view->camera);
+    message.write(input.view->cursorX);
+    message.write(input.view->cursorY);
+    message.write(input.view->width);
+    message.write(input.view->height);
   }
 
   return message;
@@ -2123,7 +2165,12 @@ std::optional<InputStatePayload> parseInputState(const net::Message& message)
     key = reader.read<int32_t>();
   }
 
-  // Mouse block, appended after the keys (see Protocol.h). Guard on remaining() so an older client that
+  if (!readKeyEvents(reader, payload.keyEvents))
+  {
+    return std::nullopt;
+  }
+
+  // Mouse block, appended after the key events (see Protocol.h). Guard on remaining() so an older client that
   // predates mouse input degrades to "no mouse" instead of throwing an underflow.
   constexpr size_t mouseBytes = 5 * sizeof(float) + sizeof(uint8_t);
   if (reader.remaining() >= mouseBytes)

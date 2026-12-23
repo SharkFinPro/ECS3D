@@ -1,12 +1,18 @@
 #ifndef INPUTSTATE_H
 #define INPUTSTATE_H
 
+#include <KeyEvent.h>
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
+
+namespace replication {
+  struct InputStatePayload;
+}
 
 // The networked input the headless server feeds to the scripts. A client/editor (which owns the GLFW
 // window) captures the pressed keys each frame and sends them as an inputState message; ServerApp
@@ -17,6 +23,9 @@
 // the mouse, a slot keeps the latest view (scene camera uuid plus cursor and view size) a cursor ray needs. A script
 // reads its own player's input by resolving its object's PlayerController.playerSlot to a slot here
 // (ScriptBase.input); the player-agnostic global InputUtils reads the aggregate across all slots.
+//
+// Presses and releases are counted as they arrive, not found by comparing two ticks, so a tap between ticks is
+// seen. Each tick reports at most one press and one release per key or button; the rest wait for later ticks.
 //
 // Set + read happen on the server's main loop thread (the inputState message is drained and the scripts
 // run on the same thread), so no locking is needed.
@@ -32,10 +41,18 @@ public:
     float height = 0.0f;
   };
 
-  // Per-slot writes: the server drops each player's inputState into its own slot.
-  static void setKeysPressed(int32_t playerSlot, const std::vector<int>& keys);
+  static constexpr uint8_t maxPendingEdges = 8;
 
+  // Per-slot writes: the server drops each player's inputState into its own slot.
+  // Applies the events in order, then makes the held keys match `keys`, so a missed event still ends right.
+  static void setKeysPressed(int32_t playerSlot, const std::vector<int>& keys,
+                             const std::vector<KeyEvent>& keyEvents = {});
+
+  // Losing focus releases every held key and button.
   static void setFocused(int32_t playerSlot, bool focused);
+
+  // Everything in one message but the view, which the server validates first. An unfocused one presses nothing.
+  static void applyMessage(int32_t playerSlot, const replication::InputStatePayload& message);
 
   // Per-slot mouse write for one inputState message. Position and buttons are the latest values; delta
   // and scroll are per-frame amounts that ACCUMULATE across the messages received between ticks (so no
@@ -50,9 +67,12 @@ public:
   // scripts consume them, so a still mouse reads zero delta rather than a stale value.
   static void clearMouseDeltas();
 
-  // Snapshot every slot's current keys as "last tick's" keys. Called once per fixed tick after the
-  // scripts consume the edges, so wasPressed/ReleasedThisTick diff this tick's keys against last tick's.
+  // Consume one pending press and release of every key and button. Called once per fixed tick after the
+  // scripts have read them.
   static void commitInputEdges();
+
+  // Drop every pending press and release, for a tick no script ran in.
+  static void discardInputEdges();
 
   // Drop a slot's state when its player disconnects, so a departed player's last keys don't linger.
   static void removeSlot(int32_t playerSlot);
@@ -60,8 +80,7 @@ public:
   // Per-slot queries (used once a script knows which player it belongs to, via PlayerController).
   [[nodiscard]] static bool isKeyPressed(int32_t playerSlot, int key);
 
-  // Edge queries against last tick's key set (see commitInputEdges): pressed = down now but not last
-  // tick; released = down last tick but not now.
+  // True while a press or release is pending for this tick (see commitInputEdges).
   [[nodiscard]] static bool wasKeyPressedThisTick(int32_t playerSlot, int key);
 
   [[nodiscard]] static bool wasKeyReleasedThisTick(int32_t playerSlot, int key);
@@ -77,6 +96,10 @@ public:
   // button is the GLFW mouse-button index (0 = left, 1 = right, 2 = middle).
   [[nodiscard]] static bool isMouseButtonPressed(int32_t playerSlot, int button);
 
+  [[nodiscard]] static bool wasMouseButtonPressedThisTick(int32_t playerSlot, int button);
+
+  [[nodiscard]] static bool wasMouseButtonReleasedThisTick(int32_t playerSlot, int button);
+
   // The slot's latest view; empty until the player has sent one.
   [[nodiscard]] static std::optional<View> getView(int32_t playerSlot);
 
@@ -85,12 +108,22 @@ public:
   // the aggregate is just that one player's input.
   [[nodiscard]] static bool isAnyKeyPressed(int key);
 
+  [[nodiscard]] static bool wasAnyKeyPressedThisTick(int key);
+
   [[nodiscard]] static bool isAnyFocused();
 
 private:
+  static constexpr int mouseButtonCount = 8;
+
+  struct Edges {
+    uint8_t presses = 0;
+    uint8_t releases = 0;
+  };
+
   struct SlotInput {
-    std::unordered_set<int> pressedKeys;
-    std::unordered_set<int> previousKeys;  // last tick's pressedKeys, for edge detection
+    std::unordered_set<int> heldKeys;
+    std::unordered_map<int, Edges> keyEdges;
+    std::array<Edges, mouseButtonCount> buttonEdges{};
     bool focused = false;
 
     float mouseX = 0.0f;
@@ -104,6 +137,16 @@ private:
   };
 
   static std::unordered_map<int32_t, SlotInput> s_slots;
+
+  static void countEdge(Edges& edges, bool down);
+
+  // Counts an edge only when the held state changes, so a held key is not pressed again.
+  static void applyKey(SlotInput& slot, int key, bool down);
+
+  static void applyButtons(SlotInput& slot, uint8_t buttons);
+
+  // nullptr for an unknown slot.
+  [[nodiscard]] static const SlotInput* findSlot(int32_t playerSlot);
 };
 
 

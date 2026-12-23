@@ -3,9 +3,12 @@
 #include "Replication.h"
 
 #include <Protocol.h>
+#include <array>
 #include <cstdint>
+#include <optional>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 // parseInputState/buildInputState carry ServerApp::handleInputState's parse of the client's per-frame
@@ -13,9 +16,30 @@
 // exposes for every other wire payload, so the bound on the key count and the mouse-block tolerance are
 // covered here without booting the CLR that ServerApp's constructor otherwise requires.
 
+namespace {
+  // x, y, delta x, delta y, scroll.
+  net::Message buildInput(const bool focused, const std::vector<int>& keys, const std::array<float, 5>& mouse,
+                          const uint8_t buttons, const std::optional<replication::InputView>& view = std::nullopt)
+  {
+    return replication::buildInputState({ .focused = focused, .keysPressed = keys, .mouseX = mouse[0],
+                                          .mouseY = mouse[1], .mouseDeltaX = mouse[2], .mouseDeltaY = mouse[3],
+                                          .scrollY = mouse[4], .buttons = buttons, .view = view });
+  }
+
+  replication::InputStatePayload withEvents(std::vector<KeyEvent> events)
+  {
+    replication::InputStatePayload input;
+    input.focused = true;
+    input.keysPressed = { 65 };
+    input.keyEvents = std::move(events);
+    input.mouseX = 7.0f;
+    return input;
+  }
+}
+
 TEST(InputStatePayload, RoundTripsEveryFieldIncludingAMovingMouse)
 {
-  const auto message = replication::buildInputState(false, { 42, -7 }, 12.5f, -3.25f, 1.0f, -2.0f, 0.5f, 0b101u);
+  const auto message = buildInput(false, { 42, -7 }, { 12.5f, -3.25f, 1.0f, -2.0f, 0.5f }, 0b101u);
 
   const auto payload = replication::parseInputState(message);
   ASSERT_TRUE(payload.has_value());
@@ -46,7 +70,7 @@ TEST(InputStatePayload, AMessageWithNoMouseBlockAtAllParsesWithMouseAbsent)
   EXPECT_TRUE(payload->keysPressed.empty());
   EXPECT_FALSE(payload->hasMouse);
 
-  const auto withMouse = replication::buildInputState(true, {}, 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 0);
+  const auto withMouse = buildInput(true, {}, { 1.0f, 2.0f, 3.0f, 4.0f, 5.0f }, 0);
   const auto withMousePayload = replication::parseInputState(withMouse);
   ASSERT_TRUE(withMousePayload.has_value());
   EXPECT_TRUE(withMousePayload->hasMouse);
@@ -54,7 +78,7 @@ TEST(InputStatePayload, AMessageWithNoMouseBlockAtAllParsesWithMouseAbsent)
 
 TEST(InputStatePayload, AcceptsZeroKeys)
 {
-  const auto message = replication::buildInputState(true, {}, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0);
+  const auto message = buildInput(true, {}, { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f }, 0);
 
   const auto payload = replication::parseInputState(message);
   ASSERT_TRUE(payload.has_value());
@@ -62,7 +86,7 @@ TEST(InputStatePayload, AcceptsZeroKeys)
   EXPECT_TRUE(payload->keysPressed.empty());
   // Positive control: the same builder with actual keys produces a non-empty list, so the emptiness
   // above reflects what was asked for rather than every payload parsing to no keys.
-  const auto withKeys = replication::parseInputState(replication::buildInputState(true, { 3 }, 0, 0, 0, 0, 0, 0));
+  const auto withKeys = replication::parseInputState(buildInput(true, { 3 }, { 0, 0, 0, 0, 0 }, 0));
   ASSERT_TRUE(withKeys.has_value());
   EXPECT_EQ(withKeys->keysPressed, (std::vector<int>{ 3 }));
 }
@@ -135,6 +159,7 @@ TEST(InputStatePayload, ATruncatedMouseBlockIsTreatedAsAbsentWhileAFullOneParses
   net::Message truncatedMouse(net::MessageType::inputState);
   truncatedMouse.write<bool>(true);
   truncatedMouse.write<uint32_t>(0);
+  truncatedMouse.write<uint32_t>(0);
   truncatedMouse.write<float>(1.0f);
   truncatedMouse.write<float>(2.0f); // 8 of the 21 bytes the full mouse block needs
 
@@ -143,7 +168,7 @@ TEST(InputStatePayload, ATruncatedMouseBlockIsTreatedAsAbsentWhileAFullOneParses
   EXPECT_FALSE(payload->hasMouse);
 
   // Positive control: the identical prefix, this time with a complete mouse block.
-  const auto complete = replication::buildInputState(true, {}, 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 0b1u);
+  const auto complete = buildInput(true, {}, { 1.0f, 2.0f, 3.0f, 4.0f, 5.0f }, 0b1u);
   const auto completePayload = replication::parseInputState(complete);
   ASSERT_TRUE(completePayload.has_value());
   EXPECT_TRUE(completePayload->hasMouse);
@@ -155,7 +180,7 @@ TEST(InputStatePayload, TrailingBytesPastAWellFormedMouseBlockAreIgnoredRatherTh
   // Positive control is RoundTripsEveryFieldIncludingAMovingMouse above (the identical well-formed shape
   // with no extra bytes parses to the same fields); appending garbage after a complete mouse block must
   // not disturb that, since nothing past the fixed mouse payload is ever read.
-  auto message = replication::buildInputState(true, { 5 }, 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 0b1u);
+  auto message = buildInput(true, { 5 }, { 1.0f, 2.0f, 3.0f, 4.0f, 5.0f }, 0b1u);
   message.write<uint32_t>(0xDEADBEEFu);
 
   const auto payload = replication::parseInputState(message);
@@ -169,7 +194,7 @@ TEST(InputStatePayload, TrailingBytesPastAWellFormedMouseBlockAreIgnoredRatherTh
 TEST(InputStatePayload, TheViewBlockRoundTripsAfterTheMouseBlock)
 {
   const replication::InputView view{ "0b0d0f6c-3f1c-4f3b-9d56-0d6f4b6a1c11", 12.5f, 99.0f, 640.0f, 360.0f };
-  const auto message = replication::buildInputState(true, { 87 }, 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 0b10u, view);
+  const auto message = buildInput(true, { 87 }, { 1.0f, 2.0f, 3.0f, 4.0f, 5.0f }, 0b10u, view);
 
   const auto payload = replication::parseInputState(message);
   ASSERT_TRUE(payload.has_value());
@@ -188,12 +213,11 @@ TEST(InputStatePayload, TheViewBlockRoundTripsAfterTheMouseBlock)
 // would regrow past size(), and one that over-reserved would leave capacity above it.
 TEST(InputStatePayload, TheBuilderReservesExactlyThePayloadItWrites)
 {
-  const auto withoutView = replication::buildInputState(true, { 1, 2, 3, 4, 5, 6, 7, 8, 9 }, 1.0f, 2.0f, 3.0f, 4.0f,
-                                                        5.0f, 0b1u);
+  const auto withoutView = buildInput(true, { 1, 2, 3, 4, 5, 6, 7, 8, 9 }, { 1.0f, 2.0f, 3.0f, 4.0f, 5.0f }, 0b1u);
   EXPECT_EQ(withoutView.capacity(), withoutView.size());
 
   const replication::InputView view{ "0b0d0f6c-3f1c-4f3b-9d56-0d6f4b6a1c11", 1.0f, 2.0f, 640.0f, 360.0f };
-  const auto withView = replication::buildInputState(true, { 87, 65 }, 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 0b10u, view);
+  const auto withView = buildInput(true, { 87, 65 }, { 1.0f, 2.0f, 3.0f, 4.0f, 5.0f }, 0b10u, view);
   EXPECT_EQ(withView.capacity(), withView.size());
   EXPECT_TRUE(replication::parseInputState(withView)->view.has_value());
 }
@@ -205,6 +229,7 @@ TEST(InputStatePayload, AMessageWrittenWithoutTheViewBlockKeepsItsMouseAndHasNoV
   older.write<bool>(true);
   older.write<uint32_t>(1);
   older.write<int32_t>(65);
+  older.write<uint32_t>(0);
   for (const float value : { 10.0f, 20.0f, 1.0f, -1.0f, 0.5f })
   {
     older.write<float>(value);
@@ -220,7 +245,7 @@ TEST(InputStatePayload, AMessageWrittenWithoutTheViewBlockKeepsItsMouseAndHasNoV
 
   // Positive control: the same builder given a view reports it.
   const auto withView = replication::parseInputState(
-    replication::buildInputState(true, { 65 }, 10.0f, 20.0f, 1.0f, -1.0f, 0.5f, 0b1u, replication::InputView{}));
+    buildInput(true, { 65 }, { 10.0f, 20.0f, 1.0f, -1.0f, 0.5f }, 0b1u, replication::InputView{}));
   ASSERT_TRUE(withView.has_value());
   EXPECT_TRUE(withView->view.has_value());
 }
@@ -229,7 +254,7 @@ TEST(InputStatePayload, AnEmptyCameraStringRoundTripsAsAViewWithNoCamera)
 {
   const replication::InputView view{ "", 5.0f, 6.0f, 100.0f, 50.0f };
   const auto payload = replication::parseInputState(
-    replication::buildInputState(true, {}, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0, view));
+    buildInput(true, {}, { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f }, 0, view));
 
   ASSERT_TRUE(payload.has_value());
   ASSERT_TRUE(payload->view.has_value());
@@ -241,7 +266,7 @@ TEST(InputStatePayload, AnEmptyCameraStringRoundTripsAsAViewWithNoCamera)
 TEST(InputStatePayload, ATruncatedViewBlockIsTreatedAsAbsentWhileTheMouseBlockSurvives)
 {
   const replication::InputView view{ "abc", 1.0f, 2.0f, 3.0f, 4.0f };
-  const auto full = replication::buildInputState(true, {}, 7.0f, 8.0f, 0.0f, 0.0f, 0.0f, 0, view);
+  const auto full = buildInput(true, {}, { 7.0f, 8.0f, 0.0f, 0.0f, 0.0f }, 0, view);
   const auto bytes = full.bytes();
 
   const net::Message cut(net::MessageType::inputState, bytes.first(bytes.size() - 1));
@@ -263,16 +288,15 @@ TEST(InputStatePayload, ACameraStringPastTheMaxViewCameraBytesIsNoViewWhileTheLo
 
   const std::string longest(64, 'a');
   const auto accepted = replication::parseInputState(
-    replication::buildInputState(true, {}, 7.0f, 8.0f, 0.0f, 0.0f, 0.0f, 0,
-                                 replication::InputView{ longest, 1.0f, 2.0f, 3.0f, 4.0f }));
+    buildInput(true, {}, { 7.0f, 8.0f, 0.0f, 0.0f, 0.0f }, 0,
+               replication::InputView{ longest, 1.0f, 2.0f, 3.0f, 4.0f }));
   ASSERT_TRUE(accepted.has_value());
   ASSERT_TRUE(accepted->view.has_value());
   EXPECT_EQ(accepted->view->camera, longest);
 
   const std::string huge(100000, 'a');
   const auto refused = replication::parseInputState(
-    replication::buildInputState(true, {}, 7.0f, 8.0f, 0.0f, 0.0f, 0.0f, 0,
-                                 replication::InputView{ huge, 1.0f, 2.0f, 3.0f, 4.0f }));
+    buildInput(true, {}, { 7.0f, 8.0f, 0.0f, 0.0f, 0.0f }, 0, replication::InputView{ huge, 1.0f, 2.0f, 3.0f, 4.0f }));
   ASSERT_TRUE(refused.has_value());
   EXPECT_TRUE(refused->hasMouse);
   EXPECT_EQ(refused->mouseX, 7.0f);
@@ -280,8 +304,8 @@ TEST(InputStatePayload, ACameraStringPastTheMaxViewCameraBytesIsNoViewWhileTheLo
 
   const std::string justOver(65, 'a');
   const auto over = replication::parseInputState(
-    replication::buildInputState(true, {}, 7.0f, 8.0f, 0.0f, 0.0f, 0.0f, 0,
-                                 replication::InputView{ justOver, 1.0f, 2.0f, 3.0f, 4.0f }));
+    buildInput(true, {}, { 7.0f, 8.0f, 0.0f, 0.0f, 0.0f }, 0,
+               replication::InputView{ justOver, 1.0f, 2.0f, 3.0f, 4.0f }));
   ASSERT_TRUE(over.has_value());
   EXPECT_FALSE(over->view.has_value());
 }
@@ -290,6 +314,7 @@ TEST(InputStatePayload, ACameraLengthClaimingMoreThanTheMessageHoldsIsNoViewWith
 {
   net::Message claim(net::MessageType::inputState);
   claim.write<bool>(true);
+  claim.write<uint32_t>(0);
   claim.write<uint32_t>(0);
   for (const float value : { 1.0f, 2.0f, 3.0f, 4.0f, 5.0f })
   {
@@ -306,4 +331,87 @@ TEST(InputStatePayload, ACameraLengthClaimingMoreThanTheMessageHoldsIsNoViewWith
   ASSERT_TRUE(payload.has_value());
   EXPECT_TRUE(payload->hasMouse);
   EXPECT_FALSE(payload->view.has_value());
+}
+
+TEST(InputStatePayload, KeyEventsRoundTripInOrderAheadOfTheMouseBlock)
+{
+  const std::vector<KeyEvent> events{ { 65, true }, { 66, true }, { 66, false } };
+
+  const auto payload = replication::parseInputState(replication::buildInputState(withEvents(events)));
+
+  ASSERT_TRUE(payload.has_value());
+  EXPECT_EQ(payload->keysPressed, (std::vector<int>{ 65 }));
+  EXPECT_EQ(payload->keyEvents, events);
+  ASSERT_TRUE(payload->hasMouse);
+  EXPECT_EQ(payload->mouseX, 7.0f);
+}
+
+TEST(InputStatePayload, AKeyEventCountTheMessageCannotHoldIsRefused)
+{
+  net::Message oversized(net::MessageType::inputState);
+  oversized.write<bool>(true);
+  oversized.write<uint32_t>(0);
+  oversized.write<uint32_t>(0xFFFFFFFFu);
+  oversized.write<int32_t>(65);
+  oversized.write<uint8_t>(1);
+  EXPECT_FALSE(replication::parseInputState(oversized).has_value());
+
+  // Positive control: the same bytes with the count they back.
+  net::Message backed(net::MessageType::inputState);
+  backed.write<bool>(true);
+  backed.write<uint32_t>(0);
+  backed.write<uint32_t>(1);
+  backed.write<int32_t>(65);
+  backed.write<uint8_t>(1);
+  const auto payload = replication::parseInputState(backed);
+  ASSERT_TRUE(payload.has_value());
+  EXPECT_EQ(payload->keyEvents, (std::vector<KeyEvent>{ { 65, true } }));
+}
+
+TEST(InputStatePayload, ACutOffKeyEventListIsRefused)
+{
+  const auto full = replication::buildInputState(withEvents({ { 65, true }, { 65, false } }));
+
+  // bool, key count, one key, event count, then one and a half events.
+  constexpr std::size_t cutAt = sizeof(uint8_t) + 3 * sizeof(uint32_t) + 7;
+  const net::Message cut(net::MessageType::inputState, full.bytes().first(cutAt));
+
+  EXPECT_FALSE(replication::parseInputState(cut).has_value());
+  EXPECT_TRUE(replication::parseInputState(full).has_value());
+}
+
+TEST(InputStatePayload, TheBuilderAndTheParserKeepAtMostTheMaximumKeyEvents)
+{
+  static_assert(replication::maxKeyEvents == 64, "the key event bound is pinned at 64 on purpose");
+
+  const std::vector<KeyEvent> events(70, KeyEvent{ 65, true });
+
+  const auto built = replication::buildInputState(withEvents(events));
+  EXPECT_EQ(built.capacity(), built.size());
+  const auto fromBuilder = replication::parseInputState(built);
+  ASSERT_TRUE(fromBuilder.has_value());
+  EXPECT_EQ(fromBuilder->keyEvents.size(), 64u);
+  EXPECT_EQ(fromBuilder->mouseX, 7.0f);
+
+  // A sender that ignores the bound: the extra events are dropped and the mouse block behind them still reads.
+  net::Message flood(net::MessageType::inputState);
+  flood.write<bool>(true);
+  flood.write<uint32_t>(0);
+  flood.write<uint32_t>(70);
+  for (int i = 0; i < 70; ++i)
+  {
+    flood.write<int32_t>(65);
+    flood.write<uint8_t>(1);
+  }
+  for (const float value : { 9.0f, 0.0f, 0.0f, 0.0f, 0.0f })
+  {
+    flood.write<float>(value);
+  }
+  flood.write<uint8_t>(0);
+
+  const auto parsed = replication::parseInputState(flood);
+  ASSERT_TRUE(parsed.has_value());
+  EXPECT_EQ(parsed->keyEvents.size(), 64u);
+  ASSERT_TRUE(parsed->hasMouse);
+  EXPECT_EQ(parsed->mouseX, 9.0f);
 }
