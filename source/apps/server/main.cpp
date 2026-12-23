@@ -75,6 +75,34 @@ namespace
     return *seconds;
   }
 
+  // The flags that take no value. Anything else is ignored.
+  void applySwitch(const std::string& arg, ServerApp::LaunchOptions& options, bool& controlStdin)
+  {
+    if (arg == "--edit")
+    {
+      options.editMode = true;
+    }
+    else if (arg == "--ephemeral")
+    {
+      // An editor/client-spawned local server: exit once its last connection drops, rather than
+      // running until killed like a dedicated server.
+      options.exitWhenEmpty = true;
+    }
+    else if (arg == "--open-edit")
+    {
+      options.editMode = true;
+      options.openEdit = true;
+    }
+    else if (arg == "--simulate-when-empty")
+    {
+      options.simulateWhenEmpty = true;
+    }
+    else if (arg == "--control-stdin")
+    {
+      controlStdin = true;
+    }
+  }
+
   // --edit is the launch-capability gate that allows editor connections; absent it the server is a
   // pure play server. --token, when set, is the secret an editor must present to be authorized;
   // main generates one for an --edit server given none. --open-edit implies --edit and skips that, so any
@@ -105,32 +133,13 @@ namespace
       {
         options.statsIntervalSeconds = parseStatsIntervalOption(argc, argv, i);
       }
-      else if (arg == "--edit")
-      {
-        options.editMode = true;
-      }
-      else if (arg == "--ephemeral")
-      {
-        // An editor/client-spawned local server: exit once its last connection drops, rather than
-        // running until killed like a dedicated server.
-        options.exitWhenEmpty = true;
-      }
-      else if (arg == "--open-edit")
-      {
-        options.editMode = true;
-        options.openEdit = true;
-      }
-      else if (arg == "--simulate-when-empty")
-      {
-        options.simulateWhenEmpty = true;
-      }
-      else if (arg == "--control-stdin")
-      {
-        controlStdin = true;
-      }
       else if (isValueFlag(arg, "--token", i, argc))
       {
         options.authToken = argv[++i];
+      }
+      else
+      {
+        applySwitch(arg, options, controlStdin);
       }
     }
 

@@ -105,7 +105,7 @@ ParentInput takeParentInput()
     ssize_t count = 0;
     do
     {
-      count = ::read(pipeEnd, buffer, capacity);
+      count = ::read(pipeEnd, buffer, capacity);  // Flawfinder: ignore (bounded by capacity)
     }
     while (count < 0 && errno == EINTR);
 
