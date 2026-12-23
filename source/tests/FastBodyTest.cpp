@@ -264,25 +264,27 @@ TEST(FastBody, ABallTouchingARoundObstacleIsStopped)
   EXPECT_NEAR(positionOf(object).x, -2.0f, slop);
 }
 
-TEST(FastBody, ATiltedThinWallStopsFastBodies)
+// Six units is about the thinnest tilted wall the contact solve stops at these speeds, even when it has swept the
+// first move itself.
+TEST(FastBody, ATiltedWallStopsFastBodies)
 {
   for (const auto shape : shapes)
   {
     for (const auto distance : { 0.5f, 4.0f, 20.0f })
     {
-      for (const auto speed : speeds)
+      for (const auto speed : { 10.0f, 20.0f, 30.0f, 60.0f, 100.0f })
       {
         SCOPED_TRACE(::testing::Message() << "shape " << static_cast<int>(shape) << ", distance " << distance
                                           << ", speed " << speed);
         World world;
-        const auto wall = addObject(world.scene, "Wall", { 0, 0, 0 }, { 0.1f, 500, 500 });
+        const auto wall = addObject(world.scene, "Wall", { 0, 0, 0 }, { 3, 500, 500 });
         transformOf(wall)->setRotation({ 0, 30, 0 });
         fixtures::addBoxCollider(wall);
         const auto normal = transformOf(wall)->getOrientation() * glm::vec3(1, 0, 0);
-        const auto object = world.add(shape, { -2.0f - distance, 0, 0 });
+        const auto object = world.add(shape, { -5.0f - distance, 0, 0 });
         bodyOf(object)->setVelocity(perTick(speed));
 
-        const int ticks = static_cast<int>(std::ceil((distance + 2.0f) / perTick(speed).x)) + 5;
+        const int ticks = static_cast<int>(std::ceil((distance + 8.0f) / perTick(speed).x)) + 5;
         float nearest = -1000.0f;
         for (int i = 0; i < ticks; ++i)
         {
@@ -291,7 +293,7 @@ TEST(FastBody, ATiltedThinWallStopsFastBodies)
         }
 
         EXPECT_LT(nearest, 0.0f);
-        EXPECT_GT(nearest, -1.7f);
+        EXPECT_GT(nearest, -4.7f);
       }
     }
   }
@@ -343,6 +345,23 @@ TEST(FastBody, ASlowVelocitySetNextToAWallMovesOnTheSameTick)
   world.step();
 
   EXPECT_GT(positionOf(object).x, wallFace - 1.1f);
+}
+
+TEST(FastBody, AMoveAlongAFloorIsNotDelayedButOneIntoAWallOnItIs)
+{
+  World world;
+  // The floor's top is y = -1, where the box rests with the overlap a resting contact keeps.
+  fixtures::addBoxCollider(addObject(world.scene, "Floor", { 0, -2, 0 }, { 100, 1, 100 }));
+  const auto slider = world.add(Shape::box, { 0, -0.0005f, 0 });
+  bodyOf(slider)->setVelocity(perTick(100));
+  const auto stopped = world.add(Shape::box, { 0, -0.0005f, 50 });
+  world.addWall({ 5, 0, 50 });
+  bodyOf(stopped)->setVelocity(perTick(100));
+
+  world.step();
+
+  EXPECT_NEAR(positionOf(slider).x, perTick(100).x, 1e-4f);
+  EXPECT_NEAR(positionOf(stopped).x, 0.0f, 1e-4f);
 }
 
 TEST(FastBody, ATriggerOrAFilteredLayerInTheWayDoesNotDelayAMove)

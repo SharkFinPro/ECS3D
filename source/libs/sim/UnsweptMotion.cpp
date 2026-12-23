@@ -1,6 +1,7 @@
 #include "UnsweptMotion.h"
 #include "CollisionFilters.h"
 #include "PhysicsSystem.h"
+#include "collisions/FaceManifold.h"
 #include "collisions/NarrowPhase.h"
 #include "collisions/TerrainContact.h"
 #include <objects/Object.h>
@@ -11,6 +12,7 @@
 #include <objects/components/collisions/Terrain.h>
 #include <glm/glm.hpp>
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <vector>
 
@@ -70,6 +72,13 @@ namespace {
            a.maxY + high.y >= b.minY && a.minZ + low.z <= b.maxZ && a.maxZ + high.z >= b.minZ;
   }
 
+  // Whether the move goes into the contact rather than along it, as it does over a floor the body rests on. The
+  // absolute value, since the shortest way out of something thin can point on along the move.
+  bool goesInto(const collisions::Contact& contact, const glm::vec3& displacement)
+  {
+    return std::fabs(glm::dot(contact.normal(), displacement)) > collisions::contactMargin;
+  }
+
   bool meets(Collider& moving, Collider& other, const glm::vec3& displacement)
   {
     if (!collisions::layersCollide(moving.getLayer(), moving.getMask(), other.getLayer(), other.getMask()) ||
@@ -82,10 +91,20 @@ namespace {
     {
       const auto probe = collisions::probeTerrain(moving, static_cast<Terrain&>(other), displacement);
 
-      return probe.touching || !probe.contacts.empty();
+      return std::ranges::any_of(probe.contacts, [&displacement](const collisions::Contact& contact)
+      {
+        return goesInto(contact, displacement);
+      });
     }
 
-    return collisions::approaches(moving, other, displacement);
+    if (!collisions::approaches(moving, other, displacement))
+    {
+      return false;
+    }
+
+    const auto contact = collisions::findContact(moving, other, displacement);
+
+    return contact && goesInto(*contact, displacement);
   }
 
   bool meetsAny(const std::shared_ptr<Object>& object, const RigidBody& body,
