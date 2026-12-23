@@ -38,17 +38,29 @@ mesh collider does for an over-limit count, an invalid hull or a non-finite offs
 `RefusedPayload` from `Component.h`. The edit then reports `malformedPayload` instead of `partiallyApplied`.
 (`sceneEdit` carries the prefab-instantiation op too — see [prefabs.md](prefabs.md).)
 
-## Project checksum
+## Drift checksums
+
+Views apply a stream of incremental messages, so an edit server checks that they still agree with it. After an
+applied `editComponent`, `sceneEdit` or asset change, `ChecksumSchedule` waits for 2 seconds without another edit (at
+most 10 seconds from the first unchecked one), broadcasts a `projectChecksum` and sends a second one 2 seconds later.
+A quiet project, and so a play server, sends nothing.
 
 `projectChecksum` (`data/ProjectChecksum.h`) is a 64-bit FNV-1a over the asset records as `AssetRegistry::pack` sends
 them, every scene sorted by uuid (scene scripts, object tree in order, components by packed type, object scripts)
-and the current scene. It takes a scope. `structure`, for a running or paused scene, holds no component or script
-field values. `values`, for a stopped one, adds each component's `pack` bytes and the script fields. Every scene is
-hashed in the same scope. Terrain chunks and palettes are not covered.
+and the current scene. The message carries its scope. `structure`, used while the scene is running or paused, holds
+no component or script field values. `values`, used while it is stopped, adds each component's `pack` bytes and the
+script fields. Every scene is hashed in the message's scope. Terrain chunks and palettes are not covered.
 
-A component must pack the same bytes after `unpack`, or a view of it never matches the server
+A component must pack the same bytes after `unpack`, or every view of it reads as drifted
 (`ProjectChecksumTest` checks each registered one). Script fields are compared by value instead of by text: sorted by
 name, numbers at float precision, `-0` as `0`. A name is read up to its first NUL, as `Object::pack` sends it.
+
+A view computes its own checksum when the message is handled. `DriftDetector` asks for a `snapshotRequest` after two
+mismatches in a row, since an editor applies its own edits before the server has them; an edit the editor sent since
+the last mismatch starts the count over. When the requested snapshot does not cure the mismatch, the view stops asking
+until a checksum matches or a snapshot arrives for another reason. The server answers a joined connection alone, with
+the snapshot (`SnapshotReason::viewResync`) and the scene status, at most once per 5 seconds
+(`SnapshotRequestLimiter`); extra requests are dropped and logged once per connection.
 
 ## Structural sceneEdit ops
 

@@ -334,7 +334,15 @@ TEST(ProtocolFraming, IsMutationMessageMatchesTheDocumentedEditorMutationPath)
 TEST(ProtocolFraming, ProjectRootIsNamed)
 {
   EXPECT_EQ(net::messageTypeName(net::MessageType::projectRoot), "projectRoot");
-  EXPECT_EQ(static_cast<std::size_t>(net::MessageType::projectRoot) + 1, net::messageTypeCount);
+}
+
+TEST(ProtocolFraming, TheChecksumMessagesAreNamedAndNotMutations)
+{
+  EXPECT_EQ(net::messageTypeName(net::MessageType::projectChecksum), "projectChecksum");
+  EXPECT_EQ(net::messageTypeName(net::MessageType::snapshotRequest), "snapshotRequest");
+  EXPECT_FALSE(net::isMutationMessage(net::MessageType::projectChecksum));
+  EXPECT_FALSE(net::isMutationMessage(net::MessageType::snapshotRequest));
+  EXPECT_EQ(static_cast<std::size_t>(net::MessageType::snapshotRequest) + 1, net::messageTypeCount);
 }
 
 TEST(ProtocolFraming, IsMutationMessageIsFalseForEverythingElse)

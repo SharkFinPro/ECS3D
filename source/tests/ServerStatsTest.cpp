@@ -361,17 +361,17 @@ TEST(ServerStats, TheTickCountIsCapped)
 
 TEST(ServerStats, TheSnapshotCountIsCappedAndTheReasonMustBeKnown)
 {
-  const auto otherReason = static_cast<uint8_t>(net::SnapshotReason::other);
+  const auto lastReason = static_cast<uint8_t>(net::SnapshotReason::viewResync);
 
-  EXPECT_EQ(net::unpackServerStats(snapshotsWith(net::maxServerStatsSnapshots, otherReason)).snapshots.size(),
+  EXPECT_EQ(net::unpackServerStats(snapshotsWith(net::maxServerStatsSnapshots, lastReason)).snapshots.size(),
             net::maxServerStatsSnapshots);
   EXPECT_THROW(static_cast<void>(net::unpackServerStats(snapshotsWith(net::maxServerStatsSnapshots + 1,
-                                                                      otherReason))),
+                                                                      lastReason))),
                std::runtime_error);
 
-  const auto accepted = net::unpackServerStats(snapshotsWith(1, otherReason));
-  EXPECT_EQ(accepted.snapshots[0].reason, net::SnapshotReason::other);
-  EXPECT_THROW(static_cast<void>(net::unpackServerStats(snapshotsWith(1, otherReason + 1))), std::runtime_error);
+  const auto accepted = net::unpackServerStats(snapshotsWith(1, lastReason));
+  EXPECT_EQ(accepted.snapshots[0].reason, net::SnapshotReason::viewResync);
+  EXPECT_THROW(static_cast<void>(net::unpackServerStats(snapshotsWith(1, lastReason + 1))), std::runtime_error);
 }
 
 TEST(ServerStats, ACountPastWhatTheRemainingBytesCouldHoldIsRefusedBeforeReserving)
@@ -476,13 +476,14 @@ TEST(ServerStats, PackRefusesANodeParentThatIsNotAnEarlierNode)
 TEST(ServerStats, PackRefusesASnapshotReasonPastTheLastOne)
 {
   auto stats = sampleStats();
-  stats.snapshots[0].reason = net::SnapshotReason::other;
+  stats.snapshots[0].reason = net::SnapshotReason::viewResync;
 
   const auto restored = net::unpackServerStats(net::packServerStats(stats, true));
   ASSERT_FALSE(restored.snapshots.empty());
-  EXPECT_EQ(restored.snapshots[0].reason, net::SnapshotReason::other);
+  EXPECT_EQ(restored.snapshots[0].reason, net::SnapshotReason::viewResync);
 
-  stats.snapshots[0].reason = static_cast<net::SnapshotReason>(static_cast<uint8_t>(net::SnapshotReason::other) + 1);
+  stats.snapshots[0].reason =
+    static_cast<net::SnapshotReason>(static_cast<uint8_t>(net::SnapshotReason::viewResync) + 1);
   EXPECT_THROW(static_cast<void>(net::packServerStats(stats, true)), std::invalid_argument);
 }
 

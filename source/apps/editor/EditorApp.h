@@ -22,6 +22,7 @@
 #include <Selection.h>
 #include <TerrainCreateFlow.h>
 #include <DefaultDockLayout.h>
+#include <DriftDetector.h>
 #include <DockLayoutFit.h>
 #include <EditorTitleBarLayout.h>
 #include <EditorConnectionState.h>
@@ -308,6 +309,9 @@ private:
   // can pick out its own slot from the broadcast.
   uint64_t m_joinNonce = 0;
 
+  // Asks for a snapshot when the server's project checksums stop matching this view's.
+  DriftDetector m_driftDetector;
+
   // The server's statistics for the Profiler panel, subscribed to only while the panel is open.
   net::RemoteStats m_remoteStats;
   ServerLaneInput m_serverLane;
@@ -469,6 +473,8 @@ private:
 
   void handleSceneStatus(const net::Message& message);
 
+  void handleProjectChecksum(const net::Message& message);
+
   // A batch of the server's own log entries (its own log, plus script output - both already reach the
   // server's Log). Writes them straight into m_consoleSink (rather than through Log::write) so each entry
   // keeps the timestamp it carried on the wire instead of being stamped with its arrival time.
@@ -476,7 +482,7 @@ private:
 
   void handlePlayerSlot(const net::Message& message);
 
-  // The editStatus, sceneStatus, serverLog and playerSlot messages, split out of applyMessage().
+  // The editStatus, sceneStatus, serverLog, playerSlot and checksum messages, split out of applyMessage().
   void applyStatusMessage(const net::Message& message);
 
   // Drops the save target when the snapshot shows the server holds a project other than this editor's.

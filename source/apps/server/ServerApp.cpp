@@ -448,6 +448,9 @@ void ServerApp::run()
       pollScriptChangesWhileStopped(dt);
     }
 
+    // After everything this iteration replicates, so the checksum is of what the views have been sent.
+    sendProjectChecksumIfDue(now);
+
     logStatsIfDue(std::chrono::steady_clock::now());
     sendServerStatsIfDue(std::chrono::steady_clock::now());
 

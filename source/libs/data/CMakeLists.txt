@@ -5,6 +5,8 @@ add_library(${PROJECT_NAME}
   ComponentRegistry.h
   ComponentRegistration.cpp
   ComponentRegistration.h
+  ChecksumSchedule.h
+  DriftDetector.h
   ProjectChecksum.cpp
   ProjectChecksum.h
   ProjectFingerprint.cpp

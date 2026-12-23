@@ -1,4 +1,5 @@
 #include "EditorApp.h"
+#include <ProjectChecksum.h>
 #include <ProjectPacker.h>
 #include <SaveUI.h>
 #include <Replication.h>
@@ -18,6 +19,8 @@
 #include <ProfileScope.h>
 #include <nlohmann/json.hpp>
 #include <chrono>
+#include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <utility>
@@ -88,6 +91,10 @@ void EditorApp::applyStatusMessage(const net::Message& message)
       m_remoteStats.apply(message);
       break;
 
+    case net::MessageType::projectChecksum:
+      handleProjectChecksum(message);
+      break;
+
     default: break;
   }
 }
@@ -119,6 +126,7 @@ void EditorApp::handleSnapshot(const net::Message& message)
   }
 
   reconcilePalettes();
+  m_driftDetector.noteSnapshot();
   const bool snapshotIsCurrent = m_projectLoads.snapshotIsCurrent(m_projectPacker->getProjectLoadId());
   if (m_terrainSync.observeSnapshot(*m_terrainStore, m_projectPacker->getProjectLoadId()))
   {
@@ -324,6 +332,35 @@ void EditorApp::handleSceneStatus(const net::Message& message)
   }
 
   m_sceneStatus = *status;
+}
+
+namespace {
+  // Every message this editor has sent that edits the project.
+  uint64_t editsSent(const net::TrafficTotals& totals)
+  {
+    uint64_t total = 0;
+    for (std::size_t type = 0; type < net::messageTypeCount; ++type)
+    {
+      if (net::isMutationMessage(static_cast<net::MessageType>(type)))
+      {
+        total += totals.messages[type];
+      }
+    }
+
+    return total;
+  }
+}
+
+void EditorApp::handleProjectChecksum(const net::Message& message)
+{
+  // An edit of this editor's own is applied here before the server has it.
+  m_driftDetector.noteEditsSent(editsSent(m_netClient->traffic().totalOut()));
+
+  if (replication::observeProjectChecksum(m_driftDetector, message, *m_assetRegistry, *m_sceneManager))
+  {
+    Log::warn(LogCategory::editor, "This view's project differs from the server's; requesting a snapshot.");
+    m_netClient->send(replication::buildSnapshotRequest());
+  }
 }
 
 void EditorApp::handleServerLog(const net::Message& message) const

@@ -17,6 +17,7 @@
 #include <Replication.h>
 #include <ServerStats.h>
 #include <nlohmann/json.hpp>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
@@ -52,6 +53,10 @@ void ServerApp::handleClientMessage(const net::Message& message, const int32_t s
 
     case net::MessageType::statsSubscribe:
       handleStatsSubscribe(message, senderId);
+      break;
+
+    case net::MessageType::snapshotRequest:
+      handleSnapshotRequest(senderId);
       break;
 
     default:
@@ -149,6 +154,22 @@ void ServerApp::handleJoin(const net::Message& message, const int32_t senderId)
   sendJoinReply(senderId);
 
   m_terrainStreamer.start(senderId, *m_terrainStore, terrainFocusFor(senderId));
+}
+
+void ServerApp::handleSnapshotRequest(const int32_t senderId)
+{
+  const auto plan = m_snapshotRequests.admit(senderId, m_joinedConnections.contains(senderId),
+                                             std::chrono::steady_clock::now());
+  if (plan.warnDrop)
+  {
+    Log::warn(LogCategory::server, "Dropped a snapshot request from connection " + std::to_string(senderId)
+      + ": one was answered moments ago.");
+  }
+
+  if (plan.answer)
+  {
+    sendSnapshotTo(senderId, net::SnapshotReason::viewResync);
+  }
 }
 
 std::optional<int32_t> ServerApp::assignPlayerSlot(const int32_t connId)
@@ -282,6 +303,7 @@ void ServerApp::handleDisconnect(const int32_t connId)
   m_slotlessConnections.erase(connId);
   m_joinedConnections.erase(connId);
   m_repeatJoinWarned.erase(connId);
+  m_snapshotRequests.forget(connId);
 
   const auto slot = m_playerSlots.release(connId);
   if (!slot)

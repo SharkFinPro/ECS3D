@@ -1,6 +1,7 @@
 #ifndef CLIENTAPP_H
 #define CLIENTAPP_H
 
+#include <DriftDetector.h>
 #include <Lane.h>
 #include <Protocol.h>
 #include <Replication.h>
@@ -113,6 +114,9 @@ private:
   // which object's Camera the client renders through. mutable: set from the const message-apply path.
   mutable int32_t m_playerSlot = -1;
 
+  // Asks for a snapshot when the server's project checksums stop matching this view's.
+  DriftDetector m_driftDetector;
+
   // The server's play state, which decides whether particle effects draw.
   SceneStatus m_sceneStatus = SceneStatus::stopped;
 
@@ -147,6 +151,9 @@ private:
 
   void applyMessage(const net::Message& message);
 
+  // The playerSlot, sceneStatus and checksum messages, split out of applyMessage().
+  void applyStatusMessage(const net::Message& message);
+
   void handleSnapshot(const net::Message& message);
 
   void handleTerrainChunks(const net::Message& message);
@@ -164,6 +171,8 @@ private:
   void handlePlayerSlot(const net::Message& message) const;
 
   void handleSceneStatus(const net::Message& message);
+
+  void handleProjectChecksum(const net::Message& message);
 
   // The object this client should render through: the one carrying a PlayerController for this client's
   // player slot and a Camera. nullopt when the slot is still unknown or no such camera exists - the

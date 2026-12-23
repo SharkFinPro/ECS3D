@@ -2,6 +2,7 @@
 #define SERVERAPP_H
 
 #include <Protocol.h>
+#include <ChecksumSchedule.h>
 #include <PlayerSlots.h>
 #include <Lane.h>
 #include <PhysicsSystem.h>
@@ -176,6 +177,10 @@ private:
   // Connections whose repeat join has been logged, so a looping client logs once rather than per message.
   std::unordered_set<int32_t> m_repeatJoinWarned;
 
+  // Armed by each applied edit, which only an edit-mode server accepts, so a play server sends no checksum.
+  ChecksumSchedule m_checksumSchedule;
+  SnapshotRequestLimiter m_snapshotRequests;
+
   // Bind connId to the lowest free player slot (idempotent - returns the existing slot if already bound).
   // Empty when every slot is held.
   std::optional<int32_t> assignPlayerSlot(int32_t connId);
@@ -226,6 +231,16 @@ private:
   void handleEditorMessage(const net::Message& message, int32_t senderId);
 
   void handleJoin(const net::Message& message, int32_t senderId);
+
+  // A view whose checksum mismatched asks for the project again; only that connection is sent it.
+  void handleSnapshotRequest(int32_t senderId);
+
+  void noteProjectEdit();
+
+  void sendProjectChecksumIfDue(std::chrono::steady_clock::time_point now);
+
+  // The snapshot and the scene status, to connId alone.
+  void sendSnapshotTo(int32_t connId, net::SnapshotReason reason);
 
   void handleEditComponent(const net::Message& message);
 
