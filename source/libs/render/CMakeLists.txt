@@ -43,8 +43,11 @@ add_library(${PROJECT_NAME}
   TerrainSurfaceSampling.h
   TerrainVolumeSource.cpp
   TerrainVolumeSource.h
+  ThumbnailCell.h
   ThumbnailImage.cpp
   ThumbnailImage.h
+  ThumbnailWorker.cpp
+  ThumbnailWorker.h
 )
 
 target_include_directories(${PROJECT_NAME} PUBLIC
