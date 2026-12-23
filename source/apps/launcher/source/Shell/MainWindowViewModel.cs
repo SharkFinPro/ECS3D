@@ -80,6 +80,7 @@ public class MainWindowViewModel : ObservableObject
     private ConfirmPromptViewModel? _quitPrompt;
     private bool _quitApproved;
     private JoinDialogViewModel? _joinDialog;
+    private int _openPickers;
 
     public string ActiveNav
     {
@@ -254,6 +255,9 @@ public class MainWindowViewModel : ObservableObject
 
     // How long the New Project dialog waits after an edit before it looks at the disk.
     public Func<TimeSpan, Task> NewProjectCheckDelay { get; set; } = span => Task.Delay(span);
+
+    // The pause between looks for a launched editor's window.
+    public Func<TimeSpan, CancellationToken, Task> EditorWindowDelay { get; set; } = Task.Delay;
 
     public IRelayCommand CloseOverlayCommand { get; }
     public IRelayCommand<Project> HostProjectCommand { get; }
@@ -617,8 +621,31 @@ public class MainWindowViewModel : ObservableObject
         }
     }
 
-    private LaunchCoordinator NewCoordinator(EngineLocation engine) =>
-        new(new EngineLauncher(_runner, engine, new UserDataDirectory()), _watcher, ShowNotice, _editors);
+    private LaunchCoordinator NewCoordinator(EngineLocation engine)
+    {
+        var coordinator = new LaunchCoordinator(
+            new EngineLauncher(_runner, engine, new UserDataDirectory()),
+            _watcher,
+            ShowNotice,
+            _editors,
+            (span, token) => EditorWindowDelay(span, token));
+        coordinator.EditorOpened += () => _post(CloseAfterOpening);
+        return coordinator;
+    }
+
+    // Read on the UI thread when the editor comes up, so the setting and what is on screen are current.
+    private void CloseAfterOpening()
+    {
+        if (_settings.Current.CloseAfterOpen && !IsStillNeeded())
+        {
+            CloseWindow?.Invoke();
+        }
+    }
+
+    // Quitting now would stop a hosted server, abandon a project copy or an update, or drop an open question.
+    private bool IsStillNeeded() =>
+        Hosting.IsBusy || NewProject is not null || Prompt is not null || JoinDialog is not null || _openPickers > 0
+            || Updates.IsBusy || Updates.IsRestartNeeded;
 
     // A failed save shows the toast; a moved engine folder replaces the located engine and what depends on it.
     private void ApplyUpdate(SettingsUpdate update)
@@ -1166,8 +1193,9 @@ public class MainWindowViewModel : ObservableObject
     }
 
     // A picker that is not set, or that fails, counts as cancelled.
-    private static async Task<string?> PickAsync(Func<Task<string?>>? picker)
+    private async Task<string?> PickAsync(Func<Task<string?>>? picker)
     {
+        _openPickers++;
         try
         {
             return picker is null ? null : await picker();
@@ -1175,6 +1203,10 @@ public class MainWindowViewModel : ObservableObject
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             return null;
+        }
+        finally
+        {
+            _openPickers--;
         }
     }
 

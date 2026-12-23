@@ -83,7 +83,10 @@
   The sidebar's Play section has a Join a game button: it opens an in-window dialog (`JoinDialogViewModel`) for the
   host address and port, runs `ECS3DClient --host <address> --port <port>`, and saves the last join. Escape closes
   the Join dialog, the question prompt or the hosting panel, and the window behind them is disabled.
-  "Close the launcher after opening a project" is saved but not honored yet.
+  With "Close the launcher after opening a project" on, opening a project or the Welcome project closes the launcher
+  once the editor's window appears (where no window can be seen, or with the editor's console on: once the early-exit
+  watch ends with the editor running), unless a game is hosted or starting, a dialog or prompt is open, or an update
+  runs or waits for a restart.
   A launcher run from a release package (a `build.json` beside it) updates itself. `UpdateCoordinator` is the one
   place the flow lives (check, running-app guard, download, verify, extract, swap, restart); any failure of the
   update or rollback ends as a `Failed` outcome after a clean-up, and a restart that fails after the install ends as
