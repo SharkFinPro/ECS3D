@@ -95,8 +95,12 @@ private:
 
   SortMode m_sortMode = SortMode::authored;
 
-  // The object being dragged, resolved once per frame and cleared at the end of it.
-  std::shared_ptr<Object> m_dragSource;
+  // What the object drag in flight moves, resolved once per frame and cleared at the end of it.
+  std::vector<std::shared_ptr<Object>> m_moved;
+
+  // A plain press on a row of a multi-object selection, which may start a drag of all of it. The row is
+  // selected alone only if the button is released without one.
+  std::optional<uuids::uuid> m_heldRow;
 
   // The tree's current display order (depth-first, respecting sort mode and which nodes are open) -
   // rebuilt fresh every displayGui() call. A Shift-click range is measured against this, not the scene's
@@ -128,6 +132,9 @@ private:
   // m_pendingClick for why this waits until after the whole tree has been traversed.
   void applyPendingClick();
 
+  // Resolves m_heldRow once its press has turned into a drag or ended.
+  void applyHeldClick();
+
   // Ctrl+A while this window has focus and no text field is editing: selects every object in the scene
   // in the tree's depth-first display order. Selecting is not an edit, so it works while read-only.
   void handleSelectAll(const ObjectManager* objectManager);
@@ -141,8 +148,7 @@ private:
   // A thin drop target for reordering, placed before the first sibling, between each pair, and after the
   // last, so a drag can land BETWEEN two siblings at a specific position instead of only being reparented
   // onto a row (which always appends). parent is the sibling list's own parent (null for the scene root);
-  // index is that list's storage position the object would occupy if the list were untouched - the drop
-  // handler itself accounts for the slot the dragged object vacates when it is already in this same list.
+  // index is the insertion line's slot in that list as it stands (see objectTreeMove::moveBetween).
   // Skipped entirely outside authored sort mode: alphabetical display order does not match the list an
   // index addresses, so a zone there could not honestly promise where the drop would land.
   void displayReorderDropZone(const std::shared_ptr<Object>& parent, std::size_t index);

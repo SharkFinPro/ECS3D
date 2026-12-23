@@ -42,7 +42,13 @@ screen order" means; Ctrl+A in the focused panel selects the whole scene depth-f
 the header shows the selected count unless the panel is too narrow to fit it beside the label; Ctrl+A is
 panel-local, not a `KeybindTable` action; the range, row-action targets, depth-first order, count label and
 sort rules live in the headless `ObjectTreeOrder.h`; the viewport has its own rule, described under Viewport
-gizmos below), `SettingsPanel` (the "Settings" window — a
+gizmos below. A plain press on a row of a multi-object selection keeps the selection, and selects that row alone
+only on a release without a drag. Dragging such a row moves the whole selection. An object whose ancestor also
+moves stays inside it, and the rest keep their scene order. A drop onto a row or the empty area puts them last
+under that parent, in order, including the ones already there; a single object already there is left alone. A
+drop between rows puts them together at the insertion line. A target inside any moved object's subtree is
+refused. The drop sends `reorderObject` ops, which record positions for undo, as one `batch`, or a plain op for
+one, or nothing when the tree would not change; the rules live in the headless `ObjectTreeMove.h`), `SettingsPanel` (the "Settings" window — a
 section nav beside the selected section's content, opening centered at a font-relative default size on first use
 (a saved panel layout wins; `SettingsPanelLayout.h` holds that math) with the Keybinds columns sized from
 their content, reading and writing `ECS3DSettings` directly since

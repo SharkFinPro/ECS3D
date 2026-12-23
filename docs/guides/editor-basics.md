@@ -18,6 +18,8 @@ The "Objects" panel is the hierarchy: every object in the current scene, as a tr
 - Right-click a row for Add Child, Duplicate, Save as Prefab and Delete.
 - Drag a row onto another row to make it a child of that row. Drop it on empty space to move it to the root.
   The thin drop zones between rows place it at that position among its siblings.
+- Dragging one of several selected rows moves all of them, as a single undoable step. They keep the order they
+  have in the scene and arrive together. A selected object inside another selected object moves along inside it.
 - The Sort control switches between Authored Order and Alphabetical. This only changes how the tree is
   shown.
 - A plain click selects one object. Ctrl+click adds or removes one object from the selection. Shift+click
