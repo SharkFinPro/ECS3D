@@ -22,9 +22,19 @@ struct ServerCallbacks
   void (*authorized)(int32_t connId, uint8_t role) = nullptr;
 };
 
+// The most connections a server holds at once.
+struct ConnectionCaps
+{
+  int32_t maxConnections = 100;
+  int32_t maxConnectionsPerAddress = 32;
+};
+
 class ServerTransport {
 public:
   virtual ~ServerTransport() = default;
+
+  // Applies to the connections accepted afterward; call before start.
+  virtual void setConnectionCaps(const ConnectionCaps& caps) = 0;
 
   // Registers the callbacks, then starts listening. Returns the bound port, or a negative ServerStartError.
   virtual int32_t start(int32_t port, bool editMode, const std::string& authToken,

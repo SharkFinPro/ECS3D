@@ -327,7 +327,12 @@ internal sealed class WebSocketBackend : TransportBackend
         break;
       }
 
-      var thread = new Thread(() => HandleClient(tcp))
+      if (!TryClaimSlot(tcp, out var address))
+      {
+        continue;
+      }
+
+      var thread = new Thread(() => HandleClient(tcp, address))
       {
         IsBackground = true,
         Name = "ecs3d-net-client"
@@ -353,6 +358,7 @@ internal sealed class WebSocketBackend : TransportBackend
       if (!accepted)
       {
         try { tcp.Close(); } catch { /* ignore */ }
+        Limiter.Release(address);
         continue;
       }
 
@@ -360,7 +366,7 @@ internal sealed class WebSocketBackend : TransportBackend
     }
   }
 
-  private void HandleClient(TcpClient tcp)
+  private void HandleClient(TcpClient tcp, IPAddress address)
   {
     WebSocket? ws = null;
     CancellationTokenSource? cts = null;
@@ -403,7 +409,7 @@ internal sealed class WebSocketBackend : TransportBackend
 
       if (first is null || first.Length < 1 || !TryAuthorizeHandshake(first[0], Payload(first), out var grantedRole))
       {
-        Transport.Log(TransportLogLevel.Warn, "Rejected a connection that failed the handshake.");
+        Rejections.Warn("Rejected a connection that failed the handshake.");
         return;
       }
 
@@ -447,6 +453,8 @@ internal sealed class WebSocketBackend : TransportBackend
           _connections.Remove(conn);
         }
       }
+
+      Limiter.Release(address);
 
       try
       {

@@ -235,6 +235,24 @@ public sealed class WebSocketBackendLoopbackTests : IDisposable
     }
   }
 
+  // A refused socket is closed at accept: end of stream or a reset. A read that times out throws instead.
+  private static bool ServerClosesSocket(int port)
+  {
+    using var tcp = new TcpClient();
+    tcp.Connect(IPAddress.Loopback, port);
+    var stream = tcp.GetStream();
+    stream.ReadTimeout = WaitMs;
+    try
+    {
+      return stream.Read(new byte[1], 0, 1) == 0;
+    }
+    catch (IOException error) when (error.InnerException is not SocketException
+      { SocketErrorCode: SocketError.TimedOut })
+    {
+      return true;
+    }
+  }
+
   private static void RunWithDeadline(Action action, string what)
   {
     var task = Task.Run(action);
@@ -954,5 +972,40 @@ public sealed class WebSocketBackendLoopbackTests : IDisposable
     WaitFor(() => server.ServerConnectionCount() == 1, "the client to join the OS-picked port");
 
     Assert.Equal(port, server.ServerStart(0, false, ""));
+  }
+
+  [Fact]
+  public void Caps_AFullServerClosesTheNextSocketAndAdmitsOnceAConnectionLeaves()
+  {
+    var server = new WebSocketBackend { MaxConnections = 2 };
+    var port = Start(server);
+
+    var first = Connect(port, RolePlayer);
+    Connect(port, RolePlayer);
+    WaitFor(() => server.ServerConnectionCount() == 2, "both clients to join");
+
+    Assert.True(ServerClosesSocket(port));
+    Assert.True(TransportRecorder.LogContains("Rejected a connection: ServerFull."));
+    Assert.Equal(2, server.ServerConnectionCount());
+
+    RunWithDeadline(first.ClientDisconnect, "ClientDisconnect");
+    WaitFor(() => TransportRecorder.ServerDisconnected.Count == 1, "the server to release the slot");
+
+    Connect(port, RolePlayer);
+    WaitFor(() => server.ServerConnectionCount() == 2, "the next client to take the slot");
+  }
+
+  [Fact]
+  public void Caps_OneAddressIsHeldToItsOwnLimit()
+  {
+    var server = new WebSocketBackend { MaxConnectionsPerAddress = 1 };
+    var port = Start(server);
+
+    Connect(port, RolePlayer);
+    WaitFor(() => server.ServerConnectionCount() == 1, "the first client to join");
+
+    Assert.True(ServerClosesSocket(port));
+    Assert.True(TransportRecorder.LogContains("Rejected a connection: TooManyFromAddress."));
+    Assert.Equal(1, server.ServerConnectionCount());
   }
 }

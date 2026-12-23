@@ -70,6 +70,15 @@ TEST_F(NetServerTest, StartForwardsPortEditModeAndTokenAndReportsTheBoundPort)
   EXPECT_EQ(server->port(), boundPort);
 }
 
+TEST_F(NetServerTest, SetConnectionCapsReachesTheTransport)
+{
+  server->setConnectionCaps({7, 3});
+
+  ASSERT_EQ(transport->capsCalls.size(), 1u);
+  EXPECT_EQ(transport->capsCalls[0].maxConnections, 7);
+  EXPECT_EQ(transport->capsCalls[0].maxConnectionsPerAddress, 3);
+}
+
 TEST_F(NetServerTest, StartForwardsAPlayModeServer)
 {
   server->start(3000, false, "");

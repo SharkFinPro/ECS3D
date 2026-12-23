@@ -20,11 +20,19 @@ namespace {
   using ServerSendToManyFn = void(*)(const int32_t*, int32_t, uint8_t, const uint8_t*, int32_t);
   using ServerConnectionCountFn = int32_t(*)();
   using SetCallbackFn = void(*)(void*);
+  using SetConnectionCapsFn = void(*)(int32_t, int32_t);
 }
 
 ManagedServerTransport::ManagedServerTransport(std::shared_ptr<ManagedHost> host)
   : m_host(std::move(host))
 {}
+
+void ManagedServerTransport::setConnectionCaps(const ConnectionCaps& caps)
+{
+  void* setCapsFn = m_host->getDelegate(kAssembly, kType, "serverSetConnectionCaps");
+
+  reinterpret_cast<SetConnectionCapsFn>(setCapsFn)(caps.maxConnections, caps.maxConnectionsPerAddress);
+}
 
 int32_t ManagedServerTransport::start(const int32_t port, const bool editMode, const std::string& authToken,
                                       const ServerCallbacks& callbacks)

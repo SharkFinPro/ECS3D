@@ -18,6 +18,9 @@ public:
 
   ~NetServer();
 
+  // Sets the connection caps for the connections accepted afterward; call before start.
+  void setConnectionCaps(const ConnectionCaps& caps) const;
+
   // editMode enables granting Role::editor at the handshake; authToken (if non-empty) is the token an
   // editor must then present to be authorized. Throws std::runtime_error, leaving the server stopped, when
   // the transport cannot listen on port (taken, out of range, or any other failure).

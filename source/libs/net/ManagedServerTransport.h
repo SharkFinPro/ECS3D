@@ -13,6 +13,8 @@ class ManagedServerTransport : public ServerTransport {
 public:
   explicit ManagedServerTransport(std::shared_ptr<ManagedHost> host);
 
+  void setConnectionCaps(const ConnectionCaps& caps) override;
+
   int32_t start(int32_t port, bool editMode, const std::string& authToken,
                 const ServerCallbacks& callbacks) override;
 

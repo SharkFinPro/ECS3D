@@ -78,6 +78,37 @@ namespace
     return *seconds;
   }
 
+  // Consumes the value of a connection cap flag into caps; any other argument is left alone.
+  void parseConnectionCapOption(const std::string& flag, const int argc, char** argv, int& index,
+                                net::ConnectionCaps& caps)
+  {
+    if (flag != "--max-connections" && flag != "--max-connections-per-address")
+    {
+      return;
+    }
+
+    if (index + 1 >= argc)
+    {
+      throw std::invalid_argument(flag + " needs a value (1-10000).");
+    }
+
+    const std::string text = argv[++index];
+    const auto count = net::parseConnectionCountArgument(text);
+    if (!count)
+    {
+      throw std::invalid_argument("Invalid " + flag + " value '" + text + "': expected 1-10000.");
+    }
+
+    if (flag == "--max-connections")
+    {
+      caps.maxConnections = *count;
+    }
+    else
+    {
+      caps.maxConnectionsPerAddress = *count;
+    }
+  }
+
   // --edit is the launch-capability gate that allows editor connections; absent it the server is a
   // pure play server. --token, when set, is the secret an editor must present to be authorized;
   // main generates one for an --edit server given none. --open-edit implies --edit and skips that, so any
@@ -129,6 +160,10 @@ namespace
       else if (isValueFlag(arg, "--token", i, argc))
       {
         options.authToken = argv[++i];
+      }
+      else
+      {
+        parseConnectionCapOption(arg, argc, argv, i, options.connectionCaps);
       }
     }
 

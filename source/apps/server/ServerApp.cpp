@@ -135,6 +135,7 @@ ServerApp::ServerApp(LaunchOptions options)
   loadStartupProject();
   warmUp.get();
 
+  m_netServer->setConnectionCaps(m_options.connectionCaps);
   m_netServer->start(m_options.port, m_options.editMode, m_options.authToken);
   reportBoundPort();
 

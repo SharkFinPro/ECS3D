@@ -2,6 +2,7 @@
 #define SERVERAPP_H
 
 #include <Protocol.h>
+#include <ServerTransport.h>
 #include <PlayerSlots.h>
 #include <Lane.h>
 #include <PhysicsSystem.h>
@@ -70,6 +71,7 @@ public:
     bool simulateWhenEmpty = false;
     // Seconds between stats lines in the log; 0 turns them off.
     int statsIntervalSeconds = 10;
+    net::ConnectionCaps connectionCaps;
   };
 
   explicit ServerApp(LaunchOptions options);

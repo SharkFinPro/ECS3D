@@ -148,6 +148,13 @@ public static unsafe class Transport
     }
   }
 
+  // Called before serverStart; see TransportBackend.SetConnectionCaps.
+  [UnmanagedCallersOnly]
+  public static void serverSetConnectionCaps(int maxConnections, int maxConnectionsPerAddress)
+  {
+    _backend.SetConnectionCaps(maxConnections, maxConnectionsPerAddress);
+  }
+
   [UnmanagedCallersOnly]
   public static void serverStop()
   {
