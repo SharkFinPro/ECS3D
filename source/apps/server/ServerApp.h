@@ -6,6 +6,8 @@
 #include <Lane.h>
 #include <PhysicsSystem.h>
 #include <SnapshotLog.h>
+#include "BadMessageLimiter.h"
+#include "ResyncThrottle.h"
 #include "ServerStatsFeed.h"
 #include "StatsSummary.h"
 #include <StatsSubscriptions.h>
@@ -173,7 +175,7 @@ private:
   // Connections whose join has been answered; a later join from one is ignored.
   std::unordered_set<int32_t> m_joinedConnections;
 
-  // Connections whose repeat join has been logged, so a looping client logs once rather than per message.
+  // Connections whose repeat join has been logged, so a looping client is reported once rather than per message.
   std::unordered_set<int32_t> m_repeatJoinWarned;
 
   // Bind connId to the lowest free player slot (idempotent - returns the existing slot if already bound).
@@ -183,6 +185,20 @@ private:
   void handlePossessSlot(const net::Message& message, int32_t senderId);
 
   void sendPlayerSlot(int32_t connId);
+
+  BadMessageLimiter m_badMessages;
+  ResyncThrottle m_resyncThrottle;
+
+  // The only way a client message is refused in the log; disconnects a connection that keeps sending bad ones.
+  void reportBadMessage(int32_t connId, const std::string& reason, BadMessageSeverity severity);
+
+  static void logBadMessageLines(const std::vector<std::string>& lines);
+
+  // The snapshot that repairs a view after a refused edit, held back while ResyncThrottle says so.
+  void resyncRefusedEdit(net::SnapshotReason reason);
+
+  // Sends the recorded terrain chunks now, then the snapshot.
+  void flushEchoAndSnapshot(net::SnapshotReason reason);
 
   // Release a dropped connection's slot and clear its input.
   void handleDisconnect(int32_t connId);
@@ -227,9 +243,9 @@ private:
 
   void handleJoin(const net::Message& message, int32_t senderId);
 
-  void handleEditComponent(const net::Message& message);
+  void handleEditComponent(const net::Message& message, int32_t senderId);
 
-  void handleSceneEdit(const net::Message& message);
+  void handleSceneEdit(const net::Message& message, int32_t senderId);
 
   // Hands a just-applied setSceneScriptFields edit to the running instance; any other edit does nothing.
   void pushSceneScriptFields(const SceneAsset& scene, const nlohmann::json& edit) const;
@@ -238,10 +254,10 @@ private:
 
   // The editor's project root changed without a load (Save As): scripts compile from it at once when the scene is
   // stopped, else once it stops.
-  void handleProjectRoot(const net::Message& message);
+  void handleProjectRoot(const net::Message& message, int32_t senderId);
 
   // Drops a root the policy refuses, with the warnings; rootPresent says whether the message carried one at all.
-  void acceptScriptRoot(std::optional<std::filesystem::path>& root, bool rootPresent) const;
+  void acceptScriptRoot(std::optional<std::filesystem::path>& root, bool rootPresent, int32_t senderId);
 
   // Sets m_projectRoot, rebuilds the script system from it and warms it up; forWhat names the cause in a failure.
   void rebuildScriptsFromRoot(const std::filesystem::path& root, const std::string& forWhat);
@@ -288,10 +304,6 @@ private:
   // The streams' focus for a restart that has no one connection to look through: the terrain's origin.
   [[nodiscard]] static terrain::TerrainStreamer::FocusFor terrainOriginFocus();
 
-  // Terrains a stray upload was already warned about in this project load.
-  std::unordered_set<uuids::uuid> m_terrainUploadWarned;
-  std::unordered_set<uuids::uuid> m_terrainRequestWarned;
-
   void finishProjectLoad();
 
   // Whether the current scene is running, the only state in which a fixed step does any work.
@@ -332,17 +344,18 @@ private:
   // Tells the editor that sent a terrain palette edit whether it was accepted; nothing for any other edit.
   void sendPaletteAnswer(int32_t connId, const std::optional<terrain::PaletteAnswer>& answer) const;
 
-  void handleRenameAsset(const net::Message& message);
+  void handleRenameAsset(const net::Message& message, int32_t senderId);
 
-  void handleRemoveAsset(const net::Message& message);
+  void handleRemoveAsset(const net::Message& message, int32_t senderId);
 
   void handleInputState(const net::Message& message, int32_t senderId);
 
-  void handleSceneControl(const net::Message& message);
+  void handleSceneControl(const net::Message& message, int32_t senderId);
 
   void applySceneControl(net::SceneControlOp op, SceneAsset& scene, bool wasStopped);
 
-  void loadScene(const std::string& sceneUUID);
+  // False when the uuid names no scene.
+  [[nodiscard]] bool loadScene(const std::string& sceneUUID);
 
   // Drains m_remoteLogSink (capped, so one storm-sized batch cannot dominate a send) and forwards what
   // comes out to editor connections as a serverLog message. Called once per run() loop iteration rather

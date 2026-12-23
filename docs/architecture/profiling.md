@@ -110,8 +110,8 @@ before it reserves memory.
 ## Server statistics to editors
 
 `ServerApp` honors `statsSubscribe` from any connection the transport authorized as `Role::editor`, on an edit or a
-play server (`mayReceiveServerStats` in `ServerPolicy.h`); a player's attempt is refused with one warning per
-connection. A subscription lasts until the connection unsubscribes or drops, so an editor subscribes again after every
+play server (`mayReceiveServerStats` in `ServerPolicy.h`); a player's attempt is refused and reported as a bad
+message ([apps.md](apps.md#bad-client-messages)). A subscription lasts until the connection unsubscribes or drops, so an editor subscribes again after every
 join. `net::StatsSubscriptions` keeps the subscribers and the node-table epoch each was last sent.
 
 `ServerApp::sendServerStatsIfDue` runs after `logStatsIfDue` and sends at most every `serverStatsPeriod` (250 ms).

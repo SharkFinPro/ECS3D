@@ -31,8 +31,8 @@ void ServerApp::handleClientMessage(const net::Message& message, const int32_t s
   // (which needs no token) must not be able to reach the same handlers.
   if (!isMessageAuthorized(message, senderId))
   {
-    Log::error(LogCategory::server, "Discarded a message of type " + std::to_string(static_cast<int>(message.getType())) +
-                        " from connection " + std::to_string(senderId) + ": not an authorized editor.");
+    reportBadMessage(senderId, "Discarded a message of type " + std::to_string(static_cast<int>(message.getType()))
+      + ": not an authorized editor.", BadMessageSeverity::offense);
     return;
   }
 
@@ -65,11 +65,11 @@ void ServerApp::handleEditorMessage(const net::Message& message, const int32_t s
   switch (message.getType())
   {
     case net::MessageType::editComponent:
-      handleEditComponent(message);
+      handleEditComponent(message, senderId);
       break;
 
     case net::MessageType::sceneEdit:
-      handleSceneEdit(message);
+      handleSceneEdit(message, senderId);
       break;
 
     case net::MessageType::loadProject:
@@ -77,7 +77,7 @@ void ServerApp::handleEditorMessage(const net::Message& message, const int32_t s
       break;
 
     case net::MessageType::projectRoot:
-      handleProjectRoot(message);
+      handleProjectRoot(message, senderId);
       break;
 
     case net::MessageType::addAsset:
@@ -85,15 +85,15 @@ void ServerApp::handleEditorMessage(const net::Message& message, const int32_t s
       break;
 
     case net::MessageType::renameAsset:
-      handleRenameAsset(message);
+      handleRenameAsset(message, senderId);
       break;
 
     case net::MessageType::removeAsset:
-      handleRemoveAsset(message);
+      handleRemoveAsset(message, senderId);
       break;
 
     case net::MessageType::sceneControl:
-      handleSceneControl(message);
+      handleSceneControl(message, senderId);
       break;
 
     case net::MessageType::terrainChunks:
@@ -104,7 +104,10 @@ void ServerApp::handleEditorMessage(const net::Message& message, const int32_t s
       handleTerrainEdit(message, senderId);
       break;
 
-    default: break;
+    default:
+      reportBadMessage(senderId, "Ignored a message of unknown type "
+        + std::to_string(static_cast<int>(message.getType())) + ".", BadMessageSeverity::offense);
+      break;
   }
 }
 
@@ -123,8 +126,7 @@ void ServerApp::handleJoin(const net::Message& message, const int32_t senderId)
   if (plan.warnRepeat)
   {
     m_repeatJoinWarned.insert(senderId);
-    Log::warn(LogCategory::server, "Ignored a repeat join from connection " + std::to_string(senderId)
-      + ": a connection joins once.");
+    reportBadMessage(senderId, "Ignored a repeat join: a connection joins once.", BadMessageSeverity::refusal);
   }
 
   if (!plan.answer)
@@ -163,8 +165,8 @@ std::optional<int32_t> ServerApp::assignPlayerSlot(const int32_t connId)
   {
     if (m_slotlessConnections.insert(connId).second)
     {
-      Log::warn(LogCategory::server, "Refused connection " + std::to_string(connId) + " a player slot: all "
-        + std::to_string(maxPlayerSlot + 1) + " slots (0.." + std::to_string(maxPlayerSlot) + ") are held.");
+      reportBadMessage(connId, "Refused a player slot: all " + std::to_string(maxPlayerSlot + 1) + " slots (0.."
+        + std::to_string(maxPlayerSlot) + ") are held.", BadMessageSeverity::refusal);
     }
 
     return std::nullopt;
@@ -196,14 +198,15 @@ void ServerApp::handlePossessSlot(const net::Message& message, const int32_t sen
   // else's character.
   if (!m_options.editMode || !m_netServer->isEditor(senderId))
   {
-    Log::warn(LogCategory::server, "Discarded a possessSlot from connection " + std::to_string(senderId)
-      + ": not the authorized editor of an edit-mode server.");
+    reportBadMessage(senderId, "Discarded a possessSlot: not the authorized editor of an edit-mode server.",
+                     BadMessageSeverity::offense);
     return;
   }
 
   const auto requested = replication::parsePossessSlot(message);
   if (!requested)
   {
+    reportBadMessage(senderId, "Discarded a malformed possessSlot.", BadMessageSeverity::offense);
     return;
   }
 
@@ -228,13 +231,13 @@ void ServerApp::handlePossessSlot(const net::Message& message, const int32_t sen
   }
   else if (outcome.result == PossessResult::held)
   {
-    Log::warn(LogCategory::server, "Refused " + connection + " player slot " + std::to_string(*requested)
-      + ": another connection holds it.");
+    reportBadMessage(senderId, "Refused player slot " + std::to_string(*requested)
+      + ": another connection holds it.", BadMessageSeverity::refusal);
   }
   else if (outcome.result == PossessResult::outOfRange)
   {
-    Log::warn(LogCategory::server, "Refused " + connection + " player slot " + std::to_string(*requested)
-      + ": outside 0.." + std::to_string(maxPlayerSlot) + ".");
+    reportBadMessage(senderId, "Refused player slot " + std::to_string(*requested) + ": outside 0.."
+      + std::to_string(maxPlayerSlot) + ".", BadMessageSeverity::offense);
   }
 
   sendPlayerSlot(senderId);
@@ -244,12 +247,8 @@ void ServerApp::handleStatsSubscribe(const net::Message& message, const int32_t 
 {
   if (!mayReceiveServerStats(m_netServer->isEditor(senderId)))
   {
-    if (m_statsSubscriptions.warnRefusalOnce(senderId))
-    {
-      Log::warn(LogCategory::server, "Refused a server statistics subscription from connection "
-        + std::to_string(senderId) + ": not an authorized editor.");
-    }
-
+    reportBadMessage(senderId, "Refused a server statistics subscription: not an authorized editor.",
+                     BadMessageSeverity::offense);
     return;
   }
 
@@ -282,6 +281,7 @@ void ServerApp::handleDisconnect(const int32_t connId)
   m_slotlessConnections.erase(connId);
   m_joinedConnections.erase(connId);
   m_repeatJoinWarned.erase(connId);
+  logBadMessageLines(m_badMessages.forget(connId, std::chrono::steady_clock::now()));
 
   const auto slot = m_playerSlots.release(connId);
   if (!slot)
@@ -317,6 +317,7 @@ void ServerApp::handleInputState(const net::Message& message, const int32_t send
   const auto payload = replication::parseInputState(message);
   if (!payload.has_value())
   {
+    reportBadMessage(senderId, "Discarded a malformed input state.", BadMessageSeverity::offense);
     return;
   }
 
@@ -344,28 +345,25 @@ void ServerApp::handleInputState(const net::Message& message, const int32_t send
   }
 }
 
-void ServerApp::handleSceneControl(const net::Message& message)
+void ServerApp::handleSceneControl(const net::Message& message, const int32_t senderId)
 {
   net::MessageReader reader(message);
 
-  net::SceneControlOp op;
-  try
+  // A payload too short for its op or uuid throws, and drainNetwork reports it.
+  const auto op = reader.read<net::SceneControlOp>();
+
+  if (op > net::SceneControlOp::loadScene)
   {
-    op = reader.read<net::SceneControlOp>();
-  }
-  catch (const std::exception&)
-  {
+    reportBadMessage(senderId, "Discarded a scene control of unknown operation "
+      + std::to_string(static_cast<int>(op)) + ".", BadMessageSeverity::offense);
     return;
   }
 
   if (op == net::SceneControlOp::loadScene)
   {
-    try
+    if (!loadScene(reader.readString()))
     {
-      loadScene(reader.readString());
-    }
-    catch (const std::exception&)
-    {
+      reportBadMessage(senderId, "Ignored a scene load: no such scene.", BadMessageSeverity::refusal);
     }
     return;
   }
@@ -374,7 +372,7 @@ void ServerApp::handleSceneControl(const net::Message& message)
   {
     if (const auto reason = terrain::pendingUploadReason(*m_terrainStore))
     {
-      Log::warn(LogCategory::server, *reason);
+      reportBadMessage(senderId, *reason, BadMessageSeverity::refusal);
       return;
     }
   }
@@ -393,7 +391,7 @@ void ServerApp::handleSceneControl(const net::Message& message)
   }
   catch (const std::exception& e)
   {
-    Log::error(LogCategory::server, e.what());
+    reportBadMessage(senderId, std::string("A scene control failed: ") + e.what(), BadMessageSeverity::offense);
   }
 
   // Stop resets transforms to their initial values and start/pause change the sim state; re-snapshot so

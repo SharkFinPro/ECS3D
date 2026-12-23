@@ -37,6 +37,9 @@ public:
   virtual void sendToMany(std::span<const int32_t> connIds, uint8_t type,
                           std::span<const uint8_t> payload) const = 0;
 
+  // Drops one connection; its disconnect callback follows as for any other drop. A no-op for one already gone.
+  virtual void disconnect(int32_t connId) const = 0;
+
   [[nodiscard]] virtual int32_t connectionCount() const = 0;
 };
 

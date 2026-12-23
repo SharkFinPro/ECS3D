@@ -54,26 +54,14 @@ TEST(StatsSubscriptions, SubscribingTwiceIsOneSubscriberThatGetsTheTableAgain)
   EXPECT_TRUE(recipients.withoutNodeTable.empty());
 }
 
-TEST(StatsSubscriptions, ForgetRemovesTheSubscriberAndTheRefusalWarning)
+TEST(StatsSubscriptions, ForgetRemovesTheSubscriber)
 {
   net::StatsSubscriptions subscriptions;
   subscriptions.subscribe(2);
-  EXPECT_TRUE(subscriptions.warnRefusalOnce(2));
-  EXPECT_FALSE(subscriptions.warnRefusalOnce(2));
 
   subscriptions.forget(2);
 
   EXPECT_TRUE(subscriptions.empty());
-  EXPECT_TRUE(subscriptions.warnRefusalOnce(2));
-}
-
-TEST(StatsSubscriptions, RefusalWarningsAreIndependentPerConnection)
-{
-  net::StatsSubscriptions subscriptions;
-
-  EXPECT_TRUE(subscriptions.warnRefusalOnce(1));
-  EXPECT_TRUE(subscriptions.warnRefusalOnce(2));
-  EXPECT_FALSE(subscriptions.warnRefusalOnce(1));
 }
 
 TEST(StatsSubscriptions, SubscribersInDifferentStatesSplitAndSort)

@@ -16,12 +16,6 @@ void StatsSubscriptions::unsubscribe(const int32_t connId)
 void StatsSubscriptions::forget(const int32_t connId)
 {
   unsubscribe(connId);
-  m_refusalWarned.erase(connId);
-}
-
-bool StatsSubscriptions::warnRefusalOnce(const int32_t connId)
-{
-  return m_refusalWarned.insert(connId).second;
 }
 
 bool StatsSubscriptions::empty() const

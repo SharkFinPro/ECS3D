@@ -44,6 +44,9 @@ public:
   // A no-op if that connection has disconnected.
   void sendTo(int32_t connId, const Message& message) const;
 
+  // Drops one connection. It is reported through takeDisconnected() like any other.
+  void disconnect(int32_t connId) const;
+
   // The number of clients currently connected to the transport. Used by an ephemeral (editor/client-
   // spawned) server to detect when its last connection drops; returns 0 before start().
   [[nodiscard]] int connectionCount() const;

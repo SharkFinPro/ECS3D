@@ -1,6 +1,7 @@
 #ifndef SERVERPOLICY_H
 #define SERVERPOLICY_H
 
+#include "BadMessageLimiter.h"
 #include <Protocol.h>
 #include <Replication.h>
 #include <RemoteLogSink.h>
@@ -204,6 +205,20 @@ inline constexpr auto serverStatsPeriod = std::chrono::milliseconds(250);
   }
 
   return true;
+}
+
+// A missing field is the sender's own fault; every other refusal can come from racing another edit.
+[[nodiscard]] constexpr BadMessageSeverity sceneEditRefusalSeverity(const replication::SceneEditResult result) noexcept
+{
+  return result == replication::SceneEditResult::malformedEdit ? BadMessageSeverity::offense
+                                                               : BadMessageSeverity::refusal;
+}
+
+[[nodiscard]] constexpr BadMessageSeverity componentEditRefusalSeverity(
+  const replication::ComponentEditResult result) noexcept
+{
+  return result == replication::ComponentEditResult::malformedPayload ? BadMessageSeverity::offense
+                                                                      : BadMessageSeverity::refusal;
 }
 
 // Caps what one forward can hand to the network, so a log storm costs bounded work per loop iteration instead of

@@ -22,6 +22,8 @@ public:
 
   void sendToMany(std::span<const int32_t> connIds, uint8_t type, std::span<const uint8_t> payload) const override;
 
+  void disconnect(int32_t connId) const override;
+
   [[nodiscard]] int32_t connectionCount() const override;
 
 private:
@@ -33,6 +35,7 @@ private:
   void* m_broadcastFn = nullptr;
   void* m_connectionCountFn = nullptr;
   void* m_sendToManyFn = nullptr;
+  void* m_disconnectFn = nullptr;
 };
 
 }

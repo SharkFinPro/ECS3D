@@ -190,6 +190,14 @@ void NetServer::sendToConnections(const std::vector<int32_t>& connIds, const Mes
   m_transport->sendToMany(connIds, static_cast<uint8_t>(message.getType()), message.bytes());
 }
 
+void NetServer::disconnect(const int32_t connId) const
+{
+  if (m_started)
+  {
+    m_transport->disconnect(connId);
+  }
+}
+
 int NetServer::editorCount() const
 {
   return static_cast<int>(m_connections.editorIds().size());

@@ -19,6 +19,9 @@ full notes are in [docs/architecture/apps.md](../../../docs/architecture/apps.md
 - The log reaches editor connections through a `RemoteLogSink` only on an `--edit` server, since a play server admits
   an editor without a token. `forwardDrainedLog` in `ServerPolicy.h` sets each batch's caps.
 - Which refused edits answer with a resync snapshot is decided in `ServerPolicy.h`.
+- A refusal on the client-message path is never logged directly: it goes through `ServerApp::reportBadMessage`, and its
+  snapshot through `resyncRefusedEdit`. The suite includes `BadMessageLimiter.h` and `ResyncThrottle.h`. See
+  [apps.md](../../../docs/architecture/apps.md#bad-client-messages).
 - `DefaultParticleEffects.cpp`, `DefaultParticleLayers.cpp`, `DefaultParticles.cpp`, `DefaultProject.cpp`, `DefaultScenes.cpp`, `DefaultShapes.cpp`, `DefaultTerrain.cpp`, `DefaultTerrainCaves.cpp`, `DefaultTerrainPaint.cpp`,
   `DefaultTerrainTiles.cpp`, `DefaultWelcome.cpp`, `RestPose.cpp` and `ShutdownSignal.cpp` compile into the test suite. The shape formulas mirror `tools/shapes/library.py`, and a test pins coordinates from both.
 - Outside the Particles gallery, a built-in scene places an effect only at the object that motivates it (a light, a landmark, a terrain feature). Add the row to `DefaultParticlesTest`'s motivation table with it. An effect a `ContactEffect` script plays where bodies land and slide is stated in its host table instead.

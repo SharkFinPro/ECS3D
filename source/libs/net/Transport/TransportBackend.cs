@@ -87,6 +87,9 @@ internal abstract class TransportBackend
   public abstract int ServerConnectionCount();
   public abstract void ServerBroadcast(byte type, nint data, int len);
 
+  // Closes one connection; its receive loop delivers the disconnect. A connId that is gone is ignored.
+  public abstract void ServerDisconnect(int connId);
+
   // Sends to exactly the connIdCount connections named by connIds (a native int32 array), rather than
   // every connection like ServerBroadcast - for data only those connections may see (a join's snapshot, the
   // server's own log for editors). One call for the whole fan-out. Sends are queued per connection and

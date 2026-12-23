@@ -78,6 +78,8 @@ on TCP it bounds each underlying socket send, so it drops a peer that stops read
 drips a few bytes at a time is caught by the queue cap instead. Either way a peer that stops reading
 disconnects only itself and the tick never blocks on it. Messages still queued when a connection closes or
 the server stops are discarded, not flushed.
+`ServerTransport::disconnect` (`ServerDisconnect` in each backend) drops one connection the same way; its receive
+loop still delivers the one disconnect callback.
 Shutdown joins every socket thread it started before returning: `ServerStop` flips `_serverRunning` and
 takes its snapshot of started threads in the same lock the accept loop checks that flag and registers a
 new thread under, so a thread that starts is one this call goes on to join; it then closes the listener

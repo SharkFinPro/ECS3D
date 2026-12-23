@@ -44,6 +44,7 @@ public:
   mutable std::vector<BroadcastCall> broadcastCalls;
   mutable std::vector<SendToManyCall> sendToManyCalls;
   mutable int connectionCountCalls = 0;
+  mutable std::vector<int32_t> disconnectedIds;
 
   int32_t start(const int32_t port, const bool editMode, const std::string& authToken,
                 const net::ServerCallbacks& registered) override
@@ -73,6 +74,11 @@ public:
                   const std::span<const uint8_t> payload) const override
   {
     sendToManyCalls.push_back({{connIds.begin(), connIds.end()}, type, {payload.begin(), payload.end()}});
+  }
+
+  void disconnect(const int32_t connId) const override
+  {
+    disconnectedIds.push_back(connId);
   }
 
   [[nodiscard]] int32_t connectionCount() const override

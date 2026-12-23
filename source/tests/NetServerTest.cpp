@@ -80,6 +80,17 @@ TEST_F(NetServerTest, StartForwardsAPlayModeServer)
   EXPECT_TRUE(transport->startCalls[0].authToken.empty());
 }
 
+TEST_F(NetServerTest, DisconnectReachesTheTransportOnlyWhileStarted)
+{
+  server->disconnect(3);
+  EXPECT_TRUE(transport->disconnectedIds.empty());
+
+  server->start(0, false, "");
+  server->disconnect(7);
+
+  EXPECT_EQ(transport->disconnectedIds, std::vector<int32_t>{7});
+}
+
 TEST_F(NetServerTest, AFailedStartThrowsAndLeavesTheServerStopped)
 {
   struct Case

@@ -215,6 +215,26 @@ public sealed class TcpBackendLoopbackTests : IDisposable
   }
 
   [Fact]
+  public void ServerDisconnect_DropsThatConnectionAloneAndReportsItOnce()
+  {
+    var server = new TcpBackend { HandshakeTimeoutMs = NoHandshakeTimeoutMs };
+    var port = Start(server);
+    var dropped = ConnectAndAwait(server, port, 1);
+    var kept = ConnectAndAwait(server, port, 2);
+
+    server.ServerDisconnect(dropped);
+    server.ServerDisconnect(dropped);
+
+    WaitFor(() => TransportRecorder.ServerDisconnected.Contains(dropped), "the dropped connection's disconnect");
+    WaitFor(() => TransportRecorder.ClientDisconnects == 1, "the dropped client to be told");
+    AssertStays(() => TransportRecorder.ServerDisconnected.Count, 1, "disconnects delivered");
+    Assert.Equal(1, server.ServerConnectionCount());
+
+    TransportRecorder.ServerSendToMany(server, new[] { kept }, 7, new byte[] { 1 });
+    WaitFor(() => TransportRecorder.ClientReceived.Count == 1, "the other connection to still receive");
+  }
+
+  [Fact]
   public void Handshake_ReportsTheGrantedRoleAndRefusesAWrongEditorToken()
   {
     var server = new TcpBackend { HandshakeTimeoutMs = NoHandshakeTimeoutMs };

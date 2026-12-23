@@ -285,6 +285,11 @@ void ServerApp::drainNetwork()
     [this](net::Message& message, int32_t& senderId) { return m_netServer->poll(message, senderId); },
     [this](const net::Message& message, const int32_t senderId)
     {
+      if (m_badMessages.isCutOff(senderId))
+      {
+        return;
+      }
+
       // A bad/malicious message (or a script-bridge hiccup while building a snapshot) must not take the
       // whole server down - that would look like "client connected, then nothing".
       try
@@ -293,7 +298,8 @@ void ServerApp::drainNetwork()
       }
       catch (const std::exception& e)
       {
-        Log::error(LogCategory::server, std::string("Failed to handle client message: ") + e.what());
+        reportBadMessage(senderId, std::string("Failed to handle client message: ") + e.what(),
+                         BadMessageSeverity::offense);
       }
     },
     [this](const int32_t connId)
@@ -311,6 +317,52 @@ void ServerApp::drainNetwork()
         Log::error(LogCategory::server, std::string("Failed to handle disconnect: ") + e.what());
       }
     });
+
+  if (m_resyncThrottle.takeOwed(std::chrono::steady_clock::now()))
+  {
+    try
+    {
+      flushEchoAndSnapshot(net::SnapshotReason::editRefusedResync);
+    }
+    catch (const std::exception& e)
+    {
+      Log::error(LogCategory::server, std::string("Failed to resync after refused edits: ") + e.what());
+    }
+  }
+}
+
+void ServerApp::reportBadMessage(const int32_t connId, const std::string& reason, const BadMessageSeverity severity)
+{
+  const auto verdict = m_badMessages.report(connId, reason, severity, std::chrono::steady_clock::now());
+  logBadMessageLines(verdict.lines);
+
+  if (verdict.disconnect)
+  {
+    m_netServer->disconnect(connId);
+  }
+}
+
+void ServerApp::logBadMessageLines(const std::vector<std::string>& lines)
+{
+  for (const auto& line : lines)
+  {
+    Log::warn(LogCategory::server, line);
+  }
+}
+
+void ServerApp::resyncRefusedEdit(const net::SnapshotReason reason)
+{
+  if (m_resyncThrottle.request(std::chrono::steady_clock::now()))
+  {
+    flushEchoAndSnapshot(reason);
+  }
+}
+
+void ServerApp::flushEchoAndSnapshot(const net::SnapshotReason reason)
+{
+  // Chunks first, so a palette snapshot does not sit over indices the view does not have yet.
+  flushTerrainEcho(std::chrono::steady_clock::now(), true);
+  broadcastSnapshot(reason);
 }
 
 void ServerApp::run()
