@@ -81,6 +81,7 @@ class ObjectGUIManager;
 class InspectorPanel;
 class AssetBrowserPanel;
 class SaveUI;
+class FileDropDialog;
 class EditorSelection;
 class SettingsStore;
 class SettingsPanel;
@@ -231,6 +232,7 @@ private:
   std::shared_ptr<InspectorPanel> m_inspectorPanel;
   std::shared_ptr<AssetBrowserPanel> m_assetBrowser;
   std::shared_ptr<SaveUI> m_saveUI;
+  std::shared_ptr<FileDropDialog> m_fileDrop;
 
   // Drives the viewport translate/rotate/scale gizmo for the current object selection, drawn each frame
   // through the VulkanEngine scene overlay hook registered in the ctor (see createRenderer/the ctor body).
@@ -408,6 +410,8 @@ private:
   void setupAssetBrowser();
 
   void setupSaveUI();
+
+  void setupFileDrop();
 
   void setupViewportGizmo();
 

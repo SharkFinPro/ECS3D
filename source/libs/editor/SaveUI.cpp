@@ -133,9 +133,14 @@ void SaveUI::updateWindowTitle()
   glfwSetWindowTitle(m_renderer->getWindow()->getWindow(), title.c_str());
 }
 
-void SaveUI::setEditable(const bool editable)
+std::vector<std::string> SaveUI::takeDroppedPaths()
 {
-  m_editable = editable;
+  return std::exchange(m_droppedPaths, {});
+}
+
+void SaveUI::requestLoad(const std::filesystem::path& path)
+{
+  guardDiscard(PendingDiscard::loadFile, path);
 }
 
 bool SaveUI::save()
@@ -536,16 +541,13 @@ void SaveUI::registerWindowEvents()
   const auto window = m_renderer->getWindow();
 
   m_dropEventListener = window->on<vke::DropEvent>([this](const vke::DropEvent& e) {
-    if (!m_editable)
+    if (m_discardActivity.isBusy())
     {
-      Log::info(LogCategory::editor, "Connect to a server in edit mode to open a project.");
+      Log::info(LogCategory::editor, "A file dialog is waiting; ignoring the dropped files.");
       return;
     }
 
-    if (e.paths.size() == 1)
-    {
-      guardDiscard(PendingDiscard::loadFile, pathFromUtf8(e.paths.front().c_str()));
-    }
+    m_droppedPaths.insert(m_droppedPaths.end(), e.paths.begin(), e.paths.end());
   });
 
   m_closeRequestListener = window->on<vke::CloseRequestEvent>([this](const vke::CloseRequestEvent&) {

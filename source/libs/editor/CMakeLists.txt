@@ -27,6 +27,11 @@ add_library(${PROJECT_NAME}
   ParticleCurveEditor.h
   ParticleGradientEditor.cpp
   ParticleGradientEditor.h
+  DroppedFiles.h
+  DropFlow.h
+  FileDropDialog.cpp
+  FileDropDialog.h
+  ImportBatch.h
   TransientObject.cpp
   TransientObject.h
   PrefabBodyEdits.h

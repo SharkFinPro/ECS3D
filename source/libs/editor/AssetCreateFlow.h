@@ -3,6 +3,7 @@
 
 #include "AssetNaming.h"
 #include "ModelImportCheck.h"
+#include <AssetImport.h>
 #include <assets/AssetRegistry.h>
 #include <nlohmann/json.hpp>
 #include <algorithm>
@@ -154,6 +155,14 @@ public:
     return m_clashReplaceable;
   }
 
+  // The addAsset blob for an imported model or texture.
+  [[nodiscard]] static nlohmann::json importedAssetJson(const uuids::uuid& assetUUID, const std::string& path,
+                                                        const ImportKind kind)
+  {
+    return { { "assetType", kind == ImportKind::model ? "model" : "texture" },
+             { "uuid", uuids::to_string(assetUUID) }, { "path", path } };
+  }
+
   // The addAsset blob for the pending request. importedPath is the project-relative path a model or texture
   // was copied to; prefabObjectUUID names the object in a new prefab's body.
   [[nodiscard]] nlohmann::json addAssetJson(const uuids::uuid& assetUUID, const std::string& importedPath,
@@ -165,9 +174,9 @@ public:
     switch (m_pending.type)
     {
       case Type::Model:
-        return { { "assetType", "model" }, { "uuid", uuid }, { "path", importedPath } };
+        return importedAssetJson(assetUUID, importedPath, ImportKind::model);
       case Type::Texture:
-        return { { "assetType", "texture" }, { "uuid", uuid }, { "path", importedPath } };
+        return importedAssetJson(assetUUID, importedPath, ImportKind::texture);
       case Type::Scene:
         return { { "assetType", "scene" }, { "uuid", uuid }, { "name", name } };
       case Type::Prefab:

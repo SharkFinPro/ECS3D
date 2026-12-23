@@ -5,6 +5,7 @@
 #include "AssetDragDrop.h"
 #include "AssetNaming.h"
 #include "GuiComponents.h"
+#include "ImportBatch.h"
 #include "Selection.h"
 #include "TerrainCreateFlow.h"
 #include <AssetImport.h>
@@ -683,32 +684,36 @@ bool AssetBrowserPanel::commitAsset(const std::optional<ImportClashChoice> choic
   const auto assetUUID = newUuid();
   const auto& root = m_assetCache->getProjectRoot();
 
-  std::string importedPath;
-
   switch (type)
   {
     case AssetCreateFlow::Type::Model:
     case AssetCreateFlow::Type::Texture:
     {
-      // Copy the file, and what a model names, into the project so the GpuAssetCache can load it.
       const auto kind = type == AssetCreateFlow::Type::Model ? ImportKind::model : ImportKind::texture;
-      const auto plan =
-        planAssetImport(root, { pathFromUtf8(m_flow->pending().sourcePath.c_str()), name, kind },
-                        recordedAssetPaths(*m_assetRegistry));
-      if (plan.error.empty() && plan.clash && !choice)
+      const auto plans =
+        importBatch::plan(root, { { pathFromUtf8(m_flow->pending().sourcePath.c_str()), name, kind } },
+                          recordedAssetPaths(*m_assetRegistry));
+      const auto& plan = plans.front();
+      if (!plan.error.empty())
+      {
+        throw std::runtime_error(plan.error);
+      }
+
+      if (plan.clash && !choice)
       {
         m_flow->holdClash(plan.target, plan.replaceable);
         return false;
       }
 
-      const auto result = executeAssetImport(plan, choice);
-      if (!result.error.empty())
+      const auto outcome = importBatch::run(plans, choice);
+      if (!outcome.failures.empty())
       {
-        throw std::runtime_error(result.error);
+        throw std::runtime_error(outcome.failures.front());
       }
 
-      importedPath = result.path;
-      break;
+      publishImport(outcome.imported.front());
+      m_flow->committed(assetUUID);
+      return true;
     }
     case AssetCreateFlow::Type::Script:
     {
@@ -738,17 +743,21 @@ bool AssetBrowserPanel::commitAsset(const std::optional<ImportClashChoice> choic
       break;
   }
 
-  if (!importedPath.empty() && AssetCreateFlow::keepsRecord(*m_assetRegistry, importedPath))
+  m_onAddAsset(m_flow->addAssetJson(assetUUID, "", uuids::to_string(newUuid())));
+  m_flow->committed(assetUUID);
+  return true;
+}
+
+void AssetBrowserPanel::publishImport(const ImportedFile& file)
+{
+  if (AssetCreateFlow::keepsRecord(*m_assetRegistry, file.path))
   {
     m_assetCache->requestAssetReset();
   }
-  else
+  else if (m_onAddAsset)
   {
-    m_onAddAsset(m_flow->addAssetJson(assetUUID, importedPath, uuids::to_string(newUuid())));
+    m_onAddAsset(AssetCreateFlow::importedAssetJson(newUuid(), file.path, file.kind));
   }
-
-  m_flow->committed(assetUUID);
-  return true;
 }
 
 void AssetBrowserPanel::activateCreatedScene()
