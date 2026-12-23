@@ -35,6 +35,7 @@ namespace {
       case net::MessageType::terrainChunks:
       case net::MessageType::terrainEdit:
       case net::MessageType::projectRoot:
+      case net::MessageType::historyStep:
         return true;
 
       case net::MessageType::undefined:
@@ -53,6 +54,7 @@ namespace {
       case net::MessageType::statsSubscribe:
       case net::MessageType::serverStats:
       case net::MessageType::terrainPaletteAnswer:
+      case net::MessageType::historyRefused:
         return false;
     }
 
@@ -173,7 +175,8 @@ TEST(ServerPolicyTest, NamedMutationTypes)
                           net::MessageType::sceneControl, net::MessageType::loadProject,
                           net::MessageType::addAsset, net::MessageType::renameAsset,
                           net::MessageType::removeAsset, net::MessageType::terrainChunks,
-                          net::MessageType::terrainEdit, net::MessageType::projectRoot})
+                          net::MessageType::terrainEdit, net::MessageType::projectRoot,
+                          net::MessageType::historyStep})
   {
     EXPECT_TRUE(isMutationAuthorized(type, true, true)) << static_cast<int>(type);
     EXPECT_FALSE(isMutationAuthorized(type, true, false)) << static_cast<int>(type);

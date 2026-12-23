@@ -104,6 +104,27 @@ redo stack needs no such rule.
 `HistoryOutcome` carries the refused step's label and the number of further steps dropped, which the editor
 logs.
 
+## Refusals by the server
+
+The editor's view can lag the server, so the server may refuse an edit that validation passed. The editor wraps
+every message an undo or redo sends in a `historyStep` naming the history entry (`edits/HistoryWire.h`). The
+chunk uploads that follow a terrain restore are not wrapped. `ServerApp::handleHistoryStep` handles the inner
+message as usual. A refused one is answered with `historyRefused`, carrying the entry id and a reason, to the
+sending connection alone and after any resync snapshot.
+
+The editor passes the id to `PlaySessionHistory::reportRejected`, which looks in the current history and then in
+the one stashed by play. The entry is removed rather than put back, or a step the server keeps refusing would
+block every older one. Its dependents are dropped by the rules above:
+
+| Refused | Found on | Dependents dropped from | New tokens |
+|---------|----------|-------------------------|------------|
+| undo | redo stack | undo stack | undo entries, base, redo entries undone after it |
+| redo | undo stack | redo stack | redo entries, undo entries above it |
+
+A step with several messages may be refused more than once. The later refusals name an id the history no longer
+holds, as does a refusal that arrives after a new edit cleared the redo stack. The history is left alone then,
+and the editor holds the project unsaved.
+
 ## Unsaved changes
 
 The editor's dirty flag is the headless `editor/UnsavedChanges.h`: the project is dirty when
@@ -115,10 +136,10 @@ different edit at the same depth is a different position. Trimming the oldest en
 history gives the base state a fresh token, so a save point that is lost stays dirty until the next save
 instead of matching by accident; a save point still on the stack survives a trim. A refused undo leaves the
 dropped steps' effects in the scene, so it gives every remaining undo entry and the base a fresh token. A
-refused redo gives the remaining redo entries fresh tokens and leaves the position alone. `SaveUI` reads the position through a provider the editor sets to `PlaySessionHistory::authoredPosition()`,
-at save time and at check time. Undo and redo move the position when the request is built, before the server
-confirms it; `reportUndoRejected`/`reportRedoRejected` have no caller, so a server-side rejection is not
-reflected.
+refused redo gives the remaining redo entries fresh tokens and leaves the position alone. `SaveUI` reads the
+position through a provider the editor sets to `PlaySessionHistory::authoredPosition()`, at save time and at
+check time. Undo and redo move the position when the request is built, before the server confirms it. A
+[refusal by the server](#refusals-by-the-server) gives new tokens to every state it invalidates.
 
 `SaveUI::markEdited` is only for an edit with no history entry (an asset op or scene edit nothing could be
 derived for, `forgetSaveTarget`, an edit made while a play session runs): it latches until the next save. A
@@ -177,7 +198,7 @@ dependents) even though nothing about it is actually wrong. `reportHistoryOutcom
 whichever of `jsonPayload`/`messagePayload` `HistoryOutcome` set, matching `payloadForm()`: a sceneEdit
 json payload (`addObject`, `reparentObject`, `reorderObject`, `renameObject`, `addComponent`) is chunked
 into a `sceneEdit` message the same way `EditorApp::onSceneEdit` does for a normal edit; a networkMessage
-payload (`componentEdit` and every asset kind) is sent as-is. Ctrl+Z/Ctrl+Shift+Z and an Edit menu (between
+payload (`componentEdit` and every asset kind) is sent unchanged inside its `historyStep`. Ctrl+Z/Ctrl+Shift+Z and an Edit menu (between
 File and Window) call `undo()`/`redo()` through `requestUndo()`/`requestRedo()` (`EditorAppUndoMenu.cpp`; holding the chord repeats the step, and the in-flight gate below still paces it);
 the menu items read `EditHistory::nextUndoLabel()`/`nextRedoLabel()` (built from
 `EditCommand::describeForMenu()`) to name the action they would perform ("Undo Rename Cube") instead of
@@ -193,9 +214,4 @@ because that scene is the loaded one: undoing a scene's `addAsset` (New Scene) o
 The history is cleared when the active scene changes, so it rarely fires. The editor reports "load another
 scene first". Undo of a scene `removeAsset` re-adds the scene whole, since the command
 records `SceneAsset::serialize()` as its body (`commandForRemoveAsset` reads the `SceneManager`); its redo
-validation compares only type, path and display name for a scene, as the registry record has no body. `EditHistory::
-reportUndoRejected()`/`reportRedoRejected()` exist for a server rejection of the edit undo()/redo() just
-sent, but nothing calls them yet: today's `editComponent`/`sceneEdit` handling has no wire-level
-acknowledgement back to the sender for a rejected edit to hook into (a failed edit is only logged
-server-side, and sometimes answered with a resync snapshot) - the handlers are `ServerApp::handleSceneEdit`/
-`handleEditComponent`.
+validation compares only type, path and display name for a scene, as the registry record has no body.

@@ -99,6 +99,7 @@ void ServerApp::handleEditComponent(const net::Message& message)
     {
       Log::error(LogCategory::server, "Discarded a component edit of " + std::to_string(message.size()) +
                           " bytes: " + std::string(replication::describe(result)) + ".");
+      m_editRefusal = std::string(replication::describe(result));
 
       if (componentEditRefusalNeedsResync(result))
       {
@@ -128,6 +129,10 @@ void ServerApp::handleEditComponent(const net::Message& message)
       }
     }
   }
+  else
+  {
+    m_editRefusal = "no scene is loaded";
+  }
 }
 
 void ServerApp::handleSceneEdit(const net::Message& message)
@@ -139,6 +144,7 @@ void ServerApp::handleSceneEdit(const net::Message& message)
   if (!scene)
   {
     Log::error(LogCategory::server, "Discarded a scene edit: no scene is loaded.");
+    m_editRefusal = "no scene is loaded";
     return;
   }
 
@@ -147,6 +153,7 @@ void ServerApp::handleSceneEdit(const net::Message& message)
   {
     Log::error(LogCategory::server, "Discarded a scene edit of " + std::to_string(message.size()) +
                         " bytes: it is not JSON.");
+    m_editRefusal = "it is not JSON";
     return;
   }
 
@@ -159,6 +166,7 @@ void ServerApp::handleSceneEdit(const net::Message& message)
 
   if (applied.result != replication::SceneEditResult::applied)
   {
+    m_editRefusal = describe(applied.result);
     if (describeRefusal(applied.result, json))
     {
       broadcastSnapshot(net::SnapshotReason::editRefusedResync);
@@ -207,6 +215,7 @@ void ServerApp::handleAddAsset(const net::Message& message, const int32_t sender
   }
   catch (const std::exception&)
   {
+    m_editRefusal = "the asset could not be read";
     return;
   }
 
@@ -232,6 +241,7 @@ void ServerApp::handleAddAsset(const net::Message& message, const int32_t sender
   else
   {
     Log::warn(LogCategory::server, "Refused to add an asset (" + type + ").");
+    m_editRefusal = "the asset could not be added";
   }
 
   // A palette undo sends its setChunks just before this addAsset, so the chunks go out first, as they do for a remap.
@@ -260,6 +270,7 @@ void ServerApp::handleRenameAsset(const net::Message& message)
   }
   catch (const std::exception&)
   {
+    m_editRefusal = "the rename could not be read";
     return;
   }
 
@@ -271,6 +282,7 @@ void ServerApp::handleRenameAsset(const net::Message& message)
   {
     // Still re-snapshot below so an editor that applied the rename locally converges on the server's state.
     Log::warn(LogCategory::server, "Refused asset rename.");
+    m_editRefusal = "the name is not available";
   }
 
   broadcastSnapshot(net::SnapshotReason::assetChange);
@@ -287,12 +299,14 @@ void ServerApp::handleRemoveAsset(const net::Message& message)
   }
   catch (const std::exception&)
   {
+    m_editRefusal = "the removal could not be read";
     return;
   }
 
   if (!replication::applyRemoveAsset(*m_assetRegistry, *m_sceneManager, op))
   {
     Log::warn(LogCategory::server, "Refused to remove an asset: it is unknown, or it is the active or only scene.");
+    m_editRefusal = "the asset is unknown, or it is the active or only scene";
   }
   else
   {

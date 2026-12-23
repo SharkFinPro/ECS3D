@@ -476,6 +476,9 @@ private:
 
   void handlePlayerSlot(const net::Message& message);
 
+  // The server refused an undo or redo step: removes it from the history.
+  void handleHistoryRefused(const net::Message& message);
+
   // The editStatus, sceneStatus, serverLog and playerSlot messages, split out of applyMessage().
   void applyStatusMessage(const net::Message& message);
 
@@ -626,7 +629,8 @@ private:
   void reportHistoryOutcome(const edits::HistoryOutcome& outcome, bool isUndo);
   // Its messagePayload and terrainPayload branches; false when the history had to be cleared.
   bool sendHistoryMessage(const edits::HistoryOutcome& outcome, const std::string& action);
-  bool sendHistoryTerrainStep(const edits::TerrainSetChunks& payload, const std::string& action);
+  bool sendHistoryTerrainStep(const edits::TerrainSetChunks& payload, std::uint64_t entryId,
+                              const std::string& action);
 
   // What the Ctrl+Z/Ctrl+Shift+Z keybinds and the Edit menu actually call (EditorAppUndoMenu.cpp): a
   // no-op while undoRedoRequestBlocked(), otherwise calls undo()/redo() and starts the in-flight gate if

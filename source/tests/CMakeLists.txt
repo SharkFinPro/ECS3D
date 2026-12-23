@@ -137,6 +137,8 @@ add_executable(${PROJECT_NAME}
   EditHistoryStructuralRefusalTest.cpp
   EditHistoryBatchTest.cpp
   EditHistoryDependencyTest.cpp
+  HistoryRejectionTest.cpp
+  HistoryWireTest.cpp
   EditCommandTest.cpp
   EditHistoryPlayStopTest.cpp
   HistoryScopeTest.cpp

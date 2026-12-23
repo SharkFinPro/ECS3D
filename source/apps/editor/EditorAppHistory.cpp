@@ -5,6 +5,7 @@
 #include <objects/ObjectManager.h>
 #include <objects/components/Component.h>
 #include <edits/EditHistory.h>
+#include <edits/HistoryWire.h>
 #include <edits/TerrainSetChunks.h>
 #include <Replication.h>
 #include <terrain/TerrainBinding.h>
@@ -259,7 +260,8 @@ void EditorApp::reportHistoryOutcome(const edits::HistoryOutcome& outcome, const
   // step (sendHistoryTerrainStep) or the sceneEdit json of one command or a grouped entry, chunked into a sceneEdit
   // message the same way EditorApp::onSceneEdit sends a normal edit.
   if (outcome.messagePayload ? !sendHistoryMessage(outcome, action)
-                             : outcome.terrainPayload && !sendHistoryTerrainStep(*outcome.terrainPayload, action))
+                             : outcome.terrainPayload &&
+                               !sendHistoryTerrainStep(*outcome.terrainPayload, outcome.entryId, action))
   {
     return;
   }
@@ -272,10 +274,39 @@ void EditorApp::reportHistoryOutcome(const edits::HistoryOutcome& outcome, const
     {
       message.write(chunk);
     }
-    m_netClient->send(message);
+    m_netClient->send(edits::packHistoryStep(outcome.entryId, message));
   }
 
   noteRecordedEdit();
+}
+
+void EditorApp::handleHistoryRefused(const net::Message& message)
+{
+  const auto refusal = edits::unpackHistoryRefusal(message);
+  if (!refusal)
+  {
+    Log::warn(LogCategory::editor, "Ignored a malformed undo refusal from the server.");
+    return;
+  }
+
+  clearUndoRedoPending();
+
+  const auto scene = m_sceneManager->getCurrentScene();
+  const auto rejection = scene
+    ? m_playHistory.reportRejected(refusal->entryId, *scene->getObjectManager(), m_assetRegistry.get())
+    : std::nullopt;
+
+  if (!rejection)
+  {
+    // Another message of the same step, or a step the history no longer holds (a new edit since, say): no position
+    // tracks its effect, so the project stays unsaved.
+    m_saveUI->markEdited();
+    return;
+  }
+
+  logMessage("Error", std::string("The server refused the ") + (rejection->wasUndo ? "undo" : "redo") + " of \""
+                        + rejection->label + "\": " + refusal->reason + ". That step was removed from the history."
+                        + dependentsText(rejection->droppedDependents));
 }
 
 bool EditorApp::sendHistoryMessage(const edits::HistoryOutcome& outcome, const std::string& action)
@@ -285,8 +316,9 @@ bool EditorApp::sendHistoryMessage(const edits::HistoryOutcome& outcome, const s
   // holds Play for. A failure rolls the editor back and clears the history, since the entry cannot be replayed.
   if (outcome.terrainRestore)
   {
-    const auto result = restoreTerrain(*outcome.terrainRestore,
-                                       [this, &outcome] { m_netClient->send(*outcome.messagePayload); });
+    const auto result = restoreTerrain(*outcome.terrainRestore, [this, &outcome] {
+      m_netClient->send(edits::packHistoryStep(outcome.entryId, *outcome.messagePayload));
+    });
     if (result == edits::TerrainRestoreResult::applied)
     {
       return true;
@@ -327,7 +359,7 @@ bool EditorApp::sendHistoryMessage(const edits::HistoryOutcome& outcome, const s
                                      " could not be applied here; the next undo may be refused.");
   }
 
-  m_netClient->send(*outcome.messagePayload);
+  m_netClient->send(edits::packHistoryStep(outcome.entryId, *outcome.messagePayload));
 
   if (sent)
   {
@@ -341,7 +373,8 @@ bool EditorApp::sendHistoryMessage(const edits::HistoryOutcome& outcome, const s
 // to the editor's own store as the prediction the server's echo confirms; then sent. A send that fails partway leaves
 // the view ahead of the server, which the echo's hash mismatch repairs with a full chunk request. A material remap's
 // step is answered by a snapshot (it replaces the palette), which ends the in-flight gate, so it stages no terrain.
-bool EditorApp::sendHistoryTerrainStep(const edits::TerrainSetChunks& payload, const std::string& action)
+bool EditorApp::sendHistoryTerrainStep(const edits::TerrainSetChunks& payload, const std::uint64_t entryId,
+                                       const std::string& action)
 {
   std::vector<net::Message> messages;
   try
@@ -374,7 +407,7 @@ bool EditorApp::sendHistoryTerrainStep(const edits::TerrainSetChunks& payload, c
   {
     for (const net::Message& message : messages)
     {
-      m_netClient->send(message);
+      m_netClient->send(edits::packHistoryStep(entryId, message));
     }
 
     if (payload.palette && !messages.empty())

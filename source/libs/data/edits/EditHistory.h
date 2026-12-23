@@ -53,6 +53,9 @@ struct HistoryOutcome {
   HistoryResult result = HistoryResult::historyEmpty;
   std::optional<uuids::uuid> conflict; // set for every result but applied/historyEmpty
 
+  // Names the entry a payload came from, for reportRejected. It survives undo and redo; set when result == applied.
+  std::uint64_t entryId = 0;
+
   // Set on a refusal: what nextUndoLabel/nextRedoLabel said of the refused step, and how many further steps that
   // depend on it were dropped with it.
   std::string refusedLabel;
@@ -73,6 +76,13 @@ struct HistoryOutcome {
   {
     return result == HistoryResult::applied;
   }
+};
+
+// What reportRejected removed. wasUndo is whether the refused request was an undo.
+struct HistoryRejection {
+  bool wasUndo = false;
+  std::string label;
+  std::size_t droppedDependents = 0;
 };
 
 class EditHistory {
@@ -157,12 +167,14 @@ public:
                                     const SceneAsset* scene = nullptr,
                                     const terrain::TerrainStore* terrains = nullptr);
 
-  // The server rejected the edit that undo()/redo() just produced, rather than the pre-flight validation
-  // catching a divergence before anything was sent. Surfaced the same way as a validation failure: drop
-  // that one entry. It is sitting on the opposite stack from the one it came from, since undo()/redo()
-  // already moved it there optimistically when it handed back the payload.
-  void reportUndoRejected();
-  void reportRedoRejected();
+  // The server refused an edit of the step undo()/redo() handed out as entryId. The entry sits on the opposite
+  // stack from the one it came from: found on the redo stack its undo was refused, so its effect is still in the
+  // scene and its dependents go from the undo stack; found on the undo stack its redo was refused, and they go
+  // from the redo stack. The step is removed, not put back, or one the server keeps refusing would block every older
+  // one. nullopt, changing nothing, for an entry no longer held.
+  [[nodiscard]] std::optional<HistoryRejection> reportRejected(std::uint64_t entryId,
+                                                               const ObjectManager& objectManager,
+                                                               const AssetRegistry* assetRegistry = nullptr);
 
   // Loading a project, switching scenes, or reconnecting invalidate both directions at once (see
   // EditCommand.h's module comment). Play does not: stopping rebuilds the authored scene with its uuids, so
@@ -196,14 +208,16 @@ public:
 
 private:
   // One undo/redo step: one command for an ordinary edit, several for a group recorded through recordBatch (a
-  // multi-object delete or duplicate), reversed as one unit. token names the state the step leads to.
+  // multi-object delete or duplicate), reversed as one unit. id names the step for the server's refusal; token names
+  // the state the step leads to, and changes when that state can no longer be reached.
   struct Entry {
     std::vector<EditCommand> commands;
+    std::uint64_t id = 0;
     std::uint64_t token = 0;
   };
 
   [[nodiscard]] static std::uint64_t newToken();
-  static void retoken(std::deque<Entry>& stack);
+  static void retoken(std::deque<Entry>& stack, std::size_t from = 0);
   void eraseEntry(std::deque<Entry>& stack, std::size_t index);
   // Erases the entries of stack that depend on the seed targets, walking from the top; returns how many.
   std::size_t dropDependents(std::deque<Entry>& stack, const ObjectManager& objectManager,

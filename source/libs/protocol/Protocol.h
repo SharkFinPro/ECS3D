@@ -80,20 +80,25 @@ enum class MessageType : uint8_t {
                  // remapMaterials edit) that connection sent was accepted (terrain::packPaletteAnswer /
                  // unpackPaletteAnswer). Sent to that connection alone, once per such edit, after the snapshot
                  // the edit caused, so the transport's per-connection order puts it behind that snapshot.
-  projectRoot    // editor -> server: the folder a spawned server compiles the project's scripts from (one string,
+  projectRoot,   // editor -> server: the folder a spawned server compiles the project's scripts from (one string,
                  // see appendProjectScriptRoot), sent when the editor's project root changes without a project
                  // load (Save As). A mutation message: it makes the server compile a folder.
-  // editComponent/sceneEdit/sceneControl/loadProject/addAsset/renameAsset/removeAsset/terrainChunks/terrainEdit/projectRoot are the editor's mutation path; the server
-  // only honors them from a connection it authorized as Role::editor at the transport handshake (which
-  // carries role + token out of band, ahead of any message here), and only on an edit-mode server. An
-  // editor connecting to a non-edit server is admitted read-only (it views but cannot mutate).
+  historyStep,   // editor -> server: one message of an undo or redo step, wrapped with its history entry id
+                 // (edits::packHistoryStep). A mutation message.
+  historyRefused // server -> editor: (entry id, reason) - the edit a historyStep wrapped was refused
+                 // (edits::packHistoryRefusal). Sent to the sending connection alone.
+  // editComponent/sceneEdit/sceneControl/loadProject/addAsset/renameAsset/removeAsset/terrainChunks/terrainEdit/
+  // projectRoot/historyStep are the editor's mutation path; the server only honors them from a connection it
+  // authorized as Role::editor at the transport handshake (which carries role + token out of band, ahead of any
+  // message here), and only on an edit-mode server. An editor connecting to a non-edit server is admitted
+  // read-only (it views but cannot mutate).
 };
 
 // One past the last enumerator. The assert only pins this to the enumerator it names, so it cannot notice a newly
 // appended type: appending a MessageType means updating messageTypeCount, the assert's last enumerator and
 // messageTypeName together. A type left out is counted in bucket 0 and named "unknown".
-inline constexpr std::size_t messageTypeCount = 26;
-static_assert(messageTypeCount == static_cast<std::size_t>(MessageType::projectRoot) + 1,
+inline constexpr std::size_t messageTypeCount = 28;
+static_assert(messageTypeCount == static_cast<std::size_t>(MessageType::historyRefused) + 1,
               "messageTypeCount must be one past the last MessageType");
 
 [[nodiscard]] constexpr std::string_view messageTypeName(const MessageType type) noexcept
@@ -126,6 +131,8 @@ static_assert(messageTypeCount == static_cast<std::size_t>(MessageType::projectR
     case MessageType::terrainEdit: return "terrainEdit";
     case MessageType::terrainPaletteAnswer: return "terrainPaletteAnswer";
     case MessageType::projectRoot: return "projectRoot";
+    case MessageType::historyStep: return "historyStep";
+    case MessageType::historyRefused: return "historyRefused";
   }
 
   return "unknown";
@@ -147,6 +154,7 @@ static_assert(messageTypeCount == static_cast<std::size_t>(MessageType::projectR
     case MessageType::terrainChunks:
     case MessageType::terrainEdit:
     case MessageType::projectRoot:
+    case MessageType::historyStep:
       return true;
     default:
       return false;
