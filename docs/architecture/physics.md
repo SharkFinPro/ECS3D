@@ -28,6 +28,13 @@ contacts handed to the solver), `ContactSolver` (the response) and the narrow ph
   finds the contacts, solves them and separates the bodies. The solver so sees a force before it moves anything,
   and what a support or friction holds never moves at all. A force acts on the position one tick after it is
   queued.
+- **Unswept moves.** A velocity or position written since the last solve (a script, a teleport, a new body) has not
+  been swept when the next step moves the body. Each solve records the velocity and position it leaves a body at
+  (`RigidBody::getLastSweep`), and a body still matching both moves as usual. Otherwise the move still happens
+  unless it is longer than the smallest half extent of one of the body's colliders and its path meets something
+  (`unsweptMoveMeets`, `UnsweptMotion.h`). Then the body makes the last swept move instead, or none if it was also
+  moved, keeps the new velocity, and this tick's solve sweeps it. The path test does not sweep rotation and takes
+  other bodies as standing still, and a false positive costs one tick.
 - Spin below `PhysicsSystem::restAngularSpeed` does not turn a body, and every tick scales the angular velocity by
   `pow(referenceDamping, dt / referenceStep)`: 0.99 per server tick (`PhysicsSystem::referenceStep`, 1/50 s), so spin
   decays at the same rate per second at any tick length. Nothing damps linear velocity, so a body in flight keeps

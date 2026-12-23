@@ -15,7 +15,8 @@ class RigidBody;
 class PhysicsSystem {
 public:
   // Moves every body by its velocity, then adds the tick's queued forces and gravity to that velocity. The
-  // contact solver in CollisionSystem::fixedUpdate runs next and answers them before they move anything.
+  // contact solver in CollisionSystem::fixedUpdate runs next and answers them before they move anything. A velocity
+  // or position written since that solve is not swept yet, and a move that could so jump through something waits.
   static void fixedUpdate(const ObjectManager& objectManager, float dt);
 
   // The body that moves the object's collider: its own or the nearest ancestor's. A terrain is static, so an object
@@ -63,15 +64,19 @@ public:
   [[nodiscard]] static std::optional<glm::mat3> worldInverseInertia(const RigidBody& body, const Transform& transform);
 
 private:
-  static void step(RigidBody& body, Transform& transform, float dt);
+  static void step(const ObjectManager& objectManager, RigidBody& body, Transform& transform, float dt);
 
   // Moves the support the body found last tick into place, and starts this tick's search for one.
   static void advanceSupport(RigidBody& body);
 
   static void applyGravity(RigidBody& body, const Transform& transform, float dt);
 
+  // How far the body moves this tick: by its velocity, unless that is unswept and could pass through something.
+  [[nodiscard]] static glm::vec3 displacementOf(const ObjectManager& objectManager, const RigidBody& body,
+                                                const Transform& transform);
+
   // Moves and turns the body by its velocity and spin.
-  static void integrate(RigidBody& body, Transform& transform, float dt);
+  static void integrate(const ObjectManager& objectManager, RigidBody& body, Transform& transform, float dt);
 
   [[nodiscard]] static std::optional<glm::mat3> computeWorldInverseInertia(const RigidBody& body,
                                                                            const Transform& transform);

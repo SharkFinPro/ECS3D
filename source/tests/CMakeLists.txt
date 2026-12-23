@@ -245,6 +245,7 @@ add_executable(${PROJECT_NAME}
   ParticlePreviewControlsTest.cpp
   ObjectNameFieldTest.cpp
   PrefabTest.cpp
+  FastBodyTest.cpp
   FixedTimestepTest.cpp
   ProfileHistoryTest.cpp
   ProfileLaneTest.cpp

@@ -1,4 +1,5 @@
 #include "CollisionSystem.h"
+#include "CollisionFilters.h"
 #include "ComponentAccess.h"
 #include "ContactSolver.h"
 #include "PhysicsSystem.h"
@@ -35,20 +36,6 @@ namespace {
     return collider.isTerrain();
   }
 
-  // A terrain with collision off or no volume to collide with takes part in no pair, so it never becomes a
-  // broad-phase edge: no bounds, sort, scan or event.
-  bool isInert(const Collider& collider)
-  {
-    if (!isTerrain(collider))
-    {
-      return false;
-    }
-
-    const auto& terrain = static_cast<const Terrain&>(collider);
-
-    return !terrain.getCollisionEnabled() || terrain.volume() == nullptr;
-  }
-
   // The terrain contact whose normal is closest to the pair's own, which is the same contact after the body moved
   // unless it is gone (nothing left, or only ground facing another way).
   std::optional<collisions::Contact> remeasureAgainstTerrain(const ContactPair& pair)
@@ -71,23 +58,6 @@ namespace {
     }
 
     return best;
-  }
-
-  // Colliders that belong to one body never touch each other: they move together, and a response between
-  // them would push the body against itself. Static colliders (no body) are not one assembly.
-  bool partOfSameAssembly(const CollisionEdge& a, const CollisionEdge& b)
-  {
-    if (a.object == b.object)
-    {
-      return true;
-    }
-
-    if (a.body && a.body == b.body)
-    {
-      return true;
-    }
-
-    return a.object->isAncestorOf(b.object) || b.object->isAncestorOf(a.object);
   }
 
   // What a hinge names a side by: its rigid body, or for static geometry the object itself.
@@ -194,7 +164,7 @@ void CollisionSystem::fixedUpdate(const ObjectManager& objectManager, const floa
           continue;
         }
 
-        if (isInert(*collider))
+        if (collisions::isInert(*collider))
         {
           continue;
         }
@@ -208,6 +178,24 @@ void CollisionSystem::fixedUpdate(const ObjectManager& objectManager, const floa
   gatherJoints(objectManager, jointOwners);
 
   checkCollisions(dt);
+
+  recordSweeps();
+}
+
+void CollisionSystem::recordSweeps() const
+{
+  for (const auto& edge : m_collisionEdges)
+  {
+    if (!edge.body)
+    {
+      continue;
+    }
+
+    if (const auto* transform = componentAccess::own<Transform>(*edge.body->getOwner(), ComponentType::transform))
+    {
+      edge.body->setLastSweep({ edge.body->getVelocity(), transform->getPosition() });
+    }
+  }
 }
 
 void CollisionSystem::gatherJoints(const ObjectManager& objectManager,
@@ -1293,7 +1281,9 @@ void CollisionSystem::forEachCandidate(const size_t index, Visit&& visit) const
       continue;
     }
 
-    if (partOfSameAssembly(m_collisionEdges[index], m_collisionEdges[j]))
+    const auto& first = m_collisionEdges[index];
+    const auto& second = m_collisionEdges[j];
+    if (collisions::partOfSameAssembly(first.object, first.body.get(), second.object, second.body.get()))
     {
       continue;
     }
@@ -1546,9 +1536,5 @@ bool CollisionSystem::isTriggerPair(const Collider& collider, const Collider& ot
 
 bool CollisionSystem::layersCollide(const SweepBox& a, const SweepBox& b)
 {
-  // layer is 0-31 (clamped in Collider::setLayer), so the shift stays in range.
-  const uint32_t aBit = 1u << a.layer;
-  const uint32_t bBit = 1u << b.layer;
-
-  return (a.mask & bBit) != 0u && (b.mask & aBit) != 0u;
+  return collisions::layersCollide(a.layer, a.mask, b.layer, b.mask);
 }

@@ -1,6 +1,7 @@
 #include "PhysicsSystem.h"
 #include "ComponentAccess.h"
 #include "InertiaTensor.h"
+#include "UnsweptMotion.h"
 #include <objects/Object.h>
 #include <objects/ObjectManager.h>
 #include <objects/components/Component.h>
@@ -109,7 +110,7 @@ void PhysicsSystem::fixedUpdate(const ObjectManager& objectManager, const float 
     }
 
     rigidBody->setSkippedStep(false);
-    step(*rigidBody, *transform, dt);
+    step(objectManager, *rigidBody, *transform, dt);
   }
 }
 
@@ -132,12 +133,12 @@ std::shared_ptr<RigidBody> PhysicsSystem::simulatedBodyOf(const Object& object)
   return body && body->getOwner() && holdsTerrain(*body->getOwner()) ? nullptr : body;
 }
 
-void PhysicsSystem::step(RigidBody& body, Transform& transform, const float dt)
+void PhysicsSystem::step(const ObjectManager& objectManager, RigidBody& body, Transform& transform, const float dt)
 {
   // The body moves by the velocity the last tick's contacts left it, and only then takes this tick's forces
   // and gravity. The contact solver sees those before they move anything, so what a support or friction
   // holds never moves at all.
-  integrate(body, transform, dt);
+  integrate(objectManager, body, transform, dt);
 
   // Any forces a script queued this tick (e.g. PlayerScript's input-driven movement).
   for (const auto& pending : body.getPendingForces())
@@ -171,14 +172,36 @@ void PhysicsSystem::applyGravity(RigidBody& body, const Transform& transform, co
   }
 }
 
-void PhysicsSystem::integrate(RigidBody& body, Transform& transform, const float dt)
+glm::vec3 PhysicsSystem::displacementOf(const ObjectManager& objectManager, const RigidBody& body,
+                                        const Transform& transform)
+{
+  const auto velocity = body.getVelocity();
+  if (velocity == glm::vec3(0))
+  {
+    return velocity;
+  }
+
+  // Exact compares: equal values mean nothing has written either since the solve, so its sweep covers this move.
+  const auto& swept = body.getLastSweep();
+  const bool inPlace = swept && swept->position == transform.getPosition();
+  if ((inPlace && swept->velocity == velocity) || !unsweptMoveMeets(objectManager, body, velocity))
+  {
+    return velocity;
+  }
+
+  // The new velocity waits for this tick's solve to sweep it. A body still in place meanwhile makes the move the
+  // last solve allowed.
+  return inPlace ? swept->velocity : glm::vec3(0);
+}
+
+void PhysicsSystem::integrate(const ObjectManager& objectManager, RigidBody& body, Transform& transform,
+                              const float dt)
 {
   advanceSupport(body);
 
-  const auto velocity = body.getVelocity();
-  if (velocity != glm::vec3(0))
+  if (const auto displacement = displacementOf(objectManager, body, transform); displacement != glm::vec3(0))
   {
-    transform.moveWorld(velocity);
+    transform.moveWorld(displacement);
   }
 
   // Angular velocity is a world-space axis. Added to the Euler angles, it would turn a tilted body about
