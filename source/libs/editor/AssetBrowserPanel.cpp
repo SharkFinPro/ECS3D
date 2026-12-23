@@ -7,6 +7,7 @@
 #include "GuiComponents.h"
 #include "Selection.h"
 #include "TerrainCreateFlow.h"
+#include <AssetImport.h>
 #include <GpuAssetCache.h>
 #include <Log.h>
 #include <ProjectPaths.h>
@@ -25,6 +26,7 @@
 #include <fstream>
 #include <optional>
 #include <random>
+#include <stdexcept>
 #include <string>
 
 namespace {
@@ -72,6 +74,11 @@ namespace {
 
   [[nodiscard]] bool scriptFileExists(const std::filesystem::path& projectRoot, const std::string& name)
   {
+    if (projectRoot.empty())
+    {
+      return false;
+    }
+
     std::error_code ec;
     const bool exists = std::filesystem::exists(AssetCreateFlow::scriptDirectory(projectRoot) / (name + ".cs"), ec);
     return !ec && exists;
@@ -539,52 +546,55 @@ void AssetBrowserPanel::displayCreateAssetPopup()
   }
   ImGui::InputText("##name", pending.name, sizeof(pending.name), ImGuiInputTextFlags_AutoSelectAll);
 
+  ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 320.0f);
   if (!m_flow->error().empty())
   {
     ImGui::TextColored(theme::danger, "%s", m_flow->error().c_str());
   }
+  if (const std::string target = m_flow->clashTarget(); !target.empty())
+  {
+    ImGui::TextColored(theme::t1, "%s already exists. A replaced file cannot be brought back with undo.",
+                       target.c_str());
+  }
+  ImGui::PopTextWrapPos();
 
   ImGui::Spacing();
   ImGui::Separator();
   ImGui::Spacing();
+
+  displayCreateButtons();
+
+  ImGui::EndPopup();
+}
+
+void AssetBrowserPanel::displayCreateButtons()
+{
+  const bool clash = !m_flow->clashTarget().empty();
 
   // Accent confirm; neutral cancel (mirrors the Scene Status Start button).
   ImGui::PushStyleColor(ImGuiCol_Button, theme::accent);
   ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::v4(60, 200, 224));
   ImGui::PushStyleColor(ImGuiCol_ButtonActive, theme::v4(60, 200, 224));
   ImGui::PushStyleColor(ImGuiCol_Text, theme::onAcc);
-  if (ImGui::Button("Create", ImVec2(120, 0)) || ImGui::IsKeyPressed(ImGuiKey_Enter, false))
+  // Enter never answers the clash question.
+  if (!clash && (ImGui::Button("Create", ImVec2(120, 0)) || ImGui::IsKeyPressed(ImGuiKey_Enter, false)))
   {
-    const auto fileExists = [this](const std::string& name) {
-      return scriptFileExists(m_assetCache->getProjectRoot(), name);
-    };
-
-    const bool sourceValid = m_flow->validateSource();
-    if (!sourceValid)
-    {
-      Log::warn(LogCategory::editor, "Import Model refused '" + pending.sourcePath + "': " + m_flow->error());
-    }
-
-    const bool valid = sourceValid && m_flow->validate(*m_assetRegistry, fileExists);
-
-    if (valid)
-    {
-      try
-      {
-        commitAsset();
-        ImGui::CloseCurrentPopup();
-      }
-      catch (const std::exception& e)
-      {
-        m_flow->commitFailed(e.what());
-      }
-
-      // Outside the boundary: the asset is created and sent by now, so a failure here is not a failed
-      // create and must not reopen the form.
-      activateCreatedScene();
-    }
+    confirmCreate(std::nullopt);
+  }
+  if (clash && ImGui::Button("Replace", ImVec2(120, 0)))
+  {
+    confirmCreate(ImportClashChoice::replace);
   }
   ImGui::PopStyleColor(4);
+
+  if (clash)
+  {
+    ImGui::SameLine();
+    if (ImGui::Button("Keep both", ImVec2(120, 0)))
+    {
+      confirmCreate(ImportClashChoice::keepBoth);
+    }
+  }
 
   ImGui::SameLine();
   if (ImGui::Button("Cancel", ImVec2(120, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape))
@@ -592,65 +602,102 @@ void AssetBrowserPanel::displayCreateAssetPopup()
     m_flow->cancel();
     ImGui::CloseCurrentPopup();
   }
-
-  ImGui::EndPopup();
 }
 
-void AssetBrowserPanel::commitAsset()
+void AssetBrowserPanel::confirmCreate(const std::optional<ImportClashChoice> choice)
+{
+  const auto fileExists = [this](const std::string& name) {
+    return scriptFileExists(m_assetCache->getProjectRoot(), name);
+  };
+
+  if (!m_flow->validateSource())
+  {
+    Log::warn(LogCategory::editor,
+              "Import Model refused '" + m_flow->pending().sourcePath + "': " + m_flow->error());
+    return;
+  }
+
+  if (!m_flow->validate(*m_assetRegistry, fileExists))
+  {
+    return;
+  }
+
+  try
+  {
+    if (!commitAsset(choice))
+    {
+      return;
+    }
+
+    ImGui::CloseCurrentPopup();
+  }
+  catch (const std::exception& e)
+  {
+    Log::warn(LogCategory::editor, std::string("Could not create the asset: ") + e.what());
+    m_flow->commitFailed(e.what());
+  }
+
+  // Outside the boundary: the asset is created and sent by now, so a failure here is not a failed
+  // create and must not reopen the form.
+  activateCreatedScene();
+}
+
+bool AssetBrowserPanel::commitAsset(const std::optional<ImportClashChoice> choice)
 {
   if (!m_onAddAsset)
   {
-    return;
+    return true;
   }
 
   const auto type = m_flow->pending().type;
   if (AssetCreateFlow::writesFiles(type) && m_blockWrites && m_blockWrites())
   {
     m_flow->cancel();
-    return;
+    return true;
   }
 
   if (type == AssetCreateFlow::Type::None)
   {
-    return;
+    return true;
   }
 
   const std::string name = m_flow->pending().name;
   const auto assetUUID = newUUID();
   const auto& root = m_assetCache->getProjectRoot();
 
-  // Copy an imported file into the project folder's assets dir so the GpuAssetCache can load it; then send
-  // the registry record to the authoritative server. A project with no folder yet imports into the working
-  // dir (the exe dir), as before project folders.
-  const auto importFile = [&](const ImportKind kind) {
-    static bool warnedNoFolder = false;
-    if (root.empty() && !warnedNoFolder)
-    {
-      warnedNoFolder = true;
-      Log::info(LogCategory::editor,
-        "The project has no folder yet: imports are copied next to the editor, not into a project. Save it to a folder first.");
-    }
-
-    const auto& sourcePath = m_flow->pending().sourcePath;
-    const auto destination = importDestination(root, sourcePath, name, kind);
-    std::filesystem::create_directories(destination.absolute.parent_path());
-    std::filesystem::copy_file(sourcePath, destination.absolute, std::filesystem::copy_options::overwrite_existing);
-
-    return destination.relative;
-  };
-
   std::string importedPath;
 
   switch (type)
   {
     case AssetCreateFlow::Type::Model:
-      importedPath = importFile(ImportKind::model);
-      break;
     case AssetCreateFlow::Type::Texture:
-      importedPath = importFile(ImportKind::texture);
+    {
+      // Copy the file into the project so the GpuAssetCache can load it.
+      const auto kind = type == AssetCreateFlow::Type::Model ? ImportKind::model : ImportKind::texture;
+      const auto plan =
+        planAssetImport(root, { pathFromUtf8(m_flow->pending().sourcePath.c_str()), name, kind });
+      if (plan.error.empty() && plan.clash && !choice)
+      {
+        m_flow->holdClash(plan.target);
+        return false;
+      }
+
+      const auto result = executeAssetImport(plan, choice);
+      if (!result.error.empty())
+      {
+        throw std::runtime_error(result.error);
+      }
+
+      importedPath = result.path;
       break;
+    }
     case AssetCreateFlow::Type::Script:
     {
+      if (root.empty())
+      {
+        throw std::runtime_error("The project has no folder. Save it to one first.");
+      }
+
       const auto directory = AssetCreateFlow::scriptDirectory(root);
       std::filesystem::create_directories(directory);
 
@@ -672,8 +719,17 @@ void AssetBrowserPanel::commitAsset()
       break;
   }
 
-  m_onAddAsset(m_flow->addAssetJson(assetUUID, importedPath, root, uuids::to_string(newUUID())));
+  if (!importedPath.empty() && AssetCreateFlow::keepsRecord(*m_assetRegistry, importedPath))
+  {
+    m_assetCache->requestAssetReset();
+  }
+  else
+  {
+    m_onAddAsset(m_flow->addAssetJson(assetUUID, importedPath, uuids::to_string(newUUID())));
+  }
+
   m_flow->committed(assetUUID);
+  return true;
 }
 
 void AssetBrowserPanel::activateCreatedScene()

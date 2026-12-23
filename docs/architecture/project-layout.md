@@ -15,17 +15,26 @@ client started without the folder has no root and falls back to the built-in ass
 Open and asset import use that layout. Open and Save As update the root. A new root, or a reopened project,
 schedules a reset of the loaded models, textures and render objects. `RenderSystem::variableUpdate` applies it
 before the frame's submissions by handing each to the engine's deferred release, which destroys it only after
-the last frame that could use it has finished. An imported model or texture is copied to
-`<root>/assets/models` or `assets/textures`, and `importDestination` adds `-1`, `-2` on a name clash. It is
-registered with the relative path. A new script goes to `<root>/scripts`. A project with no file (the built-in
-default) or whose folder holds a `template.json` is a template (`ProjectOrigin.h`'s `isTemplateProject`). The
-editor opens one as "Untitled (from" plus the template's name, and its first Save acts as Save As into a
-new folder. Until then an import or a new script (`assetWritesBlocked`) logs why, starts Save As and
-writes nothing, so the template stays as it was. The spawned server gets the
+the last frame that could use it has finished. A new script goes to `<root>/scripts`. A project with no file
+(the built-in default) or whose folder holds a `template.json` is a template (`ProjectOrigin.h`'s
+`isTemplateProject`). The editor opens one as "Untitled (from" plus the template's name, and its first Save
+acts as Save As into a new folder. Until then, and in any project with no folder (New, or a legacy `.json`),
+an import or a new script (`assetWritesBlocked`) logs why, starts Save As and writes nothing, so neither the
+template nor the editor's own folder is written into. The spawned server gets the
 project by the `loadProject` blob, followed by the project root so it compiles that project's scripts
 ([scripting.md](scripting.md)).
 Dialog and drop paths arrive as 8-bit Unicode text (`pathFromUtf8`), and logs use `pathToUtf8`. On Windows the
 executables run with a UTF-8 code page ([build.md](build.md)), so a `--project` argument in any script survives argv.
+
+## Importing models and textures
+
+`AssetImport.h` copies a picked file to `<root>/assets/models/<name><ext>` or `assets/textures/<name><ext>`
+and returns the relative path the record stores. Only the picked file is copied.
+
+- The copy is staged under `<root>/assets` and renamed into place, so a failure leaves the project as it was.
+- An existing file is asked about: Replace swaps its content, Keep both adds `-1`, `-2`. A record already at the
+  imported path keeps its uuid and the editor reloads its assets instead of adding one.
+
 A terrain's files live in `<root>/terrain/<uuid>/`. A `--project` server reads them after the project loads, and the
 editor's Save writes them before the project file. The format, the crash-safe save order and the load and save rules
 are in [terrain.md](terrain.md#data-model-and-files).

@@ -1,6 +1,8 @@
 project(ECS3DData)
 
 add_library(${PROJECT_NAME}
+  AssetImport.cpp
+  AssetImport.h
   ComponentRegistry.cpp
   ComponentRegistry.h
   ComponentRegistration.cpp
