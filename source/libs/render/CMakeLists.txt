@@ -1,6 +1,9 @@
 project(ECS3DRender)
 
 add_library(${PROJECT_NAME}
+  AtlasPageSchedule.h
+  AtlasPageWriter.cpp
+  AtlasPageWriter.h
   RenderSystem.cpp
   RenderSystem.h
   RenderComponents.h
@@ -43,6 +46,9 @@ add_library(${PROJECT_NAME}
   TerrainSurfaceSampling.h
   TerrainVolumeSource.cpp
   TerrainVolumeSource.h
+  ThumbnailAtlas.cpp
+  ThumbnailAtlas.h
+  ThumbnailCell.h
   ThumbnailImage.cpp
   ThumbnailImage.h
 )

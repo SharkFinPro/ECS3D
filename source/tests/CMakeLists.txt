@@ -198,6 +198,8 @@ add_executable(${PROJECT_NAME}
   KeybindRebindFlowTest.cpp
   BillboardTest.cpp
   ThumbnailImageTest.cpp
+  ThumbnailAtlasTest.cpp
+  AtlasPageWriterTest.cpp
   LightGizmoVisibilityTest.cpp
   ParticleLifetimeSystemTest.cpp
   ParticlePlaybackTest.cpp
@@ -586,6 +588,10 @@ add_executable(${PROJECT_NAME}
 
   # The thumbnail letterbox and PNG encode depend only on the standard library and stb_image_write.
   ../libs/render/ThumbnailImage.cpp
+
+  # The thumbnail atlas and its page writer depend only on the standard library.
+  ../libs/render/AtlasPageWriter.cpp
+  ../libs/render/ThumbnailAtlas.cpp
 
   # ImGui's core is backend-free and needs no window or GPU, so it compiles in with the Objects panel to
   # let the suite drive a real frame of it headlessly. The glfw and Vulkan backends stay out.
