@@ -9,9 +9,9 @@
 #include <utility>
 
 // Whether a request actually sent something, read from the OPPOSITE stack's depth (redo's for undo(),
-// undo's for redo()) rather than the one undo()/redo() popped from. A refusal clears the popped-from
-// stack down to 0 exactly the way a legitimate pop shrinks it by one, so that stack alone cannot tell a
-// refusal from a send. The opposite stack is untouched by a refusal and only ever gains exactly one entry
+// undo's for redo()) rather than the one undo()/redo() popped from. A refusal removes the refused entry
+// and its dependents from the popped-from stack, which can shrink it by one exactly the way a legitimate
+// pop does, so that stack alone cannot tell a refusal from a send. The opposite stack is untouched by a refusal and only ever gains exactly one entry
 // on success: both push straight onto it, bypassing record() - the only place maxDepth trimming happens.
 [[nodiscard]] inline bool gainedOneEntry(const std::size_t before, const std::size_t after)
 {

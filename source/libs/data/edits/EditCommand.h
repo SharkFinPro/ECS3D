@@ -1,6 +1,7 @@
 #ifndef EDITCOMMAND_H
 #define EDITCOMMAND_H
 
+#include "EditDependencies.h"
 #include "TerrainRestore.h"
 #include "TerrainStrokeTypes.h"
 #include "assets/AssetRegistry.h"
@@ -312,6 +313,10 @@ public:
   // or the history has nothing else to name). Validation failures carry their own conflicting uuid,
   // which is not always this one - e.g. an addObject redo can conflict on its parent instead.
   [[nodiscard]] uuids::uuid primaryUUID() const;
+
+  // Everything this command touches (EditDependencies.cpp). Throws on a removeObject whose stored subtree does not
+  // parse.
+  [[nodiscard]] std::vector<EditTarget> targets() const;
 
   // A human-readable one-line description of this command ("Rename Cube", "Edit Transform", "Delete Asset
   // Rock"), for an Edit menu that names the next undo/redo action rather than showing a bare "Undo"/"Redo"

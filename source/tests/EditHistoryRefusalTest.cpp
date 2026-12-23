@@ -143,11 +143,11 @@ TEST(EditHistory, DepthCapDropsTheOldestEntryNotTheNewest)
   expectNear(transform->getLocalPosition(), { 5, 0, 0 });
 }
 
-// --- Refusals: validation catches a live divergence before anything is sent, drops the failing entry and
-// everything older still on the stack being popped, and leaves the other stack untouched. Each pairs a
+// --- Refusals: validation catches a live divergence before anything is sent, drops the failing entry and the
+// ones depending on it, and leaves the other stack untouched. Each pairs a
 // clean control (must succeed) against the interference case (must be refused).
 
-TEST(EditHistory, UndoRefusesWhenTheTargetChangedUnderneathAndDropsOlderEntries)
+TEST(EditHistory, UndoRefusesWhenTheTargetChangedUnderneathAndKeepsIndependentEntries)
 {
   // Positive control: without interference, two chained edits undo cleanly and in order.
   {
@@ -178,7 +178,7 @@ TEST(EditHistory, UndoRefusesWhenTheTargetChangedUnderneathAndDropsOlderEntries)
   }
 
   // Same setup, but something else changes the transform after it was recorded: the undo is refused, it
-  // names the object that conflicted, and both the failing entry and the older rename beneath it are gone.
+  // names the object that conflicted, the failing entry is gone and the older rename beneath it is kept.
   {
     auto scene = makeScene();
     const auto transform = transformOf(scene.object);
@@ -205,8 +205,8 @@ TEST(EditHistory, UndoRefusesWhenTheTargetChangedUnderneathAndDropsOlderEntries)
     EXPECT_FALSE(outcome.jsonPayload.has_value());
     EXPECT_FALSE(outcome.messagePayload.has_value());
 
-    // Both entries are gone: the failing component edit and the older rename beneath it.
-    EXPECT_FALSE(history.canUndo());
+    // The rename does not depend on the transform, so it stays.
+    EXPECT_EQ(history.undoDepth(), 1u);
   }
 }
 

@@ -53,6 +53,11 @@ struct HistoryOutcome {
   HistoryResult result = HistoryResult::historyEmpty;
   std::optional<uuids::uuid> conflict; // set for every result but applied/historyEmpty
 
+  // Set on a refusal: what nextUndoLabel/nextRedoLabel said of the refused step, and how many further steps that
+  // depend on it were dropped with it.
+  std::string refusedLabel;
+  std::size_t droppedDependents = 0;
+
   // Exactly one is set when result == applied, matching the command's payloadForm().
   std::optional<nlohmann::json> jsonPayload;
   std::optional<net::Message> messagePayload;
@@ -125,9 +130,9 @@ public:
   [[nodiscard]] bool nextRedoIsReversible() const;
 
   // Validates the top of the undo stack against the live scene/registry and, on success, moves it to the
-  // redo stack and returns the reverse payload to send. On refusal, drops that entry and everything older
-  // still on the undo stack (entries already on the redo stack are untouched - they are newer, already-
-  // undone commands, not part of this chain) and reports which uuid conflicted.
+  // redo stack and returns the reverse payload to send. On refusal, drops that entry and the entries still on the
+  // undo stack that depend on it (EditCommand::targets; a targetMissing uuid drops every entry touching it), keeps
+  // the rest, leaves the redo stack alone and reports which uuid conflicted.
   //
   // A grouped entry (recordBatch) is validated and reversed as one unit: a scratch copy of objectManager
   // simulates the group's commands in reverse order (each one's validateForUndo, then its buildUndoJSON
@@ -137,7 +142,7 @@ public:
   // and batch wrapping entirely, so its payload is unchanged from before grouping existed.
   //
   // scene is read only to validate the scene script kinds (EditCommand::validateForUndo); one on top of the
-  // stack with no scene passed is refused as targetMissing, dropping the stack like any other refusal. terrains
+  // stack with no scene passed is refused as targetMissing, like any other refusal. terrains
   // is read only to validate a terrainStroke, the same way.
   [[nodiscard]] HistoryOutcome undo(const ObjectManager& objectManager,
                                     const AssetRegistry* assetRegistry = nullptr,
@@ -145,7 +150,7 @@ public:
                                     const terrain::TerrainStore* terrains = nullptr);
 
   // Symmetric with undo(): validates the top of the redo stack, moves it back to the undo stack on
-  // success, or drops it and everything older still on the redo stack on refusal. A grouped entry replays
+  // success, or drops it and its dependents from the redo stack on refusal, as undo() does. A grouped entry replays
   // its commands forward (validateForRedo/buildRedoJSON) the same way undo() replays them in reverse.
   [[nodiscard]] HistoryOutcome redo(const ObjectManager& objectManager,
                                     const AssetRegistry* assetRegistry = nullptr,
@@ -181,8 +186,8 @@ public:
   // Identifies the state the undo stack leads to: the id of the entry on top, or a token for the history's
   // base state when the stack is empty. Ids come from one process-wide counter and are never reused, and an
   // entry keeps its id across undo and redo, so equal positions mean the same state (undo then a new edit
-  // never matches the position it left). Dropping or trimming entries gives the base state a fresh token, so
-  // a position that can no longer be reached never compares equal to a later one. Undo and redo move the
+  // never matches the position it left). Trimming, or dropping entries after a refusal, gives new tokens to the
+  // states that can no longer be reached, so they never compare equal to a later one. Undo and redo move the
   // position as soon as the request is built, before the server confirms it.
   [[nodiscard]] std::uint64_t position() const;
 
@@ -190,21 +195,31 @@ public:
   [[nodiscard]] std::size_t pinnedBytes() const;
 
 private:
+  // One undo/redo step: one command for an ordinary edit, several for a group recorded through recordBatch (a
+  // multi-object delete or duplicate), reversed as one unit. token names the state the step leads to.
+  struct Entry {
+    std::vector<EditCommand> commands;
+    std::uint64_t token = 0;
+  };
+
   [[nodiscard]] static std::uint64_t newToken();
-  void pushUndo(std::vector<EditCommand> entry);
+  static void retoken(std::deque<Entry>& stack);
+  void eraseEntry(std::deque<Entry>& stack, std::size_t index);
+  // Erases the entries of stack that depend on the seed targets, walking from the top; returns how many.
+  std::size_t dropDependents(std::deque<Entry>& stack, std::vector<EditTarget> seeds,
+                             const std::optional<uuids::uuid>& missing);
+  // Fills the outcome's label and count and drops the refused top entry of stack with its dependents.
+  void dropRefused(std::deque<Entry>& stack, const ObjectManager& objectManager, const AssetRegistry* assetRegistry,
+                   const SceneAsset* scene, HistoryOutcome& outcome);
+  void pushUndo(std::vector<EditCommand> commands);
   void dropUndoStack();
   void clearRedoStack();
   void trimOldestUndo();
   void moveUndoToRedo();
   void moveRedoToUndo();
 
-  // Each entry is one undo/redo step: one command for an ordinary edit, several for a group recorded
-  // through recordBatch (a multi-object delete or duplicate), reversed as one unit.
-  std::deque<std::vector<EditCommand>> m_undoStack;
-  std::deque<std::vector<EditCommand>> m_redoStack;
-  // Parallel to the stacks: the id of each entry.
-  std::deque<std::uint64_t> m_undoIds;
-  std::deque<std::uint64_t> m_redoIds;
+  std::deque<Entry> m_undoStack;
+  std::deque<Entry> m_redoStack;
   std::uint64_t m_baseToken = newToken();
   std::size_t m_pinnedByteBudget = maxPinnedBytes;
   std::size_t m_pinnedBytes = 0;

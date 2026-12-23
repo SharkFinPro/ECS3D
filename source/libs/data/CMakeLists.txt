@@ -31,6 +31,8 @@ add_library(${PROJECT_NAME}
   edits/EditCommand.cpp
   edits/EditCommand.h
   edits/EditCommandTerrain.cpp
+  edits/EditDependencies.cpp
+  edits/EditDependencies.h
   edits/EditHistory.cpp
   edits/EditHistory.h
   edits/HistoryScope.cpp

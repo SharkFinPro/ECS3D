@@ -1,8 +1,11 @@
 #include "EditHistory.h"
 #include "Replication.h"
+#include "assets/AssetRegistry.h"
 #include "objects/ObjectManager.h"
+#include "scenes/SceneAsset.h"
 #include <algorithm>
 #include <atomic>
+#include <iterator>
 #include <stdexcept>
 #include <utility>
 
@@ -27,6 +30,55 @@ namespace {
 
     return bytes;
   }
+
+  std::string describeGroup(const std::vector<EditCommand>& entry, const ObjectManager& objectManager,
+                            const AssetRegistry* assetRegistry)
+  {
+    if (entry.size() == 1)
+    {
+      return entry.front().describeForMenu(objectManager, assetRegistry);
+    }
+
+    const auto allOfKind = [&entry](const CommandKind kind) {
+      return std::ranges::all_of(entry, [kind](const EditCommand& command) { return command.kind() == kind; });
+    };
+
+    const auto count = std::to_string(entry.size());
+
+    if (allOfKind(CommandKind::removeObject))
+    {
+      return "Delete " + count + " Objects";
+    }
+
+    if (allOfKind(CommandKind::duplicateObject))
+    {
+      return "Duplicate " + count + " Objects";
+    }
+
+    return count + " Edits";
+  }
+
+  std::vector<EditTarget> entryTargets(const std::vector<EditCommand>& entry)
+  {
+    std::vector<EditTarget> targets;
+
+    for (const auto& command : entry)
+    {
+      auto own = command.targets();
+      targets.insert(targets.end(), std::make_move_iterator(own.begin()), std::make_move_iterator(own.end()));
+    }
+
+    return targets;
+  }
+
+  bool dependsOn(const std::vector<EditTarget>& targets, const std::vector<EditTarget>& dropped,
+                 const std::optional<uuids::uuid>& missing)
+  {
+    return std::ranges::any_of(targets, [&](const EditTarget& own) {
+      return (missing && own.uuid == *missing)
+        || std::ranges::any_of(dropped, [&own](const EditTarget& other) { return targetsOverlap(own, other); });
+    });
+  }
 }
 
 EditHistory::EditHistory(const std::size_t pinnedByteBudget)
@@ -36,16 +88,12 @@ EditHistory::EditHistory(const std::size_t pinnedByteBudget)
 EditHistory::EditHistory(EditHistory&& other) noexcept
   : m_undoStack(std::move(other.m_undoStack)),
     m_redoStack(std::move(other.m_redoStack)),
-    m_undoIds(std::move(other.m_undoIds)),
-    m_redoIds(std::move(other.m_redoIds)),
     m_baseToken(other.m_baseToken),
     m_pinnedByteBudget(other.m_pinnedByteBudget),
     m_pinnedBytes(other.m_pinnedBytes)
 {
   other.m_undoStack.clear();
   other.m_redoStack.clear();
-  other.m_undoIds.clear();
-  other.m_redoIds.clear();
   other.m_pinnedBytes = 0;
 }
 
@@ -55,16 +103,12 @@ EditHistory& EditHistory::operator=(EditHistory&& other) noexcept
   {
     m_undoStack = std::move(other.m_undoStack);
     m_redoStack = std::move(other.m_redoStack);
-    m_undoIds = std::move(other.m_undoIds);
-    m_redoIds = std::move(other.m_redoIds);
     m_baseToken = other.m_baseToken;
     m_pinnedByteBudget = other.m_pinnedByteBudget;
     m_pinnedBytes = other.m_pinnedBytes;
 
     other.m_undoStack.clear();
     other.m_redoStack.clear();
-    other.m_undoIds.clear();
-    other.m_redoIds.clear();
     other.m_pinnedBytes = 0;
   }
 
@@ -80,30 +124,25 @@ void EditHistory::clearRedoStack()
 {
   for (const auto& entry : m_redoStack)
   {
-    m_pinnedBytes -= entryBytes(entry);
+    m_pinnedBytes -= entryBytes(entry.commands);
   }
 
   m_redoStack.clear();
-  m_redoIds.clear();
 }
 
 void EditHistory::trimOldestUndo()
 {
-  m_pinnedBytes -= entryBytes(m_undoStack.front());
-  m_undoStack.pop_front();
-  m_undoIds.pop_front();
+  eraseEntry(m_undoStack, 0);
   // The oldest state still reachable by undo is no longer the one the history started from.
   m_baseToken = newToken();
 }
 
-void EditHistory::pushUndo(std::vector<EditCommand> entry)
+void EditHistory::pushUndo(std::vector<EditCommand> commands)
 {
   clearRedoStack();
 
-  const auto bytes = entryBytes(entry);
-  m_undoStack.push_back(std::move(entry));
-  m_undoIds.push_back(newToken());
-  m_pinnedBytes += bytes;
+  m_pinnedBytes += entryBytes(commands);
+  m_undoStack.push_back({ std::move(commands), newToken() });
 
   // The entry just recorded is never trimmed, so one stroke over the budget is still undoable.
   while (m_undoStack.size() > 1 && (m_undoStack.size() > maxDepth || m_pinnedBytes > m_pinnedByteBudget))
@@ -121,33 +160,83 @@ void EditHistory::dropUndoStack()
 
   for (const auto& entry : m_undoStack)
   {
-    m_pinnedBytes -= entryBytes(entry);
+    m_pinnedBytes -= entryBytes(entry.commands);
   }
 
   m_undoStack.clear();
-  m_undoIds.clear();
   m_baseToken = newToken();
+}
+
+void EditHistory::retoken(std::deque<Entry>& stack)
+{
+  for (auto& entry : stack)
+  {
+    entry.token = newToken();
+  }
+}
+
+void EditHistory::eraseEntry(std::deque<Entry>& stack, const std::size_t index)
+{
+  m_pinnedBytes -= entryBytes(stack[index].commands);
+  stack.erase(stack.begin() + static_cast<std::ptrdiff_t>(index));
+}
+
+std::size_t EditHistory::dropDependents(std::deque<Entry>& stack, std::vector<EditTarget> seeds,
+                                        const std::optional<uuids::uuid>& missing)
+{
+  std::size_t count = 0;
+
+  for (std::size_t index = stack.size(); index-- > 0;)
+  {
+    const auto targets = entryTargets(stack[index].commands);
+
+    if (dependsOn(targets, seeds, missing))
+    {
+      seeds.insert(seeds.end(), targets.begin(), targets.end());
+      eraseEntry(stack, index);
+      ++count;
+    }
+  }
+
+  return count;
+}
+
+void EditHistory::dropRefused(std::deque<Entry>& stack, const ObjectManager& objectManager,
+                              const AssetRegistry* assetRegistry, const SceneAsset* scene, HistoryOutcome& outcome)
+{
+  outcome.refusedLabel = describeGroup(stack.back().commands, objectManager, assetRegistry);
+
+  // A missing component reports its object, which is still there, so only a uuid that is really gone takes
+  // every entry touching it along.
+  std::optional<uuids::uuid> missing;
+  if (outcome.result == HistoryResult::targetMissing && outcome.conflict
+      && !objectManager.getObjectByUUID(*outcome.conflict)
+      && !(assetRegistry && assetRegistry->getByUUID(*outcome.conflict))
+      && !(scene && scene->getUUID() == *outcome.conflict))
+  {
+    missing = outcome.conflict;
+  }
+
+  auto seeds = entryTargets(stack.back().commands);
+  eraseEntry(stack, stack.size() - 1);
+  outcome.droppedDependents = dropDependents(stack, std::move(seeds), missing);
 }
 
 void EditHistory::moveUndoToRedo()
 {
   m_redoStack.push_back(std::move(m_undoStack.back()));
-  m_redoIds.push_back(m_undoIds.back());
   m_undoStack.pop_back();
-  m_undoIds.pop_back();
 }
 
 void EditHistory::moveRedoToUndo()
 {
   m_undoStack.push_back(std::move(m_redoStack.back()));
-  m_undoIds.push_back(m_redoIds.back());
   m_redoStack.pop_back();
-  m_redoIds.pop_back();
 }
 
 std::uint64_t EditHistory::position() const
 {
-  return m_undoIds.empty() ? m_baseToken : m_undoIds.back();
+  return m_undoStack.empty() ? m_baseToken : m_undoStack.back().token;
 }
 
 void EditHistory::record(EditCommand command)
@@ -197,7 +286,7 @@ std::optional<CommandKind> EditHistory::nextUndoKind() const
     return std::nullopt;
   }
 
-  return m_undoStack.back().back().kind();
+  return m_undoStack.back().commands.back().kind();
 }
 
 std::optional<CommandKind> EditHistory::nextRedoKind() const
@@ -207,7 +296,7 @@ std::optional<CommandKind> EditHistory::nextRedoKind() const
     return std::nullopt;
   }
 
-  return m_redoStack.back().back().kind();
+  return m_redoStack.back().commands.back().kind();
 }
 
 std::optional<uuids::uuid> EditHistory::nextUndoPrimaryUUID() const
@@ -217,7 +306,7 @@ std::optional<uuids::uuid> EditHistory::nextUndoPrimaryUUID() const
     return std::nullopt;
   }
 
-  return m_undoStack.back().back().primaryUUID();
+  return m_undoStack.back().commands.back().primaryUUID();
 }
 
 std::optional<uuids::uuid> EditHistory::nextRedoPrimaryUUID() const
@@ -227,7 +316,7 @@ std::optional<uuids::uuid> EditHistory::nextRedoPrimaryUUID() const
     return std::nullopt;
   }
 
-  return m_redoStack.back().back().primaryUUID();
+  return m_redoStack.back().commands.back().primaryUUID();
 }
 
 namespace {
@@ -239,12 +328,12 @@ namespace {
 
 bool EditHistory::nextUndoIsReversible() const
 {
-  return !m_undoStack.empty() && allReversible(m_undoStack.back());
+  return !m_undoStack.empty() && allReversible(m_undoStack.back().commands);
 }
 
 bool EditHistory::nextRedoIsReversible() const
 {
-  return !m_redoStack.empty() && allReversible(m_redoStack.back());
+  return !m_redoStack.empty() && allReversible(m_redoStack.back().commands);
 }
 
 namespace {
@@ -261,34 +350,25 @@ namespace {
   }
 }
 
-HistoryOutcome EditHistory::undo(const ObjectManager& objectManager, const AssetRegistry* assetRegistry,
-                                 const SceneAsset* scene, const terrain::TerrainStore* terrains)
-{
-  if (m_undoStack.empty())
+namespace {
+  HistoryOutcome refusal(const HistoryResult result, const uuids::uuid& conflict)
   {
-    return { HistoryResult::historyEmpty };
+    return { result, conflict };
   }
 
-  const std::vector<EditCommand> entry = m_undoStack.back();
-
-  if (entry.size() == 1)
+  HistoryOutcome buildSingleUndo(const EditCommand& command, const ObjectManager& objectManager,
+                                 const AssetRegistry* assetRegistry, const SceneAsset* scene,
+                                 const terrain::TerrainStore* terrains)
   {
-    const EditCommand& command = entry.front();
-
     if (!command.isReversible())
     {
-      const auto conflict = command.primaryUUID();
-      // This entry is the newest one still on the undo stack; everything remaining beneath it is older,
-      // and skipping past a refusal to reach it would apply reverts out of order.
-      dropUndoStack();
-      return { HistoryResult::notUndoable, conflict };
+      return refusal(HistoryResult::notUndoable, command.primaryUUID());
     }
 
     const auto validation = command.validateForUndo(objectManager, assetRegistry, scene, terrains);
     if (!validation.ok())
     {
-      dropUndoStack();
-      return { toHistoryResult(validation.failure), validation.conflict };
+      return refusal(toHistoryResult(validation.failure), validation.conflict);
     }
 
     HistoryOutcome outcome{ HistoryResult::applied };
@@ -307,76 +387,60 @@ HistoryOutcome EditHistory::undo(const ObjectManager& objectManager, const Asset
         break;
     }
 
-    moveUndoToRedo();
-
     return outcome;
   }
 
   // A grouped entry: simulate the reverse on a scratch copy so each command's validation and undo payload
   // see what the commands undone before it (later in record order, so undone first) would have left
   // behind - see EditHistory.h's undo() comment.
-  const auto scratch = makeScratchCopy(objectManager);
-  std::vector<nlohmann::json> ops;
-  ops.reserve(entry.size());
-
-  for (auto it = entry.rbegin(); it != entry.rend(); ++it)
+  HistoryOutcome buildGroupUndo(const std::vector<EditCommand>& entry, const ObjectManager& objectManager,
+                                const AssetRegistry* assetRegistry, const terrain::TerrainStore* terrains)
   {
-    const EditCommand& command = *it;
+    const auto scratch = makeScratchCopy(objectManager);
+    std::vector<nlohmann::json> ops;
+    ops.reserve(entry.size());
 
-    // Recording refuses a group holding one, and the scratch copy has no script list to validate against.
-    if (!command.isReversible() || command.targetsSceneScripts())
+    for (auto it = entry.rbegin(); it != entry.rend(); ++it)
     {
-      const auto conflict = command.primaryUUID();
-      dropUndoStack();
-      return { HistoryResult::notUndoable, conflict };
+      const EditCommand& command = *it;
+
+      // Recording refuses a group holding one, and the scratch copy has no script list to validate against.
+      if (!command.isReversible() || command.targetsSceneScripts())
+      {
+        return refusal(HistoryResult::notUndoable, command.primaryUUID());
+      }
+
+      const auto validation = command.validateForUndo(*scratch, assetRegistry, nullptr, terrains);
+      if (!validation.ok())
+      {
+        return refusal(toHistoryResult(validation.failure), validation.conflict);
+      }
+
+      const auto undoJSON = command.buildUndoJSON(*scratch);
+      if (replication::applySceneEdit(*scratch, undoJSON, assetRegistry) != replication::SceneEditResult::applied)
+      {
+        return refusal(HistoryResult::targetChanged, command.primaryUUID());
+      }
+
+      ops.push_back(undoJSON);
     }
 
-    const auto validation = command.validateForUndo(*scratch, assetRegistry, nullptr, terrains);
-    if (!validation.ok())
-    {
-      dropUndoStack();
-      return { toHistoryResult(validation.failure), validation.conflict };
-    }
+    HistoryOutcome outcome{ HistoryResult::applied };
+    outcome.jsonPayload = replication::buildBatch(ops);
 
-    const auto undoJSON = command.buildUndoJSON(*scratch);
-    if (replication::applySceneEdit(*scratch, undoJSON, assetRegistry) != replication::SceneEditResult::applied)
-    {
-      dropUndoStack();
-      return { HistoryResult::targetChanged, command.primaryUUID() };
-    }
-
-    ops.push_back(undoJSON);
+    return outcome;
   }
 
-  HistoryOutcome outcome{ HistoryResult::applied };
-  outcome.jsonPayload = replication::buildBatch(ops);
-
-  moveUndoToRedo();
-
-  return outcome;
-}
-
-HistoryOutcome EditHistory::redo(const ObjectManager& objectManager, const AssetRegistry* assetRegistry,
-                                 const SceneAsset* scene, const terrain::TerrainStore* terrains)
-{
-  if (m_redoStack.empty())
+  // Every entry that reached the redo stack already passed isReversible() when it was undone, so redo
+  // only needs to check whether the "before" state it expects still holds.
+  HistoryOutcome buildSingleRedo(const EditCommand& command, const ObjectManager& objectManager,
+                                 const AssetRegistry* assetRegistry, const SceneAsset* scene,
+                                 const terrain::TerrainStore* terrains)
   {
-    return { HistoryResult::historyEmpty };
-  }
-
-  const std::vector<EditCommand> entry = m_redoStack.back();
-
-  if (entry.size() == 1)
-  {
-    const EditCommand& command = entry.front();
-
-    // Every entry that reached the redo stack already passed isReversible() when it was undone, so redo
-    // only needs to check whether the "before" state it expects still holds.
     const auto validation = command.validateForRedo(objectManager, assetRegistry, scene, terrains);
     if (!validation.ok())
     {
-      clearRedoStack();
-      return { toHistoryResult(validation.failure), validation.conflict };
+      return refusal(toHistoryResult(validation.failure), validation.conflict);
     }
 
     HistoryOutcome outcome{ HistoryResult::applied };
@@ -395,44 +459,94 @@ HistoryOutcome EditHistory::redo(const ObjectManager& objectManager, const Asset
         break;
     }
 
-    moveRedoToUndo();
-
     return outcome;
   }
 
-  const auto scratch = makeScratchCopy(objectManager);
-  std::vector<nlohmann::json> ops;
-  ops.reserve(entry.size());
-
-  for (const auto& command : entry)
+  HistoryOutcome buildGroupRedo(const std::vector<EditCommand>& entry, const ObjectManager& objectManager,
+                                const AssetRegistry* assetRegistry, const terrain::TerrainStore* terrains)
   {
-    if (command.targetsSceneScripts())
+    const auto scratch = makeScratchCopy(objectManager);
+    std::vector<nlohmann::json> ops;
+    ops.reserve(entry.size());
+
+    for (const auto& command : entry)
     {
-      clearRedoStack();
-      return { HistoryResult::notUndoable, command.primaryUUID() };
+      if (command.targetsSceneScripts())
+      {
+        return refusal(HistoryResult::notUndoable, command.primaryUUID());
+      }
+
+      const auto validation = command.validateForRedo(*scratch, assetRegistry, nullptr, terrains);
+      if (!validation.ok())
+      {
+        return refusal(toHistoryResult(validation.failure), validation.conflict);
+      }
+
+      const auto redoJSON = command.buildRedoJSON(*scratch);
+      if (replication::applySceneEdit(*scratch, redoJSON, assetRegistry) != replication::SceneEditResult::applied)
+      {
+        return refusal(HistoryResult::targetChanged, command.primaryUUID());
+      }
+
+      ops.push_back(redoJSON);
     }
 
-    const auto validation = command.validateForRedo(*scratch, assetRegistry, nullptr, terrains);
-    if (!validation.ok())
-    {
-      clearRedoStack();
-      return { toHistoryResult(validation.failure), validation.conflict };
-    }
+    HistoryOutcome outcome{ HistoryResult::applied };
+    outcome.jsonPayload = replication::buildBatch(ops);
 
-    const auto redoJSON = command.buildRedoJSON(*scratch);
-    if (replication::applySceneEdit(*scratch, redoJSON, assetRegistry) != replication::SceneEditResult::applied)
-    {
-      clearRedoStack();
-      return { HistoryResult::targetChanged, command.primaryUUID() };
-    }
+    return outcome;
+  }
+}
 
-    ops.push_back(redoJSON);
+HistoryOutcome EditHistory::undo(const ObjectManager& objectManager, const AssetRegistry* assetRegistry,
+                                 const SceneAsset* scene, const terrain::TerrainStore* terrains)
+{
+  if (m_undoStack.empty())
+  {
+    return { HistoryResult::historyEmpty };
   }
 
-  HistoryOutcome outcome{ HistoryResult::applied };
-  outcome.jsonPayload = replication::buildBatch(ops);
+  const std::vector<EditCommand>& entry = m_undoStack.back().commands;
+  auto outcome = entry.size() == 1
+    ? buildSingleUndo(entry.front(), objectManager, assetRegistry, scene, terrains)
+    : buildGroupUndo(entry, objectManager, assetRegistry, terrains);
 
-  moveRedoToUndo();
+  if (outcome.ok())
+  {
+    moveUndoToRedo();
+    return outcome;
+  }
+
+  dropRefused(m_undoStack, objectManager, assetRegistry, scene, outcome);
+
+  // The dropped steps' effects stay in the scene, so no state the remaining entries lead to was ever saved.
+  retoken(m_undoStack);
+  m_baseToken = newToken();
+
+  return outcome;
+}
+
+HistoryOutcome EditHistory::redo(const ObjectManager& objectManager, const AssetRegistry* assetRegistry,
+                                 const SceneAsset* scene, const terrain::TerrainStore* terrains)
+{
+  if (m_redoStack.empty())
+  {
+    return { HistoryResult::historyEmpty };
+  }
+
+  const std::vector<EditCommand>& entry = m_redoStack.back().commands;
+  auto outcome = entry.size() == 1
+    ? buildSingleRedo(entry.front(), objectManager, assetRegistry, scene, terrains)
+    : buildGroupRedo(entry, objectManager, assetRegistry, terrains);
+
+  if (outcome.ok())
+  {
+    moveRedoToUndo();
+    return outcome;
+  }
+
+  dropRefused(m_redoStack, objectManager, assetRegistry, scene, outcome);
+  retoken(m_redoStack);
 
   return outcome;
 }
@@ -441,9 +555,7 @@ void EditHistory::reportUndoRejected()
 {
   if (!m_redoStack.empty())
   {
-    m_pinnedBytes -= entryBytes(m_redoStack.back());
-    m_redoStack.pop_back();
-    m_redoIds.pop_back();
+    eraseEntry(m_redoStack, m_redoStack.size() - 1);
   }
 }
 
@@ -451,9 +563,7 @@ void EditHistory::reportRedoRejected()
 {
   if (!m_undoStack.empty())
   {
-    m_pinnedBytes -= entryBytes(m_undoStack.back());
-    m_undoStack.pop_back();
-    m_undoIds.pop_back();
+    eraseEntry(m_undoStack, m_undoStack.size() - 1);
   }
 }
 
@@ -461,35 +571,6 @@ void EditHistory::clear()
 {
   dropUndoStack();
   clearRedoStack();
-}
-
-namespace {
-  std::string describeGroup(const std::vector<EditCommand>& entry, const ObjectManager& objectManager,
-                            const AssetRegistry* assetRegistry)
-  {
-    if (entry.size() == 1)
-    {
-      return entry.front().describeForMenu(objectManager, assetRegistry);
-    }
-
-    const auto allOfKind = [&entry](const CommandKind kind) {
-      return std::ranges::all_of(entry, [kind](const EditCommand& command) { return command.kind() == kind; });
-    };
-
-    const auto count = std::to_string(entry.size());
-
-    if (allOfKind(CommandKind::removeObject))
-    {
-      return "Delete " + count + " Objects";
-    }
-
-    if (allOfKind(CommandKind::duplicateObject))
-    {
-      return "Duplicate " + count + " Objects";
-    }
-
-    return count + " Edits";
-  }
 }
 
 std::optional<std::string> EditHistory::nextUndoLabel(const ObjectManager& objectManager,
@@ -500,7 +581,7 @@ std::optional<std::string> EditHistory::nextUndoLabel(const ObjectManager& objec
     return std::nullopt;
   }
 
-  return describeGroup(m_undoStack.back(), objectManager, assetRegistry);
+  return describeGroup(m_undoStack.back().commands, objectManager, assetRegistry);
 }
 
 std::optional<std::string> EditHistory::nextRedoLabel(const ObjectManager& objectManager,
@@ -511,7 +592,7 @@ std::optional<std::string> EditHistory::nextRedoLabel(const ObjectManager& objec
     return std::nullopt;
   }
 
-  return describeGroup(m_redoStack.back(), objectManager, assetRegistry);
+  return describeGroup(m_redoStack.back().commands, objectManager, assetRegistry);
 }
 
 std::size_t EditHistory::undoDepth() const
