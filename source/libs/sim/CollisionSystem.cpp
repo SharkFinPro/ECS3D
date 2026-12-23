@@ -30,6 +30,31 @@
 #include <uuid.h>
 
 namespace {
+  // An exception may not leave an OpenMP loop, so each iteration captures it and the caller rethrows one afterwards.
+  struct FirstFailure {
+    std::exception_ptr error;
+
+    // Call from a catch block.
+    void capture()
+    {
+#pragma omp critical(collisionFirstFailure)
+      {
+        if (!error)
+        {
+          error = std::current_exception();
+        }
+      }
+    }
+
+    void rethrow() const
+    {
+      if (error)
+      {
+        std::rethrow_exception(error);
+      }
+    }
+  };
+
   bool isTerrain(const Collider& collider)
   {
     return collider.isTerrain();
@@ -511,15 +536,24 @@ void CollisionSystem::checkCollisions(const float dt)
   // Losing either half of that (a collider left cold, or a response sneaking back into this loop) turns
   // it into two threads racing a write on m_boundingBox / the collider's support mesh.
   // Dynamic scheduling because the work per edge depends on how many colliders overlap it in x.
+  // A narrow-phase failure is rethrown at the end, so every other pair is still solved this tick.
+  FirstFailure failure;
   {
     ECS3D_PROFILE_SCOPE("Narrow phase");
 
-#pragma omp parallel for default(none) shared(forwardHits) schedule(dynamic, 8) num_threads(6)
+#pragma omp parallel for default(none) shared(forwardHits, failure) schedule(dynamic, 8) num_threads(6)
     for (int i = 0; i < m_collisionEdges.size(); ++i)
     {
-      if (!isTerrain(*m_collisionEdges[i].collider))
+      try
       {
-        findCollisions(i, forwardHits[i]);
+        if (!isTerrain(*m_collisionEdges[i].collider))
+        {
+          findCollisions(i, forwardHits[i]);
+        }
+      }
+      catch (...)
+      {
+        failure.capture();
       }
     }
 
@@ -529,7 +563,14 @@ void CollisionSystem::checkCollisions(const float dt)
     {
       if (isTerrain(*m_collisionEdges[i].collider))
       {
-        findTerrainCollisions(i, forwardHits[i]);
+        try
+        {
+          findTerrainCollisions(i, forwardHits[i]);
+        }
+        catch (...)
+        {
+          failure.capture();
+        }
       }
     }
 
@@ -563,6 +604,8 @@ void CollisionSystem::checkCollisions(const float dt)
 
     recordCollisionEvents();
   }
+
+  failure.rethrow();
 }
 
 void CollisionSystem::resolveInIslands(const float dt)
@@ -739,7 +782,7 @@ void CollisionSystem::resolveInIslands(const float dt)
     return island.pairs.size() + island.joints.size();
   });
 
-  std::exception_ptr failure;
+  FirstFailure failure;
   const int islandCount = static_cast<int>(islands.size());
   std::vector<std::vector<ContactSolver::CachedContact>> resolved(islands.size());
   std::vector<std::vector<JointImpulse>> resolvedJoints(islands.size());
@@ -758,13 +801,7 @@ void CollisionSystem::resolveInIslands(const float dt)
       }
       catch (...)
       {
-#pragma omp critical(collisionIslandFailure)
-        {
-          if (!failure)
-          {
-            failure = std::current_exception();
-          }
-        }
+        failure.capture();
       }
     }
   }
@@ -805,10 +842,7 @@ void CollisionSystem::resolveInIslands(const float dt)
     }
   }
 
-  if (failure)
-  {
-    std::rethrow_exception(failure);
-  }
+  failure.rethrow();
 
   sleepRestingIslands(islands, dt);
 }
@@ -1341,8 +1375,9 @@ void CollisionSystem::findTerrainCollisions(const size_t index, std::vector<Swee
   // Each iteration writes only its own slot, and the slots are gathered in candidate order, so the hits come out as
   // findCollisions would append them.
   std::vector<std::optional<SweepHit>> slots(candidates.size());
+  FirstFailure failure;
 
-#pragma omp parallel for default(none) shared(slots, candidates, index) schedule(dynamic, 4) num_threads(6)
+#pragma omp parallel for default(none) shared(slots, candidates, index, failure) schedule(dynamic, 4) num_threads(6)
   for (int k = 0; k < static_cast<int>(candidates.size()); ++k)
   {
     const auto [other, sleeping] = candidates[static_cast<size_t>(k)];
@@ -1354,7 +1389,14 @@ void CollisionSystem::findTerrainCollisions(const size_t index, std::vector<Swee
     }
     else
     {
-      slot = testPair(index, other);
+      try
+      {
+        slot = testPair(index, other);
+      }
+      catch (...)
+      {
+        failure.capture();
+      }
     }
   }
 
@@ -1365,6 +1407,8 @@ void CollisionSystem::findTerrainCollisions(const size_t index, std::vector<Swee
       hits.push_back(std::move(*slot));
     }
   }
+
+  failure.rethrow();
 }
 
 std::optional<CollisionSystem::SweepHit> CollisionSystem::testPair(const size_t index, const size_t j) const
