@@ -179,7 +179,7 @@ TEST(ObjectTreeMove, ADropThatChangesNothingSendsNoEdit)
   EXPECT_TRUE(objectTreeMove::moveBetween(manager, single, nullptr, 3).has_value());
 }
 
-TEST(ObjectTreeMove, ASingleObjectSendsTheSamePlainOpsAsBefore)
+TEST(ObjectTreeMove, ASingleObjectSendsPlainReparentAndReorderOps)
 {
   const auto scene = fixtures::makeScene();
   const auto roots = addRoots(scene, { "A", "B", "C" });

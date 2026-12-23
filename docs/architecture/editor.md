@@ -47,8 +47,10 @@ only on a release without a drag. Dragging such a row moves the whole selection.
 moves stays inside it, and the rest keep their scene order. A drop onto a row or the empty area puts them last
 under that parent, in order, including the ones already there; a single object already there is left alone. A
 drop between rows puts them together at the insertion line. A target inside any moved object's subtree is
-refused. The drop sends `reorderObject` ops, which record positions for undo, as one `batch`, or a plain op for
-one, or nothing when the tree would not change; the rules live in the headless `ObjectTreeMove.h`), `SettingsPanel` (the "Settings" window — a
+refused. A drop between rows, or of several objects, sends `reorderObject` ops, which record positions for undo,
+as one `batch`, or a plain op when one is enough. A single object dropped onto a row or the empty area sends
+`reparentObject`, whose undo does not restore its sibling position. A drop that would not change the tree sends
+nothing. The rules live in the headless `ObjectTreeMove.h`), `SettingsPanel` (the "Settings" window — a
 section nav beside the selected section's content, opening centered at a font-relative default size on first use
 (a saved panel layout wins; `SettingsPanelLayout.h` holds that math) with the Keybinds columns sized from
 their content, reading and writing `ECS3DSettings` directly since

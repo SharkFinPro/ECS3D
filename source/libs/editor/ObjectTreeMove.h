@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <memory>
 #include <optional>
+#include <unordered_set>
 #include <vector>
 #include <uuid.h>
 
@@ -20,11 +21,11 @@ namespace objectTreeMove {
   using Objects = std::vector<std::shared_ptr<Object>>;
 
   // Depth-first in authored order. Not descending into a target leaves its descendants inside it.
-  inline void appendMoved(const Objects& siblings, const std::vector<uuids::uuid>& targets, Objects& out)
+  inline void appendMoved(const Objects& siblings, const std::unordered_set<uuids::uuid>& targets, Objects& out)
   {
     for (const auto& object : siblings)
     {
-      if (std::ranges::find(targets, object->getUUID()) != targets.end())
+      if (targets.contains(object->getUUID()))
       {
         out.push_back(object);
       }
@@ -39,8 +40,9 @@ namespace objectTreeMove {
   [[nodiscard]] inline Objects movedObjects(const EditorSelection& selection, const ObjectManager& objectManager,
                                             const uuids::uuid& dragged)
   {
+    const auto targets = objectTreeOrder::actionTargets(selection, dragged);
     Objects moved;
-    appendMoved(objectManager.getObjects(), objectTreeOrder::actionTargets(selection, dragged), moved);
+    appendMoved(objectManager.getObjects(), { targets.begin(), targets.end() }, moved);
     return moved;
   }
 

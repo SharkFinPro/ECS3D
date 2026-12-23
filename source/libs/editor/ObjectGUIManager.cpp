@@ -456,18 +456,22 @@ void ObjectGUIManager::displayReorderDropZone(const std::shared_ptr<Object>& par
   ImGui::SetCursorScreenPos(cursor);
   ImGui::InvisibleButton("##reorderZone", ImVec2(width, zoneHeight));
 
-  if (canAcceptObjectDrop(parent) && ImGui::BeginDragDropTarget())
+  // Acceptance walks the moved objects, so it is asked only of the hovered target.
+  if (ImGui::BeginDragDropTarget())
   {
-    // The insertion line is drawn whenever this scope is entered, which ImGui only allows while the zone
-    // is the actively hovered drop target during a drag - so it doubles as the drop's visual feedback.
-    ImDrawList* drawList = ImGui::GetWindowDrawList();
-    const float lineY = cursor.y + zoneHeight * 0.5f;
-    drawList->AddLine(ImVec2(cursor.x, lineY), ImVec2(cursor.x + width, lineY), theme::u32(theme::accent), 2.0f);
-
-    if (ImGui::AcceptDragDropPayload("object") && !m_moved.empty())
+    if (canAcceptObjectDrop(parent))
     {
-      sendMove(m_sceneEditCallback,
-               objectTreeMove::moveBetween(*m_moved.front()->getManager(), m_moved, parent, index));
+      // The insertion line is drawn whenever this block runs, which ImGui only allows while the zone
+      // is the actively hovered drop target during a drag - so it doubles as the drop's visual feedback.
+      ImDrawList* drawList = ImGui::GetWindowDrawList();
+      const float lineY = cursor.y + zoneHeight * 0.5f;
+      drawList->AddLine(ImVec2(cursor.x, lineY), ImVec2(cursor.x + width, lineY), theme::u32(theme::accent), 2.0f);
+
+      if (ImGui::AcceptDragDropPayload("object") && !m_moved.empty())
+      {
+        sendMove(m_sceneEditCallback,
+                 objectTreeMove::moveBetween(*m_moved.front()->getManager(), m_moved, parent, index));
+      }
     }
 
     ImGui::EndDragDropTarget();
@@ -628,21 +632,26 @@ void ObjectGUIManager::displayObjectTree(const std::shared_ptr<Object>& object)
   {
     const std::string uuidStr = uuids::to_string(object->getUUID());
     ImGui::SetDragDropPayload("object", uuidStr.c_str(), uuidStr.size());
-    const auto moved = objectTreeMove::movedObjects(*m_selection, *object->getManager(), object->getUUID());
-    if (moved.size() > 1)
+    // Empty only on the drag's first frame, before the frame start can see the payload.
+    if (m_moved.empty())
     {
-      ImGui::Text("%d objects", static_cast<int>(moved.size()));
+      m_moved = objectTreeMove::movedObjects(*m_selection, *object->getManager(), object->getUUID());
     }
-    else if (!moved.empty())
+    if (m_moved.size() > 1)
     {
-      ImGui::TextUnformatted(moved.front()->getName().c_str());
+      ImGui::Text("%d objects", static_cast<int>(m_moved.size()));
+    }
+    else if (!m_moved.empty())
+    {
+      ImGui::TextUnformatted(m_moved.front()->getName().c_str());
     }
     ImGui::EndDragDropSource();
   }
 
-  if (m_editable && canAcceptObjectDrop(object) && ImGui::BeginDragDropTarget())
+  if (m_editable && ImGui::BeginDragDropTarget())
   {
-    if (ImGui::AcceptDragDropPayload("object"))
+    // Acceptance walks the moved objects, so it is asked only of the hovered row.
+    if (canAcceptObjectDrop(object) && ImGui::AcceptDragDropPayload("object"))
     {
       sendMove(m_sceneEditCallback, objectTreeMove::moveOnto(*object->getManager(), m_moved, object));
     }

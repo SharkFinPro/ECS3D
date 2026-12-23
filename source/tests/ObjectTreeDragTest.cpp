@@ -71,11 +71,18 @@ namespace {
       renderFrame();
     }
 
-    // The middle of a root row, found by hovering down the window for the row's tree node.
+    // The ImGui id of an object's tree node, which is also what an open node seeds its children's ids with.
+    [[nodiscard]] static ImGuiID rowId(const std::shared_ptr<Object>& object)
+    {
+      const auto parent = object->getParent();
+      const ImGuiID seed = parent ? rowId(parent) : ImGui::FindWindowByName("Objects")->ID;
+      return ImHashStr("##node", 0, ImHashStr(object->getUUIDCString(), 0, seed));
+    }
+
+    // The middle of a row, found by hovering down the window for the row's tree node.
     [[nodiscard]] float rowY(const std::shared_ptr<Object>& object)
     {
-      const ImGuiID window = ImGui::FindWindowByName("Objects")->ID;
-      const ImGuiID row = ImHashStr("##node", 0, ImHashStr(object->getUUIDCString(), 0, window));
+      const ImGuiID row = rowId(object);
 
       float first = -1.0f;
       float last = -1.0f;
@@ -122,6 +129,33 @@ TEST_F(ObjectTreeDragTest, DraggingOneSelectedRowOntoAnotherRowMovesTheSelection
   ASSERT_EQ(m_roots[2]->getChildren().size(), 2u);
   EXPECT_EQ(m_roots[2]->getChildren()[0], m_roots[0]);
   EXPECT_EQ(m_roots[2]->getChildren()[1], m_roots[1]);
+}
+
+TEST_F(ObjectTreeDragTest, ADropInsideTheMovedSubtreeSendsNothing)
+{
+  const auto child = objectManagerFixtures::addChildObject(m_scene, "Child", m_roots[0]);
+  ImGui::FindWindowByName("Objects")->StateStorage.SetInt(rowId(m_roots[0]), 1);
+  renderFrame();
+  renderFrame();
+  const float from = rowY(m_roots[0]);
+  const float inside = rowY(child);
+
+  moveMouse(from);
+  setMouseDown(true);
+  moveMouse(inside);
+  setMouseDown(false);
+  renderFrame();
+  EXPECT_TRUE(m_edits.empty());
+
+  // Control: the same drag onto a row outside the subtree sends an edit. Finding that row also lets enough
+  // frames pass that the next press is not a double click.
+  const float outside = rowY(m_roots[2]);
+  moveMouse(from);
+  setMouseDown(true);
+  moveMouse(outside);
+  setMouseDown(false);
+  renderFrame();
+  EXPECT_EQ(m_edits.size(), 1u);
 }
 
 TEST_F(ObjectTreeDragTest, ReleasingASelectedRowWithoutADragSelectsItAlone)
