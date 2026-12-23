@@ -4,6 +4,7 @@
 #include "ComponentEditor.h"
 #include "GuiComponents.h"
 #include "MixedFields.h"
+#include "NameInput.h"
 #include <Log.h>
 #include <Replication.h>
 #include <assets/AssetRegistry.h>
@@ -16,7 +17,6 @@
 #include <nlohmann/json.hpp>
 #include <imgui.h>
 #include <algorithm>
-#include <array>
 #include <cstddef>
 #include <exception>
 #include <string>
@@ -261,19 +261,7 @@ void ObjectInspector::display(const std::shared_ptr<Object>& object)
   gc::rowLabel("Name");
   ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
   sendNameRenames(m_nameField.frame(object->getUUID(), object->getName(), m_nameEditBuffer, canSendName(),
-    [&](std::string& text) {
-      std::array<char, 256> chars{};
-      text.copy(chars.data(), std::min(text.size(), chars.size() - 1));
-
-      ObjectNameField::Report report;
-      report.edited = ImGui::InputText(std::string("##objectName" + to_string(object->getUUID())).c_str(),
-                                       chars.data(), chars.size());
-      report.active = ImGui::IsItemActive();
-      report.deactivatedAfterEdit = ImGui::IsItemDeactivatedAfterEdit();
-
-      text = chars.data();
-      return report;
-    }));
+    [&](std::string& text) { return drawNameInput("##objectName" + to_string(object->getUUID()), text); }));
   ImGui::EndDisabled();
 
   ImGui::Separator();
