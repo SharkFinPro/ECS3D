@@ -4,7 +4,7 @@
 
 std::optional<net::Message> StateDeltaStream::next(const ObjectManager& objectManager, const SceneStatus status)
 {
-  if (status != SceneStatus::running)
+  if (status == SceneStatus::stopped)
   {
     return std::nullopt;
   }

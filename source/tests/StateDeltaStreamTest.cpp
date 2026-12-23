@@ -134,7 +134,7 @@ TEST(StateDeltaStream, OnlyTheObjectsThatMovedAreSent)
   EXPECT_EQ(sentUuids(delta), moved);
 }
 
-TEST(StateDeltaStream, WhatChangesWhileNotRunningGoesOutWithTheFirstRunningDelta)
+TEST(StateDeltaStream, WhatChangesWhileStoppedGoesOutWithTheFirstRunningDelta)
 {
   const auto scene = makeScene();
   const auto first = addObject(scene, "First");
@@ -147,9 +147,25 @@ TEST(StateDeltaStream, WhatChangesWhileNotRunningGoesOutWithTheFirstRunningDelta
   EXPECT_FALSE(stream.next(*scene.objectManager, SceneStatus::stopped).has_value());
 
   transformOf(second)->setPosition({ 2, 0, 0 });
-  EXPECT_FALSE(stream.next(*scene.objectManager, SceneStatus::paused).has_value());
+  EXPECT_FALSE(stream.next(*scene.objectManager, SceneStatus::stopped).has_value());
 
   EXPECT_EQ(sentUuids(nextRunning(stream, scene)), (std::set<std::string>{ idOf(first), idOf(second) }));
+}
+
+TEST(StateDeltaStream, APausedSceneSendsOnlyWhatMoved)
+{
+  const auto scene = makeScene();
+  const auto object = addObject(scene, "Object");
+  addObject(scene, "Still");
+  StateDeltaStream stream;
+  ASSERT_TRUE(nextRunning(stream, scene).has_value());
+
+  EXPECT_FALSE(stream.next(*scene.objectManager, SceneStatus::paused).has_value());
+
+  transformOf(object)->setPosition({ 1, 0, 0 });
+
+  EXPECT_EQ(sentUuids(stream.next(*scene.objectManager, SceneStatus::paused)), std::set<std::string>{ idOf(object) });
+  EXPECT_FALSE(stream.next(*scene.objectManager, SceneStatus::paused).has_value());
 }
 
 TEST(StateDeltaStream, AnObjectThatMovedAwayAndBackIsStillSent)
