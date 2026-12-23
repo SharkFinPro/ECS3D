@@ -96,6 +96,7 @@ public:
   {
     uint8_t type = 0;
     std::vector<uint8_t> payload;
+    bool droppable = false;
   };
 
   bool connectResult = true;
@@ -134,9 +135,9 @@ public:
     }
   }
 
-  void send(const uint8_t type, const std::span<const uint8_t> payload) const override
+  void send(const uint8_t type, const std::span<const uint8_t> payload, const bool droppable) const override
   {
-    sendCalls.push_back({type, {payload.begin(), payload.end()}});
+    sendCalls.push_back({type, {payload.begin(), payload.end()}, droppable});
   }
 };
 
