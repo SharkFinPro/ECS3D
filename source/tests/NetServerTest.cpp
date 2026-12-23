@@ -2,6 +2,7 @@
 
 #include "FakeTransports.h"
 #include <NetServer.h>
+#include <Replication.h>
 #include <Protocol.h>
 #include <algorithm>
 #include <cstddef>
@@ -521,4 +522,80 @@ TEST_F(NetServerTest, InboundMessagesAreCountedWithTheirTypeByte)
   EXPECT_EQ(in.messages[static_cast<std::size_t>(net::MessageType::stateDelta)], 2u);
   EXPECT_EQ(in.bytes[static_cast<std::size_t>(net::MessageType::stateDelta)], 5u);
   EXPECT_EQ(server->traffic().totalOut().messages[static_cast<std::size_t>(net::MessageType::stateDelta)], 0u);
+}
+
+namespace {
+  // Room for two messages of a 36 byte payload.
+  constexpr std::size_t twoMessageQueue = 2 * (36 + net::MessageQueue::messageOverheadBytes);
+
+  // How many of five messages the server's receive callback keeps before it asks for a drop.
+  int keptOfFive(const net::ServerCallbacks& callbacks, const int32_t connId)
+  {
+    const std::vector<uint8_t> payload(36);
+    int kept = 0;
+    for (int i = 0; i < 5; ++i)
+    {
+      kept += callbacks.receive(connId, deltaType, payload.data(), static_cast<int32_t>(payload.size()));
+    }
+
+    return kept;
+  }
+}
+
+TEST_F(NetServerTest, StartGivesTheTransportThePlayerLimits)
+{
+  server->setPlayerLimits({ .maxMessageBytes = 123, .bytesPerSecond = 456 });
+  server->start(0, false, "");
+
+  ASSERT_EQ(transport->playerLimitCalls.size(), 1u);
+  EXPECT_EQ(transport->playerLimitCalls[0].maxMessageBytes, 123);
+  EXPECT_EQ(transport->playerLimitCalls[0].bytesPerSecond, 456);
+}
+
+TEST_F(NetServerTest, TheReceiveCallbackAsksToDropAConnectionPastItsQueueLimit)
+{
+  server->setPlayerLimits({ .queueBytes = twoMessageQueue });
+  server->start(0, true, "secret");
+
+  EXPECT_EQ(keptOfFive(transport->callbacks, 1), 2);
+  EXPECT_EQ(keptOfFive(transport->callbacks, 2), 2);
+
+  net::Message message;
+  int32_t sender = 0;
+  while (server->poll(message, sender))
+  {
+  }
+
+  EXPECT_EQ(keptOfFive(transport->callbacks, 1), 2);
+}
+
+TEST_F(NetServerTest, OnlyAnEditServersEditorGetsTheEditorQueueLimit)
+{
+  server->setPlayerLimits({ .queueBytes = twoMessageQueue });
+  server->start(0, true, "secret");
+  transport->callbacks.authorized(1, editorRole);
+  transport->callbacks.authorized(2, playerRole);
+
+  EXPECT_EQ(keptOfFive(transport->callbacks, 1), 5);
+  EXPECT_EQ(keptOfFive(transport->callbacks, 2), 2);
+
+  server->stop();
+  server->start(0, false, "");
+  transport->callbacks.authorized(3, editorRole);
+
+  EXPECT_EQ(keptOfFive(transport->callbacks, 3), 2);
+}
+
+TEST(PlayerLimits, TheDefaultsLeaveFiveTimesTheLargestInputStateAtAThousandFramesPerSecond)
+{
+  // Every key InputCapture polls held at once, looking through a camera.
+  const std::vector<int> keys(33, 65);
+  const replication::InputView view{ .camera = std::string(36, 'a') };
+  const auto message = replication::buildInputState(true, keys, 1, 1, 1, 1, 1, 7, view);
+  const net::PlayerLimits limits;
+
+  // The transport charges the type byte along with the payload.
+  EXPECT_GE(static_cast<std::size_t>(limits.bytesPerSecond), 5 * 1000 * (message.size() + 1));
+  EXPECT_GE(static_cast<std::size_t>(limits.maxMessageBytes), 5 * (message.size() + 1));
+  EXPECT_GE(limits.queueBytes, 5 * 1000 * (message.size() + net::MessageQueue::messageOverheadBytes));
 }

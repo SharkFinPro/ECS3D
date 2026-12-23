@@ -97,3 +97,29 @@ TEST(ServerArguments, PortFileArgumentsAreEmptyForANonAsciiPath)
   EXPECT_FALSE(net::serverPortFileArguments(plain).empty());
   EXPECT_TRUE(net::serverPortFileArguments(accented).empty());
 }
+
+TEST(ServerArguments, PlayerLimitArgumentsAcceptTheirRangesInKibibytes)
+{
+  EXPECT_EQ(net::parsePlayerMaxMessageArgument("1"), 1);
+  EXPECT_EQ(net::parsePlayerMaxMessageArgument("65536"), 65536);
+  EXPECT_EQ(net::parsePlayerRateArgument("0"), 0);
+  EXPECT_EQ(net::parsePlayerRateArgument("1048576"), 1048576);
+  EXPECT_EQ(net::parsePlayerQueueArgument("1"), 1);
+  EXPECT_EQ(net::parsePlayerQueueArgument("524288"), 524288);
+}
+
+TEST(ServerArguments, PlayerLimitArgumentsRejectEverythingElse)
+{
+  for (const char* text : { "", "-1", "+1", "1k", " 1", "99999999999999999999" })
+  {
+    EXPECT_FALSE(net::parsePlayerMaxMessageArgument(text).has_value()) << "'" << text << "'";
+    EXPECT_FALSE(net::parsePlayerRateArgument(text).has_value()) << "'" << text << "'";
+    EXPECT_FALSE(net::parsePlayerQueueArgument(text).has_value()) << "'" << text << "'";
+  }
+
+  EXPECT_FALSE(net::parsePlayerMaxMessageArgument("0").has_value());
+  EXPECT_FALSE(net::parsePlayerMaxMessageArgument("65537").has_value());
+  EXPECT_FALSE(net::parsePlayerRateArgument("1048577").has_value());
+  EXPECT_FALSE(net::parsePlayerQueueArgument("0").has_value());
+  EXPECT_FALSE(net::parsePlayerQueueArgument("524289").has_value());
+}

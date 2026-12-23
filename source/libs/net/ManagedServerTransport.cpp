@@ -13,6 +13,7 @@ namespace {
   // Returns the bound port, or a ServerStartError.
   using ServerStartFn = int32_t(*)(int32_t, uint8_t, const char*);
   using ServerStopFn = void(*)();
+  using ServerSetPlayerLimitsFn = void(*)(int32_t, int32_t);
   using ServerBroadcastFn = void(*)(uint8_t, const uint8_t*, int32_t);
   // connIds/connIdCount name the specific connections to send to (never every
   // connection like ServerBroadcastFn) - one call for the whole fan-out. The transport queues the message
@@ -45,6 +46,12 @@ int32_t ManagedServerTransport::start(const int32_t port, const bool editMode, c
   reinterpret_cast<SetCallbackFn>(setLogCallbackFn)(reinterpret_cast<void*>(&transportLog));
 
   return reinterpret_cast<ServerStartFn>(m_startFn)(port, editMode ? 1 : 0, authToken.c_str());
+}
+
+void ManagedServerTransport::setPlayerLimits(const int32_t maxMessageBytes, const int32_t bytesPerSecond)
+{
+  void* setLimitsFn = m_host->getDelegate(kAssembly, kType, "serverSetPlayerLimits");
+  reinterpret_cast<ServerSetPlayerLimitsFn>(setLimitsFn)(maxMessageBytes, bytesPerSecond);
 }
 
 void ManagedServerTransport::stop()

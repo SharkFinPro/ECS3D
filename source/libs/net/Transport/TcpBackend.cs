@@ -397,15 +397,7 @@ internal sealed class TcpBackend : TransportBackend
           _clients.Add(conn);
         }
 
-        while (_serverRunning)
-        {
-          if (!ReadFrame(stream, out var type, out var payload, bodyReadTimeoutMs: BodyReadTimeoutMs))
-          {
-            break;
-          }
-
-          Transport.DeliverServer(connId, type, payload);
-        }
+        ReadUntilClosed(stream, connId, LimitsFor(grantedRole));
       }
       else
       {
@@ -455,6 +447,26 @@ internal sealed class TcpBackend : TransportBackend
       lock (_clientsLock)
       {
         _connectionThreads.Remove(Thread.CurrentThread);
+      }
+    }
+  }
+
+  private void ReadUntilClosed(NetworkStream stream, int connId, InboundLimits limits)
+  {
+    var budget = new InboundBudget(connId, limits, () => Environment.TickCount64);
+
+    while (_serverRunning)
+    {
+      if (!ReadFrame(stream, out var type, out var payload, limits.MaxMessageBytes,
+            bodyReadTimeoutMs: BodyReadTimeoutMs, budget: budget))
+      {
+        return;
+      }
+
+      if (!Transport.DeliverServer(connId, type, payload))
+      {
+        LogQueueFull(connId);
+        return;
       }
     }
   }
@@ -639,7 +651,7 @@ internal sealed class TcpBackend : TransportBackend
   // Internal (rather than private) so ECS3DManagedTests can decode a frame straight off a MemoryStream
   // via InternalsVisibleTo (see Transport/AssemblyInfo.cs), the counterpart to FrameBytes above.
   internal static bool ReadFrame(Stream stream, out byte type, out byte[] payload, int maxBytes = MaxMessageBytes,
-    long? deadline = null, int bodyReadTimeoutMs = DefaultBodyReadTimeoutMs)
+    long? deadline = null, int bodyReadTimeoutMs = DefaultBodyReadTimeoutMs, InboundBudget? budget = null)
   {
     type = 0;
     payload = Array.Empty<byte>();
@@ -655,17 +667,8 @@ internal sealed class TcpBackend : TransportBackend
     // asks for a two gigabyte allocation, and the copy below holds it twice over at once. The handshake
     // read passes a far smaller ceiling than the rest, since it carries a role byte and a token.
     var bodyLen = BinaryPrimitives.ReadInt32BigEndian(header);
-    if (bodyLen < 1)
+    if (bodyLen < 1 || !Admits(bodyLen, maxBytes, budget))
     {
-      return false;
-    }
-
-    if (bodyLen > maxBytes)
-    {
-      // Logged, because a refusal and a closed socket are the same false to the caller. A message this
-      // size is either an attack or a peer that has outgrown the limit, and both are worth seeing.
-      Transport.Log(TransportLogLevel.Warn, $"Refused a {bodyLen} byte frame; the limit here is {maxBytes}.");
-
       return false;
     }
 
@@ -678,6 +681,28 @@ internal sealed class TcpBackend : TransportBackend
     type = body[0];
     payload = new byte[bodyLen - 1];
     Array.Copy(body, 1, payload, 0, bodyLen - 1);
+    return true;
+  }
+
+  // Checked on the declared length, before the body is allocated. A refusal is logged because it and a closed
+  // socket are the same false to the caller.
+  private static bool Admits(int bodyLen, int maxBytes, InboundBudget? budget)
+  {
+    var who = budget == null ? "" : $"Dropping connection {budget.ConnId}. ";
+
+    if (bodyLen > maxBytes)
+    {
+      Transport.Log(TransportLogLevel.Warn, $"{who}Refused a {bodyLen} byte frame; the limit here is {maxBytes}.");
+      return false;
+    }
+
+    if (budget != null && !budget.TryCharge(bodyLen))
+    {
+      Transport.Log(TransportLogLevel.Warn,
+        $"{who}Refused a {bodyLen} byte frame; over the limit of {budget.BytesPerSecond} bytes per second.");
+      return false;
+    }
+
     return true;
   }
 

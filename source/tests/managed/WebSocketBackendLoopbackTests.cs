@@ -917,6 +917,89 @@ public sealed class WebSocketBackendLoopbackTests : IDisposable
     AssertStays(() => TransportRecorder.ClientDisconnects, 1, "client disconnect callbacks after the real loss");
   }
 
+  // Two players, the second of which does `flood`: only that one must be dropped, and the first still sends
+  // and receives.
+  private void AssertOnlyTheFlooderIsDropped(WebSocketBackend server, int port, Action<WebSocketBackend> flood, string reason)
+  {
+    var healthy = Connect(port, RolePlayer);
+    WaitFor(() => server.ServerConnectionCount() == 1, "the healthy player to join");
+    var flooder = Connect(port, RolePlayer);
+    WaitFor(() => server.ServerConnectionCount() == 2, "the flooding player to join");
+    var healthyId = Authorized()[0].ConnId;
+    var flooderId = Authorized()[1].ConnId;
+
+    flood(flooder);
+
+    WaitFor(() => TransportRecorder.ServerDisconnected.Contains(flooderId), "the flooder to be dropped");
+    Assert.True(TransportRecorder.LogContains($"Dropping connection {flooderId}"));
+    Assert.True(TransportRecorder.LogContains(reason), $"Expected a log containing '{reason}'.");
+
+    TransportRecorder.ClientSend(healthy, 41, new byte[] { 1 });
+    WaitFor(() => TransportRecorder.ServerReceived.Any(m => m.Type == 41 && m.ConnId == healthyId),
+      "the healthy player's message to arrive");
+    TransportRecorder.ServerBroadcast(server, 9, new byte[] { 2 });
+    WaitFor(() => TransportRecorder.ClientReceived.Any(m => m.Type == 9), "the broadcast to reach the healthy player");
+
+    Assert.DoesNotContain(healthyId, TransportRecorder.ServerDisconnected);
+    Assert.Equal(1, server.ServerConnectionCount());
+  }
+
+  [Fact]
+  public void APlayerOverItsByteRate_IsDroppedAlone()
+  {
+    var server = new WebSocketBackend { PlayerLimits = new InboundLimits(64 * 1024, 1, 4096) };
+    var port = Start(server);
+
+    AssertOnlyTheFlooderIsDropped(server, port, flooder =>
+    {
+      for (var i = 0; i < 100; ++i)
+      {
+        TransportRecorder.ClientSend(flooder, 40, new byte[100]);
+      }
+    }, "over the limit of 1 bytes per second");
+
+    Assert.InRange(TransportRecorder.ServerReceived.Count(m => m.Type == 40), 1, 40);
+  }
+
+  [Fact]
+  public void APlayerMessageOverTheDefaultCeiling_DropsThatPlayerAlone()
+  {
+    var server = new WebSocketBackend();
+    var port = Start(server);
+
+    AssertOnlyTheFlooderIsDropped(server, port,
+      flooder => TransportRecorder.ClientSend(flooder, 40, new byte[64 * 1024]), "Refused a message past 65536 bytes");
+
+    Assert.DoesNotContain(TransportRecorder.ServerReceived, m => m.Type == 40);
+  }
+
+  [Fact]
+  public void APlayerWhoseMessageCannotBeQueued_IsDroppedAlone()
+  {
+    var server = new WebSocketBackend();
+    var port = Start(server);
+    TransportRecorder.RefuseType(40);
+
+    AssertOnlyTheFlooderIsDropped(server, port,
+      flooder => TransportRecorder.ClientSend(flooder, 40, new byte[] { 1 }), "reached the queue limit");
+  }
+
+  [Fact]
+  public void AnEditorOnAnEditServer_CanSendAMegabyteMessage()
+  {
+    var server = new WebSocketBackend();
+    var port = Start(server, editMode: true, token: "secret");
+
+    var editor = Connect(port, RoleEditor, "secret");
+    WaitFor(() => server.ServerConnectionCount() == 1, "the editor to join");
+
+    TransportRecorder.ClientSend(editor, 40, new byte[1 << 20]);
+
+    WaitFor(() => TransportRecorder.ServerReceived.Any(m => m.Type == 40 && m.Length == 1 << 20),
+      "the editor's large message to arrive");
+    Assert.Empty(TransportRecorder.ServerDisconnected);
+  }
+
   [Fact]
   public void ServerStart_OnAPortAnotherBackendHolds_ThrowsAddressInUseAndLeavesTheBackendStartable()
   {

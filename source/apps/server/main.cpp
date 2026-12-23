@@ -7,9 +7,12 @@
 #include <Log.h>
 #include <ConsoleSink.h>
 #include <LogSetup.h>
+#include <cstddef>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 
 namespace
@@ -78,6 +81,50 @@ namespace
     return *seconds;
   }
 
+  // Consumes the value after flag at index (advancing index past it).
+  int parseLimitOption(const int argc, char** argv, int& index, const std::string& flag,
+                       std::optional<int> (*parse)(std::string_view))
+  {
+    if (index + 1 >= argc)
+    {
+      throw std::invalid_argument(flag + " needs a value.");
+    }
+
+    const std::string text = argv[++index];
+    const auto value = parse(text);
+    if (!value)
+    {
+      throw std::invalid_argument("Invalid " + flag + " value '" + text + "'.");
+    }
+
+    return *value;
+  }
+
+  // The --player-max-message, --player-rate and --player-queue flags, all in KiB. False for any other argument.
+  bool parsePlayerLimitFlag(const int argc, char** argv, int& index, net::PlayerLimits& limits)
+  {
+    const std::string arg = argv[index];
+    if (arg == "--player-max-message")
+    {
+      limits.maxMessageBytes = parseLimitOption(argc, argv, index, arg, net::parsePlayerMaxMessageArgument) * 1024;
+    }
+    else if (arg == "--player-rate")
+    {
+      limits.bytesPerSecond = parseLimitOption(argc, argv, index, arg, net::parsePlayerRateArgument) * 1024;
+    }
+    else if (arg == "--player-queue")
+    {
+      const int kib = parseLimitOption(argc, argv, index, arg, net::parsePlayerQueueArgument);
+      limits.queueBytes = static_cast<std::size_t>(kib) * 1024;
+    }
+    else
+    {
+      return false;
+    }
+
+    return true;
+  }
+
   // --edit is the launch-capability gate that allows editor connections; absent it the server is a
   // pure play server. --token, when set, is the secret an editor must present to be authorized;
   // main generates one for an --edit server given none. --open-edit implies --edit and skips that, so any
@@ -129,6 +176,10 @@ namespace
       else if (isValueFlag(arg, "--token", i, argc))
       {
         options.authToken = argv[++i];
+      }
+      else
+      {
+        static_cast<void>(parsePlayerLimitFlag(argc, argv, i, options.playerLimits));
       }
     }
 

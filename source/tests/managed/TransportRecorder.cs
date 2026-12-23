@@ -23,6 +23,7 @@ internal static unsafe class TransportRecorder
   public static readonly ConcurrentQueue<(int ConnId, byte Role)> ServerAuthorized = new();
   public static readonly ConcurrentQueue<string> Logs = new();
   private static int _clientDisconnects;
+  private static int _refusedType = -1;
 
   public static int ClientDisconnects => Volatile.Read(ref _clientDisconnects);
 
@@ -35,7 +36,7 @@ internal static unsafe class TransportRecorder
     delegate* unmanaged<IntPtr, void> setClientDisconnect = &Transport.clientSetDisconnectCallback;
     delegate* unmanaged<IntPtr, void> setLog = &Transport.setLogCallback;
 
-    setServerReceive((IntPtr)(delegate* unmanaged<int, byte, byte*, int, void>)&OnServerReceive);
+    setServerReceive((IntPtr)(delegate* unmanaged<int, byte, byte*, int, byte>)&OnServerReceive);
     setServerDisconnect((IntPtr)(delegate* unmanaged<int, void>)&OnServerDisconnect);
     setServerAuthorized((IntPtr)(delegate* unmanaged<int, byte, void>)&OnServerAuthorized);
     setClientReceive((IntPtr)(delegate* unmanaged<byte, byte*, int, void>)&OnClientReceive);
@@ -68,6 +69,13 @@ internal static unsafe class TransportRecorder
     ServerAuthorized.Clear();
     Logs.Clear();
     Interlocked.Exchange(ref _clientDisconnects, 0);
+    Interlocked.Exchange(ref _refusedType, -1);
+  }
+
+  // Answers every later server message of this type the way C++ does when its queue is full.
+  public static void RefuseType(byte type)
+  {
+    Interlocked.Exchange(ref _refusedType, type);
   }
 
   public static bool LogContains(string text)
@@ -116,9 +124,16 @@ internal static unsafe class TransportRecorder
   }
 
   [UnmanagedCallersOnly]
-  private static void OnServerReceive(int connId, byte type, byte* data, int len)
+  private static byte OnServerReceive(int connId, byte type, byte* data, int len)
   {
+    if (type == Volatile.Read(ref _refusedType))
+    {
+      return 0;
+    }
+
     ServerReceived.Enqueue(Capture(connId, type, data, len));
+
+    return 1;
   }
 
   [UnmanagedCallersOnly]

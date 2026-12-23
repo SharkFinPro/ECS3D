@@ -33,6 +33,13 @@ public:
     std::vector<uint8_t> payload;
   };
 
+  struct PlayerLimitCall
+  {
+    int32_t maxMessageBytes = 0;
+    int32_t bytesPerSecond = 0;
+  };
+
+  std::vector<PlayerLimitCall> playerLimitCalls;
   int32_t startResult = 1;
   bool throwOnStart = false;
   int32_t connectionCountResult = 0;
@@ -62,6 +69,11 @@ public:
   void stop() override
   {
     ++stopCalls;
+  }
+
+  void setPlayerLimits(const int32_t maxMessageBytes, const int32_t bytesPerSecond) override
+  {
+    playerLimitCalls.push_back({maxMessageBytes, bytesPerSecond});
   }
 
   void broadcast(const uint8_t type, const std::span<const uint8_t> payload) const override

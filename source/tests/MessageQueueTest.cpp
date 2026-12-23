@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <atomic>
 #include <compare>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <limits>
@@ -271,4 +272,66 @@ TEST(MessageQueue, ConcurrentProducersAndConsumersDeliverEachMessageExactlyOnce)
     // them they saw every message once, with the sender id it was pushed under.
     ASSERT_EQ(drained, expectedDeliveries(producers, perProducer));
   }
+}
+
+TEST(MessageQueue, ASenderPastItsLimitIsRefusedWithoutAffectingAnother)
+{
+  net::MessageQueue queue;
+  constexpr auto cost = sizeof(uint32_t) + net::MessageQueue::messageOverheadBytes;
+
+  EXPECT_TRUE(queue.push(tagged(0), 1, 2 * cost));
+  EXPECT_TRUE(queue.push(tagged(1), 1, 2 * cost));
+  EXPECT_FALSE(queue.push(tagged(2), 1, 2 * cost));
+  EXPECT_TRUE(queue.push(tagged(3), 2, 2 * cost));
+
+  EXPECT_EQ(queue.waiting(1).bytes, 2 * cost);
+  EXPECT_EQ(queue.waiting(1).messages, 2u);
+  EXPECT_EQ(queue.waiting(2).bytes, cost);
+  EXPECT_EQ(queue.senderCount(), 2u);
+
+  net::Message message;
+  int32_t senderId = 0;
+  for (const uint32_t expected : { 0u, 1u, 3u })
+  {
+    ASSERT_TRUE(queue.pop(message, senderId));
+    EXPECT_EQ(sequenceOf(message), expected);
+  }
+}
+
+TEST(MessageQueue, PoppingReleasesTheBytesAndForgetsAnIdleSender)
+{
+  net::MessageQueue queue;
+  constexpr auto cost = sizeof(uint32_t) + net::MessageQueue::messageOverheadBytes;
+
+  net::Message message;
+  int32_t senderId = 0;
+  for (int32_t sender = 0; sender < 100; ++sender)
+  {
+    ASSERT_TRUE(queue.push(tagged(0), sender, cost));
+    ASSERT_FALSE(queue.push(tagged(1), sender, cost));
+    ASSERT_TRUE(queue.pop(message, senderId));
+    ASSERT_TRUE(queue.push(tagged(2), sender, cost));
+    ASSERT_TRUE(queue.pop(message, senderId));
+  }
+
+  EXPECT_EQ(queue.senderCount(), 0u);
+  EXPECT_EQ(queue.waiting(99).bytes, 0u);
+}
+
+TEST(MessageQueue, AFloodOfEmptyMessagesStaysUnderTheLimit)
+{
+  net::MessageQueue queue;
+  constexpr std::size_t limit = 4096;
+
+  std::size_t accepted = 0;
+  for (int i = 0; i < 100000; ++i)
+  {
+    if (queue.push(net::Message(net::MessageType::inputState), 1, limit))
+    {
+      ++accepted;
+    }
+  }
+
+  EXPECT_EQ(accepted, limit / net::MessageQueue::messageOverheadBytes);
+  EXPECT_LE(queue.waiting(1).bytes, limit);
 }

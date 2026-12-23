@@ -5,6 +5,7 @@
 #include <PlayerSlots.h>
 #include <Lane.h>
 #include <PhysicsSystem.h>
+#include <PlayerLimits.h>
 #include <SnapshotLog.h>
 #include "ServerStatsFeed.h"
 #include "StatsSummary.h"
@@ -70,6 +71,7 @@ public:
     bool simulateWhenEmpty = false;
     // Seconds between stats lines in the log; 0 turns them off.
     int statsIntervalSeconds = 10;
+    net::PlayerLimits playerLimits;
   };
 
   explicit ServerApp(LaunchOptions options);

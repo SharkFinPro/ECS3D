@@ -232,6 +232,31 @@ public sealed unsafe class TransportExportsTests : IDisposable
   }
 
   [Fact]
+  public void SetPlayerLimits_HoldsAPlayerToTheCeilingItNames()
+  {
+    delegate* unmanaged<int, int, void> setPlayerLimits = &Transport.serverSetPlayerLimits;
+    try
+    {
+      setPlayerLimits(1024, 0);
+      var port = StartEditServer("secret");
+      Assert.Equal(1, ConnectClient(port, 0, ""));
+      WaitFor(() => ConnectionCount() == 1, "the client to be listed");
+
+      ClientSendMessage(5, new byte[1023]);
+      WaitFor(() => TransportRecorder.ServerReceived.Count == 1, "the message at the ceiling to arrive");
+      ClientSendMessage(5, new byte[1024]);
+      WaitFor(() => ConnectionCount() == 0, "the oversized message to drop the player");
+
+      Assert.Single(TransportRecorder.ServerReceived);
+    }
+    finally
+    {
+      // The backend is process-wide, so later tests get the defaults back.
+      setPlayerLimits(InboundLimits.DefaultPlayerMaxMessageBytes, InboundLimits.DefaultPlayerBytesPerSecond);
+    }
+  }
+
+  [Fact]
   public void Delivery_WithoutRegisteredCallbacks_DoesNothing_AndReachesTheRecorderOnceRegistered()
   {
     TransportRecorder.Unregister();

@@ -90,6 +90,13 @@ The server accepts connections over TCP. The first time you host, your operating
 ECS3DServer accept network connections. Allow it on private networks. If friends cannot connect, check that your
 firewall allows incoming TCP on the port you chose.
 
+## Limits
+
+The server disconnects a player who sends far more than the game needs: a message over 64 KiB, more than 2 MiB a
+second, or more than 4 MiB waiting to be handled. The server's log names the connection and the limit. An editor
+connected to a server started with `--edit` is not held to these. If your game needs other figures, start the server
+with `--player-max-message`, `--player-rate` (`0` for no rate limit) or `--player-queue`, each in KiB.
+
 ## Troubleshooting
 
 - **The port is in use.** Another program, or an earlier server, already holds the port. The launcher says

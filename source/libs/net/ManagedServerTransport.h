@@ -18,6 +18,8 @@ public:
 
   void stop() override;
 
+  void setPlayerLimits(int32_t maxMessageBytes, int32_t bytesPerSecond) override;
+
   void broadcast(uint8_t type, std::span<const uint8_t> payload) const override;
 
   void sendToMany(std::span<const int32_t> connIds, uint8_t type, std::span<const uint8_t> payload) const override;
