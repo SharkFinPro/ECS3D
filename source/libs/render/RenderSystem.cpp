@@ -3,6 +3,7 @@
 #include "Billboard.h"
 #include "CapsuleGizmo.h"
 #include "CylinderGizmo.h"
+#include "LightPlacement.h"
 #include "OutlineColors.h"
 #include "RenderComponents.h"
 #include "TerrainSurfacePlan.h"
@@ -23,7 +24,6 @@
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 #include <glm/common.hpp>
-#include <glm/geometric.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <Log.h>
@@ -45,18 +45,6 @@
 #include <VulkanEngine/components/renderingManager/renderer3D/Renderer3D.h>
 
 namespace {
-  // A zero (or near-zero) direction has no defined forward: normalize() would return NaN and a lookAt
-  // built from it degenerates. Fall back to a stable default instead.
-  glm::vec3 guardDirection(const glm::vec3& direction, const glm::vec3& fallback)
-  {
-    if (glm::length(direction) < 1e-6f)
-    {
-      return fallback;
-    }
-
-    return glm::normalize(direction);
-  }
-
   // vke::ViewConfig's defaults, which a new view starts with; named here so the editor's free-fly view keeps
   // exactly today's look.
   constexpr float defaultFreeFlyFovDegrees = 45.0f;
@@ -229,13 +217,14 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
       }
     }
 
-    if (const auto lightRenderer = components.lightRenderer; lightRenderer)
+    if (const auto lightRenderer = components.lightRenderer;
+        lightRenderer && canPlaceLight(lightRenderer->getLightType(), transform->getPosition()))
     {
       auto& light = m_lights[uuid];
 
       // Create only the kind currently in use. A LightRenderer that changes type releases the other
-      // kinds' shared_ptrs here first, dropping their vke lights (and shadow maps) rather than keeping
-      // all three allocated for as long as the object exists.
+      // kinds' shared_ptrs here first, dropping their vke lights rather than keeping all three for as long
+      // as the object exists.
       const auto lightType = lightRenderer->getLightType();
 
       if (lightType != LightType::point)
@@ -447,11 +436,8 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
 
   // Release every render resource keyed by a uuid no longer in the scene (object deleted, scene
   // switched, project reloaded) - otherwise these caches grow for the life of the process, and a
-  // stale light stays registered with the lighting manager forever. Safe here: this runs before this
-  // frame's draws are recorded (variableUpdate always precedes vke::VulkanEngine::render()), and every
-  // vke object being dropped (Light, RenderObject) blocks on vkDeviceWaitIdle in its own destructor
-  // (see VulkanEngine's Light::~Light and UniformBuffer::~UniformBuffer), so nothing here can race a
-  // command buffer that is still using it.
+  // stale light stays alive forever. No wait is needed for frames in flight: a vke light owns no GPU
+  // resource, and a dropped RenderObject retires what they may still use to the engine's deferred queue.
   // Every per-uuid cache is filled only for uuids added in the loop above, so pruning matters only when that
   // set changes.
   if (m_liveObjects.endFrame())
