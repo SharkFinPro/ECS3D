@@ -25,7 +25,6 @@
 #include <glm/vec3.hpp>
 #include <nlohmann/json.hpp>
 #include <Protocol.h>
-#include <cmath>
 #include <functional>
 #include <limits>
 #include <memory>
@@ -110,27 +109,14 @@ namespace {
     rigidBody.unpack(reader);
   }
 
-  // The value a field holds after a payload: the payload's own when finite, otherwise the earlier one.
-  float expectedAfter(const float incoming, const float previous)
+  void expectFields(const char* what, const RigidBody& rigidBody, const RigidBodyFields& expected)
   {
-    return std::isfinite(incoming) ? incoming : previous;
-  }
-
-  glm::vec3 expectedAfter(const glm::vec3& incoming, const glm::vec3& previous)
-  {
-    return finiteCheck::isFinite(incoming) ? incoming : previous;
-  }
-
-  void expectFieldsAfterUnpack(const char* what, const RigidBody& rigidBody, const RigidBodyFields& previous,
-                               const RigidBodyFields& incoming)
-  {
-    fixtures::expectNear(what, rigidBody.getVelocity(), expectedAfter(incoming.velocity, previous.velocity));
-    fixtures::expectNear(what, rigidBody.getAngularVelocity(),
-                         expectedAfter(incoming.angularVelocity, previous.angularVelocity));
-    EXPECT_FLOAT_EQ(rigidBody.getFriction(), expectedAfter(incoming.friction, previous.friction)) << what;
-    EXPECT_FLOAT_EQ(rigidBody.getGravity(), expectedAfter(incoming.gravity, previous.gravity)) << what;
-    EXPECT_FLOAT_EQ(rigidBody.getMass(), expectedAfter(incoming.mass, previous.mass)) << what;
-    EXPECT_EQ(rigidBody.getDoGravity(), incoming.doGravity) << what;
+    fixtures::expectNear(what, rigidBody.getVelocity(), expected.velocity);
+    fixtures::expectNear(what, rigidBody.getAngularVelocity(), expected.angularVelocity);
+    EXPECT_FLOAT_EQ(rigidBody.getFriction(), expected.friction) << what;
+    EXPECT_FLOAT_EQ(rigidBody.getGravity(), expected.gravity) << what;
+    EXPECT_FLOAT_EQ(rigidBody.getMass(), expected.mass) << what;
+    EXPECT_EQ(rigidBody.getDoGravity(), expected.doGravity) << what;
   }
 
   RigidBodyFields secondPayload()
@@ -145,22 +131,21 @@ namespace {
     return next;
   }
 
-  // Applies a finite payload first - the positive control - then one whose field is non-finite, and requires
-  // the corrupted field to keep the earlier value while every other field takes the new payload, which also
-  // pins that the reader stayed aligned past the dropped value.
-  void expectUnpackDropsNonFinite(const char* what, const std::function<void(RigidBodyFields&, float)>& corrupt)
+  // Applies a finite payload first - the positive control - then one with a non-finite field, which must be
+  // refused without changing any field.
+  void expectUnpackRefusesNonFinite(const char* what, const std::function<void(RigidBodyFields&, float)>& corrupt)
   {
     for (const float value : nonFiniteValues)
     {
       RigidBody rigidBody;
       const RigidBodyFields finiteFields;
       unpackRigidBody(rigidBody, finiteFields);
-      expectFieldsAfterUnpack(what, rigidBody, finiteFields, finiteFields);
+      expectFields(what, rigidBody, finiteFields);
 
       RigidBodyFields next = secondPayload();
       corrupt(next, value);
-      unpackRigidBody(rigidBody, next);
-      expectFieldsAfterUnpack(what, rigidBody, finiteFields, next);
+      EXPECT_THROW(unpackRigidBody(rigidBody, next), RefusedPayload) << what;
+      expectFields(what, rigidBody, finiteFields);
     }
   }
 
@@ -311,31 +296,31 @@ TEST(NonFiniteValues, RigidBodySettersIgnoreThem)
     [&] { return rigidBody.getGravity(); });
 }
 
-TEST(NonFiniteValues, RigidBodyUnpackDropsANonFiniteVelocity)
+TEST(NonFiniteValues, RigidBodyUnpackRefusesANonFiniteVelocity)
 {
-  expectUnpackDropsNonFinite("velocity x", [](RigidBodyFields& fields, const float value) { fields.velocity.x = value; });
-  expectUnpackDropsNonFinite("velocity z", [](RigidBodyFields& fields, const float value) { fields.velocity.z = value; });
+  expectUnpackRefusesNonFinite("velocity x", [](RigidBodyFields& fields, const float value) { fields.velocity.x = value; });
+  expectUnpackRefusesNonFinite("velocity z", [](RigidBodyFields& fields, const float value) { fields.velocity.z = value; });
 }
 
-TEST(NonFiniteValues, RigidBodyUnpackDropsANonFiniteAngularVelocity)
+TEST(NonFiniteValues, RigidBodyUnpackRefusesANonFiniteAngularVelocity)
 {
-  expectUnpackDropsNonFinite("angular velocity y",
+  expectUnpackRefusesNonFinite("angular velocity y",
     [](RigidBodyFields& fields, const float value) { fields.angularVelocity.y = value; });
 }
 
-TEST(NonFiniteValues, RigidBodyUnpackDropsANonFiniteFriction)
+TEST(NonFiniteValues, RigidBodyUnpackRefusesANonFiniteFriction)
 {
-  expectUnpackDropsNonFinite("friction", [](RigidBodyFields& fields, const float value) { fields.friction = value; });
+  expectUnpackRefusesNonFinite("friction", [](RigidBodyFields& fields, const float value) { fields.friction = value; });
 }
 
-TEST(NonFiniteValues, RigidBodyUnpackDropsANonFiniteGravity)
+TEST(NonFiniteValues, RigidBodyUnpackRefusesANonFiniteGravity)
 {
-  expectUnpackDropsNonFinite("gravity", [](RigidBodyFields& fields, const float value) { fields.gravity = value; });
+  expectUnpackRefusesNonFinite("gravity", [](RigidBodyFields& fields, const float value) { fields.gravity = value; });
 }
 
-TEST(NonFiniteValues, RigidBodyUnpackDropsANonFiniteMass)
+TEST(NonFiniteValues, RigidBodyUnpackRefusesANonFiniteMass)
 {
-  expectUnpackDropsNonFinite("mass", [](RigidBodyFields& fields, const float value) { fields.mass = value; });
+  expectUnpackRefusesNonFinite("mass", [](RigidBodyFields& fields, const float value) { fields.mass = value; });
 }
 
 TEST(NonFiniteValues, RigidBodyLoadFromJsonDropsNonFiniteInsteadOfThrowing)

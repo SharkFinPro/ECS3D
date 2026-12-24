@@ -16,6 +16,9 @@ Related design notes: [replication.md](../../../docs/architecture/replication.md
   the scripting library's `bindings/BindingCoverage.h`, or the build fails.
 - Float and vec3 setters ignore non-finite input, since a non-finite float saves as json null and makes the file
   unreadable. New setters follow suit.
+- `unpack` refuses a non-finite float with `RefusedPayload`. `loadFromJSON` reads floats through
+  `objects/components/ComponentFieldReader.h`, which keeps the held value and logs a warning for null or
+  non-finite input.
 - A component that refuses a payload throws `RefusedPayload` (`Component.h`) before it assigns anything.
 - `Transform`'s world getters compose `parentWorld * local`, with the Euler mapping in `RotationConvention.h` that every
   system shares. Collider caches key on `Transform::getWorldUpdateID`.

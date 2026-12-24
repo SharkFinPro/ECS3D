@@ -1,4 +1,5 @@
 #include "ParticleEmitter.h"
+#include "ComponentFieldReader.h"
 #include "FiniteCheck.h"
 #include "WireTypes.h"
 #include <nlohmann/json.hpp>
@@ -78,7 +79,8 @@ namespace {
     throw RefusedPayload("ParticleEmitter: restartSequence is not a uint32");
   }
 
-  [[nodiscard]] std::optional<float> readSpeed(const nlohmann::json& data)
+  [[nodiscard]] std::optional<float> readSpeed(const Component& component, const nlohmann::json& data,
+                                               const float current)
   {
     const auto it = data.find("speed");
     if (it == data.end())
@@ -86,8 +88,7 @@ namespace {
       return std::nullopt;
     }
 
-    // Not a number reads back as NaN, which the setter then ignores.
-    return finiteCheck::readFloatOrNaN(*it);
+    return componentField::readFloat(component, *it, "speed", current, componentField::NonNumber::skipped);
   }
 }
 
@@ -200,7 +201,7 @@ void ParticleEmitter::loadFromJSON(const nlohmann::json& componentData)
   const auto effect = readEffect(componentData);
   const auto playOnStart = readBool(componentData, "playOnStart");
   const auto restartSequence = readRestartSequence(componentData);
-  const auto speed = readSpeed(componentData);
+  const auto speed = readSpeed(*this, componentData, getSpeed());
   const auto destroyWhenFinished = readBool(componentData, "destroyWhenFinished");
 
   if (effect)
