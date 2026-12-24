@@ -572,7 +572,7 @@ namespace {
 TEST_F(NetServerTest, StartGivesTheTransportThePlayerLimits)
 {
   server->setPlayerLimits({ .maxMessageBytes = 123, .bytesPerSecond = 456 });
-  server->start(0, false, "");
+  server->start(0, "", false, "");
 
   ASSERT_EQ(transport->playerLimitCalls.size(), 1u);
   EXPECT_EQ(transport->playerLimitCalls[0].maxMessageBytes, 123);
@@ -582,7 +582,7 @@ TEST_F(NetServerTest, StartGivesTheTransportThePlayerLimits)
 TEST_F(NetServerTest, TheReceiveCallbackAsksToDropAConnectionPastItsQueueLimit)
 {
   server->setPlayerLimits({ .queueBytes = twoMessageQueue });
-  server->start(0, true, "secret");
+  server->start(0, "", true, "secret");
 
   EXPECT_EQ(keptOfFive(transport->callbacks, 1), 2);
   EXPECT_EQ(keptOfFive(transport->callbacks, 2), 2);
@@ -599,7 +599,7 @@ TEST_F(NetServerTest, TheReceiveCallbackAsksToDropAConnectionPastItsQueueLimit)
 TEST_F(NetServerTest, OnlyAnEditServersEditorGetsTheEditorQueueLimit)
 {
   server->setPlayerLimits({ .queueBytes = twoMessageQueue });
-  server->start(0, true, "secret");
+  server->start(0, "", true, "secret");
   transport->callbacks.authorized(1, editorRole);
   transport->callbacks.authorized(2, playerRole);
 
@@ -607,7 +607,7 @@ TEST_F(NetServerTest, OnlyAnEditServersEditorGetsTheEditorQueueLimit)
   EXPECT_EQ(keptOfFive(transport->callbacks, 2), 2);
 
   server->stop();
-  server->start(0, false, "");
+  server->start(0, "", false, "");
   transport->callbacks.authorized(3, editorRole);
 
   EXPECT_EQ(keptOfFive(transport->callbacks, 3), 2);
