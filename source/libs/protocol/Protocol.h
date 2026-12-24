@@ -21,8 +21,10 @@ namespace net {
 // box instead of defaulting to port 0.
 inline constexpr int defaultPort = 3000;
 
-// The C# transport owns the type bytes from 0xFC up, which never reach C++: 0xFF is the handshake, and a
-// connected client sends an empty 0xFD heartbeat by itself.
+// Ahead of any MessageType, a connection opens with a handshake the C# transport owns: type byte 0xFF carrying
+// [protocol version, uint16 big-endian][role byte][token UTF-8] (TransportBackend.ProtocolVersion; raise it with
+// any incompatible wire change). The server answers with 0xFE [net::ConnectResult byte]. A connected
+// client sends an empty 0xFD heartbeat by itself. The type bytes from 0xFC up are reserved for the transport.
 inline constexpr uint8_t firstReservedTypeByte = 0xFC;
 
 enum class MessageType : uint8_t {
@@ -89,7 +91,7 @@ enum class MessageType : uint8_t {
                  // load (Save As). A mutation message: it makes the server compile a folder.
   // editComponent/sceneEdit/sceneControl/loadProject/addAsset/renameAsset/removeAsset/terrainChunks/terrainEdit/projectRoot are the editor's mutation path; the server
   // only honors them from a connection it authorized as Role::editor at the transport handshake (which
-  // carries role + token out of band, ahead of any message here), and only on an edit-mode server. An
+  // carries version + role + token out of band, ahead of any message here), and only on an edit-mode server. An
   // editor connecting to a non-edit server is admitted read-only (it views but cannot mutate).
 };
 

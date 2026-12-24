@@ -49,7 +49,7 @@ held against its own connection before delivering the notice, and skips delivery
 a different, live connection a concurrent `ClientConnect` already installed, so a reconnect racing the old
 loop's exit is not reported as a loss.
 The role a connection is actually granted at the handshake (`TransportBackend.TryAuthorizeHandshake`) is
-reported to C++ separately from the messages it sends. That method checks the frame type, rejects an
+reported to C++ separately from the messages it sends. That method checks the frame type and version, rejects an
 unknown role, and compares the token in constant time. It reports a role it chose, never the byte the peer
 sent. Once it succeeds, both backends call
 `Transport.DeliverServerAuthorized(connId, role)`, which reaches `NetServer::authorize` and is remembered
@@ -72,7 +72,7 @@ not one of this machine's), mirrored by `net::ServerStartError` in `ServerTransp
 to start is left not running, so a later start succeeds. `NetServer::start` turns a negative code into a
 `std::runtime_error` and leaves the server stopped. The transport logs through a native `setLogCallback`
 (`net::transportLog`, category `net`), falling back to the console before it is registered. A client
-connect attempt is bounded to `ConnectTimeoutMs` in each backend so the apps' retry loops keep their
+connect attempt, the server's answer included, is bounded to `ConnectTimeoutMs` in each backend so the apps' retry loops keep their
 deadline instead of hanging on the OS connect timeout. Both backends
 broadcast from a snapshot of the connection list taken under the lock and enqueue the one built message on
 each connection's `SendQueue`; the tick thread never writes to a socket. Each authorized connection has its
@@ -110,6 +110,19 @@ clears that pointer, no socket thread remains that could still call back into it
 `std::atomic` because they are written on the app thread and read on the socket threads with no other
 synchronization between them.
 
+## Handshake
+
+The type bytes from 0xFC up belong to the C# backends and are never delivered to C++. A connection opens with a
+handshake, type 0xFF carrying `[protocol version, uint16 big-endian][role][token UTF-8]`. Raise
+`TransportBackend.ProtocolVersion` whenever an incompatible wire change ships. The server answers each handshake
+with one frame of type 0xFE, a single `ConnectResult` byte (mirrored by `net::ConnectResult` in
+`ConnectResult.h`, which also holds the user-facing reasons). `accepted` is queued before the connection joins the
+broadcast list, so it is the first frame that peer gets. A refusal is written, the send side is shut down and the
+rest of the peer's bytes are read for up to a second before the close, since closing with unread bytes resets the
+connection and can lose the answer. A peer whose handshake never arrives, or whose frame is over the ceiling, is
+closed unanswered. `ClientConnect` waits for the answer inside `ConnectTimeoutMs` and returns the result;
+`refused` and `timedOut` are its own findings. A failed connect does not also raise the lost-connection callback.
+
 ## Connection caps
 
 `ConnectionLimiter` caps the connections a server holds, in total and per address, from accept until the socket
@@ -131,13 +144,14 @@ oversize message is impractical in a unit test.
 
 ## Heartbeats and the silence timeout
 
-The type bytes from 0xFC up belong to the C# backends and are never delivered to C++. The timeout reaches the
-backend through `Transport.serverSetClientTimeout` (`NetServer::setClientTimeout`, called before `start`).
+The timeout reaches the backend through `Transport.serverSetClientTimeout`
+(`NetServer::setClientTimeout`, called before `start`).
 
 A connected client sends an empty heartbeat (0xFD) every `HeartbeatIntervalMs` (5 s) on its own
 `ecs3d-net-heartbeat` thread, whether or not anything was received, so neither a slow download nor a busy receive
 or app thread stops it. The beat goes through the connection's `SendQueue` as a droppable message, and is skipped
-while anything is waiting there, since that serves as one. The thread ends with its connection.
+while anything is waiting there, since that serves as one. The thread ends with its connection. A client from before
+the heartbeat would be dropped as silent, so protocol version 2 refuses it at the handshake.
 
 The server only records when each admitted connection was last heard from: any bytes, part of a large body
 included. Its `ecs3d-net-silence` thread checks about once a second and drops a connection silent for

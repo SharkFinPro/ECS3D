@@ -17,6 +17,8 @@ public sealed class HeartbeatTests : IDisposable
 {
   private const byte RolePlayer = 0;
   private const byte HandshakeType = 0xFF;
+  private const byte ConnectAnswerType = 0xFE;
+  private static readonly byte[] PlayerHandshake = [0, (byte)TransportBackend.ProtocolVersion, RolePlayer];
   private const int WaitMs = 10000;
 
   // Long enough that a client never beats during a test.
@@ -180,7 +182,7 @@ public sealed class HeartbeatTests : IDisposable
     _raw.Add(peer);
     peer.Connect(IPAddress.Loopback, port);
     var stream = peer.GetStream();
-    var handshake = TcpBackend.FrameBytes(HandshakeType, [RolePlayer]);
+    var handshake = TcpBackend.FrameBytes(HandshakeType, PlayerHandshake);
     stream.Write(handshake, 0, handshake.Length);
 
     var frame = TcpBackend.FrameBytes(0x21, new byte[30_000]);
@@ -204,7 +206,7 @@ public sealed class HeartbeatTests : IDisposable
         .GetAwaiter().GetResult();
     }
 
-    Send([HandshakeType, RolePlayer], true);
+    Send([HandshakeType, .. PlayerHandshake], true);
 
     var piece = new byte[1000];
     piece[0] = 0x21;
@@ -249,7 +251,7 @@ public sealed class HeartbeatTests : IDisposable
   {
     using var listener = new TcpListener(IPAddress.Loopback, 0);
     listener.Start();
-    // Accepts, upgrades a WebSocket, and then never reads.
+    // Accepts, upgrades a WebSocket, answers the handshake, and then never reads.
     var accepted = Task.Run(() =>
     {
       var tcp = listener.AcceptTcpClient();
@@ -257,6 +259,10 @@ public sealed class HeartbeatTests : IDisposable
       {
         WebSocketBackend.PerformServerHandshake(tcp.GetStream());
       }
+
+      const byte ok = (byte)ConnectResult.Accepted;
+      byte[] answer = webSocket ? [0x82, 0x02, ConnectAnswerType, ok] : TcpBackend.FrameBytes(ConnectAnswerType, [ok]);
+      tcp.GetStream().Write(answer, 0, answer.Length);
 
       return tcp;
     });

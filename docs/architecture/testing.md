@@ -140,7 +140,7 @@ uses at runtime. It finds the source tree through an `ECS3DSourceRoot` assembly 
 takes the addresses of `Transport`'s `[UnmanagedCallersOnly]` `set*Callback` exports as function pointers to
 register its own callbacks (and unregisters them afterward), and records what the backends deliver, so
 those tests share one non-parallel xUnit collection (`Transport`) and shorten `TcpBackend`'s internal
-`SendTimeoutMs`/`BodyReadTimeoutMs`/`HandshakeTimeoutMs`/`MaxQueuedSendBytes`
+`SendTimeoutMs`/`BodyReadTimeoutMs`/`HandshakeTimeoutMs`/`MaxQueuedSendBytes`/`ConnectTimeoutMs`
 fields and the connection caps, and set `AcceptedSendBufferBytes` rather
 than waiting out production values.
 `HeartbeatTests` covers the client heartbeat and the server's silence timeout on both backends, shrinking
