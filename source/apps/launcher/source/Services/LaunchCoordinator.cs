@@ -149,7 +149,7 @@ public sealed class LaunchCoordinator
         Func<IRunningProcess, Task<EarlyExitResult>> watch,
         string? trackedProject)
     {
-        if (Start(start) is not { } process)
+        if (StartOrReport(start) is not { } process)
         {
             return;
         }
@@ -169,7 +169,7 @@ public sealed class LaunchCoordinator
     }
 
     // Null, with the failure reported, when nothing was started.
-    private IRunningProcess? Start(Func<LaunchResult> start)
+    private IRunningProcess? StartOrReport(Func<LaunchResult> start)
     {
         LaunchResult result;
         try
