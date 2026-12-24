@@ -2,6 +2,7 @@
 #include "GuiComponents.h"
 #include "RecentProjectRecording.h"
 #include <Log.h>
+#include <NewUuid.h>
 #include <ProjectOrigin.h>
 #include <ProjectPaths.h>
 #include <ProjectSerializer.h>
@@ -13,7 +14,6 @@
 #include <uuid.h>
 #include <array>
 #include <fstream>
-#include <random>
 #include <system_error>
 #include <sstream>
 #include <utility>
@@ -417,9 +417,7 @@ bool SaveUI::loadProjectBlob(const std::string& projectJson, const std::filesyst
 void SaveUI::createNewProject()
 {
   // A fresh project with a single empty scene to start editing in.
-  std::mt19937 rng{ std::random_device{}() };
-  uuids::uuid_random_generator generator{ rng };
-  const auto sceneUUID = uuids::to_string(generator());
+  const auto sceneUUID = uuids::to_string(newUuid());
 
   const nlohmann::json project = {
     { "assets", {

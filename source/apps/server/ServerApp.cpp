@@ -35,6 +35,7 @@
 #include <ManagedServerTransport.h>
 #include <ManagedHost.h>
 #include <Log.h>
+#include <NewUuid.h>
 #include <RemoteLogSink.h>
 #include <nlohmann/json.hpp>
 #include <uuid.h>
@@ -44,7 +45,6 @@
 #include <exception>
 #include <future>
 #include <memory>
-#include <random>
 #include <string>
 #include <thread>
 #include <utility>
@@ -106,8 +106,7 @@ ServerApp::ServerApp(LaunchOptions options)
   BindingContext::setAssetRegistry(m_assetRegistry.get());
 
   // A restarted server must read as a different project load to the editors attached to it.
-  std::mt19937 rng{ std::random_device{}() };
-  m_projectPacker->setProjectLoadId(uuids::uuid_random_generator{ rng }());
+  m_projectPacker->setProjectLoadId(newUuid());
 
   // Built once the project is located, since the project's own scripts compile with the built-in ones.
   if (!m_options.project.empty())
