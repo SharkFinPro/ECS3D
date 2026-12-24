@@ -46,6 +46,12 @@ ServerConnector::Failure ServerConnector::failure() const
   return m_failure;
 }
 
+ConnectResult ServerConnector::result() const
+{
+  const std::scoped_lock lock(m_mutex);
+  return m_result;
+}
+
 int ServerConnector::port() const
 {
   const std::scoped_lock lock(m_mutex);
@@ -89,8 +95,9 @@ std::string ServerConnector::failureText(const std::filesystem::path& serverLog)
       break;
   }
 
-  const std::string reason = m_detail.empty() ? std::string() : ": " + m_detail;
-  return "Could not connect to " + m_target.host + ":" + std::to_string(m_port) + reason + ".";
+  const std::string reason = m_error.empty() ? std::string(describe(m_result)) + "." + versionHint(m_result)
+                                             : m_error + ".";
+  return "Could not connect to " + m_target.host + ":" + std::to_string(m_port) + ": " + reason;
 }
 
 void ServerConnector::run()
@@ -159,7 +166,6 @@ bool ServerConnector::awaitPort(const Clock::time_point deadline)
 
 void ServerConnector::connectWithRetries(const Clock::time_point deadline)
 {
-  std::string detail;
   do
   {
     if (isCancelled())
@@ -173,33 +179,37 @@ void ServerConnector::connectWithRetries(const Clock::time_point deadline)
       return;
     }
 
-    if (!attemptOnce(detail))
+    if (!attemptOnce())
     {
       return;
     }
   }
   while (!pause(m_target.retryInterval) && Clock::now() < deadline);
 
-  fail(Failure::couldNotConnect, detail);
+  fail(Failure::couldNotConnect);
 }
 
-bool ServerConnector::attemptOnce(std::string& detail)
+bool ServerConnector::attemptOnce()
 {
-  const ConnectAttempt result = m_hooks.attempt(port());
+  const ConnectResult result = m_hooks.attempt(port());
 
-  if (result.connected)
+  {
+    const std::scoped_lock lock(m_mutex);
+    m_result = result;
+  }
+
+  if (result == ConnectResult::accepted)
   {
     succeed();
     return false;
   }
 
-  if (result.stopRetrying)
+  if (endsConnectRetries(result))
   {
-    fail(Failure::couldNotConnect, result.detail);
+    fail(Failure::couldNotConnect);
     return false;
   }
 
-  detail = result.detail;
   return true;
 }
 
@@ -220,7 +230,7 @@ void ServerConnector::succeed()
   }
 }
 
-void ServerConnector::fail(const Failure failure, const std::string& detail)
+void ServerConnector::fail(const Failure failure, const std::string& error)
 {
   const std::scoped_lock lock(m_mutex);
   if (m_state == State::cancelled)
@@ -230,7 +240,7 @@ void ServerConnector::fail(const Failure failure, const std::string& detail)
 
   m_state = State::failed;
   m_failure = failure;
-  m_detail = detail;
+  m_error = error;
 }
 
 bool ServerConnector::pause(const std::chrono::milliseconds duration)

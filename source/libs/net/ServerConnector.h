@@ -1,6 +1,7 @@
 #ifndef SERVERCONNECTOR_H
 #define SERVERCONNECTOR_H
 
+#include "ConnectResult.h"
 #include <chrono>
 #include <condition_variable>
 #include <filesystem>
@@ -10,15 +11,6 @@
 #include <thread>
 
 namespace net {
-
-// What one connection attempt came to.
-struct ConnectAttempt {
-  bool connected = false;
-  // Set for a refusal that another attempt cannot change.
-  bool stopRetrying = false;
-  // Why, for the failure text. May be empty.
-  std::string detail {};
-};
 
 // Connects to a server on its own thread, so the app's window keeps running: waits for a spawned server's port
 // file, then retries until connected, refused, out of time or canceled. The app polls state().
@@ -50,7 +42,7 @@ public:
 
   // Each runs on the connector's thread, so what they reach must outlive the connector.
   struct Hooks {
-    std::function<ConnectAttempt(int port)> attempt;
+    std::function<ConnectResult(int port)> attempt;
     // Closes a connection that was established after cancel().
     std::function<void()> close {};
     // Whether the spawned server has exited. Empty without one.
@@ -71,6 +63,9 @@ public:
   [[nodiscard]] State state() const;
 
   [[nodiscard]] Failure failure() const;
+
+  // How the last attempt ended; failed before the first one.
+  [[nodiscard]] ConnectResult result() const;
 
   [[nodiscard]] int port() const;
 
@@ -94,7 +89,9 @@ private:
   std::condition_variable m_wake;
   State m_state;
   Failure m_failure = Failure::none;
-  std::string m_detail;
+  ConnectResult m_result = ConnectResult::failed;
+  // Why a connect failed when an exception ended it, instead of m_result.
+  std::string m_error;
   int m_port;
   bool m_finished = false;
 
@@ -106,12 +103,12 @@ private:
 
   void connectWithRetries(Clock::time_point deadline);
 
-  // True to try again, leaving why this attempt failed in detail.
-  [[nodiscard]] bool attemptOnce(std::string& detail);
+  // True to try again.
+  [[nodiscard]] bool attemptOnce();
 
   void succeed();
 
-  void fail(Failure failure, const std::string& detail = {});
+  void fail(Failure failure, const std::string& error = {});
 
   // Waits for the duration, or returns true as soon as the connector is canceled.
   [[nodiscard]] bool pause(std::chrono::milliseconds duration);

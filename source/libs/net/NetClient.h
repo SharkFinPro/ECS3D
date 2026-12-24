@@ -18,7 +18,8 @@ public:
 
   ~NetClient();
 
-  void connect(const std::string& host, int port, Role role, const std::string& authToken);
+  // Returns accepted once connected (also when already connected), else why the attempt failed.
+  ConnectResult connect(const std::string& host, int port, Role role, const std::string& authToken);
 
   void disconnect();
 

@@ -442,8 +442,7 @@ void ClientApp::connectToServer()
 {
   net::ServerConnector::Hooks hooks;
   hooks.attempt = [client = m_netClient, host = m_options.host](const int port) {
-    client->connect(host, port, net::Role::player, "");
-    return net::ConnectAttempt { .connected = client->isLinked() };
+    return client->connect(host, port, net::Role::player, "");
   };
   hooks.close = [client = m_netClient] { client->disconnect(); };
   if (m_serverProcess)

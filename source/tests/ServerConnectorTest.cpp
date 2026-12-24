@@ -59,7 +59,7 @@ namespace {
           entered.set_value();
           released.wait();
           returned = true;
-          return net::ConnectAttempt { .connected = true };
+          return net::ConnectResult::accepted;
         },
         .close = [this] { ++closes; }
       };
@@ -73,7 +73,7 @@ TEST(ServerConnectorTest, ConnectsAfterRefusedAttempts)
   std::atomic<int> closes = 0;
   net::ServerConnector connector(target(), {
     .attempt = [&attempts](const int port) {
-      return net::ConnectAttempt { .connected = port == 1234 && ++attempts == 3 };
+      return port == 1234 && ++attempts == 3 ? net::ConnectResult::accepted : net::ConnectResult::refused;
     },
     .close = [&closes] { ++closes; }
   });
@@ -97,7 +97,7 @@ TEST(ServerConnectorTest, ConnectsToThePortTheFileNamesAndRemovesIt)
   net::ServerConnector connector(settings, {
     .attempt = [&attemptedPort](const int port) {
       attemptedPort = port;
-      return net::ConnectAttempt { .connected = true };
+      return net::ConnectResult::accepted;
     }
   });
 
@@ -120,7 +120,7 @@ TEST(ServerConnectorTest, GivesUpAtTheDeadlineWithTheLastReason)
   net::ServerConnector connector(settings, {
     .attempt = [&attempts](const int) {
       ++attempts;
-      return net::ConnectAttempt { .detail = "refused" };
+      return net::ConnectResult::timedOut;
     }
   });
 
@@ -129,7 +129,9 @@ TEST(ServerConnectorTest, GivesUpAtTheDeadlineWithTheLastReason)
   EXPECT_EQ(connector.state(), State::failed);
   EXPECT_EQ(connector.failure(), Failure::couldNotConnect);
   EXPECT_GE(attempts, 1);
-  EXPECT_EQ(connector.failureText("server.log"), "Could not connect to example:1234: refused.");
+  EXPECT_EQ(connector.failureText("server.log"),
+            "Could not connect to example:1234: the server did not answer in time. "
+            "The server may be a different version of the engine.");
 }
 
 TEST(ServerConnectorTest, ARefusalThatCannotChangeEndsTheRetries)
@@ -138,20 +140,22 @@ TEST(ServerConnectorTest, ARefusalThatCannotChangeEndsTheRetries)
   net::ServerConnector connector(target(), {
     .attempt = [&attempts](const int) {
       ++attempts;
-      return net::ConnectAttempt { .stopRetrying = true, .detail = "wrong token" };
+      return net::ConnectResult::wrongToken;
     }
   });
 
   ASSERT_TRUE(waitForFinish(connector));
 
   EXPECT_EQ(attempts, 1);
-  EXPECT_EQ(connector.failureText("server.log"), "Could not connect to example:1234: wrong token.");
+  EXPECT_EQ(connector.result(), net::ConnectResult::wrongToken);
+  EXPECT_EQ(connector.failureText("server.log"),
+            "Could not connect to example:1234: the server rejected the edit token.");
 }
 
 TEST(ServerConnectorTest, AThrowingAttemptFailsWithItsMessage)
 {
   net::ServerConnector connector(target(), {
-    .attempt = [](const int) -> net::ConnectAttempt { throw std::runtime_error("no transport"); }
+    .attempt = [](const int) -> net::ConnectResult { throw std::runtime_error("no transport"); }
   });
 
   ASSERT_TRUE(waitForFinish(connector));
@@ -166,7 +170,7 @@ TEST(ServerConnectorTest, AnExitedChildFailsWithoutAnAttempt)
   net::ServerConnector connector(target(), {
     .attempt = [&attempts](const int) {
       ++attempts;
-      return net::ConnectAttempt {};
+      return net::ConnectResult::failed;
     },
     .childExited = [] { return true; }
   });
@@ -185,7 +189,7 @@ TEST(ServerConnectorTest, APortThatNeverAppearsFails)
   settings.portFile = net::uniquePortFilePath();
   settings.timeout = 30ms;
   net::ServerConnector connector(settings, {
-    .attempt = [](const int) { return net::ConnectAttempt { .connected = true }; }
+    .attempt = [](const int) { return net::ConnectResult::accepted; }
   });
 
   ASSERT_TRUE(waitForFinish(connector));
@@ -204,7 +208,7 @@ TEST(ServerConnectorTest, CancelWhileWaitingForThePortFileStopsTheWait)
   net::ServerConnector connector(settings, {
     .attempt = [&attempts](const int) {
       ++attempts;
-      return net::ConnectAttempt { .connected = true };
+      return net::ConnectResult::accepted;
     }
   });
   EXPECT_EQ(connector.state(), State::waitingForServer);
@@ -226,7 +230,7 @@ TEST(ServerConnectorTest, CancelBetweenAttemptsDoesNotWaitOutTheRetryInterval)
   net::ServerConnector connector(settings, {
     .attempt = [&attempts](const int) {
       ++attempts;
-      return net::ConnectAttempt {};
+      return net::ConnectResult::failed;
     }
   });
   ASSERT_TRUE(waitUntil([&attempts] { return attempts == 1; }));

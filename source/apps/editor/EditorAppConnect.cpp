@@ -28,8 +28,7 @@ void EditorApp::connectToServer()
 
   net::ServerConnector::Hooks hooks;
   hooks.attempt = [client = m_netClient, host = m_options.host, token = m_authToken](const int port) {
-    client->connect(host, port, net::Role::editor, token);
-    return net::ConnectAttempt { .connected = client->isLinked() };
+    return client->connect(host, port, net::Role::editor, token);
   };
   hooks.close = [client = m_netClient] { client->disconnect(); };
   if (m_serverProcess)
@@ -58,6 +57,10 @@ void EditorApp::pollConnector()
     case net::ServerConnector::State::failed:
       m_connectFailure = m_connector->failureText(spawnedServerLogFile("editor-server"));
       Log::error(LogCategory::editor, m_connectFailure);
+      if (m_connector->result() == net::ConnectResult::wrongToken)
+      {
+        m_connectionTracker.onTokenRejected();
+      }
       break;
     default:
       Log::info(LogCategory::editor, "Connecting was canceled.");
