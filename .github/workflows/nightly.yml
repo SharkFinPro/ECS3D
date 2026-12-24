@@ -1,6 +1,6 @@
 # The full matrix once a day on main: Release and Debug on every toolchain, the Linux sanitize rows and the
 # coverage report. Pull requests run only the Debug rows, so this is where the rest is caught. The Release rows of
-# Windows, Linux and macOS also produce packages, which the last job publishes as a nightly prerelease.
+# Windows and Linux also produce packages, which the last job publishes as a nightly prerelease.
 name: Nightly
 
 on:
@@ -39,8 +39,8 @@ jobs:
   release:
     needs: [version, full-suite]
     # Runs even when an unrelated row (sanitize, coverage) failed: each package was built only after its own row's
-    # tests passed, and the manifest step fails, publishing nothing, unless all three packages exist. A dispatch on
-    # another branch builds and smoke tests the packages but never publishes.
+    # tests passed, and the manifest step fails, publishing nothing, unless every released package exists. A
+    # dispatch on another branch builds and smoke tests the packages but never publishes.
     if: ${{ !cancelled() && needs.version.result == 'success' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     permissions:

@@ -294,7 +294,7 @@ class ManifestTest(unittest.TestCase):
         _touch(os.path.join(self.dist, release.archive_name(TAG, platform)), content)
 
     def add_all(self):
-        for platform in release.PLATFORMS:
+        for platform in release.RELEASED_PLATFORMS:
             self.add_archive(platform, platform.encode())
 
     def args(self):
@@ -308,7 +308,7 @@ class ManifestTest(unittest.TestCase):
             data = json.load(handle)
         self.assertEqual(data["schema"], 1)
         self.assertEqual(data["published"], "2026-12-18T09:00:00Z")
-        self.assertEqual(list(data["platforms"]), sorted(release.PLATFORMS))
+        self.assertEqual(list(data["platforms"]), sorted(release.RELEASED_PLATFORMS))
         entry = data["platforms"]["linux-x64"]
         name = "ECS3D-nightly-20261218.42-linux-x64.tar.gz"
         self.assertEqual(entry["file"], name)
@@ -317,19 +317,30 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(entry["size"], len(b"linux-x64"))
         with open(os.path.join(self.dist, "SHA256SUMS"), encoding="utf-8") as handle:
             lines = handle.read().splitlines()
-        self.assertEqual(len(lines), 3)
+        self.assertEqual(len(lines), 2)
         self.assertEqual(lines, sorted(lines, key=lambda line: line.split("  ")[1]))
         self.assertIn(entry["sha256"] + "  " + name, lines)
 
     def test_missing_platform_fails(self):
         self.add_archive("linux-x64", b"a")
-        self.add_archive("windows-x64", b"b")
         with self.assertRaises(release.ReleaseError) as caught:
             release.manifest(self.args())
-        self.assertIn("macos-arm64", str(caught.exception))
+        self.assertIn("windows-x64", str(caught.exception))
         self.assertNotIn("linux-x64", str(caught.exception))
-        self.add_archive("macos-arm64", b"c")
+        self.add_archive("windows-x64", b"b")
         release.manifest(self.args())
+
+    def test_macos_is_not_released(self):
+        self.add_archive("linux-x64", b"a")
+        self.add_archive("windows-x64", b"b")
+        release.manifest(self.args())
+        with open(os.path.join(self.dist, "manifest.json"), encoding="utf-8") as handle:
+            data = json.load(handle)
+        self.assertEqual(list(data["platforms"]), ["linux-x64", "windows-x64"])
+        self.add_archive("macos-arm64", b"c")
+        with self.assertRaises(release.ReleaseError) as caught:
+            release.manifest(self.args())
+        self.assertIn(release.archive_name(TAG, "macos-arm64"), str(caught.exception))
 
     def test_extra_archive_fails(self):
         self.add_all()

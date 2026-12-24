@@ -10,7 +10,7 @@ newer). `.github/workflows/nightly.yml` and `.github/workflows/cmake-multi-platf
 |---------|------|
 | `version` | Prints `version=` and `tag=` lines for `$GITHUB_OUTPUT` from the repo-root `VERSION`, a date and a run number. |
 | `package` | Copies a build's `bin/` into `ECS3D-<tag>-<platform>/`, adds runtime libraries and `build.json`, archives it. |
-| `manifest` | Writes `manifest.json` and `SHA256SUMS` for the three archives in a folder. |
+| `manifest` | Writes `manifest.json` and `SHA256SUMS` for the released archives in a folder. |
 | `smoke` | Extracts an archive, checks its library dependencies, and starts the packaged `ECS3DServer` with `--port 0 --port-file`. |
 
 ## Names
@@ -26,10 +26,14 @@ Packages add what a copied `bin/` lacks. Windows gets the app-local C runtime fr
 required. Linux and macOS get the vcpkg shared libraries from `--vcpkg-installed`, and macOS also gets the Vulkan
 loader from `--vulkan-sdk`.
 
+The nightly publishes the Windows and Linux packages. The script can still package `macos-arm64`, which is not
+published. To publish it again, add it to `RELEASED_PLATFORMS` in `release.py`, and add a macOS row and its
+`package_ids` entry to `cmake-multi-platform.yml`.
+
 `smoke` checks dependencies before starting the server. On Linux it runs `ldd` on every ELF file and fails on any
 `not found` line except `libvulkan.so.1`. On macOS it runs `otool -L` on every Mach-O file and accepts only system
 libraries and `@rpath`, `@executable_path` or `@loader_path` entries that name a file in the package. CI renames the
-build directory before `smoke` on Linux and macOS so absolute build paths cannot hide a gap; it leaves the Windows
+build directory before `smoke` on Linux so absolute build paths cannot hide a gap; it leaves the Windows
 build directory alone, since Windows binaries carry no such paths.
 
 The launcher's updater consumes `manifest.json` and each package's `build.json`; both formats are a contract it
@@ -62,7 +66,7 @@ installed copy knows its exact build.
 }
 ```
 
-`platforms` always holds all three ids, sorted by key. `SHA256SUMS` lists the same hashes in `sha256sum` format.
+`platforms` always holds every released id, sorted by key. `SHA256SUMS` lists the same hashes in `sha256sum` format.
 
 ## Runtime prerequisites
 
@@ -72,9 +76,10 @@ installed copy knows its exact build.
 - Linux: built on Ubuntu 22.04, so glibc 2.35 and a matching libstdc++ (Ubuntu 22.04, Debian 12, Fedora 36 or
   newer). Also a Vulkan driver and loader (`libvulkan1`), GTK 3 for file dialogs, `libfontconfig1` for the
   launcher, and X11 or Wayland.
-- macOS (Apple silicon): the Vulkan loader ships in the package. Install the Vulkan SDK with its system-global
-  option, which supplies the MoltenVK driver and the ICD file the loader finds in `/usr/local/share/vulkan`. The
-  binaries are unsigned, so run `xattr -dr com.apple.quarantine <folder>` after extracting.
+- macOS (Apple silicon), for a locally built package: the Vulkan loader ships in the package. Install the Vulkan SDK
+  with its system-global option, which supplies the MoltenVK driver and the ICD file the loader finds in
+  `/usr/local/share/vulkan`. The binaries are unsigned, so run `xattr -dr com.apple.quarantine <folder>` after
+  extracting.
 
 ## Tests
 
