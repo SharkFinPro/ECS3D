@@ -193,6 +193,24 @@ public sealed class TcpBackendLoopbackTests : IDisposable
     }
   }
 
+  // A refused socket is closed at accept: end of stream or a reset. A read that times out throws instead.
+  private static bool ServerClosesSocket(int port)
+  {
+    using var tcp = new TcpClient();
+    tcp.Connect(IPAddress.Loopback, port);
+    var stream = tcp.GetStream();
+    stream.ReadTimeout = WaitMs;
+    try
+    {
+      return stream.Read(new byte[1], 0, 1) == 0;
+    }
+    catch (IOException error) when (error.InnerException is not SocketException
+      { SocketErrorCode: SocketError.TimedOut })
+    {
+      return true;
+    }
+  }
+
   private static void RunWithDeadline(Action action, string what)
   {
     var task = Task.Run(action);
@@ -1022,6 +1040,127 @@ public sealed class TcpBackendLoopbackTests : IDisposable
     WaitFor(() => server.ServerConnectionCount() == 1, "the client to join the OS-picked port");
 
     Assert.Equal(port, server.ServerStart(0, false, ""));
+  }
+
+  [Fact]
+  public void Caps_AFullServerClosesTheNextSocketAndAdmitsOnceAConnectionLeaves()
+  {
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback, MaxConnections = 2 };
+    var port = Start(server);
+
+    var first = Connect(port, RolePlayer);
+    Connect(port, RolePlayer);
+    WaitFor(() => server.ServerConnectionCount() == 2, "both clients to join");
+
+    Assert.True(ServerClosesSocket(port));
+    Assert.True(TransportRecorder.LogContains("Rejected a connection: ServerFull."));
+    Assert.Equal(2, server.ServerConnectionCount());
+
+    RunWithDeadline(first.ClientDisconnect, "ClientDisconnect");
+    WaitFor(() => TransportRecorder.ServerDisconnected.Count == 1, "the server to release the slot");
+
+    Connect(port, RolePlayer);
+    WaitFor(() => server.ServerConnectionCount() == 2, "the next client to take the slot");
+  }
+
+  [Fact]
+  public void Caps_OneAddressIsHeldToItsOwnLimit()
+  {
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback, MaxConnectionsPerAddress = 1 };
+    var port = Start(server);
+
+    Connect(port, RolePlayer);
+    WaitFor(() => server.ServerConnectionCount() == 1, "the first client to join");
+
+    Assert.True(ServerClosesSocket(port));
+    Assert.True(TransportRecorder.LogContains("Rejected a connection: TooManyFromAddress."));
+    Assert.Equal(1, server.ServerConnectionCount());
+  }
+
+  [Fact]
+  public void Caps_AConnectionStillInItsHandshakeHoldsASlot()
+  {
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback, MaxConnections = 1, HandshakeTimeoutMs = NoHandshakeTimeoutMs };
+    var port = Start(server);
+    var silent = new TcpClient();
+    _silent.Add(silent);
+    silent.Connect(IPAddress.Loopback, port);
+
+    Assert.True(ServerClosesSocket(port));
+    Assert.True(TransportRecorder.LogContains("Rejected a connection: ServerFull."));
+  }
+
+  [Fact]
+  public void Caps_RejectionWarningsAreLimitedPerWindowAndTheRestCounted()
+  {
+    static int Rejected() => TransportRecorder.Logs.Count(line => line.StartsWith("Rejected", StringComparison.Ordinal));
+
+    long now = 10_000;
+    var log = new RateLimitedLog(3, 1000, () => now);
+
+    for (var i = 0; i < 12; ++i)
+    {
+      log.Warn("Rejected one.");
+    }
+
+    now += 999;
+    log.Flush();
+    Assert.Equal(3, Rejected());
+
+    now += 1;
+    log.Flush();
+    Assert.True(TransportRecorder.LogContains("Rejected 9 more connections without logging each one."));
+
+    log.Warn("Rejected one.");
+    Assert.Equal(5, Rejected());
+  }
+
+  [Fact]
+  public void Caps_AHandshakeThatTimesOutReleasesItsSlot()
+  {
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback, MaxConnections = 1, HandshakeTimeoutMs = 200 };
+    var port = Start(server);
+    var silent = new TcpClient();
+    _silent.Add(silent);
+    silent.Connect(IPAddress.Loopback, port);
+
+    WaitFor(() => TransportRecorder.ServerDisconnected.Count == 1, "the silent peer to be dropped", RefusalWaitMs,
+      RecorderState);
+
+    // The real client gets the default room for its handshake, however slow the machine.
+    server.HandshakeTimeoutMs = NoHandshakeTimeoutMs;
+    Connect(port, RolePlayer);
+    WaitFor(() => server.ServerConnectionCount() == 1, "the next client to take the slot", state: RecorderState);
+  }
+
+  [Fact]
+  public void Caps_ARefusedTokenReleasesItsSlot()
+  {
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback, MaxConnections = 1, HandshakeTimeoutMs = NoHandshakeTimeoutMs };
+    var port = Start(server, editMode: true, token: "secret");
+
+    Connect(port, RoleEditor, "wrong");
+    WaitFor(() => TransportRecorder.ServerDisconnected.Count == 1, "the refused editor to be dropped", RefusalWaitMs,
+      RecorderState);
+
+    Connect(port, RolePlayer);
+    WaitFor(() => server.ServerConnectionCount() == 1, "the next client to take the slot", state: RecorderState);
+  }
+
+  [Fact]
+  public void Caps_ADisconnectReleasesItsSlot()
+  {
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback, MaxConnections = 1 };
+    var port = Start(server);
+
+    var first = Connect(port, RolePlayer);
+    WaitFor(() => server.ServerConnectionCount() == 1, "the first client to join");
+    RunWithDeadline(first.ClientDisconnect, "ClientDisconnect");
+    WaitFor(() => TransportRecorder.ServerDisconnected.Count == 1, "the server to release the slot",
+      state: RecorderState);
+
+    Connect(port, RolePlayer);
+    WaitFor(() => server.ServerConnectionCount() == 1, "the next client to take the slot", state: RecorderState);
   }
 
   [Fact]

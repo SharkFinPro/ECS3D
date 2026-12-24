@@ -17,6 +17,9 @@ inline constexpr std::string_view serverUsage =
   "  --ephemeral              Exit when the last connection drops.\n"
   "  --simulate-when-empty    Keep the scene ticking with no one connected.\n"
   "  --debug-scripts          Compile scripts without optimization, for a debugger.\n"
+  "  --max-connections <n>    Most connections at once (1-10000, default 100).\n"
+  "  --max-connections-per-address <n>\n"
+  "                           Most connections from one address (1-10000, default 32).\n"
   "  --stats-interval <sec>   Seconds between stats log lines (0-3600, default 10; 0 disables).\n"
   "  --log-file <path>        Write the log file here instead of the default.\n"
   "  --no-log-file            Write no log file.\n";
