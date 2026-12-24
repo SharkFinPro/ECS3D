@@ -202,7 +202,7 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
 
         renderer->getRenderingManager()->getRenderer3D()->renderPickableObject(
           renderObject,
-          modelRenderer->getUseStandardPipeline() ? vke::PipelineType::object : vke::PipelineType::ellipticalDots,
+          vke::PipelineType::object,
           m_sceneViewMask
         );
 
