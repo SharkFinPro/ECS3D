@@ -61,7 +61,7 @@ protected:
 
 TEST_F(NetServerTest, StartForwardsPortEditModeAndTokenAndReportsTheBoundPort)
 {
-  server->start(0, true, "secret");
+  server->start(0, "", true, "secret");
 
   ASSERT_EQ(transport->startCalls.size(), 1u);
   EXPECT_EQ(transport->startCalls[0].port, 0);
@@ -79,9 +79,36 @@ TEST_F(NetServerTest, SetConnectionCapsReachesTheTransport)
   EXPECT_EQ(transport->capsCalls[0].maxConnectionsPerAddress, 3);
 }
 
+TEST_F(NetServerTest, StartForwardsTheBindAddress)
+{
+  server->start(0, "127.0.0.1", false, "");
+
+  ASSERT_EQ(transport->startCalls.size(), 1u);
+  EXPECT_EQ(transport->startCalls[0].bindAddress, "127.0.0.1");
+}
+
+TEST_F(NetServerTest, AnUnusableBindAddressIsNamedAndLeavesTheServerStopped)
+{
+  transport->startResult = static_cast<int32_t>(net::ServerStartError::invalidAddress);
+
+  try
+  {
+    server->start(3000, "192.0.2.1", false, "");
+    ADD_FAILURE() << "start did not throw";
+  }
+  catch (const std::runtime_error& thrown)
+  {
+    const std::string what = thrown.what();
+    EXPECT_NE(what.find("192.0.2.1"), std::string::npos) << what;
+    EXPECT_NE(what.find("this machine's addresses"), std::string::npos) << what;
+  }
+
+  EXPECT_EQ(server->port(), 0);
+}
+
 TEST_F(NetServerTest, StartForwardsAPlayModeServer)
 {
-  server->start(3000, false, "");
+  server->start(3000, "", false, "");
 
   ASSERT_EQ(transport->startCalls.size(), 1u);
   EXPECT_EQ(transport->startCalls[0].port, 3000);
@@ -109,7 +136,7 @@ TEST_F(NetServerTest, AFailedStartThrowsAndLeavesTheServerStopped)
 
     try
     {
-      server->start(3000, false, "");
+      server->start(3000, "", false, "");
       ADD_FAILURE() << "start did not throw for " << expected;
     }
     catch (const std::runtime_error& thrown)
@@ -134,7 +161,7 @@ TEST_F(NetServerTest, AFailedStartThrowsAndLeavesTheServerStopped)
 
 TEST_F(NetServerTest, ACallbackReachesAStartedServer)
 {
-  server->start(0, false, "");
+  server->start(0, "", false, "");
   receive(7, snapshotType, {1});
 
   net::Message message;
@@ -146,10 +173,10 @@ TEST_F(NetServerTest, ACallbackReachesAStartedServer)
 TEST_F(NetServerTest, AFailedStartCanBeRetried)
 {
   transport->startResult = static_cast<int32_t>(net::ServerStartError::addressInUse);
-  EXPECT_THROW(server->start(3000, false, ""), std::runtime_error);
+  EXPECT_THROW(server->start(3000, "", false, ""), std::runtime_error);
 
   transport->startResult = boundPort;
-  server->start(3000, false, "");
+  server->start(3000, "", false, "");
 
   EXPECT_EQ(server->port(), boundPort);
   EXPECT_EQ(transport->startCalls.size(), 2u);
@@ -163,7 +190,7 @@ TEST_F(NetServerTest, AFailedStartCanBeRetried)
 TEST_F(NetServerTest, AThrowingTransportLeavesTheServerStoppedAndUnreachable)
 {
   transport->throwOnStart = true;
-  EXPECT_THROW(server->start(3000, false, ""), std::runtime_error);
+  EXPECT_THROW(server->start(3000, "", false, ""), std::runtime_error);
 
   EXPECT_EQ(server->port(), 0);
   receive(1, snapshotType, {1});
@@ -172,15 +199,15 @@ TEST_F(NetServerTest, AThrowingTransportLeavesTheServerStoppedAndUnreachable)
   EXPECT_FALSE(server->poll(message, sender));
 
   transport->throwOnStart = false;
-  server->start(3000, false, "");
+  server->start(3000, "", false, "");
   receive(1, snapshotType, {1});
   EXPECT_TRUE(server->poll(message, sender));
 }
 
 TEST_F(NetServerTest, ASecondStartWhileStartedDoesNotCallTheTransportAgain)
 {
-  server->start(0, false, "");
-  server->start(1234, true, "other");
+  server->start(0, "", false, "");
+  server->start(1234, "", true, "other");
 
   ASSERT_EQ(transport->startCalls.size(), 1u);
   EXPECT_EQ(transport->startCalls[0].port, 0);
@@ -204,7 +231,7 @@ TEST_F(NetServerTest, SendsAreNoOpsBeforeStart)
   server->stop();
   EXPECT_EQ(transport->stopCalls, 0);
 
-  server->start(0, true, "");
+  server->start(0, "", true, "");
   server->broadcast(messageWith(net::MessageType::snapshot, {1}));
   server->sendTo(3, messageWith(net::MessageType::snapshot, {1}));
   server->sendToEditors(messageWith(net::MessageType::serverLog, {1}));
@@ -216,7 +243,7 @@ TEST_F(NetServerTest, SendsAreNoOpsBeforeStart)
 
 TEST_F(NetServerTest, BroadcastForwardsTheTypeAndExactBytes)
 {
-  server->start(0, false, "");
+  server->start(0, "", false, "");
 
   server->broadcast(messageWith(net::MessageType::stateDelta, {9, 0, 255, 4}));
 
@@ -228,7 +255,7 @@ TEST_F(NetServerTest, BroadcastForwardsTheTypeAndExactBytes)
 
 TEST_F(NetServerTest, BroadcastOfAnEmptyMessageStillReachesTheTransport)
 {
-  server->start(0, false, "");
+  server->start(0, "", false, "");
 
   server->broadcast(net::Message(net::MessageType::editStatus));
 
@@ -238,7 +265,7 @@ TEST_F(NetServerTest, BroadcastOfAnEmptyMessageStillReachesTheTransport)
 
 TEST_F(NetServerTest, SendToEditorsMakesOneCallNamingOnlyTheEditors)
 {
-  server->start(0, true, "");
+  server->start(0, "", true, "");
   transport->callbacks.authorized(1, editorRole);
   transport->callbacks.authorized(2, playerRole);
   transport->callbacks.authorized(3, editorRole);
@@ -254,7 +281,7 @@ TEST_F(NetServerTest, SendToEditorsMakesOneCallNamingOnlyTheEditors)
 
 TEST_F(NetServerTest, SendToEditorsWithNoEditorsMakesNoCall)
 {
-  server->start(0, true, "");
+  server->start(0, "", true, "");
   transport->callbacks.authorized(2, playerRole);
 
   server->sendToEditors(messageWith(net::MessageType::serverLog, {1}));
@@ -267,7 +294,7 @@ TEST_F(NetServerTest, SendToEditorsWithNoEditorsMakesNoCall)
 
 TEST_F(NetServerTest, ARevokedEditorIsDroppedFromTheFanOut)
 {
-  server->start(0, true, "");
+  server->start(0, "", true, "");
   transport->callbacks.authorized(1, editorRole);
   transport->callbacks.authorized(3, editorRole);
 
@@ -280,7 +307,7 @@ TEST_F(NetServerTest, ARevokedEditorIsDroppedFromTheFanOut)
 
 TEST_F(NetServerTest, SendToConnectionsMakesOneCallNamingExactlyTheGivenIdsAndCountsTheRecipients)
 {
-  server->start(0, true, "");
+  server->start(0, "", true, "");
   transport->callbacks.authorized(1, editorRole);
 
   server->sendToConnections({7, 2}, messageWith(net::MessageType::serverStats, {4, 5, 6}));
@@ -299,7 +326,7 @@ TEST_F(NetServerTest, SendToConnectionsMakesOneCallNamingExactlyTheGivenIdsAndCo
 
 TEST_F(NetServerTest, SendToConnectionsWithAnEmptyListSendsNothing)
 {
-  server->start(0, true, "");
+  server->start(0, "", true, "");
 
   server->sendToConnections({}, messageWith(net::MessageType::serverStats, {1}));
   EXPECT_TRUE(transport->sendToManyCalls.empty());
@@ -311,7 +338,7 @@ TEST_F(NetServerTest, SendToConnectionsWithAnEmptyListSendsNothing)
 
 TEST_F(NetServerTest, EditorCountFollowsAuthorizeAndRevoke)
 {
-  server->start(0, true, "");
+  server->start(0, "", true, "");
   EXPECT_EQ(server->editorCount(), 0);
 
   transport->callbacks.authorized(1, editorRole);
@@ -325,7 +352,7 @@ TEST_F(NetServerTest, EditorCountFollowsAuthorizeAndRevoke)
 
 TEST_F(NetServerTest, SendToNamesOnlyThatConnection)
 {
-  server->start(0, false, "");
+  server->start(0, "", false, "");
 
   server->sendTo(9, messageWith(net::MessageType::snapshot, {7}));
 
@@ -338,7 +365,7 @@ TEST_F(NetServerTest, SendToNamesOnlyThatConnection)
 
 TEST_F(NetServerTest, PollReturnsMessagesInArrivalOrderWithTheirSenders)
 {
-  server->start(0, false, "");
+  server->start(0, "", false, "");
 
   receive(1, snapshotType, {1, 2});
   receive(2, deltaType, {3});
@@ -366,7 +393,7 @@ TEST_F(NetServerTest, PollReturnsMessagesInArrivalOrderWithTheirSenders)
 
 TEST_F(NetServerTest, ANullBufferOrNegativeLengthArrivesAsAnEmptyPayload)
 {
-  server->start(0, false, "");
+  server->start(0, "", false, "");
   const uint8_t bytes[] = {1, 2, 3};
 
   transport->callbacks.receive(1, snapshotType, nullptr, 3);
@@ -391,7 +418,7 @@ TEST_F(NetServerTest, ANullBufferOrNegativeLengthArrivesAsAnEmptyPayload)
 
 TEST_F(NetServerTest, TakeDisconnectedReturnsTheDroppedIdsInOrderOnce)
 {
-  server->start(0, false, "");
+  server->start(0, "", false, "");
 
   transport->callbacks.disconnect(5);
   transport->callbacks.disconnect(2);
@@ -402,7 +429,7 @@ TEST_F(NetServerTest, TakeDisconnectedReturnsTheDroppedIdsInOrderOnce)
 
 TEST_F(NetServerTest, ADroppedEditorStaysAnEditorUntilRevoked)
 {
-  server->start(0, true, "");
+  server->start(0, "", true, "");
   transport->callbacks.authorized(4, editorRole);
   transport->callbacks.authorized(5, playerRole);
   EXPECT_TRUE(server->isEditor(4));
@@ -418,7 +445,7 @@ TEST_F(NetServerTest, ADroppedEditorStaysAnEditorUntilRevoked)
 
 TEST_F(NetServerTest, StopCallsTheTransportOnceAndDetachesTheCallbacks)
 {
-  server->start(0, true, "");
+  server->start(0, "", true, "");
   transport->callbacks.authorized(1, editorRole);
   const auto callbacks = transport->callbacks;
 
@@ -449,10 +476,10 @@ TEST_F(NetServerTest, StopCallsTheTransportOnceAndDetachesTheCallbacks)
 
 TEST_F(NetServerTest, AStoppedServerCanBeStartedAgain)
 {
-  server->start(0, false, "");
+  server->start(0, "", false, "");
   server->stop();
 
-  server->start(0, false, "");
+  server->start(0, "", false, "");
   receive(2, snapshotType, {1});
 
   net::Message message;
@@ -464,7 +491,7 @@ TEST_F(NetServerTest, AStoppedServerCanBeStartedAgain)
 TEST_F(NetServerTest, ConnectionCountForwardsTheTransportsCountWhileStarted)
 {
   transport->connectionCountResult = 3;
-  server->start(0, false, "");
+  server->start(0, "", false, "");
 
   EXPECT_EQ(server->connectionCount(), 3);
 
@@ -476,7 +503,7 @@ TEST_F(NetServerTest, ConnectionCountForwardsTheTransportsCountWhileStarted)
 TEST_F(NetServerTest, BroadcastCountsTheTransportsConnectionCountAsRecipients)
 {
   transport->connectionCountResult = 3;
-  server->start(0, false, "");
+  server->start(0, "", false, "");
 
   server->broadcast(messageWith(net::MessageType::stateDelta, {1, 2, 3, 4}));
 
@@ -488,7 +515,7 @@ TEST_F(NetServerTest, BroadcastCountsTheTransportsConnectionCountAsRecipients)
 
 TEST_F(NetServerTest, SendToCountsOneRecipientAndSendToEditorsCountsTheEditors)
 {
-  server->start(0, true, "");
+  server->start(0, "", true, "");
   transport->callbacks.authorized(1, editorRole);
   transport->callbacks.authorized(3, editorRole);
 
@@ -511,7 +538,7 @@ TEST_F(NetServerTest, NothingIsCountedBeforeStartOrForNoRecipients)
   EXPECT_EQ(server->traffic().totalOut().messages[static_cast<std::size_t>(net::MessageType::stateDelta)], 0u);
   EXPECT_EQ(server->traffic().totalOut().messages[static_cast<std::size_t>(net::MessageType::snapshot)], 0u);
 
-  server->start(0, true, "");
+  server->start(0, "", true, "");
   server->sendToEditors(messageWith(net::MessageType::serverLog, {1}));
   EXPECT_EQ(server->traffic().totalOut().messages[static_cast<std::size_t>(net::MessageType::serverLog)], 0u);
 
@@ -521,7 +548,7 @@ TEST_F(NetServerTest, NothingIsCountedBeforeStartOrForNoRecipients)
 
 TEST_F(NetServerTest, InboundMessagesAreCountedWithTheirTypeByte)
 {
-  server->start(0, false, "");
+  server->start(0, "", false, "");
 
   receive(7, deltaType, {1, 2, 3});
   receive(8, deltaType, {});

@@ -22,9 +22,10 @@ public:
   void setConnectionCaps(const ConnectionCaps& caps) const;
 
   // editMode enables granting Role::editor at the handshake; authToken (if non-empty) is the token an
-  // editor must then present to be authorized. Throws std::runtime_error, leaving the server stopped, when
-  // the transport cannot listen on port (taken, out of range, or any other failure).
-  void start(int port, bool editMode, const std::string& authToken);
+  // editor must then present to be authorized. bindAddress is the IP literal to listen on; empty means every
+  // interface. Throws std::runtime_error, leaving the server stopped, when the transport cannot listen
+  // (port taken or out of range, address not this machine's, or any other failure).
+  void start(int port, const std::string& bindAddress, bool editMode, const std::string& authToken);
 
   void stop();
 

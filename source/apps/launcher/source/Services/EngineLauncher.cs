@@ -22,28 +22,28 @@ public sealed class EngineLauncher
     {
         var arguments = new List<string> { "--project", projectFolder };
         AppendEditorOptions(arguments, options);
-        return Launch(EngineExecutable.Editor, arguments, false, false, fixedLogFile: false);
+        return Launch(EngineExecutable.Editor, arguments, false, false, logFile: null);
     }
 
     public LaunchResult ExploreEngine(LaunchOptions options)
     {
         var arguments = new List<string>();
         AppendEditorOptions(arguments, options);
-        return Launch(EngineExecutable.Editor, arguments, false, false, fixedLogFile: false);
+        return Launch(EngineExecutable.Editor, arguments, false, false, logFile: null);
     }
 
     public LaunchResult PlayProject(string projectFolder) =>
-        Launch(EngineExecutable.Client, new List<string> { "--project", projectFolder }, false, false, fixedLogFile: false);
+        Launch(EngineExecutable.Client, new List<string> { "--project", projectFolder }, false, false, logFile: null);
 
-    // ECS3DServer is a console application, so it runs with its window hidden. The hosted server's log path is
-    // fixed, since the host panel reports it long after the start while other servers may be writing.
+    // ECS3DServer is a console application, so it runs with its window hidden. The hosted server is told where to
+    // log, since its path is reported long after the start while other servers may be writing.
     public LaunchResult StartServer(string projectFolder, int port) =>
         Launch(
             EngineExecutable.Server,
             new List<string> { "--project", projectFolder, "--port", port.ToString(CultureInfo.InvariantCulture) },
             true,
             true,
-            fixedLogFile: true);
+            logFile: _userData.HostedServerLogFile(projectFolder, port));
 
     public LaunchResult JoinGame(string address, int port) =>
         Launch(
@@ -51,7 +51,7 @@ public sealed class EngineLauncher
             new List<string> { "--host", address, "--port", port.ToString(CultureInfo.InvariantCulture) },
             false,
             false,
-            fixedLogFile: false);
+            logFile: null);
 
     private static void AppendEditorOptions(List<string> arguments, LaunchOptions options)
     {
@@ -71,7 +71,7 @@ public sealed class EngineLauncher
         IReadOnlyList<string> arguments,
         bool hideWindow,
         bool endWithLauncher,
-        bool fixedLogFile)
+        string? logFile)
     {
         if (!_engine.Found.TryGetValue(executable, out var path))
         {
@@ -81,9 +81,9 @@ public sealed class EngineLauncher
 
         // Editors and clients pick a numbered log when another instance holds the plain name, so they keep their
         // default; an explicit file would also stop their spawned servers from getting a matching numbered log.
-        var withLog = fixedLogFile
-            ? arguments.Concat(new[] { "--log-file", Path.GetFullPath(_userData.LogFile(executable)) }).ToList()
-            : arguments;
+        var withLog = logFile is null
+            ? arguments
+            : arguments.Concat(new[] { "--log-file", Path.GetFullPath(logFile) }).ToList();
 
         try
         {
