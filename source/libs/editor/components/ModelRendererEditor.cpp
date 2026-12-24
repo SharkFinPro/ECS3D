@@ -26,14 +26,7 @@ void registerModelRendererEditor(ComponentEditor& componentEditor,
 
     if (ComponentEditor::displayHeader(component))
     {
-      bool useStandardPipeline = modelRenderer->getUseStandardPipeline();
       bool shouldRender = modelRenderer->getShouldRender();
-
-      if (gc::accentCheckbox("Use Standard Pipeline", &useStandardPipeline, mixed.contains("useStandardPipeline")))
-      {
-        modelRenderer->setUseStandardPipeline(useStandardPipeline);
-        edited = true;
-      }
 
       if (gc::accentCheckbox("Render", &shouldRender, mixed.contains("shouldRender")))
       {

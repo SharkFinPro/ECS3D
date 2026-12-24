@@ -67,7 +67,7 @@ FetchContent_Declare(
 FetchContent_Declare(
   VulkanEngine
   GIT_REPOSITORY https://github.com/SharkFinPro/VulkanRenderer.git
-  GIT_TAG 5d08dac2361365bb9d3457058b8672e72005c285
+  GIT_TAG 11252e5bd39d5e99c29adf989f69ce8db796ee36
   # Not GIT_SHALLOW: a shallow clone holds only the tip of the renderer's main, so a pinned commit that is no longer
   # the tip fails to check out ("unable to read tree").
 )

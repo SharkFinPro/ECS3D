@@ -331,6 +331,16 @@ TEST(ProtocolFraming, IsMutationMessageMatchesTheDocumentedEditorMutationPath)
   EXPECT_TRUE(net::isMutationMessage(net::MessageType::projectRoot));
 }
 
+TEST(ProtocolFraming, OnlyInputStateIsDroppableWhenBehind)
+{
+  for (std::size_t i = 0; i < net::messageTypeCount; ++i)
+  {
+    const auto type = static_cast<net::MessageType>(i);
+    EXPECT_EQ(net::isDroppableWhenBehind(type), type == net::MessageType::inputState)
+      << net::messageTypeName(type);
+  }
+}
+
 TEST(ProtocolFraming, ProjectRootIsNamed)
 {
   EXPECT_EQ(net::messageTypeName(net::MessageType::projectRoot), "projectRoot");

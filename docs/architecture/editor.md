@@ -26,7 +26,8 @@ since the flag only changes the rendering), and hand-drawn for `accentCheckbox`/
 built on a stock widget (`accentSlider` draws its value, or the mixed dash, in the primary text color in a
 fixed-width column right of the track, laid out by the headless `AccentSliderLayout.h`); a residual "Mixed
 values" line still names the few fields with no per-widget indicator (an asset reference slot, the collider mask popup, a non-numeric script field), and each object's edit still
-goes out and is recorded through the normal single-object path, so undo records one entry per object; Add/Remove
+goes out as its own message, and the finished gesture is recorded as one history entry for all changed objects, see
+[undo-redo.md](undo-redo.md#grouped-entries); Add/Remove
 Component and the name field are left out of this view for now, since wiring them up would mean deciding which
 object they act on) and the asset kind to `AssetInspector` (per-`AssetType` views — read-only detail plus a
 display-name rename field (a scene's name field commits once, when editing ends) and a delete button with a
@@ -42,7 +43,15 @@ screen order" means; Ctrl+A in the focused panel selects the whole scene depth-f
 the header shows the selected count unless the panel is too narrow to fit it beside the label; Ctrl+A is
 panel-local, not a `KeybindTable` action; the range, row-action targets, depth-first order, count label and
 sort rules live in the headless `ObjectTreeOrder.h`; the viewport has its own rule, described under Viewport
-gizmos below), `SettingsPanel` (the "Settings" window — a
+gizmos below. A plain press on a row of a multi-object selection keeps the selection, and selects that row alone
+only on a release without a drag. Dragging such a row moves the whole selection. An object whose ancestor also
+moves stays inside it, and the rest keep their scene order. A drop onto a row or the empty area puts them last
+under that parent, in order, including the ones already there; a single object already there is left alone. A
+drop between rows puts them together at the insertion line. A target inside any moved object's subtree is
+refused. A drop between rows, or of several objects, sends `reorderObject` ops, which record positions for undo,
+as one `batch`, or a plain op when one is enough. A single object dropped onto a row or the empty area sends
+`reparentObject`, whose undo does not restore its sibling position. A drop that would not change the tree sends
+nothing. The rules live in the headless `ObjectTreeMove.h`), `SettingsPanel` (the "Settings" window — a
 section nav beside the selected section's content, opening centered at a font-relative default size on first use
 (a saved panel layout wins; `SettingsPanelLayout.h` holds that math) with the Keybinds columns sized from
 their content, reading and writing `ECS3DSettings` directly since
@@ -56,7 +65,8 @@ frame rate limit (`editor.display.vsync`/`editor.display.maxFps`, applied at ren
 explanatory notes; its Reset to defaults covers frame pacing only), then a Rendering block with the Ray tracing checkbox (`editor.display.rayTracing`, default on like
 the engine's; `EditorViewportSettings.h` holds the read/write helpers and `rayTracingAtStartup`, which keeps a stored
 true off on a device that cannot ray trace; applied after renderer creation and live, greyed out when unsupported);
-Keybinds lists every
+Scripts holds the "Debug scripts" checkbox (`editor.scripts.debug`, `EditorScriptSettings`, default off) and names
+the mode of this session's server, which the preference only changes at the next editor start; Keybinds lists every
 `EditorAction`, its current chord, and Rebind/Unbind/Reset controls, driving `KeybindDispatcher`'s capture mode
 and showing a conflict modal - naming the holding action, no reassign option - when a rebind targets an
 already-held chord; `KeybindRebindFlow::reconcileCapture` keeps the flow and the dispatcher's capture in
@@ -118,9 +128,14 @@ and new-script actions ask `SaveUI::blockAssetWrites` first, and a model import 
 change reach `GpuAssetCache::setProjectRoot` through a callback; also owns the unsaved-changes gate - the save-point
 comparison and the perform/ignore/prompt decision are the headless `UnsavedChanges.h` (see
 [undo-redo.md](undo-redo.md)): New/Open/a dropped file/closing the window all route through a guard that
-prompts Save/Don't Save/Cancel when the project differs from the last save/load - the window-close intercept
-sets its own raw `glfwSetWindowCloseCallback`, since `vke::Window` sets none; each successful open and save is
-added to the shared recent-projects list through `RecentProjectRecording.h`, except an untitled template, which
+prompts Save/Don't Save/Cancel when the project differs from the last save/load - closing is guarded through a
+`vke::CloseRequestEvent` listener, which the title bar's close button and the system's close requests both
+reach, and which vetoes with `cancelClose()` before returning; a confirmed close uses `close()`, which does not
+ask again, and editor code that closes the window calls `requestClose()`. A close that needs the prompt
+restores a minimized window. While a file dialog or a discard is on the stack (`DiscardActivity`), close and drop
+requests start nothing. The prompt opens over any popup, so a modal that asks to open every frame uses
+`ModalPopups.h`, which makes it wait its turn and ignores a held or carried-over Enter; each successful open and save
+is added to the shared recent-projects list through `RecentProjectRecording.h`, except an untitled template, which
 waits for its first save to a folder; `forgetSaveTarget` drops the save file and folder when `ProjectLoadTracker.h` sees
 another editor's load), `GuiComponents` (whose numeric widgets refuse a non-finite ctrl-click entry, restoring
 the previous value and logging a warning, since a non-finite float serializes as json null), `Gizmo` (the
@@ -305,7 +320,8 @@ an edit status and then a snapshot. A rejecting server closes the socket silentl
 (`TransportBackend.TryAuthorizeHandshake`), with or without a token having been given. So a loss before any server
 message, on a server the editor did not spawn (`--host`), is `editTokenRejected`. A server the editor spawned uses a
 token the editor generated, so that drop is `connectionLost`, as is any drop after the first message. A server that
-refuses the editor for another reason reads as a rejection too, which the wording admits.
+turns the editor away for another reason, such as a connection cap, lands here too, so the wording says only that the
+server turned the editor away and names both likely causes.
 
 On a loss the loop applies the messages still queued before it classifies, so a server that answered and then died
 reads as lost. After a loss the tracker ignores a later `editStatus`, and the editor stays read-only.

@@ -237,7 +237,7 @@ void ServerApp::broadcastSceneStatus() const
   m_netServer->broadcast(replication::buildSceneStatus(m_sceneManager->getSceneStatus()));
 }
 
-void ServerApp::broadcastStateDelta() const
+void ServerApp::broadcastStateDelta()
 {
   const auto scene = m_sceneManager->getCurrentScene();
   if (!scene)
@@ -245,11 +245,10 @@ void ServerApp::broadcastStateDelta() const
     return;
   }
 
-  // Binary state delta: packStateDelta writes each object's uuid + local transform straight into the
-  // message, rather than a heavier per-tick JSON dump.
-  net::Message message(net::MessageType::stateDelta);
-  replication::packStateDelta(message, *scene->getObjectManager());
-  m_netServer->broadcast(message);
+  if (const auto message = m_stateDeltaStream.next(*scene->getObjectManager(), m_sceneManager->getSceneStatus()))
+  {
+    m_netServer->broadcast(*message);
+  }
 }
 
 void ServerApp::broadcastStructuralChanges() const

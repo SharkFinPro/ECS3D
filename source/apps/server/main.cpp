@@ -1,5 +1,6 @@
 #include "ServerApp.h"
 #include "ServerPolicy.h"
+#include "ServerUsage.h"
 #include "ShutdownSignal.h"
 #include <ProjectPaths.h>
 #include <EditToken.h>
@@ -7,6 +8,7 @@
 #include <Log.h>
 #include <ConsoleSink.h>
 #include <LogSetup.h>
+#include <iostream>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -41,6 +43,32 @@ namespace
     }
 
     return *port;
+  }
+
+  // Consumes the value after --bind at index (advancing index past it).
+  std::string parseBindOption(const int argc, char** argv, int& index)
+  {
+    const auto address = index + 1 < argc ? net::parseBindArgument(argv[++index]) : std::nullopt;
+    if (!address)
+    {
+      throw std::invalid_argument("--bind needs an IP address.");
+    }
+
+    return *address;
+  }
+
+  bool wantsHelp(const int argc, char** argv)
+  {
+    for (int i = 1; i < argc; ++i)
+    {
+      const std::string arg = argv[i];
+      if (arg == "--help")
+      {
+        return true;
+      }
+    }
+
+    return false;
   }
 
   // Consumes the value after --port-file at index (advancing index past it).
@@ -78,12 +106,44 @@ namespace
     return *seconds;
   }
 
+  // Consumes the value of a connection cap flag into caps; any other argument is left alone.
+  void parseConnectionCapOption(const std::string& flag, const int argc, char** argv, int& index,
+                                net::ConnectionCaps& caps)
+  {
+    if (flag != "--max-connections" && flag != "--max-connections-per-address")
+    {
+      return;
+    }
+
+    if (index + 1 >= argc)
+    {
+      throw std::invalid_argument(flag + " needs a value (1-10000).");
+    }
+
+    const std::string text = argv[++index];
+    const auto count = net::parseConnectionCountArgument(text);
+    if (!count)
+    {
+      throw std::invalid_argument("Invalid " + flag + " value '" + text + "': expected 1-10000.");
+    }
+
+    if (flag == "--max-connections")
+    {
+      caps.maxConnections = *count;
+    }
+    else
+    {
+      caps.maxConnectionsPerAddress = *count;
+    }
+  }
+
   // --edit is the launch-capability gate that allows editor connections; absent it the server is a
   // pure play server. --token, when set, is the secret an editor must present to be authorized;
   // main generates one for an --edit server given none. --open-edit implies --edit and skips that, so any
   // editor may edit (development only); an explicit --token still applies.
   // An empty project runs the built-in sample (Welcome and the demo scenes); --project loads a file.
   // --simulate-when-empty keeps the scene ticking with no one connected; by default it pauses until a join.
+  // --debug-scripts compiles the scripts without optimization; by default they are optimized.
   ServerApp::LaunchOptions parseOptions(const int argc, char** argv)
   {
     ServerApp::LaunchOptions options;
@@ -98,6 +158,10 @@ namespace
       else if (arg == "--port")
       {
         options.port = parsePortOption(argc, argv, i);
+      }
+      else if (arg == "--bind")
+      {
+        options.bindAddress = parseBindOption(argc, argv, i);
       }
       else if (arg == "--port-file")
       {
@@ -126,9 +190,17 @@ namespace
       {
         options.simulateWhenEmpty = true;
       }
+      else if (arg == "--debug-scripts")
+      {
+        options.debugScripts = true;
+      }
       else if (isValueFlag(arg, "--token", i, argc))
       {
         options.authToken = argv[++i];
+      }
+      else
+      {
+        parseConnectionCapOption(arg, argc, argv, i, options.connectionCaps);
       }
     }
 
@@ -138,6 +210,13 @@ namespace
 
 int main(const int argc, char** argv)
 {
+  // Before anything boots or a log file is opened.
+  if (wantsHelp(argc, argv))
+  {
+    std::cout << serverUsage;
+    return EXIT_SUCCESS;
+  }
+
   try
   {
     Log::addSink(std::make_shared<ConsoleSink>());

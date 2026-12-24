@@ -51,8 +51,8 @@ public unsafe struct ColliderBindings
 
 // A collider's shape (backed by ColliderBindings.getShape) so a script can branch without knowing the
 // concrete type up front, plus the shape-shared trigger/layer/mask fields and per-shape shape/offset
-// accessors. New shapes add their own group of accessors the same way, without
-// touching ColliderShape or the common members here.
+// accessors. An offset is local to the object: it turns and scales with it. New shapes add their own group of
+// accessors the same way, without touching ColliderShape or the common members here.
 //
 // Values must be kept in step with the native switch in ColliderBindingsProvider::bindGetShape
 // (source/libs/scripting/bindings/ColliderBindings.cpp), which is the only thing that assigns them.

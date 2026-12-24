@@ -159,6 +159,9 @@ public:
 private:
   LaunchOptions m_options;
 
+  // The script mode the spawned server was launched with; empty when attached to a server with --host.
+  std::optional<bool> m_sessionDebugScripts;
+
   std::shared_ptr<ManagedHost> m_host;
   std::unique_ptr<net::ServerProcess> m_serverProcess;
   std::shared_ptr<net::NetClient> m_netClient;
@@ -270,6 +273,7 @@ private:
   // undo/redo request is ignored (and the Edit menu's items disabled) until the server's rebroadcast of
   // the one already sent lands (cleared in handleSnapshot/handleEditComponent) or its timeout passes.
   UndoRequestGate m_undoRedoGate{defaultUndoRedoPendingTimeout};
+  std::size_t m_historyReplies = 1; // rebroadcasts the last sent undo/redo is answered with
 
   // The terrain a pending terrain undo/redo changed: a terrain edit is answered with a terrainChunks message about it
   // rather than a snapshot, so that message is what releases the gate.
@@ -431,6 +435,9 @@ private:
 
   void noteRecordedEdit() const;
   void onEditCommitted(const uuids::uuid& objectUUID, const nlohmann::json& before, const nlohmann::json& after);
+
+  // One Inspector change to a multi-selection, recorded as a single history entry.
+  void onMultiEditCommitted(std::vector<edits::EditCommand> commands);
 
   void onLoadScene(const uuids::uuid& sceneUUID);
 

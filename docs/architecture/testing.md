@@ -19,7 +19,7 @@ needs `fixtures::` or a using-declaration. **Build a scene through these rather 
 Tests (`source/tests/`) build as `ECS3DTests`, linking `ECS3DData`, `ECS3DSim`, `ECS3DSettings`, `ECS3DProfile` and
 `ECS3DNetProtocol` — not the renderer, the editor or `ECS3DNet` (bar the few sources compiled in directly, below) — so the suite stays runnable without a
 window, GPU or server. The CLR-free sources of `ECS3DNet` are compiled straight into the target rather than linked:
-`net/MessageQueue.cpp`, `net/CommandLineSplit.cpp`, `net/ClientConnectionState.cpp` and `net/EditorConnections.cpp`.
+`clrHost/DotnetRuntimeHelp.cpp` (of `ECS3DClrHost`), `net/MessageQueue.cpp`, `net/CommandLineSplit.cpp`, `net/ClientConnectionState.cpp` and `net/EditorConnections.cpp`.
 `net/TrafficCounters.cpp`, `net/RemoteStats.cpp`, `net/ServerStats.cpp` and `net/StatsSubscriptions.cpp` (plain C++), the header-only `net/SnapshotLog.h`, `net/NetServer.cpp` and `net/NetClient.cpp`
 join them because they reach the transport only through an interface,
 which the tests fake; the CLR-backed `Managed*Transport` classes stay out. See the comment in the test
@@ -140,7 +140,8 @@ uses at runtime. It finds the source tree through an `ECS3DSourceRoot` assembly 
 takes the addresses of `Transport`'s `[UnmanagedCallersOnly]` `set*Callback` exports as function pointers to
 register its own callbacks (and unregisters them afterward), and records what the backends deliver, so
 those tests share one non-parallel xUnit collection (`Transport`) and shorten `TcpBackend`'s internal
-`SendTimeoutMs`/`BodyReadTimeoutMs`/`HandshakeTimeoutMs`/`MaxQueuedSendBytes` fields and set `AcceptedSendBufferBytes` rather
+`SendTimeoutMs`/`BodyReadTimeoutMs`/`HandshakeTimeoutMs`/`MaxQueuedSendBytes`
+fields and the connection caps, and set `AcceptedSendBufferBytes` rather
 than waiting out production values.
 `WebSocketBackendLoopbackTests` drives the WebSocket backend the same way: its `SendTimeoutMs` and `MaxQueuedSendBytes` are also internal
 fields, and an internal `ClientReceiveLoopExiting` hook lets a test reconnect inside the window between the
