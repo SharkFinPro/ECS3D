@@ -21,6 +21,7 @@ namespace {
   using ServerConnectionCountFn = int32_t(*)();
   using SetCallbackFn = void(*)(void*);
   using SetClientTimeoutFn = void(*)(int32_t);
+  using SetConnectionCapsFn = void(*)(int32_t, int32_t);
 }
 
 ManagedServerTransport::ManagedServerTransport(std::shared_ptr<ManagedHost> host)
@@ -32,6 +33,13 @@ void ManagedServerTransport::setClientTimeout(const int32_t seconds)
   void* setTimeoutFn = m_host->getDelegate(kAssembly, kType, "serverSetClientTimeout");
 
   reinterpret_cast<SetClientTimeoutFn>(setTimeoutFn)(seconds);
+}
+
+void ManagedServerTransport::setConnectionCaps(const ConnectionCaps& caps)
+{
+  void* setCapsFn = m_host->getDelegate(kAssembly, kType, "serverSetConnectionCaps");
+
+  reinterpret_cast<SetConnectionCapsFn>(setCapsFn)(caps.maxConnections, caps.maxConnectionsPerAddress);
 }
 
 int32_t ManagedServerTransport::start(const int32_t port, const std::string& bindAddress, const bool editMode,

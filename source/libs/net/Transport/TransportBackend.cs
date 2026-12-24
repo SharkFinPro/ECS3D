@@ -81,6 +81,21 @@ internal abstract class TransportBackend
     return heartbeat;
   }
 
+  // The connection caps, internal so ECS3DManagedTests can shrink them. A connection counts
+  // against the caps from accept, so one still in its handshake counts too.
+  internal int MaxConnections = 100;
+  internal int MaxConnectionsPerAddress = 32;
+
+  private protected readonly ConnectionLimiter Limiter = new();
+  private protected readonly RateLimitedLog Rejections = new(3, 1000, () => Environment.TickCount64);
+
+  // Applies to connections accepted from now on.
+  public void SetConnectionCaps(int maxConnections, int maxConnectionsPerAddress)
+  {
+    MaxConnections = maxConnections;
+    MaxConnectionsPerAddress = maxConnectionsPerAddress;
+  }
+
   // The most a single inbound message may be before the connection is dropped. A peer declares its own
   // frame length, so without a ceiling a peer that has not even handshaked yet can name any number and
   // have the server allocate it - four bytes of input for gigabytes of memory, repeatable per connection.
@@ -236,6 +251,33 @@ internal abstract class TransportBackend
     grantedRole = RoleEditor;
 
     return true;
+  }
+
+  // Claims a slot for a just-accepted socket. Over a cap, the socket is closed and this returns false.
+  private protected bool TryClaimSlot(TcpClient client, out IPAddress address)
+  {
+    address = IPAddress.None;
+    try
+    {
+      address = ((IPEndPoint)client.Client.RemoteEndPoint!).Address;
+    }
+    catch
+    {
+      // Already gone.
+      try { client.Close(); } catch { /* ignore */ }
+      return false;
+    }
+
+    var result = Limiter.TryClaim(address, MaxConnections, MaxConnectionsPerAddress);
+    if (result == SlotResult.Claimed)
+    {
+      return true;
+    }
+
+    Rejections.Warn($"Rejected a connection: {result}.");
+    try { client.Close(); } catch { /* ignore */ }
+
+    return false;
   }
 
   // How long ServerStop/DisconnectClient wait for a socket thread to exit after its socket is closed.

@@ -136,6 +136,7 @@ ServerApp::ServerApp(LaunchOptions options)
   warmUp.get();
 
   m_netServer->setClientTimeout(m_options.clientTimeoutSeconds);
+  m_netServer->setConnectionCaps(m_options.connectionCaps);
   m_netServer->start(m_options.port, m_options.bindAddress, m_options.editMode, m_options.authToken);
   reportBoundPort();
 

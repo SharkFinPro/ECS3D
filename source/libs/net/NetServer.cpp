@@ -79,6 +79,11 @@ void NetServer::setClientTimeout(const int32_t seconds) const
   m_transport->setClientTimeout(seconds);
 }
 
+void NetServer::setConnectionCaps(const ConnectionCaps& caps) const
+{
+  m_transport->setConnectionCaps(caps);
+}
+
 void NetServer::start(const int port, const std::string& bindAddress, const bool editMode,
                       const std::string& authToken)
 {

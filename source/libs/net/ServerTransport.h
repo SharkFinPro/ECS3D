@@ -23,12 +23,22 @@ struct ServerCallbacks
   void (*authorized)(int32_t connId, uint8_t role) = nullptr;
 };
 
+// The most connections a server holds at once.
+struct ConnectionCaps
+{
+  int32_t maxConnections = 100;
+  int32_t maxConnectionsPerAddress = 32;
+};
+
 class ServerTransport {
 public:
   virtual ~ServerTransport() = default;
 
   // How long a connection may send nothing before it is dropped, 0 never dropping one; call before start.
   virtual void setClientTimeout(int32_t seconds) = 0;
+
+  // Applies to the connections accepted afterward; call before start.
+  virtual void setConnectionCaps(const ConnectionCaps& caps) = 0;
 
   // Registers the callbacks, then starts listening on bindAddress (an IP literal; empty means every interface).
   // Returns the bound port, or a negative ServerStartError.

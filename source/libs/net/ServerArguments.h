@@ -84,6 +84,14 @@ namespace net {
   return parseWholeNumber(text, 3600);
 }
 
+// The value of --max-connections or --max-connections-per-address: 1 to 10000.
+[[nodiscard]] inline std::optional<int> parseConnectionCountArgument(const std::string_view text)
+{
+  const auto count = parseWholeNumber(text, 10000);
+
+  return count && *count >= 1 ? count : std::nullopt;
+}
+
 // The --debug-scripts flag (with its leading space) for a spawned local server; empty when off.
 [[nodiscard]] inline std::string debugScriptsArgument(const bool debug)
 {

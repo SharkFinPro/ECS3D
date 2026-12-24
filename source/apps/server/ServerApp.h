@@ -2,6 +2,7 @@
 #define SERVERAPP_H
 
 #include <Protocol.h>
+#include <ServerTransport.h>
 #include <PlayerSlots.h>
 #include <Lane.h>
 #include <PhysicsSystem.h>
@@ -75,6 +76,7 @@ public:
     int statsIntervalSeconds = 10;
     // Seconds a client may send nothing before it is dropped; 0 never drops one.
     int clientTimeoutSeconds = 20;
+    net::ConnectionCaps connectionCaps;
     // Compile the scripts without optimization, for a debugger.
     bool debugScripts = false;
   };

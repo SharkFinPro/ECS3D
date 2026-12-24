@@ -21,6 +21,9 @@ public:
   // How long a connection may send nothing before it is dropped, 0 never dropping one; call before start.
   void setClientTimeout(int32_t seconds) const;
 
+  // Sets the connection caps for the connections accepted afterward; call before start.
+  void setConnectionCaps(const ConnectionCaps& caps) const;
+
   // editMode enables granting Role::editor at the handshake; authToken (if non-empty) is the token an
   // editor must then present to be authorized. bindAddress is the IP literal to listen on; empty means every
   // interface. Throws std::runtime_error, leaving the server stopped, when the transport cannot listen

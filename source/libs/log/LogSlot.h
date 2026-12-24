@@ -40,6 +40,10 @@ private:
 // "app" for slot 1, "app-k" for slot k.
 [[nodiscard]] std::string logSlotName(std::string_view appName, int slot);
 
+// Takes <file>.lock, the lock a slot holds, until the result is destroyed. Null when it cannot be taken;
+// heldElsewhere says whether that is because someone holds it. Never throws.
+[[nodiscard]] std::shared_ptr<void> lockLogFile(const std::filesystem::path& file, bool& heldElsewhere);
+
 // Picks the lowest free slot for appName in directory (created if missing). Never throws.
 [[nodiscard]] LogSlot acquireLogSlot(const std::filesystem::path& directory, std::string_view appName);
 

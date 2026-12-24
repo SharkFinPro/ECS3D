@@ -14,6 +14,7 @@ public:
   explicit ManagedServerTransport(std::shared_ptr<ManagedHost> host);
 
   void setClientTimeout(int32_t seconds) override;
+  void setConnectionCaps(const ConnectionCaps& caps) override;
 
   int32_t start(int32_t port, const std::string& bindAddress, bool editMode, const std::string& authToken,
                 const ServerCallbacks& callbacks) override;

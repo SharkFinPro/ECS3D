@@ -82,6 +82,17 @@ TEST(ServerArguments, ParseStatsIntervalArgumentRejectsEverythingElse)
   }
 }
 
+TEST(ServerArguments, ParseConnectionCountArgumentAcceptsOneToTenThousand)
+{
+  EXPECT_EQ(net::parseConnectionCountArgument("1"), 1);
+  EXPECT_EQ(net::parseConnectionCountArgument("10000"), 10000);
+
+  for (const char* text : { "", "0", "10001", "-1", "+5", "5x", " 5" })
+  {
+    EXPECT_FALSE(net::parseConnectionCountArgument(text).has_value()) << "'" << text << "'";
+  }
+}
+
 TEST(ServerArguments, PortZeroIsAccepted)
 {
   EXPECT_EQ(net::parsePortArgument("0"), std::optional<int>(0));
