@@ -67,6 +67,7 @@
 #include <ServerArguments.h>
 #include <PortFile.h>
 #include <ServerProcess.h>
+#include <ServerConnector.h>
 #include <UserDataDirectory.h>
 #include <EditToken.h>
 #include <ManagedHost.h>
@@ -91,7 +92,6 @@
 #include <optional>
 #include <random>
 #include <string>
-#include <thread>
 #include <utility>
 
 EditorApp::EditorApp(LaunchOptions options)
@@ -176,8 +176,6 @@ EditorApp::EditorApp(LaunchOptions options)
   m_netClient = std::make_shared<net::NetClient>(std::make_shared<net::ManagedClientTransport>(m_host));
 
   connectToServer();
-
-  sendJoin();
 }
 
 void EditorApp::sendJoin()
@@ -339,6 +337,7 @@ void EditorApp::setupSaveUI()
       m_netClient->send(replication::buildProjectRoot(root));
     }
   });
+  m_saveUI->setCanSaveProvider([this] { return m_joined; });
   m_saveUI->setContentWriter([this](const std::filesystem::path& root) {
     // Until the server answers this editor's own project load, the store still holds the previous project's terrain.
     if (m_projectLoads.awaitingOwnLoad())
@@ -404,124 +403,6 @@ void EditorApp::launchServer()
   }
 }
 
-void EditorApp::connectToServer()
-{
-  using namespace std::chrono_literals;
-
-  // A slot belongs to one connection, so nothing from the session being left carries over.
-  m_playerSlot = -1;
-  m_requestedPlayerSlot.reset();
-  m_connectionTracker.onConnect();
-
-  // Whatever is on the stacks was recorded against the session being left; the join snapshot replaces
-  // every object it named.
-  clearEditHistory();
-  m_terrainPalettePending.clear();
-  m_playHistory.reset();
-  m_historyScope.reset(std::nullopt);
-  m_projectLoads.reset();
-  m_projectIdentity.reset();
-
-  // The (just-spawned) server needs a moment to boot the CLR and start listening, so retry.
-  const auto deadline = std::chrono::steady_clock::now() + 15s;
-  if (m_serverLaunchFailed || !awaitSpawnedServerPort(deadline))
-  {
-    return;
-  }
-
-  auto result = net::ConnectResult::failed;
-
-  do
-  {
-    if (spawnedServerExited())
-    {
-      logSpawnedServerExited();
-      return;
-    }
-
-    result = m_netClient->connect(m_options.host, m_options.port, net::Role::editor, m_authToken);
-
-    if (m_netClient->isConnected())
-    {
-      return;
-    }
-
-    if (net::endsConnectRetries(result))
-    {
-      reportConnectRefused(result);
-      return;
-    }
-
-    std::this_thread::sleep_for(250ms);
-  }
-  while (std::chrono::steady_clock::now() < deadline);
-
-  m_connectionTracker.onConnectFailed();
-  Log::error(LogCategory::editor, std::string(editorConnectionLogMessage(m_connectionTracker.state())) + " Tried "
-                                    + m_options.host + ":" + std::to_string(m_options.port) + ": "
-                                    + net::describe(result) + "." + net::versionHint(result));
-  m_serverEditable = false;
-}
-
-void EditorApp::reportConnectRefused(const net::ConnectResult result)
-{
-  if (result == net::ConnectResult::wrongToken)
-  {
-    m_connectionTracker.onTokenRejected();
-  }
-  else
-  {
-    m_connectionTracker.onConnectFailed();
-  }
-
-  Log::error(LogCategory::editor, "Could not connect to " + m_options.host + ":" + std::to_string(m_options.port) + ": "
-                                    + net::describe(result) + ".");
-  m_serverEditable = false;
-}
-
-bool EditorApp::spawnedServerExited() const
-{
-  return m_serverProcess && m_serverProcess->hasExited();
-}
-
-void EditorApp::logSpawnedServerExited() const
-{
-  Log::error(LogCategory::editor, "The editor's server exited before it started listening. See " +
-                                    spawnedServerLogFile("editor-server").string() + ".");
-}
-
-bool EditorApp::awaitSpawnedServerPort(const std::chrono::steady_clock::time_point deadline)
-{
-  if (m_portFile.empty())
-  {
-    return true;
-  }
-
-  const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
-    deadline - std::chrono::steady_clock::now());
-  const auto result = net::waitForPortFile(m_portFile, std::max(remaining, std::chrono::milliseconds(0)),
-                                           [this] { return spawnedServerExited(); });
-
-  net::removePortFile(m_portFile);
-  m_portFile.clear();
-
-  switch (result.status)
-  {
-    case net::PortFileWait::found:
-      m_options.port = result.port;
-      return true;
-    case net::PortFileWait::childExited:
-      logSpawnedServerExited();
-      return false;
-    case net::PortFileWait::timedOut:
-      Log::error(LogCategory::editor, "The editor's server did not report a listening port in time. See " +
-                                        spawnedServerLogFile("editor-server").string() + ".");
-      return false;
-  }
-
-  return false;
-}
-
 EditorApp::~EditorApp()
 {
   // The overlay lambda captures this and reaches m_selection/m_viewportGizmo/m_settings through it, but
@@ -544,14 +425,16 @@ EditorApp::~EditorApp()
   saveLayout();
   m_settings->flush();
 
-  if (!m_portFile.empty())
-  {
-    net::removePortFile(m_portFile);
-  }
+  m_connector.reset();
 
   if (m_netClient)
   {
     m_netClient->disconnect();
+  }
+
+  if (!m_joined)
+  {
+    stopSpawnedServer();
   }
 
   if (m_host)
@@ -586,9 +469,11 @@ void EditorApp::run()
     {
       ECS3D_PROFILE_SCOPE("Network in");
 
+      pollConnector();
+
       const auto applyPendingMessages = [this] {
         net::Message message;
-        while (m_netClient->poll(message))
+        while (m_joined && m_netClient->poll(message))
         {
           m_connectionTracker.onServerMessage();
 
@@ -607,7 +492,7 @@ void EditorApp::run()
 
       applyPendingMessages();
 
-      if (m_netClient->takeConnectionLost())
+      if (m_joined && m_netClient->takeConnectionLost())
       {
         // Messages queued before the drop can land after the last poll above.
         applyPendingMessages();
@@ -634,7 +519,10 @@ void EditorApp::run()
     {
       ECS3D_PROFILE_SCOPE("Input");
 
-      sendInput();
+      if (m_joined)
+      {
+        sendInput();
+      }
 
       handlePicking();
 
