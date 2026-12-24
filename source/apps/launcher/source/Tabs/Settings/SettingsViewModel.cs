@@ -50,6 +50,9 @@ public sealed class SettingsViewModel : ObservableObject
 
     public Func<Task<string?>>? PickProjectsFolder { get; set; }
 
+    // True while a folder picker this tab opened has not returned.
+    public bool IsBrowsing => _browsing;
+
     public IRelayCommand BrowseEngineCommand { get; }
     public IRelayCommand BrowseProjectsCommand { get; }
     public IRelayCommand ResetEngineCommand { get; }

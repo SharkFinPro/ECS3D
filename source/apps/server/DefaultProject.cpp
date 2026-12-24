@@ -2,6 +2,7 @@
 #include "DefaultProjectParts.h"
 #include "DefaultShapes.h"
 #include "DefaultWelcome.h"
+#include <NewUuid.h>
 #include <ProjectSerializer.h>
 #include <assets/AssetRegistry.h>
 #include <nlohmann/json.hpp>
@@ -10,7 +11,6 @@
 #include <algorithm>
 #include <map>
 #include <numbers>
-#include <random>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -34,10 +34,7 @@ constexpr float playerFriction = 0.0f;
 
 std::string newUUID()
 {
-  static std::mt19937 gen{ std::random_device{}() };
-  static uuids::uuid_random_generator generator{ gen };
-
-  return uuids::to_string(generator());
+  return uuids::to_string(newUuid());
 }
 
 json vec(const glm::vec3& v)
