@@ -21,7 +21,7 @@ struct InputUtilsBindings
   void(*mouseDeltaForObject)(const char* uuid, float* x, float* y);
   float(*scrollForObject)(const char* uuid);
   bool(*mouseButtonForObject)(const char* uuid, int button);
-  // Per-player key presses and releases for this tick (see InputState::commitInputEdges).
+  // Per-player key presses and releases pending for this tick (see InputState::commitInputEdges).
   bool(*wasKeyPressedThisTickForObject)(const char* uuid, int key);
   bool(*wasKeyReleasedThisTickForObject)(const char* uuid, int key);
   // The world-space ray under the player's cursor, from the camera object their client reported. Writes

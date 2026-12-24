@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <initializer_list>
+#include <vector>
 
 namespace {
   constexpr int32_t slotA = 41;
@@ -219,6 +220,36 @@ namespace {
     }
 
     EXPECT_EQ(keyEdges(slotA, keyW), noEdges);
+  }
+
+  TEST_F(InputStateTest, KeysPastThePendingBoundAreIgnoredWithoutLeavingAnyKeyStuck)
+  {
+    static_assert(InputState::maxPendingKeys == 256);
+
+    InputState::setKeysPressed(slotA, { keyS });
+    InputState::commitInputEdges();
+
+    std::vector<KeyEvent> taps;
+    for (int key = 1000; key < 1256; ++key)
+    {
+      taps.push_back({ key, true });
+      taps.push_back({ key, false });
+    }
+    InputState::setKeysPressed(slotA, { keyS }, taps);
+
+    // Full: the new key is ignored, and the held one is still released, with no edge for either.
+    InputState::setKeysPressed(slotA, { keyW });
+    EXPECT_FALSE(InputState::isKeyPressed(slotA, keyS));
+    EXPECT_FALSE(InputState::isKeyPressed(slotA, keyW));
+    EXPECT_EQ(keyEdges(slotA, keyW), noEdges);
+    EXPECT_EQ(keyEdges(slotA, keyS), noEdges);
+    EXPECT_EQ(keyEdges(slotA, 1000), bothEdges);
+
+    // Positive control: once the tick has consumed them, the same message presses the key.
+    InputState::commitInputEdges();
+    InputState::setKeysPressed(slotA, { keyW });
+    EXPECT_TRUE(InputState::isKeyPressed(slotA, keyW));
+    EXPECT_EQ(keyEdges(slotA, keyW), pressedEdge);
   }
 
   TEST_F(InputStateTest, DiscardingDropsEveryQueuedEdgeAndKeepsWhatIsHeld)
