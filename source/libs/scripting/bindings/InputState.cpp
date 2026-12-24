@@ -14,8 +14,15 @@ void InputState::countEdge(Edges& edges, const bool down)
 
 void InputState::applyKey(SlotInput& slot, const int key, const bool down)
 {
+  const bool tracked = slot.keyEdges.size() < maxPendingKeys || slot.keyEdges.contains(key);
+  if (down && !tracked)
+  {
+    // Left unheld, so a later message can still press it. A release always goes through.
+    return;
+  }
+
   const bool changed = down ? slot.heldKeys.insert(key).second : slot.heldKeys.erase(key) > 0;
-  if (changed)
+  if (changed && tracked)
   {
     countEdge(slot.keyEdges[key], down);
   }
@@ -265,19 +272,6 @@ bool InputState::isAnyKeyPressed(const int key)
   for (const auto& [slot, input] : s_slots)
   {
     if (input.heldKeys.contains(key))
-    {
-      return true;
-    }
-  }
-
-  return false;
-}
-
-bool InputState::wasAnyKeyPressedThisTick(const int key)
-{
-  for (const auto& [slot, input] : s_slots)
-  {
-    if (wasKeyPressedThisTick(slot, key))
     {
       return true;
     }

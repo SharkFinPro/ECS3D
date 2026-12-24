@@ -24,8 +24,8 @@ and `InputState` is keyed by that slot. A script reads *its own* player through 
 `InputUtils` stays a player-agnostic aggregate. `PlayerController` is an ordinary replicated data
 component (slot is editable + serialized), so possession is visible to the editor and to clients — the
 hook the camera uses to pick "whose view" (see [camera-and-input.md](camera-and-input.md)). Mouse delta and scroll
-accumulate between fixed ticks and are reset by `InputState::clearMouseDeltas()`. Key and mouse button presses and
-releases (`wasPressedThisTick`, `mouseButtonPressed`) are counted as messages arrive, so a tap between two ticks reads
+accumulate between fixed ticks and are reset by `InputState::clearMouseDeltas()`. Key presses and
+releases (`wasPressedThisTick`) are counted as messages arrive, so a tap between two ticks reads
 as pressed and released on that tick. `commitInputEdges()` consumes one of each per tick, and further ones wait for
 later ticks. A tick that runs no scripts discards them (`discardInputEdges()`). Forces
 requested from a script are buffered on the `RigidBody` data (pending-force queue) and drained by

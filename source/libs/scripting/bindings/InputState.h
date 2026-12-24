@@ -3,6 +3,7 @@
 
 #include <KeyEvent.h>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -42,6 +43,9 @@ public:
   };
 
   static constexpr uint8_t maxPendingEdges = 8;
+
+  // Keys with a pending press or release per slot. Far more than a keyboard has, so only made-up codes reach it.
+  static constexpr std::size_t maxPendingKeys = 256;
 
   // Per-slot writes: the server drops each player's inputState into its own slot.
   // Applies the events in order, then makes the held keys match `keys`, so a missed event still ends right.
@@ -107,8 +111,6 @@ public:
   // if any player presses it; "focused" if any player is focused. In the singleplayer case (one slot)
   // the aggregate is just that one player's input.
   [[nodiscard]] static bool isAnyKeyPressed(int key);
-
-  [[nodiscard]] static bool wasAnyKeyPressedThisTick(int key);
 
   [[nodiscard]] static bool isAnyFocused();
 

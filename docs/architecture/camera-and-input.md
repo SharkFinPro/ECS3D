@@ -50,6 +50,7 @@ multi-viewport platform window) has focus; an unfocused snapshot carries no keys
 releases so a tap inside one frame is sent, and takes them on every capture, sent or not. `inputState` carries them
 with the held key list; `InputState` applies the events and then matches the list, so a lost event still ends right.
 Mouse buttons come from ImGui's `MouseDown`, which spreads a click from one poll over two frames.
+
 Connections are bound to slots by `PlayerSlotTable` (`data/PlayerSlots`).
 A join beyond the 256 slots (0..255) is left unbound: it still receives the snapshot and can watch, but gets no
 `playerSlot` and its input is dropped until a slot frees, when its next input binds it and it is told its slot.
