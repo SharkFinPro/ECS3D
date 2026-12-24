@@ -182,6 +182,11 @@ void ObjectInspector::setEditCommittedCallback(EditCommittedCallback callback)
   m_editCommittedCallback = std::move(callback);
 }
 
+void ObjectInspector::setMultiEditCommittedCallback(MultiEditCommittedCallback callback)
+{
+  m_multiEditCommittedCallback = std::move(callback);
+}
+
 void ObjectInspector::setGestureEndedCallback(GestureEndedCallback callback)
 {
   m_gestureEndedCallback = std::move(callback);
@@ -374,16 +379,19 @@ void ObjectInspector::commitPendingMultiEdit()
   m_multiPendingEdits.clear();
   m_multiPendingSignature.reset();
 
-  // One EditCommittedCallback per object, same as a single-selection edit would send for its one object -
-  // so undo records one entry per object rather than one entry for the whole multi-edit.
+  std::vector<edits::EditCommand> commands;
   for (const auto& edit : pending)
   {
-    if (!m_editCommittedCallback || edit.before == edit.after)
+    if (edit.before != edit.after)
     {
-      continue;
+      commands.push_back(edits::EditCommand::componentEdit(edit.objectUUID, nlohmann::json::parse(edit.before),
+                                                           nlohmann::json::parse(edit.after)));
     }
+  }
 
-    m_editCommittedCallback(edit.objectUUID, nlohmann::json::parse(edit.before), nlohmann::json::parse(edit.after));
+  if (m_multiEditCommittedCallback && !commands.empty())
+  {
+    m_multiEditCommittedCallback(std::move(commands));
   }
 
   if (m_gestureEndedCallback)
