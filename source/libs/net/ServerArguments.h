@@ -22,9 +22,8 @@ namespace net {
   return " --bind 127.0.0.1";
 }
 
-// The value of a --port flag: a whole string of decimal digits naming a port from 0 to 65535 (0 lets the OS
-// pick). Anything else - empty, signed, padded, trailing characters, out of range - is nullopt.
-[[nodiscard]] inline std::optional<int> parsePortArgument(const std::string_view text)
+// A whole string of decimal digits naming a number from 0 to max; anything else is nullopt.
+[[nodiscard]] inline std::optional<int> parseWholeNumber(const std::string_view text, const int max)
 {
   if (text.empty() || text.front() < '0' || text.front() > '9')
   {
@@ -33,12 +32,19 @@ namespace net {
 
   int value = 0;
   const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
-  if (error != std::errc() || end != text.data() + text.size() || value > 65535)
+  if (error != std::errc() || end != text.data() + text.size() || value > max)
   {
     return std::nullopt;
   }
 
   return value;
+}
+
+// The value of a --port flag: a whole string of decimal digits naming a port from 0 to 65535 (0 lets the OS
+// pick). Anything else - empty, signed, padded, trailing characters, out of range - is nullopt.
+[[nodiscard]] inline std::optional<int> parsePortArgument(const std::string_view text)
+{
+  return parseWholeNumber(text, 65535);
 }
 
 // The value of a --port-file flag: any non-empty path.
@@ -67,19 +73,15 @@ namespace net {
 // summary off). Anything else is nullopt.
 [[nodiscard]] inline std::optional<int> parseStatsIntervalArgument(const std::string_view text)
 {
-  if (text.empty() || text.front() < '0' || text.front() > '9')
-  {
-    return std::nullopt;
-  }
+  return parseWholeNumber(text, 3600);
+}
 
-  int value = 0;
-  const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
-  if (error != std::errc() || end != text.data() + text.size() || value > 3600)
-  {
-    return std::nullopt;
-  }
+// The value of --max-connections or --max-connections-per-address: 1 to 10000.
+[[nodiscard]] inline std::optional<int> parseConnectionCountArgument(const std::string_view text)
+{
+  const auto count = parseWholeNumber(text, 10000);
 
-  return value;
+  return count && *count >= 1 ? count : std::nullopt;
 }
 
 // The --debug-scripts flag (with its leading space) for a spawned local server; empty when off.
