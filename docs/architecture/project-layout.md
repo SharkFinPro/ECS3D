@@ -32,8 +32,10 @@ executables run with a UTF-8 code page ([build.md](build.md)), so a `--project` 
 and returns the relative path the record stores. Only the picked file is copied.
 
 - The copy is staged under `<root>/assets` and renamed into place, so a failure leaves the project as it was.
-- An existing file is asked about: Replace swaps its content, Keep both adds `-1`, `-2`. A record already at the
-  imported path keeps its uuid and the editor reloads its assets instead of adding one.
+- A name is taken by a file in the project or by a record naming that path in any case, with or without a file
+  there, and is asked about: Replace writes it, Keep both adds `-1`, `-2`. Replace takes the record's spelling, so
+  that record keeps its uuid and the editor reloads its assets instead of adding one. A folder in the way is
+  refused.
 
 A terrain's files live in `<root>/terrain/<uuid>/`. A `--project` server reads them after the project loads, and the
 editor's Save writes them before the project file. The format, the crash-safe save order and the load and save rules

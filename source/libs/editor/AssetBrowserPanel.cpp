@@ -675,7 +675,8 @@ bool AssetBrowserPanel::commitAsset(const std::optional<ImportClashChoice> choic
       // Copy the file into the project so the GpuAssetCache can load it.
       const auto kind = type == AssetCreateFlow::Type::Model ? ImportKind::model : ImportKind::texture;
       const auto plan =
-        planAssetImport(root, { pathFromUtf8(m_flow->pending().sourcePath.c_str()), name, kind });
+        planAssetImport(root, { pathFromUtf8(m_flow->pending().sourcePath.c_str()), name, kind },
+                        recordedAssetPaths(*m_assetRegistry));
       if (plan.error.empty() && plan.clash && !choice)
       {
         m_flow->holdClash(plan.target);

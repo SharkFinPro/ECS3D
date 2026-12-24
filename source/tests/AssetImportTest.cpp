@@ -2,6 +2,7 @@
 
 #include <AssetImport.h>
 #include <ProjectPaths.h>
+#include <assets/AssetRegistry.h>
 
 #include <filesystem>
 #include <fstream>
@@ -180,4 +181,95 @@ TEST_F(AssetImportTest, ATypedNameCannotReachOutsideAssets)
     EXPECT_EQ((m_root / pathFromUtf8(result.path.c_str())).parent_path().lexically_normal(),
               (m_root / "assets" / "models").lexically_normal()) << name;
   }
+}
+
+TEST_F(AssetImportTest, ARecordWithoutAFileIsTakenAndReplaceKeepsIt)
+{
+  AssetRegistry registry;
+  const auto uuid = uuids::uuid::from_string("11111111-1111-1111-1111-111111111111").value();
+  registry.registerAsset({ .uuid = uuid, .type = AssetType::Model, .path = "assets/models/Sphere.glb" });
+
+  const auto planned = planAssetImport(m_root, { write("source/sphere.glb", "new"), "", ImportKind::model },
+                                       recordedAssetPaths(registry));
+
+  EXPECT_TRUE(planned.clash);
+  EXPECT_EQ(planned.target, "assets/models/Sphere.glb");
+  EXPECT_NE(executeAssetImport(planned).error, "");
+  EXPECT_TRUE(fs::is_empty(m_root));
+  EXPECT_EQ(executeAssetImport(planned, ImportClashChoice::keepBoth).path, "assets/models/Sphere-1.glb");
+
+  const auto replaced = executeAssetImport(planned, ImportClashChoice::replace);
+  ASSERT_EQ(replaced.error, "");
+  ASSERT_NE(registry.getByPath(replaced.path), nullptr);
+  EXPECT_EQ(registry.getByPath(replaced.path)->uuid, uuid);
+  EXPECT_EQ(contents(m_root / "assets/models/Sphere.glb"), "new");
+}
+
+TEST_F(AssetImportTest, KeepBothSkipsARecordedName)
+{
+  AssetRegistry registry;
+  registry.registerAsset({ .uuid = uuids::uuid::from_string("22222222-2222-2222-2222-222222222222").value(),
+                           .type = AssetType::Model, .path = "assets/models/ROCK-1.glb" });
+  write("project/assets/models/rock.glb", "old");
+
+  const auto planned = planAssetImport(m_root, { write("source/rock.glb", "new"), "", ImportKind::model },
+                                       recordedAssetPaths(registry));
+
+  EXPECT_EQ(executeAssetImport(planned, ImportClashChoice::keepBoth).path, "assets/models/rock-2.glb");
+}
+
+TEST_F(AssetImportTest, AFailedReplaceOfARecordWithoutAFileLeavesNothing)
+{
+  const RecordedPath recorded = [](const std::string& path) { return std::optional(path); };
+  const auto planned = planAssetImport(m_root, { write("source/rock.glb", "new"), "", ImportKind::model }, recorded);
+  const ImportMove fail = [](const fs::path&, const fs::path&, std::error_code& error) {
+    error = std::make_error_code(std::errc::permission_denied);
+  };
+
+  EXPECT_TRUE(planned.clash);
+  EXPECT_NE(executeAssetImport(planned, ImportClashChoice::replace, fail).error, "");
+  EXPECT_TRUE(fs::is_empty(m_root));
+}
+
+TEST_F(AssetImportTest, AFolderInTheWayIsNeverReplaced)
+{
+  const auto source = write("source/rock.glb", "new");
+  const auto before = plan(source);
+  write("project/assets/models/rock.glb/keep.txt", "kept");
+  const auto entries = tree(m_root);
+
+  const auto planned = plan(source);
+
+  EXPECT_NE(planned.error, "");
+  EXPECT_NE(executeAssetImport(planned, ImportClashChoice::replace).error, "");
+  // The folder can also appear after the plan was made.
+  EXPECT_NE(executeAssetImport(before, ImportClashChoice::replace).error, "");
+  EXPECT_EQ(tree(m_root), entries);
+}
+
+TEST_F(AssetImportTest, AClashTakesTheNameAlreadyOnDisk)
+{
+  write("project/assets/models/Rock.glb", "old");
+  if (!fs::exists(m_root / "assets/models/rock.glb"))
+  {
+    GTEST_SKIP() << "The file system is case-sensitive.";
+  }
+
+  const auto planned = plan(write("source/rock.glb", "new"));
+
+  EXPECT_TRUE(planned.clash);
+  EXPECT_EQ(planned.target, "assets/models/Rock.glb");
+  EXPECT_EQ(executeAssetImport(planned, ImportClashChoice::replace).path, "assets/models/Rock.glb");
+}
+
+TEST_F(AssetImportTest, ImportingAFileOntoItselfKeepsItsContent)
+{
+  const auto source = write("project/assets/models/rock.glb", "same");
+  const auto planned = plan(source);
+
+  EXPECT_TRUE(planned.clash);
+  EXPECT_EQ(executeAssetImport(planned, ImportClashChoice::replace).path, "assets/models/rock.glb");
+  EXPECT_EQ(contents(source), "same");
+  EXPECT_EQ(executeAssetImport(planned, ImportClashChoice::keepBoth).path, "assets/models/rock-1.glb");
+  EXPECT_EQ(contents(m_root / "assets/models/rock-1.glb"), "same");
 }

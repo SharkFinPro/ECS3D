@@ -1,8 +1,12 @@
 #include "AssetImport.h"
 #include "ProjectPaths.h"
+#include "assets/AssetRegistry.h"
+#include <algorithm>
+#include <cctype>
 #include <exception>
 #include <random>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 namespace
@@ -32,6 +36,23 @@ namespace
     stem.erase(last == std::string::npos ? 0 : last + 1);
 
     return stem.empty() ? pathToUtf8(request.source.stem()) : stem;
+  }
+
+  bool equalIgnoringCase(const std::string& a, const std::string& b)
+  {
+    return std::ranges::equal(a, b, [](const unsigned char x, const unsigned char y) {
+      return std::tolower(x) == std::tolower(y);
+    });
+  }
+
+  std::optional<std::string> recordedSpelling(const AssetImportPlan& plan, const std::string& path)
+  {
+    return plan.recorded ? plan.recorded(path) : std::nullopt;
+  }
+
+  bool isTaken(const AssetImportPlan& plan, const std::string& path)
+  {
+    return std::filesystem::exists(under(plan.root, path)) || recordedSpelling(plan, path).has_value();
   }
 
   // A case-insensitive file system finds the entry under another spelling too; the record holds only one.
@@ -129,6 +150,11 @@ namespace
   {
     const auto aside = staging.path() / "old";
     const bool replacing = std::filesystem::exists(target);
+    if (replacing && !std::filesystem::is_regular_file(target))
+    {
+      throw std::runtime_error(pathToUtf8(target.filename()) + " is not a file, so it cannot be replaced.");
+    }
+
     std::error_code error;
     if (replacing)
     {
@@ -163,8 +189,7 @@ namespace
   std::string freeStem(const AssetImportPlan& plan)
   {
     std::string stem = plan.stem;
-    for (int suffix = 1; std::filesystem::exists(under(plan.root, targetPath(plan, stem))) && suffix < 100000;
-         ++suffix)
+    for (int suffix = 1; isTaken(plan, targetPath(plan, stem)) && suffix < 100000; ++suffix)
     {
       stem = plan.stem + "-" + std::to_string(suffix);
     }
@@ -172,9 +197,25 @@ namespace
     return stem;
   }
 
-  void adoptExistingName(AssetImportPlan& plan, const std::filesystem::path& target)
+  // Finds what already has the target and takes its spelling. A record's wins, since only its exact path keeps it.
+  void adoptTakenName(AssetImportPlan& plan)
   {
-    const auto existing = pathFromUtf8(nameOnDisk(target).c_str());
+    const std::string path = targetPath(plan, plan.stem);
+    const auto target = under(plan.root, path);
+    const bool onDisk = std::filesystem::exists(target);
+    if (onDisk && !std::filesystem::is_regular_file(target))
+    {
+      throw std::runtime_error(path + " is in the way and is not a file.");
+    }
+
+    const auto recorded = recordedSpelling(plan, path);
+    plan.clash = onDisk || recorded.has_value();
+    if (!plan.clash)
+    {
+      return;
+    }
+
+    const auto existing = recorded ? pathFromUtf8(recorded->c_str()) : pathFromUtf8(nameOnDisk(target).c_str());
     plan.stem = pathToUtf8(existing.stem());
     plan.extension = pathToUtf8(existing.extension());
   }
@@ -193,20 +234,37 @@ namespace
 
     plan.stem = importStem(request);
     plan.extension = pathToUtf8(plan.source.extension());
-    const auto target = under(plan.root, targetPath(plan, plan.stem));
-    plan.clash = std::filesystem::exists(target);
-    if (plan.clash)
-    {
-      adoptExistingName(plan, target);
-    }
-
+    adoptTakenName(plan);
     plan.target = targetPath(plan, plan.stem);
   }
 }
 
-AssetImportPlan planAssetImport(const std::filesystem::path& root, const AssetImportRequest& request)
+RecordedPath recordedAssetPaths(const AssetRegistry& registry)
+{
+  return [&registry](const std::string& path) {
+    std::optional<std::string> found;
+    for (const auto& [uuid, record] : registry.getAssets())
+    {
+      if (record.path == path)
+      {
+        return std::optional(record.path);
+      }
+
+      if (equalIgnoringCase(record.path, path))
+      {
+        found = record.path;
+      }
+    }
+
+    return found;
+  };
+}
+
+AssetImportPlan planAssetImport(const std::filesystem::path& root, const AssetImportRequest& request,
+                                RecordedPath recorded)
 {
   AssetImportPlan plan;
+  plan.recorded = std::move(recorded);
   plan.root = root;
   plan.source = request.source;
   plan.kind = request.kind;
@@ -237,7 +295,7 @@ AssetImportResult executeAssetImport(const AssetImportPlan& plan, const std::opt
   try
   {
     std::string stem = plan.stem;
-    if (std::filesystem::exists(under(plan.root, targetPath(plan, stem))))
+    if (isTaken(plan, targetPath(plan, stem)))
     {
       if (!choice)
       {
