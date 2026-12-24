@@ -93,6 +93,7 @@ class ViewportGizmo;
 
 namespace input {
   struct InputSnapshot;
+  class KeyEventRecorder;
 }
 
 namespace gizmo {
@@ -102,6 +103,7 @@ namespace gizmo {
 namespace net {
   class NetClient;
   class ServerProcess;
+  class ServerConnector;
   class Message;
 }
 
@@ -158,12 +160,21 @@ public:
 private:
   LaunchOptions m_options;
 
+  // The script mode the spawned server was launched with; empty when attached to a server with --host.
+  std::optional<bool> m_sessionDebugScripts;
+
   std::shared_ptr<ManagedHost> m_host;
   std::unique_ptr<net::ServerProcess> m_serverProcess;
   std::shared_ptr<net::NetClient> m_netClient;
+  // Declared after the process and client its thread reaches, so it is destroyed first.
+  std::unique_ptr<net::ServerConnector> m_connector;
+  // Set once the server is connected and joined; nothing is received or sent for it before that.
+  bool m_joined = false;
+  // Why connecting failed, shown until the user closes it.
+  std::string m_connectFailure;
 
   // The token presented at the handshake to be authorized as Role::editor: generated per launch for a
-  // spawned local server (and passed to it via --token), or taken from the launch options for --host.
+  // spawned local server (and passed to it on its stdin), or taken from the launch options for --host.
   std::string m_authToken;
   // The file the spawned server writes its bound port to; empty when it listens on m_options.port.
   std::filesystem::path m_portFile;
@@ -194,6 +205,7 @@ private:
   std::shared_ptr<ProjectPacker> m_projectPacker;
 
   std::shared_ptr<vke::VulkanEngine> m_renderer;
+  std::unique_ptr<input::KeyEventRecorder> m_keyEventRecorder;
   std::shared_ptr<vke::Texture2D> m_titleBarMark;
 
   // Index of the title bar menu whose popup was open at the end of the last frame, or -1. ImGui closes a popup at
@@ -269,6 +281,7 @@ private:
   // undo/redo request is ignored (and the Edit menu's items disabled) until the server's rebroadcast of
   // the one already sent lands (cleared in handleSnapshot/handleSceneEdit/handleEditComponent) or its timeout passes.
   UndoRequestGate m_undoRedoGate{defaultUndoRedoPendingTimeout};
+  std::size_t m_historyReplies = 1; // rebroadcasts the last sent undo/redo is answered with
 
   // The terrain a pending terrain undo/redo changed: a terrain edit is answered with a terrainChunks message about it
   // rather than a snapshot, so that message is what releases the gate.
@@ -368,11 +381,15 @@ private:
 
   void launchServer();
   void connectToServer();
-  // Reads the port the spawned server bound from its port file, and stops early if the server exits first.
-  // True when connecting should go on; false after logging why it cannot.
-  [[nodiscard]] bool awaitSpawnedServerPort(std::chrono::steady_clock::time_point deadline);
-  [[nodiscard]] bool spawnedServerExited() const;
-  void logSpawnedServerExited() const;
+  // Joins once the connector has connected, or reports why it did not.
+  void pollConnector();
+  void joinServer();
+  // Stops the spawned server and removes its port file. The connector must be gone first.
+  void stopSpawnedServer();
+  // The modal shown while connecting and after a failure.
+  void displayConnectDialog();
+  void displayConnectProgress() const;
+  void displayConnectFailure();
 
   void registerEditors();
 
@@ -427,6 +444,9 @@ private:
 
   void noteRecordedEdit() const;
   void onEditCommitted(const uuids::uuid& objectUUID, const nlohmann::json& before, const nlohmann::json& after);
+
+  // One Inspector change to a multi-selection, recorded as a single history entry.
+  void onMultiEditCommitted(std::vector<edits::EditCommand> commands);
 
   void onLoadScene(const uuids::uuid& sceneUUID);
 
@@ -791,7 +811,7 @@ private:
   void applyViewCamera(const ObjectManager* objectManager);
 
   // The editor spawns a child ECS3DServer (ServerProcess) in edit mode and connects over localhost as
-  // Role::editor, authorized by the --token it shares with that server at the handshake; edits then
+  // Role::editor, authorized by the token it shares with that server at the handshake; edits then
   // become commands the server applies.
 
   static void setupImGuiStyle();

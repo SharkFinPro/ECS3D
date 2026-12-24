@@ -8,6 +8,7 @@
 #include "objects/ObjectManager.h"
 #include "objects/WorldPlacement.h"
 #include "objects/components/Component.h"
+#include "objects/components/FiniteCheck.h"
 #include "objects/components/Transform.h"
 #include "objects/components/Script.h"
 #include "ProjectPaths.h"
@@ -20,7 +21,6 @@
 #include <Protocol.h>
 #include <nlohmann/json.hpp>
 #include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
@@ -34,76 +34,90 @@
 
 namespace replication {
 
-void packStateDelta(net::Message& message, const ObjectManager& objectManager)
-{
-  // Collect first so the entry count can lead (Message is append-only - there's no way to back-patch a
-  // header once entries are written). Each entry is uuid + the three local transform vectors.
-  struct Entry {
+namespace {
+  struct DeltaEntry {
     std::string_view uuid;
     glm::vec3 position;
     glm::vec3 rotation;
     glm::vec3 scale;
   };
-  std::vector<Entry> entries;
 
-  // This runs every server tick, and a foreign-owned transform stays foreign until something else fixes
-  // it, so logging unconditionally would repeat the same entry forever. Remembered across calls and
-  // rebuilt each time from only what is still foreign-owned, so an object that stops being foreign (fixed,
-  // or removed and its uuid never reused) drops out and would be logged again if it ever recurred.
-  // Owning strings, not views: the set outlives the call, and the objects whose cached uuid a view would
-  // point into can be destroyed in between.
-  static std::unordered_set<std::string> reportedForeignOwners;
-  std::unordered_set<std::string> stillForeignOwned;
-
-  for (const auto& object : objectManager.getAllObjects())
+  // A component's owner is set once, by the addComponent that attaches it, and nothing in the engine can attach
+  // a component to one object while owning another - so this should be unreachable. Log loudly, once per object
+  // rather than every tick, so a bug elsewhere cannot silently drop an object from the deltas.
+  void reportForeignOwner(const Object& object, std::unordered_set<std::string>& reported,
+                          std::unordered_set<std::string>& stillForeignOwned)
   {
-    const auto transform = object->getComponent<Transform>(ComponentType::transform);
+    auto uuid = std::string(object.getUUIDString());
 
-    if (!transform)
+    if (reported.insert(uuid).second)
     {
-      continue;
+      Log::error(LogCategory::server, "Object " + uuid +
+                                       " has a transform owned by a different object; skipping it in "
+                                       "the state delta.");
     }
 
-    // A component's owner is set once, by the addComponent that attaches it, and nothing in the engine
-    // can attach a component to one object while owning another - so this should be unreachable. Log
-    // loudly (once per object, not every tick) and skip just this object rather than let a bug elsewhere
-    // silently vanish from every delta.
-    if (transform->getOwner() != object.get())
-    {
-      auto uuid = std::string(object->getUUIDString());
-
-      if (reportedForeignOwners.insert(uuid).second)
-      {
-        Log::error(LogCategory::server, "Object " + uuid +
-                                         " has a transform owned by a different object; skipping it in "
-                                         "the state delta.");
-      }
-
-      stillForeignOwned.insert(std::move(uuid));
-      continue;
-    }
-
-    // Send LOCAL transforms: the client rebuilds the world transform by walking parents itself, so a
-    // parent-combined value would double-count under hierarchy.
-    const auto position = transform->getLocalPosition();
-    const auto rotation = transform->getLocalRotation();
-    const auto scale = transform->getLocalScale();
-
-    // Skip NaN/inf rather than replicate bad data (the receiver would write it straight into the scene).
-    auto finite3 = [](const glm::vec3& v) {
-      return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
-    };
-    if (!finite3(position) || !finite3(rotation) || !finite3(scale))
-    {
-      continue;
-    }
-
-    entries.push_back({ object->getUUIDString(), position, rotation, scale });
+    stillForeignOwned.insert(std::move(uuid));
   }
 
-  reportedForeignOwners = std::move(stillForeignOwned);
+  std::vector<DeltaEntry> collectDeltaEntries(const ObjectManager& objectManager, const uint64_t changedAfter)
+  {
+    std::vector<DeltaEntry> entries;
 
-  message.write(static_cast<uint32_t>(entries.size()));
+    // Remembered across calls and rebuilt each time from only what is still foreign-owned, so an object that
+    // stops being foreign (fixed, or removed and its uuid never reused) would be logged again if it recurred.
+    // Owning strings, not views: the set outlives the call, and the objects whose cached uuid a view would
+    // point into can be destroyed in between.
+    static std::unordered_set<std::string> reportedForeignOwners;
+    std::unordered_set<std::string> stillForeignOwned;
+
+    for (const auto& object : objectManager.getAllObjects())
+    {
+      const auto transform = object->getComponent<Transform>(ComponentType::transform);
+
+      if (!transform)
+      {
+        continue;
+      }
+
+      // Before the changedAfter filter, so an unchanged object is still checked.
+      if (transform->getOwner() != object.get())
+      {
+        reportForeignOwner(*object, reportedForeignOwners, stillForeignOwned);
+        continue;
+      }
+
+      if (transform->getLocalUpdateID() <= changedAfter)
+      {
+        continue;
+      }
+
+      // Send LOCAL transforms: the client rebuilds the world transform by walking parents itself, so a
+      // parent-combined value would double-count under hierarchy.
+      const auto position = transform->getLocalPosition();
+      const auto rotation = transform->getLocalRotation();
+      const auto scale = transform->getLocalScale();
+
+      // Skip NaN/inf rather than replicate bad data (the receiver would write it straight into the scene).
+      if (finiteCheck::isFinite(position) && finiteCheck::isFinite(rotation) && finiteCheck::isFinite(scale))
+      {
+        entries.push_back({ object->getUUIDString(), position, rotation, scale });
+      }
+    }
+
+    reportedForeignOwners = std::move(stillForeignOwned);
+
+    return entries;
+  }
+}
+
+uint32_t packStateDelta(net::Message& message, const ObjectManager& objectManager, const uint64_t changedAfter)
+{
+  // Collected first so the entry count can lead: Message is append-only, so a header cannot be back-patched.
+  const auto entries = collectDeltaEntries(objectManager, changedAfter);
+  const auto count = static_cast<uint32_t>(entries.size());
+
+  message.write(count);
   for (const auto& entry : entries)
   {
     message.writeString(entry.uuid);
@@ -111,6 +125,8 @@ void packStateDelta(net::Message& message, const ObjectManager& objectManager)
     message.write(entry.rotation);
     message.write(entry.scale);
   }
+
+  return count;
 }
 
 void unpackStateDelta(const ObjectManager& objectManager, const net::Message& message)
@@ -2076,41 +2092,145 @@ nlohmann::json unpackRemoveAsset(const net::Message& message)
   return op;
 }
 
-net::Message buildInputState(const bool focused, const std::vector<int>& keysPressed,
-                             const float mouseX, const float mouseY, const float mouseDeltaX,
-                             const float mouseDeltaY, const float scrollY, const uint8_t buttons,
-                             const std::optional<InputView>& view)
+namespace {
+  constexpr std::size_t keyEventBytes = sizeof(int32_t) + sizeof(uint8_t);
+
+  void writeKeyEvents(net::Message& message, const std::vector<KeyEvent>& events, const std::size_t count)
+  {
+    message.write(static_cast<uint32_t>(count));
+    for (std::size_t i = 0; i < count; ++i)
+    {
+      message.write(static_cast<int32_t>(events[i].key));
+      message.write(static_cast<uint8_t>(events[i].down));
+    }
+  }
+
+  // False for a count the payload has no bytes for. Events past maxKeyEvents are read and dropped, so what
+  // follows them stays aligned.
+  bool readKeyEvents(net::MessageReader& reader, std::vector<KeyEvent>& events)
+  {
+    if (reader.remaining() < sizeof(uint32_t))
+    {
+      return true;
+    }
+
+    const auto count = reader.read<uint32_t>();
+    if (count > reader.remaining() / keyEventBytes)
+    {
+      return false;
+    }
+
+    for (uint32_t i = 0; i < count; ++i)
+    {
+      const auto key = reader.read<int32_t>();
+      const bool down = reader.read<uint8_t>() != 0;
+      if (events.size() < maxKeyEvents)
+      {
+        events.push_back({ key, down });
+      }
+    }
+
+    return true;
+  }
+}
+
+net::Message buildInputState(const InputStatePayload& input)
 {
-  constexpr std::size_t fixedBytes = sizeof(uint8_t) + sizeof(uint32_t) + 5 * sizeof(float) + sizeof(uint8_t);
+  constexpr std::size_t fixedBytes = sizeof(uint8_t) + 2 * sizeof(uint32_t) + 5 * sizeof(float) + sizeof(uint8_t);
   constexpr std::size_t viewFixedBytes = sizeof(uint32_t) + 4 * sizeof(float);
-  const std::size_t viewBytes = view ? viewFixedBytes + view->camera.size() : 0;
+  const std::size_t viewBytes = input.view ? viewFixedBytes + input.view->camera.size() : 0;
+  const std::size_t eventCount = std::min(input.keyEvents.size(), maxKeyEvents);
 
   net::Message message(net::MessageType::inputState);
-  message.reserve(fixedBytes + keysPressed.size() * sizeof(int32_t) + viewBytes);
-  message.write(focused);
-  message.write(static_cast<uint32_t>(keysPressed.size()));
-  for (const auto& key : keysPressed)
+  message.reserve(fixedBytes + input.keysPressed.size() * sizeof(int32_t) + eventCount * keyEventBytes + viewBytes);
+  message.write(input.focused);
+  message.write(static_cast<uint32_t>(input.keysPressed.size()));
+  for (const auto& key : input.keysPressed)
   {
     message.write(static_cast<int32_t>(key));
   }
 
-  message.write(mouseX);
-  message.write(mouseY);
-  message.write(mouseDeltaX);
-  message.write(mouseDeltaY);
-  message.write(scrollY);
-  message.write(buttons);
+  writeKeyEvents(message, input.keyEvents, eventCount);
 
-  if (view)
+  message.write(input.mouseX);
+  message.write(input.mouseY);
+  message.write(input.mouseDeltaX);
+  message.write(input.mouseDeltaY);
+  message.write(input.scrollY);
+  message.write(input.buttons);
+
+  if (input.view)
   {
-    message.writeString(view->camera);
-    message.write(view->cursorX);
-    message.write(view->cursorY);
-    message.write(view->width);
-    message.write(view->height);
+    message.writeString(input.view->camera);
+    message.write(input.view->cursorX);
+    message.write(input.view->cursorY);
+    message.write(input.view->width);
+    message.write(input.view->height);
   }
 
   return message;
+}
+
+namespace {
+  // A non-finite value reads as 0, so it cannot reach InputState or a script.
+  float readMouseValue(net::MessageReader& reader, const float limit)
+  {
+    const auto value = reader.read<float>();
+    return finiteCheck::isFinite(value) ? std::clamp(value, -limit, limit) : 0.0f;
+  }
+
+  // A string, then four floats. Probed on a copy so a block cut short is left unread instead of throwing out of
+  // the reader.
+  void readViewBlock(net::MessageReader& reader, InputStatePayload& payload)
+  {
+    constexpr size_t viewFloatBytes = 4 * sizeof(float);
+    auto probe = reader;
+    if (probe.remaining() < sizeof(uint32_t))
+    {
+      return;
+    }
+
+    const size_t cameraBytes = probe.read<uint32_t>();
+    if (probe.remaining() < viewFloatBytes || cameraBytes > probe.remaining() - viewFloatBytes
+        || cameraBytes > maxViewCameraBytes)
+    {
+      return;
+    }
+
+    InputView view;
+    view.camera = reader.readString();
+    view.cursorX = reader.read<float>();
+    view.cursorY = reader.read<float>();
+    view.width = reader.read<float>();
+    view.height = reader.read<float>();
+
+    if (finiteCheck::isFinite(view.cursorX) && finiteCheck::isFinite(view.cursorY)
+        && finiteCheck::isFinite(view.width) && finiteCheck::isFinite(view.height))
+    {
+      payload.view = std::move(view);
+    }
+  }
+
+  // Guarded on remaining() so an older client that predates mouse input degrades to "no mouse" instead of
+  // throwing an underflow.
+  void readMouseBlock(net::MessageReader& reader, InputStatePayload& payload)
+  {
+    constexpr size_t mouseBytes = 5 * sizeof(float) + sizeof(uint8_t);
+    if (reader.remaining() < mouseBytes)
+    {
+      return;
+    }
+
+    payload.hasMouse = true;
+    payload.mouseX = readMouseValue(reader, maxMousePosition);
+    payload.mouseY = readMouseValue(reader, maxMousePosition);
+    payload.mouseDeltaX = readMouseValue(reader, maxMouseDelta);
+    payload.mouseDeltaY = readMouseValue(reader, maxMouseDelta);
+    payload.scrollY = readMouseValue(reader, maxMouseScroll);
+    payload.buttons = reader.read<uint8_t>();
+
+    readViewBlock(reader, payload);
+  }
 }
 
 std::optional<InputStatePayload> parseInputState(const net::Message& message)
@@ -2139,39 +2259,12 @@ std::optional<InputStatePayload> parseInputState(const net::Message& message)
     key = reader.read<int32_t>();
   }
 
-  // Mouse block, appended after the keys (see Protocol.h). Guard on remaining() so an older client that
-  // predates mouse input degrades to "no mouse" instead of throwing an underflow.
-  constexpr size_t mouseBytes = 5 * sizeof(float) + sizeof(uint8_t);
-  if (reader.remaining() >= mouseBytes)
+  if (!readKeyEvents(reader, payload.keyEvents))
   {
-    payload.hasMouse = true;
-    payload.mouseX = reader.read<float>();
-    payload.mouseY = reader.read<float>();
-    payload.mouseDeltaX = reader.read<float>();
-    payload.mouseDeltaY = reader.read<float>();
-    payload.scrollY = reader.read<float>();
-    payload.buttons = reader.read<uint8_t>();
-
-    // View block: a string, then four floats. Probed on a copy so a block cut short is left unread
-    // instead of throwing out of the reader.
-    constexpr size_t viewFloatBytes = 4 * sizeof(float);
-    auto probe = reader;
-    if (probe.remaining() >= sizeof(uint32_t))
-    {
-      const size_t cameraBytes = probe.read<uint32_t>();
-      if (probe.remaining() >= viewFloatBytes && cameraBytes <= probe.remaining() - viewFloatBytes
-          && cameraBytes <= maxViewCameraBytes)
-      {
-        InputView view;
-        view.camera = reader.readString();
-        view.cursorX = reader.read<float>();
-        view.cursorY = reader.read<float>();
-        view.width = reader.read<float>();
-        view.height = reader.read<float>();
-        payload.view = std::move(view);
-      }
-    }
+    return std::nullopt;
   }
+
+  readMouseBlock(reader, payload);
 
   return payload;
 }

@@ -80,28 +80,16 @@ namespace {
 
     if (a.is_object())
     {
-      for (auto it = a.begin(); it != a.end(); ++it)
-      {
-        if (!b.contains(it.key()) || !sameScene(it.value(), b.at(it.key())))
-        {
-          return false;
-        }
-      }
-
-      return true;
+      const auto itemsA = a.items();
+      const auto itemsB = b.items();
+      return std::equal(itemsA.begin(), itemsA.end(), itemsB.begin(), [](const auto& x, const auto& y) {
+        return x.key() == y.key() && sameScene(x.value(), y.value());
+      });
     }
 
     if (a.is_array())
     {
-      for (std::size_t i = 0; i < a.size(); ++i)
-      {
-        if (!sameScene(a[i], b[i]))
-        {
-          return false;
-        }
-      }
-
-      return true;
+      return std::equal(a.begin(), a.end(), b.begin(), sameScene);
     }
 
     return a == b;
@@ -384,6 +372,32 @@ TEST(EditBroadcastTest, RenamingOneObjectOfFiveThousandSendsUnderAKilobyte)
 }
 
 namespace {
+  nlohmann::json randomTreeEdit(const uuids::uuid& uuid, const uuids::uuid& other, std::mt19937& rng)
+  {
+    const auto* parent = rng() % 2 ? &other : nullptr;
+
+    switch (rng() % 5)
+    {
+      case 0: return replication::buildAddObject("Added", parent);
+      case 1: return replication::buildRemoveObject(uuid);
+      case 2: return replication::buildRemoveSubtree(uuid);
+      case 3: return replication::buildReparentObject(uuid, parent);
+      default: return replication::buildReorderObject(uuid, parent, rng() % 3);
+    }
+  }
+
+  nlohmann::json randomObjectEdit(const uuids::uuid& uuid, const uuids::uuid& other, std::mt19937& rng)
+  {
+    switch (rng() % 5)
+    {
+      case 0: return replication::buildAddComponent(uuid, rng() % 2 ? "RigidBody" : "Box");
+      case 1: return removeByType(uuid, rng() % 2 ? "RigidBody" : "Collider");
+      case 2: return replication::buildBatch({ replication::buildRenameObject(uuid, "Batched"),
+                                               replication::buildRemoveObject(other) });
+      default: return replication::buildRenameObject(uuid, "Name " + std::to_string(rng() % 100));
+    }
+  }
+
   // An edit chosen from what this editor's view holds, which may be behind the server.
   nlohmann::json randomEdit(const ObjectManager& view, std::mt19937& rng)
   {
@@ -393,24 +407,10 @@ namespace {
       return replication::buildAddObject("Seeded");
     }
 
-    const auto target = objects[rng() % objects.size()];
-    const auto second = objects[rng() % objects.size()];
-    const auto uuid = target->getUUID();
-    const auto parent = second->getUUID();
+    const auto uuid = objects[rng() % objects.size()]->getUUID();
+    const auto other = objects[rng() % objects.size()]->getUUID();
 
-    switch (rng() % 10)
-    {
-      case 0: return replication::buildAddObject("Added", rng() % 2 ? &parent : nullptr);
-      case 1: return replication::buildRemoveObject(uuid);
-      case 2: return replication::buildRemoveSubtree(uuid);
-      case 3: return replication::buildReparentObject(uuid, rng() % 3 ? &parent : nullptr);
-      case 4: return replication::buildReorderObject(uuid, rng() % 2 ? &parent : nullptr, rng() % 3);
-      case 5: return replication::buildAddComponent(uuid, rng() % 2 ? "RigidBody" : "Box");
-      case 6: return removeByType(uuid, rng() % 2 ? "RigidBody" : "Collider");
-      case 7: return replication::buildBatch({ replication::buildRenameObject(uuid, "Batched"),
-                                               replication::buildRemoveObject(parent) });
-      default: return replication::buildRenameObject(uuid, "Name " + std::to_string(rng() % 100));
-    }
+    return rng() % 2 ? randomTreeEdit(uuid, other, rng) : randomObjectEdit(uuid, other, rng);
   }
 }
 

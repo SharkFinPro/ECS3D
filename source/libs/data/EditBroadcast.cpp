@@ -1,4 +1,5 @@
 #include "EditBroadcast.h"
+#include "NewUuid.h"
 #include "objects/Object.h"
 #include "objects/ObjectManager.h"
 #include "objects/components/Component.h"
@@ -9,9 +10,7 @@
 #include <Protocol.h>
 #include <algorithm>
 #include <array>
-#include <functional>
 #include <memory>
-#include <random>
 #include <string_view>
 
 namespace replication {
@@ -36,20 +35,6 @@ namespace {
     return op != edit.end() && op->is_string() ? op->get<std::string>() : std::string{};
   }
 
-  uuids::uuid newObjectUUID()
-  {
-    thread_local std::mt19937 rng = [] {
-      std::random_device device;
-      std::array<int, std::mt19937::state_size> seedData{};
-      std::ranges::generate(seedData, std::ref(device));
-      std::seed_seq sequence(seedData.begin(), seedData.end());
-
-      return std::mt19937(sequence);
-    }();
-
-    return uuids::uuid_random_generator{ rng }();
-  }
-
   std::optional<nlohmann::json> replayableOp(const nlohmann::json& edit)
   {
     const auto op = opName(edit);
@@ -61,7 +46,7 @@ namespace {
     auto replay = edit;
     if (op == "addObject" && !replay.contains("uuid"))
     {
-      replay["uuid"] = uuids::to_string(newObjectUUID());
+      replay["uuid"] = uuids::to_string(newUuid());
     }
 
     return replay;

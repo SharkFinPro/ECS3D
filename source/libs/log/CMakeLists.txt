@@ -1,5 +1,7 @@
 project(ECS3DLog)
 
+find_package(Threads REQUIRED)
+
 add_library(${PROJECT_NAME}
   Log.cpp
   Log.h
@@ -12,6 +14,8 @@ add_library(${PROJECT_NAME}
   ConsoleWindow.h
   FileSink.cpp
   FileSink.h
+  LogFileArchive.cpp
+  LogFileArchive.h
   RemoteLogSink.cpp
   RemoteLogSink.h
   RingBufferSink.cpp
@@ -25,6 +29,8 @@ add_library(${PROJECT_NAME}
   LogSlot.cpp
   LogSlot.h
 )
+
+target_link_libraries(${PROJECT_NAME} PUBLIC Threads::Threads)
 
 target_include_directories(${PROJECT_NAME} PUBLIC
   ${CMAKE_CURRENT_SOURCE_DIR}

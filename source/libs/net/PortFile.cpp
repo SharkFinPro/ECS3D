@@ -106,7 +106,8 @@ std::optional<int> readPortFile(const std::filesystem::path& file)
 }
 
 PortFileResult waitForPortFile(const std::filesystem::path& file, const std::chrono::milliseconds timeout,
-                               const std::function<bool()>& childExited, const std::chrono::milliseconds pollInterval)
+                               const std::function<bool()>& childExited, const std::chrono::milliseconds pollInterval,
+                               const std::function<bool(std::chrono::milliseconds)>& pause)
 {
   const auto deadline = std::chrono::steady_clock::now() + timeout;
 
@@ -132,7 +133,14 @@ PortFileResult waitForPortFile(const std::filesystem::path& file, const std::chr
       return { PortFileWait::timedOut, 0 };
     }
 
-    std::this_thread::sleep_for(pollInterval);
+    if (!pause)
+    {
+      std::this_thread::sleep_for(pollInterval);
+    }
+    else if (pause(pollInterval))
+    {
+      return { PortFileWait::stopped, 0 };
+    }
   }
 }
 

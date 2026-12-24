@@ -43,8 +43,14 @@ camera, so forwarding it too would turn the player at the same time) **and** `Vi
 is true — the same signal `vke` gates its free-fly camera on. The keyboard still gates on
 `io.WantCaptureKeyboard`, which only trips for text input, so WASD (the movement keys) reaches the game from either view.
 `input::capture` reports the snapshot as focused when the main window or any detached ImGui panel window (a
-multi-viewport platform window) has focus; an unfocused snapshot carries no mouse motion, scroll or buttons
-(`InputFocus.h`).
+multi-viewport platform window) has focus; an unfocused snapshot carries no keys, mouse motion, scroll or buttons
+(`InputFocus.h`), and the server releases everything the slot held.
+
+**Presses between frames.** Each app owns an `input::KeyEventRecorder`, which collects the window's key presses and
+releases so a tap inside one frame is sent, and takes them on every capture, sent or not. `inputState` carries them
+with the held key list; `InputState` applies the events and then matches the list, so a lost event still ends right.
+Mouse buttons come from ImGui's `MouseDown`, which spreads a click from one poll over two frames.
+
 Connections are bound to slots by `PlayerSlotTable` (`data/PlayerSlots`).
 A join beyond the 256 slots (0..255) is left unbound: it still receives the snapshot and can watch, but gets no
 `playerSlot` and its input is dropped until a slot frees, when its next input binds it and it is told its slot.
@@ -67,7 +73,12 @@ editor sends `m_viewCameraObject` only while `mouseDrivesGame` holds, the same g
 free-fly or an unfocused scene yields no ray. Both pair `ImGui::GetIO().MousePos` with
 `View::getRect()` through `input::setView`. `InputState` keeps the latest view per slot,
 `cameraRayThrough` (`data/objects/CameraSelection`) turns it into a ray with the gizmo's projection math, and
-`PlayerInput.tryGetCursorRay` hands that ray to a script, which picks with `World.raycast`. `ServerApp` stores the
-camera only if it is the slot's own player camera (`findPlayerCamera`), except from an authorized editor
-connection, which may name any scene camera (`permittedViewCamera`). The ray is absent
+`PlayerInput.tryGetCursorRay` hands that ray to a script, which picks with `World.raycast` (through trigger
+colliders by default). `ServerApp` stores the camera only if it is the slot's own player camera
+(`findPlayerCamera`), except from an authorized editor connection, which may name any scene camera
+(`permittedViewCamera`). The ray is absent
 without a view, a usable scene camera or a cursor inside the view.
+
+The server does not trust the floats in `inputState`: `replication::parseInputState` reads a non-finite mouse value
+as 0, clamps the rest (`maxMousePosition`, `maxMouseDelta`, `maxMouseScroll`) and drops a view block holding a
+non-finite float, so no script sees one.

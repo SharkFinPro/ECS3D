@@ -18,9 +18,9 @@ enum class EditorConnectionState
 }
 
 // A server that accepts the editor's join replies with an edit status and a snapshot, so an external server that
-// drops the editor before sending anything refused it at the handshake. The transport reports no distinct close
-// reason, so a server that refused the editor for another reason lands here too. A server the editor spawned
-// uses a token the editor generated, so a drop from that one is never a rejection.
+// drops the editor before sending anything is taken to have turned it away. A refused handshake is reported by
+// the connect itself instead. A server the editor spawned uses a token the editor generated, so a drop from that
+// one is never a rejection.
 [[nodiscard]] constexpr EditorConnectionState editorConnectionAfterLoss(const bool receivedFromServer,
                                                                         const bool externalServer) noexcept
 {
@@ -43,7 +43,7 @@ enum class EditorConnectionState
     case EditorConnectionState::connectionLost:
       return "Disconnected from server";
     case EditorConnectionState::editTokenRejected:
-      return "Edit token rejected (or the server refused the connection)";
+      return "Server turned the editor away (check --token, or it may be full)";
     case EditorConnectionState::notConnected:
       return "Not connected to a server";
   }
@@ -62,7 +62,7 @@ enum class EditorConnectionState
     case EditorConnectionState::connectionLost:
       return "Read-only - disconnected from the server";
     case EditorConnectionState::editTokenRejected:
-      return "Read-only - edit token rejected by the server";
+      return "Read-only - turned away by the server (check --token, or it may be full)";
     case EditorConnectionState::notConnected:
       return "Read-only - not connected to a server";
   }
@@ -75,8 +75,8 @@ enum class EditorConnectionState
   switch (state)
   {
     case EditorConnectionState::editTokenRejected:
-      return "The server closed the connection before replying to the editor: the edit token was wrong or missing, or the "
-             "server refused the editor. Check the --token value.";
+      return "The server turned the editor away: it closed the connection before replying. Check the --token value; the "
+             "server may also be full.";
     case EditorConnectionState::notConnected:
       return "Could not connect to the server. Check that it is running and that --host and --port are right.";
     default:
@@ -96,6 +96,11 @@ public:
   }
 
   void onConnectFailed() { m_state = EditorConnectionState::notConnected; }
+
+  // Until onConnect() there is no connection, so nothing is editable.
+  void onConnecting() { m_state = EditorConnectionState::notConnected; }
+
+  void onTokenRejected() { m_state = EditorConnectionState::editTokenRejected; }
 
   void onServerMessage() { m_receivedFromServer = true; }
 

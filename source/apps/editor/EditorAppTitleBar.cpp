@@ -311,6 +311,7 @@ void EditorApp::displayFileMenuItems()
 
   ImGui::Separator();
 
+  ImGui::BeginDisabled(!m_saveUI->canSave());
   if (ImGui::MenuItem("Save", "Ctrl+S"))
   {
     static_cast<void>(m_saveUI->save());
@@ -320,6 +321,7 @@ void EditorApp::displayFileMenuItems()
   {
     m_saveUI->saveAs();
   }
+  ImGui::EndDisabled();
 }
 
 void EditorApp::displayTitleBar()

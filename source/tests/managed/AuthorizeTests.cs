@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Binary;
 using System.Text;
 using ECS3DNetTransport;
 using Xunit;
@@ -13,30 +14,27 @@ namespace ECS3DManagedTests;
 // called, so a bare `new TcpBackend()` is safe to use as that instance.
 //
 // The role and frame type bytes match TransportBackend's own (protected) constants: 0 = player,
-// 1 = editor, 0xFF = handshake. Any other role is unrecognized.
+// 1 = editor, 0xFF = handshake. Any other role is unrecognized. A handshake payload is the protocol version
+// (uint16 big-endian), the role byte and the token.
 public class AuthorizeTests
 {
   private const byte RolePlayer = 0;
   private const byte RoleEditor = 1;
   private const byte HandshakeType = 0xFF;
 
-  private static byte[] Handshake(byte role, string? token = null)
+  private static byte[] Handshake(byte role, string? token = null, ushort version = TransportBackend.ProtocolVersion)
   {
-    if (token is null)
-    {
-      return new[] { role };
-    }
-
-    var tokenBytes = Encoding.UTF8.GetBytes(token);
-    var payload = new byte[1 + tokenBytes.Length];
-    payload[0] = role;
-    Array.Copy(tokenBytes, 0, payload, 1, tokenBytes.Length);
+    var tokenBytes = Encoding.UTF8.GetBytes(token ?? "");
+    var payload = new byte[3 + tokenBytes.Length];
+    BinaryPrimitives.WriteUInt16BigEndian(payload, version);
+    payload[2] = role;
+    Array.Copy(tokenBytes, 0, payload, 3, tokenBytes.Length);
     return payload;
   }
 
   private static bool Try(TcpBackend backend, byte[] payload, out byte grantedRole, byte type = HandshakeType)
   {
-    return backend.TryAuthorizeHandshake(type, payload, out grantedRole);
+    return backend.TryAuthorizeHandshake(type, payload, out grantedRole) == ConnectResult.Accepted;
   }
 
   [Fact]
@@ -156,6 +154,22 @@ public class AuthorizeTests
 
     Assert.False(Try(backend, Handshake(RolePlayer), out _, type: 0x00));
     Assert.True(Try(backend, Handshake(RolePlayer), out _));
+  }
+
+  [Fact]
+  public void TryAuthorizeHandshake_NamesWhyItRefused()
+  {
+    var backend = new TcpBackend { EditMode = true, ExpectedToken = "secret" };
+
+    ConnectResult Result(byte[] payload) => backend.TryAuthorizeHandshake(HandshakeType, payload, out _);
+
+    Assert.Equal(ConnectResult.Accepted, Result(Handshake(RoleEditor, "secret")));
+    Assert.Equal(ConnectResult.WrongToken, Result(Handshake(RoleEditor, "wrong")));
+    Assert.Equal(ConnectResult.WrongVersion,
+      Result(Handshake(RoleEditor, "secret", TransportBackend.ProtocolVersion + 1)));
+    Assert.Equal(ConnectResult.BadHandshake, Result(Handshake(2)));
+    // An unversioned [role] handshake is too short to carry a version.
+    Assert.Equal(ConnectResult.BadHandshake, Result(new[] { RolePlayer }));
   }
 
   [Fact]

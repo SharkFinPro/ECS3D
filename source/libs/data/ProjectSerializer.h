@@ -10,6 +10,9 @@ class AssetRegistry;
 class SceneManager;
 class ComponentRegistry;
 
+// The version serialize() writes. A project without one stores collider offsets in world space.
+inline constexpr int projectFormatVersion = 1;
+
 // serialize()/deserialize() produce the JSON blob used as both the save file and the network
 // Snapshot (full state on join); save()/load() add file I/O on top.
 class ProjectSerializer {

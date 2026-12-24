@@ -53,7 +53,7 @@ Override any of these on a `SceneScript`. They are `public override void`.
 | `onSceneLoaded()` | Once, after every script has started, when the scene runs |
 | `onSceneUnloading()` | When the scene stops, before any script's `stop()` |
 | `onObjectSpawned(string uuid)` | An object appeared, once per object in a spawned subtree |
-| `onObjectDestroyed(string uuid)` | An object was removed |
+| `onObjectDestroyed(string uuid)` | An object was removed; runs once for each object in a destroyed subtree |
 | `onPlayerJoined(int slot)` | A player took a slot. Players already connected get it after loaded |
 | `onPlayerLeft(int slot)` | A player left |
 

@@ -31,6 +31,14 @@ TEST(ServerArguments, PortArgumentKeepsTheTokenLastArgumentLast)
   EXPECT_EQ(net::splitArguments(arguments), (Tokens{ "--edit", "--ephemeral", "--port", "3100", "--token", "abc" }));
 }
 
+TEST(ServerArguments, DebugScriptsFlagIsPassedOnlyWhenOn)
+{
+  EXPECT_EQ(net::splitArguments("--edit" + net::debugScriptsArgument(true) + " --token abc"),
+            (Tokens{ "--edit", "--debug-scripts", "--token", "abc" }));
+  EXPECT_EQ(net::splitArguments("--edit" + net::debugScriptsArgument(false) + " --token abc"),
+            (Tokens{ "--edit", "--token", "abc" }));
+}
+
 TEST(ServerArguments, ParsePortArgumentAcceptsWholeDecimalPortsInRange)
 {
   EXPECT_EQ(net::parsePortArgument("0"), 0);
@@ -59,6 +67,17 @@ TEST(ServerArguments, ParseStatsIntervalArgumentRejectsEverythingElse)
   for (const char* text : { "", "3601", "-1", "+10", "10s", " 10", "10 ", "abc", "99999999999999999999" })
   {
     EXPECT_FALSE(net::parseStatsIntervalArgument(text).has_value()) << "'" << text << "'";
+  }
+}
+
+TEST(ServerArguments, ParseConnectionCountArgumentAcceptsOneToTenThousand)
+{
+  EXPECT_EQ(net::parseConnectionCountArgument("1"), 1);
+  EXPECT_EQ(net::parseConnectionCountArgument("10000"), 10000);
+
+  for (const char* text : { "", "0", "10001", "-1", "+5", "5x", " 5" })
+  {
+    EXPECT_FALSE(net::parseConnectionCountArgument(text).has_value()) << "'" << text << "'";
   }
 }
 
@@ -96,4 +115,16 @@ TEST(ServerArguments, PortFileArgumentsAreEmptyForANonAsciiPath)
 
   EXPECT_FALSE(net::serverPortFileArguments(plain).empty());
   EXPECT_TRUE(net::serverPortFileArguments(accented).empty());
+}
+
+TEST(ServerArguments, ASpawnedServerIsBoundToLoopback)
+{
+  EXPECT_EQ(net::splitArguments("--edit" + net::spawnedServerBindArgument() + " --token abc"),
+            (Tokens{ "--edit", "--bind", "127.0.0.1", "--token", "abc" }));
+}
+
+TEST(ServerArguments, BindArgumentNeedsAValue)
+{
+  EXPECT_EQ(net::parseBindArgument("::1"), std::optional<std::string>("::1"));
+  EXPECT_FALSE(net::parseBindArgument("").has_value());
 }

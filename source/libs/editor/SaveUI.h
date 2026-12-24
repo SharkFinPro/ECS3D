@@ -30,7 +30,7 @@ namespace vke {
 // Also owns the "unsaved changes" gate: New, Open, a dropped project file, and closing the window all
 // discard whatever is currently loaded, so they all route through guardDiscard() rather than acting
 // immediately. requestNewProject()/requestOpen() are the guarded entry points EditorApp's menu calls;
-// the drop listener and the window-close callback guard themselves the same way.
+// the drop and close-request listeners guard themselves the same way.
 class SaveUI {
 public:
   using LoadProjectCallback = std::function<void()>;
@@ -51,6 +51,12 @@ public:
 
   void setContentWriter(ContentWriter writer);
 
+  // While it returns false there is no project to save: Save and Save As refuse before opening a dialog or
+  // writing anything.
+  void setCanSaveProvider(std::function<bool()> provider);
+
+  [[nodiscard]] bool canSave() const;
+
   // The project the editor was started on (--project), so Save writes it in place and Save As copies its
   // folder's content. No callback fires; the app has already pointed its asset cache at the root.
   void setStartupProject(const std::filesystem::path& argument);
@@ -67,12 +73,9 @@ public:
   // Picks a project folder and saves into it. False if the dialog was canceled or the save failed.
   bool saveAs();
 
-  // True while the project is an unsaved template: nothing may be written into its folder.
-  [[nodiscard]] bool isUntitledTemplate() const;
-
-  // For actions that write files into the project folder (imports, new scripts). On an untitled template
-  // it logs why, starts Save As and returns true, and the caller must not write; the user repeats the
-  // action once saved.
+  // For actions that write files into the project folder (imports, new scripts). On an untitled template, or
+  // with no project folder, it logs why, starts Save As and returns true, and the caller must not write; the
+  // user repeats the action once saved.
   [[nodiscard]] bool blockAssetWrites();
 
   void open();
@@ -138,8 +141,6 @@ private:
 
   void performDiscard(PendingDiscard action, const std::filesystem::path& path);
 
-  static void windowCloseCallback(GLFWwindow* window);
-
   ProjectSerializer* m_projectSerializer;
 
   std::shared_ptr<vke::VulkanEngine> m_renderer;
@@ -149,6 +150,8 @@ private:
   ProjectRootCallback m_onProjectRoot;
 
   ContentWriter m_contentWriter;
+
+  std::function<bool()> m_canSave;
 
   std::filesystem::path m_saveFile;
 
@@ -161,8 +164,10 @@ private:
   bool m_editable = true;
 
   vke::EventListener<vke::DropEvent> m_dropEventListener;
+  vke::EventListener<vke::CloseRequestEvent> m_closeRequestListener;
 
   UnsavedChanges m_unsavedChanges;
+  DiscardActivity m_discardActivity;
   std::function<std::uint64_t()> m_historyPosition;
   [[nodiscard]] std::uint64_t historyPosition() const;
 
@@ -175,6 +180,9 @@ private:
   // With a non-empty defaultName the dialog is a save dialog prefilled with it, since a folder picker cannot be.
   [[nodiscard]] static bool chooseSaveFolder(std::filesystem::path& folder, const std::filesystem::path& startIn,
                                              const std::string& defaultName);
+
+  // True, after logging why, when canSave() is false.
+  [[nodiscard]] bool refuseSave() const;
 
   [[nodiscard]] bool writeProject(const std::filesystem::path& root, const std::filesystem::path& file);
 

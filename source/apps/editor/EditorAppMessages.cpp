@@ -262,7 +262,10 @@ void EditorApp::handleEditComponent(const net::Message& message)
   // release the gate earlier than the request it was actually waiting on. Accepted: a stale second press
   // let through early is still caught by EditHistory's own validation against the live scene, the same
   // safety net a single-editor session relies on for every other refusal.
-  clearUndoRedoPending();
+  if (m_undoRedoGate.noteReply())
+  {
+    clearUndoRedoPending();
+  }
 }
 
 void EditorApp::handleSceneEdit(const net::Message& message)

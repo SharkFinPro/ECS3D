@@ -5,6 +5,9 @@
 // stops in order. The handler then restores the default action, so a second signal ends the process at once.
 void installShutdownSignalHandlers();
 
+// Sets the same flag, for a stop that does not arrive as a signal.
+void requestShutdown() noexcept;
+
 [[nodiscard]] bool shutdownRequested() noexcept;
 
 void clearShutdownRequest() noexcept;

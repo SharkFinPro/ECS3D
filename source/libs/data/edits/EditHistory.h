@@ -53,9 +53,11 @@ struct HistoryOutcome {
   HistoryResult result = HistoryResult::historyEmpty;
   std::optional<uuids::uuid> conflict; // set for every result but applied/historyEmpty
 
-  // Exactly one is set when result == applied, matching the command's payloadForm().
+  // Exactly one is set when result == applied, matching the command's payloadForm(). A group of component edits fills
+  // messagePayloads instead, one editComponent per command in the order to send them.
   std::optional<nlohmann::json> jsonPayload;
   std::optional<net::Message> messagePayload;
+  std::vector<net::Message> messagePayloads;
   std::optional<TerrainSetChunks> terrainPayload;
 
   // Beside messagePayload when it is a terrain asset op: the terrain an addAsset payload brings back, which the caller
@@ -95,11 +97,12 @@ public:
   // terrain bytes exceed the byte budget (the entry just recorded is always kept).
   void record(EditCommand command);
 
-  // Groups several commands into one undo/redo entry (a multi-object delete or duplicate): one Ctrl+Z
-  // reverses the whole group. Empty is ignored; one command behaves exactly like record(); otherwise every
-  // command must have payloadForm() == PayloadForm::sceneEdit (a group is sent as one batch sceneEdit) and
-  // none may target scene scripts (a batch refuses those ops), or this throws std::invalid_argument. Same
-  // maxDepth/redo-clearing semantics as record(), counting entries rather than commands.
+  // Groups several commands into one undo/redo entry (a multi-object delete, duplicate or Inspector change): one
+  // Ctrl+Z reverses the whole group. Empty is ignored; one command behaves exactly like record(); otherwise the
+  // commands must all be componentEdit (each on its own component, sent as one editComponent each) or all have
+  // payloadForm() == PayloadForm::sceneEdit (sent as one batch sceneEdit) with none targeting scene scripts (a batch
+  // refuses those ops), or this throws std::invalid_argument. Same maxDepth/redo-clearing semantics as record(),
+  // counting entries rather than commands.
   void recordBatch(std::vector<EditCommand> commands);
 
   [[nodiscard]] bool canUndo() const;
@@ -129,7 +132,8 @@ public:
   // still on the undo stack (entries already on the redo stack are untouched - they are newer, already-
   // undone commands, not part of this chain) and reports which uuid conflicted.
   //
-  // A grouped entry (recordBatch) is validated and reversed as one unit: a scratch copy of objectManager
+  // A grouped entry (recordBatch) is validated and reversed as one unit. A group of component edits validates every
+  // command against objectManager before any message is built. For a structural group, a scratch copy of objectManager
   // simulates the group's commands in reverse order (each one's validateForUndo, then its buildUndoJSON
   // applied to the scratch so the next command's validation sees what the one before it would have
   // undone), and the payload sent is one replication::buildBatch of the collected per-command undo ops -
@@ -167,7 +171,8 @@ public:
   // Human-readable description of the command undo()/redo() would act on next ("Rename Cube"), for an
   // Edit menu that names the next action instead of showing a bare "Undo"/"Redo" - see
   // EditCommand::describeForMenu. nullopt when that stack is empty. A grouped entry (recordBatch) is
-  // "Delete N Objects"/"Duplicate N Objects" when every command in it shares that kind, else "N Edits".
+  // "Delete N Objects"/"Duplicate N Objects" when every command in it shares that kind, "Edit Transform on N Objects"
+  // when every command edits the same component, else "N Edits".
   [[nodiscard]] std::optional<std::string> nextUndoLabel(const ObjectManager& objectManager,
                                                          const AssetRegistry* assetRegistry = nullptr) const;
   [[nodiscard]] std::optional<std::string> nextRedoLabel(const ObjectManager& objectManager,
@@ -199,7 +204,7 @@ private:
   void moveRedoToUndo();
 
   // Each entry is one undo/redo step: one command for an ordinary edit, several for a group recorded
-  // through recordBatch (a multi-object delete or duplicate), reversed as one unit.
+  // through recordBatch (a multi-object delete, duplicate or Inspector change), reversed as one unit.
   std::deque<std::vector<EditCommand>> m_undoStack;
   std::deque<std::vector<EditCommand>> m_redoStack;
   // Parallel to the stacks: the id of each entry.
