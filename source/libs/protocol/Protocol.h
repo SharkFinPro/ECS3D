@@ -42,7 +42,7 @@ enum class MessageType : uint8_t {
                  // host's, so peers of differing endianness would not.
   editComponent, // editor -> server -> all: a single component value edit (replication::buildComponentEdit)
   sceneEdit,     // editor -> server: a structural edit (add/remove object/component); the server sends it back to
-                 // every view to replay (replication::replayableEdit), or re-snapshots
+                 // every view to replay, or what it created (replication::planSceneEdit), or re-snapshots
   sceneControl,  // editor -> server: scene lifecycle (SceneControlOp + optional scene uuid); server re-snapshots
   loadProject,   // editor -> server: replace the project with this packed blob, then optionally the project root
                  // (one string, see appendProjectScriptRoot) the server compiles scripts from; server re-snapshots

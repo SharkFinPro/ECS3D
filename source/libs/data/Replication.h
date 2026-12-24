@@ -85,7 +85,7 @@ ComponentEditResult applyComponentEdit(const ObjectManager& objectManager, const
 void logMissedComponentEdit(ComponentEditResult result, const net::Message& edit, LogCategory category);
 
 // Structural edits (add/remove object or component). The server applies one, then either broadcasts it for
-// views to replay or sends a full Snapshot (see EditBroadcast.h). Each is carried as { op, ... }.
+// views to replay, broadcasts its result, or sends a full Snapshot (EditBroadcast.h). Each is carried as { op, ... }.
 //
 // The three ops that create an object (addObject, duplicateObject, instantiatePrefab) take an optional
 // uuid for the object they create, carried as "uuid". Without it the authority picks one and the sender

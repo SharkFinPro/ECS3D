@@ -377,7 +377,7 @@ void ObjectGUIManager::displayGui(const ObjectManager* objectManager)
         const std::string uuidStr(static_cast<const char*>(payload->Data), payload->DataSize);
         if (const auto prefab = uuids::uuid::from_string(uuidStr); prefab.has_value() && m_sceneEditCallback)
         {
-          // The server resolves the prefab uuid to its body on disk, instantiates, and re-snapshots.
+          // The server resolves the prefab uuid to its body on disk, instantiates, and broadcasts the result.
           const auto instance = newUuid();
           m_sceneEditCallback(replication::buildInstantiatePrefab(prefab.value(), nullptr, &instance));
         }

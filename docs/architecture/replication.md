@@ -52,27 +52,33 @@ throws a `RefusedPayload` from `Component.h`. The edit then reports `malformedPa
 ## Replayed edits
 
 The server applies a `sceneEdit` first. When every op in it is one of `renameObject`, `addObject`, `removeObject`,
-`removeSubtree`, `reparentObject`, `reorderObject`, `addComponent`, `removeComponent`, or a `batch` of only these,
-it then broadcasts the edit to every connection, the sender included, instead of a snapshot
+`removeSubtree`, `restoreObject`, `reparentObject`, `reorderObject`, `addComponent`, `removeComponent`, or a `batch`
+of only these, it then broadcasts the edit to every connection, the sender included, instead of a snapshot
 (`data/EditBroadcast.{h,cpp}`). Each view applies it with the same `applySceneEdit`. The message sits in the same
 ordered stream as every other, so all views apply edits in the server's order and two editors converge.
 
-`replayableEdit` decides this before the edit is applied. It also gives an `addObject` that names no `"uuid"` one,
+`planSceneEdit` decides this before the edit is applied. It also gives an `addObject` that names no `"uuid"` one,
 so every view creates the object under the server's uuid. A replayable op must produce the same result on a view as
 on the server. Transforms rewritten while the scene runs are computed from a view's last `stateDelta`, and the next
 one corrects them.
 
 A script's field values come from the server's live instance, so the server follows the edit with one
-`editComponent` for each script the edit added. It attaches added scripts and stops removed ones itself, as a
-snapshot would. A view that cannot replay an edit logs an error: it has diverged, and the
-[drift check](#drift-checksums) repairs it.
+`editComponent` for each script the edit added, the whole of a restored subtree included. It attaches added scripts
+and stops removed ones itself, as a snapshot would. A view that cannot replay an edit logs an error: it has diverged,
+and the [drift check](#drift-checksums) repairs it.
+
+A view cannot replay `duplicateObject` or `instantiatePrefab`: a descendant's derived uuid that is already taken is
+replaced by a random one. The server broadcasts the result instead: a `restoreObject` of each new subtree at its
+parent and sibling index, the script field values already in the body. While the scene runs, an
+`objectComponentsChanged` follows for each, because a serialized body holds authored values and views show live ones.
+A batch of only these two ops goes out as one batch of restores.
 
 The four scene script ops are replayed too, applied to the view's scene. The server syncs its scripts first. An
 added script is followed by a `setSceneScriptFields` holding its instance's fields. An accepted
 `setSceneScriptFields` is sent back with the values the instance took, which may differ from the ones requested.
 
-Every other op (`duplicateObject`, `instantiatePrefab`, `restoreObject`, or a batch holding one) is answered with a
-snapshot.
+Every other object edit is answered with a snapshot: a batch that mixes creating ops with other ops, a created name
+that is not valid UTF-8, and created objects over 32 MiB as JSON. The editor sends no mixed batch.
 
 An accepted `addAsset`, `renameAsset` or `removeAsset` for any asset but a terrain goes back to every connection
 too (`data/AssetBroadcast.{h,cpp}`). An add carries the record the registry kept, which can have an older uuid than

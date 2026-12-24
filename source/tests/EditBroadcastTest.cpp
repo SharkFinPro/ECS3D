@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "EditBroadcast.h"
+#include "EditBroadcastFixtures.h"
 #include "Log.h"
 #include "RingBufferSink.h"
 #include "TestScene.h"
@@ -16,9 +17,9 @@
 #include <Protocol.h>
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <cstddef>
 #include <deque>
+#include <map>
 #include <memory>
 #include <nlohmann/json.hpp>
 #include <random>
@@ -27,166 +28,7 @@
 #include <vector>
 
 namespace {
-  using fixtures::transformOf;
-  using replication::SceneEditResult;
-
-  std::string componentKind(const nlohmann::json& component)
-  {
-    auto kind = component.at("type").dump();
-    if (component.contains("subType"))
-    {
-      kind += component.at("subType").dump();
-    }
-
-    return kind;
-  }
-
-  void sortComponents(nlohmann::json& object)
-  {
-    auto& components = object.at("components");
-    std::sort(components.begin(), components.end(), [](const nlohmann::json& a, const nlohmann::json& b) {
-      return componentKind(a) < componentKind(b);
-    });
-
-    for (auto& child : object.at("children"))
-    {
-      sortComponents(child);
-    }
-  }
-
-  nlohmann::json canonical(const ObjectManager& manager)
-  {
-    auto objects = manager.serialize().at("objects");
-    for (auto& object : objects)
-    {
-      sortComponents(object);
-    }
-
-    return objects;
-  }
-
-  // Equal in shape and order, with numbers compared to a tolerance: transforms go through matrix math.
-  bool sameScene(const nlohmann::json& a, const nlohmann::json& b)
-  {
-    if (a.is_number() && b.is_number())
-    {
-      return std::abs(a.get<double>() - b.get<double>()) <= 1e-4 * std::max(1.0, std::abs(a.get<double>()));
-    }
-
-    if (a.type() != b.type() || a.size() != b.size())
-    {
-      return false;
-    }
-
-    if (a.is_object())
-    {
-      const auto itemsA = a.items();
-      const auto itemsB = b.items();
-      return std::equal(itemsA.begin(), itemsA.end(), itemsB.begin(), [](const auto& x, const auto& y) {
-        return x.key() == y.key() && sameScene(x.value(), y.value());
-      });
-    }
-
-    if (a.is_array())
-    {
-      return std::equal(a.begin(), a.end(), b.begin(), sameScene);
-    }
-
-    return a == b;
-  }
-
-  std::unique_ptr<ObjectManager> joinView(const fixtures::Scene& server)
-  {
-    net::Message snapshot(net::MessageType::snapshot);
-    server.objectManager->pack(snapshot);
-
-    auto view = std::make_unique<ObjectManager>(server.componentRegistry);
-    net::MessageReader reader(snapshot);
-    view->unpack(reader);
-
-    return view;
-  }
-
-  // What ServerApp::handleSceneEdit puts on the wire for a replayable edit; empty when it was refused.
-  std::vector<net::Message> serverHandles(const fixtures::Scene& server, const nlohmann::json& edit)
-  {
-    const auto replay = replication::replayableEdit(edit);
-    if (!replay)
-    {
-      ADD_FAILURE() << "not replayable: " << edit.dump();
-      return {};
-    }
-
-    if (replication::applySceneEdit(*server.objectManager, *replay) != SceneEditResult::applied)
-    {
-      return {};
-    }
-
-    std::vector<net::Message> sent = { replication::buildSceneEditMessage(*replay) };
-    for (auto& message : replication::buildAddedScriptEdits(*server.objectManager, *replay))
-    {
-      sent.push_back(std::move(message));
-    }
-
-    return sent;
-  }
-
-  void receive(ObjectManager& view, const net::Message& message)
-  {
-    if (message.getType() == net::MessageType::sceneEdit)
-    {
-      EXPECT_EQ(replication::applyReplayedEdit(view, message, nullptr, LogCategory::client), SceneEditResult::applied);
-      return;
-    }
-
-    EXPECT_EQ(replication::applyComponentEdit(view, message), replication::ComponentEditResult::applied);
-  }
-
-  // A server holding a rotated, scaled parent with a child and grandchild, and two views that joined it.
-  struct Session {
-    fixtures::Scene server;
-    std::shared_ptr<Object> parent;
-    std::shared_ptr<Object> child;
-    std::shared_ptr<Object> grandchild;
-    std::shared_ptr<Object> other;
-    std::unique_ptr<ObjectManager> viewA;
-    std::unique_ptr<ObjectManager> viewB;
-
-    Session()
-    {
-      parent = addObject(server, "Parent", { 1.0f, 2.0f, 3.0f }, { 2.0f, 3.0f, 0.5f });
-      transformOf(parent)->setRotation({ 20.0f, 35.0f, 50.0f });
-      child = addChildObject(server, "Child", parent);
-      transformOf(child)->setPosition({ 4.0f, -1.0f, 2.0f });
-      transformOf(child)->setRotation({ 10.0f, 0.0f, 15.0f });
-      grandchild = addChildObject(server, "Grandchild", child);
-      transformOf(grandchild)->setPosition({ 0.5f, 0.5f, 0.5f });
-      other = addObject(server, "Other", { -3.0f, 0.0f, 1.0f });
-      viewA = joinView(server);
-      viewB = joinView(server);
-    }
-
-    // Sends one edit through the server to both views and checks all three agree.
-    void replayed(const nlohmann::json& edit) const
-    {
-      SCOPED_TRACE(edit.dump());
-      const auto before = canonical(*server.objectManager);
-      const auto sent = serverHandles(server, edit);
-      ASSERT_FALSE(sent.empty());
-      EXPECT_FALSE(sameScene(before, canonical(*server.objectManager))) << "the edit changed nothing";
-
-      for (const auto& view : { viewA.get(), viewB.get() })
-      {
-        for (const auto& message : sent)
-        {
-          receive(*view, message);
-        }
-
-        EXPECT_TRUE(sameScene(canonical(*server.objectManager), canonical(*view)))
-          << canonical(*server.objectManager).dump() << "\n" << canonical(*view).dump();
-      }
-    }
-  };
+  using namespace editBroadcastFixtures;
 
   uuids::uuid fixedUUID()
   {
@@ -274,7 +116,6 @@ TEST(EditBroadcastTest, OtherOpsAreNotReplayedAloneOrInABatch)
   const std::vector<nlohmann::json> outOfScope = {
     replication::buildDuplicateObject(object),
     replication::buildInstantiatePrefab(object),
-    replication::buildRestoreObject(nlohmann::json::object(), nullptr, 0),
     { { "op", "unknown" } },
     { { "op", 5 } },
     nlohmann::json::array()
@@ -398,8 +239,26 @@ namespace {
     }
   }
 
+  nlohmann::json randomCreatingEdit(const uuids::uuid& uuid, const uuids::uuid& prefab, const bool crowded,
+                                    const std::vector<nlohmann::json>& deleted, std::mt19937& rng)
+  {
+    const auto kind = rng() % 3;
+    if (kind == 0 && !deleted.empty())
+    {
+      return deleted[rng() % deleted.size()];
+    }
+
+    if (crowded)
+    {
+      return replication::buildRenameObject(uuid, "Crowded " + std::to_string(rng() % 100));
+    }
+
+    return kind == 1 ? replication::buildDuplicateObject(uuid) : replication::buildInstantiatePrefab(prefab);
+  }
+
   // An edit chosen from what this editor's view holds, which may be behind the server.
-  nlohmann::json randomEdit(const ObjectManager& view, std::mt19937& rng)
+  nlohmann::json randomEdit(const ObjectManager& view, std::mt19937& rng, const uuids::uuid& prefab,
+                            std::vector<nlohmann::json>& deleted)
   {
     const auto& objects = view.getAllObjects();
     if (objects.size() < 4)
@@ -407,21 +266,38 @@ namespace {
       return replication::buildAddObject("Seeded");
     }
 
-    const auto uuid = objects[rng() % objects.size()]->getUUID();
+    const auto target = objects[rng() % objects.size()];
+    const auto uuid = target->getUUID();
     const auto other = objects[rng() % objects.size()]->getUUID();
 
-    return rng() % 2 ? randomTreeEdit(uuid, other, rng) : randomObjectEdit(uuid, other, rng);
+    if (rng() % 4 == 0)
+    {
+      return randomCreatingEdit(uuid, prefab, objects.size() >= 30, deleted, rng);
+    }
+
+    const auto edit = rng() % 2 ? randomTreeEdit(uuid, other, rng) : randomObjectEdit(uuid, other, rng);
+    if (edit.at("op") == "removeSubtree" && !target->getParent())
+    {
+      deleted.push_back(replication::buildRestoreObject(target->serialize(), nullptr, rng() % 3));
+    }
+
+    return edit;
   }
 }
 
 TEST(EditBroadcastTest, TwoEditorsWithInterleavedEditsConverge)
 {
-  const Session session;
+  Session session;
+  const auto prefab = fixedUUID();
+  const nlohmann::json body = session.parent->serialize();
+  session.assets.registerAsset({ .uuid = prefab, .type = AssetType::Prefab, .path = "Crate", .body = body.dump() });
+  std::vector<nlohmann::json> deleted;
   const std::array views = { session.viewA.get(), session.viewB.get() };
   std::array<std::deque<net::Message>, 2> inboxes;
   std::mt19937 rng(1234);
   int applied = 0;
   int refused = 0;
+  std::map<std::string, int> appliedOps;
 
   const auto deliver = [&](const std::size_t index) {
     while (!inboxes[index].empty())
@@ -434,8 +310,13 @@ TEST(EditBroadcastTest, TwoEditorsWithInterleavedEditsConverge)
   for (int i = 0; i < 200; ++i)
   {
     const std::size_t editor = rng() % 2;
-    const auto sent = serverHandles(session.server, randomEdit(*views[editor], rng));
+    const auto edit = randomEdit(*views[editor], rng, prefab, deleted);
+    const auto sent = serverHandles(session.server, edit, &session.assets);
     ++(sent.empty() ? refused : applied);
+    if (!sent.empty())
+    {
+      ++appliedOps[edit.at("op").get<std::string>()];
+    }
 
     for (auto& inbox : inboxes)
     {
@@ -456,6 +337,11 @@ TEST(EditBroadcastTest, TwoEditorsWithInterleavedEditsConverge)
 
   EXPECT_GT(applied, 80);
   EXPECT_GT(refused, 0);
+  for (const auto* op : { "duplicateObject", "instantiatePrefab", "restoreObject" })
+  {
+    EXPECT_GT(appliedOps[op], 0) << op;
+  }
+
   const auto expected = canonical(*session.server.objectManager);
   EXPECT_TRUE(sameScene(expected, canonical(*session.viewA)));
   EXPECT_TRUE(sameScene(expected, canonical(*session.viewB)));

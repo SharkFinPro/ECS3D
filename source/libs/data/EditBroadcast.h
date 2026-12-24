@@ -3,6 +3,7 @@
 
 #include "Replication.h"
 #include <nlohmann/json.hpp>
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <uuid.h>
@@ -17,9 +18,32 @@ namespace net {
   class Message;
 }
 
-// Object, component and scene script edits the server accepts are broadcast back as sceneEdit messages, which every view
-// replays with applySceneEdit. A replayed op must leave a view holding what the server holds.
+// Object, component and scene script edits the server accepts are broadcast back as sceneEdit messages, which every
+// view replays with applySceneEdit. A replayed op must leave a view holding what the server holds. An edit that
+// creates whole subtrees is broadcast as its result instead: a restoreObject of what it made.
 namespace replication {
+
+enum class Broadcast {
+  snapshot,
+  replay,
+  createdObjects
+};
+
+struct PlannedEdit {
+  // What the server applies: the request, with any uuid it leaves to the server filled in.
+  nlohmann::json edit;
+  Broadcast broadcast = Broadcast::snapshot;
+};
+
+inline constexpr std::size_t maxCreatedObjectBytes = 32 * 1024 * 1024;
+
+[[nodiscard]] PlannedEdit planSceneEdit(const nlohmann::json& edit);
+
+// The messages for an applied createdObjects edit: the restoreObject of each new subtree, then, while the scene
+// runs, the live values serialize() leaves out. nullopt when the result cannot go out as JSON or is over maxBytes:
+// a snapshot packs the same objects much smaller, and the transport refuses a message over 64 MiB.
+[[nodiscard]] std::optional<std::vector<net::Message>> buildCreatedObjectMessages(
+  const ObjectManager& objectManager, const nlohmann::json& edit, std::size_t maxBytes = maxCreatedObjectBytes);
 
 // The edit the server applies and then broadcasts, or nullopt when any op in it needs a snapshot instead. An
 // addObject with no uuid is given one here, so every view creates the object under the server's uuid.
@@ -32,7 +56,7 @@ struct AddedScript {
   std::string className;
 };
 
-// The scripts an edit added, batched ops included.
+// The scripts an edit added, batched ops and restored subtrees included.
 [[nodiscard]] std::vector<AddedScript> addedScripts(const nlohmann::json& edit);
 
 // One editComponent per script the edit added that is still on its object. A script's field values come from

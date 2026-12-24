@@ -144,6 +144,7 @@ add_executable(${PROJECT_NAME}
   EditHistoryRefusalTest.cpp
   EditHistoryStructuralRefusalTest.cpp
   EditHistoryBatchTest.cpp
+  EditBroadcastCreatedTest.cpp
   EditHistoryComponentGroupTest.cpp
   EditBroadcastTest.cpp
   EditHistoryDependencyTest.cpp
@@ -484,6 +485,7 @@ add_executable(${PROJECT_NAME}
   EditHistoryFixtures.h
   ObjectManagerFixtures.h
   SceneEditFixtures.h
+  EditBroadcastFixtures.h
   RecordEditsFixtures.h
   GizmoFixtures.h
   PhysicsTestHelpers.h
