@@ -582,7 +582,7 @@ std::optional<HistoryRejection> EditHistory::reportRejected(const std::uint64_t 
   retoken(stack, index);
 
   auto& other = wasUndo ? m_undoStack : m_redoStack;
-  rejection.droppedDependents = dropDependents(other, std::move(seeds), std::nullopt);
+  rejection.droppedDependents = dropDependents(other, objectManager, std::move(seeds), std::nullopt);
   retoken(other);
 
   if (wasUndo)
