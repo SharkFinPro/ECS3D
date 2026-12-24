@@ -33,7 +33,7 @@ published. To publish it again, add it to `RELEASED_PLATFORMS` in `release.py`, 
 `smoke` checks dependencies before starting the server. On Linux it runs `ldd` on every ELF file and fails on any
 `not found` line except `libvulkan.so.1`. On macOS it runs `otool -L` on every Mach-O file and accepts only system
 libraries and `@rpath`, `@executable_path` or `@loader_path` entries that name a file in the package. CI renames the
-build directory before `smoke` on Linux and macOS so absolute build paths cannot hide a gap; it leaves the Windows
+build directory before `smoke` on Linux so absolute build paths cannot hide a gap; it leaves the Windows
 build directory alone, since Windows binaries carry no such paths.
 
 The launcher's updater consumes `manifest.json` and each package's `build.json`; both formats are a contract it

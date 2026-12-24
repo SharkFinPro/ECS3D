@@ -43,7 +43,7 @@ def is_windows(platform):
 
 
 def check_platform(platform):
-    """Rejects a platform id the release does not build."""
+    """Rejects a platform id the script cannot package."""
     if platform not in PLATFORMS:
         raise ReleaseError(f"unknown platform '{platform}', expected one of {', '.join(PLATFORMS)}")
 

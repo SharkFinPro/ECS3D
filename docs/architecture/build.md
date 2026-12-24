@@ -210,7 +210,7 @@ executables are found.
 - **Version:** the root `VERSION` plus `+nightly.<date>.<run>`. It is build metadata so that the launcher, which drops
   a `+` suffix, still sees the core version when it checks a template's `minEngineVersion`; a `-nightly`
   pre-release would sort below it. The tag is `nightly-<date>.<run>`, and asset names use the tag, never the `+`.
-- **Smoke test:** on Linux and macOS the build directory is renamed first, so the absolute build RPATHs and the vcpkg
+- **Smoke test:** on Linux the build directory is renamed first, so the absolute build RPATHs and the vcpkg
   tree are gone, as on a user's machine. The Windows directory is not renamed: it has no such RPATHs, and a lingering
   build process can hold it open. The extracted package is checked with `ldd` (Linux) or `otool -L` (macOS) for
   dependencies it does not carry, then must start `ECS3DServer` and have it report its port. The GUI apps are not
