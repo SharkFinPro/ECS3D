@@ -97,6 +97,9 @@ public:
 
   void onConnectFailed() { m_state = EditorConnectionState::notConnected; }
 
+  // Until onConnect() there is no connection, so nothing is editable.
+  void onConnecting() { m_state = EditorConnectionState::notConnected; }
+
   void onServerMessage() { m_receivedFromServer = true; }
 
   void onEditStatus(const bool serverEditable)

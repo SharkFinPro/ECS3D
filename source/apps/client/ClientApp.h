@@ -37,6 +37,7 @@ class SettingsStore;
 namespace net {
   class NetClient;
   class ServerProcess;
+  class ServerConnector;
   class Message;
 }
 
@@ -72,6 +73,12 @@ private:
   std::shared_ptr<ManagedHost> m_host;
   std::unique_ptr<net::ServerProcess> m_serverProcess;
   std::shared_ptr<net::NetClient> m_netClient;
+  // Declared after the process and client its thread reaches, so it is destroyed first.
+  std::unique_ptr<net::ServerConnector> m_connector;
+  // The file the spawned server writes its bound port to; empty when it listens on m_options.port.
+  std::filesystem::path m_portFile;
+  // Set once the server is connected and joined; nothing is received or sent for it before that.
+  bool m_joined = false;
 
   std::shared_ptr<ComponentRegistry> m_componentRegistry;
   std::shared_ptr<AssetRegistry> m_assetRegistry;
@@ -126,13 +133,16 @@ private:
 
   void toggleFullscreen();
 
+  // False when there is no server to connect to; m_connectionNotice says why.
+  [[nodiscard]] bool launchServer();
   void connectToServer();
-  // Reads the port the spawned server bound from its port file, and stops early if the server exits first.
-  // True when connecting should go on; false after reporting why it cannot.
-  [[nodiscard]] bool awaitSpawnedServerPort(const std::filesystem::path& portFile,
-                                            std::chrono::steady_clock::time_point deadline);
-  [[nodiscard]] bool spawnedServerExited() const;
-  void reportSpawnedServerExited();
+  // Joins once the connector has connected, or reports why it did not.
+  void pollConnector();
+  void joinServer();
+  // Stops the spawned server and removes its port file. The connector must be gone first.
+  void stopSpawnedServer();
+
+  void displayConnecting();
 
   void sendInput();
 

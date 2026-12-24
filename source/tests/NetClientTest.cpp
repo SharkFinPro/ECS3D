@@ -118,6 +118,35 @@ TEST_F(NetClientTest, SendForwardsOnlyOnceConnected)
   EXPECT_EQ(transport->sendCalls[0].payload, (std::vector<uint8_t>{8, 0, 200}));
 }
 
+TEST_F(NetClientTest, HeldSendsDropUntilReleasedWhileTheLinkStaysUp)
+{
+  client->holdSends();
+  client->connect("localhost", 1, net::Role::player, "");
+
+  client->send(messageWith(net::MessageType::join, {1}));
+
+  EXPECT_TRUE(client->isLinked());
+  EXPECT_FALSE(client->isConnected());
+  EXPECT_TRUE(transport->sendCalls.empty());
+
+  client->releaseSends();
+  client->send(messageWith(net::MessageType::join, {1}));
+
+  EXPECT_TRUE(client->isConnected());
+  EXPECT_EQ(transport->sendCalls.size(), 1u);
+}
+
+TEST_F(NetClientTest, DisconnectClosesALinkWhoseSendsAreHeld)
+{
+  client->holdSends();
+  client->connect("localhost", 1, net::Role::player, "");
+
+  client->disconnect();
+
+  EXPECT_EQ(transport->disconnectCalls, 1);
+  EXPECT_FALSE(client->isLinked());
+}
+
 TEST_F(NetClientTest, PollReturnsMessagesInArrivalOrder)
 {
   client->connect("localhost", 3000, net::Role::player, "");

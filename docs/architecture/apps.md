@@ -91,8 +91,15 @@ while playing) the same way it already undoes an edited Transform.
   `--port 0 --port-file <unique temp file>` (`net::serverPortFileArguments`), wait for the file within the 15 second
   connect deadline (`net::waitForPortFile`), delete it and connect to the port it names, so an app never connects to
   another instance's server that holds a fixed port. The wait and the connect retries stop at once when the child
-  has exited (`ServerProcess::hasExited`), and the app logs that the server exited before it started listening,
+  has exited (`ServerProcess::hasExited`), and the app reports that the server exited before it started listening,
   with the server's log path. An explicit `--port` is passed through as is.
+- **Connecting.** The editor and client connect on a `net::ServerConnector` thread, so the window draws and closes
+  meanwhile. It shows what it is waiting for, the elapsed seconds and Cancel; a failure replaces that with the reason
+  and Close. The app polls the connector each frame and joins on the main thread once it has connected. Until then it
+  holds the client's sends (`NetClient::holdSends`), reads no messages, and the editor is read-only and refuses to
+  save. Cancel, a failure or closing the window stops the spawned server and removes its port file, after the
+  connector's thread has ended (an attempt inside the transport is bounded by its connect timeout). Canceling leaves
+  the editor not connected; the client shows a notice.
 - Each app's `main` registers a `ConsoleSink` with `Log` before anything else runs, then a `FileSink`
   writing to `<user data dir>/logs/<app>.log` (`editor`, `client` or `server`); `--log-file <path>`
   writes elsewhere and `--no-log-file` registers none. An app writing its default log takes a log slot

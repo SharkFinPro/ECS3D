@@ -21,6 +21,7 @@
 #include <ManagedClientTransport.h>
 #include <ServerArguments.h>
 #include <PortFile.h>
+#include <ServerConnector.h>
 #include <ServerProcess.h>
 #include <UserDataDirectory.h>
 #include <ManagedHost.h>
@@ -43,7 +44,6 @@
 #include <chrono>
 #include <exception>
 #include <random>
-#include <thread>
 
 namespace
 {
@@ -91,23 +91,24 @@ ClientApp::ClientApp(ConnectOptions options)
 
   m_netClient = std::make_shared<net::NetClient>(std::make_shared<net::ManagedClientTransport>(m_host));
 
-  connectToServer();
-
-  // A random per-session tag so the server can echo back this client's player slot (see handlePlayerSlot).
-  std::random_device rd;
-  m_joinNonce = (static_cast<uint64_t>(rd()) << 32) ^ rd();
-
-  // Ask the server for the initial Snapshot, tagged with our nonce so the reply's slot is identifiable.
-  net::Message message(net::MessageType::join);
-  message.write(m_joinNonce);
-  m_netClient->send(message);
+  if (!m_options.launchLocalServer || launchServer())
+  {
+    connectToServer();
+  }
 }
 
 ClientApp::~ClientApp()
 {
+  m_connector.reset();
+
   if (m_netClient)
   {
     m_netClient->disconnect();
+  }
+
+  if (!m_joined)
+  {
+    stopSpawnedServer();
   }
 
   if (m_host)
@@ -142,8 +143,10 @@ void ClientApp::run()
     {
       ECS3D_PROFILE_SCOPE("Network in");
 
+      pollConnector();
+
       net::Message message;
-      while (m_netClient->poll(message))
+      while (m_joined && m_netClient->poll(message))
       {
         if (message.getType() == net::MessageType::stateDelta)
         {
@@ -168,7 +171,7 @@ void ClientApp::run()
         m_profileLane.addCounter(m_stateIntervalCounter, gap);
       }
 
-      if (m_netClient->takeConnectionLost())
+      if (m_joined && m_netClient->takeConnectionLost())
       {
         m_connectionNotice = "Connection to the server was lost.";
         Log::error(LogCategory::client, m_connectionNotice);
@@ -178,7 +181,10 @@ void ClientApp::run()
     {
       ECS3D_PROFILE_SCOPE("Input");
 
-      sendInput();
+      if (m_joined)
+      {
+        sendInput();
+      }
     }
 
     displayConnectionNotice();
@@ -254,8 +260,32 @@ void ClientApp::sendInput()
   m_netClient->send(message);
 }
 
+void ClientApp::displayConnecting()
+{
+  const auto viewport = ImGui::GetMainViewport();
+  ImGui::SetNextWindowPos(ImVec2(viewport->GetCenter().x, viewport->GetCenter().y), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+
+  constexpr auto flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove
+    | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings;
+
+  ImGui::Begin("Connecting", nullptr, flags);
+  ImGui::TextUnformatted(m_connector->progressText().c_str());
+  ImGui::Text("%d s", static_cast<int>(m_connector->elapsed().count()));
+  if (ImGui::Button("Cancel"))
+  {
+    m_connector->cancel();
+  }
+  ImGui::End();
+}
+
 void ClientApp::displayConnectionNotice()
 {
+  if (m_connector && net::isConnecting(m_connector->state()))
+  {
+    displayConnecting();
+    return;
+  }
+
   if (m_connectionNotice.empty())
   {
     return;
@@ -358,118 +388,121 @@ void ClientApp::displayDetailedStats()
   ImGui::Text("last snapshot  %.1f KB", static_cast<double>(m_lastSnapshotBytes) / 1024.0);
 }
 
-void ClientApp::connectToServer()
+bool ClientApp::launchServer()
 {
-  using namespace std::chrono_literals;
-
   // Singleplayer: spawn a local server (same netcode path as remote, just over loopback).
-  std::filesystem::path portFile;
-  if (m_options.launchLocalServer)
+  m_serverProcess = std::make_unique<net::ServerProcess>();
+  // --ephemeral: this spawned server should exit when its last connection drops, so it can't outlive
+  // the client if the RAII terminate is ever missed (e.g. an abnormal exit).
+  // Its own log file rather than the server's default: a client and an editor on one machine would
+  // otherwise truncate and interleave the same one. This app's --log-file/--no-log-file are not
+  // forwarded - the child's log is the child's.
+  std::string arguments = "--ephemeral " + spawnedServerLogFileArgument("client-server");
+  std::string portArguments;
+  if (!m_options.explicitPort)
   {
-    m_serverProcess = std::make_unique<net::ServerProcess>();
-    // --ephemeral: this spawned server should exit when its last connection drops, so it can't outlive
-    // the client if the RAII terminate is ever missed (e.g. an abnormal exit).
-    // Its own log file rather than the server's default: a client and an editor on one machine would
-    // otherwise truncate and interleave the same one. This app's --log-file/--no-log-file are not
-    // forwarded - the child's log is the child's.
-    std::string arguments = "--ephemeral " + spawnedServerLogFileArgument("client-server");
-    std::string portArguments;
-    if (!m_options.explicitPort)
+    m_portFile = net::uniquePortFilePath();
+    portArguments = net::serverPortFileArguments(m_portFile);
+  }
+  if (portArguments.empty())
+  {
+    m_portFile.clear();
+    portArguments = net::serverPortArgument(m_options.port);
+  }
+  arguments += portArguments;
+  if (!m_options.project.empty())
+  {
+    arguments += " --project " + quotedProjectArgument(m_options.project);
+  }
+  if (!m_serverProcess->launch("ECS3DServer", arguments, m_options.showServerConsole))
+  {
+    m_connectionNotice = "Failed to launch local server (ECS3DServer) next to this executable.";
+    Log::error(LogCategory::client, m_connectionNotice);
+    if (!m_portFile.empty())
     {
-      portFile = net::uniquePortFilePath();
-      portArguments = net::serverPortFileArguments(portFile);
-    }
-    if (portArguments.empty())
-    {
-      portFile.clear();
-      portArguments = net::serverPortArgument(m_options.port);
-    }
-    arguments += portArguments;
-    if (!m_options.project.empty())
-    {
-      arguments += " --project " + quotedProjectArgument(m_options.project);
-    }
-    if (!m_serverProcess->launch("ECS3DServer", arguments, m_options.showServerConsole))
-    {
-      m_connectionNotice = "Failed to launch local server (ECS3DServer) next to this executable.";
-      Log::error(LogCategory::client, m_connectionNotice);
-      if (!portFile.empty())
-      {
-        net::removePortFile(portFile);
-        return;
-      }
+      stopSpawnedServer();
+      return false;
     }
   }
 
-  // The server (especially a just-spawned one) needs a moment to boot the CLR and start listening, so
-  // retry the connection rather than failing on the first refused attempt.
-  const auto deadline = std::chrono::steady_clock::now() + 15s;
-  if (!portFile.empty() && !awaitSpawnedServerPort(portFile, deadline))
+  return true;
+}
+
+void ClientApp::connectToServer()
+{
+  net::ServerConnector::Hooks hooks;
+  hooks.attempt = [client = m_netClient, host = m_options.host](const int port) {
+    client->connect(host, port, net::Role::player, "");
+    return net::ConnectAttempt { .connected = client->isLinked() };
+  };
+  hooks.close = [client = m_netClient] { client->disconnect(); };
+  if (m_serverProcess)
+  {
+    hooks.childExited = [process = m_serverProcess.get()] { return process->hasExited(); };
+  }
+
+  m_netClient->holdSends();
+  m_connector = std::make_unique<net::ServerConnector>(
+    net::ServerConnector::Target { .host = m_options.host, .port = m_options.port, .portFile = m_portFile },
+    std::move(hooks));
+}
+
+void ClientApp::pollConnector()
+{
+  if (!m_connector || !m_connector->finished())
   {
     return;
   }
 
-  do
+  switch (m_connector->state())
   {
-    if (spawnedServerExited())
-    {
-      reportSpawnedServerExited();
-      return;
-    }
-
-    m_netClient->connect(m_options.host, m_options.port, net::Role::player, "");
-
-    if (m_netClient->isConnected())
-    {
-      return;
-    }
-
-    std::this_thread::sleep_for(250ms);
-  }
-  while (std::chrono::steady_clock::now() < deadline);
-
-  m_connectionNotice = "Could not connect to " + m_options.host + ":" + std::to_string(m_options.port) + ".";
-  Log::error(LogCategory::client, m_connectionNotice);
-}
-
-bool ClientApp::spawnedServerExited() const
-{
-  return m_serverProcess && m_serverProcess->hasExited();
-}
-
-void ClientApp::reportSpawnedServerExited()
-{
-  m_connectionNotice = "The local server exited before it started listening. See " +
-                       spawnedServerLogFile("client-server").string() + ".";
-  Log::error(LogCategory::client, m_connectionNotice);
-}
-
-bool ClientApp::awaitSpawnedServerPort(const std::filesystem::path& portFile,
-                                       const std::chrono::steady_clock::time_point deadline)
-{
-  const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
-    deadline - std::chrono::steady_clock::now());
-  const auto result = net::waitForPortFile(portFile, std::max(remaining, std::chrono::milliseconds(0)),
-                                           [this] { return spawnedServerExited(); });
-
-  net::removePortFile(portFile);
-
-  switch (result.status)
-  {
-    case net::PortFileWait::found:
-      m_options.port = result.port;
-      return true;
-    case net::PortFileWait::childExited:
-      reportSpawnedServerExited();
-      return false;
-    case net::PortFileWait::timedOut:
-      m_connectionNotice = "The local server did not report a listening port in time. See " +
-                           spawnedServerLogFile("client-server").string() + ".";
+    case net::ServerConnector::State::connected:
+      joinServer();
+      break;
+    case net::ServerConnector::State::failed:
+      m_connectionNotice = m_connector->failureText(spawnedServerLogFile("client-server"));
       Log::error(LogCategory::client, m_connectionNotice);
-      return false;
+      break;
+    default:
+      m_connectionNotice = "Connecting was canceled.";
+      Log::info(LogCategory::client, m_connectionNotice);
+      break;
   }
 
-  return false;
+  m_connector.reset();
+
+  if (!m_joined)
+  {
+    stopSpawnedServer();
+  }
+}
+
+void ClientApp::joinServer()
+{
+  m_options.port = m_connector->port();
+  m_portFile.clear();
+  m_netClient->releaseSends();
+  m_joined = true;
+
+  // A random per-session tag so the server can echo back this client's player slot (see handlePlayerSlot).
+  std::random_device rd;
+  m_joinNonce = (static_cast<uint64_t>(rd()) << 32) ^ rd();
+
+  // Ask the server for the initial Snapshot, tagged with our nonce so the reply's slot is identifiable.
+  net::Message message(net::MessageType::join);
+  message.write(m_joinNonce);
+  m_netClient->send(message);
+}
+
+void ClientApp::stopSpawnedServer()
+{
+  m_serverProcess.reset();
+
+  if (!m_portFile.empty())
+  {
+    net::removePortFile(m_portFile);
+    m_portFile.clear();
+  }
 }
 
 void ClientApp::createRenderer()

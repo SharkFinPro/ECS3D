@@ -418,6 +418,7 @@ add_executable(${PROJECT_NAME}
   EditorConnectionsTest.cpp
   CommandLineSplitTest.cpp
   ServerArgumentsTest.cpp
+  ServerConnectorTest.cpp
   PortFileTest.cpp
   ServerProcessTest.cpp
   ClientConnectionStateTest.cpp
@@ -477,6 +478,7 @@ add_executable(${PROJECT_NAME}
   ../libs/net/NetServer.cpp
   ../libs/net/NetClient.cpp
   ../libs/net/PortFile.cpp
+  ../libs/net/ServerConnector.cpp
   ../libs/net/ServerProcess.cpp
   ../libs/net/TrafficCounters.cpp
   ../libs/net/RemoteStats.cpp

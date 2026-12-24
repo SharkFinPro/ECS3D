@@ -102,6 +102,7 @@ namespace gizmo {
 namespace net {
   class NetClient;
   class ServerProcess;
+  class ServerConnector;
   class Message;
 }
 
@@ -161,6 +162,12 @@ private:
   std::shared_ptr<ManagedHost> m_host;
   std::unique_ptr<net::ServerProcess> m_serverProcess;
   std::shared_ptr<net::NetClient> m_netClient;
+  // Declared after the process and client its thread reaches, so it is destroyed first.
+  std::unique_ptr<net::ServerConnector> m_connector;
+  // Set once the server is connected and joined; nothing is received or sent for it before that.
+  bool m_joined = false;
+  // Why connecting failed, shown until the user closes it.
+  std::string m_connectFailure;
 
   // The token presented at the handshake to be authorized as Role::editor: generated per launch for a
   // spawned local server (and passed to it via --token), or taken from the launch options for --host.
@@ -368,11 +375,15 @@ private:
 
   void launchServer();
   void connectToServer();
-  // Reads the port the spawned server bound from its port file, and stops early if the server exits first.
-  // True when connecting should go on; false after logging why it cannot.
-  [[nodiscard]] bool awaitSpawnedServerPort(std::chrono::steady_clock::time_point deadline);
-  [[nodiscard]] bool spawnedServerExited() const;
-  void logSpawnedServerExited() const;
+  // Joins once the connector has connected, or reports why it did not.
+  void pollConnector();
+  void joinServer();
+  // Stops the spawned server and removes its port file. The connector must be gone first.
+  void stopSpawnedServer();
+  // The modal shown while connecting and after a failure.
+  void displayConnectDialog();
+  void displayConnectProgress() const;
+  void displayConnectFailure();
 
   void registerEditors();
 
