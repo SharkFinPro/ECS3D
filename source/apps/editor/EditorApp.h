@@ -25,6 +25,7 @@
 #include <DockLayoutFit.h>
 #include <EditorTitleBarLayout.h>
 #include <EditorConnectionState.h>
+#include <ConnectResult.h>
 #include <TerrainBrushSession.h>
 #include <TerrainMaterialPrompts.h>
 #include <TerrainPaletteEditor.h>
@@ -166,7 +167,7 @@ private:
   std::shared_ptr<net::NetClient> m_netClient;
 
   // The token presented at the handshake to be authorized as Role::editor: generated per launch for a
-  // spawned local server (and passed to it via --token), or taken from the launch options for --host.
+  // spawned local server (and passed to it on its stdin), or taken from the launch options for --host.
   std::string m_authToken;
   // The file the spawned server writes its bound port to; empty when it listens on m_options.port.
   std::filesystem::path m_portFile;
@@ -377,6 +378,8 @@ private:
   [[nodiscard]] bool awaitSpawnedServerPort(std::chrono::steady_clock::time_point deadline);
   [[nodiscard]] bool spawnedServerExited() const;
   void logSpawnedServerExited() const;
+  // The server refused the editor for good; shows and logs why.
+  void reportConnectRefused(net::ConnectResult result);
 
   void registerEditors();
 
@@ -796,7 +799,7 @@ private:
   void applyViewCamera(const ObjectManager* objectManager);
 
   // The editor spawns a child ECS3DServer (ServerProcess) in edit mode and connects over localhost as
-  // Role::editor, authorized by the --token it shares with that server at the handshake; edits then
+  // Role::editor, authorized by the token it shares with that server at the handshake; edits then
   // become commands the server applies.
 
   static void setupImGuiStyle();

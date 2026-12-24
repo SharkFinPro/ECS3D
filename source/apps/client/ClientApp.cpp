@@ -368,7 +368,7 @@ void ClientApp::connectToServer()
   {
     m_serverProcess = std::make_unique<net::ServerProcess>();
     // --ephemeral: this spawned server should exit when its last connection drops, so it can't outlive
-    // the client if the RAII terminate is ever missed (e.g. an abnormal exit).
+    // the client if it connected; one the client never reached ends when its stdin pipe closes.
     // Its own log file rather than the server's default: a client and an editor on one machine would
     // otherwise truncate and interleave the same one. This app's --log-file/--no-log-file are not
     // forwarded - the child's log is the child's.
@@ -390,7 +390,8 @@ void ClientApp::connectToServer()
     {
       arguments += " --project " + quotedProjectArgument(m_options.project);
     }
-    if (!m_serverProcess->launch("ECS3DServer", arguments, m_options.showServerConsole))
+    if (!m_serverProcess->launch("ECS3DServer", { .arguments = arguments,
+                                                  .showConsole = m_options.showServerConsole }))
     {
       m_connectionNotice = "Failed to launch local server (ECS3DServer) next to this executable.";
       Log::error(LogCategory::client, m_connectionNotice);
@@ -410,6 +411,8 @@ void ClientApp::connectToServer()
     return;
   }
 
+  auto result = net::ConnectResult::failed;
+
   do
   {
     if (spawnedServerExited())
@@ -418,10 +421,18 @@ void ClientApp::connectToServer()
       return;
     }
 
-    m_netClient->connect(m_options.host, m_options.port, net::Role::player, "");
+    result = m_netClient->connect(m_options.host, m_options.port, net::Role::player, "");
 
     if (m_netClient->isConnected())
     {
+      return;
+    }
+
+    if (net::endsConnectRetries(result))
+    {
+      m_connectionNotice = "Could not connect to " + m_options.host + ":" + std::to_string(m_options.port) + ": "
+                           + net::describe(result) + ".";
+      Log::error(LogCategory::client, m_connectionNotice);
       return;
     }
 
@@ -429,7 +440,8 @@ void ClientApp::connectToServer()
   }
   while (std::chrono::steady_clock::now() < deadline);
 
-  m_connectionNotice = "Could not connect to " + m_options.host + ":" + std::to_string(m_options.port) + ".";
+  m_connectionNotice = "Could not connect to " + m_options.host + ":" + std::to_string(m_options.port) + ": "
+                       + net::describe(result) + "." + net::versionHint(result);
   Log::error(LogCategory::client, m_connectionNotice);
 }
 
