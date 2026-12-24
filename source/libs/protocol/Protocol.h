@@ -23,9 +23,9 @@ inline constexpr int defaultPort = 3000;
 
 // Ahead of any MessageType, a connection opens with a handshake the C# transport owns: type byte 0xFF carrying
 // [protocol version, uint16 big-endian][role byte][token UTF-8] (TransportBackend.ProtocolVersion; raise it with
-// any incompatible wire change). The server answers with 0xFE [net::ConnectResult byte]. The type bytes from 0xFE
-// up are reserved for the transport.
-inline constexpr uint8_t firstReservedTypeByte = 0xFE;
+// any incompatible wire change). The server answers with 0xFE [net::ConnectResult byte]. A connected
+// client sends an empty 0xFD heartbeat by itself. The type bytes from 0xFC up are reserved for the transport.
+inline constexpr uint8_t firstReservedTypeByte = 0xFC;
 
 enum class MessageType : uint8_t {
   undefined,

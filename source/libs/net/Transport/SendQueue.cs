@@ -82,6 +82,19 @@ internal sealed class SendQueue(long maxQueuedBytes)
     }
   }
 
+  // Queues a message that only matters while nothing else is waiting, as anything already queued serves its
+  // purpose. It counts as droppable.
+  public void EnqueueIfIdle(byte[] message)
+  {
+    lock (_lock)
+    {
+      if (_messages.Count == 0)
+      {
+        TryEnqueue(message, droppable: true);
+      }
+    }
+  }
+
   // Blocks until a message is available. Null once the queue is closed, even with messages left, or once a
   // completed queue has been emptied.
   public byte[]? Take()

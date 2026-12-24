@@ -55,6 +55,18 @@ TEST(ServerArguments, ParsePortArgumentRejectsEverythingElse)
   }
 }
 
+TEST(ServerArguments, ParseClientTimeoutArgumentAcceptsOffOrTenSecondsToAnHour)
+{
+  EXPECT_EQ(net::parseClientTimeoutArgument("0"), 0);
+  EXPECT_EQ(net::parseClientTimeoutArgument("10"), 10);
+  EXPECT_EQ(net::parseClientTimeoutArgument("3600"), 3600);
+
+  for (const char* text : { "", "1", "9", "3601", "-10", "10s", " 10" })
+  {
+    EXPECT_FALSE(net::parseClientTimeoutArgument(text).has_value()) << "'" << text << "'";
+  }
+}
+
 TEST(ServerArguments, ParseStatsIntervalArgumentAcceptsWholeSecondsInRange)
 {
   EXPECT_EQ(net::parseStatsIntervalArgument("0"), 0);
