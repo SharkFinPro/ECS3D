@@ -76,6 +76,9 @@ internal sealed class TcpBackend : TransportBackend
   private sealed class ClientLink(TcpClient client, SendQueue outbox)
   {
     public readonly TcpClient Client = client;
+    // Taken before either thread starts: GetStream throws once the send side is shut down, which would end a
+    // receive thread that had yet to read and skip the wait for the server to close.
+    public readonly NetworkStream Stream = client.GetStream();
     public readonly SendQueue Outbox = outbox;
     // Set once, before the link is published.
     public Thread? Sender;
@@ -702,7 +705,7 @@ internal sealed class TcpBackend : TransportBackend
     {
       try
       {
-        link.Client.GetStream().Write(frame, 0, frame.Length);
+        link.Stream.Write(frame, 0, frame.Length);
       }
       catch
       {
@@ -731,14 +734,14 @@ internal sealed class TcpBackend : TransportBackend
 
   private void ClientReceiveLoop(ClientLink link)
   {
+    ClientReceiveStarting?.Invoke();
     var heartbeat = StartClientHeartbeat(link.Outbox, HeartbeatFrame);
 
     try
     {
-      var stream = link.Client.GetStream();
       while (_clientRunning)
       {
-        if (!ReadFrame(stream, out var type, out var payload, bodyReadTimeoutMs: BodyReadTimeoutMs))
+        if (!ReadFrame(link.Stream, out var type, out var payload, bodyReadTimeoutMs: BodyReadTimeoutMs))
         {
           break;
         }

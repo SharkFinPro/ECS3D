@@ -59,6 +59,9 @@ internal abstract class TransportBackend
   // The current client connection's heartbeat thread, for ECS3DManagedTests to watch it end.
   internal volatile Thread? ClientHeartbeatThread;
 
+  // Lets a test hold a client's receive thread before its first read.
+  internal Action? ClientReceiveStarting;
+
   private PeriodicThread? _silenceCheck;
 
   // clientTimeoutSeconds of 0 never drops a silent peer.

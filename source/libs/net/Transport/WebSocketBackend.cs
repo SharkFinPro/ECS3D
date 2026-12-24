@@ -819,6 +819,7 @@ internal sealed class WebSocketBackend : TransportBackend
 
   private void ClientReceiveLoop(ClientConnection connection)
   {
+    ClientReceiveStarting?.Invoke();
     var heartbeat = StartClientHeartbeat(connection.Outbox, HeartbeatMessage);
 
     try
