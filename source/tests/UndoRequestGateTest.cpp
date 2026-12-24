@@ -66,6 +66,34 @@ TEST_F(UndoRequestGateTest, ClearUnblocksImmediately)
   EXPECT_FALSE(m_gate.blocked());
 }
 
+TEST_F(UndoRequestGateTest, AwaitsOneRebroadcastPerMessageSent)
+{
+  m_gate.begin(3);
+
+  EXPECT_FALSE(m_gate.noteReply());
+  EXPECT_FALSE(m_gate.noteReply());
+  EXPECT_TRUE(m_gate.noteReply());
+}
+
+TEST_F(UndoRequestGateTest, ASingleMessageIsAnsweredByTheFirstRebroadcast)
+{
+  m_gate.begin();
+
+  EXPECT_TRUE(m_gate.noteReply());
+}
+
+TEST_F(UndoRequestGateTest, ClearAndTimeoutForgetTheAwaitedRebroadcasts)
+{
+  m_gate.begin(3);
+  m_gate.clear();
+  EXPECT_TRUE(m_gate.noteReply());
+
+  m_gate.begin(3);
+  advance(timeout);
+  ASSERT_FALSE(m_gate.blocked());
+  EXPECT_TRUE(m_gate.noteReply());
+}
+
 TEST_F(UndoRequestGateTest, ABeginRestartsTheTimeoutWindow)
 {
   m_gate.begin();

@@ -11,9 +11,6 @@ public:
   [[nodiscard]] bool getShouldRender() const;
   void setShouldRender(bool shouldRender);
 
-  [[nodiscard]] bool getUseStandardPipeline() const;
-  void setUseStandardPipeline(bool useStandardPipeline);
-
   [[nodiscard]] float getReflectivity() const;
   void setReflectivity(float reflectivity);
 
@@ -38,7 +35,6 @@ public:
 
 private:
   bool m_shouldRender = false;
-  bool m_useStandardPipeline = true;
 
   float m_reflectivity = 0.0f;
 

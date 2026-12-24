@@ -70,6 +70,15 @@ public class LauncherHostSessionTests
 
   private static Rig NewRig() => new(TimeSpan.FromSeconds(10));
 
+  // The argument after --log-file is the full form of the path the session reports.
+  private static string LogPassedTo(ProcessLaunch server)
+  {
+    Assert.Equal("--log-file", server.Arguments[^2]);
+    var expected = Path.Combine("cfg", "ECS3D", "logs", "server-coin-rush-3001.log");
+    Assert.Equal(Path.GetFullPath(expected), server.Arguments[^1]);
+    return expected;
+  }
+
   [Fact]
   public async Task ServerAndClientGetTheirArgumentListsAndTheClientWaitsForTheProbe()
   {
@@ -131,7 +140,7 @@ public class LauncherHostSessionTests
 
     var result = await rig.StartAsync();
 
-    var log = rig.UserData.LogFile(EngineExecutable.Server);
+    var log = LogPassedTo(rig.Runner.Launches[0]);
     Assert.Equal(HostStartKind.ServerExited, result.Kind);
     Assert.Contains("code 7", result.Message);
     Assert.Contains(log, result.Message);
@@ -149,6 +158,8 @@ public class LauncherHostSessionTests
 
     Assert.Equal(HostStartKind.TimedOut, result.Kind);
     Assert.Contains("within 1 second.", result.Message);
+    Assert.Equal(LogPassedTo(rig.Runner.Launches[0]), result.LogPath);
+    Assert.Contains(result.LogPath!, result.Message);
     Assert.True(rig.Runner.Processes[0].Killed);
     Assert.Single(rig.Runner.Launches);
     Assert.False(rig.Session.IsRunning);
@@ -296,7 +307,7 @@ public class LauncherHostSessionTests
 
     var end = await ended.Task.WaitAsync(TimeSpan.FromSeconds(5));
     Assert.Equal(3, end.ExitCode);
-    Assert.Equal(rig.UserData.LogFile(EngineExecutable.Server), end.LogPath);
+    Assert.Equal(LogPassedTo(rig.Runner.Launches[0]), end.LogPath);
     Assert.False(rig.Session.IsRunning);
   }
 
