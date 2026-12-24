@@ -36,8 +36,12 @@ TEST(EditorConnectionStateTest, ExternalServerDropBeforeAnyMessageReadsAsRejecte
   const auto state = editorConnectionAfterLoss(false, true);
 
   EXPECT_EQ(state, EditorConnectionState::editTokenRejected);
-  EXPECT_NE(std::strstr(editorConnectionBadge(state), "Edit token rejected"), nullptr);
-  EXPECT_NE(std::strstr(editorConnectionPanelNotice(state), "edit token rejected"), nullptr);
+  for (const char* message : { editorConnectionBadge(state), editorConnectionPanelNotice(state),
+                               editorConnectionLogMessage(state) })
+  {
+    EXPECT_NE(std::strstr(message, "--token"), nullptr) << message;
+    EXPECT_NE(std::strstr(message, "full"), nullptr) << message;
+  }
   EXPECT_EQ(std::strstr(editorConnectionBadge(state), "not in edit mode"), nullptr);
 }
 
