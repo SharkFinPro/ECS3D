@@ -25,17 +25,20 @@ public enum TransportProtocol
 // handshake/authorization policy, which lives here.
 internal abstract class TransportBackend
 {
-  // Type bytes from ConnectAnswerType up are reserved: outside the C++ MessageType enum, consumed here and never
+  // Type bytes from FirstReservedType up are reserved: outside the C++ MessageType enum, consumed here and never
   // delivered to C++. The connection handshake is the first message on every connection, carrying [protocol
   // version, uint16 big-endian][role byte][token UTF-8]. The server answers each with ConnectAnswerType
-  // [ConnectResult byte].
+  // [ConnectResult byte]. A connected client then sends an empty heartbeat by itself, which is how the server
+  // tells an idle client from a dead one.
   protected const byte HandshakeType = 0xFF;
   protected const byte ConnectAnswerType = 0xFE;
+  protected const byte HeartbeatType = 0xFD;
+  protected const byte FirstReservedType = 0xFC;
   protected const byte RolePlayer = 0;
   protected const byte RoleEditor = 1;
 
   // Raise whenever an incompatible wire change ships; a server refuses any other version.
-  internal const ushort ProtocolVersion = 1;
+  internal const ushort ProtocolVersion = 3;
 
   // The version this backend's client sends, internal so ECS3DManagedTests can send another.
   internal ushort AnnouncedVersion = ProtocolVersion;
@@ -48,6 +51,56 @@ internal abstract class TransportBackend
   // host that routes but never answers runs to the OS connect timeout (~21 s on Windows) and outlives the whole
   // budget on its own.
   internal int ConnectTimeoutMs = 3000;
+
+  // The liveness timings, internal so ECS3DManagedTests can shrink them.
+  internal int HeartbeatIntervalMs = 5000;
+  internal int SilenceTimeoutMs = 20000;
+
+  // The current client connection's heartbeat thread, for ECS3DManagedTests to watch it end.
+  internal volatile Thread? ClientHeartbeatThread;
+
+  // Lets a test hold a client's receive thread before its first read.
+  internal Action? ClientReceiveStarting;
+
+  private PeriodicThread? _silenceCheck;
+
+  // clientTimeoutSeconds of 0 never drops a silent peer.
+  public void SetClientTimeout(int clientTimeoutSeconds)
+  {
+    SilenceTimeoutMs = clientTimeoutSeconds * 1000;
+  }
+
+  protected void StartSilenceCheck()
+  {
+    if (SilenceTimeoutMs <= 0)
+    {
+      return;
+    }
+
+    // About once a second, so a drop comes within a second of the timeout.
+    var interval = Math.Clamp(SilenceTimeoutMs / 5, 10, 1000);
+    var clock = new SilenceClock(interval, Environment.TickCount64);
+    _silenceCheck = new PeriodicThread(interval, "ecs3d-net-silence",
+      () => CheckSilence(clock.Stalled(Environment.TickCount64)));
+  }
+
+  protected void StopSilenceCheck()
+  {
+    Interlocked.Exchange(ref _silenceCheck, null)?.Stop();
+  }
+
+  // Drops the silent connections, or after a stall gives every connection a fresh start instead.
+  protected abstract void CheckSilence(bool stalled);
+
+  // Started by a client's receive thread, which stops it when the connection ends.
+  private protected PeriodicThread StartClientHeartbeat(SendQueue outbox, byte[] beat)
+  {
+    var heartbeat = new PeriodicThread(HeartbeatIntervalMs, "ecs3d-net-heartbeat",
+      () => outbox.EnqueueIfIdle(beat));
+    ClientHeartbeatThread = heartbeat.Thread;
+
+    return heartbeat;
+  }
 
   // The connection caps, internal so ECS3DManagedTests can shrink them. A connection counts
   // against the caps from accept, so one still in its handshake counts too.
@@ -338,7 +391,7 @@ internal abstract class TransportBackend
   // instead of waiting past it. A no-op for null, an already-finished thread, or the calling thread
   // itself - joining the current thread would deadlock, and ServerStop/DisconnectClient could in
   // principle be reached from a callback running on one of these threads.
-  protected static void JoinThread(Thread? thread, string label)
+  internal static void JoinThread(Thread? thread, string label)
   {
     if (thread == null || thread == Thread.CurrentThread || !thread.IsAlive)
     {

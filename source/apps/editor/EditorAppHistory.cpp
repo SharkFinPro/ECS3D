@@ -1,6 +1,7 @@
 #include "EditorApp.h"
 #include <scenes/SceneManager.h>
 #include <scenes/SceneAsset.h>
+#include <objects/Object.h>
 #include <objects/ObjectManager.h>
 #include <objects/components/Component.h>
 #include <edits/EditHistory.h>
@@ -26,32 +27,62 @@
 #include <vector>
 
 namespace {
-  // What to call the conflicting uuid a targetMissing/targetChanged refusal names, when undo()/redo()
-  // report one.
-  std::string conflictLabel(const std::optional<uuids::uuid>& conflict)
+  // What to call the conflicting uuid a targetMissing/targetChanged refusal names: the object's live name
+  // when it has one.
+  std::string conflictLabel(const std::optional<uuids::uuid>& conflict, const ObjectManager* objects)
   {
-    return conflict ? uuids::to_string(*conflict) : std::string("the target");
+    if (!conflict)
+    {
+      return "the target";
+    }
+
+    const auto object = objects ? objects->getObjectByUUID(*conflict) : nullptr;
+    return object && !object->getName().empty() ? object->getName() : uuids::to_string(*conflict);
   }
 
-  // Why an undo or redo sent nothing, for the log.
-  std::string historyRefusalText(const edits::HistoryOutcome& outcome, const std::string& action)
+  std::string refusalReason(const edits::HistoryOutcome& outcome, const ObjectManager* objects)
   {
     switch (outcome.result)
     {
+      case edits::HistoryResult::notUndoable:
+        return "that command has no reverse yet.";
+      case edits::HistoryResult::targetMissing:
+        return conflictLabel(outcome.conflict, objects) + " no longer exists.";
+      case edits::HistoryResult::targetChanged:
+        return conflictLabel(outcome.conflict, objects) + " has changed since that edit.";
+      case edits::HistoryResult::targetActive:
+        return "that scene is active; load another scene first.";
       case edits::HistoryResult::applied:
       case edits::HistoryResult::historyEmpty:
         break;
-      case edits::HistoryResult::notUndoable:
-        return "Can't " + action + ": that command has no reverse yet.";
-      case edits::HistoryResult::targetMissing:
-        return "Can't " + action + ": " + conflictLabel(outcome.conflict) + " no longer exists.";
-      case edits::HistoryResult::targetChanged:
-        return "Can't " + action + ": " + conflictLabel(outcome.conflict) + " has changed since that edit.";
-      case edits::HistoryResult::targetActive:
-        return "Can't " + action + ": that scene is active; load another scene first.";
     }
 
-    return "Nothing to " + action + ".";
+    return {};
+  }
+
+  std::string dependentsText(const std::size_t count)
+  {
+    if (count == 0)
+    {
+      return {};
+    }
+
+    return count == 1 ? " 1 step that depends on it was dropped too."
+                      : " " + std::to_string(count) + " steps that depend on it were dropped too.";
+  }
+
+  // Why an undo or redo sent nothing, for the log.
+  std::string historyRefusalText(const edits::HistoryOutcome& outcome, const std::string& action,
+                                 const ObjectManager* objects)
+  {
+    const auto reason = refusalReason(outcome, objects);
+    if (reason.empty())
+    {
+      return "Nothing to " + action + ".";
+    }
+
+    return "Skipped " + action + " of \"" + outcome.refusedLabel + "\": " + reason
+      + dependentsText(outcome.droppedDependents);
   }
 
   // The server's copy of a terrain whose restore failed after the addAsset went out.
@@ -128,7 +159,7 @@ void EditorApp::undo()
 
   // A non-reversible command (see AGENTS.md's Editor Undo/Redo section) stays on top of the stack,
   // refused, rather than being handed to EditHistory::undo(), which would treat "a kind with no reverse"
-  // as a validation conflict and drop it along with everything older beneath it.
+  // as a validation conflict and drop it and its dependents.
   if (!m_playHistory.current().canUndo())
   {
     logMessage("Info", "Nothing to undo.");
@@ -221,7 +252,8 @@ void EditorApp::reportHistoryOutcome(const edits::HistoryOutcome& outcome, const
 
   if (!outcome.ok())
   {
-    logMessage("Info", historyRefusalText(outcome, action));
+    const auto scene = m_sceneManager->getCurrentScene();
+    logMessage("Info", historyRefusalText(outcome, action, scene ? scene->getObjectManager().get() : nullptr));
     return;
   }
 

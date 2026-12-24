@@ -24,8 +24,8 @@ and `InputState` is keyed by that slot. A script reads *its own* player through 
 `InputUtils` stays a player-agnostic aggregate. `PlayerController` is an ordinary replicated data
 component (slot is editable + serialized), so possession is visible to the editor and to clients — the
 hook the camera uses to pick "whose view" (see [camera-and-input.md](camera-and-input.md)). Mouse delta and scroll
-accumulate between fixed ticks and are reset by `InputState::clearMouseDeltas()`. Key presses and
-releases (`wasPressedThisTick`) are counted as messages arrive, so a tap between two ticks reads
+accumulate between fixed ticks and are reset by `InputState::clearMouseDeltas()`. Key and mouse button presses and
+releases (`wasPressedThisTick`, `mouseButtonPressed`) are counted as messages arrive, so a tap between two ticks reads
 as pressed and released on that tick. `commitInputEdges()` consumes one of each per tick, and further ones wait for
 later ticks. A tick that runs no scripts discards them (`discardInputEdges()`). Forces
 requested from a script are buffered on the `RigidBody` data (pending-force queue) and drained by
@@ -88,8 +88,9 @@ every other type, and the Inspector draws a string field as a text box.
 
 ## Script asset records
 
-The server derives Script asset records for compiled classes, and `serialize` skips them. Before each snapshot,
-`ServerApp::broadcastSnapshot` syncs the records with `ScriptRuntime::scriptClassNames` (`syncScriptClassAssets`).
+The server derives Script asset records for compiled classes, and `serialize` skips them. Before each snapshot and
+after each non-terrain asset edit, `ServerApp::syncScriptAssets` syncs the records with
+`ScriptRuntime::scriptClassNames` (`syncScriptClassAssets`).
 Every record of a compiled class takes its `scriptKind`, "scene" or "object", so each picker skips the other's
 classes; a class with no record gets a pathless one, with a uuid derived from the name. Once a compile has
 succeeded, a pathless record of a class that stopped compiling is removed. A record whose class compiles cannot be
@@ -177,7 +178,7 @@ only started scene scripts. `start(scene)` delivers loaded, and `stop(scene)` de
 they happen. A scene script started mid-run misses `onSceneLoaded` and the start-time joins. A failed project load
 that restarts the scene delivers unloading then loaded again. Handler spawns stay pending until `ServerApp` flushes
 them right after each out-of-tick dispatch, and a stop discards what unloading handlers buffered. A
-`setSceneScriptFields` edit is pushed to the live instance before the snapshot, since the snapshot reads instance
+`setSceneScriptFields` edit is pushed to the live instance before it is sent back, since the server reads instance
 values back.
 
 ## Structural operations from scripts

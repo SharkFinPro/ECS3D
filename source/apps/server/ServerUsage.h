@@ -17,6 +17,7 @@ inline constexpr std::string_view serverUsage =
   "  --ephemeral              Exit when the last connection drops.\n"
   "  --simulate-when-empty    Keep the scene ticking with no one connected.\n"
   "  --debug-scripts          Compile scripts without optimization, for a debugger.\n"
+  "  --client-timeout <sec>   Drop a client silent this long (10-3600, default 20; 0 never drops).\n"
   "  --control-stdin          Take the edit token and stop request from the parent process over stdin.\n"
   "  --max-connections <n>    Most connections at once (1-10000, default 100).\n"
   "  --max-connections-per-address <n>\n"

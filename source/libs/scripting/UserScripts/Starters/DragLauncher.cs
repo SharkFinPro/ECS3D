@@ -22,12 +22,6 @@ public class DragLauncher : ScriptBase
     [ExposeToEditor("Log Launches")]
     private bool m_logLaunches = true;
 
-    // InputUtils has no mouse edge query, so the previous state is tracked here. The first tick only records it,
-    // so a button already held at start is not a press.
-    private bool m_wasDown = false;
-
-    private bool m_seenInput = false;
-
     // The grabbed object's uuid, "" while nothing is held.
     private string m_target = "";
 
@@ -41,34 +35,31 @@ public class DragLauncher : ScriptBase
 
     public override void fixedUpdate(float dt)
     {
-        bool down = input.mouseButton(MouseButton.Left);
-        bool pressed = m_seenInput && down && !m_wasDown;
-        bool released = m_seenInput && !down && m_wasDown;
-        m_wasDown = down;
-        m_seenInput = true;
-
         if (!input.windowIsFocused() || (m_target.Length > 0 && !World.objectExists(m_target)))
         {
             m_target = "";
             return;
         }
 
-        if (pressed)
+        // Release first: a release and a new press can land on the same tick. The held state covers a release made
+        // while the scene was paused, which no tick reports.
+        bool released = input.mouseButtonReleased(MouseButton.Left) || !input.mouseButton(MouseButton.Left);
+        if (m_target.Length > 0 && released)
+        {
+            updatePull();
+            launch();
+            m_target = "";
+        }
+
+        // A click that is already up again has nothing to drag.
+        if (m_target.Length == 0 && input.mouseButtonPressed(MouseButton.Left) && input.mouseButton(MouseButton.Left))
         {
             tryGrab();
         }
 
-        if (m_target.Length == 0)
+        if (m_target.Length > 0)
         {
-            return;
-        }
-
-        updatePull();
-
-        if (released)
-        {
-            launch();
-            m_target = "";
+            updatePull();
         }
     }
 

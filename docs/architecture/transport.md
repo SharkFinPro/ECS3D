@@ -112,7 +112,7 @@ synchronization between them.
 
 ## Handshake
 
-The type bytes from 0xFE up belong to the C# backends and are never delivered to C++. A connection opens with a
+The type bytes from 0xFC up belong to the C# backends and are never delivered to C++. A connection opens with a
 handshake, type 0xFF carrying `[protocol version, uint16 big-endian][role][token UTF-8]`. Raise
 `TransportBackend.ProtocolVersion` whenever an incompatible wire change ships. The server answers each handshake
 with one frame of type 0xFE, a single `ConnectResult` byte (mirrored by `net::ConnectResult` in
@@ -141,3 +141,21 @@ the socket threads. TCP adds 4 framing bytes per message that the counters do no
 counters are relaxed atomics read as monotonic totals: a reader diffs two reads, as the server's stats line does, which
 also reports sends refused as too large. The refusal path is tested through `TrafficCounters` only, because a real
 oversize message is impractical in a unit test.
+
+## Heartbeats and the silence timeout
+
+The timeout reaches the backend through `Transport.serverSetClientTimeout`
+(`NetServer::setClientTimeout`, called before `start`).
+
+A connected client sends an empty heartbeat (0xFD) every `HeartbeatIntervalMs` (5 s) on its own
+`ecs3d-net-heartbeat` thread, whether or not anything was received, so neither a slow download nor a busy receive
+or app thread stops it. The beat goes through the connection's `SendQueue` as a droppable message, and is skipped
+while anything is waiting there, since that serves as one. The thread ends with its connection. A client from before
+the heartbeat would be dropped as silent, so protocol version 2 refuses it at the handshake.
+
+The server only records when each admitted connection was last heard from: any bytes, part of a large body
+included. Its `ecs3d-net-silence` thread checks about once a second and drops a connection silent for
+`SilenceTimeoutMs` (20 s by default). The last beat can precede a failure by up to 5 s, so a client is dropped
+about 15 to 21 seconds after it stops responding. The drop takes the ordinary disconnect path, so the player slot
+is freed. When the check itself stalls, as after the machine slept, every connection gets a fresh start. The
+client does not time the server out.

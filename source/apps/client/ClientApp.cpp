@@ -4,6 +4,7 @@
 #include <ProjectChecksum.h>
 #include <ProjectPaths.h>
 #include <ProjectPacker.h>
+#include <AssetBroadcast.h>
 #include <EditBroadcast.h>
 #include <Replication.h>
 #include <PlayerSlots.h>
@@ -404,7 +405,8 @@ bool ClientApp::launchServer()
   // Its own log file rather than the server's default: a client and an editor on one machine would
   // otherwise truncate and interleave the same one. This app's --log-file/--no-log-file are not
   // forwarded - the child's log is the child's.
-  std::string arguments = "--ephemeral " + spawnedServerLogFileArgument("client-server");
+  // --client-timeout 0: the OS reports a dead local parent at once, and a debugger pause must not end the session.
+  std::string arguments = "--ephemeral --client-timeout 0 " + spawnedServerLogFileArgument("client-server");
   std::string portArguments;
   if (!m_options.explicitPort)
   {
@@ -669,6 +671,12 @@ void ClientApp::applyStructureMessage(const net::Message& message)
       handleObjectComponentsChanged(message);
       break;
 
+    case net::MessageType::addAsset:
+    case net::MessageType::renameAsset:
+    case net::MessageType::removeAsset:
+      handleAssetChange(message);
+      break;
+
     default: break;
   }
 }
@@ -721,11 +729,17 @@ void ClientApp::handleEditComponent(const net::Message& message) const
   }
 }
 
+void ClientApp::handleAssetChange(const net::Message& message) const
+{
+  replication::applyAssetBroadcast(*m_assetRegistry, *m_sceneManager, m_componentRegistry, message,
+                                   LogCategory::client);
+}
+
 void ClientApp::handleSceneEdit(const net::Message& message) const
 {
   if (const auto scene = m_sceneManager->getCurrentScene())
   {
-    replication::applyReplayedEdit(*scene->getObjectManager(), message, m_assetRegistry.get(), LogCategory::client);
+    replication::applyReplayedEdit(*scene, message, m_assetRegistry.get(), LogCategory::client);
   }
 }
 

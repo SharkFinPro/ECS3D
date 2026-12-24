@@ -197,6 +197,13 @@ public static unsafe class Transport
     }
   }
 
+  // Called before serverStart; see TransportBackend.SetClientTimeout.
+  [UnmanagedCallersOnly]
+  public static void serverSetClientTimeout(int clientTimeoutSeconds)
+  {
+    _backend.SetClientTimeout(clientTimeoutSeconds);
+  }
+
   // Called before serverStart; see TransportBackend.SetConnectionCaps.
   [UnmanagedCallersOnly]
   public static void serverSetConnectionCaps(int maxConnections, int maxConnectionsPerAddress)

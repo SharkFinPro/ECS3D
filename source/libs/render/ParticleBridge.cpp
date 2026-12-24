@@ -68,7 +68,7 @@ void ParticleBridge::update(const ObjectManager& objectManager, GpuAssetCache& a
 
   const auto* registry = assetCache.getAssetRegistry();
 
-  applyAssetReset(assetCache);
+  applyAssetChanges(assetCache);
 
   for (const auto& object : objectManager.getAllObjects())
   {
@@ -109,7 +109,7 @@ void ParticleBridge::updateIsolated(const std::optional<uuids::uuid>& effect, Gp
     : 0.0f;
   m_isolatedLastUpdate = now;
 
-  applyAssetReset(assetCache);
+  applyAssetChanges(assetCache);
 
   const uuids::uuid key = effect.value_or(uuids::uuid{});
   const auto body = effect ? assetCache.getAssetRegistry()->particleEffect(key) : nullptr;
@@ -165,15 +165,16 @@ bool ParticleBridge::instanceFinished(const Instance& instance)
          });
 }
 
-void ParticleBridge::applyAssetReset(const GpuAssetCache& assetCache)
+void ParticleBridge::applyAssetChanges(const GpuAssetCache& assetCache)
 {
-  // A reset released every texture the systems were described with; forgetting the effect re-describes them.
-  if (assetCache.getResetCount() == m_seenResetCount)
+  const auto registryVersion = assetCache.getAssetRegistry()->getVersion();
+  if (assetCache.getResetCount() == m_seenResetCount && registryVersion == m_seenRegistryVersion)
   {
     return;
   }
 
   m_seenResetCount = assetCache.getResetCount();
+  m_seenRegistryVersion = registryVersion;
   m_isolated.effect.reset();
 
   for (auto& entry : m_instances)

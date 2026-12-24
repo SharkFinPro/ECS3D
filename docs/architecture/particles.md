@@ -100,8 +100,8 @@ zero, and bursts at or after the duration or with no particles are dropped. The 
   once no frame in flight uses them.
 - A new effect pointer for an existing instance calls `setDescription` on each system when the layer count is the same,
   keeping the live particles, and rebuilds otherwise.
-- A `GpuAssetCache` reset releases the textures the systems were described with, so the bridge forgets the effect and
-  re-describes every system. A layer's sprite comes from `GpuAssetCache::getTexture`, and a missing one draws the
+- A `GpuAssetCache` reset releases the textures the systems were described with, and an asset edit can add or remove
+  one, so after either the bridge forgets the effect and re-describes every system. A layer's sprite comes from `GpuAssetCache::getTexture`, and a missing one draws the
   engine's soft sprite.
 - A failed create or `setDescription` is logged once per object and body and leaves that emitter without an instance.
 - The bridge measures the frame delta itself and clamps it to 0.25 s (`clampParticleFrameDelta`), so a hitch does not

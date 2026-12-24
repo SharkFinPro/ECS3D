@@ -112,6 +112,8 @@ public:
   // the aggregate is just that one player's input.
   [[nodiscard]] static bool isAnyKeyPressed(int key);
 
+  [[nodiscard]] static bool wasAnyKeyPressedThisTick(int key);
+
   [[nodiscard]] static bool isAnyFocused();
 
 private:

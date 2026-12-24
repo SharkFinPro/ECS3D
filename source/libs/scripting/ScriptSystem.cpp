@@ -485,7 +485,7 @@ void ScriptSystem::attachAll(ObjectManager& objectManager)
   BindingContext::setObjectManager(&objectManager);
 
   // A script removed while the scene is stopped must not keep its instance either. This runs on every
-  // scene edit's snapshot, so an orphan is usually already gone before the next tick sees it.
+  // scene edit, so an orphan is usually already gone before the next tick sees it.
   detachOrphans(objectManager);
 
   attachAllObjects(objectManager);

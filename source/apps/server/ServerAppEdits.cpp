@@ -1,5 +1,6 @@
 #include "ServerApp.h"
 #include "ServerPolicy.h"
+#include <AssetBroadcast.h>
 #include <EditBroadcast.h>
 #include <Replication.h>
 #include <assets/AssetRegistry.h>
@@ -153,7 +154,7 @@ void ServerApp::handleSceneEdit(const net::Message& message)
     return;
   }
 
-  // Pushed before the snapshot: its field sync reads the live instance back into the scene's blob, which
+  // Pushed before the broadcast: its field sync reads the live instance back into the scene's blob, which
   // would otherwise overwrite the edit with the values the instance still holds.
   if (sceneScriptEdit)
   {
@@ -207,6 +208,18 @@ bool ServerApp::broadcastCreatedObjects(SceneAsset& scene, const nlohmann::json&
 
 void ServerApp::broadcastReplayedEdit(SceneAsset& scene, const nlohmann::json& edit) const
 {
+  if (replication::isSceneScriptEdit(edit))
+  {
+    syncScripts(scene);
+
+    for (const auto& message : replication::buildSceneScriptEdits(scene, edit))
+    {
+      m_netServer->broadcast(message);
+    }
+
+    return;
+  }
+
   m_netServer->broadcast(replication::buildSceneEditMessage(edit));
 
   // Attaches an added script and stops a removed one, which a snapshot would otherwise have done.
@@ -234,7 +247,7 @@ void ServerApp::pushSceneScriptFields(const SceneAsset& scene, const nlohmann::j
 
 void ServerApp::handleAddAsset(const net::Message& message, const int32_t senderId)
 {
-  // An editor imported/created an asset: register it in the authoritative registry and re-snapshot.
+  // An editor imported/created an asset: register it in the authoritative registry and tell every view.
   nlohmann::json asset;
   try
   {
@@ -273,7 +286,8 @@ void ServerApp::handleAddAsset(const net::Message& message, const int32_t sender
 
   // A palette undo sends its setChunks just before this addAsset, so the chunks go out first, as they do for a remap.
   flushTerrainEcho(std::chrono::steady_clock::now(), true);
-  broadcastSnapshot(net::SnapshotReason::assetChange);
+  broadcastAssetChange(applied ? replication::addAssetBroadcast(*m_assetRegistry, *m_sceneManager, asset)
+                               : std::nullopt);
   sendPaletteAnswer(senderId, answer);
 }
 
@@ -286,10 +300,22 @@ void ServerApp::sendPaletteAnswer(const int32_t connId, const std::optional<terr
   }
 }
 
+void ServerApp::broadcastAssetChange(const std::optional<net::Message>& change)
+{
+  // Reconciling the Script records with the compiled classes can change more than the edit did.
+  if (change && !syncScriptAssets())
+  {
+    m_netServer->broadcast(*change);
+    return;
+  }
+
+  broadcastSnapshot(net::SnapshotReason::assetChange);
+}
+
 void ServerApp::handleRenameAsset(const net::Message& message)
 {
   // An editor renamed an asset (a display-name override, or a scene's real name): apply it authoritatively and
-  // re-snapshot.
+  // tell every view.
   nlohmann::json op;
   try
   {
@@ -300,23 +326,25 @@ void ServerApp::handleRenameAsset(const net::Message& message)
     return;
   }
 
+  std::optional<net::Message> change;
   if (replication::applyRenameAsset(*m_assetRegistry, *m_sceneManager, op))
   {
     Log::info(LogCategory::server, "Renamed asset.");
+    change = replication::renameAssetBroadcast(*m_assetRegistry, op);
   }
   else
   {
-    // Still re-snapshot below so an editor that applied the rename locally converges on the server's state.
+    // Re-snapshot so an editor that applied the rename locally converges on the server's state.
     Log::warn(LogCategory::server, "Refused asset rename.");
   }
 
-  broadcastSnapshot(net::SnapshotReason::assetChange);
+  broadcastAssetChange(change);
   noteProjectEdit();
 }
 
 void ServerApp::handleRemoveAsset(const net::Message& message)
 {
-  // An editor deleted an asset: drop the record (a scene leaves the SceneManager too) and re-snapshot.
+  // An editor deleted an asset: drop the record (a scene leaves the SceneManager too) and tell every view.
   // References dangle by design (lookups null-tolerate a missing uuid).
   nlohmann::json op;
   try
@@ -328,15 +356,17 @@ void ServerApp::handleRemoveAsset(const net::Message& message)
     return;
   }
 
+  auto change = replication::removeAssetBroadcast(*m_assetRegistry, op);
   if (!replication::applyRemoveAsset(*m_assetRegistry, *m_sceneManager, op))
   {
     Log::warn(LogCategory::server, "Refused to remove an asset: it is unknown, or it is the active or only scene.");
+    change.reset();
   }
   else
   {
     Log::info(LogCategory::server, "Removed asset.");
   }
 
-  broadcastSnapshot(net::SnapshotReason::assetChange);
+  broadcastAssetChange(change);
   noteProjectEdit();
 }

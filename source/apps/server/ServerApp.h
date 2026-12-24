@@ -79,6 +79,8 @@ public:
     bool simulateWhenEmpty = false;
     // Seconds between stats lines in the log; 0 turns them off.
     int statsIntervalSeconds = 10;
+    // Seconds a client may send nothing before it is dropped; 0 never drops one.
+    int clientTimeoutSeconds = 20;
     net::ConnectionCaps connectionCaps;
     // Compile the scripts without optimization, for a debugger.
     bool debugScripts = false;
@@ -393,6 +395,12 @@ private:
   void pollScriptChangesWhileStopped(float dt);
 
   void broadcastSnapshot(net::SnapshotReason reason);
+
+  // Sends an applied asset edit to every view, or a snapshot when there is no message for it.
+  void broadcastAssetChange(const std::optional<net::Message>& change);
+
+  // True when reconciling the Script records with the compiled classes changed the registry.
+  [[nodiscard]] bool syncScriptAssets() const;
 
   // Attaches the scene's scripts (detaching the removed ones) and reads their field values into the data.
   // A script bridge failure is logged, not thrown.

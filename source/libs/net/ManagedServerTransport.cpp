@@ -20,12 +20,20 @@ namespace {
   using ServerSendToManyFn = void(*)(const int32_t*, int32_t, uint8_t, const uint8_t*, int32_t);
   using ServerConnectionCountFn = int32_t(*)();
   using SetCallbackFn = void(*)(void*);
+  using SetClientTimeoutFn = void(*)(int32_t);
   using SetConnectionCapsFn = void(*)(int32_t, int32_t);
 }
 
 ManagedServerTransport::ManagedServerTransport(std::shared_ptr<ManagedHost> host)
   : m_host(std::move(host))
 {}
+
+void ManagedServerTransport::setClientTimeout(const int32_t seconds)
+{
+  void* setTimeoutFn = m_host->getDelegate(kAssembly, kType, "serverSetClientTimeout");
+
+  reinterpret_cast<SetClientTimeoutFn>(setTimeoutFn)(seconds);
+}
 
 void ManagedServerTransport::setConnectionCaps(const ConnectionCaps& caps)
 {

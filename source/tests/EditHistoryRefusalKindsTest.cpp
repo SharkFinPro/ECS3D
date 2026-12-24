@@ -20,8 +20,8 @@ namespace {
 }
 
 // --- Refusals through every failure undo()/redo() can report, for ordinary and for grouped entries. Each
-// refusal drops the entry that failed and everything older on the stack being popped, and leaves the other
-// stack alone; the controls below prove those stacks would otherwise have been usable.
+// refusal drops the entry that failed, keeps the independent ones and leaves the other stack alone; the
+// controls below prove those stacks would otherwise have been usable.
 
 namespace {
   struct RenamedTrio {
@@ -79,7 +79,7 @@ namespace {
   }
 }
 
-TEST(EditHistory, UndoRefusedAsTargetChangedDropsTheEntryAndOlderOnesButNotTheRedoStack)
+TEST(EditHistory, UndoRefusedAsTargetChangedDropsTheEntryAndKeepsTheRest)
 {
   // Positive control: without interference both remaining entries undo.
   {
@@ -111,14 +111,18 @@ TEST(EditHistory, UndoRefusedAsTargetChangedDropsTheEntryAndOlderOnesButNotTheRe
   EXPECT_FALSE(outcome.jsonPayload.has_value());
   EXPECT_FALSE(outcome.messagePayload.has_value());
 
-  EXPECT_EQ(history.undoDepth(), 0u);
+  EXPECT_EQ(history.undoDepth(), 1u);
   EXPECT_EQ(history.redoDepth(), 1u);
 
   ASSERT_NO_FATAL_FAILURE(redoAndApply(scene, history));
   EXPECT_EQ(trio.newest->getName(), "NewestRenamed");
+
+  ASSERT_NO_FATAL_FAILURE(undoAndApply(scene, history)); // newest again
+  ASSERT_NO_FATAL_FAILURE(undoAndApply(scene, history));
+  EXPECT_EQ(trio.older->getName(), "Object");
 }
 
-TEST(EditHistory, UndoRefusedAsTargetMissingDropsTheEntryAndOlderOnesButNotTheRedoStack)
+TEST(EditHistory, UndoRefusedAsTargetMissingDropsTheEntryAndKeepsTheRest)
 {
   auto scene = makeScene();
   edits::EditHistory history;
@@ -136,7 +140,7 @@ TEST(EditHistory, UndoRefusedAsTargetMissingDropsTheEntryAndOlderOnesButNotTheRe
   EXPECT_FALSE(outcome.jsonPayload.has_value());
   EXPECT_FALSE(outcome.messagePayload.has_value());
 
-  EXPECT_EQ(history.undoDepth(), 0u);
+  EXPECT_EQ(history.undoDepth(), 1u);
   EXPECT_EQ(history.redoDepth(), 1u);
 
   // Positive control: the entry that stayed on the redo stack is still redoable.
@@ -144,7 +148,7 @@ TEST(EditHistory, UndoRefusedAsTargetMissingDropsTheEntryAndOlderOnesButNotTheRe
   EXPECT_EQ(trio.newest->getName(), "NewestRenamed");
 }
 
-TEST(EditHistory, RedoRefusedAsTargetChangedDropsTheRestOfTheRedoStackButNotTheUndoStack)
+TEST(EditHistory, RedoRefusedAsTargetChangedKeepsIndependentRedoEntries)
 {
   // Positive control: without interference both undone entries redo.
   {
@@ -178,14 +182,14 @@ TEST(EditHistory, RedoRefusedAsTargetChangedDropsTheRestOfTheRedoStackButNotTheU
   EXPECT_EQ(*outcome.conflict, trio.target->getUUID());
   EXPECT_FALSE(outcome.jsonPayload.has_value());
 
-  EXPECT_EQ(history.redoDepth(), 0u);
+  EXPECT_EQ(history.redoDepth(), 1u);
   EXPECT_EQ(history.undoDepth(), 1u);
 
-  ASSERT_NO_FATAL_FAILURE(undoAndApply(scene, history));
-  EXPECT_EQ(trio.older->getName(), "Object");
+  ASSERT_NO_FATAL_FAILURE(redoAndApply(scene, history));
+  EXPECT_EQ(trio.newest->getName(), "NewestRenamed");
 }
 
-TEST(EditHistory, RedoRefusedAsTargetMissingDropsTheRestOfTheRedoStackButNotTheUndoStack)
+TEST(EditHistory, RedoRefusedAsTargetMissingKeepsIndependentRedoEntries)
 {
   auto scene = makeScene();
   edits::EditHistory history;
@@ -202,11 +206,11 @@ TEST(EditHistory, RedoRefusedAsTargetMissingDropsTheRestOfTheRedoStackButNotTheU
   ASSERT_TRUE(outcome.conflict.has_value());
   EXPECT_EQ(*outcome.conflict, targetUUID);
 
-  EXPECT_EQ(history.redoDepth(), 0u);
+  EXPECT_EQ(history.redoDepth(), 1u);
   EXPECT_EQ(history.undoDepth(), 1u);
 
-  ASSERT_NO_FATAL_FAILURE(undoAndApply(scene, history));
-  EXPECT_EQ(trio.older->getName(), "Object");
+  ASSERT_NO_FATAL_FAILURE(redoAndApply(scene, history));
+  EXPECT_EQ(trio.newest->getName(), "NewestRenamed");
 }
 
 TEST(EditHistory, RedoOfAGroupRefusesWhenOneOfItsTargetsChangedAndDropsTheRedoStack)
@@ -271,7 +275,7 @@ namespace {
 
 // The group's own validation passes, but the undo op it builds for the reorder names a slot past the end of
 // the list, which the scene edit then refuses on the scratch copy.
-TEST(EditHistory, UndoOfAGroupRefusesWhenAnUndoOpWouldBeRejectedAndDropsOlderEntries)
+TEST(EditHistory, UndoOfAGroupRefusesWhenAnUndoOpWouldBeRejectedAndKeepsIndependentOnes)
 {
   // Positive control: the same group with a reachable slot undoes as one batch, leaving the older entry.
   {
@@ -298,7 +302,7 @@ TEST(EditHistory, UndoOfAGroupRefusesWhenAnUndoOpWouldBeRejectedAndDropsOlderEnt
   ASSERT_TRUE(outcome.conflict.has_value());
   EXPECT_EQ(*outcome.conflict, mover->getUUID());
   EXPECT_FALSE(outcome.jsonPayload.has_value());
-  EXPECT_EQ(history.undoDepth(), 0u);
+  EXPECT_EQ(history.undoDepth(), 1u);
   EXPECT_EQ(history.redoDepth(), 0u);
 }
 

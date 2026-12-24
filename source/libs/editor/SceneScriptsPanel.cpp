@@ -163,7 +163,7 @@ void SceneScriptsPanel::displayContents(const SceneAsset* scene)
     ImGui::TextDisabled("This scene has no scene scripts.");
   }
 
-  // Edits change the list on the next snapshot, not this frame, so indexing the list here is safe.
+  // Edits change the list when the server answers, not this frame, so indexing the list here is safe.
   for (std::size_t i = 0; i < scene->getScripts().size(); ++i)
   {
     displayRow(*scene, i);

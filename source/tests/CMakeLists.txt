@@ -96,6 +96,7 @@ add_executable(${PROJECT_NAME}
   HingeJointTest.cpp
   HingeJointInspectorTest.cpp
   ComponentRegistryTest.cpp
+  AssetBroadcastTest.cpp
   AssetRegistryTest.cpp
   ParticleEffectAssetTest.cpp
   AssetDragDropTest.cpp
@@ -145,6 +146,7 @@ add_executable(${PROJECT_NAME}
   EditBroadcastCreatedTest.cpp
   EditHistoryComponentGroupTest.cpp
   EditBroadcastTest.cpp
+  EditHistoryDependencyTest.cpp
   EditCommandTest.cpp
   EditHistoryPlayStopTest.cpp
   HistoryScopeTest.cpp
@@ -152,6 +154,7 @@ add_executable(${PROJECT_NAME}
   RecordEditsAssetTest.cpp
   RecordEditsObjectTest.cpp
   RecordEditsReorderTest.cpp
+  RedoDescendantUuidTest.cpp
   CollisionMathTest.cpp
   ContactManifoldTest.cpp
   SweepEquivalenceTest.cpp
@@ -205,6 +208,7 @@ add_executable(${PROJECT_NAME}
   SettingsStoreTest.cpp
   RecentProjectsTest.cpp
   RecentProjectRecordingTest.cpp
+  FileReplacementTest.cpp
   FileSinkTest.cpp
   LogFileArchiveTest.cpp
   LogFilePathTest.cpp
@@ -213,6 +217,7 @@ add_executable(${PROJECT_NAME}
   KeybindRebindFlowTest.cpp
   BillboardTest.cpp
   ThumbnailImageTest.cpp
+  ThumbnailStoreTest.cpp
   ThumbnailAtlasTest.cpp
   AtlasPageWriterTest.cpp
   ThumbnailWorkerTest.cpp
@@ -384,6 +389,7 @@ add_executable(${PROJECT_NAME}
   ProjectLoadTrackerTest.cpp
   ProjectOriginTest.cpp
   ProjectPathsTest.cpp
+  ProjectSaveTest.cpp
   ProjectScriptRootTest.cpp
   NonLatinProjectPathTest.cpp
   SceneLightingCheck.h
@@ -621,6 +627,9 @@ add_executable(${PROJECT_NAME}
   # The thumbnail letterbox and PNG encode depend only on the standard library and stb_image_write.
   ../libs/render/ThumbnailImage.cpp
 
+  # The texture thumbnail decode and its disk cache depend only on ECS3DData and stb_image.
+  ../libs/render/TextureThumbnail.cpp
+  ../libs/render/ThumbnailStore.cpp
   # The thumbnail atlas and its page writer depend only on the standard library.
   ../libs/render/AtlasPageWriter.cpp
   ../libs/render/ThumbnailAtlas.cpp

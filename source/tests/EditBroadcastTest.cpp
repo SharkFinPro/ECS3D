@@ -7,6 +7,8 @@
 #include "TestScene.h"
 #include "objects/Object.h"
 #include "objects/ObjectManager.h"
+#include "scenes/SceneAsset.h"
+#include "scenes/SceneScriptEdits.h"
 #include "objects/components/RigidBody.h"
 #include "objects/components/Script.h"
 #include "objects/components/collisions/BoxCollider.h"
@@ -114,7 +116,6 @@ TEST(EditBroadcastTest, OtherOpsAreNotReplayedAloneOrInABatch)
   const std::vector<nlohmann::json> outOfScope = {
     replication::buildDuplicateObject(object),
     replication::buildInstantiatePrefab(object),
-    { { "op", "addSceneScript" }, { "className", "Spin" } },
     { { "op", "unknown" } },
     { { "op", 5 } },
     nlohmann::json::array()
@@ -127,6 +128,11 @@ TEST(EditBroadcastTest, OtherOpsAreNotReplayedAloneOrInABatch)
   }
 
   EXPECT_FALSE(replication::replayableEdit(replication::buildBatch({ replication::buildBatch({ rename }) })));
+
+  // A scene script op is replayed alone only: the server refuses a batch holding one.
+  const auto addSceneScript = replication::buildAddSceneScript("Spin");
+  EXPECT_TRUE(replication::replayableEdit(addSceneScript));
+  EXPECT_FALSE(replication::replayableEdit(replication::buildBatch({ rename, addSceneScript })));
 }
 
 TEST(EditBroadcastTest, AnAddedScriptsServerFieldsFollowTheEdit)
@@ -339,4 +345,77 @@ TEST(EditBroadcastTest, TwoEditorsWithInterleavedEditsConverge)
   const auto expected = canonical(*session.server.objectManager);
   EXPECT_TRUE(sameScene(expected, canonical(*session.viewA)));
   EXPECT_TRUE(sameScene(expected, canonical(*session.viewB)));
+}
+
+namespace {
+  // A server scene holding one script, and two views that joined it.
+  struct ScriptSession {
+    std::shared_ptr<ComponentRegistry> components = fixtures::Scene().componentRegistry;
+    SceneAsset server{ fixedUUID(), "Main", components };
+    SceneAsset viewA{ fixedUUID(), "Main", components };
+    SceneAsset viewB{ fixedUUID(), "Main", components };
+
+    ScriptSession()
+    {
+      for (auto* scene : { &server, &viewA, &viewB })
+      {
+        replication::applySceneScriptEdit(*scene, replication::buildAddSceneScript("Waves"));
+      }
+    }
+
+    // As ServerApp does: apply, let the live instance take the values, then broadcast. `instanceFields`
+    // stands in for what syncScripts reads back from the instance.
+    void replayed(const nlohmann::json& edit, const nlohmann::json& instanceFields = {})
+    {
+      SCOPED_TRACE(edit.dump());
+      const auto replay = replication::replayableEdit(edit);
+      ASSERT_TRUE(replay.has_value());
+      const auto before = server.serialize();
+      ASSERT_EQ(replication::applySceneScriptEdit(server, *replay), SceneEditResult::applied);
+      if (!instanceFields.is_null())
+      {
+        server.findScript(replay->at("className").get<std::string>())->setFields(instanceFields);
+      }
+
+      EXPECT_NE(server.serialize().at("scripts"), before.at("scripts")) << "the edit changed nothing";
+
+      const auto sent = replication::buildSceneScriptEdits(server, *replay);
+      for (auto* view : { &viewA, &viewB })
+      {
+        for (const auto& message : sent)
+        {
+          EXPECT_EQ(replication::applyReplayedEdit(*view, message, nullptr, LogCategory::client),
+                    SceneEditResult::applied);
+        }
+
+        EXPECT_EQ(view->serialize().at("scripts"), server.serialize().at("scripts"));
+      }
+    }
+  };
+
+  nlohmann::json speedField(const float value)
+  {
+    return nlohmann::json::array({ { { "name", "speed" }, { "type", "float" }, { "value", value } } });
+  }
+}
+
+TEST(EditBroadcastTest, ViewsMatchTheServerAfterEachSceneScriptEdit)
+{
+  ScriptSession session;
+
+  session.replayed(replication::buildAddSceneScript("Spin"), speedField(2.0f));
+  session.replayed(replication::buildAddSceneScript("Tides", 0));
+  session.replayed(replication::buildReorderSceneScript("Tides", 2));
+  session.replayed(replication::buildSetSceneScriptFields("Spin", speedField(4.0f)));
+  session.replayed(replication::buildRemoveSceneScript("Waves"));
+  session.replayed(replication::buildSetSceneScriptFields("Tides", speedField(8.0f)));
+}
+
+TEST(EditBroadcastTest, ViewsTakeTheFieldsTheServersInstanceKept)
+{
+  ScriptSession session;
+
+  session.replayed(replication::buildSetSceneScriptFields("Waves", speedField(100.0f)), speedField(10.0f));
+
+  EXPECT_EQ(session.viewA.findScript("Waves")->getFields(), speedField(10.0f));
 }
