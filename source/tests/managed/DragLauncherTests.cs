@@ -265,6 +265,10 @@ public unsafe class DragLauncherTests : IDisposable
     Focus(false);
     Mouse(false);
     Tick(launcher);
+    Assert.Empty(Launches());
+
+    // Back on the ball, so the new drag has no length.
+    Cursor(0f);
     Focus(true);
     Mouse(true);
     Tick(launcher);
