@@ -163,6 +163,7 @@ add_executable(${PROJECT_NAME}
   ColliderOffsetMigrationTest.cpp
   ColliderOffsetTest.cpp
   WorldBindingsTest.cpp
+  ModelFileReferencesTest.cpp
   WorldDestroyTest.cpp
   ModelImportCheckTest.cpp
   ProjectErrorListTest.cpp

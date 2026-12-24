@@ -7,6 +7,8 @@ add_library(${PROJECT_NAME}
   ComponentRegistry.h
   ComponentRegistration.cpp
   ComponentRegistration.h
+  ModelFileReferences.cpp
+  ModelFileReferences.h
   NewUuid.cpp
   NewUuid.h
   NewUuidSeed.h
