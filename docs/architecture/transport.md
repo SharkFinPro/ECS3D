@@ -41,8 +41,8 @@ bundle of socket, `HttpMessageInvoker` and `CancellationTokenSource`) instead of
 `ClientDisconnect` call, which the apps don't make on their own after a lost-connection notice. The loop
 works from the instance it was started with: it clears the backing field with a compare-and-swap against
 that instance before disposing it, so a connection a concurrent `ClientConnect` has already installed in
-its place is left alone, and `ClientSend` guards its own read of the field with a matching
-compare-and-swap plus an `ObjectDisposedException` catch for the same reason. The exiting loop sets
+its place is left alone. The connection's sender and `ClientSend` drop it with a matching compare-and-swap for
+the same reason, and the loop closes the send queue and joins the sender before it ends. The exiting loop sets
 `_clientRunning` false as soon as it stops reading, ahead of that cleanup, so a fast reconnect can start
 before the old loop finishes tearing down; the loop compares what the compare-and-swap reports the field
 held against its own connection before delivering the notice, and skips delivery when that turns out to be
@@ -83,6 +83,16 @@ on TCP it bounds each underlying socket send, so it drops a peer that stops read
 drips a few bytes at a time is caught by the queue cap instead. Either way a peer that stops reading
 disconnects only itself and the tick never blocks on it. Messages still queued when a connection closes or
 the server stops are discarded, not flushed.
+A client queues the same way: `ClientSend` never writes to the socket, and each client connection has its own
+`ecs3d-net-send` thread and `SendQueue`, so a server that stops reading does not freeze the thread that draws.
+The handshake is written before that thread starts. `net::isDroppableWhenBehind` (`inputState` only) marks the
+messages a queue may discard: past `SendQueue.MaxQueuedDroppable` waiting, the oldest one goes, and the newest
+always survives. Everything else is kept in order, and a backlog of it past `MaxQueuedClientBytes` (256 MiB) closes
+the connection, as does a failed send; either is reported as a lost connection. `ClientDisconnect` gives the queue
+up to `ClientFlushTimeoutMs` to drain, half-closes (a close frame on WebSocket) and waits for the server to close
+within the same bound, then closes the socket. Nothing arriving after the disconnect began is delivered. It logs one
+warning when a message that is not droppable is still unsent at the bound or is discarded by a failed connection, or
+when the server has not closed within the bound, as the last messages sent may then be lost.
 Shutdown joins every socket thread it started before returning: `ServerStop` flips `_serverRunning` and
 takes its snapshot of started threads in the same lock the accept loop checks that flag and registers a
 new thread under, so a thread that starts is one this call goes on to join; it then closes the listener
@@ -91,7 +101,7 @@ A connection thread closes its socket, delivers its disconnect, then closes its 
 sender thread, and only then removes itself from that list, so a stop that returns has no disconnect
 callback still to come. The disconnect goes first so a sender slow to leave a blocked send cannot hold it
 past the stop's bounded join.
-`ClientDisconnect` closes the connection then joins the receive thread the same way. Each join is bounded
+`ClientDisconnect` closes the connection then joins the receive and sender threads the same way. Each join is bounded
 by `ShutdownJoinTimeoutMs`, logging a warning if a thread has not exited by then instead of waiting past
 it, and skips a thread that is the caller (joining that thread would deadlock). `NetServer::stop`/
 `NetClient::disconnect` rely on that join completing before they clear the `g_activeServer`/

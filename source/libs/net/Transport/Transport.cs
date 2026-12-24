@@ -251,9 +251,9 @@ public static unsafe class Transport
   }
 
   [UnmanagedCallersOnly]
-  public static void clientSend(byte type, IntPtr data, int len)
+  public static void clientSend(byte type, IntPtr data, int len, byte droppable)
   {
-    _backend.ClientSend(type, data, len);
+    _backend.ClientSend(type, data, len, droppable != 0);
   }
 
   // -- Delivery into C++ (shared by every backend) --

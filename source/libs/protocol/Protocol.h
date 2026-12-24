@@ -153,6 +153,13 @@ static_assert(messageTypeCount == static_cast<std::size_t>(MessageType::projectR
   }
 }
 
+// Messages a sender may discard for newer ones while the peer is behind, as each carries the whole current state.
+// Lost with them: mouse movement, scroll, and any key tap or click that starts and ends inside discarded ones.
+[[nodiscard]] constexpr bool isDroppableWhenBehind(const MessageType type) noexcept
+{
+  return type == MessageType::inputState;
+}
+
 enum class Role : uint8_t {
   player,
   editor

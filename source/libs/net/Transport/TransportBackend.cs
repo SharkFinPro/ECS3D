@@ -48,6 +48,17 @@ internal abstract class TransportBackend
   // fallen hopelessly behind.
   protected const long DefaultMaxQueuedSendBytes = MaxMessageBytes;
 
+  // The most a client may have waiting to be sent, not counting droppable messages, before the connection
+  // is closed. Internal and mutable so ECS3DManagedTests can shrink it.
+  internal long MaxQueuedClientBytes = 4L * MaxMessageBytes;
+
+  // How long ClientDisconnect lets queued messages reach the server before it closes the socket anyway.
+  // Internal and mutable so ECS3DManagedTests can change it.
+  internal int ClientFlushTimeoutMs = 1000;
+
+  // Lets a test act once ClientDisconnect has stopped delivery and begun to flush.
+  internal Action? ClientFlushStarted;
+
   // The handshake is [role byte][token], so it has no business being large - and it is the one frame
   // read before the peer has been authorized at all. Capping it separately means the pre-auth surface is
   // a few kilobytes rather than the whole ceiling above, which everything after the handshake gets.
@@ -74,6 +85,20 @@ internal abstract class TransportBackend
     Transport.Log(TransportLogLevel.Error, $"Refusing to send a {1 + len} byte message; the limit is {MaxMessageBytes}.");
 
     return true;
+  }
+
+  // drained is whether the sender finished its queue inside the flush bound.
+  protected void LogQueuedLoss(bool drained)
+  {
+    Transport.Log(TransportLogLevel.Warn, drained
+      ? "The connection failed while disconnecting; queued messages are lost."
+      : $"The server did not take the queued messages within {ClientFlushTimeoutMs} ms; they are lost.");
+  }
+
+  protected void LogUnconfirmedClose()
+  {
+    Transport.Log(TransportLogLevel.Warn,
+      $"The server did not close the connection within {ClientFlushTimeoutMs} ms; the last messages may be lost.");
   }
 
   // editMode is the launch-capability gate: only an edit-mode server may grant Role.editor at the
@@ -114,7 +139,10 @@ internal abstract class TransportBackend
 
   public abstract byte ClientConnect(string host, int port, byte role, string token);
   public abstract void ClientDisconnect();
-  public abstract void ClientSend(byte type, nint data, int len);
+
+  // Queues the message for the connection's sender thread, so the caller never blocks on the server. A
+  // droppable one may be discarded in favor of newer ones while the server is behind.
+  public abstract void ClientSend(byte type, nint data, int len, bool droppable);
 
   // Decides whether a connection whose first frame is (type, payload) is allowed onto the server at all.
   // The frame must be the handshake: [role byte][token UTF-8]. Players connect freely. An editor is
@@ -165,6 +193,18 @@ internal abstract class TransportBackend
   // logged as a warning when it fires, since it should not happen in the normal case. Shared by both
   // backends' shutdown paths.
   protected const int ShutdownJoinTimeoutMs = 3000;
+
+  // Waits for thread until deadline, an Environment.TickCount64 value. True when there is nothing left to
+  // wait for; the calling thread itself counts as that, as joining it would deadlock.
+  protected static bool JoinUntil(Thread? thread, long deadline)
+  {
+    if (thread == null || thread == Thread.CurrentThread || !thread.IsAlive)
+    {
+      return true;
+    }
+
+    return thread.Join((int)Math.Clamp(deadline - Environment.TickCount64, 0, int.MaxValue));
+  }
 
   // Waits up to ShutdownJoinTimeoutMs for thread to exit, logging a warning if it takes longer than that
   // instead of waiting past it. A no-op for null, an already-finished thread, or the calling thread

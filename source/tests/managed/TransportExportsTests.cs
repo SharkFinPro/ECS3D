@@ -103,10 +103,10 @@ public sealed unsafe class TransportExportsTests : IDisposable
 
   private static void ClientSendMessage(byte type, byte[] payload)
   {
-    delegate* unmanaged<byte, IntPtr, int, void> clientSend = &Transport.clientSend;
+    delegate* unmanaged<byte, IntPtr, int, byte, void> clientSend = &Transport.clientSend;
     fixed (byte* data = payload)
     {
-      clientSend(type, (IntPtr)data, payload.Length);
+      clientSend(type, (IntPtr)data, payload.Length, 0);
     }
   }
 
