@@ -211,6 +211,8 @@ add_executable(${PROJECT_NAME}
   KeybindRebindFlowTest.cpp
   BillboardTest.cpp
   ThumbnailImageTest.cpp
+  ThumbnailAtlasTest.cpp
+  AtlasPageWriterTest.cpp
   ThumbnailWorkerTest.cpp
   LightGizmoVisibilityTest.cpp
   LightPlacementTest.cpp
@@ -615,6 +617,9 @@ add_executable(${PROJECT_NAME}
   # The thumbnail letterbox and PNG encode depend only on the standard library and stb_image_write.
   ../libs/render/ThumbnailImage.cpp
 
+  # The thumbnail atlas and its page writer depend only on the standard library.
+  ../libs/render/AtlasPageWriter.cpp
+  ../libs/render/ThumbnailAtlas.cpp
   # The thumbnail worker pool depends only on the standard library.
   ../libs/render/ThumbnailWorker.cpp
 
