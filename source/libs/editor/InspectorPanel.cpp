@@ -54,6 +54,11 @@ void InspectorPanel::setEditCommittedCallback(EditCommittedCallback callback)
   m_objectInspector->setEditCommittedCallback(std::move(callback));
 }
 
+void InspectorPanel::setMultiEditCommittedCallback(MultiEditCommittedCallback callback)
+{
+  m_objectInspector->setMultiEditCommittedCallback(std::move(callback));
+}
+
 void InspectorPanel::setGestureEndedCallback(std::function<void()> callback)
 {
   m_objectInspector->setGestureEndedCallback(std::move(callback));

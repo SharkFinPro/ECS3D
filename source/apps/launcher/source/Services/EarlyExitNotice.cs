@@ -9,7 +9,11 @@ public enum NoticeTopic
 }
 
 // What the toast shows. LogPath is set when there is a log to open.
-public sealed record LaunchNotice(string Message, string? LogPath, NoticeTopic Topic = NoticeTopic.None);
+public sealed record LaunchNotice(string Message, string? LogPath, NoticeTopic Topic = NoticeTopic.None)
+{
+    // Set for news that is not a failure; the launcher may close over it.
+    public bool IsInformational { get; init; }
+}
 
 public static class EarlyExitNotice
 {

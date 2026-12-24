@@ -30,7 +30,7 @@ namespace vke {
 // Also owns the "unsaved changes" gate: New, Open, a dropped project file, and closing the window all
 // discard whatever is currently loaded, so they all route through guardDiscard() rather than acting
 // immediately. requestNewProject()/requestOpen() are the guarded entry points EditorApp's menu calls;
-// the drop listener and the window-close callback guard themselves the same way.
+// the drop and close-request listeners guard themselves the same way.
 class SaveUI {
 public:
   using LoadProjectCallback = std::function<void()>;
@@ -138,8 +138,6 @@ private:
 
   void performDiscard(PendingDiscard action, const std::filesystem::path& path);
 
-  static void windowCloseCallback(GLFWwindow* window);
-
   ProjectSerializer* m_projectSerializer;
 
   std::shared_ptr<vke::VulkanEngine> m_renderer;
@@ -161,8 +159,10 @@ private:
   bool m_editable = true;
 
   vke::EventListener<vke::DropEvent> m_dropEventListener;
+  vke::EventListener<vke::CloseRequestEvent> m_closeRequestListener;
 
   UnsavedChanges m_unsavedChanges;
+  DiscardActivity m_discardActivity;
   std::function<std::uint64_t()> m_historyPosition;
   [[nodiscard]] std::uint64_t historyPosition() const;
 

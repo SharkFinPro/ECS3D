@@ -14,6 +14,7 @@ add_library(${PROJECT_NAME}
   ContentHash.h
   CylinderGizmo.h
   LightGizmoVisibility.h
+  LightPlacement.h
   GridVisibility.h
   HullGizmoMesh.h
   InputCapture.cpp
