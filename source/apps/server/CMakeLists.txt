@@ -34,6 +34,7 @@ add_executable(${PROJECT_NAME}
   RestPose.h
   ServerPolicy.h
   ServerStatsFeed.h
+  ServerUsage.h
   ShutdownSignal.cpp
   ShutdownSignal.h
   StatsSummary.h

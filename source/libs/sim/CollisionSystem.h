@@ -253,6 +253,9 @@ private:
 
   void checkCollisions(float dt);
 
+  // Records on each body the velocity and position this solve leaves it at, which its next move is checked against.
+  void recordSweeps() const;
+
   // Reads every HingeJoint that has something to hold, binds the ones not yet bound at their current pose, and
   // drops the bindings of joints no longer there.
   // owners are the objects with a HingeJoint, found by the broad phase's pass over the scene.

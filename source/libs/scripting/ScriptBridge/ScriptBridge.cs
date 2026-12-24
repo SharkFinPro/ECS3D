@@ -18,6 +18,8 @@ public static class Bridge
     private static IReadOnlyList<string> _scriptDirs = Array.Empty<string>();
     private static ScriptContext? _ctx;
     private static bool _compiled;
+    // Set at init and used by every reload after it.
+    private static bool _debug;
 
     private static readonly Dictionary<string, ScriptInstance> _instances = new();
     internal static string Key(string uuid, string className) => $"{uuid}_{className}";
@@ -308,22 +310,25 @@ public static class Bridge
             .OfType<ScriptBase>()
             .Where(script => script.EntityId == uuid);
 
-    // The native side joins the directories with '\n' into the one string this export always took. A newline is
-    // legal in a POSIX name but no realistic path holds one; such a path is skipped. The signature stays as it was. The first directory is
-    // the built-in scripts; the rest are optional, such as a project's own.
+    // The native side joins the directories with '\n' into one string. A newline is
+    // legal in a POSIX name but no realistic path holds one; such a path is skipped. The first directory is
+    // the built-in scripts; the rest are optional, such as a project's own. debug is 1 to compile unoptimized.
     [UnmanagedCallersOnly]
-    public static void init(IntPtr scriptDirsPtr)
+    public static void init(IntPtr scriptDirsPtr, byte debug)
     {
         var joined = Marshal.PtrToStringUTF8(scriptDirsPtr)
                      ?? throw new ArgumentNullException(nameof(scriptDirsPtr));
-        Initialize(joined.Split('\n', StringSplitOptions.RemoveEmptyEntries));
+        Initialize(joined.Split('\n', StringSplitOptions.RemoveEmptyEntries), debug != 0);
     }
 
     internal static void Initialize(string scriptDir) => Initialize(new[] { scriptDir });
 
-    internal static void Initialize(IReadOnlyList<string> scriptDirs)
+    internal static void Initialize(IReadOnlyList<string> scriptDirs) => Initialize(scriptDirs, debug: false);
+
+    internal static void Initialize(IReadOnlyList<string> scriptDirs, bool debug)
     {
         _scriptDirs = scriptDirs.ToArray();
+        _debug = debug;
 
         Log.info($"Script directories: {string.Join(", ", _scriptDirs)}");
         var reinitializing = _ctx is not null || _compiled;
@@ -416,6 +421,8 @@ public static class Bridge
     internal static IReadOnlyList<string> LoadedScriptTypeNames =>
         _ctx?.ScriptTypes.Select(t => t.Name).ToList() ?? new List<string>();
 
+    internal static Assembly? LoadedScriptAssembly => _ctx?.Assemblies.FirstOrDefault();
+
     // The loaded script class names, sorted and joined with newlines, for the server's script asset records. Caller
     // frees the result with freeString; null when no compile has succeeded yet.
     [UnmanagedCallersOnly]
@@ -438,6 +445,7 @@ public static class Bridge
         _ctx?.Unload();
         _ctx = null;
         _compiled = false;
+        _debug = false;
         _scriptDirs = Array.Empty<string>();
     }
 
@@ -479,10 +487,11 @@ public static class Bridge
             return true;
         }
 
-        Log.info($"Compiling {sourceFiles.Count} script file(s) from: " +
+        var mode = _debug ? "debug" : "optimized";
+        Log.info($"Compiling {sourceFiles.Count} script file(s) ({mode}) from: " +
                  string.Join(", ", _scriptDirs.Where(Directory.Exists)));
 
-        var result = ScriptCompiler.Compile(sourceFiles);
+        var result = ScriptCompiler.Compile(sourceFiles, _debug);
 
         foreach (var diag in result.Warnings)
         {
@@ -506,7 +515,8 @@ public static class Bridge
         Log.info("Compilation succeeded.");
 
         using var ms = new MemoryStream(result.Assembly!);
-        ctx = new ScriptContext(ms);
+        using var symbols = new MemoryStream(result.Symbols!);
+        ctx = new ScriptContext(ms, symbols);
 
         Log.info($"{ctx.ScriptTypes.Length} script type(s) available.");
         foreach (var t in ctx.ScriptTypes)
@@ -1065,9 +1075,10 @@ internal sealed class ScriptContext : AssemblyLoadContext
         return null;
     }
 
-    public ScriptContext(Stream dll) : base(isCollectible: true)
+    // Loading the symbols puts the file and line of each frame in an exception's stack trace.
+    public ScriptContext(Stream dll, Stream symbols) : base(isCollectible: true)
     {
-        var asm = LoadFromStream(dll);
+        var asm = LoadFromStream(dll, symbols);
 
         ScriptTypes = asm.GetTypes()
             .Where(t => t.IsSubclassOf(typeof(ScriptInstance)) && !t.IsAbstract && t.IsPublic)
