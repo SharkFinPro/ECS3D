@@ -10,6 +10,7 @@
 #include "objects/Object.h"
 #include "objects/components/ModelRenderer.h"
 
+#include <NewUuid.h>
 #include <memory>
 #include <string>
 #include <uuid.h>
@@ -25,8 +26,8 @@ namespace {
       BindingContext::setObjectManager(scene.objectManager.get());
       BindingContext::setAssetRegistry(&registry);
 
-      modelUUID = scene.objectManager->createUUID();
-      textureUUID = scene.objectManager->createUUID();
+      modelUUID = newUuid();
+      textureUUID = newUuid();
       registry.registerAsset({ modelUUID, AssetType::Model, "models/a.obj", "", "", "" });
       registry.registerAsset({ textureUUID, AssetType::Texture, "textures/a.png", "", "", "" });
 

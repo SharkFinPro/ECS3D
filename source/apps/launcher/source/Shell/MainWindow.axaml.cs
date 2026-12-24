@@ -51,7 +51,12 @@ public class MainWindow : Window
             viewModel.PickProjectFolder = () => PickFolderAsync("Locate the project folder");
             viewModel.PickProjectFile = PickProjectFileAsync;
             viewModel.Hosting.CopyToClipboard = CopyToClipboardAsync;
-            viewModel.CloseWindow = Close;
+            viewModel.CloseWindow = () =>
+            {
+                // Settings boxes save on losing focus, which closing by itself does not cause.
+                LeaveTextBox();
+                Close();
+            };
             viewModel.MinimizeWindow = () => WindowState = WindowState.Minimized;
             StartHostingClock(viewModel);
             viewModel.PickProjectsFolder = () => PickFolderAsync("Choose where to create the project");
@@ -139,6 +144,11 @@ public class MainWindow : Window
             return;
         }
 
+        LeaveTextBox();
+    }
+
+    private void LeaveTextBox()
+    {
         if (FocusManager?.GetFocusedElement() is TextBox)
         {
             _root.Focus();

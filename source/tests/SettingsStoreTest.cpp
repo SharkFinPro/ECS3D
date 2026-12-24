@@ -2,6 +2,7 @@
 
 #include "EditorCameraSettings.h"
 #include "EditorGizmoSettings.h"
+#include "EditorScriptSettings.h"
 #include "Log.h"
 #include "LogSink.h"
 #include "RingBufferSink.h"
@@ -736,6 +737,20 @@ TEST_F(SettingsStoreTest, EditorCameraSpeedRejectsANonFiniteValue)
 
   EXPECT_FLOAT_EQ(editorCameraSettings::readSpeed(store), editorCameraSettings::defaultSpeed);
   EXPECT_FLOAT_EQ(store.get<float>(editorCameraSettings::key, -1.0f), editorCameraSettings::defaultSpeed);
+}
+
+TEST_F(SettingsStoreTest, DebugScriptsIsOffUntilTheUserTurnsItOnAndSurvivesAReload)
+{
+  {
+    SettingsStore store(m_file);
+    EXPECT_FALSE(editorScriptSettings::readDebug(store));
+
+    editorScriptSettings::writeDebug(store, true);
+    EXPECT_TRUE(editorScriptSettings::readDebug(store));
+  }
+
+  const SettingsStore reloaded(m_file);
+  EXPECT_TRUE(editorScriptSettings::readDebug(reloaded));
 }
 
 TEST_F(SettingsStoreTest, GizmoSettingsFallBackToTheCompiledInDefaults)
