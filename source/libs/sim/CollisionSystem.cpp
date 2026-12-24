@@ -1,4 +1,5 @@
 #include "CollisionSystem.h"
+#include "CollisionFilters.h"
 #include "ComponentAccess.h"
 #include "ContactSolver.h"
 #include "PhysicsSystem.h"
@@ -60,20 +61,6 @@ namespace {
     return collider.isTerrain();
   }
 
-  // A terrain with collision off or no volume to collide with takes part in no pair, so it never becomes a
-  // broad-phase edge: no bounds, sort, scan or event.
-  bool isInert(const Collider& collider)
-  {
-    if (!isTerrain(collider))
-    {
-      return false;
-    }
-
-    const auto& terrain = static_cast<const Terrain&>(collider);
-
-    return !terrain.getCollisionEnabled() || terrain.volume() == nullptr;
-  }
-
   // The terrain contact whose normal is closest to the pair's own, which is the same contact after the body moved
   // unless it is gone (nothing left, or only ground facing another way).
   std::optional<collisions::Contact> remeasureAgainstTerrain(const ContactPair& pair)
@@ -98,29 +85,6 @@ namespace {
     return best;
   }
 
-  // Colliders that belong to one body never touch each other: they move together, and a response between
-  // them would push the body against itself. Static colliders (no body) are not one assembly.
-  bool partOfSameAssembly(const CollisionEdge& a, const CollisionEdge& b)
-  {
-    if (a.object == b.object)
-    {
-      return true;
-    }
-
-    if (a.body && a.body == b.body)
-    {
-      return true;
-    }
-
-    return a.object->isAncestorOf(b.object) || b.object->isAncestorOf(a.object);
-  }
-
-  // What a hinge names a side by: its rigid body, or for static geometry the object itself.
-  const void* jointKeyOf(const std::shared_ptr<RigidBody>& body, const std::shared_ptr<Object>& object)
-  {
-    return body ? static_cast<const void*>(body.get()) : static_cast<const void*>(object.get());
-  }
-
   constexpr size_t maxJointsLookedUpByScan = 8;
 
   // The one order the jointed pairs are sorted, deduplicated and searched by.
@@ -132,22 +96,6 @@ namespace {
       return less(a.first, b.first) || (!less(b.first, a.first) && less(a.second, b.second));
     }
   };
-
-  std::pair<const void*, const void*> orderedKeys(const void* a, const void* b)
-  {
-    return std::less<const void*>{}(b, a) ? std::pair{ b, a } : std::pair{ a, b };
-  }
-
-  bool hasTransform(const Object& object)
-  {
-    return object.getComponents().contains(ComponentType::transform);
-  }
-
-  // A rigid body whose owner has no Transform has nowhere to be, so a hinge to it holds nothing.
-  bool isPlaced(const std::shared_ptr<RigidBody>& body)
-  {
-    return !body || (body->getOwner() && hasTransform(*body->getOwner()));
-  }
 
   // The hinge's anchor through the owner's world position, rotation and scale, as a child's position is.
   glm::vec3 worldAnchorOf(const Transform& transform, const glm::vec3& anchor)
@@ -219,7 +167,7 @@ void CollisionSystem::fixedUpdate(const ObjectManager& objectManager, const floa
           continue;
         }
 
-        if (isInert(*collider))
+        if (collisions::isInert(*collider))
         {
           continue;
         }
@@ -233,6 +181,24 @@ void CollisionSystem::fixedUpdate(const ObjectManager& objectManager, const floa
   gatherJoints(objectManager, jointOwners);
 
   checkCollisions(dt);
+
+  recordSweeps();
+}
+
+void CollisionSystem::recordSweeps() const
+{
+  for (const auto& edge : m_collisionEdges)
+  {
+    if (!edge.body)
+    {
+      continue;
+    }
+
+    if (const auto* transform = componentAccess::own<Transform>(*edge.body->getOwner(), ComponentType::transform))
+    {
+      edge.body->setLastSweep({ edge.body->getVelocity(), transform->getPosition() });
+    }
+  }
 }
 
 void CollisionSystem::gatherJoints(const ObjectManager& objectManager,
@@ -263,7 +229,8 @@ void CollisionSystem::gatherJoints(const ObjectManager& objectManager,
 
   for (const auto& [object, joint] : owners)
   {
-    if (!hasTransform(*object))
+    auto sides = collisions::hingeSides(object, *joint, lookUp);
+    if (!sides)
     {
       continue;
     }
@@ -271,31 +238,9 @@ void CollisionSystem::gatherJoints(const ObjectManager& objectManager,
     JointLink link;
     link.joint = joint;
     link.owner = object;
-    link.body = PhysicsSystem::simulatedBodyOf(*object);
-
-    const auto connectedId = joint->getConnectedObject();
-    if (!connectedId.is_nil())
-    {
-      link.connected = lookUp(connectedId);
-      if (!link.connected)
-      {
-        continue;
-      }
-
-      link.otherBody = PhysicsSystem::simulatedBodyOf(*link.connected);
-
-      // Static geometry is held to by its own frame, so it has to have one.
-      if (!link.otherBody && !hasTransform(*link.connected))
-      {
-        continue;
-      }
-    }
-
-    if ((link.body && link.body == link.otherBody) || (!link.body && !link.otherBody) || !isPlaced(link.body) ||
-        !isPlaced(link.otherBody))
-    {
-      continue;
-    }
+    link.body = std::move(sides->body);
+    link.connected = std::move(sides->connected);
+    link.otherBody = std::move(sides->otherBody);
 
     link.anchor = joint->getAnchor();
     link.axis = joint->getAxis();
@@ -320,8 +265,8 @@ void CollisionSystem::gatherJoints(const ObjectManager& objectManager,
 
     if (!link.collideConnected && link.connected)
     {
-      m_jointedPairs.push_back(orderedKeys(jointKeyOf(link.body, link.owner),
-                                           jointKeyOf(link.otherBody, link.connected)));
+      m_jointedPairs.push_back(collisions::orderedKeys(collisions::jointKeyOf(link.body, link.owner),
+                                                       collisions::jointKeyOf(link.otherBody, link.connected)));
     }
 
     const auto* frame = frameOf(link);
@@ -418,8 +363,10 @@ JointPair CollisionSystem::makeJointPair(const JointLink& link) const
 
 bool CollisionSystem::isJointedPair(const CollisionEdge& a, const CollisionEdge& b) const
 {
-  return std::ranges::binary_search(m_jointedPairs, orderedKeys(jointKeyOf(a.body, a.object),
-                                                                jointKeyOf(b.body, b.object)), JointedPairLess{});
+  const auto keys = collisions::orderedKeys(collisions::jointKeyOf(a.body, a.object),
+                                            collisions::jointKeyOf(b.body, b.object));
+
+  return std::ranges::binary_search(m_jointedPairs, keys, JointedPairLess{});
 }
 
 void CollisionSystem::wakeJointedSleepers(const float dt)
@@ -1353,7 +1300,9 @@ void CollisionSystem::forEachCandidate(const size_t index, Visit&& visit) const
       continue;
     }
 
-    if (partOfSameAssembly(m_collisionEdges[index], m_collisionEdges[j]))
+    const auto& first = m_collisionEdges[index];
+    const auto& second = m_collisionEdges[j];
+    if (collisions::partOfSameAssembly(first.object, first.body.get(), second.object, second.body.get()))
     {
       continue;
     }
@@ -1616,9 +1565,5 @@ bool CollisionSystem::isTriggerPair(const Collider& collider, const Collider& ot
 
 bool CollisionSystem::layersCollide(const SweepBox& a, const SweepBox& b)
 {
-  // layer is 0-31 (clamped in Collider::setLayer), so the shift stays in range.
-  const uint32_t aBit = 1u << a.layer;
-  const uint32_t bBit = 1u << b.layer;
-
-  return (a.mask & bBit) != 0u && (b.mask & aBit) != 0u;
+  return collisions::layersCollide(a.layer, a.mask, b.layer, b.mask);
 }
