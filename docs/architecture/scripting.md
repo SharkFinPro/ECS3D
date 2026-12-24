@@ -103,7 +103,7 @@ an inlined helper has no frame of its own. The editor passes the flag to the
 server it spawns when its "Debug scripts" preference is on; the client never passes it.
 
 Measured on a headless server with a scene script that compares 300 points with each other every tick (Windows,
-.NET 11 runtime, best of 300 ticks, two runs per mode): 0.30 and 0.37 ms optimized, 2.5 and 2.8 ms debug.
+best of 300 ticks, two runs per mode): 0.30 and 0.37 ms optimized, 2.5 and 2.8 ms debug.
 
 A hot reload compiles before swapping (`reloadScripts` reports whether it did), so a compile error leaves the previous scripts running and `ScriptSystem` keeps its attachments; a missing or empty script directory still unloads them.
 A project's own scripts, `<project root>/scripts/**/*.cs`, compile together with the built-in
