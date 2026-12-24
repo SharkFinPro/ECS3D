@@ -60,10 +60,10 @@ add_library(${PROJECT_NAME}
   ThumbnailCell.h
   ThumbnailImage.cpp
   ThumbnailImage.h
-  ThumbnailStore.cpp
-  ThumbnailStore.h
   ThumbnailPageLoader.cpp
   ThumbnailPageLoader.h
+  ThumbnailStore.cpp
+  ThumbnailStore.h
   ThumbnailWorker.cpp
   ThumbnailWorker.h
 )

@@ -11,6 +11,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -25,11 +26,25 @@ namespace
     std::set<std::uint64_t> live;
     std::vector<std::filesystem::path> files;
     std::uint64_t next = 0;
+    int failures = 0;  // how many loads still fail
+    int attempts = 0;
+    bool throws = false;
 
     TextureThumbnails::PageLoader loader()
     {
       return {
-        [this](const std::filesystem::path& file) {
+        [this](const std::filesystem::path& file) -> std::uint64_t {
+          ++attempts;
+          if (failures > 0)
+          {
+            --failures;
+            if (throws)
+            {
+              throw std::runtime_error("no texture");
+            }
+            return 0;
+          }
+
           std::ifstream in(file, std::ios::binary);
           pages[++next] = { std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>() };
           files.push_back(file);
@@ -207,6 +222,40 @@ TEST_F(TextureThumbnailsTest, AResetOrAnotherProjectShowsTheFileThatIsThereNow)
   const auto other = settle(thumbnails, "a.tga");
   ASSERT_TRUE(other);
   EXPECT_EQ(fake.red(*other), 30);
+}
+
+TEST_F(TextureThumbnailsTest, APageThatFailedToLoadIsWrittenAndLoadedAgain)
+{
+  writeTexture(project() / "a.tga", 10);
+  TextureThumbnails thumbnails(cache(), fake.loader(), noWait);
+  thumbnails.sync(project(), 0);
+  fake.failures = 1;
+
+  EXPECT_FALSE(settle(thumbnails, "a.tga"));
+  thumbnails.waitUntilIdle();
+  static_cast<void>(settle(thumbnails, "a.tga"));
+
+  const auto tile = frame(thumbnails, "a.tga");
+  ASSERT_TRUE(tile);
+  EXPECT_EQ(fake.red(*tile), 10);
+  EXPECT_EQ(fake.attempts, 2);
+}
+
+TEST_F(TextureThumbnailsTest, ALoaderThatAlwaysFailsIsNotRetriedForever)
+{
+  writeTexture(project() / "a.tga", 10);
+  TextureThumbnails thumbnails(cache(), fake.loader(), noWait);
+  thumbnails.sync(project(), 0);
+  fake.failures = 1000;
+  fake.throws = true;
+
+  for (int i = 0; i < 30; ++i)
+  {
+    EXPECT_FALSE(frame(thumbnails, "a.tga"));
+    thumbnails.waitUntilIdle();
+  }
+
+  EXPECT_EQ(fake.attempts, 1 + TextureThumbnails::pageLoadRetries);
 }
 
 TEST_F(TextureThumbnailsTest, AnUnusableFolderLeavesTheIcons)

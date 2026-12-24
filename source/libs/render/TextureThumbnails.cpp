@@ -138,6 +138,7 @@ void TextureThumbnails::reset()
   m_atlas.clear();
   m_entries.clear();
   m_wanted.clear();
+  m_loadFailures.clear();
 
   for (const auto& [index, page] : m_pages)
   {
@@ -230,8 +231,11 @@ void TextureThumbnails::loadOnePage()
 
   if (texture == 0)
   {
+    retryPage(written.page);
     return;
   }
+
+  m_loadFailures.erase(written.page);
 
   Page& page = m_pages[written.page];
   if (page.texture != 0)
@@ -239,6 +243,24 @@ void TextureThumbnails::loadOnePage()
     m_loader.release(page.texture);
   }
   page = { texture, written.ticket };
+}
+
+void TextureThumbnails::retryPage(const std::uint32_t page)
+{
+  if (++m_loadFailures[page] > pageLoadRetries)
+  {
+    return;
+  }
+
+  const auto loaded = m_pages.find(page);
+  const std::uint64_t shown = loaded == m_pages.end() ? 0 : loaded->second.ticket;
+  for (auto& [id, entry] : m_entries)
+  {
+    if (const auto slot = m_atlas.find(id); slot && slot->page == page && entry.ticket > shown)
+    {
+      entry.ticket = 0;
+    }
+  }
 }
 
 void TextureThumbnails::keepSessionAlive()

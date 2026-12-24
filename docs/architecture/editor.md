@@ -347,7 +347,8 @@ the tile's page is loaded. A thumbnail keeps the texture's aspect.
 
 Paths resolve as `GpuAssetCache` resolves them. A change of project root or an asset reset (which follows an
 import with Replace) starts over, and a removed asset gives up its cell. A cell is shown only from a page written
-after its thumbnail was placed, so a reused cell never shows the previous asset.
+after its thumbnail was placed, so a reused cell never shows the previous asset. A page that fails to load has
+its thumbnails placed again, up to three times in a row.
 
 Thumbnails are cached in `<user data>/cache/thumbnails`. Page files go in a folder per run under its
 `sessions/`, removed when the editor closes; folders a crashed run left are removed at a later start once a day

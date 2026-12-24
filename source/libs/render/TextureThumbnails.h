@@ -38,6 +38,9 @@ public:
     float aspect = 1.0f;  // width over height
   };
 
+  // How many times in a row a page that fails to load has its thumbnails placed again.
+  static constexpr int pageLoadRetries = 3;
+
   // folder holds the thumbnail cache and, under sessions/, this run's page files. If it cannot be used, that is
   // logged and tile() never returns a picture.
   TextureThumbnails(const std::filesystem::path& folder, PageLoader loader,
@@ -84,6 +87,8 @@ private:
   void reset();
   void placeFinished();
   void loadOnePage();
+  // Has the thumbnails the loaded page does not show placed again, which writes the page anew.
+  void retryPage(std::uint32_t page);
   void keepSessionAlive();
 
   PageLoader m_loader;
@@ -100,6 +105,7 @@ private:
   std::map<std::uint32_t, Page> m_pages;
   std::map<std::uint32_t, thumbnail::AtlasPageWriter::PageFile> m_pending;
   std::vector<std::pair<std::string, std::filesystem::path>> m_wanted;
+  std::map<std::uint32_t, int> m_loadFailures;  // failed loads of a page since its last good one
 
   std::filesystem::path m_projectRoot;
   std::uint64_t m_resetCount = 0;
