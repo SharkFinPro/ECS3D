@@ -111,12 +111,20 @@ listen on `127.0.0.1` only.
   log says why. Raise the limits with `--max-connections` and `--max-connections-per-address`.
 - **Logs.** Each program writes a log file in `ECS3D/logs` under your user data folder: `server.log`,
   `client.log` and `editor.log`. That folder is `%APPDATA%` on Windows, `~/Library/Application Support` on
-  macOS, and `$XDG_CONFIG_HOME` (or `~/.config` when it is unset) on Linux. A server that a client or editor
-  starts for you logs to `client-server.log` or `editor-server.log` instead. A second copy of the same program
-  running at once writes `editor-2.log`, `client-2.log` and so on, so the first one's log is kept, and the server
-  it starts gets the matching `editor-server-2.log`. Add `--console` to a client or editor to see its log in a
-  console window as well. A server that the launcher hosts writes `server-<project>-<port>.log`, named after the
-  project folder and the port, so servers hosted at once keep separate logs.
+  macOS, and `$XDG_CONFIG_HOME` (or `~/.config` when it is unset) on Linux. Add `--console` to a client or editor
+  to see its log in a console window as well.
+  - A server that a client or editor starts for you logs to `client-server.log` or `editor-server.log` instead.
+  - A second copy of the same program running at once writes `editor-2.log`, `client-2.log` and so on, and the
+    server it starts gets the matching `editor-server-2.log`.
+  - A server that the launcher hosts writes `server-<project>-<port>.log`, named after the project folder and the
+    port, so servers hosted at once keep separate logs.
+  - Each name's plain file belongs to the newest run using that name. The next run renames it after the time it
+    started, in UTC (`server.2026-12-23T01-02-03Z.log`, with `-2` added for a second run in the same second), so
+    after a crash and a restart the crash is in the newest of those. The five newest earlier runs are kept.
+  - A file that passes 5 MiB continues in a new one, and the lines before it go to
+    `server.<start time>.part.log`, replaced each time, so one name takes about 60 MiB at most.
+  - Errors are written at once. A program that crashes hard or is killed can lose about the last 20 ms of the
+    other lines, as can, on Windows, the server a client or editor stops when it closes.
 - **Frame and network figures.** Press F3 in a client to cycle a statistics overlay through off, compact and
   detailed; start a client with `--stats` to open it in compact mode.
 - **Fullscreen.** Press F11 in a client to switch between windowed and fullscreen. The client remembers the choice

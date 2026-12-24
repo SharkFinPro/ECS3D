@@ -108,7 +108,13 @@ while playing) the same way it already undoes an edited Transform.
   preference is on (`net::debugScriptsArgument`), read once at startup. The client's server is always optimized.
 - Each app's `main` registers a `ConsoleSink` with `Log` before anything else runs, then a `FileSink`
   writing to `<user data dir>/logs/<app>.log` (`editor`, `client` or `server`); `--log-file <path>`
-  writes elsewhere and `--no-log-file` registers none. An app writing its default log takes a log slot
+  writes elsewhere and `--no-log-file` registers none. Opening a log renames the one already there to
+  `<name>.<UTC start time>.log` and keeps the five newest (`LogFileArchive`), copying the file and emptying it
+  where it cannot be renamed. Only the process holding `<file>.lock` does this or rotates; one that shares a log
+  another holds only appends to it. A worker thread writes the lines, except that an error, and everything
+  before it, is in the file when the log call returns; `addFileSinkFromArguments` finishes the sink at exit, since
+  `Log` never destroys its sinks. A run past 5 MiB continues in a new file and keeps one `.part.log` behind it
+  (`FileSinkOptions`). An app writing its default log takes a log slot
   (`LogSlot`), so concurrent instances write separate files: slot 1 is `editor.log`, slot k is `editor-k.log`,
   each held by an exclusive OS lock on a `.log.lock` file for the process lifetime, so a crash frees it and a
   leftover log file does not. If every slot is held, the app shares slot 1's file. An app run with
