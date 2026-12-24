@@ -4,6 +4,7 @@
 #include "Component.h"
 #include <glm/vec3.hpp>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 // How a queued force becomes a change of velocity. The body stores velocity in units per tick; a queued force is in
@@ -103,6 +104,20 @@ public:
   [[nodiscard]] bool hasSkippedStep() const;
   void setSkippedStep(bool skipped);
 
+  // The velocity and world position the last contact solve left the body at, so it swept the move from there.
+  // Runtime only, never serialized or packed.
+  struct SweptMove {
+    glm::vec3 velocity;
+    glm::vec3 position;
+  };
+
+  [[nodiscard]] const std::optional<SweptMove>& getLastSweep() const;
+  void setLastSweep(const SweptMove& sweep);
+
+  void start() override;
+
+  void stop() override;
+
   [[nodiscard]] nlohmann::json serialize() override;
 
   void loadFromJSON(const nlohmann::json& componentData) override;
@@ -127,6 +142,8 @@ private:
   glm::vec3 m_nextSupportNormal{ 0 };
 
   std::vector<PendingForce> m_pendingForces;
+
+  std::optional<SweptMove> m_lastSweep;
 
   bool m_asleep = false;
   uint64_t m_sleepStamp = 0;

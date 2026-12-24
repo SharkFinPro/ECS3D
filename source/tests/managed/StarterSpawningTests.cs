@@ -156,7 +156,7 @@ public unsafe class StarterSpawningTests : IDisposable
     }
 
     Step(life, 0.1f);
-    Assert.Equal(new[] { "World.destroyObject(rock)" }, CallsTo("World.destroyObject"));
+    Assert.Equal(new[] { "World.destroyObject(rock,0)" }, CallsTo("World.destroyObject"));
 
     Step(life, 0.1f);
     Assert.Single(CallsTo("World.destroyObject"));
@@ -197,10 +197,10 @@ public unsafe class StarterSpawningTests : IDisposable
     Assert.Empty(CallsTo("World.destroyObject"));
 
     NextSpawn(spawner, "s3");
-    Assert.Equal(new[] { "World.destroyObject(s1)" }, CallsTo("World.destroyObject"));
+    Assert.Equal(new[] { "World.destroyObject(s1,0)" }, CallsTo("World.destroyObject"));
 
     NextSpawn(spawner, "s4");
-    Assert.Equal(new[] { "World.destroyObject(s1)", "World.destroyObject(s2)" }, CallsTo("World.destroyObject"));
+    Assert.Equal(new[] { "World.destroyObject(s1,0)", "World.destroyObject(s2,0)" }, CallsTo("World.destroyObject"));
   }
 
   [Fact]
@@ -217,7 +217,7 @@ public unsafe class StarterSpawningTests : IDisposable
     Assert.Empty(CallsTo("World.destroyObject"));
 
     NextSpawn(spawner, "s4");
-    Assert.Equal(new[] { "World.destroyObject(s2)" }, CallsTo("World.destroyObject"));
+    Assert.Equal(new[] { "World.destroyObject(s2,0)" }, CallsTo("World.destroyObject"));
   }
 
   private static List<Vector3> SpawnPositions(int seed, int count)
@@ -342,7 +342,7 @@ public unsafe class StarterSpawningTests : IDisposable
     Assert.Empty(CallsTo("World.destroyObject"));
 
     NextSpawn(spawner, "s2");
-    Assert.Equal(new[] { "World.destroyObject(s1)" }, CallsTo("World.destroyObject"));
+    Assert.Equal(new[] { "World.destroyObject(s1,0)" }, CallsTo("World.destroyObject"));
   }
 
   [Fact]

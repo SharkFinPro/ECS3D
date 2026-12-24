@@ -110,6 +110,10 @@ internal sealed class FakeRunningProcess : IRunningProcess
 
   public bool Killed { get; private set; }
 
+  public bool CanDetectWindow { get; set; }
+
+  public bool HasWindow { get; set; }
+
   public bool KillThrows { get; set; }
 
   public int DisposeCount => Volatile.Read(ref _disposeCount);

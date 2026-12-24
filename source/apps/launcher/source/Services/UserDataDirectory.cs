@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 
 namespace ECS3DLauncher.Services;
 
@@ -10,6 +11,7 @@ public sealed class UserDataDirectory
 {
     private const string AppFolder = "ECS3D";
     private const int MaxLogSlots = 16;
+    private const int MaxProjectNameLength = 40;
 
     private readonly HostOs _os;
     private readonly Func<string, string?> _getEnvironmentVariable;
@@ -40,6 +42,14 @@ public sealed class UserDataDirectory
 
     public string LogFile(EngineExecutable executable) =>
         Path.Combine(Resolve(), "logs", EngineExecutableNames.LogName(executable) + ".log");
+
+    // Each hosted server logs to its own file: only one can hold a port at a time. The project between "server" and
+    // the port keeps the name apart from the engine's numbered slots (server-<k>.log).
+    public string HostedServerLogFile(string projectPath, int port) =>
+        Path.Combine(
+            Resolve(),
+            "logs",
+            "server-" + FileNamePart(projectPath) + "-" + port.ToString(CultureInfo.InvariantCulture) + ".log");
 
     // The log an editor or client most recently wrote: each running instance writes <app>.log or <app>-<k>.log
     // (slots 2 to 16, see LogSlot in the engine's log library). Falls back to the plain name when none exists.
@@ -76,6 +86,20 @@ public sealed class UserDataDirectory
     public string SettingsFile() => Path.Combine(Resolve(), "launcher-settings.json");
 
     public string RecentProjectsFile() => Path.Combine(Resolve(), "recent-projects.json");
+
+    // The project's name with only characters every OS takes in a file name. Letters beyond ASCII stay: the engine
+    // reads its arguments as UTF-8.
+    private static string FileNamePart(string projectPath)
+    {
+        var name = RecentProjectPaths.DisplayName(projectPath.Replace('\\', '/').TrimEnd('/'));
+        var safe = new string(name.Select(c => char.IsLetterOrDigit(c) || c is '-' or '_' ? c : '-').ToArray()).Trim('-');
+        if (safe.Length > MaxProjectNameLength)
+        {
+            safe = safe[..MaxProjectNameLength].TrimEnd('-');
+        }
+
+        return safe.Length == 0 ? "project" : safe;
+    }
 
     // An empty variable is as useless as an unset one.
     private string? Under(string variable, params string[] subfolders)

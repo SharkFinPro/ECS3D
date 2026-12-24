@@ -77,9 +77,19 @@ internal static unsafe class TransportRecorder
 
   public static void ClientSend(TransportBackend client, byte type, byte[] payload)
   {
+    Send(client, type, payload, droppable: false);
+  }
+
+  public static void ClientSendDroppable(TransportBackend client, byte type, byte[] payload)
+  {
+    Send(client, type, payload, droppable: true);
+  }
+
+  private static void Send(TransportBackend client, byte type, byte[] payload, bool droppable)
+  {
     fixed (byte* data = payload)
     {
-      client.ClientSend(type, (nint)data, payload.Length);
+      client.ClientSend(type, (nint)data, payload.Length, droppable);
     }
   }
 
