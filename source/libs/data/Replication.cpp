@@ -8,6 +8,7 @@
 #include "objects/ObjectManager.h"
 #include "objects/WorldPlacement.h"
 #include "objects/components/Component.h"
+#include "objects/components/FiniteCheck.h"
 #include "objects/components/Transform.h"
 #include "objects/components/Script.h"
 #include "ProjectPaths.h"
@@ -20,7 +21,6 @@
 #include <Protocol.h>
 #include <nlohmann/json.hpp>
 #include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
@@ -34,76 +34,90 @@
 
 namespace replication {
 
-void packStateDelta(net::Message& message, const ObjectManager& objectManager)
-{
-  // Collect first so the entry count can lead (Message is append-only - there's no way to back-patch a
-  // header once entries are written). Each entry is uuid + the three local transform vectors.
-  struct Entry {
+namespace {
+  struct DeltaEntry {
     std::string_view uuid;
     glm::vec3 position;
     glm::vec3 rotation;
     glm::vec3 scale;
   };
-  std::vector<Entry> entries;
 
-  // This runs every server tick, and a foreign-owned transform stays foreign until something else fixes
-  // it, so logging unconditionally would repeat the same entry forever. Remembered across calls and
-  // rebuilt each time from only what is still foreign-owned, so an object that stops being foreign (fixed,
-  // or removed and its uuid never reused) drops out and would be logged again if it ever recurred.
-  // Owning strings, not views: the set outlives the call, and the objects whose cached uuid a view would
-  // point into can be destroyed in between.
-  static std::unordered_set<std::string> reportedForeignOwners;
-  std::unordered_set<std::string> stillForeignOwned;
-
-  for (const auto& object : objectManager.getAllObjects())
+  // A component's owner is set once, by the addComponent that attaches it, and nothing in the engine can attach
+  // a component to one object while owning another - so this should be unreachable. Log loudly, once per object
+  // rather than every tick, so a bug elsewhere cannot silently drop an object from the deltas.
+  void reportForeignOwner(const Object& object, std::unordered_set<std::string>& reported,
+                          std::unordered_set<std::string>& stillForeignOwned)
   {
-    const auto transform = object->getComponent<Transform>(ComponentType::transform);
+    auto uuid = std::string(object.getUUIDString());
 
-    if (!transform)
+    if (reported.insert(uuid).second)
     {
-      continue;
+      Log::error(LogCategory::server, "Object " + uuid +
+                                       " has a transform owned by a different object; skipping it in "
+                                       "the state delta.");
     }
 
-    // A component's owner is set once, by the addComponent that attaches it, and nothing in the engine
-    // can attach a component to one object while owning another - so this should be unreachable. Log
-    // loudly (once per object, not every tick) and skip just this object rather than let a bug elsewhere
-    // silently vanish from every delta.
-    if (transform->getOwner() != object.get())
-    {
-      auto uuid = std::string(object->getUUIDString());
-
-      if (reportedForeignOwners.insert(uuid).second)
-      {
-        Log::error(LogCategory::server, "Object " + uuid +
-                                         " has a transform owned by a different object; skipping it in "
-                                         "the state delta.");
-      }
-
-      stillForeignOwned.insert(std::move(uuid));
-      continue;
-    }
-
-    // Send LOCAL transforms: the client rebuilds the world transform by walking parents itself, so a
-    // parent-combined value would double-count under hierarchy.
-    const auto position = transform->getLocalPosition();
-    const auto rotation = transform->getLocalRotation();
-    const auto scale = transform->getLocalScale();
-
-    // Skip NaN/inf rather than replicate bad data (the receiver would write it straight into the scene).
-    auto finite3 = [](const glm::vec3& v) {
-      return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
-    };
-    if (!finite3(position) || !finite3(rotation) || !finite3(scale))
-    {
-      continue;
-    }
-
-    entries.push_back({ object->getUUIDString(), position, rotation, scale });
+    stillForeignOwned.insert(std::move(uuid));
   }
 
-  reportedForeignOwners = std::move(stillForeignOwned);
+  std::vector<DeltaEntry> collectDeltaEntries(const ObjectManager& objectManager, const uint64_t changedAfter)
+  {
+    std::vector<DeltaEntry> entries;
 
-  message.write(static_cast<uint32_t>(entries.size()));
+    // Remembered across calls and rebuilt each time from only what is still foreign-owned, so an object that
+    // stops being foreign (fixed, or removed and its uuid never reused) would be logged again if it recurred.
+    // Owning strings, not views: the set outlives the call, and the objects whose cached uuid a view would
+    // point into can be destroyed in between.
+    static std::unordered_set<std::string> reportedForeignOwners;
+    std::unordered_set<std::string> stillForeignOwned;
+
+    for (const auto& object : objectManager.getAllObjects())
+    {
+      const auto transform = object->getComponent<Transform>(ComponentType::transform);
+
+      if (!transform)
+      {
+        continue;
+      }
+
+      // Before the changedAfter filter, so an unchanged object is still checked.
+      if (transform->getOwner() != object.get())
+      {
+        reportForeignOwner(*object, reportedForeignOwners, stillForeignOwned);
+        continue;
+      }
+
+      if (transform->getLocalUpdateID() <= changedAfter)
+      {
+        continue;
+      }
+
+      // Send LOCAL transforms: the client rebuilds the world transform by walking parents itself, so a
+      // parent-combined value would double-count under hierarchy.
+      const auto position = transform->getLocalPosition();
+      const auto rotation = transform->getLocalRotation();
+      const auto scale = transform->getLocalScale();
+
+      // Skip NaN/inf rather than replicate bad data (the receiver would write it straight into the scene).
+      if (finiteCheck::isFinite(position) && finiteCheck::isFinite(rotation) && finiteCheck::isFinite(scale))
+      {
+        entries.push_back({ object->getUUIDString(), position, rotation, scale });
+      }
+    }
+
+    reportedForeignOwners = std::move(stillForeignOwned);
+
+    return entries;
+  }
+}
+
+uint32_t packStateDelta(net::Message& message, const ObjectManager& objectManager, const uint64_t changedAfter)
+{
+  // Collected first so the entry count can lead: Message is append-only, so a header cannot be back-patched.
+  const auto entries = collectDeltaEntries(objectManager, changedAfter);
+  const auto count = static_cast<uint32_t>(entries.size());
+
+  message.write(count);
   for (const auto& entry : entries)
   {
     message.writeString(entry.uuid);
@@ -111,6 +125,8 @@ void packStateDelta(net::Message& message, const ObjectManager& objectManager)
     message.write(entry.rotation);
     message.write(entry.scale);
   }
+
+  return count;
 }
 
 void unpackStateDelta(const ObjectManager& objectManager, const net::Message& message)

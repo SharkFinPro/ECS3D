@@ -25,7 +25,7 @@ enum class MessageType : uint8_t {
   undefined,
   join,         // client -> server: request the initial Snapshot (carries role + auth at handshake)
   snapshot,     // server -> client: full project/scene state (ProjectPacker::pack())
-  stateDelta,   // server -> client: per-tick transform stream, packed binary (replication::packStateDelta)
+  stateDelta,   // server -> client: transforms changed since the last one, packed binary (replication::packStateDelta)
   inputState,    // client -> server: local input for the scripts to read. Payload: focused (bool),
                  // key count (uint32) + that many key codes (int32), then the mouse block: mouseX, mouseY,
                  // mouseDeltaX, mouseDeltaY, scrollY (5x float), buttons (uint8 bitmask L/R/M), then

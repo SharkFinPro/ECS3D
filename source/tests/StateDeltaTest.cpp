@@ -379,6 +379,23 @@ TEST_F(StateDeltaLogTest, LogsAnErrorOnceAndSkipsAnObjectWhoseTransformHasAForei
   EXPECT_EQ(sink->snapshot().size(), 2u);
 }
 
+TEST_F(StateDeltaLogTest, ChecksForAForeignOwnerEvenOnAnObjectThatDidNotChange)
+{
+  const auto sink = addRingBuffer();
+
+  const auto source = makeScene();
+
+  const auto healthy = addObject(source, "Healthy");
+  const auto misowned = addObject(source, "Misowned");
+  transformOf(misowned)->setOwner(healthy.get());
+
+  net::Message message(net::MessageType::stateDelta);
+  const auto count = replication::packStateDelta(message, *source.objectManager, Transform::latestUpdateID());
+
+  EXPECT_EQ(count, 0u);
+  EXPECT_EQ(sink->snapshot().size(), 1u);
+}
+
 TEST(StateDelta, AnEntryForAnObjectTheReceiverDoesNotHaveDoesNotDerailTheRest)
 {
   const auto source = makeScene();

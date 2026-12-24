@@ -32,7 +32,7 @@ namespace net {
 }
 
 // Per-tick state replication. The full Snapshot (on join) is the packed project blob (ProjectPacker);
-// the StateDelta is the lighter per-tick stream: each object's uuid + local transform, packed as binary
+// the StateDelta is the lighter per-tick stream: the uuid + local transform of each object it names, packed as binary
 // straight into the message (count-prefixed entries) rather than JSON. The server packs it from its
 // authoritative scene, the client unpacks it into its replicated view. This lives in ECS3DData (it
 // reads/writes the scene data); the net layer only carries the resulting bytes.
@@ -40,7 +40,9 @@ enum class SceneStatus : uint8_t;
 
 namespace replication {
 
-void packStateDelta(net::Message& message, const ObjectManager& objectManager);
+// Writes an entry for each object whose Transform::getLocalUpdateID is above changedAfter (0: every object) and
+// returns how many it wrote.
+uint32_t packStateDelta(net::Message& message, const ObjectManager& objectManager, uint64_t changedAfter = 0);
 
 // Not transactional: entries read whole before a truncation point are applied, then the read throws.
 void unpackStateDelta(const ObjectManager& objectManager, const net::Message& message);

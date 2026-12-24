@@ -30,6 +30,14 @@ public:
   // caches of world-space geometry.
   [[nodiscard]] uint64_t getWorldUpdateID() const;
 
+  // getWorldUpdateID without the ancestors: changes when this object's own local values may have, or it is
+  // reparented. Update ids all come from one increasing clock, so one above an earlier latestUpdateID() is
+  // newer than that reading.
+  [[nodiscard]] uint64_t getLocalUpdateID() const;
+
+  // The newest update id handed out.
+  [[nodiscard]] static uint64_t latestUpdateID();
+
   // A new parent, or an ancestor gaining or losing its Transform, changes the world transform without
   // touching any local value.
   void markReparented();
