@@ -50,6 +50,19 @@ TEST(EditorConnectionStateTest, SpawnedServerDropBeforeAnyMessageIsALostConnecti
   EXPECT_EQ(editorConnectionAfterLoss(false, false), EditorConnectionState::connectionLost);
 }
 
+TEST(EditorConnectionStateTest, ARefusedTokenReadsAsRejectedUntilTheNextConnect)
+{
+  EditorConnectionTracker tracker;
+  tracker.onTokenRejected();
+
+  EXPECT_EQ(tracker.state(), EditorConnectionState::editTokenRejected);
+  tracker.onEditStatus(true);
+  EXPECT_EQ(tracker.state(), EditorConnectionState::editTokenRejected);
+
+  tracker.onConnect();
+  EXPECT_EQ(tracker.state(), EditorConnectionState::connected);
+}
+
 TEST(EditorConnectionStateTest, TrackerStartsConnected)
 {
   const EditorConnectionTracker tracker;
@@ -182,6 +195,20 @@ TEST(EditorConnectionStateTest, FailedInitialConnectReadsAsNotConnected)
   EXPECT_NE(editorConnectionPanelNotice(tracker.state()), nullptr);
   EXPECT_NE(std::strstr(editorConnectionLogMessage(tracker.state()), "Could not connect"), nullptr);
   EXPECT_TRUE(tracker.isLost());
+}
+
+TEST(EditorConnectionStateTest, ConnectingIsNotEditableUntilConnected)
+{
+  EditorConnectionTracker tracker;
+
+  tracker.onConnecting();
+  tracker.onEditStatus(true);
+
+  EXPECT_EQ(tracker.state(), EditorConnectionState::notConnected);
+
+  tracker.onConnect();
+
+  EXPECT_EQ(tracker.state(), EditorConnectionState::connected);
 }
 
 TEST(EditorConnectionStateTest, ReconnectAfterAFailedConnectClearsTheBadge)

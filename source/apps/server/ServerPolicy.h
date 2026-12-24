@@ -27,6 +27,12 @@
   return !net::isMutationMessage(type) || (editMode && connectionIsEditor);
 }
 
+// Only an edit server sends the checksums a view asks after, and an answer costs a whole project pack.
+[[nodiscard]] constexpr bool isSnapshotRequestAllowed(const bool editMode, const bool joined) noexcept
+{
+  return editMode && joined;
+}
+
 // The root an editor sent with a loaded project, when it differs from the one scripts compile from now; an
 // absent root (an editor attached with --host, which cannot share its folder) changes nothing.
 [[nodiscard]] inline std::optional<std::filesystem::path> scriptRootChange(
@@ -314,6 +320,25 @@ struct JoinPlan
 [[nodiscard]] inline bool needsOpenEditWarning(const bool openEdit, const std::string& token)
 {
   return openEdit && token.empty();
+}
+
+// --control-stdin reads the token from the parent, so a --token beside it would be silently replaced.
+[[nodiscard]] inline bool hasTwoTokenSources(const bool controlStdin, const std::string& token)
+{
+  return controlStdin && !token.empty();
+}
+
+// A port for a message; 0 means the OS picks one, which is reported once the server is listening.
+[[nodiscard]] inline std::string describePort(const int port)
+{
+  return port == 0 ? "chosen by the OS and logged at startup" : std::to_string(port);
+}
+
+// Contains the secret, so it is for the console only and never for Log.
+[[nodiscard]] inline std::string generatedTokenAnnouncement(const std::string& token, const int port)
+{
+  return "Generated edit token " + token + ". Attach an editor with --host <host> --port <" + describePort(port) +
+         "> --token " + token + ".";
 }
 
 // One tick's network drain. The dropped connections are taken before the inbox is drained and handled after it, so

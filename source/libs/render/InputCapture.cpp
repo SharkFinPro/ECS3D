@@ -1,9 +1,11 @@
 #include "InputCapture.h"
 #include "InputFocus.h"
+#include "KeyEventLog.h"
 #include <imgui.h>
 #include <VulkanEngine/VulkanEngine.h>
 #include <VulkanEngine/components/window/Window.h>
 #include <GLFW/glfw3.h>
+#include <utility>
 
 namespace input {
 
@@ -30,9 +32,28 @@ bool detachedWindowFocused()
   return false;
 }
 
+// GLFW_MOUSE_BUTTON_{LEFT,RIGHT,MIDDLE} and ImGui's buttons are both 0/1/2; this packs them into the MouseButtonBit
+// mask. ImGui spreads a press and release from one poll over two frames, so a quick click is not lost, which
+// reading the window's state would do.
+uint8_t heldButtons(const vke::Window& window)
+{
+  const bool hasImGui = ImGui::GetCurrentContext() != nullptr;
+  uint8_t buttons = 0;
+
+  for (int button = 0; button < 3; ++button)
+  {
+    if (hasImGui ? ImGui::GetIO().MouseDown[button] : window.buttonIsPressed(button))
+    {
+      buttons |= static_cast<uint8_t>(1u << button);
+    }
+  }
+
+  return buttons;
 }
 
-InputSnapshot capture(const vke::VulkanEngine& renderer)
+}
+
+InputSnapshot capture(const vke::VulkanEngine& renderer, std::vector<KeyEvent> keyEvents)
 {
   InputSnapshot snapshot;
 
@@ -45,9 +66,10 @@ InputSnapshot capture(const vke::VulkanEngine& renderer)
   const bool focused = anyWindowFocused(glfwGetWindowAttrib(window->getWindow(), GLFW_FOCUSED) == GLFW_TRUE,
                                         detachedWindowFocused());
 
-  // Poll the keys the ScriptBridge Key enum exposes: space, the shift keys, the arrow keys, and A-Z. The window only
-  // reports a key as pressed while it has focus, so this naturally goes quiet when the user tabs away.
-  const auto poll = [&](const int low, const int high) {
+  // Poll the exposed keys. The window only reports a key as pressed while it has focus, so this naturally goes
+  // quiet when the user tabs away.
+  for (const auto& [low, high] : exposedKeys)
+  {
     for (int key = low; key <= high; ++key)
     {
       if (window->keyIsPressed(key))
@@ -55,13 +77,9 @@ InputSnapshot capture(const vke::VulkanEngine& renderer)
         snapshot.keys.push_back(key);
       }
     }
-  };
+  }
 
-  poll(32, 32);    // space
-  poll(65, 90);    // A-Z
-  poll(340, 340);  // left shift
-  poll(344, 344);  // right shift
-  poll(262, 265);  // right/left/down/up arrows
+  snapshot.keyEvents = std::move(keyEvents);
 
   // Mouse: absolute cursor position, this frame's movement (current - previous cursor, both cached by
   // the window each frame), the vertical scroll accumulated this frame, and the button state as a mask.
@@ -77,10 +95,7 @@ InputSnapshot capture(const vke::VulkanEngine& renderer)
 
   snapshot.scrollY = static_cast<float>(window->getScroll());
 
-  // GLFW_MOUSE_BUTTON_{LEFT,RIGHT,MIDDLE} are 0/1/2; pack them into the MouseButtonBit mask.
-  if (window->buttonIsPressed(0)) { snapshot.buttons |= mouseButtonLeft; }
-  if (window->buttonIsPressed(1)) { snapshot.buttons |= mouseButtonRight; }
-  if (window->buttonIsPressed(2)) { snapshot.buttons |= mouseButtonMiddle; }
+  snapshot.buttons = heldButtons(*window);
 
   applyFocus(snapshot, focused);
 

@@ -13,6 +13,9 @@ full notes are in [docs/architecture/apps.md](../../../docs/architecture/apps.md
 - The server lane's sample-close rule lives in `ServerPolicy.h` and the stats line text in `StatsSummary.h`; the suite
   includes both, and `ServerStatsFeed.h` (the serverStats feed). `mayReceiveServerStats` and `serverStatsPeriod`
   are policy in `ServerPolicy.h`. See [profiling.md](../../../docs/architecture/profiling.md).
+- With `--control-stdin`, `ParentChannel` owns the pipe on stdin and leaves the null device there. Nothing else may
+  read it, and it is read with the OS calls, never the CRT `FILE` layer, since a blocked CRT read can hang exit.
+- A generated edit token is printed to stdout and never passed to `Log`.
 - A loaded scene starts stopped until the editor presses play; a play server starts its scene itself.
 - Structural changes from a tick replicate after it: `broadcastStructuralChanges` flushes queued script spawns and
   deletions, then sends the incremental messages.
@@ -20,6 +23,6 @@ full notes are in [docs/architecture/apps.md](../../../docs/architecture/apps.md
   an editor without a token. `forwardDrainedLog` in `ServerPolicy.h` sets each batch's caps.
 - Which refused edits answer with a resync snapshot is decided in `ServerPolicy.h`.
 - `DefaultParticleEffects.cpp`, `DefaultParticleLayers.cpp`, `DefaultParticles.cpp`, `DefaultProject.cpp`, `DefaultScenes.cpp`, `DefaultShapes.cpp`, `DefaultTerrain.cpp`, `DefaultTerrainCaves.cpp`, `DefaultTerrainPaint.cpp`,
-  `DefaultTerrainTiles.cpp`, `DefaultWelcome.cpp`, `RestPose.cpp` and `ShutdownSignal.cpp` compile into the test suite. The shape formulas mirror `tools/shapes/library.py`, and a test pins coordinates from both.
+  `DefaultTerrainTiles.cpp`, `DefaultWelcome.cpp`, `ParentChannel.cpp`, `RestPose.cpp` and `ShutdownSignal.cpp` compile into the test suite. The shape formulas mirror `tools/shapes/library.py`, and a test pins coordinates from both.
 - Outside the Particles gallery, a built-in scene places an effect only at the object that motivates it (a light, a landmark, a terrain feature). Add the row to `DefaultParticlesTest`'s motivation table with it. An effect a `ContactEffect` script plays where bodies land and slide is stated in its host table instead.
 - Each file in `defaultAssets/` has its source and license in `defaultAssets/LICENSES.md`.

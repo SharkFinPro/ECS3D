@@ -153,6 +153,17 @@ TEST_F(PortFileTest, WaitStillReturnsAPortWrittenJustBeforeTheChildExited)
   EXPECT_EQ(result.port, 6789);
 }
 
+TEST_F(PortFileTest, WaitStopsWhenThePauseSaysSo)
+{
+  int pauses = 0;
+
+  const auto result = net::waitForPortFile(m_file, 30s, [] { return false; }, 10ms,
+                                           [&pauses](const std::chrono::milliseconds) { return ++pauses == 2; });
+
+  EXPECT_EQ(result.status, net::PortFileWait::stopped);
+  EXPECT_EQ(pauses, 2);
+}
+
 TEST_F(PortFileTest, RemoveDeletesTheFileAndItsTemporarySibling)
 {
   ASSERT_TRUE(net::writePortFile(m_file, 1234));

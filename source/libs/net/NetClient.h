@@ -5,6 +5,7 @@
 #include "ClientTransport.h"
 #include "MessageQueue.h"
 #include "TrafficCounters.h"
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -17,13 +18,24 @@ public:
 
   ~NetClient();
 
-  void connect(const std::string& host, int port, Role role, const std::string& authToken);
+  // Returns accepted once connected (also when already connected), else why the attempt failed.
+  ConnectResult connect(const std::string& host, int port, Role role, const std::string& authToken);
 
   void disconnect();
 
   void send(const Message& message) const;
 
-  [[nodiscard]] bool isConnected() const { return m_state.isConnected(); }
+  // False while sends are held, whatever the link is doing.
+  [[nodiscard]] bool isConnected() const { return !m_sendsHeld && m_state.isConnected(); }
+
+  // Whether the connection is established, held or not.
+  [[nodiscard]] bool isLinked() const { return m_state.isConnected(); }
+
+  // While another thread runs connect() (or closes what it opened), the app holds sends and releases them
+  // once it has seen the result, so send() never reaches a transport that is still changing.
+  void holdSends() { m_sendsHeld = true; }
+
+  void releaseSends() { m_sendsHeld = false; }
 
   [[nodiscard]] bool poll(Message& message);
 
@@ -49,6 +61,8 @@ private:
   mutable TrafficCounters m_traffic;
 
   ClientConnectionState m_state;
+
+  std::atomic<bool> m_sendsHeld = false;
 };
 
 }

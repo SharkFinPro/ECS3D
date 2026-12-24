@@ -88,6 +88,9 @@ public:
     std::function<void(const uuids::uuid& assetUUID, const std::string& name, const std::string& before,
                        const std::string& after)> commit);
 
+  // True while the registry holds an asset edit that has not been sent (a particle effect preview).
+  [[nodiscard]] bool hasUnsentAssetEdit() const;
+
   // objectManager may be null (no scene loaded yet): the window is still drawn (empty) so it stays
   // present/dockable instead of popping in and out. activeSceneUUID is the currently loaded scene, used
   // by the scene inspector's is-active indicator (nullopt when no scene is loaded).

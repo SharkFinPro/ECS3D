@@ -201,6 +201,24 @@ TEST(FindPlayerCamera, SkipsAControllerWithoutACameraAndFindsALaterOneThatHasIt)
   EXPECT_EQ(findPlayerCamera(*scene.objectManager, 2), withCamera->getUUID());
 }
 
+TEST(FindPlayerCamera, FollowsTheTreeOrderAfterAReorder)
+{
+  const auto scene = fixtures::makeScene();
+  const auto first = fixtures::addObject(scene, "First");
+  const auto second = fixtures::addObject(scene, "Second");
+  for (const auto& object : { first, second })
+  {
+    addController(object, 2);
+    addCamera(object);
+  }
+  ASSERT_EQ(findPlayerCamera(*scene.objectManager, 2), first->getUUID());
+
+  const auto reorder = replication::buildReorderObject(second->getUUID(), nullptr, 0);
+  ASSERT_EQ(replication::applySceneEdit(*scene.objectManager, reorder), replication::SceneEditResult::applied);
+
+  EXPECT_EQ(findPlayerCamera(*scene.objectManager, 2), second->getUUID());
+}
+
 TEST(FindPlayerCamera, IsEmptyForAMissingSlotOrACameraOnAnotherSlot)
 {
   const auto scene = fixtures::makeScene();

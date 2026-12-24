@@ -6,6 +6,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <set>
+#include <string>
 #include <vector>
 
 namespace {
@@ -55,7 +57,7 @@ TEST_F(NetClientTest, ConnectForwardsHostPortRoleAndToken)
 
 TEST_F(NetClientTest, AFailedConnectLeavesTheClientDisconnectedAndSendsNothing)
 {
-  transport->connectResult = false;
+  transport->connectResult = net::ConnectResult::refused;
 
   client->connect("localhost", 3000, net::Role::player, "");
 
@@ -86,14 +88,65 @@ TEST_F(NetClientTest, AThrowingTransportLeavesTheClientDisconnectedAndUnreachabl
 
 TEST_F(NetClientTest, AFailedConnectCanBeRetried)
 {
-  transport->connectResult = false;
+  transport->connectResult = net::ConnectResult::refused;
   client->connect("localhost", 3000, net::Role::player, "");
 
-  transport->connectResult = true;
+  transport->connectResult = net::ConnectResult::accepted;
   client->connect("localhost", 3000, net::Role::player, "");
 
   EXPECT_TRUE(client->isConnected());
   EXPECT_EQ(transport->connectCalls.size(), 2u);
+}
+
+TEST_F(NetClientTest, ConnectReturnsTheTransportsResultAndOnlyAcceptedConnects)
+{
+  transport->connectResult = net::ConnectResult::serverFull;
+  EXPECT_EQ(client->connect("localhost", 3000, net::Role::player, ""), net::ConnectResult::serverFull);
+  EXPECT_FALSE(client->isConnected());
+
+  transport->connectResult = net::ConnectResult::accepted;
+  EXPECT_EQ(client->connect("localhost", 3000, net::Role::player, ""), net::ConnectResult::accepted);
+  EXPECT_TRUE(client->isConnected());
+  EXPECT_EQ(client->connect("localhost", 3000, net::Role::player, ""), net::ConnectResult::accepted);
+}
+
+TEST(ConnectResultTest, OnlyAnswersThatRetryingCannotChangeEndTheRetries)
+{
+  for (const auto result : { net::ConnectResult::serverFull, net::ConnectResult::tooManyFromAddress,
+                             net::ConnectResult::wrongToken, net::ConnectResult::wrongVersion })
+  {
+    EXPECT_TRUE(net::endsConnectRetries(result)) << net::describe(result);
+  }
+
+  for (const auto result : { net::ConnectResult::failed, net::ConnectResult::accepted, net::ConnectResult::refused,
+                             net::ConnectResult::timedOut, net::ConnectResult::badHandshake })
+  {
+    EXPECT_FALSE(net::endsConnectRetries(result)) << net::describe(result);
+  }
+}
+
+TEST(ConnectResultTest, EveryFailureHasItsOwnReason)
+{
+  std::set<std::string> reasons;
+  for (int value = 0; value <= static_cast<int>(net::ConnectResult::badHandshake); ++value)
+  {
+    reasons.insert(net::describe(static_cast<net::ConnectResult>(value)));
+  }
+
+  EXPECT_EQ(reasons.size(), 9u);
+}
+
+TEST(ConnectResultTest, OnlyAnUnansweredAttemptSuggestsAVersionMismatch)
+{
+  for (int value = 0; value <= static_cast<int>(net::ConnectResult::badHandshake); ++value)
+  {
+    const auto result = static_cast<net::ConnectResult>(value);
+    const bool unanswered = result == net::ConnectResult::failed || result == net::ConnectResult::timedOut;
+    const std::string hint = net::versionHint(result);
+
+    EXPECT_EQ(hint.find("different version") != std::string::npos, unanswered) << net::describe(result);
+    EXPECT_EQ(hint.empty(), !unanswered) << net::describe(result);
+  }
 }
 
 TEST_F(NetClientTest, ConnectWhileConnectedDoesNotCallTheTransportAgain)
@@ -116,6 +169,35 @@ TEST_F(NetClientTest, SendForwardsOnlyOnceConnected)
   ASSERT_EQ(transport->sendCalls.size(), 1u);
   EXPECT_EQ(transport->sendCalls[0].type, static_cast<uint8_t>(net::MessageType::inputState));
   EXPECT_EQ(transport->sendCalls[0].payload, (std::vector<uint8_t>{8, 0, 200}));
+}
+
+TEST_F(NetClientTest, HeldSendsDropUntilReleasedWhileTheLinkStaysUp)
+{
+  client->holdSends();
+  client->connect("localhost", 1, net::Role::player, "");
+
+  client->send(messageWith(net::MessageType::join, {1}));
+
+  EXPECT_TRUE(client->isLinked());
+  EXPECT_FALSE(client->isConnected());
+  EXPECT_TRUE(transport->sendCalls.empty());
+
+  client->releaseSends();
+  client->send(messageWith(net::MessageType::join, {1}));
+
+  EXPECT_TRUE(client->isConnected());
+  EXPECT_EQ(transport->sendCalls.size(), 1u);
+}
+
+TEST_F(NetClientTest, DisconnectClosesALinkWhoseSendsAreHeld)
+{
+  client->holdSends();
+  client->connect("localhost", 1, net::Role::player, "");
+
+  client->disconnect();
+
+  EXPECT_EQ(transport->disconnectCalls, 1);
+  EXPECT_FALSE(client->isLinked());
 }
 
 TEST_F(NetClientTest, OnlyInputStateIsSentAsDroppable)

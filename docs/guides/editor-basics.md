@@ -136,11 +136,16 @@ and type filter chips.
   example a text file named `.glb`), with the reason in the dialog and a warning in the Console; a model that passes
   this check but still fails to parse is logged by name when the renderer first loads it. New Terrain is covered in
   [Terrain](terrain.md).
+- Imports and new scripts go into the project's folder. A new or template project has none yet, so Save As opens
+  first; repeat the action once the project is saved.
+- If the name is already used in the project, choose Replace, Keep both or Cancel. Replace keeps the asset and
+  everything that uses it, but the old file cannot be brought back with undo.
 - Double-click a scene to make it the active scene. You can also drag a scene onto the viewport.
 - Drag a model or texture onto a matching slot in the Inspector. Drag a prefab onto the Objects panel to
   instantiate it, or onto an object row to instantiate it as a child.
 - Selecting an asset shows it in the Inspector. Models, textures, scripts and prefabs can be renamed
-  there, which changes only the display name. A scene can be renamed too, which changes the scene's real name;
+  there, which changes only the display name. The rename applies when you press Enter or click away, as one undo
+  step, and Escape cancels it. A scene can be renamed too, which changes the scene's real name;
   a name another asset already uses is refused. Prefab contents are editable in place.
 - The Inspector's Delete Asset button removes an asset after a confirmation. For a scene it also deletes the
   scene's objects and scene scripts; Edit > Undo restores the whole scene. You can't delete the active scene

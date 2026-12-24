@@ -1,6 +1,7 @@
 #ifndef CLIENTAPP_H
 #define CLIENTAPP_H
 
+#include <DriftDetector.h>
 #include <Lane.h>
 #include <Protocol.h>
 #include <Replication.h>
@@ -34,9 +35,14 @@ class GpuAssetCache;
 class RenderSystem;
 class SettingsStore;
 
+namespace input {
+  class KeyEventRecorder;
+}
+
 namespace net {
   class NetClient;
   class ServerProcess;
+  class ServerConnector;
   class Message;
 }
 
@@ -72,6 +78,12 @@ private:
   std::shared_ptr<ManagedHost> m_host;
   std::unique_ptr<net::ServerProcess> m_serverProcess;
   std::shared_ptr<net::NetClient> m_netClient;
+  // Declared after the process and client its thread reaches, so it is destroyed first.
+  std::unique_ptr<net::ServerConnector> m_connector;
+  // The file the spawned server writes its bound port to; empty when it listens on m_options.port.
+  std::filesystem::path m_portFile;
+  // Set once the server is connected and joined; nothing is received or sent for it before that.
+  bool m_joined = false;
 
   std::shared_ptr<ComponentRegistry> m_componentRegistry;
   std::shared_ptr<AssetRegistry> m_assetRegistry;
@@ -84,6 +96,7 @@ private:
   std::unique_ptr<SettingsStore> m_settings;
 
   std::shared_ptr<vke::VulkanEngine> m_renderer;
+  std::unique_ptr<input::KeyEventRecorder> m_keyEventRecorder;
   std::shared_ptr<vke::View> m_sceneView;
   std::shared_ptr<GpuAssetCache> m_assetCache;
   std::shared_ptr<RenderSystem> m_renderSystem;
@@ -113,6 +126,9 @@ private:
   // which object's Camera the client renders through. mutable: set from the const message-apply path.
   mutable int32_t m_playerSlot = -1;
 
+  // Asks for a snapshot when the server's project checksums stop matching this view's.
+  DriftDetector m_driftDetector;
+
   // The server's play state, which decides whether particle effects draw.
   SceneStatus m_sceneStatus = SceneStatus::stopped;
 
@@ -126,13 +142,16 @@ private:
 
   void toggleFullscreen();
 
+  // False when there is no server to connect to; m_connectionNotice says why.
+  [[nodiscard]] bool launchServer();
   void connectToServer();
-  // Reads the port the spawned server bound from its port file, and stops early if the server exits first.
-  // True when connecting should go on; false after reporting why it cannot.
-  [[nodiscard]] bool awaitSpawnedServerPort(const std::filesystem::path& portFile,
-                                            std::chrono::steady_clock::time_point deadline);
-  [[nodiscard]] bool spawnedServerExited() const;
-  void reportSpawnedServerExited();
+  // Joins once the connector has connected, or reports why it did not.
+  void pollConnector();
+  void joinServer();
+  // Stops the spawned server and removes its port file. The connector must be gone first.
+  void stopSpawnedServer();
+
+  void displayConnecting();
 
   void sendInput();
 
@@ -147,6 +166,9 @@ private:
 
   void applyMessage(const net::Message& message);
 
+  // The sceneEdit and script-driven object messages, split out of applyMessage().
+  void applyStructureMessage(const net::Message& message);
+
   void handleSnapshot(const net::Message& message);
 
   void handleTerrainChunks(const net::Message& message);
@@ -154,6 +176,8 @@ private:
   void handleStateDelta(const net::Message& message) const;
 
   void handleEditComponent(const net::Message& message) const;
+
+  void handleSceneEdit(const net::Message& message) const;
 
   void handleObjectSpawned(const net::Message& message) const;
 
@@ -164,6 +188,8 @@ private:
   void handlePlayerSlot(const net::Message& message) const;
 
   void handleSceneStatus(const net::Message& message);
+
+  void handleProjectChecksum(const net::Message& message);
 
   // The object this client should render through: the one carrying a PlayerController for this client's
   // player slot and a Camera. nullopt when the slot is still unknown or no such camera exists - the

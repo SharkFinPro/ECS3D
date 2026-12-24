@@ -257,25 +257,3 @@ void copyProjectContent(const std::filesystem::path& from, const std::filesystem
     }
   }
 }
-
-ImportDestination importDestination(const std::filesystem::path& root, const std::filesystem::path& sourceFile,
-                                    const std::string& name, const ImportKind kind)
-{
-  const std::filesystem::path folder =
-    std::filesystem::path("assets") / (kind == ImportKind::model ? "models" : "textures");
-  const std::filesystem::path typedName = std::filesystem::path(name).filename();
-  const std::string stem = typedName.empty() || typedName == "." || typedName == ".." ? sourceFile.stem().string() : typedName.string();
-  const std::string extension = sourceFile.extension().string();
-
-  std::string fileName = stem + extension;
-  if (!root.empty())
-  {
-    std::error_code error;
-    for (int suffix = 1; std::filesystem::exists(root / folder / fileName, error) && suffix < 100000; ++suffix)
-    {
-      fileName = stem + "-" + std::to_string(suffix) + extension;
-    }
-  }
-
-  return { root / folder / fileName, (folder / fileName).generic_string() };
-}

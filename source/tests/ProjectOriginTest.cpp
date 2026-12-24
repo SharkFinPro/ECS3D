@@ -184,6 +184,14 @@ TEST_F(ProjectOriginTest, AssetWritesAreBlockedOnlyOnAnUnsavedTemplate)
   EXPECT_FALSE(assetWritesBlocked(false, true));
 }
 
+TEST_F(ProjectOriginTest, AssetWritesAreBlockedWithNoProjectFolder)
+{
+  EXPECT_TRUE(assetWritesBlocked(false, false, {}));
+  EXPECT_TRUE(assetWritesBlocked(false, true, {}));
+  EXPECT_FALSE(assetWritesBlocked(false, false, m_dir));
+  EXPECT_TRUE(assetWritesBlocked(true, false, m_dir));
+}
+
 TEST_F(ProjectOriginTest, DefaultSaveFolderSkipsFilledFoldersButNotEmptyOnes)
 {
   addFile("Empty 3D/project.ecs3d", "{}");

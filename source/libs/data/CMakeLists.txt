@@ -1,12 +1,18 @@
 project(ECS3DData)
 
 add_library(${PROJECT_NAME}
+  AssetImport.cpp
+  AssetImport.h
   ColliderOffsetMigration.cpp
   ColliderOffsetMigration.h
   ComponentRegistry.cpp
   ComponentRegistry.h
   ComponentRegistration.cpp
   ComponentRegistration.h
+  ChecksumSchedule.h
+  DriftDetector.h
+  EditBroadcast.cpp
+  EditBroadcast.h
   ModelFileReferences.cpp
   ModelFileReferences.h
   NewUuid.cpp
@@ -28,6 +34,7 @@ add_library(${PROJECT_NAME}
   PlayerSlots.h
   Replication.cpp
   Replication.h
+  KeyEvent.h
   StateDeltaStream.cpp
   StateDeltaStream.h
   WireTypes.h
@@ -141,6 +148,8 @@ add_library(${PROJECT_NAME}
   objects/WorldPlacement.h
   objects/components/Component.cpp
   objects/components/Component.h
+  objects/components/ComponentFieldReader.cpp
+  objects/components/ComponentFieldReader.h
   objects/components/FiniteCheck.h
   objects/components/RotationConvention.h
   objects/components/Transform.cpp

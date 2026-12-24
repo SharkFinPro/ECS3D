@@ -16,13 +16,20 @@ notes are in [docs/architecture/transport.md](../../../docs/architecture/transpo
   disconnect join every socket thread before clearing the `g_activeServer`/`g_activeClient` pointers the callbacks
   read.
 - `MessageQueue.cpp`, `CommandLineSplit.cpp`, `ClientConnectionState.cpp`, `EditorConnections.cpp`, `RemoteStats.cpp`,
-  `ServerStats.cpp`, `StatsSubscriptions.cpp`, `NetServer.cpp`, `NetClient.cpp`, `PortFile.cpp` and `ServerProcess.cpp` compile into the test suite, so
+  `ServerStats.cpp`, `StatsSubscriptions.cpp`, `NetServer.cpp`, `NetClient.cpp`, `PortFile.cpp`, `ServerConnector.cpp` and
+  `ServerProcess.cpp` compile into the test suite, so
   they stay free of the CLR: every managed call belongs in `ManagedServerTransport`/`ManagedClientTransport`, behind
   `ServerTransport`/`ClientTransport`. `EditToken.h` (`net::generateEditToken`, 128 bits from `std::random_device`) is
   header-only so the suite can include it too, and so is `TrafficRates.h`.
+- `ServerConnector` runs `NetClient::connect` on its own thread. The app holds sends until it has seen the result, so
+  `send()` on the main thread never reads a transport another thread is changing. Its hooks reach the server process
+  and the net client, so destroy it before them.
 - Appending a `MessageType` also updates `messageTypeCount`, the `static_assert`'s last enumerator and
   `messageTypeName` in `Protocol.h`; nothing fails if one is missed.
 - `ServerProcess` launches a child server from one flag string. `CommandLineSplit` splits it on Linux and macOS,
   honoring double quotes the way the Windows C runtime does.
+- A secret goes in `ServerLaunchOptions::token`, written to the child's stdin, never in the flag string. The pipe's
+  write end must reach no child (Windows passes an explicit handle list, POSIX marks both ends close-on-exec), since
+  the child takes end of file as its order to stop.
 - The `Transport/` project builds through CMake only. A direct `dotnet build` or `dotnet publish` breaks the next CMake
   build with error CS0579.
