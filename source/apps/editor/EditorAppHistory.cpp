@@ -285,6 +285,9 @@ void EditorApp::reportHistoryOutcome(const edits::HistoryOutcome& outcome, const
 
 void EditorApp::handleHistoryRefused(const net::Message& message)
 {
+  // A refused step can be half applied (several messages, or a throw), so no position may read as saved.
+  m_saveUI->markEdited();
+
   const auto refusal = edits::unpackHistoryRefusal(message);
   if (!refusal)
   {
@@ -301,9 +304,6 @@ void EditorApp::handleHistoryRefused(const net::Message& message)
 
   if (!rejection)
   {
-    // Another message of the same step, or a step the history no longer holds (a new edit since, say): no position
-    // tracks its effect, so the project stays unsaved.
-    m_saveUI->markEdited();
     return;
   }
 

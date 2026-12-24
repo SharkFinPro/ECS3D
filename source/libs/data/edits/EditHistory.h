@@ -53,7 +53,7 @@ struct HistoryOutcome {
   HistoryResult result = HistoryResult::historyEmpty;
   std::optional<uuids::uuid> conflict; // set for every result but applied/historyEmpty
 
-  // Names the entry a payload came from, for reportRejected. It survives undo and redo; set when result == applied.
+  // Names this request, for reportRejected. The next undo or redo of the entry renames it; set when result == applied.
   std::uint64_t entryId = 0;
 
   // Set on a refusal: what nextUndoLabel/nextRedoLabel said of the refused step, and how many further steps that
@@ -200,9 +200,9 @@ public:
   [[nodiscard]] std::size_t undoDepth() const;
   [[nodiscard]] std::size_t redoDepth() const;
 
-  // Identifies the state the undo stack leads to: the id of the entry on top, or a token for the history's
-  // base state when the stack is empty. Ids come from one process-wide counter and are never reused, and an
-  // entry keeps its id across undo and redo, so equal positions mean the same state (undo then a new edit
+  // Identifies the state the undo stack leads to: the token of the entry on top, or one for the history's
+  // base state when the stack is empty. Tokens come from one process-wide counter and are never reused, and an
+  // entry keeps its token across undo and redo, so equal positions mean the same state (undo then a new edit
   // never matches the position it left). Trimming, or dropping entries after a refusal, gives new tokens to the
   // states that can no longer be reached, so they never compare equal to a later one. Undo and redo move the
   // position as soon as the request is built, before the server confirms it.
@@ -213,8 +213,8 @@ public:
 
 private:
   // One undo/redo step: one command for an ordinary edit, several for a group recorded through recordBatch (a
-  // multi-object delete, duplicate or Inspector change), reversed as one unit. id names the step for the server's
-  // refusal; token names the state the step leads to, and changes when that state can no longer be reached.
+  // multi-object delete, duplicate or Inspector change), reversed as one unit. id names the latest request for the
+  // step; token names the state the step leads to, and changes when that state can no longer be reached.
   struct Entry {
     std::vector<EditCommand> commands;
     std::uint64_t id = 0;

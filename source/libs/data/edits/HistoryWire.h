@@ -24,13 +24,13 @@ struct HistoryRefusal {
   std::string reason;
 };
 
-// historyStep: entry id (uint64), the inner message's type (uint8), then its payload.
+// historyStep: request id (uint64), the inner message's type (uint8), then its payload.
 [[nodiscard]] net::Message packHistoryStep(std::uint64_t entryId, const net::Message& inner);
 
 // nullopt for another type, a truncated header, or an inner type an undo or redo never sends.
 [[nodiscard]] std::optional<HistoryStep> unpackHistoryStep(const net::Message& message);
 
-// historyRefused: entry id (uint64), then the reason, cut to maxHistoryRefusalReason bytes.
+// historyRefused: request id (uint64), then the reason, cut to maxHistoryRefusalReason bytes.
 [[nodiscard]] net::Message packHistoryRefusal(std::uint64_t entryId, std::string_view reason);
 
 [[nodiscard]] std::optional<HistoryRefusal> unpackHistoryRefusal(const net::Message& message);

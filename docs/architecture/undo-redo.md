@@ -112,9 +112,9 @@ logs.
 ## Refusals by the server
 
 The editor's view can lag the server, so the server may refuse an edit that validation passed. The editor wraps
-every message an undo or redo sends in a `historyStep` naming the history entry (`edits/HistoryWire.h`). The
+every message an undo or redo sends in a `historyStep` naming the request (`edits/HistoryWire.h`). The
 chunk uploads that follow a terrain restore are not wrapped. `ServerApp::handleHistoryStep` handles the inner
-message as usual. A refused one is answered with `historyRefused`, carrying the entry id and a reason, to the
+message as usual. A refused one is answered with `historyRefused`, carrying that id and a reason, to the
 sending connection alone and after any resync snapshot.
 
 The editor passes the id to `PlaySessionHistory::reportRejected`, which looks in the current history and then in
@@ -126,17 +126,20 @@ block every older one. Its dependents are dropped by the rules above:
 | undo | redo stack | undo stack | undo entries, base, redo entries undone after it |
 | redo | undo stack | redo stack | redo entries, undo entries above it |
 
-A step with several messages may be refused more than once. The later refusals name an id the history no longer
-holds, as does a refusal that arrives after a new edit cleared the redo stack. The history is left alone then,
-and the editor holds the project unsaved.
+Each `undo()` or `redo()` gives the entry a new id. So a refusal that arrives after the step was redone (or
+undone) again names an id the history no longer holds, and cannot be read in the wrong direction. The same holds
+for the later refusals of a step with several messages, and for one that arrives after a new edit cleared the
+redo stack. The history is left alone then.
+
+The editor holds the project unsaved after every refusal, since a refused step can be half applied.
 
 ## Unsaved changes
 
 The editor's dirty flag is the headless `editor/UnsavedChanges.h`: the project is dirty when
 `EditHistory::position()` differs from the position recorded at the last save, load or New, or when an edit
 the history does not hold happened since. So undoing back to the save point reads clean, and redoing away from it
-reads dirty. A position is the id of the entry on top of the undo stack, or a token for the base state when it
-is empty. Ids come from one process-wide counter, never repeat and survive undo/redo, so undo followed by a
+reads dirty. A position is the token of the entry on top of the undo stack, or one for the base state when it
+is empty. Tokens come from one process-wide counter, never repeat and survive undo/redo, so undo followed by a
 different edit at the same depth is a different position. Trimming the oldest entry or clearing a non-empty
 history gives the base state a fresh token, so a save point that is lost stays dirty until the next save
 instead of matching by accident; a save point still on the stack survives a trim. A refused undo leaves the

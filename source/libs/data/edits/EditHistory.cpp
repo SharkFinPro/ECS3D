@@ -574,7 +574,8 @@ HistoryOutcome EditHistory::undo(const ObjectManager& objectManager, const Asset
 
   if (outcome.ok())
   {
-    outcome.entryId = m_undoStack.back().id;
+    // A fresh id per request, so a late refusal of an earlier one finds nothing.
+    outcome.entryId = m_undoStack.back().id = newToken();
     moveUndoToRedo();
     return outcome;
   }
@@ -604,7 +605,7 @@ HistoryOutcome EditHistory::redo(const ObjectManager& objectManager, const Asset
 
   if (outcome.ok())
   {
-    outcome.entryId = m_redoStack.back().id;
+    outcome.entryId = m_redoStack.back().id = newToken();
     moveRedoToUndo();
     return outcome;
   }

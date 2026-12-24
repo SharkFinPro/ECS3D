@@ -101,7 +101,7 @@ TEST(HistoryRejection, ARefusedRedoRemovesTheStepAndItsRedoDependents)
   undoStep(scene, history);
   const auto undone = undoStep(scene, history);
   const auto redone = redoStep(scene, history);
-  EXPECT_EQ(redone, undone); // an entry keeps its id across undo and redo
+  EXPECT_NE(redone, undone); // each request has its own id
 
   const auto rejection = history.reportRejected(redone, *scene.objectManager);
 
@@ -128,6 +128,21 @@ TEST(HistoryRejection, ALateRefusalLeavesNoLaterUndoneStateReadingAsSaved)
   redoStep(scene, history);
 
   EXPECT_NE(history.position(), saved);
+}
+
+TEST(HistoryRejection, AnUndoRefusalArrivingAfterTheRedoDropsNothing)
+{
+  auto scene = makeScene();
+  edits::EditHistory history;
+  recordRenameAndTwoMoves(scene, history);
+  const auto saved = history.position();
+  const auto undone = undoStep(scene, history);
+  redoStep(scene, history);
+
+  EXPECT_FALSE(history.reportRejected(undone, *scene.objectManager).has_value());
+  EXPECT_EQ(history.undoDepth(), 3u);
+  EXPECT_EQ(history.redoDepth(), 0u);
+  EXPECT_EQ(history.position(), saved);
 }
 
 TEST(HistoryRejection, AStepClearedByANewEditIsUnknown)

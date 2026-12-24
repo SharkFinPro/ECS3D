@@ -95,9 +95,9 @@ enum class MessageType : uint8_t {
                  // (replication::buildProjectChecksum), sent after edits go quiet so a view can notice it drifted.
   snapshotRequest, // view -> server: empty; asks for a snapshot after the view's checksum mismatched. Changes no
                  // project data, so it is not a mutation message.
-  historyStep,   // editor -> server: one message of an undo or redo step, wrapped with its history entry id
+  historyStep,   // editor -> server: one message of an undo or redo step, wrapped with its request id
                  // (edits::packHistoryStep). A mutation message.
-  historyRefused // server -> editor: (entry id, reason) - the edit a historyStep wrapped was refused
+  historyRefused // server -> editor: (request id, reason) - the edit a historyStep wrapped was refused
                  // (edits::packHistoryRefusal). Sent to the sending connection alone.
   // editComponent/sceneEdit/sceneControl/loadProject/addAsset/renameAsset/removeAsset/terrainChunks/terrainEdit/
   // projectRoot/historyStep are the editor's mutation path; the server only honors them from a connection it
