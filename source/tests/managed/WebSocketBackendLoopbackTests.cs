@@ -1057,7 +1057,7 @@ public sealed class WebSocketBackendLoopbackTests : IDisposable
   [Fact]
   public void Caps_AFullServerClosesTheNextSocketAndAdmitsOnceAConnectionLeaves()
   {
-    var server = new WebSocketBackend { MaxConnections = 2 };
+    var server = new WebSocketBackend { BindAddress = IPAddress.Loopback, MaxConnections = 2 };
     var port = Start(server);
 
     var first = Connect(port, RolePlayer);
@@ -1078,7 +1078,7 @@ public sealed class WebSocketBackendLoopbackTests : IDisposable
   [Fact]
   public void Caps_OneAddressIsHeldToItsOwnLimit()
   {
-    var server = new WebSocketBackend { MaxConnectionsPerAddress = 1 };
+    var server = new WebSocketBackend { BindAddress = IPAddress.Loopback, MaxConnectionsPerAddress = 1 };
     var port = Start(server);
 
     Connect(port, RolePlayer);
@@ -1092,7 +1092,7 @@ public sealed class WebSocketBackendLoopbackTests : IDisposable
   [Fact]
   public void Caps_AConnectionStillInItsHandshakeHoldsASlot()
   {
-    var server = new WebSocketBackend { MaxConnections = 1, HandshakeTimeoutMs = NoHandshakeTimeoutMs };
+    var server = new WebSocketBackend { BindAddress = IPAddress.Loopback, MaxConnections = 1, HandshakeTimeoutMs = NoHandshakeTimeoutMs };
     var port = Start(server);
     ConnectTcp(port);
 
@@ -1103,7 +1103,7 @@ public sealed class WebSocketBackendLoopbackTests : IDisposable
   [Fact]
   public void Caps_AHandshakeThatTimesOutReleasesItsSlot()
   {
-    var server = new WebSocketBackend { MaxConnections = 1, HandshakeTimeoutMs = 200 };
+    var server = new WebSocketBackend { BindAddress = IPAddress.Loopback, MaxConnections = 1, HandshakeTimeoutMs = 200 };
     var port = Start(server);
     var silent = ConnectTcp(port);
 
@@ -1118,7 +1118,7 @@ public sealed class WebSocketBackendLoopbackTests : IDisposable
   [Fact]
   public void Caps_ARefusedTokenReleasesItsSlot()
   {
-    var server = new WebSocketBackend { MaxConnections = 1, HandshakeTimeoutMs = NoHandshakeTimeoutMs };
+    var server = new WebSocketBackend { BindAddress = IPAddress.Loopback, MaxConnections = 1, HandshakeTimeoutMs = NoHandshakeTimeoutMs };
     var port = Start(server, editMode: true, token: "secret");
 
     Connect(port, RoleEditor, "wrong");
@@ -1132,7 +1132,7 @@ public sealed class WebSocketBackendLoopbackTests : IDisposable
   [Fact]
   public void Caps_ADisconnectReleasesItsSlot()
   {
-    var server = new WebSocketBackend { MaxConnections = 1 };
+    var server = new WebSocketBackend { BindAddress = IPAddress.Loopback, MaxConnections = 1 };
     var port = Start(server);
 
     var first = Connect(port, RolePlayer);
