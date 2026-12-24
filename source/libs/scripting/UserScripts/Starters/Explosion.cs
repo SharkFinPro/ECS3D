@@ -32,9 +32,6 @@ public class Explosion : ScriptBase
 
     private readonly KeyBinding m_keyBinding = new KeyBinding("Explosion Key");
 
-    // InputUtils has no edge detection, so the previous state is tracked here.
-    private bool m_wasDown = false;
-
     private float m_cooldownLeft = 0.0f;
 
     private float m_sinceFire = 0.0f;
@@ -46,9 +43,7 @@ public class Explosion : ScriptBase
         m_cooldownLeft = MathF.Max(0.0f, m_cooldownLeft - dt);
 
         Key? key = m_keyBinding.refresh(m_key);
-        bool down = key != null && InputUtils.keyIsPressed(key.Value);
-        bool pressed = down && !m_wasDown;
-        m_wasDown = down;
+        bool pressed = key != null && InputUtils.wasPressedThisTick(key.Value);
 
         bool timerDue = false;
         if (m_fireEvery > 0.0f)

@@ -20,7 +20,7 @@ Tests (`source/tests/`) build as `ECS3DTests`, linking `ECS3DData`, `ECS3DSim`, 
 `ECS3DNetProtocol` — not the renderer, the editor or `ECS3DNet` (bar the few sources compiled in directly, below) — so the suite stays runnable without a
 window, GPU or server. The CLR-free sources of `ECS3DNet` are compiled straight into the target rather than linked:
 `clrHost/DotnetRuntimeHelp.cpp` (of `ECS3DClrHost`), `net/MessageQueue.cpp`, `net/CommandLineSplit.cpp`, `net/ClientConnectionState.cpp` and `net/EditorConnections.cpp`.
-`net/TrafficCounters.cpp`, `net/RemoteStats.cpp`, `net/ServerStats.cpp` and `net/StatsSubscriptions.cpp` (plain C++), the header-only `net/SnapshotLog.h`, `net/NetServer.cpp` and `net/NetClient.cpp`
+`net/TrafficCounters.cpp`, `net/RemoteStats.cpp`, `net/ServerStats.cpp` and `net/StatsSubscriptions.cpp` (plain C++), the header-only `net/SnapshotLog.h`, `net/NetServer.cpp`, `net/NetClient.cpp` and `net/ServerConnector.cpp`
 join them because they reach the transport only through an interface,
 which the tests fake; the CLR-backed `Managed*Transport` classes stay out. See the comment in the test
 `CMakeLists.txt` before adding more. The server's `DefaultParticleEffects.cpp`, `DefaultParticleLayers.cpp`, `DefaultParticles.cpp`, `DefaultProject.cpp`, `DefaultScenes.cpp`, `DefaultShapes.cpp`, `DefaultTerrain.cpp`, `DefaultTerrainCaves.cpp`, `DefaultTerrainPaint.cpp`, `DefaultTerrainTiles.cpp`, `DefaultWelcome.cpp`, `RestPose.cpp` and `ShutdownSignal.cpp` are compiled in the same
@@ -143,6 +143,8 @@ those tests share one non-parallel xUnit collection (`Transport`) and shorten `T
 `SendTimeoutMs`/`BodyReadTimeoutMs`/`HandshakeTimeoutMs`/`MaxQueuedSendBytes`/`ConnectTimeoutMs`
 fields and the connection caps, and set `AcceptedSendBufferBytes` rather
 than waiting out production values.
+`HeartbeatTests` covers the client heartbeat and the server's silence timeout on both backends, shrinking
+`HeartbeatIntervalMs` and `SilenceTimeoutMs`.
 `WebSocketBackendLoopbackTests` drives the WebSocket backend the same way: its `SendTimeoutMs` and `MaxQueuedSendBytes` are also internal
 fields, and an internal `ClientReceiveLoopExiting` hook lets a test reconnect inside the window between the
 client receive loop stopping and releasing its connection. Both loopback backends have an internal

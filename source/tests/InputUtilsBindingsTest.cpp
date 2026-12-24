@@ -144,6 +144,39 @@ namespace {
     EXPECT_FALSE(bindings.mouseButtonForObject(uuidB.c_str(), 0));
   }
 
+  TEST_F(InputUtilsBindingsTest, EachObjectReadsItsOwnPlayersMouseButtonEdges)
+  {
+    InputState::setMouse(slotA, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0b001u);
+
+    EXPECT_TRUE(bindings.wasMouseButtonPressedThisTickForObject(uuidA.c_str(), 0));
+    EXPECT_FALSE(bindings.wasMouseButtonReleasedThisTickForObject(uuidA.c_str(), 0));
+    EXPECT_FALSE(bindings.wasMouseButtonPressedThisTickForObject(uuidA.c_str(), 1));
+    EXPECT_FALSE(bindings.wasMouseButtonPressedThisTickForObject(uuidB.c_str(), 0));
+    EXPECT_FALSE(bindings.wasMouseButtonPressedThisTickForObject(nullptr, 0));
+
+    InputState::commitInputEdges();
+    InputState::setMouse(slotA, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0);
+
+    EXPECT_FALSE(bindings.wasMouseButtonPressedThisTickForObject(uuidA.c_str(), 0));
+    EXPECT_TRUE(bindings.wasMouseButtonReleasedThisTickForObject(uuidA.c_str(), 0));
+    EXPECT_FALSE(bindings.wasMouseButtonReleasedThisTickForObject(uuidB.c_str(), 0));
+    EXPECT_FALSE(bindings.wasMouseButtonReleasedThisTickForObject(nullptr, 0));
+  }
+
+  TEST_F(InputUtilsBindingsTest, TheAggregateKeyPressReadsEverySlot)
+  {
+    EXPECT_FALSE(bindings.wasKeyPressedThisTick(keyW));
+
+    InputState::setKeysPressed(slotA, {});
+    InputState::setKeysPressed(slotB, {}, { { keyW, true }, { keyW, false } });
+
+    EXPECT_TRUE(bindings.wasKeyPressedThisTick(keyW));
+    EXPECT_FALSE(bindings.wasKeyPressedThisTick(keyS));
+
+    InputState::commitInputEdges();
+    EXPECT_FALSE(bindings.wasKeyPressedThisTick(keyW));
+  }
+
   TEST_F(InputUtilsBindingsTest, ObjectsWithoutAPlayerSlotReadNeutralNotSlotZero)
   {
     // A PlayerController's slot defaults to 0, so a lookup that fell back to slot 0 would read this.

@@ -30,6 +30,8 @@ add_library(${PROJECT_NAME}
   ServerStats.cpp
   ServerStats.h
   SnapshotLog.h
+  ServerConnector.cpp
+  ServerConnector.h
   StatsSubscriptions.cpp
   StatsSubscriptions.h
   TrafficCounters.cpp

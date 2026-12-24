@@ -30,7 +30,7 @@ goes out as its own message, and the finished gesture is recorded as one history
 [undo-redo.md](undo-redo.md#grouped-entries); Add/Remove
 Component and the name field are left out of this view for now, since wiring them up would mean deciding which
 object they act on) and the asset kind to `AssetInspector` (per-`AssetType` views — read-only detail plus a
-display-name rename field (a scene's name field commits once, when editing ends) and a delete button with a
+display-name rename field and a delete button with a
 reference-count warning for the flat file assets (it counts objects whose components or script fields mention the
 uuid, in scenes and prefab bodies, plus scene scripts); the
 **Prefab body is editable** — deserialized into a detached `TransientObject` and edited by a reused
@@ -123,8 +123,10 @@ when it returns false, refusing a folder that already holds another project; Ope
 place until Save As; a template (see Build System's project root) is titled "Untitled (from" plus its name in
 the window title and its Save acts as Save As into a free or empty folder, prefilled under `Documents/ECS3D
 Projects`, refusing the template's own folder or one inside it (`ProjectOrigin.h`); the Assets panel's import
-and new-script actions ask `SaveUI::blockAssetWrites` first, and a model import is checked by the headless
-`ModelImportCheck.h` (magic bytes, JSON `asset` member, NUL bytes) before anything is copied; every load and a root
+and new-script actions ask `SaveUI::blockAssetWrites` first (New Terrain does too), which also refuses a project
+with no folder; a model import is checked by the headless `ModelImportCheck.h` (magic bytes, JSON `asset`
+member, NUL bytes) before `AssetImport.h` copies it (see [project-layout.md](project-layout.md)), and
+`AssetCreateFlow` holds the Replace / Keep both question for the create popup; every load and a root
 change reach `GpuAssetCache::setProjectRoot` through a callback; also owns the unsaved-changes gate - the save-point
 comparison and the perform/ignore/prompt decision are the headless `UnsavedChanges.h` (see
 [undo-redo.md](undo-redo.md)): New/Open/a dropped file/closing the window all route through a guard that
@@ -266,6 +268,17 @@ resize during the settle frames. Only the end of a drag that moved or added a no
 startup rebuilds never do. After that, the remembered fractions are rescaled as described above, and a content scale
 change at the same window size leaves them alone: they are fractions of the window.
 
+## Asset names
+
+The Asset Inspector's Name field sends one rename, when editing ends: Enter, Tab, a click away, another selection,
+or the asset view no longer being drawn. So a typed name is one undo step and one message. Escape restores the old
+name and sends nothing. An emptied name clears the override, so the file-based name shows again.
+
+File assets, prefabs and particle effects share `ObjectNameField.h` with the object Name field, drawn through
+`NameInput.h`. The editor applies an asset rename before the callback returns, so the field releases its held text
+at once, and a rename that did not apply shows the real name. A rename for a deleted asset is not sent. The rename
+is queued and sent after the record is drawn. A scene name has its own field, with the decisions in `AssetNaming.h`.
+
 ## Title bar
 
 The window uses the renderer's custom decoration (`vke::WindowDecoration::custom`), and the editor draws the bar in
@@ -310,8 +323,8 @@ chip (`theme::scriptAmber` text on a translucent fill).
 
 `EditorConnectionState.h` names why the editor cannot edit, apart from the `m_serverEditable` gate: `connected`,
 `readOnlyServer` (the server's `editStatus` said it is not in edit mode), `connectionLost`, `editTokenRejected` and
-`notConnected` (the initial connect loop gave up, so `EditorApp` also clears `m_serverEditable` and logs the state's
-text followed by the host and port it tried).
+`notConnected` (there is no connection yet: connecting is in progress, was canceled or failed; `EditorApp` also
+clears `m_serverEditable`, and shows a failure's reason in a modal, see [apps.md](apps.md)).
 It also holds the menu-bar badge, the Objects panel notice (`ObjectGUIManager::setReadOnlyNotice`) and the log line
 for each state. `EditorConnectionTracker` is the state machine `EditorApp` drives from its network loop.
 

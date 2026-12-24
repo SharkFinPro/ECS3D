@@ -2,6 +2,7 @@
 #define SERVERAPP_H
 
 #include <Protocol.h>
+#include <ChecksumSchedule.h>
 #include <ServerTransport.h>
 #include <PlayerSlots.h>
 #include <Lane.h>
@@ -76,6 +77,8 @@ public:
     // Seconds between stats lines in the log; 0 turns them off.
     int statsIntervalSeconds = 10;
     net::PlayerLimits playerLimits;
+    // Seconds a client may send nothing before it is dropped; 0 never drops one.
+    int clientTimeoutSeconds = 20;
     net::ConnectionCaps connectionCaps;
     // Compile the scripts without optimization, for a debugger.
     bool debugScripts = false;
@@ -187,6 +190,10 @@ private:
   // Connections whose repeat join has been logged, so a looping client logs once rather than per message.
   std::unordered_set<int32_t> m_repeatJoinWarned;
 
+  // Armed by each applied edit, which only an edit-mode server accepts, so a play server sends no checksum.
+  ChecksumSchedule m_checksumSchedule;
+  SnapshotRequestLimiter m_snapshotRequests;
+
   // Bind connId to the lowest free player slot (idempotent - returns the existing slot if already bound).
   // Empty when every slot is held.
   std::optional<int32_t> assignPlayerSlot(int32_t connId);
@@ -238,9 +245,22 @@ private:
 
   void handleJoin(const net::Message& message, int32_t senderId);
 
+  // A view whose checksum mismatched asks for the project again; only that connection is sent it.
+  void handleSnapshotRequest(int32_t senderId);
+
+  void noteProjectEdit();
+
+  void sendProjectChecksumIfDue(std::chrono::steady_clock::time_point now);
+
+  // The snapshot and the scene status, to connId alone.
+  void sendSnapshotTo(int32_t connId, net::SnapshotReason reason);
+
   void handleEditComponent(const net::Message& message);
 
   void handleSceneEdit(const net::Message& message);
+
+  // Sends an applied edit for every view to replay, then the field values of any script it added.
+  void broadcastReplayedEdit(SceneAsset& scene, const nlohmann::json& edit) const;
 
   // Hands a just-applied setSceneScriptFields edit to the running instance; any other edit does nothing.
   void pushSceneScriptFields(const SceneAsset& scene, const nlohmann::json& edit) const;
@@ -367,6 +387,16 @@ private:
   void pollScriptChangesWhileStopped(float dt);
 
   void broadcastSnapshot(net::SnapshotReason reason);
+
+  // Sends an applied asset edit to every view, or a snapshot when there is no message for it.
+  void broadcastAssetChange(const std::optional<net::Message>& change);
+
+  // True when reconciling the Script records with the compiled classes changed the registry.
+  [[nodiscard]] bool syncScriptAssets() const;
+
+  // Attaches the scene's scripts (detaching the removed ones) and reads their field values into the data.
+  // A script bridge failure is logged, not thrown.
+  void syncScripts(SceneAsset& scene) const;
 
   // The full project state as a snapshot message, after refreshing the script fields and script class assets
   // it carries. Reconciles the terrain store with the asset registry first and restarts the join streams of every

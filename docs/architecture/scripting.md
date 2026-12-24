@@ -23,9 +23,11 @@ and `InputState` is keyed by that slot. A script reads *its own* player through 
 (`PlayerInput`), which resolves `object → PlayerController.playerSlot → InputState[slot]`; the global
 `InputUtils` stays a player-agnostic aggregate. `PlayerController` is an ordinary replicated data
 component (slot is editable + serialized), so possession is visible to the editor and to clients — the
-hook the camera uses to pick "whose view" (see [camera-and-input.md](camera-and-input.md)). Mouse delta/scroll and key edges
-(`wasPressedThisTick`) accumulate between fixed ticks and are reset per tick by
-`InputState::clearMouseDeltas()`/`commitInputEdges()`. Forces
+hook the camera uses to pick "whose view" (see [camera-and-input.md](camera-and-input.md)). Mouse delta and scroll
+accumulate between fixed ticks and are reset by `InputState::clearMouseDeltas()`. Key and mouse button presses and
+releases (`wasPressedThisTick`, `mouseButtonPressed`) are counted as messages arrive, so a tap between two ticks reads
+as pressed and released on that tick. `commitInputEdges()` consumes one of each per tick, and further ones wait for
+later ticks. A tick that runs no scripts discards them (`discardInputEdges()`). Forces
 requested from a script are buffered on the `RigidBody` data (pending-force queue) and drained by
 `PhysicsSystem`, keeping `scripting` independent of `sim`. Each carries a `ForceMode` (`RigidBody.h`,
 mirrored by ScriptBridge's `ForceMode`) that says its units: a force is newtons and an acceleration meters per
@@ -86,8 +88,9 @@ every other type, and the Inspector draws a string field as a text box.
 
 ## Script asset records
 
-The server derives Script asset records for compiled classes, and `serialize` skips them. Before each snapshot,
-`ServerApp::broadcastSnapshot` syncs the records with `ScriptRuntime::scriptClassNames` (`syncScriptClassAssets`).
+The server derives Script asset records for compiled classes, and `serialize` skips them. Before each snapshot and
+after each non-terrain asset edit, `ServerApp::syncScriptAssets` syncs the records with
+`ScriptRuntime::scriptClassNames` (`syncScriptClassAssets`).
 Every record of a compiled class takes its `scriptKind`, "scene" or "object", so each picker skips the other's
 classes; a class with no record gets a pathless one, with a uuid derived from the name. Once a compile has
 succeeded, a pathless record of a class that stopped compiling is removed. A record whose class compiles cannot be
@@ -148,7 +151,7 @@ reload drops them, and `every` skips missed intervals instead of catching up.
 Instance lifetime tracks the live component set in both directions: a Script added to a
 running scene is attached and started by the next tick, and the mirror image holds too - a script removed
 mid-run (or whose object is destroyed) is stopped and detached by an orphan sweep that runs on every tick
-and on every scene edit's snapshot. The sweep matches by component identity, not by (uuid, class) key, so
+and after every scene edit. The sweep matches by component identity, not by (uuid, class) key, so
 a re-added script of the same class gets a fresh instance rather than inheriting the stale one.
 
 ## Scene scripts
@@ -175,7 +178,7 @@ only started scene scripts. `start(scene)` delivers loaded, and `stop(scene)` de
 they happen. A scene script started mid-run misses `onSceneLoaded` and the start-time joins. A failed project load
 that restarts the scene delivers unloading then loaded again. Handler spawns stay pending until `ServerApp` flushes
 them right after each out-of-tick dispatch, and a stop discards what unloading handlers buffered. A
-`setSceneScriptFields` edit is pushed to the live instance before the snapshot, since the snapshot reads instance
+`setSceneScriptFields` edit is pushed to the live instance before it is sent back, since the server reads instance
 values back.
 
 ## Structural operations from scripts
@@ -212,8 +215,7 @@ recorded on `BindingContext` (deduped, so several add/remove calls against the s
 cost one resync), and `ServerApp::broadcastStructuralChanges` sends each changed object's current packed
 subtree (`Object::pack` recurses through children) as `objectComponentsChanged` after the tick - a
 client/editor finds the root by uuid and unpacks it in place, which reconciles the component set and the
-children at every level against what was packed. Still far narrower than the whole-project snapshot the
-editor's own `sceneEdit` `addComponent`/`removeComponent` ops need for the same kind of change: a resync
+children at every level against what was packed. A resync
 only touches the changed object's own subtree, the same granularity `objectSpawned`/`objectDestroyed`
 already use for other script-driven structural changes. Scripts can `publish`/`subscribe` named events through a
 bridge-owned channel (`EventChannel`): delivery is synchronous, each handler runs under its own script's fault

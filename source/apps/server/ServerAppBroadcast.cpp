@@ -2,6 +2,7 @@
 #include "ServerPolicy.h"
 #include <assets/AssetRegistry.h>
 #include <assets/ScriptClassAssets.h>
+#include <ProjectChecksum.h>
 #include <ProjectSerializer.h>
 #include <ProjectPacker.h>
 #include <Replication.h>
@@ -55,27 +56,12 @@ net::Message ServerApp::buildSnapshot(uint32_t& buildMicros)
   // from going out (that would leave the client with no scene at all).
   if (const auto scene = m_sceneManager->getCurrentScene())
   {
-    try
-    {
-      m_scriptSystem->attachAll(*scene);
-      m_scriptSystem->syncFieldsToData(*scene);
-    }
-    catch (const std::exception& e)
-    {
-      Log::error(LogCategory::server, std::string("Script attach/field sync failed, sending snapshot with last-known field values: ") + e.what());
-    }
+    syncScripts(*scene);
   }
 
   // Run after the project is loaded or the scripts are recompiled, so the Script slot lists exactly the classes
   // the server can attach, whatever the project file lists.
-  try
-  {
-    syncScriptClassAssets(*m_assetRegistry, m_scriptSystem->scriptClassNames());
-  }
-  catch (const std::exception& e)
-  {
-    Log::error(LogCategory::server, std::string("Script class assets were not registered: ") + e.what());
-  }
+  static_cast<void>(syncScriptAssets());
 
   // A terrain added, dropped or re-added here changes its volume without a restart of the join streams.
   const auto volumesBefore = terrain::captureVolumes(*m_terrainStore);
@@ -95,6 +81,33 @@ net::Message ServerApp::buildSnapshot(uint32_t& buildMicros)
   buildMicros = saturatedTo<uint32_t>(static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(
     std::chrono::steady_clock::now() - buildStart).count()));
   return message;
+}
+
+bool ServerApp::syncScriptAssets() const
+{
+  try
+  {
+    return syncScriptClassAssets(*m_assetRegistry, m_scriptSystem->scriptClassNames());
+  }
+  catch (const std::exception& e)
+  {
+    Log::error(LogCategory::server, std::string("Script class assets were not registered: ") + e.what());
+    return false;
+  }
+}
+
+void ServerApp::syncScripts(SceneAsset& scene) const
+{
+  try
+  {
+    m_scriptSystem->attachAll(scene);
+    m_scriptSystem->syncFieldsToData(scene);
+  }
+  catch (const std::exception& e)
+  {
+    Log::error(LogCategory::server,
+               std::string("Script attach/field sync failed, keeping last-known field values: ") + e.what());
+  }
 }
 
 void ServerApp::broadcastSnapshot(const net::SnapshotReason reason)
@@ -117,7 +130,11 @@ void ServerApp::broadcastSnapshot(const net::SnapshotReason reason)
 void ServerApp::sendJoinReply(const int32_t connId)
 {
   m_netServer->sendTo(connId, replication::buildEditStatus(m_options.editMode));
+  sendSnapshotTo(connId, net::SnapshotReason::join);
+}
 
+void ServerApp::sendSnapshotTo(const int32_t connId, const net::SnapshotReason reason)
+{
   uint32_t buildMicros = 0;
   const auto message = buildSnapshot(buildMicros);
 
@@ -126,10 +143,29 @@ void ServerApp::sendJoinReply(const int32_t connId)
 
   m_netServer->sendTo(connId, message);
 
-  m_snapshotLog.record({net::SnapshotReason::join, saturatedTo<uint32_t>(message.size()), buildMicros, 1,
+  m_snapshotLog.record({reason, saturatedTo<uint32_t>(message.size()), buildMicros, 1,
                         std::chrono::steady_clock::now()});
 
   m_netServer->sendTo(connId, replication::buildSceneStatus(m_sceneManager->getSceneStatus()));
+}
+
+void ServerApp::noteProjectEdit()
+{
+  m_checksumSchedule.noteEdit(std::chrono::steady_clock::now());
+}
+
+void ServerApp::sendProjectChecksumIfDue(const std::chrono::steady_clock::time_point now)
+{
+  if (!m_checksumSchedule.poll(now))
+  {
+    return;
+  }
+
+  ECS3D_PROFILE_SCOPE("Project checksum");
+
+  const auto scope = checksumScopeFor(m_sceneManager->getSceneStatus());
+  const auto hash = projectChecksum(*m_assetRegistry, *m_sceneManager, scope);
+  m_netServer->broadcast(replication::buildProjectChecksum(scope, hash));
 }
 
 uint8_t ServerApp::serverStatsFlags() const

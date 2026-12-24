@@ -2,6 +2,7 @@
 
 #include "ComponentRegistration.h"
 #include "ComponentRegistry.h"
+#include "DriftDetector.h"
 #include "ProjectChecksum.h"
 #include "ProjectPacker.h"
 #include "ProjectSerializer.h"
@@ -295,4 +296,49 @@ TEST(ProjectChecksum, AHingeAxisKeepsItsBytesThroughARoundTrip)
   }
 
   EXPECT_NEAR(glm::length(joint.getAxis()), 1.0f, 1e-5f);
+}
+
+TEST(ProjectChecksum, ThePayloadRoundTripsAndATruncatedOrUnknownOneIsRefused)
+{
+  const auto message = replication::buildProjectChecksum(ChecksumScope::values, 0x0123456789abcdefULL);
+  EXPECT_EQ(message.getType(), net::MessageType::projectChecksum);
+
+  const auto payload = replication::parseProjectChecksum(message);
+  ASSERT_TRUE(payload.has_value());
+  EXPECT_EQ(payload->scope, ChecksumScope::values);
+  EXPECT_EQ(payload->hash, 0x0123456789abcdefULL);
+
+  const auto bytes = message.bytes();
+  for (std::size_t length = 0; length < bytes.size(); ++length)
+  {
+    const net::Message truncated(net::MessageType::projectChecksum, bytes.first(length));
+    EXPECT_FALSE(replication::parseProjectChecksum(truncated).has_value()) << length;
+  }
+
+  net::Message unknown(net::MessageType::projectChecksum);
+  unknown.write(static_cast<uint8_t>(2)).write(static_cast<uint64_t>(1));
+  EXPECT_FALSE(replication::parseProjectChecksum(unknown).has_value());
+
+  EXPECT_EQ(replication::buildSnapshotRequest().getType(), net::MessageType::snapshotRequest);
+  EXPECT_EQ(replication::buildSnapshotRequest().size(), 0u);
+}
+
+TEST(ProjectChecksum, AViewAsksAfterItsSecondMismatchingChecksum)
+{
+  const auto source = makeSource();
+  const auto view = viewOf(source);
+  DriftDetector detector;
+
+  const auto message = replication::buildProjectChecksum(
+    ChecksumScope::values, checksumOf(source, ChecksumScope::values));
+  const auto observe = [&] {
+    return replication::observeProjectChecksum(detector, message, *view.assetRegistry, *view.sceneManager);
+  };
+
+  EXPECT_FALSE(observe());
+  EXPECT_FALSE(observe());
+
+  objectNamed(view, "Lamp")->setName("Lantern");
+  EXPECT_FALSE(observe());
+  EXPECT_TRUE(observe());
 }

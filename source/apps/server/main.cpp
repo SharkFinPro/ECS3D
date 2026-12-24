@@ -87,6 +87,24 @@ namespace
     return *path;
   }
 
+  // Consumes the value after --client-timeout at index (advancing index past it).
+  int parseClientTimeoutOption(const int argc, char** argv, int& index)
+  {
+    if (index + 1 >= argc)
+    {
+      throw std::invalid_argument("--client-timeout needs a value (0, or 10-3600 seconds).");
+    }
+
+    const std::string text = argv[++index];
+    const auto seconds = net::parseClientTimeoutArgument(text);
+    if (!seconds)
+    {
+      throw std::invalid_argument("Invalid --client-timeout value '" + text + "': expected 0, or 10-3600 seconds.");
+    }
+
+    return *seconds;
+  }
+
   // Consumes the value after --stats-interval at index (advancing index past it).
   int parseStatsIntervalOption(const int argc, char** argv, int& index)
   {
@@ -246,6 +264,10 @@ namespace
       else if (arg == "--stats-interval")
       {
         options.statsIntervalSeconds = parseStatsIntervalOption(argc, argv, i);
+      }
+      else if (arg == "--client-timeout")
+      {
+        options.clientTimeoutSeconds = parseClientTimeoutOption(argc, argv, i);
       }
       else if (isValueFlag(arg, "--token", i, argc))
       {

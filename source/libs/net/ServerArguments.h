@@ -66,6 +66,14 @@ namespace net {
   return std::string(text);
 }
 
+// The value of --client-timeout: seconds, 0 (never drop a silent client) or 10 to 3600.
+[[nodiscard]] inline std::optional<int> parseClientTimeoutArgument(const std::string_view text)
+{
+  const auto seconds = parseWholeNumber(text, 3600);
+
+  return seconds && (*seconds == 0 || *seconds >= 10) ? seconds : std::nullopt;
+}
+
 // The value of a --bind flag: any non-empty text. The transport decides whether it is an address.
 [[nodiscard]] inline std::optional<std::string> parseBindArgument(const std::string_view text)
 {

@@ -117,6 +117,13 @@ TEST_F(NetServerTest, StartForwardsAPlayModeServer)
   EXPECT_TRUE(transport->startCalls[0].authToken.empty());
 }
 
+TEST_F(NetServerTest, SetClientTimeoutReachesTheTransport)
+{
+  server->setClientTimeout(45);
+
+  EXPECT_EQ(transport->clientTimeouts, std::vector<int32_t>{45});
+}
+
 TEST_F(NetServerTest, AFailedStartThrowsAndLeavesTheServerStopped)
 {
   struct Case

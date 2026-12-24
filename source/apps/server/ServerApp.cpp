@@ -136,6 +136,7 @@ ServerApp::ServerApp(LaunchOptions options)
   warmUp.get();
 
   m_netServer->setPlayerLimits(m_options.playerLimits);
+  m_netServer->setClientTimeout(m_options.clientTimeoutSeconds);
   m_netServer->setConnectionCaps(m_options.connectionCaps);
   m_netServer->start(m_options.port, m_options.bindAddress, m_options.editMode, m_options.authToken);
   reportBoundPort();
@@ -381,15 +382,21 @@ void ServerApp::run()
     m_statsCursor.ticks += static_cast<uint64_t>(countedTicks);
     m_statsCursor.droppedSteps += static_cast<uint64_t>(droppedSteps);
 
-    const auto runStep = [this]
+    const auto runStep = [this, running]
     {
       fixedUpdate(m_fixedUpdateDt);
 
-      // The tick's scripts have read this tick's mouse motion + key edges; zero the accumulated delta/scroll
-      // and snapshot the current keys as "last tick's", so a still mouse reads zero and
-      // wasPressed/ReleasedThisTick reflect only genuinely new changes.
+      // The tick's scripts have read this tick's mouse motion and presses, so consume them. With no scripts
+      // running, nothing may be left to show up once play starts.
       InputState::clearMouseDeltas();
-      InputState::commitInputEdges();
+      if (running)
+      {
+        InputState::commitInputEdges();
+      }
+      else
+      {
+        InputState::discardInputEdges();
+      }
     };
 
     const bool ticked = plan.steps > 0;
@@ -449,6 +456,9 @@ void ServerApp::run()
       applyPendingScriptRoot();
       pollScriptChangesWhileStopped(dt);
     }
+
+    // After everything this iteration replicates, so the checksum is of what the views have been sent.
+    sendProjectChecksumIfDue(now);
 
     logStatsIfDue(std::chrono::steady_clock::now());
     sendServerStatsIfDue(std::chrono::steady_clock::now());

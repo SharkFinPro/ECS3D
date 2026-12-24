@@ -21,13 +21,18 @@ struct InputUtilsBindings
   void(*mouseDeltaForObject)(const char* uuid, float* x, float* y);
   float(*scrollForObject)(const char* uuid);
   bool(*mouseButtonForObject)(const char* uuid, int button);
-  // Per-player key edges against last tick (see InputState::commitInputEdges).
+  // Per-player key presses and releases pending for this tick (see InputState::commitInputEdges).
   bool(*wasKeyPressedThisTickForObject)(const char* uuid, int key);
   bool(*wasKeyReleasedThisTickForObject)(const char* uuid, int key);
   // The world-space ray under the player's cursor, from the camera object their client reported. Writes
   // origin and a unit direction as three floats each; false (outputs zeroed) when there is nothing to
   // point with: no slot, no view yet, no scene camera, or a cursor outside the view.
   bool(*cursorRayForObject)(const char* uuid, float* origin, float* direction);
+  // Per-player mouse button presses and releases for this tick, as for keys.
+  bool(*wasMouseButtonPressedThisTickForObject)(const char* uuid, int button);
+  bool(*wasMouseButtonReleasedThisTickForObject)(const char* uuid, int button);
+  // Player-agnostic: any player pressed the key this tick.
+  bool(*wasKeyPressedThisTick)(int key);
 };
 
 class InputUtilsBindingsProvider {
@@ -56,6 +61,12 @@ private:
   static bool bindWasKeyReleasedThisTickForObject(const char* uuid, int key);
 
   static bool bindCursorRayForObject(const char* uuid, float* origin, float* direction);
+
+  static bool bindWasMouseButtonPressedThisTickForObject(const char* uuid, int button);
+
+  static bool bindWasMouseButtonReleasedThisTickForObject(const char* uuid, int button);
+
+  static bool bindWasKeyPressedThisTick(int key);
 };
 
 

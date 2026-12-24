@@ -22,10 +22,10 @@
 #include <Selection.h>
 #include <TerrainCreateFlow.h>
 #include <DefaultDockLayout.h>
+#include <DriftDetector.h>
 #include <DockLayoutFit.h>
 #include <EditorTitleBarLayout.h>
 #include <EditorConnectionState.h>
-#include <ConnectResult.h>
 #include <TerrainBrushSession.h>
 #include <TerrainMaterialPrompts.h>
 #include <TerrainPaletteEditor.h>
@@ -94,6 +94,7 @@ class ViewportGizmo;
 
 namespace input {
   struct InputSnapshot;
+  class KeyEventRecorder;
 }
 
 namespace gizmo {
@@ -103,6 +104,7 @@ namespace gizmo {
 namespace net {
   class NetClient;
   class ServerProcess;
+  class ServerConnector;
   class Message;
 }
 
@@ -165,6 +167,12 @@ private:
   std::shared_ptr<ManagedHost> m_host;
   std::unique_ptr<net::ServerProcess> m_serverProcess;
   std::shared_ptr<net::NetClient> m_netClient;
+  // Declared after the process and client its thread reaches, so it is destroyed first.
+  std::unique_ptr<net::ServerConnector> m_connector;
+  // Set once the server is connected and joined; nothing is received or sent for it before that.
+  bool m_joined = false;
+  // Why connecting failed, shown until the user closes it.
+  std::string m_connectFailure;
 
   // The token presented at the handshake to be authorized as Role::editor: generated per launch for a
   // spawned local server (and passed to it on its stdin), or taken from the launch options for --host.
@@ -198,6 +206,7 @@ private:
   std::shared_ptr<ProjectPacker> m_projectPacker;
 
   std::shared_ptr<vke::VulkanEngine> m_renderer;
+  std::unique_ptr<input::KeyEventRecorder> m_keyEventRecorder;
   std::shared_ptr<vke::Texture2D> m_titleBarMark;
 
   // Index of the title bar menu whose popup was open at the end of the last frame, or -1. ImGui closes a popup at
@@ -271,7 +280,8 @@ private:
 
   // See requestUndo()/requestRedo() in EditorAppUndoMenu.cpp: while the gate is blocked, a further
   // undo/redo request is ignored (and the Edit menu's items disabled) until the server's rebroadcast of
-  // the one already sent lands (cleared in handleSnapshot/handleEditComponent) or its timeout passes.
+  // the one already sent lands (cleared in handleSnapshot, handleSceneEdit, handleEditComponent or
+  // handleAssetChange) or its timeout passes.
   UndoRequestGate m_undoRedoGate{defaultUndoRedoPendingTimeout};
   std::size_t m_historyReplies = 1; // rebroadcasts the last sent undo/redo is answered with
 
@@ -312,6 +322,9 @@ private:
   // A per-connection random tag sent in join; the server echoes it in a playerSlot message so this editor
   // can pick out its own slot from the broadcast.
   uint64_t m_joinNonce = 0;
+
+  // Asks for a snapshot when the server's project checksums stop matching this view's.
+  DriftDetector m_driftDetector;
 
   // The server's statistics for the Profiler panel, subscribed to only while the panel is open.
   net::RemoteStats m_remoteStats;
@@ -373,13 +386,15 @@ private:
 
   void launchServer();
   void connectToServer();
-  // Reads the port the spawned server bound from its port file, and stops early if the server exits first.
-  // True when connecting should go on; false after logging why it cannot.
-  [[nodiscard]] bool awaitSpawnedServerPort(std::chrono::steady_clock::time_point deadline);
-  [[nodiscard]] bool spawnedServerExited() const;
-  void logSpawnedServerExited() const;
-  // The server refused the editor for good; shows and logs why.
-  void reportConnectRefused(net::ConnectResult result);
+  // Joins once the connector has connected, or reports why it did not.
+  void pollConnector();
+  void joinServer();
+  // Stops the spawned server and removes its port file. The connector must be gone first.
+  void stopSpawnedServer();
+  // The modal shown while connecting and after a failure.
+  void displayConnectDialog();
+  void displayConnectProgress() const;
+  void displayConnectFailure();
 
   void registerEditors();
 
@@ -471,6 +486,10 @@ private:
 
   void handleEditComponent(const net::Message& message);
 
+  void handleSceneEdit(const net::Message& message);
+
+  void handleAssetChange(const net::Message& message);
+
   void handleObjectSpawned(const net::Message& message) const;
 
   void handleObjectDestroyed(const net::Message& message) const;
@@ -481,6 +500,8 @@ private:
 
   void handleSceneStatus(const net::Message& message);
 
+  void handleProjectChecksum(const net::Message& message);
+
   // A batch of the server's own log entries (its own log, plus script output - both already reach the
   // server's Log). Writes them straight into m_consoleSink (rather than through Log::write) so each entry
   // keeps the timestamp it carried on the wire instead of being stamped with its arrival time.
@@ -488,7 +509,7 @@ private:
 
   void handlePlayerSlot(const net::Message& message);
 
-  // The editStatus, sceneStatus, serverLog and playerSlot messages, split out of applyMessage().
+  // The status, checksum and asset messages, split out of applyMessage().
   void applyStatusMessage(const net::Message& message);
 
   // Drops the save target when the snapshot shows the server holds a project other than this editor's.
@@ -655,7 +676,8 @@ private:
 
   void beginUndoRedoPending();
 
-  // Called from handleSnapshot/handleEditComponent (the rebroadcast this gate is waiting on) and
+  // Called from handleSnapshot, handleSceneEdit, handleEditComponent and handleAssetChange (the rebroadcast this
+  // gate is waiting on) and
   // wherever the history is dropped or swapped (clearEditHistory, play start/stop) - there is nothing left
   // in flight to wait on once the history it was waiting on is gone.
   void clearUndoRedoPending();

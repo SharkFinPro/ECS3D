@@ -1,6 +1,7 @@
 #include "EditorApp.h"
 #include <NewUuid.h>
 #include <ProjectPacker.h>
+#include <EditBroadcast.h>
 #include <Replication.h>
 #include <assets/AssetRegistry.h>
 #include <edits/RecordEdits.h>
@@ -47,7 +48,7 @@ namespace {
   }
 }
 
-// Register a new asset: apply locally for instant feedback, then on the server (which re-snapshots).
+// Register a new asset: apply locally for instant feedback, then on the server.
 // Shared by the asset browser's import/create and the object tree's "Save as Prefab".
 void EditorApp::onAddAsset(const nlohmann::json& asset)
 {
@@ -320,8 +321,8 @@ void EditorApp::onEditComponent(const uuids::uuid& objectUUID, const std::shared
   }
 }
 
-// A structural change (add/remove/reparent object, add/remove component, rename, add script): the
-// server applies it and re-snapshots. Shared by the object tree and the Inspector.
+// A structural change (add/remove/reparent object, add/remove component, rename, add script): the server
+// applies it, then broadcasts it back or re-snapshots. Shared by the object tree and the Inspector.
 void EditorApp::onSceneEdit(const nlohmann::json& edit)
 {
   const auto scene = m_sceneManager->getCurrentScene();
@@ -329,14 +330,7 @@ void EditorApp::onSceneEdit(const nlohmann::json& edit)
                                                     scene.get())
                        : std::optional<std::vector<edits::EditCommand>>{};
 
-  const auto payload = edit.dump();
-
-  net::Message message(net::MessageType::sceneEdit);
-  for (const std::vector<uint8_t> chunks(payload.begin(), payload.end()); const auto& chunk : chunks)
-  {
-    message.write(chunk);
-  }
-  m_netClient->send(message);
+  m_netClient->send(replication::buildSceneEditMessage(edit));
 
   if (commands && !commands->empty())
   {
@@ -358,7 +352,7 @@ void EditorApp::onSceneEdit(const nlohmann::json& edit)
 
   if (!commands && scene)
   {
-    logUnrecordedEdit("the scene edit " + payload);
+    logUnrecordedEdit("the scene edit " + edit.dump());
   }
 }
 

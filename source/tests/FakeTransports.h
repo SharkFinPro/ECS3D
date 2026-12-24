@@ -48,11 +48,17 @@ public:
   std::vector<StartCall> startCalls;
   int stopCalls = 0;
   net::ServerCallbacks callbacks;
+  std::vector<int32_t> clientTimeouts;
   std::vector<net::ConnectionCaps> capsCalls;
 
   mutable std::vector<BroadcastCall> broadcastCalls;
   mutable std::vector<SendToManyCall> sendToManyCalls;
   mutable int connectionCountCalls = 0;
+
+  void setClientTimeout(const int32_t seconds) override
+  {
+    clientTimeouts.push_back(seconds);
+  }
 
   void setConnectionCaps(const net::ConnectionCaps& caps) override
   {

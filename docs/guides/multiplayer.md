@@ -139,6 +139,10 @@ with `--player-max-message`, `--player-rate` (`0` for no rate limit) or `--playe
     `server.<start time>.part.log`, replaced each time, so one name takes about 60 MiB at most.
   - Errors are written at once. A program that crashes hard or is killed can lose about the last 20 ms of the
     other lines, as can, on Windows, the server a client or editor stops when it closes.
+- **A player was dropped.** The server drops a client it has heard nothing from for 20 seconds (a connected client
+  signals every 5 seconds by itself), which frees the player's place. Change the wait with
+  `--client-timeout <seconds>` (10-3600, or 0 to never drop). The local server behind the editor or singleplayer
+  never drops.
 - **Frame and network figures.** Press F3 in a client to cycle a statistics overlay through off, compact and
   detailed; start a client with `--stats` to open it in compact mode.
 - **Fullscreen.** Press F11 in a client to switch between windowed and fullscreen. The client remembers the choice

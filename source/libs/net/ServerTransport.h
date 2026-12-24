@@ -35,6 +35,9 @@ class ServerTransport {
 public:
   virtual ~ServerTransport() = default;
 
+  // How long a connection may send nothing before it is dropped, 0 never dropping one; call before start.
+  virtual void setClientTimeout(int32_t seconds) = 0;
+
   // Applies to the connections accepted afterward; call before start.
   virtual void setConnectionCaps(const ConnectionCaps& caps) = 0;
 

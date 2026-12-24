@@ -67,6 +67,84 @@ namespace thumbnail
         std::max<std::uint64_t>(1, (value * numerator + denominator / 2) / denominator));
     }
 
+    struct SourceImage
+    {
+      std::span<const std::uint8_t> pixels;
+      std::uint32_t width;
+      std::uint32_t height;
+      PixelFormat format;
+      bool weighByAlpha;
+    };
+
+    // Averages each row down to outWidth, four floats per pixel: color times weight, then the weight sum. The
+    // weight is the source alpha when weighByAlpha, and 1 otherwise.
+    std::vector<float> resampleColumns(const SourceImage& source, const std::uint32_t outWidth)
+    {
+      const auto taps = axisTaps(source.width, outWidth);
+      const std::size_t redIndex = source.format == PixelFormat::bgra8 ? 2 : 0;
+      const std::size_t blueIndex = 2 - redIndex;
+
+      std::vector<float> result(static_cast<std::size_t>(outWidth) * source.height * 4);
+      float* out = result.data();
+      for (std::size_t y = 0; y < source.height; ++y)
+      {
+        const std::uint8_t* row = source.pixels.data() + y * source.width * 4;
+        for (std::size_t x = 0; x < outWidth; ++x, out += 4)
+        {
+          for (const Tap& tap : taps[x])
+          {
+            const std::uint8_t* pixel = row + tap.index * 4;
+            const float alpha = source.weighByAlpha ? static_cast<float>(pixel[3]) : 1.0f;
+            const float weight = tap.weight * alpha;
+            out[0] += weight * pixel[redIndex];
+            out[1] += weight * pixel[1];
+            out[2] += weight * pixel[blueIndex];
+            out[3] += weight;
+          }
+        }
+      }
+
+      return result;
+    }
+
+    std::vector<float> resample(const SourceImage& source, const std::uint32_t outWidth,
+                                const std::uint32_t outHeight)
+    {
+      const auto horizontal = resampleColumns(source, outWidth);
+      const auto rowTaps = axisTaps(source.height, outHeight);
+
+      std::vector<float> result(static_cast<std::size_t>(outWidth) * outHeight * 4);
+      float* out = result.data();
+      for (std::size_t y = 0; y < outHeight; ++y)
+      {
+        for (std::size_t x = 0; x < outWidth; ++x, out += 4)
+        {
+          for (const Tap& tap : rowTaps[y])
+          {
+            const float* in = &horizontal[(tap.index * outWidth + x) * 4];
+            for (int c = 0; c < 4; ++c)
+            {
+              out[c] += tap.weight * in[c];
+            }
+          }
+        }
+      }
+
+      return result;
+    }
+
+    std::uint8_t toByte(const float value)
+    {
+      return static_cast<std::uint8_t>(std::clamp(std::lround(value), 0L, 255L));
+    }
+
+    bool isValidSource(const std::span<const std::uint8_t> source, const std::uint32_t width,
+                       const std::uint32_t height)
+    {
+      return width != 0 && height != 0 && width <= maxSourceDimension && height <= maxSourceDimension &&
+             source.size() >= static_cast<std::uint64_t>(width) * height * 4;
+    }
+
     void appendBytes(void* context, void* data, const int size)
     {
       auto* out = static_cast<std::vector<std::uint8_t>*>(context);
@@ -79,14 +157,7 @@ namespace thumbnail
                      const std::uint32_t height, const PixelFormat format, const std::uint32_t targetWidth,
                      const std::uint32_t targetHeight)
   {
-    if (width == 0 || height == 0 || targetWidth == 0 || targetHeight == 0 || width > maxSourceDimension ||
-        height > maxSourceDimension)
-    {
-      return {};
-    }
-
-    const std::uint64_t required = static_cast<std::uint64_t>(width) * height * 4;
-    if (source.size() < required)
+    if (targetWidth == 0 || targetHeight == 0 || !isValidSource(source, width, height))
     {
       return {};
     }
@@ -102,34 +173,7 @@ namespace thumbnail
       scaledWidth = std::min(targetWidth, scaledSize(width, targetHeight, height));
     }
 
-    const auto columnTaps = axisTaps(width, scaledWidth);
-    const auto rowTaps = axisTaps(height, scaledHeight);
-    const std::size_t redIndex = format == PixelFormat::bgra8 ? 2 : 0;
-    const std::size_t blueIndex = 2 - redIndex;
-
-    std::vector<float> horizontal(static_cast<std::size_t>(scaledWidth) * height * 3);
-    for (std::size_t y = 0; y < height; ++y)
-    {
-      const std::uint8_t* row = source.data() + y * width * 4;
-      for (std::size_t x = 0; x < scaledWidth; ++x)
-      {
-        float r = 0.0f;
-        float g = 0.0f;
-        float b = 0.0f;
-        for (const Tap& tap : columnTaps[x])
-        {
-          const std::uint8_t* pixel = row + tap.index * 4;
-          r += tap.weight * pixel[redIndex];
-          g += tap.weight * pixel[1];
-          b += tap.weight * pixel[blueIndex];
-        }
-
-        float* out = &horizontal[(y * scaledWidth + x) * 3];
-        out[0] = r;
-        out[1] = g;
-        out[2] = b;
-      }
-    }
+    const auto scaled = resample({source, width, height, format, false}, scaledWidth, scaledHeight);
 
     RgbImage result;
     result.width = targetWidth;
@@ -148,21 +192,52 @@ namespace thumbnail
     {
       for (std::size_t x = 0; x < scaledWidth; ++x)
       {
-        float sum[3] = {0.0f, 0.0f, 0.0f};
-        for (const Tap& tap : rowTaps[y])
-        {
-          const float* in = &horizontal[(tap.index * scaledWidth + x) * 3];
-          sum[0] += tap.weight * in[0];
-          sum[1] += tap.weight * in[1];
-          sum[2] += tap.weight * in[2];
-        }
-
+        const float* in = &scaled[(y * scaledWidth + x) * 4];
         std::uint8_t* out = &result.pixels[((y + offsetY) * targetWidth + x + offsetX) * 3];
         for (int c = 0; c < 3; ++c)
         {
-          out[c] = static_cast<std::uint8_t>(std::clamp(std::lround(sum[c]), 0L, 255L));
+          out[c] = toByte(in[c]);
         }
       }
+    }
+
+    return result;
+  }
+
+  RgbaImage shrinkToFit(const std::span<const std::uint8_t> source, const std::uint32_t width,
+                        const std::uint32_t height, const std::uint32_t maxSide)
+  {
+    if (maxSide == 0 || !isValidSource(source, width, height))
+    {
+      return {};
+    }
+
+    const std::size_t sourceBytes = static_cast<std::size_t>(width) * height * 4;
+    if (width <= maxSide && height <= maxSide)
+    {
+      return {width, height, {source.begin(), source.begin() + static_cast<std::ptrdiff_t>(sourceBytes)}};
+    }
+
+    RgbaImage result{maxSide, maxSide, {}};
+    if (width >= height)
+    {
+      result.height = scaledSize(height, maxSide, width);
+    }
+    else
+    {
+      result.width = scaledSize(width, maxSide, height);
+    }
+
+    const auto scaled = resample({source, width, height, PixelFormat::rgba8, true}, result.width, result.height);
+    result.pixels.resize(static_cast<std::size_t>(result.width) * result.height * 4);
+    for (std::size_t i = 0; i < result.pixels.size(); i += 4)
+    {
+      const float alpha = scaled[i + 3];
+      for (std::size_t c = 0; c < 3; ++c)
+      {
+        result.pixels[i + c] = alpha > 0.0f ? toByte(scaled[i + c] / alpha) : 0;
+      }
+      result.pixels[i + 3] = toByte(alpha);
     }
 
     return result;

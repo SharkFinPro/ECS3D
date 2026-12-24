@@ -8,8 +8,8 @@ and update it in the same change when that behavior moves.
 Two paths. Structural state (project/scene/assets) goes as a full **snapshot** — a
 packed binary blob built by `ProjectPacker` (the wire counterpart of `ProjectSerializer`, which remains
 the JSON path for file save/load) — sent to the joining connection alone on join and rebroadcast to
-everyone after any structural edit; every view rebuilds from it, atomically (a malformed packet leaves
-the current project intact). Per-tick motion goes as a compact binary **stateDelta**
+everyone after a structural change that is not [replayed](#replayed-edits); every view rebuilds from it,
+atomically (a malformed packet leaves the current project intact). Per-tick motion goes as a compact binary **stateDelta**
 (uuid + local transform per changed object; `data/Replication.{h,cpp}`).
 A snapshot ends with the terrain descriptions of every terrain in the sender's `TerrainStore`. Chunk data never
 rides it: it travels in `terrainChunks` messages, which stream to joiners, upload from an editor and echo after edits.
@@ -44,23 +44,69 @@ the joiner via `NetServer::sendTo`. A connection is answered on its first join o
 and logged once per connection (`planJoin` in `ServerPolicy.h`). An `editComponent` a replicated view could
 not apply is reported through `replication::logMissedComponentEdit` — debug for an absent object/component
 (routine, since the server rebroadcasts to views that may be a round trip behind), error for a malformed or
-partially applied payload (a real divergence). Some components refuse a payload before assigning anything, as the convex
-mesh collider does for an over-limit count, an invalid hull or a non-finite offset. That refusal throws a
-`RefusedPayload` from `Component.h`. The edit then reports `malformedPayload` instead of `partiallyApplied`.
+partially applied payload (a real divergence). Some payloads are refused before anything is assigned: any
+component's non-finite float, or the convex mesh collider's over-limit count or invalid hull. That refusal
+throws a `RefusedPayload` from `Component.h`. The edit then reports `malformedPayload` instead of `partiallyApplied`.
 (`sceneEdit` carries the prefab-instantiation op too — see [prefabs.md](prefabs.md).)
 
-## Project checksum
+## Replayed edits
+
+The server applies a `sceneEdit` first. When every op in it is one of `renameObject`, `addObject`, `removeObject`,
+`removeSubtree`, `reparentObject`, `reorderObject`, `addComponent`, `removeComponent`, or a `batch` of only these,
+it then broadcasts the edit to every connection, the sender included, instead of a snapshot
+(`data/EditBroadcast.{h,cpp}`). Each view applies it with the same `applySceneEdit`. The message sits in the same
+ordered stream as every other, so all views apply edits in the server's order and two editors converge.
+
+`replayableEdit` decides this before the edit is applied. It also gives an `addObject` that names no `"uuid"` one,
+so every view creates the object under the server's uuid. A replayable op must produce the same result on a view as
+on the server. Transforms rewritten while the scene runs are computed from a view's last `stateDelta`, and the next
+one corrects them.
+
+A script's field values come from the server's live instance, so the server follows the edit with one
+`editComponent` for each script the edit added. It attaches added scripts and stops removed ones itself, as a
+snapshot would. A view that cannot replay an edit logs an error: it has diverged, and the
+[drift check](#drift-checksums) repairs it.
+
+The four scene script ops are replayed too, applied to the view's scene. The server syncs its scripts first. An
+added script is followed by a `setSceneScriptFields` holding its instance's fields. An accepted
+`setSceneScriptFields` is sent back with the values the instance took, which may differ from the ones requested.
+
+Every other op (`duplicateObject`, `instantiatePrefab`, `restoreObject`, or a batch holding one) is answered with a
+snapshot.
+
+An accepted `addAsset`, `renameAsset` or `removeAsset` for any asset but a terrain goes back to every connection
+too (`data/AssetBroadcast.{h,cpp}`). An add carries the record the registry kept, which can have an older uuid than
+the request (a saved-over prefab) or another name (a scene), and an added scene carries its whole content. A view
+replaces whatever it holds under that uuid or name, so the editor that applied the edit first converges too. The
+server takes a snapshot instead for a terrain (which the snapshot reconciles with its volume), a refusal, and an
+edit after which the compiled script classes change other `Script` records (`syncScriptClassAssets`). A
+`loadScene` naming a removed scene is answered with a snapshot, because its sender had already switched.
+
+## Drift checksums
+
+Views apply a stream of incremental messages, so an edit server checks that they still agree with it. After an
+applied `editComponent`, `sceneEdit` or asset change, `ChecksumSchedule` waits for 2 seconds without another edit (at
+most 10 seconds from the first unchecked one), broadcasts a `projectChecksum` and sends a second one 2 seconds later.
+A quiet project, and so a play server, sends nothing.
 
 `projectChecksum` (`data/ProjectChecksum.h`) is a 64-bit FNV-1a over the asset records as `AssetRegistry::pack` sends
 them, every scene sorted by uuid (scene scripts, object tree in order, components by packed type, object scripts)
-and the current scene. It takes a scope. `structure`, for a running or paused scene, holds no component or script
-field values. `values`, for a stopped one, adds each component's `pack` bytes and the script fields. Every scene is
-hashed in the same scope. Terrain chunks and palettes are not covered.
+and the current scene. The message carries its scope. `structure`, used while the scene is running or paused, holds
+no component or script field values. `values`, used while it is stopped, adds each component's `pack` bytes and the
+script fields. Every scene is hashed in the message's scope. Terrain chunks and palettes are not covered.
 
-A component must pack the same bytes after `unpack`, or a view of it never matches the server
+A component must pack the same bytes after `unpack`, or every view of it reads as drifted
 (`ProjectChecksumTest` checks each registered one). Script fields are compared by value instead of by text: sorted by
 name, numbers at float precision, `-0` as `0`. An object name is read up to its first NUL, as `Object::pack` sends
 it; other names are read whole.
+
+A view computes its own checksum when the message is handled. `DriftDetector` asks for a `snapshotRequest` after two
+mismatches in a row, since an editor applies its own edits before the server has them; an edit the editor sent since
+the last mismatch, or a particle effect preview it has not sent yet, starts the count over. When the requested
+snapshot does not cure the mismatch, the view stops asking until a checksum matches or a snapshot arrives for another
+reason. An edit server answers a joined connection alone, with the snapshot (`SnapshotReason::viewResync`) and the
+scene status, at most once per 5 seconds (`SnapshotRequestLimiter`); extra requests are dropped and logged once per
+connection. A play server ignores them.
 
 ## Structural sceneEdit ops
 
@@ -68,7 +114,7 @@ it; other names are read whole.
 subtree immediately, promoting nothing, unlike `removeObject` (which promotes the removed object's
 children to its own parent in the same call - `applyStructuralEdit`'s `removeObject` branch calls
 `ObjectManager::deleteObjectsMarkedForDeletion` itself rather than waiting for the next tick, the way a
-script-driven destroy does; `ServerApp::handleSceneEdit` re-snapshots right after); `restoreObject` rebuilds a subtree from an inline serialized body under a
+script-driven destroy does); `restoreObject` rebuilds a subtree from an inline serialized body under a
 parent at a sibling index, and is the one structural op that **preserves the body's uuids** rather than
 reassigning them, because the undo history (`data/edits/EditCommand.h`) already names the removed
 subtree's objects by those uuids. `restoreObject` also takes an optional `"adopt"` list, each entry naming
@@ -87,7 +133,9 @@ it at its recorded index with its recorded Transform reloaded; a `restoreSubtree
 puts the detached children back where they were before returning `failed`. The
 three `sceneEdit` ops that create an object (`addObject`, `duplicateObject`, `instantiatePrefab`) may carry
 a client-chosen `"uuid"` for what they create; the server honors it and picks its own when the field is
-absent. A uuid that does not parse is a `malformedEdit`; the nil uuid, or one already in use, is
+absent. A named uuid also fixes the uuids of the new object's descendants
+(see [undo-redo.md](undo-redo.md)). A uuid that does not parse is a `malformedEdit`; the nil uuid, or one
+already in use, is
 `rejected` with the scene untouched (a `restoreObject` body is held to the same rule for every uuid it
 carries, root or descendant). It exists so the sender knows which object its own edit produced -
 the undo history records the reverse edit against that uuid.
@@ -110,7 +158,7 @@ index-taking overload (clamping to the list's size) that both `reorderObject` an
 `batch` is refused as malformed) applied atomically - `applySceneEdit` dry-runs every op in order against a scratch copy
 of the scene (`ObjectManager::makeScratchCopy`, an independent copy sharing uuids and tree shape, wired to
 no `SceneManager`/replication/scripts) and only applies them for real, in order, if every one of them
-would have; one message, one `applySceneEdit` call, one re-snapshot. It is how the editor's multi-object
+would have; one message, one `applySceneEdit` call, one broadcast or snapshot. It is how the editor's multi-object
 delete/duplicate ([undo-redo.md](undo-redo.md)) becomes one atomic edit instead of N separate round trips.
 `sceneEdit` also carries four scene script ops (`addSceneScript`, `removeSceneScript`, `reorderSceneScript`,
 `setSceneScriptFields`), keyed by class name. `ServerApp::handleSceneEdit` routes them to
@@ -121,12 +169,12 @@ list. `applySceneEdit` refuses them, so a batch holding one is malformed.
 
 The asset-mutation trio (`addAsset`/`renameAsset`/`removeAsset`, built/packed in `data/Replication.{h,cpp}`,
 applied by `AssetRegistry`) all follow the **local-apply-then-send** shape: the editor mutates its own
-registry for instant feedback, then sends the op and the server re-snapshots. **Rename is display-only for
-the file assets and prefabs** — a `renameAsset` sets an optional `AssetRecord::displayName` override (threaded
+registry for instant feedback, then sends the op and the server answers it
+([Replayed edits](#replayed-edits)). **Rename is display-only for the file assets and prefabs** — a `renameAsset` sets an optional `AssetRecord::displayName` override (threaded
 through `serialize`/`loadFromJSON`/`pack`/`unpack` like every other field); the file on disk and `path` (the
 registry key, and the name-key for prefabs/scenes) are untouched by it. **A scene rename changes the scene's
 real name** — the op's `displayName` is the new name, `applyRenameAsset` sets it on the `SceneAsset` and re-keys
-the scene's registry record, and the next snapshot replicates it. It is refused (the function returns false,
+the scene's registry record. It is refused (the function returns false,
 nothing changes, the server logs a warning and still re-snapshots) for an unknown uuid, a scene record with no
 `SceneAsset`, or a name `replication::isSceneNameAvailable` rejects: blank, or the registry path key of any other
 record (another scene, a prefab, a model or texture path) or another scene's name. The editor's name field asks

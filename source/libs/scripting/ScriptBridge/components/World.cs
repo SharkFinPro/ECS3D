@@ -389,9 +389,8 @@ public static unsafe class World
     // needs a class name).
     //
     // addComponent/removeComponent apply immediately - a hasComponent call later in the same tick already
-    // reflects them - but replicate to clients via a full re-snapshot after the tick finishes, the same as
-    // the editor's own structural edits, so a burst of calls in one tick costs one re-snapshot, not one
-    // per call.
+    // reflects them - but replicate to clients after the tick finishes, one message per changed object, so a
+    // burst of calls on one object costs one message, not one per call.
     public static bool hasComponent(string uuid, string componentType) =>
         withTwoStrings(NativeBindings.ComponentOps.hasComponent, uuid, componentType);
 

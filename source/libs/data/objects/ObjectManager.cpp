@@ -13,6 +13,7 @@
 #include <optional>
 #include <stdexcept>
 #include <unordered_map>
+#include <unordered_set>
 
 ObjectManager::ObjectManager(std::shared_ptr<ComponentRegistry> componentRegistry)
   : m_componentRegistry(std::move(componentRegistry))
@@ -270,6 +271,17 @@ namespace
     return uuids::to_string(*parsed);
   }
 
+  [[nodiscard]] std::optional<std::string> authoredUuid(const nlohmann::json& objectData)
+  {
+    const auto uuid = objectData.find("uuid");
+    if (uuid == objectData.end() || !uuid->is_string())
+    {
+      return std::nullopt;
+    }
+
+    return canonicalUuid(uuid->get<std::string>());
+  }
+
   // The tree's depth was already checked by the pass that built renamed, so this one does not repeat it.
   void rewriteJointReferences(nlohmann::json& objectData, const std::unordered_map<std::string, std::string>& renamed)
   {
@@ -313,41 +325,78 @@ namespace
   }
 }
 
+struct ObjectManager::UuidAssignment {
+  // Set when the caller chose the root's uuid: every descendant's uuid is then derived from it.
+  std::optional<uuids::uuid> chosenRoot;
+  std::unordered_set<std::string> names;
+  std::unordered_map<std::string, std::string> renamed;
+};
+
+uuids::uuid ObjectManager::descendantUUID(const uuids::uuid& root, const std::string& name)
+{
+  const auto derived = uuids::uuid_name_generator(root)(name);
+
+  // A descendant moved out of an earlier copy of this tree still holds the derived uuid.
+  return getObjectByUUID(derived) ? newUuid() : derived;
+}
+
 void ObjectManager::assignFreshUUIDs(nlohmann::json& objectData, const std::size_t depth,
-                                     const uuids::uuid* rootUUID,
-                                     std::unordered_map<std::string, std::string>& renamed)
+                                     const uuids::uuid* rootUUID, const std::string& path,
+                                     UuidAssignment& assignment)
 {
   if (depth > maxObjectDepth)
   {
     throw std::runtime_error("Object nesting exceeds maximum depth");
   }
 
-  const auto freshUUID = uuids::to_string(rootUUID ? *rootUUID : newUuid());
+  const auto authored = authoredUuid(objectData);
 
-  if (const auto old = objectData.find("uuid"); old != objectData.end() && old->is_string())
+  // A missing or repeated uuid cannot tell two nodes apart, so such a node is named by its position.
+  const bool isUnique = authored.has_value() && assignment.names.insert(*authored).second;
+
+  uuids::uuid uuid;
+  if (rootUUID)
   {
-    if (const auto key = canonicalUuid(old->get<std::string>()); key.has_value())
-    {
-      renamed[*key] = freshUUID;
-    }
+    uuid = *rootUUID;
+  }
+  else if (assignment.chosenRoot.has_value())
+  {
+    uuid = descendantUUID(*assignment.chosenRoot, isUnique ? *authored : path);
+  }
+  else
+  {
+    uuid = newUuid();
+  }
+
+  const auto freshUUID = uuids::to_string(uuid);
+
+  if (authored.has_value())
+  {
+    assignment.renamed[*authored] = freshUUID;
   }
 
   objectData["uuid"] = freshUUID;
 
   if (objectData.contains("children"))
   {
+    std::size_t index = 0;
     for (auto& child : objectData.at("children"))
     {
-      assignFreshUUIDs(child, depth + 1, nullptr, renamed);
+      assignFreshUUIDs(child, depth + 1, nullptr, path + "/" + std::to_string(index++), assignment);
     }
   }
 }
 
 void ObjectManager::reassignUUIDs(nlohmann::json& objectData, const std::size_t depth, const uuids::uuid* rootUUID)
 {
-  std::unordered_map<std::string, std::string> renamed;
-  assignFreshUUIDs(objectData, depth, rootUUID, renamed);
-  rewriteJointReferences(objectData, renamed);
+  UuidAssignment assignment;
+  if (rootUUID)
+  {
+    assignment.chosenRoot = *rootUUID;
+  }
+
+  assignFreshUUIDs(objectData, depth, rootUUID, "0", assignment);
+  rewriteJointReferences(objectData, assignment.renamed);
 }
 
 std::shared_ptr<Object> ObjectManager::instantiateUnder(const nlohmann::json& objectData,
@@ -363,7 +412,7 @@ std::shared_ptr<Object> ObjectManager::instantiateUnder(const nlohmann::json& ob
   // combined tree is what has to fit under maxObjectDepth, not just the body by itself.
   const std::size_t baseDepth = parent ? ancestorDepth(parent) + 1 : 0;
 
-  // Give the new object (and every descendant) fresh uuids - reusing the originals would collide in the
+  // Give the new object (and every descendant) new uuids - reusing the originals would collide in the
   // uuid-keyed replication/picking.
   reassignUUIDs(data, baseDepth, rootUUID);
 

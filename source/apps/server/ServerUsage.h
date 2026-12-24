@@ -21,6 +21,7 @@ inline constexpr std::string_view serverUsage =
   "                           Largest message a player may send (1-65536, default 64).\n"
   "  --player-rate <KiB/s>    Fastest a player may send (0-1048576, default 2048; 0 is no limit).\n"
   "  --player-queue <KiB>     Most a player may have waiting on the server (1-524288, default 4096).\n"
+  "  --client-timeout <sec>   Drop a client silent this long (10-3600, default 20; 0 never drops).\n"
   "  --control-stdin          Take the edit token and stop request from the parent process over stdin.\n"
   "  --max-connections <n>    Most connections at once (1-10000, default 100).\n"
   "  --max-connections-per-address <n>\n"

@@ -77,7 +77,7 @@ public:
   void setAssetReferenceCountCallback(std::function<int(const uuids::uuid& assetUUID)> callback);
 
   // Forwarded to the asset inspector's editable prefab body: a prefab body edit (re-register under the
-  // existing name to update the body in place, keeping the uuid; the server re-snapshots).
+  // existing name to update the body in place, keeping the uuid).
   void setUpdatePrefabBodyCallback(std::function<void(const uuids::uuid& assetUUID, const std::string& name,
                                                       const std::string& body)> callback);
 
@@ -87,6 +87,9 @@ public:
     std::function<void(const uuids::uuid& assetUUID, const std::string& name, const std::string& body)> preview,
     std::function<void(const uuids::uuid& assetUUID, const std::string& name, const std::string& before,
                        const std::string& after)> commit);
+
+  // True while the registry holds an asset edit that has not been sent (a particle effect preview).
+  [[nodiscard]] bool hasUnsentAssetEdit() const;
 
   // objectManager may be null (no scene loaded yet): the window is still drawn (empty) so it stays
   // present/dockable instead of popping in and out. activeSceneUUID is the currently loaded scene, used

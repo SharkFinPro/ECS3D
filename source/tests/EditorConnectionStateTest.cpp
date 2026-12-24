@@ -197,6 +197,20 @@ TEST(EditorConnectionStateTest, FailedInitialConnectReadsAsNotConnected)
   EXPECT_TRUE(tracker.isLost());
 }
 
+TEST(EditorConnectionStateTest, ConnectingIsNotEditableUntilConnected)
+{
+  EditorConnectionTracker tracker;
+
+  tracker.onConnecting();
+  tracker.onEditStatus(true);
+
+  EXPECT_EQ(tracker.state(), EditorConnectionState::notConnected);
+
+  tracker.onConnect();
+
+  EXPECT_EQ(tracker.state(), EditorConnectionState::connected);
+}
+
 TEST(EditorConnectionStateTest, ReconnectAfterAFailedConnectClearsTheBadge)
 {
   EditorConnectionTracker tracker;

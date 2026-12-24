@@ -75,6 +75,11 @@ NetServer::~NetServer()
   g_activeServer.compare_exchange_strong(expected, nullptr, std::memory_order_acq_rel);
 }
 
+void NetServer::setClientTimeout(const int32_t seconds) const
+{
+  m_transport->setClientTimeout(seconds);
+}
+
 void NetServer::setConnectionCaps(const ConnectionCaps& caps) const
 {
   m_transport->setConnectionCaps(caps);
