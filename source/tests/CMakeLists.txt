@@ -106,6 +106,7 @@ add_executable(${PROJECT_NAME}
   UnsavedChangesTest.cpp
   ModalPopupsTest.cpp
   AssetFilterTest.cpp
+  AssetImportTest.cpp
   ConsolePanelLayoutTest.cpp
   SettingsPanelLayoutTest.cpp
   FramePacingNotesTest.cpp
@@ -211,6 +212,8 @@ add_executable(${PROJECT_NAME}
   BillboardTest.cpp
   ThumbnailImageTest.cpp
   ThumbnailStoreTest.cpp
+  ThumbnailAtlasTest.cpp
+  AtlasPageWriterTest.cpp
   ThumbnailWorkerTest.cpp
   LightGizmoVisibilityTest.cpp
   LightPlacementTest.cpp
@@ -438,6 +441,7 @@ add_executable(${PROJECT_NAME}
   EditorConnectionsTest.cpp
   CommandLineSplitTest.cpp
   ServerArgumentsTest.cpp
+  ServerConnectorTest.cpp
   ParentChannelTest.cpp
   PortFileTest.cpp
   ServerProcessTest.cpp
@@ -502,6 +506,7 @@ add_executable(${PROJECT_NAME}
   ../libs/net/NetServer.cpp
   ../libs/net/NetClient.cpp
   ../libs/net/PortFile.cpp
+  ../libs/net/ServerConnector.cpp
   ../libs/net/ServerProcess.cpp
   ../libs/net/TrafficCounters.cpp
   ../libs/net/RemoteStats.cpp
@@ -616,6 +621,9 @@ add_executable(${PROJECT_NAME}
   # The texture thumbnail decode and its disk cache depend only on ECS3DData and stb_image.
   ../libs/render/TextureThumbnail.cpp
   ../libs/render/ThumbnailStore.cpp
+  # The thumbnail atlas and its page writer depend only on the standard library.
+  ../libs/render/AtlasPageWriter.cpp
+  ../libs/render/ThumbnailAtlas.cpp
   # The thumbnail worker pool depends only on the standard library.
   ../libs/render/ThumbnailWorker.cpp
 

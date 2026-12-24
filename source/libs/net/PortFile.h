@@ -33,7 +33,8 @@ void removePortFile(const std::filesystem::path& file);
 enum class PortFileWait {
   found,
   childExited,
-  timedOut
+  timedOut,
+  stopped
 };
 
 struct PortFileResult {
@@ -43,9 +44,11 @@ struct PortFileResult {
 
 // Polls for a valid port file until it appears, `childExited` reports true, or the timeout passes. The file is
 // checked once more after the child is seen to have exited, since a server can write it and then stop.
+// `pause`, when given, replaces the sleep between polls and returns true to stop the wait.
 [[nodiscard]] PortFileResult waitForPortFile(const std::filesystem::path& file, std::chrono::milliseconds timeout,
                                              const std::function<bool()>& childExited,
-                                             std::chrono::milliseconds pollInterval = std::chrono::milliseconds(50));
+                                             std::chrono::milliseconds pollInterval = std::chrono::milliseconds(50),
+                                             const std::function<bool(std::chrono::milliseconds)>& pause = {});
 
 }
 

@@ -1,6 +1,8 @@
 project(ECS3DData)
 
 add_library(${PROJECT_NAME}
+  AssetImport.cpp
+  AssetImport.h
   ColliderOffsetMigration.cpp
   ColliderOffsetMigration.h
   ComponentRegistry.cpp
