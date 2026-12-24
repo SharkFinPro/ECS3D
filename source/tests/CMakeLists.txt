@@ -280,6 +280,7 @@ add_executable(${PROJECT_NAME}
   PhysicsPlaygroundTestHelpers.h
   PlanarHullTest.cpp
   PresetsTest.cpp
+  DotnetRuntimeHelpTest.cpp
   AgentDocsTest.cpp
   AppIconTest.cpp
   TemplateManifestTest.cpp
@@ -465,6 +466,8 @@ add_executable(${PROJECT_NAME}
   TerrainFormatFixtures.h
   TerrainStreamerFixtures.h
 
+  # The runtime help text is plain C++, compiled in so that linking ECS3DClrHost and nethost is not needed.
+  ../libs/clrHost/DotnetRuntimeHelp.cpp
   # The CLR-free pieces of ECS3DNet are compiled in rather than linked: linking the library would pull
   # ManagedHost and the C# transport assembly into a suite that is headless by construction. That is
   # also the constraint the arrangement rests on - do not add ECS3DNet to the link libraries below, or
@@ -617,6 +620,7 @@ target_include_directories(${PROJECT_NAME} PRIVATE
   # exports; this target compiles engine sources and headers without linking it, so it adds that root itself.
   ${ECS3D_VULKANENGINE_SOURCE_DIR}/source
   ${CMAKE_CURRENT_SOURCE_DIR}/../apps/server
+  ${CMAKE_CURRENT_SOURCE_DIR}/../libs/clrHost
   ${CMAKE_CURRENT_SOURCE_DIR}/../libs/net
   ${CMAKE_CURRENT_SOURCE_DIR}/../libs/scripting/bindings
   ${CMAKE_CURRENT_SOURCE_DIR}/../libs/scripting
@@ -659,6 +663,9 @@ target_compile_options(${PROJECT_NAME} PRIVATE
 # PresetsTest and AgentDocsTest read CMakePresets.json and the agent docs from the repo root, which is
 # CMAKE_SOURCE_DIR since this directory is only added when ECS3D is top-level.
 target_compile_definitions(${PROJECT_NAME} PRIVATE ECS3D_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+
+# For DotnetRuntimeHelp.cpp, matching what ECS3DClrHost compiles it with.
+target_compile_definitions(${PROJECT_NAME} PRIVATE ECS3D_DOTNET_MAJOR=${ECS3D_DOTNET_MAJOR})
 
 # Same UTF-8 code page as the apps (the helper is defined by apps/CMakeLists.txt, which is added first).
 ecs3d_add_utf8_manifest(${PROJECT_NAME})
