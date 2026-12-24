@@ -25,6 +25,7 @@
 #include <DockLayoutFit.h>
 #include <EditorTitleBarLayout.h>
 #include <EditorConnectionState.h>
+#include <ConnectResult.h>
 #include <TerrainBrushSession.h>
 #include <TerrainMaterialPrompts.h>
 #include <TerrainPaletteEditor.h>
@@ -93,6 +94,7 @@ class ViewportGizmo;
 
 namespace input {
   struct InputSnapshot;
+  class KeyEventRecorder;
 }
 
 namespace gizmo {
@@ -166,7 +168,7 @@ private:
   std::shared_ptr<net::NetClient> m_netClient;
 
   // The token presented at the handshake to be authorized as Role::editor: generated per launch for a
-  // spawned local server (and passed to it via --token), or taken from the launch options for --host.
+  // spawned local server (and passed to it on its stdin), or taken from the launch options for --host.
   std::string m_authToken;
   // The file the spawned server writes its bound port to; empty when it listens on m_options.port.
   std::filesystem::path m_portFile;
@@ -197,6 +199,7 @@ private:
   std::shared_ptr<ProjectPacker> m_projectPacker;
 
   std::shared_ptr<vke::VulkanEngine> m_renderer;
+  std::unique_ptr<input::KeyEventRecorder> m_keyEventRecorder;
   std::shared_ptr<vke::Texture2D> m_titleBarMark;
 
   // Index of the title bar menu whose popup was open at the end of the last frame, or -1. ImGui closes a popup at
@@ -270,7 +273,7 @@ private:
 
   // See requestUndo()/requestRedo() in EditorAppUndoMenu.cpp: while the gate is blocked, a further
   // undo/redo request is ignored (and the Edit menu's items disabled) until the server's rebroadcast of
-  // the one already sent lands (cleared in handleSnapshot/handleEditComponent) or its timeout passes.
+  // the one already sent lands (cleared in handleSnapshot/handleSceneEdit/handleEditComponent) or its timeout passes.
   UndoRequestGate m_undoRedoGate{defaultUndoRedoPendingTimeout};
   std::size_t m_historyReplies = 1; // rebroadcasts the last sent undo/redo is answered with
 
@@ -377,6 +380,8 @@ private:
   [[nodiscard]] bool awaitSpawnedServerPort(std::chrono::steady_clock::time_point deadline);
   [[nodiscard]] bool spawnedServerExited() const;
   void logSpawnedServerExited() const;
+  // The server refused the editor for good; shows and logs why.
+  void reportConnectRefused(net::ConnectResult result);
 
   void registerEditors();
 
@@ -465,6 +470,8 @@ private:
   void handleStateDelta(const net::Message& message) const;
 
   void handleEditComponent(const net::Message& message);
+
+  void handleSceneEdit(const net::Message& message);
 
   void handleObjectSpawned(const net::Message& message) const;
 
@@ -650,7 +657,7 @@ private:
 
   void beginUndoRedoPending();
 
-  // Called from handleSnapshot/handleEditComponent (the rebroadcast this gate is waiting on) and
+  // Called from handleSnapshot/handleSceneEdit/handleEditComponent (the rebroadcast this gate is waiting on) and
   // wherever the history is dropped or swapped (clearEditHistory, play start/stop) - there is nothing left
   // in flight to wait on once the history it was waiting on is gone.
   void clearUndoRedoPending();
@@ -796,7 +803,7 @@ private:
   void applyViewCamera(const ObjectManager* objectManager);
 
   // The editor spawns a child ECS3DServer (ServerProcess) in edit mode and connects over localhost as
-  // Role::editor, authorized by the --token it shares with that server at the handshake; edits then
+  // Role::editor, authorized by the token it shares with that server at the handshake; edits then
   // become commands the server applies.
 
   static void setupImGuiStyle();

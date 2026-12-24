@@ -23,7 +23,9 @@ enum MouseButtonBit : uint8_t {
 
 struct InputSnapshot {
   std::vector<int> keys;   // currently-pressed key codes (GLFW), as the scripts' Key enum expects
-  // The main window or a detached panel window has focus; an unfocused capture carries no mouse motion or buttons.
+  std::vector<KeyEvent> keyEvents;  // presses and releases since the last capture (KeyEventRecorder)
+  // The main window or a detached panel window has focus; an unfocused capture carries no keys, mouse motion or
+  // buttons.
   bool focused = true;
 
   // Mouse. Position is absolute (window pixels); delta is this frame's movement (cursor - previous
@@ -40,7 +42,8 @@ struct InputSnapshot {
   replication::InputView view;
 };
 
-[[nodiscard]] InputSnapshot capture(const vke::VulkanEngine& renderer);
+// keyEvents is what the app's KeyEventRecorder has taken since the last capture.
+[[nodiscard]] InputSnapshot capture(const vke::VulkanEngine& renderer, std::vector<KeyEvent> keyEvents);
 
 }
 

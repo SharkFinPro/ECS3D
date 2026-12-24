@@ -1,4 +1,5 @@
 #include "HingeJoint.h"
+#include "ComponentFieldReader.h"
 #include "FiniteCheck.h"
 #include "WireTypes.h"
 #include <nlohmann/json.hpp>
@@ -213,6 +214,10 @@ nlohmann::json HingeJoint::serialize()
 
 void HingeJoint::loadFromJSON(const nlohmann::json& componentData)
 {
+  using componentField::readFloat;
+  using componentField::readVec3;
+  constexpr auto skipped = componentField::NonNumber::skipped;
+
   // Parsed before anything is assigned, so a bad uuid leaves the component as it was.
   uuids::uuid connectedObject;
   if (readConnectedObject(componentData, connectedObject))
@@ -222,12 +227,12 @@ void HingeJoint::loadFromJSON(const nlohmann::json& componentData)
 
   if (const auto it = componentData.find("anchor"); it != componentData.end())
   {
-    setAnchor(finiteCheck::readVec3OrNaN(*it));
+    setAnchor(readVec3(*this, *it, "anchor", getAnchor(), skipped));
   }
 
   if (const auto it = componentData.find("axis"); it != componentData.end())
   {
-    setAxis(finiteCheck::readVec3OrNaN(*it));
+    setAxis(readVec3(*this, *it, "axis", getAxis(), skipped));
   }
 
   if (const auto it = componentData.find("collideConnected"); it != componentData.end())
@@ -237,7 +242,7 @@ void HingeJoint::loadFromJSON(const nlohmann::json& componentData)
 
   if (const auto it = componentData.find("bearingDamping"); it != componentData.end())
   {
-    setBearingDamping(finiteCheck::readFloatOrNaN(*it));
+    setBearingDamping(readFloat(*this, *it, "bearingDamping", getBearingDamping(), skipped));
   }
 
   if (const auto it = componentData.find("limitsEnabled"); it != componentData.end())
@@ -247,12 +252,12 @@ void HingeJoint::loadFromJSON(const nlohmann::json& componentData)
 
   if (const auto it = componentData.find("lowerLimit"); it != componentData.end())
   {
-    setLowerLimit(finiteCheck::readFloatOrNaN(*it));
+    setLowerLimit(readFloat(*this, *it, "lowerLimit", getLowerLimit(), skipped));
   }
 
   if (const auto it = componentData.find("upperLimit"); it != componentData.end())
   {
-    setUpperLimit(finiteCheck::readFloatOrNaN(*it));
+    setUpperLimit(readFloat(*this, *it, "upperLimit", getUpperLimit(), skipped));
   }
 }
 

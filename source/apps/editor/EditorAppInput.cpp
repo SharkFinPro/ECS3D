@@ -5,6 +5,7 @@
 #include <objects/components/Component.h>
 #include <RenderSystem.h>
 #include <InputCapture.h>
+#include <KeyEventRecorder.h>
 #include <InputView.h>
 #include <Replication.h>
 #include <PickClick.h>
@@ -86,11 +87,12 @@ input::InputSnapshot EditorApp::captureGatedInput() const
 
   // Don't let editor UI typing drive the game: when ImGui wants the keyboard, report no keys. focused
   // stays true so this view never disables another connected view's input.
-  input::InputSnapshot snapshot = input::capture(*m_renderer);
+  input::InputSnapshot snapshot = input::capture(*m_renderer, m_keyEventRecorder->take());
 
   if (io.WantCaptureKeyboard)
   {
     snapshot.keys.clear();
+    snapshot.keyEvents.clear();
   }
 
   // The mouse can't be gated on io.WantCaptureMouse: the viewport is itself an ImGui window, so that
@@ -128,7 +130,7 @@ bool EditorApp::hasInputChanged(const input::InputSnapshot& snapshot) const
 
   const bool scrolled = snapshot.scrollY != 0.0f;
 
-  return !m_inputSent || discreteChanged || scrolled;
+  return !m_inputSent || discreteChanged || scrolled || !snapshot.keyEvents.empty();
 }
 
 void EditorApp::sendInput()
@@ -148,12 +150,7 @@ void EditorApp::sendInput()
   m_lastView = snapshot.view;
   m_inputSent = true;
 
-  const auto message = replication::buildInputState(snapshot.focused, snapshot.keys, snapshot.mouseX,
-                                                     snapshot.mouseY, snapshot.mouseDeltaX,
-                                                     snapshot.mouseDeltaY, snapshot.scrollY, snapshot.buttons,
-                                                     snapshot.view);
-
-  m_netClient->send(message);
+  m_netClient->send(replication::buildInputState(input::toPayload(snapshot)));
 }
 
 void EditorApp::sendSceneControl(const net::SceneControlOp op) const

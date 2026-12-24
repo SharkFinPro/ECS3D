@@ -322,14 +322,7 @@ void ServerApp::handleInputState(const net::Message& message, const int32_t send
 
   // Applied only once the message is known to be well formed, so a malformed one leaves the slot exactly
   // as its last good message left it instead of half-updating it.
-  InputState::setFocused(slot, payload->focused);
-  InputState::setKeysPressed(slot, payload->keysPressed);
-
-  if (payload->hasMouse)
-  {
-    InputState::setMouse(slot, payload->mouseX, payload->mouseY, payload->mouseDeltaX, payload->mouseDeltaY,
-                         payload->scrollY, payload->buttons);
-  }
+  InputState::applyMessage(slot, *payload);
 
   if (payload->view)
   {

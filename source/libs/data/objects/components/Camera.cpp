@@ -1,4 +1,5 @@
 #include "Camera.h"
+#include "ComponentFieldReader.h"
 #include "FiniteCheck.h"
 #include "WireTypes.h"
 #include <algorithm>
@@ -6,6 +7,17 @@
 #include <limits>
 #include <nlohmann/json.hpp>
 #include <Protocol.h>
+
+namespace {
+  // An absent key takes the fallback; a value that is not finite keeps the current one.
+  float readOptionalFloat(const Camera& camera, const nlohmann::json& data, const char* key, const float fallback,
+                          const float current)
+  {
+    const auto it = data.find(key);
+
+    return it == data.end() ? fallback : componentField::readFloat(camera, *it, key, current);
+  }
+}
 
 Camera::Camera()
   : Component(ComponentType::camera)
@@ -74,7 +86,10 @@ float Camera::minFarPlaneFor(const float nearPlane)
 
 void Camera::setNearFarPlanes(const float nearPlane, const float farPlane)
 {
-  const float newNear = finiteCheck::isFinite(nearPlane) ? std::max(nearPlane, minNearPlane) : m_nearPlane;
+  // Near stops one step short of float's largest value, so a finite far plane always fits beyond it.
+  const float maxNearPlane = std::nextafter(std::numeric_limits<float>::max(), 0.0f);
+  const float newNear = finiteCheck::isFinite(nearPlane) ? std::clamp(nearPlane, minNearPlane, maxNearPlane)
+                                                         : m_nearPlane;
   const float newFar = finiteCheck::isFinite(farPlane) ? farPlane : m_farPlane;
 
   // far is always the one adjusted to satisfy the relation, never near, so a caller's near value is
@@ -107,14 +122,18 @@ nlohmann::json Camera::serialize()
 
 void Camera::loadFromJSON(const nlohmann::json& componentData)
 {
-  // value(...) so an older scene without a field defaults cleanly.
-  if (const auto it = componentData.find("direction"); it != componentData.end() && it->size() == 3)
+  // Absent keys default, so an older scene without a field loads cleanly.
+  if (const auto it = componentData.find("direction"); it != componentData.end() && (it->size() == 3 || it->is_null()))
   {
-    setDirection(glm::vec3(finiteCheck::readFloatOrNaN(it->at(0)), finiteCheck::readFloatOrNaN(it->at(1)), finiteCheck::readFloatOrNaN(it->at(2))));
+    setDirection(componentField::readVec3(*this, *it, "direction", m_direction, componentField::NonNumber::skipped));
   }
 
-  setFov(componentData.value("fov", 45.0f));
-  setNearFarPlanes(componentData.value("nearPlane", 0.1f), componentData.value("farPlane", 1000.0f));
+  setFov(readOptionalFloat(*this, componentData, "fov", 45.0f, m_fov));
+
+  const float nearPlane = readOptionalFloat(*this, componentData, "nearPlane", 0.1f, m_nearPlane);
+  const float farPlane = readOptionalFloat(*this, componentData, "farPlane", 1000.0f, m_farPlane);
+
+  setNearFarPlanes(nearPlane, farPlane);
   m_active = componentData.value("active", true);
 }
 
@@ -131,14 +150,19 @@ void Camera::pack(net::Message& message) const
 
 void Camera::unpack(net::MessageReader& messageReader)
 {
-  // Read unconditionally so the reader stays aligned for the fields after it; a non-finite value is
-  // dropped by setDirection, leaving the previous direction in place.
-  setDirection(messageReader.read<glm::vec3>());
+  const auto direction = messageReader.read<glm::vec3>();
+  const auto fov = messageReader.read<float>();
+  const auto nearPlane = messageReader.read<float>();
+  const auto farPlane = messageReader.read<float>();
+  const auto active = messageReader.read<bool>();
 
-  setFov(messageReader.read<float>());
-  const float nearPlane = messageReader.read<float>();
-  const float farPlane = messageReader.read<float>();
+  componentField::requireFinite(direction, "Camera: non-finite direction");
+  componentField::requireFinite(fov, "Camera: non-finite fov");
+  componentField::requireFinite(nearPlane, "Camera: non-finite nearPlane");
+  componentField::requireFinite(farPlane, "Camera: non-finite farPlane");
+
+  setDirection(direction);
+  setFov(fov);
   setNearFarPlanes(nearPlane, farPlane);
-
-  m_active = messageReader.read<bool>();
+  m_active = active;
 }
