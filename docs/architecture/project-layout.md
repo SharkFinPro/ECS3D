@@ -28,7 +28,8 @@ Dialog and drop paths arrive as 8-bit Unicode text (`pathFromUtf8`), and logs us
 executables run with a UTF-8 code page ([build.md](build.md)), so a `--project` argument in any script survives argv.
 A project file carries `formatVersion` (`projectFormatVersion`). A file without it stored collider offsets along
 the world axes, so `ProjectSerializer` converts them as it loads, in scenes and prefab bodies
-(`ColliderOffsetMigration`), and every collider keeps its authored world center. The file changes on the next save.
+(`ColliderOffsetMigration`), and every collider keeps its authored world center, except along an axis with zero scale.
+The file changes on the next save.
 A newer version is not refused. The wire snapshot and undo data are never converted.
 A terrain's files live in `<root>/terrain/<uuid>/`. A `--project` server reads them after the project loads, and the
 editor's Save writes them before the project file. The format, the crash-safe save order and the load and save rules
