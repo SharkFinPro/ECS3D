@@ -97,6 +97,16 @@ such as the new-script action's, merges into the existing one and fills in the p
 
 ## Compilation and hot reload
 
+Scripts compile optimized by default. The server's `--debug-scripts` flag compiles them unoptimized instead, for
+stepping through them in a debugger. The mode goes to the bridge's `init` and holds for every later reload, and the
+compile log line names it ("(optimized)" or "(debug)"). Both modes emit a portable PDB that is loaded with the
+assembly, so a faulting script's logged stack trace names its source file and line. Optimized code can be inlined, and
+an inlined helper has no frame of its own. The editor passes the flag to the
+server it spawns when its "Debug scripts" preference is on; the client never passes it.
+
+Measured on a headless server with a scene script that compares 300 points with each other every tick (Windows,
+best of 300 ticks, two runs per mode): 0.30 and 0.37 ms optimized, 2.5 and 2.8 ms debug.
+
 A hot reload compiles before swapping (`reloadScripts` reports whether it did), so a compile error leaves the previous scripts running and `ScriptSystem` keeps its attachments; a missing or empty script directory still unloads them.
 A project's own scripts, `<project root>/scripts/**/*.cs`, compile together with the built-in
 `scripts/UserScripts` into one script assembly, at startup, on every hot reload and when a project load rebuilds the
@@ -174,6 +184,10 @@ values back.
 `World.setObjectName(uuid, name)` renames a live object at once, refusing an unknown or marked-for-deletion object
 or an empty name. It replicates through the same deduped `objectComponentsChanged` resync as the component ops
 below, since `Object::pack`/`unpack` carry the name.
+`World.destroy(uuid)` marks the object's whole subtree, children before their parent, and records one destroy for
+each object it newly marks. The order matters because the deletion pass moves the children of whatever it removes up
+a level. `World.destroy(uuid, keepChildren: true)` marks the object alone, so its children move up and stay. The
+editor's Delete also keeps children.
 `World.spawnEffect(effectUuid, position[, rotation])` spawns an object named after the effect with a `ParticleEmitter`
 that has `destroyWhenFinished` on, through the same `objectSpawned` path as `spawnPrefab` and with the same refusals
 (scene stopped, uuid not a `ParticleEffect` whose body loads). `ParticleLifetimeSystem` (sim, ticked by `ServerApp`

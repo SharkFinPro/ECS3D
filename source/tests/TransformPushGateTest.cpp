@@ -3,11 +3,14 @@
 #include <TransformPushGate.h>
 
 #include "TestScene.h"
+#include "WireTypes.h"
 #include "objects/Object.h"
 #include "objects/components/Transform.h"
 
+#include <Protocol.h>
 #include <cstdint>
 #include <glm/vec3.hpp>
+#include <nlohmann/json.hpp>
 
 namespace {
   using fixtures::transformOf;
@@ -108,4 +111,56 @@ TEST(TransformPushGate, EveryTransformChangeMovesTheWorldUpdateID)
   expectChanged();
 
   EXPECT_EQ(transform->getWorldUpdateID(), last);
+}
+
+TEST(TransformPushGate, WritingTheCurrentValueLeavesTheWorldUpdateIDAlone)
+{
+  fixtures::Scene scene;
+  const auto transform = transformOf(fixtures::addObject(scene, "Object"));
+
+  transform->setPosition(glm::vec3(1, 2, 3));
+  transform->setRotation(glm::vec3(10, 20, 30));
+  transform->setScale(glm::vec3(2, 2, 2));
+
+  const auto before = transform->getWorldUpdateID();
+
+  transform->setPosition(glm::vec3(1, 2, 3));
+  transform->setRotation(glm::vec3(10, 20, 30));
+  transform->setScale(glm::vec3(2, 2, 2));
+  transform->move(glm::vec3(0));
+  transform->loadFromJSON(transform->serialize());
+
+  net::Message message(net::MessageType::editComponent);
+  transform->pack(message);
+  net::MessageReader reader(message);
+  static_cast<void>(reader.read<ComponentType>());
+  transform->unpack(reader);
+
+  EXPECT_EQ(transform->getWorldUpdateID(), before);
+
+  transform->move(glm::vec3(1, 0, 0));
+  EXPECT_NE(transform->getWorldUpdateID(), before);
+}
+
+TEST(TransformPushGate, LoadingOrUnpackingADifferentValueMovesTheWorldUpdateID)
+{
+  fixtures::Scene scene;
+  const auto transform = transformOf(fixtures::addObject(scene, "Object"));
+
+  auto last = transform->getWorldUpdateID();
+
+  auto data = transform->serialize();
+  data["scale"] = { 3, 3, 3 };
+  transform->loadFromJSON(data);
+  EXPECT_NE(transform->getWorldUpdateID(), last);
+  last = transform->getWorldUpdateID();
+
+  net::Message message(net::MessageType::editComponent);
+  message.write(glm::vec3(0));
+  message.write(glm::vec3(0, 90, 0));
+  message.write(glm::vec3(3, 3, 3));
+  net::MessageReader reader(message);
+  transform->unpack(reader);
+
+  EXPECT_NE(transform->getWorldUpdateID(), last);
 }

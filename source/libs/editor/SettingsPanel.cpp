@@ -4,10 +4,12 @@
 #include "FramePacing.h"
 #include "FramePacingNotes.h"
 #include "KeybindDispatcher.h"
+#include "ModalPopups.h"
 #include "RayTracingApply.h"
 #include "SettingsPanelLayout.h"
 #include <EditorCameraSettings.h>
 #include <EditorGizmoSettings.h>
+#include <EditorScriptSettings.h>
 #include <EditorViewportSettings.h>
 #include <FramePacingSettings.h>
 #include <Keybinds.h>
@@ -35,6 +37,7 @@ namespace {
   constexpr const char* viewportLabel = "Viewport";
   constexpr const char* displayLabel = "Display";
   constexpr const char* keybindsLabel = "Keybinds";
+  constexpr const char* scriptsLabel = "Scripts";
 
   // Mirrors the label's left inset in gc::menuRow when an icon is drawn.
   constexpr float navLabelInset = 34.0f;
@@ -54,7 +57,7 @@ namespace {
   {
     const float widestLabel = std::max({ textWidth(appearanceLabel), textWidth(viewportLabel),
                                          textWidth(displayLabel),
-                                         textWidth(keybindsLabel) });
+                                         textWidth(keybindsLabel), textWidth(scriptsLabel) });
 
     return std::max(minNavWidth, navLabelInset * 2.0f + widestLabel + 2.0f * ImGui::GetStyle().WindowPadding.x);
   }
@@ -124,9 +127,11 @@ namespace {
 
 SettingsPanel::SettingsPanel(SettingsStore& settings, std::shared_ptr<vke::VulkanEngine> renderer,
                              std::shared_ptr<KeybindTable> keybindTable,
-                             std::shared_ptr<KeybindDispatcher> keybindDispatcher)
+                             std::shared_ptr<KeybindDispatcher> keybindDispatcher,
+                             const std::optional<bool> sessionDebugScripts)
   : m_settings(&settings), m_renderer(std::move(renderer)), m_keybindTable(std::move(keybindTable)),
     m_keybindDispatcher(std::move(keybindDispatcher)), m_rebindFlow(*m_keybindTable, settings),
+    m_sessionDebugScripts(sessionDebugScripts),
     m_open(settings.get<bool>(openKey, false))
 {}
 
@@ -238,6 +243,10 @@ void SettingsPanel::drawWindow()
       case Section::keybinds:
         displayKeybinds();
         break;
+
+      case Section::scripts:
+        displayScripts();
+        break;
     }
 
     ImGui::EndChild();
@@ -275,6 +284,11 @@ void SettingsPanel::displayNav()
   if (gc::menuRow(keybindsLabel, gc::SecIcon::block, 34.0f, m_section == Section::keybinds))
   {
     m_section = Section::keybinds;
+  }
+
+  if (gc::menuRow(scriptsLabel, gc::SecIcon::script, 34.0f, m_section == Section::scripts))
+  {
+    m_section = Section::scripts;
   }
 
   ImGui::EndChild();
@@ -423,6 +437,34 @@ void SettingsPanel::displayViewport()
     editorGizmoSettings::writeRotateStepDegrees(*m_settings, editorGizmoSettings::defaultRotateStepDegrees);
     editorGizmoSettings::writeScaleStep(*m_settings, editorGizmoSettings::defaultScaleStep);
   }
+}
+
+void SettingsPanel::displayScripts()
+{
+  gc::sectionLabel("Scripts");
+
+  bool debug = editorScriptSettings::readDebug(*m_settings);
+  if (gc::accentCheckbox("Debug scripts", &debug))
+  {
+    editorScriptSettings::writeDebug(*m_settings, debug);
+  }
+
+  ImGui::Spacing();
+
+  ImGui::PushTextWrapPos(0.0f);
+  ImGui::TextColored(theme::t2, "Compiles scripts without optimization, which is easier to step through in a "
+                                 "debugger. Stack traces name the file and line either way, though optimized code "
+                                 "can leave out a small helper. Used from the next time the editor starts.");
+  ImGui::PopTextWrapPos();
+
+  ImGui::Spacing();
+
+  const char* session = "set by the server";
+  if (m_sessionDebugScripts)
+  {
+    session = *m_sessionDebugScripts ? "debug" : "optimized";
+  }
+  ImGui::Text("This session: %s", session);
 }
 
 void SettingsPanel::displayFramePacing()
@@ -695,7 +737,7 @@ void SettingsPanel::displayKeybindConflictModal()
   // reads through a cleared optional.
   const bool offerChooseAnother = conflict->offerChooseAnother;
 
-  ImGui::OpenPopup(popupName);
+  openModalWhenClear(popupName);
 
   if (ImGui::BeginPopupModal(popupName, nullptr, ImGuiWindowFlags_AlwaysAutoResize))
   {

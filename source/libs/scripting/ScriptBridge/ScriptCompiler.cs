@@ -3,9 +3,12 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Emit;
+using Microsoft.CodeAnalysis.Text;
 
 namespace ScriptBridge;
 
@@ -16,11 +19,14 @@ internal sealed class ScriptCompileResult
     public IReadOnlyList<Diagnostic> Warnings { get; init; } = Array.Empty<Diagnostic>();
     public IReadOnlyList<string> DuplicateMessages { get; init; } = Array.Empty<string>();
     public byte[]? Assembly { get; init; }
+    // The portable PDB that goes with Assembly.
+    public byte[]? Symbols { get; init; }
 }
 
 internal static class ScriptCompiler
 {
-    internal static string ReadFileSafe(string path)
+    // The encoding is what lets Roslyn write debug information for the tree.
+    internal static SourceText ReadSource(string path)
     {
         using var fs = new FileStream(
             path,
@@ -29,15 +35,18 @@ internal static class ScriptCompiler
             FileShare.ReadWrite | FileShare.Delete
         );
 
-        using var reader = new StreamReader(fs);
-        return reader.ReadToEnd();
+        return SourceText.From(fs, Encoding.UTF8);
     }
 
-    internal static ScriptCompileResult Compile(IReadOnlyList<string> sourceFiles)
+    // Stack traces name the tree's path, so a relative one is resolved. A qualified path is kept as given.
+    private static SyntaxTree ParseFile(string path) =>
+        CSharpSyntaxTree.ParseText(ReadSource(path),
+                                   path: Path.IsPathFullyQualified(path) ? path : Path.GetFullPath(path));
+
+    // debug leaves the code unoptimized for a debugger. Symbols are emitted either way.
+    internal static ScriptCompileResult Compile(IReadOnlyList<string> sourceFiles, bool debug)
     {
-        var syntaxTrees = sourceFiles
-            .Select(path => CSharpSyntaxTree.ParseText(ReadFileSafe(path), path: path))
-            .ToArray();
+        var syntaxTrees = sourceFiles.Select(ParseFile).ToArray();
 
         var duplicates = FindDuplicateClasses(syntaxTrees);
 
@@ -54,11 +63,13 @@ internal static class ScriptCompiler
                             .ToArray(),
             options: new CSharpCompilationOptions(
                 OutputKind.DynamicallyLinkedLibrary,
-                optimizationLevel: OptimizationLevel.Debug,
+                optimizationLevel: debug ? OptimizationLevel.Debug : OptimizationLevel.Release,
                 nullableContextOptions: NullableContextOptions.Enable));
 
         using var ms = new MemoryStream();
-        var emit = compilation.Emit(ms);
+        using var symbols = new MemoryStream();
+        var emit = compilation.Emit(ms, symbols,
+            options: new EmitOptions(debugInformationFormat: DebugInformationFormat.PortablePdb));
 
         return new ScriptCompileResult
         {
@@ -66,7 +77,8 @@ internal static class ScriptCompiler
             Errors = emit.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList(),
             Warnings = emit.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Warning).ToList(),
             DuplicateMessages = duplicates,
-            Assembly = emit.Success ? ms.ToArray() : null
+            Assembly = emit.Success ? ms.ToArray() : null,
+            Symbols = emit.Success ? symbols.ToArray() : null
         };
     }
 
