@@ -106,6 +106,7 @@ add_executable(${PROJECT_NAME}
   UnsavedChangesTest.cpp
   ModalPopupsTest.cpp
   AssetFilterTest.cpp
+  AssetImportTest.cpp
   ConsolePanelLayoutTest.cpp
   SettingsPanelLayoutTest.cpp
   FramePacingNotesTest.cpp

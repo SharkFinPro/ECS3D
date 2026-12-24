@@ -67,12 +67,9 @@ public:
   // Picks a project folder and saves into it. False if the dialog was canceled or the save failed.
   bool saveAs();
 
-  // True while the project is an unsaved template: nothing may be written into its folder.
-  [[nodiscard]] bool isUntitledTemplate() const;
-
-  // For actions that write files into the project folder (imports, new scripts). On an untitled template
-  // it logs why, starts Save As and returns true, and the caller must not write; the user repeats the
-  // action once saved.
+  // For actions that write files into the project folder (imports, new scripts). On an untitled template, or
+  // with no project folder, it logs why, starts Save As and returns true, and the caller must not write; the
+  // user repeats the action once saved.
   [[nodiscard]] bool blockAssetWrites();
 
   void open();

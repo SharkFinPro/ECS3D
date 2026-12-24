@@ -48,6 +48,13 @@
   return isTemplate && !savedToFolderSinceOpen;
 }
 
+// A project with no folder takes no files either: they would land in the editor's own folder.
+[[nodiscard]] inline bool assetWritesBlocked(const bool isTemplate, const bool savedToFolderSinceOpen,
+                                             const std::filesystem::path& root)
+{
+  return root.empty() || assetWritesBlocked(isTemplate, savedToFolderSinceOpen);
+}
+
 // Save writes in place unless the project is a template that has not yet been saved to a folder of its own.
 [[nodiscard]] constexpr bool saveActsAsSaveAs(const bool isTemplate, const bool savedToFolderSinceOpen)
 {

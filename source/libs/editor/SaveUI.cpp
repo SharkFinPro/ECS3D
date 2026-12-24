@@ -133,19 +133,15 @@ bool SaveUI::save()
   return true;
 }
 
-bool SaveUI::isUntitledTemplate() const
-{
-  return assetWritesBlocked(m_isTemplate, m_savedToFolderSinceOpen);
-}
-
 bool SaveUI::blockAssetWrites()
 {
-  if (!isUntitledTemplate())
+  if (!assetWritesBlocked(m_isTemplate, m_savedToFolderSinceOpen, m_projectRoot))
   {
     return false;
   }
 
-  Log::info(LogCategory::editor, "Save the project to a folder first - templates are never modified.");
+  Log::info(LogCategory::editor, "Save the project to a folder first: there is no project folder to write into, "
+    "and templates are never modified.");
   static_cast<void>(saveAs());
   return true;
 }
