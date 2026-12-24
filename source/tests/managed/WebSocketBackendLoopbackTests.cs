@@ -23,6 +23,7 @@ public sealed class WebSocketBackendLoopbackTests : IDisposable
   private const byte RolePlayer = 0;
   private const byte RoleEditor = 1;
   private const byte HandshakeType = 0xFF;
+  private const byte ConnectAnswerType = 0xFE;
   private const int WaitMs = 5000;
 
   // A stalled peer is dropped about SendTimeoutMs (4000 in the test that waits for it) after its sender thread
@@ -81,6 +82,9 @@ public sealed class WebSocketBackendLoopbackTests : IDisposable
     private HttpMessageInvoker? _invoker;
     private Socket? _tcp;
 
+    // The server's answer to the handshake, the first message it sends; Failed when none was sent.
+    public ConnectResult Answer { get; private set; }
+
     public RawPeer(int port, byte role, string token, int? receiveBufferBytes, bool sendHandshake)
     {
       try
@@ -127,8 +131,14 @@ public sealed class WebSocketBackendLoopbackTests : IDisposable
 
       if (sendHandshake)
       {
-        var handshake = new[] { HandshakeType, role }.Concat(Encoding.UTF8.GetBytes(token)).ToArray();
+        var handshake = new byte[] { HandshakeType, 0, (byte)TransportBackend.ProtocolVersion, role }
+          .Concat(Encoding.UTF8.GetBytes(token)).ToArray();
         Send(handshake);
+
+        var answer = Receive();
+        Assert.Equal(2, answer.Length);
+        Assert.Equal(ConnectAnswerType, answer[0]);
+        Answer = (ConnectResult)answer[1];
       }
     }
 
@@ -209,6 +219,18 @@ public sealed class WebSocketBackendLoopbackTests : IDisposable
     _clients.Add(client);
     Assert.Equal(1, client.ClientConnect("127.0.0.1", port, role, token));
     return client;
+  }
+
+  private ConnectResult Attempt(int port, byte role = RolePlayer, string token = "", ushort? version = null)
+  {
+    var client = new WebSocketBackend();
+    _clients.Add(client);
+    if (version.HasValue)
+    {
+      client.AnnouncedVersion = version.Value;
+    }
+
+    return (ConnectResult)client.ClientConnect("127.0.0.1", port, role, token);
   }
 
   // A closed socket frees its slot just after the peer can see the close, so the connect is retried.
@@ -369,12 +391,9 @@ public sealed class WebSocketBackendLoopbackTests : IDisposable
     var server = new WebSocketBackend { BindAddress = IPAddress.Loopback };
     var port = Start(server, editMode: true, token: "secret");
 
-    // The wrong token goes first so its refusal is settled before anything else is on the server. The
-    // upgrade succeeds and the handshake message is what is refused, so the client's connect still returns 1
-    // and its receive loop sees the server close. Unlike TcpBackend, a refused connection never gets an id
-    // here, so the server delivers no disconnect for it.
-    Connect(port, RoleEditor, "wrong");
-    WaitFor(() => TransportRecorder.ClientDisconnects == 1, "the refused client to be told");
+    // The wrong token goes first so its refusal is settled before anything else is on the server. Unlike
+    // TcpBackend, a refused connection never gets an id here, so the server delivers no disconnect for it.
+    Assert.Equal(ConnectResult.WrongToken, Attempt(port, RoleEditor, "wrong"));
     Assert.Empty(Authorized());
 
     var editor = Connect(port, RoleEditor, "secret");
@@ -386,7 +405,7 @@ public sealed class WebSocketBackendLoopbackTests : IDisposable
     Assert.Equal(new[] { RolePlayer, RoleEditor }, granted.Select(a => a.Role).OrderBy(role => role).ToArray());
     Assert.Equal(2, granted.Select(a => a.ConnId).Distinct().Count());
     AssertStays(() => TransportRecorder.ServerDisconnected.Count, 0, "disconnects for connections never admitted");
-    Assert.Equal(1, TransportRecorder.ClientDisconnects);
+    Assert.Equal(0, TransportRecorder.ClientDisconnects);
 
     // The connect order need not match the callback order, so tie each id to its role through the
     // messages the connections themselves send.
@@ -792,7 +811,8 @@ public sealed class WebSocketBackendLoopbackTests : IDisposable
       holder.Bind(new IPEndPoint(IPAddress.Loopback, 0));
       var heldPort = ((IPEndPoint)holder.LocalEndPoint!).Port;
 
-      Assert.Equal(0, client.ClientConnect("127.0.0.1", heldPort, RolePlayer, ""));
+      var failure = (ConnectResult)client.ClientConnect("127.0.0.1", heldPort, RolePlayer, "");
+      Assert.Contains(failure, new[] { ConnectResult.Refused, ConnectResult.TimedOut });
       Assert.True(TransportRecorder.LogContains("Client failed to connect") ||
                   TransportRecorder.LogContains("timed out"));
     }
@@ -830,7 +850,7 @@ public sealed class WebSocketBackendLoopbackTests : IDisposable
     TransportRecorder.ClientSend(clientA, 5, new byte[] { 2 });
     var late = new WebSocketBackend();
     _clients.Add(late);
-    Assert.Equal(0, late.ClientConnect("127.0.0.1", port, RolePlayer, ""));
+    Assert.NotEqual((byte)ConnectResult.Accepted, late.ClientConnect("127.0.0.1", port, RolePlayer, ""));
 
     AssertStays(() => TransportRecorder.ServerReceived.Count, received, "messages received after ServerStop");
     AssertStays(() => TransportRecorder.ServerAuthorized.Count, authorized, "authorizations after ServerStop");
@@ -1075,6 +1095,49 @@ public sealed class WebSocketBackendLoopbackTests : IDisposable
   }
 
   [Fact]
+  public void Handshake_AWrongVersionIsToldSo()
+  {
+    var server = new WebSocketBackend { BindAddress = IPAddress.Loopback };
+    var port = Start(server);
+
+    Assert.Equal(ConnectResult.WrongVersion, Attempt(port, version: TransportBackend.ProtocolVersion + 1));
+    Assert.Empty(Authorized());
+    Assert.Equal(ConnectResult.Accepted, Attempt(port));
+  }
+
+  [Fact]
+  public void Handshake_AcceptedIsTheFirstMessageEvenWhileTheServerBroadcasts()
+  {
+    var server = new WebSocketBackend { BindAddress = IPAddress.Loopback };
+    var port = Start(server);
+    using var stop = new CancellationTokenSource();
+    var broadcasts = Task.Run(() =>
+    {
+      while (!stop.IsCancellationRequested)
+      {
+        TransportRecorder.ServerBroadcast(server, 12, new byte[] { 2 });
+        Thread.Sleep(1);
+      }
+    });
+
+    try
+    {
+      for (var i = 0; i < 10; ++i)
+      {
+        // RawPeer asserts its first message is the answer.
+        var peer = ConnectRaw(port);
+        Assert.Equal(ConnectResult.Accepted, peer.Answer);
+        Assert.Equal(new byte[] { 12, 2 }, peer.Receive());
+      }
+    }
+    finally
+    {
+      stop.Cancel();
+      broadcasts.Wait(WaitMs);
+    }
+  }
+
+  [Fact]
   public void Caps_AFullServerClosesTheNextSocketAndAdmitsOnceAConnectionLeaves()
   {
     var server = new WebSocketBackend { BindAddress = IPAddress.Loopback, MaxConnections = 2 };
@@ -1141,8 +1204,7 @@ public sealed class WebSocketBackendLoopbackTests : IDisposable
     var server = new WebSocketBackend { BindAddress = IPAddress.Loopback, MaxConnections = 1, HandshakeTimeoutMs = NoHandshakeTimeoutMs };
     var port = Start(server, editMode: true, token: "secret");
 
-    Connect(port, RoleEditor, "wrong");
-    WaitFor(() => TransportRecorder.ClientDisconnects == 1, "the refused editor to be dropped", RefusalWaitMs);
+    Assert.Equal(ConnectResult.WrongToken, Attempt(port, RoleEditor, "wrong"));
 
     ConnectOnceASlotFrees(port);
     WaitFor(() => server.ServerConnectionCount() == 1, "the next client to take the slot");
