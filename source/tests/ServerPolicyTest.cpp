@@ -53,6 +53,8 @@ namespace {
       case net::MessageType::statsSubscribe:
       case net::MessageType::serverStats:
       case net::MessageType::terrainPaletteAnswer:
+      case net::MessageType::projectChecksum:
+      case net::MessageType::snapshotRequest:
         return false;
     }
 
@@ -165,6 +167,14 @@ TEST(ServerPolicyTest, MutationsPassOnlyOnEditServerFromEditorConnection)
       }
     }
   }
+}
+
+TEST(ServerPolicyTest, SnapshotRequestsPassOnlyOnAnEditServerFromAJoinedConnection)
+{
+  EXPECT_TRUE(isSnapshotRequestAllowed(true, true));
+  EXPECT_FALSE(isSnapshotRequestAllowed(false, true));
+  EXPECT_FALSE(isSnapshotRequestAllowed(true, false));
+  EXPECT_FALSE(isSnapshotRequestAllowed(false, false));
 }
 
 TEST(ServerPolicyTest, NamedMutationTypes)

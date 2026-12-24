@@ -94,6 +94,7 @@ void ServerApp::handleEditComponent(const net::Message& message)
     }
 
     m_netServer->broadcast(message);
+    noteProjectEdit();
 
     // If the edit targets a Script, push the new field values into the live C# instance so the
     // running behavior reflects the change immediately (applyComponentEdit only updates the data
@@ -160,6 +161,7 @@ void ServerApp::handleSceneEdit(const net::Message& message)
   }
 
   broadcastAppliedEdit(*scene, plan);
+  noteProjectEdit();
 
   if (applied.tracked)
   {
@@ -267,6 +269,8 @@ void ServerApp::handleAddAsset(const net::Message& message, const int32_t sender
     Log::warn(LogCategory::server, "Refused to add an asset (" + type + ").");
   }
 
+  noteProjectEdit();
+
   // A palette undo sends its setChunks just before this addAsset, so the chunks go out first, as they do for a remap.
   flushTerrainEcho(std::chrono::steady_clock::now(), true);
   broadcastSnapshot(net::SnapshotReason::assetChange);
@@ -307,6 +311,7 @@ void ServerApp::handleRenameAsset(const net::Message& message)
   }
 
   broadcastSnapshot(net::SnapshotReason::assetChange);
+  noteProjectEdit();
 }
 
 void ServerApp::handleRemoveAsset(const net::Message& message)
@@ -333,4 +338,5 @@ void ServerApp::handleRemoveAsset(const net::Message& message)
   }
 
   broadcastSnapshot(net::SnapshotReason::assetChange);
+  noteProjectEdit();
 }

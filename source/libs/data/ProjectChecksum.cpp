@@ -1,4 +1,5 @@
 #include "ProjectChecksum.h"
+#include "DriftDetector.h"
 #include "ProjectFingerprint.h"
 #include "assets/AssetRegistry.h"
 #include "objects/Object.h"
@@ -253,4 +254,45 @@ uint64_t projectChecksum(const AssetRegistry& assetRegistry, const SceneManager&
 
   const auto view = bytes.bytes();
   return fingerprintBytes({ reinterpret_cast<const char*>(view.data()), view.size() });
+}
+
+namespace replication {
+
+net::Message buildProjectChecksum(const ChecksumScope scope, const uint64_t hash)
+{
+  net::Message message(net::MessageType::projectChecksum);
+  message.write(scope);
+  message.write(hash);
+  return message;
+}
+
+std::optional<ProjectChecksumPayload> parseProjectChecksum(const net::Message& message)
+{
+  net::MessageReader reader(message);
+  if (reader.remaining() < sizeof(ChecksumScope) + sizeof(uint64_t))
+  {
+    return std::nullopt;
+  }
+
+  const auto scope = reader.read<ChecksumScope>();
+  if (scope != ChecksumScope::structure && scope != ChecksumScope::values)
+  {
+    return std::nullopt;
+  }
+
+  return ProjectChecksumPayload{ scope, reader.read<uint64_t>() };
+}
+
+net::Message buildSnapshotRequest()
+{
+  return net::Message(net::MessageType::snapshotRequest);
+}
+
+bool observeProjectChecksum(DriftDetector& detector, const net::Message& message,
+                            const AssetRegistry& assetRegistry, const SceneManager& sceneManager)
+{
+  const auto payload = parseProjectChecksum(message);
+  return payload && detector.observe(payload->hash, projectChecksum(assetRegistry, sceneManager, payload->scope));
+}
+
 }

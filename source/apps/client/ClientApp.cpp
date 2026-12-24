@@ -1,6 +1,7 @@
 #include "ClientApp.h"
 #include <ComponentRegistry.h>
 #include <ComponentRegistration.h>
+#include <ProjectChecksum.h>
 #include <ProjectPaths.h>
 #include <ProjectPacker.h>
 #include <EditBroadcast.h>
@@ -638,6 +639,10 @@ void ClientApp::applyMessage(const net::Message& message)
       handleSceneStatus(message);
       break;
 
+    case net::MessageType::projectChecksum:
+      handleProjectChecksum(message);
+      break;
+
     default:
       applyStructureMessage(message);
       break;
@@ -674,6 +679,7 @@ void ClientApp::handleSnapshot(const net::Message& message)
 
   // Full state on join: rebuild the replicated scene from the packed project blob.
   m_projectPacker->unpack(message);
+  m_driftDetector.noteSnapshot();
   m_terrainSync.observeSnapshot(*m_terrainStore, m_projectPacker->getProjectLoadId());
   m_lastSnapshotBytes = message.size();
 
@@ -766,6 +772,15 @@ void ClientApp::handleSceneStatus(const net::Message& message)
   if (const auto status = replication::parseSceneStatus(message))
   {
     m_sceneStatus = *status;
+  }
+}
+
+void ClientApp::handleProjectChecksum(const net::Message& message)
+{
+  if (replication::observeProjectChecksum(m_driftDetector, message, *m_assetRegistry, *m_sceneManager))
+  {
+    Log::warn(LogCategory::client, "This view's project differs from the server's; requesting a snapshot.");
+    m_netClient->send(replication::buildSnapshotRequest());
   }
 }
 

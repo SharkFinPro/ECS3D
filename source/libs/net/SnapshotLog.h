@@ -18,7 +18,9 @@ enum class SnapshotReason : uint8_t {
   projectLoad,
   assetChange,
   scriptReload,
-  other
+  other,
+  // A view asked again after its checksum mismatched. Appended, since the value crosses the wire in serverStats.
+  viewResync
 };
 
 [[nodiscard]] constexpr std::string_view snapshotReasonName(const SnapshotReason reason) noexcept
@@ -33,6 +35,7 @@ enum class SnapshotReason : uint8_t {
     case SnapshotReason::assetChange: return "assetChange";
     case SnapshotReason::scriptReload: return "scriptReload";
     case SnapshotReason::other: return "other";
+    case SnapshotReason::viewResync: return "viewResync";
   }
 
   return "unknown";

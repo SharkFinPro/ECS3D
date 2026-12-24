@@ -144,7 +144,8 @@ and type filter chips.
 - Drag a model or texture onto a matching slot in the Inspector. Drag a prefab onto the Objects panel to
   instantiate it, or onto an object row to instantiate it as a child.
 - Selecting an asset shows it in the Inspector. Models, textures, scripts and prefabs can be renamed
-  there, which changes only the display name. A scene can be renamed too, which changes the scene's real name;
+  there, which changes only the display name. The rename applies when you press Enter or click away, as one undo
+  step, and Escape cancels it. A scene can be renamed too, which changes the scene's real name;
   a name another asset already uses is refused. Prefab contents are editable in place.
 - The Inspector's Delete Asset button removes an asset after a confirmation. For a scene it also deletes the
   scene's objects and scene scripts; Edit > Undo restores the whole scene. You can't delete the active scene
