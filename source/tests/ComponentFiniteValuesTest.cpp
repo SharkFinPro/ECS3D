@@ -100,52 +100,54 @@ namespace {
     }
   }
 
-  // A valid value other than the one given, so that a component holding it differs from a fresh one.
-  nlohmann::json changed(const std::string& key, const nlohmann::json& value)
+  // Fields that name the component or cannot simply be changed; an empty list has nothing to change.
+  bool isFixedField(const std::string& field, const nlohmann::json& value)
   {
-    if (key == "type" || key == "subType" || key == "indices")
+    return (value.is_array() && value.empty()) || field == "type" || field == "subType" || field == "indices";
+  }
+
+  std::string changedString(const std::string& field)
+  {
+    if (field == "lightType")
     {
-      return value;
+      return "spot";
     }
 
-    if (value.is_array())
+    return field == "className" ? "Mover" : "12345678-1234-1234-1234-123456789abc";
+  }
+
+  nlohmann::json changedInteger(const std::int64_t value)
+  {
+    return value == 0 ? 1 : value - 1;
+  }
+
+  // A valid value other than the one given, so that a component holding it differs from a fresh one.
+  nlohmann::json changed(const std::string& field, const nlohmann::json& value)
+  {
+    switch (value.type())
     {
-      nlohmann::json result = nlohmann::json::array();
-      for (const auto& item : value)
+      case nlohmann::json::value_t::array:
       {
-        result.push_back(changed(key, item));
+        nlohmann::json result = nlohmann::json::array();
+        for (const auto& item : value)
+        {
+          result.push_back(changed(field, item));
+        }
+
+        return result;
       }
-
-      return result;
+      case nlohmann::json::value_t::number_float:
+        return value.get<double>() + 0.25;
+      case nlohmann::json::value_t::number_integer:
+      case nlohmann::json::value_t::number_unsigned:
+        return changedInteger(value.get<std::int64_t>());
+      case nlohmann::json::value_t::boolean:
+        return !value.get<bool>();
+      case nlohmann::json::value_t::string:
+        return changedString(field);
+      default:
+        return { { "speed", 2 } };
     }
-
-    if (value.is_number_float())
-    {
-      return value.get<double>() + 0.25;
-    }
-
-    if (value.is_number_integer())
-    {
-      const auto number = value.get<std::int64_t>();
-      return number == 0 ? 1 : number - 1;
-    }
-
-    if (value.is_boolean())
-    {
-      return !value.get<bool>();
-    }
-
-    if (value.is_string())
-    {
-      if (key == "lightType")
-      {
-        return "spot";
-      }
-
-      return key == "className" ? "Mover" : "12345678-1234-1234-1234-123456789abc";
-    }
-
-    return { { "speed", 2 } };
   }
 
   // A component of one registry key with every serialized field away from its default.
@@ -154,14 +156,15 @@ namespace {
     const auto component = registry.create(key);
     const auto defaults = component->serialize();
 
+    // A terrain refuses to be a trigger.
+    const auto keepsDefault = [&key](const std::string& field, const nlohmann::json& value) {
+      return isFixedField(field, value) || (key == "Terrain" && field == "isTrigger");
+    };
+
     auto data = defaults;
     for (const auto& [field, value] : defaults.items())
     {
-      // A terrain refuses to be a trigger.
-      if (key != "Terrain" || field != "isTrigger")
-      {
-        data[field] = changed(field, value);
-      }
+      data[field] = keepsDefault(field, value) ? value : changed(field, value);
     }
 
     component->loadFromJSON(data);
@@ -169,40 +172,37 @@ namespace {
 
     for (const auto& [field, value] : defaults.items())
     {
-      // An empty list has nothing to change.
-      const bool isEmptyList = value.is_array() && value.empty();
-      if (!isEmptyList && field != "type" && field != "subType" && field != "indices" && field != "isTrigger")
-      {
-        EXPECT_NE(held.at(field), value) << key << " " << field;
-      }
+      EXPECT_TRUE(keepsDefault(field, value) || held.at(field) != value) << key << " " << field;
     }
 
     return component;
   }
 
-  // Equal up to float rounding, which renormalizing a held axis can introduce.
-  bool nearlyEqual(const nlohmann::json& actual, const nlohmann::json& expected)
+  bool nearlyEqualValue(const nlohmann::json& actual, const nlohmann::json& expected)
   {
     if (actual.is_number_float() && expected.is_number_float())
     {
       return std::abs(actual.get<double>() - expected.get<double>()) < 1e-5;
     }
 
-    if (!actual.is_structured() || actual.type() != expected.type() || actual.size() != expected.size())
-    {
-      return actual == expected;
-    }
+    return actual == expected;
+  }
 
-    for (const auto& [key, value] : expected.items())
+  // Equal up to float rounding, which renormalizing a held axis can introduce.
+  bool nearlyEqual(const nlohmann::json& actual, const nlohmann::json& expected)
+  {
+    const auto actualValues = actual.flatten();
+    const auto expectedValues = expected.flatten();
+
+    for (const auto& [path, value] : expectedValues.items())
     {
-      const bool present = actual.is_array() || actual.contains(key);
-      if (!present || !nearlyEqual(actual.is_array() ? actual.at(std::stoul(key)) : actual.at(key), value))
+      if (!actualValues.contains(path) || !nearlyEqualValue(actualValues.at(path), value))
       {
         return false;
       }
     }
 
-    return true;
+    return actualValues.size() == expectedValues.size();
   }
 
   std::string fieldOf(const nlohmann::json::json_pointer& path)
