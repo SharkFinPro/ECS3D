@@ -1,4 +1,5 @@
 #include "BoxCollider.h"
+#include "ColliderPlacement.h"
 #include "../ComponentFieldReader.h"
 #include "../FiniteCheck.h"
 #include "../RotationConvention.h"
@@ -118,7 +119,7 @@ glm::vec3 BoxCollider::getPosition()
 
   const std::shared_ptr<Transform> transform = m_transform_ptr.lock();
 
-  return m_position.get() + transform->getPosition();
+  return colliderWorldCenter(*transform, m_position.get());
 }
 
 glm::vec3 BoxCollider::getScale()
@@ -237,7 +238,7 @@ void BoxCollider::unpack(net::MessageReader& messageReader)
 void BoxCollider::generateTransformedMesh(const Transform& transform)
 {
   const auto scale = transform.getScale() * m_scale.get();
-  const auto position = transform.getPosition() + m_position.get();
+  const auto position = colliderWorldCenter(transform, m_position.get());
 
   glm::mat4 rotationMatrix;
   if (!transform.hasParentTransform())

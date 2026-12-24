@@ -49,6 +49,19 @@ component's non-finite float, or the convex mesh collider's over-limit count or 
 throws a `RefusedPayload` from `Component.h`. The edit then reports `malformedPayload` instead of `partiallyApplied`.
 (`sceneEdit` carries the prefab-instantiation op too — see [prefabs.md](prefabs.md).)
 
+## Project checksum
+
+`projectChecksum` (`data/ProjectChecksum.h`) is a 64-bit FNV-1a over the asset records as `AssetRegistry::pack` sends
+them, every scene sorted by uuid (scene scripts, object tree in order, components by packed type, object scripts)
+and the current scene. It takes a scope. `structure`, for a running or paused scene, holds no component or script
+field values. `values`, for a stopped one, adds each component's `pack` bytes and the script fields. Every scene is
+hashed in the same scope. Terrain chunks and palettes are not covered.
+
+A component must pack the same bytes after `unpack`, or a view of it never matches the server
+(`ProjectChecksumTest` checks each registered one). Script fields are compared by value instead of by text: sorted by
+name, numbers at float precision, `-0` as `0`. An object name is read up to its first NUL, as `Object::pack` sends
+it; other names are read whole.
+
 ## Structural sceneEdit ops
 
 `sceneEdit` also carries two ops for undoing a deletion: `removeSubtree` deletes an object and its whole

@@ -1,4 +1,5 @@
 #include "SphereCollider.h"
+#include "ColliderPlacement.h"
 #include "../ComponentFieldReader.h"
 #include "../FiniteCheck.h"
 #include "../Transform.h"
@@ -105,7 +106,7 @@ glm::vec3 SphereCollider::getPosition()
 
   const std::shared_ptr<Transform> transform = m_transform_ptr.lock();
 
-  return m_position.get() + transform->getPosition();
+  return colliderWorldCenter(*transform, m_position.get());
 }
 
 glm::vec3 SphereCollider::findFurthestPoint(const glm::vec3& direction)
@@ -119,7 +120,7 @@ const SphereSupport& SphereCollider::getWorldSupport()
       m_shapeDirty || m_currentTransformUpdateID != transform.getWorldUpdateID())
   {
     m_worldSupport.transformPosition = transform.getPosition();
-    m_worldSupport.offset = m_position.get();
+    m_worldSupport.offset = colliderWorldOffset(transform, m_position.get());
     m_worldSupport.radius = compMax(glm::abs(transform.getScale())) * m_radius.get();
     m_currentTransformUpdateID = transform.getWorldUpdateID();
     m_shapeDirty = false;

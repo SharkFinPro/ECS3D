@@ -36,7 +36,9 @@ namespace {
       return false;
     }
 
-    normalized = scaled / scaledLength;
+    // A unit axis is kept as it is: normalizing it again moves the last bits, so a view that unpacks it would differ.
+    const bool isUnit = std::abs(largest * scaledLength - 1.0f) <= 1e-6f;
+    normalized = isUnit ? axis : scaled / scaledLength;
     return finiteCheck::isFinite(normalized);
   }
 

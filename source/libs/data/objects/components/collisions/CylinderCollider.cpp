@@ -1,4 +1,5 @@
 #include "CylinderCollider.h"
+#include "ColliderPlacement.h"
 #include "../ComponentFieldReader.h"
 #include "../FiniteCheck.h"
 #include "../RotationConvention.h"
@@ -145,7 +146,7 @@ glm::vec3 CylinderCollider::getPosition()
 {
   updateTransformPointer();
 
-  return m_position.get() + m_transform_ptr.lock()->getPosition();
+  return colliderWorldCenter(*m_transform_ptr.lock(), m_position.get());
 }
 
 glm::vec3 CylinderCollider::getRotation()
@@ -244,7 +245,7 @@ const CylinderCollider::WorldShape& CylinderCollider::worldShape()
   {
     const glm::vec3 scale = glm::abs(transform->getScale());
 
-    m_worldShape = { transform->getPosition() + m_position.get(), getWorldAxis(transform),
+    m_worldShape = { colliderWorldCenter(*transform, m_position.get()), getWorldAxis(transform),
                      m_height.get() * 0.5f * scale.y, m_radius.get() * std::max(scale.x, scale.z) };
     m_worldShapeUpdateID = transform->getWorldUpdateID();
     m_worldShapeDirty = false;
