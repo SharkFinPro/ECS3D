@@ -18,6 +18,8 @@ import zipfile
 NAME = "ECS3D"
 CHANNELS = ["nightly"]
 PLATFORMS = ["linux-x64", "macos-arm64", "windows-x64"]
+# macOS runners are too scarce to gate a nightly on; packaging still supports it.
+RELEASED_PLATFORMS = ["linux-x64", "windows-x64"]
 EXECUTABLES = ["ECS3DServer", "ECS3DClient", "ECS3DEditor", "ECS3DLauncher"]
 REQUIRED_DIRS = ["assets", "templates", "scripts", "net"]
 EXCLUDED_PATTERNS = ["*.pdb", "*.ilk", "*.lib", "*.exp", "*.a", "*.dSYM", "imgui.ini"]
@@ -217,7 +219,7 @@ def file_sha256(path):
 
 
 def _find_archives(dist, tag):
-    expected = {platform: archive_name(tag, platform) for platform in PLATFORMS}
+    expected = {platform: archive_name(tag, platform) for platform in RELEASED_PLATFORMS}
     present = {os.path.basename(path) for path in glob.glob(os.path.join(dist, NAME + "-*"))}
     missing = [platform for platform, name in expected.items() if name not in present]
     if missing:
@@ -233,7 +235,7 @@ def _utc_now():
 
 
 def manifest(args):
-    """Writes manifest.json and SHA256SUMS for the three archives in the dist folder."""
+    """Writes manifest.json and SHA256SUMS for the released archives in the dist folder."""
     files = _find_archives(args.dist, args.tag)
     platforms = {}
     for platform in sorted(files):

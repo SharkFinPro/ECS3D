@@ -182,13 +182,13 @@ the flat-shaded models.
 
 ## Continuous integration
 
-`cmake-multi-platform.yml` — on every pull request and push to `main`, builds Debug on Windows (MSVC), Linux
-(gcc+clang) and macOS (clang) with the Vulkan SDK, plus Release on Linux clang (the fastest Release row), then runs
+`cmake-multi-platform.yml` — on every pull request and push to `main`, builds Debug on Windows (MSVC) and Linux
+(gcc+clang) with the Vulkan SDK, plus Release on Linux clang (the fastest Release row), then runs
 the suite through the `check` target. Its Debug and Release rows resolve dependencies through vcpkg (see
 [Dependencies and vcpkg](#dependencies-and-vcpkg)).
 
 `nightly.yml` — calls that workflow once a day (09:00 UTC) and on manual dispatch with `full: true`, which adds
-Release on the other three toolchains, `ecs3d-sanitize` on Linux gcc and clang (the gcc row turns precompiled headers
+Release on the other two toolchains, `ecs3d-sanitize` on Linux gcc and clang (the gcc row turns precompiled headers
 back on, since it is the slowest job and the clang row still catches a missing include), and one row on
 ubuntu-24.04 with gcc-14 that runs `ecs3d-coverage` and uploads a gcovr/cobertura `coverage-report` artifact (the
 report needs GCC 14's gcov: gcovr reads gcov's JSON, which keeps every template instantiation, only at that
@@ -199,8 +199,8 @@ unit tests of `tools/release/release.py` on every pull request.
 
 ### Nightly releases
 
-With `package_version` set, which only `nightly.yml` does, the Release rows of Windows MSVC, Linux gcc and macOS
-clang also package `bin/` through `tools/release/release.py`, smoke test the package and upload it as an artifact.
+With `package_version` set, which only `nightly.yml` does, the Release rows of Windows MSVC and Linux gcc also
+package `bin/` through `tools/release/release.py`, smoke test the package and upload it as an artifact.
 The packages add what a copied `bin/` lacks: the vcpkg shared libraries on Linux and macOS, the Vulkan loader on
 macOS, the app-local C runtime on Windows (required), and a `build.json` naming the exact build. The package step
 runs right after the build, before the tests, so test output never reaches an archive; the upload follows the
@@ -216,8 +216,8 @@ executables are found.
   dependencies it does not carry, then must start `ECS3DServer` and have it report its port. The GUI apps are not
   launched, because the runners have no display.
 - **Publishing:** the `release` job runs only on `main`, even when an unrelated row such as sanitize or coverage
-  failed, because each package was built after its own row's tests passed. `manifest` fails unless all three
-  packages exist, so a partial release is never published. The release carries the three archives, `manifest.json`
+  failed, because each package was built after its own row's tests passed. `manifest` fails unless both
+  packages exist, so a partial release is never published. The release carries the two archives, `manifest.json`
   and `SHA256SUMS`; it is a prerelease, and the job keeps the newest 14 `nightly-*` releases, deleting older ones
   with their tags. A dispatch on another branch builds and tests the packages but publishes nothing.
 - **Manifest:** `manifest.json` names the version, tag and commit beside each archive's url, sha256 and size, so a
