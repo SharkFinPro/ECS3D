@@ -156,7 +156,7 @@ void EditorApp::undo()
 
   // A non-reversible command (see AGENTS.md's Editor Undo/Redo section) stays on top of the stack,
   // refused, rather than being handed to EditHistory::undo(), which would treat "a kind with no reverse"
-  // as a validation conflict and drop it along with everything older beneath it.
+  // as a validation conflict and drop it and its dependents.
   if (!m_playHistory.current().canUndo())
   {
     logMessage("Info", "Nothing to undo.");

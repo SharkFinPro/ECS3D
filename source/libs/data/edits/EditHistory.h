@@ -206,7 +206,8 @@ private:
   static void retoken(std::deque<Entry>& stack);
   void eraseEntry(std::deque<Entry>& stack, std::size_t index);
   // Erases the entries of stack that depend on the seed targets, walking from the top; returns how many.
-  std::size_t dropDependents(std::deque<Entry>& stack, std::vector<EditTarget> seeds,
+  std::size_t dropDependents(std::deque<Entry>& stack, const ObjectManager& objectManager,
+                             std::vector<EditTarget> seeds,
                              const std::optional<uuids::uuid>& missing);
   // Fills the outcome's label and count and drops the refused top entry of stack with its dependents.
   void dropRefused(std::deque<Entry>& stack, const ObjectManager& objectManager, const AssetRegistry* assetRegistry,

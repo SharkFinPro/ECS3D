@@ -7,6 +7,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -58,8 +59,8 @@ namespace {
     scene.objectManager->deleteObjectsMarkedForDeletion();
   }
 
-  void rename(const Scene& scene, edits::EditHistory& history, const std::shared_ptr<Object>& object,
-              const std::string& name)
+  void renameStep(const Scene& scene, edits::EditHistory& history, const std::shared_ptr<Object>& object,
+                  const std::string& name)
   {
     const auto before = object->getName();
     object->setName(name);
@@ -131,7 +132,7 @@ TEST(EditHistoryDependency, AnOlderEditOfTheSameComponentGoesButARenameOfTheObje
 {
   auto scene = makeScene();
   edits::EditHistory history;
-  rename(scene, history, scene.object, "Renamed");
+  renameStep(scene, history, scene.object, "Renamed");
 
   const auto transform = transformOf(scene.object);
   for (const float x : { 1.0f, 2.0f })
@@ -157,7 +158,7 @@ TEST(EditHistoryDependency, AnObjectDeletedElsewhereTakesItsCreationAndEditsWith
   edits::EditHistory history;
   const auto x = addObject(scene, "X");
   history.record(edits::EditCommand::addObject(x->getUUID(), std::nullopt, "X", 1));
-  rename(scene, history, x, "Edited");
+  renameStep(scene, history, x, "Edited");
   eraseForGood(scene, x);
 
   const auto outcome = history.undo(*scene.objectManager);
@@ -175,7 +176,7 @@ TEST(EditHistoryDependency, DependenceIsFollowedThroughDroppedEntries)
   const auto p = addObject(scene, "P");
   const auto b = addChildObject(scene, "B", p);
   const auto a = addChildObject(scene, "A", b);
-  rename(scene, history, scene.object, "Unrelated");
+  renameStep(scene, history, scene.object, "Unrelated");
   history.record(edits::EditCommand::addObject(p->getUUID(), std::nullopt, "P", 1));
   history.record(edits::EditCommand::addObject(b->getUUID(), p->getUUID(), "B", 0));
   history.record(edits::EditCommand::reparentObject(a->getUUID(), std::nullopt, b->getUUID()));
@@ -199,9 +200,9 @@ TEST(EditHistoryDependency, ARefusedGroupTakesTheOlderEntriesOfItsObjectsOnly)
   edits::EditHistory history;
   const auto a = addObject(scene, "A");
   const auto b = addObject(scene, "B");
-  rename(scene, history, a, "A1");
-  rename(scene, history, b, "B1");
-  rename(scene, history, scene.object, "Unrelated");
+  renameStep(scene, history, a, "A1");
+  renameStep(scene, history, b, "B1");
+  renameStep(scene, history, scene.object, "Unrelated");
   a->setName("A2");
   b->setName("B2");
   history.recordBatch({ edits::EditCommand::renameObject(a->getUUID(), "A1", "A2"),
@@ -271,6 +272,81 @@ TEST(EditHistoryDependency, ARefusedRedoRenumbersTheRedoStackAndLeavesThePositio
   EXPECT_NE(history.position(), saved[1]);
 }
 
+// Z ends up inside the duplicate D, so undoing "Duplicate D" would take Z and its refused reorder with it.
+TEST(EditHistoryDependency, AKeptCreationNeverReachesWhatADroppedStepTouched)
+{
+  for (const bool inside : { true, false })
+  {
+    SCOPED_TRACE(inside);
+    auto scene = makeScene();
+    edits::EditHistory history;
+    const auto d = addObject(scene, "D");
+    const auto y = addChildObject(scene, "Y", d);
+    const auto parent = inside ? y : addObject(scene, "Q");
+    const auto w = addChildObject(scene, "W", parent);
+    const auto z = addChildObject(scene, "Z", parent);
+    history.record(edits::EditCommand::duplicateObject(scene.object->getUUID(), d->getUUID(), std::nullopt, 1));
+    history.record(edits::EditCommand::reparentObject(z->getUUID(), std::nullopt, parent->getUUID()));
+    history.record(edits::EditCommand::reorderObject(z->getUUID(), parent->getUUID(), 1, parent->getUUID(), 0));
+
+    const auto outcome = history.undo(*scene.objectManager);
+    EXPECT_EQ(outcome.result, HistoryResult::targetChanged);
+    EXPECT_EQ(outcome.droppedDependents, inside ? 2u : 1u);
+    ASSERT_EQ(history.undoDepth(), inside ? 0u : 1u);
+
+    if (!inside)
+    {
+      ASSERT_NO_FATAL_FAILURE(undoAndApply(scene, history));
+    }
+  }
+}
+
+TEST(EditHistoryDependency, ARefusedEditInsideACreatedObjectDropsTheCreation)
+{
+  auto scene = makeScene();
+  edits::EditHistory history;
+  const auto d = addObject(scene, "D");
+  const auto y = addChildObject(scene, "Y", d);
+  history.record(edits::EditCommand::duplicateObject(scene.object->getUUID(), d->getUUID(), std::nullopt, 1));
+  const auto transform = transformOf(y);
+  const auto before = transform->serialize();
+  transform->setPosition({ 1, 0, 0 });
+  history.record(edits::EditCommand::componentEdit(y->getUUID(), before, transform->serialize()));
+  transform->setPosition({ 9, 9, 9 });
+
+  const auto outcome = history.undo(*scene.objectManager);
+  EXPECT_EQ(outcome.result, HistoryResult::targetChanged);
+  EXPECT_EQ(outcome.droppedDependents, 1u);
+  EXPECT_FALSE(history.canUndo());
+}
+
+TEST(EditHistoryDependency, ARefusedAssignmentDropsTheAdditionOfTheAssetItNames)
+{
+  AssetScene scene;
+  const auto object = addObject(scene, "Object");
+  edits::EditHistory history;
+
+  for (const auto& [uuid, path] : { std::pair{ anotherUUID(), "unrelated.png" },
+                                    std::pair{ someOtherUUID(), "assigned.png" } })
+  {
+    scene.assetRegistry.registerAsset({ .uuid = uuid, .type = AssetType::Texture, .path = path });
+    history.record(edits::EditCommand::addAsset(uuid, AssetType::Texture, path, "", ""));
+  }
+
+  // The object holds no ModelRenderer, so undoing the assignment is refused.
+  const auto component = [](const std::string& texture) {
+    return nlohmann::json{ { "type", "ModelRenderer" }, { "textureUUID", texture } };
+  };
+  history.record(edits::EditCommand::componentEdit(object->getUUID(), component(""),
+                                                   component(uuids::to_string(someOtherUUID()))));
+
+  const auto outcome = history.undo(*scene.objectManager, &scene.assetRegistry);
+  EXPECT_FALSE(outcome.ok());
+  EXPECT_EQ(outcome.droppedDependents, 1u);
+  ASSERT_EQ(history.undoDepth(), 1u);
+  EXPECT_TRUE(history.undo(*scene.objectManager, &scene.assetRegistry).ok());
+}
+
 TEST(EditHistoryDependency, TargetsOverlapByUuidAndFacet)
 {
   auto scene = makeScene();
@@ -297,6 +373,11 @@ TEST(EditHistoryDependency, TargetsOverlapByUuidAndFacet)
 
   EXPECT_TRUE(overlaps(edits::EditCommand::removeComponent(object, box),
                        edits::EditCommand::removeComponent(object, sphere)));
+  const auto textured = nlohmann::json{ { "type", "ModelRenderer" },
+                                        { "textureUUID", uuids::to_string(other) } };
+  const auto addTexture = edits::EditCommand::addAsset(other, AssetType::Texture, "t.png", "", "");
+  EXPECT_TRUE(overlaps(edits::EditCommand::removeComponent(object, textured), addTexture));
+  EXPECT_FALSE(overlaps(edits::EditCommand::removeComponent(object, box), addTexture));
   EXPECT_TRUE(overlaps(script("A"), script("A")));
   EXPECT_FALSE(overlaps(script("A"), script("B")));
   EXPECT_FALSE(overlaps(script("A"), edits::EditCommand::renameObject(object, "a", "b")));

@@ -526,6 +526,9 @@ private:
                                    AddSceneScriptData, RemoveSceneScriptData, ReorderSceneScriptData,
                                    SetSceneScriptFieldsData, TerrainStrokeData>;
 
+  // targets(), one overload per data type.
+  struct TargetCollector;
+
   CommandKind m_kind = CommandKind::componentEdit;
   CommandData m_data;
 };

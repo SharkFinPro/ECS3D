@@ -82,6 +82,7 @@ them out of order safe.
 | Commands | Targets |
 |----------|---------|
 | component edit, add, remove | `component:<type or script class>` on the object; all colliders share one facet |
+| component edit, remove | also `reference` on every other uuid named in the component JSON |
 | rename object, rename asset | `name` |
 | reparent, reorder | `placement` on the object, `reference` on each named parent |
 | add, remove, duplicate, instantiate | `existence` on the object; `reference` on parent, source and prefab |
@@ -95,6 +96,10 @@ Two targets overlap when the uuid matches and either facet is `existence`, or bo
 that overlaps the collected targets is dropped, and its targets join the set. When the refusal is
 `targetMissing` and the uuid really is gone, every entry touching that uuid is dropped too. A group's targets
 are the union of its commands'.
+
+Undoing an add, duplicate or prefab instantiation removes whatever is inside the created object by then. So on
+the undo stack such an entry also depends on every live descendant of that object. Redo removes nothing, so the
+redo stack needs no such rule.
 
 `HistoryOutcome` carries the refused step's label and the number of further steps dropped, which the editor
 logs.
@@ -166,9 +171,9 @@ editor gating are in [terrain.md](terrain.md#undo-and-redo).
 `EditorApp::undo()`/`redo()` are what read the stacks back: each peeks the top of the relevant stack with
 `EditHistory::nextUndoIsReversible()`/`nextRedoIsReversible()` before calling `undo()`/`redo()`, and sends
 whatever payload comes back for any reversible kind - every kind today, but a future non-reversible kind on
-top would be refused with a log message and left in place rather than handed
-to `EditHistory::undo()`/`redo()`, which would otherwise treat "a kind with no reverse" the same as a validation conflict and drop it (and
-everything older beneath it) even though nothing about it is actually wrong. `reportHistoryOutcome` sends
+top would be refused with a log message and left in place rather than handed to `EditHistory::undo()`/`redo()`.
+Those would otherwise treat "a kind with no reverse" the same as a validation conflict and drop it (and its
+dependents) even though nothing about it is actually wrong. `reportHistoryOutcome` sends
 whichever of `jsonPayload`/`messagePayload` `HistoryOutcome` set, matching `payloadForm()`: a sceneEdit
 json payload (`addObject`, `reparentObject`, `reorderObject`, `renameObject`, `addComponent`) is chunked
 into a `sceneEdit` message the same way `EditorApp::onSceneEdit` does for a normal edit; a networkMessage

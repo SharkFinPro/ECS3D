@@ -181,16 +181,23 @@ void EditHistory::eraseEntry(std::deque<Entry>& stack, const std::size_t index)
   stack.erase(stack.begin() + static_cast<std::ptrdiff_t>(index));
 }
 
-std::size_t EditHistory::dropDependents(std::deque<Entry>& stack, std::vector<EditTarget> seeds,
-                                        const std::optional<uuids::uuid>& missing)
+std::size_t EditHistory::dropDependents(std::deque<Entry>& stack, const ObjectManager& objectManager,
+                                        std::vector<EditTarget> seeds, const std::optional<uuids::uuid>& missing)
 {
   std::size_t count = 0;
 
   for (std::size_t index = stack.size(); index-- > 0;)
   {
     const auto targets = entryTargets(stack[index].commands);
+    auto reach = targets;
 
-    if (dependsOn(targets, seeds, missing))
+    // Redoing a creation removes nothing, so only the undo stack reaches into the live tree.
+    if (&stack == &m_undoStack)
+    {
+      addLiveDescendants(reach, stack[index].commands, objectManager);
+    }
+
+    if (dependsOn(reach, seeds, missing))
     {
       seeds.insert(seeds.end(), targets.begin(), targets.end());
       eraseEntry(stack, index);
@@ -219,7 +226,7 @@ void EditHistory::dropRefused(std::deque<Entry>& stack, const ObjectManager& obj
 
   auto seeds = entryTargets(stack.back().commands);
   eraseEntry(stack, stack.size() - 1);
-  outcome.droppedDependents = dropDependents(stack, std::move(seeds), missing);
+  outcome.droppedDependents = dropDependents(stack, objectManager, std::move(seeds), missing);
 }
 
 void EditHistory::moveUndoToRedo()
