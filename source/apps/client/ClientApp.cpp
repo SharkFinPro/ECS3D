@@ -3,6 +3,7 @@
 #include <ComponentRegistration.h>
 #include <ProjectPaths.h>
 #include <ProjectPacker.h>
+#include <EditBroadcast.h>
 #include <Replication.h>
 #include <PlayerSlots.h>
 #include <assets/AssetRegistry.h>
@@ -603,6 +604,28 @@ void ClientApp::applyMessage(const net::Message& message)
       handleEditComponent(message);
       break;
 
+    case net::MessageType::playerSlot:
+      handlePlayerSlot(message);
+      break;
+
+    case net::MessageType::sceneStatus:
+      handleSceneStatus(message);
+      break;
+
+    default:
+      applyStructureMessage(message);
+      break;
+  }
+}
+
+void ClientApp::applyStructureMessage(const net::Message& message)
+{
+  switch (message.getType())
+  {
+    case net::MessageType::sceneEdit:
+      handleSceneEdit(message);
+      break;
+
     case net::MessageType::objectSpawned:
       handleObjectSpawned(message);
       break;
@@ -613,14 +636,6 @@ void ClientApp::applyMessage(const net::Message& message)
 
     case net::MessageType::objectComponentsChanged:
       handleObjectComponentsChanged(message);
-      break;
-
-    case net::MessageType::playerSlot:
-      handlePlayerSlot(message);
-      break;
-
-    case net::MessageType::sceneStatus:
-      handleSceneStatus(message);
       break;
 
     default: break;
@@ -671,6 +686,14 @@ void ClientApp::handleEditComponent(const net::Message& message) const
   {
     const auto result = replication::applyComponentEdit(*scene->getObjectManager(), message);
     replication::logMissedComponentEdit(result, message, LogCategory::client);
+  }
+}
+
+void ClientApp::handleSceneEdit(const net::Message& message) const
+{
+  if (const auto scene = m_sceneManager->getCurrentScene())
+  {
+    replication::applyReplayedEdit(*scene->getObjectManager(), message, m_assetRegistry.get(), LogCategory::client);
   }
 }
 

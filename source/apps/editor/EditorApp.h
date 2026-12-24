@@ -271,7 +271,7 @@ private:
 
   // See requestUndo()/requestRedo() in EditorAppUndoMenu.cpp: while the gate is blocked, a further
   // undo/redo request is ignored (and the Edit menu's items disabled) until the server's rebroadcast of
-  // the one already sent lands (cleared in handleSnapshot/handleEditComponent) or its timeout passes.
+  // the one already sent lands (cleared in handleSnapshot/handleSceneEdit/handleEditComponent) or its timeout passes.
   UndoRequestGate m_undoRedoGate{defaultUndoRedoPendingTimeout};
   std::size_t m_historyReplies = 1; // rebroadcasts the last sent undo/redo is answered with
 
@@ -469,6 +469,8 @@ private:
 
   void handleEditComponent(const net::Message& message);
 
+  void handleSceneEdit(const net::Message& message);
+
   void handleObjectSpawned(const net::Message& message) const;
 
   void handleObjectDestroyed(const net::Message& message) const;
@@ -653,7 +655,7 @@ private:
 
   void beginUndoRedoPending();
 
-  // Called from handleSnapshot/handleEditComponent (the rebroadcast this gate is waiting on) and
+  // Called from handleSnapshot/handleSceneEdit/handleEditComponent (the rebroadcast this gate is waiting on) and
   // wherever the history is dropped or swapped (clearEditHistory, play start/stop) - there is nothing left
   // in flight to wait on once the history it was waiting on is gone.
   void clearUndoRedoPending();

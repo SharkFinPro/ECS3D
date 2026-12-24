@@ -140,6 +140,7 @@ add_executable(${PROJECT_NAME}
   EditHistoryStructuralRefusalTest.cpp
   EditHistoryBatchTest.cpp
   EditHistoryComponentGroupTest.cpp
+  EditBroadcastTest.cpp
   EditCommandTest.cpp
   EditHistoryPlayStopTest.cpp
   HistoryScopeTest.cpp
