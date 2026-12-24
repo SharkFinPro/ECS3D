@@ -29,6 +29,8 @@ add_executable(${PROJECT_NAME}
   DefaultTerrainTiles.h
   DefaultWelcome.cpp
   DefaultWelcome.h
+  ParentChannel.cpp
+  ParentChannel.h
   RestPose.cpp
   RestPose.h
   ResyncThrottle.h
