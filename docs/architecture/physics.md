@@ -31,11 +31,13 @@ contacts handed to the solver), `ContactSolver` (the response) and the narrow ph
 - **Unswept moves.** A velocity or position written since the last solve (a script, a teleport, a new body) has not
   been swept when the next step moves the body. Each solve records the velocity and position it leaves a body at
   (`RigidBody::getLastSweep`), and a body still matching both moves as usual. Otherwise the move still happens
-  unless it is longer than the smallest half extent of one of the body's colliders and its path goes into something
-  (`unsweptMoveMeets`, `UnsweptMotion.h`): the swept contact's normal holds more than `collisions::contactMargin` of
-  the move, so sliding over a floor does not count. Then the body makes the last swept move instead, or none if it was
-  also moved, keeps the new velocity, and this tick's solve sweeps it. The path test does not sweep rotation and takes
-  other bodies as standing still, and a false positive costs one tick.
+  unless it is longer than the smallest half thickness of one of the body's colliders and its path goes into
+  something (`UnsweptMoveTest`, `UnsweptMotion.h`): more than `collisions::contactMargin` of the move goes against
+  the swept contact's normal, so sliding over a floor or leaving it does not count, and pairs a hinge keeps from
+  colliding are skipped. Then the body makes the last swept move instead, or none if it was also moved, keeps the new
+  velocity, and this tick's solve sweeps it. The path test does not sweep rotation and takes other bodies as standing
+  still. A false positive costs one tick per write, so a script that writes every tick moves by the last solved
+  velocity meanwhile.
 - Spin below `PhysicsSystem::restAngularSpeed` does not turn a body, and every tick scales the angular velocity by
   `pow(referenceDamping, dt / referenceStep)`: 0.99 per server tick (`PhysicsSystem::referenceStep`, 1/50 s), so spin
   decays at the same rate per second at any tick length. Nothing damps linear velocity, so a body in flight keeps

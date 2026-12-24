@@ -1,13 +1,17 @@
 #ifndef COLLISIONFILTERS_H
 #define COLLISIONFILTERS_H
 
+#include "PhysicsSystem.h"
 #include <objects/Object.h>
+#include <objects/components/HingeJoint.h>
+#include <objects/components/RigidBody.h>
 #include <objects/components/collisions/Collider.h>
 #include <objects/components/collisions/Terrain.h>
 #include <cstdint>
+#include <functional>
 #include <memory>
-
-class RigidBody;
+#include <optional>
+#include <utility>
 
 // Which colliders can meet at all, shared by the contact sweep and the test of an unswept move.
 namespace collisions {
@@ -42,6 +46,75 @@ namespace collisions {
     }
 
     return object->isAncestorOf(other) || other->isAncestorOf(object);
+  }
+
+  // What a hinge names a side by: its rigid body, or for static geometry the object itself.
+  [[nodiscard]] inline const void* jointKeyOf(const std::shared_ptr<RigidBody>& body,
+                                              const std::shared_ptr<Object>& object)
+  {
+    return body ? static_cast<const void*>(body.get()) : static_cast<const void*>(object.get());
+  }
+
+  [[nodiscard]] inline std::pair<const void*, const void*> orderedKeys(const void* a, const void* b)
+  {
+    return std::less<const void*>{}(b, a) ? std::pair{ b, a } : std::pair{ a, b };
+  }
+
+  // What a hinge ties its owner to; connected and otherBody are null for the world.
+  struct HingeSides {
+    std::shared_ptr<RigidBody> body;
+    std::shared_ptr<Object> connected;
+    std::shared_ptr<RigidBody> otherBody;
+  };
+
+  [[nodiscard]] inline bool hasTransform(const Object& object)
+  {
+    return object.getComponents().contains(ComponentType::transform);
+  }
+
+  // A rigid body whose owner has no Transform has nowhere to be, so a hinge to it holds nothing.
+  [[nodiscard]] inline bool isPlaced(const std::shared_ptr<RigidBody>& body)
+  {
+    return !body || (body->getOwner() && hasTransform(*body->getOwner()));
+  }
+
+  // Empty when the hinge has nothing to hold. lookUp finds the connected object by its uuid.
+  template <typename LookUp>
+  [[nodiscard]] std::optional<HingeSides> hingeSides(const std::shared_ptr<Object>& owner, const HingeJoint& joint,
+                                                     const LookUp& lookUp)
+  {
+    if (!hasTransform(*owner))
+    {
+      return std::nullopt;
+    }
+
+    HingeSides sides;
+    sides.body = PhysicsSystem::simulatedBodyOf(*owner);
+
+    if (const auto connectedId = joint.getConnectedObject(); !connectedId.is_nil())
+    {
+      sides.connected = lookUp(connectedId);
+      if (!sides.connected)
+      {
+        return std::nullopt;
+      }
+
+      sides.otherBody = PhysicsSystem::simulatedBodyOf(*sides.connected);
+
+      // Static geometry is held to by its own frame, so it has to have one.
+      if (!sides.otherBody && !hasTransform(*sides.connected))
+      {
+        return std::nullopt;
+      }
+    }
+
+    if ((sides.body && sides.body == sides.otherBody) || (!sides.body && !sides.otherBody) || !isPlaced(sides.body) ||
+        !isPlaced(sides.otherBody))
+    {
+      return std::nullopt;
+    }
+
+    return sides;
   }
 }
 

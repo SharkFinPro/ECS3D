@@ -11,6 +11,7 @@ class Object;
 class ObjectManager;
 class Transform;
 class RigidBody;
+class UnsweptMoveTest;
 
 class PhysicsSystem {
 public:
@@ -64,7 +65,7 @@ public:
   [[nodiscard]] static std::optional<glm::mat3> worldInverseInertia(const RigidBody& body, const Transform& transform);
 
 private:
-  static void step(const ObjectManager& objectManager, RigidBody& body, Transform& transform, float dt);
+  static void step(UnsweptMoveTest& unswept, RigidBody& body, Transform& transform, float dt);
 
   // Moves the support the body found last tick into place, and starts this tick's search for one.
   static void advanceSupport(RigidBody& body);
@@ -72,11 +73,11 @@ private:
   static void applyGravity(RigidBody& body, const Transform& transform, float dt);
 
   // How far the body moves this tick: by its velocity, unless that is unswept and could pass through something.
-  [[nodiscard]] static glm::vec3 displacementOf(const ObjectManager& objectManager, const RigidBody& body,
+  [[nodiscard]] static glm::vec3 displacementOf(UnsweptMoveTest& unswept, const RigidBody& body,
                                                 const Transform& transform);
 
   // Moves and turns the body by its velocity and spin.
-  static void integrate(const ObjectManager& objectManager, RigidBody& body, Transform& transform, float dt);
+  static void integrate(UnsweptMoveTest& unswept, RigidBody& body, Transform& transform, float dt);
 
   [[nodiscard]] static std::optional<glm::mat3> computeWorldInverseInertia(const RigidBody& body,
                                                                            const Transform& transform);

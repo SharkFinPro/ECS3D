@@ -7,6 +7,7 @@
 #include "TestScene.h"
 #include "objects/Object.h"
 #include "objects/ObjectManager.h"
+#include "objects/components/HingeJoint.h"
 #include "objects/components/RigidBody.h"
 #include "objects/components/Transform.h"
 #include "objects/components/collisions/BoxCollider.h"
@@ -350,6 +351,7 @@ TEST(FastBody, ATerrainWallStopsAFastBallRestingOnTheSameTerrain)
       const float furthest = furthestReach(world, object, 1.0f, { distance, speed });
 
       EXPECT_LE(furthest, face + slop);
+      EXPECT_GE(furthest, face - slop);
     }
   }
 }
@@ -409,4 +411,115 @@ TEST(FastBody, ATriggerOrAFilteredLayerInTheWayDoesNotDelayAMove)
     colliderOf(obstacle)->setLayer(1);
     colliderOf(body)->setMask(~(1u << 1));
   }), full, 1e-5f);
+}
+
+namespace {
+  enum class Ground { box, sphere, terrain };
+
+  constexpr float restingCenter = 0.995f;
+  constexpr float groundHeight = 40.0f;
+
+  void addGround(World& world, const Ground kind)
+  {
+    if (kind == Ground::box)
+    {
+      const auto ground = addObject(world.scene, "Ground", { 120, groundHeight - 1.0f, 120 }, { 20, 1, 20 });
+      fixtures::addBoxCollider(ground);
+    }
+    else if (kind == Ground::sphere)
+    {
+      const auto ground = addObject(world.scene, "Ground", { 120, groundHeight - 5.0f, 120 }, glm::vec3(1));
+      fixtures::addSphereCollider(ground, 5.0f);
+    }
+    else
+    {
+      const auto ground = addObject(world.scene, "Ground");
+      const auto terrain = std::make_shared<Terrain>();
+      const auto volume = std::make_shared<terrain::TerrainVolume>(terrainResting::voxel);
+      terrainResting::fillField(*volume, [](const glm::vec3 p)
+      {
+        return p.y - groundHeight;
+      });
+      ground->addComponent(terrain);
+      terrain->setVolume(volume);
+    }
+  }
+}
+
+TEST(FastBody, AFastBodyLaunchedOffWhatItRestsOnMovesOnTheSameTick)
+{
+  const glm::vec3 up(0, perTick(100).x, 0);
+
+  for (const auto ground : { Ground::box, Ground::sphere, Ground::terrain })
+  {
+    for (const auto shape : shapes)
+    {
+      SCOPED_TRACE(::testing::Message() << "ground " << static_cast<int>(ground) << ", shape "
+                                        << static_cast<int>(shape));
+      World world;
+      addGround(world, ground);
+      const auto object = world.add(shape, { 120, groundHeight + restingCenter, 120 });
+      bodyOf(object)->setDoGravity(true);
+
+      // Every write differs from what the solve left, since gravity is in it.
+      float height = positionOf(object).y;
+      for (int i = 0; i < 3; ++i)
+      {
+        bodyOf(object)->setVelocity(up);
+        world.step();
+
+        EXPECT_NEAR(positionOf(object).y, height + up.y, 1e-3f);
+        height = positionOf(object).y;
+      }
+    }
+  }
+}
+
+TEST(FastBody, AFastBodyMovesThroughTheBodyAHingeKeepsItFromColliding)
+{
+  for (const bool collideConnected : { false, true })
+  {
+    SCOPED_TRACE(::testing::Message() << "collide connected " << collideConnected);
+    World world;
+    const auto object = world.add(Shape::sphere, { 0, 0, 0 });
+    const auto other = world.add(Shape::sphere, { 0.5f, 0, 0 });
+    const auto joint = std::make_shared<HingeJoint>();
+    joint->setConnectedObject(other->getUUID());
+    joint->setCollideConnected(collideConnected);
+    object->addComponent(joint);
+    bodyOf(object)->setVelocity(perTick(200));
+
+    PhysicsSystem::fixedUpdate(*world.scene.objectManager, tick);
+
+    EXPECT_NEAR(positionOf(object).x, collideConnected ? 0.0f : perTick(200).x, 1e-5f);
+  }
+}
+
+// Turned, its bounds are far thicker than it is, and the move is short of half of them.
+TEST(FastBody, ATurnedPlankSetMovingNextToAWallIsStoppedAtIt)
+{
+  World world;
+  world.addWall();
+  const auto object = addObject(world.scene, "Body", { -10, 0, 0 }, { 0.1f, 1, 4 });
+  fixtures::addBoxCollider(object);
+  addBody(object, false);
+  transformOf(object)->setRotation({ 0, 30, 30 });
+
+  const auto front = [&object]
+  {
+    return object->getComponent<Collider>(ComponentType::collider)->getBoundingBox().maxX;
+  };
+  const float gap = wallFace - 0.1f - front();
+  transformOf(object)->move({ gap, 0, 0 });
+  bodyOf(object)->setVelocity(perTick(6));
+
+  float furthest = front();
+  for (int i = 0; i < 20; ++i)
+  {
+    world.step();
+    furthest = std::max(furthest, front());
+  }
+
+  EXPECT_LE(furthest, wallFace + slop);
+  EXPECT_GE(furthest, wallFace - slop);
 }

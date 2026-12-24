@@ -78,6 +78,8 @@ void PhysicsSystem::fixedUpdate(const ObjectManager& objectManager, const float 
 {
   clearInertiaCache();
 
+  UnsweptMoveTest unswept(objectManager);
+
   for (const auto& object : objectManager.getAllObjects())
   {
     const auto rigidBody = object->getComponent<RigidBody>(ComponentType::rigidBody);
@@ -110,7 +112,7 @@ void PhysicsSystem::fixedUpdate(const ObjectManager& objectManager, const float 
     }
 
     rigidBody->setSkippedStep(false);
-    step(objectManager, *rigidBody, *transform, dt);
+    step(unswept, *rigidBody, *transform, dt);
   }
 }
 
@@ -133,12 +135,12 @@ std::shared_ptr<RigidBody> PhysicsSystem::simulatedBodyOf(const Object& object)
   return body && body->getOwner() && holdsTerrain(*body->getOwner()) ? nullptr : body;
 }
 
-void PhysicsSystem::step(const ObjectManager& objectManager, RigidBody& body, Transform& transform, const float dt)
+void PhysicsSystem::step(UnsweptMoveTest& unswept, RigidBody& body, Transform& transform, const float dt)
 {
   // The body moves by the velocity the last tick's contacts left it, and only then takes this tick's forces
   // and gravity. The contact solver sees those before they move anything, so what a support or friction
   // holds never moves at all.
-  integrate(objectManager, body, transform, dt);
+  integrate(unswept, body, transform, dt);
 
   // Any forces a script queued this tick (e.g. PlayerScript's input-driven movement).
   for (const auto& pending : body.getPendingForces())
@@ -172,7 +174,7 @@ void PhysicsSystem::applyGravity(RigidBody& body, const Transform& transform, co
   }
 }
 
-glm::vec3 PhysicsSystem::displacementOf(const ObjectManager& objectManager, const RigidBody& body,
+glm::vec3 PhysicsSystem::displacementOf(UnsweptMoveTest& unswept, const RigidBody& body,
                                         const Transform& transform)
 {
   const auto velocity = body.getVelocity();
@@ -184,7 +186,7 @@ glm::vec3 PhysicsSystem::displacementOf(const ObjectManager& objectManager, cons
   // Exact compares: equal values mean nothing has written either since the solve, so its sweep covers this move.
   const auto& swept = body.getLastSweep();
   const bool inPlace = swept && swept->position == transform.getPosition();
-  if ((inPlace && swept->velocity == velocity) || !unsweptMoveMeets(objectManager, body, velocity))
+  if ((inPlace && swept->velocity == velocity) || !unswept.meets(body, velocity))
   {
     return velocity;
   }
@@ -194,12 +196,12 @@ glm::vec3 PhysicsSystem::displacementOf(const ObjectManager& objectManager, cons
   return inPlace ? swept->velocity : glm::vec3(0);
 }
 
-void PhysicsSystem::integrate(const ObjectManager& objectManager, RigidBody& body, Transform& transform,
+void PhysicsSystem::integrate(UnsweptMoveTest& unswept, RigidBody& body, Transform& transform,
                               const float dt)
 {
   advanceSupport(body);
 
-  if (const auto displacement = displacementOf(objectManager, body, transform); displacement != glm::vec3(0))
+  if (const auto displacement = displacementOf(unswept, body, transform); displacement != glm::vec3(0))
   {
     transform.moveWorld(displacement);
   }
