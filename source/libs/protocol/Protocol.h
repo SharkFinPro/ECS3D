@@ -83,9 +83,9 @@ enum class MessageType : uint8_t {
   projectRoot,   // editor -> server: the folder a spawned server compiles the project's scripts from (one string,
                  // see appendProjectScriptRoot), sent when the editor's project root changes without a project
                  // load (Save As). A mutation message: it makes the server compile a folder.
-  historyStep,   // editor -> server: one message of an undo or redo step, wrapped with its history entry id
+  historyStep,   // editor -> server: one message of an undo or redo step, wrapped with its request id
                  // (edits::packHistoryStep). A mutation message.
-  historyRefused // server -> editor: (entry id, reason) - the edit a historyStep wrapped was refused
+  historyRefused // server -> editor: (request id, reason) - the edit a historyStep wrapped was refused
                  // (edits::packHistoryRefusal). Sent to the sending connection alone.
   // editComponent/sceneEdit/sceneControl/loadProject/addAsset/renameAsset/removeAsset/terrainChunks/terrainEdit/
   // projectRoot/historyStep are the editor's mutation path; the server only honors them from a connection it
