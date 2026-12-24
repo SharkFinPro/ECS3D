@@ -94,7 +94,7 @@ void NetClient::disconnect()
 
 void NetClient::send(const Message& message) const
 {
-  if (!m_state.isConnected())
+  if (!isConnected())
   {
     return;
   }

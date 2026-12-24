@@ -27,6 +27,12 @@
   return !net::isMutationMessage(type) || (editMode && connectionIsEditor);
 }
 
+// Only an edit server sends the checksums a view asks after, and an answer costs a whole project pack.
+[[nodiscard]] constexpr bool isSnapshotRequestAllowed(const bool editMode, const bool joined) noexcept
+{
+  return editMode && joined;
+}
+
 // The root an editor sent with a loaded project, when it differs from the one scripts compile from now; an
 // absent root (an editor attached with --host, which cannot share its folder) changes nothing.
 [[nodiscard]] inline std::optional<std::filesystem::path> scriptRootChange(

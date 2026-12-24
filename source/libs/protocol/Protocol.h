@@ -33,14 +33,16 @@ enum class MessageType : uint8_t {
   snapshot,     // server -> client: full project/scene state (ProjectPacker::pack())
   stateDelta,   // server -> client: transforms changed since the last one, packed binary (replication::packStateDelta)
   inputState,    // client -> server: local input for the scripts to read. Payload: focused (bool),
-                 // key count (uint32) + that many key codes (int32), then the mouse block: mouseX, mouseY,
+                 // key count (uint32) + that many held key codes (int32), then a key event count (uint32) + that
+                 // many events (key code int32, down uint8), oldest first, then the mouse block: mouseX, mouseY,
                  // mouseDeltaX, mouseDeltaY, scrollY (5x float), buttons (uint8 bitmask L/R/M), then
                  // an optional view block: the scene camera object's uuid (string, empty = none), the cursor
                  // relative to the scene view (2x float) and that view's size (2x float), all pixels. The
                  // widths are fixed so a 32-bit peer and a 64-bit one agree; byte order is still the
                  // host's, so peers of differing endianness would not.
   editComponent, // editor -> server -> all: a single component value edit (replication::buildComponentEdit)
-  sceneEdit,     // editor -> server: a structural edit (add/remove object/component); server re-snapshots
+  sceneEdit,     // editor -> server: a structural edit (add/remove object/component); the server sends it back to
+                 // every view to replay (replication::replayableEdit), or re-snapshots
   sceneControl,  // editor -> server: scene lifecycle (SceneControlOp + optional scene uuid); server re-snapshots
   loadProject,   // editor -> server: replace the project with this packed blob, then optionally the project root
                  // (one string, see appendProjectScriptRoot) the server compiles scripts from; server re-snapshots
@@ -86,9 +88,13 @@ enum class MessageType : uint8_t {
                  // remapMaterials edit) that connection sent was accepted (terrain::packPaletteAnswer /
                  // unpackPaletteAnswer). Sent to that connection alone, once per such edit, after the snapshot
                  // the edit caused, so the transport's per-connection order puts it behind that snapshot.
-  projectRoot    // editor -> server: the folder a spawned server compiles the project's scripts from (one string,
+  projectRoot,   // editor -> server: the folder a spawned server compiles the project's scripts from (one string,
                  // see appendProjectScriptRoot), sent when the editor's project root changes without a project
                  // load (Save As). A mutation message: it makes the server compile a folder.
+  projectChecksum, // server -> views: (scope uint8, hash uint64), a checksum of the project the server holds
+                 // (replication::buildProjectChecksum), sent after edits go quiet so a view can notice it drifted.
+  snapshotRequest // view -> server: empty; asks for a snapshot after the view's checksum mismatched. Changes no
+                 // project data, so it is not a mutation message.
   // editComponent/sceneEdit/sceneControl/loadProject/addAsset/renameAsset/removeAsset/terrainChunks/terrainEdit/projectRoot are the editor's mutation path; the server
   // only honors them from a connection it authorized as Role::editor at the transport handshake (which
   // carries version + role + token out of band, ahead of any message here), and only on an edit-mode server. An
@@ -98,8 +104,8 @@ enum class MessageType : uint8_t {
 // One past the last enumerator. The assert only pins this to the enumerator it names, so it cannot notice a newly
 // appended type: appending a MessageType means updating messageTypeCount, the assert's last enumerator and
 // messageTypeName together. A type left out is counted in bucket 0 and named "unknown".
-inline constexpr std::size_t messageTypeCount = 26;
-static_assert(messageTypeCount == static_cast<std::size_t>(MessageType::projectRoot) + 1,
+inline constexpr std::size_t messageTypeCount = 28;
+static_assert(messageTypeCount == static_cast<std::size_t>(MessageType::snapshotRequest) + 1,
               "messageTypeCount must be one past the last MessageType");
 static_assert(messageTypeCount <= firstReservedTypeByte, "a MessageType must not use a reserved type byte");
 
@@ -133,6 +139,8 @@ static_assert(messageTypeCount <= firstReservedTypeByte, "a MessageType must not
     case MessageType::terrainEdit: return "terrainEdit";
     case MessageType::terrainPaletteAnswer: return "terrainPaletteAnswer";
     case MessageType::projectRoot: return "projectRoot";
+    case MessageType::projectChecksum: return "projectChecksum";
+    case MessageType::snapshotRequest: return "snapshotRequest";
   }
 
   return "unknown";

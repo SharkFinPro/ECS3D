@@ -41,7 +41,7 @@ each time it is recreated, while the created root keeps its uuid: the three crea
 `duplicateObject`, `instantiatePrefab`) must name the uuid of what they create, `RecordEdits` records no command
 for one that does not (absent, unparseable or nil), and each redo re-sends the op with that same uuid
 (`EditCommand::buildRedoJSON`), so the entry left on the undo stack still targets a live object. The editor
-waits for the server to confirm a structural edit and rebuild the snapshot rather than applying it to its own
+waits for the server to apply a structural edit and send it back rather than applying it to its own
 view up front, so the descendants' uuids are not known when the command is derived. **Every
 editor mutation is recorded**: each of `EditorApp`'s mutation callbacks (component edit, scene edit, add
 asset, rename/remove asset) asks `edits/RecordEdits.h` for the command before it sends, deriving the
@@ -162,7 +162,7 @@ the menu items read `EditHistory::nextUndoLabel()`/`nextRedoLabel()` (built from
 `EditCommand::describeForMenu()`) to name the action they would perform ("Undo Rename Cube") instead of
 showing a bare "Undo"/"Redo", and disable themselves with nothing to act on, a read-only server, or a
 request already in flight - `requestUndo()`/`requestRedo()` ignore a further request once one has actually
-popped a stack entry (the in-flight gate, its injectable clock and the `gainedOneEntry`/`canActOnHistoryItem` checks are the headless `editor/UndoRequestGate.h`) until the server's rebroadcast lands (`handleSnapshot`/`handleEditComponent`) or a
+popped a stack entry (the in-flight gate, its injectable clock and the `gainedOneEntry`/`canActOnHistoryItem` checks are the headless `editor/UndoRequestGate.h`) until the server's rebroadcast lands (`handleSnapshot`/`handleSceneEdit`/`handleEditComponent`) or a
 short timeout passes, since undo validates against the editor's replicated view, which only updates on that
 rebroadcast, and a second press inside one round trip would otherwise validate against a still-stale value.
 A refusal is logged the same way for a stale target (`targetMissing`/`targetChanged`, naming the conflicting

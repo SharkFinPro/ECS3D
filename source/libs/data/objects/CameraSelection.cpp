@@ -6,6 +6,7 @@
 #include "components/PlayerController.h"
 #include "components/Transform.h"
 #include <cmath>
+#include <vector>
 
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
@@ -13,31 +14,34 @@
 #include <glm/gtc/quaternion.hpp>
 #include <glm/trigonometric.hpp>
 
+namespace {
+  // Tree order, which replicates. The flat getAllObjects list does not follow a reorder or a reparent.
+  std::shared_ptr<Object> firstActiveCamera(const std::vector<std::shared_ptr<Object>>& objects,
+                                            const std::optional<uuids::uuid>& only)
+  {
+    for (const auto& object : objects)
+    {
+      const auto camera = object->getComponent<Camera>(ComponentType::camera);
+
+      if ((!only || object->getUUID() == *only) && camera && camera->isActive() &&
+          object->getComponent<Transform>(ComponentType::transform))
+      {
+        return object;
+      }
+
+      if (auto found = firstActiveCamera(object->getChildren(), only))
+      {
+        return found;
+      }
+    }
+
+    return nullptr;
+  }
+}
+
 std::shared_ptr<Object> findActiveCamera(const ObjectManager& objectManager, const std::optional<uuids::uuid>& only)
 {
-  for (const auto& object : objectManager.getAllObjects())
-  {
-    if (only && object->getUUID() != *only)
-    {
-      continue;
-    }
-
-    const auto camera = object->getComponent<Camera>(ComponentType::camera);
-
-    if (!camera || !camera->isActive())
-    {
-      continue;
-    }
-
-    if (!object->getComponent<Transform>(ComponentType::transform))
-    {
-      continue;
-    }
-
-    return object;
-  }
-
-  return nullptr;
+  return firstActiveCamera(objectManager.getObjects(), only);
 }
 
 glm::vec3 cameraForward(const glm::vec3& eulerDegrees, const glm::vec3& direction)
