@@ -57,6 +57,8 @@ public:
   struct LaunchOptions {
     std::string project;
     int port = net::defaultPort;
+    // The IP literal to listen on; empty means every interface.
+    std::string bindAddress;
     // When set, the bound port is written here once the server is listening, for a parent that launched it with --port 0.
     std::string portFile;
     bool editMode = false;

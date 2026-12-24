@@ -376,6 +376,7 @@ void EditorApp::launchServer()
       portArguments = net::serverPortArgument(m_options.port);
     }
     arguments += portArguments;
+    arguments += net::spawnedServerBindArgument();
     arguments += " --token " + m_authToken;
     if (!m_serverProcess->launch("ECS3DServer", arguments, m_options.showServerConsole))
     {

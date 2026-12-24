@@ -28,6 +28,9 @@ while playing) the same way it already undoes an edited Transform.
 - **ECS3DServer** (`apps/server`) — headless authoritative sim. `main.cpp` parses `--project` (a project folder, its `project.ecs3d`, or a legacy `.json` file; the server records the root), `--port`
   (a whole number 0-65535, parsed by `net::parsePortArgument`; 0 lets the OS pick and the log reports the real port;
   a missing or malformed value, a port another process holds, and an out-of-range port each log an error and exit 1),
+  `--bind <address>` (the IPv4 or IPv6 literal to listen on, default every IPv4 interface; IPv4 takes all four parts;
+  `::` is IPv6 only; a missing value, a host name or an address this machine does not have logs an error and exits 1),
+  `--help` (print every flag from `ServerUsage.h` and exit 0 before anything boots),
   `--port-file <path>` (write the bound port there once listening, through a temporary file and a rename; a
   missing value logs an error and exits 1), `--edit` (allow editor connections), `--open-edit` (`--edit` with no token required, development only),
   `--ephemeral` (exit when the last connection drops — a spawned local server), `--token`,
@@ -87,6 +90,10 @@ while playing) the same way it already undoes an edited Transform.
   default)/`--log-file`/`--no-log-file`. By default spawns its own `--edit` server with a generated
   token. Links Data+Render+EditorLib+Net+ClrHost+Profile+Log. It also registers a `RingBufferSink` for its Console panel, since
   it is the only app with a panel to show one.
+- **A spawned local server is local only.** The editor and client pass it `--bind 127.0.0.1`
+  (`net::spawnedServerBindArgument`), with or without an explicit `--port`, so other machines cannot reach it and
+  the firewall does not prompt. A server started by hand or hosted by the launcher listens on every interface.
+  On Windows and Linux, giving an app the `--port` such a server holds makes its spawned server fail to start.
 - **A spawned local server's port.** Unless `--port` was given, the editor and client spawn the server with
   `--port 0 --port-file <unique temp file>` (`net::serverPortFileArguments`), wait for the file within the 15 second
   connect deadline (`net::waitForPortFile`), delete it and connect to the port it names, so an app never connects to

@@ -67,18 +67,20 @@ public sealed unsafe class TransportExportsTests : IDisposable
 
   private static int StartEditServer(string serverTokenText)
   {
-    delegate* unmanaged<int, byte, IntPtr, int> serverStart = &Transport.serverStart;
+    delegate* unmanaged<int, byte, IntPtr, IntPtr, int> serverStart = &Transport.serverStart;
 
     var serverToken = Marshal.StringToCoTaskMemUTF8(serverTokenText);
+    var address = Marshal.StringToCoTaskMemUTF8("127.0.0.1");
     try
     {
-      var port = serverStart(0, 1, serverToken);
+      var port = serverStart(0, 1, serverToken, address);
       Assert.True(port > 0, $"serverStart reported {port}.");
       return port;
     }
     finally
     {
       Marshal.FreeCoTaskMem(serverToken);
+      Marshal.FreeCoTaskMem(address);
     }
   }
 
@@ -131,23 +133,27 @@ public sealed unsafe class TransportExportsTests : IDisposable
   [Fact]
   public void ServerStart_ReportsTheBoundPortAndNamesWhyItFailedWithoutThrowing()
   {
-    delegate* unmanaged<int, byte, IntPtr, int> serverStart = &Transport.serverStart;
+    delegate* unmanaged<int, byte, IntPtr, IntPtr, int> serverStart = &Transport.serverStart;
     delegate* unmanaged<void> serverStop = &Transport.serverStop;
     delegate* unmanaged<IntPtr, int, byte, IntPtr, byte> clientConnect = &Transport.clientConnect;
 
-    var holder = new TcpListener(IPAddress.Any, 0);
+    var holder = new TcpListener(IPAddress.Loopback, 0);
     holder.Start();
     var heldPort = ((IPEndPoint)holder.LocalEndpoint).Port;
 
     var token = Marshal.StringToCoTaskMemUTF8("");
     var host = Marshal.StringToCoTaskMemUTF8("127.0.0.1");
+    var junk = Marshal.StringToCoTaskMemUTF8("not-an-address");
+    var elsewhere = Marshal.StringToCoTaskMemUTF8("192.0.2.1");
     try
     {
-      Assert.Equal(-1, serverStart(heldPort, 0, token));
-      Assert.Equal(-2, serverStart(65536, 0, token));
-      Assert.Equal(-2, serverStart(-5, 0, token));
+      Assert.Equal(-1, serverStart(heldPort, 0, token, host));
+      Assert.Equal(-2, serverStart(65536, 0, token, host));
+      Assert.Equal(-2, serverStart(-5, 0, token, host));
+      Assert.Equal(-4, serverStart(0, 0, token, junk));
+      Assert.Equal(-4, serverStart(0, 0, token, elsewhere));
 
-      var bound = serverStart(0, 0, token);
+      var bound = serverStart(0, 0, token, host);
       Assert.True(bound > 0);
       Assert.NotEqual(heldPort, bound);
       Assert.Equal(1, clientConnect(host, bound, 0, token));
@@ -159,7 +165,67 @@ public sealed unsafe class TransportExportsTests : IDisposable
       holder.Stop();
       Marshal.FreeCoTaskMem(token);
       Marshal.FreeCoTaskMem(host);
+      Marshal.FreeCoTaskMem(junk);
+      Marshal.FreeCoTaskMem(elsewhere);
     }
+  }
+
+  [Fact]
+  public void ServerStart_ReportsAddressInUseWhileAnExclusiveWildcardListenerHoldsThePort()
+  {
+    // Only Windows lets a bound socket that is not listening hold the port against the server.
+    if (!OperatingSystem.IsWindows())
+    {
+      return;
+    }
+
+    delegate* unmanaged<int, byte, IntPtr, IntPtr, int> serverStart = &Transport.serverStart;
+
+    // Read once: the property sets the option again, which a bound socket refuses.
+    var wildcard = TransportBackend.CreateListener(IPAddress.Any, 0).Server;
+    var token = Marshal.StringToCoTaskMemUTF8("");
+    var host = Marshal.StringToCoTaskMemUTF8("127.0.0.1");
+    try
+    {
+      wildcard.Bind(new IPEndPoint(IPAddress.Any, 0));
+      var heldPort = ((IPEndPoint)wildcard.LocalEndPoint!).Port;
+
+      Assert.Equal(-1, serverStart(heldPort, 0, token, host));
+    }
+    finally
+    {
+      wildcard.Dispose();
+      Marshal.FreeCoTaskMem(token);
+      Marshal.FreeCoTaskMem(host);
+    }
+  }
+
+  [Theory]
+  [InlineData(null, "0.0.0.0")]
+  [InlineData("", "0.0.0.0")]
+  [InlineData("127.0.0.1", "127.0.0.1")]
+  [InlineData("::1", "::1")]
+  public void TryParseBindAddress_AcceptsLiteralsAndTreatsNothingAsEveryInterface(string? text, string expected)
+  {
+    Assert.True(Transport.TryParseBindAddress(text, out var address));
+    Assert.Equal(IPAddress.Parse(expected), address);
+  }
+
+  [Theory]
+  [InlineData("0")]
+  [InlineData("127.1")]
+  [InlineData("192.168.1")]
+  [InlineData("0x7f.0.0.1")]
+  public void TryParseBindAddress_RejectsIpv4Shorthand(string text)
+  {
+    Assert.True(Transport.TryParseBindAddress("203.0.113.1", out _));
+    Assert.False(Transport.TryParseBindAddress(text, out _));
+  }
+
+  [Fact]
+  public void TryParseBindAddress_RejectsHostNames()
+  {
+    Assert.False(Transport.TryParseBindAddress("localhost", out _));
   }
 
   [Fact]

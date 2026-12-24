@@ -88,7 +88,7 @@ internal sealed class TcpBackend : TransportBackend
     EditMode = editMode;
     ExpectedToken = expectedToken;
 
-    _listener = new TcpListener(IPAddress.Any, port);
+    _listener = CreateListener(BindAddress, port);
 
     try
     {
@@ -109,10 +109,14 @@ internal sealed class TcpBackend : TransportBackend
     _acceptThread = new Thread(AcceptLoop) { IsBackground = true, Name = "ecs3d-net-accept" };
     _acceptThread.Start();
 
-    Transport.Log(TransportLogLevel.Info, $"TCP server listening on port {boundPort} (editMode={EditMode}).");
+    Transport.Log(TransportLogLevel.Info,
+      $"TCP server listening on port {boundPort} at {BindAddress} (editMode={EditMode}).");
 
     return boundPort;
   }
+
+  // Null while the server is not listening.
+  internal IPEndPoint? ListenerEndpoint => (IPEndPoint?)_listener?.LocalEndpoint;
 
   private int BoundPort()
   {

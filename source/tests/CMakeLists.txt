@@ -406,6 +406,7 @@ add_executable(${PROJECT_NAME}
   RemoteStatsTest.cpp
   ServerStatsFeedTest.cpp
   ServerStatsTest.cpp
+  ServerUsageTest.cpp
   StatsSubscriptionsTest.cpp
   StatsSummaryTest.cpp
   TrafficCountersTest.cpp

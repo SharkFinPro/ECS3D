@@ -1,4 +1,6 @@
 using System;
+using System.Net;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -80,6 +82,22 @@ internal abstract class TransportBackend
   // backend instance via InternalsVisibleTo (see Transport/AssemblyInfo.cs).
   internal bool EditMode;
   internal string ExpectedToken = "";
+  // The interface ServerStart listens on; any interface by default.
+  internal IPAddress BindAddress = IPAddress.Any;
+
+  // Windows lets a loopback listener share a port with a wildcard one unless both are exclusive, and the loopback
+  // one then takes the local connections. Elsewhere the default reuse behavior is kept, for quick restarts.
+  internal static TcpListener CreateListener(IPAddress address, int port)
+  {
+    var listener = new TcpListener(address, port);
+
+    if (OperatingSystem.IsWindows())
+    {
+      listener.ExclusiveAddressUse = true;
+    }
+
+    return listener;
+  }
 
   // Returns the port actually bound (differs from port when port is 0). Throws if the listener cannot start.
   public abstract int ServerStart(int port, bool editMode, string expectedToken);

@@ -53,6 +53,12 @@ Then open your own window as a client of that server:
 ECS3DClient --host 127.0.0.1 --port 3000
 ```
 
+A server you start yourself, and one the launcher hosts, listens on every network interface. `--bind <address>`
+narrows it to one of this machine's IP addresses, for example `--bind 192.168.1.20` for your local network only;
+players, including one on the same machine, then connect to that address. `ECS3DServer --help` lists every flag.
+The server that the editor or a singleplayer client starts for you is local only, so nobody can join it from another
+machine.
+
 ## Share your address
 
 Other players need your machine's address on your local network, and the port. The hosting panel lists the
@@ -88,7 +94,8 @@ ECS3DClient --host 192.168.1.20 --port 3000
 
 The server accepts connections over TCP. The first time you host, your operating system may ask whether to let
 ECS3DServer accept network connections. Allow it on private networks. If friends cannot connect, check that your
-firewall allows incoming TCP on the port you chose.
+firewall allows incoming TCP on the port you chose. Playing alone and editing do not need this, since those servers
+listen on `127.0.0.1` only.
 
 ## Troubleshooting
 
