@@ -42,6 +42,7 @@
 #include <EditorGizmoSettings.h>
 #include <EditorScriptSettings.h>
 #include <EditorLayoutSettings.h>
+#include <KeyEventRecorder.h>
 #include <KeybindDispatcher.h>
 #include <GizmoVisibility.h>
 #include <ViewportGizmo.h>
@@ -123,6 +124,7 @@ EditorApp::EditorApp(LaunchOptions options)
   SettingsPanel::applyStoredTheme(*m_settings);
 
   createRenderer();
+  m_keyEventRecorder = std::make_unique<input::KeyEventRecorder>(m_renderer);
 
   setupKeybinds();
 
@@ -365,7 +367,8 @@ void EditorApp::launchServer()
     // --ephemeral makes the server exit when its last connection drops, so it can't outlive the editor.
     // Its own log file rather than the server's default: an editor and a client on one machine would
     // otherwise truncate and interleave the same one. This app's --log-file/--no-log-file are not
-    // forwarded - the child's log is the child's. --token goes last, since it consumes what follows.
+    // forwarded - the child's log is the child's. The token goes over the child's stdin, not its command line,
+    // which other processes can read.
     std::string arguments = "--edit --ephemeral " + spawnedServerLogFileArgument("editor-server");
     m_sessionDebugScripts = editorScriptSettings::readDebug(*m_settings);
     arguments += net::debugScriptsArgument(*m_sessionDebugScripts);
@@ -386,8 +389,8 @@ void EditorApp::launchServer()
     }
     arguments += portArguments;
     arguments += net::spawnedServerBindArgument();
-    arguments += " --token " + m_authToken;
-    if (!m_serverProcess->launch("ECS3DServer", arguments, m_options.showServerConsole))
+    if (!m_serverProcess->launch("ECS3DServer", { .arguments = arguments, .token = m_authToken,
+                                                  .showConsole = m_options.showServerConsole }))
     {
       Log::error(LogCategory::editor, "Failed to launch local server (ECS3DServer) next to this executable.");
       net::removePortFile(m_portFile);
@@ -426,6 +429,8 @@ void EditorApp::connectToServer()
     return;
   }
 
+  auto result = net::ConnectResult::failed;
+
   do
   {
     if (spawnedServerExited())
@@ -434,10 +439,16 @@ void EditorApp::connectToServer()
       return;
     }
 
-    m_netClient->connect(m_options.host, m_options.port, net::Role::editor, m_authToken);
+    result = m_netClient->connect(m_options.host, m_options.port, net::Role::editor, m_authToken);
 
     if (m_netClient->isConnected())
     {
+      return;
+    }
+
+    if (net::endsConnectRetries(result))
+    {
+      reportConnectRefused(result);
       return;
     }
 
@@ -447,7 +458,24 @@ void EditorApp::connectToServer()
 
   m_connectionTracker.onConnectFailed();
   Log::error(LogCategory::editor, std::string(editorConnectionLogMessage(m_connectionTracker.state())) + " Tried "
-                                    + m_options.host + ":" + std::to_string(m_options.port) + ".");
+                                    + m_options.host + ":" + std::to_string(m_options.port) + ": "
+                                    + net::describe(result) + "." + net::versionHint(result));
+  m_serverEditable = false;
+}
+
+void EditorApp::reportConnectRefused(const net::ConnectResult result)
+{
+  if (result == net::ConnectResult::wrongToken)
+  {
+    m_connectionTracker.onTokenRejected();
+  }
+  else
+  {
+    m_connectionTracker.onConnectFailed();
+  }
+
+  Log::error(LogCategory::editor, "Could not connect to " + m_options.host + ":" + std::to_string(m_options.port) + ": "
+                                    + net::describe(result) + ".");
   m_serverEditable = false;
 }
 

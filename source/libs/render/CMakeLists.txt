@@ -25,6 +25,9 @@ add_library(${PROJECT_NAME}
   InputFocus.h
   InputView.cpp
   InputView.h
+  KeyEventLog.h
+  KeyEventRecorder.cpp
+  KeyEventRecorder.h
   FailedAssetList.h
   MissingAssetFallback.h
   ParticleBridge.cpp

@@ -20,6 +20,7 @@ public sealed class ClientSendLoopbackTests : IDisposable
 {
   private const byte RoleEditor = 1;
   private const byte HandshakeType = 0xFF;
+  private const byte ConnectAnswerType = 0xFE;
   private const byte InputType = 30;
   private const byte EditType = 31;
   private const int MiB = 1 << 20;
@@ -55,7 +56,7 @@ public sealed class ClientSendLoopbackTests : IDisposable
     TransportRecorder.Unregister();
   }
 
-  // Accepts one client and reads nothing from it until the test asks.
+  // Accepts and answers one client, and reads nothing from it until the test asks.
   private sealed class StalledServer : IDisposable
   {
     private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
@@ -82,6 +83,8 @@ public sealed class ClientSendLoopbackTests : IDisposable
       {
         Assert.True(WebSocketBackend.PerformServerHandshake(tcp.GetStream()));
       }
+
+      SendTo(tcp.GetStream(), ConnectAnswerType, new[] { (byte)ConnectResult.Accepted });
 
       return tcp;
     }
@@ -130,8 +133,11 @@ public sealed class ClientSendLoopbackTests : IDisposable
 
     public void Send(byte type, byte[] payload)
     {
-      var stream = Stream();
+      SendTo(Stream(), type, payload);
+    }
 
+    private void SendTo(NetworkStream stream, byte type, byte[] payload)
+    {
       if (!_webSocket)
       {
         var frame = TcpBackend.FrameBytes(type, payload);

@@ -237,7 +237,7 @@ namespace {
   }
 }
 
-TEST(CameraRange, UnpackWithANonFiniteDirectionKeepsThePriorDirection)
+TEST(CameraRange, UnpackWithANonFiniteDirectionIsRefused)
 {
   const auto camera = makeCamera();
   ASSERT_NE(camera, nullptr);
@@ -247,18 +247,14 @@ TEST(CameraRange, UnpackWithANonFiniteDirectionKeepsThePriorDirection)
   const auto message = packedCameraWithDirection({ nan, nan, nan });
   auto reader = readerPastTag(message);
 
-  camera->unpack(reader);
+  const auto before = camera->serialize();
+  EXPECT_THROW(camera->unpack(reader), RefusedPayload);
 
   EXPECT_EQ(camera->getDirection(), glm::vec3(1.0f, 0.0f, 0.0f));
-
-  // The reader must stay aligned past the rejected direction: the fields that follow still unpack.
-  EXPECT_FLOAT_EQ(camera->getFov(), 70.0f);
-  EXPECT_FLOAT_EQ(camera->getNearPlane(), 0.05f);
-  EXPECT_FLOAT_EQ(camera->getFarPlane(), 500.0f);
-  EXPECT_FALSE(camera->isActive());
+  EXPECT_EQ(camera->serialize(), before);
 }
 
-TEST(CameraRange, UnpackWithAnInfiniteDirectionKeepsThePriorDirection)
+TEST(CameraRange, UnpackWithAnInfiniteDirectionIsRefused)
 {
   const auto camera = makeCamera();
   ASSERT_NE(camera, nullptr);
@@ -268,14 +264,11 @@ TEST(CameraRange, UnpackWithAnInfiniteDirectionKeepsThePriorDirection)
   const auto message = packedCameraWithDirection({ infinity, 0.0f, 0.0f });
   auto reader = readerPastTag(message);
 
-  camera->unpack(reader);
+  const auto before = camera->serialize();
+  EXPECT_THROW(camera->unpack(reader), RefusedPayload);
 
   EXPECT_EQ(camera->getDirection(), glm::vec3(0.0f, 1.0f, 0.0f));
-
-  EXPECT_FLOAT_EQ(camera->getFov(), 70.0f);
-  EXPECT_FLOAT_EQ(camera->getNearPlane(), 0.05f);
-  EXPECT_FLOAT_EQ(camera->getFarPlane(), 500.0f);
-  EXPECT_FALSE(camera->isActive());
+  EXPECT_EQ(camera->serialize(), before);
 }
 
 TEST(CameraRange, UnpackWithAFiniteDirectionAppliesIt)

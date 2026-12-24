@@ -81,6 +81,7 @@ add_executable(${PROJECT_NAME}
   CylinderPhysicsTest.cpp
   CylinderRollingTest.cpp
   CylinderSceneQueryTest.cpp
+  ComponentFiniteValuesTest.cpp
   ComponentLookupTest.cpp
   CameraRangeTest.cpp
   CameraSelectionTest.cpp
@@ -140,6 +141,7 @@ add_executable(${PROJECT_NAME}
   EditHistoryStructuralRefusalTest.cpp
   EditHistoryBatchTest.cpp
   EditHistoryComponentGroupTest.cpp
+  EditBroadcastTest.cpp
   EditCommandTest.cpp
   EditHistoryPlayStopTest.cpp
   HistoryScopeTest.cpp
@@ -437,6 +439,7 @@ add_executable(${PROJECT_NAME}
   EditorConnectionsTest.cpp
   CommandLineSplitTest.cpp
   ServerArgumentsTest.cpp
+  ParentChannelTest.cpp
   PortFileTest.cpp
   ServerProcessTest.cpp
   ClientConnectionStateTest.cpp
@@ -449,6 +452,7 @@ add_executable(${PROJECT_NAME}
   InputViewTest.cpp
   InputStateTest.cpp
   InputUtilsBindingsTest.cpp
+  KeyEventLogTest.cpp
   PlayerSlotsTest.cpp
   WireTypesTest.cpp
   WireTruncationSweepTest.cpp
@@ -550,6 +554,7 @@ add_executable(${PROJECT_NAME}
   ../apps/server/DefaultTerrainPaint.cpp
   ../apps/server/DefaultTerrainTiles.cpp
   ../apps/server/DefaultWelcome.cpp
+  ../apps/server/ParentChannel.cpp
   ../apps/server/RestPose.cpp
   ../apps/server/ShutdownSignal.cpp
 

@@ -25,8 +25,7 @@
 // change. Replication is still deferred and batched: the changed object's uuid is recorded on
 // BindingContext (recordStructuralComponentChange, deduped per tick) and ServerApp::broadcastStructuralChanges
 // sends that object's current packed state as an objectComponentsChanged message after the tick - a
-// receiver finds the object by uuid and unpacks into it in place, rather than the whole project
-// re-snapshotting the way the editor's own sceneEdit addComponent/removeComponent ops do.
+// receiver finds the object by uuid and unpacks into it in place.
 struct ComponentOpsBindings
 {
   bool(*hasComponent)(const char* uuid, const char* componentType);

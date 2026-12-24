@@ -13,6 +13,20 @@
 #include <cstdio>
 #include <iostream>
 
+namespace {
+  bool hasHandle(const DWORD standardHandle)
+  {
+    const HANDLE handle = GetStdHandle(standardHandle);
+    return handle != nullptr && handle != INVALID_HANDLE_VALUE;
+  }
+
+  bool reopenOnConsole(FILE* stream)
+  {
+    FILE* f = nullptr;
+    return freopen_s(&f, "CONOUT$", "w", stream) == 0;
+  }
+}
+
 bool openConsoleWindow()
 {
   if (GetConsoleWindow() != nullptr)
@@ -27,8 +41,7 @@ bool openConsoleWindow()
 
   SetConsoleOutputCP(CP_UTF8);
 
-  FILE* f = nullptr;
-  if (freopen_s(&f, "CONOUT$", "w", stdout) != 0 || freopen_s(&f, "CONOUT$", "w", stderr) != 0)
+  if (!reopenOnConsole(stdout) || !reopenOnConsole(stderr))
   {
     return false;
   }
@@ -41,11 +54,29 @@ bool openConsoleWindow()
   return true;
 }
 
+void attachMissingOutputToConsole()
+{
+  if (!hasHandle(STD_OUTPUT_HANDLE) && reopenOnConsole(stdout))
+  {
+    SetConsoleOutputCP(CP_UTF8);
+    std::cout.clear();
+  }
+
+  if (!hasHandle(STD_ERROR_HANDLE) && reopenOnConsole(stderr))
+  {
+    std::cerr.clear();
+  }
+}
+
 #else
 
 bool openConsoleWindow()
 {
   return true;
+}
+
+void attachMissingOutputToConsole()
+{
 }
 
 #endif
