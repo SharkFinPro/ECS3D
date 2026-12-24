@@ -8,7 +8,8 @@ and update it in the same change when that behavior moves.
 `ECS3DLog` — a central log sink: `LogLevel`/`LogCategory` (+ `toString`), `LogEntry`, the `LogSink` interface,
 `ConsoleSink` (stdout/stderr, today's behavior), `RingBufferSink` (recent entries for the editor's console
 panel), `RemoteLogSink` (a bounded queue a server drains to forward its log to editor connections over the wire
-— see [logging.md](logging.md)), `FileSink` (UTC-timestamped lines to a file, truncated per run), `LogFilter`
+— see [logging.md](logging.md)), `FileSink` (UTC-timestamped lines to a file from a worker thread; `LogFileArchive`
+renames and prunes earlier runs' logs), `LogFilter`
 (level/category toggles + a case-insensitive text search over a `LogEntry`, headless so it is testable without
 ImGui) and `formatEntry` (the shared `[level][category] message` rendering, prefixed with the time of day, used
 by the panel and its copy button), and the process-wide `Log` facade; `ConsoleWindow`'s `openConsoleWindow`
@@ -62,8 +63,10 @@ collider's own fields; a convex mesh collider also holds sim-filled caches: face
 vec3 setters ignore non-finite input, since a non-finite float saves as json null and makes the file unreadable -
 `Transform`'s world getters compose with the parent as `parentWorld * local` (position through the parent's
 turn and scale, orientation by quaternion with the `RotationConvention.h` Euler mapping every system shares,
-scale component-wise; a child box collider's rotation composes through the parent while its position offset
-stays world-axis) - `Object`/`ObjectManager`, scenes (a `SceneAsset` also carries an ordered list of scene
+scale component-wise; a child box collider's rotation composes through the parent. A collider's position offset is
+local: its world center is `position + orientation * (scale * offset)` of the object's `Transform`, the rule a hinge
+anchor uses, held in `collisions/ColliderPlacement.h`) - `Object`/`ObjectManager`, scenes (a `SceneAsset` also
+carries an ordered list of scene
 scripts - `Script` data entries, at most one per class - that saves, packs and is restored on stop with the
 object tree), `collisions/ConvexHull.h`/`QuickHull.h` (the headless 3D Quickhull behind `buildConvexHull`, which
 rebuilds a hull over `maxConvexHullVertices` from the vertices furthest along that many Fibonacci-sphere
@@ -74,7 +77,9 @@ plane math are `HullFace.h`, the starting tetrahedron search `InitialSimplex.h`,
 (`fingerprintBytes`/`fingerprintProjectFile`, the 64-bit Fowler-Noll-Vo 1a content hash a snapshot carries to
 name the server's project), `ProjectPaths` (headless `locateProject` - a `--project` folder or `.ecs3d` file to
 its project file and root - and `resolveAssetPath`), `FileReplacement` (`replaceFile`, which writes a
-temporary file and renames it onto the target), `ProjectSerializer` (JSON file save/load - a load that
+temporary file and renames it onto the target),
+`ModelFileReferences` (the headless parser that lists the other files a
+glTF or OBJ model names, refusing a name that leaves the model's folder), `ProjectSerializer` (JSON file save/load - a load that
 fails names the scene and the object it choked on) / `ProjectPacker` (binary wire snapshot), `Replication`,
 `PlayerSlots` (`PlayerSlotTable`, the connection-to-slot bookkeeping, plus
 `playerSlotsInScene`/`findPlayerCamera`), `edits/` (`EditCommand`/`EditHistory` — the undo/redo stack —
@@ -133,7 +138,8 @@ missing model the `missing_model.glb` cube wearing that texture. Both are built-
 project resets, and are never registered in a project. A missing asset is logged once per uuid, and an entry showing
 a placeholder is rebuilt when the real asset resolves, so an undone delete draws on the next frame), `InputCapture`,
 `ThumbnailImage` (headless letterbox resize and PNG encode for project thumbnails, via stb_image_write; nothing calls
-it yet). `RenderSystem` gathers each object's render components in one pass over its component map through the
+it yet). `ThumbnailWorker` makes thumbnails on 2 to 4 threads with a caller-supplied function, newest request
+first, and does not retry a failure until the file changes. Nothing calls it yet. `RenderSystem` gathers each object's render components in one pass over its component map through the
 headless `RenderComponents.h`, and prunes its per-uuid caches only when the set of drawn uuids changes, which the
 headless `LiveObjectTracker.h` detects with an order-independent signature. A model's render object gets its
 position, scale and rotation pushed only when `Transform::getWorldUpdateID` differs from the last push, which the

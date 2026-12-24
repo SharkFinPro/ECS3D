@@ -1,4 +1,5 @@
 #include "CapsuleCollider.h"
+#include "ColliderPlacement.h"
 #include "../FiniteCheck.h"
 #include "../RotationConvention.h"
 #include "../Transform.h"
@@ -139,7 +140,7 @@ glm::vec3 CapsuleCollider::getPosition()
 {
   updateTransformPointer();
 
-  return m_position.get() + m_transform_ptr.lock()->getPosition();
+  return colliderWorldCenter(*m_transform_ptr.lock(), m_position.get());
 }
 
 glm::vec3 CapsuleCollider::getRotation()
@@ -222,7 +223,7 @@ const CapsuleCollider::WorldShape& CapsuleCollider::worldShape()
 
   if (m_worldShapeDirty || m_worldShapeUpdateID != transform->getWorldUpdateID())
   {
-    const glm::vec3 center = transform->getPosition() + m_position.get();
+    const glm::vec3 center = colliderWorldCenter(*transform, m_position.get());
     const glm::vec3 offset = getWorldAxis(transform) * getSegmentHalfLength(transform);
 
     m_worldShape = { { center - offset, center + offset }, getScaledRadius(transform) };
