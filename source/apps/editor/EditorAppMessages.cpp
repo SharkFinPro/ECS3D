@@ -1,6 +1,7 @@
 #include "EditorApp.h"
 #include <ProjectPacker.h>
 #include <SaveUI.h>
+#include <EditBroadcast.h>
 #include <Replication.h>
 #include <WireTypes.h>
 #include <PlayerSlots.h>
@@ -40,6 +41,10 @@ void EditorApp::applyMessage(const net::Message& message)
 
     case net::MessageType::editComponent:
       handleEditComponent(message);
+      break;
+
+    case net::MessageType::sceneEdit:
+      handleSceneEdit(message);
       break;
 
     case net::MessageType::objectSpawned:
@@ -137,9 +142,9 @@ void EditorApp::handleSnapshot(const net::Message& message)
   const auto scene = m_sceneManager->getCurrentScene();
   logSnapshotApplied(message, scene);
 
-  // The server re-snapshots (rather than echoing a targeted result) after every sceneEdit and asset
-  // mutation, so this is the rebroadcast a structural or asset undo/redo request is waiting on - see the
-  // in-flight gate on requestUndo()/requestRedo().
+  // The server re-snapshots after every asset mutation and every sceneEdit it does not broadcast back, so this
+  // is the rebroadcast such an undo/redo request is waiting on - see the in-flight gate on
+  // requestUndo()/requestRedo().
   clearUndoRedoPending();
 
   if (m_historyScope.observe(scene ? std::optional(scene->getUUID()) : std::nullopt))
@@ -257,6 +262,20 @@ void EditorApp::handleEditComponent(const net::Message& message)
   // release the gate earlier than the request it was actually waiting on. Accepted: a stale second press
   // let through early is still caught by EditHistory's own validation against the live scene, the same
   // safety net a single-editor session relies on for every other refusal.
+  if (m_undoRedoGate.noteReply())
+  {
+    clearUndoRedoPending();
+  }
+}
+
+void EditorApp::handleSceneEdit(const net::Message& message)
+{
+  if (const auto scene = m_sceneManager->getCurrentScene())
+  {
+    replication::applyReplayedEdit(*scene->getObjectManager(), message, m_assetRegistry.get(), LogCategory::editor);
+  }
+
+  // The rebroadcast a structural undo/redo request is waiting on.
   clearUndoRedoPending();
 }
 

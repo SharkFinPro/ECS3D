@@ -107,7 +107,7 @@ public class ShippedScriptsCompileTests : IDisposable
   [MemberData(nameof(ScriptSets))]
   public void ShippedScripts_CompileWithSupportedExposedFields(string set)
   {
-    var result = ScriptCompiler.Compile(FilesForSet(set));
+    var result = ScriptCompiler.Compile(FilesForSet(set), debug: false);
 
     Assert.True(result.Success, $"Set '{set}' failed to compile:{Environment.NewLine}{Describe(result)}");
     Assert.Empty(result.DuplicateMessages);
@@ -120,9 +120,9 @@ public class ShippedScriptsCompileTests : IDisposable
     var good = Write("Good.cs", "using ScriptBridge;\npublic class Good : ScriptBase { }\n");
     var bad = Write("Bad.cs", "using ScriptBridge;\npublic class Bad : ScriptBase { int x = \"text\"; }\n");
 
-    Assert.True(ScriptCompiler.Compile(new[] { good }).Success);
+    Assert.True(ScriptCompiler.Compile(new[] { good }, debug: false).Success);
 
-    var result = ScriptCompiler.Compile(new[] { good, bad });
+    var result = ScriptCompiler.Compile(new[] { good, bad }, debug: false);
 
     Assert.False(result.Success);
     Assert.Null(result.Assembly);
@@ -135,7 +135,7 @@ public class ShippedScriptsCompileTests : IDisposable
     var a = Write("A.cs", "using ScriptBridge;\npublic class Dup : ScriptBase { }\n");
     var b = Write("B.cs", "using ScriptBridge;\npublic class Dup : ScriptBase { }\n");
 
-    var result = ScriptCompiler.Compile(new[] { a, b });
+    var result = ScriptCompiler.Compile(new[] { a, b }, debug: false);
 
     Assert.False(result.Success);
     var message = Assert.Single(result.DuplicateMessages);
@@ -150,7 +150,7 @@ public class ShippedScriptsCompileTests : IDisposable
     var a = Write("A.cs", "using ScriptBridge;\nnamespace A { public class Foo : ScriptBase { } }\n");
     var b = Write("B.cs", "using ScriptBridge;\nnamespace B { public class Foo : ScriptBase { } }\n");
 
-    var result = ScriptCompiler.Compile(new[] { a, b });
+    var result = ScriptCompiler.Compile(new[] { a, b }, debug: false);
 
     Assert.Empty(result.Errors);
     Assert.False(result.Success);
@@ -167,7 +167,7 @@ public class ShippedScriptsCompileTests : IDisposable
       "using ScriptBridge;\nnamespace A { public class Foo : ScriptBase { } }\n" +
       "namespace B { public class Foo : ScriptBase { } }\n");
 
-    var result = ScriptCompiler.Compile(new[] { a });
+    var result = ScriptCompiler.Compile(new[] { a }, debug: false);
 
     Assert.False(result.Success);
     var message = Assert.Single(result.DuplicateMessages);
@@ -180,7 +180,7 @@ public class ShippedScriptsCompileTests : IDisposable
     var a = Write("A.cs", "using ScriptBridge;\nnamespace A { public partial class Foo : ScriptBase { } }\n");
     var b = Write("B.cs", "using ScriptBridge;\nnamespace B { public partial class Foo : ScriptBase { } }\n");
 
-    var result = ScriptCompiler.Compile(new[] { a, b });
+    var result = ScriptCompiler.Compile(new[] { a, b }, debug: false);
 
     Assert.False(result.Success);
     Assert.Single(result.DuplicateMessages);
@@ -192,7 +192,7 @@ public class ShippedScriptsCompileTests : IDisposable
     var a = Write("A.cs", "using ScriptBridge;\nnamespace A { public partial class Foo : ScriptBase { } }\n");
     var b = Write("B.cs", "namespace A { public partial class Foo { public int V = 1; } }\n");
 
-    var result = ScriptCompiler.Compile(new[] { a, b });
+    var result = ScriptCompiler.Compile(new[] { a, b }, debug: false);
 
     Assert.True(result.Success, Describe(result));
   }
@@ -203,7 +203,7 @@ public class ShippedScriptsCompileTests : IDisposable
     var a = Write("A.cs", "using ScriptBridge;\npublic partial class Split : ScriptBase { }\n");
     var b = Write("B.cs", "public partial class Split { public int Value = 1; }\n");
 
-    var result = ScriptCompiler.Compile(new[] { a, b });
+    var result = ScriptCompiler.Compile(new[] { a, b }, debug: false);
 
     Assert.True(result.Success, Describe(result));
     Assert.Empty(result.DuplicateMessages);
@@ -225,11 +225,11 @@ public class ShippedScriptsCompileTests : IDisposable
       "using ScriptBridge;\npublic class Unsupported : ScriptBase\n{\n" +
       "  [ExposeToEditor(\"X\")] private double m_x;\n}\n");
 
-    var okResult = ScriptCompiler.Compile(new[] { supported });
+    var okResult = ScriptCompiler.Compile(new[] { supported }, debug: false);
     Assert.True(okResult.Success, Describe(okResult));
     Assert.Empty(UnsupportedFields(okResult.Assembly!));
 
-    var badResult = ScriptCompiler.Compile(new[] { supported, unsupported });
+    var badResult = ScriptCompiler.Compile(new[] { supported, unsupported }, debug: false);
     Assert.True(badResult.Success, Describe(badResult));
     var fields = UnsupportedFields(badResult.Assembly!);
     Assert.Equal(new[] { "Unsupported.m_x: Double" }, fields);

@@ -182,6 +182,11 @@ void ObjectInspector::setEditCommittedCallback(EditCommittedCallback callback)
   m_editCommittedCallback = std::move(callback);
 }
 
+void ObjectInspector::setMultiEditCommittedCallback(MultiEditCommittedCallback callback)
+{
+  m_multiEditCommittedCallback = std::move(callback);
+}
+
 void ObjectInspector::setGestureEndedCallback(GestureEndedCallback callback)
 {
   m_gestureEndedCallback = std::move(callback);
@@ -237,7 +242,7 @@ void ObjectInspector::display(const std::shared_ptr<Object>& object)
   }
 
   // Forget guard entries whose component no longer occupies that slot on this object - either the
-  // removal was confirmed (the next snapshot rebuilt the object without it) or the slot was freed and
+  // removal was confirmed (the object no longer has it) or the slot was freed and
   // refilled by a new component of the same type/class, which must be free to send its own removal
   // later. Without this, re-adding a component of a type just removed could never be deleted again.
   {
@@ -386,16 +391,19 @@ void ObjectInspector::commitPendingMultiEdit()
   m_multiPendingEdits.clear();
   m_multiPendingSignature.reset();
 
-  // One EditCommittedCallback per object, same as a single-selection edit would send for its one object -
-  // so undo records one entry per object rather than one entry for the whole multi-edit.
+  std::vector<edits::EditCommand> commands;
   for (const auto& edit : pending)
   {
-    if (!m_editCommittedCallback || edit.before == edit.after)
+    if (edit.before != edit.after)
     {
-      continue;
+      commands.push_back(edits::EditCommand::componentEdit(edit.objectUUID, nlohmann::json::parse(edit.before),
+                                                           nlohmann::json::parse(edit.after)));
     }
+  }
 
-    m_editCommittedCallback(edit.objectUUID, nlohmann::json::parse(edit.before), nlohmann::json::parse(edit.after));
+  if (m_multiEditCommittedCallback && !commands.empty())
+  {
+    m_multiEditCommittedCallback(std::move(commands));
   }
 
   if (m_gestureEndedCallback)
@@ -719,10 +727,9 @@ void ObjectInspector::displayComponent(const uuids::uuid& objectUUID, const std:
     component->getSubType() != ComponentType::SubComponentType_none ? component->getSubType() : component->getType());
 
   // Scope every widget for this component (including the section header's open/closed state, kept in
-  // ImGuiStorage) under a stable identity rather than the component's address: a structural edit
-  // (add/remove component) round-trips through the server and rebuilds the object's components, so a
-  // surviving component can come back behind a new address (or reuse a freed one), which would otherwise
-  // reset or cross-contaminate collapsed sections. componentIdentity is stable across that rebuild.
+  // ImGuiStorage) under a stable identity rather than the component's address: a snapshot rebuilds
+  // the object's components, so a surviving component can come back behind a new address (or reuse a freed
+  // one), which would otherwise reset or cross-contaminate collapsed sections.
   ImGui::PushID(componentIdentity(objectUUID, component).c_str());
 
   // displayGui edits the component in place, so by the time it reports a change the previous value is
@@ -749,7 +756,7 @@ void ObjectInspector::displayComponent(const uuids::uuid& objectUUID, const std:
   }
 
   // The header's "-" button marks the component deleted; turn that into a structural removeComponent
-  // (sent once - the next snapshot rebuilds the object without it).
+  // (sent once - the server's answer removes it from the object).
   if (component->markedAsDeleted() && m_sceneEditCallback &&
       m_pendingRemovals.insert(componentIdentity(objectUUID, component)).second)
   {

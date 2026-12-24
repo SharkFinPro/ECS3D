@@ -305,11 +305,12 @@ TEST(InertiaTensor, AScaledTurnedAndOffsetCapsuleColliderUsesItsWorldSegmentAndR
   collider->setPosition({ 1, 2, 3 });
 
   // The radius is 0.5 * 2 = 1 and the half height 4 / 2 * 3 = 6, so the core is 10 long and, turned a quarter
-  // about z, lies along x. About its own center that is the textbook capsule; the offset adds 14 - d d^T.
+  // about z, lies along x. About its own center that is the textbook capsule; the offset, scaled to (2, 6, 6) and
+  // turned to d = (-6, 2, 6), adds |d|^2 - d d^T.
   const auto moments = capsuleMoments::textbook(1.0f, 10.0f);
-  const glm::vec3 offset(1, 2, 3);
+  const glm::vec3 offset(-6, 2, 6);
   const auto expected = diagonal(moments.aboutAxis, moments.acrossAxis, moments.acrossAxis) +
-                        glm::mat3(14.0f) - glm::outerProduct(offset, offset);
+                        glm::mat3(76.0f) - glm::outerProduct(offset, offset);
 
   expectMatrix(inertia::worldTensor(object.get(), *transformOf(object)), expected, 1e-3f);
 }

@@ -8,13 +8,24 @@ and update it in the same change when that behavior moves.
 Two paths. Structural state (project/scene/assets) goes as a full **snapshot** — a
 packed binary blob built by `ProjectPacker` (the wire counterpart of `ProjectSerializer`, which remains
 the JSON path for file save/load) — sent to the joining connection alone on join and rebroadcast to
-everyone after any structural edit; every view rebuilds from it, atomically (a malformed packet leaves
-the current project intact). Per-tick motion goes as a compact binary **stateDelta**
-(uuid + local transform per object; `data/Replication.{h,cpp}`).
+everyone after a structural change that is not [replayed](#replayed-edits); every view rebuilds from it,
+atomically (a malformed packet leaves the current project intact). Per-tick motion goes as a compact binary **stateDelta**
+(uuid + local transform per changed object; `data/Replication.{h,cpp}`).
 A snapshot ends with the terrain descriptions of every terrain in the sender's `TerrainStore`. Chunk data never
 rides it: it travels in `terrainChunks` messages, which stream to joiners, upload from an editor and echo after edits.
 The terrain messages, revisions, streaming, upload, palette answers and the play restore are in
 [terrain.md](terrain.md#replication).
+
+The server's `StateDeltaStream` (`data/StateDeltaStream.{h,cpp}`) puts in a delta only the objects whose own
+transform was written since the previous one, judged by `Transform::getLocalUpdateID`, and sends nothing when there
+are none or the scene is stopped. So a value that changed and changed back is still sent, and a child is not sent
+when only its parent moves. A paused scene still sends, since script event handlers can move things. What changes
+while stopped goes out with the first delta after it; until then views see it only if a snapshot or a rebroadcast
+edit carries it.
+
+Late and slow views stay right without repeats. A joiner's snapshot carries every live transform, and later deltas
+carry every later change. The transports queue each connection's messages in order and drop a connection that falls
+too far behind or fails a send, so a live connection misses none; a view that joins again starts from a snapshot.
 
 Edits flow the other way as typed commands (`editComponent`, `sceneEdit`, `sceneControl`, `loadProject`, `addAsset`,
 `renameAsset`, `removeAsset`, `projectRoot`, `terrainEdit`, and the editor's `terrainChunks` upload) that only a
@@ -33,10 +44,43 @@ the joiner via `NetServer::sendTo`. A connection is answered on its first join o
 and logged once per connection (`planJoin` in `ServerPolicy.h`). An `editComponent` a replicated view could
 not apply is reported through `replication::logMissedComponentEdit` — debug for an absent object/component
 (routine, since the server rebroadcasts to views that may be a round trip behind), error for a malformed or
-partially applied payload (a real divergence). Some components refuse a payload before assigning anything, as the convex
-mesh collider does for an over-limit count, an invalid hull or a non-finite offset. That refusal throws a
-`RefusedPayload` from `Component.h`. The edit then reports `malformedPayload` instead of `partiallyApplied`.
+partially applied payload (a real divergence). Some payloads are refused before anything is assigned: any
+component's non-finite float, or the convex mesh collider's over-limit count or invalid hull. That refusal
+throws a `RefusedPayload` from `Component.h`. The edit then reports `malformedPayload` instead of `partiallyApplied`.
 (`sceneEdit` carries the prefab-instantiation op too — see [prefabs.md](prefabs.md).)
+
+## Replayed edits
+
+The server applies a `sceneEdit` first. When every op in it is one of `renameObject`, `addObject`, `removeObject`,
+`removeSubtree`, `reparentObject`, `reorderObject`, `addComponent`, `removeComponent`, or a `batch` of only these,
+it then broadcasts the edit to every connection, the sender included, instead of a snapshot
+(`data/EditBroadcast.{h,cpp}`). Each view applies it with the same `applySceneEdit`. The message sits in the same
+ordered stream as every other, so all views apply edits in the server's order and two editors converge.
+
+`replayableEdit` decides this before the edit is applied. It also gives an `addObject` that names no `"uuid"` one,
+so every view creates the object under the server's uuid. A replayable op must produce the same result on a view as
+on the server. Transforms rewritten while the scene runs are computed from a view's last `stateDelta`, and the next
+one corrects them.
+
+A script's field values come from the server's live instance, so the server follows the edit with one
+`editComponent` for each script the edit added. It attaches added scripts and stops removed ones itself, as a
+snapshot would. A view that cannot replay an edit logs an error: it has diverged, and the next snapshot repairs it.
+
+Every other op (`duplicateObject`, `instantiatePrefab`, `restoreObject`, the scene script ops, or a batch holding
+one) is answered with a snapshot.
+
+## Project checksum
+
+`projectChecksum` (`data/ProjectChecksum.h`) is a 64-bit FNV-1a over the asset records as `AssetRegistry::pack` sends
+them, every scene sorted by uuid (scene scripts, object tree in order, components by packed type, object scripts)
+and the current scene. It takes a scope. `structure`, for a running or paused scene, holds no component or script
+field values. `values`, for a stopped one, adds each component's `pack` bytes and the script fields. Every scene is
+hashed in the same scope. Terrain chunks and palettes are not covered.
+
+A component must pack the same bytes after `unpack`, or a view of it never matches the server
+(`ProjectChecksumTest` checks each registered one). Script fields are compared by value instead of by text: sorted by
+name, numbers at float precision, `-0` as `0`. An object name is read up to its first NUL, as `Object::pack` sends
+it; other names are read whole.
 
 ## Structural sceneEdit ops
 
@@ -44,7 +88,7 @@ mesh collider does for an over-limit count, an invalid hull or a non-finite offs
 subtree immediately, promoting nothing, unlike `removeObject` (which promotes the removed object's
 children to its own parent in the same call - `applyStructuralEdit`'s `removeObject` branch calls
 `ObjectManager::deleteObjectsMarkedForDeletion` itself rather than waiting for the next tick, the way a
-script-driven destroy does; `ServerApp::handleSceneEdit` re-snapshots right after); `restoreObject` rebuilds a subtree from an inline serialized body under a
+script-driven destroy does); `restoreObject` rebuilds a subtree from an inline serialized body under a
 parent at a sibling index, and is the one structural op that **preserves the body's uuids** rather than
 reassigning them, because the undo history (`data/edits/EditCommand.h`) already names the removed
 subtree's objects by those uuids. `restoreObject` also takes an optional `"adopt"` list, each entry naming
@@ -86,7 +130,7 @@ index-taking overload (clamping to the list's size) that both `reorderObject` an
 `batch` is refused as malformed) applied atomically - `applySceneEdit` dry-runs every op in order against a scratch copy
 of the scene (`ObjectManager::makeScratchCopy`, an independent copy sharing uuids and tree shape, wired to
 no `SceneManager`/replication/scripts) and only applies them for real, in order, if every one of them
-would have; one message, one `applySceneEdit` call, one re-snapshot. It is how the editor's multi-object
+would have; one message, one `applySceneEdit` call, one broadcast or snapshot. It is how the editor's multi-object
 delete/duplicate ([undo-redo.md](undo-redo.md)) becomes one atomic edit instead of N separate round trips.
 `sceneEdit` also carries four scene script ops (`addSceneScript`, `removeSceneScript`, `reorderSceneScript`,
 `setSceneScriptFields`), keyed by class name. `ServerApp::handleSceneEdit` routes them to
@@ -166,8 +210,9 @@ A server the editor spawned is trusted, and an editor with no `--project` has no
 
 Runtime structural changes from a *script* (spawn/destroy) take a third path: lightweight
 `objectSpawned` (one packed `Object`) / `objectDestroyed` (a uuid) messages the client splices into/out of
-its scene incrementally — kept off the full-snapshot path so frequent spawning stays cheap. Build/apply
-live in `data/Replication.{h,cpp}`; a late joiner still gets the objects via the normal join snapshot.
+its scene incrementally — kept off the full-snapshot path so frequent spawning stays cheap. A destroyed subtree
+is one `objectDestroyed` per object, children first, since applying one moves that object's children up a level.
+Build/apply live in `data/Replication.{h,cpp}`; a late joiner still gets the objects via the normal join snapshot.
 The join, playerSlot, sceneStatus and editStatus payloads are built and parsed there too
 (`replication::buildJoin`/`parseJoinNonce`, `buildPlayerSlot`/`parsePlayerSlot`,
 `buildSceneStatus`/`parseSceneStatus`, `buildEditStatus`/`parseEditStatus`); each parser returns nullopt on a

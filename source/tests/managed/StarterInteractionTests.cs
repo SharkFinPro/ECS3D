@@ -351,7 +351,7 @@ public unsafe class StarterInteractionTests : IDisposable
     Assert.Equal(2, payload.Slot);
     Assert.Equal(5, payload.Value);
     Assert.Equal("p1", payload.CollectorUuid);
-    Assert.Equal(new[] { "World.destroyObject(coin)" }, CallsTo("World.destroyObject"));
+    Assert.Equal(new[] { "World.destroyObject(coin,0)" }, CallsTo("World.destroyObject"));
 
     coin.onCollisionEnter("p1");
     coin.onCollisionEnter("p2");

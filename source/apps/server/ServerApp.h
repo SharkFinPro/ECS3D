@@ -2,10 +2,12 @@
 #define SERVERAPP_H
 
 #include <Protocol.h>
+#include <ServerTransport.h>
 #include <PlayerSlots.h>
 #include <Lane.h>
 #include <PhysicsSystem.h>
 #include <SnapshotLog.h>
+#include <StateDeltaStream.h>
 #include "ServerStatsFeed.h"
 #include "StatsSummary.h"
 #include <StatsSubscriptions.h>
@@ -57,6 +59,8 @@ public:
   struct LaunchOptions {
     std::string project;
     int port = net::defaultPort;
+    // The IP literal to listen on; empty means every interface.
+    std::string bindAddress;
     // When set, the bound port is written here once the server is listening, for a parent that launched it with --port 0.
     std::string portFile;
     bool editMode = false;
@@ -70,6 +74,9 @@ public:
     bool simulateWhenEmpty = false;
     // Seconds between stats lines in the log; 0 turns them off.
     int statsIntervalSeconds = 10;
+    net::ConnectionCaps connectionCaps;
+    // Compile the scripts without optimization, for a debugger.
+    bool debugScripts = false;
   };
 
   explicit ServerApp(LaunchOptions options);
@@ -117,6 +124,8 @@ private:
   // LogBindings) can be forwarded to editor connections - the local console window some launches show is
   // separate from this and keeps working either way. Null on a non-edit server. See forwardLogToEditors.
   std::shared_ptr<RemoteLogSink> m_remoteLogSink;
+
+  StateDeltaStream m_stateDeltaStream;
 
   profile::Lane m_lane;
   StatsCounters m_counters;
@@ -230,6 +239,9 @@ private:
   void handleEditComponent(const net::Message& message);
 
   void handleSceneEdit(const net::Message& message);
+
+  // Sends an applied edit for every view to replay, then the field values of any script it added.
+  void broadcastReplayedEdit(SceneAsset& scene, const nlohmann::json& edit) const;
 
   // Hands a just-applied setSceneScriptFields edit to the running instance; any other edit does nothing.
   void pushSceneScriptFields(const SceneAsset& scene, const nlohmann::json& edit) const;
@@ -357,6 +369,10 @@ private:
 
   void broadcastSnapshot(net::SnapshotReason reason);
 
+  // Attaches the scene's scripts (detaching the removed ones) and reads their field values into the data.
+  // A script bridge failure is logged, not thrown.
+  void syncScripts(SceneAsset& scene) const;
+
   // The full project state as a snapshot message, after refreshing the script fields and script class assets
   // it carries. Reconciles the terrain store with the asset registry first and restarts the join streams of every
   // terrain whose volume that replaced.
@@ -368,7 +384,7 @@ private:
 
   void broadcastSceneStatus() const;
 
-  void broadcastStateDelta() const;
+  void broadcastStateDelta();
 
   // Drain the spawn/destroy a script requested this tick (buffered on BindingContext): broadcast an
   // objectSpawned/objectDestroyed per change, then actually delete the marked objects. Runs after the

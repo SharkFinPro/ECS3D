@@ -232,7 +232,7 @@ TEST_F(AssetCreateFlowTest, ParticleEffectJsonCarriesTheDefaultBodyWithOneLayer)
   const auto id = makeUUID(20);
 
   m_flow.begin(AssetCreateFlow::Type::ParticleEffect, "", "Smoke");
-  const auto json = m_flow.addAssetJson(id, "", "proj", "unused");
+  const auto json = m_flow.addAssetJson(id, "", "unused");
 
   EXPECT_EQ(json.at("assetType"), "particleEffect");
   EXPECT_EQ(json.at("uuid"), uuids::to_string(id));
@@ -284,7 +284,6 @@ TEST(AssetCreateFlowTypes, OnlyModelTextureAndScriptWriteFiles)
 
 TEST(AssetCreateFlowTypes, TheScriptDirectoryFollowsTheProjectRoot)
 {
-  EXPECT_EQ(AssetCreateFlow::scriptDirectory({}), std::filesystem::path("scripts/UserScripts"));
   EXPECT_EQ(AssetCreateFlow::scriptDirectory("proj"), std::filesystem::path("proj") / "scripts");
 }
 
@@ -294,11 +293,11 @@ TEST_F(AssetCreateFlowTest, ModelAndTextureJsonCarryTheImportedPath)
   const std::string uuid = uuids::to_string(id);
 
   m_flow.begin(AssetCreateFlow::Type::Model, "C:/art/rock.glb", "rock");
-  EXPECT_EQ(m_flow.addAssetJson(id, "assets/models/rock.glb", "proj", "unused"),
+  EXPECT_EQ(m_flow.addAssetJson(id, "assets/models/rock.glb", "unused"),
             (nlohmann::json{ { "assetType", "model" }, { "uuid", uuid }, { "path", "assets/models/rock.glb" } }));
 
   m_flow.begin(AssetCreateFlow::Type::Texture, "C:/art/wood.png", "wood");
-  EXPECT_EQ(m_flow.addAssetJson(id, "assets/textures/wood.png", "proj", "unused"),
+  EXPECT_EQ(m_flow.addAssetJson(id, "assets/textures/wood.png", "unused"),
             (nlohmann::json{ { "assetType", "texture" }, { "uuid", uuid }, { "path", "assets/textures/wood.png" } }));
 }
 
@@ -307,7 +306,7 @@ TEST_F(AssetCreateFlowTest, SceneJsonCarriesTheName)
   const auto id = makeUUID(8);
 
   m_flow.begin(AssetCreateFlow::Type::Scene, "", "Level 2");
-  EXPECT_EQ(m_flow.addAssetJson(id, "", "proj", "unused"),
+  EXPECT_EQ(m_flow.addAssetJson(id, "", "unused"),
             (nlohmann::json{ { "assetType", "scene" }, { "uuid", uuids::to_string(id) }, { "name", "Level 2" } }));
 }
 
@@ -317,7 +316,7 @@ TEST_F(AssetCreateFlowTest, PrefabJsonCarriesAnEmptyBodyNamedAfterThePrefab)
   const std::string objectUUID = uuids::to_string(makeUUID(10));
 
   m_flow.begin(AssetCreateFlow::Type::Prefab, "", "Crate");
-  const auto json = m_flow.addAssetJson(id, "", "proj", objectUUID);
+  const auto json = m_flow.addAssetJson(id, "", objectUUID);
 
   EXPECT_EQ(json.at("assetType"), "prefab");
   EXPECT_EQ(json.at("uuid"), uuids::to_string(id));
@@ -325,20 +324,40 @@ TEST_F(AssetCreateFlowTest, PrefabJsonCarriesAnEmptyBodyNamedAfterThePrefab)
   EXPECT_EQ(json.at("body"), assetNaming::emptyPrefabBody("Crate", objectUUID));
 }
 
-TEST_F(AssetCreateFlowTest, ScriptJsonPathIsProjectRelativeWithARootAndTheWorkingDirectoryOneWithout)
+TEST_F(AssetCreateFlowTest, ScriptJsonPathIsProjectRelative)
 {
   const auto id = makeUUID(11);
-  const std::string uuid = uuids::to_string(id);
 
   m_flow.begin(AssetCreateFlow::Type::Script, "", "Mover");
 
-  EXPECT_EQ(m_flow.addAssetJson(id, "", "C:/proj", "unused"),
-            (nlohmann::json{ { "assetType", "script" }, { "uuid", uuid }, { "path", "scripts/Mover.cs" },
-                             { "className", "Mover" } }));
+  EXPECT_EQ(m_flow.addAssetJson(id, "", "unused"),
+            (nlohmann::json{ { "assetType", "script" }, { "uuid", uuids::to_string(id) },
+                             { "path", "scripts/Mover.cs" }, { "className", "Mover" } }));
+}
 
-  EXPECT_EQ(m_flow.addAssetJson(id, "", {}, "unused"),
-            (nlohmann::json{ { "assetType", "script" }, { "uuid", uuid }, { "path", "scripts/UserScripts/Mover.cs" },
-                             { "className", "Mover" } }));
+TEST_F(AssetCreateFlowTest, AClashIsAskedAboutUntilTheNameChangesOrTheRequestEnds)
+{
+  m_flow.begin(AssetCreateFlow::Type::Model, "C:/art/rock.glb", "rock");
+  EXPECT_EQ(m_flow.clashTarget(), "");
+
+  m_flow.holdClash("assets/models/rock.glb");
+  EXPECT_EQ(m_flow.clashTarget(), "assets/models/rock.glb");
+
+  m_flow.pending().name[0] = 'd';
+  EXPECT_EQ(m_flow.clashTarget(), "");
+  m_flow.pending().name[0] = 'r';
+  EXPECT_EQ(m_flow.clashTarget(), "assets/models/rock.glb");
+
+  m_flow.cancel();
+  EXPECT_EQ(m_flow.clashTarget(), "");
+}
+
+TEST_F(AssetCreateFlowTest, OnlyAPathTheRegistryNamesKeepsItsRecord)
+{
+  addModel("assets/models/rock.glb");
+
+  EXPECT_TRUE(AssetCreateFlow::keepsRecord(m_registry, "assets/models/rock.glb"));
+  EXPECT_FALSE(AssetCreateFlow::keepsRecord(m_registry, "assets/models/rock-1.glb"));
 }
 
 TEST_F(AssetCreateFlowTest, ACommittedSceneIsHandedOutOnceAndThePendingRequestCleared)

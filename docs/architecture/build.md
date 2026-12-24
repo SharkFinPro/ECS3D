@@ -120,6 +120,10 @@ single-threaded step that runs before any target's publish is scheduled), so no 
 publish` races through it; the two engine managed assembly targets additionally depend on each other
 so they publish one at a time, while the launcher (`source/apps/launcher`) publishes independently.
 
+`ECS3D_DOTNET_MAJOR` (in `ECS3DManaged.cmake`) is the major version written into each `runtimeconfig.json` and named
+in the error a player without that runtime gets. The launcher's csproj and each one under `libs/` set their own
+`TargetFramework`, and `DotnetRuntimeHelpTest` fails when one disagrees.
+
 Managed assemblies deployed at build time: `ScriptBridge` → `bin/scripts/ScriptBridge`,
 `ECS3DNetTransport` → `bin/net/Transport`, user scripts → `bin/scripts/UserScripts`. All apps boot the
 CLR (Common Language Runtime) from the same runtime; the server loads `ScriptBridge` on top.

@@ -10,8 +10,8 @@ Related design notes: [camera-and-input.md](../../../docs/architecture/camera-an
 
 - The server does not link this library. Logic worth testing goes in a headless header (`Billboard.h`,
   `CapsuleGizmo.h`, `HullGizmoMesh.h`, `SharedAssetLoads.h`, `MissingAssetFallback.h`, `GridVisibility.h`,
-  `LightGizmoVisibility.h`, `OutlineColors.h`, `InputView.h`, `InputFocus.h`, `KeyEventLog.h`, `ProfilerChartLayout.h`,
-  `StatsOverlay.h`, `RenderComponents.h`, `LiveObjectTracker.h`, `TransformPushGate.h`, `TerrainSurfaceSampling.h`, `TerrainPaletteBinding.h`, `TerrainSurfacePlan.h`, `TerrainSurfaceFeed.h`, `TerrainShadowVotes.h`, `TerrainSideVotes.h`, `TerrainVolumeSource.h`, `ParticlePlayback.h`, `ParticleDescription.h`, `OrbitCamera.h`) that the test suite compiles without Vulkan.
+  `LightGizmoVisibility.h`, `LightPlacement.h`, `OutlineColors.h`, `InputView.h`, `InputFocus.h`, `KeyEventLog.h`, `ProfilerChartLayout.h`,
+  `StatsOverlay.h`, `RenderComponents.h`, `LiveObjectTracker.h`, `TransformPushGate.h`, `TerrainSurfaceSampling.h`, `TerrainPaletteBinding.h`, `TerrainSurfacePlan.h`, `TerrainSurfaceFeed.h`, `TerrainShadowVotes.h`, `TerrainSideVotes.h`, `TerrainVolumeSource.h`, `ParticlePlayback.h`, `ParticleDescription.h`, `OrbitCamera.h`, `ThumbnailWorker.h`, `ThumbnailAtlas.h`, `AtlasPageWriter.h`) that the test suite compiles without Vulkan.
 - The engine's loaders throw rather than return null. `GpuAssetCache` loads through `SharedAssetLoads.h`, which logs a
   failed load once and remembers it, so `getModel` and `getTexture` return null instead, and every caller tolerates
   that. `getRenderObject` alone substitutes the magenta and black `missing_model.glb` and `missing_texture.png`
@@ -20,3 +20,5 @@ Related design notes: [camera-and-input.md](../../../docs/architecture/camera-an
   frame that could use them; a project root change applies that way in `RenderSystem::variableUpdate`.
 - `View::setProjectionParameters` throws for a degenerate fov/near/far triple. `RenderSystem` pushes the projection
   only when it changes, and catches and logs that throw once.
+- The engine's light setters throw for a non-finite value and a zero direction. Put anything a scene can make so
+  through `LightPlacement.h` first: a throw from the frame loop closes the app.

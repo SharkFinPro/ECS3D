@@ -1,5 +1,7 @@
 #include "EditorApp.h"
+#include <NewUuid.h>
 #include <ProjectPacker.h>
+#include <EditBroadcast.h>
 #include <Replication.h>
 #include <assets/AssetRegistry.h>
 #include <edits/RecordEdits.h>
@@ -29,25 +31,12 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
-#include <random>
 #include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
 
 namespace {
-  uuids::uuid randomUuid()
-  {
-    std::mt19937 rng{ std::random_device{}() };
-    uuids::uuid_random_generator generator{ rng };
-    return generator();
-  }
-
-  uuids::uuid makeProjectLoadId()
-  {
-    return randomUuid();
-  }
-
   // How long a placed terrain object is waited for before the selection is given up.
   constexpr auto placedTerrainWait = std::chrono::seconds(10);
 
@@ -157,7 +146,7 @@ void EditorApp::onCreateTerrain(GeneratedTerrain&& generated)
     Log::error(LogCategory::editor, std::string("The new terrain failed to record: ") + e.what());
   }
 
-  const auto objectUUID = randomUuid();
+  const auto objectUUID = newUuid();
 
   try
   {
@@ -332,8 +321,8 @@ void EditorApp::onEditComponent(const uuids::uuid& objectUUID, const std::shared
   }
 }
 
-// A structural change (add/remove/reparent object, add/remove component, rename, add script): the
-// server applies it and re-snapshots. Shared by the object tree and the Inspector.
+// A structural change (add/remove/reparent object, add/remove component, rename, add script): the server
+// applies it, then broadcasts it back or re-snapshots. Shared by the object tree and the Inspector.
 void EditorApp::onSceneEdit(const nlohmann::json& edit)
 {
   const auto scene = m_sceneManager->getCurrentScene();
@@ -341,14 +330,7 @@ void EditorApp::onSceneEdit(const nlohmann::json& edit)
                                                     scene.get())
                        : std::optional<std::vector<edits::EditCommand>>{};
 
-  const auto payload = edit.dump();
-
-  net::Message message(net::MessageType::sceneEdit);
-  for (const std::vector<uint8_t> chunks(payload.begin(), payload.end()); const auto& chunk : chunks)
-  {
-    message.write(chunk);
-  }
-  m_netClient->send(message);
+  m_netClient->send(replication::buildSceneEditMessage(edit));
 
   if (commands && !commands->empty())
   {
@@ -370,7 +352,7 @@ void EditorApp::onSceneEdit(const nlohmann::json& edit)
 
   if (!commands && scene)
   {
-    logUnrecordedEdit("the scene edit " + payload);
+    logUnrecordedEdit("the scene edit " + edit.dump());
   }
 }
 
@@ -384,6 +366,12 @@ void EditorApp::onEditCommitted(const uuids::uuid& objectUUID, const nlohmann::j
   }
 
   m_playHistory.current().record(edits::EditCommand::componentEdit(objectUUID, before, after));
+  noteRecordedEdit();
+}
+
+void EditorApp::onMultiEditCommitted(std::vector<edits::EditCommand> commands)
+{
+  m_playHistory.current().recordBatch(std::move(commands));
   noteRecordedEdit();
 }
 
@@ -542,7 +530,7 @@ void EditorApp::onLoadProject()
   const auto loadedScene = m_sceneManager->getCurrentScene();
   m_historyScope.reset(loadedScene ? std::optional(loadedScene->getUUID()) : std::nullopt);
 
-  const auto loadId = makeProjectLoadId();
+  const auto loadId = newUuid();
   m_projectPacker->setProjectLoadId(loadId);
   m_projectPacker->setProjectFingerprint(0);
   m_projectLoads.expectOwnLoad(loadId);

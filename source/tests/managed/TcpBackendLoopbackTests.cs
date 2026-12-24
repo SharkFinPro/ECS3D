@@ -28,6 +28,7 @@ public sealed class TcpBackendLoopbackTests : IDisposable
   private const byte RolePlayer = 0;
   private const byte RoleEditor = 1;
   private const byte HandshakeType = 0xFF;
+  private const byte ConnectAnswerType = 0xFE;
   private const int WaitMs = 5000;
 
   // A stalled peer is dropped about SendTimeoutMs (4000 in the test that waits for it) after its sender thread
@@ -86,6 +87,9 @@ public sealed class TcpBackendLoopbackTests : IDisposable
 
     public NetworkStream Stream { get; }
 
+    // The server's answer to the handshake, the first frame it sends.
+    public ConnectResult Answer { get; }
+
     public RawPeer(int port, byte role, string token, int? receiveBufferBytes)
     {
       _tcp = new TcpClient { NoDelay = true };
@@ -98,8 +102,11 @@ public sealed class TcpBackendLoopbackTests : IDisposable
       Stream = _tcp.GetStream();
       Stream.ReadTimeout = WaitMs;
 
-      var payload = new[] { role }.Concat(Encoding.UTF8.GetBytes(token)).ToArray();
-      Write(TcpBackend.FrameBytes(HandshakeType, payload));
+      Write(TcpBackend.FrameBytes(HandshakeType, HandshakePayload(role, token)));
+
+      Assert.True(TcpBackend.ReadFrame(Stream, out var type, out var answer));
+      Assert.Equal(ConnectAnswerType, type);
+      Answer = (ConnectResult)Assert.Single(answer);
     }
 
     public void Write(byte[] bytes, int offset = 0, int count = -1)
@@ -154,11 +161,29 @@ public sealed class TcpBackendLoopbackTests : IDisposable
     return client;
   }
 
+  private static byte[] HandshakePayload(byte role, string token = "")
+  {
+    return new byte[] { 0, (byte)TransportBackend.ProtocolVersion, role }.Concat(Encoding.UTF8.GetBytes(token))
+      .ToArray();
+  }
+
   private RawPeer ConnectRaw(int port, int? receiveBufferBytes = null, byte role = RolePlayer)
   {
     var peer = new RawPeer(port, role, "", receiveBufferBytes);
     _peers.Add(peer);
     return peer;
+  }
+
+  private ConnectResult Attempt(int port, byte role = RolePlayer, string token = "", ushort? version = null)
+  {
+    var client = new TcpBackend();
+    _clients.Add(client);
+    if (version.HasValue)
+    {
+      client.AnnouncedVersion = version.Value;
+    }
+
+    return (ConnectResult)client.ClientConnect("127.0.0.1", port, role, token);
   }
 
   private static void WaitFor(Func<bool> condition, string what, int timeoutMs = WaitMs, Func<string>? state = null)
@@ -193,6 +218,24 @@ public sealed class TcpBackendLoopbackTests : IDisposable
     }
   }
 
+  // A refused socket is closed at accept: end of stream or a reset. A read that times out throws instead.
+  private static bool ServerClosesSocket(int port)
+  {
+    using var tcp = new TcpClient();
+    tcp.Connect(IPAddress.Loopback, port);
+    var stream = tcp.GetStream();
+    stream.ReadTimeout = WaitMs;
+    try
+    {
+      return stream.Read(new byte[1], 0, 1) == 0;
+    }
+    catch (IOException error) when (error.InnerException is not SocketException
+      { SocketErrorCode: SocketError.TimedOut })
+    {
+      return true;
+    }
+  }
+
   private static void RunWithDeadline(Action action, string what)
   {
     var task = Task.Run(action);
@@ -217,17 +260,15 @@ public sealed class TcpBackendLoopbackTests : IDisposable
   [Fact]
   public void Handshake_ReportsTheGrantedRoleAndRefusesAWrongEditorToken()
   {
-    var server = new TcpBackend { HandshakeTimeoutMs = NoHandshakeTimeoutMs };
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback, HandshakeTimeoutMs = NoHandshakeTimeoutMs };
     var port = Start(server, editMode: true, token: "secret");
 
     // The wrong token goes first so its refusal is settled before anything else is on the server.
-    Connect(port, RoleEditor, "wrong");
+    Assert.Equal(ConnectResult.WrongToken, Attempt(port, RoleEditor, "wrong"));
     WaitFor(() => !TransportRecorder.ServerDisconnected.IsEmpty, "the refused editor to be dropped", RefusalWaitMs,
       RecorderState);
     var refusedId = TransportRecorder.ServerDisconnected.Single();
     Assert.True(TransportRecorder.LogContains("Rejected a connection that failed the handshake."));
-    WaitFor(() => TransportRecorder.ClientDisconnects == 1, "the refused client to be told", RefusalWaitMs,
-      RecorderState);
 
     var editor = Connect(port, RoleEditor, "secret");
     var player = Connect(port, RolePlayer);
@@ -254,11 +295,11 @@ public sealed class TcpBackendLoopbackTests : IDisposable
   [Fact]
   public void Handshake_RefusesAFrameOverTheHandshakeCeilingButAdmitsOneAtIt()
   {
-    var server = new TcpBackend { HandshakeTimeoutMs = NoHandshakeTimeoutMs };
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback, HandshakeTimeoutMs = NoHandshakeTimeoutMs };
     var port = Start(server);
 
-    // The body is the type byte, the role byte and the token, so a 4094 byte token makes exactly 4096.
-    Connect(port, RolePlayer, new string('a', 4094));
+    // The body is the type byte, the version, the role byte and the token, so a 4092 byte token makes exactly 4096.
+    Connect(port, RolePlayer, new string('a', 4092));
     WaitFor(() => server.ServerConnectionCount() == 1, "the handshake at the ceiling to be admitted",
       state: RecorderState);
     Assert.Empty(TransportRecorder.ServerDisconnected);
@@ -280,14 +321,15 @@ public sealed class TcpBackendLoopbackTests : IDisposable
   public void Handshake_DropsAPeerThatTricklesItPastTheDeadline()
   {
     // One byte every 300 ms keeps each read well inside the 1200 ms receive timeout, so only the overall
-    // deadline can end it; the nine bytes take about 2.4 s to send.
-    var server = new TcpBackend { HandshakeTimeoutMs = 1200 };
+    // deadline can end it, and the whole handshake takes over 8 s to trickle.
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback, HandshakeTimeoutMs = 1200 };
     var port = Start(server);
 
     using var trickler = new TcpClient { NoDelay = true };
     trickler.Connect(IPAddress.Loopback, port);
     var stream = trickler.GetStream();
-    var frame = TcpBackend.FrameBytes(HandshakeType, new[] { RolePlayer, (byte)'a', (byte)'b', (byte)'c' });
+    var frame = TcpBackend.FrameBytes(HandshakeType, HandshakePayload(RolePlayer, new string('a', 20)));
+    var sent = 0;
     var writer = Task.Run(() =>
     {
       try
@@ -295,6 +337,7 @@ public sealed class TcpBackendLoopbackTests : IDisposable
         foreach (var b in frame)
         {
           stream.Write(new[] { b }, 0, 1);
+          Interlocked.Increment(ref sent);
           Thread.Sleep(300);
         }
       }
@@ -306,6 +349,19 @@ public sealed class TcpBackendLoopbackTests : IDisposable
 
     WaitFor(() => !TransportRecorder.ServerDisconnected.IsEmpty, "the trickled handshake to be dropped",
       RefusalWaitMs, RecorderState);
+    Assert.True(Volatile.Read(ref sent) < frame.Length, "the drop came only after the whole handshake was sent.");
+
+    // Closed with no answer frame.
+    stream.ReadTimeout = WaitMs;
+    try
+    {
+      Assert.Equal(0, stream.Read(new byte[1], 0, 1));
+    }
+    catch (IOException)
+    {
+      // A reset is a drop too.
+    }
+
     Assert.True(writer.Wait(RefusalWaitMs));
     Assert.Empty(TransportRecorder.ServerAuthorized);
     Assert.Equal(0, server.ServerConnectionCount());
@@ -340,7 +396,7 @@ public sealed class TcpBackendLoopbackTests : IDisposable
   public void Handshake_DropsAPeerThatSendsOneLateHeaderByteThenStalls()
   {
     const int handshakeTimeoutMs = 1000;
-    var server = new TcpBackend { HandshakeTimeoutMs = handshakeTimeoutMs };
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback, HandshakeTimeoutMs = handshakeTimeoutMs };
     var port = Start(server);
 
     var elapsed = MillisecondsUntilDropped(port, [], [0], handshakeTimeoutMs);
@@ -355,7 +411,7 @@ public sealed class TcpBackendLoopbackTests : IDisposable
   public void Handshake_DropsAPeerThatSendsOneLateBodyByteThenStalls()
   {
     const int handshakeTimeoutMs = 1000;
-    var server = new TcpBackend { HandshakeTimeoutMs = handshakeTimeoutMs };
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback, HandshakeTimeoutMs = handshakeTimeoutMs };
     var port = Start(server);
 
     // Declares a 10 byte body right away, then sends the first body byte at 90% of the timeout.
@@ -375,10 +431,10 @@ public sealed class TcpBackendLoopbackTests : IDisposable
   public void Handshake_NeverReportsARoleThePeerMadeUp()
   {
     const byte unknownRole = 2;
-    var server = new TcpBackend { HandshakeTimeoutMs = NoHandshakeTimeoutMs };
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback, HandshakeTimeoutMs = NoHandshakeTimeoutMs };
     var port = Start(server, editMode: true, token: "secret");
 
-    ConnectRaw(port, role: unknownRole);
+    Assert.Equal(ConnectResult.BadHandshake, ConnectRaw(port, role: unknownRole).Answer);
     WaitFor(() => !TransportRecorder.ServerDisconnected.IsEmpty, "the unknown-role peer to be dropped", RefusalWaitMs,
       RecorderState);
     Assert.Single(TransportRecorder.ServerDisconnected);
@@ -395,7 +451,7 @@ public sealed class TcpBackendLoopbackTests : IDisposable
   [Fact]
   public void Handshake_DropsAPeerThatNeverSendsOneOnceTheTimeoutPasses()
   {
-    var server = new TcpBackend { HandshakeTimeoutMs = 100 };
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback, HandshakeTimeoutMs = 100 };
     var port = Start(server);
 
     // Connects and says nothing. The read times out with an exception, so no refusal is logged.
@@ -415,7 +471,7 @@ public sealed class TcpBackendLoopbackTests : IDisposable
   [Fact]
   public void ClientMessageArrivesWithItsConnectionId_AndBroadcastReachesEveryClient()
   {
-    var server = new TcpBackend();
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback };
     var port = Start(server);
 
     var sender = Connect(port, RolePlayer);
@@ -449,7 +505,7 @@ public sealed class TcpBackendLoopbackTests : IDisposable
   [Fact]
   public void SendToMany_ReachesOnlyTheNamedConnection()
   {
-    var server = new TcpBackend();
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback };
     var port = Start(server);
 
     Connect(port, RolePlayer);
@@ -475,7 +531,7 @@ public sealed class TcpBackendLoopbackTests : IDisposable
   [Fact]
   public void SendToMany_ReachesEveryNamedLiveConnectionOnceAndSkipsAStaleId()
   {
-    var server = new TcpBackend();
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback };
     var port = Start(server);
 
     var peers = new RawPeer[3];
@@ -510,7 +566,7 @@ public sealed class TcpBackendLoopbackTests : IDisposable
   [Fact]
   public void EmptyPayloads_TravelInBothDirections()
   {
-    var server = new TcpBackend();
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback };
     var port = Start(server);
 
     var client = Connect(port, RolePlayer);
@@ -536,7 +592,7 @@ public sealed class TcpBackendLoopbackTests : IDisposable
   [Fact]
   public void SendToMany_DeliversASnapshotSizedFrameToOneConnectionOnly()
   {
-    var server = new TcpBackend();
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback };
     var port = Start(server);
 
     ConnectAndAwait(server, port, 1);
@@ -581,7 +637,7 @@ public sealed class TcpBackendLoopbackTests : IDisposable
     // the stalled peer's sender then blocks in a send before that peer, and only that peer, is dropped. A
     // small server-side send buffer stops platforms that auto-tune it large from absorbing the frames, and
     // the loop is the backstop: a peer that never reads can only be sent so many bytes before a send blocks.
-    var server = new TcpBackend { SendTimeoutMs = 4000, AcceptedSendBufferBytes = 64 * 1024 };
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback, SendTimeoutMs = 4000, AcceptedSendBufferBytes = 64 * 1024 };
     var port = Start(server);
 
     var healthyA = ConnectAndAwait(server, port, 1);
@@ -620,7 +676,7 @@ public sealed class TcpBackendLoopbackTests : IDisposable
   {
     // A send timeout of a whole minute: a broadcast that waited on the stalled peer would blow the deadline
     // below many times over. Only the stalled peer's own sender thread waits on it.
-    var server = new TcpBackend { SendTimeoutMs = 60000, AcceptedSendBufferBytes = 64 * 1024 };
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback, SendTimeoutMs = 60000, AcceptedSendBufferBytes = 64 * 1024 };
     var port = Start(server);
 
     var healthy = ConnectAndAwait(server, port, 1);
@@ -657,7 +713,7 @@ public sealed class TcpBackendLoopbackTests : IDisposable
   [Fact]
   public void StalledPeer_WhoseQueueOverflows_IsDroppedWithoutWaitingForTheSendTimeout()
   {
-    var server = new TcpBackend { SendTimeoutMs = 60000, MaxQueuedSendBytes = 1024 * 1024, AcceptedSendBufferBytes = 64 * 1024 };
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback, SendTimeoutMs = 60000, MaxQueuedSendBytes = 1024 * 1024, AcceptedSendBufferBytes = 64 * 1024 };
     var port = Start(server);
 
     var healthy = ConnectAndAwait(server, port, 1);
@@ -698,7 +754,7 @@ public sealed class TcpBackendLoopbackTests : IDisposable
   [Fact]
   public void FrameLargerThanOneReadBuffer_ArrivesIntactWhenWrittenInSmallChunks()
   {
-    var server = new TcpBackend();
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback };
     var port = Start(server);
     var peer = ConnectRaw(port);
     WaitFor(() => server.ServerConnectionCount() == 1, "the peer to join");
@@ -729,7 +785,7 @@ public sealed class TcpBackendLoopbackTests : IDisposable
   [Fact]
   public void FrameThatStopsPartwayThroughItsBody_DropsOnlyThatConnection()
   {
-    var server = new TcpBackend { BodyReadTimeoutMs = 300 };
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback, BodyReadTimeoutMs = 300 };
     var port = Start(server);
 
     var healthy = Connect(port, RolePlayer);
@@ -772,38 +828,34 @@ public sealed class TcpBackendLoopbackTests : IDisposable
       holder.Bind(new IPEndPoint(IPAddress.Loopback, 0));
       var heldPort = ((IPEndPoint)holder.LocalEndPoint!).Port;
 
-      Assert.Equal(0, client.ClientConnect("127.0.0.1", heldPort, RolePlayer, ""));
+      var failure = (ConnectResult)client.ClientConnect("127.0.0.1", heldPort, RolePlayer, "");
+      Assert.Contains(failure, new[] { ConnectResult.Refused, ConnectResult.TimedOut });
       Assert.True(TransportRecorder.LogContains("Client failed to connect") ||
                   TransportRecorder.LogContains("timed out"), RecorderState());
     }
 
-    var server = new TcpBackend();
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback };
     var port = Start(server);
     Assert.Equal(1, client.ClientConnect("127.0.0.1", port, RolePlayer, ""));
     WaitFor(() => server.ServerConnectionCount() == 1, "the retried connection to join");
   }
 
   [Fact]
-  public void ClientConnect_StaysConnectedToAListenerThatNeverAnswersTheHandshake()
+  public void ClientConnect_TimesOutOnAListenerThatNeverAnswersTheHandshake()
   {
-    // The connect completes at the TCP level, so a listener that accepts and says nothing neither fails
-    // the connect nor ends the connection. The connect timeout cannot be provoked deterministically
-    // over loopback.
+    // The connect completes at the TCP level, so only the wait for the server's answer can end the attempt.
     var silent = new TcpListener(IPAddress.Loopback, 0);
     silent.Start();
     try
     {
       var port = ((IPEndPoint)silent.LocalEndpoint).Port;
-      var client = new TcpBackend();
+      var client = new TcpBackend { ConnectTimeoutMs = 500 };
       _clients.Add(client);
 
-      Assert.Equal(1, client.ClientConnect("127.0.0.1", port, RolePlayer, ""));
+      Assert.Equal((byte)ConnectResult.TimedOut, client.ClientConnect("127.0.0.1", port, RolePlayer, ""));
 
-      using var accepted = silent.AcceptTcpClient();
-      AssertStays(() => TransportRecorder.ClientDisconnects, 0, "client disconnect callbacks while connected");
-
-      RunWithDeadline(client.ClientDisconnect, "ClientDisconnect");
-      WaitFor(() => TransportRecorder.ClientDisconnects == 1, "the disconnect callback after ClientDisconnect");
+      // A failed connect is its result alone, never also a lost connection.
+      AssertStays(() => TransportRecorder.ClientDisconnects, 0, "client disconnect callbacks");
     }
     finally
     {
@@ -814,7 +866,7 @@ public sealed class TcpBackendLoopbackTests : IDisposable
   [Fact]
   public void ServerStop_ClosesConnectedClientsAndDeliversNothingAfterItReturns()
   {
-    var server = new TcpBackend();
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback };
     var port = Start(server);
 
     var clientA = Connect(port, RolePlayer);
@@ -838,7 +890,7 @@ public sealed class TcpBackendLoopbackTests : IDisposable
     TransportRecorder.ClientSend(clientA, 5, new byte[] { 2 });
     var late = new TcpBackend();
     _clients.Add(late);
-    Assert.Equal(0, late.ClientConnect("127.0.0.1", port, RolePlayer, ""));
+    Assert.NotEqual((byte)ConnectResult.Accepted, late.ClientConnect("127.0.0.1", port, RolePlayer, ""));
 
     AssertStays(() => TransportRecorder.ServerReceived.Count, received, "messages received after ServerStop");
     AssertStays(() => TransportRecorder.ServerAuthorized.Count, authorized, "authorizations after ServerStop");
@@ -855,7 +907,7 @@ public sealed class TcpBackendLoopbackTests : IDisposable
       entered.Set();
       release.Wait(10000);
     };
-    var server = new TcpBackend { ServerConnectionExiting = holdExit };
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback, ServerConnectionExiting = holdExit };
     var port = Start(server);
 
     var client = Connect(port, RolePlayer);
@@ -887,7 +939,7 @@ public sealed class TcpBackendLoopbackTests : IDisposable
   [Fact]
   public void ClientDisconnect_ReturnsAndTheServerSeesTheConnectionGo()
   {
-    var server = new TcpBackend();
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback };
     var port = Start(server);
 
     var client = Connect(port, RolePlayer);
@@ -903,7 +955,7 @@ public sealed class TcpBackendLoopbackTests : IDisposable
   [Fact]
   public void ClientWhoseServerGoesAway_IsToldExactlyOnce()
   {
-    var server = new TcpBackend();
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback };
     var port = Start(server);
 
     var client = Connect(port, RolePlayer);
@@ -922,9 +974,9 @@ public sealed class TcpBackendLoopbackTests : IDisposable
   [Fact]
   public void ServerStart_OnAPortAnotherBackendHolds_ThrowsAddressInUseAndLeavesTheBackendStartable()
   {
-    var first = new TcpBackend();
+    var first = new TcpBackend { BindAddress = IPAddress.Loopback };
     var heldPort = Start(first);
-    var second = new TcpBackend();
+    var second = new TcpBackend { BindAddress = IPAddress.Loopback };
     _servers.Add(second);
 
     var error = Assert.Throws<SocketException>(() => second.ServerStart(heldPort, false, ""));
@@ -943,9 +995,75 @@ public sealed class TcpBackendLoopbackTests : IDisposable
   }
 
   [Fact]
+  public void ServerStart_OnEveryInterface_IsRefusedWhileALoopbackServerHoldsThePort()
+  {
+    // BSD address reuse lets the two share a port on macOS, and the transport keeps that default there.
+    if (OperatingSystem.IsMacOS())
+    {
+      return;
+    }
+
+    var loopback = new TcpBackend { BindAddress = IPAddress.Loopback };
+    var heldPort = Start(loopback);
+    // Refused at the bind, so it never listens on every interface.
+    var wildcard = new TcpBackend { BindAddress = IPAddress.Any };
+    _servers.Add(wildcard);
+
+    var error = Assert.Throws<SocketException>(() => wildcard.ServerStart(heldPort, false, ""));
+    Assert.Equal(ServerStartError.AddressInUse, Transport.StartErrorFor(error.SocketErrorCode));
+
+    Connect(heldPort, RolePlayer);
+    WaitFor(() => loopback.ServerConnectionCount() == 1, "the loopback holder to still accept a client");
+  }
+
+  [Fact]
+  public void ServerStart_OnLoopback_IsRefusedWhileAWildcardListenerHoldsThePort()
+  {
+    // Elsewhere a socket that is bound but not listening holds nothing against a reusing listener.
+    if (!OperatingSystem.IsWindows())
+    {
+      return;
+    }
+
+    // The backends' own listener, bound without listening so that no firewall prompt is raised.
+    // Read once: the property sets the option again, which a bound socket refuses.
+    var wildcard = TransportBackend.CreateListener(IPAddress.Any, 0).Server;
+    var loopback = new TcpBackend { BindAddress = IPAddress.Loopback };
+    _servers.Add(loopback);
+    int heldPort;
+
+    using (wildcard)
+    {
+      wildcard.Bind(new IPEndPoint(IPAddress.Any, 0));
+      heldPort = ((IPEndPoint)wildcard.LocalEndPoint!).Port;
+
+      var error = Assert.Throws<SocketException>(() => loopback.ServerStart(heldPort, false, ""));
+      Assert.Equal(ServerStartError.AddressInUse, Transport.StartErrorFor(error.SocketErrorCode));
+    }
+
+    Assert.Equal(heldPort, loopback.ServerStart(heldPort, false, ""));
+  }
+
+  [Fact]
+  public void ServerStart_OnThePortItJustClosed_ListensAgain()
+  {
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback };
+    var port = Start(server);
+    Connect(port, RolePlayer);
+    WaitFor(() => server.ServerConnectionCount() == 1, "the first client to join");
+
+    // The server closes first, which leaves its end of the connection lingering on the port.
+    RunWithDeadline(server.ServerStop, "ServerStop");
+
+    Assert.Equal(port, server.ServerStart(port, false, ""));
+    Connect(port, RolePlayer);
+    WaitFor(() => server.ServerConnectionCount() == 1, "a client to join the restarted server");
+  }
+
+  [Fact]
   public void ServerStart_WithPortZero_ReturnsThePortTheOsPickedAndListensOnIt()
   {
-    var server = new TcpBackend();
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback };
     _servers.Add(server);
 
     var port = server.ServerStart(0, false, "");
@@ -956,5 +1074,199 @@ public sealed class TcpBackendLoopbackTests : IDisposable
     WaitFor(() => server.ServerConnectionCount() == 1, "the client to join the OS-picked port");
 
     Assert.Equal(port, server.ServerStart(0, false, ""));
+  }
+
+  [Fact]
+  public void Handshake_AWrongVersionIsToldSo()
+  {
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback, HandshakeTimeoutMs = NoHandshakeTimeoutMs };
+    var port = Start(server);
+
+    Assert.Equal(ConnectResult.WrongVersion, Attempt(port, version: TransportBackend.ProtocolVersion + 1));
+    Assert.Empty(Authorized());
+    Assert.Equal(ConnectResult.Accepted, Attempt(port));
+  }
+
+  [Fact]
+  public void Handshake_AcceptedIsTheFirstFrameEvenWhileTheServerBroadcasts()
+  {
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback };
+    var port = Start(server);
+    using var stop = new CancellationTokenSource();
+    var broadcasts = Task.Run(() =>
+    {
+      while (!stop.IsCancellationRequested)
+      {
+        TransportRecorder.ServerBroadcast(server, 12, new byte[] { 2 });
+        Thread.Sleep(1);
+      }
+    });
+
+    try
+    {
+      for (var i = 0; i < 10; ++i)
+      {
+        // RawPeer asserts its first frame is the answer.
+        var peer = ConnectRaw(port);
+        Assert.Equal(ConnectResult.Accepted, peer.Answer);
+        Assert.True(TcpBackend.ReadFrame(peer.Stream, out var type, out _));
+        Assert.Equal(12, type);
+      }
+    }
+    finally
+    {
+      stop.Cancel();
+      broadcasts.Wait(WaitMs);
+    }
+  }
+
+  [Fact]
+  public void Caps_AFullServerClosesTheNextSocketAndAdmitsOnceAConnectionLeaves()
+  {
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback, MaxConnections = 2 };
+    var port = Start(server);
+
+    var first = Connect(port, RolePlayer);
+    Connect(port, RolePlayer);
+    WaitFor(() => server.ServerConnectionCount() == 2, "both clients to join");
+
+    Assert.True(ServerClosesSocket(port));
+    Assert.True(TransportRecorder.LogContains("Rejected a connection: ServerFull."));
+    Assert.Equal(2, server.ServerConnectionCount());
+
+    RunWithDeadline(first.ClientDisconnect, "ClientDisconnect");
+    WaitFor(() => TransportRecorder.ServerDisconnected.Count == 1, "the server to release the slot");
+
+    Connect(port, RolePlayer);
+    WaitFor(() => server.ServerConnectionCount() == 2, "the next client to take the slot");
+  }
+
+  [Fact]
+  public void Caps_OneAddressIsHeldToItsOwnLimit()
+  {
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback, MaxConnectionsPerAddress = 1 };
+    var port = Start(server);
+
+    Connect(port, RolePlayer);
+    WaitFor(() => server.ServerConnectionCount() == 1, "the first client to join");
+
+    Assert.True(ServerClosesSocket(port));
+    Assert.True(TransportRecorder.LogContains("Rejected a connection: TooManyFromAddress."));
+    Assert.Equal(1, server.ServerConnectionCount());
+  }
+
+  [Fact]
+  public void Caps_AConnectionStillInItsHandshakeHoldsASlot()
+  {
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback, MaxConnections = 1, HandshakeTimeoutMs = NoHandshakeTimeoutMs };
+    var port = Start(server);
+    var silent = new TcpClient();
+    _silent.Add(silent);
+    silent.Connect(IPAddress.Loopback, port);
+
+    Assert.True(ServerClosesSocket(port));
+    Assert.True(TransportRecorder.LogContains("Rejected a connection: ServerFull."));
+  }
+
+  [Fact]
+  public void Caps_RejectionWarningsAreLimitedPerWindowAndTheRestCounted()
+  {
+    static int Rejected() => TransportRecorder.Logs.Count(line => line.StartsWith("Rejected", StringComparison.Ordinal));
+
+    long now = 10_000;
+    var log = new RateLimitedLog(3, 1000, () => now);
+
+    for (var i = 0; i < 12; ++i)
+    {
+      log.Warn("Rejected one.");
+    }
+
+    now += 999;
+    log.Flush();
+    Assert.Equal(3, Rejected());
+
+    now += 1;
+    log.Flush();
+    Assert.True(TransportRecorder.LogContains("Rejected 9 more connections without logging each one."));
+
+    log.Warn("Rejected one.");
+    Assert.Equal(5, Rejected());
+  }
+
+  [Fact]
+  public void Caps_AHandshakeThatTimesOutReleasesItsSlot()
+  {
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback, MaxConnections = 1, HandshakeTimeoutMs = 200 };
+    var port = Start(server);
+    var silent = new TcpClient();
+    _silent.Add(silent);
+    silent.Connect(IPAddress.Loopback, port);
+
+    WaitFor(() => TransportRecorder.ServerDisconnected.Count == 1, "the silent peer to be dropped", RefusalWaitMs,
+      RecorderState);
+
+    // The real client gets the default room for its handshake, however slow the machine.
+    server.HandshakeTimeoutMs = NoHandshakeTimeoutMs;
+    Connect(port, RolePlayer);
+    WaitFor(() => server.ServerConnectionCount() == 1, "the next client to take the slot", state: RecorderState);
+  }
+
+  [Fact]
+  public void Caps_ARefusedTokenReleasesItsSlot()
+  {
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback, MaxConnections = 1, HandshakeTimeoutMs = NoHandshakeTimeoutMs };
+    var port = Start(server, editMode: true, token: "secret");
+
+    Assert.Equal(ConnectResult.WrongToken, Attempt(port, RoleEditor, "wrong"));
+    WaitFor(() => TransportRecorder.ServerDisconnected.Count == 1, "the refused editor to be dropped", RefusalWaitMs,
+      RecorderState);
+
+    Connect(port, RolePlayer);
+    WaitFor(() => server.ServerConnectionCount() == 1, "the next client to take the slot", state: RecorderState);
+  }
+
+  [Fact]
+  public void Caps_ADisconnectReleasesItsSlot()
+  {
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback, MaxConnections = 1 };
+    var port = Start(server);
+
+    var first = Connect(port, RolePlayer);
+    WaitFor(() => server.ServerConnectionCount() == 1, "the first client to join");
+    RunWithDeadline(first.ClientDisconnect, "ClientDisconnect");
+    WaitFor(() => TransportRecorder.ServerDisconnected.Count == 1, "the server to release the slot",
+      state: RecorderState);
+
+    Connect(port, RolePlayer);
+    WaitFor(() => server.ServerConnectionCount() == 1, "the next client to take the slot", state: RecorderState);
+  }
+
+  [Fact]
+  public void ServerStart_OnALoopbackAddress_ListensThereOnly()
+  {
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback };
+    _servers.Add(server);
+
+    var port = server.ServerStart(0, false, "");
+    Assert.Equal(new IPEndPoint(IPAddress.Loopback, port), server.ListenerEndpoint);
+
+    Connect(port, RolePlayer);
+    WaitFor(() => server.ServerConnectionCount() == 1, "a client to join over loopback");
+  }
+
+  [Fact]
+  public void ServerStart_OnAnAddressThisMachineLacks_ThrowsAndLeavesTheBackendStartable()
+  {
+    // TEST-NET-1, which is never assigned to a real interface.
+    var server = new TcpBackend { BindAddress = IPAddress.Parse("192.0.2.1") };
+    _servers.Add(server);
+
+    var error = Assert.Throws<SocketException>(() => server.ServerStart(0, false, ""));
+    Assert.Equal(SocketError.AddressNotAvailable, error.SocketErrorCode);
+    Assert.Null(server.ListenerEndpoint);
+
+    server.BindAddress = IPAddress.Loopback;
+    Connect(server.ServerStart(0, false, ""), RolePlayer);
+    WaitFor(() => server.ServerConnectionCount() == 1, "the restarted backend to accept a client");
   }
 }

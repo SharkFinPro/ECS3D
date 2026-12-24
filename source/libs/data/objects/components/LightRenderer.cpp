@@ -1,4 +1,5 @@
 #include "LightRenderer.h"
+#include "ComponentFieldReader.h"
 #include "FiniteCheck.h"
 #include "WireTypes.h"
 #include <nlohmann/json.hpp>
@@ -216,24 +217,28 @@ void LightRenderer::loadFromJSON(const nlohmann::json& componentData)
     type = componentData.at("isSpotlight").get<bool>() ? LightType::spot : LightType::point;
   }
 
-  const glm::vec3 color = finiteCheck::readVec3OrNaN(componentData.at("color"));
-  const glm::vec3 direction = finiteCheck::readVec3OrNaN(componentData.at("direction"));
-  const float ambient = finiteCheck::readFloatOrNaN(componentData.at("ambient"));
-  const float diffuse = finiteCheck::readFloatOrNaN(componentData.at("diffuse"));
-  const float specular = finiteCheck::readFloatOrNaN(componentData.at("specular"));
-  const float coneAngle = componentData.at("coneAngle");
+  using componentField::readFloat;
+  using componentField::readVec3;
+  constexpr auto skipped = componentField::NonNumber::skipped;
+
+  const glm::vec3 color = readVec3(*this, componentData.at("color"), "color", m_color, skipped);
+  const glm::vec3 direction = readVec3(*this, componentData.at("direction"), "direction", m_direction, skipped);
+  const float ambient = readFloat(*this, componentData.at("ambient"), "ambient", m_ambient, skipped);
+  const float diffuse = readFloat(*this, componentData.at("diffuse"), "diffuse", m_diffuse, skipped);
+  const float specular = readFloat(*this, componentData.at("specular"), "specular", m_specular, skipped);
+  const float coneAngle = readFloat(*this, componentData.at("coneAngle"), "coneAngle", m_coneAngle);
 
   // Files written before range existed keep their unattenuated look.
   float range = 0.0f;
   if (componentData.contains("range"))
   {
-    range = finiteCheck::readFloatOrNaN(componentData.at("range"));
+    range = readFloat(*this, componentData.at("range"), "range", m_range, skipped);
   }
 
   float shadowDistance = 100.0f;
   if (componentData.contains("shadowDistance"))
   {
-    shadowDistance = finiteCheck::readFloatOrNaN(componentData.at("shadowDistance"));
+    shadowDistance = readFloat(*this, componentData.at("shadowDistance"), "shadowDistance", m_shadowDistance, skipped);
   }
 
   setColor(color);
@@ -282,9 +287,17 @@ void LightRenderer::unpack(net::MessageReader& messageReader)
     throw RefusedPayload("LightRenderer: unknown light type");
   }
 
+  componentField::requireFinite(color, "LightRenderer: non-finite color");
+  componentField::requireFinite(ambient, "LightRenderer: non-finite ambient");
+  componentField::requireFinite(diffuse, "LightRenderer: non-finite diffuse");
+  componentField::requireFinite(specular, "LightRenderer: non-finite specular");
+  componentField::requireFinite(direction, "LightRenderer: non-finite direction");
+  componentField::requireFinite(coneAngle, "LightRenderer: non-finite coneAngle");
+  componentField::requireFinite(range, "LightRenderer: non-finite range");
+  componentField::requireFinite(shadowDistance, "LightRenderer: non-finite shadowDistance");
+
   m_lightType = static_cast<LightType>(type);
 
-  // A non-finite value is dropped by its setter, leaving the previous value in place.
   setColor(color);
   setAmbient(ambient);
   setDiffuse(diffuse);

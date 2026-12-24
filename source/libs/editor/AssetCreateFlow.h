@@ -29,10 +29,16 @@ public:
 
   using FileExists = std::function<bool(const std::string& name)>;
 
-  // New scripts go in the project's own scripts/ folder; a project with no folder keeps the working dir's.
+  // New scripts go in the project's own scripts/ folder. Needs a project folder.
   [[nodiscard]] static std::filesystem::path scriptDirectory(const std::filesystem::path& projectRoot)
   {
-    return projectRoot.empty() ? std::filesystem::path("scripts/UserScripts") : projectRoot / "scripts";
+    return projectRoot / "scripts";
+  }
+
+  // An import onto a path the registry already names keeps that record and its uuid: only its content changed.
+  [[nodiscard]] static bool keepsRecord(const AssetRegistry& registry, const std::string& importedPath)
+  {
+    return registry.getByPath(importedPath) != nullptr;
   }
 
   [[nodiscard]] static bool nameIsValid(const std::string& name)
@@ -55,7 +61,22 @@ public:
     m_pending.sourcePath = sourcePath;
     std::strncpy(m_pending.name, defaultName.c_str(), sizeof(m_pending.name) - 1);
     m_error.clear();
+    m_clashTarget.clear();
     m_openRequested = true;
+  }
+
+  // The import's target exists, so the form asks what to do. Editing the name withdraws the question.
+  void holdClash(const std::string& target)
+  {
+    m_clashTarget = target;
+    m_clashName = m_pending.name;
+    m_error.clear();
+  }
+
+  // The existing file being asked about, or empty.
+  [[nodiscard]] std::string clashTarget() const
+  {
+    return m_clashName == m_pending.name ? m_clashTarget : std::string();
   }
 
   // True once per begin().
@@ -129,7 +150,6 @@ public:
   // The addAsset blob for the pending request. importedPath is the project-relative path a model or texture
   // was copied to; prefabObjectUUID names the object in a new prefab's body.
   [[nodiscard]] nlohmann::json addAssetJson(const uuids::uuid& assetUUID, const std::string& importedPath,
-                                            const std::filesystem::path& projectRoot,
                                             const std::string& prefabObjectUUID) const
   {
     const std::string uuid = uuids::to_string(assetUUID);
@@ -150,13 +170,8 @@ public:
         return { { "assetType", "particleEffect" }, { "uuid", uuid }, { "name", name },
                  { "body", assetNaming::defaultParticleEffectBody() } };
       case Type::Script:
-      {
-        const std::filesystem::path file = name + ".cs";
-        const auto directory = projectRoot.empty() ? scriptDirectory(projectRoot) : std::filesystem::path("scripts");
-        const auto path = directory / file;
-        return { { "assetType", "script" }, { "uuid", uuid }, { "path", path.generic_string() },
+        return { { "assetType", "script" }, { "uuid", uuid }, { "path", "scripts/" + name + ".cs" },
                  { "className", name } };
-      }
       case Type::None:
         break;
     }
@@ -173,6 +188,7 @@ public:
     }
 
     m_pending = {};
+    m_clashTarget.clear();
   }
 
   // The request stays, so the form remains open for another try.
@@ -184,6 +200,7 @@ public:
   void cancel()
   {
     m_pending = {};
+    m_clashTarget.clear();
   }
 
   // The scene committed() remembered, once. A newly created scene becomes the active one, but not from the
@@ -199,6 +216,8 @@ private:
   PendingAsset m_pending;
   bool m_openRequested = false;
   std::string m_error;
+  std::string m_clashTarget;
+  std::string m_clashName;
   std::optional<uuids::uuid> m_sceneToActivate;
 };
 

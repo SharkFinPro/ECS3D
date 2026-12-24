@@ -28,12 +28,20 @@ while playing) the same way it already undoes an edited Transform.
 - **ECS3DServer** (`apps/server`) — headless authoritative sim. `main.cpp` parses `--project` (a project folder, its `project.ecs3d`, or a legacy `.json` file; the server records the root), `--port`
   (a whole number 0-65535, parsed by `net::parsePortArgument`; 0 lets the OS pick and the log reports the real port;
   a missing or malformed value, a port another process holds, and an out-of-range port each log an error and exit 1),
+  `--bind <address>` (the IPv4 or IPv6 literal to listen on, default every IPv4 interface; IPv4 takes all four parts;
+  `::` is IPv6 only; a missing value, a host name or an address this machine does not have logs an error and exits 1),
+  `--help` (print every flag from `ServerUsage.h` and exit 0 before anything boots),
   `--port-file <path>` (write the bound port there once listening, through a temporary file and a rename; a
   missing value logs an error and exits 1), `--edit` (allow editor connections), `--open-edit` (`--edit` with no token required, development only),
   `--ephemeral` (exit when the last connection drops — a spawned local server), `--token`,
+  `--control-stdin` (stdin is a control pipe from the parent process, see below; an error with `--token`),
   `--simulate-when-empty` (keep ticking with no one connected rather than pausing until a join),
   `--stats-interval` (seconds between stats log lines, a whole number 0-3600 parsed by
   `net::parseStatsIntervalArgument`, default 10, 0 disables; a missing or invalid value logs an error and exits 1),
+  `--max-connections` (default 100) and `--max-connections-per-address` (default 32), both 1-10000 and parsed by
+  `net::parseConnectionCountArgument` (see [transport.md](transport.md#connection-caps); a missing or invalid value
+  of either logs an error and exits 1),
+  `--debug-scripts` (compile scripts unoptimized, see [scripting.md](scripting.md#compilation-and-hot-reload)),
   `--log-file`/`--no-log-file`. Links Data+Sim+Scripting+Net+ClrHost+Profile+Log.
   Ctrl+C and Ctrl+Break (SIGINT and SIGTERM on POSIX) request an orderly stop through `ShutdownSignal`, which
   `run()` polls through `shouldKeepRunning`: the loop exits, live scripts are stopped and the shutdown is logged.
@@ -87,15 +95,37 @@ while playing) the same way it already undoes an edited Transform.
   default)/`--log-file`/`--no-log-file`. By default spawns its own `--edit` server with a generated
   token. Links Data+Render+EditorLib+Net+ClrHost+Profile+Log. It also registers a `RingBufferSink` for its Console panel, since
   it is the only app with a panel to show one.
+- **A spawned local server is local only.** The editor and client pass it `--bind 127.0.0.1`
+  (`net::spawnedServerBindArgument`), with or without an explicit `--port`, so other machines cannot reach it and
+  the firewall does not prompt. A server started by hand or hosted by the launcher listens on every interface.
+  On Windows and Linux, giving an app the `--port` such a server holds makes its spawned server fail to start.
 - **A spawned local server's port.** Unless `--port` was given, the editor and client spawn the server with
   `--port 0 --port-file <unique temp file>` (`net::serverPortFileArguments`), wait for the file within the 15 second
   connect deadline (`net::waitForPortFile`), delete it and connect to the port it names, so an app never connects to
   another instance's server that holds a fixed port. The wait and the connect retries stop at once when the child
-  has exited (`ServerProcess::hasExited`), and the app logs that the server exited before it started listening,
+  has exited (`ServerProcess::hasExited`), and the app reports that the server exited before it started listening,
   with the server's log path. An explicit `--port` is passed through as is.
+- **Connecting.** The editor and client connect on a `net::ServerConnector` thread, so the window draws and closes
+  meanwhile. It shows what it is waiting for, the elapsed seconds and Cancel; a failure replaces that with the reason
+  and Close. The app polls the connector each frame and joins on the main thread once it has connected. Until then it
+  holds the client's sends (`NetClient::holdSends`), reads no messages, and the editor is read-only and refuses to
+  save. Cancel, a failure or closing the window stops the spawned server and removes its port file, after the
+  connector's thread has ended (an attempt inside the transport is bounded by its connect timeout). Canceling leaves
+  the editor not connected; the client shows "Canceling..." until that thread has ended, then a notice.
+- The connector retries a failed connect for 15 seconds, but stops at once when the server answers with a reason that
+  trying again cannot change, such as a wrong token or a different version (`net::endsConnectRetries`). The failure
+  shown gives the last result, plus `net::versionHint` for a server that never answered.
+- **Debug scripts.** The editor adds `--debug-scripts` to the server it spawns when the `editor.scripts.debug`
+  preference is on (`net::debugScriptsArgument`), read once at startup. The client's server is always optimized.
 - Each app's `main` registers a `ConsoleSink` with `Log` before anything else runs, then a `FileSink`
   writing to `<user data dir>/logs/<app>.log` (`editor`, `client` or `server`); `--log-file <path>`
-  writes elsewhere and `--no-log-file` registers none. An app writing its default log takes a log slot
+  writes elsewhere and `--no-log-file` registers none. Opening a log renames the one already there to
+  `<name>.<UTC start time>.log` and keeps the five newest (`LogFileArchive`), copying the file and emptying it
+  where it cannot be renamed. Only the process holding `<file>.lock` does this or rotates; one that shares a log
+  another holds only appends to it. A worker thread writes the lines, except that an error, and everything
+  before it, is in the file when the log call returns; `addFileSinkFromArguments` finishes the sink at exit, since
+  `Log` never destroys its sinks. A run past 5 MiB continues in a new file and keeps one `.part.log` behind it
+  (`FileSinkOptions`). An app writing its default log takes a log slot
   (`LogSlot`), so concurrent instances write separate files: slot 1 is `editor.log`, slot k is `editor-k.log`,
   each held by an exclusive OS lock on a `.log.lock` file for the process lifetime, so a crash frees it and a
   leftover log file does not. If every slot is held, the app shares slot 1's file. An app run with
@@ -104,14 +134,23 @@ while playing) the same way it already undoes an edited Transform.
   when the parent holds slot k) instead, so two local servers do not share one file; the parent's
   `--log-file`/`--no-log-file` are not forwarded to it. All app, server and net (`ECS3DNet`) output goes
   through `Log`.
-- An `--edit` server started without `--token` generates a random 128-bit token (`net::generateEditToken`, in
-  `libs/net/EditToken.h`) and logs it once, so an editor can still attach with `--host`/`--token`. The editor
-  uses the same generator for the server it spawns.
+- An `--edit` server given no token generates a random 128-bit one (`net::generateEditToken`, in
+  `libs/net/EditToken.h`) and prints it to stdout, so an editor can still attach with `--host`/`--token`. It never
+  goes through `Log`, so no log file holds it; with no console to read it from, pass `--token`. The editor uses the
+  same generator for the server it spawns.
 - `--open-edit` (development only) implies `--edit` and skips that generation, so any editor that reaches the
   port may edit. It logs a warning, and an explicit `--token` still applies.
-- On POSIX `~ServerProcess` sends the child SIGTERM and waits up to 3 seconds (`net::terminateChildProcess`), then
-  SIGKILL, so a child stuck in an orderly shutdown cannot hang its parent's exit.
-- `net::ServerProcess::launch` takes the child's flags as one string; a token holding spaces may be
+- **Control pipe.** `net::ServerProcess::launch` gives the child a pipe as stdin, adds `--control-stdin` and writes
+  one line, the edit token (empty for a client's server), so the token is not on a command line other processes can
+  read. The server (`ParentChannel`) reads that line before it boots, at most 4096 bytes, and then waits for end of
+  file, which requests the same orderly stop as Ctrl+C. The parent closing the pipe or dying both end it, so a
+  spawned server does not outlive a parent that crashed before connecting. A pipe that ends before the newline
+  makes the server log that and exit at once with success.
+- `ServerProcess::stop()`, which its destructor calls, closes the pipe and waits up to 5 seconds for the child to
+  exit. A child still running is then ended: `TerminateProcess` on Windows; SIGTERM, a further 3 seconds and SIGKILL
+  on POSIX (`net::terminateChildProcess`), so a child stuck in its shutdown cannot hang its parent's exit. The editor
+  and client disconnect their `NetClient` before stopping the server.
+- `net::ServerProcess::launch` takes the child's flags as one string; an argument holding spaces may be
   double quoted (there is no escape for a quote inside one). POSIX (Linux and macOS) splits the string itself, honoring
   those quotes; Windows hands it to the child's CRT (C runtime), which parses them the same way.
 - **ECS3DLauncher** (`apps/launcher`) — a standalone C# Avalonia project-management GUI. Independent of

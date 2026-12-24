@@ -9,7 +9,7 @@
 
 - **ECS3D** is a 3D game engine built around a data-oriented Entity Component System (ECS), rendered by the
   **VulkanEngine** library (the sibling project [SharkFinPro/VulkanRenderer](https://github.com/SharkFinPro/VulkanRenderer),
-  fetched by CMake `FetchContent` at tag `main`).
+  fetched by CMake `FetchContent` at the `GIT_TAG` commit in `source/libs/CMakeLists.txt`).
 - The engine is **authoritative client/server multiplayer** by design. A headless server owns the simulation;
   clients render a replicated view and send input. Singleplayer is the same server spawned as a local child
   process. This is the shape of the whole codebase, not an add-on.
@@ -117,8 +117,8 @@ lives on a spawned `--edit` server, so **edits are commands sent to the server, 
 scene starts stopped until the editor presses play, and **stopping a scene discards every runtime change**: `stop()`
 rebuilds the object tree from the snapshot `start()` took, uuids preserved.
 
-**Replication.** Structure travels as a full `ProjectPacker` snapshot, per-tick motion as a binary `stateDelta`,
-and editor edits as typed commands that only a connection the transport authorized as `Role::editor` may send.
+**Replication.** Structure travels as a `ProjectPacker` snapshot or a replayed edit, per-tick motion as a binary
+`stateDelta`, and editor edits as typed commands that only a connection authorized as `Role::editor` may send.
 Undo sends a new reverse edit through that same path rather than rewinding locally.
 
 ## Documentation map

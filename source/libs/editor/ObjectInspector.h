@@ -2,6 +2,7 @@
 #define OBJECTINSPECTOR_H
 
 #include "ObjectNameField.h"
+#include <edits/EditCommand.h>
 #include <nlohmann/json_fwd.hpp>
 #include <functional>
 #include <memory>
@@ -21,7 +22,8 @@ class ComponentEditor;
 // from ObjectGUIManager so the panel can dispatch per selection kind; it reports edits back through three
 // callbacks:
 //   - a component VALUE change -> EditCallback(objectUUID, component), every frame the value moves
-//   - the same change once it is FINISHED -> EditCommittedCallback(objectUUID, before, after)
+//   - the same change once it is FINISHED -> EditCommittedCallback(objectUUID, before, after), or for a
+//     multi-selection MultiEditCommittedCallback(one command per changed object)
 //   - a STRUCTURAL change (rename / add / remove component, add script) -> SceneEditCallback(<edit json>)
 class ObjectInspector {
 public:
@@ -35,7 +37,10 @@ public:
                                                    const nlohmann::json& before,
                                                    const nlohmann::json& after)>;
 
-  // Fires once a gesture has ended, after any EditCommittedCallback for it, including one that ended where it
+  // A finished gesture on a multi-selection: the componentEdit commands of the objects it changed, never empty.
+  using MultiEditCommittedCallback = std::function<void(std::vector<edits::EditCommand> commands)>;
+
+  // Fires once a gesture has ended, after any committed-edit callback for it, including one that ended where it
   // started and so committed nothing.
   using GestureEndedCallback = std::function<void()>;
 
@@ -44,6 +49,8 @@ public:
   void setEditCallback(EditCallback callback);
 
   void setEditCommittedCallback(EditCommittedCallback callback);
+
+  void setMultiEditCommittedCallback(MultiEditCommittedCallback callback);
 
   void setGestureEndedCallback(GestureEndedCallback callback);
 
@@ -79,7 +86,7 @@ public:
   // call it on a frame that goes on to draw the same object (use commitPendingMultiEdit() for that).
   void commitPendingEdit();
 
-  // Flushes m_multiPendingEdits: one EditCommittedCallback per object whose before/after actually differ.
+  // Flushes m_multiPendingEdits: one MultiEditCommittedCallback for the objects whose before/after actually differ.
   void commitPendingMultiEdit();
 
   [[nodiscard]] bool highlightEnabled() const { return m_highlightObject; }
@@ -89,6 +96,7 @@ private:
 
   EditCallback m_editCallback;
   EditCommittedCallback m_editCommittedCallback;
+  MultiEditCommittedCallback m_multiEditCommittedCallback;
   GestureEndedCallback m_gestureEndedCallback;
   SceneEditCallback m_sceneEditCallback;
 
@@ -130,8 +138,8 @@ private:
   // Whether to draw the Highlight toggle (see setShowHighlightToggle).
   bool m_showHighlightToggle = true;
 
-  // Components whose deletion we've already sent (markedAsDeleted persists until the next snapshot
-  // rebuilds the object), so we don't re-send the same removeComponent every frame. Keyed by the
+  // Components whose deletion we've already sent (markedAsDeleted persists until the server's answer
+  // removes the component), so we don't re-send the same removeComponent every frame. Keyed by the
   // owning object's uuid plus the component's type identity (see componentIdentity in the .cpp),
   // never by address: an address can be reused by a same-size allocation right after a free
   // (TransientObject::rebuild, replication::applySceneEdit's add/remove component path), which would

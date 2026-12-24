@@ -18,6 +18,8 @@ The "Objects" panel is the hierarchy: every object in the current scene, as a tr
 - Right-click a row for Add Child, Duplicate, Save as Prefab and Delete.
 - Drag a row onto another row to make it a child of that row. Drop it on empty space to move it to the root.
   The thin drop zones between rows place it at that position among its siblings.
+- Dragging one of several selected rows moves all of them, as a single undoable step. They keep the order they
+  have in the scene and arrive together. A selected object inside another selected object moves along inside it.
 - The Sort control switches between Authored Order and Alphabetical. This only changes how the tree is
   shown.
 - A plain click selects one object. Ctrl+click adds or removes one object from the selection. Shift+click
@@ -34,6 +36,7 @@ same place in the world.
 The "Inspector" shows the selected object: a Name field, its components, and its scripts.
 
 - Edit a component by changing its widgets. Dragging a slider is one undo step, not one per frame.
+  With several objects selected, one change to all of them is also one undo step.
 - Rename an object in the Name field. The rename applies when you press Enter or click away, as one undo step,
   and selecting another object first applies a name you were still typing.
 - Add Component lists Rigid Body, Hinge Joint, Model Renderer, Light Renderer, Box Collider, Sphere Collider, Capsule
@@ -133,6 +136,10 @@ and type filter chips.
   example a text file named `.glb`), with the reason in the dialog and a warning in the Console; a model that passes
   this check but still fails to parse is logged by name when the renderer first loads it. New Terrain is covered in
   [Terrain](terrain.md).
+- Imports and new scripts go into the project's folder. A new or template project has none yet, so Save As opens
+  first; repeat the action once the project is saved.
+- If the name is already used in the project, choose Replace, Keep both or Cancel. Replace keeps the asset and
+  everything that uses it, but the old file cannot be brought back with undo.
 - Double-click a scene to make it the active scene. You can also drag a scene onto the viewport.
 - Drag a model or texture onto a matching slot in the Inspector. Drag a prefab onto the Objects panel to
   instantiate it, or onto an object row to instantiate it as a child.
@@ -160,7 +167,7 @@ in your scripts appear here too.
 
 ## Settings
 
-Open Window, then Settings. It has four sections.
+Open Window, then Settings. It has five sections.
 
 - Appearance: the editor's colors.
 - Viewport: camera speed, Show Grid, the Stats readout (frame, server tick and network figures in the viewport
@@ -172,6 +179,8 @@ Open Window, then Settings. It has four sections.
   out if the device cannot ray trace.
 - Keybinds: every action with its current key, plus Rebind, Unbind and Reset buttons, and Reset all to
   defaults. Rebinding to a key another action already uses is refused and names that action.
+- Scripts: Debug scripts compiles your scripts without optimization, for stepping through them in a debugger. It
+  applies from the next time the editor starts, and the section shows the mode of the current session.
 
 Settings belong to you and your machine. They are not saved in the project.
 

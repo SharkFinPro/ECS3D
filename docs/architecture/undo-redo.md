@@ -41,7 +41,7 @@ each time it is recreated, while the created root keeps its uuid: the three crea
 `duplicateObject`, `instantiatePrefab`) must name the uuid of what they create, `RecordEdits` records no command
 for one that does not (absent, unparseable or nil), and each redo re-sends the op with that same uuid
 (`EditCommand::buildRedoJSON`), so the entry left on the undo stack still targets a live object. The editor
-waits for the server to confirm a structural edit and rebuild the snapshot rather than applying it to its own
+waits for the server to apply a structural edit and send it back rather than applying it to its own
 view up front, so the descendants' uuids are not known when the command is derived. **Every
 editor mutation is recorded**: each of `EditorApp`'s mutation callbacks (component edit, scene edit, add
 asset, rename/remove asset) asks `edits/RecordEdits.h` for the command before it sends, deriving the
@@ -107,14 +107,26 @@ clicks until the list changes, since a duplicate would record a duplicate undo e
 ## Grouped entries
 
 A history entry can also group several commands (`EditHistory::recordBatch`), sent and undone/redone as
-one unit - the editor's multi-object delete/duplicate (see [editor.md](editor.md)) records one of
-these instead of one entry per object. The editor does not apply a structural edit to its own replicated
-view before sending it (see above), so that view is still pre-batch when `undo()`/`redo()` reverse a
-group; each simulates the reverse on a scratch copy of the live scene (`ObjectManager::makeScratchCopy`),
-validating and building each command's undo/redo op in turn against what the ones before it in that same
-group would have left behind, and sends the collected ops as one `replication::buildBatch` - one Ctrl+Z
-reverses the whole group in one sceneEdit. A single-command entry is unchanged: no scratch copy, no batch
-wrapping, the same payload as before grouping existed.
+one unit. The editor's multi-object delete, duplicate and Inspector change (see [editor.md](editor.md)) each
+record one of these instead of one entry per object. A group is either all structural commands or all
+component edits; a mixed group is refused. It counts as one entry against the depth limit.
+
+The editor does not apply a structural edit to its own replicated view before sending it (see above), so that
+view is still pre-batch when `undo()`/`redo()` reverse a structural group. Each simulates the reverse on a
+scratch copy of the live scene (`ObjectManager::makeScratchCopy`), validating and building each command's
+undo/redo op in turn against what the ones before it in that group would have left behind. It sends the
+collected ops as one `replication::buildBatch`, so one Ctrl+Z reverses the whole group in one sceneEdit. A
+single-command entry uses no scratch copy and no batch wrapping.
+
+A group of component edits needs no scratch copy, since each command names its own component. `undo()` and
+`redo()` validate every command against the live scene before building any message, so one stale component
+refuses the whole step. The result is one `editComponent` per object in `HistoryOutcome::messagePayloads`,
+in reverse record order for undo. The in-flight gate (below) stays closed until as many component rebroadcasts
+have arrived as messages were sent, or until its timeout. The next step would otherwise validate against objects
+that have not echoed yet.
+
+A group needs no merging with the previous entry. The Inspector reports one finished gesture, such as a whole
+slider drag, as one group, the same as a single object's edit.
 
 ## Scene script undo kinds
 
@@ -150,7 +162,7 @@ the menu items read `EditHistory::nextUndoLabel()`/`nextRedoLabel()` (built from
 `EditCommand::describeForMenu()`) to name the action they would perform ("Undo Rename Cube") instead of
 showing a bare "Undo"/"Redo", and disable themselves with nothing to act on, a read-only server, or a
 request already in flight - `requestUndo()`/`requestRedo()` ignore a further request once one has actually
-popped a stack entry (the in-flight gate, its injectable clock and the `gainedOneEntry`/`canActOnHistoryItem` checks are the headless `editor/UndoRequestGate.h`) until the server's rebroadcast lands (`handleSnapshot`/`handleEditComponent`) or a
+popped a stack entry (the in-flight gate, its injectable clock and the `gainedOneEntry`/`canActOnHistoryItem` checks are the headless `editor/UndoRequestGate.h`) until the server's rebroadcast lands (`handleSnapshot`/`handleSceneEdit`/`handleEditComponent`) or a
 short timeout passes, since undo validates against the editor's replicated view, which only updates on that
 rebroadcast, and a second press inside one round trip would otherwise validate against a still-stale value.
 A refusal is logged the same way for a stale target (`targetMissing`/`targetChanged`, naming the conflicting

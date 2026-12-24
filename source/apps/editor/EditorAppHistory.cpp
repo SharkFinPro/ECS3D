@@ -5,6 +5,7 @@
 #include <objects/components/Component.h>
 #include <edits/EditHistory.h>
 #include <edits/TerrainSetChunks.h>
+#include <EditBroadcast.h>
 #include <Replication.h>
 #include <terrain/TerrainBinding.h>
 #include <terrain/TerrainStore.h>
@@ -15,6 +16,7 @@
 #include <Log.h>
 #include <nlohmann/json.hpp>
 #include <uuid.h>
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
@@ -223,9 +225,11 @@ void EditorApp::reportHistoryOutcome(const edits::HistoryOutcome& outcome, const
     return;
   }
 
-  // Exactly one payload is set, fixed per command kind by payloadForm(): an asset or component message, a terrain
-  // step (sendHistoryTerrainStep) or the sceneEdit json of one command or a grouped entry, chunked into a sceneEdit
-  // message the same way EditorApp::onSceneEdit sends a normal edit.
+  m_historyReplies = std::max<std::size_t>(outcome.messagePayloads.size(), 1);
+
+  // Exactly one payload is set: an asset or component message, the component messages of a grouped entry, a terrain
+  // step (sendHistoryTerrainStep) or the sceneEdit json of one command or a grouped entry, sent the
+  // same way EditorApp::onSceneEdit sends a normal edit.
   if (outcome.messagePayload ? !sendHistoryMessage(outcome, action)
                              : outcome.terrainPayload && !sendHistoryTerrainStep(*outcome.terrainPayload, action))
   {
@@ -234,12 +238,11 @@ void EditorApp::reportHistoryOutcome(const edits::HistoryOutcome& outcome, const
 
   if (outcome.jsonPayload)
   {
-    const auto payload = outcome.jsonPayload->dump();
-    net::Message message(net::MessageType::sceneEdit);
-    for (const std::vector<uint8_t> chunks(payload.begin(), payload.end()); const auto& chunk : chunks)
-    {
-      message.write(chunk);
-    }
+    m_netClient->send(replication::buildSceneEditMessage(*outcome.jsonPayload));
+  }
+
+  for (const net::Message& message : outcome.messagePayloads)
+  {
     m_netClient->send(message);
   }
 

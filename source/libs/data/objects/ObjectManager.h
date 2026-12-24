@@ -5,7 +5,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
-#include <random>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -24,8 +23,6 @@ public:
   explicit ObjectManager(std::shared_ptr<ComponentRegistry> componentRegistry);
 
   [[nodiscard]] std::shared_ptr<ComponentRegistry> getComponentRegistry() const;
-
-  [[nodiscard]] uuids::uuid createUUID();
 
   // Process-wide: advances whenever any manager's object list changes or any object gains or loses a collider,
   // so a cache over colliders found by a scan can tell when to scan again. Never repeats a value.
@@ -151,9 +148,8 @@ public:
   // whose own deleteObjectsMarkedForDeletion pass promotes the removed object's children up to its own
   // parent instead (marks the object first, then a caller drains it - applySceneEdit's removeObject op
   // calls both in the same op; a script-driven destroy queues the mark and lets the next tick's pass drain
-  // it). This is an edit-time structural op (applySceneEdit's removeSubtree): it only ever runs on a
-  // stopped scene, and the server re-snapshots right after, so there is no live tick to protect and no
-  // reason to keep the subtree's now-orphaned children in the scene at all.
+  // it). This is an edit-time structural op (applySceneEdit's removeSubtree): it runs between ticks, so there
+  // is no script pass to protect and no reason to keep the subtree's now-orphaned children in the scene at all.
   void removeSubtree(const std::shared_ptr<Object>& object);
 
   [[nodiscard]] std::shared_ptr<Object> getObjectByUUID(uuids::uuid uuid) const;
@@ -194,9 +190,6 @@ private:
 
   // Whether the scene is running, set by start and cleared by stop. addObject consults it - see there.
   bool m_started = false;
-
-  std::mt19937 m_rng;
-  uuids::uuid_random_generator m_uuidGenerator;
 
   void eraseSubtree(const std::shared_ptr<Object>& object);
 

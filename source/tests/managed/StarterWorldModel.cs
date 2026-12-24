@@ -48,9 +48,13 @@ internal sealed unsafe class WorldModel : IDisposable
       objectExists = (delegate* unmanaged<IntPtr, bool>)(void*)(delegate* unmanaged<IntPtr, byte>)&ObjectExists,
       getAllObjectUuids = &GetAllObjectUuids,
       spawnObject = &SpawnObject,
-      destroyObject = &DestroyObject,
-      raycast = &Raycast,
-      overlapSphere = &OverlapSphere,
+      destroyObject =
+        (delegate* unmanaged<IntPtr, bool, void>)(void*)(delegate* unmanaged<IntPtr, byte, void>)&DestroyObject,
+      raycast = (delegate* unmanaged<float, float, float, float, float, float, float, uint, IntPtr, bool, IntPtr>)
+        (void*)(delegate* unmanaged<float, float, float, float, float, float, float, uint, IntPtr, byte, IntPtr>)
+        &Raycast,
+      overlapSphere = (delegate* unmanaged<float, float, float, float, uint, IntPtr, bool, IntPtr>)
+        (void*)(delegate* unmanaged<float, float, float, float, uint, IntPtr, byte, IntPtr>)&OverlapSphere,
       spawnPrefab = &SpawnPrefab,
       setObjectName = (delegate* unmanaged<IntPtr, IntPtr, bool>)(void*)(delegate* unmanaged<IntPtr, IntPtr, byte>)&SetObjectName
     };
@@ -139,7 +143,7 @@ internal sealed unsafe class WorldModel : IDisposable
   private static IntPtr SpawnObject(IntPtr name, float x, float y, float z) => IntPtr.Zero;
 
   [UnmanagedCallersOnly]
-  private static void DestroyObject(IntPtr uuid)
+  private static void DestroyObject(IntPtr uuid, byte keepChildren)
   {
     var model = s_current!;
     var id = Read(uuid);
@@ -150,11 +154,11 @@ internal sealed unsafe class WorldModel : IDisposable
   // #lizard forgives
   [UnmanagedCallersOnly]
   private static IntPtr Raycast(float ox, float oy, float oz, float dx, float dy, float dz, float max, uint mask,
-                                IntPtr ignore) => IntPtr.Zero;
+                                IntPtr ignore, byte includeTriggers) => IntPtr.Zero;
 
   [UnmanagedCallersOnly]
-  private static IntPtr OverlapSphere(float x, float y, float z, float radius, uint mask, IntPtr ignore) =>
-    IntPtr.Zero;
+  private static IntPtr OverlapSphere(float x, float y, float z, float radius, uint mask, IntPtr ignore,
+                                      byte includeTriggers) => IntPtr.Zero;
 
   [UnmanagedCallersOnly]
   private static IntPtr SpawnPrefab(IntPtr prefab, float x, float y, float z)

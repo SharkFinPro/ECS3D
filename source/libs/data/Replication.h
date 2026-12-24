@@ -33,7 +33,7 @@ namespace net {
 }
 
 // Per-tick state replication. The full Snapshot (on join) is the packed project blob (ProjectPacker);
-// the StateDelta is the lighter per-tick stream: each object's uuid + local transform, packed as binary
+// the StateDelta is the lighter per-tick stream: the uuid + local transform of each object it names, packed as binary
 // straight into the message (count-prefixed entries) rather than JSON. The server packs it from its
 // authoritative scene, the client unpacks it into its replicated view. This lives in ECS3DData (it
 // reads/writes the scene data); the net layer only carries the resulting bytes.
@@ -41,7 +41,9 @@ enum class SceneStatus : uint8_t;
 
 namespace replication {
 
-void packStateDelta(net::Message& message, const ObjectManager& objectManager);
+// Writes an entry for each object whose Transform::getLocalUpdateID is above changedAfter (0: every object) and
+// returns how many it wrote.
+uint32_t packStateDelta(net::Message& message, const ObjectManager& objectManager, uint64_t changedAfter = 0);
 
 // Not transactional: entries read whole before a truncation point are applied, then the read throws.
 void unpackStateDelta(const ObjectManager& objectManager, const net::Message& message);
@@ -82,9 +84,8 @@ ComponentEditResult applyComponentEdit(const ObjectManager& objectManager, const
 // No-op for applied.
 void logMissedComponentEdit(ComponentEditResult result, const net::Message& edit, LogCategory category);
 
-// Structural edits (add/remove object or component). Unlike a value edit these change the scene graph,
-// so the server applies them and re-broadcasts a full Snapshot rather than replicating per-op - the
-// client/editor just rebuild from the snapshot. Each is carried as { op, ... }.
+// Structural edits (add/remove object or component). The server applies one, then either broadcasts it for
+// views to replay or sends a full Snapshot (see EditBroadcast.h). Each is carried as { op, ... }.
 //
 // The three ops that create an object (addObject, duplicateObject, instantiatePrefab) take an optional
 // uuid for the object they create, carried as "uuid". Without it the authority picks one and the sender
@@ -164,7 +165,7 @@ void logMissedComponentEdit(ComponentEditResult result, const net::Message& edit
 // Several ops applied as one atomic edit: applySceneEdit dry-runs every op in ops, in order, against a
 // scratch copy of the scene first, and only applies them for real if every one of them would have. Used
 // to make a multi-object action (deleting or duplicating a whole editor selection) one sceneEdit, one
-// snapshot, and one undo/redo entry. Not nestable - an op in ops that is itself "batch" is malformedEdit.
+// broadcast or snapshot, and one undo/redo entry. Not nestable - an op in ops that is itself "batch" is malformedEdit.
 [[nodiscard]] nlohmann::json buildBatch(const std::vector<nlohmann::json>& ops);
 
 // Why a structural edit did not take. Same reasoning as ComponentEditResult: the authority has to tell a
@@ -198,6 +199,8 @@ enum class SceneEditResult {
   failed             // threw part way through, e.g. a prefab body naming a component this build lacks
 };
 
+[[nodiscard]] std::string_view describe(SceneEditResult result);
+
 SceneEditResult applySceneEdit(ObjectManager& objectManager, const nlohmann::json& edit,
                                const AssetRegistry* assetRegistry = nullptr);
 
@@ -209,7 +212,7 @@ SceneEditResult applySceneEdit(ObjectManager& objectManager, const nlohmann::jso
 // was built (unsigned or signed). nullopt for a missing, non-integer, negative or out-of-range value.
 [[nodiscard]] std::optional<std::size_t> parseIndexField(const nlohmann::json& indexField);
 
-// Runtime spawn/destroy replication. Unlike the editor's structural edits (which re-snapshot), a script
+// Runtime spawn/destroy replication. Unlike the editor's structural edits (see EditBroadcast.h), a script
 // spawning or destroying an object at runtime replicates incrementally: the server broadcasts one packed
 // object (spawn) or a uuid (destroy), and each view splices it into / out of its replicated scene. Keeps
 // frequent runtime spawning off the full-snapshot path.
@@ -226,9 +229,7 @@ void applyObjectDestroyed(ObjectManager& objectManager, const net::Message& mess
 // recurses through children) and the receiver unpacks it into the existing object it already has by uuid -
 // Object::unpack reconciles both a component set and children against what was packed, at every level of
 // the subtree, so an add, a remove, or several of either in one tick all converge to the same state a
-// fresh unpack of that subtree would produce. Still far narrower than the whole-project snapshot this
-// replaces the editor's sceneEdit addComponent/removeComponent ops would otherwise need for the same
-// change. Ignored (no-op) if the uuid names no object the receiver currently has - routine for a view that
+// fresh unpack of that subtree would produce. Ignored (no-op) if the uuid names no object the receiver currently has - routine for a view that
 // has not been sent it yet or has already dropped it, the same as an objectDestroyed for an object never
 // spliced in.
 [[nodiscard]] net::Message buildObjectComponentsChanged(const Object& object);
@@ -328,6 +329,11 @@ inline constexpr std::size_t maxViewCameraBytes = 64;
 // Key presses and releases one message carries; the held key list settles whatever is left out.
 inline constexpr std::size_t maxKeyEvents = 64;
 
+// Mouse magnitudes a parsed message is clamped to, in pixels and scroll steps.
+inline constexpr float maxMousePosition = 1.0e6f;
+inline constexpr float maxMouseDelta = 1.0e5f;
+inline constexpr float maxMouseScroll = 1.0e3f;
+
 struct InputView {
   std::string camera;
   float cursorX = 0.0f;
@@ -364,6 +370,8 @@ struct InputStatePayload {
 // may predate it): fewer bytes than the block needs leaves hasMouse false rather than throwing, so those
 // bytes (if any) are simply left unread. The view block follows the mouse block and is optional the same
 // way: a block cut short, or naming a camera longer than maxViewCameraBytes, leaves `view` empty.
+// Every parsed float is finite: a non-finite mouse value reads as 0 and the rest are clamped to the limits above,
+// and a view block with a non-finite float is consumed but leaves `view` empty.
 [[nodiscard]] std::optional<InputStatePayload> parseInputState(const net::Message& message);
 
 // editor -> server: bind this connection's input to a player slot (MessageType::possessSlot).
