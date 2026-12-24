@@ -354,7 +354,7 @@ TEST(WireTruncationSweep, EveryPrefixOfAnInputStateIsRefusedOrDegradesToNoMouse)
   EXPECT_TRUE(full->hasMouse);
   EXPECT_EQ(full->keysPressed, keys);
 
-  // bool + key count, then the key codes, then the optional mouse block.
+  // bool + key count, then the key codes, then the key events and the optional mouse block.
   constexpr std::size_t countEnd = sizeof(uint8_t) + sizeof(uint32_t);
   const std::size_t keysEnd = countEnd + keys.size() * sizeof(int32_t);
 
@@ -382,14 +382,17 @@ TEST(WireTruncationSweep, EveryPrefixOfAnInputStateIsRefusedOrDegradesToNoMouse)
 TEST(WireTruncationSweep, EveryPrefixOfAnInputStateWithAViewKeepsTheMouseAndNeverReportsAHalfView)
 {
   const replication::InputView view{ "camera-uuid", 1.0f, 2.0f, 3.0f, 4.0f };
-  const auto message = replication::buildInputState(true, {}, 10.0f, 20.0f, 1.0f, -1.0f, 0.5f, 5, view);
+  const auto message = replication::buildInputState({ .focused = true, .mouseX = 10.0f, .mouseY = 20.0f,
+                                                      .mouseDeltaX = 1.0f, .mouseDeltaY = -1.0f, .scrollY = 0.5f,
+                                                      .buttons = 5, .view = view });
 
   const auto full = replication::parseInputState(message);
   ASSERT_TRUE(full.has_value());
   ASSERT_TRUE(full->view.has_value());
 
-  // bool + key count, then the mouse block (five floats and the button byte), then the view block.
-  constexpr std::size_t mouseEnd = sizeof(uint8_t) + sizeof(uint32_t) + 5 * sizeof(float) + sizeof(uint8_t);
+  // bool + key count + key event count, then the mouse block (five floats and the button byte), then the view
+  // block.
+  constexpr std::size_t mouseEnd = sizeof(uint8_t) + 2 * sizeof(uint32_t) + 5 * sizeof(float) + sizeof(uint8_t);
 
   forEachProperPrefix(message, [&](const net::Message& prefix, const std::size_t length) {
     if (length < sizeof(uint8_t) + sizeof(uint32_t))
@@ -410,6 +413,24 @@ TEST(WireTruncationSweep, EveryPrefixOfAnInputStateWithAViewKeepsTheMouseAndNeve
     EXPECT_TRUE(parsed->hasMouse);
     EXPECT_FALSE(parsed->view.has_value());
   });
+}
+
+TEST(WireTruncationSweep, EveryPrefixCuttingIntoTheKeyEventsIsRefused)
+{
+  const auto message = replication::buildInputState({ .focused = true, .keyEvents = { { 65, true }, { 65, false } } });
+
+  // bool + key count + event count, then two events of five bytes each, then the mouse block.
+  constexpr std::size_t eventsStart = sizeof(uint8_t) + 2 * sizeof(uint32_t);
+  constexpr std::size_t eventsEnd = eventsStart + 2 * (sizeof(int32_t) + sizeof(uint8_t));
+
+  forEachProperPrefix(message, [&](const net::Message& prefix, const std::size_t length) {
+    if (length >= eventsStart && length < eventsEnd)
+    {
+      EXPECT_FALSE(replication::parseInputState(prefix).has_value());
+    }
+  });
+
+  ASSERT_TRUE(replication::parseInputState(message).has_value());
 }
 
 TEST(WireTruncationSweep, EveryPrefixOfAServerLogIsRefused)

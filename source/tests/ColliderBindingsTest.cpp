@@ -14,8 +14,10 @@
 #include "objects/components/collisions/CylinderCollider.h"
 #include "objects/components/collisions/SphereCollider.h"
 #include "objects/components/collisions/Terrain.h"
+#include "queries/SceneQueries.h"
 
 #include <glm/vec3.hpp>
+#include <algorithm>
 #include <functional>
 #include <limits>
 #include <memory>
@@ -121,6 +123,24 @@ TEST_F(ColliderBindingsTest, HasIsTrueOnlyForARealCollider)
   EXPECT_FALSE(m_bindings.has(uuidOf(m_bareObject).c_str()));
   EXPECT_FALSE(m_bindings.has("not-a-uuid"));
   EXPECT_FALSE(m_bindings.has(uuids::to_string(objectManagerFixtures::unknownUUID()).c_str()));
+}
+
+TEST_F(ColliderBindingsTest, SetIsTriggerAtRuntimeTakesTheColliderOutOfSceneQueries)
+{
+  const auto boxUUID = uuidOf(m_boxObject);
+  const auto overlapsBox = [this]
+  {
+    std::vector<uuids::uuid> results;
+    SceneQueries::overlapSphere(*m_scene.objectManager, { 0, 0, 0 }, 0.5f, 0xFFFFFFFFu, {}, results);
+
+    return std::ranges::find(results, m_boxObject->getUUID()) != results.end();
+  };
+
+  EXPECT_TRUE(overlapsBox());
+  EXPECT_TRUE(m_bindings.setIsTrigger(boxUUID.c_str(), true));
+  EXPECT_FALSE(overlapsBox());
+  EXPECT_TRUE(m_bindings.setIsTrigger(boxUUID.c_str(), false));
+  EXPECT_TRUE(overlapsBox());
 }
 
 TEST_F(ColliderBindingsTest, CommonFieldsRoundTripThroughEitherShape)

@@ -36,14 +36,31 @@ TEST(EditorConnectionStateTest, ExternalServerDropBeforeAnyMessageReadsAsRejecte
   const auto state = editorConnectionAfterLoss(false, true);
 
   EXPECT_EQ(state, EditorConnectionState::editTokenRejected);
-  EXPECT_NE(std::strstr(editorConnectionBadge(state), "Edit token rejected"), nullptr);
-  EXPECT_NE(std::strstr(editorConnectionPanelNotice(state), "edit token rejected"), nullptr);
+  for (const char* message : { editorConnectionBadge(state), editorConnectionPanelNotice(state),
+                               editorConnectionLogMessage(state) })
+  {
+    EXPECT_NE(std::strstr(message, "--token"), nullptr) << message;
+    EXPECT_NE(std::strstr(message, "full"), nullptr) << message;
+  }
   EXPECT_EQ(std::strstr(editorConnectionBadge(state), "not in edit mode"), nullptr);
 }
 
 TEST(EditorConnectionStateTest, SpawnedServerDropBeforeAnyMessageIsALostConnection)
 {
   EXPECT_EQ(editorConnectionAfterLoss(false, false), EditorConnectionState::connectionLost);
+}
+
+TEST(EditorConnectionStateTest, ARefusedTokenReadsAsRejectedUntilTheNextConnect)
+{
+  EditorConnectionTracker tracker;
+  tracker.onTokenRejected();
+
+  EXPECT_EQ(tracker.state(), EditorConnectionState::editTokenRejected);
+  tracker.onEditStatus(true);
+  EXPECT_EQ(tracker.state(), EditorConnectionState::editTokenRejected);
+
+  tracker.onConnect();
+  EXPECT_EQ(tracker.state(), EditorConnectionState::connected);
 }
 
 TEST(EditorConnectionStateTest, TrackerStartsConnected)
@@ -178,6 +195,20 @@ TEST(EditorConnectionStateTest, FailedInitialConnectReadsAsNotConnected)
   EXPECT_NE(editorConnectionPanelNotice(tracker.state()), nullptr);
   EXPECT_NE(std::strstr(editorConnectionLogMessage(tracker.state()), "Could not connect"), nullptr);
   EXPECT_TRUE(tracker.isLost());
+}
+
+TEST(EditorConnectionStateTest, ConnectingIsNotEditableUntilConnected)
+{
+  EditorConnectionTracker tracker;
+
+  tracker.onConnecting();
+  tracker.onEditStatus(true);
+
+  EXPECT_EQ(tracker.state(), EditorConnectionState::notConnected);
+
+  tracker.onConnect();
+
+  EXPECT_EQ(tracker.state(), EditorConnectionState::connected);
 }
 
 TEST(EditorConnectionStateTest, ReconnectAfterAFailedConnectClearsTheBadge)

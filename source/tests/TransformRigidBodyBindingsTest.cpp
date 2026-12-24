@@ -283,13 +283,13 @@ namespace {
   // --- BindingContext --------------------------------------------------------------------------------
 
   bool stubRaycast(ObjectManager&, const glm::vec3&, const glm::vec3&, float, uint32_t, const uuids::uuid&,
-                   uuids::uuid&, glm::vec3&, glm::vec3&, float&)
+                   uuids::uuid&, glm::vec3&, glm::vec3&, float&, bool)
   {
     return false;
   }
 
   void stubOverlap(ObjectManager&, const glm::vec3&, float, uint32_t, const uuids::uuid&,
-                   std::vector<uuids::uuid>&)
+                   std::vector<uuids::uuid>&, bool)
   {}
 
   TEST_F(TransformRigidBodyBindingsTest, BindingContextPointersRoundTrip)

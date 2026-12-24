@@ -26,7 +26,7 @@ component shows and collides with it.
 ## Create a terrain
 
 Open the Assets panel and choose New Terrain (the plus button, the right-click menu or the Assets menu). In a
-template project this first opens Save As, because a template is never written to.
+template project, or one that has no folder yet, this first opens Save As, so there is a folder to save into.
 The Create Terrain window has these fields:
 
 - Name: a free name with no path characters. A name another terrain uses is refused.

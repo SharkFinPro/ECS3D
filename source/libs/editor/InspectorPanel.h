@@ -1,6 +1,7 @@
 #ifndef INSPECTORPANEL_H
 #define INSPECTORPANEL_H
 
+#include <edits/EditCommand.h>
 #include <nlohmann/json_fwd.hpp>
 #include <cstddef>
 #include <cstdint>
@@ -10,6 +11,7 @@
 #include <span>
 #include <string>
 #include <uuid.h>
+#include <vector>
 
 class ObjectManager;
 class AssetRegistry;
@@ -31,6 +33,7 @@ public:
   using EditCommittedCallback = std::function<void(const uuids::uuid& objectUUID,
                                                    const nlohmann::json& before,
                                                    const nlohmann::json& after)>;
+  using MultiEditCommittedCallback = std::function<void(std::vector<edits::EditCommand> commands)>;
 
   InspectorPanel(std::shared_ptr<ComponentEditor> componentEditor,
                  std::shared_ptr<ComponentRegistry> componentRegistry,
@@ -53,6 +56,8 @@ public:
   // The object inspector's finished-edit pair: a whole continuous edit (a slider drag) arrives once, as
   // the value before it and the value it settled on, rather than per frame like setEditCallback.
   void setEditCommittedCallback(EditCommittedCallback callback);
+
+  void setMultiEditCommittedCallback(MultiEditCommittedCallback callback);
 
   void setGestureEndedCallback(std::function<void()> callback);
 

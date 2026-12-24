@@ -5,7 +5,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
-#include <random>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -24,8 +23,6 @@ public:
   explicit ObjectManager(std::shared_ptr<ComponentRegistry> componentRegistry);
 
   [[nodiscard]] std::shared_ptr<ComponentRegistry> getComponentRegistry() const;
-
-  [[nodiscard]] uuids::uuid createUUID();
 
   // Process-wide: advances whenever any manager's object list changes or any object gains or loses a collider,
   // so a cache over colliders found by a scan can tell when to scan again. Never repeats a value.
@@ -193,9 +190,6 @@ private:
 
   // Whether the scene is running, set by start and cleared by stop. addObject consults it - see there.
   bool m_started = false;
-
-  std::mt19937 m_rng;
-  uuids::uuid_random_generator m_uuidGenerator;
 
   void eraseSubtree(const std::shared_ptr<Object>& object);
 

@@ -81,6 +81,7 @@ add_executable(${PROJECT_NAME}
   CylinderPhysicsTest.cpp
   CylinderRollingTest.cpp
   CylinderSceneQueryTest.cpp
+  ComponentFiniteValuesTest.cpp
   ComponentLookupTest.cpp
   CameraRangeTest.cpp
   CameraSelectionTest.cpp
@@ -104,12 +105,16 @@ add_executable(${PROJECT_NAME}
   AssetReferencesTest.cpp
   AssetWireTypeTest.cpp
   UnsavedChangesTest.cpp
+  ModalPopupsTest.cpp
   AssetFilterTest.cpp
+  AssetImportTest.cpp
   ConsolePanelLayoutTest.cpp
   SettingsPanelLayoutTest.cpp
   FramePacingNotesTest.cpp
   DashedBoxLayoutTest.cpp
   AccentSliderLayoutTest.cpp
+  ObjectTreeDragTest.cpp
+  ObjectTreeMoveTest.cpp
   ObjectTreeOrderTest.cpp
   ObjectTreeRowCullingTest.cpp
   OutlineColorsTest.cpp
@@ -137,6 +142,7 @@ add_executable(${PROJECT_NAME}
   EditHistoryRefusalTest.cpp
   EditHistoryStructuralRefusalTest.cpp
   EditHistoryBatchTest.cpp
+  EditHistoryComponentGroupTest.cpp
   EditBroadcastTest.cpp
   EditCommandTest.cpp
   EditHistoryPlayStopTest.cpp
@@ -158,7 +164,11 @@ add_executable(${PROJECT_NAME}
   ColliderWorldTransformTest.cpp
   TransformHierarchyTest.cpp
   ColliderBindingsTest.cpp
+  ColliderOffsetMigrationTest.cpp
+  ColliderOffsetTest.cpp
   WorldBindingsTest.cpp
+  ModelFileReferencesTest.cpp
+  WorldDestroyTest.cpp
   ModelImportCheckTest.cpp
   ProjectErrorListTest.cpp
   ModelRendererBindingsTest.cpp
@@ -186,6 +196,7 @@ add_executable(${PROJECT_NAME}
   ScriptBindingGapsTest.cpp
   CollisionEventTest.cpp
   CollisionIslandTest.cpp
+  CollisionLoopFailureTest.cpp
   CollisionProfileTest.cpp
   ContactSolverTest.cpp
   CompoundBodyCollisionTest.cpp
@@ -194,13 +205,18 @@ add_executable(${PROJECT_NAME}
   RecentProjectsTest.cpp
   RecentProjectRecordingTest.cpp
   FileSinkTest.cpp
+  LogFileArchiveTest.cpp
   LogFilePathTest.cpp
   RemoteLogSinkTest.cpp
   KeybindsTest.cpp
   KeybindRebindFlowTest.cpp
   BillboardTest.cpp
   ThumbnailImageTest.cpp
+  ThumbnailAtlasTest.cpp
+  AtlasPageWriterTest.cpp
+  ThumbnailWorkerTest.cpp
   LightGizmoVisibilityTest.cpp
+  LightPlacementTest.cpp
   ParticleLifetimeSystemTest.cpp
   ParticlePlaybackTest.cpp
   ParticleDescriptionTest.cpp
@@ -232,6 +248,7 @@ add_executable(${PROJECT_NAME}
   SerializationRoundTripTest.cpp
   ProjectSerializerLogTest.cpp
   StateDeltaTest.cpp
+  StateDeltaStreamTest.cpp
   StatusPayloadTest.cpp
   SceneDeleteTest.cpp
   SceneManagerTest.cpp
@@ -247,6 +264,7 @@ add_executable(${PROJECT_NAME}
   ParticlePreviewControlsTest.cpp
   ObjectNameFieldTest.cpp
   PrefabTest.cpp
+  FastBodyTest.cpp
   FixedTimestepTest.cpp
   ProfileHistoryTest.cpp
   ProfileLaneTest.cpp
@@ -276,6 +294,7 @@ add_executable(${PROJECT_NAME}
   PhysicsPlaygroundTestHelpers.h
   PlanarHullTest.cpp
   PresetsTest.cpp
+  DotnetRuntimeHelpTest.cpp
   AgentDocsTest.cpp
   AppIconTest.cpp
   TemplateManifestTest.cpp
@@ -357,6 +376,7 @@ add_executable(${PROJECT_NAME}
   TerrainWholeTerrainTest.cpp
   TerrainVolumeSourceTest.cpp
   TerrainVolumeTest.cpp
+  ProjectChecksumTest.cpp
   ProjectFingerprintTest.cpp
   ProjectIdentityCheckTest.cpp
   ProjectLoadTrackerTest.cpp
@@ -408,6 +428,7 @@ add_executable(${PROJECT_NAME}
   RemoteStatsTest.cpp
   ServerStatsFeedTest.cpp
   ServerStatsTest.cpp
+  ServerUsageTest.cpp
   StatsSubscriptionsTest.cpp
   StatsSummaryTest.cpp
   TrafficCountersTest.cpp
@@ -420,17 +441,21 @@ add_executable(${PROJECT_NAME}
   EditorConnectionsTest.cpp
   CommandLineSplitTest.cpp
   ServerArgumentsTest.cpp
+  ServerConnectorTest.cpp
+  ParentChannelTest.cpp
   PortFileTest.cpp
   ServerProcessTest.cpp
   ClientConnectionStateTest.cpp
   FakeTransports.h
   NetClientTest.cpp
   NetServerTest.cpp
+  NewUuidTest.cpp
   InputStatePayloadTest.cpp
   InputFocusTest.cpp
   InputViewTest.cpp
   InputStateTest.cpp
   InputUtilsBindingsTest.cpp
+  KeyEventLogTest.cpp
   PlayerSlotsTest.cpp
   WireTypesTest.cpp
   WireTruncationSweepTest.cpp
@@ -459,6 +484,8 @@ add_executable(${PROJECT_NAME}
   TerrainFormatFixtures.h
   TerrainStreamerFixtures.h
 
+  # The runtime help text is plain C++, compiled in so that linking ECS3DClrHost and nethost is not needed.
+  ../libs/clrHost/DotnetRuntimeHelp.cpp
   # The CLR-free pieces of ECS3DNet are compiled in rather than linked: linking the library would pull
   # ManagedHost and the C# transport assembly into a suite that is headless by construction. That is
   # also the constraint the arrangement rests on - do not add ECS3DNet to the link libraries below, or
@@ -479,6 +506,7 @@ add_executable(${PROJECT_NAME}
   ../libs/net/NetServer.cpp
   ../libs/net/NetClient.cpp
   ../libs/net/PortFile.cpp
+  ../libs/net/ServerConnector.cpp
   ../libs/net/ServerProcess.cpp
   ../libs/net/TrafficCounters.cpp
   ../libs/net/RemoteStats.cpp
@@ -530,6 +558,7 @@ add_executable(${PROJECT_NAME}
   ../apps/server/DefaultTerrainPaint.cpp
   ../apps/server/DefaultTerrainTiles.cpp
   ../apps/server/DefaultWelcome.cpp
+  ../apps/server/ParentChannel.cpp
   ../apps/server/RestPose.cpp
   ../apps/server/ShutdownSignal.cpp
 
@@ -589,6 +618,12 @@ add_executable(${PROJECT_NAME}
   # The thumbnail letterbox and PNG encode depend only on the standard library and stb_image_write.
   ../libs/render/ThumbnailImage.cpp
 
+  # The thumbnail atlas and its page writer depend only on the standard library.
+  ../libs/render/AtlasPageWriter.cpp
+  ../libs/render/ThumbnailAtlas.cpp
+  # The thumbnail worker pool depends only on the standard library.
+  ../libs/render/ThumbnailWorker.cpp
+
   # ImGui's core is backend-free and needs no window or GPU, so it compiles in with the Objects panel to
   # let the suite drive a real frame of it headlessly. The glfw and Vulkan backends stay out.
   ../libs/editor/ObjectGUIManager.cpp
@@ -611,6 +646,7 @@ target_include_directories(${PROJECT_NAME} PRIVATE
   # exports; this target compiles engine sources and headers without linking it, so it adds that root itself.
   ${ECS3D_VULKANENGINE_SOURCE_DIR}/source
   ${CMAKE_CURRENT_SOURCE_DIR}/../apps/server
+  ${CMAKE_CURRENT_SOURCE_DIR}/../libs/clrHost
   ${CMAKE_CURRENT_SOURCE_DIR}/../libs/net
   ${CMAKE_CURRENT_SOURCE_DIR}/../libs/scripting/bindings
   ${CMAKE_CURRENT_SOURCE_DIR}/../libs/scripting
@@ -653,6 +689,9 @@ target_compile_options(${PROJECT_NAME} PRIVATE
 # PresetsTest and AgentDocsTest read CMakePresets.json and the agent docs from the repo root, which is
 # CMAKE_SOURCE_DIR since this directory is only added when ECS3D is top-level.
 target_compile_definitions(${PROJECT_NAME} PRIVATE ECS3D_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+
+# For DotnetRuntimeHelp.cpp, matching what ECS3DClrHost compiles it with.
+target_compile_definitions(${PROJECT_NAME} PRIVATE ECS3D_DOTNET_MAJOR=${ECS3D_DOTNET_MAJOR})
 
 # Same UTF-8 code page as the apps (the helper is defined by apps/CMakeLists.txt, which is added first).
 ecs3d_add_utf8_manifest(${PROJECT_NAME})

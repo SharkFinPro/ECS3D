@@ -3,12 +3,23 @@ project(ECS3DData)
 add_library(${PROJECT_NAME}
   AssetBroadcast.cpp
   AssetBroadcast.h
+  AssetImport.cpp
+  AssetImport.h
+  ColliderOffsetMigration.cpp
+  ColliderOffsetMigration.h
   ComponentRegistry.cpp
   ComponentRegistry.h
   ComponentRegistration.cpp
   ComponentRegistration.h
   EditBroadcast.cpp
   EditBroadcast.h
+  ModelFileReferences.cpp
+  ModelFileReferences.h
+  NewUuid.cpp
+  NewUuid.h
+  NewUuidSeed.h
+  ProjectChecksum.cpp
+  ProjectChecksum.h
   ProjectFingerprint.cpp
   ProjectFingerprint.h
   ProjectOrigin.cpp
@@ -23,6 +34,9 @@ add_library(${PROJECT_NAME}
   PlayerSlots.h
   Replication.cpp
   Replication.h
+  KeyEvent.h
+  StateDeltaStream.cpp
+  StateDeltaStream.h
   WireTypes.h
   WorldUnits.h
   assets/AssetRecordValidation.cpp
@@ -132,6 +146,8 @@ add_library(${PROJECT_NAME}
   objects/WorldPlacement.h
   objects/components/Component.cpp
   objects/components/Component.h
+  objects/components/ComponentFieldReader.cpp
+  objects/components/ComponentFieldReader.h
   objects/components/FiniteCheck.h
   objects/components/RotationConvention.h
   objects/components/Transform.cpp
@@ -160,6 +176,7 @@ add_library(${PROJECT_NAME}
   objects/components/collisions/BoxCollider.h
   objects/components/collisions/CapsuleCollider.cpp
   objects/components/collisions/CapsuleCollider.h
+  objects/components/collisions/ColliderPlacement.h
   objects/components/collisions/CylinderCollider.cpp
   objects/components/collisions/CylinderCollider.h
   objects/components/collisions/SphereCollider.cpp

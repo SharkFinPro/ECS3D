@@ -28,9 +28,17 @@
 namespace {
   constexpr float kEpsilon = 1e-8f;
 
-  bool layerInMask(const std::shared_ptr<Collider>& collider, const uint32_t layerMask)
+  // The object's collider if a query tests it: on a masked layer, and not a trigger unless triggers were asked for.
+  std::shared_ptr<Collider> queryCollider(const std::shared_ptr<Object>& object, const uint32_t layerMask,
+                                          const bool includeTriggers)
   {
-    return (layerMask & (1u << collider->getLayer())) != 0u;
+    auto collider = object->getComponent<Collider>(ComponentType::collider);
+    if (!collider || (layerMask & (1u << collider->getLayer())) == 0u || (!includeTriggers && collider->isTrigger()))
+    {
+      return nullptr;
+    }
+
+    return collider;
   }
 
   // The box's world matrix, built the same way BoxCollider::generateTransformedMesh does, so ray/overlap
@@ -633,7 +641,8 @@ namespace {
 bool SceneQueries::raycast(ObjectManager& objectManager,
                            const glm::vec3& origin, const glm::vec3& direction, const float maxDistance,
                            const uint32_t layerMask, const uuids::uuid& ignoreObject,
-                           uuids::uuid& hitObject, glm::vec3& hitPoint, glm::vec3& hitNormal, float& hitDistance)
+                           uuids::uuid& hitObject, glm::vec3& hitPoint, glm::vec3& hitNormal, float& hitDistance,
+                           const bool includeTriggers)
 {
   const float dirLength = length(direction);
   if (dirLength < kEpsilon)
@@ -654,8 +663,8 @@ bool SceneQueries::raycast(ObjectManager& objectManager,
       continue;
     }
 
-    const auto collider = object->getComponent<Collider>(ComponentType::collider);
-    if (!collider || !layerInMask(collider, layerMask))
+    const auto collider = queryCollider(object, layerMask, includeTriggers);
+    if (!collider)
     {
       continue;
     }
@@ -686,7 +695,7 @@ bool SceneQueries::raycast(ObjectManager& objectManager,
 void SceneQueries::overlapSphere(ObjectManager& objectManager,
                                  const glm::vec3& center, const float radius, const uint32_t layerMask,
                                  const uuids::uuid& ignoreObject,
-                                 std::vector<uuids::uuid>& results)
+                                 std::vector<uuids::uuid>& results, const bool includeTriggers)
 {
   const IgnoredBody ignored(objectManager, ignoreObject);
 
@@ -697,8 +706,8 @@ void SceneQueries::overlapSphere(ObjectManager& objectManager,
       continue;
     }
 
-    const auto collider = object->getComponent<Collider>(ComponentType::collider);
-    if (!collider || !layerInMask(collider, layerMask))
+    const auto collider = queryCollider(object, layerMask, includeTriggers);
+    if (!collider)
     {
       continue;
     }

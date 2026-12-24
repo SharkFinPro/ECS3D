@@ -9,6 +9,8 @@ resting or the contact manifold: that behavior is tuned as a whole, and the suit
   `CollisionSystem::fixedUpdate` take `dt` for that.
 - A tick moves each body by its velocity, then applies forces and gravity, then finds and solves the contacts.
   `ContactSolver` owns the response: it changes velocities and pushes bodies out of overlap, and nothing else may.
+- Each solve records where it leaves a body (`RigidBody::setLastSweep`). Code that moves a body between the solve
+  and the next step makes that move unswept, which is tested for passing through things (physics.md).
 - A body's gravity is in meters per second squared, applied as `PhysicsSystem::unitsPerMeter` world units per meter,
   so heights in content are in world units. A script sees linear velocity in meters per second: the scripting
   bindings and `velocityChangeOf` convert, and everything stored or replicated stays in units per tick.

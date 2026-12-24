@@ -9,7 +9,7 @@
 
 - **ECS3D** is a 3D game engine built around a data-oriented Entity Component System (ECS), rendered by the
   **VulkanEngine** library (the sibling project [SharkFinPro/VulkanRenderer](https://github.com/SharkFinPro/VulkanRenderer),
-  fetched by CMake `FetchContent` at tag `main`).
+  fetched by CMake `FetchContent` at the `GIT_TAG` commit in `source/libs/CMakeLists.txt`).
 - The engine is **authoritative client/server multiplayer** by design. A headless server owns the simulation;
   clients render a replicated view and send input. Singleplayer is the same server spawned as a local child
   process. This is the shape of the whole codebase, not an add-on.

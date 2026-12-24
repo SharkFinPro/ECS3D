@@ -13,6 +13,8 @@ add_library(${PROJECT_NAME}
   EditorCameraSettings.h
   EditorGizmoSettings.cpp
   EditorGizmoSettings.h
+  EditorScriptSettings.cpp
+  EditorScriptSettings.h
   EditorTerrainSettings.cpp
   EditorTerrainSettings.h
   EditorLayoutSettings.cpp

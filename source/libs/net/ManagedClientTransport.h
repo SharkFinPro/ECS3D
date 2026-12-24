@@ -13,12 +13,12 @@ class ManagedClientTransport : public ClientTransport {
 public:
   explicit ManagedClientTransport(std::shared_ptr<ManagedHost> host);
 
-  bool connect(const std::string& host, int32_t port, Role role, const std::string& authToken,
-               const ClientCallbacks& callbacks) override;
+  ConnectResult connect(const std::string& host, int32_t port, Role role, const std::string& authToken,
+                        const ClientCallbacks& callbacks) override;
 
   void disconnect() override;
 
-  void send(uint8_t type, std::span<const uint8_t> payload) const override;
+  void send(uint8_t type, std::span<const uint8_t> payload, bool droppable) const override;
 
 private:
   std::shared_ptr<ManagedHost> m_host;

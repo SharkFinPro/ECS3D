@@ -218,7 +218,7 @@ public class LauncherEngineServicesTests
 
     var server = runner.Launches[4].Arguments;
     Assert.Equal("--log-file", server[^2]);
-    Assert.Equal(Path.GetFullPath(ShellFixtures.ExpectedLog("server")), server[^1]);
+    Assert.Equal(Path.GetFullPath(ShellFixtures.ExpectedLog("server-p-3000")), server[^1]);
 
     for (var i = 0; i < 4; i++)
     {
@@ -439,10 +439,8 @@ public class LauncherEngineServicesTests
 
   [Theory]
   [InlineData(EngineExecutable.Editor, "editor-2.log")]
-  [InlineData(EngineExecutable.Server, "server.log")]
-  public async Task EarlyExitReportsTheNewestSlotLogForAnEditorAndTheFixedLogForTheServer(
-    EngineExecutable kind,
-    string logName)
+  [InlineData(EngineExecutable.Server, "server-2.log")]
+  public async Task EarlyExitReportsTheNewestSlotLog(EngineExecutable kind, string logName)
   {
     var logs = NewLogsDirectory(out var directory);
     try
@@ -557,6 +555,39 @@ public class LauncherEngineServicesTests
     var directory = UserData(HostOs.Windows, ("APPDATA", "C:/Roaming"));
 
     Assert.Equal(Path.Combine("C:/Roaming", "ECS3D", "logs", "server.log"), directory.LogFile(EngineExecutable.Server));
+  }
+
+  [Theory]
+  [InlineData("/work/alpha", "alpha")]
+  [InlineData("/work/alpha/", "alpha")]
+  [InlineData(@"C:\work\My Game", "My-Game")]
+  [InlineData("/work/my_game-2", "my_game-2")]
+  [InlineData("/work/v1.5 (copy)", "v1-5--copy")]
+  [InlineData("/work/\u00c9t\u00e9 \u96ea", "\u00c9t\u00e9-\u96ea")]
+  [InlineData("/work/a<b>:c\"d|e?f*g", "a-b--c-d-e-f-g")]
+  [InlineData("/work/ ... ", "project")]
+  [InlineData("", "project")]
+  [InlineData("/work/Old.Game.json", "Old-Game")]
+  [InlineData("/work/abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz", "abcdefghijklmnopqrstuvwxyzabcdefghijklmn")]
+  [InlineData("/work/abcdefghijklmnopqrstuvwxyzabcdefghijklm nop", "abcdefghijklmnopqrstuvwxyzabcdefghijklm")]
+  [InlineData("/work/2", "2")]
+  public void AHostedServersLogIsNamedAfterTheProjectAndThePort(string project, string name)
+  {
+    var directory = UserData(HostOs.Windows, ("APPDATA", "C:/Roaming"));
+
+    Assert.Equal(
+      Path.Combine("C:/Roaming", "ECS3D", "logs", "server-" + name + "-3000.log"),
+      directory.HostedServerLogFile(project, 3000));
+  }
+
+  [Fact]
+  public void HostedServersOfDifferentProjectsOrPortsLogApart()
+  {
+    var directory = UserData(HostOs.Windows, ("APPDATA", "C:/Roaming"));
+    var first = directory.HostedServerLogFile("/work/alpha", 3000);
+
+    Assert.NotEqual(first, directory.HostedServerLogFile("/work/beta", 3000));
+    Assert.NotEqual(first, directory.HostedServerLogFile("/work/alpha", 3001));
   }
 
   [Fact]

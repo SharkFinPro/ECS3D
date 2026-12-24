@@ -34,6 +34,9 @@ void EditorApp::updateGui()
   // hidden, and the prompt must not be hideable out from under the user.
   m_saveUI->displayUnsavedChangesModal();
 
+  // Also with the GUI hidden, so connecting can always be canceled.
+  displayConnectDialog();
+
   // Propagate the server's editability so the panels disable their mutating affordances (and show a
   // read-only cue) on a non-edit server.
   m_objectGUIManager->setEditable(m_serverEditable);

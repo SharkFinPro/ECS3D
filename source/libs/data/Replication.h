@@ -1,6 +1,7 @@
 #ifndef REPLICATION_H
 #define REPLICATION_H
 
+#include "KeyEvent.h"
 #include <nlohmann/json_fwd.hpp>
 #include <cstddef>
 #include <cstdint>
@@ -32,7 +33,7 @@ namespace net {
 }
 
 // Per-tick state replication. The full Snapshot (on join) is the packed project blob (ProjectPacker);
-// the StateDelta is the lighter per-tick stream: each object's uuid + local transform, packed as binary
+// the StateDelta is the lighter per-tick stream: the uuid + local transform of each object it names, packed as binary
 // straight into the message (count-prefixed entries) rather than JSON. The server packs it from its
 // authoritative scene, the client unpacks it into its replicated view. This lives in ECS3DData (it
 // reads/writes the scene data); the net layer only carries the resulting bytes.
@@ -40,7 +41,9 @@ enum class SceneStatus : uint8_t;
 
 namespace replication {
 
-void packStateDelta(net::Message& message, const ObjectManager& objectManager);
+// Writes an entry for each object whose Transform::getLocalUpdateID is above changedAfter (0: every object) and
+// returns how many it wrote.
+uint32_t packStateDelta(net::Message& message, const ObjectManager& objectManager, uint64_t changedAfter = 0);
 
 // Not transactional: entries read whole before a truncation point are applied, then the read throws.
 void unpackStateDelta(const ObjectManager& objectManager, const net::Message& message);
@@ -323,6 +326,14 @@ bool applyRemoveAsset(AssetRegistry& assetRegistry, SceneManager& sceneManager, 
 // A uuid string is 36 bytes; a longer camera string is not one.
 inline constexpr std::size_t maxViewCameraBytes = 64;
 
+// Key presses and releases one message carries; the held key list settles whatever is left out.
+inline constexpr std::size_t maxKeyEvents = 64;
+
+// Mouse magnitudes a parsed message is clamped to, in pixels and scroll steps.
+inline constexpr float maxMousePosition = 1.0e6f;
+inline constexpr float maxMouseDelta = 1.0e5f;
+inline constexpr float maxMouseScroll = 1.0e3f;
+
 struct InputView {
   std::string camera;
   float cursorX = 0.0f;
@@ -336,6 +347,8 @@ struct InputView {
 struct InputStatePayload {
   bool focused = false;
   std::vector<int> keysPressed;
+  // Presses and releases since the last message, oldest first, so a tap between two messages is not lost.
+  std::vector<KeyEvent> keyEvents;
 
   bool hasMouse = false;
   float mouseX = 0.0f;
@@ -348,17 +361,17 @@ struct InputStatePayload {
   std::optional<InputView> view;
 };
 
-[[nodiscard]] net::Message buildInputState(bool focused, const std::vector<int>& keysPressed,
-                                           float mouseX, float mouseY, float mouseDeltaX, float mouseDeltaY,
-                                           float scrollY, uint8_t buttons,
-                                           const std::optional<InputView>& view = std::nullopt);
+// Always writes the mouse block (hasMouse is only the parser's) and at most maxKeyEvents events.
+[[nodiscard]] net::Message buildInputState(const InputStatePayload& input);
 
-// nullopt only for a key count that claims more keys than the payload has bytes left to hold - every
+// nullopt only for a key or key event count that claims more than the payload has bytes left to hold - every
 // other malformed shape (a truncated bool/count, or a reader run off the end) throws std::runtime_error
 // the same way every other wire read here does. The mouse block is optional on the wire (an older client
 // may predate it): fewer bytes than the block needs leaves hasMouse false rather than throwing, so those
 // bytes (if any) are simply left unread. The view block follows the mouse block and is optional the same
 // way: a block cut short, or naming a camera longer than maxViewCameraBytes, leaves `view` empty.
+// Every parsed float is finite: a non-finite mouse value reads as 0 and the rest are clamped to the limits above,
+// and a view block with a non-finite float is consumed but leaves `view` empty.
 [[nodiscard]] std::optional<InputStatePayload> parseInputState(const net::Message& message);
 
 // editor -> server: bind this connection's input to a player slot (MessageType::possessSlot).

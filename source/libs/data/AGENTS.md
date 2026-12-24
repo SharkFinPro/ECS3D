@@ -16,6 +16,9 @@ Related design notes: [replication.md](../../../docs/architecture/replication.md
   the scripting library's `bindings/BindingCoverage.h`, or the build fails.
 - Float and vec3 setters ignore non-finite input, since a non-finite float saves as json null and makes the file
   unreadable. New setters follow suit.
+- `unpack` refuses a non-finite float with `RefusedPayload`. `loadFromJSON` reads floats through
+  `objects/components/ComponentFieldReader.h`, which keeps the held value and logs a warning for null or
+  non-finite input.
 - A component that refuses a payload throws `RefusedPayload` (`Component.h`) before it assigns anything.
 - `Transform`'s world getters compose `parentWorld * local`, with the Euler mapping in `RotationConvention.h` that every
   system shares. Collider caches key on `Transform::getWorldUpdateID`.
@@ -24,5 +27,6 @@ Related design notes: [replication.md](../../../docs/architecture/replication.md
 - A `sceneEdit` op that `replayableEdit` accepts is replayed by every view. It must give the same result there as on
   the server ([replication.md](../../../docs/architecture/replication.md#replayed-edits)).
 - Recursion into a wire or JSON object tree stops at `maxObjectDepth` (`objects/Object.h`).
+- A new id comes from `newUuid()` (`NewUuid.h`), never from a generator of its own.
 - A user preference belongs in `ECS3DSettings`, not in a scene, a prefab or a snapshot.
 - Terrain data has its own rules in [terrain/AGENTS.md](terrain/AGENTS.md).
