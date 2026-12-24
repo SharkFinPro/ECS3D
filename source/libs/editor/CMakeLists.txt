@@ -47,6 +47,7 @@ add_library(${PROJECT_NAME}
   TerrainCreateFlow.cpp
   TerrainCreateFlow.h
   UnsavedChanges.h
+  ModalPopups.h
   UndoRequestGate.h
   EditorConnectionState.h
   PlayControls.h

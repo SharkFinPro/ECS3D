@@ -103,6 +103,7 @@ add_executable(${PROJECT_NAME}
   AssetReferencesTest.cpp
   AssetWireTypeTest.cpp
   UnsavedChangesTest.cpp
+  ModalPopupsTest.cpp
   AssetFilterTest.cpp
   ConsolePanelLayoutTest.cpp
   SettingsPanelLayoutTest.cpp
