@@ -123,6 +123,14 @@ connection and can lose the answer. A peer whose handshake never arrives, or who
 closed unanswered. `ClientConnect` waits for the answer inside `ConnectTimeoutMs` and returns the result;
 `refused` and `timedOut` are its own findings. A failed connect does not also raise the lost-connection callback.
 
+## Connection caps
+
+`ConnectionLimiter` caps the connections a server holds, in total and per address, from accept until the socket
+closes, so one still in its handshake counts. A socket over a cap is closed at accept, so the peer sees only a
+dropped connection. Rejection warnings, for a cap or a failed handshake, are limited to three a second; the first one
+after that second reports how many were left out. The caps reach the backend through
+`Transport.serverSetConnectionCaps` (`NetServer::setConnectionCaps`, called before `start`).
+
 ## Traffic counters
 
 `NetServer` and `NetClient` each own a `net::TrafficCounters` (`traffic()`), which keeps monotonic per-`MessageType`

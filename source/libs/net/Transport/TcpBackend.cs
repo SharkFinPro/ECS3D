@@ -330,11 +330,16 @@ internal sealed class TcpBackend : TransportBackend
       // thread makes.
       client.SendTimeout = SendTimeoutMs;
 
+      if (!TryClaimSlot(client, out var address))
+      {
+        continue;
+      }
+
       var connId = Interlocked.Increment(ref _nextConnId);
 
       // Not added to _clients yet - it has not proven itself with a handshake, and _clients is the
       // broadcast list. Tracked in _pending instead so ServerStop can still close it.
-      var thread = new Thread(() => ServerReceiveLoop(client, connId))
+      var thread = new Thread(() => ServerReceiveLoop(client, connId, address))
       {
         IsBackground = true,
         Name = "ecs3d-net-client"
@@ -362,6 +367,7 @@ internal sealed class TcpBackend : TransportBackend
       if (!accepted)
       {
         try { client.Close(); } catch { /* ignore */ }
+        Limiter.Release(address);
         continue;
       }
 
@@ -384,14 +390,14 @@ internal sealed class TcpBackend : TransportBackend
     if (!ReadFrame(stream, out var handshakeType, out var handshakePayload, MaxHandshakeBytes, handshakeDeadline,
           BodyReadTimeoutMs))
     {
-      Transport.Log(TransportLogLevel.Warn, "Rejected a connection that failed the handshake.");
+      Rejections.Warn("Rejected a connection that failed the handshake.");
       return null;
     }
 
     var result = TryAuthorizeHandshake(handshakeType, handshakePayload, out var grantedRole);
     if (result != ConnectResult.Accepted)
     {
-      Transport.Log(TransportLogLevel.Warn, $"Rejected a connection that failed the handshake. ({result})");
+      Rejections.Warn($"Rejected a connection that failed the handshake. ({result})");
       AnswerAndLinger(client, FrameBytes(ConnectAnswerType, [(byte)result]));
       return null;
     }
@@ -417,7 +423,7 @@ internal sealed class TcpBackend : TransportBackend
     return admitted;
   }
 
-  private void ServerReceiveLoop(TcpClient client, int connId)
+  private void ServerReceiveLoop(TcpClient client, int connId, IPAddress address)
   {
     Connection? conn = null;
 
@@ -455,6 +461,7 @@ internal sealed class TcpBackend : TransportBackend
     }
 
     try { client.Close(); } catch { /* ignore */ }
+    Limiter.Release(address);
 
     try
     {
