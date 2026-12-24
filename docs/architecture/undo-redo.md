@@ -200,7 +200,7 @@ the menu items read `EditHistory::nextUndoLabel()`/`nextRedoLabel()` (built from
 `EditCommand::describeForMenu()`) to name the action they would perform ("Undo Rename Cube") instead of
 showing a bare "Undo"/"Redo", and disable themselves with nothing to act on, a read-only server, or a
 request already in flight - `requestUndo()`/`requestRedo()` ignore a further request once one has actually
-popped a stack entry (the in-flight gate, its injectable clock and the `gainedOneEntry`/`canActOnHistoryItem` checks are the headless `editor/UndoRequestGate.h`) until the server's rebroadcast lands (`handleSnapshot`/`handleSceneEdit`/`handleEditComponent`) or a
+popped a stack entry (the in-flight gate, its injectable clock and the `gainedOneEntry`/`canActOnHistoryItem` checks are the headless `editor/UndoRequestGate.h`) until the server's rebroadcast lands (`handleSnapshot`/`handleSceneEdit`/`handleEditComponent`/`handleAssetChange`) or a
 short timeout passes, since undo validates against the editor's replicated view, which only updates on that
 rebroadcast, and a second press inside one round trip would otherwise validate against a still-stale value.
 A refusal for a stale target (`targetMissing`/`targetChanged`) is logged with the step's label, the

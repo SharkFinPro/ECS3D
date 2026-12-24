@@ -4,6 +4,7 @@
 #include <ProjectChecksum.h>
 #include <ProjectPaths.h>
 #include <ProjectPacker.h>
+#include <AssetBroadcast.h>
 #include <EditBroadcast.h>
 #include <Replication.h>
 #include <PlayerSlots.h>
@@ -670,6 +671,12 @@ void ClientApp::applyStructureMessage(const net::Message& message)
       handleObjectComponentsChanged(message);
       break;
 
+    case net::MessageType::addAsset:
+    case net::MessageType::renameAsset:
+    case net::MessageType::removeAsset:
+      handleAssetChange(message);
+      break;
+
     default: break;
   }
 }
@@ -720,6 +727,12 @@ void ClientApp::handleEditComponent(const net::Message& message) const
     const auto result = replication::applyComponentEdit(*scene->getObjectManager(), message);
     replication::logMissedComponentEdit(result, message, LogCategory::client);
   }
+}
+
+void ClientApp::handleAssetChange(const net::Message& message) const
+{
+  replication::applyAssetBroadcast(*m_assetRegistry, *m_sceneManager, m_componentRegistry, message,
+                                   LogCategory::client);
 }
 
 void ClientApp::handleSceneEdit(const net::Message& message) const

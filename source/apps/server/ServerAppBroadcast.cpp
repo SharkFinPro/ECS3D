@@ -61,14 +61,7 @@ net::Message ServerApp::buildSnapshot(uint32_t& buildMicros)
 
   // Run after the project is loaded or the scripts are recompiled, so the Script slot lists exactly the classes
   // the server can attach, whatever the project file lists.
-  try
-  {
-    syncScriptClassAssets(*m_assetRegistry, m_scriptSystem->scriptClassNames());
-  }
-  catch (const std::exception& e)
-  {
-    Log::error(LogCategory::server, std::string("Script class assets were not registered: ") + e.what());
-  }
+  static_cast<void>(syncScriptAssets());
 
   // A terrain added, dropped or re-added here changes its volume without a restart of the join streams.
   const auto volumesBefore = terrain::captureVolumes(*m_terrainStore);
@@ -88,6 +81,19 @@ net::Message ServerApp::buildSnapshot(uint32_t& buildMicros)
   buildMicros = saturatedTo<uint32_t>(static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(
     std::chrono::steady_clock::now() - buildStart).count()));
   return message;
+}
+
+bool ServerApp::syncScriptAssets() const
+{
+  try
+  {
+    return syncScriptClassAssets(*m_assetRegistry, m_scriptSystem->scriptClassNames());
+  }
+  catch (const std::exception& e)
+  {
+    Log::error(LogCategory::server, std::string("Script class assets were not registered: ") + e.what());
+    return false;
+  }
 }
 
 void ServerApp::syncScripts(SceneAsset& scene) const

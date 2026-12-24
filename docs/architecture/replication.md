@@ -74,6 +74,14 @@ added script is followed by a `setSceneScriptFields` holding its instance's fiel
 Every other op (`duplicateObject`, `instantiatePrefab`, `restoreObject`, or a batch holding one) is answered with a
 snapshot.
 
+An accepted `addAsset`, `renameAsset` or `removeAsset` for any asset but a terrain goes back to every connection
+too (`data/AssetBroadcast.{h,cpp}`). An add carries the record the registry kept, which can have an older uuid than
+the request (a saved-over prefab) or another name (a scene), and an added scene carries its whole content. A view
+replaces whatever it holds under that uuid or name, so the editor that applied the edit first converges too. The
+server takes a snapshot instead for a terrain (which the snapshot reconciles with its volume), a refusal, and an
+edit after which the compiled script classes change other `Script` records (`syncScriptClassAssets`). A
+`loadScene` naming a removed scene is answered with a snapshot, because its sender had already switched.
+
 ## Drift checksums
 
 Views apply a stream of incremental messages, so an edit server checks that they still agree with it. After an
@@ -161,12 +169,12 @@ list. `applySceneEdit` refuses them, so a batch holding one is malformed.
 
 The asset-mutation trio (`addAsset`/`renameAsset`/`removeAsset`, built/packed in `data/Replication.{h,cpp}`,
 applied by `AssetRegistry`) all follow the **local-apply-then-send** shape: the editor mutates its own
-registry for instant feedback, then sends the op and the server re-snapshots. **Rename is display-only for
-the file assets and prefabs** — a `renameAsset` sets an optional `AssetRecord::displayName` override (threaded
+registry for instant feedback, then sends the op and the server answers it
+([Replayed edits](#replayed-edits)). **Rename is display-only for the file assets and prefabs** — a `renameAsset` sets an optional `AssetRecord::displayName` override (threaded
 through `serialize`/`loadFromJSON`/`pack`/`unpack` like every other field); the file on disk and `path` (the
 registry key, and the name-key for prefabs/scenes) are untouched by it. **A scene rename changes the scene's
 real name** — the op's `displayName` is the new name, `applyRenameAsset` sets it on the `SceneAsset` and re-keys
-the scene's registry record, and the next snapshot replicates it. It is refused (the function returns false,
+the scene's registry record. It is refused (the function returns false,
 nothing changes, the server logs a warning and still re-snapshots) for an unknown uuid, a scene record with no
 `SceneAsset`, or a name `replication::isSceneNameAvailable` rejects: blank, or the registry path key of any other
 record (another scene, a prefab, a model or texture path) or another scene's name. The editor's name field asks

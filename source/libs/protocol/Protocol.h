@@ -46,7 +46,7 @@ enum class MessageType : uint8_t {
   sceneControl,  // editor -> server: scene lifecycle (SceneControlOp + optional scene uuid); server re-snapshots
   loadProject,   // editor -> server: replace the project with this packed blob, then optionally the project root
                  // (one string, see appendProjectScriptRoot) the server compiles scripts from; server re-snapshots
-  addAsset,      // editor -> server: register a new asset (model/texture/script/scene); server re-snapshots
+  addAsset,      // editor -> server -> all: register an asset; the server sends back the record it kept (terrain: snapshot)
   editStatus,    // server -> client: whether this server accepts edits ({ editable: bool }); sent on join
   sceneStatus,   // server -> client: current scene lifecycle state ({ status: "running"|"paused"|"stopped" })
   objectSpawned, // server -> client: one object created at runtime (Object::pack); spliced into the scene
@@ -54,8 +54,8 @@ enum class MessageType : uint8_t {
   playerSlot,    // server -> client: (nonce uint64, slot int32) - the player slot bound to the client whose
                  // join carried this nonce; also the answer to a possessSlot. Sent to that connection
                  // alone; the nonce lets the client match it to its request.
-  renameAsset,   // editor -> server: set an asset's display-name override, or a scene's name (replication::packRenameAsset); server re-snapshots
-  removeAsset,   // editor -> server: drop an asset by uuid (replication::packRemoveAsset); server re-snapshots.
+  renameAsset,   // editor -> server: set an asset's display-name override, or a scene's name (replication::packRenameAsset); sent back like addAsset
+  removeAsset,   // editor -> server: drop an asset by uuid (replication::packRemoveAsset); sent back like addAsset.
                  // A scene is refused while it is active, the only one, or the scene is not stopped.
   serverLog,     // server -> editor connections only: a batch of the server's own log entries
                  // (net::packServerLog / net::unpackServerLog), so the editor's Console shows what the

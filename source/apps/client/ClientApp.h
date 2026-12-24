@@ -166,7 +166,7 @@ private:
 
   void applyMessage(const net::Message& message);
 
-  // The sceneEdit and script-driven object messages, split out of applyMessage().
+  // The sceneEdit, asset and script-driven object messages, split out of applyMessage().
   void applyStructureMessage(const net::Message& message);
 
   void handleSnapshot(const net::Message& message);
@@ -178,6 +178,8 @@ private:
   void handleEditComponent(const net::Message& message) const;
 
   void handleSceneEdit(const net::Message& message) const;
+
+  void handleAssetChange(const net::Message& message) const;
 
   void handleObjectSpawned(const net::Message& message) const;
 

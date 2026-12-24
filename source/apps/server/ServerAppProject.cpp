@@ -479,6 +479,8 @@ void ServerApp::loadScene(const std::string& sceneUUID)
   const auto scene = m_sceneManager->getScene(parsed.value());
   if (!scene)
   {
+    // The sender switched to it locally; if it was removed before the sender heard, only a snapshot undoes that.
+    broadcastSnapshot(net::SnapshotReason::editRefusedResync);
     return;
   }
 

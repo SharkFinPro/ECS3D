@@ -14,7 +14,7 @@
 // The decisions behind editing a particle effect asset in place, without any drawing: the working copy, which
 // record it belongs to, and when an edit reaches the history and the network.
 //
-// Like a prefab body, an effect update is an addAsset that makes the server re-snapshot the whole project, so a
+// Like a prefab body, an effect update is an addAsset carrying the whole body to every view, so a
 // slider drag must not send per frame. Each edit previews at once (a local registry update only, so the viewport
 // follows the drag) and the commit - one history entry plus the send - waits until no widget is active or the
 // selection changes. The body at the start of the pending change is the history entry's "before".
