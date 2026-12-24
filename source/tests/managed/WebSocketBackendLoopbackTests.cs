@@ -212,12 +212,11 @@ public sealed class WebSocketBackendLoopbackTests : IDisposable
   }
 
   // A closed socket frees its slot just after the peer can see the close, so the connect is retried.
-  private WebSocketBackend ConnectOnceASlotFrees(int port)
+  private void ConnectOnceASlotFrees(int port)
   {
     var client = new WebSocketBackend();
     _clients.Add(client);
     WaitFor(() => client.ClientConnect("127.0.0.1", port, RolePlayer, "") == 1, "a slot to free", RefusalWaitMs);
-    return client;
   }
 
   private RawPeer ConnectRaw(int port, int? receiveBufferBytes = null, byte role = RolePlayer,
