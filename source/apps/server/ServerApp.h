@@ -6,6 +6,7 @@
 #include <Lane.h>
 #include <PhysicsSystem.h>
 #include <SnapshotLog.h>
+#include <StateDeltaStream.h>
 #include "BadMessageLimiter.h"
 #include "ServerPolicy.h"
 #include "ResyncThrottle.h"
@@ -60,6 +61,8 @@ public:
   struct LaunchOptions {
     std::string project;
     int port = net::defaultPort;
+    // The IP literal to listen on; empty means every interface.
+    std::string bindAddress;
     // When set, the bound port is written here once the server is listening, for a parent that launched it with --port 0.
     std::string portFile;
     bool editMode = false;
@@ -73,6 +76,8 @@ public:
     bool simulateWhenEmpty = false;
     // Seconds between stats lines in the log; 0 turns them off.
     int statsIntervalSeconds = 10;
+    // Compile the scripts without optimization, for a debugger.
+    bool debugScripts = false;
   };
 
   explicit ServerApp(LaunchOptions options);
@@ -120,6 +125,8 @@ private:
   // LogBindings) can be forwarded to editor connections - the local console window some launches show is
   // separate from this and keeps working either way. Null on a non-edit server. See forwardLogToEditors.
   std::shared_ptr<RemoteLogSink> m_remoteLogSink;
+
+  StateDeltaStream m_stateDeltaStream;
 
   profile::Lane m_lane;
   StatsCounters m_counters;
@@ -383,7 +390,7 @@ private:
 
   void broadcastSceneStatus() const;
 
-  void broadcastStateDelta() const;
+  void broadcastStateDelta();
 
   // Drain the spawn/destroy a script requested this tick (buffered on BindingContext): broadcast an
   // objectSpawned/objectDestroyed per change, then actually delete the marked objects. Runs after the

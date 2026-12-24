@@ -11,7 +11,7 @@ namespace {
   const std::string kType = "ECS3DNetTransport.Transport, ECS3DNetTransport";
 
   // Returns the bound port, or a ServerStartError.
-  using ServerStartFn = int32_t(*)(int32_t, uint8_t, const char*);
+  using ServerStartFn = int32_t(*)(int32_t, uint8_t, const char*, const char*);
   using ServerStopFn = void(*)();
   using ServerBroadcastFn = void(*)(uint8_t, const uint8_t*, int32_t);
   // connIds/connIdCount name the specific connections to send to (never every
@@ -27,8 +27,8 @@ ManagedServerTransport::ManagedServerTransport(std::shared_ptr<ManagedHost> host
   : m_host(std::move(host))
 {}
 
-int32_t ManagedServerTransport::start(const int32_t port, const bool editMode, const std::string& authToken,
-                                      const ServerCallbacks& callbacks)
+int32_t ManagedServerTransport::start(const int32_t port, const std::string& bindAddress, const bool editMode,
+                                      const std::string& authToken, const ServerCallbacks& callbacks)
 {
   m_startFn = m_host->getDelegate(kAssembly, kType, "serverStart");
   m_stopFn = m_host->getDelegate(kAssembly, kType, "serverStop");
@@ -46,7 +46,8 @@ int32_t ManagedServerTransport::start(const int32_t port, const bool editMode, c
   reinterpret_cast<SetCallbackFn>(setAuthorizedCallbackFn)(reinterpret_cast<void*>(callbacks.authorized));
   reinterpret_cast<SetCallbackFn>(setLogCallbackFn)(reinterpret_cast<void*>(&transportLog));
 
-  return reinterpret_cast<ServerStartFn>(m_startFn)(port, editMode ? 1 : 0, authToken.c_str());
+  return reinterpret_cast<ServerStartFn>(m_startFn)(port, editMode ? 1 : 0, authToken.c_str(),
+                                                     bindAddress.c_str());
 }
 
 void ManagedServerTransport::stop()

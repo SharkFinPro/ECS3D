@@ -1,4 +1,5 @@
 using System;
+using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 
@@ -10,6 +11,7 @@ internal enum ServerStartError
   AddressInUse = -1,
   InvalidPort = -2,
   Failed = -3,
+  InvalidAddress = -4,
 }
 
 // Matches net::LogLevel's trace..error == 0..4 (asserted on the native side); passed as the int in
@@ -124,18 +126,65 @@ public static unsafe class Transport
     _serverAuthorized = (delegate* unmanaged<int, byte, void>)fn;
   }
 
+  // Null or empty means every interface. Takes IPv4 or IPv6 literals, not host names.
+  internal static bool TryParseBindAddress(string? text, out IPAddress address)
+  {
+    if (string.IsNullOrEmpty(text))
+    {
+      address = IPAddress.Any;
+      return true;
+    }
+
+    // IPv4 must be written in full: the parser reads "192.168.1" as 192.168.0.1 and "0" as every interface.
+    if (!IPAddress.TryParse(text, out var parsed) ||
+        (parsed.AddressFamily == AddressFamily.InterNetwork && parsed.ToString() != text))
+    {
+      address = IPAddress.None;
+      return false;
+    }
+
+    address = parsed;
+    return true;
+  }
+
+  // An exclusive listener elsewhere on the port makes Windows report AccessDenied rather than
+  // AddressAlreadyInUse. A reserved or privileged port reports it too.
+  internal static ServerStartError StartErrorFor(SocketError error)
+  {
+    return error switch
+    {
+      SocketError.AddressAlreadyInUse or SocketError.AccessDenied => ServerStartError.AddressInUse,
+      SocketError.AddressNotAvailable => ServerStartError.InvalidAddress,
+      _ => ServerStartError.Failed,
+    };
+  }
+
   [UnmanagedCallersOnly]
-  public static int serverStart(int port, byte editMode, IntPtr expectedTokenUtf8)
+  public static int serverStart(int port, byte editMode, IntPtr expectedTokenUtf8, IntPtr bindAddressUtf8)
   {
     // Returns the bound port, or a ServerStartError. An exception escaping an UnmanagedCallersOnly
     // method terminates the process, so nothing may propagate from here.
     try
     {
+      var bindText = Marshal.PtrToStringUTF8(bindAddressUtf8);
+      if (!TryParseBindAddress(bindText, out var bindAddress))
+      {
+        Log(TransportLogLevel.Error, $"Server start failed: '{bindText}' is not an IP address.");
+        return (int)ServerStartError.InvalidAddress;
+      }
+
+      _backend.BindAddress = bindAddress;
       return _backend.ServerStart(port, editMode != 0, Marshal.PtrToStringUTF8(expectedTokenUtf8) ?? "");
     }
-    catch (SocketException e) when (e.SocketErrorCode == SocketError.AddressAlreadyInUse)
+    catch (SocketException e)
     {
-      return (int)ServerStartError.AddressInUse;
+      var error = StartErrorFor(e.SocketErrorCode);
+      if (error == ServerStartError.Failed)
+      {
+        Log(TransportLogLevel.Error, $"Server start failed: {e.Message}");
+      }
+
+      return (int)error;
     }
     catch (ArgumentOutOfRangeException)
     {
@@ -208,9 +257,9 @@ public static unsafe class Transport
   }
 
   [UnmanagedCallersOnly]
-  public static void clientSend(byte type, IntPtr data, int len)
+  public static void clientSend(byte type, IntPtr data, int len, byte droppable)
   {
-    _backend.ClientSend(type, data, len);
+    _backend.ClientSend(type, data, len, droppable != 0);
   }
 
   // -- Delivery into C++ (shared by every backend) --

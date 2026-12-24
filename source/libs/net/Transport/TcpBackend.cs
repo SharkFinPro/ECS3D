@@ -14,7 +14,7 @@ namespace ECS3DNetTransport;
 // payload) followed by the bytes. Inbound delivery is push: a per-connection thread reads frames and
 // invokes the C++ callback (via Transport.DeliverServer/DeliverClient) on the socket thread. Server outbound
 // is queued per connection and written by that connection's own sender thread, so the tick thread never
-// blocks on a peer; the client sends directly from its caller.
+// blocks on a peer; the client queues the same way, so the thread that draws never blocks on the server.
 internal sealed class TcpBackend : TransportBackend
 {
   // -- Server --
@@ -69,7 +69,19 @@ internal sealed class TcpBackend : TransportBackend
   internal Action<int>? ServerConnectionExiting;
 
   // -- Client --
-  private TcpClient? _client;
+  // One object per connection, so a swap moves the socket, its queue and its sender together and a sender
+  // only ever writes to its own socket.
+  private sealed class ClientLink(TcpClient client, SendQueue outbox)
+  {
+    public readonly TcpClient Client = client;
+    public readonly SendQueue Outbox = outbox;
+    // Set once, before the link is published.
+    public Thread? Sender;
+    // Set while ClientDisconnect flushes, so what still arrives is no longer delivered.
+    public volatile bool Closing;
+  }
+
+  private ClientLink? _link;
   private Thread? _clientThread;
   private volatile bool _clientRunning;
 
@@ -88,7 +100,7 @@ internal sealed class TcpBackend : TransportBackend
     EditMode = editMode;
     ExpectedToken = expectedToken;
 
-    _listener = new TcpListener(IPAddress.Any, port);
+    _listener = CreateListener(BindAddress, port);
 
     try
     {
@@ -109,10 +121,14 @@ internal sealed class TcpBackend : TransportBackend
     _acceptThread = new Thread(AcceptLoop) { IsBackground = true, Name = "ecs3d-net-accept" };
     _acceptThread.Start();
 
-    Transport.Log(TransportLogLevel.Info, $"TCP server listening on port {boundPort} (editMode={EditMode}).");
+    Transport.Log(TransportLogLevel.Info,
+      $"TCP server listening on port {boundPort} at {BindAddress} (editMode={EditMode}).");
 
     return boundPort;
   }
+
+  // Null while the server is not listening.
+  internal IPEndPoint? ListenerEndpoint => (IPEndPoint?)_listener?.LocalEndpoint;
 
   private int BoundPort()
   {
@@ -480,29 +496,29 @@ internal sealed class TcpBackend : TransportBackend
       return 1;
     }
 
+    TcpClient? client = null;
     try
     {
-      _client = new TcpClient();
+      client = new TcpClient();
 
       // Scoped to the connect alone: disposing the source kills its pending timer, so a slow but
       // successful connect cannot be aborted once the connection is live.
       using (var connectCts = new CancellationTokenSource(ConnectTimeoutMs))
       {
-        _client.ConnectAsync(host, port, connectCts.Token).AsTask().GetAwaiter().GetResult();
+        client.ConnectAsync(host, port, connectCts.Token).AsTask().GetAwaiter().GetResult();
       }
 
-      _client.NoDelay = true;
+      client.NoDelay = true;
 
       // Send role + token as the first frame so the server can authorize this connection (in
       // particular grant Role.editor) before any protocol message. Same wire format everywhere.
-      SendHandshake(role, token);
+      SendHandshake(client, role, token);
     }
     catch (OperationCanceledException)
     {
       Transport.Log(TransportLogLevel.Warn, $"Connect to {host}:{port} timed out after {ConnectTimeoutMs} ms.");
 
-      try { _client?.Close(); } catch { /* ignore */ }
-      _client = null;
+      try { client?.Close(); } catch { /* ignore */ }
 
       return 0;
     }
@@ -510,15 +526,19 @@ internal sealed class TcpBackend : TransportBackend
     {
       Transport.Log(TransportLogLevel.Warn, $"Client failed to connect to {host}:{port}: {e.Message}");
 
-      try { _client?.Close(); } catch { /* ignore */ }
-      _client = null;
+      try { client?.Close(); } catch { /* ignore */ }
 
       return 0;
     }
 
+    // Started after the handshake is written, so nothing can reach the socket ahead of it.
+    var link = new ClientLink(client, new SendQueue(MaxQueuedClientBytes));
+    link.Sender = new Thread(() => ClientSendLoop(link)) { IsBackground = true, Name = "ecs3d-net-send" };
+    link.Sender.Start();
+    _link = link;
     _clientRunning = true;
 
-    _clientThread = new Thread(() => ClientReceiveLoop(_client!)) { IsBackground = true, Name = "ecs3d-net-recv" };
+    _clientThread = new Thread(() => ClientReceiveLoop(link)) { IsBackground = true, Name = "ecs3d-net-recv" };
     _clientThread.Start();
 
     Transport.Log(TransportLogLevel.Info, $"Connected to {host}:{port}.");
@@ -532,49 +552,126 @@ internal sealed class TcpBackend : TransportBackend
 
   private void DisconnectClient()
   {
+    // Take ownership atomically so ClientSend queues nothing more and a racing send failure leaves the
+    // socket to this call.
+    var link = Interlocked.Exchange(ref _link, null);
+    if (link != null)
+    {
+      FlushClient(link);
+    }
+
+    // Cleared after the flush, which needs the receive loop to keep reading.
     _clientRunning = false;
 
-    // Take ownership atomically so a racing ClientReceiveLoop cleanup can't also close the same instance.
-    var client = Interlocked.Exchange(ref _client, null);
-    try { client?.Close(); } catch { /* already closed */ }
+    link?.Outbox.Close();
+    try { link?.Client.Close(); } catch { /* already closed */ }
 
-    // Closing the socket only unblocks the receive loop's blocked read; join so this call (and therefore
-    // NetClient::disconnect) does not return while that thread can still call back into the C++ NetClient
-    // it is tearing down.
+    // Closing the socket only unblocks each thread's blocked read or write; join so this call (and
+    // therefore NetClient::disconnect) does not return while the receive thread can still call back into
+    // the C++ NetClient it is tearing down.
     JoinThread(_clientThread, "client receive");
     _clientThread = null;
+    JoinThread(link?.Sender, "send");
   }
 
-  public override void ClientSend(byte type, nint data, int len)
+  // Gives the queued messages up to ClientFlushTimeoutMs to reach the server.
+  private void FlushClient(ClientLink link)
   {
-    var client = _client;
-    if (client is null || TooLargeToSend(len))
+    var deadline = Environment.TickCount64 + ClientFlushTimeoutMs;
+    link.Closing = true;
+    link.Outbox.Complete();
+    ClientFlushStarted?.Invoke();
+
+    var drained = JoinUntil(link.Sender, deadline);
+    if (!drained)
+    {
+      link.Outbox.Abandon();
+    }
+
+    if (link.Outbox.LostMessages)
+    {
+      LogQueuedLoss(drained);
+      return;
+    }
+
+    // Only droppable messages were left behind.
+    if (!drained)
     {
       return;
     }
 
-    var frame = Frame(type, data, len);
+    // Half-close, then wait for the server to close: closing a socket with unread data resets the
+    // connection, which can discard what was just sent.
     try
     {
-      // GetStream() is in the try too: a racing teardown can dispose client between the read above and
-      // here, and that throws ObjectDisposedException out of GetStream() itself, not just Write.
-      client.GetStream().Write(frame, 0, frame.Length);
+      link.Client.Client.Shutdown(SocketShutdown.Send);
     }
     catch
     {
-      // Drop this instance specifically, not whatever is current - a reconnect may have replaced it.
-      if (Interlocked.CompareExchange(ref _client, null, client) == client)
+      // The connection is already gone, so there is nothing to wait for.
+      return;
+    }
+
+    if (!JoinUntil(_clientThread, deadline))
+    {
+      LogUnconfirmedClose();
+    }
+  }
+
+  public override void ClientSend(byte type, nint data, int len, bool droppable)
+  {
+    var link = _link;
+    if (link is null || TooLargeToSend(len))
+    {
+      return;
+    }
+
+    if (!link.Outbox.TryEnqueue(Frame(type, data, len), droppable) && DropClient(link))
+    {
+      Transport.Log(TransportLogLevel.Warn,
+        $"Closing the connection: {link.Outbox.MaxQueuedBytes} bytes are already waiting to be sent to the server.");
+    }
+  }
+
+  // Runs on the link's sender thread. A server that stops reading blocks only this thread.
+  private void ClientSendLoop(ClientLink link)
+  {
+    while (link.Outbox.Take() is { } frame)
+    {
+      try
       {
-        try { client.Close(); } catch { /* already closed */ }
+        link.Client.GetStream().Write(frame, 0, frame.Length);
+      }
+      catch
+      {
+        // The connection is gone; closing it makes the receive loop report that.
+        link.Outbox.Abandon();
+        DropClient(link);
+        return;
       }
     }
   }
 
-  private void ClientReceiveLoop(TcpClient client)
+  // Drops this link specifically, not whatever is current - a reconnect may have replaced it. False when
+  // something else already took it.
+  private bool DropClient(ClientLink link)
+  {
+    if (Interlocked.CompareExchange(ref _link, null, link) != link)
+    {
+      return false;
+    }
+
+    link.Outbox.Close();
+    try { link.Client.Close(); } catch { /* already closed */ }
+
+    return true;
+  }
+
+  private void ClientReceiveLoop(ClientLink link)
   {
     try
     {
-      var stream = client.GetStream();
+      var stream = link.Client.GetStream();
       while (_clientRunning)
       {
         if (!ReadFrame(stream, out var type, out var payload, bodyReadTimeoutMs: BodyReadTimeoutMs))
@@ -582,7 +679,10 @@ internal sealed class TcpBackend : TransportBackend
           break;
         }
 
-        Transport.DeliverClient(type, payload);
+        if (!link.Closing)
+        {
+          Transport.DeliverClient(type, payload);
+        }
       }
     }
     catch
@@ -594,21 +694,25 @@ internal sealed class TcpBackend : TransportBackend
 
     // Clear before closing so ClientSend never reaches a closed instance; the CAS leaves a newer
     // connection alone.
-    var previous = Interlocked.CompareExchange(ref _client, null, client);
-    try { client.Close(); } catch { /* already closed */ }
+    var previous = Interlocked.CompareExchange(ref _link, null, link);
+    link.Outbox.Close();
+    try { link.Client.Close(); } catch { /* already closed */ }
 
     // A different non-null value means a reconnect already replaced this connection; it was not lost.
-    if (previous == client || previous == null)
+    if (previous == link || previous == null)
     {
       // The single delivery point for a lost connection - the native side tells a real loss apart from
       // its own ClientDisconnect via m_disconnectRequested.
       Transport.DeliverClientDisconnect();
     }
+
+    // Last, so a sender slow to leave a blocked write cannot delay the notice.
+    JoinThread(link.Sender, "send");
   }
 
   // -- Framing helpers --
 
-  private void SendHandshake(byte role, string token)
+  private static void SendHandshake(TcpClient client, byte role, string token)
   {
     var tokenBytes = Encoding.UTF8.GetBytes(token);
 
@@ -617,7 +721,7 @@ internal sealed class TcpBackend : TransportBackend
     Array.Copy(tokenBytes, 0, payload, 1, tokenBytes.Length);
 
     var frame = FrameBytes(HandshakeType, payload);
-    _client!.GetStream().Write(frame, 0, frame.Length);
+    client.GetStream().Write(frame, 0, frame.Length);
   }
 
   // Internal (rather than private) so the wire framing - a 4-byte big-endian length covering the type

@@ -55,7 +55,6 @@ namespace {
     net::Message message(net::MessageType::undefined);
     message.write(ComponentType::modelRenderer);
     message.write(false);
-    message.write(false);
     message.write(reflectivity);
     message.write(uuids::uuid());
     message.write(uuids::uuid());
@@ -317,7 +316,6 @@ namespace {
   void fillModel(ModelRenderer& model)
   {
     model.setShouldRender(true);
-    model.setUseStandardPipeline(false);
     model.setReflectivity(0.4f);
     model.setModelUUID(modelId);
     model.setTextureUUID(textureId);
@@ -327,7 +325,6 @@ namespace {
   void expectModelFilled(const ModelRenderer& model)
   {
     EXPECT_TRUE(model.getShouldRender());
-    EXPECT_FALSE(model.getUseStandardPipeline());
     EXPECT_FLOAT_EQ(model.getReflectivity(), 0.4f);
     EXPECT_EQ(model.getModelUUID(), modelId);
     EXPECT_EQ(model.getTextureUUID(), textureId);
@@ -340,7 +337,7 @@ TEST(ModelRendererAccessors, GettersReturnWhatTheirSettersStored)
   ModelRenderer model;
 
   // Positive control: the defaults differ from what is stored below.
-  EXPECT_TRUE(model.getUseStandardPipeline());
+  EXPECT_FALSE(model.getShouldRender());
   EXPECT_TRUE(model.getModelUUID().is_nil());
   EXPECT_TRUE(model.getTextureUUID().is_nil());
   EXPECT_TRUE(model.getSpecularMapUUID().is_nil());
@@ -359,6 +356,21 @@ TEST(ModelRendererAccessors, SurvivesSerializeAndLoadFromJSON)
   loaded.loadFromJSON(source.serialize());
 
   expectModelFilled(loaded);
+}
+
+TEST(ModelRendererAccessors, IgnoresAPipelineKeyInAProjectAndDoesNotWriteItBack)
+{
+  ModelRenderer source;
+  fillModel(source);
+
+  auto saved = source.serialize();
+  saved["useStandardPipeline"] = false;
+
+  ModelRenderer loaded;
+  loaded.loadFromJSON(saved);
+
+  expectModelFilled(loaded);
+  EXPECT_FALSE(loaded.serialize().contains("useStandardPipeline"));
 }
 
 TEST(ModelRendererAccessors, SurvivesPackAndUnpack)
