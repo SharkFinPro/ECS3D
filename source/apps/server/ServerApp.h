@@ -73,6 +73,8 @@ public:
     bool simulateWhenEmpty = false;
     // Seconds between stats lines in the log; 0 turns them off.
     int statsIntervalSeconds = 10;
+    // Compile the scripts without optimization, for a debugger.
+    bool debugScripts = false;
   };
 
   explicit ServerApp(LaunchOptions options);

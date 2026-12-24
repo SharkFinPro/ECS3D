@@ -158,6 +158,9 @@ public:
 private:
   LaunchOptions m_options;
 
+  // The script mode the spawned server was launched with; empty when attached to a server with --host.
+  std::optional<bool> m_sessionDebugScripts;
+
   std::shared_ptr<ManagedHost> m_host;
   std::unique_ptr<net::ServerProcess> m_serverProcess;
   std::shared_ptr<net::NetClient> m_netClient;

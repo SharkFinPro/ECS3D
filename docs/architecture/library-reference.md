@@ -39,6 +39,7 @@ and write, `0` unlimited; the `resolve*` helpers let a command-line flag overrid
 persisting; the client keys live in `client-settings.json`, the editor keys in `settings.json`),
 `EditorLayoutSettings` (the ImGui ini text under `editor.layout.imgui`, plus `hasDockLayout`, which decides whether
 a saved string holds a dock tree),
+`EditorScriptSettings` (whether the editor's spawned server compiles scripts unoptimized, default off),
 `EditorGizmoSettings` (clamped get/set for the viewport gizmo's snap toggle and translate/rotate/scale step
 sizes; returns plain values rather than a `gizmo::Snap`, which keeps settings below the editor lib in the
 dependency direction under Build System), `EditorTerrainSettings` (per-tool brush radius, strength and falloff under

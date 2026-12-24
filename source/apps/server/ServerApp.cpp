@@ -53,7 +53,8 @@
 void ServerApp::buildScriptSystem()
 {
   const auto scriptDirs = scripting::scriptDirectories(scripting::defaultUserScriptsDir, m_projectRoot);
-  m_scriptSystem = std::make_shared<ScriptSystem>(makeScriptEngineFactory(m_host, scriptDirs), scriptDirs);
+  m_scriptSystem = std::make_shared<ScriptSystem>(makeScriptEngineFactory(m_host, scriptDirs, m_options.debugScripts),
+                                                  scriptDirs);
 }
 
 ServerApp::ServerApp(LaunchOptions options)
