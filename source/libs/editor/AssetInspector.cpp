@@ -3,6 +3,7 @@
 #include "AssetNaming.h"
 #include "GuiComponents.h"
 #include "ModalPopups.h"
+#include "NameInput.h"
 #include "ObjectInspector.h"
 #include "ParticleEffectInspector.h"
 #include "PrefabBodyEdits.h"
@@ -83,6 +84,11 @@ void AssetInspector::setUpdatePrefabBodyCallback(UpdatePrefabBodyCallback callba
   m_prefabEdits->setSendCallback(std::move(callback));
 }
 
+bool AssetInspector::hasUnsentEdit() const
+{
+  return m_particleEffectInspector->hasPendingEdit();
+}
+
 void AssetInspector::setParticleEffectCallbacks(PreviewParticleEffectCallback preview,
                                                 CommitParticleEffectCallback commit)
 {
@@ -98,7 +104,7 @@ void AssetInspector::setAssetRegistry(const AssetRegistry* registry)
 }
 
 namespace {
-  // Whether the asset is a flat file asset (or prefab) the registry owns, so it takes a live display-name
+  // Whether the asset is a flat file asset (or prefab) the registry owns, so it takes a display-name
   // override and can be deleted from here. A Scene record is regenerated from the SceneManager on every
   // snapshot, so a scene rename changes the scene's real name instead (displaySceneNameField).
   bool isRenamable(const AssetType type)
@@ -137,6 +143,11 @@ void AssetInspector::display(const AssetRecord& record, const std::optional<uuid
 {
   flushPendingSceneName(record.uuid);
 
+  if (!isRenamable(record.type))
+  {
+    leaveAssetNameField();
+  }
+
   if (record.type != AssetType::Prefab)
   {
     m_prefabEdits->settle();
@@ -173,41 +184,36 @@ void AssetInspector::display(const AssetRecord& record, const std::optional<uuid
   displayDeleteButton(record, activeSceneUUID);
   displayDeleteConfirmationModal(record);
 
-  sendQueuedSceneRenames();
+  sendQueuedRenames();
 }
 
 void AssetInspector::displayHeader(const AssetRecord& record)
 {
-  // Re-seed the name buffer with the effective display name when the selection changes (only then, so an
-  // external rename can't overwrite an in-progress edit - same discipline as ObjectInspector).
-  if (m_nameEditUUID != record.uuid)
-  {
-    m_nameEditUUID = record.uuid;
-    const auto name = assetDisplay::name(record);
-    const auto len = std::min(name.size(), m_nameEditBuffer.size() - 1);
-    name.copy(m_nameEditBuffer.data(), len);
-    m_nameEditBuffer[len] = '\0';
-  }
-
   if (record.type == AssetType::Scene)
   {
-    displaySceneNameField(record);
-  }
-  else if (isRenamable(record.type))
-  {
-    ImGui::BeginDisabled(!m_editable);
-    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
-    if (ImGui::InputText(("##assetName" + uuids::to_string(record.uuid)).c_str(),
-                         m_nameEditBuffer.data(), m_nameEditBuffer.size()) && m_onRename)
+    if (m_nameEditUUID != record.uuid)
     {
-      // Immediate send on each edit (like object rename), so switching selection can't lose the change.
-      m_onRename(record.uuid, m_nameEditBuffer.data());
+      m_nameEditUUID = record.uuid;
+      const auto name = assetDisplay::name(record);
+      const auto len = std::min(name.size(), m_nameEditBuffer.size() - 1);
+      name.copy(m_nameEditBuffer.data(), len);
+      m_nameEditBuffer[len] = '\0';
     }
-    ImGui::EndDisabled();
+
+    displaySceneNameField(record);
   }
   else
   {
-    ImGui::TextColored(theme::t1, "%s", assetDisplay::name(record).c_str());
+    m_nameEditUUID.reset();
+
+    if (isRenamable(record.type))
+    {
+      displayAssetNameField(record);
+    }
+    else
+    {
+      ImGui::TextColored(theme::t1, "%s", assetDisplay::name(record).c_str());
+    }
   }
 
   ImGui::Spacing();
@@ -224,6 +230,28 @@ void AssetInspector::displayHeader(const AssetRecord& record)
   {
     gc::rowLabel("Path");
     ImGui::TextColored(theme::t2, "%s", record.path.c_str());
+  }
+}
+
+void AssetInspector::displayAssetNameField(const AssetRecord& record)
+{
+  ImGui::BeginDisabled(!m_editable);
+  ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+  auto renames = m_assetNameField.frame(record.uuid, assetDisplay::name(record), m_assetNameText, canRenameAsset(),
+    [&](std::string& text) { return drawNameInput("##assetName" + uuids::to_string(record.uuid), text); });
+  ImGui::EndDisabled();
+
+  for (auto& [assetUUID, name] : renames)
+  {
+    m_queuedRenames.emplace_back(assetUUID, std::move(name));
+  }
+}
+
+void AssetInspector::leaveAssetNameField()
+{
+  if (auto rename = m_assetNameField.leave(m_assetNameText, canRenameAsset()))
+  {
+    m_queuedRenames.emplace_back(rename->objectUUID, std::move(rename->name));
   }
 }
 
@@ -283,7 +311,7 @@ void AssetInspector::queueSceneRename(const uuids::uuid& sceneUUID, const std::s
     return;
   }
 
-  m_queuedSceneRenames.emplace_back(sceneUUID, name);
+  m_queuedRenames.emplace_back(sceneUUID, name);
 }
 
 void AssetInspector::flushPendingSceneName(const uuids::uuid& shownUUID)
@@ -297,19 +325,23 @@ void AssetInspector::flushPendingSceneName(const uuids::uuid& shownUUID)
   }
 }
 
-void AssetInspector::sendQueuedSceneRenames()
+void AssetInspector::sendQueuedRenames()
 {
   // Applying a scene rename re-keys its registry record, so the record being drawn must not be used after it.
-  auto renames = std::move(m_queuedSceneRenames);
-  m_queuedSceneRenames.clear();
+  auto renames = std::move(m_queuedRenames);
+  m_queuedRenames.clear();
 
-  for (const auto& [sceneUUID, name] : renames)
+  for (const auto& [assetUUID, name] : renames)
   {
-    if (m_onRename)
+    // An asset deleted while its name was being typed has nothing left to rename.
+    if (m_onRename && (!m_assetRegistry || m_assetRegistry->getByUUID(assetUUID)))
     {
-      m_onRename(sceneUUID, name);
+      m_onRename(assetUUID, name);
     }
   }
+
+  // The rename callback applies locally before it returns.
+  m_assetNameField.releaseSent();
 }
 
 void AssetInspector::refreshMeta(const AssetRecord& record)
@@ -579,6 +611,9 @@ void AssetInspector::displayPrefabBody(const AssetRecord& record)
 
 void AssetInspector::commitPendingEdit()
 {
+  leaveAssetNameField();
+  sendQueuedRenames();
+
   m_prefabEdits->settle();
   m_particleEffectInspector->settle();
 }

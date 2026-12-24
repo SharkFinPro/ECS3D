@@ -32,6 +32,9 @@ public:
   // Commits an edit still pending, for the frames that do not draw an effect.
   void settle();
 
+  // True while an edit is previewed in the registry but not committed.
+  [[nodiscard]] bool hasPendingEdit() const;
+
 private:
   std::shared_ptr<GpuAssetCache> m_assetCache;
   const AssetRegistry* m_assetRegistry = nullptr;

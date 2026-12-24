@@ -83,6 +83,7 @@ add_executable(${PROJECT_NAME}
   CylinderSceneQueryTest.cpp
   ComponentFiniteValuesTest.cpp
   ComponentLookupTest.cpp
+  ChecksumScheduleTest.cpp
   CameraRangeTest.cpp
   CameraSelectionTest.cpp
   FixedJointTest.cpp
@@ -257,6 +258,7 @@ add_executable(${PROJECT_NAME}
   SceneScriptEditTest.cpp
   SceneScriptUndoTest.cpp
   SceneScriptsPanelTest.cpp
+  AssetNameFieldTest.cpp
   AssetNamingTest.cpp
   AssetCreateFlowTest.cpp
   ParticleEffectEditsTest.cpp

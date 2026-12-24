@@ -30,7 +30,7 @@ goes out as its own message, and the finished gesture is recorded as one history
 [undo-redo.md](undo-redo.md#grouped-entries); Add/Remove
 Component and the name field are left out of this view for now, since wiring them up would mean deciding which
 object they act on) and the asset kind to `AssetInspector` (per-`AssetType` views — read-only detail plus a
-display-name rename field (a scene's name field commits once, when editing ends) and a delete button with a
+display-name rename field and a delete button with a
 reference-count warning for the flat file assets (it counts objects whose components or script fields mention the
 uuid, in scenes and prefab bodies, plus scene scripts); the
 **Prefab body is editable** — deserialized into a detached `TransientObject` and edited by a reused
@@ -267,6 +267,17 @@ defaults follows a new window size, or a new content scale at the same size, to 
 resize during the settle frames. Only the end of a drag that moved or added a node ends that, so the engine's own
 startup rebuilds never do. After that, the remembered fractions are rescaled as described above, and a content scale
 change at the same window size leaves them alone: they are fractions of the window.
+
+## Asset names
+
+The Asset Inspector's Name field sends one rename, when editing ends: Enter, Tab, a click away, another selection,
+or the asset view no longer being drawn. So a typed name is one undo step and one message. Escape restores the old
+name and sends nothing. An emptied name clears the override, so the file-based name shows again.
+
+File assets, prefabs and particle effects share `ObjectNameField.h` with the object Name field, drawn through
+`NameInput.h`. The editor applies an asset rename before the callback returns, so the field releases its held text
+at once, and a rename that did not apply shows the real name. A rename for a deleted asset is not sent. The rename
+is queued and sent after the record is drawn. A scene name has its own field, with the decisions in `AssetNaming.h`.
 
 ## Title bar
 

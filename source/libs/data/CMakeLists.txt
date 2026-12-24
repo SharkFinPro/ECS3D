@@ -11,6 +11,8 @@ add_library(${PROJECT_NAME}
   ComponentRegistry.h
   ComponentRegistration.cpp
   ComponentRegistration.h
+  ChecksumSchedule.h
+  DriftDetector.h
   EditBroadcast.cpp
   EditBroadcast.h
   ModelFileReferences.cpp

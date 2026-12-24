@@ -2,6 +2,7 @@
 #define ASSETINSPECTOR_H
 #include <nlohmann/json_fwd.hpp>
 
+#include "ObjectNameField.h"
 #include <array>
 #include <cstddef>
 #include <functional>
@@ -67,6 +68,9 @@ public:
 
   void setParticleEffectCallbacks(PreviewParticleEffectCallback preview, CommitParticleEffectCallback commit);
 
+  // True while the registry holds an edit that has not been sent (a particle effect preview).
+  [[nodiscard]] bool hasUnsentEdit() const;
+
   // The registry backs the reused prefab-body ObjectInspector's script drop zone (resolving a dropped
   // script asset to its class name) and validates a scene rename against the names already in use. Same
   // pointer the panel hands the object inspector.
@@ -87,8 +91,8 @@ public:
   // loaded scene (for the scene inspector's is-active indicator); nullopt when no scene is loaded.
   void display(const AssetRecord& record, const std::optional<uuids::uuid>& activeSceneUUID);
 
-  // Sends a prefab body or particle effect edit still pending (a name typed but not yet committed, a debounced
-  // component edit) for the frames that do not draw the prefab body: another selection, or no asset at all.
+  // Sends what is still pending (a typed asset name, a debounced prefab body or particle effect edit) for the
+  // frames that do not draw an asset: another kind of selection, or nothing selected.
   void commitPendingEdit();
 
 private:
@@ -114,9 +118,12 @@ private:
   std::unique_ptr<ObjectInspector> m_prefabInspector;
   std::unique_ptr<ParticleEffectInspector> m_particleEffectInspector;
 
-  // Buffer for the in-place display-name field. Re-seeded (from the effective display name) whenever the
-  // selected asset changes, so an external rename doesn't clobber what the user is typing - matching
-  // ObjectInspector's name buffer.
+  // The display-name field of a file asset, prefab or particle effect; the rename is sent once, when the field
+  // is left (see ObjectNameField).
+  std::string m_assetNameText;
+  ObjectNameField m_assetNameField;
+
+  // Buffer for the scene name field, re-seeded when another asset was shown since.
   std::array<char, 256> m_nameEditBuffer{};
   std::optional<uuids::uuid> m_nameEditUUID;
 
@@ -127,7 +134,7 @@ private:
     int frame = 0;
   };
   std::optional<PendingSceneName> m_pendingSceneName;
-  std::vector<std::pair<uuids::uuid, std::string>> m_queuedSceneRenames;
+  std::vector<std::pair<uuids::uuid, std::string>> m_queuedRenames;
 
   // The asset awaiting delete confirmation (set by the "Delete Asset" button). While set, the modal is
   // shown; m_pendingRefCount is the object count computed once when the prompt opened.
@@ -152,9 +159,16 @@ private:
   // asset type.
   void displayHeader(const AssetRecord& record);
 
-  // A scene's name field. Unlike the live display-name field it commits once, when editing ends, because each
-  // scene rename reaches every view and a half-typed name could collide with another asset's. The
-  // decisions are in AssetNaming.h.
+  // The name field of a renamable non-scene asset.
+  void displayAssetNameField(const AssetRecord& record);
+
+  [[nodiscard]] bool canRenameAsset() const { return m_editable && m_onRename; }
+
+  // Queue the name left pending when the asset name field stopped being drawn.
+  void leaveAssetNameField();
+
+  // A scene's name field. It commits once, when editing ends, and refuses a blank or taken name, since a scene's
+  // name is its identity in the project. The decisions are in AssetNaming.h.
   void displaySceneNameField(const AssetRecord& record);
 
   [[nodiscard]] bool isSceneNameAvailable(const uuids::uuid& sceneUUID, const std::string& name) const;
@@ -165,7 +179,7 @@ private:
   // Queue the edit left pending when the name field stopped being drawn before it deactivated.
   void flushPendingSceneName(const uuids::uuid& shownUUID);
 
-  void sendQueuedSceneRenames();
+  void sendQueuedRenames();
 
   // Refreshes the file-metadata cache above for `record` (no-op work when its file isn't reachable).
   void refreshMeta(const AssetRecord& record);
