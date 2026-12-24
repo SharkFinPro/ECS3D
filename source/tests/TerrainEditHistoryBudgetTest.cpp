@@ -299,6 +299,18 @@ TEST(TerrainEditHistoryBudget, RefusedUndoAndRedoReleaseTheirBytes)
   EXPECT_EQ(refusedRedo.history.redoDepth(), 0u);
 }
 
+TEST(TerrainEditHistoryBudget, ARefusedUnrelatedStepKeepsTheStrokesBytes)
+{
+  World world;
+  world.record(0);
+  const auto missing = uuids::uuid::from_string("123e4567-e89b-12d3-a456-426614174000").value();
+  world.history.record(edits::EditCommand::renameObject(missing, "a", "b"));
+
+  EXPECT_EQ(world.undo().result, edits::HistoryResult::targetMissing);
+  EXPECT_EQ(world.history.undoDepth(), 1u);
+  EXPECT_EQ(world.history.pinnedBytes(), world.strokeBytes);
+}
+
 TEST(TerrainEditHistoryBudget, RejectedRequestsAndMovesKeepTheTotalExact)
 {
   World world;

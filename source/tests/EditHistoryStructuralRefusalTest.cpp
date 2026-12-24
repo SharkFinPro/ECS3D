@@ -369,8 +369,7 @@ TEST(EditHistory, NextUndoKindNamesTheTopOfTheUndoStackWithoutPoppingIt)
   const auto outcome = history.undo(*scene.objectManager);
   EXPECT_EQ(outcome.result, edits::HistoryResult::targetChanged);
 
-  // The refused removeObject and everything older (the componentEdit beneath it) were dropped together,
-  // the same sequential-refusal rule as any other undo() conflict.
+  // The componentEdit beneath edits the object the removeObject creates or removes, so it goes with it.
   EXPECT_FALSE(history.canUndo());
 }
 
@@ -486,8 +485,8 @@ TEST(EditHistory, NextRedoIsReversibleIsFalseOnAnEmptyRedoStackEvenWithAnUndoSta
 }
 
 // --- Refusal matrix: for each kind, the control world accepts the entry and every variant breaks exactly one
-// thing the validation compares. Every case sits over an older entry, so a refusal also has to drop the rest
-// of the stack it popped from, and none of them touches the other stack.
+// thing the validation compares. Every case sits over an older entry on an unrelated object, which a refusal
+// has to keep, and none of them touches the other stack.
 
 namespace {
   using edits::HistoryResult;
@@ -530,7 +529,7 @@ namespace {
     EXPECT_EQ(*outcome.conflict, conflict);
     EXPECT_FALSE(outcome.jsonPayload.has_value());
     EXPECT_FALSE(outcome.messagePayload.has_value());
-    EXPECT_EQ(history.undoDepth(), 0u);
+    EXPECT_EQ(history.undoDepth(), 1u);
   }
 
   // Both entries undone, the command last, so the redo stack is [rename, command] with the command on top.
@@ -562,7 +561,7 @@ namespace {
     EXPECT_EQ(*outcome.conflict, conflict);
     EXPECT_FALSE(outcome.jsonPayload.has_value());
     EXPECT_FALSE(outcome.messagePayload.has_value());
-    EXPECT_EQ(history.redoDepth(), 0u);
+    EXPECT_EQ(history.redoDepth(), 1u);
   }
 
   void reparent(const fixtures::Scene& scene, const std::shared_ptr<Object>& object,

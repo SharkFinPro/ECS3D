@@ -16,9 +16,8 @@ stored as a built `net::Message` (a `Command` stays a plain, copyable, comparabl
 **Validation happens once, at the moment of undo/redo - not on every snapshot**, which would invalidate
 the whole stack on every structural edit even in single-user editing. It compares the command's
 after-state (undo) or before-state (redo) against the live scene/registry; a mismatch refuses the whole
-edit and drops that entry and everything older still on the stack being popped (undo is sequential -
-skipping a dropped entry to reach an older one would apply reverts out of order), naming which uuid
-conflicted. Every kind is reversible today. `removeObject` undoes through `restoreObject`'s
+step, naming the uuid that conflicted. It drops that entry and the ones depending on it (see
+[Refused steps](#refused-steps)). Every kind is reversible today. `removeObject` undoes through `restoreObject`'s
 `"adopt"` field (see [replication.md](replication.md)): `ObjectManager::deleteObjectsMarkedForDeletion`
 promotes the removed object's children up to its own parent (preserving their world placement) rather than
 deleting them, so undo has to both recreate the removed object and reclaim those already-live children
@@ -77,6 +76,39 @@ server applies edits in the order sent and an edit sent just after Start belongs
 matched to statuses in order, so a stale one cannot confirm a later request. The reported status is
 followed only for a start/stop made elsewhere. A pause/resume leaves the scene, and so the history, as it is.
 
+## Refused steps
+
+A refusal removes the refused entry and the entries on the same stack that depend on it. The other stack is
+left alone. The rest stay, and each is still validated on its own when its turn comes, which keeps reversing
+them out of order safe.
+
+`EditCommand::targets()` (`edits/EditDependencies.h`) lists what a command touches, as a uuid and a facet:
+
+| Commands | Targets |
+|----------|---------|
+| component edit, add, remove | `component:<type or script class>` on the object; all colliders share one facet |
+| component edit, remove | also `reference` on every other uuid named in the component JSON |
+| rename object, rename asset | `name` |
+| reparent, reorder | `placement` on the object, `reference` on each named parent |
+| add, remove, duplicate, instantiate | `existence` on the object; `reference` on parent, source and prefab |
+| remove object | also `existence` on every object in the removed subtree |
+| add, remove, replace asset | `existence` |
+| scene script kinds | `sceneScripts` on the scene |
+| terrain stroke | `terrain` |
+
+Two targets overlap when the uuid matches and either facet is `existence`, or both facets are equal and not
+`reference`. Starting from the refused entry, the walk goes from the top of the stack to the bottom. An entry
+that overlaps the collected targets is dropped, and its targets join the set. When the refusal is
+`targetMissing` and the uuid really is gone, every entry touching that uuid is dropped too. A group's targets
+are the union of its commands'.
+
+Undoing an add, duplicate or prefab instantiation removes whatever is inside the created object by then. So on
+the undo stack such an entry also depends on every live descendant of that object. Redo removes nothing, so the
+redo stack needs no such rule.
+
+`HistoryOutcome` carries the refused step's label and the number of further steps dropped, which the editor
+logs.
+
 ## Unsaved changes
 
 The editor's dirty flag is the headless `editor/UnsavedChanges.h`: the project is dirty when
@@ -84,10 +116,11 @@ The editor's dirty flag is the headless `editor/UnsavedChanges.h`: the project i
 the history does not hold happened since. So undoing back to the save point reads clean, and redoing away from it
 reads dirty. A position is the id of the entry on top of the undo stack, or a token for the base state when it
 is empty. Ids come from one process-wide counter, never repeat and survive undo/redo, so undo followed by a
-different edit at the same depth is a different position. Trimming the oldest entry or dropping the undo stack
-(a clear of a non-empty history, or an undo refused at validation) gives the base state a fresh token, so a save point that is lost
-stays dirty until the next save instead of matching by accident; a save point still on the stack survives a
-trim. `SaveUI` reads the position through a provider the editor sets to `PlaySessionHistory::authoredPosition()`,
+different edit at the same depth is a different position. Trimming the oldest entry or clearing a non-empty
+history gives the base state a fresh token, so a save point that is lost stays dirty until the next save
+instead of matching by accident; a save point still on the stack survives a trim. A refused undo leaves the
+dropped steps' effects in the scene, so it gives every remaining undo entry and the base a fresh token. A
+refused redo gives the remaining redo entries fresh tokens and leaves the position alone. `SaveUI` reads the position through a provider the editor sets to `PlaySessionHistory::authoredPosition()`,
 at save time and at check time. Undo and redo move the position when the request is built, before the server
 confirms it; `reportUndoRejected`/`reportRedoRejected` have no caller, so a server-side rejection is not
 reflected.
@@ -155,9 +188,9 @@ editor gating are in [terrain.md](terrain.md#undo-and-redo).
 `EditorApp::undo()`/`redo()` are what read the stacks back: each peeks the top of the relevant stack with
 `EditHistory::nextUndoIsReversible()`/`nextRedoIsReversible()` before calling `undo()`/`redo()`, and sends
 whatever payload comes back for any reversible kind - every kind today, but a future non-reversible kind on
-top would be refused with a log message and left in place rather than handed
-to `EditHistory::undo()`/`redo()`, which would otherwise treat "a kind with no reverse" the same as a validation conflict and drop it (and
-everything older beneath it) even though nothing about it is actually wrong. `reportHistoryOutcome` sends
+top would be refused with a log message and left in place rather than handed to `EditHistory::undo()`/`redo()`.
+Those would otherwise treat "a kind with no reverse" the same as a validation conflict and drop it (and its
+dependents) even though nothing about it is actually wrong. `reportHistoryOutcome` sends
 whichever of `jsonPayload`/`messagePayload` `HistoryOutcome` set, matching `payloadForm()`: a sceneEdit
 json payload (`addObject`, `reparentObject`, `reorderObject`, `renameObject`, `addComponent`) is chunked
 into a `sceneEdit` message the same way `EditorApp::onSceneEdit` does for a normal edit; a networkMessage
@@ -170,8 +203,9 @@ request already in flight - `requestUndo()`/`requestRedo()` ignore a further req
 popped a stack entry (the in-flight gate, its injectable clock and the `gainedOneEntry`/`canActOnHistoryItem` checks are the headless `editor/UndoRequestGate.h`) until the server's rebroadcast lands (`handleSnapshot`/`handleSceneEdit`/`handleEditComponent`) or a
 short timeout passes, since undo validates against the editor's replicated view, which only updates on that
 rebroadcast, and a second press inside one round trip would otherwise validate against a still-stale value.
-A refusal is logged the same way for a stale target (`targetMissing`/`targetChanged`, naming the conflicting
-uuid) or an empty stack. `targetActive` is a defensive guard for a scene asset op the server would reject
+A refusal for a stale target (`targetMissing`/`targetChanged`) is logged with the step's label, the
+conflicting object's name (or uuid) and the number of dependent steps dropped. An empty stack logs "Nothing
+to undo". `targetActive` is a defensive guard for a scene asset op the server would reject
 because that scene is the loaded one: undoing a scene's `addAsset` (New Scene) or redoing its `removeAsset`.
 The history is cleared when the active scene changes, so it rarely fires. The editor reports "load another
 scene first". Undo of a scene `removeAsset` re-adds the scene whole, since the command
