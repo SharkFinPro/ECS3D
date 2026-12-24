@@ -48,6 +48,11 @@ ECS3DServer --project templates/coin-rush --port 3000
 
 Port 3000 is the default, so `--port` can be left out. The server prints its log in the terminal that started it.
 Press Ctrl+C in that terminal to stop the server; a second Ctrl+C forces it closed.
+To edit a running game from an editor, start the server with `--edit --token <a secret you choose>` and attach with
+`ECS3DEditor --host <address> --port 3000 --token <the same secret>`. Other users of a machine can see a program's
+command line, so on a shared one leave `--token` off the server: it then generates a token and prints it in the
+terminal, without writing it to its log. The editor's `--token` is on its command line either way.
+
 Then open your own window as a client of that server:
 
 ```
@@ -105,8 +110,9 @@ listen on `127.0.0.1` only.
   server logs that the port is already in use and exits with an error; pick another with `--port`. Give the same number to every client.
 - **A client cannot connect.** Check the address and port, that the server is still running (the launcher toasts
   the exit code and the server's log if it stopped), and that the firewall allows it.
-- **Use the same build.** Run the server and every client from the same build of ECS3D. The connection does not
-  compare versions, so a mismatch can fail in confusing ways.
+- **Use the same build.** Run the server and every client from the same build of ECS3D. The server compares the
+  protocol version and turns away a client that speaks another, which the client reports as a different version.
+  That report needs both ends to have this check. With an older server or client, the connection only fails.
 - **The server is full.** A server holds 100 connections, 32 of them from one address, and drops any past that; its
   log says why. Raise the limits with `--max-connections` and `--max-connections-per-address`.
 - **Logs.** Each program writes a log file in `ECS3D/logs` under your user data folder: `server.log`,

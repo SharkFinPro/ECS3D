@@ -14,8 +14,8 @@ public unsafe struct WorldBindings
     public delegate* unmanaged<IntPtr> getAllObjectUuids;
     public delegate* unmanaged<IntPtr, float, float, float, IntPtr> spawnObject;
     public delegate* unmanaged<IntPtr, bool, void> destroyObject;
-    public delegate* unmanaged<float, float, float, float, float, float, float, uint, IntPtr, IntPtr> raycast;
-    public delegate* unmanaged<float, float, float, float, uint, IntPtr, IntPtr> overlapSphere;
+    public delegate* unmanaged<float, float, float, float, float, float, float, uint, IntPtr, bool, IntPtr> raycast;
+    public delegate* unmanaged<float, float, float, float, uint, IntPtr, bool, IntPtr> overlapSphere;
     public delegate* unmanaged<IntPtr, float, float, float, IntPtr> spawnPrefab;
     public delegate* unmanaged<IntPtr, IntPtr, bool> setObjectName;
     public delegate* unmanaged<IntPtr, float, float, float, float, float, float, IntPtr> spawnEffect;
@@ -311,9 +311,10 @@ public static unsafe class World
 
     // Cast a ray against scene colliders. Returns true and fills `hit` with the nearest collider within
     // maxDistance whose layer is in layerMask; false (and hit = default) on a miss. The math runs on the
-    // server via the sim query injected into BindingContext. Direction need not be normalized.
+    // server via the sim query injected into BindingContext. Direction need not be normalized. Trigger colliders
+    // are skipped unless includeTriggers is true.
     public static bool raycast(Vector3 origin, Vector3 direction, float maxDistance, out RaycastHit hit,
-                               uint layerMask = 0xFFFFFFFFu, string ignoreUuid = "")
+                               uint layerMask = 0xFFFFFFFFu, string ignoreUuid = "", bool includeTriggers = false)
     {
         hit = default;
 
@@ -326,7 +327,7 @@ public static unsafe class World
             // our ownership) lets the caller exclude an object and its own body's colliders - used to skip self.
             raw = Marshal.PtrToStringUTF8(NativeBindings.World.raycast(
                 origin.X, origin.Y, origin.Z, direction.X, direction.Y, direction.Z,
-                maxDistance, layerMask, ignorePtr)) ?? "";
+                maxDistance, layerMask, ignorePtr, includeTriggers)) ?? "";
         }
         finally
         {
@@ -362,15 +363,16 @@ public static unsafe class World
     }
 
     // Every object whose collider overlaps the given sphere and whose layer is in layerMask, except
-    // ignoreUuid and the colliders of its own body. Hand a returned uuid to tryGetTransform/tryGetRigidBody to act on it.
+    // ignoreUuid and the colliders of its own body. Trigger colliders are skipped unless includeTriggers is true.
+    // Hand a returned uuid to tryGetTransform/tryGetRigidBody to act on it.
     public static string[] overlapSphere(Vector3 center, float radius, uint layerMask = 0xFFFFFFFFu,
-                                         string ignoreUuid = "")
+                                         string ignoreUuid = "", bool includeTriggers = false)
     {
         var ignorePtr = Marshal.StringToCoTaskMemUTF8(ignoreUuid);
         try
         {
             var raw = Marshal.PtrToStringUTF8(NativeBindings.World.overlapSphere(
-                center.X, center.Y, center.Z, radius, layerMask, ignorePtr)) ?? "";
+                center.X, center.Y, center.Z, radius, layerMask, ignorePtr, includeTriggers)) ?? "";
 
             return raw.Length == 0 ? Array.Empty<string>() : raw.Split(',');
         }
@@ -387,9 +389,8 @@ public static unsafe class World
     // needs a class name).
     //
     // addComponent/removeComponent apply immediately - a hasComponent call later in the same tick already
-    // reflects them - but replicate to clients via a full re-snapshot after the tick finishes, the same as
-    // the editor's own structural edits, so a burst of calls in one tick costs one re-snapshot, not one
-    // per call.
+    // reflects them - but replicate to clients after the tick finishes, one message per changed object, so a
+    // burst of calls on one object costs one message, not one per call.
     public static bool hasComponent(string uuid, string componentType) =>
         withTwoStrings(NativeBindings.ComponentOps.hasComponent, uuid, componentType);
 

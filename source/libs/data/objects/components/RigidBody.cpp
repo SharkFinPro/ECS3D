@@ -1,4 +1,5 @@
 #include "RigidBody.h"
+#include "ComponentFieldReader.h"
 #include "FiniteCheck.h"
 #include "WireTypes.h"
 #include <nlohmann/json.hpp>
@@ -300,13 +301,18 @@ nlohmann::json RigidBody::serialize()
 
 void RigidBody::loadFromJSON(const nlohmann::json& componentData)
 {
+  using componentField::readFloat;
+  using componentField::readVec3;
+  constexpr auto skipped = componentField::NonNumber::skipped;
+
   m_lastSweep.reset();
-  setVelocity(finiteCheck::readVec3OrNaN(componentData.at("velocity")));
-  setAngularVelocity(finiteCheck::readVec3OrNaN(componentData.at("angularVelocity")));
-  setFriction(finiteCheck::readFloatOrNaN(componentData.at("friction")));
+  setVelocity(readVec3(*this, componentData.at("velocity"), "velocity", m_velocity.get(), skipped));
+  setAngularVelocity(readVec3(*this, componentData.at("angularVelocity"), "angularVelocity", m_angularVelocity.get(),
+                              skipped));
+  setFriction(readFloat(*this, componentData.at("friction"), "friction", m_friction.get(), skipped));
   setDoGravity(componentData.at("doGravity"));
-  setGravity(finiteCheck::readFloatOrNaN(componentData.at("gravity")));
-  setMass(finiteCheck::readFloatOrNaN(componentData.at("mass")));
+  setGravity(readFloat(*this, componentData.at("gravity"), "gravity", m_gravity.get(), skipped));
+  setMass(readFloat(*this, componentData.at("mass"), "mass", m_mass.get(), skipped));
 }
 
 void RigidBody::pack(net::Message& message) const
@@ -323,13 +329,24 @@ void RigidBody::pack(net::Message& message) const
 
 void RigidBody::unpack(net::MessageReader& messageReader)
 {
-  m_lastSweep.reset();
+  const auto velocity = messageReader.read<glm::vec3>();
+  const auto friction = messageReader.read<float>();
+  const auto doGravity = messageReader.read<bool>();
+  const auto gravity = messageReader.read<float>();
+  const auto angularVelocity = messageReader.read<glm::vec3>();
+  const auto mass = messageReader.read<float>();
 
-  // Each value is always read, even when its setter drops it, so the reader stays aligned.
-  setVelocity(messageReader.read<glm::vec3>());
-  setFriction(messageReader.read<float>());
-  setDoGravity(messageReader.read<bool>());
-  setGravity(messageReader.read<float>());
-  setAngularVelocity(messageReader.read<glm::vec3>());
-  setMass(messageReader.read<float>());
+  componentField::requireFinite(velocity, "RigidBody: non-finite velocity");
+  componentField::requireFinite(friction, "RigidBody: non-finite friction");
+  componentField::requireFinite(gravity, "RigidBody: non-finite gravity");
+  componentField::requireFinite(angularVelocity, "RigidBody: non-finite angularVelocity");
+  componentField::requireFinite(mass, "RigidBody: non-finite mass");
+
+  m_lastSweep.reset();
+  setVelocity(velocity);
+  setFriction(friction);
+  setDoGravity(doGravity);
+  setGravity(gravity);
+  setAngularVelocity(angularVelocity);
+  setMass(mass);
 }

@@ -675,3 +675,19 @@ TEST(ServerPolicyTest, AWaitingRootEqualToTheCurrentOneIsDroppedAtStop)
   EXPECT_EQ(planPendingScriptRoot("b", std::filesystem::path("b"), false).pending,
             std::optional<std::filesystem::path>("b"));
 }
+
+TEST(ServerPolicyTest, ControlStdinExcludesACommandLineToken)
+{
+  EXPECT_TRUE(hasTwoTokenSources(true, "abc"));
+  EXPECT_FALSE(hasTwoTokenSources(true, ""));
+  EXPECT_FALSE(hasTwoTokenSources(false, "abc"));
+}
+
+TEST(ServerPolicyTest, TheGeneratedTokenAnnouncementSaysHowToAttachAnEditor)
+{
+  EXPECT_EQ(generatedTokenAnnouncement("abc", 7000),
+            "Generated edit token abc. Attach an editor with --host <host> --port <7000> --token abc.");
+  EXPECT_EQ(generatedTokenAnnouncement("abc", 0),
+            "Generated edit token abc. Attach an editor with --host <host> --port <chosen by the OS and logged at "
+            "startup> --token abc.");
+}

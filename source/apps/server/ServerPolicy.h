@@ -322,6 +322,25 @@ struct JoinPlan
   return openEdit && token.empty();
 }
 
+// --control-stdin reads the token from the parent, so a --token beside it would be silently replaced.
+[[nodiscard]] inline bool hasTwoTokenSources(const bool controlStdin, const std::string& token)
+{
+  return controlStdin && !token.empty();
+}
+
+// A port for a message; 0 means the OS picks one, which is reported once the server is listening.
+[[nodiscard]] inline std::string describePort(const int port)
+{
+  return port == 0 ? "chosen by the OS and logged at startup" : std::to_string(port);
+}
+
+// Contains the secret, so it is for the console only and never for Log.
+[[nodiscard]] inline std::string generatedTokenAnnouncement(const std::string& token, const int port)
+{
+  return "Generated edit token " + token + ". Attach an editor with --host <host> --port <" + describePort(port) +
+         "> --token " + token + ".";
+}
+
 // One tick's network drain. The dropped connections are taken before the inbox is drained and handled after it, so
 // every message a connection sent before its disconnect was queued is handled while that connection still exists;
 // a disconnect queued during the drain waits for the next tick, after that tick's drain. Handling it first would

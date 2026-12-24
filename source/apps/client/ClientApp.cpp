@@ -4,6 +4,7 @@
 #include <ProjectChecksum.h>
 #include <ProjectPaths.h>
 #include <ProjectPacker.h>
+#include <EditBroadcast.h>
 #include <Replication.h>
 #include <PlayerSlots.h>
 #include <assets/AssetRegistry.h>
@@ -16,6 +17,7 @@
 #include <GpuAssetCache.h>
 #include <RenderSystem.h>
 #include <InputCapture.h>
+#include <KeyEventRecorder.h>
 #include <InputView.h>
 #include <objects/CameraSelection.h>
 #include <NetClient.h>
@@ -76,6 +78,7 @@ ClientApp::ClientApp(ConnectOptions options)
                                                   m_terrainStore.get());
 
   createRenderer();
+  m_keyEventRecorder = std::make_unique<input::KeyEventRecorder>(m_renderer);
 
   m_assetCache = std::make_shared<GpuAssetCache>(m_renderer, m_assetRegistry.get());
   if (m_options.project.empty())
@@ -204,7 +207,7 @@ void ClientApp::run()
 
 void ClientApp::sendInput()
 {
-  auto snapshot = input::capture(*m_renderer);
+  auto snapshot = input::capture(*m_renderer, m_keyEventRecorder->take());
 
   std::optional<uuids::uuid> viewCamera;
   if (const auto scene = m_sceneManager->getCurrentScene())
@@ -231,10 +234,10 @@ void ClientApp::sendInput()
     || snapshot.view != m_lastView;
 
   // Scroll is a per-frame amount with no resting position, so it must be sent on any frame it's non-zero
-  // (it isn't captured by the position comparison above).
+  // (it isn't captured by the position comparison above). Key events likewise.
   const bool scrolled = snapshot.scrollY != 0.0f;
 
-  if (m_inputSent && !discreteChanged && !scrolled)
+  if (m_inputSent && !discreteChanged && !scrolled && snapshot.keyEvents.empty())
   {
     return;
   }
@@ -247,12 +250,7 @@ void ClientApp::sendInput()
   m_lastView = snapshot.view;
   m_inputSent = true;
 
-  const auto message = replication::buildInputState(snapshot.focused, snapshot.keys, snapshot.mouseX,
-                                                     snapshot.mouseY, snapshot.mouseDeltaX,
-                                                     snapshot.mouseDeltaY, snapshot.scrollY, snapshot.buttons,
-                                                     snapshot.view);
-
-  m_netClient->send(message);
+  m_netClient->send(replication::buildInputState(input::toPayload(snapshot)));
 }
 
 void ClientApp::displayConnectionNotice()
@@ -369,7 +367,7 @@ void ClientApp::connectToServer()
   {
     m_serverProcess = std::make_unique<net::ServerProcess>();
     // --ephemeral: this spawned server should exit when its last connection drops, so it can't outlive
-    // the client if the RAII terminate is ever missed (e.g. an abnormal exit).
+    // the client if it connected; one the client never reached ends when its stdin pipe closes.
     // Its own log file rather than the server's default: a client and an editor on one machine would
     // otherwise truncate and interleave the same one. This app's --log-file/--no-log-file are not
     // forwarded - the child's log is the child's.
@@ -391,7 +389,8 @@ void ClientApp::connectToServer()
     {
       arguments += " --project " + quotedProjectArgument(m_options.project);
     }
-    if (!m_serverProcess->launch("ECS3DServer", arguments, m_options.showServerConsole))
+    if (!m_serverProcess->launch("ECS3DServer", { .arguments = arguments,
+                                                  .showConsole = m_options.showServerConsole }))
     {
       m_connectionNotice = "Failed to launch local server (ECS3DServer) next to this executable.";
       Log::error(LogCategory::client, m_connectionNotice);
@@ -411,6 +410,8 @@ void ClientApp::connectToServer()
     return;
   }
 
+  auto result = net::ConnectResult::failed;
+
   do
   {
     if (spawnedServerExited())
@@ -419,10 +420,18 @@ void ClientApp::connectToServer()
       return;
     }
 
-    m_netClient->connect(m_options.host, m_options.port, net::Role::player, "");
+    result = m_netClient->connect(m_options.host, m_options.port, net::Role::player, "");
 
     if (m_netClient->isConnected())
     {
+      return;
+    }
+
+    if (net::endsConnectRetries(result))
+    {
+      m_connectionNotice = "Could not connect to " + m_options.host + ":" + std::to_string(m_options.port) + ": "
+                           + net::describe(result) + ".";
+      Log::error(LogCategory::client, m_connectionNotice);
       return;
     }
 
@@ -430,7 +439,8 @@ void ClientApp::connectToServer()
   }
   while (std::chrono::steady_clock::now() < deadline);
 
-  m_connectionNotice = "Could not connect to " + m_options.host + ":" + std::to_string(m_options.port) + ".";
+  m_connectionNotice = "Could not connect to " + m_options.host + ":" + std::to_string(m_options.port) + ": "
+                       + net::describe(result) + "." + net::versionHint(result);
   Log::error(LogCategory::client, m_connectionNotice);
 }
 
@@ -592,28 +602,6 @@ void ClientApp::applyMessage(const net::Message& message)
       handleEditComponent(message);
       break;
 
-    case net::MessageType::objectSpawned:
-      handleObjectSpawned(message);
-      break;
-
-    case net::MessageType::objectDestroyed:
-      handleObjectDestroyed(message);
-      break;
-
-    case net::MessageType::objectComponentsChanged:
-      handleObjectComponentsChanged(message);
-      break;
-
-    default:
-      applyStatusMessage(message);
-      break;
-  }
-}
-
-void ClientApp::applyStatusMessage(const net::Message& message)
-{
-  switch (message.getType())
-  {
     case net::MessageType::playerSlot:
       handlePlayerSlot(message);
       break;
@@ -624,6 +612,32 @@ void ClientApp::applyStatusMessage(const net::Message& message)
 
     case net::MessageType::projectChecksum:
       handleProjectChecksum(message);
+      break;
+
+    default:
+      applyStructureMessage(message);
+      break;
+  }
+}
+
+void ClientApp::applyStructureMessage(const net::Message& message)
+{
+  switch (message.getType())
+  {
+    case net::MessageType::sceneEdit:
+      handleSceneEdit(message);
+      break;
+
+    case net::MessageType::objectSpawned:
+      handleObjectSpawned(message);
+      break;
+
+    case net::MessageType::objectDestroyed:
+      handleObjectDestroyed(message);
+      break;
+
+    case net::MessageType::objectComponentsChanged:
+      handleObjectComponentsChanged(message);
       break;
 
     default: break;
@@ -675,6 +689,14 @@ void ClientApp::handleEditComponent(const net::Message& message) const
   {
     const auto result = replication::applyComponentEdit(*scene->getObjectManager(), message);
     replication::logMissedComponentEdit(result, message, LogCategory::client);
+  }
+}
+
+void ClientApp::handleSceneEdit(const net::Message& message) const
+{
+  if (const auto scene = m_sceneManager->getCurrentScene())
+  {
+    replication::applyReplayedEdit(*scene->getObjectManager(), message, m_assetRegistry.get(), LogCategory::client);
   }
 }
 

@@ -1,4 +1,5 @@
 #include "Transform.h"
+#include "ComponentFieldReader.h"
 #include "FiniteCheck.h"
 #include "RotationConvention.h"
 #include "../Object.h"
@@ -223,9 +224,10 @@ void Transform::loadFromJSON(const nlohmann::json& componentData)
   const auto& rotation = componentData.at("rotation");
   const auto& scale = componentData.at("scale");
 
-  assign(m_position, finiteCheck::readVec3OrNaN(position));
-  assign(m_rotation, finiteCheck::readVec3OrNaN(rotation));
-  assign(m_scale, finiteCheck::readVec3OrNaN(scale));
+  constexpr auto skipped = componentField::NonNumber::skipped;
+  assign(m_position, componentField::readVec3(*this, position, "position", m_position.get(), skipped));
+  assign(m_rotation, componentField::readVec3(*this, rotation, "rotation", m_rotation.get(), skipped));
+  assign(m_scale, componentField::readVec3(*this, scale, "scale", m_scale.get(), skipped));
 }
 
 void Transform::pack(net::Message& message) const
@@ -239,9 +241,17 @@ void Transform::pack(net::Message& message) const
 
 void Transform::unpack(net::MessageReader& messageReader)
 {
-  assign(m_position, messageReader.read<glm::vec3>());
-  assign(m_rotation, messageReader.read<glm::vec3>());
-  assign(m_scale, messageReader.read<glm::vec3>());
+  const auto position = messageReader.read<glm::vec3>();
+  const auto rotation = messageReader.read<glm::vec3>();
+  const auto scale = messageReader.read<glm::vec3>();
+
+  componentField::requireFinite(position, "Transform: non-finite position");
+  componentField::requireFinite(rotation, "Transform: non-finite rotation");
+  componentField::requireFinite(scale, "Transform: non-finite scale");
+
+  assign(m_position, position);
+  assign(m_rotation, rotation);
+  assign(m_scale, scale);
 }
 
 uint64_t Transform::getWorldUpdateID() const

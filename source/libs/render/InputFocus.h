@@ -9,7 +9,7 @@ namespace input {
 [[nodiscard]] bool anyWindowFocused(bool mainFocused, bool detachedFocused);
 
 // GLFW reports the cursor, buttons and scroll while a window is unfocused; an unfocused capture must not
-// carry them. Keys are left alone because the window only reports them while it has focus.
+// carry them, nor any key: the server releases everything when focus goes.
 void applyFocus(InputSnapshot& snapshot, bool focused);
 
 }

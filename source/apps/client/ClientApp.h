@@ -35,6 +35,10 @@ class GpuAssetCache;
 class RenderSystem;
 class SettingsStore;
 
+namespace input {
+  class KeyEventRecorder;
+}
+
 namespace net {
   class NetClient;
   class ServerProcess;
@@ -85,6 +89,7 @@ private:
   std::unique_ptr<SettingsStore> m_settings;
 
   std::shared_ptr<vke::VulkanEngine> m_renderer;
+  std::unique_ptr<input::KeyEventRecorder> m_keyEventRecorder;
   std::shared_ptr<vke::View> m_sceneView;
   std::shared_ptr<GpuAssetCache> m_assetCache;
   std::shared_ptr<RenderSystem> m_renderSystem;
@@ -151,8 +156,8 @@ private:
 
   void applyMessage(const net::Message& message);
 
-  // The playerSlot, sceneStatus and checksum messages, split out of applyMessage().
-  void applyStatusMessage(const net::Message& message);
+  // The sceneEdit and script-driven object messages, split out of applyMessage().
+  void applyStructureMessage(const net::Message& message);
 
   void handleSnapshot(const net::Message& message);
 
@@ -161,6 +166,8 @@ private:
   void handleStateDelta(const net::Message& message) const;
 
   void handleEditComponent(const net::Message& message) const;
+
+  void handleSceneEdit(const net::Message& message) const;
 
   void handleObjectSpawned(const net::Message& message) const;
 

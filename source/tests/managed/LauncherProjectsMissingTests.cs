@@ -373,7 +373,7 @@ public class LauncherProjectsMissingTests
     Assert.True(Card(model, "alpha").IsInEditor);
     Assert.False(Card(model, "beta").IsInEditor);
 
-    ExitAndWait(0, 0);
+    ExitAndWait(0);
 
     Assert.False(Card(model, "alpha").IsInEditor);
     Assert.False(_runner.Processes[0].Killed);
@@ -390,10 +390,10 @@ public class LauncherProjectsMissingTests
     model.OpenProjectCommand.Execute(Card(model, "alpha"));
     Assert.Equal(2, _runner.Processes.Count);
 
-    ExitAndWait(0, 0);
+    ExitAndWait(0);
     Assert.True(Card(model, "alpha").IsInEditor);
 
-    ExitAndWait(1, 0);
+    ExitAndWait(1);
     Assert.False(Card(model, "alpha").IsInEditor);
   }
 
@@ -457,11 +457,11 @@ public class LauncherProjectsMissingTests
     Assert.True(Card(model, "alpha").IsMissing);
   }
 
-  // Waits for the post that follows the exit; the tracker finishes on another thread.
-  private void ExitAndWait(int index, int exitCode)
+  // A clean exit posts twice, from other threads and in either order: the watch ending and the badge clearing.
+  private void ExitAndWait(int index)
   {
-    var before = Volatile.Read(ref _posts);
-    _runner.Processes[index].Exit(exitCode);
-    Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref _posts) > before, TimeSpan.FromSeconds(5)));
+    var expected = Volatile.Read(ref _posts) + 2;
+    _runner.Processes[index].Exit(0);
+    Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref _posts) >= expected, TimeSpan.FromSeconds(5)));
   }
 }

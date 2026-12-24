@@ -159,10 +159,7 @@ public class ContactEffect : ScriptBase
         m_tokens -= 1.0f;
 
         Vector3 position = other.getPosition();
-        Vector3 point = World.raycast(position, -Vector3.UnitY, 20.0f, out RaycastHit hit, ignoreUuid: otherUuid) &&
-                        hit.objectUuid == EntityId
-            ? hit.point
-            : position;
+        Vector3 point = surfaceBelow(position, otherUuid, false) ?? surfaceBelow(position, otherUuid, true) ?? position;
 
         string id = World.spawnEffect(m_effect, point);
         if (id.Length == 0)
@@ -180,6 +177,14 @@ public class ContactEffect : ScriptBase
 
         return true;
     }
+
+    // This object's surface under the body, or null when the ray meets something else first. Triggers are asked for
+    // second, for a host that is one itself, so a trigger in between does not hide a solid host.
+    private Vector3? surfaceBelow(Vector3 position, string otherUuid, bool includeTriggers) =>
+        World.raycast(position, -Vector3.UnitY, 20.0f, out RaycastHit hit, ignoreUuid: otherUuid,
+                      includeTriggers: includeTriggers) && hit.objectUuid == EntityId
+            ? hit.point
+            : null;
 
     private void warnBadEffect()
     {

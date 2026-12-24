@@ -56,15 +56,7 @@ net::Message ServerApp::buildSnapshot(uint32_t& buildMicros)
   // from going out (that would leave the client with no scene at all).
   if (const auto scene = m_sceneManager->getCurrentScene())
   {
-    try
-    {
-      m_scriptSystem->attachAll(*scene);
-      m_scriptSystem->syncFieldsToData(*scene);
-    }
-    catch (const std::exception& e)
-    {
-      Log::error(LogCategory::server, std::string("Script attach/field sync failed, sending snapshot with last-known field values: ") + e.what());
-    }
+    syncScripts(*scene);
   }
 
   // Run after the project is loaded or the scripts are recompiled, so the Script slot lists exactly the classes
@@ -96,6 +88,20 @@ net::Message ServerApp::buildSnapshot(uint32_t& buildMicros)
   buildMicros = saturatedTo<uint32_t>(static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(
     std::chrono::steady_clock::now() - buildStart).count()));
   return message;
+}
+
+void ServerApp::syncScripts(SceneAsset& scene) const
+{
+  try
+  {
+    m_scriptSystem->attachAll(scene);
+    m_scriptSystem->syncFieldsToData(scene);
+  }
+  catch (const std::exception& e)
+  {
+    Log::error(LogCategory::server,
+               std::string("Script attach/field sync failed, keeping last-known field values: ") + e.what());
+  }
 }
 
 void ServerApp::broadcastSnapshot(const net::SnapshotReason reason)
