@@ -24,6 +24,11 @@ void installShutdownSignalHandlers()
 #endif
 }
 
+void requestShutdown() noexcept
+{
+  s_shutdownRequested.store(true);
+}
+
 bool shutdownRequested() noexcept
 {
   return s_shutdownRequested.load();
