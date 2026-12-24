@@ -138,6 +138,14 @@ inbox has no limit. Every refusal logs one warning naming the connection and clo
 The largest `inputState`, all polled keys held while looking through a camera, is about 215 bytes, so a client
 sending one every frame at 1000 frames per second stays near 275 KiB/s of the rate, the per-message charge included.
 
+## Connection caps
+
+`ConnectionLimiter` caps the connections a server holds, in total and per address, from accept until the socket
+closes, so one still in its handshake counts. A socket over a cap is closed at accept, so the peer sees only a
+dropped connection. Rejection warnings, for a cap or a failed handshake, are limited to three a second; the first one
+after that second reports how many were left out. The caps reach the backend through
+`Transport.serverSetConnectionCaps` (`NetServer::setConnectionCaps`, called before `start`).
+
 ## Traffic counters
 
 `NetServer` and `NetClient` each own a `net::TrafficCounters` (`traffic()`), which keeps monotonic per-`MessageType`

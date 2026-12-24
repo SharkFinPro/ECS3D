@@ -21,6 +21,9 @@ inline constexpr std::string_view serverUsage =
   "                           Largest message a player may send (1-65536, default 64).\n"
   "  --player-rate <KiB/s>    Fastest a player may send (0-1048576, default 2048; 0 is no limit).\n"
   "  --player-queue <KiB>     Most a player may have waiting on the server (1-524288, default 4096).\n"
+  "  --max-connections <n>    Most connections at once (1-10000, default 100).\n"
+  "  --max-connections-per-address <n>\n"
+  "                           Most connections from one address (1-10000, default 32).\n"
   "  --stats-interval <sec>   Seconds between stats log lines (0-3600, default 10; 0 disables).\n"
   "  --log-file <path>        Write the log file here instead of the default.\n"
   "  --no-log-file            Write no log file.\n";

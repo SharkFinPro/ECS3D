@@ -22,10 +22,8 @@ namespace net {
   return " --bind 127.0.0.1";
 }
 
-// A whole string of decimal digits naming a number from minimum to maximum. Anything else - empty, signed,
-// padded, trailing characters, out of range - is nullopt.
-[[nodiscard]] inline std::optional<int> parseBoundedNumber(const std::string_view text, const int minimum,
-                                                           const int maximum)
+// A whole string of decimal digits naming a number from 0 to max; anything else is nullopt.
+[[nodiscard]] inline std::optional<int> parseWholeNumber(const std::string_view text, const int max)
 {
   if (text.empty() || text.front() < '0' || text.front() > '9')
   {
@@ -34,7 +32,7 @@ namespace net {
 
   int value = 0;
   const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
-  if (error != std::errc() || end != text.data() + text.size() || value < minimum || value > maximum)
+  if (error != std::errc() || end != text.data() + text.size() || value > max)
   {
     return std::nullopt;
   }
@@ -42,11 +40,19 @@ namespace net {
   return value;
 }
 
+// As parseWholeNumber, for a number from min to max.
+[[nodiscard]] inline std::optional<int> parseBoundedNumber(const std::string_view text, const int min, const int max)
+{
+  const auto value = parseWholeNumber(text, max);
+
+  return value && *value >= min ? value : std::nullopt;
+}
+
 // The value of a --port flag: a whole string of decimal digits naming a port from 0 to 65535 (0 lets the OS
 // pick). Anything else - empty, signed, padded, trailing characters, out of range - is nullopt.
 [[nodiscard]] inline std::optional<int> parsePortArgument(const std::string_view text)
 {
-  return parseBoundedNumber(text, 0, 65535);
+  return parseWholeNumber(text, 65535);
 }
 
 // The value of a --port-file flag: any non-empty path.
@@ -75,7 +81,13 @@ namespace net {
 // summary off). Anything else is nullopt.
 [[nodiscard]] inline std::optional<int> parseStatsIntervalArgument(const std::string_view text)
 {
-  return parseBoundedNumber(text, 0, 3600);
+  return parseWholeNumber(text, 3600);
+}
+
+// The value of --max-connections or --max-connections-per-address: 1 to 10000.
+[[nodiscard]] inline std::optional<int> parseConnectionCountArgument(const std::string_view text)
+{
+  return parseBoundedNumber(text, 1, 10000);
 }
 
 // The value of a --player-max-message flag, in KiB: 1 up to the 64 MiB no message may exceed.
