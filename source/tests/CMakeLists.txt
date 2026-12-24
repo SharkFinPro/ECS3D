@@ -450,6 +450,7 @@ add_executable(${PROJECT_NAME}
   InputViewTest.cpp
   InputStateTest.cpp
   InputUtilsBindingsTest.cpp
+  KeyEventLogTest.cpp
   PlayerSlotsTest.cpp
   WireTypesTest.cpp
   WireTruncationSweepTest.cpp

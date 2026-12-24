@@ -94,6 +94,7 @@ class ViewportGizmo;
 
 namespace input {
   struct InputSnapshot;
+  class KeyEventRecorder;
 }
 
 namespace gizmo {
@@ -198,6 +199,7 @@ private:
   std::shared_ptr<ProjectPacker> m_projectPacker;
 
   std::shared_ptr<vke::VulkanEngine> m_renderer;
+  std::unique_ptr<input::KeyEventRecorder> m_keyEventRecorder;
   std::shared_ptr<vke::Texture2D> m_titleBarMark;
 
   // Index of the title bar menu whose popup was open at the end of the last frame, or -1. ImGui closes a popup at

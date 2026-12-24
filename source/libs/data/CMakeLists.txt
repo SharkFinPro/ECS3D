@@ -30,6 +30,7 @@ add_library(${PROJECT_NAME}
   PlayerSlots.h
   Replication.cpp
   Replication.h
+  KeyEvent.h
   StateDeltaStream.cpp
   StateDeltaStream.h
   WireTypes.h

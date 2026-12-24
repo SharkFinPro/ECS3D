@@ -249,7 +249,9 @@ namespace wiretest {
 
   inline net::Message packInput(const std::vector<int>& keys)
   {
-    return replication::buildInputState(true, keys, 10.0f, 20.0f, 1.0f, -1.0f, 0.5f, 5);
+    return replication::buildInputState({ .focused = true, .keysPressed = keys, .mouseX = 10.0f, .mouseY = 20.0f,
+                                          .mouseDeltaX = 1.0f, .mouseDeltaY = -1.0f, .scrollY = 0.5f,
+                                          .buttons = 5 });
   }
 }
 

@@ -16,6 +16,7 @@
 #include <GpuAssetCache.h>
 #include <RenderSystem.h>
 #include <InputCapture.h>
+#include <KeyEventRecorder.h>
 #include <InputView.h>
 #include <objects/CameraSelection.h>
 #include <NetClient.h>
@@ -76,6 +77,7 @@ ClientApp::ClientApp(ConnectOptions options)
                                                   m_terrainStore.get());
 
   createRenderer();
+  m_keyEventRecorder = std::make_unique<input::KeyEventRecorder>(m_renderer);
 
   m_assetCache = std::make_shared<GpuAssetCache>(m_renderer, m_assetRegistry.get());
   if (m_options.project.empty())
@@ -204,7 +206,7 @@ void ClientApp::run()
 
 void ClientApp::sendInput()
 {
-  auto snapshot = input::capture(*m_renderer);
+  auto snapshot = input::capture(*m_renderer, m_keyEventRecorder->take());
 
   std::optional<uuids::uuid> viewCamera;
   if (const auto scene = m_sceneManager->getCurrentScene())
@@ -231,10 +233,10 @@ void ClientApp::sendInput()
     || snapshot.view != m_lastView;
 
   // Scroll is a per-frame amount with no resting position, so it must be sent on any frame it's non-zero
-  // (it isn't captured by the position comparison above).
+  // (it isn't captured by the position comparison above). Key events likewise.
   const bool scrolled = snapshot.scrollY != 0.0f;
 
-  if (m_inputSent && !discreteChanged && !scrolled)
+  if (m_inputSent && !discreteChanged && !scrolled && snapshot.keyEvents.empty())
   {
     return;
   }
@@ -247,12 +249,7 @@ void ClientApp::sendInput()
   m_lastView = snapshot.view;
   m_inputSent = true;
 
-  const auto message = replication::buildInputState(snapshot.focused, snapshot.keys, snapshot.mouseX,
-                                                     snapshot.mouseY, snapshot.mouseDeltaX,
-                                                     snapshot.mouseDeltaY, snapshot.scrollY, snapshot.buttons,
-                                                     snapshot.view);
-
-  m_netClient->send(message);
+  m_netClient->send(replication::buildInputState(input::toPayload(snapshot)));
 }
 
 void ClientApp::displayConnectionNotice()
