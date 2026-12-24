@@ -121,7 +121,9 @@ it at its recorded index with its recorded Transform reloaded; a `restoreSubtree
 puts the detached children back where they were before returning `failed`. The
 three `sceneEdit` ops that create an object (`addObject`, `duplicateObject`, `instantiatePrefab`) may carry
 a client-chosen `"uuid"` for what they create; the server honors it and picks its own when the field is
-absent. A uuid that does not parse is a `malformedEdit`; the nil uuid, or one already in use, is
+absent. A named uuid also fixes the uuids of the new object's descendants
+(see [undo-redo.md](undo-redo.md)). A uuid that does not parse is a `malformedEdit`; the nil uuid, or one
+already in use, is
 `rejected` with the scene untouched (a `restoreObject` body is held to the same rule for every uuid it
 carries, root or descendant). It exists so the sender knows which object its own edit produced -
 the undo history records the reverse edit against that uuid.
