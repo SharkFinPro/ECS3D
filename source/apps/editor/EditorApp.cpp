@@ -365,7 +365,8 @@ void EditorApp::launchServer()
     // --ephemeral makes the server exit when its last connection drops, so it can't outlive the editor.
     // Its own log file rather than the server's default: an editor and a client on one machine would
     // otherwise truncate and interleave the same one. This app's --log-file/--no-log-file are not
-    // forwarded - the child's log is the child's. --token goes last, since it consumes what follows.
+    // forwarded - the child's log is the child's. The token goes over the child's stdin, not its command line,
+    // which other processes can read.
     // --client-timeout 0: the OS reports a dead local parent at once, and a debugger pause must not end the session.
     std::string arguments = "--edit --ephemeral --client-timeout 0 " + spawnedServerLogFileArgument("editor-server");
     m_sessionDebugScripts = editorScriptSettings::readDebug(*m_settings);
@@ -387,8 +388,8 @@ void EditorApp::launchServer()
     }
     arguments += portArguments;
     arguments += net::spawnedServerBindArgument();
-    arguments += " --token " + m_authToken;
-    if (!m_serverProcess->launch("ECS3DServer", arguments, m_options.showServerConsole))
+    if (!m_serverProcess->launch("ECS3DServer", { .arguments = arguments, .token = m_authToken,
+                                                  .showConsole = m_options.showServerConsole }))
     {
       Log::error(LogCategory::editor, "Failed to launch local server (ECS3DServer) next to this executable.");
       net::removePortFile(m_portFile);

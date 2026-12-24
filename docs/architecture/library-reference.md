@@ -13,7 +13,9 @@ renames and prunes earlier runs' logs), `LogFilter`
 (level/category toggles + a case-insensitive text search over a `LogEntry`, headless so it is testable without
 ImGui) and `formatEntry` (the shared `[level][category] message` rendering, prefixed with the time of day, used
 by the panel and its copy button), and the process-wide `Log` facade; `ConsoleWindow`'s `openConsoleWindow`
-allocates and attaches a console for GUI (graphical user interface) subsystem apps; `UserDataDirectory`'s
+allocates and attaches a console for GUI (graphical user interface) subsystem apps, and its
+`attachMissingOutputToConsole` points a standard output stream with no handle at the process's console (a server
+spawned with only its stdin redirected); `UserDataDirectory`'s
 `userDataDirectory`/`defaultLogFile` resolve the per-user, per-machine directory (settings and logs live there),
 and an overload takes the environment lookup so tests need not touch the real environment; `LogSetup`'s
 `addFileSinkFromArguments` registers an app's `FileSink` from its command line, in a per-instance log slot

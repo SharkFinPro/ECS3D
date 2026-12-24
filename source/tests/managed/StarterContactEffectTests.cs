@@ -134,6 +134,18 @@ public unsafe class StarterContactEffectTests : IDisposable
   }
 
   [Fact]
+  public void TriggersAreAskedForOnlyWhenTheSolidRayMissesTheHost()
+  {
+    var floor = NewFloor();
+    Body("ball", new Vector3(3f, 2f, 4f));
+    FakeNatives.SetString("World.raycast", null);
+
+    floor.onCollisionEnter("ball");
+
+    Assert.Equal(new[] { "0", "1" }, CallsTo("World.raycast").Select(call => Parts(call)[9]));
+  }
+
+  [Fact]
   public void ABodyThatLeavesAndReturnsWithinLandingAfterRaisesNoSecondLanding()
   {
     var floor = NewFloor();

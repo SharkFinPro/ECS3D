@@ -325,8 +325,9 @@ parallel.
 
 `queries/HullQueries` answers raycasts and sphere overlaps against a convex hull exactly, orienting each face away
 from the hull center so a mirrored transform still works. `SceneQueries` answers a cylinder in place: its side
-and flat caps for raycasts, the closest point on the solid for sphere overlaps. The library operates on
-`ECS3DData` via accessors.
+and flat caps for raycasts, the closest point on the solid for sphere overlaps. Both queries skip trigger
+colliders unless the caller sets `includeTriggers`, so a checkpoint volume does not block sight lines, picks or
+blasts. The library operates on `ECS3DData` via accessors.
 
 ## Contact clipping
 
