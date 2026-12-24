@@ -44,7 +44,8 @@ internal static unsafe class FakeWorldNatives
   }
 
   [UnmanagedCallersOnly]
-  private static void WorldDestroyObject(IntPtr u) => Rec("World.destroyObject", u);
+  private static void WorldDestroyObject(IntPtr u, byte keepChildren) =>
+    Rec("World.destroyObject", u, keepChildren);
 
   // #lizard forgives
   [UnmanagedCallersOnly]
@@ -93,7 +94,8 @@ internal static unsafe class FakeWorldNatives
     objectExists = (delegate* unmanaged<IntPtr, bool>)(void*)(delegate* unmanaged<IntPtr, byte>)&WorldObjectExists,
     getAllObjectUuids = &WorldGetAllObjectUuids,
     spawnObject = &WorldSpawnObject,
-    destroyObject = &WorldDestroyObject,
+    destroyObject =
+      (delegate* unmanaged<IntPtr, bool, void>)(void*)(delegate* unmanaged<IntPtr, byte, void>)&WorldDestroyObject,
     raycast = (delegate* unmanaged<float, float, float, float, float, float, float, uint, IntPtr, bool, IntPtr>)
       (void*)(delegate* unmanaged<float, float, float, float, float, float, float, uint, IntPtr, byte, IntPtr>)
       &WorldRaycast,

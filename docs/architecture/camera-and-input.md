@@ -72,3 +72,7 @@ colliders by default). `ServerApp` stores the camera only if it is the slot's ow
 (`findPlayerCamera`), except from an authorized editor connection, which may name any scene camera
 (`permittedViewCamera`). The ray is absent
 without a view, a usable scene camera or a cursor inside the view.
+
+The server does not trust the floats in `inputState`: `replication::parseInputState` reads a non-finite mouse value
+as 0, clamps the rest (`maxMousePosition`, `maxMouseDelta`, `maxMouseScroll`) and drops a view block holding a
+non-finite float, so no script sees one.

@@ -48,7 +48,8 @@ internal sealed unsafe class WorldModel : IDisposable
       objectExists = (delegate* unmanaged<IntPtr, bool>)(void*)(delegate* unmanaged<IntPtr, byte>)&ObjectExists,
       getAllObjectUuids = &GetAllObjectUuids,
       spawnObject = &SpawnObject,
-      destroyObject = &DestroyObject,
+      destroyObject =
+        (delegate* unmanaged<IntPtr, bool, void>)(void*)(delegate* unmanaged<IntPtr, byte, void>)&DestroyObject,
       raycast = (delegate* unmanaged<float, float, float, float, float, float, float, uint, IntPtr, bool, IntPtr>)
         (void*)(delegate* unmanaged<float, float, float, float, float, float, float, uint, IntPtr, byte, IntPtr>)
         &Raycast,
@@ -142,7 +143,7 @@ internal sealed unsafe class WorldModel : IDisposable
   private static IntPtr SpawnObject(IntPtr name, float x, float y, float z) => IntPtr.Zero;
 
   [UnmanagedCallersOnly]
-  private static void DestroyObject(IntPtr uuid)
+  private static void DestroyObject(IntPtr uuid, byte keepChildren)
   {
     var model = s_current!;
     var id = Read(uuid);

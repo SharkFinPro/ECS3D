@@ -64,9 +64,10 @@ Vectors are `System.Numerics.Vector3`. To reach other objects, use `World`:
 - `World.findObjectByName(name)` returns a uuid, or an empty string.
 - `World.tryGetTransform(uuid, out transform)` returns false when the object is gone. `tryGetRigidBody`,
   `tryGetCollider` and `tryGetPlayerController` work the same way.
-- `World.spawnPrefab(prefabUuid, position)` and `World.destroy(uuid)` change the scene. A destroy takes
-  effect at the end of the tick. A spawn returns an empty string while the scene is stopped, for example
-  from a constructor before you press Play.
+- `World.spawnPrefab(prefabUuid, position)` and `World.destroy(uuid)` change the scene. A destroy removes the
+  object and everything parented under it; `World.destroy(uuid, keepChildren: true)` moves the children up a level
+  instead. It takes effect at the end of the tick. A spawn returns an empty string while the scene is stopped, for
+  example from a constructor before you press Play.
 - `World.spawnEffect(effectUuid, position)` (or with a rotation in degrees as a third argument) plays a particle
   effect once where you say. The object removes itself when the effect has finished, so a looping effect stays until
   you destroy it.
@@ -171,8 +172,13 @@ scripts keep running." They run unchanged. The server does not retry the same br
 again the next time a file changes. A script whose class cannot be created logs one warning and is left
 unattached, with its saved field values kept.
 
-If a running script throws an exception, the server logs it and stops calling that script. Other scripts
-keep running. Fix the code and save it, and the next reload gives it a fresh start.
+If a running script throws an exception, the server logs it with a stack trace naming the file and line, and stops
+calling that script. Other scripts keep running. Fix the code and save it, and the next reload gives it a fresh
+start.
+
+Scripts are compiled optimized, so a small helper method can be missing from a stack trace. To step
+through one in a debugger, turn on Debug scripts under Window, Settings, Scripts, and restart the editor.
+A server started by hand takes `--debug-scripts` instead.
 
 ## Next
 

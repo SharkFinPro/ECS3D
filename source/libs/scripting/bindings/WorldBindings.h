@@ -16,7 +16,7 @@ struct WorldBindings
   bool(*objectExists)(const char* uuid);
   const char*(*getAllObjectUuids)();
   const char*(*spawnObject)(const char* name, float x, float y, float z);
-  void(*destroyObject)(const char* uuid);
+  void(*destroyObject)(const char* uuid, bool keepChildren);
   const char*(*raycast)(float ox, float oy, float oz, float dx, float dy, float dz,
                         float maxDistance, uint32_t layerMask, const char* ignoreUuid, bool includeTriggers);
   const char*(*overlapSphere)(float cx, float cy, float cz, float radius, uint32_t layerMask,
@@ -41,9 +41,10 @@ private:
   static bool bindSetObjectName(const char* uuid, const char* name);
 
   // Spawn a minimal object (a Transform at the given position); returns its new uuid. destroyObject marks
-  // the object for deletion through the existing path.
+  // the object and its whole subtree for deletion, or only the object with keepChildren, which leaves the
+  // deletion pass to move the children up a level.
   static const char* bindSpawnObject(const char* name, float x, float y, float z);
-  static void bindDestroyObject(const char* uuid);
+  static void bindDestroyObject(const char* uuid, bool keepChildren);
 
   // Spawn a whole prefab (its subtree, with fresh uuids) at the given position; returns the new root's
   // uuid, or "" when the prefab uuid isn't a registered prefab or its body is malformed. The body is

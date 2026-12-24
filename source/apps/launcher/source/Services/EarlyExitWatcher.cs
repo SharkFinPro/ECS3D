@@ -30,13 +30,6 @@ public sealed class EarlyExitWatcher
         _utcNow = utcNow;
     }
 
-    // An editor or client writes the log of its slot, so the newest one written since the launch is the one that
-    // just exited; the hosted server's path is fixed. The slack covers a log created before the watch began.
-    private string LogFor(EngineExecutable executable, DateTime started) =>
-        executable == EngineExecutable.Server
-            ? _userData.LogFile(executable)
-            : _userData.LatestLogFile(executable, started - LaunchSlack);
-
     // A caller that kills the process itself must cancel the watch first, or the kill reads as an early exit.
     public async Task<EarlyExitResult> WatchAsync(
         IRunningProcess process,
@@ -65,6 +58,9 @@ public sealed class EarlyExitWatcher
             return new EarlyExitResult(EarlyExitKind.ExitedCleanly, executable, 0, null);
         }
 
-        return new EarlyExitResult(EarlyExitKind.ExitedEarly, executable, exitCode, LogFor(executable, started));
+        // Each running instance writes the log of its slot, so the newest one written since the launch is the one
+        // that just exited. The slack covers a log created before the watch began.
+        var log = _userData.LatestLogFile(executable, started - LaunchSlack);
+        return new EarlyExitResult(EarlyExitKind.ExitedEarly, executable, exitCode, log);
     }
 }

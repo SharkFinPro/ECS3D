@@ -11,12 +11,14 @@ namespace {
 
 std::function<std::unique_ptr<ScriptRuntime>()> makeScriptEngineFactory(
   std::shared_ptr<ManagedHost> host,
-  std::vector<std::filesystem::path> scriptDirectories)
+  std::vector<std::filesystem::path> scriptDirectories,
+  bool debugScripts)
 {
-  return [host = std::move(host), scriptDirectories = std::move(scriptDirectories)]() -> std::unique_ptr<ScriptRuntime>
+  return [host = std::move(host), scriptDirectories = std::move(scriptDirectories), debugScripts]()
+    -> std::unique_ptr<ScriptRuntime>
   {
     auto engine = std::make_unique<ScriptEngine>(host);
-    engine->init(kScriptBridgeDir, scriptDirectories);
+    engine->init(kScriptBridgeDir, scriptDirectories, debugScripts);
 
     return engine;
   };

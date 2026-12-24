@@ -380,7 +380,7 @@ public unsafe class StarterContactEffectTests : IDisposable
     Assert.Empty(CallsTo("World.destroyObject"));
 
     Step(floor, 0.5f);
-    Assert.Equal(new[] { "World.destroyObject(puff)" }, CallsTo("World.destroyObject"));
+    Assert.Equal(new[] { "World.destroyObject(puff,0)" }, CallsTo("World.destroyObject"));
   }
 
   [Fact]

@@ -7,6 +7,7 @@
 #include "objects/ObjectManager.h"
 #include "objects/components/ParticleEmitter.h"
 
+#include <NewUuid.h>
 #include <memory>
 #include <string>
 #include <uuid.h>
@@ -30,8 +31,8 @@ namespace {
     void SetUp() override
     {
       m_scene = fixtures::makeScene();
-      m_oneShot = m_scene.objectManager->createUUID();
-      m_looping = m_scene.objectManager->createUUID();
+      m_oneShot = newUuid();
+      m_looping = newUuid();
       m_registry.registerAsset({ .uuid = m_oneShot, .type = AssetType::ParticleEffect, .path = "OneShot",
                                  .body = oneShotBody });
       m_registry.registerAsset({ .uuid = m_looping, .type = AssetType::ParticleEffect, .path = "Looping",
@@ -184,7 +185,7 @@ TEST_F(ParticleLifetimeSystemTest, WithoutDestroyWhenFinishedNothingIsDestroyedU
 
 TEST_F(ParticleLifetimeSystemTest, AnUnknownEffectIsNeverDestroyedAndAKnownOneIs)
 {
-  const auto emitter = addEmitter(m_scene.objectManager->createUUID());
+  const auto emitter = addEmitter(newUuid());
 
   EXPECT_TRUE(run(ticksPastFinish).empty());
 

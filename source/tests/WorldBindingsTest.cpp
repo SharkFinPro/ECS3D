@@ -12,6 +12,7 @@
 #include "objects/ObjectManager.h"
 #include "objects/components/ParticleEmitter.h"
 #include "objects/components/Transform.h"
+#include <NewUuid.h>
 #include <Protocol.h>
 
 #include <glm/vec3.hpp>
@@ -258,7 +259,7 @@ namespace {
     const auto source = fixtures::addObject(scene, "PrefabSource", glm::vec3(9, 9, 9));
     const auto sourceChild = fixtures::addChildObject(scene, "PrefabChild", source);
 
-    const auto prefabUUID = scene.objectManager->createUUID();
+    const auto prefabUUID = newUuid();
     registry.registerAsset({ prefabUUID, AssetType::Prefab, "Thing", "", source->serialize().dump(), "" });
     BindingContext::setAssetRegistry(&registry);
 
@@ -294,8 +295,8 @@ namespace {
     scene.objectManager->start();
 
     const auto source = fixtures::addObject(scene, "PrefabSource");
-    const auto prefabUUID = scene.objectManager->createUUID();
-    const auto modelUUID = scene.objectManager->createUUID();
+    const auto prefabUUID = newUuid();
+    const auto modelUUID = newUuid();
     registry.registerAsset({ prefabUUID, AssetType::Prefab, "Thing", "", source->serialize().dump(), "" });
     registry.registerAsset({ modelUUID, AssetType::Model, "models/a.obj", "", "", "" });
 
@@ -326,7 +327,7 @@ namespace {
     auto body = source->serialize();
     body["components"].push_back({ { "type", "NoSuchComponent" } });
 
-    const auto prefabUUID = scene.objectManager->createUUID();
+    const auto prefabUUID = newUuid();
     registry.registerAsset({ prefabUUID, AssetType::Prefab, "Broken", "", body.dump(), "" });
     BindingContext::setAssetRegistry(&registry);
 
@@ -340,7 +341,7 @@ namespace {
   {
     scene.objectManager->start();
 
-    const auto effectUUID = scene.objectManager->createUUID();
+    const auto effectUUID = newUuid();
     registry.registerAsset({ .uuid = effectUUID, .type = AssetType::ParticleEffect, .path = "Sparks",
                              .body = R"({"version":1,"layers":[{"name":"Layer"}]})" });
     BindingContext::setAssetRegistry(&registry);
@@ -374,7 +375,7 @@ namespace {
   {
     scene.objectManager->start();
 
-    const auto effectUUID = scene.objectManager->createUUID();
+    const auto effectUUID = newUuid();
     registry.registerAsset({ .uuid = effectUUID, .type = AssetType::ParticleEffect, .path = "Sparks",
                              .body = R"({"version":1,"layers":[{"name":"Layer"}]})", .displayName = "Fancy" });
     BindingContext::setAssetRegistry(&registry);
@@ -390,9 +391,9 @@ namespace {
     scene.objectManager->start();
 
     const auto source = fixtures::addObject(scene, "PrefabSource");
-    const auto effectUUID = scene.objectManager->createUUID();
-    const auto prefabUUID = scene.objectManager->createUUID();
-    const auto modelUUID = scene.objectManager->createUUID();
+    const auto effectUUID = newUuid();
+    const auto prefabUUID = newUuid();
+    const auto modelUUID = newUuid();
     registry.registerAsset({ .uuid = effectUUID, .type = AssetType::ParticleEffect, .path = "Sparks",
                              .body = R"({"version":1,"layers":[{"name":"Layer"}]})" });
     registry.registerAsset({ prefabUUID, AssetType::Prefab, "Thing", "", source->serialize().dump(), "" });
@@ -420,7 +421,7 @@ namespace {
 
   TEST_F(WorldBindingsTest, SpawnEffectIsRefusedWhileTheSceneIsStopped)
   {
-    const auto effectUUID = scene.objectManager->createUUID();
+    const auto effectUUID = newUuid();
     registry.registerAsset({ .uuid = effectUUID, .type = AssetType::ParticleEffect, .path = "Sparks",
                              .body = R"({"version":1,"layers":[{"name":"Layer"}]})" });
     BindingContext::setAssetRegistry(&registry);
@@ -471,7 +472,7 @@ namespace {
   TEST_F(WorldBindingsTest, SpawnPrefabIsRefusedWhileTheSceneIsStopped)
   {
     const auto source = fixtures::addObject(scene, "PrefabSource");
-    const auto prefabUUID = scene.objectManager->createUUID();
+    const auto prefabUUID = newUuid();
     registry.registerAsset({ prefabUUID, AssetType::Prefab, "Thing", "", source->serialize().dump(), "" });
     BindingContext::setAssetRegistry(&registry);
     const auto prefabText = uuids::to_string(prefabUUID);
@@ -494,7 +495,7 @@ namespace {
   TEST_F(WorldBindingsTest, SpawnPrefabIsRefusedAfterTheSceneStops)
   {
     const auto source = fixtures::addObject(scene, "PrefabSource");
-    const auto prefabUUID = scene.objectManager->createUUID();
+    const auto prefabUUID = newUuid();
     registry.registerAsset({ prefabUUID, AssetType::Prefab, "Thing", "", source->serialize().dump(), "" });
     BindingContext::setAssetRegistry(&registry);
 
@@ -515,8 +516,8 @@ namespace {
     const auto other = fixtures::addObject(scene, "Other");
     const auto uuid = uuidOf(object);
 
-    bindings.destroyObject(uuid.c_str());
-    bindings.destroyObject(uuid.c_str());
+    bindings.destroyObject(uuid.c_str(), false);
+    bindings.destroyObject(uuid.c_str(), false);
 
     EXPECT_TRUE(scene.objectManager->isMarkedForDeletion(object));
     EXPECT_FALSE(scene.objectManager->isMarkedForDeletion(other));
@@ -530,14 +531,14 @@ namespace {
   {
     const auto object = fixtures::addObject(scene, "Survivor");
 
-    bindings.destroyObject(uuids::to_string(unknownUUID()).c_str());
-    bindings.destroyObject("not-a-uuid");
-    bindings.destroyObject(nullptr);
+    bindings.destroyObject(uuids::to_string(unknownUUID()).c_str(), false);
+    bindings.destroyObject("not-a-uuid", false);
+    bindings.destroyObject(nullptr, false);
     EXPECT_TRUE(BindingContext::takeDestroyed().empty());
     EXPECT_FALSE(scene.objectManager->isMarkedForDeletion(object));
 
     // Positive control: the same call with the live uuid does record.
-    bindings.destroyObject(uuidOf(object).c_str());
+    bindings.destroyObject(uuidOf(object).c_str(), false);
     EXPECT_EQ(BindingContext::takeDestroyed().size(), 1u);
   }
 
@@ -594,7 +595,7 @@ namespace {
     const auto doomed = fixtures::addObject(scene, "Doomed");
     const auto alive = fixtures::addObject(scene, "Alive");
 
-    bindings.destroyObject(uuidOf(doomed).c_str());
+    bindings.destroyObject(uuidOf(doomed).c_str(), false);
 
     EXPECT_FALSE(bindings.setObjectName(uuidOf(doomed).c_str(), "Ghost"));
     EXPECT_EQ(doomed->getName(), "Doomed");
@@ -707,8 +708,8 @@ namespace {
   TEST_F(WorldBindingsTest, OverlapSpherePassesItsArgumentsAndListsTheResults)
   {
     const auto ignored = fixtures::addObject(scene, "Ignored");
-    const auto a = scene.objectManager->createUUID();
-    const auto b = scene.objectManager->createUUID();
+    const auto a = newUuid();
+    const auto b = newUuid();
     g_overlapResults = { a, b };
     BindingContext::setOverlapSphere(&fakeOverlapSphere);
 
