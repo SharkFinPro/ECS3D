@@ -1,5 +1,7 @@
 project(ECS3DLog)
 
+find_package(Threads REQUIRED)
+
 add_library(${PROJECT_NAME}
   Log.cpp
   Log.h
@@ -28,9 +30,8 @@ add_library(${PROJECT_NAME}
   LogSlot.h
 )
 
+target_link_libraries(${PROJECT_NAME} PUBLIC Threads::Threads)
+
 target_include_directories(${PROJECT_NAME} PUBLIC
   ${CMAKE_CURRENT_SOURCE_DIR}
 )
-
-find_package(Threads REQUIRED)
-target_link_libraries(${PROJECT_NAME} PUBLIC Threads::Threads)
