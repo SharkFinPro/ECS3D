@@ -169,7 +169,9 @@ namespace {
 
     for (const auto& [field, value] : defaults.items())
     {
-      if (field != "type" && field != "subType" && field != "indices" && field != "isTrigger")
+      // An empty list has nothing to change.
+      const bool isEmptyList = value.is_array() && value.empty();
+      if (!isEmptyList && field != "type" && field != "subType" && field != "indices" && field != "isTrigger")
       {
         EXPECT_NE(held.at(field), value) << key << " " << field;
       }
