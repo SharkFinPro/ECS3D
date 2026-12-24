@@ -87,6 +87,27 @@ internal static unsafe class FakeInputUtilsNatives
     return Flag("InputUtils.cursorRayForObject");
   }
 
+  [UnmanagedCallersOnly]
+  private static byte InputWasMouseButtonPressedThisTickForObject(IntPtr u, int button)
+  {
+    Rec("InputUtils.wasMouseButtonPressedThisTickForObject", u, button);
+    return Flag("InputUtils.wasMouseButtonPressedThisTickForObject");
+  }
+
+  [UnmanagedCallersOnly]
+  private static byte InputWasMouseButtonReleasedThisTickForObject(IntPtr u, int button)
+  {
+    Rec("InputUtils.wasMouseButtonReleasedThisTickForObject", u, button);
+    return Flag("InputUtils.wasMouseButtonReleasedThisTickForObject");
+  }
+
+  [UnmanagedCallersOnly]
+  private static byte InputWasKeyPressedThisTick(int key)
+  {
+    Rec("InputUtils.wasKeyPressedThisTick", key);
+    return Flag("InputUtils.wasKeyPressedThisTick");
+  }
+
   internal static InputUtilsBindings Make() => new()
   {
     keyIsPressed = (delegate* unmanaged<int, bool>)(void*)(delegate* unmanaged<int, byte>)&InputKeyIsPressed,
@@ -105,6 +126,12 @@ internal static unsafe class FakeInputUtilsNatives
     wasKeyReleasedThisTickForObject = (delegate* unmanaged<IntPtr, int, bool>)(void*)
       (delegate* unmanaged<IntPtr, int, byte>)&InputWasKeyReleasedThisTickForObject,
     cursorRayForObject = (delegate* unmanaged<IntPtr, float*, float*, bool>)(void*)
-      (delegate* unmanaged<IntPtr, float*, float*, byte>)&InputCursorRayForObject
+      (delegate* unmanaged<IntPtr, float*, float*, byte>)&InputCursorRayForObject,
+    wasMouseButtonPressedThisTickForObject = (delegate* unmanaged<IntPtr, int, bool>)(void*)
+      (delegate* unmanaged<IntPtr, int, byte>)&InputWasMouseButtonPressedThisTickForObject,
+    wasMouseButtonReleasedThisTickForObject = (delegate* unmanaged<IntPtr, int, bool>)(void*)
+      (delegate* unmanaged<IntPtr, int, byte>)&InputWasMouseButtonReleasedThisTickForObject,
+    wasKeyPressedThisTick = (delegate* unmanaged<int, bool>)(void*)
+      (delegate* unmanaged<int, byte>)&InputWasKeyPressedThisTick
   };
 }

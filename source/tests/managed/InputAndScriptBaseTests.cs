@@ -105,6 +105,37 @@ public class InputAndScriptBaseTests : IDisposable
   }
 
   [Fact]
+  public void PlayerInput_MouseButtonEdgesPassUuidAndButton()
+  {
+    var input = new PlayerInput(Id);
+    FakeNatives.Set("InputUtils.wasMouseButtonPressedThisTickForObject", true);
+
+    Assert.True(input.mouseButtonPressed(MouseButton.Left));
+    Assert.False(input.mouseButtonReleased(MouseButton.Right));
+    Assert.Equal(new[]
+    {
+      "InputUtils.wasMouseButtonPressedThisTickForObject(obj-1,0)",
+      "InputUtils.wasMouseButtonReleasedThisTickForObject(obj-1,1)"
+    }, FakeNatives.Calls);
+
+    FakeNatives.Set("InputUtils.wasMouseButtonPressedThisTickForObject", false);
+    FakeNatives.Set("InputUtils.wasMouseButtonReleasedThisTickForObject", true);
+    Assert.False(input.mouseButtonPressed(MouseButton.Left));
+    Assert.True(input.mouseButtonReleased(MouseButton.Middle));
+  }
+
+  [Fact]
+  public void InputUtils_WasPressedThisTickPassesTheKeyCode()
+  {
+    FakeNatives.Set("InputUtils.wasKeyPressedThisTick", true);
+    Assert.True(InputUtils.wasPressedThisTick(Key.W));
+    Assert.Equal("InputUtils.wasKeyPressedThisTick(87)", Last);
+
+    FakeNatives.Set("InputUtils.wasKeyPressedThisTick", false);
+    Assert.False(InputUtils.wasPressedThisTick(Key.W));
+  }
+
+  [Fact]
   public void PlayerInput_TryGetCursorRayMarshalsTheRayAndTheFoundFlag()
   {
     var input = new PlayerInput(Id);

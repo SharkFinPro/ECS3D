@@ -47,6 +47,9 @@ public unsafe struct InputUtilsBindings
     public delegate* unmanaged<IntPtr, int, bool> wasKeyPressedThisTickForObject;
     public delegate* unmanaged<IntPtr, int, bool> wasKeyReleasedThisTickForObject;
     public delegate* unmanaged<IntPtr, float*, float*, bool> cursorRayForObject;
+    public delegate* unmanaged<IntPtr, int, bool> wasMouseButtonPressedThisTickForObject;
+    public delegate* unmanaged<IntPtr, int, bool> wasMouseButtonReleasedThisTickForObject;
+    public delegate* unmanaged<int, bool> wasKeyPressedThisTick;
 }
 
 // Player-agnostic input: reads the aggregate across all players (a key is pressed if any player presses
@@ -56,6 +59,9 @@ public static unsafe class InputUtils
     private static bool keyIsPressed(int key) => NativeBindings.InputUtils.keyIsPressed(key);
 
     public static bool keyIsPressed(Key key) => keyIsPressed((int)key);
+
+    // True only on a tick some player pressed the key.
+    public static bool wasPressedThisTick(Key key) => NativeBindings.InputUtils.wasKeyPressedThisTick((int)key);
 
     public static bool windowIsFocused() => NativeBindings.InputUtils.windowIsFocused();
 }
@@ -80,7 +86,8 @@ public sealed unsafe class PlayerInput
 
     public bool keyIsPressed(Key key) => NativeBindings.InputUtils.keyIsPressedForObject(_uuid, (int)key);
 
-    // True only on the tick the key transitions down / up (edge), vs. keyIsPressed which is level.
+    // True only on the tick the key transitions down / up (edge), vs. keyIsPressed which is level. A tap between
+    // two ticks reports both on the same tick.
     public bool wasPressedThisTick(Key key) => NativeBindings.InputUtils.wasKeyPressedThisTickForObject(_uuid, (int)key);
 
     public bool wasReleasedThisTick(Key key) => NativeBindings.InputUtils.wasKeyReleasedThisTickForObject(_uuid, (int)key);
@@ -107,6 +114,12 @@ public sealed unsafe class PlayerInput
     public float scroll() => NativeBindings.InputUtils.scrollForObject(_uuid);
 
     public bool mouseButton(MouseButton button) => NativeBindings.InputUtils.mouseButtonForObject(_uuid, (int)button);
+
+    public bool mouseButtonPressed(MouseButton button) =>
+        NativeBindings.InputUtils.wasMouseButtonPressedThisTickForObject(_uuid, (int)button);
+
+    public bool mouseButtonReleased(MouseButton button) =>
+        NativeBindings.InputUtils.wasMouseButtonReleasedThisTickForObject(_uuid, (int)button);
 
     // The world ray under the cursor, for World.raycast. False when the player's view has no scene camera
     // or the cursor is outside it.

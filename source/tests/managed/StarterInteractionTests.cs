@@ -93,23 +93,27 @@ public unsafe class StarterInteractionTests : IDisposable
     FakeNatives.Set($"Transform.getPosition:{uuid}", position);
   }
 
-  private static void Hold(bool down) => FakeNatives.Set("InputUtils.keyIsPressed", down);
+  // Whether the key was pressed on the ticks that follow.
+  private static void Pressed(bool value) => FakeNatives.Set("InputUtils.wasKeyPressedThisTick", value);
 
   private static int Blasts(string uuid) =>
     CallsTo("RigidBody.applyForce").Count(c => c.StartsWith($"RigidBody.applyForce({uuid},", StringComparison.Ordinal));
 
   [Fact]
-  public void Explosion_FreshPressFiresOnceWhileHeldAndAgainAfterRelease()
+  public void Explosion_FiresOnEachPressAndNotWhileTheKeyIsOnlyHeld()
   {
     var explosion = NewExplosion();
     Body("a", new Vector3(14f, 0f, 0f));
     FakeNatives.SetString("World.overlapSphere", "a");
+    FakeNatives.Set("InputUtils.keyIsPressed", true);
 
-    Hold(false);
+    Pressed(false);
     explosion.fixedUpdate(0.1f);
     Assert.Equal(0, Blasts("a"));
 
-    Hold(true);
+    Pressed(true);
+    explosion.fixedUpdate(0.1f);
+    Pressed(false);
     for (var tick = 0; tick < 5; tick++)
     {
       explosion.fixedUpdate(0.1f);
@@ -117,9 +121,7 @@ public unsafe class StarterInteractionTests : IDisposable
 
     Assert.Equal(1, Blasts("a"));
 
-    Hold(false);
-    explosion.fixedUpdate(0.1f);
-    Hold(true);
+    Pressed(true);
     explosion.fixedUpdate(0.1f);
 
     Assert.Equal(2, Blasts("a"));
@@ -133,19 +135,19 @@ public unsafe class StarterInteractionTests : IDisposable
     FakeNatives.SetString("World.overlapSphere", "a");
     var dt = 0.5f;
 
-    Hold(true);
+    Pressed(true);
     explosion.fixedUpdate(dt);
     Assert.Equal(1, Blasts("a"));
 
-    Hold(false);
+    Pressed(false);
     explosion.fixedUpdate(dt);
-    Hold(true);
+    Pressed(true);
     explosion.fixedUpdate(dt);
     Assert.Equal(1, Blasts("a"));
 
-    Hold(false);
+    Pressed(false);
     explosion.fixedUpdate(dt);
-    Hold(true);
+    Pressed(true);
     explosion.fixedUpdate(dt);
     Assert.Equal(2, Blasts("a"));
   }
@@ -157,7 +159,7 @@ public unsafe class StarterInteractionTests : IDisposable
     SetField(explosion, "m_key", "");
     Body("a", new Vector3(14f, 0f, 0f));
     FakeNatives.SetString("World.overlapSphere", "a");
-    Hold(false);
+    Pressed(false);
 
     for (var tick = 0; tick < 8; tick++)
     {
@@ -195,7 +197,7 @@ public unsafe class StarterInteractionTests : IDisposable
     Body("a", new Vector3(14f, 0f, 0f));
     FakeNatives.SetString("World.overlapSphere", "a");
 
-    Hold(true);
+    Pressed(true);
     explosion.fixedUpdate(0.1f);
 
     Assert.Equal(1, Blasts("a"));
@@ -210,7 +212,7 @@ public unsafe class StarterInteractionTests : IDisposable
     Body("a", new Vector3(14f, 0f, 0f));
     FakeNatives.SetString("World.overlapSphere", "a");
 
-    Hold(true);
+    Pressed(true);
     explosion.fixedUpdate(0.1f);
 
     Assert.Equal(1, Blasts("a"));
@@ -228,9 +230,9 @@ public unsafe class StarterInteractionTests : IDisposable
 
     for (var blast = 0; blast < 2; blast++)
     {
-      Hold(false);
+      Pressed(false);
       explosion.fixedUpdate(0.1f);
-      Hold(true);
+      Pressed(true);
       explosion.fixedUpdate(0.1f);
     }
 
@@ -251,7 +253,7 @@ public unsafe class StarterInteractionTests : IDisposable
     Body("edge", new Vector3(18f, 0f, 0f));
     FakeNatives.SetString("World.overlapSphere", "half,far,middle,edge");
 
-    Hold(true);
+    Pressed(true);
     explosion.fixedUpdate(0.1f);
 
     // Half of Radius 8: 18 * 0.5 = 9 meters per second, along (1, 0.3, 0) normalized.
@@ -281,7 +283,7 @@ public unsafe class StarterInteractionTests : IDisposable
     FakeNatives.Set("RigidBody.has:boom", true);
     FakeNatives.SetString("World.overlapSphere", "boom,rock,a");
 
-    Hold(true);
+    Pressed(true);
     explosion.fixedUpdate(0.1f);
 
     var pushed = CallsTo("RigidBody.applyForce").Select(c => c.Split(new[] { '(', ',' })[1]).ToArray();
@@ -297,7 +299,7 @@ public unsafe class StarterInteractionTests : IDisposable
     Body("a", new Vector3(14f, 0f, 0f));
     FakeNatives.SetString("World.overlapSphere", "a");
 
-    Hold(true);
+    Pressed(true);
     for (var tick = 0; tick < 5; tick++)
     {
       broken.fixedUpdate(0.1f);
@@ -309,9 +311,9 @@ public unsafe class StarterInteractionTests : IDisposable
     Assert.Contains("Banana", warnings[0]);
 
     var working = NewExplosion();
-    Hold(false);
+    Pressed(false);
     working.fixedUpdate(0.1f);
-    Hold(true);
+    Pressed(true);
     working.fixedUpdate(0.1f);
     Assert.Equal(1, Blasts("a"));
     Assert.Single(Warnings());
