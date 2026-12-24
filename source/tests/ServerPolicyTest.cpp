@@ -53,6 +53,8 @@ namespace {
       case net::MessageType::statsSubscribe:
       case net::MessageType::serverStats:
       case net::MessageType::terrainPaletteAnswer:
+      case net::MessageType::projectChecksum:
+      case net::MessageType::snapshotRequest:
         return false;
     }
 
@@ -165,6 +167,14 @@ TEST(ServerPolicyTest, MutationsPassOnlyOnEditServerFromEditorConnection)
       }
     }
   }
+}
+
+TEST(ServerPolicyTest, SnapshotRequestsPassOnlyOnAnEditServerFromAJoinedConnection)
+{
+  EXPECT_TRUE(isSnapshotRequestAllowed(true, true));
+  EXPECT_FALSE(isSnapshotRequestAllowed(false, true));
+  EXPECT_FALSE(isSnapshotRequestAllowed(true, false));
+  EXPECT_FALSE(isSnapshotRequestAllowed(false, false));
 }
 
 TEST(ServerPolicyTest, NamedMutationTypes)
@@ -664,4 +674,20 @@ TEST(ServerPolicyTest, AWaitingRootEqualToTheCurrentOneIsDroppedAtStop)
   EXPECT_EQ(planPendingScriptRoot("b", std::filesystem::path("b"), true), ScriptRootPlan{});
   EXPECT_EQ(planPendingScriptRoot("b", std::filesystem::path("b"), false).pending,
             std::optional<std::filesystem::path>("b"));
+}
+
+TEST(ServerPolicyTest, ControlStdinExcludesACommandLineToken)
+{
+  EXPECT_TRUE(hasTwoTokenSources(true, "abc"));
+  EXPECT_FALSE(hasTwoTokenSources(true, ""));
+  EXPECT_FALSE(hasTwoTokenSources(false, "abc"));
+}
+
+TEST(ServerPolicyTest, TheGeneratedTokenAnnouncementSaysHowToAttachAnEditor)
+{
+  EXPECT_EQ(generatedTokenAnnouncement("abc", 7000),
+            "Generated edit token abc. Attach an editor with --host <host> --port <7000> --token abc.");
+  EXPECT_EQ(generatedTokenAnnouncement("abc", 0),
+            "Generated edit token abc. Attach an editor with --host <host> --port <chosen by the OS and logged at "
+            "startup> --token abc.");
 }

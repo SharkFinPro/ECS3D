@@ -7,9 +7,9 @@
 #include <uuid.h>
 #include <vector>
 
-// The decisions behind the Inspector's object Name field, with no ImGui: a typed name becomes one rename,
-// sent when the field is left, not one per keystroke. The inspector hands frame() a callable that draws the
-// text field and reports what ImGui saw; frame() says which renames to send and keeps the text in step.
+// The decisions behind an Inspector Name field (object or asset), with no ImGui: a typed name becomes one
+// rename, sent when the field is left, not one per keystroke. The inspector hands frame() a callable that draws
+// the text field and reports what ImGui saw; frame() says which renames to send and keeps the text in step.
 class ObjectNameField {
 public:
   // How many idle frames a just-sent name is kept on screen while waiting for the server to apply it.
@@ -78,6 +78,10 @@ public:
 
     return finish(buffer, m_seedName, canSend);
   }
+
+  // For a sink that applies a rename before it returns: the current name is already the outcome, so stop
+  // holding the typed text and a refused rename shows the real name at once.
+  void releaseSent() { m_echo.reset(); }
 
 private:
   struct Echo {

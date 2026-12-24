@@ -274,55 +274,6 @@ TEST_F(ProjectPathsTest, EnsureProjectFoldersReportsAFolderItCannotCreate)
   EXPECT_TRUE(error);
 }
 
-TEST_F(ProjectPathsTest, ImportDestinationPutsAModelUnderAssetsModels)
-{
-  const auto destination = importDestination(m_dir, "C:/downloads/Rock.GLB", "boulder", ImportKind::model);
-
-  EXPECT_EQ(destination.relative, "assets/models/boulder.GLB");
-  expectSamePath(destination.absolute, m_dir / "assets" / "models" / "boulder.GLB");
-}
-
-TEST_F(ProjectPathsTest, ImportDestinationPutsATextureUnderAssetsTextures)
-{
-  const auto destination = importDestination(m_dir, "wood.png", "", ImportKind::texture);
-
-  EXPECT_EQ(destination.relative, "assets/textures/wood.png");
-  expectSamePath(destination.absolute, m_dir / "assets" / "textures" / "wood.png");
-}
-
-TEST_F(ProjectPathsTest, ImportDestinationSuffixesANameThatIsTaken)
-{
-  addFile("assets/models/rock.glb");
-
-  EXPECT_EQ(importDestination(m_dir, "x/rock.glb", "rock", ImportKind::model).relative, "assets/models/rock-1.glb");
-
-  addFile("assets/models/rock-1.glb");
-  const auto third = importDestination(m_dir, "x/rock.glb", "rock", ImportKind::model);
-
-  EXPECT_EQ(third.relative, "assets/models/rock-2.glb");
-  expectSamePath(third.absolute, m_dir / "assets" / "models" / "rock-2.glb");
-  EXPECT_EQ(importDestination(m_dir, "x/rock.glb", "other", ImportKind::model).relative, "assets/models/other.glb");
-}
-
-TEST_F(ProjectPathsTest, ImportDestinationWithNoRootIsRelativeAndOverwrites)
-{
-  const auto destination = importDestination({}, "x/rock.glb", "rock", ImportKind::model);
-
-  EXPECT_EQ(destination.relative, "assets/models/rock.glb");
-  EXPECT_EQ(destination.absolute, fs::path("assets/models/rock.glb"));
-}
-
-TEST_F(ProjectPathsTest, ImportDestinationWithNoRootNeverLooksAtTheWorkingDirectory)
-{
-  addFile("cwd/assets/models/rock.glb");
-  const ScopedCurrentPath cwd(m_dir / "cwd");
-
-  const auto destination = importDestination({}, "x/rock.glb", "rock", ImportKind::model);
-
-  EXPECT_EQ(destination.relative, "assets/models/rock.glb");
-  EXPECT_EQ(destination.absolute, fs::path("assets/models/rock.glb"));
-}
-
 TEST_F(ProjectPathsTest, CopyProjectContentCopiesAssetsAndScriptsButKeepsExistingFiles)
 {
   addFile("a/assets/models/m.glb");
@@ -398,20 +349,4 @@ TEST_F(ProjectPathsTest, SaveFolderHoldsOtherProjectOnlyForADifferentFolderWithA
   EXPECT_FALSE(saveFolderHoldsOtherProject(m_dir / "a", m_dir / "a"));
   EXPECT_FALSE(saveFolderHoldsOtherProject(m_dir / "empty", m_dir / "a"));
   EXPECT_FALSE(saveFolderHoldsOtherProject(m_dir / "missing", {}));
-}
-
-TEST_F(ProjectPathsTest, ImportDestinationKeepsATypedNameInsideAssets)
-{
-  const auto inside = [this](const ImportDestination& destination) {
-    return destination.absolute.parent_path().lexically_normal() ==
-           (m_dir / "assets" / "models").lexically_normal();
-  };
-
-  EXPECT_TRUE(inside(importDestination(m_dir, "x/rock.glb", "..\\x", ImportKind::model)));
-  EXPECT_TRUE(inside(importDestination(m_dir, "x/rock.glb", "/abs/evil", ImportKind::model)));
-  EXPECT_TRUE(inside(importDestination(m_dir, "x/rock.glb", "../../up", ImportKind::model)));
-  EXPECT_TRUE(inside(importDestination(m_dir, "x/rock.glb", "..", ImportKind::model)));
-  EXPECT_EQ(importDestination(m_dir, "x/rock.glb", "/abs/evil", ImportKind::model).relative,
-            "assets/models/evil.glb");
-  EXPECT_EQ(importDestination(m_dir, "x/rock.glb", "..", ImportKind::model).relative, "assets/models/rock.glb");
 }

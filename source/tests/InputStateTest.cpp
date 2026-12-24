@@ -1,9 +1,11 @@
 #include <gtest/gtest.h>
 
 #include "InputState.h"
+#include "Replication.h"
 
 #include <cstdint>
 #include <initializer_list>
+#include <vector>
 
 namespace {
   constexpr int32_t slotA = 41;
@@ -60,17 +62,209 @@ namespace {
     EXPECT_FALSE(InputState::wasKeyPressedThisTick(slotA, keyW));
   }
 
-  TEST_F(InputStateTest, APressAndReleaseBetweenTwoCommitsShowsNoEdge)
+  struct Edges {
+    bool pressed = false;
+    bool released = false;
+
+    [[nodiscard]] bool operator==(const Edges&) const = default;
+  };
+
+  Edges keyEdges(const int32_t slot, const int key)
   {
-    InputState::setKeysPressed(slotA, { keyW });
-    InputState::setKeysPressed(slotA, {});
+    return { InputState::wasKeyPressedThisTick(slot, key), InputState::wasKeyReleasedThisTick(slot, key) };
+  }
 
-    EXPECT_FALSE(InputState::wasKeyPressedThisTick(slotA, keyW));
-    EXPECT_FALSE(InputState::wasKeyReleasedThisTick(slotA, keyW));
+  Edges buttonEdges(const int32_t slot, const int button)
+  {
+    return { InputState::wasMouseButtonPressedThisTick(slot, button),
+             InputState::wasMouseButtonReleasedThisTick(slot, button) };
+  }
 
-    // Positive control: the same press held to the tick boundary does show its edge.
+  constexpr Edges noEdges{};
+  constexpr Edges bothEdges{ true, true };
+  constexpr Edges pressedEdge{ true, false };
+  constexpr Edges releasedEdge{ false, true };
+
+  TEST_F(InputStateTest, ATapWithinOneTickIsPressedAndReleasedThatTickOnly)
+  {
+    InputState::setKeysPressed(slotA, {}, { { keyW, true }, { keyW, false } });
+
+    EXPECT_FALSE(InputState::isKeyPressed(slotA, keyW));
+    EXPECT_EQ(keyEdges(slotA, keyW), bothEdges);
+
+    InputState::commitInputEdges();
+    EXPECT_EQ(keyEdges(slotA, keyW), noEdges);
+  }
+
+  TEST_F(InputStateTest, TwoTapsWithinOneTickAreReportedOnTwoTicks)
+  {
+    InputState::setKeysPressed(slotA, {}, { { keyW, true }, { keyW, false }, { keyW, true }, { keyW, false } });
+
+    EXPECT_EQ(keyEdges(slotA, keyW), bothEdges);
+    InputState::commitInputEdges();
+    EXPECT_EQ(keyEdges(slotA, keyW), bothEdges);
+    InputState::commitInputEdges();
+    EXPECT_EQ(keyEdges(slotA, keyW), noEdges);
+  }
+
+  TEST_F(InputStateTest, AHeldKeyIsPressedOnceHoweverOftenItIsReported)
+  {
+    InputState::setKeysPressed(slotA, { keyW }, { { keyW, true } });
     InputState::setKeysPressed(slotA, { keyW });
-    EXPECT_TRUE(InputState::wasKeyPressedThisTick(slotA, keyW));
+    EXPECT_EQ(keyEdges(slotA, keyW), pressedEdge);
+
+    InputState::commitInputEdges();
+    for (int message = 0; message < 3; ++message)
+    {
+      InputState::setKeysPressed(slotA, { keyW }, { { keyW, true } });
+      EXPECT_EQ(keyEdges(slotA, keyW), noEdges);
+      InputState::commitInputEdges();
+    }
+
+    EXPECT_TRUE(InputState::isKeyPressed(slotA, keyW));
+  }
+
+  TEST_F(InputStateTest, TheHeldListSettlesAMissedEvent)
+  {
+    InputState::setKeysPressed(slotA, { keyW }, { { keyW, true }, { keyS, true } });
+
+    EXPECT_FALSE(InputState::isKeyPressed(slotA, keyS));
+    EXPECT_EQ(keyEdges(slotA, keyS), bothEdges);
+    EXPECT_EQ(keyEdges(slotA, keyW), pressedEdge);
+  }
+
+  TEST_F(InputStateTest, LosingFocusReleasesKeysAndButtonsOnce)
+  {
+    InputState::setFocused(slotA, true);
+    InputState::setKeysPressed(slotA, { keyW });
+    InputState::setMouse(slotA, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0b001u);
+    InputState::commitInputEdges();
+
+    InputState::setFocused(slotA, false);
+
+    EXPECT_FALSE(InputState::isKeyPressed(slotA, keyW));
+    EXPECT_FALSE(InputState::isMouseButtonPressed(slotA, 0));
+    EXPECT_EQ(keyEdges(slotA, keyW), releasedEdge);
+    EXPECT_EQ(buttonEdges(slotA, 0), releasedEdge);
+
+    InputState::commitInputEdges();
+    InputState::setFocused(slotA, false);
+    EXPECT_EQ(keyEdges(slotA, keyW), noEdges);
+    EXPECT_EQ(buttonEdges(slotA, 0), noEdges);
+  }
+
+  TEST_F(InputStateTest, AnUnfocusedMessagePressesNothing)
+  {
+    replication::InputStatePayload message;
+    message.focused = false;
+    message.keysPressed = { keyW };
+    message.keyEvents = { { keyS, true }, { keyS, false } };
+    message.hasMouse = true;
+    message.buttons = 0b001u;
+
+    InputState::applyMessage(slotA, message);
+
+    EXPECT_EQ(keyEdges(slotA, keyW), noEdges);
+    EXPECT_EQ(keyEdges(slotA, keyS), noEdges);
+    EXPECT_EQ(buttonEdges(slotA, 0), noEdges);
+    EXPECT_FALSE(InputState::isKeyPressed(slotA, keyW));
+    EXPECT_FALSE(InputState::isMouseButtonPressed(slotA, 0));
+
+    // Positive control: the same message focused presses all of it.
+    message.focused = true;
+    InputState::applyMessage(slotA, message);
+    EXPECT_TRUE(InputState::isFocused(slotA));
+    EXPECT_EQ(keyEdges(slotA, keyW), pressedEdge);
+    EXPECT_EQ(keyEdges(slotA, keyS), bothEdges);
+    EXPECT_EQ(buttonEdges(slotA, 0), pressedEdge);
+  }
+
+  TEST_F(InputStateTest, AClickBetweenTicksIsPressedAndReleasedAndLeavesOtherButtonsAndSlotsAlone)
+  {
+    InputState::setMouse(slotA, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0b001u);
+    InputState::setMouse(slotA, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0);
+
+    EXPECT_EQ(buttonEdges(slotA, 0), bothEdges);
+    EXPECT_EQ(buttonEdges(slotA, 1), noEdges);
+    EXPECT_EQ(buttonEdges(slotB, 0), noEdges);
+    EXPECT_EQ(keyEdges(slotB, keyW), noEdges);
+
+    InputState::commitInputEdges();
+    EXPECT_EQ(buttonEdges(slotA, 0), noEdges);
+  }
+
+  TEST_F(InputStateTest, OutOfRangeButtonsHaveNoEdges)
+  {
+    InputState::setMouse(slotA, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0xFFu);
+
+    EXPECT_EQ(buttonEdges(slotA, 7), pressedEdge);
+    for (const int button : { -1, 8, 32 })
+    {
+      EXPECT_EQ(buttonEdges(slotA, button), noEdges) << button;
+    }
+  }
+
+  TEST_F(InputStateTest, PendingPressesAreCappedPerKey)
+  {
+    static_assert(InputState::maxPendingEdges == 8);
+
+    for (int tap = 0; tap < 20; ++tap)
+    {
+      InputState::setKeysPressed(slotA, {}, { { keyW, true }, { keyW, false } });
+    }
+
+    for (int tick = 0; tick < 8; ++tick)
+    {
+      EXPECT_EQ(keyEdges(slotA, keyW), bothEdges) << tick;
+      InputState::commitInputEdges();
+    }
+
+    EXPECT_EQ(keyEdges(slotA, keyW), noEdges);
+  }
+
+  TEST_F(InputStateTest, KeysPastThePendingBoundAreIgnoredWithoutLeavingAnyKeyStuck)
+  {
+    static_assert(InputState::maxPendingKeys == 256);
+
+    InputState::setKeysPressed(slotA, { keyS });
+    InputState::commitInputEdges();
+
+    std::vector<KeyEvent> taps;
+    for (int key = 1000; key < 1256; ++key)
+    {
+      taps.push_back({ key, true });
+      taps.push_back({ key, false });
+    }
+    InputState::setKeysPressed(slotA, { keyS }, taps);
+
+    // Full: the new key is ignored, and the held one is still released, with no edge for either.
+    InputState::setKeysPressed(slotA, { keyW });
+    EXPECT_FALSE(InputState::isKeyPressed(slotA, keyS));
+    EXPECT_FALSE(InputState::isKeyPressed(slotA, keyW));
+    EXPECT_EQ(keyEdges(slotA, keyW), noEdges);
+    EXPECT_EQ(keyEdges(slotA, keyS), noEdges);
+    EXPECT_EQ(keyEdges(slotA, 1000), bothEdges);
+
+    // Positive control: once the tick has consumed them, the same message presses the key.
+    InputState::commitInputEdges();
+    InputState::setKeysPressed(slotA, { keyW });
+    EXPECT_TRUE(InputState::isKeyPressed(slotA, keyW));
+    EXPECT_EQ(keyEdges(slotA, keyW), pressedEdge);
+  }
+
+  TEST_F(InputStateTest, DiscardingDropsEveryQueuedEdgeAndKeepsWhatIsHeld)
+  {
+    InputState::setKeysPressed(slotA, { keyW }, { { keyS, true }, { keyS, false }, { keyS, true }, { keyS, false } });
+    InputState::setMouse(slotA, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0b001u);
+    ASSERT_EQ(keyEdges(slotA, keyS), bothEdges);
+
+    InputState::discardInputEdges();
+
+    EXPECT_EQ(keyEdges(slotA, keyS), noEdges);
+    EXPECT_EQ(keyEdges(slotA, keyW), noEdges);
+    EXPECT_EQ(buttonEdges(slotA, 0), noEdges);
+    EXPECT_TRUE(InputState::isKeyPressed(slotA, keyW));
+    EXPECT_TRUE(InputState::isMouseButtonPressed(slotA, 0));
   }
 
   TEST_F(InputStateTest, MouseAccumulatesDeltaAndScrollButKeepsTheLatestPositionAndButtons)

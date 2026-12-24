@@ -6,12 +6,14 @@
 #include <nlohmann/json_fwd.hpp>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 #include <uuid.h>
 
 class AssetCreateFlow;
 class AssetRegistry;
+enum class ImportClashChoice;
 class TerrainCreateFlow;
 struct GeneratedTerrain;
 class GpuAssetCache;
@@ -39,8 +41,8 @@ public:
 
   void setCreateTerrainCallback(CreateTerrainCallback callback);
 
-  // Asked before an action writes into the project folder; true means it was handled (the project is an
-  // untitled template) and nothing must be written.
+  // Asked before an action writes into the project folder; true means it was handled (an untitled template, or
+  // no project folder) and nothing must be written.
   using BlockWritesCallback = std::function<bool()>;
   void setBlockWritesCallback(BlockWritesCallback callback);
 
@@ -112,7 +114,13 @@ private:
 
   void displayCreateAssetPopup();
 
-  void commitAsset();
+  void displayCreateButtons();
+
+  // Validates the form and creates the asset, closing the popup unless the form has more to say.
+  void confirmCreate(std::optional<ImportClashChoice> choice);
+
+  // False when nothing was created because the import's target exists and no choice was made.
+  [[nodiscard]] bool commitAsset(std::optional<ImportClashChoice> choice);
 
   void displayCreateTerrainPopup();
 
