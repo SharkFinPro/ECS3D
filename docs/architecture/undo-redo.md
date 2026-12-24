@@ -112,14 +112,26 @@ clicks until the list changes, since a duplicate would record a duplicate undo e
 ## Grouped entries
 
 A history entry can also group several commands (`EditHistory::recordBatch`), sent and undone/redone as
-one unit - the editor's multi-object delete/duplicate (see [editor.md](editor.md)) records one of
-these instead of one entry per object. The editor does not apply a structural edit to its own replicated
-view before sending it (see above), so that view is still pre-batch when `undo()`/`redo()` reverse a
-group; each simulates the reverse on a scratch copy of the live scene (`ObjectManager::makeScratchCopy`),
-validating and building each command's undo/redo op in turn against what the ones before it in that same
-group would have left behind, and sends the collected ops as one `replication::buildBatch` - one Ctrl+Z
-reverses the whole group in one sceneEdit. A single-command entry is unchanged: no scratch copy, no batch
-wrapping, the same payload as before grouping existed.
+one unit. The editor's multi-object delete, duplicate and Inspector change (see [editor.md](editor.md)) each
+record one of these instead of one entry per object. A group is either all structural commands or all
+component edits; a mixed group is refused. It counts as one entry against the depth limit.
+
+The editor does not apply a structural edit to its own replicated view before sending it (see above), so that
+view is still pre-batch when `undo()`/`redo()` reverse a structural group. Each simulates the reverse on a
+scratch copy of the live scene (`ObjectManager::makeScratchCopy`), validating and building each command's
+undo/redo op in turn against what the ones before it in that group would have left behind. It sends the
+collected ops as one `replication::buildBatch`, so one Ctrl+Z reverses the whole group in one sceneEdit. A
+single-command entry uses no scratch copy and no batch wrapping.
+
+A group of component edits needs no scratch copy, since each command names its own component. `undo()` and
+`redo()` validate every command against the live scene before building any message, so one stale component
+refuses the whole step. The result is one `editComponent` per object in `HistoryOutcome::messagePayloads`,
+in reverse record order for undo. The in-flight gate (below) stays closed until as many component rebroadcasts
+have arrived as messages were sent, or until its timeout. The next step would otherwise validate against objects
+that have not echoed yet.
+
+A group needs no merging with the previous entry. The Inspector reports one finished gesture, such as a whole
+slider drag, as one group, the same as a single object's edit.
 
 ## Scene script undo kinds
 

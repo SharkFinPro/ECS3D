@@ -6,26 +6,17 @@
 #include "components/HingeJoint.h"
 #include <nlohmann/json.hpp>
 #include <Log.h>
+#include <NewUuid.h>
 #include <Protocol.h>
 #include <algorithm>
-#include <array>
 #include <atomic>
-#include <functional>
 #include <optional>
 #include <stdexcept>
 #include <unordered_map>
 #include <unordered_set>
 
 ObjectManager::ObjectManager(std::shared_ptr<ComponentRegistry> componentRegistry)
-  : m_componentRegistry(std::move(componentRegistry)),
-    m_rng([] {
-      std::random_device rd;
-      auto seed_data = std::array<int, std::mt19937::state_size>{};
-      std::ranges::generate(seed_data, std::ref(rd));
-      std::seed_seq seq(std::begin(seed_data), std::end(seed_data));
-      return std::mt19937(seq);
-    }()),
-    m_uuidGenerator(m_rng)
+  : m_componentRegistry(std::move(componentRegistry))
 {}
 
 namespace
@@ -46,11 +37,6 @@ void ObjectManager::noteStructureChange()
 std::shared_ptr<ComponentRegistry> ObjectManager::getComponentRegistry() const
 {
   return m_componentRegistry;
-}
-
-uuids::uuid ObjectManager::createUUID()
-{
-  return m_uuidGenerator();
 }
 
 void ObjectManager::addObject(const std::shared_ptr<Object>& object)
@@ -351,7 +337,7 @@ uuids::uuid ObjectManager::descendantUUID(const uuids::uuid& root, const std::st
   const auto derived = uuids::uuid_name_generator(root)(name);
 
   // A descendant moved out of an earlier copy of this tree still holds the derived uuid.
-  return getObjectByUUID(derived) ? createUUID() : derived;
+  return getObjectByUUID(derived) ? newUuid() : derived;
 }
 
 void ObjectManager::assignFreshUUIDs(nlohmann::json& objectData, const std::size_t depth,
@@ -379,7 +365,7 @@ void ObjectManager::assignFreshUUIDs(nlohmann::json& objectData, const std::size
   }
   else
   {
-    uuid = createUUID();
+    uuid = newUuid();
   }
 
   const auto freshUUID = uuids::to_string(uuid);

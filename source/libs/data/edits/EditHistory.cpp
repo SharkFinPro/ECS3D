@@ -155,6 +155,15 @@ void EditHistory::record(EditCommand command)
   pushUndo({ std::move(command) });
 }
 
+namespace {
+  bool isComponentGroup(const std::vector<EditCommand>& entry)
+  {
+    return std::ranges::all_of(entry, [](const EditCommand& command) {
+      return command.kind() == CommandKind::componentEdit;
+    });
+  }
+}
+
 void EditHistory::recordBatch(std::vector<EditCommand> commands)
 {
   if (commands.empty())
@@ -172,9 +181,10 @@ void EditHistory::recordBatch(std::vector<EditCommand> commands)
     return command.payloadForm() == PayloadForm::sceneEdit && !command.targetsSceneScripts();
   });
 
-  if (!allObjectSceneEdits)
+  if (!allObjectSceneEdits && !isComponentGroup(commands))
   {
-    throw std::invalid_argument("EditHistory::recordBatch: every command must be an object sceneEdit");
+    throw std::invalid_argument(
+      "EditHistory::recordBatch: the commands must all be object sceneEdits or all component edits");
   }
 
   pushUndo(std::move(commands));
@@ -259,6 +269,37 @@ namespace {
       case ValidationFailure::none: default: return HistoryResult::applied;
     }
   }
+
+  // Each command names its own component, so all validate against the live scene with no scratch copy.
+  HistoryOutcome buildComponentGroup(const std::vector<EditCommand>& entry, const ObjectManager& objectManager,
+                                     const AssetRegistry* assetRegistry, const bool forUndo)
+  {
+    for (const auto& command : entry)
+    {
+      const auto validation = forUndo ? command.validateForUndo(objectManager, assetRegistry)
+                                      : command.validateForRedo(objectManager, assetRegistry);
+      if (!validation.ok())
+      {
+        return { toHistoryResult(validation.failure), validation.conflict };
+      }
+    }
+
+    HistoryOutcome outcome{ HistoryResult::applied };
+    outcome.messagePayloads.reserve(entry.size());
+
+    for (const auto& command : entry)
+    {
+      outcome.messagePayloads.push_back(forUndo ? command.buildUndoMessage(objectManager)
+                                                : command.buildRedoMessage(objectManager));
+    }
+
+    if (forUndo)
+    {
+      std::ranges::reverse(outcome.messagePayloads);
+    }
+
+    return outcome;
+  }
 }
 
 HistoryOutcome EditHistory::undo(const ObjectManager& objectManager, const AssetRegistry* assetRegistry,
@@ -308,6 +349,21 @@ HistoryOutcome EditHistory::undo(const ObjectManager& objectManager, const Asset
     }
 
     moveUndoToRedo();
+
+    return outcome;
+  }
+
+  if (isComponentGroup(entry))
+  {
+    auto outcome = buildComponentGroup(entry, objectManager, assetRegistry, true);
+    if (outcome.ok())
+    {
+      moveUndoToRedo();
+    }
+    else
+    {
+      dropUndoStack();
+    }
 
     return outcome;
   }
@@ -400,6 +456,21 @@ HistoryOutcome EditHistory::redo(const ObjectManager& objectManager, const Asset
     return outcome;
   }
 
+  if (isComponentGroup(entry))
+  {
+    auto outcome = buildComponentGroup(entry, objectManager, assetRegistry, false);
+    if (outcome.ok())
+    {
+      moveRedoToUndo();
+    }
+    else
+    {
+      clearRedoStack();
+    }
+
+    return outcome;
+  }
+
   const auto scratch = makeScratchCopy(objectManager);
   std::vector<nlohmann::json> ops;
   ops.reserve(entry.size());
@@ -486,6 +557,17 @@ namespace {
     if (allOfKind(CommandKind::duplicateObject))
     {
       return "Duplicate " + count + " Objects";
+    }
+
+    if (allOfKind(CommandKind::componentEdit))
+    {
+      const auto label = entry.front().describeForMenu(objectManager, assetRegistry);
+      if (std::ranges::all_of(entry, [&](const EditCommand& command) {
+            return command.describeForMenu(objectManager, assetRegistry) == label;
+          }))
+      {
+        return label + " on " + count + " Objects";
+      }
     }
 
     return count + " Edits";

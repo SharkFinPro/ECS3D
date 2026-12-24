@@ -258,6 +258,28 @@ void RigidBody::setNextSupportNormal(const glm::vec3& nextSupportNormal)
   m_nextSupportNormal = nextSupportNormal;
 }
 
+const std::optional<RigidBody::SweptMove>& RigidBody::getLastSweep() const
+{
+  return m_lastSweep;
+}
+
+void RigidBody::setLastSweep(const SweptMove& sweep)
+{
+  m_lastSweep = sweep;
+}
+
+void RigidBody::start()
+{
+  Component::start();
+  m_lastSweep.reset();
+}
+
+void RigidBody::stop()
+{
+  Component::stop();
+  m_lastSweep.reset();
+}
+
 nlohmann::json RigidBody::serialize()
 {
   const auto velocity = m_velocity.getInitialValue();
@@ -278,6 +300,7 @@ nlohmann::json RigidBody::serialize()
 
 void RigidBody::loadFromJSON(const nlohmann::json& componentData)
 {
+  m_lastSweep.reset();
   setVelocity(finiteCheck::readVec3OrNaN(componentData.at("velocity")));
   setAngularVelocity(finiteCheck::readVec3OrNaN(componentData.at("angularVelocity")));
   setFriction(finiteCheck::readFloatOrNaN(componentData.at("friction")));
@@ -300,6 +323,8 @@ void RigidBody::pack(net::Message& message) const
 
 void RigidBody::unpack(net::MessageReader& messageReader)
 {
+  m_lastSweep.reset();
+
   // Each value is always read, even when its setter drops it, so the reader stays aligned.
   setVelocity(messageReader.read<glm::vec3>());
   setFriction(messageReader.read<float>());
