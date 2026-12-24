@@ -39,15 +39,22 @@ namespace statsOverlay {
   public:
     using Clock = std::chrono::steady_clock;
 
-    // The gap since the previous stateDelta in microseconds, at least 1; 0 for the first one.
+    // The server sends nothing while nothing moves, so a longer gap is a rest, not a stall.
+    static constexpr std::chrono::microseconds restGap = std::chrono::seconds(1);
+
+    // The gap since the previous stateDelta in microseconds, at least 1; 0 for the first one and after a rest.
     uint32_t onStateDelta(const Clock::time_point now)
     {
       uint32_t gap = 0;
 
       if (m_previous)
       {
-        const auto micros = std::chrono::duration_cast<std::chrono::microseconds>(now - *m_previous).count();
-        gap = static_cast<uint32_t>(std::clamp<int64_t>(micros, 1, std::numeric_limits<uint32_t>::max()));
+        const auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(now - *m_previous);
+
+        if (elapsed <= restGap)
+        {
+          gap = static_cast<uint32_t>(std::max<int64_t>(elapsed.count(), 1));
+        }
       }
 
       m_previous = now;

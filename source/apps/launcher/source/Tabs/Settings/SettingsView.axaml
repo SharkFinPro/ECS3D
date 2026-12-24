@@ -56,7 +56,6 @@
         <CheckBox IsChecked="{Binding EditorConsole}" Content="Open a console window with the editor" />
         <CheckBox IsChecked="{Binding ServerConsole}" Content="Open a console window for its server" />
         <CheckBox IsChecked="{Binding CloseAfterOpen}" Content="Close the launcher after opening a project" />
-        <TextBlock Classes="hint" Text="The last option is saved but not applied yet." />
 
         <TextBlock Classes="section" Text="MULTIPLAYER" />
         <TextBlock Text="Port for hosting" FontWeight="SemiBold" />

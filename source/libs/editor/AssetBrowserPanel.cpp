@@ -10,6 +10,7 @@
 #include <AssetImport.h>
 #include <GpuAssetCache.h>
 #include <Log.h>
+#include <NewUuid.h>
 #include <ProjectPaths.h>
 #include <VulkanEngine/VulkanEngine.h>
 #include <VulkanEngine/components/window/Window.h>
@@ -25,7 +26,6 @@
 #include <filesystem>
 #include <fstream>
 #include <optional>
-#include <random>
 #include <stdexcept>
 #include <string>
 
@@ -63,13 +63,6 @@ namespace {
 
     NFD_Quit();
     return result;
-  }
-
-  [[nodiscard]] uuids::uuid newUUID()
-  {
-    std::mt19937 rng{ std::random_device{}() };
-    uuids::uuid_random_generator generator{ rng };
-    return generator();
   }
 
   [[nodiscard]] bool scriptFileExists(const std::filesystem::path& projectRoot, const std::string& name)
@@ -662,7 +655,7 @@ bool AssetBrowserPanel::commitAsset(const std::optional<ImportClashChoice> choic
   }
 
   const std::string name = m_flow->pending().name;
-  const auto assetUUID = newUUID();
+  const auto assetUUID = newUuid();
   const auto& root = m_assetCache->getProjectRoot();
 
   std::string importedPath;
@@ -726,7 +719,7 @@ bool AssetBrowserPanel::commitAsset(const std::optional<ImportClashChoice> choic
   }
   else
   {
-    m_onAddAsset(m_flow->addAssetJson(assetUUID, importedPath, uuids::to_string(newUUID())));
+    m_onAddAsset(m_flow->addAssetJson(assetUUID, importedPath, uuids::to_string(newUuid())));
   }
 
   m_flow->committed(assetUUID);
@@ -873,7 +866,7 @@ bool AssetBrowserPanel::commitTerrain()
   auto& request = m_terrainFlow->request();
   request.name = m_terrainName;
 
-  auto result = terrainCreate::generateTerrain(request, *m_assetRegistry, newUUID());
+  auto result = terrainCreate::generateTerrain(request, *m_assetRegistry, newUuid());
   if (!result.terrain)
   {
     m_terrainFlow->fail(result.error);

@@ -194,7 +194,7 @@ namespace {
     modelRenderer->setModelUUID(modelUUID);
     modelRenderer->setTextureUUID(textureUUID);
     modelRenderer->setReflectivity(0.75f);
-    modelRenderer->setUseStandardPipeline(false);
+    modelRenderer->setShouldRender(true);
     body->addComponent(modelRenderer);
 
     const auto script = std::make_shared<Script>();

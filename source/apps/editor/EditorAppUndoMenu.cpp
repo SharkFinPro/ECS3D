@@ -64,7 +64,7 @@ bool EditorApp::undoRedoRequestBlocked()
 
 void EditorApp::beginUndoRedoPending()
 {
-  m_undoRedoGate.begin();
+  m_undoRedoGate.begin(m_historyReplies);
   m_terrainUndo.begin();
 }
 
