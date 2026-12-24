@@ -136,6 +136,19 @@ TEST(ConnectResultTest, EveryFailureHasItsOwnReason)
   EXPECT_EQ(reasons.size(), 9u);
 }
 
+TEST(ConnectResultTest, OnlyAnUnansweredAttemptSuggestsAVersionMismatch)
+{
+  for (int value = 0; value <= static_cast<int>(net::ConnectResult::badHandshake); ++value)
+  {
+    const auto result = static_cast<net::ConnectResult>(value);
+    const bool unanswered = result == net::ConnectResult::failed || result == net::ConnectResult::timedOut;
+    const std::string hint = net::versionHint(result);
+
+    EXPECT_EQ(hint.find("different version") != std::string::npos, unanswered) << net::describe(result);
+    EXPECT_EQ(hint.empty(), !unanswered) << net::describe(result);
+  }
+}
+
 TEST_F(NetClientTest, ConnectWhileConnectedDoesNotCallTheTransportAgain)
 {
   client->connect("localhost", 3000, net::Role::player, "");

@@ -94,7 +94,8 @@ while playing) the same way it already undoes an edited Transform.
   has exited (`ServerProcess::hasExited`), and the app logs that the server exited before it started listening,
   with the server's log path. An explicit `--port` is passed through as is.
 - The client and editor retry a failed connect for 15 seconds, but stop at once and show or log the reason when the
-  server answers with a wrong token or a different version (`net::endsConnectRetries`).
+  server answers with a wrong token or a different version (`net::endsConnectRetries`). When the retries run out, the message gives the last
+  result, plus `net::versionHint` for a server that never answered.
 - Each app's `main` registers a `ConsoleSink` with `Log` before anything else runs, then a `FileSink`
   writing to `<user data dir>/logs/<app>.log` (`editor`, `client` or `server`); `--log-file <path>`
   writes elsewhere and `--no-log-file` registers none. An app writing its default log takes a log slot

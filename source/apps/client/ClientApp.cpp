@@ -409,6 +409,8 @@ void ClientApp::connectToServer()
     return;
   }
 
+  auto result = net::ConnectResult::failed;
+
   do
   {
     if (spawnedServerExited())
@@ -417,7 +419,7 @@ void ClientApp::connectToServer()
       return;
     }
 
-    const auto result = m_netClient->connect(m_options.host, m_options.port, net::Role::player, "");
+    result = m_netClient->connect(m_options.host, m_options.port, net::Role::player, "");
 
     if (m_netClient->isConnected())
     {
@@ -436,7 +438,8 @@ void ClientApp::connectToServer()
   }
   while (std::chrono::steady_clock::now() < deadline);
 
-  m_connectionNotice = "Could not connect to " + m_options.host + ":" + std::to_string(m_options.port) + ".";
+  m_connectionNotice = "Could not connect to " + m_options.host + ":" + std::to_string(m_options.port) + ": "
+                       + net::describe(result) + "." + net::versionHint(result);
   Log::error(LogCategory::client, m_connectionNotice);
 }
 

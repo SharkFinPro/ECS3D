@@ -416,6 +416,8 @@ void EditorApp::connectToServer()
     return;
   }
 
+  auto result = net::ConnectResult::failed;
+
   do
   {
     if (spawnedServerExited())
@@ -424,7 +426,7 @@ void EditorApp::connectToServer()
       return;
     }
 
-    const auto result = m_netClient->connect(m_options.host, m_options.port, net::Role::editor, m_authToken);
+    result = m_netClient->connect(m_options.host, m_options.port, net::Role::editor, m_authToken);
 
     if (m_netClient->isConnected())
     {
@@ -443,7 +445,8 @@ void EditorApp::connectToServer()
 
   m_connectionTracker.onConnectFailed();
   Log::error(LogCategory::editor, std::string(editorConnectionLogMessage(m_connectionTracker.state())) + " Tried "
-                                    + m_options.host + ":" + std::to_string(m_options.port) + ".");
+                                    + m_options.host + ":" + std::to_string(m_options.port) + ": "
+                                    + net::describe(result) + "." + net::versionHint(result));
   m_serverEditable = false;
 }
 

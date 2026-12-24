@@ -48,6 +48,17 @@ enum class ConnectResult : uint8_t
   return "the connection failed";
 }
 
+// Extra advice for an attempt that got no answer: a server without this handshake never sends one.
+[[nodiscard]] constexpr const char* versionHint(const ConnectResult result) noexcept
+{
+  if (result == ConnectResult::timedOut || result == ConnectResult::failed)
+  {
+    return " The server may be a different version of the engine.";
+  }
+
+  return "";
+}
+
 // Whether the server answered in a way that trying again will not change.
 [[nodiscard]] constexpr bool endsConnectRetries(const ConnectResult result) noexcept
 {

@@ -303,14 +303,15 @@ public sealed class TcpBackendLoopbackTests : IDisposable
   public void Handshake_DropsAPeerThatTricklesItPastTheDeadline()
   {
     // One byte every 300 ms keeps each read well inside the 1200 ms receive timeout, so only the overall
-    // deadline can end it; the nine bytes take about 2.4 s to send.
+    // deadline can end it, and the whole handshake takes over 8 s to trickle.
     var server = new TcpBackend { HandshakeTimeoutMs = 1200 };
     var port = Start(server);
 
     using var trickler = new TcpClient { NoDelay = true };
     trickler.Connect(IPAddress.Loopback, port);
     var stream = trickler.GetStream();
-    var frame = TcpBackend.FrameBytes(HandshakeType, new[] { RolePlayer, (byte)'a', (byte)'b', (byte)'c' });
+    var frame = TcpBackend.FrameBytes(HandshakeType, HandshakePayload(RolePlayer, new string('a', 20)));
+    var sent = 0;
     var writer = Task.Run(() =>
     {
       try
@@ -318,6 +319,7 @@ public sealed class TcpBackendLoopbackTests : IDisposable
         foreach (var b in frame)
         {
           stream.Write(new[] { b }, 0, 1);
+          Interlocked.Increment(ref sent);
           Thread.Sleep(300);
         }
       }
@@ -329,6 +331,19 @@ public sealed class TcpBackendLoopbackTests : IDisposable
 
     WaitFor(() => !TransportRecorder.ServerDisconnected.IsEmpty, "the trickled handshake to be dropped",
       RefusalWaitMs, RecorderState);
+    Assert.True(Volatile.Read(ref sent) < frame.Length, "the drop came only after the whole handshake was sent.");
+
+    // Closed with no answer frame.
+    stream.ReadTimeout = WaitMs;
+    try
+    {
+      Assert.Equal(0, stream.Read(new byte[1], 0, 1));
+    }
+    catch (IOException)
+    {
+      // A reset is a drop too.
+    }
+
     Assert.True(writer.Wait(RefusalWaitMs));
     Assert.Empty(TransportRecorder.ServerAuthorized);
     Assert.Equal(0, server.ServerConnectionCount());
