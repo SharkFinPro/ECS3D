@@ -1,5 +1,6 @@
 #include "ServerApp.h"
 #include "ServerPolicy.h"
+#include <EditBroadcast.h>
 #include <Replication.h>
 #include <assets/AssetRegistry.h>
 #include <scenes/SceneManager.h>
@@ -24,22 +25,6 @@
 #include <vector>
 
 namespace {
-  const char* describe(const replication::SceneEditResult result)
-  {
-    switch (result)
-    {
-      case replication::SceneEditResult::malformedEdit: return "the edit is missing a field it needs";
-      case replication::SceneEditResult::unknownObject: return "no such object";
-      case replication::SceneEditResult::unknownComponent: return "no such component";
-      case replication::SceneEditResult::unknownAsset: return "no such prefab";
-      case replication::SceneEditResult::rejected: return "it would change nothing, or make a cycle";
-      case replication::SceneEditResult::failed: return "it threw part way through";
-      case replication::SceneEditResult::applied: return "it was applied";
-    }
-
-    return "it was applied";
-  }
-
   struct TrackedEdit {
     replication::SceneEditResult result = replication::SceneEditResult::failed;
     bool tracked = false;
@@ -76,7 +61,7 @@ namespace {
       ? json.at("op").get<std::string>()
       : std::string("no op");
 
-    return "Discarded a scene edit (" + op + "): " + describe(result) + ".";
+    return "Discarded a scene edit (" + op + "): " + std::string(describe(result)) + ".";
   }
 }
 
@@ -129,9 +114,8 @@ void ServerApp::handleEditComponent(const net::Message& message, const int32_t s
 
 void ServerApp::handleSceneEdit(const net::Message& message, const int32_t senderId)
 {
-  // An editor changed the scene graph (add/remove object or component, or instantiate a prefab): apply
-  // it, then re-snapshot so every view rebuilds (structural changes aren't replicated per-op). The
-  // registry is passed so the prefab op can resolve its asset uuid to the body on disk.
+  // An editor changed the scene graph: apply it, then broadcast it for every view to replay, or re-snapshot
+  // for an op that cannot be replayed. The registry is passed so the prefab op can resolve its asset uuid.
   const auto scene = m_sceneManager->getCurrentScene();
   if (!scene)
   {
@@ -147,7 +131,8 @@ void ServerApp::handleSceneEdit(const net::Message& message, const int32_t sende
     return;
   }
 
-  const auto& json = *parsed;
+  const auto replay = replication::replayableEdit(*parsed);
+  const auto& json = replay ? *replay : *parsed;
 
   const bool sceneScriptEdit = replication::isSceneScriptEdit(json);
 
@@ -173,12 +158,32 @@ void ServerApp::handleSceneEdit(const net::Message& message, const int32_t sende
     pushSceneScriptFields(*scene, json);
   }
 
-  broadcastSnapshot(net::SnapshotReason::sceneEdit);
+  if (replay)
+  {
+    broadcastReplayedEdit(*scene, json);
+  }
+  else
+  {
+    broadcastSnapshot(net::SnapshotReason::sceneEdit);
+  }
 
   if (applied.tracked)
   {
     notifyObjectEvents(applied.changes.added, applied.changes.removed);
     broadcastStructuralChanges();
+  }
+}
+
+void ServerApp::broadcastReplayedEdit(SceneAsset& scene, const nlohmann::json& edit) const
+{
+  m_netServer->broadcast(replication::buildSceneEditMessage(edit));
+
+  // Attaches an added script and stops a removed one, which a snapshot would otherwise have done.
+  syncScripts(scene);
+
+  for (const auto& message : replication::buildAddedScriptEdits(*scene.getObjectManager(), edit))
+  {
+    m_netServer->broadcast(message);
   }
 }
 

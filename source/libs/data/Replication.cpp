@@ -1250,7 +1250,7 @@ namespace {
       }
 
       // Dropping an object back onto the parent it already has would only move it to the end of the
-      // sibling list and cost a re-snapshot.
+      // sibling list and cost a broadcast.
       if (object->getParent() == parent)
       {
         return SceneEditResult::rejected;
@@ -1359,7 +1359,7 @@ namespace {
       }
 
       // Same slot it already occupies (removing then reinserting at its own old index reproduces the
-      // same arrangement) - well formed, but a no-op not worth a re-snapshot.
+      // same arrangement) - well formed, but a no-op not worth a broadcast.
       if (!changesParent
           && static_cast<std::size_t>(currentIt - targetSiblings.begin()) == index)
       {
@@ -1494,6 +1494,22 @@ namespace {
 
     return SceneEditResult::malformedEdit;
   }
+}
+
+std::string_view describe(const SceneEditResult result)
+{
+  switch (result)
+  {
+    case SceneEditResult::malformedEdit: return "the edit is missing a field it needs";
+    case SceneEditResult::unknownObject: return "no such object";
+    case SceneEditResult::unknownComponent: return "no such component";
+    case SceneEditResult::unknownAsset: return "no such prefab";
+    case SceneEditResult::rejected: return "it would change nothing, or make a cycle";
+    case SceneEditResult::failed: return "it threw part way through";
+    case SceneEditResult::applied: return "it was applied";
+  }
+
+  return "it was applied";
 }
 
 SceneEditResult applySceneEdit(ObjectManager& objectManager, const nlohmann::json& edit,
@@ -2076,38 +2092,80 @@ nlohmann::json unpackRemoveAsset(const net::Message& message)
   return op;
 }
 
-net::Message buildInputState(const bool focused, const std::vector<int>& keysPressed,
-                             const float mouseX, const float mouseY, const float mouseDeltaX,
-                             const float mouseDeltaY, const float scrollY, const uint8_t buttons,
-                             const std::optional<InputView>& view)
+namespace {
+  constexpr std::size_t keyEventBytes = sizeof(int32_t) + sizeof(uint8_t);
+
+  void writeKeyEvents(net::Message& message, const std::vector<KeyEvent>& events, const std::size_t count)
+  {
+    message.write(static_cast<uint32_t>(count));
+    for (std::size_t i = 0; i < count; ++i)
+    {
+      message.write(static_cast<int32_t>(events[i].key));
+      message.write(static_cast<uint8_t>(events[i].down));
+    }
+  }
+
+  // False for a count the payload has no bytes for. Events past maxKeyEvents are read and dropped, so what
+  // follows them stays aligned.
+  bool readKeyEvents(net::MessageReader& reader, std::vector<KeyEvent>& events)
+  {
+    if (reader.remaining() < sizeof(uint32_t))
+    {
+      return true;
+    }
+
+    const auto count = reader.read<uint32_t>();
+    if (count > reader.remaining() / keyEventBytes)
+    {
+      return false;
+    }
+
+    for (uint32_t i = 0; i < count; ++i)
+    {
+      const auto key = reader.read<int32_t>();
+      const bool down = reader.read<uint8_t>() != 0;
+      if (events.size() < maxKeyEvents)
+      {
+        events.push_back({ key, down });
+      }
+    }
+
+    return true;
+  }
+}
+
+net::Message buildInputState(const InputStatePayload& input)
 {
-  constexpr std::size_t fixedBytes = sizeof(uint8_t) + sizeof(uint32_t) + 5 * sizeof(float) + sizeof(uint8_t);
+  constexpr std::size_t fixedBytes = sizeof(uint8_t) + 2 * sizeof(uint32_t) + 5 * sizeof(float) + sizeof(uint8_t);
   constexpr std::size_t viewFixedBytes = sizeof(uint32_t) + 4 * sizeof(float);
-  const std::size_t viewBytes = view ? viewFixedBytes + view->camera.size() : 0;
+  const std::size_t viewBytes = input.view ? viewFixedBytes + input.view->camera.size() : 0;
+  const std::size_t eventCount = std::min(input.keyEvents.size(), maxKeyEvents);
 
   net::Message message(net::MessageType::inputState);
-  message.reserve(fixedBytes + keysPressed.size() * sizeof(int32_t) + viewBytes);
-  message.write(focused);
-  message.write(static_cast<uint32_t>(keysPressed.size()));
-  for (const auto& key : keysPressed)
+  message.reserve(fixedBytes + input.keysPressed.size() * sizeof(int32_t) + eventCount * keyEventBytes + viewBytes);
+  message.write(input.focused);
+  message.write(static_cast<uint32_t>(input.keysPressed.size()));
+  for (const auto& key : input.keysPressed)
   {
     message.write(static_cast<int32_t>(key));
   }
 
-  message.write(mouseX);
-  message.write(mouseY);
-  message.write(mouseDeltaX);
-  message.write(mouseDeltaY);
-  message.write(scrollY);
-  message.write(buttons);
+  writeKeyEvents(message, input.keyEvents, eventCount);
 
-  if (view)
+  message.write(input.mouseX);
+  message.write(input.mouseY);
+  message.write(input.mouseDeltaX);
+  message.write(input.mouseDeltaY);
+  message.write(input.scrollY);
+  message.write(input.buttons);
+
+  if (input.view)
   {
-    message.writeString(view->camera);
-    message.write(view->cursorX);
-    message.write(view->cursorY);
-    message.write(view->width);
-    message.write(view->height);
+    message.writeString(input.view->camera);
+    message.write(input.view->cursorX);
+    message.write(input.view->cursorY);
+    message.write(input.view->width);
+    message.write(input.view->height);
   }
 
   return message;
@@ -2199,6 +2257,11 @@ std::optional<InputStatePayload> parseInputState(const net::Message& message)
   for (auto& key : payload.keysPressed)
   {
     key = reader.read<int32_t>();
+  }
+
+  if (!readKeyEvents(reader, payload.keyEvents))
+  {
+    return std::nullopt;
   }
 
   readMouseBlock(reader, payload);

@@ -143,11 +143,11 @@ TEST(ComponentEdit, ReportsAPayloadThatRunsOutMidComponentAsPartiallyApplied)
   const auto edit = replication::buildComponentEdit(scene.object->getUUID(), collider);
   collider->setScale({ 1, 1, 1 });
 
-  // A component unpacks field by field as it reads, so losing the tail leaves it half written - which is
-  // a different problem from a payload that never started applying.
+  // A payload that runs out inside a component is reported apart from one that never reached it. The box reads
+  // its whole body before assigning, so nothing of it lands.
   EXPECT_EQ(replication::applyComponentEdit(*scene.objectManager, withoutTheLastBytes(edit, 4)),
             replication::ComponentEditResult::partiallyApplied);
-  EXPECT_EQ(collider->getLocalScale(), glm::vec3(4, 5, 6));
+  EXPECT_EQ(collider->getLocalScale(), glm::vec3(1, 1, 1));
 }
 
 TEST(ComponentEdit, ReportsAnObjectItDoesNotHaveAsUnknown)

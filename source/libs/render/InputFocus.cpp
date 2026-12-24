@@ -13,6 +13,8 @@ void applyFocus(InputSnapshot& snapshot, const bool focused)
 
   if (!focused)
   {
+    snapshot.keys.clear();
+    snapshot.keyEvents.clear();
     snapshot.mouseDeltaX = 0.0f;
     snapshot.mouseDeltaY = 0.0f;
     snapshot.scrollY = 0.0f;

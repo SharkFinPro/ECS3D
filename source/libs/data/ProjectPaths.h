@@ -73,24 +73,4 @@ struct ProjectLocation {
 void copyProjectContent(const std::filesystem::path& from, const std::filesystem::path& to,
                         std::error_code& error);
 
-enum class ImportKind {
-  model,
-  texture
-};
-
-struct ImportDestination {
-  std::filesystem::path absolute;
-  // Forward slashes, relative to the project root: what the asset record stores.
-  std::string relative;
-};
-
-// Where an imported file goes inside a project: <root>/assets/models or <root>/assets/textures, named
-// <name><source extension> (the source's own stem when name is empty). Only the last component of name is
-// used, so a typed name cannot reach outside assets/. A name already taken there gains
-// "-1", "-2", ... before the extension. With an empty root the destination is relative to the working
-// directory and an existing file is overwritten, as before project folders.
-[[nodiscard]] ImportDestination importDestination(const std::filesystem::path& root,
-                                                  const std::filesystem::path& sourceFile,
-                                                  const std::string& name, ImportKind kind);
-
 #endif //PROJECTPATHS_H

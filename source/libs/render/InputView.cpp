@@ -12,4 +12,20 @@ void setView(InputSnapshot& snapshot, const float cursorX, const float cursorY, 
   snapshot.view.height = rect.height;
 }
 
+replication::InputStatePayload toPayload(const InputSnapshot& snapshot)
+{
+  return {
+    .focused = snapshot.focused,
+    .keysPressed = snapshot.keys,
+    .keyEvents = snapshot.keyEvents,
+    .mouseX = snapshot.mouseX,
+    .mouseY = snapshot.mouseY,
+    .mouseDeltaX = snapshot.mouseDeltaX,
+    .mouseDeltaY = snapshot.mouseDeltaY,
+    .scrollY = snapshot.scrollY,
+    .buttons = snapshot.buttons,
+    .view = snapshot.view
+  };
+}
+
 }

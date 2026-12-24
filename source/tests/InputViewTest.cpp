@@ -32,3 +32,31 @@ TEST(InputView, NoCameraLeavesTheCameraEmptyAndAClearedOneReplacesAnEarlierCamer
   EXPECT_TRUE(snapshot.view.camera.empty());
   EXPECT_FLOAT_EQ(snapshot.view.cursorX, -20.0f);
 }
+
+TEST(InputView, ThePayloadCarriesEveryFieldOfTheSnapshot)
+{
+  input::InputSnapshot snapshot;
+  snapshot.focused = true;
+  snapshot.keys = { 87 };
+  snapshot.keyEvents = { { 87, true } };
+  snapshot.mouseX = 1.0f;
+  snapshot.mouseY = 2.0f;
+  snapshot.mouseDeltaX = 3.0f;
+  snapshot.mouseDeltaY = 4.0f;
+  snapshot.scrollY = 5.0f;
+  snapshot.buttons = input::mouseButtonRight;
+  snapshot.view.camera = "camera";
+
+  const auto payload = input::toPayload(snapshot);
+
+  EXPECT_TRUE(payload.focused);
+  EXPECT_EQ(payload.keysPressed, snapshot.keys);
+  EXPECT_EQ(payload.keyEvents, snapshot.keyEvents);
+  EXPECT_EQ(payload.mouseX, 1.0f);
+  EXPECT_EQ(payload.mouseY, 2.0f);
+  EXPECT_EQ(payload.mouseDeltaX, 3.0f);
+  EXPECT_EQ(payload.mouseDeltaY, 4.0f);
+  EXPECT_EQ(payload.scrollY, 5.0f);
+  EXPECT_EQ(payload.buttons, input::mouseButtonRight);
+  EXPECT_EQ(payload.view, snapshot.view);
+}

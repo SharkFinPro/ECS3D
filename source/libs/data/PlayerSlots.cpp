@@ -5,6 +5,8 @@
 #include "objects/components/Component.h"
 #include "objects/components/PlayerController.h"
 #include <algorithm>
+#include <memory>
+#include <vector>
 
 std::optional<int32_t> PlayerSlotTable::assign(const int32_t connId)
 {
@@ -132,21 +134,30 @@ std::string permittedViewCamera(const ObjectManager& objectManager, const int32_
   return requested;
 }
 
+namespace {
+  // Tree order, as in findActiveCamera: the flat getAllObjects list does not follow a reorder or a reparent.
+  std::optional<uuids::uuid> firstPlayerCamera(const std::vector<std::shared_ptr<Object>>& objects, const int32_t slot)
+  {
+    for (const auto& object : objects)
+    {
+      const auto playerController = object->getComponent<PlayerController>(ComponentType::playerController);
+      if (playerController && playerController->getPlayerSlot() == slot &&
+          object->getComponent<Camera>(ComponentType::camera))
+      {
+        return object->getUUID();
+      }
+
+      if (const auto found = firstPlayerCamera(object->getChildren(), slot))
+      {
+        return found;
+      }
+    }
+
+    return std::nullopt;
+  }
+}
+
 std::optional<uuids::uuid> findPlayerCamera(const ObjectManager& objectManager, const int32_t slot)
 {
-  for (const auto& object : objectManager.getAllObjects())
-  {
-    const auto playerController = object->getComponent<PlayerController>(ComponentType::playerController);
-    if (!playerController || playerController->getPlayerSlot() != slot)
-    {
-      continue;
-    }
-
-    if (object->getComponent<Camera>(ComponentType::camera))
-    {
-      return object->getUUID();
-    }
-  }
-
-  return std::nullopt;
+  return firstPlayerCamera(objectManager.getObjects(), slot);
 }
