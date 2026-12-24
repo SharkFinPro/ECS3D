@@ -331,7 +331,8 @@ an edit status and then a snapshot. A rejecting server closes the socket silentl
 (`TransportBackend.TryAuthorizeHandshake`), with or without a token having been given. So a loss before any server
 message, on a server the editor did not spawn (`--host`), is `editTokenRejected`. A server the editor spawned uses a
 token the editor generated, so that drop is `connectionLost`, as is any drop after the first message. A server that
-refuses the editor for another reason reads as a rejection too, which the wording admits.
+turns the editor away for another reason, such as a connection cap, lands here too, so the wording says only that the
+server turned the editor away and names both likely causes.
 
 On a loss the loop applies the messages still queued before it classifies, so a server that answered and then died
 reads as lost. After a loss the tracker ignores a later `editStatus`, and the editor stays read-only.
