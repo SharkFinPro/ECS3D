@@ -28,6 +28,12 @@ public sealed class WebSocketBackendLoopbackTests : IDisposable
   // A stalled peer is dropped about SendTimeoutMs (4000 in the test that waits for it) after its sender thread
   // blocks, so the wait must outlast that.
   private const int DropWaitMs = 15000;
+
+  // Long enough that a drop seen inside any wait is never the server's handshake timeout.
+  private const int NoHandshakeTimeoutMs = 60000;
+
+  // Only absorbs scheduler stalls on a loaded runner; costs nothing when it passes.
+  private const int RefusalWaitMs = 20000;
   private const int MaxStartAttempts = 5;
 
   private readonly List<WebSocketBackend> _servers = new();
@@ -202,6 +208,15 @@ public sealed class WebSocketBackendLoopbackTests : IDisposable
     var client = new WebSocketBackend();
     _clients.Add(client);
     Assert.Equal(1, client.ClientConnect("127.0.0.1", port, role, token));
+    return client;
+  }
+
+  // A closed socket frees its slot just after the peer can see the close, so the connect is retried.
+  private WebSocketBackend ConnectOnceASlotFrees(int port)
+  {
+    var client = new WebSocketBackend();
+    _clients.Add(client);
+    WaitFor(() => client.ClientConnect("127.0.0.1", port, RolePlayer, "") == 1, "a slot to free", RefusalWaitMs);
     return client;
   }
 
@@ -989,9 +1004,9 @@ public sealed class WebSocketBackendLoopbackTests : IDisposable
     Assert.Equal(2, server.ServerConnectionCount());
 
     RunWithDeadline(first.ClientDisconnect, "ClientDisconnect");
-    WaitFor(() => TransportRecorder.ServerDisconnected.Count == 1, "the server to release the slot");
+    WaitFor(() => TransportRecorder.ServerDisconnected.Count == 1, "the server to drop the first client");
 
-    Connect(port, RolePlayer);
+    ConnectOnceASlotFrees(port);
     WaitFor(() => server.ServerConnectionCount() == 2, "the next client to take the slot");
   }
 
@@ -1007,5 +1022,60 @@ public sealed class WebSocketBackendLoopbackTests : IDisposable
     Assert.True(ServerClosesSocket(port));
     Assert.True(TransportRecorder.LogContains("Rejected a connection: TooManyFromAddress."));
     Assert.Equal(1, server.ServerConnectionCount());
+  }
+
+  [Fact]
+  public void Caps_AConnectionStillInItsHandshakeHoldsASlot()
+  {
+    var server = new WebSocketBackend { MaxConnections = 1, HandshakeTimeoutMs = NoHandshakeTimeoutMs };
+    var port = Start(server);
+    ConnectTcp(port);
+
+    Assert.True(ServerClosesSocket(port));
+    Assert.True(TransportRecorder.LogContains("Rejected a connection: ServerFull."));
+  }
+
+  [Fact]
+  public void Caps_AHandshakeThatTimesOutReleasesItsSlot()
+  {
+    var server = new WebSocketBackend { MaxConnections = 1, HandshakeTimeoutMs = 200 };
+    var port = Start(server);
+    var silent = ConnectTcp(port);
+
+    Assert.True(ServerClosesWithin(silent, RefusalWaitMs), "the silent peer was not dropped.");
+
+    // The real client gets the default room for its handshake, however slow the machine.
+    server.HandshakeTimeoutMs = NoHandshakeTimeoutMs;
+    ConnectOnceASlotFrees(port);
+    WaitFor(() => server.ServerConnectionCount() == 1, "the next client to take the slot");
+  }
+
+  [Fact]
+  public void Caps_ARefusedTokenReleasesItsSlot()
+  {
+    var server = new WebSocketBackend { MaxConnections = 1, HandshakeTimeoutMs = NoHandshakeTimeoutMs };
+    var port = Start(server, editMode: true, token: "secret");
+
+    Connect(port, RoleEditor, "wrong");
+    WaitFor(() => TransportRecorder.ClientDisconnects == 1, "the refused editor to be dropped", RefusalWaitMs);
+
+    ConnectOnceASlotFrees(port);
+    WaitFor(() => server.ServerConnectionCount() == 1, "the next client to take the slot");
+    Assert.Single(Authorized());
+  }
+
+  [Fact]
+  public void Caps_ADisconnectReleasesItsSlot()
+  {
+    var server = new WebSocketBackend { MaxConnections = 1 };
+    var port = Start(server);
+
+    var first = Connect(port, RolePlayer);
+    WaitFor(() => server.ServerConnectionCount() == 1, "the first client to join");
+    RunWithDeadline(first.ClientDisconnect, "ClientDisconnect");
+    WaitFor(() => TransportRecorder.ServerDisconnected.Count == 1, "the server to drop the first client");
+
+    ConnectOnceASlotFrees(port);
+    WaitFor(() => server.ServerConnectionCount() == 1, "the next client to take the slot");
   }
 }

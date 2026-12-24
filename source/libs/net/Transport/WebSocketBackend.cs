@@ -454,8 +454,6 @@ internal sealed class WebSocketBackend : TransportBackend
         }
       }
 
-      Limiter.Release(address);
-
       try
       {
         if (conn != null)
@@ -479,6 +477,7 @@ internal sealed class WebSocketBackend : TransportBackend
         }
 
         try { tcp.Close(); } catch { /* ignore */ }
+        Limiter.Release(address);
 
         if (conn != null)
         {

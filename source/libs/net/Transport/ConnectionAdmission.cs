@@ -67,7 +67,7 @@ internal sealed class ConnectionLimiter
 }
 
 // A warning any peer can provoke: at most maxPerWindow lines per window, then a count of the rest.
-internal sealed class RateLimitedLog(int maxPerWindow, int windowMs)
+internal sealed class RateLimitedLog(int maxPerWindow, int windowMs, Func<long> milliseconds)
 {
   private readonly object _lock = new();
   private long _windowStart;
@@ -98,7 +98,7 @@ internal sealed class RateLimitedLog(int maxPerWindow, int windowMs)
     int suppressed;
     lock (_lock)
     {
-      var now = Environment.TickCount64;
+      var now = milliseconds();
       if (now - _windowStart < windowMs)
       {
         return;
