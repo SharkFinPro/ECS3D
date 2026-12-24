@@ -21,8 +21,8 @@ namespace net {
 // box instead of defaulting to port 0.
 inline constexpr int defaultPort = 3000;
 
-// The C# transport owns the type bytes from 0xFC up, which never reach C++: 0xFF is the handshake, and the server
-// pings an admitted connection with 0xFD, which the client answers with 0xFC.
+// The C# transport owns the type bytes from 0xFC up, which never reach C++: 0xFF is the handshake, and a
+// connected client sends an empty 0xFD heartbeat by itself.
 inline constexpr uint8_t firstReservedTypeByte = 0xFC;
 
 enum class MessageType : uint8_t {

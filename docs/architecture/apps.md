@@ -33,7 +33,8 @@ while playing) the same way it already undoes an edited Transform.
   `--ephemeral` (exit when the last connection drops — a spawned local server), `--token`,
   `--client-timeout` (seconds a client may send nothing before it is dropped, default 20, 0 never drops, else
   10-3600, parsed by `net::parseClientTimeoutArgument`; a missing or invalid value logs an error and exits 1; see
-  [transport.md](transport.md#pings-and-the-silence-timeout)),
+  [transport.md](transport.md#heartbeats-and-the-silence-timeout); the server an editor or a client spawns
+  gets 0),
   `--simulate-when-empty` (keep ticking with no one connected rather than pausing until a join),
   `--stats-interval` (seconds between stats log lines, a whole number 0-3600 parsed by
   `net::parseStatsIntervalArgument`, default 10, 0 disables; a missing or invalid value logs an error and exits 1),

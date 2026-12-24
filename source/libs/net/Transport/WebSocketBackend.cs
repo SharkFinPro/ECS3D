@@ -100,8 +100,7 @@ internal sealed class WebSocketBackend : TransportBackend
   // connect timeout (~21 s on Windows) and outlives the whole budget on its own.
   private const int ConnectTimeoutMs = 3000;
 
-  private static readonly byte[] PingMessage = [PingType];
-  private static readonly byte[] PongMessage = [PongType];
+  private static readonly byte[] HeartbeatMessage = [HeartbeatType];
 
   // A WebSocket is safe for one concurrent send and one concurrent receive, but not for concurrent sends.
   // Only the connection's sender thread sends server-side; the send lock keeps any future sender honest.
@@ -145,7 +144,7 @@ internal sealed class WebSocketBackend : TransportBackend
     var boundPort = BoundPort();
     _boundPort = boundPort;
     _serverRunning = true;
-    Pinger.Start(PingIntervalMs, PingTick);
+    StartSilenceCheck();
 
     _acceptThread = new Thread(AcceptLoop) { IsBackground = true, Name = "ecs3d-net-accept" };
     _acceptThread.Start();
@@ -189,7 +188,7 @@ internal sealed class WebSocketBackend : TransportBackend
     // the thread to actually finish. Join here so ServerStop (and therefore NetServer::stop, and therefore
     // ServerApp's destructor) does not return while a socket thread can still call back into the C++
     // NetServer it is tearing down.
-    Pinger.Stop();
+    StopSilenceCheck();
     JoinThread(_acceptThread, "accept");
     foreach (var thread in connectionThreads)
     {
@@ -291,16 +290,10 @@ internal sealed class WebSocketBackend : TransportBackend
 
         return;
       }
-
-      if (ReferenceEquals(message, PingMessage))
-      {
-        conn.Liveness.PingWritten();
-      }
     }
   }
 
-  // Runs on the ping thread: drops the peers that have gone silent and queues a ping for the rest.
-  private void PingTick()
+  protected override void CheckSilence(bool stalled)
   {
     Connection[] connections;
     lock (_clientsLock)
@@ -310,12 +303,11 @@ internal sealed class WebSocketBackend : TransportBackend
 
     foreach (var conn in connections)
     {
-      if (!conn.Liveness.IsSilent(SilenceTimeoutMs, PingReplyWindowMs))
+      if (stalled)
       {
-        // A full queue is left to the next data message, which drops the peer for it.
-        conn.Outbox.TryEnqueue(PingMessage);
+        conn.Liveness.Heard();
       }
-      else if (Reap(conn))
+      else if (conn.Liveness.IsSilent(SilenceTimeoutMs) && Reap(conn))
       {
         Transport.Log(TransportLogLevel.Warn,
           $"Dropping connection {conn.ConnId}: nothing arrived from it for {SilenceTimeoutMs} ms.");
@@ -469,7 +461,7 @@ internal sealed class WebSocketBackend : TransportBackend
 
         heard();
 
-        if (message[0] < PongType)
+        if (message[0] < FirstReservedType)
         {
           Transport.DeliverServer(connId, message[0], Payload(message));
         }
@@ -616,9 +608,8 @@ internal sealed class WebSocketBackend : TransportBackend
     return 1;
   }
 
-  // Runs on the receive thread. A send holding the lock is itself a sign of life to the server, and waiting
-  // for it would stop this thread reading.
-  private void SendPong(ClientConnection connection)
+  // Runs on the heartbeat thread. A send holding the lock is itself a sign of life to the server.
+  private void SendHeartbeat(ClientConnection connection)
   {
     if (!_clientSendLock.Wait(0))
     {
@@ -627,7 +618,7 @@ internal sealed class WebSocketBackend : TransportBackend
 
     try
     {
-      connection.Socket.SendAsync(new ArraySegment<byte>(PongMessage), WebSocketMessageType.Binary,
+      connection.Socket.SendAsync(new ArraySegment<byte>(HeartbeatMessage), WebSocketMessageType.Binary,
         endOfMessage: true, connection.Cts.Token).GetAwaiter().GetResult();
     }
     catch
@@ -707,6 +698,8 @@ internal sealed class WebSocketBackend : TransportBackend
 
   private void ClientReceiveLoop(ClientConnection connection)
   {
+    var heartbeat = StartClientHeartbeat(() => SendHeartbeat(connection));
+
     try
     {
       var token = connection.Cts.Token;
@@ -718,11 +711,7 @@ internal sealed class WebSocketBackend : TransportBackend
           break;
         }
 
-        if (message[0] == PingType)
-        {
-          SendPong(connection);
-        }
-        else if (message[0] < PongType)
+        if (message[0] < FirstReservedType)
         {
           Transport.DeliverClient(message[0], Payload(message));
         }
@@ -741,6 +730,9 @@ internal sealed class WebSocketBackend : TransportBackend
     var previous = Interlocked.CompareExchange(ref _connection, null, connection);
     Close(connection.Socket, connection.Cts);
     connection.Invoker.Dispose();
+
+    // After the close, which releases a heartbeat blocked in its send.
+    heartbeat.Stop();
 
     // A different non-null value means a reconnect already replaced this connection; it was not lost.
     if (previous == connection || previous == null)

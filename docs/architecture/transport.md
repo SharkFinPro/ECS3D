@@ -106,16 +106,19 @@ counters are relaxed atomics read as monotonic totals: a reader diffs two reads,
 also reports sends refused as too large. The refusal path is tested through `TrafficCounters` only, because a real
 oversize message is impractical in a unit test.
 
-## Pings and the silence timeout
+## Heartbeats and the silence timeout
 
 The type bytes from 0xFC up belong to the C# backends and are never delivered to C++. The timeout reaches the
 backend through `Transport.serverSetClientTimeout` (`NetServer::setClientTimeout`, called before `start`).
 
-One `ecs3d-net-ping` thread per server queues a ping (0xFD) on every admitted connection each `PingIntervalMs`
-(5 s), and the client's receive thread answers with a pong (0xFC). It skips the pong while a send holds the
-client's write lock, so that the thread never stops reading. The server drops a connection from which nothing has
-arrived for `SilenceTimeoutMs` (20 s by default), checked at each ping; a body still arriving counts. The drop
-takes the ordinary disconnect path, so the player slot is freed. A connection is only judged once a ping has
-been written to its socket and has had `SilenceTimeoutMs - PingIntervalMs` to be answered, so a peer still
-receiving a large message, with the ping queued behind it, is not taken for silent. Neither side depends on the
-tick thread, and the client does not time the server out.
+A connected client sends an empty heartbeat (0xFD) every `HeartbeatIntervalMs` (5 s) on its own
+`ecs3d-net-heartbeat` thread, whether or not anything was received, so neither a slow download nor a busy receive
+or app thread stops it. It skips a beat while a send holds the client's write lock. The thread ends with its
+connection.
+
+The server only records when each admitted connection was last heard from: any bytes, part of a large body
+included. Its `ecs3d-net-silence` thread checks about once a second and drops a connection silent for
+`SilenceTimeoutMs` (20 s by default). The last beat can precede a failure by up to 5 s, so a client is dropped
+about 15 to 21 seconds after it stops responding. The drop takes the ordinary disconnect path, so the player slot
+is freed. When the check itself stalls, as after the machine slept, every connection gets a fresh start. The
+client does not time the server out.

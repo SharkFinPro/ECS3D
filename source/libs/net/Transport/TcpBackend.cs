@@ -69,12 +69,11 @@ internal sealed class TcpBackend : TransportBackend
   // Lets a test hold a connection's thread between closing its socket and delivering its disconnect.
   internal Action<int>? ServerConnectionExiting;
 
-  private static readonly byte[] PingFrame = FrameBytes(PingType, []);
-  private static readonly byte[] PongFrame = FrameBytes(PongType, []);
+  private static readonly byte[] HeartbeatFrame = FrameBytes(HeartbeatType, []);
 
   // -- Client --
   private TcpClient? _client;
-  // The app thread's sends and the receive thread's pongs must not interleave on the socket.
+  // The app thread's sends and the heartbeat must not interleave on the socket.
   private readonly object _clientWriteLock = new();
   private Thread? _clientThread;
   private volatile bool _clientRunning;
@@ -111,7 +110,7 @@ internal sealed class TcpBackend : TransportBackend
     var boundPort = BoundPort();
     _boundPort = boundPort;
     _serverRunning = true;
-    Pinger.Start(PingIntervalMs, PingTick);
+    StartSilenceCheck();
 
     _acceptThread = new Thread(AcceptLoop) { IsBackground = true, Name = "ecs3d-net-accept" };
     _acceptThread.Start();
@@ -162,7 +161,7 @@ internal sealed class TcpBackend : TransportBackend
     // thread to actually finish. Join here so ServerStop (and therefore NetServer::stop, and therefore
     // ServerApp's destructor) does not return while a socket thread can still call back into the C++
     // NetServer it is tearing down.
-    Pinger.Stop();
+    StopSilenceCheck();
     JoinThread(_acceptThread, "accept");
     foreach (var thread in connectionThreads)
     {
@@ -259,11 +258,6 @@ internal sealed class TcpBackend : TransportBackend
       {
         conn.Client.GetStream().Write(frame, 0, frame.Length);
         sent = true;
-
-        if (ReferenceEquals(frame, PingFrame))
-        {
-          conn.Liveness.PingWritten();
-        }
       }
       catch
       {
@@ -308,23 +302,21 @@ internal sealed class TcpBackend : TransportBackend
     return removed;
   }
 
-  // Runs on the ping thread: drops the peers that have gone silent and queues a ping for the rest.
-  private void PingTick()
+  protected override void CheckSilence(bool stalled)
   {
-    Connection[] clients;
+    Connection[] connections;
     lock (_clientsLock)
     {
-      clients = _clients.ToArray();
+      connections = _clients.ToArray();
     }
 
-    foreach (var conn in clients)
+    foreach (var conn in connections)
     {
-      if (!conn.Liveness.IsSilent(SilenceTimeoutMs, PingReplyWindowMs))
+      if (stalled)
       {
-        // A full queue is left to the next data message, which drops the peer for it.
-        conn.Outbox.TryEnqueue(PingFrame);
+        conn.Liveness.Heard();
       }
-      else if (Reap(conn))
+      else if (conn.Liveness.IsSilent(SilenceTimeoutMs) && Reap(conn))
       {
         Transport.Log(TransportLogLevel.Warn,
           $"Dropping connection {conn.ConnId}: nothing arrived from it for {SilenceTimeoutMs} ms.");
@@ -445,7 +437,7 @@ internal sealed class TcpBackend : TransportBackend
 
           heard();
 
-          if (type < PongType)
+          if (type < FirstReservedType)
           {
             Transport.DeliverServer(connId, type, payload);
           }
@@ -555,9 +547,8 @@ internal sealed class TcpBackend : TransportBackend
     return 1;
   }
 
-  // Runs on the receive thread. A send holding the lock is itself a sign of life to the server, and waiting
-  // for it would stop this thread reading.
-  private void SendPong(TcpClient client)
+  // Runs on the heartbeat thread. A send holding the lock is itself a sign of life to the server.
+  private void SendHeartbeat(TcpClient client)
   {
     if (!Monitor.TryEnter(_clientWriteLock))
     {
@@ -566,7 +557,7 @@ internal sealed class TcpBackend : TransportBackend
 
     try
     {
-      client.GetStream().Write(PongFrame, 0, PongFrame.Length);
+      client.GetStream().Write(HeartbeatFrame, 0, HeartbeatFrame.Length);
     }
     catch
     {
@@ -628,6 +619,8 @@ internal sealed class TcpBackend : TransportBackend
 
   private void ClientReceiveLoop(TcpClient client)
   {
+    var heartbeat = StartClientHeartbeat(() => SendHeartbeat(client));
+
     try
     {
       var stream = client.GetStream();
@@ -638,11 +631,7 @@ internal sealed class TcpBackend : TransportBackend
           break;
         }
 
-        if (type == PingType)
-        {
-          SendPong(client);
-        }
-        else if (type < PongType)
+        if (type < FirstReservedType)
         {
           Transport.DeliverClient(type, payload);
         }
@@ -659,6 +648,9 @@ internal sealed class TcpBackend : TransportBackend
     // connection alone.
     var previous = Interlocked.CompareExchange(ref _client, null, client);
     try { client.Close(); } catch { /* already closed */ }
+
+    // After the close, which releases a heartbeat blocked in its write.
+    heartbeat.Stop();
 
     // A different non-null value means a reconnect already replaced this connection; it was not lost.
     if (previous == client || previous == null)

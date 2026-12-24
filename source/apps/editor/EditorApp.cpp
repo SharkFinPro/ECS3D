@@ -359,7 +359,8 @@ void EditorApp::launchServer()
     // Its own log file rather than the server's default: an editor and a client on one machine would
     // otherwise truncate and interleave the same one. This app's --log-file/--no-log-file are not
     // forwarded - the child's log is the child's. --token goes last, since it consumes what follows.
-    std::string arguments = "--edit --ephemeral " + spawnedServerLogFileArgument("editor-server");
+    // --client-timeout 0: the OS reports a dead local parent at once, and a debugger pause must not end the session.
+    std::string arguments = "--edit --ephemeral --client-timeout 0 " + spawnedServerLogFileArgument("editor-server");
     if (!m_options.project.empty())
     {
       arguments += " --project " + quotedProjectArgument(m_options.project);

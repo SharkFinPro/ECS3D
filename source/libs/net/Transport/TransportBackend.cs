@@ -22,21 +22,24 @@ public enum TransportProtocol
 // handshake/authorization policy, which lives here.
 internal abstract class TransportBackend
 {
-  // Type bytes from PongType up are reserved: outside the C++ MessageType enum, consumed here and never
-  // delivered to C++. The connection handshake is the first message on every connection, carrying [role
-  // byte][token UTF-8]; the server authorizes the connection from it before any protocol message flows. Once
-  // admitted, the server pings the client, which replies with a pong.
+  // Type bytes from FirstReservedType up are outside the C++ MessageType enum, consumed here and never delivered
+  // to C++. The connection handshake is the first message on every connection, carrying [role byte][token UTF-8];
+  // the server authorizes the connection from it before any protocol message flows. A connected client then
+  // sends an empty heartbeat by itself, which is how the server tells an idle client from a dead one.
   protected const byte HandshakeType = 0xFF;
-  protected const byte PingType = 0xFD;
-  protected const byte PongType = 0xFC;
+  protected const byte HeartbeatType = 0xFD;
+  protected const byte FirstReservedType = 0xFC;
   protected const byte RolePlayer = 0;
   protected const byte RoleEditor = 1;
 
   // The liveness timings, internal so ECS3DManagedTests can shrink them.
-  internal int PingIntervalMs = 5000;
+  internal int HeartbeatIntervalMs = 5000;
   internal int SilenceTimeoutMs = 20000;
 
-  private protected readonly Heartbeat Pinger = new();
+  // The current client connection's heartbeat thread, for ECS3DManagedTests to watch it end.
+  internal volatile Thread? ClientHeartbeatThread;
+
+  private PeriodicThread? _silenceCheck;
 
   // clientTimeoutSeconds of 0 never drops a silent peer.
   public void SetClientTimeout(int clientTimeoutSeconds)
@@ -44,9 +47,36 @@ internal abstract class TransportBackend
     SilenceTimeoutMs = clientTimeoutSeconds * 1000;
   }
 
-  // How long an unanswered ping is waited on: a silent peer is then dropped about SilenceTimeoutMs after it was
-  // last heard, since its first unanswered ping goes out within PingIntervalMs of that.
-  protected int PingReplyWindowMs => Math.Max(SilenceTimeoutMs - PingIntervalMs, PingIntervalMs);
+  protected void StartSilenceCheck()
+  {
+    if (SilenceTimeoutMs <= 0)
+    {
+      return;
+    }
+
+    // About once a second, so a drop comes within a second of the timeout.
+    var interval = Math.Clamp(SilenceTimeoutMs / 5, 10, 1000);
+    var clock = new SilenceClock(interval, Environment.TickCount64);
+    _silenceCheck = new PeriodicThread(interval, "ecs3d-net-silence",
+      () => CheckSilence(clock.Stalled(Environment.TickCount64)));
+  }
+
+  protected void StopSilenceCheck()
+  {
+    Interlocked.Exchange(ref _silenceCheck, null)?.Stop();
+  }
+
+  // Drops the silent connections, or after a stall gives every connection a fresh start instead.
+  protected abstract void CheckSilence(bool stalled);
+
+  // Started by a client's receive thread, which stops it when the connection ends.
+  private protected PeriodicThread StartClientHeartbeat(Action beat)
+  {
+    var heartbeat = new PeriodicThread(HeartbeatIntervalMs, "ecs3d-net-heartbeat", beat);
+    ClientHeartbeatThread = heartbeat.Thread;
+
+    return heartbeat;
+  }
 
   // The most a single inbound message may be before the connection is dropped. A peer declares its own
   // frame length, so without a ceiling a peer that has not even handshaked yet can name any number and

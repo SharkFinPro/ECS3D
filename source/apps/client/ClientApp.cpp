@@ -372,7 +372,8 @@ void ClientApp::connectToServer()
     // Its own log file rather than the server's default: a client and an editor on one machine would
     // otherwise truncate and interleave the same one. This app's --log-file/--no-log-file are not
     // forwarded - the child's log is the child's.
-    std::string arguments = "--ephemeral " + spawnedServerLogFileArgument("client-server");
+    // --client-timeout 0: the OS reports a dead local parent at once, and a debugger pause must not end the session.
+    std::string arguments = "--ephemeral --client-timeout 0 " + spawnedServerLogFileArgument("client-server");
     std::string portArguments;
     if (!m_options.explicitPort)
     {

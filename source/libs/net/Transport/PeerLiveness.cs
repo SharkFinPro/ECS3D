@@ -3,68 +3,74 @@ using System.Threading;
 
 namespace ECS3DNetTransport;
 
-// When a connection was last heard from, and whether a ping has been waiting on it since.
+// When a server last heard anything from a connection.
 internal sealed class PeerLiveness
 {
   private long _lastHeard = Environment.TickCount64;
-  private long _pingSentAt;
 
   public void Heard()
   {
     Volatile.Write(ref _lastHeard, Environment.TickCount64);
-    Volatile.Write(ref _pingSentAt, 0);
   }
 
-  // Called once a ping has been written to the socket; keeps the time of the oldest unanswered one.
-  public void PingWritten()
+  public bool IsSilent(int timeoutMs)
   {
-    Interlocked.CompareExchange(ref _pingSentAt, Environment.TickCount64, 0);
-  }
-
-  // A ping queued behind a large message has not been written yet, so a peer still receiving that message is
-  // not judged silent; replyWindowMs then gives it time to drain the socket buffers and answer.
-  public bool IsSilent(int timeoutMs, int replyWindowMs)
-  {
-    var pingSentAt = Volatile.Read(ref _pingSentAt);
-    var now = Environment.TickCount64;
-
-    return timeoutMs > 0 && pingSentAt != 0 && now - pingSentAt >= replyWindowMs &&
-           now - Volatile.Read(ref _lastHeard) >= timeoutMs;
+    return Environment.TickCount64 - Volatile.Read(ref _lastHeard) >= timeoutMs;
   }
 }
 
-// The server's ping timer thread.
-internal sealed class Heartbeat
+// Notices that the silence check itself stopped running, as after the machine slept, when the silence it would
+// find is not the peers' doing. Times are Environment.TickCount64 values.
+internal sealed class SilenceClock(int intervalMs, long now)
 {
-  private ManualResetEventSlim? _stop;
-  private Thread? _thread;
+  private long _lastTick = now;
 
-  public void Start(int intervalMs, Action tick)
+  public bool Stalled(long tick)
   {
-    var stop = new ManualResetEventSlim();
-    _stop = stop;
-    _thread = new Thread(() =>
+    var gap = tick - _lastTick;
+    _lastTick = tick;
+
+    return gap > Math.Max(5L * intervalMs, 2000);
+  }
+}
+
+// Runs tick every intervalMs on its own thread until stopped. Stop it once.
+internal sealed class PeriodicThread
+{
+  private readonly ManualResetEventSlim _stop = new();
+
+  public Thread Thread { get; }
+
+  public PeriodicThread(int intervalMs, string name, Action tick)
+  {
+    Thread = new Thread(() => Run(intervalMs, tick)) { IsBackground = true, Name = name };
+    Thread.Start();
+  }
+
+  private void Run(int intervalMs, Action tick)
+  {
+    while (!_stop.Wait(intervalMs))
     {
-      while (!stop.Wait(intervalMs))
+      try
       {
-        try
-        {
-          tick();
-        }
-        catch (Exception e)
-        {
-          Transport.Log(TransportLogLevel.Error, $"The ping tick failed: {e.Message}");
-        }
+        tick();
       }
-    }) { IsBackground = true, Name = "ecs3d-net-ping" };
-    _thread.Start();
+      catch (Exception e)
+      {
+        Transport.Log(TransportLogLevel.Error, $"A tick of the {Thread.Name} thread failed: {e.Message}");
+      }
+    }
   }
 
   public void Stop()
   {
-    _stop?.Set();
-    TransportBackend.JoinThread(_thread, "ping");
-    _thread = null;
-    _stop = null;
+    _stop.Set();
+    TransportBackend.JoinThread(Thread, Thread.Name ?? "periodic");
+
+    // A thread that outlived the bounded join still waits on the event.
+    if (!Thread.IsAlive)
+    {
+      _stop.Dispose();
+    }
   }
 }
