@@ -401,7 +401,7 @@ bool ClientApp::launchServer()
   // Singleplayer: spawn a local server (same netcode path as remote, just over loopback).
   m_serverProcess = std::make_unique<net::ServerProcess>();
   // --ephemeral: this spawned server should exit when its last connection drops, so it can't outlive
-  // the client if the RAII terminate is ever missed (e.g. an abnormal exit).
+  // the client if it connected; one the client never reached ends when its stdin pipe closes.
   // Its own log file rather than the server's default: a client and an editor on one machine would
   // otherwise truncate and interleave the same one. This app's --log-file/--no-log-file are not
   // forwarded - the child's log is the child's.
@@ -423,7 +423,8 @@ bool ClientApp::launchServer()
   {
     arguments += " --project " + quotedProjectArgument(m_options.project);
   }
-  if (!m_serverProcess->launch("ECS3DServer", arguments, m_options.showServerConsole))
+  if (!m_serverProcess->launch("ECS3DServer", { .arguments = arguments,
+                                                .showConsole = m_options.showServerConsole }))
   {
     m_connectionNotice = "Failed to launch local server (ECS3DServer) next to this executable.";
     Log::error(LogCategory::client, m_connectionNotice);

@@ -28,5 +28,8 @@ notes are in [docs/architecture/transport.md](../../../docs/architecture/transpo
   `messageTypeName` in `Protocol.h`; nothing fails if one is missed.
 - `ServerProcess` launches a child server from one flag string. `CommandLineSplit` splits it on Linux and macOS,
   honoring double quotes the way the Windows C runtime does.
+- A secret goes in `ServerLaunchOptions::token`, written to the child's stdin, never in the flag string. The pipe's
+  write end must reach no child (Windows passes an explicit handle list, POSIX marks both ends close-on-exec), since
+  the child takes end of file as its order to stop.
 - The `Transport/` project builds through CMake only. A direct `dotnet build` or `dotnet publish` breaks the next CMake
   build with error CS0579.
