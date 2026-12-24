@@ -287,16 +287,18 @@ palette cannot both apply. The editor predicts a remap with `edits::predictTerra
 the echo: the echo
 carries the same result, so its hash-only entries confirm the prediction.
 
-`ServerApp::handleTerrainEdit` runs between ticks, as the message arrives. A malformed edit logs `Refused a malformed
-terrain edit (N bytes) from connection C`, a refused one logs the reason, and a good one logs nothing since a stroke
-sends many. Refusals repair the sender's prediction:
+`ServerApp::handleTerrainEdit` runs between ticks, as the message arrives. A malformed edit is reported as `Refused a malformed
+terrain edit (N bytes).` and a refused one with its reason, both through the limited log of
+[bad client messages](apps.md#bad-client-messages); a good one logs nothing since a stroke sends many. Refusals repair the sender's prediction:
 
 - **A brush refused for a stale palette hash** gives every chunk inside its dirty box one fresh revision
   (`restampRefusedBrush`) and sends nothing. A refusal consumes no revision, so the answer to the stroke's release
-  request would otherwise carry the revision the sender already holds and be dropped as stale. The server logs this
-  refusal once per stroke (`m_lastPaletteRefusalStroke`). Every other refusal logs each time and restamps nothing.
+  request would otherwise carry the revision the sender already holds and be dropped as stale. The server reports this
+  refusal once per stroke (`m_lastPaletteRefusalStroke`). Every other refusal is reported each time and restamps
+  nothing; how much reaches the log is in [apps.md](apps.md#bad-client-messages).
 - **A refused remap** (`terrainEditRefusalNeedsResync`) restamps the chunks it would have changed
-  (`restampRefusedRemap`), sends those in full to the sender and re-snapshots (`resyncTerrainView`).
+  (`restampRefusedRemap`), sends those in full to the sender and re-snapshots (`resyncTerrainView`), subject to the
+  refused-edit limit in [apps.md](apps.md#bad-client-messages).
 - An accepted remap flushes the echo at once and re-snapshots, so the chunks reach a view just before the palette.
   `handleAddAsset` also flushes first.
 

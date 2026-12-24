@@ -2,6 +2,7 @@ project("ECS3DServer")
 
 add_executable(${PROJECT_NAME}
   main.cpp
+  BadMessageLimiter.h
   ServerApp.cpp
   ServerAppBroadcast.cpp
   ServerAppEdits.cpp
@@ -32,6 +33,7 @@ add_executable(${PROJECT_NAME}
   ParentChannel.h
   RestPose.cpp
   RestPose.h
+  ResyncThrottle.h
   ServerPolicy.h
   ServerStatsFeed.h
   ServerUsage.h

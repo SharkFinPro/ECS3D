@@ -52,8 +52,7 @@ namespace {
     return edit;
   }
 
-  // Logs a refused edit; true when the sender's view needs a snapshot to repair it.
-  bool describeRefusal(const replication::SceneEditResult result, const nlohmann::json& json)
+  std::string describeRefusal(const replication::SceneEditResult result, const nlohmann::json& json)
   {
     // Read defensively. A payload of [] or {"op": 5} is valid JSON, so it reaches here - and value()
     // throws on a json that is not an object, or on a key that will not convert. Throwing out of the
@@ -63,13 +62,11 @@ namespace {
       ? json.at("op").get<std::string>()
       : std::string("no op");
 
-    Log::error(LogCategory::server, "Discarded a scene edit (" + op + "): " + std::string(describe(result)) + ".");
-
-    return sceneEditRefusalNeedsResync(result);
+    return "Discarded a scene edit (" + op + "): " + std::string(describe(result)) + ".";
   }
 }
 
-void ServerApp::handleEditComponent(const net::Message& message)
+void ServerApp::handleEditComponent(const net::Message& message, const int32_t senderId)
 {
   // An editor changed a component: apply it to the authoritative scene, then re-broadcast so every
   // other view (and the editing client, idempotently) converges.
@@ -83,12 +80,12 @@ void ServerApp::handleEditComponent(const net::Message& message)
 
     if (result != replication::ComponentEditResult::applied)
     {
-      Log::error(LogCategory::server, "Discarded a component edit of " + std::to_string(message.size()) +
-                          " bytes: " + std::string(replication::describe(result)) + ".");
+      reportBadMessage(senderId, "Discarded a component edit of " + std::to_string(message.size()) + " bytes: "
+        + std::string(replication::describe(result)) + ".", componentEditRefusalSeverity(result));
 
       if (componentEditRefusalNeedsResync(result))
       {
-        broadcastSnapshot(net::SnapshotReason::editRefusedResync);
+        resyncRefusedEdit(net::SnapshotReason::editRefusedResync);
       }
 
       return;
@@ -117,22 +114,22 @@ void ServerApp::handleEditComponent(const net::Message& message)
   }
 }
 
-void ServerApp::handleSceneEdit(const net::Message& message)
+void ServerApp::handleSceneEdit(const net::Message& message, const int32_t senderId)
 {
   // An editor changed the scene graph: apply it, then broadcast it for every view to replay, or re-snapshot
   // for an op that cannot be replayed. The registry is passed so the prefab op can resolve its asset uuid.
   const auto scene = m_sceneManager->getCurrentScene();
   if (!scene)
   {
-    Log::error(LogCategory::server, "Discarded a scene edit: no scene is loaded.");
+    reportBadMessage(senderId, "Discarded a scene edit: no scene is loaded.", BadMessageSeverity::refusal);
     return;
   }
 
   const auto parsed = replication::parseSceneEditMessage(message);
   if (!parsed)
   {
-    Log::error(LogCategory::server, "Discarded a scene edit of " + std::to_string(message.size()) +
-                        " bytes: it is not JSON.");
+    reportBadMessage(senderId, "Discarded a scene edit of " + std::to_string(message.size())
+      + " bytes: it is not JSON.", BadMessageSeverity::offense);
     return;
   }
 
@@ -146,9 +143,11 @@ void ServerApp::handleSceneEdit(const net::Message& message)
 
   if (applied.result != replication::SceneEditResult::applied)
   {
-    if (describeRefusal(applied.result, json))
+    reportBadMessage(senderId, describeRefusal(applied.result, json), sceneEditRefusalSeverity(applied.result));
+
+    if (sceneEditRefusalNeedsResync(applied.result))
     {
-      broadcastSnapshot(net::SnapshotReason::editRefusedResync);
+      resyncRefusedEdit(net::SnapshotReason::editRefusedResync);
     }
 
     return;
@@ -227,6 +226,7 @@ void ServerApp::handleAddAsset(const net::Message& message, const int32_t sender
   }
   catch (const std::exception&)
   {
+    reportBadMessage(senderId, "Discarded a malformed addAsset.", BadMessageSeverity::offense);
     return;
   }
 
@@ -251,21 +251,28 @@ void ServerApp::handleAddAsset(const net::Message& message, const int32_t sender
   }
   else
   {
-    Log::warn(LogCategory::server, "Refused to add an asset (" + type + ").");
+    reportBadMessage(senderId, "Refused to add an asset (" + type + ").", BadMessageSeverity::refusal);
   }
 
   noteProjectEdit();
 
   // A palette undo sends its setChunks just before this addAsset, so the chunks go out first, as they do for a remap.
-  flushTerrainEcho(std::chrono::steady_clock::now(), true);
-  broadcastAssetChange(applied ? replication::addAssetBroadcast(*m_assetRegistry, *m_sceneManager, asset)
-                               : std::nullopt);
+  if (applied)
+  {
+    flushTerrainEcho(std::chrono::steady_clock::now(), true);
+    broadcastAssetChange(replication::addAssetBroadcast(*m_assetRegistry, *m_sceneManager, asset));
+  }
+  else
+  {
+    resyncRefusedEdit(net::SnapshotReason::assetChange);
+  }
   sendPaletteAnswer(senderId, answer);
 }
 
 void ServerApp::sendPaletteAnswer(const int32_t connId, const std::optional<terrain::PaletteAnswer>& answer) const
 {
-  // Sent after the snapshot the edit caused, so the sender has applied that snapshot when the answer arrives.
+  // Sent behind the edit's snapshot, so the sender has applied it first - except when ResyncThrottle holds a refusal's
+  // snapshot back, and the answer arrives before it.
   if (answer)
   {
     m_netServer->sendTo(connId, terrain::packPaletteAnswer(*answer));
@@ -284,7 +291,7 @@ void ServerApp::broadcastAssetChange(const std::optional<net::Message>& change)
   broadcastSnapshot(net::SnapshotReason::assetChange);
 }
 
-void ServerApp::handleRenameAsset(const net::Message& message)
+void ServerApp::handleRenameAsset(const net::Message& message, const int32_t senderId)
 {
   // An editor renamed an asset (a display-name override, or a scene's real name): apply it authoritatively and
   // tell every view.
@@ -295,26 +302,26 @@ void ServerApp::handleRenameAsset(const net::Message& message)
   }
   catch (const std::exception&)
   {
+    reportBadMessage(senderId, "Discarded a malformed renameAsset.", BadMessageSeverity::offense);
     return;
   }
 
-  std::optional<net::Message> change;
   if (replication::applyRenameAsset(*m_assetRegistry, *m_sceneManager, op))
   {
     Log::info(LogCategory::server, "Renamed asset.");
-    change = replication::renameAssetBroadcast(*m_assetRegistry, op);
+    broadcastAssetChange(replication::renameAssetBroadcast(*m_assetRegistry, op));
   }
   else
   {
     // Re-snapshot so an editor that applied the rename locally converges on the server's state.
-    Log::warn(LogCategory::server, "Refused asset rename.");
+    reportBadMessage(senderId, "Refused asset rename.", BadMessageSeverity::refusal);
+    resyncRefusedEdit(net::SnapshotReason::assetChange);
   }
 
-  broadcastAssetChange(change);
   noteProjectEdit();
 }
 
-void ServerApp::handleRemoveAsset(const net::Message& message)
+void ServerApp::handleRemoveAsset(const net::Message& message, const int32_t senderId)
 {
   // An editor deleted an asset: drop the record (a scene leaves the SceneManager too) and tell every view.
   // References dangle by design (lookups null-tolerate a missing uuid).
@@ -325,20 +332,23 @@ void ServerApp::handleRemoveAsset(const net::Message& message)
   }
   catch (const std::exception&)
   {
+    reportBadMessage(senderId, "Discarded a malformed removeAsset.", BadMessageSeverity::offense);
     return;
   }
 
-  auto change = replication::removeAssetBroadcast(*m_assetRegistry, op);
+  // Built first, since it describes the record the removal drops.
+  const auto change = replication::removeAssetBroadcast(*m_assetRegistry, op);
   if (!replication::applyRemoveAsset(*m_assetRegistry, *m_sceneManager, op))
   {
-    Log::warn(LogCategory::server, "Refused to remove an asset: it is unknown, or it is the active or only scene.");
-    change.reset();
+    reportBadMessage(senderId, "Refused to remove an asset: it is unknown, or it is the active or only scene.",
+                     BadMessageSeverity::refusal);
+    resyncRefusedEdit(net::SnapshotReason::assetChange);
   }
   else
   {
     Log::info(LogCategory::server, "Removed asset.");
+    broadcastAssetChange(change);
   }
 
-  broadcastAssetChange(change);
   noteProjectEdit();
 }

@@ -84,6 +84,8 @@ on TCP it bounds each underlying socket send, so it drops a peer that stops read
 drips a few bytes at a time is caught by the queue cap instead. Either way a peer that stops reading
 disconnects only itself and the tick never blocks on it. Messages still queued when a connection closes or
 the server stops are discarded, not flushed.
+`ServerTransport::disconnect` (`ServerDisconnect` in each backend) drops one connection the same way; its receive
+loop still delivers the one disconnect callback.
 A client queues the same way: `ClientSend` never writes to the socket, and each client connection has its own
 `ecs3d-net-send` thread and `SendQueue`, so a server that stops reading does not freeze the thread that draws.
 The handshake is written before that thread starts. `net::isDroppableWhenBehind` (`inputState` only) marks the

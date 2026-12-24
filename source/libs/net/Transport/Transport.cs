@@ -231,6 +231,12 @@ public static unsafe class Transport
   }
 
   [UnmanagedCallersOnly]
+  public static void serverDisconnect(int connId)
+  {
+    _backend.ServerDisconnect(connId);
+  }
+
+  [UnmanagedCallersOnly]
   public static void serverBroadcast(byte type, IntPtr data, int len)
   {
     _backend.ServerBroadcast(type, data, len);

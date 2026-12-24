@@ -20,6 +20,7 @@ namespace {
   // per connection, so the call never blocks on a slow peer.
   using ServerSendToManyFn = void(*)(const int32_t*, int32_t, uint8_t, const uint8_t*, int32_t);
   using ServerConnectionCountFn = int32_t(*)();
+  using ServerDisconnectFn = void(*)(int32_t);
   using SetCallbackFn = void(*)(void*);
   using SetClientTimeoutFn = void(*)(int32_t);
   using SetConnectionCapsFn = void(*)(int32_t, int32_t);
@@ -51,6 +52,7 @@ int32_t ManagedServerTransport::start(const int32_t port, const std::string& bin
   m_broadcastFn = m_host->getDelegate(kAssembly, kType, "serverBroadcast");
   m_sendToManyFn = m_host->getDelegate(kAssembly, kType, "serverSendToMany");
   m_connectionCountFn = m_host->getDelegate(kAssembly, kType, "serverConnectionCount");
+  m_disconnectFn = m_host->getDelegate(kAssembly, kType, "serverDisconnect");
   void* setCallbackFn = m_host->getDelegate(kAssembly, kType, "serverSetReceiveCallback");
   void* setDisconnectCallbackFn = m_host->getDelegate(kAssembly, kType, "serverSetDisconnectCallback");
   void* setAuthorizedCallbackFn = m_host->getDelegate(kAssembly, kType, "serverSetAuthorizedCallback");
@@ -94,6 +96,11 @@ void ManagedServerTransport::sendToMany(const std::span<const int32_t> connIds, 
     payload.data(),
     static_cast<int32_t>(payload.size())
   );
+}
+
+void ManagedServerTransport::disconnect(const int32_t connId) const
+{
+  reinterpret_cast<ServerDisconnectFn>(m_disconnectFn)(connId);
 }
 
 int32_t ManagedServerTransport::connectionCount() const

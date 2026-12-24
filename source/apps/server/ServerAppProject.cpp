@@ -31,8 +31,6 @@ void ServerApp::handleLoadProject(const net::Message& message, const int32_t sen
 {
   // An editor opened a different project: stop the current scripts, swap the project in, restart,
   // and snapshot so every view rebuilds. The blob is sent (not a path) so it works off-machine too.
-  Log::info(LogCategory::server, "Received loadProject (" + std::to_string(message.bytes().size()) + " bytes).");
-
   // Only a failed load needs this: the scene that survives it was running, so its scripts are restarted.
   const bool wasRunning = m_sceneManager->getSceneStatus() == SceneStatus::running;
 
@@ -44,8 +42,6 @@ void ServerApp::handleLoadProject(const net::Message& message, const int32_t sen
 
   // Before the unpack, so a failed one cannot leave the previous project's expectations for uuids both share.
   m_terrainStore->clearExpectations();
-  m_terrainUploadWarned.clear();
-  m_terrainRequestWarned.clear();
   m_terrainUploadOwners.clear();
 
   net::MessageReader reader(message);
@@ -58,7 +54,8 @@ void ServerApp::handleLoadProject(const net::Message& message, const int32_t sen
   }
   catch (const std::exception& e)
   {
-    Log::error(LogCategory::server, std::string("Failed to load project from editor: ") + e.what());
+    reportBadMessage(senderId, std::string("Failed to load project from editor: ") + e.what(),
+                     BadMessageSeverity::offense);
 
     // unpack parses into locals and only swaps on failure-free completion, so a throw leaves the current
     // scene untouched - the same one whose scripts were just stopped. Restart them only if it was running.
@@ -73,10 +70,12 @@ void ServerApp::handleLoadProject(const net::Message& message, const int32_t sen
     return;
   }
 
+  Log::info(LogCategory::server, "Received loadProject (" + std::to_string(message.bytes().size()) + " bytes).");
+
   // Read after the unpack has committed, so a malformed root cannot fail a load that already happened.
   const bool rootPresent = reader.remaining() > 0;
   auto scriptRoot = replication::readProjectScriptRootOrIgnore(reader);
-  acceptScriptRoot(scriptRoot, rootPresent);
+  acceptScriptRoot(scriptRoot, rootPresent, senderId);
 
   // The loaded project supersedes a root still waiting for the old scene to stop; a failed load keeps it.
   m_pendingScriptRoot.reset();
@@ -95,18 +94,21 @@ void ServerApp::handleLoadProject(const net::Message& message, const int32_t sen
   finishProjectLoad();
 }
 
-void ServerApp::acceptScriptRoot(std::optional<std::filesystem::path>& root, const bool rootPresent) const
+void ServerApp::acceptScriptRoot(std::optional<std::filesystem::path>& root, const bool rootPresent,
+                                 const int32_t senderId)
 {
   if (rootPresent && !root)
   {
-    Log::warn(LogCategory::server, "The project root after the project was malformed and was ignored.");
+    reportBadMessage(senderId, "The project root after the project was malformed and was ignored.",
+                     BadMessageSeverity::offense);
   }
 
   if (root && !acceptsProjectScriptRoot(m_options.exitWhenEmpty, *root))
   {
-    Log::warn(LogCategory::server, m_options.exitWhenEmpty
-                                     ? "The project root was ignored: it is not an absolute path."
-                                     : "The project root was ignored: this is not a server the editor spawned.");
+    reportBadMessage(senderId, m_options.exitWhenEmpty
+                                 ? "The project root was ignored: it is not an absolute path."
+                                 : "The project root was ignored: this is not a server the editor spawned.",
+                     BadMessageSeverity::refusal);
     root.reset();
   }
 }
@@ -130,11 +132,11 @@ void ServerApp::rebuildScriptsFromRoot(const std::filesystem::path& root, const 
   }
 }
 
-void ServerApp::handleProjectRoot(const net::Message& message)
+void ServerApp::handleProjectRoot(const net::Message& message, const int32_t senderId)
 {
   net::MessageReader reader(message);
   auto root = replication::readProjectScriptRootOrIgnore(reader);
-  acceptScriptRoot(root, true);
+  acceptScriptRoot(root, true, senderId);
 
   const auto plan = planRequestedScriptRoot(
     m_projectRoot, m_pendingScriptRoot, root,
@@ -266,7 +268,6 @@ void ServerApp::dropTerrainUploadFrom(const int32_t connId)
 
 void ServerApp::onTerrainCreated(const terrain::TerrainDescription& description, const int32_t senderId)
 {
-  m_terrainUploadWarned.erase(description.uuid);
   m_terrainEcho.forgetTerrain(description.uuid);
   m_terrainStreamer.restart(description.uuid, *m_terrainStore, terrainOriginFocus());
 
@@ -292,10 +293,10 @@ void ServerApp::handleTerrainChunkRequest(const terrain::TerrainChunksPayload& p
 
     m_terrainEcho.requestFull(payload.terrain, coords, senderId);
   }
-  else if (m_terrainRequestWarned.insert(payload.terrain).second)
+  else
   {
-    Log::warn(LogCategory::server, "Ignored a terrain chunk request for unknown terrain "
-      + uuids::to_string(payload.terrain));
+    reportBadMessage(senderId, "Ignored a terrain chunk request for unknown terrain "
+      + uuids::to_string(payload.terrain), BadMessageSeverity::refusal);
   }
 }
 
@@ -304,8 +305,8 @@ void ServerApp::handleTerrainUpload(const net::Message& message, const int32_t s
   const auto payload = terrain::unpackTerrainChunks(message);
   if (!payload)
   {
-    Log::warn(LogCategory::server, "Refused a malformed terrain upload (" + std::to_string(message.bytes().size())
-      + " bytes).");
+    reportBadMessage(senderId, "Refused a malformed terrain upload (" + std::to_string(message.bytes().size())
+      + " bytes).", BadMessageSeverity::offense);
     return;
   }
 
@@ -321,19 +322,15 @@ void ServerApp::handleTerrainUpload(const net::Message& message, const int32_t s
 
   if (result.unknownTerrain || result.notExpected)
   {
-    if (m_terrainUploadWarned.insert(payload->terrain).second)
-    {
-      Log::warn(LogCategory::server, "Ignored a terrain upload for " + std::string(result.unknownTerrain
-        ? "unknown terrain " + name : "terrain " + name + ": no upload is expected"));
-    }
-
+    reportBadMessage(senderId, "Ignored a terrain upload for " + std::string(result.unknownTerrain
+      ? "unknown terrain " + name : "terrain " + name + ": no upload is expected"), BadMessageSeverity::refusal);
     return;
   }
 
   if (result.ignoredHashOnly > 0)
   {
-    Log::warn(LogCategory::server, "Terrain " + name + ": ignored " + std::to_string(result.ignoredHashOnly)
-      + " hash-only upload entries");
+    reportBadMessage(senderId, "Terrain " + name + ": ignored " + std::to_string(result.ignoredHashOnly)
+      + " hash-only upload entries", BadMessageSeverity::refusal);
   }
 
   m_terrainStreamer.requeue(payload->terrain, result.applied);
@@ -349,13 +346,11 @@ void ServerApp::handleTerrainUpload(const net::Message& message, const int32_t s
 
 void ServerApp::handleTerrainEdit(const net::Message& message, const int32_t senderId)
 {
-  const std::string connection = std::to_string(senderId);
-
   const auto edit = terrain::unpackTerrainEdit(message);
   if (!edit)
   {
-    Log::warn(LogCategory::server, "Refused a malformed terrain edit (" + std::to_string(message.bytes().size())
-      + " bytes) from connection " + connection);
+    reportBadMessage(senderId, "Refused a malformed terrain edit (" + std::to_string(message.bytes().size())
+      + " bytes).", BadMessageSeverity::offense);
     return;
   }
 
@@ -374,8 +369,8 @@ void ServerApp::handleTerrainEdit(const net::Message& message, const int32_t sen
 
     if (!stalePaletteBrush || m_lastPaletteRefusalStroke != stroke)
     {
-      Log::warn(LogCategory::server, "Refused a terrain edit for terrain " + uuids::to_string(edit->terrain)
-        + " from connection " + connection + ": " + std::string(terrain::refusalText(result.refusal)));
+      reportBadMessage(senderId, "Refused a terrain edit for terrain " + uuids::to_string(edit->terrain) + ": "
+        + std::string(terrain::refusalText(result.refusal)), BadMessageSeverity::refusal);
     }
 
     if (stalePaletteBrush)
@@ -422,8 +417,7 @@ void ServerApp::resyncTerrainView(const terrain::TerrainEditPayload& edit, const
     m_terrainEcho.requestFull(edit.terrain, coords, senderId);
   }
 
-  flushTerrainEcho(std::chrono::steady_clock::now(), true);
-  broadcastSnapshot(net::SnapshotReason::editRefusedResync);
+  resyncRefusedEdit(net::SnapshotReason::editRefusedResync);
 }
 
 void ServerApp::finishProjectLoad()
@@ -468,20 +462,18 @@ void ServerApp::stopScriptsLogged(SceneAsset& scene) const
   discardScriptBuffers();
 }
 
-void ServerApp::loadScene(const std::string& sceneUUID)
+bool ServerApp::loadScene(const std::string& sceneUUID)
 {
   const auto parsed = uuids::uuid::from_string(sceneUUID);
   if (!parsed.has_value())
   {
-    return;
+    return false;
   }
 
   const auto scene = m_sceneManager->getScene(parsed.value());
   if (!scene)
   {
-    // The sender switched to it locally; if it was removed before the sender heard, only a snapshot undoes that.
-    broadcastSnapshot(net::SnapshotReason::editRefusedResync);
-    return;
+    return false;
   }
 
   // Stop the outgoing scene's scripts before switching the active scene.
@@ -507,4 +499,5 @@ void ServerApp::loadScene(const std::string& sceneUUID)
     + std::to_string(scene->getObjectManager()->getAllObjects().size()) + " objects, stopped).");
 
   broadcastSnapshot(net::SnapshotReason::sceneControl);
+  return true;
 }

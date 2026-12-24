@@ -212,6 +212,20 @@ internal sealed class WebSocketBackend : TransportBackend
     }
   }
 
+  public override void ServerDisconnect(int connId)
+  {
+    Connection? target;
+    lock (_clientsLock)
+    {
+      target = _connections.Find(conn => conn.ConnId == connId);
+    }
+
+    if (target != null)
+    {
+      Reap(target);
+    }
+  }
+
   public override void ServerBroadcast(byte type, nint data, int len)
   {
     if (TooLargeToSend(len))
