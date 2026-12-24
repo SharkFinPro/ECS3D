@@ -47,10 +47,13 @@ add_library(${PROJECT_NAME}
   TerrainVolumeSource.h
   TextureThumbnail.cpp
   TextureThumbnail.h
+  ThumbnailCell.h
   ThumbnailImage.cpp
   ThumbnailImage.h
   ThumbnailStore.cpp
   ThumbnailStore.h
+  ThumbnailWorker.cpp
+  ThumbnailWorker.h
 )
 
 target_include_directories(${PROJECT_NAME} PUBLIC

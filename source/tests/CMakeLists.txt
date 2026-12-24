@@ -160,7 +160,10 @@ add_executable(${PROJECT_NAME}
   ColliderWorldTransformTest.cpp
   TransformHierarchyTest.cpp
   ColliderBindingsTest.cpp
+  ColliderOffsetMigrationTest.cpp
+  ColliderOffsetTest.cpp
   WorldBindingsTest.cpp
+  ModelFileReferencesTest.cpp
   WorldDestroyTest.cpp
   ModelImportCheckTest.cpp
   ProjectErrorListTest.cpp
@@ -198,6 +201,7 @@ add_executable(${PROJECT_NAME}
   RecentProjectsTest.cpp
   RecentProjectRecordingTest.cpp
   FileSinkTest.cpp
+  LogFileArchiveTest.cpp
   LogFilePathTest.cpp
   RemoteLogSinkTest.cpp
   KeybindsTest.cpp
@@ -205,6 +209,7 @@ add_executable(${PROJECT_NAME}
   BillboardTest.cpp
   ThumbnailImageTest.cpp
   ThumbnailStoreTest.cpp
+  ThumbnailWorkerTest.cpp
   LightGizmoVisibilityTest.cpp
   LightPlacementTest.cpp
   ParticleLifetimeSystemTest.cpp
@@ -366,6 +371,7 @@ add_executable(${PROJECT_NAME}
   TerrainWholeTerrainTest.cpp
   TerrainVolumeSourceTest.cpp
   TerrainVolumeTest.cpp
+  ProjectChecksumTest.cpp
   ProjectFingerprintTest.cpp
   ProjectIdentityCheckTest.cpp
   ProjectLoadTrackerTest.cpp
@@ -605,6 +611,8 @@ add_executable(${PROJECT_NAME}
   # The texture thumbnail decode and its disk cache depend only on ECS3DData and stb_image.
   ../libs/render/TextureThumbnail.cpp
   ../libs/render/ThumbnailStore.cpp
+  # The thumbnail worker pool depends only on the standard library.
+  ../libs/render/ThumbnailWorker.cpp
 
   # ImGui's core is backend-free and needs no window or GPU, so it compiles in with the Objects panel to
   # let the suite drive a real frame of it headlessly. The glfw and Vulkan backends stay out.

@@ -1,4 +1,5 @@
 #include "ConvexMeshCollider.h"
+#include "ColliderPlacement.h"
 #include "../FiniteCheck.h"
 #include "../RotationConvention.h"
 #include "../Transform.h"
@@ -312,7 +313,7 @@ void ConvexMeshCollider::loadFromJSON(const nlohmann::json& componentData)
 
 glm::vec3 ConvexMeshCollider::getPosition()
 {
-  return m_position.get() + ownerTransform()->getPosition();
+  return colliderWorldCenter(*ownerTransform(), m_position.get());
 }
 
 glm::vec3 ConvexMeshCollider::getScale()
@@ -418,7 +419,7 @@ void ConvexMeshCollider::generateWorldVertices(const Transform& transform)
     rotationMatrix = glm::mat4_cast(transform.getOrientation() * eulerDegreesToQuat(m_rotation.get()));
   }
 
-  const auto transformationMatrix = translate(glm::mat4(1.0f), transform.getPosition() + m_position.get())
+  const auto transformationMatrix = translate(glm::mat4(1.0f), colliderWorldCenter(transform, m_position.get()))
     * rotationMatrix
     * glm::scale(glm::mat4(1.0f), transform.getScale() * m_scale.get());
 

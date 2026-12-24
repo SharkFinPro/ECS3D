@@ -3,6 +3,7 @@
 #include "DefaultShapes.h"
 #include "DefaultWelcome.h"
 #include <NewUuid.h>
+#include <ProjectSerializer.h>
 #include <assets/AssetRegistry.h>
 #include <nlohmann/json.hpp>
 #include <glm/vec3.hpp>
@@ -619,6 +620,7 @@ json buildDefaultProject()
   welcome["scripts"] = buildWelcomeSceneScripts();
 
   return {
+    { "formatVersion", projectFormatVersion },
     { "assets", {
       { "models", modelAssets() },
       { "textures", textureAssets() },
