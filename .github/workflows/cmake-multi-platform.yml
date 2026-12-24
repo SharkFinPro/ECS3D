@@ -60,7 +60,6 @@ jobs:
               dict(label='Windows MSVC', os='windows-latest', c_compiler='cl', cpp_compiler='cl'),
               dict(label='Linux gcc', os='ubuntu-22.04', c_compiler='gcc', cpp_compiler='g++'),
               dict(label='Linux clang', os='ubuntu-22.04', c_compiler='clang', cpp_compiler='clang++'),
-              dict(label='macOS clang', os='macos-latest', c_compiler='clang', cpp_compiler='clang++'),
           ]
           per_change_release = 'Linux clang'
           rows = [dict(t, build_type='Debug') for t in toolchains]

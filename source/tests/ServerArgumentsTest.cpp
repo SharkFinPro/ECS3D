@@ -31,6 +31,14 @@ TEST(ServerArguments, PortArgumentKeepsTheTokenLastArgumentLast)
   EXPECT_EQ(net::splitArguments(arguments), (Tokens{ "--edit", "--ephemeral", "--port", "3100", "--token", "abc" }));
 }
 
+TEST(ServerArguments, DebugScriptsFlagIsPassedOnlyWhenOn)
+{
+  EXPECT_EQ(net::splitArguments("--edit" + net::debugScriptsArgument(true) + " --token abc"),
+            (Tokens{ "--edit", "--debug-scripts", "--token", "abc" }));
+  EXPECT_EQ(net::splitArguments("--edit" + net::debugScriptsArgument(false) + " --token abc"),
+            (Tokens{ "--edit", "--token", "abc" }));
+}
+
 TEST(ServerArguments, ParsePortArgumentAcceptsWholeDecimalPortsInRange)
 {
   EXPECT_EQ(net::parsePortArgument("0"), 0);
@@ -122,4 +130,16 @@ TEST(ServerArguments, PlayerLimitArgumentsRejectEverythingElse)
   EXPECT_FALSE(net::parsePlayerRateArgument("1048577").has_value());
   EXPECT_FALSE(net::parsePlayerQueueArgument("0").has_value());
   EXPECT_FALSE(net::parsePlayerQueueArgument("524289").has_value());
+}
+
+TEST(ServerArguments, ASpawnedServerIsBoundToLoopback)
+{
+  EXPECT_EQ(net::splitArguments("--edit" + net::spawnedServerBindArgument() + " --token abc"),
+            (Tokens{ "--edit", "--bind", "127.0.0.1", "--token", "abc" }));
+}
+
+TEST(ServerArguments, BindArgumentNeedsAValue)
+{
+  EXPECT_EQ(net::parseBindArgument("::1"), std::optional<std::string>("::1"));
+  EXPECT_FALSE(net::parseBindArgument("").has_value());
 }

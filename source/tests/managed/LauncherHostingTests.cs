@@ -232,7 +232,7 @@ public class LauncherHostingTests
     rig.Host(Alpha);
 
     Assert.Contains("code 2", rig.Toast);
-    Assert.Equal(ShellFixtures.ExpectedLog("server"), rig.Main.ToastLogPath);
+    Assert.Equal(ShellFixtures.ExpectedLog("server-alpha-3000"), rig.Main.ToastLogPath);
     Assert.False(rig.Hosting.IsHosting);
   }
 
@@ -273,7 +273,7 @@ public class LauncherHostingTests
     Assert.Equal("", rig.Hosting.PillText);
     Assert.Contains("code 7", rig.Toast);
     Assert.DoesNotContain("port", rig.Toast);
-    Assert.Equal(ShellFixtures.ExpectedLog("server"), rig.Main.ToastLogPath);
+    Assert.Equal(ShellFixtures.ExpectedLog("server-alpha-3000"), rig.Main.ToastLogPath);
   }
 
   [Fact]

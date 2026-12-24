@@ -35,7 +35,8 @@ If the launcher is killed or crashes, Windows ends the hosted server with it, so
 Each player who joins gets a body at a spawn point. The controls are the same as in
 [Getting started](getting-started.md): W, A, S, D, Space, and the right mouse button to look.
 
-The server has no window of its own, and the launcher hides it. Its log is `server.log` (see Troubleshooting).
+The server has no window of its own, and the launcher hides it. Its log is `server-<project>-<port>.log` (see
+Troubleshooting).
 
 ### The command line
 
@@ -52,6 +53,12 @@ Then open your own window as a client of that server:
 ```
 ECS3DClient --host 127.0.0.1 --port 3000
 ```
+
+A server you start yourself, and one the launcher hosts, listens on every network interface. `--bind <address>`
+narrows it to one of this machine's IP addresses, for example `--bind 192.168.1.20` for your local network only;
+players, including one on the same machine, then connect to that address. `ECS3DServer --help` lists every flag.
+The server that the editor or a singleplayer client starts for you is local only, so nobody can join it from another
+machine.
 
 ## Share your address
 
@@ -88,7 +95,8 @@ ECS3DClient --host 192.168.1.20 --port 3000
 
 The server accepts connections over TCP. The first time you host, your operating system may ask whether to let
 ECS3DServer accept network connections. Allow it on private networks. If friends cannot connect, check that your
-firewall allows incoming TCP on the port you chose.
+firewall allows incoming TCP on the port you chose. Playing alone and editing do not need this, since those servers
+listen on `127.0.0.1` only.
 
 ## Limits
 
@@ -104,7 +112,7 @@ with `--player-max-message`, `--player-rate` (`0` for no rate limit) or `--playe
   "Port 3000 is already in use; choose another port in Settings." Pick another port there. Started by hand, the
   server logs that the port is already in use and exits with an error; pick another with `--port`. Give the same number to every client.
 - **A client cannot connect.** Check the address and port, that the server is still running (the launcher toasts
-  the exit code and `server.log` if it stopped), and that the firewall allows it.
+  the exit code and the server's log if it stopped), and that the firewall allows it.
 - **Use the same build.** Run the server and every client from the same build of ECS3D. The connection does not
   compare versions, so a mismatch can fail in confusing ways.
 - **Logs.** Each program writes a log file in `ECS3D/logs` under your user data folder: `server.log`,
@@ -113,8 +121,8 @@ with `--player-max-message`, `--player-rate` (`0` for no rate limit) or `--playe
   starts for you logs to `client-server.log` or `editor-server.log` instead. A second copy of the same program
   running at once writes `editor-2.log`, `client-2.log` and so on, so the first one's log is kept, and the server
   it starts gets the matching `editor-server-2.log`. Add `--console` to a client or editor to see its log in a
-  console window as well. A server that the launcher hosts always writes `server.log`, so two servers hosted at
-  once from the launcher share it.
+  console window as well. A server that the launcher hosts writes `server-<project>-<port>.log`, named after the
+  project folder and the port, so servers hosted at once keep separate logs.
 - **Frame and network figures.** Press F3 in a client to cycle a statistics overlay through off, compact and
   detailed; start a client with `--stats` to open it in compact mode.
 - **Fullscreen.** Press F11 in a client to switch between windowed and fullscreen. The client remembers the choice

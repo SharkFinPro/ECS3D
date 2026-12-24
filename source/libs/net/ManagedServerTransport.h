@@ -13,7 +13,7 @@ class ManagedServerTransport : public ServerTransport {
 public:
   explicit ManagedServerTransport(std::shared_ptr<ManagedHost> host);
 
-  int32_t start(int32_t port, bool editMode, const std::string& authToken,
+  int32_t start(int32_t port, const std::string& bindAddress, bool editMode, const std::string& authToken,
                 const ServerCallbacks& callbacks) override;
 
   void stop() override;

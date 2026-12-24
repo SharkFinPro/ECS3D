@@ -13,6 +13,7 @@ enum class ServerStartError : int32_t
   addressInUse = -1,
   invalidPort = -2,
   failed = -3,
+  invalidAddress = -4,
 };
 
 struct ServerCallbacks
@@ -27,8 +28,9 @@ class ServerTransport {
 public:
   virtual ~ServerTransport() = default;
 
-  // Registers the callbacks, then starts listening. Returns the bound port, or a negative ServerStartError.
-  virtual int32_t start(int32_t port, bool editMode, const std::string& authToken,
+  // Registers the callbacks, then starts listening on bindAddress (an IP literal; empty means every interface).
+  // Returns the bound port, or a negative ServerStartError.
+  virtual int32_t start(int32_t port, const std::string& bindAddress, bool editMode, const std::string& authToken,
                         const ServerCallbacks& callbacks) = 0;
 
   virtual void stop() = 0;
