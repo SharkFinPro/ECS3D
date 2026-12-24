@@ -2113,6 +2113,68 @@ net::Message buildInputState(const bool focused, const std::vector<int>& keysPre
   return message;
 }
 
+namespace {
+  // A non-finite value reads as 0, so it cannot reach InputState or a script.
+  float readMouseValue(net::MessageReader& reader, const float limit)
+  {
+    const auto value = reader.read<float>();
+    return finiteCheck::isFinite(value) ? std::clamp(value, -limit, limit) : 0.0f;
+  }
+
+  // A string, then four floats. Probed on a copy so a block cut short is left unread instead of throwing out of
+  // the reader.
+  void readViewBlock(net::MessageReader& reader, InputStatePayload& payload)
+  {
+    constexpr size_t viewFloatBytes = 4 * sizeof(float);
+    auto probe = reader;
+    if (probe.remaining() < sizeof(uint32_t))
+    {
+      return;
+    }
+
+    const size_t cameraBytes = probe.read<uint32_t>();
+    if (probe.remaining() < viewFloatBytes || cameraBytes > probe.remaining() - viewFloatBytes
+        || cameraBytes > maxViewCameraBytes)
+    {
+      return;
+    }
+
+    InputView view;
+    view.camera = reader.readString();
+    view.cursorX = reader.read<float>();
+    view.cursorY = reader.read<float>();
+    view.width = reader.read<float>();
+    view.height = reader.read<float>();
+
+    if (finiteCheck::isFinite(view.cursorX) && finiteCheck::isFinite(view.cursorY)
+        && finiteCheck::isFinite(view.width) && finiteCheck::isFinite(view.height))
+    {
+      payload.view = std::move(view);
+    }
+  }
+
+  // Guarded on remaining() so an older client that predates mouse input degrades to "no mouse" instead of
+  // throwing an underflow.
+  void readMouseBlock(net::MessageReader& reader, InputStatePayload& payload)
+  {
+    constexpr size_t mouseBytes = 5 * sizeof(float) + sizeof(uint8_t);
+    if (reader.remaining() < mouseBytes)
+    {
+      return;
+    }
+
+    payload.hasMouse = true;
+    payload.mouseX = readMouseValue(reader, maxMousePosition);
+    payload.mouseY = readMouseValue(reader, maxMousePosition);
+    payload.mouseDeltaX = readMouseValue(reader, maxMouseDelta);
+    payload.mouseDeltaY = readMouseValue(reader, maxMouseDelta);
+    payload.scrollY = readMouseValue(reader, maxMouseScroll);
+    payload.buttons = reader.read<uint8_t>();
+
+    readViewBlock(reader, payload);
+  }
+}
+
 std::optional<InputStatePayload> parseInputState(const net::Message& message)
 {
   net::MessageReader reader(message);
@@ -2139,39 +2201,7 @@ std::optional<InputStatePayload> parseInputState(const net::Message& message)
     key = reader.read<int32_t>();
   }
 
-  // Mouse block, appended after the keys (see Protocol.h). Guard on remaining() so an older client that
-  // predates mouse input degrades to "no mouse" instead of throwing an underflow.
-  constexpr size_t mouseBytes = 5 * sizeof(float) + sizeof(uint8_t);
-  if (reader.remaining() >= mouseBytes)
-  {
-    payload.hasMouse = true;
-    payload.mouseX = reader.read<float>();
-    payload.mouseY = reader.read<float>();
-    payload.mouseDeltaX = reader.read<float>();
-    payload.mouseDeltaY = reader.read<float>();
-    payload.scrollY = reader.read<float>();
-    payload.buttons = reader.read<uint8_t>();
-
-    // View block: a string, then four floats. Probed on a copy so a block cut short is left unread
-    // instead of throwing out of the reader.
-    constexpr size_t viewFloatBytes = 4 * sizeof(float);
-    auto probe = reader;
-    if (probe.remaining() >= sizeof(uint32_t))
-    {
-      const size_t cameraBytes = probe.read<uint32_t>();
-      if (probe.remaining() >= viewFloatBytes && cameraBytes <= probe.remaining() - viewFloatBytes
-          && cameraBytes <= maxViewCameraBytes)
-      {
-        InputView view;
-        view.camera = reader.readString();
-        view.cursorX = reader.read<float>();
-        view.cursorY = reader.read<float>();
-        view.width = reader.read<float>();
-        view.height = reader.read<float>();
-        payload.view = std::move(view);
-      }
-    }
-  }
+  readMouseBlock(reader, payload);
 
   return payload;
 }
