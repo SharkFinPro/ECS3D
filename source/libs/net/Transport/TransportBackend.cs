@@ -125,6 +125,9 @@ internal abstract class TransportBackend
   // every scene, prefab body and asset record, and the point is to refuse the absurd rather than to
   // predict the biggest real project. Shared here so both transports refuse the same thing.
   //
+  // This is the handshake-authorized ceiling for an edit server's editor and for outbound messages; a player
+  // is held to PlayerLimits instead.
+  //
   // Note this bounds the declared length, not the memory: a message at the ceiling is held two or three
   // times over while it is assembled and copied out, so budget a multiple of this rather than this.
   protected const int MaxMessageBytes = 64 * 1024 * 1024;
@@ -208,6 +211,23 @@ internal abstract class TransportBackend
     }
 
     return listener;
+  }
+
+  // Inbound limits after the handshake, chosen per connection by LimitsFor.
+  internal InboundLimits PlayerLimits = InboundLimits.Player(InboundLimits.DefaultPlayerMaxMessageBytes,
+    InboundLimits.DefaultPlayerBytesPerSecond);
+  internal InboundLimits EditorLimits = InboundLimits.Editor(MaxMessageBytes);
+
+  // A play server admits an editor without a token, so only an edit server's editor gets the editor limits.
+  internal InboundLimits LimitsFor(byte grantedRole)
+  {
+    return grantedRole == RoleEditor && EditMode ? EditorLimits : PlayerLimits;
+  }
+
+  // Clamped to what a message may be at all; a rate of 0 or less means unlimited.
+  internal void SetPlayerLimits(int maxMessageBytes, int bytesPerSecond)
+  {
+    PlayerLimits = InboundLimits.Player(Math.Clamp(maxMessageBytes, 1, MaxMessageBytes), bytesPerSecond);
   }
 
   // Returns the port actually bound (differs from port when port is 0). Throws if the listener cannot start.
@@ -340,6 +360,13 @@ internal abstract class TransportBackend
         return;
       }
     }
+  }
+
+  // Logged when C++ will not queue a message because too much from this connection is already waiting.
+  protected static void LogQueueFull(int connId)
+  {
+    Transport.Log(TransportLogLevel.Warn,
+      $"Dropping connection {connId}: its messages waiting to be handled reached the queue limit.");
   }
 
   // Claims a slot for a just-accepted socket. Over a cap, the socket is closed and this returns false.

@@ -3,6 +3,7 @@
 
 #include "EditorConnections.h"
 #include "MessageQueue.h"
+#include "PlayerLimits.h"
 #include "ServerTransport.h"
 #include "TrafficCounters.h"
 #include <cstdint>
@@ -17,6 +18,9 @@ public:
   explicit NetServer(const std::shared_ptr<ServerTransport>& transport);
 
   ~NetServer();
+
+  // Takes effect at the next start().
+  void setPlayerLimits(const PlayerLimits& limits) { m_playerLimits = limits; }
 
   // How long a connection may send nothing before it is dropped, 0 never dropping one; call before start.
   void setClientTimeout(int32_t seconds) const;
@@ -61,8 +65,9 @@ public:
 
   // Called from the C# socket thread (via the registered native callback) to hand an inbound message
   // to the tick thread; the inbox is mutex-protected so the threads never collide. connId is the stable
-  // per-connection id the transport assigns each client.
-  void enqueue(int32_t connId, uint8_t type, const uint8_t* data, int32_t len);
+  // per-connection id the transport assigns each client. False when the connection has too much waiting
+  // already, so the message is not queued and the transport should drop the connection.
+  [[nodiscard]] bool enqueue(int32_t connId, uint8_t type, const uint8_t* data, int32_t len);
 
   // Called from the C# socket thread when a connection drops; the connId is buffered for the tick thread
   // to drain via takeDisconnected() so it can release the player slot bound to that connection. A
@@ -101,6 +106,7 @@ private:
   // Editor authorizations and dropped connection ids, shared between the socket and tick threads.
   EditorConnections m_connections;
 
+  PlayerLimits m_playerLimits;
   bool m_editMode = false;
   bool m_started = false;
   int m_port = 0;

@@ -16,7 +16,8 @@ C++ that touches the CLR. That lets the headless tests drive `NetServer`/`NetCli
 throws, `start`/`connect` clear the active pointer and rethrow, and a destroyed `NetServer`/`NetClient` unregisters
 itself. Both transports refuse an inbound message over
 `TransportBackend.MaxMessageBytes` and drop the connection - TCP on the length the peer declares,
-WebSocket on what has actually arrived, since a fragmented message declares none. Neither backend sizes
+WebSocket on what has actually arrived, since a fragmented message declares none. That ceiling is for
+outbound messages and an edit server's editor; see [Inbound limits](#inbound-limits) for players. Neither backend sizes
 its read buffer to that declared length up front: TCP grows a buffer to roughly what has actually arrived
 (`TcpBackend.ReadBody` starts at 64 KiB and doubles each time the buffer fills, up to the declared
 length) and WebSocket
@@ -122,6 +123,34 @@ rest of the peer's bytes are read for up to a second before the close, since clo
 connection and can lose the answer. A peer whose handshake never arrives, or whose frame is over the ceiling, is
 closed unanswered. `ClientConnect` waits for the answer inside `ConnectTimeoutMs` and returns the result;
 `refused` and `timedOut` are its own findings. A failed connect does not also raise the lost-connection callback.
+
+## Inbound limits
+
+After the handshake a server holds each connection to limits chosen by the role it was granted
+(`TransportBackend.LimitsFor`). Only an editor on an edit-mode server gets the editor limits: a play server admits an
+editor without a token, so there it is held like a player.
+
+| Limit | Player default | Edit server's editor | Server flag (KiB) |
+|-------|----------------|----------------------|-------------------|
+| One message | 64 KiB | 64 MiB | `--player-max-message` |
+| Bytes per second | 2 MiB, burst 4 MiB | none | `--player-rate` (0 = none) |
+| Waiting in the server's inbox | 4 MiB | 512 MiB | `--player-queue` |
+
+The first two are enforced in C# (`InboundLimits`, `InboundBudget`): TCP checks the declared frame length before it
+allocates the body, WebSocket the bytes as they arrive. The burst is two seconds of the rate and never less than one
+maximum message. The rate charges each message its size plus 64 bytes (`InboundBudget.MessageOverheadBytes`, the queue's
+`messageOverheadBytes`), once per message however it is fragmented. A server passes the player figures
+down through `serverSetPlayerLimits` before `serverStart`.
+
+The queue limit is enforced in C++. `MessageQueue` counts each sender's waiting payload bytes plus
+`messageOverheadBytes` per message, `NetServer::enqueue` picks the limit, and the native receive callback returns 0
+so the backend drops the connection. A refusal also discards everything that sender has waiting, so reconnecting
+does not leave a full queue behind each time. A queue limit smaller than a message refuses that message. The client's
+inbox has no limit. Every refusal logs one warning naming the connection and closes that connection only.
+
+An `inputState` with all polled keys held and one tapped, while looking through a camera, is about 230 bytes, so a
+client sending one every frame at 1000 frames per second stays near 290 KiB/s of the rate, the per-message charge
+included. One carrying `maxKeyEvents` events is about 540 bytes, which still fits the rate at that pace.
 
 ## Connection caps
 

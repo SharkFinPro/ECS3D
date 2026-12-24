@@ -754,7 +754,7 @@ public sealed class TcpBackendLoopbackTests : IDisposable
   [Fact]
   public void FrameLargerThanOneReadBuffer_ArrivesIntactWhenWrittenInSmallChunks()
   {
-    var server = new TcpBackend { BindAddress = IPAddress.Loopback };
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback, PlayerLimits = InboundLimits.Player(1 << 20, 0) };
     var port = Start(server);
     var peer = ConnectRaw(port);
     WaitFor(() => server.ServerConnectionCount() == 1, "the peer to join");
@@ -785,7 +785,7 @@ public sealed class TcpBackendLoopbackTests : IDisposable
   [Fact]
   public void FrameThatStopsPartwayThroughItsBody_DropsOnlyThatConnection()
   {
-    var server = new TcpBackend { BindAddress = IPAddress.Loopback, BodyReadTimeoutMs = 300 };
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback, BodyReadTimeoutMs = 300, PlayerLimits = InboundLimits.Player(1 << 20, 0) };
     var port = Start(server);
 
     var healthy = Connect(port, RolePlayer);
@@ -969,6 +969,144 @@ public sealed class TcpBackendLoopbackTests : IDisposable
 
     RunWithDeadline(client.ClientDisconnect, "ClientDisconnect");
     AssertStays(() => TransportRecorder.ClientDisconnects, 1, "client disconnect callbacks after ClientDisconnect");
+  }
+
+  // Two players, the second of which does `flood`: only that one must be dropped, and the first still sends
+  // and receives.
+  private void AssertOnlyTheFlooderIsDropped(TcpBackend server, int port, Action<TcpBackend> flood, string reason)
+  {
+    var healthy = Connect(port, RolePlayer);
+    WaitFor(() => server.ServerConnectionCount() == 1, "the healthy player to join");
+    var flooder = Connect(port, RolePlayer);
+    WaitFor(() => server.ServerConnectionCount() == 2, "the flooding player to join");
+    var healthyId = Authorized()[0].ConnId;
+    var flooderId = Authorized()[1].ConnId;
+
+    flood(flooder);
+
+    WaitFor(() => TransportRecorder.ServerDisconnected.Contains(flooderId), "the flooder to be dropped");
+    Assert.True(TransportRecorder.LogContains($"Dropping connection {flooderId}"));
+    Assert.True(TransportRecorder.LogContains(reason), $"Expected a log containing '{reason}'.");
+
+    TransportRecorder.ClientSend(healthy, 41, new byte[] { 1 });
+    WaitFor(() => TransportRecorder.ServerReceived.Any(m => m.Type == 41 && m.ConnId == healthyId),
+      "the healthy player's message to arrive");
+    TransportRecorder.ServerBroadcast(server, 9, new byte[] { 2 });
+    WaitFor(() => TransportRecorder.ClientReceived.Any(m => m.Type == 9), "the broadcast to reach the healthy player");
+
+    Assert.DoesNotContain(healthyId, TransportRecorder.ServerDisconnected);
+    Assert.Equal(1, server.ServerConnectionCount());
+  }
+
+  [Fact]
+  public void APlayerOverItsByteRate_IsDroppedAlone()
+  {
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback, PlayerLimits = new InboundLimits(64 * 1024, 1, 4096) };
+    var port = Start(server);
+
+    AssertOnlyTheFlooderIsDropped(server, port, flooder =>
+    {
+      for (var i = 0; i < 100; ++i)
+      {
+        TransportRecorder.ClientSend(flooder, 40, new byte[100]);
+      }
+    }, "over the limit of 1 bytes per second");
+
+    Assert.InRange(TransportRecorder.ServerReceived.Count(m => m.Type == 40), 1, 40);
+  }
+
+  [Fact]
+  public void APlayerFloodingTinyMessages_IsDroppedAlone()
+  {
+    // By size alone all 200 two-byte messages fit the burst; the charge per message is what stops them.
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback, PlayerLimits = new InboundLimits(64 * 1024, 1, 4096) };
+    var port = Start(server);
+
+    AssertOnlyTheFlooderIsDropped(server, port, flooder =>
+    {
+      for (var i = 0; i < 200; ++i)
+      {
+        TransportRecorder.ClientSend(flooder, 40, new byte[1]);
+      }
+    }, "over the limit of 1 bytes per second");
+
+    Assert.InRange(TransportRecorder.ServerReceived.Count(m => m.Type == 40), 1, 4096 / 66);
+  }
+
+  [Fact]
+  public void APlayerSendingInputAtAHighRate_IsNotDropped()
+  {
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback };
+    var port = Start(server);
+    var player = Connect(port, RolePlayer);
+    WaitFor(() => server.ServerConnectionCount() == 1, "the player to join");
+
+    for (var i = 0; i < 2000; ++i)
+    {
+      TransportRecorder.ClientSend(player, 40, new byte[215]);
+    }
+
+    WaitFor(() => TransportRecorder.ServerReceived.Count(m => m.Type == 40) == 2000, "every input to arrive", 20000);
+    Assert.Empty(TransportRecorder.ServerDisconnected);
+  }
+
+  [Fact]
+  public void AHeaderDeclaringAnOversizedFrame_IsRefusedWithoutWaitingForItsBody()
+  {
+    // A server that waited for the body would keep this connection past every wait here.
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback, BodyReadTimeoutMs = 60000 };
+    var port = Start(server);
+    var peer = ConnectRaw(port);
+    WaitFor(() => server.ServerConnectionCount() == 1, "the peer to join");
+    var peerId = Authorized()[0].ConnId;
+
+    var header = new byte[4];
+    BinaryPrimitives.WriteInt32BigEndian(header, 1_000_000);
+    peer.Write(header);
+
+    WaitFor(() => TransportRecorder.ServerDisconnected.Contains(peerId), "the peer to be dropped", RefusalWaitMs,
+      RecorderState);
+    Assert.True(TransportRecorder.LogContains("Refused a 1000000 byte frame; the limit here is 65536."),
+      RecorderState());
+  }
+
+  [Fact]
+  public void APlayerMessageOverTheDefaultCeiling_DropsThatPlayerAlone()
+  {
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback };
+    var port = Start(server);
+
+    AssertOnlyTheFlooderIsDropped(server, port,
+      flooder => TransportRecorder.ClientSend(flooder, 40, new byte[64 * 1024]), "the limit here is 65536");
+
+    Assert.DoesNotContain(TransportRecorder.ServerReceived, m => m.Type == 40);
+  }
+
+  [Fact]
+  public void APlayerWhoseMessageCannotBeQueued_IsDroppedAlone()
+  {
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback };
+    var port = Start(server);
+    TransportRecorder.RefuseType(40);
+
+    AssertOnlyTheFlooderIsDropped(server, port,
+      flooder => TransportRecorder.ClientSend(flooder, 40, new byte[] { 1 }), "reached the queue limit");
+  }
+
+  [Fact]
+  public void AnEditorOnAnEditServer_CanSendAMegabyteMessage()
+  {
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback };
+    var port = Start(server, editMode: true, token: "secret");
+
+    var editor = Connect(port, RoleEditor, "secret");
+    WaitFor(() => server.ServerConnectionCount() == 1, "the editor to join");
+
+    TransportRecorder.ClientSend(editor, 40, new byte[1 << 20]);
+
+    WaitFor(() => TransportRecorder.ServerReceived.Any(m => m.Type == 40 && m.Length == 1 << 20),
+      "the editor's large message to arrive");
+    Assert.Empty(TransportRecorder.ServerDisconnected);
   }
 
   [Fact]

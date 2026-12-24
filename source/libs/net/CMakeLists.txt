@@ -15,6 +15,7 @@ add_library(${PROJECT_NAME}
   ManagedServerTransport.h
   MessageQueue.cpp
   MessageQueue.h
+  PlayerLimits.h
   NetServer.cpp
   NetServer.h
   NetClient.cpp

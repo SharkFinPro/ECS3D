@@ -7,6 +7,7 @@
 #include <PlayerSlots.h>
 #include <Lane.h>
 #include <PhysicsSystem.h>
+#include <PlayerLimits.h>
 #include <SnapshotLog.h>
 #include <StateDeltaStream.h>
 #include "ServerStatsFeed.h"
@@ -75,6 +76,7 @@ public:
     bool simulateWhenEmpty = false;
     // Seconds between stats lines in the log; 0 turns them off.
     int statsIntervalSeconds = 10;
+    net::PlayerLimits playerLimits;
     // Seconds a client may send nothing before it is dropped; 0 never drops one.
     int clientTimeoutSeconds = 20;
     net::ConnectionCaps connectionCaps;

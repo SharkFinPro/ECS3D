@@ -40,6 +40,14 @@ namespace net {
   return value;
 }
 
+// As parseWholeNumber, for a number from min to max.
+[[nodiscard]] inline std::optional<int> parseBoundedNumber(const std::string_view text, const int min, const int max)
+{
+  const auto value = parseWholeNumber(text, max);
+
+  return value && *value >= min ? value : std::nullopt;
+}
+
 // The value of a --port flag: a whole string of decimal digits naming a port from 0 to 65535 (0 lets the OS
 // pick). Anything else - empty, signed, padded, trailing characters, out of range - is nullopt.
 [[nodiscard]] inline std::optional<int> parsePortArgument(const std::string_view text)
@@ -87,9 +95,25 @@ namespace net {
 // The value of --max-connections or --max-connections-per-address: 1 to 10000.
 [[nodiscard]] inline std::optional<int> parseConnectionCountArgument(const std::string_view text)
 {
-  const auto count = parseWholeNumber(text, 10000);
+  return parseBoundedNumber(text, 1, 10000);
+}
 
-  return count && *count >= 1 ? count : std::nullopt;
+// The value of a --player-max-message flag, in KiB: 1 up to the 64 MiB no message may exceed.
+[[nodiscard]] inline std::optional<int> parsePlayerMaxMessageArgument(const std::string_view text)
+{
+  return parseBoundedNumber(text, 1, 64 * 1024);
+}
+
+// The value of a --player-rate flag, in KiB per second: 0 (unlimited) to 1 GiB per second.
+[[nodiscard]] inline std::optional<int> parsePlayerRateArgument(const std::string_view text)
+{
+  return parseBoundedNumber(text, 0, 1024 * 1024);
+}
+
+// The value of a --player-queue flag, in KiB: 1 to the 512 MiB an editor is allowed.
+[[nodiscard]] inline std::optional<int> parsePlayerQueueArgument(const std::string_view text)
+{
+  return parseBoundedNumber(text, 1, 512 * 1024);
 }
 
 // The --debug-scripts flag (with its leading space) for a spawned local server; empty when off.

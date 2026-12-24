@@ -168,6 +168,23 @@ public class WebSocketReceiveTests
     Assert.Equal(payload, result);
   }
 
+  [Theory]
+  [InlineData(70, true)]
+  [InlineData(69, false)]
+  public void ReceiveMessage_ChargesAFragmentedMessageItsOverheadOnce(long burstBytes, bool admitted)
+  {
+    var frames = Concat(
+      BuildFrame(fin: false, opcode: 0x2, new byte[] { 1, 2 }),
+      BuildFrame(fin: false, opcode: 0x0, new byte[] { 3, 4 }),
+      BuildFrame(fin: true, opcode: 0x0, new byte[] { 5, 6 }));
+    using var ws = CreateServerWebSocket(frames);
+    var budget = new InboundBudget(1, new InboundLimits(1024, 1, burstBytes), () => 0);
+
+    var result = WebSocketBackend.ReceiveMessage(ws, CancellationToken.None, maxBytes: 1024, budget);
+
+    Assert.Equal(admitted, result != null);
+  }
+
   [Fact]
   public void ReceiveMessage_ReturnsNullOnACloseFrame()
   {

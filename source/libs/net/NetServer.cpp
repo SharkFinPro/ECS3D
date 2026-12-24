@@ -38,12 +38,13 @@ namespace {
   }
 }
 
-extern "C" void ecs3dNetServerReceive(const int32_t connId, const uint8_t type, const uint8_t* data, const int32_t len)
+extern "C" uint8_t ecs3dNetServerReceive(const int32_t connId, const uint8_t type, const uint8_t* data,
+                                         const int32_t len)
 {
-  if (auto* server = g_activeServer.load(std::memory_order_acquire))
-  {
-    server->enqueue(connId, type, data, len);
-  }
+  // With no server to hold it the message is ignored, which is no reason to drop the connection.
+  auto* server = g_activeServer.load(std::memory_order_acquire);
+
+  return server == nullptr || server->enqueue(connId, type, data, len) ? 1 : 0;
 }
 
 extern "C" void ecs3dNetServerDisconnect(const int32_t connId)
@@ -102,6 +103,7 @@ void NetServer::start(const int port, const std::string& bindAddress, const bool
   int32_t result = 0;
   try
   {
+    m_transport->setPlayerLimits(m_playerLimits.maxMessageBytes, m_playerLimits.bytesPerSecond);
     result = m_transport->start(static_cast<int32_t>(port), bindAddress, m_editMode, authToken, callbacks);
   }
   catch (...)
@@ -229,7 +231,7 @@ bool NetServer::poll(Message& message, int32_t& senderId)
   return m_inbox.pop(message, senderId);
 }
 
-void NetServer::enqueue(const int32_t connId, const uint8_t type, const uint8_t* data, const int32_t len)
+bool NetServer::enqueue(const int32_t connId, const uint8_t type, const uint8_t* data, const int32_t len)
 {
   // An empty payload is legal (a join may carry no nonce, and ServerApp::handleJoin keys on that),
   // so a zero or negative length, or a null buffer, is an empty message rather than a range to walk.
@@ -240,7 +242,11 @@ void NetServer::enqueue(const int32_t connId, const uint8_t type, const uint8_t*
   Message message(static_cast<MessageType>(type), payload);
 
   m_traffic.countIn(message.getType(), message.size());
-  m_inbox.push(std::move(message), connId);
+
+  // Decided from the transport's own authorization, and only an edit server's editor gets the larger limit.
+  const std::size_t limit = m_editMode && isEditor(connId) ? editorQueueBytes : m_playerLimits.queueBytes;
+
+  return m_inbox.push(std::move(message), connId, limit);
 }
 
 void NetServer::enqueueDisconnect(const int32_t connId)

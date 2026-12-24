@@ -215,7 +215,8 @@ public sealed class ClientSendLoopbackTests : IDisposable
   {
     var server = Create(webSocket);
     _servers.Add(server);
-    return server.ServerStart(0, false, "");
+    // An edit server, as only its editors may send messages this large.
+    return server.ServerStart(0, true, "");
   }
 
   private static byte[] Big(int index)

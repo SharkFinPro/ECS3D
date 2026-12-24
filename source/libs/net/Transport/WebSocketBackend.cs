@@ -478,22 +478,7 @@ internal sealed class WebSocketBackend : TransportBackend
         _connections.Add(conn);
       }
 
-      Action heard = admitted.Liveness.Heard;
-      while (_serverRunning)
-      {
-        var message = ReceiveMessage(ws, cts.Token, progressed: heard);
-        if (message is null || message.Length < 1)
-        {
-          break;
-        }
-
-        heard();
-
-        if (message[0] < FirstReservedType)
-        {
-          Transport.DeliverServer(connId, message[0], Payload(message));
-        }
-      }
+      ReceiveUntilClosed(admitted, LimitsFor(grantedRole));
     }
     catch
     {
@@ -547,6 +532,29 @@ internal sealed class WebSocketBackend : TransportBackend
         {
           _connectionThreads.Remove(Thread.CurrentThread);
         }
+      }
+    }
+  }
+
+  private void ReceiveUntilClosed(Connection conn, InboundLimits limits)
+  {
+    var budget = new InboundBudget(conn.ConnId, limits, () => Environment.TickCount64);
+    Action heard = conn.Liveness.Heard;
+
+    while (_serverRunning)
+    {
+      var message = ReceiveMessage(conn.Socket, conn.Cts.Token, limits.MaxMessageBytes, budget, heard);
+      if (message is null || message.Length < 1)
+      {
+        return;
+      }
+
+      heard();
+
+      if (message[0] < FirstReservedType && !Transport.DeliverServer(conn.ConnId, message[0], Payload(message)))
+      {
+        LogQueueFull(conn.ConnId);
+        return;
       }
     }
   }
@@ -997,7 +1005,7 @@ internal sealed class WebSocketBackend : TransportBackend
   // Internal (rather than private) so ECS3DManagedTests can drive it against a server-side WebSocket
   // built over hand-built client frames via InternalsVisibleTo (see Transport/AssemblyInfo.cs).
   internal static byte[]? ReceiveMessage(WebSocket ws, CancellationToken token, int maxBytes = MaxMessageBytes,
-    Action? progressed = null)
+    InboundBudget? budget = null, Action? progressed = null)
   {
     var buffer = new byte[8192];
     using var assembled = new MemoryStream();
@@ -1019,13 +1027,10 @@ internal sealed class WebSocketBackend : TransportBackend
         return null;
       }
 
-      // A fragmented message has no declared length, so the ceiling is on what has actually arrived: a
-      // peer can otherwise keep sending continuation frames and never set the end bit, and the stream
-      // grows until the process gives out. Slower than the TCP case, and the same ending.
-      if (assembled.Length + result.Count > maxBytes)
+      // The per-message charge falls on the last fragment only.
+      var charge = result.Count + (result.EndOfMessage ? InboundBudget.MessageOverheadBytes : 0);
+      if (!Admits(assembled.Length + result.Count, charge, maxBytes, budget))
       {
-        Transport.Log(TransportLogLevel.Warn, $"Refused a message past {maxBytes} bytes; the peer kept sending.");
-
         return null;
       }
 
@@ -1040,6 +1045,28 @@ internal sealed class WebSocketBackend : TransportBackend
     }
 
     return assembled.ToArray();
+  }
+
+  // A fragmented message has no declared length, so both limits apply to what has actually arrived: a peer
+  // can otherwise keep sending continuation frames, never set the end bit, and grow the buffer without end.
+  private static bool Admits(long assembledBytes, int charge, int maxBytes, InboundBudget? budget)
+  {
+    var who = budget == null ? "" : $"Dropping connection {budget.ConnId}. ";
+
+    if (assembledBytes > maxBytes)
+    {
+      Transport.Log(TransportLogLevel.Warn, $"{who}Refused a message past {maxBytes} bytes; the peer kept sending.");
+      return false;
+    }
+
+    if (budget != null && !budget.TryCharge(charge))
+    {
+      Transport.Log(TransportLogLevel.Warn,
+        $"{who}Refused a message; over the limit of {budget.BytesPerSecond} bytes per second.");
+      return false;
+    }
+
+    return true;
   }
 
   private void SendHandshake(ClientConnection connection, byte role, string token)

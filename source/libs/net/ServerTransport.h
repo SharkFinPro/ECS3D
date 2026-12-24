@@ -18,7 +18,8 @@ enum class ServerStartError : int32_t
 
 struct ServerCallbacks
 {
-  void (*receive)(int32_t connId, uint8_t type, const uint8_t* data, int32_t len) = nullptr;
+  // Returns 0 to have the transport drop the connection, 1 to keep it.
+  uint8_t (*receive)(int32_t connId, uint8_t type, const uint8_t* data, int32_t len) = nullptr;
   void (*disconnect)(int32_t connId) = nullptr;
   void (*authorized)(int32_t connId, uint8_t role) = nullptr;
 };
@@ -46,6 +47,9 @@ public:
                         const ServerCallbacks& callbacks) = 0;
 
   virtual void stop() = 0;
+
+  // The largest message and the byte rate (0 = unlimited) a player connection is held to. Called before start().
+  virtual void setPlayerLimits(int32_t maxMessageBytes, int32_t bytesPerSecond) = 0;
 
   virtual void broadcast(uint8_t type, std::span<const uint8_t> payload) const = 0;
 

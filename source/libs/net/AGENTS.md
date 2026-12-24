@@ -12,6 +12,8 @@ notes are in [docs/architecture/transport.md](../../../docs/architecture/transpo
   pointer (`data`'s `WireTypes.h`). Pack fixed-width types; the wire carries host byte order.
 - A connection's role is the one `TransportBackend.TryAuthorizeHandshake` granted, reported through
   `NetServer::authorize`. Authorization decisions read that role, not one a message claims.
+- Inbound limits follow the granted role and the server's edit mode (`TransportBackend.LimitsFor`,
+  `NetServer::enqueue`); both must give the editor limits to the same connections.
 - C# socket threads push inbound frames into the thread-safe `MessageQueue`, and the app loop drains it. Stop and
   disconnect join every socket thread before clearing the `g_activeServer`/`g_activeClient` pointers the callbacks
   read.

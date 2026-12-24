@@ -406,8 +406,10 @@ internal sealed class TcpBackend : TransportBackend
   }
 
   // Reads and answers the handshake. Returns the connection once it is on the broadcast list, else null.
-  private Connection? Admit(TcpClient client, NetworkStream stream, int connId)
+  private Connection? Admit(TcpClient client, NetworkStream stream, int connId, out byte grantedRole)
   {
+    grantedRole = RolePlayer;
+
     // The first frame must be the handshake. Authorize from it (e.g. reject an editor with a bad token)
     // before delivering any protocol message to C++, and before this socket is added to the broadcast list.
     // Bounded two ways: ReceiveTimeout unblocks a syscall against a peer that sends nothing at all, and the
@@ -424,7 +426,7 @@ internal sealed class TcpBackend : TransportBackend
       return null;
     }
 
-    var result = TryAuthorizeHandshake(handshakeType, handshakePayload, out var grantedRole);
+    var result = TryAuthorizeHandshake(handshakeType, handshakePayload, out grantedRole);
     if (result != ConnectResult.Accepted)
     {
       Rejections.Warn($"Rejected a connection that failed the handshake. ({result})");
@@ -460,26 +462,11 @@ internal sealed class TcpBackend : TransportBackend
     try
     {
       var stream = client.GetStream();
-      conn = Admit(client, stream, connId);
+      conn = Admit(client, stream, connId, out var grantedRole);
 
       if (conn != null)
       {
-        Action heard = conn.Liveness.Heard;
-        while (_serverRunning)
-        {
-          if (!ReadFrame(stream, out var type, out var payload, bodyReadTimeoutMs: BodyReadTimeoutMs,
-                progressed: heard))
-          {
-            break;
-          }
-
-          heard();
-
-          if (type < FirstReservedType)
-          {
-            Transport.DeliverServer(connId, type, payload);
-          }
-        }
+        ReadUntilClosed(stream, conn, LimitsFor(grantedRole));
       }
     }
     catch
@@ -526,6 +513,29 @@ internal sealed class TcpBackend : TransportBackend
       lock (_clientsLock)
       {
         _connectionThreads.Remove(Thread.CurrentThread);
+      }
+    }
+  }
+
+  private void ReadUntilClosed(NetworkStream stream, Connection conn, InboundLimits limits)
+  {
+    var budget = new InboundBudget(conn.ConnId, limits, () => Environment.TickCount64);
+    Action heard = conn.Liveness.Heard;
+
+    while (_serverRunning)
+    {
+      if (!ReadFrame(stream, out var type, out var payload, limits.MaxMessageBytes,
+            bodyReadTimeoutMs: BodyReadTimeoutMs, budget: budget, progressed: heard))
+      {
+        return;
+      }
+
+      heard();
+
+      if (type < FirstReservedType && !Transport.DeliverServer(conn.ConnId, type, payload))
+      {
+        LogQueueFull(conn.ConnId);
+        return;
       }
     }
   }
@@ -820,7 +830,8 @@ internal sealed class TcpBackend : TransportBackend
   // Internal (rather than private) so ECS3DManagedTests can decode a frame straight off a MemoryStream
   // via InternalsVisibleTo (see Transport/AssemblyInfo.cs), the counterpart to FrameBytes above.
   internal static bool ReadFrame(Stream stream, out byte type, out byte[] payload, int maxBytes = MaxMessageBytes,
-    long? deadline = null, int bodyReadTimeoutMs = DefaultBodyReadTimeoutMs, Action? progressed = null)
+    long? deadline = null, int bodyReadTimeoutMs = DefaultBodyReadTimeoutMs, InboundBudget? budget = null,
+    Action? progressed = null)
   {
     type = 0;
     payload = Array.Empty<byte>();
@@ -836,17 +847,8 @@ internal sealed class TcpBackend : TransportBackend
     // asks for a two gigabyte allocation, and the copy below holds it twice over at once. The handshake
     // read passes a far smaller ceiling than the rest, since it carries a role byte and a token.
     var bodyLen = BinaryPrimitives.ReadInt32BigEndian(header);
-    if (bodyLen < 1)
+    if (bodyLen < 1 || !Admits(bodyLen, maxBytes, budget))
     {
-      return false;
-    }
-
-    if (bodyLen > maxBytes)
-    {
-      // Logged, because a refusal and a closed socket are the same false to the caller. A message this
-      // size is either an attack or a peer that has outgrown the limit, and both are worth seeing.
-      Transport.Log(TransportLogLevel.Warn, $"Refused a {bodyLen} byte frame; the limit here is {maxBytes}.");
-
       return false;
     }
 
@@ -859,6 +861,28 @@ internal sealed class TcpBackend : TransportBackend
     type = body[0];
     payload = new byte[bodyLen - 1];
     Array.Copy(body, 1, payload, 0, bodyLen - 1);
+    return true;
+  }
+
+  // Checked on the declared length, before the body is allocated. A refusal is logged because it and a closed
+  // socket are the same false to the caller.
+  private static bool Admits(int bodyLen, int maxBytes, InboundBudget? budget)
+  {
+    var who = budget == null ? "" : $"Dropping connection {budget.ConnId}. ";
+
+    if (bodyLen > maxBytes)
+    {
+      Transport.Log(TransportLogLevel.Warn, $"{who}Refused a {bodyLen} byte frame; the limit here is {maxBytes}.");
+      return false;
+    }
+
+    if (budget != null && !budget.TryCharge((long)bodyLen + InboundBudget.MessageOverheadBytes))
+    {
+      Transport.Log(TransportLogLevel.Warn,
+        $"{who}Refused a {bodyLen} byte frame; over the limit of {budget.BytesPerSecond} bytes per second.");
+      return false;
+    }
+
     return true;
   }
 

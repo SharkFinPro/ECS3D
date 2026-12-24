@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <atomic>
 #include <compare>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <limits>
@@ -271,4 +272,83 @@ TEST(MessageQueue, ConcurrentProducersAndConsumersDeliverEachMessageExactlyOnce)
     // them they saw every message once, with the sender id it was pushed under.
     ASSERT_EQ(drained, expectedDeliveries(producers, perProducer));
   }
+}
+
+TEST(MessageQueue, ARefusedSenderLeavesNothingWaitingAndOthersStayInOrder)
+{
+  net::MessageQueue queue;
+  constexpr auto cost = sizeof(uint32_t) + net::MessageQueue::messageOverheadBytes;
+
+  EXPECT_TRUE(queue.push(tagged(0), 2, 2 * cost));
+  EXPECT_TRUE(queue.push(tagged(1), 1, 2 * cost));
+  EXPECT_TRUE(queue.push(tagged(2), 2, 2 * cost));
+  EXPECT_TRUE(queue.push(tagged(3), 1, 2 * cost));
+  EXPECT_EQ(queue.waiting(1).messages, 2u);
+  EXPECT_FALSE(queue.push(tagged(4), 1, 2 * cost));
+
+  EXPECT_EQ(queue.waiting(1).bytes, 0u);
+  EXPECT_EQ(queue.waiting(1).messages, 0u);
+  EXPECT_EQ(queue.waiting(2).bytes, 2 * cost);
+  EXPECT_EQ(queue.senderCount(), 1u);
+
+  net::Message message;
+  int32_t senderId = 0;
+  for (const uint32_t expected : { 0u, 2u })
+  {
+    ASSERT_TRUE(queue.pop(message, senderId));
+    EXPECT_EQ((Delivery{ senderId, sequenceOf(message) }), (Delivery{ 2, expected }));
+  }
+  EXPECT_FALSE(queue.pop(message, senderId));
+}
+
+TEST(MessageQueue, AFlooderThatKeepsReconnectingLeavesNothingBehind)
+{
+  net::MessageQueue queue;
+  constexpr auto cost = sizeof(uint32_t) + net::MessageQueue::messageOverheadBytes;
+
+  for (int32_t connection = 1; connection <= 100; ++connection)
+  {
+    ASSERT_TRUE(queue.push(tagged(0), connection, 2 * cost));
+    ASSERT_TRUE(queue.push(tagged(1), connection, 2 * cost));
+    ASSERT_EQ(queue.senderCount(), 1u);
+    ASSERT_FALSE(queue.push(tagged(2), connection, 2 * cost));
+    ASSERT_EQ(queue.senderCount(), 0u);
+  }
+
+  net::Message message;
+  int32_t senderId = 0;
+  EXPECT_FALSE(queue.pop(message, senderId));
+}
+
+TEST(MessageQueue, PoppingReleasesTheBytesAndForgetsAnIdleSender)
+{
+  net::MessageQueue queue;
+  constexpr auto cost = sizeof(uint32_t) + net::MessageQueue::messageOverheadBytes;
+
+  net::Message message;
+  int32_t senderId = 0;
+  for (int32_t sender = 0; sender < 100; ++sender)
+  {
+    ASSERT_TRUE(queue.push(tagged(0), sender, cost));
+    ASSERT_TRUE(queue.pop(message, senderId));
+    ASSERT_TRUE(queue.push(tagged(2), sender, cost));
+    ASSERT_TRUE(queue.pop(message, senderId));
+  }
+
+  EXPECT_EQ(queue.senderCount(), 0u);
+  EXPECT_EQ(queue.waiting(99).bytes, 0u);
+}
+
+TEST(MessageQueue, AFloodOfEmptyMessagesStaysUnderTheLimit)
+{
+  net::MessageQueue queue;
+  constexpr std::size_t limit = 4096;
+
+  std::size_t accepted = 0;
+  while (accepted < 100000 && queue.push(net::Message(net::MessageType::inputState), 1, limit))
+  {
+    ++accepted;
+  }
+
+  EXPECT_EQ(accepted, limit / net::MessageQueue::messageOverheadBytes);
 }

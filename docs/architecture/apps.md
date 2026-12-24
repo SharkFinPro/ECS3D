@@ -42,6 +42,8 @@ while playing) the same way it already undoes an edited Transform.
   `--simulate-when-empty` (keep ticking with no one connected rather than pausing until a join),
   `--stats-interval` (seconds between stats log lines, a whole number 0-3600 parsed by
   `net::parseStatsIntervalArgument`, default 10, 0 disables; a missing or invalid value logs an error and exits 1),
+  `--player-max-message`, `--player-rate` and `--player-queue` (the [inbound limits](transport.md#inbound-limits) of a
+  player connection in KiB, range-checked in `ServerArguments.h`; a missing or invalid value logs an error and exits 1),
   `--max-connections` (default 100) and `--max-connections-per-address` (default 32), both 1-10000 and parsed by
   `net::parseConnectionCountArgument` (see [transport.md](transport.md#connection-caps); a missing or invalid value
   of either logs an error and exits 1),
