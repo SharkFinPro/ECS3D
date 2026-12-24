@@ -281,7 +281,7 @@ void EditorApp::handleSceneEdit(const net::Message& message)
 {
   if (const auto scene = m_sceneManager->getCurrentScene())
   {
-    replication::applyReplayedEdit(*scene->getObjectManager(), message, m_assetRegistry.get(), LogCategory::editor);
+    replication::applyReplayedEdit(*scene, message, m_assetRegistry.get(), LogCategory::editor);
   }
 
   // The rebroadcast a structural undo/redo request is waiting on.

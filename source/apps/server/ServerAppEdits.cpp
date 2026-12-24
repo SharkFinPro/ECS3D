@@ -153,7 +153,7 @@ void ServerApp::handleSceneEdit(const net::Message& message)
     return;
   }
 
-  // Pushed before the snapshot: its field sync reads the live instance back into the scene's blob, which
+  // Pushed before the broadcast: its field sync reads the live instance back into the scene's blob, which
   // would otherwise overwrite the edit with the values the instance still holds.
   if (sceneScriptEdit)
   {
@@ -179,6 +179,18 @@ void ServerApp::handleSceneEdit(const net::Message& message)
 
 void ServerApp::broadcastReplayedEdit(SceneAsset& scene, const nlohmann::json& edit) const
 {
+  if (replication::isSceneScriptEdit(edit))
+  {
+    syncScripts(scene);
+
+    for (const auto& message : replication::buildSceneScriptEdits(scene, edit))
+    {
+      m_netServer->broadcast(message);
+    }
+
+    return;
+  }
+
   m_netServer->broadcast(replication::buildSceneEditMessage(edit));
 
   // Attaches an added script and stops a removed one, which a snapshot would otherwise have done.
