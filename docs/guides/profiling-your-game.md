@@ -93,10 +93,11 @@ closed.
 
 ## The client overlay and the server log line
 
-The standalone client has its own overlay. Press F3 to cycle it through off, compact and detailed. Compact shows the
-frame time, frames per second and the inbound network rate. Detailed adds a five-second frame chart, the time between
-the server's state updates, the largest incoming message types and the size of the last snapshot. Start the client with
-`--stats` to begin in compact.
+The standalone client has its own overlay. Press F3 to cycle it through off, compact and detailed. Compact shows
+the frame time, frames per second and the inbound network rate. Detailed adds a five-second frame chart, the time
+between the server's state updates, the largest incoming message types and the size of the last snapshot. The
+server sends state updates only when something moves, and gaps over 1 s are not counted in that time. Start the
+client with `--stats` to begin in compact.
 
 The server writes its own summary to its log every ten seconds. Change the interval with `--stats-interval <seconds>` on
 the server (a whole number from 0 to 3600), or use 0 to turn the line off. Each line gives the tick average, p50, p95,

@@ -38,6 +38,27 @@ namespace {
 
     return uuids::uuid::from_string(std::string(uuid)).value_or(uuids::uuid{});
   }
+
+  // Records only a new mark, so an object destroyed twice in one tick is still broadcast once.
+  void markForDestroy(ObjectManager& objectManager, const std::shared_ptr<Object>& object)
+  {
+    if (objectManager.removeObject(object))
+    {
+      BindingContext::recordDestroy(object->getUUID());
+    }
+  }
+
+  // Children go first: the server's deletion pass and each client walk the destroys in order and move the
+  // children of whatever they remove up a level, so those must already be gone.
+  void markSubtreeForDestroy(ObjectManager& objectManager, const std::shared_ptr<Object>& object)
+  {
+    for (const auto& child : object->getChildren())
+    {
+      markSubtreeForDestroy(objectManager, child);
+    }
+
+    markForDestroy(objectManager, object);
+  }
 }
 
 WorldBindings WorldBindingsProvider::getBindings()
@@ -335,7 +356,7 @@ const char* WorldBindingsProvider::bindSpawnEffect(const char* effectUuid, const
   return store(uuids::to_string(object->getUUID()));
 }
 
-void WorldBindingsProvider::bindDestroyObject(const char* uuid)
+void WorldBindingsProvider::bindDestroyObject(const char* uuid, const bool keepChildren)
 {
   const auto objectManager = BindingContext::getObjectManager();
   if (!objectManager || !uuid)
@@ -356,12 +377,14 @@ void WorldBindingsProvider::bindDestroyObject(const char* uuid)
   }
 
   // Mark for deletion (never mutate the object list mid script iteration); ServerApp broadcasts the
-  // destroy and calls deleteObjectsMarkedForDeletion after the tick. Only record the destroy when this
-  // call newly marked the object - two script paths destroying the same uuid in one tick must still
-  // broadcast exactly once.
-  if (objectManager->removeObject(object))
+  // destroys and calls deleteObjectsMarkedForDeletion after the tick.
+  if (keepChildren)
   {
-    BindingContext::recordDestroy(parsed.value());
+    markForDestroy(*objectManager, object);
+  }
+  else
+  {
+    markSubtreeForDestroy(*objectManager, object);
   }
 }
 

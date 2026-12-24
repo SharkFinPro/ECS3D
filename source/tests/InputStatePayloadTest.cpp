@@ -3,7 +3,10 @@
 #include "Replication.h"
 
 #include <Protocol.h>
+#include <array>
 #include <cstdint>
+#include <limits>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -306,4 +309,86 @@ TEST(InputStatePayload, ACameraLengthClaimingMoreThanTheMessageHoldsIsNoViewWith
   ASSERT_TRUE(payload.has_value());
   EXPECT_TRUE(payload->hasMouse);
   EXPECT_FALSE(payload->view.has_value());
+}
+
+namespace {
+  constexpr std::array nonFiniteValues{ std::numeric_limits<float>::quiet_NaN(),
+                                        std::numeric_limits<float>::infinity(),
+                                        -std::numeric_limits<float>::infinity() };
+
+  // x, y, delta x, delta y, scroll.
+  using MouseValues = std::array<float, 5>;
+
+  replication::InputStatePayload parseMouse(const MouseValues& mouse,
+                                            const std::optional<replication::InputView>& view = std::nullopt)
+  {
+    const auto payload = replication::parseInputState(replication::buildInputState(
+      true, { 65 }, mouse[0], mouse[1], mouse[2], mouse[3], mouse[4], 0b1u, view));
+    return payload.value();
+  }
+
+  MouseValues mouseOf(const replication::InputStatePayload& payload)
+  {
+    return { payload.mouseX, payload.mouseY, payload.mouseDeltaX, payload.mouseDeltaY, payload.scrollY };
+  }
+}
+
+TEST(InputStatePayload, ANonFiniteMouseValueReadsAsZeroAndLeavesTheOthers)
+{
+  const MouseValues ordinary{ 10.0f, 20.0f, 3.0f, -4.0f, 1.5f };
+
+  for (const float bad : nonFiniteValues)
+  {
+    for (std::size_t field = 0; field < ordinary.size(); ++field)
+    {
+      auto sent = ordinary;
+      sent[field] = bad;
+      auto expected = ordinary;
+      expected[field] = 0.0f;
+
+      const auto payload = parseMouse(sent);
+      EXPECT_EQ(mouseOf(payload), expected) << "field " << field << " sent " << bad;
+      EXPECT_EQ(payload.buttons, 0b1u);
+      EXPECT_EQ(payload.keysPressed, (std::vector<int>{ 65 }));
+    }
+  }
+}
+
+TEST(InputStatePayload, ANonFiniteViewValueDropsTheViewAndKeepsTheMouse)
+{
+  const MouseValues mouse{ 10.0f, 20.0f, 3.0f, -4.0f, 1.5f };
+  constexpr std::array fields{ &replication::InputView::cursorX, &replication::InputView::cursorY,
+                               &replication::InputView::width, &replication::InputView::height };
+  const replication::InputView ordinary{ "camera", 1.0f, 2.0f, 640.0f, 360.0f };
+
+  for (const float bad : nonFiniteValues)
+  {
+    for (const auto field : fields)
+    {
+      auto view = ordinary;
+      view.*field = bad;
+
+      const auto payload = parseMouse(mouse, view);
+      EXPECT_FALSE(payload.view.has_value()) << "sent " << bad;
+      EXPECT_EQ(mouseOf(payload), mouse);
+    }
+  }
+
+  EXPECT_EQ(parseMouse(mouse, ordinary).view, ordinary);
+}
+
+TEST(InputStatePayload, HugeMouseValuesAreClampedAndValuesAtTheLimitPassUnchanged)
+{
+  constexpr float huge = std::numeric_limits<float>::max();
+  const MouseValues limits{ replication::maxMousePosition, replication::maxMousePosition,
+                            replication::maxMouseDelta, replication::maxMouseDelta, replication::maxMouseScroll };
+  MouseValues negated = limits;
+  for (auto& value : negated)
+  {
+    value = -value;
+  }
+
+  EXPECT_EQ(mouseOf(parseMouse({ huge, huge, huge, huge, huge })), limits);
+  EXPECT_EQ(mouseOf(parseMouse({ -huge, -huge, -huge, -huge, -huge })), negated);
+  EXPECT_EQ(mouseOf(parseMouse(limits)), limits);
 }
