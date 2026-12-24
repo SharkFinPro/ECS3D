@@ -94,6 +94,11 @@ void InspectorPanel::setUpdatePrefabBodyCallback(std::function<void(const uuids:
   m_assetInspector->setUpdatePrefabBodyCallback(std::move(callback));
 }
 
+bool InspectorPanel::hasUnsentAssetEdit() const
+{
+  return m_assetInspector->hasUnsentEdit();
+}
+
 void InspectorPanel::setParticleEffectCallbacks(
   std::function<void(const uuids::uuid& assetUUID, const std::string& name, const std::string& body)> preview,
   std::function<void(const uuids::uuid& assetUUID, const std::string& name, const std::string& before,

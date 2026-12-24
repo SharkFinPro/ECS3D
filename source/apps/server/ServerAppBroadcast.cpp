@@ -2,6 +2,7 @@
 #include "ServerPolicy.h"
 #include <assets/AssetRegistry.h>
 #include <assets/ScriptClassAssets.h>
+#include <ProjectChecksum.h>
 #include <ProjectSerializer.h>
 #include <ProjectPacker.h>
 #include <Replication.h>
@@ -123,7 +124,11 @@ void ServerApp::broadcastSnapshot(const net::SnapshotReason reason)
 void ServerApp::sendJoinReply(const int32_t connId)
 {
   m_netServer->sendTo(connId, replication::buildEditStatus(m_options.editMode));
+  sendSnapshotTo(connId, net::SnapshotReason::join);
+}
 
+void ServerApp::sendSnapshotTo(const int32_t connId, const net::SnapshotReason reason)
+{
   uint32_t buildMicros = 0;
   const auto message = buildSnapshot(buildMicros);
 
@@ -132,10 +137,29 @@ void ServerApp::sendJoinReply(const int32_t connId)
 
   m_netServer->sendTo(connId, message);
 
-  m_snapshotLog.record({net::SnapshotReason::join, saturatedTo<uint32_t>(message.size()), buildMicros, 1,
+  m_snapshotLog.record({reason, saturatedTo<uint32_t>(message.size()), buildMicros, 1,
                         std::chrono::steady_clock::now()});
 
   m_netServer->sendTo(connId, replication::buildSceneStatus(m_sceneManager->getSceneStatus()));
+}
+
+void ServerApp::noteProjectEdit()
+{
+  m_checksumSchedule.noteEdit(std::chrono::steady_clock::now());
+}
+
+void ServerApp::sendProjectChecksumIfDue(const std::chrono::steady_clock::time_point now)
+{
+  if (!m_checksumSchedule.poll(now))
+  {
+    return;
+  }
+
+  ECS3D_PROFILE_SCOPE("Project checksum");
+
+  const auto scope = checksumScopeFor(m_sceneManager->getSceneStatus());
+  const auto hash = projectChecksum(*m_assetRegistry, *m_sceneManager, scope);
+  m_netServer->broadcast(replication::buildProjectChecksum(scope, hash));
 }
 
 uint8_t ServerApp::serverStatsFlags() const
