@@ -94,7 +94,7 @@ public unsafe class StarterInteractionTests : IDisposable
   }
 
   // Whether the key was pressed on the ticks that follow.
-  private static void Pressed(bool pressed) => FakeNatives.Set("InputUtils.wasKeyPressedThisTick", pressed);
+  private static void Pressed(bool value) => FakeNatives.Set("InputUtils.wasKeyPressedThisTick", value);
 
   private static int Blasts(string uuid) =>
     CallsTo("RigidBody.applyForce").Count(c => c.StartsWith($"RigidBody.applyForce({uuid},", StringComparison.Ordinal));
