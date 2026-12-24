@@ -24,5 +24,6 @@ Related design notes: [replication.md](../../../docs/architecture/replication.md
 - A `sceneEdit` op that `replayableEdit` accepts is replayed by every view. It must give the same result there as on
   the server ([replication.md](../../../docs/architecture/replication.md#replayed-edits)).
 - Recursion into a wire or JSON object tree stops at `maxObjectDepth` (`objects/Object.h`).
+- A new id comes from `newUuid()` (`NewUuid.h`), never from a generator of its own.
 - A user preference belongs in `ECS3DSettings`, not in a scene, a prefab or a snapshot.
 - Terrain data has its own rules in [terrain/AGENTS.md](terrain/AGENTS.md).

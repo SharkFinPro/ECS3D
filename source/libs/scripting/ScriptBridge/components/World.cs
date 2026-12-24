@@ -13,7 +13,7 @@ public unsafe struct WorldBindings
     public delegate* unmanaged<IntPtr, bool> objectExists;
     public delegate* unmanaged<IntPtr> getAllObjectUuids;
     public delegate* unmanaged<IntPtr, float, float, float, IntPtr> spawnObject;
-    public delegate* unmanaged<IntPtr, void> destroyObject;
+    public delegate* unmanaged<IntPtr, bool, void> destroyObject;
     public delegate* unmanaged<float, float, float, float, float, float, float, uint, IntPtr, IntPtr> raycast;
     public delegate* unmanaged<float, float, float, float, uint, IntPtr, IntPtr> overlapSphere;
     public delegate* unmanaged<IntPtr, float, float, float, IntPtr> spawnPrefab;
@@ -292,15 +292,16 @@ public static unsafe class World
     public static string spawnEffect(string effectUuid, Vector3 position)
         => spawnEffect(effectUuid, position, Vector3.Zero);
 
-    // Destroy an object at runtime. Safe if the uuid is unknown/already gone (no-op). The removal takes
-    // effect at the end of the tick (mark-for-deletion), so a wrapper held for this uuid degrades to
+    // Destroy an object and everything parented under it. With keepChildren only the object is destroyed, and
+    // its children move up to its parent. Safe if the uuid is unknown/already gone (no-op). The removal takes
+    // effect at the end of the tick (mark-for-deletion), so a wrapper held for a destroyed uuid degrades to
     // safe no-op calls afterward.
-    public static void destroy(string uuid)
+    public static void destroy(string uuid, bool keepChildren = false)
     {
         var uuidPtr = Marshal.StringToCoTaskMemUTF8(uuid);
         try
         {
-            NativeBindings.World.destroyObject(uuidPtr);
+            NativeBindings.World.destroyObject(uuidPtr, keepChildren);
         }
         finally
         {

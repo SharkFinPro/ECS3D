@@ -12,7 +12,7 @@ namespace {
 
   using ClientConnectFn = uint8_t(*)(const char*, int32_t, uint8_t, const char*);
   using ClientDisconnectFn = void(*)();
-  using ClientSendFn = void(*)(uint8_t, const uint8_t*, int32_t);
+  using ClientSendFn = void(*)(uint8_t, const uint8_t*, int32_t, uint8_t);
   using SetCallbackFn = void(*)(void*);
 }
 
@@ -52,9 +52,11 @@ void ManagedClientTransport::disconnect()
   reinterpret_cast<ClientDisconnectFn>(m_disconnectFn)();
 }
 
-void ManagedClientTransport::send(const uint8_t type, const std::span<const uint8_t> payload) const
+void ManagedClientTransport::send(const uint8_t type, const std::span<const uint8_t> payload,
+                                  const bool droppable) const
 {
-  reinterpret_cast<ClientSendFn>(m_sendFn)(type, payload.data(), static_cast<int32_t>(payload.size()));
+  reinterpret_cast<ClientSendFn>(m_sendFn)(type, payload.data(), static_cast<int32_t>(payload.size()),
+                                           static_cast<uint8_t>(droppable ? 1 : 0));
 }
 
 }

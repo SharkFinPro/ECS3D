@@ -6,25 +6,16 @@
 #include "components/HingeJoint.h"
 #include <nlohmann/json.hpp>
 #include <Log.h>
+#include <NewUuid.h>
 #include <Protocol.h>
 #include <algorithm>
-#include <array>
 #include <atomic>
-#include <functional>
 #include <optional>
 #include <stdexcept>
 #include <unordered_map>
 
 ObjectManager::ObjectManager(std::shared_ptr<ComponentRegistry> componentRegistry)
-  : m_componentRegistry(std::move(componentRegistry)),
-    m_rng([] {
-      std::random_device rd;
-      auto seed_data = std::array<int, std::mt19937::state_size>{};
-      std::ranges::generate(seed_data, std::ref(rd));
-      std::seed_seq seq(std::begin(seed_data), std::end(seed_data));
-      return std::mt19937(seq);
-    }()),
-    m_uuidGenerator(m_rng)
+  : m_componentRegistry(std::move(componentRegistry))
 {}
 
 namespace
@@ -45,11 +36,6 @@ void ObjectManager::noteStructureChange()
 std::shared_ptr<ComponentRegistry> ObjectManager::getComponentRegistry() const
 {
   return m_componentRegistry;
-}
-
-uuids::uuid ObjectManager::createUUID()
-{
-  return m_uuidGenerator();
 }
 
 void ObjectManager::addObject(const std::shared_ptr<Object>& object)
@@ -336,7 +322,7 @@ void ObjectManager::assignFreshUUIDs(nlohmann::json& objectData, const std::size
     throw std::runtime_error("Object nesting exceeds maximum depth");
   }
 
-  const auto freshUUID = uuids::to_string(rootUUID ? *rootUUID : createUUID());
+  const auto freshUUID = uuids::to_string(rootUUID ? *rootUUID : newUuid());
 
   if (const auto old = objectData.find("uuid"); old != objectData.end() && old->is_string())
   {

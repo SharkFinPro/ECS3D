@@ -5,6 +5,7 @@
 #include "KeybindRebindFlow.h"
 #include <Keybinds.h>
 #include <memory>
+#include <optional>
 
 class SettingsStore;
 class KeybindTable;
@@ -24,10 +25,12 @@ class SettingsPanel {
 public:
   // The store outlives the panel: both are owned by the editor app. renderer/keybindTable/
   // keybindDispatcher are shared with EditorApp the way every other subsystem is; renderer is where a
-  // Viewport edit applies live, through its vke::Camera.
+  // Viewport edit applies live, through its vke::Camera. sessionDebugScripts is the script mode of the server this
+  // editor spawned, empty for a server it only attached to.
   SettingsPanel(SettingsStore& settings, std::shared_ptr<vke::VulkanEngine> renderer,
                std::shared_ptr<KeybindTable> keybindTable,
-               std::shared_ptr<KeybindDispatcher> keybindDispatcher);
+               std::shared_ptr<KeybindDispatcher> keybindDispatcher,
+               std::optional<bool> sessionDebugScripts);
 
   // Copies the stored Appearance overrides onto the theme tokens. Call before the first applyStyle(),
   // so the editor comes up in the theme it was left in rather than repainting on the first frame.
@@ -52,7 +55,8 @@ private:
     appearance,
     viewport,
     display,
-    keybinds
+    keybinds,
+    scripts
   };
 
   SettingsStore* m_settings;
@@ -62,6 +66,8 @@ private:
   std::shared_ptr<KeybindTable> m_keybindTable;
   std::shared_ptr<KeybindDispatcher> m_keybindDispatcher;
   KeybindRebindFlow m_rebindFlow;
+
+  std::optional<bool> m_sessionDebugScripts;
 
   Section m_section = Section::appearance;
 
@@ -88,6 +94,8 @@ private:
   void displayRendering();
 
   void displayKeybinds();
+
+  void displayScripts();
 
   void displayKeybindConflictModal();
 

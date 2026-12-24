@@ -7,7 +7,7 @@ using Xunit;
 namespace ECS3DManagedTests;
 
 // WebSocketBackend.ReadHttpHeaders/PerformServerHandshake perform the RFC 6455 opening handshake by hand
-// (see the class comment in WebSocketBackend.cs for why: binding IPAddress.Any without an HttpListener URL
+// (see the class comment in WebSocketBackend.cs for why: binding any address without an HttpListener URL
 // reservation). Both are internal to ECS3DNetTransport; InternalsVisibleTo in Transport/AssemblyInfo.cs
 // exposes them here so this logic is covered directly rather than through a real socket.
 public class WebSocketUpgradeTests

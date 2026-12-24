@@ -31,7 +31,8 @@ ScriptEngine::ScriptEngine(std::shared_ptr<ManagedHost> host)
 {}
 
 void ScriptEngine::init(const std::string& bridgeDir,
-                        const std::vector<std::filesystem::path>& scriptDirs)
+                        const std::vector<std::filesystem::path>& scriptDirs,
+                        const bool debugScripts)
 {
   if (!m_host || !m_host->isInitialized())
   {
@@ -82,7 +83,7 @@ void ScriptEngine::init(const std::string& bridgeDir,
 
   const std::string joinedDirs = scripting::joinScriptDirectories(scriptDirs);
   Log::info(LogCategory::script, "Initializing bridge, script dirs: " + joinedDirs);
-  initBridge(joinedDirs.c_str());
+  initBridge(joinedDirs.c_str(), debugScripts ? 1 : 0);
 
   m_initialized = true;
   Log::info(LogCategory::script, "Initialized successfully.");
