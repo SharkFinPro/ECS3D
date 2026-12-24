@@ -258,18 +258,33 @@ public unsafe class DragLauncherTests : IDisposable
   }
 
   [Fact]
-  public void FocusReturningWithTheButtonStillHeldDoesNotGrabAgain()
+  public void FocusReturningWithTheButtonStillHeldStartsANewDrag()
   {
     var launcher = NewLauncher();
     Press(launcher, -2f);
     Focus(false);
+    Mouse(false);
     Tick(launcher);
     Focus(true);
+    Mouse(true);
     Tick(launcher);
     Release(launcher);
 
     Assert.Empty(Launches());
-    Assert.Single(Raycasts());
+    Assert.Equal(2, Raycasts().Count);
+  }
+
+  [Fact]
+  public void AReleaseNoTickReportedStillLaunches()
+  {
+    var launcher = NewLauncher();
+    Press(launcher, -2f);
+
+    Mouse(false);
+    Edges(false, false);
+    Tick(launcher);
+
+    AssertVec(new Vector3(8f, 0f, 0f), Velocity(Assert.Single(Launches())));
   }
 
   [Fact]

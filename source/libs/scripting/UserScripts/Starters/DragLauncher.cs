@@ -41,8 +41,10 @@ public class DragLauncher : ScriptBase
             return;
         }
 
-        // Release first: a release and a new press can land on the same tick.
-        if (m_target.Length > 0 && input.mouseButtonReleased(MouseButton.Left))
+        // Release first: a release and a new press can land on the same tick. The held state covers a release made
+        // while the scene was paused, which no tick reports.
+        bool released = input.mouseButtonReleased(MouseButton.Left) || !input.mouseButton(MouseButton.Left);
+        if (m_target.Length > 0 && released)
         {
             updatePull();
             launch();
