@@ -13,6 +13,8 @@ add_library(${PROJECT_NAME}
   DriftDetector.h
   EditBroadcast.cpp
   EditBroadcast.h
+  FileReplacement.cpp
+  FileReplacement.h
   ModelFileReferences.cpp
   ModelFileReferences.h
   NewUuid.cpp
