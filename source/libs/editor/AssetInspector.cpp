@@ -2,6 +2,7 @@
 #include "AssetDisplay.h"
 #include "AssetNaming.h"
 #include "GuiComponents.h"
+#include "ModalPopups.h"
 #include "ObjectInspector.h"
 #include "ParticleEffectInspector.h"
 #include "PrefabBodyEdits.h"
@@ -668,7 +669,7 @@ void AssetInspector::displayDeleteConfirmationModal(const AssetRecord& record)
     return;
   }
 
-  ImGui::OpenPopup("Delete Asset?");
+  openModalWhenClear("Delete Asset?");
 
   bool shouldDelete = false;
 
@@ -706,7 +707,7 @@ void AssetInspector::displayDeleteConfirmationModal(const AssetRecord& record)
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::v4(240, 110, 114));
     ImGui::PushStyleColor(ImGuiCol_ButtonActive, theme::v4(210, 70, 75));
     ImGui::PushStyleColor(ImGuiCol_Text, theme::v4(255, 255, 255));
-    if (ImGui::Button("Delete", ImVec2(120, 0)) || ImGui::IsKeyPressed(ImGuiKey_Enter))
+    if (ImGui::Button("Delete", ImVec2(120, 0)) || modalConfirmKeyPressed())
     {
       shouldDelete = true;
       ImGui::CloseCurrentPopup();

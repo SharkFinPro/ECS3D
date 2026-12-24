@@ -16,6 +16,7 @@
 #include <Log.h>
 #include <nlohmann/json.hpp>
 #include <uuid.h>
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
@@ -255,7 +256,9 @@ void EditorApp::reportHistoryOutcome(const edits::HistoryOutcome& outcome, const
     return;
   }
 
-  // Exactly one payload is set, fixed per command kind by payloadForm(): an asset or component message, a terrain
+  m_historyReplies = std::max<std::size_t>(outcome.messagePayloads.size(), 1);
+
+  // Exactly one payload is set: an asset or component message, the component messages of a grouped entry, a terrain
   // step (sendHistoryTerrainStep) or the sceneEdit json of one command or a grouped entry, chunked into a sceneEdit
   // message the same way EditorApp::onSceneEdit sends a normal edit.
   if (outcome.messagePayload ? !sendHistoryMessage(outcome, action)
@@ -272,6 +275,11 @@ void EditorApp::reportHistoryOutcome(const edits::HistoryOutcome& outcome, const
     {
       message.write(chunk);
     }
+    m_netClient->send(message);
+  }
+
+  for (const net::Message& message : outcome.messagePayloads)
+  {
     m_netClient->send(message);
   }
 

@@ -54,22 +54,37 @@ public:
 
     if (m_now() - m_pendingSince >= m_timeout)
     {
-      m_pending = false;
+      clear();
       return false;
     }
 
     return true;
   }
 
-  void begin()
+  // replies is how many rebroadcasts the request is answered with, one per message it sent.
+  void begin(const std::size_t replies = 1)
   {
     m_pending = true;
     m_pendingSince = m_now();
+    m_awaitedReplies = replies;
+  }
+
+  // Counts one rebroadcast; true unless more are still awaited, so the caller can clear the gate.
+  [[nodiscard]] bool noteReply()
+  {
+    if (m_awaitedReplies > 1)
+    {
+      --m_awaitedReplies;
+      return false;
+    }
+
+    return true;
   }
 
   void clear()
   {
     m_pending = false;
+    m_awaitedReplies = 0;
   }
 
 private:
@@ -77,6 +92,7 @@ private:
   NowFunction m_now;
   bool m_pending = false;
   Clock::time_point m_pendingSince;
+  std::size_t m_awaitedReplies = 0;
 };
 
 #endif //UNDOREQUESTGATE_H
