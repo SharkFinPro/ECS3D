@@ -3,6 +3,7 @@
 
 #include "Replication.h"
 #include <nlohmann/json.hpp>
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <uuid.h>
@@ -33,12 +34,15 @@ struct PlannedEdit {
   Broadcast broadcast = Broadcast::snapshot;
 };
 
+inline constexpr std::size_t maxCreatedObjectBytes = 32 * 1024 * 1024;
+
 [[nodiscard]] PlannedEdit planSceneEdit(const nlohmann::json& edit);
 
 // The messages for an applied createdObjects edit: the restoreObject of each new subtree, then, while the scene
-// runs, the live values serialize() leaves out. nullopt when the result cannot go out as JSON.
-[[nodiscard]] std::optional<std::vector<net::Message>> buildCreatedObjectMessages(const ObjectManager& objectManager,
-                                                                                const nlohmann::json& edit);
+// runs, the live values serialize() leaves out. nullopt when the result cannot go out as JSON or is over maxBytes:
+// a snapshot packs the same objects much smaller, and the transport refuses a message over 64 MiB.
+[[nodiscard]] std::optional<std::vector<net::Message>> buildCreatedObjectMessages(
+  const ObjectManager& objectManager, const nlohmann::json& edit, std::size_t maxBytes = maxCreatedObjectBytes);
 
 // The edit the server applies and then broadcasts, or nullopt when any op in it needs a snapshot instead. An
 // addObject with no uuid is given one here, so every view creates the object under the server's uuid.

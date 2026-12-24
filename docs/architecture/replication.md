@@ -74,7 +74,7 @@ a serialized body holds authored values and views show live ones. A batch of onl
 of restores.
 
 Everything else is answered with a snapshot: the scene script ops, a batch that mixes creating ops with other ops,
-and a created name that is not valid UTF-8. The editor sends no mixed batch.
+a created name that is not valid UTF-8, and created objects over 32 MiB as JSON. The editor sends no mixed batch.
 
 ## Project checksum
 

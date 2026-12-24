@@ -110,7 +110,11 @@ namespace {
     {
       for (const auto& script : body.at("scripts"))
       {
-        added.push_back({ object.value(), script.value("className", std::string{}) });
+        // Loading tolerates an entry that is not an object.
+        if (script.is_object())
+        {
+          added.push_back({ object.value(), script.value("className", std::string{}) });
+        }
       }
     }
 
@@ -223,7 +227,8 @@ PlannedEdit planSceneEdit(const nlohmann::json& edit)
 }
 
 std::optional<std::vector<net::Message>> buildCreatedObjectMessages(const ObjectManager& objectManager,
-                                                                    const nlohmann::json& edit)
+                                                                    const nlohmann::json& edit,
+                                                                    const std::size_t maxBytes)
 {
   const auto roots = createdRoots(objectManager, edit);
   if (roots.empty())
@@ -239,6 +244,11 @@ std::optional<std::vector<net::Message>> buildCreatedObjectMessages(const Object
   catch (const nlohmann::json::exception&)
   {
     // A name a script set need not be valid UTF-8, which dump() refuses.
+    return std::nullopt;
+  }
+
+  if (messages.front().size() > maxBytes)
+  {
     return std::nullopt;
   }
 

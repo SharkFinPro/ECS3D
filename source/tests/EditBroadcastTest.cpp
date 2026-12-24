@@ -17,6 +17,7 @@
 #include <array>
 #include <cstddef>
 #include <deque>
+#include <map>
 #include <memory>
 #include <nlohmann/json.hpp>
 #include <random>
@@ -290,6 +291,7 @@ TEST(EditBroadcastTest, TwoEditorsWithInterleavedEditsConverge)
   std::mt19937 rng(1234);
   int applied = 0;
   int refused = 0;
+  std::map<std::string, int> appliedOps;
 
   const auto deliver = [&](const std::size_t index) {
     while (!inboxes[index].empty())
@@ -302,9 +304,13 @@ TEST(EditBroadcastTest, TwoEditorsWithInterleavedEditsConverge)
   for (int i = 0; i < 200; ++i)
   {
     const std::size_t editor = rng() % 2;
-    const auto sent = serverHandles(session.server, randomEdit(*views[editor], rng, prefab, deleted),
-                                    &session.assets);
+    const auto edit = randomEdit(*views[editor], rng, prefab, deleted);
+    const auto sent = serverHandles(session.server, edit, &session.assets);
     ++(sent.empty() ? refused : applied);
+    if (!sent.empty())
+    {
+      ++appliedOps[edit.at("op").get<std::string>()];
+    }
 
     for (auto& inbox : inboxes)
     {
@@ -325,6 +331,11 @@ TEST(EditBroadcastTest, TwoEditorsWithInterleavedEditsConverge)
 
   EXPECT_GT(applied, 80);
   EXPECT_GT(refused, 0);
+  for (const auto* op : { "duplicateObject", "instantiatePrefab", "restoreObject" })
+  {
+    EXPECT_GT(appliedOps[op], 0) << op;
+  }
+
   const auto expected = canonical(*session.server.objectManager);
   EXPECT_TRUE(sameScene(expected, canonical(*session.viewA)));
   EXPECT_TRUE(sameScene(expected, canonical(*session.viewB)));

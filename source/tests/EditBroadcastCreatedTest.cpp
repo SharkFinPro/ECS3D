@@ -154,6 +154,10 @@ TEST(EditBroadcastCreatedTest, ARestoredSubtreeSendsEveryScriptsFields)
             replication::SceneEditResult::applied);
 
   EXPECT_EQ(replication::buildAddedScriptEdits(*session.server.objectManager, restore).size(), 2u);
+
+  auto malformed = restore;
+  malformed.at("body").at("scripts").push_back(5);
+  EXPECT_EQ(replication::addedScripts(malformed).size(), 2u);
 }
 
 TEST(EditBroadcastCreatedTest, MixedBatchesAndUnsendableResultsKeepTheSnapshot)
@@ -168,10 +172,16 @@ TEST(EditBroadcastCreatedTest, MixedBatchesAndUnsendableResultsKeepTheSnapshot)
   EXPECT_EQ(replication::planSceneEdit(replication::buildBatch({ duplicate, rename })).broadcast,
             Broadcast::snapshot);
 
-  // Not valid UTF-8, as a script may name an object.
-  session.other->setName("\xff");
   ASSERT_EQ(replication::applySceneEdit(*session.server.objectManager, duplicate),
             replication::SceneEditResult::applied);
+  const auto sent = replication::buildCreatedObjectMessages(*session.server.objectManager, duplicate);
+  ASSERT_TRUE(sent.has_value());
+  const auto bytes = sent->front().size();
+  EXPECT_TRUE(replication::buildCreatedObjectMessages(*session.server.objectManager, duplicate, bytes));
+  EXPECT_FALSE(replication::buildCreatedObjectMessages(*session.server.objectManager, duplicate, bytes - 1));
+
+  // Not valid UTF-8, as a script may name an object.
+  session.server.objectManager->getObjectByUUID(copyUUID)->setName("\xff");
   EXPECT_FALSE(replication::buildCreatedObjectMessages(*session.server.objectManager, duplicate));
 }
 
