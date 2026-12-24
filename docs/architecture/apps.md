@@ -107,6 +107,9 @@ while playing) the same way it already undoes an edited Transform.
   another instance's server that holds a fixed port. The wait and the connect retries stop at once when the child
   has exited (`ServerProcess::hasExited`), and the app logs that the server exited before it started listening,
   with the server's log path. An explicit `--port` is passed through as is.
+- The client and editor retry a failed connect for 15 seconds, but stop at once and show or log the reason when the
+  server answers with a wrong token or a different version (`net::endsConnectRetries`). When the retries run out, the message gives the last
+  result, plus `net::versionHint` for a server that never answered.
 - **Debug scripts.** The editor adds `--debug-scripts` to the server it spawns when the `editor.scripts.debug`
   preference is on (`net::debugScriptsArgument`), read once at startup. The client's server is always optimized.
 - Each app's `main` registers a `ConsoleSink` with `Log` before anything else runs, then a `FileSink`

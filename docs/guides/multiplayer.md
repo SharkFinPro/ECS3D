@@ -118,8 +118,9 @@ with `--player-max-message`, `--player-rate` (`0` for no rate limit) or `--playe
   server logs that the port is already in use and exits with an error; pick another with `--port`. Give the same number to every client.
 - **A client cannot connect.** Check the address and port, that the server is still running (the launcher toasts
   the exit code and the server's log if it stopped), and that the firewall allows it.
-- **Use the same build.** Run the server and every client from the same build of ECS3D. The connection does not
-  compare versions, so a mismatch can fail in confusing ways.
+- **Use the same build.** Run the server and every client from the same build of ECS3D. The server compares the
+  protocol version and turns away a client that speaks another, which the client reports as a different version.
+  That report needs both ends to have this check. With an older server or client, the connection only fails.
 - **The server is full.** A server holds 100 connections, 32 of them from one address, and drops any past that; its
   log says why. Raise the limits with `--max-connections` and `--max-connections-per-address`.
 - **Logs.** Each program writes a log file in `ECS3D/logs` under your user data folder: `server.log`,

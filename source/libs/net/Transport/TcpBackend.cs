@@ -5,7 +5,6 @@ using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
-using System.Text;
 using System.Threading;
 
 namespace ECS3DNetTransport;
@@ -84,11 +83,6 @@ internal sealed class TcpBackend : TransportBackend
   private ClientLink? _link;
   private Thread? _clientThread;
   private volatile bool _clientRunning;
-
-  // Comfortably under the callers' 15 s retry budget so several attempts fit, and long enough for a real
-  // WAN handshake. Unbounded, one attempt against a host that routes but never answers runs to the OS
-  // connect timeout (~21 s on Windows) and outlives the whole budget on its own.
-  private const int ConnectTimeoutMs = 3000;
 
   public override int ServerStart(int port, bool editMode, string expectedToken)
   {
@@ -381,6 +375,56 @@ internal sealed class TcpBackend : TransportBackend
     }
   }
 
+  // Reads and answers the handshake. Returns the connection once it is on the broadcast list, else null.
+  private Connection? Admit(TcpClient client, NetworkStream stream, int connId, out byte grantedRole)
+  {
+    grantedRole = RolePlayer;
+
+    // The first frame must be the handshake. Authorize from it (e.g. reject an editor with a bad token)
+    // before delivering any protocol message to C++, and before this socket is added to the broadcast list.
+    // Bounded two ways: ReceiveTimeout unblocks a syscall against a peer that sends nothing at all, and the
+    // deadline below bounds the whole handshake against a peer that trickles bytes just fast enough to keep
+    // individual reads from timing out (ReadExact loops per partial read, so a per-read timeout alone doesn't
+    // bound the total).
+    var handshakeTimeoutMs = HandshakeTimeoutMs;
+    client.ReceiveTimeout = handshakeTimeoutMs;
+    var handshakeDeadline = Environment.TickCount64 + handshakeTimeoutMs;
+    if (!ReadFrame(stream, out var handshakeType, out var handshakePayload, MaxHandshakeBytes, handshakeDeadline,
+          BodyReadTimeoutMs))
+    {
+      Rejections.Warn("Rejected a connection that failed the handshake.");
+      return null;
+    }
+
+    var result = TryAuthorizeHandshake(handshakeType, handshakePayload, out grantedRole);
+    if (result != ConnectResult.Accepted)
+    {
+      Rejections.Warn($"Rejected a connection that failed the handshake. ({result})");
+      AnswerAndLinger(client, FrameBytes(ConnectAnswerType, [(byte)result]));
+      return null;
+    }
+
+    // The handshake was authorized: tell the native side which role this connection was actually granted, so
+    // it can enforce that role on every later message rather than trusting one the sender claims.
+    Transport.DeliverServerAuthorized(connId, grantedRole);
+
+    client.ReceiveTimeout = 0;
+
+    var admitted = new Connection(client, connId, new SendQueue(MaxQueuedSendBytes));
+    admitted.Sender = new Thread(() => SendLoop(admitted)) { IsBackground = true, Name = "ecs3d-net-send" };
+    // Queued before the connection can be broadcast to, so it is the first frame the peer gets.
+    admitted.Outbox.TryEnqueue(FrameBytes(ConnectAnswerType, [(byte)ConnectResult.Accepted]));
+    admitted.Sender.Start();
+
+    lock (_clientsLock)
+    {
+      _pending.Remove(client);
+      _clients.Add(admitted);
+    }
+
+    return admitted;
+  }
+
   private void ServerReceiveLoop(TcpClient client, int connId, IPAddress address)
   {
     Connection? conn = null;
@@ -388,42 +432,11 @@ internal sealed class TcpBackend : TransportBackend
     try
     {
       var stream = client.GetStream();
+      conn = Admit(client, stream, connId, out var grantedRole);
 
-      // The first frame must be the handshake. Authorize from it (e.g. reject an editor against a
-      // play-only server, or one with a bad token) before delivering any protocol message to C++, and
-      // before this socket is added to the broadcast list. Bounded two ways: ReceiveTimeout unblocks a
-      // syscall against a peer that sends nothing at all, and the deadline below bounds the whole
-      // handshake against a peer that trickles bytes just fast enough to keep individual reads from
-      // timing out (ReadExact loops per partial read, so a per-read timeout alone doesn't bound the total).
-      var handshakeTimeoutMs = HandshakeTimeoutMs;
-      client.ReceiveTimeout = handshakeTimeoutMs;
-      var handshakeDeadline = Environment.TickCount64 + handshakeTimeoutMs;
-      if (ReadFrame(stream, out var handshakeType, out var handshakePayload, MaxHandshakeBytes, handshakeDeadline,
-            BodyReadTimeoutMs) &&
-          TryAuthorizeHandshake(handshakeType, handshakePayload, out var grantedRole))
+      if (conn != null)
       {
-        // The handshake was authorized: tell the native side which role this connection was actually granted, so
-        // it can enforce that role on every later message rather than trusting one the sender claims.
-        Transport.DeliverServerAuthorized(connId, grantedRole);
-
-        client.ReceiveTimeout = 0;
-
-        var admitted = new Connection(client, connId, new SendQueue(MaxQueuedSendBytes));
-        admitted.Sender = new Thread(() => SendLoop(admitted)) { IsBackground = true, Name = "ecs3d-net-send" };
-        conn = admitted;
-        admitted.Sender.Start();
-
-        lock (_clientsLock)
-        {
-          _pending.Remove(client);
-          _clients.Add(conn);
-        }
-
         ReadUntilClosed(stream, connId, LimitsFor(grantedRole));
-      }
-      else
-      {
-        Rejections.Warn("Rejected a connection that failed the handshake.");
       }
     }
     catch
@@ -498,9 +511,11 @@ internal sealed class TcpBackend : TransportBackend
   {
     if (_clientRunning)
     {
-      return 1;
+      return (byte)ConnectResult.Accepted;
     }
 
+    var deadline = Environment.TickCount64 + ConnectTimeoutMs;
+    ConnectResult result;
     TcpClient? client = null;
     try
     {
@@ -515,29 +530,36 @@ internal sealed class TcpBackend : TransportBackend
 
       client.NoDelay = true;
 
-      // Send role + token as the first frame so the server can authorize this connection (in
+      // Send version + role + token as the first frame so the server can authorize this connection (in
       // particular grant Role.editor) before any protocol message. Same wire format everywhere.
       SendHandshake(client, role, token);
+      result = AwaitAnswer(client, deadline);
+
+      if (result != ConnectResult.Accepted)
+      {
+        Transport.Log(TransportLogLevel.Warn, $"Connection to {host}:{port} was not accepted: {result}.");
+      }
     }
     catch (OperationCanceledException)
     {
       Transport.Log(TransportLogLevel.Warn, $"Connect to {host}:{port} timed out after {ConnectTimeoutMs} ms.");
-
-      try { client?.Close(); } catch { /* ignore */ }
-
-      return 0;
+      result = ConnectResult.TimedOut;
     }
     catch (Exception e)
     {
       Transport.Log(TransportLogLevel.Warn, $"Client failed to connect to {host}:{port}: {e.Message}");
+      result = FailureFrom(e);
+    }
 
+    if (result != ConnectResult.Accepted)
+    {
       try { client?.Close(); } catch { /* ignore */ }
 
-      return 0;
+      return (byte)result;
     }
 
     // Started after the handshake is written, so nothing can reach the socket ahead of it.
-    var link = new ClientLink(client, new SendQueue(MaxQueuedClientBytes));
+    var link = new ClientLink(client!, new SendQueue(MaxQueuedClientBytes));
     link.Sender = new Thread(() => ClientSendLoop(link)) { IsBackground = true, Name = "ecs3d-net-send" };
     link.Sender.Start();
     _link = link;
@@ -547,7 +569,22 @@ internal sealed class TcpBackend : TransportBackend
     _clientThread.Start();
 
     Transport.Log(TransportLogLevel.Info, $"Connected to {host}:{port}.");
-    return 1;
+    return (byte)result;
+  }
+
+  // Reads the server's answer to the handshake, within what is left of the connect deadline. Reads exactly
+  // that frame, so whatever follows it is left for the receive loop.
+  private static ConnectResult AwaitAnswer(TcpClient client, long deadline)
+  {
+    client.ReceiveTimeout = (int)Math.Max(1, deadline - Environment.TickCount64);
+    if (!ReadFrame(client.GetStream(), out var type, out var payload, MaxHandshakeBytes, deadline))
+    {
+      return Environment.TickCount64 >= deadline ? ConnectResult.TimedOut : ConnectResult.Failed;
+    }
+
+    client.ReceiveTimeout = 0;
+
+    return ReadAnswer(type, payload);
   }
 
   public override void ClientDisconnect()
@@ -717,15 +754,9 @@ internal sealed class TcpBackend : TransportBackend
 
   // -- Framing helpers --
 
-  private static void SendHandshake(TcpClient client, byte role, string token)
+  private void SendHandshake(TcpClient client, byte role, string token)
   {
-    var tokenBytes = Encoding.UTF8.GetBytes(token);
-
-    var payload = new byte[1 + tokenBytes.Length];
-    payload[0] = role;
-    Array.Copy(tokenBytes, 0, payload, 1, tokenBytes.Length);
-
-    var frame = FrameBytes(HandshakeType, payload);
+    var frame = FrameBytes(HandshakeType, HandshakePayload(role, token));
     client.GetStream().Write(frame, 0, frame.Length);
   }
 

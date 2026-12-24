@@ -6,6 +6,7 @@ add_library(${PROJECT_NAME}
   ClientTransport.h
   CommandLineSplit.cpp
   CommandLineSplit.h
+  ConnectResult.h
   EditorConnections.cpp
   EditorConnections.h
   ManagedClientTransport.cpp
