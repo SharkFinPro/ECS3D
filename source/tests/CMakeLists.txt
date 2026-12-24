@@ -160,6 +160,7 @@ add_executable(${PROJECT_NAME}
   TransformHierarchyTest.cpp
   ColliderBindingsTest.cpp
   WorldBindingsTest.cpp
+  WorldDestroyTest.cpp
   ModelImportCheckTest.cpp
   ProjectErrorListTest.cpp
   ModelRendererBindingsTest.cpp

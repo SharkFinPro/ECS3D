@@ -177,8 +177,9 @@ A server the editor spawned is trusted, and an editor with no `--project` has no
 
 Runtime structural changes from a *script* (spawn/destroy) take a third path: lightweight
 `objectSpawned` (one packed `Object`) / `objectDestroyed` (a uuid) messages the client splices into/out of
-its scene incrementally — kept off the full-snapshot path so frequent spawning stays cheap. Build/apply
-live in `data/Replication.{h,cpp}`; a late joiner still gets the objects via the normal join snapshot.
+its scene incrementally — kept off the full-snapshot path so frequent spawning stays cheap. A destroyed subtree
+is one `objectDestroyed` per object, children first, since applying one moves that object's children up a level.
+Build/apply live in `data/Replication.{h,cpp}`; a late joiner still gets the objects via the normal join snapshot.
 The join, playerSlot, sceneStatus and editStatus payloads are built and parsed there too
 (`replication::buildJoin`/`parseJoinNonce`, `buildPlayerSlot`/`parsePlayerSlot`,
 `buildSceneStatus`/`parseSceneStatus`, `buildEditStatus`/`parseEditStatus`); each parser returns nullopt on a

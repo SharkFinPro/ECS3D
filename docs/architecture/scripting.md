@@ -172,6 +172,10 @@ values back.
 `World.setObjectName(uuid, name)` renames a live object at once, refusing an unknown or marked-for-deletion object
 or an empty name. It replicates through the same deduped `objectComponentsChanged` resync as the component ops
 below, since `Object::pack`/`unpack` carry the name.
+`World.destroy(uuid)` marks the object's whole subtree, children before their parent, and records one destroy for
+each object it newly marks. The order matters because the deletion pass moves the children of whatever it removes up
+a level. `World.destroy(uuid, keepChildren: true)` marks the object alone, so its children move up and stay. The
+editor's Delete also keeps children.
 `World.spawnEffect(effectUuid, position[, rotation])` spawns an object named after the effect with a `ParticleEmitter`
 that has `destroyWhenFinished` on, through the same `objectSpawned` path as `spawnPrefab` and with the same refusals
 (scene stopped, uuid not a `ParticleEffect` whose body loads). `ParticleLifetimeSystem` (sim, ticked by `ServerApp`

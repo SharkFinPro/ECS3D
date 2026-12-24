@@ -241,11 +241,12 @@ public class WorldWrapperTests : IDisposable
   }
 
   [Fact]
-  public void Destroy_PassesUuid()
+  public void Destroy_TakesTheChildrenUnlessAskedToKeepThem()
   {
     World.destroy("u-9");
+    World.destroy("u-10", keepChildren: true);
 
-    Assert.Equal(new[] { "World.destroyObject(u-9)" }, FakeNatives.Calls);
+    Assert.Equal(new[] { "World.destroyObject(u-9,0)", "World.destroyObject(u-10,1)" }, FakeNatives.Calls);
   }
 
   [Fact]

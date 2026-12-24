@@ -511,8 +511,8 @@ namespace {
     const auto other = fixtures::addObject(scene, "Other");
     const auto uuid = uuidOf(object);
 
-    bindings.destroyObject(uuid.c_str());
-    bindings.destroyObject(uuid.c_str());
+    bindings.destroyObject(uuid.c_str(), false);
+    bindings.destroyObject(uuid.c_str(), false);
 
     EXPECT_TRUE(scene.objectManager->isMarkedForDeletion(object));
     EXPECT_FALSE(scene.objectManager->isMarkedForDeletion(other));
@@ -526,14 +526,14 @@ namespace {
   {
     const auto object = fixtures::addObject(scene, "Survivor");
 
-    bindings.destroyObject(uuids::to_string(unknownUUID()).c_str());
-    bindings.destroyObject("not-a-uuid");
-    bindings.destroyObject(nullptr);
+    bindings.destroyObject(uuids::to_string(unknownUUID()).c_str(), false);
+    bindings.destroyObject("not-a-uuid", false);
+    bindings.destroyObject(nullptr, false);
     EXPECT_TRUE(BindingContext::takeDestroyed().empty());
     EXPECT_FALSE(scene.objectManager->isMarkedForDeletion(object));
 
     // Positive control: the same call with the live uuid does record.
-    bindings.destroyObject(uuidOf(object).c_str());
+    bindings.destroyObject(uuidOf(object).c_str(), false);
     EXPECT_EQ(BindingContext::takeDestroyed().size(), 1u);
   }
 
@@ -590,7 +590,7 @@ namespace {
     const auto doomed = fixtures::addObject(scene, "Doomed");
     const auto alive = fixtures::addObject(scene, "Alive");
 
-    bindings.destroyObject(uuidOf(doomed).c_str());
+    bindings.destroyObject(uuidOf(doomed).c_str(), false);
 
     EXPECT_FALSE(bindings.setObjectName(uuidOf(doomed).c_str(), "Ghost"));
     EXPECT_EQ(doomed->getName(), "Doomed");
