@@ -1,6 +1,8 @@
 project(ECS3DData)
 
 add_library(${PROJECT_NAME}
+  ColliderOffsetMigration.cpp
+  ColliderOffsetMigration.h
   ComponentRegistry.cpp
   ComponentRegistry.h
   ComponentRegistration.cpp
@@ -161,6 +163,7 @@ add_library(${PROJECT_NAME}
   objects/components/collisions/BoxCollider.h
   objects/components/collisions/CapsuleCollider.cpp
   objects/components/collisions/CapsuleCollider.h
+  objects/components/collisions/ColliderPlacement.h
   objects/components/collisions/CylinderCollider.cpp
   objects/components/collisions/CylinderCollider.h
   objects/components/collisions/SphereCollider.cpp
