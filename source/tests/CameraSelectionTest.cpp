@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "ComponentRegistry.h"
+#include "Replication.h"
 #include "TestScene.h"
 #include "objects/CameraSelection.h"
 #include "objects/Object.h"
@@ -12,6 +13,7 @@
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
+#include <Protocol.h>
 #include <glm/geometric.hpp>
 #include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
@@ -398,4 +400,30 @@ TEST(CameraRayThrough, ADegenerateViewOrACursorOutsideItHasNoRay)
   EXPECT_FALSE(cameraRayThrough(camera, 10.0f, 10.0f, viewWidth, std::nanf("")).has_value());
   EXPECT_FALSE(cameraRayThrough(camera, 10.0f, 10.0f, HUGE_VALF, viewHeight).has_value());
   EXPECT_FALSE(cameraRayThrough(camera, 10.0f, 10.0f, viewWidth, HUGE_VALF).has_value());
+}
+
+TEST(CameraSelection, AReorderedViewAndALaterJoinerPickTheSameCamera)
+{
+  const auto scene = fixtures::makeScene();
+  const auto first = addObject(scene, "A");
+  addCamera(scene, first, true);
+  const auto second = addObject(scene, "B");
+  addCamera(scene, second, true);
+  ASSERT_EQ(findActiveCamera(*scene.objectManager, std::nullopt), first);
+
+  const auto reorder = replication::buildReorderObject(second->getUUID(), nullptr, 0);
+  ASSERT_EQ(replication::applySceneEdit(*scene.objectManager, reorder), replication::SceneEditResult::applied);
+
+  net::Message snapshot(net::MessageType::snapshot);
+  scene.objectManager->pack(snapshot);
+  ObjectManager joiner(scene.componentRegistry);
+  net::MessageReader reader(snapshot);
+  joiner.unpack(reader);
+
+  const auto reordered = findActiveCamera(*scene.objectManager, std::nullopt);
+  const auto joined = findActiveCamera(joiner, std::nullopt);
+  ASSERT_TRUE(reordered);
+  ASSERT_TRUE(joined);
+  EXPECT_EQ(reordered->getUUID(), second->getUUID());
+  EXPECT_EQ(joined->getUUID(), second->getUUID());
 }

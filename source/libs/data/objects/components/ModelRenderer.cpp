@@ -1,4 +1,5 @@
 #include "ModelRenderer.h"
+#include "ComponentFieldReader.h"
 #include "FiniteCheck.h"
 #include "WireTypes.h"
 #include <nlohmann/json.hpp>
@@ -16,16 +17,6 @@ bool ModelRenderer::getShouldRender() const
 void ModelRenderer::setShouldRender(const bool shouldRender)
 {
   m_shouldRender = shouldRender;
-}
-
-bool ModelRenderer::getUseStandardPipeline() const
-{
-  return m_useStandardPipeline;
-}
-
-void ModelRenderer::setUseStandardPipeline(const bool useStandardPipeline)
-{
-  m_useStandardPipeline = useStandardPipeline;
 }
 
 float ModelRenderer::getReflectivity() const
@@ -83,7 +74,6 @@ nlohmann::json ModelRenderer::serialize()
   const nlohmann::json data = {
     { "type", "ModelRenderer" },
     { "shouldRender", m_shouldRender },
-    { "useStandardPipeline", m_useStandardPipeline },
     { "reflectivity", m_reflectivity },
     { "modelUUID", m_modelUUID.is_nil() ? "" : uuids::to_string(m_modelUUID) },
     { "textureUUID", m_textureUUID.is_nil() ? "" : uuids::to_string(m_textureUUID) },
@@ -97,11 +87,11 @@ void ModelRenderer::loadFromJSON(const nlohmann::json& componentData)
 {
   m_shouldRender = componentData.at("shouldRender");
 
-  // value() with defaults: these fields are absent from projects saved before they existed.
-  m_useStandardPipeline = componentData.value("useStandardPipeline", true);
+  // A project may omit reflectivity.
   if (const auto it = componentData.find("reflectivity"); it != componentData.end())
   {
-    setReflectivity(finiteCheck::readFloatOrNaN(*it));
+    setReflectivity(componentField::readFloat(*this, *it, "reflectivity", m_reflectivity,
+                                              componentField::NonNumber::skipped));
   }
   else
   {
@@ -129,7 +119,6 @@ void ModelRenderer::pack(net::Message& message) const
   message.write(ComponentType::modelRenderer);
 
   message.write(m_shouldRender);
-  message.write(m_useStandardPipeline);
   message.write(m_reflectivity);
 
   message.write(m_modelUUID);
@@ -139,11 +128,17 @@ void ModelRenderer::pack(net::Message& message) const
 
 void ModelRenderer::unpack(net::MessageReader& messageReader)
 {
-  m_shouldRender = messageReader.read<bool>();
-  m_useStandardPipeline = messageReader.read<bool>();
-  setReflectivity(messageReader.read<float>());
+  const auto shouldRender = messageReader.read<bool>();
+  const auto reflectivity = messageReader.read<float>();
+  const auto modelUUID = messageReader.read<uuids::uuid>();
+  const auto textureUUID = messageReader.read<uuids::uuid>();
+  const auto specularMapUUID = messageReader.read<uuids::uuid>();
 
-  m_modelUUID = messageReader.read<uuids::uuid>();
-  m_textureUUID = messageReader.read<uuids::uuid>();
-  m_specularMapUUID = messageReader.read<uuids::uuid>();
+  componentField::requireFinite(reflectivity, "ModelRenderer: non-finite reflectivity");
+
+  m_shouldRender = shouldRender;
+  setReflectivity(reflectivity);
+  m_modelUUID = modelUUID;
+  m_textureUUID = textureUUID;
+  m_specularMapUUID = specularMapUUID;
 }

@@ -21,6 +21,9 @@ struct ViewRect {
 void setView(InputSnapshot& snapshot, float cursorX, float cursorY, const ViewRect& rect,
              const std::optional<uuids::uuid>& camera);
 
+// The inputState message a snapshot is sent as.
+[[nodiscard]] replication::InputStatePayload toPayload(const InputSnapshot& snapshot);
+
 }
 
 #endif //INPUTVIEW_H

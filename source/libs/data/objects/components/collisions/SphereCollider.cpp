@@ -1,4 +1,6 @@
 #include "SphereCollider.h"
+#include "ColliderPlacement.h"
+#include "../ComponentFieldReader.h"
 #include "../FiniteCheck.h"
 #include "../Transform.h"
 #include "../../Object.h"
@@ -83,9 +85,9 @@ nlohmann::json SphereCollider::serialize()
 void SphereCollider::loadFromJSON(const nlohmann::json& componentData)
 {
   const auto& position = componentData.at("position");
-  m_position.set(glm::vec3(position.at(0), position.at(1), position.at(2)));
+  m_position.set(componentField::readVec3(*this, position, "position", m_position.get()));
 
-  m_radius.set(componentData.at("radius"));
+  m_radius.set(componentField::readFloat(*this, componentData.at("radius"), "radius", m_radius.get()));
 
   // value() (not at()): a blob written before triggers/layers existed, or hand-authored like the default
   // project's, has no such key - and at() would throw the whole project load away over an absent flag.
@@ -104,7 +106,7 @@ glm::vec3 SphereCollider::getPosition()
 
   const std::shared_ptr<Transform> transform = m_transform_ptr.lock();
 
-  return m_position.get() + transform->getPosition();
+  return colliderWorldCenter(*transform, m_position.get());
 }
 
 glm::vec3 SphereCollider::findFurthestPoint(const glm::vec3& direction)
@@ -118,7 +120,7 @@ const SphereSupport& SphereCollider::getWorldSupport()
       m_shapeDirty || m_currentTransformUpdateID != transform.getWorldUpdateID())
   {
     m_worldSupport.transformPosition = transform.getPosition();
-    m_worldSupport.offset = m_position.get();
+    m_worldSupport.offset = colliderWorldOffset(transform, m_position.get());
     m_worldSupport.radius = compMax(glm::abs(transform.getScale())) * m_radius.get();
     m_currentTransformUpdateID = transform.getWorldUpdateID();
     m_shapeDirty = false;
@@ -141,12 +143,22 @@ void SphereCollider::pack(net::Message& message) const
 
 void SphereCollider::unpack(net::MessageReader& messageReader)
 {
-  m_renderCollider = messageReader.read<bool>();
-  m_position.set(messageReader.read<glm::vec3>());
-  m_radius.set(messageReader.read<float>());
-  m_isTrigger = messageReader.read<bool>();
-  setLayer(messageReader.read<uint32_t>());
-  m_mask = messageReader.read<uint32_t>();
+  const auto renderCollider = messageReader.read<bool>();
+  const auto position = messageReader.read<glm::vec3>();
+  const auto radius = messageReader.read<float>();
+  const auto isTrigger = messageReader.read<bool>();
+  const auto layer = messageReader.read<uint32_t>();
+  const auto mask = messageReader.read<uint32_t>();
+
+  componentField::requireFinite(position, "SphereCollider: non-finite position");
+  componentField::requireFinite(radius, "SphereCollider: non-finite radius");
+
+  m_renderCollider = renderCollider;
+  m_position.set(position);
+  m_radius.set(radius);
+  m_isTrigger = isTrigger;
+  setLayer(layer);
+  m_mask = mask;
 
   m_shapeDirty = true;
   invalidateBoundingBox();

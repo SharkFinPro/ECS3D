@@ -190,8 +190,8 @@ Events: none. Showcase use: not used by the planned scenes; it is meant for your
 
 Object script. On a fresh press of a key (by any player), or every so often on a timer, finds bodies with a
 `RigidBody` within a radius and gives each a velocity change away from the center. The push falls off
-linearly to zero at the edge and is tilted upward. The script's own object is skipped, and it logs how many
-bodies it hit.
+linearly to zero at the edge and is tilted upward. The script's own object and trigger colliders are skipped, and it
+logs how many bodies it hit.
 
 | Label | Type | Default |
 |-------|------|---------|
@@ -264,9 +264,9 @@ Publishes: `collected` (or the name in Event Name) with a `CollectedEvent`. Show
 
 ### LaserPointer
 
-Object script. Each tick casts a ray from its object along a direction, turned by the object's rotation and
-ignoring the object itself. It moves a marker object to the hit point and hides the marker on a miss. When
-the hit object changes it logs the new object's name (or "nothing").
+Object script. Each tick casts a ray from its object along a direction, turned by the object's rotation and ignoring
+the object itself and any trigger colliders. It moves a marker object to the hit point and hides the marker on a
+miss. When the hit object changes it logs the new object's name (or "nothing").
 
 | Label | Type | Default |
 |-------|------|---------|
@@ -280,14 +280,14 @@ none. Showcase use: used by Welcome (the Watcher, with a marker on whatever it l
 
 ### DragLauncher
 
-Object script for a player's body (the object needs a `PlayerController`). Pressing the left mouse button
-casts the ray under that player's cursor, ignoring the player's own object. If it hits an object with a
-`RigidBody`, that object is grabbed. While the button is held, the pull is where the cursor ray is at the
+Object script for a player's body (the object needs a `PlayerController`). Pressing the left mouse button casts the
+ray under that player's cursor, ignoring the player's own object and any trigger colliders. If it hits an object
+with a `RigidBody`, that object is grabbed. While the button is held, the pull is where the cursor ray is at the
 grab depth (its distance from the camera at the press), relative to the grab point, which follows the object.
-Walking or turning while holding does not change the pull by itself. Releasing sets the grabbed body's
-velocity to the pull, reversed and multiplied by Strength, so a longer pull is a faster launch, up to Max
-Speed. A pull shorter than Min Drag launches nothing. The grab is dropped if the object disappears or the
-window loses focus. A button already held when the script starts is not a press.
+Walking or turning while holding does not change the pull by itself. Releasing sets the grabbed body's velocity to
+the pull, reversed and multiplied by Strength, so a longer pull is a faster launch, up to Max Speed. A pull shorter
+than Min Drag launches nothing. The grab is dropped if the object disappears or the window loses focus. A button
+already held when the script starts is not a press.
 
 | Label | Type | Default |
 |-------|------|---------|

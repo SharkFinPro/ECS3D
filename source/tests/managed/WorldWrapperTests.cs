@@ -241,11 +241,12 @@ public class WorldWrapperTests : IDisposable
   }
 
   [Fact]
-  public void Destroy_PassesUuid()
+  public void Destroy_TakesTheChildrenUnlessAskedToKeepThem()
   {
     World.destroy("u-9");
+    World.destroy("u-10", keepChildren: true);
 
-    Assert.Equal(new[] { "World.destroyObject(u-9)" }, FakeNatives.Calls);
+    Assert.Equal(new[] { "World.destroyObject(u-9,0)", "World.destroyObject(u-10,1)" }, FakeNatives.Calls);
   }
 
   [Fact]
@@ -260,7 +261,7 @@ public class WorldWrapperTests : IDisposable
     Assert.Equal(2.5f, hit.distance);
     Assert.Equal(new Vector3(1f, 2f, 3f), hit.point);
     Assert.Equal(new Vector3(0f, 1f, 0f), hit.normal);
-    Assert.Equal(new[] { "World.raycast(1,2,3,0,0,-1,50,6,me)" }, FakeNatives.Calls);
+    Assert.Equal(new[] { "World.raycast(1,2,3,0,0,-1,50,6,me,0)" }, FakeNatives.Calls);
   }
 
   [Fact]
@@ -270,7 +271,7 @@ public class WorldWrapperTests : IDisposable
 
     World.raycast(Vector3.Zero, Vector3.UnitX, 1f, out _);
 
-    Assert.Equal(new[] { "World.raycast(0,0,0,1,0,0,1,4294967295,)" }, FakeNatives.Calls);
+    Assert.Equal(new[] { "World.raycast(0,0,0,1,0,0,1,4294967295,,0)" }, FakeNatives.Calls);
   }
 
   [Fact]
@@ -324,7 +325,23 @@ public class WorldWrapperTests : IDisposable
     var result = World.overlapSphere(new Vector3(1f, 2f, 3f), 4f, 0x3u, "me");
 
     Assert.Equal(new[] { "a", "b" }, result);
-    Assert.Equal(new[] { "World.overlapSphere(1,2,3,4,3,me)" }, FakeNatives.Calls);
+    Assert.Equal(new[] { "World.overlapSphere(1,2,3,4,3,me,0)" }, FakeNatives.Calls);
+  }
+
+  [Fact]
+  public void Queries_PassIncludeTriggersToNative()
+  {
+    FakeNatives.SetString("World.raycast", "");
+    FakeNatives.SetString("World.overlapSphere", "");
+
+    World.raycast(Vector3.Zero, Vector3.UnitX, 1f, out _, includeTriggers: true);
+    World.overlapSphere(Vector3.Zero, 1f, includeTriggers: true);
+
+    Assert.Equal(new[]
+    {
+      "World.raycast(0,0,0,1,0,0,1,4294967295,,1)",
+      "World.overlapSphere(0,0,0,1,4294967295,,1)"
+    }, FakeNatives.Calls);
   }
 
   [Fact]

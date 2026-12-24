@@ -50,8 +50,8 @@ namespace {
     target.objectManager->unpack(reader);
   }
 
-  // Delivers a transform the way a peer would: straight off the wire. Transform::unpack drops a non-finite
-  // vector and keeps the previous one, like every setter.
+  // Delivers a non-finite transform the way a peer would: straight off the wire, where Transform::unpack
+  // refuses it.
   // Argument order follows Transform::unpack: position, rotation, scale.
   void unpackTransform(const std::shared_ptr<Object>& object, const glm::vec3& position,
                        const glm::vec3& rotation, const glm::vec3& scale)
@@ -62,7 +62,7 @@ namespace {
     message.write(scale);
 
     net::MessageReader reader(message);
-    transformOf(object)->unpack(reader);
+    EXPECT_THROW(transformOf(object)->unpack(reader), RefusedPayload);
   }
 
   net::Message deltaOf(const Scene& scene)
@@ -144,6 +144,61 @@ TEST(StateDelta, ReproducesATransformOnTheReceivingScene)
   EXPECT_EQ(replicated->getLocalPosition(), glm::vec3(1.5f, -2.25f, 3.0f));
   EXPECT_EQ(replicated->getLocalRotation(), glm::vec3(10, 20, 30));
   EXPECT_EQ(replicated->getLocalScale(), glm::vec3(2, 4, 8));
+}
+
+TEST(StateDelta, ApplyingAnUnchangedTransformLeavesTheWorldUpdateIDAlone)
+{
+  const auto source = makeScene();
+  const auto target = makeScene();
+
+  const auto first = addObject(source, "First");
+  const auto second = addObject(source, "Second");
+  transformOf(first)->setPosition({ 1, 2, 3 });
+  transformOf(second)->setRotation({ 10, 20, 30 });
+  snapshotInto(source, target);
+
+  const auto firstView = transformOf(findByName(target, "First"));
+  const auto secondView = transformOf(findByName(target, "Second"));
+  const auto firstID = firstView->getWorldUpdateID();
+  const auto secondID = secondView->getWorldUpdateID();
+
+  replication::unpackStateDelta(*target.objectManager, deltaOf(source));
+
+  EXPECT_EQ(firstView->getWorldUpdateID(), firstID);
+  EXPECT_EQ(secondView->getWorldUpdateID(), secondID);
+
+  transformOf(first)->setPosition({ 4, 5, 6 });
+  replication::unpackStateDelta(*target.objectManager, deltaOf(source));
+
+  EXPECT_NE(firstView->getWorldUpdateID(), firstID);
+  EXPECT_EQ(secondView->getWorldUpdateID(), secondID);
+}
+
+TEST(StateDelta, ADeltaThatDiffersInAnyOneVectorMovesTheWorldUpdateID)
+{
+  const auto source = makeScene();
+  const auto target = makeScene();
+
+  const auto object = addObject(source, "Object");
+  snapshotInto(source, target);
+
+  const auto view = transformOf(findByName(target, "Object"));
+  auto last = view->getWorldUpdateID();
+  const auto expectChanged = [&]()
+  {
+    replication::unpackStateDelta(*target.objectManager, deltaOf(source));
+    EXPECT_NE(view->getWorldUpdateID(), last);
+    last = view->getWorldUpdateID();
+  };
+
+  transformOf(object)->setPosition({ 1, 0, 0 });
+  expectChanged();
+
+  transformOf(object)->setRotation({ 0, 45, 0 });
+  expectChanged();
+
+  transformOf(object)->setScale({ 1, 2, 1 });
+  expectChanged();
 }
 
 TEST(StateDelta, SendsWhatARunningSceneShowsRatherThanWhatItWouldSave)
@@ -322,6 +377,23 @@ TEST_F(StateDeltaLogTest, LogsAnErrorOnceAndSkipsAnObjectWhoseTransformHasAForei
   transformOf(misowned)->setOwner(healthy.get());
   ASSERT_EQ(entryUuids(deltaOf(source)).size(), 1u);
   EXPECT_EQ(sink->snapshot().size(), 2u);
+}
+
+TEST_F(StateDeltaLogTest, ChecksForAForeignOwnerEvenOnAnObjectThatDidNotChange)
+{
+  const auto sink = addRingBuffer();
+
+  const auto source = makeScene();
+
+  const auto healthy = addObject(source, "Healthy");
+  const auto misowned = addObject(source, "Misowned");
+  transformOf(misowned)->setOwner(healthy.get());
+
+  net::Message message(net::MessageType::stateDelta);
+  const auto count = replication::packStateDelta(message, *source.objectManager, Transform::latestUpdateID());
+
+  EXPECT_EQ(count, 0u);
+  EXPECT_EQ(sink->snapshot().size(), 1u);
 }
 
 TEST(StateDelta, AnEntryForAnObjectTheReceiverDoesNotHaveDoesNotDerailTheRest)

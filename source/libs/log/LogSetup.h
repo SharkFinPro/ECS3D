@@ -25,7 +25,8 @@ std::shared_ptr<FileSink> addFileSinkFromArguments(int argc, char** argv, std::s
                                                    LogCategory category,
                                                    const std::filesystem::path& logDirectory);
 
-// Gives up the slot this process holds, so the next default log opens in the lowest free one. For tests.
+// Gives up the slot and the log locks this process holds, so the next default log opens in the lowest free
+// one. For tests.
 void releaseCurrentLogSlot();
 
 // The slot this process took for its default log file, 1 when none was taken.

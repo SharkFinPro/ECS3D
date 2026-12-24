@@ -23,9 +23,11 @@ and `InputState` is keyed by that slot. A script reads *its own* player through 
 (`PlayerInput`), which resolves `object → PlayerController.playerSlot → InputState[slot]`; the global
 `InputUtils` stays a player-agnostic aggregate. `PlayerController` is an ordinary replicated data
 component (slot is editable + serialized), so possession is visible to the editor and to clients — the
-hook the camera uses to pick "whose view" (see [camera-and-input.md](camera-and-input.md)). Mouse delta/scroll and key edges
-(`wasPressedThisTick`) accumulate between fixed ticks and are reset per tick by
-`InputState::clearMouseDeltas()`/`commitInputEdges()`. Forces
+hook the camera uses to pick "whose view" (see [camera-and-input.md](camera-and-input.md)). Mouse delta and scroll
+accumulate between fixed ticks and are reset by `InputState::clearMouseDeltas()`. Key presses and
+releases (`wasPressedThisTick`) are counted as messages arrive, so a tap between two ticks reads
+as pressed and released on that tick. `commitInputEdges()` consumes one of each per tick, and further ones wait for
+later ticks. A tick that runs no scripts discards them (`discardInputEdges()`). Forces
 requested from a script are buffered on the `RigidBody` data (pending-force queue) and drained by
 `PhysicsSystem`, keeping `scripting` independent of `sim`. Each carries a `ForceMode` (`RigidBody.h`,
 mirrored by ScriptBridge's `ForceMode`) that says its units: a force is newtons and an acceleration meters per
@@ -60,7 +62,8 @@ pass — the same "buffer plain data, let the app carry it" shape as pending for
 `scripting`. Dispatch returns before any object lookup for an object with no attached script, so contacts
 between unscripted bodies cost nothing; (4) **sim→script *queries* cross by function-pointer injection.** Query behavior stays in a
 `sim` system (`SceneQueries`: raycast/overlapSphere; the ignored object's same-body colliders are skipped too, but a
-descendant with a rigid body of its own is not), and `ServerApp` injects its statics into
+descendant with a rigid body of its own is not, and trigger colliders are skipped unless the script passes
+`includeTriggers`), and `ServerApp` injects its statics into
 `BindingContext` (`setRaycast`/`setOverlapSphere`) at startup; the `World` bindings call through them. The
 injected signatures use only shared types (`ObjectManager`/`glm`/`uuid`), so no library learns the other —
 the pattern to reuse for any future sim query exposed to scripts; (5) **a read-only script binding for
@@ -94,6 +97,16 @@ deleted in the Assets inspector, since the next sync would restore it. A later S
 such as the new-script action's, merges into the existing one and fills in the path.
 
 ## Compilation and hot reload
+
+Scripts compile optimized by default. The server's `--debug-scripts` flag compiles them unoptimized instead, for
+stepping through them in a debugger. The mode goes to the bridge's `init` and holds for every later reload, and the
+compile log line names it ("(optimized)" or "(debug)"). Both modes emit a portable PDB that is loaded with the
+assembly, so a faulting script's logged stack trace names its source file and line. Optimized code can be inlined, and
+an inlined helper has no frame of its own. The editor passes the flag to the
+server it spawns when its "Debug scripts" preference is on; the client never passes it.
+
+Measured on a headless server with a scene script that compares 300 points with each other every tick (Windows,
+best of 300 ticks, two runs per mode): 0.30 and 0.37 ms optimized, 2.5 and 2.8 ms debug.
 
 A hot reload compiles before swapping (`reloadScripts` reports whether it did), so a compile error leaves the previous scripts running and `ScriptSystem` keeps its attachments; a missing or empty script directory still unloads them.
 A project's own scripts, `<project root>/scripts/**/*.cs`, compile together with the built-in
@@ -172,6 +185,10 @@ values back.
 `World.setObjectName(uuid, name)` renames a live object at once, refusing an unknown or marked-for-deletion object
 or an empty name. It replicates through the same deduped `objectComponentsChanged` resync as the component ops
 below, since `Object::pack`/`unpack` carry the name.
+`World.destroy(uuid)` marks the object's whole subtree, children before their parent, and records one destroy for
+each object it newly marks. The order matters because the deletion pass moves the children of whatever it removes up
+a level. `World.destroy(uuid, keepChildren: true)` marks the object alone, so its children move up and stay. The
+editor's Delete also keeps children.
 `World.spawnEffect(effectUuid, position[, rotation])` spawns an object named after the effect with a `ParticleEmitter`
 that has `destroyWhenFinished` on, through the same `objectSpawned` path as `spawnPrefab` and with the same refusals
 (scene stopped, uuid not a `ParticleEffect` whose body loads). `ParticleLifetimeSystem` (sim, ticked by `ServerApp`

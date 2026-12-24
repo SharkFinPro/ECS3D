@@ -1,6 +1,9 @@
 project(ECS3DRender)
 
 add_library(${PROJECT_NAME}
+  AtlasPageSchedule.h
+  AtlasPageWriter.cpp
+  AtlasPageWriter.h
   RenderSystem.cpp
   RenderSystem.h
   RenderComponents.h
@@ -13,6 +16,7 @@ add_library(${PROJECT_NAME}
   CapsuleGizmo.h
   CylinderGizmo.h
   LightGizmoVisibility.h
+  LightPlacement.h
   GridVisibility.h
   HullGizmoMesh.h
   InputCapture.cpp
@@ -21,6 +25,9 @@ add_library(${PROJECT_NAME}
   InputFocus.h
   InputView.cpp
   InputView.h
+  KeyEventLog.h
+  KeyEventRecorder.cpp
+  KeyEventRecorder.h
   FailedAssetList.h
   MissingAssetFallback.h
   ParticleBridge.cpp
@@ -43,8 +50,13 @@ add_library(${PROJECT_NAME}
   TerrainSurfaceSampling.h
   TerrainVolumeSource.cpp
   TerrainVolumeSource.h
+  ThumbnailAtlas.cpp
+  ThumbnailAtlas.h
+  ThumbnailCell.h
   ThumbnailImage.cpp
   ThumbnailImage.h
+  ThumbnailWorker.cpp
+  ThumbnailWorker.h
 )
 
 target_include_directories(${PROJECT_NAME} PUBLIC

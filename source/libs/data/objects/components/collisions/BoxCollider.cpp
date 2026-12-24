@@ -1,4 +1,6 @@
 #include "BoxCollider.h"
+#include "ColliderPlacement.h"
+#include "../ComponentFieldReader.h"
 #include "../FiniteCheck.h"
 #include "../RotationConvention.h"
 #include "../Transform.h"
@@ -97,9 +99,9 @@ void BoxCollider::loadFromJSON(const nlohmann::json& componentData)
   const auto& rotation = componentData.at("rotation");
   const auto& scale = componentData.at("scale");
 
-  m_position.set(glm::vec3(position.at(0), position.at(1), position.at(2)));
-  m_rotation.set(glm::vec3(rotation.at(0), rotation.at(1), rotation.at(2)));
-  m_scale.set(glm::vec3(scale.at(0), scale.at(1), scale.at(2)));
+  m_position.set(componentField::readVec3(*this, position, "position", m_position.get()));
+  m_rotation.set(componentField::readVec3(*this, rotation, "rotation", m_rotation.get()));
+  m_scale.set(componentField::readVec3(*this, scale, "scale", m_scale.get()));
 
   // value() (not at()): projects saved before triggers/layers/the gizmo flag existed have no such key.
   m_renderCollider = componentData.value("renderCollider", false);
@@ -117,7 +119,7 @@ glm::vec3 BoxCollider::getPosition()
 
   const std::shared_ptr<Transform> transform = m_transform_ptr.lock();
 
-  return m_position.get() + transform->getPosition();
+  return colliderWorldCenter(*transform, m_position.get());
 }
 
 glm::vec3 BoxCollider::getScale()
@@ -209,13 +211,25 @@ void BoxCollider::pack(net::Message& message) const
 
 void BoxCollider::unpack(net::MessageReader& messageReader)
 {
-  m_renderCollider = messageReader.read<bool>();
-  m_position.set(messageReader.read<glm::vec3>());
-  m_scale.set(messageReader.read<glm::vec3>());
-  m_rotation.set(messageReader.read<glm::vec3>());
-  m_isTrigger = messageReader.read<bool>();
-  setLayer(messageReader.read<uint32_t>());
-  m_mask = messageReader.read<uint32_t>();
+  const auto renderCollider = messageReader.read<bool>();
+  const auto position = messageReader.read<glm::vec3>();
+  const auto scale = messageReader.read<glm::vec3>();
+  const auto rotation = messageReader.read<glm::vec3>();
+  const auto isTrigger = messageReader.read<bool>();
+  const auto layer = messageReader.read<uint32_t>();
+  const auto mask = messageReader.read<uint32_t>();
+
+  componentField::requireFinite(position, "BoxCollider: non-finite position");
+  componentField::requireFinite(scale, "BoxCollider: non-finite scale");
+  componentField::requireFinite(rotation, "BoxCollider: non-finite rotation");
+
+  m_renderCollider = renderCollider;
+  m_position.set(position);
+  m_scale.set(scale);
+  m_rotation.set(rotation);
+  m_isTrigger = isTrigger;
+  setLayer(layer);
+  m_mask = mask;
 
   m_meshDirty = true;
   invalidateBoundingBox();
@@ -224,7 +238,7 @@ void BoxCollider::unpack(net::MessageReader& messageReader)
 void BoxCollider::generateTransformedMesh(const Transform& transform)
 {
   const auto scale = transform.getScale() * m_scale.get();
-  const auto position = transform.getPosition() + m_position.get();
+  const auto position = colliderWorldCenter(transform, m_position.get());
 
   glm::mat4 rotationMatrix;
   if (!transform.hasParentTransform())

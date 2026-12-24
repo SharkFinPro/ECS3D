@@ -35,6 +35,7 @@
 #include <ManagedServerTransport.h>
 #include <ManagedHost.h>
 #include <Log.h>
+#include <NewUuid.h>
 #include <RemoteLogSink.h>
 #include <nlohmann/json.hpp>
 #include <uuid.h>
@@ -44,7 +45,6 @@
 #include <exception>
 #include <future>
 #include <memory>
-#include <random>
 #include <string>
 #include <thread>
 #include <utility>
@@ -53,7 +53,8 @@
 void ServerApp::buildScriptSystem()
 {
   const auto scriptDirs = scripting::scriptDirectories(scripting::defaultUserScriptsDir, m_projectRoot);
-  m_scriptSystem = std::make_shared<ScriptSystem>(makeScriptEngineFactory(m_host, scriptDirs), scriptDirs);
+  m_scriptSystem = std::make_shared<ScriptSystem>(makeScriptEngineFactory(m_host, scriptDirs, m_options.debugScripts),
+                                                  scriptDirs);
 }
 
 ServerApp::ServerApp(LaunchOptions options)
@@ -106,8 +107,7 @@ ServerApp::ServerApp(LaunchOptions options)
   BindingContext::setAssetRegistry(m_assetRegistry.get());
 
   // A restarted server must read as a different project load to the editors attached to it.
-  std::mt19937 rng{ std::random_device{}() };
-  m_projectPacker->setProjectLoadId(uuids::uuid_random_generator{ rng }());
+  m_projectPacker->setProjectLoadId(newUuid());
 
   // Built once the project is located, since the project's own scripts compile with the built-in ones.
   if (!m_options.project.empty())
@@ -135,7 +135,8 @@ ServerApp::ServerApp(LaunchOptions options)
   loadStartupProject();
   warmUp.get();
 
-  m_netServer->start(m_options.port, m_options.editMode, m_options.authToken);
+  m_netServer->setConnectionCaps(m_options.connectionCaps);
+  m_netServer->start(m_options.port, m_options.bindAddress, m_options.editMode, m_options.authToken);
   reportBoundPort();
 
   startLoadedScene();
@@ -379,15 +380,21 @@ void ServerApp::run()
     m_statsCursor.ticks += static_cast<uint64_t>(countedTicks);
     m_statsCursor.droppedSteps += static_cast<uint64_t>(droppedSteps);
 
-    const auto runStep = [this]
+    const auto runStep = [this, running]
     {
       fixedUpdate(m_fixedUpdateDt);
 
-      // The tick's scripts have read this tick's mouse motion + key edges; zero the accumulated delta/scroll
-      // and snapshot the current keys as "last tick's", so a still mouse reads zero and
-      // wasPressed/ReleasedThisTick reflect only genuinely new changes.
+      // The tick's scripts have read this tick's mouse motion and presses, so consume them. With no scripts
+      // running, nothing may be left to show up once play starts.
       InputState::clearMouseDeltas();
-      InputState::commitInputEdges();
+      if (running)
+      {
+        InputState::commitInputEdges();
+      }
+      else
+      {
+        InputState::discardInputEdges();
+      }
     };
 
     const bool ticked = plan.steps > 0;

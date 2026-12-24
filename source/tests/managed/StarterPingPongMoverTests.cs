@@ -224,7 +224,7 @@ public class StarterPingPongMoverTests : StarterMotionTargetsFixture
     var script = SidewaysPlatform(true);
     FakeNatives.Set("Collider.has", true);
     FakeNatives.Set("Collider.getShape", (int)ColliderShape.Box);
-    FakeNatives.Set("Collider.getBoxOffset", new Vector3(0f, 1f, 0f));
+    FakeNatives.Set("Collider.getBoxOffset", new Vector3(0f, 2f, 0f));
     FakeNatives.Set("Collider.getBoxOffset.ok", true);
     FakeNatives.Set("Collider.getBoxSize", new Vector3(1f, 2f, 1f));
     FakeNatives.Set("Collider.getBoxSize.ok", true);
@@ -234,7 +234,7 @@ public class StarterPingPongMoverTests : StarterMotionTargetsFixture
 
     Tick(script, 0.25f);
 
-    // Top is 0 + offset 1 + size 2 * scale 0.5 = 2: the riders at 1.5 and 1.8 sit inside it, not on it.
+    // Top is 0 + (offset 2 + size 2) * scale 0.5 = 2: the riders at 1.5 and 1.8 sit inside it, not on it.
     AssertVec(new Vector3(0f, 1.5f, 0f), Positions["above"]);
     AssertVec(new Vector3(0f, 1.8f, 0f), Positions["low"]);
 

@@ -44,23 +44,25 @@ internal static unsafe class FakeWorldNatives
   }
 
   [UnmanagedCallersOnly]
-  private static void WorldDestroyObject(IntPtr u) => Rec("World.destroyObject", u);
+  private static void WorldDestroyObject(IntPtr u, byte keepChildren) =>
+    Rec("World.destroyObject", u, keepChildren);
 
   // #lizard forgives
   [UnmanagedCallersOnly]
   [System.Diagnostics.CodeAnalysis.SuppressMessage("Major Code Smell", "S107",
     Justification = "Mirrors the native raycast signature.")]
   private static IntPtr WorldRaycast(float ox, float oy, float oz, float dx, float dy, float dz, float maxDistance,
-                                     uint layerMask, IntPtr ignore)
+                                     uint layerMask, IntPtr ignore, byte includeTriggers)
   {
-    Rec("World.raycast", ox, oy, oz, dx, dy, dz, maxDistance, layerMask, ignore);
+    Rec("World.raycast", ox, oy, oz, dx, dy, dz, maxDistance, layerMask, ignore, includeTriggers);
     return Get<IntPtr>("World.raycast");
   }
 
   [UnmanagedCallersOnly]
-  private static IntPtr WorldOverlapSphere(float x, float y, float z, float radius, uint layerMask, IntPtr ignore)
+  private static IntPtr WorldOverlapSphere(float x, float y, float z, float radius, uint layerMask, IntPtr ignore,
+                                           byte includeTriggers)
   {
-    Rec("World.overlapSphere", x, y, z, radius, layerMask, ignore);
+    Rec("World.overlapSphere", x, y, z, radius, layerMask, ignore, includeTriggers);
     return Get<IntPtr>("World.overlapSphere");
   }
 
@@ -92,9 +94,13 @@ internal static unsafe class FakeWorldNatives
     objectExists = (delegate* unmanaged<IntPtr, bool>)(void*)(delegate* unmanaged<IntPtr, byte>)&WorldObjectExists,
     getAllObjectUuids = &WorldGetAllObjectUuids,
     spawnObject = &WorldSpawnObject,
-    destroyObject = &WorldDestroyObject,
-    raycast = &WorldRaycast,
-    overlapSphere = &WorldOverlapSphere,
+    destroyObject =
+      (delegate* unmanaged<IntPtr, bool, void>)(void*)(delegate* unmanaged<IntPtr, byte, void>)&WorldDestroyObject,
+    raycast = (delegate* unmanaged<float, float, float, float, float, float, float, uint, IntPtr, bool, IntPtr>)
+      (void*)(delegate* unmanaged<float, float, float, float, float, float, float, uint, IntPtr, byte, IntPtr>)
+      &WorldRaycast,
+    overlapSphere = (delegate* unmanaged<float, float, float, float, uint, IntPtr, bool, IntPtr>)
+      (void*)(delegate* unmanaged<float, float, float, float, uint, IntPtr, byte, IntPtr>)&WorldOverlapSphere,
     spawnPrefab = &WorldSpawnPrefab,
     setObjectName = (delegate* unmanaged<IntPtr, IntPtr, bool>)(void*)(delegate* unmanaged<IntPtr, IntPtr, byte>)&WorldSetObjectName,
     spawnEffect = &WorldSpawnEffect

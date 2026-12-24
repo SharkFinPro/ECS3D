@@ -28,10 +28,13 @@ add_executable(${PROJECT_NAME}
   DefaultTerrainTiles.h
   DefaultWelcome.cpp
   DefaultWelcome.h
+  ParentChannel.cpp
+  ParentChannel.h
   RestPose.cpp
   RestPose.h
   ServerPolicy.h
   ServerStatsFeed.h
+  ServerUsage.h
   ShutdownSignal.cpp
   ShutdownSignal.h
   StatsSummary.h

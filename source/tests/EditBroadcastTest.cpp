@@ -206,6 +206,49 @@ TEST(EditBroadcastTest, RenamingOneObjectOfFiveThousandSendsUnderAKilobyte)
 }
 
 namespace {
+  nlohmann::json randomTreeEdit(const uuids::uuid& uuid, const uuids::uuid& other, std::mt19937& rng)
+  {
+    const auto* parent = rng() % 2 ? &other : nullptr;
+
+    switch (rng() % 5)
+    {
+      case 0: return replication::buildAddObject("Added", parent);
+      case 1: return replication::buildRemoveObject(uuid);
+      case 2: return replication::buildRemoveSubtree(uuid);
+      case 3: return replication::buildReparentObject(uuid, parent);
+      default: return replication::buildReorderObject(uuid, parent, rng() % 3);
+    }
+  }
+
+  nlohmann::json randomObjectEdit(const uuids::uuid& uuid, const uuids::uuid& other, std::mt19937& rng)
+  {
+    switch (rng() % 5)
+    {
+      case 0: return replication::buildAddComponent(uuid, rng() % 2 ? "RigidBody" : "Box");
+      case 1: return removeByType(uuid, rng() % 2 ? "RigidBody" : "Collider");
+      case 2: return replication::buildBatch({ replication::buildRenameObject(uuid, "Batched"),
+                                               replication::buildRemoveObject(other) });
+      default: return replication::buildRenameObject(uuid, "Name " + std::to_string(rng() % 100));
+    }
+  }
+
+  nlohmann::json randomCreatingEdit(const uuids::uuid& uuid, const uuids::uuid& prefab, const bool crowded,
+                                    const std::vector<nlohmann::json>& deleted, std::mt19937& rng)
+  {
+    const auto kind = rng() % 3;
+    if (kind == 0 && !deleted.empty())
+    {
+      return deleted[rng() % deleted.size()];
+    }
+
+    if (crowded)
+    {
+      return replication::buildRenameObject(uuid, "Crowded " + std::to_string(rng() % 100));
+    }
+
+    return kind == 1 ? replication::buildDuplicateObject(uuid) : replication::buildInstantiatePrefab(prefab);
+  }
+
   // An edit chosen from what this editor's view holds, which may be behind the server.
   nlohmann::json randomEdit(const ObjectManager& view, std::mt19937& rng, const uuids::uuid& prefab,
                             std::vector<nlohmann::json>& deleted)
@@ -217,39 +260,21 @@ namespace {
     }
 
     const auto target = objects[rng() % objects.size()];
-    const auto second = objects[rng() % objects.size()];
     const auto uuid = target->getUUID();
-    const auto parent = second->getUUID();
+    const auto other = objects[rng() % objects.size()]->getUUID();
 
-    const auto kind = rng() % 13;
-    if (kind == 2 && !target->getParent())
+    if (rng() % 4 == 0)
+    {
+      return randomCreatingEdit(uuid, prefab, objects.size() >= 30, deleted, rng);
+    }
+
+    const auto edit = rng() % 2 ? randomTreeEdit(uuid, other, rng) : randomObjectEdit(uuid, other, rng);
+    if (edit.at("op") == "removeSubtree" && !target->getParent())
     {
       deleted.push_back(replication::buildRestoreObject(target->serialize(), nullptr, rng() % 3));
     }
 
-    if (kind == 10 && !deleted.empty())
-    {
-      return deleted[rng() % deleted.size()];
-    }
-
-    if ((kind == 11 || kind == 12) && objects.size() < 30)
-    {
-      return kind == 11 ? replication::buildDuplicateObject(uuid) : replication::buildInstantiatePrefab(prefab);
-    }
-
-    switch (kind)
-    {
-      case 0: return replication::buildAddObject("Added", rng() % 2 ? &parent : nullptr);
-      case 1: return replication::buildRemoveObject(uuid);
-      case 2: return replication::buildRemoveSubtree(uuid);
-      case 3: return replication::buildReparentObject(uuid, rng() % 3 ? &parent : nullptr);
-      case 4: return replication::buildReorderObject(uuid, rng() % 2 ? &parent : nullptr, rng() % 3);
-      case 5: return replication::buildAddComponent(uuid, rng() % 2 ? "RigidBody" : "Box");
-      case 6: return removeByType(uuid, rng() % 2 ? "RigidBody" : "Collider");
-      case 7: return replication::buildBatch({ replication::buildRenameObject(uuid, "Batched"),
-                                               replication::buildRemoveObject(parent) });
-      default: return replication::buildRenameObject(uuid, "Name " + std::to_string(rng() % 100));
-    }
+    return edit;
   }
 }
 

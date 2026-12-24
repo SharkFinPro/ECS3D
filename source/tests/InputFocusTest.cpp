@@ -8,6 +8,7 @@ input::InputSnapshot movingSnapshot()
 {
   input::InputSnapshot snapshot;
   snapshot.keys = { 87 };
+  snapshot.keyEvents = { { 87, true } };
   snapshot.mouseDeltaX = 4.0f;
   snapshot.mouseDeltaY = -3.0f;
   snapshot.scrollY = 2.0f;
@@ -43,9 +44,10 @@ TEST(InputFocus, FocusKeepsMouseMotionScrollButtonsAndKeys)
   EXPECT_FLOAT_EQ(snapshot.scrollY, 2.0f);
   EXPECT_EQ(snapshot.buttons, input::mouseButtonLeft | input::mouseButtonRight);
   EXPECT_EQ(snapshot.keys.size(), 1u);
+  EXPECT_EQ(snapshot.keyEvents.size(), 1u);
 }
 
-TEST(InputFocus, NoFocusZeroesMouseMotionScrollAndButtonsButKeepsKeys)
+TEST(InputFocus, NoFocusCarriesNoKeysMouseMotionScrollOrButtons)
 {
   auto snapshot = movingSnapshot();
   input::applyFocus(snapshot, input::anyWindowFocused(false, false));
@@ -55,5 +57,6 @@ TEST(InputFocus, NoFocusZeroesMouseMotionScrollAndButtonsButKeepsKeys)
   EXPECT_FLOAT_EQ(snapshot.mouseDeltaY, 0.0f);
   EXPECT_FLOAT_EQ(snapshot.scrollY, 0.0f);
   EXPECT_EQ(snapshot.buttons, 0);
-  EXPECT_EQ(snapshot.keys.size(), 1u);
+  EXPECT_TRUE(snapshot.keys.empty());
+  EXPECT_TRUE(snapshot.keyEvents.empty());
 }

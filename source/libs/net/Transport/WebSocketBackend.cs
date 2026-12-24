@@ -17,11 +17,11 @@ namespace ECS3DNetTransport;
 // no length prefix on the wire.
 //
 // The server speaks WebSocket over a raw TCP accept: it performs the RFC 6455 upgrade handshake by hand
-// (so it can bind IPAddress.Any without an HttpListener URL reservation) and then wraps the stream with
+// (so it can bind any address without an HttpListener URL reservation) and then wraps the stream with
 // WebSocket.CreateFromStream. The client uses ClientWebSocket against ws://host:port/. Inbound delivery is
 // push (Transport.DeliverServer/DeliverClient). Server outbound is queued per connection and written by that
-// connection's own sender thread, so the tick thread never blocks on a peer; the client sends directly from
-// its caller.
+// connection's own sender thread, so the tick thread never blocks on a peer; the client queues the same way,
+// so the thread that draws never blocks on the server.
 internal sealed class WebSocketBackend : TransportBackend
 {
   // RFC 6455 magic GUID, concatenated with the client's Sec-WebSocket-Key to compute the accept token.
@@ -75,17 +75,24 @@ internal sealed class WebSocketBackend : TransportBackend
   private readonly List<Thread> _connectionThreads = new();
 
   // -- Client --
-  // One object per connection so a swap (Interlocked.Exchange/CompareExchange) moves the whole triple
-  // atomically - no torn reads of a socket from one connection paired with another's token or invoker.
-  private sealed class ClientConnection(WebSocket socket, CancellationTokenSource cts, HttpMessageInvoker invoker)
+  // One object per connection so a swap (Interlocked.Exchange/CompareExchange) moves all of it atomically -
+  // no torn reads of a socket from one connection paired with another's token or queue, and a sender only
+  // ever writes to its own socket.
+  private sealed class ClientConnection(WebSocket socket, CancellationTokenSource cts, HttpMessageInvoker invoker,
+    SendQueue outbox)
   {
     public readonly WebSocket Socket = socket;
     public readonly CancellationTokenSource Cts = cts;
     public readonly HttpMessageInvoker Invoker = invoker;
+    public readonly SemaphoreSlim SendLock = new(1, 1);
+    public readonly SendQueue Outbox = outbox;
+    // Set once, before the connection is published.
+    public Thread? Sender;
+    // Set while ClientDisconnect flushes, so what still arrives is no longer delivered.
+    public volatile bool Closing;
   }
 
   private ClientConnection? _connection;
-  private readonly SemaphoreSlim _clientSendLock = new(1, 1);
   private Thread? _clientThread;
   private volatile bool _clientRunning;
 
@@ -94,11 +101,6 @@ internal sealed class WebSocketBackend : TransportBackend
 
   // Lets a test reconnect inside the window between the receive loop stopping and releasing its connection.
   internal Action? ClientReceiveLoopExiting;
-
-  // Comfortably under the callers' 15 s retry budget so several attempts fit, and long enough for a real
-  // WAN handshake. Unbounded, one attempt against a host that routes but never answers runs to the OS
-  // connect timeout (~21 s on Windows) and outlives the whole budget on its own.
-  private const int ConnectTimeoutMs = 3000;
 
   // A WebSocket is safe for one concurrent send and one concurrent receive, but not for concurrent sends.
   // Only the connection's sender thread sends server-side; the send lock keeps any future sender honest.
@@ -124,7 +126,7 @@ internal sealed class WebSocketBackend : TransportBackend
     EditMode = editMode;
     ExpectedToken = expectedToken;
 
-    _listener = new TcpListener(IPAddress.Any, port);
+    _listener = CreateListener(BindAddress, port);
 
     try
     {
@@ -145,10 +147,14 @@ internal sealed class WebSocketBackend : TransportBackend
     _acceptThread = new Thread(AcceptLoop) { IsBackground = true, Name = "ecs3d-net-accept" };
     _acceptThread.Start();
 
-    Transport.Log(TransportLogLevel.Info, $"WebSocket server listening on port {boundPort} (editMode={EditMode}).");
+    Transport.Log(TransportLogLevel.Info,
+      $"WebSocket server listening on port {boundPort} at {BindAddress} (editMode={EditMode}).");
 
     return boundPort;
   }
+
+  // Null while the server is not listening.
+  internal IPEndPoint? ListenerEndpoint => (IPEndPoint?)_listener?.LocalEndpoint;
 
   private int BoundPort()
   {
@@ -288,6 +294,12 @@ internal sealed class WebSocketBackend : TransportBackend
     }
   }
 
+  // The answer as one unmasked binary frame written to the raw stream, so the linger can follow it.
+  private static byte[] AnswerFrame(ConnectResult result)
+  {
+    return [0x82, 0x02, ConnectAnswerType, (byte)result];
+  }
+
   // Closes a connection and takes it off the broadcast list. Called from the tick thread (queue overflow)
   // and from the connection's sender thread (failed send). True only when this call is the one that
   // removed it: a peer that closed itself is reaped by its own receive loop, and that is an ordinary
@@ -327,7 +339,12 @@ internal sealed class WebSocketBackend : TransportBackend
         break;
       }
 
-      var thread = new Thread(() => HandleClient(tcp))
+      if (!TryClaimSlot(tcp, out var address))
+      {
+        continue;
+      }
+
+      var thread = new Thread(() => HandleClient(tcp, address))
       {
         IsBackground = true,
         Name = "ecs3d-net-client"
@@ -353,6 +370,7 @@ internal sealed class WebSocketBackend : TransportBackend
       if (!accepted)
       {
         try { tcp.Close(); } catch { /* ignore */ }
+        Limiter.Release(address);
         continue;
       }
 
@@ -360,7 +378,7 @@ internal sealed class WebSocketBackend : TransportBackend
     }
   }
 
-  private void HandleClient(TcpClient tcp)
+  private void HandleClient(TcpClient tcp, IPAddress address)
   {
     WebSocket? ws = null;
     CancellationTokenSource? cts = null;
@@ -401,9 +419,17 @@ internal sealed class WebSocketBackend : TransportBackend
         first = ReceiveMessage(ws, handshakeCts.Token, MaxHandshakeBytes);
       }
 
-      if (first is null || first.Length < 1 || !TryAuthorizeHandshake(first[0], Payload(first), out var grantedRole))
+      if (first is null || first.Length < 1)
       {
-        Transport.Log(TransportLogLevel.Warn, "Rejected a connection that failed the handshake.");
+        Rejections.Warn("Rejected a connection that failed the handshake.");
+        return;
+      }
+
+      var result = TryAuthorizeHandshake(first[0], Payload(first), out var grantedRole);
+      if (result != ConnectResult.Accepted)
+      {
+        Rejections.Warn($"Rejected a connection that failed the handshake. ({result})");
+        AnswerAndLinger(tcp, AnswerFrame(result));
         return;
       }
 
@@ -416,6 +442,8 @@ internal sealed class WebSocketBackend : TransportBackend
       var admitted = new Connection(ws, cts, connId, new SendQueue(MaxQueuedSendBytes));
       admitted.Sender = new Thread(() => SendLoop(admitted)) { IsBackground = true, Name = "ecs3d-net-send" };
       conn = admitted;
+      // Queued before the connection can be broadcast to, so it is the first message the peer gets.
+      admitted.Outbox.TryEnqueue([ConnectAnswerType, (byte)ConnectResult.Accepted]);
       admitted.Sender.Start();
 
       lock (_clientsLock)
@@ -471,6 +499,7 @@ internal sealed class WebSocketBackend : TransportBackend
         }
 
         try { tcp.Close(); } catch { /* ignore */ }
+        Limiter.Release(address);
 
         if (conn != null)
         {
@@ -493,78 +522,65 @@ internal sealed class WebSocketBackend : TransportBackend
   {
     if (_clientRunning)
     {
-      return 1;
+      return (byte)ConnectResult.Accepted;
     }
 
     // Held out here so a failure before _connection takes ownership can still dispose them.
     ClientWebSocket? ws = null;
     HttpMessageInvoker? invoker = null;
     ClientConnection? connection = null;
+    ConnectResult result;
 
     try
     {
       ws = new ClientWebSocket();
       ws.Options.KeepAliveInterval = KeepAlive;
+      invoker = NoDelayInvoker();
 
-      // ClientWebSocket gives no way to set NoDelay on its socket, so it would otherwise leave Nagle's
-      // algorithm enabled - small per-tick messages get held ~40ms (Nagle + delayed ACK), the lag the
-      // TCP backend avoids by setting NoDelay on both ends. A ConnectCallback lets us own the socket and
-      // disable Nagle ourselves.
-      invoker = new HttpMessageInvoker(new SocketsHttpHandler
-      {
-        ConnectCallback = static async (context, ct) =>
-        {
-          var socket = new Socket(SocketType.Stream, ProtocolType.Tcp)
-          {
-            NoDelay = true,
-            SendBufferSize = SocketBufferSize,
-            ReceiveBufferSize = SocketBufferSize,
-          };
-          try
-          {
-            await socket.ConnectAsync(context.DnsEndPoint, ct).ConfigureAwait(false);
-            return new NetworkStream(socket, ownsSocket: true);
-          }
-          catch
-          {
-            socket.Dispose();
-            throw;
-          }
-        }
-      });
+      // One deadline for the upgrade and the server's answer. Scoped to them alone: disposing the source kills
+      // its pending timer, so a slow but successful connect cannot be aborted once the connection is live.
+      using var connectCts = new CancellationTokenSource(ConnectTimeoutMs);
+      ws.ConnectAsync(new Uri($"ws://{host}:{port}/"), invoker, connectCts.Token).GetAwaiter().GetResult();
 
-      // Scoped to the connect alone: disposing the source kills its pending timer, so a slow but
-      // successful connect cannot be aborted once the connection is live.
-      using (var connectCts = new CancellationTokenSource(ConnectTimeoutMs))
-      {
-        ws.ConnectAsync(new Uri($"ws://{host}:{port}/"), invoker, connectCts.Token).GetAwaiter().GetResult();
-      }
+      connection = new ClientConnection(ws, new CancellationTokenSource(), invoker,
+        new SendQueue(MaxQueuedClientBytes));
 
-      connection = new ClientConnection(ws, new CancellationTokenSource(), invoker);
-      _connection = connection;
-
-      // Send role + token as the first message so the server can authorize this connection (in
+      // Send version + role + token as the first message so the server can authorize this connection (in
       // particular grant Role.editor) before any protocol message. Same wire format everywhere.
       SendHandshake(connection, role, token);
+      result = AwaitAnswer(ws, connectCts.Token);
+
+      if (result != ConnectResult.Accepted)
+      {
+        Transport.Log(TransportLogLevel.Warn, $"Connection to {host}:{port} was not accepted: {result}.");
+      }
     }
     catch (OperationCanceledException)
     {
       Transport.Log(TransportLogLevel.Warn, $"Connect to {host}:{port} timed out after {ConnectTimeoutMs} ms.");
-      DisconnectClient();
-      DisposeClientPieces(ws, invoker);
-      return 0;
+      result = ConnectResult.TimedOut;
     }
     catch (Exception e)
     {
       Transport.Log(TransportLogLevel.Warn, $"Client failed to connect to {host}:{port}: {e.Message}");
-      DisconnectClient();
-      DisposeClientPieces(ws, invoker);
-      return 0;
+      result = FailureFrom(e);
     }
 
+    if (result != ConnectResult.Accepted)
+    {
+      DisconnectClient();
+      DisposeClientPieces(ws, invoker);
+      return (byte)result;
+    }
+
+    // Started after the handshake is sent, so nothing can reach the socket ahead of it.
+    var admitted = connection!;
+    admitted.Sender = new Thread(() => ClientSendLoop(admitted)) { IsBackground = true, Name = "ecs3d-net-send" };
+    admitted.Sender.Start();
+    _connection = admitted;
     _clientRunning = true;
 
-    _clientThread = new Thread(() => ClientReceiveLoop(connection!))
+    _clientThread = new Thread(() => ClientReceiveLoop(admitted))
     {
       IsBackground = true,
       Name = "ecs3d-net-recv"
@@ -572,7 +588,47 @@ internal sealed class WebSocketBackend : TransportBackend
     _clientThread.Start();
 
     Transport.Log(TransportLogLevel.Info, $"Connected to {host}:{port}.");
-    return 1;
+    return (byte)result;
+  }
+
+  // ClientWebSocket gives no way to set NoDelay on its socket, so it would otherwise leave Nagle's algorithm
+  // enabled - small per-tick messages get held ~40ms (Nagle + delayed ACK), the lag the TCP backend avoids by
+  // setting NoDelay on both ends. A ConnectCallback lets us own the socket and disable Nagle ourselves.
+  private static HttpMessageInvoker NoDelayInvoker()
+  {
+    return new HttpMessageInvoker(new SocketsHttpHandler
+    {
+      ConnectCallback = static async (context, ct) =>
+      {
+        var socket = new Socket(SocketType.Stream, ProtocolType.Tcp)
+        {
+          NoDelay = true,
+          SendBufferSize = SocketBufferSize,
+          ReceiveBufferSize = SocketBufferSize,
+        };
+        try
+        {
+          await socket.ConnectAsync(context.DnsEndPoint, ct).ConfigureAwait(false);
+          return new NetworkStream(socket, ownsSocket: true);
+        }
+        catch
+        {
+          socket.Dispose();
+          throw;
+        }
+      }
+    });
+  }
+
+  private static ConnectResult AwaitAnswer(WebSocket ws, CancellationToken deadline)
+  {
+    var message = ReceiveMessage(ws, deadline, MaxHandshakeBytes);
+    if (message is null || message.Length < 1)
+    {
+      return deadline.IsCancellationRequested ? ConnectResult.TimedOut : ConnectResult.Failed;
+    }
+
+    return ReadAnswer(message[0], Payload(message));
   }
 
   // A connect that fails before the client fields take ownership leaves the socket and its invoker as
@@ -591,14 +647,20 @@ internal sealed class WebSocketBackend : TransportBackend
 
   private void DisconnectClient()
   {
-    _clientRunning = false;
-
-    // Take ownership atomically so a racing ClientSend can't act on a connection this call is closing.
+    // Take ownership atomically so ClientSend queues nothing more and a racing send failure leaves the
+    // socket to this call.
     var connection = Interlocked.Exchange(ref _connection, null);
     if (connection != null)
     {
-      Close(connection.Socket, connection.Cts);
-      connection.Invoker.Dispose();
+      FlushClient(connection);
+    }
+
+    // Cleared after the flush, which needs the receive loop to keep reading.
+    _clientRunning = false;
+
+    if (connection != null)
+    {
+      Release(connection);
     }
 
     // Even when connection was already null (e.g. the receive loop just tore itself down), the thread
@@ -608,9 +670,63 @@ internal sealed class WebSocketBackend : TransportBackend
     // not wait for the thread itself to finish.
     JoinThread(_clientThread, "client receive");
     _clientThread = null;
+    JoinThread(connection?.Sender, "send");
   }
 
-  public override void ClientSend(byte type, nint data, int len)
+  // Gives the queued messages up to ClientFlushTimeoutMs to reach the server.
+  private void FlushClient(ClientConnection connection)
+  {
+    var deadline = Environment.TickCount64 + ClientFlushTimeoutMs;
+    connection.Closing = true;
+    connection.Outbox.Complete();
+    ClientFlushStarted?.Invoke();
+
+    var drained = JoinUntil(connection.Sender, deadline);
+    if (!drained)
+    {
+      connection.Outbox.Abandon();
+    }
+
+    if (connection.Outbox.LostMessages)
+    {
+      LogQueuedLoss(drained);
+      return;
+    }
+
+    // Only droppable messages were left behind.
+    if (!drained)
+    {
+      return;
+    }
+
+    // Send the close frame, then wait for the server to close: aborting a socket with unread data resets the
+    // connection, which can discard what was just sent.
+    try
+    {
+      using var timeout = new CancellationTokenSource((int)Math.Max(0, deadline - Environment.TickCount64));
+      connection.Socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, timeout.Token)
+        .GetAwaiter().GetResult();
+    }
+    catch
+    {
+      // The connection is already gone, so there is nothing to wait for.
+      return;
+    }
+
+    if (!JoinUntil(_clientThread, deadline))
+    {
+      LogUnconfirmedClose();
+    }
+  }
+
+  private static void Release(ClientConnection connection)
+  {
+    connection.Outbox.Close();
+    Close(connection.Socket, connection.Cts);
+    connection.Invoker.Dispose();
+  }
+
+  public override void ClientSend(byte type, nint data, int len, bool droppable)
   {
     var connection = _connection;
     if (connection is null || TooLargeToSend(len))
@@ -618,26 +734,54 @@ internal sealed class WebSocketBackend : TransportBackend
       return;
     }
 
-    var message = BuildMessage(type, data, len);
-    try
+    if (!connection.Outbox.TryEnqueue(BuildMessage(type, data, len), droppable) && DropClient(connection))
     {
-      if (SendRaw(connection.Socket, _clientSendLock, message, connection.Cts.Token))
+      Transport.Log(TransportLogLevel.Warn,
+        $"Closing the connection: {connection.Outbox.MaxQueuedBytes} bytes are already waiting " +
+        "to be sent to the server.");
+    }
+  }
+
+  // Runs on the connection's sender thread. A server that stops reading blocks only this thread.
+  private void ClientSendLoop(ClientConnection connection)
+  {
+    while (connection.Outbox.Take() is { } message)
+    {
+      if (!SendToServer(connection, message))
       {
+        // Closing makes the receive loop report the loss.
+        connection.Outbox.Abandon();
+        DropClient(connection);
         return;
       }
     }
+  }
+
+  private static bool SendToServer(ClientConnection connection, byte[] message)
+  {
+    try
+    {
+      return SendRaw(connection.Socket, connection.SendLock, message, connection.Cts.Token);
+    }
     catch (ObjectDisposedException)
     {
-      // A racing teardown already disposed this connection; nothing left to do.
-      return;
+      // A racing teardown already disposed this connection; nothing left to send to.
+      return false;
+    }
+  }
+
+  // Drops this instance specifically, not whatever is current - a reconnect may have replaced it. False when
+  // something else already took it.
+  private bool DropClient(ClientConnection connection)
+  {
+    if (Interlocked.CompareExchange(ref _connection, null, connection) != connection)
+    {
+      return false;
     }
 
-    // Drop this instance specifically, not whatever is current - a reconnect may have replaced it.
-    if (Interlocked.CompareExchange(ref _connection, null, connection) == connection)
-    {
-      Close(connection.Socket, connection.Cts);
-      connection.Invoker.Dispose();
-    }
+    Release(connection);
+
+    return true;
   }
 
   private void ClientReceiveLoop(ClientConnection connection)
@@ -653,7 +797,10 @@ internal sealed class WebSocketBackend : TransportBackend
           break;
         }
 
-        Transport.DeliverClient(message[0], Payload(message));
+        if (!connection.Closing)
+        {
+          Transport.DeliverClient(message[0], Payload(message));
+        }
       }
     }
     catch
@@ -667,8 +814,7 @@ internal sealed class WebSocketBackend : TransportBackend
     // Clear before closing so ClientSend never reaches a closed instance; the CAS leaves a newer
     // connection alone.
     var previous = Interlocked.CompareExchange(ref _connection, null, connection);
-    Close(connection.Socket, connection.Cts);
-    connection.Invoker.Dispose();
+    Release(connection);
 
     // A different non-null value means a reconnect already replaced this connection; it was not lost.
     if (previous == connection || previous == null)
@@ -677,6 +823,9 @@ internal sealed class WebSocketBackend : TransportBackend
       // its own ClientDisconnect via m_disconnectRequested.
       Transport.DeliverClientDisconnect();
     }
+
+    // Last, so a sender slow to leave a blocked send cannot delay the notice.
+    JoinThread(connection.Sender, "send");
   }
 
   // -- WebSocket helpers --
@@ -854,14 +1003,9 @@ internal sealed class WebSocketBackend : TransportBackend
 
   private void SendHandshake(ClientConnection connection, byte role, string token)
   {
-    var tokenBytes = Encoding.UTF8.GetBytes(token);
+    byte[] message = [HandshakeType, .. HandshakePayload(role, token)];
 
-    var message = new byte[2 + tokenBytes.Length];
-    message[0] = HandshakeType;
-    message[1] = role;
-    Array.Copy(tokenBytes, 0, message, 2, tokenBytes.Length);
-
-    SendRaw(connection.Socket, _clientSendLock, message, connection.Cts.Token);
+    SendRaw(connection.Socket, connection.SendLock, message, connection.Cts.Token);
   }
 
   // Packs a native (type, payload) pair into a single [type byte][payload] message.

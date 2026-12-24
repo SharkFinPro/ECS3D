@@ -14,7 +14,6 @@
 #include <Protocol.h>
 #include <algorithm>
 #include <cmath>
-#include <cstddef>
 #include <memory>
 #include <nlohmann/json.hpp>
 #include <string>
@@ -75,28 +74,16 @@ namespace editBroadcastFixtures {
 
     if (a.is_object())
     {
-      for (auto it = a.begin(); it != a.end(); ++it)
-      {
-        if (!b.contains(it.key()) || !sameScene(it.value(), b.at(it.key())))
-        {
-          return false;
-        }
-      }
-
-      return true;
+      const auto itemsA = a.items();
+      const auto itemsB = b.items();
+      return std::equal(itemsA.begin(), itemsA.end(), itemsB.begin(), [](const auto& x, const auto& y) {
+        return x.key() == y.key() && sameScene(x.value(), y.value());
+      });
     }
 
     if (a.is_array())
     {
-      for (std::size_t i = 0; i < a.size(); ++i)
-      {
-        if (!sameScene(a[i], b[i]))
-        {
-          return false;
-        }
-      }
-
-      return true;
+      return std::equal(a.begin(), a.end(), b.begin(), sameScene);
     }
 
     return a == b;
