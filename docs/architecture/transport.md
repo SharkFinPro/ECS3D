@@ -148,8 +148,9 @@ so the backend drops the connection. A refusal also discards everything that sen
 does not leave a full queue behind each time. A queue limit smaller than a message refuses that message. The client's
 inbox has no limit. Every refusal logs one warning naming the connection and closes that connection only.
 
-The largest `inputState`, all polled keys held while looking through a camera, is about 215 bytes, so a client
-sending one every frame at 1000 frames per second stays near 275 KiB/s of the rate, the per-message charge included.
+An `inputState` with all polled keys held and one tapped, while looking through a camera, is about 230 bytes, so a
+client sending one every frame at 1000 frames per second stays near 290 KiB/s of the rate, the per-message charge
+included. One carrying `maxKeyEvents` events is about 540 bytes, which still fits the rate at that pace.
 
 ## Connection caps
 

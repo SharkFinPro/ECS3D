@@ -11,7 +11,7 @@ namespace net {
 struct PlayerLimits
 {
   int32_t maxMessageBytes = 64 * 1024;
-  // 0 means no rate limit. An inputState stays near 200 bytes, so this covers 1000 of them a second about seven times.
+  // 0 means no rate limit. An inputState stays near 230 bytes, so this covers 1000 of them a second about seven times.
   int32_t bytesPerSecond = 2 * 1024 * 1024;
   // Room for several seconds of input while the server's loop is stalled.
   std::size_t queueBytes = std::size_t{4} * 1024 * 1024;

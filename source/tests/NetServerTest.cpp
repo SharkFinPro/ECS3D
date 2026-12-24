@@ -629,17 +629,30 @@ TEST_F(NetServerTest, OnlyAnEditServersEditorGetsTheEditorQueueLimit)
   EXPECT_EQ(keptOfFive(transport->callbacks, 3), 2);
 }
 
-TEST(PlayerLimits, TheDefaultsLeaveFiveTimesTheLargestInputStateAtAThousandFramesPerSecond)
+TEST(PlayerLimits, TheDefaultsLeaveFiveTimesTheInputOfAThousandFramesPerSecond)
 {
-  // Every key InputCapture polls held at once, looking through a camera.
+  // Every key InputCapture polls held at once, looking through a camera, with a key tapped every frame.
   const std::vector<int> keys(33, 65);
   const replication::InputView view{ .camera = std::string(36, 'a') };
-  const auto message = replication::buildInputState(true, keys, 1, 1, 1, 1, 1, 7, view);
+  const auto message = replication::buildInputState({ .focused = true, .keysPressed = keys,
+                                                      .keyEvents = { { 65, true }, { 65, false } }, .view = view });
   const net::PlayerLimits limits;
 
   // The transport charges the type byte along with the payload, and the rate a fixed figure per message.
   EXPECT_GE(static_cast<std::size_t>(limits.bytesPerSecond),
             5 * 1000 * (message.size() + 1 + net::MessageQueue::messageOverheadBytes));
-  EXPECT_GE(static_cast<std::size_t>(limits.maxMessageBytes), 5 * (message.size() + 1));
   EXPECT_GE(limits.queueBytes, 5 * 1000 * (message.size() + net::MessageQueue::messageOverheadBytes));
+}
+
+TEST(PlayerLimits, TheDefaultsAdmitTheLargestInputStateAThousandTimesASecond)
+{
+  const std::vector<int> keys(33, 65);
+  const std::vector<KeyEvent> events(replication::maxKeyEvents, { 65, true });
+  const auto message = replication::buildInputState({ .focused = true, .keysPressed = keys, .keyEvents = events,
+                                                      .view = replication::InputView{ .camera = std::string(36, 'a') } });
+  const net::PlayerLimits limits;
+
+  EXPECT_GE(static_cast<std::size_t>(limits.maxMessageBytes), 5 * (message.size() + 1));
+  EXPECT_GE(static_cast<std::size_t>(limits.bytesPerSecond),
+            1000 * (message.size() + 1 + net::MessageQueue::messageOverheadBytes));
 }
