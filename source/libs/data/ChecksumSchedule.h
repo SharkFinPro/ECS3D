@@ -68,15 +68,15 @@ struct SnapshotRequestPlan {
   [[nodiscard]] constexpr bool operator==(const SnapshotRequestPlan&) const noexcept = default;
 };
 
-// A snapshot costs a whole project, so each joined connection gets one per snapshotRequestInterval. Extra requests
+// A snapshot costs a whole project, so each allowed connection gets one per snapshotRequestInterval. Extra requests
 // are dropped and logged once per connection.
 class SnapshotRequestLimiter {
 public:
   using Time = std::chrono::steady_clock::time_point;
 
-  [[nodiscard]] SnapshotRequestPlan admit(const int32_t connId, const bool joined, const Time now)
+  [[nodiscard]] SnapshotRequestPlan admit(const int32_t connId, const bool allowed, const Time now)
   {
-    if (!joined)
+    if (!allowed)
     {
       return {};
     }

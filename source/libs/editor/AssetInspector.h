@@ -67,6 +67,9 @@ public:
 
   void setParticleEffectCallbacks(PreviewParticleEffectCallback preview, CommitParticleEffectCallback commit);
 
+  // True while the registry holds an edit that has not been sent (a particle effect preview).
+  [[nodiscard]] bool hasUnsentEdit() const;
+
   // The registry backs the reused prefab-body ObjectInspector's script drop zone (resolving a dropped
   // script asset to its class name) and validates a scene rename against the names already in use. Same
   // pointer the panel hands the object inspector.

@@ -88,6 +88,19 @@ TEST(DriftDetector, AsksAfterTwoMismatchesInARow)
   EXPECT_TRUE(detector.observe(1, 2));
 }
 
+TEST(DriftDetector, NeverAsksWhileAnEditIsUnsent)
+{
+  DriftDetector detector;
+
+  for (int i = 0; i < 4; ++i)
+  {
+    detector.noteUnsentEdit();
+    EXPECT_FALSE(detector.observe(1, 2)) << i;
+  }
+
+  EXPECT_TRUE(detector.observe(1, 2));
+}
+
 TEST(DriftDetector, ASnapshotStartsTheCountOver)
 {
   DriftDetector detector;

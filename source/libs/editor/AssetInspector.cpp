@@ -83,6 +83,11 @@ void AssetInspector::setUpdatePrefabBodyCallback(UpdatePrefabBodyCallback callba
   m_prefabEdits->setSendCallback(std::move(callback));
 }
 
+bool AssetInspector::hasUnsentEdit() const
+{
+  return m_particleEffectInspector->hasPendingEdit();
+}
+
 void AssetInspector::setParticleEffectCallbacks(PreviewParticleEffectCallback preview,
                                                 CommitParticleEffectCallback commit)
 {

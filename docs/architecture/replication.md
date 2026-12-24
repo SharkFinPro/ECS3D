@@ -69,10 +69,11 @@ it; other names are read whole.
 
 A view computes its own checksum when the message is handled. `DriftDetector` asks for a `snapshotRequest` after two
 mismatches in a row, since an editor applies its own edits before the server has them; an edit the editor sent since
-the last mismatch starts the count over. When the requested snapshot does not cure the mismatch, the view stops asking
-until a checksum matches or a snapshot arrives for another reason. The server answers a joined connection alone, with
-the snapshot (`SnapshotReason::viewResync`) and the scene status, at most once per 5 seconds
-(`SnapshotRequestLimiter`); extra requests are dropped and logged once per connection.
+the last mismatch, or a particle effect preview it has not sent yet, starts the count over. When the requested
+snapshot does not cure the mismatch, the view stops asking until a checksum matches or a snapshot arrives for another
+reason. An edit server answers a joined connection alone, with the snapshot (`SnapshotReason::viewResync`) and the
+scene status, at most once per 5 seconds (`SnapshotRequestLimiter`); extra requests are dropped and logged once per
+connection. A play server ignores them.
 
 ## Structural sceneEdit ops
 

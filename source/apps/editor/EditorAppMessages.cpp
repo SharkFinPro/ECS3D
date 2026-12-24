@@ -1,4 +1,5 @@
 #include "EditorApp.h"
+#include <InspectorPanel.h>
 #include <ProjectChecksum.h>
 #include <ProjectPacker.h>
 #include <SaveUI.h>
@@ -358,6 +359,10 @@ void EditorApp::handleProjectChecksum(const net::Message& message)
 {
   // An edit of this editor's own is applied here before the server has it.
   m_driftDetector.noteEditsSent(editsSent(m_netClient->traffic().totalOut()));
+  if (m_inspectorPanel->hasUnsentAssetEdit())
+  {
+    m_driftDetector.noteUnsentEdit();
+  }
 
   if (replication::observeProjectChecksum(m_driftDetector, message, *m_assetRegistry, *m_sceneManager))
   {

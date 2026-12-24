@@ -158,8 +158,8 @@ void ServerApp::handleJoin(const net::Message& message, const int32_t senderId)
 
 void ServerApp::handleSnapshotRequest(const int32_t senderId)
 {
-  const auto plan = m_snapshotRequests.admit(senderId, m_joinedConnections.contains(senderId),
-                                             std::chrono::steady_clock::now());
+  const bool allowed = isSnapshotRequestAllowed(m_options.editMode, m_joinedConnections.contains(senderId));
+  const auto plan = m_snapshotRequests.admit(senderId, allowed, std::chrono::steady_clock::now());
   if (plan.warnDrop)
   {
     Log::warn(LogCategory::server, "Dropped a snapshot request from connection " + std::to_string(senderId)

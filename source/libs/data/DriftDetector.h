@@ -48,6 +48,12 @@ public:
     }
   }
 
+  // An edit is applied here but not sent yet, so the next mismatch says nothing.
+  void noteUnsentEdit() noexcept
+  {
+    m_mismatches = 0;
+  }
+
 private:
   uint64_t m_editsSent = 0;
   uint32_t m_mismatches = 0;
