@@ -183,6 +183,65 @@ namespace {
       }
     }
   };
+
+  // Two editors whose messages from the server wait in an inbox until delivered.
+  struct DelayedSession {
+    Session session;
+    std::array<Project*, 2> views{ &session.viewA, &session.viewB };
+    std::array<std::deque<net::Message>, 2> inboxes;
+
+    void broadcast(const net::Message& message)
+    {
+      for (auto& inbox : inboxes)
+      {
+        inbox.push_back(message);
+      }
+    }
+
+    void deliver(const std::size_t index)
+    {
+      while (!inboxes[index].empty())
+      {
+        receive(*views[index], inboxes[index].front());
+        inboxes[index].pop_front();
+      }
+    }
+  };
+
+  std::vector<uuids::uuid> editableAssets(const Project& view)
+  {
+    std::vector<uuids::uuid> held;
+    for (const auto& [uuid, record] : view.assets.getAssets())
+    {
+      if (uuid != mainScene)
+      {
+        held.push_back(uuid);
+      }
+    }
+
+    return held;
+  }
+
+  struct AssetEdit {
+    Op op;
+    json edit;
+  };
+
+  AssetEdit randomEdit(const Project& view, std::mt19937& rng, int& number)
+  {
+    const std::string name = "Name " + std::to_string(rng() % 4);
+    const auto held = editableAssets(view);
+
+    switch (held.empty() ? rng() % 3 : rng() % 7)
+    {
+      case 0: return { Op::add, fileAsset("model", ++number, "models/" + name) };
+      case 1: return { Op::add, namedAsset("prefab", ++number, "Prefab " + name, prefabBody("Crate")) };
+      case 2: return { Op::add, namedAsset("scene", ++number, "Scene " + name, "") };
+      case 3:
+      case 4: return { Op::rename, replication::buildRenameAsset(held[rng() % held.size()], name) };
+      default: return { Op::remove, replication::buildRemoveAsset(held[rng() % held.size()]) };
+    }
+  }
 }
 
 TEST(AssetBroadcastTest, ViewsMatchTheServerAfterEachAssetOp)
@@ -284,78 +343,35 @@ TEST(AssetBroadcastTest, RefusedEditsAndTerrainKeepTheSnapshot)
 
 TEST(AssetBroadcastTest, TwoEditorsWithInterleavedAssetEditsConverge)
 {
-  Session session;
-  const std::array views = { &session.viewA, &session.viewB };
-  std::array<std::deque<net::Message>, 2> inboxes;
+  DelayedSession delayed;
   std::mt19937 rng(1234);
-  const std::string body = prefabBody("Crate");
   int number = 100;
-
-  const auto deliver = [&](const std::size_t index) {
-    while (!inboxes[index].empty())
-    {
-      receive(*views[index], inboxes[index].front());
-      inboxes[index].pop_front();
-    }
-  };
 
   for (int i = 0; i < 300; ++i)
   {
-    const std::size_t editor = rng() % 2;
-    auto& view = *views[editor];
-    const std::string name = "Name " + std::to_string(rng() % 4);
-
-    std::vector<uuids::uuid> held;
-    for (const auto& [uuid, record] : view.assets.getAssets())
-    {
-      if (uuid != mainScene)
-      {
-        held.push_back(uuid);
-      }
-    }
-
-    Op op = Op::add;
-    json edit;
-    switch (held.empty() ? rng() % 3 : rng() % 7)
-    {
-      case 0: edit = fileAsset("model", ++number, "models/" + name); break;
-      case 1: edit = namedAsset("prefab", ++number, "Prefab " + name, body); break;
-      case 2: edit = namedAsset("scene", ++number, "Scene " + name, ""); break;
-      case 3:
-      case 4:
-        op = Op::rename;
-        edit = replication::buildRenameAsset(held[rng() % held.size()], name);
-        break;
-      default:
-        op = Op::remove;
-        edit = replication::buildRemoveAsset(held[rng() % held.size()]);
-        break;
-    }
+    auto& view = *delayed.views[rng() % 2];
+    const auto [op, edit] = randomEdit(view, rng, number);
 
     // As the editor does: it sends an add either way, a rename or removal only when it took here.
     if (apply(view, op, edit) || op == Op::add)
     {
-      const auto message = serverHandles(session.server, op, edit);
-      for (auto& inbox : inboxes)
-      {
-        inbox.push_back(message);
-      }
+      delayed.broadcast(serverHandles(delayed.session.server, op, edit));
     }
 
-    for (std::size_t index = 0; index < views.size(); ++index)
+    for (std::size_t index = 0; index < delayed.views.size(); ++index)
     {
       if (rng() % 4 == 0)
       {
-        deliver(index);
+        delayed.deliver(index);
       }
     }
   }
 
-  deliver(0);
-  deliver(1);
+  delayed.deliver(0);
+  delayed.deliver(1);
 
-  EXPECT_EQ(session.viewA.state(), session.server.state());
-  EXPECT_EQ(session.viewB.state(), session.server.state());
+  EXPECT_EQ(delayed.session.viewA.state(), delayed.session.server.state());
+  EXPECT_EQ(delayed.session.viewB.state(), delayed.session.server.state());
 }
 
 TEST(AssetBroadcastTest, RenamingAnAssetInALargeProjectSendsUnderAKilobyte)
