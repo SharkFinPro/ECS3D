@@ -291,16 +291,16 @@ TEST(CapsuleCollider, TheTransformAndColliderRotationsAddWithoutAParent)
   expectNear("end", capsule->getSegment().end, { -0.5f, 0, 0 }, tolerance);
 }
 
-TEST(CapsuleCollider, TheOffsetStaysOnTheWorldAxes)
+TEST(CapsuleCollider, TheOffsetTurnsWithTheObject)
 {
   const auto [object, capsule] = makeCapsule({ 10, 0, 0 });
   transformOf(object)->setRotation({ 0, 0, 90 });
   capsule->setPosition({ 1, 2, 3 });
 
-  EXPECT_EQ(capsule->getPosition(), glm::vec3(11, 2, 3));
+  expectNear("position", capsule->getPosition(), { 8, 1, 3 }, tolerance);
 
   const auto [start, end] = capsule->getSegment();
-  expectNear("midpoint", (start + end) * 0.5f, { 11, 2, 3 }, tolerance);
+  expectNear("midpoint", (start + end) * 0.5f, { 8, 1, 3 }, tolerance);
 }
 
 TEST(CapsuleCollider, ObjectScaleSizesTheRadiusFromXzAndTheLengthFromY)

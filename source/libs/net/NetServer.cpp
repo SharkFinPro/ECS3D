@@ -74,6 +74,11 @@ NetServer::~NetServer()
   g_activeServer.compare_exchange_strong(expected, nullptr, std::memory_order_acq_rel);
 }
 
+void NetServer::setConnectionCaps(const ConnectionCaps& caps) const
+{
+  m_transport->setConnectionCaps(caps);
+}
+
 void NetServer::start(const int port, const std::string& bindAddress, const bool editMode,
                       const std::string& authToken)
 {

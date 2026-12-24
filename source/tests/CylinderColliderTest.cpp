@@ -362,14 +362,14 @@ TEST(CylinderCollider, TheTransformAndColliderRotationsAddWithoutAParent)
   expectNear("axis", cylinder->getAxis(), { -1, 0, 0 }, tolerance);
 }
 
-TEST(CylinderCollider, TheOffsetStaysOnTheWorldAxes)
+TEST(CylinderCollider, TheOffsetTurnsWithTheObject)
 {
   const auto [object, cylinder] = makeCylinder({ 10, 0, 0 });
   transformOf(object)->setRotation({ 0, 0, 90 });
   cylinder->setPosition({ 1, 2, 3 });
 
-  EXPECT_EQ(cylinder->getPosition(), glm::vec3(11, 2, 3));
-  expectNear("center", cylinder->getWorldSupport().center, { 11, 2, 3 }, tolerance);
+  expectNear("position", cylinder->getPosition(), { 8, 1, 3 }, tolerance);
+  expectNear("center", cylinder->getWorldSupport().center, { 8, 1, 3 }, tolerance);
 }
 
 TEST(CylinderCollider, ObjectScaleSizesTheRadiusFromXzAndTheHeightFromY)

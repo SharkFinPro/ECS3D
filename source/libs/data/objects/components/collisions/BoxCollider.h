@@ -63,8 +63,8 @@ public:
   BoxCollider();
 
   // Local (collider-offset) accessors for the editor; getPosition/getScale/getRotation below are the
-  // world values the collision system uses - position and rotation offset the transform's, scale
-  // multiplies it, matching the matrix the collision mesh is built with.
+  // world values the collision system uses - position is a local offset that turns and scales with the object,
+  // rotation adds to the object's and scale multiplies it, matching the matrix the collision mesh is built with.
   [[nodiscard]] glm::vec3 getLocalPosition() const;
   [[nodiscard]] glm::vec3 getLocalScale() const;
   [[nodiscard]] glm::vec3 getLocalRotation() const;

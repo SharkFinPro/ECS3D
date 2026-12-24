@@ -66,7 +66,7 @@ TEST(ColliderWorldTransform, TheColliderScaleMultipliesTheObjectScale)
   EXPECT_EQ(box->getScale(), glm::vec3(6, 2, 1));
 }
 
-TEST(ColliderWorldTransform, PositionAndRotationStillOffsetRatherThanMultiply)
+TEST(ColliderWorldTransform, TheOffsetFollowsTheObjectAndRotationAdds)
 {
   const auto [object, box] = makeBox(glm::vec3(2));
   const auto transform = object->getComponent<Transform>(ComponentType::transform);
@@ -76,7 +76,7 @@ TEST(ColliderWorldTransform, PositionAndRotationStillOffsetRatherThanMultiply)
   box->setPosition(glm::vec3(1, 2, 3));
   box->setRotation(glm::vec3(0, 45, 0));
 
-  EXPECT_EQ(box->getPosition(), glm::vec3(11, 2, 3));
+  expectNear(box->getPosition(), glm::vec3(16, 4, -2), 1e-4f);
   EXPECT_EQ(box->getRotation(), glm::vec3(0, 135, 0));
 }
 
@@ -110,7 +110,7 @@ TEST(ColliderWorldTransform, ARootBoxMeshIsBuiltFromTheAdditiveEulerSum)
   expectNear("support point", box->findFurthestPoint(direction), expected, 1e-5f);
 }
 
-TEST(ColliderWorldTransform, AChildBoxComposesItsRotationThroughTheParentAndKeepsAWorldAxisOffset)
+TEST(ColliderWorldTransform, AChildBoxComposesItsRotationAndOffsetThroughTheParent)
 {
   auto parent = std::make_shared<Object>("Parent");
   parent->getComponent<Transform>(ComponentType::transform)->setPosition(glm::vec3(10, 0, 0));
@@ -133,7 +133,7 @@ TEST(ColliderWorldTransform, AChildBoxComposesItsRotationThroughTheParentAndKeep
   expectNear("x axis", actual * glm::vec3(1, 0, 0), expected * glm::vec3(1, 0, 0), 1e-4f);
   expectNear("y axis", actual * glm::vec3(0, 1, 0), expected * glm::vec3(0, 1, 0), 1e-4f);
   expectNear("z axis", actual * glm::vec3(0, 0, 1), expected * glm::vec3(0, 0, 1), 1e-4f);
-  expectNear(box->getPosition(), glm::vec3(11, 2, 3), 1e-4f);
+  expectNear(box->getPosition(), glm::vec3(12, -3, -1), 1e-4f);
 }
 
 TEST(ColliderWorldTransform, TheReportedScaleIsTheOneTheCollisionMeshUses)
