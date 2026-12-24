@@ -2,6 +2,7 @@
 
 #include "ScriptSystemTestFixtures.h"
 
+#include "NewUuid.h"
 #include "Replication.h"
 #include "bindings/WorldBindings.h"
 #include "assets/AssetRegistry.h"
@@ -263,7 +264,7 @@ namespace {
     // A prefab of the Tank tree, spawned while a script pass holds it in the pending additions.
     [[nodiscard]] std::shared_ptr<Object> spawnTank()
     {
-      const auto prefabUUID = manager().createUUID();
+      const auto prefabUUID = newUuid();
       registry.registerAsset({ prefabUUID, AssetType::Prefab, "Tank", "", tank->serialize().dump(), "" });
       BindingContext::setAssetRegistry(&registry);
       manager().start();
