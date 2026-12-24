@@ -164,15 +164,14 @@ TEST(ColliderSupport, BoxRotatesTheMeshBeforeMeasuringIt)
   expectNear(box->findFurthestPoint({ 1.0f, 0.5f, 0.25f }), glm::vec3(2, 1, 1));
 }
 
-TEST(ColliderSupport, BoxMultipliesItsOwnScaleAndAddsItsOwnOffset)
+TEST(ColliderSupport, BoxMultipliesItsOwnScaleAndScalesItsOwnOffset)
 {
   const auto [object, box] = makeCollider<BoxCollider>({ 1, 0, 0 }, { 3, 1, 1 });
   box->setPosition({ 10, 0, 0 });
   box->setScale({ 2, 1, 1 });
 
-  // The collider's scale multiplies the transform's while its position adds - an asymmetry worth
-  // pinning, since the two read alike at the call site.
-  expectNear(box->findFurthestPoint({ 1.0f, 0.5f, 0.25f }), glm::vec3(17, 1, 1));
+  // The object's scale multiplies both the collider's scale and its offset: center 1 + 3 * 10, half extent 6.
+  expectNear(box->findFurthestPoint({ 1.0f, 0.5f, 0.25f }), glm::vec3(37, 1, 1));
 }
 
 TEST(ColliderSupport, SphereReturnsThePointOnTheSurface)
