@@ -6,6 +6,7 @@
 #include <edits/RecordTerrainEdits.h>
 #include <Log.h>
 #include <terrain/TerrainPaletteAnswer.h>
+#include <ModalPopups.h>
 #include <SaveUI.h>
 #include <imgui.h>
 #include <uuid.h>
@@ -102,9 +103,9 @@ void EditorApp::drawTerrainRemovePrompt(const uuids::uuid& terrainUuid)
   const bool open = m_terrainRemovePrompt.matches(terrainUuid, live);
   m_terrainRemovePrompt.markDrawn();
 
-  if (open && !ImGui::IsPopupOpen(removePopupId))
+  if (open)
   {
-    ImGui::OpenPopup(removePopupId);
+    openModalWhenClear(removePopupId);
   }
 
   if (!ImGui::BeginPopupModal(removePopupId, nullptr, ImGuiWindowFlags_AlwaysAutoResize))

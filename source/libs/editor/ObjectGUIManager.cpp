@@ -1,8 +1,10 @@
 #include "ObjectGUIManager.h"
 #include "AssetDragDrop.h"
 #include "GuiComponents.h"
+#include "ObjectTreeMove.h"
 #include "ObjectTreeOrder.h"
 #include "Selection.h"
+#include <NewUuid.h>
 #include <Replication.h>
 #include <SettingsStore.h>
 #include <objects/Object.h>
@@ -12,9 +14,6 @@
 #include <imgui.h>
 #include <imgui_internal.h>
 #include <algorithm>
-#include <array>
-#include <functional>
-#include <random>
 #include <string>
 #include <utility>
 #include <vector>
@@ -26,42 +25,6 @@ namespace {
   using objectTreeOrder::rangeBetween;
   using objectTreeOrder::sortModeToString;
   using objectTreeOrder::sortedForDisplay;
-
-  // The panel's uuid source, seeded the way ObjectManager seeds its own: a single random_device word
-  // would leave mt19937 with 2^32 possible streams, and a toolchain whose random_device is deterministic
-  // would hand every run of the editor the same sequence - so the first object created in one run would
-  // carry the uuid the first object of the previous run already has, and the server would refuse it.
-  // Held across calls rather than reseeded per uuid; only the UI thread reaches this.
-  [[nodiscard]] uuids::uuid newUUID()
-  {
-    static std::mt19937 rng = [] {
-      std::random_device rd;
-      auto seedData = std::array<int, std::mt19937::state_size>{};
-      std::ranges::generate(seedData, std::ref(rd));
-      std::seed_seq seq(seedData.begin(), seedData.end());
-      return std::mt19937(seq);
-    }();
-    static uuids::uuid_random_generator generator{ rng };
-
-    return generator();
-  }
-
-  // A fresh asset uuid for a saved prefab. (AssetBrowserPanel has its own for the assets it creates;
-  // asset uuids are unrelated to the scene's object uuids, so ObjectManager's generator is not the right
-  // source here.)
-  [[nodiscard]] std::string newAssetUUID()
-  {
-    return uuids::to_string(newUUID());
-  }
-
-  // The uuid this panel asks the server to give an object it is creating, so the edit it sends names the
-  // object it produces rather than one only the server knows about. The panel is only ever handed a const
-  // ObjectManager, so this generates its own instead of borrowing the manager's generator; the server
-  // refuses a uuid already in use either way.
-  [[nodiscard]] uuids::uuid newObjectUUID()
-  {
-    return newUUID();
-  }
 
   // Heuristic icon for an object derived from its components (the mockup shows a per-object glyph). The
   // Inspector's ObjectInspector keeps its own copy of this mapping for the selected-object header chip.
@@ -123,6 +86,14 @@ namespace {
 
     return dragged.has_value() ? objectManager->getObjectByUUID(dragged.value()) : nullptr;
   }
+
+  void sendMove(const ObjectGUIManager::SceneEditCallback& callback, const std::optional<nlohmann::json>& edit)
+  {
+    if (callback && edit.has_value())
+    {
+      callback(*edit);
+    }
+  }
 }
 
 std::vector<uuids::uuid> ObjectGUIManager::targetsFor(const std::shared_ptr<Object>& row) const
@@ -173,7 +144,7 @@ bool ObjectGUIManager::performDuplicate(const ObjectManager* objectManager,
 
   if (targets.size() == 1)
   {
-    const auto duplicate = newObjectUUID();
+    const auto duplicate = newUuid();
     m_sceneEditCallback(replication::buildDuplicateObject(targets.front(), &duplicate));
     return true;
   }
@@ -210,7 +181,7 @@ bool ObjectGUIManager::performDuplicate(const ObjectManager* objectManager,
       continue;
     }
 
-    const auto duplicate = newObjectUUID();
+    const auto duplicate = newUuid();
     ops.push_back(replication::buildDuplicateObject(targetUUID, &duplicate));
   }
 
@@ -358,7 +329,7 @@ void ObjectGUIManager::displayGui(const ObjectManager* objectManager)
   ImGui::BeginDisabled(!m_editable || objectManager == nullptr);
   if (gc::accentButton("New Object", gc::SecIcon::plus))
   {
-    const auto created = newObjectUUID();
+    const auto created = newUuid();
     m_sceneEditCallback(replication::buildAddObject("Object", nullptr, &created));
   }
   ImGui::EndDisabled();
@@ -369,7 +340,10 @@ void ObjectGUIManager::displayGui(const ObjectManager* objectManager)
 
   if (objectManager)
   {
-    m_dragSource = draggedObject(objectManager);
+    if (const auto dragged = draggedObject(objectManager))
+    {
+      m_moved = objectTreeMove::movedObjects(*m_selection, *objectManager, dragged->getUUID());
+    }
     m_visibleOrder.clear();
 
     std::vector<std::shared_ptr<Object>> sortedRootsScratch;
@@ -385,6 +359,7 @@ void ObjectGUIManager::displayGui(const ObjectManager* objectManager)
     // A Shift-click range needs the full on-screen order, which isn't known until every row above has
     // been visited - so the click a row registered this frame is only resolved now.
     applyPendingClick();
+    applyHeldClick();
     handleSelectAll(objectManager);
 
     // The empty area below the tree is the scene root: drop an object there to reparent it to the root,
@@ -392,13 +367,9 @@ void ObjectGUIManager::displayGui(const ObjectManager* objectManager)
     ImGui::Dummy(ImGui::GetContentRegionAvail());
     if (m_editable && ImGui::BeginDragDropTarget())
     {
-      if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("object"))
+      if (ImGui::AcceptDragDropPayload("object"))
       {
-        const std::string uuidStr(static_cast<const char*>(payload->Data), payload->DataSize);
-        if (const auto dragged = uuids::uuid::from_string(uuidStr); dragged.has_value() && m_sceneEditCallback)
-        {
-          m_sceneEditCallback(replication::buildReparentObject(dragged.value(), nullptr));
-        }
+        sendMove(m_sceneEditCallback, objectTreeMove::moveOnto(*objectManager, m_moved, nullptr));
       }
 
       if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(assetDragDrop::prefab))
@@ -407,7 +378,7 @@ void ObjectGUIManager::displayGui(const ObjectManager* objectManager)
         if (const auto prefab = uuids::uuid::from_string(uuidStr); prefab.has_value() && m_sceneEditCallback)
         {
           // The server resolves the prefab uuid to its body on disk, instantiates, and re-snapshots.
-          const auto instance = newObjectUUID();
+          const auto instance = newUuid();
           m_sceneEditCallback(replication::buildInstantiatePrefab(prefab.value(), nullptr, &instance));
         }
       }
@@ -418,14 +389,13 @@ void ObjectGUIManager::displayGui(const ObjectManager* objectManager)
 
   ImGui::End();
 
-  m_dragSource.reset();
+  m_moved.clear();
 }
 
 bool ObjectGUIManager::canAcceptObjectDrop(const std::shared_ptr<Object>& target) const
 {
-  // A reparent onto the dragged object itself or onto one of its own descendants would cycle the graph,
-  // so the row refuses the drop instead of sending an edit the server rejects anyway.
-  return !m_dragSource || (m_dragSource != target && !m_dragSource->isAncestorOf(target));
+  // The row refuses the drop instead of sending an edit the server rejects anyway.
+  return objectTreeMove::accepts(m_moved, target);
 }
 
 void ObjectGUIManager::displayReorderDropZone(const std::shared_ptr<Object>& parent, const std::size_t index)
@@ -448,47 +418,21 @@ void ObjectGUIManager::displayReorderDropZone(const std::shared_ptr<Object>& par
   ImGui::SetCursorScreenPos(cursor);
   ImGui::InvisibleButton("##reorderZone", ImVec2(width, zoneHeight));
 
-  if (canAcceptObjectDrop(parent) && ImGui::BeginDragDropTarget())
+  // Acceptance walks the moved objects, so it is asked only of the hovered target.
+  if (ImGui::BeginDragDropTarget())
   {
-    // The insertion line is drawn whenever this scope is entered, which ImGui only allows while the zone
-    // is the actively hovered drop target during a drag - so it doubles as the drop's visual feedback.
-    ImDrawList* drawList = ImGui::GetWindowDrawList();
-    const float lineY = cursor.y + zoneHeight * 0.5f;
-    drawList->AddLine(ImVec2(cursor.x, lineY), ImVec2(cursor.x + width, lineY), theme::u32(theme::accent), 2.0f);
-
-    if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("object"))
+    if (canAcceptObjectDrop(parent))
     {
-      const std::string uuidStr(static_cast<const char*>(payload->Data), payload->DataSize);
-      if (const auto draggedUUID = uuids::uuid::from_string(uuidStr);
-          draggedUUID.has_value() && m_sceneEditCallback && m_dragSource)
-      {
-        // index names a slot in the list as it stands right now. If the dragged object is already a
-        // member of this same list, the drop is about to remove it from wherever it sits first - so a
-        // zone past that slot has to shift down by one, or the object would land one short of where the
-        // insertion line was actually drawn.
-        std::size_t targetIndex = index;
-        if (m_dragSource->getParent() == parent)
-        {
-          const auto& siblings = parent ? parent->getChildren() : m_dragSource->getManager()->getObjects();
-          if (const auto it = std::ranges::find(siblings, m_dragSource); it != siblings.end())
-          {
-            if (const auto currentIndex = static_cast<std::size_t>(it - siblings.begin());
-                currentIndex < targetIndex)
-            {
-              --targetIndex;
-            }
-          }
-        }
+      // The insertion line is drawn whenever this block runs, which ImGui only allows while the zone
+      // is the actively hovered drop target during a drag - so it doubles as the drop's visual feedback.
+      ImDrawList* drawList = ImGui::GetWindowDrawList();
+      const float lineY = cursor.y + zoneHeight * 0.5f;
+      drawList->AddLine(ImVec2(cursor.x, lineY), ImVec2(cursor.x + width, lineY), theme::u32(theme::accent), 2.0f);
 
-        if (parent)
-        {
-          const auto parentUUID = parent->getUUID();
-          m_sceneEditCallback(replication::buildReorderObject(draggedUUID.value(), &parentUUID, targetIndex));
-        }
-        else
-        {
-          m_sceneEditCallback(replication::buildReorderObject(draggedUUID.value(), nullptr, targetIndex));
-        }
+      if (ImGui::AcceptDragDropPayload("object") && !m_moved.empty())
+      {
+        sendMove(m_sceneEditCallback,
+                 objectTreeMove::moveBetween(*m_moved.front()->getManager(), m_moved, parent, index));
       }
     }
 
@@ -597,7 +541,14 @@ void ObjectGUIManager::displayObjectTree(const std::shared_ptr<Object>& object)
     // Shift-click range needs it). The Inspector's ObjectInspector folds its Add Component list closed
     // on its own when it notices the selection changed, so nothing else is needed here.
     const auto& io = ImGui::GetIO();
-    m_pendingClick = PendingClick{ object->getUUID(), io.KeyCtrl, io.KeyShift };
+    if (m_editable && !io.KeyCtrl && !io.KeyShift && targetsFor(object).size() > 1)
+    {
+      m_heldRow = object->getUUID();
+    }
+    else
+    {
+      m_pendingClick = PendingClick{ object->getUUID(), io.KeyCtrl, io.KeyShift };
+    }
   }
 
   // Icon + name + accent selection bar, drawn over the (empty-label) node row.
@@ -643,20 +594,28 @@ void ObjectGUIManager::displayObjectTree(const std::shared_ptr<Object>& object)
   {
     const std::string uuidStr = uuids::to_string(object->getUUID());
     ImGui::SetDragDropPayload("object", uuidStr.c_str(), uuidStr.size());
-    ImGui::TextUnformatted(object->getName().c_str());
+    // Empty only on the drag's first frame, before the frame start can see the payload.
+    if (m_moved.empty())
+    {
+      m_moved = objectTreeMove::movedObjects(*m_selection, *object->getManager(), object->getUUID());
+    }
+    if (m_moved.size() > 1)
+    {
+      ImGui::Text("%d objects", static_cast<int>(m_moved.size()));
+    }
+    else if (!m_moved.empty())
+    {
+      ImGui::TextUnformatted(m_moved.front()->getName().c_str());
+    }
     ImGui::EndDragDropSource();
   }
 
-  if (m_editable && canAcceptObjectDrop(object) && ImGui::BeginDragDropTarget())
+  if (m_editable && ImGui::BeginDragDropTarget())
   {
-    if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("object"))
+    // Acceptance walks the moved objects, so it is asked only of the hovered row.
+    if (canAcceptObjectDrop(object) && ImGui::AcceptDragDropPayload("object"))
     {
-      const std::string uuidStr(static_cast<const char*>(payload->Data), payload->DataSize);
-      if (const auto dragged = uuids::uuid::from_string(uuidStr); dragged.has_value() && m_sceneEditCallback)
-      {
-        const auto parent = object->getUUID();
-        m_sceneEditCallback(replication::buildReparentObject(dragged.value(), &parent));
-      }
+      sendMove(m_sceneEditCallback, objectTreeMove::moveOnto(*object->getManager(), m_moved, object));
     }
 
     if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(assetDragDrop::prefab))
@@ -666,7 +625,7 @@ void ObjectGUIManager::displayObjectTree(const std::shared_ptr<Object>& object)
       {
         // Same op as the empty-space drop, but with this row as the parent instead of the scene root.
         const auto parent = object->getUUID();
-        const auto instance = newObjectUUID();
+        const auto instance = newUuid();
         m_sceneEditCallback(replication::buildInstantiatePrefab(prefab.value(), &parent, &instance));
       }
     }
@@ -681,7 +640,7 @@ void ObjectGUIManager::displayObjectTree(const std::shared_ptr<Object>& object)
     if (ImGui::MenuItem("Add Child") && m_sceneEditCallback)
     {
       const auto parent = object->getUUID();
-      const auto created = newObjectUUID();
+      const auto created = newUuid();
       m_sceneEditCallback(replication::buildAddObject("Object", &parent, &created));
     }
 
@@ -715,7 +674,7 @@ void ObjectGUIManager::displayObjectTree(const std::shared_ptr<Object>& object)
     if (gc::rowIconButton("addChild", gc::SecIcon::plus, false, buttonWidth, rowHeight))
     {
       const auto parent = object->getUUID();
-      const auto created = newObjectUUID();
+      const auto created = newUuid();
       m_sceneEditCallback(replication::buildAddObject("Object", &parent, &created));
     }
 
@@ -791,6 +750,28 @@ void ObjectGUIManager::applyPendingClick()
   m_rangeAnchor = uuid;
 }
 
+void ObjectGUIManager::applyHeldClick()
+{
+  if (!m_heldRow.has_value())
+  {
+    return;
+  }
+
+  const bool dragging = ImGui::GetDragDropPayload() != nullptr;
+  if (!dragging && ImGui::IsMouseDown(ImGuiMouseButton_Left))
+  {
+    return;
+  }
+
+  if (!dragging && ImGui::IsMouseReleased(ImGuiMouseButton_Left))
+  {
+    m_selection->selectObject(m_heldRow.value());
+    m_rangeAnchor = m_heldRow;
+  }
+
+  m_heldRow.reset();
+}
+
 void ObjectGUIManager::handleSelectAll(const ObjectManager* objectManager)
 {
   if (!ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) || ImGui::GetIO().WantTextInput ||
@@ -827,7 +808,7 @@ void ObjectGUIManager::saveAsPrefab(const std::shared_ptr<Object>& object) const
   // (keeping its uuid) rather than adding a second one. The uuid here is only used when the name is new.
   m_addAssetCallback({
     { "assetType", "prefab" },
-    { "uuid", newAssetUUID() },
+    { "uuid", uuids::to_string(newUuid()) },
     { "name", object->getName() },
     { "body", object->serialize().dump() }
   });

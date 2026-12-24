@@ -39,6 +39,7 @@ and write, `0` unlimited; the `resolve*` helpers let a command-line flag overrid
 persisting; the client keys live in `client-settings.json`, the editor keys in `settings.json`),
 `EditorLayoutSettings` (the ImGui ini text under `editor.layout.imgui`, plus `hasDockLayout`, which decides whether
 a saved string holds a dock tree),
+`EditorScriptSettings` (whether the editor's spawned server compiles scripts unoptimized, default off),
 `EditorGizmoSettings` (clamped get/set for the viewport gizmo's snap toggle and translate/rotate/scale step
 sizes; returns plain values rather than a `gizmo::Snap`, which keeps settings below the editor lib in the
 dependency direction under Build System), `EditorTerrainSettings` (per-tool brush radius, strength and falloff under
@@ -49,6 +50,10 @@ launcher share; headless, schema in `source/libs/settings/RecentProjects.md`). *
 Development Principles.
 
 ## ECS3DData
+
+Every new random uuid in the C++ engine and apps comes from `newUuid()` (`NewUuid.h`): one engine for the process,
+seeded to its full state and locked, so any thread may call it. Script class assets are the exception: their ids
+are derived from the class name.
 
 `ECS3DData` — the foundation. Component **data** (Transform, RigidBody, ModelRenderer, LightRenderer (a `LightType` of point, spot or directional, plus a `range` where 0 is unbounded and unattenuated and a `shadowDistance` that only directional lights read; a file with the old `isSpotlight` flag and no `lightType` still loads), Colliders
 (box, sphere, capsule and cylinder; their cached bounds, support geometry and box frame key on `Transform::getWorldUpdateID`,
@@ -134,7 +139,8 @@ files when released or destroyed. Nothing calls these yet. `RenderSystem` gather
 headless `RenderComponents.h`, and prunes its per-uuid caches only when the set of drawn uuids changes, which the
 headless `LiveObjectTracker.h` detects with an order-independent signature. A model's render object gets its
 position, scale and rotation pushed only when `Transform::getWorldUpdateID` differs from the last push, which the
-headless `TransformPushGate.h` remembers per cached render object, so a rebuilt render object is always pushed.
+headless `TransformPushGate.h` remembers per cached render object, so a rebuilt render object is always pushed. Writing
+a transform the value it already holds (a setter, `loadFromJSON` or `unpack`) does not change that id.
 
 `ParticlePlayback.h` (the headless per-emitter playback rules), `ParticleBridge` (owned by `RenderSystem`, one
 `vke::ParticleSystem` per effect layer) and `ParticleDescription.h` (the layer-to-renderer mapping, also headless)

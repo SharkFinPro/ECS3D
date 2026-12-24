@@ -10,6 +10,12 @@ public interface IRunningProcess : IDisposable
 
     int? ExitCode { get; }
 
+    // False where the platform cannot say whether a process has a window.
+    bool CanDetectWindow { get; }
+
+    // False once the process has exited or its handle was released. Never throws.
+    bool HasWindow { get; }
+
     Task<int> WaitForExitAsync(CancellationToken cancellationToken);
 
     void Kill();
