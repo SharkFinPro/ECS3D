@@ -13,9 +13,11 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <unordered_map>
 
 // ServerApp cannot be built into the headless test suite (its constructor boots the CLR), so the pure
 // decisions it makes live here.
@@ -220,6 +222,36 @@ inline constexpr auto serverStatsPeriod = std::chrono::milliseconds(250);
   return result == replication::ComponentEditResult::malformedPayload ? BadMessageSeverity::offense
                                                                       : BadMessageSeverity::refusal;
 }
+
+// Only a payload that could not be read is the sender's fault; anything else that throws while a message is handled
+// may be the server's own, such as a snapshot it failed to build.
+[[nodiscard]] inline BadMessageSeverity exceptionSeverity(const std::exception& exception)
+{
+  return dynamic_cast<const net::MessageError*>(&exception) ? BadMessageSeverity::offense : BadMessageSeverity::refusal;
+}
+
+// Bounds the info lines one connection can cause by repeating a valid request.
+class ConnectionLineBudget {
+public:
+  static constexpr int linesPerConnection = 5;
+
+  [[nodiscard]] bool take(const int32_t connId)
+  {
+    auto& used = m_used[connId];
+    if (used >= linesPerConnection)
+    {
+      return false;
+    }
+
+    ++used;
+    return true;
+  }
+
+  void forget(const int32_t connId) { m_used.erase(connId); }
+
+private:
+  std::unordered_map<int32_t, int> m_used;
+};
 
 // Caps what one forward can hand to the network, so a log storm costs bounded work per loop iteration instead of
 // one send sized by however much piled up; anything past either cap is picked up on the next iteration (or evicted

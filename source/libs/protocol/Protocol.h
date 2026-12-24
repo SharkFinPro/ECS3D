@@ -78,8 +78,8 @@ enum class MessageType : uint8_t {
                  // authorized editor.
   terrainPaletteAnswer, // server -> editor: whether the terrain palette edit (an addAsset replacement or a
                  // remapMaterials edit) that connection sent was accepted (terrain::packPaletteAnswer /
-                 // unpackPaletteAnswer). Sent to that connection alone, once per such edit, after the snapshot
-                 // the edit caused, so the transport's per-connection order puts it behind that snapshot.
+                 // unpackPaletteAnswer). Sent to that connection alone, once per such edit. It follows the snapshot
+                 // the edit caused, unless the server held that snapshot back after many refused edits.
   projectRoot    // editor -> server: the folder a spawned server compiles the project's scripts from (one string,
                  // see appendProjectScriptRoot), sent when the editor's project root changes without a project
                  // load (Save As). A mutation message: it makes the server compile a folder.
@@ -256,6 +256,12 @@ private:
   std::vector<uint8_t> m_payload;
 };
 
+// The payload does not hold what was read from it, which is the sender's fault.
+class MessageError : public std::runtime_error {
+public:
+  using std::runtime_error::runtime_error;
+};
+
 class MessageReader {
 public:
   explicit MessageReader(const Message& message) noexcept : m_data(message.bytes()) {}
@@ -281,7 +287,7 @@ public:
     const auto size = peek<uint32_t>();
 
     if (size > m_data.size() - m_offset - sizeof(uint32_t))
-      throw std::runtime_error("Message underflow");
+      throw MessageError("Message underflow");
 
     m_offset += sizeof(uint32_t);
     std::string value(reinterpret_cast<const char*>(m_data.data() + m_offset), size);
@@ -293,7 +299,7 @@ public:
   // buffer, so it is valid only while that message lives.
   [[nodiscard]] std::span<const uint8_t> readBytes(const std::size_t size) {
     if (size > m_data.size() - m_offset)
-      throw std::runtime_error("Message underflow");
+      throw MessageError("Message underflow");
 
     const auto bytes = m_data.subspan(m_offset, size);
     m_offset += size;
@@ -308,7 +314,7 @@ private:
   template <WireValue T>
   [[nodiscard]] T peek() const {
     if (sizeof(T) > m_data.size() - m_offset)  // offset_ <= size() invariant; no overflow
-      throw std::runtime_error("Message underflow");
+      throw MessageError("Message underflow");
 
     std::array<uint8_t, sizeof(T)> raw{};
     std::memcpy(raw.data(), m_data.data() + m_offset, sizeof(T));

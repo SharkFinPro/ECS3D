@@ -7,6 +7,7 @@
 #include <PhysicsSystem.h>
 #include <SnapshotLog.h>
 #include "BadMessageLimiter.h"
+#include "ServerPolicy.h"
 #include "ResyncThrottle.h"
 #include "ServerStatsFeed.h"
 #include "StatsSummary.h"
@@ -128,6 +129,7 @@ private:
   std::chrono::steady_clock::time_point m_lastStatsTime;
   bool m_statsIdle = false;
   net::StatsSubscriptions m_statsSubscriptions;
+  ConnectionLineBudget m_infoLines;
   StatsFeedCursor m_statsFeedCursor;
   bool m_statsFeedFailing = false;
   std::chrono::steady_clock::time_point m_lastStatsFeedTime;

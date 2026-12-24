@@ -287,9 +287,9 @@ palette cannot both apply. The editor predicts a remap with `edits::predictTerra
 the echo: the echo
 carries the same result, so its hash-only entries confirm the prediction.
 
-`ServerApp::handleTerrainEdit` runs between ticks, as the message arrives. A malformed edit logs `Refused a malformed
-terrain edit (N bytes) from connection C`, a refused one logs the reason, and a good one logs nothing since a stroke
-sends many. Refusals repair the sender's prediction:
+`ServerApp::handleTerrainEdit` runs between ticks, as the message arrives. A malformed edit is reported as `Refused a malformed
+terrain edit (N bytes).` and a refused one with its reason, both through the limited log of
+[bad client messages](apps.md#bad-client-messages); a good one logs nothing since a stroke sends many. Refusals repair the sender's prediction:
 
 - **A brush refused for a stale palette hash** gives every chunk inside its dirty box one fresh revision
   (`restampRefusedBrush`) and sends nothing. A refusal consumes no revision, so the answer to the stroke's release

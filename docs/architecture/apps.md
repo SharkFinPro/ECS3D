@@ -29,11 +29,15 @@ A client can send bad messages as fast as the network carries them, so every ref
 `ServerApp::reportBadMessage`, which asks `BadMessageLimiter` (`apps/server/BadMessageLimiter.h`) what to write. A
 connection's first 5 are logged in full, then at most one summary line a minute with the count since the last line and
 the latest reason; a dropped connection writes what it still owes. All connections together get 60 lines a minute and
-one line for the rest, so reconnecting does not reset the allowance.
+one line for the rest, so reconnecting does not reset the allowance. Disconnect lines are counted apart, another 60 a
+minute. The info lines for a player slot taken or a statistics subscription changed are limited to 5 a connection
+(`ConnectionLineBudget`). Library code in `libs/data` still logs some refusals of an authorized editor's `addAsset` and
+component edits directly.
 
 Each report is a refusal or an offense. A refusal is one an honest editor can cause by racing another edit (unknown
 object, rejected or partially applied edit, a held player slot). An offense is a malformed payload, a forbidden or
-unknown message type, or an exception while handling. More than 500 offenses from one connection in 60 seconds
+unknown message type, or a payload that ends before what is read from it (`net::MessageError`). Any other exception
+while handling is a refusal, since the server may be at fault. More than 500 offenses from one connection in 60 seconds
 disconnects it (`NetServer::disconnect`), and its queued messages are skipped unlogged.
 
 The snapshot that repairs a view after a refused edit goes through `resyncRefusedEdit`, at most 10 per 10 seconds

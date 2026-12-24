@@ -220,7 +220,10 @@ void ServerApp::handlePossessSlot(const net::Message& message, const int32_t sen
       InputState::removeSlot(*outcome.previousSlot);
     }
 
-    Log::info(LogCategory::server, "Bound " + connection + " to player slot " + std::to_string(*requested) + ".");
+    if (m_infoLines.take(senderId))
+    {
+      Log::info(LogCategory::server, "Bound " + connection + " to player slot " + std::to_string(*requested) + ".");
+    }
 
     if (outcome.previousSlot)
     {
@@ -255,15 +258,22 @@ void ServerApp::handleStatsSubscribe(const net::Message& message, const int32_t 
   const auto subscribe = net::unpackStatsSubscribe(message);
   const auto connection = "Connection " + std::to_string(senderId);
 
+  const bool changed = subscribe != m_statsSubscriptions.isSubscribed(senderId);
+
+  // A repeated subscribe still counts: it asks for the node table again.
   if (subscribe)
   {
     m_statsSubscriptions.subscribe(senderId);
-    Log::info(LogCategory::server, connection + " subscribed to server statistics.");
   }
   else
   {
     m_statsSubscriptions.unsubscribe(senderId);
-    Log::info(LogCategory::server, connection + " unsubscribed from server statistics.");
+  }
+
+  if (changed && m_infoLines.take(senderId))
+  {
+    Log::info(LogCategory::server, connection + (subscribe ? " subscribed to" : " unsubscribed from")
+      + " server statistics.");
   }
 }
 
@@ -277,6 +287,7 @@ void ServerApp::handleDisconnect(const int32_t connId)
   }
   dropTerrainUploadFrom(connId);
   m_statsSubscriptions.forget(connId);
+  m_infoLines.forget(connId);
   m_joinNonces.erase(connId);
   m_slotlessConnections.erase(connId);
   m_joinedConnections.erase(connId);

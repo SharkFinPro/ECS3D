@@ -21,12 +21,14 @@ struct BadMessageVerdict {
 
 // Decides how much of each connection's bad messages reaches the log, and when a connection has sent enough to be
 // dropped. Every line, over all connections, also passes a shared cap, so reconnecting does not buy more of them.
+// Disconnect lines have their own cap, so a flood of other lines cannot hide that a connection was dropped.
 class BadMessageLimiter {
 public:
   using TimePoint = std::chrono::steady_clock::time_point;
 
   static constexpr int fullLinesPerConnection = 5;
   static constexpr int linesPerWindow = 60;
+  static constexpr int disconnectLinesPerWindow = 60;
   static constexpr std::size_t offensesPerWindow = 500;
   static constexpr auto window = std::chrono::seconds(60);
   static constexpr std::size_t maxReasonLength = 200;
@@ -48,8 +50,8 @@ public:
     {
       connection.cutOff = true;
       connection.pending = 0;
-      emit("Disconnecting " + name(connId) + ": more than " + std::to_string(offensesPerWindow)
-           + " bad messages in 60 seconds. Latest: " + text, 1, verdict.lines);
+      emitDisconnect("Disconnecting " + name(connId) + ": more than " + std::to_string(offensesPerWindow)
+                     + " bad messages in 60 seconds. Latest: " + text, verdict.lines);
       verdict.disconnect = true;
       return verdict;
     }
@@ -99,6 +101,8 @@ private:
 
   TimePoint m_windowStart;
   int m_windowLines = 0;
+  int m_windowDisconnects = 0;
+  std::size_t m_foldedDisconnects = 0;
   std::size_t m_folded = 0;
   std::string m_latestFolded;
 
@@ -170,6 +174,18 @@ private:
     m_latestFolded = line;
   }
 
+  void emitDisconnect(const std::string& line, std::vector<std::string>& lines)
+  {
+    if (m_windowDisconnects < disconnectLinesPerWindow)
+    {
+      ++m_windowDisconnects;
+      lines.push_back(line);
+      return;
+    }
+
+    ++m_foldedDisconnects;
+  }
+
   void rollWindow(const TimePoint now, std::vector<std::string>& lines)
   {
     if (now - m_windowStart < window)
@@ -183,8 +199,15 @@ private:
                       + std::to_string(linesPerWindow) + " lines a minute. Latest: " + m_latestFolded);
     }
 
+    if (m_foldedDisconnects > 0)
+    {
+      lines.push_back(std::to_string(m_foldedDisconnects) + " more connection(s) were disconnected for bad messages.");
+    }
+
     m_windowStart = now;
     m_windowLines = 0;
+    m_windowDisconnects = 0;
+    m_foldedDisconnects = 0;
     m_folded = 0;
   }
 };

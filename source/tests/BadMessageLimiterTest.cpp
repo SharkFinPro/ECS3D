@@ -3,9 +3,11 @@
 #include <BadMessageLimiter.h>
 #include <ResyncThrottle.h>
 #include <ServerPolicy.h>
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -78,6 +80,85 @@ TEST(BadMessageLimiter, AFloodOfOffensesDisconnectsOnceAndThenSaysNothing)
   EXPECT_TRUE(mentions(flood.lines.back(), "no such object"));
   EXPECT_TRUE(limiter.forget(3, start).empty());
   EXPECT_FALSE(limiter.isCutOff(3));
+}
+
+TEST(BadMessageLimiter, ADisconnectIsNamedAfterTheSharedCapIsUsedUp)
+{
+  BadMessageLimiter limiter;
+  Flood flood;
+
+  for (int32_t connId = 0; connId < 100; ++connId)
+  {
+    feed(limiter, flood, connId, BadMessageSeverity::refusal, start);
+  }
+  ASSERT_EQ(flood.lines.size(), static_cast<std::size_t>(BadMessageLimiter::linesPerWindow));
+
+  for (int i = 0; i < 501; ++i)
+  {
+    feed(limiter, flood, 200, BadMessageSeverity::offense, start);
+  }
+
+  EXPECT_EQ(flood.disconnects, 1);
+  ASSERT_EQ(flood.lines.size(), static_cast<std::size_t>(BadMessageLimiter::linesPerWindow) + 1);
+  EXPECT_TRUE(mentions(flood.lines.back(), "Disconnecting connection 200")) << flood.lines.back();
+}
+
+TEST(BadMessageLimiter, DisconnectLinesHaveTheirOwnCapAndTheRestAreCounted)
+{
+  BadMessageLimiter limiter;
+  Flood flood;
+  constexpr int32_t dropped = BadMessageLimiter::disconnectLinesPerWindow + 3;
+
+  for (int32_t connId = 0; connId < dropped; ++connId)
+  {
+    for (int i = 0; i < 501; ++i)
+    {
+      feed(limiter, flood, connId, BadMessageSeverity::offense, start);
+    }
+  }
+  const auto named = std::ranges::count_if(flood.lines,
+    [](const std::string& line) { return mentions(line, "Disconnecting"); });
+  EXPECT_EQ(flood.disconnects, dropped);
+  EXPECT_EQ(named, BadMessageLimiter::disconnectLinesPerWindow);
+
+  flood.lines.clear();
+  feed(limiter, flood, 1000, BadMessageSeverity::refusal, start + 61s);
+
+  EXPECT_TRUE(std::ranges::any_of(flood.lines,
+    [](const std::string& line) { return mentions(line, "3 more connection(s) were disconnected"); }));
+}
+
+TEST(ExceptionSeverity, OnlyAnUnreadablePayloadIsAnOffense)
+{
+  net::Message message(net::MessageType::statsSubscribe);
+  net::MessageReader reader(message);
+
+  try
+  {
+    static_cast<void>(reader.read<uint32_t>());
+    FAIL() << "an empty payload was read";
+  }
+  catch (const std::exception& e)
+  {
+    EXPECT_EQ(exceptionSeverity(e), BadMessageSeverity::offense);
+  }
+
+  EXPECT_EQ(exceptionSeverity(std::runtime_error("snapshot failed")), BadMessageSeverity::refusal);
+}
+
+TEST(ConnectionLineBudget, AConnectionGetsAFewLinesUntilItIsForgotten)
+{
+  ConnectionLineBudget budget;
+
+  for (int i = 0; i < ConnectionLineBudget::linesPerConnection; ++i)
+  {
+    EXPECT_TRUE(budget.take(1));
+  }
+  EXPECT_FALSE(budget.take(1));
+  EXPECT_TRUE(budget.take(2));
+
+  budget.forget(1);
+  EXPECT_TRUE(budget.take(1));
 }
 
 TEST(BadMessageLimiter, OffensesOlderThanAMinuteNoLongerCount)

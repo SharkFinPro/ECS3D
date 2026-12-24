@@ -299,7 +299,7 @@ void ServerApp::drainNetwork()
       catch (const std::exception& e)
       {
         reportBadMessage(senderId, std::string("Failed to handle client message: ") + e.what(),
-                         BadMessageSeverity::offense);
+                         exceptionSeverity(e));
       }
     },
     [this](const int32_t connId)

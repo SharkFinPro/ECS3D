@@ -248,7 +248,8 @@ void ServerApp::handleAddAsset(const net::Message& message, const int32_t sender
 
 void ServerApp::sendPaletteAnswer(const int32_t connId, const std::optional<terrain::PaletteAnswer>& answer) const
 {
-  // Sent after the snapshot the edit caused, so the sender has applied that snapshot when the answer arrives.
+  // Sent behind the edit's snapshot, so the sender has applied it first - except when ResyncThrottle holds a refusal's
+  // snapshot back, and the answer arrives before it.
   if (answer)
   {
     m_netServer->sendTo(connId, terrain::packPaletteAnswer(*answer));
