@@ -18,8 +18,9 @@ namespace {
   const std::filesystem::path sourceDir{ECS3D_SOURCE_DIR};
 
   constexpr const char* helperFile = "source/libs/data/NewUuid.cpp";
-  // Derives a stable id from a class name, so it is not a source of new ids.
-  constexpr const char* nameIdFile = "source/libs/data/assets/ScriptClassAssets.cpp";
+  // These derive stable ids from names, so they are not sources of new ids.
+  const std::set<std::string> nameIdFiles{ "source/libs/data/assets/ScriptClassAssets.cpp",
+                                           "source/libs/data/objects/ObjectManager.cpp" };
 
   bool isCppSource(const std::filesystem::path& path)
   {
@@ -70,7 +71,7 @@ namespace {
         const auto name = entry.path().lexically_relative(sourceDir).generic_string();
         const bool usesNameGenerator = text.find("uuid_name_generator") != std::string::npos;
         if (text.find("uuid_random_generator") != std::string::npos ||
-            text.find("uuid_system_generator") != std::string::npos || (usesNameGenerator && name != nameIdFile))
+            text.find("uuid_system_generator") != std::string::npos || (usesNameGenerator && !nameIdFiles.contains(name)))
         {
           scan.generatorUsers.insert(name);
         }
