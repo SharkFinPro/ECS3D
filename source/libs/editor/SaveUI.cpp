@@ -408,6 +408,7 @@ void SaveUI::createNewProject()
   const auto sceneUUID = uuids::to_string(newUuid());
 
   const nlohmann::json project = {
+    { "formatVersion", projectFormatVersion },
     { "assets", {
       { "models", nlohmann::json::array() },
       { "textures", nlohmann::json::array() },

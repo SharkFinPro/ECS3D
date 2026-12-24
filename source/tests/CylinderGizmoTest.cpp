@@ -47,7 +47,7 @@ TEST(CylinderGizmo, AnOffsetColliderOnARotatedObjectIsPlacedAtItsWorldCenter)
 
   const auto layout = layoutCylinderGizmo(cylinder->getWorldSupport());
 
-  // A parentless object's rotation turns the axis but not the collider's offset, which stays on the world axes.
-  fixtures::expectNear("position", layout.position, { 5, 2, 0 }, tolerance);
+  // The object's quarter turn about z carries both the axis and the offset.
+  fixtures::expectNear("position", layout.position, { 3, 0, 0 }, tolerance);
   fixtures::expectNear("scale", layout.scale, { 0.25f, 2.0f, 0.25f }, tolerance);
 }

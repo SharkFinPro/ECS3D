@@ -25,6 +25,11 @@ project by the `loadProject` blob, followed by the project root so it compiles t
 ([scripting.md](scripting.md)).
 Dialog and drop paths arrive as 8-bit Unicode text (`pathFromUtf8`), and logs use `pathToUtf8`. On Windows the
 executables run with a UTF-8 code page ([build.md](build.md)), so a `--project` argument in any script survives argv.
+A project file carries `formatVersion` (`projectFormatVersion`). A file without it stored collider offsets along
+the world axes, so `ProjectSerializer` converts them as it loads, in scenes and prefab bodies
+(`ColliderOffsetMigration`), and every collider keeps its authored world center, except along an axis with zero scale.
+The file changes on the next save.
+A newer version is not refused. The wire snapshot and undo data are never converted.
 
 ## Importing models and textures
 

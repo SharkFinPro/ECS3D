@@ -336,11 +336,16 @@ internal sealed class TcpBackend : TransportBackend
       // thread makes.
       client.SendTimeout = SendTimeoutMs;
 
+      if (!TryClaimSlot(client, out var address))
+      {
+        continue;
+      }
+
       var connId = Interlocked.Increment(ref _nextConnId);
 
       // Not added to _clients yet - it has not proven itself with a handshake, and _clients is the
       // broadcast list. Tracked in _pending instead so ServerStop can still close it.
-      var thread = new Thread(() => ServerReceiveLoop(client, connId))
+      var thread = new Thread(() => ServerReceiveLoop(client, connId, address))
       {
         IsBackground = true,
         Name = "ecs3d-net-client"
@@ -368,6 +373,7 @@ internal sealed class TcpBackend : TransportBackend
       if (!accepted)
       {
         try { client.Close(); } catch { /* ignore */ }
+        Limiter.Release(address);
         continue;
       }
 
@@ -375,7 +381,7 @@ internal sealed class TcpBackend : TransportBackend
     }
   }
 
-  private void ServerReceiveLoop(TcpClient client, int connId)
+  private void ServerReceiveLoop(TcpClient client, int connId, IPAddress address)
   {
     Connection? conn = null;
 
@@ -425,7 +431,7 @@ internal sealed class TcpBackend : TransportBackend
       }
       else
       {
-        Transport.Log(TransportLogLevel.Warn, "Rejected a connection that failed the handshake.");
+        Rejections.Warn("Rejected a connection that failed the handshake.");
       }
     }
     catch
@@ -444,6 +450,7 @@ internal sealed class TcpBackend : TransportBackend
     }
 
     try { client.Close(); } catch { /* ignore */ }
+    Limiter.Release(address);
 
     try
     {
