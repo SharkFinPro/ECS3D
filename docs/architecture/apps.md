@@ -99,7 +99,7 @@ while playing) the same way it already undoes an edited Transform.
   holds the client's sends (`NetClient::holdSends`), reads no messages, and the editor is read-only and refuses to
   save. Cancel, a failure or closing the window stops the spawned server and removes its port file, after the
   connector's thread has ended (an attempt inside the transport is bounded by its connect timeout). Canceling leaves
-  the editor not connected; the client shows a notice.
+  the editor not connected; the client shows "Canceling..." until that thread has ended, then a notice.
 - Each app's `main` registers a `ConsoleSink` with `Log` before anything else runs, then a `FileSink`
   writing to `<user data dir>/logs/<app>.log` (`editor`, `client` or `server`); `--log-file <path>`
   writes elsewhere and `--no-log-file` registers none. An app writing its default log takes a log slot

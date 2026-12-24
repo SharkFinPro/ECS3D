@@ -51,6 +51,12 @@ public:
 
   void setContentWriter(ContentWriter writer);
 
+  // While it returns false there is no project to save: Save and Save As refuse before opening a dialog or
+  // writing anything.
+  void setCanSaveProvider(std::function<bool()> provider);
+
+  [[nodiscard]] bool canSave() const;
+
   // The project the editor was started on (--project), so Save writes it in place and Save As copies its
   // folder's content. No callback fires; the app has already pointed its asset cache at the root.
   void setStartupProject(const std::filesystem::path& argument);
@@ -150,6 +156,8 @@ private:
 
   ContentWriter m_contentWriter;
 
+  std::function<bool()> m_canSave;
+
   std::filesystem::path m_saveFile;
 
   std::filesystem::path m_projectRoot;
@@ -175,6 +183,9 @@ private:
   // With a non-empty defaultName the dialog is a save dialog prefilled with it, since a folder picker cannot be.
   [[nodiscard]] static bool chooseSaveFolder(std::filesystem::path& folder, const std::filesystem::path& startIn,
                                              const std::string& defaultName);
+
+  // True, after logging why, when canSave() is false.
+  [[nodiscard]] bool refuseSave() const;
 
   [[nodiscard]] bool writeProject(const std::filesystem::path& root, const std::filesystem::path& file);
 

@@ -261,8 +261,10 @@ TEST(ServerConnectorTest, DestructionCancelsAndJoinsTheAttemptInProgress)
   HeldAttempt held;
   auto connector = std::make_unique<net::ServerConnector>(target(), held.hooks());
   held.entered.get_future().wait();
-  std::thread releaser([&held] {
-    std::this_thread::sleep_for(20ms);
+  // Released only once the destructor has canceled. The connector outlives this read: its join needs the release.
+  bool sawCancel = false;
+  std::thread releaser([&held, &sawCancel, raw = connector.get()] {
+    sawCancel = waitUntil([raw] { return raw->state() == State::cancelled; });
     held.release.set_value();
   });
 
@@ -271,4 +273,5 @@ TEST(ServerConnectorTest, DestructionCancelsAndJoinsTheAttemptInProgress)
   EXPECT_TRUE(held.returned);
   EXPECT_EQ(held.closes, 1);
   releaser.join();
+  EXPECT_TRUE(sawCancel);
 }

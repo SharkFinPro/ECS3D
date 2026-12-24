@@ -269,18 +269,26 @@ void ClientApp::displayConnecting()
     | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings;
 
   ImGui::Begin("Connecting", nullptr, flags);
-  ImGui::TextUnformatted(m_connector->progressText().c_str());
-  ImGui::Text("%d s", static_cast<int>(m_connector->elapsed().count()));
-  if (ImGui::Button("Cancel"))
+  if (m_connector->state() == net::ServerConnector::State::cancelled)
   {
-    m_connector->cancel();
+    ImGui::TextUnformatted("Canceling...");
+  }
+  else
+  {
+    ImGui::TextUnformatted(m_connector->progressText().c_str());
+    ImGui::Text("%d s", static_cast<int>(m_connector->elapsed().count()));
+    if (ImGui::Button("Cancel"))
+    {
+      m_connector->cancel();
+    }
   }
   ImGui::End();
 }
 
 void ClientApp::displayConnectionNotice()
 {
-  if (m_connector && net::isConnecting(m_connector->state()))
+  // Until the connector is gone, which after Cancel can take as long as the attempt in progress.
+  if (m_connector)
   {
     displayConnecting();
     return;

@@ -328,13 +328,8 @@ void EditorApp::setupSaveUI()
       m_netClient->send(replication::buildProjectRoot(root));
     }
   });
+  m_saveUI->setCanSaveProvider([this] { return m_joined; });
   m_saveUI->setContentWriter([this](const std::filesystem::path& root) {
-    if (!m_joined)
-    {
-      Log::error(LogCategory::editor, "Not saving: the editor has not connected to a server, so it holds no project");
-      return false;
-    }
-
     // Until the server answers this editor's own project load, the store still holds the previous project's terrain.
     if (m_projectLoads.awaitingOwnLoad())
     {
