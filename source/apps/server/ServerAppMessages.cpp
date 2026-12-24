@@ -17,6 +17,7 @@
 #include <Replication.h>
 #include <ServerStats.h>
 #include <nlohmann/json.hpp>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
@@ -52,6 +53,10 @@ void ServerApp::handleClientMessage(const net::Message& message, const int32_t s
 
     case net::MessageType::statsSubscribe:
       handleStatsSubscribe(message, senderId);
+      break;
+
+    case net::MessageType::snapshotRequest:
+      handleSnapshotRequest(senderId);
       break;
 
     default:
@@ -151,6 +156,22 @@ void ServerApp::handleJoin(const net::Message& message, const int32_t senderId)
   sendJoinReply(senderId);
 
   m_terrainStreamer.start(senderId, *m_terrainStore, terrainFocusFor(senderId));
+}
+
+void ServerApp::handleSnapshotRequest(const int32_t senderId)
+{
+  const bool allowed = isSnapshotRequestAllowed(m_options.editMode, m_joinedConnections.contains(senderId));
+  const auto plan = m_snapshotRequests.admit(senderId, allowed, std::chrono::steady_clock::now());
+  if (plan.warnDrop)
+  {
+    reportBadMessage(senderId, "Dropped a snapshot request: one was answered moments ago.",
+                     BadMessageSeverity::refusal);
+  }
+
+  if (plan.answer)
+  {
+    sendSnapshotTo(senderId, net::SnapshotReason::viewResync);
+  }
 }
 
 std::optional<int32_t> ServerApp::assignPlayerSlot(const int32_t connId)
@@ -293,6 +314,7 @@ void ServerApp::handleDisconnect(const int32_t connId)
   m_joinedConnections.erase(connId);
   m_repeatJoinWarned.erase(connId);
   logBadMessageLines(m_badMessages.forget(connId, std::chrono::steady_clock::now()));
+  m_snapshotRequests.forget(connId);
 
   const auto slot = m_playerSlots.release(connId);
   if (!slot)
@@ -368,6 +390,8 @@ void ServerApp::handleSceneControl(const net::Message& message, const int32_t se
     if (!loadScene(reader.readString()))
     {
       reportBadMessage(senderId, "Ignored a scene load: no such scene.", BadMessageSeverity::refusal);
+      // The sender switched to it locally; if it was removed before the sender heard, only a snapshot undoes that.
+      resyncRefusedEdit(net::SnapshotReason::editRefusedResync);
     }
     return;
   }

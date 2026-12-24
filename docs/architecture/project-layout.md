@@ -45,4 +45,9 @@ and returns the relative path the record stores. Only the picked file is copied.
 A terrain's files live in `<root>/terrain/<uuid>/`. A `--project` server reads them after the project loads, and the
 editor's Save writes them before the project file. The format, the crash-safe save order and the load and save rules
 are in [terrain.md](terrain.md#data-model-and-files).
+The project file itself is never written in place. `replaceFile` (`FileReplacement.h`, also used for terrain files)
+writes `<file>.tmp` beside it, checks the flush and close, then renames it onto the project file. A failed save
+keeps the previous project and reports the failure. A read-only file is not replaced, and the new file keeps the
+old one's permissions. A symbolic link stays, and its target is replaced. Files are not synced to disk, so a power
+loss can still lose the latest save.
 The server compiles `<root>/scripts/**/*.cs` together with the built-in scripts (see [scripting.md](scripting.md)).

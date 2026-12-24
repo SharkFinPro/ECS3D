@@ -23,9 +23,9 @@ inline constexpr int defaultPort = 3000;
 
 // Ahead of any MessageType, a connection opens with a handshake the C# transport owns: type byte 0xFF carrying
 // [protocol version, uint16 big-endian][role byte][token UTF-8] (TransportBackend.ProtocolVersion; raise it with
-// any incompatible wire change). The server answers with 0xFE [net::ConnectResult byte]. The type bytes from 0xFE
-// up are reserved for the transport.
-inline constexpr uint8_t firstReservedTypeByte = 0xFE;
+// any incompatible wire change). The server answers with 0xFE [net::ConnectResult byte]. A connected
+// client sends an empty 0xFD heartbeat by itself. The type bytes from 0xFC up are reserved for the transport.
+inline constexpr uint8_t firstReservedTypeByte = 0xFC;
 
 enum class MessageType : uint8_t {
   undefined,
@@ -46,7 +46,7 @@ enum class MessageType : uint8_t {
   sceneControl,  // editor -> server: scene lifecycle (SceneControlOp + optional scene uuid); server re-snapshots
   loadProject,   // editor -> server: replace the project with this packed blob, then optionally the project root
                  // (one string, see appendProjectScriptRoot) the server compiles scripts from; server re-snapshots
-  addAsset,      // editor -> server: register a new asset (model/texture/script/scene); server re-snapshots
+  addAsset,      // editor -> server -> all: register an asset; the server sends back the record it kept (terrain: snapshot)
   editStatus,    // server -> client: whether this server accepts edits ({ editable: bool }); sent on join
   sceneStatus,   // server -> client: current scene lifecycle state ({ status: "running"|"paused"|"stopped" })
   objectSpawned, // server -> client: one object created at runtime (Object::pack); spliced into the scene
@@ -54,8 +54,8 @@ enum class MessageType : uint8_t {
   playerSlot,    // server -> client: (nonce uint64, slot int32) - the player slot bound to the client whose
                  // join carried this nonce; also the answer to a possessSlot. Sent to that connection
                  // alone; the nonce lets the client match it to its request.
-  renameAsset,   // editor -> server: set an asset's display-name override, or a scene's name (replication::packRenameAsset); server re-snapshots
-  removeAsset,   // editor -> server: drop an asset by uuid (replication::packRemoveAsset); server re-snapshots.
+  renameAsset,   // editor -> server: set an asset's display-name override, or a scene's name (replication::packRenameAsset); sent back like addAsset
+  removeAsset,   // editor -> server: drop an asset by uuid (replication::packRemoveAsset); sent back like addAsset.
                  // A scene is refused while it is active, the only one, or the scene is not stopped.
   serverLog,     // server -> editor connections only: a batch of the server's own log entries
                  // (net::packServerLog / net::unpackServerLog), so the editor's Console shows what the
@@ -88,9 +88,13 @@ enum class MessageType : uint8_t {
                  // remapMaterials edit) that connection sent was accepted (terrain::packPaletteAnswer /
                  // unpackPaletteAnswer). Sent to that connection alone, once per such edit. It follows the snapshot
                  // the edit caused, unless the server held that snapshot back after many refused edits.
-  projectRoot    // editor -> server: the folder a spawned server compiles the project's scripts from (one string,
+  projectRoot,   // editor -> server: the folder a spawned server compiles the project's scripts from (one string,
                  // see appendProjectScriptRoot), sent when the editor's project root changes without a project
                  // load (Save As). A mutation message: it makes the server compile a folder.
+  projectChecksum, // server -> views: (scope uint8, hash uint64), a checksum of the project the server holds
+                 // (replication::buildProjectChecksum), sent after edits go quiet so a view can notice it drifted.
+  snapshotRequest // view -> server: empty; asks for a snapshot after the view's checksum mismatched. Changes no
+                 // project data, so it is not a mutation message.
   // editComponent/sceneEdit/sceneControl/loadProject/addAsset/renameAsset/removeAsset/terrainChunks/terrainEdit/projectRoot are the editor's mutation path; the server
   // only honors them from a connection it authorized as Role::editor at the transport handshake (which
   // carries version + role + token out of band, ahead of any message here), and only on an edit-mode server. An
@@ -100,8 +104,8 @@ enum class MessageType : uint8_t {
 // One past the last enumerator. The assert only pins this to the enumerator it names, so it cannot notice a newly
 // appended type: appending a MessageType means updating messageTypeCount, the assert's last enumerator and
 // messageTypeName together. A type left out is counted in bucket 0 and named "unknown".
-inline constexpr std::size_t messageTypeCount = 26;
-static_assert(messageTypeCount == static_cast<std::size_t>(MessageType::projectRoot) + 1,
+inline constexpr std::size_t messageTypeCount = 28;
+static_assert(messageTypeCount == static_cast<std::size_t>(MessageType::snapshotRequest) + 1,
               "messageTypeCount must be one past the last MessageType");
 static_assert(messageTypeCount <= firstReservedTypeByte, "a MessageType must not use a reserved type byte");
 
@@ -135,6 +139,8 @@ static_assert(messageTypeCount <= firstReservedTypeByte, "a MessageType must not
     case MessageType::terrainEdit: return "terrainEdit";
     case MessageType::terrainPaletteAnswer: return "terrainPaletteAnswer";
     case MessageType::projectRoot: return "projectRoot";
+    case MessageType::projectChecksum: return "projectChecksum";
+    case MessageType::snapshotRequest: return "snapshotRequest";
   }
 
   return "unknown";

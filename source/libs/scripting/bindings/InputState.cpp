@@ -280,6 +280,19 @@ bool InputState::isAnyKeyPressed(const int key)
   return false;
 }
 
+bool InputState::wasAnyKeyPressedThisTick(const int key)
+{
+  for (const auto& [slot, input] : s_slots)
+  {
+    if (wasKeyPressedThisTick(slot, key))
+    {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 bool InputState::isAnyFocused()
 {
   for (const auto& [slot, input] : s_slots)

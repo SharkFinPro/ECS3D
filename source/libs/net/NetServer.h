@@ -18,6 +18,9 @@ public:
 
   ~NetServer();
 
+  // How long a connection may send nothing before it is dropped, 0 never dropping one; call before start.
+  void setClientTimeout(int32_t seconds) const;
+
   // Sets the connection caps for the connections accepted afterward; call before start.
   void setConnectionCaps(const ConnectionCaps& caps) const;
 

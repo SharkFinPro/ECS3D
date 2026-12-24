@@ -1,5 +1,6 @@
 #include "ProjectSerializer.h"
 #include "ColliderOffsetMigration.h"
+#include "FileReplacement.h"
 #include "ProjectPaths.h"
 #include "assets/AssetRegistry.h"
 #include "scenes/SceneManager.h"
@@ -138,15 +139,28 @@ void ProjectSerializer::deserialize(const nlohmann::json& saveData) const
 
 bool ProjectSerializer::save(const std::filesystem::path& path) const
 {
-  std::ofstream outFile(path);
-  if (!outFile.is_open())
+  std::string text;
+
+  try
   {
-    Log::error(LogCategory::assets, "Could not open project file for writing: " + pathToUtf8(path));
+    text = serialize().dump(2);
+  }
+  catch (const std::exception& e)
+  {
+    Log::error(LogCategory::assets, "Could not serialize the project for " + pathToUtf8(path) + ": " + e.what());
     return false;
   }
 
-  outFile << serialize().dump(2);
-  return static_cast<bool>(outFile);
+  std::string error;
+
+  // Text mode, so a project file has the platform's line endings.
+  if (!replaceFile(path, [&text](std::ostream& out) { out << text; }, error, std::ios::out))
+  {
+    Log::error(LogCategory::assets, "Could not save project file " + pathToUtf8(path) + " - " + error);
+    return false;
+  }
+
+  return true;
 }
 
 bool ProjectSerializer::load(const std::string& path) const

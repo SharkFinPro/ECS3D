@@ -1,6 +1,8 @@
 project(ECS3DData)
 
 add_library(${PROJECT_NAME}
+  AssetBroadcast.cpp
+  AssetBroadcast.h
   AssetImport.cpp
   AssetImport.h
   ColliderOffsetMigration.cpp
@@ -9,8 +11,12 @@ add_library(${PROJECT_NAME}
   ComponentRegistry.h
   ComponentRegistration.cpp
   ComponentRegistration.h
+  ChecksumSchedule.h
+  DriftDetector.h
   EditBroadcast.cpp
   EditBroadcast.h
+  FileReplacement.cpp
+  FileReplacement.h
   ModelFileReferences.cpp
   ModelFileReferences.h
   NewUuid.cpp
@@ -47,6 +53,8 @@ add_library(${PROJECT_NAME}
   edits/EditCommand.cpp
   edits/EditCommand.h
   edits/EditCommandTerrain.cpp
+  edits/EditDependencies.cpp
+  edits/EditDependencies.h
   edits/EditHistory.cpp
   edits/EditHistory.h
   edits/HistoryScope.cpp

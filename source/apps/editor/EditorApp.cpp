@@ -368,7 +368,8 @@ void EditorApp::launchServer()
     // otherwise truncate and interleave the same one. This app's --log-file/--no-log-file are not
     // forwarded - the child's log is the child's. The token goes over the child's stdin, not its command line,
     // which other processes can read.
-    std::string arguments = "--edit --ephemeral " + spawnedServerLogFileArgument("editor-server");
+    // --client-timeout 0: the OS reports a dead local parent at once, and a debugger pause must not end the session.
+    std::string arguments = "--edit --ephemeral --client-timeout 0 " + spawnedServerLogFileArgument("editor-server");
     m_sessionDebugScripts = editorScriptSettings::readDebug(*m_settings);
     arguments += net::debugScriptsArgument(*m_sessionDebugScripts);
     if (!m_options.project.empty())

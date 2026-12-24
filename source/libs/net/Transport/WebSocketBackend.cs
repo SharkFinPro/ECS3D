@@ -102,6 +102,8 @@ internal sealed class WebSocketBackend : TransportBackend
   // Lets a test reconnect inside the window between the receive loop stopping and releasing its connection.
   internal Action? ClientReceiveLoopExiting;
 
+  private static readonly byte[] HeartbeatMessage = [HeartbeatType];
+
   // A WebSocket is safe for one concurrent send and one concurrent receive, but not for concurrent sends.
   // Only the connection's sender thread sends server-side; the send lock keeps any future sender honest.
   private sealed class Connection(WebSocket socket, CancellationTokenSource cts, int connId, SendQueue outbox)
@@ -114,6 +116,7 @@ internal sealed class WebSocketBackend : TransportBackend
     public readonly SendQueue Outbox = outbox;
     // Drains Outbox onto the socket. Set once, before the connection joins the broadcast list.
     public Thread? Sender;
+    public readonly PeerLiveness Liveness = new();
   }
 
   public override int ServerStart(int port, bool editMode, string expectedToken)
@@ -143,6 +146,7 @@ internal sealed class WebSocketBackend : TransportBackend
     var boundPort = BoundPort();
     _boundPort = boundPort;
     _serverRunning = true;
+    StartSilenceCheck();
 
     _acceptThread = new Thread(AcceptLoop) { IsBackground = true, Name = "ecs3d-net-accept" };
     _acceptThread.Start();
@@ -190,6 +194,7 @@ internal sealed class WebSocketBackend : TransportBackend
     // the thread to actually finish. Join here so ServerStop (and therefore NetServer::stop, and therefore
     // ServerApp's destructor) does not return while a socket thread can still call back into the C++
     // NetServer it is tearing down.
+    StopSilenceCheck();
     JoinThread(_acceptThread, "accept");
     foreach (var thread in connectionThreads)
     {
@@ -304,6 +309,28 @@ internal sealed class WebSocketBackend : TransportBackend
         }
 
         return;
+      }
+    }
+  }
+
+  protected override void CheckSilence(bool stalled)
+  {
+    Connection[] connections;
+    lock (_clientsLock)
+    {
+      connections = _connections.ToArray();
+    }
+
+    foreach (var conn in connections)
+    {
+      if (stalled)
+      {
+        conn.Liveness.Heard();
+      }
+      else if (conn.Liveness.IsSilent(SilenceTimeoutMs) && Reap(conn))
+      {
+        Transport.Log(TransportLogLevel.Warn,
+          $"Dropping connection {conn.ConnId}: nothing arrived from it for {SilenceTimeoutMs} ms.");
       }
     }
   }
@@ -465,15 +492,21 @@ internal sealed class WebSocketBackend : TransportBackend
         _connections.Add(conn);
       }
 
+      Action heard = admitted.Liveness.Heard;
       while (_serverRunning)
       {
-        var message = ReceiveMessage(ws, cts.Token);
+        var message = ReceiveMessage(ws, cts.Token, progressed: heard);
         if (message is null || message.Length < 1)
         {
           break;
         }
 
-        Transport.DeliverServer(connId, message[0], Payload(message));
+        heard();
+
+        if (message[0] < FirstReservedType)
+        {
+          Transport.DeliverServer(connId, message[0], Payload(message));
+        }
       }
     }
     catch
@@ -800,6 +833,9 @@ internal sealed class WebSocketBackend : TransportBackend
 
   private void ClientReceiveLoop(ClientConnection connection)
   {
+    ClientReceiveStarting?.Invoke();
+    var heartbeat = StartClientHeartbeat(connection.Outbox, HeartbeatMessage);
+
     try
     {
       var token = connection.Cts.Token;
@@ -811,7 +847,7 @@ internal sealed class WebSocketBackend : TransportBackend
           break;
         }
 
-        if (!connection.Closing)
+        if (message[0] < FirstReservedType && !connection.Closing)
         {
           Transport.DeliverClient(message[0], Payload(message));
         }
@@ -829,6 +865,8 @@ internal sealed class WebSocketBackend : TransportBackend
     // connection alone.
     var previous = Interlocked.CompareExchange(ref _connection, null, connection);
     Release(connection);
+
+    heartbeat.Stop();
 
     // A different non-null value means a reconnect already replaced this connection; it was not lost.
     if (previous == connection || previous == null)
@@ -972,7 +1010,8 @@ internal sealed class WebSocketBackend : TransportBackend
   //
   // Internal (rather than private) so ECS3DManagedTests can drive it against a server-side WebSocket
   // built over hand-built client frames via InternalsVisibleTo (see Transport/AssemblyInfo.cs).
-  internal static byte[]? ReceiveMessage(WebSocket ws, CancellationToken token, int maxBytes = MaxMessageBytes)
+  internal static byte[]? ReceiveMessage(WebSocket ws, CancellationToken token, int maxBytes = MaxMessageBytes,
+    Action? progressed = null)
   {
     var buffer = new byte[8192];
     using var assembled = new MemoryStream();
@@ -1005,6 +1044,8 @@ internal sealed class WebSocketBackend : TransportBackend
       }
 
       assembled.Write(buffer, 0, result.Count);
+      // A large message still arriving counts as a sign of life.
+      progressed?.Invoke();
 
       if (result.EndOfMessage)
       {

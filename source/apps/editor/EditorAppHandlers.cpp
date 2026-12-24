@@ -48,7 +48,7 @@ namespace {
   }
 }
 
-// Register a new asset: apply locally for instant feedback, then on the server (which re-snapshots).
+// Register a new asset: apply locally for instant feedback, then on the server.
 // Shared by the asset browser's import/create and the object tree's "Save as Prefab".
 void EditorApp::onAddAsset(const nlohmann::json& asset)
 {

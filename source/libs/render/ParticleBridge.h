@@ -6,6 +6,7 @@
 #include <glm/mat4x4.hpp>
 #include <VulkanEngine/components/renderingManager/ViewMask.h>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -113,8 +114,9 @@ private:
             const std::shared_ptr<const ParticleEffect>& effect, GpuAssetCache& assetCache,
             const ParticlePlaybackFrame& frame, vke::ViewMask viewMask);
 
-  // A reset released every texture the systems were described with; forgetting the effect re-describes them.
-  void applyAssetReset(const GpuAssetCache& assetCache);
+  // Forgets every effect, which re-describes its systems, after a reset released their textures or an asset edit may
+  // have added or removed one.
+  void applyAssetChanges(const GpuAssetCache& assetCache);
 
   [[nodiscard]] static std::optional<ParticlePreviewStatus> statusOf(const Instance& instance);
 
@@ -138,6 +140,7 @@ private:
   std::optional<std::chrono::steady_clock::time_point> m_isolatedLastUpdate;
   uint64_t m_frame = 0;
   uint64_t m_seenResetCount = 0;
+  std::size_t m_seenRegistryVersion = 0;
 };
 
 #endif //PARTICLEBRIDGE_H

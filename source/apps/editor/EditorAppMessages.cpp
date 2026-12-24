@@ -1,6 +1,9 @@
 #include "EditorApp.h"
+#include <InspectorPanel.h>
+#include <ProjectChecksum.h>
 #include <ProjectPacker.h>
 #include <SaveUI.h>
+#include <AssetBroadcast.h>
 #include <EditBroadcast.h>
 #include <Replication.h>
 #include <WireTypes.h>
@@ -19,6 +22,8 @@
 #include <ProfileScope.h>
 #include <nlohmann/json.hpp>
 #include <chrono>
+#include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <utility>
@@ -89,8 +94,18 @@ void EditorApp::applyStatusMessage(const net::Message& message)
       handlePlayerSlot(message);
       break;
 
+    case net::MessageType::addAsset:
+    case net::MessageType::renameAsset:
+    case net::MessageType::removeAsset:
+      handleAssetChange(message);
+      break;
+
     case net::MessageType::serverStats:
       m_remoteStats.apply(message);
+      break;
+
+    case net::MessageType::projectChecksum:
+      handleProjectChecksum(message);
       break;
 
     default: break;
@@ -124,6 +139,7 @@ void EditorApp::handleSnapshot(const net::Message& message)
   }
 
   reconcilePalettes();
+  m_driftDetector.noteSnapshot();
   const bool snapshotIsCurrent = m_projectLoads.snapshotIsCurrent(m_projectPacker->getProjectLoadId());
   if (m_terrainSync.observeSnapshot(*m_terrainStore, m_projectPacker->getProjectLoadId()))
   {
@@ -142,8 +158,8 @@ void EditorApp::handleSnapshot(const net::Message& message)
   const auto scene = m_sceneManager->getCurrentScene();
   logSnapshotApplied(message, scene);
 
-  // The server re-snapshots after every asset mutation and every sceneEdit it does not broadcast back, so this
-  // is the rebroadcast such an undo/redo request is waiting on - see the in-flight gate on
+  // The server re-snapshots after every terrain asset mutation and every edit it does not broadcast back, so
+  // this is the rebroadcast such an undo/redo request is waiting on - see the in-flight gate on
   // requestUndo()/requestRedo().
   clearUndoRedoPending();
 
@@ -268,11 +284,20 @@ void EditorApp::handleEditComponent(const net::Message& message)
   }
 }
 
+void EditorApp::handleAssetChange(const net::Message& message)
+{
+  replication::applyAssetBroadcast(*m_assetRegistry, *m_sceneManager, m_componentRegistry, message,
+                                   LogCategory::editor);
+
+  // The rebroadcast an asset undo/redo request is waiting on.
+  clearUndoRedoPending();
+}
+
 void EditorApp::handleSceneEdit(const net::Message& message)
 {
   if (const auto scene = m_sceneManager->getCurrentScene())
   {
-    replication::applyReplayedEdit(*scene->getObjectManager(), message, m_assetRegistry.get(), LogCategory::editor);
+    replication::applyReplayedEdit(*scene, message, m_assetRegistry.get(), LogCategory::editor);
   }
 
   // The rebroadcast a structural undo/redo request is waiting on.
@@ -343,6 +368,39 @@ void EditorApp::handleSceneStatus(const net::Message& message)
   }
 
   m_sceneStatus = *status;
+}
+
+namespace {
+  // Every message this editor has sent that edits the project.
+  uint64_t editsSent(const net::TrafficTotals& totals)
+  {
+    uint64_t total = 0;
+    for (std::size_t type = 0; type < net::messageTypeCount; ++type)
+    {
+      if (net::isMutationMessage(static_cast<net::MessageType>(type)))
+      {
+        total += totals.messages[type];
+      }
+    }
+
+    return total;
+  }
+}
+
+void EditorApp::handleProjectChecksum(const net::Message& message)
+{
+  // An edit of this editor's own is applied here before the server has it.
+  m_driftDetector.noteEditsSent(editsSent(m_netClient->traffic().totalOut()));
+  if (m_inspectorPanel->hasUnsentAssetEdit())
+  {
+    m_driftDetector.noteUnsentEdit();
+  }
+
+  if (replication::observeProjectChecksum(m_driftDetector, message, *m_assetRegistry, *m_sceneManager))
+  {
+    Log::warn(LogCategory::editor, "This view's project differs from the server's; requesting a snapshot.");
+    m_netClient->send(replication::buildSnapshotRequest());
+  }
 }
 
 void EditorApp::handleServerLog(const net::Message& message) const

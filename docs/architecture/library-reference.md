@@ -78,7 +78,8 @@ plane math are `HullFace.h`, the starting tetrahedron search `InitialSimplex.h`,
 `saveActsAsSaveAs`), `AssetRegistry` (incl. prefab and particle effect bodies), `ComponentRegistry`, `ProjectFingerprint`
 (`fingerprintBytes`/`fingerprintProjectFile`, the 64-bit Fowler-Noll-Vo 1a content hash a snapshot carries to
 name the server's project), `ProjectPaths` (headless `locateProject` - a `--project` folder or `.ecs3d` file to
-its project file and root - and `resolveAssetPath`),
+its project file and root - and `resolveAssetPath`), `FileReplacement` (`replaceFile`, which writes a
+temporary file and renames it onto the target),
 `ModelFileReferences` (the headless parser that lists the other files a
 glTF or OBJ model names, refusing a name that leaves the model's folder), `ProjectSerializer` (JSON file save/load - a load that
 fails names the scene and the object it choked on) / `ProjectPacker` (binary wire snapshot), `Replication`,
@@ -145,7 +146,13 @@ missing model the `missing_model.glb` cube wearing that texture. Both are built-
 project resets, and are never registered in a project. A missing asset is logged once per uuid, and an entry showing
 a placeholder is rebuilt when the real asset resolves, so an undone delete draws on the next frame), `InputCapture`,
 `ThumbnailImage` (headless letterbox resize and PNG encode for project thumbnails, via stb_image_write; nothing calls
-it yet). `ThumbnailAtlas` gives each asset a stable 128x128 cell, with a 2 texel gutter, in 1024x1024 pages (49
+it yet). `TextureThumbnail.h` decodes an image file with stb_image and shrinks it to fit 128x128, keeping aspect and
+alpha and never enlarging. It refuses a header over 16384 a side or 512 MB decoded. `ThumbnailStore` keeps those
+thumbnails on disk under a folder the caller passes in. Each is keyed by a 128-bit hash of the source file's
+bytes. A per-path index entry (size and modification time) saves reading an unchanged source again. Damaged files
+are rebuilt, writes are renamed into place, the folder is held to about 256 MB by dropping the least recently
+used, and an unwritable folder only means nothing is cached.
+`ThumbnailAtlas` gives each asset a stable 128x128 cell, with a 2 texel gutter, in 1024x1024 pages (49
 cells each). `AtlasPageWriter` composes pages and
 writes each change to a new TGA file on its own thread, at most four times a second per page, and removes its
 files when released or destroyed. `ThumbnailWorker` makes thumbnails on 2 to 4 threads with a caller-supplied function, newest request

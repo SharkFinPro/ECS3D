@@ -17,7 +17,7 @@ class ComponentRegistry;
 // edited, which asset it belongs to, and when an edit is sent.
 //
 // Unlike a live object's component edit (a small editComponent message the server just rebroadcasts), a
-// prefab body update is an addAsset that makes the server re-snapshot the whole project. Sending one per
+// prefab body update is an addAsset carrying the whole body to every view. Sending one per
 // drag frame swamps every view, so edits mutate the detached object live, set the dirty flag, and are only
 // serialized + sent once the user stops interacting (no active widget) or switches selection - turning a
 // whole slider drag into a single body update. The record uuid/name say which asset a pending edit belongs
@@ -134,7 +134,7 @@ private:
       for (const auto& edit : m_pendingEdits)
       {
         // Only a change that took makes the body dirty. Flagging it regardless re-sent an unchanged prefab
-        // body to the server, and a prefab body update makes it re-snapshot the whole project.
+        // body to the server, and every view then takes the whole body again.
         if (replication::applySceneEdit(*manager, edit) == replication::SceneEditResult::applied)
         {
           m_dirty = true;

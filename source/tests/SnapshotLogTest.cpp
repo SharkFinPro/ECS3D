@@ -58,14 +58,14 @@ TEST(SnapshotLog, WrapsKeepingTheNewestWhileTheTotalKeepsGrowing)
 TEST(SnapshotLog, EveryReasonHasADistinctName)
 {
   std::set<std::string> names;
-  for (uint8_t i = 0; i <= static_cast<uint8_t>(net::SnapshotReason::other); ++i)
+  for (uint8_t i = 0; i <= static_cast<uint8_t>(net::SnapshotReason::viewResync); ++i)
   {
     const auto name = net::snapshotReasonName(static_cast<net::SnapshotReason>(i));
     EXPECT_NE(name, "unknown") << static_cast<int>(i);
     names.insert(std::string(name));
   }
 
-  EXPECT_EQ(names.size(), static_cast<std::size_t>(net::SnapshotReason::other) + 1);
+  EXPECT_EQ(names.size(), static_cast<std::size_t>(net::SnapshotReason::viewResync) + 1);
   EXPECT_EQ(net::snapshotReasonName(net::SnapshotReason::editRefusedResync), "editRefusedResync");
   EXPECT_EQ(net::snapshotReasonName(static_cast<net::SnapshotReason>(99)), "unknown");
 }

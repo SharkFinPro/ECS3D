@@ -195,9 +195,10 @@ public sealed class ClientSendLoopbackTests : IDisposable
     return webSocket ? new WebSocketBackend() : new TcpBackend();
   }
 
-  private TransportBackend Connect(bool webSocket, int port)
+  private TransportBackend Connect(bool webSocket, int port, Action? receiveStarting = null)
   {
     var client = Create(webSocket);
+    client.ClientReceiveStarting = receiveStarting;
     _clients.Add(client);
     Assert.Equal(1, client.ClientConnect("127.0.0.1", port, RoleEditor, ""));
     return client;
@@ -403,6 +404,27 @@ public sealed class ClientSendLoopbackTests : IDisposable
     TransportRecorder.ClientSend(client, EditType, new byte[] { 1 });
 
     RunWithDeadline(client.ClientDisconnect, "ClientDisconnect");
+
+    Assert.Contains("did not close the connection", Assert.Single(LossWarnings()));
+  }
+
+  [Theory]
+  [InlineData(false)]
+  [InlineData(true)]
+  public void DisconnectBeforeTheFirstRead_StillWaitsForTheServerToClose(bool webSocket)
+  {
+    using var release = new ManualResetEventSlim();
+    var server = Stall(webSocket);
+    var client = Connect(webSocket, server.Port, () => release.Wait(WaitMs));
+    client.ClientFlushTimeoutMs = 2000;
+    TransportRecorder.ClientSend(client, EditType, new byte[] { 1 });
+
+    var disconnect = Task.Run(client.ClientDisconnect);
+    Assert.Equal(HandshakeType, server.Read().Type);
+    Assert.Equal(EditType, server.Read().Type);
+    Assert.Null(server.ReadNext());
+    release.Set();
+    AwaitDone(disconnect, "ClientDisconnect");
 
     Assert.Contains("did not close the connection", Assert.Single(LossWarnings()));
   }

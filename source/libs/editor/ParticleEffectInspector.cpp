@@ -153,6 +153,11 @@ void ParticleEffectInspector::setEditable(const bool editable)
   m_editable = editable;
 }
 
+bool ParticleEffectInspector::hasPendingEdit() const
+{
+  return m_edits.hasPendingChange();
+}
+
 void ParticleEffectInspector::settle()
 {
   m_edits.settle();

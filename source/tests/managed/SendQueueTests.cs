@@ -208,6 +208,29 @@ public sealed class SendQueueTests
   }
 
   [Fact]
+  public void EnqueueIfIdle_QueuesOnlyWhenNothingWaitsAndIsNeverALoss()
+  {
+    var queue = new SendQueue(1024);
+    queue.TryEnqueue(Message(4));
+    queue.EnqueueIfIdle(Message(1));
+
+    Assert.Equal(4, queue.Take()!.Length);
+
+    queue.EnqueueIfIdle(Message(1));
+    queue.EnqueueIfIdle(Message(2));
+    Assert.Single(queue.Take()!);
+
+    queue.EnqueueIfIdle(Message(1));
+    queue.Complete();
+    queue.EnqueueIfIdle(Message(1));
+    Assert.NotNull(queue.Take());
+    Assert.Null(queue.Take());
+
+    queue.Abandon();
+    Assert.False(queue.LostMessages);
+  }
+
+  [Fact]
   public void EnqueueAfterClose_ReportsSuccessAndDropsTheMessage()
   {
     var queue = new SendQueue(1);

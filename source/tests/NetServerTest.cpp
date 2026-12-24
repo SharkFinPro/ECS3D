@@ -127,6 +127,13 @@ TEST_F(NetServerTest, DisconnectReachesTheTransportOnlyWhileStarted)
   EXPECT_EQ(transport->disconnectedIds, std::vector<int32_t>{7});
 }
 
+TEST_F(NetServerTest, SetClientTimeoutReachesTheTransport)
+{
+  server->setClientTimeout(45);
+
+  EXPECT_EQ(transport->clientTimeouts, std::vector<int32_t>{45});
+}
+
 TEST_F(NetServerTest, AFailedStartThrowsAndLeavesTheServerStopped)
 {
   struct Case

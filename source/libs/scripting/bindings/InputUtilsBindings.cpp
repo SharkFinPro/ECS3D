@@ -56,7 +56,10 @@ InputUtilsBindings InputUtilsBindingsProvider::getBindings()
     .mouseButtonForObject = &bindMouseButtonForObject,
     .wasKeyPressedThisTickForObject = &bindWasKeyPressedThisTickForObject,
     .wasKeyReleasedThisTickForObject = &bindWasKeyReleasedThisTickForObject,
-    .cursorRayForObject = &bindCursorRayForObject
+    .cursorRayForObject = &bindCursorRayForObject,
+    .wasMouseButtonPressedThisTickForObject = &bindWasMouseButtonPressedThisTickForObject,
+    .wasMouseButtonReleasedThisTickForObject = &bindWasMouseButtonReleasedThisTickForObject,
+    .wasKeyPressedThisTick = &bindWasKeyPressedThisTick
   };
 }
 
@@ -170,4 +173,21 @@ bool InputUtilsBindingsProvider::bindCursorRayForObject(const char* uuid, float*
   direction[2] = ray->direction.z;
 
   return true;
+}
+
+bool InputUtilsBindingsProvider::bindWasMouseButtonPressedThisTickForObject(const char* uuid, const int button)
+{
+  const auto slot = playerSlotOf(uuid);
+  return slot.has_value() && InputState::wasMouseButtonPressedThisTick(slot.value(), button);
+}
+
+bool InputUtilsBindingsProvider::bindWasMouseButtonReleasedThisTickForObject(const char* uuid, const int button)
+{
+  const auto slot = playerSlotOf(uuid);
+  return slot.has_value() && InputState::wasMouseButtonReleasedThisTick(slot.value(), button);
+}
+
+bool InputUtilsBindingsProvider::bindWasKeyPressedThisTick(const int key)
+{
+  return InputState::wasAnyKeyPressedThisTick(key);
 }

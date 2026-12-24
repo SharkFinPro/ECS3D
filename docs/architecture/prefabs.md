@@ -11,7 +11,7 @@ is *server-side gameplay data the server needs to instantiate*, and the editor a
 filesystem. Prefabs (like scenes) key off a display name in `path`; `registerAsset` is first-wins for every
 other type, but **re-registering an existing prefab name updates its body in place, keeping the uuid**, so
 "Save as Prefab" over an existing name means *update it*. Instantiation is
-`ObjectManager::instantiate(body)` — fresh uuids via `reassignUUIDs`, the shared core of `duplicateObject` —
+`ObjectManager::instantiate(body)` — new uuids via `reassignUUIDs`, the shared core of `duplicateObject` —
 reachable two ways: the editor's `instantiatePrefab` **`sceneEdit` op** (the one op keyed by an asset, hence
 the `const AssetRegistry*` parameter on `applySceneEdit`; it takes an optional parent uuid, so dropping a
 prefab onto an object in the hierarchy instantiates it as that object's child via `instantiateUnder` instead
@@ -29,9 +29,9 @@ preserved so the body is stable across edits — and draws it with a reused `Obj
 locally (value edits in place; structural edits deferred past `display()` then `applySceneEdit`'d, so the
 component map isn't mutated mid-iteration), and each change re-serializes the body and re-registers it under
 the prefab's existing name via the `addAsset` op (updating the body in place, keeping the uuid — the same
-"Save as Prefab" path), which re-snapshots. `TransientObject::markSynced` records the just-sent body so the
-local-apply/snapshot echo doesn't rebuild the object mid-edit. Because that body update makes the server
-re-snapshot the **whole project** (unlike a live object's cheap `editComponent` rebroadcast), the send is
+"Save as Prefab" path), which the server sends back. `TransientObject::markSynced` records the just-sent body so
+the echo doesn't rebuild the object mid-edit. Because each update carries the **whole body** (unlike a live
+object's small `editComponent`), the send is
 **coalesced**: edits mutate the detached object live for instant local feedback but only flush to the network
 once no ImGui widget is active (drag released) or the selection changes, so a whole slider drag is one
-snapshot rather than one per frame.
+update rather than one per frame.

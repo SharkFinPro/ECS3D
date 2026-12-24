@@ -130,7 +130,7 @@ namespace {
     snapshot.bytes = reader.read<uint32_t>();
 
     const auto reason = reader.read<uint8_t>();
-    if (reason > static_cast<uint8_t>(SnapshotReason::other))
+    if (reason > static_cast<uint8_t>(SnapshotReason::viewResync))
     {
       throw std::runtime_error("serverStats snapshot reason is out of range");
     }
@@ -158,7 +158,7 @@ Message packServerStats(const ServerStats& stats, const bool withNodeTable)
 
   for (const auto& snapshot : stats.snapshots)
   {
-    requireValid(snapshot.reason <= SnapshotReason::other, "serverStats snapshot reason is out of range");
+    requireValid(snapshot.reason <= SnapshotReason::viewResync, "serverStats snapshot reason is out of range");
   }
 
   Message message(MessageType::serverStats);
