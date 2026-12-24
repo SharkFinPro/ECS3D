@@ -110,6 +110,8 @@ add_executable(${PROJECT_NAME}
   FramePacingNotesTest.cpp
   DashedBoxLayoutTest.cpp
   AccentSliderLayoutTest.cpp
+  ObjectTreeDragTest.cpp
+  ObjectTreeMoveTest.cpp
   ObjectTreeOrderTest.cpp
   ObjectTreeRowCullingTest.cpp
   OutlineColorsTest.cpp
