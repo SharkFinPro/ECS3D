@@ -19,16 +19,6 @@ void ModelRenderer::setShouldRender(const bool shouldRender)
   m_shouldRender = shouldRender;
 }
 
-bool ModelRenderer::getUseStandardPipeline() const
-{
-  return m_useStandardPipeline;
-}
-
-void ModelRenderer::setUseStandardPipeline(const bool useStandardPipeline)
-{
-  m_useStandardPipeline = useStandardPipeline;
-}
-
 float ModelRenderer::getReflectivity() const
 {
   return m_reflectivity;
@@ -84,7 +74,6 @@ nlohmann::json ModelRenderer::serialize()
   const nlohmann::json data = {
     { "type", "ModelRenderer" },
     { "shouldRender", m_shouldRender },
-    { "useStandardPipeline", m_useStandardPipeline },
     { "reflectivity", m_reflectivity },
     { "modelUUID", m_modelUUID.is_nil() ? "" : uuids::to_string(m_modelUUID) },
     { "textureUUID", m_textureUUID.is_nil() ? "" : uuids::to_string(m_textureUUID) },
@@ -98,8 +87,7 @@ void ModelRenderer::loadFromJSON(const nlohmann::json& componentData)
 {
   m_shouldRender = componentData.at("shouldRender");
 
-  // value() with defaults: these fields are absent from projects saved before they existed.
-  m_useStandardPipeline = componentData.value("useStandardPipeline", true);
+  // A project may omit reflectivity.
   if (const auto it = componentData.find("reflectivity"); it != componentData.end())
   {
     setReflectivity(componentField::readFloat(*this, *it, "reflectivity", m_reflectivity,
@@ -131,7 +119,6 @@ void ModelRenderer::pack(net::Message& message) const
   message.write(ComponentType::modelRenderer);
 
   message.write(m_shouldRender);
-  message.write(m_useStandardPipeline);
   message.write(m_reflectivity);
 
   message.write(m_modelUUID);
@@ -142,7 +129,6 @@ void ModelRenderer::pack(net::Message& message) const
 void ModelRenderer::unpack(net::MessageReader& messageReader)
 {
   const auto shouldRender = messageReader.read<bool>();
-  const auto useStandardPipeline = messageReader.read<bool>();
   const auto reflectivity = messageReader.read<float>();
   const auto modelUUID = messageReader.read<uuids::uuid>();
   const auto textureUUID = messageReader.read<uuids::uuid>();
@@ -151,7 +137,6 @@ void ModelRenderer::unpack(net::MessageReader& messageReader)
   componentField::requireFinite(reflectivity, "ModelRenderer: non-finite reflectivity");
 
   m_shouldRender = shouldRender;
-  m_useStandardPipeline = useStandardPipeline;
   setReflectivity(reflectivity);
   m_modelUUID = modelUUID;
   m_textureUUID = textureUUID;

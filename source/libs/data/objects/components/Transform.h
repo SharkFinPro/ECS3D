@@ -26,9 +26,17 @@ public:
   [[nodiscard]] glm::vec3 getLocalScale() const;
   [[nodiscard]] glm::vec3 getLocalRotation() const;
 
-  // Changes whenever this transform or any ancestor changes, and when this object is reparented. Keys
+  // Changes whenever this transform or any ancestor changes value, and when this object is reparented. Keys
   // caches of world-space geometry.
   [[nodiscard]] uint64_t getWorldUpdateID() const;
+
+  // getWorldUpdateID without the ancestors: changes when this object's own local values may have, or it is
+  // reparented. Update ids all come from one increasing clock, so one above an earlier latestUpdateID() is
+  // newer than that reading.
+  [[nodiscard]] uint64_t getLocalUpdateID() const;
+
+  // The newest update id handed out.
+  [[nodiscard]] static uint64_t latestUpdateID();
 
   // A new parent, or an ancestor gaining or losing its Transform, changes the world transform without
   // touching any local value.
@@ -66,6 +74,9 @@ public:
   void unpack(net::MessageReader& messageReader) override;
 
 private:
+  // Drops a non-finite value. A value equal to the current one leaves the world stamp alone.
+  void assign(ComponentVariable<glm::vec3>& variable, const glm::vec3& value);
+
   void touch();
 
   ComponentVariable<glm::vec3> m_position = ComponentVariable(glm::vec3(0));

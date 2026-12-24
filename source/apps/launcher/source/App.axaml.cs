@@ -51,7 +51,7 @@ public class App : Application
         {
             if (notice is not null)
             {
-                viewModel.ShowNotice(new LaunchNotice(notice, null));
+                viewModel.ShowNotice(new LaunchNotice(notice, null) { IsInformational = true });
             }
 
             if (UpdateStartup.FailureNotice(recovery) is { } failure)

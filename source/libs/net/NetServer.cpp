@@ -18,6 +18,24 @@ namespace {
   // synchronization between them - a plain pointer here would be a data race even though the callbacks
   // null-check it.
   std::atomic<NetServer*> g_activeServer{nullptr};
+
+  [[noreturn]] void throwStartFailure(const ServerStartError error, const int port, const std::string& bindAddress)
+  {
+    const auto portText = std::to_string(port);
+    switch (error)
+    {
+      case ServerStartError::addressInUse:
+        throw std::runtime_error("Port " + portText + " is already in use or not permitted. "
+                                 "Start the server with --port <other port>.");
+      case ServerStartError::invalidPort:
+        throw std::runtime_error("Port " + portText + " is out of range (0-65535).");
+      case ServerStartError::invalidAddress:
+        throw std::runtime_error("Cannot listen on address '" + bindAddress + "'. "
+                                 "Use one of this machine's addresses with --bind.");
+      default:
+        throw std::runtime_error("Could not listen on port " + portText + ".");
+    }
+  }
 }
 
 extern "C" void ecs3dNetServerReceive(const int32_t connId, const uint8_t type, const uint8_t* data, const int32_t len)
@@ -56,7 +74,8 @@ NetServer::~NetServer()
   g_activeServer.compare_exchange_strong(expected, nullptr, std::memory_order_acq_rel);
 }
 
-void NetServer::start(const int port, const bool editMode, const std::string& authToken)
+void NetServer::start(const int port, const std::string& bindAddress, const bool editMode,
+                      const std::string& authToken)
 {
   if (m_started)
   {
@@ -73,7 +92,7 @@ void NetServer::start(const int port, const bool editMode, const std::string& au
   int32_t result = 0;
   try
   {
-    result = m_transport->start(static_cast<int32_t>(port), m_editMode, authToken, callbacks);
+    result = m_transport->start(static_cast<int32_t>(port), bindAddress, m_editMode, authToken, callbacks);
   }
   catch (...)
   {
@@ -85,17 +104,7 @@ void NetServer::start(const int port, const bool editMode, const std::string& au
   {
     g_activeServer.store(nullptr, std::memory_order_release);
 
-    const auto portText = std::to_string(port);
-    switch (static_cast<ServerStartError>(result))
-    {
-      case ServerStartError::addressInUse:
-        throw std::runtime_error("Port " + portText + " is already in use by another process. "
-                                 "Start the server with --port <other port>.");
-      case ServerStartError::invalidPort:
-        throw std::runtime_error("Port " + portText + " is out of range (0-65535).");
-      default:
-        throw std::runtime_error("Could not listen on port " + portText + ".");
-    }
+    throwStartFailure(static_cast<ServerStartError>(result), port, bindAddress);
   }
 
   m_port = result;

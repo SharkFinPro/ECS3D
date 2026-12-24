@@ -1,4 +1,5 @@
 #include "CollisionSystem.h"
+#include "CollisionFilters.h"
 #include "ComponentAccess.h"
 #include "ContactSolver.h"
 #include "PhysicsSystem.h"
@@ -30,23 +31,34 @@
 #include <uuid.h>
 
 namespace {
+  // An exception may not leave an OpenMP loop, so each iteration captures it and the caller rethrows one afterwards.
+  struct FirstFailure {
+    std::exception_ptr error;
+
+    // Call from a catch block.
+    void capture()
+    {
+#pragma omp critical(collisionFirstFailure)
+      {
+        if (!error)
+        {
+          error = std::current_exception();
+        }
+      }
+    }
+
+    void rethrow() const
+    {
+      if (error)
+      {
+        std::rethrow_exception(error);
+      }
+    }
+  };
+
   bool isTerrain(const Collider& collider)
   {
     return collider.isTerrain();
-  }
-
-  // A terrain with collision off or no volume to collide with takes part in no pair, so it never becomes a
-  // broad-phase edge: no bounds, sort, scan or event.
-  bool isInert(const Collider& collider)
-  {
-    if (!isTerrain(collider))
-    {
-      return false;
-    }
-
-    const auto& terrain = static_cast<const Terrain&>(collider);
-
-    return !terrain.getCollisionEnabled() || terrain.volume() == nullptr;
   }
 
   // The terrain contact whose normal is closest to the pair's own, which is the same contact after the body moved
@@ -73,29 +85,6 @@ namespace {
     return best;
   }
 
-  // Colliders that belong to one body never touch each other: they move together, and a response between
-  // them would push the body against itself. Static colliders (no body) are not one assembly.
-  bool partOfSameAssembly(const CollisionEdge& a, const CollisionEdge& b)
-  {
-    if (a.object == b.object)
-    {
-      return true;
-    }
-
-    if (a.body && a.body == b.body)
-    {
-      return true;
-    }
-
-    return a.object->isAncestorOf(b.object) || b.object->isAncestorOf(a.object);
-  }
-
-  // What a hinge names a side by: its rigid body, or for static geometry the object itself.
-  const void* jointKeyOf(const std::shared_ptr<RigidBody>& body, const std::shared_ptr<Object>& object)
-  {
-    return body ? static_cast<const void*>(body.get()) : static_cast<const void*>(object.get());
-  }
-
   constexpr size_t maxJointsLookedUpByScan = 8;
 
   // The one order the jointed pairs are sorted, deduplicated and searched by.
@@ -107,22 +96,6 @@ namespace {
       return less(a.first, b.first) || (!less(b.first, a.first) && less(a.second, b.second));
     }
   };
-
-  std::pair<const void*, const void*> orderedKeys(const void* a, const void* b)
-  {
-    return std::less<const void*>{}(b, a) ? std::pair{ b, a } : std::pair{ a, b };
-  }
-
-  bool hasTransform(const Object& object)
-  {
-    return object.getComponents().contains(ComponentType::transform);
-  }
-
-  // A rigid body whose owner has no Transform has nowhere to be, so a hinge to it holds nothing.
-  bool isPlaced(const std::shared_ptr<RigidBody>& body)
-  {
-    return !body || (body->getOwner() && hasTransform(*body->getOwner()));
-  }
 
   // The hinge's anchor through the owner's world position, rotation and scale, as a child's position is.
   glm::vec3 worldAnchorOf(const Transform& transform, const glm::vec3& anchor)
@@ -194,7 +167,7 @@ void CollisionSystem::fixedUpdate(const ObjectManager& objectManager, const floa
           continue;
         }
 
-        if (isInert(*collider))
+        if (collisions::isInert(*collider))
         {
           continue;
         }
@@ -208,6 +181,24 @@ void CollisionSystem::fixedUpdate(const ObjectManager& objectManager, const floa
   gatherJoints(objectManager, jointOwners);
 
   checkCollisions(dt);
+
+  recordSweeps();
+}
+
+void CollisionSystem::recordSweeps() const
+{
+  for (const auto& edge : m_collisionEdges)
+  {
+    if (!edge.body)
+    {
+      continue;
+    }
+
+    if (const auto* transform = componentAccess::own<Transform>(*edge.body->getOwner(), ComponentType::transform))
+    {
+      edge.body->setLastSweep({ edge.body->getVelocity(), transform->getPosition() });
+    }
+  }
 }
 
 void CollisionSystem::gatherJoints(const ObjectManager& objectManager,
@@ -238,7 +229,8 @@ void CollisionSystem::gatherJoints(const ObjectManager& objectManager,
 
   for (const auto& [object, joint] : owners)
   {
-    if (!hasTransform(*object))
+    auto sides = collisions::hingeSides(object, *joint, lookUp);
+    if (!sides)
     {
       continue;
     }
@@ -246,31 +238,9 @@ void CollisionSystem::gatherJoints(const ObjectManager& objectManager,
     JointLink link;
     link.joint = joint;
     link.owner = object;
-    link.body = PhysicsSystem::simulatedBodyOf(*object);
-
-    const auto connectedId = joint->getConnectedObject();
-    if (!connectedId.is_nil())
-    {
-      link.connected = lookUp(connectedId);
-      if (!link.connected)
-      {
-        continue;
-      }
-
-      link.otherBody = PhysicsSystem::simulatedBodyOf(*link.connected);
-
-      // Static geometry is held to by its own frame, so it has to have one.
-      if (!link.otherBody && !hasTransform(*link.connected))
-      {
-        continue;
-      }
-    }
-
-    if ((link.body && link.body == link.otherBody) || (!link.body && !link.otherBody) || !isPlaced(link.body) ||
-        !isPlaced(link.otherBody))
-    {
-      continue;
-    }
+    link.body = std::move(sides->body);
+    link.connected = std::move(sides->connected);
+    link.otherBody = std::move(sides->otherBody);
 
     link.anchor = joint->getAnchor();
     link.axis = joint->getAxis();
@@ -295,8 +265,8 @@ void CollisionSystem::gatherJoints(const ObjectManager& objectManager,
 
     if (!link.collideConnected && link.connected)
     {
-      m_jointedPairs.push_back(orderedKeys(jointKeyOf(link.body, link.owner),
-                                           jointKeyOf(link.otherBody, link.connected)));
+      m_jointedPairs.push_back(collisions::orderedKeys(collisions::jointKeyOf(link.body, link.owner),
+                                                       collisions::jointKeyOf(link.otherBody, link.connected)));
     }
 
     const auto* frame = frameOf(link);
@@ -393,8 +363,10 @@ JointPair CollisionSystem::makeJointPair(const JointLink& link) const
 
 bool CollisionSystem::isJointedPair(const CollisionEdge& a, const CollisionEdge& b) const
 {
-  return std::ranges::binary_search(m_jointedPairs, orderedKeys(jointKeyOf(a.body, a.object),
-                                                                jointKeyOf(b.body, b.object)), JointedPairLess{});
+  const auto keys = collisions::orderedKeys(collisions::jointKeyOf(a.body, a.object),
+                                            collisions::jointKeyOf(b.body, b.object));
+
+  return std::ranges::binary_search(m_jointedPairs, keys, JointedPairLess{});
 }
 
 void CollisionSystem::wakeJointedSleepers(const float dt)
@@ -511,15 +483,24 @@ void CollisionSystem::checkCollisions(const float dt)
   // Losing either half of that (a collider left cold, or a response sneaking back into this loop) turns
   // it into two threads racing a write on m_boundingBox / the collider's support mesh.
   // Dynamic scheduling because the work per edge depends on how many colliders overlap it in x.
+  // A narrow-phase failure is rethrown at the end, so the pairs already found are still solved this tick.
+  FirstFailure failure;
   {
     ECS3D_PROFILE_SCOPE("Narrow phase");
 
-#pragma omp parallel for default(none) shared(forwardHits) schedule(dynamic, 8) num_threads(6)
+#pragma omp parallel for default(none) shared(forwardHits, failure) schedule(dynamic, 8) num_threads(6)
     for (int i = 0; i < m_collisionEdges.size(); ++i)
     {
-      if (!isTerrain(*m_collisionEdges[i].collider))
+      try
       {
-        findCollisions(i, forwardHits[i]);
+        if (!isTerrain(*m_collisionEdges[i].collider))
+        {
+          findCollisions(i, forwardHits[i]);
+        }
+      }
+      catch (...)
+      {
+        failure.capture();
       }
     }
 
@@ -529,11 +510,25 @@ void CollisionSystem::checkCollisions(const float dt)
     {
       if (isTerrain(*m_collisionEdges[i].collider))
       {
-        findTerrainCollisions(i, forwardHits[i]);
+        try
+        {
+          findTerrainCollisions(i, forwardHits[i]);
+        }
+        catch (...)
+        {
+          failure.capture();
+        }
       }
     }
 
-    wakeTouchedSleepers(dt);
+    try
+    {
+      wakeTouchedSleepers(dt);
+    }
+    catch (...)
+    {
+      failure.capture();
+    }
   }
 
   {
@@ -561,8 +556,14 @@ void CollisionSystem::checkCollisions(const float dt)
     // would invalidate a collider cache another thread might still be reading if this ran inside the loop above.
     resolveInIslands(dt);
 
-    recordCollisionEvents();
+    // The caller dispatches no events for a tick that throws, so the next good one diffs against the last it did.
+    if (!failure.error)
+    {
+      recordCollisionEvents();
+    }
   }
+
+  failure.rethrow();
 }
 
 void CollisionSystem::resolveInIslands(const float dt)
@@ -739,7 +740,7 @@ void CollisionSystem::resolveInIslands(const float dt)
     return island.pairs.size() + island.joints.size();
   });
 
-  std::exception_ptr failure;
+  FirstFailure failure;
   const int islandCount = static_cast<int>(islands.size());
   std::vector<std::vector<ContactSolver::CachedContact>> resolved(islands.size());
   std::vector<std::vector<JointImpulse>> resolvedJoints(islands.size());
@@ -758,13 +759,7 @@ void CollisionSystem::resolveInIslands(const float dt)
       }
       catch (...)
       {
-#pragma omp critical(collisionIslandFailure)
-        {
-          if (!failure)
-          {
-            failure = std::current_exception();
-          }
-        }
+        failure.capture();
       }
     }
   }
@@ -805,10 +800,7 @@ void CollisionSystem::resolveInIslands(const float dt)
     }
   }
 
-  if (failure)
-  {
-    std::rethrow_exception(failure);
-  }
+  failure.rethrow();
 
   sleepRestingIslands(islands, dt);
 }
@@ -1112,6 +1104,9 @@ void CollisionSystem::wakeTouchedSleepers(const float dt)
     return body && !body->isAsleep();
   };
 
+  // A pair that throws is dropped, and the failure is rethrown once the rest are tested.
+  FirstFailure failure;
+
   // Each round can only turn untested pairs into tested ones, so it ends.
   for (bool woke = true; woke;)
   {
@@ -1160,7 +1155,17 @@ void CollisionSystem::wakeTouchedSleepers(const float dt)
         }
 
         const size_t other = hit.other;
-        if (auto tested = testPair(i, other))
+        std::optional<SweepHit> tested;
+        try
+        {
+          tested = testPair(i, other);
+        }
+        catch (...)
+        {
+          failure.capture();
+        }
+
+        if (tested)
         {
           hit = std::move(*tested);
         }
@@ -1176,6 +1181,8 @@ void CollisionSystem::wakeTouchedSleepers(const float dt)
       });
     }
   }
+
+  failure.rethrow();
 }
 
 void CollisionSystem::sleepRestingIslands(const std::vector<IslandWork>& islands, const float dt)
@@ -1293,7 +1300,9 @@ void CollisionSystem::forEachCandidate(const size_t index, Visit&& visit) const
       continue;
     }
 
-    if (partOfSameAssembly(m_collisionEdges[index], m_collisionEdges[j]))
+    const auto& first = m_collisionEdges[index];
+    const auto& second = m_collisionEdges[j];
+    if (collisions::partOfSameAssembly(first.object, first.body.get(), second.object, second.body.get()))
     {
       continue;
     }
@@ -1341,8 +1350,9 @@ void CollisionSystem::findTerrainCollisions(const size_t index, std::vector<Swee
   // Each iteration writes only its own slot, and the slots are gathered in candidate order, so the hits come out as
   // findCollisions would append them.
   std::vector<std::optional<SweepHit>> slots(candidates.size());
+  FirstFailure failure;
 
-#pragma omp parallel for default(none) shared(slots, candidates, index) schedule(dynamic, 4) num_threads(6)
+#pragma omp parallel for default(none) shared(slots, candidates, index, failure) schedule(dynamic, 4) num_threads(6)
   for (int k = 0; k < static_cast<int>(candidates.size()); ++k)
   {
     const auto [other, sleeping] = candidates[static_cast<size_t>(k)];
@@ -1354,7 +1364,14 @@ void CollisionSystem::findTerrainCollisions(const size_t index, std::vector<Swee
     }
     else
     {
-      slot = testPair(index, other);
+      try
+      {
+        slot = testPair(index, other);
+      }
+      catch (...)
+      {
+        failure.capture();
+      }
     }
   }
 
@@ -1365,6 +1382,8 @@ void CollisionSystem::findTerrainCollisions(const size_t index, std::vector<Swee
       hits.push_back(std::move(*slot));
     }
   }
+
+  failure.rethrow();
 }
 
 std::optional<CollisionSystem::SweepHit> CollisionSystem::testPair(const size_t index, const size_t j) const
@@ -1546,9 +1565,5 @@ bool CollisionSystem::isTriggerPair(const Collider& collider, const Collider& ot
 
 bool CollisionSystem::layersCollide(const SweepBox& a, const SweepBox& b)
 {
-  // layer is 0-31 (clamped in Collider::setLayer), so the shift stays in range.
-  const uint32_t aBit = 1u << a.layer;
-  const uint32_t bBit = 1u << b.layer;
-
-  return (a.mask & bBit) != 0u && (b.mask & aBit) != 0u;
+  return collisions::layersCollide(a.layer, a.mask, b.layer, b.mask);
 }

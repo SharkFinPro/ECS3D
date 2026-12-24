@@ -8,6 +8,7 @@
 #include "objects/ObjectManager.h"
 #include "objects/components/ParticleEmitter.h"
 
+#include <NewUuid.h>
 #include <cmath>
 #include <limits>
 #include <memory>
@@ -24,8 +25,8 @@ namespace {
       m_emitter = std::make_shared<ParticleEmitter>();
       m_object->addComponent(m_emitter);
 
-      m_effectUUID = m_scene.objectManager->createUUID();
-      m_textureUUID = m_scene.objectManager->createUUID();
+      m_effectUUID = newUuid();
+      m_textureUUID = newUuid();
       m_registry.registerAsset({ .uuid = m_effectUUID, .type = AssetType::ParticleEffect, .path = "Fire",
                                  .body = R"({"version":1,"layers":[{"name":"Flames","rate":10.0}]})" });
       m_registry.registerAsset({ m_textureUUID, AssetType::Texture, "textures/a.png", "", "", "" });
@@ -75,7 +76,7 @@ TEST_F(ParticleEmitterBindingsTest, HasIsTrueOnlyForAnObjectCarryingAnEmitter)
 
 TEST_F(ParticleEmitterBindingsTest, GettersOnAMissingObjectFailSafely)
 {
-  const auto missing = text(m_scene.objectManager->createUUID());
+  const auto missing = text(newUuid());
 
   EXPECT_STREQ(m_bindings.getEffectUUID(missing.c_str()), "");
   EXPECT_FALSE(m_bindings.getPlaying(missing.c_str()));
@@ -91,7 +92,7 @@ TEST_F(ParticleEmitterBindingsTest, GettersOnAMissingObjectFailSafely)
 
 TEST_F(ParticleEmitterBindingsTest, SettersOnAMissingObjectChangeAndRecordNothing)
 {
-  const auto missing = text(m_scene.objectManager->createUUID());
+  const auto missing = text(newUuid());
 
   m_bindings.setPlaying(missing.c_str(), false);
   m_bindings.setSpeed(missing.c_str(), 2.0f);
@@ -282,7 +283,7 @@ TEST_F(ParticleEmitterBindingsTest, SetEffectRefusesAWrongTypedOrUnknownAssetWit
   m_emitter->setEffect(m_effectUUID);
 
   EXPECT_FALSE(m_bindings.setEffectUUID(id.c_str(), text(m_textureUUID).c_str()));
-  EXPECT_FALSE(m_bindings.setEffectUUID(id.c_str(), text(m_scene.objectManager->createUUID()).c_str()));
+  EXPECT_FALSE(m_bindings.setEffectUUID(id.c_str(), text(newUuid()).c_str()));
   EXPECT_FALSE(m_bindings.setEffectUUID(id.c_str(), "not-a-uuid"));
   EXPECT_FALSE(m_bindings.setEffectUUID(id.c_str(), nullptr));
 

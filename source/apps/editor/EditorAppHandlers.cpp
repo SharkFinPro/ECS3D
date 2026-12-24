@@ -1,4 +1,5 @@
 #include "EditorApp.h"
+#include <NewUuid.h>
 #include <ProjectPacker.h>
 #include <Replication.h>
 #include <assets/AssetRegistry.h>
@@ -29,25 +30,12 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
-#include <random>
 #include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
 
 namespace {
-  uuids::uuid randomUuid()
-  {
-    std::mt19937 rng{ std::random_device{}() };
-    uuids::uuid_random_generator generator{ rng };
-    return generator();
-  }
-
-  uuids::uuid makeProjectLoadId()
-  {
-    return randomUuid();
-  }
-
   // How long a placed terrain object is waited for before the selection is given up.
   constexpr auto placedTerrainWait = std::chrono::seconds(10);
 
@@ -157,7 +145,7 @@ void EditorApp::onCreateTerrain(GeneratedTerrain&& generated)
     Log::error(LogCategory::editor, std::string("The new terrain failed to record: ") + e.what());
   }
 
-  const auto objectUUID = randomUuid();
+  const auto objectUUID = newUuid();
 
   try
   {
@@ -387,6 +375,12 @@ void EditorApp::onEditCommitted(const uuids::uuid& objectUUID, const nlohmann::j
   noteRecordedEdit();
 }
 
+void EditorApp::onMultiEditCommitted(std::vector<edits::EditCommand> commands)
+{
+  m_playHistory.current().recordBatch(std::move(commands));
+  noteRecordedEdit();
+}
+
 // A recorded edit is covered by the history position, except while a play session runs (its history is
 // discarded on Stop) or the connection is down (the edit never reached the server, so undoing it proves
 // nothing); those keep the project dirty the way an unrecorded edit does.
@@ -542,7 +536,7 @@ void EditorApp::onLoadProject()
   const auto loadedScene = m_sceneManager->getCurrentScene();
   m_historyScope.reset(loadedScene ? std::optional(loadedScene->getUUID()) : std::nullopt);
 
-  const auto loadId = makeProjectLoadId();
+  const auto loadId = newUuid();
   m_projectPacker->setProjectLoadId(loadId);
   m_projectPacker->setProjectFingerprint(0);
   m_projectLoads.expectOwnLoad(loadId);

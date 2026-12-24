@@ -118,35 +118,17 @@ glm::vec3 Transform::getLocalRotation() const
 
 void Transform::setPosition(const glm::vec3 position)
 {
-  if (!finiteCheck::isFinite(position))
-  {
-    return;
-  }
-
-  m_position.set(position);
-  touch();
+  assign(m_position, position);
 }
 
 void Transform::setScale(const glm::vec3 scale)
 {
-  if (!finiteCheck::isFinite(scale))
-  {
-    return;
-  }
-
-  m_scale.set(scale);
-  touch();
+  assign(m_scale, scale);
 }
 
 void Transform::setRotation(const glm::vec3 rotation)
 {
-  if (!finiteCheck::isFinite(rotation))
-  {
-    return;
-  }
-
-  m_rotation.set(rotation);
-  touch();
+  assign(m_rotation, rotation);
 }
 
 void Transform::setWorldRotation(const glm::vec3 rotation)
@@ -193,15 +175,7 @@ void Transform::move(const glm::vec3& direction)
   // Scripts reach this through the Move binding, so it needs the same guard the setters have - and the
   // sum is checked rather than the direction, since a finite step off an already huge position
   // overflows to infinity on its own.
-  const auto moved = m_position.get() + direction;
-
-  if (!finiteCheck::isFinite(moved))
-  {
-    return;
-  }
-
-  m_position.set(moved);
-  touch();
+  assign(m_position, m_position.get() + direction);
 }
 
 void Transform::moveWorld(const glm::vec3& displacement)
@@ -251,13 +225,9 @@ void Transform::loadFromJSON(const nlohmann::json& componentData)
   const auto& scale = componentData.at("scale");
 
   constexpr auto skipped = componentField::NonNumber::skipped;
-  m_position.set(componentField::readVec3(*this, position, "position", m_position.get(), skipped));
-  m_rotation.set(componentField::readVec3(*this, rotation, "rotation", m_rotation.get(), skipped));
-  m_scale.set(componentField::readVec3(*this, scale, "scale", m_scale.get(), skipped));
-
-  // Bypasses the setters, so bump directly - a collider cache keyed on the world stamp has to know this
-  // geometry changed.
-  touch();
+  assign(m_position, componentField::readVec3(*this, position, "position", m_position.get(), skipped));
+  assign(m_rotation, componentField::readVec3(*this, rotation, "rotation", m_rotation.get(), skipped));
+  assign(m_scale, componentField::readVec3(*this, scale, "scale", m_scale.get(), skipped));
 }
 
 void Transform::pack(net::Message& message) const
@@ -279,12 +249,9 @@ void Transform::unpack(net::MessageReader& messageReader)
   componentField::requireFinite(rotation, "Transform: non-finite rotation");
   componentField::requireFinite(scale, "Transform: non-finite scale");
 
-  m_position.set(position);
-  m_rotation.set(rotation);
-  m_scale.set(scale);
-
-  // Bypasses the setters, so bump directly - see loadFromJSON.
-  touch();
+  assign(m_position, position);
+  assign(m_rotation, rotation);
+  assign(m_scale, scale);
 }
 
 uint64_t Transform::getWorldUpdateID() const
@@ -312,9 +279,31 @@ uint64_t Transform::getWorldUpdateID() const
   return worldID;
 }
 
+uint64_t Transform::getLocalUpdateID() const
+{
+  return m_worldStamp;
+}
+
+uint64_t Transform::latestUpdateID()
+{
+  return g_stampClock;
+}
+
 void Transform::markReparented()
 {
   m_worldStamp = nextStamp();
+}
+
+void Transform::assign(ComponentVariable<glm::vec3>& variable, const glm::vec3& value)
+{
+  // Exact on purpose: any difference, however small, has to reach the caches keyed on the stamp.
+  if (!finiteCheck::isFinite(value) || variable.get() == value)
+  {
+    return;
+  }
+
+  variable.set(value);
+  touch();
 }
 
 void Transform::touch()

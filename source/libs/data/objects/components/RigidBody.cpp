@@ -259,6 +259,28 @@ void RigidBody::setNextSupportNormal(const glm::vec3& nextSupportNormal)
   m_nextSupportNormal = nextSupportNormal;
 }
 
+const std::optional<RigidBody::SweptMove>& RigidBody::getLastSweep() const
+{
+  return m_lastSweep;
+}
+
+void RigidBody::setLastSweep(const SweptMove& sweep)
+{
+  m_lastSweep = sweep;
+}
+
+void RigidBody::start()
+{
+  Component::start();
+  m_lastSweep.reset();
+}
+
+void RigidBody::stop()
+{
+  Component::stop();
+  m_lastSweep.reset();
+}
+
 nlohmann::json RigidBody::serialize()
 {
   const auto velocity = m_velocity.getInitialValue();
@@ -283,6 +305,7 @@ void RigidBody::loadFromJSON(const nlohmann::json& componentData)
   using componentField::readVec3;
   constexpr auto skipped = componentField::NonNumber::skipped;
 
+  m_lastSweep.reset();
   setVelocity(readVec3(*this, componentData.at("velocity"), "velocity", m_velocity.get(), skipped));
   setAngularVelocity(readVec3(*this, componentData.at("angularVelocity"), "angularVelocity", m_angularVelocity.get(),
                               skipped));
@@ -319,6 +342,7 @@ void RigidBody::unpack(net::MessageReader& messageReader)
   componentField::requireFinite(angularVelocity, "RigidBody: non-finite angularVelocity");
   componentField::requireFinite(mass, "RigidBody: non-finite mass");
 
+  m_lastSweep.reset();
   setVelocity(velocity);
   setFriction(friction);
   setDoGravity(doGravity);
