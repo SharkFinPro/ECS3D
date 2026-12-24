@@ -84,6 +84,29 @@ std::string logSlotName(const std::string_view appName, const int slot)
   return name;
 }
 
+std::shared_ptr<void> lockLogFile(const std::filesystem::path& file, bool& heldElsewhere)
+{
+  heldElsewhere = false;
+
+  try
+  {
+    std::error_code error;
+    std::filesystem::create_directories(file.parent_path(), error);
+
+    auto lockFile = file;
+    lockFile += ".lock";
+
+    auto lock = tryLock(lockFile, heldElsewhere);
+    heldElsewhere = !lock && heldElsewhere;
+
+    return lock;
+  }
+  catch (...)
+  {
+    return nullptr;
+  }
+}
+
 LogSlot acquireLogSlot(const std::filesystem::path& directory, const std::string_view appName)
 {
   try
