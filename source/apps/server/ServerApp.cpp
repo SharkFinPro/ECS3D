@@ -35,6 +35,7 @@
 #include <ManagedServerTransport.h>
 #include <ManagedHost.h>
 #include <Log.h>
+#include <NewUuid.h>
 #include <RemoteLogSink.h>
 #include <nlohmann/json.hpp>
 #include <uuid.h>
@@ -44,7 +45,6 @@
 #include <exception>
 #include <future>
 #include <memory>
-#include <random>
 #include <string>
 #include <thread>
 #include <utility>
@@ -53,7 +53,8 @@
 void ServerApp::buildScriptSystem()
 {
   const auto scriptDirs = scripting::scriptDirectories(scripting::defaultUserScriptsDir, m_projectRoot);
-  m_scriptSystem = std::make_shared<ScriptSystem>(makeScriptEngineFactory(m_host, scriptDirs), scriptDirs);
+  m_scriptSystem = std::make_shared<ScriptSystem>(makeScriptEngineFactory(m_host, scriptDirs, m_options.debugScripts),
+                                                  scriptDirs);
 }
 
 ServerApp::ServerApp(LaunchOptions options)
@@ -106,8 +107,7 @@ ServerApp::ServerApp(LaunchOptions options)
   BindingContext::setAssetRegistry(m_assetRegistry.get());
 
   // A restarted server must read as a different project load to the editors attached to it.
-  std::mt19937 rng{ std::random_device{}() };
-  m_projectPacker->setProjectLoadId(uuids::uuid_random_generator{ rng }());
+  m_projectPacker->setProjectLoadId(newUuid());
 
   // Built once the project is located, since the project's own scripts compile with the built-in ones.
   if (!m_options.project.empty())
@@ -136,7 +136,7 @@ ServerApp::ServerApp(LaunchOptions options)
   warmUp.get();
 
   m_netServer->setClientTimeout(m_options.clientTimeoutSeconds);
-  m_netServer->start(m_options.port, m_options.editMode, m_options.authToken);
+  m_netServer->start(m_options.port, m_options.bindAddress, m_options.editMode, m_options.authToken);
   reportBoundPort();
 
   startLoadedScene();

@@ -16,6 +16,12 @@ namespace net {
   return " --port " + std::to_string(port);
 }
 
+// The --bind flag for a spawned local server, so only this machine can reach it.
+[[nodiscard]] inline std::string spawnedServerBindArgument()
+{
+  return " --bind 127.0.0.1";
+}
+
 // A whole string of decimal digits naming a number from 0 to max; anything else is nullopt.
 [[nodiscard]] inline std::optional<int> parseWholeNumber(const std::string_view text, const int max)
 {
@@ -60,11 +66,28 @@ namespace net {
   return seconds && (*seconds == 0 || *seconds >= 10) ? seconds : std::nullopt;
 }
 
+// The value of a --bind flag: any non-empty text. The transport decides whether it is an address.
+[[nodiscard]] inline std::optional<std::string> parseBindArgument(const std::string_view text)
+{
+  if (text.empty())
+  {
+    return std::nullopt;
+  }
+
+  return std::string(text);
+}
+
 // The value of a --stats-interval flag: a whole string of decimal digits naming seconds from 0 to 3600 (0 turns the
 // summary off). Anything else is nullopt.
 [[nodiscard]] inline std::optional<int> parseStatsIntervalArgument(const std::string_view text)
 {
   return parseWholeNumber(text, 3600);
+}
+
+// The --debug-scripts flag (with its leading space) for a spawned local server; empty when off.
+[[nodiscard]] inline std::string debugScriptsArgument(const bool debug)
+{
+  return debug ? " --debug-scripts" : "";
 }
 
 }

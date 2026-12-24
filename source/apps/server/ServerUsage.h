@@ -1,0 +1,25 @@
+#ifndef SERVERUSAGE_H
+#define SERVERUSAGE_H
+
+#include <string_view>
+
+// What --help prints. Add a line here with every flag the server gains.
+inline constexpr std::string_view serverUsage =
+  "Usage: ECS3DServer [options]\n"
+  "  --help                   Print this text and exit.\n"
+  "  --project <path>         Run a project folder, its project.ecs3d or a legacy .json file.\n"
+  "  --port <port>            Listen on this port (0-65535, default 3000; 0 lets the OS pick).\n"
+  "  --bind <address>         Listen on this IP address only (default: every interface).\n"
+  "  --port-file <path>       Write the bound port to this file once listening.\n"
+  "  --edit                   Allow editor connections.\n"
+  "  --open-edit              Allow editors without a token (development only).\n"
+  "  --token <token>          The token an editor must present (generated for --edit if omitted).\n"
+  "  --ephemeral              Exit when the last connection drops.\n"
+  "  --simulate-when-empty    Keep the scene ticking with no one connected.\n"
+  "  --debug-scripts          Compile scripts without optimization, for a debugger.\n"
+  "  --client-timeout <sec>   Drop a client silent this long (10-3600, default 20; 0 never drops).\n"
+  "  --stats-interval <sec>   Seconds between stats log lines (0-3600, default 10; 0 disables).\n"
+  "  --log-file <path>        Write the log file here instead of the default.\n"
+  "  --no-log-file            Write no log file.\n";
+
+#endif //SERVERUSAGE_H

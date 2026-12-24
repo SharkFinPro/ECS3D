@@ -18,7 +18,7 @@ public:
 
   void disconnect() override;
 
-  void send(uint8_t type, std::span<const uint8_t> payload) const override;
+  void send(uint8_t type, std::span<const uint8_t> payload, bool droppable) const override;
 
 private:
   std::shared_ptr<ManagedHost> m_host;

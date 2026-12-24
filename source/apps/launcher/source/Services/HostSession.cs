@@ -208,6 +208,7 @@ public sealed class HostSession
             return portCheck;
         }
 
+        var log = _userData.HostedServerLogFile(projectFolder, port);
         var launch = _launcher.StartServer(projectFolder, port);
         if (!launch.Succeeded)
         {
@@ -227,13 +228,13 @@ public sealed class HostSession
             server.Kill();
         }
 
-        var failure = await WaitUntilListeningAsync(server, port, cancellationToken);
+        var failure = await WaitUntilListeningAsync(server, port, log, cancellationToken);
         if (failure is not null)
         {
             return failure;
         }
 
-        var session = new ActiveSession(server, displayName, port, _clock.GetUtcNow());
+        var session = new ActiveSession(server, displayName, port, _clock.GetUtcNow(), log);
         var token = session.Cancel.Token;
         bool cancelled;
         lock (_gate)
@@ -293,7 +294,7 @@ public sealed class HostSession
 
         if (exitCode is not null)
         {
-            return ServerExitedResult(exitCode.Value);
+            return ServerExitedResult(exitCode.Value, session.LogPath);
         }
 
         return window.Succeeded
@@ -309,6 +310,7 @@ public sealed class HostSession
     private async Task<HostStartResult?> WaitUntilListeningAsync(
         IRunningProcess server,
         int port,
+        string log,
         CancellationToken cancellationToken)
     {
         var begun = _clock.GetTimestamp();
@@ -318,17 +320,17 @@ public sealed class HostSession
             {
                 if (server.HasExited)
                 {
-                    return ServerExited(server);
+                    return ServerExited(server, log);
                 }
 
                 if (await _probe.AcceptsConnectionAsync(LocalHost, port, cancellationToken))
                 {
-                    return server.HasExited ? ServerExited(server) : null;
+                    return server.HasExited ? ServerExited(server, log) : null;
                 }
 
                 if (_clock.GetElapsedTime(begun) >= _window)
                 {
-                    return TimedOut(server);
+                    return TimedOut(server, log);
                 }
 
                 await _delay(_pollInterval, cancellationToken);
@@ -348,25 +350,23 @@ public sealed class HostSession
         }
     }
 
-    private HostStartResult ServerExited(IRunningProcess server)
+    private static HostStartResult ServerExited(IRunningProcess server, string log)
     {
         var code = server.ExitCode ?? -1;
         server.Dispose();
-        return ServerExitedResult(code);
+        return ServerExitedResult(code, log);
     }
 
-    private HostStartResult ServerExitedResult(int code)
+    private static HostStartResult ServerExitedResult(int code, string log)
     {
-        var log = _userData.LogFile(EngineExecutable.Server);
         return new HostStartResult(
             HostStartKind.ServerExited,
             $"The server exited with code {code.ToString(CultureInfo.InvariantCulture)}. See {log}.",
             log);
     }
 
-    private HostStartResult TimedOut(IRunningProcess server)
+    private HostStartResult TimedOut(IRunningProcess server, string log)
     {
-        var log = _userData.LogFile(EngineExecutable.Server);
         server.Kill();
         server.Dispose();
         var count = (int)Math.Round(_window.TotalSeconds);
@@ -406,14 +406,20 @@ public sealed class HostSession
         session.Process.Dispose();
         if (stillActive)
         {
-            Ended?.Invoke(new HostSessionEnd(code, _userData.LogFile(EngineExecutable.Server)));
+            Ended?.Invoke(new HostSessionEnd(code, session.LogPath));
         }
     }
 
     private sealed class ActiveSession
     {
-        public ActiveSession(IRunningProcess process, string displayName, int port, DateTimeOffset startedAt)
+        public ActiveSession(
+            IRunningProcess process,
+            string displayName,
+            int port,
+            DateTimeOffset startedAt,
+            string logPath)
         {
+            LogPath = logPath;
             Process = process;
             DisplayName = displayName;
             Port = port;
@@ -427,6 +433,8 @@ public sealed class HostSession
         public int Port { get; }
 
         public DateTimeOffset StartedAt { get; }
+
+        public string LogPath { get; }
 
         public CancellationTokenSource Cancel { get; } = new();
 

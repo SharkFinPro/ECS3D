@@ -2,6 +2,10 @@
 # live in core/cmake/loadCS.cmake, but factored so each lib (ECS3DScripting, ECS3DNet) declares its
 # own assembly and each executable deploys the native runtime shim.
 
+# The .NET major version the managed assemblies target. The launcher's csproj and every one under
+# libs/ must agree, which DotnetRuntimeHelpTest enforces. Cached so that sibling directories see it.
+set(ECS3D_DOTNET_MAJOR 10 CACHE INTERNAL ".NET major version of the managed assemblies")
+
 # Build + publish a C# class library next to the executables and emit its runtimeconfig.json (class
 # libs don't get one automatically, and hostfxr needs one to boot). TARGET is the C++ library that
 # owns the assembly; the publish runs at build time as a dependency of TARGET.
@@ -10,22 +14,21 @@ function(ecs3d_add_managed_assembly TARGET SRC_DIR OUT_SUBDIR ASSEMBLY_NAME)
 
   set(_out "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/${OUT_SUBDIR}")
 
-  file(WRITE "${_out}/${ASSEMBLY_NAME}.runtimeconfig.json"
-[=[
+  string(CONFIGURE [=[
 {
   "runtimeOptions": {
-    "tfm": "net10.0",
+    "tfm": "net@ECS3D_DOTNET_MAJOR@.0",
     "framework": {
       "name": "Microsoft.NETCore.App",
-      "version": "10.0.0"
+      "version": "@ECS3D_DOTNET_MAJOR@.0.0"
     },
     "configProperties": {
       "System.Runtime.Loader.UseRidGraph": true
     }
   }
 }
-]=]
-  )
+]=] _runtimeconfig @ONLY)
+  file(WRITE "${_out}/${ASSEMBLY_NAME}.runtimeconfig.json" "${_runtimeconfig}")
 
   add_custom_target(${ASSEMBLY_NAME} ALL
     COMMAND ${CMAKE_COMMAND} -E env

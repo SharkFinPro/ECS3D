@@ -28,6 +28,9 @@ while playing) the same way it already undoes an edited Transform.
 - **ECS3DServer** (`apps/server`) — headless authoritative sim. `main.cpp` parses `--project` (a project folder, its `project.ecs3d`, or a legacy `.json` file; the server records the root), `--port`
   (a whole number 0-65535, parsed by `net::parsePortArgument`; 0 lets the OS pick and the log reports the real port;
   a missing or malformed value, a port another process holds, and an out-of-range port each log an error and exit 1),
+  `--bind <address>` (the IPv4 or IPv6 literal to listen on, default every IPv4 interface; IPv4 takes all four parts;
+  `::` is IPv6 only; a missing value, a host name or an address this machine does not have logs an error and exits 1),
+  `--help` (print every flag from `ServerUsage.h` and exit 0 before anything boots),
   `--port-file <path>` (write the bound port there once listening, through a temporary file and a rename; a
   missing value logs an error and exits 1), `--edit` (allow editor connections), `--open-edit` (`--edit` with no token required, development only),
   `--ephemeral` (exit when the last connection drops — a spawned local server), `--token`,
@@ -38,6 +41,7 @@ while playing) the same way it already undoes an edited Transform.
   `--simulate-when-empty` (keep ticking with no one connected rather than pausing until a join),
   `--stats-interval` (seconds between stats log lines, a whole number 0-3600 parsed by
   `net::parseStatsIntervalArgument`, default 10, 0 disables; a missing or invalid value logs an error and exits 1),
+  `--debug-scripts` (compile scripts unoptimized, see [scripting.md](scripting.md#compilation-and-hot-reload)),
   `--log-file`/`--no-log-file`. Links Data+Sim+Scripting+Net+ClrHost+Profile+Log.
   Ctrl+C and Ctrl+Break (SIGINT and SIGTERM on POSIX) request an orderly stop through `ShutdownSignal`, which
   `run()` polls through `shouldKeepRunning`: the loop exits, live scripts are stopped and the shutdown is logged.
@@ -91,12 +95,18 @@ while playing) the same way it already undoes an edited Transform.
   default)/`--log-file`/`--no-log-file`. By default spawns its own `--edit` server with a generated
   token. Links Data+Render+EditorLib+Net+ClrHost+Profile+Log. It also registers a `RingBufferSink` for its Console panel, since
   it is the only app with a panel to show one.
+- **A spawned local server is local only.** The editor and client pass it `--bind 127.0.0.1`
+  (`net::spawnedServerBindArgument`), with or without an explicit `--port`, so other machines cannot reach it and
+  the firewall does not prompt. A server started by hand or hosted by the launcher listens on every interface.
+  On Windows and Linux, giving an app the `--port` such a server holds makes its spawned server fail to start.
 - **A spawned local server's port.** Unless `--port` was given, the editor and client spawn the server with
   `--port 0 --port-file <unique temp file>` (`net::serverPortFileArguments`), wait for the file within the 15 second
   connect deadline (`net::waitForPortFile`), delete it and connect to the port it names, so an app never connects to
   another instance's server that holds a fixed port. The wait and the connect retries stop at once when the child
   has exited (`ServerProcess::hasExited`), and the app logs that the server exited before it started listening,
   with the server's log path. An explicit `--port` is passed through as is.
+- **Debug scripts.** The editor adds `--debug-scripts` to the server it spawns when the `editor.scripts.debug`
+  preference is on (`net::debugScriptsArgument`), read once at startup. The client's server is always optimized.
 - Each app's `main` registers a `ConsoleSink` with `Log` before anything else runs, then a `FileSink`
   writing to `<user data dir>/logs/<app>.log` (`editor`, `client` or `server`); `--log-file <path>`
   writes elsewhere and `--no-log-file` registers none. An app writing its default log takes a log slot

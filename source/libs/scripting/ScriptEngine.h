@@ -2,6 +2,7 @@
 #define SCRIPTENGINE_H
 
 #include "ScriptRuntime.h"
+#include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -20,7 +21,8 @@ public:
   // together (see ScriptDirectories.h). Resolves every entrypoint, registers bindings, then tells the bridge
   // to compile.
   void init(const std::string& bridgeDir,
-            const std::vector<std::filesystem::path>& scriptDirs);
+            const std::vector<std::filesystem::path>& scriptDirs,
+            bool debugScripts);
 
   [[nodiscard]] bool reloadScripts() const override;
 
@@ -132,7 +134,7 @@ private:
   using OnCollisionFn = void(*)(const char*, const char*, const char*, int);
   using OnSceneEventFn = void(*)(const char*, const char*, int, const char*, int);
   using ReloadFn = bool(*)();
-  using InitBridgeFn = void(*)(const char*);
+  using InitBridgeFn = void(*)(const char*, uint8_t);
 
   using GetExposedFieldsFn = char*(*)(const char*, const char*);
   using GetScriptClassNamesFn = char*(*)();

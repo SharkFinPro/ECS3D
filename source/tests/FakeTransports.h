@@ -16,6 +16,7 @@ public:
   struct StartCall
   {
     int32_t port = 0;
+    std::string bindAddress;
     bool editMode = false;
     std::string authToken;
   };
@@ -51,10 +52,10 @@ public:
     clientTimeouts.push_back(seconds);
   }
 
-  int32_t start(const int32_t port, const bool editMode, const std::string& authToken,
+  int32_t start(const int32_t port, const std::string& bindAddress, const bool editMode, const std::string& authToken,
                 const net::ServerCallbacks& registered) override
   {
-    startCalls.push_back({port, editMode, authToken});
+    startCalls.push_back({port, bindAddress, editMode, authToken});
     callbacks = registered;
 
     if (throwOnStart)
@@ -102,6 +103,7 @@ public:
   {
     uint8_t type = 0;
     std::vector<uint8_t> payload;
+    bool droppable = false;
   };
 
   bool connectResult = true;
@@ -140,9 +142,9 @@ public:
     }
   }
 
-  void send(const uint8_t type, const std::span<const uint8_t> payload) const override
+  void send(const uint8_t type, const std::span<const uint8_t> payload, const bool droppable) const override
   {
-    sendCalls.push_back({type, {payload.begin(), payload.end()}});
+    sendCalls.push_back({type, {payload.begin(), payload.end()}, droppable});
   }
 };
 

@@ -61,6 +61,7 @@ public sealed class HeartbeatTests : IDisposable
   private int Start(TransportBackend server)
   {
     _servers.Add(server);
+    server.BindAddress = IPAddress.Loopback;
     return server.ServerStart(0, false, "");
   }
 
@@ -266,7 +267,7 @@ public sealed class HeartbeatTests : IDisposable
     WaitFor(() => client.ClientHeartbeatThread is { IsAlive: true }, "the heartbeat to start");
     var heartbeat = client.ClientHeartbeatThread!;
 
-    // Large enough to stall in the socket, so the send lock is held while the client disconnects.
+    // Large enough to stall in the socket, so the sender is blocked while the client disconnects.
     var send = Task.Run(() => TransportRecorder.ClientSend(client, 4, new byte[32 * 1024 * 1024]));
     Thread.Sleep(100);
     RunWithDeadline(client.ClientDisconnect, "ClientDisconnect");

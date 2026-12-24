@@ -8,6 +8,7 @@ add_library(${PROJECT_NAME}
   MixedFields.h
   ObjectGUIManager.cpp
   ObjectGUIManager.h
+  ObjectTreeMove.h
   ObjectTreeOrder.h
   ObjectTreeSortMode.h
   InspectorPanel.cpp
@@ -47,6 +48,7 @@ add_library(${PROJECT_NAME}
   TerrainCreateFlow.cpp
   TerrainCreateFlow.h
   UnsavedChanges.h
+  ModalPopups.h
   UndoRequestGate.h
   EditorConnectionState.h
   PlayControls.h
