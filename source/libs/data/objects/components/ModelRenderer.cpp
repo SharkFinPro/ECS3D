@@ -18,16 +18,6 @@ void ModelRenderer::setShouldRender(const bool shouldRender)
   m_shouldRender = shouldRender;
 }
 
-bool ModelRenderer::getUseStandardPipeline() const
-{
-  return m_useStandardPipeline;
-}
-
-void ModelRenderer::setUseStandardPipeline(const bool useStandardPipeline)
-{
-  m_useStandardPipeline = useStandardPipeline;
-}
-
 float ModelRenderer::getReflectivity() const
 {
   return m_reflectivity;
@@ -83,7 +73,6 @@ nlohmann::json ModelRenderer::serialize()
   const nlohmann::json data = {
     { "type", "ModelRenderer" },
     { "shouldRender", m_shouldRender },
-    { "useStandardPipeline", m_useStandardPipeline },
     { "reflectivity", m_reflectivity },
     { "modelUUID", m_modelUUID.is_nil() ? "" : uuids::to_string(m_modelUUID) },
     { "textureUUID", m_textureUUID.is_nil() ? "" : uuids::to_string(m_textureUUID) },
@@ -97,8 +86,7 @@ void ModelRenderer::loadFromJSON(const nlohmann::json& componentData)
 {
   m_shouldRender = componentData.at("shouldRender");
 
-  // value() with defaults: these fields are absent from projects saved before they existed.
-  m_useStandardPipeline = componentData.value("useStandardPipeline", true);
+  // A project may omit reflectivity.
   if (const auto it = componentData.find("reflectivity"); it != componentData.end())
   {
     setReflectivity(finiteCheck::readFloatOrNaN(*it));
@@ -129,7 +117,6 @@ void ModelRenderer::pack(net::Message& message) const
   message.write(ComponentType::modelRenderer);
 
   message.write(m_shouldRender);
-  message.write(m_useStandardPipeline);
   message.write(m_reflectivity);
 
   message.write(m_modelUUID);
@@ -140,7 +127,6 @@ void ModelRenderer::pack(net::Message& message) const
 void ModelRenderer::unpack(net::MessageReader& messageReader)
 {
   m_shouldRender = messageReader.read<bool>();
-  m_useStandardPipeline = messageReader.read<bool>();
   setReflectivity(messageReader.read<float>());
 
   m_modelUUID = messageReader.read<uuids::uuid>();

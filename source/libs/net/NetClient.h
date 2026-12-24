@@ -39,7 +39,7 @@ public:
   [[nodiscard]] bool poll(Message& message);
 
   // Called from the C# socket thread (via the registered native callback) to hand an inbound message
-  // (snapshot on join, state delta per tick) to the render thread; the inbox is mutex-protected.
+  // (for example a snapshot on join or a state delta) to the render thread; the inbox is mutex-protected.
   void enqueue(uint8_t type, const uint8_t* data, int32_t len);
 
   // Called from the C# socket thread (via the registered native callback) when the client's receive

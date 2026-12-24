@@ -24,7 +24,8 @@ public:
 
   virtual void disconnect() = 0;
 
-  virtual void send(uint8_t type, std::span<const uint8_t> payload) const = 0;
+  // Returns without waiting for the server. A droppable message may be discarded while the server is behind.
+  virtual void send(uint8_t type, std::span<const uint8_t> payload, bool droppable) const = 0;
 };
 
 }

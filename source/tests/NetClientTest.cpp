@@ -147,6 +147,18 @@ TEST_F(NetClientTest, DisconnectClosesALinkWhoseSendsAreHeld)
   EXPECT_FALSE(client->isLinked());
 }
 
+TEST_F(NetClientTest, OnlyInputStateIsSentAsDroppable)
+{
+  client->connect("localhost", 3000, net::Role::editor, "");
+
+  client->send(messageWith(net::MessageType::inputState, {1}));
+  client->send(messageWith(net::MessageType::sceneEdit, {2}));
+
+  ASSERT_EQ(transport->sendCalls.size(), 2u);
+  EXPECT_TRUE(transport->sendCalls[0].droppable);
+  EXPECT_FALSE(transport->sendCalls[1].droppable);
+}
+
 TEST_F(NetClientTest, PollReturnsMessagesInArrivalOrder)
 {
   client->connect("localhost", 3000, net::Role::player, "");

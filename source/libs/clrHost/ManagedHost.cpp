@@ -1,4 +1,5 @@
 #include "ManagedHost.h"
+#include "DotnetRuntimeHelp.h"
 #include <Log.h>
 #include <coreclr_delegates.h>
 #include <hostfxr.h>
@@ -39,8 +40,7 @@ void ManagedHost::init(const std::string& assemblyDir)
   if (rc != 0)
   {
     throw std::runtime_error(
-      "[ManagedHost] get_hostfxr_path() failed (code " + std::to_string(rc) + ").\n"
-      "Make sure the .NET runtime >= 9 is installed: https://dotnet.microsoft.com/download"
+      "[ManagedHost] get_hostfxr_path() failed (code " + std::to_string(rc) + ").\n" + dotnetRuntimeHelp()
     );
   }
 
@@ -94,10 +94,7 @@ void ManagedHost::init(const std::string& assemblyDir)
   rc = init_fn(ToNative(runtimeConfig.string()).c_str(), nullptr, &m_hostContext);
   if (rc != 0)
   {
-    throw std::runtime_error(
-      "[ManagedHost] hostfxr_initialize_for_runtime_config() failed (code "
-      + std::to_string(rc) + ")"
-    );
+    throw std::runtime_error(runtimeInitFailureMessage(rc));
   }
 
   const auto get_delegate = reinterpret_cast<hostfxr_get_runtime_delegate_fn>(

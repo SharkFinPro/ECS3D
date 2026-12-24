@@ -40,6 +40,7 @@
 #include <Keybinds.h>
 #include <EditorCameraSettings.h>
 #include <EditorGizmoSettings.h>
+#include <EditorScriptSettings.h>
 #include <EditorLayoutSettings.h>
 #include <KeybindDispatcher.h>
 #include <GizmoVisibility.h>
@@ -107,6 +108,9 @@ EditorApp::EditorApp(LaunchOptions options)
 
   registerDataComponents(*m_componentRegistry);
 
+  // Loaded before the server spawns, since its flags depend on a preference.
+  m_settings = std::make_unique<SettingsStore>(SettingsStore::defaultFile());
+
   // Spawned before the window and GPU setup so the server's boot (CLR, script compile) overlaps them.
   launchServer();
 
@@ -116,14 +120,14 @@ EditorApp::EditorApp(LaunchOptions options)
 
   // Before createRenderer: the renderer runs setupImGuiStyle during construction, and that reads the
   // theme tokens, so a stored override has to be on them by then or the editor repaints on first sight.
-  m_settings = std::make_unique<SettingsStore>(SettingsStore::defaultFile());
   SettingsPanel::applyStoredTheme(*m_settings);
 
   createRenderer();
 
   setupKeybinds();
 
-  m_settingsPanel = std::make_unique<SettingsPanel>(*m_settings, m_renderer, m_keybindTable, m_keybindDispatcher);
+  m_settingsPanel = std::make_unique<SettingsPanel>(*m_settings, m_renderer, m_keybindTable, m_keybindDispatcher,
+                                                    m_sessionDebugScripts);
 
   loadTerrainTool();
 
@@ -267,6 +271,9 @@ void EditorApp::setupInspectorPanel()
                                                     const nlohmann::json& after) {
     onEditCommitted(objectUUID, before, after);
   });
+  m_inspectorPanel->setMultiEditCommittedCallback([this](std::vector<edits::EditCommand> commands) {
+    onMultiEditCommitted(std::move(commands));
+  });
   m_inspectorPanel->setGestureEndedCallback([this] { m_saveUI->endUncommittedEdit(); });
   m_inspectorPanel->setSceneEditCallback([this](const nlohmann::json& edit) { onSceneEdit(edit); });
   m_inspectorPanel->setLoadSceneCallback([this](const uuids::uuid& sceneUUID) { onLoadScene(sceneUUID); });
@@ -359,6 +366,8 @@ void EditorApp::launchServer()
     // otherwise truncate and interleave the same one. This app's --log-file/--no-log-file are not
     // forwarded - the child's log is the child's. --token goes last, since it consumes what follows.
     std::string arguments = "--edit --ephemeral " + spawnedServerLogFileArgument("editor-server");
+    m_sessionDebugScripts = editorScriptSettings::readDebug(*m_settings);
+    arguments += net::debugScriptsArgument(*m_sessionDebugScripts);
     if (!m_options.project.empty())
     {
       arguments += " --project " + quotedProjectArgument(m_options.project);
@@ -375,6 +384,7 @@ void EditorApp::launchServer()
       portArguments = net::serverPortArgument(m_options.port);
     }
     arguments += portArguments;
+    arguments += net::spawnedServerBindArgument();
     arguments += " --token " + m_authToken;
     if (!m_serverProcess->launch("ECS3DServer", arguments, m_options.showServerConsole))
     {

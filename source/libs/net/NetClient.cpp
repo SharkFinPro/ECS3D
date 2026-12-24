@@ -109,7 +109,8 @@ void NetClient::send(const Message& message) const
   }
 
   m_traffic.countOut(message.getType(), message.size(), 1);
-  m_transport->send(static_cast<uint8_t>(message.getType()), message.bytes());
+  m_transport->send(static_cast<uint8_t>(message.getType()), message.bytes(),
+                    isDroppableWhenBehind(message.getType()));
 }
 
 bool NetClient::poll(Message& message)

@@ -7,7 +7,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
-#include <limits>
 #include <vector>
 
 namespace {
@@ -85,15 +84,20 @@ TEST(StateUpdateGap, AGapThatRoundsToZeroStillCounts)
   EXPECT_EQ(gap.onStateDelta(start), 1u);
 }
 
-TEST(StateUpdateGap, AHugeGapClampsToTheLargestValue)
+TEST(StateUpdateGap, AGapLongerThanARestIsNotRecorded)
 {
   statsOverlay::StateUpdateGap gap;
   const auto start = Clock::now();
 
   gap.onStateDelta(start);
+  EXPECT_EQ(gap.onStateDelta(start + milliseconds(1000)), 1000000u);
+  EXPECT_EQ(gap.takeFrameMax(), 1000000u);
 
-  EXPECT_EQ(gap.onStateDelta(start + std::chrono::hours(2)), std::numeric_limits<uint32_t>::max());
-  EXPECT_EQ(gap.takeFrameMax(), std::numeric_limits<uint32_t>::max());
+  EXPECT_EQ(gap.onStateDelta(start + milliseconds(2001)), 0u);
+  EXPECT_EQ(gap.takeFrameMax(), 0u);
+
+  // The rest still restarts the timing.
+  EXPECT_EQ(gap.onStateDelta(start + milliseconds(2017)), 16000u);
 }
 
 TEST(StateIntervalStats, FramesWithoutAStateUpdateAreSkipped)
