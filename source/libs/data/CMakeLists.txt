@@ -12,6 +12,8 @@ add_library(${PROJECT_NAME}
   NewUuid.cpp
   NewUuid.h
   NewUuidSeed.h
+  ProjectChecksum.cpp
+  ProjectChecksum.h
   ProjectFingerprint.cpp
   ProjectFingerprint.h
   ProjectOrigin.cpp
