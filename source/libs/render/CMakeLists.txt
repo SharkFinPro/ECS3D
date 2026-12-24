@@ -14,6 +14,7 @@ add_library(${PROJECT_NAME}
   Billboard.cpp
   Billboard.h
   CapsuleGizmo.h
+  ContentHash.h
   CylinderGizmo.h
   LightGizmoVisibility.h
   LightPlacement.h
@@ -50,11 +51,15 @@ add_library(${PROJECT_NAME}
   TerrainSurfaceSampling.h
   TerrainVolumeSource.cpp
   TerrainVolumeSource.h
+  TextureThumbnail.cpp
+  TextureThumbnail.h
   ThumbnailAtlas.cpp
   ThumbnailAtlas.h
   ThumbnailCell.h
   ThumbnailImage.cpp
   ThumbnailImage.h
+  ThumbnailStore.cpp
+  ThumbnailStore.h
   ThumbnailWorker.cpp
   ThumbnailWorker.h
 )

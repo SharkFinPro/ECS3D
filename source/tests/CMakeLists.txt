@@ -212,6 +212,7 @@ add_executable(${PROJECT_NAME}
   KeybindRebindFlowTest.cpp
   BillboardTest.cpp
   ThumbnailImageTest.cpp
+  ThumbnailStoreTest.cpp
   ThumbnailAtlasTest.cpp
   AtlasPageWriterTest.cpp
   ThumbnailWorkerTest.cpp
@@ -619,6 +620,9 @@ add_executable(${PROJECT_NAME}
   # The thumbnail letterbox and PNG encode depend only on the standard library and stb_image_write.
   ../libs/render/ThumbnailImage.cpp
 
+  # The texture thumbnail decode and its disk cache depend only on ECS3DData and stb_image.
+  ../libs/render/TextureThumbnail.cpp
+  ../libs/render/ThumbnailStore.cpp
   # The thumbnail atlas and its page writer depend only on the standard library.
   ../libs/render/AtlasPageWriter.cpp
   ../libs/render/ThumbnailAtlas.cpp

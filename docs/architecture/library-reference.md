@@ -145,7 +145,13 @@ missing model the `missing_model.glb` cube wearing that texture. Both are built-
 project resets, and are never registered in a project. A missing asset is logged once per uuid, and an entry showing
 a placeholder is rebuilt when the real asset resolves, so an undone delete draws on the next frame), `InputCapture`,
 `ThumbnailImage` (headless letterbox resize and PNG encode for project thumbnails, via stb_image_write; nothing calls
-it yet). `ThumbnailAtlas` gives each asset a stable 128x128 cell, with a 2 texel gutter, in 1024x1024 pages (49
+it yet). `TextureThumbnail.h` decodes an image file with stb_image and shrinks it to fit 128x128, keeping aspect and
+alpha and never enlarging. It refuses a header over 16384 a side or 512 MB decoded. `ThumbnailStore` keeps those
+thumbnails on disk under a folder the caller passes in. Each is keyed by a 128-bit hash of the source file's
+bytes. A per-path index entry (size and modification time) saves reading an unchanged source again. Damaged files
+are rebuilt, writes are renamed into place, the folder is held to about 256 MB by dropping the least recently
+used, and an unwritable folder only means nothing is cached.
+`ThumbnailAtlas` gives each asset a stable 128x128 cell, with a 2 texel gutter, in 1024x1024 pages (49
 cells each). `AtlasPageWriter` composes pages and
 writes each change to a new TGA file on its own thread, at most four times a second per page, and removes its
 files when released or destroyed. `ThumbnailWorker` makes thumbnails on 2 to 4 threads with a caller-supplied function, newest request
