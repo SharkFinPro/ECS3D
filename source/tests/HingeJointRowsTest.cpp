@@ -4,6 +4,7 @@
 #include "PhysicsSystem.h"
 #include "TestScene.h"
 #include "objects/Object.h"
+#include "objects/ObjectManager.h"
 #include "objects/components/HingeJoint.h"
 #include "objects/components/RigidBody.h"
 #include "objects/components/Transform.h"
@@ -156,6 +157,20 @@ namespace {
             hinge.linearImpulse = impulse.linearImpulse;
             hinge.angularImpulse = impulse.angularImpulse;
           }
+        }
+      }
+
+      recordSweeps();
+    }
+
+    // As CollisionSystem does after its solve, so the next step takes each move as one the solve has seen.
+    void recordSweeps() const
+    {
+      for (const auto& object : scene.objectManager->getAllObjects())
+      {
+        if (const auto body = object->getComponent<RigidBody>(ComponentType::rigidBody))
+        {
+          body->setLastSweep({ body->getVelocity(), transformOf(object)->getPosition() });
         }
       }
     }

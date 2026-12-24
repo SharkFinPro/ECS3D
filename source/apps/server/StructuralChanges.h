@@ -42,6 +42,9 @@ void replicateStructuralChanges(ObjectManager* objectManager, TakeComponentEdits
     broadcast(replication::buildObjectDestroyed(uuid));
   }
 
+  // Listed before the flush: a destroyed root no longer holds the children it left behind.
+  const auto spawnedSubtrees = sceneObjectDiff::flattenSubtrees(spawned);
+
   // Additions flush before deletions, so an object spawned then destroyed in the same pass is a real member
   // of the list by the time the delete pass looks for it.
   std::vector<uuids::uuid> spawnedUUIDs;
@@ -51,7 +54,7 @@ void replicateStructuralChanges(ObjectManager* objectManager, TakeComponentEdits
     objectManager->deleteObjectsMarkedForDeletion();
 
     // An object spawned and destroyed in the same pass is gone by now and is not reported as spawned.
-    for (const auto& uuid : sceneObjectDiff::flattenSubtrees(spawned))
+    for (const auto& uuid : spawnedSubtrees)
     {
       if (objectManager->getObjectByUUID(uuid))
       {
