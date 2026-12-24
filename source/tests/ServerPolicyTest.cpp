@@ -150,7 +150,7 @@ TEST(ServerPolicyTest, MutationSetMatchesIndependentlyStatedExpectation)
     }
   }
 
-  EXPECT_EQ(mutations, 10);
+  EXPECT_EQ(mutations, 11);
 }
 
 TEST(ServerPolicyTest, MutationsPassOnlyOnEditServerFromEditorConnection)
