@@ -16,6 +16,7 @@ inline constexpr std::string_view serverUsage =
   "  --token <token>          The token an editor must present (generated for --edit if omitted).\n"
   "  --ephemeral              Exit when the last connection drops.\n"
   "  --simulate-when-empty    Keep the scene ticking with no one connected.\n"
+  "  --debug-scripts          Compile scripts without optimization, for a debugger.\n"
   "  --stats-interval <sec>   Seconds between stats log lines (0-3600, default 10; 0 disables).\n"
   "  --log-file <path>        Write the log file here instead of the default.\n"
   "  --no-log-file            Write no log file.\n";
