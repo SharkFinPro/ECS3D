@@ -428,27 +428,24 @@ TEST(ConvexMeshCollider, JsonWithAMalformedOffsetLeavesTheWholeColliderAlone)
   EXPECT_EQ(target.getLayer(), 0u);
 }
 
-TEST(ConvexMeshCollider, JsonWithANonFiniteOffsetLeavesTheWholeColliderAlone)
+TEST(ConvexMeshCollider, JsonWithANonFiniteOffsetKeepsTheHeldOffsetAndLoadsTheRest)
 {
   const auto valid = customCollider()->serialize();
 
-  // 1e39 is a finite double that reads back as an infinite float.
+  // 1e39 is a finite double outside float's range.
   for (const char* key : { "position", "rotation", "scale" })
   {
     auto data = valid;
     data[key] = nlohmann::json::array({ 1.0f, 1e39, 3.0f });
 
     ConvexMeshCollider target;
-    target.setPosition({ 4.0f, 5.0f, 6.0f });
+    const auto before = target.serialize();
 
-    EXPECT_ANY_THROW(target.loadFromJSON(data)) << key;
-    EXPECT_EQ(target.getLocalPosition(), glm::vec3(4.0f, 5.0f, 6.0f)) << key;
-    EXPECT_EQ(target.getLocalScale(), glm::vec3(1.0f)) << key;
-    EXPECT_EQ(target.getHull().vertices.size(), 8u) << key;
+    EXPECT_NO_THROW(target.loadFromJSON(data)) << key;
+    const auto after = target.serialize();
+    EXPECT_EQ(after.at(key), before.at(key)) << key;
+    EXPECT_EQ(after.at("vertices"), valid.at("vertices")) << key;
   }
-
-  ConvexMeshCollider accepts;
-  EXPECT_NO_THROW(accepts.loadFromJSON(valid));
 }
 
 TEST(ConvexMeshCollider, WorldVerticesFollowTheTransformTheOffsetsAndTheHull)

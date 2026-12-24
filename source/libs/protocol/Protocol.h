@@ -33,14 +33,16 @@ enum class MessageType : uint8_t {
   snapshot,     // server -> client: full project/scene state (ProjectPacker::pack())
   stateDelta,   // server -> client: transforms changed since the last one, packed binary (replication::packStateDelta)
   inputState,    // client -> server: local input for the scripts to read. Payload: focused (bool),
-                 // key count (uint32) + that many key codes (int32), then the mouse block: mouseX, mouseY,
+                 // key count (uint32) + that many held key codes (int32), then a key event count (uint32) + that
+                 // many events (key code int32, down uint8), oldest first, then the mouse block: mouseX, mouseY,
                  // mouseDeltaX, mouseDeltaY, scrollY (5x float), buttons (uint8 bitmask L/R/M), then
                  // an optional view block: the scene camera object's uuid (string, empty = none), the cursor
                  // relative to the scene view (2x float) and that view's size (2x float), all pixels. The
                  // widths are fixed so a 32-bit peer and a 64-bit one agree; byte order is still the
                  // host's, so peers of differing endianness would not.
   editComponent, // editor -> server -> all: a single component value edit (replication::buildComponentEdit)
-  sceneEdit,     // editor -> server: a structural edit (add/remove object/component); server re-snapshots
+  sceneEdit,     // editor -> server: a structural edit (add/remove object/component); the server sends it back to
+                 // every view to replay (replication::replayableEdit), or re-snapshots
   sceneControl,  // editor -> server: scene lifecycle (SceneControlOp + optional scene uuid); server re-snapshots
   loadProject,   // editor -> server: replace the project with this packed blob, then optionally the project root
                  // (one string, see appendProjectScriptRoot) the server compiles scripts from; server re-snapshots

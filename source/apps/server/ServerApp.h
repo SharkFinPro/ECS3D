@@ -242,6 +242,9 @@ private:
 
   void handleSceneEdit(const net::Message& message);
 
+  // Sends an applied edit for every view to replay, then the field values of any script it added.
+  void broadcastReplayedEdit(SceneAsset& scene, const nlohmann::json& edit) const;
+
   // Hands a just-applied setSceneScriptFields edit to the running instance; any other edit does nothing.
   void pushSceneScriptFields(const SceneAsset& scene, const nlohmann::json& edit) const;
 
@@ -367,6 +370,10 @@ private:
   void pollScriptChangesWhileStopped(float dt);
 
   void broadcastSnapshot(net::SnapshotReason reason);
+
+  // Attaches the scene's scripts (detaching the removed ones) and reads their field values into the data.
+  // A script bridge failure is logged, not thrown.
+  void syncScripts(SceneAsset& scene) const;
 
   // The full project state as a snapshot message, after refreshing the script fields and script class assets
   // it carries. Reconciles the terrain store with the asset registry first and restarts the join streams of every

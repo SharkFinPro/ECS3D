@@ -123,8 +123,10 @@ when it returns false, refusing a folder that already holds another project; Ope
 place until Save As; a template (see Build System's project root) is titled "Untitled (from" plus its name in
 the window title and its Save acts as Save As into a free or empty folder, prefilled under `Documents/ECS3D
 Projects`, refusing the template's own folder or one inside it (`ProjectOrigin.h`); the Assets panel's import
-and new-script actions ask `SaveUI::blockAssetWrites` first, and a model import is checked by the headless
-`ModelImportCheck.h` (magic bytes, JSON `asset` member, NUL bytes) before anything is copied; every load and a root
+and new-script actions ask `SaveUI::blockAssetWrites` first (New Terrain does too), which also refuses a project
+with no folder; a model import is checked by the headless `ModelImportCheck.h` (magic bytes, JSON `asset`
+member, NUL bytes) before `AssetImport.h` copies it (see [project-layout.md](project-layout.md)), and
+`AssetCreateFlow` holds the Replace / Keep both question for the create popup; every load and a root
 change reach `GpuAssetCache::setProjectRoot` through a callback; also owns the unsaved-changes gate - the save-point
 comparison and the perform/ignore/prompt decision are the headless `UnsavedChanges.h` (see
 [undo-redo.md](undo-redo.md)): New/Open/a dropped file/closing the window all route through a guard that
@@ -310,8 +312,8 @@ chip (`theme::scriptAmber` text on a translucent fill).
 
 `EditorConnectionState.h` names why the editor cannot edit, apart from the `m_serverEditable` gate: `connected`,
 `readOnlyServer` (the server's `editStatus` said it is not in edit mode), `connectionLost`, `editTokenRejected` and
-`notConnected` (the initial connect loop gave up, so `EditorApp` also clears `m_serverEditable` and logs the state's
-text followed by the host and port it tried).
+`notConnected` (there is no connection yet: connecting is in progress, was canceled or failed; `EditorApp` also
+clears `m_serverEditable`, and shows a failure's reason in a modal, see [apps.md](apps.md)).
 It also holds the menu-bar badge, the Objects panel notice (`ObjectGUIManager::setReadOnlyNotice`) and the log line
 for each state. `EditorConnectionTracker` is the state machine `EditorApp` drives from its network loop.
 

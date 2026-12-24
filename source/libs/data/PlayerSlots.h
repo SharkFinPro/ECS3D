@@ -56,7 +56,7 @@ private:
 // included, ascending and without duplicates.
 [[nodiscard]] std::vector<int32_t> playerSlotsInScene(const ObjectManager& objectManager);
 
-// The first object whose PlayerController holds the slot and that also carries a Camera.
+// The first object, walking the object tree depth first, whose PlayerController holds the slot and that also carries a Camera.
 [[nodiscard]] std::optional<uuids::uuid> findPlayerCamera(const ObjectManager& objectManager, int32_t slot);
 
 // The camera a connection may report in its input view. A non-editor connection may look through only its

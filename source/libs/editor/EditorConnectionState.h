@@ -97,6 +97,9 @@ public:
 
   void onConnectFailed() { m_state = EditorConnectionState::notConnected; }
 
+  // Until onConnect() there is no connection, so nothing is editable.
+  void onConnecting() { m_state = EditorConnectionState::notConnected; }
+
   void onTokenRejected() { m_state = EditorConnectionState::editTokenRejected; }
 
   void onServerMessage() { m_receivedFromServer = true; }

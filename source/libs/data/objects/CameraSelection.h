@@ -19,7 +19,7 @@ struct CameraView {
   float farPlane;
 };
 
-// The first object, in getAllObjects order, with an active Camera and a Transform. When `only` is set,
+// The first object, walking the object tree depth first, with an active Camera and a Transform. When `only` is set,
 // no other object is considered. Null when none qualifies, which means the free-fly view.
 [[nodiscard]] std::shared_ptr<Object> findActiveCamera(const ObjectManager& objectManager,
                                                        const std::optional<uuids::uuid>& only);

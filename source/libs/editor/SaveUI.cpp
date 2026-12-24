@@ -50,6 +50,27 @@ void SaveUI::setContentWriter(ContentWriter writer)
   m_contentWriter = std::move(writer);
 }
 
+void SaveUI::setCanSaveProvider(std::function<bool()> provider)
+{
+  m_canSave = std::move(provider);
+}
+
+bool SaveUI::canSave() const
+{
+  return !m_canSave || m_canSave();
+}
+
+bool SaveUI::refuseSave() const
+{
+  if (canSave())
+  {
+    return false;
+  }
+
+  Log::error(LogCategory::editor, "Not saving: the editor has not connected to a server, so it holds no project");
+  return true;
+}
+
 void SaveUI::setStartupProject(const std::filesystem::path& argument)
 {
   const auto location = locateProject(argument);
@@ -119,6 +140,11 @@ void SaveUI::setEditable(const bool editable)
 
 bool SaveUI::save()
 {
+  if (refuseSave())
+  {
+    return false;
+  }
+
   if (m_saveFile.empty() || saveActsAsSaveAs(m_isTemplate, m_savedToFolderSinceOpen))
   {
     return saveAs();
@@ -133,25 +159,26 @@ bool SaveUI::save()
   return true;
 }
 
-bool SaveUI::isUntitledTemplate() const
-{
-  return assetWritesBlocked(m_isTemplate, m_savedToFolderSinceOpen);
-}
-
 bool SaveUI::blockAssetWrites()
 {
-  if (!isUntitledTemplate())
+  if (!assetWritesBlocked(m_isTemplate, m_savedToFolderSinceOpen, m_projectRoot))
   {
     return false;
   }
 
-  Log::info(LogCategory::editor, "Save the project to a folder first - templates are never modified.");
+  Log::info(LogCategory::editor, "Save the project to a folder first: there is no project folder to write into, "
+    "and templates are never modified.");
   static_cast<void>(saveAs());
   return true;
 }
 
 bool SaveUI::saveAs()
 {
+  if (refuseSave())
+  {
+    return false;
+  }
+
   const auto activity = m_discardActivity.begin();
 
   std::filesystem::path folder;
