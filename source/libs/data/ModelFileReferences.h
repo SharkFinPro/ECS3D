@@ -14,7 +14,7 @@ struct ModelFileReferences {
 
 // The other files a model names: the buffer and image uris of a .gltf or .glb, and the material libraries of an
 // .obj with their texture maps. A named file need not exist. Other formats name none. A name that could reach
-// outside the model's folder is an error.
+// outside the model's folder, directly or through a link, or that is not UTF-8, is an error.
 [[nodiscard]] ModelFileReferences findModelFileReferences(const std::filesystem::path& model);
 
 #endif //MODELFILEREFERENCES_H

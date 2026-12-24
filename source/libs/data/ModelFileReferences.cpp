@@ -94,13 +94,49 @@ namespace
     return result;
   }
 
+  // Bytes that are not UTF-8 cannot become a path or a record on every platform, nor be shown.
+  void requireUtf8(const std::string& name)
+  {
+    try
+    {
+      static_cast<void>(nlohmann::json(name).dump());
+    }
+    catch (const nlohmann::json::type_error&)
+    {
+      throw std::runtime_error("The model names a file whose name is not UTF-8 text. Save the model and its "
+                               "materials as UTF-8, or rename the file.");
+    }
+  }
+
+  // Follows links, which the text of a name does not show.
+  bool resolvesInside(const std::filesystem::path& folder, const std::string& file)
+  {
+    std::error_code folderError;
+    std::error_code fileError;
+    const auto root = std::filesystem::weakly_canonical(folder, folderError);
+    const auto target = std::filesystem::weakly_canonical(folder / pathFromUtf8(file.c_str()), fileError);
+    if (folderError || fileError)
+    {
+      return false;
+    }
+
+    const auto relative = target.lexically_relative(root);
+
+    return !relative.empty() && *relative.begin() != "..";
+  }
+
   class References {
   public:
+    explicit References(const std::filesystem::path& modelFolder)
+      : m_modelFolder(modelFolder.empty() ? std::filesystem::path(".") : modelFolder)
+    {}
+
     // written is the reference as the file spells it, for the message.
     std::string add(const std::string& folder, const std::string& reference, const std::string& written)
     {
+      requireUtf8(reference);
       const auto file = insideModelFolder(folder, reference);
-      if (!file)
+      if (!file || !resolvesInside(m_modelFolder, *file))
       {
         throw std::runtime_error("The model names '" + written + "', which is not a file inside its own folder.");
       }
@@ -119,6 +155,7 @@ namespace
     }
 
   private:
+    std::filesystem::path m_modelFolder;
     std::vector<std::string> m_files;
     std::set<std::string> m_seen;
   };
@@ -260,8 +297,9 @@ namespace
 
   using Statement = std::function<void(const std::string& keyword, const std::string& rest)>;
 
-  // Reads an .obj or .mtl line by line, joining "\" continuations. The keyword is lowercased.
-  void forEachStatement(const std::filesystem::path& file, const Statement& handle)
+  // Reads an .obj or .mtl line by line. The keyword is lowercased. The loader joins "\" continuations in an .obj,
+  // comment lines included, and never in an .mtl.
+  void forEachStatement(const std::filesystem::path& file, const bool joinContinuations, const Statement& handle)
   {
     std::ifstream in(file, std::ios::binary);
     if (!in)
@@ -288,7 +326,7 @@ namespace
         line.pop_back();
       }
 
-      if (!line.empty() && line.back() == '\\')
+      if (joinContinuations && !line.empty() && line.back() == '\\')
       {
         line.pop_back();
         statement += line + ' ';
@@ -376,9 +414,9 @@ namespace
 
   void addMaterialMaps(const std::filesystem::path& modelFolder, const std::string& library, References& references)
   {
-    static const std::set<std::string> maps = { "map_kd", "map_ka", "map_ks", "map_ke", "map_ns", "map_d",
-                                                "map_bump", "bump", "disp", "decal", "norm", "refl", "map_pr",
-                                                "map_pm", "map_ps" };
+    static const std::set<std::string> maps = { "map_kd", "map_ka", "map_ks", "map_ke", "map_emissive", "map_ns",
+                                                "map_d", "map_bump", "bump", "map_disp", "disp", "decal", "map_kn",
+                                                "norm", "refl", "map_pr", "map_pm", "map_ps" };
 
     const auto file = modelFolder / pathFromUtf8(library.c_str());
     std::error_code error;
@@ -389,13 +427,14 @@ namespace
 
     const auto slash = library.rfind('/');
     const std::string folder = slash == std::string::npos ? std::string() : library.substr(0, slash);
-    forEachStatement(file, [&](const std::string& keyword, const std::string& rest) {
+    forEachStatement(file, false, [&](const std::string& keyword, const std::string& rest) {
       if (!maps.contains(keyword))
       {
         return;
       }
 
-      if (const std::string name = mapFileName(rest); !name.empty())
+      // A lone "\" is a continuation the loader does not follow.
+      if (const std::string name = mapFileName(rest); !name.empty() && name != "\\")
       {
         references.add(folder, name, name);
       }
@@ -405,6 +444,7 @@ namespace
   // The whole line is one name when that file exists, otherwise each word is a name.
   std::vector<std::string> libraryNames(const std::filesystem::path& modelFolder, const std::string& line)
   {
+    requireUtf8(line);
     std::error_code error;
     if (const auto whole = insideModelFolder("", line);
         whole && std::filesystem::is_regular_file(modelFolder / pathFromUtf8(whole->c_str()), error))
@@ -427,7 +467,7 @@ namespace
   {
     const auto folder = model.parent_path();
     std::set<std::string> libraries;
-    forEachStatement(model, [&](const std::string& keyword, const std::string& rest) {
+    forEachStatement(model, true, [&](const std::string& keyword, const std::string& rest) {
       if (keyword != "mtllib" || rest.empty())
       {
         return;
@@ -452,7 +492,7 @@ ModelFileReferences findModelFileReferences(const std::filesystem::path& model)
   try
   {
     const std::string extension = asciiLower(pathToUtf8(model.extension()));
-    References references;
+    References references(model.parent_path());
     if (extension == ".gltf")
     {
       std::ifstream in(model, std::ios::binary);

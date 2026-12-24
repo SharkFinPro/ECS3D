@@ -109,7 +109,7 @@ TEST_F(ModelFileReferencesTest, ObjNamesItsLibrariesAndTheirMapsPastEveryOption)
     "MAP_KS -mm 0 1 -blendu on -blendv off -clamp on -cc off spec.png\r\n"
     "bump -bm 0.5 -imfchan l -texres 512 -boost 2 ../bump.png\r\n"
     "refl -type sphere env.png\r\n"
-    "map_Ns \\\r\n  shine.png\r\n"
+    "map_Ns shine.png\r\n"
     "map_Kd -s 2 7\r\n"
     "Kd 1 1 1\r\n");
 
@@ -141,4 +141,77 @@ TEST_F(ModelFileReferencesTest, OtherFormatsNameNothing)
 {
   EXPECT_TRUE(findModelFileReferences(write("m.fbx", "mtllib a.mtl\n")).files.empty());
   EXPECT_EQ(findModelFileReferences(write("m.OBJ", "mtllib a.mtl\n")).files, (Files{ "a.mtl" }));
+}
+
+TEST_F(ModelFileReferencesTest, EveryMapTheLoaderReadsIsNamed)
+{
+  const auto model = write("m.obj", "mtllib m.mtl\n");
+  write("m.mtl", "map_Kn n.png\nmap_disp d.png\nmap_emissive e.png\n");
+
+  EXPECT_EQ(findModelFileReferences(model).files, (Files{ "m.mtl", "n.png", "d.png", "e.png" }));
+}
+
+TEST_F(ModelFileReferencesTest, ABackslashJoinsLinesInAnObjButNotInAnMtl)
+{
+  const auto model = write("m.obj", "mtllib m.mtl\n# see \\\nmtllib commented.mtl\n");
+  write("m.mtl", "# from C:\\art\\\nmap_Kd a.png\nnewmtl b \\\nmap_Ks b.png\nmap_Ka \\\n  c.png\n");
+
+  const auto references = findModelFileReferences(model);
+
+  EXPECT_EQ(references.error, "");
+  EXPECT_EQ(references.files, (Files{ "m.mtl", "a.png", "b.png" }));
+}
+
+TEST_F(ModelFileReferencesTest, ANameThatIsNotUtf8IsRefusedWithoutEchoingIt)
+{
+  write("maps.mtl", "map_Kd caf\xE9.png\n");
+  const std::vector<fs::path> models{
+    write("library.obj", "mtllib caf\xE9.mtl\n"),
+    write("map.obj", "mtllib maps.mtl\n"),
+    write("uri.gltf", R"({"buffers":[{"uri":"%FF.bin"}]})")
+  };
+
+  for (const auto& model : models)
+  {
+    const auto references = findModelFileReferences(model);
+    EXPECT_NE(references.error.find("not UTF-8"), std::string::npos) << model.filename().string();
+    EXPECT_EQ(references.error.find_first_of("\xE9\xFF"), std::string::npos) << model.filename().string();
+  }
+}
+
+TEST_F(ModelFileReferencesTest, AUriThatLeavesTheModelFolderIsRefused)
+{
+  for (const std::string uri : { "%2e%2e%2fup.bin", "..\\up.bin", "file:up.bin", "file:///up.bin", ".. /up.bin",
+                                 "sub/%2E%2E%20/up.bin" })
+  {
+    const auto model = write("m.gltf", nlohmann::json{ { "buffers", { { { "uri", uri } } } } }.dump());
+    const auto references = findModelFileReferences(model);
+    EXPECT_NE(references.error.find("inside its own folder"), std::string::npos) << uri;
+    EXPECT_TRUE(references.files.empty()) << uri;
+  }
+}
+
+TEST_F(ModelFileReferencesTest, AnMtllibThatClimbsOutIsRefused)
+{
+  const auto model = write("model/m.obj", "mtllib ../out.mtl\n");
+  write("out.mtl", "map_Kd a.png\n");
+
+  EXPECT_NE(findModelFileReferences(model).error.find("../out.mtl"), std::string::npos);
+}
+
+TEST_F(ModelFileReferencesTest, ALinkThatLeadsOutOfTheModelFolderIsRefused)
+{
+  write("outside/secret.png", "secret");
+  const auto model = write("model/m.gltf", R"({"images":[{"uri":"linked/secret.png"}]})");
+  std::error_code error;
+  fs::create_directory_symlink(m_dir / "outside", m_dir / "model" / "linked", error);
+  if (error)
+  {
+    GTEST_SKIP() << "Symbolic links cannot be created here: " << error.message();
+  }
+
+  const auto references = findModelFileReferences(model);
+
+  EXPECT_NE(references.error, "");
+  EXPECT_TRUE(references.files.empty());
 }
