@@ -185,4 +185,26 @@ TEST_F(LogFileArchiveTest, ALogThatAnotherWriterHoldsOpenStillOpens)
   sink.flush();
 
   EXPECT_NE(readFile(m_file).find("fresh"), std::string::npos);
+  EXPECT_EQ(readFile(m_directory / "editor.2026-01-02T03-04-05Z.log"), oldLog);
+}
+
+TEST_F(LogFileArchiveTest, ALogThatCannotBeRenamedIsCopiedAndEmptied)
+{
+  writeFile(m_file, oldLog);
+  std::ofstream other(m_file, std::ios::app | std::ios::binary);
+
+  std::error_code error;
+  std::filesystem::rename(m_file, m_directory / "probe", error);
+  if (!error)
+  {
+    GTEST_SKIP() << "This platform renames a file that is held open";
+  }
+
+  FileSink sink(m_file);
+  sink.write(infoEntry("fresh"));
+  sink.flush();
+
+  EXPECT_EQ(readFile(m_directory / "editor.2026-01-02T03-04-05Z.log"), oldLog);
+  EXPECT_EQ(readFile(m_file).find("old"), std::string::npos);
+  EXPECT_NE(readFile(m_file).find("fresh"), std::string::npos);
 }

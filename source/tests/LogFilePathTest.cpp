@@ -432,10 +432,19 @@ TEST_F(LogFilePathTest, ADefaultLogThatCannotBeOpenedKeepsNoSlot)
 namespace {
   // Read by an exit handler, which takes no argument.
   std::filesystem::path g_fileCheckedAtExit;
+  std::shared_ptr<FileSink> g_sinkCheckedAtExit;
 
   void exitWithWhetherTheLastLineLanded()
   {
-    std::_Exit(readFile(g_fileCheckedAtExit).find("last line") == std::string::npos ? 1 : 42);
+    const bool landed = readFile(g_fileCheckedAtExit).find("last line") != std::string::npos;
+
+    // The child never reaches TearDown, and the file has to be closed before its directory can go.
+    Log::removeSink(g_sinkCheckedAtExit);
+    g_sinkCheckedAtExit.reset();
+    std::error_code error;
+    std::filesystem::remove_all(g_fileCheckedAtExit.parent_path(), error);
+
+    std::_Exit(landed ? 42 : 1);
   }
 }
 
@@ -448,9 +457,72 @@ TEST_F(LogFilePathTest, TheLastLinesAreWrittenWhenTheProcessExits)
       g_fileCheckedAtExit = m_file;
       // Registered before the sink's own handler, so it runs after it.
       std::atexit(exitWithWhetherTheLastLineLanded);
-      addSink({ "--log-file", m_file.string() });
+      g_sinkCheckedAtExit = addSink({ "--log-file", m_file.string() });
+      m_addedSink.reset();
       Log::info(LogCategory::engine, "last line");
       std::exit(0);
     },
     testing::ExitedWithCode(42), "");
+}
+
+TEST_F(LogFilePathTest, ALogFileAnotherProcessHoldsIsOnlyAppendedTo)
+{
+  std::ofstream(m_file) << "theirs\n";
+
+  bool heldElsewhere = false;
+  auto theirs = lockLogFile(m_file, heldElsewhere);
+  ASSERT_NE(theirs, nullptr);
+
+  const auto sink = addSink({ "--log-file", m_file.string() });
+  ASSERT_NE(sink, nullptr);
+  sink->flush();
+
+  EXPECT_EQ(readFile(m_file).find("theirs"), 0u);
+  EXPECT_NE(readFile(m_file).find("Logging to"), std::string::npos);
+
+  // Positive control: once the lock is free, the same call moves the file aside.
+  removeSink();
+  theirs.reset();
+  ASSERT_NE(addSink({ "--log-file", m_file.string() }), nullptr);
+  m_addedSink->flush();
+  EXPECT_EQ(readFile(m_file).find("theirs"), std::string::npos);
+}
+
+TEST_F(LogFilePathTest, ThisProcessStillOwnsALogItLockedBefore)
+{
+  ASSERT_NE(addSink({ "--log-file", m_file.string() }), nullptr);
+  Log::info(LogCategory::engine, "from the first sink");
+  removeSink();
+
+  ASSERT_NE(addSink({ "--log-file", m_file.string() }), nullptr);
+  m_addedSink->flush();
+
+  EXPECT_EQ(readFile(m_file).find("from the first sink"), std::string::npos);
+}
+
+TEST_F(LogFilePathTest, WithEverySlotHeldTheSharedLogIsOnlyAppendedTo)
+{
+  std::vector<LogSlot> held;
+  for (int i = 0; i < LogSlot::maxSlots; ++i)
+  {
+    held.push_back(acquireLogSlot(m_directory, "testapp"));
+  }
+  std::ofstream(m_directory / "testapp.log") << "theirs\n";
+
+  ASSERT_NE(addSinkInDirectory({}), nullptr);
+  m_addedSink->flush();
+
+  EXPECT_EQ(readFile(m_directory / "testapp.log").find("theirs"), 0u);
+  EXPECT_NE(readFile(m_directory / "testapp.log").find("Logging to"), std::string::npos);
+}
+
+TEST_F(LogFilePathTest, ALogWhoseLockCannotBeMadeIsStillOwned)
+{
+  std::ofstream(m_file) << "old\n";
+  std::filesystem::create_directories(m_directory / "app.log.lock");
+
+  ASSERT_NE(addSink({ "--log-file", m_file.string() }), nullptr);
+  m_addedSink->flush();
+
+  EXPECT_EQ(readFile(m_file).find("old\n"), std::string::npos);
 }

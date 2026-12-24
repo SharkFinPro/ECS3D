@@ -2,11 +2,13 @@
 #include "Log.h"
 #include "LogSlot.h"
 #include "UserDataDirectory.h"
+#include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 #include <string>
 #include <system_error>
 #include <utility>
+#include <vector>
 
 namespace {
   std::filesystem::path absoluteOrSelf(const std::filesystem::path& file)
@@ -22,6 +24,77 @@ namespace {
     static LogSlot slot;
 
     return slot;
+  }
+
+  // The logs this process locked by path, outside a slot.
+  std::vector<std::pair<std::filesystem::path, std::shared_ptr<void>>>& heldLogs()
+  {
+    static std::vector<std::pair<std::filesystem::path, std::shared_ptr<void>>> logs;
+
+    return logs;
+  }
+
+  bool isSameLock(std::filesystem::path held, std::filesystem::path wanted)
+  {
+    held += ".lock";
+    wanted += ".lock";
+
+    std::error_code error;
+
+    return std::filesystem::equivalent(held, wanted, error);
+  }
+
+  bool holdsLockFor(const std::filesystem::path& file)
+  {
+    if (heldSlot().holdsLock() && isSameLock(heldSlot().file(), file))
+    {
+      return true;
+    }
+
+    return std::ranges::any_of(heldLogs(), [&file](const auto& held) { return isSameLock(held.first, file); });
+  }
+
+  // Whether this process may move and delete the log: not when another one holds its lock. Where no lock
+  // can be made at all it does. A lock taken here is returned in lock, to be kept if the sink opens.
+  bool ownsLogFile(const std::filesystem::path& file, std::shared_ptr<void>& lock)
+  {
+    if (holdsLockFor(file))
+    {
+      return true;
+    }
+
+    bool heldElsewhere = false;
+    lock = lockLogFile(file, heldElsewhere);
+
+    return !heldElsewhere;
+  }
+
+  std::shared_ptr<FileSink> openSink(const std::filesystem::path& file, LogSlot slot)
+  {
+    FileSinkOptions options;
+    std::shared_ptr<void> lock;
+    if (!slot.holdsLock())
+    {
+      options.owner = ownsLogFile(file, lock);
+    }
+
+    auto sink = std::make_shared<FileSink>(file, options);
+    if (!sink->isOpen())
+    {
+      return nullptr;
+    }
+
+    if (slot.holdsLock())
+    {
+      heldSlot() = std::move(slot);
+    }
+
+    if (lock)
+    {
+      heldLogs().emplace_back(file, std::move(lock));
+    }
+
+    return sink;
   }
 
   // Leaked, so it can still be read however late the exit handler runs.
@@ -64,6 +137,7 @@ int currentLogSlot()
 void releaseCurrentLogSlot()
 {
   heldSlot() = LogSlot();
+  heldLogs().clear();
 }
 
 std::filesystem::path spawnedServerLogFile(const std::string_view serverAppName)
@@ -131,17 +205,12 @@ std::shared_ptr<FileSink> addFileSinkFromArguments(const int argc, char** argv,
       file = slot.file();
     }
 
-    auto sink = std::make_shared<FileSink>(file);
+    auto sink = openSink(file, std::move(slot));
 
-    if (!sink->isOpen())
+    if (!sink)
     {
       Log::warn(category, "Could not open log file " + file.string());
       return nullptr;
-    }
-
-    if (slot.holdsLock())
-    {
-      heldSlot() = std::move(slot);
     }
 
     finishAtExit(sink);

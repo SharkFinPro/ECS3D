@@ -10,6 +10,7 @@
 #include <memory>
 #include <random>
 #include <string>
+#include <system_error>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -399,4 +400,71 @@ TEST_F(FileSinkTest, AFileThatCannotBeMovedAsideIsTruncated)
   ASSERT_FALSE(lines.empty());
   EXPECT_NE(lines[0].find("discarded"), std::string::npos) << lines[0];
   EXPECT_TRUE(lines.back().ends_with("line 99"));
+}
+
+TEST_F(FileSinkTest, ASinkThatDoesNotOwnTheFileAppendsAndMovesNothing)
+{
+  const std::string old = "2026-01-02T03:04:05.006Z [info][engine] old";
+  std::ofstream(m_file) << old << "\n";
+  for (int year = 2001; year <= 2006; ++year)
+  {
+    std::ofstream(m_directory / ("engine." + std::to_string(year) + "-01-01T00-00-00Z.log")) << "a run\n";
+  }
+
+  {
+    auto options = smallFiles();
+    options.owner = false;
+    FileSink sink(m_file, options);
+    writeNumbered(sink, 100);
+  }
+
+  const auto lines = readLines(m_file);
+  ASSERT_EQ(lines.size(), 101u);
+  EXPECT_EQ(lines.front(), old);
+  EXPECT_TRUE(lines.back().ends_with("line 99"));
+  EXPECT_EQ(std::distance(std::filesystem::directory_iterator(m_directory), {}), 7);
+
+  // Positive control: an owner in the same place archives and prunes.
+  FileSink owner(m_file, smallFiles());
+  EXPECT_TRUE(std::filesystem::exists(m_directory / "engine.2026-01-02T03-04-05Z.log"));
+  EXPECT_FALSE(std::filesystem::exists(m_directory / "engine.2001-01-01T00-00-00Z.log"));
+}
+
+TEST_F(FileSinkTest, TheOwnerDoesNotWriteOverAnotherSinksLines)
+{
+  FileSink owner(m_file);
+  FileSinkOptions options;
+  options.owner = false;
+  FileSink other(m_file, options);
+
+  owner.write(entry(LogLevel::error, "first"));
+  other.write(entry(LogLevel::error, "second"));
+  owner.write(entry(LogLevel::error, "third"));
+
+  const auto lines = readLines(m_file);
+  ASSERT_EQ(lines.size(), 3u);
+  EXPECT_TRUE(lines[0].ends_with("first"));
+  EXPECT_TRUE(lines[1].ends_with("second"));
+  EXPECT_TRUE(lines[2].ends_with("third"));
+}
+
+TEST_F(FileSinkTest, APartThatCannotBeRenamedIsCopied)
+{
+  const auto part = m_directory / "engine.2026-01-02T03-04-05Z.part.log";
+
+  FileSink sink(m_file, smallFiles());
+  std::ofstream other(m_file, std::ios::app | std::ios::binary);
+
+  std::error_code error;
+  std::filesystem::rename(m_file, m_directory / "probe", error);
+  if (!error)
+  {
+    GTEST_SKIP() << "This platform renames a file that is held open";
+  }
+
+  writeNumbered(sink, 10);
+
+  ASSERT_TRUE(std::filesystem::is_regular_file(part));
+  EXPECT_TRUE(readLines(part).front().ends_with("line 0"));
+  EXPECT_LT(std::filesystem::file_size(m_file), 400u);
 }

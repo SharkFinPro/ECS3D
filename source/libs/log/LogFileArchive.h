@@ -12,8 +12,9 @@
 // ISO-8601 UTC with milliseconds, e.g. "2026-01-02T03:04:05.006Z": how every log line starts.
 [[nodiscard]] std::string formatLogTimestamp(const std::chrono::system_clock::time_point& time);
 
-// Renames a non-empty log to a free archive name, dated by its first line or else its last write time.
-// Returns the new path, or an empty one when the file stays where it is.
+// Renames a non-empty log to a free archive name, dated by its first line or else its last write time. A
+// file that cannot be renamed is copied there and left for the caller to empty. Returns the archive's path,
+// or an empty one when there is none.
 std::filesystem::path archiveLogFile(const std::filesystem::path& file);
 
 // The same for the part of a run that goes on. A non-empty previousPart is replaced, so a run keeps one.

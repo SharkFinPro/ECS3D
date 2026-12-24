@@ -15,7 +15,7 @@ FileSink::FileSink(const std::filesystem::path& file, const FileSinkOptions& opt
 {
   try
   {
-    open(file);
+    open();
   }
   catch (...)
   {
@@ -38,22 +38,37 @@ FileSink::~FileSink()
   }
 }
 
-void FileSink::open(const std::filesystem::path& file)
+void FileSink::open()
 {
-  if (!file.parent_path().empty())
+  if (!m_file.parent_path().empty())
   {
     std::error_code error;
-    std::filesystem::create_directories(file.parent_path(), error);
+    std::filesystem::create_directories(m_file.parent_path(), error);
   }
 
-  archiveLogFile(file);
-  m_stream.open(file, std::ios::out | std::ios::trunc | std::ios::binary);
+  if (m_options.owner)
+  {
+    archiveLogFile(m_file);
+  }
+
+  openStream();
   m_opened = m_stream.is_open();
 
-  if (m_opened)
+  if (m_opened && m_options.owner)
   {
-    pruneLogArchives(file, m_options.keptRuns, {});
+    pruneLogArchives(m_file, m_options.keptRuns, {});
   }
+}
+
+// Appends, so what another process adds to a shared log is not written over. Only an owner empties it.
+void FileSink::openStream()
+{
+  if (m_options.owner)
+  {
+    const std::ofstream emptied(m_file, std::ios::out | std::ios::trunc | std::ios::binary);
+  }
+
+  m_stream.open(m_file, std::ios::out | std::ios::app | std::ios::binary);
 }
 
 void FileSink::startWorker()
@@ -191,7 +206,7 @@ void FileSink::drain()
 
 void FileSink::writeEntry(const LogEntry& entry)
 {
-  if (m_hasEntry && m_bytes >= m_options.maxFileBytes)
+  if (m_options.owner && m_hasEntry && m_bytes >= m_options.maxFileBytes)
   {
     rotate();
   }
@@ -219,9 +234,9 @@ void FileSink::rotate()
   m_stream.close();
   const auto part = archiveLogPart(m_file, m_part);
 
-  // Truncating, so a file that could not be moved aside still does not grow without limit.
+  // Emptied even when the file could not be moved aside, so it does not grow without limit.
   m_stream.clear();
-  m_stream.open(m_file, std::ios::out | std::ios::trunc | std::ios::binary);
+  openStream();
   m_bytes = 0;
   m_hasEntry = false;
 

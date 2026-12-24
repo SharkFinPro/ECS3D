@@ -24,15 +24,17 @@ struct FileSinkOptions {
   std::chrono::milliseconds flushInterval{ 20 };
   // Past this the logging thread writes the queue itself, so nothing is dropped.
   std::size_t maxQueuedBytes = 4 * 1024 * 1024;
+  // False when another process holds the log: the sink appends and never archives, rotates or prunes, so
+  // the limits above are not its to enforce.
+  bool owner = true;
 };
 
 // Writes "<UTC timestamp> [level][category] message" lines to a file from a worker thread. An error, and
 // everything logged before it, is in the file when write() returns. Thread-safe.
 class FileSink : public LogSink {
 public:
-  // Creates missing parent directories, archives an existing log and starts a fresh one. If the old file
-  // cannot be renamed (another process holds it open), it is truncated instead. Never throws: if the file
-  // cannot be opened, isOpen() is false and write() does nothing.
+  // Creates missing parent directories. An owner archives an existing log and starts a fresh one. Never
+  // throws: if the file cannot be opened, isOpen() is false and write() does nothing.
   explicit FileSink(const std::filesystem::path& file);
   FileSink(const std::filesystem::path& file, const FileSinkOptions& options);
   ~FileSink() override;
@@ -51,7 +53,8 @@ public:
   [[nodiscard]] bool isOpen() const;
 
 private:
-  void open(const std::filesystem::path& file);
+  void open();
+  void openStream();
   void startWorker();
   void work();
   void drain();

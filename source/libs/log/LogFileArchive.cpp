@@ -219,6 +219,12 @@ namespace {
     std::error_code error;
     std::filesystem::rename(file, target, error);
 
+    // A viewer or a virus scanner can block the rename on Windows; a copy still keeps the lines.
+    if (error)
+    {
+      std::filesystem::copy_file(file, target, std::filesystem::copy_options::overwrite_existing, error);
+    }
+
     return error ? std::filesystem::path{} : target;
   }
 
