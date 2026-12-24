@@ -87,6 +87,31 @@ public sealed class SystemProcessRunner : IProcessRunner
             }
         }
 
+        public bool CanDetectWindow => OperatingSystem.IsWindows();
+
+        public bool HasWindow
+        {
+            get
+            {
+                if (_disposed || !CanDetectWindow)
+                {
+                    return false;
+                }
+
+                try
+                {
+                    // The handle is cached from the first look, which may have been before the window existed.
+                    _process.Refresh();
+                    return !_process.HasExited && _process.MainWindowHandle != IntPtr.Zero;
+                }
+                catch (Exception exception)
+                    when (exception is InvalidOperationException or Win32Exception or NotSupportedException)
+                {
+                    return false;
+                }
+            }
+        }
+
         public async Task<int> WaitForExitAsync(CancellationToken cancellationToken)
         {
             await _process.WaitForExitAsync(cancellationToken);

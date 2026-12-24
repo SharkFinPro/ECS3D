@@ -36,6 +36,10 @@ internal sealed class ThrowingProcessRunner : IProcessRunner
 
     public int? ExitCode => null;
 
+    public bool CanDetectWindow => false;
+
+    public bool HasWindow => false;
+
     public Task<int> WaitForExitAsync(CancellationToken cancellationToken) =>
       _waitError is null ? Task.FromResult(0).WaitAsync(cancellationToken) : throw _waitError;
 

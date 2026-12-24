@@ -41,8 +41,8 @@ bundle of socket, `HttpMessageInvoker` and `CancellationTokenSource`) instead of
 `ClientDisconnect` call, which the apps don't make on their own after a lost-connection notice. The loop
 works from the instance it was started with: it clears the backing field with a compare-and-swap against
 that instance before disposing it, so a connection a concurrent `ClientConnect` has already installed in
-its place is left alone, and `ClientSend` guards its own read of the field with a matching
-compare-and-swap plus an `ObjectDisposedException` catch for the same reason. The exiting loop sets
+its place is left alone. The connection's sender and `ClientSend` drop it with a matching compare-and-swap for
+the same reason, and the loop closes the send queue and joins the sender before it ends. The exiting loop sets
 `_clientRunning` false as soon as it stops reading, ahead of that cleanup, so a fast reconnect can start
 before the old loop finishes tearing down; the loop compares what the compare-and-swap reports the field
 held against its own connection before delivering the notice, and skips delivery when that turns out to be
@@ -60,11 +60,16 @@ actually granted it `Role::editor`. `ManagedHost`
 boots CoreCLR and resolves
 managed statics as native function pointers; inbound frames are pushed from C# socket threads into a
 thread-safe `MessageQueue` and drained by the app loop. The transport backend (TCP/WebSocket) is
-selected by a single field in `Transport.cs`. `Transport.serverStart` never throws (an exception escaping an
-`[UnmanagedCallersOnly]` export terminates the process): it returns the bound port (the OS-picked one for port
-0) or a negative `ServerStartError` (-1 address in use, -2 port out of range, -3 anything else, logged on the
-transport side), mirrored by `net::ServerStartError` in `ServerTransport.h`. A backend whose listener fails to start
-is left not running, so a later start succeeds. `NetServer::start` turns a negative code into a
+selected by a single field in `Transport.cs`. The listener binds `TransportBackend.BindAddress`,
+which `Transport.serverStart` sets from its address argument: null or empty means every IPv4 interface, else an IPv4 or
+IPv6 literal (no host names, and IPv4 in full four-part form). Both backends create it through
+`TransportBackend.CreateListener`, which makes it exclusive on Windows: otherwise a loopback listener could share a port
+with a wildcard one and take its local connections. Linux refuses that pair by itself; macOS allows it.
+`Transport.serverStart` never throws (an exception escaping an `[UnmanagedCallersOnly]` export terminates the process):
+it returns the bound port (the OS-picked one for port 0) or a negative `ServerStartError` (-1 address in use or not
+permitted, -2 port out of range, -3 anything else, logged on the transport side, -4 an address that is not a literal or
+not one of this machine's), mirrored by `net::ServerStartError` in `ServerTransport.h`. A backend whose listener fails
+to start is left not running, so a later start succeeds. `NetServer::start` turns a negative code into a
 `std::runtime_error` and leaves the server stopped. The transport logs through a native `setLogCallback`
 (`net::transportLog`, category `net`), falling back to the console before it is registered. A client
 connect attempt, the server's answer included, is bounded to `ConnectTimeoutMs` in each backend so the apps' retry loops keep their
@@ -78,6 +83,16 @@ on TCP it bounds each underlying socket send, so it drops a peer that stops read
 drips a few bytes at a time is caught by the queue cap instead. Either way a peer that stops reading
 disconnects only itself and the tick never blocks on it. Messages still queued when a connection closes or
 the server stops are discarded, not flushed.
+A client queues the same way: `ClientSend` never writes to the socket, and each client connection has its own
+`ecs3d-net-send` thread and `SendQueue`, so a server that stops reading does not freeze the thread that draws.
+The handshake is written before that thread starts. `net::isDroppableWhenBehind` (`inputState` only) marks the
+messages a queue may discard: past `SendQueue.MaxQueuedDroppable` waiting, the oldest one goes, and the newest
+always survives. Everything else is kept in order, and a backlog of it past `MaxQueuedClientBytes` (256 MiB) closes
+the connection, as does a failed send; either is reported as a lost connection. `ClientDisconnect` gives the queue
+up to `ClientFlushTimeoutMs` to drain, half-closes (a close frame on WebSocket) and waits for the server to close
+within the same bound, then closes the socket. Nothing arriving after the disconnect began is delivered. It logs one
+warning when a message that is not droppable is still unsent at the bound or is discarded by a failed connection, or
+when the server has not closed within the bound, as the last messages sent may then be lost.
 Shutdown joins every socket thread it started before returning: `ServerStop` flips `_serverRunning` and
 takes its snapshot of started threads in the same lock the accept loop checks that flag and registers a
 new thread under, so a thread that starts is one this call goes on to join; it then closes the listener
@@ -86,7 +101,7 @@ A connection thread closes its socket, delivers its disconnect, then closes its 
 sender thread, and only then removes itself from that list, so a stop that returns has no disconnect
 callback still to come. The disconnect goes first so a sender slow to leave a blocked send cannot hold it
 past the stop's bounded join.
-`ClientDisconnect` closes the connection then joins the receive thread the same way. Each join is bounded
+`ClientDisconnect` closes the connection then joins the receive and sender threads the same way. Each join is bounded
 by `ShutdownJoinTimeoutMs`, logging a warning if a thread has not exited by then instead of waiting past
 it, and skips a thread that is the caller (joining that thread would deadlock). `NetServer::stop`/
 `NetClient::disconnect` rely on that join completing before they clear the `g_activeServer`/

@@ -17,11 +17,11 @@ namespace ECS3DNetTransport;
 // no length prefix on the wire.
 //
 // The server speaks WebSocket over a raw TCP accept: it performs the RFC 6455 upgrade handshake by hand
-// (so it can bind IPAddress.Any without an HttpListener URL reservation) and then wraps the stream with
+// (so it can bind any address without an HttpListener URL reservation) and then wraps the stream with
 // WebSocket.CreateFromStream. The client uses ClientWebSocket against ws://host:port/. Inbound delivery is
 // push (Transport.DeliverServer/DeliverClient). Server outbound is queued per connection and written by that
-// connection's own sender thread, so the tick thread never blocks on a peer; the client sends directly from
-// its caller.
+// connection's own sender thread, so the tick thread never blocks on a peer; the client queues the same way,
+// so the thread that draws never blocks on the server.
 internal sealed class WebSocketBackend : TransportBackend
 {
   // RFC 6455 magic GUID, concatenated with the client's Sec-WebSocket-Key to compute the accept token.
@@ -75,17 +75,24 @@ internal sealed class WebSocketBackend : TransportBackend
   private readonly List<Thread> _connectionThreads = new();
 
   // -- Client --
-  // One object per connection so a swap (Interlocked.Exchange/CompareExchange) moves the whole triple
-  // atomically - no torn reads of a socket from one connection paired with another's token or invoker.
-  private sealed class ClientConnection(WebSocket socket, CancellationTokenSource cts, HttpMessageInvoker invoker)
+  // One object per connection so a swap (Interlocked.Exchange/CompareExchange) moves all of it atomically -
+  // no torn reads of a socket from one connection paired with another's token or queue, and a sender only
+  // ever writes to its own socket.
+  private sealed class ClientConnection(WebSocket socket, CancellationTokenSource cts, HttpMessageInvoker invoker,
+    SendQueue outbox)
   {
     public readonly WebSocket Socket = socket;
     public readonly CancellationTokenSource Cts = cts;
     public readonly HttpMessageInvoker Invoker = invoker;
+    public readonly SemaphoreSlim SendLock = new(1, 1);
+    public readonly SendQueue Outbox = outbox;
+    // Set once, before the connection is published.
+    public Thread? Sender;
+    // Set while ClientDisconnect flushes, so what still arrives is no longer delivered.
+    public volatile bool Closing;
   }
 
   private ClientConnection? _connection;
-  private readonly SemaphoreSlim _clientSendLock = new(1, 1);
   private Thread? _clientThread;
   private volatile bool _clientRunning;
 
@@ -119,7 +126,7 @@ internal sealed class WebSocketBackend : TransportBackend
     EditMode = editMode;
     ExpectedToken = expectedToken;
 
-    _listener = new TcpListener(IPAddress.Any, port);
+    _listener = CreateListener(BindAddress, port);
 
     try
     {
@@ -140,10 +147,14 @@ internal sealed class WebSocketBackend : TransportBackend
     _acceptThread = new Thread(AcceptLoop) { IsBackground = true, Name = "ecs3d-net-accept" };
     _acceptThread.Start();
 
-    Transport.Log(TransportLogLevel.Info, $"WebSocket server listening on port {boundPort} (editMode={EditMode}).");
+    Transport.Log(TransportLogLevel.Info,
+      $"WebSocket server listening on port {boundPort} at {BindAddress} (editMode={EditMode}).");
 
     return boundPort;
   }
+
+  // Null while the server is not listening.
+  internal IPEndPoint? ListenerEndpoint => (IPEndPoint?)_listener?.LocalEndpoint;
 
   private int BoundPort()
   {
@@ -524,8 +535,8 @@ internal sealed class WebSocketBackend : TransportBackend
       using var connectCts = new CancellationTokenSource(ConnectTimeoutMs);
       ws.ConnectAsync(new Uri($"ws://{host}:{port}/"), invoker, connectCts.Token).GetAwaiter().GetResult();
 
-      connection = new ClientConnection(ws, new CancellationTokenSource(), invoker);
-      _connection = connection;
+      connection = new ClientConnection(ws, new CancellationTokenSource(), invoker,
+        new SendQueue(MaxQueuedClientBytes));
 
       // Send version + role + token as the first message so the server can authorize this connection (in
       // particular grant Role.editor) before any protocol message. Same wire format everywhere.
@@ -555,9 +566,14 @@ internal sealed class WebSocketBackend : TransportBackend
       return (byte)result;
     }
 
+    // Started after the handshake is sent, so nothing can reach the socket ahead of it.
+    var admitted = connection!;
+    admitted.Sender = new Thread(() => ClientSendLoop(admitted)) { IsBackground = true, Name = "ecs3d-net-send" };
+    admitted.Sender.Start();
+    _connection = admitted;
     _clientRunning = true;
 
-    _clientThread = new Thread(() => ClientReceiveLoop(connection!))
+    _clientThread = new Thread(() => ClientReceiveLoop(admitted))
     {
       IsBackground = true,
       Name = "ecs3d-net-recv"
@@ -624,14 +640,20 @@ internal sealed class WebSocketBackend : TransportBackend
 
   private void DisconnectClient()
   {
-    _clientRunning = false;
-
-    // Take ownership atomically so a racing ClientSend can't act on a connection this call is closing.
+    // Take ownership atomically so ClientSend queues nothing more and a racing send failure leaves the
+    // socket to this call.
     var connection = Interlocked.Exchange(ref _connection, null);
     if (connection != null)
     {
-      Close(connection.Socket, connection.Cts);
-      connection.Invoker.Dispose();
+      FlushClient(connection);
+    }
+
+    // Cleared after the flush, which needs the receive loop to keep reading.
+    _clientRunning = false;
+
+    if (connection != null)
+    {
+      Release(connection);
     }
 
     // Even when connection was already null (e.g. the receive loop just tore itself down), the thread
@@ -641,9 +663,63 @@ internal sealed class WebSocketBackend : TransportBackend
     // not wait for the thread itself to finish.
     JoinThread(_clientThread, "client receive");
     _clientThread = null;
+    JoinThread(connection?.Sender, "send");
   }
 
-  public override void ClientSend(byte type, nint data, int len)
+  // Gives the queued messages up to ClientFlushTimeoutMs to reach the server.
+  private void FlushClient(ClientConnection connection)
+  {
+    var deadline = Environment.TickCount64 + ClientFlushTimeoutMs;
+    connection.Closing = true;
+    connection.Outbox.Complete();
+    ClientFlushStarted?.Invoke();
+
+    var drained = JoinUntil(connection.Sender, deadline);
+    if (!drained)
+    {
+      connection.Outbox.Abandon();
+    }
+
+    if (connection.Outbox.LostMessages)
+    {
+      LogQueuedLoss(drained);
+      return;
+    }
+
+    // Only droppable messages were left behind.
+    if (!drained)
+    {
+      return;
+    }
+
+    // Send the close frame, then wait for the server to close: aborting a socket with unread data resets the
+    // connection, which can discard what was just sent.
+    try
+    {
+      using var timeout = new CancellationTokenSource((int)Math.Max(0, deadline - Environment.TickCount64));
+      connection.Socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, timeout.Token)
+        .GetAwaiter().GetResult();
+    }
+    catch
+    {
+      // The connection is already gone, so there is nothing to wait for.
+      return;
+    }
+
+    if (!JoinUntil(_clientThread, deadline))
+    {
+      LogUnconfirmedClose();
+    }
+  }
+
+  private static void Release(ClientConnection connection)
+  {
+    connection.Outbox.Close();
+    Close(connection.Socket, connection.Cts);
+    connection.Invoker.Dispose();
+  }
+
+  public override void ClientSend(byte type, nint data, int len, bool droppable)
   {
     var connection = _connection;
     if (connection is null || TooLargeToSend(len))
@@ -651,26 +727,54 @@ internal sealed class WebSocketBackend : TransportBackend
       return;
     }
 
-    var message = BuildMessage(type, data, len);
-    try
+    if (!connection.Outbox.TryEnqueue(BuildMessage(type, data, len), droppable) && DropClient(connection))
     {
-      if (SendRaw(connection.Socket, _clientSendLock, message, connection.Cts.Token))
+      Transport.Log(TransportLogLevel.Warn,
+        $"Closing the connection: {connection.Outbox.MaxQueuedBytes} bytes are already waiting " +
+        "to be sent to the server.");
+    }
+  }
+
+  // Runs on the connection's sender thread. A server that stops reading blocks only this thread.
+  private void ClientSendLoop(ClientConnection connection)
+  {
+    while (connection.Outbox.Take() is { } message)
+    {
+      if (!SendToServer(connection, message))
       {
+        // Closing makes the receive loop report the loss.
+        connection.Outbox.Abandon();
+        DropClient(connection);
         return;
       }
     }
+  }
+
+  private static bool SendToServer(ClientConnection connection, byte[] message)
+  {
+    try
+    {
+      return SendRaw(connection.Socket, connection.SendLock, message, connection.Cts.Token);
+    }
     catch (ObjectDisposedException)
     {
-      // A racing teardown already disposed this connection; nothing left to do.
-      return;
+      // A racing teardown already disposed this connection; nothing left to send to.
+      return false;
+    }
+  }
+
+  // Drops this instance specifically, not whatever is current - a reconnect may have replaced it. False when
+  // something else already took it.
+  private bool DropClient(ClientConnection connection)
+  {
+    if (Interlocked.CompareExchange(ref _connection, null, connection) != connection)
+    {
+      return false;
     }
 
-    // Drop this instance specifically, not whatever is current - a reconnect may have replaced it.
-    if (Interlocked.CompareExchange(ref _connection, null, connection) == connection)
-    {
-      Close(connection.Socket, connection.Cts);
-      connection.Invoker.Dispose();
-    }
+    Release(connection);
+
+    return true;
   }
 
   private void ClientReceiveLoop(ClientConnection connection)
@@ -686,7 +790,10 @@ internal sealed class WebSocketBackend : TransportBackend
           break;
         }
 
-        Transport.DeliverClient(message[0], Payload(message));
+        if (!connection.Closing)
+        {
+          Transport.DeliverClient(message[0], Payload(message));
+        }
       }
     }
     catch
@@ -700,8 +807,7 @@ internal sealed class WebSocketBackend : TransportBackend
     // Clear before closing so ClientSend never reaches a closed instance; the CAS leaves a newer
     // connection alone.
     var previous = Interlocked.CompareExchange(ref _connection, null, connection);
-    Close(connection.Socket, connection.Cts);
-    connection.Invoker.Dispose();
+    Release(connection);
 
     // A different non-null value means a reconnect already replaced this connection; it was not lost.
     if (previous == connection || previous == null)
@@ -710,6 +816,9 @@ internal sealed class WebSocketBackend : TransportBackend
       // its own ClientDisconnect via m_disconnectRequested.
       Transport.DeliverClientDisconnect();
     }
+
+    // Last, so a sender slow to leave a blocked send cannot delay the notice.
+    JoinThread(connection.Sender, "send");
   }
 
   // -- WebSocket helpers --
@@ -889,7 +998,7 @@ internal sealed class WebSocketBackend : TransportBackend
   {
     byte[] message = [HandshakeType, .. HandshakePayload(role, token)];
 
-    SendRaw(connection.Socket, _clientSendLock, message, connection.Cts.Token);
+    SendRaw(connection.Socket, connection.SendLock, message, connection.Cts.Token);
   }
 
   // Packs a native (type, payload) pair into a single [type byte][payload] message.

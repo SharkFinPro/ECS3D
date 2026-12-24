@@ -5,6 +5,9 @@ add_library(${PROJECT_NAME}
   ComponentRegistry.h
   ComponentRegistration.cpp
   ComponentRegistration.h
+  NewUuid.cpp
+  NewUuid.h
+  NewUuidSeed.h
   ProjectFingerprint.cpp
   ProjectFingerprint.h
   ProjectOrigin.cpp
@@ -19,6 +22,8 @@ add_library(${PROJECT_NAME}
   PlayerSlots.h
   Replication.cpp
   Replication.h
+  StateDeltaStream.cpp
+  StateDeltaStream.h
   WireTypes.h
   WorldUnits.h
   assets/AssetRecordValidation.cpp

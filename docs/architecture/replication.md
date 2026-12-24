@@ -10,11 +10,22 @@ packed binary blob built by `ProjectPacker` (the wire counterpart of `ProjectSer
 the JSON path for file save/load) — sent to the joining connection alone on join and rebroadcast to
 everyone after any structural edit; every view rebuilds from it, atomically (a malformed packet leaves
 the current project intact). Per-tick motion goes as a compact binary **stateDelta**
-(uuid + local transform per object; `data/Replication.{h,cpp}`).
+(uuid + local transform per changed object; `data/Replication.{h,cpp}`).
 A snapshot ends with the terrain descriptions of every terrain in the sender's `TerrainStore`. Chunk data never
 rides it: it travels in `terrainChunks` messages, which stream to joiners, upload from an editor and echo after edits.
 The terrain messages, revisions, streaming, upload, palette answers and the play restore are in
 [terrain.md](terrain.md#replication).
+
+The server's `StateDeltaStream` (`data/StateDeltaStream.{h,cpp}`) puts in a delta only the objects whose own
+transform was written since the previous one, judged by `Transform::getLocalUpdateID`, and sends nothing when there
+are none or the scene is stopped. So a value that changed and changed back is still sent, and a child is not sent
+when only its parent moves. A paused scene still sends, since script event handlers can move things. What changes
+while stopped goes out with the first delta after it; until then views see it only if a snapshot or a rebroadcast
+edit carries it.
+
+Late and slow views stay right without repeats. A joiner's snapshot carries every live transform, and later deltas
+carry every later change. The transports queue each connection's messages in order and drop a connection that falls
+too far behind or fails a send, so a live connection misses none; a view that joins again starts from a snapshot.
 
 Edits flow the other way as typed commands (`editComponent`, `sceneEdit`, `sceneControl`, `loadProject`, `addAsset`,
 `renameAsset`, `removeAsset`, `projectRoot`, `terrainEdit`, and the editor's `terrainChunks` upload) that only a
@@ -166,8 +177,9 @@ A server the editor spawned is trusted, and an editor with no `--project` has no
 
 Runtime structural changes from a *script* (spawn/destroy) take a third path: lightweight
 `objectSpawned` (one packed `Object`) / `objectDestroyed` (a uuid) messages the client splices into/out of
-its scene incrementally — kept off the full-snapshot path so frequent spawning stays cheap. Build/apply
-live in `data/Replication.{h,cpp}`; a late joiner still gets the objects via the normal join snapshot.
+its scene incrementally — kept off the full-snapshot path so frequent spawning stays cheap. A destroyed subtree
+is one `objectDestroyed` per object, children first, since applying one moves that object's children up a level.
+Build/apply live in `data/Replication.{h,cpp}`; a late joiner still gets the objects via the normal join snapshot.
 The join, playerSlot, sceneStatus and editStatus payloads are built and parsed there too
 (`replication::buildJoin`/`parseJoinNonce`, `buildPlayerSlot`/`parsePlayerSlot`,
 `buildSceneStatus`/`parseSceneStatus`, `buildEditStatus`/`parseEditStatus`); each parser returns nullopt on a

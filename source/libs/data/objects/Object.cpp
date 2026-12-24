@@ -5,6 +5,7 @@
 #include "ObjectManager.h"
 #include "components/Script.h"
 #include <nlohmann/json.hpp>
+#include <NewUuid.h>
 #include <glm/vec3.hpp>
 #include <algorithm>
 #include <stdexcept>
@@ -208,7 +209,7 @@ void Object::setManager(ObjectManager* objectManager)
 
   if (m_uuid.is_nil())
   {
-    m_uuid = m_manager->createUUID();
+    m_uuid = newUuid();
     m_uuidString.clear();
   }
 }

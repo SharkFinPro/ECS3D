@@ -58,7 +58,6 @@
                   {
                     "type": "ModelRenderer",
                     "shouldRender": true,
-                    "useStandardPipeline": true,
                     "reflectivity": 0.0,
                     "modelUUID": "6a742837-aa60-43fe-a652-32a3d385cde0",
                     "textureUUID": "48ad67dd-957f-4fc9-bd7b-019debffa1d0",
@@ -93,7 +92,6 @@
                   {
                     "type": "ModelRenderer",
                     "shouldRender": true,
-                    "useStandardPipeline": true,
                     "reflectivity": 0.0,
                     "modelUUID": "6a742837-aa60-43fe-a652-32a3d385cde0",
                     "textureUUID": "48ad67dd-957f-4fc9-bd7b-019debffa1d0",
@@ -128,7 +126,6 @@
                   {
                     "type": "ModelRenderer",
                     "shouldRender": true,
-                    "useStandardPipeline": true,
                     "reflectivity": 0.0,
                     "modelUUID": "6a742837-aa60-43fe-a652-32a3d385cde0",
                     "textureUUID": "48ad67dd-957f-4fc9-bd7b-019debffa1d0",
@@ -163,7 +160,6 @@
                   {
                     "type": "ModelRenderer",
                     "shouldRender": true,
-                    "useStandardPipeline": true,
                     "reflectivity": 0.0,
                     "modelUUID": "6a742837-aa60-43fe-a652-32a3d385cde0",
                     "textureUUID": "48ad67dd-957f-4fc9-bd7b-019debffa1d0",
@@ -196,7 +192,6 @@
               {
                 "type": "ModelRenderer",
                 "shouldRender": false,
-                "useStandardPipeline": true,
                 "reflectivity": 0.0,
                 "modelUUID": "58034695-0495-4cfb-8f75-90cf24a9073b",
                 "textureUUID": "a3628d76-f753-4e27-be83-35744d1ac44d",

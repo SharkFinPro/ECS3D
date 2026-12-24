@@ -80,6 +80,9 @@ public class MainWindowViewModel : ObservableObject
     private ConfirmPromptViewModel? _quitPrompt;
     private bool _quitApproved;
     private JoinDialogViewModel? _joinDialog;
+    private int _openPickers;
+    private bool _toastInformational;
+    private readonly EditorCloseGate _closeGate;
 
     public string ActiveNav
     {
@@ -254,6 +257,9 @@ public class MainWindowViewModel : ObservableObject
 
     // How long the New Project dialog waits after an edit before it looks at the disk.
     public Func<TimeSpan, Task> NewProjectCheckDelay { get; set; } = span => Task.Delay(span);
+
+    // The pause between looks for a launched editor's window.
+    public Func<TimeSpan, CancellationToken, Task> EditorWindowDelay { get; set; } = Task.Delay;
 
     public IRelayCommand CloseOverlayCommand { get; }
     public IRelayCommand<Project> HostProjectCommand { get; }
@@ -473,6 +479,9 @@ public class MainWindowViewModel : ObservableObject
         _catalog = catalog;
         _engine = settings.Engine;
         _actions = new EngineActions(_engine);
+        _closeGate = new EditorCloseGate(
+            () => _settings.Current.CloseAfterOpen && !IsStillNeeded(),
+            () => CloseWindow?.Invoke());
         _coordinator = NewCoordinator(_engine);
 
         SelectNavCommand = new RelayCommand<string?>(key =>
@@ -617,8 +626,28 @@ public class MainWindowViewModel : ObservableObject
         }
     }
 
-    private LaunchCoordinator NewCoordinator(EngineLocation engine) =>
-        new(new EngineLauncher(_runner, engine, new UserDataDirectory()), _watcher, ShowNotice, _editors);
+    private LaunchCoordinator NewCoordinator(EngineLocation engine)
+    {
+        var coordinator = new LaunchCoordinator(
+            new EngineLauncher(_runner, engine, new UserDataDirectory()),
+            _watcher,
+            ShowNotice,
+            _editors,
+            (span, token) => EditorWindowDelay(span, token));
+        coordinator.WatchStarted += process => _post(() => _closeGate.WatchStarted(process));
+        coordinator.WatchEnded += process => _post(() => _closeGate.WatchEnded(process));
+        coordinator.EditorOpened += process => _post(() => _closeGate.Opened(process));
+        return coordinator;
+    }
+
+    // Quitting now would stop a hosted server, abandon an update, hide a failure or drop what is being asked.
+    private bool IsStillNeeded() =>
+        Hosting.IsBusy || Updates.IsBusy || Updates.IsRestartNeeded || (HasToast && !_toastInformational) || IsAsking();
+
+    // The New Project dialog also covers a project being created.
+    private bool IsAsking() =>
+        NewProject is not null || Prompt is not null || JoinDialog is not null || _openPickers > 0
+            || Settings.IsBrowsing;
 
     // A failed save shows the toast; a moved engine folder replaces the located engine and what depends on it.
     private void ApplyUpdate(SettingsUpdate update)
@@ -1166,8 +1195,9 @@ public class MainWindowViewModel : ObservableObject
     }
 
     // A picker that is not set, or that fails, counts as cancelled.
-    private static async Task<string?> PickAsync(Func<Task<string?>>? picker)
+    private async Task<string?> PickAsync(Func<Task<string?>>? picker)
     {
+        _openPickers++;
         try
         {
             return picker is null ? null : await picker();
@@ -1175,6 +1205,10 @@ public class MainWindowViewModel : ObservableObject
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             return null;
+        }
+        finally
+        {
+            _openPickers--;
         }
     }
 
@@ -1219,6 +1253,7 @@ public class MainWindowViewModel : ObservableObject
     private void ApplyNotice(LaunchNotice notice)
     {
         _toastTopic = notice.Topic;
+        _toastInformational = notice.IsInformational;
         ToastLogPath = notice.LogPath;
         ToastMessage = notice.Message;
         OpenLogsCommand.NotifyCanExecuteChanged();

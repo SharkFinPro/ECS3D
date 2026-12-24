@@ -385,6 +385,7 @@ void ClientApp::connectToServer()
       portArguments = net::serverPortArgument(m_options.port);
     }
     arguments += portArguments;
+    arguments += net::spawnedServerBindArgument();
     if (!m_options.project.empty())
     {
       arguments += " --project " + quotedProjectArgument(m_options.project);
