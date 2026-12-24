@@ -101,15 +101,15 @@ public class PingPongMover : ScriptBase
         m_riders.Remove(otherUuid);
     }
 
-    // A Box collider gives the top exactly: its offset plus its size times the Y scale (the box is scaled by the
-    // object's scale). Any other shape falls back to the Y scale alone, which is a half-extent.
+    // A Box collider gives the top exactly: its offset plus its size, both times the Y scale (an upright platform is
+    // assumed). Any other shape falls back to the Y scale alone, which is a half-extent.
     private float topHeight()
     {
         float height = transform.getPosition().Y;
         if (World.tryGetCollider(EntityId, out Collider collider) && collider.getShape() == ColliderShape.Box &&
             collider.tryGetBoxOffset(out Vector3 offset) && collider.tryGetBoxSize(out Vector3 size))
         {
-            return height + offset.Y + size.Y * transform.getScale().Y;
+            return height + (offset.Y + size.Y) * transform.getScale().Y;
         }
 
         return height + transform.getScale().Y;

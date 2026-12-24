@@ -1364,5 +1364,6 @@
       }
     ]
   },
-  "currentSceneUUID": "97d23ad1-b1d2-4847-bd2b-6b4280e74119"
+  "currentSceneUUID": "97d23ad1-b1d2-4847-bd2b-6b4280e74119",
+  "formatVersion": 1
 }

@@ -1,4 +1,5 @@
 #include "ProjectSerializer.h"
+#include "ColliderOffsetMigration.h"
 #include "ProjectPaths.h"
 #include "assets/AssetRegistry.h"
 #include "scenes/SceneManager.h"
@@ -36,6 +37,7 @@ nlohmann::json ProjectSerializer::serialize() const
   const auto currentSceneUUID = currentScene ? uuids::to_string(currentScene->getUUID()) : "";
 
   return {
+    { "formatVersion", projectFormatVersion },
     { "assets", assets },
     { "currentSceneUUID", currentSceneUUID }
   };
@@ -84,6 +86,11 @@ void ProjectSerializer::deserialize(const nlohmann::json& saveData) const
 
       parsedScenes.push_back(scene);
     }
+  }
+
+  if (saveData.value("formatVersion", 0) < 1)
+  {
+    migrateColliderOffsets(parsedScenes, parsedAssets, m_componentRegistry);
   }
 
   // Commit phase: nothing below throws, so the swap to the new project is all-or-nothing. A fresh

@@ -5,7 +5,7 @@
 #include <glm/vec3.hpp>
 #include <cstdint>
 
-// A sphere's world placement: the transform's world position, the collider's own offset and the world radius.
+// A sphere's world placement: the transform's world position, the collider's world offset and the world radius.
 // The two positions stay apart so the support point sums them in the order it always has.
 struct SphereSupport {
   glm::vec3 transformPosition{ 0 };
