@@ -214,6 +214,7 @@ public sealed class ClientSendLoopbackTests : IDisposable
   private int StartServer(bool webSocket)
   {
     var server = Create(webSocket);
+    server.BindAddress = IPAddress.Loopback;
     _servers.Add(server);
     // An edit server, as only its editors may send messages this large.
     return server.ServerStart(0, true, "");

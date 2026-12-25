@@ -606,7 +606,8 @@ include(GoogleTest)
 # Under the sanitize and coverage presets every process pays a large fixed startup cost (the sanitizer
 # runtime, coverage counters), so one process per case spends most of the run starting up. In that mode
 # the suite registers one CTest test per GoogleTest suite instead, and the cases of a suite share a
-# process. IDE test explorers want per-case entries, so every other build keeps gtest_discover_tests.
+# process. CI turns it on for every row. IDE test explorers want per-case entries, so other builds default to
+# gtest_discover_tests.
 if(ECS3D_SANITIZE OR ECS3D_COVERAGE)
   set(ECS3D_TEST_PER_SUITE_DEFAULT ON)
 else()
@@ -614,6 +615,10 @@ else()
 endif()
 option(ECS3D_TEST_PER_SUITE "Register one CTest test per GoogleTest suite instead of one per case"
   ${ECS3D_TEST_PER_SUITE_DEFAULT})
+
+# The collision loops ask for six OpenMP threads each, and idle ones spin by default. With several test processes
+# sharing the cores that spinning is most of the work, so the tests make idle threads sleep.
+set(ECS3D_TEST_ENVIRONMENT "OMP_WAIT_POLICY=PASSIVE")
 
 if(ECS3D_TEST_PER_SUITE)
   # Multi-config generators get one file per configuration, picked by the configuration ctest runs with
@@ -634,6 +639,7 @@ if(ECS3D_TEST_PER_SUITE)
       -D "TEST_EXECUTABLE=$<TARGET_FILE:${PROJECT_NAME}>"
       -D "OUTPUT_FILE=${ECS3D_SUITES_FILE}"
       -D "WORKING_DIRECTORY=${CMAKE_CURRENT_BINARY_DIR}"
+      -D "TEST_ENVIRONMENT=${ECS3D_TEST_ENVIRONMENT}"
       -D "TIMEOUT=120"
       -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/RegisterTestSuites.cmake"
     BYPRODUCTS "${ECS3D_SUITES_FILE}"
@@ -658,7 +664,8 @@ else()
   # that just starting. It surfaces as the *build* failing with "Process terminated due to timeout" and no
   # output, which reads like a test hanging rather than a binary that had not finished loading - and it is
   # borderline rather than deterministic, so it comes and goes with the size of the suite.
-  gtest_discover_tests(${PROJECT_NAME} DISCOVERY_TIMEOUT 120)
+  gtest_discover_tests(${PROJECT_NAME} DISCOVERY_TIMEOUT 120
+    PROPERTIES ENVIRONMENT "${ECS3D_TEST_ENVIRONMENT}")
 endif()
 
 # Runs in every configuration so the suite parser is proven by the ordinary rows before the sanitize
@@ -704,42 +711,73 @@ if(DOTNET_EXE)
   set(ECS3D_MANAGED_TESTS_ROOT "${CMAKE_BINARY_DIR}/ECS3DManagedTests")
   set(ECS3D_MANAGED_TESTS_CSPROJ "${CMAKE_CURRENT_SOURCE_DIR}/managed/ECS3DManagedTests.csproj")
 
-  # `dotnet test` both builds and runs the suite in one command, and nothing here runs at CMake build
-  # time - only when ctest (directly, or through `check`) runs this test. That is what keeps a plain
-  # `cmake --build` from ever invoking a build-time `dotnet build`/`test` on the C# tree (AGENTS.md says
-  # never to do that): this project is built only as a side effect of ctest running it, on whichever
-  # machine runs the test step, so there is nothing to chain into ECS3DManaged.cmake's serialized
-  # managed-assembly targets. -p:BuildRoot isolates its obj/bin under $(BuildRoot)obj/tests/ and
-  # $(BuildRoot)bin/tests/ (see source/tests/managed/Directory.Build.props) from every other managed
-  # build in the tree, the same way
-  # ecs3d_add_managed_assembly() isolates ScriptBridge/ECS3DNetTransport from each other and from a
-  # developer's own `dotnet` invocations - the isolation CS0579 depends on.
+  # Nothing here runs at CMake build time, only when ctest (directly, or through `check`) runs these tests. That
+  # keeps a plain `cmake --build` from ever invoking a build-time `dotnet build` on the C# tree (AGENTS.md says never
+  # to do that), and leaves nothing to chain into ECS3DManaged.cmake's serialized managed-assembly targets.
+  # -p:BuildRoot isolates obj/bin under $(BuildRoot)obj/tests/ and $(BuildRoot)bin/tests/ (see
+  # source/tests/managed/Directory.Build.props) from every other managed build in the tree, the same way
+  # ecs3d_add_managed_assembly() isolates ScriptBridge/ECS3DNetTransport from each other and from a developer's own
+  # `dotnet` invocations - the isolation CS0579 depends on.
   set(ECS3D_MANAGED_TESTS_ARGS
     -c Release
     -p:BuildRoot=${ECS3D_MANAGED_TESTS_ROOT}/
     --nologo
   )
 
-  # The collector ships with Microsoft.NET.Test.Sdk, which the test project already references. The
-  # semicolon is escaped because this is a CMake list: unescaped, it splits the collector argument in two.
+  # A parallel ctest run starts tests in descending cost order. With no recorded timings (CI never has
+  # them) the managed tests would otherwise start last and become the run's tail.
+  function(ecs3d_add_managed_test name)
+    add_test(NAME ${name} COMMAND ${DOTNET_EXE} ${ARGN})
+    set_tests_properties(${name} PROPERTIES
+      LABELS "managed"
+      COST 1000
+    )
+  endfunction()
+
   if(ECS3D_COVERAGE)
-    list(APPEND ECS3D_MANAGED_TESTS_ARGS
+    # One process, so the run leaves a single cobertura file. The collector ships with Microsoft.NET.Test.Sdk,
+    # which the test project already references. The semicolon is escaped because this is a CMake list:
+    # unescaped, it splits the collector argument in two.
+    ecs3d_add_managed_test(ECS3DManagedTests
+      test "${ECS3D_MANAGED_TESTS_CSPROJ}" ${ECS3D_MANAGED_TESTS_ARGS}
       --collect "Code Coverage\;Format=cobertura"
       --results-directory ${CMAKE_BINARY_DIR}/coverage/managed
     )
+  else()
+    # The loopback transport suites spend their time waiting on sockets and timeouts, and run one test at a time
+    # because Transport's callbacks are process-wide statics. Separate processes let those waits overlap. The
+    # project is built once, by a fixture, so the processes do not build over each other.
+    ecs3d_add_managed_test(ECS3DManagedTests.Build
+      build "${ECS3D_MANAGED_TESTS_CSPROJ}" ${ECS3D_MANAGED_TESTS_ARGS} --disable-build-servers
+    )
+    set_tests_properties(ECS3DManagedTests.Build PROPERTIES FIXTURES_SETUP ECS3DManagedBuild)
+
+    set(ECS3D_MANAGED_TESTS_REST "")
+    function(ecs3d_add_managed_shard name)
+      set(filter "")
+      foreach(class IN LISTS ARGN)
+        list(APPEND filter "FullyQualifiedName~ECS3DManagedTests.${class}.")
+        list(APPEND ECS3D_MANAGED_TESTS_REST "FullyQualifiedName!~ECS3DManagedTests.${class}.")
+      endforeach()
+      list(JOIN filter "|" filter)
+      ecs3d_add_managed_test(${name}
+        test "${ECS3D_MANAGED_TESTS_CSPROJ}" ${ECS3D_MANAGED_TESTS_ARGS} --no-build --filter "${filter}"
+      )
+      set_tests_properties(${name} PROPERTIES FIXTURES_REQUIRED ECS3DManagedBuild)
+      set(ECS3D_MANAGED_TESTS_REST "${ECS3D_MANAGED_TESTS_REST}" PARENT_SCOPE)
+    endfunction()
+
+    ecs3d_add_managed_shard(ECS3DManagedTests.Heartbeat HeartbeatTests)
+    ecs3d_add_managed_shard(ECS3DManagedTests.Loopback TcpBackendLoopbackTests WebSocketBackendLoopbackTests)
+
+    # Everything no shard names, so a new test class runs without being listed here.
+    list(JOIN ECS3D_MANAGED_TESTS_REST "&" ECS3D_MANAGED_TESTS_REST)
+    ecs3d_add_managed_test(ECS3DManagedTests
+      test "${ECS3D_MANAGED_TESTS_CSPROJ}" ${ECS3D_MANAGED_TESTS_ARGS} --no-build
+      --filter "${ECS3D_MANAGED_TESTS_REST}"
+    )
+    set_tests_properties(ECS3DManagedTests PROPERTIES FIXTURES_REQUIRED ECS3DManagedBuild)
   endif()
-
-  add_test(
-    NAME ECS3DManagedTests
-    COMMAND ${DOTNET_EXE} test "${ECS3D_MANAGED_TESTS_CSPROJ}" ${ECS3D_MANAGED_TESTS_ARGS}
-  )
-
-  # A parallel ctest run starts tests in descending cost order. With no recorded timings (CI never has
-  # them) this ~30 s test would otherwise start last and become the run's tail.
-  set_tests_properties(ECS3DManagedTests PROPERTIES
-    LABELS "managed"
-    COST 1000
-  )
 endif()
 
 # Builds the suite and runs it through CTest in one command. --test-dir keeps it to this suite rather

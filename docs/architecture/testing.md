@@ -46,7 +46,7 @@ GoogleTest. `gtest_discover_tests` registers every case with CTest (except in pe
 suite and runs it: `cmake --build <build-dir> --target check`. That target is what CI runs too, so a
 defect in it is caught rather than shipped; it passes `--no-tests=error`, since ctest exits 0 on an
 empty test set and would otherwise report green for a suite that registered nothing. It also passes
-`--parallel` (one test per logical CPU), and `ECS3DManagedTests` has a high test cost so it starts first.
+`--parallel` (one test per logical CPU), and the managed tests have a high test cost so they start first.
 Under the `ecs3d-coverage` preset (`ECS3D_COVERAGE`) the same target also leaves the managed suite's
 cobertura output in `<build-dir>/coverage/managed`; the native side is read with gcovr.
 What is compiled straight into the suite is what a core library cannot hold. ImGui's core sources,
@@ -73,6 +73,10 @@ test per GoogleTest suite instead of calling `gtest_discover_tests`. The CTest t
 (`Library/ShapeDrop`), each runs `--gtest_filter=<Suite>.*` with brief output, and the cases of a suite run
 serially in one process.
 
+CI turns the option on in every row. Startup is also most of an ordinary build's test time (about 0.2 s a case on
+Windows Debug), and one process per case repeats every `SetUpTestSuite`: the Terrain Basin suite would generate its nine
+tiles again for each case.
+
 The option defaults to ON when `ECS3D_SANITIZE` or `ECS3D_COVERAGE` is on, and OFF otherwise, so IDE test
 explorers keep per-case entries. The default is computed when the cache entry is first created, so
 reconfiguring an existing build directory keeps its value; pass `-DECS3D_TEST_PER_SUITE=ON` or `OFF` to change it.
@@ -97,6 +101,10 @@ Two consequences of sharing a process. A test must not depend on state a sibling
 calls `GTEST_SKIP()` is not shown as skipped, because the suite's entry reports a pass; no skip regular
 expression is set, since one skipped case would mark the whole suite skipped and hide its passes.
 
+In both modes CTest runs the native tests with `OMP_WAIT_POLICY=PASSIVE`. The collision loops ask for six threads, and
+idle ones spin by default, which slows parallel test processes several times over. Set it by hand when running several
+copies of `ECS3DTests` at once.
+
 `ECS3DTestSuiteRegistration` is registered in every configuration. It runs the script over canned listings
 (`cmake/RegisterTestSuitesTest.cmake`), including hostile comments, CRLF line endings and malformed input, so the
 parser is proven by the ordinary builds too.
@@ -112,8 +120,8 @@ change to the renderer's manifest fails it until `vcpkg.json` follows. See [buil
 ## Managed suite
 
 Managed tests (`source/tests/managed/`) build as `ECS3DManagedTests`, an xUnit project registered
-as a single CTest test through `add_test` in `tests/CMakeLists.txt` (guarded on `DOTNET_EXE`) rather
-than a native executable. The launcher's `source/Services` (plain C#, no Avalonia) are compiled into it by
+through `add_test` in `tests/CMakeLists.txt` (guarded on `DOTNET_EXE`; see
+[CTest entries](#ctest-entries)) rather than a native executable. The launcher's `source/Services` (plain C#, no Avalonia) are compiled into it by
 link, and so are its view models, models, `IconKeyConverter`, controls, the four tab views, the two dialogs and
 the launcher's `Theme.axaml`, `Icons.axaml` and `AppStyles.axaml`, over the Avalonia and CommunityToolkit.Mvvm
 packages; the window and `DesignData` stay out. Launcher views and helpers with Avalonia behavior are tested on
@@ -179,12 +187,30 @@ someone else's `BuildRoot`, as `ECS3DManagedTests` now makes) the fallback nests
 subfolder (`$(BuildRoot)obj/ScriptBridge/`) rather than the literal `$(BuildRoot)obj/` `Transport` uses,
 so referencing both from this project under one shared `BuildRoot` does not point their generated `obj`
 output at the same directory — the same trap between the two referenced assemblies instead of between
-this project and one of them. The
-CTest command is `dotnet test <csproj> -c Release -p:BuildRoot=...`, so building the project happens
-only when ctest runs it, not as a step of a plain `cmake --build`: add a new managed test by adding a
+this project and one of them. Every
+managed CTest command passes `-c Release -p:BuildRoot=...`, and building the project happens
+only when ctest runs one, not as a step of a plain `cmake --build`: add a new managed test by adding a
 `.cs` file under `source/tests/managed/` (globbed automatically, unlike the native suite's explicit
 source list) and running it through `check`, the same way as every other test here. On a machine with
 a cold NuGet cache, that first `check` run restores `xunit`, `xunit.runner.visualstudio`, the
 test-SDK package, `Avalonia`, `CommunityToolkit.Mvvm`, and (via `ScriptBridge`)
 `Microsoft.CodeAnalysis.CSharp` (the first five are listed in `ECS3DManagedTests.csproj`), which needs
 network access.
+
+### CTest entries
+
+Most of the suite's time is the loopback transport suites waiting on sockets and timeouts, and they run one test at a
+time within a process. They are therefore split over processes, so the waits overlap:
+
+| CTest test | Runs |
+|------------|------|
+| `ECS3DManagedTests.Build` | `dotnet build`, the `ECS3DManagedBuild` fixture the others require |
+| `ECS3DManagedTests.Heartbeat` | `HeartbeatTests` |
+| `ECS3DManagedTests.Loopback` | the TCP and WebSocket backend loopback suites |
+| `ECS3DManagedTests` | every class no entry above names |
+
+`ctest -R ECS3DManaged` runs them all. A new class needs no registration; give a suite its own entry in
+`ecs3d_add_managed_shard` only when its waiting dominates the run. Under `ECS3D_COVERAGE` there is one
+`ECS3DManagedTests` entry for the whole suite, so the run leaves one cobertura file.
+
+A test server binds `IPAddress.Loopback`: listening on every interface raises a Windows Firewall prompt.
