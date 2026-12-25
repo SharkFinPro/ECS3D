@@ -65,6 +65,8 @@
 #include <components/CameraEditor.h>
 #include <components/HingeJointEditor.h>
 #include <components/ParticleEmitterEditor.h>
+#include <components/AudioListenerEditor.h>
+#include <components/AudioSourceEditor.h>
 #include <NetClient.h>
 #include <ManagedClientTransport.h>
 #include <ServerArguments.h>
@@ -640,6 +642,8 @@ void EditorApp::registerEditors()
   registerCameraEditor(*m_componentEditor);
   registerHingeJointEditor(*m_componentEditor);
   registerParticleEmitterEditor(*m_componentEditor, m_assetCache, m_assetRegistry.get());
+  registerAudioSourceEditor(*m_componentEditor, m_assetCache, m_assetRegistry.get());
+  registerAudioListenerEditor(*m_componentEditor);
 }
 
 void EditorApp::setupKeybinds()

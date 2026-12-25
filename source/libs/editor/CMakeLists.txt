@@ -18,6 +18,7 @@ add_library(${PROJECT_NAME}
   ObjectNameField.h
   NameInput.h
   AddComponentOffer.h
+  AudioSourceEdits.h
   HingeJointChoices.h
   AssetInspector.cpp
   AssetInspector.h
@@ -137,6 +138,10 @@ add_library(${PROJECT_NAME}
   components/ScriptFieldLabel.h
   components/PlayerControllerEditor.cpp
   components/PlayerControllerEditor.h
+  components/AudioListenerEditor.cpp
+  components/AudioListenerEditor.h
+  components/AudioSourceEditor.cpp
+  components/AudioSourceEditor.h
   components/CameraEditor.cpp
   components/CameraEditor.h
   components/HingeJointEditor.cpp

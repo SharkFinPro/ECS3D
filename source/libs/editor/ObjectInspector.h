@@ -3,6 +3,7 @@
 
 #include "ObjectNameField.h"
 #include <edits/EditCommand.h>
+#include <objects/ComponentFieldDelta.h>
 #include <nlohmann/json_fwd.hpp>
 #include <functional>
 #include <memory>
@@ -116,6 +117,7 @@ private:
   // signature currently being gathered (m_multiPendingSignature says which). Cleared together on commit.
   std::optional<std::string> m_multiPendingSignature;
   std::vector<PendingEdit> m_multiPendingEdits;
+  std::optional<componentFieldDelta::MultiEditGesture> m_multiGesture;
 
   // Set once a per-object apply has failed in the current gesture, so a drag warns once, not every frame.
   bool m_multiApplyWarned = false;
@@ -157,9 +159,13 @@ private:
 
   // Renders one component signature common to every object in `objects` against objects[0]'s component,
   // then propagates whatever top-level field changed to the rest of `objects`' own components (see
-  // ComponentFieldDelta.h). `objects` is the whole multi-selection, all of which are guaranteed to carry
-  // `signature` (displayMulti only calls this for common signatures).
+  // componentFieldDelta::MultiEditGesture). `objects` is the whole multi-selection, all of which are guaranteed to
+  // carry `signature` (displayMulti only calls this for common signatures).
   void displayMultiComponent(const std::vector<std::shared_ptr<Object>>& objects, const std::string& signature);
+
+  // Gives every object but the first its state for this frame of the multi-selection gesture, and sends it.
+  void applyMultiGesture(const std::vector<std::shared_ptr<Object>>& objects,
+                         const std::vector<std::shared_ptr<Component>>& components);
 
   [[nodiscard]] bool canSendName() const { return m_editable && m_sceneEditCallback; }
 
