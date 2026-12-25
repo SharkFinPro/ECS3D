@@ -117,6 +117,11 @@ namespace
       return root / "project";
     }
 
+    TextureThumbnails::PageLoader loader()
+    {
+      return fake.loader();
+    }
+
     FakeLoader fake;
     static constexpr std::chrono::milliseconds noWait{ 0 };
   };
@@ -126,7 +131,7 @@ TEST_F(TextureThumbnailsTest, ATileHasNoPictureUntilItsPageIsLoaded)
 {
   writeTexture(project() / "a.tga", 10, 32, 16);
   {
-    TextureThumbnails thumbnails(cache(), fake.loader(), noWait);
+    TextureThumbnails thumbnails(cache(), loader(), noWait);
     thumbnails.sync(project(), 0);
 
     EXPECT_FALSE(frame(thumbnails, "a.tga"));
@@ -157,7 +162,7 @@ TEST_F(TextureThumbnailsTest, LoadsAtMostOnePageAFrame)
     writeTexture(project() / ids.back(), static_cast<std::uint8_t>(i));
   }
 
-  TextureThumbnails thumbnails(cache(), fake.loader(), noWait);
+  TextureThumbnails thumbnails(cache(), loader(), noWait);
   thumbnails.sync(project(), 0);
   const auto drawAll = [&]
   {
@@ -185,7 +190,7 @@ TEST_F(TextureThumbnailsTest, AReusedCellIsNotShownFromTheOldPage)
 {
   writeTexture(project() / "a.tga", 10);
   writeTexture(project() / "b.tga", 20);
-  TextureThumbnails thumbnails(cache(), fake.loader(), noWait);
+  TextureThumbnails thumbnails(cache(), loader(), noWait);
   thumbnails.sync(project(), 0);
   ASSERT_TRUE(settle(thumbnails, "a.tga"));
 
@@ -206,7 +211,7 @@ TEST_F(TextureThumbnailsTest, AResetOrAnotherProjectShowsTheFileThatIsThereNow)
 {
   writeTexture(project() / "a.tga", 10);
   writeTexture(root / "other" / "a.tga", 30);
-  TextureThumbnails thumbnails(cache(), fake.loader(), noWait);
+  TextureThumbnails thumbnails(cache(), loader(), noWait);
   thumbnails.sync(project(), 0);
   ASSERT_TRUE(settle(thumbnails, "a.tga"));
 
@@ -227,7 +232,7 @@ TEST_F(TextureThumbnailsTest, AResetOrAnotherProjectShowsTheFileThatIsThereNow)
 TEST_F(TextureThumbnailsTest, APageThatFailedToLoadIsWrittenAndLoadedAgain)
 {
   writeTexture(project() / "a.tga", 10);
-  TextureThumbnails thumbnails(cache(), fake.loader(), noWait);
+  TextureThumbnails thumbnails(cache(), loader(), noWait);
   thumbnails.sync(project(), 0);
   fake.failures = 1;
 
@@ -244,7 +249,7 @@ TEST_F(TextureThumbnailsTest, APageThatFailedToLoadIsWrittenAndLoadedAgain)
 TEST_F(TextureThumbnailsTest, ALoaderThatAlwaysFailsIsNotRetriedForever)
 {
   writeTexture(project() / "a.tga", 10);
-  TextureThumbnails thumbnails(cache(), fake.loader(), noWait);
+  TextureThumbnails thumbnails(cache(), loader(), noWait);
   thumbnails.sync(project(), 0);
   fake.failures = 1000;
   fake.throws = true;
@@ -263,12 +268,12 @@ TEST_F(TextureThumbnailsTest, AnUnusableFolderLeavesTheIcons)
   writeTexture(project() / "a.tga", 10);
   std::ofstream(root / "blocked") << "a file, not a folder";
 
-  TextureThumbnails blocked(root / "blocked", fake.loader(), noWait);
+  TextureThumbnails blocked(root / "blocked", loader(), noWait);
   blocked.sync(project(), 0);
   EXPECT_FALSE(settle(blocked, "a.tga"));
   EXPECT_TRUE(fake.files.empty());
 
-  TextureThumbnails usable(cache(), fake.loader(), noWait);
+  TextureThumbnails usable(cache(), loader(), noWait);
   usable.sync(project(), 0);
   EXPECT_TRUE(settle(usable, "a.tga"));
 }
@@ -287,7 +292,7 @@ TEST_F(TextureThumbnailsTest, RemovesOnlyOldSessionFoldersOfItsOwnNaming)
   std::filesystem::last_write_time(stale, old);
   std::filesystem::last_write_time(foreign, old);
 
-  const TextureThumbnails thumbnails(cache(), fake.loader(), noWait);
+  const TextureThumbnails thumbnails(cache(), loader(), noWait);
 
   EXPECT_FALSE(std::filesystem::exists(stale));
   EXPECT_TRUE(std::filesystem::exists(recent));
