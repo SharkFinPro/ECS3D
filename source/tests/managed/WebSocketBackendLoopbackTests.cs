@@ -1271,6 +1271,18 @@ public sealed class WebSocketBackendLoopbackTests : IDisposable
   }
 
   [Fact]
+  public void ServerStop_EndsRefusing()
+  {
+    var server = new WebSocketBackend { BindAddress = IPAddress.Loopback };
+    Start(server);
+    RunWithDeadline(server.ServerStop, "ServerStop");
+
+    using var late = new TcpClient(AddressFamily.InterNetwork);
+    server.Refusing.Run(late, _ => { });
+    Assert.Null(late.Client);
+  }
+
+  [Fact]
   public void Caps_AConnectionStillInItsHandshakeHoldsASlot()
   {
     var server = new WebSocketBackend { BindAddress = IPAddress.Loopback, MaxConnections = 1, HandshakeTimeoutMs = NoHandshakeTimeoutMs };

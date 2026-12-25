@@ -108,7 +108,7 @@ internal abstract class TransportBackend
   internal int MaxConnectionsPerAddress = 32;
 
   private protected readonly ConnectionLimiter Limiter = new();
-  private protected readonly Refusals Refusing = new(8);
+  internal readonly Refusals Refusing = new(8);
   private protected readonly RateLimitedLog Rejections = new(3, 1000, () => Environment.TickCount64);
 
   // Applies to connections accepted from now on.

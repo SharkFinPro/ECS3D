@@ -160,9 +160,9 @@ included. One carrying `maxKeyEvents` events is about 540 bytes, which still fit
 closes, so one still in its handshake counts. A socket over a cap is answered `serverFull` or
 `tooManyFromAddress` on a short-lived thread, which never blocks the accept thread and gives up on a slow peer
 after a few seconds. Only eight such threads run at once; past that the socket is just closed, so a flood cannot
-pile them up, and a peer turned away during one sees only a dropped connection. Rejection warnings are limited to three a second; the first one after that second reports how many
-were left out. The caps reach the backend through `Transport.serverSetConnectionCaps`
-(`NetServer::setConnectionCaps`, called before `start`).
+pile them up, and a peer turned away during one sees only a dropped connection. Rejection warnings are limited to
+three a second; the first one after that second reports how many were left out. The caps reach the backend through
+`Transport.serverSetConnectionCaps` (`NetServer::setConnectionCaps`, called before `start`).
 
 ## Traffic counters
 

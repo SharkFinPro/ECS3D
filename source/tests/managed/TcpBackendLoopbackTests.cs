@@ -1308,30 +1308,57 @@ public sealed class TcpBackendLoopbackTests : IDisposable
   [Fact]
   public void Caps_RefusalsPastTheThreadBoundAreClosedUnansweredAndStopEndsTheRest()
   {
-    var refusals = new Refusals(1);
-    using var held = new TcpClient(AddressFamily.InterNetwork);
+    var listener = new TcpListener(IPAddress.Loopback, 0);
+    listener.Start();
+    using var peer = new TcpClient();
+    peer.Connect((IPEndPoint)listener.LocalEndpoint);
+    using var held = listener.AcceptTcpClient();
+    listener.Stop();
     using var extra = new TcpClient(AddressFamily.InterNetwork);
+    using var late = new TcpClient(AddressFamily.InterNetwork);
     using var started = new ManualResetEventSlim();
-    using var release = new ManualResetEventSlim();
+    var refusals = new Refusals(1);
     var answered = 0;
     var ended = false;
 
-    refusals.Run(held, _ =>
+    // The peer sends nothing, so only closing the socket ends this read.
+    refusals.Run(held, client =>
     {
       Interlocked.Increment(ref answered);
+      var stream = client.GetStream();
       started.Set();
-      release.Wait(WaitMs);
-      ended = true;
+      try
+      {
+        stream.ReadByte();
+      }
+      finally
+      {
+        ended = true;
+      }
     });
     Assert.True(started.Wait(WaitMs), "the refusal thread did not start.");
 
     refusals.Run(extra, _ => Interlocked.Increment(ref answered));
     Assert.Null(extra.Client);
 
-    release.Set();
     RunWithDeadline(refusals.Stop, "Refusals.Stop");
-    Assert.True(ended);
+    Assert.True(ended, "Stop returned with a refusal still running.");
+
+    refusals.Run(late, _ => Interlocked.Increment(ref answered));
+    Assert.Null(late.Client);
     Assert.Equal(1, answered);
+  }
+
+  [Fact]
+  public void ServerStop_EndsRefusing()
+  {
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback };
+    Start(server);
+    RunWithDeadline(server.ServerStop, "ServerStop");
+
+    using var late = new TcpClient(AddressFamily.InterNetwork);
+    server.Refusing.Run(late, _ => { });
+    Assert.Null(late.Client);
   }
 
   [Fact]
