@@ -417,7 +417,7 @@ TEST_F(AudioSystemTest, ADroppedLoopStartsOverAndADroppedOneShotIsOver)
 
 TEST_F(AudioSystemTest, ARemovedClipStopsItsVoiceUntilItReturnsButOneStillLoadingDoesNot)
 {
-  const Placed loop = addLoop(m_left);
+  addLoop(m_left);
   frame();
   const AudioClipHandle clip = m_clips.at(m_left);
 
