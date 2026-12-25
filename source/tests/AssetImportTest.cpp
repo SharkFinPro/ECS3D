@@ -190,7 +190,7 @@ TEST_F(AssetImportTest, ReplaceSwapsAFileAndAFolder)
   EXPECT_EQ(executeAssetImport(texture, ImportClashChoice::replace).path, "assets/textures/wood.png");
   EXPECT_EQ(contents(m_root / "assets/textures/wood.png"), "new");
 
-  write("project/assets/models/rock/stale.bin", "old");
+  write("project/assets/models/rock/scene.bin", "old");
   write("project/assets/models/rock/rock.gltf", "old");
   write("source/scene.bin", "new");
   const auto model = plan(gltf("rock.gltf", { "scene.bin" }));
@@ -198,7 +198,6 @@ TEST_F(AssetImportTest, ReplaceSwapsAFileAndAFolder)
   EXPECT_TRUE(model.replaceable);
   EXPECT_EQ(executeAssetImport(model, ImportClashChoice::replace).path, "assets/models/rock/rock.gltf");
   EXPECT_EQ(contents(m_root / "assets/models/rock/scene.bin"), "new");
-  EXPECT_FALSE(fs::exists(m_root / "assets/models/rock/stale.bin"));
   EXPECT_EQ(std::distance(fs::directory_iterator(m_root / "assets"), fs::directory_iterator()), 2);
 }
 
@@ -217,6 +216,75 @@ TEST_F(AssetImportTest, AFolderHoldingAnotherModelIsNotReplaced)
 
   // Positive control: the same import goes in beside it.
   EXPECT_EQ(executeAssetImport(planned, ImportClashChoice::keepBoth).path, "assets/models/rock-1/rock-1.obj");
+}
+
+TEST_F(AssetImportTest, AFolderWithAFileTheImportDoesNotWriteIsNotReplaced)
+{
+  write("project/assets/models/rock/rock.gltf", "old");
+  write("project/assets/models/rock/textures/mine.png", "kept");
+  write("source/scene.bin", "new");
+  const auto planned = plan(gltf("rock.gltf", { "scene.bin" }));
+  const auto before = tree(m_root);
+
+  EXPECT_TRUE(planned.clash);
+  EXPECT_FALSE(planned.replaceable);
+  EXPECT_NE(executeAssetImport(planned, ImportClashChoice::replace).error, "");
+  EXPECT_EQ(tree(m_root), before);
+
+  // Positive control: without that file the folder is replaced.
+  fs::remove(m_root / "assets/models/rock/textures/mine.png");
+  EXPECT_EQ(executeAssetImport(plan(gltf("rock.gltf", { "scene.bin" })), ImportClashChoice::replace).error, "");
+}
+
+TEST_F(AssetImportTest, AFolderAnotherRecordAlsoLiesInIsNotReplaced)
+{
+  AssetRegistry registry;
+  registry.registerAsset({ .uuid = uuids::uuid::from_string("55555555-5555-5555-5555-555555555555").value(),
+                           .type = AssetType::Model, .path = "assets/models/rock/rock.gltf" });
+  registry.registerAsset({ .uuid = uuids::uuid::from_string("66666666-6666-6666-6666-666666666666").value(),
+                           .type = AssetType::Texture, .path = "assets/models/rock/scene.bin" });
+  write("project/assets/models/rock/rock.gltf", "old");
+  write("project/assets/models/rock/scene.bin", "old");
+  write("source/scene.bin", "new");
+
+  const auto planned = planAssetImport(m_root, { gltf("rock.gltf", { "scene.bin" }), "", ImportKind::model },
+                                       recordedAssetPaths(registry));
+
+  EXPECT_TRUE(planned.clash);
+  EXPECT_FALSE(planned.replaceable);
+  EXPECT_NE(executeAssetImport(planned, ImportClashChoice::replace).error, "");
+  EXPECT_EQ(contents(m_root / "assets/models/rock/scene.bin"), "old");
+}
+
+TEST_F(AssetImportTest, ReplaceKeepsARecordWhoseFolderAndFileDifferInCase)
+{
+  AssetRegistry registry;
+  registry.registerAsset({ .uuid = uuids::uuid::from_string("77777777-7777-7777-7777-777777777777").value(),
+                           .type = AssetType::Model, .path = "assets/models/Rock/rock.gltf" });
+  write("source/scene.bin", "new");
+
+  const auto planned = planAssetImport(m_root, { gltf("ROCK.gltf", { "scene.bin" }), "", ImportKind::model },
+                                       recordedAssetPaths(registry));
+
+  EXPECT_TRUE(planned.replaceable);
+  EXPECT_EQ(planned.target, "assets/models/Rock");
+  EXPECT_EQ(executeAssetImport(planned, ImportClashChoice::replace).path, "assets/models/Rock/rock.gltf");
+  EXPECT_EQ(contents(m_root / "assets/models/Rock/scene.bin"), "new");
+}
+
+TEST_F(AssetImportTest, AReferenceTheFileSystemTakesForTheModelDoesNotOverwriteIt)
+{
+  write("source/\xC3\x84.gltf", "other");
+  if (!fs::exists(m_dir / "source" / pathFromUtf8("\xC3\xA4.gltf")))
+  {
+    GTEST_SKIP() << "The file system is case-sensitive.";
+  }
+
+  const auto planned = plan(gltf("rock.gltf", { "\xC3\x84.gltf" }), "\xC3\xA4");
+  const auto result = executeAssetImport(planned);
+
+  EXPECT_NE(result.error.find("overwrite"), std::string::npos) << result.error;
+  EXPECT_TRUE(fs::is_empty(m_root));
 }
 
 TEST_F(AssetImportTest, AFailedReplaceRestoresTheOldContent)
@@ -353,7 +421,7 @@ TEST_F(AssetImportTest, KeepBothSkipsARecordedName)
 
 TEST_F(AssetImportTest, AFailedReplaceOfARecordWithoutAFileLeavesNothing)
 {
-  const RecordedPath recorded = [](const std::string& path) { return std::optional(path); };
+  const RecordedPath recorded = [](const std::string& path) { return std::vector{ path }; };
   const auto planned = planAssetImport(m_root, { write("source/rock.obj", "new"), "", ImportKind::model }, recorded);
   const ImportMove fail = [](const fs::path&, const fs::path&, std::error_code& error) {
     error = std::make_error_code(std::errc::permission_denied);

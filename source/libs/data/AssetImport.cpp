@@ -23,9 +23,15 @@ namespace
     return assetsFolder(plan.kind) + "/" + stem + (plan.references.empty() ? plan.extension : std::string());
   }
 
+  // The model's own file name; a record's spelling of it can differ in case from its folder's.
+  std::string modelFile(const AssetImportPlan& plan, const std::string& stem)
+  {
+    return stem == plan.stem && !plan.recordedFile.empty() ? plan.recordedFile : stem + plan.extension;
+  }
+
   std::string recordPath(const AssetImportPlan& plan, const std::string& stem)
   {
-    const std::string file = stem + plan.extension;
+    const std::string file = modelFile(plan, stem);
 
     return assetsFolder(plan.kind) + "/" + (plan.references.empty() ? file : stem + "/" + file);
   }
@@ -101,9 +107,26 @@ namespace
     return std::ranges::equal(left, right, {}, lower, lower);
   }
 
+  std::vector<std::string> recordsAt(const AssetImportPlan& plan, const std::string& path)
+  {
+    return plan.recorded ? plan.recorded(path) : std::vector<std::string>();
+  }
+
+  // The recorded path that is this one, else one that differs only in case, else one inside it.
   std::optional<std::string> recordedSpelling(const AssetImportPlan& plan, const std::string& path)
   {
-    return plan.recorded ? plan.recorded(path) : std::nullopt;
+    const auto records = recordsAt(plan, path);
+    for (const auto& matches : { +[](const std::string& a, const std::string& b) { return a == b; },
+                                 &sameIgnoringCase })
+    {
+      const auto found = std::ranges::find_if(records, [&](const auto& record) { return matches(record, path); });
+      if (found != records.end())
+      {
+        return *found;
+      }
+    }
+
+    return records.empty() ? std::nullopt : std::optional(records.front());
   }
 
   bool isTaken(const AssetImportPlan& plan, const std::string& path)
@@ -115,7 +138,7 @@ namespace
   {
     for (const auto& reference : plan.references)
     {
-      if (sameIgnoringCase(reference, stem + plan.extension))
+      if (sameIgnoringCase(reference, modelFile(plan, stem)))
       {
         throw std::runtime_error("The model also names a file called " + reference + ". Pick another name.");
       }
@@ -187,7 +210,7 @@ namespace
     std::filesystem::create_directories(to.parent_path(), error);
     if (!error)
     {
-      std::filesystem::copy_file(from, to, std::filesystem::copy_options::overwrite_existing, error);
+      std::filesystem::copy_file(from, to, error);
     }
 
     if (error)
@@ -204,10 +227,25 @@ namespace
       return;
     }
 
-    copyFile(plan.source, under(staged, stem + plan.extension));
+    const auto model = under(staged, modelFile(plan, stem));
+    copyFile(plan.source, model);
     for (const auto& reference : plan.references)
     {
-      copyFile(under(plan.source.parent_path(), reference), under(staged, reference));
+      const auto from = under(plan.source.parent_path(), reference);
+      const auto to = under(staged, reference);
+      // Two names the file system takes for one, which is fine only when both mean the same source file.
+      if (std::filesystem::exists(to))
+      {
+        const auto& first = std::filesystem::equivalent(to, model) ? plan.source : to;
+        if (first != to && std::filesystem::equivalent(from, first))
+        {
+          continue;
+        }
+
+        throw std::runtime_error("The model names " + reference + ", which would overwrite another of its files.");
+      }
+
+      copyFile(from, to);
     }
   }
 
@@ -269,6 +307,21 @@ namespace
     return std::move(references.files);
   }
 
+  // Whether the import writes the file that is at this entry of the folder it replaces.
+  bool isRewritten(const AssetImportPlan& plan, const std::filesystem::path& folder, const std::filesystem::path& entry)
+  {
+    std::error_code error;
+    if (std::filesystem::equivalent(under(folder, modelFile(plan, plan.stem)), entry, error))
+    {
+      return true;
+    }
+
+    return std::ranges::any_of(plan.references, [&](const auto& reference) {
+      std::error_code referenceError;
+      return std::filesystem::equivalent(under(folder, reference), entry, referenceError);
+    });
+  }
+
   // False when what is at target holds more than this file or model.
   bool canReplace(const AssetImportPlan& plan, const std::filesystem::path& target)
   {
@@ -282,7 +335,28 @@ namespace
       return std::filesystem::is_regular_file(target);
     }
 
-    return std::filesystem::is_regular_file(under(target, plan.stem + plan.extension));
+    if (!std::filesystem::is_regular_file(under(target, modelFile(plan, plan.stem))))
+    {
+      return false;
+    }
+
+    return std::ranges::all_of(std::filesystem::recursive_directory_iterator(target), [&](const auto& entry) {
+      return std::filesystem::is_directory(entry.symlink_status()) || isRewritten(plan, target, entry.path());
+    });
+  }
+
+  // False when a record other than this model's lies in its folder.
+  bool onlyItsRecord(const AssetImportPlan& plan)
+  {
+    if (plan.references.empty())
+    {
+      return true;
+    }
+
+    const std::string own = recordPath(plan, plan.stem);
+
+    return std::ranges::all_of(recordsAt(plan, targetPath(plan, plan.stem)),
+                               [&](const auto& record) { return record == own; });
   }
 
   // Finds what already has the target and takes its spelling. A record's wins, since only its exact path keeps it.
@@ -319,7 +393,13 @@ namespace
       plan.extension = pathToUtf8(existing.extension());
     }
 
-    plan.replaceable = canReplace(plan, under(plan.root, targetPath(plan, plan.stem)));
+    if (record && !plan.references.empty())
+    {
+      plan.stem = pathToUtf8(existing.parent_path().filename());
+      plan.recordedFile = pathToUtf8(existing.filename());
+    }
+
+    plan.replaceable = canReplace(plan, under(plan.root, targetPath(plan, plan.stem))) && onlyItsRecord(plan);
   }
 
   void fillPlan(AssetImportPlan& plan, const AssetImportRequest& request)
@@ -357,26 +437,16 @@ RecordedPath recordedAssetPaths(const AssetRegistry& registry)
 {
   return [&registry](const std::string& path) {
     const std::string folder = path + "/";
-    std::optional<std::string> same;
-    std::optional<std::string> inside;
+    std::vector<std::string> found;
     for (const auto& [uuid, record] : registry.getAssets())
     {
-      if (record.path == path)
+      if (sameIgnoringCase(record.path, path) || sameIgnoringCase(record.path.substr(0, folder.size()), folder))
       {
-        return std::optional(record.path);
-      }
-
-      if (sameIgnoringCase(record.path, path))
-      {
-        same = record.path;
-      }
-      else if (sameIgnoringCase(record.path.substr(0, folder.size()), folder))
-      {
-        inside = record.path;
+        found.push_back(record.path);
       }
     }
 
-    return same ? same : inside;
+    return found;
   };
 }
 

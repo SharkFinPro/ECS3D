@@ -142,8 +142,8 @@ and type filter chips.
   folder named after the model. Keep them next to the model as it expects. The import is refused, and the dialog
   says why, if a file is missing or is named by an absolute path or one outside the model's folder.
 - If the name is already used in the project, choose Replace, Keep both or Cancel. Replace keeps the asset and
-  everything that uses it, but the old file cannot be brought back with undo. Replace is not offered when a model's
-  folder of that name holds a different model.
+  everything that uses it, but the old file cannot be brought back with undo. Replace is not offered when the model's folder
+  holds another asset or a file the import would not write, for example after the model's files were renamed.
 - Double-click a scene to make it the active scene. You can also drag a scene onto the viewport.
 - Drag a model or texture onto a matching slot in the Inspector. Drag a prefab onto the Objects panel to
   instantiate it, or onto an object row to instantiate it as a child.

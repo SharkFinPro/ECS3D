@@ -29,8 +29,8 @@ enum class ImportClashChoice {
   keepBoth
 };
 
-// The recorded path that is this project-relative one or lies inside it, ignoring case, in the record's spelling.
-using RecordedPath = std::function<std::optional<std::string>(const std::string& path)>;
+// The recorded paths that are this project-relative one or lie inside it, ignoring case, in the records' spelling.
+using RecordedPath = std::function<std::vector<std::string>(const std::string& path)>;
 
 // The paths the registry's records name, whether or not the project holds a file there.
 [[nodiscard]] RecordedPath recordedAssetPaths(const AssetRegistry& registry);
@@ -43,10 +43,12 @@ struct AssetImportPlan {
   std::vector<std::string> references;
   std::string stem;
   std::string extension;
+  // The model file's name as a record spells it, when a record names the model in its own folder.
+  std::string recordedFile;
   // The file or folder the import writes, relative to the root, and whether a file or a record already has it.
   std::string target;
   bool clash = false;
-  // False when replacing what is there would delete something other than this file or model.
+  // False when replacing what is there would delete a file the import does not write, or strand another record.
   bool replaceable = true;
   RecordedPath recorded;
   std::string error;
