@@ -107,6 +107,9 @@ private:
 
   profile::Lane m_profileLane{"client", 4096};
 
+  // F2 shows and hides the volume sliders.
+  bool m_showSoundControls = false;
+
   StatsOverlayMode m_statsMode = StatsOverlayMode::off;
   statsOverlay::StateUpdateGap m_stateUpdateGap;
   uint8_t m_stateIntervalCounter = 0;
@@ -163,6 +166,8 @@ private:
   void sendInput();
 
   void displayConnectionNotice();
+
+  void displaySoundControls();
 
   void displayStatsOverlay();
 

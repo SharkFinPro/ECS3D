@@ -24,6 +24,7 @@ add_library(${PROJECT_NAME}
   AudioSystem.h
   AudioVoice.cpp
   AudioVoice.h
+  AudioVolumeApply.h
   MiniaudioImpl.cpp
   StaApartment.cpp
   StaApartment.h

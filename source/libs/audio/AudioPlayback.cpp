@@ -62,6 +62,11 @@ void AudioPlayback::windowStateChanged(const bool minimized)
   }
 }
 
+void AudioPlayback::setGroupVolume(const AudioGroup group, const float volume)
+{
+  m_system.setGroupVolume(group, volume);
+}
+
 AudioEngine& AudioPlayback::engine()
 {
   return m_engine;

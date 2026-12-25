@@ -7,6 +7,7 @@
 #include "ModalPopups.h"
 #include "RayTracingApply.h"
 #include "SettingsPanelLayout.h"
+#include <AudioSettings.h>
 #include <EditorCameraSettings.h>
 #include <EditorGizmoSettings.h>
 #include <EditorScriptSettings.h>
@@ -37,6 +38,7 @@ namespace {
   constexpr const char* appearanceLabel = "Appearance";
   constexpr const char* viewportLabel = "Viewport";
   constexpr const char* displayLabel = "Display";
+  constexpr const char* soundLabel = "Sound";
   constexpr const char* keybindsLabel = "Keybinds";
   constexpr const char* scriptsLabel = "Scripts";
 
@@ -57,7 +59,7 @@ namespace {
   [[nodiscard]] float navWidth()
   {
     const float widestLabel = std::max({ textWidth(appearanceLabel), textWidth(viewportLabel),
-                                         textWidth(displayLabel),
+                                         textWidth(displayLabel), textWidth(soundLabel),
                                          textWidth(keybindsLabel), textWidth(scriptsLabel) });
 
     return std::max(minNavWidth, navLabelInset * 2.0f + widestLabel + 2.0f * ImGui::GetStyle().WindowPadding.x);
@@ -286,6 +288,10 @@ void SettingsPanel::drawWindow()
         displayPostProcessing();
         break;
 
+      case Section::sound:
+        displaySound();
+        break;
+
       case Section::keybinds:
         displayKeybinds();
         break;
@@ -325,6 +331,11 @@ void SettingsPanel::displayNav()
   if (gc::menuRow(displayLabel, gc::SecIcon::play, 34.0f, m_section == Section::display))
   {
     m_section = Section::display;
+  }
+
+  if (gc::menuRow(soundLabel, gc::SecIcon::speaker, 34.0f, m_section == Section::sound))
+  {
+    m_section = Section::sound;
   }
 
   if (gc::menuRow(keybindsLabel, gc::SecIcon::block, 34.0f, m_section == Section::keybinds))
@@ -687,6 +698,39 @@ void SettingsPanel::displayPostProcessing()
   if (changed)
   {
     postProcessingSettings::save(*m_settings, postProcessingSettings::editorKeys, values);
+  }
+}
+
+void SettingsPanel::displaySound()
+{
+  gc::sectionLabel("Sound");
+
+  ImGui::TextColored(theme::t2, "How loud scenes play in the editor. Applies as you drag.");
+
+  ImGui::Spacing();
+
+  auto volumes = audioSettings::load(*m_settings, audioSettings::editorKeys);
+  const auto slider = [](const char* label, float& volume) {
+    return gc::accentSlider(label, &volume, audioSettings::minVolume, audioSettings::maxVolume);
+  };
+
+  // Not short-circuited: every slider has to draw each frame.
+  bool changed = slider("Master", volumes.master);
+  changed |= slider("Music", volumes.music);
+  changed |= slider("Effects", volumes.effects);
+  changed |= slider("Voice", volumes.voice);
+
+  ImGui::Spacing();
+
+  if (ImGui::Button("Reset sound"))
+  {
+    volumes = {};
+    changed = true;
+  }
+
+  if (changed)
+  {
+    audioSettings::save(*m_settings, audioSettings::editorKeys, volumes);
   }
 }
 

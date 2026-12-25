@@ -99,6 +99,16 @@ advances when the editor replaces an imported file, so the new file is heard the
 already playing keeps the old one. A reset drops every clip, whichever file changed, so a sound that is playing carries
 on while its clip loads again, and one that has yet to start waits for it.
 
+## Volumes
+
+Each user's master, music, effects and voice volumes (0 to 1, default 1) are preferences, not project data:
+`audioSettings` (`settings/AudioSettings.h`) keeps them under `client.audio.*` in `client-settings.json` and
+`editor.audio.*` in `settings.json`. `applyAudioVolumes` (`AudioVolumeApply.h`) hands the master to the engine and
+the rest to the `AudioSystem`, so a sound plays at master times group. Playing voices take a change without
+restarting. The master does not enter the choice of which sounds play; a group volume does, through the gain above.
+
+The editor and the client apply their volumes every frame, so a slider is heard while it is dragged.
+
 ## Listener
 
 `chooseAudioListener` (`AudioListenerSelection.h`) takes an active `AudioListener` on an object of this client's player

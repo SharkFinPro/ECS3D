@@ -15,6 +15,8 @@
 #include <objects/ObjectManager.h>
 #include <objects/Object.h>
 #include <AudioPlayback.h>
+#include <AudioSettings.h>
+#include <AudioVolumeApply.h>
 #include <GpuAssetCache.h>
 #include <LightGizmoVisibility.h>
 #include <GridVisibility.h>
@@ -798,6 +800,8 @@ void EditorApp::updateAudio()
 {
   const auto scene = m_sceneManager->getCurrentScene();
 
+  // Every frame, so that a slider in the Settings panel is heard while it is dragged.
+  applyAudioVolumes(*m_audio, audioSettings::load(*m_settings, audioSettings::editorKeys));
   m_audio->setProjectRoot(m_assetCache->getProjectRoot());
   m_audio->update({
     .status = m_connectionTracker.audibleStatus(m_sceneStatus),

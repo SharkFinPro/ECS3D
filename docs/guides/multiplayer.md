@@ -149,6 +149,9 @@ with `--player-max-message`, `--player-rate` (`0` for no rate limit) or `--playe
 - **Fullscreen.** Press F11 in a client to switch between windowed and fullscreen. The client remembers the choice
   for the next launch. Start a client with `--windowed` to open it windowed this once without changing the
   remembered choice.
+- **Sound volume.** Press F2 in a client to show or hide the Master, Music, Effects and Voice sliders. The client
+  remembers them, apart from the editor's, under `client.audio.master`, `client.audio.music`,
+  `client.audio.effects` and `client.audio.voice` (0 to 1) in `client-settings.json`.
 - **Post effects.** The client has no menu for them either. Set `client.display.taa`, `client.display.bloom` and
   `client.display.autoExposure` (`true` or `false`), `client.display.toneMap` (`clamp`, `reinhard`, `acesFitted` or
   `khronosPbrNeutral`), `client.display.taaCurrentWeight` (0.02 to 0.5), `client.display.exposureEv` (-10 to 10),

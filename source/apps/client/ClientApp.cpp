@@ -1,5 +1,7 @@
 #include "ClientApp.h"
 #include <AudioPlayback.h>
+#include <AudioSettings.h>
+#include <AudioVolumeApply.h>
 #include <ComponentRegistry.h>
 #include <ComponentRegistration.h>
 #include <ProjectChecksum.h>
@@ -219,6 +221,8 @@ void ClientApp::run()
       toggleFullscreen();
     }
 
+    displaySoundControls();
+
     m_settings->update();
 
     displayStatsOverlay();
@@ -244,6 +248,13 @@ void ClientApp::sendInput()
   const auto& mousePos = ImGui::GetIO().MousePos;
   input::setView(snapshot, mousePos.x, mousePos.y, { rect.x, rect.y, rect.width, rect.height },
                  snapshot.focused ? viewCamera : std::nullopt);
+
+  // Clicks and scrolling on the sound window are not the game's.
+  if (m_showSoundControls && ImGui::GetIO().WantCaptureMouse)
+  {
+    snapshot.buttons = 0;
+    snapshot.scrollY = 0.0f;
+  }
 
   // Discrete state we de-dup on (don't resend an unchanged keyboard/button/cursor every frame). Cursor
   // position is included so mouse movement triggers a send; delta rides along in the same message.
@@ -327,6 +338,46 @@ void ClientApp::displayConnectionNotice()
   if (ImGui::Button("Close"))
   {
     glfwSetWindowShouldClose(m_renderer->getWindow()->getWindow(), true);
+  }
+  ImGui::End();
+}
+
+void ClientApp::displaySoundControls()
+{
+  if (ImGui::IsKeyPressed(ImGuiKey_F2, false) && !ImGui::GetIO().WantTextInput)
+  {
+    m_showSoundControls = !m_showSoundControls;
+  }
+
+  if (!m_showSoundControls)
+  {
+    return;
+  }
+
+  const auto viewport = ImGui::GetMainViewport();
+  ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+
+  constexpr auto flags = ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize
+    | ImGuiWindowFlags_NoSavedSettings;
+
+  if (ImGui::Begin("Sound", &m_showSoundControls, flags))
+  {
+    auto volumes = audioSettings::load(*m_settings, audioSettings::clientKeys);
+    const auto slider = [](const char* label, float& volume) {
+      return ImGui::SliderFloat(label, &volume, audioSettings::minVolume, audioSettings::maxVolume, "%.2f",
+                                ImGuiSliderFlags_AlwaysClamp);
+    };
+
+    // Not short-circuited: every slider has to draw each frame.
+    bool changed = slider("Master", volumes.master);
+    changed |= slider("Music", volumes.music);
+    changed |= slider("Effects", volumes.effects);
+    changed |= slider("Voice", volumes.voice);
+
+    if (changed)
+    {
+      audioSettings::save(*m_settings, audioSettings::clientKeys, volumes);
+    }
   }
   ImGui::End();
 }
@@ -644,6 +695,8 @@ void ClientApp::updateAudio() const
 {
   const auto scene = m_sceneManager->getCurrentScene();
 
+  // Every frame, so that what is heard always matches the stored volumes.
+  applyAudioVolumes(*m_audio, audioSettings::load(*m_settings, audioSettings::clientKeys));
   m_audio->setProjectRoot(m_assetCache->getProjectRoot());
   m_audio->update({
     .status = m_connectionLost ? SceneStatus::stopped : m_sceneStatus,

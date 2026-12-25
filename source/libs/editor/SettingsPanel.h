@@ -55,6 +55,7 @@ private:
     appearance,
     viewport,
     display,
+    sound,
     keybinds,
     scripts
   };
@@ -94,6 +95,8 @@ private:
   void displayRendering();
 
   void displayPostProcessing();
+
+  void displaySound();
 
   void displayKeybinds();
 
