@@ -208,6 +208,8 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
         }
 
         renderObject->setReflectivity(modelRenderer->getReflectivity());
+        renderObject->setRefractivity(modelRenderer->getRefractivity());
+        renderObject->setIndexOfRefraction(modelRenderer->getIndexOfRefraction());
 
         renderer->getRenderingManager()->getRenderer3D()->renderPickableObject(
           renderObject,

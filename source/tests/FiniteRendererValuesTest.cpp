@@ -52,12 +52,15 @@ namespace {
     return message;
   }
 
-  net::Message packedModel(const float reflectivity)
+  net::Message packedModel(const float reflectivity, const float refractivity = 0.0f,
+                           const float indexOfRefraction = 1.0f)
   {
     net::Message message(net::MessageType::undefined);
     message.write(ComponentType::modelRenderer);
     message.write(false);
     message.write(reflectivity);
+    message.write(refractivity);
+    message.write(indexOfRefraction);
     message.write(uuids::uuid());
     message.write(uuids::uuid());
     message.write(uuids::uuid());
@@ -238,6 +241,76 @@ TEST(FiniteRendererValues, ModelLoadFromJSONAppliesFiniteReflectivityAndDefaults
   EXPECT_FLOAT_EQ(model->getReflectivity(), 0.0f);
 }
 
+TEST(FiniteRendererValues, ModelUnpackRefusesNonFiniteRefractionAndChangesNothing)
+{
+  for (const float bad : { notANumber, infinity })
+  {
+    for (const auto& message : { packedModel(0.1f, bad, 1.5f), packedModel(0.1f, 0.5f, bad) })
+    {
+      const auto model = makeComponent<ModelRenderer>("ModelRenderer");
+      ASSERT_NE(model, nullptr);
+      const auto before = model->serialize();
+
+      auto reader = readerPastTag(message);
+      EXPECT_THROW(model->unpack(reader), RefusedPayload);
+
+      EXPECT_EQ(model->serialize(), before);
+    }
+  }
+}
+
+TEST(FiniteRendererValues, ModelRefractionSettersAndUnpackClamp)
+{
+  const auto model = makeComponent<ModelRenderer>("ModelRenderer");
+  ASSERT_NE(model, nullptr);
+
+  model->setRefractivity(2.0f);
+  model->setIndexOfRefraction(50.0f);
+  EXPECT_FLOAT_EQ(model->getRefractivity(), 1.0f);
+  EXPECT_FLOAT_EQ(model->getIndexOfRefraction(), ModelRenderer::maximumIndexOfRefraction);
+
+  model->setRefractivity(-1.0f);
+  model->setIndexOfRefraction(0.0f);
+  EXPECT_FLOAT_EQ(model->getRefractivity(), 0.0f);
+  EXPECT_FLOAT_EQ(model->getIndexOfRefraction(), ModelRenderer::minimumIndexOfRefraction);
+
+  const auto message = packedModel(0.0f, 7.0f, -3.0f);
+  auto reader = readerPastTag(message);
+  model->unpack(reader);
+  EXPECT_FLOAT_EQ(model->getRefractivity(), 1.0f);
+  EXPECT_FLOAT_EQ(model->getIndexOfRefraction(), ModelRenderer::minimumIndexOfRefraction);
+}
+
+TEST(FiniteRendererValues, ModelLoadFromJSONReadsRefractionAndDefaultsWhenAbsent)
+{
+  const auto model = makeComponent<ModelRenderer>("ModelRenderer");
+  ASSERT_NE(model, nullptr);
+
+  nlohmann::json data = {
+    { "shouldRender", true },
+    { "refractivity", 0.8f },
+    { "indexOfRefraction", 1.5f },
+    { "modelUUID", "" },
+    { "textureUUID", "" },
+    { "specularMapUUID", "" }
+  };
+  model->loadFromJSON(data);
+  EXPECT_FLOAT_EQ(model->getRefractivity(), 0.8f);
+  EXPECT_FLOAT_EQ(model->getIndexOfRefraction(), 1.5f);
+
+  data["refractivity"] = nullptr;
+  data["indexOfRefraction"] = std::numeric_limits<double>::infinity();
+  model->loadFromJSON(data);
+  EXPECT_FLOAT_EQ(model->getRefractivity(), 0.8f);
+  EXPECT_FLOAT_EQ(model->getIndexOfRefraction(), 1.5f);
+
+  data.erase("refractivity");
+  data.erase("indexOfRefraction");
+  model->loadFromJSON(data);
+  EXPECT_FLOAT_EQ(model->getRefractivity(), 0.0f);
+  EXPECT_FLOAT_EQ(model->getIndexOfRefraction(), 1.0f);
+}
+
 TEST(FiniteRendererValues, TransformUnpackRefusesNonFiniteInputAndChangesNothing)
 {
   for (const float bad : { notANumber, infinity })
@@ -313,6 +386,8 @@ namespace {
   {
     model.setShouldRender(true);
     model.setReflectivity(0.4f);
+    model.setRefractivity(0.6f);
+    model.setIndexOfRefraction(1.5f);
     model.setModelUUID(modelId);
     model.setTextureUUID(textureId);
     model.setSpecularMapUUID(specularId);
@@ -322,6 +397,8 @@ namespace {
   {
     EXPECT_TRUE(model.getShouldRender());
     EXPECT_FLOAT_EQ(model.getReflectivity(), 0.4f);
+    EXPECT_FLOAT_EQ(model.getRefractivity(), 0.6f);
+    EXPECT_FLOAT_EQ(model.getIndexOfRefraction(), 1.5f);
     EXPECT_EQ(model.getModelUUID(), modelId);
     EXPECT_EQ(model.getTextureUUID(), textureId);
     EXPECT_EQ(model.getSpecularMapUUID(), specularId);
