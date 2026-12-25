@@ -1,6 +1,7 @@
 #include "ComponentRegistration.h"
 #include "ComponentRegistry.h"
 #include "objects/components/AudioListener.h"
+#include "objects/components/AudioSource.h"
 #include "objects/components/Transform.h"
 #include "objects/components/RigidBody.h"
 #include "objects/components/ModelRenderer.h"
@@ -55,6 +56,7 @@ void registerDataComponents(ComponentRegistry& componentRegistry)
   // Plays a particle effect on its owner; playback lives in the renderer.
   componentRegistry.registerComponent("ParticleEmitter", [] { return std::make_shared<ParticleEmitter>(); });
 
-  // Where the scene is heard from.
+  // A sound on an object, and where the scene is heard from.
+  componentRegistry.registerComponent("AudioSource", [] { return std::make_shared<AudioSource>(); });
   componentRegistry.registerComponent("AudioListener", [] { return std::make_shared<AudioListener>(); });
 }

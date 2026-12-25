@@ -154,6 +154,7 @@ namespace {
       { "FixedJoint", { { "connectedObject", uuid } } },
       { "HingeJoint", { { "axis", offset }, { "anchor", offset } } },
       { "ParticleEmitter", { { "effect", uuid }, { "speed", 0.3 } } },
+      { "AudioSource", { { "clip", uuid }, { "volume", 0.3 }, { "minDistance", 40.0 }, { "maxDistance", 8.0 } } },
       { "AudioListener", { { "active", false } } }
     };
 

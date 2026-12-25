@@ -113,6 +113,11 @@ namespace {
       return "spot";
     }
 
+    if (field == "group")
+    {
+      return "voice";
+    }
+
     return field == "className" ? "Mover" : "12345678-1234-1234-1234-123456789abc";
   }
 
@@ -137,7 +142,8 @@ namespace {
         return result;
       }
       case nlohmann::json::value_t::number_float:
-        return value.get<double>() + 0.25;
+        // Volume defaults to its upper limit, so it can only change downwards.
+        return value.get<double>() + (field == "volume" ? -0.25 : 0.25);
       case nlohmann::json::value_t::number_integer:
       case nlohmann::json::value_t::number_unsigned:
         return changedInteger(value.get<std::int64_t>());
