@@ -5,6 +5,7 @@
 #include <ChecksumSchedule.h>
 #include <ServerTransport.h>
 #include <PlayerSlots.h>
+#include <edits/HistoryWire.h>
 #include <Lane.h>
 #include <PhysicsSystem.h>
 #include <PlayerLimits.h>
@@ -264,6 +265,12 @@ private:
   [[nodiscard]] bool isMessageAuthorized(const net::Message& message, int32_t senderId) const;
 
   void handleEditorMessage(const net::Message& message, int32_t senderId);
+
+  // Handles the edit a historyStep wraps, and answers historyRefused to the sender when it is refused.
+  void handleHistoryStep(const net::Message& message, int32_t senderId);
+
+  // Of the edit being handled; only handleHistoryStep reads it.
+  edits::EditVerdict m_editVerdict;
 
   void handleJoin(const net::Message& message, int32_t senderId);
 

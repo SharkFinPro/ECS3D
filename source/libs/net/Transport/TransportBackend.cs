@@ -38,7 +38,7 @@ internal abstract class TransportBackend
   protected const byte RoleEditor = 1;
 
   // Raise whenever an incompatible wire change ships; a server refuses any other version.
-  internal const ushort ProtocolVersion = 3;
+  internal const ushort ProtocolVersion = 4;
 
   // The version this backend's client sends, internal so ECS3DManagedTests can send another.
   internal ushort AnnouncedVersion = ProtocolVersion;

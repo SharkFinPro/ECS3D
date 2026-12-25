@@ -100,6 +100,10 @@ void EditorApp::applyStatusMessage(const net::Message& message)
       handleAssetChange(message);
       break;
 
+    case net::MessageType::historyRefused:
+      handleHistoryRefused(message);
+      break;
+
     case net::MessageType::serverStats:
       m_remoteStats.apply(message);
       break;

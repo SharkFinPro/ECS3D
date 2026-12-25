@@ -317,14 +317,18 @@ TEST(TerrainEditHistoryBudget, RejectedRequestsAndMovesKeepTheTotalExact)
   world.record(0);
   world.record(1);
 
-  ASSERT_TRUE(world.undo().ok());
-  world.history.reportUndoRejected();
-  EXPECT_EQ(world.history.pinnedBytes(), world.strokeBytes);
+  // Both strokes are of one terrain, so the refused one is rejected alone on the redo stack.
+  const auto undone = world.undo();
+  ASSERT_TRUE(undone.ok());
+  ASSERT_TRUE(world.history.reportRejected(undone.entryId, *world.scene.objectManager).has_value());
+  EXPECT_EQ(world.history.pinnedBytes(), 0u);
+  world.history.record(world.stroke(1));
 
   world.history.record(world.stroke(0));
   ASSERT_TRUE(world.undo().ok());
-  ASSERT_TRUE(world.redo().ok());
-  world.history.reportRedoRejected();
+  const auto redone = world.redo();
+  ASSERT_TRUE(redone.ok());
+  ASSERT_TRUE(world.history.reportRejected(redone.entryId, *world.scene.objectManager).has_value());
   EXPECT_EQ(world.history.pinnedBytes(), world.strokeBytes);
 
   edits::EditHistory moved(std::move(world.history));

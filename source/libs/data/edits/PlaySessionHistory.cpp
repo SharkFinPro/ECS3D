@@ -94,6 +94,19 @@ bool PlaySessionHistory::observeStatus(const SceneStatus status)
   return swapped;
 }
 
+std::optional<HistoryRejection> PlaySessionHistory::reportRejected(const std::uint64_t entryId,
+                                                                   const ObjectManager& objectManager,
+                                                                   const AssetRegistry* assetRegistry)
+{
+  auto rejection = m_current.reportRejected(entryId, objectManager, assetRegistry);
+  if (!rejection && m_authored.has_value())
+  {
+    rejection = m_authored->reportRejected(entryId, objectManager, assetRegistry);
+  }
+
+  return rejection;
+}
+
 void PlaySessionHistory::clear()
 {
   m_current.clear();

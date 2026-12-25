@@ -329,6 +329,7 @@ TEST(ProtocolFraming, IsMutationMessageMatchesTheDocumentedEditorMutationPath)
   EXPECT_TRUE(net::isMutationMessage(net::MessageType::terrainChunks));
   EXPECT_TRUE(net::isMutationMessage(net::MessageType::terrainEdit));
   EXPECT_TRUE(net::isMutationMessage(net::MessageType::projectRoot));
+  EXPECT_TRUE(net::isMutationMessage(net::MessageType::historyStep));
 }
 
 TEST(ProtocolFraming, OnlyInputStateIsDroppableWhenBehind)
@@ -352,7 +353,13 @@ TEST(ProtocolFraming, TheChecksumMessagesAreNamedAndNotMutations)
   EXPECT_EQ(net::messageTypeName(net::MessageType::snapshotRequest), "snapshotRequest");
   EXPECT_FALSE(net::isMutationMessage(net::MessageType::projectChecksum));
   EXPECT_FALSE(net::isMutationMessage(net::MessageType::snapshotRequest));
-  EXPECT_EQ(static_cast<std::size_t>(net::MessageType::snapshotRequest) + 1, net::messageTypeCount);
+}
+
+TEST(ProtocolFraming, TheHistoryMessagesAreNamedAndLast)
+{
+  EXPECT_EQ(net::messageTypeName(net::MessageType::historyStep), "historyStep");
+  EXPECT_EQ(net::messageTypeName(net::MessageType::historyRefused), "historyRefused");
+  EXPECT_EQ(static_cast<std::size_t>(net::MessageType::historyRefused) + 1, net::messageTypeCount);
 }
 
 TEST(ProtocolFraming, IsMutationMessageIsFalseForEverythingElse)
@@ -375,6 +382,7 @@ TEST(ProtocolFraming, IsMutationMessageIsFalseForEverythingElse)
   EXPECT_FALSE(net::isMutationMessage(net::MessageType::statsSubscribe));
   EXPECT_FALSE(net::isMutationMessage(net::MessageType::serverStats));
   EXPECT_FALSE(net::isMutationMessage(net::MessageType::terrainPaletteAnswer));
+  EXPECT_FALSE(net::isMutationMessage(net::MessageType::historyRefused));
 }
 
 TEST(ProtocolFraming, EveryMessageTypeIsClassifiedAsExactlyTheDocumentedMutationSet)
@@ -383,7 +391,7 @@ TEST(ProtocolFraming, EveryMessageTypeIsClassifiedAsExactlyTheDocumentedMutation
     net::MessageType::editComponent, net::MessageType::sceneEdit, net::MessageType::sceneControl,
     net::MessageType::loadProject, net::MessageType::addAsset, net::MessageType::renameAsset,
     net::MessageType::removeAsset, net::MessageType::terrainChunks,
-    net::MessageType::terrainEdit, net::MessageType::projectRoot
+    net::MessageType::terrainEdit, net::MessageType::projectRoot, net::MessageType::historyStep
   };
 
   // Every byte value, not just the named enumerators, so a mutation type appended without updating the set

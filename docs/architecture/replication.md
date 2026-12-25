@@ -29,7 +29,9 @@ too far behind or fails a send, so a live connection misses none; a view that jo
 
 Edits flow the other way as typed commands (`editComponent`, `sceneEdit`, `sceneControl`, `loadProject`, `addAsset`,
 `renameAsset`, `removeAsset`, `projectRoot`, `terrainEdit`, and the editor's `terrainChunks` upload) that only a
-connection authorized as `Role::editor` on an `--edit` server may send. The terrain messages (`terrainEdit`, the
+connection authorized as `Role::editor` on an `--edit` server may send. An undo or redo wraps its commands in
+`historyStep`, and a refused one is answered with `historyRefused` to the sender alone (see
+[undo-redo.md](undo-redo.md#refusals-by-the-server)). The terrain messages (`terrainEdit`, the
 `terrainChunks` upload and chunk request, and the `terrainPaletteAnswer` that comes back) are in
 [terrain.md](terrain.md#replication). A third direction exists for `serverLog` alone: server → editor
 connections only, unicast via `NetServer::sendToEditors` rather than broadcast to every connection — see
