@@ -18,7 +18,10 @@ decides when, and keeps the field in step with undo and outside renames; a multi
 "kind" - renders each shared component once against the first object, and propagates the top-level `serialize()`
 key(s) that changed to the other objects' own components via `ComponentFieldDelta.h`'s field-delta helpers, so
 an edit lands on the field that actually moved while each object's other fields keep whatever values they
-already had; the disagreeing keys are threaded into `ComponentEditor::GuiHandler` as a `MixedFields` set (empty
+already had (`componentFieldDelta::MultiEditGesture` holds a multi-frame edit: each object builds
+on its current state, a field put back where the gesture began returns to each object's own start value, and an edit of
+nothing reasserts an asset or hull only on the gesture's first frame); the disagreeing keys are
+threaded into `ComponentEditor::GuiHandler` as a `MixedFields` set (empty
 on the single-selection path) so each differing field's own widget shows a distinct mixed state - a dash -
 instead of silently displaying the primary object's value, via ImGui's `ImGuiItemFlags_MixedValue` for the stock
 Drag/Checkbox/ColorEdit3 widgets this wraps (a Script field's bool still resolves a mixed click to true itself,
@@ -211,6 +214,16 @@ The Particle Emitter section (`components/ParticleEmitterEditor.cpp`) has an Eff
 Clear button resets it to none), Play On Start, Speed and Destroy When Finished. Playing is shown read-only: it is live
 runtime state whose authored value must follow Play On Start (an edit while stopped would make the object start paused,
 contrary to the file), and serialize-based undo records and multi-select deltas do not see it.
+
+The Audio Source section (`components/AudioSourceEditor.cpp`) has a Clip asset slot (drop a sound; Clear resets it to
+none), a Group combo, Play On Start, a read-only Playing box as on the emitter, Loop, Volume, Pitch, Spatial, and Min
+and Max Distance while spatial (or while a multi-selection disagrees about it). Distances are world units, like the
+Transform, and a tooltip says how many make a meter. `AudioSourceEdits.h` holds the decisions: a widget that leaves the
+primary as it was is no edit, so it cannot make a multi-selection copy the primary's clip, and Max Distance is not set
+below the min. A mixed Group previews as a dash. A multi-selection never copies a `maxDistance` that only read as the
+`minDistance` beside it (`componentFieldDelta::propagatedKeys`); each other object keeps its own max, which reads as
+the min while the new min passes it. The Audio Listener section
+(`components/AudioListenerEditor.cpp`) has Active and a one-line hint. Nothing plays the sound yet.
 
 The Terrain component section draws a read-only Chunks and Surface readout, a Sculpt checkbox (terrain mode) and a
 Materials block, and the Assets panel's Create items include "New Terrain". The create flow, terrain mode, the brush

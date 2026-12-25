@@ -62,6 +62,7 @@ set(ECS3D_IMGUI_SOURCES
 
 add_executable(${PROJECT_NAME}
   AddAssetConflictLogTest.cpp
+  AudioInspectorTest.cpp
   AudioListenerTest.cpp
   AudioSourceTest.cpp
   BadMessageLimiterTest.cpp
@@ -436,6 +437,7 @@ add_executable(${PROJECT_NAME}
   ObjectComponentsChangedTest.cpp
   RuntimeObjectTest.cpp
   ObjectHierarchyTest.cpp
+  MultiEditGestureTest.cpp
   MultiSelectEditTest.cpp
   ObjectManagerLifecycleTest.cpp
   ObjectManagerInstantiationTest.cpp

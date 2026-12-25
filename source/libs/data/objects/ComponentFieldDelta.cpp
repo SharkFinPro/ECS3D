@@ -5,6 +5,7 @@
 #include <nlohmann/json.hpp>
 #include <algorithm>
 #include <iterator>
+#include <utility>
 
 namespace componentFieldDelta {
   std::string componentSignature(const std::shared_ptr<Component>& component)
@@ -268,6 +269,46 @@ namespace componentFieldDelta {
     {
       return std::ranges::find(hullGroup, key) != hullGroup.end();
     }
+
+    // An audio source reads its max distance as at least the min, so a min edit can move it without being an edit
+    // of it: the max then reads as the new min, or drops from the old min to reveal the stored value.
+    bool maxFollowedMin(const nlohmann::json& before, const nlohmann::json& after)
+    {
+      const auto& maxAfter = after.at("maxDistance");
+
+      return maxAfter == after.at("minDistance") ||
+             (before.at("maxDistance") == before.at("minDistance") && maxAfter <= before.at("maxDistance"));
+    }
+
+    // Puts one touched field of `target` back to what `start` holds.
+    void restoreField(nlohmann::json& target, const nlohmann::json& start, const std::string& key,
+                      const std::string& entryName)
+    {
+      if (!start.contains(key) || !target.contains(key))
+      {
+        return;
+      }
+
+      if (entryName.empty())
+      {
+        target[key] = start.at(key);
+        return;
+      }
+
+      const auto* startEntry = findEntryByName(start.at(key), entryName);
+      if (!startEntry || !startEntry->contains("value"))
+      {
+        return;
+      }
+
+      for (auto& entry : target[key])
+      {
+        if (entry.contains("name") && entry.at("name") == entryName)
+        {
+          entry["value"] = startEntry->at("value");
+        }
+      }
+    }
   }
 
   std::vector<std::string> linkedMixedKeys(const std::vector<std::string>& mixedKeys)
@@ -283,10 +324,29 @@ namespace componentFieldDelta {
     std::vector<std::string> reasserted;
     std::ranges::copy_if(mixedKeys, std::back_inserter(reasserted), [](const std::string& key)
     {
-      return inHullGroup(key) || key == "effect";
+      return inHullGroup(key) || key == "effect" || key == "clip";
     });
 
     return reasserted;
+  }
+
+  std::vector<std::string> propagatedKeys(const std::vector<std::string>& mixedKeys, const nlohmann::json& before,
+                                          const nlohmann::json& after)
+  {
+    auto keys = changedTopLevelKeys(before, after);
+    if (keys.empty())
+    {
+      // A drop of the hull or asset the primary already holds still means "set the selection to this".
+      keys = reassertedMixedKeys(mixedKeys);
+    }
+
+    if (std::ranges::find(keys, "minDistance") != keys.end() &&
+        std::ranges::find(keys, "maxDistance") != keys.end() && maxFollowedMin(before, after))
+    {
+      std::erase(keys, "maxDistance");
+    }
+
+    return withLinkedKeys(keys, after);
   }
 
   std::vector<std::string> withLinkedKeys(const std::vector<std::string>& keys, const nlohmann::json& after)
@@ -360,5 +420,73 @@ namespace componentFieldDelta {
     }
 
     return merged;
+  }
+
+  MultiEditGesture::MultiEditGesture(std::vector<nlohmann::json> starts)
+    : m_starts(std::move(starts))
+  {}
+
+  void MultiEditGesture::advance(const std::vector<std::string>& mixedKeys, const nlohmann::json& primaryNow)
+  {
+    const auto& primaryBefore = m_starts.front();
+    m_keys = propagatedKeys(m_started ? std::vector<std::string>{} : mixedKeys, primaryBefore, primaryNow);
+
+    if (!m_started && changedTopLevelKeys(primaryBefore, primaryNow).empty())
+    {
+      m_reasserted = m_keys;
+    }
+    m_started = true;
+
+    for (const auto& key : m_reasserted)
+    {
+      if (std::ranges::find(m_keys, key) == m_keys.end())
+      {
+        m_keys.push_back(key);
+      }
+    }
+
+    m_primaryNow = primaryNow;
+    touch();
+  }
+
+  void MultiEditGesture::touch()
+  {
+    for (const auto& key : m_keys)
+    {
+      if (m_primaryNow.contains(key) && isNamedEntryArray(m_primaryNow.at(key)))
+      {
+        for (const auto& name : changedEntryNames(m_starts.front().at(key), m_primaryNow.at(key)))
+        {
+          m_touched.emplace(key, name);
+        }
+        continue;
+      }
+
+      m_touched.emplace(key, std::string{});
+
+      // Setting a min or a near plane can raise the max or far plane beside it, so each object starts again from
+      // its own.
+      if (key == "minDistance")
+      {
+        m_touched.emplace("maxDistance", std::string{});
+      }
+      else if (key == "nearPlane")
+      {
+        m_touched.emplace("farPlane", std::string{});
+      }
+    }
+  }
+
+  nlohmann::json MultiEditGesture::stateFor(const std::size_t index, const nlohmann::json& current) const
+  {
+    const auto& start = m_starts.at(index);
+
+    nlohmann::json base = current;
+    for (const auto& [key, entryName] : m_touched)
+    {
+      restoreField(base, start, key, entryName);
+    }
+
+    return applyKeyDelta(base, m_starts.front(), m_primaryNow, m_keys);
   }
 }

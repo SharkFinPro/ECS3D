@@ -15,6 +15,8 @@ namespace {
       case ComponentType::collider:       return gc::SecIcon::collider;
       case ComponentType::hingeJoint:     return gc::SecIcon::rigid;
       case ComponentType::particleEmitter: return gc::SecIcon::sphere;
+      case ComponentType::audioSource:
+      case ComponentType::audioListener:  return gc::SecIcon::speaker;
       default:                            return gc::SecIcon::none;
     }
   }

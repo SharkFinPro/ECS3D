@@ -252,7 +252,8 @@ void AudioSource::pack(net::Message& message) const
   message.write(m_pitch.get());
   message.write(m_spatial.get());
   message.write(getMinDistance());
-  message.write(getMaxDistance());
+  // The stored max: a peer that unpacked the raised one would keep it after the min came back down.
+  message.write(m_maxDistance.get());
   message.write(m_playOnStart.get());
   message.write(m_playing.get());
   message.write(m_restartSequence.get());
