@@ -143,21 +143,51 @@ TEST_F(AudioSpatialTest, UpdateMovesAVoice)
   EXPECT_GT(after.left, after.right);
 }
 
+TEST_F(AudioSpatialTest, UpdateRaisesAndLowersBothDistances)
+{
+  const VoiceId voice = m_engine.play(m_tone, spatialAt(ahead * 30.0f, 1.0f, 2.0f));
+  EXPECT_LT(measure(m_engine).left, silence);
+
+  m_engine.update(voice, spatialAt(ahead * 30.0f, 40.0f, 50.0f));
+  EXPECT_GT(measure(m_engine).left, 0.05f);
+
+  m_engine.update(voice, spatialAt(ahead * 30.0f, 1.0f, 2.0f));
+  EXPECT_LT(measure(m_engine).left, silence);
+}
+
 TEST_F(AudioSpatialTest, DegenerateListenerVectorsAreIgnored)
 {
   constexpr float notANumber = std::numeric_limits<float>::quiet_NaN();
   ASSERT_TRUE(m_engine.play(m_tone, spatialAt(screenRight * 3.0f)));
+  const auto expectUnmoved = [this](const glm::vec3& position, const glm::vec3& forward, const glm::vec3& newUp)
+  {
+    m_engine.setListener(position, forward, newUp);
+    const Level level = measure(m_engine);
+    EXPECT_GT(level.right, level.left * 2.0f);
+  };
+
+  expectUnmoved(glm::vec3(notANumber), ahead, up);
+  expectUnmoved(glm::vec3(std::numeric_limits<float>::infinity()), ahead, up);
+  expectUnmoved(glm::vec3(0.0f), glm::vec3(0.0f), up);
+  expectUnmoved(glm::vec3(0.0f), glm::vec3(notANumber), up);
+  expectUnmoved(glm::vec3(0.0f), -ahead, glm::vec3(0.0f));
+  // Accepting a parallel pair would put the sound on the left.
+  expectUnmoved(glm::vec3(0.0f), -ahead, -ahead);
+
   m_engine.setListener(glm::vec3(0.0f), -ahead, up);
-
-  m_engine.setListener(glm::vec3(notANumber), glm::vec3(0.0f), up);
-  m_engine.setListener(glm::vec3(0.0f), ahead, glm::vec3(0.0f));
-  m_engine.setListener(glm::vec3(0.0f), ahead, ahead);
-  m_engine.setListener(glm::vec3(0.0f), glm::vec3(notANumber), up);
-  const Level kept = measure(m_engine);
-
-  m_engine.setListener(glm::vec3(0.0f), ahead * 100.0f, up * 0.001f);
   const Level turned = measure(m_engine);
+  EXPECT_GT(turned.left, turned.right * 2.0f);
+}
 
-  EXPECT_GT(kept.left, kept.right * 2.0f);
-  EXPECT_GT(turned.right, turned.left * 2.0f);
+TEST_F(AudioSpatialTest, HugeAndTinyListenerVectorsStillTurnIt)
+{
+  ASSERT_TRUE(m_engine.play(m_tone, spatialAt(screenRight * 3.0f)));
+
+  m_engine.setListener(glm::vec3(0.0f), -ahead * 1.0e20f, up * 1.0e20f);
+  const Level huge = measure(m_engine);
+  m_engine.setListener(glm::vec3(0.0f), ahead * 1.0e-30f, up * 1.0e-30f);
+  const Level tiny = measure(m_engine);
+
+  EXPECT_GT(huge.left, huge.right * 2.0f);
+  EXPECT_GT(tiny.right, tiny.left * 2.0f);
 }

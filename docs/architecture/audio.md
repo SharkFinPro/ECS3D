@@ -39,7 +39,8 @@ miniaudio's linear model, and `AudioVoice` adjusts the `maxDistance` it passes s
 - miniaudio stops attenuating when its two distances are equal, and its device thread flushes denormals to zero, so
   the voice keeps `maxDistance` at least 1e-6, or one float step, above `minDistance`. Equal distances then cut the
   sound off just past them, as `audioAttenuation` does.
-- miniaudio's distances are approximate, so the voice pulls `maxDistance` in by 0.1%.
+- miniaudio's distances are approximate, so the voice pulls `maxDistance` in by 0.1%. This is noticeable when the
+  two distances are nearly equal compared with their size.
 
 The inverse model is not used because it never reaches zero.
 
@@ -52,7 +53,10 @@ listener looking along +z therefore has -x on its right, as the camera does.
 
 ## Threads
 
-Call `AudioEngine` from one thread. miniaudio mixes on its own thread, which only reads the voices: it allocates and
-frees none of them and calls nothing in the engine.
+Call `AudioEngine` from one thread. miniaudio mixes on its own thread, which advances each voice's playback state
+(cursor, end flag and node state). It allocates and frees nothing and never calls into the engine. miniaudio does not
+synchronize the listener's up vector, so changing it can misplace one block of panning.
+
+Known limit: if the device is lost and the system does not reroute it, voices stop advancing and are not collected.
 
 Without a device, `renderFrames` is the mixer and runs on the caller's thread.

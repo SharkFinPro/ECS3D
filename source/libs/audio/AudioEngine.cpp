@@ -25,6 +25,34 @@ namespace {
     return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);
   }
 
+  // Scaled by the largest component first so that no length overflows or underflows. Zero and non-finite vectors
+  // come out non-finite.
+  glm::vec3 unitVector(const glm::vec3& value)
+  {
+    const glm::vec3 size = glm::abs(value);
+    return glm::normalize(value / std::max({ size.x, size.y, size.z }));
+  }
+
+  void orientListener(ma_engine& engine, const glm::vec3& forward, const glm::vec3& up)
+  {
+    const glm::vec3 unitForward = unitVector(forward);
+    const glm::vec3 unitUp = unitVector(up);
+
+    if (!isFinite(unitForward) || !isFinite(unitUp) || glm::length(glm::cross(unitForward, unitUp)) <= 1.0e-4f)
+    {
+      return;
+    }
+
+    ma_engine_listener_set_direction(&engine, 0, unitForward.x, unitForward.y, unitForward.z);
+
+    // miniaudio writes the up without synchronizing with the mixer, so it is only written when it changes.
+    const ma_vec3f current = ma_engine_listener_get_world_up(&engine, 0);
+    if (current.x != unitUp.x || current.y != unitUp.y || current.z != unitUp.z)
+    {
+      ma_engine_listener_set_world_up(&engine, 0, unitUp.x, unitUp.y, unitUp.z);
+    }
+  }
+
   ma_engine_config engineConfig(const AudioEngineConfig& config, const bool useDevice)
   {
     ma_engine_config result = ma_engine_config_init();
@@ -68,7 +96,8 @@ struct AudioEngine::Impl {
   void release(const std::uint32_t index)
   {
     slots[index].voice.reset();
-    ++slots[index].generation;
+    // Generation 0 is the dead id, so a wrap skips it.
+    slots[index].generation = std::max(slots[index].generation + 1, 1u);
     freeSlots.push_back(index);
   }
 
@@ -229,16 +258,7 @@ void AudioEngine::setListener(const glm::vec3& position, const glm::vec3& forwar
     ma_engine_listener_set_position(&m_impl->engine, 0, clamped.x, clamped.y, clamped.z);
   }
 
-  // Only the directions matter, so normalizing first keeps huge or tiny vectors from breaking the test below. It
-  // turns a zero or non-finite vector into a non-finite one.
-  const glm::vec3 unitForward = glm::normalize(forward);
-  const glm::vec3 unitUp = glm::normalize(up);
-
-  if (isFinite(unitForward) && isFinite(unitUp) && glm::length(glm::cross(unitForward, unitUp)) > 1.0e-4f)
-  {
-    ma_engine_listener_set_direction(&m_impl->engine, 0, unitForward.x, unitForward.y, unitForward.z);
-    ma_engine_listener_set_world_up(&m_impl->engine, 0, unitUp.x, unitUp.y, unitUp.z);
-  }
+  orientListener(m_impl->engine, forward, up);
 }
 
 void AudioEngine::setMasterVolume(const float volume)
