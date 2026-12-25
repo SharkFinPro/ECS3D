@@ -515,87 +515,32 @@ add_executable(${PROJECT_NAME}
   TerrainFormatFixtures.h
   TerrainStreamerFixtures.h
 
-  # The asset reference count depends only on ECS3DData and json, so it is compiled in rather than linking
-  # ECS3DEditorLib.
-  ../libs/editor/AssetReferences.cpp
+  # What is left here needs ImGui, or calls Gizmo.cpp. Everything else headless is in the *Core libraries.
 
-  # The gizmo core depends only on glm, so it is compiled in the same way rather than linking the whole
-  # of ECS3DEditorLib (which pulls in Vulkan through ECS3DRender).
+  # Gizmo.cpp stays out of ECS3DEditorCore because it calls glm::perspective, whose meaning depends on the depth range
+  # its translation unit is compiled with, and ECS3DData instantiates it with the other one.
   ../libs/editor/Gizmo.cpp
 
-  # The gizmo's edit sending depends only on ECS3DData, Gizmo.h and json.
-  ../libs/editor/GizmoEditSending.cpp
-
-  # The viewport gizmo and its ImGui renderer need only ImGui core, ECS3DData, Gizmo and GizmoEditSending, so a
-  # headless ImGui context can drive them.
-  ../libs/editor/ViewportGizmo.cpp
+  # ImGui's core is backend-free and needs no window or GPU, so it compiles in with the Objects panel, the viewport
+  # gizmo and its ImGui renderer to let the suite drive real frames headlessly. The glfw and Vulkan backends stay out.
+  # A library holding these would have to link the imgui target, which brings Vulkan and glfw.
   ../libs/editor/ImGuiGizmoRenderer.cpp
+  ../libs/editor/ObjectGUIManager.cpp
+  ../libs/editor/ViewportGizmo.cpp
+  ${ECS3D_IMGUI_SOURCES}
 
-  # The capture writer depends only on ECS3DProfile, json and the standard library.
-  ../libs/editor/ProfilerCapture.cpp
-
-  # TransientObject depends only on ECS3DData and json.
-  ../libs/editor/TransientObject.cpp
-
-  # The editor's terrain save step depends only on ECS3DData and ECS3DLog.
-  ../libs/editor/TerrainSaving.cpp
-
-  # The terrain create flow depends only on ECS3DData and stb_image, which it compiles in itself.
-  ../libs/editor/TerrainCreateFlow.cpp
-
-  # The convex hull rebuild step depends only on ECS3DData, glm and ECS3DLog.
-  ../libs/editor/components/ConvexHullRebuild.cpp
-
-  # The billboard math depends only on glm, compiled in rather than linking ECS3DRender, which pulls in
-  # Vulkan.
-  ../libs/render/Billboard.cpp
-
-  # The focus rule and its gating are plain logic; only capture() needs GLFW and ImGui.
-  ../libs/render/InputFocus.cpp
-
-  # The view-block helper takes plain numbers and a uuid, so it compiles in without the capture code that
-  # needs GLFW.
-  ../libs/render/InputView.cpp
-
-  # The terrain surface sampling helpers depend only on ECS3DData headers and glm.
-  ../libs/render/TerrainSurfaceSampling.cpp
-
-  # TerrainVolumeSource needs only the engine's header-only VolumeSource.h, no Vulkan.
-  ../libs/render/TerrainVolumeSource.cpp
-
-  # The engine's headless surface extractor and chunk grid, so the suite can mesh terrain exactly as the renderer does.
+  # The engine's headless surface extractor and chunk grid, so the suite can mesh terrain exactly as the renderer does,
+  # and its validator, which checks that every loadable particle layer is accepted by the renderer.
   ${ECS3D_VULKANENGINE_SOURCE_DIR}/source/components/assets/volume/MarchingCubesExtractor.cpp
   ${ECS3D_VULKANENGINE_SOURCE_DIR}/source/components/assets/volume/VolumeChunking.cpp
-
-  # The layer-to-description mapping is plain data; with the engine's own validator it checks that every loadable layer
-  # is accepted by the renderer.
-  ../libs/render/ParticleDescription.cpp
   ${ECS3D_VULKANENGINE_SOURCE_DIR}/source/components/assets/particleSystems/ParticleEmitterDescription.cpp
-
-  # The thumbnail letterbox and PNG encode depend only on the standard library and stb_image_write.
-  ../libs/render/ThumbnailImage.cpp
-
-  # The texture thumbnail decode and its disk cache depend only on ECS3DData and stb_image.
-  ../libs/render/TextureThumbnail.cpp
-  ../libs/render/ThumbnailStore.cpp
-  ../libs/render/TextureThumbnails.cpp
-  # The thumbnail atlas and its page writer depend only on the standard library.
-  ../libs/render/AtlasPageWriter.cpp
-  ../libs/render/ThumbnailAtlas.cpp
-  # The thumbnail worker pool depends only on the standard library.
-  ../libs/render/ThumbnailWorker.cpp
-
-  # ImGui's core is backend-free and needs no window or GPU, so it compiles in with the Objects panel to
-  # let the suite drive a real frame of it headlessly. The glfw and Vulkan backends stay out.
-  ../libs/editor/ObjectGUIManager.cpp
-  ${ECS3D_IMGUI_SOURCES}
 )
 
 
 # VulkanEngine finds stb (vcpkg's port) or fetches it, and caches the headers' directory either way, whichever
 # directory scope that happened in.
 if(NOT VKE_STB_INCLUDE_DIR)
-  message(FATAL_ERROR "VulkanEngine did not provide stb; ECS3DTests needs it for ThumbnailImage")
+  message(FATAL_ERROR "VulkanEngine did not provide stb; ECS3DTests needs it for the tests that read and write images")
 endif()
 set(ECS3D_STB_SOURCE_DIR "${VKE_STB_INCLUDE_DIR}")
 
@@ -604,18 +549,18 @@ target_include_directories(${PROJECT_NAME} PRIVATE
   ${ECS3D_IMGUI_SOURCE_DIR}
   ${ECS3D_VULKANENGINE_INCLUDE}
   # VulkanEngine's files include each other by paths rooted at its source/ directory, which the engine target
-  # exports; this target compiles engine sources and headers without linking it, so it adds that root itself.
+  # exports; this target compiles engine sources without linking it, so it adds that root itself.
   ${ECS3D_VULKANENGINE_SOURCE_DIR}/source
-  ${CMAKE_CURRENT_SOURCE_DIR}/../libs/editor
-  ${CMAKE_CURRENT_SOURCE_DIR}/../libs/render
 )
 
-# The *Core and ClrHelp libraries are the CLR-free parts of the net, scripting and server code. Do not link their
-# parents, which would bring CoreCLR hosting and the C# assemblies into a headless suite.
+# The *Core and ClrHelp libraries are the headless parts of the code. Do not link their parents, which would bring
+# CoreCLR hosting, the C# assemblies or Vulkan into the suite.
 target_link_libraries(${PROJECT_NAME} PRIVATE
   ECS3DData
   ECS3DClrHelp
+  ECS3DEditorCore
   ECS3DNetCore
+  ECS3DRenderCore
   ECS3DScriptingCore
   ECS3DServerCore
   ECS3DLog

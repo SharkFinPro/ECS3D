@@ -1,5 +1,41 @@
 project(ECS3DEditorLib)
 
+# The sources that need neither ImGui nor Vulkan, so the test suite links them without either.
+add_library(ECS3DEditorCore STATIC
+  AssetReferences.cpp
+  AssetReferences.h
+  GizmoEditSending.cpp
+  GizmoEditSending.h
+  ProfilerCapture.cpp
+  ProfilerCapture.h
+  TerrainCreateFlow.cpp
+  TerrainCreateFlow.h
+  TerrainSaving.cpp
+  TerrainSaving.h
+  TransientObject.cpp
+  TransientObject.h
+  components/ConvexHullRebuild.cpp
+  components/ConvexHullRebuild.h
+)
+
+target_include_directories(ECS3DEditorCore PUBLIC
+  ${CMAKE_CURRENT_SOURCE_DIR}
+  ${ECS3D_VULKANENGINE_INCLUDE}
+)
+
+target_include_directories(ECS3DEditorCore PRIVATE
+  ${VKE_STB_INCLUDE_DIR}
+)
+
+target_link_libraries(ECS3DEditorCore PUBLIC
+  ECS3DData
+  ECS3DLog
+  ECS3DProfile
+)
+
+# Matches what the parent library compiles with, so a source means the same thing on either side.
+target_compile_definitions(ECS3DEditorCore PRIVATE GLM_FORCE_DEPTH_ZERO_TO_ONE)
+
 add_library(${PROJECT_NAME}
   ComponentEditor.cpp
   ComponentEditor.h
@@ -33,8 +69,6 @@ add_library(${PROJECT_NAME}
   FileDropDialog.cpp
   FileDropDialog.h
   ImportBatch.h
-  TransientObject.cpp
-  TransientObject.h
   PrefabBodyEdits.h
   ParticleEffectEdits.h
   ParticleCurveEdit.h
@@ -50,10 +84,6 @@ add_library(${PROJECT_NAME}
   DashedBoxLayout.h
   SaveUI.cpp
   SaveUI.h
-  TerrainSaving.cpp
-  TerrainSaving.h
-  TerrainCreateFlow.cpp
-  TerrainCreateFlow.h
   UnsavedChanges.h
   ModalPopups.h
   UndoRequestGate.h
@@ -63,8 +93,6 @@ add_library(${PROJECT_NAME}
   EditorTitleBarLayout.h
   DockLayoutFit.h
   DefaultDockLayout.h
-  AssetReferences.cpp
-  AssetReferences.h
   SettingsPanel.cpp
   SettingsPanel.h
   SettingsPanelLayout.h
@@ -77,8 +105,6 @@ add_library(${PROJECT_NAME}
   ConsoleView.h
   OpenFolder.cpp
   OpenFolder.h
-  ProfilerCapture.cpp
-  ProfilerCapture.h
   ProfilerPanel.cpp
   ProfilerPanel.h
   ProfilerPanelState.h
@@ -114,8 +140,6 @@ add_library(${PROJECT_NAME}
   ImGuiGizmoRenderer.h
   ViewportGizmo.cpp
   ViewportGizmo.h
-  GizmoEditSending.cpp
-  GizmoEditSending.h
   components/TransformEditor.cpp
   components/TransformEditor.h
   components/RigidBodyEditor.cpp
@@ -126,8 +150,6 @@ add_library(${PROJECT_NAME}
   components/AssetSlot.h
   components/ConvexHullFromModel.cpp
   components/ConvexHullFromModel.h
-  components/ConvexHullRebuild.cpp
-  components/ConvexHullRebuild.h
   components/LightRendererEditor.cpp
   components/LightRendererEditor.h
   components/ColliderEditor.cpp
@@ -150,11 +172,8 @@ add_library(${PROJECT_NAME}
   components/ParticleEmitterEditor.h
 )
 
-target_include_directories(${PROJECT_NAME} PUBLIC
-  ${CMAKE_CURRENT_SOURCE_DIR}
-)
-
 target_link_libraries(${PROJECT_NAME} PUBLIC
+  ECS3DEditorCore
   ECS3DData
   ECS3DRender    # pulls imgui transitively via VulkanEngine, which the component editors + GuiComponents use
   ECS3DSettings  # the settings panel reads and writes user preferences directly - they are not replicated

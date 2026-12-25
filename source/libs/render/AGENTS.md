@@ -8,10 +8,11 @@ Related design notes: [camera-and-input.md](../../../docs/architecture/camera-an
 [viewport-gizmos.md](../../../docs/architecture/viewport-gizmos.md),
 [particles.md](../../../docs/architecture/particles.md).
 
-- The server does not link this library. Logic worth testing goes in a headless header (`Billboard.h`,
+- The server does not link this library. `ECS3DRenderCore` holds the sources that need no Vulkan or engine library,
+  and the test suite links it. Logic worth testing goes there or in a headless header (`Billboard.h`,
   `CapsuleGizmo.h`, `HullGizmoMesh.h`, `SharedAssetLoads.h`, `MissingAssetFallback.h`, `GridVisibility.h`,
   `LightGizmoVisibility.h`, `LightPlacement.h`, `OutlineColors.h`, `InputView.h`, `InputFocus.h`, `KeyEventLog.h`, `ProfilerChartLayout.h`,
-  `StatsOverlay.h`, `RenderComponents.h`, `LiveObjectTracker.h`, `TransformPushGate.h`, `TerrainSurfaceSampling.h`, `TerrainPaletteBinding.h`, `TerrainSurfacePlan.h`, `TerrainSurfaceFeed.h`, `TerrainShadowVotes.h`, `TerrainSideVotes.h`, `TerrainVolumeSource.h`, `ParticlePlayback.h`, `ParticleDescription.h`, `OrbitCamera.h`, `ThumbnailWorker.h`, `ThumbnailAtlas.h`, `AtlasPageWriter.h`, `ContentHash.h`, `TextureThumbnail.h`, `ThumbnailStore.h`, `TextureThumbnails.h`, `CameraCut.h`, `PostProcessingConversion.h`) that the test suite compiles without Vulkan.
+  `StatsOverlay.h`, `RenderComponents.h`, `LiveObjectTracker.h`, `TransformPushGate.h`, `TerrainSurfaceSampling.h`, `TerrainPaletteBinding.h`, `TerrainSurfacePlan.h`, `TerrainSurfaceFeed.h`, `TerrainShadowVotes.h`, `TerrainSideVotes.h`, `TerrainVolumeSource.h`, `ParticlePlayback.h`, `ParticleDescription.h`, `OrbitCamera.h`, `ThumbnailWorker.h`, `ThumbnailAtlas.h`, `AtlasPageWriter.h`, `ContentHash.h`, `TextureThumbnail.h`, `ThumbnailStore.h`, `TextureThumbnails.h`, `CameraCut.h`, `PostProcessingConversion.h`) that the test suite builds without Vulkan.
 - The engine's loaders throw rather than return null. `GpuAssetCache` loads through `SharedAssetLoads.h`, which logs a
   failed load once and remembers it, so `getModel` and `getTexture` return null instead, and every caller tolerates
   that. `getRenderObject` alone substitutes the magenta and black `missing_model.glb` and `missing_texture.png`
