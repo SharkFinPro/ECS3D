@@ -41,7 +41,7 @@ constexpr std::array<BindingCoverageEntry, static_cast<size_t>(ComponentType::co
   { ComponentType::fixedJoint,                     BindingStatus::notYetBound },  // no script access to joints yet
   { ComponentType::particleEmitter,                BindingStatus::bound },        // ParticleEmitterBindings
   { ComponentType::audioListener,                  BindingStatus::notYetBound },  // no script access to audio yet
-  { ComponentType::audioSource,                    BindingStatus::notYetBound }   // no script access to audio yet
+  { ComponentType::audioSource,                    BindingStatus::bound }         // AudioSourceBindings
 }};
 
 // The table is filled positionally: row i must describe ComponentType i, not just appear somewhere in

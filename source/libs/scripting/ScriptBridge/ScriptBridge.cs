@@ -870,6 +870,12 @@ public static class Bridge
     }
 
     [UnmanagedCallersOnly]
+    public static unsafe void registerAudioSourceBindings(AudioSourceBindings bindings)
+    {
+        NativeBindings.AudioSource = bindings;
+    }
+
+    [UnmanagedCallersOnly]
     public static unsafe void registerPlayerControllerBindings(PlayerControllerBindings bindings)
     {
         NativeBindings.PlayerController = bindings;

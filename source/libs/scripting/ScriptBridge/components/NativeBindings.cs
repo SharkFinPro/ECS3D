@@ -22,6 +22,8 @@ internal static unsafe class NativeBindings
 
     internal static ParticleEmitterBindings ParticleEmitter;
 
+    internal static AudioSourceBindings AudioSource;
+
     internal static PlayerControllerBindings PlayerController;
 
     internal static LogBindings Log;
