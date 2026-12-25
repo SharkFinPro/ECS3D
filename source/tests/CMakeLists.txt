@@ -837,42 +837,73 @@ if(DOTNET_EXE)
   set(ECS3D_MANAGED_TESTS_ROOT "${CMAKE_BINARY_DIR}/ECS3DManagedTests")
   set(ECS3D_MANAGED_TESTS_CSPROJ "${CMAKE_CURRENT_SOURCE_DIR}/managed/ECS3DManagedTests.csproj")
 
-  # `dotnet test` both builds and runs the suite in one command, and nothing here runs at CMake build
-  # time - only when ctest (directly, or through `check`) runs this test. That is what keeps a plain
-  # `cmake --build` from ever invoking a build-time `dotnet build`/`test` on the C# tree (AGENTS.md says
-  # never to do that): this project is built only as a side effect of ctest running it, on whichever
-  # machine runs the test step, so there is nothing to chain into ECS3DManaged.cmake's serialized
-  # managed-assembly targets. -p:BuildRoot isolates its obj/bin under $(BuildRoot)obj/tests/ and
-  # $(BuildRoot)bin/tests/ (see source/tests/managed/Directory.Build.props) from every other managed
-  # build in the tree, the same way
-  # ecs3d_add_managed_assembly() isolates ScriptBridge/ECS3DNetTransport from each other and from a
-  # developer's own `dotnet` invocations - the isolation CS0579 depends on.
+  # Nothing here runs at CMake build time, only when ctest (directly, or through `check`) runs these tests. That
+  # keeps a plain `cmake --build` from ever invoking a build-time `dotnet build` on the C# tree (AGENTS.md says never
+  # to do that), and leaves nothing to chain into ECS3DManaged.cmake's serialized managed-assembly targets.
+  # -p:BuildRoot isolates obj/bin under $(BuildRoot)obj/tests/ and $(BuildRoot)bin/tests/ (see
+  # source/tests/managed/Directory.Build.props) from every other managed build in the tree, the same way
+  # ecs3d_add_managed_assembly() isolates ScriptBridge/ECS3DNetTransport from each other and from a developer's own
+  # `dotnet` invocations - the isolation CS0579 depends on.
   set(ECS3D_MANAGED_TESTS_ARGS
     -c Release
     -p:BuildRoot=${ECS3D_MANAGED_TESTS_ROOT}/
     --nologo
   )
 
-  # The collector ships with Microsoft.NET.Test.Sdk, which the test project already references. The
-  # semicolon is escaped because this is a CMake list: unescaped, it splits the collector argument in two.
+  # A parallel ctest run starts tests in descending cost order. With no recorded timings (CI never has
+  # them) the managed tests would otherwise start last and become the run's tail.
+  function(ecs3d_add_managed_test name)
+    add_test(NAME ${name} COMMAND ${DOTNET_EXE} ${ARGN})
+    set_tests_properties(${name} PROPERTIES
+      LABELS "managed"
+      COST 1000
+    )
+  endfunction()
+
   if(ECS3D_COVERAGE)
-    list(APPEND ECS3D_MANAGED_TESTS_ARGS
+    # One process, so the run leaves a single cobertura file. The collector ships with Microsoft.NET.Test.Sdk,
+    # which the test project already references. The semicolon is escaped because this is a CMake list:
+    # unescaped, it splits the collector argument in two.
+    ecs3d_add_managed_test(ECS3DManagedTests
+      test "${ECS3D_MANAGED_TESTS_CSPROJ}" ${ECS3D_MANAGED_TESTS_ARGS}
       --collect "Code Coverage\;Format=cobertura"
       --results-directory ${CMAKE_BINARY_DIR}/coverage/managed
     )
+  else()
+    # The loopback transport suites spend their time waiting on sockets and timeouts, and run one test at a time
+    # because Transport's callbacks are process-wide statics. Separate processes let those waits overlap. The
+    # project is built once, by a fixture, so the processes do not build over each other.
+    ecs3d_add_managed_test(ECS3DManagedTests.Build
+      build "${ECS3D_MANAGED_TESTS_CSPROJ}" ${ECS3D_MANAGED_TESTS_ARGS} --disable-build-servers
+    )
+    set_tests_properties(ECS3DManagedTests.Build PROPERTIES FIXTURES_SETUP ECS3DManagedBuild)
+
+    set(ECS3D_MANAGED_TESTS_REST "")
+    function(ecs3d_add_managed_shard name)
+      set(filter "")
+      foreach(class IN LISTS ARGN)
+        list(APPEND filter "FullyQualifiedName~ECS3DManagedTests.${class}.")
+        list(APPEND ECS3D_MANAGED_TESTS_REST "FullyQualifiedName!~ECS3DManagedTests.${class}.")
+      endforeach()
+      list(JOIN filter "|" filter)
+      ecs3d_add_managed_test(${name}
+        test "${ECS3D_MANAGED_TESTS_CSPROJ}" ${ECS3D_MANAGED_TESTS_ARGS} --no-build --filter "${filter}"
+      )
+      set_tests_properties(${name} PROPERTIES FIXTURES_REQUIRED ECS3DManagedBuild)
+      set(ECS3D_MANAGED_TESTS_REST "${ECS3D_MANAGED_TESTS_REST}" PARENT_SCOPE)
+    endfunction()
+
+    ecs3d_add_managed_shard(ECS3DManagedTests.Heartbeat HeartbeatTests)
+    ecs3d_add_managed_shard(ECS3DManagedTests.Loopback TcpBackendLoopbackTests WebSocketBackendLoopbackTests)
+
+    # Everything no shard names, so a new test class runs without being listed here.
+    list(JOIN ECS3D_MANAGED_TESTS_REST "&" ECS3D_MANAGED_TESTS_REST)
+    ecs3d_add_managed_test(ECS3DManagedTests
+      test "${ECS3D_MANAGED_TESTS_CSPROJ}" ${ECS3D_MANAGED_TESTS_ARGS} --no-build
+      --filter "${ECS3D_MANAGED_TESTS_REST}"
+    )
+    set_tests_properties(ECS3DManagedTests PROPERTIES FIXTURES_REQUIRED ECS3DManagedBuild)
   endif()
-
-  add_test(
-    NAME ECS3DManagedTests
-    COMMAND ${DOTNET_EXE} test "${ECS3D_MANAGED_TESTS_CSPROJ}" ${ECS3D_MANAGED_TESTS_ARGS}
-  )
-
-  # A parallel ctest run starts tests in descending cost order. With no recorded timings (CI never has
-  # them) this ~30 s test would otherwise start last and become the run's tail.
-  set_tests_properties(ECS3DManagedTests PROPERTIES
-    LABELS "managed"
-    COST 1000
-  )
 endif()
 
 # Builds the suite and runs it through CTest in one command. --test-dir keeps it to this suite rather
