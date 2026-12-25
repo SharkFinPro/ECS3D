@@ -134,7 +134,7 @@ public class LauncherSamplesTabTests
 
     var launch = host.Runner.Launches[0];
     Assert.Contains("ECS3DServer", launch.FileName);
-    Assert.Equal(new[] { "--project", FolderOf(LauncherRig.LauncherDir, "rush"), "--port", EnginePorts.Default.ToString(CultureInfo.InvariantCulture) }, ShellFixtures.WithoutLog(launch.Arguments));
+    Assert.Equal(new[] { "--project", FolderOf(LauncherRig.LauncherDir, "rush"), "--port", EnginePorts.Default.ToString(CultureInfo.InvariantCulture), "--control-stdin" }, ShellFixtures.WithoutLog(launch.Arguments));
     Assert.True(host.Main.Hosting.IsHosting);
     Assert.True(host.Main.Hosting.IsPanelOpen);
     Assert.Equal("Hosting Coin Rush", host.Main.Hosting.PillText);

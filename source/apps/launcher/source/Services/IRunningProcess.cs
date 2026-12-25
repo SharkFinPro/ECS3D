@@ -18,5 +18,8 @@ public interface IRunningProcess : IDisposable
 
     Task<int> WaitForExitAsync(CancellationToken cancellationToken);
 
+    // Ends the redirected standard input, which asks a --control-stdin server to shut down.
+    void CloseInput();
+
     void Kill();
 }

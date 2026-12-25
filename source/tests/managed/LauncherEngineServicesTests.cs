@@ -198,10 +198,12 @@ public class LauncherEngineServicesTests
     launcher.StartServer("/p/Coin", 3000);
     launcher.PlayProject("/p/Coin");
 
-    Assert.Equal(new[] { "--project", "/p/Coin", "--port", "3000" }, ShellFixtures.WithoutLog(runner.Launches[0].Arguments));
+    Assert.Equal(new[] { "--project", "/p/Coin", "--port", "3000", "--control-stdin" }, ShellFixtures.WithoutLog(runner.Launches[0].Arguments));
     Assert.Equal(Path.Combine(EngineRoot, "ECS3DServer"), runner.Launches[0].FileName);
     Assert.True(runner.Launches[0].HideWindow);
     Assert.False(runner.Launches[1].HideWindow);
+    Assert.True(runner.Launches[0].ControlInput);
+    Assert.False(runner.Launches[1].ControlInput);
   }
 
   [Fact]

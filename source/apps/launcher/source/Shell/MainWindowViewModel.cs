@@ -79,6 +79,7 @@ public class MainWindowViewModel : ObservableObject
     private ConfirmPromptViewModel? _prompt;
     private ConfirmPromptViewModel? _quitPrompt;
     private bool _quitApproved;
+    private bool _closingAfterStop;
     private JoinDialogViewModel? _joinDialog;
     private int _openPickers;
     private bool _toastInformational;
@@ -183,7 +184,8 @@ public class MainWindowViewModel : ObservableObject
     public bool HasPrompt => Prompt is not null;
 
     // The window behind a modal overlay takes no input.
-    public bool IsBackgroundEnabled => !HasPrompt && JoinDialog is null && !Hosting.IsPanelOpen;
+    public bool IsBackgroundEnabled =>
+        !HasPrompt && JoinDialog is null && !Hosting.IsPanelOpen && !_closingAfterStop;
     // The open Join a game dialog, or null.
     public JoinDialogViewModel? JoinDialog
     {
@@ -593,8 +595,20 @@ public class MainWindowViewModel : ObservableObject
     }
 
     // An update restarts the launcher, which stops a hosted server and abandons a project copy without asking.
-    private string? UpdateHold() =>
-        Hosting.IsBusy ? "a game is being hosted" : NewProject is { IsCreating: true } ? "a project is being created" : null;
+    private string? UpdateHold()
+    {
+        if (Hosting.IsBusy)
+        {
+            return "a game is being hosted";
+        }
+
+        if (!Hosting.Stopping.IsCompleted)
+        {
+            return "a hosted server is still stopping";
+        }
+
+        return NewProject is { IsCreating: true } ? "a project is being created" : null;
+    }
 
     private static SettingsEditor NewSettings()
     {
@@ -892,7 +906,8 @@ public class MainWindowViewModel : ObservableObject
 
     // True when the window may close now. While a project is being created the copy is cancelled first and the window
     // closes once its hidden folder is gone. While a game is hosted or starting it asks first and returns false:
-    // Stop server and quit closes for real, Keep hosting minimizes, and Escape leaves the window as it is.
+    // Stop server and quit closes for real, Keep hosting minimizes, and Escape leaves the window as it is. A close
+    // while a stopped server is still shutting down follows once it is gone.
     // When the system is shutting down there is no one to ask, so the server is stopped and the close allowed.
     public bool RequestClose() => RequestClose(false);
 
@@ -917,9 +932,10 @@ public class MainWindowViewModel : ObservableObject
             }
         }
 
-        if (_quitApproved || !Hosting.IsBusy)
+        if (!_quitApproved && Hosting.IsBusy && !systemShutdown)
         {
-            return true;
+            AskToStopHosting();
+            return false;
         }
 
         if (systemShutdown)
@@ -928,24 +944,42 @@ public class MainWindowViewModel : ObservableObject
             return true;
         }
 
-        if (_quitPrompt is null || !ReferenceEquals(Prompt, _quitPrompt))
+        // A server stopped a moment ago still dies with the launcher, so let it finish first.
+        if (Hosting.Stopping.IsCompleted)
         {
-            JoinDialog = null;
-            Ask(
-                new PromptRequest(
-                    "Stop hosting?",
-                    "A game is being hosted. Quitting stops the server and ends it for everyone in it.",
-                    "Stop server and quit",
-                    "Keep hosting"),
-                QuitAnswered);
-            _quitPrompt = Prompt;
+            return true;
         }
 
+        CloseWhenStoppedAsync().Forget();
         return false;
     }
 
-    // Stops a hosted server synchronously; the last thing the launcher does before it exits.
+    private void AskToStopHosting()
+    {
+        if (_quitPrompt is not null && ReferenceEquals(Prompt, _quitPrompt))
+        {
+            return;
+        }
+
+        JoinDialog = null;
+        Ask(
+            new PromptRequest(
+                "Stop hosting?",
+                "A game is being hosted. Quitting stops the server and ends it for everyone in it.",
+                "Stop server and quit",
+                "Keep hosting"),
+            QuitAnswered);
+        _quitPrompt = Prompt;
+    }
+
+    // Stops a hosted server and waits for it to be gone; the last thing the launcher does before it exits.
     public void StopHosting()
+    {
+        BeginStopHosting();
+        Hosting.WaitForStop();
+    }
+
+    private void BeginStopHosting()
     {
         try
         {
@@ -955,6 +989,26 @@ public class MainWindowViewModel : ObservableObject
         {
             // The launcher is leaving; a server that cannot be stopped has nothing more to report.
         }
+    }
+
+    private async Task CloseWhenStoppedAsync()
+    {
+        if (_closingAfterStop)
+        {
+            return;
+        }
+
+        // The window is about to close, so nothing may be started from it while it waits.
+        SetClosingAfterStop(true);
+        await Hosting.Stopping;
+        SetClosingAfterStop(false);
+        CloseWindow?.Invoke();
+    }
+
+    private void SetClosingAfterStop(bool closing)
+    {
+        _closingAfterStop = closing;
+        OnPropertyChanged(nameof(IsBackgroundEnabled));
     }
 
     private void QuitAnswered(bool stopAndQuit)
@@ -970,9 +1024,9 @@ public class MainWindowViewModel : ObservableObject
             return;
         }
 
-        StopHosting();
+        BeginStopHosting();
         _quitApproved = true;
-        CloseWindow?.Invoke();
+        CloseWhenStoppedAsync().Forget();
     }
 
     // One question at a time; asking again replaces the one on screen.

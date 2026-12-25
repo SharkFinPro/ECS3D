@@ -43,6 +43,11 @@ internal sealed class ThrowingProcessRunner : IProcessRunner
     public Task<int> WaitForExitAsync(CancellationToken cancellationToken) =>
       _waitError is null ? Task.FromResult(0).WaitAsync(cancellationToken) : throw _waitError;
 
+    public void CloseInput()
+    {
+      // Nothing runs.
+    }
+
     public void Kill()
     {
       // Nothing runs.

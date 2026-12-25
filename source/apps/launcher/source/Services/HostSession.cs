@@ -8,13 +8,14 @@ namespace ECS3DLauncher.Services;
 // One hosted server at a time, owned by the launcher. The UI calls it from its own thread; Ended is raised
 // from a thread-pool continuation, so a handler must marshal to the UI thread itself. Nothing stops the
 // server on its own (not even disposal): quitting while hosting is the UI's prompt, so it reads IsRunning
-// and IsStarting.
+// and IsStarting, and then waits for Stopping.
 public sealed class HostSession
 {
     private const string LocalHost = "127.0.0.1";
 
     private static readonly TimeSpan DefaultWindow = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan DefaultPollInterval = TimeSpan.FromMilliseconds(200);
+    private static readonly TimeSpan DefaultStopGrace = TimeSpan.FromSeconds(5);
 
     private readonly EngineLauncher _launcher;
     private readonly IPortProbe _probe;
@@ -55,6 +56,15 @@ public sealed class HostSession
     // Raised when the server exits on its own, with any exit code. Not raised by Stop. Handlers must not
     // throw: the exception would fault an unobserved task and skip later handlers.
     public event Action<HostSessionEnd>? Ended;
+
+    // How long a stopped server has to shut itself down before it is killed.
+    public TimeSpan StopGrace { get; init; } = DefaultStopGrace;
+
+    // Completes once the servers this session stopped, or was told to start after, have exited or been killed.
+    public Task Stopping { get; private set; } = Task.CompletedTask;
+
+    // A start waits for an earlier session's server to let go of its port.
+    public void StartAfter(Task earlierStop) => Stopping = Task.WhenAll(Stopping, earlierStop);
 
     // True while StartAsync is waiting for the server; Stop cancels it.
     public bool IsStarting
@@ -151,8 +161,9 @@ public sealed class HostSession
         }
     }
 
-    // Ends the running session, or cancels a start in progress. The server a pending start launched is killed
-    // here, not by the start's continuation, which may never run once the caller quits.
+    // Ends the running session, or cancels a start in progress. A running server is asked to shut down and is
+    // killed only after StopGrace; Stopping tracks that without blocking the caller. The server a pending start
+    // launched is killed here, not by the start's continuation, which may never run once the caller quits.
     // Returns false when there was neither. Never raises Ended.
     public bool Stop()
     {
@@ -175,10 +186,26 @@ public sealed class HostSession
             return launched is not null || IsStarting;
         }
 
-        // _active is already cleared, so the watch ignores the exit this kill causes and disposes the process.
-        session.Process.Kill();
+        // The watch is cancelled first, so it neither reports this exit nor touches the process being stopped.
         session.Cancel.Cancel();
+        Stopping = Task.WhenAll(Stopping, StopServerAsync(session.Process));
         return true;
+    }
+
+    private async Task StopServerAsync(IRunningProcess server)
+    {
+        try
+        {
+            await server.StopAsync(StopGrace, _clock).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // A server that cannot be stopped ends with the launcher, and a later start reports its busy port.
+        }
+        finally
+        {
+            server.Dispose();
+        }
     }
 
     // Returns an error message, or null when the window was started.
@@ -265,6 +292,7 @@ public sealed class HostSession
     {
         try
         {
+            await Stopping.WaitAsync(cancellationToken);
             if (!await _probe.AcceptsConnectionAsync(LocalHost, port, cancellationToken))
             {
                 return null;
@@ -378,7 +406,7 @@ public sealed class HostSession
             log);
     }
 
-    // Owns the process once the session is published: disposes it when the wait ends, by exit or by Stop.
+    // Owns the process once the session is published and disposes it on exit, unless Stop took it over.
     private async Task WatchAsync(ActiveSession session, CancellationToken token)
     {
         int code;
@@ -388,7 +416,6 @@ public sealed class HostSession
         }
         catch (OperationCanceledException)
         {
-            session.Process.Dispose();
             return;
         }
 
@@ -403,9 +430,9 @@ public sealed class HostSession
             }
         }
 
-        session.Process.Dispose();
         if (stillActive)
         {
+            session.Process.Dispose();
             Ended?.Invoke(new HostSessionEnd(code, session.LogPath));
         }
     }

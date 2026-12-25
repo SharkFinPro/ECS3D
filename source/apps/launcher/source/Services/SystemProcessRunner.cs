@@ -1,6 +1,8 @@
 using System;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -18,7 +20,14 @@ public sealed class SystemProcessRunner : IProcessRunner
             WorkingDirectory = launch.WorkingDirectory,
             UseShellExecute = false,
             CreateNoWindow = launch.HideWindow,
+            RedirectStandardInput = launch.ControlInput,
         };
+
+        if (launch.ControlInput)
+        {
+            // Without a byte order mark, which would become part of the token line.
+            startInfo.StandardInputEncoding = new UTF8Encoding(false);
+        }
 
         foreach (var argument in launch.Arguments)
         {
@@ -34,11 +43,30 @@ public sealed class SystemProcessRunner : IProcessRunner
                 TieToLauncher(process);
             }
 
-            return new SystemRunningProcess(process);
+            if (launch.ControlInput)
+            {
+                SendEmptyToken(process);
+            }
+
+            return new SystemRunningProcess(process, launch.ControlInput);
         }
         catch (Exception exception) when (exception is Win32Exception or InvalidOperationException)
         {
             throw new ProcessStartException($"{launch.FileName} could not be started: {exception.Message}", exception);
+        }
+    }
+
+    // The first line is the edit token, which a hosted play server does not use. The pipe then stays open.
+    private static void SendEmptyToken(Process process)
+    {
+        try
+        {
+            process.StandardInput.Write('\n');
+            process.StandardInput.Flush();
+        }
+        catch (IOException)
+        {
+            // The process exited already; whoever waits on it reports that.
         }
     }
 
@@ -64,9 +92,12 @@ public sealed class SystemProcessRunner : IProcessRunner
     {
         private readonly Process _process;
 
-        public SystemRunningProcess(Process process)
+        private readonly bool _controlInput;
+
+        public SystemRunningProcess(Process process, bool controlInput)
         {
             _process = process;
+            _controlInput = controlInput;
         }
 
         private int? _finalExitCode;
@@ -114,8 +145,25 @@ public sealed class SystemProcessRunner : IProcessRunner
 
         public async Task<int> WaitForExitAsync(CancellationToken cancellationToken)
         {
-            await _process.WaitForExitAsync(cancellationToken);
-            return _process.ExitCode;
+            await _process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+            return ExitCode ?? -1;
+        }
+
+        public void CloseInput()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            try
+            {
+                _process.StandardInput.Close();
+            }
+            catch (Exception exception) when (exception is InvalidOperationException or IOException)
+            {
+                // No redirected input, or the process is gone; the stop's wait and kill still apply.
+            }
         }
 
         public void Kill()
@@ -146,6 +194,12 @@ public sealed class SystemProcessRunner : IProcessRunner
             if (_process.HasExited)
             {
                 _finalExitCode = _process.ExitCode;
+            }
+
+            // Process.Dispose leaves a redirected input open once it has been used.
+            if (_controlInput)
+            {
+                CloseInput();
             }
 
             _disposed = true;

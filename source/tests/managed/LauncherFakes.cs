@@ -118,7 +118,21 @@ internal sealed class FakeRunningProcess : IRunningProcess
 
   public int DisposeCount => Volatile.Read(ref _disposeCount);
 
-  public void Exit(int code) => _exit.SetResult(code);
+  public void Exit(int code) => _exit.TrySetResult(code);
+
+  public bool InputClosed { get; private set; }
+
+  // A server obeys the end of its input at once unless a test says it hangs.
+  public bool ExitsOnInputClose { get; set; } = true;
+
+  public void CloseInput()
+  {
+    InputClosed = true;
+    if (ExitsOnInputClose)
+    {
+      Exit(0);
+    }
+  }
 
   public Task<int> WaitForExitAsync(CancellationToken cancellationToken) => _exit.Task.WaitAsync(cancellationToken);
 
