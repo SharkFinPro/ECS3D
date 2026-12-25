@@ -228,6 +228,8 @@ jobs:
         # defeat ccache.
         # The sloppiness and the two compiler flags are what ccache needs to handle precompiled headers: clang otherwise
         # stores the headers' times in one and rejects it on a fresh checkout.
+        # ccache splits the size limit over 16 directories, so it has to be far above the total for the large
+        # precompiled headers not to evict each other.
         # CI reads no debugger output, so its Debug rows leave debug information out. assert() and the standard
         # library's debug checks do not depend on it.
         if: ${{ startsWith(matrix.os, 'ubuntu') && (matrix.build_type == 'Debug' || (matrix.build_type == 'Release' && matrix.c_compiler == 'clang')) }}
@@ -235,7 +237,7 @@ jobs:
         run: |
           {
             echo "CCACHE_DIR=$RUNNER_TEMP/ccache"
-            echo "CCACHE_MAXSIZE=400M"
+            echo "CCACHE_MAXSIZE=2G"
             echo "CCACHE_COMPILERCHECK=content"
             echo "CCACHE_SLOPPINESS=pch_defines,time_macros,include_file_mtime,include_file_ctime"
           } >> "$GITHUB_ENV"
@@ -252,7 +254,7 @@ jobs:
       - name: Leave out debug information (Windows)
         if: ${{ matrix.os == 'windows-latest' && matrix.build_type == 'Debug' }}
         shell: bash
-        run: echo "ECS3D_COMPILE_ARGS='-DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=' '-DCMAKE_EXE_LINKER_FLAGS_DEBUG=/INCREMENTAL:NO'" >> "$GITHUB_ENV"
+        run: echo "ECS3D_COMPILE_ARGS='-DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=' '-DCMAKE_EXE_LINKER_FLAGS_DEBUG=/INCREMENTAL:NO' '-DCMAKE_SHARED_LINKER_FLAGS_DEBUG=/INCREMENTAL:NO'" >> "$GITHUB_ENV"
 
       - name: Restore compiled objects
         if: ${{ env.CCACHE_DIR }}
