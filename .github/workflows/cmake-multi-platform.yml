@@ -270,7 +270,7 @@ jobs:
           cd "$RUNNER_TEMP"
           curl -fsSL --retry 3 -o ccache.zip "https://github.com/ccache/ccache/releases/download/v$CCACHE_VERSION/$name.zip"
           echo "$CCACHE_SHA256  ccache.zip" | sha256sum --check
-          unzip -q ccache.zip
+          7z x -bso0 -bsp0 ccache.zip
           echo "$RUNNER_TEMP\\$name" >> "$GITHUB_PATH"
           {
             echo "CCACHE_DIR=$RUNNER_TEMP\\ccache"
