@@ -22,7 +22,7 @@ mix. When no device can be opened it warns once and carries on without one; the 
 
 `loadClip` decodes a whole WAV, FLAC or MP3 file into float samples at the file's channel count and sample rate. It
 returns null for a missing, empty or undecodable file, and for one that decodes to more than `maxAudioClipSamples`
-(512 MB of samples). Every load decodes again, so caching belongs to the caller.
+(512 MB of samples). Every load decodes again; [`AudioClipCache`](#loading-the-clips) keeps them.
 
 `play` starts a voice and returns a `VoiceId`, an index with a generation, so an id of an ended voice does nothing.
 A voice shares its clip's samples and keeps the clip alive. An ended voice is freed by `collectFinished`, by the next
@@ -60,6 +60,22 @@ synchronize the listener's up vector, so changing it can misplace one block of p
 Known limit: if the device is lost and the system does not reroute it, voices stop advancing and are not collected.
 
 Without a device, `renderFrames` is the mixer and runs on the caller's thread.
+
+## Loading the clips
+
+`AudioClipCache` maps the uuid of an `Audio` record to its clip. Its `get` is the lookup
+[`AudioSystem`](#playing-the-scene) takes: empty for a uuid that is no `Audio` record, and a null clip while the file is
+loading or after it failed. Decoding a long file takes long enough to drop frames, so one worker thread loads them in
+request order; results are taken in by `update` on the caller's thread. A path resolves with `resolveAssetPath`: the
+project folder's file, else the built-in one, and a path that leaves the project folder is refused.
+
+A failed file is logged once and not tried again until the cache is reset or its record changes. A record that goes,
+changes type or names another path drops its clip and its queued load. A load that was running during a reset is
+discarded. Destroying the cache drops the queue and waits only for the file being decoded.
+
+Clips are dropped only all at once, by a reset. Nothing evicts them one by one, so memory is the sum of every clip
+asked for since the last reset, each up to 512 MB, and a decode in progress takes a few times its clip's size. A clip
+a voice is playing lives until the voice ends.
 
 ## Listener
 

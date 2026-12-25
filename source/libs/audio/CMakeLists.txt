@@ -12,6 +12,8 @@ add_library(${PROJECT_NAME}
   AudioAttenuation.h
   AudioClip.cpp
   AudioClip.h
+  AudioClipCache.cpp
+  AudioClipCache.h
   AudioEngine.cpp
   AudioEngine.h
   AudioListenerSelection.cpp
