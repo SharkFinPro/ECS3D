@@ -212,6 +212,15 @@ Clear button resets it to none), Play On Start, Speed and Destroy When Finished.
 runtime state whose authored value must follow Play On Start (an edit while stopped would make the object start paused,
 contrary to the file), and serialize-based undo records and multi-select deltas do not see it.
 
+The Audio Source section (`components/AudioSourceEditor.cpp`) has a Clip asset slot (drop a sound; Clear resets it to
+none), a Group combo, Play On Start, a read-only Playing box as on the emitter, Loop, Volume, Pitch, Spatial, and Min
+and Max Distance while spatial (or while a multi-selection disagrees about it). Distances are world units, like the
+Transform, and a tooltip says how many make a meter. `AudioSourceEdits.h` holds the decisions: a widget that leaves the
+primary as it was is no edit, so it cannot make a multi-selection copy the primary's clip, and Max Distance is not set
+below the min. A multi-selection never copies a `maxDistance` that only followed a `minDistance` edit
+(`componentFieldDelta::propagatedKeys`); an object whose max the new min passes reads the min. The Audio Listener section
+(`components/AudioListenerEditor.cpp`) has Active and a one-line hint. Nothing plays the sound yet.
+
 The Terrain component section draws a read-only Chunks and Surface readout, a Sculpt checkbox (terrain mode) and a
 Materials block, and the Assets panel's Create items include "New Terrain". The create flow, terrain mode, the brush
 session and the palette inspector are in [terrain.md](terrain.md#editor), and the viewport side of terrain mode is in

@@ -62,6 +62,7 @@ set(ECS3D_IMGUI_SOURCES
 
 add_executable(${PROJECT_NAME}
   AddAssetConflictLogTest.cpp
+  AudioInspectorTest.cpp
   AudioListenerTest.cpp
   AudioSourceTest.cpp
   BadMessageLimiterTest.cpp

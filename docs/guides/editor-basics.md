@@ -39,15 +39,18 @@ The "Inspector" shows the selected object: a Name field, its components, and its
   With several objects selected, one change to all of them is also one undo step.
 - Rename an object in the Name field. The rename applies when you press Enter or click away, as one undo step,
   and selecting another object first applies a name you were still typing.
-- Add Component lists Rigid Body, Hinge Joint, Model Renderer, Light Renderer, Box Collider, Sphere Collider, Capsule
-  Collider, Cylinder Collider, Convex Mesh Collider, Player Controller and Camera. A type the object already has is
-  hidden.
+- Add Component lists Rigid Body, Hinge Joint, Model Renderer, Light Renderer, Particle Emitter, Audio Source, Audio
+  Listener, Box Collider, Sphere Collider, Capsule Collider, Cylinder Collider, Convex Mesh Collider, Player Controller
+  and Camera. A type the object already has is hidden.
   An object has at most one collider, so once it has one, the other collider kinds are hidden too.
   A terrain takes neither a Rigid Body nor a Hinge Joint. A Hinge Joint's Connected field picks another object
   (or World) to hinge to, by name with its parent path. It shows (missing) if no object has the saved id and
   (self) if the id is the joint's own object. With several objects selected, the list leaves out all of them.
   Tick Limits to keep the hinge between a Lower and an Upper Limit, in degrees from the pose it first runs in.
   Every object has a Transform, which cannot be added or removed.
+- An Audio Source takes a sound from the Assets panel into its Clip slot and sets its Group, Play On Start, Loop,
+  Volume, Pitch and Spatial. A spatial source also has Min and Max Distance, in world units like the Transform
+  (5 per meter). An Audio Listener marks where the scene is heard from. Nothing plays sound yet.
 - Scripts are not in that list. Drag a script asset from the Assets panel onto the Inspector's Scripts
   area. See [Your first script](your-first-script.md).
 - With several objects selected, the Inspector shows the components they share. Editing a field changes
