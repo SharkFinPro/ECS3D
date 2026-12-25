@@ -14,11 +14,38 @@ tolerance and a trace. Derive from `fixtures::Scene` to hang extra members off a
 everything else takes arguments that do not name `fixtures` (or, for `makeScene`, none at all), so it
 needs `fixtures::` or a using-declaration. **Build a scene through these rather than re-deriving the scaffolding in a new suite.**
 
+## Unit and integration tests
+
+The native tests are two executables, both in `<build-dir>/tests`:
+
+- `ECS3DTests` (`source/tests/`, CTest label `unit`): the default place for a test.
+- `ECS3DIntegrationTests` (`source/tests/integration/`, CTest label `integration`): tests that step a whole scene or
+  body simulation for seconds, or generate the nine Terrain Basin tiles.
+
+The rule for a new test: if it only finishes after simulating seconds of a scene or generating the Basin tiles, it is
+an integration test; otherwise it is a unit test. The solver, the narrow phase and terrain contact keep their unit
+coverage in `ECS3DTests`, and `DefaultTerrainTest` generates the showcase terrain there, so a change to them is caught in
+Debug without the integration tests. A GoogleTest suite name belongs
+to one executable only: under per-suite registration it is the CTest test name. Suites that use the shared Terrain
+Basin fixture (`DefaultTerrainTilesTest`) stay in one executable, so the tiles are generated once.
+
+`ECS3D_INTEGRATION_TESTS` (default ON) configures the integration executable. Off, it is neither compiled nor
+registered. `check` builds and runs whatever is configured. To run one set from a built tree, pass
+`ctest --test-dir <build-dir> -L unit` or `-L integration` (`-LE integration` keeps the managed tests too);
+to run one case, run its executable with
+`--gtest_filter=<Suite>.<Case>`. The integration entries carry a CTest cost, so a parallel run starts these long
+tests early. CI's per-change Debug rows configure it off; which rows run it is in
+[build.md](build.md#continuous-integration).
+
+`ECS3DTestSupport` is a static library of what both executables compile (`TestScene.cpp` and the headless engine
+sources they share); it carries their libraries and include directories. `ecs3d_add_test_setup` in
+`source/tests/CMakeLists.txt` gives each executable the rest.
+
 ## Native suite
 
-Tests (`source/tests/`) build as `ECS3DTests`, linking `ECS3DData`, `ECS3DSim`, `ECS3DSettings`, `ECS3DProfile`,
+The tests link, through `ECS3DTestSupport`, `ECS3DData`, `ECS3DSim`, `ECS3DSettings`, `ECS3DProfile`,
 `ECS3DAudio`, `ECS3DNetProtocol` and the `*Core` and `ECS3DClrHelp` libraries — not the CLR-hosting `ECS3DNet`
-and `ECS3DScripting`, the renderer or the editor library — so the suite stays runnable without a window, GPU or
+and `ECS3DScripting`, the renderer or the editor library — so they stay runnable without a window, GPU or
 server. Each of those libraries is the part of its parent that needs neither, and the parent links it, so a source
 compiles once:
 
@@ -38,29 +65,30 @@ get from the engine. The tests do not define it, so a source that calls a GLM cl
 
 Header-only code (`ServerPolicy.h`, `StatsSummary.h`, `StructuralChanges.h`, `SharedAssetLoads.h`,
 `ObjectTreeOrder.h` and the like) is covered by including it, through the include path of the matching core library.
-`PresetsTest` reads `CMakePresets.json` from the repo root via the `ECS3D_SOURCE_DIR` compile definition. It builds into `<build-dir>/tests`, not `bin/`. GoogleTest is fetched in
+`PresetsTest` reads `CMakePresets.json` from the repo root via the `ECS3D_SOURCE_DIR` compile definition. The executables build into `<build-dir>/tests`, not `bin/`. GoogleTest is fetched in
 `tests/CMakeLists.txt` rather than with the shared deps, and the directory is gated on
 `PROJECT_IS_TOP_LEVEL` and `BUILD_TESTING` together — `BUILD_TESTING` is a cache variable a parent project may
 already have set, so the top-level check is what actually keeps an embedded ECS3D from fetching
 GoogleTest. `gtest_discover_tests` registers every case with CTest (except in per-suite mode, below), and the `check` target builds the
-suite and runs it: `cmake --build <build-dir> --target check`. That target is what CI runs too, so a
+executables and runs them: `cmake --build <build-dir> --target check`. That target is what CI runs too, so a
 defect in it is caught rather than shipped; it passes `--no-tests=error`, since ctest exits 0 on an
 empty test set and would otherwise report green for a suite that registered nothing. It also passes
 `--parallel` (one test per logical CPU), and the managed tests have a high test cost so they start first.
 Under the `ecs3d-coverage` preset (`ECS3D_COVERAGE`) the same target also leaves the managed suite's
 cobertura output in `<build-dir>/coverage/managed`; the native side is read with gcovr.
-What is compiled straight into the suite is what a core library cannot hold. ImGui's core sources,
+What is compiled straight into the tests is what a core library cannot hold. ImGui's core sources,
 `editor/ObjectGUIManager.cpp`, `editor/ViewportGizmo.cpp` and `editor/ImGuiGizmoRenderer.cpp` let panel tests run a
 real headless frame and gizmo tests drive `ViewportGizmo` through a headless ImGui context (the backends and Vulkan
 stay out); a library holding them would have to link the `imgui` target, which brings Vulkan and glfw.
 `editor/Gizmo.cpp`, which the two gizmo sources call, stays out for the depth-range reason above. The engine's
 headless `MarchingCubesExtractor.cpp` and `VolumeChunking.cpp`, which `TerrainSeamNormalsTest` uses to mesh tiles as
-the renderer does, and `ParticleEmitterDescription.cpp` (the validator `ParticleDescriptionTest` calls) come from
+the renderer does (both in `ECS3DTestSupport`), and
+`ParticleEmitterDescription.cpp` (the validator `ParticleDescriptionTest` calls) come from
 the fetched VulkanEngine source directory, read from the global `vulkanengine` FetchContent property;
 `source/tests/CMakeLists.txt` stops the configure with a FATAL_ERROR when it is missing. VulkanEngine supplies stb
 (vcpkg's port or a fetch), whose include directory is read from the cached `VKE_STB_INCLUDE_DIR`.
 
-The suite's own translation units compile without optimization in Release (`/Od`, `-O0`; see
+The tests' own translation units, and `ECS3DTestSupport`, compile without optimization in Release (`/Od`, `-O0`; see
 `source/tests/CMakeLists.txt`). They are most of a Release build's compile time, and the code a test runs hot lives in
 the libraries it links, which stay optimized. Code that is header-only and instantiated in a test, such as the terrain
 sampling, therefore runs unoptimized there; a test that needs speed from it should be sized for that.
@@ -81,7 +109,7 @@ The option defaults to ON when `ECS3D_SANITIZE` or `ECS3D_COVERAGE` is on, and O
 explorers keep per-case entries. The default is computed when the cache entry is first created, so
 reconfiguring an existing build directory keeps its value; pass `-DECS3D_TEST_PER_SUITE=ON` or `OFF` to change it.
 
-A post-build step on `ECS3DTests` runs `cmake/RegisterTestSuites.cmake`, which lists the binary with
+A post-build step on each executable runs `cmake/RegisterTestSuites.cmake`, which lists the binary with
 `--gtest_list_tests` and writes a CTest file included through `TEST_INCLUDE_FILES`. It skips suites GoogleTest
 would not run (a `DISABLED_` name, or only `DISABLED_` cases) and fails the build if no suite remains or if an
 unindented listing line is neither a suite header nor the `Running main()` banner.
@@ -93,7 +121,7 @@ nanoseconds per scope with profiling enabled and disabled, and asserts no timing
 `BasinBenchmark.DISABLED_TimesTheTerrainBasinTickByTick` steps the built-in Terrain Basin scene (its nine generated
 tiles and several hundred bodies) as the server does, for 20 seconds. It prints milliseconds per tick for each second,
 how many bodies moved, and why the bodies still awake at the end are awake (see Sleeping in
-[physics.md](physics.md)). It runs the same way by hand, in a Release build. The collision loops pass `num_threads(6)`,
+[physics.md](physics.md)). It runs the same way by hand, from `ECS3DIntegrationTests` in a Release build. The collision loops pass `num_threads(6)`,
 which `OMP_NUM_THREADS` does not override, so the single-threaded path is timed from a build with those pragmas
 commented out. The stacks are placed at random each run, so compare runs over the whole 20 seconds, not tick by tick.
 
@@ -103,7 +131,7 @@ expression is set, since one skipped case would mark the whole suite skipped and
 
 In both modes CTest runs the native tests with `OMP_WAIT_POLICY=PASSIVE`. The collision loops ask for six threads, and
 idle ones spin by default, which slows parallel test processes several times over. Set it by hand when running several
-copies of `ECS3DTests` at once.
+copies of a test executable at once.
 
 `ECS3DTestSuiteRegistration` is registered in every configuration. It runs the script over canned listings
 (`cmake/RegisterTestSuitesTest.cmake`), including hostile comments, CRLF line endings and malformed input, so the

@@ -7,6 +7,8 @@
 #   WORKING_DIRECTORY the directory the registered tests run in
 #   TEST_ENVIRONMENT  the environment the registered tests run with, as NAME=value (optional)
 #   TIMEOUT           seconds to allow the listing run (default 120)
+#   TEST_LABEL        the CTest label of the registered tests (optional)
+#   TEST_COST         the CTest cost of the registered tests (optional)
 
 # Returns the names of the suites that have at least one test GoogleTest will run. A suite whose name or
 # cases are all DISABLED_ is left out: a filter matching only disabled tests runs nothing and passes.
@@ -116,6 +118,15 @@ function(ecs3d_register_test_suites)
   endif()
 
   ecs3d_format_suite_tests("${suites}" "${executable}" "${WORKING_DIRECTORY}" "${TEST_ENVIRONMENT}" content)
+
+  foreach(suite IN LISTS suites)
+    if(TEST_LABEL)
+      string(APPEND content "set_tests_properties([==[${suite}]==] PROPERTIES LABELS [==[${TEST_LABEL}]==])\n")
+    endif()
+    if(TEST_COST)
+      string(APPEND content "set_tests_properties([==[${suite}]==] PROPERTIES COST ${TEST_COST})\n")
+    endif()
+  endforeach()
 
   # A failed run must not leave a half-written file for ctest to include.
   set(temp "${OUTPUT_FILE}.tmp")

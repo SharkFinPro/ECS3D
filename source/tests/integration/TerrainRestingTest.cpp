@@ -77,17 +77,17 @@ namespace {
   }
 }
 
-TEST(TerrainResting, ABoxOnATwentyDegreeSlopeRestsWithin3SecondsAndHoldsFor60)
+TEST(TerrainRestingSlopes, ABoxOnATwentyDegreeSlopeRestsWithin3SecondsAndHoldsFor60)
 {
   restOnTheSlope(Shape::box, "slope box");
 }
 
-TEST(TerrainResting, AConvexHullOnATwentyDegreeSlopeRestsWithin3SecondsAndHoldsFor60)
+TEST(TerrainRestingSlopes, AConvexHullOnATwentyDegreeSlopeRestsWithin3SecondsAndHoldsFor60)
 {
   restOnTheSlope(Shape::hull, "slope hull");
 }
 
-TEST(TerrainResting, ACapsuleLyingAlongATwentyDegreeSlopeRestsWithin3SecondsAndHoldsFor60)
+TEST(TerrainRestingSlopes, ACapsuleLyingAlongATwentyDegreeSlopeRestsWithin3SecondsAndHoldsFor60)
 {
   // Its axis runs up the slope, so two points hold it.
   World world(slopeGround(slopeDegrees));
@@ -101,7 +101,7 @@ TEST(TerrainResting, ACapsuleLyingAlongATwentyDegreeSlopeRestsWithin3SecondsAndH
   EXPECT_LT(rest.deepest, 5.0f * penetrationSlop);
 }
 
-TEST(TerrainResting, ASphereOnATwentyDegreeSlopeBehavesAsOnABoxRamp)
+TEST(TerrainRestingSlopes, ASphereOnATwentyDegreeSlopeBehavesAsOnABoxRamp)
 {
   // Rolling resistance cannot hold a sphere on this slope, so the sphere's gate is that terrain changes nothing about
   // what a box ramp does with it.
@@ -123,7 +123,7 @@ TEST(TerrainResting, ASphereOnATwentyDegreeSlopeBehavesAsOnABoxRamp)
   EXPECT_NEAR(terrainRoll, rampRoll, 0.05f * rampRoll);
 }
 
-TEST(TerrainResting, ACapsuleLyingAcrossATwentyDegreeSlopeBehavesAsOnABoxRamp)
+TEST(TerrainRestingSlopes, ACapsuleLyingAcrossATwentyDegreeSlopeBehavesAsOnABoxRamp)
 {
   constexpr float seconds = 4.0f;
   auto terrain = World(slopeGround(slopeDegrees));
@@ -190,36 +190,36 @@ namespace {
   }
 }
 
-TEST(TerrainResting, AFiveBoxStackInATroughOfRollingTerrainStandsFor60Seconds)
+TEST(TerrainRestingStacks, AFiveBoxStackInATroughOfRollingTerrainStandsFor60Seconds)
 {
   // At the bottom of a trough a box rests on its four corners.
   standFiveBoxes({ 60.0f, 20.0f }, 0.0f, "stack in a trough");
 }
 
-TEST(TerrainResting, AFiveBoxStackInATroughOffTheLatticeStandsFor60Seconds)
+TEST(TerrainRestingStacks, AFiveBoxStackInATroughOffTheLatticeStandsFor60Seconds)
 {
   standFiveBoxes({ 60.0f, 20.0f }, offLattice, "stack in a trough, off the lattice");
 }
 
-TEST(TerrainResting, AFiveBoxStackOnTheFlankOfRollingTerrainStandsFor60Seconds)
+TEST(TerrainRestingStacks, AFiveBoxStackOnTheFlankOfRollingTerrainStandsFor60Seconds)
 {
   // A 6.7 degree slope, with the stack upright on it.
   standFiveBoxes({ 80.0f, 100.0f }, 0.0f, "stack on a flank");
 }
 
-TEST(TerrainResting, AFiveBoxStackOnTheFlankOffTheLatticeStandsFor60Seconds)
+TEST(TerrainRestingStacks, AFiveBoxStackOnTheFlankOffTheLatticeStandsFor60Seconds)
 {
   standFiveBoxes({ 80.0f, 100.0f }, offLattice, "stack on a flank, off the lattice");
 }
 
-TEST(TerrainResting, AFiveBoxStackOnAMidCellDomeCrestStandsFor60Seconds)
+TEST(TerrainRestingStacks, AFiveBoxStackOnAMidCellDomeCrestStandsFor60Seconds)
 {
   standFiveBoxes({ 100.0f, 100.0f }, midCell, "stack on a mid-cell dome crest");
 }
 
 // Stays disabled: at voxel size 2.5 the sampled surface at a crest on a cell corner is a tent about 0.66 degrees off
 // flat, so the bottom box balances on a point and the stack creeps. The mid-cell crest test holds.
-TEST(TerrainResting, DISABLED_AFiveBoxStackOnALatticeAlignedDomeCrestStandsFor60Seconds)
+TEST(TerrainRestingStacks, DISABLED_AFiveBoxStackOnALatticeAlignedDomeCrestStandsFor60Seconds)
 {
   standFiveBoxes({ 100.0f, 100.0f }, 0.0f, "stack on a dome crest");
 }
@@ -258,38 +258,38 @@ namespace {
   }
 }
 
-TEST(TerrainResting, AWideBoxBalancedOnARidgeRestsWithoutSinkingIntoIt)
+TEST(TerrainRestingRidges, AWideBoxBalancedOnARidgeRestsWithoutSinkingIntoIt)
 {
   restWideBox(roofGround(10.0f), 0.0f, 0.0f, 0.0f, "wide box centered on a ridge");
 }
 
-TEST(TerrainResting, AWideBoxBalancedOnARidgeOffTheLatticeRestsWithoutSinkingIntoIt)
+TEST(TerrainRestingRidges, AWideBoxBalancedOnARidgeOffTheLatticeRestsWithoutSinkingIntoIt)
 {
   restWideBox(roofGround(10.0f), 0.0f, 0.0f, offLattice, "wide box centered on a ridge, off the lattice");
 }
 
-TEST(TerrainResting, AWideBoxOffCenterOnARidgeTipsOntoOneFaceAndRests)
+TEST(TerrainRestingRidges, AWideBoxOffCenterOnARidgeTipsOntoOneFaceAndRests)
 {
   restWideBox(roofGround(10.0f), 0.0f, 8.0f, 0.0f, "wide box off a ridge");
 }
 
-TEST(TerrainResting, AWideBoxAcrossAGullyRestsOnItsWalls)
+TEST(TerrainRestingGullies, AWideBoxAcrossAGullyRestsOnItsWalls)
 {
   // The walls are 45 degrees, so a box 52 units wide wedges at y = 26 where the gully is as wide as it.
   restWideBox(valleyGround(), 26.0f, 0.0f, 0.0f, "wide box across a gully");
 }
 
-TEST(TerrainResting, AWideBoxAcrossAGullyOffTheLatticeRestsOnItsWalls)
+TEST(TerrainRestingGullies, AWideBoxAcrossAGullyOffTheLatticeRestsOnItsWalls)
 {
   restWideBox(valleyGround(), 26.0f, 0.0f, offLattice, "wide box across a gully, off the lattice");
 }
 
-TEST(TerrainResting, AWideBoxOffCenterAcrossAGullySettlesOnItsWalls)
+TEST(TerrainRestingGullies, AWideBoxOffCenterAcrossAGullySettlesOnItsWalls)
 {
   restWideBox(valleyGround(), 26.0f, 6.0f, 0.0f, "wide box off a gully");
 }
 
-TEST(TerrainResting, ARigidBodyOnTheTerrainObjectLeavesTheTerrainStaticAndStillHoldsABodyUp)
+TEST(TerrainRestingGround, ARigidBodyOnTheTerrainObjectLeavesTheTerrainStaticAndStillHoldsABodyUp)
 {
   World world(flatGround());
   const auto terrainBody = physicsFixtures::addBody(world.object, true);
@@ -314,7 +314,7 @@ TEST(TerrainResting, ARigidBodyOnTheTerrainObjectLeavesTheTerrainStaticAndStillH
   EXPECT_LT(world.depth(sphere), 5.0f * penetrationSlop);
 }
 
-TEST(TerrainResting, AColliderUnderATerrainObjectWithARigidBodyIsStaticGeometry)
+TEST(TerrainRestingGround, AColliderUnderATerrainObjectWithARigidBodyIsStaticGeometry)
 {
   World world(flatGround());
   const auto terrainBody = physicsFixtures::addBody(world.object, true);
@@ -339,7 +339,7 @@ TEST(TerrainResting, AColliderUnderATerrainObjectWithARigidBodyIsStaticGeometry)
   EXPECT_NEAR(sphere.position().y, ledgeCenterY + ledgeHalfHeight + Body::sphereRadius, 0.05f);
 }
 
-TEST(TerrainResting, ATerrainOnAChildOfADynamicBodyIsStillStaticGroundForThatBodysOtherColliders)
+TEST(TerrainRestingGround, ATerrainOnAChildOfADynamicBodyIsStillStaticGroundForThatBodysOtherColliders)
 {
   // The sphere is a sibling of the terrain under one body and overlaps the ground by 0.1. Resolving the parent's
   // body for the terrain would make both one assembly and skip the pair.
@@ -409,7 +409,7 @@ namespace {
   }
 }
 
-TEST(TerrainResting, ManyBoxesDroppedOnOneTerrainLandAndRestTheSameWayOnEveryRun)
+TEST(TerrainRestingGround, ManyBoxesDroppedOnOneTerrainLandAndRestTheSameWayOnEveryRun)
 {
   constexpr int ticks = 120;
   const auto first = runDrop(ticks, true);
