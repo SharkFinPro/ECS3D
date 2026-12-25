@@ -356,6 +356,25 @@ TEST(AudioSource, ItRoundTripsThroughTheWireIncludingPlaying)
   expectSameSource(loaded, *source);
 }
 
+TEST(AudioSource, TheWireSendsTheMaximumAsAtLeastTheMinimum)
+{
+  AudioSource source;
+  source.setMaxDistance(8.0f);
+  source.setMinDistance(40.0f);
+
+  net::Message message(net::MessageType::undefined);
+  source.pack(message);
+
+  net::MessageReader reader(message);
+  EXPECT_EQ(reader.read<ComponentType>(), ComponentType::audioSource);
+
+  AudioSource loaded;
+  loaded.unpack(reader);
+  loaded.setMinDistance(5.0f);
+
+  EXPECT_FLOAT_EQ(loaded.getMaxDistance(), 40.0f);
+}
+
 TEST(AudioSource, TheWireRefusesBadValuesAndAssignsNothing)
 {
   const Payload bad[] = {
@@ -535,8 +554,10 @@ TEST(AudioSource, RuntimeChangesStayOutOfTheSavedValuesAndStopRestoresThem)
   source->setMinDistance(20.0f);
   source->setMaxDistance(30.0f);
   source->restart();
+  source->setPlayOnStart(true);
   source->setPlaying(true);
 
+  EXPECT_TRUE(source->getPlayOnStart());
   EXPECT_FLOAT_EQ(source->getVolume(), 0.75f);
   EXPECT_EQ(source->getRestartSequence(), 8u);
   EXPECT_EQ(source->serialize(), authored);
