@@ -5,11 +5,13 @@
 #include "objects/Object.h"
 #include "objects/ObjectManager.h"
 #include "objects/components/AudioListener.h"
+#include "objects/components/Camera.h"
 #include "objects/components/PlayerController.h"
 #include "objects/components/Transform.h"
 
 #include <AudioListenerSelection.h>
 
+#include <cmath>
 #include <memory>
 #include <optional>
 #include <string>
@@ -108,4 +110,28 @@ TEST_F(AudioListenerSelectionTest, ForwardAndUpFollowTheWorldRotation)
   fixtures::transformOf(parent)->setRotation({ 0.0f, 90.0f, 0.0f });
   fixtures::transformOf(ears)->setRotation({ 90.0f, 0.0f, 0.0f });
   expectPose({ 0.0f, 1.0f, 0.0f }, { 1.0f, 0.0f, 0.0f });
+}
+
+TEST_F(AudioListenerSelectionTest, WithACameraTheListenerFacesAsItsViewDoes)
+{
+  const auto ears = listenerAt("Ears", 2.0f);
+  const auto camera = std::dynamic_pointer_cast<Camera>(m_scene.componentRegistry->create("Camera"));
+  camera->setActive(false);
+  ears->addComponent(camera);
+  const auto expectFacing = [&](const glm::vec3& direction, const glm::vec3& forward, const glm::vec3& up) {
+    camera->setDirection(direction);
+    const auto pose = chooseAudioListener(*m_scene.objectManager, std::nullopt, std::nullopt);
+    ASSERT_TRUE(pose);
+    fixtures::expectNear(pose->position, { 2.0f, 0.0f, 0.0f });
+    fixtures::expectNear(pose->forward, forward);
+    fixtures::expectNear(pose->up, up);
+  };
+  const float half = std::sqrt(0.5f);
+  expectFacing({ 0.0f, 0.0f, 1.0f }, { 0.0f, 0.0f, 1.0f }, { 0.0f, 1.0f, 0.0f });
+  expectFacing({ 0.0f, 1.0f, 1.0f }, { 0.0f, half, half }, { 0.0f, half, -half });
+  expectFacing({ 0.0f, 1.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0.0f, 0.0f, 1.0f });
+  expectFacing({ 0.0f, -1.0f, 0.0f }, { 0.0f, -1.0f, 0.0f }, { 0.0f, 0.0f, 1.0f });
+
+  fixtures::transformOf(ears)->setRotation({ 0.0f, 90.0f, 0.0f });
+  expectFacing({ 0.0f, 0.0f, 1.0f }, { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f });
 }

@@ -1,5 +1,6 @@
 #include "AudioListenerSelection.h"
 #include <objects/Object.h>
+#include <objects/CameraSelection.h>
 #include <objects/ObjectManager.h>
 #include <objects/components/AudioListener.h>
 #include <objects/components/PlayerController.h>
@@ -7,31 +8,32 @@
 #include <memory>
 #include <vector>
 
+#include <glm/mat3x3.hpp>
+#include <glm/matrix.hpp>
 #include <glm/gtc/quaternion.hpp>
 
 namespace {
   struct ListenerSearch {
     std::optional<std::int32_t> playerSlot;
-    const Transform* own = nullptr;
-    const Transform* unowned = nullptr;
+    const Object* own = nullptr;
+    const Object* unowned = nullptr;
 
     void consider(const Object& object, const std::optional<std::int32_t> owner)
     {
       const auto listener = object.getComponent<AudioListener>(ComponentType::audioListener);
-      const auto transform = object.getComponent<Transform>(ComponentType::transform);
 
-      if (!listener || !listener->isActive() || !transform)
+      if (!listener || !listener->isActive() || !object.getComponent<Transform>(ComponentType::transform))
       {
         return;
       }
 
       if (!owner)
       {
-        unowned = unowned ? unowned : transform.get();
+        unowned = unowned ? unowned : &object;
       }
       else if (owner == playerSlot)
       {
-        own = transform.get();
+        own = &object;
       }
     }
 
@@ -52,6 +54,26 @@ namespace {
       }
     }
   };
+
+  // With a Camera, active or not, the ears face as its view does, so left and right match the picture.
+  AudioListenerPose poseOf(const Object& object)
+  {
+    const auto transform = object.getComponent<Transform>(ComponentType::transform);
+
+    if (const auto camera = cameraViewOf(object))
+    {
+      // The rows of a view's rotation are the camera's right, up and backward in world space.
+      const glm::mat3 axes = glm::transpose(glm::mat3(camera->view));
+
+      return { .position = camera->position, .forward = -axes[2], .up = axes[1] };
+    }
+
+    const glm::quat orientation = transform->getOrientation();
+
+    return { .position = transform->getPosition(),
+             .forward = orientation * glm::vec3(0.0f, 0.0f, -1.0f),
+             .up = orientation * glm::vec3(0.0f, 1.0f, 0.0f) };
+  }
 }
 
 std::optional<AudioListenerPose> chooseAudioListener(const ObjectManager& objectManager,
@@ -61,15 +83,7 @@ std::optional<AudioListenerPose> chooseAudioListener(const ObjectManager& object
   ListenerSearch search{ .playerSlot = playerSlot };
   search.visit(objectManager.getObjects(), std::nullopt);
 
-  const Transform* chosen = search.own ? search.own : search.unowned;
-  if (!chosen)
-  {
-    return fallback;
-  }
+  const Object* chosen = search.own ? search.own : search.unowned;
 
-  const glm::quat orientation = chosen->getOrientation();
-
-  return AudioListenerPose{ .position = chosen->getPosition(),
-                            .forward = orientation * glm::vec3(0.0f, 0.0f, -1.0f),
-                            .up = orientation * glm::vec3(0.0f, 1.0f, 0.0f) };
+  return chosen ? poseOf(*chosen) : fallback;
 }

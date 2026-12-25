@@ -29,6 +29,20 @@ namespace {
     std::shared_ptr<AudioSource> source;
   };
 
+  class RefusingEngine final : public AudioEngine {
+  public:
+    using AudioEngine::AudioEngine;
+
+    VoiceId play(const AudioClipHandle& clip, const VoiceParams& params) override
+    {
+      ++plays;
+      return refuses ? VoiceId{} : AudioEngine::play(clip, params);
+    }
+
+    bool refuses = true;
+    int plays = 0;
+  };
+
   class AudioSystemTest : public AudioTest {
   protected:
     void SetUp() override
@@ -101,7 +115,7 @@ namespace {
     {
       m_system->update(status, m_sceneId, *m_scene.objectManager, m_listener, [this](const uuids::uuid& uuid) {
         const auto found = m_clips.find(uuid);
-        return found == m_clips.end() ? AudioClipHandle{} : found->second;
+        return found == m_clips.end() ? std::nullopt : std::optional(found->second);
       });
     }
 
@@ -399,4 +413,118 @@ TEST_F(AudioSystemTest, ADroppedLoopStartsOverAndADroppedOneShotIsOver)
 
   EXPECT_TRUE(audible());
   EXPECT_EQ(m_engine.voiceCount(), 1u);
+}
+
+TEST_F(AudioSystemTest, ARemovedClipStopsItsVoiceUntilItReturnsButOneStillLoadingDoesNot)
+{
+  const Placed loop = addLoop(m_left);
+  frame();
+  const AudioClipHandle clip = m_clips.at(m_left);
+
+  m_clips[m_left] = nullptr;
+  EXPECT_TRUE(audible());
+  m_clips[m_left] = m_clips.at(m_right);
+  EXPECT_LT(heard().right, silence);
+
+  m_clips.erase(m_left);
+  EXPECT_FALSE(audible());
+  EXPECT_EQ(m_engine.voiceCount(), 0u);
+  m_clips[m_left] = clip;
+  EXPECT_TRUE(audible());
+}
+
+TEST_F(AudioSystemTest, AFinishedOneShotStaysFinishedWhenItsClipGoesAndReturns)
+{
+  add(m_head);
+  add(m_head);
+  frame();
+  const AudioClipHandle clip = m_clips.at(m_head);
+
+  // Both end; one is noticed by a running frame and the other by the pause.
+  advance(3);
+  frame(SceneStatus::paused);
+  m_clips.erase(m_head);
+  frame(SceneStatus::paused);
+  frame();
+  m_clips[m_head] = clip;
+  EXPECT_FALSE(audible());
+  EXPECT_EQ(m_engine.voiceCount(), 0u);
+}
+
+TEST_F(AudioSystemTest, ARebuiltTreeWithTheSameUuidsRestartsNothing)
+{
+  add(m_head);
+  frame();
+  advance(3);
+  frame();
+  add(m_head);
+  frame();
+  advance();
+
+  // Both are past the tone in head.wav, so it is heard again only if one restarts.
+  m_scene.objectManager->restoreFromJSON(m_scene.objectManager->serialize().at("objects"));
+  EXPECT_FALSE(audible());
+  EXPECT_EQ(m_engine.voiceCount(), 1u);
+}
+
+TEST_F(AudioSystemTest, APlayingOneShotThatLosesItsPlaceIsOver)
+{
+  add(m_right, 0.5f);
+  EXPECT_GT(heard().right, 0.01f);
+  const std::vector<Placed> louder = fill(1.0f);
+  frame();
+
+  for (const Placed& sound : louder)
+  {
+    sound.source->setPlaying(false);
+  }
+
+  EXPECT_FALSE(audible());
+  EXPECT_LT(heard().right, silence);
+  EXPECT_EQ(m_engine.voiceCount(), 0u);
+}
+
+TEST_F(AudioSystemTest, ARefusedPlayIsNotRetriedUntilARestart)
+{
+  RefusingEngine engine{ AudioEngineConfig{ AudioOutput::none, sampleRate, 2 } };
+  m_system.emplace(engine);
+  const Placed sound = addLoop(m_left);
+  frame();
+  frame();
+  EXPECT_EQ(engine.plays, 1);
+
+  engine.refuses = false;
+  frame();
+  EXPECT_EQ(engine.voiceCount(), 0u);
+  sound.source->restart();
+  frame();
+  EXPECT_EQ(engine.voiceCount(), 1u);
+  m_system.reset();
+}
+
+TEST_F(AudioSystemTest, TheKeptSoundsFollowTheListenerAndTheLastUsablePositionStays)
+{
+  for (const Placed& sound : fill(1.0f))
+  {
+    sound.source->setSpatial(true);
+  }
+
+  const Placed distant = addLoop(m_right);
+  distant.source->setSpatial(true);
+  fixtures::transformOf(distant.object)->setPosition({ 100.0f, 0.0f, -1.0f });
+  EXPECT_LT(heard().right, silence);
+
+  m_listener->position = { 100.0f, 0.0f, 0.0f };
+  EXPECT_GT(heard().right, 0.05f);
+
+  // The far ones hold every place first, so the near one gets in only if it still ranks above them.
+  const auto rejoin = [&](const std::optional<AudioListenerPose>& pose) {
+    distant.source->setPlaying(false);
+    frame();
+    m_listener = pose;
+    distant.source->setPlaying(true);
+    EXPECT_GT(heard().right, 0.05f);
+  };
+  rejoin(std::nullopt);
+  rejoin(AudioListenerPose{ .position = glm::vec3(std::numeric_limits<float>::quiet_NaN()) });
 }

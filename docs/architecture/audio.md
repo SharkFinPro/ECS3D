@@ -67,24 +67,31 @@ Without a device, `renderFrames` is the mixer and runs on the caller's thread.
 slot, else one on an object of no player, else the fallback pose the caller passes (the render camera), else nothing.
 An object belongs to the slot of its own or its nearest ancestor's `PlayerController`, and another player's listener
 is never used. It needs a `Transform`; the first match in object tree order wins. Forward is its world rotation applied
-to -z, the engine's forward for an unrotated object, and up the same applied to +y.
+to -z, the engine's forward for an unrotated object, and up the same applied to +y. On an object with a `Camera`,
+active or not, both come from that camera's view (`cameraViewOf`) instead, so moving a listener onto the camera does
+not change what is heard.
 
 ## Playing the scene
 
 `AudioSystem::update` runs once a frame with the scene status and identity (project load id and scene uuid), the
-objects, the listener pose and a lookup from clip uuid to loaded clip.
+objects, the listener pose and a lookup from clip uuid to clip. The lookup is empty when there is no such sound and
+holds a null clip while the sound is loading or after it failed.
 
 - Stopped: no voices. Paused: voices held, none started. A different scene identity stops everything first.
-- Running: each object with a `Transform` and a playing `AudioSource` with a loaded clip has a voice. Its parameters
+- Running: each object with a `Transform` and a playing `AudioSource` with a sound has a voice. Its parameters
   apply every frame; gain is volume times group volume.
 - A new clip or `restartSequence` restarts the sound once, the value at first sight being the baseline. `playing` going
   off stops it, and on again starts from the beginning.
 - A one-shot that ended does not replay until one of those happens, turning loop on included.
-- A clip that is not loaded yet starts when it arrives, unless the source has stopped meanwhile.
+- A clip that is not loaded yet starts when it arrives, unless the source has stopped meanwhile. A playing voice keeps
+  its samples while the clip reloads or is replaced, until it restarts.
+- A sound that no longer exists stops its voice, and starts again if it returns. An ended one-shot stays ended.
 - A removed object or component stops its voice and is forgotten.
+- A clip the engine cannot play counts as ended, so it is not retried until the source restarts.
 
 At most `AudioSystem::maxVoices` (64) play, the most audible: gain, times `audioAttenuation` for a spatial sound. A
 playing voice counts as 10% louder so near equals do not swap, and the uuid breaks exact ties. A looping sound that
 lost its place starts over when it fits again; a one-shot that lost it counts as ended.
 
-A client that joins late hears a `playOnStart` one-shot once, because it plays at first sight, as particle effects do.
+A client that joins late hears once any one-shot whose `playing` is still true, `playOnStart` or not, because it plays
+at first sight, as particle effects do.

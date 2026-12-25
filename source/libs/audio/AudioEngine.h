@@ -38,7 +38,7 @@ class AudioEngine {
 public:
   explicit AudioEngine(const AudioEngineConfig& config = {});
 
-  ~AudioEngine();
+  virtual ~AudioEngine();
 
   AudioEngine(const AudioEngine&) = delete;
   AudioEngine& operator=(const AudioEngine&) = delete;
@@ -51,8 +51,9 @@ public:
 
   [[nodiscard]] AudioClipHandle loadClip(const std::filesystem::path& path) const;
 
-  // The voice holds the clip until it ends. Returns a dead id for a null clip.
-  VoiceId play(const AudioClipHandle& clip, const VoiceParams& params = {});
+  // The voice holds the clip until it ends. Returns a dead id for a null clip. Virtual so that a test can refuse,
+  // which no clip makes miniaudio do.
+  virtual VoiceId play(const AudioClipHandle& clip, const VoiceParams& params = {});
 
   void stop(VoiceId id);
 

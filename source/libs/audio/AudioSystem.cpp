@@ -94,8 +94,15 @@ void AudioSystem::setPaused(const bool paused)
 
   m_paused = paused;
 
-  for (const auto& [uuid, source] : m_sources)
+  for (auto& [uuid, source] : m_sources)
   {
+    // Pausing frees an ended voice, after which it could no longer be told from a held one.
+    if (paused && source.voice && !m_engine.isPlaying(source.voice))
+    {
+      stopVoice(source);
+      source.finished = true;
+    }
+
     m_engine.setPaused(source.voice, paused);
   }
 }
@@ -119,7 +126,6 @@ void AudioSystem::visit(const Object& object, const AudioClipLookup& clips)
     return;
   }
 
-  // Before the new parameters apply, so that turning loop on does not revive a sound that has ended.
   if (source.voice && !m_paused && !m_engine.isPlaying(source.voice))
   {
     stopVoice(source);
@@ -131,16 +137,22 @@ void AudioSystem::visit(const Object& object, const AudioClipLookup& clips)
     return;
   }
 
-  Candidate candidate{ .uuid = object.getUUID(), .source = &source, .params = voiceParams(*component, *transform) };
-
-  if (source.voice)
+  const std::optional<AudioClipHandle> clip = clips(source.clip);
+  if (!clip)
   {
-    m_engine.update(source.voice, candidate.params);
+    stopVoice(source);
+    return;
   }
-  else if (candidate.clip = clips(source.clip); !candidate.clip)
+
+  // A playing voice holds its own samples, so it carries on while its clip reloads.
+  if (!source.voice && !*clip)
   {
     return;
   }
+
+  Candidate candidate{ .uuid = object.getUUID(), .source = &source, .params = voiceParams(*component, *transform),
+                       .clip = *clip };
+  m_engine.update(source.voice, candidate.params);
 
   candidate.score = score(candidate.params, static_cast<bool>(source.voice));
   m_candidates.push_back(std::move(candidate));

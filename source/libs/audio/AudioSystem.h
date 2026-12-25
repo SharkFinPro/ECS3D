@@ -29,8 +29,8 @@ struct AudioSceneId {
   [[nodiscard]] bool operator==(const AudioSceneId&) const = default;
 };
 
-// Null while the clip is missing or still loading.
-using AudioClipLookup = std::function<AudioClipHandle(const uuids::uuid&)>;
+// Empty when there is no such sound; a null handle while it is loading or after it failed.
+using AudioClipLookup = std::function<std::optional<AudioClipHandle>(const uuids::uuid&)>;
 
 // Plays the AudioSources of one scene on the engine, which must outlive it. The rules are in
 // docs/architecture/audio.md.
