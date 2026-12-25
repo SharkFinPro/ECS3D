@@ -17,6 +17,7 @@
 #include <objects/components/Component.h>
 #include <RingBufferSink.h>
 #include <ServerLog.h>
+#include <AudioPlayback.h>
 #include <Log.h>
 #include <NetClient.h>
 #include <ProfileScope.h>
@@ -112,7 +113,9 @@ void EditorApp::applyStatusMessage(const net::Message& message)
       handleProjectChecksum(message);
       break;
 
-    default: break;
+    default:
+      m_audio->receive(message);
+      break;
   }
 }
 
@@ -360,6 +363,8 @@ void EditorApp::handleEditStatus(const net::Message& message)
 
 void EditorApp::handleSceneStatus(const net::Message& message)
 {
+  m_audio->receive(message);
+
   const auto status = replication::parseSceneStatus(message);
   if (!status)
   {

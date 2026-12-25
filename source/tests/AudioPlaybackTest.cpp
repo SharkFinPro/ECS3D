@@ -2,6 +2,7 @@
 
 #include "ComponentRegistry.h"
 #include "NewUuid.h"
+#include "Replication.h"
 #include "TestScene.h"
 #include "assets/AssetRegistry.h"
 #include "objects/Object.h"
@@ -84,6 +85,86 @@ TEST_F(AudioPlaybackTest, ASoundOnDiskIsHeardOnceLoaded)
   EXPECT_LT(heard(), silence);
   play();
   EXPECT_GT(heard(), silence);
+}
+
+TEST_F(AudioPlaybackTest, APlaySoundMessageIsHeardAndOtherTypesAreIgnored)
+{
+  // The clip is loaded first, so that the sound does not depend on how long a load takes.
+  play();
+  m_source->setPlaying(false);
+  m_playback.update(m_frame);
+  ASSERT_LT(heard(), silence);
+
+  const auto sound = replication::buildPlaySound({ .clip = m_clip });
+  m_playback.receive(net::Message(net::MessageType::sceneStatus, sound.bytes()));
+  m_playback.update(m_frame);
+  EXPECT_LT(heard(), silence);
+
+  m_playback.receive(sound);
+  m_playback.update(m_frame);
+  EXPECT_GT(heard(), silence);
+
+  EXPECT_THROW(m_playback.receive(net::Message(net::MessageType::playSound, sound.bytes().first(4))),
+               net::MessageError);
+}
+
+TEST_F(AudioPlaybackTest, AStoppedStatusDropsTheSoundsAheadOfItAndKeepsThoseBehind)
+{
+  play();
+  m_source->setPlaying(false);
+  m_playback.update(m_frame);
+  const auto sound = replication::buildPlaySound({ .clip = m_clip });
+
+  // Positive control: across another status both play.
+  m_playback.receive(sound);
+  m_playback.receive(replication::buildSceneStatus(SceneStatus::running));
+  m_playback.receive(sound);
+  m_playback.update(m_frame);
+  EXPECT_EQ(m_playback.engine().voiceCount(), 2u);
+
+  m_playback.receive(sound);
+  m_playback.receive(replication::buildSceneStatus(SceneStatus::stopped));
+  EXPECT_EQ(m_playback.engine().voiceCount(), 0u);
+  m_playback.receive(replication::buildSceneStatus(SceneStatus::running));
+  m_playback.receive(sound);
+  m_playback.update(m_frame);
+  EXPECT_EQ(m_playback.engine().voiceCount(), 1u);
+}
+
+TEST_F(AudioPlaybackTest, SoundsQueuedOverAMinimizeAreDroppedAndOthersAreNot)
+{
+  play();
+  m_source->setPlaying(false);
+  m_playback.update(m_frame);
+  const auto sound = replication::buildPlaySound({ .clip = m_clip });
+  auto now = std::chrono::steady_clock::now();
+  m_playback.update(m_frame, now);
+
+  // A long frame alone, as a snapshot load is.
+  m_playback.receive(sound);
+  now += std::chrono::seconds(10);
+  m_playback.update(m_frame, now);
+  EXPECT_EQ(m_playback.engine().voiceCount(), 1u);
+
+  m_playback.windowStateChanged(true);
+  m_playback.windowStateChanged(false);
+  m_playback.receive(sound);
+  now += std::chrono::seconds(10);
+  m_playback.update(m_frame, now);
+  // The one already playing is left alone.
+  EXPECT_EQ(m_playback.engine().voiceCount(), 1u);
+
+  m_playback.windowStateChanged(true);
+  m_playback.receive(sound);
+  m_playback.update(m_frame, now);
+  m_playback.receive(sound);
+  m_playback.windowStateChanged(false);
+  m_playback.update(m_frame, now);
+  EXPECT_EQ(m_playback.engine().voiceCount(), 1u);
+
+  m_playback.receive(sound);
+  m_playback.update(m_frame, now);
+  EXPECT_EQ(m_playback.engine().voiceCount(), 2u);
 }
 
 TEST_F(AudioPlaybackTest, NoSceneOrAStoppedOneIsSilent)

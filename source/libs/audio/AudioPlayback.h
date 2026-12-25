@@ -5,8 +5,10 @@
 #include "AudioEngine.h"
 #include "AudioListenerSelection.h"
 #include "AudioSystem.h"
+#include <Protocol.h>
 #include <objects/ObjectManager.h>
 #include <scenes/SceneManager.h>
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <optional>
@@ -39,11 +41,17 @@ public:
 
   void setProjectRoot(std::filesystem::path projectRoot);
 
-  // Call once a frame.
-  void update(const AudioFrame& frame);
+  // Call once a frame, after its messages.
+  void update(const AudioFrame& frame,
+              std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
+
+  // Queues the sound of a playSound message, drops the queued and playing ones on a stopped sceneStatus and ignores
+  // any other type. Call in message order. Throws net::MessageError for a malformed playSound.
+  void receive(const net::Message& message);
 
   // From the window's state events. A minimized window can hold the frame loop, which would leave the voices playing
   // without updates, so they are held from here until the first update after it is restored.
+  // Queued sounds that have not started by then are dropped rather than all played at once.
   void windowStateChanged(bool minimized);
 
   // As AudioSystem::setGroupVolume.
@@ -60,6 +68,7 @@ private:
   std::optional<AudioSceneId> m_scene;
   std::uint64_t m_assetResetCount = 0;
   bool m_minimized = false;
+  bool m_minimizedSinceUpdate = false;
   // In this order: the system stops its voices while the engine is still there.
   AudioEngine m_engine;
   AudioClipCache m_clips;

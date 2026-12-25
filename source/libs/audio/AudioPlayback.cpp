@@ -1,4 +1,5 @@
 #include "AudioPlayback.h"
+#include <Replication.h>
 #include <assets/AssetRegistry.h>
 #include <utility>
 
@@ -25,8 +26,14 @@ void AudioPlayback::setProjectRoot(std::filesystem::path projectRoot)
   m_clips.setProjectRoot(std::move(projectRoot));
 }
 
-void AudioPlayback::update(const AudioFrame& frame)
+void AudioPlayback::update(const AudioFrame& frame, const std::chrono::steady_clock::time_point now)
 {
+  if (m_minimizedSinceUpdate)
+  {
+    m_system.discardWaitingOneShots();
+    m_minimizedSinceUpdate = m_minimized;
+  }
+
   if (m_scene != frame.scene || m_assetResetCount != frame.assetResetCount)
   {
     m_clips.reset();
@@ -49,7 +56,20 @@ void AudioPlayback::update(const AudioFrame& frame)
 
   m_system.update(status, frame.scene, objects, listener, [this](const uuids::uuid& uuid) {
     return m_clips.get(m_assets, uuid);
-  });
+  }, now);
+}
+
+void AudioPlayback::receive(const net::Message& message)
+{
+  if (message.getType() == net::MessageType::playSound)
+  {
+    m_system.play(replication::readPlaySound(message));
+  }
+  else if (message.getType() == net::MessageType::sceneStatus
+    && replication::parseSceneStatus(message) == SceneStatus::stopped)
+  {
+    m_system.discardOneShots();
+  }
 }
 
 void AudioPlayback::windowStateChanged(const bool minimized)
@@ -58,6 +78,7 @@ void AudioPlayback::windowStateChanged(const bool minimized)
 
   if (minimized)
   {
+    m_minimizedSinceUpdate = true;
     m_system.pause();
   }
 }
