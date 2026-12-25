@@ -14,6 +14,10 @@ add_library(${PROJECT_NAME}
   AudioClip.h
   AudioEngine.cpp
   AudioEngine.h
+  AudioListenerSelection.cpp
+  AudioListenerSelection.h
+  AudioSystem.cpp
+  AudioSystem.h
   AudioVoice.cpp
   AudioVoice.h
   MiniaudioImpl.cpp
@@ -27,6 +31,7 @@ target_include_directories(${PROJECT_NAME} PUBLIC
 
 target_link_libraries(${PROJECT_NAME}
   PUBLIC
+    ECS3DData
     glm::glm
   PRIVATE
     ECS3DLog
