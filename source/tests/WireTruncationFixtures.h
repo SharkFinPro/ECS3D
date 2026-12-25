@@ -11,6 +11,7 @@
 #include "objects/Object.h"
 #include "objects/ObjectManager.h"
 #include "objects/components/AudioListener.h"
+#include "objects/components/AudioSource.h"
 #include "objects/components/LightRenderer.h"
 #include "objects/components/ModelRenderer.h"
 #include "objects/components/RigidBody.h"
@@ -110,6 +111,7 @@ namespace wiretest {
     script->setFields(nlohmann::json{ { "speed", 4.5 }, { "label", "hello" } });
     parent->addComponent(script);
 
+    parent->addComponent(std::make_shared<AudioSource>());
     parent->addComponent(std::make_shared<AudioListener>());
 
     const auto child = addChildObject(scene, "Child A", parent);

@@ -8,6 +8,7 @@
 #include "objects/Object.h"
 #include "objects/ObjectManager.h"
 #include "objects/components/AudioListener.h"
+#include "objects/components/AudioSource.h"
 #include "objects/components/Camera.h"
 #include "objects/components/LightRenderer.h"
 #include "objects/components/ModelRenderer.h"
@@ -230,6 +231,14 @@ namespace {
     camera->setFarPlane(500.0f);
     camera->setActive(false);
     child->addComponent(camera);
+
+    const auto audioSource = std::make_shared<AudioSource>();
+    audioSource->setClip(uuidFrom("88888888-8888-8888-8888-888888888888"));
+    audioSource->setGroup(AudioGroup::voice);
+    audioSource->setVolume(0.25f);
+    audioSource->setMinDistance(40.0f);
+    audioSource->setMaxDistance(8.0f);
+    child->addComponent(audioSource);
 
     const auto audioListener = std::make_shared<AudioListener>();
     audioListener->setActive(false);
@@ -699,6 +708,12 @@ namespace {
     EXPECT_FALSE(serialized.at("active").get<bool>());
     EXPECT_NEAR(serialized.at("direction").at(0).get<float>(), 1.0f, 1e-5f);
     EXPECT_NEAR(serialized.at("direction").at(2).get<float>(), 0.0f, 1e-5f);
+
+    const auto audioSource = child->getComponent<AudioSource>(ComponentType::audioSource);
+    ASSERT_NE(audioSource, nullptr);
+    EXPECT_EQ(audioSource->getGroup(), AudioGroup::voice);
+    EXPECT_FLOAT_EQ(audioSource->getVolume(), 0.25f);
+    EXPECT_FLOAT_EQ(audioSource->getMaxDistance(), 40.0f);
 
     const auto audioListener = child->getComponent<AudioListener>(ComponentType::audioListener);
     ASSERT_NE(audioListener, nullptr);

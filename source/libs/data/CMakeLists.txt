@@ -166,8 +166,11 @@ add_library(${PROJECT_NAME}
   objects/components/Script.h
   objects/components/PlayerController.cpp
   objects/components/PlayerController.h
+  objects/components/AudioGroup.h
   objects/components/AudioListener.cpp
   objects/components/AudioListener.h
+  objects/components/AudioSource.cpp
+  objects/components/AudioSource.h
   objects/components/Camera.cpp
   objects/components/Camera.h
   objects/components/FixedJoint.cpp
