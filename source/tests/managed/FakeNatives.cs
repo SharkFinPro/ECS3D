@@ -68,6 +68,7 @@ internal static unsafe class FakeNatives
     private readonly LightRendererBindings _lightRenderer = NativeBindings.LightRenderer;
     private readonly ParticleEmitterBindings _particleEmitter = NativeBindings.ParticleEmitter;
     private readonly AudioSourceBindings _audioSource = NativeBindings.AudioSource;
+    private readonly AudioListenerBindings _audioListener = NativeBindings.AudioListener;
     private readonly PlayerControllerBindings _playerController = NativeBindings.PlayerController;
 
     internal Scope()
@@ -87,6 +88,7 @@ internal static unsafe class FakeNatives
       NativeBindings.LightRenderer = FakeLightRendererNatives.Make();
       NativeBindings.ParticleEmitter = FakeParticleEmitterNatives.Make();
       NativeBindings.AudioSource = FakeAudioSourceNatives.Make();
+      NativeBindings.AudioListener = FakeAudioListenerNatives.Make();
       NativeBindings.PlayerController = FakePlayerControllerNatives.Make();
     }
 
@@ -103,6 +105,7 @@ internal static unsafe class FakeNatives
       NativeBindings.LightRenderer = _lightRenderer;
       NativeBindings.ParticleEmitter = _particleEmitter;
       NativeBindings.AudioSource = _audioSource;
+      NativeBindings.AudioListener = _audioListener;
       NativeBindings.PlayerController = _playerController;
 
       foreach (var ptr in Allocated)

@@ -24,6 +24,8 @@ internal static unsafe class NativeBindings
 
     internal static AudioSourceBindings AudioSource;
 
+    internal static AudioListenerBindings AudioListener;
+
     internal static PlayerControllerBindings PlayerController;
 
     internal static LogBindings Log;

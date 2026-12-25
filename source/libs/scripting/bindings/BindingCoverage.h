@@ -40,7 +40,7 @@ constexpr std::array<BindingCoverageEntry, static_cast<size_t>(ComponentType::co
   { ComponentType::SubComponentType_cylinderCollider, BindingStatus::bound },      // ColliderBindings
   { ComponentType::fixedJoint,                     BindingStatus::notYetBound },  // no script access to joints yet
   { ComponentType::particleEmitter,                BindingStatus::bound },        // ParticleEmitterBindings
-  { ComponentType::audioListener,                  BindingStatus::notYetBound },  // no script access to audio yet
+  { ComponentType::audioListener,                  BindingStatus::bound },        // AudioListenerBindings
   { ComponentType::audioSource,                    BindingStatus::bound }         // AudioSourceBindings
 }};
 
