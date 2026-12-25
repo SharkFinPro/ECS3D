@@ -218,24 +218,6 @@ public sealed class TcpBackendLoopbackTests : IDisposable
     }
   }
 
-  // A refused socket is closed at accept: end of stream or a reset. A read that times out throws instead.
-  private static bool ServerClosesSocket(int port)
-  {
-    using var tcp = new TcpClient();
-    tcp.Connect(IPAddress.Loopback, port);
-    var stream = tcp.GetStream();
-    stream.ReadTimeout = WaitMs;
-    try
-    {
-      return stream.Read(new byte[1], 0, 1) == 0;
-    }
-    catch (IOException error) when (error.InnerException is not SocketException
-      { SocketErrorCode: SocketError.TimedOut })
-    {
-      return true;
-    }
-  }
-
   private static void RunWithDeadline(Action action, string what)
   {
     var task = Task.Run(action);
@@ -1279,7 +1261,7 @@ public sealed class TcpBackendLoopbackTests : IDisposable
   }
 
   [Fact]
-  public void Caps_AFullServerClosesTheNextSocketAndAdmitsOnceAConnectionLeaves()
+  public void Caps_AFullServerSaysSoAndAdmitsOnceAConnectionLeaves()
   {
     var server = new TcpBackend { BindAddress = IPAddress.Loopback, MaxConnections = 2 };
     var port = Start(server);
@@ -1288,8 +1270,7 @@ public sealed class TcpBackendLoopbackTests : IDisposable
     Connect(port, RolePlayer);
     WaitFor(() => server.ServerConnectionCount() == 2, "both clients to join");
 
-    Assert.True(ServerClosesSocket(port));
-    Assert.True(TransportRecorder.LogContains("Rejected a connection: ServerFull."));
+    Assert.Equal(ConnectResult.ServerFull, Attempt(port));
     Assert.Equal(2, server.ServerConnectionCount());
 
     RunWithDeadline(first.ClientDisconnect, "ClientDisconnect");
@@ -1308,8 +1289,7 @@ public sealed class TcpBackendLoopbackTests : IDisposable
     Connect(port, RolePlayer);
     WaitFor(() => server.ServerConnectionCount() == 1, "the first client to join");
 
-    Assert.True(ServerClosesSocket(port));
-    Assert.True(TransportRecorder.LogContains("Rejected a connection: TooManyFromAddress."));
+    Assert.Equal(ConnectResult.TooManyFromAddress, Attempt(port));
     Assert.Equal(1, server.ServerConnectionCount());
   }
 
@@ -1322,8 +1302,63 @@ public sealed class TcpBackendLoopbackTests : IDisposable
     _silent.Add(silent);
     silent.Connect(IPAddress.Loopback, port);
 
-    Assert.True(ServerClosesSocket(port));
-    Assert.True(TransportRecorder.LogContains("Rejected a connection: ServerFull."));
+    Assert.Equal(ConnectResult.ServerFull, Attempt(port));
+  }
+
+  [Fact]
+  public void Caps_RefusalsPastTheThreadBoundAreClosedUnansweredAndStopEndsTheRest()
+  {
+    var listener = new TcpListener(IPAddress.Loopback, 0);
+    listener.Start();
+    using var peer = new TcpClient();
+    peer.Connect((IPEndPoint)listener.LocalEndpoint);
+    using var held = listener.AcceptTcpClient();
+    listener.Stop();
+    using var extra = new TcpClient(AddressFamily.InterNetwork);
+    using var late = new TcpClient(AddressFamily.InterNetwork);
+    using var started = new ManualResetEventSlim();
+    var refusals = new Refusals(1);
+    var answered = 0;
+    var ended = false;
+
+    // The peer sends nothing, so only closing the socket ends this read.
+    refusals.Run(held, client =>
+    {
+      Interlocked.Increment(ref answered);
+      var stream = client.GetStream();
+      started.Set();
+      try
+      {
+        stream.ReadByte();
+      }
+      finally
+      {
+        ended = true;
+      }
+    });
+    Assert.True(started.Wait(WaitMs), "the refusal thread did not start.");
+
+    refusals.Run(extra, _ => Interlocked.Increment(ref answered));
+    Assert.Null(extra.Client);
+
+    RunWithDeadline(refusals.Stop, "Refusals.Stop");
+    Assert.True(ended, "Stop returned with a refusal still running.");
+
+    refusals.Run(late, _ => Interlocked.Increment(ref answered));
+    Assert.Null(late.Client);
+    Assert.Equal(1, answered);
+  }
+
+  [Fact]
+  public void ServerStop_EndsRefusing()
+  {
+    var server = new TcpBackend { BindAddress = IPAddress.Loopback };
+    Start(server);
+    RunWithDeadline(server.ServerStop, "ServerStop");
+
+    using var late = new TcpClient(AddressFamily.InterNetwork);
+    server.Refusing.Run(late, _ => { });
+    Assert.Null(late.Client);
   }
 
   [Fact]

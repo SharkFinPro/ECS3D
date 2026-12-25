@@ -271,24 +271,6 @@ public sealed class WebSocketBackendLoopbackTests : IDisposable
     }
   }
 
-  // A refused socket is closed at accept: end of stream or a reset. A read that times out throws instead.
-  private static bool ServerClosesSocket(int port)
-  {
-    using var tcp = new TcpClient();
-    tcp.Connect(IPAddress.Loopback, port);
-    var stream = tcp.GetStream();
-    stream.ReadTimeout = WaitMs;
-    try
-    {
-      return stream.Read(new byte[1], 0, 1) == 0;
-    }
-    catch (IOException error) when (error.InnerException is not SocketException
-      { SocketErrorCode: SocketError.TimedOut })
-    {
-      return true;
-    }
-  }
-
   private static void RunWithDeadline(Action action, string what)
   {
     var task = Task.Run(action);
@@ -1256,7 +1238,7 @@ public sealed class WebSocketBackendLoopbackTests : IDisposable
   }
 
   [Fact]
-  public void Caps_AFullServerClosesTheNextSocketAndAdmitsOnceAConnectionLeaves()
+  public void Caps_AFullServerSaysSoAndAdmitsOnceAConnectionLeaves()
   {
     var server = new WebSocketBackend { BindAddress = IPAddress.Loopback, MaxConnections = 2 };
     var port = Start(server);
@@ -1265,8 +1247,7 @@ public sealed class WebSocketBackendLoopbackTests : IDisposable
     Connect(port, RolePlayer);
     WaitFor(() => server.ServerConnectionCount() == 2, "both clients to join");
 
-    Assert.True(ServerClosesSocket(port));
-    Assert.True(TransportRecorder.LogContains("Rejected a connection: ServerFull."));
+    Assert.Equal(ConnectResult.ServerFull, Attempt(port));
     Assert.Equal(2, server.ServerConnectionCount());
 
     RunWithDeadline(first.ClientDisconnect, "ClientDisconnect");
@@ -1285,9 +1266,20 @@ public sealed class WebSocketBackendLoopbackTests : IDisposable
     Connect(port, RolePlayer);
     WaitFor(() => server.ServerConnectionCount() == 1, "the first client to join");
 
-    Assert.True(ServerClosesSocket(port));
-    Assert.True(TransportRecorder.LogContains("Rejected a connection: TooManyFromAddress."));
+    Assert.Equal(ConnectResult.TooManyFromAddress, Attempt(port));
     Assert.Equal(1, server.ServerConnectionCount());
+  }
+
+  [Fact]
+  public void ServerStop_EndsRefusing()
+  {
+    var server = new WebSocketBackend { BindAddress = IPAddress.Loopback };
+    Start(server);
+    RunWithDeadline(server.ServerStop, "ServerStop");
+
+    using var late = new TcpClient(AddressFamily.InterNetwork);
+    server.Refusing.Run(late, _ => { });
+    Assert.Null(late.Client);
   }
 
   [Fact]
@@ -1297,8 +1289,7 @@ public sealed class WebSocketBackendLoopbackTests : IDisposable
     var port = Start(server);
     ConnectTcp(port);
 
-    Assert.True(ServerClosesSocket(port));
-    Assert.True(TransportRecorder.LogContains("Rejected a connection: ServerFull."));
+    Assert.Equal(ConnectResult.ServerFull, Attempt(port));
   }
 
   [Fact]

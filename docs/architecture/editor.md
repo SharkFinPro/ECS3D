@@ -333,7 +333,8 @@ a wrong token is `editTokenRejected` and any other final refusal is `notConnecte
 An accepted editor's join is answered with an edit status and then a snapshot, and a loss before any server
 message, on a server the editor did not spawn (`--host`), is also taken as `editTokenRejected`, which the wording
 hedges. A server the editor spawned gives `connectionLost` there, as does any drop after the first message.
-A socket closed over a connection cap gets no answer, so the connect counts as failed and is retried.
+A socket over a connection cap is answered with the reason. One closed unanswered, because too many refusals were
+already being answered, counts as a failed connect and is retried.
 
 On a loss the loop applies the messages still queued before it classifies, so a server that answered and then died
 reads as lost. After a loss the tracker ignores a later `editStatus`, and the editor stays read-only.

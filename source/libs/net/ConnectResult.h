@@ -5,8 +5,7 @@
 
 namespace net {
 
-// Matches ECS3DNetTransport.ConnectResult (ConnectionAdmission.cs): how a connect attempt ended. serverFull and
-// tooManyFromAddress are reserved for connection caps.
+// Matches ECS3DNetTransport.ConnectResult (ConnectionAdmission.cs): how a connect attempt ended.
 enum class ConnectResult : uint8_t
 {
   failed = 0,

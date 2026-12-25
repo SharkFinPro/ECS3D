@@ -118,6 +118,7 @@ internal sealed class TcpBackend : TransportBackend
     _boundPort = boundPort;
     _serverRunning = true;
     StartSilenceCheck();
+    Refusing.Open();
 
     _acceptThread = new Thread(AcceptLoop) { IsBackground = true, Name = "ecs3d-net-accept" };
     _acceptThread.Start();
@@ -174,6 +175,7 @@ internal sealed class TcpBackend : TransportBackend
     // NetServer it is tearing down.
     StopSilenceCheck();
     JoinThread(_acceptThread, "accept");
+    Refusing.Stop();
     foreach (var thread in connectionThreads)
     {
       JoinThread(thread, "connection");
@@ -349,6 +351,11 @@ internal sealed class TcpBackend : TransportBackend
     }
   }
 
+  private static void RefuseOverCap(TcpClient client, ConnectResult result)
+  {
+    AnswerAndLinger(client, FrameBytes(ConnectAnswerType, [(byte)result]));
+  }
+
   private void AcceptLoop()
   {
     while (_serverRunning)
@@ -374,7 +381,7 @@ internal sealed class TcpBackend : TransportBackend
       // thread makes.
       client.SendTimeout = SendTimeoutMs;
 
-      if (!TryClaimSlot(client, out var address))
+      if (!TryClaimSlot(client, RefuseOverCap, out var address))
       {
         continue;
       }

@@ -141,7 +141,8 @@ its snapshot.
   connector's thread has ended (an attempt inside the transport is bounded by its connect timeout). Canceling leaves
   the editor not connected; the client shows "Canceling..." until that thread has ended, then a notice.
 - The connector retries a failed connect for 15 seconds, but stops at once when the server answers with a reason that
-  trying again cannot change, such as a wrong token or a different version (`net::endsConnectRetries`). The failure
+  trying again cannot change, such as a wrong token, a different version, a full server or too many connections from
+  one address (`net::endsConnectRetries`). The failure
   shown gives the last result, plus `net::versionHint` for a server that never answered.
 - **Debug scripts.** The editor adds `--debug-scripts` to the server it spawns when the `editor.scripts.debug`
   preference is on (`net::debugScriptsArgument`), read once at startup. The client's server is always optimized.

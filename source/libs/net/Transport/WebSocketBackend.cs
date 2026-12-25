@@ -147,6 +147,7 @@ internal sealed class WebSocketBackend : TransportBackend
     _boundPort = boundPort;
     _serverRunning = true;
     StartSilenceCheck();
+    Refusing.Open();
 
     _acceptThread = new Thread(AcceptLoop) { IsBackground = true, Name = "ecs3d-net-accept" };
     _acceptThread.Start();
@@ -196,6 +197,7 @@ internal sealed class WebSocketBackend : TransportBackend
     // NetServer it is tearing down.
     StopSilenceCheck();
     JoinThread(_acceptThread, "accept");
+    Refusing.Stop();
     foreach (var thread in connectionThreads)
     {
       JoinThread(thread, "connection");
@@ -341,6 +343,14 @@ internal sealed class WebSocketBackend : TransportBackend
     return [0x82, 0x02, ConnectAnswerType, (byte)result];
   }
 
+  private static void RefuseOverCap(TcpClient tcp, ConnectResult result)
+  {
+    if (PerformServerHandshake(tcp.GetStream(), RefusalDeadline()))
+    {
+      AnswerAndLinger(tcp, AnswerFrame(result));
+    }
+  }
+
   // Closes a connection and takes it off the broadcast list. Called from the tick thread (queue overflow)
   // and from the connection's sender thread (failed send). True only when this call is the one that
   // removed it: a peer that closed itself is reaped by its own receive loop, and that is an ordinary
@@ -380,7 +390,7 @@ internal sealed class WebSocketBackend : TransportBackend
         break;
       }
 
-      if (!TryClaimSlot(tcp, out var address))
+      if (!TryClaimSlot(tcp, RefuseOverCap, out var address))
       {
         continue;
       }

@@ -121,8 +121,9 @@ with `--player-max-message`, `--player-rate` (`0` for no rate limit) or `--playe
 - **Use the same build.** Run the server and every client from the same build of ECS3D. The server compares the
   protocol version and turns away a client that speaks another, which the client reports as a different version.
   That report needs both ends to have this check. With an older server or client, the connection only fails.
-- **The server is full.** A server holds 100 connections, 32 of them from one address, and drops any past that; its
-  log says why. Raise the limits with `--max-connections` and `--max-connections-per-address`.
+- **The server is full.** A server holds 100 connections, 32 of them from one address, and turns away any past that,
+  which a client reports as a full server or too many connections from its address. Raise the limits with
+  `--max-connections` and `--max-connections-per-address`.
 - **Logs.** Each program writes a log file in `ECS3D/logs` under your user data folder: `server.log`,
   `client.log` and `editor.log`. That folder is `%APPDATA%` on Windows, `~/Library/Application Support` on
   macOS, and `$XDG_CONFIG_HOME` (or `~/.config` when it is unset) on Linux. Add `--console` to a client or editor
