@@ -5,9 +5,9 @@ name: Nightly
 
 on:
   schedule:
-    # 05:37 UTC is 21:37 Pacific standard time. GitHub often starts scheduled runs hours late, so an evening time still
-    # finishes overnight, and it delays those set for the start of an hour the most.
-    - cron: '37 5 * * *'
+    # 07:17 UTC is 23:17 Pacific standard time, after the working day. GitHub often starts scheduled runs hours late, so
+    # this is as early as it can be. The start of an hour is when GitHub is busiest.
+    - cron: '17 7 * * *'
   workflow_dispatch:
 
 permissions:
