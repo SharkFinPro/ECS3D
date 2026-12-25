@@ -214,7 +214,7 @@ read slightly high.
 ## Captures
 
 "Save capture..." in the panel header writes the window the panel shows (the frozen histories while paused) through
-`writeCapture` (`ProfilerCapture.h`, compiled into the test suite; `ECS3DProfile` stays free of json and file I/O) into
+`writeCapture` (`ProfilerCapture.h`, in `ECS3DEditorCore`; `ECS3DProfile` stays free of json and file I/O) into
 `userDataDirectory() / "captures"` as `<app>-<yyyyMMdd-HHmmss>.csv` plus a `.json` sidecar. The CSV has one row per
 sample, the editor lane before the server lane, with `frame.*` and `server.*` group columns holding `groupMicros`
 (nothing hidden; the other kind's columns empty) and the server's `ticks` and `droppedSteps` counters; it is integers

@@ -30,7 +30,7 @@ if (ECS3D_PRECOMPILED_HEADERS)
   target_precompile_headers(ECS3DSettings PRIVATE ${_ecs3d_pch_std} <nlohmann/json.hpp>)
 
   foreach (_target ECS3DData ECS3DNetCore ECS3DNet ECS3DSim ECS3DScriptingCore ECS3DScripting ECS3DServerCore
-      ECS3DServer)
+      ECS3DServer ECS3DRenderCore ECS3DEditorCore)
     target_precompile_headers(${_target} PRIVATE ${_ecs3d_pch_std} ${_ecs3d_pch_data})
   endforeach()
 

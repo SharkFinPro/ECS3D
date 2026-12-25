@@ -1,9 +1,55 @@
 project(ECS3DRender)
 
-add_library(${PROJECT_NAME}
-  AtlasPageSchedule.h
+# The sources that need neither Vulkan nor the engine library (only some of its headers), so the test suite links
+# them without a window or GPU.
+add_library(ECS3DRenderCore
   AtlasPageWriter.cpp
   AtlasPageWriter.h
+  Billboard.cpp
+  Billboard.h
+  InputFocus.cpp
+  InputFocus.h
+  InputView.cpp
+  InputView.h
+  ParticleDescription.cpp
+  ParticleDescription.h
+  TerrainSurfaceSampling.cpp
+  TerrainSurfaceSampling.h
+  TerrainVolumeSource.cpp
+  TerrainVolumeSource.h
+  TextureThumbnail.cpp
+  TextureThumbnail.h
+  TextureThumbnails.cpp
+  TextureThumbnails.h
+  ThumbnailAtlas.cpp
+  ThumbnailAtlas.h
+  ThumbnailImage.cpp
+  ThumbnailImage.h
+  ThumbnailStore.cpp
+  ThumbnailStore.h
+  ThumbnailWorker.cpp
+  ThumbnailWorker.h
+)
+
+target_include_directories(ECS3DRenderCore PUBLIC
+  ${CMAKE_CURRENT_SOURCE_DIR}
+  ${ECS3D_VULKANENGINE_INCLUDE}
+)
+
+target_include_directories(ECS3DRenderCore PRIVATE
+  ${VKE_STB_INCLUDE_DIR}
+)
+
+target_link_libraries(ECS3DRenderCore PUBLIC
+  ECS3DData
+  ECS3DLog
+)
+
+# Matches what the parent library compiles with, so a source means the same thing on either side.
+target_compile_definitions(ECS3DRenderCore PRIVATE GLM_FORCE_DEPTH_ZERO_TO_ONE)
+
+add_library(${PROJECT_NAME}
+  AtlasPageSchedule.h
   CameraCut.h
   PostProcessingConversion.h
   RenderSystem.cpp
@@ -13,8 +59,6 @@ add_library(${PROJECT_NAME}
   TransformPushGate.h
   GpuAssetCache.cpp
   GpuAssetCache.h
-  Billboard.cpp
-  Billboard.h
   CapsuleGizmo.h
   ContentHash.h
   CylinderGizmo.h
@@ -24,10 +68,6 @@ add_library(${PROJECT_NAME}
   HullGizmoMesh.h
   InputCapture.cpp
   InputCapture.h
-  InputFocus.cpp
-  InputFocus.h
-  InputView.cpp
-  InputView.h
   KeyEventLog.h
   KeyEventRecorder.cpp
   KeyEventRecorder.h
@@ -35,8 +75,6 @@ add_library(${PROJECT_NAME}
   MissingAssetFallback.h
   ParticleBridge.cpp
   ParticleBridge.h
-  ParticleDescription.cpp
-  ParticleDescription.h
   OrbitCamera.h
   OutlineColors.h
   ProfilerChartLayout.h
@@ -49,36 +87,13 @@ add_library(${PROJECT_NAME}
   TerrainSideVotes.h
   TerrainSurfaceFeed.h
   TerrainSurfacePlan.h
-  TerrainSurfaceSampling.cpp
-  TerrainSurfaceSampling.h
-  TerrainVolumeSource.cpp
-  TerrainVolumeSource.h
-  TextureThumbnail.cpp
-  TextureThumbnail.h
-  TextureThumbnails.cpp
-  TextureThumbnails.h
-  ThumbnailAtlas.cpp
-  ThumbnailAtlas.h
   ThumbnailCell.h
-  ThumbnailImage.cpp
-  ThumbnailImage.h
   ThumbnailPageLoader.cpp
   ThumbnailPageLoader.h
-  ThumbnailStore.cpp
-  ThumbnailStore.h
-  ThumbnailWorker.cpp
-  ThumbnailWorker.h
-)
-
-target_include_directories(${PROJECT_NAME} PUBLIC
-  ${CMAKE_CURRENT_SOURCE_DIR}
-)
-
-target_include_directories(${PROJECT_NAME} PUBLIC
-  ${ECS3D_VULKANENGINE_INCLUDE}
 )
 
 target_link_libraries(${PROJECT_NAME} PUBLIC
+  ECS3DRenderCore
   ECS3DData
   ECS3DProfile
   VulkanEngine

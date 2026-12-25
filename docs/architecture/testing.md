@@ -37,27 +37,35 @@ to run one case, run its executable with
 tests early. CI's per-change Debug rows configure it off; which rows run it is in
 [build.md](build.md#continuous-integration).
 
-`ECS3DTestSupport` is a static library of what both executables compile (`TestScene.cpp` and the headless render and
-engine sources they share); it carries their libraries and include directories. `ecs3d_add_test_setup` in
+`ECS3DTestSupport` is a static library of what both executables compile (`TestScene.cpp` and the headless engine
+sources they share); it carries their libraries and include directories. `ecs3d_add_test_setup` in
 `source/tests/CMakeLists.txt` gives each executable the rest.
 
 ## Native suite
 
 The tests link, through `ECS3DTestSupport`, `ECS3DData`, `ECS3DSim`, `ECS3DSettings`, `ECS3DProfile`,
-`ECS3DAudio`, `ECS3DNetProtocol` and the CLR-free `ECS3DNetCore`, `ECS3DScriptingCore`, `ECS3DServerCore` and
-`ECS3DClrHelp` — not the renderer, the editor or the CLR-hosting `ECS3DNet` and `ECS3DScripting` (bar the few
-sources compiled in directly, below) — so they stay runnable without a window, GPU or server.
-`ECS3DNetCore` is every `ECS3DNet` source but the `Managed*Transport` classes: `NetServer` and `NetClient` reach the
-transport only through an interface, which the tests fake. `ECS3DScriptingCore` is all of scripting but
-`ScriptEngine` and its factory, `ECS3DServerCore` (in `apps/server`) holds the built-in project generators,
-`ParentChannel`, `RestPose` and `ShutdownSignal`, and `ECS3DClrHelp` is `DotnetRuntimeHelp.cpp`. A source that needs
-no CLR joins the core library, not the test source list. Of the render and editor libraries,
-`editor/Gizmo.cpp` and `render/Billboard.cpp` (each depends only on glm), `render/TerrainSurfaceSampling.cpp` (depends only on `ECS3DData` and glm), `editor/GizmoEditSending.cpp` (depends only on `ECS3DData`, `Gizmo.h` and json), the header-only `render/SharedAssetLoads.h` (depends only on `ECS3DLog`), the header-only `render/MissingAssetFallback.h` (depends only on `ECS3DLog`), the header-only `render/CapsuleGizmo.h` (depends only on glm), the header-only `render/HullGizmoMesh.h` (depends on glm and the hull type) and `editor/TransientObject.cpp` (depends only on `ECS3DData` and
-json), so the suite gets them without pulling in the rest of `ECS3DEditorLib` and the Vulkan (and
-ImGui backends) it carries), `editor/AssetReferences.cpp` (depends only on ECS3DData and json), `editor/TerrainCreateFlow.cpp` (depends only on ECS3DData and stb_image, which it compiles in itself), `editor/components/ConvexHullRebuild.cpp` (depends only on ECS3DData, glm and log); header-only editor headers such as `ObjectTreeOrder.h`, `ConsoleView.h`, `AssetCreateFlow.h`, `KeyHoldRepeat.h`, `ProjectLoadTracker.h`, `RecentProjectRecording.h`, `ScriptFieldAsset.h` and `ScriptFieldLabel.h` are reached
-through the `libs/editor` include path alone. The header-only `apps/server/ServerPolicy.h` and `StatsSummary.h`
-(mutation authorization, scene-control plans, token generation check, inbox and disconnect drain order, edit-refusal resync, capped log forwarding, the sample-close rule, the stats line text) and `StructuralChanges.h` (the order a tick's spawns, destroys and component changes replicate in) are covered by including them, through the
-include path of `ECS3DServerCore`. `PresetsTest` reads `CMakePresets.json` from the repo root via the `ECS3D_SOURCE_DIR` compile definition. The executables build into `<build-dir>/tests`, not `bin/`. GoogleTest is fetched in
+`ECS3DAudio`, `ECS3DNetProtocol` and the `*Core` and `ECS3DClrHelp` libraries — not the CLR-hosting `ECS3DNet`
+and `ECS3DScripting`, the renderer or the editor library — so they stay runnable without a window, GPU or
+server. Each of those libraries is the part of its parent that needs neither, and the parent links it, so a source
+compiles once:
+
+| Library | Holds |
+|---------|-------|
+| `ECS3DNetCore` | Every `ECS3DNet` source but the `Managed*Transport` classes. `NetServer` and `NetClient` reach the transport only through an interface, which the tests fake. |
+| `ECS3DScriptingCore` | All of scripting but `ScriptEngine` and its factory. |
+| `ECS3DServerCore` | In `apps/server`: the built-in project generators, `ParentChannel`, `RestPose` and `ShutdownSignal`. |
+| `ECS3DClrHelp` | `DotnetRuntimeHelp.cpp`. |
+| `ECS3DRenderCore` | The render sources that need no Vulkan or engine library: billboard math, input focus and view, terrain sampling and the volume source, the particle description mapping and the thumbnail pipeline. |
+| `ECS3DEditorCore` | The editor sources that need no ImGui: asset references, gizmo edit sending, profiler captures, the terrain create and save steps, transient objects and the hull rebuild. |
+
+A headless source joins its core library, not the test source list. The render and editor cores use the engine's
+headers where they need them, without linking it, and compile with the `GLM_FORCE_DEPTH_ZERO_TO_ONE` their parents
+get from the engine. The tests do not define it, so a source that calls a GLM clip-space function such as
+`glm::perspective` cannot move into a core library without settling which depth range its callers expect.
+
+Header-only code (`ServerPolicy.h`, `StatsSummary.h`, `StructuralChanges.h`, `SharedAssetLoads.h`,
+`ObjectTreeOrder.h` and the like) is covered by including it, through the include path of the matching core library.
+`PresetsTest` reads `CMakePresets.json` from the repo root via the `ECS3D_SOURCE_DIR` compile definition. The executables build into `<build-dir>/tests`, not `bin/`. GoogleTest is fetched in
 `tests/CMakeLists.txt` rather than with the shared deps, and the directory is gated on
 `PROJECT_IS_TOP_LEVEL` and `BUILD_TESTING` together — `BUILD_TESTING` is a cache variable a parent project may
 already have set, so the top-level check is what actually keeps an embedded ECS3D from fetching
@@ -68,18 +76,17 @@ empty test set and would otherwise report green for a suite that registered noth
 `--parallel` (one test per logical CPU), and the managed tests have a high test cost so they start first.
 Under the `ecs3d-coverage` preset (`ECS3D_COVERAGE`) the same target also leaves the managed suite's
 cobertura output in `<build-dir>/coverage/managed`; the native side is read with gcovr.
-`render/ThumbnailImage.cpp` is also compiled straight into the suite; it needs only stb_image_write.
-ImGui's core sources, `editor/ObjectGUIManager.cpp`, `editor/ViewportGizmo.cpp` and `editor/ImGuiGizmoRenderer.cpp`
-compile in too, so panel tests can run a real headless frame and gizmo tests can drive `ViewportGizmo` through a
-headless ImGui context (the backends and Vulkan stay out).
-VulkanEngine supplies stb (vcpkg's port or a fetch), so the suite reads its include directory from the cached `VKE_STB_INCLUDE_DIR`.
-`render/TerrainVolumeSource.cpp` compiles in too (it needs only the engine's header-only `VolumeSource.h`), together with
-the engine's headless `MarchingCubesExtractor.cpp` and `VolumeChunking.cpp` (these two and both `Terrain*` render
-sources are in `ECS3DTestSupport`), which `TerrainSeamNormalsTest` uses to mesh
-tiles as the renderer does. `render/ParticleDescription.cpp` compiles in as well, with the engine's headless
-`ParticleEmitterDescription.cpp` (the validator its test calls). The engine files come from the fetched VulkanEngine source directory, read from the global
-`vulkanengine` FetchContent property; `source/tests/CMakeLists.txt` stops the configure with a FATAL_ERROR when it is
-missing.
+What is compiled straight into the tests is what a core library cannot hold. ImGui's core sources,
+`editor/ObjectGUIManager.cpp`, `editor/ViewportGizmo.cpp` and `editor/ImGuiGizmoRenderer.cpp` let panel tests run a
+real headless frame and gizmo tests drive `ViewportGizmo` through a headless ImGui context (the backends and Vulkan
+stay out); a library holding them would have to link the `imgui` target, which brings Vulkan and glfw.
+`editor/Gizmo.cpp`, which the two gizmo sources call, stays out for the depth-range reason above. The engine's
+headless `MarchingCubesExtractor.cpp` and `VolumeChunking.cpp`, which `TerrainSeamNormalsTest` uses to mesh tiles as
+the renderer does (both in `ECS3DTestSupport`), and
+`ParticleEmitterDescription.cpp` (the validator `ParticleDescriptionTest` calls) come from
+the fetched VulkanEngine source directory, read from the global `vulkanengine` FetchContent property;
+`source/tests/CMakeLists.txt` stops the configure with a FATAL_ERROR when it is missing. VulkanEngine supplies stb
+(vcpkg's port or a fetch), whose include directory is read from the cached `VKE_STB_INCLUDE_DIR`.
 
 The tests' own translation units, and `ECS3DTestSupport`, compile without optimization in Release (`/Od`, `-O0`; see
 `source/tests/CMakeLists.txt`). They are most of a Release build's compile time, and the code a test runs hot lives in
