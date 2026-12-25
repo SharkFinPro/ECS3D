@@ -17,22 +17,20 @@ needs `fixtures::` or a using-declaration. **Build a scene through these rather 
 ## Native suite
 
 Tests (`source/tests/`) build as `ECS3DTests`, linking `ECS3DData`, `ECS3DSim`, `ECS3DSettings`, `ECS3DProfile`,
-`ECS3DAudio` and `ECS3DNetProtocol` — not the renderer, the editor or `ECS3DNet` (bar the few sources compiled in
-directly, below) — so the suite stays runnable without a window, GPU or server.
-The CLR-free sources of `ECS3DNet` are compiled straight into the target rather than linked:
-`clrHost/DotnetRuntimeHelp.cpp` (of `ECS3DClrHost`), `net/MessageQueue.cpp`, `net/CommandLineSplit.cpp`, `net/ClientConnectionState.cpp` and `net/EditorConnections.cpp`.
-`net/TrafficCounters.cpp`, `net/RemoteStats.cpp`, `net/ServerStats.cpp` and `net/StatsSubscriptions.cpp` (plain C++), the header-only `net/SnapshotLog.h`, `net/NetServer.cpp`, `net/NetClient.cpp` and `net/ServerConnector.cpp`
-join them because they reach the transport only through an interface,
-which the tests fake; the CLR-backed `Managed*Transport` classes stay out. See the comment in the test
-`CMakeLists.txt` before adding more. The server's `DefaultParticleEffects.cpp`, `DefaultParticleLayers.cpp`, `DefaultParticles.cpp`, `DefaultProject.cpp`, `DefaultScenes.cpp`, `DefaultShapes.cpp`, `DefaultTerrain.cpp`, `DefaultTerrainCaves.cpp`, `DefaultTerrainPaint.cpp`, `DefaultTerrainTiles.cpp`, `DefaultWelcome.cpp`, `RestPose.cpp` and `ShutdownSignal.cpp` are compiled in the same
-way, as is
-`scripting/ScriptSystem.cpp` (it depends only on data, log, json and the `ScriptRuntime` interface), as is
+`ECS3DAudio`, `ECS3DNetProtocol` and the CLR-free `ECS3DNetCore`, `ECS3DScriptingCore`, `ECS3DServerCore` and
+`ECS3DClrHelp` — not the renderer, the editor or the CLR-hosting `ECS3DNet` and `ECS3DScripting` (bar the few
+sources compiled in directly, below) — so the suite stays runnable without a window, GPU or server.
+`ECS3DNetCore` is every `ECS3DNet` source but the `Managed*Transport` classes: `NetServer` and `NetClient` reach the
+transport only through an interface, which the tests fake. `ECS3DScriptingCore` is all of scripting but
+`ScriptEngine` and its factory, `ECS3DServerCore` (in `apps/server`) holds the built-in project generators,
+`ParentChannel`, `RestPose` and `ShutdownSignal`, and `ECS3DClrHelp` is `DotnetRuntimeHelp.cpp`. A source that needs
+no CLR joins the core library, not the test source list. Of the render and editor libraries,
 `editor/Gizmo.cpp` and `render/Billboard.cpp` (each depends only on glm), `render/TerrainSurfaceSampling.cpp` (depends only on `ECS3DData` and glm), `editor/GizmoEditSending.cpp` (depends only on `ECS3DData`, `Gizmo.h` and json), the header-only `render/SharedAssetLoads.h` (depends only on `ECS3DLog`), the header-only `render/MissingAssetFallback.h` (depends only on `ECS3DLog`), the header-only `render/CapsuleGizmo.h` (depends only on glm), the header-only `render/HullGizmoMesh.h` (depends on glm and the hull type) and `editor/TransientObject.cpp` (depends only on `ECS3DData` and
 json), so the suite gets them without pulling in the rest of `ECS3DEditorLib` and the Vulkan (and
 ImGui backends) it carries), `editor/AssetReferences.cpp` (depends only on ECS3DData and json), `editor/TerrainCreateFlow.cpp` (depends only on ECS3DData and stb_image, which it compiles in itself), `editor/components/ConvexHullRebuild.cpp` (depends only on ECS3DData, glm and log); header-only editor headers such as `ObjectTreeOrder.h`, `ConsoleView.h`, `AssetCreateFlow.h`, `KeyHoldRepeat.h`, `ProjectLoadTracker.h`, `RecentProjectRecording.h`, `ScriptFieldAsset.h` and `ScriptFieldLabel.h` are reached
 through the `libs/editor` include path alone. The header-only `apps/server/ServerPolicy.h` and `StatsSummary.h`
-(mutation authorization, scene-control plans, token generation check, inbox and disconnect drain order, edit-refusal resync, capped log forwarding, the sample-close rule, the stats line text) and `StructuralChanges.h` (the order a tick's spawns, destroys and component changes replicate in) are covered the same way, by including them, and the
-header-only `libs/net/EditToken.h` is reached through the `libs/net` include path. `PresetsTest` reads `CMakePresets.json` from the repo root via the `ECS3D_SOURCE_DIR` compile definition. It builds into `<build-dir>/tests`, not `bin/`. GoogleTest is fetched in
+(mutation authorization, scene-control plans, token generation check, inbox and disconnect drain order, edit-refusal resync, capped log forwarding, the sample-close rule, the stats line text) and `StructuralChanges.h` (the order a tick's spawns, destroys and component changes replicate in) are covered by including them, through the
+include path of `ECS3DServerCore`. `PresetsTest` reads `CMakePresets.json` from the repo root via the `ECS3D_SOURCE_DIR` compile definition. It builds into `<build-dir>/tests`, not `bin/`. GoogleTest is fetched in
 `tests/CMakeLists.txt` rather than with the shared deps, and the directory is gated on
 `PROJECT_IS_TOP_LEVEL` and `BUILD_TESTING` together — `BUILD_TESTING` is a cache variable a parent project may
 already have set, so the top-level check is what actually keeps an embedded ECS3D from fetching
@@ -40,7 +38,7 @@ GoogleTest. `gtest_discover_tests` registers every case with CTest (except in pe
 suite and runs it: `cmake --build <build-dir> --target check`. That target is what CI runs too, so a
 defect in it is caught rather than shipped; it passes `--no-tests=error`, since ctest exits 0 on an
 empty test set and would otherwise report green for a suite that registered nothing. It also passes
-`--parallel` (one test per logical CPU), and `ECS3DManagedTests` has a high test cost so it starts first.
+`--parallel` (one test per logical CPU), and the managed tests have a high test cost so they start first.
 Under the `ecs3d-coverage` preset (`ECS3D_COVERAGE`) the same target also leaves the managed suite's
 cobertura output in `<build-dir>/coverage/managed`; the native side is read with gcovr.
 `render/ThumbnailImage.cpp` is also compiled straight into the suite; it needs only stb_image_write.
@@ -68,6 +66,10 @@ test per GoogleTest suite instead of calling `gtest_discover_tests`. The CTest t
 (`Library/ShapeDrop`), each runs `--gtest_filter=<Suite>.*` with brief output, and the cases of a suite run
 serially in one process.
 
+CI turns the option on in every row. Startup is also most of an ordinary build's test time (about 0.2 s a case on
+Windows Debug), and one process per case repeats every `SetUpTestSuite`: the Terrain Basin suite would generate its nine
+tiles again for each case.
+
 The option defaults to ON when `ECS3D_SANITIZE` or `ECS3D_COVERAGE` is on, and OFF otherwise, so IDE test
 explorers keep per-case entries. The default is computed when the cache entry is first created, so
 reconfiguring an existing build directory keeps its value; pass `-DECS3D_TEST_PER_SUITE=ON` or `OFF` to change it.
@@ -92,6 +94,10 @@ Two consequences of sharing a process. A test must not depend on state a sibling
 calls `GTEST_SKIP()` is not shown as skipped, because the suite's entry reports a pass; no skip regular
 expression is set, since one skipped case would mark the whole suite skipped and hide its passes.
 
+In both modes CTest runs the native tests with `OMP_WAIT_POLICY=PASSIVE`. The collision loops ask for six threads, and
+idle ones spin by default, which slows parallel test processes several times over. Set it by hand when running several
+copies of `ECS3DTests` at once.
+
 `ECS3DTestSuiteRegistration` is registered in every configuration. It runs the script over canned listings
 (`cmake/RegisterTestSuitesTest.cmake`), including hostile comments, CRLF line endings and malformed input, so the
 parser is proven by the ordinary builds too.
@@ -107,8 +113,8 @@ change to the renderer's manifest fails it until `vcpkg.json` follows. See [buil
 ## Managed suite
 
 Managed tests (`source/tests/managed/`) build as `ECS3DManagedTests`, an xUnit project registered
-as a single CTest test through `add_test` in `tests/CMakeLists.txt` (guarded on `DOTNET_EXE`) rather
-than a native executable. The launcher's `source/Services` (plain C#, no Avalonia) are compiled into it by
+through `add_test` in `tests/CMakeLists.txt` (guarded on `DOTNET_EXE`; see
+[CTest entries](#ctest-entries)) rather than a native executable. The launcher's `source/Services` (plain C#, no Avalonia) are compiled into it by
 link, and so are its view models, models, `IconKeyConverter`, controls, the four tab views, the two dialogs and
 the launcher's `Theme.axaml`, `Icons.axaml` and `AppStyles.axaml`, over the Avalonia and CommunityToolkit.Mvvm
 packages; the window and `DesignData` stay out. Launcher views and helpers with Avalonia behavior are tested on
@@ -174,12 +180,30 @@ someone else's `BuildRoot`, as `ECS3DManagedTests` now makes) the fallback nests
 subfolder (`$(BuildRoot)obj/ScriptBridge/`) rather than the literal `$(BuildRoot)obj/` `Transport` uses,
 so referencing both from this project under one shared `BuildRoot` does not point their generated `obj`
 output at the same directory — the same trap between the two referenced assemblies instead of between
-this project and one of them. The
-CTest command is `dotnet test <csproj> -c Release -p:BuildRoot=...`, so building the project happens
-only when ctest runs it, not as a step of a plain `cmake --build`: add a new managed test by adding a
+this project and one of them. Every
+managed CTest command passes `-c Release -p:BuildRoot=...`, and building the project happens
+only when ctest runs one, not as a step of a plain `cmake --build`: add a new managed test by adding a
 `.cs` file under `source/tests/managed/` (globbed automatically, unlike the native suite's explicit
 source list) and running it through `check`, the same way as every other test here. On a machine with
 a cold NuGet cache, that first `check` run restores `xunit`, `xunit.runner.visualstudio`, the
 test-SDK package, `Avalonia`, `CommunityToolkit.Mvvm`, and (via `ScriptBridge`)
 `Microsoft.CodeAnalysis.CSharp` (the first five are listed in `ECS3DManagedTests.csproj`), which needs
 network access.
+
+### CTest entries
+
+Most of the suite's time is the loopback transport suites waiting on sockets and timeouts, and they run one test at a
+time within a process. They are therefore split over processes, so the waits overlap:
+
+| CTest test | Runs |
+|------------|------|
+| `ECS3DManagedTests.Build` | `dotnet build`, the `ECS3DManagedBuild` fixture the others require |
+| `ECS3DManagedTests.Heartbeat` | `HeartbeatTests` |
+| `ECS3DManagedTests.Loopback` | the TCP and WebSocket backend loopback suites |
+| `ECS3DManagedTests` | every class no entry above names |
+
+`ctest -R ECS3DManaged` runs them all. A new class needs no registration; give a suite its own entry in
+`ecs3d_add_managed_shard` only when its waiting dominates the run. Under `ECS3D_COVERAGE` there is one
+`ECS3DManagedTests` entry for the whole suite, so the run leaves one cobertura file.
+
+A test server binds `IPAddress.Loopback`: listening on every interface raises a Windows Firewall prompt.

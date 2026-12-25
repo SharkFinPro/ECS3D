@@ -95,9 +95,10 @@
 - **Dependency direction (must hold unless a deliberate change updates this section):** `log` -> nothing.
   `protocol` -> nothing. `profile` -> nothing. `audio` -> data + log (+ glm, miniaudio). `settings` -> log (+ json).
   `data` -> protocol + log (+ json/glm/uuid). `sim` -> data + profile. `render` -> data + profile + VulkanEngine.
-  `editor` -> data + render + settings + nfd + log. `net` -> data + clrHost + log + profile, `scripting` -> data +
-  clrHost + log. `clrHost` -> log. Apps compose these. **Do not add a Vulkan or ImGui include to `data`**, and do not
-  make the server link render or editor: those invariants keep the server headless.
+  `editor` -> data + render + settings + nfd + log. `net` -> netCore + clrHost. `scripting` -> scriptingCore +
+  clrHost. The CLR-free `netCore` -> data + log + profile and `scriptingCore` -> data + log. `clrHost` -> log. Apps
+  compose these. **Do not add a Vulkan or ImGui include to `data`**, and do not make the server link render or
+  editor: those invariants keep the server headless.
 - Detail (managed publishing, precompiled headers, module scanning, project layout, tests):
   [build.md](docs/architecture/build.md), [project-layout.md](docs/architecture/project-layout.md),
   [testing.md](docs/architecture/testing.md).

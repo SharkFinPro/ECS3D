@@ -515,85 +515,9 @@ add_executable(${PROJECT_NAME}
   TerrainFormatFixtures.h
   TerrainStreamerFixtures.h
 
-  # The runtime help text is plain C++, compiled in so that linking ECS3DClrHost and nethost is not needed.
-  ../libs/clrHost/DotnetRuntimeHelp.cpp
-  # The CLR-free pieces of ECS3DNet are compiled in rather than linked: linking the library would pull
-  # ManagedHost and the C# transport assembly into a suite that is headless by construction. That is
-  # also the constraint the arrangement rests on - do not add ECS3DNet to the link libraries below, or
-  # these objects and the library's duplicate. A net source joins them only if it makes no CLR call; the
-  # CLR calls stay in ManagedServerTransport and ManagedClientTransport. TransportLog.cpp and ServerLog.cpp are
-  # compiled in the same way, since both depend only on ECS3DLog + ECS3DNetProtocol. CommandLineSplit.cpp,
-  # ClientConnectionState.cpp and EditorConnections.cpp are the CLR-free pieces split out of ServerProcess,
-  # NetClient and NetServer. TrafficCounters.cpp, RemoteStats.cpp, ServerStats.cpp and StatsSubscriptions.cpp are
-  # plain C++, and the header-only SnapshotLog.h needs no source.
-  # NetServer.cpp and NetClient.cpp compile in too: they reach the C# transport
-  # only through ServerTransport/ClientTransport, and the CLR-backed ManagedServerTransport and
-  # ManagedClientTransport stay out (the tests drive a fake from FakeTransports.h).
-  ../libs/net/MessageQueue.cpp
-  ../libs/net/ChildProcess.cpp
-  ../libs/net/CommandLineSplit.cpp
-  ../libs/net/ClientConnectionState.cpp
-  ../libs/net/EditorConnections.cpp
-  ../libs/net/NetServer.cpp
-  ../libs/net/NetClient.cpp
-  ../libs/net/PortFile.cpp
-  ../libs/net/ServerConnector.cpp
-  ../libs/net/ServerProcess.cpp
-  ../libs/net/TrafficCounters.cpp
-  ../libs/net/RemoteStats.cpp
-  ../libs/net/ServerStats.cpp
-  ../libs/net/StatsSubscriptions.cpp
-  # The Transform/RigidBody/Camera/InputUtils binding providers (and InputState, which InputUtilsBindings
-  # reads) depend only on ECS3DData, so they are compiled in directly for the same reason as LogBindings.
-  ../libs/scripting/bindings/TransformBindings.cpp
-  ../libs/scripting/bindings/RigidBodyBindings.cpp
-  ../libs/scripting/bindings/CameraBindings.cpp
-  ../libs/scripting/bindings/InputUtilsBindings.cpp
-  ../libs/scripting/bindings/InputState.cpp
-  ../libs/net/ServerLog.cpp
-  ../libs/scripting/bindings/ComponentOpsBindings.cpp
-  ../libs/net/TransportLog.cpp
-  # The asset reference count depends only on ECS3DData and json, so it is compiled in the same way.
+  # The asset reference count depends only on ECS3DData and json, so it is compiled in rather than linking
+  # ECS3DEditorLib.
   ../libs/editor/AssetReferences.cpp
-  ../libs/scripting/bindings/ColliderBindings.cpp
-  ../libs/scripting/bindings/WorldBindings.cpp
-  ../libs/scripting/bindings/ModelRendererBindings.cpp
-
-  # LogBindings depends only on ECS3DLog (no data/CLR includes), so it is compiled in directly rather
-  # than pulling all of ECS3DScripting - and its ManagedHost/CLR dependency - into a headless suite.
-  ../libs/scripting/bindings/LogBindings.cpp
-
-  # BindingContext and the component binding providers depend only on ECS3DData, so they are compiled in
-  # directly for the same reason as LogBindings.
-  ../libs/scripting/bindings/BindingContext.cpp
-
-  # ScriptFieldEdit depends only on json, so it is compiled in the same way.
-  ../libs/scripting/ScriptFieldEdit.cpp
-  ../libs/scripting/AttachedScripts.cpp
-  ../libs/scripting/ScriptSystem.cpp
-  ../libs/scripting/UnresolvedScripts.cpp
-  ../libs/scripting/bindings/LightRendererBindings.cpp
-  ../libs/scripting/bindings/ParticleEmitterBindings.cpp
-  ../libs/scripting/bindings/AudioSourceBindings.cpp
-  ../libs/scripting/bindings/AudioListenerBindings.cpp
-  ../libs/scripting/bindings/PlayerControllerBindings.cpp
-
-  # The server's built-in project is plain JSON over json, glm and uuid, so it is compiled in the same way
-  # rather than linking the server app.
-  ../apps/server/DefaultParticleEffects.cpp
-  ../apps/server/DefaultParticleLayers.cpp
-  ../apps/server/DefaultParticles.cpp
-  ../apps/server/DefaultProject.cpp
-  ../apps/server/DefaultScenes.cpp
-  ../apps/server/DefaultShapes.cpp
-  ../apps/server/DefaultTerrain.cpp
-  ../apps/server/DefaultTerrainCaves.cpp
-  ../apps/server/DefaultTerrainPaint.cpp
-  ../apps/server/DefaultTerrainTiles.cpp
-  ../apps/server/DefaultWelcome.cpp
-  ../apps/server/ParentChannel.cpp
-  ../apps/server/RestPose.cpp
-  ../apps/server/ShutdownSignal.cpp
 
   # The gizmo core depends only on glm, so it is compiled in the same way rather than linking the whole
   # of ECS3DEditorLib (which pulls in Vulkan through ECS3DRender).
@@ -682,17 +606,18 @@ target_include_directories(${PROJECT_NAME} PRIVATE
   # VulkanEngine's files include each other by paths rooted at its source/ directory, which the engine target
   # exports; this target compiles engine sources and headers without linking it, so it adds that root itself.
   ${ECS3D_VULKANENGINE_SOURCE_DIR}/source
-  ${CMAKE_CURRENT_SOURCE_DIR}/../apps/server
-  ${CMAKE_CURRENT_SOURCE_DIR}/../libs/clrHost
-  ${CMAKE_CURRENT_SOURCE_DIR}/../libs/net
-  ${CMAKE_CURRENT_SOURCE_DIR}/../libs/scripting/bindings
-  ${CMAKE_CURRENT_SOURCE_DIR}/../libs/scripting
   ${CMAKE_CURRENT_SOURCE_DIR}/../libs/editor
   ${CMAKE_CURRENT_SOURCE_DIR}/../libs/render
 )
 
+# The *Core and ClrHelp libraries are the CLR-free parts of the net, scripting and server code. Do not link their
+# parents, which would bring CoreCLR hosting and the C# assemblies into a headless suite.
 target_link_libraries(${PROJECT_NAME} PRIVATE
   ECS3DData
+  ECS3DClrHelp
+  ECS3DNetCore
+  ECS3DScriptingCore
+  ECS3DServerCore
   ECS3DLog
   ECS3DNetProtocol
   ECS3DProfile
@@ -728,9 +653,6 @@ target_compile_options(${PROJECT_NAME} PRIVATE
 # CMAKE_SOURCE_DIR since this directory is only added when ECS3D is top-level.
 target_compile_definitions(${PROJECT_NAME} PRIVATE ECS3D_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 
-# For DotnetRuntimeHelp.cpp, matching what ECS3DClrHost compiles it with.
-target_compile_definitions(${PROJECT_NAME} PRIVATE ECS3D_DOTNET_MAJOR=${ECS3D_DOTNET_MAJOR})
-
 # Same UTF-8 code page as the apps (the helper is defined by apps/CMakeLists.txt, which is added first).
 ecs3d_add_utf8_manifest(${PROJECT_NAME})
 
@@ -739,7 +661,8 @@ include(GoogleTest)
 # Under the sanitize and coverage presets every process pays a large fixed startup cost (the sanitizer
 # runtime, coverage counters), so one process per case spends most of the run starting up. In that mode
 # the suite registers one CTest test per GoogleTest suite instead, and the cases of a suite share a
-# process. IDE test explorers want per-case entries, so every other build keeps gtest_discover_tests.
+# process. CI turns it on for every row. IDE test explorers want per-case entries, so other builds default to
+# gtest_discover_tests.
 if(ECS3D_SANITIZE OR ECS3D_COVERAGE)
   set(ECS3D_TEST_PER_SUITE_DEFAULT ON)
 else()
@@ -747,6 +670,10 @@ else()
 endif()
 option(ECS3D_TEST_PER_SUITE "Register one CTest test per GoogleTest suite instead of one per case"
   ${ECS3D_TEST_PER_SUITE_DEFAULT})
+
+# The collision loops ask for six OpenMP threads each, and idle ones spin by default. With several test processes
+# sharing the cores that spinning is most of the work, so the tests make idle threads sleep.
+set(ECS3D_TEST_ENVIRONMENT "OMP_WAIT_POLICY=PASSIVE")
 
 if(ECS3D_TEST_PER_SUITE)
   # Multi-config generators get one file per configuration, picked by the configuration ctest runs with
@@ -767,6 +694,7 @@ if(ECS3D_TEST_PER_SUITE)
       -D "TEST_EXECUTABLE=$<TARGET_FILE:${PROJECT_NAME}>"
       -D "OUTPUT_FILE=${ECS3D_SUITES_FILE}"
       -D "WORKING_DIRECTORY=${CMAKE_CURRENT_BINARY_DIR}"
+      -D "TEST_ENVIRONMENT=${ECS3D_TEST_ENVIRONMENT}"
       -D "TIMEOUT=120"
       -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/RegisterTestSuites.cmake"
     BYPRODUCTS "${ECS3D_SUITES_FILE}"
@@ -791,7 +719,8 @@ else()
   # that just starting. It surfaces as the *build* failing with "Process terminated due to timeout" and no
   # output, which reads like a test hanging rather than a binary that had not finished loading - and it is
   # borderline rather than deterministic, so it comes and goes with the size of the suite.
-  gtest_discover_tests(${PROJECT_NAME} DISCOVERY_TIMEOUT 120)
+  gtest_discover_tests(${PROJECT_NAME} DISCOVERY_TIMEOUT 120
+    PROPERTIES ENVIRONMENT "${ECS3D_TEST_ENVIRONMENT}")
 endif()
 
 # Runs in every configuration so the suite parser is proven by the ordinary rows before the sanitize
@@ -837,42 +766,73 @@ if(DOTNET_EXE)
   set(ECS3D_MANAGED_TESTS_ROOT "${CMAKE_BINARY_DIR}/ECS3DManagedTests")
   set(ECS3D_MANAGED_TESTS_CSPROJ "${CMAKE_CURRENT_SOURCE_DIR}/managed/ECS3DManagedTests.csproj")
 
-  # `dotnet test` both builds and runs the suite in one command, and nothing here runs at CMake build
-  # time - only when ctest (directly, or through `check`) runs this test. That is what keeps a plain
-  # `cmake --build` from ever invoking a build-time `dotnet build`/`test` on the C# tree (AGENTS.md says
-  # never to do that): this project is built only as a side effect of ctest running it, on whichever
-  # machine runs the test step, so there is nothing to chain into ECS3DManaged.cmake's serialized
-  # managed-assembly targets. -p:BuildRoot isolates its obj/bin under $(BuildRoot)obj/tests/ and
-  # $(BuildRoot)bin/tests/ (see source/tests/managed/Directory.Build.props) from every other managed
-  # build in the tree, the same way
-  # ecs3d_add_managed_assembly() isolates ScriptBridge/ECS3DNetTransport from each other and from a
-  # developer's own `dotnet` invocations - the isolation CS0579 depends on.
+  # Nothing here runs at CMake build time, only when ctest (directly, or through `check`) runs these tests. That
+  # keeps a plain `cmake --build` from ever invoking a build-time `dotnet build` on the C# tree (AGENTS.md says never
+  # to do that), and leaves nothing to chain into ECS3DManaged.cmake's serialized managed-assembly targets.
+  # -p:BuildRoot isolates obj/bin under $(BuildRoot)obj/tests/ and $(BuildRoot)bin/tests/ (see
+  # source/tests/managed/Directory.Build.props) from every other managed build in the tree, the same way
+  # ecs3d_add_managed_assembly() isolates ScriptBridge/ECS3DNetTransport from each other and from a developer's own
+  # `dotnet` invocations - the isolation CS0579 depends on.
   set(ECS3D_MANAGED_TESTS_ARGS
     -c Release
     -p:BuildRoot=${ECS3D_MANAGED_TESTS_ROOT}/
     --nologo
   )
 
-  # The collector ships with Microsoft.NET.Test.Sdk, which the test project already references. The
-  # semicolon is escaped because this is a CMake list: unescaped, it splits the collector argument in two.
+  # A parallel ctest run starts tests in descending cost order. With no recorded timings (CI never has
+  # them) the managed tests would otherwise start last and become the run's tail.
+  function(ecs3d_add_managed_test name)
+    add_test(NAME ${name} COMMAND ${DOTNET_EXE} ${ARGN})
+    set_tests_properties(${name} PROPERTIES
+      LABELS "managed"
+      COST 1000
+    )
+  endfunction()
+
   if(ECS3D_COVERAGE)
-    list(APPEND ECS3D_MANAGED_TESTS_ARGS
+    # One process, so the run leaves a single cobertura file. The collector ships with Microsoft.NET.Test.Sdk,
+    # which the test project already references. The semicolon is escaped because this is a CMake list:
+    # unescaped, it splits the collector argument in two.
+    ecs3d_add_managed_test(ECS3DManagedTests
+      test "${ECS3D_MANAGED_TESTS_CSPROJ}" ${ECS3D_MANAGED_TESTS_ARGS}
       --collect "Code Coverage\;Format=cobertura"
       --results-directory ${CMAKE_BINARY_DIR}/coverage/managed
     )
+  else()
+    # The loopback transport suites spend their time waiting on sockets and timeouts, and run one test at a time
+    # because Transport's callbacks are process-wide statics. Separate processes let those waits overlap. The
+    # project is built once, by a fixture, so the processes do not build over each other.
+    ecs3d_add_managed_test(ECS3DManagedTests.Build
+      build "${ECS3D_MANAGED_TESTS_CSPROJ}" ${ECS3D_MANAGED_TESTS_ARGS} --disable-build-servers
+    )
+    set_tests_properties(ECS3DManagedTests.Build PROPERTIES FIXTURES_SETUP ECS3DManagedBuild)
+
+    set(ECS3D_MANAGED_TESTS_REST "")
+    function(ecs3d_add_managed_shard name)
+      set(filter "")
+      foreach(class IN LISTS ARGN)
+        list(APPEND filter "FullyQualifiedName~ECS3DManagedTests.${class}.")
+        list(APPEND ECS3D_MANAGED_TESTS_REST "FullyQualifiedName!~ECS3DManagedTests.${class}.")
+      endforeach()
+      list(JOIN filter "|" filter)
+      ecs3d_add_managed_test(${name}
+        test "${ECS3D_MANAGED_TESTS_CSPROJ}" ${ECS3D_MANAGED_TESTS_ARGS} --no-build --filter "${filter}"
+      )
+      set_tests_properties(${name} PROPERTIES FIXTURES_REQUIRED ECS3DManagedBuild)
+      set(ECS3D_MANAGED_TESTS_REST "${ECS3D_MANAGED_TESTS_REST}" PARENT_SCOPE)
+    endfunction()
+
+    ecs3d_add_managed_shard(ECS3DManagedTests.Heartbeat HeartbeatTests)
+    ecs3d_add_managed_shard(ECS3DManagedTests.Loopback TcpBackendLoopbackTests WebSocketBackendLoopbackTests)
+
+    # Everything no shard names, so a new test class runs without being listed here.
+    list(JOIN ECS3D_MANAGED_TESTS_REST "&" ECS3D_MANAGED_TESTS_REST)
+    ecs3d_add_managed_test(ECS3DManagedTests
+      test "${ECS3D_MANAGED_TESTS_CSPROJ}" ${ECS3D_MANAGED_TESTS_ARGS} --no-build
+      --filter "${ECS3D_MANAGED_TESTS_REST}"
+    )
+    set_tests_properties(ECS3DManagedTests PROPERTIES FIXTURES_REQUIRED ECS3DManagedBuild)
   endif()
-
-  add_test(
-    NAME ECS3DManagedTests
-    COMMAND ${DOTNET_EXE} test "${ECS3D_MANAGED_TESTS_CSPROJ}" ${ECS3D_MANAGED_TESTS_ARGS}
-  )
-
-  # A parallel ctest run starts tests in descending cost order. With no recorded timings (CI never has
-  # them) this ~30 s test would otherwise start last and become the run's tail.
-  set_tests_properties(ECS3DManagedTests PROPERTIES
-    LABELS "managed"
-    COST 1000
-  )
 endif()
 
 # Builds the suite and runs it through CTest in one command. --test-dir keeps it to this suite rather
