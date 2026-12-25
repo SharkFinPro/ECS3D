@@ -1,10 +1,9 @@
-# Tests that step whole scenes or body simulations for seconds, or generate a whole built-in terrain. What they share
+# Tests that step whole scenes or body simulations for seconds, or generate the Terrain Basin tiles. What they share
 # with ECS3DTests comes from ECS3DTestSupport.
 add_executable(ECS3DIntegrationTests
   BasinBenchmarkTest.cpp
   CoinRushSamplePhysicsTest.cpp
   CollisionIslandTest.cpp
-  DefaultTerrainTest.cpp
   DefaultTerrainCavesTest.cpp
   DefaultTerrainCavesPhysicsTest.cpp
   DefaultTerrainTilesTest.cpp
@@ -28,7 +27,6 @@ add_executable(ECS3DIntegrationTests
   TerrainSeamNormalsTest.cpp
   DefaultTerrainTilesFixture.h
   PhysicsGenericRestingFixtures.h
-  ProcessCpuClock.h
 )
 
 # These are the long tests, so a parallel run starts them ahead of the unit suite.

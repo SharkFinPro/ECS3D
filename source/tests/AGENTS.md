@@ -3,7 +3,7 @@
 Agents load this file when they read a file in `source/tests/`. It holds what a change here must keep. The full notes
 are in [docs/architecture/testing.md](../../docs/architecture/testing.md).
 
-- A test that steps a whole scene or body simulation for seconds, or generates a whole built-in terrain, goes in
+- A test that steps a whole scene or body simulation for seconds, or generates the Terrain Basin tiles, goes in
   `integration/` (`ECS3DIntegrationTests`); any other goes here (`ECS3DTests`). A pull request's Debug rows run only
   the latter. Keep a GoogleTest suite name in one of the two executables.
 - The tests stay headless: no window, GPU or server. `ECS3DTestSupport` links `ECS3DData`, `ECS3DSim`,

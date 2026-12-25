@@ -407,6 +407,8 @@ add_executable(${PROJECT_NAME}
   DefaultProjectTest.cpp
   EmptyTemplateTest.cpp
   DefaultShapesTest.cpp
+  DefaultTerrainTest.cpp
+  ProcessCpuClock.h
   DefaultWelcomeTest.cpp
   ShapeDropTest.cpp
   RuntimeComponentTest.cpp

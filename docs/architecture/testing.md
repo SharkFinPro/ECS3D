@@ -20,17 +20,19 @@ The native tests are two executables, both in `<build-dir>/tests`:
 
 - `ECS3DTests` (`source/tests/`, CTest label `unit`): the default place for a test.
 - `ECS3DIntegrationTests` (`source/tests/integration/`, CTest label `integration`): tests that step a whole scene or
-  body simulation for seconds, or generate a whole built-in terrain.
+  body simulation for seconds, or generate the nine Terrain Basin tiles.
 
-The rule for a new test: if it only finishes after simulating seconds of a scene or building a built-in terrain, it is
+The rule for a new test: if it only finishes after simulating seconds of a scene or generating the Basin tiles, it is
 an integration test; otherwise it is a unit test. The solver, the narrow phase and terrain contact keep their unit
-coverage in `ECS3DTests`, so a change to them is caught without the integration tests. A GoogleTest suite name belongs
+coverage in `ECS3DTests`, and `DefaultTerrainTest` generates the showcase terrain there, so a change to them is caught in
+Debug without the integration tests. A GoogleTest suite name belongs
 to one executable only: under per-suite registration it is the CTest test name. Suites that use the shared Terrain
 Basin fixture (`DefaultTerrainTilesTest`) stay in one executable, so the tiles are generated once.
 
 `ECS3D_INTEGRATION_TESTS` (default ON) configures the integration executable. Off, it is neither compiled nor
 registered. `check` builds and runs whatever is configured. To run one set from a built tree, pass
-`ctest --test-dir <build-dir> -L unit` or `-L integration`; to run one case, run its executable with
+`ctest --test-dir <build-dir> -L unit` or `-L integration` (`-LE integration` keeps the managed tests too);
+to run one case, run its executable with
 `--gtest_filter=<Suite>.<Case>`. The integration entries carry a CTest cost, so a parallel run starts these long
 tests early. CI's per-change Debug rows configure it off; which rows run it is in
 [build.md](build.md#continuous-integration).

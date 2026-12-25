@@ -80,7 +80,7 @@ To re-run the tests without rebuilding:
 ctest --test-dir cmake-build-ecs3d-debug --output-on-failure
 ```
 
-Add `-L unit` to skip the long simulations, or `-L integration` to run only those; see
+Add `-LE integration` to skip the long simulations, or `-L integration` to run only those; see
 [testing.md](docs/architecture/testing.md#unit-and-integration-tests).
 
 1. Run the Executable
