@@ -66,14 +66,15 @@ public:
   }
 
   // The import's target exists, so the form asks what to do. Editing the name withdraws the question.
-  void holdClash(const std::string& target)
+  void holdClash(const std::string& target, const bool replaceable)
   {
     m_clashTarget = target;
+    m_clashReplaceable = replaceable;
     m_clashName = m_pending.name;
     m_error.clear();
   }
 
-  // The existing file being asked about, or empty.
+  // The existing file or folder being asked about, or empty.
   [[nodiscard]] std::string clashTarget() const
   {
     return m_clashName == m_pending.name ? m_clashTarget : std::string();
@@ -147,6 +148,12 @@ public:
     return !reason.has_value();
   }
 
+  // Whether the question about clashTarget() may offer Replace.
+  [[nodiscard]] bool clashReplaceable() const
+  {
+    return m_clashReplaceable;
+  }
+
   // The addAsset blob for the pending request. importedPath is the project-relative path a model or texture
   // was copied to; prefabObjectUUID names the object in a new prefab's body.
   [[nodiscard]] nlohmann::json addAssetJson(const uuids::uuid& assetUUID, const std::string& importedPath,
@@ -218,6 +225,7 @@ private:
   std::string m_error;
   std::string m_clashTarget;
   std::string m_clashName;
+  bool m_clashReplaceable = true;
   std::optional<uuids::uuid> m_sceneToActivate;
 };
 

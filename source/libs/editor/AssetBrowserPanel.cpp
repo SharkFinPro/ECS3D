@@ -546,8 +546,10 @@ void AssetBrowserPanel::displayCreateAssetPopup()
   }
   if (const std::string target = m_flow->clashTarget(); !target.empty())
   {
-    ImGui::TextColored(theme::t1, "%s already exists. A replaced file cannot be brought back with undo.",
-                       target.c_str());
+    ImGui::TextColored(theme::t1, "%s already exists. %s", target.c_str(),
+                       m_flow->clashReplaceable()
+                         ? "A replaced file cannot be brought back with undo."
+                         : "It holds something else, so it cannot be replaced.");
   }
   ImGui::PopTextWrapPos();
 
@@ -574,7 +576,7 @@ void AssetBrowserPanel::displayCreateButtons()
   {
     confirmCreate(std::nullopt);
   }
-  if (clash && ImGui::Button("Replace", ImVec2(120, 0)))
+  if (clash && m_flow->clashReplaceable() && ImGui::Button("Replace", ImVec2(120, 0)))
   {
     confirmCreate(ImportClashChoice::replace);
   }
@@ -582,7 +584,10 @@ void AssetBrowserPanel::displayCreateButtons()
 
   if (clash)
   {
-    ImGui::SameLine();
+    if (m_flow->clashReplaceable())
+    {
+      ImGui::SameLine();
+    }
     if (ImGui::Button("Keep both", ImVec2(120, 0)))
     {
       confirmCreate(ImportClashChoice::keepBoth);
@@ -665,14 +670,14 @@ bool AssetBrowserPanel::commitAsset(const std::optional<ImportClashChoice> choic
     case AssetCreateFlow::Type::Model:
     case AssetCreateFlow::Type::Texture:
     {
-      // Copy the file into the project so the GpuAssetCache can load it.
+      // Copy the file, and what a model names, into the project so the GpuAssetCache can load it.
       const auto kind = type == AssetCreateFlow::Type::Model ? ImportKind::model : ImportKind::texture;
       const auto plan =
         planAssetImport(root, { pathFromUtf8(m_flow->pending().sourcePath.c_str()), name, kind },
                         recordedAssetPaths(*m_assetRegistry));
       if (plan.error.empty() && plan.clash && !choice)
       {
-        m_flow->holdClash(plan.target);
+        m_flow->holdClash(plan.target, plan.replaceable);
         return false;
       }
 

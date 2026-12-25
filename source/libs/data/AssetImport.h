@@ -6,8 +6,9 @@
 #include <optional>
 #include <string>
 #include <system_error>
+#include <vector>
 
-// Copying a picked model or texture into a project's assets folder.
+// Copying a picked model or texture, with every file a model names, into a project's assets folder.
 
 class AssetRegistry;
 
@@ -28,8 +29,8 @@ enum class ImportClashChoice {
   keepBoth
 };
 
-// The recorded path that matches this project-relative one ignoring case, in the record's spelling.
-using RecordedPath = std::function<std::optional<std::string>(const std::string& path)>;
+// The recorded paths that are this project-relative one or lie inside it, ignoring case, in the records' spelling.
+using RecordedPath = std::function<std::vector<std::string>(const std::string& path)>;
 
 // The paths the registry's records name, whether or not the project holds a file there.
 [[nodiscard]] RecordedPath recordedAssetPaths(const AssetRegistry& registry);
@@ -38,11 +39,17 @@ struct AssetImportPlan {
   std::filesystem::path root;
   std::filesystem::path source;
   ImportKind kind = ImportKind::model;
+  // What the model names, relative to its folder. With any, the model gets a folder of its own.
+  std::vector<std::string> references;
   std::string stem;
   std::string extension;
-  // The file the import writes, relative to the root, and whether a file or a record already has it.
+  // The model file's name as a record spells it, when a record names the model in its own folder.
+  std::string recordedFile;
+  // The file or folder the import writes, relative to the root, and whether a file or a record already has it.
   std::string target;
   bool clash = false;
+  // False when replacing what is there would delete a file the import does not write, or strand another record.
+  bool replaceable = true;
   RecordedPath recorded;
   std::string error;
 };
@@ -53,7 +60,7 @@ struct AssetImportResult {
   std::string error;
 };
 
-// Renames a file; a test replaces it to make a step fail.
+// Renames a file or folder; a test replaces it to make a step fail.
 using ImportMove = std::function<void(const std::filesystem::path& from, const std::filesystem::path& to,
                                       std::error_code& error)>;
 
@@ -61,7 +68,8 @@ using ImportMove = std::function<void(const std::filesystem::path& from, const s
 [[nodiscard]] AssetImportPlan planAssetImport(const std::filesystem::path& root, const AssetImportRequest& request,
                                               RecordedPath recorded = {});
 
-// Carries a plan out, all or nothing. A target that is taken needs a choice. Never writes outside <root>/assets.
+// Carries a plan out, all or nothing. A target that is taken needs a choice, and replace only a replaceable one. Never
+// writes outside <root>/assets.
 [[nodiscard]] AssetImportResult executeAssetImport(const AssetImportPlan& plan,
                                                    std::optional<ImportClashChoice> choice = std::nullopt,
                                                    const ImportMove& move = {});
