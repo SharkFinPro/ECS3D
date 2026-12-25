@@ -2,6 +2,7 @@
 
 #include "ComponentRegistration.h"
 #include "ComponentRegistry.h"
+#include "Replication.h"
 #include "TestScene.h"
 #include "WireTypes.h"
 #include "objects/Object.h"
@@ -87,6 +88,19 @@ namespace {
 
     return message;
   }
+  net::Message withoutTheLastBytes(const net::Message& source, const std::size_t dropped)
+  {
+    net::Message result(net::MessageType::undefined);
+
+    const auto bytes = source.bytes();
+    for (std::size_t i = 0; i + dropped < bytes.size(); ++i)
+    {
+      result.write(bytes[i]);
+    }
+
+    return result;
+  }
+
 }
 
 TEST(AudioSource, ItStartsWithItsDefaults)
@@ -147,6 +161,7 @@ TEST(AudioSource, TheRegistryCreatesOneByItsKeyAndTheTypeMapsAgree)
   EXPECT_GT(static_cast<std::uint8_t>(ComponentType::audioSource),
             static_cast<std::uint8_t>(ComponentType::audioListener));
 
+  // Positive control: another key does not make one.
   EXPECT_EQ(std::dynamic_pointer_cast<AudioSource>(registry.create("AudioListener")), nullptr);
 }
 
@@ -207,11 +222,6 @@ TEST(AudioSource, DistancesClampAndTheMaximumReadsAsAtLeastTheMinimumInEitherOrd
   inverted.setMinDistance(40.0f);
   EXPECT_FLOAT_EQ(inverted.getMaxDistance(), 40.0f);
   EXPECT_FLOAT_EQ(inverted.serialize().at("maxDistance").get<float>(), 40.0f);
-
-  // A load that cannot read the max keeps the stored one, not the raised one.
-  inverted.loadFromJSON(nlohmann::json{ { "maxDistance", nullptr } });
-  inverted.setMinDistance(5.0f);
-  EXPECT_FLOAT_EQ(inverted.getMaxDistance(), 8.0f);
 }
 
 TEST(AudioSource, ALoadOrUnpackOfBothDistancesIgnoresTheHeldValues)
@@ -254,6 +264,7 @@ TEST(AudioSource, ItsJsonRoundTripsEveryFieldButPlaying)
   loaded.loadFromJSON(nlohmann::json::object());
   expectSameSource(loaded, *source);
 
+  // An empty string is nil.
   const auto defaults = AudioSource().serialize();
   EXPECT_EQ(defaults.at("clip"), "");
   loaded.loadFromJSON(defaults);
@@ -281,6 +292,20 @@ TEST(AudioSource, ItsJsonLoadClampsAndKeepsTheHeldValueForNonNumbers)
   expectSameSource(*held, *customized());
 }
 
+TEST(AudioSource, ALoadKeepsAHeldMaximumThatIsBelowTheMinimum)
+{
+  AudioSource source;
+  source.setMaxDistance(8.0f);
+  source.setMinDistance(40.0f);
+
+  nlohmann::json data = nlohmann::json::object();
+  data["maxDistance"] = nullptr;
+  source.loadFromJSON(data);
+  source.setMinDistance(5.0f);
+
+  EXPECT_FLOAT_EQ(source.getMaxDistance(), 8.0f);
+}
+
 TEST(AudioSource, ItsJsonLoadRefusesMalformedFieldsAndChangesNothing)
 {
   const std::pair<std::string, nlohmann::json> bad[] = {
@@ -306,6 +331,7 @@ TEST(AudioSource, ItsJsonLoadRefusesMalformedFieldsAndChangesNothing)
     expectSameSource(source, AudioSource());
   }
 
+  // Positive control: the same blob with every field valid changes them.
   AudioSource source;
   source.loadFromJSON(customized()->serialize());
   expectSameSource(source, *customized());
@@ -351,6 +377,7 @@ TEST(AudioSource, TheWireRefusesBadValuesAndAssignsNothing)
     expectSameSource(*source, *customized());
   }
 
+  // Positive control: the same payload with good values applies every field.
   const auto message = pack({});
   net::MessageReader reader(message);
 
@@ -375,8 +402,7 @@ TEST(AudioSource, ATruncatedWirePayloadThrowsAndAssignsNothing)
 
   for (const std::size_t dropped : { std::size_t{ 1 }, std::size_t{ 5 }, std::size_t{ 20 } })
   {
-    const auto bytes = full.bytes();
-    const net::Message cut(net::MessageType::undefined, { bytes.begin(), bytes.end() - dropped });
+    const auto cut = withoutTheLastBytes(full, dropped);
     net::MessageReader reader(cut);
 
     AudioSource source;
@@ -384,6 +410,7 @@ TEST(AudioSource, ATruncatedWirePayloadThrowsAndAssignsNothing)
     expectSameSource(source, AudioSource());
   }
 
+  // Positive control: the complete payload reads.
   net::MessageReader reader(full);
   AudioSource source;
   EXPECT_NO_THROW(source.unpack(reader));
@@ -499,14 +526,46 @@ TEST(AudioSource, RuntimeChangesStayOutOfTheSavedValuesAndStopRestoresThem)
   source->start();
   EXPECT_FALSE(source->getPlaying());
 
-  source->loadFromJSON(AudioSource().serialize());
+  source->setClip(uuids::uuid{});
+  source->setGroup(AudioGroup::music);
+  source->setLoop(false);
+  source->setVolume(0.75f);
+  source->setPitch(3.0f);
+  source->setSpatial(true);
+  source->setMinDistance(20.0f);
+  source->setMaxDistance(30.0f);
   source->restart();
   source->setPlaying(true);
 
-  EXPECT_FLOAT_EQ(source->getVolume(), 1.0f);
-  EXPECT_EQ(source->getRestartSequence(), 1u);
+  EXPECT_FLOAT_EQ(source->getVolume(), 0.75f);
+  EXPECT_EQ(source->getRestartSequence(), 8u);
   EXPECT_EQ(source->serialize(), authored);
 
   source->stop();
+  expectSameSource(*source, *customized());
+}
+
+TEST(AudioSource, AnEditComponentMessageAppliesAndARefusedOneChangesNothing)
+{
+  const auto scene = fixtures::makeScene();
+  const auto object = fixtures::addObject(scene, "Radio");
+  const auto source = std::make_shared<AudioSource>();
+  object->addComponent(source);
+
+  const auto edit = replication::buildComponentEdit(object->getUUID(), customized());
+  EXPECT_EQ(replication::applyComponentEdit(*scene.objectManager, edit), replication::ComponentEditResult::applied);
+  expectSameSource(*source, *customized());
+
+  net::Message bad(net::MessageType::editComponent);
+  bad.writeString(uuids::to_string(object->getUUID()));
+  bad.write(ComponentType::audioSource);
+  const auto body = pack({ .volume = notANumber });
+  for (const std::uint8_t byte : body.bytes())
+  {
+    bad.write(byte);
+  }
+
+  EXPECT_EQ(replication::applyComponentEdit(*scene.objectManager, bad),
+            replication::ComponentEditResult::malformedPayload);
   expectSameSource(*source, *customized());
 }
