@@ -1,7 +1,7 @@
 project(ECS3DEditorLib)
 
 # The sources that need neither ImGui nor Vulkan, so the test suite links them without either.
-add_library(ECS3DEditorCore STATIC
+add_library(ECS3DEditorCore
   AssetReferences.cpp
   AssetReferences.h
   GizmoEditSending.cpp

@@ -2,7 +2,7 @@ project(ECS3DRender)
 
 # The sources that need neither Vulkan nor the engine library (only some of its headers), so the test suite links
 # them without a window or GPU.
-add_library(ECS3DRenderCore STATIC
+add_library(ECS3DRenderCore
   AtlasPageWriter.cpp
   AtlasPageWriter.h
   Billboard.cpp
