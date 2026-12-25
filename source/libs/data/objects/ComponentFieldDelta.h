@@ -63,9 +63,15 @@ namespace componentFieldDelta {
   [[nodiscard]] std::vector<std::string> linkedMixedKeys(const std::vector<std::string>& mixedKeys);
 
   // The members of `mixedKeys` that an edit leaving the primary unchanged still applies to the whole selection:
-  // the linked hull group, plus an asset slot's "effect" (dropping or clearing to what the primary already holds
-  // means "set the selection to this"). Any other mixed key is left alone.
+  // the linked hull group, plus an asset slot's "effect" or "clip" (dropping or clearing to what the primary already
+  // holds means "set the selection to this"). Any other mixed key is left alone.
   [[nodiscard]] std::vector<std::string> reassertedMixedKeys(const std::vector<std::string>& mixedKeys);
+
+  // The keys a multi-selection edit copies from the primary to the other objects, given the primary's state when
+  // the gesture began and now: what changed (else the reasserted mixed keys), without a "maxDistance" that only
+  // followed "minDistance", plus linked keys.
+  [[nodiscard]] std::vector<std::string> propagatedKeys(const std::vector<std::string>& mixedKeys,
+                                                        const nlohmann::json& before, const nlohmann::json& after);
 
   // `target` with each of `keys` updated from `after`, using `before` to tell which part of a key actually
   // changed. For most keys this is a whole-value replacement (a nested vec3, stored as an array, is

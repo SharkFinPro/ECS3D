@@ -283,10 +283,30 @@ namespace componentFieldDelta {
     std::vector<std::string> reasserted;
     std::ranges::copy_if(mixedKeys, std::back_inserter(reasserted), [](const std::string& key)
     {
-      return inHullGroup(key) || key == "effect";
+      return inHullGroup(key) || key == "effect" || key == "clip";
     });
 
     return reasserted;
+  }
+
+  std::vector<std::string> propagatedKeys(const std::vector<std::string>& mixedKeys, const nlohmann::json& before,
+                                          const nlohmann::json& after)
+  {
+    auto keys = changedTopLevelKeys(before, after);
+    if (keys.empty())
+    {
+      // A drop of the hull or asset the primary already holds still means "set the selection to this".
+      keys = reassertedMixedKeys(mixedKeys);
+    }
+
+    // An audio source saves its max distance as at least the min, so a min edit can move it without being an edit
+    // of it. One gesture moves one widget, so a max that changed beside the min is that echo.
+    if (std::ranges::find(keys, "minDistance") != keys.end())
+    {
+      std::erase(keys, "maxDistance");
+    }
+
+    return withLinkedKeys(keys, after);
   }
 
   std::vector<std::string> withLinkedKeys(const std::vector<std::string>& keys, const nlohmann::json& after)
