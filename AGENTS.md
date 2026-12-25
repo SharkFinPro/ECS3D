@@ -92,13 +92,13 @@
 - **Source lists are explicit** in each library's `CMakeLists.txt`. **Add every new file to its library's list.**
 - **Precompiled headers** are set up per target at the end of `source/CMakeLists.txt`; a new multi-file target adds
   itself there. **Still include what you use** - the precompiled header is not a substitute.
-- **Dependency direction (must hold unless a deliberate change updates this section):** `log` -> nothing.
-  `protocol` -> nothing. `profile` -> nothing. `audio` -> data + log (+ glm, miniaudio). `settings` -> log (+ json).
-  `data` -> protocol + log (+ json/glm/uuid). `sim` -> data + profile. `render` -> renderCore + data + profile +
-  VulkanEngine. `editor` -> editorCore + data + render + settings + nfd + log. `net` -> netCore + clrHost.
-  `scripting` -> scriptingCore + clrHost. The headless `netCore` -> data + log + profile, `scriptingCore`,
-  `renderCore` -> data + log, `editorCore` -> data + log + profile. `clrHost` -> log. Apps compose these. **Do not add a Vulkan or ImGui include to `data`**, and do not make the server link render or
-  editor: those invariants keep the server headless.
+- **Dependency direction (must hold unless a deliberate change updates this section):** `log` -> nothing. `protocol` ->
+  nothing. `profile` -> nothing. `audio` -> data + log (+ glm, miniaudio). `settings` -> log (+ json). `data` ->
+  protocol + log (+ json/glm/uuid). `sim` -> data + profile. `render` -> renderCore + data + profile + VulkanEngine.
+  `editor` -> editorCore + data + render + settings + nfd + log. `net` -> netCore + clrHost. `scripting` ->
+  scriptingCore + clrHost. The headless `netCore` -> data + log + profile, `scriptingCore`, `renderCore` -> data + log,
+  `editorCore` -> data + log + profile. `clrHost` -> log. Apps compose these. **Do not add a Vulkan or ImGui include to
+  `data`**, and do not make the server link render or editor: those invariants keep the server headless.
 - Detail (managed publishing, precompiled headers, module scanning, project layout, tests):
   [build.md](docs/architecture/build.md), [project-layout.md](docs/architecture/project-layout.md),
   [testing.md](docs/architecture/testing.md).
