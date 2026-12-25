@@ -44,6 +44,7 @@ enum class ComponentType : uint8_t {
   SubComponentType_cylinderCollider,
   fixedJoint,
   particleEmitter,
+  audioListener,
   // Sentinel: total enumerator count, for compile-time completeness checks (see scripting's
   // BindingCoverage.h). Never a real component - new types are appended just above it (the packed
   // value is the wire discriminator, so order among real types still matters).
@@ -66,7 +67,8 @@ const std::unordered_map<ComponentType, std::string> componentTypeToString {
   {ComponentType::hingeJoint, "Hinge Joint"},
   {ComponentType::SubComponentType_cylinderCollider, "Cylinder Collider"},
   {ComponentType::fixedJoint, "Fixed Joint"},
-  {ComponentType::particleEmitter, "Particle Emitter"}
+  {ComponentType::particleEmitter, "Particle Emitter"},
+  {ComponentType::audioListener, "Audio Listener"}
 };
 
 const std::unordered_map<ComponentType, ComponentType> subComponentTypeToParent {
@@ -98,7 +100,8 @@ const std::unordered_map<ComponentType, std::string> componentTypeToRegistryKey 
   {ComponentType::hingeJoint, "HingeJoint"},
   {ComponentType::SubComponentType_cylinderCollider, "Cylinder"},
   {ComponentType::fixedJoint, "FixedJoint"},
-  {ComponentType::particleEmitter, "ParticleEmitter"}
+  {ComponentType::particleEmitter, "ParticleEmitter"},
+  {ComponentType::audioListener, "AudioListener"}
 };
 
 class ComponentVariableBase {

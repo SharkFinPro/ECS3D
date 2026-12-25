@@ -153,7 +153,8 @@ namespace {
       { "Camera", { { "direction", offset }, { "nearPlane", 5.0 }, { "farPlane", 1.0 } } },
       { "FixedJoint", { { "connectedObject", uuid } } },
       { "HingeJoint", { { "axis", offset }, { "anchor", offset } } },
-      { "ParticleEmitter", { { "effect", uuid }, { "speed", 0.3 } } }
+      { "ParticleEmitter", { { "effect", uuid }, { "speed", 0.3 } } },
+      { "AudioListener", { { "active", false } } }
     };
 
     for (const auto& [name, change] : changes)

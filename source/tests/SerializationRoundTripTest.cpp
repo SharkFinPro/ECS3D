@@ -7,6 +7,7 @@
 #include "assets/AssetRegistry.h"
 #include "objects/Object.h"
 #include "objects/ObjectManager.h"
+#include "objects/components/AudioListener.h"
 #include "objects/components/Camera.h"
 #include "objects/components/LightRenderer.h"
 #include "objects/components/ModelRenderer.h"
@@ -227,6 +228,10 @@ namespace {
     camera->setFarPlane(500.0f);
     camera->setActive(false);
     child->addComponent(camera);
+
+    const auto audioListener = std::make_shared<AudioListener>();
+    audioListener->setActive(false);
+    child->addComponent(audioListener);
   }
 
   void addPill(const std::shared_ptr<SceneAsset>& scene)
@@ -692,6 +697,10 @@ namespace {
     EXPECT_FALSE(serialized.at("active").get<bool>());
     EXPECT_NEAR(serialized.at("direction").at(0).get<float>(), 1.0f, 1e-5f);
     EXPECT_NEAR(serialized.at("direction").at(2).get<float>(), 0.0f, 1e-5f);
+
+    const auto audioListener = child->getComponent<AudioListener>(ComponentType::audioListener);
+    ASSERT_NE(audioListener, nullptr);
+    EXPECT_FALSE(audioListener->isActive());
 
     const auto body = findByName(project, "Body");
     ASSERT_NE(body, nullptr);

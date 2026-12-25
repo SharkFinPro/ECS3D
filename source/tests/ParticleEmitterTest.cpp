@@ -132,7 +132,7 @@ TEST(ParticleEmitter, TheRegistryCreatesOneByItsKeyAndTheTypeMapsAgree)
   // The packed value is the wire discriminator, so it sits after every existing type.
   EXPECT_GT(static_cast<std::uint8_t>(ComponentType::particleEmitter),
             static_cast<std::uint8_t>(ComponentType::fixedJoint));
-  EXPECT_EQ(static_cast<std::uint8_t>(ComponentType::particleEmitter) + 1,
+  EXPECT_LT(static_cast<std::uint8_t>(ComponentType::particleEmitter),
             static_cast<std::uint8_t>(ComponentType::count));
 
   // Positive control: another key does not make one.
