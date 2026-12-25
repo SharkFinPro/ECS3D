@@ -156,6 +156,8 @@ void registerLightRendererEditor(ComponentEditor& componentEditor)
         edited = true;
       }
       ImGui::EndDisabled();
+
+      ImGui::TextDisabled("Softness has no effect with ray tracing on.");
     }
 
     return edited;
