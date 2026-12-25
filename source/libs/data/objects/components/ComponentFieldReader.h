@@ -27,6 +27,7 @@ namespace componentField {
 
   // The optional readers return nullopt for an absent key. `owner` starts the refusal message.
 
+  // A value that is not a number is skipped and yields `current`.
   [[nodiscard]] std::optional<float> readOptionalFloat(const Component& component, const nlohmann::json& data,
                                                        const char* key, float current);
 

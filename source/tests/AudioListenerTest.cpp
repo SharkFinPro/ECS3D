@@ -35,7 +35,7 @@ TEST(AudioListener, TheRegistryCreatesOneByItsKeyAndTheTypeMapsAgree)
   EXPECT_GT(static_cast<std::uint8_t>(ComponentType::audioListener),
             static_cast<std::uint8_t>(ComponentType::particleEmitter));
 
-  // Positive control: another key does not make one.
+  // Another key does not make one.
   EXPECT_EQ(std::dynamic_pointer_cast<AudioListener>(registry.create("Camera")), nullptr);
 }
 
