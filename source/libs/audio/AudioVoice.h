@@ -6,8 +6,8 @@
 
 #include <miniaudio.h>
 
-// One playing instance of a clip. Private to this library. Created, changed and destroyed on the caller's thread;
-// the mixer only reads it. miniaudio points into the object, so it never moves.
+// One playing instance of a clip. Private to this library. Created, changed and destroyed on the caller's thread,
+// while the mixer advances its playback state. miniaudio points into the object, so it never moves.
 class AudioVoice {
 public:
   explicit AudioVoice(AudioClipHandle clip);
