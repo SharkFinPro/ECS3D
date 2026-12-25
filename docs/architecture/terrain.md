@@ -449,7 +449,7 @@ apply as for any collider.
   sleep.
 - The sampled surface cuts a chord about 0.2 units below the analytic apex of a ridge that falls between samples.
 
-**Quality gate.** `TerrainRestingTest.cpp` and `TerrainGateTest.cpp` run scenes at the server tick on a 2.5-unit voxel
+**Quality gate.** `TerrainRestingTest.cpp` and `TerrainGateTest.cpp` (integration tests) run scenes at the server tick on a 2.5-unit voxel
 (boxes, hulls, capsules and spheres on a 20 degree slope, stacks and wide boxes on rolling terrain, ridges and
 gullies on and off the lattice, a brush dig and a brush fill under a resting box, a hull in a dimple, and the
 collision cost of 200

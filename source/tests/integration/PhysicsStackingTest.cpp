@@ -134,7 +134,7 @@ namespace {
   }
 }
 
-TEST(PhysicsIntegration, ABoxTurningInPlaceOnItsFaceIsStoppedByFriction)
+TEST(PhysicsStacking, ABoxTurningInPlaceOnItsFaceIsStoppedByFriction)
 {
   // The support point sits under the center, where turning about the normal does not slide it, so only the face
   // grinding on the ground can stop the box; it used to spin down by the angular damping alone.
@@ -144,7 +144,7 @@ TEST(PhysicsIntegration, ABoxTurningInPlaceOnItsFaceIsStoppedByFriction)
   EXPECT_GT(spinAfterTurningInPlace(0.0f).y, 100.0f);
 }
 
-TEST(PhysicsIntegration, ABallRollingAlongTheGroundComesToRest)
+TEST(PhysicsStacking, ABallRollingAlongTheGroundComesToRest)
 {
   // Friction soon has the ball rolling rather than sliding, and then no longer slows it: rolling resistance stops
   // it within a few of its own widths.
@@ -162,7 +162,7 @@ TEST(PhysicsIntegration, ABallRollingAlongTheGroundComesToRest)
   EXPECT_GT(slidVelocity.x, 0.9f * 3.0f * dt);
 }
 
-TEST(PhysicsIntegration, ABoxSlidingOnAnotherIsHeldBackByFrictionWhileTheOneUnderItStaysPut)
+TEST(PhysicsStacking, ABoxSlidingOnAnotherIsHeldBackByFrictionWhileTheOneUnderItStaysPut)
 {
   // The lower box's own support holds it against the drag, since friction there carries the weight of the
   // whole stack, so the upper box slows at friction times its weight whatever the masses. Sized as if the light
@@ -181,7 +181,7 @@ TEST(PhysicsIntegration, ABoxSlidingOnAnotherIsHeldBackByFrictionWhileTheOneUnde
   }
 }
 
-TEST(PhysicsIntegration, ASmallerBoxRestingNearTheEdgeOfALargerOneDoesNotSpin)
+TEST(PhysicsStacking, ASmallerBoxRestingNearTheEdgeOfALargerOneDoesNotSpin)
 {
   const auto scene = makeScene();
 
@@ -216,7 +216,7 @@ TEST(PhysicsIntegration, ASmallerBoxRestingNearTheEdgeOfALargerOneDoesNotSpin)
   fixtures::expectNear("resting position", transformOf(falling)->getPosition(), { 1.5f, 2, 0 }, 0.1f);
 }
 
-TEST(PhysicsIntegration, ABoxOverhangingTheEdgeOfALargerBoxStaysSupportedRatherThanFallingThroughOrOff)
+TEST(PhysicsStacking, ABoxOverhangingTheEdgeOfALargerBoxStaysSupportedRatherThanFallingThroughOrOff)
 {
   const auto scene = makeScene();
 
@@ -262,7 +262,7 @@ TEST(PhysicsIntegration, ABoxOverhangingTheEdgeOfALargerBoxStaysSupportedRatherT
   EXPECT_NEAR(transformOf(falling)->getPosition().x, 2.2f, 0.1f);
 }
 
-TEST(PhysicsIntegration, AYawedBoxLandingFlatOnAStaticBoxSettlesWithoutSpinning)
+TEST(PhysicsStacking, AYawedBoxLandingFlatOnAStaticBoxSettlesWithoutSpinning)
 {
   const auto scene = makeScene();
 
@@ -336,7 +336,7 @@ namespace {
   }
 }
 
-TEST(PhysicsIntegration, ABoxUnderASphereStaysOnTheGroundWhicheverSideOfItTheSphereSits)
+TEST(PhysicsStacking, ABoxUnderASphereStaysOnTheGroundWhicheverSideOfItTheSphereSits)
 {
   // The box and the sphere are both two wide, so a sphere offset toward +x puts the box ahead of it in
   // the sweep's minX order and one offset toward -x puts it behind. Resolving the box first let the
@@ -405,7 +405,7 @@ namespace {
   }
 }
 
-TEST(PhysicsIntegration, AStackHoldsWhateverTheMassesInIt)
+TEST(PhysicsStacking, AStackHoldsWhateverTheMassesInIt)
 {
   // Resolved one contact at a time, a heavy box trades so little of its fall with a light one that it would
   // gain speed every tick, driving the light box into the ground and sinking into it. Each support holds up

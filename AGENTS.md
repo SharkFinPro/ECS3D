@@ -72,7 +72,7 @@
 | `source/apps/{server,client,editor}/` | The three C++ apps: a thin `main.cpp` for argument parsing plus a `*App` class. `apps/CMakeLists.txt` builds the server first. |
 | `source/apps/launcher/` | The standalone C# Avalonia launcher. **Has its own `AGENTS.md`** - treat it as an independent project. |
 | `source/templates/` | Shipped project templates and samples; see its `README.md`. |
-| `source/tests/` | `ECS3DTests` (GoogleTest) and `managed/` `ECS3DManagedTests` (xUnit), both registered with CTest. |
+| `source/tests/` | `ECS3DTests`, `integration/` `ECS3DIntegrationTests` (GoogleTest) and `managed/` (xUnit), all CTest. |
 | `tools/shapes/` | Generator for the default models and textures; see its `README.md`. |
 | `docs/guides/` | User-facing guides. Keep their claims true to the code when editor or scripting behavior changes. |
 | `docs/architecture/` | Design notes, one topic per file; see the [documentation map](#documentation-map). |

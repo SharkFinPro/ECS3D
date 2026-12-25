@@ -67,12 +67,10 @@ add_executable(${PROJECT_NAME}
   AudioListenerTest.cpp
   AudioSourceTest.cpp
   BadMessageLimiterTest.cpp
-  BasinBenchmarkTest.cpp
   ColliderPersistenceTest.cpp
   ColliderCacheTest.cpp
   CapsuleColliderTest.cpp
   CoinRushSampleTest.cpp
-  CoinRushSamplePhysicsTest.cpp
   CoinRushTestHelpers.h
   CapsuleGizmoTest.cpp
   CapsuleNarrowPhaseTest.cpp
@@ -216,7 +214,6 @@ add_executable(${PROJECT_NAME}
   UnresolvedScriptsTest.cpp
   ScriptBindingGapsTest.cpp
   CollisionEventTest.cpp
-  CollisionIslandTest.cpp
   CollisionLoopFailureTest.cpp
   CollisionProfileTest.cpp
   ContactSolverTest.cpp
@@ -292,7 +289,6 @@ add_executable(${PROJECT_NAME}
   ParticlePreviewControlsTest.cpp
   ObjectNameFieldTest.cpp
   PrefabTest.cpp
-  FastBodyTest.cpp
   FixedTimestepTest.cpp
   ProfileHistoryTest.cpp
   ProfileLaneTest.cpp
@@ -310,14 +306,9 @@ add_executable(${PROJECT_NAME}
   PhysicsIntegrationTest.cpp
   PhysicsLandingTest.cpp
   PhysicsSlopeTest.cpp
-  PhysicsGenericRestingParityTest.cpp
-  PhysicsGenericRestingShapesTest.cpp
   FirstPersonTemplateTest.cpp
   FirstPersonTemplateAssetsTest.cpp
   PhysicsPlaygroundSampleTest.cpp
-  PhysicsPlaygroundSamplePhysicsTest.cpp
-  PhysicsPlaygroundSamplePyramidTest.cpp
-  PhysicsPlaygroundSampleRaceTest.cpp
   PhysicsPlaygroundSampleSpawnerTest.cpp
   PhysicsPlaygroundTestHelpers.h
   PlanarHullTest.cpp
@@ -356,20 +347,16 @@ add_executable(${PROJECT_NAME}
   TerrainFileRecoveryTest.cpp
   TerrainFilesTest.cpp
   TerrainFormatTest.cpp
-  TerrainGateTest.cpp
   TerrainGeneratorsTest.cpp
   TerrainMaterialRemapTest.cpp
   TerrainMaterialRestoreTest.cpp
-  TerrainMeasurementTest.cpp
   TerrainOpsTest.cpp
   TerrainPaletteBindingTest.cpp
   TerrainPaletteEditorTest.cpp
   TerrainPalettePendingTest.cpp
   TerrainPaletteTest.cpp
   TerrainPaletteUndoApplyTest.cpp
-  TerrainPhysicsTest.cpp
   TerrainPlaySnapshotTest.cpp
-  TerrainPredictionTest.cpp
   TerrainProjectLoadTest.cpp
   TerrainProjectSaveTest.cpp
   TerrainRaycastTest.cpp
@@ -381,12 +368,10 @@ add_executable(${PROJECT_NAME}
   TerrainRemapFlowFixtures.h
   TerrainRemapUndoTest.cpp
   TerrainRestingFixtures.h
-  TerrainRestingTest.cpp
   TerrainReplicationTest.cpp
   TerrainRuntimeCreateTest.cpp
   TerrainSamplingTest.cpp
   TerrainSceneQueryTest.cpp
-  TerrainSeamNormalsTest.cpp
   TerrainShadowVotesTest.cpp
   TerrainSideVotesTest.cpp
   TerrainSnapshotTest.cpp
@@ -416,23 +401,14 @@ add_executable(${PROJECT_NAME}
   SceneLightingCheck.h
   TemplateValidation.h
   TemplateValidationTest.cpp
-  PhysicsStackingTest.cpp
-  PhysicsTippingTest.cpp
   PhysicsSleepTest.cpp
-  PhysicsTwoBodyTest.cpp
   PhysicsFrictionHoldTest.cpp
-  PhysicsSlopeStackTest.cpp
   DefaultParticlesTest.cpp
   DefaultProjectTest.cpp
   EmptyTemplateTest.cpp
   DefaultShapesTest.cpp
-  DefaultTerrainCavesPhysicsTest.cpp
-  DefaultTerrainCavesTest.cpp
   DefaultTerrainTest.cpp
   ProcessCpuClock.h
-  DefaultTerrainTilesPhysicsTest.cpp
-  DefaultTerrainTilesTest.cpp
-  DefaultWelcomePhysicsTest.cpp
   DefaultWelcomeTest.cpp
   ShapeDropTest.cpp
   RuntimeComponentTest.cpp
@@ -500,7 +476,6 @@ add_executable(${PROJECT_NAME}
   TransportLogTest.cpp
   SharedAssetLoadsTest.cpp
   SmokeTest.cpp
-  TestScene.cpp
   TestPrinters.h
   TestScene.h
   EditHistoryFixtures.h
@@ -510,7 +485,6 @@ add_executable(${PROJECT_NAME}
   RecordEditsFixtures.h
   GizmoFixtures.h
   PhysicsTestHelpers.h
-  PhysicsGenericRestingFixtures.h
   TerrainFilesFixtures.h
   TerrainFormatFixtures.h
   TerrainStreamerFixtures.h
@@ -557,16 +531,6 @@ add_executable(${PROJECT_NAME}
   # needs GLFW.
   ../libs/render/InputView.cpp
 
-  # The terrain surface sampling helpers depend only on ECS3DData headers and glm.
-  ../libs/render/TerrainSurfaceSampling.cpp
-
-  # TerrainVolumeSource needs only the engine's header-only VolumeSource.h, no Vulkan.
-  ../libs/render/TerrainVolumeSource.cpp
-
-  # The engine's headless surface extractor and chunk grid, so the suite can mesh terrain exactly as the renderer does.
-  ${ECS3D_VULKANENGINE_SOURCE_DIR}/source/components/assets/volume/MarchingCubesExtractor.cpp
-  ${ECS3D_VULKANENGINE_SOURCE_DIR}/source/components/assets/volume/VolumeChunking.cpp
-
   # The layer-to-description mapping is plain data; with the engine's own validator it checks that every loadable layer
   # is accepted by the renderer.
   ../libs/render/ParticleDescription.cpp
@@ -599,12 +563,28 @@ if(NOT VKE_STB_INCLUDE_DIR)
 endif()
 set(ECS3D_STB_SOURCE_DIR "${VKE_STB_INCLUDE_DIR}")
 
-target_include_directories(${PROJECT_NAME} PRIVATE
+# What ECS3DTests and ECS3DIntegrationTests share, compiled once for both.
+add_library(ECS3DTestSupport STATIC
+  TestScene.cpp
+
+  # The terrain surface sampling helpers depend only on ECS3DData headers and glm.
+  ../libs/render/TerrainSurfaceSampling.cpp
+
+  # TerrainVolumeSource needs only the engine's header-only VolumeSource.h, no Vulkan.
+  ../libs/render/TerrainVolumeSource.cpp
+
+  # The engine's headless surface extractor and chunk grid, so the tests can mesh terrain exactly as the renderer does.
+  ${ECS3D_VULKANENGINE_SOURCE_DIR}/source/components/assets/volume/MarchingCubesExtractor.cpp
+  ${ECS3D_VULKANENGINE_SOURCE_DIR}/source/components/assets/volume/VolumeChunking.cpp
+)
+
+target_include_directories(ECS3DTestSupport PUBLIC
+  ${CMAKE_CURRENT_SOURCE_DIR}
   ${ECS3D_STB_SOURCE_DIR}
   ${ECS3D_IMGUI_SOURCE_DIR}
   ${ECS3D_VULKANENGINE_INCLUDE}
   # VulkanEngine's files include each other by paths rooted at its source/ directory, which the engine target
-  # exports; this target compiles engine sources and headers without linking it, so it adds that root itself.
+  # exports; the tests compile engine sources and headers without linking it, so this adds that root itself.
   ${ECS3D_VULKANENGINE_SOURCE_DIR}/source
   ${CMAKE_CURRENT_SOURCE_DIR}/../libs/editor
   ${CMAKE_CURRENT_SOURCE_DIR}/../libs/render
@@ -612,7 +592,7 @@ target_include_directories(${PROJECT_NAME} PRIVATE
 
 # The *Core and ClrHelp libraries are the CLR-free parts of the net, scripting and server code. Do not link their
 # parents, which would bring CoreCLR hosting and the C# assemblies into a headless suite.
-target_link_libraries(${PROJECT_NAME} PRIVATE
+target_link_libraries(ECS3DTestSupport PUBLIC
   ECS3DData
   ECS3DClrHelp
   ECS3DNetCore
@@ -624,43 +604,34 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
   ECS3DSettings
   ECS3DAudio
   ECS3DSim
-  GTest::gtest_main
+  GTest::gtest
   Threads::Threads
-)
-
-# Kept out of bin/, which is the shipped executable layout.
-set_target_properties(${PROJECT_NAME} PROPERTIES
-  RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests
-  RUNTIME_OUTPUT_DIRECTORY_DEBUG ${CMAKE_BINARY_DIR}/tests
-  RUNTIME_OUTPUT_DIRECTORY_RELEASE ${CMAKE_BINARY_DIR}/tests
-  RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO ${CMAKE_BINARY_DIR}/tests
 )
 
 # The suite is hundreds of small translation units, which makes up most of a Release build's compile time, and
 # the code it runs hot lives in the libraries it links, which stay optimized. The tests themselves are compiled
 # without optimization in Release, where the optimizer would otherwise cost about a third of each unit's time.
+# The flags variables are directory scoped, so this has to precede add_subdirectory(integration).
 if (MSVC)
   # cl warns (D9025) when /Od is added on top of the /O2 the Release flags already carry, so drop that first.
   string(REGEX REPLACE "/O[12bdistxy]+" "" CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE}")
   string(REGEX REPLACE "/O[12bdistxy]+" "" CMAKE_CXX_FLAGS_RELWITHDEBINFO "${CMAKE_CXX_FLAGS_RELWITHDEBINFO}")
 endif()
-target_compile_options(${PROJECT_NAME} PRIVATE
-  $<$<AND:$<CONFIG:Release>,$<CXX_COMPILER_ID:MSVC>>:/Od>
-  $<$<AND:$<CONFIG:Release>,$<NOT:$<CXX_COMPILER_ID:MSVC>>>:-O0>
-)
 
-# PresetsTest and AgentDocsTest read CMakePresets.json and the agent docs from the repo root, which is
-# CMAKE_SOURCE_DIR since this directory is only added when ECS3D is top-level.
-target_compile_definitions(${PROJECT_NAME} PRIVATE ECS3D_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+function(ecs3d_disable_test_optimization target)
+  target_compile_options(${target} PRIVATE
+    $<$<AND:$<CONFIG:Release>,$<CXX_COMPILER_ID:MSVC>>:/Od>
+    $<$<AND:$<CONFIG:Release>,$<NOT:$<CXX_COMPILER_ID:MSVC>>>:-O0>
+  )
+endfunction()
 
-# Same UTF-8 code page as the apps (the helper is defined by apps/CMakeLists.txt, which is added first).
-ecs3d_add_utf8_manifest(${PROJECT_NAME})
+ecs3d_disable_test_optimization(ECS3DTestSupport)
 
 include(GoogleTest)
 
 # Under the sanitize and coverage presets every process pays a large fixed startup cost (the sanitizer
 # runtime, coverage counters), so one process per case spends most of the run starting up. In that mode
-# the suite registers one CTest test per GoogleTest suite instead, and the cases of a suite share a
+# each executable registers one CTest test per GoogleTest suite instead, and the cases of a suite share a
 # process. CI turns it on for every row. IDE test explorers want per-case entries, so other builds default to
 # gtest_discover_tests.
 if(ECS3D_SANITIZE OR ECS3D_COVERAGE)
@@ -675,52 +646,85 @@ option(ECS3D_TEST_PER_SUITE "Register one CTest test per GoogleTest suite instea
 # sharing the cores that spinning is most of the work, so the tests make idle threads sleep.
 set(ECS3D_TEST_ENVIRONMENT "OMP_WAIT_POLICY=PASSIVE")
 
-if(ECS3D_TEST_PER_SUITE)
-  # Multi-config generators get one file per configuration, picked by the configuration ctest runs with
-  # (-C, which the check target passes). A single-config build uses one fixed name, since ctest run
-  # without -C leaves CTEST_CONFIGURATION_TYPE empty.
-  if(CMAKE_CONFIGURATION_TYPES)
-    set(ECS3D_SUITES_FILE "${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME}_suites_$<CONFIG>.cmake")
-    set(ECS3D_SUITES_FILE_SUFFIX "_\${CTEST_CONFIGURATION_TYPE}")
-  else()
-    set(ECS3D_SUITES_FILE "${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME}_suites.cmake")
-    set(ECS3D_SUITES_FILE_SUFFIX "")
-  endif()
+# The setup every GoogleTest executable needs. Its CTest entries are labeled `label`; a parallel ctest run with no
+# recorded timings starts the entries with the higher `cost` first.
+function(ecs3d_add_test_setup target label cost)
+  target_link_libraries(${target} PRIVATE ECS3DTestSupport GTest::gtest_main)
 
-  # Same 120 second allowance as DISCOVERY_TIMEOUT in the per-case branch below, for the same reason. The
-  # working directory is gtest_discover_tests' default, so both modes run tests from the same place.
-  add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
-    COMMAND ${CMAKE_COMMAND}
-      -D "TEST_EXECUTABLE=$<TARGET_FILE:${PROJECT_NAME}>"
-      -D "OUTPUT_FILE=${ECS3D_SUITES_FILE}"
-      -D "WORKING_DIRECTORY=${CMAKE_CURRENT_BINARY_DIR}"
-      -D "TEST_ENVIRONMENT=${ECS3D_TEST_ENVIRONMENT}"
-      -D "TIMEOUT=120"
-      -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/RegisterTestSuites.cmake"
-    BYPRODUCTS "${ECS3D_SUITES_FILE}"
-    COMMENT "Registering ${PROJECT_NAME} test suites"
-    VERBATIM
+  # Kept out of bin/, which is the shipped executable layout.
+  set_target_properties(${target} PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG ${CMAKE_BINARY_DIR}/tests
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE ${CMAKE_BINARY_DIR}/tests
+    RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO ${CMAKE_BINARY_DIR}/tests
   )
 
-  # Before the first build the file does not exist, so ctest sees a failing placeholder test that
-  # says the suite is not built.
-  set(ECS3D_SUITES_INCLUDE "${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME}_suites_include.cmake")
-  file(WRITE "${ECS3D_SUITES_INCLUDE}"
-    "set(suitesFile \"${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME}_suites${ECS3D_SUITES_FILE_SUFFIX}.cmake\")\n"
-    "if(EXISTS \"\${suitesFile}\")\n"
-    "  include(\"\${suitesFile}\")\n"
-    "else()\n"
-    "  add_test(${PROJECT_NAME}_NOT_BUILT ${PROJECT_NAME}_NOT_BUILT)\n"
-    "endif()\n")
-  set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES "${ECS3D_SUITES_INCLUDE}")
-else()
-  # DISCOVERY_TIMEOUT is raised from the five second default because discovery runs the freshly linked test
-  # binary to list its cases, and a cold Windows Debug executable with a large PDB can spend longer than
-  # that just starting. It surfaces as the *build* failing with "Process terminated due to timeout" and no
-  # output, which reads like a test hanging rather than a binary that had not finished loading - and it is
-  # borderline rather than deterministic, so it comes and goes with the size of the suite.
-  gtest_discover_tests(${PROJECT_NAME} DISCOVERY_TIMEOUT 120
-    PROPERTIES ENVIRONMENT "${ECS3D_TEST_ENVIRONMENT}")
+  ecs3d_disable_test_optimization(${target})
+
+  # PresetsTest and AgentDocsTest read CMakePresets.json and the agent docs from the repo root, which is
+  # CMAKE_SOURCE_DIR since these directories are only added when ECS3D is top-level.
+  target_compile_definitions(${target} PRIVATE ECS3D_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+
+  # Same UTF-8 code page as the apps (the helper is defined by apps/CMakeLists.txt, which is added first).
+  ecs3d_add_utf8_manifest(${target})
+
+  if(ECS3D_TEST_PER_SUITE)
+    # Multi-config generators get one file per configuration, picked by the configuration ctest runs with
+    # (-C, which the check target passes). A single-config build uses one fixed name, since ctest run
+    # without -C leaves CTEST_CONFIGURATION_TYPE empty.
+    if(CMAKE_CONFIGURATION_TYPES)
+      set(suitesFile "${CMAKE_CURRENT_BINARY_DIR}/${target}_suites_$<CONFIG>.cmake")
+      set(suffix "_\${CTEST_CONFIGURATION_TYPE}")
+    else()
+      set(suitesFile "${CMAKE_CURRENT_BINARY_DIR}/${target}_suites.cmake")
+      set(suffix "")
+    endif()
+
+    # Same 120 second allowance as DISCOVERY_TIMEOUT in the per-case branch below, for the same reason. The
+    # working directory is gtest_discover_tests' default, so both modes run tests from the same place.
+    add_custom_command(TARGET ${target} POST_BUILD
+      COMMAND ${CMAKE_COMMAND}
+        -D "TEST_EXECUTABLE=$<TARGET_FILE:${target}>"
+        -D "OUTPUT_FILE=${suitesFile}"
+        -D "WORKING_DIRECTORY=${CMAKE_CURRENT_BINARY_DIR}"
+        -D "TEST_ENVIRONMENT=${ECS3D_TEST_ENVIRONMENT}"
+        -D "TEST_LABEL=${label}"
+        -D "TEST_COST=${cost}"
+        -D "TIMEOUT=120"
+        -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/cmake/RegisterTestSuites.cmake"
+      BYPRODUCTS "${suitesFile}"
+      COMMENT "Registering ${target} test suites"
+      VERBATIM
+    )
+
+    # Before the first build the file does not exist, so ctest sees a failing placeholder test that
+    # says the suite is not built.
+    set(includeFile "${CMAKE_CURRENT_BINARY_DIR}/${target}_suites_include.cmake")
+    file(WRITE "${includeFile}"
+      "set(suitesFile \"${CMAKE_CURRENT_BINARY_DIR}/${target}_suites${suffix}.cmake\")\n"
+      "if(EXISTS \"\${suitesFile}\")\n"
+      "  include(\"\${suitesFile}\")\n"
+      "else()\n"
+      "  add_test(${target}_NOT_BUILT ${target}_NOT_BUILT)\n"
+      "endif()\n")
+    set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES "${includeFile}")
+  else()
+    # DISCOVERY_TIMEOUT is raised from the five second default because discovery runs the freshly linked test
+    # binary to list its cases, and a cold Windows Debug executable with a large PDB can spend longer than
+    # that just starting. It surfaces as the *build* failing with "Process terminated due to timeout" and no
+    # output, which reads like a test hanging rather than a binary that had not finished loading - and it is
+    # borderline rather than deterministic, so it comes and goes with the size of the suite.
+    gtest_discover_tests(${target} DISCOVERY_TIMEOUT 120
+      PROPERTIES ENVIRONMENT "${ECS3D_TEST_ENVIRONMENT}" LABELS "${label}" COST ${cost})
+  endif()
+endfunction()
+
+ecs3d_add_test_setup(${PROJECT_NAME} unit 0)
+
+# The long simulations, in their own executable so a build that does not run them does not compile them either.
+option(ECS3D_INTEGRATION_TESTS "Build and register ECS3DIntegrationTests" ON)
+if(ECS3D_INTEGRATION_TESTS)
+  add_subdirectory(integration)
 endif()
 
 # Runs in every configuration so the suite parser is proven by the ordinary rows before the sanitize
@@ -732,6 +736,7 @@ add_test(
     -D "WORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/suite-registration"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/RegisterTestSuitesTest.cmake"
 )
+set_tests_properties(ECS3DTestSuiteRegistration PROPERTIES LABELS "unit")
 
 # Fails when a version pinned in vcpkg.json drifts from the tag FetchContent fetches, since the two builds of a
 # dependency must agree. The renderer's tags are read from its fetched source directory.
@@ -745,6 +750,7 @@ add_test(
     -D "RENDERER_MANIFEST=${ECS3D_VULKANENGINE_SOURCE_DIR}/vcpkg.json"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VcpkgManifestTest.cmake"
 )
+set_tests_properties(ECS3DVcpkgManifest PROPERTIES LABELS "unit")
 
 # Ninja and Makefile configures emit compile_commands.json when the top-level project enables the export.
 # sha256sum fails on a missing file and prints one short line, unlike cat of a multi-megabyte database.
@@ -753,6 +759,7 @@ if(CMAKE_EXPORT_COMPILE_COMMANDS AND CMAKE_GENERATOR MATCHES "^(Ninja|Unix Makef
     NAME ECS3DCompileCommandsExported
     COMMAND ${CMAKE_COMMAND} -E sha256sum "${CMAKE_BINARY_DIR}/compile_commands.json"
   )
+  set_tests_properties(ECS3DCompileCommandsExported PROPERTIES LABELS "unit")
 endif()
 
 # The managed (C#) test project, run through `dotnet test` rather than a native executable - registered
@@ -835,12 +842,12 @@ if(DOTNET_EXE)
   endif()
 endif()
 
-# Builds the suite and runs it through CTest in one command. --test-dir keeps it to this suite rather
+# Builds the configured suites and runs them through CTest in one command. --test-dir keeps it to these rather
 # than every test in the tree. --no-tests=error is the difference between a red build and a green one
 # when nothing registers: ctest exits 0 on an empty test set, which is how this step reported success
 # before the suite was wired up. COMMAND_EXPAND_LISTS is what splits the conditional --build-config into
 # two arguments; without it the pair arrives as one semicolon-joined argument that ctest rejects. The
-# suite runs in parallel because most of its time is per-process startup across the ~2,200 test cases,
+# tests run in parallel because most of their time is per-process startup across the ~5,600 test cases,
 # which the per-suite registration above cuts to one process per suite.
 add_custom_target(check
   COMMAND ${CMAKE_CTEST_COMMAND} --test-dir "${CMAKE_CURRENT_BINARY_DIR}" --output-on-failure
@@ -851,3 +858,6 @@ add_custom_target(check
 )
 
 add_dependencies(check ${PROJECT_NAME})
+if(ECS3D_INTEGRATION_TESTS)
+  add_dependencies(check ECS3DIntegrationTests)
+endif()

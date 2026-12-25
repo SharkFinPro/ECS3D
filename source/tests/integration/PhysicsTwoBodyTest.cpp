@@ -191,7 +191,7 @@ INSTANTIATE_TEST_SUITE_P(Generic, PileOfUnevenBodies, testing::Values(1u, 2u));
 // sized against the part of a body that its support takes.
 INSTANTIATE_TEST_SUITE_P(Flung, PileOfUnevenBodies, testing::Values(36u, 133u));
 
-TEST(PhysicsIntegration, ABodyIsIntegratedOnceEvenWhenItsChildInheritsIt)
+TEST(PhysicsTwoBody, ABodyIsIntegratedOnceEvenWhenItsChildInheritsIt)
 {
   const auto scene = makeScene();
 
@@ -211,7 +211,7 @@ TEST(PhysicsIntegration, ABodyIsIntegratedOnceEvenWhenItsChildInheritsIt)
   EXPECT_NEAR(transformOf(parent)->getPosition().y, gravityPerTick, 1e-5f);
 }
 
-TEST(PhysicsIntegration, ARotationTakesTheTimestepWhereAMoveDoesNot)
+TEST(PhysicsTwoBody, ARotationTakesTheTimestepWhereAMoveDoesNot)
 {
   const auto scene = makeScene();
   const auto object = addObject(scene, "Spinning", { 0, 0, 0 });
@@ -234,7 +234,7 @@ TEST(PhysicsIntegration, ARotationTakesTheTimestepWhereAMoveDoesNot)
   expectNear("angular velocity", body->getAngularVelocity(), { 0, 10.0f * std::pow(0.99f, 5.0f), 0 });
 }
 
-TEST(PhysicsIntegration, SpinTurnsABodyAboutTheWorldAxisEvenWhenItIsAlreadyTurned)
+TEST(PhysicsTwoBody, SpinTurnsABodyAboutTheWorldAxisEvenWhenItIsAlreadyTurned)
 {
   const auto scene = makeScene();
   const auto object = addObject(scene, "Tilted", { 0, 0, 0 });
@@ -256,7 +256,7 @@ TEST(PhysicsIntegration, SpinTurnsABodyAboutTheWorldAxisEvenWhenItIsAlreadyTurne
              { 0, glm::cos(glm::radians(10.0f)), -glm::sin(glm::radians(10.0f)) });
 }
 
-TEST(PhysicsIntegration, ASpinningChildOfATurnedParentTurnsOnlyByItsOwnSpin)
+TEST(PhysicsTwoBody, ASpinningChildOfATurnedParentTurnsOnlyByItsOwnSpin)
 {
   const auto scene = makeScene();
   const auto parent = addObject(scene, "Parent", { 5, 0, 0 });
@@ -279,7 +279,7 @@ TEST(PhysicsIntegration, ASpinningChildOfATurnedParentTurnsOnlyByItsOwnSpin)
   expectNear("position", transformOf(child)->getPosition(), { 6, 0, 0 });
 }
 
-TEST(PhysicsIntegration, ASpinTooSlowToSeeIsKeptButDoesNotRewriteTheRotation)
+TEST(PhysicsTwoBody, ASpinTooSlowToSeeIsKeptButDoesNotRewriteTheRotation)
 {
   const auto scene = makeScene();
   const auto object = addObject(scene, "Drifting", { 0, 0, 0 });

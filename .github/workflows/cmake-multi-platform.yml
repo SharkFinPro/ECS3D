@@ -1,5 +1,6 @@
-# Pull requests and pushes to main build each toolchain once, in Debug. nightly.yml calls this workflow with
-# `full: true` for the whole matrix: Release as well, the sanitize rows and the coverage report, and with
+# Pull requests and pushes to main build each toolchain once, in Debug, and Linux clang in Release too, which is the
+# one row that builds and runs the integration tests. nightly.yml calls this workflow with `full: true` for the whole
+# matrix: every Release row, the sanitize rows and the coverage report, all with the integration tests, and with
 # `package_version` set the Release rows of Windows and Linux also package, smoke test and upload bin/.
 name: CMake on multiple platforms
 
@@ -41,6 +42,8 @@ jobs:
     # - Coverage (the ecs3d-coverage preset) on ubuntu-24.04 with gcc-14, publishing a report artifact: gcovr 8.6
     #   reads gcov's JSON (which keeps every template instantiation) only at format version 2, from GCC 14 on;
     #   older gcov falls back to text output that drops some instantiations.
+    # `integration_tests` configures ECS3DIntegrationTests, the long simulations: the per-change Release row has it,
+    # and every row of a full run.
     # With package_version set, the Windows MSVC and Linux gcc Release rows carry a `package` key
     # naming their platform id, which switches on the packaging steps below.
     runs-on: ubuntu-latest
@@ -69,6 +72,9 @@ jobs:
               rows += [dict(t, build_type='Sanitize') for t in toolchains if t['os'].startswith('ubuntu')]
               rows.append(dict(label='Linux gcc-14', os='ubuntu-24.04', c_compiler='gcc-14', cpp_compiler='g++-14',
                                gcov='gcov-14', build_type='Coverage'))
+          for row in rows:
+              per_change = row['build_type'] == 'Release' and row['label'] == per_change_release
+              row['integration_tests'] = 'ON' if os.environ['FULL'] == 'true' or per_change else 'OFF'
           if os.environ['PACKAGE_VERSION']:
               if not os.environ['PACKAGE_TAG']:
                   raise SystemExit('package_version needs package_tag')
@@ -284,6 +290,7 @@ jobs:
           -DCMAKE_CXX_COMPILER=${{ matrix.cpp_compiler }}
           -DCMAKE_C_COMPILER=${{ matrix.c_compiler }}
           -DECS3D_TEST_PER_SUITE=ON
+          -DECS3D_INTEGRATION_TESTS=${{ matrix.integration_tests }}
           ${{ matrix.build_type == 'Sanitize' && matrix.c_compiler == 'gcc' && '-DECS3D_PRECOMPILED_HEADERS=ON' || '' }}
           ${{ (matrix.build_type == 'Sanitize' || matrix.build_type == 'Coverage') && '-DECS3D_USE_VCPKG=OFF' || env.ECS3D_VCPKG_ARGS }}
           ${{ env.ECS3D_COMPILE_ARGS }}

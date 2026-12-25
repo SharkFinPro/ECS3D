@@ -197,7 +197,7 @@ namespace {
   }
 }
 
-TEST(DefaultWelcome, NoPairOfCollidersStartsOverlapping)
+TEST(DefaultWelcomePhysics, NoPairOfCollidersStartsOverlapping)
 {
   LoadedProject loaded;
   load(loaded, buildDefaultProject());
@@ -224,7 +224,7 @@ TEST(DefaultWelcome, NoPairOfCollidersStartsOverlapping)
   }
 }
 
-TEST(DefaultWelcome, ItSettlesAndTheTowerStands)
+TEST(DefaultWelcomePhysics, ItSettlesAndTheTowerStands)
 {
   LoadedProject loaded;
   load(loaded, buildDefaultProject());
@@ -268,7 +268,7 @@ TEST(DefaultWelcome, ItSettlesAndTheTowerStands)
   }
 }
 
-TEST(DefaultWelcome, TheTowerBlocksTouchTheGround)
+TEST(DefaultWelcomePhysics, TheTowerBlocksTouchTheGround)
 {
   LoadedProject loaded;
   load(loaded, buildDefaultProject());
@@ -290,7 +290,7 @@ TEST(DefaultWelcome, TheTowerBlocksTouchTheGround)
   EXPECT_EQ(grounded, 4u);
 }
 
-TEST(DefaultWelcome, TheShelfPropsTouchTheShelfAndStayPut)
+TEST(DefaultWelcomePhysics, TheShelfPropsTouchTheShelfAndStayPut)
 {
   LoadedProject loaded;
   load(loaded, buildDefaultProject());
@@ -317,7 +317,7 @@ TEST(DefaultWelcome, TheShelfPropsTouchTheShelfAndStayPut)
   }
 }
 
-TEST(DefaultWelcome, EveryShelfPropRestsWithItsCenterOfMassOverItsFace)
+TEST(DefaultWelcomePhysics, EveryShelfPropRestsWithItsCenterOfMassOverItsFace)
 {
   LoadedProject loaded;
   load(loaded, buildDefaultProject());

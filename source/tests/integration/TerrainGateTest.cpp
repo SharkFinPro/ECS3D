@@ -85,7 +85,7 @@ namespace {
   }
 }
 
-TEST(TerrainResting, DownwardRaycastsOverRollingTerrainAgreeWithTheSampledSurface)
+TEST(TerrainRestingGround, DownwardRaycastsOverRollingTerrainAgreeWithTheSampledSurface)
 {
   const Rolling rolling{ 5.0f, 80.0f };
   World world(rolling.field(), glm::vec3(7.0f, 3.0f, -5.0f));
@@ -139,7 +139,7 @@ namespace {
   }
 }
 
-TEST(TerrainResting, DiggingAwayTheGroundUnderARestingBoxLetsItFallToTheNewFloor)
+TEST(TerrainRestingGround, DiggingAwayTheGroundUnderARestingBoxLetsItFallToTheNewFloor)
 {
   World world(flatGround());
   const Body box = addBody(world, Shape::box, { center, 1.002f, center }, glm::vec3(0), 0.5f);
@@ -206,7 +206,7 @@ namespace {
   }
 }
 
-TEST(TerrainResting, FillingGroundUpIntoARestingBoxPushesItOutOntoTheNewSurface)
+TEST(TerrainRestingGround, FillingGroundUpIntoARestingBoxPushesItOutOntoTheNewSurface)
 {
   World world(flatGround());
   const Body box = addBody(world, Shape::box, { center, 1.002f, center }, glm::vec3(0), 0.5f);
@@ -241,7 +241,7 @@ TEST(TerrainResting, FillingGroundUpIntoARestingBoxPushesItOutOntoTheNewSurface)
   EXPECT_GT(glm::distance(box.position(), before), 3.0f);
 }
 
-TEST(TerrainResting, AHullDroppedPointDownIntoADimpleSettlesInTheDimple)
+TEST(TerrainRestingGround, AHullDroppedPointDownIntoADimpleSettlesInTheDimple)
 {
   constexpr float radius = 5.0f * voxel;
   constexpr float reach = 2.0f;
@@ -401,7 +401,7 @@ namespace {
 // Release builds compile only this suite's own sources without optimization (source/tests/CMakeLists.txt); the simulation
 // library that does the timed work stays optimized. The boxes are kept awake while timed: asleep they are not tested,
 // and the ratio would measure nothing.
-TEST(TerrainResting, TheCostOfTwoHundredRestingBoxesIsMeasuredAgainstABoxFloor)
+TEST(TerrainRestingGround, TheCostOfTwoHundredRestingBoxesIsMeasuredAgainstABoxFloor)
 {
 #ifndef NDEBUG
   GTEST_SKIP() << "A Release measurement: Debug, sanitizer and coverage builds skip it";
