@@ -26,7 +26,7 @@ void registerAudioListenerEditor(ComponentEditor& componentEditor)
     }
 
     ImGui::PushTextWrapPos(0.0f);
-    ImGui::TextDisabled("The scene is heard from this object.");
+    ImGui::TextDisabled("The scene is heard here.");
     ImGui::PopTextWrapPos();
 
     return edited;
