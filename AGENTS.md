@@ -53,37 +53,38 @@
 | Path | Responsibility |
 |------|----------------|
 | `.clang-format`, `.editorconfig` | The intended style: 2-space indent, 120 columns, braces on their own line for functions and control flow. **The tree has not been reformatted to match them yet**, so read them as intent. |
-| `CMakeLists.txt` (root) | C++23, `bin/` output when top-level, `include(CTest)`, the `ECS3D_SANITIZE`, `ECS3D_COVERAGE` and `ECS3D_PROFILE` options, Microsoft Visual C++ (MSVC) export-all-symbols. |
+| `CMakeLists.txt` (root) | Top-level options and output; see [build.md](docs/architecture/build.md). |
 | `CMakePresets.json` | Configure presets `ecs3d-debug`, `-release`, `-sanitize`, `-coverage`, `-profile`, each writing to `cmake-build-<preset>`. `cmake --preset ecs3d-debug` then `cmake --build cmake-build-ecs3d-debug --target check` is the documented way in. |
 | `cmake/`, `vcpkg.json` | Optional vcpkg setup (`VCPKG_ROOT`), overlay triplets and the manifest; see [build.md](docs/architecture/build.md). |
 | `source/libs/` | The engine libraries. `libs/CMakeLists.txt` fetches the shared dependencies and the managed-assembly helpers, then adds each library. |
 | `source/libs/log/` | `ECS3DLog` - the `Log` facade, its sinks (console, file, ring buffer, remote), `LogFilter` and the per-user data directory. |
 | `source/libs/profile/` | `ECS3DProfile` - scope timers recorded into per-thread lanes and a sample history. Depends on nothing. |
 | `source/libs/protocol/` | `ECS3DNetProtocol` (interface library): `Protocol.h`, the wire format (`MessageType`, `Message`/`MessageReader`, `Role`, ports). |
+| `source/libs/audio/` | `ECS3DAudio` - audio over miniaudio. |
 | `source/libs/settings/` | `ECS3DSettings` - per-user editor and client preferences (`SettingsStore`), the keybind model and the recent-projects list. **Not** project data. |
 | `source/libs/data/` | `ECS3DData` - component data, `Object`/`ObjectManager`, scenes, assets, prefabs, serialization, replication payloads, the convex hull builder and the undo/redo model. **No Vulkan, no ImGui.** |
 | `source/libs/sim/` | `ECS3DSim` - `PhysicsSystem`, `CollisionSystem` (sweep-and-prune, then the GJK/EPA narrow phase under `collisions/`), `ParticleLifetimeSystem` and `SceneQueries`. |
 | `source/libs/render/` | `ECS3DRender` - `RenderSystem`, `GpuAssetCache` (uuid -> `vke` GPU objects), gizmo meshes and headless render helpers. |
-| `source/libs/editor/` | `ECS3DEditorLib` - the ImGui editing UI: object tree, inspector, asset browser, settings, console, scene scripts panel, save/load and the viewport gizmo. |
+| `source/libs/editor/` | `ECS3DEditorLib` - the ImGui editing UI; see [editor.md](docs/architecture/editor.md). |
 | `source/libs/net/` | `ECS3DNet` - `NetServer`/`NetClient`, `MessageQueue`, `ServerProcess`, editor authorization and server-log packing (C++), plus the `Transport/` C# assembly with TCP and WebSocket backends. |
 | `source/libs/scripting/` | `ECS3DScripting` - `ScriptSystem` over the `ScriptRuntime` seam, its CLR-backed `ScriptEngine`, the native `bindings/`, the `ScriptBridge/` C# assembly and the example `UserScripts/`. |
-| `source/libs/clrHost/` | `ECS3DClrHost` - `ManagedHost` boots CoreCLR and hands out managed statics as native function pointers. Owns the CMake helpers (`cmake/ECS3DManaged.cmake`, `FindDotnet.cmake`). |
+| `source/libs/clrHost/` | `ECS3DClrHost` - boots CoreCLR; see [build.md](docs/architecture/build.md#clr-host-helpers). |
 | `source/apps/{server,client,editor}/` | The three C++ apps: a thin `main.cpp` for argument parsing plus a `*App` class. `apps/CMakeLists.txt` builds the server first. |
 | `source/apps/launcher/` | The standalone C# Avalonia launcher. **Has its own `AGENTS.md`** - treat it as an independent project. |
-| `source/templates/` | Shipped project templates and samples, one folder each. Its `README.md` documents the manifest, the uuid rules and the ground-tile convention; `TemplateValidationTest` checks every folder. |
+| `source/templates/` | Shipped project templates and samples; see its `README.md`. |
 | `source/tests/` | `ECS3DTests` (GoogleTest) and `managed/` `ECS3DManagedTests` (xUnit), both registered with CTest. |
-| `tools/shapes/` | Python generator for the committed default models and textures in `source/apps/server/defaultAssets/`. |
+| `tools/shapes/` | Generator for the default models and textures; see its `README.md`. |
 | `docs/guides/` | User-facing guides. Keep their claims true to the code when editor or scripting behavior changes. |
 | `docs/architecture/` | Design notes, one topic per file; see the [documentation map](#documentation-map). |
-| `.github/workflows/` | `cmake-multi-platform.yml` builds Debug on Windows (MSVC) and Linux (gcc, clang), plus Linux clang Release, and runs the `check` target for each pull request; `nightly.yml` adds the other Release rows, sanitize, coverage and a nightly release. |
+| `.github/workflows/` | CI; see [build.md](docs/architecture/build.md#continuous-integration). |
 
 ## Build System
 
 - **CMake 3.29 or newer, C++23.** Executables land in `bin/` when ECS3D is the top-level project.
 - **Dependencies** are declared with `FetchContent` in `source/libs/CMakeLists.txt` (nlohmann/json, glm, stduuid,
-  nativefiledialog-extended, VulkanEngine); test-only ones go in `source/tests/CMakeLists.txt`. **glm is declared
-  first on purpose:** FetchContent is first-wins and VulkanEngine also fetches glm, so one pinned copy serves both.
-  If VulkanEngine bumps glm, bump the tag here and in `vcpkg.json` to match.
+  nativefiledialog-extended, VulkanEngine, miniaudio); test-only ones go in `source/tests/CMakeLists.txt`. **glm is
+  declared first on purpose:** FetchContent is first-wins and VulkanEngine also fetches glm, so one pinned copy serves
+  both. If VulkanEngine bumps glm, bump the tag here and in `vcpkg.json` to match.
 - **dotnet 10** builds the managed assemblies through `ecs3d_add_managed_assembly()`, which publishes them beside
   the executables: `bin/scripts/ScriptBridge`, `bin/net/Transport` and `bin/scripts/UserScripts`.
 - **The runtime current working directory is the executable's directory.** Asset, managed-assembly and
@@ -92,11 +93,11 @@
 - **Precompiled headers** are set up per target at the end of `source/CMakeLists.txt`; a new multi-file target adds
   itself there. **Still include what you use** - the precompiled header is not a substitute.
 - **Dependency direction (must hold unless a deliberate change updates this section):** `log` -> nothing.
-  `protocol` -> nothing. `profile` -> nothing. `settings` -> log (+ json). `data` -> protocol + log
-  (+ json/glm/uuid). `sim` -> data + profile. `render` -> data + profile + VulkanEngine. `editor` -> data + render +
-  settings + nfd + log. `net` -> data + clrHost + log + profile, `scripting` -> data + clrHost + log. `clrHost` -> log.
-  Apps compose these. **Do not add a Vulkan or ImGui include to `data`**, and do not make the server link render or
-  editor: those invariants keep the server headless.
+  `protocol` -> nothing. `profile` -> nothing. `audio` -> log (+ glm, miniaudio). `settings` -> log (+ json).
+  `data` -> protocol + log (+ json/glm/uuid). `sim` -> data + profile. `render` -> data + profile + VulkanEngine.
+  `editor` -> data + render + settings + nfd + log. `net` -> data + clrHost + log + profile, `scripting` -> data +
+  clrHost + log. `clrHost` -> log. Apps compose these. **Do not add a Vulkan or ImGui include to `data`**, and do not
+  make the server link render or editor: those invariants keep the server headless.
 - Detail (managed publishing, precompiled headers, module scanning, project layout, tests):
   [build.md](docs/architecture/build.md), [project-layout.md](docs/architecture/project-layout.md),
   [testing.md](docs/architecture/testing.md).
@@ -133,6 +134,7 @@ Each design note is the single home for its topic. A folder's `AGENTS.md` loads 
 | Scripting runtime | `ScriptSystem`, script lifecycle, hot reload, scene scripts, script events | [scripting.md](docs/architecture/scripting.md) |
 | Script bindings | a binding provider or `BindingCoverage.h` | [script-bindings.md](docs/architecture/script-bindings.md) |
 | Terrain | the terrain volume, its files, terrain messages, terrain collision or the terrain editing mode | [terrain.md](docs/architecture/terrain.md) |
+| Audio | `ECS3DAudio` | [audio.md](docs/architecture/audio.md) |
 | Particles | an effect body, the emitter component, playback, the render bridge or effect lifetime | [particles.md](docs/architecture/particles.md) |
 | Physics and collision | response, friction, resting, the narrow phase, inertia, hulls | [physics.md](docs/architecture/physics.md) |
 | Editor library | inspector, selection, asset panel, settings, save/load | [editor.md](docs/architecture/editor.md) |
@@ -147,7 +149,7 @@ Each design note is the single home for its topic. A folder's `AGENTS.md` loads 
 | Tests | fixtures, the sources compiled into the suite, the managed test project | [testing.md](docs/architecture/testing.md) |
 | Applications | the client/server loop, an app's flags, startup or logging | [apps.md](docs/architecture/apps.md) |
 
-Folders with their own `AGENTS.md`: `source/libs/{data,sim,render,editor,net,profile,scripting}`,
+Folders with their own `AGENTS.md`: `source/libs/{audio,data,sim,render,editor,net,profile,scripting}`,
 `source/libs/data/terrain`, `source/apps/{server,editor,launcher}`, `source/tests` and `source/tests/managed`.
 
 ## Development Principles

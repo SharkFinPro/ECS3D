@@ -9,6 +9,7 @@
       "name": "nativefiledialog-extended",
       "platform": "windows | osx"
     },
+    "miniaudio",
     "gtest",
     {
       "name": "glfw3",
@@ -35,6 +36,7 @@
     { "name": "glm", "version": "1.0.3" },
     { "name": "stduuid", "version": "1.2.3" },
     { "name": "nativefiledialog-extended", "version": "1.3.0" },
+    { "name": "miniaudio", "version": "0.11.26" },
     { "name": "gtest", "version": "1.18.0" },
     { "name": "glfw3", "version": "3.5.1" },
     { "name": "assimp", "version": "6.0.6" },

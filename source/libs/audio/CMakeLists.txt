@@ -1,0 +1,46 @@
+project(ECS3DAudio)
+
+find_package(Threads REQUIRED)
+
+# The fetched path defines the same target as cmake/Findminiaudio.cmake.
+if (NOT TARGET miniaudio::miniaudio)
+  add_library(miniaudio::miniaudio INTERFACE IMPORTED GLOBAL)
+  set_target_properties(miniaudio::miniaudio PROPERTIES INTERFACE_INCLUDE_DIRECTORIES "${miniaudio_SOURCE_DIR}")
+endif()
+
+add_library(${PROJECT_NAME}
+  AudioAttenuation.h
+  AudioClip.cpp
+  AudioClip.h
+  MiniaudioImpl.cpp
+  VoiceParams.cpp
+  VoiceParams.h
+)
+
+target_include_directories(${PROJECT_NAME} PUBLIC
+  ${CMAKE_CURRENT_SOURCE_DIR}
+)
+
+target_link_libraries(${PROJECT_NAME}
+  PUBLIC
+    glm::glm
+  PRIVATE
+    ECS3DLog
+    miniaudio::miniaudio
+    Threads::Threads
+    ${CMAKE_DL_LIBS}
+    $<$<PLATFORM_ID:Linux,Android>:m>
+)
+
+# Struct layouts depend on some of these, so every file that includes miniaudio.h must see the same set.
+target_compile_definitions(${PROJECT_NAME} PRIVATE
+  MA_NO_ENCODING
+  MA_NO_GENERATION
+  MA_NO_RESOURCE_MANAGER
+)
+
+set_source_files_properties(MiniaudioImpl.cpp PROPERTIES
+  SKIP_PRECOMPILE_HEADERS ON
+  SKIP_UNITY_BUILD_INCLUSION ON
+  COMPILE_OPTIONS "$<IF:$<CXX_COMPILER_ID:MSVC>,/W0,-w>"
+)

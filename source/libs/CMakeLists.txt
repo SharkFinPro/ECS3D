@@ -1,6 +1,6 @@
 include(FetchContent)
 
-list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/clrHost/cmake")
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/clrHost/cmake" "${CMAKE_CURRENT_SOURCE_DIR}/audio/cmake")
 
 # Under the vcpkg toolchain each package is looked up first and fetched only when that finds nothing. Without it
 # nothing is looked up, so a system or Homebrew copy is never picked up. nfd is looked up only where the manifest
@@ -11,6 +11,7 @@ if (VCPKG_TOOLCHAIN)
   set(ECS3D_FIND_JSON FIND_PACKAGE_ARGS NAMES nlohmann_json CONFIG GLOBAL)
   set(ECS3D_FIND_GLM FIND_PACKAGE_ARGS CONFIG GLOBAL)
   set(ECS3D_FIND_UUID FIND_PACKAGE_ARGS NAMES stduuid CONFIG GLOBAL)
+  set(ECS3D_FIND_MINIAUDIO FIND_PACKAGE_ARGS MODULE GLOBAL)
   if (CMAKE_SYSTEM_NAME STREQUAL "Windows" OR CMAKE_SYSTEM_NAME STREQUAL "Darwin")
     set(ECS3D_FIND_NFD FIND_PACKAGE_ARGS CONFIG GLOBAL)
   endif()
@@ -58,6 +59,17 @@ FetchContent_Declare(
   GIT_TAG v1.3.0
   GIT_SHALLOW TRUE
   ${ECS3D_FIND_NFD}
+)
+
+# miniaudio: ECS3DAudio's backend. Only its header is wanted, so SOURCE_SUBDIR names a folder with no CMakeLists.txt to
+# keep its own targets out of the build. The vcpkg port ships no CMake config, so audio/cmake has a find module.
+FetchContent_Declare(
+  miniaudio
+  GIT_REPOSITORY https://github.com/mackron/miniaudio.git
+  GIT_TAG 0.11.26
+  GIT_SHALLOW TRUE
+  SOURCE_SUBDIR headerOnly
+  ${ECS3D_FIND_MINIAUDIO}
 )
 
 # VulkanEngine: the renderer ECS3DRender (and, transitively, ECS3DEditorLib) builds against. It also
@@ -110,6 +122,7 @@ FetchContent_MakeAvailable(
   glm
   uuid
   nfd
+  miniaudio
 )
 
 # A package that was fetched has a source directory; one found with find_package does not.
@@ -122,7 +135,7 @@ function(ecs3d_report_dependency name)
   endif()
 endfunction()
 
-foreach (_name nlohmann_json glm uuid nfd)
+foreach (_name nlohmann_json glm uuid nfd miniaudio)
   ecs3d_report_dependency(${_name})
 endforeach()
 
@@ -147,6 +160,7 @@ set(ECS3D_VULKANENGINE_INCLUDE "${VulkanEngine_SOURCE_DIR}/include" CACHE INTERN
 
 add_subdirectory(log)
 add_subdirectory(profile)
+add_subdirectory(audio)
 add_subdirectory(protocol)
 add_subdirectory(settings)
 add_subdirectory(data)

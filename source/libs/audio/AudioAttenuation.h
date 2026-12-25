@@ -1,0 +1,27 @@
+#ifndef AUDIOATTENUATION_H
+#define AUDIOATTENUATION_H
+
+#include <cmath>
+
+// The distance gain of a spatial voice: 1 at or inside minDistance, 0 at or beyond maxDistance and linear between.
+[[nodiscard]] inline float audioAttenuation(const float distance, const float minDistance, const float maxDistance)
+{
+  if (std::isnan(distance))
+  {
+    return 0.0f;
+  }
+
+  if (distance <= minDistance)
+  {
+    return 1.0f;
+  }
+
+  if (distance >= maxDistance)
+  {
+    return 0.0f;
+  }
+
+  return (maxDistance - distance) / (maxDistance - minDistance);
+}
+
+#endif  // AUDIOATTENUATION_H
