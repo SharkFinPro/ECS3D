@@ -58,6 +58,16 @@ public:
   static constexpr float minShadowDistance = 1.0f;
   static constexpr float maxShadowDistance = 1000.0f;
 
+  [[nodiscard]] bool getCastsShadows() const;
+  void setCastsShadows(bool castsShadows);
+
+  // Radius of the shadow edge filter in shadow map texels; 0 is a hard edge. The maximum is the renderer's.
+  [[nodiscard]] float getShadowSoftness() const;
+  void setShadowSoftness(float softness);
+
+  static constexpr float minShadowSoftness = 0.0f;
+  static constexpr float maxShadowSoftness = 64.0f;
+
   [[nodiscard]] nlohmann::json serialize() override;
 
   void loadFromJSON(const nlohmann::json& componentData) override;
@@ -84,6 +94,9 @@ private:
   // Default 10 keeps a light added in the editor local rather than a second sun.
   float m_range = 10.0f;
   float m_shadowDistance = 100.0f;
+
+  bool m_castsShadows = true;
+  float m_shadowSoftness = 1.0f;
 };
 
 

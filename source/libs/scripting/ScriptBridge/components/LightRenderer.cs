@@ -28,6 +28,10 @@ public unsafe struct LightRendererBindings
     public delegate* unmanaged<IntPtr, float, void> setRange;
     public delegate* unmanaged<IntPtr, float> getShadowDistance;
     public delegate* unmanaged<IntPtr, float, void> setShadowDistance;
+    public delegate* unmanaged<IntPtr, bool> getCastsShadows;
+    public delegate* unmanaged<IntPtr, bool, void> setCastsShadows;
+    public delegate* unmanaged<IntPtr, float> getShadowSoftness;
+    public delegate* unmanaged<IntPtr, float, void> setShadowSoftness;
 }
 
 // Values match the native LightType enum.
@@ -39,13 +43,14 @@ public enum LightType
 }
 
 // How an object lights the scene: color, the ambient/diffuse/specular strengths, its type (point, spot or
-// directional), range (0 is unbounded), shadow distance, and the spot direction/cone angle. Reached via
+// directional), range (0 is unbounded), shadow distance, whether it casts shadows and their edge softness, and the
+// spot direction/cone angle. Reached via
 // World.tryGetLightRenderer like Transform/ModelRenderer, since a script typically changes another object's
 // light rather than its own.
 //
 // Every setter goes through the native component's own setter, so its rules still apply: a non-finite
-// color/strength/direction is ignored, setConeAngle clamps to the component's configured range, setRange and
-// setShadowDistance clamp too, and an unknown type is ignored. getIsSpotLight and setSpotLight only see the
+// color/strength/direction is ignored, setConeAngle clamps to the component's configured range, setRange,
+// setShadowDistance and setShadowSoftness clamp too, and an unknown type is ignored. getIsSpotLight and setSpotLight only see the
 // spot/point pair; setSpotLight(false) leaves a directional light alone.
 public unsafe class LightRenderer
 {
@@ -93,6 +98,11 @@ public unsafe class LightRenderer
 
     public float getShadowDistance() => NativeBindings.LightRenderer.getShadowDistance(_uuid);
 
+    public bool getCastsShadows() => NativeBindings.LightRenderer.getCastsShadows(_uuid);
+
+    // Filter radius of the shadow edge in shadow map texels, 0 to 64; 0 is a hard edge.
+    public float getShadowSoftness() => NativeBindings.LightRenderer.getShadowSoftness(_uuid);
+
     public void setSpotLight(bool isSpotLight) =>
         NativeBindings.LightRenderer.setSpotLight(_uuid, isSpotLight);
 
@@ -120,4 +130,10 @@ public unsafe class LightRenderer
 
     public void setShadowDistance(float distance) =>
         NativeBindings.LightRenderer.setShadowDistance(_uuid, distance);
+
+    public void setCastsShadows(bool castsShadows) =>
+        NativeBindings.LightRenderer.setCastsShadows(_uuid, castsShadows);
+
+    public void setShadowSoftness(float softness) =>
+        NativeBindings.LightRenderer.setShadowSoftness(_uuid, softness);
 }

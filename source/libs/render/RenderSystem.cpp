@@ -88,6 +88,15 @@ namespace {
 
     return layout.capPositions.size() + 1;
   }
+
+  // The engine throws above its maximum, so the component's clamp must stay inside it.
+  static_assert(LightRenderer::maxShadowSoftness <= vke::s_maxShadowFilterRadius);
+
+  void applyShadowSettings(vke::Light& light, const LightRenderer& data)
+  {
+    light.setCastsShadows(data.getCastsShadows());
+    light.setShadowFilterRadius(data.getShadowSoftness());
+  }
 }
 
 void RenderSystem::setView(std::shared_ptr<vke::View> view)
@@ -279,6 +288,8 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
         light.spotLight->setPosition(transform->getPosition());
         light.spotLight->setRange(lightRenderer->getRange());
 
+        applyShadowSettings(*light.spotLight, *lightRenderer);
+
         lightingManager->renderLight(light.spotLight);
       }
       else if (lightType == LightType::directional)
@@ -290,6 +301,8 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
         light.directionalLight->setDirection(guardDirection(lightRenderer->getDirection(), glm::vec3(0.0f, -1.0f, 0.0f)));
         light.directionalLight->setShadowDistance(lightRenderer->getShadowDistance());
 
+        applyShadowSettings(*light.directionalLight, *lightRenderer);
+
         lightingManager->renderLight(light.directionalLight);
       }
       else
@@ -300,6 +313,8 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
         light.pointLight->setSpecular(lightRenderer->getSpecular());
         light.pointLight->setPosition(transform->getPosition());
         light.pointLight->setRange(lightRenderer->getRange());
+
+        applyShadowSettings(*light.pointLight, *lightRenderer);
 
         lightingManager->renderLight(light.pointLight);
       }

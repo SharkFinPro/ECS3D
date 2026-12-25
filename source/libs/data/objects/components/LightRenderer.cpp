@@ -150,6 +150,31 @@ void LightRenderer::setShadowDistance(const float distance)
   m_shadowDistance = std::clamp(distance, minShadowDistance, maxShadowDistance);
 }
 
+bool LightRenderer::getCastsShadows() const
+{
+  return m_castsShadows;
+}
+
+void LightRenderer::setCastsShadows(const bool castsShadows)
+{
+  m_castsShadows = castsShadows;
+}
+
+float LightRenderer::getShadowSoftness() const
+{
+  return m_shadowSoftness;
+}
+
+void LightRenderer::setShadowSoftness(const float softness)
+{
+  if (!finiteCheck::isFinite(softness))
+  {
+    return;
+  }
+
+  m_shadowSoftness = std::clamp(softness, minShadowSoftness, maxShadowSoftness);
+}
+
 namespace {
   const char* lightTypeToString(const LightType type)
   {
@@ -199,7 +224,9 @@ nlohmann::json LightRenderer::serialize()
     { "specular", m_specular },
     { "coneAngle", m_coneAngle },
     { "range", m_range },
-    { "shadowDistance", m_shadowDistance }
+    { "shadowDistance", m_shadowDistance },
+    { "castsShadows", m_castsShadows },
+    { "shadowSoftness", m_shadowSoftness }
   };
 
   return data;
@@ -241,6 +268,19 @@ void LightRenderer::loadFromJSON(const nlohmann::json& componentData)
     shadowDistance = readFloat(*this, componentData.at("shadowDistance"), "shadowDistance", m_shadowDistance, skipped);
   }
 
+  bool castsShadows = true;
+  if (componentData.contains("castsShadows"))
+  {
+    const auto& value = componentData.at("castsShadows");
+    castsShadows = value.is_boolean() ? value.get<bool>() : m_castsShadows;
+  }
+
+  float shadowSoftness = 1.0f;
+  if (componentData.contains("shadowSoftness"))
+  {
+    shadowSoftness = readFloat(*this, componentData.at("shadowSoftness"), "shadowSoftness", m_shadowSoftness, skipped);
+  }
+
   setColor(color);
   setDirection(direction);
   setAmbient(ambient);
@@ -249,6 +289,8 @@ void LightRenderer::loadFromJSON(const nlohmann::json& componentData)
   setConeAngle(coneAngle);
   setRange(range);
   setShadowDistance(shadowDistance);
+  setCastsShadows(castsShadows);
+  setShadowSoftness(shadowSoftness);
 
   m_lightType = type;
 }
@@ -268,6 +310,8 @@ void LightRenderer::pack(net::Message& message) const
   message.write(m_coneAngle);
   message.write(m_range);
   message.write(m_shadowDistance);
+  message.write(m_castsShadows);
+  message.write(m_shadowSoftness);
 }
 
 void LightRenderer::unpack(net::MessageReader& messageReader)
@@ -281,6 +325,8 @@ void LightRenderer::unpack(net::MessageReader& messageReader)
   const auto coneAngle = messageReader.read<float>();
   const auto range = messageReader.read<float>();
   const auto shadowDistance = messageReader.read<float>();
+  const auto castsShadows = messageReader.read<bool>();
+  const auto shadowSoftness = messageReader.read<float>();
 
   if (type > static_cast<uint8_t>(LightType::directional))
   {
@@ -295,6 +341,7 @@ void LightRenderer::unpack(net::MessageReader& messageReader)
   componentField::requireFinite(coneAngle, "LightRenderer: non-finite coneAngle");
   componentField::requireFinite(range, "LightRenderer: non-finite range");
   componentField::requireFinite(shadowDistance, "LightRenderer: non-finite shadowDistance");
+  componentField::requireFinite(shadowSoftness, "LightRenderer: non-finite shadowSoftness");
 
   m_lightType = static_cast<LightType>(type);
 
@@ -306,4 +353,6 @@ void LightRenderer::unpack(net::MessageReader& messageReader)
   setConeAngle(coneAngle);
   setRange(range);
   setShadowDistance(shadowDistance);
+  setCastsShadows(castsShadows);
+  setShadowSoftness(shadowSoftness);
 }

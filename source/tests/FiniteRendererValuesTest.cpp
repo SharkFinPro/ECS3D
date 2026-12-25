@@ -47,6 +47,8 @@ namespace {
     message.write(30.0f);
     message.write(10.0f);
     message.write(100.0f);
+    message.write(true);
+    message.write(1.0f);
     return message;
   }
 

@@ -139,6 +139,8 @@ TEST(LightRenderer, AnOutOfRangeConeAngleIsClampedOffTheWire)
   message.write(200.0f);
   message.write(10.0f);
   message.write(100.0f);
+  message.write(true);
+  message.write(1.0f);
 
   net::MessageReader reader(message);
   // pack writes the type discriminator first; unpack expects the reader positioned after it.
@@ -231,6 +233,8 @@ namespace {
     message.write(30.0f);
     message.write(10.0f);
     message.write(100.0f);
+    message.write(true);
+    message.write(1.0f);
     return message;
   }
 }
@@ -505,6 +509,8 @@ TEST(LightRenderer, ANonFiniteRangeOrShadowDistanceOffTheWireIsRefused)
     message.write(30.0f);
     message.write(range);
     message.write(shadowDistance);
+    message.write(true);
+    message.write(1.0f);
     return message;
   };
 
@@ -525,4 +531,114 @@ TEST(LightRenderer, ANonFiniteRangeOrShadowDistanceOffTheWireIsRefused)
 
   EXPECT_FLOAT_EQ(light->getRange(), 25.0f);
   EXPECT_FLOAT_EQ(light->getShadowDistance(), 200.0f);
+}
+
+TEST(LightRenderer, CastsShadowsWithTheDefaultSoftness)
+{
+  const auto light = makeLight();
+  ASSERT_NE(light, nullptr);
+
+  EXPECT_TRUE(light->getCastsShadows());
+  EXPECT_FLOAT_EQ(light->getShadowSoftness(), 1.0f);
+}
+
+TEST(LightRenderer, ShadowControlsRoundTripThroughJsonAndTheWire)
+{
+  const auto light = makeLight();
+  ASSERT_NE(light, nullptr);
+  light->setCastsShadows(false);
+  light->setShadowSoftness(2.5f);
+
+  const auto fromJson = makeLight();
+  ASSERT_NE(fromJson, nullptr);
+  fromJson->loadFromJSON(light->serialize());
+
+  EXPECT_FALSE(fromJson->getCastsShadows());
+  EXPECT_FLOAT_EQ(fromJson->getShadowSoftness(), 2.5f);
+
+  net::Message message(net::MessageType::undefined);
+  light->pack(message);
+  net::MessageReader reader(message);
+  static_cast<void>(reader.read<ComponentType>());
+
+  const auto fromWire = makeLight();
+  ASSERT_NE(fromWire, nullptr);
+  fromWire->unpack(reader);
+
+  EXPECT_FALSE(fromWire->getCastsShadows());
+  EXPECT_FLOAT_EQ(fromWire->getShadowSoftness(), 2.5f);
+}
+
+TEST(LightRenderer, AFileWithoutShadowControlsLoadsTheDefaults)
+{
+  const auto light = makeLight();
+  ASSERT_NE(light, nullptr);
+  light->setCastsShadows(false);
+  light->setShadowSoftness(5.0f);
+
+  light->loadFromJSON(legacyLightJson(false));
+
+  EXPECT_TRUE(light->getCastsShadows());
+  EXPECT_FLOAT_EQ(light->getShadowSoftness(), 1.0f);
+}
+
+TEST(LightRenderer, UnusableShadowControlsInJsonKeepTheCurrentValues)
+{
+  const auto light = makeLight();
+  ASSERT_NE(light, nullptr);
+  light->setCastsShadows(false);
+  light->setShadowSoftness(5.0f);
+
+  auto withNulls = legacyLightJson(false);
+  withNulls["castsShadows"] = nullptr;
+  withNulls["shadowSoftness"] = nullptr;
+
+  EXPECT_NO_THROW(light->loadFromJSON(withNulls));
+
+  EXPECT_FALSE(light->getCastsShadows());
+  EXPECT_FLOAT_EQ(light->getShadowSoftness(), 5.0f);
+}
+
+TEST(LightRenderer, SetShadowSoftnessClampsAndIgnoresNonFiniteInput)
+{
+  const auto light = makeLight();
+  ASSERT_NE(light, nullptr);
+
+  light->setShadowSoftness(-1.0f);
+  EXPECT_FLOAT_EQ(light->getShadowSoftness(), LightRenderer::minShadowSoftness);
+
+  light->setShadowSoftness(500.0f);
+  EXPECT_FLOAT_EQ(light->getShadowSoftness(), LightRenderer::maxShadowSoftness);
+
+  light->setShadowSoftness(std::numeric_limits<float>::quiet_NaN());
+  light->setShadowSoftness(std::numeric_limits<float>::infinity());
+  EXPECT_FLOAT_EQ(light->getShadowSoftness(), LightRenderer::maxShadowSoftness);
+}
+
+TEST(LightRenderer, ANonFiniteShadowSoftnessOffTheWireIsRefused)
+{
+  const auto light = makeLight();
+  ASSERT_NE(light, nullptr);
+  light->setShadowSoftness(5.0f);
+
+  net::Message message(net::MessageType::undefined);
+  message.write(ComponentType::lightRenderer);
+  message.write(static_cast<uint8_t>(LightType::point));
+  message.write(glm::vec3(1));
+  message.write(0.0f);
+  message.write(0.75f);
+  message.write(0.75f);
+  message.write(glm::vec3(0, -1, 0));
+  message.write(30.0f);
+  message.write(10.0f);
+  message.write(100.0f);
+  message.write(false);
+  message.write(std::numeric_limits<float>::quiet_NaN());
+
+  net::MessageReader reader(message);
+  static_cast<void>(reader.read<ComponentType>());
+
+  EXPECT_THROW(light->unpack(reader), RefusedPayload);
+  EXPECT_TRUE(light->getCastsShadows());
+  EXPECT_FLOAT_EQ(light->getShadowSoftness(), 5.0f);
 }
