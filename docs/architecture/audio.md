@@ -33,9 +33,15 @@ A voice shares its clip's samples and keeps the clip alive. An ended voice is fr
 ## Distance, panning and handedness
 
 The distance gain is linear: full at or inside `minDistance`, zero at or beyond `maxDistance`.
-`audioAttenuation` (`AudioAttenuation.h`) is that formula, shared with miniaudio's linear model, so code that has to
-decide what is audible agrees with the mix (to within the 0.1% by which the mix is pulled in, since miniaudio's
-distances are approximate). The inverse model is not used because it never reaches zero.
+`audioAttenuation` (`AudioAttenuation.h`) is that formula, for code that has to decide what is audible. The mix uses
+miniaudio's linear model, and `AudioVoice` adjusts the `maxDistance` it passes so that the two agree:
+
+- miniaudio stops attenuating when its two distances are equal, and its device thread flushes denormals to zero, so
+  the voice keeps `maxDistance` at least 1e-6, or one float step, above `minDistance`. Equal distances then cut the
+  sound off just past them, as `audioAttenuation` does.
+- miniaudio's distances are approximate, so the voice pulls `maxDistance` in by 0.1%.
+
+The inverse model is not used because it never reaches zero.
 
 Panning is miniaudio's: at any distance above zero, a spatial sound straight ahead plays at half gain in each
 stereo channel, and one fully to a side plays at full gain there and a fifth in the other. A non-spatial voice is

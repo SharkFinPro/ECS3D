@@ -11,6 +11,7 @@
 
 namespace {
   constexpr float distanceError = 1.0f / 1024.0f;
+  constexpr float minDistanceGap = 1.0e-6f;
 }
 
 AudioVoice::AudioVoice(AudioClipHandle clip)
@@ -67,9 +68,11 @@ void AudioVoice::apply(const VoiceParams& params)
   ma_sound_set_position(&m_sound, params.position.x, params.position.y, params.position.z);
   ma_sound_set_min_distance(&m_sound, params.minDistance);
   // miniaudio measures distance with an approximate square root, so the mix reaches silence slightly early to be
-  // silent at maxDistance. It also stops attenuating altogether when the two distances are equal.
-  ma_sound_set_max_distance(&m_sound, std::max(params.maxDistance * (1.0f - distanceError),
-    std::nextafter(params.minDistance, std::numeric_limits<float>::infinity())));
+  // silent at maxDistance. It also stops attenuating altogether when the two distances are equal, and its device
+  // thread flushes denormals, so the gap between them has to be a normal number.
+  ma_sound_set_max_distance(&m_sound, std::max({ params.maxDistance * (1.0f - distanceError),
+    params.minDistance + minDistanceGap,
+    std::nextafter(params.minDistance, std::numeric_limits<float>::infinity()) }));
 }
 
 void AudioVoice::setPaused(const bool paused)

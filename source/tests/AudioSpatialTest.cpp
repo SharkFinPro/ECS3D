@@ -4,6 +4,10 @@
 
 #include <limits>
 
+#if defined(_M_X64) || defined(__x86_64__)
+#include <xmmintrin.h>
+#endif
+
 using namespace audioFixtures;
 
 namespace {
@@ -19,6 +23,26 @@ namespace {
     return VoiceParams{ .looping = true, .spatial = true, .position = position, .minDistance = minDistance,
                         .maxDistance = maxDistance };
   }
+
+  // miniaudio's device thread flushes denormals to zero; renderFrames on a test thread does not by itself.
+  class FlushedDenormals {
+  public:
+#if defined(_M_X64) || defined(__x86_64__)
+    FlushedDenormals()
+      : m_previous(_mm_getcsr())
+    {
+      _mm_setcsr(m_previous | 0x8040);
+    }
+
+    ~FlushedDenormals()
+    {
+      _mm_setcsr(m_previous);
+    }
+
+  private:
+    unsigned int m_previous;
+#endif
+  };
 
   class AudioSpatialTest : public AudioTest {
   protected:
@@ -97,6 +121,14 @@ TEST_F(AudioSpatialTest, EqualMinAndMaxDistancesStillCutTheSoundOff)
 {
   EXPECT_GT(levelOf(spatialAt(ahead * 4.0f, 5.0f, 5.0f)).left, 0.05f);
   EXPECT_LT(levelOf(spatialAt(ahead * 6.0f, 5.0f, 5.0f)).left, silence);
+}
+
+TEST_F(AudioSpatialTest, ZeroDistancesStillCutTheSoundOffOnADeviceThread)
+{
+  const FlushedDenormals flushed;
+
+  EXPECT_GT(levelOf(spatialAt(glm::vec3(0.0f), 0.0f, 0.0f)).left, 0.05f);
+  EXPECT_LT(levelOf(spatialAt(ahead * 3.0f, 0.0f, 0.0f)).left, silence);
 }
 
 TEST_F(AudioSpatialTest, UpdateMovesAVoice)

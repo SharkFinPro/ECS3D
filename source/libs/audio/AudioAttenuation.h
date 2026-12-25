@@ -4,6 +4,8 @@
 #include <cmath>
 
 // The distance gain of a spatial voice: 1 at or inside minDistance, 0 at or beyond maxDistance and linear between.
+// AudioVoice adjusts what it gives miniaudio's linear model so the mix follows this, equal distances included, and
+// reaches 0 within 0.1% short of maxDistance.
 [[nodiscard]] inline float audioAttenuation(const float distance, const float minDistance, const float maxDistance)
 {
   if (std::isnan(distance))
