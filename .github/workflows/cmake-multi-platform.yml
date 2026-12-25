@@ -262,6 +262,11 @@ jobs:
           key: ccache-${{ matrix.os }}-${{ matrix.c_compiler }}-${{ matrix.build_type }}-${{ github.run_id }}
           restore-keys: ccache-${{ matrix.os }}-${{ matrix.c_compiler }}-${{ matrix.build_type }}-
 
+      - name: Reset the compiler cache statistics
+        # The restored cache carries the counters of the run that saved it.
+        if: ${{ env.CCACHE_DIR }}
+        run: ccache --zero-stats
+
       - name: Configure CMake
         # Through the configure preset, so that CMakePresets.json is exercised by CI rather than
         # described by it: the generator, the build directory and the build type all come from the file
