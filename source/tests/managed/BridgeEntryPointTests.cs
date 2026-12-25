@@ -508,6 +508,7 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
     var previousLightRenderer = NativeBindings.LightRenderer;
     var previousParticleEmitter = NativeBindings.ParticleEmitter;
     var previousAudioSource = NativeBindings.AudioSource;
+    var previousAudioListener = NativeBindings.AudioListener;
     var previousPlayerController = NativeBindings.PlayerController;
     try
     {
@@ -524,6 +525,7 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
       NativeBindings.LightRenderer = default;
       NativeBindings.ParticleEmitter = default;
       NativeBindings.AudioSource = default;
+      NativeBindings.AudioListener = default;
       NativeBindings.PlayerController = default;
 
       delegate* unmanaged<int, IntPtr, void> fakeWrite = &FakeLogWrite;
@@ -548,6 +550,7 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
       delegate* unmanaged<ParticleEmitterBindings, void> registerParticleEmitter =
         &Bridge.registerParticleEmitterBindings;
       delegate* unmanaged<AudioSourceBindings, void> registerAudioSource = &Bridge.registerAudioSourceBindings;
+      delegate* unmanaged<AudioListenerBindings, void> registerAudioListener = &Bridge.registerAudioListenerBindings;
       delegate* unmanaged<PlayerControllerBindings, void> registerPlayerController =
         &Bridge.registerPlayerControllerBindings;
 
@@ -563,6 +566,7 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
       registerLightRenderer(new LightRendererBindings { has = fakePredicate });
       registerParticleEmitter(new ParticleEmitterBindings { has = fakePredicate });
       registerAudioSource(new AudioSourceBindings { has = fakePredicate });
+      registerAudioListener(new AudioListenerBindings { has = fakePredicate });
       registerPlayerController(new PlayerControllerBindings { has = fakePredicate });
 
       Assert.True(NativeBindings.Log.write == fakeWrite);
@@ -577,6 +581,7 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
       Assert.True(NativeBindings.LightRenderer.has == fakePredicate);
       Assert.True(NativeBindings.ParticleEmitter.has == fakePredicate);
       Assert.True(NativeBindings.AudioSource.has == fakePredicate);
+      Assert.True(NativeBindings.AudioListener.has == fakePredicate);
       Assert.True(NativeBindings.PlayerController.has == fakePredicate);
     }
     finally
@@ -593,6 +598,7 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
       NativeBindings.LightRenderer = previousLightRenderer;
       NativeBindings.ParticleEmitter = previousParticleEmitter;
       NativeBindings.AudioSource = previousAudioSource;
+      NativeBindings.AudioListener = previousAudioListener;
       NativeBindings.PlayerController = previousPlayerController;
     }
   }

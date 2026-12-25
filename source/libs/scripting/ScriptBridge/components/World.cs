@@ -199,6 +199,18 @@ public static unsafe class World
         return false;
     }
 
+    public static bool tryGetAudioListener(string uuid, out AudioListener audioListener)
+    {
+        if (has(NativeBindings.AudioListener.has, uuid))
+        {
+            audioListener = new AudioListener(uuid);
+            return true;
+        }
+
+        audioListener = null!;
+        return false;
+    }
+
     // Also reaches the script's own object's PlayerController: pass ScriptBase.EntityId as uuid.
     public static bool tryGetPlayerController(string uuid, out PlayerController playerController)
     {

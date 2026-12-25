@@ -189,6 +189,7 @@ add_executable(${PROJECT_NAME}
   LightRendererBindingsTest.cpp
   ParticleEmitterBindingsTest.cpp
   AudioSourceBindingsTest.cpp
+  AudioListenerBindingsTest.cpp
   PlayerControllerBindingsTest.cpp
   LogTest.cpp
   LogFilterTest.cpp
@@ -569,6 +570,7 @@ add_executable(${PROJECT_NAME}
   ../libs/scripting/bindings/LightRendererBindings.cpp
   ../libs/scripting/bindings/ParticleEmitterBindings.cpp
   ../libs/scripting/bindings/AudioSourceBindings.cpp
+  ../libs/scripting/bindings/AudioListenerBindings.cpp
   ../libs/scripting/bindings/PlayerControllerBindings.cpp
 
   # The server's built-in project is plain JSON over json, glm and uuid, so it is compiled in the same way

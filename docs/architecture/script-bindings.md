@@ -47,6 +47,7 @@ the sequence, so it always replicates.
 `AssetType::Audio` record (empty or nil clears it), and a setter replicates through the component-edit path only when
 it changed the component, so the component's clamping decides what a number does and a non-finite number or an unknown
 group records nothing.
+`AudioListenerBindings` covers `active`, reached via `World.tryGetAudioListener`, with the same replication rule.
 The current scene's scene scripts are reached through `World.tryGetSceneScript<T>` or, from any script,
 `getSceneScript<T>` and `requireSceneScript<T>`, which logs one error per caller instance and type for each stretch when
 none is attached. A faulted scene script is skipped, as an object script is.
