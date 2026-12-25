@@ -5,6 +5,7 @@
 #include <ChecksumSchedule.h>
 #include <ServerTransport.h>
 #include <PlayerSlots.h>
+#include <edits/HistoryWire.h>
 #include <Lane.h>
 #include <PhysicsSystem.h>
 #include <PlayerLimits.h>
@@ -268,8 +269,8 @@ private:
   // Handles the edit a historyStep wraps, and answers historyRefused to the sender when it is refused.
   void handleHistoryStep(const net::Message& message, int32_t senderId);
 
-  // The reason the edit being handled was refused; only handleHistoryStep reads it.
-  std::optional<std::string> m_editRefusal;
+  // Of the edit being handled; only handleHistoryStep reads it.
+  edits::EditVerdict m_editVerdict;
 
   void handleJoin(const net::Message& message, int32_t senderId);
 

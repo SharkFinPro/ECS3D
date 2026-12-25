@@ -24,6 +24,26 @@ struct HistoryRefusal {
   std::string reason;
 };
 
+// What became of the edit a historyStep wrapped. A throw after the edit was applied (a broadcast, a snapshot, a
+// script sync) must not read as a refusal, or the editor drops a step whose change is in the scene.
+class EditVerdict {
+public:
+  void reset();
+
+  void noteApplied();
+
+  void refuse(std::string_view reason);
+
+  void noteThrow();
+
+  // The reason to answer with; nullopt when there is nothing to refuse.
+  [[nodiscard]] const std::optional<std::string>& refusal() const;
+
+private:
+  bool m_applied = false;
+  std::optional<std::string> m_refusal;
+};
+
 // historyStep: request id (uint64), the inner message's type (uint8), then its payload.
 [[nodiscard]] net::Message packHistoryStep(std::uint64_t entryId, const net::Message& inner);
 

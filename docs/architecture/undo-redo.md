@@ -114,7 +114,8 @@ logs.
 The editor's view can lag the server, so the server may refuse an edit that validation passed. The editor wraps
 every message an undo or redo sends in a `historyStep` naming the request (`edits/HistoryWire.h`), each message
 of a grouped or terrain step under the same id. The chunk uploads that follow a terrain restore are not wrapped.
-`ServerApp::handleHistoryStep` handles the inner message as usual. A refused one is answered with
+`ServerApp::handleHistoryStep` handles the inner message as usual. A throw after the edit applied is not a refusal
+(`edits::EditVerdict`). A refused one is answered with
 `historyRefused`, carrying that id and a reason, to the sending connection alone. A resync snapshot the refusal
 causes goes out first, unless the server is holding it back after many refused edits.
 

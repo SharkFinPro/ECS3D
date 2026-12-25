@@ -351,7 +351,7 @@ void ServerApp::handleTerrainEdit(const net::Message& message, const int32_t sen
   {
     reportBadMessage(senderId, "Refused a malformed terrain edit (" + std::to_string(message.bytes().size())
       + " bytes).", BadMessageSeverity::offense);
-    m_editRefusal = "the terrain edit is malformed";
+    m_editVerdict.refuse("the terrain edit is malformed");
     return;
   }
 
@@ -364,7 +364,7 @@ void ServerApp::handleTerrainEdit(const net::Message& message, const int32_t sen
 
   if (result.refusal != terrain::TerrainEditRefusal::none)
   {
-    m_editRefusal = std::string(terrain::refusalText(result.refusal));
+    m_editVerdict.refuse(terrain::refusalText(result.refusal));
     const bool stalePaletteBrush = edit->kind == terrain::TerrainEditKind::brush
       && result.refusal == terrain::TerrainEditRefusal::paletteChanged;
     const std::pair<int32_t, uint64_t> stroke{ senderId, edit->strokeId };
@@ -394,6 +394,8 @@ void ServerApp::handleTerrainEdit(const net::Message& message, const int32_t sen
     sendPaletteAnswer(senderId, answer);
     return;
   }
+
+  m_editVerdict.noteApplied();
 
   if (!result.changed.empty())
   {

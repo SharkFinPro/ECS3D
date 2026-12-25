@@ -131,13 +131,13 @@ void ServerApp::handleHistoryStep(const net::Message& message, const int32_t sen
   }
 
   const auto answer = [this, &step, senderId] {
-    if (m_editRefusal)
+    if (const auto& reason = m_editVerdict.refusal())
     {
-      m_netServer->sendTo(senderId, edits::packHistoryRefusal(step->entryId, *m_editRefusal));
+      m_netServer->sendTo(senderId, edits::packHistoryRefusal(step->entryId, *reason));
     }
   };
 
-  m_editRefusal.reset();
+  m_editVerdict.reset();
 
   try
   {
@@ -145,7 +145,7 @@ void ServerApp::handleHistoryStep(const net::Message& message, const int32_t sen
   }
   catch (...)
   {
-    m_editRefusal = "the server could not apply it";
+    m_editVerdict.noteThrow();
     answer();
     throw;
   }

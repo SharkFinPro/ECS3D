@@ -295,8 +295,6 @@ void EditorApp::handleHistoryRefused(const net::Message& message)
     return;
   }
 
-  clearUndoRedoPending();
-
   const auto scene = m_sceneManager->getCurrentScene();
   const auto rejection = scene
     ? m_playHistory.reportRejected(refusal->entryId, *scene->getObjectManager(), m_assetRegistry.get())
@@ -306,6 +304,9 @@ void EditorApp::handleHistoryRefused(const net::Message& message)
   {
     return;
   }
+
+  // Only now: a stale refusal must not release the gate of a newer request.
+  clearUndoRedoPending();
 
   logMessage("Error", std::string("The server refused the ") + (rejection->wasUndo ? "undo" : "redo") + " of \""
                         + rejection->label + "\": " + refusal->reason + ". That step was removed from the history."

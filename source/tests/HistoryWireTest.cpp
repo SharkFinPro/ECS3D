@@ -98,3 +98,35 @@ TEST(HistoryWire, ARefusalRefusesBadData)
   oversized.writeString(std::string(edits::maxHistoryRefusalReason + 1, 'x'));
   EXPECT_FALSE(edits::unpackHistoryRefusal(oversized).has_value());
 }
+
+TEST(EditVerdict, AThrowBeforeTheEditAppliedRefusesIt)
+{
+  edits::EditVerdict verdict;
+  verdict.noteThrow();
+
+  EXPECT_TRUE(verdict.refusal().has_value());
+}
+
+TEST(EditVerdict, AThrowAfterTheEditAppliedRefusesNothing)
+{
+  edits::EditVerdict verdict;
+  verdict.noteApplied();
+  verdict.noteThrow();
+
+  EXPECT_FALSE(verdict.refusal().has_value());
+}
+
+TEST(EditVerdict, AThrowKeepsTheReasonAlreadyGivenAndResetForgetsIt)
+{
+  edits::EditVerdict verdict;
+  verdict.refuse("no such object");
+  verdict.noteThrow();
+
+  EXPECT_EQ(verdict.refusal(), std::optional<std::string>("no such object"));
+
+  verdict.noteApplied();
+  verdict.reset();
+  EXPECT_FALSE(verdict.refusal().has_value());
+  verdict.noteThrow();
+  EXPECT_TRUE(verdict.refusal().has_value());
+}

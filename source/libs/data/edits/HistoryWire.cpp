@@ -21,6 +21,35 @@ namespace {
   }
 }
 
+void EditVerdict::reset()
+{
+  m_applied = false;
+  m_refusal.reset();
+}
+
+void EditVerdict::noteApplied()
+{
+  m_applied = true;
+}
+
+void EditVerdict::refuse(const std::string_view reason)
+{
+  m_refusal = std::string(reason);
+}
+
+void EditVerdict::noteThrow()
+{
+  if (!m_applied && !m_refusal)
+  {
+    refuse("the server could not apply it");
+  }
+}
+
+const std::optional<std::string>& EditVerdict::refusal() const
+{
+  return m_refusal;
+}
+
 net::Message packHistoryStep(const std::uint64_t entryId, const net::Message& inner)
 {
   net::Message message(net::MessageType::historyStep);
