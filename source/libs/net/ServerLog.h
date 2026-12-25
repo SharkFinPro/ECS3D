@@ -8,8 +8,7 @@
 
 // Wire (de)serialization for MessageType::serverLog: a batch of the server's own log entries (from
 // RemoteLogSink), sent to editor connections only. Depends only on ECS3DLog + ECS3DNetProtocol, so it
-// carries no ManagedHost/CLR dependency and can be compiled into a headless test binary directly, the
-// same way TransportLog.cpp is.
+// carries no ManagedHost/CLR dependency and belongs to ECS3DNetCore, which the headless tests link.
 namespace net {
 
 // Batched (not one message per entry) so a burst of log lines costs one socket send instead of one per

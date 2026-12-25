@@ -1,7 +1,7 @@
 project(ECS3DScripting)
 
 # Everything but the CLR-backed ScriptEngine, so the test suite links it without a runtime.
-add_library(ECS3DScriptingCore STATIC
+add_library(ECS3DScriptingCore
   ScriptSystem.cpp
   ScriptSystem.h
   ScriptRuntime.h
