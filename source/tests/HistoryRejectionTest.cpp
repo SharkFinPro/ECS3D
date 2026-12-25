@@ -6,6 +6,8 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace {
   using namespace editHistoryFixtures;
@@ -203,4 +205,36 @@ TEST(HistoryRejection, AServerRefusalRoundTripsAndOlderStepsStillUndo)
 
   ASSERT_EQ(history.undoDepth(), 1u);
   applyTo(*server, history.undo(*scene.objectManager));
+}
+
+// A grouped Inspector change sends one message per component, and the server may refuse any number of them.
+TEST(HistoryRejection, ARefusedComponentGroupIsRemovedOnceUnderItsOneId)
+{
+  auto scene = makeScene();
+  const auto other = addObject(scene, "Other");
+  edits::EditHistory history;
+  nudgeStep(history, scene.object, 1.0f);
+
+  std::vector<edits::EditCommand> group;
+  for (const auto& object : { scene.object, other })
+  {
+    const auto transform = transformOf(object);
+    const auto before = transform->serialize();
+    transform->setPosition({ 5, 0, 0 });
+    group.push_back(edits::EditCommand::componentEdit(object->getUUID(), before, transform->serialize()));
+  }
+  history.recordBatch(std::move(group));
+
+  const auto outcome = history.undo(*scene.objectManager);
+  ASSERT_EQ(outcome.messagePayloads.size(), 2u);
+  EXPECT_NE(outcome.entryId, 0u);
+
+  const auto rejection = history.reportRejected(outcome.entryId, *scene.objectManager);
+
+  ASSERT_TRUE(rejection.has_value());
+  EXPECT_EQ(rejection->label, "Edit Transform on 2 Objects");
+  EXPECT_EQ(rejection->droppedDependents, 1u);
+  EXPECT_EQ(history.undoDepth(), 0u);
+  EXPECT_EQ(history.redoDepth(), 0u);
+  EXPECT_FALSE(history.reportRejected(outcome.entryId, *scene.objectManager).has_value());
 }

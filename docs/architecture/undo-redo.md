@@ -112,10 +112,11 @@ logs.
 ## Refusals by the server
 
 The editor's view can lag the server, so the server may refuse an edit that validation passed. The editor wraps
-every message an undo or redo sends in a `historyStep` naming the request (`edits/HistoryWire.h`). The
-chunk uploads that follow a terrain restore are not wrapped. `ServerApp::handleHistoryStep` handles the inner
-message as usual. A refused one is answered with `historyRefused`, carrying that id and a reason, to the
-sending connection alone and after any resync snapshot.
+every message an undo or redo sends in a `historyStep` naming the request (`edits/HistoryWire.h`), each message
+of a grouped or terrain step under the same id. The chunk uploads that follow a terrain restore are not wrapped.
+`ServerApp::handleHistoryStep` handles the inner message as usual. A refused one is answered with
+`historyRefused`, carrying that id and a reason, to the sending connection alone. A resync snapshot the refusal
+causes goes out first, unless the server is holding it back after many refused edits.
 
 The editor passes the id to `PlaySessionHistory::reportRejected`, which looks in the current history and then in
 the one stashed by play. The entry is removed rather than put back, or a step the server keeps refusing would
@@ -224,7 +225,7 @@ the menu items read `EditHistory::nextUndoLabel()`/`nextRedoLabel()` (built from
 `EditCommand::describeForMenu()`) to name the action they would perform ("Undo Rename Cube") instead of
 showing a bare "Undo"/"Redo", and disable themselves with nothing to act on, a read-only server, or a
 request already in flight - `requestUndo()`/`requestRedo()` ignore a further request once one has actually
-popped a stack entry (the in-flight gate, its injectable clock and the `gainedOneEntry`/`canActOnHistoryItem` checks are the headless `editor/UndoRequestGate.h`) until the server's rebroadcast lands (`handleSnapshot`/`handleSceneEdit`/`handleEditComponent`/`handleAssetChange`) or a
+popped a stack entry (the in-flight gate, its injectable clock and the `gainedOneEntry`/`canActOnHistoryItem` checks are the headless `editor/UndoRequestGate.h`) until the server's rebroadcast lands (`handleSnapshot`/`handleSceneEdit`/`handleEditComponent`/`handleAssetChange`), the step is refused (`handleHistoryRefused`), or a
 short timeout passes, since undo validates against the editor's replicated view, which only updates on that
 rebroadcast, and a second press inside one round trip would otherwise validate against a still-stale value.
 A refusal for a stale target (`targetMissing`/`targetChanged`) is logged with the step's label, the
