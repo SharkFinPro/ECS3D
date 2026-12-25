@@ -1,6 +1,5 @@
 #include "AudioClip.h"
 #include <Log.h>
-#include <array>
 #include <cmath>
 #include <exception>
 #include <string>
@@ -38,7 +37,7 @@ namespace {
     Decoder(const Decoder&) = delete;
     Decoder& operator=(const Decoder&) = delete;
 
-    [[nodiscard]] AudioClipHandle decode()
+    [[nodiscard]] AudioClipHandle decode(const std::size_t maxSamples)
     {
       ma_uint32 channels = 0;
       ma_uint32 sampleRate = 0;
@@ -49,19 +48,7 @@ namespace {
         return nullptr;
       }
 
-      // Read in chunks: the length a header declares is not trusted, and some formats declare none.
-      constexpr ma_uint64 chunkFrames = 4096;
-      std::vector<float> chunk(chunkFrames * channels);
-      std::vector<float> samples;
-      ma_uint64 framesRead = 0;
-
-      do
-      {
-        framesRead = 0;
-        ma_decoder_read_pcm_frames(&m_decoder, chunk.data(), chunkFrames, &framesRead);
-        samples.insert(samples.end(), chunk.begin(), chunk.begin() + static_cast<std::ptrdiff_t>(framesRead * channels));
-      } while (framesRead == chunkFrames);
-
+      std::vector<float> samples = readSamples(channels, maxSamples);
       if (samples.empty())
       {
         return nullptr;
@@ -73,12 +60,47 @@ namespace {
         sample = std::isfinite(sample) ? sample : 0.0f;
       }
 
+      // The clip keeps the buffer for its whole life.
+      samples.shrink_to_fit();
+
       return std::make_shared<const AudioClip>(std::move(samples), channels, sampleRate);
     }
 
+    [[nodiscard]] bool isTooLong() const
+    {
+      return m_tooLong;
+    }
+
   private:
+    // Read in chunks: the length a header declares is not trusted, and some formats declare none.
+    [[nodiscard]] std::vector<float> readSamples(const ma_uint32 channels, const std::size_t maxSamples)
+    {
+      constexpr ma_uint64 chunkFrames = 4096;
+      std::vector<float> chunk(chunkFrames * channels);
+      std::vector<float> samples;
+      ma_uint64 framesRead = 0;
+
+      do
+      {
+        framesRead = 0;
+        ma_decoder_read_pcm_frames(&m_decoder, chunk.data(), chunkFrames, &framesRead);
+        const auto count = static_cast<std::size_t>(framesRead * channels);
+
+        if (count > maxSamples - samples.size())
+        {
+          m_tooLong = true;
+          return {};
+        }
+
+        samples.insert(samples.end(), chunk.begin(), chunk.begin() + static_cast<std::ptrdiff_t>(count));
+      } while (framesRead == chunkFrames);
+
+      return samples;
+    }
+
     ma_decoder m_decoder{};
     bool m_open = false;
+    bool m_tooLong = false;
   };
 
   std::string printable(const std::filesystem::path& path)
@@ -117,20 +139,27 @@ const float* AudioClip::samples() const
   return m_samples.data();
 }
 
-AudioClipHandle loadAudioClip(const std::filesystem::path& path)
+AudioClipHandle loadAudioClip(const std::filesystem::path& path, const std::size_t maxSamples)
 {
   try
   {
+    std::string reason;
     std::error_code error;
     if (std::filesystem::is_regular_file(path, error))
     {
-      if (auto clip = Decoder(path).decode())
+      Decoder decoder(path);
+      if (auto clip = decoder.decode(maxSamples))
       {
         return clip;
       }
+
+      if (decoder.isTooLong())
+      {
+        reason = ": the sound is too long, over " + std::to_string(maxSamples) + " decoded samples";
+      }
     }
 
-    Log::error(LogCategory::assets, "Could not load the audio file '" + printable(path) + "'");
+    Log::error(LogCategory::assets, "Could not load the audio file '" + printable(path) + "'" + reason);
   }
   catch (const std::exception& e)
   {

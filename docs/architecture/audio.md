@@ -17,7 +17,8 @@ or installed as [build.md](build.md#dependencies-and-vcpkg) describes; only its 
 ## Clips
 
 `loadAudioClip` decodes a whole WAV, FLAC or MP3 file into float samples at the file's channel count and sample rate.
-It returns null for a missing, empty or undecodable file. Every load decodes again, so caching belongs to the caller.
+It returns null for a missing, empty or undecodable file, and for one that decodes to more than
+`maxAudioClipSamples` (512 MB of samples). Every load decodes again, so caching belongs to the caller.
 
 ## Voice parameters and distance
 
