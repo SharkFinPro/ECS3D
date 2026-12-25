@@ -5,6 +5,7 @@
 #   TEST_LIST_FILE    a file holding canned listing text (used instead of the binary when set)
 #   OUTPUT_FILE       the CTest file to write
 #   WORKING_DIRECTORY the directory the registered tests run in
+#   TEST_ENVIRONMENT  the environment the registered tests run with, as NAME=value (optional)
 #   TIMEOUT           seconds to allow the listing run (default 120)
 
 # Returns the names of the suites that have at least one test GoogleTest will run. A suite whose name or
@@ -66,12 +67,13 @@ function(ecs3d_parse_test_suites LISTING OUT_VAR)
   set(${OUT_VAR} "${suites}" PARENT_SCOPE)
 endfunction()
 
-function(ecs3d_format_suite_tests SUITES EXECUTABLE WORKING_DIR OUT_VAR)
+function(ecs3d_format_suite_tests SUITES EXECUTABLE WORKING_DIR ENVIRONMENT OUT_VAR)
   set(content "")
   foreach(suite IN LISTS SUITES)
     string(APPEND content
       "add_test([==[${suite}]==] [==[${EXECUTABLE}]==] [==[--gtest_filter=${suite}.*]==] [==[--gtest_brief=1]==])\n"
-      "set_tests_properties([==[${suite}]==] PROPERTIES WORKING_DIRECTORY [==[${WORKING_DIR}]==])\n")
+      "set_tests_properties([==[${suite}]==] PROPERTIES WORKING_DIRECTORY [==[${WORKING_DIR}]==] "
+      "ENVIRONMENT [==[${ENVIRONMENT}]==])\n")
   endforeach()
   set(${OUT_VAR} "${content}" PARENT_SCOPE)
 endfunction()
@@ -113,7 +115,7 @@ function(ecs3d_register_test_suites)
     message(FATAL_ERROR "No runnable GoogleTest suites found in the listing from ${source}:\n${listing}")
   endif()
 
-  ecs3d_format_suite_tests("${suites}" "${executable}" "${WORKING_DIRECTORY}" content)
+  ecs3d_format_suite_tests("${suites}" "${executable}" "${WORKING_DIRECTORY}" "${TEST_ENVIRONMENT}" content)
 
   # A failed run must not leave a half-written file for ctest to include.
   set(temp "${OUTPUT_FILE}.tmp")
