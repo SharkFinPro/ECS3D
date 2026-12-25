@@ -41,6 +41,23 @@ void registerModelRendererEditor(ComponentEditor& componentEditor,
         edited = true;
       }
 
+      float refractivity = modelRenderer->getRefractivity();
+      if (gc::accentSlider("Refractivity", &refractivity, 0.0f, 1.0f, mixed.contains("refractivity")))
+      {
+        modelRenderer->setRefractivity(refractivity);
+        edited = true;
+      }
+
+      float indexOfRefraction = modelRenderer->getIndexOfRefraction();
+      if (gc::accentSlider("Index of refraction", &indexOfRefraction, ModelRenderer::minimumIndexOfRefraction,
+                           ModelRenderer::maximumIndexOfRefraction, mixed.contains("indexOfRefraction")))
+      {
+        modelRenderer->setIndexOfRefraction(indexOfRefraction);
+        edited = true;
+      }
+
+      ImGui::TextDisabled("Refraction shows only with ray tracing on.");
+
       ImGui::Spacing();
 
       // Drag an asset out of the AssetBrowserPanel onto these slots to assign it.

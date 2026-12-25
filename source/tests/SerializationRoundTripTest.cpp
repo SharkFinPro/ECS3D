@@ -194,6 +194,8 @@ namespace {
     modelRenderer->setModelUUID(modelUUID);
     modelRenderer->setTextureUUID(textureUUID);
     modelRenderer->setReflectivity(0.75f);
+    modelRenderer->setRefractivity(0.5f);
+    modelRenderer->setIndexOfRefraction(1.5f);
     modelRenderer->setShouldRender(true);
     body->addComponent(modelRenderer);
 
