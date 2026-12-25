@@ -230,8 +230,7 @@ jobs:
           restore-keys: vcpkg-${{ matrix.os }}-
 
       - name: Set up ccache (Linux)
-        # Only the Linux rows that a push to main builds, since only those pushes save a cache. MSVC's precompiled headers
-        # defeat ccache.
+        # Only the Linux rows that a push to main builds, since only those pushes save a cache.
         # The sloppiness and the two compiler flags are what ccache needs to handle precompiled headers: clang otherwise
         # stores the headers' times in one and rejects it on a fresh checkout.
         # ccache splits the size limit over 16 directories, so it has to be far above the total for the large
@@ -257,10 +256,28 @@ jobs:
             echo "EOF"
           } >> "$GITHUB_ENV"
 
-      - name: Leave out debug information (Windows)
+      - name: Set up ccache (Windows)
+        # The Debug row, with the settings of the Linux step above. The version is pinned because ccache before 4.14.4 can
+        # reuse a stale MSVC precompiled header after a macro changes, which would hide a broken build.
         if: ${{ matrix.os == 'windows-latest' && matrix.build_type == 'Debug' }}
         shell: bash
-        run: echo "ECS3D_COMPILE_ARGS='-DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=' '-DCMAKE_EXE_LINKER_FLAGS_DEBUG=/INCREMENTAL:NO' '-DCMAKE_SHARED_LINKER_FLAGS_DEBUG=/INCREMENTAL:NO'" >> "$GITHUB_ENV"
+        env:
+          CCACHE_VERSION: 4.14.4
+          CCACHE_SHA256: e3084bd3660319dd27d561edb95e33a926b11ca1617985ea50ed8a2ec24fe80e
+        run: |
+          name="ccache-$CCACHE_VERSION-windows-x86_64"
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o ccache.zip "https://github.com/ccache/ccache/releases/download/v$CCACHE_VERSION/$name.zip"
+          echo "$CCACHE_SHA256  ccache.zip" | sha256sum --check
+          unzip -q ccache.zip
+          echo "$RUNNER_TEMP\\$name" >> "$GITHUB_PATH"
+          {
+            echo "CCACHE_DIR=$RUNNER_TEMP\\ccache"
+            echo "CCACHE_MAXSIZE=4G"
+            echo "CCACHE_COMPILERCHECK=content"
+            echo "CCACHE_SLOPPINESS=pch_defines,time_macros,include_file_mtime,include_file_ctime"
+          } >> "$GITHUB_ENV"
+          echo "ECS3D_COMPILE_ARGS=-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache '-DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=' '-DCMAKE_EXE_LINKER_FLAGS_DEBUG=/INCREMENTAL:NO' '-DCMAKE_SHARED_LINKER_FLAGS_DEBUG=/INCREMENTAL:NO'" >> "$GITHUB_ENV"
 
       - name: Restore compiled objects
         if: ${{ env.CCACHE_DIR }}
