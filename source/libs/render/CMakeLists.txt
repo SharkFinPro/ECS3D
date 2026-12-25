@@ -4,6 +4,8 @@ add_library(${PROJECT_NAME}
   AtlasPageSchedule.h
   AtlasPageWriter.cpp
   AtlasPageWriter.h
+  CameraCut.h
+  PostProcessingConversion.h
   RenderSystem.cpp
   RenderSystem.h
   RenderComponents.h

@@ -20,6 +20,7 @@
 #include <InputCapture.h>
 #include <KeyEventRecorder.h>
 #include <InputView.h>
+#include <PostProcessingConversion.h>
 #include <objects/CameraSelection.h>
 #include <NetClient.h>
 #include <ManagedClientTransport.h>
@@ -42,6 +43,7 @@
 #include <ProfilerCharts.h>
 #include <ClientDisplaySettings.h>
 #include <FramePacingSettings.h>
+#include <PostProcessingSettings.h>
 #include <SettingsStore.h>
 #include <imgui.h>
 #include <algorithm>
@@ -542,13 +544,17 @@ void ClientApp::createRenderer()
   };
 
   m_renderer = std::make_shared<vke::VulkanEngine>(engineConfig);
+  const auto postProcessing = postProcessingSettings::load(*m_settings, postProcessingSettings::clientKeys);
+
   m_sceneView = m_renderer->getRenderingManager()->createView({
     .name = "Scene View",
     .presentation = vke::ViewPresentation::mainWindow,
-    .camera = m_renderer->getCamera()
+    .camera = m_renderer->getCamera(),
+    .postProcess = toPostProcessSettings(postProcessing)
   });
 
   logFramePacing(vsync);
+  Log::info(LogCategory::client, "Post processing: " + postProcessingSettings::describe(postProcessing));
 
   // ImGui lives in the VulkanEngine library, so this executable's copy of the context pointer starts null.
   ImGui::SetCurrentContext(vke::ImGuiInstance::getImGuiContext());
@@ -599,6 +605,8 @@ void ClientApp::variableUpdate() const
     {
       m_renderSystem->setParticleFrame({m_sceneStatus, false, false});
       m_renderSystem->variableUpdate(*scene->getObjectManager(), *m_assetCache);
+
+      m_renderSystem->setShownScene(m_projectPacker->getProjectLoadId(), scene->getUUID());
 
       // Render through this client's own player camera (the object with our PlayerController slot + a
       // Camera); nullopt falls back to the scene's first active camera / free-fly.

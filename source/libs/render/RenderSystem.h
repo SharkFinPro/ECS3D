@@ -1,6 +1,7 @@
 #ifndef RENDERSYSTEM_H
 #define RENDERSYSTEM_H
 
+#include "CameraCut.h"
 #include "LiveObjectTracker.h"
 #include "ParticleBridge.h"
 #include "TerrainShadowVotes.h"
@@ -42,6 +43,10 @@ public:
 
   // The view whose camera pose and projection updateCamera drives. Without one those calls leave the pose alone.
   void setView(std::shared_ptr<vke::View> view);
+
+  // Which scene of which project load the view shows; the app sets it before the camera calls below, which reset
+  // the view's motion history when it or the driving camera changes.
+  void setShownScene(const uuids::uuid& projectLoad, const uuids::uuid& scene);
 
   // What the particle emitters need besides the objects themselves; the app sets it before each variableUpdate.
   void setParticleFrame(const ParticleFrameContext& context);
@@ -137,6 +142,8 @@ private:
   // since it is a safety net - the Camera component's own setters already clamp to a valid range.
   void applyProjection(const ProjectionParams& params);
 
+  void noteCamera(const std::optional<uuids::uuid>& camera);
+
   // Re-enables the built-in free-fly camera if it was disabled, and always applies the free-fly
   // projection default - even when the camera was already enabled, so switching back from a component
   // camera still resets the projection it may have changed.
@@ -161,6 +168,8 @@ private:
   bool m_pickSink = false;
 
   std::shared_ptr<vke::View> m_view;
+
+  CameraCut m_cameraCut;
 
   std::optional<ProjectionParams> m_appliedProjection;
   std::optional<ProjectionParams> m_rejectedProjection;

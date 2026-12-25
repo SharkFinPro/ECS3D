@@ -25,6 +25,8 @@ add_library(${PROJECT_NAME}
   ClientDisplaySettings.h
   FramePacingSettings.cpp
   FramePacingSettings.h
+  PostProcessingSettings.cpp
+  PostProcessingSettings.h
 )
 
 target_include_directories(${PROJECT_NAME} PUBLIC

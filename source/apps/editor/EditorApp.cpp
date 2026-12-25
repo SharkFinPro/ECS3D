@@ -21,6 +21,8 @@
 #include <FramePacing.h>
 #include <RayTracingApply.h>
 #include <FramePacingSettings.h>
+#include <PostProcessingConversion.h>
+#include <PostProcessingSettings.h>
 #include <RenderSystem.h>
 #include <ComponentEditor.h>
 #include <ObjectGUIManager.h>
@@ -609,6 +611,9 @@ void EditorApp::createRenderer()
   applyRayTracing(*rendering, editorViewportSettings::rayTracingAtStartup(
     editorViewportSettings::readRayTracing(*m_settings), rendering->supportsRayTracing()));
 
+  Log::info(LogCategory::editor, "Post processing: " + postProcessingSettings::describe(
+    postProcessingSettings::load(*m_settings, postProcessingSettings::editorKeys)));
+
   Log::info(LogCategory::editor, "Frame pacing: vsync " + std::string(vsync ? "on" : "off") + " (present mode " +
             vke::toString(rendering->getActivePresentMode()) + "), " +
             (maxFps > 0 ? std::to_string(maxFps) + " fps limit" : std::string("no frame rate limit")));
@@ -729,6 +734,7 @@ void EditorApp::variableUpdate()
   const auto objectManager = scene ? scene->getObjectManager().get() : nullptr;
 
   syncParticlePreviewView();
+  applyPostProcessing();
 
   {
     ECS3D_PROFILE_SCOPE("Scene prep");
@@ -746,6 +752,7 @@ void EditorApp::variableUpdate()
     drawParticlePreviewPanel(objectManager);
 
     dropStaleViewCamera(objectManager);
+    m_renderSystem->setShownScene(m_projectPacker->getProjectLoadId(), scene ? scene->getUUID() : uuids::uuid{});
     applyViewCamera(objectManager);
 
     RenderSystem::setGridVisible(*m_assetCache, shouldShowGrid(editorViewportSettings::readShowGrid(*m_settings),
@@ -763,6 +770,20 @@ void EditorApp::variableUpdate()
     const ScopedZeroWindowPadding sceneWithoutPadding;
 
     m_renderer->render();
+  }
+}
+
+// Every frame, so a change in the Settings panel shows at once and a newly opened preview matches the Scene View.
+void EditorApp::applyPostProcessing() const
+{
+  const auto settings = toPostProcessSettings(
+    postProcessingSettings::load(*m_settings, postProcessingSettings::editorKeys));
+
+  m_sceneView->setPostProcessSettings(settings);
+
+  if (m_particlePreviewView)
+  {
+    m_particlePreviewView->setPostProcessSettings(settings);
   }
 }
 

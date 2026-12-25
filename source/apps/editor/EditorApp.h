@@ -826,6 +826,8 @@ private:
 
   void variableUpdate();
 
+  void applyPostProcessing() const;
+
   void dropStaleViewCamera(const ObjectManager* objectManager);
 
   void applyViewCamera(const ObjectManager* objectManager);

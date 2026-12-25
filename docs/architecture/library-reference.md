@@ -40,6 +40,9 @@ catalogue, and the bijective `KeybindTable`) - the headless keybind model, the n
 `FramePacingSettings` (vsync and the frame rate cap under separate client and editor keys, the cap clamped on read
 and write, `0` unlimited; the `resolve*` helpers let a command-line flag override for one launch without
 persisting; the client keys live in `client-settings.json`, the editor keys in `settings.json`),
+`PostProcessingSettings` (TAA, tone mapping, exposure and bloom under separate client and editor keys, clamped on
+read; its defaults leave the image unchanged. The apps turn it into `vke::PostProcessSettings` with
+`render/PostProcessingConversion.h`),
 `EditorLayoutSettings` (the ImGui ini text under `editor.layout.imgui`, plus `hasDockLayout`, which decides whether
 a saved string holds a dock tree),
 `EditorScriptSettings` (whether the editor's spawned server compiles scripts unoptimized, default off),

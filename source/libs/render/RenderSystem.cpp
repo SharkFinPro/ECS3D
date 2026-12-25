@@ -501,6 +501,19 @@ void RenderSystem::drawLightGizmos(const ObjectManager& objectManager, GpuAssetC
   }
 }
 
+void RenderSystem::setShownScene(const uuids::uuid& projectLoad, const uuids::uuid& scene)
+{
+  m_cameraCut.showScene(projectLoad, scene);
+}
+
+void RenderSystem::noteCamera(const std::optional<uuids::uuid>& camera)
+{
+  if (m_cameraCut.observe(camera) && m_view)
+  {
+    m_view->resetMotionHistory();
+  }
+}
+
 void RenderSystem::updateCamera(const ObjectManager& objectManager, GpuAssetCache& assetCache,
                                 const std::optional<uuids::uuid>& cameraObject)
 {
@@ -519,6 +532,7 @@ void RenderSystem::updateCamera(const ObjectManager& objectManager, GpuAssetCach
         m_view->setCameraParameters(cameraView->position, cameraView->view);
       }
       applyProjection({ cameraView->fov, cameraView->nearPlane, cameraView->farPlane });
+      noteCamera(object->getUUID());
 
       m_freeFlyActive = false;
       m_componentCameraView = cameraView->view;
@@ -570,6 +584,7 @@ void RenderSystem::enableFreeFlyCamera(const std::shared_ptr<vke::VulkanEngine>&
   // Always reconciled, even when the camera itself was already enabled, so switching back from a
   // component camera (which may have changed the projection) still resets it.
   applyProjection({ defaultFreeFlyFovDegrees, defaultFreeFlyNearPlane, defaultFreeFlyFarPlane });
+  noteCamera(std::nullopt);
 
   m_freeFlyActive = true;
 }
