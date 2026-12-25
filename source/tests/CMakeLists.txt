@@ -235,6 +235,7 @@ add_executable(${PROJECT_NAME}
   SceneStatusLayoutTest.cpp
   EditorTitleBarLayoutTest.cpp
   DockLayoutFitTest.cpp
+  DropFlowTest.cpp
   DefaultDockLayoutTest.cpp
   GridVisibilityTest.cpp
   OrbitCameraTest.cpp

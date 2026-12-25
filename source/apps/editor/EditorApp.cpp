@@ -29,6 +29,7 @@
 #include <EditorTheme.h>
 #include <AssetBrowserPanel.h>
 #include <SaveUI.h>
+#include <FileDropDialog.h>
 #include <TerrainSaving.h>
 #include <AssetReferences.h>
 #include <SettingsPanel.h>
@@ -165,6 +166,7 @@ EditorApp::EditorApp(LaunchOptions options)
   setupAssetBrowser();
   setupSceneScriptsPanel();
   setupSaveUI();
+  setupFileDrop();
   setupViewportGizmo();
 
   // Save/Save As are wired to the table once SaveUI exists; toggleGui was already wired in setupKeybinds.
@@ -349,6 +351,17 @@ void EditorApp::setupSaveUI()
     return writeEditorTerrains(root, *m_assetRegistry, *m_terrainStore);
   });
   m_saveUI->setStartupProject(m_options.project);
+}
+
+void EditorApp::setupFileDrop()
+{
+  m_fileDrop = std::make_shared<FileDropDialog>(DropFlow::Actions{
+    .openProject = [this](const std::filesystem::path& project) { m_saveUI->requestLoad(project); },
+    .blockWrites = [this] { return m_saveUI->blockAssetWrites(); },
+    .projectRoot = [this] { return m_assetCache->getProjectRoot(); },
+    .publish = [this](const ImportedFile& file) { m_assetBrowser->publishImport(file); },
+    .recorded = recordedAssetPaths(*m_assetRegistry)
+  });
 }
 
 void EditorApp::launchServer()

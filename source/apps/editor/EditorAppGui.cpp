@@ -8,6 +8,7 @@
 #include <EditorTheme.h>
 #include <AssetBrowserPanel.h>
 #include <SaveUI.h>
+#include <FileDropDialog.h>
 #include <SettingsPanel.h>
 #include <ConsolePanel.h>
 #include <ProfilerCapture.h>
@@ -33,6 +34,7 @@ void EditorApp::updateGui()
   // Drawn regardless of the GUI toggle below: a window-close request can arrive while the GUI is
   // hidden, and the prompt must not be hideable out from under the user.
   m_saveUI->displayUnsavedChangesModal();
+  m_fileDrop->display(m_saveUI->takeDroppedPaths(), m_serverEditable);
 
   // Also with the GUI hidden, so connecting can always be canceled.
   displayConnectDialog();
@@ -44,7 +46,6 @@ void EditorApp::updateGui()
   m_inspectorPanel->setEditable(m_serverEditable);
   m_assetBrowser->setEditable(m_serverEditable);
   m_sceneScriptsPanel->setEditable(m_serverEditable);
-  m_saveUI->setEditable(m_serverEditable);
 
   // The window's chrome, so it stays when the GUI is hidden: without it the window could not be moved or closed.
   displayTitleBar();

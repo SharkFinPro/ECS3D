@@ -10,6 +10,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 class ProjectSerializer;
 struct ProjectLocation;
@@ -30,7 +31,7 @@ namespace vke {
 // Also owns the "unsaved changes" gate: New, Open, a dropped project file, and closing the window all
 // discard whatever is currently loaded, so they all route through guardDiscard() rather than acting
 // immediately. requestNewProject()/requestOpen() are the guarded entry points EditorApp's menu calls;
-// the drop and close-request listeners guard themselves the same way.
+// a dropped project and the close-request listener go through the same gate.
 class SaveUI {
 public:
   using LoadProjectCallback = std::function<void()>;
@@ -61,9 +62,12 @@ public:
   // folder's content. No callback fires; the app has already pointed its asset cache at the root.
   void setStartupProject(const std::filesystem::path& argument);
 
-  // When false (the connected server isn't in edit mode), dragging a project file in is ignored with a
-  // note rather than loading it, since loading replaces the server's project.
-  void setEditable(bool editable);
+  // The UTF-8 paths dropped on the window since the last call. A drop arrives during event polling, so the GUI
+  // pass collects it. One that arrives inside a file dialog is not kept.
+  [[nodiscard]] std::vector<std::string> takeDroppedPaths();
+
+  // Opens a project folder or file, behind the unsaved-changes prompt.
+  void requestLoad(const std::filesystem::path& path);
 
   // Save on a template (the built-in project, or a folder holding a template.json) acts as Save As, so
   // the template is not written. Returns false if no destination was chosen (a Save As dialog the user canceled) or the write failed,
@@ -161,7 +165,7 @@ private:
   std::optional<std::string> m_templateName;
   bool m_savedToFolderSinceOpen = false;
 
-  bool m_editable = true;
+  std::vector<std::string> m_droppedPaths;
 
   vke::EventListener<vke::DropEvent> m_dropEventListener;
   vke::EventListener<vke::CloseRequestEvent> m_closeRequestListener;

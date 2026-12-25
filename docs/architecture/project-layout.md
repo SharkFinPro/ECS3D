@@ -48,6 +48,10 @@ only itself.
   record's spelling, so that record keeps its uuid and the editor reloads its assets instead of adding one. A model's
   folder is replaced only when the import writes every file in it and no record of another asset lies in it, so a
   model whose file names changed cannot replace its old import. A folder where a single file would go is refused.
+- Dropped files are imported as one batch (`ImportBatch.h`): every file is planned first, the taken names are
+  asked about once, and a failure does not stop the others. Two files taking one name keep both. A file a
+  dropped model already brings along is not imported again, and is reported if that model fails. Confirming asks
+  again about a taken name the dialog did not show. Each asset is its own undo step.
 
 A terrain's files live in `<root>/terrain/<uuid>/`. A `--project` server reads them after the project loads, and the
 editor's Save writes them before the project file. The format, the crash-safe save order and the load and save rules

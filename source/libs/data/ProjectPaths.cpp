@@ -11,7 +11,8 @@ namespace
 
   bool hasProjectExtension(const std::filesystem::path& path)
   {
-    std::string extension = path.extension().string();
+    // Not string(), which throws on MSVC for a name outside the ANSI code page.
+    std::string extension = pathToUtf8(path.extension());
     for (char& c : extension)
     {
       if (c >= 'A' && c <= 'Z')

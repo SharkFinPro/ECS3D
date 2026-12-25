@@ -44,9 +44,14 @@ nlohmann::json ProjectSerializer::serialize() const
   };
 }
 
+bool isProjectDocument(const nlohmann::json& document)
+{
+  return document.is_object() && document.contains("assets") && document.at("assets").is_object();
+}
+
 void ProjectSerializer::deserialize(const nlohmann::json& saveData) const
 {
-  if (!saveData.is_object() || !saveData.contains("assets") || !saveData.at("assets").is_object())
+  if (!isProjectDocument(saveData))
   {
     throw std::runtime_error("not a project: expected an object with an \"assets\" object");
   }

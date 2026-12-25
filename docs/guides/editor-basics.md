@@ -222,6 +222,10 @@ text field wants keyboard input.
 ## Saving and opening
 
 - File, then Save (Ctrl+S) writes the project to disk. Save As... (Ctrl+Shift+S) picks a new location.
-- File, then New and File, then Open replace the whole project. Dropping a project file on the window opens
-  it too.
+- File, then New and File, then Open replace the whole project. Dropping a project file or project folder on the
+  window, on its own, opens it too.
+- Drop models (`.glb`, `.gltf`, `.obj`, `.fbx`) and textures (`.png`, `.jpg`, `.jpeg`, `.tga`, `.bmp`) on the
+  window to import them together. A dialog lists what will be imported and what will not, with the reason, and
+  asks once about names already used. Files a dropped model brings along can be dropped with it. A project with
+  no folder opens Save As first; drop the files again afterwards. Each imported asset is one undo step.
 - If you have unsaved edits, New, Open and closing the window ask whether to Save, Don't Save or Cancel.

@@ -18,6 +18,7 @@ class TerrainCreateFlow;
 class TextureThumbnails;
 struct GeneratedTerrain;
 class GpuAssetCache;
+struct ImportedFile;
 class EditorSelection;
 
 // The editor's "Assets" panel: a grid of the replicated AssetRegistry records with thumbnails (the
@@ -56,6 +57,9 @@ public:
   void setEditable(bool editable);
 
   void displayGui();
+
+  // Makes the asset record for an imported file, or reloads the assets when the path already has one.
+  void publishImport(const ImportedFile& file);
 
   void displayMenuItems();
 
