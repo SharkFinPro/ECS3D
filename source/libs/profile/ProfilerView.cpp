@@ -26,11 +26,12 @@ namespace profile {
       return micros;
     }();
 
-    constexpr std::array<DisplayGroup, 7> frameGroups{{
+    constexpr std::array<DisplayGroup, 8> frameGroups{{
       {"networkIn", "Network in", rgb(0x4E, 0x79, 0xA7)},
       {"input", "Input", rgb(0xF2, 0x8E, 0x2B)},
       {"editorUi", "Editor UI", rgb(0xB0, 0x7A, 0xA1)},
       {"scenePrep", "Scene prep", rgb(0x59, 0xA1, 0x4F)},
+      {"audio", "Audio", rgb(0x76, 0xB7, 0xB2)},
       {"renderer", "Renderer", rgb(0xE1, 0x57, 0x59)},
       {"profiler", "Profiler", rgb(0xED, 0xC9, 0x48)},
       {"other", "Other", rgb(0x9C, 0x9C, 0x9C)}
@@ -53,11 +54,12 @@ namespace profile {
       std::string_view group;
     };
 
-    constexpr std::array<Rule, 6> frameRules{{
+    constexpr std::array<Rule, 7> frameRules{{
       {"Network in", "", "networkIn"},
       {"Input", "", "input"},
       {"Editor UI", "", "editorUi"},
       {"Scene prep", "", "scenePrep"},
+      {"Audio", "", "audio"},
       {"Renderer", "", "renderer"},
       {"Profiler", "", "profiler"}
     }};

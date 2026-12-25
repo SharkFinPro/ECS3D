@@ -57,6 +57,7 @@ namespace vke {
   class VulkanEngine;
 }
 
+class AudioPlayback;
 class ManagedHost;
 struct TitleBarFrame;
 struct ImDrawList;
@@ -220,6 +221,7 @@ private:
   std::array<float, 4> m_titleBarViewportRect {};
   std::shared_ptr<GpuAssetCache> m_assetCache;
   std::shared_ptr<RenderSystem> m_renderSystem;
+  std::unique_ptr<AudioPlayback> m_audio;
 
   profile::Lane m_profileLane{"editor", 4096};
 
@@ -305,6 +307,9 @@ private:
   EditorConnectionTracker m_connectionTracker;
 
   SceneStatus m_sceneStatus = initialEditorSceneStatus;
+
+  // Sound stops with the connection, while the last view stays on screen.
+  bool m_connectionLost = false;
 
   // The object whose Camera component the viewport looks through ("View" combo in Scene Status), letting
   // the editor see what a client sees. nullopt = the editor's own free-fly camera. Purely local: it's a
@@ -825,6 +830,9 @@ private:
   void displayMessageLog();
 
   void variableUpdate();
+
+  // Plays the scene's sounds as of the frame about to render.
+  void updateAudio();
 
   void applyPostProcessing() const;
 

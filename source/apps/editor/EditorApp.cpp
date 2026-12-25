@@ -14,6 +14,7 @@
 #include <terrain/TerrainStore.h>
 #include <objects/ObjectManager.h>
 #include <objects/Object.h>
+#include <AudioPlayback.h>
 #include <GpuAssetCache.h>
 #include <LightGizmoVisibility.h>
 #include <GridVisibility.h>
@@ -159,6 +160,7 @@ EditorApp::EditorApp(LaunchOptions options)
   m_renderSystem = std::make_shared<RenderSystem>();
   m_renderSystem->setTerrainStore(m_terrainStore);
   m_renderSystem->setView(m_sceneView);
+  m_audio = std::make_unique<AudioPlayback>(*m_assetRegistry);
 
   m_componentEditor = std::make_shared<ComponentEditor>();
   registerEditors();
@@ -443,6 +445,7 @@ EditorApp::~EditorApp()
   saveLayout();
   m_settings->flush();
 
+  m_audio.reset();
   m_connector.reset();
 
   if (m_netClient)
@@ -515,6 +518,7 @@ void EditorApp::run()
         // Messages queued before the drop can land after the last poll above.
         applyPendingMessages();
 
+        m_connectionLost = true;
         m_connectionTracker.onLoss(!m_options.launchLocalServer);
         logMessage("Error", editorConnectionLogMessage(m_connectionTracker.state()));
         m_serverEditable = false;
@@ -769,12 +773,33 @@ void EditorApp::variableUpdate()
   }
 
   {
+    ECS3D_PROFILE_SCOPE("Audio");
+
+    updateAudio();
+  }
+
+  {
     ECS3D_PROFILE_SCOPE("Renderer");
 
     const ScopedZeroWindowPadding sceneWithoutPadding;
 
     m_renderer->render();
   }
+}
+
+void EditorApp::updateAudio()
+{
+  const auto scene = m_sceneManager->getCurrentScene();
+
+  m_audio->setProjectRoot(m_assetCache->getProjectRoot());
+  m_audio->update({
+    .status = m_connectionLost ? SceneStatus::stopped : m_sceneStatus,
+    .scene = { m_projectPacker->getProjectLoadId(), scene ? scene->getUUID() : uuids::uuid{} },
+    .objects = scene ? scene->getObjectManager().get() : nullptr,
+    .playerSlot = m_playerSlot < 0 ? std::nullopt : std::optional(m_playerSlot),
+    .fallbackListener = audioListenerFromView(m_renderSystem->viewParams(*m_assetCache).view),
+    .assetResetCount = m_assetCache->getResetCount()
+  });
 }
 
 // Every frame, so a change in the Settings panel shows at once and a newly opened preview matches the Scene View.

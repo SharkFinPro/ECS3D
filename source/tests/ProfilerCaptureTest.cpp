@@ -25,7 +25,7 @@ namespace {
   }
 
   const std::string expectedHeader =
-    "lane,sequence,wallMicros,frame.networkIn,frame.input,frame.editorUi,frame.scenePrep,frame.renderer,"
+    "lane,sequence,wallMicros,frame.networkIn,frame.input,frame.editorUi,frame.scenePrep,frame.audio,frame.renderer,"
     "frame.profiler,frame.other,server.scripts,server.physics,server.collisions,server.replication,"
     "server.networkIn,server.other,ticks,droppedSteps\n";
 
@@ -157,7 +157,7 @@ TEST(ProfilerCapture, EditorRowFillsFrameColumnsAndLeavesServerOnesEmpty)
 
   ASSERT_EQ(rows.size(), 2u);
   EXPECT_EQ(rows[0] + "\n", expectedHeader);
-  EXPECT_EQ(rows[1], "editor,7,700,100,50,0,0,400,0,0,,,,,,,,");
+  EXPECT_EQ(rows[1], "editor,7,700,100,50,0,0,0,400,0,0,,,,,,,,");
 }
 
 TEST(ProfilerCapture, ServerRowFillsServerColumnsAndCounters)
@@ -168,7 +168,7 @@ TEST(ProfilerCapture, ServerRowFillsServerColumnsAndCounters)
   const auto rows = lines(captureCsv(inputFor(histories)));
 
   ASSERT_EQ(rows.size(), 2u);
-  EXPECT_EQ(rows[1], "server,3,1100,,,,,,,,300,200,0,0,0,500,2,1");
+  EXPECT_EQ(rows[1], "server,3,1100,,,,,,,,,300,200,0,0,0,500,2,1");
 }
 
 TEST(ProfilerCapture, EditorRowsComeBeforeServerRowsAndEachLaneIsOldestFirst)

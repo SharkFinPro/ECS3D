@@ -18,6 +18,8 @@ add_library(${PROJECT_NAME}
   AudioEngine.h
   AudioListenerSelection.cpp
   AudioListenerSelection.h
+  AudioPlayback.cpp
+  AudioPlayback.h
   AudioSystem.cpp
   AudioSystem.h
   AudioVoice.cpp

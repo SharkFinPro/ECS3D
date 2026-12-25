@@ -1,4 +1,5 @@
 #include "ClientApp.h"
+#include <AudioPlayback.h>
 #include <ComponentRegistry.h>
 #include <ComponentRegistration.h>
 #include <ProjectChecksum.h>
@@ -95,6 +96,7 @@ ClientApp::ClientApp(ConnectOptions options)
   m_renderSystem = std::make_shared<RenderSystem>();
   m_renderSystem->setTerrainStore(m_terrainStore);
   m_renderSystem->setView(m_sceneView);
+  m_audio = std::make_unique<AudioPlayback>(*m_assetRegistry);
 
   m_netClient = std::make_shared<net::NetClient>(std::make_shared<net::ManagedClientTransport>(m_host));
 
@@ -106,6 +108,8 @@ ClientApp::ClientApp(ConnectOptions options)
 
 ClientApp::~ClientApp()
 {
+  // Silent from here on, however long the connection and the CLR take to close.
+  m_audio.reset();
   m_connector.reset();
 
   if (m_netClient)
@@ -180,6 +184,7 @@ void ClientApp::run()
 
       if (m_joined && m_netClient->takeConnectionLost())
       {
+        m_connectionLost = true;
         m_connectionNotice = "Connection to the server was lost.";
         Log::error(LogCategory::client, m_connectionNotice);
       }
@@ -615,10 +620,31 @@ void ClientApp::variableUpdate() const
   }
 
   {
+    ECS3D_PROFILE_SCOPE("Audio");
+
+    updateAudio();
+  }
+
+  {
     ECS3D_PROFILE_SCOPE("Renderer");
 
     m_renderer->render();
   }
+}
+
+void ClientApp::updateAudio() const
+{
+  const auto scene = m_sceneManager->getCurrentScene();
+
+  m_audio->setProjectRoot(m_assetCache->getProjectRoot());
+  m_audio->update({
+    .status = m_connectionLost ? SceneStatus::stopped : m_sceneStatus,
+    .scene = { m_projectPacker->getProjectLoadId(), scene ? scene->getUUID() : uuids::uuid{} },
+    .objects = scene ? scene->getObjectManager().get() : nullptr,
+    .playerSlot = m_playerSlot < 0 ? std::nullopt : std::optional(m_playerSlot),
+    .fallbackListener = audioListenerFromView(m_renderSystem->viewParams(*m_assetCache).view),
+    .assetResetCount = m_assetCache->getResetCount()
+  });
 }
 
 void ClientApp::applyMessage(const net::Message& message)

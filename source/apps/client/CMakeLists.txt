@@ -9,6 +9,7 @@ add_executable(${PROJECT_NAME}
 # The client is a lightweight view: it renders and sends input. It does NOT link ECS3DSim or
 # ECS3DScripting (the server does the crunching).
 target_link_libraries(${PROJECT_NAME} PRIVATE
+  ECS3DAudio
   ECS3DData
   ECS3DLog
   ECS3DProfile
