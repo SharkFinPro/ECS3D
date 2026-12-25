@@ -739,7 +739,8 @@ include(GoogleTest)
 # Under the sanitize and coverage presets every process pays a large fixed startup cost (the sanitizer
 # runtime, coverage counters), so one process per case spends most of the run starting up. In that mode
 # the suite registers one CTest test per GoogleTest suite instead, and the cases of a suite share a
-# process. IDE test explorers want per-case entries, so every other build keeps gtest_discover_tests.
+# process. CI turns it on for every row. IDE test explorers want per-case entries, so other builds default to
+# gtest_discover_tests.
 if(ECS3D_SANITIZE OR ECS3D_COVERAGE)
   set(ECS3D_TEST_PER_SUITE_DEFAULT ON)
 else()
@@ -747,6 +748,10 @@ else()
 endif()
 option(ECS3D_TEST_PER_SUITE "Register one CTest test per GoogleTest suite instead of one per case"
   ${ECS3D_TEST_PER_SUITE_DEFAULT})
+
+# The collision loops ask for six OpenMP threads each, and idle ones spin by default. With several test processes
+# sharing the cores that spinning is most of the work, so the tests make idle threads sleep.
+set(ECS3D_TEST_ENVIRONMENT "OMP_WAIT_POLICY=PASSIVE")
 
 if(ECS3D_TEST_PER_SUITE)
   # Multi-config generators get one file per configuration, picked by the configuration ctest runs with
@@ -767,6 +772,7 @@ if(ECS3D_TEST_PER_SUITE)
       -D "TEST_EXECUTABLE=$<TARGET_FILE:${PROJECT_NAME}>"
       -D "OUTPUT_FILE=${ECS3D_SUITES_FILE}"
       -D "WORKING_DIRECTORY=${CMAKE_CURRENT_BINARY_DIR}"
+      -D "TEST_ENVIRONMENT=${ECS3D_TEST_ENVIRONMENT}"
       -D "TIMEOUT=120"
       -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/RegisterTestSuites.cmake"
     BYPRODUCTS "${ECS3D_SUITES_FILE}"
@@ -791,7 +797,8 @@ else()
   # that just starting. It surfaces as the *build* failing with "Process terminated due to timeout" and no
   # output, which reads like a test hanging rather than a binary that had not finished loading - and it is
   # borderline rather than deterministic, so it comes and goes with the size of the suite.
-  gtest_discover_tests(${PROJECT_NAME} DISCOVERY_TIMEOUT 120)
+  gtest_discover_tests(${PROJECT_NAME} DISCOVERY_TIMEOUT 120
+    PROPERTIES ENVIRONMENT "${ECS3D_TEST_ENVIRONMENT}")
 endif()
 
 # Runs in every configuration so the suite parser is proven by the ordinary rows before the sanitize
