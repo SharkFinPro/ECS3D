@@ -699,7 +699,7 @@ bool AssetBrowserPanel::commitAsset(const std::optional<ImportClashChoice> choic
         throw std::runtime_error(plan.error);
       }
 
-      if (plan.clash && !choice)
+      if (importBatch::mustAsk(plan, choice))
       {
         m_flow->holdClash(plan.target, plan.replaceable);
         return false;

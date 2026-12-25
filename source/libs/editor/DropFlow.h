@@ -76,7 +76,8 @@ public:
     return std::nullopt;
   }
 
-  // Imports what the dialog lists. Plans again first, and keeps asking while a taken name has no answer.
+  // Imports what the dialog lists. Plans again first, and keeps asking while a taken name has no answer or the
+  // dialog has not shown it.
   void confirm(const std::optional<ImportClashChoice> choice, const bool editable)
   {
     if (!editable)
@@ -91,13 +92,16 @@ public:
       return;
     }
 
+    const auto shown = m_plans;
     replan();
-    if (importBatch::needsChoice(m_plans) && !choice)
+    if (importBatch::needsChoice(m_plans) && (!choice || hasUnshownClash(shown)))
     {
       return;
     }
 
     auto outcome = importBatch::run(m_plans, choice);
+    reportNewErrors(shown, outcome);
+    reportLostWithModel(outcome);
     publish(outcome);
     dismiss();
 
@@ -166,6 +170,55 @@ private:
   {
     m_plans = importBatch::plan(m_actions.projectRoot(), m_requests, m_actions.recorded);
     droppedFiles::removeBroughtAlong(m_plans, m_unused);
+  }
+
+  [[nodiscard]] bool hasUnshownClash(const std::vector<AssetImportPlan>& shown) const
+  {
+    return std::ranges::any_of(m_plans, [&shown](const AssetImportPlan& plan) {
+      return plan.error.empty() && plan.clash && std::ranges::none_of(shown, [&plan](const AssetImportPlan& old) {
+        return old.source == plan.source && old.clash && old.target == plan.target &&
+          old.replaceable == plan.replaceable;
+      });
+    });
+  }
+
+  // The dialog listed the errors it had; one that appeared since would otherwise be skipped without a word.
+  void reportNewErrors(const std::vector<AssetImportPlan>& shown, ImportOutcome& outcome) const
+  {
+    for (const auto& plan : m_plans)
+    {
+      const bool listed = std::ranges::any_of(shown, [&plan](const AssetImportPlan& old) {
+        return old.source == plan.source && old.error == plan.error;
+      });
+      if (!plan.error.empty() && !listed)
+      {
+        outcome.failures.push_back(pathToUtf8(plan.source.filename()) + ": " + plan.error);
+      }
+    }
+  }
+
+  // A texture left to a model to bring along goes unimported when that model does.
+  void reportLostWithModel(ImportOutcome& outcome) const
+  {
+    for (const auto& request : m_requests)
+    {
+      const auto isThis = [&request](const auto& other) { return other.source == request.source; };
+      if (request.kind != ImportKind::texture || std::ranges::any_of(m_plans, isThis))
+      {
+        continue;
+      }
+
+      const bool arrived = std::ranges::any_of(m_plans, [&](const AssetImportPlan& plan) {
+        return droppedFiles::brings(plan, request.source) &&
+          std::ranges::any_of(outcome.imported,
+                              [&plan](const ImportedFile& file) { return file.source == plan.source; });
+      });
+      if (!arrived)
+      {
+        outcome.failures.push_back(pathToUtf8(request.source.filename()) +
+                                   ": the model that brings it was not imported.");
+      }
+    }
   }
 
   void publish(ImportOutcome& outcome) const

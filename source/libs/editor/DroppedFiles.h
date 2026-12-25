@@ -121,28 +121,21 @@ namespace droppedFiles {
     return dropped;
   }
 
+  [[nodiscard]] inline bool brings(const AssetImportPlan& plan, const std::filesystem::path& file)
+  {
+    return plan.error.empty() && std::ranges::any_of(plan.references, [&](const std::string& reference) {
+      std::error_code error;
+      return std::filesystem::equivalent(file, plan.source.parent_path() / pathFromUtf8(reference.c_str()), error);
+    });
+  }
+
   // Drops what a planned model already brings along: it is neither a texture of its own nor unused.
   inline void removeBroughtAlong(std::vector<AssetImportPlan>& plans, std::vector<UnusedFile>& unused)
   {
-    std::vector<std::filesystem::path> brought;
-    for (const auto& plan : plans)
-    {
-      if (!plan.error.empty())
-      {
-        continue;
-      }
-
-      for (const auto& reference : plan.references)
-      {
-        brought.push_back(plan.source.parent_path() / pathFromUtf8(reference.c_str()));
-      }
-    }
-
-    const auto isBrought = [&brought](const std::filesystem::path& file) {
-      return std::ranges::any_of(brought, [&file](const std::filesystem::path& other) {
-        std::error_code error;
-        return std::filesystem::equivalent(file, other, error);
-      });
+    // Copied first: erasing from plans moves the models being asked.
+    const std::vector<AssetImportPlan> planned = plans;
+    const auto isBrought = [&planned](const std::filesystem::path& file) {
+      return std::ranges::any_of(planned, [&file](const AssetImportPlan& plan) { return brings(plan, file); });
     };
 
     std::erase_if(plans, [&isBrought](const AssetImportPlan& plan) {

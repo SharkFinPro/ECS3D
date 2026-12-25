@@ -236,3 +236,56 @@ TEST_F(DropFlowTest, TwoModelsTakingOneFolderDoNotOverwriteEachOther)
   EXPECT_TRUE(fs::exists(m_root / "assets/models/rock/a.bin"));
   EXPECT_TRUE(fs::exists(m_root / "assets/models/rock-1/b.bin"));
 }
+
+TEST_F(DropFlowTest, AFileThatCannotBePlannedOnConfirmIsReported)
+{
+  drop({ write("first.png"), write("gone.png") });
+  fs::remove(m_dir / "gone.png");
+
+  m_flow->confirm(std::nullopt, true);
+
+  EXPECT_EQ(m_published.size(), 1u);
+  EXPECT_NE(m_flow->message().find("gone.png: "), std::string::npos);
+}
+
+TEST_F(DropFlowTest, ANameOutsideTheAnsiCodePageIsReported)
+{
+  ASSERT_NO_THROW(drop({ write("notes.\xE3\x83\xA1\xE3\x83\xA2") }));
+
+  EXPECT_EQ(m_flow->unused().size(), 1u);
+}
+
+TEST_F(DropFlowTest, ATextureLeftToAModelThatFailsIsReported)
+{
+  write("project/assets/models", "a file where the folder goes");
+
+  drop({ write("m/rock.gltf", R"({"asset":{},"images":[{"uri":"skin.png"}]})"), write("m/skin.png") });
+  m_flow->confirm(std::nullopt, true);
+
+  EXPECT_TRUE(m_published.empty());
+  EXPECT_NE(m_flow->message().find("skin.png: "), std::string::npos);
+}
+
+TEST_F(DropFlowTest, AClashTheDialogDidNotShowIsAskedAbout)
+{
+  write("project/assets/textures/wood.png", "old");
+  drop({ write("wood.png"), write("stone.png") });
+  write("project/assets/textures/stone.png", "old");
+
+  m_flow->confirm(ImportClashChoice::replace, true);
+  EXPECT_TRUE(m_flow->isShowing());
+  EXPECT_TRUE(m_published.empty());
+
+  m_flow->confirm(ImportClashChoice::replace, true);
+  EXPECT_EQ(m_published, (Paths{ "assets/textures/wood.png", "assets/textures/stone.png" }));
+}
+
+TEST_F(DropFlowTest, ReplaceIsAskedAgainForWhatCannotBeReplaced)
+{
+  AssetImportPlan plan;
+  plan.clash = true;
+  plan.replaceable = false;
+
+  EXPECT_TRUE(importBatch::mustAsk(plan, ImportClashChoice::replace));
+  EXPECT_FALSE(importBatch::mustAsk(plan, ImportClashChoice::keepBoth));
+}

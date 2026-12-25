@@ -16,6 +16,7 @@
 struct ImportedFile {
   std::string path;
   ImportKind kind = ImportKind::model;
+  std::filesystem::path source;
 };
 
 struct ImportOutcome {
@@ -48,6 +49,12 @@ namespace importBatch {
   [[nodiscard]] inline bool needsChoice(const std::vector<AssetImportPlan>& plans)
   {
     return std::ranges::any_of(plans, [](const AssetImportPlan& p) { return p.error.empty() && p.clash; });
+  }
+
+  // Whether this choice, or none, still leaves the plan's taken name to be asked about.
+  [[nodiscard]] inline bool mustAsk(const AssetImportPlan& plan, const std::optional<ImportClashChoice> choice)
+  {
+    return plan.clash && (!choice || (*choice == ImportClashChoice::replace && !plan.replaceable));
   }
 
   // Whether Replace would replace anything.
@@ -92,7 +99,7 @@ namespace importBatch {
       }
 
       taken.push_back(target);
-      outcome.imported.push_back({ result.path, planned.kind });
+      outcome.imported.push_back({ result.path, planned.kind, planned.source });
     }
 
     return outcome;
