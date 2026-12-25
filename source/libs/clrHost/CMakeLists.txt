@@ -14,7 +14,7 @@ target_include_directories(${PROJECT_NAME} PUBLIC
 include(cmake/loadCS.cmake)
 
 # A library of its own so the test suite links the runtime help text without nethost.
-add_library(ECS3DClrHelp STATIC
+add_library(ECS3DClrHelp
   DotnetRuntimeHelp.cpp
   DotnetRuntimeHelp.h
 )

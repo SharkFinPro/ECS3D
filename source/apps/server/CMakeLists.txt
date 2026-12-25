@@ -1,7 +1,7 @@
 project("ECS3DServer")
 
 # The sources that need only data, sim and log, so the test suite links them without the server app.
-add_library(ECS3DServerCore STATIC
+add_library(ECS3DServerCore
   DefaultProject.cpp
   DefaultProject.h
   DefaultParticleEffects.cpp

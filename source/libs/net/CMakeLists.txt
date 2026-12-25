@@ -2,7 +2,7 @@ project(ECS3DNet)
 
 # The sources that make no CLR call, so the test suite links them without a runtime. The CLR calls stay in
 # ManagedServerTransport and ManagedClientTransport, behind ServerTransport/ClientTransport.
-add_library(ECS3DNetCore STATIC
+add_library(ECS3DNetCore
   ChildProcess.cpp
   ChildProcess.h
   ClientConnectionState.cpp
