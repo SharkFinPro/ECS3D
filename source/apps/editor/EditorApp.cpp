@@ -518,7 +518,6 @@ void EditorApp::run()
         // Messages queued before the drop can land after the last poll above.
         applyPendingMessages();
 
-        m_connectionLost = true;
         m_connectionTracker.onLoss(!m_options.launchLocalServer);
         logMessage("Error", editorConnectionLogMessage(m_connectionTracker.state()));
         m_serverEditable = false;
@@ -793,7 +792,7 @@ void EditorApp::updateAudio()
 
   m_audio->setProjectRoot(m_assetCache->getProjectRoot());
   m_audio->update({
-    .status = m_connectionLost ? SceneStatus::stopped : m_sceneStatus,
+    .status = m_connectionTracker.audibleStatus(m_sceneStatus),
     .scene = { m_projectPacker->getProjectLoadId(), scene ? scene->getUUID() : uuids::uuid{} },
     .objects = scene ? scene->getObjectManager().get() : nullptr,
     .playerSlot = m_playerSlot < 0 ? std::nullopt : std::optional(m_playerSlot),

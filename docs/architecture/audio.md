@@ -81,7 +81,8 @@ a voice is playing lives until the voice ends.
 
 The client and the editor each own an `AudioPlayback`: the engine, the clip cache and the `AudioSystem`, destroyed in
 reverse. Once a frame they give it an `AudioFrame` after the camera is set and before rendering, under the `Audio`
-profile scope. The scene status is stopped once the connection is lost. The fallback listener is the view the frame
+profile scope. The scene status is stopped once the connection is lost; the editor reads that
+from its `EditorConnectionTracker`, so a later join is heard again. The fallback listener is the view the frame
 renders from (`audioListenerFromView`), in the editor the viewport camera. The editor is heard only while the scene
 runs: paused holds its voices and stopped has none. A machine without a sound device runs the same and is silent.
 
