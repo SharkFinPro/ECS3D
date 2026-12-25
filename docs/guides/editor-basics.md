@@ -185,6 +185,8 @@ Open Window, then Settings. It has five sections.
   less is smoother but trails more), the tone mapping operator, exposure in EV (manual, or added to the automatic
   one) and bloom (intensity and threshold). It applies to the Scene View and the Particle Preview, everything is off
   or neutral by default, and Reset post processing restores that.
+  Selection outlines, the brush ring and light icons are drawn before these effects, so exposure, tone mapping and
+  bloom change their brightness too.
 - Keybinds: every action with its current key, plus Rebind, Unbind and Reset buttons, and Reset all to
   defaults. Rebinding to a key another action already uses is refused and names that action.
 - Scripts: Debug scripts compiles your scripts without optimization, for stepping through them in a debugger. It

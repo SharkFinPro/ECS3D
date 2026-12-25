@@ -142,7 +142,8 @@ namespace {
   [[nodiscard]] bool exposureControls(postProcessingSettings::PostProcessing& values)
   {
     int toneMap = static_cast<int>(values.toneMap);
-    bool changed = ImGui::Combo("Tone mapping", &toneMap, "Clamp\0Reinhard\0ACES fitted\0Khronos PBR Neutral\0");
+    gc::rowLabel("Tone mapping");
+    bool changed = ImGui::Combo("##toneMap", &toneMap, "Clamp\0Reinhard\0ACES fitted\0Khronos PBR Neutral\0");
     values.toneMap = static_cast<postProcessingSettings::ToneMap>(toneMap);
 
     changed |= gc::accentCheckbox("Automatic exposure", &values.autoExposure);
