@@ -65,6 +65,9 @@ The scene window is the viewport. By default it looks through the Editor Camera,
   toggles the object in or out of the current selection. A plain click only focuses the viewport or grabs a
   gizmo handle.
 - A Light Renderer's Type is Point, Spot or Directional. A directional light is a sun: it shines along its Direction from everywhere, so its position does not matter. Point and spot lights have a Range (0 means unlimited); a ranged light fades out, so raise Diffuse above 1 to light anything far away. Only a directional light has a Shadow Distance.
+- A Model Renderer has Reflectivity, Refractivity (0 to 1; above 0 the model is glass) and Index of refraction
+  (1 to 3; 1 does not bend light, glass is about 1.5). Refraction shows only with ray tracing on. Glass needs a closed
+  mesh: a single-sided sheet has no exit surface.
 - Lights show a small icon at their position while the scene is stopped. Ctrl+click it to select the light.
 - Selecting a Particle Emitter shows Pause/Play, Restart, a Speed slider and the elapsed time and alive count at the
   bottom-left of the viewport. They preview only in this editor and are never sent to the server or saved.

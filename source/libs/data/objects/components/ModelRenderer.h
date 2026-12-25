@@ -14,6 +14,16 @@ public:
   [[nodiscard]] float getReflectivity() const;
   void setReflectivity(float reflectivity);
 
+  // Both show only while ray tracing. The setters clamp to [0, 1] and [minimum, maximum]IndexOfRefraction.
+  static constexpr float minimumIndexOfRefraction = 1.0f;
+  static constexpr float maximumIndexOfRefraction = 3.0f;
+
+  [[nodiscard]] float getRefractivity() const;
+  void setRefractivity(float refractivity);
+
+  [[nodiscard]] float getIndexOfRefraction() const;
+  void setIndexOfRefraction(float indexOfRefraction);
+
   [[nodiscard]] uuids::uuid getModelUUID() const;
   void setModelUUID(const uuids::uuid& modelUUID);
 
@@ -37,6 +47,8 @@ private:
   bool m_shouldRender = false;
 
   float m_reflectivity = 0.0f;
+  float m_refractivity = 0.0f;
+  float m_indexOfRefraction = minimumIndexOfRefraction;
 
   uuids::uuid m_modelUUID;
   uuids::uuid m_textureUUID;
