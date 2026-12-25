@@ -70,6 +70,7 @@ cannot stand in there. Configure prints one line per package: `fetched with Fetc
 | Package | Source under vcpkg | Why |
 |---------|--------------------|-----|
 | nlohmann/json, glm, stduuid, GoogleTest | vcpkg | Declared in `libs/CMakeLists.txt` and `tests/CMakeLists.txt`. |
+| miniaudio | vcpkg | The port is the header alone, found by `libs/audio/cmake/Findminiaudio.cmake`. A fetch builds none of its targets. |
 | nativefiledialog-extended | vcpkg on Windows and macOS, FetchContent on Linux | The FetchContent build uses GTK, but the vcpkg port uses the xdg portal through dbus. |
 | glfw | vcpkg on Windows and macOS, FetchContent on Linux | The manifest lists glfw3 for `!linux`; the vcpkg port builds X11 only, where the fetched build has X11 and Wayland. |
 | assimp, freetype | vcpkg | Declared by VulkanEngine's `External.cmake`. Its glm declare is ignored, since ECS3D's is made available first. |

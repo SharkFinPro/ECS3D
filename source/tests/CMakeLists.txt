@@ -195,6 +195,9 @@ add_executable(${PROJECT_NAME}
   ScriptDirectoriesTest.cpp
   ScriptFieldLabelTest.cpp
   AttachedScriptsTest.cpp
+  AudioClipTest.cpp
+  AudioParamsTest.cpp
+  AudioTestHelpers.h
   ScriptClassAssetsTest.cpp
   ScriptSystemLifecycleTest.cpp
   ScriptSystemSceneScriptTest.cpp
@@ -681,6 +684,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
   ECS3DNetProtocol
   ECS3DProfile
   ECS3DSettings
+  ECS3DAudio
   ECS3DSim
   GTest::gtest_main
   Threads::Threads

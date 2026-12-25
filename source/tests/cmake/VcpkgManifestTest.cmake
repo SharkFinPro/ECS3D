@@ -62,6 +62,7 @@ set(_mapping
   "glm|renderer|glm"
   "stduuid|libs|uuid"
   "nativefiledialog-extended|libs|nfd"
+  "miniaudio|libs|miniaudio"
   "gtest|tests|googletest"
   "glfw3|renderer|glfw"
   "assimp|renderer|assimp"
