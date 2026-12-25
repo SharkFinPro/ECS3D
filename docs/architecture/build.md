@@ -190,6 +190,11 @@ neither compile nor run `ECS3DIntegrationTests` (see [testing.md](testing.md#uni
 pull request still runs those once. Its Debug and Release rows resolve dependencies through vcpkg (see
 [Dependencies and vcpkg](#dependencies-and-vcpkg)).
 
+The Linux rows of that set compile through ccache. Every run restores the newest cache for its compiler and build
+type, and only a push to `main` saves one, so a pull request recompiles what differs from `main`. "Report the compiler
+cache" in the job log shows the hit rate. A change to a header in a precompiled header recompiles everything that uses
+it. The Debug rows also build without debug information, which nothing in CI reads; asserts are unaffected.
+
 `nightly.yml` — calls that workflow once a day (09:00 UTC) and on manual dispatch with `full: true`, which runs the
 integration tests in every row and adds
 Release on the other two toolchains, `ecs3d-sanitize` on Linux gcc and clang (the gcc row turns precompiled headers

@@ -128,7 +128,7 @@ jobs:
         if: ${{ startsWith(matrix.os, 'ubuntu') }}
         run: |
           sudo apt-get update
-          sudo apt-get install -y libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev libwayland-dev libxkbcommon-dev libgl1-mesa-dev libgtk-3-dev ninja-build
+          sudo apt-get install -y libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev libwayland-dev libxkbcommon-dev libgl1-mesa-dev libgtk-3-dev ninja-build ccache
 
       - name: Check gcov writes JSON format 2
         if: ${{ matrix.build_type == 'Coverage' }}
@@ -229,6 +229,52 @@ jobs:
           key: vcpkg-${{ matrix.os }}-${{ hashFiles('vcpkg.json') }}
           restore-keys: vcpkg-${{ matrix.os }}-
 
+      - name: Set up ccache (Linux)
+        # Only the Linux rows that a push to main builds, since only those pushes save a cache. MSVC's precompiled headers
+        # defeat ccache.
+        # The sloppiness and the two compiler flags are what ccache needs to handle precompiled headers: clang otherwise
+        # stores the headers' times in one and rejects it on a fresh checkout.
+        # ccache splits the size limit over 16 directories, so it has to be far above the total for the large
+        # precompiled headers not to evict each other.
+        # CI reads no debugger output, so its Debug rows leave debug information out. assert() and the standard
+        # library's debug checks do not depend on it.
+        if: ${{ startsWith(matrix.os, 'ubuntu') && (matrix.build_type == 'Debug' || (matrix.build_type == 'Release' && matrix.c_compiler == 'clang')) }}
+        shell: bash
+        run: |
+          {
+            echo "CCACHE_DIR=$RUNNER_TEMP/ccache"
+            echo "CCACHE_MAXSIZE=4G"
+            echo "CCACHE_COMPILERCHECK=content"
+            echo "CCACHE_SLOPPINESS=pch_defines,time_macros,include_file_mtime,include_file_ctime"
+          } >> "$GITHUB_ENV"
+          case "${{ matrix.c_compiler }}" in
+            clang) pch_flags='-Xclang -fno-pch-timestamp' ;;
+            *) pch_flags='-fpch-preprocess' ;;
+          esac
+          {
+            echo "ECS3D_COMPILE_ARGS<<EOF"
+            echo "-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache '-DCMAKE_CXX_FLAGS=$pch_flags' -DCMAKE_C_FLAGS_DEBUG=-g0 -DCMAKE_CXX_FLAGS_DEBUG=-g0"
+            echo "EOF"
+          } >> "$GITHUB_ENV"
+
+      - name: Leave out debug information (Windows)
+        if: ${{ matrix.os == 'windows-latest' && matrix.build_type == 'Debug' }}
+        shell: bash
+        run: echo "ECS3D_COMPILE_ARGS='-DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=' '-DCMAKE_EXE_LINKER_FLAGS_DEBUG=/INCREMENTAL:NO' '-DCMAKE_SHARED_LINKER_FLAGS_DEBUG=/INCREMENTAL:NO'" >> "$GITHUB_ENV"
+
+      - name: Restore compiled objects
+        if: ${{ env.CCACHE_DIR }}
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-${{ matrix.os }}-${{ matrix.c_compiler }}-${{ matrix.build_type }}-${{ github.run_id }}
+          restore-keys: ccache-${{ matrix.os }}-${{ matrix.c_compiler }}-${{ matrix.build_type }}-
+
+      - name: Reset the compiler cache statistics
+        # The restored cache carries the counters of the run that saved it.
+        if: ${{ env.CCACHE_DIR }}
+        run: ccache --zero-stats
+
       - name: Configure CMake
         # Through the configure preset, so that CMakePresets.json is exercised by CI rather than
         # described by it: the generator, the build directory and the build type all come from the file
@@ -247,6 +293,7 @@ jobs:
           -DECS3D_INTEGRATION_TESTS=${{ matrix.integration_tests }}
           ${{ matrix.build_type == 'Sanitize' && matrix.c_compiler == 'gcc' && '-DECS3D_PRECOMPILED_HEADERS=ON' || '' }}
           ${{ (matrix.build_type == 'Sanitize' || matrix.build_type == 'Coverage') && '-DECS3D_USE_VCPKG=OFF' || env.ECS3D_VCPKG_ARGS }}
+          ${{ env.ECS3D_COMPILE_ARGS }}
 
       - name: Name the vcpkg cache
         # The key is a hash of the cached file names, so it changes whenever packages were added or rebuilt, for
@@ -270,6 +317,25 @@ jobs:
         # Sanitize and Coverage skip the apps: the check target below builds the headless suite it runs.
         if: ${{ matrix.build_type != 'Sanitize' && matrix.build_type != 'Coverage' }}
         run: cmake --build ${{ steps.strings.outputs.build_dir }}
+
+      - name: Report the compiler cache
+        if: ${{ env.CCACHE_DIR }}
+        run: ccache --show-stats
+
+      - name: Drop unused compiled objects
+        # Using an entry renews its age, so this leaves what this build used. Without it every save would be larger than
+        # the last, up to the size limit.
+        if: ${{ env.CCACHE_DIR && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        run: ccache --evict-older-than 3600s
+
+      - name: Save compiled objects
+        # Only a push to main saves, so every branch starts from main's objects and pull requests do not crowd each other
+        # out of the cache allowance.
+        if: ${{ env.CCACHE_DIR && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-${{ matrix.os }}-${{ matrix.c_compiler }}-${{ matrix.build_type }}-${{ github.run_id }}
 
       - name: Package
         # Runs before the tests so nothing they write to bin/ ends up in the archive.
