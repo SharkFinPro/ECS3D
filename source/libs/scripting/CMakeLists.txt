@@ -39,6 +39,8 @@ add_library(${PROJECT_NAME}
   bindings/LightRendererBindings.h
   bindings/ParticleEmitterBindings.cpp
   bindings/ParticleEmitterBindings.h
+  bindings/AudioSourceBindings.cpp
+  bindings/AudioSourceBindings.h
   bindings/PlayerControllerBindings.cpp
   bindings/PlayerControllerBindings.h
   bindings/LogBindings.cpp

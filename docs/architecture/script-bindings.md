@@ -42,6 +42,11 @@ start, speed, destroy when finished, `restart` and the read-only restart sequenc
 `World.tryGetParticleEmitter`. Every setter replicates through the component-edit path, and only when it changed the
 component (speed is clamped and a non-finite speed ignored by the component's own setter); `restart` always changes
 the sequence, so it always replicates.
+`AudioSourceBindings` covers every field on `AudioSource`, `restart` and the read-only restart sequence, reached via
+`World.tryGetAudioSource`. It follows `ParticleEmitterBindings`: the clip is a uuid string validated as an
+`AssetType::Audio` record (empty or nil clears it), and a setter replicates through the component-edit path only when
+it changed the component, so the component's clamping decides what a number does and a non-finite number or an unknown
+group records nothing.
 The current scene's scene scripts are reached through `World.tryGetSceneScript<T>` or, from any script,
 `getSceneScript<T>` and `requireSceneScript<T>`, which logs one error per caller instance and type for each stretch when
 none is attached. A faulted scene script is skipped, as an object script is.
