@@ -23,12 +23,12 @@ namespace thumbnail
   {
   public:
     // Runs on the pool, several at once. Nullopt or any exception is a failure.
-    using Maker = std::function<std::optional<CellImage>(const std::filesystem::path&)>;
+    using Maker = std::function<std::optional<RgbaImage>(const std::filesystem::path&)>;
 
     struct Result
     {
       std::string id;
-      std::optional<CellImage> image;  // empty when making it failed
+      std::optional<RgbaImage> image;  // empty when making it failed
     };
 
     [[nodiscard]] static unsigned int defaultThreadCount();
@@ -81,7 +81,7 @@ namespace thumbnail
 
     void run();
     void makeOne(const Job& job, std::uint64_t serial);
-    void publish(const Job& job, std::uint64_t serial, const Stamp& stamp, std::optional<CellImage> image);
+    void publish(const Job& job, std::uint64_t serial, const Stamp& stamp, std::optional<RgbaImage> image);
     void join();
 
     Maker m_maker;

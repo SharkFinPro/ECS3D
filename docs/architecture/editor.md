@@ -339,10 +339,29 @@ already being answered, counts as a failed connect and is retried.
 On a loss the loop applies the messages still queued before it classifies, so a server that answered and then died
 reads as lost. After a loss the tracker ignores a later `editStatus`, and the editor stays read-only.
 
+## Asset thumbnails
+
+The Assets panel never loads a full-size texture for a tile. `TextureThumbnails` (`ECS3DRender`) makes a
+thumbnail of at most 128x128 off the UI thread, packs it into a 1024x1024 atlas page, and only pages become
+textures, at most one loaded per frame. The panel asks only for tiles on screen and draws the type icon until
+the tile's page is loaded. A thumbnail keeps the texture's aspect.
+
+Paths resolve as `GpuAssetCache` resolves them. A change of project root or an asset reset (which follows an
+import with Replace) starts over, and a removed asset gives up its cell. A cell is shown only from a page written
+after its thumbnail was placed, so a reused cell never shows the previous asset. A page that fails to load has
+its thumbnails placed again, up to three times in a row.
+
+Thumbnails are cached in `<user data>/cache/thumbnails`. Page files go in a folder per run under its
+`sessions/`, removed when the editor closes; folders a crashed run left are removed at a later start once a day
+old. If that folder cannot be used, tiles keep their icons and one warning is logged.
+
+The Inspector and the component asset slots still show the full-size texture from `GpuAssetCache`.
+
 ## Project Errors
 
 The Project Errors panel (`EditorApp::displayMessageLog`) lists two things through the headless `ProjectErrorList.h`:
 the models and textures that failed to load, derived each frame from `GpuAssetCache::failedAssets()`, then the logged
 messages in `m_errorMessages`. Clear dismisses the logged messages only. A failing asset stays listed until its
-record is removed or the project is reopened, which retries the file. "No problems detected" shows only when both
+record is removed or the project is reopened, which retries the file. A thumbnail that cannot be made is not
+listed: its tile keeps the icon. "No problems detected" shows only when both
 lists are empty.

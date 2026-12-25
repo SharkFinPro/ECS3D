@@ -14,9 +14,9 @@ using namespace thumbnail;
 namespace
 {
   // Red holds the column and green the row, so a copied texel tells where it came from.
-  CellImage coordinateImage(const std::uint32_t width, const std::uint32_t height)
+  RgbaImage coordinateImage(const std::uint32_t width, const std::uint32_t height)
   {
-    CellImage image{ width, height, {} };
+    RgbaImage image{ width, height, {} };
     for (std::uint32_t y = 0; y < height; ++y)
     {
       for (std::uint32_t x = 0; x < width; ++x)
@@ -94,7 +94,7 @@ TEST(ThumbnailAtlas, ComposingRepeatsTheEdgesIntoTheGutter)
   EXPECT_EQ(texel(page, 2 * cellStride, 0), (Texel{ 99, 99, 99, 99 }));
 
   EXPECT_FALSE(composeCell(page, cellsPerPage, coordinateImage(10, 6)));
-  EXPECT_FALSE(composeCell(page, 0, CellImage{ 4, 4, {} }));
+  EXPECT_FALSE(composeCell(page, 0, RgbaImage{ 4, 4, {} }));
 }
 
 TEST(AtlasPageSchedule, HoldsEachPageToOneWritePerInterval)

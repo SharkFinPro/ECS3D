@@ -46,7 +46,7 @@ namespace thumbnailTest
     bool m_open = false;
   };
 
-  inline thumbnail::CellImage solidCell(const std::uint8_t red)
+  inline thumbnail::RgbaImage solidCell(const std::uint8_t red)
   {
     return { 1, 1, { red, 2, 3, 255 } };
   }

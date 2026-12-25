@@ -1,6 +1,7 @@
 #ifndef TEXTURETHUMBNAIL_H
 #define TEXTURETHUMBNAIL_H
 
+#include "ThumbnailCell.h"
 #include "ThumbnailImage.h"
 #include <cstdint>
 #include <optional>
@@ -8,7 +9,7 @@
 
 namespace thumbnail
 {
-  constexpr std::uint32_t textureThumbnailSide = 128;
+  constexpr std::uint32_t textureThumbnailSide = cellSide;
   constexpr std::uint32_t maxTextureSide = 16384;
   constexpr std::uint64_t maxDecodedBytes = 512ULL * 1024 * 1024;
 

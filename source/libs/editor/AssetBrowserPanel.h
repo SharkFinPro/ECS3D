@@ -15,6 +15,7 @@ class AssetCreateFlow;
 class AssetRegistry;
 enum class ImportClashChoice;
 class TerrainCreateFlow;
+class TextureThumbnails;
 struct GeneratedTerrain;
 class GpuAssetCache;
 class EditorSelection;
@@ -67,6 +68,10 @@ private:
 
   std::shared_ptr<GpuAssetCache> m_assetCache;
 
+  // After m_assetCache, whose renderer its page textures belong to.
+  std::unique_ptr<TextureThumbnails> m_thumbnails;
+  size_t m_thumbnailRegistryVersion = 0;
+
   // Shared with the object tree + Inspector; a tile click writes the Asset kind here.
   std::shared_ptr<EditorSelection> m_selection;
 
@@ -101,7 +106,12 @@ private:
 
   [[nodiscard]] static std::string displayName(const AssetRecord& record);
 
-  void displayAsset(const uuids::uuid& uuid, const AssetRecord& record, float cellSize, const std::string& name) const;
+  // Brings the thumbnails up to date with the project and the registry before the tiles are drawn.
+  void updateThumbnails();
+
+  // shown is false while the panel is hidden, so that no thumbnail is asked for.
+  void displayAsset(const uuids::uuid& uuid, const AssetRecord& record, float cellSize, const std::string& name,
+                    bool shown) const;
 
   // The search row ("+", search, sort) and the type filter chips above the grid.
   void displaySearchRow();

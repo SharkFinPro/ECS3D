@@ -196,7 +196,7 @@ namespace thumbnail
     // Taken first, so a file that changes while it is being read is tried again.
     const Stamp stamp = stampOf(job.file);
 
-    std::optional<CellImage> image;
+    std::optional<RgbaImage> image;
     try
     {
       image = m_maker(job.file);
@@ -215,7 +215,7 @@ namespace thumbnail
   }
 
   void ThumbnailWorker::publish(const Job& job, const std::uint64_t serial, const Stamp& stamp,
-                                std::optional<CellImage> image)
+                                std::optional<RgbaImage> image)
   {
     const std::lock_guard lock(m_mutex);
     const auto found = m_running.find(job.id);

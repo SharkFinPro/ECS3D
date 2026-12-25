@@ -38,7 +38,7 @@ namespace thumbnail
 
   // Draws the image into its cell of a pageSide x pageSide RGBA8 page, repeating its edge texels into the
   // gutter so that filtering never reaches a neighbor. False, leaving the page alone, for a bad size or cell.
-  bool composeCell(std::vector<std::uint8_t>& page, std::uint32_t cell, const CellImage& image);
+  bool composeCell(std::vector<std::uint8_t>& page, std::uint32_t cell, const RgbaImage& image);
 
   // Which cell of which page each asset has. Not thread-safe.
   class ThumbnailAtlas

@@ -27,7 +27,7 @@ namespace thumbnail
     return { left * texel, top * texel, (left + slot.width) * texel, (top + slot.height) * texel };
   }
 
-  bool composeCell(std::vector<std::uint8_t>& page, const std::uint32_t cell, const CellImage& image)
+  bool composeCell(std::vector<std::uint8_t>& page, const std::uint32_t cell, const RgbaImage& image)
   {
     if (cell >= cellsPerPage || !fitsCell(image) || page.size() != std::size_t{pageSide} * pageSide * 4)
     {

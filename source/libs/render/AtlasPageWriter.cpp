@@ -81,7 +81,7 @@ namespace thumbnail
     }
   }
 
-  std::uint64_t AtlasPageWriter::place(const std::uint32_t page, const std::uint32_t cell, CellImage image)
+  std::uint64_t AtlasPageWriter::place(const std::uint32_t page, const std::uint32_t cell, RgbaImage image)
   {
     std::uint64_t ticket;
     {
