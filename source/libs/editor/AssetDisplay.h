@@ -25,6 +25,7 @@ namespace assetDisplay {
       case AssetType::Prefab:  return "Prefab";
       case AssetType::Terrain: return "Terrain";
       case AssetType::ParticleEffect: return "Particle Effect";
+      case AssetType::Audio:   return "Audio";
       default:                 return "Unknown";
     }
   }
@@ -61,6 +62,7 @@ namespace assetDisplay {
       case AssetType::Prefab:  return gc::SecIcon::block;
       case AssetType::Terrain: return gc::SecIcon::sphere;
       case AssetType::ParticleEffect: return gc::SecIcon::block;
+      case AssetType::Audio:   return gc::SecIcon::speaker;
       default:                 return gc::SecIcon::none;
     }
   }
@@ -75,6 +77,7 @@ namespace assetDisplay {
       case AssetType::Prefab: return theme::prefabBlue;
       case AssetType::Terrain: return theme::sceneGreen;
       case AssetType::ParticleEffect: return theme::prefabBlue;
+      case AssetType::Audio: return theme::audioPink;
       case AssetType::Texture:
       default:                return theme::accent;
     }

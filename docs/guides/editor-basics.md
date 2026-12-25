@@ -130,12 +130,13 @@ separate history for the play session, and Stop returns you to your authored his
 
 ## The Assets panel
 
-The "Assets" panel shows models, textures, scripts, prefabs and scenes. It has a search box, a sort combo
+The "Assets" panel shows models, textures, sounds, scripts, prefabs and scenes. It has a search box, a sort combo
 and type filter chips.
 
 - The plus button, the right-click menu on empty space, and the Assets menu in the title bar create assets:
-  New Scene, New Prefab, New Script and New Terrain. The Assets menu also has Import Model and Import
-  Texture, which open a file dialog. Import Model refuses a file whose contents plainly do not match its extension (for
+  New Scene, New Prefab, New Script and New Terrain. The Assets menu also has Import Model, Import
+  Texture and Import Audio (`.wav`, `.flac` or `.mp3`), which open a file dialog. A sound is only stored in the
+  project; nothing plays it yet. Import Model refuses a file whose contents plainly do not match its extension (for
   example a text file named `.glb`), with the reason in the dialog and a warning in the Console; a model that passes
   this check but still fails to parse is logged by name when the renderer first loads it. New Terrain is covered in
   [Terrain](terrain.md).
@@ -150,7 +151,7 @@ and type filter chips.
 - Double-click a scene to make it the active scene. You can also drag a scene onto the viewport.
 - Drag a model or texture onto a matching slot in the Inspector. Drag a prefab onto the Objects panel to
   instantiate it, or onto an object row to instantiate it as a child.
-- Selecting an asset shows it in the Inspector. Models, textures, scripts and prefabs can be renamed
+- Selecting an asset shows it in the Inspector. Models, textures, sounds, scripts and prefabs can be renamed
   there, which changes only the display name. The rename applies when you press Enter or click away, as one undo
   step, and Escape cancels it. A scene can be renamed too, which changes the scene's real name;
   a name another asset already uses is refused. Prefab contents are editable in place.
@@ -232,8 +233,8 @@ text field wants keyboard input.
 - File, then Save (Ctrl+S) writes the project to disk. Save As... (Ctrl+Shift+S) picks a new location.
 - File, then New and File, then Open replace the whole project. Dropping a project file or project folder on the
   window, on its own, opens it too.
-- Drop models (`.glb`, `.gltf`, `.obj`, `.fbx`) and textures (`.png`, `.jpg`, `.jpeg`, `.tga`, `.bmp`) on the
-  window to import them together. A dialog lists what will be imported and what will not, with the reason, and
+- Drop models (`.glb`, `.gltf`, `.obj`, `.fbx`), textures (`.png`, `.jpg`, `.jpeg`, `.tga`, `.bmp`) and sounds
+  (`.wav`, `.flac`, `.mp3`) on the window to import them together. `.ogg` is not supported. A dialog lists what will be imported and what will not, with the reason, and
   asks once about names already used. Files a dropped model brings along can be dropped with it. A project with
   no folder opens Save As first; drop the files again afterwards. Each imported asset is one undo step.
 - If you have unsaved edits, New, Open and closing the window ask whether to Save, Don't Save or Cancel.

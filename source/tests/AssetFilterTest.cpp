@@ -138,3 +138,12 @@ TEST(AssetTypeFilter, EqualityComparesMembership)
   b.toggle(AssetType::Model);
   EXPECT_EQ(a, b);
 }
+
+TEST(AssetTypeFilter, AudioIsFilterable)
+{
+  AssetTypeFilter filter;
+  filter.toggle(AssetType::Audio);
+
+  EXPECT_TRUE(filter.matches(AssetType::Audio));
+  EXPECT_FALSE(filter.matches(AssetType::Texture));
+}

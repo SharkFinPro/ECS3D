@@ -193,6 +193,8 @@ private:
   // Read-only .cs source preview (from the cached source, loaded editor-side).
   void displayScriptBody();
 
+  void displayAudioBody() const;
+
   // Is-active indicator + a "Load Scene" button (reusing LoadSceneCallback, gated on editable).
   void displaySceneBody(const AssetRecord& record, const std::optional<uuids::uuid>& activeSceneUUID);
 

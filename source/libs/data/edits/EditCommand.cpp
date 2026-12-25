@@ -134,6 +134,7 @@ namespace {
     {
       case AssetType::Model:
       case AssetType::Texture:
+      case AssetType::Audio:
         asset["path"] = path;
         break;
       case AssetType::Terrain:

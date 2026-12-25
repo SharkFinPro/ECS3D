@@ -275,6 +275,7 @@ TEST(AssetCreateFlowTypes, OnlyModelTextureAndScriptWriteFiles)
 
   EXPECT_TRUE(AssetCreateFlow::writesFiles(Type::Model));
   EXPECT_TRUE(AssetCreateFlow::writesFiles(Type::Texture));
+  EXPECT_TRUE(AssetCreateFlow::writesFiles(Type::Audio));
   EXPECT_TRUE(AssetCreateFlow::writesFiles(Type::Script));
   EXPECT_FALSE(AssetCreateFlow::writesFiles(Type::Scene));
   EXPECT_FALSE(AssetCreateFlow::writesFiles(Type::Prefab));
@@ -299,6 +300,18 @@ TEST_F(AssetCreateFlowTest, ModelAndTextureJsonCarryTheImportedPath)
   m_flow.begin(AssetCreateFlow::Type::Texture, "C:/art/wood.png", "wood");
   EXPECT_EQ(m_flow.addAssetJson(id, "assets/textures/wood.png", "unused"),
             (nlohmann::json{ { "assetType", "texture" }, { "uuid", uuid }, { "path", "assets/textures/wood.png" } }));
+}
+
+TEST_F(AssetCreateFlowTest, AudioJsonCarriesTheImportedPath)
+{
+  const auto id = makeUUID(8);
+
+  m_flow.begin(AssetCreateFlow::Type::Audio, "C:/sounds/jump.wav", "jump");
+
+  EXPECT_EQ(AssetCreateFlow::importKindOf(m_flow.pending().type), ImportKind::audio);
+  EXPECT_EQ(m_flow.addAssetJson(id, "assets/audio/jump.wav", "unused"),
+            (nlohmann::json{ { "assetType", "audio" }, { "uuid", uuids::to_string(id) },
+                             { "path", "assets/audio/jump.wav" } }));
 }
 
 TEST_F(AssetCreateFlowTest, SceneJsonCarriesTheName)

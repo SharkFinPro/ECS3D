@@ -808,3 +808,51 @@ TEST(RecordEdits, AddAssetOfANewSceneUnderAFreeOrEmptyNameRecordsTheNameTheServe
   ASSERT_TRUE(replication::applyAddAsset(scene.assetRegistry, sceneManager, scene.componentRegistry, unnamed));
   EXPECT_EQ(scene.assetRegistry.getByUUID(someOtherUUID())->path, "New Scene");
 }
+
+TEST(RecordEdits, AddingRenamingAndRemovingAnAudioAssetCanEachBeUndone)
+{
+  AssetScene scene;
+  SceneManager sceneManager;
+  edits::EditHistory history;
+  const auto uuid = someOtherUUID();
+  const nlohmann::json asset = { { "assetType", "audio" }, { "uuid", uuidString(uuid) },
+                                 { "path", "assets/audio/jump.wav" } };
+  const auto record = [&] { return scene.assetRegistry.getByUUIDOfType(uuid, AssetType::Audio); };
+  const auto undo = [&] {
+    const auto outcome = history.undo(*scene.objectManager, &scene.assetRegistry);
+    EXPECT_TRUE(outcome.messagePayload.has_value());
+    return outcome.messagePayload.value();
+  };
+
+  const auto added = edits::commandForAddAsset(asset, scene.assetRegistry);
+  ASSERT_TRUE(added.has_value());
+  history.record(*added);
+  replication::applyAddAsset(scene.assetRegistry, sceneManager, scene.componentRegistry, asset);
+  ASSERT_NE(record(), nullptr);
+
+  const auto renameOp = replication::buildRenameAsset(uuid, "Hop");
+  const auto renamed = edits::commandForRenameAsset(renameOp, scene.assetRegistry);
+  ASSERT_TRUE(renamed.has_value());
+  history.record(*renamed);
+  replication::applyRenameAsset(scene.assetRegistry, sceneManager, renameOp);
+  EXPECT_EQ(record()->displayName, "Hop");
+
+  const auto removeOp = replication::buildRemoveAsset(uuid);
+  const auto removed = edits::commandForRemoveAsset(removeOp, scene.assetRegistry, sceneManager);
+  ASSERT_TRUE(removed.has_value());
+  history.record(*removed);
+  replication::applyRemoveAsset(scene.assetRegistry, sceneManager, removeOp);
+  ASSERT_EQ(record(), nullptr);
+
+  replication::applyAddAsset(scene.assetRegistry, sceneManager, scene.componentRegistry,
+                             replication::unpackAddAsset(undo()));
+  ASSERT_NE(record(), nullptr);
+  EXPECT_EQ(record()->path, "assets/audio/jump.wav");
+  EXPECT_EQ(record()->displayName, "Hop");
+
+  replication::applyRenameAsset(scene.assetRegistry, sceneManager, replication::unpackRenameAsset(undo()));
+  EXPECT_EQ(record()->displayName, "");
+
+  replication::applyRemoveAsset(scene.assetRegistry, sceneManager, replication::unpackRemoveAsset(undo()));
+  EXPECT_EQ(record(), nullptr);
+}

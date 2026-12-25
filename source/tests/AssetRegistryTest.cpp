@@ -883,3 +883,66 @@ TEST(AssetRegistry, ApplyAddAssetRegistersATerrainOnlyUnderItsCanonicalPath)
   ASSERT_NE(record, nullptr);
   EXPECT_EQ(record->type, AssetType::Terrain);
 }
+
+TEST(AssetRegistry, AnAudioRecordRoundTripsThroughJsonAndTheWire)
+{
+  AssetRegistry original;
+  original.registerAsset({ .uuid = otherUUID, .type = AssetType::Audio, .path = "assets/audio/jump.wav",
+                           .displayName = "Jump" });
+
+  const auto json = original.serialize();
+  ASSERT_EQ(json.at("audio").size(), 1u);
+  EXPECT_EQ(json.at("audio").at(0).at("filePath"), "assets/audio/jump.wav");
+  AssetRegistry fromJson;
+  fromJson.loadFromJSON(json);
+
+  net::Message message(net::MessageType::snapshot);
+  original.pack(message);
+  net::MessageReader reader(message);
+  AssetRegistry fromWire;
+  fromWire.unpack(reader);
+
+  for (const auto* registry : { &fromJson, &fromWire })
+  {
+    const auto* record = registry->getByUUIDOfType(otherUUID, AssetType::Audio);
+    ASSERT_NE(record, nullptr);
+    EXPECT_EQ(record->path, "assets/audio/jump.wav");
+    EXPECT_EQ(record->displayName, "Jump");
+  }
+}
+
+TEST(AssetRegistry, AProjectWithoutAnAudioArrayLoads)
+{
+  AssetRegistry source;
+  source.registerAsset(texture(otherUUID, "assets/textures/brick.png"));
+  auto json = source.serialize();
+  json.erase("audio");
+
+  AssetRegistry loaded;
+  loaded.loadFromJSON(json);
+
+  EXPECT_NE(loaded.getByUUID(otherUUID), nullptr);
+  EXPECT_EQ(loaded.getAssets().size(), 1u);
+}
+
+TEST(AssetRegistry, ApplyAddAssetTakesAnAudioPathOnlyWhenItStaysInTheProject)
+{
+  const fixtures::Scene scene;
+  AssetRegistry registry;
+  SceneManager sceneManager;
+  const auto add = [&](const std::string& path) {
+    const nlohmann::json asset = { { "assetType", "audio" }, { "uuid", uuids::to_string(otherUUID) },
+                                   { "path", path } };
+    replication::applyAddAsset(registry, sceneManager, scene.componentRegistry, asset);
+    return registry.getByUUIDOfType(otherUUID, AssetType::Audio);
+  };
+
+  for (const std::string path : { "", "C:\\sounds\\jump.wav", "/sounds/jump.wav", "../jump.wav" })
+  {
+    EXPECT_EQ(add(path), nullptr) << path;
+  }
+
+  const auto* record = add("assets/audio/jump.wav");
+  ASSERT_NE(record, nullptr);
+  EXPECT_EQ(record->path, "assets/audio/jump.wav");
+}

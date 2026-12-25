@@ -272,7 +272,8 @@ nlohmann::json AssetRegistry::serialize() const
     { "scripts", nlohmann::json::array() },
     { "prefabs", nlohmann::json::array() },
     { "particleEffects", nlohmann::json::array() },
-    { "terrains", nlohmann::json::array() }
+    { "terrains", nlohmann::json::array() },
+    { "audio", nlohmann::json::array() }
   };
 
   // A rename sets a display-name override on the record; write it (append only, omitted when empty) so a
@@ -334,6 +335,9 @@ nlohmann::json AssetRegistry::serialize() const
       case AssetType::Terrain:
         data["terrains"].push_back(withDisplayName({ { "filePath", record.path }, { "uuid", uuidString } }, record));
         break;
+      case AssetType::Audio:
+        data["audio"].push_back(withDisplayName({ { "name", record.path }, { "filePath", record.path }, { "uuid", uuidString } }, record));
+        break;
       default:
         break;
     }
@@ -364,6 +368,19 @@ void AssetRegistry::loadFromJSON(const nlohmann::json& assetsData)
       registerAsset({
         .uuid = uuids::uuid::from_string(std::string(assetData.at("uuid"))).value(),
         .type = AssetType::Texture,
+        .path = assetData.at("filePath"),
+        .displayName = assetData.value("displayName", std::string{})
+      });
+    }
+  }
+
+  if (assetsData.contains("audio"))
+  {
+    for (const auto& assetData : assetsData.at("audio"))
+    {
+      registerAsset({
+        .uuid = uuids::uuid::from_string(std::string(assetData.at("uuid"))).value(),
+        .type = AssetType::Audio,
         .path = assetData.at("filePath"),
         .displayName = assetData.value("displayName", std::string{})
       });
@@ -438,7 +455,8 @@ void AssetRegistry::pack(net::Message& message) const
   {
     if (record.type == AssetType::Model || record.type == AssetType::Texture
         || record.type == AssetType::Script || record.type == AssetType::Prefab
-        || record.type == AssetType::ParticleEffect || record.type == AssetType::Terrain)
+        || record.type == AssetType::ParticleEffect || record.type == AssetType::Terrain
+        || record.type == AssetType::Audio)
     {
       records.push_back(&record);
     }

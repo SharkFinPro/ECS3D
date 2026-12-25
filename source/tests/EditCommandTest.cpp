@@ -216,6 +216,8 @@ TEST(EditCommand, AssetLabelsNameTheAssetTheWayTheAssetBrowserDoes)
   EXPECT_EQ(labelOf(edits::EditCommand::removeAsset(id, AssetType::Texture, "textures/wall/brick.png", "", "", ""),
                     scene),
             "Delete Asset brick.png");
+  EXPECT_EQ(labelOf(edits::EditCommand::removeAsset(id, AssetType::Audio, "assets/audio/jump.wav", "", "", ""), scene),
+            "Delete Asset jump.wav");
 }
 
 TEST(EditCommand, AssetLabelsReadAsGenericWhenTheDerivedNameIsEmpty)

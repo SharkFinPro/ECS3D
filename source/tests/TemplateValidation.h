@@ -187,6 +187,7 @@ namespace templateValidation {
     ProjectAssets found;
     registerFiles(folder, context, listOf(assets, "models"), found.modelUUIDs, found, problems);
     registerFiles(folder, context, listOf(assets, "textures"), found.textureUUIDs, found, problems);
+    registerFiles(folder, context, listOf(assets, "audio"), found.assetUUIDs, found, problems);
 
     found.scenes = listOf(assets, "scenes");
     found.prefabs = listOf(assets, "prefabs");

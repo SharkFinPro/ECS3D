@@ -15,7 +15,14 @@ namespace
 
   std::string assetsFolder(const ImportKind kind)
   {
-    return kind == ImportKind::model ? "assets/models" : "assets/textures";
+    switch (kind)
+    {
+      case ImportKind::model: return "assets/models";
+      case ImportKind::texture: return "assets/textures";
+      case ImportKind::audio: return "assets/audio";
+    }
+
+    return {};
   }
 
   std::string targetPath(const AssetImportPlan& plan, const std::string& stem)

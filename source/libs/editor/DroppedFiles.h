@@ -40,6 +40,18 @@ namespace droppedFiles {
     return extension;
   }
 
+  // The file picker's form of audioImportExtensions: "wav,flac,mp3".
+  [[nodiscard]] inline std::string audioPickerFilter()
+  {
+    std::string filter;
+    for (const auto extension : audioImportExtensions)
+    {
+      filter += (filter.empty() ? "" : ",") + std::string(extension.substr(1));
+    }
+
+    return filter;
+  }
+
   // A project folder, a ".ecs3d" file, or a ".json" file that loads as a project.
   [[nodiscard]] inline bool isProject(const std::filesystem::path& path)
   {
@@ -80,6 +92,11 @@ namespace droppedFiles {
       return ImportKind::texture;
     }
 
+    if (std::ranges::find(audioImportExtensions, extension) != audioImportExtensions.end())
+    {
+      return ImportKind::audio;
+    }
+
     return std::nullopt;
   }
 
@@ -101,7 +118,7 @@ namespace droppedFiles {
       else
       {
         dropped.unused.push_back({ path, std::filesystem::is_directory(path, error)
-          ? "not a project folder" : "not a model, texture or project" });
+          ? "not a project folder" : "not a model, texture, sound or project" });
       }
     }
 

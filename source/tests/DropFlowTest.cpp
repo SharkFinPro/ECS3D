@@ -289,3 +289,26 @@ TEST_F(DropFlowTest, ReplaceIsAskedAgainForWhatCannotBeReplaced)
   EXPECT_TRUE(importBatch::mustAsk(plan, ImportClashChoice::replace));
   EXPECT_FALSE(importBatch::mustAsk(plan, ImportClashChoice::keepBoth));
 }
+
+TEST_F(DropFlowTest, SoundsImportWhateverTheirCaseAndOggIsUnused)
+{
+  drop({ write("jump.wav"), write("music.MP3"), write("wind.FlAc"), write("chime.ogg") });
+
+  ASSERT_EQ(m_flow->plans().size(), 3u);
+  for (const auto& plan : m_flow->plans())
+  {
+    EXPECT_EQ(plan.kind, ImportKind::audio);
+  }
+  ASSERT_EQ(m_flow->unused().size(), 1u);
+  EXPECT_EQ(m_flow->unused()[0].file.filename(), "chime.ogg");
+  EXPECT_EQ(m_flow->unused()[0].reason, "not a model, texture, sound or project");
+
+  m_flow->confirm(std::nullopt, true);
+
+  EXPECT_EQ(m_published, (Paths{ "assets/audio/jump.wav", "assets/audio/music.MP3", "assets/audio/wind.FlAc" }));
+}
+
+TEST(DroppedFiles, TheAudioPickerFilterListsTheImportedSoundExtensions)
+{
+  EXPECT_EQ(droppedFiles::audioPickerFilter(), "wav,flac,mp3");
+}

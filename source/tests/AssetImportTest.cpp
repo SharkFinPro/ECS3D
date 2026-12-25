@@ -113,6 +113,22 @@ TEST_F(AssetImportTest, AModelAloneAndATextureStaySingleFiles)
   EXPECT_EQ(contents(m_root / "assets" / "textures" / "wood.png"), "png");
 }
 
+TEST_F(AssetImportTest, ASoundIsCopiedToTheAudioFolderAndANameClashIsAskedAbout)
+{
+  const auto source = write("source/jump.wav", "one");
+  EXPECT_EQ(executeAssetImport(plan(source, "", ImportKind::audio)).path, "assets/audio/jump.wav");
+  EXPECT_EQ(contents(m_root / "assets" / "audio" / "jump.wav"), "one");
+
+  write("source/jump.wav", "two");
+  const auto again = plan(source, "", ImportKind::audio);
+  EXPECT_TRUE(again.clash);
+  EXPECT_TRUE(again.replaceable);
+  EXPECT_NE(executeAssetImport(again).error, "");
+  EXPECT_EQ(executeAssetImport(again, ImportClashChoice::keepBoth).path, "assets/audio/jump-1.wav");
+  EXPECT_EQ(executeAssetImport(again, ImportClashChoice::replace).path, "assets/audio/jump.wav");
+  EXPECT_EQ(contents(m_root / "assets" / "audio" / "jump.wav"), "two");
+}
+
 TEST_F(AssetImportTest, ARefusedReferenceWritesNothingAnywhere)
 {
   write("outside.bin", "secret");

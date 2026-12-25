@@ -130,7 +130,7 @@ with no folder; a model import is checked by the headless `ModelImportCheck.h` (
 member, NUL bytes) before `AssetImport.h` copies it (see [project-layout.md](project-layout.md)), and
 `AssetCreateFlow` holds the Replace / Keep both question for the create popup; dropped files arrive during event
 polling, so `SaveUI` only queues them (not inside a file dialog) and `FileDropDialog` hands them to `DropFlow` in
-the GUI pass, which sorts them by type (`DroppedFiles.h`), opens a lone project or lists models and textures for
+the GUI pass, which sorts them by type (`DroppedFiles.h`), opens a lone project or lists models, textures and sounds for
 one import, sharing `ImportBatch.h` with the menu, and refuses a drop while any modal is open; every load and a root
 change reach `GpuAssetCache::setProjectRoot` through a callback; also owns the unsaved-changes gate - the save-point
 comparison and the perform/ignore/prompt decision are the headless `UnsavedChanges.h` (see

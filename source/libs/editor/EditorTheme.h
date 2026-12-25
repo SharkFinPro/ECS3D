@@ -67,6 +67,7 @@ namespace theme {
     inline const ImVec4 scriptAmber = v4(230, 179, 90);  // #e6b35a
     inline const ImVec4 sceneGreen  = v4(92, 194, 133);  // #5cc285
     inline const ImVec4 prefabBlue  = v4(96, 165, 250);  // #60a5fa
+    inline const ImVec4 audioPink   = v4(236, 122, 176); // #ec7ab0
   }
 
   // Defined after the defaults they copy, in the same header. Inline variables are only partially
@@ -111,6 +112,7 @@ namespace theme {
   inline ImVec4 scriptAmber = defaults::scriptAmber;
   inline ImVec4 sceneGreen  = defaults::sceneGreen;
   inline ImVec4 prefabBlue  = defaults::prefabBlue;
+  inline ImVec4 audioPink   = defaults::audioPink;
 
   // The palette as data, so the settings panel can list, persist and reset it without naming every
   // token. group orders the UI; key is the settings-file name and must not change once shipped. A token
@@ -162,6 +164,7 @@ namespace theme {
       { "Assets",   "Script",         "scriptAmber", &scriptAmber, &defaults::scriptAmber },
       { "Assets",   "Scene",          "sceneGreen",  &sceneGreen,  &defaults::sceneGreen },
       { "Assets",   "Prefab",         "prefabBlue",  &prefabBlue,  &defaults::prefabBlue },
+      { "Assets",   "Audio",          "audioPink",   &audioPink,   &defaults::audioPink },
       { "Assets",   "Badge background", "cardBadgeBg",   &cardBadgeBg,   &defaults::cardBadgeBg },
       { "Assets",   "Badge text",       "cardBadgeText", &cardBadgeText, &defaults::cardBadgeText },
     });

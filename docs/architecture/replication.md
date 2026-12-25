@@ -186,7 +186,7 @@ the scene's registry record. It is refused (the function returns false,
 nothing changes, the server reports it and still re-snapshots, both
 [rate limited](apps.md#bad-client-messages)) for an unknown uuid, a scene record with no
 `SceneAsset`, or a name `replication::isSceneNameAvailable` rejects: blank, or the registry path key of any other
-record (another scene, a prefab, a model or texture path) or another scene's name. The editor's name field asks
+record (another scene, a prefab, a model, texture or sound path) or another scene's name. The editor's name field asks
 that same function, so the UI and the server agree. Renaming to the current name is a successful no-op. **Delete succeeds and references
 dangle** — `removeAsset` drops the record; `GpuAssetCache`/`AssetRegistry` lookups already null-tolerate a
 missing uuid so referencing slots just show "None" in the inspector and the viewport draws the missing-asset
@@ -207,10 +207,10 @@ so `applyAddAsset` rebuilds the scene under its own uuid with its objects (uuids
 body that does not parse or load adds nothing, and so does a scene add for a uuid the `SceneManager`
 already holds. A scene add whose name another scene or any registry path key (a prefab, say) already holds is
 renamed with a " (N)" suffix, and so is a scene loaded from a snapshot or file. Any other add (prefab, model,
-texture, script) whose key belongs to a record of a different type is refused instead, with a warning
+texture, audio, script) whose key belongs to a record of a different type is refused instead, with a warning
 (`applyAddAsset` returns false and the server logs the refusal); a same-type prefab or particle effect updates its body.
 `applyAddAsset` also refuses, with a logged reason, a record `refuseAddedAssetReason` rejects: a nil uuid; a
-`name` or `displayName` over `maxAssetNameLength` (256) bytes; a model, texture, script or terrain whose path
+`name` or `displayName` over `maxAssetNameLength` (256) bytes; a model, texture, audio, script or terrain whose path
 is empty, absolute (a leading slash or backslash, a drive letter) or climbs out with `..` (a script with a
 `className` may have no path); a prefab whose body is not a JSON object with a `name` string and `components` and
 `scripts` arrays; a `particleEffect` whose body `ParticleEffect::loadFromJSON` rejects (clamping is not a rejection).
@@ -226,6 +226,8 @@ It offers them from a "+" button and an empty-space context menu, not only the m
 Each prefills a unique default name (`AssetNaming.h`).
 The panel refuses a taken script name, and a taken scene or prefab name.
 Scenes, prefabs and particle effects share one name space, because the registry keys them by path.
+A sound is a file-backed record like a texture: a uuid and a project-relative path, with the wire type `audio` and an
+`audio` array in the project file, which an older project may lack. Nothing decodes it.
 A particle effect is a name-keyed record like a prefab, with its JSON body inline and the wire type `particleEffect`; `AssetRegistry::particleEffect(uuid)` returns the parsed effect, cached against the body string. Projects save effects in a `particleEffects` array beside `prefabs`, and the snapshot carries them with the other flat assets. A project record whose effect body no longer loads is refused on load and so dropped on the next save, the same as a prefab.
 
 ## Project identity
