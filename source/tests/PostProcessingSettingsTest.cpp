@@ -62,7 +62,7 @@ namespace {
 TEST_F(PostProcessingSettings, DefaultsLeaveTheImageUnchanged)
 {
   const SettingsStore settings(m_file);
-  const auto values = post::read(settings, post::editorKeys);
+  const auto values = post::load(settings, post::editorKeys);
 
   EXPECT_FALSE(values.taa);
   EXPECT_EQ(values.toneMap, post::ToneMap::clamp);
@@ -76,13 +76,13 @@ TEST_F(PostProcessingSettings, ValuesRoundTripThroughTheFileUnderEachAppsKeys)
 {
   {
     SettingsStore settings(m_file);
-    post::write(settings, post::editorKeys, everythingChanged());
+    post::save(settings, post::editorKeys, everythingChanged());
   }
 
   const SettingsStore settings(m_file);
 
-  EXPECT_EQ(post::read(settings, post::editorKeys), everythingChanged());
-  EXPECT_EQ(post::read(settings, post::clientKeys), post::PostProcessing{});
+  EXPECT_EQ(post::load(settings, post::editorKeys), everythingChanged());
+  EXPECT_EQ(post::load(settings, post::clientKeys), post::PostProcessing{});
   EXPECT_TRUE(settings.get<bool>("editor.display.taa", false));
   EXPECT_EQ(settings.get<std::string>("editor.display.toneMap", ""), "acesFitted");
 }
@@ -102,7 +102,7 @@ TEST_F(PostProcessingSettings, WrongTypesAndUnknownNamesFallBackToDefaults)
 
   const SettingsStore settings(m_file);
 
-  EXPECT_EQ(post::read(settings, post::clientKeys), post::PostProcessing{});
+  EXPECT_EQ(post::load(settings, post::clientKeys), post::PostProcessing{});
 }
 
 TEST_F(PostProcessingSettings, OutOfRangeStoredNumbersAreClamped)
@@ -115,7 +115,7 @@ TEST_F(PostProcessingSettings, OutOfRangeStoredNumbersAreClamped)
   })");
 
   const SettingsStore settings(m_file);
-  const auto values = post::read(settings, post::clientKeys);
+  const auto values = post::load(settings, post::clientKeys);
 
   EXPECT_EQ(values.taaCurrentWeight, post::minTaaCurrentWeight);
   EXPECT_EQ(values.exposureEv, post::maxExposureEv);

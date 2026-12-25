@@ -72,7 +72,7 @@ namespace postProcessingSettings {
     return values;
   }
 
-  PostProcessing read(const SettingsStore& settings, const Keys& keys)
+  PostProcessing load(const SettingsStore& settings, const Keys& keys)
   {
     const PostProcessing defaults;
 
@@ -91,7 +91,7 @@ namespace postProcessingSettings {
     };
   }
 
-  void write(SettingsStore& settings, const Keys& keys, const PostProcessing& values)
+  void save(SettingsStore& settings, const Keys& keys, const PostProcessing& values)
   {
     const PostProcessing clamped = clamp(values);
 

@@ -669,7 +669,7 @@ void SettingsPanel::displayPostProcessing()
 
   ImGui::Spacing();
 
-  auto values = postProcessingSettings::read(*m_settings, postProcessingSettings::editorKeys);
+  auto values = postProcessingSettings::load(*m_settings, postProcessingSettings::editorKeys);
 
   // Not short-circuited: every control has to draw each frame.
   bool changed = antiAliasingControls(values);
@@ -686,7 +686,7 @@ void SettingsPanel::displayPostProcessing()
 
   if (changed)
   {
-    postProcessingSettings::write(*m_settings, postProcessingSettings::editorKeys, values);
+    postProcessingSettings::save(*m_settings, postProcessingSettings::editorKeys, values);
   }
 }
 

@@ -612,7 +612,7 @@ void EditorApp::createRenderer()
     editorViewportSettings::readRayTracing(*m_settings), rendering->supportsRayTracing()));
 
   Log::info(LogCategory::editor, "Post processing: " + postProcessingSettings::describe(
-    postProcessingSettings::read(*m_settings, postProcessingSettings::editorKeys)));
+    postProcessingSettings::load(*m_settings, postProcessingSettings::editorKeys)));
 
   Log::info(LogCategory::editor, "Frame pacing: vsync " + std::string(vsync ? "on" : "off") + " (present mode " +
             vke::toString(rendering->getActivePresentMode()) + "), " +
@@ -777,7 +777,7 @@ void EditorApp::variableUpdate()
 void EditorApp::applyPostProcessing() const
 {
   const auto settings = toPostProcessSettings(
-    postProcessingSettings::read(*m_settings, postProcessingSettings::editorKeys));
+    postProcessingSettings::load(*m_settings, postProcessingSettings::editorKeys));
 
   m_sceneView->setPostProcessSettings(settings);
 

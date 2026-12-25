@@ -544,7 +544,7 @@ void ClientApp::createRenderer()
   };
 
   m_renderer = std::make_shared<vke::VulkanEngine>(engineConfig);
-  const auto postProcessing = postProcessingSettings::read(*m_settings, postProcessingSettings::clientKeys);
+  const auto postProcessing = postProcessingSettings::load(*m_settings, postProcessingSettings::clientKeys);
 
   m_sceneView = m_renderer->getRenderingManager()->createView({
     .name = "Scene View",

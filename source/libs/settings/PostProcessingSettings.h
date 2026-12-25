@@ -58,8 +58,8 @@ namespace postProcessingSettings {
   [[nodiscard]] PostProcessing clamp(PostProcessing values);
 
   // Clamped, so a hand-edited file cannot hand the renderer a value it throws on.
-  [[nodiscard]] PostProcessing read(const SettingsStore& settings, const Keys& keys);
-  void write(SettingsStore& settings, const Keys& keys, const PostProcessing& values);
+  [[nodiscard]] PostProcessing load(const SettingsStore& settings, const Keys& keys);
+  void save(SettingsStore& settings, const Keys& keys, const PostProcessing& values);
 
   // One line for the startup log.
   [[nodiscard]] std::string describe(const PostProcessing& values);
