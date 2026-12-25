@@ -3,8 +3,8 @@
 The root `AGENTS.md` summarizes this topic and links here. Read this file before changing the code it describes,
 and update it in the same change when that behavior moves.
 
-`ECS3DAudio` (`source/libs/audio`) is a small wrapper over miniaudio that loads sound files. It depends on
-`ECS3DLog`, glm and miniaudio, and nothing else in the engine. No app uses it yet, and the server is headless, so
+`ECS3DAudio` (`source/libs/audio`) is a small wrapper that plays sound files with an optional position. It depends
+on `ECS3DLog`, glm and miniaudio, and nothing else in the engine. No app uses it yet, and the server is headless, so
 it does not link it.
 
 ## Why miniaudio
@@ -14,15 +14,49 @@ libraries at run time, and includes WAV, FLAC and MP3 decoders, a mixer and a sp
 MIT No Attribution (MIT-0) at the user's choice, so it costs nothing at any revenue and needs no credit. It is fetched
 or installed as [build.md](build.md#dependencies-and-vcpkg) describes; only its header is used.
 
-## Clips
+## Engine, clips and voices
 
-`loadAudioClip` decodes a whole WAV, FLAC or MP3 file into float samples at the file's channel count and sample rate.
-It returns null for a missing, empty or undecodable file, and for one that decodes to more than
-`maxAudioClipSamples` (512 MB of samples). Every load decodes again, so caching belongs to the caller.
+`AudioEngine` opens the default device, or runs without one (`AudioOutput::none`), where `renderFrames` pulls the
+mix. When no device can be opened it warns once and carries on without one; the null backend is compiled out
+(`MA_NO_NULL`) so that such a machine reports `hasDevice() == false`.
 
-## Voice parameters and distance
+`loadClip` decodes a whole WAV, FLAC or MP3 file into float samples at the file's channel count and sample rate. It
+returns null for a missing, empty or undecodable file, and for one that decodes to more than `maxAudioClipSamples`
+(512 MB of samples). Every load decodes again, so caching belongs to the caller.
+
+`play` starts a voice and returns a `VoiceId`, an index with a generation, so an id of an ended voice does nothing.
+A voice shares its clip's samples and keeps the clip alive. An ended voice is freed by `collectFinished`, by the next
+`play`, or by the next call that changes it. The number of voices is not limited.
 
 `sanitizeVoiceParams` (`VoiceParams.h`) states how out-of-range and non-finite parameters are treated.
 
-The distance gain (`audioAttenuation`, `AudioAttenuation.h`) is linear: full at or inside `minDistance`, zero at or
-beyond `maxDistance`.
+## Distance, panning and handedness
+
+The distance gain is linear: full at or inside `minDistance`, zero at or beyond `maxDistance`.
+`audioAttenuation` (`AudioAttenuation.h`) is that formula, for code that has to decide what is audible. The mix uses
+miniaudio's linear model, and `AudioVoice` adjusts the `maxDistance` it passes so that the two agree:
+
+- miniaudio stops attenuating when its two distances are equal, and its device thread flushes denormals to zero, so
+  the voice keeps `maxDistance` at least 1e-6, or one float step, above `minDistance`. Equal distances then cut the
+  sound off just past them, as `audioAttenuation` does.
+- miniaudio's distances are approximate, so the voice pulls `maxDistance` in by 0.1%. This is noticeable when the
+  two distances are nearly equal compared with their size.
+
+The inverse model is not used because it never reaches zero.
+
+Panning is miniaudio's: at any distance above zero, a spatial sound straight ahead plays at half gain in each
+stereo channel, and one fully to a side plays at full gain there and a fifth in the other. A non-spatial voice is
+not panned or attenuated. Doppler is off, since positions are set in steps.
+
+The world is glm's right-handed one (+y up), which is also miniaudio's default: right is `cross(forward, up)`. A
+listener looking along +z therefore has -x on its right, as the camera does.
+
+## Threads
+
+Call `AudioEngine` from one thread. miniaudio mixes on its own thread, which advances each voice's playback state
+(cursor, end flag and node state). It allocates and frees nothing and never calls into the engine. miniaudio does not
+synchronize the listener's up vector, so changing it can misplace one block of panning.
+
+Known limit: if the device is lost and the system does not reroute it, voices stop advancing and are not collected.
+
+Without a device, `renderFrames` is the mixer and runs on the caller's thread.

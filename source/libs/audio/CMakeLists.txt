@@ -12,6 +12,10 @@ add_library(${PROJECT_NAME}
   AudioAttenuation.h
   AudioClip.cpp
   AudioClip.h
+  AudioEngine.cpp
+  AudioEngine.h
+  AudioVoice.cpp
+  AudioVoice.h
   MiniaudioImpl.cpp
   VoiceParams.cpp
   VoiceParams.h
@@ -33,9 +37,11 @@ target_link_libraries(${PROJECT_NAME}
 )
 
 # Struct layouts depend on some of these, so every file that includes miniaudio.h must see the same set.
+# MA_NO_NULL makes a machine with no sound fail to open a device instead of opening a silent one.
 target_compile_definitions(${PROJECT_NAME} PRIVATE
   MA_NO_ENCODING
   MA_NO_GENERATION
+  MA_NO_NULL
   MA_NO_RESOURCE_MANAGER
 )
 
