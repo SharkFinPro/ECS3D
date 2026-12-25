@@ -80,6 +80,86 @@ namespace componentField {
     return complete ? result : current;
   }
 
+  std::optional<float> readOptionalFloat(const Component& component, const nlohmann::json& data, const char* key,
+                                         const float current)
+  {
+    const auto it = data.find(key);
+    if (it == data.end())
+    {
+      return std::nullopt;
+    }
+
+    return readFloat(component, *it, key, current, NonNumber::skipped);
+  }
+
+  std::optional<bool> readBool(const char* owner, const nlohmann::json& data, const char* key)
+  {
+    const auto it = data.find(key);
+    if (it == data.end())
+    {
+      return std::nullopt;
+    }
+
+    if (!it->is_boolean())
+    {
+      throw RefusedPayload(std::string(owner) + ": " + key + " is not a bool");
+    }
+
+    return it->get<bool>();
+  }
+
+  std::optional<uuids::uuid> readUuid(const char* owner, const nlohmann::json& data, const char* key)
+  {
+    const auto it = data.find(key);
+    if (it == data.end())
+    {
+      return std::nullopt;
+    }
+
+    if (!it->is_string())
+    {
+      throw RefusedPayload(std::string(owner) + ": " + key + " is not a string");
+    }
+
+    const std::string text = it->get<std::string>();
+    if (text.empty())
+    {
+      return uuids::uuid{};
+    }
+
+    const auto parsed = uuids::uuid::from_string(text);
+    if (!parsed.has_value())
+    {
+      throw RefusedPayload(std::string(owner) + ": " + key + " is not a uuid");
+    }
+
+    return *parsed;
+  }
+
+  std::optional<std::uint32_t> readRestartSequence(const char* owner, const nlohmann::json& data)
+  {
+    const auto it = data.find("restartSequence");
+    if (it == data.end())
+    {
+      return std::nullopt;
+    }
+
+    constexpr std::uint64_t maxValue = std::numeric_limits<std::uint32_t>::max();
+
+    if (it->is_number_unsigned() && it->get<std::uint64_t>() <= maxValue)
+    {
+      return static_cast<std::uint32_t>(it->get<std::uint64_t>());
+    }
+
+    if (it->is_number_integer() && !it->is_number_unsigned() && it->get<std::int64_t>() >= 0
+        && static_cast<std::uint64_t>(it->get<std::int64_t>()) <= maxValue)
+    {
+      return static_cast<std::uint32_t>(it->get<std::int64_t>());
+    }
+
+    throw RefusedPayload(std::string(owner) + ": restartSequence is not a uint32");
+  }
+
   void warnNotFinite(const Component& component, const char* field)
   {
     const Object* owner = component.getOwner();

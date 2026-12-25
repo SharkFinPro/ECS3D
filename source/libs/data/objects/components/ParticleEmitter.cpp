@@ -5,92 +5,6 @@
 #include <nlohmann/json.hpp>
 #include <Protocol.h>
 #include <algorithm>
-#include <limits>
-#include <optional>
-#include <string>
-
-namespace {
-  // Absent keeps the current value; an empty string is nil; anything else has to be a uuid.
-  [[nodiscard]] std::optional<uuids::uuid> readEffect(const nlohmann::json& data)
-  {
-    const auto it = data.find("effect");
-    if (it == data.end())
-    {
-      return std::nullopt;
-    }
-
-    if (!it->is_string())
-    {
-      throw RefusedPayload("ParticleEmitter: effect is not a string");
-    }
-
-    const std::string text = it->get<std::string>();
-    if (text.empty())
-    {
-      return uuids::uuid{};
-    }
-
-    const auto parsed = uuids::uuid::from_string(text);
-    if (!parsed.has_value())
-    {
-      throw RefusedPayload("ParticleEmitter: effect is not a uuid");
-    }
-
-    return *parsed;
-  }
-
-  [[nodiscard]] std::optional<bool> readBool(const nlohmann::json& data, const char* key)
-  {
-    const auto it = data.find(key);
-    if (it == data.end())
-    {
-      return std::nullopt;
-    }
-
-    if (!it->is_boolean())
-    {
-      throw RefusedPayload(std::string("ParticleEmitter: ") + key + " is not a bool");
-    }
-
-    return it->get<bool>();
-  }
-
-  [[nodiscard]] std::optional<std::uint32_t> readRestartSequence(const nlohmann::json& data)
-  {
-    const auto it = data.find("restartSequence");
-    if (it == data.end())
-    {
-      return std::nullopt;
-    }
-
-    constexpr std::uint64_t maxValue = std::numeric_limits<std::uint32_t>::max();
-
-    if (it->is_number_unsigned() && it->get<std::uint64_t>() <= maxValue)
-    {
-      return static_cast<std::uint32_t>(it->get<std::uint64_t>());
-    }
-
-    if (it->is_number_integer() && !it->is_number_unsigned() && it->get<std::int64_t>() >= 0
-        && static_cast<std::uint64_t>(it->get<std::int64_t>()) <= maxValue)
-    {
-      return static_cast<std::uint32_t>(it->get<std::int64_t>());
-    }
-
-    throw RefusedPayload("ParticleEmitter: restartSequence is not a uint32");
-  }
-
-  [[nodiscard]] std::optional<float> readSpeed(const Component& component, const nlohmann::json& data,
-                                               const float current)
-  {
-    const auto it = data.find("speed");
-    if (it == data.end())
-    {
-      return std::nullopt;
-    }
-
-    return componentField::readFloat(component, *it, "speed", current, componentField::NonNumber::skipped);
-  }
-}
 
 ParticleEmitter::ParticleEmitter()
   : Component(ComponentType::particleEmitter)
@@ -198,11 +112,12 @@ void ParticleEmitter::loadFromJSON(const nlohmann::json& componentData)
 {
   // Everything is parsed before anything is assigned, so a bad field leaves the component as it was. A "playing"
   // key from an older file is ignored: playing is runtime state, so the authored value follows playOnStart.
-  const auto effect = readEffect(componentData);
-  const auto playOnStart = readBool(componentData, "playOnStart");
-  const auto restartSequence = readRestartSequence(componentData);
-  const auto speed = readSpeed(*this, componentData, getSpeed());
-  const auto destroyWhenFinished = readBool(componentData, "destroyWhenFinished");
+  constexpr const char* owner = "ParticleEmitter";
+  const auto effect = componentField::readUuid(owner, componentData, "effect");
+  const auto playOnStart = componentField::readBool(owner, componentData, "playOnStart");
+  const auto restartSequence = componentField::readRestartSequence(owner, componentData);
+  const auto speed = componentField::readOptionalFloat(*this, componentData, "speed", getSpeed());
+  const auto destroyWhenFinished = componentField::readBool(owner, componentData, "destroyWhenFinished");
 
   if (effect)
   {
