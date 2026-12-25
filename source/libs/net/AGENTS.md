@@ -17,12 +17,9 @@ notes are in [docs/architecture/transport.md](../../../docs/architecture/transpo
 - C# socket threads push inbound frames into the thread-safe `MessageQueue`, and the app loop drains it. Stop and
   disconnect join every socket thread before clearing the `g_activeServer`/`g_activeClient` pointers the callbacks
   read.
-- `MessageQueue.cpp`, `CommandLineSplit.cpp`, `ClientConnectionState.cpp`, `EditorConnections.cpp`, `RemoteStats.cpp`,
-  `ServerStats.cpp`, `StatsSubscriptions.cpp`, `NetServer.cpp`, `NetClient.cpp`, `PortFile.cpp`, `ServerConnector.cpp` and
-  `ServerProcess.cpp` compile into the test suite, so
-  they stay free of the CLR: every managed call belongs in `ManagedServerTransport`/`ManagedClientTransport`, behind
-  `ServerTransport`/`ClientTransport`. `EditToken.h` (`net::generateEditToken`, 128 bits from `std::random_device`) is
-  header-only so the suite can include it too, and so is `TrafficRates.h`.
+- Every source but the `Managed*Transport` classes belongs to `ECS3DNetCore`, which the test suite links and which
+  stays free of the CLR: every managed call belongs in `ManagedServerTransport`/`ManagedClientTransport`, behind
+  `ServerTransport`/`ClientTransport`.
 - `ServerConnector` runs `NetClient::connect` on its own thread. The app holds sends until it has seen the result, so
   `send()` on the main thread never reads a transport another thread is changing. Its hooks reach the server process
   and the net client, so destroy it before them.
