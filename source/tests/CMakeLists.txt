@@ -85,6 +85,7 @@ add_executable(${PROJECT_NAME}
   ComponentFiniteValuesTest.cpp
   ComponentLookupTest.cpp
   ChecksumScheduleTest.cpp
+  CameraCutTest.cpp
   CameraRangeTest.cpp
   CameraSelectionTest.cpp
   FixedJointTest.cpp
@@ -243,6 +244,8 @@ add_executable(${PROJECT_NAME}
   EditorViewportSettingsTest.cpp
   ClientDisplaySettingsTest.cpp
   FramePacingSettingsTest.cpp
+  PostProcessingSettingsTest.cpp
+  PostProcessingConversionTest.cpp
   EditorLayoutSettingsTest.cpp
   EditorTerrainSettingsTest.cpp
   GizmoTest.cpp

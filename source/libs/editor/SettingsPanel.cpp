@@ -12,6 +12,7 @@
 #include <EditorScriptSettings.h>
 #include <EditorViewportSettings.h>
 #include <FramePacingSettings.h>
+#include <PostProcessingSettings.h>
 #include <Keybinds.h>
 #include <SettingsStore.h>
 #include <VulkanEngine/VulkanEngine.h>
@@ -122,6 +123,49 @@ namespace {
     }
 
     color = { components[0], components[1], components[2], components[3] };
+  }
+
+  // The helpers below return true when they changed a value.
+  [[nodiscard]] bool antiAliasingControls(postProcessingSettings::PostProcessing& values)
+  {
+    bool changed = gc::accentCheckbox("Temporal anti-aliasing", &values.taa);
+
+    ImGui::BeginDisabled(!values.taa);
+    changed |= gc::accentSlider("New frame weight", &values.taaCurrentWeight,
+                                postProcessingSettings::minTaaCurrentWeight,
+                                postProcessingSettings::maxTaaCurrentWeight);
+    ImGui::EndDisabled();
+
+    return changed;
+  }
+
+  [[nodiscard]] bool exposureControls(postProcessingSettings::PostProcessing& values)
+  {
+    int toneMap = static_cast<int>(values.toneMap);
+    bool changed = ImGui::Combo("Tone mapping", &toneMap, "Clamp\0Reinhard\0ACES fitted\0Khronos PBR Neutral\0");
+    values.toneMap = static_cast<postProcessingSettings::ToneMap>(toneMap);
+
+    changed |= gc::accentCheckbox("Automatic exposure", &values.autoExposure);
+
+    // Automatic exposure adds this as compensation, so it stays enabled.
+    changed |= gc::accentSlider("Exposure (EV)", &values.exposureEv, postProcessingSettings::minExposureEv,
+                                postProcessingSettings::maxExposureEv);
+
+    return changed;
+  }
+
+  [[nodiscard]] bool bloomControls(postProcessingSettings::PostProcessing& values)
+  {
+    bool changed = gc::accentCheckbox("Bloom", &values.bloom);
+
+    ImGui::BeginDisabled(!values.bloom);
+    changed |= gc::accentSlider("Intensity", &values.bloomIntensity, postProcessingSettings::minBloomIntensity,
+                                postProcessingSettings::maxBloomIntensity);
+    changed |= gc::accentSlider("Threshold", &values.bloomThreshold, postProcessingSettings::minBloomThreshold,
+                                postProcessingSettings::maxBloomThreshold);
+    ImGui::EndDisabled();
+
+    return changed;
   }
 }
 
@@ -238,6 +282,7 @@ void SettingsPanel::drawWindow()
       case Section::display:
         displayFramePacing();
         displayRendering();
+        displayPostProcessing();
         break;
 
       case Section::keybinds:
@@ -608,6 +653,39 @@ void SettingsPanel::displayRendering()
   if (!supported)
   {
     ImGui::TextColored(theme::t2, "This device cannot ray trace.");
+  }
+}
+
+void SettingsPanel::displayPostProcessing()
+{
+  ImGui::Spacing();
+  ImGui::Separator();
+  ImGui::Spacing();
+
+  gc::sectionLabel("Post processing");
+
+  ImGui::TextColored(theme::t2, "Effects on the Scene View and Particle Preview. Applies as you change it.");
+
+  ImGui::Spacing();
+
+  auto values = postProcessingSettings::read(*m_settings, postProcessingSettings::editorKeys);
+
+  // Not short-circuited: every control has to draw each frame.
+  bool changed = antiAliasingControls(values);
+  changed |= exposureControls(values);
+  changed |= bloomControls(values);
+
+  ImGui::Spacing();
+
+  if (ImGui::Button("Reset post processing"))
+  {
+    values = {};
+    changed = true;
+  }
+
+  if (changed)
+  {
+    postProcessingSettings::write(*m_settings, postProcessingSettings::editorKeys, values);
   }
 }
 

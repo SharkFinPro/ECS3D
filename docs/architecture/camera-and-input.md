@@ -21,6 +21,9 @@ falls back to free-fly. **Field of view (FOV) and near/far drive the actual proj
 (only when they differ from what was last applied), and the free-fly fallback
 (`RenderSystem::enableFreeFlyCamera`) resets it to a named default (45/0.1/1000, `vke`'s own defaults)
 unless that default is already applied.
+When the driving camera changes (free-fly or another
+object's), or the shown scene or project load does, `RenderSystem` calls `View::resetMotionHistory` so temporal
+anti-aliasing does not smear across the cut (`render/CameraCut.h`).
 `View::setProjectionParameters` throws for a degenerate triple; `RenderSystem` catches that and logs once, though
 the `Camera` setters already clamp to a valid range so it should not fire in practice.
 One upstream caveat carries through: raster geometry is clipped at roughly twice the near plane,

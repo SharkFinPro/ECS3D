@@ -669,6 +669,13 @@ namespace gc {
     return edited;
   }
 
+  // Packed colors ignore the style alpha that BeginDisabled lowers, so draw-list callers scale it in here.
+  inline ImU32 u32Dimmed(ImVec4 c)
+  {
+    c.w *= ImGui::GetStyle().Alpha;
+    return theme::u32(c);
+  }
+
   // An accent track slider with a glowing thumb (Friction / Mass / Scale All in the mockup).
   // Label sits in the left column; the value sits right-aligned in a fixed-width column after the track, in
   // the primary text color, so every slider's track ends at the same x. `mixed` (the selected objects
@@ -712,9 +719,9 @@ namespace gc {
 
     // Track (background).
     dl->AddRectFilled(ImVec2(layout.trackStart, trackTop), ImVec2(layout.trackEnd, trackBottom),
-                      theme::u32(theme::inset), trackH * 0.5f);
+                      u32Dimmed(theme::inset), trackH * 0.5f);
     dl->AddRect(ImVec2(layout.trackStart, trackTop), ImVec2(layout.trackEnd, trackBottom),
-                theme::u32(theme::line), trackH * 0.5f);
+                u32Dimmed(theme::line), trackH * 0.5f);
 
     char buf[32];
     if (mixed)
@@ -722,8 +729,8 @@ namespace gc {
       // A centered, neutral thumb - not at any particular fraction of [min, max], since there is no one
       // value to place it at - and "-" where the number would read.
       const ImVec2 center((layout.trackStart + layout.trackEnd) * 0.5f, cy);
-      dl->AddCircleFilled(center, 9.0f, theme::u32(theme::line2));
-      dl->AddCircleFilled(center, 7.0f, theme::u32(theme::inset));
+      dl->AddCircleFilled(center, 9.0f, u32Dimmed(theme::line2));
+      dl->AddCircleFilled(center, 7.0f, u32Dimmed(theme::inset));
 
       std::snprintf(buf, sizeof(buf), "-");
     }
@@ -732,18 +739,18 @@ namespace gc {
       const float t = std::clamp((*v - min) / (max - min), 0.0f, 1.0f);
       const float fillX = layout.trackStart + layout.trackLength() * t;
       dl->AddRectFilled(ImVec2(layout.trackStart, trackTop), ImVec2(fillX, trackBottom),
-                        theme::u32(theme::accent), trackH * 0.5f);
+                        u32Dimmed(theme::accent), trackH * 0.5f);
 
       // Thumb with accent glow ring.
-      dl->AddCircleFilled(ImVec2(fillX, cy), 9.0f, theme::u32(theme::accdim));
-      dl->AddCircleFilled(ImVec2(fillX, cy), 7.0f, theme::u32(theme::accent));
+      dl->AddCircleFilled(ImVec2(fillX, cy), 9.0f, u32Dimmed(theme::accdim));
+      dl->AddCircleFilled(ImVec2(fillX, cy), 7.0f, u32Dimmed(theme::accent));
 
       std::snprintf(buf, sizeof(buf), "%.3f", *v);
     }
 
     const ImVec2 vts = ImGui::CalcTextSize(buf);
     dl->PushClipRect(ImVec2(layout.trackEnd + sliderValueGap, pos.y), ImVec2(layout.valueRight, pos.y + h), true);
-    dl->AddText(ImVec2(layout.valueRight - vts.x, cy - vts.y * 0.5f), theme::u32(theme::t1), buf);
+    dl->AddText(ImVec2(layout.valueRight - vts.x, cy - vts.y * 0.5f), u32Dimmed(theme::t1), buf);
     dl->PopClipRect();
 
     return edited;
@@ -1001,13 +1008,6 @@ namespace gc {
       x += iconW;
     }
     dl->AddText(ImVec2(x, cy - ts.y * 0.5f), col, label);
-  }
-
-  // Packed colors ignore the style alpha that BeginDisabled lowers, so draw-list callers scale it in here.
-  inline ImU32 u32Dimmed(ImVec4 c)
-  {
-    c.w *= ImGui::GetStyle().Alpha;
-    return theme::u32(c);
   }
 
   // A full-width accent button (accent-dim fill + accent border/text, matching the mockup's "Create New

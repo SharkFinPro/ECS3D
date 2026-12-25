@@ -93,6 +93,8 @@ private:
 
   void displayRendering();
 
+  void displayPostProcessing();
+
   void displayKeybinds();
 
   void displayScripts();

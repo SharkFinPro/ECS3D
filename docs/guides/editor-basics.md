@@ -181,7 +181,10 @@ Open Window, then Settings. It has five sections.
 - Display: Vertical sync and a frame rate limit (10 to 1000 fps, or Unlimited frame rate). Type a limit and press
   Enter or click away to apply it. The section shows the present mode in use; if the display cannot turn vsync off,
   it says so. Below that, Rendering has a Ray tracing checkbox. It is a local setting the editor remembers, grayed
-  out if the device cannot ray trace.
+  out if the device cannot ray trace. Post processing has temporal anti-aliasing (with the share of each new frame;
+  less is smoother but trails more), the tone mapping operator, exposure in EV (manual, or added to the automatic
+  one) and bloom (intensity and threshold). It applies to the Scene View and the Particle Preview, everything is off
+  or neutral by default, and Reset post processing restores that.
 - Keybinds: every action with its current key, plus Rebind, Unbind and Reset buttons, and Reset all to
   defaults. Rebinding to a key another action already uses is refused and names that action.
 - Scripts: Debug scripts compiles your scripts without optimization, for stepping through them in a debugger. It
