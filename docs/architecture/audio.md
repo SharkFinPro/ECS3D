@@ -61,6 +61,10 @@ Known limit: if the device is lost and the system does not reroute it, voices st
 
 Without a device, `renderFrames` is the mixer and runs on the caller's thread.
 
+On Windows, miniaudio puts the thread that opens a device in COM's multithreaded apartment, which the editor's file
+dialogs are not made for. An engine with a device holds a single-threaded one first (`StaApartment`), so create and
+destroy it on the app's main thread.
+
 ## Loading the clips
 
 `AudioClipCache` maps the uuid of an `Audio` record to its clip. Its `get` is the lookup

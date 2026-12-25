@@ -203,6 +203,7 @@ add_executable(${PROJECT_NAME}
   AudioClipCacheTest.cpp
   AudioClipTest.cpp
   AudioEngineTest.cpp
+  StaApartmentTest.cpp
   AudioParamsTest.cpp
   AudioPlaybackTest.cpp
   AudioSpatialTest.cpp

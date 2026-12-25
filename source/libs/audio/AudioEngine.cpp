@@ -5,9 +5,11 @@
 
 #include "AudioEngine.h"
 #include "AudioVoice.h"
+#include "StaApartment.h"
 #include <Log.h>
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -69,6 +71,7 @@ namespace {
 }
 
 struct AudioEngine::Impl {
+  std::optional<StaApartment> apartment;
   ma_engine engine{};
   bool ready = false;
   bool device = false;
@@ -136,6 +139,8 @@ AudioEngine::AudioEngine(const AudioEngineConfig& config)
 {
   if (config.output == AudioOutput::device)
   {
+    m_impl->apartment.emplace();
+
     if (m_impl->open(config, true))
     {
       return;

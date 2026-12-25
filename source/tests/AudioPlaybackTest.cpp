@@ -7,6 +7,8 @@
 #include "objects/Object.h"
 #include "objects/ObjectManager.h"
 #include "objects/components/AudioSource.h"
+#include "objects/components/PlayerController.h"
+#include "objects/components/Transform.h"
 
 #include <AudioPlayback.h>
 
@@ -113,7 +115,60 @@ TEST_F(AudioPlaybackTest, AReplacedFileIsReadWhenTheSoundNextStarts)
   m_playback.update(m_frame);
   m_frame.status = SceneStatus::running;
   play();
+  EXPECT_EQ(m_playback.engine().voiceCount(), 1u);
   EXPECT_LT(heard(), silence);
+}
+
+TEST_F(AudioPlaybackTest, AnotherSceneReadsAFailedFileAgain)
+{
+  std::filesystem::remove(m_directory / "tone.wav");
+  play();
+  ASSERT_LT(heard(), silence);
+
+  writeTone(m_directory / "tone.wav", 1.0f);
+  play();
+  ASSERT_LT(heard(), silence);
+
+  m_frame.scene = { newUuid(), newUuid() };
+  play();
+  EXPECT_GT(heard(), silence);
+}
+
+TEST_F(AudioPlaybackTest, APlayersOwnListenerWinsOverTheFallback)
+{
+  const auto player = fixtures::addObject(m_scene, "Player");
+  fixtures::transformOf(player)->setPosition({ -10.0f, 0.0f, 0.0f });
+  player->addComponent(m_scene.componentRegistry->create("AudioListener"));
+  auto controller = std::dynamic_pointer_cast<PlayerController>(
+    m_scene.componentRegistry->create("PlayerController"));
+  controller->setPlayerSlot(1);
+  player->addComponent(controller);
+
+  m_source->setSpatial(true);
+  m_frame.fallbackListener = AudioListenerPose{ { 10, 0, 0 }, { 0, 0, -1 }, { 0, 1, 0 } };
+  m_frame.playerSlot = 1;
+  play();
+  const Level own = measure(m_playback.engine());
+  EXPECT_GT(own.right, own.left);
+
+  m_frame.playerSlot = 2;
+  m_playback.update(m_frame);
+  const Level fallback = measure(m_playback.engine());
+  EXPECT_GT(fallback.left, fallback.right);
+}
+
+TEST_F(AudioPlaybackTest, ASpatialSoundFollowsTheFallbackListener)
+{
+  m_source->setSpatial(true);
+  m_frame.fallbackListener = AudioListenerPose{ { -10, 0, 0 }, { 0, 0, -1 }, { 0, 1, 0 } };
+  play();
+  const Level fromTheLeft = measure(m_playback.engine());
+  EXPECT_GT(fromTheLeft.right, fromTheLeft.left);
+
+  m_frame.fallbackListener->position.x = 10;
+  m_playback.update(m_frame);
+  const Level fromTheRight = measure(m_playback.engine());
+  EXPECT_GT(fromTheRight.left, fromTheRight.right);
 }
 
 // An asset reset drops every clip, whichever file changed, so the playing sound's clip is loading again for a while.
