@@ -4,6 +4,7 @@
 #include "AssetDisplay.h"
 #include "AssetDragDrop.h"
 #include "AssetNaming.h"
+#include "DroppedFiles.h"
 #include "GuiComponents.h"
 #include "ImportBatch.h"
 #include "Selection.h"
@@ -33,9 +34,10 @@
 #include <string>
 
 namespace {
-  constexpr std::array<std::pair<AssetType, const char*>, 7> kAssetTypeLabels {{
+  constexpr std::array<std::pair<AssetType, const char*>, 8> kAssetTypeLabels {{
     { AssetType::Model,   "Model"   },
     { AssetType::Texture, "Texture" },
+    { AssetType::Audio,   "Audio"   },
     { AssetType::Scene,   "Scene"   },
     { AssetType::Script,  "Script"  },
     { AssetType::Prefab,  "Prefab"  },
@@ -492,6 +494,15 @@ void AssetBrowserPanel::displayCreateItems()
     }
   }
 
+  if (ImGui::MenuItem("Import Audio"))
+  {
+    const std::string extensions = droppedFiles::audioPickerFilter();
+    if (const auto picked = pickFile({ { "Sounds", extensions.c_str() } }))
+    {
+      beginCreate(AssetCreateFlow::Type::Audio, *picked, std::filesystem::path(*picked).stem().string());
+    }
+  }
+
   labeledSeparator("Create");
 
   if (ImGui::MenuItem("New Scene"))
@@ -632,7 +643,7 @@ void AssetBrowserPanel::confirmCreate(const std::optional<ImportClashChoice> cho
   if (!m_flow->validateSource())
   {
     Log::warn(LogCategory::editor,
-              "Import Model refused '" + m_flow->pending().sourcePath + "': " + m_flow->error());
+              "Import refused '" + m_flow->pending().sourcePath + "': " + m_flow->error());
     return;
   }
 
@@ -688,8 +699,9 @@ bool AssetBrowserPanel::commitAsset(const std::optional<ImportClashChoice> choic
   {
     case AssetCreateFlow::Type::Model:
     case AssetCreateFlow::Type::Texture:
+    case AssetCreateFlow::Type::Audio:
     {
-      const auto kind = type == AssetCreateFlow::Type::Model ? ImportKind::model : ImportKind::texture;
+      const auto kind = AssetCreateFlow::importKindOf(type);
       const auto plans =
         importBatch::plan(root, { { pathFromUtf8(m_flow->pending().sourcePath.c_str()), name, kind } },
                           recordedAssetPaths(*m_assetRegistry));

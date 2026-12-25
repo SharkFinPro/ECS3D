@@ -23,7 +23,7 @@ ProjectSerializer::ProjectSerializer(AssetRegistry* assetRegistry,
 
 nlohmann::json ProjectSerializer::serialize() const
 {
-  // AssetRegistry serializes the flat file assets (models/textures/scripts); scenes carry the object
+  // AssetRegistry serializes the flat file assets (models/textures/audio/scripts); scenes carry the object
   // tree and live in the SceneManager, so they are merged into the same "assets" object here.
   // The same blob is the network Snapshot sent to a joining client.
   auto assets = m_assetRegistry->serialize();

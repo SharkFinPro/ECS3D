@@ -238,7 +238,7 @@ void applyObjectDestroyed(ObjectManager& objectManager, const net::Message& mess
 void applyObjectComponentsChanged(ObjectManager& objectManager, const net::Message& message);
 
 // Register an imported/created asset ({ assetType, uuid, path|name, [className], [body], [displayName] }).
-// Shared by the server (authoritative) and the editor (instant local feedback). Models/textures/scripts/
+// Shared by the server (authoritative) and the editor (instant local feedback). Models/textures/audio/scripts/
 // prefabs go into the AssetRegistry; a scene also gets a SceneAsset in the SceneManager - empty, or rebuilt
 // from `body` (a SceneAsset::serialize() blob) when one is given, which is how undo of a scene removal
 // restores its objects and scripts under their own uuids. A scene add whose uuid is already a scene, or
@@ -249,7 +249,7 @@ void applyObjectComponentsChanged(ObjectManager& objectManager, const net::Messa
 // Returns false when the add was refused: a record refuseAddedAssetReason rejects (nil uuid, a name over 256
 // bytes, a file asset with an empty, absolute or climbing path, a prefab body that is not an object an Object
 // can load), an unparseable uuid, an unknown assetType, a scene body that does
-// not load, or a prefab/model/texture/script whose key already belongs to a record of another type (logged
+// not load, or a prefab/model/texture/audio/script whose key already belongs to a record of another type (logged
 // as a warning), a prefab under a new name whose body is not a JSON object, or a uuid already registered
 // under another path. A scene add for a uuid already loaded is a no-op that returns true, as is re-adding a
 // file asset of the same type or updating a prefab's body.

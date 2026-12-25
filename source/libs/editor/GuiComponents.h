@@ -259,7 +259,7 @@ namespace gc {
   // font is out of scope). Drawn centered in a `size`-wide box at `center`.
   enum class SecIcon { none, transform, model, rigid, collider, image, rotate, scale, pan,
                        script, scene, folder, plus, minus, light, block, rigidblock, sphere, player,
-                       search, play, pause, stop };
+                       search, play, pause, stop, speaker };
 
   inline void drawSecIcon(ImDrawList* dl, const ImVec2& center, const float size, const SecIcon icon,
                           const ImU32 col)
@@ -385,6 +385,15 @@ namespace gc {
       case SecIcon::stop: // filled rounded square
         dl->AddRectFilled(ImVec2(center.x - r * 0.85f, center.y - r * 0.85f),
                           ImVec2(center.x + r * 0.85f, center.y + r * 0.85f), col, 2.0f);
+        break;
+      case SecIcon::speaker: // loudspeaker with a sound wave
+        dl->AddRectFilled(ImVec2(center.x - r, center.y - r * 0.35f), ImVec2(center.x - r * 0.45f, center.y + r * 0.35f),
+                          col, 1.0f);
+        dl->AddQuadFilled(ImVec2(center.x - r * 0.45f, center.y - r * 0.35f), ImVec2(center.x + r * 0.15f, center.y - r),
+                          ImVec2(center.x + r * 0.15f, center.y + r), ImVec2(center.x - r * 0.45f, center.y + r * 0.35f),
+                          col);
+        dl->PathArcTo(ImVec2(center.x + r * 0.15f, center.y), r * 0.75f, -0.8f, 0.8f, 10);
+        dl->PathStroke(col, 0, 1.5f);
         break;
       case SecIcon::search: // magnifying glass
       {

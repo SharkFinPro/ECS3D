@@ -20,6 +20,7 @@ namespace edits {
     case AssetType::Scene: return "scene";
     case AssetType::Terrain: return "terrain";
     case AssetType::ParticleEffect: return "particleEffect";
+    case AssetType::Audio: return "audio";
     default: return "";
   }
 }
@@ -59,6 +60,11 @@ namespace edits {
   if (type == "particleEffect")
   {
     return AssetType::ParticleEffect;
+  }
+
+  if (type == "audio")
+  {
+    return AssetType::Audio;
   }
 
   return AssetType::Unknown;

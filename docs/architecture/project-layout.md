@@ -5,7 +5,7 @@ and update it in the same change when that behavior moves.
 
 Asset paths (`assets/models/...`), managed assembly
 paths (`net/Transport/...`, `scripts/...`), and `nethost.dll` are all resolved relative to it. The
-server's `defaultAssets/` are copied into `bin/assets/` at configure time. A model or texture path in a
+server's `defaultAssets/` are copied into `bin/assets/` at configure time. A model, texture or sound path in a
 project resolves against the project root first (`resolveAssetPath`), then against the executable's
 directory, so built-in assets need no copy; a relative path that climbs out with `..` is refused, and so is an `addAsset` carrying an absolute or climbing path
 (`isProjectRelativeAssetPath`), so no client is handed a path outside the project. The
@@ -31,10 +31,11 @@ the world axes, so `ProjectSerializer` converts them as it loads, in scenes and 
 The file changes on the next save.
 A newer version is not refused. The wire snapshot and undo data are never converted.
 
-## Importing models and textures
+## Importing models, textures and sounds
 
-`AssetImport.h` copies a picked file into `<root>/assets/models` or `assets/textures` and returns the relative
-path the record stores. `ModelFileReferences.h` finds what a model names: the buffer and image uris of a
+`AssetImport.h` copies a picked file into `<root>/assets/models`, `assets/textures` or `assets/audio` and returns the
+relative path the record stores. The sound formats are `audioImportExtensions` (`.wav`, `.flac`, `.mp3`, any case);
+`.ogg` is not accepted. A sound, like a texture, is a single file. `ModelFileReferences.h` finds what a model names: the buffer and image uris of a
 `.gltf` or `.glb` (`data:` uris aside), and an `.obj`'s `mtllib` files with their texture maps. A `.fbx` brings
 only itself.
 

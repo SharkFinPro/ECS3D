@@ -24,7 +24,8 @@ enum class AssetType {
   Script,
   Prefab,
   Terrain,
-  ParticleEffect
+  ParticleEffect,
+  Audio
 };
 
 // Which host a Script record's class can attach to. Packed raw over the wire, so only ever APPEND.
@@ -117,7 +118,7 @@ public:
   void loadFromJSON(const nlohmann::json& assetsData);
 
   // Binary equivalents of serialize()/loadFromJSON for the network snapshot. Like serialize(), pack()
-  // only writes the flat file assets (Model/Texture/Script/Prefab/ParticleEffect/Terrain); Scene records belong to the
+  // only writes the flat file assets (Model/Texture/Script/Prefab/ParticleEffect/Terrain/Audio); Scene records belong to the
   // SceneManager.
   void pack(net::Message& message) const;
 

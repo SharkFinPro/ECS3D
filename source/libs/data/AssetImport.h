@@ -1,21 +1,27 @@
 #ifndef ASSETIMPORT_H
 #define ASSETIMPORT_H
 
+#include <array>
 #include <filesystem>
 #include <functional>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <vector>
 
-// Copying a picked model or texture, with every file a model names, into a project's assets folder.
+// Copying a picked model, texture or sound, with every file a model names, into a project's assets folder.
 
 class AssetRegistry;
 
 enum class ImportKind {
   model,
-  texture
+  texture,
+  audio
 };
+
+// The sound formats that can be imported, lower case.
+inline constexpr std::array<std::string_view, 3> audioImportExtensions = { ".wav", ".flac", ".mp3" };
 
 struct AssetImportRequest {
   std::filesystem::path source;

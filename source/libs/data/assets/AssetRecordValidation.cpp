@@ -56,7 +56,7 @@ std::optional<std::string> refuseAddedAssetReason(const nlohmann::json& asset)
   }
 
   const std::string type = asset.value("assetType", std::string{});
-  if (type == "model" || type == "texture" || type == "script" || type == "terrain")
+  if (type == "model" || type == "texture" || type == "script" || type == "terrain" || type == "audio")
   {
     return refuseFilePath(asset, type);
   }

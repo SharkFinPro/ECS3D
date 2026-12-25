@@ -2,6 +2,7 @@
 #define ASSETCREATEFLOW_H
 
 #include "AssetNaming.h"
+#include "DroppedFiles.h"
 #include "ModelImportCheck.h"
 #include <AssetImport.h>
 #include <assets/AssetRegistry.h>
@@ -19,12 +20,12 @@
 // addAsset blob per type and the scene activated after a create. The panel draws, copies and writes files.
 class AssetCreateFlow {
 public:
-  enum class Type { None, Model, Texture, Scene, Script, Prefab, ParticleEffect };
+  enum class Type { None, Model, Texture, Scene, Script, Prefab, ParticleEffect, Audio };
 
-  // A model/texture import or scene/script/prefab/particle effect creation awaiting a name.
+  // A model/texture/audio import or scene/script/prefab/particle effect creation awaiting a name.
   struct PendingAsset {
     Type type = Type::None;
-    std::string sourcePath; // the picked file, for Model/Texture
+    std::string sourcePath; // the picked file, for Model/Texture/Audio
     char name[128] = {};
   };
 
@@ -51,7 +52,19 @@ public:
 
   [[nodiscard]] static bool writesFiles(const Type type)
   {
-    return type == Type::Model || type == Type::Texture || type == Type::Script;
+    return type == Type::Model || type == Type::Texture || type == Type::Script || type == Type::Audio;
+  }
+
+  // For the types that import a file: Model, Texture and Audio.
+  [[nodiscard]] static ImportKind importKindOf(const Type type)
+  {
+    switch (type)
+    {
+      case Type::Texture: return ImportKind::texture;
+      case Type::Audio: return ImportKind::audio;
+      case Type::Model:
+      default: return ImportKind::model;
+    }
   }
 
   // Replaces the pending request and asks for the modal to open.
@@ -131,16 +144,21 @@ public:
     return false;
   }
 
-  // Checks the picked file of a model import against its extension, leaving the reason in error() when it is
-  // refused. Reads the file, so it is separate from validate(). Other types always pass.
+  // Checks the picked file of a model or audio import, leaving the reason in error() when it is refused. The
+  // dialog offers "All files", so a sound is judged by extension; a model's file is read. Other types pass.
   [[nodiscard]] bool validateSource()
   {
-    if (m_pending.type != Type::Model)
+    std::optional<std::string> reason;
+    if (m_pending.type == Type::Model)
     {
-      return true;
+      reason = modelImportCheck::refusalReason(std::filesystem::path(m_pending.sourcePath));
+    }
+    else if (m_pending.type == Type::Audio &&
+             droppedFiles::importKind(pathFromUtf8(m_pending.sourcePath.c_str())) != ImportKind::audio)
+    {
+      reason = unsupportedSoundReason();
     }
 
-    const auto reason = modelImportCheck::refusalReason(std::filesystem::path(m_pending.sourcePath));
     if (reason)
     {
       m_error = *reason + " Pick a different file.";
@@ -155,15 +173,15 @@ public:
     return m_clashReplaceable;
   }
 
-  // The addAsset blob for an imported model or texture.
+  // The addAsset blob for an imported file.
   [[nodiscard]] static nlohmann::json importedAssetJson(const uuids::uuid& assetUUID, const std::string& path,
                                                         const ImportKind kind)
   {
-    return { { "assetType", kind == ImportKind::model ? "model" : "texture" },
+    return { { "assetType", importedAssetType(kind) },
              { "uuid", uuids::to_string(assetUUID) }, { "path", path } };
   }
 
-  // The addAsset blob for the pending request. importedPath is the project-relative path a model or texture
+  // The addAsset blob for the pending request. importedPath is the project-relative path an imported file
   // was copied to; prefabObjectUUID names the object in a new prefab's body.
   [[nodiscard]] nlohmann::json addAssetJson(const uuids::uuid& assetUUID, const std::string& importedPath,
                                             const std::string& prefabObjectUUID) const
@@ -177,6 +195,8 @@ public:
         return importedAssetJson(assetUUID, importedPath, ImportKind::model);
       case Type::Texture:
         return importedAssetJson(assetUUID, importedPath, ImportKind::texture);
+      case Type::Audio:
+        return importedAssetJson(assetUUID, importedPath, ImportKind::audio);
       case Type::Scene:
         return { { "assetType", "scene" }, { "uuid", uuid }, { "name", name } };
       case Type::Prefab:
@@ -229,6 +249,29 @@ public:
   }
 
 private:
+  [[nodiscard]] static std::string unsupportedSoundReason()
+  {
+    std::string formats;
+    for (const auto extension : audioImportExtensions)
+    {
+      formats += (formats.empty() ? "" : ", ") + std::string(extension);
+    }
+
+    return "This file is not a supported sound (" + formats + ").";
+  }
+
+  [[nodiscard]] static const char* importedAssetType(const ImportKind kind)
+  {
+    switch (kind)
+    {
+      case ImportKind::model: return "model";
+      case ImportKind::texture: return "texture";
+      case ImportKind::audio: return "audio";
+    }
+
+    return "";
+  }
+
   PendingAsset m_pending;
   bool m_openRequested = false;
   std::string m_error;

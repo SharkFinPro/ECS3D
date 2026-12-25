@@ -434,7 +434,7 @@ private:
   struct AddAssetData {
     uuids::uuid assetUUID;
     AssetType type = AssetType::Unknown;
-    std::string path;      // file path (model/texture/script) or display name (prefab/scene)
+    std::string path;      // file path (model/texture/audio/script) or display name (prefab/scene)
     std::string className; // scripts only
     std::string body;      // prefabs only
     std::optional<TerrainRestore> terrain;

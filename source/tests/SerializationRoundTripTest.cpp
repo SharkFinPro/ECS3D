@@ -141,6 +141,8 @@ namespace {
                                            .path = "assets/models/cube.glb" });
     project.assetRegistry->registerAsset({ .uuid = textureUUID, .type = AssetType::Texture,
                                            .path = "assets/textures/wood.png" });
+    project.assetRegistry->registerAsset({ .uuid = uuidFrom("88888888-8888-8888-8888-888888888888"),
+                                           .type = AssetType::Audio, .path = "assets/audio/jump.wav" });
     project.assetRegistry->registerAsset({ .uuid = uuidFrom("33333333-3333-3333-3333-333333333333"),
                                            .type = AssetType::Script,
                                            .path = "scripts/UserScripts/Player.cs",

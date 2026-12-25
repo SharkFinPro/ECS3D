@@ -111,7 +111,7 @@ namespace {
   {
     return type == AssetType::Model || type == AssetType::Texture
         || type == AssetType::Script || type == AssetType::Prefab
-        || type == AssetType::ParticleEffect;
+        || type == AssetType::ParticleEffect || type == AssetType::Audio;
   }
 
   bool isDeletable(const AssetType type)
@@ -177,6 +177,7 @@ void AssetInspector::display(const AssetRecord& record, const std::optional<uuid
     case AssetType::Prefab:  displayPrefabBody(record);   break;
     case AssetType::ParticleEffect: m_particleEffectInspector->display(record); break;
     case AssetType::Terrain: break;
+    case AssetType::Audio: displayAudioBody(); break;
     default: break;
   }
 
@@ -528,6 +529,16 @@ void AssetInspector::displayModelBody(const AssetRecord& record)
 
     gc::rowLabel("Triangles");
     ImGui::TextColored(theme::t2, "%zu", m_indexCount / 3);
+  }
+}
+
+void AssetInspector::displayAudioBody() const
+{
+  if (!m_fileSize.empty())
+  {
+    ImGui::Spacing();
+    gc::rowLabel("Size");
+    ImGui::TextColored(theme::t2, "%s", m_fileSize.c_str());
   }
 }
 

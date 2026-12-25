@@ -72,7 +72,7 @@ TEST(AssetDragDropPayloadIdTest,SceneIdIsDistinctFromEveryOtherType)
   EXPECT_STREQ(assetDragDrop::payloadId(AssetType::Scene), assetDragDrop::scene);
 
   const AssetType others[] = { AssetType::Model, AssetType::Texture, AssetType::Script, AssetType::Prefab,
-                               AssetType::ParticleEffect };
+                               AssetType::ParticleEffect, AssetType::Audio };
   for (const AssetType type : others)
   {
     const char* id = assetDragDrop::payloadId(type);
@@ -87,7 +87,7 @@ TEST(AssetDragDropPayloadIdTest,SceneIdIsDistinctFromEveryOtherType)
 TEST_F(AssetDragDropTest, TypeOfPayloadInvertsPayloadId)
 {
   const AssetType all[] = { AssetType::Model, AssetType::Texture, AssetType::Script, AssetType::Prefab,
-                            AssetType::Scene, AssetType::ParticleEffect };
+                            AssetType::Scene, AssetType::ParticleEffect, AssetType::Audio };
   for (const AssetType type : all)
   {
     EXPECT_EQ(assetDragDrop::typeOfPayload(assetDragDrop::payloadId(type)), type);
