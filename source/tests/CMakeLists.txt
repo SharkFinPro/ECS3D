@@ -515,85 +515,9 @@ add_executable(${PROJECT_NAME}
   TerrainFormatFixtures.h
   TerrainStreamerFixtures.h
 
-  # The runtime help text is plain C++, compiled in so that linking ECS3DClrHost and nethost is not needed.
-  ../libs/clrHost/DotnetRuntimeHelp.cpp
-  # The CLR-free pieces of ECS3DNet are compiled in rather than linked: linking the library would pull
-  # ManagedHost and the C# transport assembly into a suite that is headless by construction. That is
-  # also the constraint the arrangement rests on - do not add ECS3DNet to the link libraries below, or
-  # these objects and the library's duplicate. A net source joins them only if it makes no CLR call; the
-  # CLR calls stay in ManagedServerTransport and ManagedClientTransport. TransportLog.cpp and ServerLog.cpp are
-  # compiled in the same way, since both depend only on ECS3DLog + ECS3DNetProtocol. CommandLineSplit.cpp,
-  # ClientConnectionState.cpp and EditorConnections.cpp are the CLR-free pieces split out of ServerProcess,
-  # NetClient and NetServer. TrafficCounters.cpp, RemoteStats.cpp, ServerStats.cpp and StatsSubscriptions.cpp are
-  # plain C++, and the header-only SnapshotLog.h needs no source.
-  # NetServer.cpp and NetClient.cpp compile in too: they reach the C# transport
-  # only through ServerTransport/ClientTransport, and the CLR-backed ManagedServerTransport and
-  # ManagedClientTransport stay out (the tests drive a fake from FakeTransports.h).
-  ../libs/net/MessageQueue.cpp
-  ../libs/net/ChildProcess.cpp
-  ../libs/net/CommandLineSplit.cpp
-  ../libs/net/ClientConnectionState.cpp
-  ../libs/net/EditorConnections.cpp
-  ../libs/net/NetServer.cpp
-  ../libs/net/NetClient.cpp
-  ../libs/net/PortFile.cpp
-  ../libs/net/ServerConnector.cpp
-  ../libs/net/ServerProcess.cpp
-  ../libs/net/TrafficCounters.cpp
-  ../libs/net/RemoteStats.cpp
-  ../libs/net/ServerStats.cpp
-  ../libs/net/StatsSubscriptions.cpp
-  # The Transform/RigidBody/Camera/InputUtils binding providers (and InputState, which InputUtilsBindings
-  # reads) depend only on ECS3DData, so they are compiled in directly for the same reason as LogBindings.
-  ../libs/scripting/bindings/TransformBindings.cpp
-  ../libs/scripting/bindings/RigidBodyBindings.cpp
-  ../libs/scripting/bindings/CameraBindings.cpp
-  ../libs/scripting/bindings/InputUtilsBindings.cpp
-  ../libs/scripting/bindings/InputState.cpp
-  ../libs/net/ServerLog.cpp
-  ../libs/scripting/bindings/ComponentOpsBindings.cpp
-  ../libs/net/TransportLog.cpp
-  # The asset reference count depends only on ECS3DData and json, so it is compiled in the same way.
+  # The asset reference count depends only on ECS3DData and json, so it is compiled in rather than linking
+  # ECS3DEditorLib.
   ../libs/editor/AssetReferences.cpp
-  ../libs/scripting/bindings/ColliderBindings.cpp
-  ../libs/scripting/bindings/WorldBindings.cpp
-  ../libs/scripting/bindings/ModelRendererBindings.cpp
-
-  # LogBindings depends only on ECS3DLog (no data/CLR includes), so it is compiled in directly rather
-  # than pulling all of ECS3DScripting - and its ManagedHost/CLR dependency - into a headless suite.
-  ../libs/scripting/bindings/LogBindings.cpp
-
-  # BindingContext and the component binding providers depend only on ECS3DData, so they are compiled in
-  # directly for the same reason as LogBindings.
-  ../libs/scripting/bindings/BindingContext.cpp
-
-  # ScriptFieldEdit depends only on json, so it is compiled in the same way.
-  ../libs/scripting/ScriptFieldEdit.cpp
-  ../libs/scripting/AttachedScripts.cpp
-  ../libs/scripting/ScriptSystem.cpp
-  ../libs/scripting/UnresolvedScripts.cpp
-  ../libs/scripting/bindings/LightRendererBindings.cpp
-  ../libs/scripting/bindings/ParticleEmitterBindings.cpp
-  ../libs/scripting/bindings/AudioSourceBindings.cpp
-  ../libs/scripting/bindings/AudioListenerBindings.cpp
-  ../libs/scripting/bindings/PlayerControllerBindings.cpp
-
-  # The server's built-in project is plain JSON over json, glm and uuid, so it is compiled in the same way
-  # rather than linking the server app.
-  ../apps/server/DefaultParticleEffects.cpp
-  ../apps/server/DefaultParticleLayers.cpp
-  ../apps/server/DefaultParticles.cpp
-  ../apps/server/DefaultProject.cpp
-  ../apps/server/DefaultScenes.cpp
-  ../apps/server/DefaultShapes.cpp
-  ../apps/server/DefaultTerrain.cpp
-  ../apps/server/DefaultTerrainCaves.cpp
-  ../apps/server/DefaultTerrainPaint.cpp
-  ../apps/server/DefaultTerrainTiles.cpp
-  ../apps/server/DefaultWelcome.cpp
-  ../apps/server/ParentChannel.cpp
-  ../apps/server/RestPose.cpp
-  ../apps/server/ShutdownSignal.cpp
 
   # The gizmo core depends only on glm, so it is compiled in the same way rather than linking the whole
   # of ECS3DEditorLib (which pulls in Vulkan through ECS3DRender).
@@ -682,17 +606,18 @@ target_include_directories(${PROJECT_NAME} PRIVATE
   # VulkanEngine's files include each other by paths rooted at its source/ directory, which the engine target
   # exports; this target compiles engine sources and headers without linking it, so it adds that root itself.
   ${ECS3D_VULKANENGINE_SOURCE_DIR}/source
-  ${CMAKE_CURRENT_SOURCE_DIR}/../apps/server
-  ${CMAKE_CURRENT_SOURCE_DIR}/../libs/clrHost
-  ${CMAKE_CURRENT_SOURCE_DIR}/../libs/net
-  ${CMAKE_CURRENT_SOURCE_DIR}/../libs/scripting/bindings
-  ${CMAKE_CURRENT_SOURCE_DIR}/../libs/scripting
   ${CMAKE_CURRENT_SOURCE_DIR}/../libs/editor
   ${CMAKE_CURRENT_SOURCE_DIR}/../libs/render
 )
 
+# The *Core and ClrHelp libraries are the CLR-free parts of the net, scripting and server code. Do not link their
+# parents, which would bring CoreCLR hosting and the C# assemblies into a headless suite.
 target_link_libraries(${PROJECT_NAME} PRIVATE
   ECS3DData
+  ECS3DClrHelp
+  ECS3DNetCore
+  ECS3DScriptingCore
+  ECS3DServerCore
   ECS3DLog
   ECS3DNetProtocol
   ECS3DProfile
@@ -727,9 +652,6 @@ target_compile_options(${PROJECT_NAME} PRIVATE
 # PresetsTest and AgentDocsTest read CMakePresets.json and the agent docs from the repo root, which is
 # CMAKE_SOURCE_DIR since this directory is only added when ECS3D is top-level.
 target_compile_definitions(${PROJECT_NAME} PRIVATE ECS3D_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
-
-# For DotnetRuntimeHelp.cpp, matching what ECS3DClrHost compiles it with.
-target_compile_definitions(${PROJECT_NAME} PRIVATE ECS3D_DOTNET_MAJOR=${ECS3D_DOTNET_MAJOR})
 
 # Same UTF-8 code page as the apps (the helper is defined by apps/CMakeLists.txt, which is added first).
 ecs3d_add_utf8_manifest(${PROJECT_NAME})

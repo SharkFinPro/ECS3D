@@ -1,14 +1,11 @@
 project(ECS3DScripting)
 
-add_library(${PROJECT_NAME}
+# Everything but the CLR-backed ScriptEngine, so the test suite links it without a runtime.
+add_library(ECS3DScriptingCore STATIC
   ScriptSystem.cpp
   ScriptSystem.h
-  ScriptEngine.cpp
-  ScriptEngineFactory.cpp
-  ScriptEngineFactory.h
   ScriptRuntime.h
   ScriptDirectories.h
-  ScriptEngine.h
   AttachedScripts.cpp
   AttachedScripts.h
   UnresolvedScripts.cpp
@@ -51,14 +48,26 @@ add_library(${PROJECT_NAME}
   bindings/InputState.h
 )
 
-target_include_directories(${PROJECT_NAME} PUBLIC
+target_include_directories(ECS3DScriptingCore PUBLIC
   ${CMAKE_CURRENT_SOURCE_DIR}
+  ${CMAKE_CURRENT_SOURCE_DIR}/bindings
+)
+
+target_link_libraries(ECS3DScriptingCore PUBLIC
+  ECS3DData
+  ECS3DLog
+)
+
+add_library(${PROJECT_NAME}
+  ScriptEngine.cpp
+  ScriptEngineFactory.cpp
+  ScriptEngineFactory.h
+  ScriptEngine.h
 )
 
 target_link_libraries(${PROJECT_NAME} PUBLIC
-  ECS3DData
+  ECS3DScriptingCore
   ECS3DClrHost
-  ECS3DLog
 )
 
 # The InputUtils binding reads the networked InputState (the headless server has no GLFW window):

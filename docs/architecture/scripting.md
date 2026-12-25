@@ -7,7 +7,7 @@ and update it in the same change when that behavior moves.
 
 `ScriptSystem` drives `ScriptBridge` (C# gameplay scripts) through the `ScriptRuntime` seam.
 `ScriptEngine` implements it over `ManagedHost`. `ScriptSystem` is handed a factory for the runtime and does
-not include the CLR host, so the suite compiles it and tests it against a fake. Native
+not include the CLR host, so the suite links it and tests it against a fake. Native
 `bindings/` expose Transform/RigidBody/InputUtils/World/Collider to C# via fn-ptr structs; each fn-ptr struct is
 mirrored by a C# `[StructLayout(Sequential)]` struct and registered through `Bridge` (add new fields at
 the **end** of both to keep the layout matched). `BindingContext` is the bridge from the static, C-ABI (application binary interface)

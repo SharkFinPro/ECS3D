@@ -17,22 +17,20 @@ needs `fixtures::` or a using-declaration. **Build a scene through these rather 
 ## Native suite
 
 Tests (`source/tests/`) build as `ECS3DTests`, linking `ECS3DData`, `ECS3DSim`, `ECS3DSettings`, `ECS3DProfile`,
-`ECS3DAudio` and `ECS3DNetProtocol` — not the renderer, the editor or `ECS3DNet` (bar the few sources compiled in
-directly, below) — so the suite stays runnable without a window, GPU or server.
-The CLR-free sources of `ECS3DNet` are compiled straight into the target rather than linked:
-`clrHost/DotnetRuntimeHelp.cpp` (of `ECS3DClrHost`), `net/MessageQueue.cpp`, `net/CommandLineSplit.cpp`, `net/ClientConnectionState.cpp` and `net/EditorConnections.cpp`.
-`net/TrafficCounters.cpp`, `net/RemoteStats.cpp`, `net/ServerStats.cpp` and `net/StatsSubscriptions.cpp` (plain C++), the header-only `net/SnapshotLog.h`, `net/NetServer.cpp`, `net/NetClient.cpp` and `net/ServerConnector.cpp`
-join them because they reach the transport only through an interface,
-which the tests fake; the CLR-backed `Managed*Transport` classes stay out. See the comment in the test
-`CMakeLists.txt` before adding more. The server's `DefaultParticleEffects.cpp`, `DefaultParticleLayers.cpp`, `DefaultParticles.cpp`, `DefaultProject.cpp`, `DefaultScenes.cpp`, `DefaultShapes.cpp`, `DefaultTerrain.cpp`, `DefaultTerrainCaves.cpp`, `DefaultTerrainPaint.cpp`, `DefaultTerrainTiles.cpp`, `DefaultWelcome.cpp`, `RestPose.cpp` and `ShutdownSignal.cpp` are compiled in the same
-way, as is
-`scripting/ScriptSystem.cpp` (it depends only on data, log, json and the `ScriptRuntime` interface), as is
+`ECS3DAudio`, `ECS3DNetProtocol` and the CLR-free `ECS3DNetCore`, `ECS3DScriptingCore`, `ECS3DServerCore` and
+`ECS3DClrHelp` — not the renderer, the editor or the CLR-hosting `ECS3DNet` and `ECS3DScripting` (bar the few
+sources compiled in directly, below) — so the suite stays runnable without a window, GPU or server.
+`ECS3DNetCore` is every `ECS3DNet` source but the `Managed*Transport` classes: `NetServer` and `NetClient` reach the
+transport only through an interface, which the tests fake. `ECS3DScriptingCore` is all of scripting but
+`ScriptEngine` and its factory, `ECS3DServerCore` (in `apps/server`) holds the built-in project generators,
+`ParentChannel`, `RestPose` and `ShutdownSignal`, and `ECS3DClrHelp` is `DotnetRuntimeHelp.cpp`. A source that needs
+no CLR joins the core library, not the test source list. Of the render and editor libraries,
 `editor/Gizmo.cpp` and `render/Billboard.cpp` (each depends only on glm), `render/TerrainSurfaceSampling.cpp` (depends only on `ECS3DData` and glm), `editor/GizmoEditSending.cpp` (depends only on `ECS3DData`, `Gizmo.h` and json), the header-only `render/SharedAssetLoads.h` (depends only on `ECS3DLog`), the header-only `render/MissingAssetFallback.h` (depends only on `ECS3DLog`), the header-only `render/CapsuleGizmo.h` (depends only on glm), the header-only `render/HullGizmoMesh.h` (depends on glm and the hull type) and `editor/TransientObject.cpp` (depends only on `ECS3DData` and
 json), so the suite gets them without pulling in the rest of `ECS3DEditorLib` and the Vulkan (and
 ImGui backends) it carries), `editor/AssetReferences.cpp` (depends only on ECS3DData and json), `editor/TerrainCreateFlow.cpp` (depends only on ECS3DData and stb_image, which it compiles in itself), `editor/components/ConvexHullRebuild.cpp` (depends only on ECS3DData, glm and log); header-only editor headers such as `ObjectTreeOrder.h`, `ConsoleView.h`, `AssetCreateFlow.h`, `KeyHoldRepeat.h`, `ProjectLoadTracker.h`, `RecentProjectRecording.h`, `ScriptFieldAsset.h` and `ScriptFieldLabel.h` are reached
 through the `libs/editor` include path alone. The header-only `apps/server/ServerPolicy.h` and `StatsSummary.h`
-(mutation authorization, scene-control plans, token generation check, inbox and disconnect drain order, edit-refusal resync, capped log forwarding, the sample-close rule, the stats line text) and `StructuralChanges.h` (the order a tick's spawns, destroys and component changes replicate in) are covered the same way, by including them, and the
-header-only `libs/net/EditToken.h` is reached through the `libs/net` include path. `PresetsTest` reads `CMakePresets.json` from the repo root via the `ECS3D_SOURCE_DIR` compile definition. It builds into `<build-dir>/tests`, not `bin/`. GoogleTest is fetched in
+(mutation authorization, scene-control plans, token generation check, inbox and disconnect drain order, edit-refusal resync, capped log forwarding, the sample-close rule, the stats line text) and `StructuralChanges.h` (the order a tick's spawns, destroys and component changes replicate in) are covered by including them, through the
+include path of `ECS3DServerCore`. `PresetsTest` reads `CMakePresets.json` from the repo root via the `ECS3D_SOURCE_DIR` compile definition. It builds into `<build-dir>/tests`, not `bin/`. GoogleTest is fetched in
 `tests/CMakeLists.txt` rather than with the shared deps, and the directory is gated on
 `PROJECT_IS_TOP_LEVEL` and `BUILD_TESTING` together — `BUILD_TESTING` is a cache variable a parent project may
 already have set, so the top-level check is what actually keeps an embedded ECS3D from fetching

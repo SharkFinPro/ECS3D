@@ -1,14 +1,7 @@
 project("ECS3DServer")
 
-add_executable(${PROJECT_NAME}
-  main.cpp
-  BadMessageLimiter.h
-  ServerApp.cpp
-  ServerAppBroadcast.cpp
-  ServerAppEdits.cpp
-  ServerAppMessages.cpp
-  ServerAppProject.cpp
-  ServerApp.h
+# The sources that need only data, sim and log, so the test suite links them without the server app.
+add_library(ECS3DServerCore STATIC
   DefaultProject.cpp
   DefaultProject.h
   DefaultParticleEffects.cpp
@@ -33,18 +26,40 @@ add_executable(${PROJECT_NAME}
   ParentChannel.h
   RestPose.cpp
   RestPose.h
+  ShutdownSignal.cpp
+  ShutdownSignal.h
+)
+
+target_include_directories(ECS3DServerCore PUBLIC
+  ${CMAKE_CURRENT_SOURCE_DIR}
+)
+
+target_link_libraries(ECS3DServerCore PUBLIC
+  ECS3DData
+  ECS3DSim
+  ECS3DLog
+)
+
+add_executable(${PROJECT_NAME}
+  main.cpp
+  BadMessageLimiter.h
+  ServerApp.cpp
+  ServerAppBroadcast.cpp
+  ServerAppEdits.cpp
+  ServerAppMessages.cpp
+  ServerAppProject.cpp
+  ServerApp.h
   ResyncThrottle.h
   ServerPolicy.h
   ServerStatsFeed.h
   ServerUsage.h
-  ShutdownSignal.cpp
-  ShutdownSignal.h
   StatsSummary.h
 )
 
 # The server does all the number crunching. It is headless: it must NOT link ECS3DRender or
 # ECS3DEditorLib.
 target_link_libraries(${PROJECT_NAME} PRIVATE
+  ECS3DServerCore
   ECS3DData
   ECS3DSim
   ECS3DScripting

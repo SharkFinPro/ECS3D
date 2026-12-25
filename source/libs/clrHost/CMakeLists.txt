@@ -1,8 +1,6 @@
 project(ECS3DClrHost)
 
 add_library(${PROJECT_NAME}
-  DotnetRuntimeHelp.cpp
-  DotnetRuntimeHelp.h
   ManagedHost.cpp
   ManagedHost.h
 )
@@ -15,8 +13,19 @@ target_include_directories(${PROJECT_NAME} PUBLIC
 # inherit it transitively and never call find_package(Dotnet) themselves.
 include(cmake/loadCS.cmake)
 
-target_compile_definitions(${PROJECT_NAME} PRIVATE ECS3D_DOTNET_MAJOR=${ECS3D_DOTNET_MAJOR})
+# A library of its own so the test suite links the runtime help text without nethost.
+add_library(ECS3DClrHelp STATIC
+  DotnetRuntimeHelp.cpp
+  DotnetRuntimeHelp.h
+)
+
+target_include_directories(ECS3DClrHelp PUBLIC
+  ${CMAKE_CURRENT_SOURCE_DIR}
+)
+
+target_compile_definitions(ECS3DClrHelp PRIVATE ECS3D_DOTNET_MAJOR=${ECS3D_DOTNET_MAJOR})
 
 target_link_libraries(${PROJECT_NAME} PUBLIC
+  ECS3DClrHelp
   ECS3DLog
 )
