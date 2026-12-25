@@ -46,8 +46,8 @@ public:
   [[nodiscard]] bool getSpatial() const;
   void setSpatial(bool spatial);
 
-  // Both are clamped to [shortestDistance, longestDistance]. The max reads as at least the min, so the order
-  // the two are set in does not matter.
+  // Both are clamped to [shortestDistance, longestDistance]. The max reads and saves as at least the min, so the
+  // order the two are set in does not matter; the wire carries it as set.
   [[nodiscard]] float getMinDistance() const;
   void setMinDistance(float minDistance);
 

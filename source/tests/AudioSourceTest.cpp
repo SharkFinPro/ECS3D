@@ -356,7 +356,7 @@ TEST(AudioSource, ItRoundTripsThroughTheWireIncludingPlaying)
   expectSameSource(loaded, *source);
 }
 
-TEST(AudioSource, TheWireSendsTheMaximumAsAtLeastTheMinimum)
+TEST(AudioSource, TheWireSendsTheStoredMaximum)
 {
   AudioSource source;
   source.setMaxDistance(8.0f);
@@ -370,9 +370,11 @@ TEST(AudioSource, TheWireSendsTheMaximumAsAtLeastTheMinimum)
 
   AudioSource loaded;
   loaded.unpack(reader);
-  loaded.setMinDistance(5.0f);
-
   EXPECT_FLOAT_EQ(loaded.getMaxDistance(), 40.0f);
+
+  // A raised min must not have replaced the peer's max.
+  loaded.setMinDistance(5.0f);
+  EXPECT_FLOAT_EQ(loaded.getMaxDistance(), 8.0f);
 }
 
 TEST(AudioSource, TheWireRefusesBadValuesAndAssignsNothing)
