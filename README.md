@@ -68,7 +68,7 @@ Duplicate attribute`.
 
 1. Run the Tests
 
-`check` builds the test suite and runs it through CTest:
+`check` builds the tests and runs them through CTest:
 
 ```bash
 cmake --build cmake-build-ecs3d-debug --target check
@@ -79,6 +79,9 @@ To re-run the tests without rebuilding:
 ```bash
 ctest --test-dir cmake-build-ecs3d-debug --output-on-failure
 ```
+
+Add `-L unit` to skip the long simulations, or `-L integration` to run only those; see
+[testing.md](docs/architecture/testing.md#unit-and-integration-tests).
 
 1. Run the Executable
 
