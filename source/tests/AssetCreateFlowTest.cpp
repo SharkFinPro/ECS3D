@@ -340,8 +340,11 @@ TEST_F(AssetCreateFlowTest, AClashIsAskedAboutUntilTheNameChangesOrTheRequestEnd
   m_flow.begin(AssetCreateFlow::Type::Model, "C:/art/rock.glb", "rock");
   EXPECT_EQ(m_flow.clashTarget(), "");
 
-  m_flow.holdClash("assets/models/rock.glb");
+  m_flow.holdClash("assets/models/rock.glb", false);
   EXPECT_EQ(m_flow.clashTarget(), "assets/models/rock.glb");
+  EXPECT_FALSE(m_flow.clashReplaceable());
+  m_flow.holdClash("assets/models/rock.glb", true);
+  EXPECT_TRUE(m_flow.clashReplaceable());
 
   m_flow.pending().name[0] = 'd';
   EXPECT_EQ(m_flow.clashTarget(), "");

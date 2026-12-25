@@ -33,14 +33,20 @@ A newer version is not refused. The wire snapshot and undo data are never conver
 
 ## Importing models and textures
 
-`AssetImport.h` copies a picked file to `<root>/assets/models/<name><ext>` or `assets/textures/<name><ext>`
-and returns the relative path the record stores. Only the picked file is copied.
+`AssetImport.h` copies a picked file into `<root>/assets/models` or `assets/textures` and returns the relative
+path the record stores. `ModelFileReferences.h` finds what a model names: the buffer and image uris of a
+`.gltf` or `.glb` (`data:` uris aside), and an `.obj`'s `mtllib` files with their texture maps. A `.fbx` brings
+only itself.
 
+- A model that names no file is `assets/models/<name><ext>`. One that does gets
+  `assets/models/<name>/<name><ext>`, with each file at its relative path inside that folder.
+- A reference that is absolute, has a drive or uri scheme, or leaves the model's folder refuses the import. So
+  does a missing file.
 - The copy is staged under `<root>/assets` and renamed into place, so a failure leaves the project as it was.
-- A name is taken by a file in the project or by a record naming that path in any case, with or without a file
-  there, and is asked about: Replace writes it, Keep both adds `-1`, `-2`. Replace takes the record's spelling, so
-  that record keeps its uuid and the editor reloads its assets instead of adding one. A folder in the way is
-  refused.
+- A name is taken by a file or folder in the project, or by a record naming that path or one inside it in any case,
+  with or without a file there, and is asked about: Replace writes it, Keep both adds `-1`, `-2`. Replace takes the
+  record's spelling, so that record keeps its uuid and the editor reloads its assets instead of adding one. A folder
+  holding a different model is not offered for replacing, and a folder where a single file would go is refused.
 
 A terrain's files live in `<root>/terrain/<uuid>/`. A `--project` server reads them after the project loads, and the
 editor's Save writes them before the project file. The format, the crash-safe save order and the load and save rules

@@ -1,16 +1,18 @@
 #include "AssetImport.h"
+#include "ModelFileReferences.h"
 #include "ProjectPaths.h"
 #include "assets/AssetRegistry.h"
 #include <algorithm>
-#include <cctype>
+#include <cstddef>
 #include <exception>
 #include <random>
 #include <stdexcept>
 #include <utility>
-#include <vector>
 
 namespace
 {
+  constexpr std::size_t namedMissingFiles = 5;
+
   std::string assetsFolder(const ImportKind kind)
   {
     return kind == ImportKind::model ? "assets/models" : "assets/textures";
@@ -18,7 +20,14 @@ namespace
 
   std::string targetPath(const AssetImportPlan& plan, const std::string& stem)
   {
-    return assetsFolder(plan.kind) + "/" + stem + plan.extension;
+    return assetsFolder(plan.kind) + "/" + stem + (plan.references.empty() ? plan.extension : std::string());
+  }
+
+  std::string recordPath(const AssetImportPlan& plan, const std::string& stem)
+  {
+    const std::string file = stem + plan.extension;
+
+    return assetsFolder(plan.kind) + "/" + (plan.references.empty() ? file : stem + "/" + file);
   }
 
   std::filesystem::path under(const std::filesystem::path& folder, const std::string& relative)
@@ -31,28 +40,11 @@ namespace
     const auto typed = pathFromUtf8(request.name.c_str()).filename();
     std::string stem = typed == "." || typed == ".." ? std::string() : pathToUtf8(typed);
 
-    // Windows drops trailing dots and spaces from a file name, which would leave the record naming another one.
+    // Windows drops trailing dots and spaces from a folder name, which would leave the record naming another one.
     const auto last = stem.find_last_not_of(". ");
     stem.erase(last == std::string::npos ? 0 : last + 1);
 
     return stem.empty() ? pathToUtf8(request.source.stem()) : stem;
-  }
-
-  bool equalIgnoringCase(const std::string& a, const std::string& b)
-  {
-    return std::ranges::equal(a, b, [](const unsigned char x, const unsigned char y) {
-      return std::tolower(x) == std::tolower(y);
-    });
-  }
-
-  std::optional<std::string> recordedSpelling(const AssetImportPlan& plan, const std::string& path)
-  {
-    return plan.recorded ? plan.recorded(path) : std::nullopt;
-  }
-
-  bool isTaken(const AssetImportPlan& plan, const std::string& path)
-  {
-    return std::filesystem::exists(under(plan.root, path)) || recordedSpelling(plan, path).has_value();
   }
 
   // A case-insensitive file system finds the entry under another spelling too; the record holds only one.
@@ -74,6 +66,60 @@ namespace
     }
 
     return found;
+  }
+
+  std::string missingFiles(const AssetImportPlan& plan)
+  {
+    std::string names;
+    std::size_t count = 0;
+    for (const auto& reference : plan.references)
+    {
+      std::error_code error;
+      if (std::filesystem::is_regular_file(under(plan.source.parent_path(), reference), error))
+      {
+        continue;
+      }
+
+      if (++count <= namedMissingFiles)
+      {
+        names += (names.empty() ? "" : ", ") + reference;
+      }
+    }
+
+    if (count > namedMissingFiles)
+    {
+      names += " and " + std::to_string(count - namedMissingFiles) + " more";
+    }
+
+    return names;
+  }
+
+  bool sameIgnoringCase(const std::string& left, const std::string& right)
+  {
+    const auto lower = [](const char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; };
+
+    return std::ranges::equal(left, right, {}, lower, lower);
+  }
+
+  std::optional<std::string> recordedSpelling(const AssetImportPlan& plan, const std::string& path)
+  {
+    return plan.recorded ? plan.recorded(path) : std::nullopt;
+  }
+
+  bool isTaken(const AssetImportPlan& plan, const std::string& path)
+  {
+    return std::filesystem::exists(under(plan.root, path)) || recordedSpelling(plan, path).has_value();
+  }
+
+  void refuseReferenceOnModel(const AssetImportPlan& plan, const std::string& stem)
+  {
+    for (const auto& reference : plan.references)
+    {
+      if (sameIgnoringCase(reference, stem + plan.extension))
+      {
+        throw std::runtime_error("The model also names a file called " + reference + ". Pick another name.");
+      }
+    }
   }
 
   // A uniquely named folder under <root>/assets, removed with whatever is left in it, along with the folders
@@ -138,10 +184,30 @@ namespace
   void copyFile(const std::filesystem::path& from, const std::filesystem::path& to)
   {
     std::error_code error;
-    std::filesystem::copy_file(from, to, error);
+    std::filesystem::create_directories(to.parent_path(), error);
+    if (!error)
+    {
+      std::filesystem::copy_file(from, to, std::filesystem::copy_options::overwrite_existing, error);
+    }
+
     if (error)
     {
       throw std::runtime_error("Could not copy " + pathToUtf8(from.filename()) + ": " + error.message());
+    }
+  }
+
+  void stage(const AssetImportPlan& plan, const std::string& stem, const std::filesystem::path& staged)
+  {
+    if (plan.references.empty())
+    {
+      copyFile(plan.source, staged);
+      return;
+    }
+
+    copyFile(plan.source, under(staged, stem + plan.extension));
+    for (const auto& reference : plan.references)
+    {
+      copyFile(under(plan.source.parent_path(), reference), under(staged, reference));
     }
   }
 
@@ -150,11 +216,6 @@ namespace
   {
     const auto aside = staging.path() / "old";
     const bool replacing = std::filesystem::exists(target);
-    if (replacing && !std::filesystem::is_regular_file(target))
-    {
-      throw std::runtime_error(pathToUtf8(target.filename()) + " is not a file, so it cannot be replaced.");
-    }
-
     std::error_code error;
     if (replacing)
     {
@@ -197,27 +258,68 @@ namespace
     return stem;
   }
 
+  std::vector<std::string> modelReferences(const std::filesystem::path& source)
+  {
+    auto references = findModelFileReferences(source);
+    if (!references.error.empty())
+    {
+      throw std::runtime_error(references.error);
+    }
+
+    return std::move(references.files);
+  }
+
+  // False when what is at target holds more than this file or model.
+  bool canReplace(const AssetImportPlan& plan, const std::filesystem::path& target)
+  {
+    if (!std::filesystem::exists(target))
+    {
+      return true;
+    }
+
+    if (plan.references.empty())
+    {
+      return std::filesystem::is_regular_file(target);
+    }
+
+    return std::filesystem::is_regular_file(under(target, plan.stem + plan.extension));
+  }
+
   // Finds what already has the target and takes its spelling. A record's wins, since only its exact path keeps it.
   void adoptTakenName(AssetImportPlan& plan)
   {
     const std::string path = targetPath(plan, plan.stem);
     const auto target = under(plan.root, path);
     const bool onDisk = std::filesystem::exists(target);
-    if (onDisk && !std::filesystem::is_regular_file(target))
+    if (onDisk && plan.references.empty() && !std::filesystem::is_regular_file(target))
     {
       throw std::runtime_error(path + " is in the way and is not a file.");
     }
 
-    const auto recorded = recordedSpelling(plan, path);
-    plan.clash = onDisk || recorded.has_value();
+    const auto record = recordedSpelling(plan, recordPath(plan, plan.stem));
+    plan.clash = onDisk || recordedSpelling(plan, path).has_value();
     if (!plan.clash)
     {
       return;
     }
 
-    const auto existing = recorded ? pathFromUtf8(recorded->c_str()) : pathFromUtf8(nameOnDisk(target).c_str());
-    plan.stem = pathToUtf8(existing.stem());
-    plan.extension = pathToUtf8(existing.extension());
+    if (!record && !onDisk)
+    {
+      // Only the records of other models lie there.
+      plan.replaceable = false;
+      return;
+    }
+
+    const auto existing = record ? pathFromUtf8(record->c_str()) : pathFromUtf8(nameOnDisk(target).c_str());
+    // A model's folder on disk carries the stem alone, dots included.
+    const bool folderName = !record && !plan.references.empty();
+    plan.stem = pathToUtf8(folderName ? existing : existing.stem());
+    if (!folderName)
+    {
+      plan.extension = pathToUtf8(existing.extension());
+    }
+
+    plan.replaceable = canReplace(plan, under(plan.root, targetPath(plan, plan.stem)));
   }
 
   void fillPlan(AssetImportPlan& plan, const AssetImportRequest& request)
@@ -232,9 +334,21 @@ namespace
       throw std::runtime_error("The file could not be read.");
     }
 
+    if (plan.kind == ImportKind::model)
+    {
+      plan.references = modelReferences(plan.source);
+    }
+
+    if (const std::string missing = missingFiles(plan); !missing.empty())
+    {
+      throw std::runtime_error("Files the model names are missing: " + missing);
+    }
+
     plan.stem = importStem(request);
     plan.extension = pathToUtf8(plan.source.extension());
     adoptTakenName(plan);
+
+    refuseReferenceOnModel(plan, plan.stem);
     plan.target = targetPath(plan, plan.stem);
   }
 }
@@ -242,7 +356,9 @@ namespace
 RecordedPath recordedAssetPaths(const AssetRegistry& registry)
 {
   return [&registry](const std::string& path) {
-    std::optional<std::string> found;
+    const std::string folder = path + "/";
+    std::optional<std::string> same;
+    std::optional<std::string> inside;
     for (const auto& [uuid, record] : registry.getAssets())
     {
       if (record.path == path)
@@ -250,13 +366,17 @@ RecordedPath recordedAssetPaths(const AssetRegistry& registry)
         return std::optional(record.path);
       }
 
-      if (equalIgnoringCase(record.path, path))
+      if (sameIgnoringCase(record.path, path))
       {
-        found = record.path;
+        same = record.path;
+      }
+      else if (sameIgnoringCase(record.path.substr(0, folder.size()), folder))
+      {
+        inside = record.path;
       }
     }
 
-    return found;
+    return same ? same : inside;
   };
 }
 
@@ -302,14 +422,23 @@ AssetImportResult executeAssetImport(const AssetImportPlan& plan, const std::opt
         return { {}, targetPath(plan, stem) + " already exists." };
       }
 
+      // Looked at again, since the target may have changed after the plan was made.
+      if (*choice == ImportClashChoice::replace &&
+          (!plan.replaceable || !canReplace(plan, under(plan.root, targetPath(plan, stem)))))
+      {
+        return { {}, targetPath(plan, stem) + " holds something else, so it cannot be replaced." };
+      }
+
       stem = *choice == ImportClashChoice::keepBoth ? freeStem(plan) : stem;
     }
 
+    refuseReferenceOnModel(plan, stem);
+
     StagingFolder staging(plan.root, plan.kind);
-    copyFile(plan.source, staging.path() / "new");
+    stage(plan, stem, staging.path() / "new");
     putInPlace(staging, under(plan.root, targetPath(plan, stem)), move ? move : renameEntry);
 
-    return { targetPath(plan, stem), {} };
+    return { recordPath(plan, stem), {} };
   }
   catch (const std::exception& e)
   {
