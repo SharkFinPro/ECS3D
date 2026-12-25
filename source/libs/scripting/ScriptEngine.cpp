@@ -10,6 +10,7 @@
 #include "bindings/ModelRendererBindings.h"
 #include "bindings/LightRendererBindings.h"
 #include "bindings/ParticleEmitterBindings.h"
+#include "bindings/AudioSourceBindings.h"
 #include "bindings/PlayerControllerBindings.h"
 #include "bindings/LogBindings.h"
 #include "ScriptDirectories.h"
@@ -153,6 +154,11 @@ void ScriptEngine::registerBindings(const std::string& assemblyPath,
   const auto registerParticleEmitter =
     reinterpret_cast<RegisterParticleEmitterFn>(m_host->getDelegate(assemblyPath, typeName, "registerParticleEmitterBindings"));
   registerParticleEmitter(ParticleEmitterBindingsProvider::getBindings());
+
+  using RegisterAudioSourceFn = void(*)(AudioSourceBindings);
+  const auto registerAudioSource =
+    reinterpret_cast<RegisterAudioSourceFn>(m_host->getDelegate(assemblyPath, typeName, "registerAudioSourceBindings"));
+  registerAudioSource(AudioSourceBindingsProvider::getBindings());
 
   using RegisterPlayerControllerFn = void(*)(PlayerControllerBindings);
   const auto registerPlayerController =
