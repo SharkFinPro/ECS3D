@@ -41,6 +41,15 @@ public class LauncherHostingTests
       Main = NewMain();
     }
 
+    public Rig(UpdateCoordinator updates)
+    {
+      _updates = updates;
+      _launcher.AddEngine(LauncherRig.LauncherDir);
+      Main = NewMain();
+    }
+
+    private readonly UpdateCoordinator? _updates;
+
     public RecordingProcessRunner Runner { get; } = new();
 
     public FakePortProbe Probe { get; } = new();
@@ -113,7 +122,9 @@ public class LauncherHostingTests
         () => _launcher.Time.Now,
         _launcher.Files,
         action => action(),
-        services) { ToastDelay = ToastDelays.Never };
+        new ProjectCreator(_launcher.Files, _launcher.Log),
+        services,
+        _updates ?? UpdateCoordinatorFactory.Inert()) { ToastDelay = ToastDelays.Never };
     }
 
     public void Host(Project project) => Main.HostProjectCommand.Execute(project);
@@ -851,6 +862,25 @@ public class LauncherHostingTests
 
     server.Exit(0);
     await closed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+  }
+
+  [Fact]
+  public void ARollBackIsHeldWhileAStoppedServerIsStillExiting()
+  {
+    using var flow = new UpdateFlow();
+    flow.Rig.InstallFirst();
+    var rig = new Rig(flow.Coordinator(UpdateFlow.NewTag)).ListenAfterFirstWait();
+    rig.Host(Alpha);
+    var server = rig.Runner.Processes[0];
+    server.ExitsOnInputClose = false;
+    rig.Hosting.Panel!.StopCommand.Execute(null);
+
+    rig.Main.Updates.RollBackCommand.Execute(null);
+    rig.Main.Prompt!.ConfirmCommand.Execute(null);
+
+    Assert.Equal("Cannot roll back while a hosted server is still stopping.", rig.Toast);
+    Assert.Empty(flow.Relaunches);
+    server.Exit(0);
   }
 
   [Fact]

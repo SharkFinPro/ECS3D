@@ -48,7 +48,7 @@ public sealed class SystemProcessRunner : IProcessRunner
                 SendEmptyToken(process);
             }
 
-            return new SystemRunningProcess(process);
+            return new SystemRunningProcess(process, launch.ControlInput);
         }
         catch (Exception exception) when (exception is Win32Exception or InvalidOperationException)
         {
@@ -92,9 +92,12 @@ public sealed class SystemProcessRunner : IProcessRunner
     {
         private readonly Process _process;
 
-        public SystemRunningProcess(Process process)
+        private readonly bool _controlInput;
+
+        public SystemRunningProcess(Process process, bool controlInput)
         {
             _process = process;
+            _controlInput = controlInput;
         }
 
         private int? _finalExitCode;
@@ -191,6 +194,12 @@ public sealed class SystemProcessRunner : IProcessRunner
             if (_process.HasExited)
             {
                 _finalExitCode = _process.ExitCode;
+            }
+
+            // Process.Dispose leaves a redirected input open once it has been used.
+            if (_controlInput)
+            {
+                CloseInput();
             }
 
             _disposed = true;

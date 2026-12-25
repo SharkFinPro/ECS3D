@@ -78,7 +78,7 @@
   and the window closes; the lifetime's Exit stops it too as a backstop.
   The server is started with `--control-stdin`: `ProcessLaunch.ControlInput` redirects its standard input, and the
   runner writes an empty first line. Stopping a server that is up closes that input, so it can stop its scripts, and
-  kills it only if it is still running after `HostSession.StopGrace` (5 seconds, `ProcessStop.StopAsync`). `Stop()`
+  kills it only if it is still running after `HostSession.StopGrace` (5 seconds, `ProcessStop.StopAsync`, which then gives the killed process up to 2 s to be gone). `Stop()`
   does not block; `HostSession.Stopping` completes when the server is gone, a later start waits for it before probing
   the port, and a quit or window close waits for it too, with the window disabled, since the launcher's exit kills the server
   (`StopHosting` blocks, bounded, where there is no later chance). A server that is still starting, or failed to start,
@@ -99,7 +99,7 @@
   place the flow lives (check, running-app guard, download, verify, extract, swap, restart); any failure of the
   update or rollback ends as a `Failed` outcome after a clean-up, and a restart that fails after the install ends as
   `InstalledNotRestarted`. `UpdateViewModel` shows the banner (Update, Later, Skip this version, Cancel, Try again
-  while an editor, game window or server still runs from the install folder, or while a game is hosted or a project
+  while an editor, game window or server still runs from the install folder, or while a game is hosted, its server is still stopping or a project
   is being created) and the Settings UPDATES section (channel, automatic check, Check now, installed build, Roll
   back). A failed or negative check leaves a shown offer alone; only an up-to-date answer clears it. A channel change
   while a check or update runs waits for it and then checks again. When the restart did not happen, or the launcher

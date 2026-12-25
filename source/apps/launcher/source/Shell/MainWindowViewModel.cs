@@ -595,8 +595,20 @@ public class MainWindowViewModel : ObservableObject
     }
 
     // An update restarts the launcher, which stops a hosted server and abandons a project copy without asking.
-    private string? UpdateHold() =>
-        Hosting.IsBusy ? "a game is being hosted" : NewProject is { IsCreating: true } ? "a project is being created" : null;
+    private string? UpdateHold()
+    {
+        if (Hosting.IsBusy)
+        {
+            return "a game is being hosted";
+        }
+
+        if (!Hosting.Stopping.IsCompleted)
+        {
+            return "a hosted server is still stopping";
+        }
+
+        return NewProject is { IsCreating: true } ? "a project is being created" : null;
+    }
 
     private static SettingsEditor NewSettings()
     {

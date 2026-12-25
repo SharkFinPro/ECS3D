@@ -91,7 +91,7 @@ public class HostingViewModel : ObservableObject
     public Task Stopping => _session.Stopping;
 
     // Blocks until a stopped server is gone, for an exit that cannot wait any other way. Bounded.
-    public void WaitForStop() => _session.Stopping.Wait(_session.StopGrace + TimeSpan.FromSeconds(1));
+    public void WaitForStop() => _session.Stopping.Wait(_session.StopGrace + ProcessStop.KillWait + TimeSpan.FromSeconds(1));
 
     public void Tick() => Panel?.Tick();
 

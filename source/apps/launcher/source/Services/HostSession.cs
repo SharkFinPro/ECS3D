@@ -196,7 +196,7 @@ public sealed class HostSession
     {
         try
         {
-            await server.StopAsync(StopGrace).ConfigureAwait(false);
+            await server.StopAsync(StopGrace, _clock).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

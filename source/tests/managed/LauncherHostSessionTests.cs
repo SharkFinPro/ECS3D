@@ -18,11 +18,6 @@ public class LauncherHostSessionTests
   private sealed class Rig
   {
     public Rig(TimeSpan window)
-      : this(window, TimeSpan.FromMinutes(1))
-    {
-    }
-
-    public Rig(TimeSpan window, TimeSpan stopGrace)
     {
       var engine = Path.GetFullPath("engine");
       var files = Enum.GetValues<EngineExecutable>()
@@ -45,7 +40,7 @@ public class LauncherHostSessionTests
           return Task.CompletedTask;
         })
       {
-        StopGrace = stopGrace,
+        StopGrace = TimeSpan.FromMinutes(1),
       };
     }
 
@@ -356,21 +351,47 @@ public class LauncherHostSessionTests
   }
 
   [Fact]
-  public async Task StopKillsAServerStillRunningAfterTheGraceWithoutBlocking()
+  public async Task StopKillsAServerStillRunningAfterTheGraceAndWaitsForItToBeGone()
   {
-    var rig = new Rig(TimeSpan.FromSeconds(10), TimeSpan.FromMilliseconds(50)).ListenAfterFirstWait();
+    var rig = NewRig().ListenAfterFirstWait();
     await rig.StartAsync();
     var server = rig.Runner.Processes[0];
     server.ExitsOnInputClose = false;
+    rig.Clock.ManualTimers = true;
 
     rig.Session.Stop();
 
     Assert.True(server.InputClosed);
-    Assert.False(rig.Session.Stopping.IsCompleted);
     Assert.False(server.Killed);
-    Assert.Equal(0, server.DisposeCount);
-    await rig.Session.Stopping.WaitAsync(TimeSpan.FromSeconds(5));
+    var grace = Assert.Single(rig.Clock.Timers);
+    Assert.Equal(rig.Session.StopGrace, grace.DueTime);
+    grace.Fire();
+    Assert.True(SpinWait.SpinUntil(() => rig.Clock.Timers.Count == 2, TimeSpan.FromSeconds(30)));
     Assert.True(server.Killed);
+    Assert.False(rig.Session.Stopping.IsCompleted);
+    Assert.Equal(0, server.DisposeCount);
+    server.Exit(1);
+    await rig.Session.Stopping.WaitAsync(TimeSpan.FromSeconds(30));
+    Assert.Equal(1, server.DisposeCount);
+  }
+
+  [Fact]
+  public async Task AKilledServerThatNeverExitsIsGivenUpOnAfterTheKillWait()
+  {
+    var rig = NewRig().ListenAfterFirstWait();
+    await rig.StartAsync();
+    var server = rig.Runner.Processes[0];
+    server.ExitsOnInputClose = false;
+    rig.Clock.ManualTimers = true;
+    rig.Session.Stop();
+    Assert.Single(rig.Clock.Timers).Fire();
+    Assert.True(SpinWait.SpinUntil(() => rig.Clock.Timers.Count == 2, TimeSpan.FromSeconds(30)));
+
+    var killWait = rig.Clock.Timers.Last();
+    Assert.Equal(ProcessStop.KillWait, killWait.DueTime);
+    killWait.Fire();
+
+    await rig.Session.Stopping.WaitAsync(TimeSpan.FromSeconds(30));
     Assert.Equal(1, server.DisposeCount);
   }
 
