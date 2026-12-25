@@ -48,6 +48,8 @@ void registerLightRendererEditor(ComponentEditor& componentEditor)
       float coneAngle = light->getConeAngle();
       float range = light->getRange();
       float shadowDistance = light->getShadowDistance();
+      bool castsShadows = light->getCastsShadows();
+      float shadowSoftness = light->getShadowSoftness();
 
       // These write the plain light data directly; the vke lights are built by the RenderSystem from
       // these values each frame.
@@ -136,6 +138,26 @@ void registerLightRendererEditor(ComponentEditor& componentEditor)
         light->setShadowDistance(shadowDistance);
         edited = true;
       }
+
+      if (gc::accentCheckbox("Cast Shadows", &castsShadows, mixed.contains("castsShadows")))
+      {
+        light->setCastsShadows(castsShadows);
+        edited = true;
+      }
+
+      // A script can set up to maxShadowSoftness; past a few texels the edge turns grainy, so the slider stops early.
+      constexpr float softnessSliderMax = 8.0f;
+
+      ImGui::BeginDisabled(!light->getCastsShadows() && !mixed.contains("castsShadows"));
+      if (gc::accentSlider("Shadow Softness", &shadowSoftness, LightRenderer::minShadowSoftness, softnessSliderMax,
+                           mixed.contains("shadowSoftness")))
+      {
+        light->setShadowSoftness(shadowSoftness);
+        edited = true;
+      }
+      ImGui::EndDisabled();
+
+      ImGui::TextDisabled("Softness has no effect with ray tracing on.");
     }
 
     return edited;

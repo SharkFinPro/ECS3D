@@ -84,7 +84,11 @@ LightRendererBindings LightRendererBindingsProvider::getBindings()
     .getRange = &bindGetRange,
     .setRange = &bindSetRange,
     .getShadowDistance = &bindGetShadowDistance,
-    .setShadowDistance = &bindSetShadowDistance
+    .setShadowDistance = &bindSetShadowDistance,
+    .getCastsShadows = &bindGetCastsShadows,
+    .setCastsShadows = &bindSetCastsShadows,
+    .getShadowSoftness = &bindGetShadowSoftness,
+    .setShadowSoftness = &bindSetShadowSoftness
   };
 }
 
@@ -305,6 +309,28 @@ float LightRendererBindingsProvider::bindGetShadowDistance(const char* uuid)
   return lightRenderer->getShadowDistance();
 }
 
+bool LightRendererBindingsProvider::bindGetCastsShadows(const char* uuid)
+{
+  const auto lightRenderer = find(uuid);
+  if (!lightRenderer)
+  {
+    return false;
+  }
+
+  return lightRenderer->getCastsShadows();
+}
+
+float LightRendererBindingsProvider::bindGetShadowSoftness(const char* uuid)
+{
+  const auto lightRenderer = find(uuid);
+  if (!lightRenderer)
+  {
+    return 0.0f;
+  }
+
+  return lightRenderer->getShadowSoftness();
+}
+
 void LightRendererBindingsProvider::bindSetLightType(const char* uuid, const int type)
 {
   if (type < static_cast<int>(LightType::point) || type > static_cast<int>(LightType::directional))
@@ -347,6 +373,32 @@ void LightRendererBindingsProvider::bindSetShadowDistance(const char* uuid, cons
 
   applyAndRecordIfChanged(objectUUID, lightRenderer, &LightRenderer::getShadowDistance,
                           [&] { lightRenderer->setShadowDistance(distance); });
+}
+
+void LightRendererBindingsProvider::bindSetCastsShadows(const char* uuid, const bool castsShadows)
+{
+  uuids::uuid objectUUID;
+  const auto lightRenderer = find(uuid, &objectUUID);
+  if (!lightRenderer)
+  {
+    return;
+  }
+
+  applyAndRecordIfChanged(objectUUID, lightRenderer, &LightRenderer::getCastsShadows,
+                          [&] { lightRenderer->setCastsShadows(castsShadows); });
+}
+
+void LightRendererBindingsProvider::bindSetShadowSoftness(const char* uuid, const float softness)
+{
+  uuids::uuid objectUUID;
+  const auto lightRenderer = find(uuid, &objectUUID);
+  if (!lightRenderer)
+  {
+    return;
+  }
+
+  applyAndRecordIfChanged(objectUUID, lightRenderer, &LightRenderer::getShadowSoftness,
+                          [&] { lightRenderer->setShadowSoftness(softness); });
 }
 
 bool LightRendererBindingsProvider::bindHas(const char* uuid)

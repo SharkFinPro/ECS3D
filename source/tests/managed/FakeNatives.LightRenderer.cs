@@ -118,6 +118,27 @@ internal static unsafe class FakeLightRendererNatives
   private static void LightSetShadowDistance(IntPtr u, float value) =>
     Rec("LightRenderer.setShadowDistance", u, value);
 
+  [UnmanagedCallersOnly]
+  private static byte LightGetCastsShadows(IntPtr u)
+  {
+    Rec("LightRenderer.getCastsShadows", u);
+    return Flag("LightRenderer.getCastsShadows");
+  }
+
+  [UnmanagedCallersOnly]
+  private static void LightSetCastsShadows(IntPtr u, byte value) => Rec("LightRenderer.setCastsShadows", u, value);
+
+  [UnmanagedCallersOnly]
+  private static float LightGetShadowSoftness(IntPtr u)
+  {
+    Rec("LightRenderer.getShadowSoftness", u);
+    return Get<float>("LightRenderer.getShadowSoftness");
+  }
+
+  [UnmanagedCallersOnly]
+  private static void LightSetShadowSoftness(IntPtr u, float value) =>
+    Rec("LightRenderer.setShadowSoftness", u, value);
+
   internal static LightRendererBindings Make() => new()
   {
     getIsSpotLight =
@@ -142,6 +163,12 @@ internal static unsafe class FakeLightRendererNatives
     getRange = &LightGetRange,
     setRange = &LightSetRange,
     getShadowDistance = &LightGetShadowDistance,
-    setShadowDistance = &LightSetShadowDistance
+    setShadowDistance = &LightSetShadowDistance,
+    getCastsShadows =
+      (delegate* unmanaged<IntPtr, bool>)(void*)(delegate* unmanaged<IntPtr, byte>)&LightGetCastsShadows,
+    setCastsShadows = (delegate* unmanaged<IntPtr, bool, void>)(void*)
+      (delegate* unmanaged<IntPtr, byte, void>)&LightSetCastsShadows,
+    getShadowSoftness = &LightGetShadowSoftness,
+    setShadowSoftness = &LightSetShadowSoftness
   };
 }

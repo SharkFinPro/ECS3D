@@ -79,6 +79,8 @@ public class RendererWrapperTests : IDisposable
     FakeNatives.Set("LightRenderer.getLightType", 2);
     FakeNatives.Set("LightRenderer.getRange", 12.5f);
     FakeNatives.Set("LightRenderer.getShadowDistance", 150f);
+    FakeNatives.Set("LightRenderer.getCastsShadows", true);
+    FakeNatives.Set("LightRenderer.getShadowSoftness", 2.5f);
 
     Assert.True(light.getIsSpotLight());
     Assert.Equal(new Vector3(0.25f, 0.5f, 0.75f), light.getColor());
@@ -90,6 +92,8 @@ public class RendererWrapperTests : IDisposable
     Assert.Equal(LightType.Directional, light.getLightType());
     Assert.Equal(12.5f, light.getRange());
     Assert.Equal(150f, light.getShadowDistance());
+    Assert.True(light.getCastsShadows());
+    Assert.Equal(2.5f, light.getShadowSoftness());
 
     FakeNatives.Set("LightRenderer.getIsSpotLight", false);
     Assert.False(light.getIsSpotLight());
@@ -128,6 +132,8 @@ public class RendererWrapperTests : IDisposable
     light.setLightType(LightType.Directional);
     light.setRange(12.5f);
     light.setShadowDistance(150f);
+    light.setCastsShadows(false);
+    light.setShadowSoftness(2.5f);
 
     Assert.Equal(new[]
     {
@@ -145,7 +151,9 @@ public class RendererWrapperTests : IDisposable
       "LightRenderer.setLightType(obj-1,1)",
       "LightRenderer.setLightType(obj-1,2)",
       "LightRenderer.setRange(obj-1,12.5)",
-      "LightRenderer.setShadowDistance(obj-1,150)"
+      "LightRenderer.setShadowDistance(obj-1,150)",
+      "LightRenderer.setCastsShadows(obj-1,0)",
+      "LightRenderer.setShadowSoftness(obj-1,2.5)"
     }, FakeNatives.Calls);
   }
 }

@@ -497,3 +497,44 @@ TEST_F(LightRendererBindingsTest, ObjectWithoutALightRendererBehavesLikeUnknown)
   // component rather than a broken has() implementation.
   EXPECT_TRUE(m_bindings.has(uuid().c_str()));
 }
+
+TEST_F(LightRendererBindingsTest, ShadowControlsReadTheComponentAndNeutralDefaultsForAnUnknownUuid)
+{
+  const auto id = uuid();
+  const std::string unknown = "12345678-1234-1234-1234-123456789abc";
+  m_light->setShadowSoftness(2.5f);
+
+  EXPECT_TRUE(m_bindings.getCastsShadows(id.c_str()));
+  EXPECT_NEAR(m_bindings.getShadowSoftness(id.c_str()), 2.5f, 1e-5f);
+  EXPECT_FALSE(m_bindings.getCastsShadows(unknown.c_str()));
+  EXPECT_NEAR(m_bindings.getShadowSoftness(unknown.c_str()), 0.0f, 1e-5f);
+
+  m_bindings.setCastsShadows(unknown.c_str(), false);
+  m_bindings.setShadowSoftness(unknown.c_str(), 4.0f);
+  EXPECT_TRUE(BindingContext::takeComponentEdits().empty());
+}
+
+TEST_F(LightRendererBindingsTest, SetCastsShadowsRecordsAnEditOnlyWhenItChanges)
+{
+  const auto id = uuid();
+
+  m_bindings.setCastsShadows(id.c_str(), false);
+  EXPECT_FALSE(m_light->getCastsShadows());
+  EXPECT_EQ(BindingContext::takeComponentEdits().size(), 1u);
+
+  m_bindings.setCastsShadows(id.c_str(), false);
+  EXPECT_TRUE(BindingContext::takeComponentEdits().empty());
+}
+
+TEST_F(LightRendererBindingsTest, SetShadowSoftnessTakesTheComponentsRulesAndRecordsOneEdit)
+{
+  const auto id = uuid();
+
+  m_bindings.setShadowSoftness(id.c_str(), 500.0f);
+  EXPECT_NEAR(m_light->getShadowSoftness(), 64.0f, 1e-5f);
+  EXPECT_EQ(BindingContext::takeComponentEdits().size(), 1u);
+
+  m_bindings.setShadowSoftness(id.c_str(), std::nanf(""));
+  m_bindings.setShadowSoftness(id.c_str(), 64.0f);
+  EXPECT_TRUE(BindingContext::takeComponentEdits().empty());
+}
