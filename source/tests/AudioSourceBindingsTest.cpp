@@ -160,6 +160,22 @@ TEST_F(AudioSourceBindingsTest, NumbersAreClampedAsTheComponentClampsThem)
   EXPECT_FLOAT_EQ(m_source->getMaxDistance(), AudioSource::longestDistance);
 }
 
+TEST_F(AudioSourceBindingsTest, AMaxBelowTheMinIsRecordedOnceTheMinDropsBelowIt)
+{
+  const char* id = m_id.c_str();
+  m_bindings.setMaxDistance(id, 80.0f);
+  m_bindings.setMinDistance(id, 80.0f);
+  static_cast<void>(editCount());
+
+  m_bindings.setMaxDistance(id, 5.0f);
+  EXPECT_FLOAT_EQ(m_bindings.getMaxDistance(id), 80.0f);
+  EXPECT_EQ(editCount(), 0u);
+
+  m_bindings.setMinDistance(id, 1.0f);
+  EXPECT_FLOAT_EQ(m_bindings.getMaxDistance(id), 5.0f);
+  EXPECT_EQ(editCount(), 1u);
+}
+
 TEST_F(AudioSourceBindingsTest, BadInputIsIgnoredAndRecordsNothing)
 {
   const char* id = m_id.c_str();
@@ -194,6 +210,9 @@ TEST_F(AudioSourceBindingsTest, SetClipAcceptsARegisteredSoundAndClearsOnEmptyOr
   EXPECT_EQ(m_source->getClip(), m_clipUUID);
   EXPECT_EQ(std::string(m_bindings.getClipUUID(id)), clip);
   EXPECT_EQ(editCount(), 1u);
+
+  EXPECT_TRUE(m_bindings.setClipUUID(id, clip.c_str()));
+  EXPECT_EQ(editCount(), 0u);
 
   EXPECT_TRUE(m_bindings.setClipUUID(id, ""));
   EXPECT_TRUE(m_source->getClip().is_nil());
