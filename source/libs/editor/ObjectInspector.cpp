@@ -381,6 +381,7 @@ void ObjectInspector::commitPendingMultiEdit()
   const std::vector<PendingEdit> pending = std::move(m_multiPendingEdits);
   m_multiPendingEdits.clear();
   m_multiPendingSignature.reset();
+  m_multiGesture.reset();
 
   std::vector<edits::EditCommand> commands;
   for (const auto& edit : pending)
@@ -539,15 +540,14 @@ void ObjectInspector::displayMultiComponent(const std::vector<std::shared_ptr<Ob
       m_multiPendingEdits.clear();
       for (std::size_t i = 0; i < objects.size(); ++i)
       {
-        m_multiPendingEdits.push_back(PendingEdit{ objects[i]->getUUID(), components[i], jsons[i].dump(), jsons[i].dump() });
+        m_multiPendingEdits.push_back(PendingEdit{ objects[i]->getUUID(), components[i], jsons[i].dump(),
+                                                   jsons[i].dump() });
       }
+      m_multiGesture.emplace(jsons);
     }
 
-    // The field(s) that changed on the primary since the gesture started - not just since last frame, so
-    // a multi-frame drag still resolves to the one field the user is actually moving.
-    const auto primaryBefore = nlohmann::json::parse(m_multiPendingEdits.front().before);
     const auto primaryAfter = primary->serialize();
-    const auto changedKeys = componentFieldDelta::propagatedKeys(mixedKeys, primaryBefore, primaryAfter);
+    m_multiGesture->advance(mixedKeys, primaryAfter);
 
     if (m_editCallback)
     {
@@ -555,38 +555,42 @@ void ObjectInspector::displayMultiComponent(const std::vector<std::shared_ptr<Ob
     }
     m_multiPendingEdits[0].after = primaryAfter.dump();
 
-    // Apply just the changed field(s) to every other object's own component - never the whole component,
-    // which would overwrite whatever else already differs about it - then send each object's own edit
-    // through the same path a single-selection edit uses.
-    for (std::size_t i = 1; i < objects.size(); ++i)
-    {
-      // Restored on failure because a loader may assign field by field and be left half-changed.
-      const auto snapshot = components[i]->serialize();
-      try
-      {
-        components[i]->loadFromJSON(componentFieldDelta::applyKeyDelta(snapshot, primaryBefore, primaryAfter,
-                                                                       changedKeys));
-      }
-      catch (const std::exception& e)
-      {
-        restoreAfterFailedApply(components[i], snapshot);
-        if (!m_multiApplyWarned)
-        {
-          m_multiApplyWarned = true;
-          Log::warn(LogCategory::editor, std::string("Multi-select edit skipped for an object: ") + e.what());
-        }
-        continue;
-      }
-
-      if (m_editCallback)
-      {
-        m_editCallback(objects[i]->getUUID(), components[i]);
-      }
-      m_multiPendingEdits[i].after = components[i]->serialize().dump();
-    }
+    applyMultiGesture(objects, components);
   }
 
   ImGui::PopID();
+}
+
+void ObjectInspector::applyMultiGesture(const std::vector<std::shared_ptr<Object>>& objects,
+                                        const std::vector<std::shared_ptr<Component>>& components)
+{
+  // Each object's own component takes only the gesture's fields - never the whole of the primary's, which would
+  // overwrite whatever else already differs about it - and sends its own edit like a single selection does.
+  for (std::size_t i = 1; i < objects.size(); ++i)
+  {
+    // Restored on failure because a loader may assign field by field and be left half-changed.
+    const auto snapshot = components[i]->serialize();
+    try
+    {
+      components[i]->loadFromJSON(m_multiGesture->stateFor(i, snapshot));
+    }
+    catch (const std::exception& e)
+    {
+      restoreAfterFailedApply(components[i], snapshot);
+      if (!m_multiApplyWarned)
+      {
+        m_multiApplyWarned = true;
+        Log::warn(LogCategory::editor, std::string("Multi-select edit skipped for an object: ") + e.what());
+      }
+      continue;
+    }
+
+    if (m_editCallback)
+    {
+      m_editCallback(objects[i]->getUUID(), components[i]);
+    }
+    m_multiPendingEdits[i].after = components[i]->serialize().dump();
+  }
 }
 
 void ObjectInspector::displayAddComponent(const std::shared_ptr<Object>& object)

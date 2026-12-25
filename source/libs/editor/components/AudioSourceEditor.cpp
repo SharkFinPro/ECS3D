@@ -47,7 +47,7 @@ namespace {
     gc::rowLabel("Group");
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
     ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, mixed);
-    const bool open = ImGui::BeginCombo("##AudioGroup", audioSourceEdits::groupLabel(source.getGroup()));
+    const bool open = ImGui::BeginCombo("##AudioGroup", audioSourceEdits::groupPreview(source.getGroup(), mixed));
     ImGui::PopItemFlag();
     if (!open)
     {

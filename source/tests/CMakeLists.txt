@@ -435,6 +435,7 @@ add_executable(${PROJECT_NAME}
   ObjectComponentsChangedTest.cpp
   RuntimeObjectTest.cpp
   ObjectHierarchyTest.cpp
+  MultiEditGestureTest.cpp
   MultiSelectEditTest.cpp
   ObjectManagerLifecycleTest.cpp
   ObjectManagerInstantiationTest.cpp

@@ -2,8 +2,11 @@
 #define COMPONENTFIELDDELTA_H
 
 #include <nlohmann/json_fwd.hpp>
+#include <cstddef>
 #include <memory>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 class Object;
@@ -68,8 +71,8 @@ namespace componentFieldDelta {
   [[nodiscard]] std::vector<std::string> reassertedMixedKeys(const std::vector<std::string>& mixedKeys);
 
   // The keys a multi-selection edit copies from the primary to the other objects, given the primary's state when
-  // the gesture began and now: what changed (else the reasserted mixed keys), without a "maxDistance" that only
-  // followed "minDistance", plus linked keys.
+  // the gesture began and now: what changed (else the reasserted mixed keys), plus linked keys. A "maxDistance"
+  // that only read as the "minDistance" beside it is left out.
   [[nodiscard]] std::vector<std::string> propagatedKeys(const std::vector<std::string>& mixedKeys,
                                                         const nlohmann::json& before, const nlohmann::json& after);
 
@@ -84,6 +87,33 @@ namespace componentFieldDelta {
   // other selected object without overwriting the rest of their state.
   [[nodiscard]] nlohmann::json applyKeyDelta(const nlohmann::json& target, const nlohmann::json& before,
                                              const nlohmann::json& after, const std::vector<std::string>& keys);
+
+  // One multi-selection gesture over one component kind, fed a frame at a time.
+  class MultiEditGesture {
+  public:
+    // Every object's serialized state as the gesture began, the primary's first.
+    explicit MultiEditGesture(const std::vector<nlohmann::json>& starts);
+
+    // `mixedKeys` is what the selection disagrees on; only the first frame's can reassert anything.
+    void advance(const std::vector<std::string>& mixedKeys, const nlohmann::json& primaryNow);
+
+    // The state the object at `index` (1 and up) takes this frame. It builds on `current`, so fields the gesture
+    // never touched keep live values; touched fields the primary has put back return to the object's start.
+    [[nodiscard]] nlohmann::json stateFor(std::size_t index, const nlohmann::json& current) const;
+
+  private:
+    std::vector<std::string> m_starts;
+    std::string m_primaryNow;
+    std::vector<std::string> m_reasserted;
+    std::vector<std::string> m_keys;
+
+    // Key and, for a named-entry array, the entry name (else empty).
+    std::set<std::pair<std::string, std::string>> m_touched;
+
+    bool m_started = false;
+
+    void touch(const nlohmann::json& primaryBefore, const nlohmann::json& primaryNow);
+  };
 }
 
 #endif //COMPONENTFIELDDELTA_H

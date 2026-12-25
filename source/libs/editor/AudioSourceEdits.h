@@ -18,6 +18,12 @@ namespace audioSourceEdits {
     return "";
   }
 
+  // What the closed Group combo shows.
+  [[nodiscard]] inline const char* groupPreview(const AudioGroup group, const bool mixed)
+  {
+    return mixed ? "-" : groupLabel(group);
+  }
+
   // The distance rows follow the primary object, and stay while the selection disagrees so they can be edited.
   [[nodiscard]] inline bool showsDistances(const AudioSource& source, const bool mixedSpatial)
   {

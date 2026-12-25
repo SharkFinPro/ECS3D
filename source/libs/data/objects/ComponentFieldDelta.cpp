@@ -268,6 +268,46 @@ namespace componentFieldDelta {
     {
       return std::ranges::find(hullGroup, key) != hullGroup.end();
     }
+
+    // An audio source reads its max distance as at least the min, so a min edit can move it without being an edit
+    // of it: the max then reads as the new min, or drops from the old min to reveal the stored value.
+    bool maxFollowedMin(const nlohmann::json& before, const nlohmann::json& after)
+    {
+      const auto& maxAfter = after.at("maxDistance");
+
+      return maxAfter == after.at("minDistance") ||
+             (before.at("maxDistance") == before.at("minDistance") && maxAfter <= before.at("maxDistance"));
+    }
+
+    // Puts one touched field of `target` back to what `start` holds.
+    void restoreField(nlohmann::json& target, const nlohmann::json& start, const std::string& key,
+                      const std::string& entryName)
+    {
+      if (!start.contains(key) || !target.contains(key))
+      {
+        return;
+      }
+
+      if (entryName.empty())
+      {
+        target[key] = start.at(key);
+        return;
+      }
+
+      const auto* startEntry = findEntryByName(start.at(key), entryName);
+      if (!startEntry || !startEntry->contains("value"))
+      {
+        return;
+      }
+
+      for (auto& entry : target[key])
+      {
+        if (entry.contains("name") && entry.at("name") == entryName)
+        {
+          entry["value"] = startEntry->at("value");
+        }
+      }
+    }
   }
 
   std::vector<std::string> linkedMixedKeys(const std::vector<std::string>& mixedKeys)
@@ -299,9 +339,8 @@ namespace componentFieldDelta {
       keys = reassertedMixedKeys(mixedKeys);
     }
 
-    // An audio source saves its max distance as at least the min, so a min edit can move it without being an edit
-    // of it. One gesture moves one widget, so a max that changed beside the min is that echo.
-    if (std::ranges::find(keys, "minDistance") != keys.end())
+    if (std::ranges::find(keys, "minDistance") != keys.end() &&
+        std::ranges::find(keys, "maxDistance") != keys.end() && maxFollowedMin(before, after))
     {
       std::erase(keys, "maxDistance");
     }
@@ -380,5 +419,73 @@ namespace componentFieldDelta {
     }
 
     return merged;
+  }
+
+  MultiEditGesture::MultiEditGesture(const std::vector<nlohmann::json>& starts)
+  {
+    m_starts.reserve(starts.size());
+    for (const auto& start : starts)
+    {
+      m_starts.push_back(start.dump());
+    }
+  }
+
+  void MultiEditGesture::advance(const std::vector<std::string>& mixedKeys, const nlohmann::json& primaryNow)
+  {
+    const auto primaryBefore = nlohmann::json::parse(m_starts.front());
+    m_keys = propagatedKeys(m_started ? std::vector<std::string>{} : mixedKeys, primaryBefore, primaryNow);
+
+    if (!m_started && changedTopLevelKeys(primaryBefore, primaryNow).empty())
+    {
+      m_reasserted = m_keys;
+    }
+    m_started = true;
+
+    for (const auto& key : m_reasserted)
+    {
+      if (std::ranges::find(m_keys, key) == m_keys.end())
+      {
+        m_keys.push_back(key);
+      }
+    }
+
+    m_primaryNow = primaryNow.dump();
+    touch(primaryBefore, primaryNow);
+  }
+
+  void MultiEditGesture::touch(const nlohmann::json& primaryBefore, const nlohmann::json& primaryNow)
+  {
+    for (const auto& key : m_keys)
+    {
+      if (primaryNow.contains(key) && isNamedEntryArray(primaryNow.at(key)))
+      {
+        for (const auto& name : changedEntryNames(primaryBefore.at(key), primaryNow.at(key)))
+        {
+          m_touched.emplace(key, name);
+        }
+        continue;
+      }
+
+      m_touched.emplace(key, std::string{});
+
+      // The max each object reads depends on its min, so a min edit starts again from the object's own max.
+      if (key == "minDistance")
+      {
+        m_touched.emplace("maxDistance", std::string{});
+      }
+    }
+  }
+
+  nlohmann::json MultiEditGesture::stateFor(const std::size_t index, const nlohmann::json& current) const
+  {
+    const auto start = nlohmann::json::parse(m_starts.at(index));
+
+    nlohmann::json base = current;
+    for (const auto& [key, entryName] : m_touched)
+    {
+      restoreField(base, start, key, entryName);
+    }
+
+    return applyKeyDelta(base, nlohmann::json::parse(m_starts.front()), nlohmann::json::parse(m_primaryNow), m_keys);
   }
 }
