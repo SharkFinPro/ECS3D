@@ -1,6 +1,7 @@
 #ifndef AUDIOTESTHELPERS_H
 #define AUDIOTESTHELPERS_H
 
+#include <AudioEngine.h>
 #include <gtest/gtest.h>
 
 #include <cmath>
@@ -10,9 +11,15 @@
 #include <random>
 #include <string>
 #include <system_error>
+#include <vector>
 
 namespace audioFixtures {
   inline constexpr std::uint32_t sampleRate = 48000;
+
+  struct Level {
+    float left = 0.0f;
+    float right = 0.0f;
+  };
 
   inline void append(std::string& bytes, const std::uint32_t value, const int count)
   {
@@ -155,6 +162,46 @@ namespace audioFixtures {
     }
 
     std::filesystem::path m_directory;
+  };
+
+  inline std::vector<float> render(AudioEngine& engine, const std::size_t frames)
+  {
+    std::vector<float> output(frames * 2);
+    engine.renderFrames(output);
+    return output;
+  }
+
+  // RMS per channel of the next tenth of a second, after skipping the ramp miniaudio puts on a gain change.
+  inline Level measure(AudioEngine& engine)
+  {
+    render(engine, 1024);
+    const std::vector<float> output = render(engine, sampleRate / 10);
+    double left = 0.0;
+    double right = 0.0;
+
+    for (std::size_t i = 0; i < output.size(); i += 2)
+    {
+      left += static_cast<double>(output[i]) * output[i];
+      right += static_cast<double>(output[i + 1]) * output[i + 1];
+    }
+
+    const auto frames = static_cast<double>(output.size() / 2);
+    return { static_cast<float>(std::sqrt(left / frames)), static_cast<float>(std::sqrt(right / frames)) };
+  }
+
+  // An engine with no device and a one second tone.
+  class AudioTest : public AudioFileTest {
+  protected:
+    void SetUp() override
+    {
+      AudioFileTest::SetUp();
+      writeTone(m_directory / "tone.wav", 1.0f);
+      m_tone = m_engine.loadClip(m_directory / "tone.wav");
+      ASSERT_TRUE(m_tone);
+    }
+
+    AudioEngine m_engine{ AudioEngineConfig{ AudioOutput::none, sampleRate, 2 } };
+    AudioClipHandle m_tone;
   };
 }
 

@@ -197,7 +197,9 @@ add_executable(${PROJECT_NAME}
   ScriptFieldLabelTest.cpp
   AttachedScriptsTest.cpp
   AudioClipTest.cpp
+  AudioEngineTest.cpp
   AudioParamsTest.cpp
+  AudioSpatialTest.cpp
   AudioTestHelpers.h
   ScriptClassAssetsTest.cpp
   ScriptSystemLifecycleTest.cpp
