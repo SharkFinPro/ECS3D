@@ -98,6 +98,7 @@ internal sealed class ManualTimer(Action fire, TimeSpan dueTime) : ITimer
 
   public void Dispose()
   {
+    // Nothing to release: the test fires the timer itself.
   }
 
   public ValueTask DisposeAsync() => ValueTask.CompletedTask;
