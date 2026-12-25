@@ -224,13 +224,13 @@ jobs:
           restore-keys: vcpkg-${{ matrix.os }}-
 
       - name: Set up ccache (Linux)
-        # Only the Debug and Release rows of Linux. MSVC's precompiled headers defeat ccache, and the nightly-only rows
-        # would fill the repository's cache allowance for one run a day.
+        # Only the Linux rows that a push to main builds, since only those pushes save a cache. MSVC's precompiled headers
+        # defeat ccache.
         # The sloppiness and the two compiler flags are what ccache needs to handle precompiled headers: clang otherwise
         # stores the headers' times in one and rejects it on a fresh checkout.
         # CI reads no debugger output, so its Debug rows leave debug information out. assert() and the standard
         # library's debug checks do not depend on it.
-        if: ${{ startsWith(matrix.os, 'ubuntu') && (matrix.build_type == 'Debug' || matrix.build_type == 'Release') }}
+        if: ${{ startsWith(matrix.os, 'ubuntu') && (matrix.build_type == 'Debug' || (matrix.build_type == 'Release' && matrix.c_compiler == 'clang')) }}
         shell: bash
         run: |
           {
@@ -309,7 +309,7 @@ jobs:
       - name: Save compiled objects
         # Only a push to main saves, so every branch starts from main's objects and pull requests do not crowd each other
         # out of the cache allowance.
-        if: ${{ env.CCACHE_DIR }}
+        if: ${{ env.CCACHE_DIR && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         uses: actions/cache/save@v5
         with:
           path: ${{ env.CCACHE_DIR }}
