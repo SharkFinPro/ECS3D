@@ -236,7 +236,6 @@ jobs:
           {
             echo "CCACHE_DIR=$RUNNER_TEMP/ccache"
             echo "CCACHE_MAXSIZE=400M"
-            echo "CCACHE_LOGFILE=$RUNNER_TEMP/ccache.log"
             echo "CCACHE_COMPILERCHECK=content"
             echo "CCACHE_SLOPPINESS=pch_defines,time_macros,include_file_mtime,include_file_ctime"
           } >> "$GITHUB_ENV"
@@ -310,31 +309,7 @@ jobs:
 
       - name: Report the compiler cache
         if: ${{ env.CCACHE_DIR }}
-        run: |
-          ccache --show-stats
-          python3 - "$CCACHE_LOGFILE" <<'EOF'
-          import collections, re, sys
-          runs, order = collections.defaultdict(list), []
-          for line in open(sys.argv[1], errors='replace'):
-              m = re.match(r'\[\S+ +(\d+) *\] (.*)', line)
-              if not m: continue
-              if m[2].startswith('=== CCACHE'): order.append(m[1]); runs[m[1]] = []
-              runs[m[1]].append(m[2])
-          results = collections.Counter()
-          pch, uses = [], []
-          for pid in order:
-              r = runs[pid]; text = '\n'.join(r)
-              kind = 'pch' if 'c++-header' in text else 'uses-pch' if 'cmake_pch' in text else 'plain'
-              result = [x for x in r if x.startswith('Result:')]
-              results[kind, tuple(result)] += 1
-              if 'direct_cache_hit' not in text and 'Result: cache_miss' in text or 'cache miss' in text.lower():
-                  (pch if kind == 'pch' else uses).append(r)
-          for k, n in results.most_common(): print(n, k)
-          for name, group in (('PCH', pch[:3]), ('USER', uses[:2])):
-              for r in group:
-                  print('-----', name)
-                  for x in r: print('   ', x[:400])
-          EOF
+        run: ccache --show-stats
 
       - name: Save compiled objects
         # Only a push to main saves, so every branch starts from main's objects and pull requests do not crowd each other
