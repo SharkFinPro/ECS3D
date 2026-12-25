@@ -1,12 +1,14 @@
 #ifndef STRUCTURALCHANGES_H
 #define STRUCTURALCHANGES_H
 
+#include <OneShotSound.h>
 #include <Protocol.h>
 #include <Replication.h>
 #include <SceneObjectDiff.h>
 #include <objects/Object.h>
 #include <objects/ObjectManager.h>
 #include <objects/components/Component.h>
+#include <cstdint>
 #include <memory>
 #include <utility>
 #include <uuid.h>
@@ -81,6 +83,22 @@ void replicateStructuralChanges(ObjectManager* objectManager, TakeComponentEdits
         broadcast(replication::buildObjectComponentsChanged(*object));
       }
     }
+  }
+}
+
+// Sends a tick's sounds in order to the joined connections only, so a later join hears none of them.
+template <typename SendToConnections>
+void replicateSounds(const std::vector<OneShotSound>& sounds, const std::vector<int32_t>& joined,
+                     SendToConnections&& sendToConnections)
+{
+  if (joined.empty())
+  {
+    return;
+  }
+
+  for (const auto& sound : sounds)
+  {
+    sendToConnections(joined, replication::buildPlaySound(sound));
   }
 }
 

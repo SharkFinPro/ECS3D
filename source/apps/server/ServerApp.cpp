@@ -484,6 +484,10 @@ void ServerApp::run()
       }
     }
 
+    // Runs every iteration, ticked or not, and after any snapshot. Sounds queued while no connection has joined are
+    // discarded here, not kept for a later joiner.
+    broadcastSounds();
+
     // On wall time, not on ticks: a stopped scene or a paused sim still streams terrain to a joiner.
     {
       ECS3D_PROFILE_SCOPE("Terrain stream");
@@ -756,6 +760,7 @@ void ServerApp::discardScriptBuffers()
   [[maybe_unused]] const auto destroyed = BindingContext::takeDestroyed();
   [[maybe_unused]] const auto componentEdits = BindingContext::takeComponentEdits();
   [[maybe_unused]] const auto componentChanges = BindingContext::takeStructuralComponentChanges();
+  BindingContext::discardSounds();
 }
 
 void ServerApp::notifyPlayerJoined(const int32_t slot) const
@@ -801,6 +806,8 @@ void ServerApp::notifyObjectEvents(const std::vector<uuids::uuid>& spawned,
 void ServerApp::fixedUpdate(const float dt) const
 {
   m_terrainBinder->bind(*m_terrainStore, *m_sceneManager);
+
+  BindingContext::beginSoundTick();
 
   if (!sceneRunning())
   {

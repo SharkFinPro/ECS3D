@@ -30,6 +30,7 @@
 #include <limits>
 #include <exception>
 #include <string>
+#include <vector>
 
 namespace {
   std::string describeSnapshot(const std::size_t sceneCount, const std::size_t bytes, const SceneAsset* currentScene)
@@ -278,6 +279,16 @@ void ServerApp::broadcastStructuralChanges() const
     {
       notifyObjectEvents(spawned, destroyed);
     });
+}
+
+void ServerApp::broadcastSounds() const
+{
+  replicateSounds(BindingContext::takeSounds(),
+                  std::vector<int32_t>(m_joinedConnections.begin(), m_joinedConnections.end()),
+                  [this](const std::vector<int32_t>& connections, const net::Message& message)
+                  {
+                    m_netServer->sendToConnections(connections, message);
+                  });
 }
 
 void ServerApp::forwardLogToEditors() const

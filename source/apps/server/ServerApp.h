@@ -443,6 +443,9 @@ private:
 
   void broadcastStateDelta();
 
+  // Sends the sounds scripts asked for since the last call to the joined connections.
+  void broadcastSounds() const;
+
   // Drain the spawn/destroy a script requested this tick (buffered on BindingContext): broadcast an
   // objectSpawned/objectDestroyed per change, then actually delete the marked objects. Runs after the
   // tick's scripts, before the state delta.

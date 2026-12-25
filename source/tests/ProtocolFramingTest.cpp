@@ -355,11 +355,17 @@ TEST(ProtocolFraming, TheChecksumMessagesAreNamedAndNotMutations)
   EXPECT_FALSE(net::isMutationMessage(net::MessageType::snapshotRequest));
 }
 
-TEST(ProtocolFraming, TheHistoryMessagesAreNamedAndLast)
+TEST(ProtocolFraming, PlaySoundIsNamedLastAndNotAMutation)
+{
+  EXPECT_EQ(net::messageTypeName(net::MessageType::playSound), "playSound");
+  EXPECT_EQ(static_cast<std::size_t>(net::MessageType::playSound) + 1, net::messageTypeCount);
+  EXPECT_FALSE(net::isMutationMessage(net::MessageType::playSound));
+}
+
+TEST(ProtocolFraming, TheHistoryMessagesAreNamed)
 {
   EXPECT_EQ(net::messageTypeName(net::MessageType::historyStep), "historyStep");
   EXPECT_EQ(net::messageTypeName(net::MessageType::historyRefused), "historyRefused");
-  EXPECT_EQ(static_cast<std::size_t>(net::MessageType::historyRefused) + 1, net::messageTypeCount);
 }
 
 TEST(ProtocolFraming, IsMutationMessageIsFalseForEverythingElse)

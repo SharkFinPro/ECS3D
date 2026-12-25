@@ -241,6 +241,23 @@ public class WorldWrapperTests : IDisposable
   }
 
   [Fact]
+  public void PlaySound_PassesClipPositionVolumeAndGroupAndReturnsTheResult()
+  {
+    FakeNatives.Set("World.playSound", true);
+    Assert.True(World.playSound("clip-1", new Vector3(1f, 2f, 3f)));
+    Assert.True(World.playSound("clip-2", new Vector3(4f, 5f, 6f), 0.5f, AudioGroup.Voice));
+
+    FakeNatives.Set("World.playSound", false);
+    Assert.False(World.playSound("missing", Vector3.Zero));
+
+    Assert.Equal(new[]
+    {
+      "World.playSound(clip-1,1,2,3,1,1)", "World.playSound(clip-2,4,5,6,0.5,2)",
+      "World.playSound(missing,0,0,0,1,1)"
+    }, FakeNatives.Calls);
+  }
+
+  [Fact]
   public void Destroy_TakesTheChildrenUnlessAskedToKeepThem()
   {
     World.destroy("u-9");

@@ -57,6 +57,7 @@ namespace {
       case net::MessageType::projectChecksum:
       case net::MessageType::snapshotRequest:
       case net::MessageType::historyRefused:
+      case net::MessageType::playSound:
         return false;
     }
 

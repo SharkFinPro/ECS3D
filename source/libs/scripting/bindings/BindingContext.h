@@ -1,7 +1,9 @@
 #ifndef BINDINGCONTEXT_H
 #define BINDINGCONTEXT_H
 
+#include <OneShotSound.h>
 #include <glm/vec3.hpp>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <utility>
@@ -70,6 +72,20 @@ public:
   // The distinct object uuids recordStructuralComponentChange saw since the last call, clearing the list.
   [[nodiscard]] static std::vector<uuids::uuid> takeStructuralComponentChanges();
 
+  static constexpr std::size_t maxSoundsPerTick = 32;
+
+  // Queues a sound for every view. False, queuing nothing, past maxSoundsPerTick since beginSoundTick; the first
+  // refusal of a scene run is logged.
+  static bool recordSound(const OneShotSound& sound);
+
+  static void beginSoundTick();
+
+  // The sounds recorded since the last call, in order.
+  [[nodiscard]] static std::vector<OneShotSound> takeSounds();
+
+  // For a stopped or changed scene: drops the queued sounds and lets the cap warn again.
+  static void discardSounds();
+
   // The fixed step in seconds that script velocities are converted with: a velocity in meters per second is
   // stored as a displacement per tick. ScriptSystem sets it from each tick's dt; before the first tick it is the
   // server's reference step.
@@ -93,6 +109,10 @@ private:
   static std::vector<std::pair<uuids::uuid, std::shared_ptr<Component>>> s_componentEdits;
 
   static std::vector<uuids::uuid> s_structuralComponentChanges;
+
+  static std::vector<OneShotSound> s_sounds;
+  static std::size_t s_soundsThisTick;
+  static bool s_soundCapWarned;
 
   static float s_stepSeconds;
 

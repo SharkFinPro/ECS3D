@@ -1,6 +1,8 @@
 #include "BindingContext.h"
+#include <Log.h>
 #include <algorithm>
 #include <cmath>
+#include <string>
 #include <utility>
 
 ObjectManager* BindingContext::s_objectManager = nullptr;
@@ -9,6 +11,9 @@ std::vector<std::shared_ptr<Object>> BindingContext::s_spawned;
 std::vector<uuids::uuid> BindingContext::s_destroyed;
 std::vector<std::pair<uuids::uuid, std::shared_ptr<Component>>> BindingContext::s_componentEdits;
 std::vector<uuids::uuid> BindingContext::s_structuralComponentChanges;
+std::vector<OneShotSound> BindingContext::s_sounds;
+std::size_t BindingContext::s_soundsThisTick = 0;
+bool BindingContext::s_soundCapWarned = false;
 float BindingContext::s_stepSeconds = BindingContext::defaultStepSeconds;
 BindingContext::RaycastFn BindingContext::s_raycast = nullptr;
 BindingContext::OverlapSphereFn BindingContext::s_overlapSphere = nullptr;
@@ -98,6 +103,42 @@ void BindingContext::recordStructuralComponentChange(const uuids::uuid& objectUU
 std::vector<uuids::uuid> BindingContext::takeStructuralComponentChanges()
 {
   return std::exchange(s_structuralComponentChanges, {});
+}
+
+bool BindingContext::recordSound(const OneShotSound& sound)
+{
+  if (s_soundsThisTick >= maxSoundsPerTick)
+  {
+    if (!s_soundCapWarned)
+    {
+      Log::warn(LogCategory::script, "World.playSound: more than " + std::to_string(maxSoundsPerTick)
+        + " sounds in one tick; the rest are dropped.");
+      s_soundCapWarned = true;
+    }
+
+    return false;
+  }
+
+  ++s_soundsThisTick;
+  s_sounds.push_back(sound);
+  return true;
+}
+
+void BindingContext::beginSoundTick()
+{
+  s_soundsThisTick = 0;
+}
+
+std::vector<OneShotSound> BindingContext::takeSounds()
+{
+  return std::exchange(s_sounds, {});
+}
+
+void BindingContext::discardSounds()
+{
+  s_sounds.clear();
+  s_soundsThisTick = 0;
+  s_soundCapWarned = false;
 }
 
 void BindingContext::setRaycast(const RaycastFn raycast)

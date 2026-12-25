@@ -48,6 +48,9 @@ the sequence, so it always replicates.
 it changed the component, so the component's clamping decides what a number does and a non-finite number or an unknown
 group records nothing.
 `AudioListenerBindings` covers `active`, reached via `World.tryGetAudioListener`, with the same replication rule.
+`WorldBindings::playSound` queues a one-shot [sound](replication.md) on `BindingContext` rather than changing the
+scene: it takes the clip uuid, position, volume (clamped to [0, 1]) and group, and returns false, queuing nothing, for a
+clip that is no `AssetType::Audio` record, a non-finite number, an unknown group, a stopped scene or a full tick.
 The current scene's scene scripts are reached through `World.tryGetSceneScript<T>` or, from any script,
 `getSceneScript<T>` and `requireSceneScript<T>`, which logs one error per caller instance and type for each stretch when
 none is attached. A faulted scene script is skipped, as an object script is.
