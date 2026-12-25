@@ -7,5 +7,6 @@ The design is in [docs/architecture/audio.md](../../../docs/architecture/audio.m
   definitions, never a `#define` in one file, since struct layouts depend on them.
 - **The audio thread only mixes.** Create, change and free voices on the caller's thread; register no miniaudio
   callback that allocates, frees, logs or calls back into the engine.
-- **No `ECS3DData` dependency.** Loading by asset uuid and driving voices from components belong to a layer above.
+- `AudioSystem` and the listener choice read `ECS3DData`; `AudioEngine`, clips and voices stay free of it. Loading files
+  by asset path belongs to the caller. The server does not link this library.
 - Tests use `AudioOutput::none` and `renderFrames`, so they never need a sound device.
