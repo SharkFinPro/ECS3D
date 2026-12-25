@@ -50,8 +50,8 @@ public enum LightType
 //
 // Every setter goes through the native component's own setter, so its rules still apply: a non-finite
 // color/strength/direction is ignored, setConeAngle clamps to the component's configured range, setRange,
-// setShadowDistance and setShadowSoftness clamp too, and an unknown type is ignored. getIsSpotLight and setSpotLight only see the
-// spot/point pair; setSpotLight(false) leaves a directional light alone.
+// setShadowDistance and setShadowSoftness clamp too, and an unknown type is ignored. getIsSpotLight and
+// setSpotLight only see the spot/point pair; setSpotLight(false) leaves a directional light alone.
 public unsafe class LightRenderer
 {
     private readonly IntPtr _uuid;

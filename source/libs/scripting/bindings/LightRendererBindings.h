@@ -3,8 +3,9 @@
 
 // LightRenderer script bindings: read/change how an object lights the scene (color, the three light
 // strengths, whether it is a spot light, its spot direction/cone angle, its type (0 point, 1 spot, 2
-// directional), range, shadow distance, whether it casts shadows and how soft their edges are). Setting the spot flag false demotes a spot light to a point
-// light and leaves a point or directional light alone; a type outside 0..2 is ignored. Mirrors the
+// directional), range, shadow distance, whether it casts shadows and how soft their edges are).
+// Setting the spot flag false demotes a spot light to a point light and leaves a point or directional light
+// alone; a type outside 0..2 is ignored. Mirrors the
 // TransformBindings/ModelRendererBindings pattern: a C-ABI struct of function pointers, resolved against
 // the server's current ObjectManager via BindingContext.
 //
