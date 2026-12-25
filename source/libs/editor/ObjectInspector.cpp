@@ -543,7 +543,7 @@ void ObjectInspector::displayMultiComponent(const std::vector<std::shared_ptr<Ob
         m_multiPendingEdits.push_back(PendingEdit{ objects[i]->getUUID(), components[i], jsons[i].dump(),
                                                    jsons[i].dump() });
       }
-      m_multiGesture.emplace(jsons);
+      m_multiGesture.emplace(std::move(jsons));
     }
 
     const auto primaryAfter = primary->serialize();

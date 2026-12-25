@@ -1,7 +1,7 @@
 #ifndef COMPONENTFIELDDELTA_H
 #define COMPONENTFIELDDELTA_H
 
-#include <nlohmann/json_fwd.hpp>
+#include <nlohmann/json.hpp>
 #include <cstddef>
 #include <memory>
 #include <set>
@@ -92,7 +92,7 @@ namespace componentFieldDelta {
   class MultiEditGesture {
   public:
     // Every object's serialized state as the gesture began, the primary's first.
-    explicit MultiEditGesture(const std::vector<nlohmann::json>& starts);
+    explicit MultiEditGesture(std::vector<nlohmann::json> starts);
 
     // `mixedKeys` is what the selection disagrees on; only the first frame's can reassert anything.
     void advance(const std::vector<std::string>& mixedKeys, const nlohmann::json& primaryNow);
@@ -102,8 +102,8 @@ namespace componentFieldDelta {
     [[nodiscard]] nlohmann::json stateFor(std::size_t index, const nlohmann::json& current) const;
 
   private:
-    std::vector<std::string> m_starts;
-    std::string m_primaryNow;
+    std::vector<nlohmann::json> m_starts;
+    nlohmann::json m_primaryNow;
     std::vector<std::string> m_reasserted;
     std::vector<std::string> m_keys;
 
@@ -112,7 +112,7 @@ namespace componentFieldDelta {
 
     bool m_started = false;
 
-    void touch(const nlohmann::json& primaryBefore, const nlohmann::json& primaryNow);
+    void touch();
   };
 }
 

@@ -9,6 +9,7 @@
 #include <objects/ComponentFieldDelta.h>
 #include <objects/Object.h>
 #include <objects/components/AudioSource.h>
+#include <objects/components/Camera.h>
 #include <objects/components/Script.h>
 #include <objects/components/collisions/ConvexMeshCollider.h>
 #include <nlohmann/json.hpp>
@@ -136,6 +137,22 @@ TEST(MultiEditGesture, AMinDraggedPastTheMaxAndBackKeepsEachMax)
   EXPECT_EQ(sources.other->getMinDistance(), 6.0f);
   EXPECT_EQ(sources.other->getMaxDistance(), 12.0f);
   EXPECT_EQ(sources.primary->getMaxDistance(), 10.0f);
+}
+
+TEST(MultiEditGesture, ANearPlaneDraggedPastTheFarOneAndBackKeepsEachFarPlane)
+{
+  const auto primary = std::make_shared<Camera>();
+  const auto other = std::make_shared<Camera>();
+  other->setFarPlane(10.0f);
+  const float nearPlane = primary->getNearPlane();
+  Selection selection({ primary, other });
+
+  selection.frame([&] { primary->setNearPlane(50.0f); });
+  EXPECT_GT(other->getFarPlane(), 50.0f);
+
+  selection.frame([&] { primary->setNearPlane(nearPlane); });
+  EXPECT_EQ(other->getNearPlane(), nearPlane);
+  EXPECT_EQ(other->getFarPlane(), 10.0f);
 }
 
 TEST(MultiEditGesture, AMaxTypedAfterTheMinReachesTheOthers)

@@ -5,6 +5,7 @@
 #include <nlohmann/json.hpp>
 #include <algorithm>
 #include <iterator>
+#include <utility>
 
 namespace componentFieldDelta {
   std::string componentSignature(const std::shared_ptr<Component>& component)
@@ -421,18 +422,13 @@ namespace componentFieldDelta {
     return merged;
   }
 
-  MultiEditGesture::MultiEditGesture(const std::vector<nlohmann::json>& starts)
-  {
-    m_starts.reserve(starts.size());
-    for (const auto& start : starts)
-    {
-      m_starts.push_back(start.dump());
-    }
-  }
+  MultiEditGesture::MultiEditGesture(std::vector<nlohmann::json> starts)
+    : m_starts(std::move(starts))
+  {}
 
   void MultiEditGesture::advance(const std::vector<std::string>& mixedKeys, const nlohmann::json& primaryNow)
   {
-    const auto primaryBefore = nlohmann::json::parse(m_starts.front());
+    const auto& primaryBefore = m_starts.front();
     m_keys = propagatedKeys(m_started ? std::vector<std::string>{} : mixedKeys, primaryBefore, primaryNow);
 
     if (!m_started && changedTopLevelKeys(primaryBefore, primaryNow).empty())
@@ -449,17 +445,17 @@ namespace componentFieldDelta {
       }
     }
 
-    m_primaryNow = primaryNow.dump();
-    touch(primaryBefore, primaryNow);
+    m_primaryNow = primaryNow;
+    touch();
   }
 
-  void MultiEditGesture::touch(const nlohmann::json& primaryBefore, const nlohmann::json& primaryNow)
+  void MultiEditGesture::touch()
   {
     for (const auto& key : m_keys)
     {
-      if (primaryNow.contains(key) && isNamedEntryArray(primaryNow.at(key)))
+      if (m_primaryNow.contains(key) && isNamedEntryArray(m_primaryNow.at(key)))
       {
-        for (const auto& name : changedEntryNames(primaryBefore.at(key), primaryNow.at(key)))
+        for (const auto& name : changedEntryNames(m_starts.front().at(key), m_primaryNow.at(key)))
         {
           m_touched.emplace(key, name);
         }
@@ -468,17 +464,22 @@ namespace componentFieldDelta {
 
       m_touched.emplace(key, std::string{});
 
-      // The max each object reads depends on its min, so a min edit starts again from the object's own max.
+      // Setting a min or a near plane can raise the max or far plane beside it, so each object starts again from
+      // its own.
       if (key == "minDistance")
       {
         m_touched.emplace("maxDistance", std::string{});
+      }
+      else if (key == "nearPlane")
+      {
+        m_touched.emplace("farPlane", std::string{});
       }
     }
   }
 
   nlohmann::json MultiEditGesture::stateFor(const std::size_t index, const nlohmann::json& current) const
   {
-    const auto start = nlohmann::json::parse(m_starts.at(index));
+    const auto& start = m_starts.at(index);
 
     nlohmann::json base = current;
     for (const auto& [key, entryName] : m_touched)
@@ -486,6 +487,6 @@ namespace componentFieldDelta {
       restoreField(base, start, key, entryName);
     }
 
-    return applyKeyDelta(base, nlohmann::json::parse(m_starts.front()), nlohmann::json::parse(m_primaryNow), m_keys);
+    return applyKeyDelta(base, m_starts.front(), m_primaryNow, m_keys);
   }
 }
