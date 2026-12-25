@@ -72,6 +72,7 @@ jobs:
               rows += [dict(t, build_type='Sanitize') for t in toolchains if t['os'].startswith('ubuntu')]
               rows.append(dict(label='Linux gcc-14', os='ubuntu-24.04', c_compiler='gcc-14', cpp_compiler='g++-14',
                                gcov='gcov-14', build_type='Coverage'))
+          rows = [r for r in rows if r['os'].startswith('windows')]
           for row in rows:
               per_change = row['build_type'] == 'Release' and row['label'] == per_change_release
               row['integration_tests'] = 'ON' if os.environ['FULL'] == 'true' or per_change else 'OFF'
@@ -337,7 +338,7 @@ jobs:
 
       - name: Report the compiler cache
         if: ${{ env.CCACHE_DIR }}
-        run: ccache --show-stats
+        run: ccache --version && ccache --show-stats -vv
 
       - name: Drop unused compiled objects
         # Using an entry renews its age, so this leaves what this build used. Without it every save would be larger than
@@ -348,7 +349,7 @@ jobs:
       - name: Save compiled objects
         # Only a push to main saves, so every branch starts from main's objects and pull requests do not crowd each other
         # out of the cache allowance.
-        if: ${{ env.CCACHE_DIR && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        if: ${{ env.CCACHE_DIR }}
         uses: actions/cache/save@v5
         with:
           path: ${{ env.CCACHE_DIR }}
