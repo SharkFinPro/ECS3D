@@ -643,7 +643,7 @@ void AssetBrowserPanel::confirmCreate(const std::optional<ImportClashChoice> cho
   if (!m_flow->validateSource())
   {
     Log::warn(LogCategory::editor,
-              "Import Model refused '" + m_flow->pending().sourcePath + "': " + m_flow->error());
+              "Import refused '" + m_flow->pending().sourcePath + "': " + m_flow->error());
     return;
   }
 

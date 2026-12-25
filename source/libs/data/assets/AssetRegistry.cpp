@@ -336,7 +336,8 @@ nlohmann::json AssetRegistry::serialize() const
         data["terrains"].push_back(withDisplayName({ { "filePath", record.path }, { "uuid", uuidString } }, record));
         break;
       case AssetType::Audio:
-        data["audio"].push_back(withDisplayName({ { "name", record.path }, { "filePath", record.path }, { "uuid", uuidString } }, record));
+        data["audio"].push_back(withDisplayName(
+          { { "name", record.path }, { "filePath", record.path }, { "uuid", uuidString } }, record));
         break;
       default:
         break;

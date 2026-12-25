@@ -133,13 +133,13 @@ separate history for the play session, and Stop returns you to your authored his
 The "Assets" panel shows models, textures, sounds, scripts, prefabs and scenes. It has a search box, a sort combo
 and type filter chips.
 
-- The plus button, the right-click menu on empty space, and the Assets menu in the title bar create assets:
-  New Scene, New Prefab, New Script and New Terrain. The Assets menu also has Import Model, Import
-  Texture and Import Audio (`.wav`, `.flac` or `.mp3`), which open a file dialog. A sound is only stored in the
-  project; nothing plays it yet. Import Model refuses a file whose contents plainly do not match its extension (for
-  example a text file named `.glb`), with the reason in the dialog and a warning in the Console; a model that passes
-  this check but still fails to parse is logged by name when the renderer first loads it. New Terrain is covered in
-  [Terrain](terrain.md).
+- The plus button, the right-click menu on empty space, and the Assets menu in the title bar create assets: New Scene,
+  New Prefab, New Script and New Terrain. The Assets menu also has Import Model, Import Texture and Import Audio
+  (`.wav`, `.flac` or `.mp3`), which open a file dialog. A sound is only stored in the project; nothing plays it yet.
+  Import Audio refuses any other file. Import Model refuses a file whose contents plainly do not match its extension
+  (for example a text file named `.glb`), with the reason in the dialog and a warning in the Console; a model that
+  passes this check but still fails to parse is logged by name when the renderer first loads it. New Terrain is
+  covered in [Terrain](terrain.md).
 - Imports and new scripts go into the project's folder. A new or template project has none yet, so Save As opens
   first; repeat the action once the project is saved.
 - Importing a `.gltf`, `.glb` or `.obj` also brings the files it names (buffers, textures, `.mtl` libraries), in a

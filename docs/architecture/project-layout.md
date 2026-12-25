@@ -5,7 +5,7 @@ and update it in the same change when that behavior moves.
 
 Asset paths (`assets/models/...`), managed assembly
 paths (`net/Transport/...`, `scripts/...`), and `nethost.dll` are all resolved relative to it. The
-server's `defaultAssets/` are copied into `bin/assets/` at configure time. A model or texture path in a
+server's `defaultAssets/` are copied into `bin/assets/` at configure time. A model, texture or sound path in a
 project resolves against the project root first (`resolveAssetPath`), then against the executable's
 directory, so built-in assets need no copy; a relative path that climbs out with `..` is refused, and so is an `addAsset` carrying an absolute or climbing path
 (`isProjectRelativeAssetPath`), so no client is handed a path outside the project. The

@@ -2,6 +2,7 @@
 #define ASSETCREATEFLOW_H
 
 #include "AssetNaming.h"
+#include "DroppedFiles.h"
 #include "ModelImportCheck.h"
 #include <AssetImport.h>
 #include <assets/AssetRegistry.h>
@@ -61,6 +62,7 @@ public:
     {
       case Type::Texture: return ImportKind::texture;
       case Type::Audio: return ImportKind::audio;
+      case Type::Model:
       default: return ImportKind::model;
     }
   }
@@ -142,16 +144,21 @@ public:
     return false;
   }
 
-  // Checks the picked file of a model import against its extension, leaving the reason in error() when it is
-  // refused. Reads the file, so it is separate from validate(). Other types always pass.
+  // Checks the picked file of a model or audio import, leaving the reason in error() when it is refused. The
+  // dialog offers "All files", so a sound is judged by extension; a model's file is read. Other types pass.
   [[nodiscard]] bool validateSource()
   {
-    if (m_pending.type != Type::Model)
+    std::optional<std::string> reason;
+    if (m_pending.type == Type::Model)
     {
-      return true;
+      reason = modelImportCheck::refusalReason(std::filesystem::path(m_pending.sourcePath));
+    }
+    else if (m_pending.type == Type::Audio &&
+             droppedFiles::importKind(pathFromUtf8(m_pending.sourcePath.c_str())) != ImportKind::audio)
+    {
+      reason = unsupportedSoundReason();
     }
 
-    const auto reason = modelImportCheck::refusalReason(std::filesystem::path(m_pending.sourcePath));
     if (reason)
     {
       m_error = *reason + " Pick a different file.";
@@ -242,6 +249,17 @@ public:
   }
 
 private:
+  [[nodiscard]] static std::string unsupportedSoundReason()
+  {
+    std::string formats;
+    for (const auto extension : audioImportExtensions)
+    {
+      formats += (formats.empty() ? "" : ", ") + std::string(extension);
+    }
+
+    return "This file is not a supported sound (" + formats + ").";
+  }
+
   [[nodiscard]] static const char* importedAssetType(const ImportKind kind)
   {
     switch (kind)

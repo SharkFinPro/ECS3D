@@ -10,7 +10,7 @@ The copy also holds this `README.md`, so code listing `templates/` must skip non
 ```
 <id>/
   project.ecs3d        the project JSON
-  assets/              models and textures this template adds
+  assets/              models, textures and sounds this template adds
   scripts/             .cs files this template adds
   README.md            optional; samples have one
   template.json        the manifest (below)

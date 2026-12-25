@@ -269,7 +269,7 @@ TEST_F(AssetCreateFlowTest, ModelAndTextureNamesHaveNoTakenCheck)
   EXPECT_TRUE(m_flow.validate(m_registry, [](const std::string&) { return true; }));
 }
 
-TEST(AssetCreateFlowTypes, OnlyModelTextureAndScriptWriteFiles)
+TEST(AssetCreateFlowTypes, OnlyImportsAndScriptsWriteFiles)
 {
   using Type = AssetCreateFlow::Type;
 
@@ -312,6 +312,30 @@ TEST_F(AssetCreateFlowTest, AudioJsonCarriesTheImportedPath)
   EXPECT_EQ(m_flow.addAssetJson(id, "assets/audio/jump.wav", "unused"),
             (nlohmann::json{ { "assetType", "audio" }, { "uuid", uuids::to_string(id) },
                              { "path", "assets/audio/jump.wav" } }));
+}
+
+TEST_F(AssetCreateFlowTest, AnAudioSourceThatIsNotASoundIsRefused)
+{
+  for (const char* source : { "C:/sounds/jump.ogg", "C:/sounds/notes.txt", "C:/sounds/jump" })
+  {
+    m_flow.begin(AssetCreateFlow::Type::Audio, source, "jump");
+    EXPECT_FALSE(m_flow.validateSource()) << source;
+    EXPECT_EQ(m_flow.error(), "This file is not a supported sound (.wav, .flac, .mp3). Pick a different file.")
+      << source;
+  }
+}
+
+TEST_F(AssetCreateFlowTest, AnImportableSoundAndAnyTextureSourcePass)
+{
+  for (const char* source : { "C:/sounds/jump.wav", "C:/sounds/JUMP.FLAC", "C:/sounds/jump.mp3" })
+  {
+    m_flow.begin(AssetCreateFlow::Type::Audio, source, "jump");
+    EXPECT_TRUE(m_flow.validateSource()) << source;
+    EXPECT_TRUE(m_flow.error().empty()) << source;
+  }
+
+  m_flow.begin(AssetCreateFlow::Type::Texture, "C:/art/wood.odd", "wood");
+  EXPECT_TRUE(m_flow.validateSource());
 }
 
 TEST_F(AssetCreateFlowTest, SceneJsonCarriesTheName)
