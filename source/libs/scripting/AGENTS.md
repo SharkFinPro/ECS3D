@@ -5,8 +5,8 @@ full notes are in [docs/architecture/scripting.md](../../../docs/architecture/sc
 [docs/architecture/script-bindings.md](../../../docs/architecture/script-bindings.md).
 
 - `ScriptSystem` drives scripts through the `ScriptRuntime` interface and does not include the CLR host, so the test
-  suite compiles `ScriptSystem.cpp` and tests it against a fake. `ScriptEngine` is the CLR-backed implementation,
-  built by `ScriptEngineFactory`.
+  suite tests it against a fake. `ScriptEngine` is the CLR-backed implementation, built by `ScriptEngineFactory`.
+  Those two files are `ECS3DScripting`; everything else is the CLR-free `ECS3DScriptingCore`, which the suite links.
 - Each native binding is a function-pointer struct mirrored by a C# `[StructLayout(Sequential)]` struct and
   registered through `Bridge`. **Add new fields at the end of both**, or the layouts stop matching.
 - `bindings/` covers Transform, RigidBody, InputUtils, World, Camera, Collider, ModelRenderer, LightRenderer,
