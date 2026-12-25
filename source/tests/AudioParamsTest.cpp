@@ -47,3 +47,26 @@ TEST(VoiceParamsTest, SanitizingClampsAndReplacesNonFiniteValues)
   EXPECT_FLOAT_EQ(replaced.minDistance, 0.0f);
   EXPECT_FLOAT_EQ(replaced.maxDistance, 50.0f);
 }
+
+TEST(VoiceParamsTest, SanitizingCapsTheTopAndKeepsTheFlags)
+{
+  VoiceParams params;
+  params.gain = 100.0f;
+  params.looping = true;
+  params.spatial = true;
+  params.position = { 2.0e12f, 0.0f, 0.0f };
+  params.minDistance = 3.0e12f;
+  params.maxDistance = 4.0e12f;
+
+  const VoiceParams capped = sanitizeVoiceParams(params);
+  const VoiceParams plain = sanitizeVoiceParams(VoiceParams{});
+
+  EXPECT_FLOAT_EQ(capped.gain, audioLimits::maxGain);
+  EXPECT_FLOAT_EQ(capped.position.x, audioLimits::maxCoordinate);
+  EXPECT_FLOAT_EQ(capped.minDistance, audioLimits::maxCoordinate);
+  EXPECT_FLOAT_EQ(capped.maxDistance, audioLimits::maxCoordinate);
+  EXPECT_TRUE(capped.looping);
+  EXPECT_TRUE(capped.spatial);
+  EXPECT_FALSE(plain.looping);
+  EXPECT_FALSE(plain.spatial);
+}
