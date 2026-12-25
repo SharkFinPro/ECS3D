@@ -49,6 +49,7 @@ function(run_script listingText outName)
       -D "TEST_EXECUTABLE=/path/to/ECS3DTests"
       -D "OUTPUT_FILE=${WORK_DIR}/${outName}"
       -D "WORKING_DIRECTORY=/path/to/work dir"
+      -D "TEST_ENVIRONMENT=NAME=value"
       -P "${REGISTER_SCRIPT}"
     RESULT_VARIABLE result
     OUTPUT_VARIABLE out
@@ -79,6 +80,11 @@ function(expect_registered label listingText)
   string(FIND "${generated}" "WORKING_DIRECTORY [==[/path/to/work dir]==]" position)
   if(position EQUAL -1)
     message(FATAL_ERROR "[${label}] Missing working directory in:\n${generated}")
+  endif()
+
+  string(FIND "${generated}" "ENVIRONMENT [==[NAME=value]==]" position)
+  if(position EQUAL -1)
+    message(FATAL_ERROR "[${label}] Missing environment in:\n${generated}")
   endif()
 
   # The count is the positive control: it fails whether the parser returns everything or nothing.

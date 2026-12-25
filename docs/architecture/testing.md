@@ -68,6 +68,10 @@ test per GoogleTest suite instead of calling `gtest_discover_tests`. The CTest t
 (`Library/ShapeDrop`), each runs `--gtest_filter=<Suite>.*` with brief output, and the cases of a suite run
 serially in one process.
 
+CI turns the option on in every row. Startup is also most of an ordinary build's test time (about 0.2 s a case on
+Windows Debug), and one process per case repeats every `SetUpTestSuite`: the Terrain Basin suite would generate its nine
+tiles again for each case.
+
 The option defaults to ON when `ECS3D_SANITIZE` or `ECS3D_COVERAGE` is on, and OFF otherwise, so IDE test
 explorers keep per-case entries. The default is computed when the cache entry is first created, so
 reconfiguring an existing build directory keeps its value; pass `-DECS3D_TEST_PER_SUITE=ON` or `OFF` to change it.
@@ -91,6 +95,10 @@ commented out. The stacks are placed at random each run, so compare runs over th
 Two consequences of sharing a process. A test must not depend on state a sibling case leaves behind. A case that
 calls `GTEST_SKIP()` is not shown as skipped, because the suite's entry reports a pass; no skip regular
 expression is set, since one skipped case would mark the whole suite skipped and hide its passes.
+
+In both modes CTest runs the native tests with `OMP_WAIT_POLICY=PASSIVE`. The collision loops ask for six threads, and
+idle ones spin by default, which slows parallel test processes several times over. Set it by hand when running several
+copies of `ECS3DTests` at once.
 
 `ECS3DTestSuiteRegistration` is registered in every configuration. It runs the script over canned listings
 (`cmake/RegisterTestSuitesTest.cmake`), including hostile comments, CRLF line endings and malformed input, so the
