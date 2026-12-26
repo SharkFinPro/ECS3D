@@ -18,6 +18,7 @@ TEST(RenderComponents, EachFieldPointsAtTheComponentGetComponentReturns)
     std::make_shared<Transform>(),
     std::make_shared<ModelRenderer>(),
     std::make_shared<LightRenderer>(),
+    std::make_shared<Environment>(),
     std::make_shared<BoxCollider>()
   });
 
@@ -27,6 +28,8 @@ TEST(RenderComponents, EachFieldPointsAtTheComponentGetComponentReturns)
   ASSERT_NE(found.modelRenderer, nullptr);
   ASSERT_NE(found.lightRenderer, nullptr);
   ASSERT_NE(found.box, nullptr);
+  ASSERT_NE(found.environment, nullptr);
+  EXPECT_EQ(found.environment, object->getComponent<Environment>(ComponentType::environment).get());
   EXPECT_EQ(found.transform, object->getComponent<Transform>(ComponentType::transform).get());
   EXPECT_EQ(found.modelRenderer, object->getComponent<ModelRenderer>(ComponentType::modelRenderer).get());
   EXPECT_EQ(found.lightRenderer, object->getComponent<LightRenderer>(ComponentType::lightRenderer).get());
@@ -84,6 +87,7 @@ TEST(RenderComponents, AnObjectWithNoComponentsYieldsAllNull)
   EXPECT_EQ(empty.transform, nullptr);
   EXPECT_EQ(empty.modelRenderer, nullptr);
   EXPECT_EQ(empty.lightRenderer, nullptr);
+  EXPECT_EQ(empty.environment, nullptr);
   EXPECT_EQ(empty.box, nullptr);
   EXPECT_EQ(empty.sphere, nullptr);
   EXPECT_EQ(empty.capsule, nullptr);

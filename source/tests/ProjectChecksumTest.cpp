@@ -155,7 +155,8 @@ namespace {
       { "HingeJoint", { { "axis", offset }, { "anchor", offset } } },
       { "ParticleEmitter", { { "effect", uuid }, { "speed", 0.3 } } },
       { "AudioSource", { { "clip", uuid }, { "volume", 0.3 }, { "minDistance", 40.0 }, { "maxDistance", 8.0 } } },
-      { "AudioListener", { { "active", false } } }
+      { "AudioListener", { { "active", false } } },
+      { "Environment", { { "zenithColor", { 0.1, 0.7, 0.3 } }, { "discRadius", 0.3 }, { "starDensity", 0.7 } } }
     };
 
     for (const auto& [name, change] : changes)

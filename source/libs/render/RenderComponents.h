@@ -3,6 +3,7 @@
 
 #include <objects/Object.h>
 #include <objects/components/Component.h>
+#include <objects/components/Environment.h>
 #include <objects/components/LightRenderer.h>
 #include <objects/components/ModelRenderer.h>
 #include <objects/components/ParticleEmitter.h>
@@ -20,6 +21,7 @@ struct RenderComponents {
   ModelRenderer* modelRenderer = nullptr;
   LightRenderer* lightRenderer = nullptr;
   ParticleEmitter* particleEmitter = nullptr;
+  Environment* environment = nullptr;
   BoxCollider* box = nullptr;
   SphereCollider* sphere = nullptr;
   CapsuleCollider* capsule = nullptr;
@@ -50,6 +52,9 @@ struct RenderComponents {
         break;
       case ComponentType::particleEmitter:
         found.particleEmitter = static_cast<ParticleEmitter*>(component.get());
+        break;
+      case ComponentType::environment:
+        found.environment = static_cast<Environment*>(component.get());
         break;
       case ComponentType::collider:
         switch (component->getSubType())

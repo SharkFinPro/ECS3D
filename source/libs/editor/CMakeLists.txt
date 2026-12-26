@@ -164,6 +164,8 @@ add_library(${PROJECT_NAME}
   components/AudioListenerEditor.h
   components/AudioSourceEditor.cpp
   components/AudioSourceEditor.h
+  components/EnvironmentEditor.cpp
+  components/EnvironmentEditor.h
   components/CameraEditor.cpp
   components/CameraEditor.h
   components/HingeJointEditor.cpp

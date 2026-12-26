@@ -6,6 +6,7 @@
 #include "LightPlacement.h"
 #include "OutlineColors.h"
 #include "RenderComponents.h"
+#include "SkyConversion.h"
 #include "TerrainSurfacePlan.h"
 #include <terrain/TerrainStore.h>
 #include <objects/Object.h>
@@ -176,10 +177,17 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
     }
   }
 
+  const Environment* environment = nullptr;
+
   for (const auto& object : objectManager.getAllObjects())
   {
     const auto components = gatherRenderComponents(*object);
     const auto transform = components.transform;
+
+    if (!environment)
+    {
+      environment = components.environment;
+    }
 
     if (!transform)
     {
@@ -447,6 +455,11 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
     }
   }
   m_terrainDraws.clear();
+
+  if (m_view)
+  {
+    m_view->setSkySettings(environment ? toRendererSky(environment->getSky()) : vke::SkySettings{});
+  }
 
   // Particle systems submitted after the compute is recorded are ignored, so they go in before render().
   m_particleBridge.update(objectManager, assetCache, highlightUUIDs, m_particleFrame, m_sceneViewMask);

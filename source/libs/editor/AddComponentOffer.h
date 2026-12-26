@@ -18,11 +18,12 @@ namespace addComponentOffer {
     ComponentType checkType;
   };
 
-  inline constexpr std::array<Entry, 14> entries {{
+  inline constexpr std::array<Entry, 15> entries {{
     { "Rigid Body",           "RigidBody",        ComponentType::rigidBody        },
     { "Hinge Joint",          "HingeJoint",       ComponentType::hingeJoint       },
     { "Model Renderer",       "ModelRenderer",    ComponentType::modelRenderer    },
     { "Light Renderer",       "LightRenderer",    ComponentType::lightRenderer    },
+    { "Environment",          "Environment",      ComponentType::environment      },
     { "Particle Emitter",     "ParticleEmitter",  ComponentType::particleEmitter  },
     { "Audio Source",         "AudioSource",      ComponentType::audioSource      },
     { "Audio Listener",       "AudioListener",    ComponentType::audioListener    },

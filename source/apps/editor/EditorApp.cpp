@@ -69,6 +69,7 @@
 #include <components/HingeJointEditor.h>
 #include <components/ParticleEmitterEditor.h>
 #include <components/AudioListenerEditor.h>
+#include <components/EnvironmentEditor.h>
 #include <components/AudioSourceEditor.h>
 #include <NetClient.h>
 #include <ManagedClientTransport.h>
@@ -657,6 +658,7 @@ void EditorApp::registerEditors()
   registerParticleEmitterEditor(*m_componentEditor, m_assetCache, m_assetRegistry.get());
   registerAudioSourceEditor(*m_componentEditor, m_assetCache, m_assetRegistry.get());
   registerAudioListenerEditor(*m_componentEditor);
+  registerEnvironmentEditor(*m_componentEditor);
 }
 
 void EditorApp::setupKeybinds()

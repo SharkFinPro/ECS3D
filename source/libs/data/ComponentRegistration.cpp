@@ -2,6 +2,7 @@
 #include "ComponentRegistry.h"
 #include "objects/components/AudioListener.h"
 #include "objects/components/AudioSource.h"
+#include "objects/components/Environment.h"
 #include "objects/components/Transform.h"
 #include "objects/components/RigidBody.h"
 #include "objects/components/ModelRenderer.h"
@@ -59,4 +60,7 @@ void registerDataComponents(ComponentRegistry& componentRegistry)
   // A sound on an object, and where the scene is heard from.
   componentRegistry.registerComponent("AudioSource", [] { return std::make_shared<AudioSource>(); });
   componentRegistry.registerComponent("AudioListener", [] { return std::make_shared<AudioListener>(); });
+
+  // The sky around the scene.
+  componentRegistry.registerComponent("Environment", [] { return std::make_shared<Environment>(); });
 }

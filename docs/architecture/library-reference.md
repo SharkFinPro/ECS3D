@@ -116,6 +116,12 @@ A `ParticleEmitter` puts a particle effect on its owner and is data only (client
 
 An `AudioSource` puts a sound on its owner and an `AudioListener` marks where the scene is heard from. Both are data only (the client and the editor play them, see [audio.md](audio.md)): the editor authors them (see [editor.md](editor.md)), and scripts reach their fields through `World.tryGetAudioSource` and `World.tryGetAudioListener`. A source holds the `clip` uuid (nil for none, saved as an empty string), `group` (an `AudioGroup` of `music`, `effects` (default), `voice` or `ambience`; packed as a byte and saved by name, so the list is append only), `loop` (false), `volume` (default 1, clamped to 0..1), `pitch` (default 1, clamped to 0.1..4), `spatial` (true), `minDistance` and `maxDistance` in world units (defaults 1 m and 50 m, clamped to 1 cm..10 km), and `playOnStart`, `playing`, `restartSequence` and `restart()` with `ParticleEmitter`'s rules. Each distance is stored as set and the max reads and saves as at least the min, so set order does not matter; the wire carries the max as stored, so a raised min does not overwrite it on a peer. A listener holds only `active` (true). Both validate like `ParticleEmitter`: a malformed field or unknown group is refused with `RefusedPayload` before anything is assigned, as is a non-finite float on the wire, while `loadFromJSON` keeps the held value for a float that is not a number.
 
+An `Environment` holds the scene's sky as one `SkySettings` struct: `zenithColor`, `horizonColor` and `groundColor` with
+`horizonFalloff`, one disc for a sun or a moon (`discDirection` from the eye toward it, `discColor`, `discRadius` in
+degrees, `discGlow` and `discGlowFalloff`; a radius of 0 is no disc) and stars (`starIntensity`, 0 for none, and
+`starDensity`). The defaults are the renderer's own sky. `setSky` clamps each field to the renderer's range and keeps the
+held value for a non-finite one or a zero direction. The sky only draws: lights are set separately. A change made while the scene runs replicates but is not saved.
+
 `particles/ParticleEffect` is the plain data of a particle effect (up to `ParticleEffect::maxLayers` `ParticleLayer`s: emission, shape, over-life curves, forces and look) with its JSON codec. `serialize` writes `{"version": 1, "layers": [...]}`; `loadFromJSON` clamps every value into the bounds named on `ParticleLayer`, replaces non-finite or wrong-typed input with the default, drops extra layers, bursts and keys, sorts keys by time, and reports each change as a warning string. It returns nullopt unless the body is an object with a non-empty `layers` array. `finiteDuration` is the time until a non-looping effect has finished.
 
 `terrain/` holds the sparse signed-distance terrain volume and everything that moves it: the store, operations, files,
@@ -171,6 +177,9 @@ headless `LiveObjectTracker.h` detects with an order-independent signature. A mo
 position, scale and rotation pushed only when `Transform::getWorldUpdateID` differs from the last push, which the
 headless `TransformPushGate.h` remembers per cached render object, so a rebuilt render object is always pushed. Writing
 a transform the value it already holds (a setter, `loadFromJSON` or `unpack`) does not change that id.
+
+Each frame `RenderSystem` gives its view the sky of the first object with an `Environment`, converted by the headless
+`SkyConversion.h`, or the renderer's default sky when the scene has none.
 
 `ParticlePlayback.h` (the headless per-emitter playback rules), `ParticleBridge` (owned by `RenderSystem`, one
 `vke::ParticleSystem` per effect layer) and `ParticleDescription.h` (the layer-to-renderer mapping, also headless)

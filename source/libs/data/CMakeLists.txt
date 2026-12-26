@@ -171,6 +171,9 @@ add_library(${PROJECT_NAME}
   objects/components/AudioGroup.h
   objects/components/AudioListener.cpp
   objects/components/AudioListener.h
+  objects/components/Environment.cpp
+  objects/components/Environment.h
+  objects/components/SkySettings.h
   objects/components/AudioSource.cpp
   objects/components/AudioSource.h
   objects/components/Camera.cpp
