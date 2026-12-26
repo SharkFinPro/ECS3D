@@ -1,6 +1,6 @@
 # Starter Scripts
 
-ECS3D ships 19 ready-made C# scripts in `source/libs/scripting/UserScripts/Starters/`. Drop one on an object
+ECS3D ships 22 ready-made C# scripts in `source/libs/scripting/UserScripts/Starters/`. Drop one on an object
 (or add it to a scene) and it does something visible with no edits. Read them as examples, copy them, or use
 them as they are.
 
@@ -414,6 +414,74 @@ behind a camera that looks toward -Z so the faces toward the camera are lit; the
 does not change with it.
 
 Events: none. Showcase use: used by Welcome.
+
+## Sound
+
+These object scripts drive the `AudioSource` on their own object (see [Audio](audio.md)); without one each logs one
+warning and does nothing. The source's authored volume is the loudest they play it, and its authored pitch is the
+base pitch. They read both when they start, so after a hot reload during play they take the values the script last
+set; stop and play again. A volume or pitch is replicated only when it changes.
+
+### MotionSound
+
+Object script. Follows how fast the object moves, so a rolling or motor loop is heard only while it moves. Speed is
+the change of world position, so it works for physics bodies and scripted movers alike. Give the source Loop and
+Play On Start: silence is volume 0, and the source keeps playing.
+
+| Label | Type | Default |
+|-------|------|---------|
+| Full Speed | float (meters per second) | 1 |
+| Min Speed | float (meters per second) | 0.02 |
+| Min Pitch | float | 0.85 |
+| Max Pitch | float | 1.15 |
+| Smooth Seconds | float | 0.15 |
+
+The source is silent at or below Min Speed and at its authored volume from Full Speed up; a Full Speed at or below
+Min Speed switches straight between the two. Min Pitch and Max Pitch multiply the base pitch from standstill to full
+speed. A Smooth Seconds of 0 follows the speed immediately.
+
+Events: none. Showcase use: not used by a shipped scene yet.
+
+### ImpactSound
+
+Object script. Strikes the source when something hits the object hard enough. The hit is measured by the velocity it
+took away or gave: the object's own when it has a `RigidBody`, the other body's on a static object. A trigger
+collider stops nothing, so there the other body's speed counts. Objects resting against each other are silent. Turn
+the source's Play On Start off.
+
+| Label | Type | Default |
+|-------|------|---------|
+| Min Speed | float (meters per second) | 0.3 |
+| Full Speed | float (meters per second) | 2.5 |
+| Cooldown | float (seconds) | 0.08 |
+| Semitones | string (comma-separated numbers) | empty |
+| Pitch Variation | float (fraction) | 0.04 |
+| Ring Seconds | float | 1.5 |
+
+A hit at Full Speed or faster plays at the authored volume, and softer ones are quieter, down to a fifth of it.
+Semitones lists offsets from the base pitch, such as `0, 4, 7`; one is picked at random for each strike, never the
+same twice in a row. When it is empty, the pitch varies at random by Pitch Variation either way. After Ring Seconds
+without a strike the source is stopped, so that a player who joins late does not hear an old strike; make it at
+least as long as the clip. A Ring Seconds of 0 or less never stops it.
+
+Events: none. Showcase use: not used by a shipped scene yet.
+
+### DayNightSound
+
+Object script. Fades the source with the height of a light such as [DayNightCycle](#daynightcycle)'s sun: birds by
+day, or crickets by night with At Night on. Give the source Loop and Play On Start. The light must be a directional
+or spot light, since its direction tells the height.
+
+| Label | Type | Default |
+|-------|------|---------|
+| Light | string (object name) | Sun |
+| At Night | bool | false |
+| Fade Height | float | 0.15 |
+
+The height is the sine of the sun's elevation. The volume fades smoothly from Fade Height below the horizon to Fade
+Height above it; 0 or less switches at the horizon. The source is silent until the light is found.
+
+Events: none. Showcase use: not used by a shipped scene yet.
 
 ## Events
 
