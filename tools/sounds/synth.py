@@ -56,34 +56,92 @@ def pad_cloud(rng, count, partials, width):
     return cloud / np.sqrt(np.mean(cloud ** 2))
 
 
-def felt_piano(rng, note, velocity, held):
-    """A soft upright piano: stretched partials on slightly detuned strings, felt hammer noise and a damper."""
-    f0 = hertz(note)
-    length = held + 0.5
-    t = np.arange(round(length * RATE)) / RATE
-    stiffness = 0.00012 * 2.0 ** ((note - 50) / 14.0)
-    sustain = 5.5 * 2.0 ** ((48 - note) / 17.0)
-    brightness = 900.0 + 2600.0 * velocity ** 1.5
+def ringing_body(rng, modes, seconds, brightness):
+    """The impulse response of a wooden body: a few strong low modes, then hundreds that blur together."""
+    t = np.arange(round(seconds * RATE)) / RATE
+    out = np.zeros(len(t))
+    out[0] = 1.0
+    for frequency, level, decay in modes:
+        out += level * np.exp(-t / decay) * np.sin(2 * np.pi * frequency * t)
 
-    out = np.zeros_like(t)
-    for n in range(1, 25):
+    for frequency in rng.uniform(450.0, 7000.0, 260):
+        level = rng.normal(0.0, 0.035) / (1.0 + (frequency / brightness) ** 2)
+        out += level * np.exp(-t * frequency / rng.uniform(9.0, 22.0)) * np.sin(2 * np.pi * frequency * t)
+
+    return out / np.sqrt(np.sum(out ** 2))
+
+
+def guitar_body(rng):
+    """An acoustic guitar: the air in the box near 100 Hz, then the top and the back."""
+    return ringing_body(rng, ((98, .09, .05), (196, .10, .035), (238, .05, .03), (385, .05, .02)), 0.35, 2600.0)
+
+
+def piano_body(rng):
+    """A piano soundboard, large and slow to fall silent."""
+    return ringing_body(rng, ((62, .03, .16), (98, .04, .14), (147, .04, .12), (218, .03, .10), (310, .03, .08)), 0.7, 2200.0)
+
+
+def through_body(signal, body):
+    """A loop as heard from the instrument's body."""
+    padded = np.zeros(len(signal))
+    padded[:len(body)] = body
+    return np.fft.irfft(np.fft.rfft(signal, axis=0) * np.fft.rfft(padded).reshape(-1, *(1,) * (signal.ndim - 1)),
+                        len(signal), axis=0)
+
+
+def plucked(rng, note, velocity, seconds, sustain=3.5, tone=2600.0, position=0.19):
+    """A plucked string: a random pluck travels the string, and each round trip loses more treble than bass."""
+    f0 = hertz(note)
+    t = np.arange(round(seconds * RATE)) / RATE
+    harmonics = np.arange(1, int(9500.0 / f0))
+    f = harmonics * f0
+    cutoff = tone * (0.6 + 0.9 * velocity)
+    # No two plucks start the string alike, which is most of what makes them sound like a hand.
+    level = (np.abs(np.sin(np.pi * harmonics * (position + rng.uniform(-0.02, 0.02)))) / harmonics ** 0.7
+             * np.exp(rng.normal(0.0, 0.22, len(f))) / (1.0 + (f / cutoff) ** 2))
+    phase = rng.uniform(-0.6, 0.6, len(f))
+    rate = 6.9 / (sustain * 2.0 ** ((52 - note) / 24.0)) * (1.0 + (f / 1500.0) ** 1.3)
+    out = np.zeros(len(t))
+    # The string swings in two planes with slightly different pitch and decay, so the note blooms and wavers.
+    for share, cents, speed in ((0.65, 0.0, 1.35), (0.35, rng.uniform(0.6, 1.6), 0.6)):
+        base = 2 * np.pi * f0 * 2 ** (cents / 1200) * (t + 0.0016 * velocity * (1.0 - np.exp(-t / 0.05)))
+        for n, g, p, r in zip(harmonics, level, phase, rate * speed):
+            span = min(len(t), int(9.0 / r * RATE))
+            stretched = n * np.sqrt(1.0 + 0.00004 * n * n)
+            out[:span] += share * g * np.exp(-r * t[:span]) * np.sin(stretched * base[:span] + p)
+
+    return out * np.minimum(t / 0.0012, 1.0) * np.clip((seconds - t) / 0.06, 0.0, 1.0) * velocity * 0.30
+
+
+def piano(rng, note, velocity, held):
+    """An upright piano before its soundboard: three stiff strings per note, a felt hammer and a damper."""
+    f0 = hertz(note)
+    length = held + 0.4
+    t = np.arange(round(length * RATE)) / RATE
+    stiffness = 0.00022 * 2.0 ** ((note - 60) / 9.0)
+    sustain = 7.0 * 2.0 ** ((52 - note) / 15.0)
+    hardness = 700.0 + 3600.0 * velocity ** 1.4
+    cents = np.array((-0.7, 0.1, 0.8)) * rng.uniform(0.7, 1.4)
+    out = np.zeros(len(t))
+    for n in range(1, 60):
         f = n * f0 * np.sqrt(1.0 + stiffness * n * n)
-        if f > 0.45 * RATE:
+        if f > 0.42 * RATE:
             break
 
-        # The hammer strikes an eighth of the way along the string, which weakens every eighth partial.
-        level = (abs(np.sin(np.pi * n / 8.2)) + 0.05) / n ** 0.75 / (1.0 + (f / brightness) ** 2)
-        decay = sustain / (1.0 + 0.22 * n + (f / 5000.0) ** 2)
-        envelope = 0.72 * np.exp(-t / (0.28 * decay)) + 0.28 * np.exp(-t / decay)
-        for detune in (-0.45, 0.5):
-            cents = detune * (1.0 + 0.4 * rng.random())
-            out += 0.5 * level * envelope * np.sin(2 * np.pi * f * 2 ** (cents / 1200) * t + 0.6 * rng.random())
+        level = (abs(np.sin(np.pi * n / 7.8)) + 0.06) / n ** 0.55 * np.exp(rng.normal(0.0, 0.18)) / (1.0 + (f / hardness) ** 2)
+        rate = 6.9 / sustain * (1.0 + (f / 1300.0) ** 1.1)
+        span = min(len(t), int(9.0 / rate * RATE))
+        tt = t[:span]
+        # The strings start together and lose energy fast, then drift apart and sing on.
+        envelope = 0.75 * np.exp(-3.2 * rate * tt) + 0.25 * np.exp(-0.55 * rate * tt)
+        phase = rng.uniform(-0.4, 0.4)
+        for c in cents:
+            out[:span] += level * envelope * np.sin(2 * np.pi * f * 2 ** (c / 1200) * tt + phase) / 3.0
 
-    knock = rng.standard_normal(len(t)) * np.exp(-t / 0.018)
-    knock = shape_spectrum(knock, band(90.0, 420.0 + 500.0 * velocity))
-    out = out * np.minimum(t / (0.006 - 0.003 * velocity), 1.0) + 0.2 * knock
-    damper = np.where(t < held, 1.0, np.exp(-(t - held) / 0.11))
-    return out * damper * np.minimum((length - t) / 0.05, 1.0) * velocity ** 1.3 * 0.42
+    knock = struck_modes(33, length, ((1.0, 0.5, 0.03), (2.3, 0.4, 0.02), (4.1, 0.3, 0.012), (9.7, 0.2, 0.006)))
+    out = out * np.minimum(t / (0.0035 - 0.002 * velocity), 1.0) + (0.10 + 0.12 * velocity) * knock
+    damper = np.where(t < held, 1.0, np.exp(-(t - held) / 0.07))
+    return out * damper * np.minimum((length - t) / 0.05, 1.0) * velocity ** 1.2 * 0.36
 
 
 def string_table(brightness):
@@ -130,8 +188,8 @@ def struck_modes(note, seconds, modes, attack=0.002):
     return out * np.minimum(t / attack, 1.0) * np.minimum((seconds - t) / 0.05, 1.0)
 
 
-def celesta(note):
-    """A small steel bar over a wooden resonator."""
+def glockenspiel(note):
+    """A small steel bar struck by a soft mallet."""
     return struck_modes(note, 3.0, ((1.0, 0.5, 0.9), (2.003, 0.10, 0.6), (4.02, 0.16, 0.28), (9.1, 0.03, 0.06)))
 
 
@@ -142,27 +200,25 @@ def glass(note):
 
 
 def upright_bass(rng, note, velocity, held):
-    """A plucked double bass, dark and round."""
-    f0 = hertz(note)
-    t = np.arange(round((held + 0.2) * RATE)) / RATE
-    glide = f0 * (1.0 + 0.006 * np.exp(-t / 0.05))
-    phase = 2 * np.pi * np.cumsum(glide) / RATE
-    out = sum(level * np.exp(-t / decay) * np.sin(n * phase + rng.random())
-              for n, level, decay in ((1, 1.0, 1.3), (2, 0.55, 0.8), (3, 0.28, 0.45), (4, 0.14, 0.28), (5, 0.07, 0.2)))
-    damper = np.where(t < held, 1.0, np.exp(-(t - held) / 0.05))
-    return out * np.minimum(t / 0.012, 1.0) * damper * np.minimum((held + 0.2 - t) / 0.03, 1.0) * velocity * 0.4
+    """A plucked double bass: a long, dark string stopped by the left hand."""
+    return 1.5 * plucked(rng, note, velocity, held, 2.4, 620.0, 0.27)
+
+
+def box_drum(rng, slap):
+    """A cajon: a deep thump from the middle of the plate, or a dry slap near its edge."""
+    if slap:
+        modes = ((1.0, .30, .035), (1.63, .30, .028), (2.41, .26, .02), (3.9, .22, .014), (6.3, .2, .009), (9.8, .14, .006))
+        return struck_modes(54 + rng.uniform(-0.6, 0.6), 0.3, modes, 0.0008)
+
+    t = np.arange(round(0.5 * RATE)) / RATE
+    phase = 2 * np.pi * np.cumsum(68.0 + 34.0 * np.exp(-t / 0.02)) / RATE
+    thump = np.sin(phase) * np.minimum(t / 0.002, 1.0) * np.exp(-t / 0.09) * np.minimum((0.5 - t) / 0.05, 1.0)
+    return thump + 0.35 * struck_modes(47, 0.5, ((1.0, .5, .03), (2.2, .3, .015), (4.7, .2, .007)), 0.001)
 
 
 def wood_tap():
     """A fingertip on a wooden box."""
     return struck_modes(61, 0.4, ((1.0, 0.6, 0.05), (1.71, 0.3, 0.035), (2.9, 0.12, 0.02)), 0.0015)
-
-
-def soft_drum(seconds=0.6):
-    """A felt-damped frame drum."""
-    t = np.arange(round(seconds * RATE)) / RATE
-    phase = 2 * np.pi * np.cumsum(52.0 + 46.0 * np.exp(-t / 0.035)) / RATE
-    return np.sin(phase) * np.minimum(t / 0.004, 1.0) * np.exp(-t / 0.16) * np.minimum((seconds - t) / 0.05, 1.0)
 
 
 def hall(rng, seconds=2.8):

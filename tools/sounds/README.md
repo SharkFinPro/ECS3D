@@ -19,12 +19,12 @@ Everything is synthesized, so no recorded material is used. The Coin Rush sounds
 | --- | --- | --- |
 | `coin_pickup.wav` | 0.35 s | two rising notes, played where a coin is collected |
 | `arena_loop.wav` | 8 s | a soft pad that loops without a seam: every tone and swell completes whole cycles |
-| `welcome_theme.flac` | 96 s | the Welcome music: piano, strings, cello, celesta, bass and light percussion in a hall |
+| `welcome_theme.flac` | 96 s | the Welcome music: fingerpicked guitar, piano, ukulele, bass, cajon, glockenspiel and strings |
 | `planet_hum.flac` | 16 s | a slowly breathing choir of low tones, for the Earth |
 | `moon_chimes.flac` | 20 s | sparse glass bells, one orbit of the Moon long |
 | `ring_hum.flac` | 6 s | a singing hoop that swells as it turns, one turn of the middle spinner ring long |
 | `portal_swirl.flac` | 6 s | a softly pulsing chord under rising glass arpeggios, for the portal |
-| `watcher_scan.flac` | 4 s | a purring servo and a soft two-note scan, for the Watcher |
+| `watcher_scan.flac` | 4 s | a small motor and a soft two-note scan, for the Watcher |
 | `cart_roll.flac` | 4 s | wooden wheels rumbling, with worn spots and a rattling load, for the cart |
 | `ball_roll.flac` | 4 s | a ball rolling over a hard floor, for Buddy |
 | `lift_motor.flac` | 4 s | an electric motor and its gear, for the Lift and the Ferry |
@@ -43,5 +43,8 @@ Everything is synthesized, so no recorded material is used. The Coin Rush sounds
 
 The Welcome loops have no seam because everything wraps around: a note or reverb tail that runs past the end carries
 on at the start. The music is in D major and the pitched landmark sounds stay close to D and A, so they fit together
-wherever the player stands. A new sound in the scene should do the same. Build it from things that ring (strings, bars,
-bowls, wood), not from filtered noise: a loop of steady noise reads as static, however it is shaped.
+wherever the player stands. A new sound in the scene should do the same.
+
+Model the event, not the waveform. Steady filtered noise reads as static, and evenly spaced clean tones read as an
+8-bit game. Real sounds are uneven: a rolling ball is a dense stream of unequal bumps ringing its body, and no two
+plucks of a string start alike.
