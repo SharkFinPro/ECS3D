@@ -43,7 +43,7 @@ void registerEnvironmentEditor(ComponentEditor& componentEditor)
                                mixed.contains("horizonFalloff"));
     edited |= gc::accentSlider("Disc Radius", &sky.discRadius, 0.0f, 20.0f, mixed.contains("discRadius"));
 
-    if (sky.discRadius > 0.0f)
+    if (sky.discRadius > 0.0f || mixed.contains("discRadius"))
     {
       edited |= skyColorRow("Disc Color", sky.discColor, mixed.contains("discColor"));
       edited |= gc::xyzGuiBoxed("Disc Direction", &sky.discDirection.x, &sky.discDirection.y, &sky.discDirection.z,
