@@ -2,6 +2,7 @@
 #include "DefaultProjectParts.h"
 #include "DefaultShapes.h"
 #include "RestPose.h"
+#include <WorldUnits.h>
 #include <nlohmann/json.hpp>
 #include <glm/geometric.hpp>
 #include <glm/vec2.hpp>
@@ -204,28 +205,34 @@ namespace {
     return object;
   }
 
-  json loopingSource(const std::string& clip, const std::string& group, const float volume, const bool spatial,
-                     const float minDistance, const float maxDistance, const float pitch)
+  // A looping sound plays from the start of the scene; a one-shot waits for a script to strike it.
+  struct SoundSettings
   {
-    return {
-      { "type", "AudioSource" },
-      { "clip", clip },
-      { "group", group },
-      { "loop", true },
-      { "volume", volume },
-      { "pitch", pitch },
-      { "spatial", spatial },
-      { "minDistance", minDistance },
-      { "maxDistance", maxDistance },
-      { "playOnStart", true },
-      { "restartSequence", 0u }
-    };
-  }
+    std::string clip;
+    float volume = 1.0f;
+    float minDistance = 1.0f;
+    float maxDistance = 50.0f;
+    float pitch = 1.0f;
+    bool loop = true;
+    bool spatial = true;
+    std::string group = "effects";
+  };
 
-  json withSound(json object, const std::string& clip, const float volume, const float minDistance,
-                 const float maxDistance, const float pitch = 1.0f)
+  json withSound(json object, const SoundSettings& sound)
   {
-    object["components"].push_back(loopingSource(clip, "effects", volume, true, minDistance, maxDistance, pitch));
+    object["components"].push_back({
+      { "type", "AudioSource" },
+      { "clip", sound.clip },
+      { "group", sound.group },
+      { "loop", sound.loop },
+      { "volume", sound.volume },
+      { "pitch", sound.pitch },
+      { "spatial", sound.spatial },
+      { "minDistance", sound.minDistance },
+      { "maxDistance", sound.maxDistance },
+      { "playOnStart", sound.loop },
+      { "restartSequence", 0u }
+    });
 
     return object;
   }
@@ -283,6 +290,11 @@ namespace {
     return json::array({ ground });
   }
 
+  json motionSound(const float fullSpeed)
+  {
+    return script("MotionSound", json::array({ floatField("m_fullSpeed", fullSpeed) }));
+  }
+
   json buildHero()
   {
     const auto satellite = makeObject("Satellite", json::array({
@@ -312,8 +324,8 @@ namespace {
     }));
 
     return json::array({
-      withSound(earth, planetHumSound, 0.5f, 8.0f, 60.0f),
-      withSound(moon, moonChimesSound, 0.45f, 4.0f, 45.0f)
+      withSound(earth, { .clip = planetHumSound, .volume = 0.5f, .minDistance = 8.0f, .maxDistance = 60.0f }),
+      withSound(moon, { .clip = moonChimesSound, .volume = 0.45f, .minDistance = 4.0f, .maxDistance = 45.0f })
     });
   }
 
@@ -375,8 +387,17 @@ namespace {
                                    0.5f + static_cast<float>(layer),
                                    -0.5f + static_cast<float>(z));
 
-          objects.push_back(retextured(named(block(position, glm::vec3(0.5f)), "Tower Block"),
-                                       checkerOrangeTexture));
+          const auto towerBlock = withScripts(retextured(named(block(position, glm::vec3(0.5f)), "Tower Block"),
+                                                         checkerOrangeTexture), {
+            script("ImpactSound", json::array({
+              floatField("m_cooldown", 0.15f),
+              floatField("m_pitchVariation", 0.12f),
+              floatField("m_ringSeconds", 0.5f)
+            }))
+          });
+
+          objects.push_back(withSound(towerBlock, { .clip = blockKnockSound, .volume = 0.6f, .minDistance = 4.0f,
+                                                    .maxDistance = 60.0f, .loop = false }));
         }
       }
     }
@@ -405,14 +426,21 @@ namespace {
     const auto pad = withScripts(retextured(named(rigidBlock({ -25.0f, 0.25f, 22.0f }, { 2.5f, 0.25f, 2.5f }),
                                                   "Bounce Pad"), paletteGreenTexture), {
       script("BouncePad", json::array({ floatField("m_strength", 2.4f) })),
-      script("ColorOnHit", json::array({ stringField("m_hitTexture", paletteRedTexture) }))
+      script("ColorOnHit", json::array({ stringField("m_hitTexture", paletteRedTexture) })),
+      // D major pentatonic, so the bounces play along with the music.
+      script("ImpactSound", json::array({
+        stringField("m_semitones", "0,2,4,7,9,12,-3,-5"),
+        floatField("m_cooldown", 0.3f),
+        floatField("m_ringSeconds", 1.0f)
+      }))
     });
 
     return json::array({
       ramp,
       spawner("Ball Spawner", { -31.0f, 7.5f, 9.0f }, spherePrefab, 3.0f, 4, 0.5f),
       spawner("Capsule Spawner", { -31.0f, 7.5f, 11.0f }, capsulePrefab, 3.0f, 4, 0.5f),
-      pad,
+      withSound(pad, { .clip = padBounceSound, .volume = 0.5f, .minDistance = 4.0f, .maxDistance = 40.0f,
+                       .loop = false }),
       spawner("Dice Spawner", { -25.0f, 14.0f, 22.0f }, d20Prefab, 1.5f, 8, 1.2f)
     });
   }
@@ -464,20 +492,26 @@ namespace {
       script("Spinner", json::array({ vectorField("m_axis", axis), floatField("m_degreesPerSecond", degrees) }))
     });
 
-    return withSound(ring, ringHumSound, 0.22f, 2.0f, 22.0f, degrees / humDegreesPerSecond);
+    return withSound(ring, { .clip = ringHumSound, .volume = 0.22f, .minDistance = 2.0f, .maxDistance = 22.0f,
+                             .pitch = degrees / humDegreesPerSecond });
   }
 
   json mover(const std::string& name, const glm::vec3& position, const glm::vec3& scale, const glm::vec3& offset,
-             const float speed)
+             const float speed, const float motorPitch)
   {
-    return withScripts(retextured(named(rigidBlock(position, scale), name), palettePurpleTexture), {
+    const auto platform = withScripts(retextured(named(rigidBlock(position, scale), name), palettePurpleTexture), {
       script("PingPongMover", json::array({
         vectorField("m_offset", offset),
         floatField("m_speed", speed),
         floatField("m_pauseSeconds", 1.5f),
         boolField("m_carryRiders", true)
-      }))
+      })),
+      // The mover's speed is in world units, and easing carries the middle of each leg past it.
+      motionSound(speed / worldUnitsPerMeter)
     });
+
+    return withSound(platform, { .clip = liftMotorSound, .volume = 0.25f, .minDistance = 3.0f, .maxDistance = 28.0f,
+                                 .pitch = motorPitch });
   }
 
   json buildMotionGarden()
@@ -486,8 +520,8 @@ namespace {
       spinnerRing("Spinner Ring X", -11.0f, { 1.0f, 0.0f, 0.0f }, 30.0f),
       spinnerRing("Spinner Ring Y", -8.0f, { 0.0f, 1.0f, 0.0f }, 60.0f),
       spinnerRing("Spinner Ring Z", -5.0f, { 0.0f, 0.0f, 1.0f }, 90.0f),
-      mover("Lift", { 20.0f, 0.25f, 4.0f }, { 2.0f, 0.25f, 2.0f }, { 0.0f, 6.0f, 0.0f }, 1.5f),
-      mover("Ferry", { 14.0f, 0.25f, 12.0f }, { 2.0f, 0.25f, 2.0f }, { 12.0f, 0.0f, 0.0f }, 2.0f),
+      mover("Lift", { 20.0f, 0.25f, 4.0f }, { 2.0f, 0.25f, 2.0f }, { 0.0f, 6.0f, 0.0f }, 1.5f, 1.0f),
+      mover("Ferry", { 14.0f, 0.25f, 12.0f }, { 2.0f, 0.25f, 2.0f }, { 12.0f, 0.0f, 0.0f }, 2.0f, 0.9f),
       retextured(named(rigidBlock({ 29.0f, 3.0f, 4.0f }, { 4.0f, 3.0f, 4.0f }), "Ledge"), checkerBlueTexture)
     });
   }
@@ -513,7 +547,10 @@ namespace {
       modelRenderer(sphereModel, paletteRedTexture, whiteTexture)
     }));
 
-    return json::array({ child(withSound(body, watcherScanSound, 0.35f, 2.0f, 18.0f), nose), marker });
+    const auto watcher = withSound(body, { .clip = watcherScanSound, .volume = 0.35f, .minDistance = 2.0f,
+                                           .maxDistance = 18.0f });
+
+    return json::array({ child(watcher, nose), marker });
   }
 
   json hingeJoint(const std::string& connectedObject, const glm::vec3& axis, const float bearingDamping)
@@ -571,6 +608,9 @@ namespace {
                                                        paletteYellowTexture));
     }
 
+    chassis = withSound(withScripts(std::move(chassis), { motionSound(1.0f) }),
+                        { .clip = cartRollSound, .volume = 0.7f, .minDistance = 3.0f, .maxDistance = 35.0f });
+
     const std::string chassisUuid = chassis.at("uuid");
 
     struct Wheel
@@ -610,17 +650,43 @@ namespace {
     return json::array({
       emitterObject("Earth Stardust", { 0.0f, 8.0f, -16.0f }, stardustEffect),
       withSound(spinningEmitterObject("Ring Portal Swirl", { 32.0f, 3.0f, -8.0f }, portalSwirlEffect,
-                                      { 0.0f, 1.0f, 0.0f }, 60.0f), portalSwirlSound, 0.35f, 2.0f, 22.0f)
+                                      { 0.0f, 1.0f, 0.0f }, 60.0f),
+                { .clip = portalSwirlSound, .volume = 0.35f, .minDistance = 2.0f, .maxDistance = 22.0f })
     });
   }
 
-  // Background music is not placed in the world, so the distances are unused.
+  json daySound(const std::string& name, const glm::vec3& position, const bool atNight, const SoundSettings& sound)
+  {
+    return withSound(withScripts(emptyObject(name, position), {
+      script("DayNightSound", json::array({ stringField("m_light", "Sun"), boolField("m_atNight", atNight) }))
+    }), sound);
+  }
+
+  // Each pair is pitched apart so its two loops never line up.
+  json buildAmbience()
+  {
+    SoundSettings birds{ .clip = birdsongSound, .volume = 0.4f, .minDistance = 10.0f, .maxDistance = 75.0f };
+    SoundSettings crickets{ .clip = nightCricketsSound, .volume = 0.3f, .minDistance = 6.0f, .maxDistance = 60.0f };
+
+    json objects = json::array({
+      daySound("Birds East", { 34.0f, 9.0f, -30.0f }, false, birds),
+      daySound("Crickets", { -14.0f, 0.5f, 34.0f }, true, crickets)
+    });
+
+    birds.pitch = 0.92f;
+    crickets.pitch = 0.95f;
+    objects.push_back(daySound("Birds West", { -34.0f, 9.0f, -24.0f }, false, birds));
+    objects.push_back(daySound("Crickets Far", { 26.0f, 0.5f, 30.0f }, true, crickets));
+
+    return objects;
+  }
+
   json buildMusic()
   {
-    auto music = emptyObject("Music", glm::vec3(0.0f));
-    music["components"].push_back(loopingSource(welcomeThemeSound, "music", 0.6f, false, 1.0f, 50.0f, 1.0f));
-
-    return json::array({ music });
+    return json::array({
+      withSound(emptyObject("Music", glm::vec3(0.0f)),
+                { .clip = welcomeThemeSound, .volume = 0.6f, .spatial = false, .group = "music" })
+    });
   }
 
   json buildPlayers()
@@ -631,11 +697,12 @@ namespace {
         intField("m_targetPlayerSlot", 0),
         floatField("m_speed", 1.0f),
         floatField("m_stopDistance", 2.5f)
-      }))
+      })),
+      motionSound(1.0f)
     });
 
     return json::array({
-      buddy,
+      withSound(buddy, { .clip = ballRollSound, .volume = 0.45f, .minDistance = 3.0f, .maxDistance = 25.0f }),
       player({ 0.0f, 1.0f, 18.0f }, 0, glm::normalize(glm::vec3(0.0f, 7.0f, -34.0f))),
       emptyObject("SpawnPoint1", { 0.0f, 1.0f, 18.0f }),
       emptyObject("SpawnPoint2", { -6.0f, 1.0f, 18.0f }),
@@ -658,6 +725,7 @@ json buildWelcomeObjects()
   append(objects, buildWatcher());
   append(objects, buildEffects());
   append(objects, buildPlayers());
+  append(objects, buildAmbience());
   append(objects, buildMusic());
 
   return objects;

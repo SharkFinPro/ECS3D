@@ -8,6 +8,7 @@
 
 #include <AudioAttenuation.h>
 #include <AudioClip.h>
+#include <WorldUnits.h>
 
 #include <glm/geometric.hpp>
 #include <glm/vec3.hpp>
@@ -17,8 +18,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
-#include <map>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <vector>
 #include <uuid.h>
@@ -67,8 +68,9 @@ namespace {
     }
   }
 
-  // Every sounding object of the Welcome scene. All of them are roots, so their positions are world positions.
-  std::map<std::string, Sound> welcomeSounds(const nlohmann::json& project)
+  // Every sounding object of the Welcome scene. A position is the object's local one, which for a root is also
+  // its world position.
+  std::vector<Sound> welcomeSounds(const nlohmann::json& project)
   {
     std::vector<Sound> sounds;
     for (const auto& object : sceneNamed(project, "Welcome").at("objects"))
@@ -76,13 +78,73 @@ namespace {
       collectSounds(object, sounds);
     }
 
-    std::map<std::string, Sound> byName;
+    return sounds;
+  }
+
+  Sound soundNamed(const std::vector<Sound>& sounds, const std::string& name)
+  {
     for (const auto& sound : sounds)
     {
-      byName.emplace(sound.object, sound);
+      if (sound.object == name)
+      {
+        return sound;
+      }
     }
 
-    return byName;
+    throw std::runtime_error("no sound on " + name);
+  }
+
+  std::size_t scriptIndex(const Sound& sound, const std::string& className)
+  {
+    for (std::size_t index = 0; index < sound.scripts.size(); ++index)
+    {
+      if (sound.scripts.at(index).at("className") == className)
+      {
+        return index;
+      }
+    }
+
+    return sound.scripts.size();
+  }
+
+  bool hasScript(const Sound& sound, const std::string& className)
+  {
+    return scriptIndex(sound, className) < sound.scripts.size();
+  }
+
+  nlohmann::json fieldValue(const Sound& sound, const std::string& className, const std::string& field)
+  {
+    for (const auto& script : sound.scripts)
+    {
+      if (script.at("className") != className)
+      {
+        continue;
+      }
+
+      for (const auto& entry : script.at("fields"))
+      {
+        if (entry.at("name") == field)
+        {
+          return entry.at("value");
+        }
+      }
+    }
+
+    throw std::runtime_error(sound.object + " has no " + className + " field " + field);
+  }
+
+  std::multiset<std::string> objectsRunning(const std::vector<Sound>& sounds, const std::string& className)
+  {
+    std::multiset<std::string> objects;
+    for (const auto& sound : sounds)
+    {
+      if (hasScript(sound, className))
+      {
+        objects.insert(sound.object);
+      }
+    }
+
+    return objects;
   }
 
   const std::vector<std::string> landmarks = {
@@ -93,6 +155,20 @@ namespace {
   {
     return audioAttenuation(glm::distance(listener, sound.position), sound.source.at("minDistance").get<float>(),
                             sound.source.at("maxDistance").get<float>());
+  }
+
+  // A one-shot starts from silence and has rung out by its end, so it does not click.
+  void expectSilentEnds(const AudioClip& clip)
+  {
+    ASSERT_GT(clip.frameCount(), 1u);
+    const std::size_t channels = clip.channelCount();
+    const float* samples = clip.samples();
+
+    for (std::size_t channel = 0; channel < channels; ++channel)
+    {
+      EXPECT_LT(std::abs(samples[channel]), 0.01f) << "channel " << channel;
+      EXPECT_LT(std::abs(samples[(clip.frameCount() - 1) * channels + channel]), 0.01f) << "channel " << channel;
+    }
   }
 
   // A loop jumps from the last frame to the first, which must be no bigger a step than the clip takes inside.
@@ -118,14 +194,23 @@ namespace {
   }
 }
 
-TEST(WelcomeSounds, EveryRegisteredSoundDecodesAndLoopsWithoutASeam)
+TEST(WelcomeSounds, EveryRegisteredSoundDecodesAndStartsAndRepeatsWithoutAClick)
 {
   const auto project = buildDefaultProject();
   const auto defaultAssets =
     std::filesystem::path(ECS3D_SOURCE_DIR) / "source" / "apps" / "server" / "defaultAssets";
 
   const auto& assets = project.at("assets").at("audio");
-  ASSERT_EQ(assets.size(), 6u);
+  ASSERT_EQ(assets.size(), 13u);
+
+  std::set<std::string> looped;
+  for (const auto& sound : welcomeSounds(project))
+  {
+    if (sound.source.at("loop").get<bool>())
+    {
+      looped.insert(sound.source.at("clip").get<std::string>());
+    }
+  }
 
   for (const auto& asset : assets)
   {
@@ -147,7 +232,14 @@ TEST(WelcomeSounds, EveryRegisteredSoundDecodesAndLoopsWithoutASeam)
       EXPECT_EQ(clip->channelCount(), 1u);
     }
 
-    expectSeamlessLoop(*clip);
+    if (looped.contains(asset.at("uuid").get<std::string>()))
+    {
+      expectSeamlessLoop(*clip);
+    }
+    else
+    {
+      expectSilentEnds(*clip);
+    }
   }
 }
 
@@ -162,7 +254,7 @@ TEST(WelcomeSounds, TheSceneUsesExactlyTheRegisteredSounds)
   }
 
   std::set<std::string> used;
-  for (const auto& [name, sound] : welcomeSounds(project))
+  for (const auto& sound : welcomeSounds(project))
   {
     used.insert(sound.source.at("clip").get<std::string>());
   }
@@ -183,32 +275,122 @@ TEST(WelcomeSounds, TheMusicIsNonSpatialAndTheLandmarksArePlacedEffects)
 {
   const auto sounds = welcomeSounds(buildDefaultProject());
 
-  std::set<std::string> names;
-  for (const auto& [name, sound] : sounds)
+  std::multiset<std::string> names;
+  for (const auto& sound : sounds)
   {
-    names.insert(name);
+    names.insert(sound.object);
   }
 
-  std::set<std::string> expected(landmarks.begin(), landmarks.end());
-  expected.insert("Music");
+  std::multiset<std::string> expected(landmarks.begin(), landmarks.end());
+  expected.insert({ "Music", "Lift", "Ferry", "Chassis", "Buddy", "Bounce Pad", "Birds East", "Birds West",
+                    "Crickets", "Crickets Far" });
+  for (int block = 0; block < 24; ++block)
+  {
+    expected.insert("Tower Block");
+  }
+
   ASSERT_EQ(names, expected);
 
-  const auto& music = sounds.at("Music").source;
+  const auto music = soundNamed(sounds, "Music").source;
   EXPECT_EQ(music.at("clip"), defaultproject::welcomeThemeSound);
   EXPECT_EQ(music.at("group"), "music");
   EXPECT_FALSE(music.at("spatial").get<bool>());
   EXPECT_TRUE(music.at("loop").get<bool>());
   EXPECT_TRUE(music.at("playOnStart").get<bool>());
 
+  for (const auto& sound : sounds)
+  {
+    if (sound.object == "Music")
+    {
+      continue;
+    }
+
+    SCOPED_TRACE(sound.object);
+    EXPECT_EQ(sound.source.at("group"), "effects");
+    EXPECT_TRUE(sound.source.at("spatial").get<bool>());
+    EXPECT_GT(sound.source.at("maxDistance").get<float>(), sound.source.at("minDistance").get<float>());
+  }
+
   for (const auto& name : landmarks)
   {
     SCOPED_TRACE(name);
-    const auto& source = sounds.at(name).source;
-    EXPECT_EQ(source.at("group"), "effects");
-    EXPECT_TRUE(source.at("spatial").get<bool>());
+    const auto source = soundNamed(sounds, name).source;
     EXPECT_TRUE(source.at("loop").get<bool>());
     EXPECT_TRUE(source.at("playOnStart").get<bool>());
-    EXPECT_GT(source.at("maxDistance").get<float>(), source.at("minDistance").get<float>());
+  }
+}
+
+TEST(WelcomeSounds, EachSoundScriptHasTheKindOfSourceItDrives)
+{
+  const auto sounds = welcomeSounds(buildDefaultProject());
+
+  EXPECT_EQ(objectsRunning(sounds, "MotionSound"),
+            (std::multiset<std::string>{ "Lift", "Ferry", "Chassis", "Buddy" }));
+  EXPECT_EQ(objectsRunning(sounds, "DayNightSound"),
+            (std::multiset<std::string>{ "Birds East", "Birds West", "Crickets", "Crickets Far" }));
+
+  const auto struck = objectsRunning(sounds, "ImpactSound");
+  EXPECT_EQ(struck.size(), 25u);
+  EXPECT_EQ(struck.count("Tower Block"), 24u);
+  EXPECT_EQ(struck.count("Bounce Pad"), 1u);
+
+  for (const auto& sound : sounds)
+  {
+    SCOPED_TRACE(sound.object);
+    if (hasScript(sound, "MotionSound") || hasScript(sound, "DayNightSound"))
+    {
+      EXPECT_TRUE(sound.source.at("loop").get<bool>());
+      EXPECT_TRUE(sound.source.at("playOnStart").get<bool>());
+    }
+
+    if (hasScript(sound, "ImpactSound"))
+    {
+      EXPECT_FALSE(sound.source.at("loop").get<bool>());
+      EXPECT_FALSE(sound.source.at("playOnStart").get<bool>());
+    }
+  }
+
+  const auto pad = soundNamed(sounds, "Bounce Pad");
+  ASSERT_TRUE(hasScript(pad, "BouncePad"));
+  EXPECT_GT(scriptIndex(pad, "ImpactSound"), scriptIndex(pad, "BouncePad"));
+
+  for (const char* name : { "Lift", "Ferry" })
+  {
+    SCOPED_TRACE(name);
+    const auto mover = soundNamed(sounds, name);
+    const float speed = fieldValue(mover, "PingPongMover", "m_speed").get<float>();
+    EXPECT_FLOAT_EQ(fieldValue(mover, "MotionSound", "m_fullSpeed").get<float>(), speed / worldUnitsPerMeter);
+  }
+}
+
+TEST(WelcomeSounds, TheDayAndNightSoundsFollowTheOneDirectionalSun)
+{
+  const auto project = buildDefaultProject();
+  const auto sounds = welcomeSounds(project);
+
+  for (const char* name : { "Birds East", "Birds West", "Crickets", "Crickets Far" })
+  {
+    SCOPED_TRACE(name);
+    const auto sound = soundNamed(sounds, name);
+    EXPECT_EQ(fieldValue(sound, "DayNightSound", "m_atNight").get<bool>(),
+              std::string(name).starts_with("Crickets"));
+
+    const auto light = fieldValue(sound, "DayNightSound", "m_light").get<std::string>();
+    std::size_t named = 0;
+    for (const auto& object : sceneNamed(project, "Welcome").at("objects"))
+    {
+      if (object.at("name") != light)
+      {
+        continue;
+      }
+
+      ++named;
+      const auto* renderer = componentIn(object, "LightRenderer");
+      ASSERT_NE(renderer, nullptr);
+      EXPECT_EQ(renderer->at("lightType"), "directional");
+    }
+
+    EXPECT_EQ(named, 1u);
   }
 }
 
@@ -224,12 +406,12 @@ TEST(WelcomeSounds, ThePlayerSpawnHearsTheEarthAndHasToWalkToTheRingsAndTheWatch
   const glm::vec3 spawn =
     spawnPoint->getComponent<Transform>(ComponentType::transform)->getPosition();
 
-  EXPECT_GT(gainAt(sounds.at("Earth"), spawn), 0.2f);
+  EXPECT_GT(gainAt(soundNamed(sounds, "Earth"), spawn), 0.2f);
 
   for (const char* name : { "Spinner Ring X", "Spinner Ring Y", "Spinner Ring Z", "Ring Portal Swirl", "Watcher" })
   {
     SCOPED_TRACE(name);
-    const auto& sound = sounds.at(name);
+    const auto sound = soundNamed(sounds, name);
     EXPECT_FLOAT_EQ(gainAt(sound, spawn), 0.0f);
     EXPECT_GT(gainAt(sound, sound.position + glm::vec3(0.0f, 0.0f, 3.0f)), 0.8f);
   }
@@ -243,19 +425,9 @@ TEST(WelcomeSounds, EachRingsPitchFollowsItsSpin)
   for (const char* name : { "Spinner Ring X", "Spinner Ring Y", "Spinner Ring Z" })
   {
     SCOPED_TRACE(name);
-    const auto& ring = sounds.at(name);
+    const auto ring = soundNamed(sounds, name);
 
-    float degreesPerSecond = 0.0f;
-    for (const auto& script : ring.scripts)
-    {
-      for (const auto& field : script.at("fields"))
-      {
-        if (field.at("name") == "m_degreesPerSecond")
-        {
-          degreesPerSecond = field.at("value").get<float>();
-        }
-      }
-    }
+    const float degreesPerSecond = fieldValue(ring, "Spinner", "m_degreesPerSecond").get<float>();
 
     ASSERT_GT(degreesPerSecond, 0.0f);
     EXPECT_FLOAT_EQ(ring.source.at("pitch").get<float>(), degreesPerSecond / 60.0f);

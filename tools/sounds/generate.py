@@ -10,6 +10,7 @@ from pathlib import Path
 import flac
 import synth
 import welcome_effects
+import welcome_reactions
 import welcome_theme
 
 SAMPLE_RATE = 22050
@@ -89,14 +90,18 @@ def arena_loop():
     return samples
 
 
+# Every Welcome sound but the music, which is rendered in parts.
+WELCOME_SOUNDS = welcome_effects.EFFECTS | welcome_reactions.REACTIONS
+
+
 def write_flac(name, samples):
     """Writes one of the Welcome sounds."""
     flac.write_flac(OUTPUT / f"{name}.flac", samples, synth.RATE)
 
 
 def write_effect(name):
-    """Renders one of the Welcome landmark sounds into its file."""
-    write_flac(name, welcome_effects.rendered(name))
+    """Renders one of the Welcome sounds but the music into its file."""
+    write_flac(name, WELCOME_SOUNDS[name]())
 
 
 def main(names):
@@ -109,7 +114,7 @@ def main(names):
             write_wav(OUTPUT / f"{name}.wav", sound())
 
     with ProcessPoolExecutor(max_workers=6) as workers:
-        effects = workers.map(write_effect, filter(wanted, welcome_effects.EFFECTS))
+        effects = workers.map(write_effect, filter(wanted, WELCOME_SOUNDS))
         if wanted("welcome_theme"):
             write_flac("welcome_theme", welcome_theme.welcome_theme(workers))
         list(effects)

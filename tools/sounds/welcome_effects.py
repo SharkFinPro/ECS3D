@@ -109,8 +109,3 @@ EFFECTS = {
     "portal_swirl": portal_swirl,
     "watcher_scan": watcher_scan,
 }
-
-
-def rendered(name):
-    """The samples of one effect by name."""
-    return EFFECTS[name]()

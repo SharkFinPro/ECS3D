@@ -440,7 +440,7 @@ The source is silent at or below Min Speed and at its authored volume from Full 
 Min Speed switches straight between the two. Min Pitch and Max Pitch multiply the base pitch from standstill to full
 speed. A Smooth Seconds of 0 follows the speed immediately.
 
-Events: none. Showcase use: not used by a shipped scene yet.
+Events: none. Showcase use: used by Welcome (the Lift, the Ferry, the cart's chassis and Buddy).
 
 ### ImpactSound
 
@@ -464,7 +464,7 @@ same twice in a row. When it is empty, the pitch varies at random by Pitch Varia
 without a strike the source is stopped, so that a player who joins late does not hear an old strike; make it at
 least as long as the clip. A Ring Seconds of 0 or less never stops it.
 
-Events: none. Showcase use: not used by a shipped scene yet.
+Events: none. Showcase use: used by Welcome (the Bounce Pad and the Tower Blocks).
 
 ### DayNightSound
 
@@ -481,7 +481,7 @@ or spot light, since its direction tells the height.
 The height is the sine of the sun's elevation. The volume fades smoothly from Fade Height below the horizon to Fade
 Height above it; 0 or less switches at the horizon. The source is silent until the light is found.
 
-Events: none. Showcase use: not used by a shipped scene yet.
+Events: none. Showcase use: used by Welcome (Birds East, Birds West, Crickets and Crickets Far).
 
 ## Events
 
