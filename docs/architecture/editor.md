@@ -223,7 +223,7 @@ primary as it was is no edit, so it cannot make a multi-selection copy the prima
 below the min. A mixed Group previews as a dash. A multi-selection never copies a `maxDistance` that only read as the
 `minDistance` beside it (`componentFieldDelta::propagatedKeys`); each other object keeps its own max, which reads as
 the min while the new min passes it. The Audio Listener section
-(`components/AudioListenerEditor.cpp`) has Active and a one-line hint. Nothing plays the sound yet.
+(`components/AudioListenerEditor.cpp`) has Active and a one-line hint. Playback is in [audio.md](audio.md).
 
 The Terrain component section draws a read-only Chunks and Surface readout, a Sculpt checkbox (terrain mode) and a
 Materials block, and the Assets panel's Create items include "New Terrain". The create flow, terrain mode, the brush

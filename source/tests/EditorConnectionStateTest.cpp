@@ -225,3 +225,34 @@ TEST(EditorConnectionStateTest, ReconnectAfterAFailedConnectClearsTheBadge)
   EXPECT_EQ(tracker.state(), EditorConnectionState::connected);
   EXPECT_EQ(editorConnectionBadge(tracker.state()), nullptr);
 }
+
+TEST(EditorConnectionStateTest, SoundFollowsTheConnectionAcrossALossAndARejoin)
+{
+  EditorConnectionTracker tracker;
+  tracker.onConnecting();
+  EXPECT_EQ(tracker.audibleStatus(SceneStatus::running), SceneStatus::stopped);
+
+  tracker.onConnect();
+  EXPECT_EQ(tracker.audibleStatus(SceneStatus::running), SceneStatus::running);
+  EXPECT_EQ(tracker.audibleStatus(SceneStatus::paused), SceneStatus::paused);
+
+  tracker.onServerMessage();
+  tracker.onLoss(true);
+  EXPECT_EQ(tracker.audibleStatus(SceneStatus::running), SceneStatus::stopped);
+
+  tracker.onConnecting();
+  tracker.onTokenRejected();
+  EXPECT_EQ(tracker.audibleStatus(SceneStatus::running), SceneStatus::stopped);
+
+  tracker.onConnecting();
+  tracker.onConnect();
+  EXPECT_EQ(tracker.audibleStatus(SceneStatus::running), SceneStatus::running);
+}
+
+TEST(EditorConnectionStateTest, AReadOnlyServerIsStillHeard)
+{
+  EditorConnectionTracker tracker;
+  tracker.onEditStatus(false);
+
+  EXPECT_EQ(tracker.audibleStatus(SceneStatus::running), SceneStatus::running);
+}

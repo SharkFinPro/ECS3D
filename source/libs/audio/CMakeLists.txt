@@ -18,11 +18,15 @@ add_library(${PROJECT_NAME}
   AudioEngine.h
   AudioListenerSelection.cpp
   AudioListenerSelection.h
+  AudioPlayback.cpp
+  AudioPlayback.h
   AudioSystem.cpp
   AudioSystem.h
   AudioVoice.cpp
   AudioVoice.h
   MiniaudioImpl.cpp
+  StaApartment.cpp
+  StaApartment.h
   VoiceParams.cpp
   VoiceParams.h
 )
@@ -41,6 +45,7 @@ target_link_libraries(${PROJECT_NAME}
     Threads::Threads
     ${CMAKE_DL_LIBS}
     $<$<PLATFORM_ID:Linux,Android>:m>
+    $<$<PLATFORM_ID:Windows>:ole32>
 )
 
 # Struct layouts depend on some of these, so every file that includes miniaudio.h must see the same set.

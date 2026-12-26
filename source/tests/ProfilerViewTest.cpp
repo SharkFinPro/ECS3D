@@ -103,7 +103,8 @@ TEST(ProfilerView, ServerUnmatchedScopesAreOther)
 TEST(ProfilerView, FrameScopesLandInTheirGroups)
 {
   const auto nodes = makeNodes({{0, "Network in"}, {1, "Snapshot apply"}, {0, "Input"}, {0, "Editor UI"},
-                                {0, "Scene prep"}, {0, "Renderer"}, {0, "Profiler"}, {0, "Mystery"}});
+                                {0, "Scene prep"}, {0, "Renderer"}, {0, "Profiler"}, {0, "Mystery"},
+                                {0, "Audio"}});
 
   EXPECT_EQ(groupIdOf(LaneKind::frame, nodes, 1), "networkIn");
   EXPECT_EQ(groupIdOf(LaneKind::frame, nodes, 2), "networkIn");
@@ -113,6 +114,7 @@ TEST(ProfilerView, FrameScopesLandInTheirGroups)
   EXPECT_EQ(groupIdOf(LaneKind::frame, nodes, 6), "renderer");
   EXPECT_EQ(groupIdOf(LaneKind::frame, nodes, 7), "profiler");
   EXPECT_EQ(groupIdOf(LaneKind::frame, nodes, 8), "other");
+  EXPECT_EQ(groupIdOf(LaneKind::frame, nodes, 9), "audio");
   EXPECT_EQ(groupIdOf(LaneKind::frame, nodes, 0), "other");
 }
 

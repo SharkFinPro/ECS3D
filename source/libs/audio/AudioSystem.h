@@ -49,6 +49,9 @@ public:
   void update(SceneStatus status, const AudioSceneId& scene, const ObjectManager& objectManager,
               const std::optional<AudioListenerPose>& listener, const AudioClipLookup& clips);
 
+  // Holds every voice at once, until an update with a running scene.
+  void pause();
+
   // Clamped to [0, 1]; a non-finite value or an unknown group is ignored. Applies from the next update.
   void setGroupVolume(AudioGroup group, float volume);
 

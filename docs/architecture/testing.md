@@ -125,6 +125,9 @@ how many bodies moved, and why the bodies still awake at the end are awake (see 
 which `OMP_NUM_THREADS` does not override, so the single-threaded path is timed from a build with those pragmas
 commented out. The stacks are placed at random each run, so compare runs over the whole 20 seconds, not tick by tick.
 
+`AudioBenchmark.DISABLED_TimesSixtyFourSpatialSourcesAmongAThousandObjects` times the audio system's update and runs
+the same way by hand.
+
 Two consequences of sharing a process. A test must not depend on state a sibling case leaves behind. A case that
 calls `GTEST_SKIP()` is not shown as skipped, because the suite's entry reports a pass; no skip regular
 expression is set, since one skipped case would mark the whole suite skipped and hide its passes.

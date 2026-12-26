@@ -22,6 +22,7 @@ time. The column is split into colored groups, from the bottom up:
 - Input: reading the keyboard and mouse.
 - Editor UI: drawing the editor panels.
 - Scene prep: getting the scene ready to draw.
+- Audio: choosing and updating the sounds that play. Mixing runs on a thread of its own and is not counted.
 - Renderer: drawing the frame. See [What the Renderer block means](#what-the-renderer-block-means).
 - Profiler: the cost of drawing the Profiler and the corner readout themselves.
 - Other: scopes that none of the other groups claim.
@@ -125,7 +126,8 @@ uses LF line endings and plain integers, so it reads the same under any locale. 
 - `sequence`: the sample's number within its lane.
 - `wallMicros`: the whole frame or tick in microseconds.
 - One column per group for the editor lane, then one per group for the server lane, each holding the microseconds the
-  sample spent in that group: `frame.networkIn`, `frame.input`, `frame.editorUi`, `frame.scenePrep`, `frame.renderer`,
+  sample spent in that group: `frame.networkIn`, `frame.input`, `frame.editorUi`, `frame.scenePrep`, `frame.audio`,
+  `frame.renderer`,
   `frame.profiler`, `frame.other`, then `server.scripts`, `server.physics`, `server.collisions`,
   `server.replication`, `server.networkIn`, `server.other`. Times are exclusive: a scope's time minus its child
   scopes' time, summed into its group. Hidden legend groups are still written. The other lane's columns are left empty.

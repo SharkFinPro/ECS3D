@@ -26,6 +26,7 @@ add_executable(${PROJECT_NAME}
 # The editor is a client + tooling. Like the client it renders and connects over the network; it
 # adds ECS3DEditorLib. It does NOT link ECS3DSim or ECS3DScripting (the spawned --edit server does).
 target_link_libraries(${PROJECT_NAME} PRIVATE
+  ECS3DAudio
   ECS3DData
   ECS3DLog
   ECS3DProfile

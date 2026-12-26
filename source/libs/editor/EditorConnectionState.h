@@ -1,6 +1,8 @@
 #ifndef EDITORCONNECTIONSTATE_H
 #define EDITORCONNECTIONSTATE_H
 
+#include <scenes/SceneManager.h>
+
 // Why the editor can or cannot edit. Only `connected` allows edits; the other states all read as "read-only" in
 // the UI but name different causes, so the text points at the right fix.
 enum class EditorConnectionState
@@ -126,6 +128,12 @@ public:
   {
     return m_state == EditorConnectionState::connectionLost || m_state == EditorConnectionState::editTokenRejected
            || m_state == EditorConnectionState::notConnected;
+  }
+
+  // Sound stops with the connection, while the last view stays on screen.
+  [[nodiscard]] SceneStatus audibleStatus(const SceneStatus status) const noexcept
+  {
+    return isLost() ? SceneStatus::stopped : status;
   }
 
 private:

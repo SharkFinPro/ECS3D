@@ -4,8 +4,8 @@ The root `AGENTS.md` summarizes this topic and links here. Read this file before
 and update it in the same change when that behavior moves.
 
 `ECS3DAudio` (`source/libs/audio`) plays sound files with an optional position, and the `AudioSource` components of a
-scene. It depends on `ECS3DData`, `ECS3DLog`, glm and miniaudio. No app uses it yet, and the server is headless, so it
-does not link it.
+scene. It depends on `ECS3DData`, `ECS3DLog`, glm and miniaudio. The client and the editor link it; the server is
+headless and does not.
 
 ## Why miniaudio
 
@@ -61,6 +61,10 @@ Known limit: if the device is lost and the system does not reroute it, voices st
 
 Without a device, `renderFrames` is the mixer and runs on the caller's thread.
 
+On Windows, miniaudio puts the thread that opens a device in COM's multithreaded apartment, which the editor's file
+dialogs are not made for. An engine with a device holds a single-threaded one first (`StaApartment`), so create and
+destroy it on the app's main thread.
+
 ## Loading the clips
 
 `AudioClipCache` maps the uuid of an `Audio` record to its clip. Its `get` is the lookup
@@ -76,6 +80,24 @@ discarded. Destroying the cache drops the queue and waits only for the file bein
 Clips are dropped only all at once, by a reset. Nothing evicts them one by one, so memory is the sum of every clip
 asked for since the last reset, each up to 512 MB, and a decode in progress takes a few times its clip's size. A clip
 a voice is playing lives until the voice ends.
+
+## In the apps
+
+The client and the editor each own an `AudioPlayback`: the engine, the clip cache and the `AudioSystem`, destroyed in
+reverse. Once a frame they give it an `AudioFrame` after the camera is set and before rendering, under the `Audio`
+profile scope. The scene status is stopped once the connection is lost; the editor reads that
+from its `EditorConnectionTracker`, so a later join is heard again. The fallback listener is the view the frame
+renders from (`audioListenerFromView`), in the editor the viewport camera. The editor is heard only while the scene
+runs: paused holds its voices and stopped has none. A machine without a sound device runs the same and is silent.
+
+A minimized window is silent and its voices are held, as in a paused scene. The renderer can hold the frame loop while
+the window is minimized, so the apps pass its state events to `windowStateChanged`, which holds the voices without
+waiting for an update.
+
+The clips are reset when the scene identity, the project root or the `GpuAssetCache` reset count changes. The count
+advances when the editor replaces an imported file, so the new file is heard the next time the sound starts; a voice
+already playing keeps the old one. A reset drops every clip, whichever file changed, so a sound that is playing carries
+on while its clip loads again, and one that has yet to start waits for it.
 
 ## Listener
 
