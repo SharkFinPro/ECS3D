@@ -666,8 +666,10 @@ namespace {
   // Each pair is pitched apart so its two loops never line up.
   json buildAmbience()
   {
-    SoundSettings birds{ .clip = birdsongSound, .volume = 0.07f, .minDistance = 8.0f, .maxDistance = 55.0f };
-    SoundSettings crickets{ .clip = nightCricketsSound, .volume = 0.06f, .minDistance = 5.0f, .maxDistance = 45.0f };
+    SoundSettings birds{ .clip = birdsongSound, .volume = 0.07f, .minDistance = 8.0f, .maxDistance = 55.0f,
+                         .group = "ambience" };
+    SoundSettings crickets{ .clip = nightCricketsSound, .volume = 0.06f, .minDistance = 5.0f, .maxDistance = 45.0f,
+                            .group = "ambience" };
 
     json objects = json::array({
       daySound("Birds East", { 34.0f, 9.0f, -30.0f }, false, birds),

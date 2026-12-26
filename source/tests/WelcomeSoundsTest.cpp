@@ -310,7 +310,9 @@ TEST(WelcomeSounds, TheMusicIsNonSpatialAndTheLandmarksArePlacedEffects)
     }
 
     SCOPED_TRACE(sound.object);
-    EXPECT_EQ(sound.source.at("group"), "effects");
+    // Wildlife has its own slider, so it can be turned down without the rest of the scene.
+    const bool wildlife = sound.object.starts_with("Birds") || sound.object.starts_with("Crickets");
+    EXPECT_EQ(sound.source.at("group"), wildlife ? "ambience" : "effects");
     EXPECT_TRUE(sound.source.at("spatial").get<bool>());
     EXPECT_GT(sound.source.at("maxDistance").get<float>(), sound.source.at("minDistance").get<float>());
   }
