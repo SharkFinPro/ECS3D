@@ -39,4 +39,5 @@ wherever the player stands. A new sound in the scene should do the same.
 
 Model the event, not the waveform. Steady filtered noise reads as static, and evenly spaced clean tones read as an
 8-bit game. Real sounds are uneven: a rolling ball is a dense stream of unequal bumps ringing its body, and no two
-plucks of a string start alike.
+plucks of a string start alike. Machines are the exception: a motor that flutters sounds broken, so keep
+it steady.
