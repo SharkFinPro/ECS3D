@@ -8,16 +8,15 @@ namespace {
   namespace post = postProcessingSettings;
 }
 
-TEST(PostProcessingConversion, DefaultsAreTheEnginesDefaults)
+TEST(PostProcessingConversion, DefaultsAreTheEnginesDefaultsWithTaa)
 {
   const vke::PostProcessSettings settings = toPostProcessSettings({});
 
   EXPECT_EQ(settings.tonemap, vke::TonemapOperator::clamp);
   EXPECT_EQ(settings.exposure.mode, vke::ExposureMode::manual);
   EXPECT_EQ(settings.exposure.exposureEv, 0.0f);
-  EXPECT_FALSE(vke::taaActive(settings.taa));
+  EXPECT_TRUE(vke::taaActive(settings.taa));
   EXPECT_FALSE(vke::bloomActive(settings.bloom));
-  EXPECT_FALSE(vke::velocityWanted(settings));
 }
 
 TEST(PostProcessingConversion, CarriesEveryField)

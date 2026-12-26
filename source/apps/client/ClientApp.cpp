@@ -47,6 +47,8 @@
 #include <ClientDisplaySettings.h>
 #include <FramePacingSettings.h>
 #include <PostProcessingSettings.h>
+#include <RenderingSettings.h>
+#include <RenderingTypeConversion.h>
 #include <SettingsStore.h>
 #include <imgui.h>
 #include <algorithm>
@@ -587,6 +589,9 @@ void ClientApp::createRenderer()
   const bool vsync = framePacingSettings::resolveVsync(*m_settings, framePacingSettings::clientKeys, m_options.vsync);
   const int maxFps = framePacingSettings::resolveMaxFps(*m_settings, framePacingSettings::clientKeys, m_options.maxFps);
 
+  // Without this the engine ray traces wherever the device can; it ignores the request elsewhere.
+  const auto renderingType = renderingSettings::load(*m_settings, renderingSettings::clientKey);
+
   // The client is a lightweight view, so no custom ImGui style.
   const vke::EngineConfig engineConfig {
     .window {
@@ -604,7 +609,8 @@ void ClientApp::createRenderer()
     },
     .rendering {
       .presentMode = presentModeFor(vsync),
-      .frameRateLimit = static_cast<double>(maxFps)
+      .frameRateLimit = static_cast<double>(maxFps),
+      .rayTracingEnabled = usesRayTracing(renderingType)
     }
   };
 
@@ -615,10 +621,13 @@ void ClientApp::createRenderer()
     .name = "Scene View",
     .presentation = vke::ViewPresentation::mainWindow,
     .camera = m_renderer->getCamera(),
+    .shading = toViewShading(renderingType),
     .postProcess = toPostProcessSettings(postProcessing)
   });
 
   logFramePacing(vsync);
+  Log::info(LogCategory::client, std::string("Rendering type: ") + renderingSettings::name(
+    renderingSettings::supportedType(renderingType, m_renderer->getRenderingManager()->supportsRayTracing())));
   Log::info(LogCategory::client, "Post processing: " + postProcessingSettings::describe(postProcessing));
 
   // ImGui lives in the VulkanEngine library, so this executable's copy of the context pointer starts null.

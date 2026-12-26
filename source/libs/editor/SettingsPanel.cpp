@@ -14,6 +14,7 @@
 #include <EditorViewportSettings.h>
 #include <FramePacingSettings.h>
 #include <PostProcessingSettings.h>
+#include <RenderingSettings.h>
 #include <Keybinds.h>
 #include <SettingsStore.h>
 #include <VulkanEngine/VulkanEngine.h>
@@ -652,20 +653,29 @@ void SettingsPanel::displayRendering()
   ImGui::Spacing();
 
   const bool supported = rendering->supportsRayTracing();
-  bool rayTracing = supported && rendering->isRayTracingEnabled();
+  const auto type = renderingSettings::supportedType(
+    renderingSettings::load(*m_settings, renderingSettings::editorKey), supported);
 
-  ImGui::BeginDisabled(!supported);
-  if (gc::accentCheckbox("Ray tracing", &rayTracing))
+  // The combo lists the renderingSettings::RenderingType values in order, ray tracing last so it can be left off.
+  int selected = static_cast<int>(type);
+  gc::rowLabel("Rendering type");
+  if (ImGui::Combo("##renderingType", &selected,
+                   supported ? "Deferred\0Forward\0Ray tracing\0" : "Deferred\0Forward\0"))
   {
-    editorViewportSettings::writeRayTracing(*m_settings, rayTracing);
-    applyRayTracing(*rendering, rayTracing);
-  }
-  ImGui::EndDisabled();
+    const auto chosen = static_cast<renderingSettings::RenderingType>(selected);
 
+    renderingSettings::save(*m_settings, renderingSettings::editorKey, chosen);
+    applyRayTracing(*rendering, chosen == renderingSettings::RenderingType::rayTraced);
+  }
+
+  ImGui::PushTextWrapPos(0.0f);
+  ImGui::TextColored(theme::t2, "Deferred stays fast with many lights. Forward smooths edges without anti-aliasing "
+                                 "and uses less memory. Ray tracing adds reflections and refraction.");
   if (!supported)
   {
     ImGui::TextColored(theme::t2, "This device cannot ray trace.");
   }
+  ImGui::PopTextWrapPos();
 }
 
 void SettingsPanel::displayPostProcessing()

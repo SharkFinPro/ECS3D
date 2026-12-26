@@ -65,9 +65,9 @@ preferences (`EditorTerrainSettings`, no panel yet) are described in
 [terrain.md](terrain.md#terrain-mode-and-the-brush); Display holds vsync and the
 frame rate limit (`editor.display.vsync`/`editor.display.maxFps`, applied at renderer creation and live through
 `RenderingManager`; the numeric field commits on deactivation only, and `FramePacingNotes.h` decides the
-explanatory notes; its Reset to defaults covers frame pacing only), then a Rendering block with the Ray tracing checkbox (`editor.display.rayTracing`, default on like
-the engine's; `EditorViewportSettings.h` holds the read/write helpers and `rayTracingAtStartup`, which keeps a stored
-true off on a device that cannot ray trace; applied after renderer creation and live, greyed out when unsupported);
+explanatory notes; its Reset to defaults covers frame pacing only), then a Rendering block with the Rendering type choice (`editor.display.renderingType`, `RenderingSettings`, deferred
+by default, ray tracing offered only where supported; `EditorApp` passes it to the engine at creation and applies the
+shading to the Scene View and the Particle Preview every frame, and the panel switches ray tracing as it changes);
 A Post processing block follows (`PostProcessingSettings`); the panel only writes the preferences, and `EditorApp`
 applies them to the Scene View and the Particle Preview every frame.
 Sound holds the five volume sliders and their reset ([audio.md](audio.md#volumes)).
