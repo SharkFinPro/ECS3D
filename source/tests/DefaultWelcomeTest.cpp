@@ -352,6 +352,27 @@ TEST(DefaultWelcome, TheSunStartsOnItsArcAimedAtTheArcCenter)
   EXPECT_GT(lightOf(sun).at("shadowDistance").get<float>(), 1.0f);
 }
 
+// DayNightCycle only changes the sky of an Environment on the light it moves.
+TEST(DefaultWelcome, OnlyTheSunCarriesTheEnvironmentTheDayNightCycleDrives)
+{
+  const auto project = buildDefaultProject();
+  const auto& objects = sceneNamed(project, "Welcome").at("objects");
+
+  std::vector<std::string> owners;
+  for (const auto& object : objects)
+  {
+    for (const auto& component : object.at("components"))
+    {
+      if (component.at("type") == "Environment")
+      {
+        owners.push_back(object.at("name").get<std::string>());
+      }
+    }
+  }
+
+  EXPECT_EQ(owners, std::vector<std::string>{ "Sun" });
+}
+
 // The sun adds no diffuse light below the horizon, so ambient times color is all that shows away from the accents.
 TEST(DefaultWelcome, NightKeepsAFaintAmbientFill)
 {

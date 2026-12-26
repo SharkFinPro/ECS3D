@@ -40,6 +40,8 @@ add_library(ECS3DScriptingCore
   bindings/AudioSourceBindings.h
   bindings/AudioListenerBindings.cpp
   bindings/AudioListenerBindings.h
+  bindings/EnvironmentBindings.cpp
+  bindings/EnvironmentBindings.h
   bindings/PlayerControllerBindings.cpp
   bindings/PlayerControllerBindings.h
   bindings/LogBindings.cpp

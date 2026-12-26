@@ -69,6 +69,7 @@ internal static unsafe class FakeNatives
     private readonly ParticleEmitterBindings _particleEmitter = NativeBindings.ParticleEmitter;
     private readonly AudioSourceBindings _audioSource = NativeBindings.AudioSource;
     private readonly AudioListenerBindings _audioListener = NativeBindings.AudioListener;
+    private readonly EnvironmentBindings _environment = NativeBindings.Environment;
     private readonly PlayerControllerBindings _playerController = NativeBindings.PlayerController;
 
     internal Scope()
@@ -76,6 +77,7 @@ internal static unsafe class FakeNatives
       Calls.Clear();
       ResetError();
       Canned.Clear();
+      FakeEnvironmentNatives.SkiesSet.Clear();
 
       NativeBindings.InputUtils = FakeInputUtilsNatives.Make();
       NativeBindings.RigidBody = FakeRigidBodyNatives.Make();
@@ -89,6 +91,7 @@ internal static unsafe class FakeNatives
       NativeBindings.ParticleEmitter = FakeParticleEmitterNatives.Make();
       NativeBindings.AudioSource = FakeAudioSourceNatives.Make();
       NativeBindings.AudioListener = FakeAudioListenerNatives.Make();
+      NativeBindings.Environment = FakeEnvironmentNatives.Make();
       NativeBindings.PlayerController = FakePlayerControllerNatives.Make();
     }
 
@@ -106,6 +109,7 @@ internal static unsafe class FakeNatives
       NativeBindings.ParticleEmitter = _particleEmitter;
       NativeBindings.AudioSource = _audioSource;
       NativeBindings.AudioListener = _audioListener;
+      NativeBindings.Environment = _environment;
       NativeBindings.PlayerController = _playerController;
 
       foreach (var ptr in Allocated)

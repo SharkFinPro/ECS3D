@@ -120,7 +120,8 @@ An `Environment` holds the scene's sky as one `SkySettings` struct: `zenithColor
 `horizonFalloff`, one disc for a sun or a moon (`discDirection` from the eye toward it, `discColor`, `discRadius` in
 degrees, `discGlow` and `discGlowFalloff`; a radius of 0 is no disc) and stars (`starIntensity`, 0 for none, and
 `starDensity`). The defaults are the renderer's own sky. `setSky` clamps each field to the renderer's range and keeps the
-held value for a non-finite one or a zero direction. The sky only draws: lights are set separately. A change made while the scene runs replicates but is not saved.
+held value for a non-finite one or a zero direction. The sky only draws: lights are set separately, and the
+`DayNightCycle` starter keeps the two together. A change made while the scene runs replicates but is not saved.
 
 `particles/ParticleEffect` is the plain data of a particle effect (up to `ParticleEffect::maxLayers` `ParticleLayer`s: emission, shape, over-life curves, forces and look) with its JSON codec. `serialize` writes `{"version": 1, "layers": [...]}`; `loadFromJSON` clamps every value into the bounds named on `ParticleLayer`, replaces non-finite or wrong-typed input with the default, drops extra layers, bursts and keys, sorts keys by time, and reports each change as a warning string. It returns nullopt unless the body is an object with a non-empty `layers` array. `finiteDuration` is the time until a non-looping effect has finished.
 

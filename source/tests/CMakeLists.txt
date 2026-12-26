@@ -192,6 +192,7 @@ add_executable(${PROJECT_NAME}
   ParticleEmitterBindingsTest.cpp
   AudioSourceBindingsTest.cpp
   AudioListenerBindingsTest.cpp
+  EnvironmentBindingsTest.cpp
   PlayerControllerBindingsTest.cpp
   PlaySoundTest.cpp
   LogTest.cpp
