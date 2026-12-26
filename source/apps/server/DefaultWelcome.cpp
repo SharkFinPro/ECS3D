@@ -313,7 +313,7 @@ namespace {
 
     return json::array({
       withSound(earth, planetHumSound, 0.5f, 8.0f, 60.0f),
-      withSound(moon, moonChimesSound, 0.45f, 4.0f, 45.0f)
+      withSound(moon, moonChimesSound, 0.25f, 4.0f, 45.0f)
     });
   }
 
@@ -464,7 +464,7 @@ namespace {
       script("Spinner", json::array({ vectorField("m_axis", axis), floatField("m_degreesPerSecond", degrees) }))
     });
 
-    return withSound(ring, ringHumSound, 0.22f, 2.0f, 22.0f, degrees / humDegreesPerSecond);
+    return withSound(ring, ringHumSound, 0.35f, 2.0f, 22.0f, degrees / humDegreesPerSecond);
   }
 
   json mover(const std::string& name, const glm::vec3& position, const glm::vec3& scale, const glm::vec3& offset,
@@ -618,7 +618,7 @@ namespace {
   json buildMusic()
   {
     auto music = emptyObject("Music", glm::vec3(0.0f));
-    music["components"].push_back(loopingSource(welcomeThemeSound, "music", 0.6f, false, 1.0f, 50.0f, 1.0f));
+    music["components"].push_back(loopingSource(welcomeThemeSound, "music", 0.2f, false, 1.0f, 50.0f, 1.0f));
 
     return json::array({ music });
   }
