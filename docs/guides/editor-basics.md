@@ -179,7 +179,7 @@ in your scripts appear here too.
 
 ## Settings
 
-Open Window, then Settings. It has five sections.
+Open Window, then Settings. It has six sections.
 
 - Appearance: the editor's colors.
 - Viewport: camera speed, Show Grid, the Stats readout (frame, server tick and network figures in the viewport
@@ -194,6 +194,9 @@ Open Window, then Settings. It has five sections.
   or neutral by default, and Reset post processing restores that.
   Selection outlines, the brush ring and light icons are drawn before these effects, so exposure, tone mapping and
   bloom change their brightness too.
+- Sound: Master, Music, Effects and Voice volume sliders (0 to 1, full by default), heard as you drag. A sound
+  plays at the master volume times its group's. Reset sound puts all four back to full. The client keeps its own
+  volumes.
 - Keybinds: every action with its current key, plus Rebind, Unbind and Reset buttons, and Reset all to
   defaults. Rebinding to a key another action already uses is refused and names that action.
 - Scripts: Debug scripts compiles your scripts without optimization, for stepping through them in a debugger. It

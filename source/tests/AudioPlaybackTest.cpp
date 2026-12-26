@@ -11,12 +11,14 @@
 #include "objects/components/Transform.h"
 
 #include <AudioPlayback.h>
+#include <AudioVolumeApply.h>
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <memory>
 #include <thread>
+#include <utility>
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -259,4 +261,42 @@ TEST(AudioListenerFromView, IsWhereTheCameraIsAndFacesAsItDoes)
   fixtures::expectNear("position", pose.position, position);
   fixtures::expectNear("forward", pose.forward, glm::vec3(1, 0, 0));
   fixtures::expectNear("up", pose.up, glm::vec3(0, 1, 0));
+}
+
+TEST_F(AudioPlaybackTest, EachGroupIsHeardAtTheMasterTimesItsOwnVolume)
+{
+  play();
+  const float full = heard();
+  ASSERT_GT(full, silence);
+
+  const audioSettings::Volumes volumes{ .master = 0.5f, .music = 0.5f, .effects = 0.25f, .voice = 0.75f };
+  for (const auto& [group, own] : { std::pair{ AudioGroup::music, volumes.music },
+                                    std::pair{ AudioGroup::effects, volumes.effects },
+                                    std::pair{ AudioGroup::voice, volumes.voice } })
+  {
+    m_source->setGroup(group);
+    applyAudioVolumes(m_playback, volumes);
+    m_playback.update(m_frame);
+    EXPECT_NEAR(heard(), full * volumes.master * own, full * 0.02f) << audioGroupName(group);
+  }
+}
+
+TEST_F(AudioPlaybackTest, AVolumeChangeIsHeardWithoutRestartingTheSound)
+{
+  m_source->setLoop(false);
+  play();
+  const float full = heard();
+  render(m_playback.engine(), sampleRate / 2);
+
+  applyAudioVolumes(m_playback, { .master = 0.0f });
+  m_playback.update(m_frame);
+  EXPECT_LT(heard(), silence);
+
+  applyAudioVolumes(m_playback, { .master = 0.5f });
+  m_playback.update(m_frame);
+  EXPECT_NEAR(heard(), full * 0.5f, full * 0.02f);
+
+  // Past the end of the one second tone, unless a change started it again.
+  render(m_playback.engine(), sampleRate / 4);
+  EXPECT_LT(heard(), silence);
 }

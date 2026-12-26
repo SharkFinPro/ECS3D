@@ -206,6 +206,7 @@ add_executable(${PROJECT_NAME}
   StaApartmentTest.cpp
   AudioParamsTest.cpp
   AudioPlaybackTest.cpp
+  AudioSettingsTest.cpp
   AudioSpatialTest.cpp
   AudioSystemTest.cpp
   AudioTestHelpers.h

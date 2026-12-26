@@ -46,6 +46,9 @@ public:
   // without updates, so they are held from here until the first update after it is restored.
   void windowStateChanged(bool minimized);
 
+  // As AudioSystem::setGroupVolume.
+  void setGroupVolume(AudioGroup group, float volume);
+
   [[nodiscard]] AudioEngine& engine();
 
   // Whether a clip the scene asked for has not arrived yet.
