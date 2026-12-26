@@ -366,7 +366,49 @@ TEST(WelcomeSounds, EachSoundScriptHasTheKindOfSourceItDrives)
     const auto mover = soundNamed(sounds, name);
     const float speed = fieldValue(mover, "PingPongMover", "m_speed").get<float>();
     EXPECT_FLOAT_EQ(fieldValue(mover, "MotionSound", "m_fullSpeed").get<float>(), speed / worldUnitsPerMeter);
+    EXPECT_FLOAT_EQ(fieldValue(mover, "MotionSound", "m_maxPitch").get<float>(), 1.0f);
   }
+}
+
+TEST(WelcomeSounds, EachScriptedObjectPlaysItsOwnClip)
+{
+  const std::map<std::string, std::string> clips{
+    { "Lift", defaultproject::liftMotorSound },
+    { "Ferry", defaultproject::liftMotorSound },
+    { "Chassis", defaultproject::cartRollSound },
+    { "Buddy", defaultproject::ballRollSound },
+    { "Bounce Pad", defaultproject::padBounceSound },
+    { "Tower Block", defaultproject::blockKnockSound },
+    { "Birds East", defaultproject::birdsongSound },
+    { "Birds West", defaultproject::birdsongSound },
+    { "Crickets", defaultproject::nightCricketsSound },
+    { "Crickets Far", defaultproject::nightCricketsSound }
+  };
+
+  const auto sounds = welcomeSounds(buildDefaultProject());
+  for (const auto& [name, clip] : clips)
+  {
+    EXPECT_EQ(soundNamed(sounds, name).source.at("clip"), clip) << name;
+  }
+}
+
+TEST(WelcomeSounds, AStrikeRingsOutBeforeItsSourceIsStopped)
+{
+  const auto audio = std::filesystem::path(ECS3D_SOURCE_DIR) / "source" / "apps" / "server" / "defaultAssets" / "audio";
+  const auto sounds = welcomeSounds(buildDefaultProject());
+
+  const auto pad = soundNamed(sounds, "Bounce Pad");
+  ASSERT_EQ(fieldValue(pad, "ImpactSound", "m_semitones").get<std::string>(), "0,7,-5");
+  const auto bounce = loadAudioClip(audio / "pad_bounce.flac");
+  ASSERT_NE(bounce, nullptr);
+  EXPECT_GE(fieldValue(pad, "ImpactSound", "m_ringSeconds").get<float>(),
+            bounce->durationSeconds() / std::pow(2.0f, -5.0f / 12.0f));
+
+  const auto block = soundNamed(sounds, "Tower Block");
+  const auto knock = loadAudioClip(audio / "block_knock.flac");
+  ASSERT_NE(knock, nullptr);
+  EXPECT_GE(fieldValue(block, "ImpactSound", "m_ringSeconds").get<float>(),
+            knock->durationSeconds() / (1.0f - fieldValue(block, "ImpactSound", "m_pitchVariation").get<float>()));
 }
 
 TEST(WelcomeSounds, TheDayAndNightSoundsFollowTheOneDirectionalSun)

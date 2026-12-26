@@ -508,7 +508,11 @@ namespace {
         boolField("m_carryRiders", true)
       })),
       // The mover's speed is in world units, and easing carries the middle of each leg past it.
-      motionSound(speed / worldUnitsPerMeter)
+      // A maximum pitch of 1 has the hum settle on its own note, in the music's key.
+      script("MotionSound", json::array({
+        floatField("m_fullSpeed", speed / worldUnitsPerMeter),
+        floatField("m_maxPitch", 1.0f)
+      }))
     });
 
     return withSound(platform, { .clip = liftMotorSound, .volume = 0.45f, .minDistance = 3.0f, .maxDistance = 28.0f,
@@ -522,7 +526,7 @@ namespace {
       spinnerRing("Spinner Ring Y", -8.0f, { 0.0f, 1.0f, 0.0f }, 60.0f),
       spinnerRing("Spinner Ring Z", -5.0f, { 0.0f, 0.0f, 1.0f }, 90.0f),
       mover("Lift", { 20.0f, 0.25f, 4.0f }, { 2.0f, 0.25f, 2.0f }, { 0.0f, 6.0f, 0.0f }, 1.5f, 1.0f),
-      mover("Ferry", { 14.0f, 0.25f, 12.0f }, { 2.0f, 0.25f, 2.0f }, { 12.0f, 0.0f, 0.0f }, 2.0f, 0.9f),
+      mover("Ferry", { 14.0f, 0.25f, 12.0f }, { 2.0f, 0.25f, 2.0f }, { 12.0f, 0.0f, 0.0f }, 2.0f, 0.891f),
       retextured(named(rigidBlock({ 29.0f, 3.0f, 4.0f }, { 4.0f, 3.0f, 4.0f }), "Ledge"), checkerBlueTexture)
     });
   }
