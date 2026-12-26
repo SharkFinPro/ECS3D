@@ -59,12 +59,12 @@ namespace {
   }
 }
 
-TEST_F(PostProcessingSettings, DefaultsLeaveTheImageUnchanged)
+TEST_F(PostProcessingSettings, DefaultsEnableOnlyTaa)
 {
   const SettingsStore settings(m_file);
   const auto values = post::load(settings, post::editorKeys);
 
-  EXPECT_FALSE(values.taa);
+  EXPECT_TRUE(values.taa);
   EXPECT_EQ(values.toneMap, post::ToneMap::clamp);
   EXPECT_FALSE(values.autoExposure);
   EXPECT_EQ(values.exposureEv, 0.0f);

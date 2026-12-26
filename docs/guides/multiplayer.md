@@ -156,7 +156,9 @@ with `--player-max-message`, `--player-rate` (`0` for no rate limit) or `--playe
   `client.display.autoExposure` (`true` or `false`), `client.display.toneMap` (`clamp`, `reinhard`, `acesFitted` or
   `khronosPbrNeutral`), `client.display.taaCurrentWeight` (0.02 to 0.5), `client.display.exposureEv` (-10 to 10),
   `client.display.bloomIntensity` (0 to 1) and `client.display.bloomThreshold` (0 to 10) in `client-settings.json`.
-  They are read at startup, and all effects are off by default.
+  They are read at startup. By default `taa` is on and the other effects are off.
+- **Rendering type.** Set `client.display.renderingType` to `deferred` (the default), `forward` or `rayTraced` in
+  `client-settings.json`. It is read at startup, and `rayTraced` falls back to deferred on a device that cannot.
 - **Frame rate.** Start a client with `--no-vsync` to stop waiting for the display's refresh (`--vsync` turns it
   back on; the last one given wins) and with `--fps-limit <n>` to cap the frame rate, where `0` means unlimited and
   other values are held between 10 and 1000. These apply to that launch only. The client has no menu for them, so

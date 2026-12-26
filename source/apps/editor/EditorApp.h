@@ -832,7 +832,7 @@ private:
   // Plays the scene's sounds as of the frame about to render.
   void updateAudio();
 
-  void applyPostProcessing() const;
+  void applyViewSettings() const;
 
   void dropStaleViewCamera(const ObjectManager* objectManager);
 

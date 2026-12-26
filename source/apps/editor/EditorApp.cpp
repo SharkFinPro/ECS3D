@@ -22,10 +22,12 @@
 #include <GridVisibility.h>
 #include <EditorViewportSettings.h>
 #include <FramePacing.h>
-#include <RayTracingApply.h>
 #include <FramePacingSettings.h>
 #include <PostProcessingConversion.h>
 #include <PostProcessingSettings.h>
+#include <RenderingSettings.h>
+#include <RayTracingApply.h>
+#include <RenderingTypeConversion.h>
 #include <RenderSystem.h>
 #include <ComponentEditor.h>
 #include <ObjectGUIManager.h>
@@ -585,6 +587,9 @@ void EditorApp::createRenderer()
   const bool vsync = framePacingSettings::readVsync(*m_settings, framePacingSettings::editorKeys);
   const int maxFps = framePacingSettings::readMaxFps(*m_settings, framePacingSettings::editorKeys);
 
+  // Without this the engine ray traces wherever the device can; it ignores the request elsewhere.
+  const auto renderingType = renderingSettings::load(*m_settings, renderingSettings::editorKey);
+
   // Unlike the client, the editor keeps the custom ImGui style.
   const vke::EngineConfig engineConfig {
     .window {
@@ -605,6 +610,7 @@ void EditorApp::createRenderer()
       }
     },
     .rendering {
+      .rayTracingEnabled = usesRayTracing(renderingType),
       .presentMode = presentModeFor(vsync),
       .frameRateLimit = static_cast<double>(maxFps)
     }
@@ -624,8 +630,8 @@ void EditorApp::createRenderer()
   m_sceneViewName = m_sceneView->getName();
 
   const auto rendering = m_renderer->getRenderingManager();
-  applyRayTracing(*rendering, editorViewportSettings::rayTracingAtStartup(
-    editorViewportSettings::readRayTracing(*m_settings), rendering->supportsRayTracing()));
+  Log::info(LogCategory::editor, std::string("Rendering type: ") + renderingSettings::name(
+    renderingSettings::supportedType(renderingType, rendering->supportsRayTracing())));
 
   Log::info(LogCategory::editor, "Post processing: " + postProcessingSettings::describe(
     postProcessingSettings::load(*m_settings, postProcessingSettings::editorKeys)));
@@ -753,7 +759,7 @@ void EditorApp::variableUpdate()
   const auto objectManager = scene ? scene->getObjectManager().get() : nullptr;
 
   syncParticlePreviewView();
-  applyPostProcessing();
+  applyViewSettings();
 
   {
     ECS3D_PROFILE_SCOPE("Scene prep");
@@ -816,16 +822,28 @@ void EditorApp::updateAudio()
 }
 
 // Every frame, so a change in the Settings panel shows at once and a newly opened preview matches the Scene View.
-void EditorApp::applyPostProcessing() const
+void EditorApp::applyViewSettings() const
 {
-  const auto settings = toPostProcessSettings(
+  const auto postProcess = toPostProcessSettings(
     postProcessingSettings::load(*m_settings, postProcessingSettings::editorKeys));
+  const auto type = renderingSettings::load(*m_settings, renderingSettings::editorKey);
+  const auto shading = toViewShading(type);
 
-  m_sceneView->setPostProcessSettings(settings);
-
-  if (m_particlePreviewView)
+  // Compared with the engine's state, so a value another editor wrote to the shared file takes effect too.
+  const auto rendering = m_renderer->getRenderingManager();
+  const bool rayTracing = usesRayTracing(renderingSettings::supportedType(type, rendering->supportsRayTracing()));
+  if (rayTracing != rendering->isRayTracingEnabled())
   {
-    m_particlePreviewView->setPostProcessSettings(settings);
+    applyRayTracing(*rendering, rayTracing);
+  }
+
+  for (const auto& view : { m_sceneView, m_particlePreviewView })
+  {
+    if (view)
+    {
+      view->setPostProcessSettings(postProcess);
+      view->setShading(shading);
+    }
   }
 }
 

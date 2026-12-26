@@ -41,8 +41,10 @@ catalogue, and the bijective `KeybindTable`) - the headless keybind model, the n
 and write, `0` unlimited; the `resolve*` helpers let a command-line flag override for one launch without
 persisting; the client keys live in `client-settings.json`, the editor keys in `settings.json`),
 `PostProcessingSettings` (TAA, tone mapping, exposure and bloom under separate client and editor keys, clamped on
-read; its defaults leave the image unchanged. The apps turn it into `vke::PostProcessSettings` with
+read; by default only TAA is on. The apps turn it into `vke::PostProcessSettings` with
 `render/PostProcessingConversion.h`),
+`renderingSettings` (the rendering type, deferred, forward or ray traced, under separate client and editor keys,
+deferred by default; `render/RenderingTypeConversion.h` turns it into `vke::ViewShading` and the ray tracing switch),
 `audioSettings` (master, music, effects, voice and ambience volumes under separate client and editor keys, see
 [audio.md](audio.md#volumes)),
 `EditorLayoutSettings` (the ImGui ini text under `editor.layout.imgui`, plus `hasDockLayout`, which decides whether
