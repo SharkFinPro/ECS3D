@@ -1,5 +1,6 @@
 #ifndef OBJECT_H
 #define OBJECT_H
+inline constexpr int cacheProbeValue = 1;
 
 #include "ObjectManager.h"
 #include <nlohmann/json_fwd.hpp>

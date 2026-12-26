@@ -287,6 +287,7 @@ jobs:
         with:
           path: ${{ env.CCACHE_DIR }}
           key: ccache-diagnostic-${{ github.run_id }}
+          restore-keys: ccache-diagnostic-
 
       - name: Reset the compiler cache statistics
         # The restored cache carries the counters of the run that saved it.
@@ -375,7 +376,7 @@ jobs:
       - name: Save compiled objects
         # Only a push to main saves, so every branch starts from main's objects and pull requests do not crowd each other
         # out of the cache allowance.
-        if: ${{ github.run_attempt == 1 }}
+        if: ${{ false }}
         uses: actions/cache/save@v5
         with:
           path: ${{ env.CCACHE_DIR }}
