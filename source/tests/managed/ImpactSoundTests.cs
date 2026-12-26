@@ -42,9 +42,9 @@ public class ImpactSoundTests : SoundScriptFixture
 
   private static int Strikes() => Count("AudioSource.restart");
 
-  private static void Ticks(ImpactSound sound, int ticks)
+  private static void Ticks(ImpactSound sound, int count)
   {
-    for (var tick = 0; tick < ticks; tick++)
+    for (var tick = 0; tick < count; tick++)
     {
       sound.fixedUpdate(Dt);
     }

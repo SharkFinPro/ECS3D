@@ -157,7 +157,7 @@ public class MotionSoundTests : SoundScriptFixture
   public void SmoothingDoesNotDependOnTheTickRate()
   {
     var sound = NewSound(smoothSeconds: 0.15f, volume: 1.0f);
-    Move(sound, 1.0f, 0.1f);
+    Move(sound, 1.0f);
     var coarse = Last("AudioSource.setVolume");
 
     var fine = NewSound(smoothSeconds: 0.15f, volume: 1.0f);
