@@ -290,6 +290,24 @@ public static class StarterUtils
         return Vector3.Transform(v, eulerToQuaternion(eulerDegrees));
     }
 
+    // The object's AudioSource, or null after logging one warning when it has none.
+    public static AudioSource? findAudioSource(string uuid, string owner)
+    {
+        if (World.tryGetAudioSource(uuid, out AudioSource source))
+        {
+            return source;
+        }
+
+        Log.warn($"{owner}: this object has no AudioSource, so the script does nothing.");
+        return null;
+    }
+
+    // Every audio setter replicates, so a level that changes continuously is sent in steps of 1/64.
+    public static float quantize(float level)
+    {
+        return MathF.Round(level * 64.0f) / 64.0f;
+    }
+
     // World units per meter. Must equal worldUnitsPerMeter in WorldUnits.h, the source of truth. Velocities are in
     // meters per second; positions are not.
     public const float UnitsPerMeter = 5.0f;
