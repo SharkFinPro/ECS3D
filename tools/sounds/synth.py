@@ -78,7 +78,8 @@ def guitar_body(rng):
 
 def piano_body(rng):
     """A piano soundboard, large and slow to fall silent."""
-    return ringing_body(rng, ((62, .03, .16), (98, .04, .14), (147, .04, .12), (218, .03, .10), (310, .03, .08)), 0.7, 2200.0)
+    modes = ((62, .03, .16), (98, .04, .14), (147, .04, .12), (218, .03, .10), (310, .03, .08))
+    return ringing_body(rng, modes, 0.7, 2200.0)
 
 
 def through_body(signal, body):
@@ -128,7 +129,8 @@ def piano(rng, note, velocity, held):
         if f > 0.42 * RATE:
             break
 
-        level = (abs(np.sin(np.pi * n / 7.8)) + 0.06) / n ** 0.55 * np.exp(rng.normal(0.0, 0.18)) / (1.0 + (f / hardness) ** 2)
+        level = (abs(np.sin(np.pi * n / 7.8)) + 0.06) / n ** 0.55
+        level = level * np.exp(rng.normal(0.0, 0.18)) / (1.0 + (f / hardness) ** 2)
         rate = 6.9 / sustain * (1.0 + (f / 1300.0) ** 1.1)
         span = min(len(t), int(9.0 / rate * RATE))
         tt = t[:span]
@@ -207,18 +209,14 @@ def upright_bass(rng, note, velocity, held):
 def box_drum(rng, slap):
     """A cajon: a deep thump from the middle of the plate, or a dry slap near its edge."""
     if slap:
-        modes = ((1.0, .30, .035), (1.63, .30, .028), (2.41, .26, .02), (3.9, .22, .014), (6.3, .2, .009), (9.8, .14, .006))
+        modes = ((1.0, .30, .035), (1.63, .30, .028), (2.41, .26, .02), (3.9, .22, .014),
+                 (6.3, .2, .009), (9.8, .14, .006))
         return struck_modes(54 + rng.uniform(-0.6, 0.6), 0.3, modes, 0.0008)
 
     t = np.arange(round(0.5 * RATE)) / RATE
     phase = 2 * np.pi * np.cumsum(68.0 + 34.0 * np.exp(-t / 0.02)) / RATE
     thump = np.sin(phase) * np.minimum(t / 0.002, 1.0) * np.exp(-t / 0.09) * np.minimum((0.5 - t) / 0.05, 1.0)
     return thump + 0.35 * struck_modes(47, 0.5, ((1.0, .5, .03), (2.2, .3, .015), (4.7, .2, .007)), 0.001)
-
-
-def wood_tap():
-    """A fingertip on a wooden box."""
-    return struck_modes(61, 0.4, ((1.0, 0.6, 0.05), (1.71, 0.3, 0.035), (2.9, 0.12, 0.02)), 0.0015)
 
 
 def hall(rng, seconds=2.8):

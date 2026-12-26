@@ -46,7 +46,8 @@ LIFT_TUNE = (
 TUNES = ((4, VERSE_TUNE, .62), (12, VERSE_TUNE, .72), (20, LIFT_TUNE, .82), (28, VERSE_TUNE, .74))
 
 # How full the band plays in each bar.
-BAND = np.interp(np.arange(BARS), (0, 3, 4, 11, 12, 19, 20, 27, 28, 35, 36, 39), (0, 0, .5, .6, .8, .85, 1, 1, .85, .8, .35, 0))
+BAND = np.interp(np.arange(BARS), (0, 3, 4, 11, 12, 19, 20, 27, 28, 35, 36, 39),
+                 (0, 0, .5, .6, .8, .85, 1, 1, .85, .8, .35, 0))
 
 
 def chords_of(bar):
@@ -100,7 +101,8 @@ class Part:
                         continue
 
                     for index, note in enumerate(strings[::direction]):
-                        string = synth.plucked(self.rng, note, self.touch(velocity * BAND[bar]), 0.75, 1.1, 3200.0, 0.27)
+                        force = self.touch(velocity * BAND[bar])
+                        string = synth.plucked(self.rng, note, force, 0.75, 1.1, 3200.0, 0.27)
                         self.place(bar * 4 + beat + index * 0.018, 0.55 * string, 0.42, 0.002)
 
         self.mix = synth.through_body(self.mix, synth.guitar_body(self.rng))
@@ -129,7 +131,8 @@ class Part:
 
     def drum(self):
         """A cajon played with the hands."""
-        pattern = ((0, False, .5), (1, True, .30), (1.75, True, .08), (2.5, False, .34), (3, True, .32), (3.75, True, .10))
+        pattern = ((0, False, .5), (1, True, .30), (1.75, True, .08), (2.5, False, .34), (3, True, .32),
+                   (3.75, True, .10))
         for bar in np.flatnonzero(BAND >= 0.5):
             for beat, slap, level in pattern:
                 self.place(bar * 4 + beat, level * BAND[bar] * self.touch(0.6) * synth.box_drum(self.rng, slap), 0.12)

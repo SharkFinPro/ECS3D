@@ -94,24 +94,24 @@ def portal_swirl():
     return synth.mastered(in_open_air(rng, out, 1.6, 0.5), synth.decibels(-6.0))
 
 
-def machine_hum(rng, seconds, note, brightness, unevenness):
-    """A turning motor: a buzzing tone whose speed is never quite even, heard through its metal case."""
+def machine_hum(rng, seconds, note, softness):
+    """A well-kept electric motor: a round, steady hum. Any roughness or flutter in it sounds like wear."""
     t, turns = loop_clock(seconds)
-    # Slow wander and quick jitter that both return to where they began.
-    wander = sum(rng.normal(0.0, 1.0) / k ** 0.6 * np.sin(2 * np.pi * (k * turns + rng.random())) for k in range(1, 60))
-    base = 2 * np.pi * round(synth.hertz(note) * seconds) / seconds * t + unevenness * wander
-    # Small motors radiate little of their lowest tone.
-    tone = sum((0.3 if n == 1 else 1.0) * np.sin(n * base + rng.uniform(0.0, 6.0)) * rng.uniform(0.5, 1.0) / n ** 0.6
-               / (1.0 + (n / brightness) ** 2)
-               for n in range(1, 36))
-    case = synth.ringing_body(rng, ((235, .10, .03), (345, .10, .02), (520, .08, .015), (910, .06, .01)), 0.2, 1200.0)
-    return synth.through_body(tone, case) * (1.0 + 0.05 * wander)
+    cycles = round(synth.hertz(note) * seconds)
+    out = np.zeros(len(t))
+    # Two windings a hair apart give the hum a slow, even breath instead of a dead tone.
+    for extra, share in ((0, 0.8), (1, 0.2)):
+        for n in range(1, 9):
+            phase = 2 * np.pi * (n * cycles + extra) * turns
+            out += share * np.exp(-(n - 1) / softness) * np.sin(phase + rng.uniform(0.0, 2 * np.pi))
+
+    return out
 
 
 def watcher_scan():
-    """The Watcher's machinery: a small, uneven motor and a soft two-note scan that echoes off the plaza."""
+    """The Watcher's machinery: a small, smooth motor and a soft two-note scan that echoes off the plaza."""
     rng = np.random.default_rng(105)
-    out = 0.05 * machine_hum(rng, 4, 45, 5.0, 0.35)
+    out = 0.05 * machine_hum(rng, 4, 57, 1.1)
     for start, notes in ((0.3, (69, 74)), (2.3, (69, 76))):
         for step, note in enumerate(notes):
             synth.add_wrapped(out, start + 0.16 * step, 0.30 * synth.glockenspiel(note))
