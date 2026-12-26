@@ -36,6 +36,7 @@ namespace {
     case ComponentType::modelRenderer:
       return gc::SecIcon::image;
     case ComponentType::lightRenderer:
+    case ComponentType::environment:
       return gc::SecIcon::light;
     case ComponentType::particleEmitter:
       return gc::SecIcon::sphere;

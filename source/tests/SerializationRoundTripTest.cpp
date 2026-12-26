@@ -10,6 +10,7 @@
 #include "objects/components/AudioListener.h"
 #include "objects/components/AudioSource.h"
 #include "objects/components/Camera.h"
+#include "objects/components/Environment.h"
 #include "objects/components/LightRenderer.h"
 #include "objects/components/ModelRenderer.h"
 #include "objects/components/PlayerController.h"
@@ -243,6 +244,10 @@ namespace {
     const auto audioListener = std::make_shared<AudioListener>();
     audioListener->setActive(false);
     child->addComponent(audioListener);
+
+    const auto environment = std::make_shared<Environment>();
+    environment->setSky({ .horizonColor = { 0.5f, 0.25f, 0.125f }, .starDensity = 0.75f });
+    child->addComponent(environment);
   }
 
   void addPill(const std::shared_ptr<SceneAsset>& scene)
@@ -718,6 +723,10 @@ namespace {
     const auto audioListener = child->getComponent<AudioListener>(ComponentType::audioListener);
     ASSERT_NE(audioListener, nullptr);
     EXPECT_FALSE(audioListener->isActive());
+
+    const auto environment = child->getComponent<Environment>(ComponentType::environment);
+    ASSERT_NE(environment, nullptr);
+    EXPECT_EQ(environment->getSky(), (SkySettings{ .horizonColor = { 0.5f, 0.25f, 0.125f }, .starDensity = 0.75f }));
 
     const auto body = findByName(project, "Body");
     ASSERT_NE(body, nullptr);

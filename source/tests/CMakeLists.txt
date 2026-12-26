@@ -67,6 +67,7 @@ add_executable(${PROJECT_NAME}
   AudioListenerTest.cpp
   AudioOneShotTest.cpp
   AudioSourceTest.cpp
+  EnvironmentTest.cpp
   BadMessageLimiterTest.cpp
   ColliderPersistenceTest.cpp
   ColliderCacheTest.cpp
@@ -262,6 +263,7 @@ add_executable(${PROJECT_NAME}
   FramePacingSettingsTest.cpp
   PostProcessingSettingsTest.cpp
   PostProcessingConversionTest.cpp
+  SkyConversionTest.cpp
   EditorLayoutSettingsTest.cpp
   EditorTerrainSettingsTest.cpp
   GizmoTest.cpp

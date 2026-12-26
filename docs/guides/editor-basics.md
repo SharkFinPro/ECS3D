@@ -39,7 +39,7 @@ The "Inspector" shows the selected object: a Name field, its components, and its
   With several objects selected, one change to all of them is also one undo step.
 - Rename an object in the Name field. The rename applies when you press Enter or click away, as one undo step,
   and selecting another object first applies a name you were still typing.
-- Add Component lists Rigid Body, Hinge Joint, Model Renderer, Light Renderer, Particle Emitter, Audio Source, Audio
+- Add Component lists Rigid Body, Hinge Joint, Model Renderer, Light Renderer, Environment, Particle Emitter, Audio Source, Audio
   Listener, Box Collider, Sphere Collider, Capsule Collider, Cylinder Collider, Convex Mesh Collider, Player Controller
   and Camera. A type the object already has is hidden.
   An object has at most one collider, so once it has one, the other collider kinds are hidden too.
@@ -67,6 +67,7 @@ The scene window is the viewport. By default it looks through the Editor Camera,
 - Ctrl+click an object to select it, or Ctrl+click empty space to clear the selection. Ctrl+Shift+click
   toggles the object in or out of the current selection. A plain click only focuses the viewport or grabs a
   gizmo handle.
+- An Environment sets the scene's sky: its colors overhead, at the horizon and below, a sun or moon disc, and stars. A Disc Radius or Star Brightness of 0 turns that part off. Only the first Environment in the scene is used, and it lights nothing, so set the lights to match.
 - A Light Renderer's Type is Point, Spot or Directional. A directional light is a sun: it shines along its Direction from everywhere, so its position does not matter. Point and spot lights have a Range (0 means unlimited); a ranged light fades out, so raise Diffuse above 1 to light anything far away. Only a directional light has a Shadow Distance. Every light has Cast Shadows and Shadow Softness, which widens the soft edge of its shadows (0 is a hard edge). Softness does not change ray traced shadows.
 - A Model Renderer has Reflectivity, Refractivity (0 to 1; above 0 the model is glass) and Index of refraction
   (1 to 3; 1 does not bend light, glass is about 1.5). Refraction shows only with ray tracing on. Glass needs a closed
