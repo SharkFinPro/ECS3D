@@ -827,7 +827,7 @@ TEST(DefaultParticles, EmittersAddNoPhysicsToTheScenes)
 
       SCOPED_TRACE(object.at("name").get<std::string>());
       ++emitterObjects;
-      EXPECT_EQ(object.at("components").size(), 2u);
+      EXPECT_EQ(object.at("components").size(), hasComponentOfType(object, "AudioSource") ? 3u : 2u);
       EXPECT_TRUE(hasComponentOfType(object, "Transform"));
       EXPECT_FALSE(hasComponentOfType(object, "RigidBody"));
       EXPECT_FALSE(hasComponentOfType(object, "Collider"));

@@ -92,12 +92,15 @@ its snapshot.
   `DefaultTerrainNoise.h` and `DefaultTerrainPaint`.
   `DefaultParticleEffects` and `DefaultParticleLayers` (the textured layers) build the 19 sample effects the project ships in its `particleEffects` assets, nine of
   them textured with the particle textures (three as flipbooks). A scene outside the Particles scene places an effect
-  only at the object that motivates it, as an emitter object (a Transform and a ParticleEmitter): stardust on the
+  only at the object that motivates it, as an emitter object (a Transform and a ParticleEmitter, plus an AudioSource where it is heard): stardust on the
   Welcome Earth, a swirl on its middle spinner ring, twinkles on the Lights and Players point lights, torches with
   warm point lights at the Terrain Showcase tunnel mouth, fireflies in its tunnel, stardust over its island and a
   campfire at the Terrain Basin's north cave. `DefaultParticlesTest` lists each one with its motivation, so a new
   emitter fails it until its reason is written down. The Particles scene (`DefaultParticles`) is a gallery of all
   the effects, with a blast pad whose Explosion script spawns Debris every 3 seconds.
+  The Welcome scene also has looping sounds from `defaultAssets/audio/`: non-spatial music on its Music object, and
+  spatial effects on the Earth, the Moon, the three spinner rings, the ring's portal swirl and the Watcher. Each ring's
+  pitch is its spin rate over the 60 degrees per second the hum is one turn long at, so sound and spin keep the same rate.
   `DefaultShapes` builds the hulls of its Cylinder
   and Ramp prefabs from formula vertices through `buildConvexHull`. It also builds the nine shape library
   hulls (D4, D6, D8, D12, D20, Hex Prism, Drum, Gem, Boulder), whose formulas and seeded Boulder generator
