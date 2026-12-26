@@ -19,6 +19,7 @@ public unsafe struct WorldBindings
     public delegate* unmanaged<IntPtr, float, float, float, IntPtr> spawnPrefab;
     public delegate* unmanaged<IntPtr, IntPtr, bool> setObjectName;
     public delegate* unmanaged<IntPtr, float, float, float, float, float, float, IntPtr> spawnEffect;
+    public delegate* unmanaged<IntPtr, float, float, float, float, byte, bool> playSound;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -315,6 +316,24 @@ public static unsafe class World
 
     public static string spawnEffect(string effectUuid, Vector3 position)
         => spawnEffect(effectUuid, position, Vector3.Zero);
+
+    // Play an audio asset once at a fixed position, heard by every joined client and attenuated by each one's
+    // distance from it. Nothing is spawned, so there is nothing to move, and the sound cannot be stopped. volume is
+    // clamped to [0, 1]. Returns false, sending nothing, when clipUuid isn't an audio asset, an argument isn't
+    // finite, the group is unknown, the scene is stopped or too many sounds were played this tick.
+    public static bool playSound(string clipUuid, Vector3 position, float volume = 1f,
+                                 AudioGroup group = AudioGroup.Effects)
+    {
+        var uuidPtr = Marshal.StringToCoTaskMemUTF8(clipUuid);
+        try
+        {
+            return NativeBindings.World.playSound(uuidPtr, position.X, position.Y, position.Z, volume, (byte)group);
+        }
+        finally
+        {
+            Marshal.FreeCoTaskMem(uuidPtr);
+        }
+    }
 
     // Destroy an object and everything parented under it. With keepChildren only the object is destroyed, and
     // its children move up to its parent. Safe if the uuid is unknown/already gone (no-op). The removal takes

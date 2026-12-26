@@ -9,6 +9,8 @@
 #include <objects/components/Transform.h>
 #include <glm/vec3.hpp>
 #include <nlohmann/json.hpp>
+#include <algorithm>
+#include <cmath>
 #include <exception>
 #include <memory>
 #include <string>
@@ -74,7 +76,8 @@ WorldBindings WorldBindingsProvider::getBindings()
     .overlapSphere = &bindOverlapSphere,
     .spawnPrefab = &bindSpawnPrefab,
     .setObjectName = &bindSetObjectName,
-    .spawnEffect = &bindSpawnEffect
+    .spawnEffect = &bindSpawnEffect,
+    .playSound = &bindPlaySound
   };
 }
 
@@ -354,6 +357,41 @@ const char* WorldBindingsProvider::bindSpawnEffect(const char* effectUuid, const
   BindingContext::recordSpawn(object);
 
   return store(uuids::to_string(object->getUUID()));
+}
+
+bool WorldBindingsProvider::bindPlaySound(const char* clipUuid, const float x, const float y, const float z,
+                                          const float volume, const uint8_t group)
+{
+  const auto objectManager = BindingContext::getObjectManager();
+  const auto assetRegistry = BindingContext::getAssetRegistry();
+  if (!objectManager || !assetRegistry || !clipUuid)
+  {
+    return false;
+  }
+
+  if (!objectManager->isStarted())
+  {
+    Log::warn(LogCategory::script, "World.playSound ignored: the scene is not running.");
+    return false;
+  }
+
+  const auto parsed = uuids::uuid::from_string(std::string(clipUuid));
+  if (!parsed.has_value() || !assetRegistry->getByUUIDOfType(parsed.value(), AssetType::Audio))
+  {
+    Log::warn(LogCategory::script, std::string("No audio asset for ") + clipUuid);
+    return false;
+  }
+
+  const bool finite = std::isfinite(x) && std::isfinite(y) && std::isfinite(z) && std::isfinite(volume);
+  if (!finite || !isAudioGroup(static_cast<AudioGroup>(group)))
+  {
+    Log::warn(LogCategory::script, "World.playSound ignored: a non-finite value or an unknown group.");
+    return false;
+  }
+
+  return BindingContext::recordSound({ .clip = parsed.value(), .position = { x, y, z },
+                                       .volume = std::clamp(volume, 0.0f, 1.0f),
+                                       .group = static_cast<AudioGroup>(group) });
 }
 
 void WorldBindingsProvider::bindDestroyObject(const char* uuid, const bool keepChildren)

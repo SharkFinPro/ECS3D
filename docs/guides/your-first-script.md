@@ -71,6 +71,10 @@ Vectors are `System.Numerics.Vector3`. To reach other objects, use `World`:
 - `World.spawnEffect(effectUuid, position)` (or with a rotation in degrees as a third argument) plays a particle
   effect once where you say. The object removes itself when the effect has finished, so a looping effect stays until
   you destroy it.
+- `World.playSound(clipUuid, position)` (with an optional volume and `AudioGroup`) plays an audio asset once where you
+  say. Each player hears it louder the closer they are. No object is made and the sound cannot be stopped. It returns
+  false if the uuid is not an audio asset or the scene is stopped. Only players already connected hear it. A play
+  server starts its scene before anyone joins, so a sound from a script's `start()` may be heard by nobody.
 - `World.raycast(origin, direction, maxDistance, out hit)` finds the nearest collider along a ray, and
   `World.overlapSphere(center, radius)` lists the objects a sphere touches. Both ignore trigger colliders unless you
   pass `includeTriggers: true`. Inside a script, plain `raycast` and `overlapSphere` also skip your own object.

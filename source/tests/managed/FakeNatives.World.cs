@@ -81,6 +81,13 @@ internal static unsafe class FakeWorldNatives
   }
 
   [UnmanagedCallersOnly]
+  private static byte WorldPlaySound(IntPtr clip, float x, float y, float z, float volume, byte group)
+  {
+    Rec("World.playSound", clip, x, y, z, volume, group);
+    return Flag("World.playSound");
+  }
+
+  [UnmanagedCallersOnly]
   private static byte WorldSetObjectName(IntPtr u, IntPtr name)
   {
     Rec("World.setObjectName", u, name);
@@ -103,6 +110,8 @@ internal static unsafe class FakeWorldNatives
       (void*)(delegate* unmanaged<float, float, float, float, uint, IntPtr, byte, IntPtr>)&WorldOverlapSphere,
     spawnPrefab = &WorldSpawnPrefab,
     setObjectName = (delegate* unmanaged<IntPtr, IntPtr, bool>)(void*)(delegate* unmanaged<IntPtr, IntPtr, byte>)&WorldSetObjectName,
-    spawnEffect = &WorldSpawnEffect
+    spawnEffect = &WorldSpawnEffect,
+    playSound = (delegate* unmanaged<IntPtr, float, float, float, float, byte, bool>)
+      (void*)(delegate* unmanaged<IntPtr, float, float, float, float, byte, byte>)&WorldPlaySound
   };
 }
