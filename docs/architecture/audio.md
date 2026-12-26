@@ -3,9 +3,9 @@
 The root `AGENTS.md` summarizes this topic and links here. Read this file before changing the code it describes,
 and update it in the same change when that behavior moves.
 
-`ECS3DAudio` (`source/libs/audio`) plays sound files with an optional position, and the `AudioSource` components of a
-scene. It depends on `ECS3DData`, `ECS3DLog`, glm and miniaudio. The client and the editor link it; the server is
-headless and does not.
+`ECS3DAudio` (`source/libs/audio`) plays sound files with an optional position, the `AudioSource` components of a scene
+and the one-shot sounds of its scripts. It depends on `ECS3DData`, `ECS3DLog`, glm and miniaudio. The client and the
+editor link it; the server is headless and does not.
 
 ## Why miniaudio
 
@@ -98,6 +98,26 @@ The clips are reset when the scene identity, the project root or the `GpuAssetCa
 advances when the editor replaces an imported file, so the new file is heard the next time the sound starts; a voice
 already playing keeps the old one. A reset drops every clip, whichever file changed, so a sound that is playing carries
 on while its clip loads again, and one that has yet to start waits for it.
+
+## One-shot sounds
+
+`World.playSound` reaches each view as a `playSound` message ([replication.md](replication.md)). Both apps hand it to
+`AudioPlayback::receive`, and `AudioSystem` plays it once, spatial, at the fixed position with the `AudioSource` default
+distances. Its gain is its volume times the group volume, applied every frame, and it shares the voice limit below,
+scored as a component is; on an exact tie a one-shot goes first, the older of two ahead. A one-shot that does not fit,
+ends, or names no `Audio` record is forgotten.
+
+A sound waits for its clip to load for at most `AudioSystem::maxOneShotWait` (500 ms), counted from the first update
+that sees it and not while paused, and is then dropped. A clip's first play may therefore be dropped while it loads.
+An update asks for the one-shots' clips before the sources', but a file already being decoded still comes first. At most
+`AudioSystem::maxWaitingOneShots` (128) wait without a voice; another drops the oldest of them.
+
+A paused scene holds the voices and starts none. A stopped `sceneStatus` message drops the sounds queued ahead of it and
+keeps those behind it, so `AudioPlayback::receive` takes it in message order; the server stops the scene to change it.
+An update of a stopped scene drops everything, and one of a different scene what an earlier update had seen.
+
+An update drops the sounds still waiting when the window has been minimized since the previous one, so those that
+piled up do not all play on restore. A long frame alone drops nothing.
 
 ## Volumes
 

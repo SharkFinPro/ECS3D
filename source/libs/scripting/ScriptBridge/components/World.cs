@@ -320,7 +320,8 @@ public static unsafe class World
     // Play an audio asset once at a fixed position, heard by every joined client and attenuated by each one's
     // distance from it. Nothing is spawned, so there is nothing to move, and the sound cannot be stopped. volume is
     // clamped to [0, 1]. Returns false, sending nothing, when clipUuid isn't an audio asset, an argument isn't
-    // finite, the group is unknown, the scene is stopped or too many sounds were played this tick.
+    // finite, the group is unknown, the scene is stopped or too many sounds were played this tick. The first time a
+    // client plays a clip the sound may be dropped while the file loads, even though this returned true.
     public static bool playSound(string clipUuid, Vector3 position, float volume = 1f,
                                  AudioGroup group = AudioGroup.Effects)
     {

@@ -772,7 +772,9 @@ void ClientApp::applyStructureMessage(const net::Message& message)
       handleAssetChange(message);
       break;
 
-    default: break;
+    default:
+      m_audio->receive(message);
+      break;
   }
 }
 
@@ -878,6 +880,8 @@ void ClientApp::handlePlayerSlot(const net::Message& message) const
 
 void ClientApp::handleSceneStatus(const net::Message& message)
 {
+  m_audio->receive(message);
+
   if (const auto status = replication::parseSceneStatus(message))
   {
     m_sceneStatus = *status;
