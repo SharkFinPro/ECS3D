@@ -34,12 +34,13 @@ def rolling(rng, seconds, turns_per_loop, body, softness, bumps_per_second):
 def cart_roll():
     """Wooden cart wheels: a rumble with a knock at each worn spot, and the loose load answering."""
     rng = np.random.default_rng(201)
-    box = synth.ringing_body(rng, ((118, .12, .045), (196, .16, .034), (305, .16, .026), (470, .13, .018), (760, .09, .011)),
-                             0.25, 1200.0)
+    modes = ((118, .12, .045), (196, .16, .034), (305, .16, .026), (470, .13, .018), (760, .09, .011))
+    box = synth.ringing_body(rng, modes, 0.25, 1200.0)
     out = finished(rolling(rng, 4, 5, box, 620.0, 420))
     for start in np.sort(rng.uniform(0.0, 4.0, 9)):
         wood = ((1.0, .5, .03), (1.7, .35, .022), (2.9, .2, .012), (4.6, .1, .007))
-        synth.add_wrapped(out, start, rng.uniform(0.03, 0.12) * synth.struck_modes(57 + rng.uniform(-3, 3), 0.25, wood, 0.001))
+        knock = rng.uniform(0.03, 0.12) * synth.struck_modes(57 + rng.uniform(-3, 3), 0.25, wood, 0.001)
+        synth.add_wrapped(out, start, knock)
 
     return finished(out)
 
@@ -47,17 +48,17 @@ def cart_roll():
 def ball_roll():
     """A solid ball rolling over a hard floor: a close rumble that rises and falls with each turn."""
     rng = np.random.default_rng(202)
-    ball = synth.ringing_body(rng, ((165, .12, .020), (278, .16, .016), (436, .15, .012), (690, .09, .008)), 0.12, 1000.0)
+    modes = ((165, .12, .020), (278, .16, .016), (436, .15, .012), (690, .09, .008))
+    ball = synth.ringing_body(rng, modes, 0.12, 1000.0)
     return finished(rolling(rng, 4, 7, ball, 520.0, 700))
 
 
 def lift_motor():
-    """An electric platform drive: motor, gear and rail."""
+    """A modern electric platform gliding on its rail: a low, round hum with a faint, smooth whir above it."""
     rng = np.random.default_rng(203)
-    _, turns = loop_clock(4)
-    motor = machine_hum(rng, 4, 45, 6.0, 0.5)
-    gear = machine_hum(rng, 4, 57, 2.5, 0.8)
-    return finished(motor + 0.22 * gear * (0.7 + 0.3 * swell(turns, 9)))
+    hum = machine_hum(rng, 4, 45, 1.2)
+    whir = machine_hum(rng, 4, 69, 0.5) + 0.5 * machine_hum(rng, 4, 76, 0.4)
+    return finished(in_open_air(rng, hum + 0.10 * whir, 1.2, 0.4))
 
 
 def pad_bounce():

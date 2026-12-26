@@ -27,7 +27,7 @@ Everything is synthesized, so no recorded material is used. The Coin Rush sounds
 | `watcher_scan.flac` | 4 s | a small motor and a soft two-note scan, for the Watcher |
 | `cart_roll.flac` | 4 s | wooden wheels rumbling, with worn spots and a rattling load, for the cart |
 | `ball_roll.flac` | 4 s | a ball rolling over a hard floor, for Buddy |
-| `lift_motor.flac` | 4 s | an electric motor and its gear, for the Lift and the Ferry |
+| `lift_motor.flac` | 4 s | a smooth electric motor, for the Lift and the Ferry |
 | `pad_bounce.flac` | 0.9 s | something landing on a taut skin over a tuned bar, on D5, for the Bounce Pad |
 | `block_knock.flac` | 0.35 s | toy blocks knocking together, for the tower |
 | `birdsong.flac` | 24 s | a robin, a tit and a far-off dove, for the day |
