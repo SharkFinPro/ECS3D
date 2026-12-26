@@ -25,13 +25,13 @@ Everything is synthesized, so no recorded material is used. The Coin Rush sounds
 | `ring_hum.flac` | 6 s | a singing hoop that swells as it turns, one turn of the middle spinner ring long |
 | `portal_swirl.flac` | 6 s | a softly pulsing chord under rising glass arpeggios, for the portal |
 | `watcher_scan.flac` | 4 s | a purring servo and a soft two-note scan, for the Watcher |
-| `cart_roll.flac` | 4 s | hollow wooden knocks and axle ticks, for the cart |
-| `ball_roll.flac` | 3 s | a hollow ball pattering, for Buddy |
-| `lift_motor.flac` | 4 s | a smooth electric drive, for the Lift and the Ferry |
-| `pad_bounce.flac` | 0.9 s | a rosewood bar struck by a soft mallet, on D5, for the Bounce Pad |
+| `cart_roll.flac` | 4 s | wooden wheels rumbling, with worn spots and a rattling load, for the cart |
+| `ball_roll.flac` | 4 s | a ball rolling over a hard floor, for Buddy |
+| `lift_motor.flac` | 4 s | an electric motor and its gear, for the Lift and the Ferry |
+| `pad_bounce.flac` | 0.9 s | something landing on a taut skin over a tuned bar, on D5, for the Bounce Pad |
 | `block_knock.flac` | 0.35 s | toy blocks knocking together, for the tower |
-| `birdsong.flac` | 24 s | three small birds taking turns, for the day |
-| `night_crickets.flac` | 12 s | two crickets trading trills, for the night |
+| `birdsong.flac` | 24 s | a robin, a tit and a far-off dove, for the day |
+| `night_crickets.flac` | 12 s | field crickets near and far, for the night |
 
 ## Layout
 
