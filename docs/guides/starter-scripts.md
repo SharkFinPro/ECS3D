@@ -392,8 +392,13 @@ diffuse scale with it (so the scene is never fully dark), and a spot or directio
 arc's center (for a directional sun, that is the way its light travels). A directional sun's diffuse follows
 its height alone, from a fifth at the horizon to full overhead, and is off below the horizon, so it never
 lights the scene from underneath. It
-warns if the light has no `LightRenderer` (only the position then changes) or has a `RigidBody`. On stop it
+warns if the light has no `LightRenderer` (its position and sky still change) or has a `RigidBody`. On stop it
 puts the light's diffuse back.
+
+Add an `Environment` component to the light's object and the sky follows too. It eases from the day colors through dusk
+to night, and stays lit for a while after the sun has set. A sun disc follows the light and fades out below the horizon,
+then a moon rises on the opposite side as the stars come out. The script replaces the sky set on the component while it
+runs and puts it back on stop. Without an `Environment` only the light changes.
 
 | Label | Type | Default |
 |-------|------|---------|
@@ -408,6 +413,13 @@ puts the light's diffuse back.
 | Night Color | color vector | (0.1, 0.15, 0.4) |
 | Day Ambient | float | 0.3 |
 | Night Ambient | float | 0.06 |
+| Day Sky Zenith | color vector | (0.118, 0.49, 0.784) |
+| Day Sky Horizon | color vector | (0.902, 0.949, 1) |
+| Dusk Sky Zenith | color vector | (0.16, 0.2, 0.42) |
+| Dusk Sky Horizon | color vector | (0.98, 0.52, 0.26) |
+| Night Sky Zenith | color vector | (0.012, 0.022, 0.065) |
+| Night Sky Horizon | color vector | (0.055, 0.095, 0.19) |
+| Star Brightness | float (0 for no stars) | 1 |
 
 Start Time is the point in the day: 0 is sunrise in the east (+X), 0.25 noon, 0.5 sunset in the west and
 0.75 midnight. Arc Tilt Degrees tilts the arc plane about the X axis toward +Z, which lets a scene put the sun

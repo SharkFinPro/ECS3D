@@ -344,6 +344,9 @@ namespace {
       sun(glm::normalize(-sunPosition), { 1.0f, 0.97f, 0.9f }, 0.25f, 0.8f, 0.5f, 100.0f)
     });
 
+    // DayNightCycle blends the sky held here; its defaults are a clear day.
+    objects.front().at("components").push_back({ { "type", "Environment" } });
+
     struct Accent
     {
       const char* name;

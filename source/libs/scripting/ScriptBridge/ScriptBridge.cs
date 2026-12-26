@@ -882,6 +882,12 @@ public static class Bridge
     }
 
     [UnmanagedCallersOnly]
+    public static unsafe void registerEnvironmentBindings(EnvironmentBindings bindings)
+    {
+        NativeBindings.Environment = bindings;
+    }
+
+    [UnmanagedCallersOnly]
     public static unsafe void registerPlayerControllerBindings(PlayerControllerBindings bindings)
     {
         NativeBindings.PlayerController = bindings;

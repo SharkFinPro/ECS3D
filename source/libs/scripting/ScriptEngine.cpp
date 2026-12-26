@@ -12,6 +12,7 @@
 #include "bindings/ParticleEmitterBindings.h"
 #include "bindings/AudioSourceBindings.h"
 #include "bindings/AudioListenerBindings.h"
+#include "bindings/EnvironmentBindings.h"
 #include "bindings/PlayerControllerBindings.h"
 #include "bindings/LogBindings.h"
 #include "ScriptDirectories.h"
@@ -165,6 +166,11 @@ void ScriptEngine::registerBindings(const std::string& assemblyPath,
   const auto registerAudioListener = reinterpret_cast<RegisterAudioListenerFn>(
     m_host->getDelegate(assemblyPath, typeName, "registerAudioListenerBindings"));
   registerAudioListener(AudioListenerBindingsProvider::getBindings());
+
+  using RegisterEnvironmentFn = void(*)(EnvironmentBindings);
+  const auto registerEnvironment = reinterpret_cast<RegisterEnvironmentFn>(
+    m_host->getDelegate(assemblyPath, typeName, "registerEnvironmentBindings"));
+  registerEnvironment(EnvironmentBindingsProvider::getBindings());
 
   using RegisterPlayerControllerFn = void(*)(PlayerControllerBindings);
   const auto registerPlayerController =

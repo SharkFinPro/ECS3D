@@ -1,6 +1,7 @@
 // Scene script: moves a light over an arc and blends its color and ambient through a day. A spot or
 // directional light is aimed at the arc's center, which is the way a directional sun's light travels. The
-// arc tilts about the X axis toward +Z so a scene can put the sun behind a camera looking toward -Z.
+// arc tilts about the X axis toward +Z so a scene can put the sun behind a camera looking toward -Z. When the
+// light's object also has an Environment, its sky follows: colors, stars and a disc that is the sun or moon.
 using System;
 using System.Collections.Generic;
 using System.Numerics;
@@ -42,6 +43,27 @@ public class DayNightCycle : SceneScript
     [ExposeToEditor("Night Ambient")]
     private float m_nightAmbient = 0.06f;
 
+    [ExposeToEditor("Day Sky Zenith")]
+    private Vector3 m_daySkyZenith = new Vector3(0.118f, 0.490f, 0.784f);
+
+    [ExposeToEditor("Day Sky Horizon")]
+    private Vector3 m_daySkyHorizon = new Vector3(0.902f, 0.949f, 1.0f);
+
+    [ExposeToEditor("Dusk Sky Zenith")]
+    private Vector3 m_duskSkyZenith = new Vector3(0.16f, 0.20f, 0.42f);
+
+    [ExposeToEditor("Dusk Sky Horizon")]
+    private Vector3 m_duskSkyHorizon = new Vector3(0.98f, 0.52f, 0.26f);
+
+    [ExposeToEditor("Night Sky Zenith")]
+    private Vector3 m_nightSkyZenith = new Vector3(0.012f, 0.022f, 0.065f);
+
+    [ExposeToEditor("Night Sky Horizon")]
+    private Vector3 m_nightSkyHorizon = new Vector3(0.055f, 0.095f, 0.190f);
+
+    [ExposeToEditor("Star Brightness")]
+    private float m_starBrightness = 1.0f;
+
     // Height thresholds of the color blend: night at or below -0.1, dusk at 0, day at or above 0.3.
     private const float NightHeight = -0.1f;
     private const float DuskHeight = 0.0f;
@@ -51,11 +73,19 @@ public class DayNightCycle : SceneScript
     // not follow the ambient, so a brighter night does not make that cut any larger.
     private const float SunHorizonDiffuse = 0.2f;
 
+    // The sky blends over a wider band below the horizon than the light does, as a real sky stays lit after
+    // sunset.
+    private const float SkyNightHeight = -0.3f;
+    private const float SkyDayHeight = 0.35f;
+
+    private const float MoonSwapHeight = -0.12f;
+
     private readonly NamedObject m_sun = new NamedObject("DayNightCycle");
     private float m_elapsed;
     private string m_litUuid = "";
     private string m_litName = "";
     private readonly Dictionary<string, float> m_baseDiffuse = new();
+    private readonly Dictionary<string, SkySettings> m_baseSky = new();
     private bool m_warnedNoLight;
     private bool m_warnedRigidBody;
 
@@ -63,7 +93,7 @@ public class DayNightCycle : SceneScript
     {
         if (m_light != m_litName)
         {
-            restoreDiffuse();
+            restoreAuthored();
             m_litName = m_light;
         }
 
@@ -82,13 +112,14 @@ public class DayNightCycle : SceneScript
         Vector3 position = m_arcCenter + m_arcRadius *
             new Vector3(MathF.Cos(angle), height * MathF.Cos(tilt), height * MathF.Sin(tilt));
         transform.setPosition(position);
+        applySky(uuid, height, position);
 
         if (!World.tryGetLightRenderer(uuid, out LightRenderer light))
         {
             if (!m_warnedNoLight)
             {
                 m_warnedNoLight = true;
-                Log.warn($"DayNightCycle: '{m_light}' has no LightRenderer; only its position will change.");
+                Log.warn($"DayNightCycle: '{m_light}' has no LightRenderer; no light settings will change.");
             }
 
             return;
@@ -99,16 +130,22 @@ public class DayNightCycle : SceneScript
 
     public override void stop()
     {
-        restoreDiffuse();
+        restoreAuthored();
     }
 
-    // Puts back the diffuse the light had before this script first dimmed it.
-    private void restoreDiffuse()
+    // Puts back the diffuse and sky the object had before this script first changed them.
+    private void restoreAuthored()
     {
-        if (m_litUuid.Length > 0 && m_baseDiffuse.TryGetValue(m_litUuid, out float baseDiffuse) &&
+        if (m_baseDiffuse.TryGetValue(m_litUuid, out float baseDiffuse) &&
             World.tryGetLightRenderer(m_litUuid, out LightRenderer light))
         {
             light.setDiffuse(baseDiffuse);
+        }
+
+        if (m_baseSky.TryGetValue(m_litUuid, out SkySettings baseSky) &&
+            World.tryGetEnvironment(m_litUuid, out SceneEnvironment environment))
+        {
+            environment.setSky(baseSky);
         }
 
         m_litUuid = "";
@@ -155,6 +192,80 @@ public class DayNightCycle : SceneScript
         }
     }
 
+    private void applySky(string uuid, float height, Vector3 position)
+    {
+        if (!World.tryGetEnvironment(uuid, out SceneEnvironment environment))
+        {
+            return;
+        }
+
+        m_litUuid = uuid;
+        if (!m_baseSky.TryGetValue(uuid, out SkySettings sky))
+        {
+            sky = environment.getSky();
+            m_baseSky[uuid] = sky;
+        }
+
+        blendSky(ref sky, height);
+        placeDisc(ref sky, height, position - m_arcCenter);
+        environment.setSky(sky);
+    }
+
+    private void blendSky(ref SkySettings sky, float height)
+    {
+        bool isDay = height >= 0.0f;
+        float t = isDay ? smoothstep(0.0f, SkyDayHeight, height) : smoothstep(SkyNightHeight, 0.0f, height);
+
+        sky.ZenithColor = isDay
+            ? Vector3.Lerp(m_duskSkyZenith, m_daySkyZenith, t)
+            : Vector3.Lerp(m_nightSkyZenith, m_duskSkyZenith, t);
+        sky.HorizonColor = isDay
+            ? Vector3.Lerp(m_duskSkyHorizon, m_daySkyHorizon, t)
+            : Vector3.Lerp(m_nightSkyHorizon, m_duskSkyHorizon, t);
+        sky.HorizonFalloff = isDay ? lerp(5.0f, 6.0f, t) : lerp(4.0f, 5.0f, t);
+        sky.GroundColor = sky.ZenithColor;
+        sky.StarIntensity = MathF.Max(m_starBrightness, 0.0f) * smoothstep(0.1f, 0.3f, -height);
+        sky.StarDensity = 0.05f;
+    }
+
+    // The disc fades to nothing before it changes from sun to moon, so the jump across the sky is not seen.
+    private static void placeDisc(ref SkySettings sky, float height, Vector3 toLight)
+    {
+        if (toLight.LengthSquared() <= 1e-8f)
+        {
+            return;
+        }
+
+        Vector3 direction = Vector3.Normalize(toLight);
+        if (height > MoonSwapHeight)
+        {
+            float day = smoothstep(0.0f, SkyDayHeight, height);
+            Vector3 color = Vector3.Lerp(new Vector3(1.0f, 0.88f, 0.62f), new Vector3(1.0f, 0.98f, 0.92f), day);
+            sky.DiscGlowFalloff = lerp(24.0f, 200.0f, day);
+            setDisc(ref sky, direction, color, 2.0f, lerp(0.45f, 0.3f, day),
+                smoothstep(MoonSwapHeight, -0.02f, height));
+        }
+        else
+        {
+            sky.DiscGlowFalloff = 80.0f;
+            setDisc(ref sky, -direction, new Vector3(0.90f, 0.92f, 1.0f), 1.5f, 0.12f,
+                smoothstep(-MoonSwapHeight, 0.3f, -height));
+        }
+    }
+
+    private static void setDisc(ref SkySettings sky, Vector3 direction, Vector3 color, float radius, float glow,
+        float visibility)
+    {
+        float towardHorizon = MathF.Max(1.0f - MathF.Abs(direction.Y), 0.0f);
+        Vector3 behind = Vector3.Lerp(sky.ZenithColor, sky.HorizonColor,
+            MathF.Pow(towardHorizon, sky.HorizonFalloff));
+
+        sky.DiscDirection = direction;
+        sky.DiscColor = Vector3.Lerp(behind, color, visibility);
+        sky.DiscRadius = radius * visibility;
+        sky.DiscGlow = glow * visibility;
+    }
+
     private Vector3 colorAt(float height)
     {
         if (height <= NightHeight)
@@ -187,4 +298,10 @@ public class DayNightCycle : SceneScript
     private static float lerp(float a, float b, float t) => a + (b - a) * t;
 
     private static float saturate(float value) => Math.Clamp(value, 0.0f, 1.0f);
+
+    private static float smoothstep(float from, float to, float value)
+    {
+        float t = saturate((value - from) / (to - from));
+        return t * t * (3.0f - 2.0f * t);
+    }
 }

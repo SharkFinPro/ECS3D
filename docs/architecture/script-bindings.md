@@ -47,6 +47,10 @@ the sequence, so it always replicates.
 `AssetType::Audio` record (empty or nil clears it), and a setter replicates through the component-edit path only when
 it changed the component, so the component's clamping decides what a number does and a non-finite number or an unknown
 group records nothing.
+`EnvironmentBindings` reads and writes the whole sky in one call, as a `SkySettings` struct whose layout the native and
+managed sides share, so a script that changes several colors each tick crosses once and records one edit, and only when
+the stored sky changed. It is reached via `World.tryGetEnvironment`. The managed wrapper is `SceneEnvironment`, since a
+class named `Environment` would make `System.Environment` ambiguous in scripts.
 `AudioListenerBindings` covers `active`, reached via `World.tryGetAudioListener`, with the same replication rule.
 `WorldBindings::playSound` queues a one-shot [sound](replication.md) on `BindingContext` rather than changing the
 scene: it takes the clip uuid, position, volume (clamped to [0, 1]) and group, and returns false, queuing nothing, for a
