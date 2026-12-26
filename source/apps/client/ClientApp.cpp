@@ -608,9 +608,9 @@ void ClientApp::createRenderer()
       .maxTextures = 100
     },
     .rendering {
+      .rayTracingEnabled = usesRayTracing(renderingType),
       .presentMode = presentModeFor(vsync),
-      .frameRateLimit = static_cast<double>(maxFps),
-      .rayTracingEnabled = usesRayTracing(renderingType)
+      .frameRateLimit = static_cast<double>(maxFps)
     }
   };
 
