@@ -259,8 +259,9 @@ jobs:
       - name: Set up ccache (Windows)
         # The Debug row, with the settings of the Linux step above. The version is pinned because ccache before 4.14.4 can
         # reuse a stale MSVC precompiled header after a macro changes, which would hide a broken build.
-        # Depend mode takes the headers from the compiler's own list instead of preprocessing every file first, which made
-        # a build with an empty cache about 75% slower.
+        # Depend mode takes the headers from the compiler's own list. Without it ccache preprocesses each file it has to
+        # compile, which makes a build with an empty cache about 75% slower.
+        # The empty debug format leaves debug information out, which ccache also needs: it cannot cache /Zi.
         if: ${{ matrix.os == 'windows-latest' && matrix.build_type == 'Debug' }}
         shell: bash
         env:
