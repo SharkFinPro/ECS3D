@@ -335,7 +335,7 @@ TEST(AudioSource, ItsJsonLoadRefusesMalformedFieldsAndChangesNothing)
   const std::pair<std::string, nlohmann::json> bad[] = {
     { "clip", nlohmann::json("not-a-uuid") },
     { "clip", nlohmann::json(7) },
-    { "group", nlohmann::json("ambience") },
+    { "group", nlohmann::json("weather") },
     { "group", nlohmann::json(1) },
     { "loop", nlohmann::json("yes") },
     { "spatial", nlohmann::json(1) },

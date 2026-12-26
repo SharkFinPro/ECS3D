@@ -171,7 +171,7 @@ TEST_F(PlaySoundBindingTest, RefusesBadClipsValuesAndGroups)
   EXPECT_FALSE(bindings.playSound(clipText.c_str(), 0, unbounded, 0, 1, 1));
   EXPECT_FALSE(bindings.playSound(clipText.c_str(), 0, 0, notANumber, 1, 1));
   EXPECT_FALSE(play(clipText, 0.0f, notANumber));
-  EXPECT_FALSE(play(clipText, 0.0f, 1.0f, 3));
+  EXPECT_FALSE(play(clipText, 0.0f, 1.0f, static_cast<uint8_t>(audioGroupCount)));
   EXPECT_TRUE(BindingContext::takeSounds().empty());
 
   EXPECT_TRUE(play(clipText));
