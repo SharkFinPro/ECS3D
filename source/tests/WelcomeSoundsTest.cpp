@@ -171,25 +171,29 @@ namespace {
     }
   }
 
-  // A loop jumps from the last frame to the first, which must be no bigger a step than the clip takes inside.
+  // A loop jumps from the last frame to the first, which must be no bigger a step than the clip takes near its ends.
   void expectSeamlessLoop(const AudioClip& clip)
   {
-    ASSERT_GT(clip.frameCount(), 1u);
+    constexpr std::size_t nearby = 640;
+    ASSERT_GT(clip.frameCount(), 2 * nearby);
     const std::size_t channels = clip.channelCount();
-    const float* samples = clip.samples();
 
     for (std::size_t channel = 0; channel < channels; ++channel)
     {
-      float largestStep = 0.0f;
-      for (std::size_t frame = 1; frame < clip.frameCount(); ++frame)
+      const auto stepInto = [&](const std::size_t frame)
       {
-        const float step = std::abs(samples[frame * channels + channel] - samples[(frame - 1) * channels + channel]);
-        largestStep = std::max(largestStep, step);
+        const std::size_t previous = (frame + clip.frameCount() - 1) % clip.frameCount();
+        return std::abs(clip.samples()[frame * channels + channel] - clip.samples()[previous * channels + channel]);
+      };
+
+      float largestStep = 0.0f;
+      for (std::size_t offset = 1; offset < nearby; ++offset)
+      {
+        largestStep = std::max({ largestStep, stepInto(offset), stepInto(clip.frameCount() - offset) });
       }
 
-      const float seam = std::abs(samples[channel] - samples[(clip.frameCount() - 1) * channels + channel]);
-      EXPECT_LE(seam, largestStep) << "channel " << channel;
       EXPECT_GT(largestStep, 0.0f) << "channel " << channel;
+      EXPECT_LE(stepInto(0), 1.25f * largestStep) << "channel " << channel;
     }
   }
 }

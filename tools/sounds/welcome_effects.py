@@ -1,4 +1,4 @@
-"""The sounds of the Welcome scene's landmarks. All loop without a seam and stay on D and A, to suit the music."""
+"""The sounds of the Welcome scene's landmarks. All loop without a seam and stay in D major, to suit the music."""
 
 import numpy as np
 

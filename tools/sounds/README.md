@@ -42,7 +42,7 @@ Everything is synthesized, so no recorded material is used. The Coin Rush sounds
 - `synth.py` holds the instruments, noise and room, and `flac.py` the encoder.
 
 The Welcome loops have no seam because everything wraps around: a note or reverb tail that runs past the end carries
-on at the start. The music is in D major and the pitched landmark sounds stay close to D and A, so they fit together
+on at the start. The music is in D major and the pitched landmark sounds stay in it, so they fit together
 wherever the player stands. A new sound in the scene should do the same.
 
 Model the event, not the waveform. Steady filtered noise reads as static, and evenly spaced clean tones read as an

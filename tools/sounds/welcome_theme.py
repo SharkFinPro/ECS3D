@@ -108,7 +108,7 @@ class Part:
         self.mix = synth.through_body(self.mix, synth.guitar_body(self.rng))
 
     def piano(self):
-        """The tune, with a third or a sixth below it in the lift, and soft chords in the gaps."""
+        """The tune, with a chord note under its long notes in the lift."""
         for first, tune, velocity in TUNES:
             for bar, beat, length, note in tune:
                 at = (first + bar) * 4 + beat

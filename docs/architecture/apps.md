@@ -100,7 +100,7 @@ its snapshot.
   the effects, with a blast pad whose Explosion script spawns Debris every 3 seconds.
   The Welcome scene also has looping sounds from `defaultAssets/audio/`: non-spatial music on its Music object, and
   spatial effects on the Earth, the Moon, the three spinner rings, the ring's portal swirl and the Watcher. Each ring's
-  pitch is its spin rate over the 60 degrees per second the hum is one turn long at, so sound and spin stay in step.
+  pitch is its spin rate over the 60 degrees per second the hum is one turn long at, so sound and spin keep the same rate.
   Starter scripts drive the rest: `MotionSound` on the Lift, the Ferry, the cart's chassis and Buddy, `ImpactSound` on
   the Bounce Pad (on D and A, to suit the music) and every Tower Block, and `DayNightSound` on two birdsong
   and two cricket objects that follow the Sun.
