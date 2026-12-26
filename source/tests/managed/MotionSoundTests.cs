@@ -184,6 +184,18 @@ public class MotionSoundTests : SoundScriptFixture
   }
 
   [Fact]
+  public void AJumpTooFastToBeMovementIsIgnored()
+  {
+    var sound = NewSound();
+
+    Move(sound, 60.0f);
+    Assert.Equal(1, Count("AudioSource.setVolume"));
+
+    Move(sound, 1.0f);
+    Assert.Equal(0.7f, Last("AudioSource.setVolume"), 1e-6f);
+  }
+
+  [Fact]
   public void ANonPositiveDtDoesNothing()
   {
     var sound = NewSound();

@@ -440,14 +440,20 @@ The source is silent at or below Min Speed and at its authored volume from Full 
 Min Speed switches straight between the two. Min Pitch and Max Pitch multiply the base pitch from standstill to full
 speed. A Smooth Seconds of 0 follows the speed immediately.
 
+A speed above 50 meters per second is taken to be a teleport or a respawn and ignored.
+
 Events: none. Showcase use: not used by a shipped scene yet.
 
 ### ImpactSound
 
 Object script. Strikes the source when something hits the object hard enough. The hit is measured by the velocity it
-took away or gave: the object's own when it has a `RigidBody`, the other body's on a static object. A trigger
-collider stops nothing, so there the other body's speed counts. Objects resting against each other are silent. Turn
-the source's Play On Start off.
+took away or gave, gravity aside: the object's own when it has a `RigidBody`, the other body's on a static object.
+Touching a trigger is not a hit. A host that is itself a trigger stops nothing, so there the other body's speed
+counts. Objects resting against each other are silent. Turn the source's Play On Start off.
+
+A static host samples the bodies around it every tick, which costs one overlap query per tick for each such host. It
+watches to 1 meter beyond its Box Collider, or beyond its scale for any other shape; a body not seen there before it
+touches is silent.
 
 | Label | Type | Default |
 |-------|------|---------|
@@ -461,8 +467,8 @@ the source's Play On Start off.
 A hit at Full Speed or faster plays at the authored volume, and softer ones are quieter, down to a fifth of it.
 Semitones lists offsets from the base pitch, such as `0, 4, 7`; one is picked at random for each strike, never the
 same twice in a row. When it is empty, the pitch varies at random by Pitch Variation either way. After Ring Seconds
-without a strike the source is stopped, so that a player who joins late does not hear an old strike; make it at
-least as long as the clip. A Ring Seconds of 0 or less never stops it.
+without a strike the source is stopped, so that a player who joins late does not hear an old strike; make it cover
+the clip at the lowest pitch a strike can use, where it lasts longest. A Ring Seconds of 0 or less never stops it.
 
 Events: none. Showcase use: not used by a shipped scene yet.
 
@@ -470,7 +476,7 @@ Events: none. Showcase use: not used by a shipped scene yet.
 
 Object script. Fades the source with the height of a light such as [DayNightCycle](#daynightcycle)'s sun: birds by
 day, or crickets by night with At Night on. Give the source Loop and Play On Start. The light must be a directional
-or spot light, since its direction tells the height.
+or spot light, since its direction tells the height; with a point light the script warns once and stays silent.
 
 | Label | Type | Default |
 |-------|------|---------|

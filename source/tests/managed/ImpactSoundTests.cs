@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Numerics;
 using ScriptBridge;
@@ -157,7 +158,7 @@ public class ImpactSoundTests : SoundScriptFixture
   }
 
   [Fact]
-  public void AStaticHostUsesTheSpeedOfABodyItDidNotSeeComing()
+  public void AStaticHostIgnoresABodyItDidNotSeeComing()
   {
     var sound = NewSound(hostHasBody: false);
     FakeNatives.SetString("World.overlapSphere", "");
@@ -166,7 +167,7 @@ public class ImpactSoundTests : SoundScriptFixture
     Velocity(0.0f, 2.0f);
     sound.onCollisionEnter("ball");
 
-    Assert.Equal(1, Strikes());
+    Assert.Equal(0, Strikes());
   }
 
   [Fact]
@@ -190,6 +191,113 @@ public class ImpactSoundTests : SoundScriptFixture
     Hit(sound, 3.0f);
 
     Assert.Equal(0, Strikes());
+  }
+
+  private static void Gravity()
+  {
+    FakeNatives.Set("RigidBody.getDoGravity", true);
+    FakeNatives.Set("RigidBody.getGravity", -9.81f);
+  }
+
+  // Three ticks of free fall from this downward speed, then the velocity the next tick leaves.
+  private static void Fall(ImpactSound sound, float speed)
+  {
+    for (var tick = 0; tick < 3; tick++)
+    {
+      Velocity(0.0f, -(speed + 9.81f * Dt * tick));
+      sound.fixedUpdate(Dt);
+    }
+
+    Velocity(0.0f, -(speed + 9.81f * Dt * 3));
+  }
+
+  [Theory]
+  [InlineData(true)]
+  [InlineData(false)]
+  public void AGrazeWhileFallingIsSilent(bool hostHasBody)
+  {
+    Gravity();
+    var sound = NewSound(hostHasBody);
+    SetField(sound, "m_minSpeed", 0.1f);
+
+    Fall(sound, 1.0f);
+    sound.onCollisionEnter("ball");
+
+    Assert.Equal(0, Strikes());
+  }
+
+  [Theory]
+  [InlineData(true)]
+  [InlineData(false)]
+  public void ALandingUnderGravityStillStrikes(bool hostHasBody)
+  {
+    Gravity();
+    var sound = NewSound(hostHasBody);
+
+    Fall(sound, 2.0f);
+    Velocity(0.0f);
+    sound.onCollisionEnter("ball");
+
+    Assert.Equal(1, Strikes());
+  }
+
+  [Fact]
+  public void ARestingContactUnderGravityStaysSilent()
+  {
+    Gravity();
+    var sound = NewSound();
+    SetField(sound, "m_minSpeed", 0.1f);
+
+    Ticks(sound, 3);
+    sound.onCollisionEnter("ball");
+
+    Assert.Equal(0, Strikes());
+  }
+
+  [Fact]
+  public void FreeFallIntoATriggerIsSilent()
+  {
+    Gravity();
+    FakeNatives.Set("Collider.has", true);
+    FakeNatives.Set("Collider.getIsTrigger:ball", true);
+    var sound = NewSound();
+
+    Fall(sound, 3.0f);
+    sound.onCollisionEnter("ball");
+
+    Assert.Equal(0, Strikes());
+  }
+
+  [Theory]
+  [InlineData(true)]
+  [InlineData(false)]
+  public void AContactWithATriggerIsIgnored(bool hostHasBody)
+  {
+    FakeNatives.Set("Collider.has", true);
+    FakeNatives.Set("Collider.getIsTrigger:ball", true);
+    var sound = NewSound(hostHasBody);
+
+    Hit(sound, 3.0f);
+
+    Assert.Equal(0, Strikes());
+  }
+
+  [Fact]
+  public void AStaticBoxHostWatchesAsFarAsItsColliderReaches()
+  {
+    FakeNatives.Set("Collider.has", true);
+    FakeNatives.Set("Collider.getShape", (int)ColliderShape.Box);
+    FakeNatives.Set("Collider.getBoxOffset.ok", true);
+    FakeNatives.Set("Collider.getBoxSize.ok", true);
+    FakeNatives.Set("Collider.getBoxSize", new Vector3(5f, 1f, 1f));
+    FakeNatives.Set("Transform.getScale", new Vector3(2f, 1f, 1f));
+    var sound = NewSound(hostHasBody: false);
+
+    sound.fixedUpdate(Dt);
+
+    var call = FakeNatives.Calls.Last(c => c.StartsWith("World.overlapSphere(", StringComparison.Ordinal));
+    var radius = float.Parse(call.Split(',')[3], CultureInfo.InvariantCulture);
+    Assert.Equal(MathF.Sqrt(102.0f) + 5.0f, radius, 1e-3f);
   }
 
   // The pitch each of many strikes left on the source.

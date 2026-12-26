@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using ScriptBridge;
 using Xunit;
 
 namespace ECS3DManagedTests;
@@ -18,6 +19,7 @@ public class DayNightSoundTests : SoundScriptFixture
       FakeNatives.SetString("World.findObjectByName:Sun", "sun");
       FakeNatives.Set("World.objectExists:sun", true);
       FakeNatives.Set("LightRenderer.has", true);
+      FakeNatives.Set("LightRenderer.getLightType", (int)LightType.Directional);
     }
 
     var sound = new DayNightSound { EntityId = "birds" };
@@ -109,6 +111,19 @@ public class DayNightSoundTests : SoundScriptFixture
 
     Assert.Single(Warnings());
     Assert.Equal(1, Count("AudioSource.setVolume"));
+  }
+
+  [Fact]
+  public void APointLightWarnsOnceAndSilencesTheSource()
+  {
+    var sound = NewSound();
+    Assert.Equal(0.5f, VolumeAt(sound, 1.0f), 1e-4f);
+
+    FakeNatives.Set("LightRenderer.getLightType", (int)LightType.Point);
+
+    Assert.Equal(0.0f, VolumeAt(sound, 1.0f));
+    Assert.Equal(0.0f, VolumeAt(sound, 1.0f));
+    Assert.Single(Warnings());
   }
 
   [Fact]

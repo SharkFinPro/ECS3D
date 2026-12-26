@@ -19,7 +19,7 @@ internal static unsafe class FakeColliderNatives
   private static byte ColliderGetIsTrigger(IntPtr u)
   {
     Rec("Collider.getIsTrigger", u);
-    return Flag("Collider.getIsTrigger");
+    return FlagFor("Collider.getIsTrigger", u);
   }
 
   [UnmanagedCallersOnly]
