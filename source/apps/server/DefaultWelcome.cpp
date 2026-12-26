@@ -325,7 +325,7 @@ namespace {
 
     return json::array({
       withSound(earth, { .clip = planetHumSound, .volume = 0.5f, .minDistance = 8.0f, .maxDistance = 60.0f }),
-      withSound(moon, { .clip = moonChimesSound, .volume = 0.45f, .minDistance = 4.0f, .maxDistance = 45.0f })
+      withSound(moon, { .clip = moonChimesSound, .volume = 0.25f, .minDistance = 4.0f, .maxDistance = 45.0f })
     });
   }
 
@@ -396,7 +396,7 @@ namespace {
             }))
           });
 
-          objects.push_back(withSound(towerBlock, { .clip = blockKnockSound, .volume = 0.6f, .minDistance = 4.0f,
+          objects.push_back(withSound(towerBlock, { .clip = blockKnockSound, .volume = 0.9f, .minDistance = 4.0f,
                                                     .maxDistance = 60.0f, .loop = false }));
         }
       }
@@ -440,7 +440,7 @@ namespace {
       ramp,
       spawner("Ball Spawner", { -31.0f, 7.5f, 9.0f }, spherePrefab, 3.0f, 4, 0.5f),
       spawner("Capsule Spawner", { -31.0f, 7.5f, 11.0f }, capsulePrefab, 3.0f, 4, 0.5f),
-      withSound(pad, { .clip = padBounceSound, .volume = 0.4f, .minDistance = 3.0f, .maxDistance = 24.0f,
+      withSound(pad, { .clip = padBounceSound, .volume = 0.7f, .minDistance = 3.0f, .maxDistance = 24.0f,
                        .loop = false }),
       spawner("Dice Spawner", { -25.0f, 14.0f, 22.0f }, d20Prefab, 1.5f, 8, 1.2f)
     });
@@ -493,7 +493,7 @@ namespace {
       script("Spinner", json::array({ vectorField("m_axis", axis), floatField("m_degreesPerSecond", degrees) }))
     });
 
-    return withSound(ring, { .clip = ringHumSound, .volume = 0.22f, .minDistance = 2.0f, .maxDistance = 22.0f,
+    return withSound(ring, { .clip = ringHumSound, .volume = 0.35f, .minDistance = 2.0f, .maxDistance = 22.0f,
                              .pitch = degrees / humDegreesPerSecond });
   }
 
@@ -511,7 +511,7 @@ namespace {
       motionSound(speed / worldUnitsPerMeter)
     });
 
-    return withSound(platform, { .clip = liftMotorSound, .volume = 0.25f, .minDistance = 3.0f, .maxDistance = 28.0f,
+    return withSound(platform, { .clip = liftMotorSound, .volume = 0.45f, .minDistance = 3.0f, .maxDistance = 28.0f,
                                  .pitch = motorPitch });
   }
 
@@ -610,7 +610,7 @@ namespace {
     }
 
     chassis = withSound(withScripts(std::move(chassis), { motionSound(1.0f) }),
-                        { .clip = cartRollSound, .volume = 0.7f, .minDistance = 3.0f, .maxDistance = 35.0f });
+                        { .clip = cartRollSound, .volume = 1.0f, .minDistance = 3.0f, .maxDistance = 35.0f });
 
     const std::string chassisUuid = chassis.at("uuid");
 
@@ -666,8 +666,8 @@ namespace {
   // Each pair is pitched apart so its two loops never line up.
   json buildAmbience()
   {
-    SoundSettings birds{ .clip = birdsongSound, .volume = 0.4f, .minDistance = 10.0f, .maxDistance = 75.0f };
-    SoundSettings crickets{ .clip = nightCricketsSound, .volume = 0.3f, .minDistance = 6.0f, .maxDistance = 60.0f };
+    SoundSettings birds{ .clip = birdsongSound, .volume = 0.07f, .minDistance = 8.0f, .maxDistance = 55.0f };
+    SoundSettings crickets{ .clip = nightCricketsSound, .volume = 0.06f, .minDistance = 5.0f, .maxDistance = 45.0f };
 
     json objects = json::array({
       daySound("Birds East", { 34.0f, 9.0f, -30.0f }, false, birds),
@@ -686,7 +686,7 @@ namespace {
   {
     return json::array({
       withSound(emptyObject("Music", glm::vec3(0.0f)),
-                { .clip = welcomeThemeSound, .volume = 0.6f, .spatial = false, .group = "music" })
+                { .clip = welcomeThemeSound, .volume = 0.2f, .spatial = false, .group = "music" })
     });
   }
 
@@ -703,7 +703,7 @@ namespace {
     });
 
     return json::array({
-      withSound(buddy, { .clip = ballRollSound, .volume = 0.45f, .minDistance = 3.0f, .maxDistance = 25.0f }),
+      withSound(buddy, { .clip = ballRollSound, .volume = 0.9f, .minDistance = 3.0f, .maxDistance = 25.0f }),
       player({ 0.0f, 1.0f, 18.0f }, 0, glm::normalize(glm::vec3(0.0f, 7.0f, -34.0f))),
       emptyObject("SpawnPoint1", { 0.0f, 1.0f, 18.0f }),
       emptyObject("SpawnPoint2", { -6.0f, 1.0f, 18.0f }),
