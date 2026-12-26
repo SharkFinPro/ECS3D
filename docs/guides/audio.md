@@ -19,7 +19,7 @@ Select an object, choose Add Component and pick Audio Source. Its section in the
 | Field | What it does | Default |
 |-------|--------------|---------|
 | Clip | The sound. Drag one from the Assets panel onto the slot, or clear it. | none |
-| Group | Music, Effects or Voice: which of the player's volume sliders applies. | Effects |
+| Group | Music, Effects, Ambience (birds, crickets, wind and other surroundings) or Voice: which of the player's volume sliders applies. | Effects |
 | Play On Start | Whether the sound plays when the scene starts. | on |
 | Playing | Whether it is set to play now. Read-only here; Play On Start and scripts drive it. | |
 | Loop | Start over at the end. | off |
@@ -108,7 +108,7 @@ it may be stopped.
 
 ## Volumes
 
-Each player sets their own Master, Music, Effects and Voice volumes; they are not saved in the project. A sound
+Each player sets their own Master, Music, Effects, Ambience and Voice volumes; they are not saved in the project. A sound
 plays at its own volume times its group's times the master.
 
 - In the client, press F2 (see [Multiplayer](multiplayer.md)).

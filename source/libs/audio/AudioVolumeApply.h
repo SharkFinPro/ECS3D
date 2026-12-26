@@ -12,6 +12,7 @@ inline void applyAudioVolumes(AudioPlayback& playback, const audioSettings::Volu
   playback.setGroupVolume(AudioGroup::music, volumes.music);
   playback.setGroupVolume(AudioGroup::effects, volumes.effects);
   playback.setGroupVolume(AudioGroup::voice, volumes.voice);
+  playback.setGroupVolume(AudioGroup::ambience, volumes.ambience);
 }
 
 #endif  // AUDIOVOLUMEAPPLY_H

@@ -372,6 +372,7 @@ void ClientApp::displaySoundControls()
     bool changed = slider("Master", volumes.master);
     changed |= slider("Music", volumes.music);
     changed |= slider("Effects", volumes.effects);
+    changed |= slider("Ambience", volumes.ambience);
     changed |= slider("Voice", volumes.voice);
 
     if (changed)

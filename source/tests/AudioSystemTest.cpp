@@ -185,6 +185,26 @@ TEST_F(AudioSystemTest, AStoppedSceneHasNoVoicesAndADifferentSceneStartsOver)
   EXPECT_EQ(m_engine.voiceCount(), 1u);
 }
 
+TEST_F(AudioSystemTest, TheAmbienceVolumeChangesOnlyAmbienceSounds)
+{
+  const Placed sound = addLoop(m_left);
+  const float full = heard().left;
+  ASSERT_GT(full, 0.05f);
+
+  m_system->setGroupVolume(AudioGroup::ambience, 0.0f);
+  for (const auto group : { AudioGroup::music, AudioGroup::effects, AudioGroup::voice })
+  {
+    sound.source->setGroup(group);
+    EXPECT_NEAR(heard().left, full, full * 0.02f) << audioGroupName(group);
+  }
+
+  sound.source->setGroup(AudioGroup::ambience);
+  EXPECT_FALSE(audible());
+
+  m_system->setGroupVolume(AudioGroup::ambience, 0.5f);
+  EXPECT_NEAR(heard().left, full * 0.5f, full * 0.02f);
+}
+
 TEST_F(AudioSystemTest, VolumeGroupVolumePitchAndLoopApplyWhilePlaying)
 {
   const Placed sound = addLoop(m_left);

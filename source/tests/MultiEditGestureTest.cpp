@@ -301,4 +301,5 @@ TEST(AudioSourceInspector, AMixedGroupPreviewsAsADash)
 {
   EXPECT_STREQ(audioSourceEdits::groupPreview(AudioGroup::voice, true), "-");
   EXPECT_STREQ(audioSourceEdits::groupPreview(AudioGroup::voice, false), "Voice");
+  EXPECT_STREQ(audioSourceEdits::groupPreview(AudioGroup::ambience, false), "Ambience");
 }

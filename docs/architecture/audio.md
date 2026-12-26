@@ -121,7 +121,7 @@ piled up do not all play on restore. A long frame alone drops nothing.
 
 ## Volumes
 
-Each user's master, music, effects and voice volumes (0 to 1, default 1) are preferences, not project data:
+Each user's master, music, effects, ambience and voice volumes (0 to 1, default 1) are preferences, not project data:
 `audioSettings` (`settings/AudioSettings.h`) keeps them under `client.audio.*` in `client-settings.json` and
 `editor.audio.*` in `settings.json`. `applyAudioVolumes` (`AudioVolumeApply.h`) hands the master to the engine and
 the rest to the `AudioSystem`, so a sound plays at master times group. Playing voices take a change without

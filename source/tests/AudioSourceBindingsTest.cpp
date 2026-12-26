@@ -186,7 +186,7 @@ TEST_F(AudioSourceBindingsTest, BadInputIsIgnoredAndRecordsNothing)
   m_bindings.setPitch(id, infinity);
   m_bindings.setMinDistance(id, nan);
   m_bindings.setMaxDistance(id, -infinity);
-  m_bindings.setGroup(id, 3);
+  m_bindings.setGroup(id, static_cast<uint8_t>(audioGroupCount));
   m_bindings.setGroup(id, 255);
 
   EXPECT_FLOAT_EQ(m_source->getVolume(), AudioSource::maxVolume);
