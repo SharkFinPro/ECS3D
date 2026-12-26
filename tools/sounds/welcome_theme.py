@@ -1,59 +1,52 @@
-"""The background music of the Welcome scene: 32 bars of 4/4 in D major at 80 beats per minute."""
+"""The background music of the Welcome scene: 40 bars of 4/4 in D major at 100 beats per minute."""
 
 import numpy as np
 
 import synth
 
-BEAT = 0.75
-BARS = 32
+BEAT = 0.6
+BARS = 40
 SECONDS = BARS * 4 * BEAT
 
-# Chord name -> bass note, piano arpeggio from low to high, held string notes. All are MIDI note numbers.
+# Chord name -> guitar bass notes (root, alternate), guitar treble strings, ukulele strings, held string notes, bass
+# notes (root, fifth). All are MIDI note numbers, in shapes a hand can hold.
 CHORDS = {
-    "Dadd9": (38, (50, 57, 62, 64, 66), (54, 57, 62, 64)),
-    "A/C#": (37, (49, 57, 61, 64, 69), (52, 57, 61, 64)),
-    "Bm7": (35, (47, 54, 59, 62, 66), (54, 57, 59, 62)),
-    "F#m7": (42, (54, 57, 61, 64, 66), (52, 57, 61, 64)),
-    "Gmaj7": (43, (43, 50, 59, 62, 66), (55, 59, 62, 66)),
-    "D/F#": (42, (42, 50, 57, 62, 66), (54, 57, 62, 66)),
-    "Em7": (40, (40, 47, 55, 59, 62), (55, 59, 62, 64)),
-    "Asus4": (45, (45, 52, 57, 62, 64), (52, 57, 62, 64)),
-    "A": (45, (45, 52, 57, 61, 64), (52, 57, 61, 64)),
-    "A6": (45, (45, 52, 57, 61, 66), (57, 61, 64, 66)),
-    "Bm9": (35, (47, 54, 61, 62, 66), (57, 61, 62, 66)),
-    "Em9": (40, (40, 47, 55, 59, 66), (55, 59, 62, 66)),
-    "Gmaj9": (43, (43, 50, 57, 59, 66), (57, 59, 62, 66)),
-    "A7sus4": (45, (45, 52, 55, 62, 64), (55, 57, 62, 64)),
+    "D": ((50, 45), (57, 62, 66), (69, 62, 66, 69), (57, 62, 66), (38, 45)),
+    "D/F#": ((42, 50), (57, 62, 66), (69, 62, 66, 69), (57, 62, 66), (42, 38)),
+    "G": ((43, 50), (55, 59, 67), (67, 62, 67, 71), (59, 62, 67), (43, 38)),
+    "A": ((45, 52), (57, 61, 64), (69, 61, 64, 69), (57, 61, 64), (45, 40)),
+    "Asus4": ((45, 52), (57, 62, 64), (69, 62, 64, 69), (57, 62, 64), (45, 40)),
+    "Bm": ((47, 54), (59, 62, 66), (66, 62, 66, 71), (59, 62, 66), (35, 42)),
 }
 
-THEME = ("Dadd9", "A/C#", "Bm7", "F#m7", "Gmaj7", "D/F#", "Em7", "Asus4 A")
-LIFT = ("Gmaj7", "A6", "F#m7", "Bm9", "Em9", "F#m7", "Gmaj9", "A7sus4")
-CLOSE = ("Dadd9", "A/C#", "Bm7", "F#m7", "Gmaj7", "D/F#", "Em9", "Asus4")
-HARMONY = THEME + THEME + LIFT + CLOSE
+INTRO = ("D", "G", "D", "Asus4 A")
+VERSE = ("D", "G", "D", "A", "G", "D/F#", "G A", "D")
+LIFT = ("G", "A", "D/F#", "G", "G", "A", "Bm", "Asus4 A")
+OUTRO = ("G", "D/F#", "G", "Asus4 A")
+HARMONY = INTRO + VERSE + VERSE + LIFT + VERSE + OUTRO
 
-# (beats from the start of its section, length in beats, note)
-THEME_MELODY = (
-    (0, 1.5, 78), (1.5, .5, 76), (2, 1, 74), (3, 1, 69), (4, 3, 76), (7, 1, 69),
-    (8, 1.5, 74), (9.5, .5, 76), (10, 1, 78), (11, 1, 81), (12, 1, 78), (13, 3, 76),
-    (16, 1.5, 74), (17.5, .5, 71), (18, 1, 74), (19, 1, 79), (20, 2.5, 78), (22.5, .5, 76), (23, 1, 74),
-    (24, 1.5, 76), (25.5, .5, 74), (26, 1, 71), (27, 1, 74), (28, 2, 74), (30, 2, 73),
+# (bar in its section, beat, length in beats, note)
+VERSE_TUNE = (
+    (0, 0, .5, 69), (0, .5, .5, 74), (0, 1, 1, 78), (0, 2, .5, 76), (0, 2.5, 1.5, 74),
+    (1, 0, .5, 71), (1, .5, .5, 74), (1, 1, 1, 79), (1, 2, .5, 78), (1, 2.5, 1.5, 74),
+    (2, 0, .5, 69), (2, .5, .5, 74), (2, 1, 1, 78), (2, 2, .5, 81), (2, 2.5, 1.5, 78),
+    (3, 0, 1, 76), (3, 1, .5, 78), (3, 1.5, .5, 76), (3, 2, 2, 76),
+    (4, 0, 1, 79), (4, 1, .5, 78), (4, 1.5, 1, 74), (4, 2.5, .5, 71), (4, 3, 1, 74),
+    (5, 0, 1, 78), (5, 1, .5, 76), (5, 1.5, 1, 74), (5, 2.5, .5, 69), (5, 3, 1, 74),
+    (6, 0, .5, 71), (6, .5, .5, 74), (6, 1, 1, 76), (6, 2, .5, 76), (6, 2.5, .5, 78), (6, 3, 1, 76),
+    (7, 0, 2.5, 74),
 )
-LIFT_MELODY = (
-    (0, 2, 83), (2, 1, 81), (3, 1, 79), (4, 1.5, 81), (5.5, .5, 78), (6, 2, 76),
-    (8, 2, 81), (10, 1, 78), (11, 1, 76), (12, 1.5, 78), (13.5, .5, 76), (14, 2, 74),
-    (16, 2, 79), (18, 1, 78), (19, 1, 76), (20, 1.5, 78), (21.5, .5, 76), (22, 2, 73),
-    (24, 1, 74), (25, 1, 76), (26, 1, 78), (27, 1, 81), (28, 2, 79), (30, 2, 76),
+LIFT_TUNE = (
+    (0, 0, 1.5, 83), (0, 1.5, .5, 81), (0, 2, 1, 79), (0, 3, 1, 78), (1, 0, 1.5, 81), (1, 1.5, .5, 79), (1, 2, 2, 76),
+    (2, 0, .5, 78), (2, .5, .5, 79), (2, 1, 1, 81), (2, 2, 1, 78), (2, 3, 1, 74), (3, 0, 3, 79), (3, 3, 1, 81),
+    (4, 0, 1.5, 83), (4, 1.5, .5, 81), (4, 2, 1, 79), (4, 3, 1, 83), (5, 0, 1.5, 85), (5, 1.5, .5, 83), (5, 2, 2, 81),
+    (6, 0, 1, 78), (6, 1, 1, 81), (6, 2, 1, 83), (6, 3, 1, 81), (7, 0, 2, 79), (7, 2, 1, 76), (7, 3, 1, 73),
 )
-CLOSE_MELODY = (
-    (0, 1.5, 78), (1.5, .5, 76), (2, 1, 74), (3, 1, 69), (4, 4, 76), (8, 1.5, 74), (9.5, .5, 76), (10, 2, 78),
-    (12, 3, 76), (15, 1, 73), (16, 1, 74), (17, 1, 71), (18, 2, 74), (20, 3, 69), (23, 1, 66),
-    (24, 1, 67), (25, 1, 69), (26, 1, 71), (27, 1, 74), (28, 4, 76),
-)
-CELLO = (59, 62, 61, 57, 61, 64, 62, 59, 59, 64, 61, 57, 62, 66, 64, 62)
+# (first bar, tune, loudness)
+TUNES = ((4, VERSE_TUNE, .62), (12, VERSE_TUNE, .72), (20, LIFT_TUNE, .82), (28, VERSE_TUNE, .74))
 
-# How much of each part is heard in each bar.
-STRING_SWELL = np.interp(np.arange(BARS), (0, 7, 8, 15, 18, 22, 24, 31), (.25, .6, .5, .75, 1., 1., .6, .3))
-RHYTHM_SWELL = np.interp(np.arange(BARS), (0, 7, 8, 15, 16, 23, 24, 27, 28), (0, 0, .55, .7, 1., 1., .5, .2, 0))
+# How full the band plays in each bar.
+BAND = np.interp(np.arange(BARS), (0, 3, 4, 11, 12, 19, 20, 27, 28, 35, 36, 39), (0, 0, .5, .6, .8, .85, 1, 1, .85, .8, .35, 0))
 
 
 def chords_of(bar):
@@ -64,106 +57,121 @@ def chords_of(bar):
 
 
 class Part:
-    """One instrument group's notes, mixed dry into a near and a distant stereo layer."""
+    """One instrument's notes in stereo, before the room."""
 
     def __init__(self, seed):
         """Starts with silence. Each part has its own random stream, so changing one leaves the others alone."""
         self.rng = np.random.default_rng((20261225, seed))
-        self.close = np.zeros((round(SECONDS * synth.RATE), 2))
-        self.far = np.zeros_like(self.close)
+        self.mix = np.zeros((round(SECONDS * synth.RATE), 2))
 
-    def place(self, target, beat, sound, pan=0.0, loose=0.008):
+    def place(self, beat, sound, pan=0.0, loose=0.009):
         """Mixes a sound in with a player's slight unevenness."""
         stereo = sound if sound.ndim == 2 else synth.panned(sound, pan)
-        synth.add_wrapped(target, beat * BEAT + self.rng.normal(0.0, loose), stereo)
+        synth.add_wrapped(self.mix, beat * BEAT + self.rng.normal(0.0, loose), stereo)
 
-    def piano(self, beat, note, velocity, beats, gain=1.0):
-        """A piano note, low ones to the left as the player hears them."""
-        velocity = float(np.clip(velocity * self.rng.normal(1.0, 0.07), 0.05, 1.0))
-        sound = gain * synth.felt_piano(self.rng, note, velocity, beats * BEAT)
-        self.place(self.close, beat, sound, (note - 64) / 60)
+    def touch(self, velocity):
+        """A loudness as a hand would vary it."""
+        return float(np.clip(velocity * self.rng.normal(1.0, 0.09), 0.08, 1.0))
 
-    def accompaniment(self):
-        """The rolling left hand, a bar of eighth notes per chord cycle, pedaled to the end of each chord."""
+    def guitar(self):
+        """Fingerpicking: the thumb alternates the bass while the fingers play between its beats."""
         for bar in range(BARS):
-            strength = 0.36 + 0.14 * STRING_SWELL[bar]
-            for (_, arpeggio, _), offset, length in chords_of(bar):
+            for (thumb, fingers, _, _, _), offset, length in chords_of(bar):
                 for step in range(length * 2):
-                    # The last bar broadens to quarter notes, then stops, so the loop breathes before it returns.
-                    if bar == BARS - 1 and (step % 2 or step > 4):
+                    beat = bar * 4 + offset + step / 2
+                    if step % 2 == 0:
+                        note, velocity = thumb[(step // 2) % 2], 0.66 if step == 0 else 0.5
+                    else:
+                        note, velocity = fingers[(1, 2, 2, 1)[step // 2]], 0.56 if step in (3, 5) else 0.46
+
+                    self.place(beat, synth.plucked(self.rng, note, self.touch(velocity), 1.9), -0.32)
+                    if step == 0:
+                        self.place(beat, synth.plucked(self.rng, fingers[2], self.touch(0.5), 1.9), -0.32)
+
+        self.mix = synth.through_body(self.mix, synth.guitar_body(self.rng))
+
+    def ukulele(self):
+        """A light strum, each stroke brushing the strings one after another."""
+        strokes = ((0, 1, .5), (1, 1, .62), (1.5, -1, .36), (2.5, -1, .44), (3, 1, .62), (3.5, -1, .36))
+        for bar in range(12, 36):
+            for (_, _, strings, _, _), offset, length in chords_of(bar):
+                for beat, direction, velocity in strokes:
+                    if not offset <= beat < offset + length:
                         continue
 
-                    index = (0, 1, 2, 3, 4, 3, 2, 1)[step]
-                    accent = 1.2 if step == 0 else 0.92 + 0.08 * (step % 4 == 0)
-                    self.piano(bar * 4 + offset + step / 2, arpeggio[index], strength * accent, length - step / 2)
+                    for index, note in enumerate(strings[::direction]):
+                        string = synth.plucked(self.rng, note, self.touch(velocity * BAND[bar]), 0.75, 1.1, 3200.0, 0.27)
+                        self.place(bar * 4 + beat + index * 0.018, 0.55 * string, 0.42, 0.002)
 
-    def melody(self):
-        """The tune on piano, doubled by violins in the lift and answered by a cello."""
-        for bar, notes, velocity in ((8, THEME_MELODY, .66), (16, LIFT_MELODY, .78), (24, CLOSE_MELODY, .56)):
-            for beat, length, note in notes:
-                self.piano(bar * 4 + beat, note, velocity, length + 0.6, 2.1)
-                if bar == 16:
-                    violins = synth.bowed(self.rng, note, length * BEAT, 5, 6.0, 0.16, 0.5)
-                    self.place(self.far, bar * 4 + beat, 0.15 * violins)
+        self.mix = synth.through_body(self.mix, synth.guitar_body(self.rng))
 
-        for index, note in enumerate(CELLO):
-            cello = synth.bowed(self.rng, note, 2 * BEAT, 2, 9.0, 0.25, 0.6, 0.3)
-            self.place(self.far, 64 + index * 2, 0.19 * cello)
+    def piano(self):
+        """The tune, with a third or a sixth below it in the lift, and soft chords in the gaps."""
+        for first, tune, velocity in TUNES:
+            for bar, beat, length, note in tune:
+                at = (first + bar) * 4 + beat
+                self.place(at, synth.piano(self.rng, note, self.touch(velocity), length * BEAT + 0.25), 0.08)
+                if first == 20 and length >= 1:
+                    held = chords_of(first + bar)[-1 if beat >= 2 else 0][0][3]
+                    below = max(n + 12 * k for n in held for k in (0, 1) if n + 12 * k < note - 2)
+                    self.place(at, synth.piano(self.rng, below, self.touch(0.5 * velocity), length * BEAT), 0.0)
+
+        self.mix = synth.through_body(self.mix, synth.piano_body(self.rng))
+
+    def bass(self):
+        """Root and fifth, with a push into the next bar."""
+        for bar in np.flatnonzero(BAND):
+            for (_, _, _, _, (root, fifth)), offset, length in chords_of(bar):
+                beats = ((0, root, 1.4), (2, fifth, 1.2), (3.5, root, 0.45)) if length == 4 else ((0, root, 1.5),)
+                for beat, note, held in beats:
+                    velocity = self.touch(0.5 + 0.2 * BAND[bar])
+                    self.place(bar * 4 + offset + beat, synth.upright_bass(self.rng, note, velocity, held * BEAT))
+
+    def drum(self):
+        """A cajon played with the hands."""
+        pattern = ((0, False, .5), (1, True, .30), (1.75, True, .08), (2.5, False, .34), (3, True, .32), (3.75, True, .10))
+        for bar in np.flatnonzero(BAND >= 0.5):
+            for beat, slap, level in pattern:
+                self.place(bar * 4 + beat, level * BAND[bar] * self.touch(0.6) * synth.box_drum(self.rng, slap), 0.12)
+
+    def bells(self):
+        """A glockenspiel that picks out the tune's long notes from the second verse on."""
+        for first, tune, _ in TUNES[1:]:
+            for bar, beat, length, note in tune:
+                if length >= 1 and beat != 3:
+                    self.place((first + bar) * 4 + beat, 0.075 * self.touch(0.8) * synth.glockenspiel(note + 12), -0.5)
 
     def strings(self):
-        """Held chords that swell toward the lift."""
-        for bar in range(BARS):
-            for (_, _, held), offset, length in chords_of(bar):
+        """A warm section behind the fuller half of the piece."""
+        for bar in range(12, 38):
+            for (_, _, _, held, _), offset, length in chords_of(bar):
                 for note in held:
-                    section = synth.bowed(self.rng, note, length * BEAT, 6, 4.5, 0.9 if length > 2 else 0.4, 1.3)
-                    self.place(self.far, bar * 4 + offset, 0.19 * STRING_SWELL[bar] * section, loose=0.03)
-
-    def sparkle(self):
-        """Celesta touches: chord tones two octaves up, on beats the tune leaves open."""
-        for bar in list(range(2, 8)) + list(range(16, 24)) + [25, 27, 29, 30]:
-            arpeggio = chords_of(bar)[0][0][1]
-            for beat, index in ((1.5, 2), (2.0, 4), (3.5, 3)):
-                if self.rng.random() < 0.72:
-                    level = 0.16 * self.rng.uniform(0.7, 1.1)
-                    self.place(self.far, bar * 4 + beat, level * synth.celesta(arpeggio[index] + 24), 0.45)
-
-    def rhythm(self):
-        """Bass, a felt frame drum and wood taps, all kept under the piano."""
-        for bar in np.flatnonzero(RHYTHM_SWELL):
-            swell = RHYTHM_SWELL[bar]
-            for (bass, _, _), offset, length in chords_of(bar):
-                self.place(self.close, bar * 4 + offset,
-                           synth.upright_bass(self.rng, bass, 0.4 + 0.12 * swell, (length - 0.6) * BEAT))
-                if length == 4:
-                    self.place(self.close, bar * 4 + 2.5, synth.upright_bass(self.rng, bass, 0.28 * swell, BEAT))
-
-            for beat, level in ((0, 0.24), (2.5, 0.13)):
-                self.place(self.close, bar * 4 + beat, level * swell * synth.soft_drum())
-
-            for beat, level in ((1, 0.05), (3, 0.06), (3.5, 0.025)):
-                self.place(self.far, bar * 4 + beat, level * swell * synth.wood_tap(), 0.25)
-
-        # A harp run opens the theme and the lift.
-        for bar, run in ((8, (57, 62, 64, 66, 69, 74)), (16, (55, 59, 62, 66, 69, 71, 74, 78))):
-            for step, note in enumerate(run):
-                harp = synth.felt_piano(self.rng, note, 0.42 + 0.03 * step, 1.6)
-                self.place(self.far, bar * 4 - (len(run) - step) * 0.17, 0.5 * harp, -0.3 + 0.08 * step)
+                    section = synth.bowed(self.rng, note, length * BEAT, 8, 6.0, 0.35, 0.7, 0.16)
+                    self.place(bar * 4 + offset, 0.09 * BAND[bar] * section, loose=0.02)
 
 
-PARTS = ("accompaniment", "melody", "strings", "sparkle", "rhythm")
+# Part -> (level, how much of the room is heard on it).
+PARTS = {"guitar": (.19, .16), "ukulele": (.75, .16), "piano": (1.35, .22), "bass": (.75, .06), "drum": (1.5, .14),
+         "bells": (1.2, .5), "strings": (.9, .6)}
 
 
 def performed(name):
-    """The near and distant layers of one part."""
-    part = Part(PARTS.index(name))
+    """The dry mix of one part."""
+    part = Part(list(PARTS).index(name))
     getattr(part, name)()
-    return part.close, part.far
+    return part.mix
+
+
+def mixed(mixes):
+    """The parts, in the order of PARTS, together in one warm room."""
+    levels = PARTS.values()
+    dry = sum(level * mix for mix, (level, _) in zip(mixes, levels))
+    sent = sum(level * room * mix for mix, (level, room) in zip(mixes, levels))
+    response = synth.hall(np.random.default_rng(len(PARTS)), 1.5)
+    mix = dry + synth.in_room(sent, response, 1.0) - sent
+    return synth.mastered(synth.shape_spectrum(mix, synth.band(36.0, 14000.0)), synth.decibels(-6.0))
 
 
 def welcome_theme(workers):
-    """The finished stereo loop: every part, rendered in parallel, in one hall."""
-    layers = list(workers.map(performed, PARTS))
-    close, far = (sum(layer[side] for layer in layers) for side in (0, 1))
-    response = synth.hall(np.random.default_rng(len(PARTS)))
-    mix = synth.in_room(close, response, 0.30) + synth.in_room(far, response, 0.75)
-    return synth.mastered(synth.shape_spectrum(mix, synth.band(32.0, 13500.0)), synth.decibels(-6.0))
+    """The finished stereo loop, its parts rendered in parallel."""
+    return mixed(list(workers.map(performed, PARTS)))
