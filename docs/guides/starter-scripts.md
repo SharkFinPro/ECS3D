@@ -442,7 +442,7 @@ speed. A Smooth Seconds of 0 follows the speed immediately.
 
 A speed above 50 meters per second is taken to be a teleport or a respawn and ignored.
 
-Events: none. Showcase use: not used by a shipped scene yet.
+Events: none. Showcase use: used by Welcome (the Lift, the Ferry, the cart's chassis and Buddy).
 
 ### ImpactSound
 
@@ -470,7 +470,7 @@ same twice in a row. When it is empty, the pitch varies at random by Pitch Varia
 without a strike the source is stopped, so that a player who joins late does not hear an old strike; make it cover
 the clip at the lowest pitch a strike can use, where it lasts longest. A Ring Seconds of 0 or less never stops it.
 
-Events: none. Showcase use: not used by a shipped scene yet.
+Events: none. Showcase use: used by Welcome (the Bounce Pad and the Tower Blocks).
 
 ### DayNightSound
 
@@ -487,7 +487,7 @@ or spot light, since its direction tells the height; with a point light the scri
 The height is the sine of the sun's elevation. The volume fades smoothly from Fade Height below the horizon to Fade
 Height above it; 0 or less switches at the horizon. The source is silent until the light is found.
 
-Events: none. Showcase use: not used by a shipped scene yet.
+Events: none. Showcase use: used by Welcome (Birds East, Birds West, Crickets and Crickets Far).
 
 ## Events
 

@@ -101,6 +101,9 @@ its snapshot.
   The Welcome scene also has looping sounds from `defaultAssets/audio/`: non-spatial music on its Music object, and
   spatial effects on the Earth, the Moon, the three spinner rings, the ring's portal swirl and the Watcher. Each ring's
   pitch is its spin rate over the 60 degrees per second the hum is one turn long at, so sound and spin keep the same rate.
+  Starter scripts drive the rest: `MotionSound` on the Lift, the Ferry, the cart's chassis and Buddy, `ImpactSound` on
+  the Bounce Pad (on D and A, to suit the music) and every Tower Block, and `DayNightSound` on two birdsong
+  and two cricket objects that follow the Sun.
   `DefaultShapes` builds the hulls of its Cylinder
   and Ramp prefabs from formula vertices through `buildConvexHull`. It also builds the nine shape library
   hulls (D4, D6, D8, D12, D20, Hex Prism, Drum, Gem, Boulder), whose formulas and seeded Boulder generator

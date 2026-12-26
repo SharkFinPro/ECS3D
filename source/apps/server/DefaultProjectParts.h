@@ -59,6 +59,13 @@ inline const std::string moonChimesSound = "32c78e92-34df-422f-a3de-38216438e052
 inline const std::string ringHumSound = "d7c9b978-7b88-4adf-a354-5015d6898a97";
 inline const std::string portalSwirlSound = "9a101d1f-ac8f-4f03-966b-5554ee44f680";
 inline const std::string watcherScanSound = "7006966f-6360-4888-b341-dcd42db50743";
+inline const std::string cartRollSound = "30b01292-095f-4f11-92d9-d2c9cef6e7e3";
+inline const std::string ballRollSound = "66fdb258-287c-4d17-831c-aa277c4da7ab";
+inline const std::string liftMotorSound = "6a45c47e-df88-4c82-8ec1-fde34f030d71";
+inline const std::string padBounceSound = "f1134c58-0359-4680-9934-fc2bceeb5cfe";
+inline const std::string blockKnockSound = "8815c3f8-3acc-454b-aa3c-4c84c46c4db1";
+inline const std::string birdsongSound = "85e9a1b3-0036-43d7-b8b7-2be4b8d6592f";
+inline const std::string nightCricketsSound = "7ef2801b-afa9-48c6-8b6a-6585143adf74";
 
 // Friction of the default project's props (blocks, spheres, capsules, library shapes); a body slides on a slope whose
 // tangent exceeds it.

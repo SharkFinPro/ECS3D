@@ -11,8 +11,9 @@ sound appears in the Assets panel, and selecting it shows its UUID (universally 
 use to name it. There is no preview: you hear a sound by playing the scene.
 
 The Coin Rush sample has both kinds of sound: a looping source and a chime its coins play from a script.
-For spatial sound, start the built-in project: its Welcome scene has music, and sounds on its landmarks that grow louder as
-you walk toward them and fade as you leave.
+For spatial sound, start the built-in project: its Welcome scene has music, sounds on its landmarks that grow louder
+as you walk toward them, and sounds that follow what moves, what gets hit and the time of day (see
+[Sound](starter-scripts.md#sound) in the starter scripts).
 
 ## Play a sound from an object
 

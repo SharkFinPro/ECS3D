@@ -558,7 +558,14 @@ json audioAssets()
     { { "filePath", "assets/audio/moon_chimes.flac" }, { "name", "assets/audio/moon_chimes.flac" }, { "uuid", moonChimesSound } },
     { { "filePath", "assets/audio/ring_hum.flac" }, { "name", "assets/audio/ring_hum.flac" }, { "uuid", ringHumSound } },
     { { "filePath", "assets/audio/portal_swirl.flac" }, { "name", "assets/audio/portal_swirl.flac" }, { "uuid", portalSwirlSound } },
-    { { "filePath", "assets/audio/watcher_scan.flac" }, { "name", "assets/audio/watcher_scan.flac" }, { "uuid", watcherScanSound } }
+    { { "filePath", "assets/audio/watcher_scan.flac" }, { "name", "assets/audio/watcher_scan.flac" }, { "uuid", watcherScanSound } },
+    { { "filePath", "assets/audio/cart_roll.flac" }, { "name", "assets/audio/cart_roll.flac" }, { "uuid", cartRollSound } },
+    { { "filePath", "assets/audio/ball_roll.flac" }, { "name", "assets/audio/ball_roll.flac" }, { "uuid", ballRollSound } },
+    { { "filePath", "assets/audio/lift_motor.flac" }, { "name", "assets/audio/lift_motor.flac" }, { "uuid", liftMotorSound } },
+    { { "filePath", "assets/audio/pad_bounce.flac" }, { "name", "assets/audio/pad_bounce.flac" }, { "uuid", padBounceSound } },
+    { { "filePath", "assets/audio/block_knock.flac" }, { "name", "assets/audio/block_knock.flac" }, { "uuid", blockKnockSound } },
+    { { "filePath", "assets/audio/birdsong.flac" }, { "name", "assets/audio/birdsong.flac" }, { "uuid", birdsongSound } },
+    { { "filePath", "assets/audio/night_crickets.flac" }, { "name", "assets/audio/night_crickets.flac" }, { "uuid", nightCricketsSound } }
   });
 }
 
