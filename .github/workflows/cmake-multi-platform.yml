@@ -355,7 +355,7 @@ jobs:
             cmake --build "$B" --target clean > /dev/null; export CCACHE_LOGFILE="$RUNNER_TEMP\\depend.log"
             ccache --zero-stats > /dev/null; cmake --build "$B" --target ECS3DLog -j 1 > /dev/null
             echo "PROBE depend, ECS3DLog again: $(ccache --print-stats | grep -E '^(direct_cache_hit|cache_miss)' | tr '\t\n' '= ')"
-            grep -vE 'Config:|Hostname|Working dir' "$RUNNER_TEMP/depend.log" | head -150 | sed 's/^/DLOG /'
+            grep -vE 'Config:|Hostname|Working dir' "$RUNNER_TEMP/depend.log" | sed -n '1,150s/^/DLOG /p'
           )
           cmake --build "$B" --target clean > /dev/null; CCACHE_DISABLE=1 build "plain build, no cache"
           cmake --build "$B" --target clean > /dev/null; build "full cache"
