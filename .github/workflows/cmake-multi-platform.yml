@@ -276,6 +276,7 @@ jobs:
             echo "CCACHE_DIR=$RUNNER_TEMP\\ccache"
             echo "CCACHE_MAXSIZE=4G"
             echo "CCACHE_COMPILERCHECK=content"
+            echo "CCACHE_DEPEND=1"
             echo "CCACHE_SLOPPINESS=pch_defines,time_macros,include_file_mtime,include_file_ctime"
           } >> "$GITHUB_ENV"
           echo "ECS3D_COMPILE_ARGS=-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache '-DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=' '-DCMAKE_EXE_LINKER_FLAGS_DEBUG=/INCREMENTAL:NO' '-DCMAKE_SHARED_LINKER_FLAGS_DEBUG=/INCREMENTAL:NO'" >> "$GITHUB_ENV"
@@ -285,8 +286,7 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: ccache-${{ matrix.os }}-${{ matrix.c_compiler }}-${{ matrix.build_type }}-${{ github.run_id }}
-          restore-keys: ccache-${{ matrix.os }}-${{ matrix.c_compiler }}-${{ matrix.build_type }}-
+          key: diagnostic-none
 
       - name: Reset the compiler cache statistics
         # The restored cache carries the counters of the run that saved it.
@@ -340,6 +340,27 @@ jobs:
         if: ${{ env.CCACHE_DIR }}
         run: ccache --version && ccache --show-stats -vv
 
+      - name: "Diagnostic: compare the cache with a plain build and probe for stale hits"
+        shell: bash
+        run: |
+          B="cmake-build-ecs3d-debug"; [ -d "$B" ] || B=$(ls -d cmake-build-* | head -1)
+          H=source/libs/data/objects/Object.h
+          U=$(find "$B" "$RUNNER_TEMP" "$GITHUB_WORKSPACE" -name uuid.h -path '*include*' 2>/dev/null | head -1)
+          T=source/tests/SmokeTest.cpp
+          echo "PROBE build dir $B, data header $H, precompiled header content $U"
+          build() { ccache --zero-stats > /dev/null; s=$SECONDS; cmake --build "$B" > build.log 2>&1 || { tail -40 build.log; exit 1; }; echo "PROBE $1: $((SECONDS - s))s, $(grep -cE 'Building CXX object' build.log) compiled, $(ccache --print-stats | grep -E '^(direct_cache_hit|preprocessed_cache_hit|cache_miss)' | tr '\t\n' '= ')"; }
+          probe() { if "$B/tests/ECS3DTests.exe" --gtest_filter='CacheProbe.*' > probe.log 2>&1; then r=pass; else r=fail; fi; grep -q 'Running 2 tests' probe.log || cat probe.log; echo "PROBE $1: tests $r (expected $2), $(grep -E '^\[  FAILED  \] CacheProbe' probe.log | sort -u | tr -d '\r\n')"; }
+          cmake --build "$B" --target clean > /dev/null; CCACHE_DISABLE=1 build "plain build, no cache"
+          cmake --build "$B" --target clean > /dev/null; build "full cache"
+          printf '\ninline constexpr int cacheProbeValue = 1;\n' >> "$H"
+          printf '\n#define ECS3D_CACHE_PROBE 1\n' >> "$U"
+          printf '\n#include "objects/Object.h"\n#include <uuid.h>\nTEST(CacheProbe, Header) { EXPECT_EQ(cacheProbeValue, 1); }\nTEST(CacheProbe, Precompiled) { EXPECT_EQ(ECS3D_CACHE_PROBE, 1); }\n' >> "$T"
+          build "both headers changed"; probe "start" pass
+          sed -i 's/cacheProbeValue = 1/cacheProbeValue = 2/' "$H"; build "data header changed"; probe "data header" "fail, Header only"
+          sed -i 's/cacheProbeValue = 2/cacheProbeValue = 1/' "$H"; build "data header changed back"; probe "data header back" pass
+          sed -i 's/ECS3D_CACHE_PROBE 1/ECS3D_CACHE_PROBE 2/' "$U"; build "precompiled header changed"; probe "precompiled header" "fail, Precompiled only"
+          sed -i 's/ECS3D_CACHE_PROBE 2/ECS3D_CACHE_PROBE 1/' "$U"; build "precompiled header changed back"; probe "precompiled header back" pass
+
       - name: Drop unused compiled objects
         # Using an entry renews its age, so this leaves what this build used. Without it every save would be larger than
         # the last, up to the size limit.
@@ -349,7 +370,7 @@ jobs:
       - name: Save compiled objects
         # Only a push to main saves, so every branch starts from main's objects and pull requests do not crowd each other
         # out of the cache allowance.
-        if: ${{ env.CCACHE_DIR }}
+        if: ${{ false }}
         uses: actions/cache/save@v5
         with:
           path: ${{ env.CCACHE_DIR }}
