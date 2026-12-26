@@ -469,8 +469,9 @@ TEST(CoinRushSample, SoundsAreBuiltInDecodeAndArePlayed)
   LoadedTemplate project(templateFolder);
   ASSERT_TRUE(project.loaded);
 
+  const auto file = projectJson(templateFolder);
   std::set<std::string> registered;
-  for (const auto& asset : projectJson(templateFolder).at("assets").at("audio"))
+  for (const auto& asset : file.at("assets").at("audio"))
   {
     const auto uuid = asset.at("uuid").get<std::string>();
     const auto filePath = asset.at("filePath").get<std::string>();
@@ -488,7 +489,7 @@ TEST(CoinRushSample, SoundsAreBuiltInDecodeAndArePlayed)
   std::set<std::string> played;
   for (const char* name : { "Coin", "Big Coin" })
   {
-    const auto body = prefabNamed(projectJson(templateFolder), name).at("body");
+    const auto body = prefabNamed(file, name).at("body");
     played.insert(fieldOf(scriptNamed(body, "Collectible"), "m_sound").get<std::string>());
   }
 
