@@ -179,7 +179,7 @@ to `<runtime output dir>/templates/` at configure time (`apps/server/CMakeLists.
 Python generator, using only the standard library, for the generated default models and textures in
 `source/apps/server/defaultAssets/`. Its output is committed, so builds do not run it; the README records the
 ground-tile convention. `library.py` holds the convex shape library's vertex formulas, a small convex hull and
-the flat-shaded models.
+the flat-shaded models. `tools/sounds` does the same for the default sounds in `defaultAssets/audio/`.
 
 ## Continuous integration
 

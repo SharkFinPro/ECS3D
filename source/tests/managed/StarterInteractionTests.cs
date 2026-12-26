@@ -361,6 +361,30 @@ public unsafe class StarterInteractionTests : IDisposable
   }
 
   [Fact]
+  public void Collectible_PlaysItsSoundOnceWhereItIsTaken()
+  {
+    var coin = NewCollectible();
+    coin.initComponents();
+    SetField(coin, "m_sound", "chime");
+    FakeNatives.Set("Transform.getPosition:coin", new Vector3(1f, 2f, 3f));
+
+    coin.onCollisionEnter("p1");
+    coin.onCollisionEnter("p2");
+
+    Assert.Equal(new[] { "World.playSound(chime,1,2,3,1,1)" }, CallsTo("World.playSound"));
+  }
+
+  [Fact]
+  public void Collectible_WithoutASoundPlaysNone()
+  {
+    var coin = NewCollectible();
+
+    coin.onCollisionEnter("p1");
+
+    Assert.Empty(CallsTo("World.playSound"));
+  }
+
+  [Fact]
   public void Collectible_IgnoresObjectsWithoutAPlayerController()
   {
     var coin = NewCollectible();

@@ -24,6 +24,7 @@ namespace coinrushTest
   using namespace templateTest;
 
   inline const std::filesystem::path templateFolder = sourceRoot / "templates" / "coin-rush";
+  inline const std::filesystem::path builtInAssets = sourceRoot / "apps" / "server" / "defaultAssets";
 
   inline constexpr const char* gridCheckerTexture = "48ad67dd-957f-4fc9-bd7b-019debffa1d0";
   inline constexpr const char* boulderModel = "9d0e47fd-8a6f-4ff9-9614-ddb0c5dddd5a";

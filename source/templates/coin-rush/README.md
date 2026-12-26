@@ -11,6 +11,8 @@ the north and south edges. Two purple pushers slide back and forth and shove any
 off the central dais every few seconds, and bodies bump each other, so knocking a rival into the void is a
 strategy. Falling off respawns you at your corner.
 
+Each coin chimes where it is picked up, and a soft loop plays in the arena.
+
 A round lasts 90 seconds. The highest score wins and is written to the log, scores reset after a 5-second
 break, and the next round starts.
 
@@ -60,4 +62,5 @@ length, the break between rounds, and whether players are tinted in their slot c
 a template, so the editor opens it as an untitled project and its first Save asks for a new folder.
 
 Only `scripts/ScorePillar.cs` is specific to this sample. Everything else is built from the engine's starter
-scripts and the built-in assets.
+scripts and the built-in assets. The `Ambience` object holds the loop, and the Sound field of each coin prefab's
+`Collectible` names the chime.

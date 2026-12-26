@@ -89,6 +89,18 @@
         "uuid": "8925b024-c923-4839-9e6b-fa67e69e6752"
       }
     ],
+    "audio": [
+      {
+        "filePath": "assets/audio/coin_pickup.wav",
+        "name": "assets/audio/coin_pickup.wav",
+        "uuid": "76e4a92b-84eb-494d-8835-9e91feefb7a9"
+      },
+      {
+        "filePath": "assets/audio/arena_loop.wav",
+        "name": "assets/audio/arena_loop.wav",
+        "uuid": "72e875d8-f32e-4513-801c-e76c1d886fac"
+      }
+    ],
     "scripts": [],
     "prefabs": [
       {
@@ -202,6 +214,11 @@
                   "name": "m_value",
                   "type": "int",
                   "value": 1
+                },
+                {
+                  "name": "m_sound",
+                  "type": "string",
+                  "value": "76e4a92b-84eb-494d-8835-9e91feefb7a9"
                 }
               ]
             },
@@ -282,6 +299,11 @@
                   "name": "m_value",
                   "type": "int",
                   "value": 3
+                },
+                {
+                  "name": "m_sound",
+                  "type": "string",
+                  "value": "76e4a92b-84eb-494d-8835-9e91feefb7a9"
                 }
               ]
             },
@@ -1574,6 +1596,33 @@
               }
             ],
             "uuid": "2521e882-8cae-4945-8bee-9114af56deaa"
+          },
+          {
+            "name": "Ambience",
+            "children": [],
+            "components": [
+              {
+                "type": "Transform",
+                "position": [0, 0, 0],
+                "rotation": [0, 0, 0],
+                "scale": [1, 1, 1]
+              },
+              {
+                "type": "AudioSource",
+                "clip": "72e875d8-f32e-4513-801c-e76c1d886fac",
+                "group": "music",
+                "loop": true,
+                "volume": 0.5,
+                "pitch": 1,
+                "spatial": false,
+                "minDistance": 5,
+                "maxDistance": 250,
+                "playOnStart": true,
+                "restartSequence": 0
+              }
+            ],
+            "scripts": [],
+            "uuid": "8660c41b-712d-4742-947a-d78cfa4413c7"
           }
         ],
         "scripts": [
