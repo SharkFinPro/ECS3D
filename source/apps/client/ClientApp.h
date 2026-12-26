@@ -1,6 +1,7 @@
 #ifndef CLIENTAPP_H
 #define CLIENTAPP_H
 
+#include <VulkanEngine/components/window/Window.h>
 #include <DriftDetector.h>
 #include <Lane.h>
 #include <Protocol.h>
@@ -102,6 +103,7 @@ private:
   std::shared_ptr<GpuAssetCache> m_assetCache;
   std::shared_ptr<RenderSystem> m_renderSystem;
   std::unique_ptr<AudioPlayback> m_audio;
+  vke::EventListener<vke::WindowStateEvent> m_windowStateListener;
 
   profile::Lane m_profileLane{"client", 4096};
 

@@ -90,6 +90,10 @@ from its `EditorConnectionTracker`, so a later join is heard again. The fallback
 renders from (`audioListenerFromView`), in the editor the viewport camera. The editor is heard only while the scene
 runs: paused holds its voices and stopped has none. A machine without a sound device runs the same and is silent.
 
+A minimized window is silent and its voices are held, as in a paused scene. The renderer can hold the frame loop while
+the window is minimized, so the apps pass its state events to `windowStateChanged`, which holds the voices without
+waiting for an update.
+
 The clips are reset when the scene identity, the project root or the `GpuAssetCache` reset count changes. The count
 advances when the editor replaces an imported file, so the new file is heard the next time the sound starts; a voice
 already playing keeps the old one. A reset drops every clip, whichever file changed, so a sound that is playing carries

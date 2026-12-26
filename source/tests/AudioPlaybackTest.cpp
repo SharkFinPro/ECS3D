@@ -102,6 +102,46 @@ TEST_F(AudioPlaybackTest, NoSceneOrAStoppedOneIsSilent)
   EXPECT_LT(heard(), silence);
 }
 
+TEST_F(AudioPlaybackTest, AMinimizedWindowHoldsTheSoundUntilRestored)
+{
+  play();
+  ASSERT_GT(heard(), silence);
+
+  // No update: the frame loop can be held from here on.
+  m_playback.windowStateChanged(true);
+  EXPECT_LT(heard(), silence);
+
+  m_playback.update(m_frame);
+  EXPECT_LT(heard(), silence);
+
+  m_playback.windowStateChanged(false);
+  m_playback.update(m_frame);
+  EXPECT_EQ(m_playback.engine().voiceCount(), 1u);
+  EXPECT_GT(heard(), silence);
+}
+
+TEST_F(AudioPlaybackTest, ASoundStoppedWhileMinimizedIsSilentWhenRestored)
+{
+  play();
+  m_playback.windowStateChanged(true);
+  m_source->setPlaying(false);
+  m_playback.windowStateChanged(false);
+  m_playback.update(m_frame);
+  EXPECT_EQ(m_playback.engine().voiceCount(), 0u);
+  EXPECT_LT(heard(), silence);
+}
+
+TEST_F(AudioPlaybackTest, RestoringTheWindowDoesNotResumeAPausedScene)
+{
+  play();
+  m_frame.status = SceneStatus::paused;
+  m_playback.update(m_frame);
+  m_playback.windowStateChanged(true);
+  m_playback.windowStateChanged(false);
+  m_playback.update(m_frame);
+  EXPECT_LT(heard(), silence);
+}
+
 TEST_F(AudioPlaybackTest, AReplacedFileIsReadWhenTheSoundNextStarts)
 {
   play();

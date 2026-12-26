@@ -97,6 +97,14 @@ ClientApp::ClientApp(ConnectOptions options)
   m_renderSystem->setTerrainStore(m_terrainStore);
   m_renderSystem->setView(m_sceneView);
   m_audio = std::make_unique<AudioPlayback>(*m_assetRegistry);
+  m_windowStateListener = m_renderer->getWindow()->on<vke::WindowStateEvent>(
+    [this](const vke::WindowStateEvent& event) {
+      if (m_audio)
+      {
+        m_audio->windowStateChanged(event.minimized);
+      }
+    });
+  m_audio->windowStateChanged(m_renderer->getWindow()->isMinimized());
 
   m_netClient = std::make_shared<net::NetClient>(std::make_shared<net::ManagedClientTransport>(m_host));
 

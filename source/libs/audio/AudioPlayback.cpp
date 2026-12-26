@@ -36,7 +36,12 @@ void AudioPlayback::update(const AudioFrame& frame)
 
   m_clips.update(m_assets);
 
-  const SceneStatus status = frame.objects ? frame.status : SceneStatus::stopped;
+  SceneStatus status = frame.objects ? frame.status : SceneStatus::stopped;
+  if (status == SceneStatus::running && m_minimized)
+  {
+    status = SceneStatus::paused;
+  }
+
   const ObjectManager& objects = frame.objects ? *frame.objects : m_noObjects;
   const auto listener = status == SceneStatus::stopped
     ? std::nullopt
@@ -45,6 +50,16 @@ void AudioPlayback::update(const AudioFrame& frame)
   m_system.update(status, frame.scene, objects, listener, [this](const uuids::uuid& uuid) {
     return m_clips.get(m_assets, uuid);
   });
+}
+
+void AudioPlayback::windowStateChanged(const bool minimized)
+{
+  m_minimized = minimized;
+
+  if (minimized)
+  {
+    m_system.pause();
+  }
 }
 
 AudioEngine& AudioPlayback::engine()

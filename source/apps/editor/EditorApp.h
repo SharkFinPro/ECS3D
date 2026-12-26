@@ -222,6 +222,7 @@ private:
   std::shared_ptr<GpuAssetCache> m_assetCache;
   std::shared_ptr<RenderSystem> m_renderSystem;
   std::unique_ptr<AudioPlayback> m_audio;
+  vke::EventListener<vke::WindowStateEvent> m_windowStateListener;
 
   profile::Lane m_profileLane{"editor", 4096};
 

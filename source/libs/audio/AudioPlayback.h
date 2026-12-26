@@ -42,6 +42,10 @@ public:
   // Call once a frame.
   void update(const AudioFrame& frame);
 
+  // From the window's state events. A minimized window can hold the frame loop, which would leave the voices playing
+  // without updates, so they are held from here until the first update after it is restored.
+  void windowStateChanged(bool minimized);
+
   [[nodiscard]] AudioEngine& engine();
 
   // Whether a clip the scene asked for has not arrived yet.
@@ -52,6 +56,7 @@ private:
   ObjectManager m_noObjects{nullptr};
   std::optional<AudioSceneId> m_scene;
   std::uint64_t m_assetResetCount = 0;
+  bool m_minimized = false;
   // In this order: the system stops its voices while the engine is still there.
   AudioEngine m_engine;
   AudioClipCache m_clips;

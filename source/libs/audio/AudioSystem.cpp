@@ -66,6 +66,11 @@ void AudioSystem::update(const SceneStatus status, const AudioSceneId& scene, co
   m_candidates.clear();
 }
 
+void AudioSystem::pause()
+{
+  setPaused(true);
+}
+
 void AudioSystem::setGroupVolume(const AudioGroup group, const float volume)
 {
   if (isAudioGroup(group) && std::isfinite(volume))
