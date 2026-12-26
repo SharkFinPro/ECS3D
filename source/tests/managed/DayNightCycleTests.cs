@@ -112,6 +112,19 @@ public class DayNightCycleTests : StarterWorldFixture
     Assert.Equal(0.8f, ArgsOf("LightRenderer.setDiffuse")[0], 1e-4f);
   }
 
+  [Theory]
+  [InlineData(0.06f)]
+  [InlineData(0.25f)]
+  public void ADirectionalSunsDiffuseAtTheHorizon_DoesNotFollowTheNightAmbient(float nightAmbient)
+  {
+    var cycle = NewCycle(0.0f, lightType: 2);
+    SetField(cycle, "m_nightAmbient", nightAmbient);
+
+    cycle.fixedUpdate(0.0f);
+
+    Assert.Equal(0.16f, ArgsOf("LightRenderer.setDiffuse")[0], 1e-4f);
+  }
+
   [Fact]
   public void AtTheHorizon_TheColorIsDusk_AndTheAmbientStaysAtTheNightFloor()
   {
