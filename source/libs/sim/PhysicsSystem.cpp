@@ -328,5 +328,3 @@ std::optional<glm::mat3> PhysicsSystem::computeWorldInverseInertia(const RigidBo
 
   return inverse;
 }
-
-static_assert(cacheProbeValue == 1);

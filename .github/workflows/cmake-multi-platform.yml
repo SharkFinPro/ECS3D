@@ -72,7 +72,6 @@ jobs:
               rows += [dict(t, build_type='Sanitize') for t in toolchains if t['os'].startswith('ubuntu')]
               rows.append(dict(label='Linux gcc-14', os='ubuntu-24.04', c_compiler='gcc-14', cpp_compiler='g++-14',
                                gcov='gcov-14', build_type='Coverage'))
-          rows = [r for r in rows if r['os'].startswith('windows')]
           for row in rows:
               per_change = row['build_type'] == 'Release' and row['label'] == per_change_release
               row['integration_tests'] = 'ON' if os.environ['FULL'] == 'true' or per_change else 'OFF'
@@ -260,6 +259,8 @@ jobs:
       - name: Set up ccache (Windows)
         # The Debug row, with the settings of the Linux step above. The version is pinned because ccache before 4.14.4 can
         # reuse a stale MSVC precompiled header after a macro changes, which would hide a broken build.
+        # Depend mode takes the headers from the compiler's own list instead of preprocessing every file first, which made
+        # a build with an empty cache about 75% slower.
         if: ${{ matrix.os == 'windows-latest' && matrix.build_type == 'Debug' }}
         shell: bash
         env:
@@ -286,8 +287,8 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: ccache-diagnostic-${{ github.run_id }}
-          restore-keys: ccache-diagnostic-
+          key: ccache-${{ matrix.os }}-${{ matrix.c_compiler }}-${{ matrix.build_type }}-${{ github.run_id }}
+          restore-keys: ccache-${{ matrix.os }}-${{ matrix.c_compiler }}-${{ matrix.build_type }}-
 
       - name: Reset the compiler cache statistics
         # The restored cache carries the counters of the run that saved it.
@@ -339,33 +340,7 @@ jobs:
 
       - name: Report the compiler cache
         if: ${{ env.CCACHE_DIR }}
-        run: ccache --version && ccache --show-stats -vv
-
-      - name: "Diagnostic: compare the cache with a plain build and probe for stale hits"
-        if: ${{ github.run_attempt == 2 }}
-        shell: bash
-        run: |
-          B="cmake-build-ecs3d-debug"; [ -d "$B" ] || B=$(ls -d cmake-build-* | head -1)
-          H=source/libs/data/objects/Object.h
-          U=$(find "$B" "$RUNNER_TEMP" "$GITHUB_WORKSPACE" -name uuid.h -path '*include*' 2>/dev/null | head -1)
-          T=source/tests/SmokeTest.cpp
-          echo "PROBE build dir $B, data header $H, precompiled header content $U"
-          build() { ccache --zero-stats > /dev/null; s=$SECONDS; cmake --build "$B" > build.log 2>&1 || { tail -40 build.log; exit 1; }; echo "PROBE $1: $((SECONDS - s))s, $(grep -cE 'Building CXX object' build.log) compiled, $(ccache --print-stats | grep -E '^(direct_cache_hit|preprocessed_cache_hit|cache_miss)' | tr '\t\n' '= ')"; }
-          probe() { if "$B/tests/ECS3DTests.exe" --gtest_filter='CacheProbe.*' > probe.log 2>&1; then r=pass; else r=fail; fi; grep -q 'Running 2 tests' probe.log || cat probe.log; echo "PROBE $1: tests $r (expected $2), $(grep -E '^\[  FAILED  \] CacheProbe' probe.log | sort -u | tr -d '\r\n')"; }
-          cmake --build "$B" --target clean > /dev/null; CCACHE_DISABLE=1 build "plain build, no cache"
-          cmake --build "$B" --target clean > /dev/null; ccache --zero-stats > /dev/null
-          CCACHE_LOGFILE="$RUNNER_TEMP\\depend.log" cmake --build "$B" --target ECS3DLog -j 1 > /dev/null
-          echo "PROBE ECS3DLog after a clean: $(ccache --print-stats | grep -E '^(direct_cache_hit|cache_miss)' | tr '\t\n' '= ')"
-          grep -vE 'Config:|Hostname|Working dir|stats.lock' "$RUNNER_TEMP/depend.log" | sed -n '1,120s/^/DLOG /p'
-          build "rest after a clean"
-          sed -i '0,/^#define OBJECT_H/s//#define OBJECT_H\ninline constexpr int cacheProbeValue = 1;/' "$H"; grep -c cacheProbeValue "$H"
-          printf '\n#define ECS3D_CACHE_PROBE 1\n' >> "$U"
-          printf '\n#include "objects/Object.h"\n#include <uuid.h>\nTEST(CacheProbe, Header) { EXPECT_EQ(cacheProbeValue, 1); }\nTEST(CacheProbe, Precompiled) { EXPECT_EQ(ECS3D_CACHE_PROBE, 1); }\n' >> "$T"
-          build "both headers changed"; probe "start" pass
-          sed -i 's/cacheProbeValue = 1/cacheProbeValue = 2/' "$H"; build "data header changed"; probe "data header" "fail, Header only"
-          sed -i 's/cacheProbeValue = 2/cacheProbeValue = 1/' "$H"; build "data header changed back"; probe "data header back" pass
-          sed -i 's/ECS3D_CACHE_PROBE 1/ECS3D_CACHE_PROBE 2/' "$U"; build "precompiled header changed"; probe "precompiled header" "fail, Precompiled only"
-          sed -i 's/ECS3D_CACHE_PROBE 2/ECS3D_CACHE_PROBE 1/' "$U"; build "precompiled header changed back"; probe "precompiled header back" pass
+        run: ccache --show-stats
 
       - name: Drop unused compiled objects
         # Using an entry renews its age, so this leaves what this build used. Without it every save would be larger than
@@ -376,11 +351,11 @@ jobs:
       - name: Save compiled objects
         # Only a push to main saves, so every branch starts from main's objects and pull requests do not crowd each other
         # out of the cache allowance.
-        if: ${{ false }}
+        if: ${{ env.CCACHE_DIR && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         uses: actions/cache/save@v5
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: ccache-diagnostic-${{ github.run_id }}
+          key: ccache-${{ matrix.os }}-${{ matrix.c_compiler }}-${{ matrix.build_type }}-${{ github.run_id }}
 
       - name: Package
         # Runs before the tests so nothing they write to bin/ ends up in the archive.
