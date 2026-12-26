@@ -47,6 +47,10 @@ public class DayNightCycle : SceneScript
     private const float DuskHeight = 0.0f;
     private const float DayHeight = 0.3f;
 
+    // A directional sun's share of its diffuse as it reaches the horizon, where it then cuts to none. It does
+    // not follow the ambient, so a brighter night does not make that cut any larger.
+    private const float SunHorizonDiffuse = 0.2f;
+
     private readonly NamedObject m_sun = new NamedObject("DayNightCycle");
     private float m_elapsed;
     private string m_litUuid = "";
@@ -126,9 +130,13 @@ public class DayNightCycle : SceneScript
         }
 
         float ambient = lerp(m_nightAmbient, m_dayAmbient, saturate(height));
-        float diffuseScale = m_dayAmbient > 0.0f ? saturate(ambient / m_dayAmbient) : 1.0f;
-
         LightType type = light.getLightType();
+
+        float diffuseScale = m_dayAmbient > 0.0f ? saturate(ambient / m_dayAmbient) : 1.0f;
+        if (type == LightType.Directional)
+        {
+            diffuseScale = lerp(SunHorizonDiffuse, 1.0f, saturate(height));
+        }
 
         // A directional sun below the horizon would shine upward and light surfaces from underneath.
         bool sunBelowHorizon = type == LightType.Directional && height < 0.0f;

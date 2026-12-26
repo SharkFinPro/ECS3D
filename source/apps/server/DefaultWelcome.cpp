@@ -744,7 +744,10 @@ json buildWelcomeSceneScripts()
     script("DayNightCycle", json::array({
       stringField("m_light", "Sun"),
       floatField("m_periodSeconds", 120.0f),
-      floatField("m_arcTiltDegrees", welcomeSunArcTiltDegrees)
+      floatField("m_arcTiltDegrees", welcomeSunArcTiltDegrees),
+      // The starter's night all but blacks out the scene; this is a faint fill that keeps it readable.
+      vectorField("m_nightColor", { 0.4f, 0.48f, 0.8f }),
+      floatField("m_nightAmbient", 0.25f)
     })),
     script("PlayerSpawnManager", json::array())
   });
