@@ -1,4 +1,5 @@
-// Demonstrates triggers and events: touching a player publishes a collected event, then the pickup removes itself.
+// Demonstrates triggers and events: touching a player publishes a collected event and plays an optional sound, then
+// the pickup removes itself.
 // Give its collider the trigger flag so players pass through it instead of bumping off it.
 using ScriptBridge;
 
@@ -9,6 +10,10 @@ public class Collectible : ScriptBase
 
     [ExposeToEditor("Event Name")]
     private string m_eventName = StarterEvents.Collected;
+
+    // The uuid of an audio asset to play where the pickup is taken; blank plays none.
+    [ExposeToEditor("Sound")]
+    private string m_sound = "";
 
     private bool m_collected = false;
 
@@ -28,6 +33,11 @@ public class Collectible : ScriptBase
             Value = m_value,
             CollectorUuid = otherUuid
         });
+
+        if (!string.IsNullOrWhiteSpace(m_sound))
+        {
+            World.playSound(m_sound, transform.getPosition());
+        }
 
         World.destroy(EntityId);
     }

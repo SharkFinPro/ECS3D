@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include "AudioClip.h"
 #include "CollisionSystem.h"
 #include "DefaultShapes.h"
 #include "CoinRushTestHelpers.h"
@@ -428,7 +429,6 @@ TEST(CoinRushSample, PlayerPrefabIsRegisteredForTheSpawnManager)
 TEST(CoinRushSample, EveryReferencedAssetIsRegisteredAndItsFileExists)
 {
   const auto project = projectJson(templateFolder);
-  const auto assets = sourceRoot / "apps" / "server" / "defaultAssets";
   std::set<std::string> registered;
 
   for (const char* list : { "models", "textures" })
@@ -437,7 +437,7 @@ TEST(CoinRushSample, EveryReferencedAssetIsRegisteredAndItsFileExists)
     {
       registered.insert(asset.at("uuid").get<std::string>());
       const auto filePath = asset.at("filePath").get<std::string>();
-      EXPECT_TRUE(std::filesystem::is_regular_file(assets / filePath.substr(7))) << filePath;
+      EXPECT_TRUE(std::filesystem::is_regular_file(builtInAssets / filePath.substr(7))) << filePath;
     }
   }
 
@@ -462,6 +462,46 @@ TEST(CoinRushSample, EveryReferencedAssetIsRegisteredAndItsFileExists)
   {
     EXPECT_NE(std::ranges::count(references, uuid), 0) << uuid;
   }
+}
+
+TEST(CoinRushSample, SoundsAreBuiltInDecodeAndArePlayed)
+{
+  LoadedTemplate project(templateFolder);
+  ASSERT_TRUE(project.loaded);
+
+  std::set<std::string> registered;
+  for (const auto& asset : projectJson(templateFolder).at("assets").at("audio"))
+  {
+    const auto uuid = asset.at("uuid").get<std::string>();
+    const auto filePath = asset.at("filePath").get<std::string>();
+    registered.insert(uuid);
+    EXPECT_NE(project.assetRegistry.getByUUIDOfType(uuids::uuid::from_string(uuid).value(), AssetType::Audio),
+              nullptr) << filePath;
+
+    ASSERT_TRUE(filePath.starts_with("assets/")) << filePath;
+
+    const auto clip = loadAudioClip(builtInAssets / filePath.substr(7));
+    ASSERT_NE(clip, nullptr) << filePath;
+    EXPECT_EQ(clip->channelCount(), 1u) << filePath;
+  }
+
+  std::set<std::string> played;
+  for (const char* name : { "Coin", "Big Coin" })
+  {
+    const auto body = prefabNamed(projectJson(templateFolder), name).at("body");
+    played.insert(fieldOf(scriptNamed(body, "Collectible"), "m_sound").get<std::string>());
+  }
+
+  const auto scene = project.sceneManager.getCurrentScene();
+  const auto source = componentOf(objectNamed(*scene, "Ambience"), "AudioSource");
+  EXPECT_TRUE(source.at("loop").get<bool>());
+  EXPECT_TRUE(source.at("playOnStart").get<bool>());
+  EXPECT_FALSE(source.at("spatial").get<bool>());
+  EXPECT_EQ(source.at("group"), "music");
+  played.insert(source.at("clip").get<std::string>());
+
+  EXPECT_EQ(registered.size(), 2u);
+  EXPECT_EQ(played, registered);
 }
 
 TEST(CoinRushSample, ScriptsFolderHoldsOnlyScorePillarAndItsReadme)

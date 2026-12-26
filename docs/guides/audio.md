@@ -10,6 +10,8 @@ Assets menu, or drop the files on the window; see [Saving and opening](editor-ba
 sound appears in the Assets panel, and selecting it shows its UUID (universally unique identifier), which scripts
 use to name it. There is no preview: you hear a sound by playing the scene.
 
+The Coin Rush sample has both kinds of sound: a looping source and a chime its coins play from a script.
+
 ## Play a sound from an object
 
 Select an object, choose Add Component and pick Audio Source. Its section in the Inspector has:
@@ -116,8 +118,8 @@ plays at its own volume times its group's times the master.
 
 The server plays nothing and sends no sound files. It tells each client what should be playing, and the client
 reads the file itself. A project's own imported sounds are therefore not heard by a player who joins without the
-project's files. A player who joins late hears a source that is still set to play, including a one-shot that has
-already ended.
+project's files; built-in sounds, such as Coin Rush's, come with every install. A player who joins late hears a source
+that is still set to play, including a one-shot that has already ended.
 
 ## Limits
 
