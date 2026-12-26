@@ -276,7 +276,6 @@ jobs:
             echo "CCACHE_DIR=$RUNNER_TEMP\\ccache"
             echo "CCACHE_MAXSIZE=4G"
             echo "CCACHE_COMPILERCHECK=content"
-            echo "CCACHE_DEPEND=1"
             echo "CCACHE_SLOPPINESS=pch_defines,time_macros,include_file_mtime,include_file_ctime"
           } >> "$GITHUB_ENV"
           echo "ECS3D_COMPILE_ARGS=-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache '-DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=' '-DCMAKE_EXE_LINKER_FLAGS_DEBUG=/INCREMENTAL:NO' '-DCMAKE_SHARED_LINKER_FLAGS_DEBUG=/INCREMENTAL:NO'" >> "$GITHUB_ENV"
@@ -350,9 +349,17 @@ jobs:
           echo "PROBE build dir $B, data header $H, precompiled header content $U"
           build() { ccache --zero-stats > /dev/null; s=$SECONDS; cmake --build "$B" > build.log 2>&1 || { tail -40 build.log; exit 1; }; echo "PROBE $1: $((SECONDS - s))s, $(grep -cE 'Building CXX object' build.log) compiled, $(ccache --print-stats | grep -E '^(direct_cache_hit|preprocessed_cache_hit|cache_miss)' | tr '\t\n' '= ')"; }
           probe() { if "$B/tests/ECS3DTests.exe" --gtest_filter='CacheProbe.*' > probe.log 2>&1; then r=pass; else r=fail; fi; grep -q 'Running 2 tests' probe.log || cat probe.log; echo "PROBE $1: tests $r (expected $2), $(grep -E '^\[  FAILED  \] CacheProbe' probe.log | sort -u | tr -d '\r\n')"; }
+          (
+            export CCACHE_DEPEND=1 CCACHE_DIR="$RUNNER_TEMP\\ccache-depend"
+            cmake --build "$B" --target clean > /dev/null; cmake --build "$B" --target ECS3DLog > /dev/null
+            cmake --build "$B" --target clean > /dev/null; export CCACHE_LOGFILE="$RUNNER_TEMP\\depend.log"
+            ccache --zero-stats > /dev/null; cmake --build "$B" --target ECS3DLog -j 1 > /dev/null
+            echo "PROBE depend, ECS3DLog again: $(ccache --print-stats | grep -E '^(direct_cache_hit|cache_miss)' | tr '\t\n' '= ')"
+            grep -vE 'Config:|Hostname|Working dir' "$RUNNER_TEMP/depend.log" | head -150 | sed 's/^/DLOG /'
+          )
           cmake --build "$B" --target clean > /dev/null; CCACHE_DISABLE=1 build "plain build, no cache"
           cmake --build "$B" --target clean > /dev/null; build "full cache"
-          printf '\ninline constexpr int cacheProbeValue = 1;\n' >> "$H"
+          sed -i '0,/^#define OBJECT_H/s//#define OBJECT_H\ninline constexpr int cacheProbeValue = 1;/' "$H"; grep -c cacheProbeValue "$H"
           printf '\n#define ECS3D_CACHE_PROBE 1\n' >> "$U"
           printf '\n#include "objects/Object.h"\n#include <uuid.h>\nTEST(CacheProbe, Header) { EXPECT_EQ(cacheProbeValue, 1); }\nTEST(CacheProbe, Precompiled) { EXPECT_EQ(ECS3D_CACHE_PROBE, 1); }\n' >> "$T"
           build "both headers changed"; probe "start" pass
