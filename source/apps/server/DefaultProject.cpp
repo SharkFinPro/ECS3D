@@ -550,6 +550,18 @@ json textureAssets()
   });
 }
 
+json audioAssets()
+{
+  return json::array({
+    { { "filePath", "assets/audio/welcome_theme.flac" }, { "name", "assets/audio/welcome_theme.flac" }, { "uuid", welcomeThemeSound } },
+    { { "filePath", "assets/audio/planet_hum.flac" }, { "name", "assets/audio/planet_hum.flac" }, { "uuid", planetHumSound } },
+    { { "filePath", "assets/audio/moon_chimes.flac" }, { "name", "assets/audio/moon_chimes.flac" }, { "uuid", moonChimesSound } },
+    { { "filePath", "assets/audio/ring_hum.flac" }, { "name", "assets/audio/ring_hum.flac" }, { "uuid", ringHumSound } },
+    { { "filePath", "assets/audio/portal_swirl.flac" }, { "name", "assets/audio/portal_swirl.flac" }, { "uuid", portalSwirlSound } },
+    { { "filePath", "assets/audio/watcher_scan.flac" }, { "name", "assets/audio/watcher_scan.flac" }, { "uuid", watcherScanSound } }
+  });
+}
+
 json scriptAssets()
 {
   return json::array({
@@ -624,6 +636,7 @@ json buildDefaultProject()
     { "assets", {
       { "models", modelAssets() },
       { "textures", textureAssets() },
+      { "audio", audioAssets() },
       { "scripts", scriptAssets() },
       // The same bodies the scenes instantiate, exposed as assets: drag one into the scene from the
       // editor's asset browser, or spawn it from a script with World.spawnPrefab(uuid, position).

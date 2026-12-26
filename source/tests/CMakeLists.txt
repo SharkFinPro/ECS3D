@@ -416,6 +416,7 @@ add_executable(${PROJECT_NAME}
   DefaultTerrainTest.cpp
   ProcessCpuClock.h
   DefaultWelcomeTest.cpp
+  WelcomeSoundsTest.cpp
   ShapeDropTest.cpp
   RuntimeComponentTest.cpp
   ScriptComponentOpsTest.cpp

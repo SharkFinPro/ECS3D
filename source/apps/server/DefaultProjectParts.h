@@ -53,6 +53,13 @@ inline const std::string particleSmoke4x4Texture = "d8cbe940-faf3-483c-b9fb-3a96
 inline const std::string particleFlame4x4Texture = "0574f7f8-4f79-41e9-acdc-aecb86888e3b";
 inline const std::string particleTwinkle2x2Texture = "2dbcf426-5c24-49dd-8ee3-a5e5eaffa156";
 
+inline const std::string welcomeThemeSound = "437d8433-393b-49a9-a869-8f28472cd3e3";
+inline const std::string planetHumSound = "fc8bdcf6-cbe1-42f8-a725-a2b24f9630a7";
+inline const std::string moonChimesSound = "32c78e92-34df-422f-a3de-38216438e052";
+inline const std::string ringHumSound = "d7c9b978-7b88-4adf-a354-5015d6898a97";
+inline const std::string portalSwirlSound = "9a101d1f-ac8f-4f03-966b-5554ee44f680";
+inline const std::string watcherScanSound = "7006966f-6360-4888-b341-dcd42db50743";
+
 // Friction of the default project's props (blocks, spheres, capsules, library shapes); a body slides on a slope whose
 // tangent exceeds it.
 inline constexpr float propFriction = 0.5f;

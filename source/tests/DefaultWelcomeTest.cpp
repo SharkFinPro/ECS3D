@@ -126,7 +126,7 @@ namespace {
   {
     for (const auto& component : object.at("components"))
     {
-      for (const char* key : { "modelUUID", "textureUUID", "specularMapUUID", "sourceModel" })
+      for (const char* key : { "modelUUID", "textureUUID", "specularMapUUID", "sourceModel", "clip" })
       {
         if (component.contains(key) && !component.at(key).get<std::string>().empty())
         {
@@ -144,7 +144,7 @@ namespace {
   std::set<std::string> assetUuids(const nlohmann::json& project)
   {
     std::set<std::string> uuids;
-    for (const char* list : { "models", "textures", "prefabs", "scripts", "particleEffects" })
+    for (const char* list : { "models", "textures", "audio", "prefabs", "scripts", "particleEffects" })
     {
       for (const auto& asset : project.at("assets").at(list))
       {

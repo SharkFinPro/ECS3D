@@ -2,8 +2,15 @@
 
 import math
 import struct
+import sys
 import wave
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
+
+import flac
+import synth
+import welcome_effects
+import welcome_theme
 
 SAMPLE_RATE = 22050
 
@@ -82,10 +89,31 @@ def arena_loop():
     return samples
 
 
-def main():
-    write_wav(OUTPUT / "coin_pickup.wav", coin_pickup())
-    write_wav(OUTPUT / "arena_loop.wav", arena_loop())
+def write_flac(name, samples):
+    """Writes one of the Welcome sounds."""
+    flac.write_flac(OUTPUT / f"{name}.flac", samples, synth.RATE)
+
+
+def write_effect(name):
+    """Renders one of the Welcome landmark sounds into its file."""
+    write_flac(name, welcome_effects.rendered(name))
+
+
+def main(names):
+    """Writes the named sounds, or all of them."""
+    def wanted(name):
+        return not names or name in names
+
+    for name, sound in (("coin_pickup", coin_pickup), ("arena_loop", arena_loop)):
+        if wanted(name):
+            write_wav(OUTPUT / f"{name}.wav", sound())
+
+    with ProcessPoolExecutor(max_workers=6) as workers:
+        effects = workers.map(write_effect, filter(wanted, welcome_effects.EFFECTS))
+        if wanted("welcome_theme"):
+            write_flac("welcome_theme", welcome_theme.welcome_theme(workers))
+        list(effects)
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1:])

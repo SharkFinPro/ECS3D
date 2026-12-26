@@ -204,6 +204,32 @@ namespace {
     return object;
   }
 
+  json loopingSource(const std::string& clip, const std::string& group, const float volume, const bool spatial,
+                     const float minDistance, const float maxDistance, const float pitch)
+  {
+    return {
+      { "type", "AudioSource" },
+      { "clip", clip },
+      { "group", group },
+      { "loop", true },
+      { "volume", volume },
+      { "pitch", pitch },
+      { "spatial", spatial },
+      { "minDistance", minDistance },
+      { "maxDistance", maxDistance },
+      { "playOnStart", true },
+      { "restartSequence", 0u }
+    };
+  }
+
+  json withSound(json object, const std::string& clip, const float volume, const float minDistance,
+                 const float maxDistance, const float pitch = 1.0f)
+  {
+    object["components"].push_back(loopingSource(clip, "effects", volume, true, minDistance, maxDistance, pitch));
+
+    return object;
+  }
+
   json emptyObject(const std::string& name, const glm::vec3& position)
   {
     return makeObject(name, json::array({ transform(position) }));
@@ -285,7 +311,10 @@ namespace {
       }))
     }));
 
-    return json::array({ earth, moon });
+    return json::array({
+      withSound(earth, planetHumSound, 0.5f, 8.0f, 60.0f),
+      withSound(moon, moonChimesSound, 0.45f, 4.0f, 45.0f)
+    });
   }
 
   json buildLights()
@@ -425,12 +454,17 @@ namespace {
 
   json spinnerRing(const std::string& name, const float z, const glm::vec3& axis, const float degrees)
   {
-    return withScripts(makeObject(name, json::array({
+    // The hum is one turn long at this rate, so the pitch keeps it in step with the spin.
+    constexpr float humDegreesPerSecond = 60.0f;
+
+    const auto ring = withScripts(makeObject(name, json::array({
       transform({ 32.0f, 3.0f, z }),
       modelRenderer(torusModel, palettePurpleTexture, whiteTexture)
     })), {
       script("Spinner", json::array({ vectorField("m_axis", axis), floatField("m_degreesPerSecond", degrees) }))
     });
+
+    return withSound(ring, ringHumSound, 0.22f, 2.0f, 22.0f, degrees / humDegreesPerSecond);
   }
 
   json mover(const std::string& name, const glm::vec3& position, const glm::vec3& scale, const glm::vec3& offset,
@@ -479,7 +513,7 @@ namespace {
       modelRenderer(sphereModel, paletteRedTexture, whiteTexture)
     }));
 
-    return json::array({ child(body, nose), marker });
+    return json::array({ child(withSound(body, watcherScanSound, 0.35f, 2.0f, 18.0f), nose), marker });
   }
 
   json hingeJoint(const std::string& connectedObject, const glm::vec3& axis, const float bearingDamping)
@@ -575,9 +609,18 @@ namespace {
   {
     return json::array({
       emitterObject("Earth Stardust", { 0.0f, 8.0f, -16.0f }, stardustEffect),
-      spinningEmitterObject("Ring Portal Swirl", { 32.0f, 3.0f, -8.0f }, portalSwirlEffect, { 0.0f, 1.0f, 0.0f },
-                            60.0f)
+      withSound(spinningEmitterObject("Ring Portal Swirl", { 32.0f, 3.0f, -8.0f }, portalSwirlEffect,
+                                      { 0.0f, 1.0f, 0.0f }, 60.0f), portalSwirlSound, 0.35f, 2.0f, 22.0f)
     });
+  }
+
+  // Background music is not placed in the world, so the distances are unused.
+  json buildMusic()
+  {
+    auto music = emptyObject("Music", glm::vec3(0.0f));
+    music["components"].push_back(loopingSource(welcomeThemeSound, "music", 0.6f, false, 1.0f, 50.0f, 1.0f));
+
+    return json::array({ music });
   }
 
   json buildPlayers()
@@ -615,6 +658,7 @@ json buildWelcomeObjects()
   append(objects, buildWatcher());
   append(objects, buildEffects());
   append(objects, buildPlayers());
+  append(objects, buildMusic());
 
   return objects;
 }
