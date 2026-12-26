@@ -8,6 +8,7 @@ Short, practical guides for people who have the engine built and want to make so
 - [Terrain](terrain.md): create a terrain, dig and paint it with the brush, and play on it.
 - [Particles](particles.md): build fire, smoke and sparks as effects, play them from an emitter or a script and
   preview them in the editor.
+- [Audio](audio.md): import sounds, play them from an object or a script, place the listener and set volumes.
 - [Your first script](your-first-script.md): write a C# script for an object, expose fields and hot reload it.
 - [Scene scripts and events](scene-scripts-and-events.md): scene-wide scripts, and events between scripts.
 - [Starter scripts](starter-scripts.md): the 19 ready-made scripts, their fields, events and where the samples use
