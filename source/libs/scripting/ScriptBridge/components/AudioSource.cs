@@ -36,7 +36,8 @@ public enum AudioGroup : byte
 {
     Music = 0,
     Effects = 1,
-    Voice = 2
+    Voice = 2,
+    Ambience = 3
 }
 
 // The sound on an object. Reached via World.tryGetAudioSource like the other components.

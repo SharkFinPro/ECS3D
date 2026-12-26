@@ -70,7 +70,7 @@ the engine's; `EditorViewportSettings.h` holds the read/write helpers and `rayTr
 true off on a device that cannot ray trace; applied after renderer creation and live, greyed out when unsupported);
 A Post processing block follows (`PostProcessingSettings`); the panel only writes the preferences, and `EditorApp`
 applies them to the Scene View and the Particle Preview every frame.
-Sound holds the four volume sliders and their reset ([audio.md](audio.md#volumes)).
+Sound holds the five volume sliders and their reset ([audio.md](audio.md#volumes)).
 Scripts holds the "Debug scripts" checkbox (`editor.scripts.debug`, `EditorScriptSettings`, default off) and names
 the mode of this session's server, which the preference only changes at the next editor start; Keybinds lists every
 `EditorAction`, its current chord, and Rebind/Unbind/Reset controls, driving `KeybindDispatcher`'s capture mode

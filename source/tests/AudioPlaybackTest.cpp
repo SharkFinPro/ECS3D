@@ -350,10 +350,12 @@ TEST_F(AudioPlaybackTest, EachGroupIsHeardAtTheMasterTimesItsOwnVolume)
   const float full = heard();
   ASSERT_GT(full, silence);
 
-  const audioSettings::Volumes volumes{ .master = 0.5f, .music = 0.5f, .effects = 0.25f, .voice = 0.75f };
+  const audioSettings::Volumes volumes{ .master = 0.5f, .music = 0.5f, .effects = 0.25f, .voice = 0.75f,
+                                        .ambience = 0.125f };
   for (const auto& [group, own] : { std::pair{ AudioGroup::music, volumes.music },
                                     std::pair{ AudioGroup::effects, volumes.effects },
-                                    std::pair{ AudioGroup::voice, volumes.voice } })
+                                    std::pair{ AudioGroup::voice, volumes.voice },
+                                    std::pair{ AudioGroup::ambience, volumes.ambience } })
   {
     m_source->setGroup(group);
     applyAudioVolumes(m_playback, volumes);

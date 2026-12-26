@@ -129,7 +129,11 @@ private:
   std::vector<Candidate> m_candidates;
   std::uint64_t m_lastSequence = 0;
   Clock::time_point m_lastUpdate;
-  std::array<float, audioGroupCount> m_groupVolumes{ 1.0f, 1.0f, 1.0f };
+  std::array<float, audioGroupCount> m_groupVolumes = [] {
+    std::array<float, audioGroupCount> volumes{};
+    volumes.fill(1.0f);
+    return volumes;
+  }();
   std::optional<AudioSceneId> m_scene;
   glm::vec3 m_listenerPosition{0.0f};
   std::uint64_t m_frame = 0;

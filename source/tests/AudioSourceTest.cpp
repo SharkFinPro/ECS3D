@@ -123,10 +123,12 @@ TEST(AudioSource, ItStartsWithItsDefaults)
 
 TEST(AudioGroup, NamesConvertBothWaysAndUnknownOnesAreRefused)
 {
-  EXPECT_EQ(audioGroupCount, 3u);
+  EXPECT_EQ(audioGroupCount, 4u);
+  EXPECT_EQ(static_cast<std::uint8_t>(AudioGroup::ambience), 3u);
   EXPECT_EQ(audioGroupName(AudioGroup::music), "music");
   EXPECT_EQ(audioGroupName(AudioGroup::effects), "effects");
   EXPECT_EQ(audioGroupName(AudioGroup::voice), "voice");
+  EXPECT_EQ(audioGroupName(AudioGroup::ambience), "ambience");
 
   for (std::size_t i = 0; i < audioGroupCount; ++i)
   {
@@ -271,6 +273,28 @@ TEST(AudioSource, ItsJsonRoundTripsEveryFieldButPlaying)
   EXPECT_TRUE(loaded.getClip().is_nil());
 }
 
+TEST(AudioSource, TheAmbienceGroupRoundTripsThroughJsonAndTheWire)
+{
+  AudioSource source;
+  source.setGroup(AudioGroup::ambience);
+
+  const auto saved = source.serialize();
+  EXPECT_EQ(saved.at("group"), "ambience");
+
+  AudioSource fromJSON;
+  fromJSON.loadFromJSON(saved);
+  EXPECT_EQ(fromJSON.getGroup(), AudioGroup::ambience);
+
+  net::Message message(net::MessageType::undefined);
+  source.pack(message);
+  net::MessageReader reader(message);
+  EXPECT_EQ(reader.read<ComponentType>(), ComponentType::audioSource);
+
+  AudioSource fromWire;
+  fromWire.unpack(reader);
+  EXPECT_EQ(fromWire.getGroup(), AudioGroup::ambience);
+}
+
 TEST(AudioSource, ItsJsonLoadClampsAndKeepsTheHeldValueForNonNumbers)
 {
   AudioSource source;
@@ -311,7 +335,7 @@ TEST(AudioSource, ItsJsonLoadRefusesMalformedFieldsAndChangesNothing)
   const std::pair<std::string, nlohmann::json> bad[] = {
     { "clip", nlohmann::json("not-a-uuid") },
     { "clip", nlohmann::json(7) },
-    { "group", nlohmann::json("ambience") },
+    { "group", nlohmann::json("weather") },
     { "group", nlohmann::json(1) },
     { "loop", nlohmann::json("yes") },
     { "spatial", nlohmann::json(1) },

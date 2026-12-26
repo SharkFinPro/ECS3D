@@ -194,8 +194,8 @@ Open Window, then Settings. It has six sections.
   or neutral by default, and Reset post processing restores that.
   Selection outlines, the brush ring and light icons are drawn before these effects, so exposure, tone mapping and
   bloom change their brightness too.
-- Sound: Master, Music, Effects and Voice volume sliders (0 to 1, full by default), heard as you drag. A sound
-  plays at the master volume times its group's. Reset sound puts all four back to full. The client keeps its own
+- Sound: Master, Music, Effects, Ambience and Voice volume sliders (0 to 1, full by default), heard as you drag. A sound
+  plays at the master volume times its group's. Reset sound puts all five back to full. The client keeps its own
   volumes.
 - Keybinds: every action with its current key, plus Rebind, Unbind and Reset buttons, and Reset all to
   defaults. Rebinding to a key another action already uses is refused and names that action.

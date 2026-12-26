@@ -91,6 +91,14 @@ TEST(PlaySoundMessage, RoundTripsEveryField)
   EXPECT_EQ(received.group, sent.group);
 }
 
+TEST(PlaySoundMessage, CarriesTheAmbienceGroup)
+{
+  auto sent = someSound();
+  sent.group = AudioGroup::ambience;
+
+  EXPECT_EQ(replication::readPlaySound(replication::buildPlaySound(sent)).group, AudioGroup::ambience);
+}
+
 TEST(PlaySoundMessage, RefusesEveryTruncationAndATrailingByte)
 {
   const auto whole = replication::buildPlaySound(someSound());
@@ -123,7 +131,7 @@ TEST(PlaySoundMessage, RefusesBadValues)
   refused([](OneShotSound& s) { s.volume = unbounded; });
   refused([](OneShotSound& s) { s.volume = -0.5f; });
   refused([](OneShotSound& s) { s.volume = 1.5f; });
-  refused([](OneShotSound& s) { s.group = static_cast<AudioGroup>(3); });
+  refused([](OneShotSound& s) { s.group = static_cast<AudioGroup>(audioGroupCount); });
 }
 
 TEST_F(PlaySoundBindingTest, QueuesInOrderWithoutMakingAnObject)
@@ -163,7 +171,7 @@ TEST_F(PlaySoundBindingTest, RefusesBadClipsValuesAndGroups)
   EXPECT_FALSE(bindings.playSound(clipText.c_str(), 0, unbounded, 0, 1, 1));
   EXPECT_FALSE(bindings.playSound(clipText.c_str(), 0, 0, notANumber, 1, 1));
   EXPECT_FALSE(play(clipText, 0.0f, notANumber));
-  EXPECT_FALSE(play(clipText, 0.0f, 1.0f, 3));
+  EXPECT_FALSE(play(clipText, 0.0f, 1.0f, static_cast<uint8_t>(audioGroupCount)));
   EXPECT_TRUE(BindingContext::takeSounds().empty());
 
   EXPECT_TRUE(play(clipText));

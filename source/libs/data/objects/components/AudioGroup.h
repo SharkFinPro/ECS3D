@@ -11,10 +11,11 @@
 enum class AudioGroup : std::uint8_t {
   music,
   effects,
-  voice
+  voice,
+  ambience
 };
 
-inline constexpr std::array<std::string_view, 3> audioGroupNames{ "music", "effects", "voice" };
+inline constexpr std::array<std::string_view, 4> audioGroupNames{ "music", "effects", "voice", "ambience" };
 
 inline constexpr std::size_t audioGroupCount = audioGroupNames.size();
 

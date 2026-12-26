@@ -28,7 +28,8 @@ namespace audioSettings {
       .master = clampVolume(values.master),
       .music = clampVolume(values.music),
       .effects = clampVolume(values.effects),
-      .voice = clampVolume(values.voice)
+      .voice = clampVolume(values.voice),
+      .ambience = clampVolume(values.ambience)
     };
   }
 
@@ -38,7 +39,8 @@ namespace audioSettings {
       .master = readVolume(settings, keys.master),
       .music = readVolume(settings, keys.music),
       .effects = readVolume(settings, keys.effects),
-      .voice = readVolume(settings, keys.voice)
+      .voice = readVolume(settings, keys.voice),
+      .ambience = readVolume(settings, keys.ambience)
     };
   }
 
@@ -50,5 +52,6 @@ namespace audioSettings {
     settings.set(keys.music, clamped.music);
     settings.set(keys.effects, clamped.effects);
     settings.set(keys.voice, clamped.voice);
+    settings.set(keys.ambience, clamped.ambience);
   }
 }
