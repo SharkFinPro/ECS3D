@@ -54,7 +54,7 @@ namespace {
       return false;
     }
 
-    for (const AudioGroup choice : { AudioGroup::music, AudioGroup::effects, AudioGroup::voice })
+    for (const AudioGroup choice : { AudioGroup::music, AudioGroup::effects, AudioGroup::ambience, AudioGroup::voice })
     {
       if (ImGui::Selectable(audioSourceEdits::groupLabel(choice), choice == source.getGroup() && !mixed))
       {

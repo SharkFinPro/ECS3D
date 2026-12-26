@@ -13,6 +13,7 @@ namespace audioSettings {
     float music = 1.0f;
     float effects = 1.0f;
     float voice = 1.0f;
+    float ambience = 1.0f;
 
     bool operator==(const Volumes&) const = default;
   };
@@ -22,14 +23,17 @@ namespace audioSettings {
     const char* music;
     const char* effects;
     const char* voice;
+    const char* ambience;
   };
 
   inline constexpr Keys clientKeys {
-    "client.audio.master", "client.audio.music", "client.audio.effects", "client.audio.voice"
+    "client.audio.master", "client.audio.music", "client.audio.effects", "client.audio.voice",
+    "client.audio.ambience"
   };
 
   inline constexpr Keys editorKeys {
-    "editor.audio.master", "editor.audio.music", "editor.audio.effects", "editor.audio.voice"
+    "editor.audio.master", "editor.audio.music", "editor.audio.effects", "editor.audio.voice",
+    "editor.audio.ambience"
   };
 
   // Every volume into its range; a non-finite one becomes the default.

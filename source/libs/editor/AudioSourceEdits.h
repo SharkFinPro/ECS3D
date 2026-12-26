@@ -13,6 +13,7 @@ namespace audioSourceEdits {
       case AudioGroup::music: return "Music";
       case AudioGroup::effects: return "Effects";
       case AudioGroup::voice: return "Voice";
+      case AudioGroup::ambience: return "Ambience";
     }
 
     return "";

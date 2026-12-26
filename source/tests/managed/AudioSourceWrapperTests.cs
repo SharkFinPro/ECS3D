@@ -78,6 +78,14 @@ public class AudioSourceWrapperTests : IDisposable
   }
 
   [Fact]
+  public void AmbienceGroup_PassesAsTheNativeValue()
+  {
+    new AudioSource(Id).setGroup(AudioGroup.Ambience);
+
+    Assert.Equal(new[] { "AudioSource.setGroup(obj-1,3)" }, FakeNatives.Calls);
+  }
+
+  [Fact]
   public void Setters_PassTheirValueToNative()
   {
     var source = new AudioSource(Id);
