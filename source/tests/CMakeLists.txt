@@ -199,10 +199,13 @@ add_executable(${PROJECT_NAME}
   ScriptDirectoriesTest.cpp
   ScriptFieldLabelTest.cpp
   AttachedScriptsTest.cpp
+  AudioBenchmarkTest.cpp
   AudioClipCacheTest.cpp
   AudioClipTest.cpp
   AudioEngineTest.cpp
+  StaApartmentTest.cpp
   AudioParamsTest.cpp
+  AudioPlaybackTest.cpp
   AudioSpatialTest.cpp
   AudioSystemTest.cpp
   AudioTestHelpers.h

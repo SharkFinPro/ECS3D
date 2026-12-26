@@ -139,7 +139,7 @@ recorded, so a failure loses no subscription state.
 `ViewNode` table (`viewNodes(ScopeTree)` for a local lane, or filled from a remote node table).
 
 - **Groups.** Each `LaneKind` has a fixed, ordered list of `DisplayGroup`s ending in "Other": frame lanes show Network
-  in, Input, Editor UI, Scene prep, Renderer, Profiler; the server lane shows Scripts, Physics, Collisions,
+  in, Input, Editor UI, Scene prep, Audio, Renderer, Profiler; the server lane shows Scripts, Physics, Collisions,
   Replication, Network in. One rule table per kind in `ProfilerView.cpp` maps scope names (and, for the server's
   phases, the parent `Server tick`) to groups; a node takes its nearest matching ancestor-or-self, else Other. A
   top-level rule matches only a node whose parent is the root, `Snapshot` maps to Replication at any depth (joins
@@ -166,7 +166,8 @@ recorded, so a failure loses no subscription state.
 `ClientApp` and `EditorApp` each own a `Lane` (`"client"`, `"editor"`, 4096 samples) that `run()` binds to the main
 thread and unbinds on every exit path. One sample spans one `run()` iteration: the loop closes the previous sample and
 opens the next at its top, so the previous iteration's `render()` falls inside its own sample. Top-level scopes are
-`Network in` (with `Snapshot apply` nested under it), `Input`, `Scene prep` and `Renderer`; the editor adds `Editor UI`.
+`Network in` (with `Snapshot apply` nested under it), `Input`, `Scene prep`, `Audio` and `Renderer`; the editor adds
+`Editor UI`.
 The editor's lane is drawn by the Profiler panel through `ProfilerCharts` (`ECS3DRender`), which holds the ImGui
 drawing for the bars, legend and breakdown table; its pixel math is the headless `ProfilerChartLayout.h`. Nothing
 else reads the editor's lane yet. The app wiring has no headless test.

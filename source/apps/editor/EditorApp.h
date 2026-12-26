@@ -57,6 +57,7 @@ namespace vke {
   class VulkanEngine;
 }
 
+class AudioPlayback;
 class ManagedHost;
 struct TitleBarFrame;
 struct ImDrawList;
@@ -220,6 +221,8 @@ private:
   std::array<float, 4> m_titleBarViewportRect {};
   std::shared_ptr<GpuAssetCache> m_assetCache;
   std::shared_ptr<RenderSystem> m_renderSystem;
+  std::unique_ptr<AudioPlayback> m_audio;
+  vke::EventListener<vke::WindowStateEvent> m_windowStateListener;
 
   profile::Lane m_profileLane{"editor", 4096};
 
@@ -825,6 +828,9 @@ private:
   void displayMessageLog();
 
   void variableUpdate();
+
+  // Plays the scene's sounds as of the frame about to render.
+  void updateAudio();
 
   void applyPostProcessing() const;
 

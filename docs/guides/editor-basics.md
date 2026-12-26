@@ -50,7 +50,7 @@ The "Inspector" shows the selected object: a Name field, its components, and its
   Every object has a Transform, which cannot be added or removed.
 - An Audio Source takes a sound from the Assets panel into its Clip slot and sets its Group, Play On Start, Loop,
   Volume, Pitch and Spatial. A spatial source also has Min and Max Distance, in world units like the Transform
-  (5 per meter). An Audio Listener marks where the scene is heard from. Nothing plays sound yet.
+  (5 per meter). An Audio Listener marks where the scene is heard from. Sounds play while the scene runs.
 - Scripts are not in that list. Drag a script asset from the Assets panel onto the Inspector's Scripts
   area. See [Your first script](your-first-script.md).
 - With several objects selected, the Inspector shows the components they share. Editing a field changes
@@ -138,9 +138,9 @@ and type filter chips.
 
 - The plus button, the right-click menu on empty space, and the Assets menu in the title bar create assets: New Scene,
   New Prefab, New Script and New Terrain. The Assets menu also has Import Model, Import Texture and Import Audio
-  (`.wav`, `.flac` or `.mp3`), which open a file dialog. A sound is only stored in the project; nothing plays it yet.
-  Import Audio refuses any other file. Import Model refuses a file whose contents plainly do not match its extension
-  (for example a text file named `.glb`), with the reason in the dialog and a warning in the Console; a model that
+  (`.wav`, `.flac` or `.mp3`), which open a file dialog. A sound that an object's Audio Source component names plays
+  while the scene runs. Import Audio refuses any other file. Import Model refuses a file whose contents plainly do
+  not match its extension (for example a text file named `.glb`), with the reason in the dialog and a warning in the Console; a model that
   passes this check but still fails to parse is logged by name when the renderer first loads it. New Terrain is
   covered in [Terrain](terrain.md).
 - Imports and new scripts go into the project's folder. A new or template project has none yet, so Save As opens

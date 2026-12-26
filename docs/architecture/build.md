@@ -195,8 +195,8 @@ type, and only a push to `main` saves one, so a pull request recompiles what dif
 cache" in the job log shows the hit rate. A change to a header in a precompiled header recompiles everything that uses
 it. The Debug rows also build without debug information, which nothing in CI reads; asserts are unaffected.
 
-`nightly.yml` — calls that workflow once a day (09:00 UTC) and on manual dispatch with `full: true`, which runs the
-integration tests in every row and adds
+`nightly.yml` — calls that workflow once a day (07:17 UTC, though GitHub often starts it hours late) and on manual
+dispatch with `full: true`, which runs the integration tests in every row and adds
 Release on the other two toolchains, `ecs3d-sanitize` on Linux gcc and clang (the gcc row turns precompiled headers
 back on, since it is the slowest job and the clang row still catches a missing include), and one row on
 ubuntu-24.04 with gcc-14 that runs `ecs3d-coverage` and uploads a gcovr/cobertura `coverage-report` artifact (the

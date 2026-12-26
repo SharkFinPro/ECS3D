@@ -1,6 +1,7 @@
 #ifndef CLIENTAPP_H
 #define CLIENTAPP_H
 
+#include <VulkanEngine/components/window/Window.h>
 #include <DriftDetector.h>
 #include <Lane.h>
 #include <Protocol.h>
@@ -23,6 +24,7 @@ namespace vke {
   class VulkanEngine;
 }
 
+class AudioPlayback;
 class ManagedHost;
 class ComponentRegistry;
 class AssetRegistry;
@@ -100,6 +102,8 @@ private:
   std::shared_ptr<vke::View> m_sceneView;
   std::shared_ptr<GpuAssetCache> m_assetCache;
   std::shared_ptr<RenderSystem> m_renderSystem;
+  std::unique_ptr<AudioPlayback> m_audio;
+  vke::EventListener<vke::WindowStateEvent> m_windowStateListener;
 
   profile::Lane m_profileLane{"client", 4096};
 
@@ -132,6 +136,9 @@ private:
   // The server's play state, which decides whether particle effects draw.
   SceneStatus m_sceneStatus = SceneStatus::stopped;
 
+  // Sound stops with the connection, while the last view stays on screen.
+  bool m_connectionLost = false;
+
   // Set once a connection problem needs the user's attention (lost connection, failed to connect, a
   // malformed message) and shown on screen until the user closes it. Empty means nothing to show.
   std::string m_connectionNotice;
@@ -163,6 +170,9 @@ private:
   void displayDetailedStats();
 
   void variableUpdate() const;
+
+  // Plays the scene's sounds as of the frame about to render.
+  void updateAudio() const;
 
   void applyMessage(const net::Message& message);
 

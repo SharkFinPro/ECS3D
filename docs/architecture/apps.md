@@ -10,7 +10,8 @@ and update it in the same change when that behavior moves.
 `fixedUpdate` → `physicsSystem` → `collisionSystem` → script events → `particleLifetimeSystem`, see [particles.md](particles.md#server-side)) and streams state out. While no client is connected it
 skips the ticks and drops the elapsed time (`shouldSimulate` in `ServerPolicy.h`), so an empty server sits near
 idle and the scene resumes where it was on the next join. `--simulate-when-empty` keeps it ticking instead. `ClientApp` renders + sends
-input, linking `ECS3DRender` but not sim/scripting. `EditorApp` is a client plus the ImGui tooling
+input, linking `ECS3DRender` but not sim/scripting. The client and the editor also link `ECS3DAudio` and play the
+replicated scene's sounds ([audio.md](audio.md#in-the-apps)); the server does not link it. `EditorApp` is a client plus the ImGui tooling
 (`ECS3DEditorLib`); the authoritative scene lives on a spawned `--edit` server, so edits become
 *commands sent back*, not local mutations. Client/editor spawn a child `ECS3DServer` via `ServerProcess`
 for singleplayer (it has no console window by default; `--server-console` gives it one). The editor spawns it before creating its window and renderer, and the server builds its script runtime (the
@@ -116,13 +117,13 @@ its snapshot.
   `client.display.vsync` and `client.display.maxFps` in `client-settings.json` (default vsync on, no cap); vsync on
   is FIFO and off is immediate with the engine's fallback, and the effective mode is logged at startup (a warning
   when vsync off ended on any other mode). The post effects
-  (`client.display.taa` and the rest, see `PostProcessingSettings`) are read from the same file at startup. Links Data+Render+Settings+Net+ClrHost+Profile+Log. Spawns a local server
+  (`client.display.taa` and the rest, see `PostProcessingSettings`) are read from the same file at startup. Links Data+Render+Audio+Settings+Net+ClrHost+Profile+Log. Spawns a local server
   for singleplayer; `--host` connects to an existing server instead.
 - **ECS3DEditor** (`apps/editor`) — client + ImGui tooling (object tree, inspector, asset browser, scene
   controls, the viewport transform gizmo, save/load). `--host`/`--port`/`--project` (folder or file; `--project` is also passed to the spawned server, and `--port` only when given)/`--token` (edit token when attaching to an existing
   edit server)/`--console`/`--server-console` (`--console` opens a console window; Windows builds are GUI-subsystem and have none by
   default)/`--log-file`/`--no-log-file`. By default spawns its own `--edit` server with a generated
-  token. Links Data+Render+EditorLib+Net+ClrHost+Profile+Log. It also registers a `RingBufferSink` for its Console panel, since
+  token. Links Data+Render+Audio+EditorLib+Net+ClrHost+Profile+Log. It also registers a `RingBufferSink` for its Console panel, since
   it is the only app with a panel to show one.
 - **A spawned local server is local only.** The editor and client pass it `--bind 127.0.0.1`
   (`net::spawnedServerBindArgument`), with or without an explicit `--port`, so other machines cannot reach it and

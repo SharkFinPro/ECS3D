@@ -1,0 +1,73 @@
+#include "AudioPlayback.h"
+#include <assets/AssetRegistry.h>
+#include <utility>
+
+#include <glm/geometric.hpp>
+#include <glm/matrix.hpp>
+
+AudioListenerPose audioListenerFromView(const glm::mat4& view)
+{
+  const glm::mat4 world = glm::inverse(view);
+
+  return {
+    .position = glm::vec3(world[3]),
+    .forward = -glm::normalize(glm::vec3(world[2])),
+    .up = glm::normalize(glm::vec3(world[1]))
+  };
+}
+
+AudioPlayback::AudioPlayback(const AssetRegistry& assets, const AudioEngineConfig& config)
+  : m_assets(assets), m_engine(config), m_system(m_engine)
+{}
+
+void AudioPlayback::setProjectRoot(std::filesystem::path projectRoot)
+{
+  m_clips.setProjectRoot(std::move(projectRoot));
+}
+
+void AudioPlayback::update(const AudioFrame& frame)
+{
+  if (m_scene != frame.scene || m_assetResetCount != frame.assetResetCount)
+  {
+    m_clips.reset();
+    m_scene = frame.scene;
+    m_assetResetCount = frame.assetResetCount;
+  }
+
+  m_clips.update(m_assets);
+
+  SceneStatus status = frame.objects ? frame.status : SceneStatus::stopped;
+  if (status == SceneStatus::running && m_minimized)
+  {
+    status = SceneStatus::paused;
+  }
+
+  const ObjectManager& objects = frame.objects ? *frame.objects : m_noObjects;
+  const auto listener = status == SceneStatus::stopped
+    ? std::nullopt
+    : chooseAudioListener(objects, frame.playerSlot, frame.fallbackListener);
+
+  m_system.update(status, frame.scene, objects, listener, [this](const uuids::uuid& uuid) {
+    return m_clips.get(m_assets, uuid);
+  });
+}
+
+void AudioPlayback::windowStateChanged(const bool minimized)
+{
+  m_minimized = minimized;
+
+  if (minimized)
+  {
+    m_system.pause();
+  }
+}
+
+AudioEngine& AudioPlayback::engine()
+{
+  return m_engine;
+}
+
+bool AudioPlayback::isLoading() const
+{
+  return m_clips.isLoading();
+}
