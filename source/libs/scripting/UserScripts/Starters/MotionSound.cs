@@ -25,6 +25,9 @@ public class MotionSound : ScriptBase
     [ExposeToEditor("Smooth Seconds")]
     private float m_smoothSeconds = 0.15f;
 
+    // Meters per second above which a move is taken to be a teleport or a respawn.
+    private const float TeleportSpeed = 50.0f;
+
     private AudioSource? m_source;
     private Vector3 m_lastPosition = Vector3.Zero;
     private float m_volume;
@@ -61,7 +64,7 @@ public class MotionSound : ScriptBase
         float speed = Vector3.Distance(position, m_lastPosition) / dt / StarterUtils.UnitsPerMeter;
         m_lastPosition = position;
 
-        float target = levelAt(speed);
+        float target = levelAt(speed > TeleportSpeed ? 0.0f : speed);
         float blend = m_smoothSeconds > 0.0f ? 1.0f - MathF.Exp(-dt / m_smoothSeconds) : 1.0f;
         m_level += (target - m_level) * blend;
 

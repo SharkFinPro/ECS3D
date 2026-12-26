@@ -21,6 +21,7 @@ public class DayNightSound : ScriptBase
     private float m_volume;
     private float m_sentVolume;
     private bool m_warnedNoLight;
+    private bool m_warnedPointLight;
 
     public override void start()
     {
@@ -42,11 +43,26 @@ public class DayNightSound : ScriptBase
             return;
         }
 
-        float volume = m_volume * StarterUtils.quantize(levelAt(height));
+        send(m_volume * StarterUtils.quantize(levelAt(height)));
+    }
+
+    private void send(float volume)
+    {
         if (volume != m_sentVolume)
         {
             m_sentVolume = volume;
-            m_source.setVolume(volume);
+            m_source!.setVolume(volume);
+        }
+    }
+
+    // A point light has no direction to read a height from.
+    private void silenceForPointLight()
+    {
+        send(0.0f);
+        if (!m_warnedPointLight)
+        {
+            m_warnedPointLight = true;
+            Log.warn($"DayNightSound: '{m_light}' is a point light, so the source stays silent.");
         }
     }
 
@@ -63,6 +79,12 @@ public class DayNightSound : ScriptBase
         if (!World.tryGetLightRenderer(uuid, out LightRenderer light))
         {
             warnNoLight();
+            return false;
+        }
+
+        if (light.getLightType() == LightType.Point)
+        {
+            silenceForPointLight();
             return false;
         }
 

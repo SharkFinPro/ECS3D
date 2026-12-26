@@ -37,12 +37,13 @@ public class ImpactSound : ScriptBase
     // A fast body is slowed to meet the surface a tick before the contact is reported, so one sample is too few.
     private const int SampleTicks = 3;
 
-    // World units beyond the object's scale within which a static object watches for incoming bodies.
+    // World units beyond the object's extent within which a static object watches for incoming bodies.
     private const float WatchMargin = 5.0f;
 
     private readonly Random m_random = new();
     private readonly Queue<Vector3> m_velocities = new();
     private Dictionary<string, Queue<Vector3>> m_nearby = new();
+    private Dictionary<string, Queue<Vector3>> m_previousNearby = new();
     private List<float> m_offsets = new();
     private string? m_parsedSemitones;
     private int m_lastOffset = -1;
@@ -50,6 +51,8 @@ public class ImpactSound : ScriptBase
     private AudioSource? m_source;
     private RigidBody? m_body;
     private bool m_trigger;
+    private float m_watchRadius;
+    private float m_dt;
     private float m_volume;
     private float m_pitch;
     private float m_sentVolume;
@@ -70,7 +73,8 @@ public class ImpactSound : ScriptBase
         m_volume = m_sentVolume = m_source.getVolume();
         m_pitch = m_sentPitch = m_source.getPitch();
         m_body = World.tryGetRigidBody(EntityId, out RigidBody body) ? body : null;
-        m_trigger = World.tryGetCollider(EntityId, out Collider collider) && collider.getIsTrigger();
+        m_trigger = isTrigger(EntityId);
+        m_watchRadius = watchRadius();
     }
 
     public override void fixedUpdate(float dt)
@@ -81,6 +85,7 @@ public class ImpactSound : ScriptBase
         }
 
         m_time += dt;
+        m_dt = dt;
         sampleVelocities();
 
         if (m_ringing && m_ringSeconds > 0.0f && m_time >= m_quietAt)
@@ -92,7 +97,8 @@ public class ImpactSound : ScriptBase
 
     public override void onCollisionEnter(string otherUuid)
     {
-        if (m_source == null || m_time < m_readyAt)
+        // A trigger stops nothing, so touching one is not a hit unless this object is the trigger.
+        if (m_source == null || m_time < m_readyAt || (!m_trigger && isTrigger(otherUuid)))
         {
             return;
         }
@@ -110,7 +116,7 @@ public class ImpactSound : ScriptBase
     {
         if (m_body != null && !m_trigger)
         {
-            return changeFrom(m_velocities, m_body.getVelocity());
+            return changeFrom(m_velocities, m_body);
         }
 
         if (!World.tryGetRigidBody(otherUuid, out RigidBody other))
@@ -118,21 +124,48 @@ public class ImpactSound : ScriptBase
             return 0.0f;
         }
 
-        Vector3 velocity = other.getVelocity();
-        return !m_trigger && m_nearby.TryGetValue(otherUuid, out Queue<Vector3>? history)
-            ? changeFrom(history, velocity)
-            : velocity.Length();
+        if (m_trigger)
+        {
+            return other.getVelocity().Length();
+        }
+
+        // Without a sample from before the contact there is nothing to tell what it took away.
+        return m_nearby.TryGetValue(otherUuid, out Queue<Vector3>? history) ? changeFrom(history, other) : 0.0f;
     }
 
-    private static float changeFrom(Queue<Vector3> history, Vector3 velocity)
+    // A body in free fall has gained gravity since a sample and a supported one has not, so the smaller of the two
+    // differences is what the contact did.
+    private float changeFrom(Queue<Vector3> history, RigidBody body)
     {
+        Vector3 velocity = body.getVelocity();
+        Vector3 fall = body.getDoGravity() ? new Vector3(0.0f, body.getGravity() * m_dt, 0.0f) : Vector3.Zero;
         float change = 0.0f;
+        int age = history.Count;
         foreach (Vector3 earlier in history)
         {
-            change = MathF.Max(change, Vector3.Distance(velocity, earlier));
+            float kept = Vector3.Distance(velocity, earlier);
+            float fallen = Vector3.Distance(velocity, earlier + fall * age);
+            change = MathF.Max(change, MathF.Min(kept, fallen));
+            age--;
         }
 
         return change;
+    }
+
+    private static bool isTrigger(string uuid) =>
+        World.tryGetCollider(uuid, out Collider collider) && collider.getIsTrigger();
+
+    // A box collider gives the object's extent; any other shape is taken to be no larger than the object's scale.
+    private float watchRadius()
+    {
+        Vector3 extent = transform.getScale();
+        if (World.tryGetCollider(EntityId, out Collider collider) && collider.getShape() == ColliderShape.Box &&
+            collider.tryGetBoxOffset(out Vector3 offset) && collider.tryGetBoxSize(out Vector3 size))
+        {
+            extent *= Vector3.Abs(offset) + Vector3.Abs(size);
+        }
+
+        return extent.Length() + WatchMargin;
     }
 
     private void sampleVelocities()
@@ -148,19 +181,17 @@ public class ImpactSound : ScriptBase
             return;
         }
 
-        var watched = new Dictionary<string, Queue<Vector3>>();
-        float radius = transform.getScale().Length() + WatchMargin;
-        foreach (string uuid in World.overlapSphere(transform.getPosition(), radius, ignoreUuid: EntityId))
+        (m_nearby, m_previousNearby) = (m_previousNearby, m_nearby);
+        m_nearby.Clear();
+        foreach (string uuid in World.overlapSphere(transform.getPosition(), m_watchRadius, ignoreUuid: EntityId))
         {
             if (World.tryGetRigidBody(uuid, out RigidBody body))
             {
-                Queue<Vector3> history = m_nearby.GetValueOrDefault(uuid) ?? new Queue<Vector3>();
+                Queue<Vector3> history = m_previousNearby.GetValueOrDefault(uuid) ?? new Queue<Vector3>();
                 sample(history, body.getVelocity());
-                watched[uuid] = history;
+                m_nearby[uuid] = history;
             }
         }
-
-        m_nearby = watched;
     }
 
     private static void sample(Queue<Vector3> history, Vector3 velocity)

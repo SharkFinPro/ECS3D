@@ -157,7 +157,7 @@ public class MotionSoundTests : SoundScriptFixture
   public void SmoothingDoesNotDependOnTheTickRate()
   {
     var sound = NewSound(smoothSeconds: 0.15f, volume: 1.0f);
-    Move(sound, 1.0f, 0.1f);
+    Move(sound, 1.0f);
     var coarse = Last("AudioSource.setVolume");
 
     var fine = NewSound(smoothSeconds: 0.15f, volume: 1.0f);
@@ -180,6 +180,18 @@ public class MotionSoundTests : SoundScriptFixture
 
     Move(sound, 0.05f);
 
+    Assert.Equal(0.7f, Last("AudioSource.setVolume"), 1e-6f);
+  }
+
+  [Fact]
+  public void AJumpTooFastToBeMovementIsIgnored()
+  {
+    var sound = NewSound();
+
+    Move(sound, 60.0f);
+    Assert.Equal(1, Count("AudioSource.setVolume"));
+
+    Move(sound, 1.0f);
     Assert.Equal(0.7f, Last("AudioSource.setVolume"), 1e-6f);
   }
 
