@@ -427,11 +427,12 @@ namespace {
                                                   "Bounce Pad"), paletteGreenTexture), {
       script("BouncePad", json::array({ floatField("m_strength", 2.4f) })),
       script("ColorOnHit", json::array({ stringField("m_hitTexture", paletteRedTexture) })),
-      // D major pentatonic, so the bounces play along with the music.
+      // Only D and A, so the steady bouncing never clashes with the music.
       script("ImpactSound", json::array({
-        stringField("m_semitones", "0,2,4,7,9,12,-3,-5"),
+        stringField("m_semitones", "0,7,-5"),
+        floatField("m_fullSpeed", 14.0f),
         floatField("m_cooldown", 0.3f),
-        floatField("m_ringSeconds", 1.0f)
+        floatField("m_ringSeconds", 1.3f)
       }))
     });
 
@@ -439,7 +440,7 @@ namespace {
       ramp,
       spawner("Ball Spawner", { -31.0f, 7.5f, 9.0f }, spherePrefab, 3.0f, 4, 0.5f),
       spawner("Capsule Spawner", { -31.0f, 7.5f, 11.0f }, capsulePrefab, 3.0f, 4, 0.5f),
-      withSound(pad, { .clip = padBounceSound, .volume = 0.5f, .minDistance = 4.0f, .maxDistance = 40.0f,
+      withSound(pad, { .clip = padBounceSound, .volume = 0.4f, .minDistance = 3.0f, .maxDistance = 24.0f,
                        .loop = false }),
       spawner("Dice Spawner", { -25.0f, 14.0f, 22.0f }, d20Prefab, 1.5f, 8, 1.2f)
     });

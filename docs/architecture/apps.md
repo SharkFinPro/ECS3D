@@ -102,7 +102,7 @@ its snapshot.
   spatial effects on the Earth, the Moon, the three spinner rings, the ring's portal swirl and the Watcher. Each ring's
   pitch is its spin rate over the 60 degrees per second the hum is one turn long at, so sound and spin stay in step.
   Starter scripts drive the rest: `MotionSound` on the Lift, the Ferry, the cart's chassis and Buddy, `ImpactSound` on
-  the Bounce Pad (pitched to the music's D major pentatonic) and every Tower Block, and `DayNightSound` on two birdsong
+  the Bounce Pad (on D and A, to suit the music) and every Tower Block, and `DayNightSound` on two birdsong
   and two cricket objects that follow the Sun.
   `DefaultShapes` builds the hulls of its Cylinder
   and Ramp prefabs from formula vertices through `buildConvexHull`. It also builds the nine shape library
