@@ -352,6 +352,38 @@ TEST(DefaultWelcome, TheSunStartsOnItsArcAimedAtTheArcCenter)
   EXPECT_GT(lightOf(sun).at("shadowDistance").get<float>(), 1.0f);
 }
 
+// The sun adds no diffuse light below the horizon, so ambient times color is all that shows away from the accents.
+TEST(DefaultWelcome, NightKeepsAFaintAmbientFill)
+{
+  const auto project = buildDefaultProject();
+
+  std::map<std::string, nlohmann::json> fields;
+  for (const auto& script : sceneNamed(project, "Welcome").at("scripts"))
+  {
+    if (script.at("className") == "DayNightCycle")
+    {
+      for (const auto& field : script.at("fields"))
+      {
+        fields.emplace(field.at("name").get<std::string>(), field.at("value"));
+      }
+    }
+  }
+
+  ASSERT_TRUE(fields.contains("m_nightAmbient"));
+  ASSERT_TRUE(fields.contains("m_nightColor"));
+
+  const float ambient = fields.at("m_nightAmbient").get<float>();
+  const auto fill = ambient * vec3At(fields.at("m_nightColor"));
+  for (int channel = 0; channel < 3; ++channel)
+  {
+    EXPECT_GE(fill[channel], 0.08f) << "channel " << channel;
+    EXPECT_LE(fill[channel], 0.25f) << "channel " << channel;
+  }
+
+  // Below the starter's day ambient, so the ground still darkens as the sun sets.
+  EXPECT_LT(ambient, 0.3f);
+}
+
 TEST(DefaultWelcome, EachAccentLightsTheGroundAtAboutHalfToFullBrightness)
 {
   const auto project = buildDefaultProject();
