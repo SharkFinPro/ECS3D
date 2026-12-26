@@ -96,15 +96,20 @@ def write_flac(name, samples):
 
 def write_effect(name):
     """Renders one of the Welcome landmark sounds into its file."""
-    write_flac(name, welcome_effects.rendered(name))
+    write_flac(name, welcome_effects.EFFECTS[name]())
 
 
 def main(names):
     """Writes the named sounds, or all of them."""
+    coin_rush = {"coin_pickup": coin_pickup, "arena_loop": arena_loop}
+    unknown = set(names) - {*coin_rush, *welcome_effects.EFFECTS, "welcome_theme"}
+    if unknown:
+        sys.exit(f"Unknown sounds: {', '.join(sorted(unknown))}")
+
     def wanted(name):
         return not names or name in names
 
-    for name, sound in (("coin_pickup", coin_pickup), ("arena_loop", arena_loop)):
+    for name, sound in coin_rush.items():
         if wanted(name):
             write_wav(OUTPUT / f"{name}.wav", sound())
 

@@ -1,4 +1,4 @@
-"""The sounds of the Welcome scene's landmarks. All loop without a seam and stay on D and A, to suit the music."""
+"""The sounds of the Welcome scene's landmarks. All loop without a seam and stay in D major, to suit the music."""
 
 import numpy as np
 
@@ -126,8 +126,3 @@ EFFECTS = {
     "portal_swirl": portal_swirl,
     "watcher_scan": watcher_scan,
 }
-
-
-def rendered(name):
-    """The samples of one effect by name."""
-    return EFFECTS[name]()

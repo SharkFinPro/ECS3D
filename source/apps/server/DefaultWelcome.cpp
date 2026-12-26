@@ -454,7 +454,7 @@ namespace {
 
   json spinnerRing(const std::string& name, const float z, const glm::vec3& axis, const float degrees)
   {
-    // The hum is one turn long at this rate, so the pitch keeps it in step with the spin.
+    // The hum is one turn long at this rate, so the pitch matches it to the speed of the spin.
     constexpr float humDegreesPerSecond = 60.0f;
 
     const auto ring = withScripts(makeObject(name, json::array({
