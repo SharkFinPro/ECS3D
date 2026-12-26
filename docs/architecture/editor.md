@@ -67,7 +67,7 @@ frame rate limit (`editor.display.vsync`/`editor.display.maxFps`, applied at ren
 `RenderingManager`; the numeric field commits on deactivation only, and `FramePacingNotes.h` decides the
 explanatory notes; its Reset to defaults covers frame pacing only), then a Rendering block with the Rendering type choice (`editor.display.renderingType`, `RenderingSettings`, deferred
 by default, ray tracing offered only where supported; `EditorApp` passes it to the engine at creation and applies the
-shading to the Scene View and the Particle Preview every frame, and the panel switches ray tracing as it changes);
+shading and the ray tracing switch every frame, so the panel only writes the preference);
 A Post processing block follows (`PostProcessingSettings`); the panel only writes the preferences, and `EditorApp`
 applies them to the Scene View and the Particle Preview every frame.
 Sound holds the five volume sliders and their reset ([audio.md](audio.md#volumes)).

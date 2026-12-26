@@ -5,7 +5,6 @@
 #include "FramePacingNotes.h"
 #include "KeybindDispatcher.h"
 #include "ModalPopups.h"
-#include "RayTracingApply.h"
 #include "SettingsPanelLayout.h"
 #include <AudioSettings.h>
 #include <EditorCameraSettings.h>
@@ -662,10 +661,8 @@ void SettingsPanel::displayRendering()
   if (ImGui::Combo("##renderingType", &selected,
                    supported ? "Deferred\0Forward\0Ray tracing\0" : "Deferred\0Forward\0"))
   {
-    const auto chosen = static_cast<renderingSettings::RenderingType>(selected);
-
-    renderingSettings::save(*m_settings, renderingSettings::editorKey, chosen);
-    applyRayTracing(*rendering, chosen == renderingSettings::RenderingType::rayTraced);
+    renderingSettings::save(*m_settings, renderingSettings::editorKey,
+                            static_cast<renderingSettings::RenderingType>(selected));
   }
 
   ImGui::PushTextWrapPos(0.0f);

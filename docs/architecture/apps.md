@@ -123,7 +123,8 @@ its snapshot.
   `client.display.vsync` and `client.display.maxFps` in `client-settings.json` (default vsync on, no cap); vsync on
   is FIFO and off is immediate with the engine's fallback, and the effective mode is logged at startup (a warning
   when vsync off ended on any other mode). The post effects
-  (`client.display.taa` and the rest, see `PostProcessingSettings`) and `client.display.renderingType` are read from the same file at startup. F2, fixed
+  (`client.display.taa` and the rest, see `PostProcessingSettings`) and `client.display.renderingType` are read
+  from the same file at startup. F2, fixed
   in the client, shows the volume sliders ([audio.md](audio.md#volumes)); while the pointer is on them, the game
   gets no clicks or scrolling. Links Data+Render+Audio+Settings+Net+ClrHost+Profile+Log. Spawns a local server
   for singleplayer; `--host` connects to an existing server instead.

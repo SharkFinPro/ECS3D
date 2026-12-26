@@ -26,6 +26,7 @@
 #include <PostProcessingConversion.h>
 #include <PostProcessingSettings.h>
 #include <RenderingSettings.h>
+#include <RayTracingApply.h>
 #include <RenderingTypeConversion.h>
 #include <RenderSystem.h>
 #include <ComponentEditor.h>
@@ -586,10 +587,10 @@ void EditorApp::createRenderer()
   const bool vsync = framePacingSettings::readVsync(*m_settings, framePacingSettings::editorKeys);
   const int maxFps = framePacingSettings::readMaxFps(*m_settings, framePacingSettings::editorKeys);
 
-  // Unlike the client, the editor keeps the custom ImGui style.
   // Without this the engine ray traces wherever the device can; it ignores the request elsewhere.
   const auto renderingType = renderingSettings::load(*m_settings, renderingSettings::editorKey);
 
+  // Unlike the client, the editor keeps the custom ImGui style.
   const vke::EngineConfig engineConfig {
     .window {
       .width = 1280,
@@ -825,7 +826,16 @@ void EditorApp::applyViewSettings() const
 {
   const auto postProcess = toPostProcessSettings(
     postProcessingSettings::load(*m_settings, postProcessingSettings::editorKeys));
-  const auto shading = toViewShading(renderingSettings::load(*m_settings, renderingSettings::editorKey));
+  const auto type = renderingSettings::load(*m_settings, renderingSettings::editorKey);
+  const auto shading = toViewShading(type);
+
+  // Compared with the engine's state, so a value another editor wrote to the shared file takes effect too.
+  const auto rendering = m_renderer->getRenderingManager();
+  const bool rayTracing = usesRayTracing(renderingSettings::supportedType(type, rendering->supportsRayTracing()));
+  if (rayTracing != rendering->isRayTracingEnabled())
+  {
+    applyRayTracing(*rendering, rayTracing);
+  }
 
   for (const auto& view : { m_sceneView, m_particlePreviewView })
   {
