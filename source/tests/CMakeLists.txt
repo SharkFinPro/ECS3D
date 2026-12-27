@@ -266,6 +266,7 @@ add_executable(${PROJECT_NAME}
   PostProcessingConversionTest.cpp
   RenderingSettingsTest.cpp
   SkyConversionTest.cpp
+  FogConversionTest.cpp
   EditorLayoutSettingsTest.cpp
   EditorTerrainSettingsTest.cpp
   GizmoTest.cpp

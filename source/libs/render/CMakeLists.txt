@@ -51,6 +51,7 @@ target_compile_definitions(ECS3DRenderCore PRIVATE GLM_FORCE_DEPTH_ZERO_TO_ONE)
 add_library(${PROJECT_NAME}
   AtlasPageSchedule.h
   CameraCut.h
+  FogConversion.h
   PostProcessingConversion.h
   SkyConversion.h
   RenderSystem.cpp

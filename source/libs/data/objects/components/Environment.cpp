@@ -21,11 +21,12 @@ namespace {
     }
   }
 
-  void takeColor(glm::vec3& held, const glm::vec3& value)
+  void takeColor(glm::vec3& held, const glm::vec3& value, const float low = Environment::minColor,
+                 const float high = Environment::maxColor)
   {
     if (finiteCheck::isFinite(value))
     {
-      held = glm::clamp(value, Environment::minColor, Environment::maxColor);
+      held = glm::clamp(value, low, high);
     }
   }
 
@@ -52,6 +53,7 @@ Environment::Environment()
   : Component(ComponentType::environment)
 {
   loadVariable(m_sky);
+  loadVariable(m_fog);
 }
 
 SkySettings Environment::getSky() const
@@ -84,9 +86,30 @@ void Environment::setSky(const SkySettings& sky)
   m_sky.set(held);
 }
 
+FogSettings Environment::getFog() const
+{
+  return m_fog.get();
+}
+
+void Environment::setFog(const FogSettings& fog)
+{
+  FogSettings held = m_fog.get();
+
+  takeColor(held.color, fog.color, minFogColor, maxFogColor);
+  takeClamped(held.density, fog.density, minFogDensity, maxFogDensity);
+  takeClamped(held.heightFalloff, fog.heightFalloff, minFogHeightFalloff, maxFogHeightFalloff);
+  takeClamped(held.baseHeight, fog.baseHeight, minFogBaseHeight, maxFogBaseHeight);
+  takeClamped(held.anisotropy, fog.anisotropy, minFogAnisotropy, maxFogAnisotropy);
+  takeClamped(held.maxDistance, fog.maxDistance, minFogDistance, maxFogDistance);
+  takeClamped(held.ambientIntensity, fog.ambientIntensity, minFogAmbient, maxFogAmbient);
+
+  m_fog.set(held);
+}
+
 nlohmann::json Environment::serialize()
 {
   const SkySettings sky = m_sky.getInitialValue();
+  const FogSettings fog = m_fog.getInitialValue();
 
   return {
     { "type", "Environment" },
@@ -100,7 +123,14 @@ nlohmann::json Environment::serialize()
     { "discGlow", sky.discGlow },
     { "discGlowFalloff", sky.discGlowFalloff },
     { "starIntensity", sky.starIntensity },
-    { "starDensity", sky.starDensity }
+    { "starDensity", sky.starDensity },
+    { "fogColor", vec3Json(fog.color) },
+    { "fogDensity", fog.density },
+    { "fogHeightFalloff", fog.heightFalloff },
+    { "fogBaseHeight", fog.baseHeight },
+    { "fogAnisotropy", fog.anisotropy },
+    { "fogMaxDistance", fog.maxDistance },
+    { "fogAmbient", fog.ambientIntensity }
   };
 }
 
@@ -121,7 +151,18 @@ void Environment::loadFromJSON(const nlohmann::json& componentData)
   readFloatField(*this, componentData, "starIntensity", sky.starIntensity);
   readFloatField(*this, componentData, "starDensity", sky.starDensity);
 
+  FogSettings fog = m_fog.get();
+
+  readVec3Field(*this, componentData, "fogColor", fog.color);
+  readFloatField(*this, componentData, "fogDensity", fog.density);
+  readFloatField(*this, componentData, "fogHeightFalloff", fog.heightFalloff);
+  readFloatField(*this, componentData, "fogBaseHeight", fog.baseHeight);
+  readFloatField(*this, componentData, "fogAnisotropy", fog.anisotropy);
+  readFloatField(*this, componentData, "fogMaxDistance", fog.maxDistance);
+  readFloatField(*this, componentData, "fogAmbient", fog.ambientIntensity);
+
   setSky(sky);
+  setFog(fog);
 }
 
 void Environment::pack(net::Message& message) const
@@ -141,6 +182,16 @@ void Environment::pack(net::Message& message) const
   message.write(sky.discGlowFalloff);
   message.write(sky.starIntensity);
   message.write(sky.starDensity);
+
+  const FogSettings fog = m_fog.get();
+
+  message.write(fog.color);
+  message.write(fog.density);
+  message.write(fog.heightFalloff);
+  message.write(fog.baseHeight);
+  message.write(fog.anisotropy);
+  message.write(fog.maxDistance);
+  message.write(fog.ambientIntensity);
 }
 
 void Environment::unpack(net::MessageReader& messageReader)
@@ -159,6 +210,16 @@ void Environment::unpack(net::MessageReader& messageReader)
   sky.starIntensity = messageReader.read<float>();
   sky.starDensity = messageReader.read<float>();
 
+  FogSettings fog;
+
+  fog.color = messageReader.read<glm::vec3>();
+  fog.density = messageReader.read<float>();
+  fog.heightFalloff = messageReader.read<float>();
+  fog.baseHeight = messageReader.read<float>();
+  fog.anisotropy = messageReader.read<float>();
+  fog.maxDistance = messageReader.read<float>();
+  fog.ambientIntensity = messageReader.read<float>();
+
   componentField::requireFinite(sky.zenithColor, "Environment: zenithColor is not finite");
   componentField::requireFinite(sky.horizonColor, "Environment: horizonColor is not finite");
   componentField::requireFinite(sky.groundColor, "Environment: groundColor is not finite");
@@ -170,6 +231,14 @@ void Environment::unpack(net::MessageReader& messageReader)
   componentField::requireFinite(sky.discGlowFalloff, "Environment: discGlowFalloff is not finite");
   componentField::requireFinite(sky.starIntensity, "Environment: starIntensity is not finite");
   componentField::requireFinite(sky.starDensity, "Environment: starDensity is not finite");
+  componentField::requireFinite(fog.color, "Environment: fogColor is not finite");
+  componentField::requireFinite(fog.density, "Environment: fogDensity is not finite");
+  componentField::requireFinite(fog.heightFalloff, "Environment: fogHeightFalloff is not finite");
+  componentField::requireFinite(fog.baseHeight, "Environment: fogBaseHeight is not finite");
+  componentField::requireFinite(fog.anisotropy, "Environment: fogAnisotropy is not finite");
+  componentField::requireFinite(fog.maxDistance, "Environment: fogMaxDistance is not finite");
+  componentField::requireFinite(fog.ambientIntensity, "Environment: fogAmbient is not finite");
 
   setSky(sky);
+  setFog(fog);
 }

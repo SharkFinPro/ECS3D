@@ -841,7 +841,11 @@ void EditorApp::applyViewSettings() const
   {
     if (view)
     {
-      view->setPostProcessSettings(postProcess);
+      // The fog is the scene's, which RenderSystem sets.
+      auto settings = postProcess;
+      settings.fog = view->getPostProcessSettings().fog;
+
+      view->setPostProcessSettings(settings);
       view->setShading(shading);
     }
   }

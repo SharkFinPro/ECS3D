@@ -142,8 +142,8 @@ namespace {
         return result;
       }
       case nlohmann::json::value_t::number_float:
-        // Volume defaults to its upper limit, so it can only change downwards.
-        return value.get<double>() + (field == "volume" ? -0.25 : 0.25);
+        // These default to their upper limit, so they can only change downwards.
+        return value.get<double>() + (field == "volume" || field == "fogColor" ? -0.25 : 0.25);
       case nlohmann::json::value_t::number_integer:
       case nlohmann::json::value_t::number_unsigned:
         return changedInteger(value.get<std::int64_t>());

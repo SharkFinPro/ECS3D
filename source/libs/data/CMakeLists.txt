@@ -174,6 +174,7 @@ add_library(${PROJECT_NAME}
   objects/components/Environment.cpp
   objects/components/Environment.h
   objects/components/SkySettings.h
+  objects/components/FogSettings.h
   objects/components/AudioSource.cpp
   objects/components/AudioSource.h
   objects/components/Camera.cpp

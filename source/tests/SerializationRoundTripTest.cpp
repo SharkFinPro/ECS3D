@@ -247,6 +247,7 @@ namespace {
 
     const auto environment = std::make_shared<Environment>();
     environment->setSky({ .horizonColor = { 0.5f, 0.25f, 0.125f }, .starDensity = 0.75f });
+    environment->setFog({ .color = { 0.25f, 0.5f, 0.75f }, .density = 0.125f, .baseHeight = 4.0f });
     child->addComponent(environment);
   }
 
@@ -727,6 +728,8 @@ namespace {
     const auto environment = child->getComponent<Environment>(ComponentType::environment);
     ASSERT_NE(environment, nullptr);
     EXPECT_EQ(environment->getSky(), (SkySettings{ .horizonColor = { 0.5f, 0.25f, 0.125f }, .starDensity = 0.75f }));
+    EXPECT_EQ(environment->getFog(), (FogSettings{ .color = { 0.25f, 0.5f, 0.75f }, .density = 0.125f,
+                                                   .baseHeight = 4.0f }));
 
     const auto body = findByName(project, "Body");
     ASSERT_NE(body, nullptr);
