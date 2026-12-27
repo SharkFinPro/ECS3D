@@ -41,6 +41,8 @@ public:
 
   [[nodiscard]] std::optional<int32_t> slotOf(int32_t connId) const;
 
+  [[nodiscard]] std::optional<int32_t> connectionOf(int32_t slot) const;
+
   // Every held slot, ascending.
   [[nodiscard]] std::vector<int32_t> heldSlots() const;
 

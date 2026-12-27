@@ -4,15 +4,19 @@
 #include "objects/components/AudioGroup.h"
 #include <Protocol.h>
 #include <glm/vec3.hpp>
+#include <cstdint>
+#include <optional>
 #include <uuid.h>
 
-// A sound a script asked every view to play once at a fixed position (MessageType::playSound).
+// A sound a script asked views to play once at a fixed position (MessageType::playSound).
 struct OneShotSound {
   uuids::uuid clip;
   glm::vec3 position{0.0f};
   // In [0, 1].
   float volume = 1.0f;
   AudioGroup group = AudioGroup::effects;
+  // The only player slot that hears it, or every view when empty. The server routes by it; it is not packed.
+  std::optional<int32_t> playerSlot;
 };
 
 namespace replication {

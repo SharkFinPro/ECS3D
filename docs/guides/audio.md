@@ -63,6 +63,16 @@ Every player hears it, fading over the default distances above. It cannot be mov
 and plays nothing when the scene is not running, the uuid is not a sound, a number is not finite or too many sounds
 were played this tick.
 
+For a sound only one player should hear, such as a pickup chime, use `World.playSoundFor`. It takes that player's
+slot (`PlayerController.getPlayerSlot()`) ahead of the same arguments:
+
+```csharp
+bool World.playSoundFor(int playerSlot, string clipUuid, Vector3 position, float volume = 1f,
+                        AudioGroup group = AudioGroup.Effects)
+```
+
+A slot nobody holds hears nothing. A slot outside 0 to 255 returns false.
+
 To control a sound on an object, get its source with
 `World.tryGetAudioSource(uuid, out AudioSource audioSource)`. It has `play()`, `stop()` and `restart()`, and a
 getter and setter for each field, with `setClip(string)` and `getClipUUID()` for the clip.
@@ -131,6 +141,6 @@ that is still set to play, including a one-shot that has already ended.
 
 - At most 64 sounds play at once, counting sources and `World.playSound`. Past that the least audible are left out:
   quiet or far ones first. A looping source comes back when there is room.
-- At most 32 `World.playSound` calls in one tick; the rest are dropped.
+- At most 32 `World.playSound` and `World.playSoundFor` calls in one tick; the rest are dropped.
 - A file loads the first time it is needed. A source starts when it is ready, but `World.playSound` waits only half
   a second, so the first play of a long clip may be dropped even though the call returned true.

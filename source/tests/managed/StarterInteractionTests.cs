@@ -361,7 +361,7 @@ public unsafe class StarterInteractionTests : IDisposable
   }
 
   [Fact]
-  public void Collectible_PlaysItsSoundOnceWhereItIsTaken()
+  public void Collectible_PlaysItsSoundOnceToTheCollectorWhereItIsTaken()
   {
     var coin = NewCollectible();
     coin.initComponents();
@@ -371,7 +371,8 @@ public unsafe class StarterInteractionTests : IDisposable
     coin.onCollisionEnter("p1");
     coin.onCollisionEnter("p2");
 
-    Assert.Equal(new[] { "World.playSound(chime,1,2,3,1,1)" }, CallsTo("World.playSound"));
+    Assert.Equal(new[] { "World.playSoundFor(2,chime,1,2,3,1,1)" }, CallsTo("World.playSoundFor"));
+    Assert.Empty(CallsTo("World.playSound"));
   }
 
   [Fact]
@@ -381,7 +382,7 @@ public unsafe class StarterInteractionTests : IDisposable
 
     coin.onCollisionEnter("p1");
 
-    Assert.Empty(CallsTo("World.playSound"));
+    Assert.Empty(CallsTo("World.playSoundFor"));
   }
 
   [Fact]

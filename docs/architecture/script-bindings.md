@@ -55,6 +55,7 @@ class named `Environment` would make `System.Environment` ambiguous in scripts.
 `WorldBindings::playSound` queues a one-shot [sound](replication.md) on `BindingContext` rather than changing the
 scene: it takes the clip uuid, position, volume (clamped to [0, 1]) and group, and returns false, queuing nothing, for a
 clip that is no `AssetType::Audio` record, a non-finite number, an unknown group, a stopped scene or a full tick.
+`playSoundFor` queues the same with a player slot and also refuses a slot outside 0..`maxPlayerSlot`.
 The current scene's scene scripts are reached through `World.tryGetSceneScript<T>` or, from any script,
 `getSceneScript<T>` and `requireSceneScript<T>`, which logs one error per caller instance and type for each stretch when
 none is attached. A faulted scene script is skipped, as an object script is.

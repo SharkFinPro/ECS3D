@@ -195,8 +195,9 @@ that has `destroyWhenFinished` on, through the same `objectSpawned` path as `spa
 (scene stopped, uuid not a `ParticleEffect` whose body loads). `ParticleLifetimeSystem` (sim, ticked by `ServerApp`
 after the script events) marks it for deletion once the effect's finite duration plus a short grace has elapsed from
 its play start, and records the destroy so it replicates like a script destroy. A looping effect never finishes.
-`World.playSound(clipUuid, position, volume = 1, group = Effects)` plays an audio asset once on every joined client. It
-spawns nothing, so it is not a structural operation and cannot be stopped; see [replication.md](replication.md).
+`World.playSound(clipUuid, position, volume = 1, group = Effects)` plays an audio asset once on every joined client,
+and `World.playSoundFor(playerSlot, ...)` only for the player holding that slot. Neither spawns anything, so neither
+is a structural operation or can be stopped; see [replication.md](replication.md).
 `ComponentOpsBindings` (`World.hasComponent`/`addComponent`/`removeComponent`/`getComponentTypes`) gives
 scripts generic access to an object's component set, keyed by the same `ComponentRegistry` type-name
 strings unpack/loadFromJSON use ("RigidBody", "Box", "Sphere", ...) rather than `ComponentType`'s packed

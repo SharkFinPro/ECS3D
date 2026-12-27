@@ -6,6 +6,7 @@
 
 #include "NewUuid.h"
 #include "OneShotSound.h"
+#include "PlayerSlots.h"
 #include "assets/AssetRegistry.h"
 #include "objects/ObjectManager.h"
 
@@ -18,6 +19,7 @@
 #include <cstdint>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <utility>
@@ -235,12 +237,67 @@ TEST(PlaySoundReplication, SendsInOrderToTheJoinedConnectionsOnly)
   const auto first = someSound();
   const auto second = someSound();
 
-  replicateSounds({ first, second }, {}, send);
+  const auto nobody = [](int32_t) { return std::optional<int32_t>(); };
+
+  replicateSounds({ first, second }, {}, nobody, send);
   EXPECT_TRUE(sent.empty());
 
-  replicateSounds({ first, second }, { 4, 7 }, send);
+  replicateSounds({ first, second }, { 4, 7 }, nobody, send);
   ASSERT_EQ(sent.size(), 2u);
   EXPECT_EQ(sent[0].first, (std::vector<int32_t>{ 4, 7 }));
   EXPECT_EQ(sent[0].second.clip, first.clip);
   EXPECT_EQ(sent[1].second.clip, second.clip);
+}
+
+TEST(PlaySoundReplication, ASlotsSoundGoesOnlyToTheJoinedConnectionHoldingIt)
+{
+  PlayerSlotTable slots;
+  ASSERT_EQ(slots.assign(4), 0);
+  ASSERT_EQ(slots.assign(7), 1);
+  ASSERT_EQ(slots.assign(9), 2);
+  const auto holder = [&slots](const int32_t slot) { return slots.connectionOf(slot); };
+
+  std::vector<std::pair<std::vector<int32_t>, uuids::uuid>> sent;
+  const auto send = [&sent](const std::vector<int32_t>& connections, const net::Message& message) {
+    sent.emplace_back(connections, replication::readPlaySound(message).clip);
+  };
+
+  auto forSecond = someSound();
+  forSecond.playerSlot = 1;
+  const auto forAll = someSound();
+  auto forNotJoined = someSound();
+  forNotJoined.playerSlot = 2;
+  auto forUnheld = someSound();
+  forUnheld.playerSlot = 3;
+
+  replicateSounds({ forSecond, forNotJoined, forUnheld, forAll }, { 4, 7 }, holder, send);
+
+  ASSERT_EQ(sent.size(), 2u);
+  EXPECT_EQ(sent[0].first, (std::vector<int32_t>{ 7 }));
+  EXPECT_EQ(sent[0].second, forSecond.clip);
+  EXPECT_EQ(sent[1].first, (std::vector<int32_t>{ 4, 7 }));
+  EXPECT_EQ(sent[1].second, forAll.clip);
+}
+
+TEST_F(PlaySoundBindingTest, QueuesASlotsSoundWithItsSlot)
+{
+  EXPECT_TRUE(bindings.playSoundFor(2, clipText.c_str(), 0, 0, 0, 1, 1));
+  EXPECT_TRUE(play(clipText));
+
+  const auto sounds = BindingContext::takeSounds();
+  ASSERT_EQ(sounds.size(), 2u);
+  EXPECT_EQ(sounds[0].playerSlot, 2);
+  EXPECT_FALSE(sounds[1].playerSlot.has_value());
+}
+
+TEST_F(PlaySoundBindingTest, RefusesASlotNobodyCanHoldAndTheSameBadArguments)
+{
+  EXPECT_FALSE(bindings.playSoundFor(-1, clipText.c_str(), 0, 0, 0, 1, 1));
+  EXPECT_FALSE(bindings.playSoundFor(maxPlayerSlot + 1, clipText.c_str(), 0, 0, 0, 1, 1));
+  EXPECT_FALSE(bindings.playSoundFor(0, nullptr, 0, 0, 0, 1, 1));
+  EXPECT_FALSE(bindings.playSoundFor(0, clipText.c_str(), notANumber, 0, 0, 1, 1));
+  EXPECT_TRUE(BindingContext::takeSounds().empty());
+
+  EXPECT_TRUE(bindings.playSoundFor(maxPlayerSlot, clipText.c_str(), 0, 0, 0, 1, 1));
+  EXPECT_EQ(BindingContext::takeSounds().size(), 1u);
 }

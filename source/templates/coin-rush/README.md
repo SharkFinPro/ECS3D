@@ -11,7 +11,7 @@ the north and south edges. Two purple pushers slide back and forth and shove any
 off the central dais every few seconds, and bodies bump each other, so knocking a rival into the void is a
 strategy. Falling off respawns you at your corner.
 
-Each coin chimes where it is picked up, and a soft loop plays in the arena.
+Each coin chimes where it is picked up, for the player who took it, and a soft loop plays in the arena.
 
 A round lasts 90 seconds. The highest score wins and is written to the log, scores reset after a 5-second
 break, and the next round starts.

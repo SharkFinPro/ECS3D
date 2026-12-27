@@ -9,7 +9,9 @@
 #include <objects/ObjectManager.h>
 #include <objects/components/Component.h>
 #include <cstdint>
+#include <algorithm>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <uuid.h>
 #include <vector>
@@ -86,10 +88,11 @@ void replicateStructuralChanges(ObjectManager* objectManager, TakeComponentEdits
   }
 }
 
-// Sends a tick's sounds in order to the joined connections only, so a later join hears none of them.
-template <typename SendToConnections>
+// Sends a tick's sounds in order to the joined connections only, so a later join hears none of them. A sound for
+// one player slot goes to the joined connection holding it, and nowhere when there is none.
+template <typename ConnectionOfSlot, typename SendToConnections>
 void replicateSounds(const std::vector<OneShotSound>& sounds, const std::vector<int32_t>& joined,
-                     SendToConnections&& sendToConnections)
+                     ConnectionOfSlot&& connectionOfSlot, SendToConnections&& sendToConnections)
 {
   if (joined.empty())
   {
@@ -98,7 +101,17 @@ void replicateSounds(const std::vector<OneShotSound>& sounds, const std::vector<
 
   for (const auto& sound : sounds)
   {
-    sendToConnections(joined, replication::buildPlaySound(sound));
+    if (!sound.playerSlot)
+    {
+      sendToConnections(joined, replication::buildPlaySound(sound));
+      continue;
+    }
+
+    const std::optional<int32_t> holder = connectionOfSlot(*sound.playerSlot);
+    if (holder && std::ranges::find(joined, *holder) != joined.end())
+    {
+      sendToConnections({ *holder }, replication::buildPlaySound(sound));
+    }
   }
 }
 

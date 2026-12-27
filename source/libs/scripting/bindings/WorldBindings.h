@@ -2,6 +2,7 @@
 #define WORLDBINDINGS_H
 
 #include <cstdint>
+#include <optional>
 
 // Scene/world queries exposed to scripts. Mirrors the TransformBindings pattern: a C-ABI struct of
 // function pointers registered with the managed side through Bridge, resolved against the server's
@@ -25,6 +26,9 @@ struct WorldBindings
   bool(*setObjectName)(const char* uuid, const char* name);
   const char*(*spawnEffect)(const char* effectUuid, float x, float y, float z, float rx, float ry, float rz);
   bool(*playSound)(const char* clipUuid, float x, float y, float z, float volume, uint8_t group);
+
+  bool(*playSoundFor)(int32_t playerSlot, const char* clipUuid, float x, float y, float z, float volume,
+                      uint8_t group);
 };
 
 class WorldBindingsProvider {
@@ -61,6 +65,12 @@ private:
   // Queues a one-shot sound for every view; no object is made. False for a clip that is not an Audio asset, a
   // non-finite argument, an unknown group, a stopped scene or the per-tick cap. The volume is clamped to [0, 1].
   static bool bindPlaySound(const char* clipUuid, float x, float y, float z, float volume, uint8_t group);
+
+  static bool bindPlaySoundFor(int32_t playerSlot, const char* clipUuid, float x, float y, float z, float volume,
+                               uint8_t group);
+
+  static bool queueSound(std::optional<int32_t> playerSlot, const char* clipUuid, float x, float y, float z,
+                         float volume, uint8_t group);
 
   // Ray/overlap queries delegate to the sim implementation the app injected into BindingContext. Both
   // return a comma-delimited string the managed side parses: raycast -> "uuid,dist,px,py,pz,nx,ny,nz" (or

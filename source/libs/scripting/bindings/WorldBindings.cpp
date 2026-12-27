@@ -1,6 +1,7 @@
 #include "WorldBindings.h"
 #include "BindingContext.h"
 #include <Log.h>
+#include <PlayerSlots.h>
 #include <assets/AssetRegistry.h>
 #include <objects/Object.h>
 #include <objects/ObjectManager.h>
@@ -77,7 +78,8 @@ WorldBindings WorldBindingsProvider::getBindings()
     .spawnPrefab = &bindSpawnPrefab,
     .setObjectName = &bindSetObjectName,
     .spawnEffect = &bindSpawnEffect,
-    .playSound = &bindPlaySound
+    .playSound = &bindPlaySound,
+    .playSoundFor = &bindPlaySoundFor
   };
 }
 
@@ -362,6 +364,24 @@ const char* WorldBindingsProvider::bindSpawnEffect(const char* effectUuid, const
 bool WorldBindingsProvider::bindPlaySound(const char* clipUuid, const float x, const float y, const float z,
                                           const float volume, const uint8_t group)
 {
+  return queueSound(std::nullopt, clipUuid, x, y, z, volume, group);
+}
+
+bool WorldBindingsProvider::bindPlaySoundFor(const int32_t playerSlot, const char* clipUuid, const float x,
+                                             const float y, const float z, const float volume, const uint8_t group)
+{
+  // No connection can hold such a slot, so there is nobody to send to.
+  if (playerSlot < 0 || playerSlot > maxPlayerSlot)
+  {
+    return false;
+  }
+
+  return queueSound(playerSlot, clipUuid, x, y, z, volume, group);
+}
+
+bool WorldBindingsProvider::queueSound(const std::optional<int32_t> playerSlot, const char* clipUuid, const float x,
+                                       const float y, const float z, const float volume, const uint8_t group)
+{
   const auto objectManager = BindingContext::getObjectManager();
   const auto assetRegistry = BindingContext::getAssetRegistry();
   if (!objectManager || !assetRegistry || !clipUuid)
@@ -391,7 +411,7 @@ bool WorldBindingsProvider::bindPlaySound(const char* clipUuid, const float x, c
 
   return BindingContext::recordSound({ .clip = parsed.value(), .position = { x, y, z },
                                        .volume = std::clamp(volume, 0.0f, 1.0f),
-                                       .group = static_cast<AudioGroup>(group) });
+                                       .group = static_cast<AudioGroup>(group), .playerSlot = playerSlot });
 }
 
 void WorldBindingsProvider::bindDestroyObject(const char* uuid, const bool keepChildren)
