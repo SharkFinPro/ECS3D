@@ -14,6 +14,8 @@
 #include <Protocol.h>
 #include <RingBufferSink.h>
 
+#include <gtest/gtest.h>
+
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
