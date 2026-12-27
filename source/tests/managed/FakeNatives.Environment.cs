@@ -28,7 +28,7 @@ internal static unsafe class FakeEnvironmentNatives
   internal static readonly List<(string Uuid, FogSettings Fog)> FogsSet = new();
 
   // When set, setFog stores what this returns as the object's fog, as the engine's clamping setter does.
-  internal static Func<FogSettings, FogSettings>? StoreFog;
+  internal static Func<FogSettings, FogSettings>? StoreFog { get; set; }
 
   [UnmanagedCallersOnly]
   private static byte GetFog(IntPtr u, FogSettings* fog)
