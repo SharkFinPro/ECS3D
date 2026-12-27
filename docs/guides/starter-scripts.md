@@ -250,10 +250,10 @@ down a ramp, and its Ground, where bodies thrown by the blast pads kick up dust.
 
 ### Collectible
 
-Object script. Touching a player publishes a collected event, plays its sound, then the pickup destroys itself.
-Give its collider the trigger flag so players pass through it. Objects without a `PlayerController` are ignored,
-and it publishes only once. Sound is the uuid of an audio asset, played at the pickup's position (see
-[Audio](audio.md)); blank plays none.
+Object script. Touching a player publishes a collected event, plays its sound to that player, then the pickup destroys
+itself. Give its collider the trigger flag so players pass through it. Objects without a `PlayerController` are
+ignored, and it publishes only once. Sound is the uuid of an audio asset, heard only by the collector at the pickup's
+position (see [Audio](audio.md)); blank plays none.
 
 | Label | Type | Default |
 |-------|------|---------|

@@ -45,6 +45,19 @@ std::optional<int32_t> PlayerSlotTable::release(const int32_t connId)
   return slot;
 }
 
+std::optional<int32_t> PlayerSlotTable::connectionOf(const int32_t slot) const
+{
+  for (const auto& [connId, held] : m_connectionSlots)
+  {
+    if (held == slot)
+    {
+      return connId;
+    }
+  }
+
+  return std::nullopt;
+}
+
 std::optional<int32_t> PlayerSlotTable::slotOf(const int32_t connId) const
 {
   const auto it = m_connectionSlots.find(connId);

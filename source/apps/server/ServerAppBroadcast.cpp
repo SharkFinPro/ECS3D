@@ -285,6 +285,10 @@ void ServerApp::broadcastSounds() const
 {
   replicateSounds(BindingContext::takeSounds(),
                   std::vector<int32_t>(m_joinedConnections.begin(), m_joinedConnections.end()),
+                  [this](const int32_t slot)
+                  {
+                    return m_playerSlots.connectionOf(slot);
+                  },
                   [this](const std::vector<int32_t>& connections, const net::Message& message)
                   {
                     m_netServer->sendToConnections(connections, message);

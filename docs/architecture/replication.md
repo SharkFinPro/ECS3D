@@ -40,10 +40,11 @@ connections only, unicast via `NetServer::sendToEditors` rather than broadcast t
 A script's one-shot sound (`World.playSound`) is a `playSound` message and changes no state on either side: clip uuid,
 position, volume and group (`data/OneShotSound.{h,cpp}`). The server sends a tick's sounds in order, after that
 iteration's snapshots and structural changes, to the connections that have joined, so a later joiner hears none of
-them. A tick takes at most `BindingContext::maxSoundsPerTick` (32), with one warning per scene run, and a stopped or
-switched scene drops what is still queued. A view refuses a malformed one like any other bad message. It needs no new
-`TransportBackend.ProtocolVersion`, since only the server sends it and a view that does not know the type ignores it.
-Playback is in [audio.md](audio.md#one-shot-sounds).
+them. A `World.playSoundFor` sound names a player slot and goes only to the joined connection holding it; the slot
+stays on the server, so the message is the same. A tick takes at most `BindingContext::maxSoundsPerTick` (32), with
+one warning per scene run, and a stopped or switched scene drops what is still queued. A view refuses a malformed one
+like any other bad message. It needs no new `TransportBackend.ProtocolVersion`, since only the server sends it and a
+view that does not know the type ignores it. Playback is in [audio.md](audio.md#one-shot-sounds).
 
 Every snapshot is sent for a `net::SnapshotReason` that `broadcastSnapshot` requires of its caller, and `ServerApp`
 records its payload size (without the type byte the traffic counters add), build time and recipients in a 32-entry

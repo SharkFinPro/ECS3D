@@ -111,7 +111,7 @@ bool BindingContext::recordSound(const OneShotSound& sound)
   {
     if (!s_soundCapWarned)
     {
-      Log::warn(LogCategory::script, "World.playSound: more than " + std::to_string(maxSoundsPerTick)
+      Log::warn(LogCategory::script, "World.playSound/playSoundFor: more than " + std::to_string(maxSoundsPerTick)
         + " sounds in one tick; the rest are dropped.");
       s_soundCapWarned = true;
     }

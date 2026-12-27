@@ -20,6 +20,7 @@ public unsafe struct WorldBindings
     public delegate* unmanaged<IntPtr, IntPtr, bool> setObjectName;
     public delegate* unmanaged<IntPtr, float, float, float, float, float, float, IntPtr> spawnEffect;
     public delegate* unmanaged<IntPtr, float, float, float, float, byte, bool> playSound;
+    public delegate* unmanaged<int, IntPtr, float, float, float, float, byte, bool> playSoundFor;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -341,6 +342,23 @@ public static unsafe class World
         try
         {
             return NativeBindings.World.playSound(uuidPtr, position.X, position.Y, position.Z, volume, (byte)group);
+        }
+        finally
+        {
+            Marshal.FreeCoTaskMem(uuidPtr);
+        }
+    }
+
+    // playSound heard only by the player holding playerSlot (PlayerController.getPlayerSlot()). Also returns false
+    // for a slot outside 0..255. A slot nobody holds hears nothing, though this still returns true.
+    public static bool playSoundFor(int playerSlot, string clipUuid, Vector3 position, float volume = 1f,
+                                    AudioGroup group = AudioGroup.Effects)
+    {
+        var uuidPtr = Marshal.StringToCoTaskMemUTF8(clipUuid);
+        try
+        {
+            return NativeBindings.World.playSoundFor(playerSlot, uuidPtr, position.X, position.Y, position.Z, volume,
+                                                     (byte)group);
         }
         finally
         {
