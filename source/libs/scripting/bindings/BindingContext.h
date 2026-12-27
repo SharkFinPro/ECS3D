@@ -35,6 +35,27 @@ public:
   using OverlapSphereFn = void(*)(ObjectManager&, const glm::vec3&, float, uint32_t,
                                   const uuids::uuid&, std::vector<uuids::uuid>&, bool);
 
+  // Points the bindings at objectManager with empty buffers and counters, and puts the previous pointer and
+  // buffers back on destruction, so what runs inside it reaches nothing the app will drain.
+  class PreviewScope {
+  public:
+    explicit PreviewScope(ObjectManager& objectManager);
+    ~PreviewScope();
+
+    PreviewScope(const PreviewScope&) = delete;
+    PreviewScope& operator=(const PreviewScope&) = delete;
+
+  private:
+    ObjectManager* m_objectManager;
+    std::vector<std::shared_ptr<Object>> m_spawned;
+    std::vector<uuids::uuid> m_destroyed;
+    std::vector<std::pair<uuids::uuid, std::shared_ptr<Component>>> m_componentEdits;
+    std::vector<uuids::uuid> m_structuralComponentChanges;
+    std::vector<OneShotSound> m_sounds;
+    std::size_t m_soundsThisTick;
+    bool m_soundCapWarned;
+  };
+
   static void setObjectManager(ObjectManager* objectManager);
 
   [[nodiscard]] static ObjectManager* getObjectManager();

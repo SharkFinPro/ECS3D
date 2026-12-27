@@ -13,6 +13,8 @@ add_library(ECS3DScriptingCore
   ScriptFieldEdit.cpp
   ScriptFieldEdit.h
   SceneObjectDiff.h
+  ScenePreview.cpp
+  ScenePreview.h
   bindings/BindingContext.cpp
   bindings/BindingContext.h
   bindings/BindingCoverage.h

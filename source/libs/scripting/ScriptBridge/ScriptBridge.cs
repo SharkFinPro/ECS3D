@@ -30,6 +30,9 @@ public static class Bridge
     // faulted script's code can change or go away.
     private static readonly HashSet<string> _faulted = new();
 
+    // Keys whose preview has reported a throw, so a dragged field does not flood the log.
+    private static readonly HashSet<string> _previewReported = new();
+
     private static readonly EventChannel _events = new(
         ownerKey => _faulted.Contains(ownerKey),
         (ownerKey, eventName, ex) =>
@@ -207,6 +210,7 @@ public static class Bridge
         // A removed script is gone regardless of fault state; clear it so a later re-add of the same
         // uuid/class gets a clean slate instead of being skipped forever.
         _faulted.Remove(key);
+        _previewReported.Remove(key);
     }
 
     // Methods a script may drive from another script by name: public instance methods the target's own
@@ -374,6 +378,7 @@ public static class Bridge
 
         _instances.Clear();
         _faulted.Clear();
+        _previewReported.Clear();
         _events.clear();
 
         var previous = _ctx;
@@ -441,6 +446,7 @@ public static class Bridge
     {
         _instances.Clear();
         _faulted.Clear();
+        _previewReported.Clear();
         _events.clear();
         _ctx?.Unload();
         _ctx = null;
@@ -939,6 +945,73 @@ public static class Bridge
             AddInstance(uuid, className, instance);
         });
     }
+
+    // Calls preview on a fresh, unregistered copy of the attached scene script, carrying its exposed values. A
+    // non-finite time asks for the script's previewStart; the time used is written back. A throw does not fault
+    // the attached instance.
+    internal static bool PreviewSceneScript(string uuid, string className, ref float time)
+    {
+        var key = Key(uuid, className);
+        if (_faulted.Contains(key) || !_instances.TryGetValue(key, out var found) || found is not SceneScript attached)
+        {
+            return false;
+        }
+
+        try
+        {
+            Action<float> attachedPreview = attached.preview;
+            if (attachedPreview.Method.DeclaringType == typeof(SceneScript))
+            {
+                return false;
+            }
+
+            var temporary = (SceneScript)Activator.CreateInstance(attached.GetType())!;
+            temporary.OwnerId = uuid;
+            foreach (var field in SupportedExposedFields(attached))
+            {
+                field.SetValue(temporary, field.GetValue(attached));
+            }
+
+            var chosen = float.IsFinite(time) ? time : temporary.previewStart;
+            time = float.IsFinite(chosen) ? Math.Clamp(chosen, 0.0f, 1.0f) : 0.0f;
+            temporary.preview(time);
+            _previewReported.Remove(key);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            if (_previewReported.Add(key))
+            {
+                ReportPreviewFault(uuid, className,
+                                   ex is TargetInvocationException { InnerException: { } inner } ? inner : ex);
+            }
+
+            return false;
+        }
+    }
+
+    private static void ReportPreviewFault(string uuid, string className, Exception ex)
+    {
+        string message;
+        try
+        {
+            message = $"Scene script '{className}' in scene {uuid} threw during a preview.\n" +
+                      $"{ex.GetType().Name}: {ex.Message}\n{ex.StackTrace}";
+        }
+        catch
+        {
+            message = $"Scene script '{className}' in scene {uuid} threw during a preview, and the exception " +
+                      "could not be described.";
+        }
+
+        SafeWriteError(message);
+    }
+
+    [UnmanagedCallersOnly]
+    public static unsafe byte previewSceneScript(IntPtr uuidPtr, IntPtr classNamePtr, float* time) =>
+        PreviewSceneScript(Marshal.PtrToStringUTF8(uuidPtr)!, Marshal.PtrToStringUTF8(classNamePtr)!, ref *time)
+            ? (byte)1
+            : (byte)0;
 
     [UnmanagedCallersOnly]
     public static byte isScriptHealthy(IntPtr uuidPtr, IntPtr classNamePtr)

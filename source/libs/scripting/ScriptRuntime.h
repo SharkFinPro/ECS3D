@@ -35,6 +35,13 @@ public:
   [[nodiscard]] virtual bool attachSceneScript(const char* uuid,
                                                const char* className) const = 0;
 
+  // Runs the attached scene script's preview on a temporary instance. A non-finite time asks for the script's
+  // previewStart, and time returns as the 0-1 value used. False when there is nothing to preview (no healthy
+  // scene script under the pair, or its class does not override preview) or the preview threw.
+  [[nodiscard]] virtual bool previewSceneScript(const char* uuid,
+                                                const char* className,
+                                                float& time) const = 0;
+
   // True when an instance exists under the pair and has not faulted.
   [[nodiscard]] virtual bool isHealthy(const char* uuid,
                                        const char* className) const = 0;

@@ -131,26 +131,45 @@ public class DayNightCycle : SceneScript
 
         warnIfRigidBody(uuid);
 
-        float angle = 2.0f * MathF.PI * currentPhase();
+        (bool hasFog, bool hasLight) = shine(uuid, transform, currentPhase());
+        warnIfNoFog(hasFog);
+        if (!hasLight && !m_warnedNoLight)
+        {
+            m_warnedNoLight = true;
+            Log.warn($"DayNightCycle: '{m_light}' has no LightRenderer; no light settings will change.");
+        }
+    }
+
+    public override float previewStart => m_startTime - MathF.Floor(m_startTime);
+
+    // time is the phase, as Start Time counts it. Logs nothing, since it runs again for every edit.
+    public override void preview(float time)
+    {
+        string uuid = World.findObjectByName(m_light);
+        if (uuid.Length > 0 && World.tryGetTransform(uuid, out Transform transform))
+        {
+            shine(uuid, transform, time - MathF.Floor(time));
+        }
+    }
+
+    // Puts the light, sky and fog where they are at this phase, and says what it found to work on.
+    private (bool hasFog, bool hasLight) shine(string uuid, Transform transform, float phase)
+    {
+        float angle = 2.0f * MathF.PI * phase;
         float height = MathF.Sin(angle);
         float tilt = m_arcTiltDegrees * MathF.PI / 180.0f;
         Vector3 position = m_arcCenter + m_arcRadius *
             new Vector3(MathF.Cos(angle), height * MathF.Cos(tilt), height * MathF.Sin(tilt));
         transform.setPosition(position);
-        applySky(uuid, height, position);
+        bool hasFog = applySky(uuid, height, position);
 
         if (!World.tryGetLightRenderer(uuid, out LightRenderer light))
         {
-            if (!m_warnedNoLight)
-            {
-                m_warnedNoLight = true;
-                Log.warn($"DayNightCycle: '{m_light}' has no LightRenderer; no light settings will change.");
-            }
-
-            return;
+            return (hasFog, false);
         }
 
         applyLight(uuid, light, height, position);
+        return (hasFog, true);
     }
 
     public override void stop()
@@ -223,12 +242,12 @@ public class DayNightCycle : SceneScript
         }
     }
 
-    private void applySky(string uuid, float height, Vector3 position)
+    // False when the object has no fog to scale.
+    private bool applySky(string uuid, float height, Vector3 position)
     {
         if (!World.tryGetEnvironment(uuid, out SceneEnvironment environment))
         {
-            warnIfNoFog(false);
-            return;
+            return false;
         }
 
         m_litUuid = uuid;
@@ -241,10 +260,10 @@ public class DayNightCycle : SceneScript
         blendSky(ref sky, height);
         placeDisc(ref sky, height, position - m_arcCenter);
         environment.setSky(sky);
-        applyFog(uuid, environment, height);
+        return applyFog(uuid, environment, height);
     }
 
-    private void applyFog(string uuid, SceneEnvironment environment, float height)
+    private bool applyFog(string uuid, SceneEnvironment environment, float height)
     {
         float multiplier = fogMultiplier(height);
         if (m_fog.TryGetValue(uuid, out FogKeeper? fog))
@@ -257,8 +276,8 @@ public class DayNightCycle : SceneScript
             m_fog[uuid] = fog;
         }
 
-        warnIfNoFog(fog.Authored.Density > 0.0f);
         fog.write(environment, multiplier);
+        return fog.Authored.Density > 0.0f;
     }
 
     // Changed multipliers do nothing without a density to scale.

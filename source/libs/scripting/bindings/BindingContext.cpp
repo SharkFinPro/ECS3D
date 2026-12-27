@@ -18,6 +18,29 @@ float BindingContext::s_stepSeconds = BindingContext::defaultStepSeconds;
 BindingContext::RaycastFn BindingContext::s_raycast = nullptr;
 BindingContext::OverlapSphereFn BindingContext::s_overlapSphere = nullptr;
 
+BindingContext::PreviewScope::PreviewScope(ObjectManager& objectManager)
+  : m_objectManager(std::exchange(s_objectManager, &objectManager)),
+    m_spawned(std::exchange(s_spawned, {})),
+    m_destroyed(std::exchange(s_destroyed, {})),
+    m_componentEdits(std::exchange(s_componentEdits, {})),
+    m_structuralComponentChanges(std::exchange(s_structuralComponentChanges, {})),
+    m_sounds(std::exchange(s_sounds, {})),
+    m_soundsThisTick(std::exchange(s_soundsThisTick, 0)),
+    m_soundCapWarned(std::exchange(s_soundCapWarned, false))
+{}
+
+BindingContext::PreviewScope::~PreviewScope()
+{
+  s_objectManager = m_objectManager;
+  s_spawned = std::move(m_spawned);
+  s_destroyed = std::move(m_destroyed);
+  s_componentEdits = std::move(m_componentEdits);
+  s_structuralComponentChanges = std::move(m_structuralComponentChanges);
+  s_sounds = std::move(m_sounds);
+  s_soundsThisTick = m_soundsThisTick;
+  s_soundCapWarned = m_soundCapWarned;
+}
+
 void BindingContext::setStepSeconds(const float stepSeconds)
 {
   if (stepSeconds > 0.0f && std::isfinite(stepSeconds))
