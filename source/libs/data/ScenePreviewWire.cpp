@@ -3,7 +3,6 @@
 #include "WireTypes.h"
 #include "objects/components/Component.h"
 #include "objects/components/Script.h"
-#include <cmath>
 #include <exception>
 #include <new>
 

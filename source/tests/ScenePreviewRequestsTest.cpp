@@ -118,6 +118,44 @@ TEST(ScenePreviewRequests, AnEditMakesEveryHeldPreviewDue)
   EXPECT_EQ(connections(requests.takeDue(start + 1s, step)), (std::vector<int32_t>{ 1, 2 }));
 }
 
+TEST(ScenePreviewRequests, ARebuiltViewMakesOnlyItsOwnHeldPreviewDue)
+{
+  ScenePreviewRequests requests;
+  requests.apply(1, preview("Cycle"));
+  requests.apply(2, preview("Cycle"));
+  (void)requests.takeDue(start, step);
+
+  requests.markDue(2);
+  EXPECT_EQ(connections(requests.takeDue(start + 1s, step)), std::vector<int32_t>{ 2 });
+
+  requests.apply(1, off("Cycle"));
+  requests.markDue(1);
+  requests.markDue(3);
+  EXPECT_TRUE(requests.takeDue(start + 2s, step).empty());
+}
+
+TEST(ScenePreviewRequests, EachConnectionLogsAFailureOnceUntilItSucceeds)
+{
+  ScenePreviewRequests requests;
+  requests.apply(1, preview("Cycle"));
+  requests.apply(2, preview("Cycle"));
+
+  EXPECT_TRUE(requests.noteFailure(1));
+  EXPECT_FALSE(requests.noteFailure(1));
+  EXPECT_TRUE(requests.noteFailure(2));
+
+  requests.noteSuccess(2);
+  EXPECT_FALSE(requests.noteFailure(1));
+  EXPECT_TRUE(requests.noteFailure(2));
+
+  requests.apply(1, off("Cycle"));
+  EXPECT_FALSE(requests.noteFailure(1));
+
+  requests.forget(1);
+  requests.apply(1, preview("Cycle"));
+  EXPECT_TRUE(requests.noteFailure(1));
+}
+
 TEST(ScenePreviewRequests, ConnectionsAreIndependent)
 {
   ScenePreviewRequests requests;

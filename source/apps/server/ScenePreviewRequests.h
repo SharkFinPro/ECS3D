@@ -55,6 +55,29 @@ public:
     }
   }
 
+  // For a view that was rebuilt. Nothing without a held request.
+  void markDue(const int32_t connId)
+  {
+    if (const auto entry = m_entries.find(connId); entry != m_entries.end())
+    {
+      entry->second.due = entry->second.request.has_value();
+    }
+  }
+
+  // True for the first failure since the connection's last success, the one to log.
+  [[nodiscard]] bool noteFailure(const int32_t connId)
+  {
+    return !std::exchange(m_entries[connId].failing, true);
+  }
+
+  void noteSuccess(const int32_t connId)
+  {
+    if (const auto entry = m_entries.find(connId); entry != m_entries.end())
+    {
+      entry->second.failing = false;
+    }
+  }
+
   // The due previews whose last run is at least minInterval old, each marked as run now. The rest stay due.
   [[nodiscard]] std::vector<Held> takeDue(const TimePoint now, const std::chrono::duration<float> minInterval)
   {
@@ -96,6 +119,7 @@ private:
   struct Entry {
     std::optional<ScenePreviewRequest> request;
     bool due = false;
+    bool failing = false;
     std::optional<TimePoint> lastRun;
   };
 

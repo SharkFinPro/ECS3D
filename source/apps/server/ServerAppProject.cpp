@@ -191,7 +191,6 @@ void ServerApp::applyScriptRoot(const std::filesystem::path& root)
   }
 
   rebuildScriptsFromRoot(root, "the new project root");
-  m_previewRequests.markAllDue();
   broadcastSnapshot(net::SnapshotReason::scriptReload);
 }
 

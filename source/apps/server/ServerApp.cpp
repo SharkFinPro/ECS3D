@@ -735,7 +735,6 @@ void ServerApp::pollScriptChangesWhileStopped(const float dt)
   {
     if (m_scriptSystem->pollScriptChanges(*scene, dt))
     {
-      m_previewRequests.markAllDue();
       broadcastSnapshot(net::SnapshotReason::scriptReload);
     }
   }

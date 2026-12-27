@@ -425,8 +425,6 @@ private:
   void endScenePreviews();
 
   ScenePreviewRequests m_previewRequests;
-  // A throwing preview logs once, until one succeeds.
-  bool m_previewFailing = false;
 
   // Hot reload for an edit-mode scene that is stopped, where fixedUpdate never runs: compiles a new or
   // changed script so its fields reach the editor before Play, and re-snapshots when the reload replaced

@@ -60,13 +60,15 @@ void ServerApp::sendPreview(const int32_t connId, const ScenePreviewRequest& req
                                          .changes = preview->changes })
       : previewAnswer(request, ScenePreviewResult::failed));
 
-    m_previewFailing = m_previewFailing && !preview;
+    if (preview)
+    {
+      m_previewRequests.noteSuccess(connId);
+    }
   }
   catch (const std::exception& e)
   {
-    if (!m_previewFailing)
+    if (m_previewRequests.noteFailure(connId))
     {
-      m_previewFailing = true;
       Log::error(LogCategory::server, "Previewing scene script '" + request.className + "' failed: " + e.what());
     }
 
