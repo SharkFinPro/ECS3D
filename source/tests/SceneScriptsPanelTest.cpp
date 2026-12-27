@@ -109,18 +109,6 @@ TEST(SceneScriptsPanelTest, ReorderTargetIsTheNeighborAndNothingAtTheEdges)
   EXPECT_FALSE(sceneScriptPanel::reorderTarget(3, 3, true).has_value());
 }
 
-TEST(SceneScriptsPanelTest, FieldEditIsSentOnlyOnceNoWidgetIsActiveAndTheCopyDiffers)
-{
-  const auto replicated = nlohmann::json::parse(R"([{"name":"speed","type":"float","value":3}])");
-  const auto edited = nlohmann::json::parse(R"([{"name":"speed","type":"float","value":4}])");
-
-  EXPECT_TRUE(sceneScriptPanel::shouldSendFieldEdit(&edited, replicated, false));
-
-  EXPECT_FALSE(sceneScriptPanel::shouldSendFieldEdit(&edited, replicated, true));
-  EXPECT_FALSE(sceneScriptPanel::shouldSendFieldEdit(nullptr, replicated, false));
-  EXPECT_FALSE(sceneScriptPanel::shouldSendFieldEdit(&replicated, replicated, false));
-}
-
 TEST(SceneScriptsPanelTest, ChosenReorderIndexMovesTheScriptExactlyOnePlace)
 {
   const Names order = { "Alpha", "Beta", "Gamma" };
@@ -178,6 +166,9 @@ namespace {
   const auto fieldsV2 = nlohmann::json::parse(R"([{"name":"speed","type":"float","value":4},)"
                                               R"({"name":"on","type":"bool","value":true}])");
 
+  constexpr sceneScriptPanel::FieldEditTracker::WidgetId none = 0;
+  constexpr sceneScriptPanel::FieldEditTracker::WidgetId field = 7;
+
   sceneScriptPanel::FieldEditTracker::ReplicatedLookup lookupOf(const nlohmann::json& replicated)
   {
     return [&replicated](const std::string& className) -> const nlohmann::json* {
@@ -186,112 +177,168 @@ namespace {
   }
 }
 
-TEST(SceneScriptsPanelTest, FieldEditIsHeldWhileAWidgetIsActiveAndSentOnceOnRelease)
+TEST(SceneScriptsPanelTest, FieldEditIsSentWhileTheWidgetIsHeld)
 {
   FakeClock clock;
   sceneScriptPanel::FieldEditTracker tracker(500ms, clock.function());
-  tracker.edit("Alpha", fieldsV1);
+  tracker.edit("Alpha", fieldsV1, fieldsV0, field);
 
-  EXPECT_TRUE(tracker.poll(lookupOf(fieldsV0), true).empty());
-  EXPECT_EQ(*tracker.shown("Alpha"), fieldsV1);
+  const auto update = tracker.poll(lookupOf(fieldsV0), field);
 
-  const auto sent = tracker.poll(lookupOf(fieldsV0), false);
-  ASSERT_EQ(sent.size(), 1u);
-  EXPECT_EQ(sent[0].first, "Alpha");
-  EXPECT_EQ(sent[0].second, fieldsV1);
-
-  // Still shown after the send, so the widget does not snap back to the stale replicated value.
-  ASSERT_NE(tracker.shown("Alpha"), nullptr);
-  EXPECT_EQ(*tracker.shown("Alpha"), fieldsV1);
+  ASSERT_EQ(update.sends.size(), 1u);
+  EXPECT_EQ(update.sends[0].first, "Alpha");
+  EXPECT_EQ(update.sends[0].second, fieldsV1);
+  EXPECT_TRUE(update.finished.empty());
 }
 
-TEST(SceneScriptsPanelTest, SentCopyIsNotResentWhilePending)
+TEST(SceneScriptsPanelTest, HeldValueIsNotResentUntilItChanges)
 {
   FakeClock clock;
   sceneScriptPanel::FieldEditTracker tracker(500ms, clock.function());
-  tracker.edit("Alpha", fieldsV1);
-  ASSERT_EQ(tracker.poll(lookupOf(fieldsV0), false).size(), 1u);
+  tracker.edit("Alpha", fieldsV1, fieldsV0, field);
+  ASSERT_EQ(tracker.poll(lookupOf(fieldsV0), field).sends.size(), 1u);
+  EXPECT_TRUE(tracker.poll(lookupOf(fieldsV0), field).sends.empty());
 
-  clock.advance(100ms);
-  EXPECT_TRUE(tracker.poll(lookupOf(fieldsV0), false).empty());
-  EXPECT_NE(tracker.shown("Alpha"), nullptr);
+  tracker.edit("Alpha", fieldsV2, fieldsV1, field);
+  const auto update = tracker.poll(lookupOf(fieldsV1), field);
+
+  ASSERT_EQ(update.sends.size(), 1u);
+  EXPECT_EQ(update.sends[0].second, fieldsV2);
+}
+
+TEST(SceneScriptsPanelTest, ReleaseReportsOneGestureFromTheValueItStartedAt)
+{
+  FakeClock clock;
+  sceneScriptPanel::FieldEditTracker tracker(500ms, clock.function());
+  tracker.edit("Alpha", fieldsV1, fieldsV0, field);
+  ASSERT_EQ(tracker.poll(lookupOf(fieldsV0), field).sends.size(), 1u);
+
+  // The server echoed the mid-drag value, so the replicated blob no longer holds the starting one.
+  tracker.edit("Alpha", fieldsV2, fieldsV1, field);
+  ASSERT_EQ(tracker.poll(lookupOf(fieldsV1), field).sends.size(), 1u);
+
+  const auto update = tracker.poll(lookupOf(fieldsV1), none);
+
+  EXPECT_TRUE(update.sends.empty());
+  ASSERT_EQ(update.finished.size(), 1u);
+  EXPECT_EQ(update.finished[0].className, "Alpha");
+  EXPECT_EQ(update.finished[0].before, fieldsV0);
+  EXPECT_EQ(update.finished[0].after, fieldsV2);
+
+  // Still shown, so the widget does not snap back before the last echo arrives.
+  ASSERT_NE(tracker.shown("Alpha"), nullptr);
+  EXPECT_EQ(*tracker.shown("Alpha"), fieldsV2);
+  EXPECT_TRUE(tracker.poll(lookupOf(fieldsV1), none).finished.empty());
+}
+
+TEST(SceneScriptsPanelTest, AnotherWidgetTakingOverEndsTheGesture)
+{
+  FakeClock clock;
+  sceneScriptPanel::FieldEditTracker tracker(500ms, clock.function());
+  tracker.edit("Alpha", fieldsV1, fieldsV0, field);
+  ASSERT_TRUE(tracker.poll(lookupOf(fieldsV0), field).finished.empty());
+
+  // A Remove or Play button pressed while a text field still had the keyboard.
+  const auto update = tracker.poll(lookupOf(fieldsV0), field + 1);
+
+  ASSERT_EQ(update.finished.size(), 1u);
+  EXPECT_EQ(update.finished[0].before, fieldsV0);
+  EXPECT_EQ(update.finished[0].after, fieldsV1);
+}
+
+TEST(SceneScriptsPanelTest, ChangeMadeAndReleasedInOneFrameIsSentAndReported)
+{
+  FakeClock clock;
+  sceneScriptPanel::FieldEditTracker tracker(500ms, clock.function());
+  tracker.edit("Alpha", fieldsV1, fieldsV0, field);
+
+  const auto update = tracker.poll(lookupOf(fieldsV0), none);
+
+  EXPECT_EQ(update.sends.size(), 1u);
+  EXPECT_EQ(update.finished.size(), 1u);
+}
+
+TEST(SceneScriptsPanelTest, DraggingBackToTheStartSendsItAndReportsNoChange)
+{
+  FakeClock clock;
+  sceneScriptPanel::FieldEditTracker tracker(500ms, clock.function());
+  tracker.edit("Alpha", fieldsV1, fieldsV0, field);
+  ASSERT_EQ(tracker.poll(lookupOf(fieldsV0), field).sends.size(), 1u);
+  tracker.edit("Alpha", fieldsV0, fieldsV1, field);
+
+  const auto update = tracker.poll(lookupOf(fieldsV1), none);
+
+  ASSERT_EQ(update.sends.size(), 1u);
+  EXPECT_EQ(update.sends[0].second, fieldsV0);
+  ASSERT_EQ(update.finished.size(), 1u);
+  EXPECT_EQ(update.finished[0].before, update.finished[0].after);
 }
 
 TEST(SceneScriptsPanelTest, CopyIsDroppedWhenTheReplicatedBlobEqualsIt)
 {
   FakeClock clock;
   sceneScriptPanel::FieldEditTracker tracker(500ms, clock.function());
-  tracker.edit("Alpha", fieldsV1);
-  ASSERT_EQ(tracker.poll(lookupOf(fieldsV0), false).size(), 1u);
-  ASSERT_NE(tracker.shown("Alpha"), nullptr);
+  tracker.edit("Alpha", fieldsV1, fieldsV0, field);
 
-  EXPECT_TRUE(tracker.poll(lookupOf(fieldsV1), false).empty());
+  EXPECT_EQ(tracker.poll(lookupOf(fieldsV1), field).sends.size(), 1u);
+  EXPECT_NE(tracker.shown("Alpha"), nullptr) << "a held copy stays even when echoed";
+
+  EXPECT_EQ(tracker.poll(lookupOf(fieldsV1), none).finished.size(), 1u);
   EXPECT_EQ(tracker.shown("Alpha"), nullptr);
 }
 
-TEST(SceneScriptsPanelTest, CopyIsDroppedWhenTheTimeoutPasses)
+TEST(SceneScriptsPanelTest, CopyIsDroppedWhenTheTimeoutPassesAfterRelease)
 {
   FakeClock clock;
   clock.advance(10s);
   sceneScriptPanel::FieldEditTracker tracker(500ms, clock.function());
-  tracker.edit("Alpha", fieldsV1);
-  ASSERT_EQ(tracker.poll(lookupOf(fieldsV0), false).size(), 1u);
+  tracker.edit("Alpha", fieldsV1, fieldsV0, field);
+  ASSERT_EQ(tracker.poll(lookupOf(fieldsV0), field).sends.size(), 1u);
+
+  clock.advance(10s);
+  EXPECT_TRUE(tracker.poll(lookupOf(fieldsV0), field).finished.empty());
+  ASSERT_EQ(tracker.poll(lookupOf(fieldsV0), none).finished.size(), 1u);
 
   clock.advance(499ms);
-  EXPECT_TRUE(tracker.poll(lookupOf(fieldsV0), false).empty());
+  EXPECT_TRUE(tracker.poll(lookupOf(fieldsV0), none).sends.empty());
   EXPECT_NE(tracker.shown("Alpha"), nullptr);
 
   clock.advance(1ms);
-  EXPECT_TRUE(tracker.poll(lookupOf(fieldsV0), false).empty());
+  EXPECT_TRUE(tracker.poll(lookupOf(fieldsV0), none).sends.empty());
   EXPECT_EQ(tracker.shown("Alpha"), nullptr);
 }
 
-TEST(SceneScriptsPanelTest, CopyIsDroppedWhenTheClassDisappears)
+TEST(SceneScriptsPanelTest, ClassDisappearingEndsItsGestureWithNothingToUndo)
 {
   FakeClock clock;
   sceneScriptPanel::FieldEditTracker tracker(500ms, clock.function());
-  tracker.edit("Beta", fieldsV1);
-  tracker.edit("Alpha", fieldsV1);
+  tracker.edit("Beta", fieldsV1, fieldsV0, field);
 
   // The lookup only knows Alpha, so Beta has left the scene.
-  const auto sent = tracker.poll(lookupOf(fieldsV0), false);
+  const auto update = tracker.poll(lookupOf(fieldsV0), field);
 
-  ASSERT_EQ(sent.size(), 1u);
-  EXPECT_EQ(sent[0].first, "Alpha");
+  EXPECT_TRUE(update.sends.empty());
+  ASSERT_EQ(update.finished.size(), 1u);
+  EXPECT_EQ(update.finished[0].before, update.finished[0].after);
   EXPECT_EQ(tracker.shown("Beta"), nullptr);
 }
 
-TEST(SceneScriptsPanelTest, ReEditWhilePendingSendsAgainWithBothChanges)
+TEST(SceneScriptsPanelTest, ReEditBeforeTheEchoStartsFromTheReleasedCopy)
 {
   FakeClock clock;
   sceneScriptPanel::FieldEditTracker tracker(500ms, clock.function());
-  tracker.edit("Alpha", fieldsV1);
-  ASSERT_EQ(tracker.poll(lookupOf(fieldsV0), false).size(), 1u);
+  tracker.edit("Alpha", fieldsV1, fieldsV0, field);
+  ASSERT_EQ(tracker.poll(lookupOf(fieldsV0), none).finished.size(), 1u);
 
   // The widgets draw from the shown copy, so the second edit builds on the first.
-  nlohmann::json second = *tracker.shown("Alpha");
-  second[1]["value"] = true;
-  ASSERT_EQ(second, fieldsV2);
-  tracker.edit("Alpha", second);
+  tracker.edit("Alpha", fieldsV2, fieldsV0, field);
+  const auto update = tracker.poll(lookupOf(fieldsV0), none);
 
-  EXPECT_TRUE(tracker.poll(lookupOf(fieldsV0), true).empty());
-
-  const auto sent = tracker.poll(lookupOf(fieldsV0), false);
-  ASSERT_EQ(sent.size(), 1u);
-  EXPECT_EQ(sent[0].second, fieldsV2);
-}
-
-TEST(SceneScriptsPanelTest, UnsentCopyEqualToReplicatedIsDroppedOnlyOnceNoWidgetIsActive)
-{
-  FakeClock clock;
-  sceneScriptPanel::FieldEditTracker tracker(500ms, clock.function());
-  tracker.edit("Alpha", fieldsV0);
-
-  EXPECT_TRUE(tracker.poll(lookupOf(fieldsV0), true).empty());
-  EXPECT_NE(tracker.shown("Alpha"), nullptr);
-
-  EXPECT_TRUE(tracker.poll(lookupOf(fieldsV0), false).empty());
-  EXPECT_EQ(tracker.shown("Alpha"), nullptr);
+  ASSERT_EQ(update.sends.size(), 1u);
+  EXPECT_EQ(update.sends[0].second, fieldsV2);
+  ASSERT_EQ(update.finished.size(), 1u);
+  EXPECT_EQ(update.finished[0].before, fieldsV1);
+  EXPECT_EQ(update.finished[0].after, fieldsV2);
 }
 
 TEST(SceneScriptsPanelTest, StructuralGateBlocksUntilTheOrderChanges)

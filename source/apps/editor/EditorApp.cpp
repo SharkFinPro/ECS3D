@@ -328,6 +328,10 @@ void EditorApp::setupSceneScriptsPanel()
   m_sceneScriptsPanel->setAssetCache(m_assetCache);
   m_sceneScriptsPanel->setSceneManager(m_sceneManager.get());
   m_sceneScriptsPanel->setSceneEditCallback([this](const nlohmann::json& edit) { onSceneEdit(edit); });
+  m_sceneScriptsPanel->setFieldEditCallback([this](const nlohmann::json& edit) { onSceneScriptFieldEdit(edit); });
+  m_sceneScriptsPanel->setFieldGestureCallback([this](const uuids::uuid& sceneUUID, const auto& gesture) {
+    onSceneScriptFieldsCommitted(sceneUUID, gesture.className, gesture.before, gesture.after);
+  });
 }
 
 void EditorApp::setupAssetBrowser()

@@ -163,10 +163,12 @@ the old history.
 
 ## Scene script panel edits
 
-The `SceneScriptsPanel` is what sends the scene-script ops. While a widget is held it edits a panel-owned
-copy of a script's fields, then sends one `setSceneScriptFields`. It keeps the copy until the echo arrives,
-so the replicated view still holds the "before" state that undo records. A pending gate ignores structural
-clicks until the list changes, since a duplicate would record a duplicate undo entry.
+The `SceneScriptsPanel` is what sends the scene-script ops. A field edit sends a `setSceneScriptFields` on every
+change, from a panel-owned copy of the script's fields, so a running script takes the value while it is dragged.
+Those sends record nothing. The panel keeps the blob the gesture started from, and when the edited widget lets go the
+editor records one command from it to the final copy, since the echoes have moved the replicated view past the
+"before" state by then. It keeps the copy until the echo arrives. A pending gate ignores structural clicks until the
+list changes, since a duplicate would record a duplicate undo entry.
 
 ## Grouped entries
 

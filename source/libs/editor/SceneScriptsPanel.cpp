@@ -41,6 +41,16 @@ void SceneScriptsPanel::setSceneEditCallback(SceneEditCallback callback)
   m_sceneEditCallback = std::move(callback);
 }
 
+void SceneScriptsPanel::setFieldEditCallback(SceneEditCallback callback)
+{
+  m_fieldEditCallback = std::move(callback);
+}
+
+void SceneScriptsPanel::setFieldGestureCallback(FieldGestureCallback callback)
+{
+  m_fieldGestureCallback = std::move(callback);
+}
+
 void SceneScriptsPanel::setEditable(const bool editable)
 {
   m_editable = editable;
@@ -67,6 +77,14 @@ void SceneScriptsPanel::send(const nlohmann::json& edit) const
   if (m_editable && m_sceneEditCallback)
   {
     m_sceneEditCallback(edit);
+  }
+}
+
+void SceneScriptsPanel::sendFields(const std::string& className, const nlohmann::json& fields) const
+{
+  if (m_editable && m_fieldEditCallback)
+  {
+    m_fieldEditCallback(replication::buildSetSceneScriptFields(className, fields));
   }
 }
 
@@ -138,8 +156,7 @@ void SceneScriptsPanel::displayGui()
     }
   }
 
-  // Runs while the window is collapsed, hidden behind another tab or closed, so a finished edit is
-  // still sent. A copy a widget still holds cannot be finished, so a closed panel drops it.
+  // Runs while the window is collapsed, hidden behind another tab or closed, so a gesture still ends.
   flushFieldEdits(scene.get());
 
   if (!m_open)
@@ -219,7 +236,7 @@ void SceneScriptsPanel::displayRow(const SceneAsset& scene, const std::size_t in
   nlohmann::json fields = shown ? *shown : script->getFields();
   if (drawScriptFieldWidgets(fields, MixedFields{}, m_assetRegistry, m_assetCache))
   {
-    m_fieldEdits.edit(className, std::move(fields));
+    m_fieldEdits.edit(className, std::move(fields), script->getFields(), ImGui::GetActiveID());
   }
 
   ImGui::EndDisabled();
@@ -295,8 +312,19 @@ void SceneScriptsPanel::flushFieldEdits(const SceneAsset* scene)
     return index ? &scene->getScripts()[*index]->getFields() : nullptr;
   };
 
-  for (const auto& [className, fields] : m_fieldEdits.poll(replicatedFor, ImGui::IsAnyItemActive()))
+  // A closed panel draws no widget, so nothing of its own can still be held.
+  const auto update = m_fieldEdits.poll(replicatedFor, m_open ? ImGui::GetActiveID() : 0);
+
+  for (const auto& [className, fields] : update.sends)
   {
-    send(replication::buildSetSceneScriptFields(className, fields));
+    sendFields(className, fields);
+  }
+
+  for (const auto& gesture : update.finished)
+  {
+    if (m_fieldGestureCallback && m_sceneUUID)
+    {
+      m_fieldGestureCallback(*m_sceneUUID, gesture);
+    }
   }
 }
