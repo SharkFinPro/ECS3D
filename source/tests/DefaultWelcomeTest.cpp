@@ -7,6 +7,7 @@
 #include "TestScene.h"
 #include "objects/Object.h"
 #include "objects/ObjectManager.h"
+#include "objects/components/Environment.h"
 #include "objects/components/HingeJoint.h"
 #include "objects/components/RigidBody.h"
 #include "objects/components/Transform.h"
@@ -371,6 +372,24 @@ TEST(DefaultWelcome, OnlyTheSunCarriesTheEnvironmentTheDayNightCycleDrives)
   }
 
   EXPECT_EQ(owners, std::vector<std::string>{ "Sun" });
+}
+
+// DayNightCycle's fog multipliers have nothing to scale without a density.
+TEST(DefaultWelcome, TheSunsEnvironmentLoadsWithALightHaze)
+{
+  const auto project = buildDefaultProject();
+  const auto& sun = objectNamedIn(sceneNamed(project, "Welcome").at("objects"), "Sun");
+
+  Environment environment;
+  for (const auto& component : sun.at("components"))
+  {
+    if (component.at("type") == "Environment")
+    {
+      environment.loadFromJSON(component);
+    }
+  }
+
+  EXPECT_GT(environment.getFog().density, 0.0f);
 }
 
 // The sun adds no diffuse light below the horizon, so ambient times color is all that shows away from the accents.

@@ -66,13 +66,13 @@ public class DayNightCycle : SceneScript
     private float m_starBrightness = 1.0f;
 
     // Multiply the fog density authored on the Environment.
-    [ExposeToEditor("Day Fog")]
+    [ExposeToEditor("Day Fog Multiplier")]
     private float m_dayFog = 1.0f;
 
-    [ExposeToEditor("Dusk Fog")]
+    [ExposeToEditor("Dusk Fog Multiplier")]
     private float m_duskFog = 1.5f;
 
-    [ExposeToEditor("Night Fog")]
+    [ExposeToEditor("Night Fog Multiplier")]
     private float m_nightFog = 1.25f;
 
     // Height thresholds of the color blend: night at or below -0.1, dusk at 0, day at or above 0.3.
@@ -91,18 +91,23 @@ public class DayNightCycle : SceneScript
 
     private const float MoonSwapHeight = -0.12f;
 
+    // Day, dusk and night multipliers as the fields above declare them.
+    private static readonly Vector3 DefaultFogMultipliers = new(1.0f, 1.5f, 1.25f);
+
     private readonly NamedObject m_sun = new NamedObject("DayNightCycle");
     private float m_elapsed;
     private string m_litUuid = "";
     private string m_litName = "";
     private readonly Dictionary<string, float> m_baseDiffuse = new();
     private readonly Dictionary<string, SkySettings> m_baseSky = new();
-    private readonly Dictionary<string, FogSettings> m_baseFog = new();
+    private readonly Dictionary<string, FogKeeper> m_fog = new();
+    private Vector3? m_startFogMultipliers;
     private bool m_warnedNoLight;
     private bool m_warnedRigidBody;
 
     public override void fixedUpdate(float dt)
     {
+        m_startFogMultipliers ??= fogMultipliers();
         if (m_light != m_litName)
         {
             restoreAuthored();
@@ -160,10 +165,10 @@ public class DayNightCycle : SceneScript
             environment.setSky(baseSky);
         }
 
-        if (m_baseFog.TryGetValue(m_litUuid, out FogSettings baseFog) && baseFog.Density > 0.0f &&
+        if (m_fog.Remove(m_litUuid, out FogKeeper? fog) && fog.HasWritten &&
             World.tryGetEnvironment(m_litUuid, out SceneEnvironment foggy))
         {
-            foggy.setFog(baseFog);
+            fog.restore(foggy);
         }
 
         m_litUuid = "";
@@ -232,24 +237,49 @@ public class DayNightCycle : SceneScript
 
     private void applyFog(string uuid, SceneEnvironment environment, float height)
     {
-        if (!m_baseFog.TryGetValue(uuid, out FogSettings fog))
+        float multiplier = fogMultiplier(height);
+        bool firstRead = !m_fog.TryGetValue(uuid, out FogKeeper? fog);
+        if (firstRead)
         {
-            fog = environment.getFog();
-            m_baseFog[uuid] = fog;
+            fog = new FogKeeper(environment.getFog());
+            m_fog[uuid] = fog;
+        }
+        else
+        {
+            fog!.adopt(environment.getFog(), multiplier);
         }
 
-        // No authored density means no fog, which is left alone.
-        if (fog.Density <= 0.0f)
+        warnIfNoFog(fog, firstRead);
+        fog.write(environment, multiplier);
+    }
+
+    private void warnIfNoFog(FogKeeper fog, bool firstRead)
+    {
+        if (fog.Authored.Density > 0.0f)
         {
+            fog.Warned = false;
             return;
         }
 
+        Vector3 multipliers = fogMultipliers();
+        bool wanted = multipliers != m_startFogMultipliers ||
+            (firstRead && multipliers != DefaultFogMultipliers);
+        if (wanted && !fog.Warned)
+        {
+            fog.Warned = true;
+            Log.warn($"DayNightCycle: '{m_light}' has no fog to scale; set a Fog Density on its Environment.");
+        }
+    }
+
+    private Vector3 fogMultipliers() => new(m_dayFog, m_duskFog, m_nightFog);
+
+    private float fogMultiplier(float height)
+    {
         (bool isDay, float t) = skyBlend(height);
         float dusk = MathF.Max(m_duskFog, 0.0f);
-        fog.Density *= isDay
+        return isDay
             ? lerp(dusk, MathF.Max(m_dayFog, 0.0f), t)
             : lerp(MathF.Max(m_nightFog, 0.0f), dusk, t);
-        environment.setFog(fog);
     }
 
     // Which side of dusk the sky is on, and how far it is from night to dusk, or from dusk to day.
@@ -351,5 +381,74 @@ public class DayNightCycle : SceneScript
     {
         float t = saturate((value - from) / (to - from));
         return t * t * (3.0f - 2.0f * t);
+    }
+
+    // Tells an edit of an Environment's fog apart from what this script wrote there.
+    private sealed class FogKeeper
+    {
+        private const int RememberedDensities = 50;
+
+        // Dividing an edited density by less than this would make the authored one huge.
+        private const float MinDivisor = 0.05f;
+
+        // An edit of another field carries the whole component, so also a density written a few ticks ago.
+        private readonly Queue<float> m_densities = new();
+        private float m_multiplier;
+
+        public FogKeeper(FogSettings authored)
+        {
+            Authored = authored;
+            m_densities.Enqueue(authored.Density);
+        }
+
+        // The fog without the time of day's scale.
+        public FogSettings Authored { get; private set; }
+
+        public bool HasWritten { get; private set; }
+
+        public bool Warned { get; set; }
+
+        public void adopt(FogSettings current, float multiplier)
+        {
+            float density = Authored.Density;
+            if (!m_densities.Contains(current.Density))
+            {
+                density = multiplier > MinDivisor ? current.Density / multiplier : current.Density;
+
+                // Forgotten so that setting an earlier density again still counts as an edit.
+                m_densities.Clear();
+                m_densities.Enqueue(current.Density);
+            }
+
+            Authored = current with { Density = density };
+        }
+
+        // No authored density means no fog, which is left alone.
+        public void write(SceneEnvironment environment, float multiplier)
+        {
+            m_multiplier = multiplier;
+            if (Authored.Density <= 0.0f)
+            {
+                return;
+            }
+
+            FogSettings fog = Authored;
+            fog.Density *= multiplier;
+            environment.setFog(fog);
+            HasWritten = true;
+
+            // Read back, since setFog clamps.
+            m_densities.Enqueue(environment.getFog().Density);
+            while (m_densities.Count > RememberedDensities)
+            {
+                m_densities.Dequeue();
+            }
+        }
+
+        public void restore(SceneEnvironment environment)
+        {
+            adopt(environment.getFog(), m_multiplier);
+            environment.setFog(Authored);
+        }
     }
 }

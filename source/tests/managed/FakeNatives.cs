@@ -79,6 +79,7 @@ internal static unsafe class FakeNatives
       Canned.Clear();
       FakeEnvironmentNatives.SkiesSet.Clear();
       FakeEnvironmentNatives.FogsSet.Clear();
+      FakeEnvironmentNatives.StoreFog = null;
 
       NativeBindings.InputUtils = FakeInputUtilsNatives.Make();
       NativeBindings.RigidBody = FakeRigidBodyNatives.Make();

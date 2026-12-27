@@ -400,11 +400,16 @@ to night, and stays lit for a while after the sun has set. A sun disc follows th
 then a moon rises on the opposite side as the stars come out. The script replaces the sky set on the component while it
 runs and puts it back on stop. Without an `Environment` only the light changes.
 
-Fog set on the same `Environment` thickens and thins with the day: Day, Dusk and Night Fog multiply its density, blending
-as the sky colors do, and a negative value counts as 0. The other fog settings stay as authored, and a density of 0
-stays without fog. The fog also takes on the sky's color by itself, since the sky and the sun light it. Stop restores
-the authored density. The script reads that density when it starts, so after a hot reload during play it scales the
-density it last set; stop and play the scene again to go back to the authored one.
+Fog set on the same `Environment` thickens and thins with the day: the Day, Dusk and Night Fog Multipliers scale its
+density, blending as the sky colors do, and a negative value counts as 0. A density of 0 is no fog, whatever the
+multipliers say. If it is 0 while a multiplier has been changed, the script warns that the light `has no fog to scale`;
+set a Fog Density on its `Environment`. The fog also takes on the sky's color by itself, since the sky and the sun
+light it.
+
+The fog can be edited during play. A density you set is what shows at that moment and is scaled from then on, 0 turns
+the fog off, and the other fog settings are used as set. Stop restores the authored fog. The script reads the density
+when it starts, so after a hot reload during play it scales the density it last set; stop and play the scene again to
+go back to the authored one.
 
 | Label | Type | Default |
 |-------|------|---------|
@@ -426,9 +431,9 @@ density it last set; stop and play the scene again to go back to the authored on
 | Night Sky Zenith | color vector | (0.012, 0.022, 0.065) |
 | Night Sky Horizon | color vector | (0.055, 0.095, 0.19) |
 | Star Brightness | float (0 for no stars) | 1 |
-| Day Fog | float (density multiplier) | 1 |
-| Dusk Fog | float (density multiplier) | 1.5 |
-| Night Fog | float (density multiplier) | 1.25 |
+| Day Fog Multiplier | float | 1 |
+| Dusk Fog Multiplier | float | 1.5 |
+| Night Fog Multiplier | float | 1.25 |
 
 Start Time is the point in the day: 0 is sunrise in the east (+X), 0.25 noon, 0.5 sunset in the west and
 0.75 midnight. Arc Tilt Degrees tilts the arc plane about the X axis toward +Z, which lets a scene put the sun

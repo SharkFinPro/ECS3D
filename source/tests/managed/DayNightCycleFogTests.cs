@@ -28,6 +28,8 @@ public class DayNightCycleFogTests : StarterWorldFixture
     _world.Add("sun", "Sun", Vector3.Zero);
     FakeNatives.Set("Environment.has", environment);
     FakeNatives.Set("Environment.getFog", Authored with { Density = density });
+    Edit(Authored with { Density = density });
+    FakeEnvironmentNatives.StoreFog = fog => fog;
     var cycle = new DayNightCycle();
     SetField(cycle, "m_startTime", startTime);
     return cycle;
@@ -35,6 +37,14 @@ public class DayNightCycleFogTests : StarterWorldFixture
 
   private static FogSettings LastFog(string uuid = "sun") =>
     FakeEnvironmentNatives.FogsSet.Last(f => f.Uuid == uuid).Fog;
+
+  private static FogSettings Current() => FakeNatives.Get<FogSettings>("Environment.getFog:sun");
+
+  private static void Edit(FogSettings fog) => FakeNatives.Set("Environment.getFog:sun", fog);
+
+  private static void EditDensity(float density) => Edit(Current() with { Density = density });
+
+  private int FogWarnings() => _world.Warnings.Count(w => w.Contains("no fog to scale"));
 
   [Theory]
   [InlineData(0.25f, 1.0f)]
@@ -79,16 +89,160 @@ public class DayNightCycleFogTests : StarterWorldFixture
   }
 
   [Fact]
-  public void TheAuthoredFogIsReadOnce_SoScalingDoesNotCompound()
+  public void ReadingBackItsOwnFog_DoesNotCompoundTheScale()
   {
     var cycle = NewCycle(0.0f);
-    cycle.fixedUpdate(0.0f);
-    FakeNatives.Set("Environment.getFog", LastFog());
 
-    cycle.fixedUpdate(0.0f);
+    for (var tick = 0; tick < 100; tick++)
+    {
+      cycle.fixedUpdate(0.0f);
+    }
 
     Assert.Equal(Density * 1.5f, LastFog().Density, 1e-5f);
-    Assert.Equal(1, FakeNatives.Calls.Count(c => c == "Environment.getFog(sun)"));
+  }
+
+  [Fact]
+  public void ADensitySetDuringPlay_IsWhatShows_AndIsScaledFromThenOn()
+  {
+    var cycle = NewCycle(0.75f);
+    cycle.fixedUpdate(0.0f);
+
+    EditDensity(0.05f);
+    cycle.fixedUpdate(0.0f);
+    Assert.Equal(0.05f, LastFog().Density, 1e-6f);
+
+    cycle.fixedUpdate(30.0f);
+    Assert.Equal(0.05f / 1.25f * 1.5f, LastFog().Density, 1e-6f);
+  }
+
+  [Fact]
+  public void SettingAnEarlierDensityAgain_IsStillAnEdit()
+  {
+    var cycle = NewCycle(0.25f);
+    cycle.fixedUpdate(0.0f);
+
+    EditDensity(0.05f);
+    cycle.fixedUpdate(0.0f);
+    EditDensity(Density);
+    cycle.fixedUpdate(0.0f);
+
+    Assert.Equal(Density, LastFog().Density, 1e-6f);
+  }
+
+  [Fact]
+  public void EveryOtherFieldEditedDuringPlay_IsKept_AlsoAfterStop()
+  {
+    var cycle = NewCycle(0.75f);
+    cycle.fixedUpdate(0.0f);
+    Func<FogSettings, FogSettings>[] edits =
+    {
+      fog => fog with { Color = new Vector3(0.1f, 0.2f, 0.3f) },
+      fog => fog with { HeightFalloff = 0.7f },
+      fog => fog with { BaseHeight = -2f },
+      fog => fog with { Anisotropy = -0.5f },
+      fog => fog with { MaxDistance = 90f },
+      fog => fog with { AmbientIntensity = 2f }
+    };
+    var expected = Authored;
+
+    foreach (var edit in edits)
+    {
+      expected = edit(expected);
+      Edit(edit(Current()));
+      cycle.fixedUpdate(0.0f);
+
+      Assert.Equal(expected with { Density = LastFog().Density }, LastFog());
+      Assert.Equal(Density * 1.25f, LastFog().Density, 1e-5f);
+    }
+
+    cycle.stop();
+    Assert.Equal(expected with { Density = LastFog().Density }, LastFog());
+    Assert.Equal(Density, LastFog().Density, 1e-5f);
+  }
+
+  [Fact]
+  public void AnEditCarryingADensityFromTicksAgo_DoesNotMoveTheBase()
+  {
+    const int ticks = 600;
+    var untouched = NewCycle(0.0f);
+    for (var tick = 0; tick < ticks; tick++)
+    {
+      untouched.fixedUpdate(0.1f);
+    }
+
+    var expected = FakeEnvironmentNatives.FogsSet.Select(f => f.Fog.Density).ToArray();
+    FakeEnvironmentNatives.FogsSet.Clear();
+    Edit(Authored);
+    var edited = new DayNightCycle();
+    SetField(edited, "m_startTime", 0.0f);
+    var color = Authored.Color;
+
+    for (var tick = 0; tick < ticks; tick++)
+    {
+      if (tick >= 40 && tick % 10 == 0)
+      {
+        color = new Vector3(tick / (float)ticks, 0.5f, 0.5f);
+        Edit(FakeEnvironmentNatives.FogsSet[tick - 40].Fog with { Color = color });
+      }
+
+      edited.fixedUpdate(0.1f);
+    }
+
+    Assert.Equal(expected, FakeEnvironmentNatives.FogsSet.Select(f => f.Fog.Density));
+    Assert.Equal(color, LastFog().Color);
+  }
+
+  [Fact]
+  public void FogCanBeTurnedOnAndOffDuringPlay()
+  {
+    var cycle = NewCycle(0.75f, density: 0.0f);
+    cycle.fixedUpdate(0.0f);
+    Assert.Empty(FakeEnvironmentNatives.FogsSet);
+
+    EditDensity(0.05f);
+    cycle.fixedUpdate(0.0f);
+    Assert.Equal(0.05f, LastFog().Density, 1e-6f);
+
+    EditDensity(0.0f);
+    FakeEnvironmentNatives.FogsSet.Clear();
+    cycle.fixedUpdate(0.0f);
+    cycle.fixedUpdate(30.0f);
+    Assert.Empty(FakeEnvironmentNatives.FogsSet);
+    Assert.Equal(0.0f, Current().Density);
+
+    EditDensity(0.05f);
+    cycle.fixedUpdate(0.0f);
+    Assert.Equal(0.05f, LastFog().Density, 1e-6f);
+  }
+
+  [Fact]
+  public void ADensityClampedByTheEngine_IsNotTakenForAnEdit()
+  {
+    var cycle = NewCycle(0.0f);
+    FakeEnvironmentNatives.StoreFog = fog => fog with { Density = MathF.Min(fog.Density, 0.25f) };
+    cycle.fixedUpdate(0.0f);
+    cycle.fixedUpdate(0.0f);
+
+    cycle.fixedUpdate(30.0f);
+
+    Assert.Equal(Density, LastFog().Density, 1e-5f);
+  }
+
+  [Theory]
+  [InlineData(0.0f)]
+  [InlineData(0.001f)]
+  public void ADensitySetWhileTheMultiplierIsZeroOrNearly_IsTheAuthoredOne(float multiplier)
+  {
+    var cycle = NewCycle(0.75f);
+    SetField(cycle, "m_nightFog", multiplier);
+    cycle.fixedUpdate(0.0f);
+
+    EditDensity(0.05f);
+    cycle.fixedUpdate(0.0f);
+    Assert.Equal(0.05f * multiplier, LastFog().Density, 1e-6f);
+
+    cycle.fixedUpdate(30.0f);
+    Assert.Equal(0.05f * 1.5f, LastFog().Density, 1e-6f);
   }
 
   [Theory]
@@ -131,6 +285,71 @@ public class DayNightCycleFogTests : StarterWorldFixture
     cycle.stop();
 
     Assert.Equal(Authored, LastFog());
+  }
+
+  [Fact]
+  public void Stopping_RestoresTheDensitySetDuringPlay()
+  {
+    var cycle = NewCycle(0.75f);
+    cycle.fixedUpdate(0.0f);
+    EditDensity(0.05f);
+    cycle.fixedUpdate(0.0f);
+
+    cycle.stop();
+
+    Assert.Equal(0.05f / 1.25f, LastFog().Density, 1e-6f);
+  }
+
+  [Fact]
+  public void ChangingTheLightName_KeepsAnEditNotYetSeen()
+  {
+    var cycle = NewCycle(0.75f);
+    _world.Add("moon", "Moon", Vector3.Zero);
+    cycle.fixedUpdate(0.0f);
+
+    EditDensity(0.05f);
+    SetField(cycle, "m_light", "Moon");
+    cycle.fixedUpdate(0.0f);
+
+    Assert.Equal(0.05f / 1.25f, LastFog().Density, 1e-6f);
+  }
+
+  [Fact]
+  public void WithoutFog_ChangingAMultiplierWarnsOnce_AndAgainOnlyAfterFogWasOn()
+  {
+    var cycle = NewCycle(0.25f, density: 0.0f);
+    cycle.fixedUpdate(0.0f);
+    cycle.fixedUpdate(0.0f);
+    Assert.Equal(0, FogWarnings());
+
+    SetField(cycle, "m_dayFog", 3.0f);
+    cycle.fixedUpdate(0.0f);
+    SetField(cycle, "m_nightFog", 3.0f);
+    cycle.fixedUpdate(0.0f);
+    Assert.Equal(1, FogWarnings());
+
+    EditDensity(0.05f);
+    cycle.fixedUpdate(0.0f);
+    Assert.Equal(1, FogWarnings());
+
+    EditDensity(0.0f);
+    cycle.fixedUpdate(0.0f);
+    cycle.fixedUpdate(0.0f);
+    Assert.Equal(2, FogWarnings());
+  }
+
+  [Theory]
+  [InlineData(0.0f, 1)]
+  [InlineData(Density, 0)]
+  public void AMultiplierAlreadyChangedAtTheStart_WarnsOnceWithoutFog(float density, int warnings)
+  {
+    var cycle = NewCycle(0.25f, density);
+    SetField(cycle, "m_duskFog", 4.0f);
+
+    cycle.fixedUpdate(0.0f);
+    cycle.fixedUpdate(0.0f);
+
+    Assert.Equal(warnings, FogWarnings());
   }
 
   [Fact]
