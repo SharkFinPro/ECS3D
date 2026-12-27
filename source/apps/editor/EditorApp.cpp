@@ -255,6 +255,8 @@ void EditorApp::setupSceneOverlay()
       drawStatsReadout(drawList, rect.x, rect.y, rect.width);
 
       drawParticlePreviewOverlay(rect);
+
+      drawScenePreviewBox(rect);
     });
 }
 
@@ -332,6 +334,7 @@ void EditorApp::setupSceneScriptsPanel()
   m_sceneScriptsPanel->setFieldGestureCallback([this](const uuids::uuid& sceneUUID, const auto& gesture) {
     onSceneScriptFieldsCommitted(sceneUUID, gesture.className, gesture.before, gesture.after);
   });
+  setupScenePreviewControls();
 }
 
 void EditorApp::setupAssetBrowser()
@@ -551,6 +554,7 @@ void EditorApp::run()
       }
     }
 
+    updateScenePreview();
     refreshTerrainMode();
     flushTerrainMaterialName();
 

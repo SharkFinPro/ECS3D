@@ -296,6 +296,9 @@ add_executable(${PROJECT_NAME}
   SceneScriptEditTest.cpp
   SceneScriptUndoTest.cpp
   SceneScriptsPanelTest.cpp
+  ScenePreviewBoxLayoutTest.cpp
+  ScenePreviewControlTest.cpp
+  ScenePreviewOverlayTest.cpp
   AssetNameFieldTest.cpp
   AssetNamingTest.cpp
   AssetCreateFlowTest.cpp

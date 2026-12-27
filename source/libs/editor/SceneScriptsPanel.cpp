@@ -1,6 +1,7 @@
 #include "SceneScriptsPanel.h"
 #include "AssetDragDrop.h"
 #include "MixedFields.h"
+#include "ScenePreviewControl.h"
 #include "SceneScriptsPanelLogic.h"
 #include "components/ScriptEditor.h"
 #include <assets/AssetRegistry.h>
@@ -11,6 +12,7 @@
 #include <imgui.h>
 #include <imgui_internal.h>
 #include <algorithm>
+#include <cfloat>
 #include <cstddef>
 #include <memory>
 #include <string>
@@ -24,6 +26,19 @@ namespace {
 void SceneScriptsPanel::setAssetRegistry(const AssetRegistry* registry)
 {
   m_assetRegistry = registry;
+}
+
+void SceneScriptsPanel::setPreview(const ScenePreviewControl* control, PreviewToggleCallback toggle,
+                                   PreviewTimeCallback time)
+{
+  m_preview = control;
+  m_previewToggle = std::move(toggle);
+  m_previewTime = std::move(time);
+}
+
+void SceneScriptsPanel::setSceneStopped(const bool stopped)
+{
+  m_sceneStopped = stopped;
 }
 
 void SceneScriptsPanel::setAssetCache(std::shared_ptr<GpuAssetCache> cache)
@@ -230,6 +245,8 @@ void SceneScriptsPanel::displayRow(const SceneAsset& scene, const std::size_t in
 
   ImGui::EndDisabled();
 
+  displayPreviewControls(scene, className);
+
   ImGui::BeginDisabled(!m_editable);
 
   const nlohmann::json* shown = m_fieldEdits.shown(className);
@@ -241,6 +258,41 @@ void SceneScriptsPanel::displayRow(const SceneAsset& scene, const std::size_t in
 
   ImGui::EndDisabled();
   ImGui::PopID();
+}
+
+void SceneScriptsPanel::displayPreviewControls(const SceneAsset& scene, const std::string& className)
+{
+  if (!m_preview || !m_assetRegistry || !hasScenePreview(*m_assetRegistry, className))
+  {
+    return;
+  }
+
+  bool on = m_preview->isOn(scene.getUUID(), className);
+
+  ImGui::BeginDisabled(!m_editable || !m_sceneStopped);
+  if (ImGui::Checkbox("Preview", &on))
+  {
+    m_previewToggle(scene.getUUID(), className, on);
+  }
+  ImGui::EndDisabled();
+
+  if (!m_sceneStopped && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+  {
+    ImGui::SetTooltip("Stop the scene to preview.");
+  }
+
+  if (!m_preview->isOn(scene.getUUID(), className))
+  {
+    return;
+  }
+
+  float time = m_preview->time();
+  ImGui::SameLine();
+  ImGui::SetNextItemWidth(-FLT_MIN);
+  if (ImGui::SliderFloat("##previewTime", &time, 0.0f, 1.0f, "Time %.2f", ImGuiSliderFlags_AlwaysClamp))
+  {
+    m_previewTime(time);
+  }
 }
 
 void SceneScriptsPanel::displayAddControls(const SceneAsset& scene)

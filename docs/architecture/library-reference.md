@@ -202,6 +202,15 @@ play every `ParticleEmitter`. Their rules, the bridge's lifetime and the view ma
 uses. The bridge needs a device and is not unit tested; `ParticlePlaybackTest` and `ParticleDescriptionTest` cover the
 headless parts.
 
+`ScenePreviewOverlay.h` holds the components a scene script preview changed, by object uuid. `gatherRenderComponents`,
+the one lookup drawing uses, puts them in place of the object's own Transform, ModelRenderer, LightRenderer,
+ParticleEmitter and Environment (never adding one), and sets their owner to the object being drawn. They never enter
+the replicated scene, which Save and the drift checksum read. Children of a moved parent, colliders and their outlines,
+terrain collision and the terrain brush, the transform gizmo and a scene camera's view stay as authored; a terrain
+itself is drawn at its previewed Transform. A previewed child composes with its parent's authored Transform, so a script
+that changes both draws the child at neither pose. `transformPushID` marks a previewed transform so `TransformPushGate`
+pushes on the way into and out of a preview.
+
 A `Terrain` component is drawn through the engine's volume surface, fed by the headless surface feed and palette
 binding. The bridge, its bounds rules, materials, picking and open sides are in [terrain.md](terrain.md#rendering).
 Depends on `ECS3DData` +

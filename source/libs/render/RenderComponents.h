@@ -14,6 +14,8 @@
 #include <objects/components/collisions/CylinderCollider.h>
 #include <objects/components/collisions/SphereCollider.h>
 #include <objects/components/collisions/Terrain.h>
+#include "ScenePreviewOverlay.h"
+#include <cstdint>
 
 // Non-owning pointers, valid only while the object's components are unchanged: use them within one loop iteration.
 struct RenderComponents {
@@ -28,12 +30,74 @@ struct RenderComponents {
   CylinderCollider* cylinder = nullptr;
   ConvexMeshCollider* convexMesh = nullptr;
   Terrain* terrain = nullptr;
+  bool previewedTransform = false;
+
+  // What TransformPushGate compares. The top bit keeps a previewed pose apart from the authored one even where a
+  // newer parent stamp gives both the same world update id. Needs a transform.
+  [[nodiscard]] uint64_t transformPushID() const
+  {
+    constexpr uint64_t previewBit = uint64_t{1} << 63;
+
+    return transform->getWorldUpdateID() | (previewedTransform ? previewBit : 0);
+  }
 };
 
+// Puts a previewed component in place of the object's own one; never adds one the object lacks. The component is
+// owned by the live object from here on, so a parented transform composes with its parent.
+template <typename T>
+bool substitutePreviewed(T*& slot, Component& previewed, const Object& owner)
+{
+  if (!slot)
+  {
+    return false;
+  }
+
+  previewed.setOwner(const_cast<Object*>(&owner));
+  slot = static_cast<T*>(&previewed);
+
+  return true;
+}
+
+// Colliders are left authored: their outlines stay at the authored pose, and a previewed terrain has no volume.
+inline void applyPreview(const Object& object, const ScenePreviewOverlay& overlay, RenderComponents& found)
+{
+  const auto* previewed = overlay.find(object.getUUID());
+
+  if (!previewed)
+  {
+    return;
+  }
+
+  for (const auto& component : *previewed)
+  {
+    switch (component->getType())
+    {
+      case ComponentType::transform:
+        found.previewedTransform = substitutePreviewed(found.transform, *component, object);
+        break;
+      case ComponentType::modelRenderer:
+        substitutePreviewed(found.modelRenderer, *component, object);
+        break;
+      case ComponentType::lightRenderer:
+        substitutePreviewed(found.lightRenderer, *component, object);
+        break;
+      case ComponentType::particleEmitter:
+        substitutePreviewed(found.particleEmitter, *component, object);
+        break;
+      case ComponentType::environment:
+        substitutePreviewed(found.environment, *component, object);
+        break;
+      default:
+        break;
+    }
+  }
+}
+
 // One pass over the object's own components instead of a map lookup, shared_ptr copy and dynamic cast per
-// type. Reads only the object's own components (no rigid body, so no parent fallback). Each map key holds
-// exactly one final class, so static_cast is exact.
-[[nodiscard]] inline RenderComponents gatherRenderComponents(const Object& object)
+// type. A scene preview's components take the place of the object's own. Reads only the object's own components (no
+// rigid body, so no parent fallback). Each map key holds exactly one final class, so static_cast is exact.
+[[nodiscard]] inline RenderComponents gatherRenderComponents(const Object& object,
+                                                             const ScenePreviewOverlay* preview = nullptr)
 {
   RenderComponents found;
 
@@ -84,6 +148,11 @@ struct RenderComponents {
       default:
         break;
     }
+  }
+
+  if (preview && !preview->empty())
+  {
+    applyPreview(object, *preview, found);
   }
 
   return found;

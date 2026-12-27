@@ -18,6 +18,8 @@
 #include <OrbitCamera.h>
 #include <ParticleBridge.h>
 #include <ParticlePreviewControls.h>
+#include <ScenePreviewBoxLayout.h>
+#include <ScenePreviewControl.h>
 #include <PlayControls.h>
 #include <Selection.h>
 #include <TerrainCreateFlow.h>
@@ -338,6 +340,9 @@ private:
   net::TrafficRateMeter m_receivedRates;
   bool m_statsSubscribed = false;
   bool m_statsReadoutOn = false;
+  ScenePreviewControl m_scenePreview;
+  // Where the stats readout was drawn this frame, for the preview box to stay clear of.
+  std::optional<scenePreviewBox::StatsReadout> m_statsReadoutBox;
   ParticlePreviewControls m_particlePreview;
   SceneStatus m_particlePreviewSeenStatus = initialEditorSceneStatus;
 
@@ -409,6 +414,18 @@ private:
 
   void setupInspectorPanel();
   void setupSceneScriptsPanel();
+  void setupScenePreviewControls();
+
+  // Turns the preview off when the scene, the script or the connection no longer allows one.
+  void updateScenePreview();
+  void handleScenePreview(const net::Message& message);
+  // Sends the outcome's request and applies its overlay change, with changes being the answer's.
+  void applyScenePreview(const ScenePreviewControl::Outcome& outcome,
+                         const std::vector<ScenePreviewChange>& changes = {});
+  // Drops the preview and what it drew without telling the server.
+  void resetScenePreview();
+  void drawScenePreviewBox(const vke::ViewRect& rect);
+  void drawScenePreviewBoxContents(const std::string& text);
 
   void setupAssetBrowser();
 
@@ -526,6 +543,7 @@ private:
 
   // The status, checksum and asset messages, split out of applyMessage().
   void applyStatusMessage(const net::Message& message);
+  void applyOtherMessage(const net::Message& message);
 
   // Drops the save target when the snapshot shows the server holds a project other than this editor's.
   void checkSnapshotProject();

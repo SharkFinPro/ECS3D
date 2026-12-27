@@ -114,8 +114,20 @@ void EditorApp::applyStatusMessage(const net::Message& message)
       break;
 
     default:
-      m_audio->receive(message);
+      applyOtherMessage(message);
       break;
+  }
+}
+
+void EditorApp::applyOtherMessage(const net::Message& message)
+{
+  if (message.getType() == net::MessageType::scenePreview)
+  {
+    handleScenePreview(message);
+  }
+  else
+  {
+    m_audio->receive(message);
   }
 }
 

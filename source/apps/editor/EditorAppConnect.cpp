@@ -98,6 +98,7 @@ void EditorApp::joinServer()
   m_historyScope.reset(std::nullopt);
   m_projectLoads.reset();
   m_projectIdentity.reset();
+  resetScenePreview();
 
   sendJoin();
 }

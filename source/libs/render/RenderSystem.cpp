@@ -121,6 +121,11 @@ std::optional<ParticlePreviewStatus> RenderSystem::particlePreviewStatus(const u
   return m_particleBridge.previewStatus(emitter);
 }
 
+ScenePreviewOverlay& RenderSystem::scenePreview()
+{
+  return m_scenePreview;
+}
+
 void RenderSystem::setSceneViewMask(const vke::ViewMask mask)
 {
   m_sceneViewMask = mask;
@@ -182,7 +187,7 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
 
   for (const auto& object : objectManager.getAllObjects())
   {
-    const auto components = gatherRenderComponents(*object);
+    const auto components = gatherRenderComponents(*object, &m_scenePreview);
     const auto transform = components.transform;
 
     if (!environment)
@@ -209,7 +214,7 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
 
       if (renderObject)
       {
-        if (assetCache.claimTransformPush(uuid, transform->getWorldUpdateID()))
+        if (assetCache.claimTransformPush(uuid, components.transformPushID()))
         {
           renderObject->setPosition(transform->getPosition());
           renderObject->setScale(transform->getScale());
@@ -468,7 +473,8 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
   }
 
   // Particle systems submitted after the compute is recorded are ignored, so they go in before render().
-  m_particleBridge.update(objectManager, assetCache, highlightUUIDs, m_particleFrame, m_sceneViewMask);
+  m_particleBridge.update(objectManager, assetCache, highlightUUIDs, m_particleFrame, m_sceneViewMask,
+                          &m_scenePreview);
 
   // Release every render resource keyed by a uuid no longer in the scene (object deleted, scene
   // switched, project reloaded) - otherwise these caches grow for the life of the process, and a
@@ -496,7 +502,7 @@ void RenderSystem::drawLightGizmos(const ObjectManager& objectManager, GpuAssetC
 
   for (const auto& object : objectManager.getAllObjects())
   {
-    const auto components = gatherRenderComponents(*object);
+    const auto components = gatherRenderComponents(*object, &m_scenePreview);
     const auto transform = components.transform;
 
     if (!transform || !components.lightRenderer)

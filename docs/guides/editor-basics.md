@@ -78,6 +78,13 @@ The scene window is the viewport. By default it looks through the Editor Camera,
 - Window, then Particle Preview opens a panel that shows the selected particle effect asset (or the selected emitter's
   effect) by itself. Drag with the left mouse button to orbit and scroll to zoom; the panel has its own Pause/Play,
   Restart and Speed controls.
+- A scene script that has a preview, such as DayNightCycle, shows a Preview box in the Scripts panel (Window, then
+  Scene Scripts) while the scene is stopped. Ticking it shows in the viewport what the script would set up, and the
+  Time slider picks the moment, from 0 to 1. Changes to the script's fields show as you make them. The viewport says
+  what is previewing and has a Stop button. A preview is only drawn: it is not saved, has no undo step and ends when
+  you press Play, switch scenes or open a project. It moves only what it changed, so children of a moved object stay
+  where they are, as do collider outlines, the transform gizmo and the view through a scene camera. The Inspector
+  keeps showing the scene's own values.
 
 ### The transform gizmo
 

@@ -122,6 +122,8 @@ add_library(${PROJECT_NAME}
   SceneScriptsPanel.cpp
   SceneScriptsPanel.h
   SceneScriptsPanelLogic.h
+  ScenePreviewBoxLayout.h
+  ScenePreviewControl.h
   AssetNaming.h
   AssetCreateFlow.h
   ModelImportCheck.h

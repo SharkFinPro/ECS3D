@@ -62,8 +62,8 @@ running, or created again by a script reload, misses `onSceneLoaded` and the joi
 
 ## Preview members
 
-A `SceneScript` can also override two members that describe how it looks while the scene is stopped. The editor
-has no control for them yet.
+A `SceneScript` can also override two members that describe how it looks while the scene is stopped. A script that
+overrides `preview` gets a Preview box and a Time slider in the editor's [Scripts panel](editor-basics.md#the-viewport).
 
 | Member | What it is |
 |--------|------------|
