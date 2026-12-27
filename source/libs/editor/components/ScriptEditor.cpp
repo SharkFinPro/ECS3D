@@ -7,6 +7,7 @@
 #include "../MixedFields.h"
 #include "AssetSlot.h"
 #include "ScriptFieldAsset.h"
+#include "ScriptFieldColor.h"
 #include "ScriptFieldLabel.h"
 #include <objects/components/Script.h>
 #include <nlohmann/json.hpp>
@@ -149,7 +150,9 @@ bool drawScriptFieldWidgets(nlohmann::json& fields, const MixedFields& mixed, co
       };
       const float previous[3] = { vec[0], vec[1], vec[2] };
       ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, fieldMixed);
-      const bool changed = ImGui::DragFloat3(label.c_str(), vec, 0.1f);
+      const bool changed = scriptFieldIsColor(field)
+        ? ImGui::ColorEdit3(label.c_str(), vec)
+        : ImGui::DragFloat3(label.c_str(), vec, 0.1f);
       ImGui::PopItemFlag();
       if (changed)
       {

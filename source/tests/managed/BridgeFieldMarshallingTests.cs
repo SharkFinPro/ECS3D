@@ -184,6 +184,37 @@ public class BridgeFieldMarshallingTests
     Assert.Equal("particleEffect", new ParticleEffectReferenceAttribute().Asset);
   }
 
+  private class ColorFields
+  {
+    [ExposeToEditor("Tint")]
+    [Color]
+    public Vector3 tint = Vector3.One;
+
+    [ExposeToEditor("Axis")]
+    public Vector3 axis = Vector3.UnitY;
+
+    [ExposeToEditor("Amount")]
+    [Color]
+    public float amount = 1f;
+  }
+
+  [Fact]
+  public void BuildExposedFieldsJson_ReportsColorOnlyForAMarkedVector3()
+  {
+    using var doc = JsonDocument.Parse(Bridge.BuildExposedFieldsJson(new ColorFields()));
+
+    var byName = new System.Collections.Generic.Dictionary<string, JsonElement>();
+    foreach (var element in doc.RootElement.EnumerateArray())
+    {
+      byName[element.GetProperty("name").GetString()!] = element;
+    }
+
+    Assert.True(byName["tint"].GetProperty("color").GetBoolean());
+    Assert.Equal("vector3", byName["tint"].GetProperty("type").GetString());
+    Assert.False(byName["axis"].TryGetProperty("color", out _));
+    Assert.False(byName["amount"].TryGetProperty("color", out _));
+  }
+
   [Fact]
   public void FindExposedField_FindsAnAttributedFieldByName()
   {

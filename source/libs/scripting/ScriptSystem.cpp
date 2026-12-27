@@ -31,6 +31,12 @@ namespace {
     const auto it = field.find("asset");
     return it != field.end() && it->is_string() ? it->get<std::string>() : std::string();
   }
+
+  bool exposedColor(const nlohmann::json& field)
+  {
+    const auto it = field.find("color");
+    return it != field.end() && it->is_boolean() && it->get<bool>();
+  }
 }
 
 ScriptSystem::ScriptSystem(RuntimeFactory makeRuntime, std::vector<std::filesystem::path> scriptDirectories)
@@ -745,7 +751,7 @@ void ScriptSystem::attach(const Object& object, const std::shared_ptr<Script>& s
   for (const auto& f : nlohmann::json::parse(m_engine->getExposedFields(uuidStr.c_str(), className.c_str())))
   {
     fields.push_back({ f.at("name").get<std::string>(), f.at("type").get<std::string>(), exposedDisplayName(f),
-                       exposedAsset(f) });
+                       exposedAsset(f), exposedColor(f) });
   }
 
   writeFieldsToInstance(uuid, className, script->getFields());
@@ -860,7 +866,7 @@ void ScriptSystem::attachSceneScript(const SceneAsset& scene, const std::shared_
   for (const auto& f : nlohmann::json::parse(m_engine->getExposedFields(uuidStr.c_str(), className.c_str())))
   {
     fields.push_back({ f.at("name").get<std::string>(), f.at("type").get<std::string>(), exposedDisplayName(f),
-                       exposedAsset(f) });
+                       exposedAsset(f), exposedColor(f) });
   }
 
   writeFieldsToInstance(uuid, className, script->getFields());
@@ -1040,6 +1046,11 @@ nlohmann::json ScriptSystem::readFieldsFromInstance(const uuids::uuid& uuid,
     if (!field.asset.empty())
     {
       entry["asset"] = field.asset;
+    }
+
+    if (field.color)
+    {
+      entry["color"] = true;
     }
 
     if (field.type == "float")

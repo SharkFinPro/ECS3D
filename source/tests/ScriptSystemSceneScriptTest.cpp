@@ -202,6 +202,20 @@ namespace {
     EXPECT_EQ(findField(alpha, "m_label").at("type"), "string");
   }
 
+  TEST_F(SceneScriptSystemTest, SyncFieldsToDataCarriesTheReportedColorMarkForASceneScript)
+  {
+    state.exposedByClass["Alpha"] =
+      R"([{"name":"m_tint","type":"vector3","color":true},{"name":"m_axis","type":"vector3"}])";
+    const auto alpha = addSceneScript(*mainScene, "Alpha");
+
+    scriptSystem.start(*mainScene);
+    scriptSystem.syncFieldsToData(*mainScene);
+
+    ASSERT_EQ(alpha->getFields().size(), 2u);
+    EXPECT_EQ(findField(alpha, "m_tint").at("color"), true);
+    EXPECT_FALSE(findField(alpha, "m_axis").contains("color"));
+  }
+
   TEST_F(SceneScriptSystemTest, AnUnresolvedSceneScriptIsWarnedOnceNeverTickedAndKeepsItsSavedFields)
   {
     state.unresolvedClasses.insert("Ghost");

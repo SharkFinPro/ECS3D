@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Numerics;
 using System.Reflection;
 using System.Runtime.Loader;
 using ScriptBridge;
@@ -92,6 +93,40 @@ public class ShippedScriptsCompileTests : IDisposable
     {
       context.Unload();
     }
+  }
+
+  private static List<(string Name, bool Marked)> ColorNamedFields(byte[] assembly)
+  {
+    var context = new AssemblyLoadContext("color-fields", isCollectible: true);
+    try
+    {
+      using var ms = new MemoryStream(assembly);
+      var asm = context.LoadFromStream(ms);
+      var flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+      return asm.GetTypes()
+        .SelectMany(t => t.GetFields(flags))
+        .Where(f => f.FieldType == typeof(Vector3) && f.IsDefined(typeof(ExposeToEditorAttribute))
+          && new[] { "Color", "Zenith", "Horizon" }.Any(s => f.Name.EndsWith(s, StringComparison.Ordinal)))
+        .Select(f => ($"{f.DeclaringType!.Name}.{f.Name}", f.IsDefined(typeof(ColorAttribute))))
+        .ToList();
+    }
+    finally
+    {
+      context.Unload();
+    }
+  }
+
+  [Theory]
+  [MemberData(nameof(ScriptSets))]
+  public void ShippedScripts_MarkTheirColorFields(string set)
+  {
+    var result = ScriptCompiler.Compile(FilesForSet(set), debug: false);
+    Assert.True(result.Success, Describe(result));
+
+    var fields = ColorNamedFields(result.Assembly!);
+
+    Assert.Contains(fields, f => f.Name == "DayNightCycle.m_dayColor");
+    Assert.Empty(fields.Where(f => !f.Marked).Select(f => f.Name));
   }
 
   [Fact]
