@@ -454,6 +454,11 @@ private:
 
   void onSceneEdit(const nlohmann::json& edit);
 
+  void onSceneScriptFieldEdit(const nlohmann::json& edit) const;
+
+  void onSceneScriptFieldsCommitted(const uuids::uuid& sceneUUID, const std::string& className,
+                                    const nlohmann::json& before, const nlohmann::json& after);
+
   void noteRecordedEdit() const;
   void onEditCommitted(const uuids::uuid& objectUUID, const nlohmann::json& before, const nlohmann::json& after);
 

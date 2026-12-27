@@ -321,6 +321,35 @@ void EditorApp::onEditComponent(const uuids::uuid& objectUUID, const std::shared
   }
 }
 
+// A scene script field value on its way to the server, as onEditComponent is for a component.
+void EditorApp::onSceneScriptFieldEdit(const nlohmann::json& edit) const
+{
+  m_netClient->send(replication::buildSceneEditMessage(edit));
+
+  if (m_playHistory.hasStash())
+  {
+    m_saveUI->markEdited();
+  }
+  else
+  {
+    m_saveUI->beginUncommittedEdit();
+  }
+}
+
+void EditorApp::onSceneScriptFieldsCommitted(const uuids::uuid& sceneUUID, const std::string& className,
+                                             const nlohmann::json& before, const nlohmann::json& after)
+{
+  m_saveUI->endUncommittedEdit();
+
+  if (before == after)
+  {
+    return;
+  }
+
+  m_playHistory.current().record(edits::EditCommand::setSceneScriptFields(sceneUUID, className, before, after));
+  noteRecordedEdit();
+}
+
 // A structural change (add/remove/reparent object, add/remove component, rename, add script): the server
 // applies it, then broadcasts it back or re-snapshots. Shared by the object tree and the Inspector.
 void EditorApp::onSceneEdit(const nlohmann::json& edit)

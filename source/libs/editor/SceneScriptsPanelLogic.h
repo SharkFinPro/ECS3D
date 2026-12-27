@@ -71,14 +71,6 @@ namespace sceneScriptPanel {
     return index + 1 < count ? std::optional(index + 1) : std::nullopt;
   }
 
-  // A coalesced field edit goes out once the gesture is over (no widget held) and the panel's copy
-  // actually differs from what the server last replicated.
-  [[nodiscard]] inline bool shouldSendFieldEdit(const nlohmann::json* editCopy, const nlohmann::json& replicated,
-                                                const bool anyWidgetActive)
-  {
-    return editCopy != nullptr && !anyWidgetActive && *editCopy != replicated;
-  }
-
   using Clock = std::chrono::steady_clock;
   using NowFunction = std::function<Clock::time_point()>;
 
@@ -87,12 +79,25 @@ namespace sceneScriptPanel {
 
   // The panel-owned field blobs being edited, by class name. A copy is shown instead of the replicated
   // blob, because setSceneScriptFields carries the whole blob: a second edit built from the stale
-  // replicated value before the first one's echo would revert the first. A sent copy is kept (and not
-  // resent) until the replicated blob equals it, the class goes away, or the timeout passes.
+  // replicated value before the first one's echo would revert the first. Each change is sent as it is made,
+  // so the replicated blob cannot give undo its "before"; the tracker keeps the one the gesture started from.
+  // A released copy is kept until the replicated blob equals it, the class goes away, or the timeout passes.
   class FieldEditTracker {
   public:
     using ReplicatedLookup = std::function<const nlohmann::json*(const std::string& className)>;
     using Send = std::pair<std::string, nlohmann::json>;
+
+    // One ended gesture. before equals after when there is nothing to undo.
+    struct Gesture {
+      std::string className;
+      nlohmann::json before;
+      nlohmann::json after;
+    };
+
+    struct Update {
+      std::vector<Send> sends;
+      std::vector<Gesture> finished;
+    };
 
     explicit FieldEditTracker(const std::chrono::milliseconds timeout = defaultPendingTimeout,
                               NowFunction now = &Clock::now)
@@ -107,44 +112,70 @@ namespace sceneScriptPanel {
       return it == m_entries.end() ? nullptr : &it->second.copy;
     }
 
-    // Records an edit made through a widget; a sent copy becomes unsent so the change goes out on release.
-    void edit(const std::string& className, nlohmann::json fields)
+    // Records an edit made through a widget, starting a gesture unless the class is already in one.
+    void edit(const std::string& className, nlohmann::json fields, const nlohmann::json& replicated)
     {
-      m_entries[className] = Entry{ std::move(fields), false, {} };
+      const auto [it, added] = m_entries.try_emplace(className, Entry{ replicated, replicated, replicated });
+      auto& entry = it->second;
+
+      // A released copy is already on its way to the server, so it is what the next gesture starts from.
+      if (!added && !entry.held)
+      {
+        entry.before = entry.copy;
+      }
+
+      entry.copy = std::move(fields);
+      entry.held = true;
     }
 
-    // Drops entries that are echoed, orphaned or timed out, and returns the copies to send now: unsent
-    // ones that differ from the replicated blob once no widget is active. Those are flagged sent.
-    [[nodiscard]] std::vector<Send> poll(const ReplicatedLookup& replicatedFor, const bool anyWidgetActive)
+    // Returns the copies to send now and the gestures that ended because no widget is active any more, and
+    // drops released copies that are echoed, orphaned or timed out.
+    [[nodiscard]] Update poll(const ReplicatedLookup& replicatedFor, const bool anyWidgetActive)
     {
-      std::vector<Send> toSend;
+      Update update;
 
       for (auto it = m_entries.begin(); it != m_entries.end();)
       {
         auto& [className, entry] = *it;
         const nlohmann::json* replicated = replicatedFor(className);
 
-        const bool gone = replicated == nullptr;
-        const bool echoed = !gone && entry.copy == *replicated && (entry.sent || !anyWidgetActive);
-        const bool expired = entry.sent && m_now() - entry.sentAt >= m_timeout;
+        if (!replicated)
+        {
+          if (entry.held)
+          {
+            update.finished.push_back({ className, entry.before, entry.before });
+          }
 
-        if (gone || echoed || expired)
+          it = m_entries.erase(it);
+          continue;
+        }
+
+        if (entry.held)
+        {
+          if (entry.copy != entry.sent)
+          {
+            entry.sent = entry.copy;
+            update.sends.emplace_back(className, entry.copy);
+          }
+
+          if (!anyWidgetActive)
+          {
+            entry.held = false;
+            entry.releasedAt = m_now();
+            update.finished.push_back({ className, entry.before, entry.copy });
+          }
+        }
+
+        if (!entry.held && (entry.copy == *replicated || m_now() - entry.releasedAt >= m_timeout))
         {
           it = m_entries.erase(it);
           continue;
         }
 
-        if (!entry.sent && shouldSendFieldEdit(&entry.copy, *replicated, anyWidgetActive))
-        {
-          entry.sent = true;
-          entry.sentAt = m_now();
-          toSend.emplace_back(className, entry.copy);
-        }
-
         ++it;
       }
 
-      return toSend;
+      return update;
     }
 
     void erase(const std::string& className)
@@ -164,9 +195,11 @@ namespace sceneScriptPanel {
 
   private:
     struct Entry {
+      nlohmann::json before;
+      nlohmann::json sent;
       nlohmann::json copy;
-      bool sent = false;
-      Clock::time_point sentAt;
+      bool held = false;
+      Clock::time_point releasedAt{};
     };
 
     std::chrono::milliseconds m_timeout;

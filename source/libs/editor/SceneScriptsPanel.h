@@ -26,6 +26,8 @@ inline constexpr const char* sceneScriptsWindowName = "Scripts###Scene Scripts";
 class SceneScriptsPanel {
 public:
   using SceneEditCallback = std::function<void(const nlohmann::json& edit)>;
+  using FieldGestureCallback = std::function<void(const uuids::uuid& sceneUUID,
+                                                  const sceneScriptPanel::FieldEditTracker::Gesture& gesture)>;
 
   void setAssetRegistry(const AssetRegistry* registry);
 
@@ -34,6 +36,12 @@ public:
   void setSceneManager(const SceneManager* sceneManager);
 
   void setSceneEditCallback(SceneEditCallback callback);
+
+  // Field values go out on every change through this one, which records no undo entry...
+  void setFieldEditCallback(SceneEditCallback callback);
+
+  // ...and the gesture-ended callback reports the whole change once, for the history.
+  void setFieldGestureCallback(FieldGestureCallback callback);
 
   void setEditable(bool editable);
 
@@ -51,6 +59,8 @@ private:
   std::shared_ptr<GpuAssetCache> m_assetCache;
   const SceneManager* m_sceneManager = nullptr;
   SceneEditCallback m_sceneEditCallback;
+  SceneEditCallback m_fieldEditCallback;
+  FieldGestureCallback m_fieldGestureCallback;
 
   bool m_editable = true;
   bool m_open = true;
@@ -58,8 +68,6 @@ private:
 
   std::optional<uuids::uuid> m_sceneUUID;
 
-  // See FieldEditTracker: the replicated Script stays untouched while a widget is held so the undo
-  // entry's "before" is still derived from the replicated value.
   sceneScriptPanel::FieldEditTracker m_fieldEdits;
   sceneScriptPanel::StructuralEditGate m_structuralGate;
   bool m_structuralPending = false;
@@ -67,6 +75,8 @@ private:
   void sendStructural(const nlohmann::json& edit, const SceneAsset& scene);
 
   void send(const nlohmann::json& edit) const;
+
+  void sendFields(const std::string& className, const nlohmann::json& fields) const;
 
   void syncSceneTracking(const std::shared_ptr<SceneAsset>& scene);
 
