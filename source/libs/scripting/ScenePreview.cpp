@@ -10,16 +10,15 @@
 #include <algorithm>
 #include <cstdint>
 #include <limits>
-#include <ranges>
 #include <unordered_set>
 #include <utility>
 
 namespace {
   bool holds(const Object& object, const std::shared_ptr<Component>& component)
   {
-    const auto components = object.getComponents() | std::views::values;
+    const auto isComponent = [&component](const auto& entry) { return entry.second == component; };
 
-    return std::ranges::find(components, component) != components.end() ||
+    return std::ranges::any_of(object.getComponents(), isComponent) ||
            std::ranges::find(object.getScripts(), component) != object.getScripts().end();
   }
 

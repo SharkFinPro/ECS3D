@@ -8,8 +8,11 @@
 #include "objects/components/Transform.h"
 #include "scenes/SceneAsset.h"
 
+#include <algorithm>
 #include <cmath>
+#include <optional>
 #include <stdexcept>
+#include <vector>
 
 namespace {
   using namespace scriptSystemFixtures;
@@ -29,7 +32,9 @@ namespace {
 
     if (value.is_array())
     {
-      std::sort(value.begin(), value.end());
+      std::vector<nlohmann::json> items(value.begin(), value.end());
+      std::sort(items.begin(), items.end());
+      value = items;
     }
 
     return value;
