@@ -128,10 +128,10 @@ held value for a non-finite one or a zero direction. The sky only draws: lights 
 It also holds the fog as one `FogSettings` struct: `color` (the share of light the fog scatters, per channel), `density`
 (extinction per world unit; 0, the default, is off and costs nothing), `heightFalloff` and `baseHeight` (the density
 thins above the base height), `anisotropy` (positive values glow toward the sun), `maxDistance` in world units, which
-the camera's far plane also cuts, and `ambientIntensity` (the sky's light in the fog; at 1, the default, distant fog
-fades into the sky). `setFog` follows `setSky`'s rules. The fog is lit by the scene's lights and their shadows and by the
-sky's own colors, so it darkens and tints with them, and it draws in every rendering type. A file saved without
-the fog keys loads with no fog.
+the camera's far plane also cuts, and `ambientIntensity` (the sky's light in the fog; at 1, the default, distant fog is
+about as bright as the sky). `setFog` follows `setSky`'s rules. The fog is lit by the scene's lights and their shadows
+and by the sky's own colors, so it darkens and tints with them, and it draws in every rendering type. A file saved
+without the fog keys loads with no fog.
 
 `particles/ParticleEffect` is the plain data of a particle effect (up to `ParticleEffect::maxLayers` `ParticleLayer`s: emission, shape, over-life curves, forces and look) with its JSON codec. `serialize` writes `{"version": 1, "layers": [...]}`; `loadFromJSON` clamps every value into the bounds named on `ParticleLayer`, replaces non-finite or wrong-typed input with the default, drops extra layers, bursts and keys, sorts keys by time, and reports each change as a warning string. It returns nullopt unless the body is an object with a non-empty `layers` array. `finiteDuration` is the time until a non-looping effect has finished.
 

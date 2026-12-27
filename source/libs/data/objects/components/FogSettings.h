@@ -17,7 +17,7 @@ struct FogSettings {
   float anisotropy = 0.3f;
   // World units (5 per meter).
   float maxDistance = 1000.0f;
-  // Scales the sky's light in the fog; at 1 distant fog fades into the sky.
+  // Scales the sky's light in the fog; at 1 distant fog is about as bright as the sky.
   float ambientIntensity = 1.0f;
 
   [[nodiscard]] bool operator==(const FogSettings& other) const = default;
