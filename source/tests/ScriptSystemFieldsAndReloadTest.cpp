@@ -471,6 +471,23 @@ namespace {
     EXPECT_EQ(findField(script, "m_label").at("type"), "string");
   }
 
+  TEST_F(ScriptSystemTest, SyncFieldsToDataCarriesTheReportedColorMark)
+  {
+    state.exposedByClass["Lamp"] =
+      R"([{"name":"m_tint","type":"vector3","color":true},{"name":"m_axis","type":"vector3"},)"
+      R"({"name":"m_bad","type":"vector3","color":"yes"}])";
+    const auto a = fixtures::addObject(scene, "A");
+    const auto script = addScript(a, "Lamp");
+    scriptSystem.start(manager());
+
+    scriptSystem.syncFieldsToData(manager());
+
+    ASSERT_EQ(script->getFields().size(), 3u);
+    EXPECT_EQ(findField(script, "m_tint").at("color"), true);
+    EXPECT_FALSE(findField(script, "m_axis").contains("color"));
+    EXPECT_FALSE(findField(script, "m_bad").contains("color"));
+  }
+
   TEST_F(ScriptSystemTest, ADisplayNameEqualToTheFieldNameIsNotStored)
   {
     state.exposedByClass["Mover"] =

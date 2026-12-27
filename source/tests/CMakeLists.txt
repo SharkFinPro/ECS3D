@@ -199,6 +199,7 @@ add_executable(${PROJECT_NAME}
   LogFilterTest.cpp
   LogBindingsTest.cpp
   ScriptFieldAssetTest.cpp
+  ScriptFieldColorTest.cpp
   ScriptFieldEditTest.cpp
   ScriptDirectoriesTest.cpp
   ScriptFieldLabelTest.cpp

@@ -79,7 +79,8 @@ without deciding its scripting story can't go unnoticed. A Script field entry ma
 It may also carry `"asset"` set to prefab, model, texture or particleEffect, from `[PrefabReference]`,
 `[ModelReference]`, `[TextureReference]` or `[ParticleEffectReference]` (subclasses of `AssetReferenceAttribute`) on a
 string field. The Inspector and the Scene Scripts panel draw that as that type's `AssetSlot`, and the value stays the
-uuid string. Script field edits are
+uuid string. A `vector3` field marked `[Color]` carries `"color": true` the same way, and both draw it as a color picker;
+its value stays the three floats. Script field edits are
 validated (`ScriptFieldEdit.h`) against the instance's exposed fields before any setter runs; a mismatched field is
 refused with a warning and does not fault the script. Exposed fields may be float, int, bool, string or
 vector3: each type has a `getField*`/`setField*` export, and a string crosses as 8-bit Unicode text that the

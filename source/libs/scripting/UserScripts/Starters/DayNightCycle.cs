@@ -30,12 +30,15 @@ public class DayNightCycle : SceneScript
     private float m_arcTiltDegrees = 0.0f;
 
     [ExposeToEditor("Day Color")]
+    [Color]
     private Vector3 m_dayColor = new Vector3(1.0f, 0.96f, 0.88f);
 
     [ExposeToEditor("Dusk Color")]
+    [Color]
     private Vector3 m_duskColor = new Vector3(1.0f, 0.5f, 0.2f);
 
     [ExposeToEditor("Night Color")]
+    [Color]
     private Vector3 m_nightColor = new Vector3(0.1f, 0.15f, 0.4f);
 
     [ExposeToEditor("Day Ambient")]
@@ -45,21 +48,27 @@ public class DayNightCycle : SceneScript
     private float m_nightAmbient = 0.06f;
 
     [ExposeToEditor("Day Sky Zenith")]
+    [Color]
     private Vector3 m_daySkyZenith = new Vector3(0.118f, 0.490f, 0.784f);
 
     [ExposeToEditor("Day Sky Horizon")]
+    [Color]
     private Vector3 m_daySkyHorizon = new Vector3(0.902f, 0.949f, 1.0f);
 
     [ExposeToEditor("Dusk Sky Zenith")]
+    [Color]
     private Vector3 m_duskSkyZenith = new Vector3(0.16f, 0.20f, 0.42f);
 
     [ExposeToEditor("Dusk Sky Horizon")]
+    [Color]
     private Vector3 m_duskSkyHorizon = new Vector3(0.98f, 0.52f, 0.26f);
 
     [ExposeToEditor("Night Sky Zenith")]
+    [Color]
     private Vector3 m_nightSkyZenith = new Vector3(0.012f, 0.022f, 0.065f);
 
     [ExposeToEditor("Night Sky Horizon")]
+    [Color]
     private Vector3 m_nightSkyHorizon = new Vector3(0.055f, 0.095f, 0.190f);
 
     [ExposeToEditor("Star Brightness")]

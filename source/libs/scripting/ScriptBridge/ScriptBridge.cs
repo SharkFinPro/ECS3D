@@ -566,7 +566,9 @@ public static class Bridge
                 displayName = x.Field.GetCustomAttribute<ExposeToEditorAttribute>()!.DisplayName ?? x.Field.Name,
                 type        = x.Type,
                 asset       = x.Type == "string"
-                              ? x.Field.GetCustomAttributes<AssetReferenceAttribute>().FirstOrDefault()?.Asset : null
+                              ? x.Field.GetCustomAttributes<AssetReferenceAttribute>().FirstOrDefault()?.Asset : null,
+                color       = x.Type == "vector3" && x.Field.IsDefined(typeof(ColorAttribute))
+                              ? true : (bool?)null
             })
             .ToArray();
 
