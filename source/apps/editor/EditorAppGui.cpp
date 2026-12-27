@@ -77,6 +77,7 @@ void EditorApp::updateGui()
   // Draws nothing while closed. Preferences are local, so it needs no scene and no server.
   m_settingsPanel->displayGui();
 
+  m_sceneScriptsPanel->setSceneStopped(m_sceneStatus == SceneStatus::stopped);
   m_sceneScriptsPanel->displayGui();
 
   m_consolePanel->displayGui();

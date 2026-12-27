@@ -57,6 +57,7 @@ add_library(${PROJECT_NAME}
   RenderSystem.cpp
   RenderSystem.h
   RenderComponents.h
+  ScenePreviewOverlay.h
   LiveObjectTracker.h
   TransformPushGate.h
   GpuAssetCache.cpp

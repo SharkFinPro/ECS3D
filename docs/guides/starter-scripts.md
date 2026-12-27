@@ -395,6 +395,10 @@ lights the scene from underneath. It
 warns if the light has no `LightRenderer` (its position and sky still change) or has a `RigidBody`. On stop it
 puts the light's diffuse back.
 
+To see a time of day without playing the scene, tick Preview under DayNightCycle in the editor's Scripts panel and drag
+Time (0 is sunrise, 0.25 noon, 0.75 midnight). The viewport shows the light, sky and fog for that time and follows the
+script's fields as you edit them. See [the viewport](editor-basics.md#the-viewport) for what a preview does not move.
+
 Add an `Environment` component to the light's object and the sky follows too. It eases from the day colors through dusk
 to night, and stays lit for a while after the sun has set. A sun disc follows the light and fades out below the horizon,
 then a moon rises on the opposite side as the stars come out. The script replaces the sky set on the component while it

@@ -15,6 +15,7 @@ class AssetRegistry;
 class GpuAssetCache;
 class SceneAsset;
 class SceneManager;
+class ScenePreviewControl;
 
 // The window's ImGui name: the tab shows "Scripts" while the id stays "Scene Scripts", so docking, minimum sizes
 // and the layout find it by the part after the ###. Every caller that names the window uses this constant.
@@ -29,7 +30,16 @@ public:
   using FieldGestureCallback = std::function<void(const uuids::uuid& sceneUUID,
                                                   const sceneScriptPanel::FieldEditTracker::Gesture& gesture)>;
 
+  using PreviewToggleCallback = std::function<void(const uuids::uuid& sceneUUID, const std::string& className,
+                                                   bool on)>;
+  using PreviewTimeCallback = std::function<void(float time)>;
+
   void setAssetRegistry(const AssetRegistry* registry);
+
+  // The control is only read here; the callbacks change it.
+  void setPreview(const ScenePreviewControl* control, PreviewToggleCallback toggle, PreviewTimeCallback time);
+
+  void setSceneStopped(bool stopped);
 
   void setAssetCache(std::shared_ptr<GpuAssetCache> cache);
 
@@ -61,7 +71,11 @@ private:
   SceneEditCallback m_sceneEditCallback;
   SceneEditCallback m_fieldEditCallback;
   FieldGestureCallback m_fieldGestureCallback;
+  const ScenePreviewControl* m_preview = nullptr;
+  PreviewToggleCallback m_previewToggle;
+  PreviewTimeCallback m_previewTime;
 
+  bool m_sceneStopped = true;
   bool m_editable = true;
   bool m_open = true;
   bool m_focusRequested = false;
@@ -83,6 +97,8 @@ private:
   void displayContents(const SceneAsset* scene);
 
   void displayRow(const SceneAsset& scene, std::size_t index);
+
+  void displayPreviewControls(const SceneAsset& scene, const std::string& className);
 
   void displayArrowButton(const SceneAsset& scene, std::size_t index, bool up);
 

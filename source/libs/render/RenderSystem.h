@@ -4,6 +4,7 @@
 #include "CameraCut.h"
 #include "LiveObjectTracker.h"
 #include "ParticleBridge.h"
+#include "ScenePreviewOverlay.h"
 #include "TerrainShadowVotes.h"
 #include "TerrainSideVotes.h"
 #include <VulkanEngine/components/renderingManager/ViewMask.h>
@@ -52,6 +53,9 @@ public:
   void setParticleFrame(const ParticleFrameContext& context);
 
   [[nodiscard]] std::optional<ParticlePreviewStatus> particlePreviewStatus(const uuids::uuid& emitter) const;
+
+  // What a scene script preview changed, drawn in place of the replicated components. The editor fills it.
+  [[nodiscard]] ScenePreviewOverlay& scenePreview();
 
   // The views every scene submission (models, outlines, terrain, particles, light gizmos) is drawn in. The default
   // is every view; the editor masks the Particle Preview view out so the scene does not show there.
@@ -187,6 +191,7 @@ private:
 
   ParticleBridge m_particleBridge;
   ParticleFrameContext m_particleFrame;
+  ScenePreviewOverlay m_scenePreview;
   vke::ViewMask m_sceneViewMask;
 
   // The terrains drawn this frame; kept as a member so the set does not allocate every frame.

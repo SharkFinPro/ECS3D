@@ -11,12 +11,14 @@ Related design notes: [camera-and-input.md](../../../docs/architecture/camera-an
 - The server does not link this library. `ECS3DRenderCore` holds the sources that need no Vulkan or engine library,
   and the test suite links it. Logic worth testing goes there or in a headless header (`Billboard.h`,
   `CapsuleGizmo.h`, `HullGizmoMesh.h`, `SharedAssetLoads.h`, `MissingAssetFallback.h`, `GridVisibility.h`,
-  `LightGizmoVisibility.h`, `LightPlacement.h`, `OutlineColors.h`, `InputView.h`, `InputFocus.h`, `KeyEventLog.h`, `ProfilerChartLayout.h`,
+  `LightGizmoVisibility.h`, `LightPlacement.h`, `ScenePreviewOverlay.h`, `OutlineColors.h`, `InputView.h`, `InputFocus.h`, `KeyEventLog.h`, `ProfilerChartLayout.h`,
   `StatsOverlay.h`, `RenderComponents.h`, `LiveObjectTracker.h`, `TransformPushGate.h`, `TerrainSurfaceSampling.h`, `TerrainPaletteBinding.h`, `TerrainSurfacePlan.h`, `TerrainSurfaceFeed.h`, `TerrainShadowVotes.h`, `TerrainSideVotes.h`, `TerrainVolumeSource.h`, `ParticlePlayback.h`, `ParticleDescription.h`, `OrbitCamera.h`, `ThumbnailWorker.h`, `ThumbnailAtlas.h`, `AtlasPageWriter.h`, `ContentHash.h`, `TextureThumbnail.h`, `ThumbnailStore.h`, `TextureThumbnails.h`, `CameraCut.h`, `PostProcessingConversion.h`, `SkyConversion.h`, `FogConversion.h`) that the test suite builds without Vulkan.
 - The engine's loaders throw rather than return null. `GpuAssetCache` loads through `SharedAssetLoads.h`, which logs a
   failed load once and remembers it, so `getModel` and `getTexture` return null instead, and every caller tolerates
   that. `getRenderObject` alone substitutes the magenta and black `missing_model.glb` and `missing_texture.png`
   (built-in files, never registered in a project), so a missing asset is visible rather than invisible.
+- A scene preview's values never enter the replicated scene (Save serializes it, the drift checksum hashes it): they
+  live in `ScenePreviewOverlay`, which only drawing reads, through `gatherRenderComponents`.
 - `vke::raii` owns Vulkan handles. Release GPU objects through the engine's deferred release, which waits for the last
   frame that could use them; a project root change applies that way in `RenderSystem::variableUpdate`.
 - A view's motion history restarts on a camera cut: `RenderSystem` decides through `CameraCut.h`, so give it

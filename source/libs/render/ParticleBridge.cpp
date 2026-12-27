@@ -57,7 +57,7 @@ void ParticleBridge::Instance::setEmitting(const bool emit)
 
 void ParticleBridge::update(const ObjectManager& objectManager, GpuAssetCache& assetCache,
                             const std::span<const uuids::uuid> highlightUUIDs, const ParticleFrameContext& context,
-                            const vke::ViewMask viewMask)
+                            const vke::ViewMask viewMask, const ScenePreviewOverlay* scenePreview)
 {
   const auto now = std::chrono::steady_clock::now();
   const float frameDelta = m_lastUpdate
@@ -72,7 +72,7 @@ void ParticleBridge::update(const ObjectManager& objectManager, GpuAssetCache& a
 
   for (const auto& object : objectManager.getAllObjects())
   {
-    const auto components = gatherRenderComponents(*object);
+    const auto components = gatherRenderComponents(*object, scenePreview);
 
     if (!components.transform || !components.particleEmitter)
     {

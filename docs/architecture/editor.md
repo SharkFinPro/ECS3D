@@ -190,6 +190,15 @@ sent to the server. Each frame its override rides `ParticleFrameContext::preview
 to `previewTarget` (the primary selection); the target counts as selected even with the Inspector's Highlight off. The
 readout comes from `RenderSystem::particlePreviewStatus`.
 
+`ScenePreviewControl.h` holds the editor's one scene script preview (see
+[replication.md](replication.md#scene-script-previews)): off by default, session only, never saved or undone. It returns
+the request to send and what to do with the overlay, and `EditorAppScenePreview.cpp` does both. A `shown` answer for
+the active scene and class replaces `ScenePreviewOverlay` in `RenderSystem`; `failed` keeps the preview on with nothing
+overlaid. It turns off on `ended`, when the scene is not stopped or changes, when the class leaves it or loses its
+preview, when the connection is lost or read-only, and on a reconnect or project load. The Scripts panel draws the
+toggle and Time slider, and the Scene View draws a box with a Stop button (`ScenePreviewBoxLayout.h`), so it can be
+stopped with the panel closed.
+
 The Particle Preview panel (Window menu, closed by default, not persisted) shows the selected particle effect asset, or
 the effect of the selected object's emitter, on its own. While it is open `EditorApp::syncParticlePreviewView` owns a
 second `vke::View` with no camera of its own and calls `RenderSystem::setSceneViewMask` so every scene submission skips

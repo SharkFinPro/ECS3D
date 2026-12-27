@@ -22,6 +22,7 @@ namespace vke {
 class AssetRegistry;
 class GpuAssetCache;
 class ObjectManager;
+class ScenePreviewOverlay;
 struct ParticleEffect;
 
 // What the app knows about the scene that the objects do not say.
@@ -83,7 +84,8 @@ struct ParticlePreviewStatus
 class ParticleBridge {
 public:
   void update(const ObjectManager& objectManager, GpuAssetCache& assetCache,
-              std::span<const uuids::uuid> highlightUUIDs, const ParticleFrameContext& context, vke::ViewMask viewMask);
+              std::span<const uuids::uuid> highlightUUIDs, const ParticleFrameContext& context, vke::ViewMask viewMask,
+              const ScenePreviewOverlay* scenePreview = nullptr);
 
   // Plays one instance of the effect at the origin, drawn only in the views viewMask includes, whether or not a scene
   // is loaded. No effect releases the instance.

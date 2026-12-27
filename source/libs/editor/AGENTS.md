@@ -20,13 +20,15 @@ Related design notes: [undo-redo.md](../../../docs/architecture/undo-redo.md),
   `Gizmo.h`, `AssetFilter.h`, `ObjectNameField.h`, `HingeJointChoices.h`, `AddComponentOffer.h`, `AudioSourceEdits.h`, `SettingsPanelLayout.h`, `DashedBoxLayout.h`,
   `ConsolePanelLayout.h`, `ConsoleView.h`, `FramePacingNotes.h`, `GizmoEditSending.h`, `SceneStatusLayout.h`, `EditorTitleBarLayout.h`,
   `PrefabBodyEdits.h`, `ParticleEffectEdits.h`, `ParticleCurveEdit.h`, `KeybindRebindFlow.h`, `AssetCreateFlow.h`, `ProfilerPanelState.h`, `ProfilerServerLane.h`,
-  `ParticlePreviewControls.h`,
+  `ParticlePreviewControls.h`, `ScenePreviewControl.h`, `ScenePreviewBoxLayout.h`,
   `ProfilerReadout.h`, `TerrainReadout.h`, `ProfilerCapture.h`, `EditorConnectionState.h`, `DockLayoutFit.h`, `TerrainPalettePending.h`,
   `DefaultDockLayout.h`, `PickClick.h`, `GizmoVisibility.h`, `TerrainStroke.h`, `TerrainToolState.h`,
   `TerrainBrushSession.h`, `TerrainCursor.h`, `TerrainCreateFlow.h`, `TerrainPaletteEditor.h`,
   `TerrainMaterialPrompts.h`, `TerrainPaletteUndo.h`,
   `ModelImportCheck.h`, `ImportBatch.h`, `DroppedFiles.h`, `DropFlow.h`) so the test suite compiles them without
   ImGui. The ImGui code draws. A source that needs no ImGui belongs to `ECS3DEditorCore`, which the suite links.
+- A scene preview's values never enter the replicated scene (Save serializes it, the drift checksum hashes it): they
+  only feed the render overlay.
 - Numeric widgets come from `GuiComponents`, which refuse a non-finite entry.
 - Preferences read and write `ECS3DSettings` directly; they are local, not replicated.
 - A file that uses ImGui internals such as `ImGui::GetActiveID` includes `<imgui_internal.h>` itself. MSVC compiles

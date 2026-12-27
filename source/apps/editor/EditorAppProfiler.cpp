@@ -176,6 +176,8 @@ void EditorApp::fillServerLane()
 
 void EditorApp::drawStatsReadout(ImDrawList* drawList, const float sceneX, const float sceneY, const float sceneWidth)
 {
+  m_statsReadoutBox.reset();
+
   if (!m_statsReadoutOn)
   {
     return;
@@ -206,6 +208,7 @@ void EditorApp::drawStatsReadout(ImDrawList* drawList, const float sceneX, const
   const ImVec2 boxMax(right, top + lineHeight * static_cast<float>(lines.size()) + 2.0f * padding);
 
   drawList->AddRectFilled(boxMin, boxMax, IM_COL32(0, 0, 0, 140), 4.0f);
+  m_statsReadoutBox = scenePreviewBox::StatsReadout{ .left = boxMin.x, .bottom = boxMax.y };
 
   float y = top + padding;
 
