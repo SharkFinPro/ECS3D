@@ -8,6 +8,8 @@
 #include "objects/components/Transform.h"
 #include "scenes/SceneAsset.h"
 
+#include <Log.h>
+#include <RingBufferSink.h>
 #include <algorithm>
 #include <cmath>
 #include <optional>
@@ -30,7 +32,8 @@ namespace {
       }
     }
 
-    if (value.is_array())
+    // Only the arrays of objects: the order inside a vector matters.
+    if (value.is_array() && std::all_of(value.begin(), value.end(), [](const auto& item) { return item.is_object(); }))
     {
       std::vector<nlohmann::json> items(value.begin(), value.end());
       std::sort(items.begin(), items.end());
@@ -147,23 +150,93 @@ namespace {
 
   TEST_F(ScenePreviewTest, KeepsTheBufferedChangesAndTheBoundObjectManager)
   {
+    const auto sink = std::make_shared<RingBufferSink>(64);
+    Log::addSink(sink);
+    const auto capWarnings = [&sink]
+    {
+      const auto entries = sink->snapshot();
+      return std::ranges::count_if(entries, [](const LogEntry& entry)
+      {
+        return entry.message.find("sounds in one tick") != std::string::npos;
+      });
+    };
+
     const auto light = sun->getComponent<LightRenderer>(ComponentType::lightRenderer);
     BindingContext::setObjectManager(&manager());
+    BindingContext::recordSpawn(other);
     BindingContext::recordComponentEdit(sun->getUUID(), light);
     BindingContext::recordDestroy(other->getUUID());
     BindingContext::recordStructuralComponentChange(other->getUUID());
-    ASSERT_TRUE(BindingContext::recordSound({}));
-    moveAndRecolorSun();
+
+    // One tick over the cap, so it has warned, then a tick with room for one more sound.
+    BindingContext::beginSoundTick();
+    for (std::size_t i = 0; i <= BindingContext::maxSoundsPerTick; ++i)
+    {
+      (void)BindingContext::recordSound({});
+    }
+    BindingContext::beginSoundTick();
+    for (std::size_t i = 1; i < BindingContext::maxSoundsPerTick; ++i)
+    {
+      ASSERT_TRUE(BindingContext::recordSound({}));
+    }
+    ASSERT_EQ(capWarnings(), 1);
+
+    state.previewHook = [](const std::string&, const std::string&, float&)
+    {
+      EXPECT_TRUE(BindingContext::recordSound({}));
+
+      return true;
+    };
 
     ASSERT_TRUE(preview().has_value());
 
     EXPECT_EQ(BindingContext::getObjectManager(), &manager());
+    EXPECT_EQ(BindingContext::takeSpawned(), std::vector{ other });
     const auto edits = BindingContext::takeComponentEdits();
     ASSERT_EQ(edits.size(), 1u);
     EXPECT_EQ(edits.front().second, light);
     EXPECT_EQ(BindingContext::takeDestroyed(), std::vector{ other->getUUID() });
     EXPECT_EQ(BindingContext::takeStructuralComponentChanges(), std::vector{ other->getUUID() });
-    EXPECT_EQ(BindingContext::takeSounds().size(), 1u);
+    EXPECT_TRUE(BindingContext::recordSound({}));
+    EXPECT_FALSE(BindingContext::recordSound({}));
+    EXPECT_EQ(capWarnings(), 1);
+    EXPECT_EQ(BindingContext::takeSounds().size(), 2 * BindingContext::maxSoundsPerTick);
+
+    Log::removeSink(sink);
+  }
+
+  TEST_F(ScenePreviewTest, LeavesOutWhatAttachingAndStoppingAReplacedInstanceWrote)
+  {
+    const auto lamp = addTo("Lamp");
+    lamp->addComponent(std::make_shared<LightRenderer>());
+    other->addComponent(std::make_shared<LightRenderer>());
+
+    scriptSystem.start(*previewed);
+    ASSERT_TRUE(previewed->removeScript("Cycle"));
+    ASSERT_TRUE(previewed->addScript(std::make_shared<Script>("Cycle")));
+
+    const auto setAmbient = [](const std::shared_ptr<Object>& object)
+    {
+      LightRendererBindingsProvider::getBindings().setAmbient(id(object).c_str(), 0.9f);
+    };
+    state.stopHook = [this, &setAmbient](const std::string&, const std::string&) { setAmbient(sun); };
+    state.attachSceneHook = [this, &setAmbient](const std::string&, const std::string&) { setAmbient(other); };
+    state.previewHook = [&lamp, &setAmbient](const std::string&, const std::string&, float&)
+    {
+      setAmbient(lamp);
+
+      return true;
+    };
+    state.calls.clear();
+
+    const auto result = preview();
+
+    const auto uuid = uuids::to_string(sceneUUID);
+    EXPECT_EQ(count(describe("stop", uuid.c_str(), "Cycle")), 1);
+    EXPECT_EQ(count(describe("attachScene", uuid.c_str(), "Cycle")), 1);
+    ASSERT_TRUE(result.has_value());
+    ASSERT_EQ(result->changes.size(), 1u);
+    EXPECT_NE(changed<LightRenderer>(*result, lamp), nullptr);
   }
 
   TEST_F(ScenePreviewTest, DropsWhatTheScriptSpawnsDestroysAndPlays)
@@ -176,6 +249,7 @@ namespace {
       BindingContext::recordComponentEdit(spawned->getUUID(),
                                           spawned->getComponent<Transform>(ComponentType::transform));
       TransformBindingsProvider::getBindings().setPosition(id(other).c_str(), 5.0f, 0.0f, 0.0f);
+      EXPECT_STREQ(WorldBindingsProvider::getBindings().spawnObject("Refused", 0.0f, 0.0f, 0.0f), "");
       WorldBindingsProvider::getBindings().destroyObject(id(other).c_str(), false);
       BindingContext::recordStructuralComponentChange(sun->getUUID());
       EXPECT_TRUE(BindingContext::recordSound({}));
@@ -264,6 +338,8 @@ namespace {
     state.previewHook = [this](const std::string&, const std::string&, float&) -> bool
     {
       LightRendererBindingsProvider::getBindings().setAmbient(id(sun).c_str(), 0.9f);
+      const auto copy = BindingContext::getObjectManager()->getObjectByUUID(sun->getUUID());
+      EXPECT_FLOAT_EQ(copy->getComponent<LightRenderer>(ComponentType::lightRenderer)->getAmbient(), 0.9f);
       throw std::runtime_error("preview failed");
     };
 

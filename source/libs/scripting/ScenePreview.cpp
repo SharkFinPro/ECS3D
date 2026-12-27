@@ -23,8 +23,8 @@ namespace {
   }
 
   // The component edits the preview recorded, and every Transform it moved since transformsAfter (transforms
-  // ride the state delta, so no edit is recorded for them). Objects it spawned are still pending, so
-  // getAllObjects() leaves them out.
+  // ride the state delta, so no edit is recorded for them). The copy is never started, so World refuses to spawn
+  // on it and getAllObjects() is every object a script can have reached.
   std::vector<ScenePreviewChange> collectChanges(const ObjectManager& objects, const uint64_t transformsAfter)
   {
     std::vector<ScenePreviewChange> changes;
@@ -100,6 +100,8 @@ std::optional<ScenePreview> ScriptSystem::previewSceneScript(SceneAsset& scene,
     return std::nullopt;
   }
 
+  // What a constructor or a replaced instance's stop() wrote is not the preview's change.
+  (void)BindingContext::takeComponentEdits();
   const auto transformsAfter = Transform::latestUpdateID();
 
   preview.time = time.value_or(std::numeric_limits<float>::quiet_NaN());
