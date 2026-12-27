@@ -9,7 +9,7 @@ namespace ECS3DManagedTests;
 [Collection("BridgeInstances")]
 public class DayNightCyclePreviewTests : StarterWorldFixture
 {
-  private static readonly FogSettings Fog = new() { Color = new Vector3(0.6f, 0.62f, 0.66f), Density = 0.008f };
+  private static readonly FogSettings AuthoredFog = new() { Color = new Vector3(0.6f, 0.62f, 0.66f), Density = 0.008f };
 
   private sealed record Shown(Vector3 Position, float[] Color, float Ambient, float Diffuse, float[] Direction,
                               SkySettings Sky, FogSettings Fog);
@@ -19,8 +19,8 @@ public class DayNightCyclePreviewTests : StarterWorldFixture
     _world.Add("sun", "Sun", Vector3.Zero);
     FakeNatives.Set("Environment.has", true);
     FakeNatives.Set("Environment.getSky", default(SkySettings));
-    FakeNatives.Set("Environment.getFog", Fog);
-    FakeNatives.Set("Environment.getFog:sun", Fog);
+    FakeNatives.Set("Environment.getFog", AuthoredFog);
+    FakeNatives.Set("Environment.getFog:sun", AuthoredFog);
     FakeNatives.Set("LightRenderer.has", light);
     FakeNatives.Set("LightRenderer.getDiffuse", 0.8f);
     FakeNatives.Set("LightRenderer.getLightType", (int)LightType.Directional);
@@ -44,7 +44,7 @@ public class DayNightCyclePreviewTests : StarterWorldFixture
     FakeNatives.Calls.Clear();
     FakeEnvironmentNatives.SkiesSet.Clear();
     FakeEnvironmentNatives.FogsSet.Clear();
-    FakeNatives.Set("Environment.getFog:sun", Fog);
+    FakeNatives.Set("Environment.getFog:sun", AuthoredFog);
     _world.Place("sun", Vector3.Zero);
     return shown;
   }
@@ -97,7 +97,7 @@ public class DayNightCyclePreviewTests : StarterWorldFixture
     var cycle = NewCycle(0.25f);
     if (missing == "fog")
     {
-      FakeNatives.Set("Environment.getFog:sun", Fog with { Density = 0.0f });
+      FakeNatives.Set("Environment.getFog:sun", AuthoredFog with { Density = 0.0f });
       SetField(cycle, "m_nightFog", 3.0f);
     }
 

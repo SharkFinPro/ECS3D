@@ -12,9 +12,9 @@ public unsafe class ScenePreviewTests : IDisposable
 {
   public class Previewed : SceneScript
   {
-    public static readonly List<Previewed> Previews = new();
-    public static float Start;
-    public static bool Throw;
+    private static readonly List<Previewed> s_previews = new();
+    private static float s_start;
+    private static bool s_throwing;
 
     [ExposeToEditor("Level")]
     private float level = 1.0f;
@@ -28,16 +28,29 @@ public unsafe class ScenePreviewTests : IDisposable
     public float SeenTime { get; private set; }
     public int StartCalls { get; private set; }
 
-    public override float previewStart => Start;
+    public static IReadOnlyList<Previewed> Previews => s_previews;
+
+    public static void Reset()
+    {
+      s_previews.Clear();
+      s_start = 0.4f;
+      s_throwing = false;
+    }
+
+    public static void StartAt(float start) => s_start = start;
+
+    public static void SetThrowing(bool throwing) => s_throwing = throwing;
+
+    public override float previewStart => s_start;
 
     public override void start() => StartCalls++;
 
     public override void preview(float time)
     {
-      Previews.Add(this);
+      s_previews.Add(this);
       SeenTime = time;
       level += 1.0f;
-      if (Throw)
+      if (s_throwing)
       {
         throw new InvalidOperationException("boom");
       }
@@ -66,9 +79,7 @@ public unsafe class ScenePreviewTests : IDisposable
   public ScenePreviewTests()
   {
     Bridge.ResetForTests();
-    Previewed.Previews.Clear();
-    Previewed.Start = 0.4f;
-    Previewed.Throw = false;
+    Previewed.Reset();
     LogCalls.Clear();
     NativeBindings.Log = new LogBindings { write = &RecordLog };
   }
@@ -139,7 +150,7 @@ public unsafe class ScenePreviewTests : IDisposable
   public void AnUnusablePreviewStartIsMadeUsable(float start, float used)
   {
     Attach();
-    Previewed.Start = start;
+    Previewed.StartAt(start);
     var time = float.NaN;
 
     Assert.True(Preview(ref time));
@@ -178,7 +189,7 @@ public unsafe class ScenePreviewTests : IDisposable
   public void AThrowIsLoggedOnceAndDoesNotFaultTheScript_AndASuccessLetsTheNextOneLog()
   {
     var attached = Attach();
-    Previewed.Throw = true;
+    Previewed.SetThrowing(true);
 
     Assert.False(Preview());
     Assert.False(Preview());
@@ -186,9 +197,9 @@ public unsafe class ScenePreviewTests : IDisposable
     Assert.Contains("boom", LogCalls[0].Message);
     Assert.True(Bridge.IsLive(SceneUuid, nameof(Previewed), attached));
 
-    Previewed.Throw = false;
+    Previewed.SetThrowing(false);
     Assert.True(Preview());
-    Previewed.Throw = true;
+    Previewed.SetThrowing(true);
     Assert.False(Preview());
 
     Assert.Equal(2, Errors());
@@ -198,7 +209,7 @@ public unsafe class ScenePreviewTests : IDisposable
   public void ARemovedScriptThrowsAloudAgain()
   {
     Attach();
-    Previewed.Throw = true;
+    Previewed.SetThrowing(true);
     Assert.False(Preview());
 
     Bridge.RemoveInstance(SceneUuid, nameof(Previewed));
