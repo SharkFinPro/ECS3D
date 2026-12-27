@@ -186,9 +186,13 @@ values back.
 returns the components it changed. It copies the scene with `makeScratchCopy` and, inside a
 `BindingContext::PreviewScope`, points the bindings at the copy with empty buffers, so nothing the script does is
 drained, replicated or left on the authored scene. The managed side runs it on a fresh, unregistered instance with the
-attached one's exposed values, so it has no timers or subscriptions, and a throw is logged once without faulting the
-script. The changes are the recorded component edits plus every `Transform` whose update id moved. A started scene has
-no preview.
+attached one's exposed values, so it has no timers or subscriptions, and a throw does not fault the script: it is
+logged once until a preview succeeds or the script is replaced. The changes are the recorded component edits plus
+every `Transform` whose update id moved. A started scene has no preview.
+
+World refuses spawns and sounds on the copy, which is never started, and its terrain has no volume, so raycasts miss
+it. Static fields and published events are not undone. Each preview is a new instance, so a message a script reports
+once per instance repeats.
 
 ## Structural operations from scripts
 
