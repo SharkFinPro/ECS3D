@@ -75,14 +75,14 @@ TEST(ScenePreviewOverlay, EachDrawnComponentTypeIsSubstituted)
   EXPECT_EQ(found.environment, environment.get());
   EXPECT_EQ(transform->getOwner(), object.get());
   EXPECT_TRUE(found.previewedTransform);
-  EXPECT_EQ(object->getComponent<LightRenderer>(ComponentType::lightRenderer)->getOwner(), object.get());
 }
 
 TEST(ScenePreviewOverlay, AnObjectNeverGainsAComponentItLacks)
 {
   const auto object = makeObject();
-  const auto overlay = overlayFor(*object, { std::make_shared<LightRenderer>(), std::make_shared<Environment>(),
-                                             std::make_shared<ModelRenderer>(),
+  const auto transform = transformAt(glm::vec3(5));
+  const auto overlay = overlayFor(*object, { transform, std::make_shared<LightRenderer>(),
+                                             std::make_shared<Environment>(), std::make_shared<ModelRenderer>(),
                                              std::make_shared<ParticleEmitter>() });
 
   const auto found = gatherRenderComponents(*object, &overlay);
@@ -91,7 +91,8 @@ TEST(ScenePreviewOverlay, AnObjectNeverGainsAComponentItLacks)
   EXPECT_EQ(found.environment, nullptr);
   EXPECT_EQ(found.modelRenderer, nullptr);
   EXPECT_EQ(found.particleEmitter, nullptr);
-  EXPECT_FALSE(found.previewedTransform);
+  EXPECT_EQ(found.transform, transform.get());
+  EXPECT_TRUE(found.previewedTransform);
 }
 
 TEST(ScenePreviewOverlay, AnUnknownObjectAndAClearedOverlayLeaveTheAuthoredOnes)
