@@ -83,20 +83,18 @@ void EditorApp::drawScenePreviewBox(const vke::ViewRect& rect)
     return;
   }
 
-  const std::string className = m_scenePreview.className();
-  const std::string text = m_scenePreview.failed()
-    ? "Preview of " + className + " failed; the Console says why"
-    : "Previewing " + className;
-
   // The scene view zeroes the window padding while it draws, so the box sets its own.
   const ImVec2 padding(8.0f, 6.0f);
   const float buttonWidth = ImGui::CalcTextSize("Stop").x + 2.0f * ImGui::GetStyle().FramePadding.x;
-  const ImVec2 size(ImGui::CalcTextSize(text.c_str()).x + ImGui::GetStyle().ItemSpacing.x + buttonWidth +
-                      2.0f * padding.x,
-                    ImGui::GetFrameHeight() + 2.0f * padding.y);
+  const auto boxWidthFor = [&](const std::string& label) {
+    return ImGui::CalcTextSize(label.c_str()).x + ImGui::GetStyle().ItemSpacing.x + buttonWidth + 2.0f * padding.x;
+  };
+  const std::string text = scenePreviewBox::text(m_scenePreview.className(), m_scenePreview.failed(), rect.width,
+                                                 boxWidthFor);
+  const ImVec2 size(boxWidthFor(text), ImGui::GetFrameHeight() + 2.0f * padding.y);
   const float top = scenePreviewBox::top(rect.x, rect.y, size.x, m_statsReadoutBox);
 
-  if (rect.width < size.x + 2.0f * scenePreviewBox::margin || top + size.y > rect.y + rect.height)
+  if (!scenePreviewBox::fits(rect.width, size.x) || top + size.y > rect.y + rect.height)
   {
     return;
   }
