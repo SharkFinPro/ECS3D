@@ -60,6 +60,18 @@ Override any of these on a `SceneScript`. They are `public override void`.
 They are delivered only while the scene is not stopped. A scene script added while the scene is already
 running, or created again by a script reload, misses `onSceneLoaded` and the joins that happened at start.
 
+## Preview members
+
+A `SceneScript` can also override two members that describe how it looks while the scene is stopped. The editor
+has no control for them yet.
+
+| Member | What it is |
+|--------|------------|
+| `preview(float time)` | Sets the scene up for a time from 0 to 1, whose meaning is the script's. It runs on a temporary instance, without `start()`, against a copy of the scene, and the changes are thrown away afterwards |
+| `previewStart` | The time to show first |
+
+`DayNightCycle` overrides both: `time` is the time of day, as its Start Time field counts it.
+
 ## Events
 
 Scripts of either kind can publish and subscribe to named events. These are protected members, so call them
