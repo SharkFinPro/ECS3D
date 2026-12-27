@@ -391,7 +391,7 @@ bool WorldBindingsProvider::queueSound(const std::optional<int32_t> playerSlot, 
 
   if (!objectManager->isStarted())
   {
-    Log::warn(LogCategory::script, "World.playSound ignored: the scene is not running.");
+    Log::warn(LogCategory::script, "World.playSound/playSoundFor ignored: the scene is not running.");
     return false;
   }
 
@@ -405,7 +405,7 @@ bool WorldBindingsProvider::queueSound(const std::optional<int32_t> playerSlot, 
   const bool finite = std::isfinite(x) && std::isfinite(y) && std::isfinite(z) && std::isfinite(volume);
   if (!finite || !isAudioGroup(static_cast<AudioGroup>(group)))
   {
-    Log::warn(LogCategory::script, "World.playSound ignored: a non-finite value or an unknown group.");
+    Log::warn(LogCategory::script, "World.playSound/playSoundFor ignored: a non-finite value or an unknown group.");
     return false;
   }
 
