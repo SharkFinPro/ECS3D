@@ -94,8 +94,8 @@ inline void applyPreview(const Object& object, const ScenePreviewOverlay& overla
 }
 
 // One pass over the object's own components instead of a map lookup, shared_ptr copy and dynamic cast per
-// type, with a scene preview's components in place of them. Reads only the object's own components (no rigid body, so no parent fallback). Each map key holds
-// exactly one final class, so static_cast is exact.
+// type. A scene preview's components take the place of the object's own. Reads only the object's own components (no
+// rigid body, so no parent fallback). Each map key holds exactly one final class, so static_cast is exact.
 [[nodiscard]] inline RenderComponents gatherRenderComponents(const Object& object,
                                                              const ScenePreviewOverlay* preview = nullptr)
 {
