@@ -77,13 +77,40 @@ TEST_F(EnvironmentBindingsTest, AMissingEnvironmentReadsFalseAndIgnoresWrites)
     EXPECT_FALSE(m_bindings.getSky(id, &sky));
     EXPECT_EQ(sky.starIntensity, 3.0f);
     m_bindings.setSky(id, &sky);
+
+    FogSettings fog{ .density = 3.0f };
+    EXPECT_FALSE(m_bindings.getFog(id, &fog));
+    EXPECT_EQ(fog.density, 3.0f);
+    m_bindings.setFog(id, &fog);
   }
 
   EXPECT_FALSE(m_bindings.getSky(m_id.c_str(), nullptr));
   m_bindings.setSky(m_id.c_str(), nullptr);
+  EXPECT_FALSE(m_bindings.getFog(m_id.c_str(), nullptr));
+  m_bindings.setFog(m_id.c_str(), nullptr);
 
   EXPECT_EQ(m_environment->getSky(), SkySettings{});
+  EXPECT_EQ(m_environment->getFog(), FogSettings{});
   EXPECT_TRUE(BindingContext::takeComponentEdits().empty());
+}
+
+TEST_F(EnvironmentBindingsTest, SetFogReadsBackAndRecordsOnlyAChange)
+{
+  const char* id = m_id.c_str();
+  FogSettings fog;
+  ASSERT_TRUE(m_bindings.getFog(id, &fog));
+  EXPECT_EQ(fog, FogSettings{});
+
+  m_bindings.setFog(id, &fog);
+  EXPECT_TRUE(BindingContext::takeComponentEdits().empty());
+
+  fog.density = 0.5f;
+  m_bindings.setFog(id, &fog);
+  EXPECT_EQ(BindingContext::takeComponentEdits().size(), 1u);
+
+  FogSettings read;
+  ASSERT_TRUE(m_bindings.getFog(id, &read));
+  EXPECT_EQ(read, fog);
 }
 
 // The path ServerApp takes after a tick: the recorded edit becomes an editComponent message a client applies.
@@ -96,7 +123,9 @@ TEST_F(EnvironmentBindingsTest, AScriptsChangeReachesAClientsCopy)
   client.objectManager->addObject(copy);
 
   const SkySettings sky{ .zenithColor = { 0.0f, 0.0f, 0.25f }, .starIntensity = 1.5f };
+  const FogSettings fog{ .density = 0.25f, .baseHeight = -4.0f };
   m_bindings.setSky(m_id.c_str(), &sky);
+  m_bindings.setFog(m_id.c_str(), &fog);
 
   std::vector<net::Message> sent;
   replicateStructuralChanges(
@@ -108,4 +137,5 @@ TEST_F(EnvironmentBindingsTest, AScriptsChangeReachesAClientsCopy)
   ASSERT_EQ(sent.size(), 1u);
   EXPECT_EQ(replication::applyComponentEdit(*client.objectManager, sent[0]), replication::ComponentEditResult::applied);
   EXPECT_EQ(received->getSky(), sky);
+  EXPECT_EQ(received->getFog(), fog);
 }

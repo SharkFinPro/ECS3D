@@ -10,6 +10,8 @@ public unsafe struct EnvironmentBindings
     public delegate* unmanaged<IntPtr, SkySettings*, bool> getSky;
     public delegate* unmanaged<IntPtr, SkySettings*, void> setSky;
     public delegate* unmanaged<IntPtr, bool> has;
+    public delegate* unmanaged<IntPtr, FogSettings*, bool> getFog;
+    public delegate* unmanaged<IntPtr, FogSettings*, void> setFog;
 }
 
 // Crosses to native code by pointer: the field order must match the C++ SkySettings.
@@ -29,7 +31,20 @@ public struct SkySettings
     public float StarDensity;
 }
 
-// The sky around the scene. Reached via World.tryGetEnvironment like the other components; a change
+// Crosses to native code by pointer: the field order must match the C++ FogSettings.
+[StructLayout(LayoutKind.Sequential)]
+public struct FogSettings
+{
+    public Vector3 Color;
+    public float Density;
+    public float HeightFalloff;
+    public float BaseHeight;
+    public float Anisotropy;
+    public float MaxDistance;
+    public float AmbientIntensity;
+}
+
+// The sky and fog around the scene. Reached via World.tryGetEnvironment like the other components; a change
 // replicates to clients.
 public unsafe class SceneEnvironment
 {
@@ -54,4 +69,14 @@ public unsafe class SceneEnvironment
     }
 
     public void setSky(SkySettings sky) => NativeBindings.Environment.setSky(_uuid, &sky);
+
+    // All zeros when the component is missing.
+    public FogSettings getFog()
+    {
+        FogSettings fog = default;
+        NativeBindings.Environment.getFog(_uuid, &fog);
+        return fog;
+    }
+
+    public void setFog(FogSettings fog) => NativeBindings.Environment.setFog(_uuid, &fog);
 }

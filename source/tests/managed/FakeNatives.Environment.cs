@@ -24,6 +24,29 @@ internal static unsafe class FakeEnvironmentNatives
     return 1;
   }
 
+  // Every fog handed to setFog, oldest first.
+  internal static readonly List<(string Uuid, FogSettings Fog)> FogsSet = new();
+
+  [UnmanagedCallersOnly]
+  private static byte GetFog(IntPtr u, FogSettings* fog)
+  {
+    Rec("Environment.getFog", u);
+    if (FlagFor("Environment.has", u) == 0)
+    {
+      return 0;
+    }
+
+    *fog = GetFor<FogSettings>("Environment.getFog", u);
+    return 1;
+  }
+
+  [UnmanagedCallersOnly]
+  private static void SetFog(IntPtr u, FogSettings* fog)
+  {
+    Rec("Environment.setFog", u);
+    FogsSet.Add((Marshal.PtrToStringUTF8(u) ?? "", *fog));
+  }
+
   [UnmanagedCallersOnly]
   private static void SetSky(IntPtr u, SkySettings* sky)
   {
@@ -44,6 +67,9 @@ internal static unsafe class FakeEnvironmentNatives
     getSky = (delegate* unmanaged<IntPtr, SkySettings*, bool>)(void*)
       (delegate* unmanaged<IntPtr, SkySettings*, byte>)&GetSky,
     setSky = &SetSky,
-    has = (delegate* unmanaged<IntPtr, bool>)(void*)(delegate* unmanaged<IntPtr, byte>)&Has
+    has = (delegate* unmanaged<IntPtr, bool>)(void*)(delegate* unmanaged<IntPtr, byte>)&Has,
+    getFog = (delegate* unmanaged<IntPtr, FogSettings*, bool>)(void*)
+      (delegate* unmanaged<IntPtr, FogSettings*, byte>)&GetFog,
+    setFog = &SetFog
   };
 }
