@@ -101,13 +101,12 @@ public class DayNightCycle : SceneScript
     private readonly Dictionary<string, float> m_baseDiffuse = new();
     private readonly Dictionary<string, SkySettings> m_baseSky = new();
     private readonly Dictionary<string, FogKeeper> m_fog = new();
-    private Vector3? m_startFogMultipliers;
+    private bool m_warnedNoFog;
     private bool m_warnedNoLight;
     private bool m_warnedRigidBody;
 
     public override void fixedUpdate(float dt)
     {
-        m_startFogMultipliers ??= fogMultipliers();
         if (m_light != m_litName)
         {
             restoreAuthored();
@@ -219,6 +218,7 @@ public class DayNightCycle : SceneScript
     {
         if (!World.tryGetEnvironment(uuid, out SceneEnvironment environment))
         {
+            warnIfNoFog(false);
             return;
         }
 
@@ -238,40 +238,35 @@ public class DayNightCycle : SceneScript
     private void applyFog(string uuid, SceneEnvironment environment, float height)
     {
         float multiplier = fogMultiplier(height);
-        bool firstRead = !m_fog.TryGetValue(uuid, out FogKeeper? fog);
-        if (firstRead)
+        if (m_fog.TryGetValue(uuid, out FogKeeper? fog))
+        {
+            fog.adopt(environment.getFog(), multiplier);
+        }
+        else
         {
             fog = new FogKeeper(environment.getFog());
             m_fog[uuid] = fog;
         }
-        else
-        {
-            fog!.adopt(environment.getFog(), multiplier);
-        }
 
-        warnIfNoFog(fog, firstRead);
+        warnIfNoFog(fog.Authored.Density > 0.0f);
         fog.write(environment, multiplier);
     }
 
-    private void warnIfNoFog(FogKeeper fog, bool firstRead)
+    // Changed multipliers do nothing without a density to scale.
+    private void warnIfNoFog(bool hasFog)
     {
-        if (fog.Authored.Density > 0.0f)
+        if (hasFog)
         {
-            fog.Warned = false;
+            m_warnedNoFog = false;
             return;
         }
 
-        Vector3 multipliers = fogMultipliers();
-        bool wanted = multipliers != m_startFogMultipliers ||
-            (firstRead && multipliers != DefaultFogMultipliers);
-        if (wanted && !fog.Warned)
+        if (!m_warnedNoFog && new Vector3(m_dayFog, m_duskFog, m_nightFog) != DefaultFogMultipliers)
         {
-            fog.Warned = true;
+            m_warnedNoFog = true;
             Log.warn($"DayNightCycle: '{m_light}' has no fog to scale; set a Fog Density on its Environment.");
         }
     }
-
-    private Vector3 fogMultipliers() => new(m_dayFog, m_duskFog, m_nightFog);
 
     private float fogMultiplier(float height)
     {
@@ -405,8 +400,6 @@ public class DayNightCycle : SceneScript
         public FogSettings Authored { get; private set; }
 
         public bool HasWritten { get; private set; }
-
-        public bool Warned { get; set; }
 
         public void adopt(FogSettings current, float multiplier)
         {

@@ -402,12 +402,13 @@ runs and puts it back on stop. Without an `Environment` only the light changes.
 
 Fog set on the same `Environment` thickens and thins with the day: the Day, Dusk and Night Fog Multipliers scale its
 density, blending as the sky colors do, and a negative value counts as 0. A density of 0 is no fog, whatever the
-multipliers say. If it is 0 while a multiplier has been changed, the script warns that the light `has no fog to scale`;
-set a Fog Density on its `Environment`. The fog also takes on the sky's color by itself, since the sky and the sun
+multipliers say. If it is 0, or the light has no `Environment`, while a multiplier is not at its default, the script
+warns that the light `has no fog to scale`; set a Fog Density on its `Environment`. The fog also takes on the sky's color by itself, since the sky and the sun
 light it.
 
 The fog can be edited during play. A density you set is what shows at that moment and is scaled from then on, 0 turns
-the fog off, and the other fog settings are used as set. Stop restores the authored fog. The script reads the density
+the fog off, and the other fog settings are used as set. While the multiplier in effect is 0.05 or less, a density you
+set is scaled by it at once, so at 0 no fog shows until the time of day changes. Stop restores the authored fog. The script reads the density
 when it starts, so after a hot reload during play it scales the density it last set; stop and play the scene again to
 go back to the authored one.
 

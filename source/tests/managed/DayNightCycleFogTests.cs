@@ -123,6 +123,8 @@ public class DayNightCycleFogTests : StarterWorldFixture
 
     EditDensity(0.05f);
     cycle.fixedUpdate(0.0f);
+    Assert.Equal(0.05f, LastFog().Density, 1e-6f);
+
     EditDensity(Density);
     cycle.fixedUpdate(0.0f);
 
@@ -364,6 +366,20 @@ public class DayNightCycleFogTests : StarterWorldFixture
 
     Assert.Equal(Authored, LastFog());
     Assert.Equal(Density * 1.25f, LastFog("moon").Density, 1e-5f);
+  }
+
+  [Fact]
+  public void WithoutAnEnvironment_AChangedMultiplierWarnsOnce()
+  {
+    var cycle = NewCycle(0.25f, environment: false);
+    cycle.fixedUpdate(0.0f);
+    Assert.Equal(0, FogWarnings());
+
+    SetField(cycle, "m_dayFog", 3.0f);
+    cycle.fixedUpdate(0.0f);
+    cycle.fixedUpdate(0.0f);
+
+    Assert.Equal(1, FogWarnings());
   }
 
   [Fact]
