@@ -70,7 +70,7 @@ The scene window is the viewport. By default it looks through the Editor Camera,
 - An Environment sets the scene's sky: its colors overhead, at the horizon and below, a sun or moon disc, and stars. A Disc Radius or Star Brightness of 0 turns that part off. Only the first Environment in the scene is used, and it lights nothing, so set the lights to match. Put it on the sun of a scene with the DayNightCycle starter and the sky follows the time of day.
 - A Light Renderer's Type is Point, Spot or Directional. A directional light is a sun: it shines along its Direction from everywhere, so its position does not matter. Point and spot lights have a Range (0 means unlimited); a ranged light fades out, so raise Diffuse above 1 to light anything far away. Only a directional light has a Shadow Distance. Every light has Cast Shadows and Shadow Softness, which widens the soft edge of its shadows (0 is a hard edge). Softness does not change ray traced shadows.
 - A Model Renderer has Reflectivity, Refractivity (0 to 1; above 0 the model is glass) and Index of refraction
-  (1 to 3; 1 does not bend light, glass is about 1.5). Refraction shows only with ray tracing on. Glass needs a closed
+  (1 to 3; 1 does not bend light, glass is about 1.5). Refraction shows only with the Ray tracing rendering type. Glass needs a closed
   mesh: a single-sided sheet has no exit surface.
 - Lights show a small icon at their position while the scene is stopped. Ctrl+click it to select the light.
 - Selecting a Particle Emitter shows Pause/Play, Restart, a Speed slider and the elapsed time and alive count at the
@@ -188,11 +188,11 @@ Open Window, then Settings. It has six sections.
   snap options. The grid shows only through the Editor Camera.
 - Display: Vertical sync and a frame rate limit (10 to 1000 fps, or Unlimited frame rate). Type a limit and press
   Enter or click away to apply it. The section shows the present mode in use; if the display cannot turn vsync off,
-  it says so. Below that, Rendering has a Ray tracing checkbox. It is a local setting the editor remembers, grayed
-  out if the device cannot ray trace. Post processing has temporal anti-aliasing (with the share of each new frame;
+  it says so. Below that, Rendering has a Rendering type: Deferred (the default, which stays fast with many
+  lights), Forward, or Ray tracing where the device can. It is a local setting the editor remembers. Post processing has temporal anti-aliasing (with the share of each new frame;
   less is smoother but trails more), the tone mapping operator, exposure in EV (manual, or added to the automatic
-  one) and bloom (intensity and threshold). It applies to the Scene View and the Particle Preview, everything is off
-  or neutral by default, and Reset post processing restores that.
+  one) and bloom (intensity and threshold). It applies to the Scene View and the Particle Preview. By default
+  anti-aliasing is on and everything else is off or neutral, and Reset post processing restores that.
   Selection outlines, the brush ring and light icons are drawn before these effects, so exposure, tone mapping and
   bloom change their brightness too.
 - Sound: Master, Music, Effects, Ambience and Voice volume sliders (0 to 1, full by default), heard as you drag. A sound

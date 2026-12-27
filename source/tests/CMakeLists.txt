@@ -264,6 +264,7 @@ add_executable(${PROJECT_NAME}
   FramePacingSettingsTest.cpp
   PostProcessingSettingsTest.cpp
   PostProcessingConversionTest.cpp
+  RenderingSettingsTest.cpp
   SkyConversionTest.cpp
   EditorLayoutSettingsTest.cpp
   EditorTerrainSettingsTest.cpp

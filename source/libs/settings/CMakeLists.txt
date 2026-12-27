@@ -27,6 +27,8 @@ add_library(${PROJECT_NAME}
   FramePacingSettings.h
   PostProcessingSettings.cpp
   PostProcessingSettings.h
+  RenderingSettings.cpp
+  RenderingSettings.h
   AudioSettings.cpp
   AudioSettings.h
 )

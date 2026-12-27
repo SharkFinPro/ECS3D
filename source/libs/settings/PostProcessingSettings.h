@@ -5,7 +5,7 @@
 
 class SettingsStore;
 
-// Per-user preferences for the renderer's per-view post effects. The defaults leave the scene image unchanged.
+// Per-user preferences for the renderer's per-view post effects. By default only TAA changes the scene image.
 namespace postProcessingSettings {
   enum class ToneMap { clamp, reinhard, acesFitted, khronosPbrNeutral };
 
@@ -19,7 +19,7 @@ namespace postProcessingSettings {
   inline constexpr float maxBloomThreshold = 10.0f;
 
   struct PostProcessing {
-    bool taa = false;
+    bool taa = true;
     float taaCurrentWeight = 0.1f;
     ToneMap toneMap = ToneMap::clamp;
     bool autoExposure = false;
