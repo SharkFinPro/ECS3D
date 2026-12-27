@@ -27,6 +27,9 @@ internal static unsafe class FakeEnvironmentNatives
   // Every fog handed to setFog, oldest first.
   internal static readonly List<(string Uuid, FogSettings Fog)> FogsSet = new();
 
+  // When set, setFog stores what this returns as the object's fog, as the engine's clamping setter does.
+  internal static Func<FogSettings, FogSettings>? StoreFog { get; set; }
+
   [UnmanagedCallersOnly]
   private static byte GetFog(IntPtr u, FogSettings* fog)
   {
@@ -44,7 +47,12 @@ internal static unsafe class FakeEnvironmentNatives
   private static void SetFog(IntPtr u, FogSettings* fog)
   {
     Rec("Environment.setFog", u);
-    FogsSet.Add((Marshal.PtrToStringUTF8(u) ?? "", *fog));
+    var uuid = Marshal.PtrToStringUTF8(u) ?? "";
+    FogsSet.Add((uuid, *fog));
+    if (StoreFog != null)
+    {
+      FakeNatives.Set($"Environment.getFog:{uuid}", StoreFog(*fog));
+    }
   }
 
   [UnmanagedCallersOnly]
