@@ -99,8 +99,13 @@ enum class MessageType : uint8_t {
                  // (edits::packHistoryStep). A mutation message.
   historyRefused, // server -> editor: (request id, reason) - the edit a historyStep wrapped was refused
                  // (edits::packHistoryRefusal). Sent to the sending connection alone.
-  playSound      // server -> joined views: a script's one-shot sound (replication::buildPlaySound). A view that does
+  playSound,     // server -> joined views: a script's one-shot sound (replication::buildPlaySound). A view that does
                  // not know the type ignores it.
+  previewSceneScript, // editor -> server: start, change or stop a scene script's preview
+                 // (replication::buildPreviewSceneScript). Changes no project data, so it is not a mutation message,
+                 // but the server honors it only on an edit-mode server, from a joined authorized editor.
+  scenePreview   // server -> editor: what a previewed scene script changed, or that the preview failed or ended
+                 // (replication::buildScenePreview). Sent to the requesting connection alone.
   // editComponent/sceneEdit/sceneControl/loadProject/addAsset/renameAsset/removeAsset/terrainChunks/terrainEdit/
   // projectRoot/historyStep are the editor's mutation path; the server only honors them from a connection it
   // authorized as Role::editor at the transport handshake (which carries version + role + token out of band, ahead of
@@ -111,8 +116,8 @@ enum class MessageType : uint8_t {
 // One past the last enumerator. The assert only pins this to the enumerator it names, so it cannot notice a newly
 // appended type: appending a MessageType means updating messageTypeCount, the assert's last enumerator and
 // messageTypeName together. A type left out is counted in bucket 0 and named "unknown".
-inline constexpr std::size_t messageTypeCount = 31;
-static_assert(messageTypeCount == static_cast<std::size_t>(MessageType::playSound) + 1,
+inline constexpr std::size_t messageTypeCount = 33;
+static_assert(messageTypeCount == static_cast<std::size_t>(MessageType::scenePreview) + 1,
               "messageTypeCount must be one past the last MessageType");
 static_assert(messageTypeCount <= firstReservedTypeByte, "a MessageType must not use a reserved type byte");
 
@@ -151,6 +156,8 @@ static_assert(messageTypeCount <= firstReservedTypeByte, "a MessageType must not
     case MessageType::historyStep: return "historyStep";
     case MessageType::historyRefused: return "historyRefused";
     case MessageType::playSound: return "playSound";
+    case MessageType::previewSceneScript: return "previewSceneScript";
+    case MessageType::scenePreview: return "scenePreview";
   }
 
   return "unknown";

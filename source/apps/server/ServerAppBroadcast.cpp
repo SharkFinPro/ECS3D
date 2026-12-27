@@ -120,6 +120,8 @@ void ServerApp::broadcastSnapshot(const net::SnapshotReason reason)
     + describeSnapshot(m_sceneManager->getScenes().size(), message.size(), m_sceneManager->getCurrentScene().get()));
 
   m_netServer->broadcast(message);
+  // A snapshot rebuilds the view, which drops what a preview had shown on it.
+  m_previewRequests.markAllDue();
 
   m_snapshotLog.record({reason, saturatedTo<uint32_t>(message.size()), buildMicros,
                         saturatedTo<uint16_t>(static_cast<uint64_t>(std::max(m_netServer->connectionCount(), 0))),
@@ -143,6 +145,7 @@ void ServerApp::sendSnapshotTo(const int32_t connId, const net::SnapshotReason r
     + describeSnapshot(m_sceneManager->getScenes().size(), message.size(), m_sceneManager->getCurrentScene().get()));
 
   m_netServer->sendTo(connId, message);
+  m_previewRequests.markDue(connId);
 
   m_snapshotLog.record({reason, saturatedTo<uint32_t>(message.size()), buildMicros, 1,
                         std::chrono::steady_clock::now()});
@@ -153,6 +156,7 @@ void ServerApp::sendSnapshotTo(const int32_t connId, const net::SnapshotReason r
 void ServerApp::noteProjectEdit()
 {
   m_checksumSchedule.noteEdit(std::chrono::steady_clock::now());
+  m_previewRequests.markAllDue();
 }
 
 void ServerApp::sendProjectChecksumIfDue(const std::chrono::steady_clock::time_point now)

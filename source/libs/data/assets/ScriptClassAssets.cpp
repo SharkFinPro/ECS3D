@@ -12,6 +12,35 @@ namespace {
   {
     return info.sceneScript ? ScriptKind::Scene : ScriptKind::Object;
   }
+
+  // Takes the text up to the next separator off the front.
+  std::string_view takeField(std::string_view& text, const char separator)
+  {
+    const auto end = text.find(separator);
+    const auto field = text.substr(0, end);
+    text.remove_prefix(end == std::string_view::npos ? text.size() : end + 1);
+
+    return field;
+  }
+}
+
+std::vector<ScriptClassInfo> parseScriptClassList(std::string_view joined)
+{
+  std::vector<ScriptClassInfo> classes;
+
+  while (!joined.empty())
+  {
+    auto line = takeField(joined, '\n');
+    const auto name = takeField(line, '\t');
+    const auto kind = takeField(line, '\t');
+
+    if (!name.empty())
+    {
+      classes.push_back({ std::string(name), kind == "scene", line == "preview" });
+    }
+  }
+
+  return classes;
 }
 
 uuids::uuid scriptClassUuid(const std::string& className)
@@ -26,12 +55,12 @@ bool syncScriptClassAssets(AssetRegistry& registry, const std::optional<std::vec
     return false;
   }
 
-  std::unordered_map<std::string, ScriptKind> kinds;
+  std::unordered_map<std::string, ScriptClassInfo> classes;
   for (const auto& info : *compiled)
   {
     if (!info.name.empty())
     {
-      kinds.emplace(info.name, kindOf(info));
+      classes.emplace(info.name, info);
     }
   }
 
@@ -47,7 +76,7 @@ bool syncScriptClassAssets(AssetRegistry& registry, const std::optional<std::vec
     }
 
     known.insert(record.className);
-    if (!kinds.contains(record.className) && record.path.empty())
+    if (!classes.contains(record.className) && record.path.empty())
     {
       stale.push_back(uuid);
     }
@@ -70,11 +99,13 @@ bool syncScriptClassAssets(AssetRegistry& registry, const std::optional<std::vec
 
   for (const auto& uuid : scripts)
   {
-    const auto found = kinds.find(registry.getByUUID(uuid)->className);
-    changed |= registry.setScriptKind(uuid, found != kinds.end() ? found->second : ScriptKind::Either);
+    const auto found = classes.find(registry.getByUUID(uuid)->className);
+    changed |= found != classes.end()
+      ? registry.setScriptKind(uuid, kindOf(found->second), found->second.hasPreview)
+      : registry.setScriptKind(uuid, ScriptKind::Either, false);
   }
 
-  for (const auto& [name, kind] : kinds)
+  for (const auto& [name, info] : classes)
   {
     if (known.contains(name) || registry.getByUUID(scriptClassUuid(name)))
     {
@@ -82,7 +113,7 @@ bool syncScriptClassAssets(AssetRegistry& registry, const std::optional<std::vec
     }
 
     registry.registerAsset({ .uuid = scriptClassUuid(name), .type = AssetType::Script, .className = name,
-                             .scriptKind = kind });
+                             .scriptKind = kindOf(info), .hasPreview = info.hasPreview });
     changed = true;
   }
 

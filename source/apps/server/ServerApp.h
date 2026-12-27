@@ -14,6 +14,7 @@
 #include "BadMessageLimiter.h"
 #include "ServerPolicy.h"
 #include "ResyncThrottle.h"
+#include "ScenePreviewRequests.h"
 #include "ServerStatsFeed.h"
 #include "StatsSummary.h"
 #include <StatsSubscriptions.h>
@@ -412,6 +413,18 @@ private:
   // than once per fixed tick, so a log line still gets out while the scene is stopped/paused. Does nothing
   // on a non-edit server, which has no m_remoteLogSink.
   void forwardLogToEditors() const;
+
+  void handlePreviewSceneScript(const net::Message& message, int32_t senderId);
+
+  // Runs the previews that are due and sends each to its connection.
+  void sendDuePreviews(std::chrono::steady_clock::time_point now);
+
+  void sendPreview(int32_t connId, const ScenePreviewRequest& request);
+
+  // Tells every connection holding a preview that it ended: on a Play, a scene switch and a project load.
+  void endScenePreviews();
+
+  ScenePreviewRequests m_previewRequests;
 
   // Hot reload for an edit-mode scene that is stopped, where fixedUpdate never runs: compiles a new or
   // changed script so its fields reach the editor before Play, and re-snapshots when the reload replaced

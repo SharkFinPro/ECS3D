@@ -51,6 +51,7 @@ struct AssetRecord {
                            // name (see assetDisplay::name). The file on disk and `path` (the registry
                            // key) never change - a rename is display-only.
   ScriptKind scriptKind = ScriptKind::Either; // scripts only: set for a compiled class, not saved to a project
+  bool hasPreview = false; // scripts only: a compiled scene script that overrides preview, not saved to a project
 };
 
 // uuid<->path registry + serialize. Carries asset metadata only (no GPU resources, no GUI).
@@ -79,8 +80,8 @@ public:
   // uuid. Bumps the version.
   void removeAsset(const uuids::uuid& uuid);
 
-  // Returns true when the record exists and its kind changed.
-  bool setScriptKind(const uuids::uuid& uuid, ScriptKind kind);
+  // Returns true when the record exists and its kind or preview flag changed.
+  bool setScriptKind(const uuids::uuid& uuid, ScriptKind kind, bool hasPreview = false);
 
   // Drop all records (used when (re)loading a project / applying a fresh snapshot).
   void clear();

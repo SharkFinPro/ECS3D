@@ -210,6 +210,21 @@ TEST(ProjectChecksum, EachStructuralChangeAltersBothScopes)
   });
 }
 
+TEST(ProjectChecksum, AScriptsPreviewFlagAltersBothScopes)
+{
+  const auto uuid = wiretest::uuidFrom("88888888-8888-8888-8888-888888888888");
+  const auto source = makeSource();
+  source.assetRegistry->registerAsset({ .uuid = uuid, .type = AssetType::Script, .className = "Rules",
+                                        .scriptKind = ScriptKind::Scene });
+  const auto view = viewOf(source);
+  ASSERT_EQ(checksumOf(source, ChecksumScope::values), checksumOf(view, ChecksumScope::values));
+
+  ASSERT_TRUE(view.assetRegistry->setScriptKind(uuid, ScriptKind::Scene, true));
+
+  EXPECT_NE(checksumOf(source, ChecksumScope::structure), checksumOf(view, ChecksumScope::structure));
+  EXPECT_NE(checksumOf(source, ChecksumScope::values), checksumOf(view, ChecksumScope::values));
+}
+
 TEST(ProjectChecksum, AValueChangeAltersValuesOnly)
 {
   expectChangesValuesOnly("component value", [](const Project& view)

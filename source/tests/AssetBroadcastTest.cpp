@@ -302,6 +302,26 @@ TEST(AssetBroadcastTest, TheServersRecordReplacesOneTheViewMadeUnderTheSamePath)
   EXPECT_FALSE(session.viewB.assets.getByUUID(numbered(3)));
 }
 
+TEST(AssetBroadcastTest, ReplacingAScriptRecordKeepsWhatTheCompileSaidOfIt)
+{
+  Session session;
+  session.replayed(Op::add, fileAsset("script", 2, "Spin"));
+  ASSERT_TRUE(session.server.assets.setScriptKind(numbered(2), ScriptKind::Scene, true));
+  ASSERT_TRUE(session.viewA.assets.setScriptKind(numbered(2), ScriptKind::Scene, true));
+  session.server.assets.renameAsset(numbered(2), "Spinner");
+
+  const auto change = replication::addAssetBroadcast(session.server.assets, session.server.scenes,
+                                                     fileAsset("script", 2, "Spin"));
+  ASSERT_TRUE(change);
+  receive(session.viewA, *change);
+
+  const auto* record = session.viewA.assets.getByUUID(numbered(2));
+  ASSERT_NE(record, nullptr);
+  EXPECT_EQ(record->displayName, "Spinner");
+  EXPECT_EQ(record->scriptKind, ScriptKind::Scene);
+  EXPECT_TRUE(record->hasPreview);
+}
+
 TEST(AssetBroadcastTest, AnAddedSceneHasTheSameNameContentAndUuidsOnEveryView)
 {
   Session session;

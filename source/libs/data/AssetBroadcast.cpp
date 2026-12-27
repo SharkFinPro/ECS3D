@@ -106,6 +106,7 @@ namespace {
 
       // Not on the wire: the server re-snapshots when the compiled scripts change it.
       record.scriptKind = held->scriptKind;
+      record.hasPreview = held->hasPreview;
       assetRegistry.removeAsset(record.uuid);
     }
 

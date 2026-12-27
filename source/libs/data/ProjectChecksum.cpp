@@ -220,6 +220,7 @@ namespace {
       out.writeString(record->body);
       out.writeString(record->displayName);
       out.write(record->scriptKind);
+      out.write(record->hasPreview);
     }
   }
 

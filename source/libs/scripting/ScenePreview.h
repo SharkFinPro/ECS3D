@@ -1,17 +1,11 @@
 #ifndef SCENEPREVIEW_H
 #define SCENEPREVIEW_H
 
+#include <ScenePreviewWire.h>
 #include <memory>
 #include <vector>
-#include <uuid.h>
 
-class Component;
 class ObjectManager;
-
-struct ScenePreviewChange {
-  uuids::uuid objectUUID;
-  std::shared_ptr<Component> component;
-};
 
 // What a scene script's preview changed, made by ScriptSystem::previewSceneScript.
 struct ScenePreview {

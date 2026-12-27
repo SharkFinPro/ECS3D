@@ -19,7 +19,6 @@
 #include <Log.h>
 #include <ManagedHost.h>
 #include <filesystem>
-#include <sstream>
 #include <stdexcept>
 #include <utility>
 
@@ -310,18 +309,7 @@ std::optional<std::vector<ScriptClassInfo>> ScriptEngine::scriptClassNames() con
     m_freeString(raw);
   }
 
-  std::vector<ScriptClassInfo> names;
-  std::istringstream stream(joined);
-  for (std::string line; std::getline(stream, line, '\n');)
-  {
-    const auto tab = line.find('\t');
-    if (tab != 0 && !line.empty())
-    {
-      names.push_back({ line.substr(0, tab), tab != std::string::npos && line.substr(tab + 1) == "scene" });
-    }
-  }
-
-  return names;
+  return parseScriptClassList(joined);
 }
 
 std::string ScriptEngine::getExposedFields(const char* uuid,

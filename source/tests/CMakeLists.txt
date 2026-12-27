@@ -289,7 +289,9 @@ add_executable(${PROJECT_NAME}
   SceneDeleteTest.cpp
   SceneManagerTest.cpp
   SceneRenameTest.cpp
+  ScenePreviewRequestsTest.cpp
   ScenePreviewTest.cpp
+  ScenePreviewWireTest.cpp
   SceneScriptListTest.cpp
   SceneScriptEditTest.cpp
   SceneScriptUndoTest.cpp

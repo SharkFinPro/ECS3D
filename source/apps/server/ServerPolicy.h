@@ -110,6 +110,13 @@ struct ScriptRootPlan
   return editMode;
 }
 
+// A preview runs a script, so it takes what possessing a slot takes, and a joined view to show it on.
+[[nodiscard]] constexpr bool mayPreviewSceneScript(const bool editMode, const bool connectionIsEditor,
+                                                   const bool joined) noexcept
+{
+  return editMode && connectionIsEditor && joined;
+}
+
 // Statistics carry no project content, so any authorized editor may watch them, on a play server too; a player may not.
 [[nodiscard]] constexpr bool mayReceiveServerStats(const bool connectionIsEditor) noexcept
 {

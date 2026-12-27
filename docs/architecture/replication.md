@@ -60,6 +60,22 @@ component's non-finite float, or the convex mesh collider's over-limit count or 
 throws a `RefusedPayload` from `Component.h`. The edit then reports `malformedPayload` instead of `partiallyApplied`.
 (`sceneEdit` carries the prefab-instantiation op too — see [prefabs.md](prefabs.md).)
 
+## Scene script previews
+
+A `previewSceneScript` message (`data/ScenePreviewWire.{h,cpp}`) asks the server to keep one scene script's preview
+up to date for that connection, or to stop. It names the scene, the class and optionally a time from 0 to 1; with no
+time the script's `previewStart` is followed. A connection holds at most one, the latest request winning. The server
+honors it only on an `--edit` server, from a joined editor (`mayPreviewSceneScript`). It is not a mutation message:
+a preview changes no project data, arms no checksum and reaches no other connection.
+
+The answer is a `scenePreview` to that connection alone: `shown` with the time and the components the script changed,
+`failed`, or `ended`. A preview runs when its request is new or changed, after any edit (`noteProjectEdit`) and after
+every snapshot the connection is sent, since that rebuilds its view; at most once per fixed step of wall time per
+connection (`ScenePreviewRequests`), and after that loop iteration's own broadcasts. Only the current scene is
+previewed, only while it is stopped and only for a class it carries. A Play, a scene switch and a project load end
+every preview with `ended`, as does a run that finds one of those conditions gone. A `failed` preview is kept and
+retried at the next run; a disconnect drops one silently.
+
 ## Replayed edits
 
 The server applies a `sceneEdit` first. When every op in it is one of `renameObject`, `addObject`, `removeObject`,
