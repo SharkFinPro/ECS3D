@@ -71,9 +71,10 @@ a preview changes no project data, arms no checksum and reaches no other connect
 The answer is a `scenePreview` to that connection alone: `shown` with the time and the components the script changed,
 `failed`, or `ended`. A preview runs when its request is new or changed, after any edit (`noteProjectEdit`) and after
 every snapshot the connection is sent, since that rebuilds its view; at most once per fixed step of wall time per
-connection (`ScenePreviewRequests`), and after that loop iteration's own broadcasts. Only the current scene is previewed, only while it is stopped and only for a class it
-carries. A Play, a scene switch and a project load end every preview with `ended`, as does a run that finds one of
-those conditions gone. A `failed` preview is kept and retried at the next run; a disconnect drops one silently.
+connection (`ScenePreviewRequests`), and after that loop iteration's own broadcasts. Only the current scene is
+previewed, only while it is stopped and only for a class it carries. A Play, a scene switch and a project load end
+every preview with `ended`, as does a run that finds one of those conditions gone. A `failed` preview is kept and
+retried at the next run; a disconnect drops one silently.
 
 ## Replayed edits
 
