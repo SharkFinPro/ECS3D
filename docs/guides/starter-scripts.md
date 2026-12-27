@@ -403,7 +403,8 @@ runs and puts it back on stop. Without an `Environment` only the light changes.
 Fog set on the same `Environment` thickens and thins with the day: Day, Dusk and Night Fog multiply its density, blending
 as the sky colors do, and a negative value counts as 0. The other fog settings stay as authored, and a density of 0
 stays without fog. The fog also takes on the sky's color by itself, since the sky and the sun light it. Stop restores
-the authored density.
+the authored density. The script reads that density when it starts, so after a hot reload during play it scales the
+density it last set; stop and play the scene again to go back to the authored one.
 
 | Label | Type | Default |
 |-------|------|---------|
