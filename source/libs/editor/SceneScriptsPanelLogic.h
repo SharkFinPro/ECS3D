@@ -86,6 +86,8 @@ namespace sceneScriptPanel {
   public:
     using ReplicatedLookup = std::function<const nlohmann::json*(const std::string& className)>;
     using Send = std::pair<std::string, nlohmann::json>;
+    // An ImGuiID, 0 for no widget.
+    using WidgetId = unsigned int;
 
     // One ended gesture. before equals after when there is nothing to undo.
     struct Gesture {
@@ -113,7 +115,8 @@ namespace sceneScriptPanel {
     }
 
     // Records an edit made through a widget, starting a gesture unless the class is already in one.
-    void edit(const std::string& className, nlohmann::json fields, const nlohmann::json& replicated)
+    void edit(const std::string& className, nlohmann::json fields, const nlohmann::json& replicated,
+              const WidgetId widget)
     {
       const auto [it, added] = m_entries.try_emplace(className, Entry{ replicated, replicated, replicated });
       auto& entry = it->second;
@@ -125,12 +128,14 @@ namespace sceneScriptPanel {
       }
 
       entry.copy = std::move(fields);
+      entry.widget = widget;
       entry.held = true;
     }
 
-    // Returns the copies to send now and the gestures that ended because no widget is active any more, and
-    // drops released copies that are echoed, orphaned or timed out.
-    [[nodiscard]] Update poll(const ReplicatedLookup& replicatedFor, const bool anyWidgetActive)
+    // Returns the copies to send now and the ended gestures, and drops released copies that are echoed,
+    // orphaned or timed out. A gesture ends as soon as its widget is no longer the active one, not when nothing
+    // is: a button pressed out of a text field acts on release, and must find the gesture already recorded.
+    [[nodiscard]] Update poll(const ReplicatedLookup& replicatedFor, const WidgetId activeWidget)
     {
       Update update;
 
@@ -158,7 +163,7 @@ namespace sceneScriptPanel {
             update.sends.emplace_back(className, entry.copy);
           }
 
-          if (!anyWidgetActive)
+          if (activeWidget == 0 || activeWidget != entry.widget)
           {
             entry.held = false;
             entry.releasedAt = m_now();
@@ -198,6 +203,7 @@ namespace sceneScriptPanel {
       nlohmann::json before;
       nlohmann::json sent;
       nlohmann::json copy;
+      WidgetId widget = 0;
       bool held = false;
       Clock::time_point releasedAt{};
     };

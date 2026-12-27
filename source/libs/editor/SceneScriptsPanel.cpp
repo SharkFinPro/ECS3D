@@ -236,7 +236,7 @@ void SceneScriptsPanel::displayRow(const SceneAsset& scene, const std::size_t in
   nlohmann::json fields = shown ? *shown : script->getFields();
   if (drawScriptFieldWidgets(fields, MixedFields{}, m_assetRegistry, m_assetCache))
   {
-    m_fieldEdits.edit(className, std::move(fields), script->getFields());
+    m_fieldEdits.edit(className, std::move(fields), script->getFields(), ImGui::GetActiveID());
   }
 
   ImGui::EndDisabled();
@@ -313,7 +313,7 @@ void SceneScriptsPanel::flushFieldEdits(const SceneAsset* scene)
   };
 
   // A closed panel draws no widget, so nothing of its own can still be held.
-  const auto update = m_fieldEdits.poll(replicatedFor, m_open && ImGui::IsAnyItemActive());
+  const auto update = m_fieldEdits.poll(replicatedFor, m_open ? ImGui::GetActiveID() : 0);
 
   for (const auto& [className, fields] : update.sends)
   {

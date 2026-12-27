@@ -165,7 +165,7 @@ the old history.
 
 The `SceneScriptsPanel` is what sends the scene-script ops. A field edit sends a `setSceneScriptFields` on every
 change, from a panel-owned copy of the script's fields, so a running script takes the value while it is dragged.
-Those sends record nothing. The panel keeps the blob the gesture started from, and when no widget is active the
+Those sends record nothing. The panel keeps the blob the gesture started from, and when the edited widget lets go the
 editor records one command from it to the final copy, since the echoes have moved the replicated view past the
 "before" state by then. It keeps the copy until the echo arrives. A pending gate ignores structural clicks until the
 list changes, since a duplicate would record a duplicate undo entry.
