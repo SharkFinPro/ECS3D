@@ -3,6 +3,7 @@
 #include "Billboard.h"
 #include "CapsuleGizmo.h"
 #include "CylinderGizmo.h"
+#include "FogConversion.h"
 #include "LightPlacement.h"
 #include "OutlineColors.h"
 #include "RenderComponents.h"
@@ -459,6 +460,11 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
   if (m_view)
   {
     m_view->setSkySettings(environment ? toRendererSky(environment->getSky()) : vke::SkySettings{});
+
+    // Only the fog is the scene's; the rest is the user's preferences, which the apps set.
+    auto postProcess = m_view->getPostProcessSettings();
+    postProcess.fog = environment ? toRendererFog(environment->getFog()) : vke::FogSettings{};
+    m_view->setPostProcessSettings(postProcess);
   }
 
   // Particle systems submitted after the compute is recorded are ignored, so they go in before render().

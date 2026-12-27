@@ -21,6 +21,48 @@ namespace {
 
     return edited;
   }
+
+  // Typical densities are thousandths and less, finer than the shared sliders and drags show.
+  bool fogDensityRow(float& density, const bool mixed)
+  {
+    constexpr float dragSpeed = 0.0001f;
+    constexpr const char* label = "Fog Density";
+
+    gc::rowLabel(label);
+
+    const float previous = density;
+    ImGui::PushID(label);
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, mixed);
+    const bool edited = ImGui::DragFloat("##Density", &density, dragSpeed, Environment::minFogDensity,
+                                         Environment::maxFogDensity, "%.5f", ImGuiSliderFlags_AlwaysClamp)
+      && gc::acceptFinite(label, &density, previous);
+    ImGui::PopItemFlag();
+    ImGui::PopID();
+
+    return edited;
+  }
+
+  bool drawFog(FogSettings& fog, const MixedFields& mixed)
+  {
+    bool edited = fogDensityRow(fog.density, mixed.contains("fogDensity"));
+
+    if (fog.density <= 0.0f && !mixed.contains("fogDensity"))
+    {
+      return edited;
+    }
+
+    edited |= skyColorRow("Fog Color", fog.color, mixed.contains("fogColor"));
+    edited |= gc::accentSlider("Fog Height Falloff", &fog.heightFalloff, 0.0f, 0.2f,
+                               mixed.contains("fogHeightFalloff"));
+    edited |= gc::labeledDrag("Fog Base Height", &fog.baseHeight, 0.5f, mixed.contains("fogBaseHeight"));
+    edited |= gc::accentSlider("Sun Scatter", &fog.anisotropy, Environment::minFogAnisotropy,
+                               Environment::maxFogAnisotropy, mixed.contains("fogAnisotropy"));
+    edited |= gc::labeledDrag("Fog Distance", &fog.maxDistance, 5.0f, mixed.contains("fogMaxDistance"));
+    edited |= gc::accentSlider("Fog Sky Light", &fog.ambientIntensity, 0.0f, 2.0f, mixed.contains("fogAmbient"));
+
+    return edited;
+  }
 }
 
 void registerEnvironmentEditor(ComponentEditor& componentEditor)
@@ -34,6 +76,7 @@ void registerEnvironmentEditor(ComponentEditor& componentEditor)
     }
 
     SkySettings sky = environment->getSky();
+    FogSettings fog = environment->getFog();
     bool edited = false;
 
     edited |= skyColorRow("Zenith", sky.zenithColor, mixed.contains("zenithColor"));
@@ -55,14 +98,16 @@ void registerEnvironmentEditor(ComponentEditor& componentEditor)
 
     edited |= gc::accentSlider("Star Brightness", &sky.starIntensity, 0.0f, 2.0f, mixed.contains("starIntensity"));
     edited |= gc::accentSlider("Star Density", &sky.starDensity, 0.0f, 1.0f, mixed.contains("starDensity"));
+    edited |= drawFog(fog, mixed);
 
     ImGui::PushTextWrapPos(0.0f);
-    ImGui::TextDisabled("The first Environment in the scene sets its sky.");
+    ImGui::TextDisabled("The first Environment in the scene sets its sky and fog.");
     ImGui::PopTextWrapPos();
 
     if (edited)
     {
       environment->setSky(sky);
+      environment->setFog(fog);
     }
 
     return edited;

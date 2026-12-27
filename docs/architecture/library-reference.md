@@ -125,6 +125,14 @@ degrees, `discGlow` and `discGlowFalloff`; a radius of 0 is no disc) and stars (
 held value for a non-finite one or a zero direction. The sky only draws: lights are set separately, and the
 `DayNightCycle` starter keeps the two together. A change made while the scene runs replicates but is not saved.
 
+It also holds the fog as one `FogSettings` struct: `color` (the share of light the fog scatters, per channel), `density`
+(extinction per world unit; 0, the default, is off and costs nothing), `heightFalloff` and `baseHeight` (the density
+thins above the base height), `anisotropy` (positive values glow toward the sun), `maxDistance` in world units, which
+the camera's far plane also cuts, and `ambientIntensity` (the sky's light in the fog; at 1, the default, distant fog is
+about as bright as the sky). `setFog` follows `setSky`'s rules. The fog is lit by the scene's lights and their shadows
+and by the sky's own colors, so it darkens and tints with them, and it draws in every rendering type. A file saved
+without the fog keys loads with no fog.
+
 `particles/ParticleEffect` is the plain data of a particle effect (up to `ParticleEffect::maxLayers` `ParticleLayer`s: emission, shape, over-life curves, forces and look) with its JSON codec. `serialize` writes `{"version": 1, "layers": [...]}`; `loadFromJSON` clamps every value into the bounds named on `ParticleLayer`, replaces non-finite or wrong-typed input with the default, drops extra layers, bursts and keys, sorts keys by time, and reports each change as a warning string. It returns nullopt unless the body is an object with a non-empty `layers` array. `finiteDuration` is the time until a non-looping effect has finished.
 
 `terrain/` holds the sparse signed-distance terrain volume and everything that moves it: the store, operations, files,
@@ -182,7 +190,9 @@ headless `TransformPushGate.h` remembers per cached render object, so a rebuilt 
 a transform the value it already holds (a setter, `loadFromJSON` or `unpack`) does not change that id.
 
 Each frame `RenderSystem` gives its view the sky of the first object with an `Environment`, converted by the headless
-`SkyConversion.h`, or the renderer's default sky when the scene has none.
+`SkyConversion.h`, or the renderer's default sky when the scene has none. The same object's fog goes into the view's
+post-processing settings through `FogConversion.h`, or no fog when the scene has none; the rest of those settings stay
+the user's.
 
 `ParticlePlayback.h` (the headless per-emitter playback rules), `ParticleBridge` (owned by `RenderSystem`, one
 `vke::ParticleSystem` per effect layer) and `ParticleDescription.h` (the layer-to-renderer mapping, also headless)

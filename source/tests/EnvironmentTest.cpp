@@ -36,19 +36,61 @@ namespace {
     };
   }
 
+  [[nodiscard]] FogSettings distinctFog()
+  {
+    return {
+      .color = { 0.15f, 0.25f, 0.35f },
+      .density = 0.004f,
+      .heightFalloff = 0.05f,
+      .baseHeight = -3.0f,
+      .anisotropy = -0.4f,
+      .maxDistance = 250.0f,
+      .ambientIntensity = 1.5f
+    };
+  }
+
+  void writeSky(net::Message& message, const SkySettings& sky)
+  {
+    message.write(sky.zenithColor);
+    message.write(sky.horizonColor);
+    message.write(sky.groundColor);
+    message.write(sky.horizonFalloff);
+    message.write(sky.discDirection);
+    message.write(sky.discColor);
+    message.write(sky.discRadius);
+    message.write(sky.discGlow);
+    message.write(sky.discGlowFalloff);
+    message.write(sky.starIntensity);
+    message.write(sky.starDensity);
+  }
+
+  void writeFog(net::Message& message, const FogSettings& fog)
+  {
+    message.write(fog.color);
+    message.write(fog.density);
+    message.write(fog.heightFalloff);
+    message.write(fog.baseHeight);
+    message.write(fog.anisotropy);
+    message.write(fog.maxDistance);
+    message.write(fog.ambientIntensity);
+  }
+
   [[nodiscard]] Environment& changed(Environment& environment)
   {
     environment.setSky(distinctSky());
+    environment.setFog(distinctFog());
     return environment;
   }
 }
 
-TEST(Environment, ItStartsWithTheDefaultSky)
+TEST(Environment, ItStartsWithTheDefaultSkyAndNoFog)
 {
   const Environment environment;
 
   EXPECT_EQ(environment.getType(), ComponentType::environment);
   EXPECT_EQ(environment.getSky(), SkySettings{});
+  EXPECT_EQ(environment.getFog(), FogSettings{});
+  EXPECT_EQ(environment.getFog().density, 0.0f);
 }
 
 TEST(Environment, TheRegistryCreatesOneByItsKeyAndTheTypeMapsAgree)
@@ -70,6 +112,7 @@ TEST(Environment, ItsJsonAndWireRoundTripEveryField)
   Environment fromJson;
   fromJson.loadFromJSON(saved);
   EXPECT_EQ(fromJson.getSky(), distinctSky());
+  EXPECT_EQ(fromJson.getFog(), distinctFog());
 
   net::Message message(net::MessageType::undefined);
   source.pack(message);
@@ -79,6 +122,8 @@ TEST(Environment, ItsJsonAndWireRoundTripEveryField)
   Environment fromWire;
   fromWire.unpack(reader);
   EXPECT_EQ(fromWire.getSky(), distinctSky());
+  EXPECT_EQ(fromWire.getFog(), distinctFog());
+  EXPECT_EQ(reader.remaining(), 0u);
 }
 
 TEST(Environment, AnAbsentKeyKeepsTheHeldValue)
@@ -89,6 +134,32 @@ TEST(Environment, AnAbsentKeyKeepsTheHeldValue)
   SkySettings expected = distinctSky();
   expected.starDensity = 0.25f;
   EXPECT_EQ(environment.getSky(), expected);
+  EXPECT_EQ(environment.getFog(), distinctFog());
+
+  environment.loadFromJSON({ { "fogDensity", 0.25 } });
+
+  FogSettings expectedFog = distinctFog();
+  expectedFog.density = 0.25f;
+  EXPECT_EQ(environment.getSky(), expected);
+  EXPECT_EQ(environment.getFog(), expectedFog);
+}
+
+TEST(Environment, JsonSavedWithoutFogLoadsWithNoFog)
+{
+  Environment source;
+  auto saved = changed(source).serialize();
+
+  for (const auto* key : { "fogColor", "fogDensity", "fogHeightFalloff", "fogBaseHeight", "fogAnisotropy",
+                           "fogMaxDistance", "fogAmbient" })
+  {
+    EXPECT_EQ(saved.erase(key), 1u) << key;
+  }
+
+  Environment environment;
+  environment.loadFromJSON(saved);
+
+  EXPECT_EQ(environment.getSky(), distinctSky());
+  EXPECT_EQ(environment.getFog(), FogSettings{});
 }
 
 TEST(Environment, ABadJsonValueKeepsTheHeldValue)
@@ -100,10 +171,15 @@ TEST(Environment, ABadJsonValueKeepsTheHeldValue)
     { "horizonFalloff", nullptr },
     { "discRadius", "wide" },
     { "discDirection", { 0.0, 0.0, 0.0 } },
-    { "discGlow", 1e300 }
+    { "discGlow", 1e300 },
+    { "fogColor", { 0.0, "red", 0.0 } },
+    { "fogDensity", nullptr },
+    { "fogHeightFalloff", "steep" },
+    { "fogMaxDistance", 1e300 }
   });
 
   EXPECT_EQ(environment.getSky(), distinctSky());
+  EXPECT_EQ(environment.getFog(), distinctFog());
 }
 
 TEST(Environment, ANonFiniteFieldKeepsTheHeldValueAndTheOthersApply)
@@ -150,27 +226,77 @@ TEST(Environment, OutOfRangeValuesAreClamped)
   EXPECT_EQ(sky.starDensity, Environment::maxStarDensity);
 }
 
+TEST(Environment, ANonFiniteFogFieldKeepsTheHeldValueAndTheOthersApply)
+{
+  Environment environment;
+  FogSettings fog = changed(environment).getFog();
+  fog.color.y = notANumber;
+  fog.density = infinity;
+  fog.heightFalloff = notANumber;
+  fog.baseHeight = -infinity;
+  fog.anisotropy = notANumber;
+  fog.maxDistance = infinity;
+  fog.ambientIntensity = 0.5f;
+  environment.setFog(fog);
+
+  FogSettings expected = distinctFog();
+  expected.ambientIntensity = 0.5f;
+  EXPECT_EQ(environment.getFog(), expected);
+}
+
+TEST(Environment, OutOfRangeFogValuesAreClamped)
+{
+  Environment environment;
+  environment.setFog({
+    .color = { -1.0f, 2.0f, 0.5f },
+    .density = 100.0f,
+    .heightFalloff = -1.0f,
+    .baseHeight = -2e6f,
+    .anisotropy = 1.0f,
+    .maxDistance = 0.0f,
+    .ambientIntensity = 1000.0f
+  });
+
+  const FogSettings fog = environment.getFog();
+  EXPECT_EQ(fog.color, glm::vec3(Environment::minFogColor, Environment::maxFogColor, 0.5f));
+  EXPECT_EQ(fog.density, Environment::maxFogDensity);
+  EXPECT_EQ(fog.heightFalloff, Environment::minFogHeightFalloff);
+  EXPECT_EQ(fog.baseHeight, Environment::minFogBaseHeight);
+  EXPECT_EQ(fog.anisotropy, Environment::maxFogAnisotropy);
+  EXPECT_EQ(fog.maxDistance, Environment::minFogDistance);
+  EXPECT_EQ(fog.ambientIntensity, Environment::maxFogAmbient);
+}
+
 TEST(Environment, ANonFiniteWirePayloadIsRefusedAndChangesNothing)
 {
   Environment source;
   net::Message message(net::MessageType::undefined);
-  const SkySettings sky = changed(source).getSky();
-  message.write(sky.zenithColor);
-  message.write(sky.horizonColor);
-  message.write(sky.groundColor);
-  message.write(sky.horizonFalloff);
-  message.write(sky.discDirection);
-  message.write(sky.discColor);
-  message.write(sky.discRadius);
-  message.write(sky.discGlow);
-  message.write(sky.discGlowFalloff);
-  message.write(sky.starIntensity);
-  message.write(notANumber);
+  SkySettings sky = changed(source).getSky();
+  sky.starDensity = notANumber;
+  writeSky(message, sky);
+  writeFog(message, distinctFog());
 
   Environment environment;
   net::MessageReader reader(message);
   EXPECT_THROW(environment.unpack(reader), RefusedPayload);
   EXPECT_EQ(environment.getSky(), SkySettings{});
+  EXPECT_EQ(environment.getFog(), FogSettings{});
+}
+
+TEST(Environment, ANonFiniteFogInAWirePayloadLeavesTheSkyAndTheFogUnchanged)
+{
+  FogSettings fog = distinctFog();
+  fog.ambientIntensity = notANumber;
+
+  net::Message message(net::MessageType::undefined);
+  writeSky(message, distinctSky());
+  writeFog(message, fog);
+
+  Environment environment;
+  net::MessageReader reader(message);
+  EXPECT_THROW(environment.unpack(reader), RefusedPayload);
+  EXPECT_EQ(environment.getSky(), SkySettings{});
+  EXPECT_EQ(environment.getFog(), FogSettings{});
 }
 
 TEST(Environment, ARuntimeChangeIsNotSavedAndStopUndoesIt)
@@ -179,8 +305,10 @@ TEST(Environment, ARuntimeChangeIsNotSavedAndStopUndoesIt)
   environment.start();
 
   EXPECT_EQ(changed(environment).getSky(), distinctSky());
+  EXPECT_EQ(environment.getFog(), distinctFog());
   EXPECT_EQ(environment.serialize(), Environment().serialize());
 
   environment.stop();
   EXPECT_EQ(environment.getSky(), SkySettings{});
+  EXPECT_EQ(environment.getFog(), FogSettings{});
 }
