@@ -34,6 +34,10 @@ public:
   [[nodiscard]] bool attachSceneScript(const char* uuid,
                                        const char* className) const override;
 
+  [[nodiscard]] bool previewSceneScript(const char* uuid,
+                                        const char* className,
+                                        float& time) const override;
+
   // True when an instance exists under the pair and has not faulted.
   [[nodiscard]] bool isHealthy(const char* uuid,
                                const char* className) const override;
@@ -125,6 +129,7 @@ public:
 
 private:
   using AttachScriptFn = bool(*)(const char*, const char*);
+  using PreviewSceneScriptFn = bool(*)(const char*, const char*, float*);
   using IsHealthyFn = bool(*)(const char*, const char*);
   using DetachScriptFn = void(*)(const char*, const char*);
   using StartFn = void(*)(const char*, const char*);
@@ -157,6 +162,7 @@ private:
 
   AttachScriptFn m_attachScript = nullptr;
   AttachScriptFn m_attachSceneScript = nullptr;
+  PreviewSceneScriptFn m_previewSceneScript = nullptr;
   IsHealthyFn m_isHealthy = nullptr;
   DetachScriptFn m_detachScript = nullptr;
   StartFn m_start = nullptr;

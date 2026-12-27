@@ -55,6 +55,8 @@ namespace scriptSystemFixtures {
     // Run inside start/stop (uuid, class name), standing in for a script that spawns objects.
     std::function<void(const std::string&, const std::string&)> startHook;
     std::function<void(const std::string&, const std::string&)> stopHook;
+    // Stands in for a script's preview, with the time to change; unset, there is nothing to preview.
+    std::function<bool(const std::string&, const std::string&, float&)> previewHook;
     // Run inside getFieldFloat (field name), standing in for a getter that faults the instance mid-read.
     std::function<void(const std::string&)> readFieldHook;
     std::map<std::string, std::string> exposedByClass;
@@ -112,6 +114,13 @@ namespace scriptSystemFixtures {
       m_state.calls.push_back(describe("attachScene", uuid, className));
 
       return !m_state.unresolvedClasses.contains(className);
+    }
+
+    [[nodiscard]] bool previewSceneScript(const char* uuid, const char* className, float& time) const override
+    {
+      m_state.calls.push_back(describe("preview", uuid, className));
+
+      return m_state.previewHook && m_state.previewHook(uuid, className, time);
     }
 
     [[nodiscard]] bool isHealthy(const char*, const char* className) const override

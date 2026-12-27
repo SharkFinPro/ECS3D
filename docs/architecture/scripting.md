@@ -182,6 +182,14 @@ them right after each out-of-tick dispatch, and a stop discards what unloading h
 `setSceneScriptFields` edit is pushed to the live instance before it is sent back, since the server reads instance
 values back.
 
+`ScriptSystem::previewSceneScript` (`ScenePreview.h`) runs one scene script's `preview(time)` on a stopped scene and
+returns the components it changed. It copies the scene with `makeScratchCopy` and, inside a
+`BindingContext::PreviewScope`, points the bindings at the copy with empty buffers, so nothing the script does is
+drained, replicated or left on the authored scene. The managed side runs it on a fresh, unregistered instance with the
+attached one's exposed values, so it has no timers or subscriptions, and a throw is logged once without faulting the
+script. The changes are the recorded component edits plus every `Transform` whose update id moved. A started scene has
+no preview.
+
 ## Structural operations from scripts
 
 `World.setObjectName(uuid, name)` renames a live object at once, refusing an unknown or marked-for-deletion object

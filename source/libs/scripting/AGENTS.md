@@ -17,7 +17,8 @@ full notes are in [docs/architecture/scripting.md](../../../docs/architecture/sc
 - Reaching another object's component is a `tryGet` that returns false when it is absent; nothing throws in the tick
   loop.
 - A binding that changes scene structure buffers the change on `BindingContext`, and `ServerApp` drains and
-  replicates it after the tick. While a `ScriptPassGuard` is alive, `ObjectManager::addObject` queues a new object
+  replicates it after the tick. `BindingContext::PreviewScope` must swap every buffer and counter a script can
+  write, a new one included. While a `ScriptPassGuard` is alive, `ObjectManager::addObject` queues a new object
   instead of growing the vector a script pass iterates.
 - Scripts reach `sim` only through data: forces queue on the `RigidBody`, queries arrive as function pointers
   `ServerApp` injects into `BindingContext`, and collision events arrive as plain uuid pairs. This library does not

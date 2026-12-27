@@ -2,12 +2,14 @@
 #define SCRIPTSYSTEM_H
 
 #include "AttachedScripts.h"
+#include "ScenePreview.h"
 #include "ScriptRuntime.h"
 #include "UnresolvedScripts.h"
 #include <nlohmann/json_fwd.hpp>
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -96,6 +98,14 @@ public:
   // replaced the scripts, attaches the scene's scripts (without starting them) and refreshes their field
   // blobs, so a newly compiled class exposes its fields. Returns true then, so the caller can re-snapshot.
   [[nodiscard]] bool pollScriptChanges(SceneAsset& scene, float dt);
+
+  // Runs one scene script's preview on a copy of the scene, attaching the script first if needed, and returns
+  // what it changed. No time asks for the script's previewStart. nullopt for a started scene, a class the
+  // scene does not carry or cannot instantiate, or nothing to preview. The scene and BindingContext are left
+  // as they were.
+  [[nodiscard]] std::optional<ScenePreview> previewSceneScript(SceneAsset& scene,
+                                                               const std::string& className,
+                                                               std::optional<float> time);
 
   // Also refreshes each scene script's blob, skipping a missing or faulted instance so saved values stay.
   void syncFieldsToData(const SceneAsset& scene) const;
