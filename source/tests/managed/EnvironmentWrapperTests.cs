@@ -58,6 +58,40 @@ public class EnvironmentWrapperTests : IDisposable
   }
 
   [Fact]
+  public void GetFog_ReadsWhatNativeWrites_AndIsDefaultWithoutTheComponent()
+  {
+    var environment = new SceneEnvironment("obj-1");
+    var canned = new FogSettings { Color = new Vector3(1f, 2f, 3f), Density = 0.5f };
+    FakeNatives.Set("Environment.getFog", canned);
+
+    Assert.Equal(default(FogSettings), environment.getFog());
+
+    FakeNatives.Set("Environment.has", true);
+    Assert.Equal(canned, environment.getFog());
+  }
+
+  [Fact]
+  public void SetFog_PassesEveryFieldToNative()
+  {
+    var fog = new FogSettings
+    {
+      Color = new Vector3(1f, 2f, 3f),
+      Density = 4f,
+      HeightFalloff = 5f,
+      BaseHeight = 6f,
+      Anisotropy = 7f,
+      MaxDistance = 8f,
+      AmbientIntensity = 9f
+    };
+
+    new SceneEnvironment("obj-1").setFog(fog);
+
+    var set = Assert.Single(FakeEnvironmentNatives.FogsSet);
+    Assert.Equal("obj-1", set.Uuid);
+    Assert.Equal(fog, set.Fog);
+  }
+
+  [Fact]
   public void TryGetEnvironment_FalseWithoutComponentAndTrueWithIt()
   {
     FakeNatives.Set("Environment.has", false);
@@ -83,5 +117,18 @@ public class EnvironmentWrapperTests : IDisposable
     Assert.Equal(84, Marshal.SizeOf<SkySettings>());
     Assert.Equal(new[] { 0, 12, 24, 36, 40, 52, 64, 68, 72, 76, 80 },
       fields.Select(f => (int)Marshal.OffsetOf<SkySettings>(f)).ToArray());
+  }
+
+  [Fact]
+  public void FogSettings_HasTheNativeLayout()
+  {
+    string[] fields =
+    {
+      "Color", "Density", "HeightFalloff", "BaseHeight", "Anisotropy", "MaxDistance", "AmbientIntensity"
+    };
+
+    Assert.Equal(36, Marshal.SizeOf<FogSettings>());
+    Assert.Equal(new[] { 0, 12, 16, 20, 24, 28, 32 },
+      fields.Select(f => (int)Marshal.OffsetOf<FogSettings>(f)).ToArray());
   }
 }

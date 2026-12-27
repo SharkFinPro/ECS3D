@@ -2,6 +2,7 @@
 // directional light is aimed at the arc's center, which is the way a directional sun's light travels. The
 // arc tilts about the X axis toward +Z so a scene can put the sun behind a camera looking toward -Z. When the
 // light's object also has an Environment, its sky follows: colors, stars and a disc that is the sun or moon.
+// The density of fog authored there is scaled by the time of day.
 using System;
 using System.Collections.Generic;
 using System.Numerics;
@@ -64,6 +65,16 @@ public class DayNightCycle : SceneScript
     [ExposeToEditor("Star Brightness")]
     private float m_starBrightness = 1.0f;
 
+    // Multiply the fog density authored on the Environment.
+    [ExposeToEditor("Day Fog")]
+    private float m_dayFog = 1.0f;
+
+    [ExposeToEditor("Dusk Fog")]
+    private float m_duskFog = 1.5f;
+
+    [ExposeToEditor("Night Fog")]
+    private float m_nightFog = 1.25f;
+
     // Height thresholds of the color blend: night at or below -0.1, dusk at 0, day at or above 0.3.
     private const float NightHeight = -0.1f;
     private const float DuskHeight = 0.0f;
@@ -86,6 +97,7 @@ public class DayNightCycle : SceneScript
     private string m_litName = "";
     private readonly Dictionary<string, float> m_baseDiffuse = new();
     private readonly Dictionary<string, SkySettings> m_baseSky = new();
+    private readonly Dictionary<string, FogSettings> m_baseFog = new();
     private bool m_warnedNoLight;
     private bool m_warnedRigidBody;
 
@@ -133,7 +145,7 @@ public class DayNightCycle : SceneScript
         restoreAuthored();
     }
 
-    // Puts back the diffuse and sky the object had before this script first changed them.
+    // Puts back the diffuse, sky and fog the object had before this script first changed them.
     private void restoreAuthored()
     {
         if (m_baseDiffuse.TryGetValue(m_litUuid, out float baseDiffuse) &&
@@ -146,6 +158,12 @@ public class DayNightCycle : SceneScript
             World.tryGetEnvironment(m_litUuid, out SceneEnvironment environment))
         {
             environment.setSky(baseSky);
+        }
+
+        if (m_baseFog.TryGetValue(m_litUuid, out FogSettings baseFog) && baseFog.Density > 0.0f &&
+            World.tryGetEnvironment(m_litUuid, out SceneEnvironment foggy))
+        {
+            foggy.setFog(baseFog);
         }
 
         m_litUuid = "";
@@ -209,12 +227,42 @@ public class DayNightCycle : SceneScript
         blendSky(ref sky, height);
         placeDisc(ref sky, height, position - m_arcCenter);
         environment.setSky(sky);
+        applyFog(uuid, environment, height);
+    }
+
+    private void applyFog(string uuid, SceneEnvironment environment, float height)
+    {
+        if (!m_baseFog.TryGetValue(uuid, out FogSettings fog))
+        {
+            fog = environment.getFog();
+            m_baseFog[uuid] = fog;
+        }
+
+        // No authored density means no fog, which is left alone.
+        if (fog.Density <= 0.0f)
+        {
+            return;
+        }
+
+        (bool isDay, float t) = skyBlend(height);
+        float dusk = MathF.Max(m_duskFog, 0.0f);
+        fog.Density *= isDay
+            ? lerp(dusk, MathF.Max(m_dayFog, 0.0f), t)
+            : lerp(MathF.Max(m_nightFog, 0.0f), dusk, t);
+        environment.setFog(fog);
+    }
+
+    // Which side of dusk the sky is on, and how far it is from night to dusk, or from dusk to day.
+    private static (bool isDay, float t) skyBlend(float height)
+    {
+        bool isDay = height >= 0.0f;
+        float t = isDay ? smoothstep(0.0f, SkyDayHeight, height) : smoothstep(SkyNightHeight, 0.0f, height);
+        return (isDay, t);
     }
 
     private void blendSky(ref SkySettings sky, float height)
     {
-        bool isDay = height >= 0.0f;
-        float t = isDay ? smoothstep(0.0f, SkyDayHeight, height) : smoothstep(SkyNightHeight, 0.0f, height);
+        (bool isDay, float t) = skyBlend(height);
 
         sky.ZenithColor = isDay
             ? Vector3.Lerp(m_duskSkyZenith, m_daySkyZenith, t)

@@ -1,6 +1,7 @@
 #ifndef ENVIRONMENTBINDINGS_H
 #define ENVIRONMENTBINDINGS_H
 
+struct FogSettings;
 struct SkySettings;
 
 // Environment script bindings, with AudioSourceBindings' rules for a missing component and for replication.
@@ -11,6 +12,8 @@ struct EnvironmentBindings
   bool(*getSky)(const char* uuid, SkySettings* sky);
   void(*setSky)(const char* uuid, const SkySettings* sky);
   bool(*has)(const char* uuid);
+  bool(*getFog)(const char* uuid, FogSettings* fog);
+  void(*setFog)(const char* uuid, const FogSettings* fog);
 };
 
 class EnvironmentBindingsProvider {

@@ -73,6 +73,37 @@ namespace {
   {
     return find(uuid) != nullptr;
   }
+
+  bool getFog(const char* uuid, FogSettings* fog)
+  {
+    const auto environment = find(uuid);
+    if (!environment || !fog)
+    {
+      return false;
+    }
+
+    *fog = environment->getFog();
+
+    return true;
+  }
+
+  void setFog(const char* uuid, const FogSettings* fog)
+  {
+    uuids::uuid objectUUID;
+    const auto environment = find(uuid, &objectUUID);
+    if (!environment || !fog)
+    {
+      return;
+    }
+
+    const FogSettings before = environment->getFog();
+    environment->setFog(*fog);
+
+    if (environment->getFog() != before)
+    {
+      BindingContext::recordComponentEdit(objectUUID, environment);
+    }
+  }
 }
 
 EnvironmentBindings EnvironmentBindingsProvider::getBindings()
@@ -80,6 +111,8 @@ EnvironmentBindings EnvironmentBindingsProvider::getBindings()
   return EnvironmentBindings {
     .getSky = &getSky,
     .setSky = &setSky,
-    .has = &has
+    .has = &has,
+    .getFog = &getFog,
+    .setFog = &setFog
   };
 }
