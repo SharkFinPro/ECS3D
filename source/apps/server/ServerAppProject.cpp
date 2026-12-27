@@ -191,6 +191,7 @@ void ServerApp::applyScriptRoot(const std::filesystem::path& root)
   }
 
   rebuildScriptsFromRoot(root, "the new project root");
+  m_previewRequests.markAllDue();
   broadcastSnapshot(net::SnapshotReason::scriptReload);
 }
 
@@ -429,6 +430,7 @@ void ServerApp::finishProjectLoad()
   // New project/scene: any contact history belongs to the project we just swapped out.
   m_collisionSystem->reset();
   m_particleLifetimeSystem->reset();
+  endScenePreviews();
 
   // unpack() leaves the scene stopped, and a loaded project stays that way until the editor presses play.
   if (const auto scene = m_sceneManager->getCurrentScene())
@@ -489,6 +491,7 @@ bool ServerApp::loadScene(const std::string& sceneUUID)
   const bool wasStopped = m_sceneManager->getSceneStatus() == SceneStatus::stopped;
 
   m_sceneManager->loadScene(scene);
+  endScenePreviews();
 
   if (restoreTerrainOnSceneSwitch(wasStopped))
   {

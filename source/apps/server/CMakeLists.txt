@@ -47,9 +47,11 @@ add_executable(${PROJECT_NAME}
   ServerAppBroadcast.cpp
   ServerAppEdits.cpp
   ServerAppMessages.cpp
+  ServerAppPreview.cpp
   ServerAppProject.cpp
   ServerApp.h
   ResyncThrottle.h
+  ScenePreviewRequests.h
   ServerPolicy.h
   ServerStatsFeed.h
   ServerUsage.h

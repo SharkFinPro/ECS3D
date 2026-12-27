@@ -130,15 +130,17 @@ void AssetRegistry::renameAsset(const uuids::uuid& uuid, const std::string& disp
   ++m_version;
 }
 
-bool AssetRegistry::setScriptKind(const uuids::uuid& uuid, const ScriptKind kind)
+bool AssetRegistry::setScriptKind(const uuids::uuid& uuid, const ScriptKind kind, const bool hasPreview)
 {
   const auto it = m_assets.find(uuid);
-  if (it == m_assets.end() || it->second.type != AssetType::Script || it->second.scriptKind == kind)
+  if (it == m_assets.end() || it->second.type != AssetType::Script
+      || (it->second.scriptKind == kind && it->second.hasPreview == hasPreview))
   {
     return false;
   }
 
   it->second.scriptKind = kind;
+  it->second.hasPreview = hasPreview;
   ++m_version;
 
   return true;
@@ -473,6 +475,7 @@ void AssetRegistry::pack(net::Message& message) const
     message.writeString(record->body);        // empty for non-prefabs and non-effects
     message.writeString(record->displayName); // empty unless renamed (append-only wire field)
     message.write(record->scriptKind);        // Either unless a compiled script (append-only wire field)
+    message.write(record->hasPreview);        // false unless a compiled script with a preview (append-only)
   }
 }
 
@@ -488,8 +491,9 @@ void AssetRegistry::unpack(net::MessageReader& messageReader)
     const auto body = messageReader.readString();
     const auto displayName = messageReader.readString();
     const auto scriptKind = messageReader.read<ScriptKind>();
+    const auto hasPreview = messageReader.read<bool>();
 
     registerAsset({ .uuid = uuid, .type = type, .path = path, .className = className, .body = body,
-                    .displayName = displayName, .scriptKind = scriptKind });
+                    .displayName = displayName, .scriptKind = scriptKind, .hasPreview = hasPreview });
   }
 }

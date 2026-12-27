@@ -60,6 +60,10 @@ void ServerApp::handleClientMessage(const net::Message& message, const int32_t s
       handleSnapshotRequest(senderId);
       break;
 
+    case net::MessageType::previewSceneScript:
+      handlePreviewSceneScript(message, senderId);
+      break;
+
     default:
       handleEditorMessage(message, senderId);
       break;
@@ -352,6 +356,7 @@ void ServerApp::handleDisconnect(const int32_t connId)
   m_repeatJoinWarned.erase(connId);
   logBadMessageLines(m_badMessages.forget(connId, std::chrono::steady_clock::now()));
   m_snapshotRequests.forget(connId);
+  m_previewRequests.forget(connId);
 
   const auto slot = m_playerSlots.release(connId);
   if (!slot)
@@ -470,6 +475,9 @@ void ServerApp::applySceneControl(const net::SceneControlOp op, SceneAsset& scen
 
   if (plan.startScene)
   {
+    // Here rather than at the next preview run, so a Play and Stop handled in one drain still ends them.
+    endScenePreviews();
+
     if (plan.captureTerrain)
     {
       m_terrainPlaySnapshot.capture(*m_terrainStore);

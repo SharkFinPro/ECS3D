@@ -513,6 +513,12 @@ void ServerApp::run()
       pollScriptChangesWhileStopped(dt);
     }
 
+    // After the edits' own broadcasts, so an answer follows the edit it reflects.
+    {
+      ECS3D_PROFILE_SCOPE("Script preview");
+      sendDuePreviews(std::chrono::steady_clock::now());
+    }
+
     // After everything this iteration replicates, so the checksum is of what the views have been sent.
     sendProjectChecksumIfDue(now);
 
@@ -729,6 +735,7 @@ void ServerApp::pollScriptChangesWhileStopped(const float dt)
   {
     if (m_scriptSystem->pollScriptChanges(*scene, dt))
     {
+      m_previewRequests.markAllDue();
       broadcastSnapshot(net::SnapshotReason::scriptReload);
     }
   }

@@ -249,6 +249,75 @@ namespace {
     EXPECT_TRUE(usableOnScene(listed));
   }
 
+  Compiled previewing(const std::string& name, const bool hasPreview)
+  {
+    return std::vector<ScriptClassInfo>{ { name, true, hasPreview } };
+  }
+
+  TEST(ScriptClassList, ReadsTheKindAndThePreviewFieldWhichMayBeMissing)
+  {
+    const auto classes = parseScriptClassList("Alpha\tobject\nCycle\tscene\tpreview\n\nRules\tscene\nBare");
+
+    ASSERT_EQ(classes.size(), 4u);
+    EXPECT_EQ(classes[0].name, "Alpha");
+    EXPECT_FALSE(classes[0].sceneScript);
+    EXPECT_FALSE(classes[0].hasPreview);
+    EXPECT_EQ(classes[1].name, "Cycle");
+    EXPECT_TRUE(classes[1].sceneScript);
+    EXPECT_TRUE(classes[1].hasPreview);
+    EXPECT_TRUE(classes[2].sceneScript);
+    EXPECT_FALSE(classes[2].hasPreview);
+    EXPECT_EQ(classes[3].name, "Bare");
+    EXPECT_FALSE(classes[3].sceneScript);
+  }
+
+  TEST(ScriptClassAssets, ThePreviewFlagFollowsTheCompile)
+  {
+    AssetRegistry registry;
+    const auto listed = fixedUuid("11111111-1111-1111-1111-111111111111");
+    registry.registerAsset({ .uuid = listed, .type = AssetType::Script, .path = "scripts/Cycle.cs",
+                             .className = "Cycle" });
+
+    EXPECT_TRUE(syncScriptClassAssets(registry, previewing("Cycle", true)));
+    EXPECT_TRUE(registry.getByUUID(listed)->hasPreview);
+    EXPECT_FALSE(syncScriptClassAssets(registry, previewing("Cycle", true)));
+
+    EXPECT_TRUE(syncScriptClassAssets(registry, previewing("Cycle", false)));
+    EXPECT_FALSE(registry.getByUUID(listed)->hasPreview);
+
+    EXPECT_TRUE(syncScriptClassAssets(registry, previewing("Cycle", true)));
+    EXPECT_TRUE(syncScriptClassAssets(registry, objectClasses({})));
+    EXPECT_FALSE(registry.getByUUID(listed)->hasPreview);
+
+    syncScriptClassAssets(registry, previewing("Fresh", true));
+    ASSERT_NE(registry.getByUUID(scriptClassUuid("Fresh")), nullptr);
+    EXPECT_TRUE(registry.getByUUID(scriptClassUuid("Fresh"))->hasPreview);
+  }
+
+  TEST(ScriptClassAssets, ThePreviewFlagCrossesASnapshotButIsNotSaved)
+  {
+    AssetRegistry registry;
+    registry.registerAsset({ .uuid = scriptClassUuid("Cycle"), .type = AssetType::Script, .path = "scripts/Cycle.cs",
+                             .className = "Cycle" });
+    syncScriptClassAssets(registry, previewing("Cycle", true));
+
+    net::Message message(net::MessageType::snapshot);
+    registry.pack(message);
+    AssetRegistry received;
+    net::MessageReader reader(message);
+    received.unpack(reader);
+
+    ASSERT_NE(received.getByUUID(scriptClassUuid("Cycle")), nullptr);
+    EXPECT_TRUE(received.getByUUID(scriptClassUuid("Cycle"))->hasPreview);
+
+    AssetRegistry loaded;
+    loaded.loadFromJSON(registry.serialize());
+
+    ASSERT_NE(loaded.getByUUID(scriptClassUuid("Cycle")), nullptr);
+    EXPECT_FALSE(loaded.getByUUID(scriptClassUuid("Cycle"))->hasPreview);
+    EXPECT_EQ(registry.serialize().dump().find("Preview"), std::string::npos);
+  }
+
   TEST(ScriptClassAssets, TheKindSurvivesTheSnapshot)
   {
     AssetRegistry registry;

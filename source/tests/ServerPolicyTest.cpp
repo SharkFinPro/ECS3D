@@ -58,6 +58,8 @@ namespace {
       case net::MessageType::snapshotRequest:
       case net::MessageType::historyRefused:
       case net::MessageType::playSound:
+      case net::MessageType::previewSceneScript:
+      case net::MessageType::scenePreview:
         return false;
     }
 
@@ -194,6 +196,14 @@ TEST(ServerPolicyTest, NamedMutationTypes)
     EXPECT_FALSE(isMutationAuthorized(type, false, true)) << static_cast<int>(type);
     EXPECT_FALSE(isMutationAuthorized(type, false, false)) << static_cast<int>(type);
   }
+}
+
+TEST(ServerPolicyTest, APreviewTakesAJoinedEditorOfAnEditServer)
+{
+  EXPECT_TRUE(mayPreviewSceneScript(true, true, true));
+  EXPECT_FALSE(mayPreviewSceneScript(false, true, true));
+  EXPECT_FALSE(mayPreviewSceneScript(true, false, true));
+  EXPECT_FALSE(mayPreviewSceneScript(true, true, false));
 }
 
 TEST(ServerPolicyTest, OnlyAnEditorConnectionMayReceiveServerStats)

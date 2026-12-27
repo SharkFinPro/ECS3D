@@ -434,12 +434,35 @@ public static class Bridge
     public static IntPtr getScriptClassNames() =>
         JoinedScriptClassNames() is { } joined ? Marshal.StringToCoTaskMemUTF8(joined) : IntPtr.Zero;
 
-    // One "Name<tab>kind" line per class, kind being "scene" for a SceneScript and "object" otherwise. Null until a
-    // compile has succeeded.
+    // One "Name<tab>kind" line per class, kind being "scene" for a SceneScript and "object" otherwise, then
+    // "<tab>preview" for a SceneScript that has a preview. Null until a compile has succeeded.
     internal static string? JoinedScriptClassNames() => !_compiled ? null :
         string.Join('\n', (_ctx?.ScriptTypes ?? Array.Empty<Type>())
             .OrderBy(type => type.Name, StringComparer.Ordinal)
-            .Select(type => $"{type.Name}\t{(type.IsSubclassOf(typeof(SceneScript)) ? "scene" : "object")}"));
+            .Select(type => $"{type.Name}\t{(type.IsSubclassOf(typeof(SceneScript)) ? "scene" : "object")}" +
+                            (HasPreview(type) ? "\tpreview" : "")));
+
+    // Whether SceneScript.preview is overridden by the class or one it inherits from. A method that only hides it
+    // does not count.
+    private static bool HasPreview(Type type)
+    {
+        if (!type.IsSubclassOf(typeof(SceneScript)))
+        {
+            return false;
+        }
+
+        var preview = typeof(SceneScript).GetMethod(nameof(SceneScript.preview))!;
+        for (var current = type; current != typeof(SceneScript); current = current.BaseType!)
+        {
+            if (current.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)
+                .Any(method => method.GetBaseDefinition() == preview))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     // Returns the static state to what a fresh process has, so tests do not leak into each other.
     internal static void ResetForTests()
@@ -959,8 +982,7 @@ public static class Bridge
 
         try
         {
-            Action<float> attachedPreview = attached.preview;
-            if (attachedPreview.Method.DeclaringType == typeof(SceneScript))
+            if (!HasPreview(attached.GetType()))
             {
                 return false;
             }

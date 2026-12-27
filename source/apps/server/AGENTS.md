@@ -17,6 +17,8 @@ full notes are in [docs/architecture/apps.md](../../../docs/architecture/apps.md
   read it, and it is read with the OS calls, never the CRT `FILE` layer, since a blocked CRT read can hang exit.
 - A generated edit token is printed to stdout and never passed to `Log`.
 - A loaded scene starts stopped until the editor presses play; a play server starts its scene itself.
+- A scene script preview is only ever of the current, stopped scene. A new path that starts the scene, switches it or
+  loads a project calls `endScenePreviews`, and one that changes scripts or project data marks the previews due.
 - Structural changes from a tick replicate after it: `broadcastStructuralChanges` flushes queued script spawns and
   deletions, then sends the incremental messages.
 - The log reaches editor connections through a `RemoteLogSink` only on an `--edit` server, since a play server admits

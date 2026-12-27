@@ -215,6 +215,22 @@ public class BridgeLifecycleTests : IDisposable
   }
 
   [Fact]
+  public void JoinedScriptClassNames_MarksASceneScriptThatOverridesPreviewItselfOrByInheritance()
+  {
+    WriteScript("p.cs", """
+                        using ScriptBridge;
+                        public class Base : SceneScript { public override void preview(float time) { } }
+                        public class Child : Base { }
+                        public class Hider : SceneScript { public new void preview(float time) { } }
+                        public class Lookalike : ScriptBase { public void preview(float time) { } }
+                        """);
+    Bridge.Initialize(_dir);
+
+    Assert.Equal("Base\tscene\tpreview\nChild\tscene\tpreview\nHider\tscene\nLookalike\tobject",
+                 Bridge.JoinedScriptClassNames());
+  }
+
+  [Fact]
   public void JoinedScriptClassNames_IsEmptyNotNullOnceAnEmptyDirectoryHasCompiled()
   {
     Assert.Null(Bridge.JoinedScriptClassNames());
