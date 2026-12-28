@@ -21,6 +21,8 @@ public class ScriptAttachTests : IDisposable
     public int Speed;
     public int StartCalls;
 
+    public void AddSpeed(int amount) => Speed += amount;
+
     public override void start() => StartCalls++;
   }
 
@@ -66,8 +68,8 @@ public class ScriptAttachTests : IDisposable
       Assert.True(Bridge.TryCreateInstance(typeof(SpawnsWhileConstructing), _uuid, spawner));
 
       Assert.True(World.tryGetScript(spawnedUuid, out Spawned script));
-      script.Speed = 7;
       Assert.True(World.tryGetScript(spawnedUuid, nameof(Spawned), out var handle));
+      Assert.True(handle.tryInvoke("AddSpeed", 7));
       Assert.Equal(7, script.Speed);
       Assert.Equal(0, script.StartCalls);
     }

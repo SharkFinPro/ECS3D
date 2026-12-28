@@ -70,7 +70,7 @@ public:
   // Attach + start every Script's managed instance, pushing each Script's saved field blob into it.
   void start(ObjectManager& objectManager);
 
-  // Stop + detach every managed instance.
+  // Stop the started instances and detach every one.
   void stop(ObjectManager& objectManager);
 
   void fixedUpdate(ObjectManager& objectManager, float dt);

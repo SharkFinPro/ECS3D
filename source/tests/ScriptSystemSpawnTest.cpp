@@ -76,7 +76,8 @@ namespace {
     void spawn()
     {
       rootId = bindings.spawnPrefab(uuids::to_string(prefab).c_str(), 0.0f, 0.0f, 0.0f);
-      const auto root = manager().getObjectByUUID(uuids::uuid::from_string(rootId).value());
+      const auto root =
+        BindingContext::getObjectManager()->getObjectByUUID(uuids::uuid::from_string(rootId).value());
       childId = uuids::to_string(root->getChildren().front()->getUUID());
       callsOnReturn = state.calls;
     }
@@ -266,16 +267,76 @@ namespace {
     EXPECT_FLOAT_EQ(state.floats["speed"], 9.0f);
   }
 
-  TEST_F(ScriptSystemSpawnTest, StoppingBeforeTheObjectJoinsStopsAndDetachesItsScripts)
+  TEST_F(ScriptSystemSpawnTest, TheOrphanSweepKeepsTheInstancesOfAnObjectThatHasNotJoinedYet)
+  {
+    state.startHook = spawnOnce();
+    system.start(manager());
+
+    system.fixedUpdate(manager(), 0.02f);
+
+    for (const auto& uuid : { rootId, childId })
+    {
+      EXPECT_EQ(count(spawned("attach", uuid)), 1);
+      EXPECT_EQ(count(spawned("detach", uuid)), 0);
+    }
+  }
+
+  TEST_F(ScriptSystemSpawnTest, AStopRunByAttachAllCanReachTheScriptsItSpawns)
+  {
+    const auto leaving = addScriptedObject("Leaving", { "Leaving" });
+    system.start(manager());
+    state.stopHook = [this](const std::string&, const std::string& className)
+    {
+      if (className == "Leaving")
+      {
+        spawn();
+      }
+    };
+    manager().removeObject(leaving);
+    manager().deleteObjectsMarkedForDeletion();
+
+    system.attachAll(manager());
+
+    ASSERT_FALSE(rootId.empty());
+    expectAttachedButNotStarted();
+  }
+
+  TEST_F(ScriptSystemSpawnTest, AStopRunBySceneAttachAllCanReachTheScriptsItSpawns)
+  {
+    const auto level = std::make_shared<SceneAsset>(newUuid(), "Level", scene.componentRegistry);
+    level->addScript(std::make_shared<Script>("Director"));
+    const auto leaving = std::make_shared<Object>("Leaving");
+    level->getObjectManager()->addObject(leaving);
+    addScript(leaving, "Leaving");
+    level->getObjectManager()->start();
+    system.start(*level);
+    state.stopHook = [this](const std::string&, const std::string& className)
+    {
+      if (className == "Leaving")
+      {
+        spawn();
+      }
+    };
+    level->getObjectManager()->removeObject(leaving);
+    level->getObjectManager()->deleteObjectsMarkedForDeletion();
+
+    system.attachAll(*level);
+
+    ASSERT_FALSE(rootId.empty());
+    expectAttachedButNotStarted();
+  }
+
+  TEST_F(ScriptSystemSpawnTest, StoppingBeforeTheObjectJoinsDetachesItsScriptsWithoutStoppingThem)
   {
     state.startHook = spawnOnce();
     system.start(manager());
 
     system.stop(manager());
 
+    EXPECT_EQ(count(call("stop", spawner, "Spawner")), 1);
     for (const auto& uuid : { rootId, childId })
     {
-      EXPECT_EQ(count(spawned("stop", uuid)), 1);
+      EXPECT_EQ(count(spawned("stop", uuid)), 0);
       EXPECT_EQ(count(spawned("detach", uuid)), 1);
     }
   }
@@ -296,5 +357,6 @@ namespace {
 
     ASSERT_FALSE(childId.empty());
     EXPECT_EQ(foundChild, childId);
+    EXPECT_EQ(countOnReturn(spawned("attach", childId)), 1);
   }
 }

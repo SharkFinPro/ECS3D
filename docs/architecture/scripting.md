@@ -178,8 +178,8 @@ Scene scripts keep their own attached, started and unresolved bookkeeping and th
 component identity. The object sweep leaves scene scripts alone, and a rebuilt entry from `SceneAsset::stop()` gets a
 fresh instance. `ServerApp` calls only the scene overloads. A scene script that cannot be instantiated, including a
 class that is not a `SceneScript`, is warned about once and keeps its saved field values.
-A scene script gets its managed `stop()` only if it was started, unlike an object script, which is stopped
-whenever it is attached.
+`ScriptSystem` calls the managed `stop()` of an object or scene script only if it was started. One that was
+attached and never started is just detached. A hot reload stops every instance.
 A `SceneScript` also gets scene-wide virtuals (`onSceneLoaded`, `onSceneUnloading`, `onObjectSpawned`,
 `onObjectDestroyed`, `onPlayerJoined`, `onPlayerLeft`) through `ScriptSystem::dispatchSceneEvent`, which reaches
 only started scene scripts. `start(scene)` delivers loaded, and `stop(scene)` delivers unloading before any

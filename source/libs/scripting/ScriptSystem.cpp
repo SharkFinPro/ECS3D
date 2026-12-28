@@ -223,7 +223,11 @@ void ScriptSystem::stopObjects(ObjectManager& objectManager)
         continue;
       }
 
-      m_engine->stop(uuids::to_string(uuid).c_str(), className.c_str());
+      if (m_started.contains(cacheKey(uuid, className)))
+      {
+        m_engine->stop(uuids::to_string(uuid).c_str(), className.c_str());
+      }
+
       detach(uuid, className);
     }
   }
@@ -524,11 +528,12 @@ void ScriptSystem::attachAll(ObjectManager& objectManager)
 
   BindingContext::setObjectManager(&objectManager);
 
+  // Before the sweep, whose stop() calls can spawn.
+  const BindingContext::SpawnAttachScope spawnAttachScope(&attachSpawnedScripts, this);
+
   // A script removed while the scene is stopped must not keep its instance either. This runs on every
   // scene edit, so an orphan is usually already gone before the next tick sees it.
   detachOrphans(objectManager);
-
-  const BindingContext::SpawnAttachScope spawnAttachScope(&attachSpawnedScripts, this);
 
   attachAllObjects(objectManager);
 }
@@ -540,10 +545,11 @@ void ScriptSystem::attachAll(SceneAsset& scene)
   const auto objectManager = scene.getObjectManager();
   BindingContext::setObjectManager(objectManager.get());
 
+  // Before the sweeps, whose stop() calls can spawn.
+  const BindingContext::SpawnAttachScope spawnAttachScope(&attachSpawnedScripts, this);
+
   detachOrphans(*objectManager);
   detachSceneScriptOrphans(scene);
-
-  const BindingContext::SpawnAttachScope spawnAttachScope(&attachSpawnedScripts, this);
 
   for (const auto& script : scene.getScripts())
   {
