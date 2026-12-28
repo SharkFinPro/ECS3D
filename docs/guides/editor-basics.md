@@ -68,7 +68,7 @@ The scene window is the viewport. By default it looks through the Editor Camera,
   toggles the object in or out of the current selection. A plain click only focuses the viewport or grabs a
   gizmo handle.
 - An Environment sets the scene's sky: its colors overhead, at the horizon and below, a sun or moon disc, and stars. A Disc Radius or Star Brightness of 0 turns that part off. Only the first Environment in the scene is used, and it lights nothing, so set the lights to match. Put it on the sun of a scene with the DayNightCycle starter and the sky follows the time of day. It also sets the fog: a Fog Density above 0 (typically 0.0005 to 0.02) shows Fog Color, Fog Height Falloff, Fog Base Height, Sun Scatter, Fog Distance and Fog Sky Light. The scene's lights and their shadows and the sky's colors light the fog, so it darkens and tints with them. It draws in every rendering type, and Fog Distance, in world units, is also cut at the camera's far plane. A density of 0 is off and costs nothing.
-- A Light Renderer's Type is Point, Spot or Directional. A directional light is a sun: it shines along its Direction from everywhere, so its position does not matter. Point and spot lights have a Range (0 means unlimited); a ranged light fades out, so raise Diffuse above 1 to light anything far away. Only a directional light has a Shadow Distance. Every light has Cast Shadows and Shadow Softness, which widens the soft edge of its shadows (0 is a hard edge). Softness does not change ray traced shadows.
+- A Light Renderer's Type is Point, Spot or Directional. A directional light is a sun: it shines along its Direction from everywhere, so its position does not matter. Point and spot lights have a Range, and need a far higher Diffuse than a directional light (see [Light brightness](#light-brightness)). Only a directional light has a Shadow Distance. Every light has Cast Shadows and Shadow Softness, which widens the soft edge of its shadows (0 is a hard edge). Softness does not change ray traced shadows.
 - A Model Renderer has Reflectivity, Refractivity (0 to 1; above 0 the model is glass) and Index of refraction
   (1 to 3; 1 does not bend light, glass is about 1.5). Refraction shows only with the Ray tracing rendering type. Glass needs a closed
   mesh: a single-sided sheet has no exit surface.
@@ -106,6 +106,39 @@ The selected object shows a gizmo for moving, rotating or scaling it.
 Select one object that has a Terrain component and check Sculpt in its Terrain section (or press T) to shape the
 terrain with a brush. Ctrl+click picking and the transform gizmo are off while it is on. See
 [Terrain](terrain.md) for the tools, materials and limits.
+
+## Light brightness
+
+The strength a light gives a surface facing it head-on is Diffuse times a falloff. A white light at strength 1
+shows the surface's own color at full brightness, and with the default post processing anything higher clips.
+A surface at an angle gets less, and light color, Specular (added on top) and other lights all count.
+
+- A directional light has no falloff: strength equals Diffuse everywhere, so values from 0 to 1 work.
+- A point light's falloff is `(1 - (d/R)^4)^2 / (d^2 + 1)`, where `d` is the distance to the light and `R` is
+  the Range. In words, it is divided by the distance squared plus one, then faded smoothly to nothing at the Range.
+- A spot light has the same falloff inside its cone and only its Ambient outside it. Cone Angle is in degrees,
+  from Direction to the edge of the cone.
+
+`d` and `R` are in world units, 5 per meter, so 1 meter from a light the falloff is already down to about 1/26.
+That is why a Diffuse that suits a sun is all but invisible on a point light: 0.8 at 2 meters gives 0.008.
+
+Starting values, computed from the formula:
+
+| Light | Surface distance | Range | Diffuse | Strength there |
+|-------|------------------|-------|---------|----------------|
+| Desk lamp | 0.5 m (2.5 units) | 15 | 6 | 0.83 |
+| Torch on a wall | 1 m (5 units) | 30 | 25 | 0.96 |
+| Room lamp | 2 m (10 units) | 30 | 60 | 0.58 |
+| Street lamp | 3 m (15 units) | 40 | 100 | 0.43 |
+
+For another distance, pick Diffuse as the strength you want divided by the falloff. Specular at about half of
+Diffuse is a reasonable start. The Inspector's Diffuse and Specular sliders go to 100 on a point or spot light
+with a Range, and to 1 otherwise.
+
+Range is where the light ends: at that distance and beyond it adds nothing, Ambient included. It is not a
+brightness control. Raising it widens the lit area but barely changes the light close by, because the fade
+keeps 99% at a quarter of the Range, 88% at half, 47% at three quarters and 12% at nine tenths. A Range of 0
+removes both the cutoff and the distance falloff, so surfaces get the full Diffuse however far away they are.
 
 ## Scene Status
 
