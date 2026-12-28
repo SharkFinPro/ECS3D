@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "ObjectManagerFixtures.h"
+#include "WireTruncation.h"
 
 #include <NewUuid.h>
 #include <Protocol.h>
@@ -222,6 +223,65 @@ TEST(ObjectManagerLookup, RestoreScratchCopyAndDuplicateIndexTheirOwnObjects)
 }
 
 namespace {
+  void expectMatchesScan(const ObjectManager& manager, const std::vector<std::shared_ptr<Object>>& keys)
+  {
+    for (const auto& key : keys)
+    {
+      EXPECT_EQ(manager.findObjectByName(key->getName()), scanName(manager, key->getName())) << key->getName();
+      EXPECT_EQ(manager.getObjectByUUID(key->getUUID()), scanUUID(manager, key->getUUID())) << key->getName();
+    }
+  }
+
+  // Root, child and grandchild, each the parent of the next.
+  std::vector<std::shared_ptr<Object>> makeChain()
+  {
+    std::vector<std::shared_ptr<Object>> chain;
+    for (const auto* name : { "Root", "Child", "Grandchild" })
+    {
+      chain.push_back(std::make_shared<Object>(name, newUuid()));
+    }
+
+    chain[0]->addChild(chain[1]);
+    chain[1]->addChild(chain[2]);
+    return chain;
+  }
+
+  // The chain's save shape, its grandchild naming a component no build knows.
+  nlohmann::json badBody(const std::vector<std::shared_ptr<Object>>& chain)
+  {
+    auto body = chain[0]->serialize();
+    body["children"][0]["children"][0]["components"][0]["type"] = "Unknown";
+    return body;
+  }
+
+  void expectFailedBuildsLeaveTheLookupsRight(const bool inPass)
+  {
+    const auto scene = makeScene();
+    auto& manager = *scene.objectManager;
+    const auto chain = makeChain();
+    const auto existing = add(scene, "Child");
+
+    std::unique_ptr<ObjectManager::ScriptPassGuard> pass;
+    if (inPass)
+    {
+      pass = std::make_unique<ObjectManager::ScriptPassGuard>(manager);
+    }
+
+    auto keys = chain;
+    keys.push_back(existing);
+
+    EXPECT_THROW((void)manager.restoreSubtree(badBody(chain), nullptr, 0), std::runtime_error);
+    expectMatchesScan(manager, keys);
+    EXPECT_THROW((void)manager.instantiate(badBody(chain)), std::runtime_error);
+    expectMatchesScan(manager, keys);
+
+    pass.reset();
+    manager.flushPendingAdditions();
+    expectMatchesScan(manager, keys);
+    EXPECT_EQ(manager.findObjectByName("Root"), nullptr);
+    EXPECT_EQ(manager.findObjectByName("Child"), existing);
+  }
+
   // Random membership and key changes over a few names and uuids, so that both repeat often.
   class RandomEdits {
   public:
@@ -324,7 +384,14 @@ namespace {
       if (const auto object = pick())
       {
         const auto source = detached();
-        unpackOver(*object, source->getUUID().is_nil() ? Object("B", newUuid()) : *source);
+        if (source->getUUID().is_nil())
+        {
+          unpackOver(*object, Object("B", newUuid()));
+        }
+        else
+        {
+          unpackOver(*object, *source);
+        }
       }
     }
 
@@ -392,6 +459,41 @@ TEST(ObjectManagerLookup, RandomOperationsAlwaysAgreeWithAScan)
     edits.step();
     edits.expectMatchesScan();
   }
+}
+
+TEST(ObjectManagerLookup, AFailedRestoreOrInstantiateLeavesNothingBehind)
+{
+  expectFailedBuildsLeaveTheLookupsRight(false);
+}
+
+TEST(ObjectManagerLookup, AFailedRestoreOrInstantiateInAScriptPassLeavesNothingBehind)
+{
+  expectFailedBuildsLeaveTheLookupsRight(true);
+}
+
+TEST(ObjectManagerLookup, ATruncatedUnpackLeavesTheLookupsMatchingWhatWasRead)
+{
+  const auto source = makeScene();
+  const auto chain = makeChain();
+  (void)source.objectManager->restoreSubtree(chain[0]->serialize(), nullptr, 0);
+  (void)add(source, "Sibling");
+
+  net::Message message;
+  source.objectManager->pack(message);
+
+  wiretest::forEachProperPrefix(message, [&chain](const net::Message& prefix, std::size_t)
+  {
+    const auto target = makeScene();
+    auto keys = chain;
+    keys.push_back(add(target, "Stale"));
+
+    net::MessageReader reader(prefix);
+    EXPECT_ANY_THROW(target.objectManager->unpack(reader));
+
+    const auto& objects = target.objectManager->getAllObjects();
+    keys.insert(keys.end(), objects.begin(), objects.end());
+    expectMatchesScan(*target.objectManager, keys);
+  });
 }
 
 namespace {

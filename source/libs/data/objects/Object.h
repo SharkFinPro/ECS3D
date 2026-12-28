@@ -44,6 +44,10 @@ public:
   Object(const nlohmann::json& objectData,
          ObjectManager* manager);
 
+  // A copy would share the index entry and manager of the original without being registered itself.
+  Object(const Object&) = delete;
+  Object& operator=(const Object&) = delete;
+
   // depth is the nesting level of the children being built (the caller's own depth + 1); defaulted so
   // every existing call site still means "load the direct children of this object". Throws past
   // maxObjectDepth, the same guard unpack applies to the wire path.
