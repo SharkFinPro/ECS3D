@@ -95,6 +95,13 @@ internal static unsafe class FakeWorldNatives
   }
 
   [UnmanagedCallersOnly]
+  private static IntPtr WorldGetPlayerSlots()
+  {
+    Rec("World.getPlayerSlots");
+    return Get<IntPtr>("World.getPlayerSlots");
+  }
+
+  [UnmanagedCallersOnly]
   private static byte WorldSetObjectName(IntPtr u, IntPtr name)
   {
     Rec("World.setObjectName", u, name);
@@ -121,6 +128,7 @@ internal static unsafe class FakeWorldNatives
     playSound = (delegate* unmanaged<IntPtr, float, float, float, float, byte, bool>)
       (void*)(delegate* unmanaged<IntPtr, float, float, float, float, byte, byte>)&WorldPlaySound,
     playSoundFor = (delegate* unmanaged<int, IntPtr, float, float, float, float, byte, bool>)
-      (void*)(delegate* unmanaged<int, IntPtr, float, float, float, float, byte, byte>)&WorldPlaySoundFor
+      (void*)(delegate* unmanaged<int, IntPtr, float, float, float, float, byte, byte>)&WorldPlaySoundFor,
+    getPlayerSlots = &WorldGetPlayerSlots
   };
 }

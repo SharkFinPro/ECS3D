@@ -79,7 +79,8 @@ WorldBindings WorldBindingsProvider::getBindings()
     .setObjectName = &bindSetObjectName,
     .spawnEffect = &bindSpawnEffect,
     .playSound = &bindPlaySound,
-    .playSoundFor = &bindPlaySoundFor
+    .playSoundFor = &bindPlaySoundFor,
+    .getPlayerSlots = &bindGetPlayerSlots
   };
 }
 
@@ -444,6 +445,28 @@ void WorldBindingsProvider::bindDestroyObject(const char* uuid, const bool keepC
   {
     markSubtreeForDestroy(*objectManager, object);
   }
+}
+
+const char* WorldBindingsProvider::bindGetPlayerSlots()
+{
+  const auto& query = BindingContext::getPlayerSlotsQuery();
+  if (!query)
+  {
+    return store("");
+  }
+
+  std::string result;
+  for (const auto slot : query())
+  {
+    if (!result.empty())
+    {
+      result += ',';
+    }
+
+    result += std::to_string(slot);
+  }
+
+  return store(std::move(result));
 }
 
 const char* WorldBindingsProvider::bindRaycast(const float ox, const float oy, const float oz,

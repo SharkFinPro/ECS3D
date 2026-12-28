@@ -36,6 +36,8 @@ internal sealed unsafe class WorldModel : IDisposable
 
   internal bool FailSpawns;
 
+  internal readonly List<int> HeldSlots = new();
+
   private static void Activate(WorldModel? model) => s_current = model;
 
   internal WorldModel()
@@ -56,7 +58,8 @@ internal sealed unsafe class WorldModel : IDisposable
       overlapSphere = (delegate* unmanaged<float, float, float, float, uint, IntPtr, bool, IntPtr>)
         (void*)(delegate* unmanaged<float, float, float, float, uint, IntPtr, byte, IntPtr>)&OverlapSphere,
       spawnPrefab = &SpawnPrefab,
-      setObjectName = (delegate* unmanaged<IntPtr, IntPtr, bool>)(void*)(delegate* unmanaged<IntPtr, IntPtr, byte>)&SetObjectName
+      setObjectName = (delegate* unmanaged<IntPtr, IntPtr, bool>)(void*)(delegate* unmanaged<IntPtr, IntPtr, byte>)&SetObjectName,
+      getPlayerSlots = &GetPlayerSlots
     };
     NativeBindings.Transform = new TransformBindings
     {
@@ -138,6 +141,9 @@ internal sealed unsafe class WorldModel : IDisposable
 
   [UnmanagedCallersOnly]
   private static IntPtr GetAllObjectUuids() => s_current!.Text(string.Join(",", s_current._order));
+
+  [UnmanagedCallersOnly]
+  private static IntPtr GetPlayerSlots() => s_current!.Text(string.Join(",", s_current.HeldSlots));
 
   [UnmanagedCallersOnly]
   private static IntPtr SpawnObject(IntPtr name, float x, float y, float z) => IntPtr.Zero;

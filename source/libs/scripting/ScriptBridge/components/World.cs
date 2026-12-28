@@ -21,6 +21,7 @@ public unsafe struct WorldBindings
     public delegate* unmanaged<IntPtr, float, float, float, float, float, float, IntPtr> spawnEffect;
     public delegate* unmanaged<IntPtr, float, float, float, float, byte, bool> playSound;
     public delegate* unmanaged<int, IntPtr, float, float, float, float, byte, bool> playSoundFor;
+    public delegate* unmanaged<IntPtr> getPlayerSlots;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -110,6 +111,20 @@ public static unsafe class World
         }
 
         return result.Split(',');
+    }
+
+    // The slots held by connected players, ascending. Inside onPlayerJoined(slot) the list contains slot, and
+    // inside onPlayerLeft(slot) it does not. A script created mid-run, such as after a reload, gets no join
+    // events for the players already in, so it reads this instead.
+    public static int[] getPlayerSlots()
+    {
+        var result = Marshal.PtrToStringUTF8(NativeBindings.World.getPlayerSlots());
+        if (string.IsNullOrEmpty(result))
+        {
+            return Array.Empty<int>();
+        }
+
+        return Array.ConvertAll(result.Split(','), text => int.Parse(text, CultureInfo.InvariantCulture));
     }
 
     // Acquire another object's Transform. Returns false (and a null wrapper) when the object doesn't

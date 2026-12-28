@@ -353,6 +353,11 @@ Each tick, a body below the Respawn Below Y height is moved back to its home wit
 body destroyed by something else is respawned after 2 seconds. A prefab that cannot be spawned logs a warning
 and drops that player.
 
+A script reload keeps every player's body. A tick after the script is created again (or added to a running
+scene), it takes over the body holding each connected player's slot, or one named `Player <slot>`, and gives a
+body to any player without one. A body named `Player <slot>` then counts as spawned, so it is destroyed when its
+player leaves, even if you placed it. Each body's home becomes the spawn point nearest to it.
+
 | Label | Type | Default |
 |-------|------|---------|
 | Player Prefab | prefab slot (uuid string) | the default project's Player prefab |
