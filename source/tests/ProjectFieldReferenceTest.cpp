@@ -23,6 +23,7 @@ TEST(ProjectFieldReference, NamesExactlyTheSerializedFields)
     if (line.starts_with("### "))
     {
       section = line.substr(4);
+      documented[section];
     }
     else if (line.starts_with("## "))
     {
@@ -39,6 +40,11 @@ TEST(ProjectFieldReference, NamesExactlyTheSerializedFields)
 
   ComponentRegistry registry;
   registerDataComponents(registry);
+  for (const auto& [heading, _] : documented)
+  {
+    EXPECT_TRUE(heading == "Every collider" || registry.isRegistered(heading)) << heading;
+  }
+
   for (const auto& name : registry.registeredNames())
   {
     const nlohmann::json sample = registry.create(name)->serialize();

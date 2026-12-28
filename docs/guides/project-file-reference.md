@@ -20,11 +20,15 @@ lists:
 | `models`, `textures`, `audio` | `uuid`, `filePath` (relative to the project folder), `name`, `displayName` |
 | `terrains` | `uuid`, `filePath` (always `terrain/<uuid>`), `displayName` |
 | `scripts` | `uuid`, `filePath`, `className`, `displayName` |
-| `prefabs` | `uuid`, `name`, `body` (an object), `displayName` |
+| `prefabs` | `uuid`, `name`, `body` (an object in the shape described below), `displayName` |
 | `particleEffects` | `uuid`, `name`, `body` (see [Particles](particles.md)), `displayName` |
 
+The schema of an effect `body` is not listed here. The easiest way to get one is to create the effect in the
+editor, save, and copy its `body`.
+
 An object is `{ "uuid", "name", "components", "scripts", "children" }`. All but `children` are required. It
-holds one component of each kind and at most one collider.
+holds one component of each kind and at most one collider. Give every object a `Transform`. Without one it is
+neither drawn nor simulated, and its collider is skipped.
 
 A component is `{ "type": "<name>", ... }`. A collider is `{ "type": "Collider", "subType": "<name>", ... }`.
 The headings below are those names. A default is the value a new component has in the editor. A file may
@@ -55,6 +59,9 @@ Relative to the parent object.
 
 ### ModelRenderer
 
+Nothing is drawn unless `shouldRender` is true and `modelUUID`, `textureUUID` and `specularMapUUID` are all
+set.
+
 | Field | Type | Unit | Default | Notes |
 |-------|------|------|---------|-------|
 | `shouldRender` | bool | | `false` | |
@@ -78,7 +85,7 @@ The light is at the object's position.
 | `diffuse` | number | factor | `0.75` | |
 | `specular` | number | factor | `0.75` | |
 | `coneAngle` | number | degrees, half angle | `30` | Spot only, 1 to 89. |
-| `range` | number | world units | `10` | 0 is unbounded with no falloff, which a file without it gets. |
+| `range` | number | world units | `10` | 0 is unbounded with no falloff, which a file without it gets. Above 0 and below 0.5 becomes 0.5. |
 | `shadowDistance` | number | world units | `100` | Directional only, 1 to 1000. |
 | `castsShadows` | bool | | `true` | |
 | `shadowSoftness` | number | shadow map texels | `1` | 0 to 64. |
@@ -104,12 +111,15 @@ The light is at the object's position.
 
 A collider's `position` is an offset in the object's local space: the object's scale and rotation apply to it.
 
+A `rotation` on a `Box`, `Capsule`, `Cylinder` or `ConvexMesh` is added to the object's per axis. Under a
+parent it is composed with the object's orientation instead.
+
 ### Box
 
 | Field | Type | Unit | Default | Notes |
 |-------|------|------|---------|-------|
 | `position` | 3 numbers | local units | `[0, 0, 0]` | |
-| `rotation` | 3 numbers | degrees | `[0, 0, 0]` | Added to the object's. |
+| `rotation` | 3 numbers | degrees | `[0, 0, 0]` | |
 | `scale` | 3 numbers | half sizes | `[1, 1, 1]` | Multiplied by the object's scale. `[1, 1, 1]` is a box 2 units wide. |
 
 ### Sphere
@@ -144,18 +154,23 @@ A collider's `position` is an offset in the object's local space: the object's s
 | `position` | 3 numbers | local units | `[0, 0, 0]` | |
 | `rotation` | 3 numbers | degrees | `[0, 0, 0]` | |
 | `scale` | 3 numbers | factor | `[1, 1, 1]` | Applied to the vertices, then the object's scale. |
-| `vertices` | numbers | local units | a cube from -1 to 1 | x, y, z of each vertex in turn. |
-| `indices` | whole numbers | | the cube's | Three per triangle. The hull must be closed and convex. |
+| `vertices` | numbers | local units | a cube from -1 to 1 | x, y, z of each vertex in turn. 4 to 256 vertices. |
+| `indices` | whole numbers | | the cube's | Three per triangle, at most 1524. The hull must be closed and convex. |
 | `sourceModel` | uuid | | none | The model the hull was built from. |
 
+Triangles are counter-clockwise seen from outside, which is not checked on load. A mesh outside the vertex or
+index limits makes the project fail to load.
+
 ### Terrain
+
+A terrain takes the object's position and rotation and ignores its scale.
 
 | Field | Type | Unit | Default | Notes |
 |-------|------|------|---------|-------|
 | `terrainUUID` | uuid | | none | A `terrains` entry. |
 | `collisionEnabled` | bool | | `true` | |
 | `castShadows` | bool | | `true` | |
-| `openSides` | whole number | bit per side | `0` | 0 to 15. |
+| `openSides` | whole number | bit per side | `0` | 0 to 15: -x is 1, +x is 2, -z is 4, +z is 8. |
 
 ### Script
 
@@ -187,6 +202,8 @@ Goes in an object's `scripts` list, or a scene's.
 
 ### FixedJoint
 
+There is no solver for it yet, so it has no effect.
+
 | Field | Type | Unit | Default | Notes |
 |-------|------|------|---------|-------|
 | `connectedObject` | uuid | | none | |
@@ -212,8 +229,8 @@ Goes in an object's `scripts` list, or a scene's.
 | `volume` | number | 0 to 1 | `1` | |
 | `pitch` | number | factor | `1` | 0.1 to 4. |
 | `spatial` | bool | | `true` | Positioned at the object. |
-| `minDistance` | number | world units | `5` | Full volume within it. |
-| `maxDistance` | number | world units | `250` | At least `minDistance`. |
+| `minDistance` | number | world units | `5` | Full volume within it. 0.05 to 50000. |
+| `maxDistance` | number | world units | `250` | At least `minDistance`. 0.05 to 50000. |
 | `playOnStart` | bool | | `true` | |
 | `restartSequence` | whole number | | `0` | As for `ParticleEmitter`. |
 
@@ -232,18 +249,18 @@ The sky and fog of a scene, taken from the first object that has one.
 | `zenithColor` | 3 numbers | color | about `[0.12, 0.49, 0.78]` | |
 | `horizonColor` | 3 numbers | color | about `[0.9, 0.95, 1]` | |
 | `groundColor` | 3 numbers | color | about `[0.12, 0.49, 0.78]` | |
-| `horizonFalloff` | number | exponent | `6` | |
+| `horizonFalloff` | number | exponent | `6` | 0.01 to 1000. |
 | `discDirection` | 3 numbers | world direction | `[0, 1, 0]` | Toward the sun or moon disc. |
 | `discColor` | 3 numbers | color | `[1, 1, 1]` | |
-| `discRadius` | number | degrees | `0` | 0 is no disc. |
-| `discGlow` | number | factor | `0` | |
-| `discGlowFalloff` | number | exponent | `200` | |
-| `starIntensity` | number | factor | `0` | 0 is no stars. |
+| `discRadius` | number | degrees | `0` | 0 to 90. 0 is no disc. |
+| `discGlow` | number | factor | `0` | 0 to 10. |
+| `discGlowFalloff` | number | exponent | `200` | 1 to 10000. |
+| `starIntensity` | number | factor | `0` | 0 to 1000. 0 is no stars. |
 | `starDensity` | number | 0 to 1 | `0.05` | |
 | `fogColor` | 3 numbers | color | `[1, 1, 1]` | |
-| `fogDensity` | number | per world unit | `0` | 0 is no fog. |
-| `fogHeightFalloff` | number | per world unit | `0.02` | How fast it thins above the base height. |
+| `fogDensity` | number | per world unit | `0` | 0 to 10. 0 is no fog. |
+| `fogHeightFalloff` | number | per world unit | `0.02` | How fast it thins above the base height. 0 to 10. |
 | `fogBaseHeight` | number | world units | `0` | |
 | `fogAnisotropy` | number | -0.9 to 0.9 | `0.3` | Positive glows toward the sun. |
-| `fogMaxDistance` | number | world units | `1000` | |
-| `fogAmbient` | number | factor | `1` | Sky light in the fog. |
+| `fogMaxDistance` | number | world units | `1000` | At least 1. |
+| `fogAmbient` | number | factor | `1` | Sky light in the fog. 0 to 100. |
