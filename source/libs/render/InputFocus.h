@@ -12,6 +12,10 @@ namespace input {
 // carry them, nor any key: the server releases everything when focus goes.
 void applyFocus(InputSnapshot& snapshot, bool focused);
 
+// Whether the editor's UI keeps the keys from the game. ImGui wants the keyboard while any item is active, so a
+// mouse button held on the scene view sets wantCaptureKeyboard too.
+[[nodiscard]] bool uiOwnsKeyboard(bool wantTextInput, bool wantCaptureKeyboard, bool sceneFocused);
+
 }
 
 #endif //INPUTFOCUS_H
