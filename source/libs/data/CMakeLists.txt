@@ -30,10 +30,14 @@ add_library(${PROJECT_NAME}
   ProjectChecksum.h
   ProjectFingerprint.cpp
   ProjectFingerprint.h
+  ProjectChecker.cpp
+  ProjectChecker.h
   ProjectOrigin.cpp
   ProjectOrigin.h
   ProjectPaths.cpp
   ProjectPaths.h
+  ProjectSchema.cpp
+  ProjectSchema.h
   ProjectSerializer.cpp
   ProjectSerializer.h
   ProjectPacker.cpp

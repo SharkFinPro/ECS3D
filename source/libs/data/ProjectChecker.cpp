@@ -1,0 +1,381 @@
+#include "ProjectChecker.h"
+#include "ComponentRegistry.h"
+#include "ProjectSerializer.h"
+#include "objects/Object.h"
+#include "objects/components/Component.h"
+#include <nlohmann/json.hpp>
+#include <cstdint>
+#include <exception>
+#include <optional>
+#include <utility>
+
+namespace {
+  using json = nlohmann::json;
+  using projectSchema::childPath;
+  using projectSchema::itemPath;
+
+  // Keys a loader accepts that no serializer writes.
+  [[nodiscard]] std::vector<std::string> legacyKeys(const std::string& component)
+  {
+    if (component == "LightRenderer")
+    {
+      return { "isSpotlight" };
+    }
+
+    return component == "ParticleEmitter" ? std::vector<std::string>{ "playing" } : std::vector<std::string>{};
+  }
+
+  [[nodiscard]] std::optional<uuids::uuid> uuidOf(const json& value)
+  {
+    return value.is_string() ? uuids::uuid::from_string(value.get<std::string>()) : std::nullopt;
+  }
+
+  [[nodiscard]] std::vector<std::string> requiredComponentKeys(const ComponentRegistry& registry,
+                                                               const std::string& name, const json& sample)
+  {
+    std::vector<std::string> required;
+    for (const auto& key : projectSchema::keysOf(sample))
+    {
+      json data = sample;
+      data.erase(key);
+      try
+      {
+        registry.create(name)->loadFromJSON(data);
+      }
+      catch (const std::exception&)
+      {
+        required.push_back(key);
+      }
+    }
+
+    std::erase_if(required, [](const std::string& key) { return key == "type" || key == "subType"; });
+    return required;
+  }
+
+  [[nodiscard]] bool isCollider(const json& sample)
+  {
+    return sample.at("type") == "Collider";
+  }
+
+  // A value of each script field type. An int's is negative so that it accepts either sign.
+  [[nodiscard]] json sampleFieldValue(const json& type)
+  {
+    static const json samples = { { "float", 0.5 }, { "int", -1 }, { "bool", true }, { "string", "" },
+                                  { "vector3", { 0.5, 0.5, 0.5 } } };
+
+    return type.is_string() ? samples.value(type.get<std::string>(), json()) : json();
+  }
+}
+
+ProjectChecker::ProjectChecker(std::shared_ptr<ComponentRegistry> componentRegistry)
+  : m_componentRegistry(std::move(componentRegistry))
+{}
+
+ProjectProblems ProjectChecker::check(const json& document)
+{
+  *this = ProjectChecker(m_componentRegistry);
+
+  if (!isProjectDocument(document))
+  {
+    error("assets", "a project is an object with an \"assets\" object");
+    return m_problems;
+  }
+
+  checkTopLevel(document);
+
+  const json& scenes = arrayAt(document.at("assets"), "scenes", "assets");
+  for (std::size_t i = 0; i < scenes.size(); ++i)
+  {
+    checkScene(scenes[i], itemPath("assets.scenes", i));
+  }
+
+  return m_problems;
+}
+
+void ProjectChecker::error(const std::string& path, const std::string& message)
+{
+  m_problems.push_back({ path, message });
+}
+
+bool ProjectChecker::checkMembers(const json& value, const std::vector<std::string>& required,
+                                  const std::vector<std::string>& optional, const std::string& path)
+{
+  if (!value.is_object())
+  {
+    error(path, "expected an object");
+    return false;
+  }
+
+  for (const auto& key : required)
+  {
+    if (!value.contains(key))
+    {
+      error(childPath(path, key), "missing required key");
+    }
+  }
+
+  std::vector<std::string> known = required;
+  known.insert(known.end(), optional.begin(), optional.end());
+  projectSchema::reportUnknownKeys(value, known, path, m_problems);
+
+  return true;
+}
+
+void ProjectChecker::checkMember(const json& value, const char* key, const json& sample, const std::string& path)
+{
+  if (value.contains(key))
+  {
+    projectSchema::checkShape(value.at(key), sample, childPath(path, key), m_problems);
+  }
+}
+
+const json& ProjectChecker::arrayAt(const json& value, const char* key, const std::string& path)
+{
+  static const json empty = json::array();
+  if (!value.contains(key))
+  {
+    return empty;
+  }
+
+  if (!value.at(key).is_array())
+  {
+    error(childPath(path, key), "expected an array");
+    return empty;
+  }
+
+  return value.at(key);
+}
+
+void ProjectChecker::checkUniqueUuid(const json& value, std::unordered_set<uuids::uuid>& seen, const std::string& path)
+{
+  if (!value.contains("uuid"))
+  {
+    return;
+  }
+
+  const auto uuid = uuidOf(value.at("uuid"));
+  if (!uuid)
+  {
+    error(childPath(path, "uuid"), "not a uuid: " + value.at("uuid").dump());
+  }
+  else if (!seen.insert(*uuid).second)
+  {
+    error(childPath(path, "uuid"), "duplicate uuid " + uuids::to_string(*uuid));
+  }
+}
+
+void ProjectChecker::checkTopLevel(const json& document)
+{
+  projectSchema::reportUnknownKeys(document, { "formatVersion", "assets", "currentSceneUUID" }, "", m_problems);
+  projectSchema::reportUnknownKeys(document.at("assets"), { "scenes", "models", "textures", "audio", "terrains",
+                                                            "scripts", "prefabs", "particleEffects" },
+                                   "assets", m_problems);
+
+  checkMember(document, "formatVersion", 1, "");
+  const auto version = document.find("formatVersion");
+  if (version != document.end() && version->is_number_integer() && version->get<std::int64_t>() > projectFormatVersion)
+  {
+    m_problems.push_back({ "formatVersion",
+      "written by a newer build (this one knows " + std::to_string(projectFormatVersion) + ")", true });
+  }
+
+  checkMember(document, "currentSceneUUID", "", "");
+  const auto current = document.find("currentSceneUUID");
+  if (current != document.end() && current->is_string() && *current != "" && !uuidOf(*current))
+  {
+    error("currentSceneUUID", "not a uuid: " + current->dump());
+  }
+}
+
+void ProjectChecker::checkScene(const json& scene, const std::string& path)
+{
+  if (!checkMembers(scene, { "uuid", "name", "objects" }, { "scripts" }, path))
+  {
+    return;
+  }
+
+  checkUniqueUuid(scene, m_sceneIds, path);
+  checkMember(scene, "name", "", path);
+
+  m_objectIds.clear();
+  const json& objects = arrayAt(scene, "objects", path);
+  for (std::size_t i = 0; i < objects.size(); ++i)
+  {
+    checkObject(objects[i], itemPath(childPath(path, "objects"), i), 0);
+  }
+
+  checkScripts(arrayAt(scene, "scripts", path), childPath(path, "scripts"));
+}
+
+void ProjectChecker::checkObject(const json& object, const std::string& path, const std::size_t depth)
+{
+  if (depth > maxObjectDepth)
+  {
+    error(path, "objects are nested too deeply");
+    return;
+  }
+
+  if (!checkMembers(object, { "name", "uuid", "components", "scripts" }, { "children" }, path))
+  {
+    return;
+  }
+
+  checkUniqueUuid(object, m_objectIds, path);
+  checkMember(object, "name", "", path);
+  checkComponents(arrayAt(object, "components", path), childPath(path, "components"));
+  checkScripts(arrayAt(object, "scripts", path), childPath(path, "scripts"));
+
+  const json& children = arrayAt(object, "children", path);
+  for (std::size_t i = 0; i < children.size(); ++i)
+  {
+    checkObject(children[i], itemPath(childPath(path, "children"), i), depth + 1);
+  }
+}
+
+void ProjectChecker::checkComponents(const json& components, const std::string& path)
+{
+  std::set<ComponentType> held;
+  for (std::size_t i = 0; i < components.size(); ++i)
+  {
+    const std::string itemAt = itemPath(path, i);
+    const std::string name = componentName(components[i], itemAt);
+    if (name.empty())
+    {
+      continue;
+    }
+
+    const ComponentType type = m_componentRegistry->create(name)->getType();
+    if (type != ComponentType::script && !held.insert(type).second)
+    {
+      error(itemAt, "the object already has one of these, so this one is ignored");
+    }
+
+    checkComponent(name, components[i], itemAt);
+  }
+}
+
+std::string ProjectChecker::componentName(const json& component, const std::string& path)
+{
+  if (!component.is_object() || !component.contains("type") || !component.at("type").is_string())
+  {
+    error(childPath(path, "type"), "a component is an object with a \"type\" string");
+    return {};
+  }
+
+  const bool collider = component.at("type") == "Collider";
+  const char* key = collider ? "subType" : "type";
+  if (!component.contains(key) || !component.at(key).is_string())
+  {
+    error(childPath(path, key), "missing required key");
+    return {};
+  }
+
+  const std::string name = component.at(key);
+  if (m_componentRegistry->isRegistered(name)
+      && collider == isCollider(m_componentRegistry->create(name)->serialize()))
+  {
+    return name;
+  }
+
+  const std::string suggestion = projectSchema::suggestKey(name, m_componentRegistry->registeredNames());
+  error(childPath(path, key), "unknown component type '" + name + "'"
+        + (suggestion.empty() ? "" : " (did you mean '" + suggestion + "'?)"));
+  return {};
+}
+
+void ProjectChecker::checkComponent(const std::string& name, const json& component, const std::string& path)
+{
+  if (name == "Script")
+  {
+    std::set<std::string> classes;
+    checkScript(component, path, classes);
+    return;
+  }
+
+  json sample = m_componentRegistry->create(name)->serialize();
+  const auto required = requiredComponentKeys(*m_componentRegistry, name, sample);
+  const std::size_t before = m_problems.size();
+
+  for (const auto& key : required)
+  {
+    if (!component.contains(key))
+    {
+      error(childPath(path, key), "missing required key");
+    }
+  }
+
+  for (const auto& key : legacyKeys(name))
+  {
+    sample[key] = nullptr;
+  }
+
+  projectSchema::checkShape(component, sample, path, m_problems);
+  if (m_problems.size() != before)
+  {
+    return;
+  }
+
+  // Values of the right type that the engine still refuses, such as an unknown lightType.
+  try
+  {
+    m_componentRegistry->create(name)->loadFromJSON(component);
+  }
+  catch (const std::exception& e)
+  {
+    error(path, e.what());
+  }
+}
+
+void ProjectChecker::checkScripts(const json& scripts, const std::string& path)
+{
+  std::set<std::string> classes;
+  for (std::size_t i = 0; i < scripts.size(); ++i)
+  {
+    checkScript(scripts[i], itemPath(path, i), classes);
+  }
+}
+
+void ProjectChecker::checkScript(const json& script, const std::string& path, std::set<std::string>& classes)
+{
+  if (!checkMembers(script, { "className" }, { "type", "fields" }, path))
+  {
+    return;
+  }
+
+  if (script.contains("className"))
+  {
+    const json& className = script.at("className");
+    if (!className.is_string() || className == "")
+    {
+      error(childPath(path, "className"), "expected a class name");
+    }
+    else if (!classes.insert(className.get<std::string>()).second)
+    {
+      error(childPath(path, "className"), "the same script twice, so this one is ignored");
+    }
+  }
+
+  const json& fields = arrayAt(script, "fields", path);
+  for (std::size_t i = 0; i < fields.size(); ++i)
+  {
+    checkScriptField(fields[i], itemPath(childPath(path, "fields"), i));
+  }
+}
+
+void ProjectChecker::checkScriptField(const json& field, const std::string& path)
+{
+  if (!checkMembers(field, { "name", "type", "value" }, { "displayName", "asset", "color" }, path)
+      || !field.contains("type") || !field.contains("value"))
+  {
+    return;
+  }
+
+  const json sample = sampleFieldValue(field.at("type"));
+  if (sample.is_null())
+  {
+    error(childPath(path, "type"), "expected float, int, bool, string or vector3");
+    return;
+  }
+
+  checkMember(field, "value", sample, path);
+}

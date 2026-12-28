@@ -31,6 +31,11 @@ the world axes, so `ProjectSerializer` converts them as it loads, in scenes and 
 The file changes on the next save.
 A newer version is not refused. The wire snapshot and undo data are never converted.
 
+`ECS3DServer --check-project` (`ProjectChecker` in `ECS3DData`, `ProjectCheckCommand` in the server) reports
+what a load would ignore or refuse. The expected keys and types are what each serializer writes for a default
+instance (`ProjectSchema.h`), and a key is required when its loader throws without it. A new serialized field
+needs no checker change. A key a loader reads and no serializer writes goes in `legacyKeys`.
+
 ## Importing models, textures and sounds
 
 `AssetImport.h` copies a picked file into `<root>/assets/models`, `assets/textures` or `assets/audio` and returns the

@@ -252,3 +252,23 @@ text field wants keyboard input.
   asks once about names already used. Files a dropped model brings along can be dropped with it. A project with
   no folder opens Save As first; drop the files again afterwards. Each imported asset is one undo step.
 - If you have unsaved edits, New, Open and closing the window ask whether to Save, Don't Save or Cancel.
+
+### Checking a hand-written project
+
+```
+ECS3DServer --check-project <project folder or project.ecs3d>
+```
+
+This prints one line for each problem, with its path in the JSON, for example
+`assets.scenes[0].objects[3].components[1].radiuss: unknown key (did you mean 'radius'?)`. It starts no
+server, opens no port and compiles no script.
+
+| Exit code | Meaning |
+|-----------|---------|
+| 0 | No problems. A `warning:` line may still be printed, for a file written by a newer build. |
+| 1 | At least one problem. |
+| 2 | The file could not be read or is not JSON. |
+
+The check covers the scenes: their objects, components and scripts. It does not look into the other asset
+lists or prefab bodies, or check that a uuid another field refers to exists. It does not know the script
+classes, so a misspelled `className` or script field name passes.
