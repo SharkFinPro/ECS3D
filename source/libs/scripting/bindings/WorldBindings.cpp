@@ -308,6 +308,9 @@ const char* WorldBindingsProvider::bindSpawnPrefab(const char* prefabUuid, const
   // One recorded spawn: Object::pack carries the whole subtree, so the client splices in the same tree.
   BindingContext::recordSpawn(object);
 
+  // Last, so a constructor sees the placed object and cannot overwrite the string returned below.
+  BindingContext::attachSpawned(*object);
+
   return store(uuids::to_string(object->getUUID()));
 }
 

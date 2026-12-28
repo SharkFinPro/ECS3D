@@ -157,6 +157,14 @@ mid-run (or whose object is destroyed) is stopped and detached by an orphan swee
 and after every scene edit. The sweep matches by component identity, not by (uuid, class) key, so
 a re-added script of the same class gets a fresh instance rather than inheriting the stale one.
 
+`World.spawnPrefab` creates the instances of the spawned subtree before it returns, and writes their saved fields.
+The spawning script can reach them with `World.tryGetScript`, set fields and call methods. Their `start()` runs on
+their next pass, before their first `variableUpdate` or `fixedUpdate`. Every script pass of `ScriptSystem` installs
+a `BindingContext::SpawnAttachScope` for this, except the `onSceneUnloading` dispatch and `stop()`, whose spawns get
+no instances. The hot-reload check runs outside it, since the runtime is iterating its instances while it stops
+them. A spawned object is still in `getPendingAdditions()`, so the orphan sweep, the field sync and `stop()` cover
+that list too. Constructors that spawn are attached at most 8 spawns deep; deeper ones attach on their next pass.
+
 ## Scene scripts
 
 A scene can carry scripts of its own (`SceneAsset::getScripts`), written as a `SceneScript`: a managed sibling of

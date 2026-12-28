@@ -15,8 +15,29 @@ std::vector<OneShotSound> BindingContext::s_sounds;
 std::size_t BindingContext::s_soundsThisTick = 0;
 bool BindingContext::s_soundCapWarned = false;
 float BindingContext::s_stepSeconds = BindingContext::defaultStepSeconds;
+BindingContext::AttachSpawnedFn BindingContext::s_attachSpawned = nullptr;
+void* BindingContext::s_attachContext = nullptr;
 BindingContext::RaycastFn BindingContext::s_raycast = nullptr;
 BindingContext::OverlapSphereFn BindingContext::s_overlapSphere = nullptr;
+
+BindingContext::SpawnAttachScope::SpawnAttachScope(const AttachSpawnedFn attach, void* context)
+  : m_previousAttach(std::exchange(s_attachSpawned, attach)),
+    m_previousContext(std::exchange(s_attachContext, context))
+{}
+
+BindingContext::SpawnAttachScope::~SpawnAttachScope()
+{
+  s_attachSpawned = m_previousAttach;
+  s_attachContext = m_previousContext;
+}
+
+void BindingContext::attachSpawned(Object& root)
+{
+  if (s_attachSpawned)
+  {
+    s_attachSpawned(s_attachContext, root);
+  }
+}
 
 BindingContext::PreviewScope::PreviewScope(ObjectManager& objectManager)
   : m_objectManager(std::exchange(s_objectManager, &objectManager)),

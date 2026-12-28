@@ -68,6 +68,10 @@ Vectors are `System.Numerics.Vector3`. To reach other objects, use `World`:
   object and everything parented under it; `World.destroy(uuid, keepChildren: true)` moves the children up a level
   instead. It takes effect at the end of the tick. A spawn returns an empty string while the scene is stopped, for
   example from a constructor before you press Play.
+- A spawned prefab's scripts exist as soon as `World.spawnPrefab` returns. Use `World.tryGetScript` on the new
+  uuid to set fields and call methods. Their `start()` runs later, on their next tick and before their first
+  update, so your values are in place when it does. It has not run yet, so a method you call then cannot rely on
+  what `start()` sets up.
 - `World.spawnEffect(effectUuid, position)` (or with a rotation in degrees as a third argument) plays a particle
   effect once where you say. The object removes itself when the effect has finished, so a looping effect stays until
   you destroy it.
