@@ -354,8 +354,9 @@ body destroyed by something else is respawned after 2 seconds. A prefab that can
 and drops that player.
 
 A script reload keeps every player's body. A tick after the script is created again (or added to a running
-scene), it gives a body to any player without one, and a player who left meanwhile loses a spawned body. It
-remembers the bodies in Saved Players, which it writes itself. Leave that field alone.
+scene), it takes over the body holding each connected player's slot, or one named `Player <slot>`, and gives a
+body to any player without one. A body named `Player <slot>` then counts as spawned, so it is destroyed when its
+player leaves, even if you placed it. Each body's home becomes the spawn point nearest to it.
 
 | Label | Type | Default |
 |-------|------|---------|
@@ -364,7 +365,6 @@ remembers the bodies in Saved Players, which it writes itself. Leave that field 
 | Spawn Height | float | 1 |
 | Respawn Below Y | float | -20 |
 | Tint Players | bool | false |
-| Saved Players | string | empty |
 
 Tint Players sets the body's texture by slot: red, blue, green, orange, repeating from slot 4.
 
