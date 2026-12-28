@@ -203,7 +203,8 @@ logs how many bodies it hit.
 | Fire Every | float (seconds) | 0 |
 | Effect | particle effect slot (uuid string) | empty |
 
-Key accepts a letter A to Z, Space, LeftShift, RightShift, Left, Right, Up or Down (not case sensitive); an unknown name logs one
+Key accepts a letter A to Z, a digit 0 to 9, or a script key name such as Space, Escape, Enter, Tab,
+Backspace, LeftShift, LeftControl, LeftAlt, Left, Up or F1 (not case sensitive); an unknown name logs one
 warning and leaves the key unbound. A Fire Every of 0 turns the timer off. Cooldown applies to both triggers.
 Effect names a particle effect asset that plays at the center on each blast;
 leave it empty for none. A uuid that is not a particle effect makes the script log one warning, and the server

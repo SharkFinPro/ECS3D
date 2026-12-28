@@ -88,6 +88,7 @@ input::InputSnapshot EditorApp::captureGatedInput() const
   // Don't let editor UI typing drive the game: when ImGui wants the keyboard, report no keys. focused
   // stays true so this view never disables another connected view's input.
   input::InputSnapshot snapshot = input::capture(*m_renderer, m_keyEventRecorder->take());
+  m_keybindDispatcher->withholdChordKeys(snapshot.keys, snapshot.keyEvents);
 
   if (io.WantCaptureKeyboard)
   {

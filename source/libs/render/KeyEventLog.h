@@ -15,9 +15,11 @@ struct KeyRange {
   int last;
 };
 
-// The GLFW keys the ScriptBridge Key enum exposes: space, A-Z, the shift keys and the arrows.
-inline constexpr std::array<KeyRange, 5> exposedKeys{{ { 32, 32 }, { 65, 90 }, { 340, 340 }, { 344, 344 },
-                                                       { 262, 265 } }};
+// The GLFW keys the ScriptBridge Key enum exposes: space, 0-9, A-Z, Escape, Enter, Tab, Backspace, the arrows,
+// F1, F4-F9, F12 and both shift, control and alt keys. The apps bind F2, F3, F10 and F11.
+inline constexpr std::array<KeyRange, 10> exposedKeys{{ { 32, 32 }, { 48, 57 }, { 65, 90 }, { 256, 259 },
+                                                        { 262, 265 }, { 290, 290 }, { 293, 298 }, { 301, 301 },
+                                                        { 340, 342 }, { 344, 346 } }};
 
 // GLFW's key actions; a repeat is neither.
 inline constexpr int keyActionRelease = 0;
