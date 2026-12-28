@@ -274,6 +274,28 @@ public class WorldWrapperTests : IDisposable
   }
 
   [Fact]
+  public void PlaySound_WithDistancesAndPitch_PassesThemToTheShapedBindings()
+  {
+    FakeNatives.Set("World.playSoundShaped", true);
+    FakeNatives.Set("World.playSoundShapedFor", true);
+    Assert.True(World.playSound("clip-1", new Vector3(1f, 2f, 3f), 0.5f, AudioGroup.Voice, 10f, 20f, 1.5f));
+    Assert.True(World.playSoundFor(3, "clip-2", new Vector3(4f, 5f, 6f), 1f, AudioGroup.Effects, 2f, 8f, 0.5f));
+
+    FakeNatives.Set("World.playSoundShaped", false);
+    FakeNatives.Set("World.playSoundShapedFor", false);
+    Assert.False(World.playSound("missing", Vector3.Zero, 1f, AudioGroup.Effects, 5f, 250f, 1f));
+    Assert.False(World.playSoundFor(-1, "missing", Vector3.Zero, 1f, AudioGroup.Effects, 5f, 250f, 1f));
+
+    Assert.Equal(new[]
+    {
+      "World.playSoundShaped(clip-1,1,2,3,0.5,2,10,20,1.5)",
+      "World.playSoundShapedFor(3,clip-2,4,5,6,1,1,2,8,0.5)",
+      "World.playSoundShaped(missing,0,0,0,1,1,5,250,1)",
+      "World.playSoundShapedFor(-1,missing,0,0,0,1,1,5,250,1)"
+    }, FakeNatives.Calls);
+  }
+
+  [Fact]
   public void Destroy_TakesTheChildrenUnlessAskedToKeepThem()
   {
     World.destroy("u-9");

@@ -21,6 +21,17 @@ public unsafe struct WorldBindings
     public delegate* unmanaged<IntPtr, float, float, float, float, float, float, IntPtr> spawnEffect;
     public delegate* unmanaged<IntPtr, float, float, float, float, byte, bool> playSound;
     public delegate* unmanaged<int, IntPtr, float, float, float, float, byte, bool> playSoundFor;
+    public delegate* unmanaged<IntPtr, float, float, float, float, byte, SoundShape, bool> playSoundShaped;
+    public delegate* unmanaged<int, IntPtr, float, float, float, float, byte, SoundShape, bool> playSoundShapedFor;
+}
+
+// Mirrors the native SoundShape.
+[StructLayout(LayoutKind.Sequential)]
+public struct SoundShape
+{
+    public float minDistance;
+    public float maxDistance;
+    public float pitch;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -337,28 +348,46 @@ public static unsafe class World
     // client plays a clip the sound may be dropped while the file loads, even though this returned true.
     public static bool playSound(string clipUuid, Vector3 position, float volume = 1f,
                                  AudioGroup group = AudioGroup.Effects)
-    {
-        var uuidPtr = Marshal.StringToCoTaskMemUTF8(clipUuid);
-        try
-        {
-            return NativeBindings.World.playSound(uuidPtr, position.X, position.Y, position.Z, volume, (byte)group);
-        }
-        finally
-        {
-            Marshal.FreeCoTaskMem(uuidPtr);
-        }
-    }
+        => playOneShot(null, clipUuid, position, volume, group, null);
+
+    // playSound with its own falloff and pitch, clamped like AudioSource's: full volume up to minDistance and silent
+    // from maxDistance, both in world units, which is raised to minDistance if below it.
+    public static bool playSound(string clipUuid, Vector3 position, float volume, AudioGroup group,
+                                 float minDistance, float maxDistance, float pitch)
+        => playOneShot(null, clipUuid, position, volume, group,
+                       new SoundShape { minDistance = minDistance, maxDistance = maxDistance, pitch = pitch });
 
     // playSound heard only by the player holding playerSlot (PlayerController.getPlayerSlot()). Also returns false
     // for a slot outside 0..255. A slot nobody holds hears nothing, though this still returns true.
     public static bool playSoundFor(int playerSlot, string clipUuid, Vector3 position, float volume = 1f,
                                     AudioGroup group = AudioGroup.Effects)
+        => playOneShot(playerSlot, clipUuid, position, volume, group, null);
+
+    public static bool playSoundFor(int playerSlot, string clipUuid, Vector3 position, float volume, AudioGroup group,
+                                    float minDistance, float maxDistance, float pitch)
+        => playOneShot(playerSlot, clipUuid, position, volume, group,
+                       new SoundShape { minDistance = minDistance, maxDistance = maxDistance, pitch = pitch });
+
+    // Without a shape the native side applies its default one.
+    private static bool playOneShot(int? playerSlot, string clipUuid, Vector3 position, float volume, AudioGroup group,
+                                    SoundShape? shape)
     {
         var uuidPtr = Marshal.StringToCoTaskMemUTF8(clipUuid);
         try
         {
-            return NativeBindings.World.playSoundFor(playerSlot, uuidPtr, position.X, position.Y, position.Z, volume,
-                                                     (byte)group);
+            var (x, y, z, bus) = (position.X, position.Y, position.Z, (byte)group);
+            var world = NativeBindings.World;
+
+            if (playerSlot is not { } slot)
+            {
+                return shape is { } everyone
+                    ? world.playSoundShaped(uuidPtr, x, y, z, volume, bus, everyone)
+                    : world.playSound(uuidPtr, x, y, z, volume, bus);
+            }
+
+            return shape is { } own
+                ? world.playSoundShapedFor(slot, uuidPtr, x, y, z, volume, bus, own)
+                : world.playSoundFor(slot, uuidPtr, x, y, z, volume, bus);
         }
         finally
         {

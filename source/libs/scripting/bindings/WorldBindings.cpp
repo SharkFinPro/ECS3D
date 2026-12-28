@@ -24,6 +24,17 @@ namespace {
   // result to a C# string immediately (see World.cs) before the next binding call overwrites it.
   thread_local std::string s_returnBuffer;
 
+  // The values an AudioSource would hold after being given these, which must be finite.
+  [[nodiscard]] SoundShape withinLimits(const SoundShape& shape)
+  {
+    const float minDistance = std::clamp(shape.minDistance, AudioSource::shortestDistance,
+                                         AudioSource::longestDistance);
+
+    return { .minDistance = minDistance,
+             .maxDistance = std::clamp(shape.maxDistance, minDistance, AudioSource::longestDistance),
+             .pitch = std::clamp(shape.pitch, AudioSource::minPitch, AudioSource::maxPitch) };
+  }
+
   const char* store(std::string value)
   {
     s_returnBuffer = std::move(value);
@@ -79,7 +90,9 @@ WorldBindings WorldBindingsProvider::getBindings()
     .setObjectName = &bindSetObjectName,
     .spawnEffect = &bindSpawnEffect,
     .playSound = &bindPlaySound,
-    .playSoundFor = &bindPlaySoundFor
+    .playSoundFor = &bindPlaySoundFor,
+    .playSoundShaped = &bindPlaySoundShaped,
+    .playSoundShapedFor = &bindPlaySoundShapedFor
   };
 }
 
@@ -364,11 +377,24 @@ const char* WorldBindingsProvider::bindSpawnEffect(const char* effectUuid, const
 bool WorldBindingsProvider::bindPlaySound(const char* clipUuid, const float x, const float y, const float z,
                                           const float volume, const uint8_t group)
 {
-  return queueSound(std::nullopt, clipUuid, x, y, z, volume, group);
+  return queueSound(std::nullopt, clipUuid, x, y, z, volume, group, {});
 }
 
 bool WorldBindingsProvider::bindPlaySoundFor(const int32_t playerSlot, const char* clipUuid, const float x,
                                              const float y, const float z, const float volume, const uint8_t group)
+{
+  return bindPlaySoundShapedFor(playerSlot, clipUuid, x, y, z, volume, group, {});
+}
+
+bool WorldBindingsProvider::bindPlaySoundShaped(const char* clipUuid, const float x, const float y, const float z,
+                                                const float volume, const uint8_t group, const SoundShape shape)
+{
+  return queueSound(std::nullopt, clipUuid, x, y, z, volume, group, shape);
+}
+
+bool WorldBindingsProvider::bindPlaySoundShapedFor(const int32_t playerSlot, const char* clipUuid, const float x,
+                                                   const float y, const float z, const float volume,
+                                                   const uint8_t group, const SoundShape shape)
 {
   // No connection can hold such a slot, so there is nobody to send to.
   if (playerSlot < 0 || playerSlot > maxPlayerSlot)
@@ -376,11 +402,12 @@ bool WorldBindingsProvider::bindPlaySoundFor(const int32_t playerSlot, const cha
     return false;
   }
 
-  return queueSound(playerSlot, clipUuid, x, y, z, volume, group);
+  return queueSound(playerSlot, clipUuid, x, y, z, volume, group, shape);
 }
 
 bool WorldBindingsProvider::queueSound(const std::optional<int32_t> playerSlot, const char* clipUuid, const float x,
-                                       const float y, const float z, const float volume, const uint8_t group)
+                                       const float y, const float z, const float volume, const uint8_t group,
+                                       const SoundShape& shape)
 {
   const auto objectManager = BindingContext::getObjectManager();
   const auto assetRegistry = BindingContext::getAssetRegistry();
@@ -402,7 +429,8 @@ bool WorldBindingsProvider::queueSound(const std::optional<int32_t> playerSlot, 
     return false;
   }
 
-  const bool finite = std::isfinite(x) && std::isfinite(y) && std::isfinite(z) && std::isfinite(volume);
+  const bool finite = std::isfinite(x) && std::isfinite(y) && std::isfinite(z) && std::isfinite(volume)
+    && std::isfinite(shape.minDistance) && std::isfinite(shape.maxDistance) && std::isfinite(shape.pitch);
   if (!finite || !isAudioGroup(static_cast<AudioGroup>(group)))
   {
     Log::warn(LogCategory::script, "World.playSound/playSoundFor ignored: a non-finite value or an unknown group.");
@@ -411,7 +439,8 @@ bool WorldBindingsProvider::queueSound(const std::optional<int32_t> playerSlot, 
 
   return BindingContext::recordSound({ .clip = parsed.value(), .position = { x, y, z },
                                        .volume = std::clamp(volume, 0.0f, 1.0f),
-                                       .group = static_cast<AudioGroup>(group), .playerSlot = playerSlot });
+                                       .group = static_cast<AudioGroup>(group), .shape = withinLimits(shape),
+                                       .playerSlot = playerSlot });
 }
 
 void WorldBindingsProvider::bindDestroyObject(const char* uuid, const bool keepChildren)
