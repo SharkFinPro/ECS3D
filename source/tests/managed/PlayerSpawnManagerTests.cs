@@ -443,4 +443,128 @@ public class PlayerSpawnManagerTests : StarterWorldFixture
     Assert.Equal(0, listener.Spawned[1].Slot);
     Assert.Equal("placed", listener.Spawned[1].Uuid);
   }
+
+  // What a script reload does: the exposed fields carry over to a new instance, which then starts.
+  private PlayerSpawnManager Reload(PlayerSpawnManager old)
+  {
+    var fresh = NewManager();
+    foreach (var field in Bridge.SupportedExposedFields(old))
+    {
+      field.SetValue(fresh, field.GetValue(old));
+    }
+
+    fresh.start();
+    return fresh;
+  }
+
+  private static void Tick(PlayerSpawnManager manager, int ticks)
+  {
+    for (var i = 0; i < ticks; i++)
+    {
+      manager.fixedUpdate(0.02f);
+    }
+  }
+
+  private PlayerSpawnManager JoinTwo()
+  {
+    AddSpawnPoints();
+    var manager = NewManager();
+    _world.HeldSlots.AddRange(new[] { 0, 1 });
+    manager.onPlayerJoined(0);
+    manager.onPlayerJoined(1);
+    // The WorldModel's PlayerController does not remember what was set on it.
+    FakeNatives.Set("PlayerController.getPlayerSlot:spawned-1", 0);
+    FakeNatives.Set("PlayerController.getPlayerSlot:spawned-2", 1);
+    return manager;
+  }
+
+  [Fact]
+  public void AfterAReload_ItKnowsEveryPlayer_AndKeepsTheirBodiesAndHomes()
+  {
+    var reloaded = Reload(JoinTwo());
+    Tick(reloaded, 3);
+
+    Assert.Equal(2, _world.Spawns.Count);
+    Assert.Empty(_world.Destroyed);
+
+    _world.Place("spawned-2", new Vector3(0f, -50f, 0f));
+    Tick(reloaded, 1);
+    AssertVec(new Vector3(20f, 1f, 2f), _world.PositionOf("spawned-2"));
+
+    reloaded.onPlayerLeft(1);
+    Assert.Equal(new[] { "spawned-2" }, _world.Destroyed);
+  }
+
+  [Fact]
+  public void APlayerWhoLeftDuringAReload_LosesTheSpawnedBody_AndTheRestStay()
+  {
+    var manager = JoinTwo();
+    _world.HeldSlots.Remove(1);
+
+    var reloaded = Reload(manager);
+    Tick(reloaded, 3);
+
+    Assert.Equal(new[] { "spawned-2" }, _world.Destroyed);
+    Assert.Equal(2, _world.Spawns.Count);
+  }
+
+  [Fact]
+  public void APlacedBody_SurvivesItsPlayerLeavingDuringAReload_EvenWithASpawnedStyleName()
+  {
+    _world.Add("placed", "Player 0", new Vector3(5f, 2f, 5f));
+    FakeNatives.Set("PlayerController.has:placed", true);
+    FakeNatives.Set("PlayerController.getPlayerSlot:placed", 0);
+    var manager = NewManager();
+    _world.HeldSlots.Add(0);
+    manager.onPlayerJoined(0);
+    _world.HeldSlots.Clear();
+
+    Tick(Reload(manager), 3);
+
+    Assert.Empty(_world.Destroyed);
+    Assert.True(World.objectExists("placed"));
+  }
+
+  [Fact]
+  public void APlayerWhoJoinedDuringAReload_GetsABodyOnTheSecondTick()
+  {
+    var manager = JoinTwo();
+    _world.HeldSlots.Add(2);
+    var listener = ListenForSpawns();
+    var reloaded = Reload(manager);
+
+    Tick(reloaded, 1);
+    Assert.Equal(2, _world.Spawns.Count);
+
+    Tick(reloaded, 2);
+    Assert.Equal(3, _world.Spawns.Count);
+    Assert.Equal(2, listener.Spawned.Single().Slot);
+  }
+
+  [Fact]
+  public void WithNothingSaved_APlayersExistingBodyIsAdoptedByItsSlot()
+  {
+    _world.Add("body", "Player 3", new Vector3(5f, 2f, 5f));
+    FakeNatives.Set("PlayerController.has:body", true);
+    FakeNatives.Set("PlayerController.getPlayerSlot:body", 3);
+    _world.HeldSlots.Add(3);
+    var manager = NewManager();
+
+    manager.start();
+    Tick(manager, 3);
+
+    Assert.Empty(_world.Spawns);
+    manager.onPlayerLeft(3);
+    Assert.Empty(_world.Destroyed);
+  }
+
+  [Fact]
+  public void SceneLoaded_ForgetsWhatAnEarlierRunSaved()
+  {
+    var manager = JoinTwo();
+
+    manager.onSceneLoaded();
+
+    Assert.Equal("", Bridge.ReadExposedField(manager, "m_savedPlayers"));
+  }
 }

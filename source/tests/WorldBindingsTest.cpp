@@ -4,6 +4,7 @@
 #include "TestScene.h"
 
 #include "BindingContext.h"
+#include "PlayerSlots.h"
 #include "Replication.h"
 #include "WorldBindings.h"
 
@@ -726,4 +727,26 @@ namespace {
     EXPECT_EQ(copyOut(bindings.overlapSphere(0, 0, 0, 1.0f, 1u, nullptr, false)), "");
     EXPECT_EQ(g_overlap.calls, 2);
   }
+}
+
+TEST(WorldBindingsPlayerSlots, FollowsTheInjectedTableThroughJoinsSwitchesAndLeaves)
+{
+  PlayerSlotTable table;
+  BindingContext::setPlayerSlotsQuery([&table] { return table.heldSlots(); });
+  const auto bindings = WorldBindingsProvider::getBindings();
+
+  EXPECT_STREQ(bindings.getPlayerSlots(), "");
+
+  table.assign(7);
+  table.assign(8);
+  EXPECT_STREQ(bindings.getPlayerSlots(), "0,1");
+
+  table.request(7, 5);
+  EXPECT_STREQ(bindings.getPlayerSlots(), "1,5");
+
+  table.release(8);
+  EXPECT_STREQ(bindings.getPlayerSlots(), "5");
+
+  BindingContext::setPlayerSlotsQuery(nullptr);
+  EXPECT_STREQ(bindings.getPlayerSlots(), "");
 }

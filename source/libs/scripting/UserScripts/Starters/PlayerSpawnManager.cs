@@ -1,8 +1,10 @@
 // Scene script: gives every joining player a body, adopting a placed one or spawning the player prefab.
 // A spawned body is destroyed when its player leaves, so a slot switch (leave, then join) respawns it.
 // A spawned body is named "Player <slot>"; an adopted placed body keeps its own name.
+// Saved Players carries what is tracked across a script reload, which creates the script again.
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Numerics;
 using ScriptBridge;
 
@@ -23,6 +25,10 @@ public class PlayerSpawnManager : SceneScript
 
     [ExposeToEditor("Tint Players")]
     private bool m_tintPlayers = false;
+
+    // Written by the script: "slot,uuid,spawned,point,x,y,z" per player, joined by ';'.
+    [ExposeToEditor("Saved Players")]
+    private string m_savedPlayers = "";
 
     // Slot colors, cycling for slot 4 and up: palette_red, palette_blue, palette_green, palette_orange.
     private static readonly string[] SlotTextures =
@@ -47,6 +53,21 @@ public class PlayerSpawnManager : SceneScript
 
     private readonly Dictionary<int, Tracked> m_players = new();
     private bool m_warnedNoSpawnPoints;
+    private int m_ticksUntilAdopt = -1;
+
+    // At the first scene start nothing is saved and no one has joined yet, so both steps find nothing to do.
+    public override void start()
+    {
+        restorePlayers();
+        m_ticksUntilAdopt = 1;
+    }
+
+    // Whatever an earlier run saved names bodies this run does not have.
+    public override void onSceneLoaded()
+    {
+        m_players.Clear();
+        savePlayers();
+    }
 
     // A join takes the spawn point with the fewest live players on it, so churn does not raise the spawn height.
     public override void onPlayerJoined(int slot)
@@ -64,6 +85,7 @@ public class PlayerSpawnManager : SceneScript
                 ? transform.getPosition()
                 : Vector3.Zero;
             m_players[slot] = new Tracked { Uuid = placed, Spawned = false, Home = home, Point = nearestPoint(points, home) };
+            savePlayers();
             publish(StarterEvents.PlayerSpawned, new PlayerSpawnedEvent { Slot = slot, Uuid = placed });
             return;
         }
@@ -81,6 +103,7 @@ public class PlayerSpawnManager : SceneScript
             return;
         }
 
+        savePlayers();
         if (entry.Spawned && entry.Uuid.Length > 0)
         {
             World.destroy(entry.Uuid);
@@ -89,6 +112,12 @@ public class PlayerSpawnManager : SceneScript
 
     public override void fixedUpdate(float dt)
     {
+        // Waits a tick after start(), so scripts listed after this one have subscribed to playerSpawned.
+        if (m_ticksUntilAdopt >= 0 && m_ticksUntilAdopt-- == 0)
+        {
+            adoptConnectedPlayers();
+        }
+
         foreach (var pair in m_players)
         {
             Tracked entry = pair.Value;
@@ -107,6 +136,89 @@ public class PlayerSpawnManager : SceneScript
                 returnHome(entry, transform);
             }
         }
+    }
+
+    private void adoptConnectedPlayers()
+    {
+        foreach (int slot in World.getPlayerSlots())
+        {
+            if (!m_players.ContainsKey(slot))
+            {
+                onPlayerJoined(slot);
+            }
+        }
+    }
+
+    // A player who left while no instance was listening takes the body spawned for them along.
+    private void restorePlayers()
+    {
+        var held = new HashSet<int>(World.getPlayerSlots());
+        foreach (string record in m_savedPlayers.Split(';', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (!tryParse(record, out int slot, out Tracked entry))
+            {
+                continue;
+            }
+
+            bool exists = World.objectExists(entry.Uuid);
+            if (exists && holdsAnotherSlot(entry.Uuid, slot))
+            {
+                continue;
+            }
+
+            if (held.Contains(slot))
+            {
+                m_players[slot] = entry;
+            }
+            else if (exists && entry.Spawned)
+            {
+                World.destroy(entry.Uuid);
+            }
+        }
+
+        savePlayers();
+    }
+
+    // A prefab without a PlayerController is still the body it was spawned as.
+    private static bool holdsAnotherSlot(string uuid, int slot)
+    {
+        return World.tryGetPlayerController(uuid, out PlayerController controller) &&
+               controller.getPlayerSlot() != slot;
+    }
+
+    private void savePlayers()
+    {
+        var records = new List<string>(m_players.Count);
+        foreach (var (slot, entry) in m_players)
+        {
+            records.Add(string.Create(CultureInfo.InvariantCulture,
+                $"{slot},{entry.Uuid},{(entry.Spawned ? 1 : 0)},{entry.Point},{entry.Home.X},{entry.Home.Y},{entry.Home.Z}"));
+        }
+
+        m_savedPlayers = string.Join(';', records);
+    }
+
+    private static bool tryParse(string record, out int slot, out Tracked entry)
+    {
+        entry = new Tracked();
+        slot = -1;
+        string[] parts = record.Split(',');
+        var culture = CultureInfo.InvariantCulture;
+        if (parts.Length != 7 ||
+            !int.TryParse(parts[0], NumberStyles.Integer, culture, out slot) ||
+            !int.TryParse(parts[3], NumberStyles.Integer, culture, out int point) ||
+            !float.TryParse(parts[4], NumberStyles.Float, culture, out float x) ||
+            !float.TryParse(parts[5], NumberStyles.Float, culture, out float y) ||
+            !float.TryParse(parts[6], NumberStyles.Float, culture, out float z))
+        {
+            return false;
+        }
+
+        entry = new Tracked
+        {
+            Uuid = parts[1], Spawned = parts[2] == "1", Point = point, Home = new Vector3(x, y, z)
+        };
+        return true;
     }
 
     private void scheduleRespawn(int slot, Tracked entry)
@@ -140,11 +252,13 @@ public class PlayerSpawnManager : SceneScript
         {
             Log.warn($"PlayerSpawnManager: could not spawn prefab '{m_playerPrefab}' for player {slot}.");
             m_players.Remove(slot);
+            savePlayers();
             return;
         }
 
         entry.Uuid = uuid;
         entry.Spawned = true;
+        savePlayers();
         World.setObjectName(uuid, $"Player {slot}");
         if (World.tryGetPlayerController(uuid, out PlayerController controller))
         {

@@ -353,6 +353,10 @@ Each tick, a body below the Respawn Below Y height is moved back to its home wit
 body destroyed by something else is respawned after 2 seconds. A prefab that cannot be spawned logs a warning
 and drops that player.
 
+A script reload keeps every player's body. A tick after the script is created again (or added to a running
+scene), it gives a body to any player without one, and a player who left meanwhile loses a spawned body. It
+remembers the bodies in Saved Players, which it writes itself. Leave that field alone.
+
 | Label | Type | Default |
 |-------|------|---------|
 | Player Prefab | prefab slot (uuid string) | the default project's Player prefab |
@@ -360,6 +364,7 @@ and drops that player.
 | Spawn Height | float | 1 |
 | Respawn Below Y | float | -20 |
 | Tint Players | bool | false |
+| Saved Players | string | empty |
 
 Tint Players sets the body's texture by slot: red, blue, green, orange, repeating from slot 4.
 

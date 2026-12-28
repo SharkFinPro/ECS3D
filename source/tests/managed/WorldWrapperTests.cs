@@ -72,6 +72,16 @@ public class WorldWrapperTests : IDisposable
   }
 
   [Fact]
+  public void GetPlayerSlots_ParsesCommaList_AndIsEmptyWhenNativeHasNone()
+  {
+    FakeNatives.SetString("World.getPlayerSlots", "0,2,255");
+    Assert.Equal(new[] { 0, 2, 255 }, World.getPlayerSlots());
+
+    FakeNatives.SetString("World.getPlayerSlots", "");
+    Assert.Empty(World.getPlayerSlots());
+  }
+
+  [Fact]
   public void GetAllObjects_SplitsCommaList()
   {
     FakeNatives.SetString("World.getAllObjectUuids", "a,b,c");

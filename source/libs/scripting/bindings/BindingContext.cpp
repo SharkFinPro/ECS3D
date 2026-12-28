@@ -17,6 +17,7 @@ bool BindingContext::s_soundCapWarned = false;
 float BindingContext::s_stepSeconds = BindingContext::defaultStepSeconds;
 BindingContext::RaycastFn BindingContext::s_raycast = nullptr;
 BindingContext::OverlapSphereFn BindingContext::s_overlapSphere = nullptr;
+BindingContext::PlayerSlotsQuery BindingContext::s_playerSlotsQuery;
 
 BindingContext::PreviewScope::PreviewScope(ObjectManager& objectManager)
   : m_objectManager(std::exchange(s_objectManager, &objectManager)),
@@ -182,4 +183,14 @@ void BindingContext::setOverlapSphere(const OverlapSphereFn overlapSphere)
 BindingContext::OverlapSphereFn BindingContext::getOverlapSphere()
 {
   return s_overlapSphere;
+}
+
+void BindingContext::setPlayerSlotsQuery(PlayerSlotsQuery query)
+{
+  s_playerSlotsQuery = std::move(query);
+}
+
+const BindingContext::PlayerSlotsQuery& BindingContext::getPlayerSlotsQuery()
+{
+  return s_playerSlotsQuery;
 }
