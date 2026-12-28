@@ -1,6 +1,7 @@
 #ifndef OBJECTMANAGER_H
 #define OBJECTMANAGER_H
 
+#include "ObjectIndex.h"
 #include <nlohmann/json_fwd.hpp>
 #include <cstddef>
 #include <cstdint>
@@ -152,12 +153,14 @@ public:
   // is no script pass to protect and no reason to keep the subtree's now-orphaned children in the scene at all.
   void removeSubtree(const std::shared_ptr<Object>& object);
 
+  // Constant time. Both see pending additions, and where the key repeats take the first object in
+  // getAllObjects() order, then the pending ones.
   [[nodiscard]] std::shared_ptr<Object> getObjectByUUID(uuids::uuid uuid) const;
 
-  // A snapshot of every object (pending additions included) keyed by uuid, for a caller that resolves many
-  // uuids in a row. Not kept in sync: an object's uuid is assigned after addObject during unpack, so the
-  // index is only valid until the next structural change. Where uuids repeat, the first match wins, as in
-  // getObjectByUUID.
+  [[nodiscard]] std::shared_ptr<Object> findObjectByName(const std::string& name) const;
+
+  // A snapshot of every object (pending additions included) keyed by uuid, not kept in sync with later
+  // changes. Where uuids repeat, the first match wins, as in getObjectByUUID.
   [[nodiscard]] std::unordered_map<uuids::uuid, std::shared_ptr<Object>> buildUUIDIndex() const;
 
   [[nodiscard]] const std::vector<std::shared_ptr<Object>>& getObjects() const;
@@ -165,7 +168,7 @@ public:
   [[nodiscard]] const std::vector<std::shared_ptr<Object>>& getAllObjects() const;
 
   // Objects addObject deferred while a ScriptPassGuard is alive (see there), not yet spliced into
-  // getAllObjects()/getObjects() by flushPendingAdditions. getObjectByUUID already checks this list;
+  // getAllObjects()/getObjects() by flushPendingAdditions. The lookups already see these;
   // any other caller that needs a script pass's world to look whole - not just individual uuid lookups -
   // (e.g. a World binding that scans every object) needs to check it too, or it will miss an object a
   // script spawned earlier in the same pass while getObjectByUUID/objectExists/destroyObject on that same
@@ -190,6 +193,9 @@ private:
 
   // Whether the scene is running, set by start and cleared by stop. addObject consults it - see there.
   bool m_started = false;
+
+  // Holds every object in m_allObjects or m_pendingAdditions. Declared after them so it goes first.
+  ObjectIndex m_index;
 
   void eraseSubtree(const std::shared_ptr<Object>& object);
 

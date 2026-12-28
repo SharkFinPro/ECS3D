@@ -148,6 +148,8 @@ add_library(${PROJECT_NAME}
   terrain/TerrainVolume.h
   objects/Object.cpp
   objects/Object.h
+  objects/ObjectIndex.cpp
+  objects/ObjectIndex.h
   objects/ObjectManager.cpp
   objects/ObjectManager.h
   objects/CameraSelection.cpp
