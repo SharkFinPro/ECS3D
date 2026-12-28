@@ -1,9 +1,14 @@
 #include "ProjectChecker.h"
 #include "ComponentRegistry.h"
+#include "ProjectAssetChecker.h"
+#include "ProjectReferenceChecker.h"
 #include "ProjectSerializer.h"
+#include "assets/AssetRegistry.h"
 #include "objects/Object.h"
 #include "objects/components/Component.h"
+#include "scenes/SceneManager.h"
 #include <nlohmann/json.hpp>
+#include <algorithm>
 #include <cstdint>
 #include <exception>
 #include <limits>
@@ -15,6 +20,7 @@ namespace {
   using projectSchema::childPath;
   using projectSchema::describe;
   using projectSchema::itemPath;
+  using projectSchema::uuidOf;
 
   // Keys a loader accepts that no serializer writes.
   [[nodiscard]] std::vector<std::string> legacyKeys(const std::string& component)
@@ -25,11 +31,6 @@ namespace {
     }
 
     return component == "ParticleEmitter" ? std::vector<std::string>{ "playing" } : std::vector<std::string>{};
-  }
-
-  [[nodiscard]] std::optional<uuids::uuid> uuidOf(const json& value)
-  {
-    return value.is_string() ? uuids::uuid::from_string(value.get<std::string>()) : std::nullopt;
   }
 
   [[nodiscard]] std::vector<std::string> requiredComponentKeys(const ComponentRegistry& registry,
@@ -102,6 +103,19 @@ ProjectProblems ProjectChecker::check(const json& document)
   {
     checkScene(scenes[i], itemPath("assets.scenes", i));
   }
+
+  const ProjectProblems assetProblems = ProjectAssetChecker(m_componentRegistry).check(document.at("assets"));
+  m_problems.insert(m_problems.end(), assetProblems.begin(), assetProblems.end());
+  checkProjectReferences(document, m_problems);
+  checkLoads(document);
+
+  return m_problems;
+}
+
+ProjectProblems ProjectChecker::checkBody(const json& body, const std::string& path)
+{
+  *this = ProjectChecker(m_componentRegistry);
+  checkObject(body, path, 0);
 
   return m_problems;
 }
@@ -199,6 +213,26 @@ void ProjectChecker::checkTopLevel(const json& document)
   if (current != document.end() && current->is_string() && *current != "" && !uuidOf(*current))
   {
     error("currentSceneUUID", "not a uuid: " + describe(*current));
+  }
+}
+
+// The loader has the last word on anything the checks above do not know about.
+void ProjectChecker::checkLoads(const json& document)
+{
+  if (!std::ranges::all_of(m_problems, &ProjectProblem::warning))
+  {
+    return;
+  }
+
+  try
+  {
+    AssetRegistry assetRegistry;
+    SceneManager sceneManager;
+    ProjectSerializer(&assetRegistry, &sceneManager, m_componentRegistry).deserialize(document);
+  }
+  catch (const std::exception& e)
+  {
+    error("project", std::string("does not load: ") + e.what());
   }
 }
 

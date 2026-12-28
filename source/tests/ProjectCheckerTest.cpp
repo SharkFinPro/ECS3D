@@ -322,6 +322,93 @@ TEST(ProjectChecker, AcceptsNullListsAndWholeFloatsWhereTheLoaderDoes)
   EXPECT_TRUE(reports(refused, "playerSlot", "whole number")) << describe(refused);
 }
 
+TEST(ProjectChecker, ChecksAssetRecordsAndTheirBodies)
+{
+  json document = projectWith(json::array());
+  const json texture = { { "uuid", uuids::to_string(newUuid()) }, { "filePath", "assets/a.png" } };
+  json repeated = texture;
+  repeated["uuid"] = sceneUuid;
+  repeated["colour"] = 1;
+  const json body = { { "uuid", objectUuid }, { "name", "P" }, { "scripts", json::array() },
+                      { "components", json::array({ { { "type", "Transform" } } }) } };
+  const json layer = { { "rate", "fast" }, { "lifetim", 1 } };
+
+  document["assets"]["textures"] = { texture, repeated };
+  document["assets"]["prefabs"] = { { { "uuid", uuids::to_string(newUuid()) }, { "name", "P" }, { "body", body } } };
+  document["assets"]["particleEffects"] = { { { "uuid", uuids::to_string(newUuid()) }, { "name", "E" },
+                                              { "body", { { "layers", json::array({ layer }) } } } } };
+
+  const auto problems = check(document);
+
+  EXPECT_TRUE(reports(problems, "textures[1].colour", "unknown key")) << describe(problems);
+  EXPECT_TRUE(reports(problems, "textures[1].uuid", "duplicate uuid")) << describe(problems);
+  EXPECT_TRUE(reports(problems, "textures[1].filePath", "already used")) << describe(problems);
+  EXPECT_TRUE(reports(problems, "body.components[0].position", "missing required key")) << describe(problems);
+  EXPECT_TRUE(reports(problems, "layers[0].lifetim", "did you mean 'lifetime'?")) << describe(problems);
+  EXPECT_TRUE(reports(problems, "particleEffects[0].body", "not a number")) << describe(problems);
+}
+
+TEST(ProjectChecker, ReportsRecordsMissingAKeyAndListsThatAreNotArrays)
+{
+  const auto record = [] { return json{ { "uuid", uuids::to_string(newUuid()) } }; };
+  json document = projectWith(json::array());
+  document["assets"]["models"] = json::array({ record() });
+  document["assets"]["prefabs"] = json::array({ record() });
+  document["assets"]["scripts"] = json::array({ record() });
+  document["assets"]["textures"] = "a.png";
+  document["assets"]["audio"] = nullptr;
+
+  const auto problems = check(document);
+
+  EXPECT_TRUE(reports(problems, "models[0].filePath", "missing required key")) << describe(problems);
+  EXPECT_TRUE(reports(problems, "prefabs[0].name", "missing required key")) << describe(problems);
+  EXPECT_TRUE(reports(problems, "scripts[0].className", "missing required key")) << describe(problems);
+  EXPECT_TRUE(reports(problems, "assets.textures", "expected an array")) << describe(problems);
+  EXPECT_FALSE(reports(problems, "assets.audio", "expected an array")) << describe(problems);
+}
+
+TEST(ProjectChecker, WarnsAboutEveryReferenceFieldThatNamesNothing)
+{
+  int references = 0;
+  for (const auto& name : registry()->registeredNames())
+  {
+    const json sample = component(name);
+    for (const auto& [key, value] : sample.items())
+    {
+      if (value != "" || key == "className")
+      {
+        continue;
+      }
+
+      json data = sample;
+      data[key] = uuids::to_string(newUuid());
+      const auto problems = check(projectWith(json::array({ data })));
+      EXPECT_TRUE(reports(problems, "." + key, "has this uuid", true)) << name << "\n" << describe(problems);
+      ++references;
+    }
+  }
+
+  EXPECT_GE(references, 9);
+}
+
+TEST(ProjectChecker, WarnsAboutDanglingScriptFieldsTexturesAndTheCurrentScene)
+{
+  const std::string nothing = uuids::to_string(newUuid());
+  json document = projectWith(json::array());
+  const json field = { { "name", "m_sound" }, { "type", "string" }, { "value", nothing } };
+  document["assets"]["scenes"][0]["scripts"] = json::array(
+    { { { "className", "A" }, { "fields", json::array({ field }) } } });
+  document["assets"]["particleEffects"] = { { { "uuid", uuids::to_string(newUuid()) }, { "name", "E" },
+                                              { "body", { { "layers", { { { "texture", nothing } } } } } } } };
+  document["currentSceneUUID"] = nothing;
+
+  const auto problems = check(document);
+
+  EXPECT_TRUE(reports(problems, "fields[0].value", "no asset or object", true)) << describe(problems);
+  EXPECT_TRUE(reports(problems, "layers[0].texture", "no texture", true)) << describe(problems);
+  EXPECT_TRUE(reports(problems, "currentSceneUUID", "names no scene", true)) << describe(problems);
+}
+
 TEST(ProjectChecker, CommandExitCodesTellCleanFromProblemsFromUnreadable)
 {
   const auto folder = std::filesystem::temp_directory_path()
@@ -345,7 +432,7 @@ TEST(ProjectChecker, CommandExitCodesTellCleanFromProblemsFromUnreadable)
   const int missing = runProjectCheck(folder.string(), missingOut);
 
   EXPECT_EQ(clean.first, projectCheckClean) << clean.second;
-  EXPECT_NE(clean.second.find("not checked"), std::string::npos) << clean.second;
+  EXPECT_NE(clean.second.find("no problems"), std::string::npos) << clean.second;
   EXPECT_EQ(problems.first, projectCheckFoundProblems);
   EXPECT_EQ(problems.second, "extra: unknown key\n");
   EXPECT_EQ(unreadable.first, projectCheckUnreadable);
