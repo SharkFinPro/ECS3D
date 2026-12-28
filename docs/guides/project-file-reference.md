@@ -257,7 +257,7 @@ The sky and fog of a scene, taken from the first object that has one.
 | `discGlowFalloff` | number | exponent | `200` | 1 to 10000. |
 | `starIntensity` | number | factor | `0` | 0 to 1000. 0 is no stars. |
 | `starDensity` | number | 0 to 1 | `0.05` | |
-| `fogColor` | 3 numbers | color | `[1, 1, 1]` | |
+| `fogColor` | 3 numbers | color | `[1, 1, 1]` | 0 to 1, unlike the sky colors. |
 | `fogDensity` | number | per world unit | `0` | 0 to 10. 0 is no fog. |
 | `fogHeightFalloff` | number | per world unit | `0.02` | How fast it thins above the base height. 0 to 10. |
 | `fogBaseHeight` | number | world units | `0` | |
