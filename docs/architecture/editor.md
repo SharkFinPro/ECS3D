@@ -385,6 +385,23 @@ old. If that folder cannot be used, tiles keep their icons and one warning is lo
 
 The Inspector and the component asset slots still show the full-size texture from `GpuAssetCache`.
 
+## Mesh check
+
+`AssetBrowserPanel::publishImport`, which the Assets menu and dropped files share, reads each imported model with
+the renderer's `vke::importModel` (`ModelMeshWarnings.h`) and runs the headless `MeshCheck.h` on it. A problem
+becomes a warning in Project Errors and the Console; the import goes ahead. The check runs at import only.
+Files over 32 MiB and meshes over 200,000 triangles are not checked.
+
+Vertices are welded by position (1e-5 of the mesh's size) and collapsed triangles skipped. Triangles joined by
+edges form a part, and the loader merges a file's meshes, so warnings name the file, not a mesh. Per part:
+
+- An edge whose two triangles run the same way is a reversed face.
+- Open edges are reported only when their total length squared is under 8 times the part's area. A flat sheet,
+  or one that unrolls flat, is at least 12.6 (4 pi), so planes, curtains and cards never warn. A tube open at
+  both ends is not reported either. An open surface that wraps far around, such as a deep bowl, does warn.
+- A closed part with negative volume is inside out, unless it lies within an outward part's bounds (a cavity,
+  tried against the 1024 largest). A two-sided sheet has no volume.
+
 ## Project Errors
 
 The Project Errors panel (`EditorApp::displayMessageLog`) lists two things through the headless `ProjectErrorList.h`:
