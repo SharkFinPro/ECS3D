@@ -79,6 +79,41 @@ public class ComponentWrapperTests : IDisposable
     }, FakeNatives.Calls);
   }
 
+  // A quarter turn about one axis puts a different component in the quaternion for each case, so a mix-up
+  // in their order between the native side and System.Numerics moves the axes.
+  [Theory]
+  [InlineData(new[] { 0f, 1f, 0f }, new[] { -1f, 0f, 0f }, new[] { 0f, 0f, -1f }, new[] { 0f, 1f, 0f })]
+  [InlineData(new[] { 1f, 0f, 0f }, new[] { 0f, 1f, 0f }, new[] { 1f, 0f, 0f }, new[] { 0f, 0f, 1f })]
+  [InlineData(new[] { 0f, 0f, 1f }, new[] { 0f, 0f, -1f }, new[] { 0f, 1f, 0f }, new[] { -1f, 0f, 0f })]
+  public void Transform_FacingAxesFollowTheNativeOrientation(float[] axis, float[] forward, float[] right,
+    float[] up)
+  {
+    var transform = new Transform(Id);
+    var half = MathF.Sqrt(0.5f);
+    var orientation = new Quaternion(axis[0] * half, axis[1] * half, axis[2] * half, half);
+    FakeNatives.Set("Transform.getOrientation", orientation);
+
+    Assert.Equal(orientation, transform.getOrientation());
+    AssertNear(new Vector3(forward), transform.getForward());
+    AssertNear(new Vector3(right), transform.getRight());
+    AssertNear(new Vector3(up), transform.getUp());
+    Assert.Equal("Transform.getOrientation(obj-1)", Last);
+  }
+
+  [Fact]
+  public void Transform_FacingAxesOfAMissingTransformAreTheUnturnedAxes()
+  {
+    var transform = new Transform(Id);
+
+    Assert.Equal(Quaternion.Identity, transform.getOrientation());
+    AssertNear(new Vector3(0f, 0f, -1f), transform.getForward());
+    AssertNear(new Vector3(1f, 0f, 0f), transform.getRight());
+    AssertNear(new Vector3(0f, 1f, 0f), transform.getUp());
+  }
+
+  private static void AssertNear(Vector3 expected, Vector3 actual) =>
+    Assert.True(Vector3.Distance(expected, actual) < 1e-5f, $"expected {expected}, got {actual}");
+
   // ---- RigidBody ----
 
   [Fact]
