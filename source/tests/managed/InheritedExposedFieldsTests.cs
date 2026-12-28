@@ -26,7 +26,7 @@ public sealed unsafe class InheritedExposedFieldsTests : IDisposable
     [PrefabReference]
     private string m_prefab = "";
 
-    private float m_secret = 1f;
+    private readonly float m_secret = 1f;
 
     public float Reach => m_reach;
     public float Secret => m_secret;
@@ -64,7 +64,7 @@ public sealed unsafe class InheritedExposedFieldsTests : IDisposable
     private float m_value = 10f;
 
     // Not exposed: the base field of the same name stays the script's field.
-    private float m_hidden = 20f;
+    private readonly float m_hidden = 20f;
 
     // Exposed but unsupported: it hides the base field and is not a field of the script itself.
     [ExposeToEditor]
@@ -87,7 +87,7 @@ public sealed unsafe class InheritedExposedFieldsTests : IDisposable
     // The preview runs on a copy, so what it saw is reported through here.
     internal static readonly List<float> Previewed = new();
 
-    public override void preview(float time) => Previewed.Add(Limit);
+    public override void preview(float time) => Previewed.Add(Limit * time);
   }
 
   private const string Uuid = "inherited-uuid";
@@ -179,6 +179,6 @@ public sealed unsafe class InheritedExposedFieldsTests : IDisposable
     Round.Previewed.Clear();
     var time = 0.5f;
     Assert.True(Bridge.PreviewSceneScript(Uuid, nameof(Round), ref time));
-    Assert.Equal(new[] { 4f }, Round.Previewed);
+    Assert.Equal(new[] { 2f }, Round.Previewed);
   }
 }
