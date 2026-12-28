@@ -59,7 +59,7 @@ Every `ScriptBase` has these members:
   the arrows (`UP`, `DOWN`, `LEFT`, `RIGHT`), `LEFTSHIFT`, `LEFTCONTROL` and `LEFTALT` with their `RIGHT`
   versions, `F1`, `F4` to `F9` and `F12`. F2, F3, F10 and F11 belong to the engine's apps. `input.viewSize()` is
   the size of the player's view in pixels, or zero before it is known. In the editor, a key used in a Ctrl or Alt
-  shortcut such as Ctrl+S does not reach the game, but the Ctrl or Alt key itself does.
+  keybind such as Ctrl+S does not reach the game, but the Ctrl or Alt key itself does.
 - `camera`: this object's Camera component.
 - `EntityId`: the object's uuid, a string.
 

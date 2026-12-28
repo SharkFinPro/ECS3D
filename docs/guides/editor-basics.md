@@ -240,8 +240,8 @@ The default keybinds are:
 Holding Ctrl+Z, Ctrl+Shift+Z or Ctrl+D repeats the action; holding Ctrl+D adds a copy on each repeat, and each
 copy is its own undo step. Ctrl+A in the Objects panel is local to that panel and is not a rebindable action.
 Focus Selection can be bound, but it has no behavior yet. Keybinds are ignored while a
-text field wants keyboard input. While you play, the key of a Ctrl, Alt or Super shortcut goes to the editor
-only. A shortcut without them, such as 1 or T, reaches the game as well.
+text field wants keyboard input. While you play, the key of a Ctrl, Alt or Super keybind goes to the editor
+only. A keybind without them, such as 1 or T, reaches the game as well, and so does Ctrl+A in the Objects panel.
 
 ## Saving and opening
 
