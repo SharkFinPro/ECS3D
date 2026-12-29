@@ -5,7 +5,7 @@ namespace ScriptBridge;
 
 // A by-name view of one live script instance on another object, from World.tryGetScript. It reaches only
 // [ExposeToEditor] fields and public methods the script's own type adds, and a call through it runs under
-// the target's fault gate, so a throwing target faults itself rather than the caller.
+// the target's fault gate, so a target's throw counts against it, not the caller.
 public sealed class ScriptHandle
 {
     private readonly ScriptBase _instance;

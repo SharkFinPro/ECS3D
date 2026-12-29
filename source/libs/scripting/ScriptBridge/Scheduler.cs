@@ -83,7 +83,10 @@ internal sealed class Scheduler
         return Add(new TimerHandle(this, _now + seconds, seconds, true, action));
     }
 
-    public void tick(float dt)
+    public void tick(float dt) => tick(dt, static _ => false);
+
+    // isDropped says whether a callback's exception is dealt with, so the remaining timers still run.
+    public void tick(float dt, Func<Exception, bool> isDropped)
     {
         if (!float.IsFinite(dt) || dt <= 0f)
         {
@@ -111,7 +114,17 @@ internal sealed class Scheduler
                 timer.cancel();
             }
 
-            timer.Action();
+            try
+            {
+                timer.Action();
+            }
+            catch (Exception ex)
+            {
+                if (!isDropped(ex))
+                {
+                    throw;
+                }
+            }
         }
     }
 

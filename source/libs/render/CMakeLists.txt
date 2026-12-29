@@ -7,6 +7,8 @@ add_library(ECS3DRenderCore
   AtlasPageWriter.h
   Billboard.cpp
   Billboard.h
+  CursorLock.cpp
+  CursorLock.h
   InputFocus.cpp
   InputFocus.h
   InputView.cpp
@@ -64,6 +66,8 @@ add_library(${PROJECT_NAME}
   GpuAssetCache.h
   CapsuleGizmo.h
   ContentHash.h
+  CursorGrab.cpp
+  CursorGrab.h
   CylinderGizmo.h
   LightGizmoVisibility.h
   LightPlacement.h
