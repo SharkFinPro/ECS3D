@@ -7,6 +7,9 @@ full notes are in [docs/architecture/scripting.md](../../../docs/architecture/sc
 - `ScriptSystem` drives scripts through the `ScriptRuntime` interface and does not include the CLR host, so the test
   suite tests it against a fake. `ScriptEngine` is the CLR-backed implementation, built by `ScriptEngineFactory`.
   Those two files are `ECS3DScripting`; everything else is the CLR-free `ECS3DScriptingCore`, which the suite links.
+- `fixedUpdate` and `variableUpdate` are made only for instances that reported needing them. Anything added to
+  `Bridge.RunFixedUpdate` beyond the timers and the virtual must count in `ScriptInstance.tickNeeds`, or a skipped
+  instance loses it. See the Per-tick calls section of the scripting note.
 - A new callback into a script is timed with `ScriptTimes::measure` around the runtime call
   ([profiling.md](../../../docs/architecture/profiling.md#script-class-times)).
 - Each native binding is a function-pointer struct mirrored by a C# `[StructLayout(Sequential)]` struct and

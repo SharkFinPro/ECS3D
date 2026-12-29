@@ -3,6 +3,7 @@
 
 #include "scenes/SceneAsset.h"
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -387,6 +388,26 @@ namespace {
     reloading.fixedUpdate(manager(), 0.6f);
 
     EXPECT_EQ(count("reload"), 1);
+  }
+
+  TEST_F(ScriptSystemHotReloadTest, AReloadTicksTheNewInstanceAndNeverTheOldHandle)
+  {
+    const auto a = addScriptedObject("A", { "Mover" });
+    reloading.start(manager());
+    writeScript("Added.cs");
+
+    reloading.fixedUpdate(manager(), 0.6f);
+    ASSERT_EQ(count("reload"), 1);
+    state.calls.clear();
+    reloading.variableUpdate(manager());
+    reloading.fixedUpdate(manager(), 0.02f);
+
+    EXPECT_EQ(count(call("variable", a, "Mover")), 1);
+    EXPECT_EQ(count(call("fixed", a, "Mover")), 1);
+    EXPECT_FALSE(std::ranges::any_of(state.calls, [](const std::string& entry)
+    {
+      return entry.starts_with("stale|");
+    }));
   }
 
   TEST_F(ScriptSystemHotReloadTest, ACompileErrorKeepsTheAttachedInstancesAndWaitsForTheNextEdit)
