@@ -388,6 +388,11 @@ public static unsafe class World
 
     public static string spawn(string name, Vector3 position) => spawn(name, position.X, position.Y, position.Z);
 
+    // spawn under parentUuid ("" for the scene root), with the position and rotation (Euler degrees) in world
+    // space. Returns "" and leaves nothing behind when setParent would refuse the parent.
+    public static string spawn(string name, Vector3 position, Vector3 rotation, string parentUuid)
+        => hasParent(parentUuid) ? place(spawn(name, position), rotation, parentUuid) : "";
+
     // Spawn a prefab asset - its whole object subtree, with fresh uuids - with the root at the given
     // position, and return the root's uuid. Returns "" when prefabUuid isn't a registered prefab or its
     // body is malformed (the spawn is skipped and the server logs it; nothing throws), and while the scene is
@@ -410,6 +415,31 @@ public static unsafe class World
 
     public static string spawnPrefab(string prefabUuid, Vector3 position)
         => spawnPrefab(prefabUuid, position.X, position.Y, position.Z);
+
+    // spawnPrefab under parentUuid, placed in world space as the spawn overload with a parent is. The rotation
+    // replaces the prefab root's own.
+    public static string spawnPrefab(string prefabUuid, Vector3 position, Vector3 rotation, string parentUuid)
+        => hasParent(parentUuid) ? place(spawnPrefab(prefabUuid, position), rotation, parentUuid) : "";
+
+    private static bool hasParent(string parentUuid) => parentUuid.Length == 0 || objectExists(parentUuid);
+
+    // Rotates a new root object, where local is world, then moves it under its parent.
+    private static string place(string uuid, Vector3 rotation, string parentUuid)
+    {
+        if (uuid.Length == 0 || !tryGetTransform(uuid, out Transform placed))
+        {
+            return "";
+        }
+
+        placed.setRotation(rotation.X, rotation.Y, rotation.Z);
+        if (parentUuid.Length == 0 || setParent(uuid, parentUuid))
+        {
+            return uuid;
+        }
+
+        destroy(uuid);
+        return "";
+    }
 
     // Spawn an object that plays a particle effect asset once at the given position and rotation (Euler
     // degrees), and return its uuid. The server destroys the object when the effect has finished, so a looping

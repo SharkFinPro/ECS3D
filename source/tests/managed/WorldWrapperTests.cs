@@ -498,4 +498,38 @@ public class WorldWrapperTests : IDisposable
 
     Assert.Equal(new[] { "World.setParent(u-1,p-1,1)", "World.setParent(u-1,,0)" }, FakeNatives.Calls);
   }
+
+  [Fact]
+  public void SpawnUnderAParent_PlacesInWorldSpaceThenMovesIt()
+  {
+    FakeNatives.Set("World.objectExists", true);
+    FakeNatives.SetString("World.spawnObject", "s-1");
+    FakeNatives.SetString("World.spawnPrefab", "s-2");
+    FakeNatives.Set("Transform.has", true);
+    FakeNatives.Set("World.setParent", true);
+
+    Assert.Equal("s-1", World.spawn("Shot", new Vector3(1, 2, 3), new Vector3(0, 90, 0), "p-1"));
+    Assert.Equal("s-2", World.spawnPrefab("pre", new Vector3(4, 5, 6), Vector3.Zero, ""));
+
+    Assert.Equal(new[] { "Transform.setRotation(s-1,0,90,0)", "Transform.setRotation(s-2,0,0,0)" },
+      FakeNatives.Calls.Where(c => c.StartsWith("Transform.setRotation", StringComparison.Ordinal)));
+    Assert.Equal(new[] { "World.setParent(s-1,p-1,1)" },
+      FakeNatives.Calls.Where(c => c.StartsWith("World.setParent", StringComparison.Ordinal)));
+  }
+
+  [Fact]
+  public void SpawnUnderAParent_LeavesNothingBehindWhenTheParentIsRefused()
+  {
+    FakeNatives.SetString("World.spawnObject", "s-1");
+    FakeNatives.Set("Transform.has", true);
+    FakeNatives.Set("World.setParent", false);
+
+    FakeNatives.Set("World.objectExists", false);
+    Assert.Equal("", World.spawn("Shot", Vector3.Zero, Vector3.Zero, "gone"));
+    Assert.DoesNotContain(FakeNatives.Calls, c => c.StartsWith("World.spawnObject", StringComparison.Ordinal));
+
+    FakeNatives.Set("World.objectExists", true);
+    Assert.Equal("", World.spawn("Shot", Vector3.Zero, Vector3.Zero, "p-1"));
+    Assert.Contains("World.destroyObject(s-1,0)", FakeNatives.Calls);
+  }
 }
