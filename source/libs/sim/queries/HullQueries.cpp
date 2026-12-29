@@ -4,6 +4,8 @@
 #include <cmath>
 #include <limits>
 #include <optional>
+#include <utility>
+#include <vector>
 
 namespace hullQueries {
   namespace {
@@ -12,6 +14,9 @@ namespace hullQueries {
     // A triangle is degenerate when its area is this small a fraction of its two edge lengths' product,
     // so the test scales with the hull instead of sitting below float noise for a large one.
     constexpr float kDegenerateRatio = 1e-6f;
+
+    // How far, against the vertex box's shortest side, a vertex may stand off a face plane and count as on it.
+    constexpr float kFlatness = 1e-4f;
 
     struct FacePlane {
       glm::vec3 normal;
@@ -43,7 +48,8 @@ namespace hullQueries {
     // nullopt for a triangle too thin to have a normal.
     [[nodiscard]] std::optional<FacePlane> planeOf(const std::span<const glm::vec3> vertices,
                                                    const std::span<const uint32_t> indices, const size_t triangle,
-                                                   const glm::vec3& center)
+                                                   const glm::vec3& center,
+                                                   const float thinnest = kDegenerateRatio)
     {
       const glm::vec3& a = vertices[indices[triangle * 3]];
       const glm::vec3& b = vertices[indices[triangle * 3 + 1]];
@@ -52,7 +58,7 @@ namespace hullQueries {
       const glm::vec3 cross = glm::cross(b - a, c - a);
       const float length = glm::length(cross);
 
-      if (!(length > kDegenerateRatio * glm::length(b - a) * glm::length(c - a)))
+      if (!(length > thinnest * glm::length(b - a) * glm::length(c - a)))
       {
         return std::nullopt;
       }
@@ -118,6 +124,56 @@ namespace hullQueries {
       }
 
       return span.enter <= span.exit;
+    }
+
+    [[nodiscard]] float shortestSide(const std::span<const glm::vec3> vertices)
+    {
+      glm::vec3 low = vertices.front();
+      glm::vec3 high = vertices.front();
+
+      for (const auto& vertex : vertices)
+      {
+        low = glm::min(low, vertex);
+        high = glm::max(high, vertex);
+      }
+
+      return std::min({ high.x - low.x, high.y - low.y, high.z - low.z });
+    }
+
+    // Whether no vertex is in front of the plane and some vertex is well behind it.
+    [[nodiscard]] bool backsTheHull(const FacePlane& plane, const std::span<const glm::vec3> vertices,
+                                    const float tolerance)
+    {
+      float deepest = 0.0f;
+
+      for (const auto& vertex : vertices)
+      {
+        const float side = glm::dot(plane.normal, vertex) - plane.offset;
+        if (!(side <= tolerance))
+        {
+          return false;
+        }
+        deepest = std::min(deepest, side);
+      }
+
+      return deepest < -tolerance;
+    }
+
+    // Whether every edge joins exactly two of the triangles listed.
+    [[nodiscard]] bool isClosed(std::vector<std::pair<uint32_t, uint32_t>>& edges)
+    {
+      std::ranges::sort(edges);
+
+      for (size_t i = 0; i < edges.size(); i += 2)
+      {
+        const bool paired = i + 1 < edges.size() && edges[i] == edges[i + 1];
+        if (!paired || (i + 2 < edges.size() && edges[i + 2] == edges[i]))
+        {
+          return false;
+        }
+      }
+
+      return !edges.empty();
     }
 
     [[nodiscard]] glm::vec3 closestPointOnSegment(const glm::vec3& p, const glm::vec3& a, const glm::vec3& b)
@@ -199,6 +255,31 @@ namespace hullQueries {
     }
 
     return false;
+  }
+
+  bool enclosesItsVertices(const std::span<const glm::vec3> vertices, const std::span<const uint32_t> indices)
+  {
+    // Stricter than the tests' own threshold, so rounding in a placed hull cannot drop a face counted here.
+    constexpr float thinnest = 4.0f * kDegenerateRatio;
+    const glm::vec3 hullCenter = centroidOf(vertices);
+    const float tolerance = kFlatness * shortestSide(vertices);
+    std::vector<std::pair<uint32_t, uint32_t>> edges;
+
+    for (size_t triangle = 0; triangle < indices.size() / 3; ++triangle)
+    {
+      const auto plane = planeOf(vertices, indices, triangle, hullCenter, thinnest);
+      if (!plane || !backsTheHull(*plane, vertices, tolerance))
+      {
+        return false;
+      }
+
+      for (size_t corner = 0; corner < 3; ++corner)
+      {
+        edges.push_back(std::minmax(indices[triangle * 3 + corner], indices[triangle * 3 + (corner + 1) % 3]));
+      }
+    }
+
+    return isClosed(edges);
   }
 
   glm::vec3 closestPointOnTriangle(const glm::vec3& p, const glm::vec3& a, const glm::vec3& b, const glm::vec3& c)

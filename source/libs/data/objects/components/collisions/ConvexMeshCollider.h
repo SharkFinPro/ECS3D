@@ -46,6 +46,13 @@ public:
     std::vector<std::pair<glm::vec3, glm::vec3>> edges;
   };
 
+  // Whether the box of the hull's vertices holds all the exact tests can hit at that world scale, filled by the
+  // sim. Derived state, cleared with the hull.
+  struct Enclosure {
+    glm::vec3 scale{ 1.0f };
+    bool holds = false;
+  };
+
   ConvexMeshCollider();
 
   // Local (collider-offset) accessors for the editor; getPosition/getScale/getRotation below are the
@@ -97,6 +104,10 @@ public:
   // Moves the cache out, leaving none, so the sim can refill its storage rather than allocate anew.
   [[nodiscard]] std::optional<WorldFaceCache> takeWorldFaceCache();
 
+  [[nodiscard]] const std::optional<Enclosure>& getEnclosure() const;
+
+  void setEnclosure(const Enclosure& enclosure);
+
   // The vertex furthest along direction, the first of equals winning; the origin when there are none.
   [[nodiscard]] static glm::vec3 furthestOf(std::span<const glm::vec3> vertices, const glm::vec3& direction);
 
@@ -138,6 +149,8 @@ private:
   std::optional<FaceNormalCache> m_faceNormalCache;
 
   std::optional<WorldFaceCache> m_worldFaceCache;
+
+  std::optional<Enclosure> m_enclosure;
 
   // Editing the collider's own offset or hull doesn't bump the transform's update id, so force a rebuild.
   bool m_meshDirty = true;

@@ -258,6 +258,16 @@ std::optional<ConvexMeshCollider::WorldFaceCache> ConvexMeshCollider::takeWorldF
   return std::exchange(m_worldFaceCache, std::nullopt);
 }
 
+const std::optional<ConvexMeshCollider::Enclosure>& ConvexMeshCollider::getEnclosure() const
+{
+  return m_enclosure;
+}
+
+void ConvexMeshCollider::setEnclosure(const Enclosure& enclosure)
+{
+  m_enclosure = enclosure;
+}
+
 nlohmann::json ConvexMeshCollider::serialize()
 {
   const auto position = m_position.getInitialValue();
@@ -475,5 +485,6 @@ void ConvexMeshCollider::invalidateGeometry()
   m_faceOutlines.reset();
   m_faceNormalCache.reset();
   m_worldFaceCache.reset();
+  m_enclosure.reset();
   invalidateBoundingBox();
 }

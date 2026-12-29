@@ -1,6 +1,7 @@
 #include "Collider.h"
 #include "../Transform.h"
 #include "../../Object.h"
+#include "../../ObjectJournal.h"
 #include <cassert>
 #include <stdexcept>
 
@@ -132,6 +133,7 @@ void Collider::invalidateBoundingBox()
 {
   m_boundingBoxDirty = true;
   ++m_geometryRevision;
+  objectJournal::note(m_owner);
 }
 
 uint64_t Collider::getWorldUpdateID() const

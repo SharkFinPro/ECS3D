@@ -164,6 +164,22 @@ void SphereCollider::unpack(net::MessageReader& messageReader)
   invalidateBoundingBox();
 }
 
+void SphereCollider::start()
+{
+  Collider::start();
+
+  m_shapeDirty = true;
+  invalidateBoundingBox();
+}
+
+void SphereCollider::stop()
+{
+  Collider::stop();
+
+  m_shapeDirty = true;
+  invalidateBoundingBox();
+}
+
 void SphereCollider::updateTransformPointer()
 {
   if (m_transform_ptr.expired())

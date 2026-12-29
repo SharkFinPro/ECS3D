@@ -1,4 +1,5 @@
 #include "SceneQueries.h"
+#include "ColliderBounds.h"
 #include "HullQueries.h"
 #include <objects/Object.h>
 #include <objects/ObjectManager.h>
@@ -17,7 +18,6 @@
 #include <terrain/TerrainTypes.h>
 #include <terrain/TerrainVolume.h>
 #include <glm/glm.hpp>
-#include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <algorithm>
 #include <cmath>
@@ -39,22 +39,6 @@ namespace {
     }
 
     return collider;
-  }
-
-  // The box's world matrix, built the same way BoxCollider::generateTransformedMesh does, so ray/overlap
-  // match what actually collides. Maps the unit box [-1,1]^3 into world space. The accessors resolve the
-  // owning transform themselves and throw without one, which is why the callers check for it first.
-  glm::mat4 boxWorldMatrix(const std::shared_ptr<BoxCollider>& box)
-  {
-    const glm::vec3 position = box->getPosition();
-    const glm::vec3 rotation = box->getRotation();
-    const glm::vec3 scale = box->getScale();
-
-    return translate(glm::mat4(1.0f), position)
-      * rotate(glm::mat4(1.0f), glm::radians(rotation.z), {0, 0, 1})
-      * rotate(glm::mat4(1.0f), glm::radians(rotation.y), {0, 1, 0})
-      * rotate(glm::mat4(1.0f), glm::radians(rotation.x), {1, 0, 0})
-      * glm::scale(glm::mat4(1.0f), scale);
   }
 
   // Ray vs sphere. dir must be normalized. Writes the nearest forward hit distance + surface normal.
@@ -522,7 +506,7 @@ namespace {
       case ColliderType::boxCollider:
       {
         const auto box = std::dynamic_pointer_cast<BoxCollider>(collider);
-        return box && rayBox(origin, dir, boxWorldMatrix(box), maxDistance, t, normal);
+        return box && rayBox(origin, dir, boxWorldMatrix(*box), maxDistance, t, normal);
       }
       case ColliderType::convexMeshCollider:
       {
@@ -572,7 +556,7 @@ namespace {
       case ColliderType::boxCollider:
       {
         const auto box = std::dynamic_pointer_cast<BoxCollider>(collider);
-        return box && sphereOverlapsBox(center, radius, boxWorldMatrix(box));
+        return box && sphereOverlapsBox(center, radius, boxWorldMatrix(*box));
       }
       case ColliderType::convexMeshCollider:
       {
