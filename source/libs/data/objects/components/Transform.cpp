@@ -3,6 +3,7 @@
 #include "FiniteCheck.h"
 #include "RotationConvention.h"
 #include "../Object.h"
+#include "../ObjectJournal.h"
 #include "WireTypes.h"
 #include <nlohmann/json.hpp>
 #include <cmath>
@@ -291,7 +292,7 @@ uint64_t Transform::latestUpdateID()
 
 void Transform::markReparented()
 {
-  m_worldStamp = nextStamp();
+  touch();
 }
 
 void Transform::assign(ComponentVariable<glm::vec3>& variable, const glm::vec3& value)
@@ -309,4 +310,5 @@ void Transform::assign(ComponentVariable<glm::vec3>& variable, const glm::vec3& 
 void Transform::touch()
 {
   m_worldStamp = nextStamp();
+  objectJournal::note(m_owner);
 }

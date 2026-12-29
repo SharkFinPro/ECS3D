@@ -154,6 +154,8 @@ add_library(${PROJECT_NAME}
   objects/Object.h
   objects/ObjectIndex.cpp
   objects/ObjectIndex.h
+  objects/ObjectJournal.cpp
+  objects/ObjectJournal.h
   objects/ObjectManager.cpp
   objects/ObjectManager.h
   objects/CameraSelection.cpp

@@ -3,6 +3,7 @@
 #include "components/Component.h"
 #include "components/Transform.h"
 #include "ObjectIndex.h"
+#include "ObjectJournal.h"
 #include "ObjectManager.h"
 #include "components/Script.h"
 #include <nlohmann/json.hpp>
@@ -131,10 +132,13 @@ void Object::addComponent(const std::shared_ptr<Component>& component)
 
   if (component->getType() == ComponentType::transform)
   {
+    // A transform replacing a removed one places this object anew, though no value on it was written.
+    objectJournal::note(this);
     refreshChildWorldStamps();
   }
   else if (component->getType() == ComponentType::collider)
   {
+    objectJournal::note(this);
     ObjectManager::noteStructureChange();
   }
 
@@ -176,10 +180,12 @@ void Object::removeComponent(const std::shared_ptr<Component>& componentToRemove
 
     if (component->getType() == ComponentType::transform)
     {
+      objectJournal::note(this);
       refreshChildWorldStamps();
     }
     else if (component->getType() == ComponentType::collider)
     {
+      objectJournal::note(this);
       ObjectManager::noteStructureChange();
     }
   }

@@ -1,5 +1,6 @@
 #include "ObjectIndex.h"
 #include "Object.h"
+#include "ObjectJournal.h"
 
 namespace
 {
@@ -47,6 +48,11 @@ void ObjectIndex::add(Object& object, const bool pending)
 
   file(object, entry->second);
   object.m_index = this;
+
+  if (!pending)
+  {
+    objectJournal::note(&object);
+  }
 }
 
 void ObjectIndex::place(Object& object)
@@ -66,6 +72,7 @@ void ObjectIndex::place(Object& object)
   unfile(object, entry->second);
   entry->second.sequence = m_nextSequence++;
   file(object, entry->second);
+  objectJournal::note(&object);
 }
 
 void ObjectIndex::remove(Object& object)
@@ -78,6 +85,7 @@ void ObjectIndex::remove(Object& object)
 
   unfile(object, entry->second);
   m_records.erase(entry);
+  objectJournal::note(&object);
 
   if (object.m_index == this)
   {

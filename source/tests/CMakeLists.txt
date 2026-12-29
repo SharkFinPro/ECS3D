@@ -69,8 +69,10 @@ add_executable(${PROJECT_NAME}
   AudioSourceTest.cpp
   EnvironmentTest.cpp
   BadMessageLimiterTest.cpp
+  BoundsTreeTest.cpp
   ColliderPersistenceTest.cpp
   ColliderCacheTest.cpp
+  ColliderBoundsTest.cpp
   CapsuleColliderTest.cpp
   CoinRushSampleTest.cpp
   CoinRushTestHelpers.h
@@ -446,6 +448,7 @@ add_executable(${PROJECT_NAME}
   ObjectManagerLifecycleTest.cpp
   ObjectManagerInstantiationTest.cpp
   ObjectManagerLookupTest.cpp
+  ObjectJournalTest.cpp
   ObjectManagerScriptPassTest.cpp
   SceneEditValidationTest.cpp
   SceneEditReparentTest.cpp
