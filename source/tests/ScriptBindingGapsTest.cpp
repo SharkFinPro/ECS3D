@@ -56,6 +56,11 @@ namespace {
     return uuids::to_string(object->getUUID());
   }
 
+  uint64_t handleOf(const std::string& uuid)
+  {
+    return TransformBindingsProvider::getBindings().acquireHandle(uuid.c_str());
+  }
+
   // --- Transform ---------------------------------------------------------------------------------
 
   TEST_F(ScriptBindingGapsTest, TransformGetLocalReadsLocalNotWorldValues)
@@ -67,13 +72,13 @@ namespace {
     const auto bindings = TransformBindingsProvider::getBindings();
     const auto uuid = uuidOf(child);
 
-    float x = 0, y = 0, z = 0;
-    bindings.getLocalPosition(uuid.c_str(), &x, &y, &z);
-    fixtures::expectNear("local position", glm::vec3(x, y, z), glm::vec3(1, 2, 3));
+    glm::vec3 value(0.0f);
+    bindings.getLocalPosition(handleOf(uuid), &value);
+    fixtures::expectNear("local position", value, glm::vec3(1, 2, 3));
 
     // The world-space getter (already bound) combines the parent's position; local must not.
-    bindings.getPosition(uuid.c_str(), &x, &y, &z);
-    fixtures::expectNear("world position", glm::vec3(x, y, z), glm::vec3(11, 2, 3));
+    bindings.getPosition(handleOf(uuid), &value);
+    fixtures::expectNear("world position", value, glm::vec3(11, 2, 3));
   }
 
   TEST_F(ScriptBindingGapsTest, TransformGetLocalScaleAndRotation)
@@ -85,12 +90,12 @@ namespace {
     const auto bindings = TransformBindingsProvider::getBindings();
     const auto uuid = uuidOf(object);
 
-    float x = 0, y = 0, z = 0;
-    bindings.getLocalScale(uuid.c_str(), &x, &y, &z);
-    fixtures::expectNear("local scale", glm::vec3(x, y, z), glm::vec3(2, 3, 4));
+    glm::vec3 value(0.0f);
+    bindings.getLocalScale(handleOf(uuid), &value);
+    fixtures::expectNear("local scale", value, glm::vec3(2, 3, 4));
 
-    bindings.getLocalRotation(uuid.c_str(), &x, &y, &z);
-    fixtures::expectNear("local rotation", glm::vec3(x, y, z), glm::vec3(5, 6, 7));
+    bindings.getLocalRotation(handleOf(uuid), &value);
+    fixtures::expectNear("local rotation", value, glm::vec3(5, 6, 7));
   }
 
   TEST_F(ScriptBindingGapsTest, TransformSetPositionGoesThroughTheSetterRulesAndDoesNotRecordAnEdit)
@@ -99,11 +104,11 @@ namespace {
     const auto bindings = TransformBindingsProvider::getBindings();
     const auto uuid = uuidOf(object);
 
-    bindings.setPosition(uuid.c_str(), 1.0f, 2.0f, 3.0f);
+    bindings.setPosition(handleOf(uuid), 1.0f, 2.0f, 3.0f);
     fixtures::expectNear(fixtures::positionOf(object), glm::vec3(1, 2, 3));
 
     // Setter rule: Transform::setPosition ignores a non-finite write outright.
-    bindings.setPosition(uuid.c_str(), std::numeric_limits<float>::infinity(), 0.0f, 0.0f);
+    bindings.setPosition(handleOf(uuid), std::numeric_limits<float>::infinity(), 0.0f, 0.0f);
     fixtures::expectNear(fixtures::positionOf(object), glm::vec3(1, 2, 3));
 
     // Negative control: Transform rides the per-tick state delta, so its setters (old or new) must never
@@ -117,15 +122,15 @@ namespace {
     const auto bindings = TransformBindingsProvider::getBindings();
     const auto unknown = uuids::to_string(unknownUUID());
 
-    float x = 5, y = 6, z = 7;
-    bindings.getLocalPosition(unknown.c_str(), &x, &y, &z);
+    glm::vec3 value(5.0f, 6.0f, 7.0f);
+    bindings.getLocalPosition(handleOf(unknown), &value);
     // The binding writes nothing back when the uuid resolves to no Transform, leaving the caller's
     // (already-zeroed, by convention) buffer alone - it must not crash or touch any live object.
-    EXPECT_FLOAT_EQ(x, 5.0f);
-    EXPECT_FLOAT_EQ(y, 6.0f);
-    EXPECT_FLOAT_EQ(z, 7.0f);
+    EXPECT_FLOAT_EQ(value.x, 5.0f);
+    EXPECT_FLOAT_EQ(value.y, 6.0f);
+    EXPECT_FLOAT_EQ(value.z, 7.0f);
 
-    bindings.setPosition(unknown.c_str(), 9.0f, 9.0f, 9.0f);
+    bindings.setPosition(handleOf(unknown), 9.0f, 9.0f, 9.0f);
     fixtures::expectNear(fixtures::positionOf(object), glm::vec3(1, 2, 3));
   }
 

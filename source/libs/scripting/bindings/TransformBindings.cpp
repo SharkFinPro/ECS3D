@@ -1,34 +1,41 @@
 #include "TransformBindings.h"
 #include "BindingContext.h"
+#include "ObjectHandles.h"
 #include <objects/Object.h>
 #include <objects/ObjectManager.h>
 #include <objects/components/Component.h>
 #include <objects/components/Transform.h>
-#include <memory>
-#include <string>
+#include <string_view>
+
+static_assert(sizeof(glm::vec3) == 3 * sizeof(float), "the managed side passes a Vector3");
 
 namespace {
-  std::shared_ptr<Transform> find(const char* uuid)
+  // Not getComponent, whose copy and cast cost more than the rest of a call.
+  Transform* transformOf(const Object& object)
   {
-    const auto objectManager = BindingContext::getObjectManager();
-    if (!objectManager || !uuid)
-    {
-      return nullptr;
-    }
+    const auto& components = object.getComponents();
+    const auto transform = components.find(ComponentType::transform);
 
-    const auto parsed = uuids::uuid::from_string(std::string(uuid));
-    if (!parsed.has_value())
-    {
-      return nullptr;
-    }
+    return transform == components.end() ? nullptr : static_cast<Transform*>(transform->second.get());
+  }
 
-    const auto object = objectManager->getObjectByUUID(parsed.value());
+  template<typename Use>
+  TransformAccess withTransform(const uint64_t handle, const Use& use)
+  {
+    const auto object = ObjectHandles::resolve(handle);
     if (!object)
     {
-      return nullptr;
+      return TransformAccess::stale;
     }
 
-    return object->getComponent<Transform>(ComponentType::transform);
+    const auto transform = transformOf(*object);
+    if (!transform)
+    {
+      return TransformAccess::missing;
+    }
+
+    use(*transform);
+    return TransformAccess::done;
   }
 }
 
@@ -48,178 +55,109 @@ TransformBindings TransformBindingsProvider::getBindings()
     .getLocalScale = &bindGetLocalScale,
     .getLocalRotation = &bindGetLocalRotation,
     .setPosition = &bindSetPosition,
-    .getOrientation = &bindGetOrientation
+    .getOrientation = &bindGetOrientation,
+    .acquireHandle = &bindAcquireHandle
   };
 }
 
-void TransformBindingsProvider::bindGetPosition(const char* uuid, float* x, float* y, float* z)
+TransformAccess TransformBindingsProvider::bindGetPosition(const uint64_t handle, glm::vec3* out)
 {
-  const auto transform = find(uuid);
-  if (!transform)
-  {
-    return;
-  }
-
-  const auto position = transform->getPosition();
-  *x = position.x;
-  *y = position.y;
-  *z = position.z;
+  return withTransform(handle, [out](const Transform& transform) { *out = transform.getPosition(); });
 }
 
-void TransformBindingsProvider::bindGetScale(const char* uuid, float* x, float* y, float* z)
+TransformAccess TransformBindingsProvider::bindGetScale(const uint64_t handle, glm::vec3* out)
 {
-  const auto transform = find(uuid);
-  if (!transform)
-  {
-    return;
-  }
-
-  const auto scale = transform->getScale();
-  *x = scale.x;
-  *y = scale.y;
-  *z = scale.z;
+  return withTransform(handle, [out](const Transform& transform) { *out = transform.getScale(); });
 }
 
-void TransformBindingsProvider::bindGetRotation(const char* uuid, float* x, float* y, float* z)
+TransformAccess TransformBindingsProvider::bindGetRotation(const uint64_t handle, glm::vec3* out)
 {
-  const auto transform = find(uuid);
-  if (!transform)
-  {
-    return;
-  }
-
-  const auto rotation = transform->getRotation();
-  *x = rotation.x;
-  *y = rotation.y;
-  *z = rotation.z;
+  return withTransform(handle, [out](const Transform& transform) { *out = transform.getRotation(); });
 }
 
-void TransformBindingsProvider::bindSetScale(const char* uuid, float x, float y, float z)
+TransformAccess TransformBindingsProvider::bindSetScale(const uint64_t handle, const float x, const float y,
+                                                        const float z)
 {
-  const auto transform = find(uuid);
-  if (!transform)
-  {
-    return;
-  }
-
-  transform->setScale({ x, y, z });
+  return withTransform(handle, [&](Transform& transform) { transform.setScale({ x, y, z }); });
 }
 
-void TransformBindingsProvider::bindSetRotation(const char* uuid, float x, float y, float z)
+TransformAccess TransformBindingsProvider::bindSetRotation(const uint64_t handle, const float x, const float y,
+                                                           const float z)
 {
-  const auto transform = find(uuid);
-  if (!transform)
-  {
-    return;
-  }
-
-  transform->setRotation({ x, y, z });
+  return withTransform(handle, [&](Transform& transform) { transform.setRotation({ x, y, z }); });
 }
 
-void TransformBindingsProvider::bindMove(const char* uuid, float x, float y, float z)
+TransformAccess TransformBindingsProvider::bindMove(const uint64_t handle, const float x, const float y,
+                                                    const float z)
 {
-  const auto transform = find(uuid);
-  if (!transform)
-  {
-    return;
-  }
-
-  transform->move({ x, y, z });
+  return withTransform(handle, [&](Transform& transform) { transform.move({ x, y, z }); });
 }
 
-void TransformBindingsProvider::bindStart(const char* uuid)
+TransformAccess TransformBindingsProvider::bindStart(const uint64_t handle)
 {
-  const auto transform = find(uuid);
-  if (!transform)
-  {
-    return;
-  }
-
-  transform->start();
+  return withTransform(handle, [](Transform& transform) { transform.start(); });
 }
 
-void TransformBindingsProvider::bindStop(const char* uuid)
+TransformAccess TransformBindingsProvider::bindStop(const uint64_t handle)
 {
-  const auto transform = find(uuid);
-  if (!transform)
-  {
-    return;
-  }
-
-  transform->stop();
+  return withTransform(handle, [](Transform& transform) { transform.stop(); });
 }
 
 bool TransformBindingsProvider::bindHas(const char* uuid)
 {
-  return find(uuid) != nullptr;
-}
-
-void TransformBindingsProvider::bindGetLocalPosition(const char* uuid, float* x, float* y, float* z)
-{
-  const auto transform = find(uuid);
-  if (!transform)
+  const auto objectManager = BindingContext::getObjectManager();
+  if (!objectManager || !uuid)
   {
-    return;
+    return false;
   }
 
-  const auto position = transform->getLocalPosition();
-  *x = position.x;
-  *y = position.y;
-  *z = position.z;
-}
-
-void TransformBindingsProvider::bindGetLocalScale(const char* uuid, float* x, float* y, float* z)
-{
-  const auto transform = find(uuid);
-  if (!transform)
+  const auto parsed = uuids::uuid::from_string(std::string_view(uuid));
+  if (!parsed.has_value())
   {
-    return;
+    return false;
   }
 
-  const auto scale = transform->getLocalScale();
-  *x = scale.x;
-  *y = scale.y;
-  *z = scale.z;
+  const auto object = objectManager->getObjectByUUID(parsed.value());
+
+  return object && transformOf(*object);
 }
 
-void TransformBindingsProvider::bindGetLocalRotation(const char* uuid, float* x, float* y, float* z)
+TransformAccess TransformBindingsProvider::bindGetLocalPosition(const uint64_t handle, glm::vec3* out)
 {
-  const auto transform = find(uuid);
-  if (!transform)
-  {
-    return;
-  }
-
-  const auto rotation = transform->getLocalRotation();
-  *x = rotation.x;
-  *y = rotation.y;
-  *z = rotation.z;
+  return withTransform(handle, [out](const Transform& transform) { *out = transform.getLocalPosition(); });
 }
 
-void TransformBindingsProvider::bindSetPosition(const char* uuid, float x, float y, float z)
+TransformAccess TransformBindingsProvider::bindGetLocalScale(const uint64_t handle, glm::vec3* out)
 {
-  const auto transform = find(uuid);
-  if (!transform)
-  {
-    return;
-  }
+  return withTransform(handle, [out](const Transform& transform) { *out = transform.getLocalScale(); });
+}
 
+TransformAccess TransformBindingsProvider::bindGetLocalRotation(const uint64_t handle, glm::vec3* out)
+{
+  return withTransform(handle, [out](const Transform& transform) { *out = transform.getLocalRotation(); });
+}
+
+TransformAccess TransformBindingsProvider::bindSetPosition(const uint64_t handle, const float x, const float y,
+                                                           const float z)
+{
   // Not recorded on BindingContext: Transform rides the per-tick state delta (position/rotation/scale),
   // unlike RigidBody/Camera.
-  transform->setPosition({ x, y, z });
+  return withTransform(handle, [&](Transform& transform) { transform.setPosition({ x, y, z }); });
 }
 
-void TransformBindingsProvider::bindGetOrientation(const char* uuid, float* x, float* y, float* z, float* w)
+TransformAccess TransformBindingsProvider::bindGetOrientation(const uint64_t handle, float* xyzw)
 {
-  const auto transform = find(uuid);
-  if (!transform)
+  return withTransform(handle, [xyzw](const Transform& transform)
   {
-    return;
-  }
+    const auto orientation = transform.getOrientation();
+    xyzw[0] = orientation.x;
+    xyzw[1] = orientation.y;
+    xyzw[2] = orientation.z;
+    xyzw[3] = orientation.w;
+  });
+}
 
-  const auto orientation = transform->getOrientation();
-  *x = orientation.x;
-  *y = orientation.y;
-  *z = orientation.z;
-  *w = orientation.w;
+uint64_t TransformBindingsProvider::bindAcquireHandle(const char* uuid)
+{
+  return ObjectHandles::acquire(uuid);
 }

@@ -187,6 +187,7 @@ add_executable(${PROJECT_NAME}
   ProjectErrorListTest.cpp
   ModelRendererBindingsTest.cpp
   TransformRigidBodyBindingsTest.cpp
+  ObjectHandlesTest.cpp
   LightRendererTest.cpp
   ParticleEmitterTest.cpp
   ParticleEmitterInspectorTest.cpp
