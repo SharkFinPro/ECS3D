@@ -317,7 +317,9 @@ public static unsafe class World
     // position, and return the root's uuid. Returns "" when prefabUuid isn't a registered prefab or its
     // body is malformed (the spawn is skipped and the server logs it; nothing throws), and while the scene is
     // stopped (for example from a constructor in the editor before Play). The prefab's asset
-    // uuid is the one shown by the editor's asset browser.
+    // uuid is the one shown by the editor's asset browser. The spawned scripts exist
+    // when this returns, so tryGetScript reaches them; their start() runs on their next pass, before their first
+    // update.
     public static string spawnPrefab(string prefabUuid, float x, float y, float z)
     {
         var uuidPtr = Marshal.StringToCoTaskMemUTF8(prefabUuid);

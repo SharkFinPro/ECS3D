@@ -70,7 +70,7 @@ public:
   // Attach + start every Script's managed instance, pushing each Script's saved field blob into it.
   void start(ObjectManager& objectManager);
 
-  // Stop + detach every managed instance.
+  // Stop the started instances and detach every one.
   void stop(ObjectManager& objectManager);
 
   void fixedUpdate(ObjectManager& objectManager, float dt);
@@ -122,7 +122,7 @@ public:
   void dispatchCollisionEvent(ObjectManager& objectManager,
                               const uuids::uuid& objectA,
                               const uuids::uuid& objectB,
-                              CollisionEvent event) const;
+                              CollisionEvent event);
 
   // Deliver one scene-wide event to every attached and started scene script of `scene`, in list order.
   // `object` names the spawned or destroyed object and `slot` the player for the events that carry one;
@@ -131,7 +131,7 @@ public:
   void dispatchSceneEvent(SceneAsset& scene,
                           SceneEvent event,
                           const uuids::uuid* object = nullptr,
-                          int slot = -1) const;
+                          int slot = -1);
 
   // Attach any scripts that haven't been attached yet, without running start()/fixedUpdate on them.
   // Instances whose component has left the scene are stopped and detached first, so this does run
@@ -207,7 +207,15 @@ private:
   ScriptsSnapshot m_scriptsSnapshot;
   float m_timeSinceLastSnapshot = 0.0f;
 
+  // How many spawns deep a chain of spawning constructors is.
+  int m_spawnAttachDepth = 0;
+
   void ensureEngine();
+
+  // The BindingContext::AttachSpawnedFn every script pass installs, with `context` the ScriptSystem.
+  static void attachSpawnedScripts(void* context, Object& root);
+
+  void attachSubtree(Object& object);
 
   // syncFields refreshes the data blobs of whatever the caller drives, right before a reload discards the
   // live instances.

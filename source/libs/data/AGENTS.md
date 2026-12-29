@@ -24,6 +24,9 @@ Related design notes: [replication.md](../../../docs/architecture/replication.md
   system shares. Collider caches key on `Transform::getWorldUpdateID`.
 - A change to `ObjectManager`'s object list or to an object's collider slot calls
   `ObjectManager::noteStructureChange()`, or `TerrainBinder` keeps a stale cache.
+- `ObjectIndex` backs the uuid and name lookups and holds raw pointers. An object joins or leaves it wherever it
+  joins or leaves `getAllObjects()` or the pending additions, and a new write of an `Object`'s uuid or name calls
+  `refreshIndex()`.
 - A `sceneEdit` op that `replayableEdit` accepts is replayed by every view. It must give the same result there as on
   the server ([replication.md](../../../docs/architecture/replication.md#replayed-edits)).
 - Recursion into a wire or JSON object tree stops at `maxObjectDepth` (`objects/Object.h`).

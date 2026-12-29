@@ -476,7 +476,8 @@ namespace {
     };
 
     ASSERT_FALSE(sceneObjects().isStarted());
-    scriptSystem.attachAll(*spawnScene);
+    // Started scripts are the ones that get a stop().
+    scriptSystem.start(*spawnScene);
     scriptSystem.stop(*spawnScene);
 
     EXPECT_EQ(hookCalls, scripted.size());
