@@ -4,6 +4,7 @@
 #include "AttachedScripts.h"
 #include "ScenePreview.h"
 #include "ScriptRuntime.h"
+#include "ScriptTimes.h"
 #include "UnresolvedScripts.h"
 #include <nlohmann/json_fwd.hpp>
 #include <filesystem>
@@ -61,6 +62,9 @@ public:
 
   ~ScriptSystem();
 
+  // Where the lifecycle callbacks' time is recorded, so the totals can outlive this system. Never null.
+  void useTimes(std::shared_ptr<ScriptTimes> times);
+
   // Builds the runtime now rather than on first use, so the compile does not land on the first join's snapshot.
   void warmUp();
 
@@ -70,7 +74,7 @@ public:
   // Attach + start every Script's managed instance, pushing each Script's saved field blob into it.
   void start(ObjectManager& objectManager);
 
-  // Stop + detach every managed instance.
+  // Stop the started instances and detach every one.
   void stop(ObjectManager& objectManager);
 
   void fixedUpdate(ObjectManager& objectManager, float dt);
@@ -122,7 +126,7 @@ public:
   void dispatchCollisionEvent(ObjectManager& objectManager,
                               const uuids::uuid& objectA,
                               const uuids::uuid& objectB,
-                              CollisionEvent event) const;
+                              CollisionEvent event);
 
   // Deliver one scene-wide event to every attached and started scene script of `scene`, in list order.
   // `object` names the spawned or destroyed object and `slot` the player for the events that carry one;
@@ -131,7 +135,7 @@ public:
   void dispatchSceneEvent(SceneAsset& scene,
                           SceneEvent event,
                           const uuids::uuid* object = nullptr,
-                          int slot = -1) const;
+                          int slot = -1);
 
   // Attach any scripts that haven't been attached yet, without running start()/fixedUpdate on them.
   // Instances whose component has left the scene are stopped and detached first, so this does run
@@ -152,6 +156,7 @@ private:
   RuntimeFactory m_makeRuntime;
   std::vector<std::filesystem::path> m_scriptDirectories;
   std::unique_ptr<ScriptRuntime> m_engine;
+  std::shared_ptr<ScriptTimes> m_times = std::make_shared<ScriptTimes>();
 
   struct ExposedField {
     std::string name;
@@ -207,7 +212,15 @@ private:
   ScriptsSnapshot m_scriptsSnapshot;
   float m_timeSinceLastSnapshot = 0.0f;
 
+  // How many spawns deep a chain of spawning constructors is.
+  int m_spawnAttachDepth = 0;
+
   void ensureEngine();
+
+  // The BindingContext::AttachSpawnedFn every script pass installs, with `context` the ScriptSystem.
+  static void attachSpawnedScripts(void* context, Object& root);
+
+  void attachSubtree(Object& object);
 
   // syncFields refreshes the data blobs of whatever the caller drives, right before a reload discards the
   // live instances.

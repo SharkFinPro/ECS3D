@@ -7,6 +7,8 @@ full notes are in [docs/architecture/scripting.md](../../../docs/architecture/sc
 - `ScriptSystem` drives scripts through the `ScriptRuntime` interface and does not include the CLR host, so the test
   suite tests it against a fake. `ScriptEngine` is the CLR-backed implementation, built by `ScriptEngineFactory`.
   Those two files are `ECS3DScripting`; everything else is the CLR-free `ECS3DScriptingCore`, which the suite links.
+- A new callback into a script is timed with `ScriptTimes::measure` around the runtime call
+  ([profiling.md](../../../docs/architecture/profiling.md#script-class-times)).
 - Each native binding is a function-pointer struct mirrored by a C# `[StructLayout(Sequential)]` struct and
   registered through `Bridge`. **Add new fields at the end of both**, or the layouts stop matching.
 - `bindings/` covers Transform, RigidBody, InputUtils, World, Camera, Collider, ModelRenderer, LightRenderer,
@@ -20,6 +22,8 @@ full notes are in [docs/architecture/scripting.md](../../../docs/architecture/sc
   replicates it after the tick. `BindingContext::PreviewScope` must swap every buffer and counter a script can
   write, a new one included. While a `ScriptPassGuard` is alive, `ObjectManager::addObject` queues a new object
   instead of growing the vector a script pass iterates.
+- A spawned object has script instances while still in `getPendingAdditions()`, so a loop that looks for
+  instances (orphan sweep, field sync, stop) has to include that list.
 - Scripts reach `sim` only through data: forces queue on the `RigidBody`, queries arrive as function pointers
   `ServerApp` injects into `BindingContext`, and collision events arrive as plain uuid pairs. This library does not
   link `sim`.

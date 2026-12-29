@@ -32,10 +32,14 @@ add_library(${PROJECT_NAME}
   ProjectChecksum.h
   ProjectFingerprint.cpp
   ProjectFingerprint.h
+  ProjectChecker.cpp
+  ProjectChecker.h
   ProjectOrigin.cpp
   ProjectOrigin.h
   ProjectPaths.cpp
   ProjectPaths.h
+  ProjectSchema.cpp
+  ProjectSchema.h
   ProjectSerializer.cpp
   ProjectSerializer.h
   ProjectPacker.cpp
@@ -150,6 +154,8 @@ add_library(${PROJECT_NAME}
   terrain/TerrainVolume.h
   objects/Object.cpp
   objects/Object.h
+  objects/ObjectIndex.cpp
+  objects/ObjectIndex.h
   objects/ObjectManager.cpp
   objects/ObjectManager.h
   objects/CameraSelection.cpp

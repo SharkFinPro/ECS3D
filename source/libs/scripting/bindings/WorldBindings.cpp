@@ -106,27 +106,9 @@ const char* WorldBindingsProvider::bindFindObjectByName(const char* name)
     return store("");
   }
 
-  const std::string target(name);
-  for (const auto& object : objectManager->getAllObjects())
-  {
-    if (object->getName() == target)
-    {
-      return store(uuids::to_string(object->getUUID()));
-    }
-  }
+  const auto object = objectManager->findObjectByName(name);
 
-  // An object a script spawned earlier in this same pass is still only pending (see ObjectManager::
-  // addObject / ScriptPassGuard) - objectExists/getObjectName/destroyObject already see it through
-  // getObjectByUUID, so a name lookup has to as well, or the world it describes is inconsistent.
-  for (const auto& object : objectManager->getPendingAdditions())
-  {
-    if (object->getName() == target)
-    {
-      return store(uuids::to_string(object->getUUID()));
-    }
-  }
-
-  return store("");
+  return store(object ? uuids::to_string(object->getUUID()) : "");
 }
 
 const char* WorldBindingsProvider::bindGetObjectName(const char* uuid)
@@ -322,6 +304,9 @@ const char* WorldBindingsProvider::bindSpawnPrefab(const char* prefabUuid, const
 
   // One recorded spawn: Object::pack carries the whole subtree, so the client splices in the same tree.
   BindingContext::recordSpawn(object);
+
+  // Last, so a constructor sees the placed object and cannot overwrite the string returned below.
+  BindingContext::attachSpawned(*object);
 
   return store(uuids::to_string(object->getUUID()));
 }

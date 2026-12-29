@@ -1,0 +1,69 @@
+#ifndef OBJECTINDEX_H
+#define OBJECTINDEX_H
+
+#include <cstdint>
+#include <memory>
+#include <set>
+#include <string>
+#include <unordered_map>
+#include <utility>
+#include <uuid.h>
+
+class Object;
+
+// An ObjectManager's uuid and name lookups. It holds no references: the manager removes an object before it
+// lets go of it. Where keys repeat, the object first in getAllObjects() order wins, then the pending ones.
+class ObjectIndex {
+public:
+  ObjectIndex() = default;
+  ~ObjectIndex();
+
+  ObjectIndex(const ObjectIndex&) = delete;
+  ObjectIndex& operator=(const ObjectIndex&) = delete;
+
+  // A repeated add keeps the first place, as the object's first position in the list does.
+  void add(Object& object, bool pending);
+
+  // Moves a pending object behind every placed one, adding it if it is not indexed.
+  void place(Object& object);
+
+  void remove(Object& object);
+
+  // For leaving getAllObjects(): an object still waiting among the pending additions stays findable.
+  void removePlaced(Object& object);
+
+  // Re-reads the object's uuid and name. Object calls this after writing either.
+  void refresh(Object& object);
+
+  void clear();
+
+  [[nodiscard]] std::shared_ptr<Object> findByUUID(const uuids::uuid& uuid) const;
+
+  [[nodiscard]] std::shared_ptr<Object> findByName(const std::string& name) const;
+
+private:
+  // Ordered by sequence, so the winner of a repeated key is at the front.
+  using Bucket = std::set<std::pair<uint64_t, Object*>>;
+
+  // The keys are the ones the object is filed under, which may be behind the object's own until refresh.
+  struct Record {
+    uuids::uuid uuid;
+    std::string name;
+    uint64_t sequence = 0;
+  };
+
+  // Set on a pending object's sequence, so it sorts after every placed one.
+  static constexpr uint64_t pendingBit = uint64_t{1} << 63;
+
+  std::unordered_map<Object*, Record> m_records;
+  std::unordered_map<uuids::uuid, Bucket> m_byUUID;
+  std::unordered_map<std::string, Bucket> m_byName;
+
+  uint64_t m_nextSequence = 0;
+
+  void file(Object& object, const Record& record);
+
+  void unfile(Object& object, const Record& record);
+};
+
+#endif //OBJECTINDEX_H

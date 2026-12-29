@@ -21,6 +21,7 @@ namespace net {
 
 enum class ComponentType : uint8_t;
 class Component;
+class ObjectIndex;
 
 // A wire or JSON payload can claim arbitrarily deep object nesting; recursing that deep in
 // Object::unpack, Object::loadChildren, or ObjectManager::reassignUUIDs would exhaust the stack before
@@ -42,6 +43,10 @@ public:
 
   Object(const nlohmann::json& objectData,
          ObjectManager* manager);
+
+  // A copy would share the index entry and manager of the original without being registered itself.
+  Object(const Object&) = delete;
+  Object& operator=(const Object&) = delete;
 
   // depth is the nesting level of the children being built (the caller's own depth + 1); defaulted so
   // every existing call site still means "load the direct children of this object". Throws past
@@ -105,6 +110,8 @@ public:
   void unpack(net::MessageReader& messageReader, std::size_t depth = 0);
 
 private:
+  friend class ObjectIndex;
+
   // Descendants resolve their world transform through this object only while it has a Transform, so one
   // arriving or leaving must move their world stamps.
   void refreshChildWorldStamps() const;
@@ -113,6 +120,9 @@ private:
   std::vector<std::shared_ptr<Component>> m_scripts;
 
   ObjectManager* m_manager = nullptr;
+
+  // Set only while a manager's index holds this object, so a removed object never reaches it.
+  ObjectIndex* m_index = nullptr;
 
   // Whether this object has been started, so a component added to it mid-run is started too.
   bool m_started = false;
@@ -130,6 +140,9 @@ private:
   [[nodiscard]] std::shared_ptr<Component> getComponent(ComponentType type) const;
 
   void loadFromJSON(const nlohmann::json& objectData);
+
+  // Every write of m_uuid or m_name on a registered object is followed by this.
+  void refreshIndex();
 
   // A component's own exception says what was wrong with the value but not whose value it was, and the
   // project load aborts on the first one, so the name and uuid are prepended before it propagates.

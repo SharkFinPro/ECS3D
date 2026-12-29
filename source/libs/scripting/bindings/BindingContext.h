@@ -47,6 +47,23 @@ public:
   // The slots held by connections, ascending.
   using PlayerSlotsQuery = std::function<std::vector<int32_t>()>;
 
+  using AttachSpawnedFn = void(*)(void* context, Object& root);
+
+  // While alive, attachSpawned hands what a script spawned to `attach`; a null one does nothing. The previous
+  // one comes back on destruction.
+  class SpawnAttachScope {
+  public:
+    SpawnAttachScope(AttachSpawnedFn attach, void* context);
+    ~SpawnAttachScope();
+
+    SpawnAttachScope(const SpawnAttachScope&) = delete;
+    SpawnAttachScope& operator=(const SpawnAttachScope&) = delete;
+
+  private:
+    AttachSpawnedFn m_previousAttach;
+    void* m_previousContext;
+  };
+
   // Points the bindings at objectManager with empty buffers and counters, and puts the previous pointer and
   // buffers back on destruction, so what runs inside it reaches nothing the app will drain.
   class PreviewScope {
@@ -78,6 +95,9 @@ public:
   [[nodiscard]] static AssetRegistry* getAssetRegistry();
 
   static void recordSpawn(const std::shared_ptr<Object>& object);
+
+  // Creates the script instances of a spawned subtree now, so the spawning script can reach them.
+  static void attachSpawned(Object& root);
 
   static void recordDestroy(const uuids::uuid& objectUUID);
 
@@ -167,6 +187,9 @@ private:
   static Preloads s_preloads;
 
   static float s_stepSeconds;
+
+  static AttachSpawnedFn s_attachSpawned;
+  static void* s_attachContext;
 
   static RaycastFn s_raycast;
   static OverlapSphereFn s_overlapSphere;
