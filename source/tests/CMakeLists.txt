@@ -182,6 +182,7 @@ add_executable(${PROJECT_NAME}
   WorldBindingsTest.cpp
   ModelFileReferencesTest.cpp
   WorldDestroyTest.cpp
+  MeshCheckTest.cpp
   ModelImportCheckTest.cpp
   ProjectErrorListTest.cpp
   ModelRendererBindingsTest.cpp
