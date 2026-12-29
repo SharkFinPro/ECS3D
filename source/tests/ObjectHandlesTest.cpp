@@ -244,6 +244,24 @@ namespace {
     fixtures::expectNear(fixtures::positionOf(last), glm::vec3(6.0f));
   }
 
+  TEST_F(ObjectHandlesTest, BatchCallsKeepTheHandleOfAnObjectWithoutATransform)
+  {
+    const auto bare = fixtures::addObject(scene, "bare");
+    const auto placed = fixtures::addObject(scene, "placed", glm::vec3(1, 0, 0));
+    uint64_t handles[] = { acquire(bare), acquire(placed) };
+    bare->removeComponent(bare->getComponent<Transform>(ComponentType::transform));
+
+    glm::vec3 positions[] = { glm::vec3(7.0f), glm::vec3(7.0f) };
+    EXPECT_EQ(transform.getPositions(handles, 2, positions), 1);
+    fixtures::expectNear(positions[0], glm::vec3(0));
+    EXPECT_NE(handles[0], 0u);
+
+    const glm::vec3 targets[] = { glm::vec3(4.0f), glm::vec3(5.0f) };
+    EXPECT_EQ(transform.setPositions(handles, 2, targets), 1);
+    fixtures::expectNear(fixtures::positionOf(placed), glm::vec3(5.0f));
+    EXPECT_NE(handles[0], 0u);
+  }
+
   // Run with --gtest_also_run_disabled_tests.
   TEST_F(ObjectHandlesTest, DISABLED_TimesTenThousandTransformReadsATick)
   {
