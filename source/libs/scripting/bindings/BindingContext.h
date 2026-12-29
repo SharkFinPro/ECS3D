@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 #include <uuid.h>
@@ -54,6 +55,7 @@ public:
     std::vector<OneShotSound> m_sounds;
     std::size_t m_soundsThisTick;
     bool m_soundCapWarned;
+    std::unordered_set<int32_t> m_cursorLocks;
   };
 
   static void setObjectManager(ObjectManager* objectManager);
@@ -107,6 +109,12 @@ public:
   // For a stopped or changed scene: drops the queued sounds and lets the cap warn again.
   static void discardSounds();
 
+  // The player slots whose scripts want the cursor locked. Unlike the buffers above it persists across ticks: the
+  // app sends each view its slot's state.
+  static void setCursorLockWanted(int32_t playerSlot, bool wanted);
+  [[nodiscard]] static bool isCursorLockWanted(int32_t playerSlot);
+  static void clearCursorLocks();
+
   // The fixed step in seconds that script velocities are converted with: a velocity in meters per second is
   // stored as a displacement per tick. ScriptSystem sets it from each tick's dt; before the first tick it is the
   // server's reference step.
@@ -134,6 +142,8 @@ private:
   static std::vector<OneShotSound> s_sounds;
   static std::size_t s_soundsThisTick;
   static bool s_soundCapWarned;
+
+  static std::unordered_set<int32_t> s_cursorLocks;
 
   static float s_stepSeconds;
 

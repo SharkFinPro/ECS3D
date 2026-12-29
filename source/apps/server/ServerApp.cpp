@@ -487,6 +487,7 @@ void ServerApp::run()
     // Runs every iteration, ticked or not, and after any snapshot. Sounds queued while no connection has joined are
     // discarded here, not kept for a later joiner.
     broadcastSounds();
+    sendCursorLocks();
 
     // On wall time, not on ticks: a stopped scene or a paused sim still streams terrain to a joiner.
     {
@@ -767,6 +768,7 @@ void ServerApp::discardScriptBuffers()
   [[maybe_unused]] const auto componentEdits = BindingContext::takeComponentEdits();
   [[maybe_unused]] const auto componentChanges = BindingContext::takeStructuralComponentChanges();
   BindingContext::discardSounds();
+  BindingContext::clearCursorLocks();
 }
 
 void ServerApp::notifyPlayerJoined(const int32_t slot) const

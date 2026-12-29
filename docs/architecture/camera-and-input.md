@@ -34,7 +34,7 @@ object) using a **nonce** handshake: the client tags its `join` with a random no
 matches its own. The handshake's build and parse live in
 `data/Replication.{h,cpp}` (see [replication.md](replication.md)). `PlayerScript` mouse-look rotates the
 object's `Transform` from `input.mouseDelta()` while right-click is held (matching the free-fly camera's own
-gesture) and zeroes `RigidBody` angular velocity each tick so a collision-induced spin can't fight the look. It also
+gesture), or at all times with **Lock Cursor** on, and zeroes `RigidBody` angular velocity each tick so a collision-induced spin can't fight the look. It also
 writes its look angles back to the `Transform` whenever a collision tilted it or stored an alternate Euler triple, and
 steers by its own look yaw rather than one read from the `Transform`;
 movement is relative to the `Camera.direction` (via `CameraBindings`, see [scripting.md](scripting.md)) rotated by that yaw, not a hardcoded
@@ -48,6 +48,28 @@ is true — the same signal `vke` gates its free-fly camera on. The keyboard sti
 `input::capture` reports the snapshot as focused when the main window or any detached ImGui panel window (a
 multi-viewport platform window) has focus; an unfocused snapshot carries no keys, mouse motion, scroll or buttons
 (`InputFocus.h`), and the server releases everything the slot held.
+
+**Cursor lock.** A script asks for its player's cursor with `input.setCursorLocked` (`PlayerScript` does so while its
+**Lock Cursor** field is on). The wish is per slot and lives in `BindingContext`, so a preview cannot reach it. After
+each server loop iteration `CursorLockRoster` sends a `cursorLock` message to each joined connection whose state
+changed, which covers a script changing it and a connection taking the slot. Stopping, switching or loading a scene
+drops every wish, and a player leaving a slot drops that slot's.
+
+The view decides whether to hold the cursor (`render/CursorLock.h`, headless). All of these must hold: the server
+wishes it, the main window is focused, no menu, popup or text field is open (the client's sound window and
+connection notices count), the scene is running, and the view looks through this player's own camera. In the editor
+the scene view must also be focused, so a scene view detached into its own window never locks, and the free-fly
+camera's right-drag is unaffected. Escape and lost focus release the cursor until a left click in the scene view
+(not Ctrl+click in the editor, which picks); returning to the window alone does not take it. The other conditions
+release it only while they hold.
+
+`render/CursorGrab` applies the decision: `GLFW_CURSOR_DISABLED` plus raw mouse motion where supported, restored on
+release and on destruction. ImGui's GLFW backend keeps following the virtual cursor of a disabled window, so the
+grab also sets `ImGuiConfigFlags_NoMouse`, which ends hovering but still tracks buttons. The editor keeps the scene
+view focused while locked, since a click on nothing would unfocus it. While locked, the mouse position and cursor
+ray sent are the center of the view, and mouse movement alone sends an `inputState`. The two captures around a lock
+change carry no movement, as the reported position jumps there, and neither does any capture while a wish is
+released, so a freed cursor does not turn the camera.
 
 **Presses between frames.** Each app owns an `input::KeyEventRecorder`, which collects the window's key presses and
 releases so a tap inside one frame is sent, and takes them on every capture, sent or not. `inputState` carries them

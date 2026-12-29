@@ -50,6 +50,8 @@ public unsafe struct InputUtilsBindings
     public delegate* unmanaged<IntPtr, int, bool> wasMouseButtonPressedThisTickForObject;
     public delegate* unmanaged<IntPtr, int, bool> wasMouseButtonReleasedThisTickForObject;
     public delegate* unmanaged<int, bool> wasKeyPressedThisTick;
+    public delegate* unmanaged<IntPtr, bool, void> setCursorLockedForObject;
+    public delegate* unmanaged<IntPtr, bool> isCursorLockedForObject;
 }
 
 // Player-agnostic input: reads the aggregate across all players (a key is pressed if any player presses
@@ -120,6 +122,14 @@ public sealed unsafe class PlayerInput
 
     public bool mouseButtonReleased(MouseButton button) =>
         NativeBindings.InputUtils.wasMouseButtonReleasedThisTickForObject(_uuid, (int)button);
+
+    // Asks this player's view to hide and lock the cursor, so mouseDelta turns without end. The view frees it on
+    // Escape, lost focus or an open menu, and sends no mouse movement while it is free. A click in the scene view
+    // takes it back. The wish ends when the scene stops or the player leaves.
+    public void setCursorLocked(bool locked) => NativeBindings.InputUtils.setCursorLockedForObject(_uuid, locked);
+
+    // The wish a script set, not whether the view holds the cursor at this moment.
+    public bool isCursorLocked() => NativeBindings.InputUtils.isCursorLockedForObject(_uuid);
 
     // The world ray under the cursor, for World.raycast. False when the player's view has no scene camera
     // or the cursor is outside it.

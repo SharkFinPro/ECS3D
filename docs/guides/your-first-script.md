@@ -55,7 +55,8 @@ Every `ScriptBase` has these members:
   copy of `PlayerScript.cs`) must drop its manual `dt` and give velocities in meters per second; field values tuned
   in world units per second divide by 5.
 - `input`: this script's own player's keys and mouse, resolved through a Player Controller on the same
-  object.
+  object. `setCursorLocked(true)` hides that player's cursor so `mouseDelta()` turns without end. Escape, lost focus
+  and open menus free it, and no mouse movement arrives while it is free. The wish ends when the scene stops.
 - `camera`: this object's Camera component.
 - `EntityId`: the object's uuid, a string.
 

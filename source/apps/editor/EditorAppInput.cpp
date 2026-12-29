@@ -4,9 +4,11 @@
 #include <objects/ObjectManager.h>
 #include <objects/components/Component.h>
 #include <RenderSystem.h>
+#include <CursorGrab.h>
 #include <InputCapture.h>
 #include <KeyEventRecorder.h>
 #include <InputView.h>
+#include <PlayerSlots.h>
 #include <Replication.h>
 #include <PickClick.h>
 #include <Selection.h>
@@ -81,6 +83,30 @@ void EditorApp::handlePicking()
   });
 }
 
+void EditorApp::updateCursorLock()
+{
+  auto inputs = m_cursorGrab->readInputs(*m_sceneView);
+  // A click in the scene view counts as focusing it, since the view reports focus only from the next frame.
+  inputs.windowFocused = inputs.windowFocused && (m_sceneView->isFocused() || inputs.sceneClicked);
+  // Ctrl+click picks an object.
+  inputs.sceneClicked = inputs.sceneClicked && !ImGui::GetIO().KeyCtrl;
+  inputs.wanted = m_cursorWanted;
+  inputs.sceneRunning = m_sceneStatus == SceneStatus::running;
+
+  const auto scene = m_sceneManager->getCurrentScene();
+  inputs.throughPlayerCamera = scene && m_viewCameraObject
+    && findPlayerCamera(*scene->getObjectManager(), m_playerSlot) == m_viewCameraObject;
+
+  m_cursorLock.update(inputs);
+  m_cursorGrab->set(m_cursorLock.isLocked());
+
+  // A click with ImGui's mouse off lands on nothing, which would take focus from the scene view.
+  if (m_cursorLock.isLocked())
+  {
+    ImGui::SetWindowFocus(m_sceneViewName.c_str());
+  }
+}
+
 input::InputSnapshot EditorApp::captureGatedInput() const
 {
   const auto& io = ImGui::GetIO();
@@ -112,8 +138,15 @@ input::InputSnapshot EditorApp::captureGatedInput() const
 
   // The same gate as the buttons: a free-fly or unfocused view carries no camera, so no ray can be cast.
   const auto rect = m_sceneView->getRect();
-  input::setView(snapshot, io.MousePos.x, io.MousePos.y, { rect.x, rect.y, rect.width, rect.height },
+  const input::ViewRect viewRect{ rect.x, rect.y, rect.width, rect.height };
+  input::setView(snapshot, io.MousePos.x, io.MousePos.y, viewRect,
                  mouseDrivesGame ? m_viewCameraObject : std::nullopt);
+
+  if (m_cursorLock.isLocked())
+  {
+    const auto origin = ImGui::GetMainViewport()->Pos;
+    input::pinToViewCenter(snapshot, viewRect, origin.x, origin.y);
+  }
 
   return snapshot;
 }
@@ -129,13 +162,16 @@ bool EditorApp::hasInputChanged(const input::InputSnapshot& snapshot) const
     || snapshot.view != m_lastView;
 
   const bool scrolled = snapshot.scrollY != 0.0f;
+  // A locked cursor's position never changes, so its movement alone has to send.
+  const bool moved = snapshot.mouseDeltaX != 0.0f || snapshot.mouseDeltaY != 0.0f;
 
-  return !m_inputSent || discreteChanged || scrolled || !snapshot.keyEvents.empty();
+  return !m_inputSent || discreteChanged || scrolled || moved || !snapshot.keyEvents.empty();
 }
 
 void EditorApp::sendInput()
 {
-  const input::InputSnapshot snapshot = captureGatedInput();
+  input::InputSnapshot snapshot = captureGatedInput();
+  m_cursorLock.filterCapture(snapshot);
 
   if (!hasInputChanged(snapshot))
   {

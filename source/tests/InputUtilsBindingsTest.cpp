@@ -49,6 +49,7 @@ namespace {
     void TearDown() override
     {
       BindingContext::setObjectManager(nullptr);
+      BindingContext::clearCursorLocks();
       InputState::removeSlot(slotA);
       InputState::removeSlot(slotB);
       InputState::removeSlot(0);
@@ -70,6 +71,51 @@ namespace {
     std::string uuidA;
     std::string uuidB;
   };
+
+  TEST_F(InputUtilsBindingsTest, ACursorLockWishBelongsToTheObjectsPlayerUntilCleared)
+  {
+    bindings.setCursorLockedForObject(uuidA.c_str(), true);
+
+    EXPECT_TRUE(bindings.isCursorLockedForObject(uuidA.c_str()));
+    EXPECT_TRUE(BindingContext::isCursorLockWanted(slotA));
+    EXPECT_FALSE(bindings.isCursorLockedForObject(uuidB.c_str()));
+    EXPECT_FALSE(BindingContext::isCursorLockWanted(slotB));
+
+    bindings.setCursorLockedForObject(uuidA.c_str(), false);
+    EXPECT_FALSE(bindings.isCursorLockedForObject(uuidA.c_str()));
+
+    bindings.setCursorLockedForObject(uuidA.c_str(), true);
+    BindingContext::clearCursorLocks();
+    EXPECT_FALSE(BindingContext::isCursorLockWanted(slotA));
+  }
+
+  TEST_F(InputUtilsBindingsTest, AnObjectWithoutAPlayerControllerAsksForNoCursorLock)
+  {
+    const auto plain = uuidOf(fixtures::addObject(scene, "plain"));
+
+    bindings.setCursorLockedForObject(plain.c_str(), true);
+    bindings.setCursorLockedForObject("not a uuid", true);
+
+    EXPECT_FALSE(bindings.isCursorLockedForObject(plain.c_str()));
+    EXPECT_FALSE(BindingContext::isCursorLockWanted(0));
+
+    bindings.setCursorLockedForObject(uuidA.c_str(), true);
+    EXPECT_TRUE(bindings.isCursorLockedForObject(uuidA.c_str()));
+  }
+
+  TEST_F(InputUtilsBindingsTest, APreviewCannotChangeTheRealCursorLockWishes)
+  {
+    bindings.setCursorLockedForObject(uuidA.c_str(), true);
+
+    {
+      const BindingContext::PreviewScope preview(*scene.objectManager);
+      EXPECT_FALSE(BindingContext::isCursorLockWanted(slotA));
+      bindings.setCursorLockedForObject(uuidB.c_str(), true);
+    }
+
+    EXPECT_TRUE(BindingContext::isCursorLockWanted(slotA));
+    EXPECT_FALSE(BindingContext::isCursorLockWanted(slotB));
+  }
 
   TEST_F(InputUtilsBindingsTest, EachObjectReadsItsOwnPlayersKeysFocusAndEdges)
   {

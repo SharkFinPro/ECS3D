@@ -50,6 +50,7 @@
 #include <EditorGizmoSettings.h>
 #include <EditorScriptSettings.h>
 #include <EditorLayoutSettings.h>
+#include <CursorGrab.h>
 #include <KeyEventRecorder.h>
 #include <KeybindDispatcher.h>
 #include <GizmoVisibility.h>
@@ -136,6 +137,7 @@ EditorApp::EditorApp(LaunchOptions options)
 
   createRenderer();
   m_keyEventRecorder = std::make_unique<input::KeyEventRecorder>(m_renderer);
+  m_cursorGrab = std::make_unique<input::CursorGrab>(m_renderer);
 
   setupKeybinds();
 
@@ -541,6 +543,7 @@ void EditorApp::run()
         m_connectionTracker.onLoss(!m_options.launchLocalServer);
         logMessage("Error", editorConnectionLogMessage(m_connectionTracker.state()));
         m_serverEditable = false;
+        m_cursorWanted = false;
         m_remoteStats.disconnected();
         // The server will never answer a released stroke's final-state request now.
         cancelTerrainStroke();
@@ -560,6 +563,8 @@ void EditorApp::run()
 
     {
       ECS3D_PROFILE_SCOPE("Input");
+
+      updateCursorLock();
 
       if (m_joined)
       {

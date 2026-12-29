@@ -59,7 +59,9 @@ InputUtilsBindings InputUtilsBindingsProvider::getBindings()
     .cursorRayForObject = &bindCursorRayForObject,
     .wasMouseButtonPressedThisTickForObject = &bindWasMouseButtonPressedThisTickForObject,
     .wasMouseButtonReleasedThisTickForObject = &bindWasMouseButtonReleasedThisTickForObject,
-    .wasKeyPressedThisTick = &bindWasKeyPressedThisTick
+    .wasKeyPressedThisTick = &bindWasKeyPressedThisTick,
+    .setCursorLockedForObject = &bindSetCursorLockedForObject,
+    .isCursorLockedForObject = &bindIsCursorLockedForObject
   };
 }
 
@@ -190,4 +192,18 @@ bool InputUtilsBindingsProvider::bindWasMouseButtonReleasedThisTickForObject(con
 bool InputUtilsBindingsProvider::bindWasKeyPressedThisTick(const int key)
 {
   return InputState::wasAnyKeyPressedThisTick(key);
+}
+
+void InputUtilsBindingsProvider::bindSetCursorLockedForObject(const char* uuid, const bool locked)
+{
+  if (const auto slot = playerSlotOf(uuid))
+  {
+    BindingContext::setCursorLockWanted(*slot, locked);
+  }
+}
+
+bool InputUtilsBindingsProvider::bindIsCursorLockedForObject(const char* uuid)
+{
+  const auto slot = playerSlotOf(uuid);
+  return slot.has_value() && BindingContext::isCursorLockWanted(*slot);
 }

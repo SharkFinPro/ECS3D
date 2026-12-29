@@ -33,6 +33,9 @@ struct InputUtilsBindings
   bool(*wasMouseButtonReleasedThisTickForObject)(const char* uuid, int button);
   // Player-agnostic: any player pressed the key this tick.
   bool(*wasKeyPressedThisTick)(int key);
+  // Asks the player's view to lock the cursor, or withdraws that wish; the getter reads the wish.
+  void(*setCursorLockedForObject)(const char* uuid, bool locked);
+  bool(*isCursorLockedForObject)(const char* uuid);
 };
 
 class InputUtilsBindingsProvider {
@@ -67,6 +70,10 @@ private:
   static bool bindWasMouseButtonReleasedThisTickForObject(const char* uuid, int button);
 
   static bool bindWasKeyPressedThisTick(int key);
+
+  static void bindSetCursorLockedForObject(const char* uuid, bool locked);
+
+  static bool bindIsCursorLockedForObject(const char* uuid);
 };
 
 

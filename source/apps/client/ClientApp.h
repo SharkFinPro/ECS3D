@@ -2,6 +2,7 @@
 #define CLIENTAPP_H
 
 #include <VulkanEngine/components/window/Window.h>
+#include <CursorLock.h>
 #include <DriftDetector.h>
 #include <Lane.h>
 #include <Protocol.h>
@@ -38,6 +39,7 @@ class RenderSystem;
 class SettingsStore;
 
 namespace input {
+  class CursorGrab;
   class KeyEventRecorder;
 }
 
@@ -99,6 +101,11 @@ private:
 
   std::shared_ptr<vke::VulkanEngine> m_renderer;
   std::unique_ptr<input::KeyEventRecorder> m_keyEventRecorder;
+  // After the renderer: destroying it releases the cursor through the window.
+  std::unique_ptr<input::CursorGrab> m_cursorGrab;
+  input::CursorLock m_cursorLock;
+  // What the server last said a script wants.
+  bool m_cursorWanted = false;
   std::shared_ptr<vke::View> m_sceneView;
   std::shared_ptr<GpuAssetCache> m_assetCache;
   std::shared_ptr<RenderSystem> m_renderSystem;
@@ -162,6 +169,8 @@ private:
   void stopSpawnedServer();
 
   void displayConnecting();
+
+  void updateCursorLock();
 
   void sendInput();
 

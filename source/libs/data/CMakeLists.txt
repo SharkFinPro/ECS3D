@@ -22,6 +22,8 @@ add_library(${PROJECT_NAME}
   NewUuid.cpp
   NewUuid.h
   NewUuidSeed.h
+  CursorLockReplication.cpp
+  CursorLockReplication.h
   OneShotSound.cpp
   OneShotSound.h
   ScenePreviewWire.cpp

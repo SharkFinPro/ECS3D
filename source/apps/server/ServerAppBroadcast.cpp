@@ -285,6 +285,22 @@ void ServerApp::broadcastStructuralChanges() const
     });
 }
 
+void ServerApp::sendCursorLocks()
+{
+  const auto changes = m_cursorLocks.update(
+    std::vector<int32_t>(m_joinedConnections.begin(), m_joinedConnections.end()),
+    [this](const int32_t connId)
+    {
+      const auto slot = m_playerSlots.slotOf(connId);
+      return slot.has_value() && BindingContext::isCursorLockWanted(*slot);
+    });
+
+  for (const auto& [connId, locked] : changes)
+  {
+    m_netServer->sendTo(connId, replication::buildCursorLock(locked));
+  }
+}
+
 void ServerApp::broadcastSounds() const
 {
   replicateSounds(BindingContext::takeSounds(),

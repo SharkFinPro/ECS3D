@@ -125,6 +125,27 @@ public class InputAndScriptBaseTests : IDisposable
   }
 
   [Fact]
+  public void PlayerInput_CursorLockPassesTheWishAndReadsItBack()
+  {
+    var input = new PlayerInput(Id);
+    FakeNatives.Set("InputUtils.isCursorLockedForObject", true);
+
+    input.setCursorLocked(true);
+    Assert.True(input.isCursorLocked());
+    input.setCursorLocked(false);
+
+    Assert.Equal(new[]
+    {
+      "InputUtils.setCursorLockedForObject(obj-1,1)",
+      "InputUtils.isCursorLockedForObject(obj-1)",
+      "InputUtils.setCursorLockedForObject(obj-1,0)"
+    }, FakeNatives.Calls);
+
+    FakeNatives.Set("InputUtils.isCursorLockedForObject", false);
+    Assert.False(input.isCursorLocked());
+  }
+
+  [Fact]
   public void InputUtils_WasPressedThisTickPassesTheKeyCode()
   {
     FakeNatives.Set("InputUtils.wasKeyPressedThisTick", true);

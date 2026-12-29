@@ -86,6 +86,12 @@ while playing is thrown away, and the scene returns to what you authored.
 
 These are fields on the Player prefab's `PlayerScript`, so you can change the keys in the Inspector.
 
+Turn on its **Lock Cursor** field to look by moving the mouse alone, with the cursor hidden, as in a first-person
+game. Press Escape to get the cursor back, and click the game view to lock it again. Switching to another window
+releases it the same way. An open menu or panel such as the client's sound window (F2) releases it until it closes.
+In the editor the lock needs the scene to be playing, the View set to your player's camera and the scene view
+focused and docked in the main window.
+
 In the editor, the mouse reaches the game only while the viewport looks through a scene camera. After pressing
 Play, choose your player's camera in the View combo in Scene Status. Choosing a slot in the Player combo
 (in the ... menu of Scene Status) points the View at that player's camera too. With the Editor Camera, the right-drag turns the editor's own

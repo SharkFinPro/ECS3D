@@ -46,6 +46,10 @@ one warning per scene run, and a stopped or switched scene drops what is still q
 like any other bad message. It needs no new `TransportBackend.ProtocolVersion`, since only the server sends it and a
 view that does not know the type ignores it. Playback is in [audio.md](audio.md#one-shot-sounds).
 
+A script's cursor lock wish is a `cursorLock` message (`data/CursorLockReplication.{h,cpp}`): one byte, sent to the
+player's connection alone when that connection's state changes. A view starts unlocked. What the view does with it is
+in [camera-and-input.md](camera-and-input.md).
+
 Every snapshot is sent for a `net::SnapshotReason` that `broadcastSnapshot` requires of its caller, and `ServerApp`
 records its payload size (without the type byte the traffic counters add), build time and recipients in a 32-entry
 `net::SnapshotLog`; the stats line reports the largest since the previous line.
