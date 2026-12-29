@@ -43,6 +43,11 @@ public:
 
   void removeObjectFromRoot(const std::shared_ptr<Object>& object);
 
+  // Appends object to parent's children (null = scene root), keeping its world transform or its local one. Safe
+  // during a script pass, pending additions included. The caller has checked canMoveUnder (Reparent.h).
+  void moveObject(const std::shared_ptr<Object>& object, const std::shared_ptr<Object>& parent,
+                  bool keepWorldTransform);
+
   // rootUUID, when given, is the uuid the copy's root takes instead of a generated one; its descendants'
   // uuids are then derived from it. Passed through to instantiateUnder - see there.
   void duplicateObject(const std::shared_ptr<Object>& object, const uuids::uuid* rootUUID = nullptr);
@@ -192,6 +197,9 @@ private:
   bool m_started = false;
 
   void eraseSubtree(const std::shared_ptr<Object>& object);
+
+  // Puts the pending roots other than skipped in the root list ahead of their flush.
+  void listPendingRoots(const std::shared_ptr<Object>& skipped);
 
   // Recursively replace the serialized object's (and its children's) uuids with new ones, and point every
   // HingeJoint or FixedJoint that names an object inside the tree at that object's new uuid (a reference to an

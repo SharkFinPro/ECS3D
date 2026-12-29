@@ -416,4 +416,43 @@ public class WorldWrapperTests : IDisposable
     FakeNatives.SetString("ComponentOps.getComponentTypes", "");
     Assert.Empty(World.getComponentTypes("u-1"));
   }
+
+  [Fact]
+  public void GetParent_PassesUuidAndReturnsParent()
+  {
+    FakeNatives.SetString("World.getParent", "p-1");
+
+    Assert.Equal("p-1", World.getParent("u-1"));
+    Assert.Equal(new[] { "World.getParent(u-1)" }, FakeNatives.Calls);
+  }
+
+  [Fact]
+  public void GetChildren_SplitsListAndEmptyIsEmptyArray()
+  {
+    FakeNatives.SetString("World.getChildren", "a,b");
+    Assert.Equal(new[] { "a", "b" }, World.getChildren("u-1"));
+
+    FakeNatives.SetString("World.getChildren", "");
+    Assert.Empty(World.getChildren("u-1"));
+  }
+
+  [Fact]
+  public void FindChild_PassesUuidAndName()
+  {
+    FakeNatives.SetString("World.findChild", "c-1");
+
+    Assert.Equal("c-1", World.findChild("u-1", "Muzzle"));
+    Assert.Equal(new[] { "World.findChild(u-1,Muzzle)" }, FakeNatives.Calls);
+  }
+
+  [Fact]
+  public void SetParent_KeepsTheWorldTransformUnlessToldNotTo()
+  {
+    FakeNatives.Set("World.setParent", true);
+
+    Assert.True(World.setParent("u-1", "p-1"));
+    Assert.True(World.setParent("u-1", "", false));
+
+    Assert.Equal(new[] { "World.setParent(u-1,p-1,1)", "World.setParent(u-1,,0)" }, FakeNatives.Calls);
+  }
 }

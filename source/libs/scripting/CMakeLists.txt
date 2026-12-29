@@ -26,6 +26,7 @@ add_library(ECS3DScriptingCore
   bindings/InputUtilsBindings.h
   bindings/WorldBindings.cpp
   bindings/WorldBindings.h
+  bindings/WorldHierarchyBindings.cpp
   bindings/ComponentOpsBindings.cpp
   bindings/ComponentOpsBindings.h
   bindings/CameraBindings.cpp

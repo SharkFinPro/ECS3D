@@ -272,17 +272,30 @@ void ServerApp::broadcastStructuralChanges() const
 {
   const auto scene = m_sceneManager->getCurrentScene();
 
-  replicateStructuralChanges(
-    scene ? scene->getObjectManager().get() : nullptr,
-    BindingContext::takeComponentEdits,
-    BindingContext::takeSpawned,
-    BindingContext::takeDestroyed,
-    BindingContext::takeStructuralComponentChanges,
-    [this](const net::Message& message) { m_netServer->broadcast(message); },
-    [this](const std::vector<uuids::uuid>& spawned, const std::vector<uuids::uuid>& destroyed)
-    {
-      notifyObjectEvents(spawned, destroyed);
-    });
+  const auto replicate = [this, &scene]
+  {
+    replicateStructuralChanges(
+      scene ? scene->getObjectManager().get() : nullptr,
+      BindingContext::takeComponentEdits,
+      BindingContext::takeMoves,
+      BindingContext::takeSpawned,
+      BindingContext::takeDestroyed,
+      BindingContext::takeStructuralComponentChanges,
+      [this](const net::Message& message) { m_netServer->broadcast(message); },
+      [this](const std::vector<uuids::uuid>& spawned, const std::vector<uuids::uuid>& destroyed)
+      {
+        notifyObjectEvents(spawned, destroyed);
+      });
+  };
+
+  replicate();
+
+  // An object event handler that moved something: its local transform must not reach a view's state delta
+  // before the move does.
+  if (BindingContext::hasMoves())
+  {
+    replicate();
+  }
 }
 
 void ServerApp::broadcastSounds() const

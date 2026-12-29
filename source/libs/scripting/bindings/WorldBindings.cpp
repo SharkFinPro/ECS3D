@@ -79,7 +79,11 @@ WorldBindings WorldBindingsProvider::getBindings()
     .setObjectName = &bindSetObjectName,
     .spawnEffect = &bindSpawnEffect,
     .playSound = &bindPlaySound,
-    .playSoundFor = &bindPlaySoundFor
+    .playSoundFor = &bindPlaySoundFor,
+    .getParent = &bindGetParent,
+    .getChildren = &bindGetChildren,
+    .findChild = &bindFindChild,
+    .setParent = &bindSetParent
   };
 }
 

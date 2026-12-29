@@ -68,6 +68,11 @@ Vectors are `System.Numerics.Vector3`. To reach other objects, use `World`:
   object and everything parented under it; `World.destroy(uuid, keepChildren: true)` moves the children up a level
   instead. It takes effect at the end of the tick. A spawn returns an empty string while the scene is stopped, for
   example from a constructor before you press Play.
+- `World.getParent(uuid)`, `World.getChildren(uuid)` and `World.findChild(uuid, name)` read the object tree.
+  `World.setParent(uuid, parentUuid)` moves an object under another one (`""` for the scene root) and keeps it where
+  it is; pass `false` as a third argument to keep its position relative to the parent instead. It returns false for a
+  move that would make a loop, an unknown or destroyed object, or a stopped scene, and stopping the scene undoes it.
+  An object with its own rigid body keeps falling and colliding under its new parent.
 - `World.spawnEffect(effectUuid, position)` (or with a rotation in degrees as a third argument) plays a particle
   effect once where you say. The object removes itself when the effect has finished, so a looping effect stays until
   you destroy it.

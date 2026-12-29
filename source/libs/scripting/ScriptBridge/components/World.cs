@@ -21,6 +21,10 @@ public unsafe struct WorldBindings
     public delegate* unmanaged<IntPtr, float, float, float, float, float, float, IntPtr> spawnEffect;
     public delegate* unmanaged<IntPtr, float, float, float, float, byte, bool> playSound;
     public delegate* unmanaged<int, IntPtr, float, float, float, float, byte, bool> playSoundFor;
+    public delegate* unmanaged<IntPtr, IntPtr> getParent;
+    public delegate* unmanaged<IntPtr, IntPtr> getChildren;
+    public delegate* unmanaged<IntPtr, IntPtr, IntPtr> findChild;
+    public delegate* unmanaged<IntPtr, IntPtr, bool, bool> setParent;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -84,6 +88,76 @@ public static unsafe class World
         finally
         {
             Marshal.FreeCoTaskMem(namePtr);
+            Marshal.FreeCoTaskMem(uuidPtr);
+        }
+    }
+
+    // The parent's uuid, or "" for an object at the scene root and for an unknown uuid.
+    public static string getParent(string uuid)
+    {
+        var uuidPtr = Marshal.StringToCoTaskMemUTF8(uuid);
+        try
+        {
+            return Marshal.PtrToStringUTF8(NativeBindings.World.getParent(uuidPtr)) ?? "";
+        }
+        finally
+        {
+            Marshal.FreeCoTaskMem(uuidPtr);
+        }
+    }
+
+    // The children's uuids in sibling order; empty for a leaf and for an unknown uuid.
+    public static string[] getChildren(string uuid)
+    {
+        var uuidPtr = Marshal.StringToCoTaskMemUTF8(uuid);
+        try
+        {
+            var raw = Marshal.PtrToStringUTF8(NativeBindings.World.getChildren(uuidPtr)) ?? "";
+            return raw.Length == 0 ? Array.Empty<string>() : raw.Split(',');
+        }
+        finally
+        {
+            Marshal.FreeCoTaskMem(uuidPtr);
+        }
+    }
+
+    // The first descendant of uuid with this name, or "". An object's direct children are checked before any
+    // of their descendants, then each child's subtree in turn, so a child wins over an earlier grandchild.
+    public static string findChild(string uuid, string name)
+    {
+        var uuidPtr = Marshal.StringToCoTaskMemUTF8(uuid);
+        var namePtr = Marshal.StringToCoTaskMemUTF8(name);
+        try
+        {
+            return Marshal.PtrToStringUTF8(NativeBindings.World.findChild(uuidPtr, namePtr)) ?? "";
+        }
+        finally
+        {
+            Marshal.FreeCoTaskMem(namePtr);
+            Marshal.FreeCoTaskMem(uuidPtr);
+        }
+    }
+
+    // Move an object under parentUuid ("" for the scene root), keeping where it is in the world. It goes last
+    // among its new siblings. A RigidBody stays the object's own and keeps simulating under its parent.
+    // Returns false, with a warning, for an unknown object or parent, itself or one of its descendants, an
+    // object being destroyed, a tree nested too deep, and while the scene is stopped. The move lasts until the
+    // scene stops.
+    public static bool setParent(string uuid, string parentUuid) => setParent(uuid, parentUuid, true);
+
+    // With keepWorldTransform false the object keeps its local transform, so it is placed relative to the new
+    // parent.
+    public static bool setParent(string uuid, string parentUuid, bool keepWorldTransform)
+    {
+        var uuidPtr = Marshal.StringToCoTaskMemUTF8(uuid);
+        var parentPtr = Marshal.StringToCoTaskMemUTF8(parentUuid);
+        try
+        {
+            return NativeBindings.World.setParent(uuidPtr, parentPtr, keepWorldTransform);
+        }
+        finally
+        {
+            Marshal.FreeCoTaskMem(parentPtr);
             Marshal.FreeCoTaskMem(uuidPtr);
         }
     }

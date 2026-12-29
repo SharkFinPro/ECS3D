@@ -2,6 +2,7 @@
 #define BINDINGCONTEXT_H
 
 #include <OneShotSound.h>
+#include <objects/Reparent.h>
 #include <glm/vec3.hpp>
 #include <cstddef>
 #include <cstdint>
@@ -52,6 +53,7 @@ public:
     std::vector<std::pair<uuids::uuid, std::shared_ptr<Component>>> m_componentEdits;
     std::vector<uuids::uuid> m_structuralComponentChanges;
     std::vector<OneShotSound> m_sounds;
+    ScriptMoves m_moves;
     std::size_t m_soundsThisTick;
     bool m_soundCapWarned;
   };
@@ -67,6 +69,17 @@ public:
   static void recordSpawn(const std::shared_ptr<Object>& object);
 
   static void recordDestroy(const uuids::uuid& objectUUID);
+
+  // Call before a script moves an object: the spawns recorded so far are packed while their trees are still as
+  // spawned, so a view builds each one before it replays the move.
+  static void sealSpawns();
+
+  // parent is null for the scene root.
+  static void recordMove(const Object& object, const Object* parent);
+
+  [[nodiscard]] static bool hasMoves();
+
+  [[nodiscard]] static ScriptMoves takeMoves();
 
   // A script mutated a component that isn't covered by the per-tick state delta (Transform only), so it
   // needs to replicate the same way the editor's own component edits do. Bindings can't reach the net
@@ -127,6 +140,7 @@ private:
 
   static std::vector<std::shared_ptr<Object>> s_spawned;
   static std::vector<uuids::uuid> s_destroyed;
+  static ScriptMoves s_moves;
   static std::vector<std::pair<uuids::uuid, std::shared_ptr<Component>>> s_componentEdits;
 
   static std::vector<uuids::uuid> s_structuralComponentChanges;
