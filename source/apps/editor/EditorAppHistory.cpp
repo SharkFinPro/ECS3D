@@ -107,6 +107,10 @@ void EditorApp::logMessage(const std::string& level, const std::string& message)
   {
     Log::error(LogCategory::editor, message);
   }
+  else if (level == "Warning")
+  {
+    Log::warn(LogCategory::editor, message);
+  }
   else
   {
     Log::info(LogCategory::editor, message);

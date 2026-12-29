@@ -7,6 +7,7 @@
 #include "DroppedFiles.h"
 #include "GuiComponents.h"
 #include "ImportBatch.h"
+#include "ModelMeshWarnings.h"
 #include "Selection.h"
 #include "TerrainCreateFlow.h"
 #include <AssetImport.h>
@@ -102,6 +103,11 @@ void AssetBrowserPanel::setLoadSceneCallback(LoadSceneCallback callback)
 void AssetBrowserPanel::setAddAssetCallback(AddAssetCallback callback)
 {
   m_onAddAsset = std::move(callback);
+}
+
+void AssetBrowserPanel::setImportWarningCallback(ImportWarningCallback callback)
+{
+  m_onImportWarning = std::move(callback);
 }
 
 void AssetBrowserPanel::setCreateTerrainCallback(CreateTerrainCallback callback)
@@ -762,6 +768,14 @@ bool AssetBrowserPanel::commitAsset(const std::optional<ImportClashChoice> choic
 
 void AssetBrowserPanel::publishImport(const ImportedFile& file)
 {
+  if (file.kind == ImportKind::model && m_onImportWarning)
+  {
+    for (const auto& warning : modelMeshWarnings(file.source))
+    {
+      m_onImportWarning(warning);
+    }
+  }
+
   if (AssetCreateFlow::keepsRecord(*m_assetRegistry, file.path))
   {
     m_assetCache->requestAssetReset();

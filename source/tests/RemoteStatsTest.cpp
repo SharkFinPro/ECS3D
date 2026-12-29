@@ -348,7 +348,7 @@ TEST_F(RemoteStatsTest, AnotherVersionIsUnsupportedWithoutThrowing)
   ASSERT_EQ(stats.history().size(), 1u);
   EXPECT_EQ(stats.state(), State::live);
 
-  EXPECT_NO_THROW(stats.apply(withVersion(packed, 2)));
+  EXPECT_NO_THROW(stats.apply(withVersion(packed, 1)));
   EXPECT_EQ(stats.state(), State::unsupported);
   EXPECT_EQ(stats.history().size(), 1u);
   EXPECT_EQ(stats.nodeCount(), 3u);
@@ -444,7 +444,7 @@ TEST_F(RemoteStatsTest, AWaitingStoreWithAnotherVersionTurnsLiveOnAGoodMessage)
   message.samples = {{100, 1, 0, {{1, 5, 1}}}};
   const auto packed = net::packServerStats(message, true);
 
-  stats.apply(withVersion(packed, 2));
+  stats.apply(withVersion(packed, 1));
   EXPECT_EQ(stats.state(), State::unsupported);
   EXPECT_EQ(stats.history().size(), 0u);
 

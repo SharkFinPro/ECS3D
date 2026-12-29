@@ -70,6 +70,7 @@ private:
   std::vector<uint32_t> m_frozenServerTicks;
   std::vector<ServerSnapshotRow> m_frozenSnapshots;
   uint16_t m_frozenConnections = 0;
+  std::vector<ServerScriptWindow> m_frozenScriptWindows;
 
   void displayHeader();
 

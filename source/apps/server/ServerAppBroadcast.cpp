@@ -206,6 +206,7 @@ void ServerApp::sendServerStatsIfDue(const std::chrono::steady_clock::time_point
   input.net = {m_netServer->traffic().totalOut(), m_netServer->traffic().totalIn(), m_netServer->connectionCount(),
                &m_snapshotLog};
   input.now = now;
+  input.scripts = m_scriptTimes.get();
 
   if (m_statsSubscriptions.empty())
   {

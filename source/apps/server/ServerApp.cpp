@@ -26,6 +26,7 @@
 #include <ParticleLifetimeSystem.h>
 #include <queries/SceneQueries.h>
 #include <ScriptSystem.h>
+#include <ScriptTimes.h>
 #include <ScriptDirectories.h>
 #include <ScriptEngineFactory.h>
 #include <bindings/InputState.h>
@@ -55,6 +56,7 @@ void ServerApp::buildScriptSystem()
   const auto scriptDirs = scripting::scriptDirectories(scripting::defaultUserScriptsDir, m_projectRoot);
   m_scriptSystem = std::make_shared<ScriptSystem>(makeScriptEngineFactory(m_host, scriptDirs, m_options.debugScripts),
                                                   scriptDirs);
+  m_scriptSystem->useTimes(m_scriptTimes);
 }
 
 ServerApp::ServerApp(LaunchOptions options)
@@ -65,6 +67,7 @@ ServerApp::ServerApp(LaunchOptions options)
     m_terrainStore(std::make_shared<terrain::TerrainStore>()),
     m_terrainBinder(std::make_shared<terrain::TerrainBinder>()),
     m_sceneManager(std::make_shared<SceneManager>()),
+    m_scriptTimes(std::make_shared<ScriptTimes>()),
     m_lane("server", 512),
     m_previousTime(std::chrono::steady_clock::now())
 {
@@ -401,6 +404,7 @@ void ServerApp::run()
       m_sampleOpenedAt = std::chrono::steady_clock::now();
     }
     m_lane.beginSample();
+    m_scriptTimes->setEnabled(shouldTimeScripts(m_options.statsIntervalSeconds, !m_statsSubscriptions.empty()));
 
     drainNetwork();
 
@@ -676,7 +680,7 @@ void ServerApp::logStatsIfDue(const std::chrono::steady_clock::time_point now)
 
   const NetStatsSample traffic{m_netServer->traffic().totalOut(), m_netServer->traffic().totalIn(),
                                m_netServer->connectionCount(), &m_snapshotLog};
-  const auto stats = gatherStats(m_lane, m_counters, m_statsCursor, traffic);
+  const auto stats = gatherStats(m_lane, m_counters, m_statsCursor, traffic, m_scriptTimes.get());
   if (stats.ticks == 0)
   {
     if (!m_statsIdle || hasNetActivity(stats))

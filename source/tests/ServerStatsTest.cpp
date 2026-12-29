@@ -31,6 +31,7 @@ namespace {
     stats.in = {{static_cast<uint8_t>(net::MessageType::inputState), 12, 480}};
     stats.snapshots = {{1500, 4096, net::SnapshotReason::join, 800, 1},
                        {20, 8192, net::SnapshotReason::scriptReload, 1200, 3}};
+    stats.scripts = {{"Spinner", 9000, 100}, {"Mover", 20, 2}};
     stats.connections = 3;
     stats.editors = 2;
     stats.objects = 85;
@@ -88,6 +89,14 @@ namespace {
       EXPECT_EQ(a.snapshots[i].recipients, b.snapshots[i].recipients);
     }
 
+    ASSERT_EQ(a.scripts.size(), b.scripts.size());
+    for (std::size_t i = 0; i < a.scripts.size(); ++i)
+    {
+      EXPECT_EQ(a.scripts[i].name, b.scripts[i].name) << i;
+      EXPECT_EQ(a.scripts[i].micros, b.scripts[i].micros) << i;
+      EXPECT_EQ(a.scripts[i].calls, b.scripts[i].calls) << i;
+    }
+
     EXPECT_EQ(a.connections, b.connections);
     EXPECT_EQ(a.editors, b.editors);
     EXPECT_EQ(a.objects, b.objects);
@@ -110,6 +119,7 @@ namespace {
     {
       message.write(static_cast<uint16_t>(0));
       message.write(static_cast<uint16_t>(0));
+      message.write(static_cast<uint8_t>(0));
       message.write(static_cast<uint8_t>(0));
       message.write(static_cast<uint8_t>(0));
       message.write(static_cast<uint8_t>(0));
@@ -152,6 +162,7 @@ namespace {
     b.message.write(static_cast<uint8_t>(0));
     b.message.write(static_cast<uint8_t>(0));
     b.message.write(static_cast<uint8_t>(0));
+    b.message.write(static_cast<uint8_t>(0));
     b.message.write(static_cast<uint16_t>(0));
     b.message.write(static_cast<uint16_t>(0));
     b.message.write(static_cast<uint32_t>(0));
@@ -175,6 +186,7 @@ namespace {
     b.message.write(static_cast<uint8_t>(0));
     b.message.write(static_cast<uint8_t>(0));
     b.message.write(static_cast<uint8_t>(0));
+    b.message.write(static_cast<uint8_t>(0));
     b.message.write(static_cast<uint16_t>(0));
     b.message.write(static_cast<uint16_t>(0));
     b.message.write(static_cast<uint32_t>(0));
@@ -192,6 +204,7 @@ namespace {
       b.message.write(static_cast<uint32_t>(i));
     }
 
+    b.message.write(static_cast<uint8_t>(0));
     b.message.write(static_cast<uint8_t>(0));
     b.message.write(static_cast<uint8_t>(0));
     b.message.write(static_cast<uint8_t>(0));
@@ -219,6 +232,7 @@ namespace {
       b.message.write(static_cast<uint16_t>(4));
     }
 
+    b.message.write(static_cast<uint8_t>(0));
     b.message.write(static_cast<uint16_t>(0));
     b.message.write(static_cast<uint16_t>(0));
     b.message.write(static_cast<uint32_t>(0));
@@ -308,12 +322,13 @@ TEST(ServerStats, EveryTruncatedPrefixIsRefused)
   }
 }
 
-TEST(ServerStats, OnlyVersionOneIsAccepted)
+TEST(ServerStats, OnlyVersionTwoIsAccepted)
 {
   const auto valid = net::packServerStats(sampleStats(), true);
 
-  EXPECT_NO_THROW(static_cast<void>(net::unpackServerStats(withVersion(valid, 1))));
-  EXPECT_THROW(static_cast<void>(net::unpackServerStats(withVersion(valid, 2))), std::runtime_error);
+  EXPECT_NO_THROW(static_cast<void>(net::unpackServerStats(withVersion(valid, 2))));
+  EXPECT_THROW(static_cast<void>(net::unpackServerStats(withVersion(valid, 1))), std::runtime_error);
+  EXPECT_THROW(static_cast<void>(net::unpackServerStats(withVersion(valid, 3))), std::runtime_error);
   EXPECT_THROW(static_cast<void>(net::unpackServerStats(withVersion(valid, 0))), std::runtime_error);
 }
 
@@ -406,6 +421,54 @@ TEST(ServerStats, ACountPastWhatTheRemainingBytesCouldHoldIsRefusedBeforeReservi
   {
     EXPECT_NE(std::string(e.what()).find(guardMessage), std::string::npos) << e.what();
   }
+}
+
+TEST(ServerStats, ScriptCountsAndNameLengthsAreCapped)
+{
+  auto stats = sampleStats();
+  stats.scripts.assign(net::maxServerStatsScripts, {std::string(net::maxServerStatsScriptName, 'a'), 1, 1});
+  EXPECT_EQ(net::unpackServerStats(net::packServerStats(stats, true)).scripts.size(), net::maxServerStatsScripts);
+
+  auto tooMany = stats;
+  tooMany.scripts.push_back({"b", 1, 1});
+  EXPECT_THROW(static_cast<void>(net::packServerStats(tooMany, true)), std::length_error);
+
+  auto tooLong = stats;
+  tooLong.scripts[0].name.push_back('a');
+  EXPECT_THROW(static_cast<void>(net::packServerStats(tooLong, true)), std::length_error);
+}
+
+TEST(ServerStats, AScriptSectionPastItsCapsIsRefused)
+{
+  const auto withScripts = [](const uint8_t count, const std::size_t nameLength)
+  {
+    Builder b;
+    b.header();
+    b.message.write(static_cast<uint16_t>(0));
+    b.message.write(static_cast<uint16_t>(0));
+    b.message.write(static_cast<uint8_t>(0));
+    b.message.write(static_cast<uint8_t>(0));
+    b.message.write(static_cast<uint8_t>(0));
+    b.message.write(count);
+    for (uint8_t i = 0; i < count; ++i)
+    {
+      b.message.writeString(std::string(nameLength, 'n'));
+      b.message.write(static_cast<uint32_t>(1));
+      b.message.write(static_cast<uint32_t>(1));
+    }
+
+    b.message.write(static_cast<uint16_t>(0));
+    b.message.write(static_cast<uint16_t>(0));
+    b.message.write(static_cast<uint32_t>(0));
+    return b.message;
+  };
+
+  EXPECT_NO_THROW(static_cast<void>(net::unpackServerStats(
+    withScripts(net::maxServerStatsScripts, net::maxServerStatsScriptName))));
+  EXPECT_THROW(static_cast<void>(net::unpackServerStats(withScripts(net::maxServerStatsScripts + 1, 1))),
+               std::runtime_error);
+  EXPECT_THROW(static_cast<void>(net::unpackServerStats(withScripts(1, net::maxServerStatsScriptName + 1))),
+               std::runtime_error);
 }
 
 TEST(ServerStats, BytesAfterTheLastFieldAreIgnored)
