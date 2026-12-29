@@ -5,6 +5,7 @@
 #include <glm/vec3.hpp>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -26,6 +27,8 @@ class ObjectManager;
 // here as function pointers at startup (see SceneQueries); the World bindings call through them. Signatures
 // use only types both sides share (data + glm + uuid) and must match SceneQueries' statics.
 //
+// The player slot query is injected too, since the slot table belongs to the server app.
+//
 // The AssetRegistry is injected the same way (once, at startup - the server reassigns its contents on
 // loadProject but never the object), so the spawnPrefab binding can resolve a prefab uuid to its body.
 class BindingContext {
@@ -34,6 +37,8 @@ public:
                             const uuids::uuid&, uuids::uuid&, glm::vec3&, glm::vec3&, float&, bool);
   using OverlapSphereFn = void(*)(ObjectManager&, const glm::vec3&, float, uint32_t,
                                   const uuids::uuid&, std::vector<uuids::uuid>&, bool);
+  // The slots held by connections, ascending.
+  using PlayerSlotsQuery = std::function<std::vector<int32_t>()>;
 
   // Points the bindings at objectManager with empty buffers and counters, and puts the previous pointer and
   // buffers back on destruction, so what runs inside it reaches nothing the app will drain.
@@ -121,6 +126,9 @@ public:
   static void setOverlapSphere(OverlapSphereFn overlapSphere);
   [[nodiscard]] static OverlapSphereFn getOverlapSphere();
 
+  static void setPlayerSlotsQuery(PlayerSlotsQuery query);
+  [[nodiscard]] static const PlayerSlotsQuery& getPlayerSlotsQuery();
+
 private:
   static ObjectManager* s_objectManager;
   static AssetRegistry* s_assetRegistry;
@@ -139,6 +147,7 @@ private:
 
   static RaycastFn s_raycast;
   static OverlapSphereFn s_overlapSphere;
+  static PlayerSlotsQuery s_playerSlotsQuery;
 };
 
 

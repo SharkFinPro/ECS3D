@@ -31,6 +31,8 @@ struct WorldBindings
   bool(*playSoundFor)(int32_t playerSlot, const char* clipUuid, float x, float y, float z, float volume,
                       uint8_t group);
 
+  const char*(*getPlayerSlots)();
+
   bool(*playSoundShaped)(const char* clipUuid, float x, float y, float z, float volume, uint8_t group,
                          SoundShape shape);
 
@@ -76,6 +78,9 @@ private:
 
   static bool bindPlaySoundFor(int32_t playerSlot, const char* clipUuid, float x, float y, float z, float volume,
                                uint8_t group);
+
+  // A comma-delimited list of the held player slots, ascending; "" when nothing is injected.
+  static const char* bindGetPlayerSlots();
 
   static bool bindPlaySoundShaped(const char* clipUuid, float x, float y, float z, float volume, uint8_t group,
                                   SoundShape shape);

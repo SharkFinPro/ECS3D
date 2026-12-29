@@ -1,6 +1,7 @@
 // Scene script: gives every joining player a body, adopting a placed one or spawning the player prefab.
 // A spawned body is destroyed when its player leaves, so a slot switch (leave, then join) respawns it.
 // A spawned body is named "Player <slot>"; an adopted placed body keeps its own name.
+// A script reload creates this script again; it finds the players' bodies by slot, then by that name.
 using System;
 using System.Collections.Generic;
 using System.Numerics;
@@ -35,6 +36,7 @@ public class PlayerSpawnManager : SceneScript
 
     private const float RespawnDelaySeconds = 2.0f;
     private const float LapHeight = 3.0f;
+    private const float PlacedReach = 1.0f;
 
     private sealed class Tracked
     {
@@ -47,6 +49,19 @@ public class PlayerSpawnManager : SceneScript
 
     private readonly Dictionary<int, Tracked> m_players = new();
     private bool m_warnedNoSpawnPoints;
+    private int m_ticksUntilAdopt = -1;
+
+    // Armed for a script created mid-run, which gets no join events for the players already in.
+    public override void start()
+    {
+        m_ticksUntilAdopt = 1;
+    }
+
+    // A scene start delivers every join as an event, and a failed spawn must not be tried a second time.
+    public override void onSceneLoaded()
+    {
+        m_ticksUntilAdopt = -1;
+    }
 
     // A join takes the spawn point with the fewest live players on it, so churn does not raise the spawn height.
     public override void onPlayerJoined(int slot)
@@ -63,7 +78,10 @@ public class PlayerSpawnManager : SceneScript
             Vector3 home = World.tryGetTransform(placed, out Transform transform)
                 ? transform.getPosition()
                 : Vector3.Zero;
-            m_players[slot] = new Tracked { Uuid = placed, Spawned = false, Home = home, Point = nearestPoint(points, home) };
+            m_players[slot] = new Tracked
+            {
+                Uuid = placed, Spawned = false, Home = home, Point = nearestPoint(points, home, PlacedReach)
+            };
             publish(StarterEvents.PlayerSpawned, new PlayerSpawnedEvent { Slot = slot, Uuid = placed });
             return;
         }
@@ -76,19 +94,32 @@ public class PlayerSpawnManager : SceneScript
 
     public override void onPlayerLeft(int slot)
     {
-        if (!m_players.Remove(slot, out var entry))
+        string spawned = "";
+        if (m_players.Remove(slot, out var entry))
         {
-            return;
+            spawned = entry.Spawned ? entry.Uuid : "";
+        }
+        else if (m_ticksUntilAdopt >= 0)
+        {
+            // Left before adoption could track the body.
+            string body = findExistingBody(slot);
+            spawned = isSpawnedName(body, slot) ? body : "";
         }
 
-        if (entry.Spawned && entry.Uuid.Length > 0)
+        if (spawned.Length > 0)
         {
-            World.destroy(entry.Uuid);
+            World.destroy(spawned);
         }
     }
 
     public override void fixedUpdate(float dt)
     {
+        // Waits a tick after start(), so scripts listed after this one have subscribed to playerSpawned.
+        if (m_ticksUntilAdopt >= 0 && m_ticksUntilAdopt-- == 0)
+        {
+            adoptConnectedPlayers();
+        }
+
         foreach (var pair in m_players)
         {
             Tracked entry = pair.Value;
@@ -107,6 +138,70 @@ public class PlayerSpawnManager : SceneScript
                 returnHome(entry, transform);
             }
         }
+    }
+
+    private void adoptConnectedPlayers()
+    {
+        var points = findSpawnPoints();
+        foreach (int slot in World.getPlayerSlots())
+        {
+            if (m_players.ContainsKey(slot))
+            {
+                continue;
+            }
+
+            string body = findExistingBody(slot);
+            if (body.Length > 0)
+            {
+                adoptBody(slot, body, points);
+            }
+            else
+            {
+                onPlayerJoined(slot);
+            }
+        }
+    }
+
+    // A prefab without a PlayerController is only known by the name it was spawned with.
+    private static string findExistingBody(int slot)
+    {
+        string body = StarterUtils.findPlayerBody(slot);
+        if (body.Length > 0)
+        {
+            return body;
+        }
+
+        string named = World.findObjectByName(spawnedName(slot));
+        return named.Length > 0 && !World.tryGetPlayerController(named, out _) ? named : "";
+    }
+
+    private static string spawnedName(int slot) => $"Player {slot}";
+
+    private static bool isSpawnedName(string uuid, int slot)
+    {
+        return uuid.Length > 0 && World.getObjectName(uuid) == spawnedName(slot);
+    }
+
+    // The body may be anywhere by now, so home is its nearest spawn point rather than where it stands.
+    private void adoptBody(int slot, string body, List<Vector3> points)
+    {
+        var entry = new Tracked { Uuid = body, Spawned = isSpawnedName(body, slot) };
+        Vector3 position = World.tryGetTransform(body, out Transform transform)
+            ? transform.getPosition()
+            : Vector3.Zero;
+        entry.Point = nearestPoint(points, position, float.MaxValue);
+        if (entry.Point >= 0)
+        {
+            float lift = m_spawnHeight + LapHeight * livePlayersOn(entry.Point);
+            entry.Home = points[entry.Point] + new Vector3(0.0f, lift, 0.0f);
+        }
+        else
+        {
+            entry.Home = entry.Spawned ? new Vector3(0.0f, m_spawnHeight, 0.0f) : position;
+        }
+
+        m_players[slot] = entry;
+        publish(StarterEvents.PlayerSpawned, new PlayerSpawnedEvent { Slot = slot, Uuid = body });
     }
 
     private void scheduleRespawn(int slot, Tracked entry)
@@ -145,7 +240,7 @@ public class PlayerSpawnManager : SceneScript
 
         entry.Uuid = uuid;
         entry.Spawned = true;
-        World.setObjectName(uuid, $"Player {slot}");
+        World.setObjectName(uuid, spawnedName(slot));
         if (World.tryGetPlayerController(uuid, out PlayerController controller))
         {
             controller.setPlayerSlot(slot);
@@ -205,11 +300,11 @@ public class PlayerSpawnManager : SceneScript
         return count;
     }
 
-    // A placed player counts toward the spawn point it stands on, if any is within a unit horizontally.
-    private static int nearestPoint(List<Vector3> points, Vector3 position)
+    // The nearest point within reach horizontally, or -1. A placed player counts toward the point it stands on.
+    private static int nearestPoint(List<Vector3> points, Vector3 position, float reach)
     {
         int best = -1;
-        float bestDistance = 1.0f;
+        float bestDistance = reach;
         for (int i = 0; i < points.Count; i++)
         {
             float distance = Vector2.Distance(new Vector2(points[i].X, points[i].Z), new Vector2(position.X, position.Z));

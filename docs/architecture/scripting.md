@@ -178,7 +178,10 @@ only started scene scripts. `start(scene)` delivers loaded, and `stop(scene)` de
 `stop()`. `ServerApp` adds one `onPlayerJoined` per bound slot after loaded. While the scene is not stopped,
 `ServerApp` reports spawns and destroys from the script buffers and from a before/after uuid diff
 (`SceneObjectDiff.h`) around each editor `sceneEdit`. It reports player joins, leaves and possession switches as
-they happen. A scene script started mid-run misses `onSceneLoaded` and the start-time joins. A failed project load
+they happen. A scene script started mid-run misses `onSceneLoaded` and the start-time joins. It reads the players
+already in from `World.getPlayerSlots()`, which `ServerApp` answers from its slot table through the query it injects
+into `BindingContext`. The table changes before each join or leave event, so the list matches the event. Joins are
+not replayed, since a script such as `PlayerSpawnManager` acts on each one. A failed project load
 that restarts the scene delivers unloading then loaded again. Handler spawns stay pending until `ServerApp` flushes
 them right after each out-of-tick dispatch, and a stop discards what unloading handlers buffered. A
 `setSceneScriptFields` edit is pushed to the live instance before it is sent back, since the server reads instance
