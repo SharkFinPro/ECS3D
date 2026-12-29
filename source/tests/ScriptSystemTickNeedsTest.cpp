@@ -90,7 +90,7 @@ TEST_F(ScriptSystemTickNeedsTest, ANeedGainedDuringAPassCountsForAnInstanceNotYe
   EXPECT_EQ(count(call("fixed", target, "Target")), 1);
 }
 
-TEST_F(ScriptSystemTickNeedsTest, AReloadTicksTheNewInstanceAndNeverTheOldHandle)
+TEST_F(ScriptSystemTickNeedsTest, ARestartTicksTheNewInstanceAndNeverTheOldHandle)
 {
   const auto object = addScriptedObject("a", { "Mover" });
   scriptSystem.start(manager());

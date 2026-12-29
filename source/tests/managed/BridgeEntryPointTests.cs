@@ -491,6 +491,12 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
   }
 
   [UnmanagedCallersOnly]
+  private static void FakeSetTickNeeds(int handle, int needs)
+  {
+    // Only its address is compared.
+  }
+
+  [UnmanagedCallersOnly]
   private static byte FakePredicate(IntPtr uuid)
   {
     // Only its address is compared.
@@ -515,6 +521,7 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
     var previousAudioListener = NativeBindings.AudioListener;
     var previousEnvironment = NativeBindings.Environment;
     var previousPlayerController = NativeBindings.PlayerController;
+    var previousScriptTick = NativeBindings.ScriptTick;
     try
     {
       // Cleared first so a register entry point that stores nothing leaves a null where a fake is expected.
@@ -533,6 +540,7 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
       NativeBindings.AudioListener = default;
       NativeBindings.Environment = default;
       NativeBindings.PlayerController = default;
+      NativeBindings.ScriptTick = default;
 
       delegate* unmanaged<int, IntPtr, void> fakeWrite = &FakeLogWrite;
       delegate* unmanaged<IntPtr, void> fakeStart = &FakeTransformStart;
@@ -560,6 +568,8 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
       delegate* unmanaged<EnvironmentBindings, void> registerEnvironment = &Bridge.registerEnvironmentBindings;
       delegate* unmanaged<PlayerControllerBindings, void> registerPlayerController =
         &Bridge.registerPlayerControllerBindings;
+      delegate* unmanaged<int, int, void> fakeTickNeeds = &FakeSetTickNeeds;
+      delegate* unmanaged<ScriptTickBindings, void> registerScriptTick = &Bridge.registerScriptTickBindings;
 
       registerLog(new LogBindings { write = fakeWrite });
       registerTransform(new TransformBindings { start = fakeStart });
@@ -576,6 +586,7 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
       registerAudioListener(new AudioListenerBindings { has = fakePredicate });
       registerEnvironment(new EnvironmentBindings { has = fakePredicate });
       registerPlayerController(new PlayerControllerBindings { has = fakePredicate });
+      registerScriptTick(new ScriptTickBindings { setTickNeeds = fakeTickNeeds });
 
       Assert.True(NativeBindings.Log.write == fakeWrite);
       Assert.True(NativeBindings.Transform.start == fakeStart);
@@ -592,6 +603,7 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
       Assert.True(NativeBindings.AudioListener.has == fakePredicate);
       Assert.True(NativeBindings.Environment.has == fakePredicate);
       Assert.True(NativeBindings.PlayerController.has == fakePredicate);
+      Assert.True(NativeBindings.ScriptTick.setTickNeeds == fakeTickNeeds);
     }
     finally
     {
@@ -610,6 +622,7 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
       NativeBindings.AudioListener = previousAudioListener;
       NativeBindings.Environment = previousEnvironment;
       NativeBindings.PlayerController = previousPlayerController;
+      NativeBindings.ScriptTick = previousScriptTick;
     }
   }
 }
