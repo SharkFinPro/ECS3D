@@ -4,6 +4,7 @@
 #include "AttachedScripts.h"
 #include "ScenePreview.h"
 #include "ScriptRuntime.h"
+#include "ScriptTimes.h"
 #include "UnresolvedScripts.h"
 #include <nlohmann/json_fwd.hpp>
 #include <filesystem>
@@ -60,6 +61,9 @@ public:
   explicit ScriptSystem(RuntimeFactory makeRuntime, std::filesystem::path scriptDirectory);
 
   ~ScriptSystem();
+
+  // Where the lifecycle callbacks' time is recorded, so the totals can outlive this system. Never null.
+  void useTimes(std::shared_ptr<ScriptTimes> times);
 
   // Builds the runtime now rather than on first use, so the compile does not land on the first join's snapshot.
   void warmUp();
@@ -152,6 +156,7 @@ private:
   RuntimeFactory m_makeRuntime;
   std::vector<std::filesystem::path> m_scriptDirectories;
   std::unique_ptr<ScriptRuntime> m_engine;
+  std::shared_ptr<ScriptTimes> m_times = std::make_shared<ScriptTimes>();
 
   struct ExposedField {
     std::string name;

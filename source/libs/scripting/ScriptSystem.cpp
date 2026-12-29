@@ -50,6 +50,11 @@ ScriptSystem::ScriptSystem(RuntimeFactory makeRuntime, std::filesystem::path scr
 
 ScriptSystem::~ScriptSystem() = default;
 
+void ScriptSystem::useTimes(std::shared_ptr<ScriptTimes> times)
+{
+  m_times = std::move(times);
+}
+
 void ScriptSystem::warmUp()
 {
   ensureEngine();
@@ -268,6 +273,7 @@ void ScriptSystem::fixedUpdate(SceneAsset& scene, const float dt)
 
     startSceneScriptIfNeeded(scene.getUUID(), className);
 
+    const auto timing = m_times->measure(className);
     m_engine->fixedUpdate(uuids::to_string(scene.getUUID()).c_str(), className.c_str(), dt);
   }
 
@@ -304,7 +310,9 @@ void ScriptSystem::fixedUpdateObjects(ObjectManager& objectManager, const float 
       // was built - gets its one start() before this first tick.
       startIfNeeded(object->getUUID(), script->getClassName());
 
-      m_engine->fixedUpdate(object->getUUIDCString(), script->getClassName().c_str(), dt);
+      const auto className = script->getClassName();
+      const auto timing = m_times->measure(className);
+      m_engine->fixedUpdate(object->getUUIDCString(), className.c_str(), dt);
     }
   }
 }
@@ -350,6 +358,7 @@ void ScriptSystem::variableUpdate(SceneAsset& scene)
 
     startSceneScriptIfNeeded(scene.getUUID(), className);
 
+    const auto timing = m_times->measure(className);
     m_engine->variableUpdate(uuids::to_string(scene.getUUID()).c_str(), className.c_str());
   }
 
@@ -380,7 +389,9 @@ void ScriptSystem::variableUpdateObjects(ObjectManager& objectManager)
       // running whenever this runs.
       startIfNeeded(object->getUUID(), script->getClassName());
 
-      m_engine->variableUpdate(object->getUUIDCString(), script->getClassName().c_str());
+      const auto className = script->getClassName();
+      const auto timing = m_times->measure(className);
+      m_engine->variableUpdate(object->getUUIDCString(), className.c_str());
     }
   }
 }
@@ -439,7 +450,9 @@ void ScriptSystem::dispatchCollisionTo(ObjectManager& objectManager,
       continue;
     }
 
-    m_engine->onCollision(targetStr.c_str(), script->getClassName().c_str(), otherStr.c_str(), eventCode);
+    const auto className = script->getClassName();
+    const auto timing = m_times->measure(className);
+    m_engine->onCollision(targetStr.c_str(), className.c_str(), otherStr.c_str(), eventCode);
   }
 }
 
@@ -480,6 +493,7 @@ void ScriptSystem::dispatchSceneEvent(SceneAsset& scene,
       pointedBindings = true;
     }
 
+    const auto timing = m_times->measure(className);
     m_engine->onSceneEvent(sceneStr.c_str(), className.c_str(), static_cast<int>(event), objectStr.c_str(), slot);
   }
 }
@@ -830,6 +844,7 @@ void ScriptSystem::startIfNeeded(const uuids::uuid& uuid, const std::string& cla
     return;
   }
 
+  const auto timing = m_times->measure(className);
   m_engine->start(uuids::to_string(uuid).c_str(), className.c_str());
 }
 
@@ -932,6 +947,7 @@ void ScriptSystem::startSceneScriptIfNeeded(const uuids::uuid& sceneUUID, const 
     return;
   }
 
+  const auto timing = m_times->measure(className);
   m_engine->start(uuids::to_string(sceneUUID).c_str(), className.c_str());
 }
 

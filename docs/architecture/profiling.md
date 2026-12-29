@@ -85,7 +85,8 @@ ends. It tracks `Server tick` with a 512-entry ring and interns the counters `ti
   figures (average, p50, p95, p99 and max, in milliseconds rounded from microseconds) come from the `Server tick`
   durations pushed since the previous line. The per-sample averages of `Scripts`, `Physics`, `Collisions` and
   `Replication` come from the samples closed since then. Ticks and dropped steps are the change in the running totals,
-  and the object count is the newest sample's. The line ends with the traffic since the previous line: `sent` (bytes
+  and the object count is the newest sample's. The slowest script classes follow the phase averages
+  ([Script class times](#script-class-times)). The line ends with the traffic since the previous line: `sent` (bytes
   handed to the transport, with the two largest message types), `recv`, `conns` (the connection count now) and
   `snapshots` (how many were sent, with the largest one's size and reason). `refused N` follows `recv` when sends were
   refused as too large. Sizes are `N B`, or `N.N KB` / `N.N MB` in
@@ -96,14 +97,29 @@ ends. It tracks `Server tick` with a 512-entry ring and interns the counters `ti
   An idle interval that still sent or received bytes or recorded a snapshot (a stopped edit server taking scene edits)
   is logged every time, as `stats: idle (no ticks) | sent ... recv ... | conns N | snapshots ...`.
 
+## Script class times
+
+`ScriptTimes` (`scripting/ScriptTimes.h`) keeps a running time and call total per script class. `ScriptSystem` times
+each `start`, `fixedUpdate`, `variableUpdate`, collision and scene event call around the `ScriptRuntime`; `stop` and
+previews are not timed. A class's entry is found by name without allocating, and allocated on its first call.
+
+`ServerApp` owns the object, so the totals survive a rebuilt `ScriptSystem`. It enables timing only while the stats
+line is on or an editor is subscribed (`shouldTimeScripts`); disabled, a call reads no clock. Each reader keeps its
+own `ScriptTimesCursor`, so the stats line and the editor feed cover their own intervals.
+
+The stats line names the five classes with the most time since the previous line, in milliseconds per tick run in that
+interval, slowest first and then by name. The part is left out when no script ran or no tick did. Each `serverStats`
+message carries up to 32 classes with their time since the previous one. Names are cut to 64 bytes, on a UTF-8
+character boundary.
+
 ## Server statistics on the wire
 
 `MessageType::serverStats` carries a server lane's numbers to an editor, and `MessageType::statsSubscribe` (a bool)
-asks for them. `net/ServerStats.cpp` owns the layout and its caps (`packServerStats`, `unpackServerStats`), version 1:
+asks for them. `net/ServerStats.cpp` owns the layout and its caps (`packServerStats`, `unpackServerStats`), version 2:
 the flags (debug build, edit mode, scene running, node table present), the node-table epoch, then optionally the node
 table (each node's parent and name; node 0 is the root and has no entry), the samples with their non-zero nodes, the
-`Server tick` durations, per-type traffic in each direction, snapshot records with their age in milliseconds, and the
-connection, editor and object counts. Unpack refuses any other version, a truncated payload, a node parent that is not
+`Server tick` durations, per-type traffic in each direction, snapshot records with their age in milliseconds, script
+class times, and the connection, editor and object counts. Unpack refuses any other version, a truncated payload, a node parent that is not
 an earlier node, an unknown snapshot reason and every count past its cap or past what the remaining bytes could hold,
 before it reserves memory.
 
@@ -125,7 +141,7 @@ starts with none, so its first message carries it. Messages go out through `NetS
 a `profile::History`, the tick ring, the node table (kept as strings and never interned, so a remote peer cannot grow
 the editor's name table), the traffic batches and the snapshot records from each `serverStats` message. It is `idle`
 until `subscribed()` clears it and starts `waiting`; a first message makes it `live`, and two seconds of silence, or a
-version other than 1, make it `unsupported` (a later good message turns it live again). `disconnected()` keeps the data
+version other than 2, make it `unsupported` (a later good message turns it live again). `disconnected()` keeps the data
 for display. Sample entries naming a node the held table lacks are skipped and counted.
 
 Tick durations are taken as their scopes exit, so a message can carry durations from a sample that is still open, and
@@ -199,6 +215,10 @@ node table as `ViewNode`s (rebuilt only when the epoch or node count changes), t
 stopped" while live with no scene running. The editor lane draws in every state. `updateServerStats` runs every frame
 from the run loop, so the subscription and figures stay current while F10 hides the GUI. The readout is drawn inside the
 `Renderer` scope, so its own `Profiler` scope groups under Renderer, not Profiler.
+
+Under the server breakdown, the panel lists the five script classes with the most milliseconds per tick
+(`net::summarizeScripts` over the panel's window, dividing by the tick durations those messages carry). The list is
+not tied to the selected tick, and it freezes with the chart while paused.
 
 The Network section shows four traffic lines (`describeAllTraffic`), each with bytes per second, messages per second
 and the largest message types: the server's sent and received (`net::summarizeTraffic` in `RemoteStatsSummary.h`,

@@ -5,6 +5,7 @@
 #include <ProfileStats.h>
 #include <ProfileScope.h>
 #include <Protocol.h>
+#include <ScriptTimes.h>
 #include <SnapshotLog.h>
 #include <TrafficCounters.h>
 
@@ -50,7 +51,12 @@ struct StatsInput
   int64_t connections = 0;
   int64_t snapshots = 0;
   net::SnapshotRecord largestSnapshot;
+
+  // The script classes that took the most time since the previous summary, slowest first.
+  std::vector<ScriptClassTime> topScripts;
 };
+
+inline constexpr std::size_t statsLineScripts = 5;
 
 // The network figures a summary reads, passed in as plain values so gatherStats needs no server.
 struct NetStatsSample
@@ -135,6 +141,24 @@ namespace statsDetail {
     return text;
   }
 
+  // Empty when no script ran in a tick.
+  [[nodiscard]] inline std::string scriptText(const StatsInput& in)
+  {
+    std::string text;
+    if (in.ticks <= 0)
+    {
+      return text;
+    }
+
+    for (const auto& script : in.topScripts)
+    {
+      const auto microsPerTick = static_cast<double>(script.nanos) / 1000.0 / static_cast<double>(in.ticks);
+      text += (text.empty() ? " | scripts by class (ms per tick): " : ", ") + script.name + " " + ms(microsPerTick);
+    }
+
+    return text;
+  }
+
   // Everything after the tick figures: traffic since the previous summary, connections and snapshots.
   [[nodiscard]] inline std::string netText(const StatsInput& in)
   {
@@ -154,7 +178,8 @@ namespace statsDetail {
          ms(in.tickMaxMicros) + " ms | ticks " + std::to_string(in.ticks) + " | dropped steps " +
          std::to_string(in.droppedSteps) + " | per tick period: scripts " + ms(in.scriptsMicros) + " physics " +
          ms(in.physicsMicros) + " collisions " + ms(in.collisionsMicros) + " replication " +
-         ms(in.replicationMicros) + " ms | objects " + std::to_string(in.objects) + " | " + statsDetail::netText(in);
+         ms(in.replicationMicros) + " ms" + statsDetail::scriptText(in) + " | objects " + std::to_string(in.objects) +
+         " | " + statsDetail::netText(in);
 }
 
 [[nodiscard]] inline std::string idleStatsLine()
@@ -193,6 +218,7 @@ struct StatsCursor
   net::TrafficTotals reportedOut;
   net::TrafficTotals reportedIn;
   uint64_t reportedSnapshots = 0;
+  ScriptTimesCursor scripts;
 };
 
 // How many of the newest samples have a sequence above `sequence`.
@@ -339,7 +365,8 @@ namespace statsDetail {
 // Summarizes the samples closed and the "Server tick" durations pushed since `cursor`, then advances it. Tick and
 // dropped-step counts are the change in the cursor's running totals.
 [[nodiscard]] inline StatsInput gatherStats(const profile::Lane& lane, const StatsCounters& counters,
-                                            StatsCursor& cursor, const NetStatsSample& net = {})
+                                            StatsCursor& cursor, const NetStatsSample& net = {},
+                                            const ScriptTimes* scripts = nullptr)
 {
   StatsInput in;
 
@@ -364,6 +391,12 @@ namespace statsDetail {
   if (net.snapshots != nullptr)
   {
     statsDetail::fillSnapshotFigures(*net.snapshots, cursor, in);
+  }
+
+  if (scripts != nullptr)
+  {
+    in.topScripts = scripts->since(cursor.scripts, statsLineScripts);
+    scripts->advance(cursor.scripts);
   }
 
   return in;

@@ -55,6 +55,8 @@ namespace scriptSystemFixtures {
     // Run inside start/stop (uuid, class name), standing in for a script that spawns objects.
     std::function<void(const std::string&, const std::string&)> startHook;
     std::function<void(const std::string&, const std::string&)> stopHook;
+    // Runs inside fixedUpdate, variableUpdate and onCollision, with the class name.
+    std::function<void(const std::string&)> updateHook;
     // Runs inside attachSceneScript (uuid, class name), standing in for a constructor's side effects.
     std::function<void(const std::string&, const std::string&)> attachSceneHook;
     // Stands in for a script's preview, with the time to change; unset, there is nothing to preview.
@@ -163,16 +165,19 @@ namespace scriptSystemFixtures {
     void fixedUpdate(const char* uuid, const char* className, float) const override
     {
       m_state.calls.push_back(describe("fixed", uuid, className));
+      runUpdateHook(className);
     }
 
     void variableUpdate(const char* uuid, const char* className) const override
     {
       m_state.calls.push_back(describe("variable", uuid, className));
+      runUpdateHook(className);
     }
 
     void onCollision(const char* uuid, const char* className, const char* otherUuid, int event) const override
     {
       m_state.calls.push_back(describe("collision", uuid, className) + "|" + otherUuid + "|" + std::to_string(event));
+      runUpdateHook(className);
     }
 
     void onSceneEvent(const char* sceneUuid, const char* className, int event, const char* objectUuid,
@@ -258,6 +263,14 @@ namespace scriptSystemFixtures {
 
   private:
     RuntimeState& m_state;
+
+    void runUpdateHook(const char* className) const
+    {
+      if (m_state.updateHook)
+      {
+        m_state.updateHook(className);
+      }
+    }
   };
 
   const char* const exposedFieldsJson =

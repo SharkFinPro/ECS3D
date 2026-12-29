@@ -17,6 +17,7 @@
 #include <chrono>
 #include <cstddef>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -144,6 +145,13 @@ void EditorApp::fillServerLane()
   const auto traffic = net::summarizeTraffic(m_remoteStats, window);
   m_serverLane.sent = trafficDirection(traffic.sent);
   m_serverLane.received = trafficDirection(traffic.received);
+
+  constexpr std::size_t shownScripts = 5;
+  m_serverLane.scripts.clear();
+  for (auto& script : net::summarizeScripts(m_remoteStats, window, shownScripts))
+  {
+    m_serverLane.scripts.push_back({std::move(script.name), script.millisPerTick});
+  }
 
   m_serverLane.snapshots.clear();
   m_serverLane.largestSnapshotBytes = 0;

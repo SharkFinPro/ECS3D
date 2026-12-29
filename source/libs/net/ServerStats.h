@@ -12,7 +12,7 @@
 // SnapshotLog.h, so it compiles into the headless test suite.
 namespace net {
 
-inline constexpr uint16_t serverStatsVersion = 1;
+inline constexpr uint16_t serverStatsVersion = 2;
 
 // Caps unpack enforces before reserving; they match the server lane (profile::maxNodes nodes, a 512-sample history
 // and tick ring) and SnapshotLog::capacity.
@@ -20,6 +20,9 @@ inline constexpr std::size_t maxServerStatsNodes = 128;
 inline constexpr std::size_t maxServerStatsSamples = 512;
 inline constexpr std::size_t maxServerStatsTicks = 512;
 inline constexpr std::size_t maxServerStatsSnapshots = SnapshotLog::capacity;
+// Script class names come from user code, so both their count and length are bounded.
+inline constexpr std::size_t maxServerStatsScripts = 32;
+inline constexpr std::size_t maxServerStatsScriptName = 64;
 
 namespace serverStatsFlags {
   inline constexpr uint8_t debugBuild = 1;
@@ -62,6 +65,13 @@ struct ServerStatsSnapshot {
   uint16_t recipients = 0;
 };
 
+// One script class's callback time and calls since the previous message.
+struct ServerStatsScript {
+  std::string name;
+  uint32_t micros = 0;
+  uint32_t calls = 0;
+};
+
 struct ServerStats {
   // serverStatsFlags. pack sets the nodeTable bit exactly when it writes the table, and unpack sets it to match.
   uint8_t flags = 0;
@@ -74,13 +84,14 @@ struct ServerStats {
   std::vector<ServerStatsTraffic> out;
   std::vector<ServerStatsTraffic> in;
   std::vector<ServerStatsSnapshot> snapshots;
+  std::vector<ServerStatsScript> scripts;
   uint16_t connections = 0;
   uint16_t editors = 0;
   uint32_t objects = 0;
 };
 
 // withNodeTable chooses whether this copy carries the node table; the rest is identical for every recipient.
-// Throws std::length_error when a vector is past its cap, and std::invalid_argument when a sample entry, node parent
+// Throws std::length_error when a vector or script name is past its cap, and std::invalid_argument when a sample entry, node parent
 // or snapshot reason is one unpack would refuse. Both are server bugs, never data from the wire.
 [[nodiscard]] Message packServerStats(const ServerStats& stats, bool withNodeTable);
 

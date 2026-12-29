@@ -16,6 +16,7 @@ namespace {
   constexpr std::size_t tickBytes = sizeof(uint32_t);
   constexpr std::size_t trafficBytes = sizeof(uint8_t) + sizeof(uint32_t) + sizeof(uint64_t);
   constexpr std::size_t snapshotBytes = 2 * sizeof(uint32_t) + sizeof(uint8_t) + sizeof(uint32_t) + sizeof(uint16_t);
+  constexpr std::size_t scriptMinBytes = 3 * sizeof(uint32_t);
 
   void requireAtMost(const std::size_t count, const std::size_t cap, const char* what)
   {
@@ -140,6 +141,40 @@ namespace {
     snapshot.recipients = reader.read<uint16_t>();
     return snapshot;
   }
+
+  void packScripts(Message& message, const std::vector<ServerStatsScript>& scripts)
+  {
+    message.write(static_cast<uint8_t>(scripts.size()));
+    for (const auto& script : scripts)
+    {
+      message.writeString(script.name);
+      message.write(script.micros);
+      message.write(script.calls);
+    }
+  }
+
+  std::vector<ServerStatsScript> unpackScripts(MessageReader& reader)
+  {
+    const auto count =
+      checkedCount(reader.read<uint8_t>(), maxServerStatsScripts, reader, scriptMinBytes, "script");
+    std::vector<ServerStatsScript> scripts;
+    scripts.reserve(count);
+    for (std::size_t i = 0; i < count; ++i)
+    {
+      ServerStatsScript script;
+      script.name = reader.readString();
+      if (script.name.size() > maxServerStatsScriptName)
+      {
+        throw std::runtime_error("serverStats script name is past its cap");
+      }
+
+      script.micros = reader.read<uint32_t>();
+      script.calls = reader.read<uint32_t>();
+      scripts.push_back(std::move(script));
+    }
+
+    return scripts;
+  }
 }
 
 Message packServerStats(const ServerStats& stats, const bool withNodeTable)
@@ -154,6 +189,12 @@ Message packServerStats(const ServerStats& stats, const bool withNodeTable)
     {
       requireValid(time.node < maxServerStatsNodes, "serverStats sample names a node past the node cap");
     }
+  }
+
+  requireAtMost(stats.scripts.size(), maxServerStatsScripts, "scripts");
+  for (const auto& script : stats.scripts)
+  {
+    requireAtMost(script.name.size(), maxServerStatsScriptName, "script name bytes");
   }
 
   for (const auto& snapshot : stats.snapshots)
@@ -217,6 +258,8 @@ Message packServerStats(const ServerStats& stats, const bool withNodeTable)
     message.write(snapshot.recipients);
   }
 
+  packScripts(message, stats.scripts);
+
   message.write(stats.connections);
   message.write(stats.editors);
   message.write(stats.objects);
@@ -268,6 +311,7 @@ ServerStats unpackServerStats(const Message& message)
     stats.snapshots.push_back(unpackSnapshot(reader));
   }
 
+  stats.scripts = unpackScripts(reader);
   stats.connections = reader.read<uint16_t>();
   stats.editors = reader.read<uint16_t>();
   stats.objects = reader.read<uint32_t>();

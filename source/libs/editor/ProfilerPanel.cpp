@@ -77,6 +77,7 @@ void ProfilerPanel::setOpen(const bool open)
     m_frozenServerTicks.clear();
     m_frozenSnapshots.clear();
     m_frozenConnections = 0;
+    m_frozenScripts.clear();
   }
 }
 
@@ -175,6 +176,7 @@ void ProfilerPanel::freezeServer()
   m_frozenServerTicks = m_serverInput->tickMicros;
   m_frozenSnapshots = m_serverInput->snapshots;
   m_frozenConnections = m_serverInput->connections;
+  m_frozenScripts = m_serverInput->scripts;
 }
 
 void ProfilerPanel::toggle()
@@ -384,6 +386,16 @@ void ProfilerPanel::displayBreakdown(const profile::History& history, const std:
   {
     profilerCharts::drawBreakdownTable(
       profile::breakdownRows(shown, shownNodes, profile::windowSize(shown, m_windowSeconds), sequence));
+
+    if (showServer)
+    {
+      const auto scripts =
+        profilerServerLane::describeScripts(m_frozenServer ? m_frozenScripts : m_serverInput->scripts);
+      if (!scripts.empty())
+      {
+        ImGui::TextWrapped("%s", scripts.c_str());
+      }
+    }
   }
 }
 
