@@ -188,6 +188,7 @@ private:
     uuids::uuid sceneUUID;
     std::string className;
     std::weak_ptr<const Component> component;
+    ScriptInstanceHandle handle = 0;
   };
 
   // key = uuid + "_" + className (cacheKey)

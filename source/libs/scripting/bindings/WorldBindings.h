@@ -40,6 +40,10 @@ struct WorldBindings
                             uint8_t group, SoundShape shape);
 
   bool(*preloadSound)(const char* clipUuid);
+  const char*(*getParent)(const char* uuid);
+  const char*(*getChildren)(const char* uuid);
+  const char*(*findChild)(const char* uuid, const char* name);
+  bool(*setParent)(const char* uuid, const char* parentUuid, bool keepWorldTransform);
 };
 
 class WorldBindingsProvider {
@@ -96,6 +100,21 @@ private:
 
   static bool queueSound(std::optional<int32_t> playerSlot, const char* clipUuid, float x, float y, float z,
                          float volume, uint8_t group, const SoundShape& shape);
+
+  // The parent's uuid, or "" at the scene root or for an unknown object.
+  static const char* bindGetParent(const char* uuid);
+
+  // The children's uuids in sibling order, comma separated.
+  static const char* bindGetChildren(const char* uuid);
+
+  // The first descendant with the name: an object's direct children are checked before any of their
+  // descendants, then each child's subtree in turn. "" when there is none.
+  static const char* bindFindChild(const char* uuid, const char* name);
+
+  // Moves an object under parentUuid ("" = scene root). False, with a warning, for a stopped scene, an unknown or
+  // marked-for-deletion object or parent, a loop, or a tree deeper than maxObjectDepth. The parent the object
+  // already has is accepted and changes nothing.
+  static bool bindSetParent(const char* uuid, const char* parentUuid, bool keepWorldTransform);
 
   // Ray/overlap queries delegate to the sim implementation the app injected into BindingContext. Both
   // return a comma-delimited string the managed side parses: raycast -> "uuid,dist,px,py,pz,nx,ny,nz" (or

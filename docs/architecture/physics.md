@@ -258,6 +258,7 @@ saved or replicated.
   - a queued force, or a change of velocity, angular velocity, mass or gravity (the `RigidBody` setters);
   - a move of its transform from outside (`PhysicsSystem` compares the world update id against the one at sleep);
   - a change of its own collider's bounds, layer, mask or trigger flag;
+  - a move of its collider under another body (both the group it slept with and the new owner's wake);
   - one of its group's colliders taken away (its object removed, or its collider or body), since the rest may have
     rested on it;
   - any change to the static colliders' bounds, layers, masks or trigger flags, or a terrain's revision

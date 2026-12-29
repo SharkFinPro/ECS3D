@@ -99,6 +99,7 @@ namespace {
       replicateStructuralChanges(
         &manager(),
         &BindingContext::takeComponentEdits,
+        &BindingContext::takeMoves,
         &BindingContext::takeSpawned,
         &BindingContext::takeDestroyed,
         &BindingContext::takeStructuralComponentChanges,

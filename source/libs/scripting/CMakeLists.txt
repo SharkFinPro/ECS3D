@@ -28,6 +28,7 @@ add_library(ECS3DScriptingCore
   bindings/InputUtilsBindings.h
   bindings/WorldBindings.cpp
   bindings/WorldBindings.h
+  bindings/WorldHierarchyBindings.cpp
   bindings/ComponentOpsBindings.cpp
   bindings/ComponentOpsBindings.h
   bindings/CameraBindings.cpp
@@ -52,6 +53,8 @@ add_library(ECS3DScriptingCore
   bindings/LogBindings.h
   bindings/ScriptFaultBindings.cpp
   bindings/ScriptFaultBindings.h
+  bindings/ScriptTickBindings.cpp
+  bindings/ScriptTickBindings.h
   bindings/InputState.cpp
   bindings/InputState.h
 )

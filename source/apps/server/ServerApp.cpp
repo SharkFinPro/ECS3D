@@ -774,6 +774,7 @@ void ServerApp::discardScriptBuffers()
 {
   // Whatever an unloading handler (or a stopping script) buffered names objects the stop rebuild is about to
   // replace, so replicating it next tick would describe objects that no longer exist.
+  [[maybe_unused]] const auto moves = BindingContext::takeMoves();
   [[maybe_unused]] const auto spawned = BindingContext::takeSpawned();
   [[maybe_unused]] const auto destroyed = BindingContext::takeDestroyed();
   [[maybe_unused]] const auto componentEdits = BindingContext::takeComponentEdits();
@@ -802,7 +803,7 @@ void ServerApp::notifyPlayerLeft(const int32_t slot) const
 }
 
 // Does not flush: the caller is either broadcastStructuralChanges, where anything a handler buffers is
-// replicated by the next call, or an edit path that flushes itself afterwards.
+// replicated by a later round or the next call, or an edit path that flushes itself afterwards.
 void ServerApp::notifyObjectEvents(const std::vector<uuids::uuid>& spawned,
                                    const std::vector<uuids::uuid>& destroyed) const
 {

@@ -1,8 +1,9 @@
 #include "AttachedScripts.h"
 
-bool AttachedScripts::attach(const uuids::uuid& uuid, const std::string& className)
+bool AttachedScripts::attach(const uuids::uuid& uuid, const std::string& className,
+                             const ScriptInstanceHandle handle)
 {
-  return m_classesByUUID[uuid].insert(className).second;
+  return m_classesByUUID[uuid].try_emplace(className, Instance{ handle }).second;
 }
 
 bool AttachedScripts::detach(const uuids::uuid& uuid, const std::string& className)
@@ -30,6 +31,18 @@ bool AttachedScripts::isAttached(const uuids::uuid& uuid, const std::string& cla
 {
   const auto it = m_classesByUUID.find(uuid);
   return it != m_classesByUUID.end() && it->second.contains(className);
+}
+
+AttachedScripts::Instance* AttachedScripts::instanceOf(const uuids::uuid& uuid, const std::string& className)
+{
+  const auto classes = m_classesByUUID.find(uuid);
+  if (classes == m_classesByUUID.end())
+  {
+    return nullptr;
+  }
+
+  const auto instance = classes->second.find(className);
+  return instance == classes->second.end() ? nullptr : &instance->second;
 }
 
 bool AttachedScripts::hasAnyAttached(const uuids::uuid& uuid) const

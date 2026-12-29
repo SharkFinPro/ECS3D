@@ -33,4 +33,6 @@ internal static unsafe class NativeBindings
     internal static PlayerControllerBindings PlayerController;
 
     internal static LogBindings Log;
+
+    internal static ScriptTickBindings ScriptTick;
 }

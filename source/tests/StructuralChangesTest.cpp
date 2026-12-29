@@ -29,6 +29,7 @@ namespace {
     std::vector<std::string> events;
     std::vector<std::pair<net::MessageType, uuids::uuid>> sent;
     std::vector<std::pair<uuids::uuid, std::shared_ptr<Component>>> componentEdits;
+    ScriptMoves moves;
     std::vector<std::shared_ptr<Object>> spawned;
     std::vector<uuids::uuid> destroyed;
     std::vector<uuids::uuid> changed;
@@ -71,6 +72,11 @@ namespace {
         {
           events.emplace_back("takeComponentEdits");
           return takeFrom(componentEdits);
+        },
+        [this]
+        {
+          events.emplace_back("takeMoves");
+          return takeFrom(moves);
         },
         [this]
         {
@@ -181,8 +187,8 @@ TEST(StructuralChanges, RunsInTheContractedOrder)
   harness.run(scene.objectManager.get());
 
   const std::vector<std::string> expected = {
-    "takeComponentEdits", "componentEdit", "takeSpawned", "spawned", "takeDestroyed", "destroyed",
-    "notify(spawnedMember=1,doomedMember=0)", "takeChanged", "componentsChanged"
+    "takeComponentEdits", "componentEdit", "takeMoves", "takeSpawned", "spawned", "takeDestroyed", "destroyed",
+    "notify(spawnedMember=1,doomedMember=0)", "takeMoves", "takeChanged", "componentsChanged"
   };
   EXPECT_EQ(harness.events, expected);
   EXPECT_TRUE(harness.sentFor(net::MessageType::editComponent, live->getUUID()));

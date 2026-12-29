@@ -167,6 +167,8 @@ add_library(${PROJECT_NAME}
   objects/ObjectIndex.h
   objects/ObjectManager.cpp
   objects/ObjectManager.h
+  objects/Reparent.cpp
+  objects/Reparent.h
   objects/CameraSelection.cpp
   objects/CameraSelection.h
   objects/ComponentFieldDelta.cpp

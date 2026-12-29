@@ -201,6 +201,12 @@ public sealed unsafe class ContinueAfterExceptionTests : IDisposable
     entry(u.Ptr, c.Ptr);
   }
 
+  private static void VariableUpdate(string uuid)
+  {
+    delegate* unmanaged<int, void> variableUpdate = &Bridge.variableUpdate;
+    variableUpdate(TickHandles.Of(Bridge.Key(uuid, Name)));
+  }
+
   private static void AssertOnlyKeptIsHealthy()
   {
     Assert.True(Bridge.IsHealthy(KeptUuid, Name));
@@ -234,8 +240,8 @@ public sealed unsafe class ContinueAfterExceptionTests : IDisposable
 
     for (var i = 0; i < 2; i++)
     {
-      Call(&Bridge.variableUpdate, KeptUuid);
-      Call(&Bridge.variableUpdate, PlainUuid);
+      VariableUpdate(KeptUuid);
+      VariableUpdate(PlainUuid);
     }
 
     Assert.Equal((2, 1), (kept.Variables, plain.Variables));
@@ -250,8 +256,8 @@ public sealed unsafe class ContinueAfterExceptionTests : IDisposable
 
     Call(&Bridge.start, KeptUuid);
     Call(&Bridge.start, PlainUuid);
-    Call(&Bridge.variableUpdate, KeptUuid);
-    Call(&Bridge.variableUpdate, PlainUuid);
+    VariableUpdate(KeptUuid);
+    VariableUpdate(PlainUuid);
 
     Assert.Equal((1, 1), (kept.Starts, kept.Variables));
     Assert.Equal((1, 0), (plain.Starts, plain.Variables));
@@ -332,7 +338,7 @@ public sealed unsafe class ContinueAfterExceptionTests : IDisposable
   public void FieldGetter_ThrowingFaultsEvenAnOptedInScript()
   {
     var (kept, _) = SeedPair();
-    Call(&Bridge.variableUpdate, KeptUuid);
+    VariableUpdate(KeptUuid);
     Assert.Equal(1, kept.Variables);
     Assert.True(Bridge.IsHealthy(KeptUuid, Name));
 
@@ -382,7 +388,7 @@ public sealed unsafe class ContinueAfterExceptionTests : IDisposable
     Bridge.AddInstance(PlainUuid, Name, plain);
     delegate* unmanaged<IntPtr, IntPtr, IntPtr> getExposedFields = &Bridge.getExposedFields;
     delegate* unmanaged<IntPtr, void> freeString = &Bridge.freeString;
-    Call(&Bridge.variableUpdate, KeptUuid);
+    VariableUpdate(KeptUuid);
     Assert.Equal(1, kept.Variables);
 
     foreach (var uuid in new[] { KeptUuid, PlainUuid })
@@ -488,7 +494,7 @@ public sealed unsafe class ContinueAfterExceptionTests : IDisposable
     clock.AdvanceTo(9999);
     Bridge.RunFixedUpdate(KeptUuid, Name, 0.1f);
     Assert.Equal(2, Errors.Count);
-    Call(&Bridge.variableUpdate, KeptUuid);
+    VariableUpdate(KeptUuid);
     Assert.Equal(3, Errors.Count);
 
     var other = new Kept { ThrowInUpdates = true };

@@ -167,6 +167,22 @@ no instances. The hot-reload check runs outside it, since the runtime is iterati
 them. A spawned object is still in `getPendingAdditions()`, so the orphan sweep, the field sync and `stop()` cover
 that list too. Constructors that spawn are attached at most 8 spawns deep; deeper ones attach on their next pass.
 
+## Per-tick calls
+
+An instance gets `fixedUpdate` and `variableUpdate` calls only when it needs them, so a script that overrides neither
+and has no timer costs no managed transition per tick. It needs `variableUpdate` when its class, or a base class below
+`ScriptBase` or `SceneScript`, overrides it. It needs `fixedUpdate` when that is overridden in the same sense, or while
+it has a timer, since the fixed update drives the timers. `start`, `stop` and events are unaffected.
+
+Attaching an instance gives it an integer handle (`ScriptInstanceHandle`), which the two per-tick calls take instead
+of the uuid and class name. A handle is never reused, so one that outlives its instance does nothing. The bridge
+(`TickHandles.cs`) reports each handle's needs through `ScriptTickBindings` as they change: on attach, when the first
+timer is added or the last one goes, and on a fault or detach, which leave it needing nothing. The report is
+immediate, so a timer scheduled on an instance the pass has not reached yet ticks in that same pass. `ScriptSystem`
+asks `ScriptRuntime::needsTick` as it visits each instance.
+
+`ScriptTickBenchmarkTest.cpp` (disabled) times `ScriptSystem` over idle scripts against the fake runtime.
+
 ## Exceptions
 
 A throw from script code ends in `Bridge.HandleThrow`, which adds the instance to the faulted set: it is skipped
@@ -244,6 +260,19 @@ below, since `Object::pack`/`unpack` carry the name.
 each object it newly marks. The order matters because the deletion pass moves the children of whatever it removes up
 a level. `World.destroy(uuid, keepChildren: true)` marks the object alone, so its children move up and stay. The
 editor's Delete also keeps children.
+`World.getParent`, `getChildren` (sibling order) and `findChild` read the tree. `findChild` checks an object's direct
+children before any of their descendants, then each child's subtree in turn.
+`World.setParent(uuid, parentUuid[, keepWorldTransform])` moves an object with its subtree to the end of the new
+parent's children, `""` being the scene root, through `ObjectManager::moveObject`, which the editor's
+`reparentObject` op uses too. It keeps the world transform unless told otherwise (a rotated child under a
+non-uniform scale is only approximated, as in the editor). It refuses, with a warning, a stopped scene, an unknown or
+marked-for-deletion object or parent, a loop and a tree past `maxObjectDepth`; the parent the object already has is
+accepted and changes nothing. The move applies at once, which is safe mid-pass because script loops range over the
+flat object list and a move changes only the root list and child lists, never that one. It is runtime state: stopping
+the scene restores the authored tree.
+A moved object is treated as an authored child is. A `RigidBody` of its own stays its own, simulates on under the
+parent (gravity still moves it) and is carried by the parent's movement. A collider with no body of its own joins the
+body above it. To hold a dynamic object still, a script has to turn its gravity off and zero its velocity.
 `World.spawnEffect(effectUuid, position[, rotation])` spawns an object named after the effect with a `ParticleEmitter`
 that has `destroyWhenFinished` on, through the same `objectSpawned` path as `spawnPrefab` and with the same refusals
 (scene stopped, uuid not a `ParticleEffect` whose body loads). `ParticleLifetimeSystem` (sim, ticked by `ServerApp`
