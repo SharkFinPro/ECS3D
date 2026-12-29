@@ -190,3 +190,16 @@ TEST(ServerLaneFormat, AServerThatHasNotReportedShowsOnlyTheEditorsLines)
   EXPECT_TRUE(profilerServerLane::hasServerFigures(lane));
   EXPECT_EQ(profilerServerLane::describeAllTraffic(lane).size(), 4u);
 }
+
+TEST(ProfilerServerLane, AFrozenCopyOfTheScriptWindowsFollowsTheSelectedWindow)
+{
+  std::vector<ServerScriptWindow> live{ { 1, { { "Recent", 2.0 } } }, { 10, { { "Earlier", 3.0 } } } };
+  const auto frozen = live;
+  live.clear();
+
+  EXPECT_EQ(profilerServerLane::describeScripts(profilerServerLane::scriptsForWindow(frozen, 1)),
+            "Scripts by class (ms per tick): Recent 2.00");
+  EXPECT_EQ(profilerServerLane::describeScripts(profilerServerLane::scriptsForWindow(frozen, 10)),
+            "Scripts by class (ms per tick): Earlier 3.00");
+  EXPECT_TRUE(profilerServerLane::scriptsForWindow(frozen, 5).empty());
+}

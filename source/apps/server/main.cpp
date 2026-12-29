@@ -1,5 +1,6 @@
 #include "ServerApp.h"
 #include "ParentChannel.h"
+#include "ProjectCheckCommand.h"
 #include "ServerPolicy.h"
 #include "ServerUsage.h"
 #include "ShutdownSignal.h"
@@ -68,6 +69,21 @@ namespace
     }
 
     return false;
+  }
+
+  // The value of --check-project, empty when it is missing; nullopt without the flag.
+  std::optional<std::string> checkProjectArgument(const int argc, char** argv)
+  {
+    for (int i = 1; i < argc; ++i)
+    {
+      const std::string arg = argv[i];
+      if (arg == "--check-project")
+      {
+        return i + 1 < argc ? argv[i + 1] : "";
+      }
+    }
+
+    return std::nullopt;
   }
 
   // Consumes the value after --port-file at index (advancing index past it).
@@ -325,6 +341,11 @@ int main(const int argc, char** argv)
   {
     std::cout << serverUsage;
     return EXIT_SUCCESS;
+  }
+
+  if (const auto project = checkProjectArgument(argc, argv))
+  {
+    return runProjectCheck(*project, std::cout);
   }
 
   try

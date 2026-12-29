@@ -6,6 +6,8 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <string>
+#include <utility>
 #include <vector>
 
 namespace net {
@@ -24,6 +26,11 @@ struct TrafficDirectionSummary {
   double bytesPerSecond = 0.0;
   // Largest first; equal byte counts keep ascending type order.
   std::vector<TrafficTypeSummary> types;
+};
+
+struct ScriptTimeSummary {
+  std::string name;
+  double millisPerTick = 0.0;
 };
 
 struct TrafficSummary {
@@ -98,6 +105,63 @@ namespace summaryDetail {
   summaryDetail::finish(summary.received, coveredMicros);
 
   return summary;
+}
+
+// The script classes that took the most time per tick over the batches within `window` of the newest one, slowest
+// first and then by name. Empty when those batches hold no tick.
+[[nodiscard]] inline std::vector<ScriptTimeSummary> summarizeScripts(const RemoteStats& stats,
+                                                                     const RemoteStats::Clock::duration window,
+                                                                     const std::size_t maxClasses)
+{
+  std::vector<ScriptTimeSummary> classes;
+  const auto& batches = stats.trafficBatches();
+
+  if (batches.empty())
+  {
+    return classes;
+  }
+
+  const auto oldestAllowed = batches.back().arrival - window;
+  std::size_t ticks = 0;
+
+  for (const auto& batch : batches)
+  {
+    if (batch.arrival < oldestAllowed)
+    {
+      continue;
+    }
+
+    ticks += batch.ticks;
+    for (const auto& script : batch.scripts)
+    {
+      auto found = std::ranges::find(classes, script.name, &ScriptTimeSummary::name);
+
+      if (found == classes.end())
+      {
+        classes.push_back({script.name, 0.0});
+        found = classes.end() - 1;
+      }
+
+      found->millisPerTick += script.micros / 1000.0;
+    }
+  }
+
+  if (ticks == 0)
+  {
+    return {};
+  }
+
+  for (auto& entry : classes)
+  {
+    entry.millisPerTick /= static_cast<double>(ticks);
+  }
+
+  std::ranges::sort(classes, [](const ScriptTimeSummary& a, const ScriptTimeSummary& b) {
+    return a.millisPerTick > b.millisPerTick || (!(b.millisPerTick > a.millisPerTick) && a.name < b.name);
+  });
+  classes.resize(std::min(classes.size(), maxClasses));
+
+  return classes;
 }
 
 // How many held snapshots were taken within `window` before `now`.

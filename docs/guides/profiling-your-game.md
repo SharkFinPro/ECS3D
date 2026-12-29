@@ -68,6 +68,9 @@ selected sample's time (or the newest sample's, when none is selected), and the 
 the window's average frame or tick. A scope that did no work in the window is shown only when something inside it did.
 Use it to go from "Scripts is the tall group" to the specific scope inside it.
 
+For the server lane, a line under the table names the five script classes that took the most time, in milliseconds
+per tick over the chosen window. It counts `start`, `fixedUpdate`, `variableUpdate`, collision and scene events.
+
 ## The Network section
 
 The Network section appears whenever the server lane does. The server's lines (its traffic, snapshots and
@@ -103,7 +106,8 @@ client with `--stats` to begin in compact.
 The server writes its own summary to its log every ten seconds. Change the interval with `--stats-interval <seconds>` on
 the server (a whole number from 0 to 3600), or use 0 to turn the line off. Each line gives the tick average, p50, p95,
 p99 and maximum, the tick and dropped step counts, the average time in scripts, physics, collisions and replication, the
-object count and the network figures. When the server saw no ticks it logs "stats: idle (no ticks)" instead.
+object count and the network figures. It also names the five script classes that took the most time, in
+milliseconds per tick. When the server saw no ticks it logs "stats: idle (no ticks)" instead.
 
 ## Saving a capture
 
