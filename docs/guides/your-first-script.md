@@ -89,6 +89,10 @@ To reach other objects, use `World`:
 - `World.findObjectByName(name)` returns a uuid, or an empty string.
 - `World.tryGetTransform(uuid, out transform)` returns false when the object is gone. `tryGetRigidBody`,
   `tryGetCollider` and `tryGetPlayerController` work the same way.
+- When you move or read many objects every tick, keep their `Transform` wrappers and call
+  `World.getPositions(transforms, positions)` or `World.setPositions(transforms, positions)`. Each does the whole
+  array in one call and returns how many objects it reached. `getPositions` gives world positions, and
+  `setPositions` sets local ones, like `setPosition`.
 - A `Transform` you kept for an object that is gone does nothing, and logs a warning, until the object is back.
 - `World.spawnPrefab(prefabUuid, position)` and `World.destroy(uuid)` change the scene. A destroy removes the
   object and everything parented under it; `World.destroy(uuid, keepChildren: true)` moves the children up a level

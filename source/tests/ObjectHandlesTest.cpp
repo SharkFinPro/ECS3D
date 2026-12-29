@@ -222,6 +222,28 @@ namespace {
     fixtures::expectNear(position, glm::vec3(7.0f));
   }
 
+  TEST_F(ObjectHandlesTest, BatchCallsZeroStaleHandlesAndCountTheRest)
+  {
+    const auto first = fixtures::addObject(scene, "first", glm::vec3(1, 0, 0));
+    const auto gone = fixtures::addObject(scene, "gone", glm::vec3(2, 0, 0));
+    const auto last = fixtures::addObject(scene, "last", glm::vec3(3, 0, 0));
+    uint64_t handles[] = { acquire(first), acquire(gone), acquire(last) };
+    destroy(scene, gone);
+
+    glm::vec3 positions[] = { glm::vec3(7.0f), glm::vec3(7.0f), glm::vec3(7.0f) };
+    EXPECT_EQ(transform.getPositions(handles, 3, positions), 2);
+    fixtures::expectNear(positions[0], glm::vec3(1, 0, 0));
+    fixtures::expectNear(positions[1], glm::vec3(0));
+    fixtures::expectNear(positions[2], glm::vec3(3, 0, 0));
+    EXPECT_EQ(handles[1], 0u);
+    EXPECT_NE(handles[0], 0u);
+
+    const glm::vec3 targets[] = { glm::vec3(4.0f), glm::vec3(5.0f), glm::vec3(6.0f) };
+    EXPECT_EQ(transform.setPositions(handles, 3, targets), 2);
+    fixtures::expectNear(fixtures::positionOf(first), glm::vec3(4.0f));
+    fixtures::expectNear(fixtures::positionOf(last), glm::vec3(6.0f));
+  }
+
   // Run with --gtest_also_run_disabled_tests.
   TEST_F(ObjectHandlesTest, DISABLED_TimesTenThousandTransformReadsATick)
   {
@@ -252,6 +274,12 @@ namespace {
       for (int i = 0; i < callsPerTick; ++i)
       {
         transform.getPosition(handles[i % objectCount], &positions[i % objectCount]);
+      }
+    });
+    report("getPositions", [&] {
+      for (int i = 0; i < callsPerTick / objectCount; ++i)
+      {
+        transform.getPositions(handles.data(), objectCount, positions.data());
       }
     });
   }

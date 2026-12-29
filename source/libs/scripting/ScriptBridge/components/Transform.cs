@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Numerics;
 using System.Runtime.InteropServices;
 
@@ -31,6 +32,8 @@ public unsafe struct TransformBindings
     public delegate* unmanaged<ulong, float, float, float, TransformAccess> setPosition;
     public delegate* unmanaged<ulong, Quaternion*, TransformAccess> getOrientation;
     public delegate* unmanaged<IntPtr, ulong> acquireHandle;
+    public delegate* unmanaged<ulong*, int, Vector3*, int> getPositions;
+    public delegate* unmanaged<ulong*, int, Vector3*, int> setPositions;
 }
 
 // One warning a window for all wrappers: a stop() reading many destroyed objects would otherwise log each one.
@@ -69,6 +72,9 @@ internal static class LostTransformWarning
 // there is no object under the uuid, each call looks again and otherwise does nothing.
 public unsafe class Transform
 {
+    // Larger batches rent their handle array instead of taking it from the stack.
+    private const int StackHandles = 256;
+
     private readonly string _uuid;
     private ulong _handle;
     private bool _warned;
@@ -126,6 +132,106 @@ public unsafe class Transform
     public void setPosition(float x, float y, float z) => write(NativeBindings.Transform.setPosition, x, y, z);
 
     public void setPosition(Vector3 position) => setPosition(position.X, position.Y, position.Z);
+
+    internal static int getPositions(ReadOnlySpan<Transform> transforms, Span<Vector3> positions)
+    {
+        requireLength(positions.Length, transforms.Length, nameof(positions));
+
+        ulong[]? rented = null;
+        Span<ulong> handles = transforms.Length <= StackHandles
+            ? stackalloc ulong[StackHandles]
+            : (rented = ArrayPool<ulong>.Shared.Rent(transforms.Length));
+        handles = handles[..transforms.Length];
+        gather(transforms, handles);
+
+        int reached;
+        fixed (ulong* handlePtr = handles)
+        fixed (Vector3* positionPtr = positions)
+        {
+            reached = NativeBindings.Transform.getPositions(handlePtr, handles.Length, positionPtr);
+        }
+
+        // The native side zeroes the handles it found stale.
+        for (var i = 0; i < handles.Length; i++)
+        {
+            if (handles[i] != 0 || transforms[i] is not { _handle: not 0 } transform || !transform.acquire())
+            {
+                continue;
+            }
+
+            var position = Vector3.Zero;
+            if (NativeBindings.Transform.getPosition(transform._handle, &position) == TransformAccess.Done)
+            {
+                positions[i] = position;
+                reached++;
+            }
+        }
+
+        if (rented != null)
+        {
+            ArrayPool<ulong>.Shared.Return(rented);
+        }
+
+        return reached;
+    }
+
+    internal static int setPositions(ReadOnlySpan<Transform> transforms, ReadOnlySpan<Vector3> positions)
+    {
+        requireLength(positions.Length, transforms.Length, nameof(positions));
+
+        ulong[]? rented = null;
+        Span<ulong> handles = transforms.Length <= StackHandles
+            ? stackalloc ulong[StackHandles]
+            : (rented = ArrayPool<ulong>.Shared.Rent(transforms.Length));
+        handles = handles[..transforms.Length];
+        gather(transforms, handles);
+
+        int reached;
+        fixed (ulong* handlePtr = handles)
+        fixed (Vector3* positionPtr = positions)
+        {
+            reached = NativeBindings.Transform.setPositions(handlePtr, handles.Length, positionPtr);
+        }
+
+        for (var i = 0; i < handles.Length; i++)
+        {
+            if (handles[i] != 0 || transforms[i] is not { _handle: not 0 } transform || !transform.acquire())
+            {
+                continue;
+            }
+
+            var position = positions[i];
+            if (NativeBindings.Transform.setPosition(transform._handle, position.X, position.Y, position.Z)
+                == TransformAccess.Done)
+            {
+                reached++;
+            }
+        }
+
+        if (rented != null)
+        {
+            ArrayPool<ulong>.Shared.Return(rented);
+        }
+
+        return reached;
+    }
+
+    private static void requireLength(int length, int needed, string name)
+    {
+        if (length < needed)
+        {
+            throw new ArgumentException($"Holds {length} elements for {needed} transforms.", name);
+        }
+    }
+
+    // A null entry gets 0, which the native side treats as stale.
+    private static void gather(ReadOnlySpan<Transform> transforms, Span<ulong> handles)
+    {
+        for (var i = 0; i < handles.Length; i++)
+        {
+            handles[i] = transforms[i]?.handle() ?? 0;
+        }
+    }
 
     private Vector3 read(delegate* unmanaged<ulong, Vector3*, TransformAccess> getter)
     {

@@ -85,4 +85,5 @@ is how a wrapper follows an object recreated by undo or stop. While that finds n
 otherwise a no-op. A loss is warned about once, and all wrappers together log at most one such line every five
 seconds, which counts the losses it left out.
 
-The other wrappers still pass uuid strings; `ObjectHandles` resolves to an `Object`, so they can move to handles too.
+`World.getPositions` and `World.setPositions` cross once for a whole span of wrappers. The other wrappers still
+pass uuid strings; `ObjectHandles` resolves to an `Object`, so they can move to handles too.
