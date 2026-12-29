@@ -179,6 +179,18 @@ inline constexpr auto serverStatsPeriod = std::chrono::milliseconds(250);
   return droppedSeconds >= fixedDt ? static_cast<int>(std::floor(droppedSeconds / fixedDt)) : 0;
 }
 
+// The fixed steps of time one loop iteration passed: those it runs and those it dropped, so the stateDelta tick
+// keeps pace with real time. carry holds the dropped time short of a whole step.
+[[nodiscard]] inline uint64_t clockStepCount(const int steps, const float droppedSeconds, const float fixedDt,
+                                             float& carry)
+{
+  carry += droppedSeconds;
+  const int dropped = droppedStepCount(carry, fixedDt);
+  carry -= static_cast<float>(dropped) * fixedDt;
+
+  return static_cast<uint64_t>(steps) + static_cast<uint64_t>(dropped);
+}
+
 // A dedicated server runs until a shutdown is requested. An exitWhenEmpty (editor/client-spawned) server also
 // stops once its last connection drops, but only after the first connect, so it survives the launch -> connect
 // window when the count is still 0.

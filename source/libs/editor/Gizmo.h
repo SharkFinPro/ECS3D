@@ -155,6 +155,10 @@ namespace gizmo {
 
   [[nodiscard]] Frame update(State& state, const Input& input);
 
+  // Restarts the drag that just began from input's poses, keeping its handle. For a target drawn somewhere other
+  // than where the drag has to start from.
+  void restartDrag(State& state, const Input& input);
+
   // Abandons an active drag without a result - for when the target vanishes mid-drag.
   void cancel(State& state);
 

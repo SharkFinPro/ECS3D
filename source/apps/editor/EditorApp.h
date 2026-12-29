@@ -8,6 +8,7 @@
 #include <RemoteStats.h>
 #include <Protocol.h>
 #include <TrafficRates.h>
+#include <TransformInterpolator.h>
 #include <Replication.h>
 #include <edits/EditHistory.h>
 #include <edits/HistoryScope.h>
@@ -317,6 +318,10 @@ private:
   EditorConnectionTracker m_connectionTracker;
 
   SceneStatus m_sceneStatus = initialEditorSceneStatus;
+
+  // Draws the replicated transforms slightly in the past; settled to the newest values wherever they are read
+  // for an edit. mutable: fed from the const message-apply path.
+  mutable TransformInterpolator m_interpolator{steadyClockSeconds};
 
   // The object whose Camera component the viewport looks through ("View" combo in Scene Status), letting
   // the editor see what a client sees. nullopt = the editor's own free-fly camera. Purely local: it's a

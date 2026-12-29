@@ -713,3 +713,13 @@ TEST(ServerPolicy, ScriptsAreTimedOnlyWhileSomethingReadsTheTimes)
   EXPECT_TRUE(shouldTimeScripts(10, false));
   EXPECT_TRUE(shouldTimeScripts(0, true));
 }
+
+TEST(ServerPolicy, TheClockCountsDroppedStepsAndCarriesTheirRemainder)
+{
+  constexpr float step = 0.02f;
+  float carry = 0.0f;
+
+  EXPECT_EQ(clockStepCount(1, 0.0f, step, carry), 1u);
+  EXPECT_EQ(clockStepCount(3, 0.35f, step, carry), 20u);
+  EXPECT_EQ(clockStepCount(3, 0.035f, step, carry), 5u);
+}

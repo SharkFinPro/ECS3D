@@ -145,6 +145,8 @@ private:
   std::shared_ptr<RemoteLogSink> m_remoteLogSink;
 
   StateDeltaStream m_stateDeltaStream;
+  uint64_t m_simulationTick = 0;
+  float m_clockCarry = 0.0f;
 
   profile::Lane m_lane;
   StatsCounters m_counters;

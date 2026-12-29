@@ -244,11 +244,23 @@ void EditorApp::setupSceneOverlay()
 
       const bool sceneHovered = m_sceneView->isHovered();
 
+      // Whatever ends a drag commits the values the object has then.
+      if (m_viewportGizmo->dragging())
+      {
+        m_interpolator.settle();
+      }
+
       const auto gizmoTarget = shouldDrawTransformGizmo(m_viewCameraObject.has_value(), m_terrainTool.active())
         ? m_selection->objectUUID()
         : std::nullopt;
 
       m_viewportGizmo->update(objectManager, gizmoTarget, view, drawList, m_serverEditable, snap, sceneHovered);
+
+      // A terrain stroke or a drop starts from where the server has things, not where they are drawn.
+      if (ImGui::IsMouseDown(ImGuiMouseButton_Left) || ImGui::IsMouseReleased(ImGuiMouseButton_Left))
+      {
+        m_interpolator.settle();
+      }
 
       updateTerrainMode(view, sceneHovered);
 
@@ -273,6 +285,8 @@ void EditorApp::setupViewportGizmo()
     onEditCommitted(objectUUID, before, after);
   });
   m_viewportGizmo->setGestureEndedCallback([this] { m_saveUI->endUncommittedEdit(); });
+  // The handle was hit where the object is drawn; the drag starts from where the server has it.
+  m_viewportGizmo->setDragStartCallback([this] { m_interpolator.settle(); });
 }
 
 void EditorApp::setupObjectGUIManager()
@@ -558,6 +572,10 @@ void EditorApp::run()
       }
     }
 
+    // The input handling and panels below read transforms to make edits, which must start from the server's
+    // newest values. variableUpdate puts the delayed ones back for drawing.
+    m_interpolator.settle();
+
     updateScenePreview();
     refreshTerrainMode();
     flushTerrainMaterialName();
@@ -779,6 +797,7 @@ void EditorApp::variableUpdate()
     ECS3D_PROFILE_SCOPE("Scene prep");
 
     m_terrainBinder->bind(*m_terrainStore, *m_sceneManager);
+    m_interpolator.update();
 
     if (objectManager)
     {

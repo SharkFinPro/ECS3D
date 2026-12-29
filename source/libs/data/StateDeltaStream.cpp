@@ -1,8 +1,8 @@
 #include "StateDeltaStream.h"
-#include "Replication.h"
 #include "objects/components/Transform.h"
 
-std::optional<net::Message> StateDeltaStream::next(const ObjectManager& objectManager, const SceneStatus status)
+std::optional<net::Message> StateDeltaStream::next(const ObjectManager& objectManager, const SceneStatus status,
+                                                   const replication::StateDeltaClock& clock)
 {
   if (status == SceneStatus::stopped)
   {
@@ -13,7 +13,7 @@ std::optional<net::Message> StateDeltaStream::next(const ObjectManager& objectMa
   const auto packedAt = Transform::latestUpdateID();
 
   net::Message message(net::MessageType::stateDelta);
-  const auto count = replication::packStateDelta(message, objectManager, m_changedAfter);
+  const auto count = replication::packStateDelta(message, objectManager, m_changedAfter, clock);
   m_changedAfter = packedAt;
 
   if (count == 0)

@@ -724,6 +724,7 @@ void ClientApp::variableUpdate() const
     ECS3D_PROFILE_SCOPE("Scene prep");
 
     m_terrainBinder->bind(*m_terrainStore, *m_sceneManager);
+    m_interpolator.update();
 
     RenderSystem::setGridVisible(*m_assetCache, false);
 
@@ -772,6 +773,8 @@ void ClientApp::updateAudio() const
 
 void ClientApp::applyMessage(const net::Message& message)
 {
+  m_interpolator.beforeApply(message);
+
   switch (message.getType())
   {
     case net::MessageType::snapshot:
@@ -880,7 +883,7 @@ void ClientApp::handleStateDelta(const net::Message& message) const
 
   if (scene)
   {
-    replication::unpackStateDelta(*scene->getObjectManager(), message);
+    m_interpolator.receive(*scene->getObjectManager(), message);
   }
 }
 

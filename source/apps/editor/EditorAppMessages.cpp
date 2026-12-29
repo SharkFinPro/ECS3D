@@ -32,6 +32,8 @@
 
 void EditorApp::applyMessage(const net::Message& message)
 {
+  m_interpolator.beforeApply(message);
+
   switch (message.getType())
   {
     case net::MessageType::snapshot:
@@ -282,7 +284,7 @@ void EditorApp::handleStateDelta(const net::Message& message) const
 {
   if (const auto scene = m_sceneManager->getCurrentScene())
   {
-    replication::unpackStateDelta(*scene->getObjectManager(), message);
+    m_interpolator.receive(*scene->getObjectManager(), message);
   }
 }
 

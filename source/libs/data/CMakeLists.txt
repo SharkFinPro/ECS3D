@@ -60,6 +60,8 @@ add_library(${PROJECT_NAME}
   KeyEvent.h
   StateDeltaStream.cpp
   StateDeltaStream.h
+  TransformInterpolator.cpp
+  TransformInterpolator.h
   WireTypes.h
   WorldUnits.h
   assets/AssetRecordValidation.cpp
