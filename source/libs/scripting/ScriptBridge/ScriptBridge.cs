@@ -48,7 +48,7 @@ public static class Bridge
 
     internal static ExceptionContinuation Continuation => _continuation;
 
-    // Every throw from a script ends here: the script is stopped unless its class opts to keep running.
+    // A throw from a script ends here: the script is stopped unless its class opts to keep running.
     private static void HandleThrow(string key, string uuid, string className, string methodName, Exception ex)
     {
         if (_instances.TryGetValue(key, out var instance) &&
@@ -57,6 +57,11 @@ public static class Bridge
             return;
         }
 
+        StopFaulted(key, uuid, className, methodName, ex);
+    }
+
+    private static void StopFaulted(string key, string uuid, string className, string methodName, Exception ex)
+    {
         _faulted.Add(key);
         ReportFault(uuid, className, methodName, ex);
     }
@@ -586,7 +591,8 @@ public static class Bridge
         }
         catch (Exception ex)
         {
-            HandleThrow(key, uuid, className, nameof(getExposedFields), ex);
+            // Always a fault: a script that stayed healthy would have its stored fields replaced by the defaults.
+            StopFaulted(key, uuid, className, nameof(getExposedFields), ex);
             return Marshal.StringToCoTaskMemUTF8("[]");
         }
     }

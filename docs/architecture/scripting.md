@@ -169,12 +169,12 @@ that list too. Constructors that spawn are attached at most 8 spawns deep; deepe
 
 ## Exceptions
 
-Every throw from script code ends in `Bridge.HandleThrow`, which adds the instance to the faulted set: it is skipped
+A throw from script code ends in `Bridge.HandleThrow`, which adds the instance to the faulted set: it is skipped
 until a detach or reload, apart from `stop()`. A class with `[ContinueAfterException]` (inherited) is not added.
 `ExceptionContinuation` logs those throws, the first per instance and method at once and then at most one per 5
 seconds with the number dropped in between. The count is only written by a later throw. It holds types and instances
 weakly, so nothing needs clearing on a detach or reload. Such a script stays healthy, so its fields are still read
-back.
+back. A throw while reading them is always a fault, or defaults would replace the stored values.
 
 A constructor has no instance yet, so a throwing one is always a fault. Timer callbacks are handled one at a time
 inside `Scheduler.tick`: for an opted-in script the remaining timers and `fixedUpdate` still run, and for any other
