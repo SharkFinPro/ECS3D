@@ -109,6 +109,7 @@ namespace {
   {
     std::vector<uint32_t> welded(positions.size());
     std::unordered_multimap<uint64_t, uint32_t> cells;
+    cells.reserve(positions.size());
     const float cellSize = tolerance * 2.0f;
 
     for (uint32_t i = 0; i < positions.size(); ++i)
@@ -187,6 +188,7 @@ namespace {
   Edges collectEdges(const std::vector<Triangle>& triangles)
   {
     Edges edges;
+    edges.reserve(triangles.size() * 3);
 
     for (uint32_t i = 0; i < triangles.size(); ++i)
     {
@@ -214,7 +216,7 @@ namespace {
   struct Part {
     std::vector<uint32_t> triangles;
     std::vector<std::pair<uint32_t, uint32_t>> boundary; // each in its triangle's winding
-    std::unordered_map<uint64_t, int> shared; // this part's uses of the edges used more than twice
+    std::map<uint64_t, int> shared; // this part's uses of the edges used more than twice
     std::size_t edgeCount = 0;
     std::size_t reversedEdges = 0;
 
@@ -473,6 +475,12 @@ namespace {
   std::size_t holeEdges(const std::span<const glm::vec3> positions, const std::vector<Triangle>& triangles,
                         const Part& part, const double area)
   {
+    // Loose triangles and leaf cards, which come in large numbers.
+    if (part.triangles.size() < 3)
+    {
+      return 0;
+    }
+
     const auto loops = boundaryLoops(positions, part);
     double squared = 0.0;
     std::size_t edges = 0;
