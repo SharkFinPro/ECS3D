@@ -63,3 +63,7 @@ keeps the previous project and reports the failure. A read-only file is not repl
 old one's permissions. A symbolic link stays, and its target is replaced. Files are not synced to disk, so a power
 loss can still lose the latest save.
 The server compiles `<root>/scripts/**/*.cs` together with the built-in scripts (see [scripting.md](scripting.md)).
+
+Each component's fields, units and defaults are listed in
+[the project file reference](../guides/project-file-reference.md). `ProjectFieldReferenceTest` keeps its field
+names in step with the serializers.
