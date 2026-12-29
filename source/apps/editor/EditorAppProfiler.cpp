@@ -17,6 +17,7 @@
 #include <chrono>
 #include <cstddef>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -32,6 +33,25 @@ namespace {
     }
 
     return ServerLaneState::off;
+  }
+
+  std::vector<ServerScriptWindow> scriptWindows(const net::RemoteStats& stats)
+  {
+    constexpr std::size_t shownScripts = 5;
+
+    std::vector<ServerScriptWindow> windows;
+    for (const int seconds : profilerPanelState::windowChoicesSeconds)
+    {
+      ServerScriptWindow window{seconds, {}};
+      for (auto& script : net::summarizeScripts(stats, std::chrono::seconds(seconds), shownScripts))
+      {
+        window.rows.push_back({std::move(script.name), script.millisPerTick});
+      }
+
+      windows.push_back(std::move(window));
+    }
+
+    return windows;
   }
 
   ServerTrafficDirection trafficDirection(const net::TrafficDirectionSummary& summary)
@@ -144,6 +164,8 @@ void EditorApp::fillServerLane()
   const auto traffic = net::summarizeTraffic(m_remoteStats, window);
   m_serverLane.sent = trafficDirection(traffic.sent);
   m_serverLane.received = trafficDirection(traffic.received);
+
+  m_serverLane.scriptWindows = scriptWindows(m_remoteStats);
 
   m_serverLane.snapshots.clear();
   m_serverLane.largestSnapshotBytes = 0;

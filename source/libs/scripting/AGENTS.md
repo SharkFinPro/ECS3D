@@ -10,6 +10,8 @@ full notes are in [docs/architecture/scripting.md](../../../docs/architecture/sc
 - `fixedUpdate` and `variableUpdate` are made only for instances that reported needing them. Anything added to
   `Bridge.RunFixedUpdate` beyond the timers and the virtual must count in `ScriptInstance.tickNeeds`, or a skipped
   instance loses it. See the Per-tick calls section of the scripting note.
+- A new callback into a script is timed with `ScriptTimes::measure` around the runtime call
+  ([profiling.md](../../../docs/architecture/profiling.md#script-class-times)).
 - Each native binding is a function-pointer struct mirrored by a C# `[StructLayout(Sequential)]` struct and
   registered through `Bridge`. **Add new fields at the end of both**, or the layouts stop matching.
 - `bindings/` covers Transform, RigidBody, InputUtils, World, Camera, Collider, ModelRenderer, LightRenderer,
@@ -23,6 +25,8 @@ full notes are in [docs/architecture/scripting.md](../../../docs/architecture/sc
   replicates it after the tick. `BindingContext::PreviewScope` must swap every buffer and counter a script can
   write, a new one included. While a `ScriptPassGuard` is alive, `ObjectManager::addObject` queues a new object
   instead of growing the vector a script pass iterates.
+- A spawned object has script instances while still in `getPendingAdditions()`, so a loop that looks for
+  instances (orphan sweep, field sync, stop) has to include that list.
 - Scripts reach `sim` only through data: forces queue on the `RigidBody`, queries arrive as function pointers
   `ServerApp` injects into `BindingContext`, and collision events arrive as plain uuid pairs. This library does not
   link `sim`.

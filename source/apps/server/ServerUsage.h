@@ -8,6 +8,7 @@ inline constexpr std::string_view serverUsage =
   "Usage: ECS3DServer [options]\n"
   "  --help                   Print this text and exit.\n"
   "  --project <path>         Run a project folder, its project.ecs3d or a legacy .json file.\n"
+  "  --check-project <path>   List what is wrong with a project file and exit (1 with problems, 2 unreadable).\n"
   "  --port <port>            Listen on this port (0-65535, default 3000; 0 lets the OS pick).\n"
   "  --bind <address>         Listen on this IP address only (default: every interface).\n"
   "  --port-file <path>       Write the bound port to this file once listening.\n"

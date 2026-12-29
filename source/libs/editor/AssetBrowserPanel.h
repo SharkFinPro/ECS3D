@@ -29,6 +29,7 @@ public:
   using LoadSceneCallback = std::function<void(const uuids::uuid& sceneUUID)>;
   // The built addAsset blob ({ assetType, uuid, ... }) for the EditorApp to send to the server.
   using AddAssetCallback = std::function<void(const nlohmann::json& addAsset)>;
+  using ImportWarningCallback = std::function<void(const std::string& warning)>;
   // A generated terrain for the EditorApp to announce, upload and place in the scene. Throws to refuse it, which
   // leaves the form open with the message.
   using CreateTerrainCallback = std::function<void(GeneratedTerrain&& terrain)>;
@@ -40,6 +41,9 @@ public:
   void setLoadSceneCallback(LoadSceneCallback callback);
 
   void setAddAssetCallback(AddAssetCallback callback);
+
+  // Told about each problem found in an imported model. The import still goes ahead.
+  void setImportWarningCallback(ImportWarningCallback callback);
 
   void setCreateTerrainCallback(CreateTerrainCallback callback);
 
@@ -81,6 +85,7 @@ private:
 
   LoadSceneCallback m_onLoadScene;
   AddAssetCallback m_onAddAsset;
+  ImportWarningCallback m_onImportWarning;
   CreateTerrainCallback m_onCreateTerrain;
   BlockWritesCallback m_blockWrites;
 

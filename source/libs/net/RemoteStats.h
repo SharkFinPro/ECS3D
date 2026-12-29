@@ -68,6 +68,9 @@ public:
     uint64_t wallMicros = 0;
     std::vector<ServerStatsTraffic> out;
     std::vector<ServerStatsTraffic> in;
+    // The ticks the message's script times belong to.
+    std::size_t ticks = 0;
+    std::vector<ServerStatsScript> scripts;
   };
   // Oldest first, at most trafficBatchCapacity.
   [[nodiscard]] const std::deque<TrafficBatch>& trafficBatches() const;

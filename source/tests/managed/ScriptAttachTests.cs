@@ -16,6 +16,24 @@ public class ScriptAttachTests : IDisposable
     public void Explode() => throw new InvalidOperationException("boom");
   }
 
+  public class Spawned : ScriptBase
+  {
+    public int Speed { get; private set; }
+    public int StartCalls { get; private set; }
+
+    public void AddSpeed(int amount) => Speed += amount;
+
+    public override void start() => StartCalls++;
+  }
+
+  // Stands in for the native side, which creates a spawned script while the spawning one is still running.
+  public class SpawnsWhileConstructing : ScriptBase
+  {
+    public static string SpawnedUuid { get; } = "5d0c7f1a-3b84-4e2e-9a61-2f4b8c9d1e07";
+
+    public SpawnsWhileConstructing() => Bridge.TryCreateInstance(typeof(Spawned), SpawnedUuid, nameof(Spawned));
+  }
+
   public class ThrowsInConstructor : ScriptBase
   {
     public ThrowsInConstructor() => throw new InvalidOperationException("ctor");
@@ -35,6 +53,28 @@ public class ScriptAttachTests : IDisposable
     foreach (var className in _classNames)
     {
       Bridge.RemoveInstance(_uuid, className);
+    }
+  }
+
+  [Fact]
+  public void AScriptCreatedInsideAnotherIsReachableByTryGetScriptBeforeItStarts()
+  {
+    var spawnedUuid = SpawnsWhileConstructing.SpawnedUuid;
+    var spawner = Track(nameof(SpawnsWhileConstructing));
+
+    try
+    {
+      Assert.True(Bridge.TryCreateInstance(typeof(SpawnsWhileConstructing), _uuid, spawner));
+
+      Assert.True(World.tryGetScript(spawnedUuid, out Spawned script));
+      Assert.True(World.tryGetScript(spawnedUuid, nameof(Spawned), out var handle));
+      Assert.True(handle.tryInvoke("AddSpeed", 7));
+      Assert.Equal(7, script.Speed);
+      Assert.Equal(0, script.StartCalls);
+    }
+    finally
+    {
+      Bridge.RemoveInstance(spawnedUuid, nameof(Spawned));
     }
   }
 

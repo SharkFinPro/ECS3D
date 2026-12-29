@@ -182,6 +182,7 @@ add_executable(${PROJECT_NAME}
   WorldBindingsTest.cpp
   ModelFileReferencesTest.cpp
   WorldDestroyTest.cpp
+  MeshCheckTest.cpp
   ModelImportCheckTest.cpp
   ProjectErrorListTest.cpp
   ModelRendererBindingsTest.cpp
@@ -220,9 +221,11 @@ add_executable(${PROJECT_NAME}
   ScriptSystemLifecycleTest.cpp
   ScriptSystemSceneScriptTest.cpp
   ScriptSystemSceneEventsTest.cpp
+  ScriptSystemSpawnTest.cpp
   ScriptSystemFieldsAndReloadTest.cpp
   ScriptSystemTickNeedsTest.cpp
   ScriptTickBenchmarkTest.cpp
+  ScriptTimesTest.cpp
   UnresolvedScriptsTest.cpp
   ScriptBindingGapsTest.cpp
   CollisionEventTest.cpp
@@ -410,7 +413,9 @@ add_executable(${PROJECT_NAME}
   TerrainWholeTerrainTest.cpp
   TerrainVolumeSourceTest.cpp
   TerrainVolumeTest.cpp
+  ProjectCheckerTest.cpp
   ProjectChecksumTest.cpp
+  ProjectFieldReferenceTest.cpp
   ProjectFingerprintTest.cpp
   ProjectIdentityCheckTest.cpp
   ProjectLoadTrackerTest.cpp
@@ -442,6 +447,7 @@ add_executable(${PROJECT_NAME}
   MultiSelectEditTest.cpp
   ObjectManagerLifecycleTest.cpp
   ObjectManagerInstantiationTest.cpp
+  ObjectManagerLookupTest.cpp
   ObjectManagerScriptPassTest.cpp
   SceneEditValidationTest.cpp
   SceneEditReparentTest.cpp

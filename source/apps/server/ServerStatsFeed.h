@@ -4,6 +4,7 @@
 #include "StatsSummary.h"
 #include <Lane.h>
 #include <ProfileScope.h>
+#include <ScriptTimes.h>
 #include <ServerStats.h>
 #include <SnapshotLog.h>
 #include <TrafficCounters.h>
@@ -21,6 +22,7 @@
 // log. Free of ServerApp so the collection is pinned without a server.
 
 static_assert(net::maxServerStatsNodes == profile::maxNodes);
+static_assert(net::maxServerStatsScriptName == maxScriptTimeNameBytes);
 
 // What the previous serverStats already covered.
 struct StatsFeedCursor
@@ -30,6 +32,7 @@ struct StatsFeedCursor
   net::TrafficTotals out;
   net::TrafficTotals in;
   uint64_t snapshots = 0;
+  ScriptTimesCursor scripts;
 };
 
 // The plain values the feed reads besides the lane.
@@ -40,6 +43,7 @@ struct StatsFeedInput
   // debugBuild, editMode and sceneRunning; the feed never sets nodeTable.
   uint8_t flags = 0;
   std::chrono::steady_clock::time_point now;
+  const ScriptTimes* scripts = nullptr;
 };
 
 namespace statsFeedDetail {
@@ -148,6 +152,21 @@ namespace statsFeedDetail {
     }
   }
 
+  inline void fillScripts(const ScriptTimes* times, const StatsFeedCursor& cursor, net::ServerStats& stats)
+  {
+    if (times == nullptr)
+    {
+      return;
+    }
+
+    for (auto& script : times->since(cursor.scripts, net::maxServerStatsScripts))
+    {
+      stats.scripts.push_back({std::move(script.name),
+                               clampTo<uint32_t>(static_cast<int64_t>(script.nanos / 1000)),
+                               clampTo<uint32_t>(static_cast<int64_t>(script.calls))});
+    }
+  }
+
   inline void advance(const profile::Lane& lane, StatsFeedCursor& cursor, const StatsFeedInput& input)
   {
     const auto& history = lane.history();
@@ -167,6 +186,11 @@ namespace statsFeedDetail {
     {
       cursor.snapshots = input.net.snapshots->totalRecorded();
     }
+
+    if (input.scripts != nullptr)
+    {
+      input.scripts->advance(cursor.scripts);
+    }
   }
 }
 
@@ -184,6 +208,7 @@ namespace statsFeedDetail {
   statsFeedDetail::fillTraffic(input.net.out, cursor.out, stats.out);
   statsFeedDetail::fillTraffic(input.net.in, cursor.in, stats.in);
   statsFeedDetail::fillSnapshots(input.net.snapshots, cursor, input.now, stats);
+  statsFeedDetail::fillScripts(input.scripts, cursor, stats);
 
   stats.connections = statsFeedDetail::clampTo<uint16_t>(input.net.connections);
   stats.editors = statsFeedDetail::clampTo<uint16_t>(input.editors);

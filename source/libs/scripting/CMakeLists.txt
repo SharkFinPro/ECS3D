@@ -12,6 +12,8 @@ add_library(ECS3DScriptingCore
   UnresolvedScripts.h
   ScriptFieldEdit.cpp
   ScriptFieldEdit.h
+  ScriptTimes.cpp
+  ScriptTimes.h
   SceneObjectDiff.h
   ScenePreview.cpp
   ScenePreview.h

@@ -55,6 +55,12 @@ namespace scriptSystemFixtures {
     // Run inside start/stop (uuid, class name), standing in for a script that spawns objects.
     std::function<void(const std::string&, const std::string&)> startHook;
     std::function<void(const std::string&, const std::string&)> stopHook;
+    // Run inside attachScript and fixedUpdate (uuid, class name), standing in for a constructor or an update
+    // that spawns or schedules another script's timer.
+    std::function<void(const std::string&, const std::string&)> attachHook;
+    std::function<void(const std::string&, const std::string&)> fixedHook;
+    // Runs inside fixedUpdate, variableUpdate and onCollision, with the class name.
+    std::function<void(const std::string&)> updateHook;
     // Runs inside attachSceneScript (uuid, class name), standing in for a constructor's side effects.
     std::function<void(const std::string&, const std::string&)> attachSceneHook;
     // Stands in for a script's preview, with the time to change; unset, there is nothing to preview.
@@ -76,8 +82,6 @@ namespace scriptSystemFixtures {
     int created = 0;
     // Stands in for what the managed side reports: a class with no entry needs both per-tick calls.
     std::map<std::string, std::set<TickNeed>> needsByClass;
-    // Run inside fixedUpdate (uuid, class name), standing in for a script that schedules another's timer.
-    std::function<void(const std::string&, const std::string&)> fixedHook;
     // Live instances by handle, as (uuid, class name). Handles are never reused.
     std::map<ScriptInstanceHandle, std::pair<std::string, std::string>> instances;
     ScriptInstanceHandle lastHandle = 0;
@@ -119,6 +123,11 @@ namespace scriptSystemFixtures {
     [[nodiscard]] ScriptInstanceHandle attachScript(const char* uuid, const char* className) const override
     {
       m_state.calls.push_back(describe("attach", uuid, className));
+
+      if (m_state.attachHook)
+      {
+        m_state.attachHook(uuid, className);
+      }
 
       return create(uuid, className);
     }
@@ -192,21 +201,33 @@ namespace scriptSystemFixtures {
     {
       tick("fixed", handle);
 
-      if (const auto instance = m_state.instances.find(handle);
-          m_state.fixedHook && instance != m_state.instances.end())
+      if (const auto instance = m_state.instances.find(handle); instance != m_state.instances.end())
       {
-        m_state.fixedHook(instance->second.first, instance->second.second);
+        // Copied, since a hook can detach the instance.
+        const auto [uuid, className] = instance->second;
+        if (m_state.fixedHook)
+        {
+          m_state.fixedHook(uuid, className);
+        }
+        runUpdateHook(className.c_str());
       }
     }
 
     void variableUpdate(const ScriptInstanceHandle handle) const override
     {
       tick("variable", handle);
+
+      if (const auto instance = m_state.instances.find(handle); instance != m_state.instances.end())
+      {
+        const auto className = instance->second.second;
+        runUpdateHook(className.c_str());
+      }
     }
 
     void onCollision(const char* uuid, const char* className, const char* otherUuid, int event) const override
     {
       m_state.calls.push_back(describe("collision", uuid, className) + "|" + otherUuid + "|" + std::to_string(event));
+      runUpdateHook(className);
     }
 
     void onSceneEvent(const char* sceneUuid, const char* className, int event, const char* objectUuid,
@@ -311,6 +332,14 @@ namespace scriptSystemFixtures {
       m_state.calls.push_back(instance == m_state.instances.end()
                                 ? std::string("stale|") + verb
                                 : describe(verb, instance->second.first.c_str(), instance->second.second.c_str()));
+    }
+
+    void runUpdateHook(const char* className) const
+    {
+      if (m_state.updateHook)
+      {
+        m_state.updateHook(className);
+      }
     }
   };
 

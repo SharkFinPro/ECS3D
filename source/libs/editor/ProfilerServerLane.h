@@ -37,6 +37,17 @@ struct ServerSnapshotRow {
   uint16_t recipients = 0;
 };
 
+struct ServerScriptRow {
+  std::string name;
+  double millisPerTick = 0.0;
+};
+
+// The rows for one of the panel's window choices.
+struct ServerScriptWindow {
+  int seconds = 0;
+  std::vector<ServerScriptRow> rows;
+};
+
 struct ServerLaneInput {
   ServerLaneState state = ServerLaneState::off;
   // Null until something arrived.
@@ -57,6 +68,9 @@ struct ServerLaneInput {
   std::size_t snapshotsLastMinute = 0;
   uint16_t connections = 0;
   uint16_t editors = 0;
+  // The script classes that take the most time per tick, slowest first, for every window choice, so a paused
+  // panel can still change its window.
+  std::vector<ServerScriptWindow> scriptWindows;
   // The editor's own traffic, from its client's counters.
   ServerTrafficDirection editorSent;
   ServerTrafficDirection editorReceived;
@@ -198,6 +212,32 @@ namespace profilerServerLane {
     const std::size_t split = types.find("  (");
 
     return split == std::string::npos ? text : text + types.substr(split);
+  }
+
+  // The rows of the window `seconds` long; empty when there is none.
+  [[nodiscard]] inline std::vector<ServerScriptRow> scriptsForWindow(const std::vector<ServerScriptWindow>& windows,
+                                                                     const int seconds)
+  {
+    const auto found = std::ranges::find(windows, seconds, &ServerScriptWindow::seconds);
+
+    return found == windows.end() ? std::vector<ServerScriptRow>() : found->rows;
+  }
+
+  // "Scripts by class (ms per tick): Spinner 1.25, Mover 0.10"; empty when no script ran.
+  [[nodiscard]] inline std::string describeScripts(const std::vector<ServerScriptRow>& scripts)
+  {
+    std::string text;
+
+    for (const auto& script : scripts)
+    {
+      const auto hundredths = static_cast<uint64_t>(std::max(script.millisPerTick, 0.0) * 100.0 + 0.5);
+      std::string fraction = std::to_string(hundredths % 100);
+      fraction.insert(0, 2 - fraction.size(), '0');
+      text += (text.empty() ? "Scripts by class (ms per tick): " : ", ") + script.name + " " +
+              std::to_string(hundredths / 100) + "." + fraction;
+    }
+
+    return text;
   }
 
   // Whether the server has sent any statistics, so its figures mean something rather than reading as zeros.
