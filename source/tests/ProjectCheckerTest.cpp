@@ -137,7 +137,7 @@ TEST(ProjectChecker, EveryRegisteredComponentAsSerializedChecksClean)
 
 TEST(ProjectChecker, KnowsEveryKeyAComponentLoaderReads)
 {
-  const std::regex read(R"re((?:componentData|data)(?:\.(?:at|contains|find|value)\(|, )"(\w+)")re");
+  const std::regex keyRead(R"re((?:componentData|data)(?:\.(?:at|contains|find|value)\(|, )"(\w+)")re");
   int found = 0;
 
   for (const auto& name : registry()->registeredNames())
@@ -146,7 +146,7 @@ TEST(ProjectChecker, KnowsEveryKeyAComponentLoaderReads)
     const std::string source = readText(file);
     ASSERT_FALSE(source.empty()) << file.string();
 
-    for (std::sregex_iterator match(source.begin(), source.end(), read), end; match != end; ++match)
+    for (std::sregex_iterator match(source.begin(), source.end(), keyRead), end; match != end; ++match)
     {
       json data = component(name);
       const std::string key = (*match)[1].str();
@@ -238,6 +238,90 @@ TEST(ProjectChecker, ReportsBadScriptsOfAScene)
   EXPECT_TRUE(reports(problems, "scripts[1].className", "twice")) << describe(problems);
 }
 
+TEST(ProjectChecker, ReportsTextThatIsNoUuidInEveryUuidField)
+{
+  json model = component("ModelRenderer");
+  model["modelUUID"] = model["textureUUID"] = model["specularMapUUID"] = "cube";
+  json hull = component("ConvexMesh");
+  hull["sourceModel"] = "cube";
+
+  const auto problems = check(projectWith(json::array({ model, hull })));
+
+  for (const auto* key : { "modelUUID", "textureUUID", "specularMapUUID", "sourceModel" })
+  {
+    EXPECT_TRUE(reports(problems, key, "not a uuid")) << key << "\n" << describe(problems);
+  }
+}
+
+TEST(ProjectChecker, WarnsAboutAComponentNamedInTheWrongSlot)
+{
+  json box = component("Box");
+  box["type"] = "Box";
+  box.erase("subType");
+  json transform = component("Transform");
+  transform["type"] = "Collider";
+  transform["subType"] = "Transform";
+
+  const auto problems = check(projectWith(json::array({ box, transform })));
+
+  EXPECT_TRUE(reports(problems, "components[0].type", R"("subType": "Box")", true)) << describe(problems);
+  EXPECT_TRUE(reports(problems, "components[1].subType", R"("type": "Transform")", true)) << describe(problems);
+  EXPECT_EQ(problems.size(), 2u) << describe(problems);
+}
+
+TEST(ProjectChecker, ReportsValuesTheRunningEngineCannotHold)
+{
+  json body = component("RigidBody");
+  body["mass"] = 1e39;
+  const json wide = { { "name", "m_x" }, { "type", "int" }, { "value", 3000000000u } };
+  const json unnamed = { { "name", 4 }, { "type", "bool" }, { "value", true } };
+  json document = projectWith(json::array({ body }));
+  document["assets"]["scenes"][0]["scripts"] = json::array(
+    { { { "className", "A" }, { "fields", json::array({ wide, unnamed }) } } });
+
+  const auto problems = check(document);
+
+  EXPECT_TRUE(reports(problems, "components[0].mass", "range of a float")) << describe(problems);
+  EXPECT_TRUE(reports(problems, "fields[0].value", "range of an int")) << describe(problems);
+  EXPECT_TRUE(reports(problems, "fields[1].name", "type string")) << describe(problems);
+}
+
+TEST(ProjectChecker, NamesTheKindOfAWrongContainerAndCutsLongText)
+{
+  json body = component("RigidBody");
+  body["mass"] = json::array({ 1, 2 });
+  body["friction"] = std::string(500, 'a');
+
+  const auto problems = check(projectWith(json::array({ body })));
+
+  EXPECT_TRUE(reports(problems, "mass", "got an array")) << describe(problems);
+  EXPECT_TRUE(reports(problems, "friction", "got \"" + std::string(40, 'a') + "\"...")) << describe(problems);
+}
+
+TEST(ProjectChecker, AcceptsNullListsAndWholeFloatsWhereTheLoaderDoes)
+{
+  json box = component("Box");
+  box["layer"] = 1.0;
+  json player = component("PlayerController");
+  player["playerSlot"] = 1.0;
+  json document = projectWith(json::array({ box, player }));
+  json& scene = document["assets"]["scenes"][0];
+  scene["scripts"] = nullptr;
+  scene["objects"][0]["scripts"] = nullptr;
+  scene["objects"][0]["children"] = nullptr;
+
+  const auto accepted = check(document);
+  EXPECT_TRUE(accepted.empty()) << describe(accepted);
+
+  json terrain = component("Terrain");
+  terrain["openSides"] = 1.0;
+  player["playerSlot"] = 1.5;
+  const auto refused = check(projectWith(json::array({ terrain, player })));
+
+  EXPECT_TRUE(reports(refused, "components[0]", "openSides")) << describe(refused);
+  EXPECT_TRUE(reports(refused, "playerSlot", "whole number")) << describe(refused);
+}
+
 TEST(ProjectChecker, CommandExitCodesTellCleanFromProblemsFromUnreadable)
 {
   const auto folder = std::filesystem::temp_directory_path()
@@ -261,6 +345,7 @@ TEST(ProjectChecker, CommandExitCodesTellCleanFromProblemsFromUnreadable)
   const int missing = runProjectCheck(folder.string(), missingOut);
 
   EXPECT_EQ(clean.first, projectCheckClean) << clean.second;
+  EXPECT_NE(clean.second.find("not checked"), std::string::npos) << clean.second;
   EXPECT_EQ(problems.first, projectCheckFoundProblems);
   EXPECT_EQ(problems.second, "extra: unknown key\n");
   EXPECT_EQ(unreadable.first, projectCheckUnreadable);

@@ -265,7 +265,7 @@ server, opens no port and compiles no script.
 
 | Exit code | Meaning |
 |-----------|---------|
-| 0 | No problems. A `warning:` line may still be printed, for a file written by a newer build. |
+| 0 | No problems. `warning:` lines may still be printed, for something that loads but is not as intended. |
 | 1 | At least one problem. |
 | 2 | The file could not be read or is not JSON. |
 

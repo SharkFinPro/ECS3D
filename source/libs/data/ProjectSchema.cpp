@@ -2,6 +2,9 @@
 #include <nlohmann/json.hpp>
 #include <algorithm>
 #include <cctype>
+#include <cmath>
+#include <cstdint>
+#include <limits>
 #include <numeric>
 
 namespace {
@@ -60,16 +63,29 @@ namespace {
     return sample.is_number() ? "a number" : std::string("a value of type ") + sample.type_name();
   }
 
+  // 1.0 for a whole number: a loader that converts it takes it, and one that does not says so itself.
+  [[nodiscard]] bool isWholeFloat(const nlohmann::json& value, const bool isUnsigned)
+  {
+    if (!value.is_number_float())
+    {
+      return false;
+    }
+
+    const double number = value.get<double>();
+    return std::trunc(number) == number && std::abs(number) <= std::numeric_limits<std::uint32_t>::max()
+           && (!isUnsigned || number >= 0.0);
+  }
+
   [[nodiscard]] bool matchesType(const nlohmann::json& value, const nlohmann::json& sample)
   {
     if (sample.is_number_unsigned())
     {
-      return value.is_number_unsigned();
+      return value.is_number_unsigned() || isWholeFloat(value, true);
     }
 
     if (sample.is_number_integer())
     {
-      return value.is_number_integer();
+      return value.is_number_integer() || isWholeFloat(value, false);
     }
 
     if (sample.is_number())
@@ -147,7 +163,13 @@ namespace projectSchema {
 
     if (!matchesType(value, sample))
     {
-      problems.push_back({ path, "expected " + typeNameOf(sample) + ", got " + value.dump() });
+      problems.push_back({ path, "expected " + typeNameOf(sample) + ", got " + describe(value) });
+      return;
+    }
+
+    if (sample.is_number_float() && std::abs(value.get<double>()) > std::numeric_limits<float>::max())
+    {
+      problems.push_back({ path, describe(value) + " is beyond the range of a float" });
       return;
     }
 
@@ -175,6 +197,24 @@ namespace projectSchema {
         checkShape(value[i], sample[0], itemPath(path, i), problems);
       }
     }
+  }
+
+  std::string describe(const nlohmann::json& value)
+  {
+    if (value.is_structured())
+    {
+      return value.is_array() ? "an array" : "an object";
+    }
+
+    constexpr std::size_t longest = 40;
+    if (value.is_string() && value.get_ref<const std::string&>().size() > longest)
+    {
+      // The cut may split a character, which the replacement handler covers.
+      const nlohmann::json start = value.get_ref<const std::string&>().substr(0, longest);
+      return start.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) + "...";
+    }
+
+    return value.dump();
   }
 
   std::vector<std::string> keysOf(const nlohmann::json& object)

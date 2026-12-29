@@ -6,12 +6,14 @@
 #include <nlohmann/json.hpp>
 #include <cstdint>
 #include <exception>
+#include <limits>
 #include <optional>
 #include <utility>
 
 namespace {
   using json = nlohmann::json;
   using projectSchema::childPath;
+  using projectSchema::describe;
   using projectSchema::itemPath;
 
   // Keys a loader accepts that no serializer writes.
@@ -55,6 +57,18 @@ namespace {
   [[nodiscard]] bool isCollider(const json& sample)
   {
     return sample.at("type") == "Collider";
+  }
+
+  // Compared as a double, which holds every number past either end closely enough.
+  [[nodiscard]] bool isBeyondInt(const json& value)
+  {
+    if (!value.is_number())
+    {
+      return false;
+    }
+
+    const auto number = value.get<double>();
+    return number < std::numeric_limits<std::int32_t>::min() || number > std::numeric_limits<std::int32_t>::max();
   }
 
   // A value of each script field type. An int's is negative so that it accepts either sign.
@@ -132,7 +146,8 @@ void ProjectChecker::checkMember(const json& value, const char* key, const json&
 const json& ProjectChecker::arrayAt(const json& value, const char* key, const std::string& path)
 {
   static const json empty = json::array();
-  if (!value.contains(key))
+  // Every loader reads a null list as an empty one.
+  if (!value.contains(key) || value.at(key).is_null())
   {
     return empty;
   }
@@ -156,7 +171,7 @@ void ProjectChecker::checkUniqueUuid(const json& value, std::unordered_set<uuids
   const auto uuid = uuidOf(value.at("uuid"));
   if (!uuid)
   {
-    error(childPath(path, "uuid"), "not a uuid: " + value.at("uuid").dump());
+    error(childPath(path, "uuid"), "not a uuid: " + describe(value.at("uuid")));
   }
   else if (!seen.insert(*uuid).second)
   {
@@ -173,7 +188,7 @@ void ProjectChecker::checkTopLevel(const json& document)
 
   checkMember(document, "formatVersion", 1, "");
   const auto version = document.find("formatVersion");
-  if (version != document.end() && version->is_number_integer() && version->get<std::int64_t>() > projectFormatVersion)
+  if (version != document.end() && version->is_number() && version->get<double>() > projectFormatVersion)
   {
     m_problems.push_back({ "formatVersion",
       "written by a newer build (this one knows " + std::to_string(projectFormatVersion) + ")", true });
@@ -183,7 +198,7 @@ void ProjectChecker::checkTopLevel(const json& document)
   const auto current = document.find("currentSceneUUID");
   if (current != document.end() && current->is_string() && *current != "" && !uuidOf(*current))
   {
-    error("currentSceneUUID", "not a uuid: " + current->dump());
+    error("currentSceneUUID", "not a uuid: " + describe(*current));
   }
 }
 
@@ -271,16 +286,29 @@ std::string ProjectChecker::componentName(const json& component, const std::stri
   }
 
   const std::string name = component.at(key);
-  if (m_componentRegistry->isRegistered(name)
-      && collider == isCollider(m_componentRegistry->create(name)->serialize()))
+  if (!m_componentRegistry->isRegistered(name))
   {
-    return name;
+    const std::string suggestion = projectSchema::suggestKey(name, m_componentRegistry->registeredNames());
+    error(childPath(path, key), "unknown component type " + describe(component.at(key))
+          + (suggestion.empty() ? "" : " (did you mean '" + suggestion + "'?)"));
+    return {};
   }
 
-  const std::string suggestion = projectSchema::suggestKey(name, m_componentRegistry->registeredNames());
-  error(childPath(path, key), "unknown component type '" + name + "'"
-        + (suggestion.empty() ? "" : " (did you mean '" + suggestion + "'?)"));
-  return {};
+  warnAboutSlot(name, collider, childPath(path, key));
+
+  return name;
+}
+
+void ProjectChecker::warnAboutSlot(const std::string& name, const bool asCollider, const std::string& path)
+{
+  const bool isColliderName = isCollider(m_componentRegistry->create(name)->serialize());
+  if (asCollider == isColliderName)
+  {
+    return;
+  }
+
+  const std::string slots = isColliderName ? "\"type\": \"Collider\", \"subType\": \"" : "\"type\": \"";
+  m_problems.push_back({ path, "loads, but is written as " + slots + name + "\"", true });
 }
 
 void ProjectChecker::checkComponent(const std::string& name, const json& component, const std::string& path)
@@ -309,7 +337,13 @@ void ProjectChecker::checkComponent(const std::string& name, const json& compone
     sample[key] = nullptr;
   }
 
+  if (component.at("type") == "Collider")
+  {
+    sample["subType"] = nullptr;
+  }
+
   projectSchema::checkShape(component, sample, path, m_problems);
+  checkUuidFields(component, sample, path);
   if (m_problems.size() != before)
   {
     return;
@@ -323,6 +357,24 @@ void ProjectChecker::checkComponent(const std::string& name, const json& compone
   catch (const std::exception& e)
   {
     error(path, e.what());
+  }
+}
+
+// A field a new component writes as "" holds a uuid. Some loaders ignore any other text without a word.
+void ProjectChecker::checkUuidFields(const json& component, const json& sample, const std::string& path)
+{
+  for (const auto& [key, value] : sample.items())
+  {
+    if (value != "" || !component.contains(key))
+    {
+      continue;
+    }
+
+    const json& found = component.at(key);
+    if (found.is_string() && found != "" && !uuidOf(found))
+    {
+      error(childPath(path, key), "not a uuid: " + describe(found));
+    }
   }
 }
 
@@ -370,6 +422,8 @@ void ProjectChecker::checkScriptField(const json& field, const std::string& path
     return;
   }
 
+  checkMember(field, "name", "", path);
+
   const json sample = sampleFieldValue(field.at("type"));
   if (sample.is_null())
   {
@@ -378,4 +432,10 @@ void ProjectChecker::checkScriptField(const json& field, const std::string& path
   }
 
   checkMember(field, "value", sample, path);
+
+  const json& value = field.at("value");
+  if (field.at("type") == "int" && isBeyondInt(value))
+  {
+    error(childPath(path, "value"), describe(value) + " is beyond the range of an int");
+  }
 }

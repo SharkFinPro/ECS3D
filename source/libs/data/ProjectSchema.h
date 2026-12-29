@@ -32,6 +32,9 @@ namespace projectSchema {
   void checkShape(const nlohmann::json& value, const nlohmann::json& sample, const std::string& path,
                   ProjectProblems& problems);
 
+  // A value as a message shows it: an array or an object by its kind, a long string cut short.
+  [[nodiscard]] std::string describe(const nlohmann::json& value);
+
   [[nodiscard]] std::vector<std::string> keysOf(const nlohmann::json& object);
 }
 

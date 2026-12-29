@@ -54,7 +54,12 @@ private:
   // The registry name the component is read as, or empty when it names none.
   [[nodiscard]] std::string componentName(const nlohmann::json& component, const std::string& path);
 
+  // The loader takes either slot, so a name in the other one than a serializer uses is only a warning.
+  void warnAboutSlot(const std::string& name, bool asCollider, const std::string& path);
+
   void checkComponent(const std::string& name, const nlohmann::json& component, const std::string& path);
+
+  void checkUuidFields(const nlohmann::json& component, const nlohmann::json& sample, const std::string& path);
 
   void checkScripts(const nlohmann::json& scripts, const std::string& path);
 
