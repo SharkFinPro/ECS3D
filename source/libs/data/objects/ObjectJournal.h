@@ -10,7 +10,7 @@ class Object;
 // Process-wide ring of the objects that changed in a way a spatial cache must see: a transform or collider shape
 // written, a transform or collider added or removed, or the object joining or leaving a manager's object list. An
 // entry names that object alone, not the descendants it carries. The pointers are identities: a reader must not
-// dereference one it does not know to be alive.
+// dereference one it does not know to be alive (ObjectIndex::findPlaced tells).
 namespace objectJournal {
   inline constexpr uint64_t capacity = 1u << 16u;
 

@@ -146,6 +146,17 @@ void ObjectIndex::clear()
   m_byName.clear();
 }
 
+std::optional<ListedObject> ObjectIndex::findPlaced(const Object* object) const
+{
+  const auto entry = m_records.find(const_cast<Object*>(object));
+  if (entry == m_records.end() || (entry->second.sequence & pendingBit) != 0)
+  {
+    return std::nullopt;
+  }
+
+  return ListedObject{ entry->first, entry->second.sequence };
+}
+
 std::shared_ptr<Object> ObjectIndex::findByUUID(const uuids::uuid& uuid) const
 {
   return firstOf(m_byUUID, uuid);

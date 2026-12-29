@@ -33,6 +33,18 @@ public:
                             const glm::vec3& center, float radius, uint32_t layerMask,
                             const uuids::uuid& ignoreObject,
                             std::vector<uuids::uuid>& results, bool includeTriggers = false);
+
+  // The same answers found by trying every object, without the bounds tree. The tree's reference in tests.
+  static bool raycastBruteForce(ObjectManager& objectManager,
+                                const glm::vec3& origin, const glm::vec3& direction, float maxDistance,
+                                uint32_t layerMask, const uuids::uuid& ignoreObject,
+                                uuids::uuid& hitObject, glm::vec3& hitPoint, glm::vec3& hitNormal, float& hitDistance,
+                                bool includeTriggers = false);
+
+  static void overlapSphereBruteForce(ObjectManager& objectManager,
+                                      const glm::vec3& center, float radius, uint32_t layerMask,
+                                      const uuids::uuid& ignoreObject,
+                                      std::vector<uuids::uuid>& results, bool includeTriggers = false);
 };
 
 

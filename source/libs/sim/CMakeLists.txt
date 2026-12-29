@@ -43,6 +43,8 @@ add_library(${PROJECT_NAME}
   queries/BoundsTree.h
   queries/ColliderBounds.cpp
   queries/ColliderBounds.h
+  queries/QueryCache.cpp
+  queries/QueryCache.h
   queries/HullQueries.cpp
   queries/HullQueries.h
   queries/SceneQueries.cpp
