@@ -120,6 +120,23 @@ An update of a stopped scene drops everything, and one of a different scene what
 An update drops the sounds still waiting when the window has been minimized since the previous one, so those that
 piled up do not all play on restore. A long frame alone drops nothing.
 
+## Preloading
+
+`World.preloadSound` asks every view to load a clip ahead of the one-shot that needs it. The server keeps the clips
+of the running scene, each once and at most `maxPreloadedSounds` (64), and sends them in `preloadSounds` messages
+([replication.md](replication.md)). `AudioPlayback` holds that list and asks the cache for each clip once a frame,
+so a load starts in the frame the message arrives, and a cache reset or a changed record loads the clip again. The
+cache evicts nothing else, so a loaded clip is there for the first play. A stopped `sceneStatus` drops the list;
+the clips stay until the next reset. A uuid with no `Audio` record and a file that fails are treated as
+`playSound` treats them.
+
+Preloads share the one load queue, behind what that frame's one-shots and sources ask for, so a one-shot of another
+clip can still wait behind them.
+
+An `AudioSource`'s clip is not loaded when the scene loads. It is first asked for by an update of a running or
+paused scene that finds the source playing, so a source a script starts later, or one in a stopped scene, has not
+loaded its clip.
+
 ## Volumes
 
 Each user's master, music, effects, ambience and voice volumes (0 to 1, default 1) are preferences, not project data:

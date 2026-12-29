@@ -5,6 +5,7 @@
 #include <Protocol.h>
 #include <Replication.h>
 #include <SceneObjectDiff.h>
+#include <SoundPreload.h>
 #include <objects/Object.h>
 #include <objects/ObjectManager.h>
 #include <objects/components/Component.h>
@@ -85,6 +86,17 @@ void replicateStructuralChanges(ObjectManager* objectManager, TakeComponentEdits
         broadcast(replication::buildObjectComponentsChanged(*object));
       }
     }
+  }
+}
+
+// Sends clips to load to the given connections: the new ones to every joined view, or all of them to one joining.
+template <typename SendToConnections>
+void replicatePreloads(const std::vector<uuids::uuid>& clips, const std::vector<int32_t>& connections,
+                       SendToConnections&& sendToConnections)
+{
+  if (!clips.empty() && !connections.empty())
+  {
+    sendToConnections(connections, replication::buildPreloadSounds(clips));
   }
 }
 
