@@ -2,7 +2,9 @@
 #define PROJECTSCHEMA_H
 
 #include <nlohmann/json_fwd.hpp>
+#include <uuid.h>
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -27,6 +29,12 @@ namespace projectSchema {
 
   void reportUnknownKeys(const nlohmann::json& value, const std::vector<std::string>& known,
                          const std::string& path, ProjectProblems& problems);
+
+  [[nodiscard]] std::optional<uuids::uuid> uuidOf(const nlohmann::json& value);
+
+  // Unknown keys at every depth, without judging types.
+  void checkKeys(const nlohmann::json& value, const nlohmann::json& sample, const std::string& path,
+                 ProjectProblems& problems);
 
   // Unknown keys and wrong types at every depth.
   void checkShape(const nlohmann::json& value, const nlohmann::json& sample, const std::string& path,

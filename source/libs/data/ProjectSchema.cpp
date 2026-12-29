@@ -153,6 +153,34 @@ namespace projectSchema {
     }
   }
 
+  std::optional<uuids::uuid> uuidOf(const nlohmann::json& value)
+  {
+    return value.is_string() ? uuids::uuid::from_string(value.get<std::string>()) : std::nullopt;
+  }
+
+  void checkKeys(const nlohmann::json& value, const nlohmann::json& sample, const std::string& path,
+                 ProjectProblems& problems)
+  {
+    if (value.is_object() && sample.is_object())
+    {
+      reportUnknownKeys(value, keysOf(sample), path, problems);
+      for (const auto& [key, child] : value.items())
+      {
+        if (sample.contains(key))
+        {
+          checkKeys(child, sample.at(key), childPath(path, key), problems);
+        }
+      }
+    }
+    else if (value.is_array() && sample.is_array() && !sample.empty())
+    {
+      for (std::size_t i = 0; i < value.size(); ++i)
+      {
+        checkKeys(value[i], sample[0], itemPath(path, i), problems);
+      }
+    }
+  }
+
   void checkShape(const nlohmann::json& value, const nlohmann::json& sample, const std::string& path,
                   ProjectProblems& problems)
   {
