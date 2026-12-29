@@ -49,6 +49,12 @@ A script's cursor lock wish is a `cursorLock` message (`data/CursorLockReplicati
 player's connection alone when that connection's state changes. A view starts unlocked. What the view does with it is
 in [camera-and-input.md](camera-and-input.md).
 
+The clips scripts preload (`World.preloadSound`) travel as `preloadSounds` messages: a `uint32` count from 1 to
+`maxPreloadedSounds` and that many clip uuids (`data/SoundPreload.{h,cpp}`). The server sends new ones to the
+joined connections ahead of that iteration's sounds, and the whole list to a connection after its join reply. It
+forgets the list when it stops the scripts: a stop, a scene switch or a project load. The message raised
+`TransportBackend.ProtocolVersion`. See [audio.md](audio.md#preloading).
+
 A script stopped by an exception is told to views with `scriptFaults` (`data/ScriptFaultWire.{h,cpp}`), which
 carries the whole current list, not a change: how many are stopped, then up to 64 entries of owner uuid (an object,
 or the scene for a scene script), class name, method and the first line of the message, each string bounded. The

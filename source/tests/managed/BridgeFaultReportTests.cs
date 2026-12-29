@@ -16,6 +16,9 @@ public unsafe class BridgeFaultReportTests : IDisposable
     public void Arm() => every(0.01f, () => throw new InvalidOperationException("timer"));
   }
 
+  [ContinueAfterException]
+  private sealed class KeptTimerThrower : TimerThrower { }
+
   public class ThrowsInConstructor : ScriptBase
   {
     public ThrowsInConstructor() => throw new InvalidOperationException("ctor");
@@ -97,6 +100,19 @@ public unsafe class BridgeFaultReportTests : IDisposable
     Bridge.RunFixedUpdate(_uuid, nameof(TimerThrower), 0.02f);
 
     Assert.Equal("InvalidOperationException: timer", Assert.Single(Mine()).Message);
+  }
+
+  [Fact]
+  public void AScriptThatKeepsRunningIsNotReported()
+  {
+    var script = new KeptTimerThrower();
+    Bridge.AddInstance(_uuid, nameof(TimerThrower), script);
+    script.Arm();
+
+    Bridge.RunFixedUpdate(_uuid, nameof(TimerThrower), 0.02f);
+
+    Assert.True(Bridge.IsHealthy(_uuid, nameof(TimerThrower)));
+    Assert.Empty(Mine());
   }
 
   [Fact]

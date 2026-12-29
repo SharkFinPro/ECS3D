@@ -361,6 +361,12 @@ TEST(ProtocolFraming, PlaySoundIsNamedAndNotAMutation)
   EXPECT_FALSE(net::isMutationMessage(net::MessageType::playSound));
 }
 
+TEST(ProtocolFraming, PreloadSoundsIsNamedAndNotAMutation)
+{
+  EXPECT_EQ(net::messageTypeName(net::MessageType::preloadSounds), "preloadSounds");
+  EXPECT_FALSE(net::isMutationMessage(net::MessageType::preloadSounds));
+}
+
 TEST(ProtocolFraming, ScriptFaultsIsNamedLastAndNotAMutation)
 {
   EXPECT_EQ(net::messageTypeName(net::MessageType::scriptFaults), "scriptFaults");
