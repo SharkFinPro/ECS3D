@@ -3,6 +3,7 @@
 #include <glm/vec3.hpp>
 #include <glm/geometric.hpp>
 #include <nlohmann/json.hpp>
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -51,51 +52,11 @@ namespace {
     }
   };
 
-  // Six outward faces with split vertices, so 12 triangles and 24 vertices, two triangles per face.
-  void addCube(Mesh& mesh, const glm::vec3 o, const float s)
-  {
-    const auto p = [&](const float x, const float y, const float z) { return o + glm::vec3(x, y, z) * s; };
-    mesh.quad(p(0, 0, 1), p(1, 0, 1), p(1, 1, 1), p(0, 1, 1));
-    mesh.quad(p(1, 0, 0), p(0, 0, 0), p(0, 1, 0), p(1, 1, 0));
-    mesh.quad(p(1, 0, 1), p(1, 0, 0), p(1, 1, 0), p(1, 1, 1));
-    mesh.quad(p(0, 0, 0), p(0, 0, 1), p(0, 1, 1), p(0, 1, 0));
-    mesh.quad(p(0, 1, 1), p(1, 1, 1), p(1, 1, 0), p(0, 1, 0));
-    mesh.quad(p(0, 0, 0), p(1, 0, 0), p(1, 0, 1), p(0, 0, 1));
-  }
-
-  Mesh cube()
-  {
-    Mesh mesh;
-    addCube(mesh, { 0, 0, 0 }, 1.0f);
-    return mesh;
-  }
-
-  // The faces of a right-angled corner tetrahedron, all but one of them.
-  void addCorner(Mesh& mesh, const glm::vec3 o, const std::size_t missing)
-  {
-    const auto base = static_cast<uint32_t>(mesh.positions.size());
-    mesh.positions.insert(mesh.positions.end(),
-                          { o, o + glm::vec3(1, 0, 0), o + glm::vec3(0, 1, 0), o + glm::vec3(0, 0, 1) });
-    const uint32_t faces[4][3] = { { 0, 2, 1 }, { 0, 1, 3 }, { 0, 3, 2 }, { 1, 2, 3 } };
-    for (std::size_t f = 0; f < 4; ++f)
-    {
-      if (f != missing)
-      {
-        for (const uint32_t corner : faces[f])
-        {
-          mesh.indices.push_back(base + corner);
-        }
-      }
-    }
-  }
-
   template <typename Surface>
-  Mesh surface(const int columns, const int rows, const Surface& at)
+  Mesh surface(const int columns, const int rows, const Surface& at, Mesh mesh = {})
   {
-    Mesh mesh;
     const auto u = [&](const int c) { return static_cast<float>(c) / static_cast<float>(columns); };
     const auto v = [&](const int r) { return static_cast<float>(r) / static_cast<float>(rows); };
-
     for (int r = 0; r < rows; ++r)
     {
       for (int c = 0; c < columns; ++c)
@@ -107,23 +68,59 @@ namespace {
     return mesh;
   }
 
-  Mesh openTube(const float height)
+  // Six outward faces of n x n quads with split vertices: front, back, right, left, top, bottom.
+  void addBox(Mesh& mesh, const glm::vec3 o, const glm::vec3 size, const int n = 1)
   {
-    return surface(16, 4, [height](const float u, const float v) {
+    const glm::vec3 faces[6][3] = { { { 0, 0, 1 }, { 1, 0, 0 }, { 0, 1, 0 } },
+                                    { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 } },
+                                    { { 1, 0, 1 }, { 0, 0, -1 }, { 0, 1, 0 } },
+                                    { { 0, 0, 0 }, { 0, 0, 1 }, { 0, 1, 0 } },
+                                    { { 0, 1, 1 }, { 1, 0, 0 }, { 0, 0, -1 } },
+                                    { { 0, 0, 0 }, { 1, 0, 0 }, { 0, 0, 1 } } };
+    for (const auto& face : faces)
+    {
+      const auto at = [&](const float u, const float v) { return o + size * (face[0] + face[1] * u + face[2] * v); };
+      mesh = surface(n, n, at, std::move(mesh));
+    }
+  }
+
+  void addCube(Mesh& mesh, const glm::vec3 o, const float s = 1.0f)
+  {
+    addBox(mesh, o, glm::vec3(s));
+  }
+
+  Mesh cube()
+  {
+    Mesh mesh;
+    addCube(mesh, { 0, 0, 0 });
+    return mesh;
+  }
+
+  // Around a tilted axis, so that no axis-aligned box fits it closely.
+  Mesh openTube(const float bottom, const float top, const float height)
+  {
+    return surface(16, 4, [=](const float u, const float v) {
       const float angle = u * 2.0f * std::numbers::pi_v<float>;
-      // Tilted, so that no axis-aligned box fits it closely.
+      const float radius = bottom + (top - bottom) * v;
       const float y = v * height;
-      return glm::vec3(std::cos(angle), y * 0.8f - std::sin(angle) * 0.6f, y * 0.6f + std::sin(angle) * 0.8f);
+      const float z = -std::sin(angle) * radius;
+      return glm::vec3(std::cos(angle) * radius, y * 0.8f + z * 0.6f, y * 0.6f - z * 0.8f);
     });
   }
 
-  Mesh ball()
+  // A fraction of 1 is the whole ball and 0.5 its lower half.
+  Mesh ball(const float fraction = 1.0f)
   {
-    return surface(24, 12, [](const float u, const float v) {
+    return surface(24, 12, [=](const float u, const float v) {
       const float around = -u * 2.0f * std::numbers::pi_v<float>;
-      const float down = v * std::numbers::pi_v<float>;
+      const float down = v * std::numbers::pi_v<float> * fraction;
       return glm::vec3(std::sin(down) * std::cos(around), -std::cos(down), std::sin(down) * std::sin(around));
     });
+  }
+
+  Mesh flat(const int columns, const int rows)
+  {
+    return surface(columns, rows, [](const float u, const float v) { return glm::vec3(u, v, 0.0f); });
   }
 
   void expectClean(const Mesh& mesh)
@@ -132,7 +129,6 @@ namespace {
     EXPECT_EQ(report.openEdges, 0u);
     EXPECT_EQ(report.reversedEdges, 0u);
     EXPECT_EQ(report.insideOutParts, 0u);
-    EXPECT_TRUE(meshCheck::warnings(report).empty());
   }
 
   std::vector<Mesh> readGlb(const std::filesystem::path& file)
@@ -178,166 +174,178 @@ namespace {
   }
 }
 
-TEST(MeshCheckTest, ClosedCubeWithSplitVerticesIsCleanWithinTheWeldTolerance)
+TEST(MeshCheckTest, ACubeMissingAFaceHasOpenEdges)
 {
   Mesh mesh = cube();
-  expectClean(mesh);
-
   mesh.positions[0] += glm::vec3(1e-7f, -1e-7f, 1e-7f);
   expectClean(mesh);
+
+  for (std::size_t face = 0; face < 6; ++face)
+  {
+    for (const float length : { 1.0f, 6.0f })
+    {
+      Mesh open;
+      addBox(open, { 0, 0, 0 }, { 1, 1, length });
+      open.remove(face * 2, 2);
+      EXPECT_EQ(meshCheck::warnings(open.check()),
+                std::vector<std::string>{ "4 open edges: some faces may be missing" }) << face << ' ' << length;
+    }
+  }
 }
 
-TEST(MeshCheckTest, CubeMissingAFaceHasOpenEdges)
+TEST(MeshCheckTest, ReversedFacesAreReported)
 {
-  Mesh mesh = cube();
-  mesh.remove(0, 2);
+  Mesh one = cube();
+  one.reverse(0, 2);
+  EXPECT_EQ(one.check().reversedEdges, 4u);
+  EXPECT_EQ(one.check().insideOutParts, 0u);
+  EXPECT_EQ(meshCheck::warnings(one.check()).size(), 1u);
 
-  const auto report = mesh.check();
-  EXPECT_EQ(report.openEdges, 4u);
-  EXPECT_EQ(report.reversedEdges, 0u);
-  EXPECT_EQ(meshCheck::warnings(report), std::vector<std::string>{ "4 open edges: some faces may be missing" });
+  Mesh all = cube();
+  addCube(all, { 3, 0, 0 });
+  all.reverse(12, 12);
+  EXPECT_EQ(all.check().reversedEdges, 0u);
+  EXPECT_EQ(meshCheck::warnings(all.check()),
+            std::vector<std::string>{ "1 part is inside out: faces point inward" });
+
+  Mesh cavity = cube();
+  addCube(cavity, { 0.25f, 0.25f, 0.25f }, 0.5f);
+  cavity.reverse(12, 12);
+  expectClean(cavity);
 }
 
-TEST(MeshCheckTest, CubeWithAReversedFaceHasReversedEdges)
+TEST(MeshCheckTest, ManyHolesDoNotHideEachOther)
 {
-  Mesh mesh = cube();
-  mesh.reverse(0, 2);
+  for (const auto& [holes, edges] : { std::pair(1, 4u), std::pair(8, 32u), std::pair(30, 118u),
+                                      std::pair(100, 362u) })
+  {
+    Mesh mesh;
+    addBox(mesh, { 0, 0, 0 }, glm::vec3(1.0f), 8);
+    std::vector<int> quads;
+    for (int i = 0; i < holes; ++i)
+    {
+      quads.push_back(i * 37 % 384);
+    }
 
-  const auto report = mesh.check();
-  EXPECT_EQ(report.reversedEdges, 4u);
-  EXPECT_EQ(report.openEdges, 0u);
-  EXPECT_EQ(report.insideOutParts, 0u);
-  EXPECT_EQ(meshCheck::warnings(report).size(), 1u);
+    std::sort(quads.rbegin(), quads.rend());
+    for (const int quad : quads)
+    {
+      mesh.remove(static_cast<std::size_t>(quad) * 2, 2);
+    }
+
+    EXPECT_EQ(mesh.check().openEdges, edges) << holes;
+  }
+
+  Mesh pinholes = ball();
+  expectClean(pinholes);
+  pinholes.remove(400, 1);
+  pinholes.remove(150, 1);
+  EXPECT_EQ(pinholes.check().openEdges, 6u);
 }
 
-TEST(MeshCheckTest, CubeWithEveryFaceReversedIsInsideOut)
+TEST(MeshCheckTest, ACylinderMissingACapHasOpenEdges)
 {
-  Mesh mesh = cube();
-  mesh.reverse(0, 12);
+  for (const float height : { 1.01f, 4.0f })
+  {
+    // The remaining cap is a fan over the far end's rim.
+    Mesh mesh = openTube(0.5f, 0.5f, height);
+    for (uint32_t i = 0; i < 16; ++i)
+    {
+      const uint32_t rim = (3 * 16 + i) * 4;
+      mesh.indices.insert(mesh.indices.end(), { static_cast<uint32_t>(mesh.positions.size()), rim + 3, rim + 2 });
+    }
+    mesh.positions.emplace_back(0.0f, height * 0.8f, height * 0.6f);
 
-  const auto report = mesh.check();
-  EXPECT_EQ(report.insideOutParts, 1u);
-  EXPECT_EQ(report.reversedEdges, 0u);
-  EXPECT_EQ(meshCheck::warnings(report), std::vector<std::string>{ "1 part is inside out: faces point inward" });
+    EXPECT_EQ(mesh.check().openEdges, 16u) << height;
+    EXPECT_EQ(mesh.check().reversedEdges, 0u) << height;
+  }
 }
 
-TEST(MeshCheckTest, TheInwardWallOfACavityIsNotInsideOut)
+TEST(MeshCheckTest, TouchingCubesFinsAndTJunctionsAreClean)
 {
-  Mesh mesh = cube();
-  addCube(mesh, { 0.25f, 0.25f, 0.25f }, 0.5f);
-  mesh.reverse(12, 12);
-  expectClean(mesh);
+  for (const glm::vec3 other : { glm::vec3(3, 0, 0), glm::vec3(1, 1, 1), glm::vec3(1, 1, 0), glm::vec3(1, 0, 0) })
+  {
+    Mesh mesh = cube();
+    addCube(mesh, other);
+    expectClean(mesh);
+  }
+
+  Mesh fin = cube();
+  fin.quad({ 0, 1, 1 }, { 1, 1, 1 }, { 1, 2, 2 }, { 0, 2, 2 });
+  expectClean(fin);
+
+  // The front face split at the middle of its top edge only.
+  Mesh junction = cube();
+  junction.remove(0, 2);
+  const auto base = static_cast<uint32_t>(junction.positions.size());
+  junction.positions.insert(junction.positions.end(),
+                            { { 0, 0, 1 }, { 1, 0, 1 }, { 1, 1, 1 }, { 0, 1, 1 }, { 0.5f, 1, 1 } });
+  for (const uint32_t i : { 0u, 1u, 4u, 1u, 2u, 4u, 0u, 4u, 3u })
+  {
+    junction.indices.push_back(base + i);
+  }
+  expectClean(junction);
 }
 
-TEST(MeshCheckTest, OnlyTheBadOneOfTwoSeparateCubesIsCounted)
+TEST(MeshCheckTest, SheetsDomesAndTubesAreClean)
 {
-  Mesh mesh = cube();
-  addCube(mesh, { 3, 0, 0 }, 1.0f);
-  expectClean(mesh);
+  expectClean(flat(1, 1));
 
-  mesh.remove(12, 2);
-  EXPECT_EQ(mesh.check().openEdges, 4u);
+  Mesh window = flat(8, 8);
+  for (int row = 5; row >= 2; --row)
+  {
+    window.remove(static_cast<std::size_t>(row * 8 + 2) * 2, 8);
+  }
+  expectClean(window);
 
-  Mesh inverted = cube();
-  addCube(inverted, { 3, 0, 0 }, 1.0f);
-  inverted.reverse(12, 12);
-  EXPECT_EQ(inverted.check().insideOutParts, 1u);
-}
-
-TEST(MeshCheckTest, FlatAndBentSheetsAreClean)
-{
-  Mesh plane;
-  plane.quad({ 0, 0, 0 }, { 1, 0, 0 }, { 1, 1, 0 }, { 0, 1, 0 });
-  expectClean(plane);
-
-  expectClean(surface(10, 10, [](const float u, const float v) { return glm::vec3(u, v, 0.0f); }));
-
-  // A long, narrow strip of cloth with folds.
+  // A long strip of cloth with folds, and a short one folded tightly.
   expectClean(surface(40, 2, [](const float u, const float v) {
     return glm::vec3(u * 8.0f, v, std::sin(u * 25.0f) * 0.3f);
   }));
+  expectClean(surface(200, 2, [](const float u, const float v) {
+    return glm::vec3(u, v, std::sin(u * 120.0f) * 0.4f);
+  }));
+  expectClean(surface(32, 32, [](const float u, const float v) {
+    return glm::vec3(u * 4.0f, std::sin(u * 12.0f) * std::cos(v * 12.0f), v * 4.0f);
+  }));
+  expectClean(ball(0.5f));
+
+  Mesh twoSided = flat(3, 3);
+  const auto front = twoSided.indices;
+  twoSided.indices.insert(twoSided.indices.end(), front.begin(), front.end());
+  twoSided.reverse(front.size() / 3, front.size() / 3);
+  expectClean(twoSided);
+
+  expectClean(openTube(1.0f, 1.0f, 1.0f));
+  expectClean(openTube(1.0f, 1.0f, 20.0f));
+  expectClean(openTube(1.0f, 0.2f, 2.0f));
 }
 
-TEST(MeshCheckTest, AnOpenTubeOfAnyLengthIsClean)
-{
-  expectClean(openTube(1.0f));
-  expectClean(openTube(20.0f));
-}
-
-TEST(MeshCheckTest, TwoSmallHolesInABallAreReported)
-{
-  Mesh mesh = ball();
-  expectClean(mesh);
-
-  mesh.remove(400, 1);
-  mesh.remove(150, 1);
-  EXPECT_EQ(mesh.check().openEdges, 6u);
-}
-
-TEST(MeshCheckTest, ATwoSidedSheetIsClean)
-{
-  Mesh mesh = surface(3, 3, [](const float u, const float v) { return glm::vec3(u, v, 0.0f); });
-  const auto front = mesh.indices;
-  mesh.indices.insert(mesh.indices.end(), front.begin(), front.end());
-  mesh.reverse(front.size() / 3, front.size() / 3);
-  expectClean(mesh);
-}
-
-TEST(MeshCheckTest, CollapsedTrianglesAreSkipped)
+TEST(MeshCheckTest, UnusableMeshesAndTrianglesAreSkipped)
 {
   Mesh mesh = cube();
   mesh.indices.insert(mesh.indices.end(), { 0, 0, 1, 2, 2, 2 });
   expectClean(mesh);
-}
-
-TEST(MeshCheckTest, EmptyAndUnusableMeshesReportNothing)
-{
   expectClean({});
   expectClean(Mesh{ { { 1, 1, 1 }, { 1, 1, 1 }, { 1, 1, 1 } }, { 0, 1, 2 } });
   expectClean(Mesh{ { { 0, 0, 0 } }, { 0, 7, 9 } });
-}
 
-TEST(MeshCheckTest, AMeshOverTheCapIsNotChecked)
-{
-  Mesh mesh = cube();
-  mesh.remove(0, 2);
-  ASSERT_GT(mesh.check().openEdges, 0u);
-
-  mesh.indices.resize((meshCheck::maxTriangles + 1) * 3, 0u);
-  expectClean(mesh);
-}
-
-// Half the corners lack the slanted face, which the ratio settles, and half a side face, which needs loops.
-TEST(MeshCheckTest, ManySmallOpenPartsAreEachJudged)
-{
-  constexpr std::size_t parts = 50000;
-  Mesh mesh;
-  for (std::size_t i = 0; i < parts; ++i)
-  {
-    const glm::vec3 at(static_cast<float>(i % 200) * 2.0f, static_cast<float>(i / 200) * 2.0f, 0.0f);
-    addCorner(mesh, at, i % 2 == 0 ? 3 : 0);
-  }
-
-  ASSERT_LE(mesh.indices.size() / 3, meshCheck::maxTriangles);
-  EXPECT_EQ(mesh.check().openEdges, parts / 2 * 3);
-}
-
-TEST(MeshCheckTest, AMeshWithANonFinitePositionIsNotChecked)
-{
   Mesh open = cube();
   open.remove(0, 2);
-  ASSERT_GT(open.check().openEdges, 0u);
+  Mesh capped = open;
+  capped.indices.resize((meshCheck::maxTriangles + 1) * 3, 0u);
+  expectClean(capped);
 
-  for (const float bad : { std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(),
-                           -std::numeric_limits<float>::infinity() })
+  using Limits = std::numeric_limits<float>;
+  for (const float bad : { Limits::quiet_NaN(), Limits::infinity(), -Limits::infinity() })
   {
     for (const std::size_t at : { std::size_t{ 0 }, open.positions.size() / 2, open.positions.size() - 1 })
     {
       for (int axis = 0; axis < 3; ++axis)
       {
-        Mesh mesh = open;
-        mesh.positions[at][axis] = bad;
-        expectClean(mesh);
+        Mesh broken = open;
+        broken.positions[at][axis] = bad;
+        expectClean(broken);
       }
     }
   }
@@ -346,7 +354,7 @@ TEST(MeshCheckTest, AMeshWithANonFinitePositionIsNotChecked)
 TEST(MeshCheckTest, ExtremeSizesAreHandled)
 {
   Mesh far;
-  addCube(far, { 1e6f, 1e6f, 1e6f }, 1.0f);
+  addCube(far, { 1e6f, 1e6f, 1e6f });
   far.remove(0, 2);
   EXPECT_EQ(far.check().openEdges, 4u);
 
@@ -355,8 +363,33 @@ TEST(MeshCheckTest, ExtremeSizesAreHandled)
   expectClean(tiny);
 
   Mesh huge;
-  addCube(huge, { -2e38f, -2e38f, -2e38f }, 4e38f);
+  addCube(huge, { -1.5e38f, -1.5e38f, -1.5e38f }, 3e38f);
   expectClean(huge);
+}
+
+// Right-angled corners, each half without its slanted face (a sheet) and half without a side face (a hole).
+TEST(MeshCheckTest, ManySmallOpenPartsAreEachJudged)
+{
+  constexpr uint32_t parts = 50000;
+  Mesh mesh;
+  for (uint32_t i = 0; i < parts; ++i)
+  {
+    const glm::vec3 o(static_cast<float>(i % 200) * 2.0f, static_cast<float>(i / 200) * 2.0f, 0.0f);
+    mesh.positions.insert(mesh.positions.end(),
+                          { o, o + glm::vec3(1, 0, 0), o + glm::vec3(0, 1, 0), o + glm::vec3(0, 0, 1) });
+    const uint32_t b = i * 4;
+    if (i % 2 == 0)
+    {
+      mesh.indices.insert(mesh.indices.end(), { b, b + 2, b + 1, b, b + 1, b + 3, b, b + 3, b + 2 });
+    }
+    else
+    {
+      mesh.indices.insert(mesh.indices.end(), { b, b + 1, b + 3, b, b + 3, b + 2, b + 1, b + 2, b + 3 });
+    }
+  }
+
+  ASSERT_LE(mesh.indices.size() / 3, meshCheck::maxTriangles);
+  EXPECT_EQ(mesh.check().openEdges, parts / 2 * 3);
 }
 
 TEST(MeshCheckTest, ACavityInTheLargestPartIsFoundAmongManyParts)
@@ -364,7 +397,7 @@ TEST(MeshCheckTest, ACavityInTheLargestPartIsFoundAmongManyParts)
   Mesh mesh;
   for (int i = 0; i < 2000; ++i)
   {
-    addCube(mesh, { static_cast<float>(i) * 2.0f, 100.0f, 0.0f }, 1.0f);
+    addCube(mesh, { static_cast<float>(i) * 2.0f, 100.0f, 0.0f });
   }
 
   addCube(mesh, { 0, 0, 0 }, 10.0f);

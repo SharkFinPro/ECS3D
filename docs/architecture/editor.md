@@ -393,12 +393,19 @@ becomes a warning in Project Errors and the Console; the import goes ahead. The 
 Files over 32 MiB and meshes over 200,000 triangles are not checked.
 
 Vertices are welded by position (1e-5 of the mesh's size) and collapsed triangles skipped. Triangles joined by
-edges form a part, and the loader merges a file's meshes, so warnings name the file, not a mesh. Per part:
+an edge of two triangles form a part, so a fin or a touching solid is judged alone. The loader merges a file's
+meshes, so warnings name the file, not a mesh. Per part:
 
 - An edge whose two triangles run the same way is a reversed face.
-- Open edges are reported only when their total length squared is under 8 times the part's area. A flat sheet,
-  or one that unrolls flat, is at least 12.6 (4 pi), so planes, curtains and cards never warn. A tube open at
-  both ends is not reported either. An open surface that wraps far around, such as a deep bowl, does warn.
+- The open edges are traced into loops, ignoring loops that enclose no area (T-junctions). A loop whose vector
+  area is over 0.36 of the part's area makes it a sheet, dome or heightfield, which is not reported.
+  Otherwise it has holes when the squared loop lengths add up to less than 12 times the part's area. A rolled
+  or tightly folded sheet is at least 12.6 (4 pi), so it stays clean.
+- A tube open at both ends is not reported: two loops, one at least half as wide as the tube and the other at
+  least a tenth.
+- Known limits. Not reported: a large face missing from a thin slab (it looks like a tray), or a side missing
+  from a beam longer than about 7 to 1. Reported although intended: a cup or bowl deeper than about its radius,
+  a strongly bent tube and one tapered nearly to a point.
 - A closed part with negative volume is inside out, unless it lies within an outward part's bounds (a cavity,
   tried against the 1024 largest). A two-sided sheet has no volume.
 

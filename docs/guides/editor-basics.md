@@ -153,9 +153,9 @@ and type filter chips.
   covered in [Terrain](terrain.md).
 - An imported model is checked for holes and inside-out faces. A problem appears in Project Errors and the
   Console, for example "3 open edges: some faces may be missing". The model is still imported; fix it in your
-  modeling tool and import it again with Replace. Flat or open sheets (planes, curtains, leaf cards, open tubes)
-  are not reported, though a deep open bowl is. Very large models (over 32 MiB or 200,000 triangles) are not
-  checked.
+  modeling tool and import it again with Replace. Planes, curtains, leaf cards, domes, terrain sheets and open
+  tubes are not reported. A deep cup or a strongly bent tube may be, and a large face missing from a thin slab
+  or a very long beam is not. Very large models (over 32 MiB or 200,000 triangles) are not checked.
 - Imports and new scripts go into the project's folder. A new or template project has none yet, so Save As opens
   first; repeat the action once the project is saved.
 - Importing a `.gltf`, `.glb` or `.obj` also brings the files it names (buffers, textures, `.mtl` libraries), in a

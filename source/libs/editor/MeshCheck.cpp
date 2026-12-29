@@ -9,6 +9,7 @@
 #include <limits>
 #include <map>
 #include <numeric>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -18,8 +19,14 @@ namespace {
   constexpr float weldTolerance = 1e-5f;
   constexpr double volumeTolerance = 1e-6;
 
-  // A part is open by mistake when boundary length^2 < this * area. A flat or unrolled sheet is at least 4 pi.
-  constexpr double holeRatio = 8.0;
+  // Against the part's area: an opening spanning more than sheetShare of it (its vector area) makes the part a
+  // sheet or a dome. Otherwise the squared opening lengths, at least 4 pi for a flat or unrolled sheet, must
+  // add up to less than holeRatio times it.
+  constexpr double sheetShare = 0.36;
+  constexpr double holeRatio = 12.0;
+
+  // An opening enclosing no area for its length is a T-junction sliver, not a hole.
+  constexpr double sliverRatio = 1e-6;
 
   // Only the largest outward parts are tried as the shell around a cavity, so many parts stay quick.
   constexpr std::size_t maxShells = 1024;
@@ -72,6 +79,7 @@ namespace {
     int uses = 0;
     int direction = 0; // +1 for a use from the lower vertex to the higher, -1 for the other way
     uint32_t triangle = 0;
+    uint32_t other = 0; // the second triangle
   };
 
   using Edges = std::unordered_map<uint64_t, Edge>;
@@ -176,7 +184,7 @@ namespace {
     return triangles;
   }
 
-  Edges collectEdges(const std::vector<Triangle>& triangles, DisjointSet& parts)
+  Edges collectEdges(const std::vector<Triangle>& triangles)
   {
     Edges edges;
 
@@ -187,14 +195,16 @@ namespace {
         const uint32_t from = triangles[i][side];
         const uint32_t to = triangles[i][(side + 1) % 3];
         auto& edge = edges[edgeKey(from, to)];
-        if (edge.uses == 0)
+        ++edge.uses;
+        edge.direction += from < to ? 1 : -1;
+        if (edge.uses == 1)
         {
           edge.triangle = i;
         }
-
-        ++edge.uses;
-        edge.direction += from < to ? 1 : -1;
-        parts.join(i, edge.triangle);
+        else
+        {
+          edge.other = i;
+        }
       }
     }
 
@@ -203,17 +213,49 @@ namespace {
 
   struct Part {
     std::vector<uint32_t> triangles;
-    std::vector<std::pair<uint32_t, uint32_t>> boundary;
+    std::vector<std::pair<uint32_t, uint32_t>> boundary; // each in its triangle's winding
+    std::unordered_map<uint64_t, int> shared; // this part's uses of the edges used more than twice
     std::size_t edgeCount = 0;
     std::size_t reversedEdges = 0;
+
+    // Enclosing a volume: no boundary, and every shared edge is passed in and out again.
+    [[nodiscard]] bool closed() const
+    {
+      return boundary.empty() && reversedEdges == 0 &&
+        std::all_of(shared.begin(), shared.end(), [](const auto& entry) { return entry.second == 2; });
+    }
   };
 
+  void countSharedEdges(const std::vector<Triangle>& triangles, const Edges& edges, DisjointSet& joined,
+                        std::map<uint32_t, Part>& parts)
+  {
+    for (uint32_t i = 0; i < triangles.size(); ++i)
+    {
+      for (std::size_t side = 0; side < 3; ++side)
+      {
+        const uint64_t key = edgeKey(triangles[i][side], triangles[i][(side + 1) % 3]);
+        if (edges.at(key).uses > 2)
+        {
+          ++parts[joined.root(i)].shared[key];
+        }
+      }
+    }
+  }
+
+  // Parts are not joined across an edge used more than twice, so a fin or a touching solid stays on its own.
   std::map<uint32_t, Part> splitParts(const std::vector<Triangle>& triangles)
   {
+    const Edges edges = collectEdges(triangles);
     DisjointSet joined(triangles.size());
-    const Edges edges = collectEdges(triangles, joined);
-    std::map<uint32_t, Part> parts;
+    for (const auto& [key, edge] : edges)
+    {
+      if (edge.uses == 2)
+      {
+        joined.join(edge.triangle, edge.other);
+      }
+    }
 
+    std::map<uint32_t, Part> parts;
     for (uint32_t i = 0; i < triangles.size(); ++i)
     {
       parts[joined.root(i)].triangles.push_back(i);
@@ -226,7 +268,9 @@ namespace {
 
       if (edge.uses == 1)
       {
-        part.boundary.emplace_back(static_cast<uint32_t>(key >> 32), static_cast<uint32_t>(key));
+        const auto low = static_cast<uint32_t>(key >> 32);
+        const auto high = static_cast<uint32_t>(key);
+        part.boundary.push_back(edge.direction > 0 ? std::pair(low, high) : std::pair(high, low));
       }
       else if (edge.uses == 2 && edge.direction != 0)
       {
@@ -234,61 +278,134 @@ namespace {
       }
     }
 
+    countSharedEdges(triangles, edges, joined, parts);
+
     return parts;
   }
 
   struct Loop {
+    std::vector<std::pair<uint32_t, uint32_t>> edges;
     double length = 0.0;
-    std::unordered_set<uint32_t> vertices;
-    glm::vec3 center{ 0.0f };
-    float radius = 0.0f;
+    double area = 0.0; // of the vector area, which is what the loop spans
   };
 
-  std::vector<Loop> boundaryLoops(const std::span<const glm::vec3> positions, const Part& part)
+  using Successors = std::map<uint32_t, std::vector<uint32_t>>;
+
+  Loop measureLoop(const std::span<const glm::vec3> positions, const std::span<const uint32_t> path)
   {
-    // Sized by this part's boundary, not by the mesh, which may hold many thousands of parts.
-    std::unordered_map<uint32_t, uint32_t> local;
-    for (const auto& [a, b] : part.boundary)
+    Loop loop;
+    const glm::dvec3 origin = positions[path.front()];
+    glm::dvec3 area(0.0);
+
+    for (std::size_t i = 0; i + 1 < path.size(); ++i)
     {
-      local.try_emplace(a, static_cast<uint32_t>(local.size()));
-      local.try_emplace(b, static_cast<uint32_t>(local.size()));
+      const glm::dvec3 a = glm::dvec3(positions[path[i]]) - origin;
+      const glm::dvec3 b = glm::dvec3(positions[path[i + 1]]) - origin;
+      loop.edges.emplace_back(path[i], path[i + 1]);
+      loop.length += glm::distance(a, b);
+      area += glm::cross(a, b);
     }
 
-    DisjointSet joined(local.size());
-    for (const auto& [a, b] : part.boundary)
-    {
-      joined.join(local.at(a), local.at(b));
-    }
+    loop.area = glm::length(area) / 2.0;
 
-    std::map<uint32_t, Loop> loops;
-    for (const auto& [a, b] : part.boundary)
-    {
-      auto& loop = loops[joined.root(local.at(a))];
-      loop.length += glm::distance(positions[a], positions[b]);
-      loop.vertices.insert({ a, b });
-    }
-
-    std::vector<Loop> result;
-    for (auto& [root, loop] : loops)
-    {
-      for (const uint32_t vertex : loop.vertices)
-      {
-        loop.center += positions[vertex] / static_cast<float>(loop.vertices.size());
-      }
-
-      for (const uint32_t vertex : loop.vertices)
-      {
-        loop.radius = std::max(loop.radius, glm::distance(positions[vertex], loop.center));
-      }
-
-      result.push_back(std::move(loop));
-    }
-
-    return result;
+    return loop;
   }
 
-  // A tube open at both ends: an annulus whose two openings are about as wide as the tube. Two small holes in
-  // a ball have the same topology but are far narrower than it.
+  // Follows boundary edges from start, cutting off a loop each time the walk meets itself. Holes that only
+  // touch at a corner are then measured one by one.
+  void traceLoops(const std::span<const glm::vec3> positions, const uint32_t start, Successors& next,
+                  std::vector<Loop>& loops)
+  {
+    std::vector<uint32_t> path{ start };
+    std::unordered_map<uint32_t, std::size_t> visited{ { start, 0 } };
+
+    for (auto it = next.find(start); it != next.end() && !it->second.empty(); it = next.find(path.back()))
+    {
+      const uint32_t vertex = it->second.back();
+      it->second.pop_back();
+      path.push_back(vertex);
+
+      const auto [seen, added] = visited.try_emplace(vertex, path.size() - 1);
+      if (added)
+      {
+        continue;
+      }
+
+      const std::size_t from = seen->second;
+      loops.push_back(measureLoop(positions, std::span<const uint32_t>(path).subspan(from)));
+      for (std::size_t i = from + 1; i + 1 < path.size(); ++i)
+      {
+        visited.erase(path[i]);
+      }
+
+      path.resize(from + 1);
+    }
+
+    // Inconsistent winding leaves chains that do not close.
+    if (path.size() > 1)
+    {
+      loops.push_back(measureLoop(positions, path));
+    }
+  }
+
+  // The openings of a part, without the slivers.
+  std::vector<Loop> boundaryLoops(const std::span<const glm::vec3> positions, const Part& part)
+  {
+    auto boundary = part.boundary;
+    std::sort(boundary.begin(), boundary.end());
+
+    Successors next;
+    std::map<uint32_t, int> surplus;
+    for (const auto& [a, b] : boundary)
+    {
+      next[a].push_back(b);
+      ++surplus[a];
+      --surplus[b];
+    }
+
+    std::vector<Loop> loops;
+    // A chain left open at a shared edge is followed from its head first, so it is measured whole.
+    for (const auto& [start, count] : surplus)
+    {
+      for (int i = 0; i < count; ++i)
+      {
+        traceLoops(positions, start, next, loops);
+      }
+    }
+
+    for (const auto& [start, ends] : next)
+    {
+      while (!ends.empty())
+      {
+        traceLoops(positions, start, next, loops);
+      }
+    }
+
+    std::erase_if(loops, [](const Loop& loop) { return loop.area <= sliverRatio * loop.length * loop.length; });
+
+    return loops;
+  }
+
+  // The center of a loop and the distance to its farthest vertex.
+  std::pair<glm::vec3, float> opening(const std::span<const glm::vec3> positions, const Loop& loop)
+  {
+    glm::vec3 center(0.0f);
+    for (const auto& [a, b] : loop.edges)
+    {
+      center += positions[a] / static_cast<float>(loop.edges.size());
+    }
+
+    float radius = 0.0f;
+    for (const auto& [a, b] : loop.edges)
+    {
+      radius = std::max(radius, glm::distance(positions[a], center));
+    }
+
+    return { center, radius };
+  }
+
+  // A tube open at both ends: an annulus with one opening at least half as wide as the tube and the other not
+  // tiny, so it may taper. Two small holes in a ball have the same topology but are far narrower than it.
   bool isOpenTube(const std::span<const glm::vec3> positions, const std::vector<Triangle>& triangles,
                   const Part& part, const std::vector<Loop>& loops)
   {
@@ -308,17 +425,19 @@ namespace {
       return false;
     }
 
-    const glm::vec3 between = loops[1].center - loops[0].center;
-    const float span = glm::length(between);
-    const glm::vec3 axis = span > 0.0f ? between / span : glm::vec3(0.0f);
+    const auto [first, firstRadius] = opening(positions, loops[0]);
+    const auto [second, secondRadius] = opening(positions, loops[1]);
+    const float span = glm::distance(first, second);
+    const glm::vec3 axis = span > 0.0f ? (second - first) / span : glm::vec3(0.0f);
 
     float width = 0.0f;
     for (const uint32_t vertex : vertices)
     {
-      width = std::max(width, glm::length(glm::cross(positions[vertex] - loops[0].center, axis)));
+      width = std::max(width, glm::length(glm::cross(positions[vertex] - first, axis)));
     }
 
-    return std::min(loops[0].radius, loops[1].radius) >= width * 0.5f;
+    return std::max(firstRadius, secondRadius) >= width * 0.5f &&
+      std::min(firstRadius, secondRadius) >= width * 0.1f;
   }
 
   struct Solid {
@@ -350,22 +469,26 @@ namespace {
     return solid;
   }
 
-  bool hasHole(const std::span<const glm::vec3> positions, const std::vector<Triangle>& triangles,
-               const Part& part, const double area)
+  // The edges around the part's holes, none when its openings are how it is meant to be.
+  std::size_t holeEdges(const std::span<const glm::vec3> positions, const std::vector<Triangle>& triangles,
+                        const Part& part, const double area)
   {
-    double length = 0.0;
-    for (const auto& [a, b] : part.boundary)
+    const auto loops = boundaryLoops(positions, part);
+    double squared = 0.0;
+    std::size_t edges = 0;
+
+    for (const auto& loop : loops)
     {
-      length += glm::distance(positions[a], positions[b]);
+      if (loop.area > sheetShare * area)
+      {
+        return 0;
+      }
+
+      squared += loop.length * loop.length;
+      edges += loop.edges.size();
     }
 
-    // Most open parts are sheets, which this settles without tracing their loops.
-    if (length * length >= holeRatio * area)
-    {
-      return false;
-    }
-
-    return !isOpenTube(positions, triangles, part, boundaryLoops(positions, part));
+    return squared >= holeRatio * area || isOpenTube(positions, triangles, part, loops) ? 0 : edges;
   }
 
   // An inward part inside an outward one is the wall of a cavity, which is meant to face that way.
@@ -373,9 +496,11 @@ namespace {
   {
     if (outward.size() > maxShells)
     {
-      const auto larger = [](const Bounds& a, const Bounds& b) {
-        return glm::distance(a.min, a.max) > glm::distance(b.min, b.max);
+      // Bounds of one size are ordered by their corners, so the same parts are kept on every run.
+      const auto rank = [](const Bounds& b) {
+        return std::tuple(glm::distance(b.min, b.max), b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z);
       };
+      const auto larger = [&rank](const Bounds& a, const Bounds& b) { return rank(a) > rank(b); };
       std::nth_element(outward.begin(), outward.begin() + maxShells, outward.end(), larger);
       outward.resize(maxShells);
     }
@@ -413,12 +538,9 @@ namespace meshCheck {
 
       if (!part.boundary.empty())
       {
-        if (hasHole(positions, triangles, part, solid.area))
-        {
-          report.openEdges += part.boundary.size();
-        }
+        report.openEdges += holeEdges(positions, triangles, part, solid.area);
       }
-      else if (part.reversedEdges == 0)
+      else if (part.closed())
       {
         // A two-sided sheet is closed but encloses nothing.
         const double flat = volumeTolerance * solid.area * glm::distance(solid.bounds.min, solid.bounds.max);
