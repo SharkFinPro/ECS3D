@@ -220,6 +220,7 @@ add_executable(${PROJECT_NAME}
   ScriptSystemLifecycleTest.cpp
   ScriptSystemSceneScriptTest.cpp
   ScriptSystemSceneEventsTest.cpp
+  ScriptSystemSpawnTest.cpp
   ScriptSystemFieldsAndReloadTest.cpp
   ScriptTimesTest.cpp
   UnresolvedScriptsTest.cpp
@@ -441,6 +442,7 @@ add_executable(${PROJECT_NAME}
   MultiSelectEditTest.cpp
   ObjectManagerLifecycleTest.cpp
   ObjectManagerInstantiationTest.cpp
+  ObjectManagerLookupTest.cpp
   ObjectManagerScriptPassTest.cpp
   SceneEditValidationTest.cpp
   SceneEditReparentTest.cpp

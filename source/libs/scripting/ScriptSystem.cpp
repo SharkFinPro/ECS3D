@@ -37,6 +37,21 @@ namespace {
     const auto it = field.find("color");
     return it != field.end() && it->is_boolean() && it->get<bool>();
   }
+
+  // Objects spawned this pass already have instances, but join getAllObjects only when the tick ends.
+  template <typename Visit>
+  void forEachObjectWithPending(const ObjectManager& objectManager, const Visit& visit)
+  {
+    for (const auto& object : objectManager.getAllObjects())
+    {
+      visit(object);
+    }
+
+    for (const auto& object : objectManager.getPendingAdditions())
+    {
+      visit(object);
+    }
+  }
 }
 
 ScriptSystem::ScriptSystem(RuntimeFactory makeRuntime, std::vector<std::filesystem::path> scriptDirectories)
@@ -96,6 +111,7 @@ void ScriptSystem::start(SceneAsset& scene)
   BindingContext::setObjectManager(objectManager.get());
 
   const ObjectManager::ScriptPassGuard scriptPassGuard(*objectManager);
+  const BindingContext::SpawnAttachScope spawnAttachScope(&attachSpawnedScripts, this);
 
   // Scene scripts start before every object script. Iterates a copy of the list, since a script's start()
   // could reach code that edits it.
@@ -117,6 +133,7 @@ void ScriptSystem::startObjects(ObjectManager& objectManager)
 {
   // Spawns from a script callback are deferred while this loop runs; see fixedUpdate.
   const ObjectManager::ScriptPassGuard scriptPassGuard(objectManager);
+  const BindingContext::SpawnAttachScope spawnAttachScope(&attachSpawnedScripts, this);
 
   for (const auto& object : objectManager.getAllObjects())
   {
@@ -189,7 +206,11 @@ void ScriptSystem::stopObjects(ObjectManager& objectManager)
   // Spawns from a script callback are deferred while this loop runs; see fixedUpdate.
   const ObjectManager::ScriptPassGuard scriptPassGuard(objectManager);
 
-  for (const auto& object : objectManager.getAllObjects())
+  // Copied, since a stop() that spawns grows the pending list.
+  auto objects = objectManager.getPendingAdditions();
+  objects.insert(objects.begin(), objectManager.getAllObjects().begin(), objectManager.getAllObjects().end());
+
+  for (const auto& object : objects)
   {
     for (const auto& scriptComponent : object->getScripts())
     {
@@ -207,7 +228,11 @@ void ScriptSystem::stopObjects(ObjectManager& objectManager)
         continue;
       }
 
-      m_engine->stop(uuids::to_string(uuid).c_str(), className.c_str());
+      if (m_started.contains(cacheKey(uuid, className)))
+      {
+        m_engine->stop(uuids::to_string(uuid).c_str(), className.c_str());
+      }
+
       detach(uuid, className);
     }
   }
@@ -227,6 +252,9 @@ void ScriptSystem::fixedUpdate(ObjectManager& objectManager, const float dt)
   BindingContext::setStepSeconds(dt);
 
   checkForScriptChanges([&] { syncFieldsToData(objectManager); }, dt);
+
+  // After the reload, whose stop() calls run while the runtime is iterating its instances.
+  const BindingContext::SpawnAttachScope spawnAttachScope(&attachSpawnedScripts, this);
 
   // Before the attach loop, so an instance orphaned since the last sweep is gone by the time attach
   // looks at the component that replaced it.
@@ -251,6 +279,9 @@ void ScriptSystem::fixedUpdate(SceneAsset& scene, const float dt)
   BindingContext::setStepSeconds(dt);
 
   checkForScriptChanges([&] { syncFieldsToData(scene); }, dt);
+
+  // After the reload, whose stop() calls run while the runtime is iterating its instances.
+  const BindingContext::SpawnAttachScope spawnAttachScope(&attachSpawnedScripts, this);
 
   detachOrphans(*objectManager);
   detachSceneScriptOrphans(scene);
@@ -330,6 +361,7 @@ void ScriptSystem::variableUpdate(ObjectManager& objectManager)
   // this range-for holds iterators into objectManager's live list, so additions must defer until the pass
   // ends.
   const ObjectManager::ScriptPassGuard scriptPassGuard(objectManager);
+  const BindingContext::SpawnAttachScope spawnAttachScope(&attachSpawnedScripts, this);
 
   variableUpdateObjects(objectManager);
 }
@@ -345,6 +377,7 @@ void ScriptSystem::variableUpdate(SceneAsset& scene)
   BindingContext::setObjectManager(objectManager.get());
 
   const ObjectManager::ScriptPassGuard scriptPassGuard(*objectManager);
+  const BindingContext::SpawnAttachScope spawnAttachScope(&attachSpawnedScripts, this);
 
   for (const auto& script : std::vector(scene.getScripts()))
   {
@@ -399,7 +432,7 @@ void ScriptSystem::variableUpdateObjects(ObjectManager& objectManager)
 void ScriptSystem::dispatchCollisionEvent(ObjectManager& objectManager,
                                           const uuids::uuid& objectA,
                                           const uuids::uuid& objectB,
-                                          const CollisionEvent event) const
+                                          const CollisionEvent event)
 {
   if (!m_engine || (!m_attachedIndex.hasAnyAttached(objectA) && !m_attachedIndex.hasAnyAttached(objectB)))
   {
@@ -409,6 +442,7 @@ void ScriptSystem::dispatchCollisionEvent(ObjectManager& objectManager,
   // Point the bindings at the scene so a script's collision handler can resolve uuids (move, applyForce,
   // World queries) while it runs, just like fixedUpdate does.
   BindingContext::setObjectManager(&objectManager);
+  const BindingContext::SpawnAttachScope spawnAttachScope(&attachSpawnedScripts, this);
 
   dispatchCollisionTo(objectManager, objectA, objectB, event);
   dispatchCollisionTo(objectManager, objectB, objectA, event);
@@ -459,7 +493,7 @@ void ScriptSystem::dispatchCollisionTo(ObjectManager& objectManager,
 void ScriptSystem::dispatchSceneEvent(SceneAsset& scene,
                                       const SceneEvent event,
                                       const uuids::uuid* object,
-                                      const int slot) const
+                                      const int slot)
 {
   if (!m_engine || m_startedSceneScripts.empty())
   {
@@ -474,6 +508,10 @@ void ScriptSystem::dispatchSceneEvent(SceneAsset& scene,
   // the app's next structural flush replicates it once instead of a snapshot and an objectSpawned both
   // carrying it.
   const ObjectManager::ScriptPassGuard scriptPassGuard(*scene.getObjectManager());
+
+  // An unloading scene is being torn down, so nothing new gets an instance.
+  const BindingContext::SpawnAttachScope spawnAttachScope(
+    event == SceneEvent::unloading ? nullptr : &attachSpawnedScripts, this);
 
   bool pointedBindings = false;
 
@@ -504,6 +542,9 @@ void ScriptSystem::attachAll(ObjectManager& objectManager)
 
   BindingContext::setObjectManager(&objectManager);
 
+  // Before the sweep, whose stop() calls can spawn.
+  const BindingContext::SpawnAttachScope spawnAttachScope(&attachSpawnedScripts, this);
+
   // A script removed while the scene is stopped must not keep its instance either. This runs on every
   // scene edit, so an orphan is usually already gone before the next tick sees it.
   detachOrphans(objectManager);
@@ -517,6 +558,9 @@ void ScriptSystem::attachAll(SceneAsset& scene)
 
   const auto objectManager = scene.getObjectManager();
   BindingContext::setObjectManager(objectManager.get());
+
+  // Before the sweeps, whose stop() calls can spawn.
+  const BindingContext::SpawnAttachScope spawnAttachScope(&attachSpawnedScripts, this);
 
   detachOrphans(*objectManager);
   detachSceneScriptOrphans(scene);
@@ -562,7 +606,7 @@ void ScriptSystem::syncFieldsToData(const ObjectManager& objectManager) const
     return;
   }
 
-  for (const auto& object : objectManager.getAllObjects())
+  forEachObjectWithPending(objectManager, [this](const std::shared_ptr<Object>& object)
   {
     for (const auto& scriptComponent : object->getScripts())
     {
@@ -577,7 +621,7 @@ void ScriptSystem::syncFieldsToData(const ObjectManager& objectManager) const
         syncScriptBlob(object->getUUID(), script);
       }
     }
-  }
+  });
 }
 
 void ScriptSystem::syncFieldsToData(const SceneAsset& scene) const
@@ -730,6 +774,51 @@ bool ScriptSystem::checkForScriptChanges(const std::function<void()>& syncFields
   return false;
 }
 
+void ScriptSystem::attachSpawnedScripts(void* context, Object& root)
+{
+  // A constructor that spawns its own prefab would recurse without end; deeper ones attach on their next pass.
+  constexpr int maxSpawnAttachDepth = 8;
+
+  auto& system = *static_cast<ScriptSystem*>(context);
+  if (system.m_spawnAttachDepth >= maxSpawnAttachDepth)
+  {
+    return;
+  }
+
+  ++system.m_spawnAttachDepth;
+
+  // The caller is a managed callback, which an exception must not cross.
+  try
+  {
+    system.attachSubtree(root);
+  }
+  catch (const std::exception& ex)
+  {
+    Log::error(LogCategory::script, std::string("Attaching a spawned object's scripts failed: ") + ex.what());
+  }
+
+  --system.m_spawnAttachDepth;
+}
+
+void ScriptSystem::attachSubtree(Object& object)
+{
+  // Both lists are copied, since a constructor can change them.
+  const auto scripts = object.getScripts();
+  for (const auto& scriptComponent : scripts)
+  {
+    if (const auto script = std::dynamic_pointer_cast<Script>(scriptComponent))
+    {
+      attach(object, script);
+    }
+  }
+
+  const auto children = object.getChildren();
+  for (const auto& child : children)
+  {
+    attachSubtree(*child);
+  }
+}
+
 void ScriptSystem::attach(const Object& object, const std::shared_ptr<Script>& script)
 {
   const auto uuid = object.getUUID();
@@ -792,7 +881,7 @@ void ScriptSystem::detachOrphans(const ObjectManager& objectManager)
   std::unordered_map<std::string, const Component*> liveScripts;
   liveScripts.reserve(m_attached.size());
 
-  for (const auto& object : objectManager.getAllObjects())
+  forEachObjectWithPending(objectManager, [&liveScripts](const std::shared_ptr<Object>& object)
   {
     for (const auto& scriptComponent : object->getScripts())
     {
@@ -804,7 +893,7 @@ void ScriptSystem::detachOrphans(const ObjectManager& objectManager)
 
       liveScripts.emplace(cacheKey(object->getUUID(), script->getClassName()), script.get());
     }
-  }
+  });
 
   m_unresolved.prune([&liveScripts](const uuids::uuid& uuid, const std::string& className) -> const Component*
   {

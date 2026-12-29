@@ -55,6 +55,10 @@ namespace scriptSystemFixtures {
     // Run inside start/stop (uuid, class name), standing in for a script that spawns objects.
     std::function<void(const std::string&, const std::string&)> startHook;
     std::function<void(const std::string&, const std::string&)> stopHook;
+    // Run inside attachScript and fixedUpdate (uuid, class name), standing in for a constructor or an update
+    // that spawns.
+    std::function<void(const std::string&, const std::string&)> attachHook;
+    std::function<void(const std::string&, const std::string&)> fixedHook;
     // Runs inside fixedUpdate, variableUpdate and onCollision, with the class name.
     std::function<void(const std::string&)> updateHook;
     // Runs inside attachSceneScript (uuid, class name), standing in for a constructor's side effects.
@@ -109,6 +113,11 @@ namespace scriptSystemFixtures {
     [[nodiscard]] bool attachScript(const char* uuid, const char* className) const override
     {
       m_state.calls.push_back(describe("attach", uuid, className));
+
+      if (m_state.attachHook)
+      {
+        m_state.attachHook(uuid, className);
+      }
 
       return !m_state.unresolvedClasses.contains(className);
     }
@@ -165,6 +174,11 @@ namespace scriptSystemFixtures {
     void fixedUpdate(const char* uuid, const char* className, float) const override
     {
       m_state.calls.push_back(describe("fixed", uuid, className));
+
+      if (m_state.fixedHook)
+      {
+        m_state.fixedHook(uuid, className);
+      }
       runUpdateHook(className);
     }
 

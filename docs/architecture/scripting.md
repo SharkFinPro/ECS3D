@@ -159,6 +159,14 @@ mid-run (or whose object is destroyed) is stopped and detached by an orphan swee
 and after every scene edit. The sweep matches by component identity, not by (uuid, class) key, so
 a re-added script of the same class gets a fresh instance rather than inheriting the stale one.
 
+`World.spawnPrefab` creates the instances of the spawned subtree before it returns, and writes their saved fields.
+The spawning script can reach them with `World.tryGetScript`, set fields and call methods. Their `start()` runs on
+their next pass, before their first `variableUpdate` or `fixedUpdate`. Every script pass of `ScriptSystem` installs
+a `BindingContext::SpawnAttachScope` for this, except the `onSceneUnloading` dispatch and `stop()`, whose spawns get
+no instances. The hot-reload check runs outside it, since the runtime is iterating its instances while it stops
+them. A spawned object is still in `getPendingAdditions()`, so the orphan sweep, the field sync and `stop()` cover
+that list too. Constructors that spawn are attached at most 8 spawns deep; deeper ones attach on their next pass.
+
 ## Scene scripts
 
 A scene can carry scripts of its own (`SceneAsset::getScripts`), written as a `SceneScript`: a managed sibling of
@@ -172,8 +180,8 @@ Scene scripts keep their own attached, started and unresolved bookkeeping and th
 component identity. The object sweep leaves scene scripts alone, and a rebuilt entry from `SceneAsset::stop()` gets a
 fresh instance. `ServerApp` calls only the scene overloads. A scene script that cannot be instantiated, including a
 class that is not a `SceneScript`, is warned about once and keeps its saved field values.
-A scene script gets its managed `stop()` only if it was started, unlike an object script, which is stopped
-whenever it is attached.
+`ScriptSystem` calls the managed `stop()` of an object or scene script only if it was started. One that was
+attached and never started is just detached. A hot reload stops every instance.
 A `SceneScript` also gets scene-wide virtuals (`onSceneLoaded`, `onSceneUnloading`, `onObjectSpawned`,
 `onObjectDestroyed`, `onPlayerJoined`, `onPlayerLeft`) through `ScriptSystem::dispatchSceneEvent`, which reaches
 only started scene scripts. `start(scene)` delivers loaded, and `stop(scene)` delivers unloading before any
