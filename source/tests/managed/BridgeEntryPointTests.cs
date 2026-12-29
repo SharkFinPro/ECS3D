@@ -485,9 +485,10 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
   }
 
   [UnmanagedCallersOnly]
-  private static void FakeTransformStart(IntPtr uuid)
+  private static TransformAccess FakeTransformStart(ulong handle)
   {
     // Only its address is compared.
+    return TransformAccess.Done;
   }
 
   [UnmanagedCallersOnly]
@@ -543,7 +544,7 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
       NativeBindings.ScriptTick = default;
 
       delegate* unmanaged<int, IntPtr, void> fakeWrite = &FakeLogWrite;
-      delegate* unmanaged<IntPtr, void> fakeStart = &FakeTransformStart;
+      delegate* unmanaged<ulong, TransformAccess> fakeStart = &FakeTransformStart;
       // bool is not blittable for an UnmanagedCallersOnly method, so the byte-returning fake is only
       // retyped; it is never called.
       delegate* unmanaged<IntPtr, byte> fakeAddress = &FakePredicate;

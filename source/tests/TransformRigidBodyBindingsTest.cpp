@@ -64,6 +64,18 @@ namespace {
     return uuids::to_string(object->getUUID());
   }
 
+  uint64_t handleOf(const std::string& uuid)
+  {
+    return TransformBindingsProvider::getBindings().acquireHandle(uuid.c_str());
+  }
+
+  glm::vec3 readVec3(TransformAccess (*getter)(uint64_t, glm::vec3*), const std::string& uuid)
+  {
+    glm::vec3 value(0.0f);
+    getter(handleOf(uuid), &value);
+    return value;
+  }
+
   glm::vec3 readVec3(void (*getter)(const char*, float*, float*, float*), const std::string& uuid)
   {
     float x = 0, y = 0, z = 0;
@@ -93,13 +105,13 @@ namespace {
     const auto object = fixtures::addObject(scene, "object");
     const auto uuid = uuidOf(object);
 
-    transform.setScale(uuid.c_str(), 2.0f, 3.0f, 4.0f);
-    transform.setRotation(uuid.c_str(), 10.0f, 20.0f, 30.0f);
+    transform.setScale(handleOf(uuid), 2.0f, 3.0f, 4.0f);
+    transform.setRotation(handleOf(uuid), 10.0f, 20.0f, 30.0f);
     fixtures::expectNear("scale", readVec3(transform.getLocalScale, uuid), glm::vec3(2, 3, 4));
     fixtures::expectNear("rotation", readVec3(transform.getLocalRotation, uuid), glm::vec3(10, 20, 30));
 
-    transform.setScale(uuid.c_str(), inf, 1.0f, 1.0f);
-    transform.setRotation(uuid.c_str(), 0.0f, std::numeric_limits<float>::quiet_NaN(), 0.0f);
+    transform.setScale(handleOf(uuid), inf, 1.0f, 1.0f);
+    transform.setRotation(handleOf(uuid), 0.0f, std::numeric_limits<float>::quiet_NaN(), 0.0f);
     fixtures::expectNear("scale kept", readVec3(transform.getLocalScale, uuid), glm::vec3(2, 3, 4));
     fixtures::expectNear("rotation kept", readVec3(transform.getLocalRotation, uuid), glm::vec3(10, 20, 30));
 
@@ -112,10 +124,10 @@ namespace {
     const auto object = fixtures::addObject(scene, "object", glm::vec3(1, 2, 3));
     const auto uuid = uuidOf(object);
 
-    transform.move(uuid.c_str(), 1.0f, 1.0f, 1.0f);
+    transform.move(handleOf(uuid), 1.0f, 1.0f, 1.0f);
     fixtures::expectNear(fixtures::positionOf(object), glm::vec3(2, 3, 4));
 
-    transform.move(uuid.c_str(), inf, 0.0f, 0.0f);
+    transform.move(handleOf(uuid), inf, 0.0f, 0.0f);
     fixtures::expectNear(fixtures::positionOf(object), glm::vec3(2, 3, 4));
   }
 
@@ -124,11 +136,11 @@ namespace {
     const auto object = fixtures::addObject(scene, "object", glm::vec3(1, 2, 3));
     const auto uuid = uuidOf(object);
 
-    transform.start(uuid.c_str());
-    transform.move(uuid.c_str(), 5.0f, 0.0f, 0.0f);
+    transform.start(handleOf(uuid));
+    transform.move(handleOf(uuid), 5.0f, 0.0f, 0.0f);
     fixtures::expectNear("live", fixtures::positionOf(object), glm::vec3(6, 2, 3));
 
-    transform.stop(uuid.c_str());
+    transform.stop(handleOf(uuid));
     fixtures::expectNear("authored", fixtures::positionOf(object), glm::vec3(1, 2, 3));
   }
 
@@ -143,23 +155,23 @@ namespace {
     EXPECT_FALSE(transform.has("not-a-uuid"));
     EXPECT_FALSE(transform.has(nullptr));
 
-    transform.setScale(unknown.c_str(), 9, 9, 9);
-    transform.setRotation(unknown.c_str(), 9, 9, 9);
-    transform.move(unknown.c_str(), 9, 9, 9);
-    transform.start(unknown.c_str());
-    transform.stop(unknown.c_str());
-    transform.setScale(nullptr, 9, 9, 9);
+    transform.setScale(handleOf(unknown), 9, 9, 9);
+    transform.setRotation(handleOf(unknown), 9, 9, 9);
+    transform.move(handleOf(unknown), 9, 9, 9);
+    transform.start(handleOf(unknown));
+    transform.stop(handleOf(unknown));
+    transform.setScale(0, 9, 9, 9);
     fixtures::expectNear(fixtures::positionOf(object), glm::vec3(1, 2, 3));
     fixtures::expectNear("scale", readVec3(transform.getLocalScale, uuid), glm::vec3(1, 1, 1));
 
-    float x = 5, y = 6, z = 7;
-    transform.getScale(unknown.c_str(), &x, &y, &z);
-    transform.getRotation(unknown.c_str(), &x, &y, &z);
-    transform.getPosition(unknown.c_str(), &x, &y, &z);
-    fixtures::expectNear(glm::vec3(x, y, z), glm::vec3(5, 6, 7));
+    glm::vec3 value(5.0f, 6.0f, 7.0f);
+    transform.getScale(handleOf(unknown), &value);
+    transform.getRotation(handleOf(unknown), &value);
+    transform.getPosition(handleOf(unknown), &value);
+    fixtures::expectNear(value, glm::vec3(5, 6, 7));
 
     // Positive control: the live uuid is acted on.
-    transform.setScale(uuid.c_str(), 9, 9, 9);
+    transform.setScale(handleOf(uuid), 9, 9, 9);
     fixtures::expectNear("scale", readVec3(transform.getLocalScale, uuid), glm::vec3(9, 9, 9));
   }
 
@@ -174,9 +186,9 @@ namespace {
 
   glm::quat readOrientation(const TransformBindings& bindings, const std::string& uuid)
   {
-    float x = 0, y = 0, z = 0, w = 0;
-    bindings.getOrientation(uuid.c_str(), &x, &y, &z, &w);
-    return glm::quat(w, x, y, z);
+    float xyzw[4] = {};
+    bindings.getOrientation(bindings.acquireHandle(uuid.c_str()), xyzw);
+    return glm::quat(xyzw[3], xyzw[0], xyzw[1], xyzw[2]);
   }
 
   void expectAxes(const glm::quat& orientation, const glm::mat4& world)
@@ -226,16 +238,16 @@ namespace {
   {
     const auto unknown = uuids::to_string(unknownUUID());
 
-    float x = 5, y = 6, z = 7, w = 8;
-    transform.getOrientation(unknown.c_str(), &x, &y, &z, &w);
-    transform.getOrientation(nullptr, &x, &y, &z, &w);
-    fixtures::expectNear(glm::vec3(x, y, z), glm::vec3(5, 6, 7));
-    EXPECT_FLOAT_EQ(w, 8.0f);
+    float xyzw[4] = { 5, 6, 7, 8 };
+    transform.getOrientation(handleOf(unknown), xyzw);
+    transform.getOrientation(0, xyzw);
+    fixtures::expectNear(glm::vec3(xyzw[0], xyzw[1], xyzw[2]), glm::vec3(5, 6, 7));
+    EXPECT_FLOAT_EQ(xyzw[3], 8.0f);
 
     const auto object = fixtures::addObject(scene, "object");
-    transform.getOrientation(uuidOf(object).c_str(), &x, &y, &z, &w);
-    fixtures::expectNear(glm::vec3(x, y, z), glm::vec3(0));
-    EXPECT_FLOAT_EQ(w, 1.0f);
+    transform.getOrientation(handleOf(uuidOf(object)), xyzw);
+    fixtures::expectNear(glm::vec3(xyzw[0], xyzw[1], xyzw[2]), glm::vec3(0));
+    EXPECT_FLOAT_EQ(xyzw[3], 1.0f);
   }
 
   // --- RigidBody -------------------------------------------------------------------------------------

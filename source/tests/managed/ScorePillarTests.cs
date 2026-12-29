@@ -27,31 +27,33 @@ public unsafe class ScorePillarTests : IDisposable
   private static void RecordLog(int level, IntPtr message)
     => LogCalls.Add((level, Marshal.PtrToStringUTF8(message) ?? ""));
 
-  private static string Id(IntPtr uuid) => Marshal.PtrToStringUTF8(uuid) ?? "";
-
   [UnmanagedCallersOnly]
-  private static void GetLocalPosition(IntPtr u, float* x, float* y, float* z)
+  private static TransformAccess GetLocalPosition(ulong handle, Vector3* value)
   {
-    var v = Positions[Id(u)];
-    *x = v.X;
-    *y = v.Y;
-    *z = v.Z;
+    *value = Positions[FakeHandles.Uuid(handle)];
+    return TransformAccess.Done;
   }
 
   [UnmanagedCallersOnly]
-  private static void GetLocalScale(IntPtr u, float* x, float* y, float* z)
+  private static TransformAccess GetLocalScale(ulong handle, Vector3* value)
   {
-    var v = Scales[Id(u)];
-    *x = v.X;
-    *y = v.Y;
-    *z = v.Z;
+    *value = Scales[FakeHandles.Uuid(handle)];
+    return TransformAccess.Done;
   }
 
   [UnmanagedCallersOnly]
-  private static void SetPosition(IntPtr u, float x, float y, float z) => Positions[Id(u)] = new Vector3(x, y, z);
+  private static TransformAccess SetPosition(ulong handle, float x, float y, float z)
+  {
+    Positions[FakeHandles.Uuid(handle)] = new Vector3(x, y, z);
+    return TransformAccess.Done;
+  }
 
   [UnmanagedCallersOnly]
-  private static void SetScale(IntPtr u, float x, float y, float z) => Scales[Id(u)] = new Vector3(x, y, z);
+  private static TransformAccess SetScale(ulong handle, float x, float y, float z)
+  {
+    Scales[FakeHandles.Uuid(handle)] = new Vector3(x, y, z);
+    return TransformAccess.Done;
+  }
 
   public ScorePillarTests()
   {
@@ -66,7 +68,8 @@ public unsafe class ScorePillarTests : IDisposable
       getLocalPosition = &GetLocalPosition,
       getLocalScale = &GetLocalScale,
       setPosition = &SetPosition,
-      setScale = &SetScale
+      setScale = &SetScale,
+      acquireHandle = &FakeHandles.Acquire
     };
   }
 

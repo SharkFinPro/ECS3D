@@ -50,6 +50,7 @@ public abstract unsafe class StarterMotionTargetsFixture : IDisposable
       setRotation = &TransformSetRotation,
       move = &TransformMove,
       setPosition = &TransformSetPosition,
+      acquireHandle = &FakeHandles.Acquire,
       has = (delegate* unmanaged<IntPtr, bool>)(void*)(delegate* unmanaged<IntPtr, byte>)&TransformHas
     };
     NativeBindings.RigidBody = new RigidBodyBindings
@@ -83,34 +84,51 @@ public abstract unsafe class StarterMotionTargetsFixture : IDisposable
     *z = v.Z;
   }
 
-  [UnmanagedCallersOnly]
-  private static void TransformGetPosition(IntPtr u, float* x, float* y, float* z) => Out(Positions, u, x, y, z);
-
-  [UnmanagedCallersOnly]
-  private static void TransformGetLocalPosition(IntPtr u, float* x, float* y, float* z) =>
-    Out(LocalPositions.ContainsKey(Id(u)) ? LocalPositions : Positions, u, x, y, z);
-
-  [UnmanagedCallersOnly]
-  private static void TransformGetScale(IntPtr u, float* x, float* y, float* z) => Out(Scales, u, x, y, z);
-
-  [UnmanagedCallersOnly]
-  private static void TransformGetRotation(IntPtr u, float* x, float* y, float* z) => Out(Rotations, u, x, y, z);
-
-  [UnmanagedCallersOnly]
-  private static void TransformSetRotation(IntPtr u, float x, float y, float z) =>
-    Rotations[Id(u)] = new Vector3(x, y, z);
-
-  [UnmanagedCallersOnly]
-  private static void TransformMove(IntPtr u, float x, float y, float z)
+  private static TransformAccess Out(Dictionary<string, Vector3> values, ulong handle, Vector3* value)
   {
-    var delta = new Vector3(x, y, z);
-    Positions[Id(u)] = Positions.GetValueOrDefault(Id(u)) + delta;
-    Moves.Add((Id(u), delta));
+    values.TryGetValue(FakeHandles.Uuid(handle), out var v);
+    *value = v;
+    return TransformAccess.Done;
   }
 
   [UnmanagedCallersOnly]
-  private static void TransformSetPosition(IntPtr u, float x, float y, float z) =>
-    Positions[Id(u)] = new Vector3(x, y, z);
+  private static TransformAccess TransformGetPosition(ulong handle, Vector3* value) =>
+    Out(Positions, handle, value);
+
+  [UnmanagedCallersOnly]
+  private static TransformAccess TransformGetLocalPosition(ulong handle, Vector3* value) =>
+    Out(LocalPositions.ContainsKey(FakeHandles.Uuid(handle)) ? LocalPositions : Positions, handle, value);
+
+  [UnmanagedCallersOnly]
+  private static TransformAccess TransformGetScale(ulong handle, Vector3* value) => Out(Scales, handle, value);
+
+  [UnmanagedCallersOnly]
+  private static TransformAccess TransformGetRotation(ulong handle, Vector3* value) =>
+    Out(Rotations, handle, value);
+
+  [UnmanagedCallersOnly]
+  private static TransformAccess TransformSetRotation(ulong handle, float x, float y, float z)
+  {
+    Rotations[FakeHandles.Uuid(handle)] = new Vector3(x, y, z);
+    return TransformAccess.Done;
+  }
+
+  [UnmanagedCallersOnly]
+  private static TransformAccess TransformMove(ulong handle, float x, float y, float z)
+  {
+    var id = FakeHandles.Uuid(handle);
+    var delta = new Vector3(x, y, z);
+    Positions[id] = Positions.GetValueOrDefault(id) + delta;
+    Moves.Add((id, delta));
+    return TransformAccess.Done;
+  }
+
+  [UnmanagedCallersOnly]
+  private static TransformAccess TransformSetPosition(ulong handle, float x, float y, float z)
+  {
+    Positions[FakeHandles.Uuid(handle)] = new Vector3(x, y, z);
+    return TransformAccess.Done;
+  }
 
   [UnmanagedCallersOnly]
   private static byte TransformHas(IntPtr u) => Positions.ContainsKey(Id(u)) ? (byte)1 : (byte)0;

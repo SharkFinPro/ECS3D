@@ -17,6 +17,12 @@
 #include <vector>
 
 namespace {
+  void setPositionOf(const std::string& uuid, const float x, const float y, const float z)
+  {
+    const auto bindings = TransformBindingsProvider::getBindings();
+    bindings.setPosition(bindings.acquireHandle(uuid.c_str()), x, y, z);
+  }
+
   using namespace scriptSystemFixtures;
 
   const auto sceneUUID = uuids::uuid::from_string("99999999-9999-9999-9999-999999999999").value();
@@ -79,7 +85,7 @@ namespace {
     {
       state.previewHook = [this](const std::string&, const std::string&, float&)
       {
-        TransformBindingsProvider::getBindings().setPosition(id(sun).c_str(), 1.0f, 2.0f, 3.0f);
+        setPositionOf(id(sun), 1.0f, 2.0f, 3.0f);
         LightRendererBindingsProvider::getBindings().setColor(id(sun).c_str(), 0.25f, 0.5f, 0.75f);
 
         return true;
@@ -248,12 +254,12 @@ namespace {
       BindingContext::recordSpawn(spawned);
       BindingContext::recordComponentEdit(spawned->getUUID(),
                                           spawned->getComponent<Transform>(ComponentType::transform));
-      TransformBindingsProvider::getBindings().setPosition(id(other).c_str(), 5.0f, 0.0f, 0.0f);
+      setPositionOf(id(other), 5.0f, 0.0f, 0.0f);
       EXPECT_STREQ(WorldBindingsProvider::getBindings().spawnObject("Refused", 0.0f, 0.0f, 0.0f), "");
       WorldBindingsProvider::getBindings().destroyObject(id(other).c_str(), false);
       BindingContext::recordStructuralComponentChange(sun->getUUID());
       EXPECT_TRUE(BindingContext::recordSound({}));
-      TransformBindingsProvider::getBindings().setPosition(id(sun).c_str(), 1.0f, 0.0f, 0.0f);
+      setPositionOf(id(sun), 1.0f, 0.0f, 0.0f);
 
       return true;
     };

@@ -70,3 +70,19 @@ or a new clip past `maxPreloadedSounds`.
 The current scene's scene scripts are reached through `World.tryGetSceneScript<T>` or, from any script,
 `getSceneScript<T>` and `requireSceneScript<T>`, which logs one error per caller instance and type for each stretch when
 none is attached. A faulted scene script is skipped, as an object script is.
+
+## Object handles
+
+`TransformBindings` takes a 64-bit handle instead of a uuid string, since parsing the string cost most of a call.
+`ObjectHandles` hands it out (slot index plus generation, one per object) and resolves it without a lookup. A
+handle resolves only while its object is alive, registered with the manager the bindings point at and still
+under the same uuid. So a preview's scratch copy and the authored scene never reach each other through one.
+Released slots are swept and reused as the table fills, which bounds it by the objects held at once, and no
+scene switch has to clear it.
+
+The managed `Transform` acquires its handle on first use. A call that finds it stale acquires again by uuid, which
+is how a wrapper follows an object recreated by undo or stop. While that finds nothing, each call looks again and is
+otherwise a no-op. A loss is warned about once, and all wrappers together log at most one such line every five
+seconds, which counts the losses it left out.
+
+The other wrappers still pass uuid strings; `ObjectHandles` resolves to an `Object`, so they can move to handles too.

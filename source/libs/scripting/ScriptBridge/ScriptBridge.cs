@@ -426,6 +426,7 @@ public static class Bridge
         _faulted.Clear();
         _previewReported.Clear();
         _events.clear();
+        LostTransformWarning.reset();
 
         var previous = _ctx;
         _ctx = next;
@@ -518,6 +519,7 @@ public static class Bridge
         _faulted.Clear();
         _previewReported.Clear();
         _events.clear();
+        LostTransformWarning.reset();
         _continuation.Clock = TimeProvider.System;
         _ctx?.Unload();
         _ctx = null;

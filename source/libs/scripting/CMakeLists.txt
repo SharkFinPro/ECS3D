@@ -20,6 +20,8 @@ add_library(ECS3DScriptingCore
   bindings/BindingContext.cpp
   bindings/BindingContext.h
   bindings/BindingCoverage.h
+  bindings/ObjectHandles.cpp
+  bindings/ObjectHandles.h
   bindings/TransformBindings.cpp
   bindings/TransformBindings.h
   bindings/RigidBodyBindings.cpp

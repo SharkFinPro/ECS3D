@@ -78,6 +78,9 @@ public:
   void setManager(ObjectManager* objectManager);
   [[nodiscard]] ObjectManager* getManager() const;
 
+  // Whether a manager's lookups hold this object; false once it has left the scene.
+  [[nodiscard]] bool isRegistered() const { return m_index != nullptr; }
+
   [[nodiscard]] std::string getName() const;
   void setName(const std::string& name);
 
