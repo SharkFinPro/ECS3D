@@ -310,6 +310,14 @@ void ServerApp::sendCursorLocks()
   }
 }
 
+void ServerApp::sendPreloads(const std::vector<uuids::uuid>& clips, const std::vector<int32_t>& connections) const
+{
+  replicatePreloads(clips, connections, [this](const std::vector<int32_t>& to, const net::Message& message)
+  {
+    m_netServer->sendToConnections(to, message);
+  });
+}
+
 void ServerApp::broadcastSounds() const
 {
   replicateSounds(BindingContext::takeSounds(),

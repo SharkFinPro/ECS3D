@@ -150,9 +150,9 @@ of defaults. `LogBindings` gives scripts `Log.trace/debug/
 info/warn/error` through `ECS3DLog` under `LogCategory::script`, registered first in `registerBindings` so
 everything the bridge itself logs afterwards - init, hot-reload, compilation - already has a binding to
 write through. Scripts get `after`/`every` timers on `ScriptBase` (`Scheduler.cs`), ticked by the bridge's fixed update
-inside the script's fault gate, so a throwing callback faults the script and time advances only on fixed
-ticks (a paused or stopped scene freezes them). Timers belong to the script instance, so a detach or hot
-reload drops them, and `every` skips missed intervals instead of catching up.
+inside the script's fault gate, so a throwing callback faults the script (see [Exceptions](#exceptions)). Time
+advances only on fixed ticks (a paused or stopped scene freezes them). Timers belong to the script instance, so a
+detach or hot reload drops them, and `every` skips missed intervals instead of catching up.
 Instance lifetime tracks the live component set in both directions: a Script added to a
 running scene is attached and started by the next tick, and the mirror image holds too - a script removed
 mid-run (or whose object is destroyed) is stopped and detached by an orphan sweep that runs on every tick
@@ -166,6 +166,21 @@ a `BindingContext::SpawnAttachScope` for this, except the `onSceneUnloading` dis
 no instances. The hot-reload check runs outside it, since the runtime is iterating its instances while it stops
 them. A spawned object is still in `getPendingAdditions()`, so the orphan sweep, the field sync and `stop()` cover
 that list too. Constructors that spawn are attached at most 8 spawns deep; deeper ones attach on their next pass.
+
+## Exceptions
+
+A throw from script code ends in `Bridge.HandleThrow`, which adds the instance to the faulted set: it is skipped
+until a detach or reload, apart from `stop()`. A class with `[ContinueAfterException]` (inherited) is not added.
+`ExceptionContinuation` logs those throws, the first per instance and method at once and then at most one per 5
+seconds with the number dropped in between. All event handlers count as one method. The count is only written by a
+later throw. It holds types and instances weakly, so nothing needs clearing on a detach or reload. Such a script
+stays healthy, so its fields are still read back. A throw while reading them is always a fault, or defaults would
+replace the stored values.
+
+A constructor has no instance yet, so a throwing one is always a fault. Timer callbacks are handled one at a time
+inside `Scheduler.tick`: for an opted-in script the remaining timers and `fixedUpdate` still run, and for any other
+the exception leaves `fixedUpdate` and faults the script. `ScriptSystem` marks a script started before it calls
+`start()`, so a `start()` that threw is not retried.
 
 ## Scene scripts
 
@@ -240,6 +255,8 @@ its play start, and records the destroy so it replicates like a script destroy. 
 and `World.playSoundFor(playerSlot, ...)` only for the player holding that slot. Overloads of both also take
 `minDistance`, `maxDistance` and `pitch`. Neither spawns anything, so neither
 is a structural operation or can be stopped; see [replication.md](replication.md).
+`World.preloadSound(clipUuid)` has every client load a clip before it is first played
+([audio.md](audio.md#preloading)).
 `ComponentOpsBindings` (`World.hasComponent`/`addComponent`/`removeComponent`/`getComponentTypes`) gives
 scripts generic access to an object's component set, keyed by the same `ComponentRegistry` type-name
 strings unpack/loadFromJSON use ("RigidBody", "Box", "Sphere", ...) rather than `ComponentType`'s packed

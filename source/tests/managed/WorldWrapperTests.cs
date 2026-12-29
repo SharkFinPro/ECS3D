@@ -306,6 +306,17 @@ public class WorldWrapperTests : IDisposable
   }
 
   [Fact]
+  public void PreloadSound_PassesTheClipAndReturnsTheAnswer()
+  {
+    FakeNatives.Set("World.preloadSound", true);
+    Assert.True(World.preloadSound("clip-1"));
+    FakeNatives.Set("World.preloadSound", false);
+    Assert.False(World.preloadSound("missing"));
+
+    Assert.Equal(new[] { "World.preloadSound(clip-1)", "World.preloadSound(missing)" }, FakeNatives.Calls);
+  }
+
+  [Fact]
   public void Destroy_TakesTheChildrenUnlessAskedToKeepThem()
   {
     World.destroy("u-9");

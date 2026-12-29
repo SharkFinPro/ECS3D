@@ -27,6 +27,8 @@ public abstract class ScriptInstance
 
     internal void tickTimers(float dt) => _timers.tick(dt);
 
+    internal void tickTimers(float dt, Func<Exception, bool> isDropped) => _timers.tick(dt, isDropped);
+
     // Named events between scripts. Delivery is synchronous, each handler runs under its own script's fault
     // gate, and subscriptions end with this instance. Only a live instance can subscribe, so a constructor
     // call (the owner id is assigned after construction) or one from a detached instance is refused with an

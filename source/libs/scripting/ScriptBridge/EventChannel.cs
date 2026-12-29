@@ -29,7 +29,7 @@ public sealed class Subscription
 }
 
 // Synchronous publish/subscribe between script instances, by exact event name. Each handler runs under
-// its owner's fault gate (supplied by the bridge), so a throwing subscriber faults only itself and never
+// its owner's fault gate (supplied by the bridge), so a throwing subscriber affects only itself, never
 // the publisher or the other subscribers. Not thread-safe: scripts run on the tick thread.
 internal sealed class EventChannel
 {

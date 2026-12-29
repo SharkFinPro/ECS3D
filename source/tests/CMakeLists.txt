@@ -197,6 +197,7 @@ add_executable(${PROJECT_NAME}
   EnvironmentBindingsTest.cpp
   PlayerControllerBindingsTest.cpp
   PlaySoundTest.cpp
+  SoundPreloadTest.cpp
   LogTest.cpp
   LogFilterTest.cpp
   LogBindingsTest.cpp

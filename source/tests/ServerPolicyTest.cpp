@@ -60,6 +60,7 @@ namespace {
       case net::MessageType::playSound:
       case net::MessageType::previewSceneScript:
       case net::MessageType::scenePreview:
+      case net::MessageType::preloadSounds:
         return false;
     }
 
