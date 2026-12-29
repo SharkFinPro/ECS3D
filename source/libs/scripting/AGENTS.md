@@ -20,6 +20,8 @@ full notes are in [docs/architecture/scripting.md](../../../docs/architecture/sc
   replicates it after the tick. `BindingContext::PreviewScope` must swap every buffer and counter a script can
   write, a new one included. While a `ScriptPassGuard` is alive, `ObjectManager::addObject` queues a new object
   instead of growing the vector a script pass iterates.
+- A spawned object has script instances while still in `getPendingAdditions()`, so a loop that looks for
+  instances (orphan sweep, field sync, stop) has to include that list.
 - Scripts reach `sim` only through data: forces queue on the `RigidBody`, queries arrive as function pointers
   `ServerApp` injects into `BindingContext`, and collision events arrive as plain uuid pairs. This library does not
   link `sim`.
