@@ -172,7 +172,8 @@ that list too. Constructors that spawn are attached at most 8 spawns deep; deepe
 A throw from a script's constructor or callbacks stops that instance. The bridge logs it and reports it through
 `ScriptFaultBindings` (`ScriptFaults.cs`), and `ScriptSystem::currentFaults` holds one entry per (owner, class).
 An entry drops when its instance detaches, when the script is tried again, when its Script component leaves the
-scene, and all of them when the scripts stop or a reload replaces them. A constructor that throws on a stopped
+scene, and all of them when the scripts stop or a reload replaces them. Both also forget the failed attaches, so a
+script that could not be instantiated is tried again and listed again. A constructor that throws on a stopped
 scene is reported there too, since an edit-mode server attaches scripts without starting them. A throwing preview
 reports nothing: it runs on a temporary instance. The views are told as described in
 [replication.md](replication.md).

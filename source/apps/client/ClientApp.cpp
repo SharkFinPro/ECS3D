@@ -198,6 +198,7 @@ void ClientApp::run()
       {
         m_connectionLost = true;
         m_connectionNotice = "Connection to the server was lost.";
+        m_scriptFaults.clear();
         Log::error(LogCategory::client, m_connectionNotice);
       }
     }
@@ -390,8 +391,7 @@ void ClientApp::displaySoundControls()
 void ClientApp::displayScriptFaults() const
 {
   const auto line = scriptFaultText::clientLine(m_scriptFaults.report());
-  // A lost connection is final, so what it last said is no longer true.
-  if (line.empty() || !m_connectionNotice.empty())
+  if (line.empty())
   {
     return;
   }

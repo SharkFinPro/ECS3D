@@ -3,6 +3,7 @@
 #include "ScriptFaultFeed.h"
 #include "ServerPolicy.h"
 
+#include <chrono>
 #include <cstdint>
 #include <string>
 #include <utility>
@@ -21,6 +22,7 @@ namespace {
   struct Recorder {
     std::vector<Sent> sent;
     ScriptFaultFeed feed;
+    std::chrono::steady_clock::time_point now;
 
     auto send()
     {
@@ -32,7 +34,8 @@ namespace {
 
     void publish(const std::vector<ScriptFault>& faults, const std::vector<int32_t>& connections = { 1, 2 })
     {
-      feed.publish(faults, connections, mayRead, send());
+      now += ScriptFaultFeed::minInterval;
+      feed.publish(faults, now, connections, mayRead, send());
     }
 
     static bool mayRead(const int32_t connId)
@@ -98,17 +101,47 @@ TEST(ScriptFaultFeed, AChangeInTheTotalBeyondTheListedOnesIsSent)
   EXPECT_EQ(recorder.sent[1].report.total, replication::maxScriptFaults + 2);
 }
 
+TEST(ScriptFaultFeed, ChangesWithinTheIntervalWaitAndTheLastOneIsSent)
+{
+  Recorder recorder;
+  recorder.publish({ fault("A") }, { 1 });
+  const auto soon = recorder.now + ScriptFaultFeed::minInterval / 2;
+
+  recorder.feed.publish({ fault("B") }, soon, { 1 }, Recorder::mayRead, recorder.send());
+  recorder.feed.publish({ fault("C") }, soon, { 1 }, Recorder::mayRead, recorder.send());
+  EXPECT_EQ(recorder.sent.size(), 1u);
+
+  recorder.publish({ fault("C") }, { 1 });
+
+  ASSERT_EQ(recorder.sent.size(), 2u);
+  EXPECT_EQ(recorder.sent[1].report.faults.at(0).className, "C");
+}
+
 TEST(ScriptFaultFeed, AJoinerIsSentTheCurrentListAlone)
 {
   Recorder recorder;
-
-  ScriptFaultFeed::greet({}, 3, Recorder::mayRead, recorder.send());
+  recorder.feed.greet(3, Recorder::mayRead, recorder.send());
   EXPECT_TRUE(recorder.sent.empty());
 
-  ScriptFaultFeed::greet({ fault("A") }, 3, Recorder::mayRead, recorder.send());
+  recorder.publish({ fault("A") }, { 1 });
+  recorder.feed.greet(3, Recorder::mayRead, recorder.send());
 
-  ASSERT_EQ(recorder.sent.size(), 1u);
-  EXPECT_EQ(recorder.sent[0].connections, std::vector<int32_t>{ 3 });
-  EXPECT_EQ(recorder.sent[0].report.faults.at(0).className, "A");
-  EXPECT_TRUE(recorder.sent[0].report.faults.at(0).message.empty());
+  ASSERT_EQ(recorder.sent.size(), 2u);
+  EXPECT_EQ(recorder.sent[1].connections, std::vector<int32_t>{ 3 });
+  EXPECT_EQ(recorder.sent[1].report.faults.at(0).className, "A");
+  EXPECT_TRUE(recorder.sent[1].report.faults.at(0).message.empty());
+}
+
+TEST(ScriptFaultFeed, AJoinerBetweenAChangeAndItsSendEndsUpWithTheSameListAsTheRest)
+{
+  Recorder recorder;
+  recorder.publish({ fault("A") }, { 1 });
+
+  // A second fault is waiting out the interval when the view joins, and is gone again before it is sent.
+  recorder.feed.publish({ fault("A"), fault("B") }, recorder.now, { 1 }, Recorder::mayRead, recorder.send());
+  recorder.feed.greet(3, Recorder::mayRead, recorder.send());
+  recorder.publish({ fault("A") }, { 1, 3 });
+
+  ASSERT_EQ(recorder.sent.size(), 2u);
+  EXPECT_EQ(recorder.sent[1].report.total, 1u);
 }

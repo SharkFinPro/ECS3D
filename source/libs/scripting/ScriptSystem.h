@@ -8,6 +8,7 @@
 #include "UnresolvedScripts.h"
 #include <ScriptFaultWire.h>
 #include <nlohmann/json_fwd.hpp>
+#include <cstddef>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -212,6 +213,8 @@ private:
   std::unordered_set<std::string> m_started;
 
   std::vector<ScriptFault> m_faults;
+  // cacheKey of each entry to its place in m_faults.
+  std::unordered_map<std::string, std::size_t> m_faultIndex;
 
   // Hot-reload: poll the user-script directory's write times a couple times a second; on change,
   // snapshot field values back into the data, reload the bridge, and let fixedUpdate re-attach lazily.
@@ -235,10 +238,8 @@ private:
   // Collects first, so a report made just before (by stop(), say) is dropped too.
   void dropFault(const uuids::uuid& owner, const std::string& className);
 
-  void dropAllFaults();
-
-  // Drops the faults of scripts that are neither attached nor waiting as unresolved.
-  void dropOrphanedFaults();
+  // Drops every fault and failed attach, so a script still in the scene is tried, and listed, again.
+  void forgetFailures();
 
   // syncFields refreshes the data blobs of whatever the caller drives, right before a reload discards the
   // live instances.

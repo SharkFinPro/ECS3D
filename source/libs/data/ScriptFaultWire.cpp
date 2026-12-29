@@ -58,10 +58,15 @@ namespace replication {
 
   net::Message buildScriptFaults(const std::vector<ScriptFault>& faults, const bool withText)
   {
+    return buildScriptFaults(faults, faults.size(), withText);
+  }
+
+  net::Message buildScriptFaults(const std::vector<ScriptFault>& faults, const std::size_t total, const bool withText)
+  {
     const auto count = std::min(faults.size(), maxScriptFaults);
 
     net::Message message(net::MessageType::scriptFaults);
-    message.write(static_cast<uint32_t>(faults.size()));
+    message.write(static_cast<uint32_t>(total));
     message.write(static_cast<uint32_t>(count));
 
     for (std::size_t i = 0; i < count; ++i)

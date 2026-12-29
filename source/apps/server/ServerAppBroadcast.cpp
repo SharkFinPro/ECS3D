@@ -140,7 +140,7 @@ void ServerApp::sendJoinReply(const int32_t connId)
 void ServerApp::sendScriptFaults()
 {
   m_scriptFaultFeed.publish(
-    m_scriptSystem->currentFaults(),
+    m_scriptSystem->currentFaults(), std::chrono::steady_clock::now(),
     std::vector<int32_t>(m_joinedConnections.begin(), m_joinedConnections.end()),
     [this](const int32_t connId) { return mayReadScriptFaultText(m_options.editMode, m_netServer->isEditor(connId)); },
     [this](const std::vector<int32_t>& connections, const net::Message& message)
@@ -151,8 +151,8 @@ void ServerApp::sendScriptFaults()
 
 void ServerApp::greetWithScriptFaults(const int32_t connId) const
 {
-  ScriptFaultFeed::greet(
-    m_scriptSystem->currentFaults(), connId,
+  m_scriptFaultFeed.greet(
+    connId,
     [this](const int32_t id) { return mayReadScriptFaultText(m_options.editMode, m_netServer->isEditor(id)); },
     [this](const std::vector<int32_t>& connections, const net::Message& message)
     {

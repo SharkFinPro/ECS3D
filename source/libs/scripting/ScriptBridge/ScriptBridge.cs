@@ -65,11 +65,14 @@ public static class Bridge
     // hardcoded string that touches nothing on the exception if that happens.
     private static void ReportFault(string uuid, string className, string methodName, Exception ex)
     {
+        // A constructor or field initializer run through Activator throws wrapped.
+        var thrown = ex is TargetInvocationException { InnerException: { } inner } ? inner : ex;
+
         string message;
         try
         {
             message = $"Script '{className}' on object {uuid} threw in {methodName}; the script has been stopped.\n" +
-                      $"{ex.GetType().Name}: {ex.Message}\n{ex.StackTrace}";
+                      $"{thrown.GetType().Name}: {thrown.Message}\n{thrown.StackTrace}";
         }
         catch
         {
@@ -78,7 +81,7 @@ public static class Bridge
         }
 
         SafeWriteError(message);
-        ScriptFaults.Report(uuid, className, methodName, Describe(ex));
+        ScriptFaults.Report(uuid, className, methodName, Describe(thrown));
     }
 
     private static string Describe(Exception ex)
@@ -295,8 +298,7 @@ public static class Bridge
         catch (Exception ex)
         {
             _faulted.Add(Key(uuid, className));
-            ReportFault(uuid, className, methodName,
-                        ex is TargetInvocationException { InnerException: { } inner } ? inner : ex);
+            ReportFault(uuid, className, methodName, ex);
             result = null;
             return false;
         }

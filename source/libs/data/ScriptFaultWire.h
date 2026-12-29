@@ -41,6 +41,10 @@ namespace replication {
   // message.
   [[nodiscard]] net::Message buildScriptFaults(const std::vector<ScriptFault>& faults, bool withText);
 
+  // The same for the first entries of a longer list, total long.
+  [[nodiscard]] net::Message buildScriptFaults(const std::vector<ScriptFault>& faults, std::size_t total,
+                                               bool withText);
+
   // Throws net::MessageError for too many entries, a total below the entry count, a nil uuid, an empty or over-long
   // string, or a payload of the wrong length.
   [[nodiscard]] ScriptFaultReport readScriptFaults(const net::Message& message);

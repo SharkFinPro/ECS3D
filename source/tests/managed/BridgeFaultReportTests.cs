@@ -21,7 +21,7 @@ public unsafe class BridgeFaultReportTests : IDisposable
     public ThrowsInConstructor() => throw new InvalidOperationException("ctor");
   }
 
-  private sealed class HostileException : Exception
+  public sealed class HostileException : Exception
   {
     public override string Message => throw new InvalidOperationException("message is hostile");
   }
@@ -29,12 +29,14 @@ public unsafe class BridgeFaultReportTests : IDisposable
   private static readonly ConcurrentQueue<(string Uuid, string ClassName, string Method, string Message)> Reports =
     new();
 
-  private readonly ScriptFaultBindings _previous = NativeBindings.ScriptFault;
+  private readonly ScriptFaultBindings _previous = Install();
   private readonly string _uuid = Guid.NewGuid().ToString();
 
-  public BridgeFaultReportTests()
+  private static ScriptFaultBindings Install()
   {
+    var previous = NativeBindings.ScriptFault;
     NativeBindings.ScriptFault = new ScriptFaultBindings { report = &Record };
+    return previous;
   }
 
   public void Dispose()
@@ -54,13 +56,13 @@ public unsafe class BridgeFaultReportTests : IDisposable
   private (string Uuid, string ClassName, string Method, string Message)[] Mine() =>
     Reports.Where(report => report.Uuid == _uuid).ToArray();
 
-  private void Throw(Exception ex) => Bridge.RunGuarded(_uuid, "Thrower", "start", () => throw ex);
+  private bool Throw(Exception ex) => Bridge.RunGuarded(_uuid, "Thrower", "start", () => throw ex);
 
   [Fact]
   public void AFaultIsReportedOnceWithItsTypeAndMessage()
   {
-    Throw(new InvalidOperationException("boom"));
-    Throw(new InvalidOperationException("boom"));
+    Assert.False(Throw(new InvalidOperationException("boom")));
+    Assert.False(Throw(new InvalidOperationException("boom")));
 
     var report = Assert.Single(Mine());
     Assert.Equal("Thrower", report.ClassName);
@@ -72,11 +74,12 @@ public unsafe class BridgeFaultReportTests : IDisposable
   public void AThrowingEventHandlerIsReportedOnce()
   {
     var eventName = $"hit-{_uuid}";
-    Bridge.Events.subscribe(Bridge.Key(_uuid, "Listener"), eventName,
-                            (Action<object?>)(_ => throw new InvalidOperationException("handler")));
+    var subscription = Bridge.Events.subscribe(Bridge.Key(_uuid, "Listener"), eventName,
+      (Action<object?>)(_ => throw new InvalidOperationException("handler")));
+    Assert.True(subscription.isActive);
 
-    Bridge.Events.publish(eventName, null);
-    Bridge.Events.publish(eventName, null);
+    Assert.Equal(1, Bridge.Events.publish(eventName, null));
+    Assert.Equal(0, Bridge.Events.publish(eventName, null));
 
     var report = Assert.Single(Mine());
     Assert.Equal("Listener", report.ClassName);
@@ -99,7 +102,7 @@ public unsafe class BridgeFaultReportTests : IDisposable
   [Fact]
   public void AnExceptionThatCannotDescribeItselfIsStillReported()
   {
-    Throw(new HostileException());
+    Assert.False(Throw(new HostileException()));
 
     Assert.Equal(nameof(HostileException), Assert.Single(Mine()).Message);
   }
@@ -111,5 +114,6 @@ public unsafe class BridgeFaultReportTests : IDisposable
     Assert.False(Bridge.TryCreateInstance(typeof(ThrowsInConstructor), _uuid, nameof(ThrowsInConstructor)));
 
     Assert.Equal(2, Mine().Length);
+    Assert.All(Mine(), report => Assert.Equal("InvalidOperationException: ctor", report.Message));
   }
 }

@@ -48,8 +48,9 @@ like any other bad message. Playback is in [audio.md](audio.md#one-shot-sounds).
 A script stopped by an exception is told to views with `scriptFaults` (`data/ScriptFaultWire.{h,cpp}`), which
 carries the whole current list, not a change: how many are stopped, then up to 64 entries of owner uuid (an object,
 or the scene for a scene script), class name, method and the first line of the message, each string bounded. The
-server sends it to the joined connections when the list changes, an empty one included, and to a joiner after its
-snapshot when it is not empty (`ScriptFaultFeed.h`). Exception text is held to the server log's rule: only an
+server sends it to the joined connections when the list changes, an empty one included, at most four times a second,
+and a joiner is sent the same list after its snapshot when it is not empty (`ScriptFaultFeed.h`). It is not
+droppable: a later one follows only if the list changes again. Exception text is held to the server log's rule: only an
 authorized editor of an edit-mode server gets the method and message (`mayReadScriptFaultText`), everyone else
 gets them empty. A view replaces its list with each one (`ScriptFaultView`), whatever scene it shows, and forgets
 it with the connection. How a fault is raised and dropped is in
