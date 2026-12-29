@@ -274,9 +274,10 @@ void ServerApp::broadcastStructuralChanges() const
 {
   const auto scene = m_sceneManager->getCurrentScene();
 
-  replicateStructuralChanges(
+  const auto unannounced = replicateStructuralChanges(
     scene ? scene->getObjectManager().get() : nullptr,
     BindingContext::takeComponentEdits,
+    BindingContext::takeMoves,
     BindingContext::takeSpawned,
     BindingContext::takeDestroyed,
     BindingContext::takeStructuralComponentChanges,
@@ -285,6 +286,8 @@ void ServerApp::broadcastStructuralChanges() const
     {
       notifyObjectEvents(spawned, destroyed);
     });
+
+  BindingContext::deferSpawnEvents(unannounced);
 }
 
 void ServerApp::sendCursorLocks()

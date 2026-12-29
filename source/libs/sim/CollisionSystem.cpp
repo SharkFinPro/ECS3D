@@ -1058,6 +1058,14 @@ void CollisionSystem::wakeChangedSleepers(const float dt)
       continue;
     }
 
+    // A collider handed to another body no longer holds up the group it fell asleep with.
+    if (const auto moved = m_restedColliders.find(edge.collider.get());
+        moved != m_restedColliders.end() && moved->second.body != edge.body.get())
+    {
+      wakeGroupMembers(moved->second.group, dt);
+      m_restedColliders.erase(moved);
+    }
+
     if (!edge.body->isAsleep())
     {
       // Woken from outside (a force, a new velocity, a move) since last tick: what fell asleep with it follows.
@@ -1256,7 +1264,7 @@ void CollisionSystem::sleepRestingIslands(const std::vector<IslandWork>& islands
     {
       m_restedColliders[edge.collider.get()] = { edge.collider->getBoundingBox(), edge.collider->getLayer(),
                                                  edge.collider->getMask(), edge.collider->isTrigger(),
-                                                 edge.body->getSleepGroup() };
+                                                 edge.body->getSleepGroup(), edge.body.get() };
     }
   }
 }

@@ -233,6 +233,19 @@ below, since `Object::pack`/`unpack` carry the name.
 each object it newly marks. The order matters because the deletion pass moves the children of whatever it removes up
 a level. `World.destroy(uuid, keepChildren: true)` marks the object alone, so its children move up and stay. The
 editor's Delete also keeps children.
+`World.getParent`, `getChildren` (sibling order) and `findChild` read the tree. `findChild` checks an object's direct
+children before any of their descendants, then each child's subtree in turn.
+`World.setParent(uuid, parentUuid[, keepWorldTransform])` moves an object with its subtree to the end of the new
+parent's children, `""` being the scene root, through `ObjectManager::moveObject`, which the editor's
+`reparentObject` op uses too. It keeps the world transform unless told otherwise (a rotated child under a
+non-uniform scale is only approximated, as in the editor). It refuses, with a warning, a stopped scene, an unknown or
+marked-for-deletion object or parent, a loop and a tree past `maxObjectDepth`; the parent the object already has is
+accepted and changes nothing. The move applies at once, which is safe mid-pass because script loops range over the
+flat object list and a move changes only the root list and child lists, never that one. It is runtime state: stopping
+the scene restores the authored tree.
+A moved object is treated as an authored child is. A `RigidBody` of its own stays its own, simulates on under the
+parent (gravity still moves it) and is carried by the parent's movement. A collider with no body of its own joins the
+body above it. To hold a dynamic object still, a script has to turn its gravity off and zero its velocity.
 `World.spawnEffect(effectUuid, position[, rotation])` spawns an object named after the effect with a `ParticleEmitter`
 that has `destroyWhenFinished` on, through the same `objectSpawned` path as `spawnPrefab` and with the same refusals
 (scene stopped, uuid not a `ParticleEffect` whose body loads). `ParticleLifetimeSystem` (sim, ticked by `ServerApp`
