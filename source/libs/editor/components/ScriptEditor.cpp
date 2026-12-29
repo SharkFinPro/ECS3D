@@ -195,7 +195,7 @@ void drawScriptFaultLine(const std::string& line)
 
 void registerScriptEditor(ComponentEditor& componentEditor, const AssetRegistry* registry,
                           const std::shared_ptr<GpuAssetCache>& cache,
-                          const std::function<std::string(const Component&)>& errorLineFor)
+                          const ScriptErrorLine& errorLineFor)
 {
   componentEditor.registerHandler("Script",
     [registry, cache, errorLineFor](const std::shared_ptr<Component>& component, const MixedFields& mixed) -> bool {
@@ -210,7 +210,7 @@ void registerScriptEditor(ComponentEditor& componentEditor, const AssetRegistry*
     const bool open = ComponentEditor::displayHeader(component, "Script (" + script->getClassName() + ")");
 
     // Under the header, so a collapsed script still says it is stopped.
-    drawScriptFaultLine(errorLineFor ? errorLineFor(*component) : std::string());
+    drawScriptFaultLine(errorLineFor ? errorLineFor(*component, mixed) : std::string());
 
     if (open)
     {

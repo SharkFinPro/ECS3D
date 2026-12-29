@@ -674,7 +674,9 @@ void EditorApp::registerEditors()
                           [this](const std::shared_ptr<Terrain>& component) { drawTerrainSculpt(component); },
                           [this](const std::shared_ptr<Terrain>& component) { drawTerrainMaterials(component); });
   registerScriptEditor(*m_componentEditor, m_assetRegistry.get(), m_assetCache,
-                       [this](const Component& script) { return scriptFaultLine(script); });
+                       [this](const Component& script, const MixedFields& mixed) {
+                         return scriptFaultLine(script, mixed.selected());
+                       });
   registerPlayerControllerEditor(*m_componentEditor);
   registerCameraEditor(*m_componentEditor);
   registerHingeJointEditor(*m_componentEditor);

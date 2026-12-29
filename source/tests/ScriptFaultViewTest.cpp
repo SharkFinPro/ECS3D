@@ -45,6 +45,22 @@ TEST(ScriptFaultView, FindsAFaultByOwnerAndClass)
   EXPECT_EQ(view.faultOf(objectUUID, "Other"), nullptr);
 }
 
+TEST(ScriptFaultText, ASelectionSaysHowManyOfItsObjectsStopped)
+{
+  const auto runningUUID = uuids::uuid::from_string("66666666-7777-8888-9999-aaaaaaaaaaaa").value();
+  const std::vector selected{ runningUUID, objectUUID };
+  const auto ownerOf = [](const uuids::uuid& owner)
+  {
+    return scriptFaultText::Owner{ owner == objectUUID ? "Player" : "Other", false };
+  };
+  ScriptFaultView view;
+  view.receive(replication::buildScriptFaults({ playerFault() }, true));
+
+  EXPECT_EQ(scriptFaultText::selectionLine(view, selected, "PlayerScript", ownerOf),
+            "Stopped on 1 of 2 objects. 'Player' stopped in fixedUpdate: InvalidOperationException: boom");
+  EXPECT_EQ(scriptFaultText::selectionLine(view, selected, "Other", ownerOf), "");
+}
+
 TEST(ScriptFaultText, TheEditorLinesNameTheScriptItsOwnerAndTheCause)
 {
   const auto sceneUUID = uuids::uuid::from_string("66666666-7777-8888-9999-aaaaaaaaaaaa").value();

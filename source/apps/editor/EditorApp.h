@@ -864,8 +864,10 @@ private:
   // Who a stopped script belongs to, for the problem list.
   [[nodiscard]] scriptFaultText::Owner scriptFaultOwner(const uuids::uuid& owner) const;
 
-  // The Inspector's error line for a Script component of the current scene; empty when it is running.
-  [[nodiscard]] std::string scriptFaultLine(const Component& component) const;
+  // The Inspector's error line for a Script component of the current scene, or for its class on every selected
+  // object when there are several; empty when it is running.
+  [[nodiscard]] std::string scriptFaultLine(const Component& component,
+                                            const std::vector<uuids::uuid>& selected) const;
 
   void variableUpdate();
 

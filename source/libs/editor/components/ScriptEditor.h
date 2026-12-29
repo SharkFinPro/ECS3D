@@ -12,16 +12,19 @@ class ComponentEditor;
 class GpuAssetCache;
 class MixedFields;
 
+// Why a script is stopped, empty when it is not. The fields name the other selected objects.
+using ScriptErrorLine = std::function<std::string(const Component&, const MixedFields&)>;
+
 // Draws one widget per exposed field and writes an edited value back into `fields`. Returns whether any
 // field changed this frame. registry names the assets an asset slot shows and cache draws a texture slot's
 // thumbnail; both may be null. Shared by the object Script handler and the Scene Scripts panel.
 bool drawScriptFieldWidgets(nlohmann::json& fields, const MixedFields& mixed, const AssetRegistry* registry,
                             const std::shared_ptr<GpuAssetCache>& cache);
 
-// errorLineFor names why a script is stopped, empty when it is not; it may be empty itself.
+// errorLineFor may be empty.
 void registerScriptEditor(ComponentEditor& componentEditor, const AssetRegistry* registry,
                           const std::shared_ptr<GpuAssetCache>& cache,
-                          const std::function<std::string(const Component&)>& errorLineFor);
+                          const ScriptErrorLine& errorLineFor);
 
 // The error line of a stopped script; draws nothing for an empty one.
 void drawScriptFaultLine(const std::string& line);

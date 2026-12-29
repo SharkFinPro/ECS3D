@@ -416,6 +416,7 @@ the models and textures that failed to load, derived each frame from `GpuAssetCa
 the stopped scripts (`ScriptFaultView.h`, from the server's `scriptFaults`) and the logged ones in `m_errorMessages`.
 Clear dismisses the logged messages only. A failing asset stays listed until its record is removed or the project is
 reopened, which retries the file, and a stopped script until the server drops it. The Inspector and the Scene
-Scripts panel also draw an error line on the stopped script. A thumbnail that cannot be made is not
+Scripts panel also draw an error line on the stopped script, for the first `replication::maxScriptFaults` the server
+lists. A thumbnail that cannot be made is not
 listed: its tile keeps the icon. "No problems detected" shows only when both
 lists are empty.

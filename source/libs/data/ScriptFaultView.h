@@ -4,6 +4,7 @@
 #include "ScriptFaultWire.h"
 #include <algorithm>
 #include <functional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -65,6 +66,28 @@ namespace scriptFaultText {
   [[nodiscard]] inline std::string inspectorLine(const ScriptFault& fault)
   {
     return "Stopped" + cause(fault);
+  }
+
+  // The Inspector's line for one script class on several selected objects; empty when it runs on all of them.
+  [[nodiscard]] inline std::string selectionLine(const ScriptFaultView& view,
+                                                 const std::span<const uuids::uuid> objects,
+                                                 const std::string_view className, const OwnerLookup& ownerOf)
+  {
+    const ScriptFault* first = nullptr;
+    std::size_t stopped = 0;
+
+    for (const auto& object : objects)
+    {
+      if (const auto* fault = view.faultOf(object, className))
+      {
+        first = first ? first : fault;
+        ++stopped;
+      }
+    }
+
+    return first ? "Stopped on " + std::to_string(stopped) + " of " + std::to_string(objects.size()) + " objects. '" +
+                     ownerOf(first->owner).name + "' stopped" + cause(*first)
+                 : std::string();
   }
 
   [[nodiscard]] inline std::string problemLine(const ScriptFault& fault, const Owner& owner)

@@ -223,9 +223,9 @@ calling that script. Other scripts keep running. Fix the code and save it, and t
 start.
 
 The editor marks a stopped script with a red line in the Inspector (or the Scripts panel for a scene script) and
-lists it under Project Errors, with the method and the first line of the message. A player's window shows a small
-line naming the script, without the message. The mark goes away when you stop the scene, remove the script or save
-a fix.
+lists it under Project Errors, with the method and the first line of the message. At most 64 are marked at once, and
+Project Errors says how many more there are. A player's window shows a small line naming the script, or counting them
+when several stopped, without the message. The mark goes away when you stop the scene, remove the script or save a fix.
 
 ### Keeping a script running after an error
 

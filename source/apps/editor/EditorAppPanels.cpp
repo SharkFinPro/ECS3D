@@ -180,7 +180,7 @@ scriptFaultText::Owner EditorApp::scriptFaultOwner(const uuids::uuid& owner) con
   return { uuids::to_string(owner), false };
 }
 
-std::string EditorApp::scriptFaultLine(const Component& component) const
+std::string EditorApp::scriptFaultLine(const Component& component, const std::vector<uuids::uuid>& selected) const
 {
   const auto* script = dynamic_cast<const Script*>(&component);
   const auto* owner = component.getOwner();
@@ -190,6 +190,12 @@ std::string EditorApp::scriptFaultLine(const Component& component) const
   if (!script || !owner || !scene || scene->getObjectManager()->getObjectByUUID(owner->getUUID()).get() != owner)
   {
     return {};
+  }
+
+  if (selected.size() > 1)
+  {
+    return scriptFaultText::selectionLine(m_scriptFaults, selected, script->getClassName(),
+                                          [this](const uuids::uuid& object) { return scriptFaultOwner(object); });
   }
 
   const auto* fault = m_scriptFaults.faultOf(owner->getUUID(), script->getClassName());
