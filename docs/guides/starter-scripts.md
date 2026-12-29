@@ -203,7 +203,8 @@ logs how many bodies it hit.
 | Fire Every | float (seconds) | 0 |
 | Effect | particle effect slot (uuid string) | empty |
 
-Key accepts a letter A to Z, Space, LeftShift, RightShift, Left, Right, Up or Down (not case sensitive); an unknown name logs one
+Key accepts a letter A to Z, a digit 0 to 9, or a script key name such as Space, Escape, Enter, Tab,
+Backspace, LeftShift, LeftControl, LeftAlt, Left, Up or F1 (not case sensitive); an unknown name logs one
 warning and leaves the key unbound. A Fire Every of 0 turns the timer off. Cooldown applies to both triggers.
 Effect names a particle effect asset that plays at the center on each blast;
 leave it empty for none. A uuid that is not a particle effect makes the script log one warning, and the server
@@ -352,6 +353,11 @@ lifts the newcomer 3 units. With no spawn points it spawns at the origin and war
 Each tick, a body below the Respawn Below Y height is moved back to its home with zero velocity. A spawned
 body destroyed by something else is respawned after 2 seconds. A prefab that cannot be spawned logs a warning
 and drops that player.
+
+A script reload keeps every player's body. A tick after the script is created again (or added to a running
+scene), it takes over the body holding each connected player's slot, or one named `Player <slot>`, and gives a
+body to any player without one. A body named `Player <slot>` then counts as spawned, so it is destroyed when its
+player leaves, even if you placed it. Each body's home becomes the spawn point nearest to it.
 
 | Label | Type | Default |
 |-------|------|---------|

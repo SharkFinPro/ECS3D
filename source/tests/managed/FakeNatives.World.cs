@@ -95,6 +95,30 @@ internal static unsafe class FakeWorldNatives
   }
 
   [UnmanagedCallersOnly]
+  private static IntPtr WorldGetPlayerSlots()
+  {
+    Rec("World.getPlayerSlots");
+    return Get<IntPtr>("World.getPlayerSlots");
+  }
+
+  [UnmanagedCallersOnly]
+  private static byte WorldPlaySoundShaped(IntPtr clip, float x, float y, float z, float volume, byte group,
+    SoundShape shape)
+  {
+    Rec("World.playSoundShaped", clip, x, y, z, volume, group, shape.minDistance, shape.maxDistance, shape.pitch);
+    return Flag("World.playSoundShaped");
+  }
+
+  [UnmanagedCallersOnly]
+  private static byte WorldPlaySoundShapedFor(int slot, IntPtr clip, float x, float y, float z, float volume,
+    byte group, SoundShape shape)
+  {
+    Rec("World.playSoundShapedFor", slot, clip, x, y, z, volume, group, shape.minDistance, shape.maxDistance,
+      shape.pitch);
+    return Flag("World.playSoundShapedFor");
+  }
+
+  [UnmanagedCallersOnly]
   private static byte WorldSetObjectName(IntPtr u, IntPtr name)
   {
     Rec("World.setObjectName", u, name);
@@ -121,6 +145,12 @@ internal static unsafe class FakeWorldNatives
     playSound = (delegate* unmanaged<IntPtr, float, float, float, float, byte, bool>)
       (void*)(delegate* unmanaged<IntPtr, float, float, float, float, byte, byte>)&WorldPlaySound,
     playSoundFor = (delegate* unmanaged<int, IntPtr, float, float, float, float, byte, bool>)
-      (void*)(delegate* unmanaged<int, IntPtr, float, float, float, float, byte, byte>)&WorldPlaySoundFor
+      (void*)(delegate* unmanaged<int, IntPtr, float, float, float, float, byte, byte>)&WorldPlaySoundFor,
+    getPlayerSlots = &WorldGetPlayerSlots,
+    playSoundShaped = (delegate* unmanaged<IntPtr, float, float, float, float, byte, SoundShape, bool>)
+      (void*)(delegate* unmanaged<IntPtr, float, float, float, float, byte, SoundShape, byte>)&WorldPlaySoundShaped,
+    playSoundShapedFor = (delegate* unmanaged<int, IntPtr, float, float, float, float, byte, SoundShape, bool>)
+      (void*)(delegate* unmanaged<int, IntPtr, float, float, float, float, byte, SoundShape, byte>)
+      &WorldPlaySoundShapedFor
   };
 }

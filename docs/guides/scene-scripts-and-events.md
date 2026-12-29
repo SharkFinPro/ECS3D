@@ -60,6 +60,26 @@ Override any of these on a `SceneScript`. They are `public override void`.
 They are delivered only while the scene is not stopped. A scene script added while the scene is already
 running, or created again by a script reload, misses `onSceneLoaded` and the joins that happened at start.
 
+`World.getPlayerSlots()` returns the slots of the players connected right now, lowest first. Inside
+`onPlayerJoined(slot)` it contains `slot`, and inside `onPlayerLeft(slot)` it does not. Call it from `start()` to
+catch up after a reload:
+
+```csharp
+    private readonly Dictionary<int, int> m_scores = new Dictionary<int, int>();
+
+    public override void start()
+    {
+        foreach (int slot in World.getPlayerSlots())
+        {
+            m_scores.TryAdd(slot, 0);
+        }
+    }
+```
+
+The joins are not sent again, because a script such as `PlayerSpawnManager` would give a player a second body.
+At the first start of a scene, players already connected get `onPlayerJoined` as well as being in the list, so
+make both paths safe to run for the same slot.
+
 ## Preview members
 
 A `SceneScript` can also override two members that describe how it looks while the scene is stopped. A script that

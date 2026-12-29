@@ -59,6 +59,16 @@ public class InputAndScriptBaseTests : IDisposable
   }
 
   [Fact]
+  public void PlayerInput_ViewSizeReadsBothSides()
+  {
+    var input = new PlayerInput(Id);
+    FakeNatives.Set("InputUtils.viewSizeForObject", new Vector2(1280f, 720f));
+
+    Assert.Equal(new Vector2(1280f, 720f), input.viewSize());
+    Assert.Equal("InputUtils.viewSizeForObject(obj-1)", Last);
+  }
+
+  [Fact]
   public void PlayerInput_KeyAndEdgeQueriesPassUuidAndKeyCode()
   {
     var input = new PlayerInput(Id);

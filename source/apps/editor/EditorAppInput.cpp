@@ -6,6 +6,7 @@
 #include <RenderSystem.h>
 #include <CursorGrab.h>
 #include <InputCapture.h>
+#include <InputFocus.h>
 #include <KeyEventRecorder.h>
 #include <InputView.h>
 #include <PlayerSlots.h>
@@ -111,13 +112,17 @@ input::InputSnapshot EditorApp::captureGatedInput()
 {
   const auto& io = ImGui::GetIO();
 
-  // Don't let editor UI typing drive the game: when ImGui wants the keyboard, report no keys. focused
+  // Don't let editor UI typing drive the game: while the UI owns the keyboard, report no keys. focused
   // stays true so this view never disables another connected view's input.
   input::InputSnapshot snapshot = input::capture(*m_renderer, m_keyEventRecorder->take());
   // Before the gate below, which would read as the left button being released.
   m_cursorLock.filterCapture(snapshot);
+  m_keybindDispatcher->withholdChordKeys(snapshot.keys, snapshot.keyEvents);
 
-  if (io.WantCaptureKeyboard)
+  // Hovered covers the first frame of a click from another panel, before the view reports focus.
+  const bool sceneFocused = m_sceneView->isFocused() || m_sceneView->isHovered();
+
+  if (input::uiOwnsKeyboard(io.WantTextInput, io.WantCaptureKeyboard, sceneFocused))
   {
     snapshot.keys.clear();
     snapshot.keyEvents.clear();

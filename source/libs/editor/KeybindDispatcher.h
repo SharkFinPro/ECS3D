@@ -1,6 +1,7 @@
 #ifndef KEYBINDDISPATCHER_H
 #define KEYBINDDISPATCHER_H
 
+#include <ChordKeyFilter.h>
 #include <KeyCapture.h>
 #include <KeyHoldRepeat.h>
 #include <Keybinds.h>
@@ -9,6 +10,7 @@
 #include <memory>
 #include <unordered_map>
 #include <unordered_set>
+#include <vector>
 
 namespace vke {
   class VulkanEngine;
@@ -52,6 +54,9 @@ public:
   // A handler calls this when its action has nothing left to do, so a held chord stops repeating.
   void stopRepeat();
 
+  // Takes the keys of editor commands out of a capture meant for the game (see ChordKeyFilter).
+  void withholdChordKeys(std::vector<int>& keys, std::vector<KeyEvent>& keyEvents);
+
 private:
   std::shared_ptr<vke::VulkanEngine> m_renderer;
   std::shared_ptr<KeybindTable> m_table;
@@ -61,6 +66,7 @@ private:
   KeyHoldRepeat m_hold;
 
   KeyCapture m_capture;
+  ChordKeyFilter m_chordKeys;
 
   vke::EventListener<vke::KeyCallbackEvent> m_keyCallbackEventListener;
 

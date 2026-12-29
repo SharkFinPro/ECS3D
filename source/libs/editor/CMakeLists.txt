@@ -130,6 +130,7 @@ add_library(${PROJECT_NAME}
   ProjectErrorList.h
   KeybindDispatcher.cpp
   KeybindDispatcher.h
+  ChordKeyFilter.h
   KeybindCaptureFrame.h
   KeybindRebindFlow.h
   KeyCapture.h

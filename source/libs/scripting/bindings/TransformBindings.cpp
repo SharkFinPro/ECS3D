@@ -47,7 +47,8 @@ TransformBindings TransformBindingsProvider::getBindings()
     .getLocalPosition = &bindGetLocalPosition,
     .getLocalScale = &bindGetLocalScale,
     .getLocalRotation = &bindGetLocalRotation,
-    .setPosition = &bindSetPosition
+    .setPosition = &bindSetPosition,
+    .getOrientation = &bindGetOrientation
   };
 }
 
@@ -206,4 +207,19 @@ void TransformBindingsProvider::bindSetPosition(const char* uuid, float x, float
   // Not recorded on BindingContext: Transform rides the per-tick state delta (position/rotation/scale),
   // unlike RigidBody/Camera.
   transform->setPosition({ x, y, z });
+}
+
+void TransformBindingsProvider::bindGetOrientation(const char* uuid, float* x, float* y, float* z, float* w)
+{
+  const auto transform = find(uuid);
+  if (!transform)
+  {
+    return;
+  }
+
+  const auto orientation = transform->getOrientation();
+  *x = orientation.x;
+  *y = orientation.y;
+  *z = orientation.z;
+  *w = orientation.w;
 }

@@ -109,6 +109,13 @@ internal static unsafe class FakeInputUtilsNatives
   }
 
   [UnmanagedCallersOnly]
+  private static void InputViewSizeForObject(IntPtr u, float* width, float* height)
+  {
+    Rec("InputUtils.viewSizeForObject", u);
+    OutVec2("InputUtils.viewSizeForObject", width, height);
+  }
+
+  [UnmanagedCallersOnly]
   private static void InputSetCursorLockedForObject(IntPtr u, byte locked)
   {
     Rec("InputUtils.setCursorLockedForObject", u, locked);
@@ -146,6 +153,7 @@ internal static unsafe class FakeInputUtilsNatives
       (delegate* unmanaged<IntPtr, int, byte>)&InputWasMouseButtonReleasedThisTickForObject,
     wasKeyPressedThisTick = (delegate* unmanaged<int, bool>)(void*)
       (delegate* unmanaged<int, byte>)&InputWasKeyPressedThisTick,
+    viewSizeForObject = &InputViewSizeForObject,
     setCursorLockedForObject = (delegate* unmanaged<IntPtr, bool, void>)(void*)
       (delegate* unmanaged<IntPtr, byte, void>)&InputSetCursorLockedForObject,
     isCursorLockedForObject = (delegate* unmanaged<IntPtr, bool>)(void*)

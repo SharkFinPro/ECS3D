@@ -38,13 +38,12 @@ connections only, unicast via `NetServer::sendToEditors` rather than broadcast t
 [logging.md](logging.md).
 
 A script's one-shot sound (`World.playSound`) is a `playSound` message and changes no state on either side: clip uuid,
-position, volume and group (`data/OneShotSound.{h,cpp}`). The server sends a tick's sounds in order, after that
+position, volume, group, min and max distance and pitch (`data/OneShotSound.{h,cpp}`). The server sends a tick's sounds in order, after that
 iteration's snapshots and structural changes, to the connections that have joined, so a later joiner hears none of
 them. A `World.playSoundFor` sound names a player slot and goes only to the joined connection holding it; the slot
 stays on the server, so the message is the same. A tick takes at most `BindingContext::maxSoundsPerTick` (32), with
 one warning per scene run, and a stopped or switched scene drops what is still queued. A view refuses a malformed one
-like any other bad message. It needs no new `TransportBackend.ProtocolVersion`, since only the server sends it and a
-view that does not know the type ignores it. Playback is in [audio.md](audio.md#one-shot-sounds).
+like any other bad message. Playback is in [audio.md](audio.md#one-shot-sounds).
 
 A script's cursor lock wish is a `cursorLock` message (`data/CursorLockReplication.{h,cpp}`): one byte, sent to the
 player's connection alone when that connection's state changes. A view starts unlocked. What the view does with it is
