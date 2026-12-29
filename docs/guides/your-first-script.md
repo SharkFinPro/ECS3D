@@ -228,6 +228,11 @@ If a running script throws an exception, the server logs it with a stack trace n
 calling that script. Other scripts keep running. Fix the code and save it, and the next reload gives it a fresh
 start.
 
+The editor marks a stopped script with a red line in the Inspector (or the Scripts panel for a scene script) and
+lists it under Project Errors, with the method and the first line of the message. At most 64 are marked at once, and
+Project Errors says how many more there are. A player's window shows a small line naming the script, or counting them
+when several stopped, without the message. The mark goes away when you stop the scene, remove the script or save a fix.
+
 ### Keeping a script running after an error
 
 Put `[ContinueAfterException]` on a script class to keep it running instead. Its subclasses get the same behavior.

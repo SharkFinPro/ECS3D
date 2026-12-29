@@ -132,6 +132,10 @@ void EditorApp::applyOtherMessage(const net::Message& message)
   {
     handleScenePreview(message);
   }
+  else if (message.getType() == net::MessageType::scriptFaults)
+  {
+    m_scriptFaults.receive(message);
+  }
   else
   {
     m_audio->receive(message);

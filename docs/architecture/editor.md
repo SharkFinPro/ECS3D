@@ -412,8 +412,11 @@ meshes, so warnings name the file, not a mesh. Per part:
 ## Project Errors
 
 The Project Errors panel (`EditorApp::displayMessageLog`) lists two things through the headless `ProjectErrorList.h`:
-the models and textures that failed to load, derived each frame from `GpuAssetCache::failedAssets()`, then the logged
-messages in `m_errorMessages`. Clear dismisses the logged messages only. A failing asset stays listed until its
-record is removed or the project is reopened, which retries the file. A thumbnail that cannot be made is not
+the models and textures that failed to load, derived each frame from `GpuAssetCache::failedAssets()`, then messages:
+the stopped scripts (`ScriptFaultView.h`, from the server's `scriptFaults`) and the logged ones in `m_errorMessages`.
+Clear dismisses the logged messages only. A failing asset stays listed until its record is removed or the project is
+reopened, which retries the file, and a stopped script until the server drops it. The Inspector and the Scene
+Scripts panel also draw an error line on the stopped script, for the first `replication::maxScriptFaults` the server
+lists. A thumbnail that cannot be made is not
 listed: its tile keeps the icon. "No problems detected" shows only when both
 lists are empty.

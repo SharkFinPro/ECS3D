@@ -16,6 +16,7 @@ class GpuAssetCache;
 class SceneAsset;
 class SceneManager;
 class ScenePreviewControl;
+class ScriptFaultView;
 
 // The window's ImGui name: the tab shows "Scripts" while the id stays "Scene Scripts", so docking, minimum sizes
 // and the layout find it by the part after the ###. Every caller that names the window uses this constant.
@@ -40,6 +41,9 @@ public:
   void setPreview(const ScenePreviewControl* control, PreviewToggleCallback toggle, PreviewTimeCallback time);
 
   void setSceneStopped(bool stopped);
+
+  // Read each frame to mark the stopped scripts.
+  void setScriptFaults(const ScriptFaultView* faults);
 
   void setAssetCache(std::shared_ptr<GpuAssetCache> cache);
 
@@ -72,6 +76,7 @@ private:
   SceneEditCallback m_fieldEditCallback;
   FieldGestureCallback m_fieldGestureCallback;
   const ScenePreviewControl* m_preview = nullptr;
+  const ScriptFaultView* m_faults = nullptr;
   PreviewToggleCallback m_previewToggle;
   PreviewTimeCallback m_previewTime;
 

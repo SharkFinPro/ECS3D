@@ -6,6 +6,7 @@
 #include "components/ScriptEditor.h"
 #include <assets/AssetRegistry.h>
 #include <assets/ScriptClassAssets.h>
+#include <ScriptFaultView.h>
 #include <scenes/SceneAsset.h>
 #include <scenes/SceneManager.h>
 #include <scenes/SceneScriptEdits.h>
@@ -39,6 +40,11 @@ void SceneScriptsPanel::setPreview(const ScenePreviewControl* control, PreviewTo
 void SceneScriptsPanel::setSceneStopped(const bool stopped)
 {
   m_sceneStopped = stopped;
+}
+
+void SceneScriptsPanel::setScriptFaults(const ScriptFaultView* faults)
+{
+  m_faults = faults;
 }
 
 void SceneScriptsPanel::setAssetCache(std::shared_ptr<GpuAssetCache> cache)
@@ -244,6 +250,11 @@ void SceneScriptsPanel::displayRow(const SceneAsset& scene, const std::size_t in
   }
 
   ImGui::EndDisabled();
+
+  if (const auto* fault = m_faults ? m_faults->faultOf(scene.getUUID(), className) : nullptr)
+  {
+    drawScriptFaultLine(scriptFaultText::inspectorLine(*fault));
+  }
 
   displayPreviewControls(scene, className);
 
