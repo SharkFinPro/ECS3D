@@ -45,6 +45,11 @@ namespace {
       m_system->play({ .clip = m_clip, .position = position, .volume = volume, .group = group });
     }
 
+    void playShaped(const glm::vec3& position, const SoundShape& shape)
+    {
+      m_system->play({ .clip = m_clip, .position = position, .shape = shape });
+    }
+
     // Loops that are not spatial, so their score is their volume.
     void addLoops(const std::size_t count, const float volume)
     {
@@ -110,6 +115,42 @@ TEST_F(AudioOneShotTest, PlaysOnceAtItsPositionWithTheDefaultDistances)
   play(1.0f, { AudioSource::defaultMaxDistance * 1.1f, 0.0f, 0.0f });
   EXPECT_LT(heard().right, silence);
   EXPECT_EQ(voices(), 1u);
+}
+
+TEST_F(AudioOneShotTest, ItsOwnDistancesReachTheVoice)
+{
+  play();
+  const float beside = heard().right;
+  ASSERT_GT(beside, silence);
+  const glm::vec3 halfway{ AudioSource::defaultMinDistance * 3.0f, 0.0f, 0.0f };
+
+  frame(SceneStatus::stopped);
+  playShaped(halfway, { .minDistance = halfway.x, .maxDistance = halfway.x * 2.0f });
+  EXPECT_NEAR(heard().right, beside, beside * 0.02f);
+
+  frame(SceneStatus::stopped);
+  playShaped(halfway, { .minDistance = nearby, .maxDistance = halfway.x * 2.0f - nearby });
+  EXPECT_NEAR(heard().right, beside * 0.5f, beside * 0.05f);
+
+  frame(SceneStatus::stopped);
+  playShaped(halfway, { .minDistance = nearby, .maxDistance = halfway.x });
+  EXPECT_LT(heard().right, silence);
+}
+
+TEST_F(AudioOneShotTest, ItsPitchReachesTheVoice)
+{
+  // Half a tone's length of frames ends it only when it plays at least twice as fast.
+  const auto playingAfterHalf = [this](const float pitch) {
+    frame(SceneStatus::stopped);
+    playShaped({ nearby, 0.0f, 0.0f }, { .pitch = pitch });
+    frame();
+    render(m_engine, sampleRate * 3 / 4);
+    frame();
+    return voices();
+  };
+
+  EXPECT_EQ(playingAfterHalf(1.0f), 1u);
+  EXPECT_EQ(playingAfterHalf(2.0f), 0u);
 }
 
 TEST_F(AudioOneShotTest, VolumeAndGroupVolumeApply)

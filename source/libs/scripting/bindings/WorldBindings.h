@@ -1,6 +1,7 @@
 #ifndef WORLDBINDINGS_H
 #define WORLDBINDINGS_H
 
+#include <OneShotSound.h>
 #include <cstdint>
 #include <optional>
 
@@ -31,6 +32,12 @@ struct WorldBindings
                       uint8_t group);
 
   const char*(*getPlayerSlots)();
+
+  bool(*playSoundShaped)(const char* clipUuid, float x, float y, float z, float volume, uint8_t group,
+                         SoundShape shape);
+
+  bool(*playSoundShapedFor)(int32_t playerSlot, const char* clipUuid, float x, float y, float z, float volume,
+                            uint8_t group, SoundShape shape);
 };
 
 class WorldBindingsProvider {
@@ -65,7 +72,8 @@ private:
                                      float rz);
 
   // Queues a one-shot sound for every view; no object is made. False for a clip that is not an Audio asset, a
-  // non-finite argument, an unknown group, a stopped scene or the per-tick cap. The volume is clamped to [0, 1].
+  // non-finite argument, an unknown group, a stopped scene or the per-tick cap. The volume is clamped to [0, 1], and
+  // the shape's distances and pitch to AudioSource's limits, with the max distance raised to the min.
   static bool bindPlaySound(const char* clipUuid, float x, float y, float z, float volume, uint8_t group);
 
   static bool bindPlaySoundFor(int32_t playerSlot, const char* clipUuid, float x, float y, float z, float volume,
@@ -74,8 +82,14 @@ private:
   // A comma-delimited list of the held player slots, ascending; "" when nothing is injected.
   static const char* bindGetPlayerSlots();
 
+  static bool bindPlaySoundShaped(const char* clipUuid, float x, float y, float z, float volume, uint8_t group,
+                                  SoundShape shape);
+
+  static bool bindPlaySoundShapedFor(int32_t playerSlot, const char* clipUuid, float x, float y, float z,
+                                     float volume, uint8_t group, SoundShape shape);
+
   static bool queueSound(std::optional<int32_t> playerSlot, const char* clipUuid, float x, float y, float z,
-                         float volume, uint8_t group);
+                         float volume, uint8_t group, const SoundShape& shape);
 
   // Ray/overlap queries delegate to the sim implementation the app injected into BindingContext. Both
   // return a comma-delimited string the managed side parses: raycast -> "uuid,dist,px,py,pz,nx,ny,nz" (or

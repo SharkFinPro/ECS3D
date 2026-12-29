@@ -102,8 +102,9 @@ on while its clip loads again, and one that has yet to start waits for it.
 ## One-shot sounds
 
 `World.playSound` reaches each view as a `playSound` message ([replication.md](replication.md)). Both apps hand it to
-`AudioPlayback::receive`, and `AudioSystem` plays it once, spatial, at the fixed position with the `AudioSource` default
-distances. Its gain is its volume times the group volume, applied every frame, and it shares the voice limit below,
+`AudioPlayback::receive`, and `AudioSystem` plays it once, spatial, at the fixed position with the distances and pitch
+of its `SoundShape` (`data/OneShotSound.h`). The shape's defaults are an `AudioSource`'s (distances of 1 m and 50 m, in
+world units like a source's, and pitch 1), and a script's values are clamped to a source's limits. Its gain is its volume times the group volume, applied every frame, and it shares the voice limit below,
 scored as a component is; on an exact tie a one-shot goes first, the older of two ahead. A one-shot that does not fit,
 ends, or names no `Audio` record is forgotten.
 

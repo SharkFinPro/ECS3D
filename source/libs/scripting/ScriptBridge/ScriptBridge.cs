@@ -604,17 +604,35 @@ public static class Bridge
         return JsonSerializer.Serialize(fields, OmitNullOptions);
     }
 
-    // The [ExposeToEditor] fields of a supported type: what BuildExposedFieldsJson reports and what
-    // ScriptHandle.exposedFieldNames lists.
+    // The [ExposeToEditor] fields of a supported type: what is listed, found, edited and carried into a preview.
     internal static IEnumerable<FieldInfo> SupportedExposedFields(object instance) =>
-        instance.GetType()
-            .GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
-            .Where(f => f.GetCustomAttribute<ExposeToEditorAttribute>() != null && MapTypeName(f.FieldType) != null);
+        ExposedFields(instance.GetType()).Where(f => MapTypeName(f.FieldType) != null);
 
-    // ReadExposedField limited to the supported types, so a read agrees with SupportedExposedFields.
+    // Walks the bases because Type.GetFields omits their private fields. The most derived exposed field of a
+    // name hides the others, even when its type is unsupported.
+    private static IEnumerable<FieldInfo> ExposedFields(Type type)
+    {
+        var names = new HashSet<string>();
+        for (var current = type; current != null && !IsEngineType(current); current = current.BaseType)
+        {
+            var declared = current.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic |
+                                             BindingFlags.DeclaredOnly);
+            foreach (var field in declared)
+            {
+                if (field.IsDefined(typeof(ExposeToEditorAttribute)) && names.Add(field.Name))
+                {
+                    yield return field;
+                }
+            }
+        }
+    }
+
+    private static bool IsEngineType(Type type) =>
+        type == typeof(ScriptBase) || type == typeof(SceneScript) || type == typeof(ScriptInstance);
+
     internal static bool TryReadSupportedExposedField(object instance, string fieldName, out object? value)
     {
-        var field = SupportedExposedFields(instance).FirstOrDefault(f => f.Name == fieldName);
+        var field = FindExposedField(instance, fieldName);
         value = field?.GetValue(instance);
         return field != null;
     }
@@ -689,13 +707,11 @@ public static class Bridge
         return ReadExposedField(instance, fieldName);
     }
 
-    // Finds an [ExposeToEditor] field by name, shared by the read and write paths below - pulled out of
+    // Finds a listed field by name, shared by the read and write paths below - pulled out of
     // GetField/SetField so it is reachable without an IntPtr uuid/className pair or a live _instances
     // entry.
     internal static FieldInfo? FindExposedField(object instance, string fieldName) =>
-        instance.GetType()
-            .GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
-            .FirstOrDefault(f => f.Name == fieldName && f.GetCustomAttribute<ExposeToEditorAttribute>() != null);
+        SupportedExposedFields(instance).FirstOrDefault(f => f.Name == fieldName);
 
     internal static object? ReadExposedField(object instance, string fieldName) =>
         FindExposedField(instance, fieldName)?.GetValue(instance);

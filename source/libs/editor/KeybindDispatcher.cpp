@@ -91,6 +91,11 @@ void KeybindDispatcher::stopRepeat()
   m_hold.stop();
 }
 
+void KeybindDispatcher::withholdChordKeys(std::vector<int>& keys, std::vector<KeyEvent>& keyEvents)
+{
+  m_chordKeys.filter(keys, keyEvents);
+}
+
 void KeybindDispatcher::beginCapture(CaptureCallback callback)
 {
   m_hold.stop();
@@ -153,7 +158,8 @@ void KeybindDispatcher::registerWindowEvents()
         return;
       }
 
-      const auto action = m_table->actionFor(KeyChord{ e.key, e.mods & keybindModMask });
+      const KeyChord chord{ e.key, e.mods & keybindModMask };
+      const auto action = m_table->actionFor(chord);
       if (!action)
       {
         return;
@@ -167,6 +173,7 @@ void KeybindDispatcher::registerWindowEvents()
           m_hold.start(e.key, *action);
         }
 
+        m_chordKeys.claim(chord);
         it->second();
       }
     });

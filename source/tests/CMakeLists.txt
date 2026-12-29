@@ -109,6 +109,7 @@ add_executable(${PROJECT_NAME}
   UndoRequestGateTest.cpp
   ConsoleViewTest.cpp
   KeyHoldRepeatTest.cpp
+  ChordKeyFilterTest.cpp
   AssetReferencesTest.cpp
   AssetWireTypeTest.cpp
   UnsavedChangesTest.cpp
@@ -482,6 +483,7 @@ add_executable(${PROJECT_NAME}
   InputStateTest.cpp
   InputUtilsBindingsTest.cpp
   KeyEventLogTest.cpp
+  ScriptKeyEnumTest.cpp
   PlayerSlotsTest.cpp
   WireTypesTest.cpp
   WireTruncationSweepTest.cpp

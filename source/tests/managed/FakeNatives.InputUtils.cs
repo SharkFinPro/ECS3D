@@ -108,6 +108,13 @@ internal static unsafe class FakeInputUtilsNatives
     return Flag("InputUtils.wasKeyPressedThisTick");
   }
 
+  [UnmanagedCallersOnly]
+  private static void InputViewSizeForObject(IntPtr u, float* width, float* height)
+  {
+    Rec("InputUtils.viewSizeForObject", u);
+    OutVec2("InputUtils.viewSizeForObject", width, height);
+  }
+
   internal static InputUtilsBindings Make() => new()
   {
     keyIsPressed = (delegate* unmanaged<int, bool>)(void*)(delegate* unmanaged<int, byte>)&InputKeyIsPressed,
@@ -132,6 +139,7 @@ internal static unsafe class FakeInputUtilsNatives
     wasMouseButtonReleasedThisTickForObject = (delegate* unmanaged<IntPtr, int, bool>)(void*)
       (delegate* unmanaged<IntPtr, int, byte>)&InputWasMouseButtonReleasedThisTickForObject,
     wasKeyPressedThisTick = (delegate* unmanaged<int, bool>)(void*)
-      (delegate* unmanaged<int, byte>)&InputWasKeyPressedThisTick
+      (delegate* unmanaged<int, byte>)&InputWasKeyPressedThisTick,
+    viewSizeForObject = &InputViewSizeForObject
   };
 }

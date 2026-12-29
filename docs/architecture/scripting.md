@@ -74,7 +74,9 @@ movement can be relative to wherever the camera actually faces, degrading to the
 without the `tryGet` ceremony since `ScriptBase` constructs one for the script's own object (like
 `transform`/`rigidBody`/`input`). `bindings/BindingCoverage.h` holds a table of every `ComponentType`
 against bound/notYetBound/nativeOnly; a new enumerator with no row fails the build, so adding a component
-without deciding its scripting story can't go unnoticed. A Script field entry may carry a `displayName`, the
+without deciding its scripting story can't go unnoticed. A script's exposed fields are those its class and its
+base classes declare, up to the engine's own base types. The most derived exposed field of a name hides the
+others, even when its type is unsupported. A Script field entry may carry a `displayName`, the
 `[ExposeToEditor]` label the Inspector shows; a bare attribute shows the field name.
 It may also carry `"asset"` set to prefab, model, texture or particleEffect, from `[PrefabReference]`,
 `[ModelReference]`, `[TextureReference]` or `[ParticleEffectReference]` (subclasses of `AssetReferenceAttribute`) on a
@@ -214,7 +216,8 @@ that has `destroyWhenFinished` on, through the same `objectSpawned` path as `spa
 after the script events) marks it for deletion once the effect's finite duration plus a short grace has elapsed from
 its play start, and records the destroy so it replicates like a script destroy. A looping effect never finishes.
 `World.playSound(clipUuid, position, volume = 1, group = Effects)` plays an audio asset once on every joined client,
-and `World.playSoundFor(playerSlot, ...)` only for the player holding that slot. Neither spawns anything, so neither
+and `World.playSoundFor(playerSlot, ...)` only for the player holding that slot. Overloads of both also take
+`minDistance`, `maxDistance` and `pitch`. Neither spawns anything, so neither
 is a structural operation or can be stopped; see [replication.md](replication.md).
 `ComponentOpsBindings` (`World.hasComponent`/`addComponent`/`removeComponent`/`getComponentTypes`) gives
 scripts generic access to an object's component set, keyed by the same `ComponentRegistry` type-name
@@ -252,5 +255,5 @@ referenced by name, assets and prefabs by uuid string. `PlayerScript` exposes it
 (W, A, S and D to move, Left Shift to sprint and the space bar to jump by default) that `parseKey` reads,
 re-parsing when a value changes. Holding the sprint key (or Right Shift, as the arrow keys are for movement)
 steers toward `m_sprintSpeed` instead of `m_topSpeed`, on the ground and in the air alike, and `m_jumpForce` is the
-vertical speed a jump leaves at. The managed `Key` enum carries the space bar and both shift keys for this, and
-`InputCapture` polls them so they reach the server.
+vertical speed a jump leaves at. `InputCapture` polls every key in the managed `Key` enum so it reaches the
+server (see [camera-and-input.md](camera-and-input.md)).

@@ -22,7 +22,7 @@ TEST(KeyEventLog, IgnoresRepeatsAndKeysScriptsCannotName)
   input::KeyEventLog log;
   log.record(65, keyRepeat);
   log.record(-1, input::keyActionPress);
-  log.record(256, input::keyActionPress);
+  log.record(261, input::keyActionPress);
   log.record(344, input::keyActionPress);
 
   EXPECT_EQ(log.take(), (std::vector<KeyEvent>{ { 344, true } }));
@@ -30,12 +30,13 @@ TEST(KeyEventLog, IgnoresRepeatsAndKeysScriptsCannotName)
 
 TEST(KeyEventLog, ExposesEachEndOfEveryKeyRange)
 {
-  for (const int key : { 32, 65, 90, 340, 344, 262, 265 })
+  for (const int key : { 32, 48, 57, 65, 90, 256, 259, 262, 265, 290, 293, 298, 301, 340, 342, 344, 346 })
   {
     EXPECT_TRUE(input::isExposedKey(key)) << key;
   }
 
-  for (const int key : { 31, 33, 64, 91, 261, 266, 339, 341, 345 })
+  // 291, 292, 299 and 300 are F2, F3, F10 and F11, which the apps bind.
+  for (const int key : { 31, 33, 47, 58, 64, 91, 255, 260, 261, 266, 289, 291, 292, 299, 300, 302, 339, 343, 347 })
   {
     EXPECT_FALSE(input::isExposedKey(key)) << key;
   }
