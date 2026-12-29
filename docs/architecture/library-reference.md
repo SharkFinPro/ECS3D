@@ -104,6 +104,10 @@ local +Y (`radius` default 0.5, full `height` default 1, scaled the same way) wi
 physics.md). The editor adds one through Add Component and edits its position, rotation, radius and height
 in the inspector (the same handler shape as the capsule), and its outline gizmo is placed by `CylinderGizmo.h`.
 
+`ObjectManager::getObjectByUUID` and `findObjectByName` take constant time through `objects/ObjectIndex.h`,
+which covers pending additions and follows uuid and name changes. Where a uuid or name repeats, both return the
+first object in `getAllObjects()` order, then in the pending additions.
+
 No component stores a non-finite float that arrives from outside. `unpack` reads the whole body and throws
 `RefusedPayload` before it assigns anything. `loadFromJSON` reads floats through `ComponentFieldReader.h`. A
 JSON null, or a number outside float's range, leaves the held value and logs one warning naming the object,

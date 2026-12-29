@@ -440,6 +440,7 @@ add_executable(${PROJECT_NAME}
   MultiSelectEditTest.cpp
   ObjectManagerLifecycleTest.cpp
   ObjectManagerInstantiationTest.cpp
+  ObjectManagerLookupTest.cpp
   ObjectManagerScriptPassTest.cpp
   SceneEditValidationTest.cpp
   SceneEditReparentTest.cpp
