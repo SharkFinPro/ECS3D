@@ -19,10 +19,12 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <future>
 #include <memory>
 #include <thread>
 #include <utility>
+#include <vector>
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -483,4 +485,47 @@ TEST_F(AudioPlaybackTest, APreloadOutlastsASceneChangeAndEndsWithAStop)
   playback.receive(replication::buildSceneStatus(SceneStatus::stopped));
   changeScene();
   EXPECT_EQ(loads.load(), 2);
+}
+
+TEST_F(AudioPlaybackTest, ARepeatedPreloadAddsNothingAndTheListStopsAtTheBound)
+{
+  constexpr std::size_t repeated = 40;
+  constexpr std::size_t extra = 10;
+  std::vector<uuids::uuid> first;
+  std::vector<uuids::uuid> second;
+
+  for (std::size_t i = 0; i < maxPreloadedSounds + extra; ++i)
+  {
+    const auto clip = newUuid();
+    m_assets.registerAsset({ .uuid = clip, .type = AssetType::Audio, .path = uuids::to_string(clip) + ".wav" });
+    (i < repeated ? first : second).push_back(clip);
+  }
+
+  std::atomic<std::size_t> loads = 0;
+  AudioPlayback playback{ m_assets, AudioEngineConfig{ AudioOutput::none, sampleRate, 2 },
+    [&loads](const std::filesystem::path&) {
+      ++loads;
+      return AudioClipHandle{};
+    } };
+  playback.setProjectRoot(m_directory);
+
+  const auto empty = fixtures::makeScene();
+  AudioFrame frame = m_frame;
+  frame.objects = empty.objectManager.get();
+  const std::chrono::steady_clock::time_point now{ std::chrono::hours(1) };
+
+  playback.receive(replication::buildPreloadSounds(first));
+  playback.receive(replication::buildPreloadSounds(first));
+  finishLoading(playback, frame, now);
+  EXPECT_EQ(loads.load(), repeated);
+
+  // Had the repeat taken places in the list, some of these would not fit.
+  playback.receive(replication::buildPreloadSounds(second));
+  finishLoading(playback, frame, now);
+  EXPECT_EQ(loads.load(), maxPreloadedSounds);
+
+  // A scene change loads the list again, which shows what it holds.
+  frame.scene.scene = newUuid();
+  finishLoading(playback, frame, now);
+  EXPECT_EQ(loads.load(), 2 * maxPreloadedSounds);
 }
