@@ -32,7 +32,9 @@ public sealed unsafe class TransformHandleTests : IDisposable
     {
       getPosition = &GetPosition,
       setPosition = &SetPosition,
-      acquireHandle = &Acquire
+      acquireHandle = &Acquire,
+      getPositions = &GetPositions,
+      setPositions = &SetPositions
     };
   }
 
@@ -56,6 +58,8 @@ public sealed unsafe class TransformHandleTests : IDisposable
     s_acquires = 0;
     LostTransformWarning.reset();
   }
+
+  private static Transform[] Wrappers() => new[] { new Transform("0"), new Transform("1"), new Transform("2") };
 
   [Fact]
   public void AcquiresAgainWhenTheObjectIsReplaced()
@@ -132,24 +136,75 @@ public sealed unsafe class TransformHandleTests : IDisposable
   }
 
   [Fact]
-  public void ReadingAndWritingAPositionAllocatesNothing()
+  public void BatchReadsAlignWithTheWrappersAndRetryStaleOnes()
   {
-    var transform = new Transform("2");
+    var transforms = new[] { new Transform("0"), new Transform("1"), null!, new Transform("2") };
+    var positions = new Vector3[4];
+    Assert.Equal(3, World.getPositions(transforms, positions));
+
+    Current[0] = 0;
+    Current[1] = 21;
+    Assert.Equal(2, World.getPositions(transforms, positions));
+
+    Assert.Equal(new[] { 0f, 21f, 0f, 12f }, Array.ConvertAll(positions, p => p.X));
+    Assert.Single(Warnings);
+  }
+
+  [Fact]
+  public void BatchWritesReachEveryLiveWrapper()
+  {
+    var transforms = Wrappers();
+    var positions = new[] { Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ };
+    Assert.Equal(3, World.setPositions(transforms, positions));
+
+    Current[1] = 21;
+    Current[2] = 0;
+    Array.Fill(Written, Vector3.Zero);
+
+    Assert.Equal(2, World.setPositions(transforms, positions));
+    Assert.Equal(new[] { Vector3.UnitX, Vector3.UnitY, Vector3.Zero, Vector3.Zero }, Written);
+  }
+
+  [Fact]
+  public void BatchRejectsASpanShorterThanTheTransforms()
+  {
+    var transforms = Wrappers();
+
+    Assert.Throws<ArgumentException>(() => World.getPositions(transforms, new Vector3[2]));
+    Assert.Throws<ArgumentException>(() => World.setPositions(transforms, new Vector3[2]));
+  }
+
+  [Theory]
+  [InlineData(3)]
+  [InlineData(1000)]
+  public void ReadingAndWritingPositionsAllocatesNothing(int batch)
+  {
+    var transforms = new Transform[batch];
+    var wrappers = Wrappers();
+    for (var i = 0; i < batch; i++)
+    {
+      transforms[i] = wrappers[i % wrappers.Length];
+    }
+
+    var positions = new Vector3[batch];
     void Tick()
     {
       for (var i = 0; i < 1000; i++)
       {
-        transform.setPosition(transform.getPosition());
+        wrappers[0].setPosition(wrappers[0].getPosition());
       }
+
+      World.getPositions(transforms, positions);
+      World.setPositions(transforms, positions);
     }
 
-    // The first pass acquires the handle.
+    // The first pass acquires the handles and fills the array pool.
     Tick();
     var before = GC.GetAllocatedBytesForCurrentThread();
     Tick();
 
     Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
-    Assert.Equal(new Vector3(12f, 0f, 0f), Written[2]);
+    Assert.Equal(12f, positions[2].X);
   }
 
   private static int IndexOf(ulong handle) => handle == 0 ? -1 : Array.IndexOf(Current, handle);
@@ -184,6 +239,41 @@ public sealed unsafe class TransformHandleTests : IDisposable
 
     Written[index] = new Vector3(x, y, z);
     return TransformAccess.Done;
+  }
+
+  [UnmanagedCallersOnly]
+  private static int GetPositions(ulong* handles, int count, Vector3* positions)
+  {
+    var reached = 0;
+    for (var i = 0; i < count; i++)
+    {
+      var found = IndexOf(handles[i]) >= 0;
+      positions[i] = found ? new Vector3(handles[i], 0f, 0f) : Vector3.Zero;
+      handles[i] = found ? handles[i] : 0;
+      reached += found ? 1 : 0;
+    }
+
+    return reached;
+  }
+
+  [UnmanagedCallersOnly]
+  private static int SetPositions(ulong* handles, int count, Vector3* positions)
+  {
+    var reached = 0;
+    for (var i = 0; i < count; i++)
+    {
+      var index = IndexOf(handles[i]);
+      if (index < 0)
+      {
+        handles[i] = 0;
+        continue;
+      }
+
+      Written[index] = positions[i];
+      reached++;
+    }
+
+    return reached;
   }
 
   [UnmanagedCallersOnly]

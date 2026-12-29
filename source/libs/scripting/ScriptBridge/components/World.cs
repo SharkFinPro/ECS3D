@@ -230,6 +230,15 @@ public static unsafe class World
         return false;
     }
 
+    // Reads many world positions in one native call. positions[i] belongs to transforms[i] and is zero where
+    // there is nothing to read. Returns how many were read. positions must be at least as long as transforms.
+    public static int getPositions(ReadOnlySpan<Transform> transforms, Span<Vector3> positions)
+        => Transform.getPositions(transforms, positions);
+
+    // setPosition on many Transforms in one native call, so these are local positions. Returns how many took one.
+    public static int setPositions(ReadOnlySpan<Transform> transforms, ReadOnlySpan<Vector3> positions)
+        => Transform.setPositions(transforms, positions);
+
     public static bool tryGetRigidBody(string uuid, out RigidBody rigidBody)
     {
         if (has(NativeBindings.RigidBody.has, uuid))

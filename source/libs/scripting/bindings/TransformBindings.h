@@ -34,6 +34,10 @@ struct TransformBindings
   // World orientation as a unit quaternion, written as x, y, z, w.
   TransformAccess(*getOrientation)(uint64_t handle, float* xyzw);
   uint64_t(*acquireHandle)(const char* uuid);
+  // getPosition/setPosition over count handles. A stale one is set to 0 for the caller to retry; its read is
+  // zero. Both return how many reached a Transform.
+  int32_t(*getPositions)(uint64_t* handles, int32_t count, glm::vec3* out);
+  int32_t(*setPositions)(uint64_t* handles, int32_t count, const glm::vec3* positions);
 };
 
 class TransformBindingsProvider {
@@ -65,6 +69,9 @@ private:
   static TransformAccess bindGetOrientation(uint64_t handle, float* xyzw);
 
   static uint64_t bindAcquireHandle(const char* uuid);
+
+  static int32_t bindGetPositions(uint64_t* handles, int32_t count, glm::vec3* out);
+  static int32_t bindSetPositions(uint64_t* handles, int32_t count, const glm::vec3* positions);
 };
 
 

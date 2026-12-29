@@ -56,7 +56,9 @@ TransformBindings TransformBindingsProvider::getBindings()
     .getLocalRotation = &bindGetLocalRotation,
     .setPosition = &bindSetPosition,
     .getOrientation = &bindGetOrientation,
-    .acquireHandle = &bindAcquireHandle
+    .acquireHandle = &bindAcquireHandle,
+    .getPositions = &bindGetPositions,
+    .setPositions = &bindSetPositions
   };
 }
 
@@ -160,4 +162,40 @@ TransformAccess TransformBindingsProvider::bindGetOrientation(const uint64_t han
 uint64_t TransformBindingsProvider::bindAcquireHandle(const char* uuid)
 {
   return ObjectHandles::acquire(uuid);
+}
+
+int32_t TransformBindingsProvider::bindGetPositions(uint64_t* handles, const int32_t count, glm::vec3* out)
+{
+  int32_t reached = 0;
+  for (int32_t i = 0; i < count; ++i)
+  {
+    out[i] = {};
+    const auto access = bindGetPosition(handles[i], &out[i]);
+    if (access == TransformAccess::stale)
+    {
+      handles[i] = 0;
+    }
+
+    reached += access == TransformAccess::done ? 1 : 0;
+  }
+
+  return reached;
+}
+
+int32_t TransformBindingsProvider::bindSetPositions(uint64_t* handles, const int32_t count,
+                                                    const glm::vec3* positions)
+{
+  int32_t reached = 0;
+  for (int32_t i = 0; i < count; ++i)
+  {
+    const auto access = bindSetPosition(handles[i], positions[i].x, positions[i].y, positions[i].z);
+    if (access == TransformAccess::stale)
+    {
+      handles[i] = 0;
+    }
+
+    reached += access == TransformAccess::done ? 1 : 0;
+  }
+
+  return reached;
 }
