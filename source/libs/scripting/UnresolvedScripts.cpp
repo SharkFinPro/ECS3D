@@ -31,6 +31,12 @@ bool UnresolvedScripts::isUnresolved(const uuids::uuid& uuid,
   return it != byUUID->second.end() && component != nullptr && it->second.lock().get() == component;
 }
 
+bool UnresolvedScripts::contains(const uuids::uuid& uuid, const std::string& className) const
+{
+  const auto byUUID = m_byUUID.find(uuid);
+  return byUUID != m_byUUID.end() && byUUID->second.contains(className);
+}
+
 void UnresolvedScripts::prune(const LiveLookup& live)
 {
   for (auto byUUID = m_byUUID.begin(); byUUID != m_byUUID.end();)

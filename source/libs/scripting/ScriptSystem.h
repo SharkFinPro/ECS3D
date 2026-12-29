@@ -6,6 +6,7 @@
 #include "ScriptRuntime.h"
 #include "ScriptTimes.h"
 #include "UnresolvedScripts.h"
+#include <ScriptFaultWire.h>
 #include <nlohmann/json_fwd.hpp>
 #include <filesystem>
 #include <functional>
@@ -152,6 +153,10 @@ public:
                             const std::string& className,
                             const nlohmann::json& fields) const;
 
+  // The scripts stopped by an exception. One drops when its instance detaches or is tried again, and all of them
+  // when the scripts stop or reload.
+  [[nodiscard]] const std::vector<ScriptFault>& currentFaults();
+
 private:
   RuntimeFactory m_makeRuntime;
   std::vector<std::filesystem::path> m_scriptDirectories;
@@ -206,6 +211,8 @@ private:
   // attached-but-not-yet-started instance the first time they would otherwise tick it.
   std::unordered_set<std::string> m_started;
 
+  std::vector<ScriptFault> m_faults;
+
   // Hot-reload: poll the user-script directory's write times a couple times a second; on change,
   // snapshot field values back into the data, reload the bridge, and let fixedUpdate re-attach lazily.
   using ScriptsSnapshot = std::unordered_map<std::string, std::filesystem::file_time_type>;
@@ -221,6 +228,17 @@ private:
   static void attachSpawnedScripts(void* context, Object& root);
 
   void attachSubtree(Object& object);
+
+  // Moves what the bridge has reported into m_faults.
+  void collectFaults();
+
+  // Collects first, so a report made just before (by stop(), say) is dropped too.
+  void dropFault(const uuids::uuid& owner, const std::string& className);
+
+  void dropAllFaults();
+
+  // Drops the faults of scripts that are neither attached nor waiting as unresolved.
+  void dropOrphanedFaults();
 
   // syncFields refreshes the data blobs of whatever the caller drives, right before a reload discards the
   // live instances.

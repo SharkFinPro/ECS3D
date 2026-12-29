@@ -361,11 +361,17 @@ TEST(ProtocolFraming, PlaySoundIsNamedAndNotAMutation)
   EXPECT_FALSE(net::isMutationMessage(net::MessageType::playSound));
 }
 
-TEST(ProtocolFraming, TheScenePreviewMessagesAreNamedLastAndNotMutations)
+TEST(ProtocolFraming, ScriptFaultsIsNamedLastAndNotAMutation)
+{
+  EXPECT_EQ(net::messageTypeName(net::MessageType::scriptFaults), "scriptFaults");
+  EXPECT_EQ(static_cast<std::size_t>(net::MessageType::scriptFaults) + 1, net::messageTypeCount);
+  EXPECT_FALSE(net::isMutationMessage(net::MessageType::scriptFaults));
+}
+
+TEST(ProtocolFraming, TheScenePreviewMessagesAreNamedAndNotMutations)
 {
   EXPECT_EQ(net::messageTypeName(net::MessageType::previewSceneScript), "previewSceneScript");
   EXPECT_EQ(net::messageTypeName(net::MessageType::scenePreview), "scenePreview");
-  EXPECT_EQ(static_cast<std::size_t>(net::MessageType::scenePreview) + 1, net::messageTypeCount);
   EXPECT_FALSE(net::isMutationMessage(net::MessageType::previewSceneScript));
   EXPECT_FALSE(net::isMutationMessage(net::MessageType::scenePreview));
 }

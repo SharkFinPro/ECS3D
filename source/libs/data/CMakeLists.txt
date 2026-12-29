@@ -26,6 +26,9 @@ add_library(${PROJECT_NAME}
   OneShotSound.h
   ScenePreviewWire.cpp
   ScenePreviewWire.h
+  ScriptFaultView.h
+  ScriptFaultWire.cpp
+  ScriptFaultWire.h
   ProjectChecksum.cpp
   ProjectChecksum.h
   ProjectFingerprint.cpp

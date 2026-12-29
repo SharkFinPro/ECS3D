@@ -23,6 +23,9 @@ public:
                                   const std::string& className,
                                   const Component* component) const;
 
+  // Whether the pair is recorded, whichever component it was tried for.
+  [[nodiscard]] bool contains(const uuids::uuid& uuid, const std::string& className) const;
+
   // Drops every entry whose component is no longer the one `live` returns for its pair.
   void prune(const LiveLookup& live);
 

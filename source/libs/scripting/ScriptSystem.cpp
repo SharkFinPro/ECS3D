@@ -2,6 +2,7 @@
 #include "ScriptDirectories.h"
 #include "ScriptFieldEdit.h"
 #include "bindings/BindingContext.h"
+#include "bindings/ScriptFaultBindings.h"
 #include <Log.h>
 #include <objects/Object.h>
 #include <objects/ObjectManager.h>
@@ -94,6 +95,55 @@ void ScriptSystem::ensureEngine()
   m_scriptsSnapshot = takeSnapshot();
 }
 
+const std::vector<ScriptFault>& ScriptSystem::currentFaults()
+{
+  collectFaults();
+  return m_faults;
+}
+
+void ScriptSystem::collectFaults()
+{
+  for (auto& report : ScriptFaultBindingsProvider::take())
+  {
+    const auto held = std::ranges::find_if(m_faults, [&report](const ScriptFault& fault) {
+      return fault.owner == report.owner && fault.className == report.className;
+    });
+
+    if (held == m_faults.end())
+    {
+      m_faults.push_back(std::move(report));
+    }
+    else
+    {
+      *held = std::move(report);
+    }
+  }
+}
+
+void ScriptSystem::dropFault(const uuids::uuid& owner, const std::string& className)
+{
+  collectFaults();
+  std::erase_if(m_faults, [&](const ScriptFault& fault) {
+    return fault.owner == owner && fault.className == className;
+  });
+}
+
+void ScriptSystem::dropAllFaults()
+{
+  collectFaults();
+  m_faults.clear();
+}
+
+void ScriptSystem::dropOrphanedFaults()
+{
+  collectFaults();
+  std::erase_if(m_faults, [this](const ScriptFault& fault) {
+    return !isAttached(fault.owner, fault.className) && !isSceneScriptAttached(fault.owner, fault.className)
+      && !m_unresolved.contains(fault.owner, fault.className)
+      && !m_unresolvedSceneScripts.contains(fault.owner, fault.className);
+  });
+}
+
 void ScriptSystem::start(ObjectManager& objectManager)
 {
   ensureEngine();
@@ -164,6 +214,7 @@ void ScriptSystem::stop(ObjectManager& objectManager)
   BindingContext::setObjectManager(&objectManager);
 
   stopObjects(objectManager);
+  dropAllFaults();
 }
 
 void ScriptSystem::stop(SceneAsset& scene)
@@ -199,6 +250,7 @@ void ScriptSystem::stop(SceneAsset& scene)
   }
 
   detachSceneScriptOrphans(scene);
+  dropAllFaults();
 }
 
 void ScriptSystem::stopObjects(ObjectManager& objectManager)
@@ -760,6 +812,7 @@ bool ScriptSystem::checkForScriptChanges(const std::function<void()>& syncFields
     m_attachedSceneScripts.clear();
     m_startedSceneScripts.clear();
     m_unresolvedSceneScripts.clear();
+    dropAllFaults();
 
     Log::info(LogCategory::script, "Reload successful.");
 
@@ -831,6 +884,7 @@ void ScriptSystem::attach(const Object& object, const std::shared_ptr<Script>& s
   }
 
   const auto uuidStr = uuids::to_string(uuid);
+  dropFault(uuid, className);
 
   if (!m_engine->attachScript(uuidStr.c_str(), className.c_str()))
   {
@@ -869,6 +923,7 @@ void ScriptSystem::detach(const uuids::uuid& uuid, const std::string& className)
   m_attachedIndex.detach(uuid, className);
   m_fieldCache.erase(key);
   m_started.erase(key);
+  dropFault(uuid, className);
 }
 
 void ScriptSystem::detachOrphans(const ObjectManager& objectManager)
@@ -923,6 +978,8 @@ void ScriptSystem::detachOrphans(const ObjectManager& objectManager)
 
     detach(orphan.uuid, orphan.className);
   }
+
+  dropOrphanedFaults();
 }
 
 void ScriptSystem::startIfNeeded(const uuids::uuid& uuid, const std::string& className)
@@ -949,6 +1006,7 @@ void ScriptSystem::attachSceneScript(const SceneAsset& scene, const std::shared_
   }
 
   const auto uuidStr = uuids::to_string(uuid);
+  dropFault(uuid, className);
 
   if (!m_engine->attachSceneScript(uuidStr.c_str(), className.c_str()))
   {
@@ -984,6 +1042,7 @@ void ScriptSystem::detachSceneScript(const uuids::uuid& sceneUUID, const std::st
   m_attachedSceneScripts.erase(key);
   m_fieldCache.erase(key);
   m_startedSceneScripts.erase(key);
+  dropFault(sceneUUID, className);
 }
 
 void ScriptSystem::detachSceneScriptOrphans(const SceneAsset& scene)
@@ -1027,6 +1086,8 @@ void ScriptSystem::detachSceneScriptOrphans(const SceneAsset& scene)
 
     detachSceneScript(orphan.sceneUUID, orphan.className);
   }
+
+  dropOrphanedFaults();
 }
 
 void ScriptSystem::startSceneScriptIfNeeded(const uuids::uuid& sceneUUID, const std::string& className)

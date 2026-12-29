@@ -167,6 +167,16 @@ no instances. The hot-reload check runs outside it, since the runtime is iterati
 them. A spawned object is still in `getPendingAdditions()`, so the orphan sweep, the field sync and `stop()` cover
 that list too. Constructors that spawn are attached at most 8 spawns deep; deeper ones attach on their next pass.
 
+## Stopped scripts
+
+A throw from a script's constructor or callbacks stops that instance. The bridge logs it and reports it through
+`ScriptFaultBindings` (`ScriptFaults.cs`), and `ScriptSystem::currentFaults` holds one entry per (owner, class).
+An entry drops when its instance detaches, when the script is tried again, when its Script component leaves the
+scene, and all of them when the scripts stop or a reload replaces them. A constructor that throws on a stopped
+scene is reported there too, since an edit-mode server attaches scripts without starting them. A throwing preview
+reports nothing: it runs on a temporary instance. The views are told as described in
+[replication.md](replication.md).
+
 ## Scene scripts
 
 A scene can carry scripts of its own (`SceneAsset::getScripts`), written as a `SceneScript`: a managed sibling of

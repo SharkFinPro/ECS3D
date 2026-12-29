@@ -15,6 +15,7 @@
 #include "bindings/EnvironmentBindings.h"
 #include "bindings/PlayerControllerBindings.h"
 #include "bindings/LogBindings.h"
+#include "bindings/ScriptFaultBindings.h"
 #include "ScriptDirectories.h"
 #include <Log.h>
 #include <ManagedHost.h>
@@ -176,6 +177,11 @@ void ScriptEngine::registerBindings(const std::string& assemblyPath,
   const auto registerPlayerController =
     reinterpret_cast<RegisterPlayerControllerFn>(m_host->getDelegate(assemblyPath, typeName, "registerPlayerControllerBindings"));
   registerPlayerController(PlayerControllerBindingsProvider::getBindings());
+
+  using RegisterScriptFaultFn = void(*)(ScriptFaultBindings);
+  const auto registerScriptFault = reinterpret_cast<RegisterScriptFaultFn>(
+    m_host->getDelegate(assemblyPath, typeName, "registerScriptFaultBindings"));
+  registerScriptFault(ScriptFaultBindingsProvider::getBindings());
 }
 
 bool ScriptEngine::reloadScripts() const

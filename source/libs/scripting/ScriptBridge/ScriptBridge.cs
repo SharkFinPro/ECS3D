@@ -78,6 +78,20 @@ public static class Bridge
         }
 
         SafeWriteError(message);
+        ScriptFaults.Report(uuid, className, methodName, Describe(ex));
+    }
+
+    private static string Describe(Exception ex)
+    {
+        try
+        {
+            return $"{ex.GetType().Name}: {ex.Message}";
+        }
+        catch
+        {
+            // A hostile Message override; the type name alone still says something.
+            return ex.GetType().Name;
+        }
     }
 
     // Same reporting shape as ReportFault, worded for reloadScripts()'s stop-everything sweep: the script
@@ -935,6 +949,12 @@ public static class Bridge
     }
 
     [UnmanagedCallersOnly]
+    public static unsafe void registerScriptFaultBindings(ScriptFaultBindings bindings)
+    {
+        NativeBindings.ScriptFault = bindings;
+    }
+
+    [UnmanagedCallersOnly]
     public static unsafe void registerPlayerControllerBindings(PlayerControllerBindings bindings)
     {
         NativeBindings.PlayerController = bindings;
@@ -972,6 +992,13 @@ public static class Bridge
         if (type is null || !typeof(TKind).IsAssignableFrom(type))
         {
             return false;
+        }
+
+        // With no instance under the key, a fault left there is an earlier constructor's. This attempt runs and
+        // reports afresh.
+        if (!_instances.ContainsKey(Key(uuid, className)))
+        {
+            _faulted.Remove(Key(uuid, className));
         }
 
         // A throwing constructor (Activator.CreateInstance) is the same hazard as a throwing script

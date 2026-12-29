@@ -202,6 +202,9 @@ add_executable(${PROJECT_NAME}
   LogBindingsTest.cpp
   ScriptFieldAssetTest.cpp
   ScriptFieldColorTest.cpp
+  ScriptFaultFeedTest.cpp
+  ScriptFaultViewTest.cpp
+  ScriptFaultWireTest.cpp
   ScriptFieldEditTest.cpp
   ScriptDirectoriesTest.cpp
   ScriptFieldLabelTest.cpp
@@ -219,6 +222,7 @@ add_executable(${PROJECT_NAME}
   AudioTestHelpers.h
   ScriptClassAssetsTest.cpp
   ScriptSystemLifecycleTest.cpp
+  ScriptSystemFaultsTest.cpp
   ScriptSystemSceneScriptTest.cpp
   ScriptSystemSceneEventsTest.cpp
   ScriptSystemSpawnTest.cpp
