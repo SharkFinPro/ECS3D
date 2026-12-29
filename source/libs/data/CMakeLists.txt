@@ -30,6 +30,9 @@ add_library(${PROJECT_NAME}
   ScenePreviewWire.h
   SoundPreload.cpp
   SoundPreload.h
+  ScriptFaultView.h
+  ScriptFaultWire.cpp
+  ScriptFaultWire.h
   ProjectChecksum.cpp
   ProjectChecksum.h
   ProjectFingerprint.cpp

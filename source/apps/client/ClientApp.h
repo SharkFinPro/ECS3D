@@ -7,6 +7,7 @@
 #include <Lane.h>
 #include <Protocol.h>
 #include <Replication.h>
+#include <ScriptFaultView.h>
 #include <StatsOverlay.h>
 #include <TrafficRates.h>
 #include <scenes/SceneManager.h>
@@ -146,6 +147,8 @@ private:
   // The server's play state, which decides whether particle effects draw.
   SceneStatus m_sceneStatus = SceneStatus::stopped;
 
+  ScriptFaultView m_scriptFaults;
+
   // Sound stops with the connection, while the last view stays on screen.
   bool m_connectionLost = false;
 
@@ -177,6 +180,9 @@ private:
   void displayConnectionNotice();
 
   void displaySoundControls();
+
+  // A line at the bottom left while a script is stopped by an error.
+  void displayScriptFaults() const;
 
   void displayStatsOverlay();
 

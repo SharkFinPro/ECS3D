@@ -16,6 +16,7 @@
 #include "ServerPolicy.h"
 #include "ResyncThrottle.h"
 #include "ScenePreviewRequests.h"
+#include "ScriptFaultFeed.h"
 #include "ServerStatsFeed.h"
 #include "StatsSummary.h"
 #include <StatsSubscriptions.h>
@@ -431,6 +432,14 @@ private:
   void endScenePreviews();
 
   ScenePreviewRequests m_previewRequests;
+
+  ScriptFaultFeed m_scriptFaultFeed;
+
+  // Sends the joined connections the stopped scripts when the list has changed.
+  void sendScriptFaults();
+
+  // The same to one connection that has just joined.
+  void greetWithScriptFaults(int32_t connId) const;
 
   // Hot reload for an edit-mode scene that is stopped, where fixedUpdate never runs: compiles a new or
   // changed script so its fields reach the editor before Play, and re-snapshots when the reload replaced

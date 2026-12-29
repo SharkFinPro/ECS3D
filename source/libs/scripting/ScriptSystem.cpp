@@ -2,6 +2,7 @@
 #include "ScriptDirectories.h"
 #include "ScriptFieldEdit.h"
 #include "bindings/BindingContext.h"
+#include "bindings/ScriptFaultBindings.h"
 #include <Log.h>
 #include <objects/Object.h>
 #include <objects/ObjectManager.h>
@@ -94,6 +95,64 @@ void ScriptSystem::ensureEngine()
   m_scriptsSnapshot = takeSnapshot();
 }
 
+const std::vector<ScriptFault>& ScriptSystem::currentFaults()
+{
+  collectFaults();
+  return m_faults;
+}
+
+void ScriptSystem::collectFaults()
+{
+  for (auto& report : ScriptFaultBindingsProvider::take())
+  {
+    const auto [held, added] = m_faultIndex.try_emplace(cacheKey(report.owner, report.className), m_faults.size());
+    if (added)
+    {
+      m_faults.push_back(std::move(report));
+    }
+    else
+    {
+      m_faults[held->second] = std::move(report);
+    }
+  }
+}
+
+void ScriptSystem::dropFault(const uuids::uuid& owner, const std::string& className)
+{
+  collectFaults();
+  if (m_faults.empty())
+  {
+    return;
+  }
+
+  const auto held = m_faultIndex.find(cacheKey(owner, className));
+  if (held == m_faultIndex.end())
+  {
+    return;
+  }
+
+  const auto index = held->second;
+  m_faultIndex.erase(held);
+
+  // The last entry takes the gap, so nothing else moves.
+  if (index + 1 != m_faults.size())
+  {
+    m_faults[index] = std::move(m_faults.back());
+    m_faultIndex[cacheKey(m_faults[index].owner, m_faults[index].className)] = index;
+  }
+
+  m_faults.pop_back();
+}
+
+void ScriptSystem::forgetFailures()
+{
+  collectFaults();
+  m_faults.clear();
+  m_faultIndex.clear();
+  m_unresolved.clear();
+  m_unresolvedSceneScripts.clear();
+}
+
 void ScriptSystem::start(ObjectManager& objectManager)
 {
   ensureEngine();
@@ -164,6 +223,7 @@ void ScriptSystem::stop(ObjectManager& objectManager)
   BindingContext::setObjectManager(&objectManager);
 
   stopObjects(objectManager);
+  forgetFailures();
 }
 
 void ScriptSystem::stop(SceneAsset& scene)
@@ -199,6 +259,7 @@ void ScriptSystem::stop(SceneAsset& scene)
   }
 
   detachSceneScriptOrphans(scene);
+  forgetFailures();
 }
 
 void ScriptSystem::stopObjects(ObjectManager& objectManager)
@@ -774,10 +835,9 @@ bool ScriptSystem::checkForScriptChanges(const std::function<void()>& syncFields
     m_attachedIndex.clear();
     m_fieldCache.clear();
     m_started.clear();
-    m_unresolved.clear();
     m_attachedSceneScripts.clear();
     m_startedSceneScripts.clear();
-    m_unresolvedSceneScripts.clear();
+    forgetFailures();
 
     Log::info(LogCategory::script, "Reload successful.");
 
@@ -849,6 +909,7 @@ void ScriptSystem::attach(const Object& object, const std::shared_ptr<Script>& s
   }
 
   const auto uuidStr = uuids::to_string(uuid);
+  dropFault(uuid, className);
 
   const auto handle = m_engine->attachScript(uuidStr.c_str(), className.c_str());
   if (!handle)
@@ -888,6 +949,7 @@ void ScriptSystem::detach(const uuids::uuid& uuid, const std::string& className)
   m_attachedIndex.detach(uuid, className);
   m_fieldCache.erase(key);
   m_started.erase(key);
+  dropFault(uuid, className);
 }
 
 void ScriptSystem::detachOrphans(const ObjectManager& objectManager)
@@ -919,7 +981,7 @@ void ScriptSystem::detachOrphans(const ObjectManager& objectManager)
   {
     const auto live = liveScripts.find(cacheKey(uuid, className));
     return live == liveScripts.end() ? nullptr : live->second;
-  });
+  }, [this](const uuids::uuid& uuid, const std::string& className) { dropFault(uuid, className); });
 
   // Collected first because detach() erases from m_attached.
   std::vector<std::pair<std::string, AttachedScript>> orphans;
@@ -976,6 +1038,7 @@ void ScriptSystem::attachSceneScript(const SceneAsset& scene, const std::shared_
   }
 
   const auto uuidStr = uuids::to_string(uuid);
+  dropFault(uuid, className);
 
   const auto handle = m_engine->attachSceneScript(uuidStr.c_str(), className.c_str());
   if (!handle)
@@ -1012,6 +1075,7 @@ void ScriptSystem::detachSceneScript(const uuids::uuid& sceneUUID, const std::st
   m_attachedSceneScripts.erase(key);
   m_fieldCache.erase(key);
   m_startedSceneScripts.erase(key);
+  dropFault(sceneUUID, className);
 }
 
 void ScriptSystem::detachSceneScriptOrphans(const SceneAsset& scene)
@@ -1033,7 +1097,7 @@ void ScriptSystem::detachSceneScriptOrphans(const SceneAsset& scene)
   {
     const auto live = liveScripts.find(cacheKey(uuid, className));
     return live == liveScripts.end() ? nullptr : live->second;
-  });
+  }, [this](const uuids::uuid& uuid, const std::string& className) { dropFault(uuid, className); });
 
   // Collected first because detachSceneScript() erases from m_attachedSceneScripts.
   std::vector<std::pair<std::string, AttachedSceneScript>> orphans;
