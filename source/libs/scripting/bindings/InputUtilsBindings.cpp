@@ -214,7 +214,8 @@ void InputUtilsBindingsProvider::bindViewSizeForObject(const char* uuid, float* 
 void InputUtilsBindingsProvider::bindSetCursorLockedForObject(const char* uuid, const bool locked)
 {
   const auto object = objectOf(uuid);
-  if (object && playerSlotOf(uuid))
+  // Withdrawing needs no controller, or a wish would come back with one that is added again.
+  if (object && (!locked || playerSlotOf(uuid)))
   {
     BindingContext::setCursorLockWanted(object->getUUID(), locked);
   }

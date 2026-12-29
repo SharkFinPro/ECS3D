@@ -137,6 +137,17 @@ namespace {
     EXPECT_TRUE(bindings.isCursorLockedForObject(uuidA.c_str()));
   }
 
+  TEST_F(InputUtilsBindingsTest, AWishCanBeWithdrawnWithoutAPlayerController)
+  {
+    bindings.setCursorLockedForObject(uuidA.c_str(), true);
+    playerA->removeComponent(playerA->getComponent<PlayerController>(ComponentType::playerController));
+    ASSERT_TRUE(bindings.isCursorLockedForObject(uuidA.c_str()));
+
+    bindings.setCursorLockedForObject(uuidA.c_str(), false);
+
+    EXPECT_FALSE(bindings.isCursorLockedForObject(uuidA.c_str()));
+  }
+
   TEST_F(InputUtilsBindingsTest, APreviewCannotChangeTheRealCursorLockWishes)
   {
     bindings.setCursorLockedForObject(uuidA.c_str(), true);

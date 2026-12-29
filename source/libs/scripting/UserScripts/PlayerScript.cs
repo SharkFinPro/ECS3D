@@ -86,6 +86,8 @@ public class PlayerScript : ScriptBase
     public override void start()
     {
         seedLookFromTransform();
+        // A reload makes a new instance, but the object's wish stays.
+        m_askedForLock = input.isCursorLocked();
 
         Log.info("Player is ready!");
     }
