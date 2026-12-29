@@ -343,6 +343,45 @@ public unsafe class StarterUtilsTests : IDisposable
   private static void SetField(PlayerScript player, string name, string value) =>
     typeof(PlayerScript).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(player, value);
 
+  private static void SetLockCursor(PlayerScript player, bool value) =>
+    typeof(PlayerScript).GetField("m_lockCursor", BindingFlags.Instance | BindingFlags.NonPublic)!
+      .SetValue(player, value);
+
+  private static string[] CursorLockCalls() =>
+    FakeNatives.Calls.Where(c => c.StartsWith("InputUtils.setCursorLockedForObject(", StringComparison.Ordinal))
+      .ToArray();
+
+  [Fact]
+  public void PlayerScript_LooksWithTheRightButtonOnlyUnlessTheCursorLockIsOn()
+  {
+    var player = NewPlayer();
+    FakeNatives.Set("InputUtils.mouseDeltaForObject", new Vector2(10f, 0f));
+
+    Step(player);
+    Assert.Empty(SetRotationCalls());
+    Assert.Empty(CursorLockCalls());
+
+    SetLockCursor(player, true);
+    Step(player);
+    Assert.NotEmpty(SetRotationCalls());
+    Assert.Equal(new[] { "InputUtils.setCursorLockedForObject(p1,1)" }, CursorLockCalls());
+  }
+
+  [Fact]
+  public void PlayerScript_TurningTheCursorLockOffWithdrawsTheWishOnce()
+  {
+    var player = NewPlayer();
+    SetLockCursor(player, true);
+    Step(player);
+
+    SetLockCursor(player, false);
+    FakeNatives.Calls.Clear();
+    Step(player);
+    Step(player);
+
+    Assert.Equal(new[] { "InputUtils.setCursorLockedForObject(p1,0)" }, CursorLockCalls());
+  }
+
   [Fact]
   public void PlayerScript_DefaultBindingsMoveWithWasdAndParseWithoutWarnings()
   {

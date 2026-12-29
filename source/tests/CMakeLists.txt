@@ -485,6 +485,8 @@ add_executable(${PROJECT_NAME}
   InputStatePayloadTest.cpp
   InputFocusTest.cpp
   InputViewTest.cpp
+  CursorLockReplicationTest.cpp
+  CursorLockTest.cpp
   InputStateTest.cpp
   InputUtilsBindingsTest.cpp
   KeyEventLogTest.cpp
