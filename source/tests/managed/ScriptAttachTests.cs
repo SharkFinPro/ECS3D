@@ -29,7 +29,7 @@ public class ScriptAttachTests : IDisposable
   // Stands in for the native side, which creates a spawned script while the spawning one is still running.
   public class SpawnsWhileConstructing : ScriptBase
   {
-    public const string SpawnedUuid = "5d0c7f1a-3b84-4e2e-9a61-2f4b8c9d1e07";
+    public static string SpawnedUuid { get; } = "5d0c7f1a-3b84-4e2e-9a61-2f4b8c9d1e07";
 
     public SpawnsWhileConstructing() => Bridge.TryCreateInstance(typeof(Spawned), SpawnedUuid, nameof(Spawned));
   }
@@ -59,7 +59,7 @@ public class ScriptAttachTests : IDisposable
   [Fact]
   public void AScriptCreatedInsideAnotherIsReachableByTryGetScriptBeforeItStarts()
   {
-    const string spawnedUuid = SpawnsWhileConstructing.SpawnedUuid;
+    var spawnedUuid = SpawnsWhileConstructing.SpawnedUuid;
     var spawner = Track(nameof(SpawnsWhileConstructing));
 
     try
