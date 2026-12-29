@@ -15,7 +15,10 @@ public sealed unsafe class ContinueAfterExceptionTests : IDisposable
 {
   private sealed class BrokenReferenceAttribute : AssetReferenceAttribute
   {
-    public BrokenReferenceAttribute() : base("broken") => throw new InvalidOperationException("broken attribute");
+    public BrokenReferenceAttribute() : base("broken")
+    {
+      throw new InvalidOperationException("broken attribute");
+    }
   }
 
   private class Thrower : ScriptBase
@@ -46,7 +49,7 @@ public sealed unsafe class ContinueAfterExceptionTests : IDisposable
     public override void fixedUpdate(float dt)
     {
       Fixeds++;
-      ThrowIfAsked();
+      ThrowIfAsked($"dt {dt}");
     }
 
     public override void variableUpdate()
@@ -64,7 +67,7 @@ public sealed unsafe class ContinueAfterExceptionTests : IDisposable
     public override void onCollisionEnter(string otherUuid)
     {
       Collisions++;
-      ThrowIfAsked();
+      ThrowIfAsked(otherUuid);
     }
 
     public void Explode()
@@ -83,11 +86,11 @@ public sealed unsafe class ContinueAfterExceptionTests : IDisposable
       every(1f, () => LaterTimed++);
     }
 
-    private void ThrowIfAsked()
+    private void ThrowIfAsked(string detail = "")
     {
       if (ThrowInUpdates)
       {
-        throw new InvalidOperationException("update failed");
+        throw new InvalidOperationException("update failed " + detail);
       }
     }
   }
@@ -104,7 +107,7 @@ public sealed unsafe class ContinueAfterExceptionTests : IDisposable
     public override void onObjectSpawned(string uuid)
     {
       Events++;
-      throw new InvalidOperationException("event failed");
+      throw new InvalidOperationException("event failed for " + uuid);
     }
   }
 
