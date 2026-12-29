@@ -24,6 +24,8 @@ add_library(ECS3DServerCore
   DefaultWelcome.h
   ParentChannel.cpp
   ParentChannel.h
+  ProjectCheckCommand.cpp
+  ProjectCheckCommand.h
   RestPose.cpp
   RestPose.h
   ShutdownSignal.cpp

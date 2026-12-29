@@ -186,6 +186,11 @@ and type filter chips.
   not match its extension (for example a text file named `.glb`), with the reason in the dialog and a warning in the Console; a model that
   passes this check but still fails to parse is logged by name when the renderer first loads it. New Terrain is
   covered in [Terrain](terrain.md).
+- An imported model is checked for holes and inside-out faces. A problem appears in Project Errors and the
+  Console, for example "3 open edges: some faces may be missing". The model is still imported; fix it in your
+  modeling tool and import it again with Replace. Planes, curtains, leaf cards, domes, terrain sheets and open
+  tubes are not reported. A deep cup or a strongly bent tube may be, and a large face missing from a thin slab
+  or a very long beam is not. Very large models (over 32 MiB or 200,000 triangles) are not checked.
 - Imports and new scripts go into the project's folder. A new or template project has none yet, so Save As opens
   first; repeat the action once the project is saved.
 - Importing a `.gltf`, `.glb` or `.obj` also brings the files it names (buffers, textures, `.mtl` libraries), in a
@@ -288,3 +293,23 @@ only. A keybind without them, such as 1 or T, reaches the game as well, and so d
   asks once about names already used. Files a dropped model brings along can be dropped with it. A project with
   no folder opens Save As first; drop the files again afterwards. Each imported asset is one undo step.
 - If you have unsaved edits, New, Open and closing the window ask whether to Save, Don't Save or Cancel.
+
+### Checking a hand-written project
+
+```
+ECS3DServer --check-project <project folder or project.ecs3d>
+```
+
+This prints one line for each problem, with its path in the JSON, for example
+`assets.scenes[0].objects[3].components[1].radiuss: unknown key (did you mean 'radius'?)`. It starts no
+server, opens no port and compiles no script.
+
+| Exit code | Meaning |
+|-----------|---------|
+| 0 | No problems. `warning:` lines may still be printed, for something that loads but is not as intended. |
+| 1 | At least one problem. |
+| 2 | The file could not be read or is not JSON. |
+
+The check covers the scenes: their objects, components and scripts. It does not look into the other asset
+lists or prefab bodies, or check that a uuid another field refers to exists. It does not know the script
+classes, so a misspelled `className` or script field name passes.

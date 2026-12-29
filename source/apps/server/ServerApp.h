@@ -51,6 +51,7 @@ class ProjectPacker;
 class CollisionSystem;
 class ParticleLifetimeSystem;
 class ScriptSystem;
+class ScriptTimes;
 class ObjectManager;
 class SceneAsset;
 class RemoteLogSink;
@@ -133,6 +134,8 @@ private:
   std::shared_ptr<CollisionSystem> m_collisionSystem;
   std::shared_ptr<ParticleLifetimeSystem> m_particleLifetimeSystem;
   std::shared_ptr<ScriptSystem> m_scriptSystem;
+  // Held here so the totals the stats cursors track survive a rebuilt script system.
+  std::shared_ptr<ScriptTimes> m_scriptTimes;
 
   // Registered with Log so the server's own log (including script output, which already reaches Log via
   // LogBindings) can be forwarded to editor connections - the local console window some launches show is

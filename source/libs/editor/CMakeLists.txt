@@ -6,6 +6,8 @@ add_library(ECS3DEditorCore
   AssetReferences.h
   GizmoEditSending.cpp
   GizmoEditSending.h
+  MeshCheck.cpp
+  MeshCheck.h
   ProfilerCapture.cpp
   ProfilerCapture.h
   TerrainCreateFlow.cpp
@@ -127,6 +129,8 @@ add_library(${PROJECT_NAME}
   AssetNaming.h
   AssetCreateFlow.h
   ModelImportCheck.h
+  ModelMeshWarnings.cpp
+  ModelMeshWarnings.h
   ProjectErrorList.h
   KeybindDispatcher.cpp
   KeybindDispatcher.h

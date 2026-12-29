@@ -382,6 +382,12 @@ struct JoinPlan
   return controlStdin && !token.empty();
 }
 
+// Script classes are timed only while something reads the times: the stats line or a subscribed editor.
+[[nodiscard]] inline bool shouldTimeScripts(const int statsIntervalSeconds, const bool hasStatsSubscribers)
+{
+  return statsIntervalSeconds > 0 || hasStatsSubscribers;
+}
+
 // A port for a message; 0 means the OS picks one, which is reported once the server is listening.
 [[nodiscard]] inline std::string describePort(const int port)
 {

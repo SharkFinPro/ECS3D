@@ -54,6 +54,8 @@ its snapshot.
   `--bind <address>` (the IPv4 or IPv6 literal to listen on, default every IPv4 interface; IPv4 takes all four parts;
   `::` is IPv6 only; a missing value, a host name or an address this machine does not have logs an error and exits 1),
   `--help` (print every flag from `ServerUsage.h` and exit 0 before anything boots),
+  `--check-project` (check a project file and exit, also before anything boots,
+  [project-layout.md](project-layout.md)),
   `--port-file <path>` (write the bound port there once listening, through a temporary file and a rename; a
   missing value logs an error and exits 1), `--edit` (allow editor connections), `--open-edit` (`--edit` with no token required, development only),
   `--ephemeral` (exit when the last connection drops — a spawned local server), `--token`,
@@ -64,7 +66,8 @@ its snapshot.
   `--control-stdin` (stdin is a control pipe from the parent process, see below; an error with `--token`),
   `--simulate-when-empty` (keep ticking with no one connected rather than pausing until a join),
   `--stats-interval` (seconds between stats log lines, a whole number 0-3600 parsed by
-  `net::parseStatsIntervalArgument`, default 10, 0 disables; a missing or invalid value logs an error and exits 1),
+  `net::parseStatsIntervalArgument`, default 10, 0 disables; the line includes the
+  [slowest script classes](profiling.md#script-class-times); a missing or invalid value logs an error and exits 1),
   `--player-max-message`, `--player-rate` and `--player-queue` (the [inbound limits](transport.md#inbound-limits) of a
   player connection in KiB, range-checked in `ServerArguments.h`; a missing or invalid value logs an error and exits 1),
   `--max-connections` (default 100) and `--max-connections-per-address` (default 32), both 1-10000 and parsed by
