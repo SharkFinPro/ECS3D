@@ -10,6 +10,7 @@
 #include "objects/components/collisions/BoxCollider.h"
 #include "objects/components/collisions/CapsuleCollider.h"
 #include "objects/components/collisions/ConvexMeshCollider.h"
+#include "objects/components/collisions/ConvexHullValidation.h"
 #include "objects/components/collisions/CylinderCollider.h"
 #include "objects/components/collisions/SphereCollider.h"
 #include "objects/components/collisions/Terrain.h"
@@ -103,9 +104,24 @@ namespace {
     ASSERT_EQ(tree, brute);
   }
 
+  // The unit cube without its +X face, which the exact tests hit well outside its corners.
+  ConvexHull openHull()
+  {
+    ConvexHull hull = makeUnitCubeHull();
+    hull.indices.erase(hull.indices.begin(), hull.indices.begin() + 6);
+    return hull;
+  }
+
+  void addOpenHull(const std::shared_ptr<Object>& object)
+  {
+    const auto collider = std::make_shared<ConvexMeshCollider>();
+    object->addComponent(collider);
+    ASSERT_TRUE(collider->setHull(openHull()));
+  }
+
   void addShape(Random& random, const std::shared_ptr<Object>& object)
   {
-    switch (random.below(5))
+    switch (random.below(6))
     {
       case 0:
         fixtures::addBoxCollider(object);
@@ -118,6 +134,9 @@ namespace {
         break;
       case 3:
         fixtures::addCylinderCollider(object, random.between(0.3f, 1.5f), random.between(0.5f, 4.0f));
+        break;
+      case 4:
+        addOpenHull(object);
         break;
       default:
         object->addComponent(std::make_shared<ConvexMeshCollider>());
@@ -168,24 +187,7 @@ namespace {
       return;
     }
 
-    if (const auto previous = object->getParent())
-    {
-      previous->removeChild(object);
-    }
-    else
-    {
-      scene.objectManager->removeObjectFromRoot(object);
-    }
-
-    object->setParent(parent);
-    if (parent)
-    {
-      parent->addChild(object);
-    }
-    else
-    {
-      scene.objectManager->addObjectToRoot(object);
-    }
+    scene.objectManager->moveObject(object, parent, random.below(2) == 0);
   }
 
   void editTransform(Random& random, const std::shared_ptr<Transform>& transform)
@@ -229,6 +231,8 @@ namespace {
     else if (const auto hull = std::dynamic_pointer_cast<ConvexMeshCollider>(collider))
     {
       hull->setScale(to);
+      // Opens or closes it, which changes whether it can have a box.
+      ASSERT_TRUE(hull->setHull(random.below(2) == 0 ? openHull() : makeUnitCubeHull()));
     }
   }
 
@@ -418,6 +422,7 @@ namespace {
         const ObjectManager::ScriptPassGuard guard(*scene.objectManager);
         spawn(random, scene);
         edit(random, randomObject(random, scene));
+        reparent(random, scene, randomObject(random, scene));
         ASSERT_NO_FATAL_FAILURE(compareSome(random, scene, tally));
       }
       scene.objectManager->flushPendingAdditions();
@@ -458,9 +463,7 @@ TEST(SceneQueryTreeTest, FollowsAMovingParentSpawnedInTheSamePassAndAnOverflowed
 
   const ObjectManager::ScriptPassGuard guard(*scene.objectManager);
   const auto carrier = fixtures::addObject(scene, "Carrier");
-  scene.objectManager->removeObjectFromRoot(box);
-  box->setParent(carrier);
-  carrier->addChild(box);
+  scene.objectManager->moveObject(box, carrier, false);
   ASSERT_EQ(seenFrom(scene, glm::vec3(0)), box->getUUID());
 
   fixtures::transformOf(carrier)->setPosition({ 40.0f, 0.0f, 0.0f });
@@ -504,6 +507,12 @@ TEST(SceneQueryTreeTest, EdgeInputsAnswerAsTheBruteForceLoop)
     expectSameRay(scene, rays[i], tally);
     expectSameOverlap(scene, rays[i], 3.0f, tally);
   }
+  // Past the open side of a hull, where its corners' box does not reach.
+  const auto open = fixtures::addObject(scene, "Open", { 0.0f, 20.0f, 0.0f });
+  addOpenHull(open);
+  ASSERT_EQ(seenFrom(scene, { 30.0f, 20.0f, 0.0f }), open->getUUID());
+  expectSameRay(scene, { { 30.0f, 20.0f, 0.0f }, along }, tally);
+
   for (const float radius : { 0.0f, -3.0f, infinite, nan })
   {
     expectSameOverlap(scene, { { 2.0f, 0.0f, 2.0f }, along }, radius, tally);

@@ -341,9 +341,10 @@ ones, so the cost follows the number of changes. It scans the whole manager on t
 restore (which a scene stop does) and when the journal has overflowed. A transform change must go through
 `Transform`, and a collider geometry change through `Collider::invalidateBoundingBox`, or queries miss it.
 
-Terrain and flattened boxes or hulls have no trustworthy box, so every query tries them, and a ray query with one
-runs in list order, not nearest first, as a terrain raymarch depends on the reach it is given. Ties go to the
-later object in list order, and overlap results come in list order.
+Terrain, flattened boxes or hulls, and hulls whose face planes do not close around their vertices have no
+trustworthy box, so every query tries them, and a ray query with one runs in list order, not nearest first, as a
+terrain raymarch depends on the reach it is given. Ties go to the later object in list order, and overlap
+results come in list order.
 
 ## Contact clipping
 
