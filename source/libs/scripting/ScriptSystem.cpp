@@ -934,9 +934,6 @@ void ScriptSystem::detachOrphans(const ObjectManager& objectManager)
     return;
   }
 
-  m_sweptManager = &objectManager;
-  m_sweptRevision = revision;
-
   m_unresolved.prune([&objectManager](const uuids::uuid& uuid, const std::string& className)
   {
     return liveScript(objectManager, uuid, className);
@@ -964,6 +961,9 @@ void ScriptSystem::detachOrphans(const ObjectManager& objectManager)
 
     detach(orphan.uuid, orphan.className);
   }
+
+  m_sweptManager = &objectManager;
+  m_sweptRevision = revision;
 }
 
 void ScriptSystem::startIfNeeded(const uuids::uuid& uuid, const std::string& className)
