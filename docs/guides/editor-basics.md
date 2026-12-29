@@ -306,10 +306,9 @@ server, opens no port and compiles no script.
 
 | Exit code | Meaning |
 |-----------|---------|
-| 0 | No problems. `warning:` lines may still be printed, for something that loads but is not as intended. |
+| 0 | No problems. `warning:` lines may still be printed, such as for a reference to nothing. |
 | 1 | At least one problem. |
 | 2 | The file could not be read or is not JSON. |
 
-The check covers the scenes: their objects, components and scripts. It does not look into the other asset
-lists or prefab bodies, or check that a uuid another field refers to exists. It does not know the script
-classes, so a misspelled `className` or script field name passes.
+The check does not know the script classes, so a misspelled `className` or script field name passes. It does
+not look for the model, texture or sound files on disk either.

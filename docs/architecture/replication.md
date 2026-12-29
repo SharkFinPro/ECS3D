@@ -45,6 +45,10 @@ stays on the server, so the message is the same. A tick takes at most `BindingCo
 one warning per scene run, and a stopped or switched scene drops what is still queued. A view refuses a malformed one
 like any other bad message. Playback is in [audio.md](audio.md#one-shot-sounds).
 
+A script's cursor lock wish is a `cursorLock` message (`data/CursorLockReplication.{h,cpp}`): one byte, sent to the
+player's connection alone when that connection's state changes. A view starts unlocked. What the view does with it is
+in [camera-and-input.md](camera-and-input.md).
+
 A script stopped by an exception is told to views with `scriptFaults` (`data/ScriptFaultWire.{h,cpp}`), which
 carries the whole current list, not a change: how many are stopped, then up to 64 entries of owner uuid (an object,
 or the scene for a scene script), class name, method and the first line of the message, each string bounded. The

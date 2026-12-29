@@ -7,6 +7,7 @@
 #include <EditBroadcast.h>
 #include <Replication.h>
 #include <WireTypes.h>
+#include <CursorLockReplication.h>
 #include <PlayerSlots.h>
 #include <scenes/SceneManager.h>
 #include <scenes/SceneAsset.h>
@@ -93,6 +94,10 @@ void EditorApp::applyStatusMessage(const net::Message& message)
 
     case net::MessageType::playerSlot:
       handlePlayerSlot(message);
+      break;
+
+    case net::MessageType::cursorLock:
+      m_cursorWanted = replication::readCursorLock(message);
       break;
 
     case net::MessageType::addAsset:

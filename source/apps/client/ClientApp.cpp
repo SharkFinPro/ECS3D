@@ -3,6 +3,8 @@
 #include <AudioSettings.h>
 #include <AudioVolumeApply.h>
 #include <ComponentRegistry.h>
+#include <CursorGrab.h>
+#include <CursorLockReplication.h>
 #include <ComponentRegistration.h>
 #include <ProjectChecksum.h>
 #include <ProjectPaths.h>
@@ -87,6 +89,7 @@ ClientApp::ClientApp(ConnectOptions options)
 
   createRenderer();
   m_keyEventRecorder = std::make_unique<input::KeyEventRecorder>(m_renderer);
+  m_cursorGrab = std::make_unique<input::CursorGrab>(m_renderer);
 
   m_assetCache = std::make_shared<GpuAssetCache>(m_renderer, m_assetRegistry.get());
   if (m_options.project.empty())
@@ -206,6 +209,8 @@ void ClientApp::run()
     {
       ECS3D_PROFILE_SCOPE("Input");
 
+      updateCursorLock();
+
       if (m_joined)
       {
         sendInput();
@@ -236,9 +241,22 @@ void ClientApp::run()
   }
 }
 
+void ClientApp::updateCursorLock()
+{
+  auto inputs = m_cursorGrab->readInputs(*m_sceneView);
+  inputs.wanted = m_cursorWanted && !m_connectionLost;
+  inputs.menuOpen = inputs.menuOpen || m_showSoundControls || m_connector || !m_connectionNotice.empty();
+  inputs.sceneRunning = m_sceneStatus == SceneStatus::running;
+  inputs.throughPlayerCamera = resolvePlayerCamera().has_value();
+
+  m_cursorLock.update(inputs);
+  m_cursorGrab->set(m_cursorLock.isLocked());
+}
+
 void ClientApp::sendInput()
 {
   auto snapshot = input::capture(*m_renderer, m_keyEventRecorder->take());
+  m_cursorLock.filterCapture(snapshot);
 
   std::optional<uuids::uuid> viewCamera;
   if (const auto scene = m_sceneManager->getCurrentScene())
@@ -250,9 +268,15 @@ void ClientApp::sendInput()
   }
 
   const auto rect = m_sceneView->getRect();
+  const input::ViewRect viewRect{ rect.x, rect.y, rect.width, rect.height };
   const auto& mousePos = ImGui::GetIO().MousePos;
-  input::setView(snapshot, mousePos.x, mousePos.y, { rect.x, rect.y, rect.width, rect.height },
-                 snapshot.focused ? viewCamera : std::nullopt);
+  input::setView(snapshot, mousePos.x, mousePos.y, viewRect, snapshot.focused ? viewCamera : std::nullopt);
+
+  if (m_cursorLock.isLocked())
+  {
+    const auto origin = ImGui::GetMainViewport()->Pos;
+    input::pinToViewCenter(snapshot, viewRect, origin.x, origin.y);
+  }
 
   // Clicks and scrolling on the sound window are not the game's.
   if (m_showSoundControls && ImGui::GetIO().WantCaptureMouse)
@@ -271,11 +295,12 @@ void ClientApp::sendInput()
     || snapshot.mouseY != m_lastMouseY
     || snapshot.view != m_lastView;
 
-  // Scroll is a per-frame amount with no resting position, so it must be sent on any frame it's non-zero
-  // (it isn't captured by the position comparison above). Key events likewise.
+  // Scroll and movement are per-frame amounts with no resting position, so they are sent on any frame they are
+  // non-zero (a locked cursor's position never changes). Key events likewise.
   const bool scrolled = snapshot.scrollY != 0.0f;
+  const bool moved = snapshot.mouseDeltaX != 0.0f || snapshot.mouseDeltaY != 0.0f;
 
-  if (m_inputSent && !discreteChanged && !scrolled && snapshot.keyEvents.empty())
+  if (m_inputSent && !discreteChanged && !scrolled && !moved && snapshot.keyEvents.empty())
   {
     return;
   }
@@ -771,6 +796,10 @@ void ClientApp::applyMessage(const net::Message& message)
 
     case net::MessageType::sceneStatus:
       handleSceneStatus(message);
+      break;
+
+    case net::MessageType::cursorLock:
+      m_cursorWanted = replication::readCursorLock(message);
       break;
 
     case net::MessageType::projectChecksum:

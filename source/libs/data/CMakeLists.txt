@@ -22,6 +22,8 @@ add_library(${PROJECT_NAME}
   NewUuid.cpp
   NewUuid.h
   NewUuidSeed.h
+  CursorLockReplication.cpp
+  CursorLockReplication.h
   OneShotSound.cpp
   OneShotSound.h
   ScenePreviewWire.cpp
@@ -33,12 +35,16 @@ add_library(${PROJECT_NAME}
   ProjectChecksum.h
   ProjectFingerprint.cpp
   ProjectFingerprint.h
+  ProjectAssetChecker.cpp
+  ProjectAssetChecker.h
   ProjectChecker.cpp
   ProjectChecker.h
   ProjectOrigin.cpp
   ProjectOrigin.h
   ProjectPaths.cpp
   ProjectPaths.h
+  ProjectReferenceChecker.cpp
+  ProjectReferenceChecker.h
   ProjectSchema.cpp
   ProjectSchema.h
   ProjectSerializer.cpp
