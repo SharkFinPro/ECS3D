@@ -17,15 +17,16 @@ public sealed unsafe class TransformHandleTests : IDisposable
   private static readonly Vector3[] Written = new Vector3[4];
   private static readonly List<string> Warnings = new();
   private static int s_acquires;
-  private static long s_now;
 
   private readonly TransformBindings _transform = NativeBindings.Transform;
   private readonly LogBindings _log = NativeBindings.Log;
   private readonly Func<long> _clock = LostTransformWarning.Clock;
+  private long _now;
 
   public TransformHandleTests()
   {
     ResetFake();
+    LostTransformWarning.Clock = () => _now;
     NativeBindings.Log = new LogBindings { write = &WriteLog };
     NativeBindings.Transform = new TransformBindings
     {
@@ -53,8 +54,6 @@ public sealed unsafe class TransformHandleTests : IDisposable
 
     Warnings.Clear();
     s_acquires = 0;
-    s_now = 0;
-    LostTransformWarning.Clock = () => s_now;
     LostTransformWarning.reset();
   }
 
@@ -91,7 +90,7 @@ public sealed unsafe class TransformHandleTests : IDisposable
     Current[1] = 21;
     Assert.Equal(21f, transform.getPosition().X);
 
-    s_now += 5000;
+    _now += 5000;
     Current[1] = 0;
     transform.getPosition();
     transform.getPosition();
@@ -106,11 +105,11 @@ public sealed unsafe class TransformHandleTests : IDisposable
     Array.Fill(Current, 0ul);
     new Transform("0").getPosition();
     new Transform("1").getPosition();
-    s_now += 4999;
+    _now += 4999;
     new Transform("2").getPosition();
     Assert.DoesNotContain("more were lost", Assert.Single(Warnings));
 
-    s_now += 1;
+    _now += 1;
     new Transform("3").getPosition();
 
     Assert.Equal(2, Warnings.Count);
