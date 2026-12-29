@@ -45,6 +45,10 @@ stays on the server, so the message is the same. A tick takes at most `BindingCo
 one warning per scene run, and a stopped or switched scene drops what is still queued. A view refuses a malformed one
 like any other bad message. Playback is in [audio.md](audio.md#one-shot-sounds).
 
+A script's cursor lock wish is a `cursorLock` message (`data/CursorLockReplication.{h,cpp}`): one byte, sent to the
+player's connection alone when that connection's state changes. A view starts unlocked. What the view does with it is
+in [camera-and-input.md](camera-and-input.md).
+
 The clips scripts preload (`World.preloadSound`) travel as `preloadSounds` messages: a `uint32` count from 1 to
 `maxPreloadedSounds` and that many clip uuids (`data/SoundPreload.{h,cpp}`). The server sends new ones to the
 joined connections ahead of that iteration's sounds, and the whole list to a connection after its join reply. It

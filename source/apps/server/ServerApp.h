@@ -3,6 +3,7 @@
 
 #include <Protocol.h>
 #include <ChecksumSchedule.h>
+#include <CursorLockReplication.h>
 #include <ServerTransport.h>
 #include <PlayerSlots.h>
 #include <edits/HistoryWire.h>
@@ -189,6 +190,8 @@ private:
   // PlayerController.playerSlot to that slot. Touched only on the tick thread (join / possessSlot /
   // inputState / disconnect all run there), so no locking is needed.
   PlayerSlotTable m_playerSlots;
+
+  CursorLockRoster m_cursorLocks;
 
   // The nonce each connection's join carried, so a slot change can be answered with a playerSlot.
   std::unordered_map<int32_t, uint64_t> m_joinNonces;
@@ -464,6 +467,9 @@ private:
 
   // Sends the sounds scripts asked for since the last call to the joined connections.
   void broadcastSounds() const;
+
+  // Tells each joined connection whose cursor wish changed, by its script or by the slot it holds.
+  void sendCursorLocks();
 
   // Drain the spawn/destroy a script requested this tick (buffered on BindingContext): broadcast an
   // objectSpawned/objectDestroyed per change, then actually delete the marked objects. Runs after the

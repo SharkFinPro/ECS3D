@@ -376,6 +376,12 @@ TEST(ProtocolFraming, TheScenePreviewMessagesAreNamedAndNotMutations)
   EXPECT_FALSE(net::isMutationMessage(net::MessageType::scenePreview));
 }
 
+TEST(ProtocolFraming, TheCursorLockMessageIsNamedAndNotAMutation)
+{
+  EXPECT_EQ(net::messageTypeName(net::MessageType::cursorLock), "cursorLock");
+  EXPECT_FALSE(net::isMutationMessage(net::MessageType::cursorLock));
+}
+
 TEST(ProtocolFraming, TheHistoryMessagesAreNamed)
 {
   EXPECT_EQ(net::messageTypeName(net::MessageType::historyStep), "historyStep");

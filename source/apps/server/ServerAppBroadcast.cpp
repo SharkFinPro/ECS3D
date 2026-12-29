@@ -30,6 +30,7 @@
 #include <limits>
 #include <exception>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 namespace {
@@ -284,6 +285,26 @@ void ServerApp::broadcastStructuralChanges() const
     {
       notifyObjectEvents(spawned, destroyed);
     });
+}
+
+void ServerApp::sendCursorLocks()
+{
+  const auto scene = m_sceneManager->getCurrentScene();
+  const auto wanting = scene ? BindingContext::resolveCursorLockSlots(*scene->getObjectManager())
+                             : std::unordered_set<int32_t>{};
+
+  const auto changes = m_cursorLocks.update(
+    std::vector<int32_t>(m_joinedConnections.begin(), m_joinedConnections.end()),
+    [this, &wanting](const int32_t connId)
+    {
+      const auto slot = m_playerSlots.slotOf(connId);
+      return slot.has_value() && wanting.contains(*slot);
+    });
+
+  for (const auto& [connId, locked] : changes)
+  {
+    m_netServer->sendTo(connId, replication::buildCursorLock(locked));
+  }
 }
 
 void ServerApp::sendPreloads(const std::vector<uuids::uuid>& clips, const std::vector<int32_t>& connections) const

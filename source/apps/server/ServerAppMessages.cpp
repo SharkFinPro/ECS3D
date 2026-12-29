@@ -360,6 +360,7 @@ void ServerApp::handleDisconnect(const int32_t connId)
   logBadMessageLines(m_badMessages.forget(connId, std::chrono::steady_clock::now()));
   m_snapshotRequests.forget(connId);
   m_previewRequests.forget(connId);
+  m_cursorLocks.forget(connId);
 
   const auto slot = m_playerSlots.release(connId);
   if (!slot)

@@ -34,7 +34,8 @@ A newer version is not refused. The wire snapshot and undo data are never conver
 `ECS3DServer --check-project` (`ProjectChecker` in `ECS3DData`, `ProjectCheckCommand` in the server) reports
 what a load would ignore or refuse. The expected keys and types are what each serializer writes for a default
 instance (`ProjectSchema.h`), and a key is required when its loader throws without it. A new serialized field
-needs no checker change. A key a loader reads and no serializer writes goes in `legacyKeys`.
+needs no checker change. A key a loader reads and no serializer writes goes in `legacyKeys`, and a new uuid
+reference field in `assetReferences` (`ProjectReferenceChecker.cpp`).
 
 ## Importing models, textures and sounds
 
