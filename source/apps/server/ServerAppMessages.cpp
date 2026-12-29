@@ -11,6 +11,7 @@
 #include <CollisionSystem.h>
 #include <ParticleLifetimeSystem.h>
 #include <ScriptSystem.h>
+#include <bindings/BindingContext.h>
 #include <bindings/InputState.h>
 #include <NetServer.h>
 #include <Log.h>
@@ -195,6 +196,8 @@ void ServerApp::handleJoin(const net::Message& message, const int32_t senderId)
   }
 
   sendJoinReply(senderId);
+  // After the reply: its stopped status, if that is what it carries, makes a view forget its preloads.
+  sendPreloads(BindingContext::getPreloads(), { senderId });
 
   m_terrainStreamer.start(senderId, *m_terrainStore, terrainFocusFor(senderId));
 }

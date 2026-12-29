@@ -258,6 +258,8 @@ its play start, and records the destroy so it replicates like a script destroy. 
 and `World.playSoundFor(playerSlot, ...)` only for the player holding that slot. Overloads of both also take
 `minDistance`, `maxDistance` and `pitch`. Neither spawns anything, so neither
 is a structural operation or can be stopped; see [replication.md](replication.md).
+`World.preloadSound(clipUuid)` has every client load a clip before it is first played
+([audio.md](audio.md#preloading)).
 `ComponentOpsBindings` (`World.hasComponent`/`addComponent`/`removeComponent`/`getComponentTypes`) gives
 scripts generic access to an object's component set, keyed by the same `ComponentRegistry` type-name
 strings unpack/loadFromJSON use ("RigidBody", "Box", "Sphere", ...) rather than `ComponentType`'s packed

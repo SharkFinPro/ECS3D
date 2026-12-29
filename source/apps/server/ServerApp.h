@@ -462,6 +462,9 @@ private:
 
   void broadcastStateDelta();
 
+  // Sends the clips to preload to the given connections.
+  void sendPreloads(const std::vector<uuids::uuid>& clips, const std::vector<int32_t>& connections) const;
+
   // Sends the sounds scripts asked for since the last call to the joined connections.
   void broadcastSounds() const;
 

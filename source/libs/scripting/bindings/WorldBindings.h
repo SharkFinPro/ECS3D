@@ -38,6 +38,8 @@ struct WorldBindings
 
   bool(*playSoundShapedFor)(int32_t playerSlot, const char* clipUuid, float x, float y, float z, float volume,
                             uint8_t group, SoundShape shape);
+
+  bool(*preloadSound)(const char* clipUuid);
 };
 
 class WorldBindingsProvider {
@@ -59,6 +61,10 @@ private:
   // deletion pass to move the children up a level.
   static const char* bindSpawnObject(const char* name, float x, float y, float z);
   static void bindDestroyObject(const char* uuid, bool keepChildren);
+
+  // Asks every view to load a clip ahead of playing it. False for a clip that is not an Audio asset, a stopped scene
+  // or more than maxPreloadedSounds clips in the scene run.
+  static bool bindPreloadSound(const char* clipUuid);
 
   // Spawn a whole prefab (its subtree, with fresh uuids) at the given position; returns the new root's
   // uuid, or "" when the prefab uuid isn't a registered prefab or its body is malformed. The body is

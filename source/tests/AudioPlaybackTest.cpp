@@ -3,6 +3,7 @@
 #include "ComponentRegistry.h"
 #include "NewUuid.h"
 #include "Replication.h"
+#include "SoundPreload.h"
 #include "TestScene.h"
 #include "assets/AssetRegistry.h"
 #include "objects/Object.h"
@@ -15,11 +16,15 @@
 #include <AudioVolumeApply.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
+#include <future>
 #include <memory>
 #include <thread>
 #include <utility>
+#include <vector>
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -69,6 +74,66 @@ namespace {
     {
       const Level level = measure(m_playback.engine());
       return std::max(level.left, level.right);
+    }
+
+    // Updates at one time until nothing is loading.
+    void finishLoading(AudioPlayback& playback, const AudioFrame& frame,
+                       const std::chrono::steady_clock::time_point now)
+    {
+      const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+      playback.update(frame, now);
+
+      while (playback.isLoading() && std::chrono::steady_clock::now() < deadline)
+      {
+        std::this_thread::yield();
+        playback.update(frame, now);
+      }
+    }
+
+    // Whether the first playSound of a clip is heard when loading it takes longer than a one-shot waits.
+    bool firstPlayIsHeard(const bool preload)
+    {
+      std::promise<void> gate;
+      AudioPlayback playback{ m_assets, AudioEngineConfig{ AudioOutput::none, sampleRate, 2 },
+        [opened = gate.get_future().share()](const std::filesystem::path& path) {
+          opened.wait();
+          return loadAudioClip(path);
+        } };
+      playback.setProjectRoot(m_directory);
+
+      const auto empty = fixtures::makeScene();
+      AudioFrame frame = m_frame;
+      frame.objects = empty.objectManager.get();
+
+      const std::chrono::steady_clock::time_point start{ std::chrono::hours(1) };
+      const auto later = start + 2 * AudioSystem::maxOneShotWait;
+      const auto latest = later + 2 * AudioSystem::maxOneShotWait;
+
+      if (preload)
+      {
+        playback.receive(replication::buildPreloadSounds({ m_clip }));
+      }
+
+      playback.update(frame, start);
+      playback.update(frame, later);
+
+      if (preload)
+      {
+        gate.set_value();
+        finishLoading(playback, frame, later);
+      }
+
+      playback.receive(replication::buildPlaySound({ .clip = m_clip }));
+      playback.update(frame, later);
+      playback.update(frame, latest);
+
+      if (!preload)
+      {
+        gate.set_value();
+      }
+
+      finishLoading(playback, frame, latest);
+      return playback.engine().voiceCount() == 1;
     }
 
     fixtures::Scene m_scene = fixtures::makeScene();
@@ -382,4 +447,85 @@ TEST_F(AudioPlaybackTest, AVolumeChangeIsHeardWithoutRestartingTheSound)
   // Past the end of the one second tone, unless a change started it again.
   render(m_playback.engine(), sampleRate / 4);
   EXPECT_LT(heard(), silence);
+}
+
+TEST_F(AudioPlaybackTest, APreloadedClipsFirstPlayIsHeardHoweverLongItTookToLoad)
+{
+  EXPECT_FALSE(firstPlayIsHeard(false));
+  EXPECT_TRUE(firstPlayIsHeard(true));
+}
+
+TEST_F(AudioPlaybackTest, APreloadOutlastsASceneChangeAndEndsWithAStop)
+{
+  std::atomic<int> loads = 0;
+  AudioPlayback playback{ m_assets, AudioEngineConfig{ AudioOutput::none, sampleRate, 2 },
+    [&loads](const std::filesystem::path& path) {
+      ++loads;
+      return loadAudioClip(path);
+    } };
+  playback.setProjectRoot(m_directory);
+
+  const auto empty = fixtures::makeScene();
+  AudioFrame frame = m_frame;
+  frame.objects = empty.objectManager.get();
+  const std::chrono::steady_clock::time_point now{ std::chrono::hours(1) };
+  const auto changeScene = [&] {
+    frame.scene.scene = newUuid();
+    finishLoading(playback, frame, now);
+  };
+
+  // A joiner hears of the clips before its first update has seen the scene, whose change resets the clips.
+  playback.receive(replication::buildPreloadSounds({ m_clip }));
+  finishLoading(playback, frame, now);
+  EXPECT_EQ(loads.load(), 1);
+
+  changeScene();
+  EXPECT_EQ(loads.load(), 2);
+
+  playback.receive(replication::buildSceneStatus(SceneStatus::stopped));
+  changeScene();
+  EXPECT_EQ(loads.load(), 2);
+}
+
+TEST_F(AudioPlaybackTest, ARepeatedPreloadAddsNothingAndTheListStopsAtTheBound)
+{
+  constexpr std::size_t repeated = 40;
+  constexpr std::size_t extra = 10;
+  std::vector<uuids::uuid> first;
+  std::vector<uuids::uuid> second;
+
+  for (std::size_t i = 0; i < maxPreloadedSounds + extra; ++i)
+  {
+    const auto clip = newUuid();
+    m_assets.registerAsset({ .uuid = clip, .type = AssetType::Audio, .path = uuids::to_string(clip) + ".wav" });
+    (i < repeated ? first : second).push_back(clip);
+  }
+
+  std::atomic<std::size_t> loads = 0;
+  AudioPlayback playback{ m_assets, AudioEngineConfig{ AudioOutput::none, sampleRate, 2 },
+    [&loads](const std::filesystem::path&) {
+      ++loads;
+      return AudioClipHandle{};
+    } };
+  playback.setProjectRoot(m_directory);
+
+  const auto empty = fixtures::makeScene();
+  AudioFrame frame = m_frame;
+  frame.objects = empty.objectManager.get();
+  const std::chrono::steady_clock::time_point now{ std::chrono::hours(1) };
+
+  playback.receive(replication::buildPreloadSounds(first));
+  playback.receive(replication::buildPreloadSounds(first));
+  finishLoading(playback, frame, now);
+  EXPECT_EQ(loads.load(), repeated);
+
+  // Had the repeat taken places in the list, some of these would not fit.
+  playback.receive(replication::buildPreloadSounds(second));
+  finishLoading(playback, frame, now);
+  EXPECT_EQ(loads.load(), maxPreloadedSounds);
+
+  // A scene change loads the list again, which shows what it holds.
+  frame.scene.scene = newUuid();
+  finishLoading(playback, frame, now);
+  EXPECT_EQ(loads.load(), 2 * maxPreloadedSounds);
 }

@@ -1,5 +1,6 @@
 #include "BindingContext.h"
 #include <Log.h>
+#include <SoundPreload.h>
 #include <objects/Object.h>
 #include <objects/ObjectManager.h>
 #include <objects/components/Component.h>
@@ -19,6 +20,7 @@ std::vector<OneShotSound> BindingContext::s_sounds;
 std::size_t BindingContext::s_soundsThisTick = 0;
 bool BindingContext::s_soundCapWarned = false;
 std::unordered_set<uuids::uuid> BindingContext::s_cursorLockWishes;
+BindingContext::Preloads BindingContext::s_preloads;
 float BindingContext::s_stepSeconds = BindingContext::defaultStepSeconds;
 BindingContext::AttachSpawnedFn BindingContext::s_attachSpawned = nullptr;
 void* BindingContext::s_attachContext = nullptr;
@@ -54,7 +56,8 @@ BindingContext::PreviewScope::PreviewScope(ObjectManager& objectManager)
     m_sounds(std::exchange(s_sounds, {})),
     m_soundsThisTick(std::exchange(s_soundsThisTick, 0)),
     m_soundCapWarned(std::exchange(s_soundCapWarned, false)),
-    m_cursorLockWishes(std::exchange(s_cursorLockWishes, {}))
+    m_cursorLockWishes(std::exchange(s_cursorLockWishes, {})),
+    m_preloads(std::exchange(s_preloads, {}))
 {}
 
 BindingContext::PreviewScope::~PreviewScope()
@@ -68,6 +71,7 @@ BindingContext::PreviewScope::~PreviewScope()
   s_soundsThisTick = m_soundsThisTick;
   s_soundCapWarned = m_soundCapWarned;
   s_cursorLockWishes = std::move(m_cursorLockWishes);
+  s_preloads = std::move(m_preloads);
 }
 
 void BindingContext::setStepSeconds(const float stepSeconds)
@@ -236,6 +240,47 @@ std::unordered_set<int32_t> BindingContext::resolveCursorLockSlots(const ObjectM
   });
 
   return slots;
+}
+
+bool BindingContext::recordPreload(const uuids::uuid& clip)
+{
+  if (std::ranges::find(s_preloads.clips, clip) != s_preloads.clips.end())
+  {
+    return true;
+  }
+
+  if (s_preloads.clips.size() >= maxPreloadedSounds)
+  {
+    if (!s_preloads.capWarned)
+    {
+      Log::warn(LogCategory::script, "World.preloadSound: more than " + std::to_string(maxPreloadedSounds)
+        + " clips in one scene run; the rest are not preloaded.");
+      s_preloads.capWarned = true;
+    }
+
+    return false;
+  }
+
+  s_preloads.clips.push_back(clip);
+  return true;
+}
+
+std::vector<uuids::uuid> BindingContext::takeNewPreloads()
+{
+  std::vector<uuids::uuid> added(s_preloads.clips.begin() + static_cast<std::ptrdiff_t>(s_preloads.sent),
+                                 s_preloads.clips.end());
+  s_preloads.sent = s_preloads.clips.size();
+  return added;
+}
+
+const std::vector<uuids::uuid>& BindingContext::getPreloads()
+{
+  return s_preloads.clips;
+}
+
+void BindingContext::discardPreloads()
+{
+  s_preloads = {};
 }
 
 void BindingContext::setRaycast(const RaycastFn raycast)
