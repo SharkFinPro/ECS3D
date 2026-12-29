@@ -236,13 +236,15 @@ private:
   uint64_t m_nextSleepGroup = 1;
   // Each sleeping collider as it fell asleep, and its group. A sleeper whose collider changed since was edited, and
   // wakes; one whose collider is gone (its object removed, or its collider or body) wakes the rest of its group,
-  // which may have rested on it.
+  // which may have rested on it, as does one whose collider now belongs to another body.
   struct RestedCollider {
     BoundingBox bounds;
     uint32_t layer;
     uint32_t mask;
     bool trigger;
     uint64_t group;
+    // Compared only, never dereferenced.
+    const RigidBody* body;
 
     [[nodiscard]] bool matches(Collider& collider) const;
   };

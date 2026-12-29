@@ -1,5 +1,6 @@
 #include "ObjectManager.h"
 #include "Object.h"
+#include "Reparent.h"
 #include "WorldPlacement.h"
 #include "components/Component.h"
 #include "components/FixedJoint.h"
@@ -119,10 +120,58 @@ void ObjectManager::flushPendingAdditions()
     m_allObjects.push_back(object);
     m_index.place(*object);
 
-    if (object->getParent() == nullptr)
+    // A move during the pass may have listed it already.
+    if (object->getParent() == nullptr && std::ranges::find(m_objects, object) == m_objects.end())
     {
       m_objects.push_back(object);
     }
+  }
+
+  noteStructureChange();
+}
+
+void ObjectManager::listPendingRoots(const std::shared_ptr<Object>& skipped)
+{
+  for (const auto& pending : m_pendingAdditions)
+  {
+    if (pending != skipped && !pending->getParent() && std::ranges::find(m_objects, pending) == m_objects.end())
+    {
+      m_objects.push_back(pending);
+    }
+  }
+}
+
+void ObjectManager::moveObject(const std::shared_ptr<Object>& object, const std::shared_ptr<Object>& parent,
+                               const bool keepWorldTransform)
+{
+  // Captured before the detach: the world getters compose with the current parent.
+  const auto placement = keepWorldTransform ? captureWorldPlacement(object) : std::nullopt;
+
+  if (const auto oldParent = object->getParent())
+  {
+    oldParent->removeChild(object);
+  }
+  else
+  {
+    removeObjectFromRoot(object);
+  }
+
+  object->setParent(parent);
+
+  if (parent)
+  {
+    parent->addChild(object);
+  }
+  else
+  {
+    // Spawns made before this move go ahead of it in the root list, as on a view.
+    listPendingRoots(object);
+    addObjectToRoot(object);
+  }
+
+  if (placement)
+  {
+    restoreWorldPlacement(object, parent, *placement);
   }
 
   noteStructureChange();
@@ -225,19 +274,6 @@ namespace {
     {
       retargetLiveJoints(*child, sourceToCopy);
     }
-  }
-
-  // Number of ancestors above object (root = 0), by a plain walk up getParent() - never more than
-  // maxObjectDepth steps for any object that arrived through a depth-checked path.
-  std::size_t ancestorDepth(const std::shared_ptr<Object>& object)
-  {
-    std::size_t depth = 0;
-    for (auto current = object->getParent(); current; current = current->getParent())
-    {
-      ++depth;
-    }
-
-    return depth;
   }
 
   // object's own position among its current siblings (root list when it has no parent), read before it

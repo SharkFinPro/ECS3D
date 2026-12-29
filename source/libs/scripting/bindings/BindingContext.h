@@ -2,6 +2,7 @@
 #define BINDINGCONTEXT_H
 
 #include <OneShotSound.h>
+#include <objects/Reparent.h>
 #include <glm/vec3.hpp>
 #include <cstddef>
 #include <cstdint>
@@ -33,6 +34,13 @@ class ObjectManager;
 // The AssetRegistry is injected the same way (once, at startup - the server reassigns its contents on
 // loadProject but never the object), so the spawnPrefab binding can resolve a prefab uuid to its body.
 class BindingContext {
+  // The clips the running scene preloads, in the order they were first asked for.
+  struct Preloads {
+    std::vector<uuids::uuid> clips;
+    std::size_t sent = 0;
+    bool capWarned = false;
+  };
+
 public:
   using RaycastFn = bool(*)(ObjectManager&, const glm::vec3&, const glm::vec3&, float, uint32_t,
                             const uuids::uuid&, uuids::uuid&, glm::vec3&, glm::vec3&, float&, bool);
@@ -75,9 +83,11 @@ public:
     std::vector<std::pair<uuids::uuid, std::shared_ptr<Component>>> m_componentEdits;
     std::vector<uuids::uuid> m_structuralComponentChanges;
     std::vector<OneShotSound> m_sounds;
+    ScriptMoves m_moves;
     std::size_t m_soundsThisTick;
     bool m_soundCapWarned;
     std::unordered_set<uuids::uuid> m_cursorLockWishes;
+    Preloads m_preloads;
   };
 
   static void setObjectManager(ObjectManager* objectManager);
@@ -94,6 +104,18 @@ public:
   static void attachSpawned(Object& root);
 
   static void recordDestroy(const uuids::uuid& objectUUID);
+
+  // Call before a script moves an object: the spawns recorded so far are packed while their trees are still as
+  // spawned, so a view builds each one before it replays the move.
+  static void sealSpawns();
+
+  // parent is null for the scene root.
+  static void recordMove(const Object& object, const Object* parent);
+
+  [[nodiscard]] static ScriptMoves takeMoves();
+
+  // Puts back spawned objects handlers have not been told of; the next takeMoves returns them.
+  static void deferSpawnEvents(const std::vector<uuids::uuid>& spawned);
 
   // A script mutated a component that isn't covered by the per-tick state delta (Transform only), so it
   // needs to replicate the same way the editor's own component edits do. Bindings can't reach the net
@@ -143,6 +165,19 @@ public:
   // objects objectManager no longer has.
   [[nodiscard]] static std::unordered_set<int32_t> resolveCursorLockSlots(const ObjectManager& objectManager);
 
+  // Remembers a clip for the running scene, once. False, keeping nothing, for a new one past maxPreloadedSounds; the
+  // first such refusal of a scene run is logged.
+  static bool recordPreload(const uuids::uuid& clip);
+
+  // The clips added since the last call, in order.
+  [[nodiscard]] static std::vector<uuids::uuid> takeNewPreloads();
+
+  // Every clip the running scene preloads, for a view that joins.
+  [[nodiscard]] static const std::vector<uuids::uuid>& getPreloads();
+
+  // For a stopped or changed scene.
+  static void discardPreloads();
+
   // The fixed step in seconds that script velocities are converted with: a velocity in meters per second is
   // stored as a displacement per tick. ScriptSystem sets it from each tick's dt; before the first tick it is the
   // server's reference step.
@@ -166,6 +201,7 @@ private:
 
   static std::vector<std::shared_ptr<Object>> s_spawned;
   static std::vector<uuids::uuid> s_destroyed;
+  static ScriptMoves s_moves;
   static std::vector<std::pair<uuids::uuid, std::shared_ptr<Component>>> s_componentEdits;
 
   static std::vector<uuids::uuid> s_structuralComponentChanges;
@@ -175,6 +211,7 @@ private:
   static bool s_soundCapWarned;
 
   static std::unordered_set<uuids::uuid> s_cursorLockWishes;
+  static Preloads s_preloads;
 
   static float s_stepSeconds;
 

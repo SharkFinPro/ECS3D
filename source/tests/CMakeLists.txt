@@ -199,6 +199,7 @@ add_executable(${PROJECT_NAME}
   EnvironmentBindingsTest.cpp
   PlayerControllerBindingsTest.cpp
   PlaySoundTest.cpp
+  SoundPreloadTest.cpp
   LogTest.cpp
   LogFilterTest.cpp
   LogBindingsTest.cpp
@@ -207,6 +208,7 @@ add_executable(${PROJECT_NAME}
   ScriptFieldEditTest.cpp
   ScriptDirectoriesTest.cpp
   ScriptFieldLabelTest.cpp
+  ScriptHierarchyTest.cpp
   AttachedScriptsTest.cpp
   AudioBenchmarkTest.cpp
   AudioClipCacheTest.cpp
@@ -225,6 +227,8 @@ add_executable(${PROJECT_NAME}
   ScriptSystemSceneEventsTest.cpp
   ScriptSystemSpawnTest.cpp
   ScriptSystemFieldsAndReloadTest.cpp
+  ScriptSystemTickNeedsTest.cpp
+  ScriptTickBenchmarkTest.cpp
   ScriptTimesTest.cpp
   UnresolvedScriptsTest.cpp
   ScriptBindingGapsTest.cpp

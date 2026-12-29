@@ -15,6 +15,7 @@
 #include "bindings/EnvironmentBindings.h"
 #include "bindings/PlayerControllerBindings.h"
 #include "bindings/LogBindings.h"
+#include "bindings/ScriptTickBindings.h"
 #include "ScriptDirectories.h"
 #include <Log.h>
 #include <ManagedHost.h>
@@ -101,6 +102,12 @@ void ScriptEngine::registerBindings(const std::string& assemblyPath,
   const auto registerLog =
     reinterpret_cast<RegisterLogFn>(m_host->getDelegate(assemblyPath, typeName, "registerLogBindings"));
   registerLog(LogBindingsProvider::getBindings());
+
+  // Registered before any script can be attached, which is what reports through it.
+  using RegisterScriptTickFn = void(*)(ScriptTickBindings);
+  const auto registerScriptTick =
+    reinterpret_cast<RegisterScriptTickFn>(m_host->getDelegate(assemblyPath, typeName, "registerScriptTickBindings"));
+  registerScriptTick(ScriptTickBindingsProvider::getBindings());
 
   // Hand the managed side the C-ABI bindings it calls back into.
   using RegisterTransformFn = void(*)(TransformBindings);
@@ -196,16 +203,16 @@ bool ScriptEngine::reloadScripts() const
   return replaced;
 }
 
-bool ScriptEngine::attachScript(const char* uuid,
-                                const char* className) const
+ScriptInstanceHandle ScriptEngine::attachScript(const char* uuid,
+                                                const char* className) const
 {
-  return m_attachScript && m_attachScript(uuid, className);
+  return m_attachScript ? m_attachScript(uuid, className) : 0;
 }
 
-bool ScriptEngine::attachSceneScript(const char* uuid,
-                                     const char* className) const
+ScriptInstanceHandle ScriptEngine::attachSceneScript(const char* uuid,
+                                                     const char* className) const
 {
-  return m_attachSceneScript && m_attachSceneScript(uuid, className);
+  return m_attachSceneScript ? m_attachSceneScript(uuid, className) : 0;
 }
 
 bool ScriptEngine::previewSceneScript(const char* uuid,
@@ -248,22 +255,25 @@ void ScriptEngine::stop(const char* uuid,
   }
 }
 
-void ScriptEngine::fixedUpdate(const char* uuid,
-                               const char* className,
+bool ScriptEngine::needsTick(const ScriptInstanceHandle handle, const TickNeed need) const
+{
+  return ScriptTickBindingsProvider::needsTick(handle, need);
+}
+
+void ScriptEngine::fixedUpdate(const ScriptInstanceHandle handle,
                                const float dt) const
 {
   if (m_fixedUpdate)
   {
-    m_fixedUpdate(uuid, className, dt);
+    m_fixedUpdate(handle, dt);
   }
 }
 
-void ScriptEngine::variableUpdate(const char* uuid,
-                                  const char* className) const
+void ScriptEngine::variableUpdate(const ScriptInstanceHandle handle) const
 {
   if (m_variableUpdate)
   {
-    m_variableUpdate(uuid, className);
+    m_variableUpdate(handle);
   }
 }
 

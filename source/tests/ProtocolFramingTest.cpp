@@ -361,6 +361,13 @@ TEST(ProtocolFraming, PlaySoundIsNamedAndNotAMutation)
   EXPECT_FALSE(net::isMutationMessage(net::MessageType::playSound));
 }
 
+TEST(ProtocolFraming, PreloadSoundsIsNamedLastAndNotAMutation)
+{
+  EXPECT_EQ(net::messageTypeName(net::MessageType::preloadSounds), "preloadSounds");
+  EXPECT_EQ(static_cast<std::size_t>(net::MessageType::preloadSounds) + 1, net::messageTypeCount);
+  EXPECT_FALSE(net::isMutationMessage(net::MessageType::preloadSounds));
+}
+
 TEST(ProtocolFraming, TheScenePreviewMessagesAreNamedAndNotMutations)
 {
   EXPECT_EQ(net::messageTypeName(net::MessageType::previewSceneScript), "previewSceneScript");
@@ -369,10 +376,9 @@ TEST(ProtocolFraming, TheScenePreviewMessagesAreNamedAndNotMutations)
   EXPECT_FALSE(net::isMutationMessage(net::MessageType::scenePreview));
 }
 
-TEST(ProtocolFraming, TheCursorLockMessageIsNamedLastAndNotAMutation)
+TEST(ProtocolFraming, TheCursorLockMessageIsNamedAndNotAMutation)
 {
   EXPECT_EQ(net::messageTypeName(net::MessageType::cursorLock), "cursorLock");
-  EXPECT_EQ(static_cast<std::size_t>(net::MessageType::cursorLock) + 1, net::messageTypeCount);
   EXPECT_FALSE(net::isMutationMessage(net::MessageType::cursorLock));
 }
 

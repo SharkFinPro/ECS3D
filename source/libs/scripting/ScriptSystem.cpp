@@ -304,8 +304,12 @@ void ScriptSystem::fixedUpdate(SceneAsset& scene, const float dt)
 
     startSceneScriptIfNeeded(scene.getUUID(), className);
 
-    const auto timing = m_times->measure(className);
-    m_engine->fixedUpdate(uuids::to_string(scene.getUUID()).c_str(), className.c_str(), dt);
+    const auto handle = m_attachedSceneScripts.at(cacheKey(scene.getUUID(), className)).handle;
+    if (m_engine->needsTick(handle, TickNeed::fixedUpdate))
+    {
+      const auto timing = m_times->measure(className);
+      m_engine->fixedUpdate(handle, dt);
+    }
   }
 
   fixedUpdateObjects(*objectManager, dt);
@@ -326,12 +330,15 @@ void ScriptSystem::fixedUpdateObjects(ObjectManager& objectManager, const float 
       // Lazily (re)create the instance if needed - restores instances after a hot reload, and covers a
       // script added to a running scene (new component, or an object spawned by World.spawnObject/
       // spawnPrefab).
-      if (!isAttached(object->getUUID(), script->getClassName()))
+      const auto uuid = object->getUUID();
+      const auto className = script->getClassName();
+      if (!isAttached(uuid, className))
       {
         attach(*object, script);
       }
 
-      if (!isAttached(object->getUUID(), script->getClassName()))
+      const auto* instance = m_attachedIndex.instanceOf(uuid, className);
+      if (!instance)
       {
         continue;
       }
@@ -339,11 +346,13 @@ void ScriptSystem::fixedUpdateObjects(ObjectManager& objectManager, const float 
       // The scene is running here (fixedUpdate is only called while it is), so any instance that isn't
       // started yet - whether just attached above or attached earlier by attachAll while the snapshot
       // was built - gets its one start() before this first tick.
-      startIfNeeded(object->getUUID(), script->getClassName());
+      startIfNeeded(uuid, className);
 
-      const auto className = script->getClassName();
-      const auto timing = m_times->measure(className);
-      m_engine->fixedUpdate(object->getUUIDCString(), className.c_str(), dt);
+      if (m_engine->needsTick(instance->handle, TickNeed::fixedUpdate))
+      {
+        const auto timing = m_times->measure(className);
+        m_engine->fixedUpdate(instance->handle, dt);
+      }
     }
   }
 }
@@ -391,8 +400,12 @@ void ScriptSystem::variableUpdate(SceneAsset& scene)
 
     startSceneScriptIfNeeded(scene.getUUID(), className);
 
-    const auto timing = m_times->measure(className);
-    m_engine->variableUpdate(uuids::to_string(scene.getUUID()).c_str(), className.c_str());
+    const auto handle = m_attachedSceneScripts.at(cacheKey(scene.getUUID(), className)).handle;
+    if (m_engine->needsTick(handle, TickNeed::variableUpdate))
+    {
+      const auto timing = m_times->measure(className);
+      m_engine->variableUpdate(handle);
+    }
   }
 
   variableUpdateObjects(*objectManager);
@@ -412,7 +425,10 @@ void ScriptSystem::variableUpdateObjects(ObjectManager& objectManager)
 
       // Only run instances that have already been attached (fixedUpdate owns lazy attachment); a script
       // added this same tick waits for fixedUpdate to attach it and runs variableUpdate from next tick on.
-      if (!isAttached(object->getUUID(), script->getClassName()))
+      const auto uuid = object->getUUID();
+      const auto className = script->getClassName();
+      const auto* instance = m_attachedIndex.instanceOf(uuid, className);
+      if (!instance)
       {
         continue;
       }
@@ -420,11 +436,13 @@ void ScriptSystem::variableUpdateObjects(ObjectManager& objectManager)
       // attachAll (run from broadcastSnapshot, running or not) can attach an instance before the scene's
       // tick loop ever reaches it; start it here, before its first variableUpdate, since the scene is
       // running whenever this runs.
-      startIfNeeded(object->getUUID(), script->getClassName());
+      startIfNeeded(uuid, className);
 
-      const auto className = script->getClassName();
-      const auto timing = m_times->measure(className);
-      m_engine->variableUpdate(object->getUUIDCString(), className.c_str());
+      if (m_engine->needsTick(instance->handle, TickNeed::variableUpdate))
+      {
+        const auto timing = m_times->measure(className);
+        m_engine->variableUpdate(instance->handle);
+      }
     }
   }
 }
@@ -832,7 +850,8 @@ void ScriptSystem::attach(const Object& object, const std::shared_ptr<Script>& s
 
   const auto uuidStr = uuids::to_string(uuid);
 
-  if (!m_engine->attachScript(uuidStr.c_str(), className.c_str()))
+  const auto handle = m_engine->attachScript(uuidStr.c_str(), className.c_str());
+  if (!handle)
   {
     if (m_unresolved.add(uuid, className, script))
     {
@@ -846,7 +865,7 @@ void ScriptSystem::attach(const Object& object, const std::shared_ptr<Script>& s
   }
 
   m_attached.emplace(key, AttachedScript{ uuid, className, script });
-  m_attachedIndex.attach(uuid, className);
+  m_attachedIndex.attach(uuid, className, handle);
 
   // Cache the instance's exposed fields (name/type) so we can read them back later for snapshots.
   auto& fields = m_fieldCache[key];
@@ -891,7 +910,8 @@ void ScriptSystem::detachOrphans(const ObjectManager& objectManager)
         continue;
       }
 
-      liveScripts.emplace(cacheKey(object->getUUID(), script->getClassName()), script.get());
+      // The object's cached uuid string, since this runs for every script every tick.
+      liveScripts.emplace(std::string(object->getUUIDCString()) + "_" + script->getClassName(), script.get());
     }
   });
 
@@ -927,10 +947,17 @@ void ScriptSystem::detachOrphans(const ObjectManager& objectManager)
 
 void ScriptSystem::startIfNeeded(const uuids::uuid& uuid, const std::string& className)
 {
-  if (!m_started.insert(cacheKey(uuid, className)).second)
+  // The flag spares the running tick loop building the key.
+  auto* instance = m_attachedIndex.instanceOf(uuid, className);
+  if ((instance && instance->started) || !m_started.insert(cacheKey(uuid, className)).second)
   {
     // Already started - m_started.insert only returns true the first time a key is added.
     return;
+  }
+
+  if (instance)
+  {
+    instance->started = true;
   }
 
   const auto timing = m_times->measure(className);
@@ -950,7 +977,8 @@ void ScriptSystem::attachSceneScript(const SceneAsset& scene, const std::shared_
 
   const auto uuidStr = uuids::to_string(uuid);
 
-  if (!m_engine->attachSceneScript(uuidStr.c_str(), className.c_str()))
+  const auto handle = m_engine->attachSceneScript(uuidStr.c_str(), className.c_str());
+  if (!handle)
   {
     if (m_unresolvedSceneScripts.add(uuid, className, script))
     {
@@ -963,7 +991,7 @@ void ScriptSystem::attachSceneScript(const SceneAsset& scene, const std::shared_
     return;
   }
 
-  m_attachedSceneScripts.emplace(key, AttachedSceneScript{ uuid, className, script });
+  m_attachedSceneScripts.emplace(key, AttachedSceneScript{ uuid, className, script, handle });
 
   auto& fields = m_fieldCache[key];
   fields.clear();

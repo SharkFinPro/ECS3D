@@ -49,6 +49,12 @@ A script's cursor lock wish is a `cursorLock` message (`data/CursorLockReplicati
 player's connection alone when that connection's state changes. A view starts unlocked. What the view does with it is
 in [camera-and-input.md](camera-and-input.md).
 
+The clips scripts preload (`World.preloadSound`) travel as `preloadSounds` messages: a `uint32` count from 1 to
+`maxPreloadedSounds` and that many clip uuids (`data/SoundPreload.{h,cpp}`). The server sends new ones to the
+joined connections ahead of that iteration's sounds, and the whole list to a connection after its join reply. It
+forgets the list when it stops the scripts: a stop, a scene switch or a project load. The message raised
+`TransportBackend.ProtocolVersion`. See [audio.md](audio.md#preloading).
+
 Every snapshot is sent for a `net::SnapshotReason` that `broadcastSnapshot` requires of its caller, and `ServerApp`
 records its payload size (without the type byte the traffic counters add), build time and recipients in a 32-entry
 `net::SnapshotLog`; the stats line reports the largest since the previous line.
@@ -280,6 +286,17 @@ Runtime structural changes from a *script* (spawn/destroy) take a third path: li
 its scene incrementally — kept off the full-snapshot path so frequent spawning stays cheap. A destroyed subtree
 is one `objectDestroyed` per object, children first, since applying one moves that object's children up a level.
 Build/apply live in `data/Replication.{h,cpp}`; a late joiner still gets the objects via the normal join snapshot.
+
+A script's `World.setParent` is sent as the editor's replayed `reparentObject` `sceneEdit`, one per move, in the order
+made (`replication::applyReplayedEdit` on the view). A spawn not yet sent is packed before each move, so a view holds
+the tree the move was made on. After the tick's spawns, each moved object's `Transform` follows as an `editComponent`,
+since a view's replay keeps the world transform of its own, possibly older, values. All of this goes ahead of the
+`stateDelta`, whose local transforms are relative to the new parent. A spawn packed ahead of a move is also resent
+whole as `objectComponentsChanged`. No object is packed whole while a move is unsent, since a view reconciles
+children only among an object's current ones. So when a scene event handler moves something, the same call sends
+another round (moves, spawns, transforms, destroys, events) before the changed objects. Handlers run in at most
+`maxStructuralHandlerRounds` (4) rounds. Moves made by the last one are sent without running handlers, and the
+spawn and destroy events still owed wait for the next call.
 The join, playerSlot, sceneStatus and editStatus payloads are built and parsed there too
 (`replication::buildJoin`/`parseJoinNonce`, `buildPlayerSlot`/`parsePlayerSlot`,
 `buildSceneStatus`/`parseSceneStatus`, `buildEditStatus`/`parseEditStatus`); each parser returns nullopt on a

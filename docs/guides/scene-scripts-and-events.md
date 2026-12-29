@@ -114,7 +114,8 @@ The rules:
   is refused with a warning.
 - A subscription ends when its script stops or is removed, and all of them end on a script reload. The
   restarted scripts subscribe again in `start()`.
-- Each handler runs under its own script's safety net. If one throws, only that script is marked as failed.
+- Each handler runs under its own script's safety net. If one throws, only that script is marked as failed, or
+  keeps running if its class has [`[ContinueAfterException]`](your-first-script.md#keeping-a-script-running-after-an-error).
   The publisher and the other subscribers are not affected.
 - Handlers may publish further events, but only 16 levels deep. Past that, the publish is refused with a
   warning, which stops loops between scripts.

@@ -48,6 +48,11 @@ internal sealed class Scheduler
     private readonly List<TimerHandle> _timers = new();
     private double _now;
 
+    // Called when the first timer is added and when the last one goes.
+    internal Action? ActivityChanged { get; set; }
+
+    internal bool hasTimers => _timers.Count > 0;
+
     public TimerHandle after(float seconds, Action action)
     {
         if (action == null)
@@ -78,7 +83,10 @@ internal sealed class Scheduler
         return Add(new TimerHandle(this, _now + seconds, seconds, true, action));
     }
 
-    public void tick(float dt)
+    public void tick(float dt) => tick(dt, static _ => false);
+
+    // isDropped says whether a callback's exception is dealt with, so the remaining timers still run.
+    public void tick(float dt, Func<Exception, bool> isDropped)
     {
         if (!float.IsFinite(dt) || dt <= 0f)
         {
@@ -106,15 +114,36 @@ internal sealed class Scheduler
                 timer.cancel();
             }
 
-            timer.Action();
+            try
+            {
+                timer.Action();
+            }
+            catch (Exception ex)
+            {
+                if (!isDropped(ex))
+                {
+                    throw;
+                }
+            }
         }
     }
 
-    internal void Remove(TimerHandle timer) => _timers.Remove(timer);
+    internal void Remove(TimerHandle timer)
+    {
+        if (_timers.Remove(timer) && _timers.Count == 0)
+        {
+            ActivityChanged?.Invoke();
+        }
+    }
 
     private TimerHandle Add(TimerHandle timer)
     {
         _timers.Add(timer);
+        if (_timers.Count == 1)
+        {
+            ActivityChanged?.Invoke();
+        }
+
         return timer;
     }
 

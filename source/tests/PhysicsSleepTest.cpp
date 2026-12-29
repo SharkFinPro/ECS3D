@@ -273,3 +273,58 @@ TEST(PhysicsSleep, ChangingASleepersLayerWakesIt)
 
   EXPECT_FALSE(box.body->isAsleep());
 }
+
+namespace {
+  // A body whose only collider is on a child object without a body of its own, resting on the floor.
+  struct Footed {
+    std::shared_ptr<RigidBody> body;
+    std::shared_ptr<Object> foot;
+  };
+
+  Footed addFooted(const World& world)
+  {
+    const auto object = addObject(world.scene, "Footed", { 0, 1.0f, 0 });
+    const auto foot = fixtures::addChildObject(world.scene, "Foot", object);
+    fixtures::addBoxCollider(foot);
+
+    return { addBody(object, true), foot };
+  }
+}
+
+TEST(PhysicsSleep, MovingASleepersColliderUnderASleepingBodyWakesBoth)
+{
+  World world;
+  const auto footed = addFooted(world);
+  const auto other = world.box("Other", { 8.0f, 1.0f, 0 });
+  world.run(3 * ticksPerSecond);
+  ASSERT_TRUE(footed.body->isAsleep());
+  ASSERT_TRUE(other.body->isAsleep());
+
+  // Positive control: a tick with nothing moved leaves both asleep.
+  world.step();
+  ASSERT_TRUE(footed.body->isAsleep());
+
+  world.scene.objectManager->moveObject(footed.foot, other.object, true);
+  world.step();
+
+  EXPECT_FALSE(footed.body->isAsleep());
+  EXPECT_FALSE(other.body->isAsleep());
+}
+
+TEST(PhysicsSleep, MovingASleepersColliderUnderAnAwakeBodyWakesIt)
+{
+  World world;
+  const auto footed = addFooted(world);
+  world.run(3 * ticksPerSecond);
+  ASSERT_TRUE(footed.body->isAsleep());
+
+  const auto other = world.box("Other", { 8.0f, 10.0f, 0 });
+  world.step();
+  ASSERT_TRUE(footed.body->isAsleep());
+  ASSERT_FALSE(other.body->isAsleep());
+
+  world.scene.objectManager->moveObject(footed.foot, other.object, true);
+  world.step();
+
+  EXPECT_FALSE(footed.body->isAsleep());
+}

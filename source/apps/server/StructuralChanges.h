@@ -5,8 +5,11 @@
 #include <Protocol.h>
 #include <Replication.h>
 #include <SceneObjectDiff.h>
+#include <SoundPreload.h>
 #include <objects/Object.h>
 #include <objects/ObjectManager.h>
+#include <objects/Reparent.h>
+#include <objects/components/Transform.h>
 #include <objects/components/Component.h>
 #include <cstdint>
 #include <algorithm>
@@ -16,20 +19,49 @@
 #include <uuid.h>
 #include <vector>
 
-// What a tick's scripts did to the scene, replicated after the tick. The take callables stand in for
-// BindingContext's buffers (scripting can't reach the net layer) so the order they are read in is testable;
-// objectManager is null while no scene is loaded.
-template <typename TakeComponentEdits, typename TakeSpawned, typename TakeDestroyed, typename TakeChanged,
-          typename Broadcast, typename NotifyObjectEvents>
-void replicateStructuralChanges(ObjectManager* objectManager, TakeComponentEdits&& takeComponentEdits,
-                                TakeSpawned&& takeSpawned, TakeDestroyed&& takeDestroyed, TakeChanged&& takeChanged,
-                                Broadcast&& broadcast, NotifyObjectEvents&& notifyObjectEvents)
+template <typename Broadcast>
+void broadcastMovedTransforms(const ObjectManager* objectManager, const std::vector<uuids::uuid>& moved,
+                              Broadcast&& broadcast)
+{
+  for (const auto& uuid : moved)
+  {
+    const auto object = objectManager ? objectManager->getObjectByUUID(uuid) : nullptr;
+    if (!object)
+    {
+      continue;
+    }
+
+    if (const auto transform = object->getComponent<Transform>(ComponentType::transform))
+    {
+      broadcast(replication::buildComponentEdit(uuid, transform));
+    }
+  }
+}
+
+// The most times in one call that handlers run and have their moves sent after them.
+inline constexpr int maxStructuralHandlerRounds = 4;
+
+template <typename TakeComponentEdits, typename Broadcast>
+void broadcastComponentEdits(TakeComponentEdits&& takeComponentEdits, Broadcast&& broadcast)
 {
   // A script's component edit (e.g. swapping a model/texture) isn't covered by the per-tick state delta,
   // which only carries Transform, so it replicates like an editor edit.
   for (const auto& [objectUUID, component] : takeComponentEdits())
   {
     broadcast(replication::buildComponentEdit(objectUUID, component));
+  }
+}
+
+// One batch of moves, spawns and destroys, up to the handlers the spawns and destroys run.
+template <typename TakeSpawned, typename TakeDestroyed, typename Broadcast, typename NotifyObjectEvents>
+void replicateStructuralRound(ObjectManager* objectManager, const ScriptMoves& moves, TakeSpawned&& takeSpawned,
+                              TakeDestroyed&& takeDestroyed, Broadcast&& broadcast,
+                              NotifyObjectEvents&& notifyObjectEvents)
+{
+  // Moves go out in the order they were made, after the spawns that preceded each.
+  for (const auto& message : moves.messages)
+  {
+    broadcast(message);
   }
 
   // Spawns go out before destroys, both before the flush. A spawned object is still pending here, so its
@@ -40,6 +72,10 @@ void replicateStructuralChanges(ObjectManager* objectManager, TakeComponentEdits
     broadcast(replication::buildObjectSpawned(*object));
   }
 
+  // A view's replayed move keeps the world transform its own copy had, so the server's local one follows. It
+  // goes ahead of the state delta, which carries local transforms under the new parent.
+  broadcastMovedTransforms(objectManager, moves.moved, broadcast);
+
   const auto destroyed = takeDestroyed();
   for (const auto& uuid : destroyed)
   {
@@ -47,7 +83,9 @@ void replicateStructuralChanges(ObjectManager* objectManager, TakeComponentEdits
   }
 
   // Listed before the flush: a destroyed root no longer holds the children it left behind.
-  const auto spawnedSubtrees = sceneObjectDiff::flattenSubtrees(spawned);
+  auto spawnedSubtrees = moves.spawned;
+  const auto laterSubtrees = sceneObjectDiff::flattenSubtrees(spawned);
+  spawnedSubtrees.insert(spawnedSubtrees.end(), laterSubtrees.begin(), laterSubtrees.end());
 
   // Additions flush before deletions, so an object spawned then destroyed in the same pass is a real member
   // of the list by the time the delete pass looks for it.
@@ -67,9 +105,54 @@ void replicateStructuralChanges(ObjectManager* objectManager, TakeComponentEdits
     }
   }
 
-  // Handlers run here can spawn or destroy too; those land in the buffers for the next call rather than
-  // recursing.
   notifyObjectEvents(spawnedUUIDs, destroyed);
+}
+
+// What a tick's scripts did to the scene, replicated after the tick. The take callables stand in for
+// BindingContext's buffers (scripting can't reach the net layer) so the order they are read in is testable;
+// objectManager is null while no scene is loaded. Returns the spawned objects handlers have not been told of,
+// which the caller puts back for the next call.
+template <typename TakeComponentEdits, typename TakeMoves, typename TakeSpawned, typename TakeDestroyed,
+          typename TakeChanged, typename Broadcast, typename NotifyObjectEvents>
+std::vector<uuids::uuid> replicateStructuralChanges(ObjectManager* objectManager,
+                                                    TakeComponentEdits&& takeComponentEdits, TakeMoves&& takeMoves,
+                                                    TakeSpawned&& takeSpawned, TakeDestroyed&& takeDestroyed,
+                                                    TakeChanged&& takeChanged, Broadcast&& broadcast,
+                                                    NotifyObjectEvents&& notifyObjectEvents)
+{
+  broadcastComponentEdits(takeComponentEdits, broadcast);
+  ScriptMoves moves = takeMoves();
+
+  // A handler's spawns and destroys wait for the next call, unless it also moved something: the changed objects
+  // below are packed with their current subtrees, so every move must be sent first.
+  for (int round = 1;; ++round)
+  {
+    replicateStructuralRound(objectManager, moves, takeSpawned, takeDestroyed, broadcast, notifyObjectEvents);
+
+    moves = takeMoves();
+    if (moves.messages.empty() || round == maxStructuralHandlerRounds)
+    {
+      break;
+    }
+
+    broadcastComponentEdits(takeComponentEdits, broadcast);
+  }
+
+  // Still moving after the last round: these moves go out without running handlers, which could move again.
+  std::vector<uuids::uuid> unannounced;
+  if (!moves.messages.empty())
+  {
+    for (const auto& message : moves.messages)
+    {
+      broadcast(message);
+    }
+    broadcastMovedTransforms(objectManager, moves.moved, broadcast);
+    if (objectManager)
+    {
+      objectManager->flushPendingAdditions();
+    }
+    unannounced = moves.spawned;
+  }
 
   // A script's addComponent/removeComponent already applied to each object listed here, but the per-tick
   // delta doesn't carry it, so each changed object's packed state goes out as its own message. Taken after
@@ -85,6 +168,19 @@ void replicateStructuralChanges(ObjectManager* objectManager, TakeComponentEdits
         broadcast(replication::buildObjectComponentsChanged(*object));
       }
     }
+  }
+
+  return unannounced;
+}
+
+// Sends clips to load to the given connections: the new ones to every joined view, or all of them to one joining.
+template <typename SendToConnections>
+void replicatePreloads(const std::vector<uuids::uuid>& clips, const std::vector<int32_t>& connections,
+                       SendToConnections&& sendToConnections)
+{
+  if (!clips.empty() && !connections.empty())
+  {
+    sendToConnections(connections, replication::buildPreloadSounds(clips));
   }
 }
 

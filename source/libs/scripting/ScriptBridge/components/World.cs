@@ -24,6 +24,11 @@ public unsafe struct WorldBindings
     public delegate* unmanaged<IntPtr> getPlayerSlots;
     public delegate* unmanaged<IntPtr, float, float, float, float, byte, SoundShape, bool> playSoundShaped;
     public delegate* unmanaged<int, IntPtr, float, float, float, float, byte, SoundShape, bool> playSoundShapedFor;
+    public delegate* unmanaged<IntPtr, bool> preloadSound;
+    public delegate* unmanaged<IntPtr, IntPtr> getParent;
+    public delegate* unmanaged<IntPtr, IntPtr> getChildren;
+    public delegate* unmanaged<IntPtr, IntPtr, IntPtr> findChild;
+    public delegate* unmanaged<IntPtr, IntPtr, bool, bool> setParent;
 }
 
 // Mirrors the native SoundShape.
@@ -96,6 +101,76 @@ public static unsafe class World
         finally
         {
             Marshal.FreeCoTaskMem(namePtr);
+            Marshal.FreeCoTaskMem(uuidPtr);
+        }
+    }
+
+    // The parent's uuid, or "" for an object at the scene root and for an unknown uuid.
+    public static string getParent(string uuid)
+    {
+        var uuidPtr = Marshal.StringToCoTaskMemUTF8(uuid);
+        try
+        {
+            return Marshal.PtrToStringUTF8(NativeBindings.World.getParent(uuidPtr)) ?? "";
+        }
+        finally
+        {
+            Marshal.FreeCoTaskMem(uuidPtr);
+        }
+    }
+
+    // The children's uuids in sibling order; empty for a leaf and for an unknown uuid.
+    public static string[] getChildren(string uuid)
+    {
+        var uuidPtr = Marshal.StringToCoTaskMemUTF8(uuid);
+        try
+        {
+            var raw = Marshal.PtrToStringUTF8(NativeBindings.World.getChildren(uuidPtr)) ?? "";
+            return raw.Length == 0 ? Array.Empty<string>() : raw.Split(',');
+        }
+        finally
+        {
+            Marshal.FreeCoTaskMem(uuidPtr);
+        }
+    }
+
+    // The first descendant of uuid with this name, or "". An object's direct children are checked before any
+    // of their descendants, then each child's subtree in turn, so a child wins over an earlier grandchild.
+    public static string findChild(string uuid, string name)
+    {
+        var uuidPtr = Marshal.StringToCoTaskMemUTF8(uuid);
+        var namePtr = Marshal.StringToCoTaskMemUTF8(name);
+        try
+        {
+            return Marshal.PtrToStringUTF8(NativeBindings.World.findChild(uuidPtr, namePtr)) ?? "";
+        }
+        finally
+        {
+            Marshal.FreeCoTaskMem(namePtr);
+            Marshal.FreeCoTaskMem(uuidPtr);
+        }
+    }
+
+    // Move an object under parentUuid ("" for the scene root), keeping where it is in the world. It goes last
+    // among its new siblings. A RigidBody stays the object's own and keeps simulating under its parent.
+    // Returns false, with a warning, for an unknown object or parent, itself or one of its descendants, an
+    // object being destroyed, a tree nested too deep, and while the scene is stopped. The move lasts until the
+    // scene stops.
+    public static bool setParent(string uuid, string parentUuid) => setParent(uuid, parentUuid, true);
+
+    // With keepWorldTransform false the object keeps its local transform, so it is placed relative to the new
+    // parent.
+    public static bool setParent(string uuid, string parentUuid, bool keepWorldTransform)
+    {
+        var uuidPtr = Marshal.StringToCoTaskMemUTF8(uuid);
+        var parentPtr = Marshal.StringToCoTaskMemUTF8(parentUuid);
+        try
+        {
+            return NativeBindings.World.setParent(uuidPtr, parentPtr, keepWorldTransform);
+        }
+        finally
+        {
+            Marshal.FreeCoTaskMem(parentPtr);
             Marshal.FreeCoTaskMem(uuidPtr);
         }
     }
@@ -358,11 +433,29 @@ public static unsafe class World
     public static string spawnEffect(string effectUuid, Vector3 position)
         => spawnEffect(effectUuid, position, Vector3.Zero);
 
+    // Ask every client to load an audio asset now, so that playing it later does not wait for the file. Call it
+    // ahead of time, such as from start(). Clients keep the clip while the scene runs, and one that joins later
+    // loads it too. Returns false when clipUuid isn't an audio asset, the scene is stopped or the scene run already
+    // preloads 64 other clips.
+    public static bool preloadSound(string clipUuid)
+    {
+        var uuidPtr = Marshal.StringToCoTaskMemUTF8(clipUuid);
+        try
+        {
+            return NativeBindings.World.preloadSound(uuidPtr);
+        }
+        finally
+        {
+            Marshal.FreeCoTaskMem(uuidPtr);
+        }
+    }
+
     // Play an audio asset once at a fixed position, heard by every joined client and attenuated by each one's
     // distance from it. Nothing is spawned, so there is nothing to move, and the sound cannot be stopped. volume is
     // clamped to [0, 1]. Returns false, sending nothing, when clipUuid isn't an audio asset, an argument isn't
     // finite, the group is unknown, the scene is stopped or too many sounds were played this tick. The first time a
-    // client plays a clip the sound may be dropped while the file loads, even though this returned true.
+    // client plays a clip the sound may be dropped while the file loads, even though this returned true; see
+    // preloadSound.
     public static bool playSound(string clipUuid, Vector3 position, float volume = 1f,
                                  AudioGroup group = AudioGroup.Effects)
         => playOneShot(null, clipUuid, position, volume, group, null);

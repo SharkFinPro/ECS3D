@@ -1,9 +1,14 @@
 #include "BindingContext.h"
+#include <EditBroadcast.h>
 #include <Log.h>
+#include <Replication.h>
+#include <SceneObjectDiff.h>
+#include <SoundPreload.h>
 #include <objects/Object.h>
 #include <objects/ObjectManager.h>
 #include <objects/components/Component.h>
 #include <objects/components/PlayerController.h>
+#include <nlohmann/json.hpp>
 #include <algorithm>
 #include <cmath>
 #include <string>
@@ -13,12 +18,14 @@ ObjectManager* BindingContext::s_objectManager = nullptr;
 AssetRegistry* BindingContext::s_assetRegistry = nullptr;
 std::vector<std::shared_ptr<Object>> BindingContext::s_spawned;
 std::vector<uuids::uuid> BindingContext::s_destroyed;
+ScriptMoves BindingContext::s_moves;
 std::vector<std::pair<uuids::uuid, std::shared_ptr<Component>>> BindingContext::s_componentEdits;
 std::vector<uuids::uuid> BindingContext::s_structuralComponentChanges;
 std::vector<OneShotSound> BindingContext::s_sounds;
 std::size_t BindingContext::s_soundsThisTick = 0;
 bool BindingContext::s_soundCapWarned = false;
 std::unordered_set<uuids::uuid> BindingContext::s_cursorLockWishes;
+BindingContext::Preloads BindingContext::s_preloads;
 float BindingContext::s_stepSeconds = BindingContext::defaultStepSeconds;
 BindingContext::AttachSpawnedFn BindingContext::s_attachSpawned = nullptr;
 void* BindingContext::s_attachContext = nullptr;
@@ -52,9 +59,11 @@ BindingContext::PreviewScope::PreviewScope(ObjectManager& objectManager)
     m_componentEdits(std::exchange(s_componentEdits, {})),
     m_structuralComponentChanges(std::exchange(s_structuralComponentChanges, {})),
     m_sounds(std::exchange(s_sounds, {})),
+    m_moves(std::exchange(s_moves, {})),
     m_soundsThisTick(std::exchange(s_soundsThisTick, 0)),
     m_soundCapWarned(std::exchange(s_soundCapWarned, false)),
-    m_cursorLockWishes(std::exchange(s_cursorLockWishes, {}))
+    m_cursorLockWishes(std::exchange(s_cursorLockWishes, {})),
+    m_preloads(std::exchange(s_preloads, {}))
 {}
 
 BindingContext::PreviewScope::~PreviewScope()
@@ -65,9 +74,11 @@ BindingContext::PreviewScope::~PreviewScope()
   s_componentEdits = std::move(m_componentEdits);
   s_structuralComponentChanges = std::move(m_structuralComponentChanges);
   s_sounds = std::move(m_sounds);
+  s_moves = std::move(m_moves);
   s_soundsThisTick = m_soundsThisTick;
   s_soundCapWarned = m_soundCapWarned;
   s_cursorLockWishes = std::move(m_cursorLockWishes);
+  s_preloads = std::move(m_preloads);
 }
 
 void BindingContext::setStepSeconds(const float stepSeconds)
@@ -111,6 +122,45 @@ void BindingContext::recordSpawn(const std::shared_ptr<Object>& object)
 void BindingContext::recordDestroy(const uuids::uuid& objectUUID)
 {
   s_destroyed.push_back(objectUUID);
+}
+
+void BindingContext::sealSpawns()
+{
+  const auto spawned = takeSpawned();
+
+  const auto carried = sceneObjectDiff::flattenSubtrees(spawned);
+  s_moves.spawned.insert(s_moves.spawned.end(), carried.begin(), carried.end());
+
+  for (const auto& object : spawned)
+  {
+    s_moves.messages.push_back(replication::buildObjectSpawned(*object));
+    // Resent whole later, with what changed after it was packed.
+    recordStructuralComponentChange(object->getUUID());
+  }
+}
+
+void BindingContext::recordMove(const Object& object, const Object* parent)
+{
+  const auto objectUUID = object.getUUID();
+  const auto parentUUID = parent ? parent->getUUID() : uuids::uuid{};
+
+  s_moves.messages.push_back(replication::buildSceneEditMessage(
+    replication::buildReparentObject(objectUUID, parent ? &parentUUID : nullptr)));
+
+  if (std::ranges::find(s_moves.moved, objectUUID) == s_moves.moved.end())
+  {
+    s_moves.moved.push_back(objectUUID);
+  }
+}
+
+void BindingContext::deferSpawnEvents(const std::vector<uuids::uuid>& spawned)
+{
+  s_moves.spawned.insert(s_moves.spawned.end(), spawned.begin(), spawned.end());
+}
+
+ScriptMoves BindingContext::takeMoves()
+{
+  return std::exchange(s_moves, {});
 }
 
 std::vector<std::shared_ptr<Object>> BindingContext::takeSpawned()
@@ -236,6 +286,47 @@ std::unordered_set<int32_t> BindingContext::resolveCursorLockSlots(const ObjectM
   });
 
   return slots;
+}
+
+bool BindingContext::recordPreload(const uuids::uuid& clip)
+{
+  if (std::ranges::find(s_preloads.clips, clip) != s_preloads.clips.end())
+  {
+    return true;
+  }
+
+  if (s_preloads.clips.size() >= maxPreloadedSounds)
+  {
+    if (!s_preloads.capWarned)
+    {
+      Log::warn(LogCategory::script, "World.preloadSound: more than " + std::to_string(maxPreloadedSounds)
+        + " clips in one scene run; the rest are not preloaded.");
+      s_preloads.capWarned = true;
+    }
+
+    return false;
+  }
+
+  s_preloads.clips.push_back(clip);
+  return true;
+}
+
+std::vector<uuids::uuid> BindingContext::takeNewPreloads()
+{
+  std::vector<uuids::uuid> added(s_preloads.clips.begin() + static_cast<std::ptrdiff_t>(s_preloads.sent),
+                                 s_preloads.clips.end());
+  s_preloads.sent = s_preloads.clips.size();
+  return added;
+}
+
+const std::vector<uuids::uuid>& BindingContext::getPreloads()
+{
+  return s_preloads.clips;
+}
+
+void BindingContext::discardPreloads()
+{
+  s_preloads = {};
 }
 
 void BindingContext::setRaycast(const RaycastFn raycast)

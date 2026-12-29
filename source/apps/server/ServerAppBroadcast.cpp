@@ -274,9 +274,10 @@ void ServerApp::broadcastStructuralChanges() const
 {
   const auto scene = m_sceneManager->getCurrentScene();
 
-  replicateStructuralChanges(
+  const auto unannounced = replicateStructuralChanges(
     scene ? scene->getObjectManager().get() : nullptr,
     BindingContext::takeComponentEdits,
+    BindingContext::takeMoves,
     BindingContext::takeSpawned,
     BindingContext::takeDestroyed,
     BindingContext::takeStructuralComponentChanges,
@@ -285,6 +286,8 @@ void ServerApp::broadcastStructuralChanges() const
     {
       notifyObjectEvents(spawned, destroyed);
     });
+
+  BindingContext::deferSpawnEvents(unannounced);
 }
 
 void ServerApp::sendCursorLocks()
@@ -305,6 +308,14 @@ void ServerApp::sendCursorLocks()
   {
     m_netServer->sendTo(connId, replication::buildCursorLock(locked));
   }
+}
+
+void ServerApp::sendPreloads(const std::vector<uuids::uuid>& clips, const std::vector<int32_t>& connections) const
+{
+  replicatePreloads(clips, connections, [this](const std::vector<int32_t>& to, const net::Message& message)
+  {
+    m_netServer->sendToConnections(to, message);
+  });
 }
 
 void ServerApp::broadcastSounds() const
