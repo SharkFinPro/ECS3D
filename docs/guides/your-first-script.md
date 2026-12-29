@@ -60,6 +60,9 @@ Every `ScriptBase` has these members:
   versions, `F1`, `F4` to `F9` and `F12`. F2, F3, F10 and F11 belong to the engine's apps. `input.viewSize()` is
   the size of the player's view in pixels, or zero before it is known. In the editor, a key used in a Ctrl or Alt
   keybind such as Ctrl+S does not reach the game, but the Ctrl or Alt key itself does.
+  `setCursorLocked(true)` hides that player's cursor so `mouseDelta()` turns without end. Escape, lost focus
+  and open menus free it, and no mouse movement arrives while it is free. The wish belongs to the object that asked:
+  it lasts until that object sets it back, is destroyed, or the scene stops, even if the script is removed.
 - `camera`: this object's Camera component.
 - `EntityId`: the object's uuid, a string.
 

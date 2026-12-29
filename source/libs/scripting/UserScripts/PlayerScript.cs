@@ -22,6 +22,13 @@ public class PlayerScript : ScriptBase
     [ExposeToEditor("Invert Look")]
     private bool m_invertLook = false;
 
+    // Look with the mouse alone, the cursor locked and hidden, rather than while the right button is held.
+    [ExposeToEditor("Lock Cursor")]
+    private bool m_lockCursor = false;
+
+    // So that turning the option off withdraws only a wish this script made.
+    private bool m_askedForLock = false;
+
     // The share of the gap between the player's horizontal velocity and the one it steers for that it closes each
     // tick, on the ground or in the air.
     private const float Grip = 0.1f;
@@ -79,12 +86,16 @@ public class PlayerScript : ScriptBase
     public override void start()
     {
         seedLookFromTransform();
+        // A reload makes a new instance, but the object's wish stays.
+        m_askedForLock = input.isCursorLocked();
 
         Log.info("Player is ready!");
     }
 
     public override void fixedUpdate(float dt)
     {
+        updateCursorLock();
+
         if (isRespawnNeeded())
         {
             respawn();
@@ -168,6 +179,16 @@ public class PlayerScript : ScriptBase
         }
     }
 
+    // Read every tick, so the option can be changed while the scene runs.
+    private void updateCursorLock()
+    {
+        if (m_lockCursor || m_askedForLock)
+        {
+            input.setCursorLocked(m_lockCursor);
+            m_askedForLock = m_lockCursor;
+        }
+    }
+
     private void handleLook()
     {
         if (!input.windowIsFocused())
@@ -175,9 +196,9 @@ public class PlayerScript : ScriptBase
             return;
         }
 
-        // Only look while the right mouse button is held (same convention as the free-fly camera), so plain
-        // cursor movement doesn't swing the view.
-        if (!input.mouseButton(MouseButton.Right))
+        // Without the lock, only look while the right mouse button is held (same convention as the free-fly camera),
+        // so plain cursor movement doesn't swing the view.
+        if (!m_lockCursor && !input.mouseButton(MouseButton.Right))
         {
             return;
         }

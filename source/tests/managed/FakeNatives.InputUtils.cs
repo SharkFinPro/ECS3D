@@ -115,6 +115,19 @@ internal static unsafe class FakeInputUtilsNatives
     OutVec2("InputUtils.viewSizeForObject", width, height);
   }
 
+  [UnmanagedCallersOnly]
+  private static void InputSetCursorLockedForObject(IntPtr u, byte locked)
+  {
+    Rec("InputUtils.setCursorLockedForObject", u, locked);
+  }
+
+  [UnmanagedCallersOnly]
+  private static byte InputIsCursorLockedForObject(IntPtr u)
+  {
+    Rec("InputUtils.isCursorLockedForObject", u);
+    return Flag("InputUtils.isCursorLockedForObject");
+  }
+
   internal static InputUtilsBindings Make() => new()
   {
     keyIsPressed = (delegate* unmanaged<int, bool>)(void*)(delegate* unmanaged<int, byte>)&InputKeyIsPressed,
@@ -140,6 +153,10 @@ internal static unsafe class FakeInputUtilsNatives
       (delegate* unmanaged<IntPtr, int, byte>)&InputWasMouseButtonReleasedThisTickForObject,
     wasKeyPressedThisTick = (delegate* unmanaged<int, bool>)(void*)
       (delegate* unmanaged<int, byte>)&InputWasKeyPressedThisTick,
-    viewSizeForObject = &InputViewSizeForObject
+    viewSizeForObject = &InputViewSizeForObject,
+    setCursorLockedForObject = (delegate* unmanaged<IntPtr, bool, void>)(void*)
+      (delegate* unmanaged<IntPtr, byte, void>)&InputSetCursorLockedForObject,
+    isCursorLockedForObject = (delegate* unmanaged<IntPtr, bool>)(void*)
+      (delegate* unmanaged<IntPtr, byte>)&InputIsCursorLockedForObject
   };
 }

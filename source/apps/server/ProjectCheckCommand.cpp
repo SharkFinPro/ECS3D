@@ -50,7 +50,7 @@ namespace {
     const bool clean = std::ranges::all_of(problems, [](const ProjectProblem& problem) { return problem.warning; });
     if (problems.empty())
     {
-      out << pathToUtf8(file) << ": no problems found in the scenes; asset records and prefabs are not checked\n";
+      out << pathToUtf8(file) << ": no problems\n";
     }
 
     return clean ? projectCheckClean : projectCheckFoundProblems;

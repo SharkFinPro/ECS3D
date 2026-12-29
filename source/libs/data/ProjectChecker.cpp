@@ -1,9 +1,14 @@
 #include "ProjectChecker.h"
 #include "ComponentRegistry.h"
+#include "ProjectAssetChecker.h"
+#include "ProjectReferenceChecker.h"
 #include "ProjectSerializer.h"
+#include "assets/AssetRegistry.h"
 #include "objects/Object.h"
 #include "objects/components/Component.h"
+#include "scenes/SceneManager.h"
 #include <nlohmann/json.hpp>
+#include <algorithm>
 #include <cstdint>
 #include <exception>
 #include <limits>
@@ -15,6 +20,7 @@ namespace {
   using projectSchema::childPath;
   using projectSchema::describe;
   using projectSchema::itemPath;
+  using projectSchema::uuidOf;
 
   // Keys a loader accepts that no serializer writes.
   [[nodiscard]] std::vector<std::string> legacyKeys(const std::string& component)
@@ -25,11 +31,6 @@ namespace {
     }
 
     return component == "ParticleEmitter" ? std::vector<std::string>{ "playing" } : std::vector<std::string>{};
-  }
-
-  [[nodiscard]] std::optional<uuids::uuid> uuidOf(const json& value)
-  {
-    return value.is_string() ? uuids::uuid::from_string(value.get<std::string>()) : std::nullopt;
   }
 
   [[nodiscard]] std::vector<std::string> requiredComponentKeys(const ComponentRegistry& registry,
@@ -103,6 +104,24 @@ ProjectProblems ProjectChecker::check(const json& document)
     checkScene(scenes[i], itemPath("assets.scenes", i));
   }
 
+  // A file with no format version has its prefab bodies converted on load, which reads their uuids.
+  const auto version = document.find("formatVersion");
+  const bool versioned = version != document.end() && version->is_number() && version->get<double>() >= 1;
+  const ProjectProblems assetProblems =
+    ProjectAssetChecker(m_componentRegistry, versioned).check(document.at("assets"));
+  m_problems.insert(m_problems.end(), assetProblems.begin(), assetProblems.end());
+  checkProjectReferences(document, m_problems);
+  checkLoads(document);
+
+  return m_problems;
+}
+
+ProjectProblems ProjectChecker::checkBody(const json& body, const std::string& path, const bool uuidsReplaced)
+{
+  *this = ProjectChecker(m_componentRegistry);
+  m_uuidsReplaced = uuidsReplaced;
+  checkObject(body, path, 0);
+
   return m_problems;
 }
 
@@ -165,13 +184,19 @@ void ProjectChecker::checkUniqueUuid(const json& value, std::unordered_set<uuids
 {
   if (!value.contains("uuid"))
   {
+    if (m_uuidsReplaced)
+    {
+      m_problems.push_back({ childPath(path, "uuid"),
+                             "missing: a spawned copy gets one, but the editor cannot show this prefab", true });
+    }
+
     return;
   }
 
   const auto uuid = uuidOf(value.at("uuid"));
   if (!uuid)
   {
-    error(childPath(path, "uuid"), "not a uuid: " + describe(value.at("uuid")));
+    m_problems.push_back({ childPath(path, "uuid"), "not a uuid: " + describe(value.at("uuid")), m_uuidsReplaced });
   }
   else if (!seen.insert(*uuid).second)
   {
@@ -199,6 +224,26 @@ void ProjectChecker::checkTopLevel(const json& document)
   if (current != document.end() && current->is_string() && *current != "" && !uuidOf(*current))
   {
     error("currentSceneUUID", "not a uuid: " + describe(*current));
+  }
+}
+
+// The loader has the last word on anything the checks above do not know about.
+void ProjectChecker::checkLoads(const json& document)
+{
+  if (!std::ranges::all_of(m_problems, &ProjectProblem::warning))
+  {
+    return;
+  }
+
+  try
+  {
+    AssetRegistry assetRegistry;
+    SceneManager sceneManager;
+    ProjectSerializer(&assetRegistry, &sceneManager, m_componentRegistry).deserialize(document);
+  }
+  catch (const std::exception& e)
+  {
+    error("project", std::string("does not load: ") + e.what());
   }
 }
 
@@ -230,7 +275,10 @@ void ProjectChecker::checkObject(const json& object, const std::string& path, co
     return;
   }
 
-  if (!checkMembers(object, { "name", "uuid", "components", "scripts" }, { "children" }, path))
+  std::vector<std::string> required = { "name", "components", "scripts" };
+  std::vector<std::string> optional = { "children" };
+  (m_uuidsReplaced ? optional : required).emplace_back("uuid");
+  if (!checkMembers(object, required, optional, path))
   {
     return;
   }
