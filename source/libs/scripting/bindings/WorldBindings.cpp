@@ -93,7 +93,8 @@ WorldBindings WorldBindingsProvider::getBindings()
     .playSoundFor = &bindPlaySoundFor,
     .getPlayerSlots = &bindGetPlayerSlots,
     .playSoundShaped = &bindPlaySoundShaped,
-    .playSoundShapedFor = &bindPlaySoundShapedFor
+    .playSoundShapedFor = &bindPlaySoundShapedFor,
+    .preloadSound = &bindPreloadSound
   };
 }
 
@@ -496,6 +497,31 @@ const char* WorldBindingsProvider::bindGetPlayerSlots()
   }
 
   return store(std::move(result));
+}
+
+bool WorldBindingsProvider::bindPreloadSound(const char* clipUuid)
+{
+  const auto objectManager = BindingContext::getObjectManager();
+  const auto assetRegistry = BindingContext::getAssetRegistry();
+  if (!objectManager || !assetRegistry || !clipUuid)
+  {
+    return false;
+  }
+
+  if (!objectManager->isStarted())
+  {
+    Log::warn(LogCategory::script, "World.preloadSound ignored: the scene is not running.");
+    return false;
+  }
+
+  const auto parsed = uuids::uuid::from_string(std::string(clipUuid));
+  if (!parsed.has_value() || !assetRegistry->getByUUIDOfType(parsed.value(), AssetType::Audio))
+  {
+    Log::warn(LogCategory::script, std::string("No audio asset for ") + clipUuid);
+    return false;
+  }
+
+  return BindingContext::recordPreload(parsed.value());
 }
 
 const char* WorldBindingsProvider::bindRaycast(const float ox, const float oy, const float oz,

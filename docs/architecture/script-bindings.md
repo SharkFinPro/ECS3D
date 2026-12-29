@@ -62,6 +62,9 @@ clip that is no `AssetType::Audio` record, a non-finite number, an unknown group
 `playSoundFor` queues the same with a player slot and also refuses a slot outside 0..`maxPlayerSlot`.
 `playSoundShaped` and `playSoundShapedFor` also take a `SoundShape` by value, clamped to
 [the source's limits](audio.md#one-shot-sounds); the other two queue its defaults.
+`WorldBindings::preloadSound` remembers a clip on `BindingContext` for the running scene, for views to
+[load ahead](audio.md#preloading). It returns false for a clip that is no `AssetType::Audio` record, a stopped scene
+or a new clip past `maxPreloadedSounds`.
 The current scene's scene scripts are reached through `World.tryGetSceneScript<T>` or, from any script,
 `getSceneScript<T>` and `requireSceneScript<T>`, which logs one error per caller instance and type for each stretch when
 none is attached. A faulted scene script is skipped, as an object script is.

@@ -24,6 +24,7 @@ public unsafe struct WorldBindings
     public delegate* unmanaged<IntPtr> getPlayerSlots;
     public delegate* unmanaged<IntPtr, float, float, float, float, byte, SoundShape, bool> playSoundShaped;
     public delegate* unmanaged<int, IntPtr, float, float, float, float, byte, SoundShape, bool> playSoundShapedFor;
+    public delegate* unmanaged<IntPtr, bool> preloadSound;
 }
 
 // Mirrors the native SoundShape.
@@ -356,11 +357,29 @@ public static unsafe class World
     public static string spawnEffect(string effectUuid, Vector3 position)
         => spawnEffect(effectUuid, position, Vector3.Zero);
 
+    // Ask every client to load an audio asset now, so that playing it later does not wait for the file. Call it
+    // ahead of time, such as from start(). Clients keep the clip while the scene runs, and one that joins later
+    // loads it too. Returns false when clipUuid isn't an audio asset, the scene is stopped or the scene run already
+    // preloads 64 other clips.
+    public static bool preloadSound(string clipUuid)
+    {
+        var uuidPtr = Marshal.StringToCoTaskMemUTF8(clipUuid);
+        try
+        {
+            return NativeBindings.World.preloadSound(uuidPtr);
+        }
+        finally
+        {
+            Marshal.FreeCoTaskMem(uuidPtr);
+        }
+    }
+
     // Play an audio asset once at a fixed position, heard by every joined client and attenuated by each one's
     // distance from it. Nothing is spawned, so there is nothing to move, and the sound cannot be stopped. volume is
     // clamped to [0, 1]. Returns false, sending nothing, when clipUuid isn't an audio asset, an argument isn't
     // finite, the group is unknown, the scene is stopped or too many sounds were played this tick. The first time a
-    // client plays a clip the sound may be dropped while the file loads, even though this returned true.
+    // client plays a clip the sound may be dropped while the file loads, even though this returned true; see
+    // preloadSound.
     public static bool playSound(string clipUuid, Vector3 position, float volume = 1f,
                                  AudioGroup group = AudioGroup.Effects)
         => playOneShot(null, clipUuid, position, volume, group, null);
