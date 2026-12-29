@@ -6,6 +6,7 @@
 #include <NewUuid.h>
 #include <Protocol.h>
 
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <iostream>
@@ -295,21 +296,23 @@ namespace {
         return;
       }
 
-      switch (below(12))
-      {
-        case 0:
-        case 1: spawn(); break;
-        case 2: rename(); break;
-        case 3: overwrite(); break;
-        case 4: togglePass(); break;
-        case 5: flushAndDelete(); break;
-        case 6: if (auto object = pick()) { manager.removeObject(object); } break;
-        case 7: if (auto object = pick()) { manager.removeSubtree(object); } break;
-        case 8: if (auto object = pick()) { manager.duplicateObject(object); } break;
-        case 9: restoreCopy(); break;
-        case 10: if (below(10) == 0) { reload(); } break;
-        default: spawn(); break;
-      }
+      // One slot per value of the draw; spawn holds three, so that the scene fills up.
+      static constexpr std::array<void (RandomEdits::*)(), 12> operations{
+        &RandomEdits::spawn,
+        &RandomEdits::spawn,
+        &RandomEdits::rename,
+        &RandomEdits::overwrite,
+        &RandomEdits::togglePass,
+        &RandomEdits::flushAndDelete,
+        &RandomEdits::removePickedObject,
+        &RandomEdits::removePickedSubtree,
+        &RandomEdits::duplicatePicked,
+        &RandomEdits::restoreCopy,
+        &RandomEdits::reloadOccasionally,
+        &RandomEdits::spawn
+      };
+
+      (this->*operations[below(operations.size())])();
     }
 
     void expectMatchesScan() const
@@ -352,6 +355,38 @@ namespace {
       objects.insert(objects.end(), pending.begin(), pending.end());
 
       return objects.empty() ? nullptr : objects[below(objects.size())];
+    }
+
+    template<typename Edit>
+    void withPicked(const Edit& edit)
+    {
+      if (const auto object = pick())
+      {
+        edit(*m_scene.objectManager, object);
+      }
+    }
+
+    void removePickedObject()
+    {
+      withPicked([](ObjectManager& manager, const auto& object) { manager.removeObject(object); });
+    }
+
+    void removePickedSubtree()
+    {
+      withPicked([](ObjectManager& manager, const auto& object) { manager.removeSubtree(object); });
+    }
+
+    void duplicatePicked()
+    {
+      withPicked([](ObjectManager& manager, const auto& object) { manager.duplicateObject(object); });
+    }
+
+    void reloadOccasionally()
+    {
+      if (below(10) == 0)
+      {
+        reload();
+      }
     }
 
     std::shared_ptr<Object> detached()
