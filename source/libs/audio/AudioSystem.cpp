@@ -306,10 +306,11 @@ VoiceParams AudioSystem::voiceParams(const OneShotSound& sound) const
 {
   return {
     .gain = sound.volume * groupVolume(sound.group),
+    .pitch = sound.shape.pitch,
     .spatial = true,
     .position = sound.position,
-    .minDistance = AudioSource::defaultMinDistance,
-    .maxDistance = AudioSource::defaultMaxDistance
+    .minDistance = sound.shape.minDistance,
+    .maxDistance = sound.shape.maxDistance
   };
 }
 
