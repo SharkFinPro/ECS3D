@@ -54,6 +54,7 @@ add_executable(${PROJECT_NAME}
   ServerApp.h
   ResyncThrottle.h
   ScenePreviewRequests.h
+  ScriptFaultFeed.h
   ServerPolicy.h
   ServerStatsFeed.h
   ServerUsage.h

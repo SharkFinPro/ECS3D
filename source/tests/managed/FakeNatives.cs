@@ -152,6 +152,8 @@ internal static unsafe class FakeNatives
 
   internal static T GetFor<T>(string key, IntPtr arg) => Get<T>(Scoped(key, Marshal.PtrToStringUTF8(arg) ?? ""));
 
+  internal static T GetFor<T>(string key, string arg) => Get<T>(Scoped(key, arg));
+
   internal static byte FlagFor(string key, IntPtr arg) => Flag(Scoped(key, Marshal.PtrToStringUTF8(arg) ?? ""));
 
   internal static byte FlagForKey(string key, int code) => Flag(Scoped(key, code.ToString(CultureInfo.InvariantCulture)));

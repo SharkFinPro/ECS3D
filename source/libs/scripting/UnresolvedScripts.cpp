@@ -31,7 +31,7 @@ bool UnresolvedScripts::isUnresolved(const uuids::uuid& uuid,
   return it != byUUID->second.end() && component != nullptr && it->second.lock().get() == component;
 }
 
-void UnresolvedScripts::prune(const LiveLookup& live)
+void UnresolvedScripts::prune(const LiveLookup& live, const Dropped& dropped)
 {
   for (auto byUUID = m_byUUID.begin(); byUUID != m_byUUID.end();)
   {
@@ -41,6 +41,11 @@ void UnresolvedScripts::prune(const LiveLookup& live)
       const auto recorded = it->second.lock();
       if (!recorded || live(byUUID->first, it->first) != recorded.get())
       {
+        if (dropped)
+        {
+          dropped(byUUID->first, it->first);
+        }
+
         it = classes.erase(it);
       }
       else

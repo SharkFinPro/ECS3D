@@ -75,6 +75,7 @@ internal sealed unsafe class WorldModel : IDisposable
       move = &FailSetter,
       start = &FailLifecycle,
       stop = &FailLifecycle,
+      acquireHandle = &FakeHandles.Acquire,
       has = (delegate* unmanaged<IntPtr, bool>)(void*)(delegate* unmanaged<IntPtr, byte>)&TransformHas
     };
     NativeBindings.Log = new LogBindings { write = &WriteLog };
@@ -199,40 +200,44 @@ internal sealed unsafe class WorldModel : IDisposable
   }
 
   [UnmanagedCallersOnly]
-  private static void GetPosition(IntPtr uuid, float* x, float* y, float* z)
+  private static TransformAccess GetPosition(ulong handle, Vector3* value)
   {
-    var position = s_current!._positions.TryGetValue(Read(uuid), out var p) ? p : Vector3.Zero;
-    *x = position.X;
-    *y = position.Y;
-    *z = position.Z;
+    *value = s_current!._positions.TryGetValue(FakeHandles.Uuid(handle), out var p) ? p : Vector3.Zero;
+    return TransformAccess.Done;
   }
 
   [UnmanagedCallersOnly]
-  private static void SetPosition(IntPtr uuid, float x, float y, float z)
+  private static TransformAccess SetPosition(ulong handle, float x, float y, float z)
   {
     var model = s_current!;
-    var id = Read(uuid);
+    var id = FakeHandles.Uuid(handle);
     var to = new Vector3(x, y, z);
     model._positions[id] = to;
     model.Moves.Add((id, to));
+    return TransformAccess.Done;
   }
 
   [UnmanagedCallersOnly]
-  private static void FailGetter(IntPtr uuid, float* x, float* y, float* z)
+  private static TransformAccess FailGetter(ulong handle, Vector3* value)
   {
-    s_current!.Failures.Add($"an unexpected Transform getter was called for '{Read(uuid)}'");
-    *x = 0f;
-    *y = 0f;
-    *z = 0f;
+    s_current!.Failures.Add($"an unexpected Transform getter was called for '{FakeHandles.Uuid(handle)}'");
+    *value = Vector3.Zero;
+    return TransformAccess.Done;
   }
 
   [UnmanagedCallersOnly]
-  private static void FailSetter(IntPtr uuid, float x, float y, float z) =>
-    s_current!.Failures.Add($"an unexpected Transform setter was called for '{Read(uuid)}'");
+  private static TransformAccess FailSetter(ulong handle, float x, float y, float z)
+  {
+    s_current!.Failures.Add($"an unexpected Transform setter was called for '{FakeHandles.Uuid(handle)}'");
+    return TransformAccess.Done;
+  }
 
   [UnmanagedCallersOnly]
-  private static void FailLifecycle(IntPtr uuid) =>
-    s_current!.Failures.Add($"an unexpected Transform start/stop was called for '{Read(uuid)}'");
+  private static TransformAccess FailLifecycle(ulong handle)
+  {
+    s_current!.Failures.Add($"an unexpected Transform start/stop was called for '{FakeHandles.Uuid(handle)}'");
+    return TransformAccess.Done;
+  }
 
   [UnmanagedCallersOnly]
   private static byte TransformHas(IntPtr uuid) => s_current!._names.ContainsKey(Read(uuid)) ? (byte)1 : (byte)0;

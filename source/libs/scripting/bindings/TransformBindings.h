@@ -1,27 +1,39 @@
 #ifndef TRANSFORMBINDINGS_H
 #define TRANSFORMBINDINGS_H
 
+#include <glm/vec3.hpp>
+#include <cstdint>
+
+// Mirrors the managed TransformAccess.
+enum class TransformAccess : uint8_t {
+  stale = 0,   // the handle resolves to nothing; acquire a new one
+  missing = 1, // the object has no Transform
+  done = 2
+};
+
+// Calls take a handle from acquireHandle (see ObjectHandles). Getters leave the output alone unless done.
 // New fields go at the END to keep the layout matched with the C# TransformBindings struct.
 struct TransformBindings
 {
-  void(*getPosition)(const char* uuid, float* x, float* y, float* z);
-  void(*getScale)(const char* uuid, float* x, float* y, float* z);
-  void(*getRotation)(const char* uuid, float* x, float* y, float* z);
-  void(*setScale)(const char* uuid, float x, float y, float z);
-  void(*setRotation)(const char* uuid, float x, float y, float z);
-  void(*move)(const char* uuid, float x, float y, float z);
-  void(*start)(const char* uuid);
-  void(*stop)(const char* uuid);
+  TransformAccess(*getPosition)(uint64_t handle, glm::vec3* out);
+  TransformAccess(*getScale)(uint64_t handle, glm::vec3* out);
+  TransformAccess(*getRotation)(uint64_t handle, glm::vec3* out);
+  TransformAccess(*setScale)(uint64_t handle, float x, float y, float z);
+  TransformAccess(*setRotation)(uint64_t handle, float x, float y, float z);
+  TransformAccess(*move)(uint64_t handle, float x, float y, float z);
+  TransformAccess(*start)(uint64_t handle);
+  TransformAccess(*stop)(uint64_t handle);
   bool(*has)(const char* uuid);
   // getPosition/getScale/getRotation are parent-combined (world); these read this object's own local
   // values, matching Transform::getLocalPosition/getLocalScale/getLocalRotation.
-  void(*getLocalPosition)(const char* uuid, float* x, float* y, float* z);
-  void(*getLocalScale)(const char* uuid, float* x, float* y, float* z);
-  void(*getLocalRotation)(const char* uuid, float* x, float* y, float* z);
+  TransformAccess(*getLocalPosition)(uint64_t handle, glm::vec3* out);
+  TransformAccess(*getLocalScale)(uint64_t handle, glm::vec3* out);
+  TransformAccess(*getLocalRotation)(uint64_t handle, glm::vec3* out);
   // Overwrites the local position outright (setScale/setRotation's sibling); move() is additive.
-  void(*setPosition)(const char* uuid, float x, float y, float z);
-  // World orientation as a unit quaternion. A missing Transform leaves the outputs alone.
-  void(*getOrientation)(const char* uuid, float* x, float* y, float* z, float* w);
+  TransformAccess(*setPosition)(uint64_t handle, float x, float y, float z);
+  // World orientation as a unit quaternion, written as x, y, z, w.
+  TransformAccess(*getOrientation)(uint64_t handle, float* xyzw);
+  uint64_t(*acquireHandle)(const char* uuid);
 };
 
 class TransformBindingsProvider {
@@ -29,29 +41,30 @@ public:
   [[nodiscard]] static TransformBindings getBindings();
 
 private:
-  // find() resolves a uuid against the server's ObjectManager via BindingContext (set by ScriptSystem).
-  static void bindGetPosition(const char* uuid, float* x, float* y, float* z);
-  static void bindGetScale(const char* uuid, float* x, float* y, float* z);
-  static void bindGetRotation(const char* uuid, float* x, float* y, float* z);
+  static TransformAccess bindGetPosition(uint64_t handle, glm::vec3* out);
+  static TransformAccess bindGetScale(uint64_t handle, glm::vec3* out);
+  static TransformAccess bindGetRotation(uint64_t handle, glm::vec3* out);
 
-  static void bindSetScale(const char* uuid, float x, float y, float z);
-  static void bindSetRotation(const char* uuid, float x, float y, float z);
+  static TransformAccess bindSetScale(uint64_t handle, float x, float y, float z);
+  static TransformAccess bindSetRotation(uint64_t handle, float x, float y, float z);
 
-  static void bindMove(const char* uuid, float x, float y, float z);
+  static TransformAccess bindMove(uint64_t handle, float x, float y, float z);
 
-  static void bindStart(const char* uuid);
-  static void bindStop(const char* uuid);
+  static TransformAccess bindStart(uint64_t handle);
+  static TransformAccess bindStop(uint64_t handle);
 
   // Whether the object identified by uuid currently has a Transform (backs World.tryGetTransform).
   static bool bindHas(const char* uuid);
 
-  static void bindGetLocalPosition(const char* uuid, float* x, float* y, float* z);
-  static void bindGetLocalScale(const char* uuid, float* x, float* y, float* z);
-  static void bindGetLocalRotation(const char* uuid, float* x, float* y, float* z);
+  static TransformAccess bindGetLocalPosition(uint64_t handle, glm::vec3* out);
+  static TransformAccess bindGetLocalScale(uint64_t handle, glm::vec3* out);
+  static TransformAccess bindGetLocalRotation(uint64_t handle, glm::vec3* out);
 
-  static void bindSetPosition(const char* uuid, float x, float y, float z);
+  static TransformAccess bindSetPosition(uint64_t handle, float x, float y, float z);
 
-  static void bindGetOrientation(const char* uuid, float* x, float* y, float* z, float* w);
+  static TransformAccess bindGetOrientation(uint64_t handle, float* xyzw);
+
+  static uint64_t bindAcquireHandle(const char* uuid);
 };
 
 

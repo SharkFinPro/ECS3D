@@ -202,6 +202,17 @@ inside `Scheduler.tick`: for an opted-in script the remaining timers and `fixedU
 the exception leaves `fixedUpdate` and faults the script. `ScriptSystem` marks a script started before it calls
 `start()`, so a `start()` that threw is not retried.
 
+## Stopped scripts
+
+A throw that stops an instance (see [Exceptions](#exceptions)) is logged by the bridge and reported through
+`ScriptFaultBindings` (`ScriptFaults.cs`), and `ScriptSystem::currentFaults` holds one entry per (owner, class).
+An entry drops when its instance detaches, when the script is tried again, when its Script component leaves the
+scene, and all of them when the scripts stop or a reload replaces them. Both also forget the failed attaches, so a
+script that could not be instantiated is tried again and listed again. A constructor that throws on a stopped
+scene is reported there too, since an edit-mode server attaches scripts without starting them. A throwing preview
+reports nothing: it runs on a temporary instance. The views are told as described in
+[replication.md](replication.md).
+
 ## Scene scripts
 
 A scene can carry scripts of its own (`SceneAsset::getScripts`), written as a `SceneScript`: a managed sibling of

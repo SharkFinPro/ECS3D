@@ -201,6 +201,7 @@ void ClientApp::run()
       {
         m_connectionLost = true;
         m_connectionNotice = "Connection to the server was lost.";
+        m_scriptFaults.clear();
         Log::error(LogCategory::client, m_connectionNotice);
       }
     }
@@ -229,6 +230,8 @@ void ClientApp::run()
     }
 
     displaySoundControls();
+
+    displayScriptFaults();
 
     m_settings->update();
 
@@ -406,6 +409,30 @@ void ClientApp::displaySoundControls()
     {
       audioSettings::save(*m_settings, audioSettings::clientKeys, volumes);
     }
+  }
+  ImGui::End();
+}
+
+void ClientApp::displayScriptFaults() const
+{
+  const auto line = scriptFaultText::clientLine(m_scriptFaults.report());
+  if (line.empty())
+  {
+    return;
+  }
+
+  const auto viewport = ImGui::GetMainViewport();
+  ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + 8.0f, viewport->WorkPos.y + viewport->WorkSize.y - 8.0f),
+                          ImGuiCond_Always, ImVec2(0.0f, 1.0f));
+  ImGui::SetNextWindowBgAlpha(0.55f);
+
+  constexpr auto flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs
+    | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing
+    | ImGuiWindowFlags_NoNav;
+
+  if (ImGui::Begin("Script Faults", nullptr, flags))
+  {
+    ImGui::TextUnformatted(line.c_str());
   }
   ImGui::End();
 }
@@ -777,6 +804,10 @@ void ClientApp::applyMessage(const net::Message& message)
 
     case net::MessageType::projectChecksum:
       handleProjectChecksum(message);
+      break;
+
+    case net::MessageType::scriptFaults:
+      m_scriptFaults.receive(message);
       break;
 
     default:

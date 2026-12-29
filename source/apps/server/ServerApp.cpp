@@ -498,6 +498,8 @@ void ServerApp::run()
     broadcastSounds();
     sendCursorLocks();
 
+    sendScriptFaults();
+
     // On wall time, not on ticks: a stopped scene or a paused sim still streams terrain to a joiner.
     {
       ECS3D_PROFILE_SCOPE("Terrain stream");
