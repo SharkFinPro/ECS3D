@@ -330,6 +330,22 @@ and flat caps for raycasts, the closest point on the solid for sphere overlaps. 
 colliders unless the caller sets `includeTriggers`, so a checkpoint volume does not block sight lines, picks or
 blasts. The library operates on `ECS3DData` via accessors.
 
+### The query bounds tree
+
+`SceneQueries` does not try every object. `queries/QueryCache` keeps a `BoundsTree` of the world boxes of one
+manager's colliders. It only picks candidates; the exact shape tests run on live data, so answers match
+`raycastBruteForce` and `overlapSphereBruteForce`, the tests' reference, bit for bit.
+
+A query first refits the listed objects (and descendants) that `objectJournal` names and forgets the unlisted
+ones, so the cost follows the number of changes. It scans the whole manager on the first query, after a load or
+restore (which a scene stop does) and when the journal has overflowed. A transform change must go through
+`Transform`, and a collider geometry change through `Collider::invalidateBoundingBox`, or queries miss it.
+
+Terrain, flattened boxes or hulls, and hulls whose face planes do not close around their vertices have no
+trustworthy box, so every query tries them, and a ray query with one runs in list order, not nearest first, as a
+terrain raymarch depends on the reach it is given. Ties go to the later object in list order, and overlap
+results come in list order.
+
 ## Contact clipping
 
 `sim/collisions/ContactManifold.h` builds contact points for two convex shapes from

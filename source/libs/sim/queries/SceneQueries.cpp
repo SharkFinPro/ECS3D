@@ -1,6 +1,7 @@
 #include "SceneQueries.h"
 #include "ColliderBounds.h"
 #include "HullQueries.h"
+#include "QueryCache.h"
 #include <objects/Object.h>
 #include <objects/ObjectManager.h>
 #include <objects/components/Component.h>
@@ -620,6 +621,87 @@ namespace {
     std::shared_ptr<Object> m_object;
     std::shared_ptr<RigidBody> m_body;
   };
+
+  struct Ray {
+    glm::vec3 origin;
+    glm::vec3 dir;
+    uint32_t layerMask;
+    bool includeTriggers;
+  };
+
+  struct RayBest {
+    uuids::uuid& object;
+    glm::vec3& point;
+    glm::vec3& normal;
+    float& distance;
+    float nearest;
+    uint64_t order = 0;
+    bool found = false;
+  };
+
+  // order grows with the object's place in the list. A tie goes to the later object, however they are tried.
+  void castAt(const std::shared_ptr<Object>& object, const uint64_t order, const Ray& ray, const IgnoredBody& ignored,
+              RayBest& best)
+  {
+    if (ignored.skips(object))
+    {
+      return;
+    }
+
+    const auto collider = queryCollider(object, ray.layerMask, ray.includeTriggers);
+    if (!collider)
+    {
+      return;
+    }
+
+    float t = 0.0f;
+    glm::vec3 normal(0.0f);
+
+    // The shapes resolve their world placement through accessors that throw when the object has no
+    // Transform. This runs from a script binding on the tick loop, where a native exception would unwind
+    // through managed frames.
+    const auto transform = object->getComponent<Transform>(ComponentType::transform);
+    const bool hit = transform && rayCollider(collider, *transform, ray.origin, ray.dir, best.nearest, t, normal);
+
+    if (hit && t <= best.nearest && (!best.found || t < best.nearest || order > best.order))
+    {
+      best.found = true;
+      best.order = order;
+      best.nearest = t;
+      best.object = object->getUUID();
+      best.point = ray.origin + ray.dir * t;
+      best.normal = normal;
+      best.distance = t;
+    }
+  }
+
+  void overlapAt(const std::shared_ptr<Object>& object, const glm::vec3& center, const float radius,
+                 const uint32_t layerMask, const bool includeTriggers, const IgnoredBody& ignored,
+                 std::vector<uuids::uuid>& results)
+  {
+    if (ignored.skips(object))
+    {
+      return;
+    }
+
+    const auto collider = queryCollider(object, layerMask, includeTriggers);
+    if (!collider)
+    {
+      return;
+    }
+
+    // Guarded like castAt, and for the same reason.
+    const auto transform = object->getComponent<Transform>(ComponentType::transform);
+    if (transform && sphereOverlapsCollider(collider, *transform, center, radius))
+    {
+      results.push_back(object->getUUID());
+    }
+  }
+
+  [[nodiscard]] bool isFinite(const glm::vec3& value)
+  {
+    return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);
+  }
 }
 
 bool SceneQueries::raycast(ObjectManager& objectManager,
@@ -635,45 +717,54 @@ bool SceneQueries::raycast(ObjectManager& objectManager,
   }
   const glm::vec3 dir = direction / dirLength;
 
-  const IgnoredBody ignored(objectManager, ignoreObject);
-
-  bool hitAnything = false;
-  float nearest = maxDistance;
-
-  for (const auto& object : objectManager.getAllObjects())
+  // The box tests cannot reason about these inputs, so everything is tried.
+  if (!isFinite(origin) || !isFinite(dir) || !(std::abs(dot(dir, dir) - 1.0f) < 0.01f) || !(maxDistance >= 0.0f))
   {
-    if (ignored.skips(object))
+    return raycastBruteForce(objectManager, origin, direction, maxDistance, layerMask, ignoreObject,
+                             hitObject, hitPoint, hitNormal, hitDistance, includeTriggers);
+  }
+
+  QueryCache& cache = QueryCache::of(objectManager);
+  const auto& candidates = cache.alongRay(origin, dir, maxDistance);
+
+  const IgnoredBody ignored(objectManager, ignoreObject);
+  const Ray ray{ origin, dir, layerMask, includeTriggers };
+  RayBest best{ hitObject, hitPoint, hitNormal, hitDistance, maxDistance };
+
+  for (const auto& [object, order, entry] : candidates)
+  {
+    if (entry <= best.nearest)
     {
-      continue;
-    }
-
-    const auto collider = queryCollider(object, layerMask, includeTriggers);
-    if (!collider)
-    {
-      continue;
-    }
-
-    float t = 0.0f;
-    glm::vec3 normal(0.0f);
-
-    // The shapes resolve their world placement through accessors that throw when the object has no
-    // Transform. This runs from a script binding on the tick loop, where a native exception would unwind
-    // through managed frames.
-    const auto transform = object->getComponent<Transform>(ComponentType::transform);
-    const bool hit = transform && rayCollider(collider, *transform, origin, dir, nearest, t, normal);
-
-    if (hit && t <= nearest)
-    {
-      hitAnything = true;
-      nearest = t;
-      hitObject = object->getUUID();
-      hitPoint = origin + dir * t;
-      hitNormal = normal;
-      hitDistance = t;
+      castAt(object->shared_from_this(), order, ray, ignored, best);
     }
   }
 
-  return hitAnything;
+  return best.found;
+}
+
+bool SceneQueries::raycastBruteForce(ObjectManager& objectManager,
+                                     const glm::vec3& origin, const glm::vec3& direction, const float maxDistance,
+                                     const uint32_t layerMask, const uuids::uuid& ignoreObject,
+                                     uuids::uuid& hitObject, glm::vec3& hitPoint, glm::vec3& hitNormal,
+                                     float& hitDistance, const bool includeTriggers)
+{
+  const float dirLength = length(direction);
+  if (dirLength < kEpsilon)
+  {
+    return false;
+  }
+
+  const IgnoredBody ignored(objectManager, ignoreObject);
+  const auto& objects = objectManager.getAllObjects();
+  const Ray ray{ origin, direction / dirLength, layerMask, includeTriggers };
+  RayBest best{ hitObject, hitPoint, hitNormal, hitDistance, maxDistance };
+
+  for (size_t index = 0; index < objects.size(); ++index)
+  {
+    castAt(objects[index], index, ray, ignored, best);
+  }
+
+  return best.found;
 }
 
 void SceneQueries::overlapSphere(ObjectManager& objectManager,
@@ -681,28 +772,32 @@ void SceneQueries::overlapSphere(ObjectManager& objectManager,
                                  const uuids::uuid& ignoreObject,
                                  std::vector<uuids::uuid>& results, const bool includeTriggers)
 {
+  if (!isFinite(center) || !std::isfinite(radius))
+  {
+    overlapSphereBruteForce(objectManager, center, radius, layerMask, ignoreObject, results, includeTriggers);
+    return;
+  }
+
+  QueryCache& cache = QueryCache::of(objectManager);
+  const auto& candidates = cache.nearSphere(center, radius);
+
+  const IgnoredBody ignored(objectManager, ignoreObject);
+
+  for (const auto& candidate : candidates)
+  {
+    overlapAt(candidate.object->shared_from_this(), center, radius, layerMask, includeTriggers, ignored, results);
+  }
+}
+
+void SceneQueries::overlapSphereBruteForce(ObjectManager& objectManager,
+                                           const glm::vec3& center, const float radius, const uint32_t layerMask,
+                                           const uuids::uuid& ignoreObject,
+                                           std::vector<uuids::uuid>& results, const bool includeTriggers)
+{
   const IgnoredBody ignored(objectManager, ignoreObject);
 
   for (const auto& object : objectManager.getAllObjects())
   {
-    if (ignored.skips(object))
-    {
-      continue;
-    }
-
-    const auto collider = queryCollider(object, layerMask, includeTriggers);
-    if (!collider)
-    {
-      continue;
-    }
-
-    // Guarded like raycast, and for the same reason.
-    const auto transform = object->getComponent<Transform>(ComponentType::transform);
-    const bool overlaps = transform && sphereOverlapsCollider(collider, *transform, center, radius);
-
-    if (overlaps)
-    {
-      results.push_back(object->getUUID());
-    }
+    overlapAt(object, center, radius, layerMask, includeTriggers, ignored, results);
   }
 }

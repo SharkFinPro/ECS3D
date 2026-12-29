@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <unordered_map>
@@ -10,6 +11,12 @@
 #include <uuid.h>
 
 class Object;
+
+// An object found in getAllObjects(). order grows with its place in that list.
+struct ListedObject {
+  Object* object;
+  uint64_t order;
+};
 
 // An ObjectManager's uuid and name lookups. It holds no references: the manager removes an object before it
 // lets go of it. Where keys repeat, the object first in getAllObjects() order wins, then the pending ones.
@@ -36,6 +43,10 @@ public:
   void refresh(Object& object);
 
   void clear();
+
+  // Constant time. Empty for an object not in getAllObjects(), pending additions included. The pointer is only
+  // compared, so it may be of a dead object, as an objectJournal entry can be.
+  [[nodiscard]] std::optional<ListedObject> findPlaced(const Object* object) const;
 
   [[nodiscard]] std::shared_ptr<Object> findByUUID(const uuids::uuid& uuid) const;
 

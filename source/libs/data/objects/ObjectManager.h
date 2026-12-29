@@ -165,6 +165,12 @@ public:
 
   [[nodiscard]] std::shared_ptr<Object> findObjectByName(const std::string& name) const;
 
+  [[nodiscard]] const ObjectIndex& getIndex() const { return m_index; }
+
+  // A slot for a query system's derived data over these objects, so it lives and dies with them. Loading
+  // or restoring the objects empties it.
+  [[nodiscard]] std::shared_ptr<void>& queryCache();
+
   // A snapshot of every object (pending additions included) keyed by uuid, not kept in sync with later
   // changes. Where uuids repeat, the first match wins, as in getObjectByUUID.
   [[nodiscard]] std::unordered_map<uuids::uuid, std::shared_ptr<Object>> buildUUIDIndex() const;
@@ -202,6 +208,8 @@ private:
 
   // Holds every object in m_allObjects or m_pendingAdditions. Declared after them so it goes first.
   ObjectIndex m_index;
+
+  std::shared_ptr<void> m_queryCache;
 
   void eraseSubtree(const std::shared_ptr<Object>& object);
 

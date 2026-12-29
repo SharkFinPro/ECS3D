@@ -34,4 +34,6 @@ resting or the contact manifold: that behavior is tuned as a whole, and the suit
   velocity bias. The binding cache in `CollisionSystem` is runtime only (never serialized or replicated) and `reset`
   clears it.
 - The narrow phase entry points are `collisions::findContact` and `collisions::intersects` (`collisions/NarrowPhase.h`).
+- Scene queries use a cached bounds tree (physics.md, The query bounds tree): a new collider shape needs a case
+  in `queries/ColliderBounds.cpp`, and a new way to change world geometry must note `objectJournal`.
 - Compare physics results in tests with a tolerance: results pass through matrix math and accumulation.

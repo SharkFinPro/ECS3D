@@ -176,6 +176,7 @@ add_executable(${PROJECT_NAME}
   EpaFlushContactTest.cpp
   SupportFacesTest.cpp
   SceneQueryTest.cpp
+  SceneQueryTreeTest.cpp
   ColliderWorldTransformTest.cpp
   TransformHierarchyTest.cpp
   ColliderBindingsTest.cpp

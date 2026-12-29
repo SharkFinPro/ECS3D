@@ -565,6 +565,7 @@ void ObjectManager::restoreFromJSON(const nlohmann::json& objectsData)
 {
   // Mirrors unpack(): replace, not append, and no fresh uuids - the run's spawn/destroy/reparent has
   // already happened, so this puts the tree back exactly as it was captured before the run started.
+  m_queryCache.reset();
   m_index.clear();
   m_objects.clear();
   m_allObjects.clear();
@@ -590,6 +591,7 @@ void ObjectManager::unpack(net::MessageReader& messageReader)
   // ProjectPacker::unpack/SceneAsset::unpack, which parse into fresh instances and swap on success), so
   // clearing here can't undo a live scene - but a manager that already holds objects must not keep them
   // once a new snapshot is read into it.
+  m_queryCache.reset();
   m_index.clear();
   m_objects.clear();
   m_allObjects.clear();
@@ -792,6 +794,11 @@ std::shared_ptr<Object> ObjectManager::getObjectByUUID(const uuids::uuid uuid) c
 std::shared_ptr<Object> ObjectManager::findObjectByName(const std::string& name) const
 {
   return m_index.findByName(name);
+}
+
+std::shared_ptr<void>& ObjectManager::queryCache()
+{
+  return m_queryCache;
 }
 
 std::unordered_map<uuids::uuid, std::shared_ptr<Object>> ObjectManager::buildUUIDIndex() const
