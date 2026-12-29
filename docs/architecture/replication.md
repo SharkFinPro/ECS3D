@@ -51,6 +51,12 @@ A script's cursor lock wish is a `cursorLock` message (`data/CursorLockReplicati
 player's connection alone when that connection's state changes. A view starts unlocked. What the view does with it is
 in [camera-and-input.md](camera-and-input.md).
 
+The clips scripts preload (`World.preloadSound`) travel as `preloadSounds` messages: a `uint32` count from 1 to
+`maxPreloadedSounds` and that many clip uuids (`data/SoundPreload.{h,cpp}`). The server sends new ones to the
+joined connections ahead of that iteration's sounds, and the whole list to a connection after its join reply. It
+forgets the list when it stops the scripts: a stop, a scene switch or a project load. The message raised
+`TransportBackend.ProtocolVersion`. See [audio.md](audio.md#preloading).
+
 Every snapshot is sent for a `net::SnapshotReason` that `broadcastSnapshot` requires of its caller, and `ServerApp`
 records its payload size (without the type byte the traffic counters add), build time and recipients in a 32-entry
 `net::SnapshotLog`; the stats line reports the largest since the previous line.

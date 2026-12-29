@@ -12,6 +12,8 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <vector>
+#include <uuid.h>
 
 #include <glm/mat4x4.hpp>
 
@@ -34,10 +36,13 @@ struct AudioFrame {
 
 // An app's sound: the engine, the clips it loads and the scene's voices. The registry must outlive it.
 //
-// Clips are kept until the scene, the project root or the asset reset count changes, or their record does.
+// Clips are kept until the scene, the project root or the asset reset count changes, or their record does. A preloaded
+// clip is then asked for again.
 class AudioPlayback {
 public:
-  explicit AudioPlayback(const AssetRegistry& assets, const AudioEngineConfig& config = {});
+  // An empty loader decodes the file; see AudioClipCache::Loader.
+  explicit AudioPlayback(const AssetRegistry& assets, const AudioEngineConfig& config = {},
+                         AudioClipCache::Loader loader = {});
 
   void setProjectRoot(std::filesystem::path projectRoot);
 
@@ -45,8 +50,9 @@ public:
   void update(const AudioFrame& frame,
               std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
 
-  // Queues the sound of a playSound message, drops the queued and playing ones on a stopped sceneStatus and ignores
-  // any other type. Call in message order. Throws net::MessageError for a malformed playSound.
+  // Queues the sound of a playSound message, remembers the clips of a preloadSounds one, drops both and the playing
+  // sounds on a stopped sceneStatus and ignores any other type. Call in message order. Throws net::MessageError for a
+  // malformed playSound or preloadSounds.
   void receive(const net::Message& message);
 
   // From the window's state events. A minimized window can hold the frame loop, which would leave the voices playing
@@ -63,7 +69,11 @@ public:
   [[nodiscard]] bool isLoading() const;
 
 private:
+  void addPreloads(const std::vector<uuids::uuid>& clips);
+
   const AssetRegistry& m_assets;
+  // At most maxPreloadedSounds, each once.
+  std::vector<uuids::uuid> m_preloads;
   ObjectManager m_noObjects{nullptr};
   std::optional<AudioSceneId> m_scene;
   std::uint64_t m_assetResetCount = 0;

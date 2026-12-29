@@ -119,6 +119,13 @@ internal static unsafe class FakeWorldNatives
   }
 
   [UnmanagedCallersOnly]
+  private static byte WorldPreloadSound(IntPtr clip)
+  {
+    Rec("World.preloadSound", clip);
+    return Flag("World.preloadSound");
+  }
+
+  [UnmanagedCallersOnly]
   private static byte WorldSetObjectName(IntPtr u, IntPtr name)
   {
     Rec("World.setObjectName", u, name);
@@ -151,6 +158,7 @@ internal static unsafe class FakeWorldNatives
       (void*)(delegate* unmanaged<IntPtr, float, float, float, float, byte, SoundShape, byte>)&WorldPlaySoundShaped,
     playSoundShapedFor = (delegate* unmanaged<int, IntPtr, float, float, float, float, byte, SoundShape, bool>)
       (void*)(delegate* unmanaged<int, IntPtr, float, float, float, float, byte, SoundShape, byte>)
-      &WorldPlaySoundShapedFor
+      &WorldPlaySoundShapedFor,
+    preloadSound = (delegate* unmanaged<IntPtr, bool>)(void*)(delegate* unmanaged<IntPtr, byte>)&WorldPreloadSound
   };
 }

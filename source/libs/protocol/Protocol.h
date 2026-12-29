@@ -106,8 +106,10 @@ enum class MessageType : uint8_t {
                  // but the server honors it only on an edit-mode server, from a joined authorized editor.
   scenePreview,  // server -> editor: what a previewed scene script changed, or that the preview failed or ended
                  // (replication::buildScenePreview). Sent to the requesting connection alone.
-  cursorLock     // server -> view: (locked uint8), whether scripts want the cursor of this connection's player
+  cursorLock,    // server -> view: (locked uint8), whether scripts want the cursor of this connection's player
                  // locked (replication::buildCursorLock). Sent to that connection alone, when it changes.
+  preloadSounds  // server -> joined views: clips to load before a one-shot needs them
+                 // (replication::buildPreloadSounds).
   // editComponent/sceneEdit/sceneControl/loadProject/addAsset/renameAsset/removeAsset/terrainChunks/terrainEdit/
   // projectRoot/historyStep are the editor's mutation path; the server only honors them from a connection it
   // authorized as Role::editor at the transport handshake (which carries version + role + token out of band, ahead of
@@ -118,8 +120,8 @@ enum class MessageType : uint8_t {
 // One past the last enumerator. The assert only pins this to the enumerator it names, so it cannot notice a newly
 // appended type: appending a MessageType means updating messageTypeCount, the assert's last enumerator and
 // messageTypeName together. A type left out is counted in bucket 0 and named "unknown".
-inline constexpr std::size_t messageTypeCount = 34;
-static_assert(messageTypeCount == static_cast<std::size_t>(MessageType::cursorLock) + 1,
+inline constexpr std::size_t messageTypeCount = 35;
+static_assert(messageTypeCount == static_cast<std::size_t>(MessageType::preloadSounds) + 1,
               "messageTypeCount must be one past the last MessageType");
 static_assert(messageTypeCount <= firstReservedTypeByte, "a MessageType must not use a reserved type byte");
 
@@ -161,6 +163,7 @@ static_assert(messageTypeCount <= firstReservedTypeByte, "a MessageType must not
     case MessageType::previewSceneScript: return "previewSceneScript";
     case MessageType::scenePreview: return "scenePreview";
     case MessageType::cursorLock: return "cursorLock";
+    case MessageType::preloadSounds: return "preloadSounds";
   }
 
   return "unknown";

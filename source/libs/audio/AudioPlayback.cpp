@@ -1,6 +1,8 @@
 #include "AudioPlayback.h"
 #include <Replication.h>
+#include <SoundPreload.h>
 #include <assets/AssetRegistry.h>
+#include <algorithm>
 #include <utility>
 
 #include <glm/geometric.hpp>
@@ -17,8 +19,9 @@ AudioListenerPose audioListenerFromView(const glm::mat4& view)
   };
 }
 
-AudioPlayback::AudioPlayback(const AssetRegistry& assets, const AudioEngineConfig& config)
-  : m_assets(assets), m_engine(config), m_system(m_engine)
+AudioPlayback::AudioPlayback(const AssetRegistry& assets, const AudioEngineConfig& config,
+                             AudioClipCache::Loader loader)
+  : m_assets(assets), m_engine(config), m_clips(std::move(loader)), m_system(m_engine)
 {}
 
 void AudioPlayback::setProjectRoot(std::filesystem::path projectRoot)
@@ -57,6 +60,12 @@ void AudioPlayback::update(const AudioFrame& frame, const std::chrono::steady_cl
   m_system.update(status, frame.scene, objects, listener, [this](const uuids::uuid& uuid) {
     return m_clips.get(m_assets, uuid);
   }, now);
+
+  // Every frame, so a reset or a changed record loads it again; after the system, so what is playing loads first.
+  for (const auto& clip : m_preloads)
+  {
+    static_cast<void>(m_clips.get(m_assets, clip));
+  }
 }
 
 void AudioPlayback::receive(const net::Message& message)
@@ -65,10 +74,26 @@ void AudioPlayback::receive(const net::Message& message)
   {
     m_system.play(replication::readPlaySound(message));
   }
+  else if (message.getType() == net::MessageType::preloadSounds)
+  {
+    addPreloads(replication::readPreloadSounds(message));
+  }
   else if (message.getType() == net::MessageType::sceneStatus
     && replication::parseSceneStatus(message) == SceneStatus::stopped)
   {
     m_system.discardOneShots();
+    m_preloads.clear();
+  }
+}
+
+void AudioPlayback::addPreloads(const std::vector<uuids::uuid>& clips)
+{
+  for (const auto& clip : clips)
+  {
+    if (m_preloads.size() < maxPreloadedSounds && std::ranges::find(m_preloads, clip) == m_preloads.end())
+    {
+      m_preloads.push_back(clip);
+    }
   }
 }
 

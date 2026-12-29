@@ -495,6 +495,8 @@ void ServerApp::run()
 
     // Runs every iteration, ticked or not, and after any snapshot. Sounds queued while no connection has joined are
     // discarded here, not kept for a later joiner.
+    // Ahead of the sounds, so a clip preloaded and played in one tick is preloaded first.
+    sendPreloads(BindingContext::takeNewPreloads(), { m_joinedConnections.begin(), m_joinedConnections.end() });
     broadcastSounds();
     sendCursorLocks();
 
@@ -778,6 +780,7 @@ void ServerApp::discardScriptBuffers()
   [[maybe_unused]] const auto componentChanges = BindingContext::takeStructuralComponentChanges();
   BindingContext::discardSounds();
   BindingContext::clearCursorLocks();
+  BindingContext::discardPreloads();
 }
 
 void ServerApp::notifyPlayerJoined(const int32_t slot) const
