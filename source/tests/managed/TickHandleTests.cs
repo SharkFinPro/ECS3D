@@ -10,7 +10,7 @@ public sealed class TickHandleTests : IDisposable
 {
   private class Idle : ScriptBase
   {
-    public TimerHandle Schedule(float seconds, Action action) => after(seconds, action);
+    public void Schedule(float seconds, Action action) => after(seconds, action);
 
     public TimerHandle Repeat(float seconds, Action action) => every(seconds, action);
   }
@@ -19,7 +19,7 @@ public sealed class TickHandleTests : IDisposable
   {
     public int Fixeds;
 
-    public override void fixedUpdate(float dt) => Fixeds++;
+    public override void fixedUpdate(float dt) => Fixeds += dt > 0f ? 1 : 0;
   }
 
   private sealed class MovesThroughItsBase : Moves
@@ -30,6 +30,7 @@ public sealed class TickHandleTests : IDisposable
   {
     public override void variableUpdate()
     {
+      // Overriding it is all the bridge looks at.
     }
   }
 
@@ -45,7 +46,7 @@ public sealed class TickHandleTests : IDisposable
     public override void fixedUpdate(float dt)
     {
       Calls++;
-      throw new InvalidOperationException("fixed failed");
+      throw new InvalidOperationException($"fixed failed after {dt} s");
     }
 
     public void Schedule() => after(1f, static () => { });
