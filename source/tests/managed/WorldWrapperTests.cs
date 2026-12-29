@@ -515,6 +515,33 @@ public class WorldWrapperTests : IDisposable
       FakeNatives.Calls.Where(c => c.StartsWith("Transform.setRotation", StringComparison.Ordinal)));
     Assert.Equal(new[] { "World.setParent(s-1,p-1,1)" },
       FakeNatives.Calls.Where(c => c.StartsWith("World.setParent", StringComparison.Ordinal)));
+    Assert.True(FakeNatives.Calls.IndexOf("Transform.setRotation(s-1,0,90,0)") <
+                FakeNatives.Calls.IndexOf("World.setParent(s-1,p-1,1)"));
+  }
+
+  [Fact]
+  public void SpawnPrefabUnderAParent_MovesTheSpawnedRoot()
+  {
+    FakeNatives.Set("World.objectExists", true);
+    FakeNatives.SetString("World.spawnPrefab", "s-2");
+    FakeNatives.Set("Transform.has", true);
+    FakeNatives.Set("World.setParent", true);
+
+    Assert.Equal("s-2", World.spawnPrefab("pre", Vector3.Zero, Vector3.Zero, "p-1"));
+
+    Assert.Contains("World.setParent(s-2,p-1,1)", FakeNatives.Calls);
+  }
+
+  [Fact]
+  public void SpawnUnderAParent_DestroysAnObjectWithoutATransform()
+  {
+    FakeNatives.Set("World.objectExists", true);
+    FakeNatives.SetString("World.spawnPrefab", "s-2");
+    FakeNatives.Set("Transform.has", false);
+
+    Assert.Equal("", World.spawnPrefab("pre", Vector3.Zero, Vector3.Zero, "p-1"));
+
+    Assert.Contains("World.destroyObject(s-2,0)", FakeNatives.Calls);
   }
 
   [Fact]

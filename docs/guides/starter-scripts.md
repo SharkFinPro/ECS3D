@@ -307,8 +307,15 @@ also forwarded as input and can grab it. Events: none. Showcase use: used by Phy
 
 Object script for a player's body. A key picks up the nearest rigid body in reach, carries it as a child of this
 object and drops it on the next press. While carried, the body has no gravity and its collider is a trigger. Both
-are restored on the drop. It leaves alone objects that already have a parent and other players' bodies. Destroying
-the carrying object destroys what it carries.
+are restored when it is let go: on the drop, when something else moves it, or when the script is removed or
+reloaded or the scene stops. After a script error the body stays carried until a removal, reload or scene stop.
+Destroying the carrying object destroys what it carries, unless its children are kept.
+
+It leaves alone other players' bodies, objects with a parent or children (so no compound bodies) and objects with a
+hinge or fixed joint. Do not let it pick up a body that others are joined to: it cannot tell.
+
+A floor or wall between this object and the hold point pulls the carried body closer, by a distance judged from the
+body's scale. In a tight spot it can end up inside this object, and physics pushes them apart on the drop.
 
 | Label | Type | Default |
 |-------|------|---------|

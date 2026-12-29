@@ -27,6 +27,8 @@ public class StarterPickUpTests : IDisposable
     FakeNatives.Set("Transform.has", true);
     FakeNatives.SetString("World.overlapSphere", "crate");
     FakeNatives.SetString("World.getParent", "");
+    FakeNatives.SetString("World.getChildren", "");
+    FakeNatives.Set("World.objectExists", true);
   }
 
   public void Dispose()
@@ -69,17 +71,137 @@ public class StarterPickUpTests : IDisposable
     Assert.Equal(new[] { "Collider.setIsTrigger(crate,0)" }, CallsTo("Collider.setIsTrigger"));
   }
 
-  [Fact]
-  public void AnObjectTakenAwayIsForgotten()
+  private void PickUpCrate()
   {
     Tick(true);
-    Assert.Single(CallsTo("World.setParent"));
+    Assert.Equal(new[] { "World.setParent(crate,hand,1)" }, CallsTo("World.setParent"));
+    FakeNatives.SetString("World.getParent:crate", "hand");
+    FakeNatives.Calls.Clear();
+  }
 
-    // getParent no longer names this object.
+  private static void AssertRestored()
+  {
+    Assert.Equal(new[] { "RigidBody.setDoGravity(crate,1)" }, CallsTo("RigidBody.setDoGravity"));
+    Assert.Equal(new[] { "Collider.setIsTrigger(crate,0)" }, CallsTo("Collider.setIsTrigger"));
+  }
+
+  [Fact]
+  public void AnObjectTakenAwayIsRestoredAndLeftWhereItIs()
+  {
+    PickUpCrate();
+
+    FakeNatives.SetString("World.getParent:crate", "shelf");
     Tick(false);
 
+    AssertRestored();
+    Assert.Empty(CallsTo("World.setParent"));
     Assert.Empty(CallsTo("Transform.setPosition"));
-    Assert.Empty(CallsTo("RigidBody.setVelocity"));
+  }
+
+  [Fact]
+  public void StoppingTheScriptPutsTheBodyBack()
+  {
+    PickUpCrate();
+
+    _script.stop();
+
+    AssertRestored();
+    Assert.Equal(new[] { "World.setParent(crate,,1)" }, CallsTo("World.setParent"));
+  }
+
+  [Fact]
+  public void ACarrierDestroyedWithItsChildrenKeptSendsTheBodyToTheRoot()
+  {
+    PickUpCrate();
+    FakeNatives.SetString("World.getParent:crate", "vehicle");
+    FakeNatives.Set("World.objectExists:hand", false);
+
+    _script.stop();
+
+    AssertRestored();
+    Assert.Equal(new[] { "World.setParent(crate,,1)" }, CallsTo("World.setParent"));
+  }
+
+  [Fact]
+  public void StoppingAfterTheCarriedObjectIsGoneDoesNothing()
+  {
+    PickUpCrate();
+    FakeNatives.Set("World.objectExists:crate", false);
+
+    _script.stop();
+
+    Assert.Empty(CallsTo("World.setParent"));
+    Assert.Empty(CallsTo("RigidBody.setDoGravity"));
+  }
+
+  [Fact]
+  public void ABodyWithoutGravityAndWithATriggerGetsThoseBack()
+  {
+    FakeNatives.Set("RigidBody.getDoGravity", false);
+    FakeNatives.Set("Collider.getIsTrigger", true);
+    PickUpCrate();
+
+    Tick(true);
+
+    Assert.Equal(new[] { "RigidBody.setDoGravity(crate,0)" }, CallsTo("RigidBody.setDoGravity"));
+    Assert.Equal(new[] { "Collider.setIsTrigger(crate,1)" }, CallsTo("Collider.setIsTrigger"));
+  }
+
+  [Theory]
+  [InlineData("HingeJoint")]
+  [InlineData("FixedJoint")]
+  public void LeavesAJointedBody(string joint)
+  {
+    FakeNatives.Set($"ComponentOps.hasComponent:{joint}", true);
+
+    Tick(true);
+
+    Assert.Single(CallsTo("World.overlapSphere"));
+    Assert.Empty(CallsTo("World.setParent"));
+  }
+
+  [Fact]
+  public void LeavesAnObjectWithChildren()
+  {
+    FakeNatives.SetString("World.getChildren:crate", "lid");
+
+    Tick(true);
+
+    Assert.Single(CallsTo("World.overlapSphere"));
+    Assert.Empty(CallsTo("World.setParent"));
+  }
+
+  [Fact]
+  public void ARefusedNearestBodyLeavesTheNextToBeTaken()
+  {
+    FakeNatives.SetString("World.overlapSphere", "far,crate");
+    FakeNatives.Set("Transform.getPosition:far", new Vector3(3, 0, 0));
+    FakeNatives.Set("Transform.getPosition:crate", new Vector3(1, 0, 0));
+    FakeNatives.Set("World.setParent:crate", false);
+
+    Tick(true);
+
+    Assert.Equal(new[] { "World.setParent(crate,hand,1)", "World.setParent(far,hand,1)" },
+      CallsTo("World.setParent"));
+    Assert.Equal(new[] { "RigidBody.setDoGravity(far,0)" }, CallsTo("RigidBody.setDoGravity"));
+  }
+
+  [Fact]
+  public void AWallInTheWayPullsTheBodyInFrontOfIt()
+  {
+    // The hold point is 4 ahead and the wall 3 ahead, so a body of size 1 stops at 2: half the offset.
+    FakeNatives.Set("Transform.getPosition:crate", new Vector3(0, 0, -4));
+    FakeNatives.Set("Transform.getScale", Vector3.One);
+    PickUpCrate();
+
+    Tick(false);
+    Assert.Equal(new[] { "Transform.setPosition(crate,0,0.5,-2)" }, CallsTo("Transform.setPosition"));
+
+    FakeNatives.SetString("World.raycast", "wall,3,0,0,-3,0,0,1");
+    Tick(false);
+
+    Assert.Equal(new[] { "Transform.setPosition(crate,0,0.5,-2)", "Transform.setPosition(crate,0,0.25,-1)" },
+      CallsTo("Transform.setPosition"));
   }
 
   [Theory]

@@ -389,7 +389,8 @@ public static unsafe class World
     public static string spawn(string name, Vector3 position) => spawn(name, position.X, position.Y, position.Z);
 
     // spawn under parentUuid ("" for the scene root), with the position and rotation (Euler degrees) in world
-    // space. Returns "" and leaves nothing behind when setParent would refuse the parent.
+    // space. Returns "" and leaves nothing behind when the object has no Transform or setParent would refuse the
+    // parent.
     public static string spawn(string name, Vector3 position, Vector3 rotation, string parentUuid)
         => hasParent(parentUuid) ? place(spawn(name, position), rotation, parentUuid) : "";
 
@@ -426,15 +427,18 @@ public static unsafe class World
     // Rotates a new root object, where local is world, then moves it under its parent.
     private static string place(string uuid, Vector3 rotation, string parentUuid)
     {
-        if (uuid.Length == 0 || !tryGetTransform(uuid, out Transform placed))
+        if (uuid.Length == 0)
         {
             return "";
         }
 
-        placed.setRotation(rotation.X, rotation.Y, rotation.Z);
-        if (parentUuid.Length == 0 || setParent(uuid, parentUuid))
+        if (tryGetTransform(uuid, out Transform placed))
         {
-            return uuid;
+            placed.setRotation(rotation.X, rotation.Y, rotation.Z);
+            if (parentUuid.Length == 0 || setParent(uuid, parentUuid))
+            {
+                return uuid;
+            }
         }
 
         destroy(uuid);
