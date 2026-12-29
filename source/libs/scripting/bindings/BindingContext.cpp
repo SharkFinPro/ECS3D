@@ -1,5 +1,10 @@
 #include "BindingContext.h"
 #include <Log.h>
+#include <SoundPreload.h>
+#include <objects/Object.h>
+#include <objects/ObjectManager.h>
+#include <objects/components/Component.h>
+#include <objects/components/PlayerController.h>
 #include <algorithm>
 #include <cmath>
 #include <string>
@@ -14,6 +19,8 @@ std::vector<uuids::uuid> BindingContext::s_structuralComponentChanges;
 std::vector<OneShotSound> BindingContext::s_sounds;
 std::size_t BindingContext::s_soundsThisTick = 0;
 bool BindingContext::s_soundCapWarned = false;
+std::unordered_set<uuids::uuid> BindingContext::s_cursorLockWishes;
+BindingContext::Preloads BindingContext::s_preloads;
 float BindingContext::s_stepSeconds = BindingContext::defaultStepSeconds;
 BindingContext::AttachSpawnedFn BindingContext::s_attachSpawned = nullptr;
 void* BindingContext::s_attachContext = nullptr;
@@ -48,7 +55,9 @@ BindingContext::PreviewScope::PreviewScope(ObjectManager& objectManager)
     m_structuralComponentChanges(std::exchange(s_structuralComponentChanges, {})),
     m_sounds(std::exchange(s_sounds, {})),
     m_soundsThisTick(std::exchange(s_soundsThisTick, 0)),
-    m_soundCapWarned(std::exchange(s_soundCapWarned, false))
+    m_soundCapWarned(std::exchange(s_soundCapWarned, false)),
+    m_cursorLockWishes(std::exchange(s_cursorLockWishes, {})),
+    m_preloads(std::exchange(s_preloads, {}))
 {}
 
 BindingContext::PreviewScope::~PreviewScope()
@@ -61,6 +70,8 @@ BindingContext::PreviewScope::~PreviewScope()
   s_sounds = std::move(m_sounds);
   s_soundsThisTick = m_soundsThisTick;
   s_soundCapWarned = m_soundCapWarned;
+  s_cursorLockWishes = std::move(m_cursorLockWishes);
+  s_preloads = std::move(m_preloads);
 }
 
 void BindingContext::setStepSeconds(const float stepSeconds)
@@ -184,6 +195,92 @@ void BindingContext::discardSounds()
   s_sounds.clear();
   s_soundsThisTick = 0;
   s_soundCapWarned = false;
+}
+
+void BindingContext::setCursorLockWanted(const uuids::uuid& objectUUID, const bool wanted)
+{
+  if (wanted)
+  {
+    s_cursorLockWishes.insert(objectUUID);
+  }
+  else
+  {
+    s_cursorLockWishes.erase(objectUUID);
+  }
+}
+
+bool BindingContext::isCursorLockWanted(const uuids::uuid& objectUUID)
+{
+  return s_cursorLockWishes.contains(objectUUID);
+}
+
+void BindingContext::clearCursorLocks()
+{
+  s_cursorLockWishes.clear();
+}
+
+std::unordered_set<int32_t> BindingContext::resolveCursorLockSlots(const ObjectManager& objectManager)
+{
+  std::unordered_set<int32_t> slots;
+
+  std::erase_if(s_cursorLockWishes, [&objectManager, &slots](const uuids::uuid& uuid)
+  {
+    const auto object = objectManager.getObjectByUUID(uuid);
+    if (!object)
+    {
+      return true;
+    }
+
+    if (const auto controller = object->getComponent<PlayerController>(ComponentType::playerController))
+    {
+      slots.insert(controller->getPlayerSlot());
+    }
+
+    return false;
+  });
+
+  return slots;
+}
+
+bool BindingContext::recordPreload(const uuids::uuid& clip)
+{
+  if (std::ranges::find(s_preloads.clips, clip) != s_preloads.clips.end())
+  {
+    return true;
+  }
+
+  if (s_preloads.clips.size() >= maxPreloadedSounds)
+  {
+    if (!s_preloads.capWarned)
+    {
+      Log::warn(LogCategory::script, "World.preloadSound: more than " + std::to_string(maxPreloadedSounds)
+        + " clips in one scene run; the rest are not preloaded.");
+      s_preloads.capWarned = true;
+    }
+
+    return false;
+  }
+
+  s_preloads.clips.push_back(clip);
+  return true;
+}
+
+std::vector<uuids::uuid> BindingContext::takeNewPreloads()
+{
+  std::vector<uuids::uuid> added(s_preloads.clips.begin() + static_cast<std::ptrdiff_t>(s_preloads.sent),
+                                 s_preloads.clips.end());
+  s_preloads.sent = s_preloads.clips.size();
+  return added;
+}
+
+const std::vector<uuids::uuid>& BindingContext::getPreloads()
+{
+  return s_preloads.clips;
+}
+
+void BindingContext::discardPreloads()
+{
+  s_preloads = {};
 }
 
 void BindingContext::setRaycast(const RaycastFn raycast)

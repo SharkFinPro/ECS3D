@@ -28,6 +28,8 @@ that resets it - in this design scripts only consume input, so that side belongs
 there is no player-agnostic aggregate for mouse position/delta/scroll/buttons because, unlike a key (held or
 pressed this tick) or focus, a position has no sensible "any player" combination; only the per-object reads make
 sense there.
+`setCursorLockedForObject` is the one thing a script writes there: the object's own wish, held on `BindingContext`,
+which `isCursorLockedForObject` reads back (see [camera-and-input.md](camera-and-input.md)).
 `cursorRayForObject` turns the slot's view into a world ray from the camera object it names, and reports none
 when any link of that chain is missing.
 `PlayerControllerBindings` covers the component's only field, `playerSlot` - `getPlayerSlot`/`setPlayerSlot`
@@ -62,6 +64,9 @@ clip that is no `AssetType::Audio` record, a non-finite number, an unknown group
 `playSoundFor` queues the same with a player slot and also refuses a slot outside 0..`maxPlayerSlot`.
 `playSoundShaped` and `playSoundShapedFor` also take a `SoundShape` by value, clamped to
 [the source's limits](audio.md#one-shot-sounds); the other two queue its defaults.
+`WorldBindings::preloadSound` remembers a clip on `BindingContext` for the running scene, for views to
+[load ahead](audio.md#preloading). It returns false for a clip that is no `AssetType::Audio` record, a stopped scene
+or a new clip past `maxPreloadedSounds`.
 The current scene's scene scripts are reached through `World.tryGetSceneScript<T>` or, from any script,
 `getSceneScript<T>` and `requireSceneScript<T>`, which logs one error per caller instance and type for each stretch when
 none is attached. A faulted scene script is skipped, as an object script is.

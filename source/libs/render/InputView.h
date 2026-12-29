@@ -21,6 +21,10 @@ struct ViewRect {
 void setView(InputSnapshot& snapshot, float cursorX, float cursorY, const ViewRect& rect,
              const std::optional<uuids::uuid>& camera);
 
+// For a locked cursor, which has no position: puts the mouse and the view cursor at the center of the rect. The
+// origin is where the window the mouse position is relative to sits in the rect's coordinate space.
+void pinToViewCenter(InputSnapshot& snapshot, const ViewRect& rect, float originX, float originY);
+
 // The inputState message a snapshot is sent as.
 [[nodiscard]] replication::InputStatePayload toPayload(const InputSnapshot& snapshot);
 

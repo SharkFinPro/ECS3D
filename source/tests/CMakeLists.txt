@@ -198,6 +198,7 @@ add_executable(${PROJECT_NAME}
   EnvironmentBindingsTest.cpp
   PlayerControllerBindingsTest.cpp
   PlaySoundTest.cpp
+  SoundPreloadTest.cpp
   LogTest.cpp
   LogFilterTest.cpp
   LogBindingsTest.cpp
@@ -486,6 +487,8 @@ add_executable(${PROJECT_NAME}
   InputStatePayloadTest.cpp
   InputFocusTest.cpp
   InputViewTest.cpp
+  CursorLockReplicationTest.cpp
+  CursorLockTest.cpp
   InputStateTest.cpp
   InputUtilsBindingsTest.cpp
   KeyEventLogTest.cpp

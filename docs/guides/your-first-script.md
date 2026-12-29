@@ -60,6 +60,9 @@ Every `ScriptBase` has these members:
   versions, `F1`, `F4` to `F9` and `F12`. F2, F3, F10 and F11 belong to the engine's apps. `input.viewSize()` is
   the size of the player's view in pixels, or zero before it is known. In the editor, a key used in a Ctrl or Alt
   keybind such as Ctrl+S does not reach the game, but the Ctrl or Alt key itself does.
+  `setCursorLocked(true)` hides that player's cursor so `mouseDelta()` turns without end. Escape, lost focus
+  and open menus free it, and no mouse movement arrives while it is free. The wish belongs to the object that asked:
+  it lasts until that object sets it back, is destroyed, or the scene stops, even if the script is removed.
 - `camera`: this object's Camera component.
 - `EntityId`: the object's uuid, a string.
 
@@ -102,7 +105,7 @@ To reach other objects, use `World`:
   say. Each player hears it louder the closer they are. No object is made and the sound cannot be stopped. It returns
   false if the uuid is not an audio asset or the scene is stopped. Only players already connected hear it. A play
   server starts its scene before anyone joins, so a sound from a script's `start()` may be heard by nobody. A clip's
-  first play may be dropped while it loads.
+  first play may be dropped while it loads; call `World.preloadSound(clipUuid)` ahead of time to avoid that.
 - `World.raycast(origin, direction, maxDistance, out hit)` finds the nearest collider along a ray, and
   `World.overlapSphere(center, radius)` lists the objects a sphere touches. Both ignore trigger colliders unless you
   pass `includeTriggers: true`. Inside a script, plain `raycast` and `overlapSphere` also skip your own object.
@@ -213,6 +216,29 @@ unattached, with its saved field values kept.
 If a running script throws an exception, the server logs it with a stack trace naming the file and line, and stops
 calling that script. Other scripts keep running. Fix the code and save it, and the next reload gives it a fresh
 start.
+
+### Keeping a script running after an error
+
+Put `[ContinueAfterException]` on a script class to keep it running instead. Its subclasses get the same behavior.
+
+```csharp
+[ContinueAfterException]
+public class Spawner : ScriptBase
+{
+}
+```
+
+Only the call that threw is dropped. Whatever it changed before the exception stays changed.
+
+- A `start()` that throws is not run again. The script keeps receiving updates, so anything `start()` had not set up
+  yet is still missing.
+- A repeating timer whose callback throws keeps repeating. A one-shot timer is not run again. The other timers and
+  `fixedUpdate` still run on that tick.
+- A constructor that throws still leaves the script unattached.
+
+The first exception from each method is logged at once, with its stack trace. After that the same method of the same
+script instance logs at most once every 5 seconds, and says how many exceptions were dropped since the last line.
+All of an instance's event handlers count as one method.
 
 Scripts are compiled optimized, so a small helper method can be missing from a stack trace. To step
 through one in a debugger, turn on Debug scripts under Window, Settings, Scripts, and restart the editor.

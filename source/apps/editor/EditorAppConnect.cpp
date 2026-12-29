@@ -84,6 +84,7 @@ void EditorApp::joinServer()
 
   // A slot belongs to one connection, so nothing from the session being left carries over.
   m_playerSlot = -1;
+  m_cursorWanted = false;
   m_requestedPlayerSlot.reset();
   m_connectionTracker.onConnect();
   m_serverEditable = true;

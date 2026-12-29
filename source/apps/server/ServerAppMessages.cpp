@@ -11,6 +11,7 @@
 #include <CollisionSystem.h>
 #include <ParticleLifetimeSystem.h>
 #include <ScriptSystem.h>
+#include <bindings/BindingContext.h>
 #include <bindings/InputState.h>
 #include <NetServer.h>
 #include <Log.h>
@@ -195,6 +196,8 @@ void ServerApp::handleJoin(const net::Message& message, const int32_t senderId)
   }
 
   sendJoinReply(senderId);
+  // After the reply: its stopped status, if that is what it carries, makes a view forget its preloads.
+  sendPreloads(BindingContext::getPreloads(), { senderId });
 
   m_terrainStreamer.start(senderId, *m_terrainStore, terrainFocusFor(senderId));
 }
@@ -357,6 +360,7 @@ void ServerApp::handleDisconnect(const int32_t connId)
   logBadMessageLines(m_badMessages.forget(connId, std::chrono::steady_clock::now()));
   m_snapshotRequests.forget(connId);
   m_previewRequests.forget(connId);
+  m_cursorLocks.forget(connId);
 
   const auto slot = m_playerSlots.release(connId);
   if (!slot)

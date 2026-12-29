@@ -87,6 +87,17 @@ bool World.playSoundFor(int playerSlot, string clipUuid, Vector3 position, float
 
 A slot nobody holds hears nothing. A slot outside 0 to 255 returns false.
 
+A player's computer reads a sound's file the first time it is needed, and `World.playSound` waits only half a second
+for it. To be sure the first play is heard, load the sound ahead of time, for example in a script's `start()`:
+
+```csharp
+bool World.preloadSound(string clipUuid)
+```
+
+Every player loads the file and keeps it while the scene runs, including a player who joins later. It returns false
+when the uuid is not a sound, the scene is not running or 64 different sounds are already preloaded. A sound played
+right after the call, before the file has loaded, can still be dropped.
+
 To control a sound on an object, get its source with
 `World.tryGetAudioSource(uuid, out AudioSource audioSource)`. It has `play()`, `stop()` and `restart()`, and a
 getter and setter for each field, with `setClip(string)` and `getClipUUID()` for the clip.
@@ -157,4 +168,5 @@ that is still set to play, including a one-shot that has already ended.
   quiet or far ones first. A looping source comes back when there is room.
 - At most 32 `World.playSound` and `World.playSoundFor` calls in one tick; the rest are dropped.
 - A file loads the first time it is needed. A source starts when it is ready, but `World.playSound` waits only half
-  a second, so the first play of a long clip may be dropped even though the call returned true.
+  a second, so the first play of a long clip may be dropped even though the call returned true. Preload it with
+  `World.preloadSound` to avoid that.

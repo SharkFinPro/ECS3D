@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 #include <uuid.h>
@@ -32,6 +33,13 @@ class ObjectManager;
 // The AssetRegistry is injected the same way (once, at startup - the server reassigns its contents on
 // loadProject but never the object), so the spawnPrefab binding can resolve a prefab uuid to its body.
 class BindingContext {
+  // The clips the running scene preloads, in the order they were first asked for.
+  struct Preloads {
+    std::vector<uuids::uuid> clips;
+    std::size_t sent = 0;
+    bool capWarned = false;
+  };
+
 public:
   using RaycastFn = bool(*)(ObjectManager&, const glm::vec3&, const glm::vec3&, float, uint32_t,
                             const uuids::uuid&, uuids::uuid&, glm::vec3&, glm::vec3&, float&, bool);
@@ -76,6 +84,8 @@ public:
     std::vector<OneShotSound> m_sounds;
     std::size_t m_soundsThisTick;
     bool m_soundCapWarned;
+    std::unordered_set<uuids::uuid> m_cursorLockWishes;
+    Preloads m_preloads;
   };
 
   static void setObjectManager(ObjectManager* objectManager);
@@ -132,6 +142,28 @@ public:
   // For a stopped or changed scene: drops the queued sounds and lets the cap warn again.
   static void discardSounds();
 
+  // The objects whose scripts want their player's cursor locked. Unlike the buffers above it persists across ticks.
+  static void setCursorLockWanted(const uuids::uuid& objectUUID, bool wanted);
+  [[nodiscard]] static bool isCursorLockWanted(const uuids::uuid& objectUUID);
+  static void clearCursorLocks();
+
+  // The player slots held, through a PlayerController, by an object that wants the lock. Forgets the wishes of
+  // objects objectManager no longer has.
+  [[nodiscard]] static std::unordered_set<int32_t> resolveCursorLockSlots(const ObjectManager& objectManager);
+
+  // Remembers a clip for the running scene, once. False, keeping nothing, for a new one past maxPreloadedSounds; the
+  // first such refusal of a scene run is logged.
+  static bool recordPreload(const uuids::uuid& clip);
+
+  // The clips added since the last call, in order.
+  [[nodiscard]] static std::vector<uuids::uuid> takeNewPreloads();
+
+  // Every clip the running scene preloads, for a view that joins.
+  [[nodiscard]] static const std::vector<uuids::uuid>& getPreloads();
+
+  // For a stopped or changed scene.
+  static void discardPreloads();
+
   // The fixed step in seconds that script velocities are converted with: a velocity in meters per second is
   // stored as a displacement per tick. ScriptSystem sets it from each tick's dt; before the first tick it is the
   // server's reference step.
@@ -162,6 +194,9 @@ private:
   static std::vector<OneShotSound> s_sounds;
   static std::size_t s_soundsThisTick;
   static bool s_soundCapWarned;
+
+  static std::unordered_set<uuids::uuid> s_cursorLockWishes;
+  static Preloads s_preloads;
 
   static float s_stepSeconds;
 
