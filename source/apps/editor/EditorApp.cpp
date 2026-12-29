@@ -23,6 +23,7 @@
 #include <EditorViewportSettings.h>
 #include <FramePacing.h>
 #include <FramePacingSettings.h>
+#include <InterpolationSettings.h>
 #include <PostProcessingConversion.h>
 #include <PostProcessingSettings.h>
 #include <RenderingSettings.h>
@@ -802,6 +803,8 @@ void EditorApp::variableUpdate()
     ECS3D_PROFILE_SCOPE("Scene prep");
 
     m_terrainBinder->bind(*m_terrainStore, *m_sceneManager);
+    m_interpolator.setDelay(
+      interpolationSettings::readDelayMs(*m_settings, interpolationSettings::editorDelayKey) / 1000.0);
     m_interpolator.update();
 
     if (objectManager)

@@ -40,6 +40,8 @@ catalogue, and the bijective `KeybindTable`) - the headless keybind model, the n
 `FramePacingSettings` (vsync and the frame rate cap under separate client and editor keys, the cap clamped on read
 and write, `0` unlimited; the `resolve*` helpers let a command-line flag override for one launch without
 persisting; the client keys live in `client-settings.json`, the editor keys in `settings.json`),
+`interpolationSettings` (how far behind the server a view draws replicated transforms, under separate client and
+editor keys, 0 to 250 ms, default 60),
 `PostProcessingSettings` (TAA, tone mapping, exposure and bloom under separate client and editor keys, clamped on
 read; by default only TAA is on. The apps turn it into `vke::PostProcessSettings` with
 `render/PostProcessingConversion.h`),

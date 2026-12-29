@@ -92,6 +92,8 @@ private:
 
   void displayFramePacing();
 
+  void displayMotion() const;
+
   void displayRendering();
 
   void displayPostProcessing();
