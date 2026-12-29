@@ -89,12 +89,13 @@ time. The counter advances on every planned step, stopped, paused and dropped on
 (0, 1] seconds or a tick above 2^48 before applying any entry.
 
 The client and the editor feed each delta to a `TransformInterpolator` (`data/TransformInterpolator.{h,cpp}`), which
-keeps a short sample buffer per moving object and each frame writes the local transforms as of 60 ms behind its
-estimate of server time. Every object of a view is drawn at that one time, the player's own included, since there is
-no prediction. The estimate is the smoothed difference between local time and server time, dropped on a snapshot or
-a status change. The render time follows it by running up to 10% fast or 25% slow. When three updates in a row that
-brought a delta find the render time already past it, the server has lost time: the render time moves back to the
-delay behind that delta. It runs backwards only then and when the server's time restarts.
+keeps a short sample buffer per moving object and each frame writes the local transforms as of a delay behind its
+estimate of server time (`interpolationSettings`, default 60 ms). Every object of a view is drawn at that one time,
+the player's own included, since there is no prediction. The estimate is the smoothed difference between local time
+and server time, dropped on a snapshot or a status change. The render time follows it by running up to 10% fast or
+25% slow. When three updates in a row that brought a delta find the render time already past it, the server has lost
+time: the render time moves back to the delay behind that delta. It runs backwards only then and when the server's
+time restarts.
 
 - Position and scale blend linearly, rotation along the shorter arc. A value that did not change, and the newest
   value once reached, is written exactly as received.

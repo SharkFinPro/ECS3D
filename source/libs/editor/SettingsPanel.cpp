@@ -12,6 +12,7 @@
 #include <EditorScriptSettings.h>
 #include <EditorViewportSettings.h>
 #include <FramePacingSettings.h>
+#include <InterpolationSettings.h>
 #include <PostProcessingSettings.h>
 #include <RenderingSettings.h>
 #include <Keybinds.h>
@@ -284,6 +285,7 @@ void SettingsPanel::drawWindow()
 
       case Section::display:
         displayFramePacing();
+        displayMotion();
         displayRendering();
         displayPostProcessing();
         break;
@@ -634,6 +636,31 @@ void SettingsPanel::displayFramePacing()
                                      framePacingSettings::defaultMaxFps);
     rendering->setPresentMode(presentModeFor(framePacingSettings::defaultVsync));
     rendering->setFrameRateLimit(static_cast<double>(framePacingSettings::defaultMaxFps));
+  }
+}
+
+void SettingsPanel::displayMotion() const
+{
+  ImGui::Spacing();
+  ImGui::Separator();
+  ImGui::Spacing();
+
+  gc::sectionLabel("Motion");
+
+  ImGui::TextColored(theme::t2, "How far behind the server moving objects are drawn. 0 shows updates as they arrive.");
+
+  ImGui::Spacing();
+
+  int delay = interpolationSettings::readDelayMs(*m_settings, interpolationSettings::editorDelayKey);
+  if (ImGui::SliderInt("Interpolation delay", &delay, interpolationSettings::minDelayMs,
+                       interpolationSettings::maxDelayMs, "%d ms", ImGuiSliderFlags_AlwaysClamp))
+  {
+    interpolationSettings::writeDelayMs(*m_settings, interpolationSettings::editorDelayKey, delay);
+  }
+
+  if (ImGui::Button("Reset delay"))
+  {
+    m_settings->clear(interpolationSettings::editorDelayKey);
   }
 }
 

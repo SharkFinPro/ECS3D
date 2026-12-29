@@ -25,6 +25,8 @@ add_library(${PROJECT_NAME}
   ClientDisplaySettings.h
   FramePacingSettings.cpp
   FramePacingSettings.h
+  InterpolationSettings.cpp
+  InterpolationSettings.h
   PostProcessingSettings.cpp
   PostProcessingSettings.h
   RenderingSettings.cpp

@@ -118,7 +118,8 @@ its snapshot.
   (opens a console window; Windows builds are GUI-subsystem and have none by
   default)/`--log-file`/`--no-log-file`/`--windowed`/`--stats`
   (starts with the stats overlay in its compact mode; F3 cycles off, compact and detailed, and is fixed in the
-  client). F11 toggles fullscreen at the monitor's current video mode and is fixed in the client; the choice is remembered under
+  client). The overlay shows the interpolation delay, `client.network.interpolationDelayMs` in
+  `client-settings.json`, which is read at launch. F11 toggles fullscreen at the monitor's current video mode and is fixed in the client; the choice is remembered under
   `client.display.fullscreen` in `client-settings.json` in the per-user data directory, and the window opens in the
   remembered mode unless `--windowed` is given, which starts windowed for that launch without changing the
   remembered choice. `--vsync`/`--no-vsync`/`--fps-limit <n>` (0 = unlimited, else clamped to 10-1000; a bad value

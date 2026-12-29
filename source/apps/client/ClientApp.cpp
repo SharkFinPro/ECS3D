@@ -48,6 +48,7 @@
 #include <ProfilerCharts.h>
 #include <ClientDisplaySettings.h>
 #include <FramePacingSettings.h>
+#include <InterpolationSettings.h>
 #include <PostProcessingSettings.h>
 #include <RenderingSettings.h>
 #include <RenderingTypeConversion.h>
@@ -464,6 +465,8 @@ void ClientApp::displayStatsOverlay()
   {
     ImGui::Text("%.1f ms  %.0f fps", summary.averageMillis, summary.samplesPerSecond);
     ImGui::Text("net %.1f KB/s", m_inboundRates.totalBytesPerSecond() / 1024.0);
+    ImGui::Text("interpolation %d ms",
+                interpolationSettings::readDelayMs(*m_settings, interpolationSettings::clientDelayKey));
 
     if (m_statsMode == StatsOverlayMode::detailed)
     {
@@ -724,6 +727,8 @@ void ClientApp::variableUpdate() const
     ECS3D_PROFILE_SCOPE("Scene prep");
 
     m_terrainBinder->bind(*m_terrainStore, *m_sceneManager);
+    m_interpolator.setDelay(
+      interpolationSettings::readDelayMs(*m_settings, interpolationSettings::clientDelayKey) / 1000.0);
     m_interpolator.update();
 
     RenderSystem::setGridVisible(*m_assetCache, false);

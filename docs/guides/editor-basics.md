@@ -235,7 +235,8 @@ Open Window, then Settings. It has six sections.
   snap options. The grid shows only through the Editor Camera.
 - Display: Vertical sync and a frame rate limit (10 to 1000 fps, or Unlimited frame rate). Type a limit and press
   Enter or click away to apply it. The section shows the present mode in use; if the display cannot turn vsync off,
-  it says so. Below that, Rendering has a Rendering type: Deferred (the default, which stays fast with many
+  it says so. Motion has the Interpolation delay: how far behind the server moving objects are drawn (0 to 250 ms,
+  default 60; 0 shows updates as they arrive). Below that, Rendering has a Rendering type: Deferred (the default, which stays fast with many
   lights), Forward, or Ray tracing where the device can. It is a local setting the editor remembers. Post processing has temporal anti-aliasing (with the share of each new frame;
   less is smoother but trails more), the tone mapping operator, exposure in EV (manual, or added to the automatic
   one) and bloom (intensity and threshold). It applies to the Scene View and the Particle Preview. By default

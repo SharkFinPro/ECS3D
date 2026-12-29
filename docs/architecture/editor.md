@@ -65,7 +65,8 @@ preferences (`EditorTerrainSettings`, no panel yet) are described in
 [terrain.md](terrain.md#terrain-mode-and-the-brush); Display holds vsync and the
 frame rate limit (`editor.display.vsync`/`editor.display.maxFps`, applied at renderer creation and live through
 `RenderingManager`; the numeric field commits on deactivation only, and `FramePacingNotes.h` decides the
-explanatory notes; its Reset to defaults covers frame pacing only), then a Rendering block with the Rendering type choice (`editor.display.renderingType`, `RenderingSettings`, deferred
+explanatory notes; its Reset to defaults covers frame pacing only), then the interpolation delay
+(`editor.network.interpolationDelayMs`, read by `EditorApp` every frame), then a Rendering block with the Rendering type choice (`editor.display.renderingType`, `RenderingSettings`, deferred
 by default, ray tracing offered only where supported; `EditorApp` passes it to the engine at creation and applies the
 shading and the ray tracing switch every frame, so the panel only writes the preference);
 A Post processing block follows (`PostProcessingSettings`); the panel only writes the preferences, and `EditorApp`
