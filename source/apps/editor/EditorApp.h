@@ -2,6 +2,7 @@
 #define EDITORAPP_H
 
 #include <VulkanEngine/components/window/Window.h>
+#include <CursorLock.h>
 #include <Lane.h>
 #include <ProfilerServerLane.h>
 #include <RemoteStats.h>
@@ -99,6 +100,7 @@ class ViewportGizmo;
 
 namespace input {
   struct InputSnapshot;
+  class CursorGrab;
   class KeyEventRecorder;
 }
 
@@ -212,6 +214,11 @@ private:
 
   std::shared_ptr<vke::VulkanEngine> m_renderer;
   std::unique_ptr<input::KeyEventRecorder> m_keyEventRecorder;
+  // After the renderer: destroying it releases the cursor through the window.
+  std::unique_ptr<input::CursorGrab> m_cursorGrab;
+  input::CursorLock m_cursorLock;
+  // What the server last said a script wants.
+  bool m_cursorWanted = false;
   std::shared_ptr<vke::Texture2D> m_titleBarMark;
 
   // Index of the title bar menu whose popup was open at the end of the last frame, or -1. ImGui closes a popup at
@@ -683,10 +690,12 @@ private:
   void applyPick(const std::optional<uuids::uuid>& picked, bool toggle) const;
 
   // The input this view would report, with the keyboard and mouse gated as the editor UI requires.
-  [[nodiscard]] input::InputSnapshot captureGatedInput() const;
+  [[nodiscard]] input::InputSnapshot captureGatedInput();
 
   // Whether the snapshot differs from what was last sent (or nothing was sent yet).
   [[nodiscard]] bool hasInputChanged(const input::InputSnapshot& snapshot) const;
+
+  void updateCursorLock();
 
   void sendInput();
 

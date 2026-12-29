@@ -35,6 +35,10 @@ struct InputUtilsBindings
   bool(*wasKeyPressedThisTick)(int key);
   // The size of the player's scene view in pixels; zero without a slot or a usable view.
   void(*viewSizeForObject)(const char* uuid, float* width, float* height);
+  // Asks the player's view to lock the cursor, or withdraws that wish. The wish is the object's own, and the getter
+  // reads it.
+  void(*setCursorLockedForObject)(const char* uuid, bool locked);
+  bool(*isCursorLockedForObject)(const char* uuid);
 };
 
 class InputUtilsBindingsProvider {
@@ -71,6 +75,10 @@ private:
   static bool bindWasKeyPressedThisTick(int key);
 
   static void bindViewSizeForObject(const char* uuid, float* width, float* height);
+
+  static void bindSetCursorLockedForObject(const char* uuid, bool locked);
+
+  static bool bindIsCursorLockedForObject(const char* uuid);
 };
 
 

@@ -28,6 +28,8 @@ that resets it - in this design scripts only consume input, so that side belongs
 there is no player-agnostic aggregate for mouse position/delta/scroll/buttons because, unlike a key (held or
 pressed this tick) or focus, a position has no sensible "any player" combination; only the per-object reads make
 sense there.
+`setCursorLockedForObject` is the one thing a script writes there: the object's own wish, held on `BindingContext`,
+which `isCursorLockedForObject` reads back (see [camera-and-input.md](camera-and-input.md)).
 `cursorRayForObject` turns the slot's view into a world ray from the camera object it names, and reports none
 when any link of that chain is missing.
 `PlayerControllerBindings` covers the component's only field, `playerSlot` - `getPlayerSlot`/`setPlayerSlot`

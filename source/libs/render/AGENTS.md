@@ -11,7 +11,7 @@ Related design notes: [camera-and-input.md](../../../docs/architecture/camera-an
 - The server does not link this library. `ECS3DRenderCore` holds the sources that need no Vulkan or engine library,
   and the test suite links it. Logic worth testing goes there or in a headless header (`Billboard.h`,
   `CapsuleGizmo.h`, `HullGizmoMesh.h`, `SharedAssetLoads.h`, `MissingAssetFallback.h`, `GridVisibility.h`,
-  `LightGizmoVisibility.h`, `LightPlacement.h`, `ScenePreviewOverlay.h`, `OutlineColors.h`, `InputView.h`, `InputFocus.h`, `KeyEventLog.h`, `ProfilerChartLayout.h`,
+  `LightGizmoVisibility.h`, `LightPlacement.h`, `ScenePreviewOverlay.h`, `OutlineColors.h`, `InputView.h`, `InputFocus.h`, `CursorLock.h`, `KeyEventLog.h`, `ProfilerChartLayout.h`,
   `StatsOverlay.h`, `RenderComponents.h`, `LiveObjectTracker.h`, `TransformPushGate.h`, `TerrainSurfaceSampling.h`, `TerrainPaletteBinding.h`, `TerrainSurfacePlan.h`, `TerrainSurfaceFeed.h`, `TerrainShadowVotes.h`, `TerrainSideVotes.h`, `TerrainVolumeSource.h`, `ParticlePlayback.h`, `ParticleDescription.h`, `OrbitCamera.h`, `ThumbnailWorker.h`, `ThumbnailAtlas.h`, `AtlasPageWriter.h`, `ContentHash.h`, `TextureThumbnail.h`, `ThumbnailStore.h`, `TextureThumbnails.h`, `CameraCut.h`, `PostProcessingConversion.h`, `SkyConversion.h`, `FogConversion.h`) that the test suite builds without Vulkan.
 - The engine's loaders throw rather than return null. `GpuAssetCache` loads through `SharedAssetLoads.h`, which logs a
   failed load once and remembers it, so `getModel` and `getTexture` return null instead, and every caller tolerates
