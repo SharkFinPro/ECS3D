@@ -10,7 +10,7 @@ void CursorLock::update(const CursorLockInputs& inputs)
   {
     m_released = false;
   }
-  else if (inputs.escapePressed || !inputs.windowFocused)
+  else if (inputs.escapePressed || inputs.focusLost || !inputs.windowFocused)
   {
     m_released = true;
   }
@@ -21,6 +21,11 @@ void CursorLock::update(const CursorLockInputs& inputs)
 
   const bool locked = inputs.wanted && !m_released && inputs.windowFocused && !inputs.menuOpen
                       && inputs.sceneRunning && inputs.throughPlayerCamera;
+
+  if (locked && !m_locked && inputs.sceneClicked)
+  {
+    m_maskLeftButton = true;
+  }
 
   if (locked != m_locked)
   {
@@ -36,6 +41,12 @@ void CursorLock::filterCapture(InputSnapshot& snapshot)
   if (m_capturesToDrop > 0)
   {
     --m_capturesToDrop;
+  }
+
+  if (m_maskLeftButton)
+  {
+    m_maskLeftButton = (snapshot.buttons & mouseButtonLeft) != 0;
+    snapshot.buttons &= static_cast<uint8_t>(~mouseButtonLeft);
   }
 
   if (drop)

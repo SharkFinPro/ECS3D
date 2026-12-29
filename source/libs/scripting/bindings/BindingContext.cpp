@@ -1,5 +1,9 @@
 #include "BindingContext.h"
 #include <Log.h>
+#include <objects/Object.h>
+#include <objects/ObjectManager.h>
+#include <objects/components/Component.h>
+#include <objects/components/PlayerController.h>
 #include <algorithm>
 #include <cmath>
 #include <string>
@@ -14,7 +18,7 @@ std::vector<uuids::uuid> BindingContext::s_structuralComponentChanges;
 std::vector<OneShotSound> BindingContext::s_sounds;
 std::size_t BindingContext::s_soundsThisTick = 0;
 bool BindingContext::s_soundCapWarned = false;
-std::unordered_set<int32_t> BindingContext::s_cursorLocks;
+std::unordered_set<uuids::uuid> BindingContext::s_cursorLockWishes;
 float BindingContext::s_stepSeconds = BindingContext::defaultStepSeconds;
 BindingContext::RaycastFn BindingContext::s_raycast = nullptr;
 BindingContext::OverlapSphereFn BindingContext::s_overlapSphere = nullptr;
@@ -28,7 +32,7 @@ BindingContext::PreviewScope::PreviewScope(ObjectManager& objectManager)
     m_sounds(std::exchange(s_sounds, {})),
     m_soundsThisTick(std::exchange(s_soundsThisTick, 0)),
     m_soundCapWarned(std::exchange(s_soundCapWarned, false)),
-    m_cursorLocks(std::exchange(s_cursorLocks, {}))
+    m_cursorLockWishes(std::exchange(s_cursorLockWishes, {}))
 {}
 
 BindingContext::PreviewScope::~PreviewScope()
@@ -41,7 +45,7 @@ BindingContext::PreviewScope::~PreviewScope()
   s_sounds = std::move(m_sounds);
   s_soundsThisTick = m_soundsThisTick;
   s_soundCapWarned = m_soundCapWarned;
-  s_cursorLocks = std::move(m_cursorLocks);
+  s_cursorLockWishes = std::move(m_cursorLockWishes);
 }
 
 void BindingContext::setStepSeconds(const float stepSeconds)
@@ -167,26 +171,49 @@ void BindingContext::discardSounds()
   s_soundCapWarned = false;
 }
 
-void BindingContext::setCursorLockWanted(const int32_t playerSlot, const bool wanted)
+void BindingContext::setCursorLockWanted(const uuids::uuid& objectUUID, const bool wanted)
 {
   if (wanted)
   {
-    s_cursorLocks.insert(playerSlot);
+    s_cursorLockWishes.insert(objectUUID);
   }
   else
   {
-    s_cursorLocks.erase(playerSlot);
+    s_cursorLockWishes.erase(objectUUID);
   }
 }
 
-bool BindingContext::isCursorLockWanted(const int32_t playerSlot)
+bool BindingContext::isCursorLockWanted(const uuids::uuid& objectUUID)
 {
-  return s_cursorLocks.contains(playerSlot);
+  return s_cursorLockWishes.contains(objectUUID);
 }
 
 void BindingContext::clearCursorLocks()
 {
-  s_cursorLocks.clear();
+  s_cursorLockWishes.clear();
+}
+
+std::unordered_set<int32_t> BindingContext::resolveCursorLockSlots(const ObjectManager& objectManager)
+{
+  std::unordered_set<int32_t> slots;
+
+  std::erase_if(s_cursorLockWishes, [&objectManager, &slots](const uuids::uuid& uuid)
+  {
+    const auto object = objectManager.getObjectByUUID(uuid);
+    if (!object)
+    {
+      return true;
+    }
+
+    if (const auto controller = object->getComponent<PlayerController>(ComponentType::playerController))
+    {
+      slots.insert(controller->getPlayerSlot());
+    }
+
+    return false;
+  });
+
+  return slots;
 }
 
 void BindingContext::setRaycast(const RaycastFn raycast)

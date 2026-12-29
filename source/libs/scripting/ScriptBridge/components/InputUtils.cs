@@ -125,10 +125,11 @@ public sealed unsafe class PlayerInput
 
     // Asks this player's view to hide and lock the cursor, so mouseDelta turns without end. The view frees it on
     // Escape, lost focus or an open menu, and sends no mouse movement while it is free. A click in the scene view
-    // takes it back. The wish ends when the scene stops or the player leaves.
+    // takes it back. The wish belongs to this object: it holds for whichever player the object's PlayerController
+    // names, and ends with the object or when the scene stops.
     public void setCursorLocked(bool locked) => NativeBindings.InputUtils.setCursorLockedForObject(_uuid, locked);
 
-    // The wish a script set, not whether the view holds the cursor at this moment.
+    // This object's own wish, not whether the view holds the cursor at this moment.
     public bool isCursorLocked() => NativeBindings.InputUtils.isCursorLockedForObject(_uuid);
 
     // The world ray under the cursor, for World.raycast. False when the player's view has no scene camera

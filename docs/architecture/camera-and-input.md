@@ -50,18 +50,22 @@ multi-viewport platform window) has focus; an unfocused snapshot carries no keys
 (`InputFocus.h`), and the server releases everything the slot held.
 
 **Cursor lock.** A script asks for its player's cursor with `input.setCursorLocked` (`PlayerScript` does so while its
-**Lock Cursor** field is on). The wish is per slot and lives in `BindingContext`, so a preview cannot reach it. After
-each server loop iteration `CursorLockRoster` sends a `cursorLock` message to each joined connection whose state
-changed, which covers a script changing it and a connection taking the slot. Stopping, switching or loading a scene
-drops every wish, and a player leaving a slot drops that slot's.
+**Lock Cursor** field is on). The wish belongs to the asking object and lives in `BindingContext` by uuid, so a preview
+cannot reach it. A slot is locked while some existing object that holds it through its `PlayerController` wishes so,
+which carries a wish over a player leaving and rejoining. Removing only the script that asked leaves the wish until
+the object or the scene goes. Stopping, switching or loading a scene drops every wish. After each server loop
+iteration `CursorLockRoster` sends a `cursorLock` message to each joined connection whose state changed, which covers
+a script changing it and a connection taking the slot.
 
 The view decides whether to hold the cursor (`render/CursorLock.h`, headless). All of these must hold: the server
 wishes it, the main window is focused, no menu, popup or text field is open (the client's sound window and
 connection notices count), the scene is running, and the view looks through this player's own camera. In the editor
 the scene view must also be focused, so a scene view detached into its own window never locks, and the free-fly
 camera's right-drag is unaffected. Escape and lost focus release the cursor until a left click in the scene view
-(not Ctrl+click in the editor, which picks); returning to the window alone does not take it. The other conditions
-release it only while they hold.
+(not Ctrl+click in the editor, which picks); returning to the window alone does not take it. `CursorGrab` latches
+a lost focus or a minimize as it happens, because the engine waits for events inside `render()` while minimized. The
+left button of the click that takes the cursor is held back from the game until it is released. The other
+conditions release it only while they hold.
 
 `render/CursorGrab` applies the decision: `GLFW_CURSOR_DISABLED` plus raw mouse motion where supported, restored on
 release and on destruction. ImGui's GLFW backend keeps following the virtual cursor of a disabled window, so the

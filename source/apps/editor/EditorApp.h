@@ -685,7 +685,7 @@ private:
   void applyPick(const std::optional<uuids::uuid>& picked, bool toggle) const;
 
   // The input this view would report, with the keyboard and mouse gated as the editor UI requires.
-  [[nodiscard]] input::InputSnapshot captureGatedInput() const;
+  [[nodiscard]] input::InputSnapshot captureGatedInput();
 
   // Whether the snapshot differs from what was last sent (or nothing was sent yet).
   [[nodiscard]] bool hasInputChanged(const input::InputSnapshot& snapshot) const;

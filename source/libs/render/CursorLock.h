@@ -9,6 +9,8 @@ struct CursorLockInputs {
   // A script asked for the lock.
   bool wanted = false;
   bool windowFocused = false;
+  // The window lost focus or was minimized since the last update, even if it has both back already.
+  bool focusLost = false;
   bool escapePressed = false;
   // A menu, popup, modal or text field is open.
   bool menuOpen = false;
@@ -27,8 +29,9 @@ public:
 
   [[nodiscard]] bool isLocked() const { return m_locked; }
 
-  // Call once for every capture. Drops the mouse motion around a lock change, where the reported position jumps,
-  // and while a wanted lock is released, so a freed cursor does not turn the camera.
+  // Call once for every capture, before anything else withholds its buttons. Drops the mouse motion around a lock
+  // change, where the reported position jumps, and while a wanted lock is released, so a freed cursor does not turn
+  // the camera. Holds back the left button of the click that took the cursor until it is released.
   void filterCapture(InputSnapshot& snapshot);
 
 private:
@@ -38,6 +41,7 @@ private:
   bool m_wanted = false;
   bool m_released = false;
   bool m_locked = false;
+  bool m_maskLeftButton = false;
   int m_capturesToDrop = 0;
 };
 

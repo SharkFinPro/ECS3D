@@ -11,7 +11,6 @@
 #include <CollisionSystem.h>
 #include <ParticleLifetimeSystem.h>
 #include <ScriptSystem.h>
-#include <bindings/BindingContext.h>
 #include <bindings/InputState.h>
 #include <NetServer.h>
 #include <Log.h>
@@ -281,7 +280,6 @@ void ServerApp::handlePossessSlot(const net::Message& message, const int32_t sen
     if (outcome.previousSlot)
     {
       InputState::removeSlot(*outcome.previousSlot);
-      BindingContext::setCursorLockWanted(*outcome.previousSlot, false);
     }
 
     if (m_infoLines.take(senderId))
@@ -368,7 +366,6 @@ void ServerApp::handleDisconnect(const int32_t connId)
   }
 
   InputState::removeSlot(*slot);
-  BindingContext::setCursorLockWanted(*slot, false);
 
   Log::info(LogCategory::server, "Connection " + std::to_string(connId) + " dropped; freed player slot "
     + std::to_string(*slot) + ".");

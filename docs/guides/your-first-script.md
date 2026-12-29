@@ -56,7 +56,8 @@ Every `ScriptBase` has these members:
   in world units per second divide by 5.
 - `input`: this script's own player's keys and mouse, resolved through a Player Controller on the same
   object. `setCursorLocked(true)` hides that player's cursor so `mouseDelta()` turns without end. Escape, lost focus
-  and open menus free it, and no mouse movement arrives while it is free. The wish ends when the scene stops.
+  and open menus free it, and no mouse movement arrives while it is free. The wish belongs to the object that asked:
+  it lasts until that object sets it back, is destroyed, or the scene stops, even if the script is removed.
 - `camera`: this object's Camera component.
 - `EntityId`: the object's uuid, a string.
 

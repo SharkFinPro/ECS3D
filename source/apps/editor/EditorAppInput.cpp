@@ -107,13 +107,15 @@ void EditorApp::updateCursorLock()
   }
 }
 
-input::InputSnapshot EditorApp::captureGatedInput() const
+input::InputSnapshot EditorApp::captureGatedInput()
 {
   const auto& io = ImGui::GetIO();
 
   // Don't let editor UI typing drive the game: when ImGui wants the keyboard, report no keys. focused
   // stays true so this view never disables another connected view's input.
   input::InputSnapshot snapshot = input::capture(*m_renderer, m_keyEventRecorder->take());
+  // Before the gate below, which would read as the left button being released.
+  m_cursorLock.filterCapture(snapshot);
 
   if (io.WantCaptureKeyboard)
   {
@@ -170,8 +172,7 @@ bool EditorApp::hasInputChanged(const input::InputSnapshot& snapshot) const
 
 void EditorApp::sendInput()
 {
-  input::InputSnapshot snapshot = captureGatedInput();
-  m_cursorLock.filterCapture(snapshot);
+  const input::InputSnapshot snapshot = captureGatedInput();
 
   if (!hasInputChanged(snapshot))
   {

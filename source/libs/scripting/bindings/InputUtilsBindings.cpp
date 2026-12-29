@@ -7,27 +7,29 @@
 #include <objects/components/Component.h>
 #include <objects/components/PlayerController.h>
 #include <algorithm>
+#include <memory>
 #include <optional>
 #include <string>
 
 namespace {
-  // Resolve an object's player slot from its PlayerController. Returns nullopt when the object doesn't
-  // exist or carries no PlayerController (so per-player input reads as "nothing pressed").
-  std::optional<int32_t> playerSlotOf(const char* uuid)
+  // The object a per-player read goes through: null for no manager, a bad uuid or no such object.
+  std::shared_ptr<Object> objectOf(const char* uuid)
   {
     const auto objectManager = BindingContext::getObjectManager();
     if (!objectManager || !uuid)
     {
-      return std::nullopt;
+      return nullptr;
     }
 
     const auto parsed = uuids::uuid::from_string(std::string(uuid));
-    if (!parsed.has_value())
-    {
-      return std::nullopt;
-    }
+    return parsed ? objectManager->getObjectByUUID(*parsed) : nullptr;
+  }
 
-    const auto object = objectManager->getObjectByUUID(parsed.value());
+  // Resolve an object's player slot from its PlayerController. Returns nullopt when the object doesn't
+  // exist or carries no PlayerController (so per-player input reads as "nothing pressed").
+  std::optional<int32_t> playerSlotOf(const char* uuid)
+  {
+    const auto object = objectOf(uuid);
     if (!object)
     {
       return std::nullopt;
@@ -196,14 +198,15 @@ bool InputUtilsBindingsProvider::bindWasKeyPressedThisTick(const int key)
 
 void InputUtilsBindingsProvider::bindSetCursorLockedForObject(const char* uuid, const bool locked)
 {
-  if (const auto slot = playerSlotOf(uuid))
+  const auto object = objectOf(uuid);
+  if (object && playerSlotOf(uuid))
   {
-    BindingContext::setCursorLockWanted(*slot, locked);
+    BindingContext::setCursorLockWanted(object->getUUID(), locked);
   }
 }
 
 bool InputUtilsBindingsProvider::bindIsCursorLockedForObject(const char* uuid)
 {
-  const auto slot = playerSlotOf(uuid);
-  return slot.has_value() && BindingContext::isCursorLockWanted(*slot);
+  const auto object = objectOf(uuid);
+  return object && BindingContext::isCursorLockWanted(object->getUUID());
 }

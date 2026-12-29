@@ -19,6 +19,7 @@
 #include <initializer_list>
 #include <memory>
 #include <string>
+#include <unordered_set>
 #include <uuid.h>
 
 namespace {
@@ -72,32 +73,61 @@ namespace {
     std::string uuidB;
   };
 
-  TEST_F(InputUtilsBindingsTest, ACursorLockWishBelongsToTheObjectsPlayerUntilCleared)
+  using Slots = std::unordered_set<int32_t>;
+
+  TEST_F(InputUtilsBindingsTest, ACursorLockWishLocksTheSlotOfTheObjectThatAsked)
   {
     bindings.setCursorLockedForObject(uuidA.c_str(), true);
 
     EXPECT_TRUE(bindings.isCursorLockedForObject(uuidA.c_str()));
-    EXPECT_TRUE(BindingContext::isCursorLockWanted(slotA));
     EXPECT_FALSE(bindings.isCursorLockedForObject(uuidB.c_str()));
-    EXPECT_FALSE(BindingContext::isCursorLockWanted(slotB));
+    EXPECT_EQ(BindingContext::resolveCursorLockSlots(*scene.objectManager), Slots{ slotA });
 
     bindings.setCursorLockedForObject(uuidA.c_str(), false);
-    EXPECT_FALSE(bindings.isCursorLockedForObject(uuidA.c_str()));
+    EXPECT_EQ(BindingContext::resolveCursorLockSlots(*scene.objectManager), Slots{});
 
     bindings.setCursorLockedForObject(uuidA.c_str(), true);
     BindingContext::clearCursorLocks();
-    EXPECT_FALSE(BindingContext::isCursorLockWanted(slotA));
+    EXPECT_EQ(BindingContext::resolveCursorLockSlots(*scene.objectManager), Slots{});
+  }
+
+  // A player leaving and rejoining, or switching slots, changes no object, so the object's wish outlives it.
+  TEST_F(InputUtilsBindingsTest, AnObjectsWishFollowsItsSlotAndSurvivesUntilAskedOtherwise)
+  {
+    bindings.setCursorLockedForObject(uuidA.c_str(), true);
+    InputState::removeSlot(slotA);
+    EXPECT_EQ(BindingContext::resolveCursorLockSlots(*scene.objectManager), Slots{ slotA });
+
+    playerA->getComponent<PlayerController>(ComponentType::playerController)->setPlayerSlot(slotB);
+    EXPECT_EQ(BindingContext::resolveCursorLockSlots(*scene.objectManager), Slots{ slotB });
+  }
+
+  TEST_F(InputUtilsBindingsTest, ADestroyedObjectsWishIsForgottenAndItsRespawnStartsWithout)
+  {
+    bindings.setCursorLockedForObject(uuidA.c_str(), true);
+    const auto destroyed = playerA->getUUID();
+
+    scene.objectManager->removeObject(playerA);
+    scene.objectManager->deleteObjectsMarkedForDeletion();
+    const auto respawn = addPlayer("respawn", slotA);
+
+    EXPECT_EQ(BindingContext::resolveCursorLockSlots(*scene.objectManager), Slots{});
+    EXPECT_FALSE(BindingContext::isCursorLockWanted(destroyed));
+    EXPECT_FALSE(bindings.isCursorLockedForObject(uuidOf(respawn).c_str()));
+
+    bindings.setCursorLockedForObject(uuidOf(respawn).c_str(), true);
+    EXPECT_EQ(BindingContext::resolveCursorLockSlots(*scene.objectManager), Slots{ slotA });
   }
 
   TEST_F(InputUtilsBindingsTest, AnObjectWithoutAPlayerControllerAsksForNoCursorLock)
   {
-    const auto plain = uuidOf(fixtures::addObject(scene, "plain"));
+    const auto plain = fixtures::addObject(scene, "plain");
 
-    bindings.setCursorLockedForObject(plain.c_str(), true);
+    bindings.setCursorLockedForObject(uuidOf(plain).c_str(), true);
     bindings.setCursorLockedForObject("not a uuid", true);
 
-    EXPECT_FALSE(bindings.isCursorLockedForObject(plain.c_str()));
-    EXPECT_FALSE(BindingContext::isCursorLockWanted(0));
+    EXPECT_FALSE(bindings.isCursorLockedForObject(uuidOf(plain).c_str()));
+    EXPECT_FALSE(BindingContext::isCursorLockWanted(plain->getUUID()));
 
     bindings.setCursorLockedForObject(uuidA.c_str(), true);
     EXPECT_TRUE(bindings.isCursorLockedForObject(uuidA.c_str()));
@@ -109,12 +139,12 @@ namespace {
 
     {
       const BindingContext::PreviewScope preview(*scene.objectManager);
-      EXPECT_FALSE(BindingContext::isCursorLockWanted(slotA));
+      EXPECT_FALSE(BindingContext::isCursorLockWanted(playerA->getUUID()));
       bindings.setCursorLockedForObject(uuidB.c_str(), true);
     }
 
-    EXPECT_TRUE(BindingContext::isCursorLockWanted(slotA));
-    EXPECT_FALSE(BindingContext::isCursorLockWanted(slotB));
+    EXPECT_TRUE(BindingContext::isCursorLockWanted(playerA->getUUID()));
+    EXPECT_FALSE(BindingContext::isCursorLockWanted(playerB->getUUID()));
   }
 
   TEST_F(InputUtilsBindingsTest, EachObjectReadsItsOwnPlayersKeysFocusAndEdges)

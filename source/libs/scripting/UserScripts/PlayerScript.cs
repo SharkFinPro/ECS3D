@@ -177,7 +177,7 @@ public class PlayerScript : ScriptBase
         }
     }
 
-    // Asked every tick, since the wish is dropped when the player leaves.
+    // Read every tick, so the option can be changed while the scene runs.
     private void updateCursorLock()
     {
         if (m_lockCursor || m_askedForLock)
