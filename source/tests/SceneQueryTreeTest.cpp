@@ -5,10 +5,12 @@
 #include "objects/Object.h"
 #include "objects/ObjectJournal.h"
 #include "objects/ObjectManager.h"
+#include "objects/components/RigidBody.h"
 #include "objects/components/Transform.h"
 #include "objects/components/collisions/BoxCollider.h"
 #include "objects/components/collisions/CapsuleCollider.h"
 #include "objects/components/collisions/ConvexMeshCollider.h"
+#include "objects/components/collisions/CylinderCollider.h"
 #include "objects/components/collisions/SphereCollider.h"
 #include "objects/components/collisions/Terrain.h"
 #include "queries/SceneQueries.h"
@@ -103,7 +105,7 @@ namespace {
 
   void addShape(Random& random, const std::shared_ptr<Object>& object)
   {
-    switch (random.below(4))
+    switch (random.below(5))
     {
       case 0:
         fixtures::addBoxCollider(object);
@@ -113,6 +115,9 @@ namespace {
         break;
       case 2:
         fixtures::addCapsuleCollider(object, random.between(0.3f, 1.0f), random.between(1.0f, 5.0f));
+        break;
+      case 3:
+        fixtures::addCylinderCollider(object, random.between(0.3f, 1.5f), random.between(0.5f, 4.0f));
         break;
       default:
         object->addComponent(std::make_shared<ConvexMeshCollider>());
@@ -147,6 +152,11 @@ namespace {
       addShape(random, object);
     }
 
+    if (random.below(10) == 0)
+    {
+      fixtures::addRigidBody(object);
+    }
+
     return object;
   }
 
@@ -178,67 +188,152 @@ namespace {
     }
   }
 
-  // Writes to whatever the object has: its placement, or its collider's shape or filters.
-  void edit(Random& random, const std::shared_ptr<Object>& object)
+  void editTransform(Random& random, const std::shared_ptr<Transform>& transform)
   {
-    const auto transform = object->getComponent<Transform>(ComponentType::transform);
-    const auto collider = object->getComponent<Collider>(ComponentType::collider);
-    const auto box = std::dynamic_pointer_cast<BoxCollider>(collider);
-    const uint32_t kind = random.below(5);
-
-    if (kind == 0 && transform)
+    const uint32_t kind = random.below(3);
+    if (kind == 0)
     {
       transform->setPosition(random.vector(-20.0f, 20.0f));
     }
-    else if (kind == 1 && transform)
+    else if (kind == 1)
     {
       transform->setRotation(random.vector(-180.0f, 180.0f));
     }
-    else if (kind == 2 && transform)
+    else
     {
       // Now and then flat, which no box can be trusted for.
       transform->setScale(random.below(5) == 0 ? glm::vec3(0.0f, 1.0f, 1.0f) : random.vector(-2.0f, 2.0f));
     }
-    else if (kind == 3 && box)
+  }
+
+  void reshape(Random& random, const std::shared_ptr<Collider>& collider)
+  {
+    const glm::vec3 to = random.vector(-3.0f, 3.0f);
+    if (const auto box = std::dynamic_pointer_cast<BoxCollider>(collider))
     {
-      box->setPosition(random.vector(-3.0f, 3.0f));
+      box->setPosition(to);
+      box->setScale(random.vector(0.2f, 3.0f));
+    }
+    else if (const auto sphere = std::dynamic_pointer_cast<SphereCollider>(collider))
+    {
+      sphere->setRadius(to.x);
+    }
+    else if (const auto capsule = std::dynamic_pointer_cast<CapsuleCollider>(collider))
+    {
+      capsule->setHeight(to.x * 3.0f);
+    }
+    else if (const auto cylinder = std::dynamic_pointer_cast<CylinderCollider>(collider))
+    {
+      cylinder->setPosition(to);
+    }
+    else if (const auto hull = std::dynamic_pointer_cast<ConvexMeshCollider>(collider))
+    {
+      hull->setScale(to);
+    }
+  }
+
+  // Writes to whatever the object has: its placement, its collider's shape or filters, or whether it runs.
+  void edit(Random& random, const std::shared_ptr<Object>& object)
+  {
+    const auto transform = object->getComponent<Transform>(ComponentType::transform);
+    const auto collider = object->getComponent<Collider>(ComponentType::collider);
+    const uint32_t kind = random.below(6);
+
+    if (kind < 3 && transform)
+    {
+      editTransform(random, transform);
+    }
+    else if (kind == 3 && collider)
+    {
+      reshape(random, collider);
     }
     else if (kind == 4 && collider)
     {
       collider->setLayer(random.below(3));
       collider->setIsTrigger(random.below(3) == 0);
     }
+    else if (kind == 5)
+    {
+      random.below(2) == 0 ? object->start() : object->stop();
+    }
   }
 
-  void restructure(Random& random, const Scene& scene, const std::shared_ptr<Object>& object)
-  {
-    const uint32_t kind = random.below(8);
-    const auto collider = object->getComponent<Collider>(ComponentType::collider);
-    const auto transform = object->getComponent<Transform>(ComponentType::transform);
+  // Bodies of removed subtrees, waiting to be put back.
+  using Removed = std::vector<nlohmann::json>;
 
-    if (kind < 2)
+  void destroy(Random& random, const Scene& scene, const std::shared_ptr<Object>& object, Removed& removed)
+  {
+    if (random.below(2) == 0)
+    {
+      removed.push_back(object->serialize());
+      scene.objectManager->removeSubtree(object);
+      return;
+    }
+
+    scene.objectManager->removeObject(object);
+    scene.objectManager->deleteObjectsMarkedForDeletion();
+  }
+
+  // Under the uuids it had, as undoing a removal does.
+  void restore(Random& random, const Scene& scene, Removed& removed)
+  {
+    if (removed.empty())
+    {
+      return;
+    }
+
+    const auto parent = random.below(2) == 0 ? nullptr : randomObject(random, scene);
+    static_cast<void>(scene.objectManager->restoreSubtree(removed.back(), parent, random.below(4)));
+    removed.pop_back();
+  }
+
+  void repopulate(Random& random, const Scene& scene, const std::shared_ptr<Object>& object, Removed& removed)
+  {
+    const uint32_t kind = random.below(7);
+    if (kind < 2 || scene.objectManager->getAllObjects().size() <= 20)
     {
       spawn(random, scene);
     }
-    else if (kind < 4 && scene.objectManager->getAllObjects().size() > 20)
+    else if (kind < 4)
     {
-      scene.objectManager->removeObject(object);
-      scene.objectManager->deleteObjectsMarkedForDeletion();
+      destroy(random, scene, object, removed);
     }
-    else if (kind == 4)
+    else if (kind < 6)
     {
-      collider ? object->removeComponent(collider) : addShape(random, object);
+      restore(random, scene, removed);
     }
-    else if (kind == 5)
-    {
-      transform ? object->removeComponent(transform) : object->addComponent(std::make_shared<Transform>());
-    }
-    else if (kind == 6 && random.below(10) == 0)
+    else if (random.below(8) == 0)
     {
       // What a scene stop does: every object is replaced.
       scene.objectManager->restoreFromJSON(scene.objectManager->serialize().at("objects"));
     }
-    else if (kind == 7)
+  }
+
+  void toggleComponent(Random& random, const std::shared_ptr<Object>& object)
+  {
+    if (random.below(2) == 0)
+    {
+      const auto collider = object->getComponent<Collider>(ComponentType::collider);
+      collider ? object->removeComponent(collider) : addShape(random, object);
+      return;
+    }
+
+    const auto transform = object->getComponent<Transform>(ComponentType::transform);
+    transform ? object->removeComponent(transform) : object->addComponent(std::make_shared<Transform>());
+  }
+
+  void restructure(Random& random, const Scene& scene, const std::shared_ptr<Object>& object, Removed& removed)
+  {
+    const uint32_t kind = random.below(8);
+    if (kind < 5)
+    {
+      repopulate(random, scene, object, removed);
+    }
+    else if (kind < 7)
+    {
+      toggleComponent(random, object);
+    }
+    else
     {
       reparent(random, scene, object);
     }
@@ -256,6 +351,11 @@ namespace {
       ray.direction = transform->getPosition() + random.vector(-1.0f, 1.0f) - ray.origin;
       // Sometimes from inside it instead.
       ray.origin = random.below(6) == 0 ? transform->getPosition() : ray.origin;
+    }
+
+    if (random.below(5) == 0)
+    {
+      ray.direction[static_cast<int>(random.below(3))] = 0.0f;
     }
 
     ray.maxDistance = random.below(2) == 0 ? infinite : random.between(0.0f, 60.0f);
@@ -304,13 +404,14 @@ namespace {
     }
 
     Tally tally;
+    Removed removed;
     for (int step = 0; step < 250; ++step)
     {
       SCOPED_TRACE(testing::Message() << "seed " << seed << " step " << step);
       for (uint32_t count = random.below(4); count > 0; --count)
       {
         const auto object = randomObject(random, scene);
-        random.below(3) == 0 ? restructure(random, scene, object) : edit(random, object);
+        random.below(3) == 0 ? restructure(random, scene, object, removed) : edit(random, object);
       }
       if (random.below(5) == 0)
       {
