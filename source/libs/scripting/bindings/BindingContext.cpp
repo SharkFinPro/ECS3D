@@ -124,7 +124,8 @@ void BindingContext::sealSpawns()
   for (const auto& object : spawned)
   {
     s_moves.messages.push_back(replication::buildObjectSpawned(*object));
-    s_moves.spawnedRoots.push_back(object->getUUID());
+    // Resent whole later, with what changed after it was packed.
+    recordStructuralComponentChange(object->getUUID());
   }
 }
 
@@ -142,9 +143,9 @@ void BindingContext::recordMove(const Object& object, const Object* parent)
   }
 }
 
-bool BindingContext::hasMoves()
+void BindingContext::deferSpawnEvents(const std::vector<uuids::uuid>& spawned)
 {
-  return !s_moves.messages.empty();
+  s_moves.spawned.insert(s_moves.spawned.end(), spawned.begin(), spawned.end());
 }
 
 ScriptMoves BindingContext::takeMoves()

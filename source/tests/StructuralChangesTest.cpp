@@ -188,7 +188,7 @@ TEST(StructuralChanges, RunsInTheContractedOrder)
 
   const std::vector<std::string> expected = {
     "takeComponentEdits", "componentEdit", "takeMoves", "takeSpawned", "spawned", "takeDestroyed", "destroyed",
-    "notify(spawnedMember=1,doomedMember=0)", "takeChanged", "componentsChanged"
+    "notify(spawnedMember=1,doomedMember=0)", "takeMoves", "takeChanged", "componentsChanged"
   };
   EXPECT_EQ(harness.events, expected);
   EXPECT_TRUE(harness.sentFor(net::MessageType::editComponent, live->getUUID()));

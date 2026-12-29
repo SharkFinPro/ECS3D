@@ -12,6 +12,7 @@
 #include <Protocol.h>
 #include <StructuralChanges.h>
 #include <Log.h>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -107,10 +108,13 @@ namespace {
       return id ? manager().getObjectByUUID(*id) : nullptr;
     }
 
-    [[nodiscard]] std::vector<net::Message> replicate() const
+    // Stands in for the scene event handlers that run while a tick replicates.
+    using Handler = std::function<void(const std::vector<uuids::uuid>& spawned)>;
+
+    [[nodiscard]] std::vector<net::Message> replicate(const Handler& handler = {}) const
     {
       std::vector<net::Message> messages;
-      replicateStructuralChanges(
+      const auto unannounced = replicateStructuralChanges(
         &manager(),
         &BindingContext::takeComponentEdits,
         &BindingContext::takeMoves,
@@ -118,7 +122,15 @@ namespace {
         &BindingContext::takeDestroyed,
         &BindingContext::takeStructuralComponentChanges,
         [&messages](const net::Message& message) { messages.push_back(message); },
-        [](const std::vector<uuids::uuid>&, const std::vector<uuids::uuid>&) {});
+        [this, &handler](const std::vector<uuids::uuid>& spawned, const std::vector<uuids::uuid>&)
+        {
+          if (handler)
+          {
+            const ObjectManager::ScriptPassGuard guard(manager());
+            handler(spawned);
+          }
+        });
+      BindingContext::deferSpawnEvents(unannounced);
 
       return messages;
     }
@@ -132,9 +144,9 @@ namespace {
     }
 
     // The view applies the tick and ends with the server's tree and world positions.
-    void expectViewFollows(const fixtures::Scene& view) const
+    void expectViewFollows(const fixtures::Scene& view, const Handler& handler = {}) const
     {
-      for (const auto& message : replicate())
+      for (const auto& message : replicate(handler))
       {
         apply(*view.objectManager, message);
       }
@@ -209,7 +221,7 @@ namespace {
     EXPECT_FALSE(setParent(a, a));
     EXPECT_FALSE(setParent(a, c));
     EXPECT_EQ(tree(manager()), "A(B(C()))Other()");
-    EXPECT_FALSE(BindingContext::hasMoves());
+    EXPECT_TRUE(BindingContext::takeMoves().messages.empty());
 
     EXPECT_TRUE(setParent(other, c));
     EXPECT_EQ(tree(manager()), "A(B(C(Other())))");
@@ -257,7 +269,7 @@ namespace {
     EXPECT_TRUE(setParent(first, a));
     EXPECT_TRUE(setParent(a, nullptr));
     EXPECT_EQ(tree(manager()), "A(First()Second())");
-    EXPECT_FALSE(BindingContext::hasMoves());
+    EXPECT_TRUE(BindingContext::takeMoves().messages.empty());
   }
 
   TEST_F(ScriptHierarchyTest, KeepsTheWorldTransformAcrossRotatedAndScaledParents)
@@ -402,6 +414,114 @@ namespace {
 
     expectViewFollows(view);
     EXPECT_EQ(tree(manager()), "Arm(Hand(Held()))Afterwards()");
+  }
+
+  TEST_F(ScriptHierarchyTest, AHandlerMovingAnObjectIntoAChangedObjectCreatesNoSecondCopy)
+  {
+    const auto changed = addObject(scene, "Changed");
+    const auto moved = addObject(scene, "Moved");
+    manager().start();
+    const auto view = replica();
+
+    BindingContext::recordStructuralComponentChange(changed->getUUID());
+    ASSERT_NE(spawn("Trigger"), nullptr);
+
+    expectViewFollows(view, [&](const std::vector<uuids::uuid>& spawned)
+    {
+      if (!spawned.empty())
+      {
+        EXPECT_TRUE(setParent(moved, changed));
+      }
+    });
+    EXPECT_EQ(tree(manager()), "Changed(Moved())Trigger()");
+  }
+
+  TEST_F(ScriptHierarchyTest, AHandlerMovingAChildOutOfAChangedObjectKeepsIt)
+  {
+    const auto changed = addObject(scene, "Changed");
+    const auto child = addChildObject(scene, "Child", changed);
+    manager().start();
+    const auto view = replica();
+
+    BindingContext::recordStructuralComponentChange(changed->getUUID());
+    ASSERT_NE(spawn("Trigger"), nullptr);
+
+    expectViewFollows(view, [&](const std::vector<uuids::uuid>& spawned)
+    {
+      if (!spawned.empty())
+      {
+        EXPECT_TRUE(setParent(child, nullptr));
+      }
+    });
+    EXPECT_EQ(tree(manager()), "Changed()Trigger()Child()");
+  }
+
+  TEST_F(ScriptHierarchyTest, AHandlerSpawningAndMovingReportsEachSpawnOnce)
+  {
+    const auto changed = addObject(scene, "Changed");
+    manager().start();
+    const auto view = replica();
+
+    BindingContext::recordStructuralComponentChange(changed->getUUID());
+    const auto trigger = spawn("Trigger");
+    ASSERT_NE(trigger, nullptr);
+
+    std::vector<uuids::uuid> reported;
+    std::shared_ptr<Object> added;
+    const Handler handler = [&](const std::vector<uuids::uuid>& spawned)
+    {
+      reported.insert(reported.end(), spawned.begin(), spawned.end());
+      if (!added && !spawned.empty())
+      {
+        added = spawn("Added");
+        EXPECT_TRUE(setParent(added, changed));
+      }
+    };
+    expectViewFollows(view, handler);
+    expectViewFollows(view, handler);
+
+    ASSERT_NE(added, nullptr);
+    EXPECT_EQ(reported, (std::vector<uuids::uuid>{ trigger->getUUID(), added->getUUID() }));
+    EXPECT_EQ(tree(manager()), "Changed(Added())Trigger()");
+  }
+
+  TEST_F(ScriptHierarchyTest, HandlersThatKeepMovingStopAtTheBoundAndLoseNothing)
+  {
+    const auto changed = addObject(scene, "Changed");
+    manager().start();
+    const auto view = replica();
+
+    BindingContext::recordStructuralComponentChange(changed->getUUID());
+    const auto trigger = spawn("Trigger");
+    ASSERT_NE(trigger, nullptr);
+
+    std::vector<uuids::uuid> expected{ trigger->getUUID() };
+    std::vector<uuids::uuid> reported;
+    int moving = 0;
+    bool keepMoving = true;
+    const Handler handler = [&](const std::vector<uuids::uuid>& spawned)
+    {
+      reported.insert(reported.end(), spawned.begin(), spawned.end());
+      if (keepMoving && !spawned.empty())
+      {
+        const auto added = spawn("Added");
+        ASSERT_NE(added, nullptr);
+        expected.push_back(added->getUUID());
+        EXPECT_TRUE(setParent(added, changed));
+        ++moving;
+      }
+    };
+
+    // Every move is sent in this call, so the view matches, but the last spawn is not yet reported.
+    expectViewFollows(view, handler);
+    EXPECT_EQ(moving, maxStructuralHandlerRounds);
+    EXPECT_EQ(reported.size(), expected.size() - 1);
+    EXPECT_TRUE(BindingContext::takeStructuralComponentChanges().empty());
+
+    keepMoving = false;
+    expectViewFollows(view, handler);
+    expectViewFollows(view, handler);
+    EXPECT_EQ(reported, expected);
   }
 
   TEST_F(ScriptHierarchyTest, ALaterJoinerGetsTheNewTree)

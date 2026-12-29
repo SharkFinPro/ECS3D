@@ -282,8 +282,11 @@ made (`replication::applyReplayedEdit` on the view). A spawn not yet sent is pac
 the tree the move was made on. After the tick's spawns, each moved object's `Transform` follows as an `editComponent`,
 since a view's replay keeps the world transform of its own, possibly older, values. All of this goes ahead of the
 `stateDelta`, whose local transforms are relative to the new parent. A spawn packed ahead of a move is also resent
-whole as `objectComponentsChanged`. When a scene event handler moves something, `ServerApp` replicates a second time
-in the same call.
+whole as `objectComponentsChanged`. No object is packed whole while a move is unsent, since a view reconciles
+children only among an object's current ones. So when a scene event handler moves something, the same call sends
+another round (moves, spawns, transforms, destroys, events) before the changed objects. Handlers run in at most
+`maxStructuralHandlerRounds` (4) rounds. Moves made by the last one are sent without running handlers, and the
+spawn and destroy events still owed wait for the next call.
 The join, playerSlot, sceneStatus and editStatus payloads are built and parsed there too
 (`replication::buildJoin`/`parseJoinNonce`, `buildPlayerSlot`/`parsePlayerSlot`,
 `buildSceneStatus`/`parseSceneStatus`, `buildEditStatus`/`parseEditStatus`); each parser returns nullopt on a

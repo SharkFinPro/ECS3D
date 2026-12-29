@@ -22,9 +22,8 @@ class Object;
 struct ScriptMoves {
   // In the order a view must apply them: each move, preceded by the spawns made before it.
   std::vector<net::Message> messages;
-  // Every object those spawn messages carry, and the roots among them.
+  // Every object those spawn messages carry.
   std::vector<uuids::uuid> spawned;
-  std::vector<uuids::uuid> spawnedRoots;
   // Each moved object once.
   std::vector<uuids::uuid> moved;
 };

@@ -102,9 +102,10 @@ public:
   // parent is null for the scene root.
   static void recordMove(const Object& object, const Object* parent);
 
-  [[nodiscard]] static bool hasMoves();
-
   [[nodiscard]] static ScriptMoves takeMoves();
+
+  // Puts back spawned objects handlers have not been told of; the next takeMoves returns them.
+  static void deferSpawnEvents(const std::vector<uuids::uuid>& spawned);
 
   // A script mutated a component that isn't covered by the per-tick state delta (Transform only), so it
   // needs to replicate the same way the editor's own component edits do. Bindings can't reach the net
