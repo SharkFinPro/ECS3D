@@ -331,6 +331,7 @@ void EditorApp::setupSceneScriptsPanel()
   m_sceneScriptsPanel->setAssetRegistry(m_assetRegistry.get());
   m_sceneScriptsPanel->setAssetCache(m_assetCache);
   m_sceneScriptsPanel->setSceneManager(m_sceneManager.get());
+  m_sceneScriptsPanel->setScriptFaults(&m_scriptFaults);
   m_sceneScriptsPanel->setSceneEditCallback([this](const nlohmann::json& edit) { onSceneEdit(edit); });
   m_sceneScriptsPanel->setFieldEditCallback([this](const nlohmann::json& edit) { onSceneScriptFieldEdit(edit); });
   m_sceneScriptsPanel->setFieldGestureCallback([this](const uuids::uuid& sceneUUID, const auto& gesture) {
@@ -546,6 +547,7 @@ void EditorApp::run()
         m_serverEditable = false;
         m_cursorWanted = false;
         m_remoteStats.disconnected();
+        m_scriptFaults.clear();
         // The server will never answer a released stroke's final-state request now.
         cancelTerrainStroke();
 
@@ -671,7 +673,8 @@ void EditorApp::registerEditors()
   registerColliderEditors(*m_componentEditor, m_assetCache, m_assetRegistry.get(), m_terrainStore.get(),
                           [this](const std::shared_ptr<Terrain>& component) { drawTerrainSculpt(component); },
                           [this](const std::shared_ptr<Terrain>& component) { drawTerrainMaterials(component); });
-  registerScriptEditor(*m_componentEditor, m_assetRegistry.get(), m_assetCache);
+  registerScriptEditor(*m_componentEditor, m_assetRegistry.get(), m_assetCache,
+                       [this](const Component& script) { return scriptFaultLine(script); });
   registerPlayerControllerEditor(*m_componentEditor);
   registerCameraEditor(*m_componentEditor);
   registerHingeJointEditor(*m_componentEditor);

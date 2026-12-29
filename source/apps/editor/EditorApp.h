@@ -9,6 +9,7 @@
 #include <Protocol.h>
 #include <TrafficRates.h>
 #include <Replication.h>
+#include <ScriptFaultView.h>
 #include <edits/EditHistory.h>
 #include <edits/HistoryScope.h>
 #include <edits/PlaySessionHistory.h>
@@ -304,6 +305,7 @@ private:
   TerrainUndoState m_terrainUndo;
 
   std::vector<std::string> m_errorMessages;
+  ScriptFaultView m_scriptFaults;
   std::shared_ptr<vke::View> m_sceneView;
   std::string m_sceneViewName;
   bool m_shouldDisplayGui = true;
@@ -858,6 +860,12 @@ private:
   [[nodiscard]] bool applyDockPercents() const;
 
   void displayMessageLog();
+
+  // Who a stopped script belongs to, for the problem list.
+  [[nodiscard]] scriptFaultText::Owner scriptFaultOwner(const uuids::uuid& owner) const;
+
+  // The Inspector's error line for a Script component of the current scene; empty when it is running.
+  [[nodiscard]] std::string scriptFaultLine(const Component& component) const;
 
   void variableUpdate();
 

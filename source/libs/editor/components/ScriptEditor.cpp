@@ -181,11 +181,24 @@ bool drawScriptFieldWidgets(nlohmann::json& fields, const MixedFields& mixed, co
   return edited;
 }
 
+void drawScriptFaultLine(const std::string& line)
+{
+  if (line.empty())
+  {
+    return;
+  }
+
+  ImGui::PushStyleColor(ImGuiCol_Text, theme::danger);
+  ImGui::TextWrapped("%s", line.c_str());
+  ImGui::PopStyleColor();
+}
+
 void registerScriptEditor(ComponentEditor& componentEditor, const AssetRegistry* registry,
-                          const std::shared_ptr<GpuAssetCache>& cache)
+                          const std::shared_ptr<GpuAssetCache>& cache,
+                          const std::function<std::string(const Component&)>& errorLineFor)
 {
   componentEditor.registerHandler("Script",
-    [registry, cache](const std::shared_ptr<Component>& component, const MixedFields& mixed) -> bool {
+    [registry, cache, errorLineFor](const std::shared_ptr<Component>& component, const MixedFields& mixed) -> bool {
     const auto script = std::dynamic_pointer_cast<Script>(component);
     if (!script)
     {
@@ -194,7 +207,12 @@ void registerScriptEditor(ComponentEditor& componentEditor, const AssetRegistry*
 
     bool edited = false;
 
-    if (ComponentEditor::displayHeader(component, "Script (" + script->getClassName() + ")"))
+    const bool open = ComponentEditor::displayHeader(component, "Script (" + script->getClassName() + ")");
+
+    // Under the header, so a collapsed script still says it is stopped.
+    drawScriptFaultLine(errorLineFor ? errorLineFor(*component) : std::string());
+
+    if (open)
     {
       // The exposed-field blob is synced from the live C# instance on the server. Edit a copy and push
       // it back; the editor sends it on as a component edit, the server writes it into the instance.

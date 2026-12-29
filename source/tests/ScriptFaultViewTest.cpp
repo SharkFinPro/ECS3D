@@ -3,6 +3,7 @@
 #include "ScriptFaultView.h"
 
 #include <string>
+#include <vector>
 #include <uuid.h>
 
 namespace {
@@ -31,4 +32,35 @@ TEST(ScriptFaultText, TheClientLineCarriesNoExceptionText)
   EXPECT_EQ(scriptFaultText::clientLine({}), "");
   EXPECT_EQ(scriptFaultText::clientLine({ 1, { playerFault() } }), "Script PlayerScript stopped after an error");
   EXPECT_EQ(scriptFaultText::clientLine({ 4, { playerFault() } }), "4 scripts stopped after an error");
+}
+
+TEST(ScriptFaultView, FindsAFaultByOwnerAndClass)
+{
+  const auto sceneUUID = uuids::uuid::from_string("66666666-7777-8888-9999-aaaaaaaaaaaa").value();
+  ScriptFaultView view;
+  view.receive(replication::buildScriptFaults({ playerFault() }, true));
+
+  ASSERT_NE(view.faultOf(objectUUID, "PlayerScript"), nullptr);
+  EXPECT_EQ(view.faultOf(sceneUUID, "PlayerScript"), nullptr);
+  EXPECT_EQ(view.faultOf(objectUUID, "Other"), nullptr);
+}
+
+TEST(ScriptFaultText, TheEditorLinesNameTheScriptItsOwnerAndTheCause)
+{
+  const auto sceneUUID = uuids::uuid::from_string("66666666-7777-8888-9999-aaaaaaaaaaaa").value();
+  const ScriptFaultReport report{ 3, { playerFault(), { sceneUUID, "DayNight", "", "" } } };
+
+  const auto lines = scriptFaultText::problemLines(report, [&sceneUUID](const uuids::uuid& owner)
+  {
+    return owner == sceneUUID ? scriptFaultText::Owner{ "Main", true } : scriptFaultText::Owner{ "Player", false };
+  });
+
+  const std::vector<std::string> expected{
+    "[Error] Script 'PlayerScript' on 'Player' stopped in fixedUpdate: InvalidOperationException: boom",
+    "[Error] Scene script 'DayNight' in scene 'Main' stopped after an error",
+    "[Error] 1 more stopped script is not listed"
+  };
+  EXPECT_EQ(lines, expected);
+  EXPECT_EQ(scriptFaultText::inspectorLine(playerFault()),
+            "Stopped in fixedUpdate: InvalidOperationException: boom");
 }

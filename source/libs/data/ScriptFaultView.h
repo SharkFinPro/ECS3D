@@ -2,7 +2,13 @@
 #define SCRIPTFAULTVIEW_H
 
 #include "ScriptFaultWire.h"
+#include <algorithm>
+#include <functional>
 #include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+#include <uuid.h>
 
 // The stopped scripts a view was last told about.
 class ScriptFaultView {
@@ -18,6 +24,16 @@ public:
     m_report = {};
   }
 
+  // Null when that script is not listed as stopped.
+  [[nodiscard]] const ScriptFault* faultOf(const uuids::uuid& owner, const std::string_view className) const
+  {
+    const auto it = std::ranges::find_if(m_report.faults, [&](const ScriptFault& fault) {
+      return fault.owner == owner && fault.className == className;
+    });
+
+    return it == m_report.faults.end() ? nullptr : &*it;
+  }
+
   [[nodiscard]] const ScriptFaultReport& report() const
   {
     return m_report;
@@ -28,6 +44,56 @@ private:
 };
 
 namespace scriptFaultText {
+  struct Owner {
+    std::string name;
+    bool isScene = false;
+  };
+
+  using OwnerLookup = std::function<Owner(const uuids::uuid&)>;
+
+  // " in <method>: <message>", or " after an error" for a view that was sent neither.
+  [[nodiscard]] inline std::string cause(const ScriptFault& fault)
+  {
+    if (fault.method.empty())
+    {
+      return " after an error";
+    }
+
+    return " in " + fault.method + (fault.message.empty() ? std::string() : ": " + fault.message);
+  }
+
+  [[nodiscard]] inline std::string inspectorLine(const ScriptFault& fault)
+  {
+    return "Stopped" + cause(fault);
+  }
+
+  [[nodiscard]] inline std::string problemLine(const ScriptFault& fault, const Owner& owner)
+  {
+    return std::string("[Error] ") + (owner.isScene ? "Scene script '" : "Script '") + fault.className +
+           (owner.isScene ? "' in scene '" : "' on '") + owner.name + "' stopped" + cause(fault);
+  }
+
+  [[nodiscard]] inline std::vector<std::string> problemLines(const ScriptFaultReport& report,
+                                                             const OwnerLookup& ownerOf)
+  {
+    std::vector<std::string> lines;
+    lines.reserve(report.faults.size() + 1);
+
+    for (const auto& fault : report.faults)
+    {
+      lines.push_back(problemLine(fault, ownerOf(fault.owner)));
+    }
+
+    if (report.total > report.faults.size())
+    {
+      const auto unlisted = report.total - report.faults.size();
+      lines.push_back("[Error] " + std::to_string(unlisted) +
+                      (unlisted == 1 ? " more stopped script is not listed" : " more stopped scripts are not listed"));
+    }
+
+    return lines;
+  }
+
   // The player client's one line; empty when nothing is stopped.
   [[nodiscard]] inline std::string clientLine(const ScriptFaultReport& report)
   {

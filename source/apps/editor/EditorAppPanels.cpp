@@ -20,6 +20,7 @@
 #include <objects/components/Component.h>
 #include <objects/components/Camera.h>
 #include <objects/components/PlayerController.h>
+#include <objects/components/Script.h>
 #include <PlayerSlots.h>
 #include <NetClient.h>
 #include <VulkanEngine/VulkanEngine.h>
@@ -161,6 +162,40 @@ namespace {
   }
 }
 
+scriptFaultText::Owner EditorApp::scriptFaultOwner(const uuids::uuid& owner) const
+{
+  if (const auto scene = m_sceneManager->getCurrentScene())
+  {
+    if (scene->getUUID() == owner)
+    {
+      return { scene->getName(), true };
+    }
+
+    if (const auto object = scene->getObjectManager()->getObjectByUUID(owner))
+    {
+      return { object->getName(), false };
+    }
+  }
+
+  return { uuids::to_string(owner), false };
+}
+
+std::string EditorApp::scriptFaultLine(const Component& component) const
+{
+  const auto* script = dynamic_cast<const Script*>(&component);
+  const auto* owner = component.getOwner();
+  const auto scene = m_sceneManager->getCurrentScene();
+
+  // A prefab body's object can carry the uuid of a scene object, so the object itself must match.
+  if (!script || !owner || !scene || scene->getObjectManager()->getObjectByUUID(owner->getUUID()).get() != owner)
+  {
+    return {};
+  }
+
+  const auto* fault = m_scriptFaults.faultOf(owner->getUUID(), script->getClassName());
+  return fault ? scriptFaultText::inspectorLine(*fault) : std::string();
+}
+
 void EditorApp::displayMessageLog()
 {
   if (!ImGui::Begin("Project Errors"))
@@ -177,7 +212,11 @@ void EditorApp::displayMessageLog()
                          failed.reason });
   }
 
-  const auto lines = projectErrorList::lines(failures, m_errorMessages);
+  // Stopped scripts are listed like failing assets: from the current state, so Clear leaves them.
+  auto messages = scriptFaultText::problemLines(m_scriptFaults.report(),
+                                                [this](const uuids::uuid& owner) { return scriptFaultOwner(owner); });
+  messages.insert(messages.end(), m_errorMessages.begin(), m_errorMessages.end());
+  const auto lines = projectErrorList::lines(failures, messages);
   if (lines.empty())
   {
     // Mockup's reassuring empty state instead of a bare, blank panel.
