@@ -57,6 +57,17 @@ joined connections ahead of that iteration's sounds, and the whole list to a con
 forgets the list when it stops the scripts: a stop, a scene switch or a project load. The message raised
 `TransportBackend.ProtocolVersion`. See [audio.md](audio.md#preloading).
 
+A script stopped by an exception is told to views with `scriptFaults` (`data/ScriptFaultWire.{h,cpp}`), which
+carries the whole current list, not a change: how many are stopped, then up to 64 entries of owner uuid (an object,
+or the scene for a scene script), class name, method and the first line of the message, each string bounded. The
+server sends it to the joined connections when the list changes, an empty one included, at most four times a second,
+and a joiner is sent the same list after its snapshot when it is not empty (`ScriptFaultFeed.h`). It is not
+droppable: a later one follows only if the list changes again. Exception text is held to the server log's rule: only an
+authorized editor of an edit-mode server gets the method and message (`mayReadScriptFaultText`), everyone else
+gets them empty. A view replaces its list with each one (`ScriptFaultView`), whatever scene it shows, and forgets
+it with the connection. How a fault is raised and dropped is in
+[scripting.md](scripting.md#stopped-scripts).
+
 Every snapshot is sent for a `net::SnapshotReason` that `broadcastSnapshot` requires of its caller, and `ServerApp`
 records its payload size (without the type byte the traffic counters add), build time and recipients in a 32-entry
 `net::SnapshotLog`; the stats line reports the largest since the previous line.
@@ -318,6 +329,17 @@ Runtime structural changes from a *script* (spawn/destroy) take a third path: li
 its scene incrementally — kept off the full-snapshot path so frequent spawning stays cheap. A destroyed subtree
 is one `objectDestroyed` per object, children first, since applying one moves that object's children up a level.
 Build/apply live in `data/Replication.{h,cpp}`; a late joiner still gets the objects via the normal join snapshot.
+
+A script's `World.setParent` is sent as the editor's replayed `reparentObject` `sceneEdit`, one per move, in the order
+made (`replication::applyReplayedEdit` on the view). A spawn not yet sent is packed before each move, so a view holds
+the tree the move was made on. After the tick's spawns, each moved object's `Transform` follows as an `editComponent`,
+since a view's replay keeps the world transform of its own, possibly older, values. All of this goes ahead of the
+`stateDelta`, whose local transforms are relative to the new parent. A spawn packed ahead of a move is also resent
+whole as `objectComponentsChanged`. No object is packed whole while a move is unsent, since a view reconciles
+children only among an object's current ones. So when a scene event handler moves something, the same call sends
+another round (moves, spawns, transforms, destroys, events) before the changed objects. Handlers run in at most
+`maxStructuralHandlerRounds` (4) rounds. Moves made by the last one are sent without running handlers, and the
+spawn and destroy events still owed wait for the next call.
 The join, playerSlot, sceneStatus and editStatus payloads are built and parsed there too
 (`replication::buildJoin`/`parseJoinNonce`, `buildPlayerSlot`/`parsePlayerSlot`,
 `buildSceneStatus`/`parseSceneStatus`, `buildEditStatus`/`parseEditStatus`); each parser returns nullopt on a

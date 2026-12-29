@@ -4,6 +4,8 @@ internal static unsafe class NativeBindings
 {
     internal static InputUtilsBindings InputUtils;
 
+    internal static ScriptFaultBindings ScriptFault;
+
     internal static RigidBodyBindings RigidBody;
 
     internal static TransformBindings Transform;
@@ -31,4 +33,6 @@ internal static unsafe class NativeBindings
     internal static PlayerControllerBindings PlayerController;
 
     internal static LogBindings Log;
+
+    internal static ScriptTickBindings ScriptTick;
 }

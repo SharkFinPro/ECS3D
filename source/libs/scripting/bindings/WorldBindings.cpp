@@ -94,7 +94,11 @@ WorldBindings WorldBindingsProvider::getBindings()
     .getPlayerSlots = &bindGetPlayerSlots,
     .playSoundShaped = &bindPlaySoundShaped,
     .playSoundShapedFor = &bindPlaySoundShapedFor,
-    .preloadSound = &bindPreloadSound
+    .preloadSound = &bindPreloadSound,
+    .getParent = &bindGetParent,
+    .getChildren = &bindGetChildren,
+    .findChild = &bindFindChild,
+    .setParent = &bindSetParent
   };
 }
 

@@ -135,6 +135,30 @@ void ServerApp::sendJoinReply(const int32_t connId)
 {
   m_netServer->sendTo(connId, replication::buildEditStatus(m_options.editMode));
   sendSnapshotTo(connId, net::SnapshotReason::join);
+  greetWithScriptFaults(connId);
+}
+
+void ServerApp::sendScriptFaults()
+{
+  m_scriptFaultFeed.publish(
+    m_scriptSystem->currentFaults(), std::chrono::steady_clock::now(),
+    std::vector<int32_t>(m_joinedConnections.begin(), m_joinedConnections.end()),
+    [this](const int32_t connId) { return mayReadScriptFaultText(m_options.editMode, m_netServer->isEditor(connId)); },
+    [this](const std::vector<int32_t>& connections, const net::Message& message)
+    {
+      m_netServer->sendToConnections(connections, message);
+    });
+}
+
+void ServerApp::greetWithScriptFaults(const int32_t connId) const
+{
+  m_scriptFaultFeed.greet(
+    connId,
+    [this](const int32_t id) { return mayReadScriptFaultText(m_options.editMode, m_netServer->isEditor(id)); },
+    [this](const std::vector<int32_t>& connections, const net::Message& message)
+    {
+      m_netServer->sendToConnections(connections, message);
+    });
 }
 
 void ServerApp::sendSnapshotTo(const int32_t connId, const net::SnapshotReason reason)
@@ -275,9 +299,10 @@ void ServerApp::broadcastStructuralChanges() const
 {
   const auto scene = m_sceneManager->getCurrentScene();
 
-  replicateStructuralChanges(
+  const auto unannounced = replicateStructuralChanges(
     scene ? scene->getObjectManager().get() : nullptr,
     BindingContext::takeComponentEdits,
+    BindingContext::takeMoves,
     BindingContext::takeSpawned,
     BindingContext::takeDestroyed,
     BindingContext::takeStructuralComponentChanges,
@@ -286,6 +311,8 @@ void ServerApp::broadcastStructuralChanges() const
     {
       notifyObjectEvents(spawned, destroyed);
     });
+
+  BindingContext::deferSpawnEvents(unannounced);
 }
 
 void ServerApp::sendCursorLocks()

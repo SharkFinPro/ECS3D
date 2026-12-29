@@ -187,6 +187,7 @@ add_executable(${PROJECT_NAME}
   ProjectErrorListTest.cpp
   ModelRendererBindingsTest.cpp
   TransformRigidBodyBindingsTest.cpp
+  ObjectHandlesTest.cpp
   LightRendererTest.cpp
   ParticleEmitterTest.cpp
   ParticleEmitterInspectorTest.cpp
@@ -203,9 +204,13 @@ add_executable(${PROJECT_NAME}
   LogBindingsTest.cpp
   ScriptFieldAssetTest.cpp
   ScriptFieldColorTest.cpp
+  ScriptFaultFeedTest.cpp
+  ScriptFaultViewTest.cpp
+  ScriptFaultWireTest.cpp
   ScriptFieldEditTest.cpp
   ScriptDirectoriesTest.cpp
   ScriptFieldLabelTest.cpp
+  ScriptHierarchyTest.cpp
   AttachedScriptsTest.cpp
   AudioBenchmarkTest.cpp
   AudioClipCacheTest.cpp
@@ -220,10 +225,13 @@ add_executable(${PROJECT_NAME}
   AudioTestHelpers.h
   ScriptClassAssetsTest.cpp
   ScriptSystemLifecycleTest.cpp
+  ScriptSystemFaultsTest.cpp
   ScriptSystemSceneScriptTest.cpp
   ScriptSystemSceneEventsTest.cpp
   ScriptSystemSpawnTest.cpp
   ScriptSystemFieldsAndReloadTest.cpp
+  ScriptSystemTickNeedsTest.cpp
+  ScriptTickBenchmarkTest.cpp
   ScriptTimesTest.cpp
   UnresolvedScriptsTest.cpp
   ScriptBindingGapsTest.cpp

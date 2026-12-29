@@ -1,6 +1,7 @@
 #include "ScriptSystemTestFixtures.h"
 
 #include "NewUuid.h"
+#include "ScriptTimes.h"
 #include "assets/AssetRegistry.h"
 #include "bindings/WorldBindings.h"
 #include "scenes/SceneAsset.h"
@@ -198,6 +199,37 @@ namespace {
     system.dispatchSceneEvent(*level, SceneEvent::unloading);
 
     EXPECT_EQ(count(spawned("attach", rootId)), 0);
+  }
+
+  TEST_F(ScriptSystemSpawnTest, ASpawnedScriptIsTickedByItsNeedsAndASkippedOneIsNotTimed)
+  {
+    const auto times = std::make_shared<ScriptTimes>();
+    times->setEnabled(true);
+    system.useTimes(times);
+    registerPrefab("Idle", "Spawned");
+    state.needsByClass["Spawned"] = { TickNeed::fixedUpdate };
+    state.needsByClass["Idle"] = {};
+    state.fixedHook = spawnOnce();
+    system.start(manager());
+
+    tick();
+    ASSERT_FALSE(rootId.empty());
+    tick();
+    ScriptTimesCursor cursor;
+    times->advance(cursor);
+    tick();
+
+    EXPECT_EQ(count(spawned("fixed", childId)), 2);
+    EXPECT_EQ(count(spawned("variable", childId)), 0);
+    EXPECT_EQ(count(describe("start", rootId.c_str(), "Idle")), 1);
+    EXPECT_EQ(count(describe("fixed", rootId.c_str(), "Idle")), 0);
+    std::vector<std::string> timed;
+    for (const auto& time : times->since(cursor, 100))
+    {
+      timed.push_back(time.name);
+    }
+    EXPECT_EQ(std::ranges::count(timed, "Spawned"), 1);
+    EXPECT_EQ(std::ranges::count(timed, "Idle"), 0);
   }
 
   TEST_F(ScriptSystemSpawnTest, ConstructorsThatKeepSpawningStopAtABoundAndCarryOnNextTick)

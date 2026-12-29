@@ -71,6 +71,7 @@ internal static unsafe class FakeNatives
     private readonly AudioListenerBindings _audioListener = NativeBindings.AudioListener;
     private readonly EnvironmentBindings _environment = NativeBindings.Environment;
     private readonly PlayerControllerBindings _playerController = NativeBindings.PlayerController;
+    private readonly ScriptTickBindings _scriptTick = NativeBindings.ScriptTick;
 
     internal Scope()
     {
@@ -95,6 +96,8 @@ internal static unsafe class FakeNatives
       NativeBindings.AudioListener = FakeAudioListenerNatives.Make();
       NativeBindings.Environment = FakeEnvironmentNatives.Make();
       NativeBindings.PlayerController = FakePlayerControllerNatives.Make();
+      FakeScriptTickNatives.Needs.Clear();
+      NativeBindings.ScriptTick = FakeScriptTickNatives.Make();
     }
 
     public void Dispose()
@@ -113,6 +116,7 @@ internal static unsafe class FakeNatives
       NativeBindings.AudioListener = _audioListener;
       NativeBindings.Environment = _environment;
       NativeBindings.PlayerController = _playerController;
+      NativeBindings.ScriptTick = _scriptTick;
 
       foreach (var ptr in Allocated)
       {
@@ -147,6 +151,8 @@ internal static unsafe class FakeNatives
   private static string Scoped(string key, string arg) => Canned.ContainsKey($"{key}:{arg}") ? $"{key}:{arg}" : key;
 
   internal static T GetFor<T>(string key, IntPtr arg) => Get<T>(Scoped(key, Marshal.PtrToStringUTF8(arg) ?? ""));
+
+  internal static T GetFor<T>(string key, string arg) => Get<T>(Scoped(key, arg));
 
   internal static byte FlagFor(string key, IntPtr arg) => Flag(Scoped(key, Marshal.PtrToStringUTF8(arg) ?? ""));
 

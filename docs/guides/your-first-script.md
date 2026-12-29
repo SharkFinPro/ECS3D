@@ -89,6 +89,7 @@ To reach other objects, use `World`:
 - `World.findObjectByName(name)` returns a uuid, or an empty string.
 - `World.tryGetTransform(uuid, out transform)` returns false when the object is gone. `tryGetRigidBody`,
   `tryGetCollider` and `tryGetPlayerController` work the same way.
+- A `Transform` you kept for an object that is gone does nothing, and logs a warning, until the object is back.
 - `World.spawnPrefab(prefabUuid, position)` and `World.destroy(uuid)` change the scene. A destroy removes the
   object and everything parented under it; `World.destroy(uuid, keepChildren: true)` moves the children up a level
   instead. It takes effect at the end of the tick. A spawn returns an empty string while the scene is stopped, for
@@ -97,6 +98,11 @@ To reach other objects, use `World`:
   uuid to set fields and call methods. Their `start()` runs later, on their next tick and before their first
   update, so your values are in place when it does. It has not run yet, so a method you call then cannot rely on
   what `start()` sets up.
+- `World.getParent(uuid)`, `World.getChildren(uuid)` and `World.findChild(uuid, name)` read the object tree.
+  `World.setParent(uuid, parentUuid)` moves an object under another one (`""` for the scene root) and keeps it where
+  it is; pass `false` as a third argument to keep its position relative to the parent instead. It returns false for a
+  move that would make a loop, an unknown or destroyed object, or a stopped scene, and stopping the scene undoes it.
+  An object with its own rigid body keeps falling and colliding under its new parent.
 - `World.spawnEffect(effectUuid, position)` (or with a rotation in degrees as a third argument) plays a particle
   effect once where you say. The object removes itself when the effect has finished, so a looping effect stays until
   you destroy it.

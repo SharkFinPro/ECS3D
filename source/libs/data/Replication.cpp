@@ -6,6 +6,7 @@
 #include "scenes/SceneAsset.h"
 #include "objects/Object.h"
 #include "objects/ObjectManager.h"
+#include "objects/Reparent.h"
 #include "objects/WorldPlacement.h"
 #include "objects/components/Component.h"
 #include "objects/components/FiniteCheck.h"
@@ -557,49 +558,6 @@ nlohmann::json buildBatch(const std::vector<nlohmann::json>& ops)
 }
 
 namespace {
-  // Number of ancestors above object (root = 0). Every object in a live scene arrived through a
-  // depth-checked unpack/load or reparent, so walking up never runs past maxObjectDepth.
-  std::size_t ancestorDepth(const std::shared_ptr<Object>& object)
-  {
-    std::size_t depth = 0;
-    for (auto current = object->getParent(); current; current = current->getParent())
-    {
-      ++depth;
-    }
-
-    return depth;
-  }
-
-  // Height of the subtree rooted at object (0 for a leaf). Walked with an explicit stack rather than
-  // recursion: this runs on a reparent target, and a reparent is exactly the operation that could have
-  // put a tree deeper than maxObjectDepth in the first place if some other path missed a check, so this
-  // walk should not assume the depth it is trying to bound.
-  std::size_t subtreeHeight(const std::shared_ptr<Object>& object)
-  {
-    std::size_t height = 0;
-
-    std::vector<std::pair<std::shared_ptr<Object>, std::size_t>> pending;
-    pending.emplace_back(object, 0);
-
-    while (!pending.empty())
-    {
-      const auto [current, currentHeight] = pending.back();
-      pending.pop_back();
-
-      if (currentHeight > height)
-      {
-        height = currentHeight;
-      }
-
-      for (const auto& child : current->getChildren())
-      {
-        pending.emplace_back(child, currentHeight + 1);
-      }
-    }
-
-    return height;
-  }
-
   // Result of walking a restoreObject body before anything is built: whether any node's uuid is missing
   // or failed to parse (malformed - the wire and the sender disagree about the payload), whether any
   // node's uuid is nil or already names a live object (collides - refuse rather than corrupt the uuid-keyed
@@ -1263,57 +1221,16 @@ namespace {
         }
       }
 
-      // Don't create a cycle (drop onto self or a descendant).
-      if (object == parent || (parent && object->isAncestorOf(parent)))
-      {
-        return SceneEditResult::rejected;
-      }
-
       // Dropping an object back onto the parent it already has would only move it to the end of the
-      // sibling list and cost a broadcast.
-      if (object->getParent() == parent)
+      // sibling list and cost a broadcast. A move checks for a cycle and for depth: the check at unpack/load
+      // time only bounds a tree as it arrives, and the server must never produce a snapshot its own clients
+      // would refuse to unpack.
+      if (object->getParent() == parent || !canMoveUnder(object, parent))
       {
         return SceneEditResult::rejected;
       }
 
-      // A reparent can push the object's own subtree deeper than any single edit that built it: the
-      // depth check at unpack/load time only bounds a tree as it arrives, not what an existing tree can
-      // be moved onto later. Reject before mutating anything so the server never produces a snapshot its
-      // own clients would refuse to unpack.
-      if (const std::size_t newDepth = (parent ? ancestorDepth(parent) + 1 : 0) + subtreeHeight(object);
-          newDepth > maxObjectDepth)
-      {
-        return SceneEditResult::rejected;
-      }
-
-      // Captured before detach: getPosition/getRotation/getScale compose with the CURRENT parent, so
-      // this is the object's world placement prior to the reparent.
-      const auto placement = captureWorldPlacement(object);
-
-      if (const auto oldParent = object->getParent())
-      {
-        oldParent->removeChild(object);
-      }
-      else
-      {
-        objectManager.removeObjectFromRoot(object);
-      }
-
-      object->setParent(parent);
-
-      if (parent)
-      {
-        parent->addChild(object);
-      }
-      else
-      {
-        objectManager.addObjectToRoot(object);
-      }
-
-      if (placement)
-      {
-        restoreWorldPlacement(object, parent, *placement);
-      }
+      objectManager.moveObject(object, parent, true);
 
       return SceneEditResult::applied;
     }

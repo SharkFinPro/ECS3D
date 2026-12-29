@@ -123,6 +123,13 @@ struct ScriptRootPlan
   return connectionIsEditor;
 }
 
+// Exception text is as sensitive as the server log, which a play server withholds since it admits an editor without
+// a token.
+[[nodiscard]] constexpr bool mayReadScriptFaultText(const bool editMode, const bool connectionIsEditor) noexcept
+{
+  return editMode && connectionIsEditor;
+}
+
 // The least time between two serverStats sends.
 inline constexpr auto serverStatsPeriod = std::chrono::milliseconds(250);
 

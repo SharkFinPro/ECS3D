@@ -12,6 +12,31 @@ public abstract class ScriptInstance
 
     internal ScriptInstance()
     {
+        _timers.ActivityChanged = () => TickNeedsChanged?.Invoke();
+    }
+
+    internal Action? TickNeedsChanged { get; set; }
+
+    // fixedUpdate also drives the timers. A method group resolves to the most derived override.
+    internal TickNeeds tickNeeds
+    {
+        get
+        {
+            Action<float> fixedStep = fixedUpdate;
+            Action variableStep = variableUpdate;
+            var needs = TickNeeds.None;
+            if (_timers.hasTimers || fixedStep.Method.DeclaringType != typeof(ScriptInstance))
+            {
+                needs |= TickNeeds.FixedUpdate;
+            }
+
+            if (variableStep.Method.DeclaringType != typeof(ScriptInstance))
+            {
+                needs |= TickNeeds.VariableUpdate;
+            }
+
+            return needs;
+        }
     }
 
     // The uuid of the owner this instance is registered under: the object for a ScriptBase, the scene for a

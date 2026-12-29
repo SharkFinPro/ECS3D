@@ -74,6 +74,34 @@ internal static unsafe class FakeWorldNatives
   }
 
   [UnmanagedCallersOnly]
+  private static IntPtr WorldGetParent(IntPtr u)
+  {
+    Rec("World.getParent", u);
+    return GetFor<IntPtr>("World.getParent", u);
+  }
+
+  [UnmanagedCallersOnly]
+  private static IntPtr WorldGetChildren(IntPtr u)
+  {
+    Rec("World.getChildren", u);
+    return GetFor<IntPtr>("World.getChildren", u);
+  }
+
+  [UnmanagedCallersOnly]
+  private static IntPtr WorldFindChild(IntPtr u, IntPtr name)
+  {
+    Rec("World.findChild", u, name);
+    return Get<IntPtr>("World.findChild");
+  }
+
+  [UnmanagedCallersOnly]
+  private static byte WorldSetParent(IntPtr u, IntPtr parent, byte keepWorldTransform)
+  {
+    Rec("World.setParent", u, parent, keepWorldTransform);
+    return FlagFor("World.setParent", u);
+  }
+
+  [UnmanagedCallersOnly]
   private static IntPtr WorldSpawnEffect(IntPtr effect, float x, float y, float z, float rx, float ry, float rz)
   {
     Rec("World.spawnEffect", effect, x, y, z, rx, ry, rz);
@@ -159,6 +187,11 @@ internal static unsafe class FakeWorldNatives
     playSoundShapedFor = (delegate* unmanaged<int, IntPtr, float, float, float, float, byte, SoundShape, bool>)
       (void*)(delegate* unmanaged<int, IntPtr, float, float, float, float, byte, SoundShape, byte>)
       &WorldPlaySoundShapedFor,
-    preloadSound = (delegate* unmanaged<IntPtr, bool>)(void*)(delegate* unmanaged<IntPtr, byte>)&WorldPreloadSound
+    preloadSound = (delegate* unmanaged<IntPtr, bool>)(void*)(delegate* unmanaged<IntPtr, byte>)&WorldPreloadSound,
+    getParent = &WorldGetParent,
+    getChildren = &WorldGetChildren,
+    findChild = &WorldFindChild,
+    setParent = (delegate* unmanaged<IntPtr, IntPtr, bool, bool>)
+      (void*)(delegate* unmanaged<IntPtr, IntPtr, byte, byte>)&WorldSetParent
   };
 }

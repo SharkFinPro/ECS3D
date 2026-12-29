@@ -30,6 +30,9 @@ add_library(${PROJECT_NAME}
   ScenePreviewWire.h
   SoundPreload.cpp
   SoundPreload.h
+  ScriptFaultView.h
+  ScriptFaultWire.cpp
+  ScriptFaultWire.h
   ProjectChecksum.cpp
   ProjectChecksum.h
   ProjectFingerprint.cpp
@@ -166,6 +169,8 @@ add_library(${PROJECT_NAME}
   objects/ObjectIndex.h
   objects/ObjectManager.cpp
   objects/ObjectManager.h
+  objects/Reparent.cpp
+  objects/Reparent.h
   objects/CameraSelection.cpp
   objects/CameraSelection.h
   objects/ComponentFieldDelta.cpp

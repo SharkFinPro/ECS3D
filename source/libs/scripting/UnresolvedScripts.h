@@ -23,8 +23,11 @@ public:
                                   const std::string& className,
                                   const Component* component) const;
 
-  // Drops every entry whose component is no longer the one `live` returns for its pair.
-  void prune(const LiveLookup& live);
+  using Dropped = std::function<void(const uuids::uuid&, const std::string&)>;
+
+  // Drops every entry whose component is no longer the one `live` returns for its pair, telling `dropped` of
+  // each.
+  void prune(const LiveLookup& live, const Dropped& dropped = {});
 
   void clear();
 

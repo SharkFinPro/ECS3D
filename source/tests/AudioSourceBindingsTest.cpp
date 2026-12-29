@@ -261,7 +261,8 @@ TEST_F(AudioSourceBindingsTest, AScriptsChangeReachesAClientsCopy)
 
   std::vector<net::Message> sent;
   replicateStructuralChanges(
-    m_scene.objectManager.get(), BindingContext::takeComponentEdits, BindingContext::takeSpawned,
+    m_scene.objectManager.get(), BindingContext::takeComponentEdits, BindingContext::takeMoves,
+    BindingContext::takeSpawned,
     BindingContext::takeDestroyed, BindingContext::takeStructuralComponentChanges,
     [&sent](const net::Message& message) { sent.push_back(message); },
     [](const std::vector<uuids::uuid>&, const std::vector<uuids::uuid>&) {});
