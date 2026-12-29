@@ -8,6 +8,7 @@
 #include "OneShotSound.h"
 #include "PlayerSlots.h"
 #include "assets/AssetRegistry.h"
+#include "objects/components/AudioSource.h"
 #include "objects/ObjectManager.h"
 
 #include <Log.h>
@@ -33,7 +34,8 @@ namespace {
 
   OneShotSound someSound()
   {
-    return { .clip = newUuid(), .position = { 1.0f, -2.0f, 3.5f }, .volume = 0.25f, .group = AudioGroup::voice };
+    return { .clip = newUuid(), .position = { 1.0f, -2.0f, 3.5f }, .volume = 0.25f, .group = AudioGroup::voice,
+             .shape = { .minDistance = 12.0f, .maxDistance = 34.0f, .pitch = 1.5f } };
   }
 
   net::Message withPayload(const std::span<const uint8_t> bytes)
@@ -93,6 +95,22 @@ TEST(PlaySoundMessage, RoundTripsEveryField)
   EXPECT_EQ(received.position, sent.position);
   EXPECT_EQ(received.volume, sent.volume);
   EXPECT_EQ(received.group, sent.group);
+  EXPECT_EQ(received.shape.minDistance, sent.shape.minDistance);
+  EXPECT_EQ(received.shape.maxDistance, sent.shape.maxDistance);
+  EXPECT_EQ(received.shape.pitch, sent.shape.pitch);
+}
+
+TEST(PlaySoundMessage, AcceptsTheLimitsAndEqualDistances)
+{
+  const auto accepted = [](const SoundShape& shape) {
+    auto sound = someSound();
+    sound.shape = shape;
+    EXPECT_NO_THROW(static_cast<void>(replication::readPlaySound(replication::buildPlaySound(sound))));
+  };
+
+  accepted({ .minDistance = AudioSource::shortestDistance, .maxDistance = AudioSource::longestDistance,
+             .pitch = AudioSource::minPitch });
+  accepted({ .minDistance = 7.0f, .maxDistance = 7.0f, .pitch = AudioSource::maxPitch });
 }
 
 TEST(PlaySoundMessage, CarriesTheAmbienceGroup)
@@ -136,6 +154,16 @@ TEST(PlaySoundMessage, RefusesBadValues)
   refused([](OneShotSound& s) { s.volume = -0.5f; });
   refused([](OneShotSound& s) { s.volume = 1.5f; });
   refused([](OneShotSound& s) { s.group = static_cast<AudioGroup>(audioGroupCount); });
+  refused([](OneShotSound& s) { s.shape.minDistance = notANumber; });
+  refused([](OneShotSound& s) { s.shape.minDistance = 0.0f; });
+  refused([](OneShotSound& s) { s.shape.minDistance = -1.0f; });
+  refused([](OneShotSound& s) { s.shape.maxDistance = notANumber; });
+  refused([](OneShotSound& s) { s.shape.maxDistance = unbounded; });
+  refused([](OneShotSound& s) { s.shape.maxDistance = AudioSource::longestDistance * 2.0f; });
+  refused([](OneShotSound& s) { s.shape.maxDistance = s.shape.minDistance - 1.0f; });
+  refused([](OneShotSound& s) { s.shape.pitch = notANumber; });
+  refused([](OneShotSound& s) { s.shape.pitch = 0.0f; });
+  refused([](OneShotSound& s) { s.shape.pitch = AudioSource::maxPitch * 2.0f; });
 }
 
 TEST_F(PlaySoundBindingTest, QueuesInOrderWithoutMakingAnObject)
@@ -179,6 +207,72 @@ TEST_F(PlaySoundBindingTest, RefusesBadClipsValuesAndGroups)
   EXPECT_TRUE(BindingContext::takeSounds().empty());
 
   EXPECT_TRUE(play(clipText));
+  EXPECT_EQ(BindingContext::takeSounds().size(), 1u);
+}
+
+TEST_F(PlaySoundBindingTest, QueuesTheDefaultShapeUnlessGivenOne)
+{
+  EXPECT_TRUE(play(clipText));
+  EXPECT_TRUE(bindings.playSoundFor(1, clipText.c_str(), 0, 0, 0, 1, 1));
+  EXPECT_TRUE(bindings.playSoundShaped(clipText.c_str(), 0, 0, 0, 1, 1, { 12.0f, 34.0f, 1.5f }));
+  EXPECT_TRUE(bindings.playSoundShapedFor(2, clipText.c_str(), 0, 0, 0, 1, 1, { 2.0f, 8.0f, 0.5f }));
+
+  const auto sounds = BindingContext::takeSounds();
+  ASSERT_EQ(sounds.size(), 4u);
+  for (const std::size_t i : { 0u, 1u })
+  {
+    EXPECT_EQ(sounds[i].shape.minDistance, AudioSource::defaultMinDistance);
+    EXPECT_EQ(sounds[i].shape.maxDistance, AudioSource::defaultMaxDistance);
+    EXPECT_EQ(sounds[i].shape.pitch, 1.0f);
+  }
+
+  EXPECT_EQ(sounds[2].shape.minDistance, 12.0f);
+  EXPECT_EQ(sounds[2].shape.maxDistance, 34.0f);
+  EXPECT_EQ(sounds[2].shape.pitch, 1.5f);
+  EXPECT_FALSE(sounds[2].playerSlot.has_value());
+  EXPECT_EQ(sounds[3].shape.minDistance, 2.0f);
+  EXPECT_EQ(sounds[3].shape.maxDistance, 8.0f);
+  EXPECT_EQ(sounds[3].shape.pitch, 0.5f);
+  EXPECT_EQ(sounds[3].playerSlot, 2);
+}
+
+TEST_F(PlaySoundBindingTest, ClampsAShapeToTheAudioSourceLimits)
+{
+  EXPECT_TRUE(bindings.playSoundShaped(clipText.c_str(), 0, 0, 0, 1, 1, { -3.0f, -4.0f, 0.0f }));
+  EXPECT_TRUE(bindings.playSoundShaped(clipText.c_str(), 0, 0, 0, 1, 1, { 40.0f, 10.0f, 100.0f }));
+  EXPECT_TRUE(bindings.playSoundShaped(clipText.c_str(), 0, 0, 0, 1, 1, { 1.0e9f, 1.0e9f, -2.0f }));
+
+  const auto sounds = BindingContext::takeSounds();
+  ASSERT_EQ(sounds.size(), 3u);
+  EXPECT_EQ(sounds[0].shape.minDistance, AudioSource::shortestDistance);
+  EXPECT_EQ(sounds[0].shape.maxDistance, AudioSource::shortestDistance);
+  EXPECT_EQ(sounds[0].shape.pitch, AudioSource::minPitch);
+  EXPECT_EQ(sounds[1].shape.minDistance, 40.0f);
+  EXPECT_EQ(sounds[1].shape.maxDistance, 40.0f);
+  EXPECT_EQ(sounds[1].shape.pitch, AudioSource::maxPitch);
+  EXPECT_EQ(sounds[2].shape.minDistance, AudioSource::longestDistance);
+  EXPECT_EQ(sounds[2].shape.maxDistance, AudioSource::longestDistance);
+  EXPECT_EQ(sounds[2].shape.pitch, AudioSource::minPitch);
+
+  for (const auto& sound : sounds)
+  {
+    EXPECT_NO_THROW(static_cast<void>(replication::readPlaySound(replication::buildPlaySound(sound))));
+  }
+}
+
+TEST_F(PlaySoundBindingTest, RefusesANonFiniteShape)
+{
+  const auto shaped = [this](const SoundShape& shape) {
+    return bindings.playSoundShaped(clipText.c_str(), 0, 0, 0, 1, 1, shape);
+  };
+
+  EXPECT_FALSE(shaped({ notANumber, 10.0f, 1.0f }));
+  EXPECT_FALSE(shaped({ 1.0f, unbounded, 1.0f }));
+  EXPECT_FALSE(shaped({ 1.0f, 10.0f, notANumber }));
+  EXPECT_FALSE(bindings.playSoundShapedFor(0, clipText.c_str(), 0, 0, 0, 1, 1, { 1.0f, 10.0f, -unbounded }));
+  EXPECT_TRUE(BindingContext::takeSounds().empty());
+
+  EXPECT_TRUE(shaped({ 1.0f, 10.0f, 1.0f }));
   EXPECT_EQ(BindingContext::takeSounds().size(), 1u);
 }
 

@@ -2,6 +2,7 @@
 #include "../ComponentRegistry.h"
 #include "components/Component.h"
 #include "components/Transform.h"
+#include "ObjectIndex.h"
 #include "ObjectManager.h"
 #include "components/Script.h"
 #include <nlohmann/json.hpp>
@@ -211,6 +212,7 @@ void Object::setManager(ObjectManager* objectManager)
   {
     m_uuid = newUuid();
     m_uuidString.clear();
+    refreshIndex();
   }
 }
 
@@ -227,6 +229,15 @@ std::string Object::getName() const
 void Object::setName(const std::string& name)
 {
   m_name = name;
+  refreshIndex();
+}
+
+void Object::refreshIndex()
+{
+  if (m_index)
+  {
+    m_index->refresh(*this);
+  }
 }
 
 void Object::start()
@@ -436,7 +447,9 @@ void Object::unpackFields(net::MessageReader& messageReader, const std::size_t d
 {
   m_uuid = uuids::uuid::from_string(messageReader.readString()).value();
   m_uuidString.clear();
+  refreshIndex();
   m_name = messageReader.readString();
+  refreshIndex();
 
   const auto& registry = m_manager->getComponentRegistry();
 
@@ -664,6 +677,7 @@ void Object::loadFromJSON(const nlohmann::json& objectData)
   m_uuid = uuids::uuid::from_string(std::string(objectData.at("uuid"))).value();
   m_uuidString.clear();
   m_name = objectData.at("name");
+  refreshIndex();
 
   const auto& registry = m_manager->getComponentRegistry();
 

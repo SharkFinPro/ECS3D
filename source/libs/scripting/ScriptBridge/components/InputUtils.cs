@@ -21,9 +21,24 @@ public enum Key
 
     SPACE  = 32,
 
-    LEFTSHIFT  = 340,
-    RIGHTSHIFT = 344,
-    
+    LEFTSHIFT    = 340,
+    RIGHTSHIFT   = 344,
+    LEFTCONTROL  = 341,
+    RIGHTCONTROL = 345,
+    LEFTALT      = 342,
+    RIGHTALT     = 346,
+
+    ESCAPE    = 256,
+    ENTER     = 257,
+    TAB       = 258,
+    BACKSPACE = 259,
+
+    // F2, F3, F10 and F11 belong to the apps.
+    F1 = 290, F4 = 293, F5 = 294, F6 = 295, F7 = 296, F8 = 297, F9 = 298, F12 = 301,
+
+    DIGIT0 = 48, DIGIT1 = 49, DIGIT2 = 50, DIGIT3 = 51, DIGIT4 = 52,
+    DIGIT5 = 53, DIGIT6 = 54, DIGIT7 = 55, DIGIT8 = 56, DIGIT9 = 57,
+
     A = 65, B = 66, C = 67, D = 68, E = 69, F = 70,
     G = 71, H = 72, I = 73, J = 74, K = 75, L = 76,
     M = 77, N = 78, O = 79, P = 80, Q = 81, R = 82,
@@ -50,6 +65,7 @@ public unsafe struct InputUtilsBindings
     public delegate* unmanaged<IntPtr, int, bool> wasMouseButtonPressedThisTickForObject;
     public delegate* unmanaged<IntPtr, int, bool> wasMouseButtonReleasedThisTickForObject;
     public delegate* unmanaged<int, bool> wasKeyPressedThisTick;
+    public delegate* unmanaged<IntPtr, float*, float*, void> viewSizeForObject;
 }
 
 // Player-agnostic input: reads the aggregate across all players (a key is pressed if any player presses
@@ -100,6 +116,14 @@ public sealed unsafe class PlayerInput
         float x = 0, y = 0;
         NativeBindings.InputUtils.mousePositionForObject(_uuid, &x, &y);
         return new Vector2(x, y);
+    }
+
+    // The size of the player's scene view in pixels. Zero until their client has sent one.
+    public Vector2 viewSize()
+    {
+        float width = 0, height = 0;
+        NativeBindings.InputUtils.viewSizeForObject(_uuid, &width, &height);
+        return new Vector2(width, height);
     }
 
     // Cursor movement over this tick (sums every frame the client sent since the last tick).

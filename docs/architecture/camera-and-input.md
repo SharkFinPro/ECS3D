@@ -43,8 +43,12 @@ forward axis. **The editor must not gate forwarded mouse input on `io.WantCaptur
 gating on it silently swallows the right-drag mouse-look. `EditorApp::captureGatedInput` (called from `sendInput`) instead forwards the mouse
 only while the viewport looks through a scene camera (in free-fly the right-drag belongs to the editor's own
 camera, so forwarding it too would turn the player at the same time) **and** `View::isFocused()`
-is true — the same signal `vke` gates its free-fly camera on. The keyboard still gates on
-`io.WantCaptureKeyboard`, which only trips for text input, so WASD (the movement keys) reaches the game from either view.
+is true — the same signal `vke` gates its free-fly camera on. Keys reach the game from either view unless the
+editor's UI owns the keyboard (`input::uiOwnsKeyboard`): a text field wants input, or `io.WantCaptureKeyboard` is
+set while the scene view is neither focused nor hovered. `WantCaptureKeyboard` alone is not enough, since ImGui
+sets it while any item is active, including a mouse button held on the scene view (a click or a gizmo drag).
+Withheld keys leave the held list empty, so the server releases them. The editor's keybinds gate separately
+(`KeybindDispatcher`, on `WantCaptureKeyboard`).
 `input::capture` reports the snapshot as focused when the main window or any detached ImGui panel window (a
 multi-viewport platform window) has focus; an unfocused snapshot carries no keys, mouse motion, scroll or buttons
 (`InputFocus.h`), and the server releases everything the slot held.
@@ -53,6 +57,14 @@ multi-viewport platform window) has focus; an unfocused snapshot carries no keys
 releases so a tap inside one frame is sent, and takes them on every capture, sent or not. `inputState` carries them
 with the held key list; `InputState` applies the events and then matches the list, so a lost event still ends right.
 Mouse buttons come from ImGui's `MouseDown`, which spreads a click from one poll over two frames.
+
+**Keys a script can read.** `input::exposedKeys` (`render/KeyEventLog.h`) and the C# `Key` enum list the same
+keys, which `ScriptKeyEnumTest` checks. F2, F3, F10 and F11 are left out because the apps bind them.
+
+**Editor commands.** When `KeybindDispatcher` acts on a chord with Ctrl, Alt or Super, `ChordKeyFilter` takes
+that key out of the editor's capture until it goes up, so Ctrl+S does not also walk the player backwards. The
+modifiers are held before the chord is known and still reach the game. Bare and Shift chords (1, 2, 3, T) reach
+both, so a game that uses those keys can be played in the editor.
 
 Connections are bound to slots by `PlayerSlotTable` (`data/PlayerSlots`).
 A join beyond the 256 slots (0..255) is left unbound: it still receives the snapshot and can watch, but gets no
@@ -69,7 +81,8 @@ The join reply just records the slot, and an unanswered request times out so the
 
 **Cursor rays.** Each `inputState` may end with a view block so a script can tell what the player clicked: the uuid
 of the scene camera object the sender renders through (empty when there is none), the cursor relative to the top
-left of the scene view, and that view's size, all in pixels. The camera travels as a uuid rather than a pose so
+left of the scene view, and that view's size, all in pixels. The size is sent with or without a camera, and
+scripts read it as `PlayerInput.viewSize()` (zero before the first view). The camera travels as a uuid rather than a pose so
 the server builds the ray from its own current copy of the camera: it stays right while the camera moves under a
 still cursor, and no extra input is sent for it. `ClientApp` sends `findActiveCamera` on its player camera; the
 editor sends `m_viewCameraObject` only while `mouseDrivesGame` holds, the same gate that zeroes its buttons, so

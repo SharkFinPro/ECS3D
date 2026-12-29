@@ -226,6 +226,11 @@ public unsafe class StarterUtilsTests : IDisposable
   [InlineData("LEFT", Key.LEFT)]
   [InlineData("E", Key.E)]
   [InlineData("up", Key.UP)]
+  [InlineData("escape", Key.ESCAPE)]
+  [InlineData("LeftControl", Key.LEFTCONTROL)]
+  [InlineData("f1", Key.F1)]
+  [InlineData("Digit7", Key.DIGIT7)]
+  [InlineData("7", Key.DIGIT7)]
   public void ParseKey_AcceptsNamesCaseInsensitivelyAndTrimmed(string name, Key expected)
   {
     Assert.Equal(expected, StarterUtils.parseKey(name));
@@ -236,6 +241,7 @@ public unsafe class StarterUtilsTests : IDisposable
   [InlineData("   ")]
   [InlineData("Banana")]
   [InlineData("65")]
+  [InlineData("F2")]
   [InlineData("W,A")]
   public void ParseKey_RejectsEverythingElse(string name)
   {

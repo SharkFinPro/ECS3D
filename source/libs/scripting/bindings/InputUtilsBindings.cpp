@@ -59,7 +59,8 @@ InputUtilsBindings InputUtilsBindingsProvider::getBindings()
     .cursorRayForObject = &bindCursorRayForObject,
     .wasMouseButtonPressedThisTickForObject = &bindWasMouseButtonPressedThisTickForObject,
     .wasMouseButtonReleasedThisTickForObject = &bindWasMouseButtonReleasedThisTickForObject,
-    .wasKeyPressedThisTick = &bindWasKeyPressedThisTick
+    .wasKeyPressedThisTick = &bindWasKeyPressedThisTick,
+    .viewSizeForObject = &bindViewSizeForObject
   };
 }
 
@@ -190,4 +191,18 @@ bool InputUtilsBindingsProvider::bindWasMouseButtonReleasedThisTickForObject(con
 bool InputUtilsBindingsProvider::bindWasKeyPressedThisTick(const int key)
 {
   return InputState::wasAnyKeyPressedThisTick(key);
+}
+
+void InputUtilsBindingsProvider::bindViewSizeForObject(const char* uuid, float* width, float* height)
+{
+  *width = 0.0f;
+  *height = 0.0f;
+
+  const auto slot = playerSlotOf(uuid);
+  const auto view = slot ? InputState::getView(slot.value()) : std::nullopt;
+  if (view && view->width >= 1.0f && view->height >= 1.0f)
+  {
+    *width = view->width;
+    *height = view->height;
+  }
 }

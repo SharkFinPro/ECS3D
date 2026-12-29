@@ -21,6 +21,7 @@ public unsafe struct TransformBindings
     public delegate* unmanaged<IntPtr, float*, float*, float*, void> getLocalScale;
     public delegate* unmanaged<IntPtr, float*, float*, float*, void> getLocalRotation;
     public delegate* unmanaged<IntPtr, float, float, float, void> setPosition;
+    public delegate* unmanaged<IntPtr, float*, float*, float*, float*, void> getOrientation;
 }
 
 public unsafe class Transform
@@ -60,6 +61,23 @@ public unsafe class Transform
 
         return new Vector3(x, y, z);
     }
+
+    // World orientation, identity when the object has no Transform. Scale is not part of it, so a mirrored
+    // object or parent changes how the object looks and not which way it faces.
+    public Quaternion getOrientation()
+    {
+        float x = 0, y = 0, z = 0, w = 1;
+        NativeBindings.Transform.getOrientation(_uuid, &x, &y, &z, &w);
+
+        return new Quaternion(x, y, z, w);
+    }
+
+    // Unit world-space axes of the object. Forward is -Z, the way cameras and audio listeners face.
+    public Vector3 getForward() => Vector3.Transform(-Vector3.UnitZ, getOrientation());
+
+    public Vector3 getRight() => Vector3.Transform(Vector3.UnitX, getOrientation());
+
+    public Vector3 getUp() => Vector3.Transform(Vector3.UnitY, getOrientation());
 
     public void setScale(float x, float y, float z) =>
         NativeBindings.Transform.setScale(_uuid, x, y, z);

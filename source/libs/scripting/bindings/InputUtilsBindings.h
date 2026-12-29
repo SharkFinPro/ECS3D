@@ -33,6 +33,8 @@ struct InputUtilsBindings
   bool(*wasMouseButtonReleasedThisTickForObject)(const char* uuid, int button);
   // Player-agnostic: any player pressed the key this tick.
   bool(*wasKeyPressedThisTick)(int key);
+  // The size of the player's scene view in pixels; zero without a slot or a usable view.
+  void(*viewSizeForObject)(const char* uuid, float* width, float* height);
 };
 
 class InputUtilsBindingsProvider {
@@ -67,6 +69,8 @@ private:
   static bool bindWasMouseButtonReleasedThisTickForObject(const char* uuid, int button);
 
   static bool bindWasKeyPressedThisTick(int key);
+
+  static void bindViewSizeForObject(const char* uuid, float* width, float* height);
 };
 
 

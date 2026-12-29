@@ -6,6 +6,7 @@
 #include <glm/vec3.hpp>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -27,6 +28,8 @@ class ObjectManager;
 // here as function pointers at startup (see SceneQueries); the World bindings call through them. Signatures
 // use only types both sides share (data + glm + uuid) and must match SceneQueries' statics.
 //
+// The player slot query is injected too, since the slot table belongs to the server app.
+//
 // The AssetRegistry is injected the same way (once, at startup - the server reassigns its contents on
 // loadProject but never the object), so the spawnPrefab binding can resolve a prefab uuid to its body.
 class BindingContext {
@@ -35,6 +38,25 @@ public:
                             const uuids::uuid&, uuids::uuid&, glm::vec3&, glm::vec3&, float&, bool);
   using OverlapSphereFn = void(*)(ObjectManager&, const glm::vec3&, float, uint32_t,
                                   const uuids::uuid&, std::vector<uuids::uuid>&, bool);
+  // The slots held by connections, ascending.
+  using PlayerSlotsQuery = std::function<std::vector<int32_t>()>;
+
+  using AttachSpawnedFn = void(*)(void* context, Object& root);
+
+  // While alive, attachSpawned hands what a script spawned to `attach`; a null one does nothing. The previous
+  // one comes back on destruction.
+  class SpawnAttachScope {
+  public:
+    SpawnAttachScope(AttachSpawnedFn attach, void* context);
+    ~SpawnAttachScope();
+
+    SpawnAttachScope(const SpawnAttachScope&) = delete;
+    SpawnAttachScope& operator=(const SpawnAttachScope&) = delete;
+
+  private:
+    AttachSpawnedFn m_previousAttach;
+    void* m_previousContext;
+  };
 
   // Points the bindings at objectManager with empty buffers and counters, and puts the previous pointer and
   // buffers back on destruction, so what runs inside it reaches nothing the app will drain.
@@ -67,6 +89,9 @@ public:
   [[nodiscard]] static AssetRegistry* getAssetRegistry();
 
   static void recordSpawn(const std::shared_ptr<Object>& object);
+
+  // Creates the script instances of a spawned subtree now, so the spawning script can reach them.
+  static void attachSpawned(Object& root);
 
   static void recordDestroy(const uuids::uuid& objectUUID);
 
@@ -134,6 +159,9 @@ public:
   static void setOverlapSphere(OverlapSphereFn overlapSphere);
   [[nodiscard]] static OverlapSphereFn getOverlapSphere();
 
+  static void setPlayerSlotsQuery(PlayerSlotsQuery query);
+  [[nodiscard]] static const PlayerSlotsQuery& getPlayerSlotsQuery();
+
 private:
   static ObjectManager* s_objectManager;
   static AssetRegistry* s_assetRegistry;
@@ -151,8 +179,12 @@ private:
 
   static float s_stepSeconds;
 
+  static AttachSpawnedFn s_attachSpawned;
+  static void* s_attachContext;
+
   static RaycastFn s_raycast;
   static OverlapSphereFn s_overlapSphere;
+  static PlayerSlotsQuery s_playerSlotsQuery;
 };
 
 

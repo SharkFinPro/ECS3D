@@ -14,6 +14,7 @@ public:
   static constexpr float maxVolume = 1.0f;
   static constexpr float minPitch = 0.1f;
   static constexpr float maxPitch = 4.0f;
+  static constexpr float defaultPitch = 1.0f;
 
   // Distances are in world units. The lower limit (1 cm) keeps a distance rolloff from dividing by zero.
   static constexpr float shortestDistance = 0.01f * worldUnitsPerMeter;
@@ -81,7 +82,7 @@ private:
   ComponentVariable<AudioGroup> m_group{AudioGroup::effects};
   ComponentVariable<bool> m_loop{false};
   ComponentVariable<float> m_volume{maxVolume};
-  ComponentVariable<float> m_pitch{1.0f};
+  ComponentVariable<float> m_pitch{defaultPitch};
   ComponentVariable<bool> m_spatial{true};
   ComponentVariable<float> m_minDistance{defaultMinDistance};
   ComponentVariable<float> m_maxDistance{defaultMaxDistance};

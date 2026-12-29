@@ -1,5 +1,6 @@
 // Helpers shared by the starter scripts: named-object lookup, player lookup, key names, rotation math.
 using System;
+using System.Linq;
 using System.Numerics;
 using ScriptBridge;
 
@@ -232,7 +233,7 @@ public static class StarterUtils
         return "";
     }
 
-    // Case-insensitive; accepts A-Z, Space, LeftShift, RightShift, Left, Right, Up and Down. Anything else is null.
+    // Case-insensitive; accepts the names in Key, and a lone digit for its DIGIT key. Anything else is null.
     public static Key? parseKey(string name)
     {
         string trimmed = name?.Trim() ?? "";
@@ -241,12 +242,15 @@ public static class StarterUtils
             return null;
         }
 
-        foreach (char c in trimmed)
+        if (trimmed.Length == 1 && char.IsAsciiDigit(trimmed[0]))
         {
-            if (!char.IsAsciiLetter(c))
-            {
-                return null;
-            }
+            trimmed = "DIGIT" + trimmed;
+        }
+
+        // Enum.TryParse also reads numbers and comma lists, which are not key names.
+        if (!char.IsAsciiLetter(trimmed[0]) || !trimmed.All(char.IsAsciiLetterOrDigit))
+        {
+            return null;
         }
 
         return Enum.TryParse(trimmed, true, out Key key) && Enum.IsDefined(key) ? key : null;

@@ -101,6 +101,7 @@ ServerApp::ServerApp(LaunchOptions options)
   // raycast/overlapSphere bindings can call them.
   BindingContext::setRaycast(&SceneQueries::raycast);
   BindingContext::setOverlapSphere(&SceneQueries::overlapSphere);
+  BindingContext::setPlayerSlotsQuery([this] { return m_playerSlots.heldSlots(); });
 
   // The World spawnPrefab binding resolves a prefab uuid to its body through the registry. Injected once:
   // loadProject reassigns the registry's contents, never the object.
@@ -262,6 +263,8 @@ void ServerApp::startLoadedScene()
 
 ServerApp::~ServerApp()
 {
+  BindingContext::setPlayerSlotsQuery(nullptr);
+
   if (m_netServer)
   {
     m_netServer->stop();

@@ -63,8 +63,22 @@ Every player hears it, fading over the default distances above. It cannot be mov
 and plays nothing when the scene is not running, the uuid is not a sound, a number is not finite or too many sounds
 were played this tick.
 
+To choose how far it carries and how high it sounds, give all of the arguments:
+
+```csharp
+bool World.playSound(string clipUuid, Vector3 position, float volume, AudioGroup group,
+                     float minDistance, float maxDistance, float pitch)
+
+// Full volume within 2 meters, silent from 20, a little higher than the file.
+World.playSound(m_click, transform.getPosition(), 1f, AudioGroup.Effects, 10f, 100f, 1.2f);
+```
+
+The three work as an Audio Source's Min Distance, Max Distance and Pitch do, and default to the same values.
+Distances are in world units. A value outside the source's range is moved into it: a distance to 0.05 to 50000 units,
+a pitch to 0.1 to 4, and a max distance below the min up to the min.
+
 For a sound only one player should hear, such as a pickup chime, use `World.playSoundFor`. It takes that player's
-slot (`PlayerController.getPlayerSlot()`) ahead of the same arguments:
+slot (`PlayerController.getPlayerSlot()`) ahead of the same arguments, with or without the last three:
 
 ```csharp
 bool World.playSoundFor(int playerSlot, string clipUuid, Vector3 position, float volume = 1f,

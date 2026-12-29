@@ -21,10 +21,22 @@ public unsafe struct WorldBindings
     public delegate* unmanaged<IntPtr, float, float, float, float, float, float, IntPtr> spawnEffect;
     public delegate* unmanaged<IntPtr, float, float, float, float, byte, bool> playSound;
     public delegate* unmanaged<int, IntPtr, float, float, float, float, byte, bool> playSoundFor;
+    public delegate* unmanaged<IntPtr> getPlayerSlots;
+    public delegate* unmanaged<IntPtr, float, float, float, float, byte, SoundShape, bool> playSoundShaped;
+    public delegate* unmanaged<int, IntPtr, float, float, float, float, byte, SoundShape, bool> playSoundShapedFor;
     public delegate* unmanaged<IntPtr, IntPtr> getParent;
     public delegate* unmanaged<IntPtr, IntPtr> getChildren;
     public delegate* unmanaged<IntPtr, IntPtr, IntPtr> findChild;
     public delegate* unmanaged<IntPtr, IntPtr, bool, bool> setParent;
+}
+
+// Mirrors the native SoundShape.
+[StructLayout(LayoutKind.Sequential)]
+public struct SoundShape
+{
+    public float minDistance;
+    public float maxDistance;
+    public float pitch;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -184,6 +196,20 @@ public static unsafe class World
         }
 
         return result.Split(',');
+    }
+
+    // The slots held by connected players, ascending. Inside onPlayerJoined(slot) the list contains slot, and
+    // inside onPlayerLeft(slot) it does not. A script created mid-run, such as after a reload, gets no join
+    // events for the players already in, so it reads this instead.
+    public static int[] getPlayerSlots()
+    {
+        var result = Marshal.PtrToStringUTF8(NativeBindings.World.getPlayerSlots());
+        if (string.IsNullOrEmpty(result))
+        {
+            return Array.Empty<int>();
+        }
+
+        return Array.ConvertAll(result.Split(','), text => int.Parse(text, CultureInfo.InvariantCulture));
     }
 
     // Acquire another object's Transform. Returns false (and a null wrapper) when the object doesn't
@@ -365,7 +391,9 @@ public static unsafe class World
     // position, and return the root's uuid. Returns "" when prefabUuid isn't a registered prefab or its
     // body is malformed (the spawn is skipped and the server logs it; nothing throws), and while the scene is
     // stopped (for example from a constructor in the editor before Play). The prefab's asset
-    // uuid is the one shown by the editor's asset browser.
+    // uuid is the one shown by the editor's asset browser. The spawned scripts exist
+    // when this returns, so tryGetScript reaches them; their start() runs on their next pass, before their first
+    // update.
     public static string spawnPrefab(string prefabUuid, float x, float y, float z)
     {
         var uuidPtr = Marshal.StringToCoTaskMemUTF8(prefabUuid);
@@ -411,28 +439,46 @@ public static unsafe class World
     // client plays a clip the sound may be dropped while the file loads, even though this returned true.
     public static bool playSound(string clipUuid, Vector3 position, float volume = 1f,
                                  AudioGroup group = AudioGroup.Effects)
-    {
-        var uuidPtr = Marshal.StringToCoTaskMemUTF8(clipUuid);
-        try
-        {
-            return NativeBindings.World.playSound(uuidPtr, position.X, position.Y, position.Z, volume, (byte)group);
-        }
-        finally
-        {
-            Marshal.FreeCoTaskMem(uuidPtr);
-        }
-    }
+        => playOneShot(null, clipUuid, position, volume, group, null);
+
+    // playSound with its own falloff and pitch, clamped like AudioSource's: full volume up to minDistance and silent
+    // from maxDistance, both in world units, which is raised to minDistance if below it.
+    public static bool playSound(string clipUuid, Vector3 position, float volume, AudioGroup group,
+                                 float minDistance, float maxDistance, float pitch)
+        => playOneShot(null, clipUuid, position, volume, group,
+                       new SoundShape { minDistance = minDistance, maxDistance = maxDistance, pitch = pitch });
 
     // playSound heard only by the player holding playerSlot (PlayerController.getPlayerSlot()). Also returns false
     // for a slot outside 0..255. A slot nobody holds hears nothing, though this still returns true.
     public static bool playSoundFor(int playerSlot, string clipUuid, Vector3 position, float volume = 1f,
                                     AudioGroup group = AudioGroup.Effects)
+        => playOneShot(playerSlot, clipUuid, position, volume, group, null);
+
+    public static bool playSoundFor(int playerSlot, string clipUuid, Vector3 position, float volume, AudioGroup group,
+                                    float minDistance, float maxDistance, float pitch)
+        => playOneShot(playerSlot, clipUuid, position, volume, group,
+                       new SoundShape { minDistance = minDistance, maxDistance = maxDistance, pitch = pitch });
+
+    // Without a shape the native side applies its default one.
+    private static bool playOneShot(int? playerSlot, string clipUuid, Vector3 position, float volume, AudioGroup group,
+                                    SoundShape? shape)
     {
         var uuidPtr = Marshal.StringToCoTaskMemUTF8(clipUuid);
         try
         {
-            return NativeBindings.World.playSoundFor(playerSlot, uuidPtr, position.X, position.Y, position.Z, volume,
-                                                     (byte)group);
+            var (x, y, z, bus) = (position.X, position.Y, position.Z, (byte)group);
+            var world = NativeBindings.World;
+
+            if (playerSlot is not { } slot)
+            {
+                return shape is { } everyone
+                    ? world.playSoundShaped(uuidPtr, x, y, z, volume, bus, everyone)
+                    : world.playSound(uuidPtr, x, y, z, volume, bus);
+            }
+
+            return shape is { } own
+                ? world.playSoundShapedFor(slot, uuidPtr, x, y, z, volume, bus, own)
+                : world.playSoundFor(slot, uuidPtr, x, y, z, volume, bus);
         }
         finally
         {

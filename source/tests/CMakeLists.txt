@@ -109,6 +109,7 @@ add_executable(${PROJECT_NAME}
   UndoRequestGateTest.cpp
   ConsoleViewTest.cpp
   KeyHoldRepeatTest.cpp
+  ChordKeyFilterTest.cpp
   AssetReferencesTest.cpp
   AssetWireTypeTest.cpp
   UnsavedChangesTest.cpp
@@ -220,6 +221,7 @@ add_executable(${PROJECT_NAME}
   ScriptSystemLifecycleTest.cpp
   ScriptSystemSceneScriptTest.cpp
   ScriptSystemSceneEventsTest.cpp
+  ScriptSystemSpawnTest.cpp
   ScriptSystemFieldsAndReloadTest.cpp
   UnresolvedScriptsTest.cpp
   ScriptBindingGapsTest.cpp
@@ -440,6 +442,7 @@ add_executable(${PROJECT_NAME}
   MultiSelectEditTest.cpp
   ObjectManagerLifecycleTest.cpp
   ObjectManagerInstantiationTest.cpp
+  ObjectManagerLookupTest.cpp
   ObjectManagerScriptPassTest.cpp
   SceneEditValidationTest.cpp
   SceneEditReparentTest.cpp
@@ -482,6 +485,7 @@ add_executable(${PROJECT_NAME}
   InputStateTest.cpp
   InputUtilsBindingsTest.cpp
   KeyEventLogTest.cpp
+  ScriptKeyEnumTest.cpp
   PlayerSlotsTest.cpp
   WireTypesTest.cpp
   WireTruncationSweepTest.cpp

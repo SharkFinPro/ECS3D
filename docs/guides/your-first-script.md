@@ -55,11 +55,33 @@ Every `ScriptBase` has these members:
   copy of `PlayerScript.cs`) must drop its manual `dt` and give velocities in meters per second; field values tuned
   in world units per second divide by 5.
 - `input`: this script's own player's keys and mouse, resolved through a Player Controller on the same
-  object.
+  object. Keys are the letters (`Key.W`), `DIGIT0` to `DIGIT9`, `SPACE`, `ESCAPE`, `ENTER`, `TAB`, `BACKSPACE`,
+  the arrows (`UP`, `DOWN`, `LEFT`, `RIGHT`), `LEFTSHIFT`, `LEFTCONTROL` and `LEFTALT` with their `RIGHT`
+  versions, `F1`, `F4` to `F9` and `F12`. F2, F3, F10 and F11 belong to the engine's apps. `input.viewSize()` is
+  the size of the player's view in pixels, or zero before it is known. In the editor, a key used in a Ctrl or Alt
+  keybind such as Ctrl+S does not reach the game, but the Ctrl or Alt key itself does.
 - `camera`: this object's Camera component.
 - `EntityId`: the object's uuid, a string.
 
-Vectors are `System.Numerics.Vector3`. To reach other objects, use `World`:
+Vectors are `System.Numerics.Vector3`.
+
+### Which way an object faces
+
+`transform.getForward()`, `getRight()` and `getUp()` return unit vectors in world space, and
+`getOrientation()` returns the same facing as a `System.Numerics.Quaternion`. Forward is -Z, right is +X and
+up is +Y, so an object with no rotation faces -Z. Scale does not change them: a negative scale mirrors how an
+object looks, not where it faces. A camera's direction field is separate, so read `camera.getDirection()`
+when you mean where the camera looks within its object.
+
+Use these rather than `getRotation()` to find a heading. `getRotation()` returns Euler angles, and several
+triples describe the same orientation. On a parented object, or one that physics has turned, a level facing at a
+yaw of 135 degrees comes back as (180, 45, 180). The orientation is right, but reading the yaw alone is wrong.
+
+```csharp
+Vector3 ahead = transform.getPosition() + transform.getForward() * 10.0f;
+```
+
+To reach other objects, use `World`:
 
 - `World.findObjectByName(name)` returns a uuid, or an empty string.
 - `World.tryGetTransform(uuid, out transform)` returns false when the object is gone. `tryGetRigidBody`,
@@ -68,6 +90,10 @@ Vectors are `System.Numerics.Vector3`. To reach other objects, use `World`:
   object and everything parented under it; `World.destroy(uuid, keepChildren: true)` moves the children up a level
   instead. It takes effect at the end of the tick. A spawn returns an empty string while the scene is stopped, for
   example from a constructor before you press Play.
+- A spawned prefab's scripts exist as soon as `World.spawnPrefab` returns. Use `World.tryGetScript` on the new
+  uuid to set fields and call methods. Their `start()` runs later, on their next tick and before their first
+  update, so your values are in place when it does. It has not run yet, so a method you call then cannot rely on
+  what `start()` sets up.
 - `World.getParent(uuid)`, `World.getChildren(uuid)` and `World.findChild(uuid, name)` read the object tree.
   `World.setParent(uuid, parentUuid)` moves an object under another one (`""` for the scene root) and keeps it where
   it is; pass `false` as a third argument to keep its position relative to the parent instead. It returns false for a
@@ -95,6 +121,9 @@ handle with `cancel()`. They count fixed ticks, so they freeze while the scene i
 
 Mark a field with `[ExposeToEditor("Label")]` and it becomes editable in the Inspector. The field can be
 private. Supported types are `float`, `int`, `bool`, `string` and `Vector3`. Any other type is ignored.
+
+A script also has the exposed fields of its base classes, private ones included. If a base class and a derived
+class both expose a field of the same name, only the derived class's field is shown and saved.
 
 Put `[PrefabReference]`, `[ModelReference]`, `[TextureReference]` or `[ParticleEffectReference]` on a `string` field as
 well and the Inspector draws a slot for that kind of asset instead of a text box. Drag a prefab, model, texture or

@@ -53,7 +53,7 @@ void ObjectManager::addObject(const std::shared_ptr<Object>& object)
     // reallocate the vector out from under that range-for. Parenting and starting the object touch
     // neither vector, so they still happen immediately - the spawning script can position or query the
     // object it just created in the same call. Only the flat-list membership waits for
-    // flushPendingAdditions; getObjectByUUID checks the pending list too, so lookups keep working meanwhile.
+    // flushPendingAdditions; the index takes pending objects too, so lookups keep working meanwhile.
     if (object->getParent() != nullptr)
     {
       object->getParent()->addChild(object);
@@ -65,10 +65,12 @@ void ObjectManager::addObject(const std::shared_ptr<Object>& object)
     }
 
     m_pendingAdditions.push_back(object);
+    m_index.add(*object, true);
     return;
   }
 
   m_allObjects.push_back(object);
+  m_index.add(*object, false);
   noteStructureChange();
 
   if (object->getParent() == nullptr)
@@ -116,6 +118,7 @@ void ObjectManager::flushPendingAdditions()
   for (const auto& object : pending)
   {
     m_allObjects.push_back(object);
+    m_index.place(*object);
 
     // A move during the pass may have listed it already.
     if (object->getParent() == nullptr && std::ranges::find(m_objects, object) == m_objects.end())
@@ -559,6 +562,7 @@ void ObjectManager::restoreFromJSON(const nlohmann::json& objectsData)
 {
   // Mirrors unpack(): replace, not append, and no fresh uuids - the run's spawn/destroy/reparent has
   // already happened, so this puts the tree back exactly as it was captured before the run started.
+  m_index.clear();
   m_objects.clear();
   m_allObjects.clear();
   m_objectsToRemove.clear();
@@ -583,6 +587,7 @@ void ObjectManager::unpack(net::MessageReader& messageReader)
   // ProjectPacker::unpack/SceneAsset::unpack, which parse into fresh instances and swap on success), so
   // clearing here can't undo a live scene - but a manager that already holds objects must not keep them
   // once a new snapshot is read into it.
+  m_index.clear();
   m_objects.clear();
   m_allObjects.clear();
   m_objectsToRemove.clear();
@@ -673,6 +678,7 @@ void ObjectManager::deleteObjectsMarkedForDeletion()
     // (No CollisionSystem deregistration needed: it rescans the live objects each tick, so a removed
     // object naturally drops out.)
 
+    m_index.removePlaced(*object);
     std::erase(m_allObjects, object);
     noteStructureChange();
   }
@@ -693,6 +699,7 @@ std::shared_ptr<Object> ObjectManager::restoreSubtree(const nlohmann::json& body
   const std::size_t baseDepth = parent ? ancestorDepth(parent) + 1 : 0;
 
   m_allObjects.push_back(root);
+  m_index.add(*root, false);
   noteStructureChange();
 
   if (parent)
@@ -759,6 +766,7 @@ void ObjectManager::eraseSubtree(const std::shared_ptr<Object>& object)
     eraseSubtree(child);
   }
 
+  m_index.remove(*object);
   std::erase(m_allObjects, object);
   std::erase(m_objects, object);
   noteStructureChange();
@@ -775,25 +783,12 @@ void ObjectManager::eraseSubtree(const std::shared_ptr<Object>& object)
 
 std::shared_ptr<Object> ObjectManager::getObjectByUUID(const uuids::uuid uuid) const
 {
-  for (const auto& object : m_allObjects)
-  {
-    if (object->getUUID() == uuid)
-    {
-      return object;
-    }
-  }
+  return m_index.findByUUID(uuid);
+}
 
-  // A script that just spawned an object (World.spawn/spawnPrefab) may look it up or act on it again in
-  // the same pass, before flushPendingAdditions makes it a real m_allObjects member - see addObject.
-  for (const auto& object : m_pendingAdditions)
-  {
-    if (object->getUUID() == uuid)
-    {
-      return object;
-    }
-  }
-
-  return nullptr;
+std::shared_ptr<Object> ObjectManager::findObjectByName(const std::string& name) const
+{
+  return m_index.findByName(name);
 }
 
 std::unordered_map<uuids::uuid, std::shared_ptr<Object>> ObjectManager::buildUUIDIndex() const
