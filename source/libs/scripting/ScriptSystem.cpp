@@ -39,6 +39,28 @@ namespace {
     return it != field.end() && it->is_boolean() && it->get<bool>();
   }
 
+  // The Script the pair names right now, pending objects included; nullptr when there is none.
+  const Component* liveScript(const ObjectManager& objectManager,
+                              const uuids::uuid& uuid,
+                              const std::string& className)
+  {
+    const auto object = objectManager.getObjectByUUID(uuid);
+    if (!object)
+    {
+      return nullptr;
+    }
+
+    for (const auto& component : object->getScripts())
+    {
+      if (const auto* script = dynamic_cast<const Script*>(component.get()); script && script->hasClassName(className))
+      {
+        return script;
+      }
+    }
+
+    return nullptr;
+  }
+
   // Objects spawned this pass already have instances, but join getAllObjects only when the tick ends.
   template <typename Visit>
   void forEachObjectWithPending(const ObjectManager& objectManager, const Visit& visit)
@@ -393,12 +415,13 @@ void ScriptSystem::fixedUpdateObjects(ObjectManager& objectManager, const float 
       // spawnPrefab).
       const auto uuid = object->getUUID();
       const auto className = script->getClassName();
-      if (!isAttached(uuid, className))
+      const auto* instance = m_attachedIndex.instanceOf(uuid, className);
+      if (!instance)
       {
         attach(*object, script);
+        instance = m_attachedIndex.instanceOf(uuid, className);
       }
 
-      const auto* instance = m_attachedIndex.instanceOf(uuid, className);
       if (!instance)
       {
         continue;
@@ -407,7 +430,10 @@ void ScriptSystem::fixedUpdateObjects(ObjectManager& objectManager, const float 
       // The scene is running here (fixedUpdate is only called while it is), so any instance that isn't
       // started yet - whether just attached above or attached earlier by attachAll while the snapshot
       // was built - gets its one start() before this first tick.
-      startIfNeeded(uuid, className);
+      if (!instance->started)
+      {
+        startIfNeeded(uuid, className);
+      }
 
       if (m_engine->needsTick(instance->handle, TickNeed::fixedUpdate))
       {
@@ -497,7 +523,10 @@ void ScriptSystem::variableUpdateObjects(ObjectManager& objectManager)
       // attachAll (run from broadcastSnapshot, running or not) can attach an instance before the scene's
       // tick loop ever reaches it; start it here, before its first variableUpdate, since the scene is
       // running whenever this runs.
-      startIfNeeded(uuid, className);
+      if (!instance->started)
+      {
+        startIfNeeded(uuid, className);
+      }
 
       if (m_engine->needsTick(instance->handle, TickNeed::variableUpdate))
       {
@@ -959,28 +988,17 @@ void ScriptSystem::detachOrphans(const ObjectManager& objectManager)
     return;
   }
 
-  std::unordered_map<std::string, const Component*> liveScripts;
-  liveScripts.reserve(m_attached.size());
-
-  forEachObjectWithPending(objectManager, [&liveScripts](const std::shared_ptr<Object>& object)
+  // An instance is only orphaned by a change that moves the revision. Read before the sweep, so what a stop()
+  // below changes is swept next time.
+  const auto revision = ObjectManager::structureRevision();
+  if (m_sweptManager == &objectManager && m_sweptRevision == revision)
   {
-    for (const auto& scriptComponent : object->getScripts())
-    {
-      const auto script = std::dynamic_pointer_cast<Script>(scriptComponent);
-      if (!script)
-      {
-        continue;
-      }
+    return;
+  }
 
-      // The object's cached uuid string, since this runs for every script every tick.
-      liveScripts.emplace(std::string(object->getUUIDCString()) + "_" + script->getClassName(), script.get());
-    }
-  });
-
-  m_unresolved.prune([&liveScripts](const uuids::uuid& uuid, const std::string& className) -> const Component*
+  m_unresolved.prune([&objectManager](const uuids::uuid& uuid, const std::string& className)
   {
-    const auto live = liveScripts.find(cacheKey(uuid, className));
-    return live == liveScripts.end() ? nullptr : live->second;
+    return liveScript(objectManager, uuid, className);
   }, [this](const uuids::uuid& uuid, const std::string& className) { dropFault(uuid, className); });
 
   // Collected first because detach() erases from m_attached.
@@ -989,8 +1007,8 @@ void ScriptSystem::detachOrphans(const ObjectManager& objectManager)
   {
     // A different component under the same key is a replacement, not a survivor: the instance belongs
     // to the Script that is gone, so it is stopped and the new component attaches its own.
-    const auto live = liveScripts.find(key);
-    if (live == liveScripts.end() || live->second != attached.component.lock().get())
+    const auto* live = liveScript(objectManager, attached.uuid, attached.className);
+    if (!live || live != attached.component.lock().get())
     {
       orphans.emplace_back(key, attached);
     }
@@ -1005,6 +1023,9 @@ void ScriptSystem::detachOrphans(const ObjectManager& objectManager)
 
     detach(orphan.uuid, orphan.className);
   }
+
+  m_sweptManager = &objectManager;
+  m_sweptRevision = revision;
 }
 
 void ScriptSystem::startIfNeeded(const uuids::uuid& uuid, const std::string& className)

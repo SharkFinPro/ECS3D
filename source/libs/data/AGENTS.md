@@ -22,8 +22,9 @@ Related design notes: [replication.md](../../../docs/architecture/replication.md
 - A component that refuses a payload throws `RefusedPayload` (`Component.h`) before it assigns anything.
 - `Transform`'s world getters compose `parentWorld * local`, with the Euler mapping in `RotationConvention.h` that every
   system shares. Collider caches key on `Transform::getWorldUpdateID`.
-- A change to `ObjectManager`'s object list or to an object's collider slot calls
-  `ObjectManager::noteStructureChange()`, or `TerrainBinder` keeps a stale cache.
+- A change to `ObjectManager`'s object list, to an object's collider slot or scripts, or to a script's class name
+  or an object's uuid calls `ObjectManager::noteStructureChange()`, or `TerrainBinder` keeps a stale cache and
+  `ScriptSystem` misses a removed script.
 - `ObjectIndex` backs the uuid and name lookups and holds raw pointers. An object joins or leaves it wherever it
   joins or leaves `getAllObjects()` or the pending additions, and a new write of an `Object`'s uuid or name calls
   `refreshIndex()`.

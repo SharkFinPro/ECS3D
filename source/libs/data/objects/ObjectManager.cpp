@@ -16,13 +16,16 @@
 #include <unordered_map>
 #include <unordered_set>
 
-ObjectManager::ObjectManager(std::shared_ptr<ComponentRegistry> componentRegistry)
-  : m_componentRegistry(std::move(componentRegistry))
-{}
-
 namespace
 {
   std::atomic<uint64_t> g_structureRevision{1};
+}
+
+ObjectManager::ObjectManager(std::shared_ptr<ComponentRegistry> componentRegistry)
+  : m_componentRegistry(std::move(componentRegistry))
+{
+  // A cache keyed by a manager's address must not survive that address being reused.
+  noteStructureChange();
 }
 
 uint64_t ObjectManager::structureRevision()

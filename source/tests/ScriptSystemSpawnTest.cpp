@@ -313,6 +313,21 @@ namespace {
     }
   }
 
+  TEST_F(ScriptSystemSpawnTest, AScriptRemovedFromAnObjectThatHasNotJoinedYetIsDetached)
+  {
+    state.startHook = spawnOnce();
+    system.start(manager());
+    system.fixedUpdate(manager(), 0.02f);
+    const auto root = manager().getObjectByUUID(uuids::uuid::from_string(rootId).value());
+    ASSERT_EQ(count(spawned("detach", rootId)), 0);
+
+    root->removeComponent(root->getScripts().front());
+    system.fixedUpdate(manager(), 0.02f);
+
+    EXPECT_EQ(count(spawned("detach", rootId)), 1);
+    EXPECT_EQ(count(spawned("detach", childId)), 0);
+  }
+
   TEST_F(ScriptSystemSpawnTest, AStopRunByAttachAllCanReachTheScriptsItSpawns)
   {
     const auto leaving = addScriptedObject("Leaving", { "Leaving" });

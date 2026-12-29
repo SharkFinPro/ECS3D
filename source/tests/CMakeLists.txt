@@ -229,6 +229,7 @@ add_executable(${PROJECT_NAME}
   ScriptSystemLifecycleTest.cpp
   ScriptSystemFaultsTest.cpp
   ScriptSystemSceneScriptTest.cpp
+  ScriptSystemOrphanSweepTest.cpp
   ScriptSystemSceneEventsTest.cpp
   ScriptSystemSpawnTest.cpp
   ScriptSystemFieldsAndReloadTest.cpp

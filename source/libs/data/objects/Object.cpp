@@ -120,6 +120,7 @@ void Object::addComponent(const std::shared_ptr<Component>& component)
     }
 
     m_scripts.push_back(component);
+    ObjectManager::noteStructureChange();
   }
   else if (!m_components.emplace(component->getType(), component).second)
   {
@@ -167,6 +168,7 @@ void Object::removeComponent(const std::shared_ptr<Component>& componentToRemove
     }
 
     m_scripts.erase(scriptIt);
+    ObjectManager::noteStructureChange();
   }
   else
   {
@@ -452,6 +454,7 @@ void Object::unpack(net::MessageReader& messageReader, const std::size_t depth)
 void Object::unpackFields(net::MessageReader& messageReader, const std::size_t depth)
 {
   m_uuid = uuids::uuid::from_string(messageReader.readString()).value();
+  ObjectManager::noteStructureChange();
   m_uuidString.clear();
   refreshIndex();
   m_name = messageReader.readString();
