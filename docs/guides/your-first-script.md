@@ -216,6 +216,29 @@ If a running script throws an exception, the server logs it with a stack trace n
 calling that script. Other scripts keep running. Fix the code and save it, and the next reload gives it a fresh
 start.
 
+### Keeping a script running after an error
+
+Put `[ContinueAfterException]` on a script class to keep it running instead. Its subclasses get the same behavior.
+
+```csharp
+[ContinueAfterException]
+public class Spawner : ScriptBase
+{
+}
+```
+
+Only the call that threw is dropped. Whatever it changed before the exception stays changed.
+
+- A `start()` that throws is not run again. The script keeps receiving updates, so anything `start()` had not set up
+  yet is still missing.
+- A repeating timer whose callback throws keeps repeating. A one-shot timer is not run again. The other timers and
+  `fixedUpdate` still run on that tick.
+- A constructor that throws still leaves the script unattached.
+
+The first exception from each method is logged at once, with its stack trace. After that the same method of the same
+script instance logs at most once every 5 seconds, and says how many exceptions were dropped since the last line.
+All of an instance's event handlers count as one method.
+
 Scripts are compiled optimized, so a small helper method can be missing from a stack trace. To step
 through one in a debugger, turn on Debug scripts under Window, Settings, Scripts, and restart the editor.
 A server started by hand takes `--debug-scripts` instead.
