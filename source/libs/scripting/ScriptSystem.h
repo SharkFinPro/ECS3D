@@ -7,6 +7,7 @@
 #include "ScriptTimes.h"
 #include "UnresolvedScripts.h"
 #include <nlohmann/json_fwd.hpp>
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -212,6 +213,10 @@ private:
   using ScriptsSnapshot = std::unordered_map<std::string, std::filesystem::file_time_type>;
   ScriptsSnapshot m_scriptsSnapshot;
   float m_timeSinceLastSnapshot = 0.0f;
+
+  // What the last object orphan sweep looked at; an unchanged pair means there is nothing new to find.
+  const ObjectManager* m_sweptManager = nullptr;
+  uint64_t m_sweptRevision = 0;
 
   // How many spawns deep a chain of spawning constructors is.
   int m_spawnAttachDepth = 0;

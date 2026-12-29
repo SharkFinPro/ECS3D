@@ -25,8 +25,9 @@ public:
 
   [[nodiscard]] std::shared_ptr<ComponentRegistry> getComponentRegistry() const;
 
-  // Process-wide: advances whenever any manager's object list changes or any object gains or loses a collider,
-  // so a cache over colliders found by a scan can tell when to scan again. Never repeats a value.
+  // Process-wide: advances whenever a manager is created, any manager's object list changes, any object gains or
+  // loses a collider or a script, or a script or object changes its identity, so a cache over a scan of them can
+  // tell when to scan again. Never repeats a value.
   [[nodiscard]] static uint64_t structureRevision();
   static void noteStructureChange();
 

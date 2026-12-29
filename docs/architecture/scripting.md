@@ -155,9 +155,13 @@ advances only on fixed ticks (a paused or stopped scene freezes them). Timers be
 detach or hot reload drops them, and `every` skips missed intervals instead of catching up.
 Instance lifetime tracks the live component set in both directions: a Script added to a
 running scene is attached and started by the next tick, and the mirror image holds too - a script removed
-mid-run (or whose object is destroyed) is stopped and detached by an orphan sweep that runs on every tick
-and after every scene edit. The sweep matches by component identity, not by (uuid, class) key, so
-a re-added script of the same class gets a fresh instance rather than inheriting the stale one.
+mid-run (or whose object is destroyed) is stopped and detached by an orphan sweep, checked on every tick and after
+every scene edit. The sweep matches by component identity, not by (uuid, class) key, so a re-added script of the
+same class gets a fresh instance rather than inheriting the stale one.
+
+The object sweep does nothing while `ObjectManager::structureRevision` and the manager are those it last swept. A
+new way to remove or replace a script, or to change a class name or uuid, has to move that revision
+(`ObjectManager::noteStructureChange`), or its instance is never detached.
 
 `World.spawnPrefab` creates the instances of the spawned subtree before it returns, and writes their saved fields.
 The spawning script can reach them with `World.tryGetScript`, set fields and call methods. Their `start()` runs on

@@ -14,6 +14,9 @@ public:
   [[nodiscard]] std::string getClassName() const;
   void setClassName(const std::string& className);
 
+  // Compares without the copy getClassName makes.
+  [[nodiscard]] bool hasClassName(const std::string& className) const;
+
   [[nodiscard]] const nlohmann::json& getFields() const;
   void setFields(const nlohmann::json& fields);
 

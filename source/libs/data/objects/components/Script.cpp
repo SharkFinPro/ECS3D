@@ -1,4 +1,5 @@
 #include "Script.h"
+#include "../ObjectManager.h"
 #include <utility>
 #include <Protocol.h>
 
@@ -17,7 +18,18 @@ std::string Script::getClassName() const
 
 void Script::setClassName(const std::string& className)
 {
+  if (m_className == className)
+  {
+    return;
+  }
+
   m_className = className;
+  ObjectManager::noteStructureChange();
+}
+
+bool Script::hasClassName(const std::string& className) const
+{
+  return m_className == className;
 }
 
 const nlohmann::json& Script::getFields() const
@@ -45,7 +57,7 @@ void Script::loadFromJSON(const nlohmann::json& componentData)
 {
   if (componentData.contains("className"))
   {
-    m_className = componentData.at("className");
+    setClassName(componentData.at("className").get<std::string>());
   }
 
   if (componentData.contains("fields"))
