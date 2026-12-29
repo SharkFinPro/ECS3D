@@ -59,7 +59,25 @@ Every `ScriptBase` has these members:
 - `camera`: this object's Camera component.
 - `EntityId`: the object's uuid, a string.
 
-Vectors are `System.Numerics.Vector3`. To reach other objects, use `World`:
+Vectors are `System.Numerics.Vector3`.
+
+### Which way an object faces
+
+`transform.getForward()`, `getRight()` and `getUp()` return unit vectors in world space, and
+`getOrientation()` returns the same facing as a `System.Numerics.Quaternion`. Forward is -Z, right is +X and
+up is +Y, so an object with no rotation faces -Z. Scale does not change them: a negative scale mirrors how an
+object looks, not where it faces. A camera's direction field is separate, so read `camera.getDirection()`
+when you mean where the camera looks within its object.
+
+Use these rather than `getRotation()` to find a heading. `getRotation()` returns Euler angles, and several
+triples describe the same orientation. On a parented object, or one that physics has turned, a level facing at a
+yaw of 135 degrees comes back as (180, 45, 180). The orientation is right, but reading the yaw alone is wrong.
+
+```csharp
+Vector3 ahead = transform.getPosition() + transform.getForward() * 10.0f;
+```
+
+To reach other objects, use `World`:
 
 - `World.findObjectByName(name)` returns a uuid, or an empty string.
 - `World.tryGetTransform(uuid, out transform)` returns false when the object is gone. `tryGetRigidBody`,

@@ -16,6 +16,10 @@
 #include "objects/components/RigidBody.h"
 #include "objects/components/Transform.h"
 
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/quaternion.hpp>
+#include <glm/mat4x4.hpp>
+#include <glm/trigonometric.hpp>
 #include <glm/vec3.hpp>
 #include <cstdint>
 #include <limits>
@@ -157,6 +161,81 @@ namespace {
     // Positive control: the live uuid is acted on.
     transform.setScale(uuid.c_str(), 9, 9, 9);
     fixtures::expectNear("scale", readVec3(transform.getLocalScale, uuid), glm::vec3(9, 9, 9));
+  }
+
+  // The rotation of the matrix the renderer builds for one level, without its scale or translation.
+  glm::mat4 eulerMatrix(const glm::vec3& degrees)
+  {
+    const glm::vec3 radians = glm::radians(degrees);
+    return glm::rotate(glm::mat4(1.0f), radians.z, { 0, 0, 1 })
+      * glm::rotate(glm::mat4(1.0f), radians.y, { 0, 1, 0 })
+      * glm::rotate(glm::mat4(1.0f), radians.x, { 1, 0, 0 });
+  }
+
+  glm::quat readOrientation(const TransformBindings& bindings, const std::string& uuid)
+  {
+    float x = 0, y = 0, z = 0, w = 0;
+    bindings.getOrientation(uuid.c_str(), &x, &y, &z, &w);
+    return glm::quat(w, x, y, z);
+  }
+
+  void expectAxes(const glm::quat& orientation, const glm::mat4& world)
+  {
+    fixtures::expectNear("right", orientation * glm::vec3(1, 0, 0), glm::vec3(world[0]), 1e-4f);
+    fixtures::expectNear("up", orientation * glm::vec3(0, 1, 0), glm::vec3(world[1]), 1e-4f);
+    fixtures::expectNear("forward", orientation * glm::vec3(0, 0, -1), -glm::vec3(world[2]), 1e-4f);
+  }
+
+  TEST_F(TransformRigidBodyBindingsTest, TransformOrientationMatchesTheWorldMatrixThroughAFullTurn)
+  {
+    const auto object = fixtures::addObject(scene, "object");
+    const auto uuid = uuidOf(object);
+
+    for (int step = 0; step <= 48; ++step)
+    {
+      const glm::vec3 rotation(10.0f, static_cast<float>(step) * 7.5f, 5.0f);
+      SCOPED_TRACE(rotation.y);
+      fixtures::transformOf(object)->setRotation(rotation);
+      expectAxes(readOrientation(transform, uuid), eulerMatrix(rotation));
+    }
+  }
+
+  TEST_F(TransformRigidBodyBindingsTest, TransformOrientationComposesRotatedParentsAndIgnoresScale)
+  {
+    const auto parent = fixtures::addObject(scene, "parent");
+    const auto child = fixtures::addChildObject(scene, "child", parent);
+    const auto uuid = uuidOf(child);
+    fixtures::transformOf(parent)->setScale({ -2.0f, 1.0f, 3.0f });
+    fixtures::transformOf(child)->setScale({ 1.0f, -4.0f, 0.5f });
+
+    for (const auto& parentRotation : { glm::vec3(120, 0, 0), glm::vec3(0, 135, 0), glm::vec3(0, 0, 100) })
+    {
+      fixtures::transformOf(parent)->setRotation(parentRotation);
+
+      for (int step = 0; step <= 48; ++step)
+      {
+        const glm::vec3 rotation(0.0f, static_cast<float>(step) * 7.5f, 0.0f);
+        SCOPED_TRACE(rotation.y);
+        fixtures::transformOf(child)->setRotation(rotation);
+        expectAxes(readOrientation(transform, uuid), eulerMatrix(parentRotation) * eulerMatrix(rotation));
+      }
+    }
+  }
+
+  TEST_F(TransformRigidBodyBindingsTest, TransformOrientationMissLeavesTheCallerBufferAlone)
+  {
+    const auto unknown = uuids::to_string(unknownUUID());
+
+    float x = 5, y = 6, z = 7, w = 8;
+    transform.getOrientation(unknown.c_str(), &x, &y, &z, &w);
+    transform.getOrientation(nullptr, &x, &y, &z, &w);
+    fixtures::expectNear(glm::vec3(x, y, z), glm::vec3(5, 6, 7));
+    EXPECT_FLOAT_EQ(w, 8.0f);
+
+    const auto object = fixtures::addObject(scene, "object");
+    transform.getOrientation(uuidOf(object).c_str(), &x, &y, &z, &w);
+    fixtures::expectNear(glm::vec3(x, y, z), glm::vec3(0));
+    EXPECT_FLOAT_EQ(w, 1.0f);
   }
 
   // --- RigidBody -------------------------------------------------------------------------------------

@@ -20,6 +20,8 @@ struct TransformBindings
   void(*getLocalRotation)(const char* uuid, float* x, float* y, float* z);
   // Overwrites the local position outright (setScale/setRotation's sibling); move() is additive.
   void(*setPosition)(const char* uuid, float x, float y, float z);
+  // World orientation as a unit quaternion. A missing Transform leaves the outputs alone.
+  void(*getOrientation)(const char* uuid, float* x, float* y, float* z, float* w);
 };
 
 class TransformBindingsProvider {
@@ -48,6 +50,8 @@ private:
   static void bindGetLocalRotation(const char* uuid, float* x, float* y, float* z);
 
   static void bindSetPosition(const char* uuid, float x, float y, float z);
+
+  static void bindGetOrientation(const char* uuid, float* x, float* y, float* z, float* w);
 };
 
 

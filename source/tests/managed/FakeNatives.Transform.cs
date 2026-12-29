@@ -81,6 +81,20 @@ internal static unsafe class FakeTransformNatives
   private static void TransformSetPosition(IntPtr u, float x, float y, float z) =>
     Rec("Transform.setPosition", u, x, y, z);
 
+  // Writes nothing unless a test set an answer, as the native side does for a missing Transform.
+  [UnmanagedCallersOnly]
+  private static void TransformGetOrientation(IntPtr u, float* x, float* y, float* z, float* w)
+  {
+    Rec("Transform.getOrientation", u);
+    if (Get<object>("Transform.getOrientation") is Quaternion orientation)
+    {
+      *x = orientation.X;
+      *y = orientation.Y;
+      *z = orientation.Z;
+      *w = orientation.W;
+    }
+  }
+
   internal static TransformBindings Make() => new()
   {
     getPosition = &TransformGetPosition,
@@ -95,6 +109,7 @@ internal static unsafe class FakeTransformNatives
     getLocalPosition = &TransformGetLocalPosition,
     getLocalScale = &TransformGetLocalScale,
     getLocalRotation = &TransformGetLocalRotation,
-    setPosition = &TransformSetPosition
+    setPosition = &TransformSetPosition,
+    getOrientation = &TransformGetOrientation
   };
 }

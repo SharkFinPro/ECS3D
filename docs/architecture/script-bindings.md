@@ -7,7 +7,10 @@ Each *Bindings provider exposes its component's full public surface except
 for internal bookkeeping, listed here so a future gap is a deliberate decision, not an oversight. Every
 component's own `serialize`/`loadFromJSON`/`pack`/`unpack` stays unexposed the same way across all five
 (project/wire plumbing, not gameplay state), not just Transform's. `TransformBindings` also leaves out
-`getWorldUpdateID`/`markReparented` (cache-invalidation bookkeeping for colliders, not scene data). `RigidBodyBindings` leaves
+`getWorldUpdateID`/`markReparented` (cache-invalidation bookkeeping for colliders, not scene data).
+`getOrientation` crosses as four named floats (x, y, z, w), since glm and System.Numerics order a quaternion's
+constructor differently, and the C# wrapper turns the -Z, +X and +Y axes by it for `getForward`, `getRight` and
+`getUp`. `RigidBodyBindings` leaves
 out `getPendingForces`/`clearPendingForces` (the queue `applyForce` already writes to; PhysicsSystem
 drains it). It also leaves out `setFalling`/`getNextFalling`/`setNextFalling` (PhysicsSystem's own double-buffered
 falling state; `isFalling` is the read-only query scripts get). It also leaves out `getSupportNormal`/`setSupportNormal`/`getNextSupportNormal`/`setNextSupportNormal`,
