@@ -326,25 +326,52 @@ public sealed unsafe class ContinueAfterExceptionTests : IDisposable
   }
 
   [Fact]
-  public void FieldGetter_ThrowingFaultsOnlyWhenNotOptedIn()
+  public void FieldGetter_ThrowingFaultsEvenAnOptedInScript()
   {
-    SeedPair();
+    var (kept, _) = SeedPair();
+    Call(&Bridge.variableUpdate, KeptUuid);
+    Assert.Equal(1, kept.Variables);
+    Assert.True(Bridge.IsHealthy(KeptUuid, Name));
+
+    ReadNumberAsFloat(KeptUuid);
+    ReadNumberAsFloat(PlainUuid);
+
+    Assert.False(Bridge.IsHealthy(KeptUuid, Name));
+    Assert.False(Bridge.IsHealthy(PlainUuid, Name));
+    Assert.Equal(2, Errors.Count);
+    Assert.All(Errors, error => Assert.Contains("has been stopped", error));
+  }
+
+  // Reading an int field as a float throws.
+  private static void ReadNumberAsFloat(string uuid)
+  {
     delegate* unmanaged<IntPtr, IntPtr, IntPtr, float> getFloat = &Bridge.getFieldFloat;
-    using var kept = new BridgeEntryPointTests.NativeUtf8(KeptUuid);
-    using var plain = new BridgeEntryPointTests.NativeUtf8(PlainUuid);
+    using var u = new BridgeEntryPointTests.NativeUtf8(uuid);
     using var c = new BridgeEntryPointTests.NativeUtf8(Name);
     using var number = new BridgeEntryPointTests.NativeUtf8("Number");
-
-    // Reading an int field as a float throws.
-    Assert.Equal(0f, getFloat(kept.Ptr, c.Ptr, number.Ptr));
-    Assert.Equal(0f, getFloat(plain.Ptr, c.Ptr, number.Ptr));
-
-    AssertOnlyKeptIsHealthy();
-    Assert.Equal(2, Errors.Count);
+    Assert.Equal(0f, getFloat(u.Ptr, c.Ptr, number.Ptr));
   }
 
   [Fact]
-  public void GetExposedFields_ThrowingFaultsOnlyWhenNotOptedIn()
+  public void Stop_ThrowingOnAFaultedScriptDoesNotReportThatItKeepsRunning()
+  {
+    var (kept, _) = SeedPair();
+    kept.ThrowInUpdates = true;
+    Call(&Bridge.stop, KeptUuid);
+    Assert.Contains("keeps running", Assert.Single(Errors));
+
+    ReadNumberAsFloat(KeptUuid);
+    Errors.Clear();
+    Call(&Bridge.stop, KeptUuid);
+
+    Assert.Equal(2, kept.Stops);
+    var error = Assert.Single(Errors);
+    Assert.Contains("has been stopped", error);
+    Assert.DoesNotContain("keeps running", error);
+  }
+
+  [Fact]
+  public void GetExposedFields_ThrowingFaultsEvenAnOptedInScript()
   {
     var kept = new KeptBrokenFields();
     var plain = new BrokenFields();
@@ -352,6 +379,8 @@ public sealed unsafe class ContinueAfterExceptionTests : IDisposable
     Bridge.AddInstance(PlainUuid, Name, plain);
     delegate* unmanaged<IntPtr, IntPtr, IntPtr> getExposedFields = &Bridge.getExposedFields;
     delegate* unmanaged<IntPtr, void> freeString = &Bridge.freeString;
+    Call(&Bridge.variableUpdate, KeptUuid);
+    Assert.Equal(1, kept.Variables);
 
     foreach (var uuid in new[] { KeptUuid, PlainUuid })
     {
@@ -362,11 +391,10 @@ public sealed unsafe class ContinueAfterExceptionTests : IDisposable
       freeString(result);
     }
 
-    Call(&Bridge.variableUpdate, KeptUuid);
-    Call(&Bridge.variableUpdate, PlainUuid);
-
-    Assert.Equal((1, 0), (kept.Variables, plain.Variables));
-    AssertOnlyKeptIsHealthy();
+    Assert.False(Bridge.IsHealthy(KeptUuid, Name));
+    Assert.False(Bridge.IsHealthy(PlainUuid, Name));
+    Assert.Equal(2, Errors.Count);
+    Assert.All(Errors, error => Assert.Contains("has been stopped", error));
   }
 
   [Fact]
@@ -468,6 +496,31 @@ public sealed unsafe class ContinueAfterExceptionTests : IDisposable
     clock.AdvanceTo(10000);
     Bridge.RunFixedUpdate(KeptUuid, Name, 0.1f);
     Assert.Contains("1 more from fixedUpdate were dropped", Errors[4]);
+  }
+
+  [Fact]
+  public void Reports_ShareOneLimitAcrossEventNames()
+  {
+    var clock = new FakeClock();
+    Bridge.Continuation.Clock = clock;
+    SeedPair();
+    foreach (var eventName in new[] { "first", "second" })
+    {
+      Bridge.Events.subscribe(Bridge.Key(KeptUuid, Name), eventName,
+                              _ => throw new InvalidOperationException("handler failed"));
+    }
+
+    Bridge.Events.publish("first", null);
+    Bridge.Events.publish("second", null);
+
+    Assert.Contains("event 'first'", Assert.Single(Errors));
+
+    clock.AdvanceTo(5000);
+    Bridge.Events.publish("second", null);
+
+    Assert.Equal(2, Errors.Count);
+    Assert.Contains("event 'second'", Errors[1]);
+    Assert.Contains("1 more from event handlers were dropped", Errors[1]);
   }
 
   [Fact]

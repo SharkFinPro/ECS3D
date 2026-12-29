@@ -39,7 +39,7 @@ public static class Bridge
         {
             var split = ownerKey.IndexOf('_');
             HandleThrow(ownerKey, split < 0 ? ownerKey : ownerKey[..split], split < 0 ? "" : ownerKey[(split + 1)..],
-                        $"a handler for event '{eventName}'", ex);
+                        $"a handler for event '{eventName}'", "event handlers", ex);
         });
 
     internal static EventChannel Events => _events;
@@ -49,10 +49,15 @@ public static class Bridge
     internal static ExceptionContinuation Continuation => _continuation;
 
     // A throw from a script ends here: the script is stopped unless its class opts to keep running.
-    private static void HandleThrow(string key, string uuid, string className, string methodName, Exception ex)
+    private static void HandleThrow(string key, string uuid, string className, string methodName, Exception ex) =>
+        HandleThrow(key, uuid, className, methodName, methodName, ex);
+
+    // reportKey is what the log is rate limited by, so it must be bounded by the class, unlike an event name.
+    private static void HandleThrow(string key, string uuid, string className, string methodName, string reportKey,
+                                    Exception ex)
     {
-        if (_instances.TryGetValue(key, out var instance) &&
-            _continuation.TryContinue(instance, uuid, className, methodName, ex))
+        if (!_faulted.Contains(key) && _instances.TryGetValue(key, out var instance) &&
+            _continuation.TryContinue(instance, uuid, className, methodName, reportKey, ex))
         {
             return;
         }
@@ -145,8 +150,8 @@ public static class Bridge
         }
     }
 
-    // Same as RunGuarded, for entry points that must hand back a value. fallback is whatever the caller
-    // already treats as "no result" - reused rather than inventing a new sentinel.
+    // Same as RunGuarded, for the field getters, which hand back a value. fallback is whatever the caller
+    // already treats as "no result". A throw is always a fault, or the fallback would replace the stored value.
     internal static T RunGuarded<T>(string uuid, string className, string methodName, Func<T> func, T fallback)
     {
         var key = Key(uuid, className);
@@ -161,7 +166,7 @@ public static class Bridge
         }
         catch (Exception ex)
         {
-            HandleThrow(key, uuid, className, methodName, ex);
+            StopFaulted(key, uuid, className, methodName, ex);
             return fallback;
         }
     }
@@ -1131,7 +1136,8 @@ public static class Bridge
             {
                 // A dropped timer callback leaves the other timers and fixedUpdate to run.
                 instance.tickTimers(dt, ex => _continuation.TryContinue(instance, uuid, className,
-                                                                        "a timer callback", ex));
+                                                                        "a timer callback", "a timer callback",
+                                                                        ex));
                 instance.fixedUpdate(dt);
             });
         }

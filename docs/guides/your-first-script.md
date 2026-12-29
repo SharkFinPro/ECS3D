@@ -234,6 +234,7 @@ Only the call that threw is dropped. Whatever it changed before the exception st
 
 The first exception from each method is logged at once, with its stack trace. After that the same method of the same
 script instance logs at most once every 5 seconds, and says how many exceptions were dropped since the last line.
+All of an instance's event handlers count as one method.
 
 Scripts are compiled optimized, so a small helper method can be missing from a stack trace. To step
 through one in a debugger, turn on Debug scripts under Window, Settings, Scripts, and restart the editor.

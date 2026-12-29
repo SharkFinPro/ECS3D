@@ -23,7 +23,7 @@ internal sealed class ExceptionContinuation
 
     // False leaves the exception to the caller, which stops the script.
     internal bool TryContinue(ScriptInstance instance, string uuid, string className, string methodName,
-                              Exception ex)
+                              string reportKey, Exception ex)
     {
         var optedIn = (bool)_optedIn.GetValue(instance.GetType(),
             static type => type.IsDefined(typeof(ContinueAfterExceptionAttribute), inherit: true));
@@ -34,14 +34,17 @@ internal sealed class ExceptionContinuation
 
         var now = Clock.GetTimestamp();
         var reports = _reports.GetOrCreateValue(instance);
-        if (!reports.TryGetValue(methodName, out var report))
+        if (!reports.TryGetValue(reportKey, out var report))
         {
-            reports[methodName] = new Report { Timestamp = now };
-            Write(uuid, className, methodName, 0, ex);
+            reports[reportKey] = new Report { Timestamp = now };
+            Write(uuid, className, methodName, "", ex);
         }
         else if (Clock.GetElapsedTime(report.Timestamp, now) >= ReportInterval)
         {
-            Write(uuid, className, methodName, report.Dropped, ex);
+            var dropped = report.Dropped > 0
+                ? $" {report.Dropped} more from {reportKey} were dropped since the last report."
+                : "";
+            Write(uuid, className, methodName, dropped, ex);
             report.Timestamp = now;
             report.Dropped = 0;
         }
@@ -53,14 +56,10 @@ internal sealed class ExceptionContinuation
         return true;
     }
 
-    private static void Write(string uuid, string className, string methodName, int dropped, Exception ex)
+    private static void Write(string uuid, string className, string methodName, string dropped, Exception ex)
     {
         var message = $"Script '{className}' on object {uuid} threw in {methodName}; the call was dropped and " +
-                      "the script keeps running.";
-        if (dropped > 0)
-        {
-            message += $" {dropped} more from {methodName} were dropped since the last report.";
-        }
+                      $"the script keeps running.{dropped}";
 
         // A user exception can throw from its own Message or StackTrace.
         try
