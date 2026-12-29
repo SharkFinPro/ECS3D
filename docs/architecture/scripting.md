@@ -74,7 +74,9 @@ movement can be relative to wherever the camera actually faces, degrading to the
 without the `tryGet` ceremony since `ScriptBase` constructs one for the script's own object (like
 `transform`/`rigidBody`/`input`). `bindings/BindingCoverage.h` holds a table of every `ComponentType`
 against bound/notYetBound/nativeOnly; a new enumerator with no row fails the build, so adding a component
-without deciding its scripting story can't go unnoticed. A Script field entry may carry a `displayName`, the
+without deciding its scripting story can't go unnoticed. A script's exposed fields are those its class and its
+base classes declare, up to the engine's own base types. The most derived exposed field of a name hides the
+others, even when its type is unsupported. A Script field entry may carry a `displayName`, the
 `[ExposeToEditor]` label the Inspector shows; a bare attribute shows the field name.
 It may also carry `"asset"` set to prefab, model, texture or particleEffect, from `[PrefabReference]`,
 `[ModelReference]`, `[TextureReference]` or `[ParticleEffectReference]` (subclasses of `AssetReferenceAttribute`) on a

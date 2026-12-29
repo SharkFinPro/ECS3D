@@ -94,7 +94,7 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
     }
   }
 
-  private readonly ref struct NativeUtf8
+  internal readonly ref struct NativeUtf8
   {
     public readonly IntPtr Ptr;
 
