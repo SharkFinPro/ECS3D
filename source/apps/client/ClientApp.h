@@ -8,6 +8,7 @@
 #include <Replication.h>
 #include <StatsOverlay.h>
 #include <TrafficRates.h>
+#include <TransformInterpolator.h>
 #include <scenes/SceneManager.h>
 #include <terrain/TerrainBinding.h>
 #include <terrain/TerrainViewSync.h>
@@ -114,6 +115,8 @@ private:
   statsOverlay::StateUpdateGap m_stateUpdateGap;
   uint8_t m_stateIntervalCounter = 0;
   net::TrafficRateMeter m_inboundRates;
+  // Draws the replicated transforms slightly in the past. mutable: fed from the const message-apply path.
+  mutable TransformInterpolator m_interpolator{steadyClockSeconds};
   std::size_t m_lastSnapshotBytes = 0;
 
   // Only resend input when it changes, so a second view (e.g. the editor) that isn't focused doesn't

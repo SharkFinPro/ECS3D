@@ -263,7 +263,8 @@ void ServerApp::broadcastStateDelta()
     return;
   }
 
-  if (const auto message = m_stateDeltaStream.next(*scene->getObjectManager(), m_sceneManager->getSceneStatus()))
+  if (const auto message = m_stateDeltaStream.next(*scene->getObjectManager(), m_sceneManager->getSceneStatus(),
+                                                   { m_simulationTick, m_fixedUpdateDt }))
   {
     m_netServer->broadcast(*message);
   }

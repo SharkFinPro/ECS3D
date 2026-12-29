@@ -31,6 +31,7 @@ namespace {
 
   // uuid string length prefix and text, then three vectors.
   constexpr std::size_t entryBytes = sizeof(uint32_t) + 36 + 3 * sizeof(glm::vec3);
+  constexpr std::size_t headerBytes = sizeof(uint64_t) + sizeof(float) + sizeof(uint32_t);
 
   std::vector<std::shared_ptr<Object>> addObjects(const Scene& scene, const int count)
   {
@@ -57,6 +58,8 @@ namespace {
     }
 
     net::MessageReader reader(*message);
+    static_cast<void>(reader.read<uint64_t>());
+    static_cast<void>(reader.read<float>());
     const uint32_t count = reader.read<uint32_t>();
     for (uint32_t i = 0; i < count; ++i)
     {
@@ -105,7 +108,7 @@ TEST(StateDeltaStream, AThousandObjectsAtRestAreSentOnce)
 
   const auto first = nextRunning(stream, scene);
   ASSERT_TRUE(first.has_value());
-  EXPECT_EQ(first->size(), sizeof(uint32_t) + 1000 * entryBytes);
+  EXPECT_EQ(first->size(), headerBytes + 1000 * entryBytes);
 
   for (int tick = 0; tick < 3; ++tick)
   {
@@ -130,7 +133,7 @@ TEST(StateDeltaStream, OnlyTheObjectsThatMovedAreSent)
   const auto delta = nextRunning(stream, scene);
 
   ASSERT_TRUE(delta.has_value());
-  EXPECT_EQ(delta->size(), sizeof(uint32_t) + 10 * entryBytes);
+  EXPECT_EQ(delta->size(), headerBytes + 10 * entryBytes);
   EXPECT_EQ(sentUuids(delta), moved);
 }
 

@@ -87,7 +87,8 @@ TEST(WireTruncationSweep, EveryPrefixOfAStateDeltaIsRefusedAndAppliesOnlyWholeEn
 
   // The count, then per entry: a length-prefixed 36 character uuid and three vec3.
   constexpr std::size_t entryBytes = sizeof(uint32_t) + 36 + 3 * sizeof(glm::vec3);
-  ASSERT_EQ(delta.size(), sizeof(uint32_t) + 3 * entryBytes);
+  constexpr std::size_t headerBytes = sizeof(uint64_t) + sizeof(float) + sizeof(uint32_t);
+  ASSERT_EQ(delta.size(), headerBytes + 3 * entryBytes);
 
   const std::vector<std::shared_ptr<Object>> sourceOrder = source.objectManager->getAllObjects();
 
@@ -101,7 +102,7 @@ TEST(WireTruncationSweep, EveryPrefixOfAStateDeltaIsRefusedAndAppliesOnlyWholeEn
     for (std::size_t i = 0; i < sourceOrder.size(); ++i)
     {
       const auto object = fresh.objectManager->getObjectByUUID(sourceOrder[i]->getUUID());
-      const bool entryFit = length >= sizeof(uint32_t) + (i + 1) * entryBytes;
+      const bool entryFit = length >= headerBytes + (i + 1) * entryBytes;
       const glm::vec3 expected = entryFit ? fixtures::transformOf(sourceOrder[i])->getLocalPosition()
                                           : glm::vec3(1.0f + static_cast<float>(i), 0.0f, 0.0f);
 

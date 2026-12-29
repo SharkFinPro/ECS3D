@@ -27,6 +27,8 @@
 #include <limits>
 #include <new>
 #include <optional>
+#include <stdexcept>
+#include <unordered_map>
 #include <string>
 #include <unordered_set>
 #include <utility>
@@ -111,12 +113,15 @@ namespace {
   }
 }
 
-uint32_t packStateDelta(net::Message& message, const ObjectManager& objectManager, const uint64_t changedAfter)
+uint32_t packStateDelta(net::Message& message, const ObjectManager& objectManager, const uint64_t changedAfter,
+                        const StateDeltaClock& clock)
 {
   // Collected first so the entry count can lead: Message is append-only, so a header cannot be back-patched.
   const auto entries = collectDeltaEntries(objectManager, changedAfter);
   const auto count = static_cast<uint32_t>(entries.size());
 
+  message.write(clock.tick);
+  message.write(clock.tickSeconds);
   message.write(count);
   for (const auto& entry : entries)
   {
@@ -129,19 +134,22 @@ uint32_t packStateDelta(net::Message& message, const ObjectManager& objectManage
   return count;
 }
 
-void unpackStateDelta(const ObjectManager& objectManager, const net::Message& message)
+StateDeltaClock readStateDelta(const net::Message& message,
+                               const std::function<void(const StateDeltaEntry&, const StateDeltaClock&)>& visit)
 {
   net::MessageReader reader(message);
 
-  const uint32_t count = reader.read<uint32_t>();
-  if (count == 0)
+  StateDeltaClock clock;
+  clock.tick = reader.read<uint64_t>();
+  clock.tickSeconds = reader.read<float>();
+
+  // Written so that a NaN step is refused too.
+  if (clock.tick > maxStateDeltaTick || !(clock.tickSeconds > 0.0f && clock.tickSeconds <= maxStateDeltaTickSeconds))
   {
-    return;
+    throw std::runtime_error("StateDelta: the clock is out of range");
   }
 
-  // One pass over the scene instead of a linear scan per entry; the writes below never change structure.
-  const auto index = objectManager.buildUUIDIndex();
-
+  const auto count = reader.read<uint32_t>();
   for (uint32_t i = 0; i < count; ++i)
   {
     const auto uuid = reader.readString();
@@ -149,31 +157,43 @@ void unpackStateDelta(const ObjectManager& objectManager, const net::Message& me
     const auto rotation = reader.read<glm::vec3>();
     const auto scale = reader.read<glm::vec3>();
 
-    const auto parsed = uuids::uuid::from_string(uuid);
-    if (!parsed.has_value())
+    if (const auto parsed = uuids::uuid::from_string(uuid))
     {
-      continue;
+      visit({ *parsed, position, rotation, scale }, clock);
+    }
+  }
+
+  return clock;
+}
+
+void unpackStateDelta(const ObjectManager& objectManager, const net::Message& message)
+{
+  // One pass over the scene instead of a lookup per entry; the writes below never change structure.
+  std::optional<std::unordered_map<uuids::uuid, std::shared_ptr<Object>>> index;
+
+  readStateDelta(message, [&](const StateDeltaEntry& entry, const StateDeltaClock&) {
+    if (!index)
+    {
+      index = objectManager.buildUUIDIndex();
     }
 
-    const auto found = index.find(parsed.value());
-    if (found == index.end())
+    const auto found = index->find(entry.uuid);
+    if (found == index->end())
     {
-      continue;
+      return;
     }
 
-    const auto& object = found->second;
-
-    const auto transform = object->getComponent<Transform>(ComponentType::transform);
+    const auto transform = found->second->getComponent<Transform>(ComponentType::transform);
     if (!transform)
     {
-      continue;
+      return;
     }
 
     // The delta carries LOCAL transforms, so write them straight back as local values.
-    transform->setPosition(position);
-    transform->setRotation(rotation);
-    transform->setScale(scale);
-  }
+    transform->setPosition(entry.position);
+    transform->setRotation(entry.rotation);
+    transform->setScale(entry.scale);
+  });
 }
 
 net::Message buildComponentEdit(const uuids::uuid& objectUUID,

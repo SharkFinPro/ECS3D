@@ -65,6 +65,12 @@ namespace {
     EXPECT_THROW(transformOf(object)->unpack(reader), RefusedPayload);
   }
 
+  void writeClock(net::Message& message)
+  {
+    message.write<uint64_t>(1);
+    message.write(1.0f / 60.0f);
+  }
+
   net::Message deltaOf(const Scene& scene)
   {
     net::Message message(net::MessageType::stateDelta);
@@ -80,6 +86,8 @@ namespace {
     net::MessageReader reader(message);
 
     std::vector<std::string> uuidStrings;
+    static_cast<void>(reader.read<uint64_t>());
+    static_cast<void>(reader.read<float>());
     const uint32_t count = reader.read<uint32_t>();
     for (uint32_t i = 0; i < count; ++i)
     {
@@ -285,7 +293,7 @@ TEST(StateDelta, AnEmptySceneStillPacksACount)
 
   // The count leads the entries, so an empty scene is four bytes rather than nothing - and the receiver
   // reads a count of zero instead of running off the end of the payload.
-  ASSERT_EQ(message.size(), sizeof(uint32_t));
+  ASSERT_EQ(message.size(), sizeof(uint64_t) + sizeof(float) + sizeof(uint32_t));
 
   net::MessageReader reader(message);
   EXPECT_EQ(reader.read<uint32_t>(), 0u);
@@ -443,6 +451,7 @@ TEST(StateDelta, AnEntryWithAnUnreadableUuidDoesNotDerailTheRest)
   // Two entries by hand: a uuid that does not parse, then the real one. Same reasoning as above, for the
   // other way an entry can be unusable.
   net::Message message(net::MessageType::stateDelta);
+  writeClock(message);
   message.write<uint32_t>(2);
 
   message.writeString("not-a-uuid");
@@ -477,6 +486,7 @@ TEST(StateDelta, ATruncatedDeltaThrowsAfterApplyingWhatItAlreadyRead)
   snapshotInto(source, target);
 
   net::Message message(net::MessageType::stateDelta);
+  writeClock(message);
   message.write<uint32_t>(2);
 
   message.writeString(uuids::to_string(object->getUUID()));
@@ -533,4 +543,60 @@ TEST(StateDelta, TransformUnpackReadsPositionRotationScaleInThatOrderAndPackWrit
   EXPECT_EQ(packedReader.read<glm::vec3>(), glm::vec3(1, 2, 3));
   EXPECT_EQ(packedReader.read<glm::vec3>(), glm::vec3(4, 5, 6));
   EXPECT_EQ(packedReader.read<glm::vec3>(), glm::vec3(7, 8, 9));
+}
+
+TEST(StateDelta, TheClockMakesTheRoundTripAndEachEntryReportsIt)
+{
+  const Scene source = makeScene();
+  fixtures::addObject(source, "Mover");
+
+  net::Message message(net::MessageType::stateDelta);
+  replication::packStateDelta(message, *source.objectManager, 0, { 1234, 0.02f });
+
+  int entries = 0;
+  const auto clock = replication::readStateDelta(message,
+    [&](const replication::StateDeltaEntry&, const replication::StateDeltaClock& header) {
+      EXPECT_EQ(header.tick, 1234u);
+      ++entries;
+    });
+
+  EXPECT_EQ(entries, 1);
+  EXPECT_EQ(clock.tick, 1234u);
+  EXPECT_EQ(clock.tickSeconds, 0.02f);
+}
+
+TEST(StateDelta, AClockOutOfRangeIsRefusedBeforeAnyEntryIsApplied)
+{
+  const Scene source = makeScene();
+  const auto object = fixtures::addObject(source, "Mover");
+  transformOf(object)->setPosition({ 1.0f, 2.0f, 3.0f });
+
+  const Scene target = makeScene();
+  snapshotInto(source, target);
+  const auto view = findByName(target, "Mover");
+  transformOf(object)->setPosition({ 9.0f, 9.0f, 9.0f });
+
+  const replication::StateDeltaClock refused[] = {
+    { 1, 0.0f },
+    { 1, -1.0f },
+    { 1, 1.5f },
+    { 1, std::numeric_limits<float>::quiet_NaN() },
+    { 1, std::numeric_limits<float>::infinity() },
+    { replication::maxStateDeltaTick + 1, 0.02f }
+  };
+
+  for (const auto& clock : refused)
+  {
+    net::Message message(net::MessageType::stateDelta);
+    replication::packStateDelta(message, *source.objectManager, 0, clock);
+
+    EXPECT_THROW(replication::unpackStateDelta(*target.objectManager, message), std::runtime_error);
+    EXPECT_EQ(transformOf(view)->getLocalPosition(), glm::vec3(1.0f, 2.0f, 3.0f));
+  }
+
+  net::Message accepted(net::MessageType::stateDelta);
+  replication::packStateDelta(accepted, *source.objectManager, 0, { replication::maxStateDeltaTick, 1.0f });
+  replication::unpackStateDelta(*target.objectManager, accepted);
+
+  EXPECT_EQ(transformOf(view)->getLocalPosition(), glm::vec3(9.0f));
 }

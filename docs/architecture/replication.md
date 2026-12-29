@@ -10,7 +10,7 @@ packed binary blob built by `ProjectPacker` (the wire counterpart of `ProjectSer
 the JSON path for file save/load) — sent to the joining connection alone on join and rebroadcast to
 everyone after a structural change that is not [replayed](#replayed-edits); every view rebuilds from it,
 atomically (a malformed packet leaves the current project intact). Per-tick motion goes as a compact binary **stateDelta**
-(uuid + local transform per changed object; `data/Replication.{h,cpp}`).
+(the server's tick, then uuid + local transform per changed object; `data/Replication.{h,cpp}`).
 A snapshot ends with the terrain descriptions of every terrain in the sender's `TerrainStore`. Chunk data never
 rides it: it travels in `terrainChunks` messages, which stream to joiners, upload from an editor and echo after edits.
 The terrain messages, revisions, streaming, upload, palette answers and the play restore are in
@@ -26,6 +26,8 @@ edit carries it.
 Late and slow views stay right without repeats. A joiner's snapshot carries every live transform, and later deltas
 carry every later change. The transports queue each connection's messages in order and drop a connection that falls
 too far behind or fails a send, so a live connection misses none; a view that joins again starts from a snapshot.
+
+A view draws what the deltas carry [a little in the past](#drawing-the-deltas).
 
 Edits flow the other way as typed commands (`editComponent`, `sceneEdit`, `sceneControl`, `loadProject`, `addAsset`,
 `renameAsset`, `removeAsset`, `projectRoot`, `terrainEdit`, and the editor's `terrainChunks` upload) that only a
@@ -58,6 +60,33 @@ partially applied payload (a real divergence). Some payloads are refused before 
 component's non-finite float, or the convex mesh collider's over-limit count or invalid hull. That refusal
 throws a `RefusedPayload` from `Component.h`. The edit then reports `malformedPayload` instead of `partiallyApplied`.
 (`sceneEdit` carries the prefab-instantiation op too — see [prefabs.md](prefabs.md).)
+
+## Drawing the deltas
+
+A delta starts with the server's fixed-step counter and the step length in seconds, so `tick * step` is its server
+time. The counter advances on every planned step, stopped and paused ones included. A view refuses a step outside
+(0, 1] seconds or a tick above 2^48 before applying any entry.
+
+The client and the editor feed each delta to a `TransformInterpolator` (`data/TransformInterpolator.{h,cpp}`), which
+keeps a short sample buffer per moving object and each frame writes the local transforms as of 60 ms behind its
+estimate of server time. Every object of a view is drawn at that one time, the player's own included, since there is
+no prediction. The estimate is the smoothed difference between local time and server time. The render time does not
+run backwards unless the server's time itself restarts or stalls.
+
+- Position and scale blend linearly, rotation along the shorter arc. A value that did not change, and the newest
+  value once reached, is written exactly as received.
+- Samples of one object up to 200 ms apart blend straight across. After a longer gap the object was at rest: it is
+  held until one tick before the new sample.
+- A move of more than 5 units that implies more than 500 units per second is a teleport and jumps.
+- With no newer sample the last one is held. Nothing is extrapolated.
+- While the scene is stopped, and with a delay of 0, deltas apply on arrival.
+
+Anything else that changes state wins at once. Before applying any other message a view calls `beforeApply`, which
+writes the newest received values, so that a reparent or a removal computes world placements as the server did.
+The next frame writes the delayed ones back. A snapshot, a status change and a transform `editComponent` also drop
+the samples. So does any other write to a `Transform` (a reparent, an inspector or gizmo edit), found by
+`getLocalUpdateID`. The editor also writes the newest values (`settle`) before its input handling and panels, and
+before the gizmo and terrain brush while the left button is down, so no edit starts from a delayed value.
 
 ## Scene script previews
 

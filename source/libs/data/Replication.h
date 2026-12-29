@@ -6,11 +6,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <uuid.h>
+#include <glm/vec3.hpp>
 #include <vector>
 
 class Object;
@@ -41,9 +43,32 @@ enum class SceneStatus : uint8_t;
 
 namespace replication {
 
+// The server's fixed-step counter when a delta was packed; tick * tickSeconds is its server time.
+struct StateDeltaClock {
+  uint64_t tick = 0;
+  float tickSeconds = 1.0f / 60.0f;
+};
+
+// Refused beyond these, so the server time stays a finite, precise number of seconds.
+inline constexpr uint64_t maxStateDeltaTick = 1ull << 48;
+inline constexpr float maxStateDeltaTickSeconds = 1.0f;
+
+struct StateDeltaEntry {
+  uuids::uuid uuid;
+  glm::vec3 position;
+  glm::vec3 rotation;
+  glm::vec3 scale;
+};
+
 // Writes an entry for each object whose Transform::getLocalUpdateID is above changedAfter (0: every object) and
 // returns how many it wrote.
-uint32_t packStateDelta(net::Message& message, const ObjectManager& objectManager, uint64_t changedAfter = 0);
+uint32_t packStateDelta(net::Message& message, const ObjectManager& objectManager, uint64_t changedAfter = 0,
+                        const StateDeltaClock& clock = {});
+
+// Calls visit for each whole entry with a readable uuid and returns the delta's clock. Throws on a bad clock,
+// before any entry, and on a truncated payload, after the entries read whole.
+StateDeltaClock readStateDelta(const net::Message& message,
+                               const std::function<void(const StateDeltaEntry&, const StateDeltaClock&)>& visit);
 
 // Not transactional: entries read whole before a truncation point are applied, then the read throws.
 void unpackStateDelta(const ObjectManager& objectManager, const net::Message& message);

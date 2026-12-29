@@ -11,6 +11,8 @@ full notes are in [docs/architecture/apps.md](../../../docs/architecture/apps.md
 - Each mutation callback asks `RecordEdits.h` for its undo command before it sends, while the replicated view still
   holds the before state. Undo and redo requests are paced by `UndoRequestGate.h` until the server's rebroadcast
   lands.
+- The replicated transforms are drawn in the past (`TransformInterpolator`). Code that reads one to make an edit
+  runs between `settle()` and `update()`, or calls `settle()` first.
 - Do not gate forwarded mouse input on `io.WantCaptureMouse`. The 3D viewport is itself an ImGui window, so that flag
   is set whenever the cursor is over the scene. `captureGatedInput` forwards the mouse only while the viewport looks
   through a scene camera and the scene is focused.

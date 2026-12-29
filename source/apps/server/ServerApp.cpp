@@ -431,6 +431,8 @@ void ServerApp::run()
     const auto plan = FixedTimestep::advance(m_timeAccumulator, simulating ? dt : 0.0f, m_fixedUpdateDt,
                                              maxFixedStepsPerFrame);
     m_timeAccumulator = plan.remainingAccumulator;
+    // Stopped and paused steps count too, so views can read the tick as a clock.
+    m_simulationTick += static_cast<uint64_t>(plan.steps);
 
     // A step only counts as a tick when the scene runs; a stopped or paused one plans steps that do nothing.
     const bool running = sceneRunning();
