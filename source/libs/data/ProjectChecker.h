@@ -21,12 +21,14 @@ public:
 
   [[nodiscard]] ProjectProblems check(const nlohmann::json& document);
 
-  // One object with its components, scripts and children, such as a prefab body.
-  [[nodiscard]] ProjectProblems checkBody(const nlohmann::json& body, const std::string& path);
+  // One object with its components, scripts and children, such as a prefab body. With uuidsReplaced a missing
+  // or invalid uuid is only a warning.
+  [[nodiscard]] ProjectProblems checkBody(const nlohmann::json& body, const std::string& path, bool uuidsReplaced);
 
 private:
   std::shared_ptr<ComponentRegistry> m_componentRegistry;
   ProjectProblems m_problems;
+  bool m_uuidsReplaced = false;
   std::unordered_set<uuids::uuid> m_sceneIds;
   // Of the scene being checked.
   std::unordered_set<uuids::uuid> m_objectIds;

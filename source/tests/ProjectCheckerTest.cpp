@@ -86,6 +86,38 @@ namespace
     });
   }
 
+  std::string freshId()
+  {
+    return uuids::to_string(newUuid());
+  }
+
+  json fileRecord(const std::string& path, const std::string& uuid = freshId())
+  {
+    return { { "uuid", uuid }, { "filePath", path } };
+  }
+
+  // A project whose scene has one script with one string field.
+  json projectWithField(const std::string& value)
+  {
+    json document = projectWith(json::array());
+    const json field = { { "name", "m_x" }, { "type", "string" }, { "value", value } };
+    document["assets"]["scenes"][0]["scripts"] = json::array(
+      { { { "className", "A" }, { "fields", json::array({ field }) } } });
+    return document;
+  }
+
+  json projectWithPrefab(const json& body)
+  {
+    json document = projectWith(json::array());
+    document["assets"]["prefabs"] = { { { "uuid", freshId() }, { "name", "P" }, { "body", body } } };
+    return document;
+  }
+
+  json prefabBody(const json& components)
+  {
+    return { { "uuid", freshId() }, { "name", "P" }, { "components", components }, { "scripts", json::array() } };
+  }
+
   std::string sourceName(const std::string& component)
   {
     const bool collider = component == "Box" || component == "Sphere" || component == "Capsule"
@@ -407,6 +439,203 @@ TEST(ProjectChecker, WarnsAboutDanglingScriptFieldsTexturesAndTheCurrentScene)
   EXPECT_TRUE(reports(problems, "fields[0].value", "no asset or object", true)) << describe(problems);
   EXPECT_TRUE(reports(problems, "layers[0].texture", "no texture", true)) << describe(problems);
   EXPECT_TRUE(reports(problems, "currentSceneUUID", "names no scene", true)) << describe(problems);
+}
+
+TEST(ProjectChecker, TellsAnAbsoluteAssetPathFromOneThatLeavesTheProject)
+{
+  json document = projectWith(json::array());
+  document["assets"]["textures"] = { fileRecord("assets/ok.png"), fileRecord("C:/a.png"), fileRecord("/b.png"),
+                                     fileRecord("\\c.png"), fileRecord("../d.png") };
+
+  const auto problems = check(document);
+
+  for (const auto* at : { "textures[1].filePath", "textures[2].filePath", "textures[3].filePath" })
+  {
+    EXPECT_TRUE(reports(problems, at, "not portable", true)) << at << "\n" << describe(problems);
+  }
+
+  EXPECT_TRUE(reports(problems, "textures[4].filePath", "relative path inside")) << describe(problems);
+  EXPECT_EQ(problems.size(), 4u) << describe(problems);
+}
+
+TEST(ProjectChecker, ReportsATerrainRecordTheLoaderDrops)
+{
+  const std::string nil = uuids::to_string(uuids::uuid{});
+  const std::string kept = freshId();
+  json document = projectWith(json::array());
+  document["assets"]["terrains"] = { fileRecord("terrain/" + kept, kept), fileRecord("terrain/" + nil, nil),
+                                     fileRecord("terrain/elsewhere") };
+
+  const auto problems = check(document);
+
+  EXPECT_TRUE(reports(problems, "terrains[1].uuid", "nil uuid")) << describe(problems);
+  EXPECT_TRUE(reports(problems, "terrains[2].filePath", "a terrain's path is")) << describe(problems);
+  EXPECT_EQ(problems.size(), 2u) << describe(problems);
+}
+
+TEST(ProjectChecker, DoesNotCountAScriptRecordOfARepeatedClass)
+{
+  const std::string kept = freshId();
+  const std::string dropped = freshId();
+  json first = fileRecord("scripts/A.cs", kept);
+  json second = fileRecord("scripts/B.cs", dropped);
+  first["className"] = second["className"] = "A";
+
+  json document = projectWithField(dropped);
+  document["assets"]["scripts"] = { first, second };
+  const auto problems = check(document);
+  EXPECT_TRUE(reports(problems, "scripts[1].className", "dropped")) << describe(problems);
+  EXPECT_TRUE(reports(problems, "fields[0].value", "no asset or object", true)) << describe(problems);
+
+  document["assets"]["scenes"][0]["scripts"][0]["fields"][0]["value"] = kept;
+  const auto control = check(document);
+  EXPECT_EQ(control.size(), 1u) << describe(control);
+}
+
+TEST(ProjectChecker, TakesASceneForAnAsset)
+{
+  const auto quiet = check(projectWithField(sceneUuid));
+  EXPECT_TRUE(quiet.empty()) << describe(quiet);
+
+  const auto control = check(projectWithField(freshId()));
+  EXPECT_TRUE(reports(control, "fields[0].value", "no asset or object", true)) << describe(control);
+}
+
+TEST(ProjectChecker, WarnsAboutASceneNameTheLoaderChanges)
+{
+  json document = projectWith(json::array());
+  json& scenes = document["assets"]["scenes"];
+  scenes.push_back({ { "uuid", freshId() }, { "name", "Main" }, { "objects", json::array() } });
+  scenes.push_back({ { "uuid", freshId() }, { "name", "Box" }, { "objects", json::array() } });
+  document["assets"]["prefabs"] = { { { "uuid", freshId() }, { "name", "Box" },
+                                      { "body", prefabBody(json::array()) } } };
+
+  const auto problems = check(document);
+
+  EXPECT_TRUE(reports(problems, "scenes[1].name", "loads as Main (2)", true)) << describe(problems);
+  EXPECT_TRUE(reports(problems, "scenes[2].name", "loads as Box (2)", true)) << describe(problems);
+  EXPECT_EQ(problems.size(), 2u) << describe(problems);
+}
+
+TEST(ProjectChecker, TakesTheNilUuidForNoReference)
+{
+  const std::string nil = uuids::to_string(uuids::uuid{});
+  json model = component("ModelRenderer");
+  model["modelUUID"] = nil;
+  json joint = component("HingeJoint");
+  joint["connectedObject"] = nil;
+
+  const auto quiet = check(projectWith(json::array({ model, joint })));
+  EXPECT_TRUE(quiet.empty()) << describe(quiet);
+
+  model["modelUUID"] = freshId();
+  const auto control = check(projectWith(json::array({ model, joint })));
+  EXPECT_TRUE(reports(control, "modelUUID", "no model", true)) << describe(control);
+}
+
+TEST(ProjectChecker, StaysQuietAboutEveryReferenceThatNamesItsKind)
+{
+  const std::string model = freshId();
+  const std::string texture = freshId();
+  const std::string terrain = freshId();
+  const std::string audio = freshId();
+  const std::string effect = freshId();
+  const json ids = { { "modelUUID", model }, { "sourceModel", model }, { "textureUUID", texture },
+                     { "specularMapUUID", texture }, { "terrainUUID", terrain }, { "clip", audio },
+                     { "effect", effect }, { "connectedObject", objectUuid } };
+  const json records = {
+    { "models", json::array({ fileRecord("assets/a.obj", model) }) },
+    { "textures", json::array({ fileRecord("assets/a.png", texture) }) },
+    { "terrains", json::array({ fileRecord("terrain/" + terrain, terrain) }) },
+    { "audio", json::array({ fileRecord("assets/a.wav", audio) }) },
+    { "particleEffects", { { { "uuid", effect }, { "name", "E" },
+                             { "body", { { "layers", json::array({ json::object() }) } } } } } } };
+  int references = 0;
+
+  for (const auto& name : registry()->registeredNames())
+  {
+    json data = component(name);
+    for (const auto& [key, id] : ids.items())
+    {
+      if (data.contains(key))
+      {
+        data[key] = id;
+        ++references;
+      }
+    }
+
+    json document = projectWith(json::array({ data }));
+    document["assets"].update(records);
+    const auto problems = check(document);
+    if (name != "Script")
+    {
+      EXPECT_TRUE(problems.empty()) << name << "\n" << describe(problems);
+    }
+  }
+
+  EXPECT_GE(references, 9);
+}
+
+TEST(ProjectChecker, LetsAPrefabBodyJoinASceneObject)
+{
+  json joint = component("HingeJoint");
+  joint["connectedObject"] = objectUuid;
+  const auto quiet = check(projectWithPrefab(prefabBody(json::array({ joint }))));
+  EXPECT_TRUE(quiet.empty()) << describe(quiet);
+
+  joint["connectedObject"] = freshId();
+  const auto control = check(projectWithPrefab(prefabBody(json::array({ joint }))));
+  EXPECT_TRUE(reports(control, "body.components[0].connectedObject", "no object", true)) << describe(control);
+}
+
+TEST(ProjectChecker, WarnsAboutAPrefabUuidOnlyWhereTheLoaderDoesNotReadIt)
+{
+  const json good = prefabBody(json::array());
+  json missing = good;
+  missing.erase("uuid");
+  json invalid = good;
+  invalid["uuid"] = "x";
+
+  const auto quiet = check(projectWithPrefab(good));
+  EXPECT_TRUE(quiet.empty()) << describe(quiet);
+
+  for (const auto& [body, message] : { std::pair(missing, "missing"), std::pair(invalid, "not a uuid") })
+  {
+    json document = projectWithPrefab(body);
+    const auto versioned = check(document);
+    EXPECT_TRUE(reports(versioned, "body.uuid", message, true)) << describe(versioned);
+    EXPECT_EQ(versioned.size(), 1u) << describe(versioned);
+
+    document.erase("formatVersion");
+    const auto unversioned = check(document);
+    EXPECT_TRUE(reports(unversioned, "body.uuid", message)) << describe(unversioned);
+  }
+}
+
+TEST(ProjectChecker, WarnsAboutAParticleEffectFromANewerBuild)
+{
+  json document = projectWith(json::array());
+  const json body = { { "version", 1 }, { "layers", json::array({ json::object() }) } };
+  document["assets"]["particleEffects"] = { { { "uuid", freshId() }, { "name", "E" }, { "body", body } } };
+  const auto quiet = check(document);
+  EXPECT_TRUE(quiet.empty()) << describe(quiet);
+
+  document["assets"]["particleEffects"][0]["body"]["version"] = 99;
+  const auto problems = check(document);
+  EXPECT_TRUE(reports(problems, "body.version", "newer build", true)) << describe(problems);
+  EXPECT_EQ(problems.size(), 1u) << describe(problems);
+}
+
+TEST(ProjectChecker, ReportsWhatOnlyTheLoaderRefuses)
+{
+  json document = projectWith(json::array());
+  document["assets"]["scenes"][0]["objects"][0]["scripts"] = json::array({ { { "className", "A" } } });
+  const auto control = check(document);
+  EXPECT_TRUE(control.empty()) << describe(control);
+
+  // No check looks up the script component an object's scripts are loaded into.
+  const auto problems = ProjectChecker(std::make_shared<ComponentRegistry>()).check(document);
+  EXPECT_TRUE(reports(problems, "project", "does not load")) << describe(problems);
 }
 
 TEST(ProjectChecker, CommandExitCodesTellCleanFromProblemsFromUnreadable)

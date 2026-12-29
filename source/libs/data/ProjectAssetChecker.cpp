@@ -3,7 +3,9 @@
 #include "ProjectChecker.h"
 #include "ProjectPaths.h"
 #include "particles/ParticleEffect.h"
+#include "scenes/SceneManager.h"
 #include <nlohmann/json.hpp>
+#include <cctype>
 #include <cstddef>
 #include <exception>
 #include <utility>
@@ -72,15 +74,48 @@ namespace {
 
     return required;
   }
+
+  [[nodiscard]] bool isAbsoluteAssetPath(const std::string& path)
+  {
+    const bool drive = path.size() > 2 && std::isalpha(static_cast<unsigned char>(path[0])) != 0 && path[1] == ':'
+                       && (path[2] == '/' || path[2] == '\\');
+
+    return drive || path.starts_with('/') || path.starts_with('\\');
+  }
+
+  // An absolute path loads, but only finds its file where that path exists.
+  [[nodiscard]] ProjectProblem outsidePathProblem(const std::string& path, const std::string& name)
+  {
+    if (isAbsoluteAssetPath(name))
+    {
+      return { path, "an absolute path is not portable", true };
+    }
+
+    return { path, "must be a relative path inside the project" };
+  }
 }
 
-ProjectAssetChecker::ProjectAssetChecker(std::shared_ptr<ComponentRegistry> componentRegistry)
-  : m_componentRegistry(std::move(componentRegistry))
+bool isRepeatedScriptClass(const json& record, std::set<std::string>& classes)
+{
+  if (!record.is_object() || !record.contains("className") || !record.at("className").is_string())
+  {
+    return false;
+  }
+
+  const std::string className = record.at("className");
+
+  return !className.empty() && !classes.insert(className).second;
+}
+
+ProjectAssetChecker::ProjectAssetChecker(std::shared_ptr<ComponentRegistry> componentRegistry,
+                                         const bool uuidsReplaced)
+  : m_componentRegistry(std::move(componentRegistry)),
+    m_uuidsReplaced(uuidsReplaced)
 {}
 
 ProjectProblems ProjectAssetChecker::check(const json& assets)
 {
-  *this = ProjectAssetChecker(m_componentRegistry);
+  *this = ProjectAssetChecker(m_componentRegistry, m_uuidsReplaced);
   collectSceneIds(assets);
 
   for (const auto& [key, type] : projectAssetLists)
@@ -105,6 +140,8 @@ ProjectProblems ProjectAssetChecker::check(const json& assets)
     }
   }
 
+  checkSceneNames(assets);
+
   return m_problems;
 }
 
@@ -127,6 +164,38 @@ void ProjectAssetChecker::collectSceneIds(const json& assets)
     {
       m_ids.insert(*uuid);
     }
+  }
+}
+
+// The loader keys a scene by its name, as it does a record, and renames one whose name is taken.
+void ProjectAssetChecker::checkSceneNames(const json& assets)
+{
+  if (!assets.contains("scenes") || !assets.at("scenes").is_array())
+  {
+    return;
+  }
+
+  const json& scenes = assets.at("scenes");
+  for (std::size_t i = 0; i < scenes.size(); ++i)
+  {
+    if (!scenes[i].is_object() || !scenes[i].contains("name") || !scenes[i].at("name").is_string())
+    {
+      continue;
+    }
+
+    const std::string name = scenes[i].at("name");
+    const std::string loaded = SceneManager::uniqueName(name, [this](const std::string& candidate) {
+      return m_names.contains(candidate);
+    });
+
+    // An empty name is replaced whether or not anything else has it.
+    if (!name.empty() && loaded != name)
+    {
+      m_problems.push_back({ childPath(itemPath("assets.scenes", i), "name"),
+                             "another scene or asset has this name, so it loads as " + loaded, true });
+    }
+
+    m_names.insert(loaded);
   }
 }
 
@@ -155,15 +224,20 @@ void ProjectAssetChecker::checkRecord(const std::string& list, const json& recor
   }
 
   projectSchema::checkShape(record, sample, path, m_problems);
-  checkUuid(record, path);
+  checkUuid(list, record, path);
   checkName(list, record, path);
+  if (list == "scripts" && isRepeatedScriptClass(record, m_scriptClasses))
+  {
+    error(childPath(path, "className"), "another script record has this class, so this one is dropped");
+  }
+
   if (record.contains("body"))
   {
     checkBody(list, record.at("body"), childPath(path, "body"));
   }
 }
 
-void ProjectAssetChecker::checkUuid(const json& record, const std::string& path)
+void ProjectAssetChecker::checkUuid(const std::string& list, const json& record, const std::string& path)
 {
   if (!record.contains("uuid"))
   {
@@ -174,6 +248,10 @@ void ProjectAssetChecker::checkUuid(const json& record, const std::string& path)
   if (!uuid)
   {
     error(childPath(path, "uuid"), "not a uuid: " + projectSchema::describe(record.at("uuid")));
+  }
+  else if (list == "terrains" && uuid->is_nil())
+  {
+    error(childPath(path, "uuid"), "a terrain with the nil uuid is dropped");
   }
   else if (!m_ids.insert(*uuid).second)
   {
@@ -203,7 +281,7 @@ void ProjectAssetChecker::checkName(const std::string& list, const json& record,
   }
   else if (record.contains("filePath") && !isProjectRelativeAssetPath(name))
   {
-    error(childPath(path, nameKey), "must be a relative path inside the project");
+    m_problems.push_back(outsidePathProblem(childPath(path, nameKey), name));
   }
 }
 
@@ -215,7 +293,7 @@ void ProjectAssetChecker::checkBody(const std::string& list, const json& body, c
   }
   else if (list == "prefabs")
   {
-    const ProjectProblems found = ProjectChecker(m_componentRegistry).checkBody(body, path);
+    const ProjectProblems found = ProjectChecker(m_componentRegistry).checkBody(body, path, m_uuidsReplaced);
     m_problems.insert(m_problems.end(), found.begin(), found.end());
   }
 }
@@ -225,8 +303,16 @@ void ProjectAssetChecker::checkEffectBody(const json& body, const std::string& p
   static const json sample = fullEffect();
   projectSchema::checkKeys(body, sample, path, m_problems);
 
+  json known = body;
+  const auto version = body.find("version");
+  if (version != body.end() && version->is_number() && version->get<double>() > sample.at("version").get<double>())
+  {
+    m_problems.push_back({ childPath(path, "version"), "written by a newer build, loading what is known", true });
+    known.erase("version");
+  }
+
   std::vector<std::string> warnings;
-  if (!ParticleEffect::loadFromJSON(body, &warnings))
+  if (!ParticleEffect::loadFromJSON(known, &warnings))
   {
     error(path, "not a particle effect: it needs a non-empty \"layers\" array");
   }

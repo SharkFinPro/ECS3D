@@ -25,26 +25,34 @@ inline constexpr std::array<ProjectAssetList, 7> projectAssetLists{{
   { "particleEffects", AssetType::ParticleEffect }
 }};
 
+// The loader keeps one script record per class. True for a record it drops because an earlier one has the class.
+[[nodiscard]] bool isRepeatedScriptClass(const nlohmann::json& record, std::set<std::string>& classes);
+
 // Says what is wrong with the asset records of a project, their prefab and particle effect bodies included.
 class ProjectAssetChecker {
 public:
-  explicit ProjectAssetChecker(std::shared_ptr<ComponentRegistry> componentRegistry);
+  // uuidsReplaced: a prefab body needs no usable uuids, as a spawned copy gets new ones.
+  ProjectAssetChecker(std::shared_ptr<ComponentRegistry> componentRegistry, bool uuidsReplaced);
 
   [[nodiscard]] ProjectProblems check(const nlohmann::json& assets);
 
 private:
   std::shared_ptr<ComponentRegistry> m_componentRegistry;
+  bool m_uuidsReplaced;
   ProjectProblems m_problems;
   std::unordered_set<uuids::uuid> m_ids;
   std::set<std::string> m_names;
+  std::set<std::string> m_scriptClasses;
 
   void error(const std::string& path, const std::string& message);
 
   void collectSceneIds(const nlohmann::json& assets);
 
+  void checkSceneNames(const nlohmann::json& assets);
+
   void checkRecord(const std::string& list, const nlohmann::json& record, const std::string& path);
 
-  void checkUuid(const nlohmann::json& record, const std::string& path);
+  void checkUuid(const std::string& list, const nlohmann::json& record, const std::string& path);
 
   void checkName(const std::string& list, const nlohmann::json& record, const std::string& path);
 

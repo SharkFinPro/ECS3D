@@ -104,7 +104,11 @@ ProjectProblems ProjectChecker::check(const json& document)
     checkScene(scenes[i], itemPath("assets.scenes", i));
   }
 
-  const ProjectProblems assetProblems = ProjectAssetChecker(m_componentRegistry).check(document.at("assets"));
+  // A file with no format version has its prefab bodies converted on load, which reads their uuids.
+  const auto version = document.find("formatVersion");
+  const bool versioned = version != document.end() && version->is_number() && version->get<double>() >= 1;
+  const ProjectProblems assetProblems =
+    ProjectAssetChecker(m_componentRegistry, versioned).check(document.at("assets"));
   m_problems.insert(m_problems.end(), assetProblems.begin(), assetProblems.end());
   checkProjectReferences(document, m_problems);
   checkLoads(document);
@@ -112,9 +116,10 @@ ProjectProblems ProjectChecker::check(const json& document)
   return m_problems;
 }
 
-ProjectProblems ProjectChecker::checkBody(const json& body, const std::string& path)
+ProjectProblems ProjectChecker::checkBody(const json& body, const std::string& path, const bool uuidsReplaced)
 {
   *this = ProjectChecker(m_componentRegistry);
+  m_uuidsReplaced = uuidsReplaced;
   checkObject(body, path, 0);
 
   return m_problems;
@@ -179,13 +184,19 @@ void ProjectChecker::checkUniqueUuid(const json& value, std::unordered_set<uuids
 {
   if (!value.contains("uuid"))
   {
+    if (m_uuidsReplaced)
+    {
+      m_problems.push_back({ childPath(path, "uuid"),
+                             "missing: a spawned copy gets one, but the editor cannot show this prefab", true });
+    }
+
     return;
   }
 
   const auto uuid = uuidOf(value.at("uuid"));
   if (!uuid)
   {
-    error(childPath(path, "uuid"), "not a uuid: " + describe(value.at("uuid")));
+    m_problems.push_back({ childPath(path, "uuid"), "not a uuid: " + describe(value.at("uuid")), m_uuidsReplaced });
   }
   else if (!seen.insert(*uuid).second)
   {
@@ -264,7 +275,10 @@ void ProjectChecker::checkObject(const json& object, const std::string& path, co
     return;
   }
 
-  if (!checkMembers(object, { "name", "uuid", "components", "scripts" }, { "children" }, path))
+  std::vector<std::string> required = { "name", "components", "scripts" };
+  std::vector<std::string> optional = { "children" };
+  (m_uuidsReplaced ? optional : required).emplace_back("uuid");
+  if (!checkMembers(object, required, optional, path))
   {
     return;
   }

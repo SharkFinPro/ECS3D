@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <optional>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -56,6 +58,41 @@ namespace {
     return found.is_array() ? found : empty;
   }
 
+  // The nil uuid means none.
+  [[nodiscard]] std::optional<uuids::uuid> referenceOf(const json& value)
+  {
+    const auto uuid = uuidOf(value);
+    return uuid && !uuid->is_nil() ? uuid : std::nullopt;
+  }
+
+  // Every uuid an asset has once loaded, scenes included.
+  [[nodiscard]] std::unordered_map<uuids::uuid, AssetType> assetIds(const json& assets)
+  {
+    std::unordered_map<uuids::uuid, AssetType> ids;
+    std::set<std::string> scriptClasses;
+    for (const auto& [key, type] : projectAssetLists)
+    {
+      for (const auto& record : arrayIn(assets, key))
+      {
+        const bool dropped = type == AssetType::Script && isRepeatedScriptClass(record, scriptClasses);
+        if (const auto uuid = uuidOf(member(record, "uuid")); uuid && !dropped)
+        {
+          ids.emplace(*uuid, type);
+        }
+      }
+    }
+
+    for (const auto& scene : arrayIn(assets, "scenes"))
+    {
+      if (const auto uuid = uuidOf(member(scene, "uuid")))
+      {
+        ids.emplace(*uuid, AssetType::Scene);
+      }
+    }
+
+    return ids;
+  }
+
   void collectObjects(const json& object, Ids& into, const std::size_t depth)
   {
     if (const auto uuid = uuidOf(member(object, "uuid")))
@@ -86,7 +123,7 @@ namespace {
     }
 
     // Text that is no uuid is reported with the component.
-    const auto uuid = uuidOf(value);
+    const auto uuid = referenceOf(value);
     if (uuid && (toObject ? !objects.contains(*uuid) : !project.hasAsset(*uuid, reference->type)))
     {
       const std::string what = toObject ? "object here" : reference->what;
@@ -102,8 +139,8 @@ namespace {
       const json& fields = arrayIn(scripts[i], "fields");
       for (std::size_t f = 0; f < fields.size(); ++f)
       {
-        const auto uuid = uuidOf(member(fields[f], "value"));
-        if (uuid && !uuid->is_nil() && !project.assets.contains(*uuid) && !objects.contains(*uuid)
+        const auto uuid = referenceOf(member(fields[f], "value"));
+        if (uuid && !project.assets.contains(*uuid) && !objects.contains(*uuid)
             && !project.sceneObjects.contains(*uuid))
         {
           project.problems.push_back({ childPath(itemPath(childPath(itemPath(path, i), "fields"), f), "value"),
@@ -176,7 +213,7 @@ namespace {
       const json& layers = arrayIn(member(effects[i], "body"), "layers");
       for (std::size_t l = 0; l < layers.size(); ++l)
       {
-        const auto texture = uuidOf(member(layers[l], "texture"));
+        const auto texture = referenceOf(member(layers[l], "texture"));
         if (texture && !project.hasAsset(*texture, AssetType::Texture))
         {
           const std::string body = childPath(itemPath("assets.particleEffects", i), "body");
@@ -189,7 +226,7 @@ namespace {
 
   void checkCurrentScene(Project& project, const json& document)
   {
-    const auto current = uuidOf(member(document, "currentSceneUUID"));
+    const auto current = referenceOf(member(document, "currentSceneUUID"));
     const bool found = std::ranges::any_of(arrayIn(member(document, "assets"), "scenes"), [&current](const json& scene) {
       return uuidOf(member(scene, "uuid")) == current;
     });
@@ -204,18 +241,7 @@ namespace {
 void checkProjectReferences(const json& document, ProjectProblems& problems)
 {
   const json& assets = member(document, "assets");
-  Project project{ {}, {}, problems };
-
-  for (const auto& [key, type] : projectAssetLists)
-  {
-    for (const auto& record : arrayIn(assets, key))
-    {
-      if (const auto uuid = uuidOf(member(record, "uuid")))
-      {
-        project.assets.emplace(*uuid, type);
-      }
-    }
-  }
+  Project project{ assetIds(assets), {}, problems };
 
   const json& scenes = arrayIn(assets, "scenes");
   for (const auto& scene : scenes)
