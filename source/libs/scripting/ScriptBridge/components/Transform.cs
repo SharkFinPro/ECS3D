@@ -33,6 +33,38 @@ public unsafe struct TransformBindings
     public delegate* unmanaged<IntPtr, ulong> acquireHandle;
 }
 
+// One warning a window for all wrappers: a stop() reading many destroyed objects would otherwise log each one.
+internal static class LostTransformWarning
+{
+    private const long WindowMilliseconds = 5000;
+
+    private static long? s_lastLogged;
+    private static int s_skipped;
+
+    internal static Func<long> Clock { get; set; } = () => Environment.TickCount64;
+
+    internal static void report(string uuid)
+    {
+        var now = Clock();
+        if (s_lastLogged is { } last && now - last < WindowMilliseconds)
+        {
+            s_skipped++;
+            return;
+        }
+
+        var others = s_skipped > 0 ? $" {s_skipped} more were lost since the last such warning." : "";
+        s_lastLogged = now;
+        s_skipped = 0;
+        Log.warn($"Transform of object '{uuid}' is gone; calls on it do nothing until it is back.{others}");
+    }
+
+    internal static void reset()
+    {
+        s_lastLogged = null;
+        s_skipped = 0;
+    }
+}
+
 // Calls reach the object through a native handle, acquired on first use and again whenever it goes stale. While
 // there is no object under the uuid, each call looks again and otherwise does nothing.
 public unsafe class Transform
@@ -158,7 +190,7 @@ public unsafe class Transform
         if (!_warned)
         {
             _warned = true;
-            Log.warn($"Transform of object '{_uuid}' is gone; calls on it do nothing until it is back.");
+            LostTransformWarning.report(_uuid);
         }
 
         return false;

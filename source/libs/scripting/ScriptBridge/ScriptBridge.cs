@@ -380,6 +380,7 @@ public static class Bridge
         _faulted.Clear();
         _previewReported.Clear();
         _events.clear();
+        LostTransformWarning.reset();
 
         var previous = _ctx;
         _ctx = next;
@@ -471,6 +472,7 @@ public static class Bridge
         _faulted.Clear();
         _previewReported.Clear();
         _events.clear();
+        LostTransformWarning.reset();
         _ctx?.Unload();
         _ctx = null;
         _compiled = false;

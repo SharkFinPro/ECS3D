@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <memory>
+#include <optional>
 #include <string>
 #include <uuid.h>
 #include <vector>
@@ -109,6 +110,44 @@ namespace {
     const auto fresh = acquire(restored);
     EXPECT_NE(fresh, handle);
     EXPECT_EQ(ObjectHandles::resolve(fresh), restored);
+  }
+
+  TEST_F(ObjectHandlesTest, AStopThatRestoresTheSceneNeedsANewHandle)
+  {
+    const auto object = fixtures::addObject(scene, "object", glm::vec3(1, 2, 3));
+    const auto authored = scene.objectManager->serialize();
+    scene.objectManager->start();
+    const auto handle = acquire(object);
+    EXPECT_EQ(transform.setPosition(handle, 9, 9, 9), TransformAccess::done);
+
+    scene.objectManager->stop();
+    scene.objectManager->restoreFromJSON(authored.at("objects"));
+
+    EXPECT_EQ(transform.setPosition(handle, 9, 9, 9), TransformAccess::stale);
+    const auto restored = scene.objectManager->getObjectByUUID(object->getUUID());
+    ASSERT_NE(restored, nullptr);
+    EXPECT_EQ(ObjectHandles::resolve(acquire(object)), restored);
+    fixtures::expectNear(fixtures::positionOf(restored), glm::vec3(1, 2, 3));
+  }
+
+  TEST_F(ObjectHandlesTest, ADestroyedManagersObjectStaysStaleForTheNextOne)
+  {
+    // Emplaced twice, so the next manager has the address the held object still points at.
+    std::optional<ObjectManager> manager;
+    manager.emplace(scene.componentRegistry);
+    BindingContext::setObjectManager(&*manager);
+    const auto held = std::make_shared<Object>("held");
+    manager->addObject(held);
+    const auto handle = acquire(held);
+    EXPECT_EQ(ObjectHandles::resolve(handle), held);
+
+    manager.reset();
+    manager.emplace(scene.componentRegistry);
+
+    EXPECT_EQ(held->getManager(), &*manager);
+    EXPECT_EQ(ObjectHandles::resolve(handle), nullptr);
+    EXPECT_EQ(acquire(held), 0u);
+    BindingContext::setObjectManager(nullptr);
   }
 
   TEST_F(ObjectHandlesTest, AHandleOnlyResolvesForItsOwnManager)

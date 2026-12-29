@@ -77,6 +77,7 @@ scene switch has to clear it.
 
 The managed `Transform` acquires its handle on first use. A call that finds it stale acquires again by uuid, which
 is how a wrapper follows an object recreated by undo or stop. While that finds nothing, each call looks again and is
-otherwise a no-op, and the wrapper logs one warning per loss.
+otherwise a no-op. A loss is warned about once, and all wrappers together log at most one such line every five
+seconds, which counts the losses it left out.
 
 The other wrappers still pass uuid strings; `ObjectHandles` resolves to an `Object`, so they can move to handles too.

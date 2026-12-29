@@ -141,8 +141,8 @@ public static unsafe class World
     // Acquire another object's Transform. Returns false (and a null wrapper) when the object doesn't
     // exist or has no Transform, so scripts branch instead of operating on a dead handle. This is the
     // project-wide convention for reaching another object's components; every component wrapper follows
-    // it. A handle that outlives its component (e.g. the object is destroyed later this tick) degrades
-    // to safe no-op calls.
+    // it. A wrapper whose object is gone (e.g. destroyed later this tick) does nothing until an object is back
+    // under its uuid.
     public static bool tryGetTransform(string uuid, out Transform transform)
     {
         if (has(NativeBindings.Transform.has, uuid))

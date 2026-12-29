@@ -17,20 +17,15 @@ public sealed unsafe class TransformHandleTests : IDisposable
   private static readonly Vector3[] Written = new Vector3[4];
   private static readonly List<string> Warnings = new();
   private static int s_acquires;
+  private static long s_now;
 
   private readonly TransformBindings _transform = NativeBindings.Transform;
   private readonly LogBindings _log = NativeBindings.Log;
+  private readonly Func<long> _clock = LostTransformWarning.Clock;
 
   public TransformHandleTests()
   {
-    for (var i = 0; i < Current.Length; i++)
-    {
-      Current[i] = (ulong)(10 + i);
-      Written[i] = Vector3.Zero;
-    }
-
-    Warnings.Clear();
-    s_acquires = 0;
+    ResetFake();
     NativeBindings.Log = new LogBindings { write = &WriteLog };
     NativeBindings.Transform = new TransformBindings
     {
@@ -44,6 +39,23 @@ public sealed unsafe class TransformHandleTests : IDisposable
   {
     NativeBindings.Transform = _transform;
     NativeBindings.Log = _log;
+    LostTransformWarning.Clock = _clock;
+    LostTransformWarning.reset();
+  }
+
+  private static void ResetFake()
+  {
+    for (var i = 0; i < Current.Length; i++)
+    {
+      Current[i] = (ulong)(10 + i);
+      Written[i] = Vector3.Zero;
+    }
+
+    Warnings.Clear();
+    s_acquires = 0;
+    s_now = 0;
+    LostTransformWarning.Clock = () => s_now;
+    LostTransformWarning.reset();
   }
 
   [Fact]
@@ -79,12 +91,45 @@ public sealed unsafe class TransformHandleTests : IDisposable
     Current[1] = 21;
     Assert.Equal(21f, transform.getPosition().X);
 
+    s_now += 5000;
     Current[1] = 0;
     transform.getPosition();
     transform.getPosition();
     Assert.Equal(2, Warnings.Count);
     // One lookup for each of the four calls that had no object, plus the two that found it.
     Assert.Equal(6, s_acquires);
+  }
+
+  [Fact]
+  public void LostWrappersShareOneWarningAWindowThatCountsTheRest()
+  {
+    Array.Fill(Current, 0ul);
+    new Transform("0").getPosition();
+    new Transform("1").getPosition();
+    s_now += 4999;
+    new Transform("2").getPosition();
+    Assert.DoesNotContain("more were lost", Assert.Single(Warnings));
+
+    s_now += 1;
+    new Transform("3").getPosition();
+
+    Assert.Equal(2, Warnings.Count);
+    Assert.Contains("'3'", Warnings[1]);
+    Assert.Contains("2 more were lost", Warnings[1]);
+  }
+
+  [Fact]
+  public void AReloadForgetsTheWarningWindow()
+  {
+    Current[0] = 0;
+    new Transform("0").getPosition();
+    new Transform("0").getPosition();
+
+    Bridge.ResetForTests();
+    new Transform("0").getPosition();
+
+    Assert.Equal(2, Warnings.Count);
+    Assert.DoesNotContain("more were lost", Warnings[1]);
   }
 
   [Fact]

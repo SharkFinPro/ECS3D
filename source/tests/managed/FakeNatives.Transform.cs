@@ -8,7 +8,7 @@ using static ECS3DManagedTests.FakeNatives;
 namespace ECS3DManagedTests;
 
 // Handles for the fake Transform tables: one per uuid, so a fake can name the object a call reached.
-internal static unsafe class FakeHandles
+internal static class FakeHandles
 {
   private static readonly List<string> Uuids = new();
 
