@@ -657,6 +657,11 @@ void SettingsPanel::displayMotion() const
   {
     interpolationSettings::writeDelayMs(*m_settings, interpolationSettings::editorDelayKey, delay);
   }
+
+  if (ImGui::Button("Reset delay"))
+  {
+    m_settings->clear(interpolationSettings::editorDelayKey);
+  }
 }
 
 void SettingsPanel::displayRendering()

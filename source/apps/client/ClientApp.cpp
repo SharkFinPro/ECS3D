@@ -727,7 +727,6 @@ void ClientApp::variableUpdate() const
     ECS3D_PROFILE_SCOPE("Scene prep");
 
     m_terrainBinder->bind(*m_terrainStore, *m_sceneManager);
-    // Every frame, like the volumes, so the stored value is what is drawn with.
     m_interpolator.setDelay(
       interpolationSettings::readDelayMs(*m_settings, interpolationSettings::clientDelayKey) / 1000.0);
     m_interpolator.update();

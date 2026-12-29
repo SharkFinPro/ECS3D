@@ -175,8 +175,8 @@ updates, so motion stays smooth when an update is late. A jump of more than 2 me
 as a jump, and slower updates raise that distance. While a scene is stopped, changes show at once.
 
 A longer delay rides out a worse connection and shows everything later. The editor has it under Settings, Display. For
-a client, set `client.network.interpolationDelayMs` (0 to 250) in `client-settings.json`; 0 shows updates as they
-arrive. The client's F3 overlay shows the delay in use.
+a client, set `client.network.interpolationDelayMs` (0 to 250) in `client-settings.json` before you start it; 0 shows
+updates as they arrive. The client's F3 overlay shows the delay in use.
 
 ## Test two players on one machine
 
