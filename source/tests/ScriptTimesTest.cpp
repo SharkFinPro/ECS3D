@@ -49,6 +49,12 @@ namespace {
       state.startHook = [this](const std::string&, const std::string& className) { clock.now += costs[className]; };
     }
 
+    void spend(const std::string& className, const std::chrono::milliseconds cost)
+    {
+      const auto timing = times->measure(className);
+      clock.now += cost;
+    }
+
     [[nodiscard]] std::vector<ScriptClassTime> recorded() const
     {
       return times->since({}, 100);
@@ -202,6 +208,65 @@ namespace {
 
     scriptSystem.fixedUpdate(manager(), 0.02f);
     EXPECT_EQ(collectServerStats(lane, counters, cursor, input).scripts.size(), 1u);
+  }
+
+  TEST_F(ScriptTimesTest, TheStatsLineAndTheEditorFeedReadTheirOwnIntervals)
+  {
+    profile::Lane lane("server", 8);
+    StatsCounters counters;
+    counters.objects = lane.counterId("objects");
+    StatsCursor summaryCursor;
+    StatsFeedCursor feedCursor;
+    StatsFeedInput input;
+    input.scripts = times.get();
+
+    spend("Mover", 4ms);
+    const auto firstFed = collectServerStats(lane, counters, feedCursor, input);
+    const auto firstSummary = gatherStats(lane, counters, summaryCursor, {}, times.get());
+    ASSERT_EQ(firstFed.scripts.size(), 1u);
+    EXPECT_EQ(firstFed.scripts[0].micros, 4000u);
+    ASSERT_EQ(firstSummary.topScripts.size(), 1u);
+    EXPECT_EQ(firstSummary.topScripts[0].nanos, 4'000'000u);
+
+    spend("Mover", 2ms);
+    const auto secondFed = collectServerStats(lane, counters, feedCursor, input);
+    ASSERT_EQ(secondFed.scripts.size(), 1u);
+    EXPECT_EQ(secondFed.scripts[0].micros, 2000u);
+
+    spend("Mover", 1ms);
+    const auto secondSummary = gatherStats(lane, counters, summaryCursor, {}, times.get());
+    ASSERT_EQ(secondSummary.topScripts.size(), 1u);
+    EXPECT_EQ(secondSummary.topScripts[0].nanos, 3'000'000u);
+  }
+
+  TEST_F(ScriptTimesTest, TheFeedSendsOnlyTheSlowestClassesTheMessageCanHold)
+  {
+    constexpr int classCount = 40;
+    static_assert(static_cast<std::size_t>(classCount) > net::maxServerStatsScripts);
+
+    profile::Lane lane("server", 8);
+    StatsCounters counters;
+    counters.objects = lane.counterId("objects");
+    StatsFeedCursor cursor;
+    StatsFeedInput input;
+    input.scripts = times.get();
+
+    for (int i = 1; i <= classCount; ++i)
+    {
+      spend("Class" + std::to_string(i), std::chrono::milliseconds(i));
+    }
+
+    const auto stats = collectServerStats(lane, counters, cursor, input);
+
+    ASSERT_EQ(stats.scripts.size(), net::maxServerStatsScripts);
+    EXPECT_EQ(stats.scripts.front().name, "Class40");
+    EXPECT_EQ(stats.scripts.front().micros, 40'000u);
+    // 32 of 40 are kept, so the slowest one left out is Class8.
+    EXPECT_EQ(stats.scripts.back().name, "Class9");
+    EXPECT_EQ(stats.scripts.back().micros, 9'000u);
+
+    const auto restored = net::unpackServerStats(net::packServerStats(stats, true));
+    EXPECT_EQ(restored.scripts.size(), net::maxServerStatsScripts);
   }
 
   TEST_F(ScriptTimesTest, LongClassNamesAreCutOnACharacterBoundary)

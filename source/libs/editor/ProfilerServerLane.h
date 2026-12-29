@@ -42,6 +42,12 @@ struct ServerScriptRow {
   double millisPerTick = 0.0;
 };
 
+// The rows for one of the panel's window choices.
+struct ServerScriptWindow {
+  int seconds = 0;
+  std::vector<ServerScriptRow> rows;
+};
+
 struct ServerLaneInput {
   ServerLaneState state = ServerLaneState::off;
   // Null until something arrived.
@@ -62,8 +68,9 @@ struct ServerLaneInput {
   std::size_t snapshotsLastMinute = 0;
   uint16_t connections = 0;
   uint16_t editors = 0;
-  // The script classes that take the most time per tick, slowest first.
-  std::vector<ServerScriptRow> scripts;
+  // The script classes that take the most time per tick, slowest first, for every window choice, so a paused
+  // panel can still change its window.
+  std::vector<ServerScriptWindow> scriptWindows;
   // The editor's own traffic, from its client's counters.
   ServerTrafficDirection editorSent;
   ServerTrafficDirection editorReceived;
@@ -205,6 +212,15 @@ namespace profilerServerLane {
     const std::size_t split = types.find("  (");
 
     return split == std::string::npos ? text : text + types.substr(split);
+  }
+
+  // The rows of the window `seconds` long; empty when there is none.
+  [[nodiscard]] inline std::vector<ServerScriptRow> scriptsForWindow(const std::vector<ServerScriptWindow>& windows,
+                                                                     const int seconds)
+  {
+    const auto found = std::ranges::find(windows, seconds, &ServerScriptWindow::seconds);
+
+    return found == windows.end() ? std::vector<ServerScriptRow>() : found->rows;
   }
 
   // "Scripts by class (ms per tick): Spinner 1.25, Mover 0.10"; empty when no script ran.

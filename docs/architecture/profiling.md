@@ -218,7 +218,8 @@ from the run loop, so the subscription and figures stay current while F10 hides 
 
 Under the server breakdown, the panel lists the five script classes with the most milliseconds per tick
 (`net::summarizeScripts` over the panel's window, dividing by the tick durations those messages carry). The list is
-not tied to the selected tick, and it freezes with the chart while paused.
+not tied to the selected tick. The editor summarizes every window choice (`ServerLaneInput::scriptWindows`), so the
+list follows the selected window, over frozen data while paused.
 
 The Network section shows four traffic lines (`describeAllTraffic`), each with bytes per second, messages per second
 and the largest message types: the server's sent and received (`net::summarizeTraffic` in `RemoteStatsSummary.h`,
