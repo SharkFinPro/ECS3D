@@ -32,12 +32,16 @@ add_library(${PROJECT_NAME}
   ProjectChecksum.h
   ProjectFingerprint.cpp
   ProjectFingerprint.h
+  ProjectAssetChecker.cpp
+  ProjectAssetChecker.h
   ProjectChecker.cpp
   ProjectChecker.h
   ProjectOrigin.cpp
   ProjectOrigin.h
   ProjectPaths.cpp
   ProjectPaths.h
+  ProjectReferenceChecker.cpp
+  ProjectReferenceChecker.h
   ProjectSchema.cpp
   ProjectSchema.h
   ProjectSerializer.cpp

@@ -13,7 +13,7 @@
 
 class ComponentRegistry;
 
-// Says what is wrong with the scenes of a project document. The expected keys and types of a component come
+// Says what is wrong with a project document. The expected keys and types of a component come
 // from what its serializer writes for a default instance.
 class ProjectChecker {
 public:
@@ -21,9 +21,14 @@ public:
 
   [[nodiscard]] ProjectProblems check(const nlohmann::json& document);
 
+  // One object with its components, scripts and children, such as a prefab body. With uuidsReplaced a missing
+  // or invalid uuid is only a warning.
+  [[nodiscard]] ProjectProblems checkBody(const nlohmann::json& body, const std::string& path, bool uuidsReplaced);
+
 private:
   std::shared_ptr<ComponentRegistry> m_componentRegistry;
   ProjectProblems m_problems;
+  bool m_uuidsReplaced = false;
   std::unordered_set<uuids::uuid> m_sceneIds;
   // Of the scene being checked.
   std::unordered_set<uuids::uuid> m_objectIds;
@@ -44,6 +49,8 @@ private:
   void checkUniqueUuid(const nlohmann::json& value, std::unordered_set<uuids::uuid>& seen, const std::string& path);
 
   void checkTopLevel(const nlohmann::json& document);
+
+  void checkLoads(const nlohmann::json& document);
 
   void checkScene(const nlohmann::json& scene, const std::string& path);
 
