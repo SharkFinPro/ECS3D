@@ -822,6 +822,11 @@ namespace gizmo {
     return totalDistance(direct) <= totalDistance(flipped) ? direct : flipped;
   }
 
+  void restartDrag(State& state, const Input& input)
+  {
+    beginDrag(state, input, state.activeHandle, input.world.position);
+  }
+
   void cancel(State& state)
   {
     state.dragging = false;

@@ -242,8 +242,8 @@ void EditorApp::setupSceneOverlay()
 
       const bool sceneHovered = m_sceneView->isHovered();
 
-      // A gizmo drag, a terrain stroke or a drop starts from where the server has things, not where they are drawn.
-      if (ImGui::IsMouseDown(ImGuiMouseButton_Left) || ImGui::IsMouseReleased(ImGuiMouseButton_Left))
+      // Whatever ends a drag commits the values the object has then.
+      if (m_viewportGizmo->dragging())
       {
         m_interpolator.settle();
       }
@@ -253,6 +253,12 @@ void EditorApp::setupSceneOverlay()
         : std::nullopt;
 
       m_viewportGizmo->update(objectManager, gizmoTarget, view, drawList, m_serverEditable, snap, sceneHovered);
+
+      // A terrain stroke or a drop starts from where the server has things, not where they are drawn.
+      if (ImGui::IsMouseDown(ImGuiMouseButton_Left) || ImGui::IsMouseReleased(ImGuiMouseButton_Left))
+      {
+        m_interpolator.settle();
+      }
 
       updateTerrainMode(view, sceneHovered);
 
@@ -277,6 +283,8 @@ void EditorApp::setupViewportGizmo()
     onEditCommitted(objectUUID, before, after);
   });
   m_viewportGizmo->setGestureEndedCallback([this] { m_saveUI->endUncommittedEdit(); });
+  // The handle was hit where the object is drawn; the drag starts from where the server has it.
+  m_viewportGizmo->setDragStartCallback([this] { m_interpolator.settle(); });
 }
 
 void EditorApp::setupObjectGUIManager()

@@ -11,6 +11,7 @@
 struct ImDrawList;
 class ObjectManager;
 class ImGuiGizmoRenderer;
+class Transform;
 
 // Drives the viewport translate/rotate/scale gizmo for the editor's current selection: builds a
 // gizmo::Input from the target's Transform each frame, runs the headless gizmo::update, draws the result
@@ -30,6 +31,10 @@ public:
 
   void setGestureEndedCallback(std::function<void()> callback);
 
+  // Fires when a press on a handle starts a drag, before the target's start values are read. The handle was hit
+  // where the target is drawn; this lets the caller put its newest values in place first.
+  void setDragStartCallback(std::function<void()> callback);
+
   // objectManager/target/drawList may be null/nullopt (no scene loaded yet, nothing selected, an asset
   // selected). editable false or an unusable target (missing object, no Transform) ends any in-flight
   // drag as if the target had vanished - restoring nothing, since the per-frame sends already reached the
@@ -45,6 +50,8 @@ public:
   // if the gizmo drew nothing last frame (no target, not editable, ...).
   [[nodiscard]] bool capturesMouseAt(glm::vec2 mouse) const;
 
+  [[nodiscard]] bool dragging() const;
+
   [[nodiscard]] gizmo::Mode mode() const;
   void setMode(gizmo::Mode mode);
 
@@ -56,6 +63,7 @@ private:
   std::unique_ptr<ImGuiGizmoRenderer> m_renderer;
 
   GizmoEditSending m_editSending;
+  std::function<void()> m_dragStartCallback;
 
   // The gizmo::Input update() last built, kept so capturesMouseAt can re-test a hover without the caller
   // having to rebuild a View/Snap it doesn't otherwise need. Reset whenever update() draws nothing.
@@ -64,6 +72,9 @@ private:
   // Ends an in-flight drag (if any) without restoring anything: reports the committed edit against the
   // old target's current state when it still exists and has a Transform, otherwise just drops it.
   void abandonDrag(ObjectManager* objectManager);
+
+  // Restarts the drag that frame began from the values m_dragStartCallback leaves on transform.
+  void startFromNewest(gizmo::Frame& frame, gizmo::Input& input, const std::shared_ptr<Transform>& transform);
 };
 
 #endif //VIEWPORTGIZMO_H

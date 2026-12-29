@@ -64,14 +64,16 @@ throws a `RefusedPayload` from `Component.h`. The edit then reports `malformedPa
 ## Drawing the deltas
 
 A delta starts with the server's fixed-step counter and the step length in seconds, so `tick * step` is its server
-time. The counter advances on every planned step, stopped and paused ones included. A view refuses a step outside
+time. The counter advances on every planned step, stopped, paused and dropped ones included. A view refuses a step outside
 (0, 1] seconds or a tick above 2^48 before applying any entry.
 
 The client and the editor feed each delta to a `TransformInterpolator` (`data/TransformInterpolator.{h,cpp}`), which
 keeps a short sample buffer per moving object and each frame writes the local transforms as of 60 ms behind its
 estimate of server time. Every object of a view is drawn at that one time, the player's own included, since there is
-no prediction. The estimate is the smoothed difference between local time and server time. The render time does not
-run backwards unless the server's time itself restarts or stalls.
+no prediction. The estimate is the smoothed difference between local time and server time, dropped on a snapshot or
+a status change. The render time follows it by running up to 10% fast or 25% slow. When three updates in a row that
+brought a delta find the render time already past it, the server has lost time: the render time moves back to the
+delay behind that delta. It runs backwards only then and when the server's time restarts.
 
 - Position and scale blend linearly, rotation along the shorter arc. A value that did not change, and the newest
   value once reached, is written exactly as received.
@@ -83,10 +85,11 @@ run backwards unless the server's time itself restarts or stalls.
 
 Anything else that changes state wins at once. Before applying any other message a view calls `beforeApply`, which
 writes the newest received values, so that a reparent or a removal computes world placements as the server did.
-The next frame writes the delayed ones back. A snapshot, a status change and a transform `editComponent` also drop
+The next frame writes the delayed ones back, and further messages before it cost nothing. A snapshot, a status change and a transform `editComponent` also drop
 the samples. So does any other write to a `Transform` (a reparent, an inspector or gizmo edit), found by
 `getLocalUpdateID`. The editor also writes the newest values (`settle`) before its input handling and panels, and
-before the gizmo and terrain brush while the left button is down, so no edit starts from a delayed value.
+before the terrain brush and a drop while the left button is down, so no edit starts from a delayed value. The gizmo
+hits and draws its handles where the object is drawn, and settles when a drag starts, taking its start values then, and on each frame of the drag.
 
 ## Scene script previews
 

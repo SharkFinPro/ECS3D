@@ -22,11 +22,12 @@ namespace {
   constexpr double offsetSmoothing = 0.1;
   // An arrival this far from the estimate is a new timeline rather than jitter.
   constexpr double offsetSnap = 1.0;
-  // A delta this far behind the render time means the render time ran ahead of a stalled server.
-  constexpr double maxRenderLead = 0.5;
-  // The render time runs at most this much faster or slower than local time to follow the estimate,
-  // and jumps forward when it is further behind than renderSnap.
-  constexpr double renderSlew = 0.1;
+  // How many updates with a new delta may find the render time past it before it is moved back.
+  constexpr int maxLateArrivals = 3;
+  // The most the render time runs faster and slower than local time to follow the estimate. It slows further,
+  // since running ahead of the samples leaves nothing to blend. It jumps forward when further behind than renderSnap.
+  constexpr double renderSpeedUp = 0.1;
+  constexpr double renderSlowDown = 0.25;
   constexpr double renderSnap = 0.25;
 
   std::optional<uuids::uuid> editedTransform(const net::Message& message)
@@ -77,6 +78,7 @@ void TransformInterpolator::beforeApply(const net::Message& message)
   if (message.getType() == net::MessageType::snapshot)
   {
     m_tracks.clear();
+    dropEstimate();
   }
   else if (message.getType() == net::MessageType::sceneStatus)
   {
@@ -84,6 +86,7 @@ void TransformInterpolator::beforeApply(const net::Message& message)
     {
       m_status = *status;
       m_tracks.clear();
+      dropEstimate();
     }
   }
   else if (message.getType() == net::MessageType::editComponent)
@@ -135,7 +138,9 @@ void TransformInterpolator::update()
 
   const double time = *m_renderTime;
 
-  std::erase_if(m_tracks, [time](auto& item) {
+  m_settled = false;
+
+  std::erase_if(m_tracks, [this, time](auto& item) {
     auto& track = item.second;
     auto& samples = track.samples;
 
@@ -153,12 +158,23 @@ void TransformInterpolator::update()
 
 void TransformInterpolator::settle()
 {
-  std::erase_if(m_tracks, [](auto& item) { return !write(item.second, item.second.samples.back()); });
+  if (m_settled)
+  {
+    return;
+  }
+
+  std::erase_if(m_tracks, [this](auto& item) { return !write(item.second, item.second.samples.back()); });
+  m_settled = true;
 }
 
 std::size_t TransformInterpolator::trackedCount() const
 {
   return m_tracks.size();
+}
+
+std::size_t TransformInterpolator::writeCount() const
+{
+  return m_writes;
 }
 
 TransformInterpolator::Sample TransformInterpolator::makeSample(const double time, const glm::vec3& position,
@@ -206,6 +222,7 @@ bool TransformInterpolator::write(Track& track, const Sample& sample)
   transform->setRotation(sample.rotation);
   transform->setScale(sample.scale);
   track.stamp = transform->getLocalUpdateID();
+  ++m_writes;
 
   return true;
 }
@@ -213,6 +230,8 @@ bool TransformInterpolator::write(Track& track, const Sample& sample)
 void TransformInterpolator::addSample(const uuids::uuid& uuid, const std::shared_ptr<Transform>& transform,
                                       Sample sample, const double tickSeconds)
 {
+  m_settled = false;
+
   auto& track = m_tracks[uuid];
   auto& samples = track.samples;
 
@@ -266,12 +285,14 @@ void TransformInterpolator::observe(const double serverTime)
     *m_offset += offsetSmoothing * (offset - *m_offset);
   }
 
-  if (restarted || (m_renderTime && *m_renderTime - serverTime > maxRenderLead))
+  if (restarted)
   {
     m_renderTime.reset();
   }
 
   m_lastServerTime = serverTime;
+  m_arrivalOffset = offset;
+  m_arrived = true;
 }
 
 void TransformInterpolator::advanceRenderTime()
@@ -280,7 +301,7 @@ void TransformInterpolator::advanceRenderTime()
   const double frame = std::max(now - m_lastFrame, 0.0);
   m_lastFrame = now;
 
-  if (!m_offset)
+  if (!m_offset || reanchor())
   {
     return;
   }
@@ -294,7 +315,36 @@ void TransformInterpolator::advanceRenderTime()
 
   const double advanced = *m_renderTime + frame;
   const double behind = target - advanced;
-  m_renderTime = behind > renderSnap ? target : advanced + std::clamp(behind, -renderSlew * frame, renderSlew * frame);
+  m_renderTime =
+    behind > renderSnap ? target : advanced + std::clamp(behind, -renderSlowDown * frame, renderSpeedUp * frame);
+}
+
+bool TransformInterpolator::reanchor()
+{
+  if (!std::exchange(m_arrived, false) || !m_renderTime)
+  {
+    return false;
+  }
+
+  m_lateArrivals = *m_renderTime > m_lastServerTime ? m_lateArrivals + 1 : 0;
+  if (m_lateArrivals < maxLateArrivals)
+  {
+    return false;
+  }
+
+  // Nothing moves back on screen: the objects already hold the newest samples from before this delta.
+  m_lateArrivals = 0;
+  m_offset = m_arrivalOffset;
+  m_renderTime = m_lastServerTime - m_delay;
+  return true;
+}
+
+void TransformInterpolator::dropEstimate()
+{
+  m_offset.reset();
+  m_renderTime.reset();
+  m_arrived = false;
+  m_lateArrivals = 0;
 }
 
 void TransformInterpolator::settleAndClear()

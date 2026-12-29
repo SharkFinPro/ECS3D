@@ -74,6 +74,11 @@ void ViewportGizmo::setGestureEndedCallback(std::function<void()> callback)
   m_editSending.setGestureEndedCallback(std::move(callback));
 }
 
+void ViewportGizmo::setDragStartCallback(std::function<void()> callback)
+{
+  m_dragStartCallback = std::move(callback);
+}
+
 bool ViewportGizmo::capturesMouseAt(const glm::vec2 mouse) const
 {
   if (m_state.dragging)
@@ -97,6 +102,11 @@ bool ViewportGizmo::capturesMouseAt(const glm::vec2 mouse) const
 
   const gizmo::Frame frame = gizmo::update(stateCopy, inputCopy);
   return frame.hovered != gizmo::Handle::none;
+}
+
+bool ViewportGizmo::dragging() const
+{
+  return m_state.dragging;
 }
 
 gizmo::Mode ViewportGizmo::mode() const
@@ -161,7 +171,7 @@ void ViewportGizmo::update(ObjectManager* objectManager, const std::optional<uui
   input.world = worldPoseOf(transform);
   input.parent = parentFrameOf(*transform->getOwner());
 
-  const gizmo::Frame frame = gizmo::update(m_state, input);
+  gizmo::Frame frame = gizmo::update(m_state, input);
 
   m_lastInput = input;
 
@@ -171,5 +181,24 @@ void ViewportGizmo::update(ObjectManager* objectManager, const std::optional<uui
     m_renderer->draw(frame, view);
   }
 
+  if (frame.dragStarted && m_dragStartCallback)
+  {
+    startFromNewest(frame, input, transform);
+  }
+
   m_editSending.apply(frame, *target, transform);
+}
+
+void ViewportGizmo::startFromNewest(gizmo::Frame& frame, gizmo::Input& input,
+                                    const std::shared_ptr<Transform>& transform)
+{
+  m_dragStartCallback();
+
+  input.local = localPoseOf(transform);
+  input.world = worldPoseOf(transform);
+  input.parent = parentFrameOf(*transform->getOwner());
+  gizmo::restartDrag(m_state, input);
+
+  // The mouse has not moved since the press, so there is nothing to apply yet.
+  frame.local.reset();
 }

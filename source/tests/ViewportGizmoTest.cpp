@@ -496,3 +496,25 @@ TEST_F(ViewportGizmoTest, SelectingAnotherObjectMidDragCommitsTheFirstDragOnce)
   EXPECT_EQ(gesturesEnded, 1);
   EXPECT_EQ(fixtures::transformOf(second)->serialize(), secondBefore);
 }
+
+// The handle is pressed where the object is drawn, and the drag carries on from the newer values.
+TEST_F(ViewportGizmoTest, ADragStartsFromTheValuesTheDragStartCallbackPutsInPlace)
+{
+  m_gizmo.setMode(gizmo::Mode::translate);
+  const auto object = fixtures::addObject(m_scene, "Moving");
+  const auto transform = fixtures::transformOf(object);
+
+  // The server has it higher than it is drawn.
+  int starts = 0;
+  m_gizmo.setDragStartCallback([&]
+  {
+    ++starts;
+    transform->setPosition(glm::vec3(0.0f, 3.0f, 0.0f));
+  });
+
+  pressAndMove(object, xArrowTip(object, m_view), glm::vec2(movePixels, 0.0f), moveFrames);
+
+  EXPECT_EQ(starts, 1);
+  EXPECT_GT(transform->getPosition().x, 0.01f);
+  EXPECT_NEAR(transform->getPosition().y, 3.0f, 1e-4f);
+}

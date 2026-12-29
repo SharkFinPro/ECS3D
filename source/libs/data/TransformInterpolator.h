@@ -57,6 +57,9 @@ public:
   // Objects with live samples; the others cost nothing per frame.
   [[nodiscard]] std::size_t trackedCount() const;
 
+  // How many times an object's values were written.
+  [[nodiscard]] std::size_t writeCount() const;
+
 private:
   struct Sample {
     double time = 0.0;
@@ -78,24 +81,36 @@ private:
                                          const glm::vec3& scale);
   [[nodiscard]] static Sample blend(const Sample& from, const Sample& to, double time);
   // False when the track's object is gone or was written elsewhere.
-  [[nodiscard]] static bool write(Track& track, const Sample& sample);
+  [[nodiscard]] bool write(Track& track, const Sample& sample);
 
   void addSample(const uuids::uuid& uuid, const std::shared_ptr<Transform>& transform, Sample sample,
                  double tickSeconds);
   void observe(double serverTime);
   void advanceRenderTime();
+  // True when it moved the render time back behind the newest sample.
+  [[nodiscard]] bool reanchor();
+  // Forgets the server clock estimate, for the next delta to set afresh.
+  void dropEstimate();
   void settleAndClear();
 
   Clock m_clock;
   double m_delay = defaultDelay;
   SceneStatus m_status = SceneStatus::stopped;
   std::unordered_map<uuids::uuid, Track> m_tracks;
+  // Nothing has changed since the last settle(), so another has nothing to write.
+  bool m_settled = true;
+  std::size_t m_writes = 0;
 
   // Local time minus server time, smoothed.
   std::optional<double> m_offset;
   std::optional<double> m_renderTime;
   double m_lastFrame = 0.0;
   double m_lastServerTime = 0.0;
+  // The offset of the newest delta alone, whether one arrived since the last update(), and how many such updates
+  // in a row found the render time already past it.
+  double m_arrivalOffset = 0.0;
+  bool m_arrived = false;
+  int m_lateArrivals = 0;
 };
 
 #endif //TRANSFORMINTERPOLATOR_H

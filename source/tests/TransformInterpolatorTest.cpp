@@ -30,8 +30,8 @@ namespace {
     std::shared_ptr<Object> source;
     std::shared_ptr<Object> shown;
     std::shared_ptr<Transform> transform;
-    double now = 100.0;
-    TransformInterpolator interpolator{[this] { return now; }};
+    double time = 100.0;
+    TransformInterpolator interpolator{[this] { return time; }};
 
     Rig()
     {
@@ -45,6 +45,16 @@ namespace {
       shown = view.objectManager->getAllObjects().front();
       transform = transformOf(shown);
       status(SceneStatus::running);
+    }
+
+    [[nodiscard]] double now() const
+    {
+      return time;
+    }
+
+    void advance(const double seconds)
+    {
+      time += seconds;
     }
 
     void status(const SceneStatus value)
@@ -85,7 +95,6 @@ namespace {
   Motion drive(const double frameRate, const std::function<double(uint64_t)>& arrival)
   {
     Rig rig;
-    const double start = rig.now;
     const double frame = 1.0 / frameRate;
     Motion motion;
     uint64_t next = 1;
@@ -93,7 +102,6 @@ namespace {
 
     for (double elapsed = 0.0; elapsed < 2.0; elapsed += frame)
     {
-      rig.now = start + elapsed;
       for (; next * static_cast<double>(tickSeconds) + std::max(arrival(next), 0.0) <= elapsed; ++next)
       {
         if (arrival(next) >= 0.0)
@@ -108,6 +116,7 @@ namespace {
         motion.steps.push_back(rig.x() - previous);
       }
       previous = rig.x();
+      rig.advance(frame);
     }
 
     return motion;
@@ -148,7 +157,7 @@ TEST(TransformInterpolator, ALateDeltaHoldsTheLastValueWithoutExtrapolating)
   rig.send(1, { 1.0f, 0.0f, 0.0f });
   for (int frame = 0; frame < 30; ++frame)
   {
-    rig.now += 0.01;
+    rig.advance(0.01);
     rig.interpolator.update();
   }
 
@@ -165,7 +174,7 @@ TEST(TransformInterpolator, ItDrawsInThePastAndEndsOnTheExactReceivedValues)
 
   EXPECT_EQ(rig.x(), 0.0f);
 
-  rig.now += 1.0;
+  rig.advance(1.0);
   rig.interpolator.update();
 
   EXPECT_EQ(rig.transform->getLocalPosition(), position);
@@ -178,12 +187,12 @@ TEST(TransformInterpolator, RotationBlendsTheShortWay)
 {
   Rig rig;
   rig.send(10, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 170.0f });
-  rig.now += 1.0;
+  rig.advance(1.0);
   rig.interpolator.update();
 
   rig.send(70, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, -170.0f });
   // Half a tick before the new sample, in render time.
-  rig.now += TransformInterpolator::defaultDelay - tickSeconds / 2.0;
+  rig.advance(TransformInterpolator::defaultDelay - tickSeconds / 2.0);
   rig.interpolator.update();
 
   const glm::vec3 forward = eulerDegreesToQuat(rig.transform->getLocalRotation()) * glm::vec3(1.0f, 0.0f, 0.0f);
@@ -196,7 +205,7 @@ TEST(TransformInterpolator, ATeleportIsNeverDrawnPartWay)
   for (uint64_t tick = 1; tick <= 20; ++tick)
   {
     rig.send(tick, { static_cast<float>(tick) * 0.1f, 0.0f, 0.0f });
-    rig.now += tickSeconds;
+    rig.advance(tickSeconds);
     rig.interpolator.update();
   }
 
@@ -204,7 +213,7 @@ TEST(TransformInterpolator, ATeleportIsNeverDrawnPartWay)
   bool arrived = false;
   for (int frame = 0; frame < 60; ++frame)
   {
-    rig.now += 0.005;
+    rig.advance(0.005);
     rig.interpolator.update();
 
     EXPECT_TRUE(rig.x() <= 2.0f || rig.x() == 100.0f) << rig.x();
@@ -218,16 +227,16 @@ TEST(TransformInterpolator, AfterARestItHoldsUntilOneTickBeforeTheNewSample)
 {
   Rig rig;
   rig.send(1, { 1.0f, 0.0f, 0.0f });
-  rig.now += 2.0;
+  rig.advance(2.0);
   rig.interpolator.update();
   ASSERT_EQ(rig.interpolator.trackedCount(), 0u);
 
   rig.send(121, { 2.0f, 0.0f, 0.0f });
-  rig.now += TransformInterpolator::defaultDelay - 2.0 * tickSeconds;
+  rig.advance(TransformInterpolator::defaultDelay - 2.0 * tickSeconds);
   rig.interpolator.update();
   EXPECT_EQ(rig.x(), 1.0f);
 
-  rig.now += 1.5 * tickSeconds;
+  rig.advance(1.5 * tickSeconds);
   rig.interpolator.update();
   EXPECT_GT(rig.x(), 1.2f);
   EXPECT_LT(rig.x(), 1.8f);
@@ -237,12 +246,12 @@ TEST(TransformInterpolator, SamplesUpToTheBlendGapApartBlendStraightAcross)
 {
   Rig rig;
   rig.send(3, { 3.0f, 0.0f, 0.0f });
-  rig.now += 9.0 * tickSeconds;
+  rig.advance(9.0 * tickSeconds);
   rig.interpolator.update();
   rig.send(12, { 12.0f, 0.0f, 0.0f });
 
   // Six ticks before the new sample in render time, which a rest would still be holding.
-  rig.now += TransformInterpolator::defaultDelay - 6.0 * tickSeconds;
+  rig.advance(TransformInterpolator::defaultDelay - 6.0 * tickSeconds);
   rig.interpolator.update();
 
   EXPECT_GT(rig.x(), 4.0f);
@@ -320,7 +329,7 @@ TEST(TransformInterpolator, AWriteByAnyoneElseStands)
   rig.interpolator.update();
 
   rig.transform->setPosition({ 50.0f, 0.0f, 0.0f });
-  rig.now += 0.01;
+  rig.advance(0.01);
   rig.interpolator.update();
   rig.interpolator.settle();
 
@@ -335,7 +344,7 @@ TEST(TransformInterpolator, AReparentNeverBlendsLocalTransformsOfTwoParents)
   const auto parent = addObject(rig.view, "Parent", { 100.0f, 0.0f, 0.0f });
 
   rig.send(1, { 101.0f, 0.0f, 0.0f });
-  rig.now += 0.01;
+  rig.advance(0.01);
   rig.interpolator.update();
 
   const auto uuid = rig.shown->getUUID();
@@ -357,7 +366,7 @@ TEST(TransformInterpolator, AReparentNeverBlendsLocalTransformsOfTwoParents)
 
   for (int frame = 0; frame < 20; ++frame)
   {
-    rig.now += 0.01;
+    rig.advance(0.01);
     rig.interpolator.update();
     EXPECT_GE(rig.x(), 2.0f);
     EXPECT_LE(rig.x(), 3.0f);
@@ -375,4 +384,104 @@ TEST(TransformInterpolator, ADestroyedObjectIsDropped)
   rig.interpolator.update();
 
   EXPECT_EQ(rig.interpolator.trackedCount(), 0u);
+}
+
+namespace {
+  constexpr double frameSeconds = 1.0 / 144.0;
+
+  // An object moving one unit per server step, drawn at 144 Hz. The server's tick counts only the steps it ran, so
+  // any time it loses leaves its clock behind the view's.
+  struct Stream {
+    Rig rig;
+    uint64_t tick = 0;
+    double nextStep = rig.now();
+    double stepSeconds = tickSeconds;
+
+    // Frames on which the object held still.
+    int run(const double seconds)
+    {
+      int held = 0;
+      for (const double end = rig.now() + seconds; rig.now() < end; rig.advance(frameSeconds))
+      {
+        for (; nextStep <= rig.now(); nextStep += stepSeconds)
+        {
+          ++tick;
+          rig.send(tick, { static_cast<float>(tick), 0.0f, 0.0f });
+        }
+
+        const float before = rig.x();
+        rig.interpolator.update();
+        held += rig.x() == before ? 1 : 0;
+      }
+
+      return held;
+    }
+
+    // The server is silent for this long, then carries on from the tick it had.
+    void hitch(const double seconds)
+    {
+      nextStep += seconds;
+      run(seconds);
+    }
+  };
+
+  // Frames held over the two seconds after a hitch, once the delay has had time to fill again.
+  int heldAfterHitch(const double seconds)
+  {
+    Stream stream;
+    stream.run(1.0);
+    stream.hitch(seconds);
+    stream.run(0.15);
+
+    return stream.run(2.0);
+  }
+}
+
+TEST(TransformInterpolator, MotionIsSmoothAgainSoonAfterA200MsServerHitch)
+{
+  EXPECT_LE(heldAfterHitch(0.2), 5);
+}
+
+TEST(TransformInterpolator, MotionIsSmoothAgainSoonAfterA400MsServerHitch)
+{
+  EXPECT_LE(heldAfterHitch(0.4), 5);
+}
+
+TEST(TransformInterpolator, AServerSlowerThanRealTimeIsStillDrawnSmoothly)
+{
+  Stream stream;
+  stream.stepSeconds = tickSeconds / 0.83;
+  stream.run(0.5);
+
+  EXPECT_LE(stream.run(10.0), 30);
+}
+
+TEST(TransformInterpolator, AHitchWhileStoppedDoesNotHoldUpTheFirstSecondsOfPlay)
+{
+  Stream stream;
+  stream.run(1.0);
+  stream.rig.status(SceneStatus::stopped);
+  stream.rig.advance(0.4);
+  stream.nextStep = stream.rig.now();
+  stream.rig.status(SceneStatus::running);
+  stream.run(0.15);
+
+  EXPECT_LE(stream.run(2.0), 5);
+}
+
+// Spawning many objects in one frame must not rewrite every moving object for each of them.
+TEST(TransformInterpolator, MessagesAfterTheFirstInAFrameWriteNothing)
+{
+  Rig rig;
+  rig.send(1, { 1.0f, 0.0f, 0.0f });
+  rig.interpolator.update();
+  const std::size_t drawn = rig.interpolator.writeCount();
+
+  for (int message = 0; message < 100; ++message)
+  {
+    rig.interpolator.beforeApply(net::Message(net::MessageType::objectSpawned));
+  }
+
+  EXPECT_EQ(rig.interpolator.writeCount(), drawn + 1);
+  EXPECT_EQ(rig.x(), 1.0f);
 }

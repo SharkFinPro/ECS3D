@@ -171,8 +171,8 @@ with `--player-max-message`, `--player-rate` (`0` for no rate limit) or `--playe
 ## Smooth motion
 
 A client and the editor draw the server's objects 60 ms in the past and blend between its updates, so motion stays
-smooth when an update is late. A jump of more than 2 meters in one server step is shown as a jump. While a scene is stopped,
-changes show at once.
+smooth when an update is late. A jump of more than 2 meters in one server step is shown as a jump, and slower
+updates raise that distance. While a scene is stopped, changes show at once.
 
 ## Test two players on one machine
 
