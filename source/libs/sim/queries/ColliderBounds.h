@@ -13,7 +13,7 @@ class Object;
 [[nodiscard]] glm::mat4 boxWorldMatrix(BoxCollider& box);
 
 // A world box holding all the object's collider can answer a query with, from the live data the exact tests
-// use. Empty when no sound box exists (terrain, a flat or unplaceable shape): every query has to try those.
+// use. Empty when no sound box exists (terrain, a flat, open or unplaceable shape): every query has to try those.
 [[nodiscard]] std::optional<Bounds> queryBounds(const Object& object);
 
 #endif //COLLIDERBOUNDS_H

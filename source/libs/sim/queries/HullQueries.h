@@ -19,6 +19,10 @@ namespace hullQueries {
   [[nodiscard]] bool sphereOverlapsHull(const glm::vec3& center, float radius, std::span<const glm::vec3> vertices,
                                         std::span<const uint32_t> indices);
 
+  // Whether the face planes the two tests above use close around the vertices, so neither can report a hit
+  // outside the vertices' box: a closed, convex, solid surface with no triangle too thin to have a plane.
+  [[nodiscard]] bool enclosesItsVertices(std::span<const glm::vec3> vertices, std::span<const uint32_t> indices);
+
   // The nearest point to p on triangle abc.
   [[nodiscard]] glm::vec3 closestPointOnTriangle(const glm::vec3& p, const glm::vec3& a, const glm::vec3& b,
                                                  const glm::vec3& c);

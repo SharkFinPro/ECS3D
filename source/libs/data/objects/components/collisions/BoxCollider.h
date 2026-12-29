@@ -93,6 +93,11 @@ public:
 
   void unpack(net::MessageReader& messageReader) override;
 
+  // The live and authored shapes differ, so switching between them changes the cached geometry.
+  void start() override;
+
+  void stop() override;
+
 private:
   BoxSupport m_worldSupport;
 

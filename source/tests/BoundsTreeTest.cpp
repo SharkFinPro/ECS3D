@@ -116,6 +116,28 @@ TEST(BoundsTreeTest, StaysWalkableWithEveryBoxOnOneSpotOrInALine)
   ASSERT_NO_FATAL_FAILURE(expectHoldsSphereHits(tree, held, glm::vec3(2000.0f), 5.0f));
 }
 
+TEST(BoundsTreeTest, RebuildsOnlyAFewLeavesPerBoxAddedInSpatialOrder)
+{
+  constexpr uint32_t count = 4096;
+
+  // One line, and rows of a grid.
+  for (const uint32_t row : { count, 64u })
+  {
+    SCOPED_TRACE(row);
+    BoundsTree tree;
+    std::map<uint32_t, Bounds> held;
+    for (uint32_t item = 0; item < count; ++item)
+    {
+      held[item] = cube({ static_cast<float>(item % row) * 3.0f, 0.0f, static_cast<float>(item / row) * 3.0f });
+      tree.set(item, held[item]);
+    }
+
+    EXPECT_GT(tree.rebuiltLeaves(), 0u);
+    EXPECT_LT(tree.rebuiltLeaves(), 12u * count);
+    ASSERT_NO_FATAL_FAILURE(expectHoldsSphereHits(tree, held, held[count / 2].min, 20.0f));
+  }
+}
+
 TEST(BoundsTreeTest, AlongRayReportsWhereABoxIsEntered)
 {
   BoundsTree tree;

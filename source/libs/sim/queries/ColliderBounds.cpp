@@ -1,4 +1,5 @@
 #include "ColliderBounds.h"
+#include "HullQueries.h"
 #include <objects/Object.h>
 #include <objects/components/Transform.h>
 #include <objects/components/collisions/BoxCollider.h>
@@ -12,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <vector>
 
 namespace {
   // A shape thinner than this has exact tests that divide by next to nothing, so its box cannot be trusted.
@@ -33,6 +35,44 @@ namespace {
 
     // Written so that NaN counts as flat.
     return !(least >= thinnestExtent && least * widestAspect >= std::max({ size.x, size.y, size.z }));
+  }
+
+  // Judged on the hull at its scale alone, as turning and moving it changes nothing, and kept until either does.
+  [[nodiscard]] bool isHeldByItsVertices(ConvexMeshCollider& hull)
+  {
+    const glm::vec3 scale = hull.getScale();
+    if (const auto& known = hull.getEnclosure(); known && known->scale == scale)
+    {
+      return known->holds;
+    }
+
+    std::vector<glm::vec3> vertices = hull.getHull().vertices;
+    for (auto& vertex : vertices)
+    {
+      vertex *= scale;
+    }
+
+    const bool holds = hullQueries::enclosesItsVertices(vertices, hull.getHull().indices);
+    hull.setEnclosure({ scale, holds });
+
+    return holds;
+  }
+
+  [[nodiscard]] std::optional<Bounds> hullBounds(ConvexMeshCollider& hull)
+  {
+    if (isFlattened(hull.getScale()) || !isHeldByItsVertices(hull))
+    {
+      return std::nullopt;
+    }
+
+    Bounds bounds;
+    for (const auto& vertex : hull.getWorldVertices())
+    {
+      bounds.min = min(bounds.min, vertex);
+      bounds.max = max(bounds.max, vertex);
+    }
+
+    return bounds;
   }
 
   [[nodiscard]] std::optional<Bounds> boundsOf(Collider& collider)
@@ -64,20 +104,7 @@ namespace {
         return around(glm::vec3(matrix[3]), halfExtents);
       }
       case ColliderType::convexMeshCollider:
-      {
-        if (isFlattened(collider.getScale()))
-        {
-          return std::nullopt;
-        }
-
-        Bounds bounds;
-        for (const auto& vertex : static_cast<ConvexMeshCollider&>(collider).getWorldVertices())
-        {
-          bounds.min = min(bounds.min, vertex);
-          bounds.max = max(bounds.max, vertex);
-        }
-        return bounds;
-      }
+        return hullBounds(static_cast<ConvexMeshCollider&>(collider));
       case ColliderType::cylinderCollider:
       {
         const CylinderSupport& cylinder = static_cast<CylinderCollider&>(collider).getWorldSupport();

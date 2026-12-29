@@ -6,8 +6,10 @@
 #include "objects/ObjectManager.h"
 #include "objects/components/Transform.h"
 #include "objects/components/collisions/BoxCollider.h"
+#include "objects/components/collisions/SphereCollider.h"
 
 #include <glm/vec3.hpp>
+#include <nlohmann/json.hpp>
 #include <algorithm>
 #include <cstdint>
 #include <memory>
@@ -66,4 +68,32 @@ TEST(ObjectJournalTest, ForgetsNothingUntilMoreNotesArriveThanItHolds)
 
   objectJournal::note(object.get());
   EXPECT_FALSE(objectJournal::collectSince(before, noted));
+}
+
+TEST(ObjectJournalTest, NamesTheOwnerOfAColliderThatStartsOrStops)
+{
+  const auto scene = fixtures::makeScene();
+  const auto object = fixtures::addObject(scene, "Object");
+  const std::vector<std::shared_ptr<Collider>> colliders{ std::make_shared<BoxCollider>(),
+                                                          std::make_shared<SphereCollider>() };
+
+  for (const auto& collider : colliders)
+  {
+    object->addComponent(collider);
+    EXPECT_TRUE(notes(object.get(), [&] { collider->start(); }));
+    EXPECT_TRUE(notes(object.get(), [&] { collider->stop(); }));
+    object->removeComponent(collider);
+  }
+}
+
+TEST(ObjectJournalTest, NamesEveryObjectALoadTakesOutOfTheList)
+{
+  const auto scene = fixtures::makeScene();
+  const auto object = fixtures::addObject(scene, "Object");
+  const auto child = fixtures::addChildObject(scene, "Child", object);
+  const auto saved = scene.objectManager->serialize().at("objects");
+
+  EXPECT_TRUE(notes(object.get(), [&] { scene.objectManager->restoreFromJSON(saved); }));
+  const auto replaced = scene.objectManager->getAllObjects().back();
+  EXPECT_TRUE(notes(replaced.get(), [&] { scene.objectManager->restoreFromJSON(nlohmann::json::array()); }));
 }

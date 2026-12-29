@@ -235,6 +235,22 @@ void BoxCollider::unpack(net::MessageReader& messageReader)
   invalidateBoundingBox();
 }
 
+void BoxCollider::start()
+{
+  Collider::start();
+
+  m_meshDirty = true;
+  invalidateBoundingBox();
+}
+
+void BoxCollider::stop()
+{
+  Collider::stop();
+
+  m_meshDirty = true;
+  invalidateBoundingBox();
+}
+
 void BoxCollider::generateTransformedMesh(const Transform& transform)
 {
   const auto scale = transform.getScale() * m_scale.get();

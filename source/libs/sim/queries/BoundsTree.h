@@ -4,6 +4,7 @@
 #include <glm/common.hpp>
 #include <glm/vec3.hpp>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <span>
@@ -41,6 +42,9 @@ public:
 
   void nearSphere(const glm::vec3& center, float radius, std::vector<Found>& out) const;
 
+  // How many leaves inserts have had to build again to keep the tree shallow.
+  [[nodiscard]] size_t rebuiltLeaves() const;
+
 private:
   static constexpr uint32_t none = std::numeric_limits<uint32_t>::max();
 
@@ -57,6 +61,7 @@ private:
   std::vector<uint32_t> m_freeNodes;
   std::vector<uint32_t> m_leafOf;
   uint32_t m_root = none;
+  size_t m_rebuiltLeaves = 0;
 
   [[nodiscard]] uint32_t allocate();
   [[nodiscard]] uint32_t makeLeaf(uint32_t item, const Bounds& bounds);
@@ -66,7 +71,8 @@ private:
   void detach(uint32_t leaf);
   void replaceChild(uint32_t parent, uint32_t child, uint32_t replacement);
   void refit(uint32_t node);
-  void rebalance();
+  void shorten(uint32_t leaf);
+  void rebuild(uint32_t node);
 
   template <typename Test>
   void walk(const Test& test, const glm::vec3& from, std::vector<Found>& out) const;

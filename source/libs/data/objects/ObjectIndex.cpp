@@ -130,6 +130,11 @@ void ObjectIndex::clear()
 {
   for (const auto& [object, record] : m_records)
   {
+    if ((record.sequence & pendingBit) == 0)
+    {
+      objectJournal::note(object);
+    }
+
     if (object->m_index == this)
     {
       object->m_index = nullptr;

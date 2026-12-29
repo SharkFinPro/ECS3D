@@ -8,8 +8,10 @@
 #include <utility>
 
 namespace {
-  // An insert that goes this deep rebuilds the tree, which bounds the walk's stack.
+  // No leaf is left deeper than this many branches and one, which bounds the walk's stack.
   constexpr size_t deepest = 48;
+  // An insert past it rebuilds a subtree taller than this many times log2 of its leaves.
+  constexpr float tallPerDoubling = 4.0f;
 
   // The sphere and cylinder ray tests lose about a thousandth of the distance to cancellation.
   constexpr float padFloor = 1.0e-3f;
@@ -260,7 +262,7 @@ void BoundsTree::attach(const uint32_t leaf)
 
   if (depth >= deepest)
   {
-    rebalance();
+    shorten(leaf);
   }
 }
 
@@ -304,18 +306,53 @@ void BoundsTree::refit(uint32_t node)
   }
 }
 
-void BoundsTree::rebalance()
+// Finds the lowest node above the new leaf that is far taller than its leaf count needs, or else the root.
+// Built again, its subtree is at least a level shorter, so every leaf in it is back within the limit.
+void BoundsTree::shorten(const uint32_t leaf)
 {
-  std::vector<std::pair<uint32_t, Bounds>> items;
-  for (uint32_t item = 0; item < m_leafOf.size(); ++item)
+  uint32_t node = leaf;
+  for (size_t branches = 0; m_nodes[node].parent != none; ++branches)
   {
-    if (m_leafOf[item] != none)
+    if (static_cast<float>(branches) > tallPerDoubling * std::log2(static_cast<float>(m_nodes[node].leaves)))
     {
-      items.emplace_back(item, m_nodes[m_leafOf[item]].bounds);
+      break;
     }
+    node = m_nodes[node].parent;
   }
 
-  build(items);
+  rebuild(node);
+}
+
+void BoundsTree::rebuild(const uint32_t node)
+{
+  const uint32_t above = m_nodes[node].parent;
+  std::vector<uint32_t> leaves;
+  std::vector<uint32_t> pending{ node };
+
+  while (!pending.empty())
+  {
+    const uint32_t next = pending.back();
+    pending.pop_back();
+
+    if (m_nodes[next].item != none)
+    {
+      leaves.push_back(next);
+      continue;
+    }
+
+    pending.insert(pending.end(), m_nodes[next].children.begin(), m_nodes[next].children.end());
+    m_freeNodes.push_back(next);
+  }
+
+  m_rebuiltLeaves += leaves.size();
+  const uint32_t built = split(leaves);
+  m_nodes[built].parent = above;
+  replaceChild(above, node, built);
+}
+
+size_t BoundsTree::rebuiltLeaves() const
+{
+  return m_rebuiltLeaves;
 }
 
 template <typename Test>
