@@ -54,6 +54,8 @@ its snapshot.
   `--bind <address>` (the IPv4 or IPv6 literal to listen on, default every IPv4 interface; IPv4 takes all four parts;
   `::` is IPv6 only; a missing value, a host name or an address this machine does not have logs an error and exits 1),
   `--help` (print every flag from `ServerUsage.h` and exit 0 before anything boots),
+  `--check-project` (check a project file and exit, also before anything boots,
+  [project-layout.md](project-layout.md)),
   `--port-file <path>` (write the bound port there once listening, through a temporary file and a rename; a
   missing value logs an error and exits 1), `--edit` (allow editor connections), `--open-edit` (`--edit` with no token required, development only),
   `--ephemeral` (exit when the last connection drops — a spawned local server), `--token`,

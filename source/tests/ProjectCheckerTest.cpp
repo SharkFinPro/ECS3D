@@ -1,0 +1,353 @@
+#include <gtest/gtest.h>
+
+#include "ComponentRegistration.h"
+#include "ComponentRegistry.h"
+#include "DefaultProject.h"
+#include "NewUuid.h"
+#include "ProjectCheckCommand.h"
+#include "ProjectChecker.h"
+#include "ProjectSchema.h"
+#include "objects/components/Component.h"
+
+#include <nlohmann/json.hpp>
+#include <uuid.h>
+
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <memory>
+#include <random>
+#include <regex>
+#include <sstream>
+#include <string>
+#include <utility>
+
+namespace
+{
+  using json = nlohmann::json;
+
+  const std::filesystem::path sourceDir = std::filesystem::path(ECS3D_SOURCE_DIR) / "source";
+
+  constexpr const char* sceneUuid = "11111111-1111-4111-8111-111111111111";
+  constexpr const char* objectUuid = "22222222-2222-4222-8222-222222222222";
+
+  std::shared_ptr<ComponentRegistry> registry()
+  {
+    auto result = std::make_shared<ComponentRegistry>();
+    registerDataComponents(*result);
+    return result;
+  }
+
+  ProjectProblems check(const json& document)
+  {
+    return ProjectChecker(registry()).check(document);
+  }
+
+  std::string readText(const std::filesystem::path& file)
+  {
+    std::ifstream stream(file);
+    return { std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>() };
+  }
+
+  std::string describe(const ProjectProblems& problems)
+  {
+    std::string result;
+    for (const auto& problem : problems)
+    {
+      result += problem.path + ": " + problem.message + "\n";
+    }
+
+    return result;
+  }
+
+  json component(const std::string& name)
+  {
+    return registry()->create(name)->serialize();
+  }
+
+  json projectWith(const json& components)
+  {
+    const json object = { { "uuid", objectUuid }, { "name", "Thing" }, { "components", components },
+                          { "scripts", json::array() } };
+    const json scene = { { "uuid", sceneUuid }, { "name", "Main" }, { "objects", json::array({ object }) } };
+
+    return { { "formatVersion", 1 }, { "currentSceneUUID", sceneUuid },
+             { "assets", { { "scenes", json::array({ scene }) } } } };
+  }
+
+  // True when one problem at a path ending in `path` says `message`.
+  bool reports(const ProjectProblems& problems, const std::string& path, const std::string& message,
+               const bool warning = false)
+  {
+    return std::ranges::any_of(problems, [&](const ProjectProblem& problem) {
+      return problem.path.ends_with(path) && problem.message.find(message) != std::string::npos
+             && problem.warning == warning;
+    });
+  }
+
+  std::string sourceName(const std::string& component)
+  {
+    const bool collider = component == "Box" || component == "Sphere" || component == "Capsule"
+                          || component == "Cylinder" || component == "ConvexMesh";
+    if (collider)
+    {
+      return "collisions/" + component + "Collider.cpp";
+    }
+
+    return component == "Terrain" ? "collisions/Terrain.cpp" : component + ".cpp";
+  }
+}
+
+TEST(ProjectChecker, EveryShippedProjectChecksClean)
+{
+  int checked = 0;
+  for (const auto& entry : std::filesystem::directory_iterator(sourceDir / "templates"))
+  {
+    if (!entry.is_directory())
+    {
+      continue;
+    }
+
+    const auto problems = check(json::parse(readText(entry.path() / "project.ecs3d")));
+    EXPECT_TRUE(problems.empty()) << entry.path().filename().string() << "\n" << describe(problems);
+    ++checked;
+  }
+
+  EXPECT_GE(checked, 4);
+
+  // Through text, as a saved file is: parsing gives the number types a reader sees.
+  const auto generated = check(json::parse(buildDefaultProject().dump()));
+  EXPECT_TRUE(generated.empty()) << describe(generated);
+}
+
+TEST(ProjectChecker, EveryRegisteredComponentAsSerializedChecksClean)
+{
+  for (const auto& name : registry()->registeredNames())
+  {
+    const auto problems = check(json::parse(projectWith(json::array({ component(name) })).dump()));
+
+    // A new ConvexMesh or script has no class name or asset to point at.
+    if (name != "Script")
+    {
+      EXPECT_TRUE(problems.empty()) << name << "\n" << describe(problems);
+    }
+  }
+}
+
+TEST(ProjectChecker, KnowsEveryKeyAComponentLoaderReads)
+{
+  const std::regex keyRead(R"re((?:componentData|data)(?:\.(?:at|contains|find|value)\(|, )"(\w+)")re");
+  int found = 0;
+
+  for (const auto& name : registry()->registeredNames())
+  {
+    const auto file = sourceDir / "libs" / "data" / "objects" / "components" / sourceName(name);
+    const std::string source = readText(file);
+    ASSERT_FALSE(source.empty()) << file.string();
+
+    for (std::sregex_iterator match(source.begin(), source.end(), keyRead), end; match != end; ++match)
+    {
+      json data = component(name);
+      const std::string key = (*match)[1].str();
+      if (!data.contains(key))
+      {
+        data[key] = true;
+        const auto problems = check(projectWith(json::array({ data })));
+        EXPECT_FALSE(reports(problems, "." + key, "unknown key")) << name << " reads " << key;
+      }
+
+      ++found;
+    }
+  }
+
+  EXPECT_GE(found, 60);
+}
+
+TEST(ProjectChecker, SuggestsTheKeyAMisspellingMeans)
+{
+  json camera = component("Camera");
+  camera["fieldOfView"] = 60.0;
+  json sphere = component("Sphere");
+  sphere["radiuss"] = 2.0;
+
+  const auto problems = check(projectWith(json::array({ camera, sphere })));
+
+  EXPECT_TRUE(reports(problems, "components[0].fieldOfView", "did you mean 'fov'?")) << describe(problems);
+  EXPECT_TRUE(reports(problems, "components[1].radiuss", "did you mean 'radius'?")) << describe(problems);
+  EXPECT_EQ(projectSchema::suggestKey("banana", { "mass", "fov" }), "");
+}
+
+TEST(ProjectChecker, ReportsWrongTypesAndMissingKeys)
+{
+  json body = component("RigidBody");
+  body["mass"] = "heavy";
+  body.erase("friction");
+  json transform = component("Transform");
+  transform["position"] = { 1, 2 };
+  json light = component("LightRenderer");
+  light["lightType"] = "laser";
+
+  const auto problems = check(projectWith(json::array({ body, transform, light })));
+
+  EXPECT_TRUE(reports(problems, "components[0].mass", "expected a number")) << describe(problems);
+  EXPECT_TRUE(reports(problems, "components[0].friction", "missing required key")) << describe(problems);
+  EXPECT_TRUE(reports(problems, "components[1].position", "expected 3 numbers")) << describe(problems);
+  EXPECT_TRUE(reports(problems, "components[2]", "unknown lightType")) << describe(problems);
+}
+
+TEST(ProjectChecker, ReportsUnknownAndRepeatedComponents)
+{
+  json unknown = component("Box");
+  unknown["subType"] = "Boxx";
+
+  const auto problems = check(projectWith(json::array(
+    { { { "type", "Transfrom" } }, unknown, component("Sphere"), component("Capsule") })));
+
+  EXPECT_TRUE(reports(problems, "components[0].type", "did you mean 'Transform'?")) << describe(problems);
+  EXPECT_TRUE(reports(problems, "components[1].subType", "unknown component type")) << describe(problems);
+  EXPECT_TRUE(reports(problems, "components[3]", "already has one")) << describe(problems);
+}
+
+TEST(ProjectChecker, ReportsBadIdsAndANewerFormat)
+{
+  json document = projectWith(json::array());
+  json& objects = document["assets"]["scenes"][0]["objects"];
+  objects.push_back(objects[0]);
+  objects.push_back(objects[0]);
+  objects[2]["uuid"] = "not-a-uuid";
+  document["formatVersion"] = 99;
+
+  const auto problems = check(document);
+
+  EXPECT_TRUE(reports(problems, "objects[1].uuid", "duplicate uuid")) << describe(problems);
+  EXPECT_TRUE(reports(problems, "objects[2].uuid", "not a uuid")) << describe(problems);
+  EXPECT_TRUE(reports(problems, "formatVersion", "newer build", true)) << describe(problems);
+}
+
+TEST(ProjectChecker, ReportsBadScriptsOfAScene)
+{
+  json document = projectWith(json::array());
+  const json field = { { "name", "m_x" }, { "type", "int" }, { "value", 1.5 } };
+  const json script = { { "className", "A" }, { "fields", json::array({ field }) } };
+  document["assets"]["scenes"][0]["scripts"] = { script, script };
+
+  const auto problems = check(document);
+
+  EXPECT_TRUE(reports(problems, "scripts[0].fields[0].value", "expected a whole number")) << describe(problems);
+  EXPECT_TRUE(reports(problems, "scripts[1].className", "twice")) << describe(problems);
+}
+
+TEST(ProjectChecker, ReportsTextThatIsNoUuidInEveryUuidField)
+{
+  json model = component("ModelRenderer");
+  model["modelUUID"] = model["textureUUID"] = model["specularMapUUID"] = "cube";
+  json hull = component("ConvexMesh");
+  hull["sourceModel"] = "cube";
+
+  const auto problems = check(projectWith(json::array({ model, hull })));
+
+  for (const auto* key : { "modelUUID", "textureUUID", "specularMapUUID", "sourceModel" })
+  {
+    EXPECT_TRUE(reports(problems, key, "not a uuid")) << key << "\n" << describe(problems);
+  }
+}
+
+TEST(ProjectChecker, WarnsAboutAComponentNamedInTheWrongSlot)
+{
+  json box = component("Box");
+  box["type"] = "Box";
+  box.erase("subType");
+  json transform = component("Transform");
+  transform["type"] = "Collider";
+  transform["subType"] = "Transform";
+
+  const auto problems = check(projectWith(json::array({ box, transform })));
+
+  EXPECT_TRUE(reports(problems, "components[0].type", R"("subType": "Box")", true)) << describe(problems);
+  EXPECT_TRUE(reports(problems, "components[1].subType", R"("type": "Transform")", true)) << describe(problems);
+  EXPECT_EQ(problems.size(), 2u) << describe(problems);
+}
+
+TEST(ProjectChecker, ReportsValuesTheRunningEngineCannotHold)
+{
+  json body = component("RigidBody");
+  body["mass"] = 1e39;
+  const json wide = { { "name", "m_x" }, { "type", "int" }, { "value", 3000000000u } };
+  const json unnamed = { { "name", 4 }, { "type", "bool" }, { "value", true } };
+  json document = projectWith(json::array({ body }));
+  document["assets"]["scenes"][0]["scripts"] = json::array(
+    { { { "className", "A" }, { "fields", json::array({ wide, unnamed }) } } });
+
+  const auto problems = check(document);
+
+  EXPECT_TRUE(reports(problems, "components[0].mass", "range of a float")) << describe(problems);
+  EXPECT_TRUE(reports(problems, "fields[0].value", "range of an int")) << describe(problems);
+  EXPECT_TRUE(reports(problems, "fields[1].name", "type string")) << describe(problems);
+}
+
+TEST(ProjectChecker, NamesTheKindOfAWrongContainerAndCutsLongText)
+{
+  json body = component("RigidBody");
+  body["mass"] = json::array({ 1, 2 });
+  body["friction"] = std::string(500, 'a');
+
+  const auto problems = check(projectWith(json::array({ body })));
+
+  EXPECT_TRUE(reports(problems, "mass", "got an array")) << describe(problems);
+  EXPECT_TRUE(reports(problems, "friction", "got \"" + std::string(40, 'a') + "\"...")) << describe(problems);
+}
+
+TEST(ProjectChecker, AcceptsNullListsAndWholeFloatsWhereTheLoaderDoes)
+{
+  json box = component("Box");
+  box["layer"] = 1.0;
+  json player = component("PlayerController");
+  player["playerSlot"] = 1.0;
+  json document = projectWith(json::array({ box, player }));
+  json& scene = document["assets"]["scenes"][0];
+  scene["scripts"] = nullptr;
+  scene["objects"][0]["scripts"] = nullptr;
+  scene["objects"][0]["children"] = nullptr;
+
+  const auto accepted = check(document);
+  EXPECT_TRUE(accepted.empty()) << describe(accepted);
+
+  json terrain = component("Terrain");
+  terrain["openSides"] = 1.0;
+  player["playerSlot"] = 1.5;
+  const auto refused = check(projectWith(json::array({ terrain, player })));
+
+  EXPECT_TRUE(reports(refused, "components[0]", "openSides")) << describe(refused);
+  EXPECT_TRUE(reports(refused, "playerSlot", "whole number")) << describe(refused);
+}
+
+TEST(ProjectChecker, CommandExitCodesTellCleanFromProblemsFromUnreadable)
+{
+  const auto folder = std::filesystem::temp_directory_path()
+                      / ("ecs3d-check-" + std::to_string(std::random_device{}()));
+  std::filesystem::create_directories(folder);
+  const auto file = folder / "project.ecs3d";
+  const auto run = [&](const std::string& text) {
+    std::ofstream(file) << text;
+    std::ostringstream out;
+    const int code = runProjectCheck(folder.string(), out);
+    return std::pair(code, out.str());
+  };
+
+  const auto clean = run(projectWith(json::array()).dump());
+  json broken = projectWith(json::array());
+  broken["extra"] = 1;
+  const auto problems = run(broken.dump());
+  const auto unreadable = run("{ not json");
+  std::filesystem::remove_all(folder);
+  std::ostringstream missingOut;
+  const int missing = runProjectCheck(folder.string(), missingOut);
+
+  EXPECT_EQ(clean.first, projectCheckClean) << clean.second;
+  EXPECT_NE(clean.second.find("not checked"), std::string::npos) << clean.second;
+  EXPECT_EQ(problems.first, projectCheckFoundProblems);
+  EXPECT_EQ(problems.second, "extra: unknown key\n");
+  EXPECT_EQ(unreadable.first, projectCheckUnreadable);
+  EXPECT_EQ(missing, projectCheckUnreadable);
+}
