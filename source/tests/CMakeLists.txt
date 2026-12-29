@@ -223,6 +223,7 @@ add_executable(${PROJECT_NAME}
   ScriptSystemSceneEventsTest.cpp
   ScriptSystemSpawnTest.cpp
   ScriptSystemFieldsAndReloadTest.cpp
+  ScriptTimesTest.cpp
   UnresolvedScriptsTest.cpp
   ScriptBindingGapsTest.cpp
   CollisionEventTest.cpp

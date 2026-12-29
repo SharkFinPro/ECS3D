@@ -110,6 +110,9 @@ void RemoteStats::apply(const ServerStats& stats)
   batch.arrival = arrival;
   batch.out = stats.out;
   batch.in = stats.in;
+  batch.ticks = stats.tickMicros.size();
+  batch.scripts.assign(stats.scripts.begin(),
+                       stats.scripts.begin() + std::min(stats.scripts.size(), maxServerStatsScripts));
 
   for (const auto& source : stats.samples)
   {

@@ -705,3 +705,10 @@ TEST(ServerPolicyTest, TheGeneratedTokenAnnouncementSaysHowToAttachAnEditor)
             "Generated edit token abc. Attach an editor with --host <host> --port <chosen by the OS and logged at "
             "startup> --token abc.");
 }
+
+TEST(ServerPolicy, ScriptsAreTimedOnlyWhileSomethingReadsTheTimes)
+{
+  EXPECT_FALSE(shouldTimeScripts(0, false));
+  EXPECT_TRUE(shouldTimeScripts(10, false));
+  EXPECT_TRUE(shouldTimeScripts(0, true));
+}
