@@ -55,10 +55,13 @@ TEST(InputFocus, TheUiOwnsTheKeyboardWhileTypingOrCapturingAwayFromTheScene)
     { true, true, true, true }
   };
 
-  for (const auto& [wantTextInput, wantCaptureKeyboard, sceneFocused, uiOwns] : cases)
+  for (const Case& testCase : cases)
   {
-    EXPECT_EQ(input::uiOwnsKeyboard(wantTextInput, wantCaptureKeyboard, sceneFocused), uiOwns)
-      << "text input " << wantTextInput << ", capture " << wantCaptureKeyboard << ", scene focused " << sceneFocused;
+    EXPECT_EQ(
+      input::uiOwnsKeyboard(testCase.wantTextInput, testCase.wantCaptureKeyboard, testCase.sceneFocused),
+      testCase.uiOwns)
+      << "text input " << testCase.wantTextInput << ", capture " << testCase.wantCaptureKeyboard << ", scene focused "
+      << testCase.sceneFocused;
   }
 }
 
