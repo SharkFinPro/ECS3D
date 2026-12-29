@@ -6,6 +6,8 @@
 #include "BindingContext.h"
 #include "InputState.h"
 #include "InputUtilsBindings.h"
+#include "KeyEventLog.h"
+#include "Replication.h"
 
 #include "ComponentRegistry.h"
 #include "objects/CameraSelection.h"
@@ -17,8 +19,10 @@
 #include <algorithm>
 #include <cstdint>
 #include <initializer_list>
+#include <limits>
 #include <memory>
 #include <string>
+#include <utility>
 #include <uuid.h>
 
 namespace {
@@ -95,6 +99,88 @@ namespace {
     EXPECT_FALSE(bindings.wasKeyPressedThisTickForObject(uuidA.c_str(), keyW));
     EXPECT_TRUE(bindings.wasKeyReleasedThisTickForObject(uuidA.c_str(), keyW));
     EXPECT_FALSE(bindings.wasKeyReleasedThisTickForObject(uuidB.c_str(), keyS));
+  }
+
+  // What an app's capture sends for one key change, read back the way the server does.
+  void receiveKey(const int32_t slot, input::KeyEventLog& log, const int key, const bool down)
+  {
+    log.record(key, down ? input::keyActionPress : input::keyActionRelease);
+
+    replication::InputStatePayload sent;
+    sent.focused = true;
+    sent.keyEvents = log.take();
+    if (down)
+    {
+      sent.keysPressed = { key };
+    }
+
+    const auto received = replication::parseInputState(replication::buildInputState(sent));
+    ASSERT_TRUE(received.has_value());
+    InputState::applyMessage(slot, *received);
+  }
+
+  TEST_F(InputUtilsBindingsTest, EveryExposedKeyReachesTheScriptAsDownPressedAndReleased)
+  {
+    input::KeyEventLog log;
+    for (const auto& [first, last] : input::exposedKeys)
+    {
+      for (int key = first; key <= last; ++key)
+      {
+        // Press and release inside one tick, so only the events can carry the press.
+        receiveKey(slotA, log, key, true);
+        EXPECT_TRUE(bindings.keyIsPressedForObject(uuidA.c_str(), key)) << key;
+        EXPECT_TRUE(bindings.wasKeyPressedThisTickForObject(uuidA.c_str(), key)) << key;
+        EXPECT_FALSE(bindings.wasKeyReleasedThisTickForObject(uuidA.c_str(), key)) << key;
+
+        receiveKey(slotA, log, key, false);
+        EXPECT_FALSE(bindings.keyIsPressedForObject(uuidA.c_str(), key)) << key;
+        EXPECT_TRUE(bindings.wasKeyPressedThisTickForObject(uuidA.c_str(), key)) << key;
+        EXPECT_TRUE(bindings.wasKeyReleasedThisTickForObject(uuidA.c_str(), key)) << key;
+        InputState::commitInputEdges();
+      }
+    }
+  }
+
+  TEST_F(InputUtilsBindingsTest, ViewSizeIsThePlayersLastUsableViewUntilTheyLeave)
+  {
+    const auto viewSize = [this](const std::string& uuid) {
+      float width = -1.0f;
+      float height = -1.0f;
+      bindings.viewSizeForObject(uuid.c_str(), &width, &height);
+      return std::pair{ width, height };
+    };
+    const auto receiveView = [](const float width, const float height) {
+      replication::InputStatePayload sent;
+      sent.focused = true;
+      sent.view = replication::InputView{ "", 0.0f, 0.0f, width, height };
+
+      const auto received = replication::parseInputState(replication::buildInputState(sent));
+      ASSERT_TRUE(received.has_value());
+      if (received->view)
+      {
+        InputState::setView(slotA, { received->view->camera, received->view->cursorX, received->view->cursorY,
+                                     received->view->width, received->view->height });
+      }
+    };
+    const std::pair none{ 0.0f, 0.0f };
+    const std::pair sized{ 1280.0f, 720.0f };
+
+    EXPECT_EQ(viewSize(uuidA), none);
+
+    receiveView(1280.0f, 720.0f);
+    EXPECT_EQ(viewSize(uuidA), sized);
+    EXPECT_EQ(viewSize(uuidB), none);
+
+    receiveView(std::numeric_limits<float>::infinity(), 720.0f);
+    receiveView(1280.0f, std::numeric_limits<float>::quiet_NaN());
+    EXPECT_EQ(viewSize(uuidA), sized);
+
+    receiveView(-5.0f, 720.0f);
+    EXPECT_EQ(viewSize(uuidA), none);
+
+    receiveView(1280.0f, 720.0f);
+    InputState::removeSlot(slotA);
+    EXPECT_EQ(viewSize(uuidA), none);
   }
 
   TEST_F(InputUtilsBindingsTest, AKeyHeldAcrossATickIsNeitherPressedNorReleasedThatTick)
