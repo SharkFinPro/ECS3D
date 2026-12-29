@@ -33,6 +33,38 @@ TEST(InputFocus, NoFocusedWindowMeansUnfocused)
   EXPECT_FALSE(input::anyWindowFocused(false, false));
 }
 
+TEST(InputFocus, TheUiOwnsTheKeyboardWhileTypingOrCapturingAwayFromTheScene)
+{
+  struct Case
+  {
+    bool wantTextInput;
+    bool wantCaptureKeyboard;
+    bool sceneFocused;
+    bool uiOwns;
+  };
+
+  constexpr Case cases[] = {
+    { false, false, false, false },
+    { false, false, true, false },
+    { false, true, false, true },
+    // A mouse button held on the scene view.
+    { false, true, true, false },
+    { true, false, false, true },
+    { true, false, true, true },
+    { true, true, false, true },
+    { true, true, true, true }
+  };
+
+  for (const Case& testCase : cases)
+  {
+    EXPECT_EQ(
+      input::uiOwnsKeyboard(testCase.wantTextInput, testCase.wantCaptureKeyboard, testCase.sceneFocused),
+      testCase.uiOwns)
+      << "text input " << testCase.wantTextInput << ", capture " << testCase.wantCaptureKeyboard << ", scene focused "
+      << testCase.sceneFocused;
+  }
+}
+
 TEST(InputFocus, FocusKeepsMouseMotionScrollButtonsAndKeys)
 {
   auto snapshot = movingSnapshot();

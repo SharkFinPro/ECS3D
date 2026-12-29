@@ -43,8 +43,12 @@ forward axis. **The editor must not gate forwarded mouse input on `io.WantCaptur
 gating on it silently swallows the right-drag mouse-look. `EditorApp::captureGatedInput` (called from `sendInput`) instead forwards the mouse
 only while the viewport looks through a scene camera (in free-fly the right-drag belongs to the editor's own
 camera, so forwarding it too would turn the player at the same time) **and** `View::isFocused()`
-is true — the same signal `vke` gates its free-fly camera on. The keyboard still gates on
-`io.WantCaptureKeyboard`, which only trips for text input, so WASD (the movement keys) reaches the game from either view.
+is true — the same signal `vke` gates its free-fly camera on. Keys reach the game from either view unless the
+editor's UI owns the keyboard (`input::uiOwnsKeyboard`): a text field wants input, or `io.WantCaptureKeyboard` is
+set while the scene view is neither focused nor hovered. `WantCaptureKeyboard` alone is not enough, since ImGui
+sets it while any item is active, including a mouse button held on the scene view (a click or a gizmo drag).
+Withheld keys leave the held list empty, so the server releases them. The editor's keybinds gate separately
+(`KeybindDispatcher`, on `WantCaptureKeyboard`).
 `input::capture` reports the snapshot as focused when the main window or any detached ImGui panel window (a
 multi-viewport platform window) has focus; an unfocused snapshot carries no keys, mouse motion, scroll or buttons
 (`InputFocus.h`), and the server releases everything the slot held.

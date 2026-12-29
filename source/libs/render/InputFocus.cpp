@@ -7,6 +7,11 @@ bool anyWindowFocused(const bool mainFocused, const bool detachedFocused)
   return mainFocused || detachedFocused;
 }
 
+bool uiOwnsKeyboard(const bool wantTextInput, const bool wantCaptureKeyboard, const bool sceneFocused)
+{
+  return wantTextInput || (wantCaptureKeyboard && !sceneFocused);
+}
+
 void applyFocus(InputSnapshot& snapshot, const bool focused)
 {
   snapshot.focused = focused;
