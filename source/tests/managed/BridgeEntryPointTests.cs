@@ -127,10 +127,14 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
 
   private static void CallFixedUpdate(string className, float dt, string uuid = Uuid)
   {
-    delegate* unmanaged<IntPtr, IntPtr, float, void> fixedUpdate = &Bridge.fixedUpdate;
-    using var u = new NativeUtf8(uuid);
-    using var c = new NativeUtf8(className);
-    fixedUpdate(u.Ptr, c.Ptr, dt);
+    delegate* unmanaged<int, float, void> fixedUpdate = &Bridge.fixedUpdate;
+    fixedUpdate(TickHandles.Of(Bridge.Key(uuid, className)), dt);
+  }
+
+  private static void CallVariableUpdate(string className, string uuid = Uuid)
+  {
+    delegate* unmanaged<int, void> variableUpdate = &Bridge.variableUpdate;
+    variableUpdate(TickHandles.Of(Bridge.Key(uuid, className)));
   }
 
   private static string TakeString(IntPtr ptr)
@@ -158,13 +162,13 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
   public void AttachScript_CreatesAnInstanceForACompiledClassAndRefusesAnUnknownOne()
   {
     CompileScripts();
-    delegate* unmanaged<IntPtr, IntPtr, byte> attach = &Bridge.attachScript;
+    delegate* unmanaged<IntPtr, IntPtr, int> attach = &Bridge.attachScript;
     using var u = new NativeUtf8(Uuid);
     using var known = new NativeUtf8("EntryObject");
     using var unknown = new NativeUtf8("NoSuchClass");
 
     Assert.Equal(0, Healthy("EntryObject"));
-    Assert.Equal(1, attach(u.Ptr, known.Ptr));
+    Assert.NotEqual(0, attach(u.Ptr, known.Ptr));
     Assert.Equal(1, Healthy("EntryObject"));
     Assert.Equal(0, attach(u.Ptr, unknown.Ptr));
     Assert.Equal(0, Healthy("NoSuchClass"));
@@ -174,12 +178,12 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
   public void AttachSceneScript_AcceptsOnlyASceneScriptClass()
   {
     CompileScripts();
-    delegate* unmanaged<IntPtr, IntPtr, byte> attachScene = &Bridge.attachSceneScript;
+    delegate* unmanaged<IntPtr, IntPtr, int> attachScene = &Bridge.attachSceneScript;
     using var u = new NativeUtf8("scene-uuid");
     using var scene = new NativeUtf8("EntryScene");
     using var objectClass = new NativeUtf8("EntryObject");
 
-    Assert.Equal(1, attachScene(u.Ptr, scene.Ptr));
+    Assert.NotEqual(0, attachScene(u.Ptr, scene.Ptr));
     Assert.Equal(1, Healthy("EntryScene", "scene-uuid"));
     Assert.Equal(0, attachScene(u.Ptr, objectClass.Ptr));
     Assert.Equal(0, Healthy("EntryObject", "scene-uuid"));
@@ -208,8 +212,8 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
     var sibling = Seed<Counter>("Counter", Other);
 
     Call(&Bridge.start, "Counter");
-    Call(&Bridge.variableUpdate, "Counter");
-    Call(&Bridge.variableUpdate, "Counter");
+    CallVariableUpdate("Counter");
+    CallVariableUpdate("Counter");
     Call(&Bridge.stop, "Counter");
 
     Assert.Equal((1, 2, 1), (target.Starts, target.Variables, target.Stops));
@@ -235,7 +239,7 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
     var present = Seed<Counter>("Counter");
 
     Call(&Bridge.start, "Missing");
-    Call(&Bridge.variableUpdate, "Missing");
+    CallVariableUpdate("Missing");
     Call(&Bridge.stop, "Missing");
     Call(&Bridge.detachScript, "Missing");
     CallFixedUpdate("Missing", 1f);
@@ -252,8 +256,8 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
     faulty.ThrowInFixed = true;
 
     CallFixedUpdate("Counter", 0.1f);
-    Call(&Bridge.variableUpdate, "Counter");
-    Call(&Bridge.variableUpdate, "Counter", Other);
+    CallVariableUpdate("Counter");
+    CallVariableUpdate("Counter", Other);
     Call(&Bridge.stop, "Counter");
 
     Assert.Equal((1, 0, 1), (faulty.Fixeds, faulty.Variables, faulty.Stops));

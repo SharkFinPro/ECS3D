@@ -37,13 +37,19 @@ public static class Bridge
         ownerKey => _faulted.Contains(ownerKey),
         (ownerKey, eventName, ex) =>
         {
-            _faulted.Add(ownerKey);
+            MarkFaulted(ownerKey);
             var split = ownerKey.IndexOf('_');
             ReportFault(split < 0 ? ownerKey : ownerKey[..split], split < 0 ? "" : ownerKey[(split + 1)..],
                         $"a handler for event '{eventName}'", ex);
         });
 
     internal static EventChannel Events => _events;
+
+    private static void MarkFaulted(string key)
+    {
+        _faulted.Add(key);
+        TickHandles.Silence(key);
+    }
 
     // Log.error can itself throw (its fallback writes to Console.Error, which can be a closed/redirected
     // handle in a service context), and that must not escape any further than the fault it was reporting
@@ -105,9 +111,12 @@ public static class Bridge
     // reported once. Returns whether the action actually ran. bypassFaultGate lets a caller run its own
     // cleanup even on an already-faulted instance (stop() needs this - see its call site).
     internal static bool RunGuarded(string uuid, string className, string methodName, Action action,
-                                    bool bypassFaultGate = false)
+                                    bool bypassFaultGate = false) =>
+        RunKeyed(Key(uuid, className), uuid, className, methodName, action, bypassFaultGate);
+
+    private static bool RunKeyed(string key, string uuid, string className, string methodName, Action action,
+                                 bool bypassFaultGate)
     {
-        var key = Key(uuid, className);
         if (!bypassFaultGate && _faulted.Contains(key))
         {
             return false;
@@ -120,7 +129,7 @@ public static class Bridge
         }
         catch (Exception ex)
         {
-            _faulted.Add(key);
+            MarkFaulted(key);
             ReportFault(uuid, className, methodName, ex);
             return false;
         }
@@ -142,7 +151,7 @@ public static class Bridge
         }
         catch (Exception ex)
         {
-            _faulted.Add(key);
+            MarkFaulted(key);
             ReportFault(uuid, className, methodName, ex);
             return fallback;
         }
@@ -199,12 +208,14 @@ public static class Bridge
 
         instance.OwnerId = uuid;
         _instances[key] = instance;
+        TickHandles.Add(uuid, className, key, instance);
     }
 
     internal static void RemoveInstance(string uuid, string className)
     {
         var key = Key(uuid, className);
         _instances.Remove(key);
+        TickHandles.Remove(key);
         _events.removeOwner(key);
 
         // A removed script is gone regardless of fault state; clear it so a later re-add of the same
@@ -280,7 +291,7 @@ public static class Bridge
         }
         catch (Exception ex)
         {
-            _faulted.Add(Key(uuid, className));
+            MarkFaulted(Key(uuid, className));
             ReportFault(uuid, className, methodName,
                         ex is TargetInvocationException { InnerException: { } inner } ? inner : ex);
             result = null;
@@ -377,6 +388,7 @@ public static class Bridge
         }
 
         _instances.Clear();
+        TickHandles.Clear();
         _faulted.Clear();
         _previewReported.Clear();
         _events.clear();
@@ -468,6 +480,7 @@ public static class Bridge
     internal static void ResetForTests()
     {
         _instances.Clear();
+        TickHandles.Clear();
         _faulted.Clear();
         _previewReported.Clear();
         _events.clear();
@@ -573,7 +586,7 @@ public static class Bridge
         }
         catch (Exception ex)
         {
-            _faulted.Add(key);
+            MarkFaulted(key);
             ReportFault(uuid, className, nameof(getExposedFields), ex);
             return Marshal.StringToCoTaskMemUTF8("[]");
         }
@@ -851,6 +864,12 @@ public static class Bridge
     }
 
     [UnmanagedCallersOnly]
+    public static unsafe void registerScriptTickBindings(ScriptTickBindings bindings)
+    {
+        NativeBindings.ScriptTick = bindings;
+    }
+
+    [UnmanagedCallersOnly]
     public static unsafe void registerLogBindings(LogBindings bindings)
     {
         NativeBindings.Log = bindings;
@@ -940,23 +959,27 @@ public static class Bridge
         NativeBindings.PlayerController = bindings;
     }
 
-    // Returns 1 when an instance now exists under the key, 0 when the class is missing or its
+    // Returns the new instance's tick handle, 0 when the class is missing or its
     // constructor threw.
     [UnmanagedCallersOnly]
-    public static byte attachScript(IntPtr uuidPtr, IntPtr classNamePtr)
+    public static int attachScript(IntPtr uuidPtr, IntPtr classNamePtr)
     {
         var uuid = Marshal.PtrToStringUTF8(uuidPtr)!;
         var className = Marshal.PtrToStringUTF8(classNamePtr)!;
-        return TryCreateInstance(_ctx?.FindType(className), uuid, className) ? (byte)1 : (byte)0;
+        return TryCreateInstance(_ctx?.FindType(className), uuid, className)
+            ? TickHandles.Of(Key(uuid, className))
+            : 0;
     }
 
     // Same contract as attachScript, for a scene: uuid is the scene's, and only a SceneScript is created.
     [UnmanagedCallersOnly]
-    public static byte attachSceneScript(IntPtr uuidPtr, IntPtr classNamePtr)
+    public static int attachSceneScript(IntPtr uuidPtr, IntPtr classNamePtr)
     {
         var uuid = Marshal.PtrToStringUTF8(uuidPtr)!;
         var className = Marshal.PtrToStringUTF8(classNamePtr)!;
-        return TryCreateSceneInstance(_ctx?.FindType(className), uuid, className) ? (byte)1 : (byte)0;
+        return TryCreateSceneInstance(_ctx?.FindType(className), uuid, className)
+            ? TickHandles.Of(Key(uuid, className))
+            : 0;
     }
 
     internal static bool TryCreateInstance(Type? type, string uuid, string className) =>
@@ -1098,33 +1121,30 @@ public static class Bridge
     }
 
     [UnmanagedCallersOnly]
-    public static void fixedUpdate(IntPtr uuidPtr, IntPtr classNamePtr, float dt)
-    {
-        var uuid = Marshal.PtrToStringUTF8(uuidPtr)!;
-        var className = Marshal.PtrToStringUTF8(classNamePtr)!;
-        RunFixedUpdate(uuid, className, dt);
-    }
+    public static void fixedUpdate(int handle, float dt) => RunFixedUpdate(handle, dt);
 
-    internal static void RunFixedUpdate(string uuid, string className, float dt)
+    internal static void RunFixedUpdate(string uuid, string className, float dt) =>
+        RunFixedUpdate(TickHandles.Of(Key(uuid, className)), dt);
+
+    internal static void RunFixedUpdate(int handle, float dt)
     {
-        if (_instances.TryGetValue(Key(uuid, className), out var instance))
+        if (TickHandles.TryGet(handle, out var entry))
         {
-            RunGuarded(uuid, className, nameof(fixedUpdate), () =>
+            RunKeyed(entry.Key, entry.Uuid, entry.ClassName, nameof(fixedUpdate), () =>
             {
-                instance.tickTimers(dt);
-                instance.fixedUpdate(dt);
-            });
+                entry.Instance.tickTimers(dt);
+                entry.Instance.fixedUpdate(dt);
+            }, bypassFaultGate: false);
         }
     }
 
     [UnmanagedCallersOnly]
-    public static void variableUpdate(IntPtr uuidPtr, IntPtr classNamePtr)
+    public static void variableUpdate(int handle)
     {
-        var uuid = Marshal.PtrToStringUTF8(uuidPtr)!;
-        var className = Marshal.PtrToStringUTF8(classNamePtr)!;
-        if (_instances.TryGetValue(Key(uuid, className), out var instance))
+        if (TickHandles.TryGet(handle, out var entry))
         {
-            RunGuarded(uuid, className, nameof(variableUpdate), () => instance.variableUpdate());
+            RunKeyed(entry.Key, entry.Uuid, entry.ClassName, nameof(variableUpdate),
+                     () => entry.Instance.variableUpdate(), bypassFaultGate: false);
         }
     }
 

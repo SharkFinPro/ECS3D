@@ -48,6 +48,11 @@ internal sealed class Scheduler
     private readonly List<TimerHandle> _timers = new();
     private double _now;
 
+    // Called when the first timer is added and when the last one goes.
+    internal Action? ActivityChanged { get; set; }
+
+    internal bool hasTimers => _timers.Count > 0;
+
     public TimerHandle after(float seconds, Action action)
     {
         if (action == null)
@@ -110,11 +115,22 @@ internal sealed class Scheduler
         }
     }
 
-    internal void Remove(TimerHandle timer) => _timers.Remove(timer);
+    internal void Remove(TimerHandle timer)
+    {
+        if (_timers.Remove(timer) && _timers.Count == 0)
+        {
+            ActivityChanged?.Invoke();
+        }
+    }
 
     private TimerHandle Add(TimerHandle timer)
     {
         _timers.Add(timer);
+        if (_timers.Count == 1)
+        {
+            ActivityChanged?.Invoke();
+        }
+
         return timer;
     }
 

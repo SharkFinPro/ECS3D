@@ -2,6 +2,7 @@
 #define SCRIPTRUNTIME_H
 
 #include <assets/ScriptClassAssets.h>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
@@ -9,6 +10,15 @@
 namespace scripting {
   inline const std::string defaultUserScriptsDir = "scripts/UserScripts";
 }
+
+// Names one attached instance in the per-tick calls; 0 names none. Never reused, so a stale one is harmless.
+using ScriptInstanceHandle = std::int32_t;
+
+// The per-tick calls an instance can need. The values are shared with ScriptBridge.TickNeeds.
+enum class TickNeed {
+  fixedUpdate = 1,
+  variableUpdate = 2
+};
 
 // What ScriptSystem needs from the managed script host: per-instance lifecycle calls and the
 // exposed-field accessors. Behind an interface so ScriptSystem's bookkeeping can run against a fake
@@ -25,15 +35,14 @@ public:
   // compile has succeeded, which is not the same as a compile that produced no classes.
   [[nodiscard]] virtual std::optional<std::vector<ScriptClassInfo>> scriptClassNames() const = 0;
 
-  // True when a managed instance now exists under the pair; false when the class is missing or its
-  // constructor threw.
-  [[nodiscard]] virtual bool attachScript(const char* uuid,
-                                          const char* className) const = 0;
+  // The new instance's handle; 0 when the class is missing or its constructor threw.
+  [[nodiscard]] virtual ScriptInstanceHandle attachScript(const char* uuid,
+                                                          const char* className) const = 0;
 
   // Same, for a scene: uuid is the scene's, and only a SceneScript class can be instantiated. A class of
-  // the wrong kind reports false, like a missing one.
-  [[nodiscard]] virtual bool attachSceneScript(const char* uuid,
-                                               const char* className) const = 0;
+  // the wrong kind reports 0, like a missing one.
+  [[nodiscard]] virtual ScriptInstanceHandle attachSceneScript(const char* uuid,
+                                                               const char* className) const = 0;
 
   // Runs the attached scene script's preview on a temporary instance. A non-finite time asks for the script's
   // previewStart, and time returns as the 0-1 value used. False when there is nothing to preview (no healthy
@@ -55,12 +64,13 @@ public:
   virtual void stop(const char* uuid,
                     const char* className) const = 0;
 
-  virtual void fixedUpdate(const char* uuid,
-                           const char* className,
+  // Whether the instance needs that call. It can change at any time, from any script.
+  [[nodiscard]] virtual bool needsTick(ScriptInstanceHandle handle, TickNeed need) const = 0;
+
+  virtual void fixedUpdate(ScriptInstanceHandle handle,
                            float dt) const = 0;
 
-  virtual void variableUpdate(const char* uuid,
-                              const char* className) const = 0;
+  virtual void variableUpdate(ScriptInstanceHandle handle) const = 0;
 
   // event matches CollisionEvent in ScriptSystem.h (0 = enter, 1 = stay, 2 = exit).
   virtual void onCollision(const char* uuid,

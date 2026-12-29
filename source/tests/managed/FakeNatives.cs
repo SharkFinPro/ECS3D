@@ -71,6 +71,7 @@ internal static unsafe class FakeNatives
     private readonly AudioListenerBindings _audioListener = NativeBindings.AudioListener;
     private readonly EnvironmentBindings _environment = NativeBindings.Environment;
     private readonly PlayerControllerBindings _playerController = NativeBindings.PlayerController;
+    private readonly ScriptTickBindings _scriptTick = NativeBindings.ScriptTick;
 
     internal Scope()
     {
@@ -95,6 +96,8 @@ internal static unsafe class FakeNatives
       NativeBindings.AudioListener = FakeAudioListenerNatives.Make();
       NativeBindings.Environment = FakeEnvironmentNatives.Make();
       NativeBindings.PlayerController = FakePlayerControllerNatives.Make();
+      FakeScriptTickNatives.Needs.Clear();
+      NativeBindings.ScriptTick = FakeScriptTickNatives.Make();
     }
 
     public void Dispose()
@@ -113,6 +116,7 @@ internal static unsafe class FakeNatives
       NativeBindings.AudioListener = _audioListener;
       NativeBindings.Environment = _environment;
       NativeBindings.PlayerController = _playerController;
+      NativeBindings.ScriptTick = _scriptTick;
 
       foreach (var ptr in Allocated)
       {

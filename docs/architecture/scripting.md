@@ -159,6 +159,22 @@ mid-run (or whose object is destroyed) is stopped and detached by an orphan swee
 and after every scene edit. The sweep matches by component identity, not by (uuid, class) key, so
 a re-added script of the same class gets a fresh instance rather than inheriting the stale one.
 
+## Per-tick calls
+
+An instance gets `fixedUpdate` and `variableUpdate` calls only when it needs them, so a script that overrides neither
+and has no timer costs no managed transition per tick. It needs `variableUpdate` when its class, or a base class below
+`ScriptBase` or `SceneScript`, overrides it. It needs `fixedUpdate` when that is overridden in the same sense, or while
+it has a timer, since the fixed update drives the timers. `start`, `stop` and events are unaffected.
+
+Attaching an instance gives it an integer handle (`ScriptInstanceHandle`), which the two per-tick calls take instead
+of the uuid and class name. A handle is never reused, so one that outlives its instance does nothing. The bridge
+(`TickHandles.cs`) reports each handle's needs through `ScriptTickBindings` as they change: on attach, when the first
+timer is added or the last one goes, and on a fault or detach, which leave it needing nothing. The report is
+immediate, so a timer scheduled on an instance the pass has not reached yet ticks in that same pass. `ScriptSystem`
+asks `ScriptRuntime::needsTick` as it visits each instance.
+
+`ScriptTickBenchmarkTest.cpp` (disabled) times `ScriptSystem` over idle scripts against the fake runtime.
+
 ## Scene scripts
 
 A scene can carry scripts of its own (`SceneAsset::getScripts`), written as a `SceneScript`: a managed sibling of

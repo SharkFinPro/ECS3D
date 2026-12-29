@@ -26,13 +26,13 @@ public:
 
   [[nodiscard]] bool reloadScripts() const override;
 
-  // True when a managed instance now exists under the pair; false when the class is missing (renamed,
-  // deleted, or the user scripts failed to compile) or its constructor threw.
-  [[nodiscard]] bool attachScript(const char* uuid,
-                                  const char* className) const override;
+  // 0 when the class is missing (renamed, deleted, or the user scripts failed to compile) or its
+  // constructor threw.
+  [[nodiscard]] ScriptInstanceHandle attachScript(const char* uuid,
+                                                  const char* className) const override;
 
-  [[nodiscard]] bool attachSceneScript(const char* uuid,
-                                       const char* className) const override;
+  [[nodiscard]] ScriptInstanceHandle attachSceneScript(const char* uuid,
+                                                       const char* className) const override;
 
   [[nodiscard]] bool previewSceneScript(const char* uuid,
                                         const char* className,
@@ -51,12 +51,12 @@ public:
   void stop(const char* uuid,
             const char* className) const override;
 
-  void fixedUpdate(const char* uuid,
-                   const char* className,
+  [[nodiscard]] bool needsTick(ScriptInstanceHandle handle, TickNeed need) const override;
+
+  void fixedUpdate(ScriptInstanceHandle handle,
                    float dt) const override;
 
-  void variableUpdate(const char* uuid,
-                      const char* className) const override;
+  void variableUpdate(ScriptInstanceHandle handle) const override;
 
   // Forward a collision event to one script instance. event matches CollisionEvent in ScriptSystem.h
   // (0 = enter, 1 = stay, 2 = exit); kept as a raw int here so the ABI layer stays free of scripting's
@@ -128,14 +128,14 @@ public:
   [[nodiscard]] bool isInitialized() const { return m_initialized; }
 
 private:
-  using AttachScriptFn = bool(*)(const char*, const char*);
+  using AttachScriptFn = ScriptInstanceHandle(*)(const char*, const char*);
   using PreviewSceneScriptFn = bool(*)(const char*, const char*, float*);
   using IsHealthyFn = bool(*)(const char*, const char*);
   using DetachScriptFn = void(*)(const char*, const char*);
   using StartFn = void(*)(const char*, const char*);
   using StopFn = void(*)(const char*, const char*);
-  using FixedUpdateFn = void(*)(const char*, const char*, float);
-  using VariableUpdateFn = void(*)(const char*, const char*);
+  using FixedUpdateFn = void(*)(ScriptInstanceHandle, float);
+  using VariableUpdateFn = void(*)(ScriptInstanceHandle);
   using OnCollisionFn = void(*)(const char*, const char*, const char*, int);
   using OnSceneEventFn = void(*)(const char*, const char*, int, const char*, int);
   using ReloadFn = bool(*)();

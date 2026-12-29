@@ -48,6 +48,8 @@ add_library(ECS3DScriptingCore
   bindings/PlayerControllerBindings.h
   bindings/LogBindings.cpp
   bindings/LogBindings.h
+  bindings/ScriptTickBindings.cpp
+  bindings/ScriptTickBindings.h
   bindings/InputState.cpp
   bindings/InputState.h
 )
