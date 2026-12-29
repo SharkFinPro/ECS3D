@@ -1,6 +1,6 @@
 # Starter Scripts
 
-ECS3D ships 22 ready-made C# scripts in `source/libs/scripting/UserScripts/Starters/`. Drop one on an object
+ECS3D ships 23 ready-made C# scripts in `source/libs/scripting/UserScripts/Starters/`. Drop one on an object
 (or add it to a scene) and it does something visible with no edits. Read them as examples, copy them, or use
 them as they are.
 
@@ -302,6 +302,28 @@ already held when the script starts is not a press.
 
 The launch replaces the body's velocity. When played in the editor, a Ctrl+click or gizmo drag on a body is
 also forwarded as input and can grab it. Events: none. Showcase use: used by Physics Playground (Player 0).
+
+### PickUp
+
+Object script for a player's body. A key picks up the nearest rigid body in reach, carries it as a child of this
+object and drops it on the next press. While carried, the body has no gravity and its collider is a trigger. Both
+are restored when it is let go: on the drop, when something else moves it, or when the script is removed or
+reloaded or the scene stops. After a script error the body stays carried until a removal, reload or scene stop.
+Destroying the carrying object destroys what it carries, unless its children are kept.
+
+It leaves alone other players' bodies, objects with a parent or children (so no compound bodies) and objects with a
+hinge or fixed joint. Do not let it pick up a body that others are joined to: it cannot tell.
+
+A floor or wall between this object and the hold point pulls the carried body closer, by a distance judged from the
+body's scale. In a tight spot it can end up inside this object, and physics pushes them apart on the drop.
+
+| Label | Type | Default |
+|-------|------|---------|
+| Pick Up Key | string (key name) | E |
+| Reach | float (world units) | 4 |
+| Hold Offset | vector (this object's frame) | (0, 0.5, -2) |
+
+Events: none. Showcase use: none.
 
 ### ColorOnHit
 

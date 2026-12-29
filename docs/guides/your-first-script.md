@@ -102,7 +102,8 @@ To reach other objects, use `World`:
   `World.setParent(uuid, parentUuid)` moves an object under another one (`""` for the scene root) and keeps it where
   it is; pass `false` as a third argument to keep its position relative to the parent instead. It returns false for a
   move that would make a loop, an unknown or destroyed object, or a stopped scene, and stopping the scene undoes it.
-  An object with its own rigid body keeps falling and colliding under its new parent.
+  An object with its own rigid body keeps falling and colliding under its new parent. To spawn straight under a
+  parent, use `World.spawn` or `World.spawnPrefab` with a position, a rotation and a parent uuid; both are world space.
 - `World.spawnEffect(effectUuid, position)` (or with a rotation in degrees as a third argument) plays a particle
   effect once where you say. The object removes itself when the effect has finished, so a looping effect stays until
   you destroy it.

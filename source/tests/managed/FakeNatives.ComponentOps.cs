@@ -12,7 +12,7 @@ internal static unsafe class FakeComponentOpsNatives
   private static byte OpsHasComponent(IntPtr u, IntPtr type)
   {
     Rec("ComponentOps.hasComponent", u, type);
-    return Flag("ComponentOps.hasComponent");
+    return FlagFor("ComponentOps.hasComponent", type);
   }
 
   [UnmanagedCallersOnly]

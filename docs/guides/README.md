@@ -11,7 +11,7 @@ Short, practical guides for people who have the engine built and want to make so
 - [Audio](audio.md): import sounds, play them from an object or a script, place the listener and set volumes.
 - [Your first script](your-first-script.md): write a C# script for an object, expose fields and hot reload it.
 - [Scene scripts and events](scene-scripts-and-events.md): scene-wide scripts, and events between scripts.
-- [Starter scripts](starter-scripts.md): the 22 ready-made scripts, their fields, events and where the samples use
+- [Starter scripts](starter-scripts.md): the 23 ready-made scripts, their fields, events and where the samples use
   them.
 - [Project file reference](project-file-reference.md): the field names, units and defaults of `project.ecs3d`,
   for writing it by hand or with a tool.
