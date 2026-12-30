@@ -52,6 +52,26 @@ A view's `ViewObjectIds` changes only through these messages, so it cannot drop 
 looks the uuid up in the scene it shows, ignores an entry with an unknown id or uuid, and forgets the table with the
 connection. A malformed message (a count that does not match the payload, or id 0) is refused whole.
 
+### Transform entries
+
+`data/TransformWire.{h,cpp}` encodes one object's entry of a transform delta. A `stateDelta` does not use it: it
+carries whole transforms as raw floats. An entry is a flags byte (1 position, 2 rotation, 4 scale, 8 new cell,
+16 exact), the id as a LEB128 varint of at most 5 bytes, and then what the flags name. An exact entry is the three
+parts as raw floats, with no other flag. Any other holds, in this order, those present of:
+
+- the new cell: three zigzag varints, each within 2^22 of zero;
+- the position: three `int16` offsets in steps of 1/256 unit from the center of the cell, which is 256 units wide.
+  The error stays under 0.005 units (1 mm) at any distance, up to the 2^30 units a cell reaches;
+- the rotation: three 16 bit fractions of a turn, decoded into (-180, 180], so multiples of 45 degrees are exact;
+- the scale: a raw `vec3`.
+
+The caller holds the cell, which starts at zero for each message, and a new cell holds for that entry and the
+later ones. `unpackEntry` refuses an unknown flag, no flag, a new cell without a position, an overlong number or a
+cell out of range.
+
+Rotations go as Euler angles because `Transform` stores them: a quaternion would come back as other angles. An entry
+refers to nothing sent before the message it is in (no differences from earlier values).
+
 Edits flow the other way as typed commands (`editComponent`, `sceneEdit`, `sceneControl`, `loadProject`, `addAsset`,
 `renameAsset`, `removeAsset`, `projectRoot`, `terrainEdit`, and the editor's `terrainChunks` upload) that only a
 connection authorized as `Role::editor` on an `--edit` server may send. An undo or redo wraps its commands in

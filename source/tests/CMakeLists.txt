@@ -312,6 +312,7 @@ add_executable(${PROJECT_NAME}
   ProjectSerializerLogTest.cpp
   ObjectIdsTest.cpp
   StateDeltaTest.cpp
+  TransformWireTest.cpp
   StateDeltaStreamTest.cpp
   TransformInterpolatorTest.cpp
   StatusPayloadTest.cpp

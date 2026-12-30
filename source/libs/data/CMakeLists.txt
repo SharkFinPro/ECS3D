@@ -66,6 +66,8 @@ add_library(${PROJECT_NAME}
   StateDeltaStream.h
   TransformInterpolator.cpp
   TransformInterpolator.h
+  TransformWire.cpp
+  TransformWire.h
   WireTypes.h
   WorldUnits.h
   assets/AssetRecordValidation.cpp
