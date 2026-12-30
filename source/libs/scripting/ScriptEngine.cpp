@@ -13,6 +13,7 @@
 #include "bindings/AudioSourceBindings.h"
 #include "bindings/AudioListenerBindings.h"
 #include "bindings/EnvironmentBindings.h"
+#include "bindings/PostProcessingBindings.h"
 #include "bindings/PlayerControllerBindings.h"
 #include "bindings/LogBindings.h"
 #include "bindings/ScriptFaultBindings.h"
@@ -189,6 +190,11 @@ void ScriptEngine::registerBindings(const std::string& assemblyPath,
   const auto registerScriptFault = reinterpret_cast<RegisterScriptFaultFn>(
     m_host->getDelegate(assemblyPath, typeName, "registerScriptFaultBindings"));
   registerScriptFault(ScriptFaultBindingsProvider::getBindings());
+
+  using RegisterPostProcessingFn = void(*)(PostProcessingBindings);
+  const auto registerPostProcessing = reinterpret_cast<RegisterPostProcessingFn>(
+    m_host->getDelegate(assemblyPath, typeName, "registerPostProcessingBindings"));
+  registerPostProcessing(PostProcessingBindingsProvider::getBindings());
 }
 
 bool ScriptEngine::reloadScripts() const

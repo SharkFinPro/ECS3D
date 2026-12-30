@@ -63,6 +63,10 @@ crosses once and records one edit, and only when the stored sky or fog changed. 
 `World.tryGetEnvironment`. The managed wrapper is `SceneEnvironment`, since a class named `Environment` would make
 `System.Environment` ambiguous in scripts.
 `AudioListenerBindings` covers `active`, reached via `World.tryGetAudioListener`, with the same replication rule.
+`PostProcessingBindings` covers every field of `PostEffects`, reached via `World.tryGetPostProcessing`, with the same
+replication rule. Every setter goes through `PostProcessing::setEffects`, so clamping and refusal live in the
+component. The tone map crosses as an int, and one that names no `ToneMap` is ignored. A script that changes a value
+every tick, such as an exposure fade, sends one component edit per tick. Stopping the scene discards what scripts set.
 `WorldBindings::playSound` queues a one-shot [sound](replication.md) on `BindingContext` rather than changing the
 scene: it takes the clip uuid, position, volume (clamped to [0, 1]) and group, and returns false, queuing nothing, for a
 clip that is no `AssetType::Audio` record, a non-finite number, an unknown group, a stopped scene or a full tick.
