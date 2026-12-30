@@ -572,10 +572,7 @@ public static class Bridge
 
         var result = ScriptCompiler.Compile(sourceFiles, _debug);
 
-        foreach (var diag in result.Warnings)
-        {
-            Log.info($"    {diag}");
-        }
+        logWarnings(result.Warnings);
 
         if (!result.Success)
         {
@@ -604,6 +601,30 @@ public static class Bridge
         }
 
         return true;
+    }
+
+    private const int MaxObsoleteWarnings = 10;
+
+    // Calls to obsolete members are raised to warnings so their authors see them, a bounded number of them.
+    internal static void logWarnings(IReadOnlyList<Diagnostic> warnings)
+    {
+        var obsolete = 0;
+        foreach (var diag in warnings)
+        {
+            if (diag.Id is not ("CS0612" or "CS0618"))
+            {
+                Log.info($"    {diag}");
+            }
+            else if (++obsolete <= MaxObsoleteWarnings)
+            {
+                Log.warn($"    {diag}");
+            }
+        }
+
+        if (obsolete > MaxObsoleteWarnings)
+        {
+            Log.warn($"    {obsolete - MaxObsoleteWarnings} more calls to obsolete members were not listed.");
+        }
     }
 
     [UnmanagedCallersOnly]

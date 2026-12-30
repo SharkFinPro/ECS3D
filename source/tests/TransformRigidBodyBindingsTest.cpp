@@ -16,6 +16,7 @@
 #include "objects/components/RigidBody.h"
 #include "objects/components/Transform.h"
 
+#include <glm/geometric.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <glm/mat4x4.hpp>
@@ -98,6 +99,123 @@ namespace {
 
     // The local getter of the same object differs, so the world one really did combine.
     fixtures::expectNear("local scale", readVec3(transform.getLocalScale, uuid), glm::vec3(3, 3, 3));
+  }
+
+  // A grandchild of two rotated, scaled and offset parents.
+  std::shared_ptr<Object> addNestedChild(const fixtures::Scene& scene)
+  {
+    const auto root = fixtures::addObject(scene, "root", glm::vec3(10, -3, 7), glm::vec3(2, 3, 0.5f));
+    fixtures::transformOf(root)->setRotation(glm::vec3(20, 135, -40));
+    const auto middle = fixtures::addChildObject(scene, "middle", root);
+    fixtures::transformOf(middle)->setPosition(glm::vec3(1, 2, 3));
+    fixtures::transformOf(middle)->setRotation(glm::vec3(-15, 80, 10));
+    fixtures::transformOf(middle)->setScale(glm::vec3(0.5f, 1.5f, 4));
+    const auto child = fixtures::addChildObject(scene, "child", middle);
+    fixtures::transformOf(child)->setPosition(glm::vec3(0.3f, -0.7f, 1.1f));
+    fixtures::transformOf(child)->setRotation(glm::vec3(5, -100, 33));
+    fixtures::transformOf(child)->setScale(glm::vec3(1.3f, 0.7f, 2.1f));
+    return child;
+  }
+
+  TEST_F(TransformRigidBodyBindingsTest, TransformWorldSettersConvertThroughTheParents)
+  {
+    const auto uuid = uuidOf(addNestedChild(scene));
+
+    transform.setWorldPosition(handleOf(uuid), 4.0f, 5.0f, -6.0f);
+    transform.setWorldRotation(handleOf(uuid), 10.0f, 20.0f, 30.0f);
+    transform.setWorldScale(handleOf(uuid), 2.0f, 3.0f, 4.0f);
+
+    fixtures::expectNear("position", readVec3(transform.getPosition, uuid), glm::vec3(4, 5, -6), 1e-3f);
+    fixtures::expectNear("rotation", readVec3(transform.getRotation, uuid), glm::vec3(10, 20, 30), 1e-3f);
+    fixtures::expectNear("scale", readVec3(transform.getScale, uuid), glm::vec3(2, 3, 4), 1e-4f);
+    EXPECT_GT(glm::length(readVec3(transform.getLocalPosition, uuid) - glm::vec3(4, 5, -6)), 1.0f);
+  }
+
+  TEST_F(TransformRigidBodyBindingsTest, TransformWritingBackAWorldReadMovesNothing)
+  {
+    const auto child = addNestedChild(scene);
+    const auto uuid = uuidOf(child);
+    const auto handle = handleOf(uuid);
+    const auto position = readVec3(transform.getLocalPosition, uuid);
+    const auto rotation = readVec3(transform.getLocalRotation, uuid);
+    const auto scale = readVec3(transform.getLocalScale, uuid);
+    const auto stamp = fixtures::transformOf(child)->getLocalUpdateID();
+
+    for (int i = 0; i < 100; ++i)
+    {
+      const auto worldPosition = readVec3(transform.getPosition, uuid);
+      const auto worldRotation = readVec3(transform.getRotation, uuid);
+      const auto worldScale = readVec3(transform.getScale, uuid);
+      transform.setWorldPosition(handle, worldPosition.x, worldPosition.y, worldPosition.z);
+      transform.setWorldRotation(handle, worldRotation.x, worldRotation.y, worldRotation.z);
+      transform.setWorldScale(handle, worldScale.x, worldScale.y, worldScale.z);
+    }
+
+    EXPECT_EQ(readVec3(transform.getLocalPosition, uuid), position);
+    EXPECT_EQ(readVec3(transform.getLocalRotation, uuid), rotation);
+    EXPECT_EQ(readVec3(transform.getLocalScale, uuid), scale);
+    EXPECT_EQ(fixtures::transformOf(child)->getLocalUpdateID(), stamp);
+
+    transform.setWorldPosition(handle, 0.0f, 0.0f, 0.0f);
+    EXPECT_GT(fixtures::transformOf(child)->getLocalUpdateID(), stamp);
+  }
+
+  TEST_F(TransformRigidBodyBindingsTest, TransformWorldSettersOnARootSetItsOwnValues)
+  {
+    const auto uuid = uuidOf(fixtures::addObject(scene, "object"));
+
+    transform.setWorldPosition(handleOf(uuid), 1.0f, 2.0f, 3.0f);
+    transform.setWorldRotation(handleOf(uuid), 10.0f, 200.0f, 30.0f);
+    transform.setWorldScale(handleOf(uuid), 4.0f, 5.0f, 6.0f);
+
+    EXPECT_EQ(readVec3(transform.getLocalPosition, uuid), glm::vec3(1, 2, 3));
+    EXPECT_EQ(readVec3(transform.getLocalRotation, uuid), glm::vec3(10, 200, 30));
+    EXPECT_EQ(readVec3(transform.getLocalScale, uuid), glm::vec3(4, 5, 6));
+  }
+
+  TEST_F(TransformRigidBodyBindingsTest, TransformWorldSettersKeepTheAxisAParentFlattens)
+  {
+    const auto parent = fixtures::addObject(scene, "parent", glm::vec3(0), glm::vec3(2, 0, 2));
+    const auto child = fixtures::addChildObject(scene, "child", parent);
+    fixtures::transformOf(child)->setPosition(glm::vec3(1, 7, 1));
+    fixtures::transformOf(child)->setScale(glm::vec3(1, 7, 1));
+    const auto uuid = uuidOf(child);
+
+    transform.setWorldPosition(handleOf(uuid), 4.0f, 5.0f, 6.0f);
+    transform.setWorldScale(handleOf(uuid), 4.0f, 5.0f, 6.0f);
+
+    fixtures::expectNear("position", readVec3(transform.getLocalPosition, uuid), glm::vec3(2, 7, 3), 1e-4f);
+    fixtures::expectNear("scale", readVec3(transform.getLocalScale, uuid), glm::vec3(2, 7, 3), 1e-4f);
+  }
+
+  TEST_F(TransformRigidBodyBindingsTest, TransformWorldSettersRefuseANonFiniteValueOnAChild)
+  {
+    const auto uuid = uuidOf(addNestedChild(scene));
+    const auto position = readVec3(transform.getLocalPosition, uuid);
+    const auto scale = readVec3(transform.getLocalScale, uuid);
+    constexpr float nan = std::numeric_limits<float>::quiet_NaN();
+
+    transform.setWorldPosition(handleOf(uuid), nan, 5.0f, 5.0f);
+    transform.setWorldScale(handleOf(uuid), nan, 5.0f, 5.0f);
+    EXPECT_EQ(readVec3(transform.getLocalPosition, uuid), position);
+    EXPECT_EQ(readVec3(transform.getLocalScale, uuid), scale);
+
+    transform.setWorldScale(handleOf(uuid), 5.0f, 5.0f, 5.0f);
+    EXPECT_NE(readVec3(transform.getLocalScale, uuid), scale);
+  }
+
+  TEST_F(TransformRigidBodyBindingsTest, TransformWorldBatchPlacesAChildListedAfterItsParent)
+  {
+    const auto parent = fixtures::addObject(scene, "parent", glm::vec3(1, 0, 0), glm::vec3(2));
+    const auto child = fixtures::addChildObject(scene, "child", parent);
+    std::vector<uint64_t> handles = { handleOf(uuidOf(parent)), handleOf(uuidOf(child)), 0 };
+    const std::vector<glm::vec3> positions = { { 10, 0, 0 }, { 12, 4, 0 }, { 1, 1, 1 } };
+
+    EXPECT_EQ(transform.setWorldPositions(handles.data(), 3, positions.data()), 2);
+
+    fixtures::expectNear("parent", readVec3(transform.getPosition, uuidOf(parent)), positions[0], 1e-4f);
+    fixtures::expectNear("child", readVec3(transform.getPosition, uuidOf(child)), positions[1], 1e-4f);
+    EXPECT_EQ(handles[2], 0u);
   }
 
   TEST_F(TransformRigidBodyBindingsTest, TransformSetScaleAndRotationWriteTheLocalValues)

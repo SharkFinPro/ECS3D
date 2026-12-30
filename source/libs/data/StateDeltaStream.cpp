@@ -12,8 +12,10 @@ std::optional<net::Message> StateDeltaStream::next(const ObjectManager& objectMa
   // Read before packing, so a write made after it is never skipped by the next call.
   const auto packedAt = Transform::latestUpdateID();
 
+  m_ids.retireMissing(objectManager);
+
   net::Message message(net::MessageType::stateDelta);
-  const auto count = replication::packStateDelta(message, objectManager, m_changedAfter, clock);
+  const auto count = replication::packStateDelta(message, objectManager, m_ids, m_changedAfter, clock);
   m_changedAfter = packedAt;
 
   if (count == 0)

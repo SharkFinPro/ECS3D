@@ -146,6 +146,7 @@ public class ShippedScriptsCompileTests : IDisposable
 
     Assert.True(result.Success, $"Set '{set}' failed to compile:{Environment.NewLine}{Describe(result)}");
     Assert.Empty(result.DuplicateMessages);
+    Assert.Empty(result.Warnings.Where(w => w.Id is "CS0612" or "CS0618").Select(w => w.ToString()));
     Assert.Empty(UnsupportedFields(result.Assembly!));
   }
 

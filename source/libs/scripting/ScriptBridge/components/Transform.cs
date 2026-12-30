@@ -34,6 +34,10 @@ public unsafe struct TransformBindings
     public delegate* unmanaged<IntPtr, ulong> acquireHandle;
     public delegate* unmanaged<ulong*, int, Vector3*, int> getPositions;
     public delegate* unmanaged<ulong*, int, Vector3*, int> setPositions;
+    public delegate* unmanaged<ulong, float, float, float, TransformAccess> setWorldPosition;
+    public delegate* unmanaged<ulong, float, float, float, TransformAccess> setWorldRotation;
+    public delegate* unmanaged<ulong, float, float, float, TransformAccess> setWorldScale;
+    public delegate* unmanaged<ulong*, int, Vector3*, int> setWorldPositions;
 }
 
 // One warning a window for all wrappers: a stop() reading many destroyed objects would otherwise log each one.
@@ -84,11 +88,68 @@ public unsafe class Transform
         _uuid = uuid;
     }
 
-    public Vector3 getPosition() => read(NativeBindings.Transform.getPosition);
+    // World values combine the object's own with its parents'. Local values are the object's own, in its
+    // parent's frame. A root object's are the same. Writing back a value just read in the same space moves
+    // nothing. Rotations are Euler angles in degrees.
+    public Vector3 getWorldPosition() => read(NativeBindings.Transform.getPosition);
 
-    public Vector3 getScale() => read(NativeBindings.Transform.getScale);
+    public Vector3 getWorldRotation() => read(NativeBindings.Transform.getRotation);
 
-    public Vector3 getRotation() => read(NativeBindings.Transform.getRotation);
+    public Vector3 getWorldScale() => read(NativeBindings.Transform.getScale);
+
+    public Vector3 getLocalPosition() => read(NativeBindings.Transform.getLocalPosition);
+
+    public Vector3 getLocalRotation() => read(NativeBindings.Transform.getLocalRotation);
+
+    public Vector3 getLocalScale() => read(NativeBindings.Transform.getLocalScale);
+
+    // Short names for the world getters.
+    public Vector3 getPosition() => getWorldPosition();
+
+    public Vector3 getRotation() => getWorldRotation();
+
+    public Vector3 getScale() => getWorldScale();
+
+    public void setWorldPosition(float x, float y, float z)
+        => write(NativeBindings.Transform.setWorldPosition, x, y, z);
+
+    public void setWorldPosition(Vector3 position) => setWorldPosition(position.X, position.Y, position.Z);
+
+    public void setWorldRotation(float x, float y, float z)
+        => write(NativeBindings.Transform.setWorldRotation, x, y, z);
+
+    public void setWorldRotation(Vector3 rotation) => setWorldRotation(rotation.X, rotation.Y, rotation.Z);
+
+    // Scale combines axis by axis, without regard to rotation.
+    public void setWorldScale(float x, float y, float z) => write(NativeBindings.Transform.setWorldScale, x, y, z);
+
+    public void setWorldScale(Vector3 scale) => setWorldScale(scale.X, scale.Y, scale.Z);
+
+    public void setLocalPosition(float x, float y, float z)
+        => write(NativeBindings.Transform.setPosition, x, y, z);
+
+    public void setLocalPosition(Vector3 position) => setLocalPosition(position.X, position.Y, position.Z);
+
+    public void setLocalRotation(float x, float y, float z)
+        => write(NativeBindings.Transform.setRotation, x, y, z);
+
+    public void setLocalRotation(Vector3 rotation) => setLocalRotation(rotation.X, rotation.Y, rotation.Z);
+
+    public void setLocalScale(float x, float y, float z) => write(NativeBindings.Transform.setScale, x, y, z);
+
+    public void setLocalScale(Vector3 scale) => setLocalScale(scale.X, scale.Y, scale.Z);
+
+    [Obsolete("setPosition sets the local position. Use setLocalPosition or setWorldPosition.")]
+    public void setPosition(float x, float y, float z) => setLocalPosition(x, y, z);
+
+    [Obsolete("setPosition sets the local position. Use setLocalPosition or setWorldPosition.")]
+    public void setPosition(Vector3 position) => setLocalPosition(position);
+
+    [Obsolete("setRotation sets the local rotation. Use setLocalRotation or setWorldRotation.")]
+    public void setRotation(float x, float y, float z) => setLocalRotation(x, y, z);
+
+    [Obsolete("setScale sets the local scale. Use setLocalScale or setWorldScale.")]
+    public void setScale(float x, float y, float z) => setLocalScale(x, y, z);
 
     // World orientation, identity when the object has no Transform. Scale is not part of it, so a mirrored
     // object or parent changes how the object looks and not which way it faces.
@@ -110,28 +171,12 @@ public unsafe class Transform
 
     public Vector3 getUp() => Vector3.Transform(Vector3.UnitY, getOrientation());
 
-    public void setScale(float x, float y, float z) => write(NativeBindings.Transform.setScale, x, y, z);
-
-    public void setRotation(float x, float y, float z) => write(NativeBindings.Transform.setRotation, x, y, z);
-
+    // Adds to the local position.
     public void move(float x, float y, float z) => write(NativeBindings.Transform.move, x, y, z);
 
     public void start() => run(NativeBindings.Transform.start);
 
     public void stop() => run(NativeBindings.Transform.stop);
-
-    // getPosition/getScale/getRotation are parent-combined (world); these read this object's own local
-    // values.
-    public Vector3 getLocalPosition() => read(NativeBindings.Transform.getLocalPosition);
-
-    public Vector3 getLocalScale() => read(NativeBindings.Transform.getLocalScale);
-
-    public Vector3 getLocalRotation() => read(NativeBindings.Transform.getLocalRotation);
-
-    // Overwrites the local position outright (setScale/setRotation's sibling); move() is additive.
-    public void setPosition(float x, float y, float z) => write(NativeBindings.Transform.setPosition, x, y, z);
-
-    public void setPosition(Vector3 position) => setPosition(position.X, position.Y, position.Z);
 
     internal static int getPositions(ReadOnlySpan<Transform> transforms, Span<Vector3> positions)
     {
@@ -175,7 +220,7 @@ public unsafe class Transform
         return reached;
     }
 
-    internal static int setPositions(ReadOnlySpan<Transform> transforms, ReadOnlySpan<Vector3> positions)
+    internal static int setLocalPositions(ReadOnlySpan<Transform> transforms, ReadOnlySpan<Vector3> positions)
     {
         requireLength(positions.Length, transforms.Length, nameof(positions));
 
@@ -214,6 +259,54 @@ public unsafe class Transform
         }
 
         return reached;
+    }
+
+    // A stale handle is retried by running the whole batch again, not that entry alone afterwards: a parent set
+    // after its child would carry the child off the position it was given.
+    internal static int setWorldPositions(ReadOnlySpan<Transform> transforms, ReadOnlySpan<Vector3> positions)
+    {
+        requireLength(positions.Length, transforms.Length, nameof(positions));
+
+        ulong[]? rented = null;
+        Span<ulong> handles = transforms.Length <= StackHandles
+            ? stackalloc ulong[StackHandles]
+            : (rented = ArrayPool<ulong>.Shared.Rent(transforms.Length));
+        handles = handles[..transforms.Length];
+        gather(transforms, handles);
+
+        int reached;
+        fixed (ulong* handlePtr = handles)
+        fixed (Vector3* positionPtr = positions)
+        {
+            reached = NativeBindings.Transform.setWorldPositions(handlePtr, handles.Length, positionPtr);
+            if (reacquireStale(transforms, handles))
+            {
+                gather(transforms, handles);
+                reached = NativeBindings.Transform.setWorldPositions(handlePtr, handles.Length, positionPtr);
+            }
+        }
+
+        if (rented != null)
+        {
+            ArrayPool<ulong>.Shared.Return(rented);
+        }
+
+        return reached;
+    }
+
+    // Whether any handle the native side zeroed was acquired again.
+    private static bool reacquireStale(ReadOnlySpan<Transform> transforms, ReadOnlySpan<ulong> handles)
+    {
+        var any = false;
+        for (var i = 0; i < handles.Length; i++)
+        {
+            if (handles[i] == 0 && transforms[i] is { _handle: not 0 } transform)
+            {
+                any |= transform.acquire();
+            }
+        }
+
+        return any;
     }
 
     private static void requireLength(int length, int needed, string name)

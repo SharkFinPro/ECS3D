@@ -82,14 +82,14 @@ public class PickUp : ScriptBase
     // The objects in reach that can be carried, nearest first.
     private List<string> candidates()
     {
-        Vector3 position = transform.getPosition();
+        Vector3 position = transform.getWorldPosition();
         var found = new List<(float distance, string uuid)>();
 
         foreach (string uuid in overlapSphere(position, m_reach))
         {
             if (canCarry(uuid) && World.tryGetTransform(uuid, out Transform other))
             {
-                found.Add((Vector3.DistanceSquared(position, other.getPosition()), uuid));
+                found.Add((Vector3.DistanceSquared(position, other.getWorldPosition()), uuid));
             }
         }
 
@@ -108,7 +108,7 @@ public class PickUp : ScriptBase
     {
         if (World.tryGetTransform(m_held, out Transform heldTransform))
         {
-            heldTransform.setPosition(m_holdOffset);
+            heldTransform.setLocalPosition(m_holdOffset);
             stopShort(heldTransform);
         }
 
@@ -123,17 +123,17 @@ public class PickUp : ScriptBase
     // not start inside or beyond it.
     private void stopShort(Transform heldTransform)
     {
-        Vector3 origin = transform.getPosition();
-        Vector3 toHeld = heldTransform.getPosition() - origin;
+        Vector3 origin = transform.getWorldPosition();
+        Vector3 toHeld = heldTransform.getWorldPosition() - origin;
         float distance = toHeld.Length();
 
-        Vector3 scale = Vector3.Abs(heldTransform.getScale());
+        Vector3 scale = Vector3.Abs(heldTransform.getWorldScale());
         float clearance = MathF.Max(scale.X, MathF.Max(scale.Y, scale.Z));
 
         // The carried body is a trigger, which the ray passes through.
         if (distance > 0.0f && raycast(origin, toHeld, distance + clearance, out RaycastHit hit))
         {
-            heldTransform.setPosition(m_holdOffset * (MathF.Max(hit.distance - clearance, 0.0f) / distance));
+            heldTransform.setLocalPosition(m_holdOffset * (MathF.Max(hit.distance - clearance, 0.0f) / distance));
         }
     }
 

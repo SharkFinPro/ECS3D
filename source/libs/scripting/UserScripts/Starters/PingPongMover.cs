@@ -79,7 +79,7 @@ public class PingPongMover : ScriptBase
             Vector3 position = m_start + m_offset * shaped;
             displacement = position - m_current;
             m_current = position;
-            transform.setPosition(position);
+            transform.setLocalPosition(position);
         }
 
         if (m_carryRiders && displacement != Vector3.Zero && m_riders.Count > 0)
@@ -105,14 +105,14 @@ public class PingPongMover : ScriptBase
     // assumed). Any other shape falls back to the Y scale alone, which is a half-extent.
     private float topHeight()
     {
-        float height = transform.getPosition().Y;
+        float height = transform.getWorldPosition().Y;
         if (World.tryGetCollider(EntityId, out Collider collider) && collider.getShape() == ColliderShape.Box &&
             collider.tryGetBoxOffset(out Vector3 offset) && collider.tryGetBoxSize(out Vector3 size))
         {
-            return height + (offset.Y + size.Y) * transform.getScale().Y;
+            return height + (offset.Y + size.Y) * transform.getWorldScale().Y;
         }
 
-        return height + transform.getScale().Y;
+        return height + transform.getWorldScale().Y;
     }
 
     private void carryRiders(Vector3 displacement)
@@ -126,11 +126,11 @@ public class PingPongMover : ScriptBase
                 continue;
             }
 
-            Vector3 position = rider.getPosition();
+            Vector3 position = rider.getWorldPosition();
             bool isRoot = Vector3.DistanceSquared(position, rider.getLocalPosition()) < 1e-6f;
             if (isRoot && position.Y >= top)
             {
-                rider.setPosition(position + displacement);
+                rider.setLocalPosition(position + displacement);
             }
         }
     }

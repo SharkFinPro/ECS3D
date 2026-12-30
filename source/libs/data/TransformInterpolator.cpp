@@ -68,7 +68,8 @@ void TransformInterpolator::setDelay(const double seconds)
 
 void TransformInterpolator::beforeApply(const net::Message& message)
 {
-  if (message.getType() == net::MessageType::stateDelta)
+  // objectIds changes nothing in the scene.
+  if (message.getType() == net::MessageType::stateDelta || message.getType() == net::MessageType::objectIds)
   {
     return;
   }
@@ -98,16 +99,17 @@ void TransformInterpolator::beforeApply(const net::Message& message)
   }
 }
 
-void TransformInterpolator::receive(const ObjectManager& objectManager, const net::Message& message)
+void TransformInterpolator::receive(const ObjectManager& objectManager, const net::Message& message,
+                                    const ViewObjectIds& ids)
 {
   if (m_delay <= 0.0 || m_status == SceneStatus::stopped)
   {
     settleAndClear();
-    replication::unpackStateDelta(objectManager, message);
+    replication::unpackStateDelta(objectManager, message, ids);
     return;
   }
 
-  const auto clock = replication::readStateDelta(message,
+  const auto clock = replication::readStateDelta(message, ids,
     [&](const replication::StateDeltaEntry& entry, const replication::StateDeltaClock& header) {
       const auto object = objectManager.getObjectByUUID(entry.uuid);
       const auto transform = object ? object->getComponent<Transform>(ComponentType::transform) : nullptr;

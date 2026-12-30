@@ -43,7 +43,7 @@ public class LookAtTarget : ScriptBase
             return;
         }
 
-        Vector3 delta = target.getPosition() - transform.getPosition();
+        Vector3 delta = target.getWorldPosition() - transform.getWorldPosition();
         if (m_yawOnly)
         {
             delta.Y = 0.0f;
@@ -67,7 +67,7 @@ public class LookAtTarget : ScriptBase
 
         if (m_turnSpeed <= 0.0f)
         {
-            transform.setRotation(goal.X, goal.Y, goal.Z);
+            transform.setLocalRotation(goal.X, goal.Y, goal.Z);
             return;
         }
 
@@ -84,12 +84,12 @@ public class LookAtTarget : ScriptBase
         float maxStep = m_turnSpeed * dt;
         if (angle <= maxStep)
         {
-            transform.setRotation(goal.X, goal.Y, goal.Z);
+            transform.setLocalRotation(goal.X, goal.Y, goal.Z);
             return;
         }
 
         Quaternion turned = Quaternion.Normalize(Quaternion.Slerp(current, desired, maxStep / angle));
         Vector3 euler = StarterUtils.quaternionToEuler(turned);
-        transform.setRotation(euler.X, euler.Y, euler.Z);
+        transform.setLocalRotation(euler.X, euler.Y, euler.Z);
     }
 }

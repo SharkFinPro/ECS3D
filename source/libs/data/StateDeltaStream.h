@@ -1,6 +1,7 @@
 #ifndef STATEDELTASTREAM_H
 #define STATEDELTASTREAM_H
 
+#include "ObjectIds.h"
 #include "Replication.h"
 #include "scenes/SceneManager.h"
 #include <Protocol.h>
@@ -17,7 +18,15 @@ public:
   [[nodiscard]] std::optional<net::Message> next(const ObjectManager& objectManager, SceneStatus status,
                                                  const replication::StateDeltaClock& clock = {});
 
+  // The objectIds message a view needs before the delta next() just returned. Call it after every next(), since
+  // ids are also retired when there is no delta.
+  [[nodiscard]] std::optional<net::Message> takeObjectIds() { return m_ids.takeUnsent(); }
+
+  // The whole table, for a view being sent a snapshot of its own.
+  [[nodiscard]] std::optional<net::Message> objectIdTable() const { return m_ids.buildTable(); }
+
 private:
+  ServerObjectIds m_ids;
   uint64_t m_changedAfter = 0;
 };
 

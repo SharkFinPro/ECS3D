@@ -235,9 +235,18 @@ public static unsafe class World
     public static int getPositions(ReadOnlySpan<Transform> transforms, Span<Vector3> positions)
         => Transform.getPositions(transforms, positions);
 
-    // setPosition on many Transforms in one native call, so these are local positions. Returns how many took one.
+    // setLocalPosition on many Transforms in one native call. Returns how many took one.
+    public static int setLocalPositions(ReadOnlySpan<Transform> transforms, ReadOnlySpan<Vector3> positions)
+        => Transform.setLocalPositions(transforms, positions);
+
+    // setWorldPosition on many Transforms in one native call, applied in order: list a parent before its child.
+    // Returns how many took one.
+    public static int setWorldPositions(ReadOnlySpan<Transform> transforms, ReadOnlySpan<Vector3> positions)
+        => Transform.setWorldPositions(transforms, positions);
+
+    [Obsolete("setPositions sets local positions. Use setLocalPositions or setWorldPositions.")]
     public static int setPositions(ReadOnlySpan<Transform> transforms, ReadOnlySpan<Vector3> positions)
-        => Transform.setPositions(transforms, positions);
+        => setLocalPositions(transforms, positions);
 
     public static bool tryGetRigidBody(string uuid, out RigidBody rigidBody)
     {
@@ -443,7 +452,7 @@ public static unsafe class World
 
         if (tryGetTransform(uuid, out Transform placed))
         {
-            placed.setRotation(rotation.X, rotation.Y, rotation.Z);
+            placed.setLocalRotation(rotation);
             if (parentUuid.Length == 0 || setParent(uuid, parentUuid))
             {
                 return uuid;

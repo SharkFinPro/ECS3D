@@ -59,6 +59,9 @@ namespace terrain
 
     [[nodiscard]] size_t pending() const;
 
+    // Squared distance, in samples, from the focus to the next queued chunk's center; infinity when done.
+    [[nodiscard]] double nextDistanceSquared() const;
+
   private:
     struct Key
     {

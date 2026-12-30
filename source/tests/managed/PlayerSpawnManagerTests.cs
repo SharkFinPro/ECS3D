@@ -272,6 +272,7 @@ public class PlayerSpawnManagerTests : StarterWorldFixture
     Assert.Single(_world.Moves);
     Assert.Equal("spawned-1", _world.Moves[0].Uuid);
     AssertVec(new Vector3(10f, 1f, 1f), _world.Moves[0].To);
+    Assert.Equal(1, _world.WorldMoveCount);
     Assert.True(Called("RigidBody.setVelocity(spawned-1,0,0,0)"));
     Assert.True(Called("RigidBody.setAngularVelocity(spawned-1,0,0,0)"));
   }

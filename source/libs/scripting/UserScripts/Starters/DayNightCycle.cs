@@ -160,7 +160,7 @@ public class DayNightCycle : SceneScript
         float tilt = m_arcTiltDegrees * MathF.PI / 180.0f;
         Vector3 position = m_arcCenter + m_arcRadius *
             new Vector3(MathF.Cos(angle), height * MathF.Cos(tilt), height * MathF.Sin(tilt));
-        transform.setPosition(position);
+        transform.setLocalPosition(position);
         bool hasFog = applySky(uuid, height, position);
 
         if (!World.tryGetLightRenderer(uuid, out LightRenderer light))
