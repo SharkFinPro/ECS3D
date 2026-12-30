@@ -4,6 +4,7 @@
 #include "CameraCut.h"
 #include "LiveObjectTracker.h"
 #include "ParticleBridge.h"
+#include "PlayerViews.h"
 #include "ScenePreviewOverlay.h"
 #include "TerrainShadowVotes.h"
 #include "TerrainSideVotes.h"
@@ -61,6 +62,9 @@ public:
   // is every view; the editor masks the Particle Preview view out so the scene does not show there.
   void setSceneViewMask(vke::ViewMask mask);
   [[nodiscard]] vke::ViewMask sceneViewMask() const;
+
+  // Whose view this is, which decides what PlayerVisibility hides. Without one (the editor) everything is drawn.
+  void setViewer(const std::optional<PlayerViewer<vke::ViewMask>>& viewer);
 
   // Plays one instance of the effect at the origin, drawn only in the views viewMask includes, with no scene needed.
   // A nullopt effect releases the instance. Call it each frame before render().
@@ -193,6 +197,7 @@ private:
   ParticleFrameContext m_particleFrame;
   ScenePreviewOverlay m_scenePreview;
   vke::ViewMask m_sceneViewMask;
+  std::optional<PlayerViewer<vke::ViewMask>> m_viewer;
 
   // The terrains drawn this frame; kept as a member so the set does not allocate every frame.
   std::unordered_set<uuids::uuid> m_drawnTerrains;

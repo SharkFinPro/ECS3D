@@ -34,6 +34,10 @@ struct ParticleEmitterBindings
   bool(*getDestroyWhenFinished)(const char* uuid);
   void(*setDestroyWhenFinished)(const char* uuid, bool destroyWhenFinished);
   bool(*has)(const char* uuid);
+  bool(*getHiddenFromOwnCamera)(const char* uuid);
+  void(*setHiddenFromOwnCamera)(const char* uuid, bool hidden);
+  uint64_t(*getVisibleToPlayers)(const char* uuid);
+  void(*setVisibleToPlayers)(const char* uuid, uint64_t players);
 };
 
 class ParticleEmitterBindingsProvider {
@@ -56,6 +60,11 @@ private:
 
   // Whether the object identified by uuid currently has a ParticleEmitter (backs World.tryGetParticleEmitter).
   static bool bindHas(const char* uuid);
+
+  static bool bindGetHiddenFromOwnCamera(const char* uuid);
+  static void bindSetHiddenFromOwnCamera(const char* uuid, bool hidden);
+  static uint64_t bindGetVisibleToPlayers(const char* uuid);
+  static void bindSetVisibleToPlayers(const char* uuid, uint64_t players);
 };
 
 #endif //PARTICLEEMITTERBINDINGS_H

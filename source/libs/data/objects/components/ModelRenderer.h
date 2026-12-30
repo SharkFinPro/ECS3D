@@ -2,6 +2,7 @@
 #define MODELRENDERER_H
 
 #include "Component.h"
+#include "PlayerVisibility.h"
 #include <glm/vec2.hpp>
 #include <uuid.h>
 
@@ -43,6 +44,9 @@ public:
   [[nodiscard]] float getAlphaCutoff() const;
   void setAlphaCutoff(float alphaCutoff);
 
+  [[nodiscard]] const PlayerVisibility& getVisibility() const;
+  void setVisibility(const PlayerVisibility& visibility);
+
   [[nodiscard]] uuids::uuid getModelUUID() const;
   void setModelUUID(const uuids::uuid& modelUUID);
 
@@ -78,6 +82,7 @@ private:
   glm::vec2 m_textureOffset{0.0f, 0.0f};
   glm::vec2 m_textureScale{1.0f, 1.0f};
   glm::vec2 m_textureScrollSpeed{0.0f, 0.0f};
+  PlayerVisibility m_visibility;
 
   uuids::uuid m_modelUUID;
   uuids::uuid m_textureUUID;

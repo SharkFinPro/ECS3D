@@ -1,6 +1,8 @@
 #ifndef MODELRENDERERBINDINGS_H
 #define MODELRENDERERBINDINGS_H
 
+#include <cstdint>
+
 // ModelRenderer script bindings: read/change what an object looks like (its model, texture, and whether
 // it renders at all). Mirrors the TransformBindings pattern: a C-ABI struct of function pointers,
 // resolved against the server's current ObjectManager via BindingContext.
@@ -32,6 +34,10 @@ struct ModelRendererBindings
   void(*setTextureScrollSpeed)(const char* uuid, float x, float y);
   float(*getAlphaCutoff)(const char* uuid);
   void(*setAlphaCutoff)(const char* uuid, float alphaCutoff);
+  bool(*getHiddenFromOwnCamera)(const char* uuid);
+  void(*setHiddenFromOwnCamera)(const char* uuid, bool hidden);
+  uint64_t(*getVisibleToPlayers)(const char* uuid);
+  void(*setVisibleToPlayers)(const char* uuid, uint64_t players);
 };
 
 class ModelRendererBindingsProvider {
@@ -65,6 +71,10 @@ private:
   static void bindSetTextureScrollSpeed(const char* uuid, float x, float y);
   static float bindGetAlphaCutoff(const char* uuid);
   static void bindSetAlphaCutoff(const char* uuid, float alphaCutoff);
+  static bool bindGetHiddenFromOwnCamera(const char* uuid);
+  static void bindSetHiddenFromOwnCamera(const char* uuid, bool hidden);
+  static uint64_t bindGetVisibleToPlayers(const char* uuid);
+  static void bindSetVisibleToPlayers(const char* uuid, uint64_t players);
 };
 
 

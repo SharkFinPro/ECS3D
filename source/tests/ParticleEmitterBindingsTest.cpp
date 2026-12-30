@@ -323,3 +323,20 @@ TEST_F(ParticleEmitterBindingsTest, SetEffectClearsOnAnEmptyOrNilUuid)
   EXPECT_TRUE(m_bindings.setEffectUUID(id.c_str(), ""));
   EXPECT_TRUE(BindingContext::takeComponentEdits().empty());
 }
+
+TEST_F(ParticleEmitterBindingsTest, VisibilityBindingsRecordOnlyRealChanges)
+{
+  EXPECT_EQ(m_bindings.getVisibleToPlayers(uuid().c_str()), PlayerVisibility::everyPlayer);
+
+  m_bindings.setHiddenFromOwnCamera(uuid().c_str(), true);
+  EXPECT_EQ(BindingContext::takeComponentEdits().size(), 1u);
+  m_bindings.setVisibleToPlayers(uuid().c_str(), 4u);
+  EXPECT_EQ(BindingContext::takeComponentEdits().size(), 1u);
+
+  m_bindings.setHiddenFromOwnCamera(uuid().c_str(), true);
+  m_bindings.setVisibleToPlayers(uuid().c_str(), 4u);
+  EXPECT_TRUE(BindingContext::takeComponentEdits().empty());
+
+  EXPECT_TRUE(m_bindings.getHiddenFromOwnCamera(uuid().c_str()));
+  EXPECT_EQ(m_emitter->getVisibility(), (PlayerVisibility{ true, 4u }));
+}

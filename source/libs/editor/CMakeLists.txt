@@ -184,6 +184,8 @@ add_library(${PROJECT_NAME}
   components/HingeJointEditor.h
   components/ParticleEmitterEditor.cpp
   components/ParticleEmitterEditor.h
+  components/PlayerVisibilityRows.cpp
+  components/PlayerVisibilityRows.h
 )
 
 target_link_libraries(${PROJECT_NAME} PUBLIC

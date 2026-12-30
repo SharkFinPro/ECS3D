@@ -15,6 +15,7 @@ ParticleEmitter::ParticleEmitter()
   loadVariable(m_restartSequence);
   loadVariable(m_speed);
   loadVariable(m_destroyWhenFinished);
+  loadVariable(m_visibility);
 }
 
 uuids::uuid ParticleEmitter::getEffect() const
@@ -94,11 +95,21 @@ void ParticleEmitter::setDestroyWhenFinished(const bool destroyWhenFinished)
   m_destroyWhenFinished.set(destroyWhenFinished);
 }
 
+PlayerVisibility ParticleEmitter::getVisibility() const
+{
+  return m_visibility.get();
+}
+
+void ParticleEmitter::setVisibility(const PlayerVisibility& visibility)
+{
+  m_visibility.set(visibility);
+}
+
 nlohmann::json ParticleEmitter::serialize()
 {
   const auto effect = m_effect.getInitialValue();
 
-  return {
+  nlohmann::json data = {
     { "type", "ParticleEmitter" },
     { "effect", effect.is_nil() ? "" : uuids::to_string(effect) },
     { "playOnStart", m_playOnStart.getInitialValue() },
@@ -106,6 +117,9 @@ nlohmann::json ParticleEmitter::serialize()
     { "speed", m_speed.getInitialValue() },
     { "destroyWhenFinished", m_destroyWhenFinished.getInitialValue() }
   };
+  m_visibility.getInitialValue().toJson(data);
+
+  return data;
 }
 
 void ParticleEmitter::loadFromJSON(const nlohmann::json& componentData)
@@ -118,6 +132,8 @@ void ParticleEmitter::loadFromJSON(const nlohmann::json& componentData)
   const auto restartSequence = componentField::readRestartSequence(owner, componentData);
   const auto speed = componentField::readOptionalFloat(*this, componentData, "speed", getSpeed());
   const auto destroyWhenFinished = componentField::readBool(owner, componentData, "destroyWhenFinished");
+
+  setVisibility(PlayerVisibility::fromJson(owner, componentData, getVisibility()));
 
   if (effect)
   {
@@ -155,6 +171,7 @@ void ParticleEmitter::pack(net::Message& message) const
   message.write(m_restartSequence.get());
   message.write(m_speed.get());
   message.write(m_destroyWhenFinished.get());
+  m_visibility.get().pack(message);
 }
 
 void ParticleEmitter::unpack(net::MessageReader& messageReader)
@@ -166,6 +183,7 @@ void ParticleEmitter::unpack(net::MessageReader& messageReader)
   const auto restartSequence = messageReader.read<std::uint32_t>();
   const auto speed = messageReader.read<float>();
   const auto destroyWhenFinished = messageReader.read<bool>();
+  const auto visibility = PlayerVisibility::unpack(messageReader);
 
   if (!finiteCheck::isFinite(speed))
   {
@@ -178,4 +196,5 @@ void ParticleEmitter::unpack(net::MessageReader& messageReader)
   setRestartSequence(restartSequence);
   setSpeed(speed);
   setDestroyWhenFinished(destroyWhenFinished);
+  setVisibility(visibility);
 }

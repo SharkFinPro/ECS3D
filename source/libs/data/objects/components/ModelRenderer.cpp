@@ -145,6 +145,16 @@ void ModelRenderer::setAlphaCutoff(const float alphaCutoff)
   m_alphaCutoff = std::clamp(alphaCutoff, 0.0f, 1.0f);
 }
 
+const PlayerVisibility& ModelRenderer::getVisibility() const
+{
+  return m_visibility;
+}
+
+void ModelRenderer::setVisibility(const PlayerVisibility& visibility)
+{
+  m_visibility = visibility;
+}
+
 uuids::uuid ModelRenderer::getModelUUID() const
 {
   return m_modelUUID;
@@ -182,7 +192,7 @@ bool ModelRenderer::canRender() const
 
 nlohmann::json ModelRenderer::serialize()
 {
-  const nlohmann::json data = {
+  nlohmann::json data = {
     { "type", "ModelRenderer" },
     { "shouldRender", m_shouldRender },
     { "reflectivity", m_reflectivity },
@@ -197,6 +207,7 @@ nlohmann::json ModelRenderer::serialize()
     { "textureUUID", m_textureUUID.is_nil() ? "" : uuids::to_string(m_textureUUID) },
     { "specularMapUUID", m_specularMapUUID.is_nil() ? "" : uuids::to_string(m_specularMapUUID) }
   };
+  m_visibility.toJson(data);
 
   return data;
 }
@@ -258,12 +269,14 @@ void ModelRenderer::loadFromJSON(const nlohmann::json& componentData)
 void ModelRenderer::loadSurfaceFromJSON(const nlohmann::json& componentData)
 {
   const auto twoSided = componentField::readBool("ModelRenderer", componentData, "twoSided");
+  const auto visibility = PlayerVisibility::fromJson("ModelRenderer", componentData, {});
 
   const auto offset = readSurfaceVector(componentData, "textureOffset", m_textureOffset, glm::vec2(0.0f));
   const auto scale = readSurfaceVector(componentData, "textureScale", m_textureScale, glm::vec2(1.0f));
   const auto speed = readSurfaceVector(componentData, "textureScrollSpeed", m_textureScrollSpeed, glm::vec2(0.0f));
 
   m_twoSided = twoSided.value_or(false);
+  m_visibility = visibility;
   setAlphaCutoff(componentField::readOptionalFloat(*this, componentData, "alphaCutoff", m_alphaCutoff).value_or(0.0f));
   setTextureOffset(offset);
   setTextureScale(scale);
@@ -298,6 +311,7 @@ void ModelRenderer::pack(net::Message& message) const
     message.write(value.x);
     message.write(value.y);
   }
+  m_visibility.pack(message);
 
   message.write(m_modelUUID);
   message.write(m_textureUUID);
@@ -315,6 +329,7 @@ void ModelRenderer::unpack(net::MessageReader& messageReader)
   const auto textureOffset = readWireVector(messageReader);
   const auto textureScale = readWireVector(messageReader);
   const auto textureScrollSpeed = readWireVector(messageReader);
+  const auto visibility = PlayerVisibility::unpack(messageReader);
   const auto modelUUID = messageReader.read<uuids::uuid>();
   const auto textureUUID = messageReader.read<uuids::uuid>();
   const auto specularMapUUID = messageReader.read<uuids::uuid>();
@@ -336,6 +351,7 @@ void ModelRenderer::unpack(net::MessageReader& messageReader)
   m_textureOffset = textureOffset;
   m_textureScale = textureScale;
   m_textureScrollSpeed = textureScrollSpeed;
+  m_visibility = visibility;
   m_modelUUID = modelUUID;
   m_textureUUID = textureUUID;
   m_specularMapUUID = specularMapUUID;

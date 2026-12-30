@@ -57,7 +57,8 @@ namespace {
   auto snapshot(const ParticleEmitter& emitter)
   {
     return std::make_tuple(emitter.getEffect(), emitter.getPlayOnStart(), emitter.getPlaying(),
-                           emitter.getRestartSequence(), emitter.getSpeed(), emitter.getDestroyWhenFinished());
+                           emitter.getRestartSequence(), emitter.getSpeed(), emitter.getDestroyWhenFinished(),
+                           emitter.getVisibility());
   }
 
   template <typename Apply>
@@ -89,7 +90,11 @@ ParticleEmitterBindings ParticleEmitterBindingsProvider::getBindings()
     .setPlayOnStart = &bindSetPlayOnStart,
     .getDestroyWhenFinished = &bindGetDestroyWhenFinished,
     .setDestroyWhenFinished = &bindSetDestroyWhenFinished,
-    .has = &bindHas
+    .has = &bindHas,
+    .getHiddenFromOwnCamera = &bindGetHiddenFromOwnCamera,
+    .setHiddenFromOwnCamera = &bindSetHiddenFromOwnCamera,
+    .getVisibleToPlayers = &bindGetVisibleToPlayers,
+    .setVisibleToPlayers = &bindSetVisibleToPlayers
   };
 }
 
@@ -236,4 +241,48 @@ void ParticleEmitterBindingsProvider::bindSetDestroyWhenFinished(const char* uui
 bool ParticleEmitterBindingsProvider::bindHas(const char* uuid)
 {
   return find(uuid) != nullptr;
+}
+
+bool ParticleEmitterBindingsProvider::bindGetHiddenFromOwnCamera(const char* uuid)
+{
+  const auto emitter = find(uuid);
+
+  return emitter && emitter->getVisibility().hiddenFromOwnCamera;
+}
+
+uint64_t ParticleEmitterBindingsProvider::bindGetVisibleToPlayers(const char* uuid)
+{
+  const auto emitter = find(uuid);
+
+  return emitter ? emitter->getVisibility().visibleToPlayers : 0u;
+}
+
+void ParticleEmitterBindingsProvider::bindSetHiddenFromOwnCamera(const char* uuid, const bool hidden)
+{
+  uuids::uuid objectUUID;
+  const auto emitter = find(uuid, &objectUUID);
+  if (!emitter)
+  {
+    return;
+  }
+
+  auto visibility = emitter->getVisibility();
+  visibility.hiddenFromOwnCamera = hidden;
+
+  applyAndRecordIfChanged(objectUUID, emitter, [&] { emitter->setVisibility(visibility); });
+}
+
+void ParticleEmitterBindingsProvider::bindSetVisibleToPlayers(const char* uuid, const uint64_t players)
+{
+  uuids::uuid objectUUID;
+  const auto emitter = find(uuid, &objectUUID);
+  if (!emitter)
+  {
+    return;
+  }
+
+  auto visibility = emitter->getVisibility();
+  visibility.visibleToPlayers = players;
+
+  applyAndRecordIfChanged(objectUUID, emitter, [&] { emitter->setVisibility(visibility); });
 }

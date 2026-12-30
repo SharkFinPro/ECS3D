@@ -43,7 +43,9 @@ through `World.tryGetScript(uuid, className, out ScriptHandle)`, whose `tryGetFi
 lifecycle methods.
 `ModelRendererBindings` covers the model, texture, `shouldRender`, two-sided, alpha cutoff and texture offset, scale
 and scroll speed; reflectivity, refraction and the specular map are not exposed. The two-sided, alpha cutoff and
-texture setters replicate only when they changed the component.
+texture setters replicate only when they changed the component, as do the `PlayerVisibility` ones
+(`hiddenFromOwnCamera`, `visibleToPlayers`), which `ParticleEmitterBindings` has too. `showOnlyTo` and `showToAll`
+are managed conveniences over the mask.
 `ParticleEmitterBindings` covers every field on `ParticleEmitter`: the effect (as a uuid string, validated against
 the `AssetRegistry` as an `AssetType::ParticleEffect` record, with an empty or nil uuid clearing it), playing, play on
 start, speed, destroy when finished, `restart` and the read-only restart sequence, reached via

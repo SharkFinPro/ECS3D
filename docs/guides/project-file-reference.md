@@ -92,6 +92,8 @@ set.
 | `textureOffset` | 2 numbers | texture repeats | `[0, 0]` | Added after the scale. |
 | `textureScale` | 2 numbers | factor | `[1, 1]` | Above 1 repeats the image. |
 | `textureScrollSpeed` | 2 numbers | repeats per second | `[0, 0]` | Each view scrolls by its own clock. |
+| `hiddenFromOwnCamera` | bool | | `false` | See [Hiding drawings from players](editor-basics.md#hiding-drawings-from-players). |
+| `visibleToPlayers` | whole number | 64-bit mask | `18446744073709551615` | Bit n shows it to player slot n. |
 
 ### LightRenderer
 
@@ -239,6 +241,8 @@ There is no solver for it yet, so it has no effect.
 | `speed` | number | factor | `1` | Playback rate, 0 to 10. |
 | `destroyWhenFinished` | bool | | `false` | |
 | `restartSequence` | whole number | | `0` | A counter the engine raises to restart. Leave it 0. |
+| `hiddenFromOwnCamera` | bool | | `false` | See [Hiding drawings from players](editor-basics.md#hiding-drawings-from-players). |
+| `visibleToPlayers` | whole number | 64-bit mask | `18446744073709551615` | Bit n shows it to player slot n. |
 
 ### AudioSource
 
