@@ -373,10 +373,16 @@ reads as lost. After a loss the tracker ignores a later `editStatus`, and the ed
 
 ## Asset thumbnails
 
-The Assets panel never loads a full-size texture for a tile. `TextureThumbnails` (`ECS3DRender`) makes a
+The Assets panel's tiles and the asset slots (component slots, the particle effect's and terrain material's
+texture slots and swatches) never load a full-size texture. `TextureThumbnails` (`ECS3DRender`) makes a
 thumbnail of at most 128x128 off the UI thread, packs it into a 1024x1024 atlas page, and only pages become
-textures, at most one loaded per frame. The panel asks only for tiles on screen and draws the type icon until
-the tile's page is loaded. A thumbnail keeps the texture's aspect.
+textures, at most one loaded per frame. They draw the type icon (a terrain swatch its color) until the
+picture's page is loaded. A thumbnail keeps the texture's aspect; the square terrain swatch stretches it.
+
+There is one instance. `EditorThumbnails` hands it to the editor's `GpuAssetCache` (the client sets none) and
+`EditorApp::updateGui` begins its frame before any panel draws and ends it after all have, whichever panels are
+open, since ending drops queued work for pictures not asked for in that frame. The Assets panel asks only for
+tiles on screen.
 
 Paths resolve as `GpuAssetCache` resolves them. A change of project root or an asset reset (which follows an
 import with Replace) starts over, and a removed asset gives up its cell. A cell is shown only from a page written
@@ -387,7 +393,7 @@ Thumbnails are cached in `<user data>/cache/thumbnails`. Page files go in a fold
 `sessions/`, removed when the editor closes; folders a crashed run left are removed at a later start once a day
 old. If that folder cannot be used, tiles keep their icons and one warning is logged.
 
-The Inspector and the component asset slots still show the full-size texture from `GpuAssetCache`.
+The Inspector's texture preview still shows the full-size texture from `GpuAssetCache`.
 
 ## Mesh check
 

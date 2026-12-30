@@ -7,6 +7,7 @@
 #include <InspectorPanel.h>
 #include <EditorTheme.h>
 #include <AssetBrowserPanel.h>
+#include <EditorThumbnails.h>
 #include <SaveUI.h>
 #include <FileDropDialog.h>
 #include <SettingsPanel.h>
@@ -29,8 +30,35 @@
 #include <cmath>
 #include <imgui_internal.h>
 
+namespace
+{
+// Ends the panels' picture frame however updateGui is left.
+class PictureFrame
+{
+public:
+  explicit PictureFrame(EditorThumbnails& thumbnails)
+    : m_thumbnails(thumbnails)
+  {
+    m_thumbnails.beginFrame();
+  }
+
+  ~PictureFrame()
+  {
+    m_thumbnails.endFrame();
+  }
+
+  PictureFrame(const PictureFrame&) = delete;
+  PictureFrame& operator=(const PictureFrame&) = delete;
+
+private:
+  EditorThumbnails& m_thumbnails;
+};
+}
+
 void EditorApp::updateGui()
 {
+  const PictureFrame pictures(*m_thumbnails);
+
   // Drawn regardless of the GUI toggle below: a window-close request can arrive while the GUI is
   // hidden, and the prompt must not be hideable out from under the user.
   m_saveUI->displayUnsavedChangesModal();

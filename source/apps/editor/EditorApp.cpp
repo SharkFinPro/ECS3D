@@ -37,6 +37,7 @@
 #include <Selection.h>
 #include <EditorTheme.h>
 #include <AssetBrowserPanel.h>
+#include <EditorThumbnails.h>
 #include <SaveUI.h>
 #include <FileDropDialog.h>
 #include <TerrainSaving.h>
@@ -377,6 +378,7 @@ void EditorApp::setupSceneScriptsPanel()
 
 void EditorApp::setupAssetBrowser()
 {
+  m_thumbnails = std::make_unique<EditorThumbnails>(m_assetCache, m_assetRegistry.get());
   m_assetBrowser = std::make_shared<AssetBrowserPanel>(m_assetRegistry.get(), m_assetCache);
   m_assetBrowser->setSelection(m_selection);
   m_assetBrowser->setLoadSceneCallback([this](const uuids::uuid& sceneUUID) { onLoadScene(sceneUUID); });

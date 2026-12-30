@@ -98,6 +98,16 @@ std::shared_ptr<vke::Texture2D> GpuAssetCache::getTexture(const uuids::uuid& uui
   });
 }
 
+void GpuAssetCache::setThumbnails(std::shared_ptr<TextureThumbnails> thumbnails)
+{
+  m_thumbnails = std::move(thumbnails);
+}
+
+TextureThumbnails* GpuAssetCache::thumbnails() const
+{
+  return m_thumbnails.get();
+}
+
 std::vector<FailedAsset> GpuAssetCache::failedAssets() const
 {
   const auto lookup = [this](const uuids::uuid& uuid) { return m_assetRegistry->getByUUID(uuid); };

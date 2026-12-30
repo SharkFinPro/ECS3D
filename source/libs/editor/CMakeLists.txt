@@ -68,6 +68,8 @@ add_library(${PROJECT_NAME}
   ParticleGradientEditor.h
   DroppedFiles.h
   DropFlow.h
+  EditorThumbnails.cpp
+  EditorThumbnails.h
   FileDropDialog.cpp
   FileDropDialog.h
   ImportBatch.h

@@ -16,8 +16,6 @@
 #include <NewUuid.h>
 #include <ProjectPaths.h>
 #include <TextureThumbnails.h>
-#include <ThumbnailPageLoader.h>
-#include <UserDataDirectory.h>
 #include <VulkanEngine/VulkanEngine.h>
 #include <VulkanEngine/components/window/Window.h>
 #include <nfd.h>
@@ -87,8 +85,6 @@ namespace {
 AssetBrowserPanel::AssetBrowserPanel(const AssetRegistry* assetRegistry, std::shared_ptr<GpuAssetCache> assetCache)
   : m_assetRegistry(assetRegistry),
     m_assetCache(std::move(assetCache)),
-    m_thumbnails(std::make_unique<TextureThumbnails>(userDataDirectory() / "cache" / "thumbnails",
-                                                     makeThumbnailPageLoader(m_assetCache->getRenderer()))),
     m_flow(std::make_unique<AssetCreateFlow>()),
     m_terrainFlow(std::make_unique<TerrainCreateFlow>())
 {}
@@ -202,23 +198,6 @@ std::string AssetBrowserPanel::displayName(const AssetRecord& record)
   return assetDisplay::name(record);
 }
 
-void AssetBrowserPanel::updateThumbnails()
-{
-  m_thumbnails->sync(m_assetCache->getProjectRoot(), m_assetCache->getResetCount());
-
-  if (m_assetRegistry->getVersion() != m_thumbnailRegistryVersion)
-  {
-    m_thumbnailRegistryVersion = m_assetRegistry->getVersion();
-    m_thumbnails->retain([this](const std::string& id, const std::string& recordPath) {
-      const auto uuid = uuids::uuid::from_string(id);
-      const auto record = uuid ? m_assetRegistry->getByUUIDOfType(*uuid, AssetType::Texture) : nullptr;
-      return record && record->path == recordPath;
-    });
-  }
-
-  m_thumbnails->beginFrame();
-}
-
 void AssetBrowserPanel::displayGui()
 {
   const bool shown = ImGui::Begin("Assets");
@@ -254,8 +233,6 @@ void AssetBrowserPanel::displayGui()
 
   const ImVec2 origin = ImGui::GetCursorScreenPos();
 
-  updateThumbnails();
-
   int index = 0;
   for (const auto& [uuid, record] : m_cachedAssets)
   {
@@ -272,8 +249,6 @@ void AssetBrowserPanel::displayGui()
 
     ++index;
   }
-
-  m_thumbnails->endFrame();
 
   // Reserve the full grid extent so scrolling + the window content region are correct.
   if (index > 0)
@@ -411,9 +386,10 @@ void AssetBrowserPanel::displayAsset(const uuids::uuid& uuid, const AssetRecord&
   const ImVec4 iconCol = assetDisplay::color(record.type);
 
   std::optional<TextureThumbnails::Tile> ready;
-  if (record.type == AssetType::Texture && shown && ImGui::IsRectVisible(ImVec2(cellSize, cellSize)))
+  auto* thumbnails = m_assetCache->thumbnails();
+  if (thumbnails && record.type == AssetType::Texture && shown && ImGui::IsRectVisible(ImVec2(cellSize, cellSize)))
   {
-    ready = m_thumbnails->tile(uuids::to_string(uuid), record.path);
+    ready = thumbnails->tile(uuids::to_string(uuid), record.path);
   }
   const TextureThumbnails::Tile image = ready.value_or(TextureThumbnails::Tile{});
   const gc::ThumbRegion region{ ImVec2(image.uv.u0, image.uv.v0), ImVec2(image.uv.u1, image.uv.v1), image.aspect };

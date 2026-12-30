@@ -19,9 +19,15 @@ struct AssetSlotStyle {
   ImVec4 iconColor;
 };
 
-// The texture's GPU image for a thumbnail, or 0 while the cache cannot give one (no cache, an unknown uuid, a load
-// that failed).
-[[nodiscard]] ImTextureID textureThumbnail(const std::shared_ptr<GpuAssetCache>& cache, const uuids::uuid& texture);
+// A texture's small picture: the image to draw, and the part of it that holds the picture.
+struct SlotThumbnail {
+  ImTextureID texture = 0;
+  gc::ThumbRegion region{};
+};
+
+// Never loads the texture itself. texture is 0 until the thumbnail is ready, and for good where there is none to
+// give (no cache or thumbnails, an unknown uuid, an image that cannot be read).
+[[nodiscard]] SlotThumbnail textureThumbnail(const std::shared_ptr<GpuAssetCache>& cache, const uuids::uuid& texture);
 
 // An asset reference slot: shows the assigned asset's thumbnail or icon and filename, and accepts an asset
 // of style.payloadId dropped onto it. Returns true (and fills outUUID) when something is dropped this
