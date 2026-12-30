@@ -87,7 +87,7 @@ void ParticleBridge::update(const RenderSceneCache& renderScene, GpuAssetCache& 
   applyAssetChanges(assetCache);
 
   // Dropping the playback state too makes the instances start as if just loaded once particles are allowed again.
-  if (m_amount <= 0.0f)
+  if (dropsEveryParticle(m_amount))
   {
     m_instances.clear();
     return;
@@ -121,15 +121,15 @@ void ParticleBridge::update(const RenderSceneCache& renderScene, GpuAssetCache& 
     frame.finished = instanceFinished(instance);
 
     const bool distant = beyondParticleDistance(components.transform->getPosition(), m_camera, m_distance);
-    frame.frozen = distant && frame.effectLooping;
+    const ParticleDistanceCull cull = cullByParticleDistance(distant, frame.effectLooping);
+    frame.frozen = cull.frozen;
 
     // An emitter this viewer does not see is still submitted, in no view, so its effect keeps time.
     const auto views = drawnViews(components.particleEmitter->getVisibility(), *object, viewer, viewMask)
                          .value_or(vke::ViewMask::none());
 
-    // A finite effect too far away is still submitted, in no view, so that it finishes.
     step(uuid, instance, *components.particleEmitter, objectMatrix(*components.transform), effect, assetCache, frame,
-         distant ? vke::ViewMask::none() : views);
+         cull.hidden ? vke::ViewMask::none() : views);
   }
 
   // Dropping the last reference retires a system's buffers once no frame in flight uses them.

@@ -44,6 +44,24 @@ struct ParticlePlaybackFrame
   return limit > 0.0f && glm::distance(emitter, camera) > limit;
 }
 
+// An amount of 0 draws nothing and keeps no playback state.
+[[nodiscard]] inline bool dropsEveryParticle(const float amount)
+{
+  return amount <= 0.0f;
+}
+
+struct ParticleDistanceCull
+{
+  bool frozen = false;
+  bool hidden = false;
+};
+
+// Too far away, a looping effect stands still. A finite one runs on in no view, so that it finishes.
+[[nodiscard]] inline ParticleDistanceCull cullByParticleDistance(const bool distant, const bool effectLooping)
+{
+  return { .frozen = distant && effectLooping, .hidden = distant };
+}
+
 struct ParticlePlaybackActions
 {
   bool destroy = false;

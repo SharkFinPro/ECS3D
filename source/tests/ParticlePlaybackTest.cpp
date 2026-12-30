@@ -697,6 +697,29 @@ TEST(ParticlePlaybackTest, TheDistanceLimitIsMeasuredFromTheCamera)
   EXPECT_FALSE(beyondParticleDistance(glm::vec3(std::numeric_limits<float>::quiet_NaN()), camera, 20.0f));
 }
 
+TEST(ParticlePlaybackTest, AnAmountOfZeroDropsEveryParticle)
+{
+  EXPECT_TRUE(dropsEveryParticle(0.0f));
+  EXPECT_FALSE(dropsEveryParticle(0.25f));
+  EXPECT_FALSE(dropsEveryParticle(1.0f));
+}
+
+TEST(ParticlePlaybackTest, OnlyALoopingEffectFreezesPastTheDistance)
+{
+  EXPECT_TRUE(cullByParticleDistance(true, true).frozen);
+  EXPECT_FALSE(cullByParticleDistance(true, false).frozen);
+  EXPECT_FALSE(cullByParticleDistance(false, true).frozen);
+  EXPECT_FALSE(cullByParticleDistance(false, false).frozen);
+}
+
+TEST(ParticlePlaybackTest, EveryEffectPastTheDistanceIsHidden)
+{
+  EXPECT_TRUE(cullByParticleDistance(true, true).hidden);
+  EXPECT_TRUE(cullByParticleDistance(true, false).hidden);
+  EXPECT_FALSE(cullByParticleDistance(false, true).hidden);
+  EXPECT_FALSE(cullByParticleDistance(false, false).hidden);
+}
+
 TEST(ParticlePlaybackTest, AFrozenEmitterStandsStillAndResumes)
 {
   ParticleEmitter emitter;
