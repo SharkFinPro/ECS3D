@@ -23,11 +23,12 @@ The native tests are two executables, both in `<build-dir>/tests`:
   body simulation for seconds, or generate the nine Terrain Basin tiles.
 
 The rule for a new test: if it only finishes after simulating seconds of a scene or generating the Basin
-tiles, it is an integration test; otherwise it is a unit test. The solver, the narrow phase and terrain
-contact keep their unit coverage in `ECS3DTests`, and `DefaultTerrainTest` generates the showcase terrain
-there, so a change to them is caught in Debug without the integration tests. A GoogleTest suite name belongs
-to one executable only: under per-suite registration it is the CTest test name. Suites that use the shared
-Terrain Basin fixture (`DefaultTerrainTilesTest`) stay in one executable, so the tiles are generated once.
+tiles, it is an integration test; otherwise it is a unit test. A test that starts a server is an integration
+test too. The solver, the narrow phase and terrain contact keep their unit coverage in `ECS3DTests`, and
+`DefaultTerrainTest` generates the showcase terrain there, so a change to them is caught in Debug without the
+integration tests. A GoogleTest suite name belongs to one executable only: under per-suite registration it is
+the CTest test name. Suites that use the shared Terrain Basin fixture (`DefaultTerrainTilesTest`) stay in one
+executable, so the tiles are generated once.
 
 `ECS3D_INTEGRATION_TESTS` (default ON) configures the integration executable. Off, it is neither compiled nor
 registered. `check` builds and runs whatever is configured. To run one set from a built tree, pass
@@ -41,20 +42,55 @@ tests early. CI's per-change Debug rows configure it off; which rows run it is i
 sources they share); it carries their libraries and include directories. `ecs3d_add_test_setup` in
 `source/tests/CMakeLists.txt` gives each executable the rest.
 
-## Scripted player language
+## Scripted players
 
-`ECS3DTestPlayerCore` (`source/tests/player/`) holds a small timed script language for driving a player.
-`parseScript` reads one command per line (`wait`, `press`, `release`, `tap`, `expect ...`, `log`) and names the line
-of an error. `ScriptRunner` evaluates the commands against the objects and sounds it is shown, on an injected clock.
-Neither touches the network. `ScriptedPlayerTest.cpp` covers both.
+`ECS3DTestPlayer` (`source/tests/player/`) joins a server as a player without a window, plays a timed script and
+exits 0, or 1 with a message when an expectation fails, the join is refused or the connection drops. It links only
+data, net, the CLR host and log, so it needs a dotnet runtime but no GPU or display. It is built into
+`<build-dir>/tests` and does not ship. Run it from `<build-dir>/bin`, where the transport assembly is:
+
+```
+../tests/ECS3DTestPlayer --port 3000 [--host 127.0.0.1] --script walk.txt [--log-file walk.log]
+```
+
+```
+# walk.txt: walk forward and see the other player come along
+expect object "Player 2" within 10
+press W
+wait 1.5
+release W
+expect moved "Player 2" 3 within 10
+log done
+```
+
+One command per line; a `#` that starts a word outside quotes starts a comment. The whole script is parsed before
+connecting, and an error names its line.
+
+| Command | Does |
+|---------|------|
+| `wait <seconds>` | Lets time pass. |
+| `press <Key>`, `release <Key>`, `tap <Key>` | Sends input as `ClientApp` does. Keys are named as in the scripts' `Key` enum, in any case. |
+| `expect object "<name>"`, `expect gone "<name>"` | An object of that name exists, or none does. |
+| `expect moved "<name>" <distance>` | The object is farther than this from where the player first saw it. |
+| `expect near "<name>" <x> <y> <z> <tolerance>` | The object is this close to the point. |
+| `expect sound` | A script's one-shot sound arrived; each `expect sound` takes one. |
+| `log <text>` | Prints the text. |
+
+An expectation may end in `within <seconds>`; without it, it must hold at that moment. Distances are in world
+units (5 are 1 meter). The player sends no mouse movement or buttons; its cursor rests at the center of a 1280
+by 720 view, as a locked cursor does. Replicated transforms are not interpolated.
+
+The parser and `ScriptRunner` are in `ECS3DTestPlayerCore`, which touches no network and which
+`ScriptedPlayerTest.cpp` covers. `integration/ScriptedPlayersTest.cpp` starts a loopback server and two players.
+Sanitize and coverage builds leave out it and the player.
 
 ## Native suite
 
 The tests link, through `ECS3DTestSupport`, `ECS3DData`, `ECS3DSim`, `ECS3DSettings`, `ECS3DProfile`,
 `ECS3DAudio`, `ECS3DNetProtocol`, `ECS3DTestPlayerCore` and the `*Core` and `ECS3DClrHelp` libraries — not the
 CLR-hosting `ECS3DNet` and `ECS3DScripting`, the renderer or the editor library — so they stay runnable
-without a window, GPU or server. Each of those libraries is the part of its parent that needs neither, and the
-parent links it, so a source compiles once:
+without a window or GPU. Only `ScriptedPlayersTest` starts a server, as a separate process. Each of those
+libraries is the part of its parent that needs neither, and the parent links it, so a source compiles once:
 
 | Library | Holds |
 |---------|-------|

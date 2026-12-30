@@ -1,0 +1,367 @@
+#include <gtest/gtest.h>
+
+#include <PortFile.h>
+#include <nlohmann/json.hpp>
+
+#include <chrono>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <iterator>
+#include <optional>
+#include <string>
+#include <system_error>
+#include <thread>
+#include <vector>
+
+#if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#else
+#include <fcntl.h>
+#include <signal.h>
+#if defined(__linux__)
+#include <sys/prctl.h>
+#endif
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
+
+namespace {
+  using namespace std::chrono_literals;
+  using nlohmann::json;
+  using std::filesystem::path;
+
+  // Below the 120 second CTest timeout, so a stuck run still reports and cleans up.
+  constexpr auto scenarioTimeout = 60s;
+
+  // A child process with its output discarded, killed when this goes away or the test process dies (on Windows
+  // and Linux). Its log file is what it says.
+  class Child {
+  public:
+    Child(const path& executable, const std::vector<path>& arguments, const path& workingDirectory)
+    {
+#if defined(_WIN32)
+      std::wstring commandLine = L"\"" + executable.wstring() + L"\"";
+      for (const auto& argument : arguments)
+      {
+        commandLine += L" \"" + argument.wstring() + L"\"";
+      }
+
+      start(executable, commandLine, workingDirectory);
+#else
+      std::vector<std::string> storage { executable.string() };
+      for (const auto& argument : arguments)
+      {
+        storage.push_back(argument.string());
+      }
+
+      std::vector<char*> argv;
+      for (auto& argument : storage)
+      {
+        argv.push_back(argument.data());
+      }
+      argv.push_back(nullptr);
+
+      const std::string directory = workingDirectory.string();
+      m_process = fork();
+      if (m_process == 0)
+      {
+#if defined(__linux__)
+        prctl(PR_SET_PDEATHSIG, SIGKILL);
+#endif
+        const int devNull = open("/dev/null", O_WRONLY);
+        dup2(devNull, STDOUT_FILENO);
+        dup2(devNull, STDERR_FILENO);
+        if (chdir(directory.c_str()) == 0)
+        {
+          execv(argv.front(), argv.data());
+        }
+        _exit(127);
+      }
+#endif
+    }
+
+    Child(const Child&) = delete;
+    Child& operator=(const Child&) = delete;
+
+    ~Child()
+    {
+#if defined(_WIN32)
+      if (m_process)
+      {
+        TerminateProcess(m_process, 1);
+        WaitForSingleObject(m_process, 5000);
+        CloseHandle(m_process);
+      }
+      if (m_job)
+      {
+        CloseHandle(m_job);
+      }
+#else
+      if (m_process > 0 && !m_exitCode)
+      {
+        kill(m_process, SIGKILL);
+        waitpid(m_process, nullptr, 0);
+      }
+#endif
+    }
+
+    // The exit code, -1 for a child that ended by a signal; empty while it runs.
+    [[nodiscard]] std::optional<int> exitCode()
+    {
+#if defined(_WIN32)
+      DWORD code = 0;
+      if (!m_process)
+      {
+        return -1;
+      }
+
+      if (WaitForSingleObject(m_process, 0) == WAIT_OBJECT_0 && GetExitCodeProcess(m_process, &code))
+      {
+        m_exitCode = static_cast<int>(code);
+      }
+#else
+      int status = 0;
+      if (m_process <= 0)
+      {
+        return -1;
+      }
+
+      if (!m_exitCode && waitpid(m_process, &status, WNOHANG) == m_process)
+      {
+        m_exitCode = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+      }
+#endif
+      return m_exitCode;
+    }
+
+  private:
+#if defined(_WIN32)
+    HANDLE m_process = nullptr;
+    // Ends the child once its last handle closes, which the system does for a killed test.
+    HANDLE m_job = nullptr;
+
+    // Suspended until it is in the job, so it cannot run outside it.
+    void start(const path& executable, std::wstring& commandLine, const path& workingDirectory)
+    {
+      m_job = CreateJobObjectW(nullptr, nullptr);
+      JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits {};
+      limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+      if (!m_job || !SetInformationJobObject(m_job, JobObjectExtendedLimitInformation, &limits, sizeof(limits)))
+      {
+        return;
+      }
+
+      STARTUPINFOW startup {};
+      startup.cb = sizeof(startup);
+      PROCESS_INFORMATION process {};
+      if (!CreateProcessW(executable.c_str(), commandLine.data(), nullptr, nullptr, FALSE,
+                          CREATE_NO_WINDOW | CREATE_SUSPENDED, nullptr, workingDirectory.c_str(), &startup, &process))
+      {
+        return;
+      }
+
+      if (AssignProcessToJobObject(m_job, process.hProcess))
+      {
+        ResumeThread(process.hThread);
+        m_process = process.hProcess;
+      }
+      else
+      {
+        TerminateProcess(process.hProcess, 1);
+        CloseHandle(process.hProcess);
+      }
+      CloseHandle(process.hThread);
+    }
+#else
+    pid_t m_process = -1;
+#endif
+    std::optional<int> m_exitCode;
+  };
+
+  [[nodiscard]] std::string contentsOf(const path& file)
+  {
+    std::ifstream stream(file, std::ios::binary);
+    return { std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>() };
+  }
+
+  [[nodiscard]] json transform(const std::vector<float>& position, const std::vector<float>& scale)
+  {
+    return { { "type", "Transform" }, { "position", position }, { "rotation", { 0, 0, 0 } }, { "scale", scale } };
+  }
+
+  [[nodiscard]] json object(const std::string& name, const std::string& uuid, json components, json scripts)
+  {
+    return { { "name", name }, { "uuid", uuid }, { "children", json::array() },
+             { "components", std::move(components) }, { "scripts", std::move(scripts) } };
+  }
+
+  [[nodiscard]] json player(const int slot, const float x, const std::string& uuid)
+  {
+    return object("Player " + std::to_string(slot + 1), uuid, json::array({
+      transform({ x, 1, 0 }, { 1, 1, 1 }),
+      { { "type", "RigidBody" }, { "velocity", { 0, 0, 0 } }, { "angularVelocity", { 0, 0, 0 } },
+        { "friction", 0.0 }, { "doGravity", true }, { "gravity", -9.81 }, { "mass", 4.0 } },
+      { { "type", "Collider" }, { "subType", "Sphere" }, { "radius", 1.0 }, { "position", { 0, 0, 0 } } },
+      { { "type", "PlayerController" }, { "playerSlot", slot } },
+      { { "type", "Camera" }, { "direction", { 0, 0, -1 } }, { "fov", 45.0 }, { "nearPlane", 0.1 },
+        { "farPlane", 1000.0 }, { "active", true } }
+    }), json::array({ { { "type", "Script" }, { "className", "PlayerScript" }, { "fields", json::array() } } }));
+  }
+
+  // A floor, wider than a walk lasts, with one walking body for each of two player slots.
+  [[nodiscard]] json project()
+  {
+    const std::string scene = "6f0c6a1e-2b64-4c59-9a53-1f0d1c7b9a01";
+    const json floor = object("Floor", "6f0c6a1e-2b64-4c59-9a53-1f0d1c7b9a02", json::array({
+      transform({ 0, -1, 0 }, { 500, 1, 500 }),
+      { { "type", "Collider" }, { "subType", "Box" }, { "position", { 0, 0, 0 } }, { "rotation", { 0, 0, 0 } },
+        { "scale", { 1, 1, 1 } } }
+    }), json::array());
+
+    return {
+      { "formatVersion", 1 },
+      { "currentSceneUUID", scene },
+      { "assets", { { "scenes", json::array({ {
+        { "uuid", scene }, { "name", "Main" }, { "scripts", json::array() },
+        { "objects", json::array({ floor, player(0, -5, "6f0c6a1e-2b64-4c59-9a53-1f0d1c7b9a03"),
+                                   player(1, 5, "6f0c6a1e-2b64-4c59-9a53-1f0d1c7b9a04") }) }
+      } }) } } }
+    };
+  }
+
+  // The host finds a runtime that no installer registered (a user-local one) only through DOTNET_ROOT.
+  void pointChildrenAtDotnet()
+  {
+#if !defined(_WIN32)
+    std::error_code error;
+    const auto dotnet = std::filesystem::canonical(ECS3D_TEST_DOTNET, error);
+    if (!error)
+    {
+      setenv("DOTNET_ROOT", dotnet.parent_path().c_str(), 0);
+    }
+#endif
+  }
+}
+
+class ScriptedPlayers : public ::testing::Test {
+protected:
+  path m_directory;
+  std::optional<Child> m_server;
+  std::optional<Child> m_walker;
+  std::optional<Child> m_observer;
+  std::chrono::steady_clock::time_point m_deadline = std::chrono::steady_clock::now() + scenarioTimeout;
+
+  void SetUp() override
+  {
+    pointChildrenAtDotnet();
+
+    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+    m_directory = std::filesystem::temp_directory_path() / ("ecs3d-players-" + std::to_string(stamp));
+    std::filesystem::create_directories(m_directory);
+    write("project.ecs3d", project().dump());
+  }
+
+  void TearDown() override
+  {
+    m_observer.reset();
+    m_walker.reset();
+    m_server.reset();
+
+    if (HasFailure())
+    {
+      for (const char* log : { "server.log", "observer.log", "walker.log" })
+      {
+        std::cout << "--- " << log << "\n" << contentsOf(m_directory / log) << std::endl;
+      }
+    }
+
+    std::error_code ignored;
+    std::filesystem::remove_all(m_directory, ignored);
+  }
+
+  void write(const char* name, const std::string& text) const
+  {
+    std::ofstream(m_directory / name, std::ios::binary) << text;
+  }
+
+  [[nodiscard]] bool logs(const char* file, const std::string& text) const
+  {
+    return contentsOf(m_directory / file).find(text) != std::string::npos;
+  }
+
+  // Waits for a child to write a line, and gives up once it has exited without doing so.
+  [[nodiscard]] bool awaitLog(Child& child, const char* file, const std::string& text) const
+  {
+    while (std::chrono::steady_clock::now() < m_deadline && !logs(file, text) && !child.exitCode())
+    {
+      std::this_thread::sleep_for(20ms);
+    }
+
+    return logs(file, text);
+  }
+
+  void startPlayer(std::optional<Child>& child, const std::string& name, const int port) const
+  {
+    child.emplace(path(ECS3D_TEST_PLAYER),
+                  std::vector<path> { "--port", std::to_string(port), "--script", m_directory / (name + ".txt"),
+                                      "--log-file", m_directory / (name + ".log") },
+                  path(ECS3D_TEST_SERVER).parent_path());
+  }
+
+  // Runs the two players to the observer's end and returns its exit code.
+  void play(const std::string& walkerScript, const std::string& observerScript, std::optional<int>& exitCode)
+  {
+    write("walker.txt", walkerScript);
+    write("observer.txt", observerScript);
+
+    const path portFile = m_directory / "port.txt";
+    m_server.emplace(path(ECS3D_TEST_SERVER),
+                     std::vector<path> { "--project", m_directory / "project.ecs3d", "--bind", "127.0.0.1", "--port",
+                                         "0", "--port-file", portFile, "--ephemeral", "--log-file",
+                                         m_directory / "server.log" },
+                     path(ECS3D_TEST_SERVER).parent_path());
+
+    const auto remaining =
+      std::chrono::duration_cast<std::chrono::milliseconds>(m_deadline - std::chrono::steady_clock::now());
+    const auto port = net::waitForPortFile(portFile, remaining, [this] { return m_server->exitCode().has_value(); });
+    ASSERT_EQ(port.status, net::PortFileWait::found);
+
+    // The walker joins first, taking slot 0 and holding the server open, so the observer's window covers no
+    // other process starting.
+    startPlayer(m_walker, "walker", port.port);
+    ASSERT_TRUE(awaitLog(*m_walker, "walker.log", "Joined as player slot 0"));
+    startPlayer(m_observer, "observer", port.port);
+    ASSERT_TRUE(awaitLog(*m_observer, "observer.log", "Joined as player slot 1"));
+
+    while (!(exitCode = m_observer->exitCode()) && std::chrono::steady_clock::now() < m_deadline)
+    {
+      std::this_thread::sleep_for(20ms);
+    }
+  }
+};
+
+TEST_F(ScriptedPlayers, OnePlayerSeesTheOtherWalk)
+{
+  std::optional<int> exitCode;
+  play("press W\nwait 60\n", "expect object \"Player 1\"\nexpect moved \"Player 1\" 3 within 15\n", exitCode);
+
+  EXPECT_EQ(exitCode, 0);
+}
+
+TEST_F(ScriptedPlayers, FailsWhenTheOtherPlayerStandsStill)
+{
+  std::optional<int> exitCode;
+  play("wait 60\n", "expect object \"Player 1\"\nexpect moved \"Player 1\" 3 within 2\n", exitCode);
+
+  EXPECT_EQ(exitCode, 1);
+  EXPECT_TRUE(logs("observer.log", "line 2: \"Player 1\" did not move more than 3"));
+}
