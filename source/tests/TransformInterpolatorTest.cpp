@@ -1,4 +1,5 @@
 #include "TransformInterpolator.h"
+#include "DeltaWire.h"
 #include "Replication.h"
 #include "TestScene.h"
 #include "objects/Object.h"
@@ -32,6 +33,7 @@ namespace {
     std::shared_ptr<Transform> transform;
     double time = 100.0;
     TransformInterpolator interpolator{[this] { return time; }};
+    DeltaWire wire;
 
     Rig()
     {
@@ -67,14 +69,12 @@ namespace {
       transformOf(source)->setPosition(position);
       transformOf(source)->setRotation(rotation);
 
-      net::Message message(net::MessageType::stateDelta);
-      replication::packStateDelta(message, *server.objectManager, 0, { tick, tickSeconds });
-      return message;
+      return wire.pack(*server.objectManager, { tick, tickSeconds });
     }
 
     void send(const uint64_t tick, const glm::vec3& position, const glm::vec3& rotation = glm::vec3(0))
     {
-      interpolator.receive(*view.objectManager, deltaAt(tick, position, rotation));
+      interpolator.receive(*view.objectManager, deltaAt(tick, position, rotation), wire.view);
     }
 
     [[nodiscard]] float x() const
@@ -181,6 +181,29 @@ TEST(TransformInterpolator, ItDrawsInThePastAndEndsOnTheExactReceivedValues)
   EXPECT_EQ(rig.transform->getLocalRotation(), rotation);
   EXPECT_EQ(rig.transform->getLocalScale(), glm::vec3(1.0f));
   EXPECT_EQ(rig.interpolator.trackedCount(), 0u);
+}
+
+TEST(TransformInterpolator, AnObjectIdsMessageMidBlendLeavesThePositionAlone)
+{
+  Rig rig;
+  rig.send(10, { 1.0f, 0.0f, 0.0f });
+  // Half a tick before the new sample, in render time.
+  rig.interpolator.update();
+  rig.advance(TransformInterpolator::defaultDelay - tickSeconds / 2.0);
+  rig.interpolator.update();
+
+  const float blended = rig.x();
+  ASSERT_GT(blended, 0.0f);
+  ASSERT_LT(blended, 1.0f);
+
+  rig.interpolator.beforeApply(rig.wire.ids.buildTable().value());
+
+  EXPECT_EQ(rig.x(), blended);
+
+  // Any other message writes the newest value.
+  rig.interpolator.beforeApply(replication::buildSceneStatus(SceneStatus::running));
+
+  EXPECT_EQ(rig.x(), 1.0f);
 }
 
 TEST(TransformInterpolator, RotationBlendsTheShortWay)

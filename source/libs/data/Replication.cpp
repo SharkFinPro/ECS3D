@@ -12,6 +12,7 @@
 #include "objects/components/FiniteCheck.h"
 #include "objects/components/Transform.h"
 #include "objects/components/Script.h"
+#include "ObjectIds.h"
 #include "ProjectPaths.h"
 #include "WireTypes.h"
 #include "edits/AssetWireType.h"
@@ -39,7 +40,7 @@ namespace replication {
 
 namespace {
   struct DeltaEntry {
-    std::string_view uuid;
+    uint32_t id;
     glm::vec3 position;
     glm::vec3 rotation;
     glm::vec3 scale;
@@ -63,10 +64,9 @@ namespace {
     stillForeignOwned.insert(std::move(uuid));
   }
 
-  std::vector<DeltaEntry> collectDeltaEntries(const ObjectManager& objectManager, const uint64_t changedAfter)
+  void collectDeltaEntries(std::vector<DeltaEntry>& entries, const ObjectManager& objectManager,
+                           ServerObjectIds& ids, const uint64_t changedAfter)
   {
-    std::vector<DeltaEntry> entries;
-
     // Remembered across calls and rebuilt each time from only what is still foreign-owned, so an object that
     // stops being foreign (fixed, or removed and its uuid never reused) would be logged again if it recurred.
     // Owning strings, not views: the set outlives the call, and the objects whose cached uuid a view would
@@ -104,29 +104,35 @@ namespace {
       // Skip NaN/inf rather than replicate bad data (the receiver would write it straight into the scene).
       if (finiteCheck::isFinite(position) && finiteCheck::isFinite(rotation) && finiteCheck::isFinite(scale))
       {
-        entries.push_back({ object->getUUIDString(), position, rotation, scale });
+        if (const auto id = ids.idFor(object->getUUID()))
+        {
+          entries.push_back({ *id, position, rotation, scale });
+        }
       }
     }
 
     reportedForeignOwners = std::move(stillForeignOwned);
-
-    return entries;
   }
 }
 
-uint32_t packStateDelta(net::Message& message, const ObjectManager& objectManager, const uint64_t changedAfter,
-                        const StateDeltaClock& clock)
+uint32_t packStateDelta(net::Message& message, const ObjectManager& objectManager, ServerObjectIds& ids,
+                        const uint64_t changedAfter, const StateDeltaClock& clock)
 {
   // Collected first so the entry count can lead: Message is append-only, so a header cannot be back-patched.
-  const auto entries = collectDeltaEntries(objectManager, changedAfter);
+  // Kept between calls, so that a tick allocates no list of its own.
+  static thread_local std::vector<DeltaEntry> entries;
+  entries.clear();
+  collectDeltaEntries(entries, objectManager, ids, changedAfter);
   const auto count = static_cast<uint32_t>(entries.size());
 
+  message.reserve(sizeof(clock.tick) + sizeof(clock.tickSeconds) + sizeof(count) +
+                  entries.size() * (sizeof(uint32_t) + 3 * sizeof(glm::vec3)));
   message.write(clock.tick);
   message.write(clock.tickSeconds);
   message.write(count);
   for (const auto& entry : entries)
   {
-    message.writeString(entry.uuid);
+    message.write(entry.id);
     message.write(entry.position);
     message.write(entry.rotation);
     message.write(entry.scale);
@@ -135,7 +141,7 @@ uint32_t packStateDelta(net::Message& message, const ObjectManager& objectManage
   return count;
 }
 
-StateDeltaClock readStateDelta(const net::Message& message,
+StateDeltaClock readStateDelta(const net::Message& message, const ViewObjectIds& ids,
                                const std::function<void(const StateDeltaEntry&, const StateDeltaClock&)>& visit)
 {
   net::MessageReader reader(message);
@@ -153,38 +159,25 @@ StateDeltaClock readStateDelta(const net::Message& message,
   const auto count = reader.read<uint32_t>();
   for (uint32_t i = 0; i < count; ++i)
   {
-    const auto uuid = reader.readString();
+    const auto id = reader.read<uint32_t>();
     const auto position = reader.read<glm::vec3>();
     const auto rotation = reader.read<glm::vec3>();
     const auto scale = reader.read<glm::vec3>();
 
-    if (const auto parsed = uuids::uuid::from_string(uuid))
+    if (const auto uuid = ids.uuidOf(id))
     {
-      visit({ *parsed, position, rotation, scale }, clock);
+      visit({ *uuid, position, rotation, scale }, clock);
     }
   }
 
   return clock;
 }
 
-void unpackStateDelta(const ObjectManager& objectManager, const net::Message& message)
+void unpackStateDelta(const ObjectManager& objectManager, const net::Message& message, const ViewObjectIds& ids)
 {
-  // One pass over the scene instead of a lookup per entry; the writes below never change structure.
-  std::optional<std::unordered_map<uuids::uuid, std::shared_ptr<Object>>> index;
-
-  readStateDelta(message, [&](const StateDeltaEntry& entry, const StateDeltaClock&) {
-    if (!index)
-    {
-      index = objectManager.buildUUIDIndex();
-    }
-
-    const auto found = index->find(entry.uuid);
-    if (found == index->end())
-    {
-      return;
-    }
-
-    const auto transform = found->second->getComponent<Transform>(ComponentType::transform);
+  readStateDelta(message, ids, [&](const StateDeltaEntry& entry, const StateDeltaClock&) {
+    const auto object = objectManager.getObjectByUUID(entry.uuid);
+    const auto transform = object ? object->getComponent<Transform>(ComponentType::transform) : nullptr;
     if (!transform)
     {
       return;

@@ -2,6 +2,7 @@
 // turns a read past the end of a short payload into a failure rather than a lucky pass.
 #include <gtest/gtest.h>
 
+#include "DeltaWire.h"
 #include "TestPrinters.h"
 #include "WireTruncation.h"
 #include "WireTruncationFixtures.h"
@@ -82,11 +83,11 @@ TEST(WireTruncationSweep, EveryPrefixOfAStateDeltaIsRefusedAndAppliesOnlyWholeEn
   fixtures::transformOf(second)->setPosition({ 12.0f, 5.0f, 5.0f });
   fixtures::transformOf(third)->setPosition({ 13.0f, 5.0f, 5.0f });
 
-  net::Message delta(net::MessageType::stateDelta);
-  replication::packStateDelta(delta, *source.objectManager);
+  DeltaWire wire;
+  const auto delta = wire.pack(*source.objectManager);
 
-  // The count, then per entry: a length-prefixed 36 character uuid and three vec3.
-  constexpr std::size_t entryBytes = sizeof(uint32_t) + 36 + 3 * sizeof(glm::vec3);
+  // The count, then per entry: a short id and three vec3.
+  constexpr std::size_t entryBytes = sizeof(uint32_t) + 3 * sizeof(glm::vec3);
   constexpr std::size_t headerBytes = sizeof(uint64_t) + sizeof(float) + sizeof(uint32_t);
   ASSERT_EQ(delta.size(), headerBytes + 3 * entryBytes);
 
@@ -96,7 +97,7 @@ TEST(WireTruncationSweep, EveryPrefixOfAStateDeltaIsRefusedAndAppliesOnlyWholeEn
     const auto fresh = copyOf(source);
     resetToOriginalPositions(fresh, sourceOrder);
 
-    EXPECT_ANY_THROW(replication::unpackStateDelta(*fresh.objectManager, prefix));
+    EXPECT_ANY_THROW(replication::unpackStateDelta(*fresh.objectManager, prefix, wire.view));
 
     // Each entry is read whole before it is applied, so exactly the entries that fit are applied.
     for (std::size_t i = 0; i < sourceOrder.size(); ++i)
@@ -110,7 +111,7 @@ TEST(WireTruncationSweep, EveryPrefixOfAStateDeltaIsRefusedAndAppliesOnlyWholeEn
     }
   });
 
-  replication::unpackStateDelta(*target.objectManager, delta);
+  replication::unpackStateDelta(*target.objectManager, delta, wire.view);
   EXPECT_EQ(fixtures::transformOf(target.objectManager->getObjectByUUID(third->getUUID()))->getLocalPosition(),
             glm::vec3(13.0f, 5.0f, 5.0f));
 }

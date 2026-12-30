@@ -203,6 +203,7 @@ void ClientApp::run()
         m_connectionLost = true;
         m_connectionNotice = "Connection to the server was lost.";
         m_scriptFaults.clear();
+        m_objectIds.clear();
         Log::error(LogCategory::client, m_connectionNotice);
       }
     }
@@ -832,6 +833,10 @@ void ClientApp::applyStructureMessage(const net::Message& message)
       handleSceneEdit(message);
       break;
 
+    case net::MessageType::objectIds:
+      m_objectIds.receive(message);
+      break;
+
     case net::MessageType::objectSpawned:
       handleObjectSpawned(message);
       break;
@@ -888,7 +893,7 @@ void ClientApp::handleStateDelta(const net::Message& message) const
 
   if (scene)
   {
-    m_interpolator.receive(*scene->getObjectManager(), message);
+    m_interpolator.receive(*scene->getObjectManager(), message, m_objectIds);
   }
 }
 

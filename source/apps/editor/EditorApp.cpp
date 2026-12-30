@@ -563,6 +563,7 @@ void EditorApp::run()
         m_cursorWanted = false;
         m_remoteStats.disconnected();
         m_scriptFaults.clear();
+        m_objectIds.clear();
         // The server will never answer a released stroke's final-state request now.
         cancelTerrainStroke();
 

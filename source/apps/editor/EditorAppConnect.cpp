@@ -101,6 +101,7 @@ void EditorApp::joinServer()
   m_projectIdentity.reset();
   resetScenePreview();
   m_scriptFaults.clear();
+  m_objectIds.clear();
 
   sendJoin();
 }
