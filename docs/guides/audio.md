@@ -70,7 +70,7 @@ bool World.playSound(string clipUuid, Vector3 position, float volume, AudioGroup
                      float minDistance, float maxDistance, float pitch)
 
 // Full volume within 2 meters, silent from 20, a little higher than the file.
-World.playSound(m_click, transform.getPosition(), 1f, AudioGroup.Effects, 10f, 100f, 1.2f);
+World.playSound(m_click, transform.getWorldPosition(), 1f, AudioGroup.Effects, 10f, 100f, 1.2f);
 ```
 
 The three work as an Audio Source's Min Distance, Max Distance and Pitch do, and default to the same values.
@@ -137,7 +137,7 @@ public class Radio : ScriptBase
 
         if (m_click.Length > 0)
         {
-            World.playSound(m_click, transform.getPosition());
+            World.playSound(m_click, transform.getWorldPosition());
         }
     }
 }

@@ -49,7 +49,7 @@ public class MotionSound : ScriptBase
         m_sentPitch = m_pitch;
         m_sentVolume = 0.0f;
         m_source.setVolume(0.0f);
-        m_lastPosition = transform.getPosition();
+        m_lastPosition = transform.getWorldPosition();
         m_level = 0.0f;
     }
 
@@ -60,7 +60,7 @@ public class MotionSound : ScriptBase
             return;
         }
 
-        Vector3 position = transform.getPosition();
+        Vector3 position = transform.getWorldPosition();
         float speed = Vector3.Distance(position, m_lastPosition) / dt / StarterUtils.UnitsPerMeter;
         m_lastPosition = position;
 

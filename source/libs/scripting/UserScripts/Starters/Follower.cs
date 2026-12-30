@@ -40,8 +40,8 @@ public class Follower : ScriptBase
             return;
         }
 
-        Vector3 position = transform.getPosition();
-        Vector3 delta = target.getPosition() - position;
+        Vector3 position = transform.getWorldPosition();
+        Vector3 delta = target.getWorldPosition() - position;
         if (m_ignoreHeight)
         {
             delta.Y = 0.0f;

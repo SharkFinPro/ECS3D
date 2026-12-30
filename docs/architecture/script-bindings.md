@@ -71,6 +71,16 @@ The current scene's scene scripts are reached through `World.tryGetSceneScript<T
 `getSceneScript<T>` and `requireSceneScript<T>`, which logs one error per caller instance and type for each stretch when
 none is attached. A faulted scene script is skipped, as an object script is.
 
+## Transform spaces
+
+`Transform` names each value's space: `get`/`setWorld*` and `get`/`setLocal*` for position, rotation and scale.
+`getPosition`, `getRotation` and `getScale` are short names for the world getters. `setPosition`, `setRotation`,
+`setScale` and `World.setPositions` are obsolete names for the local setters.
+
+The native world setters (`Transform::setWorldPosition`, `setWorldRotation`, `setWorldScale`) convert through the
+parent. A value equal to what the getter returns is dropped before converting, so a read written back does not
+drift. World scale is the component-wise product down the chain.
+
 ## Object handles
 
 `TransformBindings` takes a 64-bit handle instead of a uuid string, since parsing the string cost most of a call.
@@ -85,5 +95,6 @@ is how a wrapper follows an object recreated by undo or stop. While that finds n
 otherwise a no-op. A loss is warned about once, and all wrappers together log at most one such line every five
 seconds, which counts the losses it left out.
 
-`World.getPositions` and `World.setPositions` cross once for a whole span of wrappers. The other wrappers still
+`World.getPositions`, `World.setLocalPositions` and `World.setWorldPositions` cross once for a whole span of
+wrappers. A world batch that met a stale handle runs again whole, which keeps its order. The other wrappers still
 pass uuid strings; `ObjectHandles` resolves to an `Object`, so they can move to handles too.

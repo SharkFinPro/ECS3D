@@ -44,6 +44,6 @@ public class Bobber : ScriptBase
 
         double phase = m_phaseDegrees * (Math.PI / 180.0);
         float wave = (float)Math.Sin(2.0 * Math.PI * m_frequencyHz * m_time + phase);
-        transform.setPosition(m_startPosition + Vector3.Normalize(m_axis) * (m_amplitude * wave));
+        transform.setLocalPosition(m_startPosition + Vector3.Normalize(m_axis) * (m_amplitude * wave));
     }
 }

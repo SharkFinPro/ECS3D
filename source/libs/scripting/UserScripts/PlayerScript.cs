@@ -121,7 +121,7 @@ public class PlayerScript : ScriptBase
             m_rising = steer.Y > 0.0f;
         }
 
-        rigidBody.applyForce(steer, transform.getPosition(), ForceMode.VelocityChange);
+        rigidBody.applyForce(steer, transform.getWorldPosition(), ForceMode.VelocityChange);
 
         m_heading = Vector3.Zero;
         m_sprinting = false;
@@ -147,7 +147,7 @@ public class PlayerScript : ScriptBase
 
     private bool isRespawnNeeded()
     {
-        return transform.getPosition().Y < -250.0f;
+        return transform.getWorldPosition().Y < -250.0f;
     }
 
     private void respawn()
@@ -175,7 +175,7 @@ public class PlayerScript : ScriptBase
             || MathF.Abs(rotation.Y - m_yaw) > RotationTolerance
             || MathF.Abs(rotation.Z) > RotationTolerance)
         {
-            transform.setRotation(m_pitch, m_yaw, 0.0f);
+            transform.setLocalRotation(m_pitch, m_yaw, 0.0f);
         }
     }
 
@@ -212,7 +212,7 @@ public class PlayerScript : ScriptBase
         m_pitch += m_invertLook ? pitchStep : -pitchStep;
         m_pitch = Math.Clamp(m_pitch, -MaxPitch, MaxPitch);
 
-        transform.setRotation(m_pitch, m_yaw, 0.0f);
+        transform.setLocalRotation(m_pitch, m_yaw, 0.0f);
     }
 
     private void handleInput()

@@ -42,12 +42,19 @@ public:
   // touching any local value.
   void markReparented();
 
+  // The world setters take values in the getters' terms and store the local value that combines into them.
+  // Writing back exactly what the getter returns changes nothing. Where the parent's scale is zero on an axis,
+  // no local value reaches the target, so that local component stays.
+  void setWorldPosition(const glm::vec3& position);
+
+  void setWorldScale(const glm::vec3& scale);
+
   void setPosition(glm::vec3 position);
   void setScale(glm::vec3 scale);
   void setRotation(glm::vec3 rotation);
 
-  // Takes a rotation in getRotation's parent-combined terms and stores the local rotation that combines with
-  // the parent's into it, so a system that turns a body in world space does not bake the parent's in again.
+  // setWorldRotation is the rotation's world setter; a system turning a body in world space uses it so the
+  // parent's rotation is not baked in again.
   void setWorldRotation(glm::vec3 rotation);
 
   void setWorldOrientation(const glm::quat& orientation);

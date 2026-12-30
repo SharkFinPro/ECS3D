@@ -38,6 +38,12 @@ struct TransformBindings
   // zero. Both return how many reached a Transform.
   int32_t(*getPositions)(uint64_t* handles, int32_t count, glm::vec3* out);
   int32_t(*setPositions)(uint64_t* handles, int32_t count, const glm::vec3* positions);
+  // The counterparts of setPosition, setRotation, setScale and setPositions, which all set local values.
+  TransformAccess(*setWorldPosition)(uint64_t handle, float x, float y, float z);
+  TransformAccess(*setWorldRotation)(uint64_t handle, float x, float y, float z);
+  TransformAccess(*setWorldScale)(uint64_t handle, float x, float y, float z);
+  // Applied in order, so a parent listed before its child is in place when the child is converted.
+  int32_t(*setWorldPositions)(uint64_t* handles, int32_t count, const glm::vec3* positions);
 };
 
 class TransformBindingsProvider {
@@ -72,6 +78,11 @@ private:
 
   static int32_t bindGetPositions(uint64_t* handles, int32_t count, glm::vec3* out);
   static int32_t bindSetPositions(uint64_t* handles, int32_t count, const glm::vec3* positions);
+
+  static TransformAccess bindSetWorldPosition(uint64_t handle, float x, float y, float z);
+  static TransformAccess bindSetWorldRotation(uint64_t handle, float x, float y, float z);
+  static TransformAccess bindSetWorldScale(uint64_t handle, float x, float y, float z);
+  static int32_t bindSetWorldPositions(uint64_t* handles, int32_t count, const glm::vec3* positions);
 };
 
 

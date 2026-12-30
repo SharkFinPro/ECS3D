@@ -37,6 +37,21 @@ namespace {
 
     return nullptr;
   }
+
+  // Divides a parent's scale back out, keeping the fallback on an axis the parent's scale flattens.
+  glm::vec3 unscaled(const glm::vec3& value, const glm::vec3& parentScale, const glm::vec3& fallback)
+  {
+    glm::vec3 result = fallback;
+    for (int axis = 0; axis < 3; ++axis)
+    {
+      if (const auto quotient = value[axis] / parentScale[axis]; std::isfinite(quotient))
+      {
+        result[axis] = quotient;
+      }
+    }
+
+    return result;
+  }
 }
 
 Transform::Transform()
@@ -117,6 +132,41 @@ glm::vec3 Transform::getLocalRotation() const
   return m_rotation.get();
 }
 
+// The exact compares below are on purpose: converting a read value back would drift by rounding.
+void Transform::setWorldPosition(const glm::vec3& position)
+{
+  const auto parentTransform = parentTransformOf(*m_owner);
+  if (!parentTransform)
+  {
+    setPosition(position);
+    return;
+  }
+
+  if (position == getPosition())
+  {
+    return;
+  }
+
+  const auto inParentFrame = glm::inverse(parentTransform->getOrientation())
+    * (position - parentTransform->getPosition());
+  setPosition(unscaled(inParentFrame, parentTransform->getScale(), m_position.get()));
+}
+
+void Transform::setWorldScale(const glm::vec3& scale)
+{
+  const auto parentTransform = parentTransformOf(*m_owner);
+  if (!parentTransform)
+  {
+    setScale(scale);
+    return;
+  }
+
+  if (scale != getScale())
+  {
+    setScale(unscaled(scale, parentTransform->getScale(), m_scale.get()));
+  }
+}
+
 void Transform::setPosition(const glm::vec3 position)
 {
   assign(m_position, position);
@@ -136,7 +186,11 @@ void Transform::setWorldRotation(const glm::vec3 rotation)
 {
   if (parentTransformOf(*m_owner))
   {
-    setWorldOrientation(eulerDegreesToQuat(rotation));
+    if (rotation != getRotation())
+    {
+      setWorldOrientation(eulerDegreesToQuat(rotation));
+    }
+
     return;
   }
 
@@ -189,18 +243,7 @@ void Transform::moveWorld(const glm::vec3& displacement)
   }
 
   const auto inParentFrame = glm::inverse(parentTransform->getOrientation()) * displacement;
-  const auto parentScale = parentTransform->getScale();
-
-  glm::vec3 local = inParentFrame;
-  for (int axis = 0; axis < 3; ++axis)
-  {
-    if (const auto compensated = inParentFrame[axis] / parentScale[axis]; std::isfinite(compensated))
-    {
-      local[axis] = compensated;
-    }
-  }
-
-  move(local);
+  move(unscaled(inParentFrame, parentTransform->getScale(), inParentFrame));
 }
 
 nlohmann::json Transform::serialize()

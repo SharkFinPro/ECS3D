@@ -158,7 +158,7 @@ public class ContactEffect : ScriptBase
 
         m_tokens -= 1.0f;
 
-        Vector3 position = other.getPosition();
+        Vector3 position = other.getWorldPosition();
         Vector3 point = surfaceBelow(position, otherUuid, false) ?? surfaceBelow(position, otherUuid, true) ?? position;
 
         string id = World.spawnEffect(m_effect, point);

@@ -104,6 +104,9 @@ same class, such as the new-script action's, merges into the existing one and fi
 
 ## Compilation and hot reload
 
+A call to an obsolete member is logged as a warning with its file and line, at most ten per compile; other
+compiler warnings are logged at info.
+
 Scripts compile optimized by default. The server's `--debug-scripts` flag compiles them unoptimized instead, for
 stepping through them in a debugger. The mode goes to the bridge's `init` and holds for every later reload, and the
 compile log line names it ("(optimized)" or "(debug)"). Both modes emit a portable PDB that is loaded with the

@@ -30,9 +30,9 @@ public class LaserPointer : ScriptBase
         Vector3 local = m_direction.LengthSquared() < 1e-8f
             ? new Vector3(0.0f, 0.0f, -1.0f)
             : Vector3.Normalize(m_direction);
-        Vector3 direction = StarterUtils.rotate(transform.getRotation(), local);
+        Vector3 direction = StarterUtils.rotate(transform.getWorldRotation(), local);
 
-        bool hitSomething = raycast(transform.getPosition(), direction, m_maxDistance, out RaycastHit hit);
+        bool hitSomething = raycast(transform.getWorldPosition(), direction, m_maxDistance, out RaycastHit hit);
 
         updateMarker(markerUuid, hitSomething, hit.point);
         logChange(hitSomething ? hit.objectUuid : "");
@@ -47,7 +47,7 @@ public class LaserPointer : ScriptBase
 
         if (hitSomething && World.tryGetTransform(markerUuid, out Transform markerTransform))
         {
-            markerTransform.setPosition(point);
+            markerTransform.setLocalPosition(point);
         }
 
         if (World.tryGetModelRenderer(markerUuid, out ModelRenderer renderer))

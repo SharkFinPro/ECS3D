@@ -91,6 +91,18 @@ internal static unsafe class FakeTransformNatives
     Write("Transform.setPosition", handle, x, y, z);
 
   [UnmanagedCallersOnly]
+  private static TransformAccess TransformSetWorldPosition(ulong handle, float x, float y, float z) =>
+    Write("Transform.setWorldPosition", handle, x, y, z);
+
+  [UnmanagedCallersOnly]
+  private static TransformAccess TransformSetWorldRotation(ulong handle, float x, float y, float z) =>
+    Write("Transform.setWorldRotation", handle, x, y, z);
+
+  [UnmanagedCallersOnly]
+  private static TransformAccess TransformSetWorldScale(ulong handle, float x, float y, float z) =>
+    Write("Transform.setWorldScale", handle, x, y, z);
+
+  [UnmanagedCallersOnly]
   private static TransformAccess TransformStart(ulong handle)
   {
     Rec("Transform.start", FakeHandles.Uuid(handle));
@@ -141,6 +153,9 @@ internal static unsafe class FakeTransformNatives
     getLocalRotation = &TransformGetLocalRotation,
     setPosition = &TransformSetPosition,
     getOrientation = &TransformGetOrientation,
-    acquireHandle = &FakeHandles.Acquire
+    acquireHandle = &FakeHandles.Acquire,
+    setWorldPosition = &TransformSetWorldPosition,
+    setWorldRotation = &TransformSetWorldRotation,
+    setWorldScale = &TransformSetWorldScale
   };
 }

@@ -76,7 +76,7 @@ public class PlayerSpawnManager : SceneScript
         if (placed.Length > 0)
         {
             Vector3 home = World.tryGetTransform(placed, out Transform transform)
-                ? transform.getPosition()
+                ? transform.getWorldPosition()
                 : Vector3.Zero;
             m_players[slot] = new Tracked
             {
@@ -133,7 +133,7 @@ public class PlayerSpawnManager : SceneScript
                 scheduleRespawn(pair.Key, entry);
             }
             else if (World.tryGetTransform(entry.Uuid, out Transform transform) &&
-                     transform.getPosition().Y < m_respawnBelowY)
+                     transform.getWorldPosition().Y < m_respawnBelowY)
             {
                 returnHome(entry, transform);
             }
@@ -187,7 +187,7 @@ public class PlayerSpawnManager : SceneScript
     {
         var entry = new Tracked { Uuid = body, Spawned = isSpawnedName(body, slot) };
         Vector3 position = World.tryGetTransform(body, out Transform transform)
-            ? transform.getPosition()
+            ? transform.getWorldPosition()
             : Vector3.Zero;
         entry.Point = nearestPoint(points, position, float.MaxValue);
         if (entry.Point >= 0)
@@ -219,7 +219,7 @@ public class PlayerSpawnManager : SceneScript
 
     private void returnHome(Tracked entry, Transform transform)
     {
-        transform.setPosition(entry.Home);
+        transform.setLocalPosition(entry.Home);
         if (World.tryGetRigidBody(entry.Uuid, out RigidBody body))
         {
             body.setVelocity(Vector3.Zero);
@@ -329,7 +329,7 @@ public class PlayerSpawnManager : SceneScript
                 if (name.StartsWith(m_spawnPointPrefix, StringComparison.Ordinal) &&
                     World.tryGetTransform(uuid, out Transform transform))
                 {
-                    named.Add((name, transform.getPosition()));
+                    named.Add((name, transform.getWorldPosition()));
                 }
             }
         }

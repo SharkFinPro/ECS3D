@@ -45,9 +45,8 @@ collider marked as a trigger still raises these events but does not push anythin
 
 Every `ScriptBase` has these members:
 
-- `transform`: `getPosition()`, `getRotation()`, `getScale()` (world values), `getLocalPosition()`,
-  `setPosition(Vector3)`, `setRotation(x, y, z)`, `move(x, y, z)`. The getters above return world
-  values, while `setPosition` and `move` act on the local position.
+- `transform`: position, rotation and scale, each in two spaces, and `move(x, y, z)`. See
+  [World and local values](#world-and-local-values).
 - `rigidBody`: `getVelocity()`, `setVelocity(...)`, `applyForce(force, position, ForceMode)`, `isFalling()`
   and more. Velocities are in meters per second, and the `ForceMode`s say their units: `Force` is newtons,
   `Acceleration` is meters per second squared, `Impulse` is newton-seconds and `VelocityChange` is meters per
@@ -68,6 +67,25 @@ Every `ScriptBase` has these members:
 
 Vectors are `System.Numerics.Vector3`.
 
+### World and local values
+
+A world value is where the object is in the scene. A local value is the object's own, measured from its parent.
+For an object without a parent the two are the same.
+
+- `getWorldPosition()`, `getWorldRotation()`, `getWorldScale()` and `setWorldPosition`, `setWorldRotation`,
+  `setWorldScale` work in world values. `getPosition()`, `getRotation()` and `getScale()` are short names for the
+  world getters.
+- `getLocalPosition()`, `getLocalRotation()`, `getLocalScale()` and `setLocalPosition`, `setLocalRotation`,
+  `setLocalScale` work in local values. `move(x, y, z)` adds to the local position.
+
+Each setter takes three numbers or a `Vector3`. Rotations are Euler angles in degrees. Read and write in the same
+space: writing back what you just read then changes nothing. A world scale is the parents' scales multiplied
+with the object's own, axis by axis. Where a parent's scale is zero on an axis, a world setter leaves that
+local value alone.
+
+`setPosition`, `setRotation` and `setScale` still set local values. They are obsolete, and a script that calls
+them compiles with a warning in the Console that names the file and line.
+
 ### Which way an object faces
 
 `transform.getForward()`, `getRight()` and `getUp()` return unit vectors in world space, and
@@ -76,12 +94,12 @@ up is +Y, so an object with no rotation faces -Z. Scale does not change them: a 
 object looks, not where it faces. A camera's direction field is separate, so read `camera.getDirection()`
 when you mean where the camera looks within its object.
 
-Use these rather than `getRotation()` to find a heading. `getRotation()` returns Euler angles, and several
+Use these rather than `getWorldRotation()` to find a heading. It returns Euler angles, and several
 triples describe the same orientation. On a parented object, or one that physics has turned, a level facing at a
 yaw of 135 degrees comes back as (180, 45, 180). The orientation is right, but reading the yaw alone is wrong.
 
 ```csharp
-Vector3 ahead = transform.getPosition() + transform.getForward() * 10.0f;
+Vector3 ahead = transform.getWorldPosition() + transform.getForward() * 10.0f;
 ```
 
 To reach other objects, use `World`:
@@ -90,10 +108,11 @@ To reach other objects, use `World`:
 - `World.tryGetTransform(uuid, out transform)` returns false when the object is gone. `tryGetRigidBody`,
   `tryGetCollider` and `tryGetPlayerController` work the same way.
 - When you move or read many objects every tick, keep their `Transform` wrappers and call
-  `World.getPositions(transforms, positions)` or `World.setPositions(transforms, positions)`. Each does the whole
-  array in one call and returns how many objects it reached. `getPositions` gives world positions, and
-  `setPositions` sets local ones, like `setPosition`. List an object once in a batch: which of two positions it ends
-  up with is not defined.
+  `World.getPositions(transforms, positions)`, `World.setWorldPositions(transforms, positions)` or
+  `World.setLocalPositions(transforms, positions)`. Each does the whole array in one call and returns how many
+  objects it reached. `getPositions` gives world positions. `setWorldPositions` sets them in array order, so list
+  a parent before its child. `setPositions` is an obsolete name for `setLocalPositions`. List an object once in a
+  batch.
 - A `Transform` you kept for an object that is gone does nothing, and logs a warning, until the object is back.
 - `World.spawnPrefab(prefabUuid, position)` and `World.destroy(uuid)` change the scene. A destroy removes the
   object and everything parented under it; `World.destroy(uuid, keepChildren: true)` moves the children up a level
@@ -180,7 +199,7 @@ public class BobbingCoin : ScriptBase
     {
         m_time += dt;
         float offset = MathF.Sin(m_time * Speed) * Height;
-        transform.setPosition(new Vector3(m_home.X, m_home.Y + offset, m_home.Z));
+        transform.setLocalPosition(new Vector3(m_home.X, m_home.Y + offset, m_home.Z));
     }
 
     public override void onCollisionEnter(string otherUuid)
