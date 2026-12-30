@@ -29,7 +29,11 @@ Related design notes: [undo-redo.md](../../../docs/architecture/undo-redo.md),
   ImGui. The ImGui code draws. A source that needs no ImGui belongs to `ECS3DEditorCore`, which the suite links.
 - A scene preview's values never enter the replicated scene (Save serializes it, the drift checksum hashes it): they
   only feed the render overlay.
+- A picture of a texture comes from `textureThumbnail` (`components/AssetSlot.h`), never from
+  `GpuAssetCache::getTexture`, which loads full size and keeps it. See
+  [editor.md](../../../docs/architecture/editor.md#asset-thumbnails).
 - Numeric widgets come from `GuiComponents`, which refuse a non-finite entry.
+- A custom-drawn widget colors its vertices with `gc::u32Dimmed`, or `BeginDisabled` does not dim it.
 - Preferences read and write `ECS3DSettings` directly; they are local, not replicated.
 - A file that uses ImGui internals such as `ImGui::GetActiveID` includes `<imgui_internal.h>` itself. MSVC compiles
   without it through a transitive include, but gcc and clang do not.

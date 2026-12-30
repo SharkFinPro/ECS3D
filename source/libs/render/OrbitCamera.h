@@ -57,7 +57,7 @@ public:
   // Up is +Y, as for a scene camera; the pitch limits keep the view direction off that axis.
   [[nodiscard]] glm::mat4 viewMatrix() const
   {
-    return glm::lookAt(position(), m_target, glm::vec3(0.0f, 1.0f, 0.0f));
+    return glm::lookAtRH(position(), m_target, glm::vec3(0.0f, 1.0f, 0.0f));
   }
 
   [[nodiscard]] float yawDegrees() const

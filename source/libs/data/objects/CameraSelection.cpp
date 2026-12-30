@@ -82,7 +82,7 @@ std::optional<CameraView> cameraViewOf(const Object& object)
 
   return CameraView{
     position,
-    glm::lookAt(position, position + forward, cameraUp(forward)),
+    glm::lookAtRH(position, position + forward, cameraUp(forward)),
     camera->getFov(),
     camera->getNearPlane(),
     camera->getFarPlane()
@@ -98,8 +98,8 @@ std::optional<CameraRay> cameraRayThrough(const CameraView& camera, const float 
     return std::nullopt;
   }
 
-  const glm::mat4 projection = glm::perspective(glm::radians(camera.fov), viewWidth / viewHeight,
-                                                camera.nearPlane, camera.farPlane);
+  const glm::mat4 projection = glm::perspectiveRH_ZO(glm::radians(camera.fov), viewWidth / viewHeight,
+                                                      camera.nearPlane, camera.farPlane);
   const glm::mat4 inverse = glm::inverse(projection * camera.view);
 
   const float ndcX = (cursorX / viewWidth) * 2.0f - 1.0f;

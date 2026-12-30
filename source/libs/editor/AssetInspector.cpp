@@ -7,9 +7,12 @@
 #include "ObjectInspector.h"
 #include "ParticleEffectInspector.h"
 #include "PrefabBodyEdits.h"
+#include "components/AssetSlot.h"
 #include <GpuAssetCache.h>
 #include <ProjectPaths.h>
 #include <Replication.h>
+#include <TexturePreview.h>
+#include <ThumbnailPageLoader.h>
 #include <assets/AssetRegistry.h>
 #include <assets/ScriptClassAssets.h>
 #include <objects/Object.h>
@@ -35,7 +38,9 @@ AssetInspector::AssetInspector(std::shared_ptr<GpuAssetCache> assetCache,
     m_componentRegistry(std::move(componentRegistry)),
     m_prefabEdits(std::make_unique<PrefabBodyEdits>(m_componentRegistry)),
     m_prefabInspector(std::make_unique<ObjectInspector>(std::move(componentEditor))),
-    m_particleEffectInspector(std::make_unique<ParticleEffectInspector>(m_assetCache))
+    m_particleEffectInspector(std::make_unique<ParticleEffectInspector>(m_assetCache)),
+    // The thumbnails' page loader, which loads any image file and releases it through the engine.
+    m_texturePreview(std::make_unique<TexturePreview>(makeThumbnailPageLoader(m_assetCache->getRenderer())))
 {
   // The reused inspector edits a detached object, so its edits must apply locally rather than travel to the
   // server. A value edit already mutated the component in place - just mark the body dirty. A structural
@@ -424,25 +429,47 @@ void AssetInspector::refreshMeta(const AssetRecord& record)
   }
 }
 
+void AssetInspector::endFrame()
+{
+  m_texturePreview->endFrame();
+}
+
+std::uint64_t AssetInspector::previewTexture(const AssetRecord& record)
+{
+  const auto file = resolveAssetPath(m_assetCache->getProjectRoot(), record.path);
+  if (!m_shown || !file)
+  {
+    return 0;
+  }
+
+  std::uint64_t sceneTexture = 0;
+  try
+  {
+    if (const auto loaded = m_assetCache->findLoadedTexture(record.uuid))
+    {
+      sceneTexture = static_cast<std::uint64_t>(loaded->getImGuiTexture());
+    }
+  }
+  catch (const std::exception&)
+  {
+    // a copy, the thumbnail or the type icon stands in
+  }
+
+  return m_texturePreview->show({ uuids::to_string(record.uuid), *file, m_assetCache->getProjectRoot(),
+                                  m_assetCache->getResetCount() }, sceneTexture);
+}
+
 void AssetInspector::displayTextureBody(const AssetRecord& record)
 {
   ImGui::Spacing();
   gc::sectionLabel("Preview");
   ImGui::Spacing();
 
-  // Same fallback-to-icon behavior as the browser tiles: use the cached GPU texture when it resolves,
-  // otherwise fall through to the type icon.
-  ImTextureID thumb = 0;
-  try
+  // The full-size texture, else the thumbnail, else (0) the type icon.
+  SlotThumbnail thumb{ static_cast<ImTextureID>(previewTexture(record)) };
+  if (thumb.texture == 0)
   {
-    if (const auto texture = m_assetCache->getTexture(record.uuid))
-    {
-      thumb = texture->getImGuiTexture();
-    }
-  }
-  catch (const std::exception&)
-  {
-    // fall back to the type icon below
+    thumb = textureThumbnail(m_assetCache, record.uuid);
   }
 
   // Fit the preview inside the panel width and a scaled max height, preserving the image aspect ratio
@@ -453,9 +480,11 @@ void AssetInspector::displayTextureBody(const AssetRecord& record)
 
   float boxW = maxW;
   float boxH = maxW;
-  if (m_haveImageSize && m_imageWidth > 0 && m_imageHeight > 0)
+  if ((m_haveImageSize && m_imageWidth > 0 && m_imageHeight > 0) || thumb.texture != 0)
   {
-    const float aspect = static_cast<float>(m_imageWidth) / static_cast<float>(m_imageHeight);
+    const float aspect = m_haveImageSize && m_imageHeight > 0
+                           ? static_cast<float>(m_imageWidth) / static_cast<float>(m_imageHeight)
+                           : thumb.region.aspect;
     boxH = boxW / aspect;
     if (boxH > maxH)
     {
@@ -468,7 +497,10 @@ void AssetInspector::displayTextureBody(const AssetRecord& record)
   const ImVec2 p1(p0.x + boxW, p0.y + boxH);
   ImDrawList* dl = ImGui::GetWindowDrawList();
   dl->AddRectFilled(p0, p1, theme::u32(theme::inset), 8.0f);
-  gc::drawThumb(dl, p0, p1, thumb, assetDisplay::icon(record.type), assetDisplay::color(record.type), 8.0f);
+  // The box already has the picture's shape, so it fills it.
+  thumb.region.aspect = 1.0f;
+  gc::drawThumb(dl, p0, p1, thumb.texture, assetDisplay::icon(record.type), assetDisplay::color(record.type), 8.0f,
+                thumb.region);
   dl->AddRect(p0, p1, theme::u32(theme::line), 8.0f);
   ImGui::Dummy(ImVec2(boxW, boxH));
 

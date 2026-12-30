@@ -1,7 +1,7 @@
 #ifndef BADMESSAGELIMITER_H
 #define BADMESSAGELIMITER_H
 
-#include <algorithm>
+#include <PrintableText.h>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -45,7 +45,8 @@ public:
 
     rollWindow(now, verdict.lines);
 
-    const auto text = printable(reason);
+    // A reason can quote what the client sent.
+    const auto text = printableText(reason, maxReasonLength);
     if (severity == BadMessageSeverity::offense && overOffenseLimit(connection, now))
     {
       connection.cutOff = true;
@@ -109,14 +110,6 @@ private:
   [[nodiscard]] static std::string name(const int32_t connId)
   {
     return "connection " + std::to_string(connId);
-  }
-
-  // A reason can quote what the client sent, so it is cut short and kept to one line.
-  [[nodiscard]] static std::string printable(const std::string_view reason)
-  {
-    std::string text(reason.substr(0, maxReasonLength));
-    std::ranges::replace_if(text, [](const char c) { return static_cast<unsigned char>(c) < 0x20 || c == 0x7F; }, '?');
-    return text;
   }
 
   [[nodiscard]] static std::string summary(const int32_t connId, const Connection& connection)

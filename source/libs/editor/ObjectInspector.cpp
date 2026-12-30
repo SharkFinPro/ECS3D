@@ -536,7 +536,7 @@ void ObjectInspector::displayMultiComponent(const std::vector<std::shared_ptr<Ob
       }
       mixedLabel += mixedKeys[i];
     }
-    ImGui::TextColored(theme::t3, "%s", mixedLabel.c_str());
+    gc::textWrappedColored(theme::t3, mixedLabel.c_str());
   }
 
   std::vector<uuids::uuid> selectedUUIDs;

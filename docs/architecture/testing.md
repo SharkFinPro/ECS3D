@@ -99,12 +99,13 @@ libraries is the part of its parent that needs neither, and the parent links it,
 | `ECS3DServerCore` | In `apps/server`: the built-in project generators, `ParentChannel`, `RestPose` and `ShutdownSignal`. |
 | `ECS3DClrHelp` | `DotnetRuntimeHelp.cpp`. |
 | `ECS3DRenderCore` | The render sources that need no Vulkan or engine library: billboard math, input focus and view, terrain sampling and the volume source, the particle description mapping and the thumbnail pipeline. |
-| `ECS3DEditorCore` | The editor sources that need no ImGui: asset references, gizmo edit sending, profiler captures, the terrain create and save steps, transient objects and the hull rebuild. |
+| `ECS3DEditorCore` | The editor sources that need no ImGui: asset references, the gizmo core, gizmo edit sending, profiler captures, the terrain create and save steps, transient objects and the hull rebuild. |
 
 A headless source joins its core library, not the test source list. The render and editor cores use the engine's
 headers where they need them, without linking it, and compile with the `GLM_FORCE_DEPTH_ZERO_TO_ONE` their parents
-get from the engine. The tests do not define it, so a source that calls a GLM clip-space function such as
-`glm::perspective` cannot move into a core library without settling which depth range its callers expect.
+get from the engine. Other libraries and the tests do not define it, so an inline GLM function that reads it would have
+two bodies in one program. The math is right-handed with depth 0 to 1, and calls say so by name
+(`glm::perspectiveRH_ZO`, `glm::lookAtRH`); `GlmConventionsTest` fails on a define-dependent call.
 
 Header-only code (`ServerPolicy.h`, `StatsSummary.h`, `StructuralChanges.h`, `SharedAssetLoads.h`,
 `ObjectTreeOrder.h` and the like) is covered by including it, through the include path of the matching core library.
@@ -122,8 +123,7 @@ cobertura output in `<build-dir>/coverage/managed`; the native side is read with
 What is compiled straight into the tests is what a core library cannot hold. ImGui's core sources,
 `editor/ObjectGUIManager.cpp`, `editor/ViewportGizmo.cpp` and `editor/ImGuiGizmoRenderer.cpp` let panel tests run a
 real headless frame and gizmo tests drive `ViewportGizmo` through a headless ImGui context (the backends and Vulkan
-stay out); a library holding them would have to link the `imgui` target, which brings Vulkan and glfw.
-`editor/Gizmo.cpp`, which the two gizmo sources call, stays out for the depth-range reason above. The engine's
+stay out); a library holding them would have to link the `imgui` target, which brings Vulkan and glfw. The engine's
 headless `MarchingCubesExtractor.cpp` and `VolumeChunking.cpp`, which `TerrainSeamNormalsTest` uses to mesh tiles as
 the renderer does (both in `ECS3DTestSupport`), and
 `ParticleEmitterDescription.cpp` (the validator `ParticleDescriptionTest` calls) come from
@@ -190,6 +190,9 @@ when the export is enabled and the generator is Ninja or Unix Makefiles.
 differs from the FetchContent tag of the same package, or when a manifest dependency has no override. It also compares
 `vcpkg.json` with VulkanEngine's own manifest (dependencies, platforms, features, baseline and override versions), so a
 change to the renderer's manifest fails it until `vcpkg.json` follows. See [build.md](build.md#dependencies-and-vcpkg).
+
+`ECS3DDotnetVersion` runs `source/tests/cmake/DotnetVersionTest.cmake`, which runs `FindDotnet.cmake` against a fake
+`dotnet` and fails when an SDK or runtime older than `ECS3D_DOTNET_MAJOR` is accepted. See [build.md](build.md#managed-assemblies).
 
 ## Managed suite
 

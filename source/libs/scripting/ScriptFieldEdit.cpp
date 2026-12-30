@@ -1,5 +1,6 @@
 #include "ScriptFieldEdit.h"
 
+#include <PrintableText.h>
 #include <nlohmann/json.hpp>
 
 #include <cstdint>
@@ -48,7 +49,8 @@ namespace scripting {
       return "field entry is missing name, type or value";
     }
 
-    const auto name = field.at("name").get<std::string>();
+    // Both can come from a client and are quoted in the reason.
+    const auto name = printableText(field.at("name").get<std::string>());
     const auto tag = field.at("type").get<std::string>();
 
     if (!cachedType)
@@ -58,7 +60,7 @@ namespace scripting {
 
     if (tag != *cachedType)
     {
-      return "field '" + name + "' is " + *cachedType + " but the edit says " + tag;
+      return "field '" + name + "' is " + *cachedType + " but the edit says " + printableText(tag);
     }
 
     const auto& value = field.at("value");

@@ -76,12 +76,6 @@ namespace {
     return viewport.width >= 1.0f && viewport.height >= 1.0f;
   }
 
-  [[nodiscard]] glm::mat4 projectionMatrix(const gizmo::View& view)
-  {
-    return glm::perspective(glm::radians(view.fovDegrees), view.viewport.width / view.viewport.height,
-                            view.nearPlane, view.farPlane);
-  }
-
   [[nodiscard]] glm::vec3 cameraPosition(const gizmo::View& view)
   {
     return glm::vec3(glm::inverse(view.view)[3]);
@@ -748,6 +742,12 @@ namespace {
 }
 
 namespace gizmo {
+  glm::mat4 projectionMatrix(const View& view)
+  {
+    return glm::perspectiveRH_ZO(glm::radians(view.fovDegrees), view.viewport.width / view.viewport.height,
+                                 view.nearPlane, view.farPlane);
+  }
+
   std::optional<glm::vec2> project(const View& view, const glm::vec3& world)
   {
     if (!viewportIsUsable(view.viewport))

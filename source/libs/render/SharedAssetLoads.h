@@ -58,6 +58,13 @@ public:
     return asset;
   }
 
+  // What get() would return for key if it has been asked for, without loading it.
+  [[nodiscard]] std::shared_ptr<T> find(const std::string& key) const
+  {
+    const auto it = m_loads.find(key);
+    return it == m_loads.end() ? nullptr : it->second;
+  }
+
   // Every load that failed and has not been forgotten, in no particular order.
   [[nodiscard]] std::vector<Failure> failures() const
   {

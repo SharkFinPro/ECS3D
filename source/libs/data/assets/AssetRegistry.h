@@ -8,6 +8,8 @@
 #include <unordered_map>
 #include <uuid.h>
 
+class RefusalLog;
+
 struct ParticleEffect;
 
 namespace net {
@@ -68,7 +70,8 @@ public:
   // First-wins: re-registering an existing path or an existing uuid keeps the original record. The one
   // exception is a Prefab or ParticleEffect, whose body is updated in place (keeping its uuid). A
   // ParticleEffect whose body does not load is refused.
-  void registerAsset(const AssetRecord& record);
+  // A refused record is logged, or added to `refusals` when one is given.
+  void registerAsset(const AssetRecord& record, RefusalLog* refusals = nullptr);
 
   // Set a record's display-name override (a display-only rename; the file on disk and `path` - the
   // registry key - are untouched, so name-keyed prefabs/scenes keep their identity). No-op for an unknown

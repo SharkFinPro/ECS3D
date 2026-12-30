@@ -101,7 +101,7 @@ void registerModelRendererEditor(ComponentEditor& componentEditor,
         edited = true;
       }
 
-      ImGui::TextDisabled("Refraction shows only with ray tracing on.");
+      gc::wrappedHint("Refraction shows only with ray tracing on.");
 
       ImGui::Spacing();
 

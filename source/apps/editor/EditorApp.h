@@ -87,6 +87,7 @@ class GpuAssetCache;
 class ComponentEditor;
 class ObjectGUIManager;
 class InspectorPanel;
+class EditorThumbnails;
 class AssetBrowserPanel;
 class SaveUI;
 class FileDropDialog;
@@ -248,6 +249,7 @@ private:
   std::shared_ptr<ObjectGUIManager> m_objectGUIManager;
   std::shared_ptr<InspectorPanel> m_inspectorPanel;
   std::shared_ptr<AssetBrowserPanel> m_assetBrowser;
+  std::unique_ptr<EditorThumbnails> m_thumbnails;
   std::shared_ptr<SaveUI> m_saveUI;
   std::shared_ptr<FileDropDialog> m_fileDrop;
 

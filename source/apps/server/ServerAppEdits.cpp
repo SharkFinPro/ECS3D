@@ -17,6 +17,7 @@
 #include <SceneObjectDiff.h>
 #include <NetServer.h>
 #include <Log.h>
+#include <RefusalLog.h>
 #include <nlohmann/json.hpp>
 #include <uuid.h>
 #include <chrono>
@@ -110,7 +111,9 @@ void ServerApp::handleEditComponent(const net::Message& message, const int32_t s
 
       if (!fields.is_discarded())
       {
-        m_scriptSystem->applyScriptFieldEdit(objectUUID.value(), className, fields);
+        RefusalLog refusals;
+        m_scriptSystem->applyScriptFieldEdit(objectUUID.value(), className, fields, &refusals);
+        reportRefusals(senderId, refusals);
       }
     }
   }
@@ -168,7 +171,9 @@ void ServerApp::handleSceneEdit(const net::Message& message, const int32_t sende
   // would otherwise overwrite the edit with the values the instance still holds.
   if (sceneScriptEdit)
   {
-    pushSceneScriptFields(*scene, json);
+    RefusalLog refusals;
+    pushSceneScriptFields(*scene, json, refusals);
+    reportRefusals(senderId, refusals);
   }
 
   broadcastAppliedEdit(*scene, plan);
@@ -241,7 +246,16 @@ void ServerApp::broadcastReplayedEdit(SceneAsset& scene, const nlohmann::json& e
   }
 }
 
-void ServerApp::pushSceneScriptFields(const SceneAsset& scene, const nlohmann::json& edit) const
+void ServerApp::reportRefusals(const int32_t connId, const RefusalLog& refusals)
+{
+  if (!refusals.empty())
+  {
+    reportBadMessage(connId, refusals.combined(), BadMessageSeverity::refusal);
+  }
+}
+
+void ServerApp::pushSceneScriptFields(const SceneAsset& scene, const nlohmann::json& edit,
+                                      RefusalLog& refusals) const
 {
   if (edit.value("op", std::string{}) != "setSceneScriptFields")
   {
@@ -251,7 +265,8 @@ void ServerApp::pushSceneScriptFields(const SceneAsset& scene, const nlohmann::j
   const auto script = scene.findScript(edit.value("className", std::string{}));
   if (script)
   {
-    m_scriptSystem->applySceneScriptFieldEdit(scene.getUUID(), script->getClassName(), script->getFields());
+    m_scriptSystem->applySceneScriptFieldEdit(scene.getUUID(), script->getClassName(), script->getFields(),
+                                              &refusals);
   }
 }
 
@@ -273,8 +288,9 @@ void ServerApp::handleAddAsset(const net::Message& message, const int32_t sender
   const std::string type = asset.value("assetType", std::string{});
   std::optional<terrain::TerrainDescription> created;
   auto answer = terrain::paletteReplacementOf(asset, *m_assetRegistry, *m_terrainStore);
+  RefusalLog refusals;
   const bool applied = replication::applyAddAssetWithTerrain(*m_assetRegistry, *m_sceneManager, m_componentRegistry,
-                                                             *m_terrainStore, asset, true, &created);
+                                                             *m_terrainStore, asset, true, &created, &refusals);
   if (answer)
   {
     answer->accepted = applied;
@@ -284,6 +300,8 @@ void ServerApp::handleAddAsset(const net::Message& message, const int32_t sender
   {
     m_editVerdict.noteApplied();
     Log::info(LogCategory::server, "Registered asset (" + type + ").");
+    // A scene can be added with some of its scripts skipped.
+    reportRefusals(senderId, refusals);
 
     if (created)
     {
@@ -292,7 +310,7 @@ void ServerApp::handleAddAsset(const net::Message& message, const int32_t sender
   }
   else
   {
-    reportBadMessage(senderId, "Refused to add an asset (" + type + ").", BadMessageSeverity::refusal);
+    reportBadMessage(senderId, addAssetRefusalReason(type, refusals), BadMessageSeverity::refusal);
     m_editVerdict.refuse("the asset could not be added");
   }
 

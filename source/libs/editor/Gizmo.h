@@ -8,8 +8,8 @@
 #include <vector>
 
 // The headless core of the viewport translate/rotate/scale manipulators: hit-testing and drag math over
-// world-space line/triangle primitives. No ImGui, no Vulkan, no engine headers - pure glm, so it compiles
-// straight into ECS3DTests. It outputs backend-neutral primitives so a native drawing backend can replace
+// world-space line/triangle primitives. No ImGui, no Vulkan, no engine headers - pure glm, so it is part of
+// ECS3DEditorCore. It outputs backend-neutral primitives so a native drawing backend can replace
 // the ImGui one later with no change here.
 //
 // Namespaced (unlike most of this codebase) because Mode/Frame/update are too generic to leave global.
@@ -163,6 +163,9 @@ namespace gizmo {
   void cancel(State& state);
 
   // Exposed for tests and the drawing backend.
+  // Right-handed, depth 0 to 1. Expects a viewport at least one pixel each way.
+  [[nodiscard]] glm::mat4 projectionMatrix(const View& view);
+
   [[nodiscard]] std::optional<glm::vec2> project(const View& view, const glm::vec3& world);
 
   struct Ray {
