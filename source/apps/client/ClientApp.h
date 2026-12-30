@@ -6,6 +6,7 @@
 #include <DriftDetector.h>
 #include <Lane.h>
 #include <Protocol.h>
+#include <RendererTimings.h>
 #include <Replication.h>
 #include <SceneLoading.h>
 #include <ScriptFaultView.h>
@@ -117,6 +118,7 @@ private:
   vke::EventListener<vke::WindowStateEvent> m_windowStateListener;
 
   profile::Lane m_profileLane{"client", 4096};
+  RendererTimings m_rendererTimings{4096};
 
   // F2 shows and hides the volume sliders.
   bool m_showSoundControls = false;
@@ -196,7 +198,7 @@ private:
 
   void displayStatsOverlay();
 
-  // The Detailed mode's chart, state-update interval, inbound types and last snapshot size.
+  // The Detailed mode's chart, renderer timings, state-update interval, inbound types and last snapshot size.
   void displayDetailedStats();
 
   void variableUpdate();

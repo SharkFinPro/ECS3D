@@ -351,6 +351,7 @@ add_executable(${PROJECT_NAME}
   ProfilerServerLaneTest.cpp
   ProfilerCaptureTest.cpp
   StatsOverlayTest.cpp
+  RendererTimingsTest.cpp
   InertiaTensorBehaviorTest.cpp
   InertiaTensorTests.cpp
   PhysicsIntegrationTest.cpp
