@@ -92,6 +92,20 @@ public class RendererWrapperTests : IDisposable
     }, FakeNatives.Calls);
   }
 
+  [Fact]
+  public void ModelRenderer_ReadsAndWritesTheAlphaCutoff()
+  {
+    var renderer = new ModelRenderer(Id);
+    FakeNatives.Set("ModelRenderer.getAlphaCutoff", 0.25f);
+
+    Assert.Equal(0.25f, renderer.getAlphaCutoff());
+
+    FakeNatives.Calls.Clear();
+    renderer.setAlphaCutoff(0.5f);
+
+    Assert.Equal(new[] { "ModelRenderer.setAlphaCutoff(obj-1,0.5)" }, FakeNatives.Calls);
+  }
+
   // ---- LightRenderer ----
 
   [Fact]

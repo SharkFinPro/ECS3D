@@ -142,7 +142,7 @@ namespace {
       { "RigidBody", { { "velocity", offset }, { "mass", 0.0 }, { "doGravity", false } } },
       { "ModelRenderer",
         { { "reflectivity", 0.3 }, { "refractivity", 0.7 }, { "indexOfRefraction", 1.5 }, { "modelUUID", uuid },
-          { "twoSided", true }, { "textureOffset", offset2 }, { "textureScale", offset2 },
+          { "twoSided", true }, { "alphaCutoff", 0.3 }, { "textureOffset", offset2 }, { "textureScale", offset2 },
           { "textureScrollSpeed", offset2 } } },
       { "LightRenderer", { { "lightType", "spot" }, { "direction", offset }, { "range", -0.0 } } },
       { "Box", { { "position", offset }, { "layer", 40 } } },

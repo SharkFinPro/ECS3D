@@ -30,6 +30,8 @@ struct ModelRendererBindings
   void(*setTextureScale)(const char* uuid, float x, float y);
   void(*getTextureScrollSpeed)(const char* uuid, float* x, float* y);
   void(*setTextureScrollSpeed)(const char* uuid, float x, float y);
+  float(*getAlphaCutoff)(const char* uuid);
+  void(*setAlphaCutoff)(const char* uuid, float alphaCutoff);
 };
 
 class ModelRendererBindingsProvider {
@@ -61,6 +63,8 @@ private:
   static void bindSetTextureScale(const char* uuid, float x, float y);
   static void bindGetTextureScrollSpeed(const char* uuid, float* x, float* y);
   static void bindSetTextureScrollSpeed(const char* uuid, float x, float y);
+  static float bindGetAlphaCutoff(const char* uuid);
+  static void bindSetAlphaCutoff(const char* uuid, float alphaCutoff);
 };
 
 

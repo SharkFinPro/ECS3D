@@ -204,6 +204,7 @@ namespace {
     modelRenderer->setIndexOfRefraction(1.5f);
     modelRenderer->setShouldRender(true);
     modelRenderer->setTwoSided(true);
+    modelRenderer->setAlphaCutoff(0.5f);
     modelRenderer->setTextureOffset({ 0.25f, 0.5f });
     modelRenderer->setTextureScale({ 2.0f, 3.0f });
     modelRenderer->setTextureScrollSpeed({ -1.0f, 0.5f });
