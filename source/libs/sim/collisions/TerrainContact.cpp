@@ -516,7 +516,8 @@ namespace collisions {
       {
         const auto normal = contact.normal();
 
-        return normal.y >= wallTilt && contact.overlap() > -contactMargin && glm::dot(direction, -normal) <= grazingSine;
+        return normal.y >= wallTilt && contact.overlap() > -contactMargin &&
+               glm::dot(direction, -normal) <= grazingSine;
       });
       if (!supported)
       {
