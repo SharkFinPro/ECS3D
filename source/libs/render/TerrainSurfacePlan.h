@@ -2,6 +2,7 @@
 #define TERRAINSURFACEPLAN_H
 
 #include "TerrainSurfaceSampling.h"
+#include <glm/common.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <glm/mat4x4.hpp>
@@ -13,6 +14,12 @@ namespace terrain
   [[nodiscard]] inline bool sameBox(const SampleBox& a, const SampleBox& b)
   {
     return a.min == b.min && a.max == b.max;
+  }
+
+  // Whether the drawn surface meshes every part of near that the terrain's desired bounds mesh at all.
+  [[nodiscard]] inline bool surfaceHolds(const SampleBox& drawn, const SampleBox& desired, const SampleBox& near)
+  {
+    return containsBox(drawn, { glm::max(near.min, desired.min), glm::min(near.max, desired.max) });
   }
 
   // The bounds of the surfaces a terrain holds: the one drawn, and a larger one being built to replace it.

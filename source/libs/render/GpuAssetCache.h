@@ -10,6 +10,7 @@
 #include "TransformPushGate.h"
 #include <terrain/TerrainTypes.h>
 #include <terrain/TerrainVolume.h>
+#include <glm/vec3.hpp>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -134,6 +135,11 @@ public:
 
   // A read for the inspector; reflects the last frame's getTerrainSurface.
   [[nodiscard]] terrain::TerrainSurfaceStatus terrainSurfaceStatus(const uuids::uuid& terrainUUID) const;
+
+  // A SurfacePendingQuery (SceneLoading.h) of the drawn surface, as of the last getTerrainSurface. 1 while there is
+  // no surface there yet; 0 for a terrain that will not get one.
+  [[nodiscard]] float terrainPendingNear(const uuids::uuid& terrainUUID, const terrain::SampleBox& held,
+                                         glm::vec3 localPoint, float radius) const;
 
   // Releases the surfaces of every terrain not in drawnTerrains. RenderSystem calls it once per frame.
   void trimTerrainSurfaces(const std::unordered_set<uuids::uuid>& drawnTerrains);
