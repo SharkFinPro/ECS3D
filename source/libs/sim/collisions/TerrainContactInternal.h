@@ -121,9 +121,9 @@ namespace collisions::detail {
   // have. Those found ahead that face the sweep replace the start's that do. At most maxTerrainManifolds are kept.
   void addContactsAhead(std::vector<Contact>& contacts, const std::vector<Contact>& ahead, const glm::vec3& sweep);
 
-  // Turns level the normals that face sweep and lean back past 45 degrees, when something else holds the shape up:
-  // where a floor meets a wall the field blurs the two, and such a normal would send a fast body up and into it.
-  // They then act at center, since the measured points need not surround it and would tip the shape.
+  // Turns level the normals that face sweep and lean back past 45 degrees, when ground the shape touches and runs along
+  // holds it up: where a floor meets a wall the field blurs the two, and such a normal would send a fast body up and into
+  // it. They then act at center, since the measured points need not surround it and would tip the shape.
   void levelFootOfWall(std::vector<Contact>& contacts, const glm::vec3& sweep, const glm::vec3& center);
 
   // Drops the members of cluster more than slack further from the ground than its nearest one: with a long sweep

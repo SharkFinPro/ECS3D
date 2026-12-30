@@ -370,10 +370,12 @@ namespace {
     return object;
   }
 
-  // A floor raised above terrainFloor, flat or rising by rise degrees from terrainRiseStart, with a wall 10 units thick whose face is at terrainFace when walled.
+  // A floor raised above terrainFloor, flat or rising by rise degrees from terrainRiseStart, with a wall 10 units
+  // thick whose face is at terrainFace when walled.
   // The terrain holds its volume weakly, so the caller keeps what this returns.
-  [[nodiscard]] std::shared_ptr<terrain::TerrainVolume> addTerrainGround(World& world, const bool walled, const float rise = 0.0f,
-                                                                          const float raised = 0.0f)
+  [[nodiscard]] std::shared_ptr<terrain::TerrainVolume> addTerrainGround(World& world, const bool walled,
+                                                                         const float rise = 0.0f,
+                                                                         const float raised = 0.0f)
   {
     const auto ground = addObject(world.scene, "Terrain");
     const auto terrain = std::make_shared<Terrain>();
@@ -390,6 +392,37 @@ namespace {
     terrain->setVolume(volume);
 
     return volume;
+  }
+
+  // A floor meeting a ramp that rises along x from terrainFace, and, when sided, a wall across z = 119.
+  [[nodiscard]] std::shared_ptr<terrain::TerrainVolume> addTerrainRamp(World& world, const float degrees,
+                                                                       const bool sided)
+  {
+    const auto ground = addObject(world.scene, "Terrain");
+    const auto terrain = std::make_shared<Terrain>();
+    const auto volume = std::make_shared<terrain::TerrainVolume>(terrainResting::voxel);
+    const float sine = std::sin(glm::radians(degrees));
+    const float cosine = std::cos(glm::radians(degrees));
+    terrainResting::fillField(*volume, [sine, cosine, sided](const glm::vec3 p)
+    {
+      const float height = p.y - terrainFloor;
+      const float open = std::min(height, cosine * height - sine * (p.x - terrainFace));
+
+      return sided ? std::min(open, p.z - 119.0f) : open;
+    });
+    ground->addComponent(terrain);
+    terrain->setVolume(volume);
+
+    return volume;
+  }
+
+  // How far a sphere of radius 1 is from the ramp's surface, negative inside it.
+  float rampGap(const std::shared_ptr<Object>& object, const float degrees)
+  {
+    const glm::vec3 p = positionOf(object);
+
+    return std::cos(glm::radians(degrees)) * (p.y - terrainFloor)
+           - std::sin(glm::radians(degrees)) * (p.x - terrainFace) - 1.0f;
   }
 }
 
@@ -685,7 +718,8 @@ TEST(FastBody, ATerrainWallDoesNotThrowAFastCylinderUpIt)
     float distance;
   };
 
-  for (const auto run : { Run{ 30.0f, 8.0f }, Run{ 100.0f, 4.0f }, Run{ 200.0f, 8.0f } })
+  for (const auto run : { Run{ 30.0f, 8.0f }, Run{ 60.0f, 8.0f }, Run{ 100.0f, 4.0f }, Run{ 200.0f, 4.0f },
+                         Run{ 200.0f, 8.0f } })
   {
     SCOPED_TRACE(::testing::Message() << "speed " << run.speed << ", distance " << run.distance);
     World world;
@@ -703,4 +737,41 @@ TEST(FastBody, ATerrainWallDoesNotThrowAFastCylinderUpIt)
       ASSERT_NEAR(positionOf(object).y, height, 0.5f) << "tick " << i;
     }
   }
+}
+
+// The floor below holds nothing up until the ball reaches it, so the ramp must keep its own normal.
+TEST(FastBody, AFastFallOntoATerrainRampAboveAFloorStaysOutOfIt)
+{
+  constexpr float degrees = 50.0f;
+  constexpr float height = 2.0f;
+
+  World world;
+  const auto volume = addTerrainRamp(world, degrees, true);
+  const float across = (std::cos(glm::radians(degrees)) * height - 1.0f) / std::sin(glm::radians(degrees));
+  const auto object = addResting(world, Resting::sphere, terrainFace + across);
+  transformOf(object)->setPosition({ terrainFace + across, terrainFloor + height, 120.0f });
+  bodyOf(object)->setVelocity({ 0.0f, -12.0f, 0.0f });
+  world.collisions.fixedUpdate(*world.scene.objectManager, tick);
+
+  for (int i = 0; i < 20; ++i)
+  {
+    world.step();
+    ASSERT_GE(rampGap(object, degrees), -0.5f) << "tick " << i;
+  }
+}
+
+TEST(FastBody, AFastBallReachesATerrainSlopeSteeperThanASupport)
+{
+  constexpr float degrees = 50.0f;
+
+  World world;
+  const auto volume = addTerrainRamp(world, degrees, false);
+  const float across = (std::cos(glm::radians(degrees)) - 1.0f) / std::sin(glm::radians(degrees));
+  const auto object = addResting(world, Resting::sphere, terrainFace + across - 8.0f);
+  bodyOf(object)->setVelocity(perTick(100));
+  world.collisions.fixedUpdate(*world.scene.objectManager, tick);
+
+  world.step();
+
+  EXPECT_NEAR(rampGap(object, degrees), 0.0f, 0.5f);
 }

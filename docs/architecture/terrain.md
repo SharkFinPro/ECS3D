@@ -395,8 +395,9 @@ or Hinge Joint on a terrain object, but a scene that already has one still loads
 solver caches impulses under `PairKey` with that index as `subIndex`, so each wall of a gully keeps its own warm
 start.
 Contacts measured in one place are ordered by depth, and those a fast body adds from further along follow them, so
-a wall's ordinal can change between ticks. The lookup then takes the best facing sub-index. `liftOutOfStatic` re-measures with `findTerrainContacts` and keeps the contact whose normal is
-closest to the pair's own, dropping the pair when none is within 15 degrees.
+a wall's ordinal can change between ticks. The lookup then takes the best facing sub-index. `liftOutOfStatic`
+re-measures with `findTerrainContacts` and keeps the contact whose normal is closest to the pair's own, dropping the
+pair when none is within 15 degrees.
 
 **Threads.** Chunks are immutable and the `Sampler` is a stack local, so the narrow phase and the island solve read
 safely. The generator reads collider and transform caches that rebuild lazily, so the serial broad-phase
@@ -443,9 +444,10 @@ margin, at least a tenth of a voxel, capped at 256 steps. The trace stops within
 into (at more than about six degrees, `grazingSine`). Other ground it passes, such as the floor a body rests on, and
 from there each step is at least half a voxel, since the clearance to that ground says nothing about a wall ahead.
 Where the sphere sinks a margin deeper than it started into such ground, as into a rising floor, the trace goes on
-and takes that place only if it meets no facing ground further along. Where something else holds such a shape up,
-`levelFootOfWall` turns level the normals that face the sweep and lean back past 45 degrees, which are that blur.
-They then act on the shape's center, so they do not tip it.
+and takes that place only if it meets no facing ground further along. Where ground such a shape touches and runs
+along holds it up, `levelFootOfWall` turns level the normals that face the sweep and lean back past 45 degrees,
+which are that blur, stretching a gap still open to the new direction. They then act on the shape's center, so they
+do not tip it.
 
 A shape wider than the gap to the floor cannot tell a wall from that floor until it nears the wall, and in the cells
 at the foot of the wall the two blur into one tilted normal. So a shape that passed ground, or stopped where it
@@ -491,6 +493,8 @@ apply as for any collider.
 - A fast body can still pass through a wall behind a floor that rises or bumps, or lying at an angle, above all a wall
   one voxel thick, and one stopped behind a rising floor can be thrown upward.
 - A ball touching a side wall while it slides into an end wall at a shallow angle can pass through the end wall.
+- A fast body running along a floor into a slope steeper than 45 degrees can lose nearly all its speed there, or stop
+  dead, where a slower one is carried up it.
 - At a crest on a lattice cell corner the sampled surface is a tent about 0.66 degrees off flat at voxel 2.5, so a
   stack
   on a lattice-aligned dome crest creeps. The same stack at a mid-cell crest holds.

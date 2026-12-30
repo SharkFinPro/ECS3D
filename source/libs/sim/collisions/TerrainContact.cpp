@@ -491,26 +491,44 @@ namespace collisions {
       }
     }
 
+    // Turns a contact's normal level. A gap measured along the old normal is longer along the new one.
+    void turnLevel(Contact& contact, const glm::vec3& center)
+    {
+      const auto normal = contact.normal();
+      const auto level = glm::normalize(glm::vec3(normal.x, 0.0f, normal.z));
+      const float stretch = contact.overlap() < 0.0f ? 1.0f / glm::dot(normal, level) : 1.0f;
+
+      contact.minimumTranslationVector = level * (contact.depth() * stretch);
+      contact.advance *= stretch;
+      contact.point = center;
+      contact.pointCount = 0;
+    }
+
     void levelFootOfWall(std::vector<Contact>& contacts, const glm::vec3& sweep, const glm::vec3& center)
     {
-      const bool resting = std::ranges::any_of(contacts, [](const Contact& contact)
-      {
-        return contact.normal().y >= wallTilt;
-      });
-      if (!resting || sweep == glm::vec3(0))
+      if (sweep == glm::vec3(0))
       {
         return;
       }
 
       const auto direction = glm::normalize(sweep);
+      const bool supported = std::ranges::any_of(contacts, [&direction](const Contact& contact)
+      {
+        const auto normal = contact.normal();
+
+        return normal.y >= wallTilt && contact.overlap() > -contactMargin && glm::dot(direction, -normal) <= grazingSine;
+      });
+      if (!supported)
+      {
+        return;
+      }
+
       for (auto& contact : contacts)
       {
         const auto normal = contact.normal();
         if (normal.y > 0.0f && normal.y < wallTilt && glm::dot(direction, -normal) > grazingSine)
         {
-          contact.minimumTranslationVector = glm::normalize(glm::vec3(normal.x, 0.0f, normal.z)) * contact.depth();
-          contact.point = center;
-          contact.pointCount = 0;
+          turnLevel(contact, center);
         }
       }
     }
