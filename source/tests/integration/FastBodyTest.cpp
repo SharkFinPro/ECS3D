@@ -12,6 +12,8 @@
 #include "objects/components/Transform.h"
 #include "objects/components/collisions/BoxCollider.h"
 #include "objects/components/collisions/CapsuleCollider.h"
+#include "objects/components/collisions/ConvexMeshCollider.h"
+#include "objects/components/collisions/CylinderCollider.h"
 #include "objects/components/collisions/SphereCollider.h"
 #include "objects/components/collisions/Terrain.h"
 #include "terrain/TerrainVolume.h"
@@ -324,34 +326,130 @@ TEST(FastBody, ATerrainWallStopsAFastBall)
   }
 }
 
-// Faster than this the terrain trace, which starts on the floor, misses the wall even in a sweep of the solve.
+namespace {
+  constexpr float terrainFace = 120.0f;
+  constexpr float terrainFloor = 40.0f;
+
+  enum class Resting { sphere, box, capsule, hull, cylinder };
+
+  constexpr std::array<Resting, 5> restingShapes{ Resting::sphere, Resting::box, Resting::capsule, Resting::hull,
+                                                  Resting::cylinder };
+
+  // Half the shape's extent along x and y.
+  glm::vec2 restingHalfSize(const Resting shape)
+  {
+    return shape == Resting::capsule ? glm::vec2(0.5f, 1.0f) : glm::vec2(1.0f);
+  }
+
+  std::shared_ptr<Object> addResting(World& world, const Resting shape, const float x)
+  {
+    const auto object = addObject(world.scene, "Body", { x, terrainFloor + restingHalfSize(shape).y - 0.005f, 120 },
+                                  glm::vec3(1));
+    switch (shape)
+    {
+      case Resting::sphere:
+        fixtures::addSphereCollider(object, 1.0f);
+        break;
+      case Resting::box:
+        fixtures::addBoxCollider(object);
+        break;
+      case Resting::capsule:
+        fixtures::addCapsuleCollider(object, 0.5f, 2.0f);
+        break;
+      case Resting::hull:
+        object->addComponent(std::make_shared<ConvexMeshCollider>());
+        break;
+      case Resting::cylinder:
+        fixtures::addCylinderCollider(object, 1.0f, 2.0f);
+        break;
+    }
+    addBody(object, false);
+
+    return object;
+  }
+
+  // A flat floor, with a wall 10 units thick whose face is at terrainFace when walled.
+  // The terrain holds its volume weakly, so the caller keeps what this returns.
+  [[nodiscard]] std::shared_ptr<terrain::TerrainVolume> addTerrainGround(World& world, const bool walled)
+  {
+    const auto ground = addObject(world.scene, "Terrain");
+    const auto terrain = std::make_shared<Terrain>();
+    const auto volume = std::make_shared<terrain::TerrainVolume>(terrainResting::voxel);
+    terrainResting::fillField(*volume, [walled](const glm::vec3 p)
+    {
+      const float wall = std::max(terrainFace - p.x, p.x - terrainFace - 10.0f);
+
+      return walled ? std::min(p.y - terrainFloor, wall) : p.y - terrainFloor;
+    });
+    ground->addComponent(terrain);
+    terrain->setVolume(volume);
+
+    return volume;
+  }
+}
+
 TEST(FastBody, ATerrainWallStopsAFastBallRestingOnTheSameTerrain)
 {
-  constexpr float face = 120.0f;
-  constexpr float floor = 40.0f;
-
-  for (const auto speed : { 10.0f, 20.0f, 30.0f, 60.0f })
+  for (const auto shape : restingShapes)
   {
-    for (const auto distance : { 0.5f, 4.0f, 8.0f })
+    for (const auto speed : speeds)
     {
-      SCOPED_TRACE(::testing::Message() << "speed " << speed << ", distance " << distance);
-      World world;
-      const auto ground = addObject(world.scene, "Terrain");
-      const auto terrain = std::make_shared<Terrain>();
-      const auto volume = std::make_shared<terrain::TerrainVolume>(terrainResting::voxel);
-      terrainResting::fillField(*volume, [](const glm::vec3 p)
+      for (const auto distance : { 0.5f, 4.0f, 8.0f })
       {
-        return std::min(p.y - floor, std::max(face - p.x, p.x - face - 10.0f));
-      });
-      ground->addComponent(terrain);
-      terrain->setVolume(volume);
-      const auto object = world.add(Shape::sphere, { face - 1.0f - distance, floor + 0.995f, 120 });
-      bodyOf(object)->setVelocity(perTick(speed));
+        SCOPED_TRACE(::testing::Message() << "shape " << static_cast<int>(shape) << ", speed " << speed
+                                          << ", distance " << distance);
+        World world;
+        const auto volume = addTerrainGround(world, true);
+        const float halfWidth = restingHalfSize(shape).x;
+        const auto object = addResting(world, shape, terrainFace - halfWidth - distance);
+        bodyOf(object)->setVelocity(perTick(speed));
+        world.collisions.fixedUpdate(*world.scene.objectManager, tick);
 
-      const float furthest = furthestReach(world, object, 1.0f, { distance, speed });
+        const float furthest = furthestReach(world, object, halfWidth, { distance, speed });
 
-      EXPECT_LE(furthest, face + slop);
-      EXPECT_GE(furthest, face - slop);
+        EXPECT_LE(furthest, terrainFace + slop);
+        EXPECT_GE(furthest, terrainFace - slop);
+        // Not thrown up the wall. The floor's blur at the foot of the wall can still lift a flat-sided body, and a
+        // ball whose sweep is under a voxel and so not traced, so neither is held to its height.
+        const bool round = shape == Resting::sphere || shape == Resting::capsule;
+        if (round && perTick(speed).x > terrainResting::voxel)
+        {
+          EXPECT_NEAR(positionOf(object).y, terrainFloor + restingHalfSize(shape).y, 0.1f);
+        }
+      }
+    }
+  }
+}
+
+TEST(FastBody, AFastBodyRunsAlongAnOpenTerrainFloorUnhindered)
+{
+  for (const auto shape : restingShapes)
+  {
+    for (const bool walled : { false, true })
+    {
+      for (const auto speed : speeds)
+      {
+        SCOPED_TRACE(::testing::Message() << "shape " << static_cast<int>(shape) << ", walled " << walled
+                                          << ", speed " << speed);
+        World world;
+        const auto volume = addTerrainGround(world, walled);
+        // Over open floor, or leaving the wall behind it.
+        const float direction = walled ? -1.0f : 1.0f;
+        const auto object = addResting(world, shape, terrainFace - restingHalfSize(shape).x - 1.0f);
+        const float start = positionOf(object).x;
+        // Gravity, so a floor the body no longer meets shows in its height.
+        bodyOf(object)->setDoGravity(true);
+        bodyOf(object)->setVelocity(perTick(speed) * direction);
+        world.collisions.fixedUpdate(*world.scene.objectManager, tick);
+
+        for (int i = 1; i <= 3; ++i)
+        {
+          world.step();
+
+          EXPECT_NEAR(positionOf(object).x, start + direction * perTick(speed).x * static_cast<float>(i), 0.05f);
+          EXPECT_NEAR(positionOf(object).y, terrainFloor + restingHalfSize(shape).y, slop);
+        }
+      }
     }
   }
 }

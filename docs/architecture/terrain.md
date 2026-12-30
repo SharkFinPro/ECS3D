@@ -439,14 +439,24 @@ Depths and `advance` follow `findRoundApproach`: `overlap()` is the deepest poin
 **Fast bodies.** Beyond the band the field is flat, so a body whose sweep is longer than a voxel could start in
 saturated air and end inside the ground with no contact. `reachAlongSweep` sphere-traces first (a sphere or capsule
 traces each core point, a box, hull or cylinder its bounding sphere). Each step is the clearance less half the contact
-margin, at least a tenth of a voxel, capped at 256 steps. The contacts are then made as if the collider stood at that
-fraction of the sweep, and `shiftTracedContact` re-expresses them where it really is: `depth()` is unchanged,
-`advance`
-grows, and the points move back by the distance travelled, so the solver lets the body travel exactly to the surface.
-A cluster is trimmed to members within half a voxel of its nearest. A box or hull whose bounding sphere is wider than
-half the band traces each vertex as a point. A cylinder too wide for its bounding sphere traces eight samples round
-each rim, so it can stop slightly late. A sweep of a voxel or less is not traced, and a trace that reaches nothing
-leaves the query as it was.
+margin, at least a tenth of a voxel, capped at 256 steps. The trace stops within the margin of ground the sweep runs
+into (at more than about six degrees, `grazingSine`), or on sinking a margin deeper than it started. Other ground it
+passes, such as the floor a body rests on, and from there each step is at least half a voxel, since the clearance to
+that ground says nothing about a wall ahead.
+
+A shape wider than the gap to the floor cannot tell a wall from that floor until it nears the wall, and in the cells
+at the foot of the wall the two blur into one tilted normal. So a shape that passed ground, or stopped where it
+stands, is traced a second way: a sphere or capsule's core points as points, carried until the core reaches the
+ground, and a box, hull or cylinder's vertices. `firstMet` takes that second answer, unless the first stopped well
+before it. The contacts where the body stands are then kept for what it rests on, and `addContactsAhead` adds those
+found further along, which replace any at the start that face the sweep.
+
+The contacts are made as if the collider stood at that fraction of the sweep, and `shiftTracedContact` re-expresses
+them where it really is: `depth()` is unchanged, `advance` grows, and the points move back by the distance travelled,
+so the solver lets the body travel exactly to the surface. A cluster is trimmed to members within half a voxel of its
+nearest. A box or hull whose bounding sphere is wider than half the band traces only its vertices. A cylinder's
+vertices are eight samples round each rim, so it can stop slightly late. A sweep of a voxel or less is not traced,
+and a trace that reaches nothing leaves the query as it was.
 
 **Deep penetration.** A query point whose raw distance is at or below -3.9 voxels (`deepVoxels`) reads saturated
 inside the ground with no gradient. `findDeepSurface` steps it back a voxel at a time (at most 64) against the
@@ -472,6 +482,9 @@ apply as for any collider.
 - A shape's radius must stay below the band (about 3.5 voxels). A larger sphere or capsule reads a saturated center
   with no gradient and loses its contact. A box or hull whose bounding sphere exceeds the band is treated as touching
   from the start by the sweep trace.
+- Where a floor meets a wall, the cell at its foot reads one tilted normal, and a fast body stopped there can be
+  lifted up the wall: a box, hull or cylinder even when traced, a ball narrower than a voxel when its sweep is too
+  short to be.
 - At a crest on a lattice cell corner the sampled surface is a tent about 0.66 degrees off flat at voxel 2.5, so a
   stack
   on a lattice-aligned dome crest creeps. The same stack at a mid-cell crest holds.
