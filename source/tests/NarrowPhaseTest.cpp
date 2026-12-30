@@ -58,6 +58,26 @@ namespace {
     EXPECT_NEAR(actual.y, expected.y, tolerance);
     EXPECT_NEAR(actual.z, expected.z, tolerance);
   }
+
+  // The sphere must sit so its surface facing the other collider is at expected, whichever of the two comes first.
+  void expectSphereContactPoint(Collider& other, SphereCollider& sphere, const glm::vec3& expected)
+  {
+    constexpr float curvedTolerance = 1e-2f;
+
+    for (const bool sphereFirst : { false, true })
+    {
+      SCOPED_TRACE(sphereFirst ? "sphere first" : "sphere second");
+
+      const auto contact = sphereFirst ? collisions::findContact(sphere, other)
+                                       : collisions::findContact(other, sphere);
+      ASSERT_TRUE(contact.has_value());
+
+      EXPECT_NEAR(contact->point.x, expected.x, curvedTolerance);
+      EXPECT_NEAR(contact->point.y, expected.y, curvedTolerance);
+      EXPECT_NEAR(contact->point.z, expected.z, curvedTolerance);
+      EXPECT_NEAR(glm::distance(contact->point, sphere.getPosition()), sphere.getRadius(), tolerance);
+    }
+  }
 }
 
 // A box collider is the unit box [-1,1]^3 through its world matrix, so at scale 1 a box centered on the
@@ -265,6 +285,38 @@ TEST(NarrowPhase, ContactPointForABoxAgainstASphereFacesTheBoxRatherThanTheFarPo
 
   EXPECT_LE(contact->point.x, 1.0f + curvedTolerance);
   EXPECT_GE(contact->point.x, 0.5f - curvedTolerance);
+}
+
+TEST(NarrowPhase, ContactPointForAnOffsetSphereFollowsTheColliderNotTheObject)
+{
+  const auto [boxObject, box] = makeCollider<BoxCollider>({ 0, 0, 0 });
+  const auto [sphereObject, sphere] = makeCollider<SphereCollider>({ 1.5f, -3, 2 });
+  sphere->setPosition({ 0, 3, -2 });
+
+  expectSphereContactPoint(*box, *sphere, { 0.5f, 0, 0 });
+}
+
+TEST(NarrowPhase, ContactPointForAnOffsetSphereTurnsAndScalesTheOffset)
+{
+  const auto [boxObject, box] = makeCollider<BoxCollider>({ 0, 0, 0 });
+
+  // The offset scales to (3, 1, -1) and turns to (-1, 3, -1), putting the center at (2.5, 0, 0). The radius takes
+  // the largest scale, so it is 2.
+  const auto [sphereObject, sphere] = makeCollider<SphereCollider>({ 3.5f, -3, 1 }, { 2, 1, 1 });
+  sphereObject->getComponent<Transform>(ComponentType::transform)->setRotation({ 0, 0, 90 });
+  sphere->setPosition({ 1.5f, 1, -1 });
+
+  expectSphereContactPoint(*box, *sphere, { 0.5f, 0, 0 });
+}
+
+TEST(NarrowPhase, ContactPointForAnOffsetSphereAgainstAHullFollowsTheCollider)
+{
+  // The default hull is the unit cube, like a default box.
+  const auto [hullObject, hull] = makeCollider<ConvexMeshCollider>({ 0, 0, 0 });
+  const auto [sphereObject, sphere] = makeCollider<SphereCollider>({ 1.5f, -3, 2 });
+  sphere->setPosition({ 0, 3, -2 });
+
+  expectSphereContactPoint(*hull, *sphere, { 0.5f, 0, 0 });
 }
 
 TEST(NarrowPhase, DepthGrowsWithTheOverlap)
