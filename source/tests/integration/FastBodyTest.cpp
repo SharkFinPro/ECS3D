@@ -677,3 +677,30 @@ TEST(FastBody, ATerrainWallStopsAFastFlatSidedBodyOnAFloorOffTheLattice)
     }
   }
 }
+
+TEST(FastBody, ATerrainWallDoesNotThrowAFastCylinderUpIt)
+{
+  struct Run {
+    float speed;
+    float distance;
+  };
+
+  for (const auto run : { Run{ 30.0f, 8.0f }, Run{ 100.0f, 4.0f }, Run{ 200.0f, 8.0f } })
+  {
+    SCOPED_TRACE(::testing::Message() << "speed " << run.speed << ", distance " << run.distance);
+    World world;
+    const auto volume = addTerrainGround(world, true);
+    const float halfWidth = restingHalfSize(Resting::cylinder).x;
+    const auto object = addResting(world, Resting::cylinder, terrainFace - halfWidth - run.distance);
+    const float height = positionOf(object).y;
+    bodyOf(object)->setVelocity(perTick(run.speed));
+    world.collisions.fixedUpdate(*world.scene.objectManager, tick);
+
+    for (int i = 0; i < 60; ++i)
+    {
+      world.step();
+      ASSERT_LE(positionOf(object).x + halfWidth, terrainFace + slop) << "tick " << i;
+      ASSERT_NEAR(positionOf(object).y, height, 0.5f) << "tick " << i;
+    }
+  }
+}
