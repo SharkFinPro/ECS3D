@@ -102,6 +102,7 @@ add_library(${PROJECT_NAME}
   DefaultDockLayout.h
   SettingsPanel.cpp
   SettingsPanel.h
+  SettingsPanelGraphics.cpp
   SettingsPanelLayout.h
   FramePacing.h
   FramePacingNotes.h

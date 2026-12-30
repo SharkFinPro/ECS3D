@@ -5,6 +5,7 @@ add_executable(${PROJECT_NAME}
   EditorApp.cpp
   EditorAppConnect.cpp
   EditorAppDockTabs.cpp
+  EditorAppGraphics.cpp
   EditorAppGui.cpp
   EditorAppHandlers.cpp
   EditorAppHistory.cpp

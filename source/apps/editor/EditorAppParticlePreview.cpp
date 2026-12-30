@@ -142,7 +142,8 @@ void EditorApp::syncParticlePreviewView()
         .name = "Particle Preview",
         .presentation = vke::ViewPresentation::imGuiWindow,
         .camera = nullptr,
-        .draws2D = false
+        .draws2D = false,
+        .directionalShadows = false
       });
       created->setOverlay(
         [this](ImDrawList*, const vke::ViewRect& rect) { drawParticlePreviewPanelOverlay(rect); });

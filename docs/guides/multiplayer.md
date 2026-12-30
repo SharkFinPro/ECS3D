@@ -170,9 +170,16 @@ with `--player-max-message`, `--player-rate` (`0` for no rate limit) or `--playe
   your display cannot turn vsync off, the log warns and names the mode used instead. A bad `--fps-limit` value stops
   the client with the reason in the client log, which is visible on screen only with `--console`.
 
-Model and texture detail follows the editor's choice (Settings, Display, Models and textures). The client reads it
-at startup from `settings.json` in your user data folder, not from `client-settings.json`. Without the editor, set it
-there: `display.levelOfDetail` (true or false), `display.levelOfDetailPixelError` (0.5 to 8),
+Graphics quality, including model and texture detail, follows the editor's choice (Settings, Display, Graphics
+quality). The client reads it at startup from `settings.json` in your user data folder, not from
+`client-settings.json`, and logs what it read. Without the editor, set it there. The preset is worked out from the
+values, so there is no key for it: `display.resolutionMode` (`scale` or `target`), `display.renderScale` (50 to 100),
+`display.targetHeight` (720, 900, 1080 or 1440), `display.multisampling` (`automatic`, `off`, `x2`, `x4` or `x8`),
+`display.shadows` (`off`, `directional` or `all`), `display.shadowMapSize` (512, 1024 or 2048),
+`display.shadowCascades` (1 to 4), `display.maxShadowDistance` and `display.particleDistance` (0 for no limit, else 10
+to 1000), `display.maxShadowedLights` (0 to 16), `display.shadowSamples` (1, 4 or 16), `display.smallShadows`,
+`display.specular`, `display.bloom`, `display.allowTemporalAntiAliasing` and `display.sortParticles` (true or false),
+`display.fog` (`off`, `low` or `full`), `display.particleAmount` (0, 25, 50 or 100), `display.levelOfDetail` (true or false), `display.levelOfDetailPixelError` (0.5 to 8),
 `display.finestModelLevel` (0 to 3), `display.maxTextureSize` (0 for no limit, 4096, 2048 or 1024) and
 `display.compressTextures` (true or false). Level of detail and compression are on by default.
 

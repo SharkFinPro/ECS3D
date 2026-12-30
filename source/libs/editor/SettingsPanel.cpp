@@ -14,13 +14,10 @@
 #include <FramePacingSettings.h>
 #include <InterpolationSettings.h>
 #include <PostProcessingSettings.h>
-#include <RenderQualityConversion.h>
-#include <RenderQualitySettings.h>
 #include <RenderingSettings.h>
 #include <Keybinds.h>
 #include <SettingsStore.h>
 #include <VulkanEngine/VulkanEngine.h>
-#include <VulkanEngine/components/assets/AssetManager.h>
 #include <VulkanEngine/components/camera/Camera.h>
 #include <VulkanEngine/components/renderingManager/RenderingManager.h>
 #include <imgui.h>
@@ -177,75 +174,6 @@ namespace {
     return changed;
   }
 
-  [[nodiscard]] bool levelOfDetailControls(renderQualitySettings::RenderQuality& values)
-  {
-    bool changed = gc::accentCheckbox("Level of detail", &values.levelOfDetail);
-
-    ImGui::BeginDisabled(!values.levelOfDetail);
-    changed |= gc::accentSlider("Allowed error (pixels)", &values.pixelError, renderQualitySettings::minPixelError,
-                                renderQualitySettings::maxPixelError);
-
-    gc::rowLabel("Model detail");
-    changed |= ImGui::Combo("##modelDetail", &values.finestModelLevel,
-                            "Full\0Half the triangles\0A quarter\0An eighth\0");
-    ImGui::EndDisabled();
-
-    ImGui::PushTextWrapPos(0.0f);
-    ImGui::TextColored(theme::t2, "Model detail is the most any model gets. Those of about 2000 triangles or fewer "
-                                   "stay whole.");
-    ImGui::PopTextWrapPos();
-
-    return changed;
-  }
-
-  [[nodiscard]] bool textureControls(renderQualitySettings::RenderQuality& values, const bool canCompress)
-  {
-    const auto& sizes = renderQualitySettings::textureSizes;
-    int selected = static_cast<int>(std::ranges::find(sizes, values.maxTextureSize) - sizes.begin());
-
-    gc::rowLabel("Largest texture");
-    bool changed = ImGui::Combo("##largestTexture", &selected, "No limit\0" "4096\0" "2048\0" "1024\0");
-    if (changed)
-    {
-      values.maxTextureSize = sizes[static_cast<std::size_t>(selected)];
-    }
-
-    ImGui::BeginDisabled(!canCompress);
-    changed |= gc::accentCheckbox("Compress textures", &values.compressTextures);
-    ImGui::EndDisabled();
-
-    ImGui::PushTextWrapPos(0.0f);
-    if (!canCompress)
-    {
-      ImGui::TextColored(theme::t2, "This device cannot compress textures.");
-    }
-    ImGui::TextColored(theme::t2, "Compression is used from the next start of the editor and client. It takes a "
-                                   "quarter to an eighth of the memory and can tint colors slightly.");
-    ImGui::PopTextWrapPos();
-
-    return changed;
-  }
-
-  // The setters walk every asset, so each is called only when its value differs from the renderer's.
-  void applyRenderQuality(const vke::VulkanEngine& renderer, const renderQualitySettings::RenderQuality& values)
-  {
-    const auto rendering = renderer.getRenderingManager();
-    if (const auto levelOfDetail = toLevelOfDetail(values); levelOfDetail != rendering->getLevelOfDetail())
-    {
-      rendering->setLevelOfDetail(levelOfDetail);
-    }
-
-    const auto assets = renderer.getAssetManager();
-    if (const auto dimension = toMaxTextureDimension(values); dimension != assets->getMaxTextureDimension())
-    {
-      assets->setMaxTextureDimension(dimension);
-    }
-
-    if (const auto level = toFinestModelLod(values); level != assets->getFinestModelLod())
-    {
-      assets->setFinestModelLod(level);
-    }
-  }
 }
 
 SettingsPanel::SettingsPanel(SettingsStore& settings, std::shared_ptr<vke::VulkanEngine> renderer,
@@ -360,10 +288,13 @@ void SettingsPanel::drawWindow()
         break;
 
       case Section::display:
+        displayGraphicsQuality();
+        ImGui::Spacing();
+        ImGui::Separator();
+        ImGui::Spacing();
         displayFramePacing();
         displayMotion();
         displayRendering();
-        displayModelsAndTextures();
         displayPostProcessing();
         break;
 
@@ -795,41 +726,6 @@ void SettingsPanel::displayRendering()
     ImGui::TextColored(theme::t2, "This device cannot ray trace.");
   }
   ImGui::PopTextWrapPos();
-}
-
-void SettingsPanel::displayModelsAndTextures()
-{
-  ImGui::Spacing();
-  ImGui::Separator();
-  ImGui::Spacing();
-
-  gc::sectionLabel("Models and textures");
-
-  ImGui::PushTextWrapPos(0.0f);
-  ImGui::TextColored(theme::t2, "Applies to the editor as you change it and to the client from its next start.");
-  ImGui::PopTextWrapPos();
-
-  ImGui::Spacing();
-
-  auto values = renderQualitySettings::load(*m_settings);
-
-  // Not short-circuited: every control has to draw each frame.
-  bool changed = levelOfDetailControls(values);
-  changed |= textureControls(values, m_canCompressTextures);
-
-  ImGui::Spacing();
-
-  if (ImGui::Button("Reset models and textures"))
-  {
-    values = {};
-    changed = true;
-  }
-
-  if (changed)
-  {
-    renderQualitySettings::save(*m_settings, values);
-    applyRenderQuality(*m_renderer, values);
-  }
 }
 
 void SettingsPanel::displayPostProcessing()

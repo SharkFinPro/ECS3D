@@ -111,8 +111,8 @@ zero, and bursts at or after the duration or with no particles are dropped. The 
 
 ### Quality limits
 
-`RenderSystem::setLimits` caps particles per client through `RenderLimits`; the server, the effect asset and the emitter
-are unchanged. `updateIsolated` (the Particle Preview panel) is never capped.
+`RenderSystem::setLimits` caps particles per client through `RenderLimits`, which the apps fill from
+`graphicsQualitySettings`; the server, the effect asset and the emitter are unchanged. `updateIsolated` (the Particle Preview panel) is never capped.
 
 - **Amount** (0 to 1). `scaleParticleAmount` scales each layer's spawn rate, burst counts and capacity in the
   description; a burst and the capacity keep at least one. A change re-describes the live systems, and a new capacity

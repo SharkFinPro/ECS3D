@@ -102,6 +102,10 @@ class KeybindTable;
 class KeybindDispatcher;
 class ViewportGizmo;
 
+namespace graphicsQualitySettings {
+  struct GraphicsQuality;
+}
+
 namespace input {
   struct InputSnapshot;
   class CursorGrab;
@@ -890,8 +894,12 @@ private:
   // Plays the scene's sounds as of the frame about to render.
   void updateAudio();
 
-  void applyViewSettings() const;
-  void applyScenePostProcessing(const ObjectManager* objectManager) const;
+  void applyViewSettings(const graphicsQualitySettings::GraphicsQuality& quality) const;
+  void applyScenePostProcessing(const ObjectManager* objectManager,
+                                const graphicsQualitySettings::GraphicsQuality& quality) const;
+
+  // Gives the renderer, the views and the render system what the preferences cap, changing only what differs.
+  void applyGraphicsQuality(const graphicsQualitySettings::GraphicsQuality& quality) const;
 
   void dropStaleViewCamera(const ObjectManager* objectManager);
 

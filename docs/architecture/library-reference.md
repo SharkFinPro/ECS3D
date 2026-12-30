@@ -54,10 +54,14 @@ and a texture size other than 4096, 2048 or 1024 means no limit. Level of detail
 compression choice. The renderer keeps the mip levels and levels of detail it makes in a cache per executable, on
 Windows `%LOCALAPPDATA%\VulkanEngine\DerivedData\<executable>`, up to 4 GiB each),
 `graphicsQualitySettings` (caps on what a scene asks the renderer for, under `display.*` keys in the same file:
-resolution, multisampling, shadows, specular, fog, bloom and particles. Choices are saved by name; a number is clamped
-into its range, and an unsupported choice or an unreadable value takes the default. The defaults are the High preset and
-cap nothing. A preset is derived from the values by `presetOf`, never stored. `limitBloom` turns bloom off where it is
-not allowed, after the scene's `PostProcessing` is blended in. The apps do not read these settings yet),
+resolution, multisampling, shadows, specular, fog, bloom, temporal anti-aliasing and particles. Choices are saved by
+name; a number is clamped into its range, and an unsupported choice or an unreadable value takes the default. The
+defaults are the High preset and cap nothing. A preset (Minimal, Low, Medium or High) covers these and
+`renderQualitySettings` together (`Quality`); `presetOf` derives it from the values, else custom, and it is never
+stored. It ignores the resolution field the mode does not read, and texture compression where the device cannot
+compress. `limitPostProcessing` turns bloom and temporal anti-aliasing off where they are not allowed, after the
+scene's `PostProcessing` is blended in. Both apps turn the values into renderer settings with
+`render/GraphicsQualityConversion.h`),
 `renderingSettings` (the rendering type, deferred, forward or ray traced, under separate client and editor keys,
 deferred by default; `render/RenderingTypeConversion.h` turns it into `vke::ViewShading` and the ray tracing switch),
 `audioSettings` (master, music, effects, voice and ambience volumes under separate client and editor keys, see

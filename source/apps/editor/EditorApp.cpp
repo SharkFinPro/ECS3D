@@ -24,6 +24,8 @@
 #include <EditorViewportSettings.h>
 #include <FramePacing.h>
 #include <FramePacingSettings.h>
+#include <GraphicsQualityConversion.h>
+#include <GraphicsQualitySettings.h>
 #include <InterpolationSettings.h>
 #include <PostProcessingBlend.h>
 #include <PostProcessingConversion.h>
@@ -654,9 +656,10 @@ void EditorApp::createRenderer()
   const auto renderingType = renderingSettings::load(*m_settings, renderingSettings::editorKey);
 
   const auto quality = renderQualitySettings::load(*m_settings);
+  const auto graphicsQuality = graphicsQualitySettings::load(*m_settings);
 
   // Unlike the client, the editor keeps the custom ImGui style.
-  const vke::EngineConfig engineConfig {
+  vke::EngineConfig engineConfig {
     .window {
       .width = 1280,
       .height = 720,
@@ -689,6 +692,8 @@ void EditorApp::createRenderer()
     }
   };
 
+  setGraphicsQuality(engineConfig.rendering, graphicsQuality);
+
   m_renderer = std::make_shared<vke::VulkanEngine>(engineConfig);
 
   // Overrides the engine-config default above with whatever the user last set, so a restart comes back
@@ -698,7 +703,9 @@ void EditorApp::createRenderer()
   m_sceneView = m_renderer->getRenderingManager()->createView({
     .name = "Scene View",
     .presentation = vke::ViewPresentation::imGuiWindow,
-    .camera = m_renderer->getCamera()
+    .camera = m_renderer->getCamera(),
+    .directionalShadows = drawsDirectionalShadows(graphicsQuality),
+    .resolution = toRenderResolution(graphicsQuality)
   });
   m_sceneViewName = m_sceneView->getName();
 
@@ -708,6 +715,9 @@ void EditorApp::createRenderer()
 
   Log::info(LogCategory::editor, "Render quality: " + renderQualitySettings::describe(
     withActiveCompression(quality, m_renderer->getAssetManager()->getTextureCompression())));
+
+  Log::info(LogCategory::editor, "Graphics quality: " + graphicsQualitySettings::describe(
+    graphicsQualitySettings::loadQuality(*m_settings), m_renderer->getGpuCapabilities().textureCompression));
 
   Log::info(LogCategory::editor, "Post processing: " + postProcessingSettings::describe(
     postProcessingSettings::load(*m_settings, postProcessingSettings::editorKeys)));
@@ -839,8 +849,11 @@ void EditorApp::variableUpdate()
   const auto scene = m_sceneManager->getCurrentScene();
   const auto objectManager = scene ? scene->getObjectManager().get() : nullptr;
 
+  const auto quality = graphicsQualitySettings::load(*m_settings);
+
   syncParticlePreviewView();
-  applyViewSettings();
+  applyViewSettings(quality);
+  applyGraphicsQuality(quality);
 
   {
     ECS3D_PROFILE_SCOPE("Scene prep");
@@ -865,7 +878,7 @@ void EditorApp::variableUpdate()
     dropStaleViewCamera(objectManager);
     m_renderSystem->setShownScene(m_projectPacker->getProjectLoadId(), scene ? scene->getUUID() : uuids::uuid{});
     applyViewCamera(objectManager);
-    applyScenePostProcessing(objectManager);
+    applyScenePostProcessing(objectManager, quality);
 
     RenderSystem::setGridVisible(*m_assetCache, shouldShowGrid(editorViewportSettings::readShowGrid(*m_settings),
                                                                objectManager && m_viewCameraObject));
@@ -913,10 +926,10 @@ void EditorApp::updateAudio()
 
 // Every frame, so a change in the Settings panel shows at once. applyScenePostProcessing then puts the scene's post
 // processing over the Scene View only.
-void EditorApp::applyViewSettings() const
+void EditorApp::applyViewSettings(const graphicsQualitySettings::GraphicsQuality& quality) const
 {
-  const auto postProcess = toPostProcessSettings(
-    postProcessingSettings::load(*m_settings, postProcessingSettings::editorKeys));
+  const auto postProcess = toPostProcessSettings(graphicsQualitySettings::limitPostProcessing(
+    postProcessingSettings::load(*m_settings, postProcessingSettings::editorKeys), quality));
   const auto type = renderingSettings::load(*m_settings, renderingSettings::editorKey);
   const auto shading = toViewShading(type);
 
@@ -943,12 +956,14 @@ void EditorApp::applyViewSettings() const
 }
 
 // After the camera, over the player's settings applyViewSettings gave the Scene View.
-void EditorApp::applyScenePostProcessing(const ObjectManager* objectManager) const
+void EditorApp::applyScenePostProcessing(const ObjectManager* objectManager,
+                                         const graphicsQualitySettings::GraphicsQuality& quality) const
 {
   const glm::vec3 camera = cameraPositionOf(m_renderSystem->viewParams(*m_assetCache).view);
-  auto settings = toPostProcessSettings(blendPostProcessing(
+  const auto blended = blendPostProcessing(
     postProcessingSettings::load(*m_settings, postProcessingSettings::editorKeys), objectManager, camera,
-    &m_renderSystem->scenePreview()));
+    &m_renderSystem->scenePreview());
+  auto settings = toPostProcessSettings(graphicsQualitySettings::limitPostProcessing(blended, quality));
   settings.fog = m_sceneView->getPostProcessSettings().fog;
 
   m_sceneView->setPostProcessSettings(settings);

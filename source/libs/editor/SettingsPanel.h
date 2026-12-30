@@ -99,7 +99,8 @@ private:
 
   void displayRendering();
 
-  void displayModelsAndTextures();
+  // Defined in SettingsPanelGraphics.cpp.
+  void displayGraphicsQuality();
 
   void displayPostProcessing();
 

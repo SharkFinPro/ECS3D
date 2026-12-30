@@ -71,17 +71,22 @@ the free-fly camera speed (`EditorCameraSettings`, applied to `vke::Camera::setS
 free-fly view distance (also `EditorCameraSettings`, read by `EditorApp` every frame) and drags the
 viewport gizmo's Snap toggle + translate/rotate/scale step sizes (`EditorGizmoSettings`); the terrain brush
 preferences (`EditorTerrainSettings`, no panel yet) are described in
-[terrain.md](terrain.md#terrain-mode-and-the-brush); Display holds vsync and the
+[terrain.md](terrain.md#terrain-mode-and-the-brush); Display opens with a Graphics quality block
+(`SettingsPanelGraphics.cpp`: `graphicsQualitySettings` and `renderQualitySettings`, one choice for the editor and the
+client). Its first control is the preset, worked out from the values with `presetOf` each frame, so it reads Custom as
+soon as one value differs; choosing one writes every covered value. Its Reset writes High. Its Models and textures part
+(level of detail, its allowed error and finest model level, the largest texture, compression) is passed to the renderer
+by the panel, calling only the setters whose value changed; compression is fixed at renderer creation and its checkbox
+is disabled where the device cannot compress. The rest `EditorApp::applyGraphicsQuality` applies every frame to the
+renderer, the views and `RenderSystem`, again only what changed; a dragged render percentage moves in steps of 5,
+since each new size builds the views' images again. The Particle Preview keeps full particle amount and no distance
+limit, and draws no directional shadows. Then come vsync and the
 frame rate limit (`editor.display.vsync`/`editor.display.maxFps`, applied at renderer creation and live through
 `RenderingManager`; the numeric field commits on deactivation only, and `FramePacingNotes.h` decides the
 explanatory notes; its Reset to defaults covers frame pacing only), then the interpolation delay
 (`editor.network.interpolationDelayMs`, read by `EditorApp` every frame), then a Rendering block with the Rendering type choice (`editor.display.renderingType`, `RenderingSettings`, deferred
 by default, ray tracing offered only where supported; `EditorApp` passes it to the engine at creation and applies the
 shading and the ray tracing switch every frame, so the panel only writes the preference);
-a Models and textures block follows (`renderQualitySettings`, one choice for the editor and the client: level of
-detail, its allowed error and finest model level, the largest texture and texture compression), where the panel
-saves a change and passes it to the renderer itself, calling only the setters whose value changed; compression is
-fixed at renderer creation, and its checkbox is disabled where the device cannot compress;
 A Post processing block follows (`PostProcessingSettings`); the panel only writes the preferences, and `EditorApp`
 applies them to the Scene View and the Particle Preview every frame.
 Sound holds the five volume sliders and their reset ([audio.md](audio.md#volumes)).
