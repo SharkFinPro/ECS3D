@@ -46,6 +46,11 @@ namespace {
     }
   }
 
+  bool isFinitePart(const std::optional<glm::vec3>& part)
+  {
+    return !part || finiteCheck::isFinite(*part);
+  }
+
   ViewMotion::Lookup motionTargets(const ObjectManager& objectManager)
   {
     return [&objectManager](const uuids::uuid& uuid)
@@ -141,16 +146,19 @@ void TransformInterpolator::receive(const ObjectManager& objectManager, const ne
       const auto object = objectManager.getObjectByUUID(entry.uuid);
       const auto transform = object ? object->getComponent<Transform>(ComponentType::transform) : nullptr;
 
-      if (!transform || !finiteCheck::isFinite(entry.position) || !finiteCheck::isFinite(entry.rotation) ||
-          !finiteCheck::isFinite(entry.scale))
+      if (!transform || !isFinitePart(entry.position) || !isFinitePart(entry.rotation) || !isFinitePart(entry.scale))
       {
         return;
       }
 
       m_motion.noteDelta(entry.uuid, header.tick);
       const double tickSeconds = header.tickSeconds;
+      // Read before addSample drops a sample of the same tick, so that what only it carried is kept.
+      const auto newest = newestSample(entry.uuid, *transform);
       addSample(entry.uuid, transform,
-                makeSample(static_cast<double>(header.tick) * tickSeconds, entry.position, entry.rotation, entry.scale),
+                makeSample(static_cast<double>(header.tick) * tickSeconds,
+                           entry.position.value_or(newest.position), entry.rotation.value_or(newest.rotation),
+                           entry.scale.value_or(newest.scale)),
                 tickSeconds);
     });
 
@@ -258,8 +266,7 @@ void TransformInterpolator::writeMotion(const uuids::uuid& uuid, Transform& tran
 
   // A track that still owns the transform keeps it through this write, so that its scale goes on blending.
   const auto it = m_tracks.find(uuid);
-  const bool tracked = it != m_tracks.end() && it->second.transform.lock().get() == &transform &&
-    it->second.stamp == transform.getLocalUpdateID();
+  const bool tracked = it != m_tracks.end() && owns(it->second, transform);
 
   // Its samples already lead on from the motion's end.
   if (ending && tracked)
@@ -393,6 +400,24 @@ bool TransformInterpolator::write(Track& track, const Sample& sample)
   return true;
 }
 
+bool TransformInterpolator::owns(const Track& track, const Transform& transform)
+{
+  return track.transform.lock().get() == &transform && track.stamp == transform.getLocalUpdateID();
+}
+
+TransformInterpolator::Sample TransformInterpolator::newestSample(const uuids::uuid& uuid,
+                                                                  const Transform& transform) const
+{
+  const auto it = m_tracks.find(uuid);
+  if (it != m_tracks.end() && !it->second.samples.empty() && owns(it->second, transform))
+  {
+    return it->second.samples.back();
+  }
+
+  // Without a live track the transform holds the newest value, or an edit made here.
+  return makeSample(0.0, transform.getLocalPosition(), transform.getLocalRotation(), transform.getLocalScale());
+}
+
 void TransformInterpolator::addSample(const uuids::uuid& uuid, const std::shared_ptr<Transform>& transform,
                                       Sample sample, const double tickSeconds)
 {
@@ -401,7 +426,7 @@ void TransformInterpolator::addSample(const uuids::uuid& uuid, const std::shared
   auto& track = m_tracks[uuid];
   auto& samples = track.samples;
 
-  if (samples.empty() || track.transform.lock() != transform || transform->getLocalUpdateID() != track.stamp)
+  if (samples.empty() || !owns(track, *transform))
   {
     // At rest until one tick ago, holding what the object shows.
     track.transform = transform;

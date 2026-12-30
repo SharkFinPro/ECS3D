@@ -66,6 +66,9 @@ namespace {
     EXPECT_THROW(transformOf(object)->unpack(reader), RefusedPayload);
   }
 
+  // The flags of an entry that carries all three vectors as floats.
+  constexpr uint8_t exactEntry = 0x10;
+
   void writeClock(net::Message& message)
   {
     message.write<uint64_t>(1);
@@ -441,12 +444,15 @@ TEST(StateDelta, AnEntryWithAnUnknownIdDoesNotDerailTheRest)
   writeClock(message);
   message.write<uint32_t>(2);
 
-  message.write<uint32_t>(id + 1);
+  // Ids this small are one byte each.
+  message.write(exactEntry);
+  message.write(static_cast<uint8_t>(id + 1));
   message.write(glm::vec3(0));
   message.write(glm::vec3(0));
   message.write(glm::vec3(0));
 
-  message.write(id);
+  message.write(exactEntry);
+  message.write(static_cast<uint8_t>(id));
   message.write(glm::vec3(7, 8, 9));
   message.write(glm::vec3(90, 0, 0));
   message.write(glm::vec3(2, 2, 2));
@@ -479,13 +485,15 @@ TEST(StateDelta, ATruncatedDeltaThrowsAfterApplyingWhatItAlreadyRead)
   writeClock(message);
   message.write<uint32_t>(2);
 
-  message.write(id);
+  message.write(exactEntry);
+  message.write(static_cast<uint8_t>(id));
   message.write(glm::vec3(1, 2, 3));
   message.write(glm::vec3(0));
   message.write(glm::vec3(1));
 
   // The second entry stops after its id.
-  message.write(id);
+  message.write(exactEntry);
+  message.write(static_cast<uint8_t>(id));
 
   EXPECT_THROW(replication::unpackStateDelta(*target.objectManager, message, wire.view), std::runtime_error);
 

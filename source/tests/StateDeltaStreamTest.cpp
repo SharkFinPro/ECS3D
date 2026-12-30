@@ -30,8 +30,10 @@ namespace {
   using fixtures::Scene;
   using fixtures::transformOf;
 
-  // A short id, then three vectors.
-  constexpr std::size_t entryBytes = sizeof(uint32_t) + 3 * sizeof(glm::vec3);
+  // Flags and three vectors, plus the id: one byte below 128, two below 16384.
+  constexpr std::size_t exactBytes = 1 + 3 * sizeof(glm::vec3);
+  // Flags and three 16 bit offsets, plus the id.
+  constexpr std::size_t positionBytes = 1 + 3 * sizeof(int16_t);
   constexpr std::size_t headerBytes = sizeof(uint64_t) + sizeof(float) + sizeof(uint32_t);
 
   std::vector<std::shared_ptr<Object>> addObjects(const Scene& scene, const int count)
@@ -78,7 +80,7 @@ TEST(StateDeltaStream, AThousandObjectsAtRestAreSentOnce)
 
   const auto first = nextRunning(stream, scene);
   ASSERT_TRUE(first.has_value());
-  EXPECT_EQ(first->size(), headerBytes + 1000 * entryBytes);
+  EXPECT_EQ(first->size(), headerBytes + 1000 * exactBytes + 127 + 873 * 2);
 
   for (int tick = 0; tick < 3; ++tick)
   {
@@ -104,7 +106,8 @@ TEST(StateDeltaStream, OnlyTheObjectsThatMovedAreSent)
   const auto delta = nextRunning(stream, scene);
 
   ASSERT_TRUE(delta.has_value());
-  EXPECT_EQ(delta->size(), headerBytes + 10 * entryBytes);
+  // Ids 1 and 101 take one byte, the other eight two.
+  EXPECT_EQ(delta->size(), headerBytes + 10 * positionBytes + 2 + 8 * 2);
   EXPECT_EQ(wire.sentUuids(stream, delta), moved);
 }
 

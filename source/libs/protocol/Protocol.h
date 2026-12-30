@@ -31,7 +31,8 @@ enum class MessageType : uint8_t {
   undefined,
   join,         // client -> server: request the initial Snapshot (carries role + auth at handshake)
   snapshot,     // server -> client: full project/scene state (ProjectPacker::pack())
-  stateDelta,   // server -> client: transforms changed since the last one, packed binary (replication::packStateDelta)
+  stateDelta,   // server -> client: (tick uint64, tickSeconds float, uint32 count, entries), the transform parts
+                // changed since the last one (replication::packStateDelta, entries as in data/TransformWire.h)
   inputState,    // client -> server: local input for the scripts to read. Payload: focused (bool),
                  // key count (uint32) + that many held key codes (int32), then a key event count (uint32) + that
                  // many events (key code int32, down uint8), oldest first, then the mouse block: mouseX, mouseY,

@@ -35,6 +35,14 @@ public:
   // newer than that reading.
   [[nodiscard]] uint64_t getLocalUpdateID() const;
 
+  // getLocalUpdateID by part: when that local value last changed.
+  [[nodiscard]] uint64_t getPositionUpdateID() const;
+  [[nodiscard]] uint64_t getRotationUpdateID() const;
+  [[nodiscard]] uint64_t getScaleUpdateID() const;
+
+  // When the transform was last marked changed as a whole: made, started, stopped, reparented or unpacked.
+  [[nodiscard]] uint64_t getMarkedUpdateID() const;
+
   // The newest update id handed out.
   [[nodiscard]] static uint64_t latestUpdateID();
 
@@ -81,8 +89,8 @@ public:
   void unpack(net::MessageReader& messageReader) override;
 
 private:
-  // Drops a non-finite value. A value equal to the current one leaves the world stamp alone.
-  void assign(ComponentVariable<glm::vec3>& variable, const glm::vec3& value);
+  // Drops a non-finite value. A value equal to the current one leaves the stamps alone.
+  void assign(ComponentVariable<glm::vec3>& variable, uint64_t& partStamp, const glm::vec3& value);
 
   void touch();
 
@@ -91,6 +99,10 @@ private:
   ComponentVariable<glm::vec3> m_rotation = ComponentVariable(glm::vec3(0));
 
   uint64_t m_worldStamp = 0;
+  uint64_t m_positionStamp = 0;
+  uint64_t m_rotationStamp = 0;
+  uint64_t m_scaleStamp = 0;
+  uint64_t m_markedStamp = 0;
 };
 
 

@@ -120,6 +120,11 @@ private:
   // False when the track's object is gone or was written elsewhere.
   [[nodiscard]] bool write(Track& track, const Sample& sample);
 
+  // Whether the track still blends this transform, with no write by anyone else since its own.
+  [[nodiscard]] static bool owns(const Track& track, const Transform& transform);
+  // The newest values received for the object, which a delta that leaves a part out keeps.
+  [[nodiscard]] Sample newestSample(const uuids::uuid& uuid, const Transform& transform) const;
+
   void addSample(const uuids::uuid& uuid, const std::shared_ptr<Transform>& transform, Sample sample,
                  double tickSeconds);
   void observe(double serverTime);

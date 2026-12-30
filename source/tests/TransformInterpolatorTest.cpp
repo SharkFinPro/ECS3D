@@ -2,6 +2,8 @@
 #include "DeltaWire.h"
 #include "Replication.h"
 #include "TestScene.h"
+#include "TransformWire.h"
+#include "WireTypes.h"
 #include "objects/Object.h"
 #include "objects/ObjectManager.h"
 #include "objects/components/RotationConvention.h"
@@ -77,11 +79,50 @@ namespace {
       interpolator.receive(*view.objectManager, deltaAt(tick, position, rotation), wire.view);
     }
 
+    // A delta of one entry that carries only what entry sets.
+    void sendParts(const uint64_t tick, transformWire::Entry entry)
+    {
+      entry.id = wire.assign(source->getUUID());
+
+      net::Message message(net::MessageType::stateDelta);
+      message.write(tick);
+      message.write(tickSeconds);
+      message.write<uint32_t>(1);
+      transformWire::Cell cell(0);
+      transformWire::packEntry(message, entry, cell);
+
+      interpolator.receive(*view.objectManager, message, wire.view);
+    }
+
+    void advanceAndUpdate(const double seconds)
+    {
+      advance(seconds);
+      interpolator.update();
+    }
+
     [[nodiscard]] float x() const
     {
       return transform->getLocalPosition().x;
     }
   };
+
+  transformWire::Entry positionOnly(const float x)
+  {
+    transformWire::Entry entry;
+    entry.position = glm::vec3(x, 0.0f, 0.0f);
+
+    return entry;
+  }
+
+  // Quarter turns about y are exact on the wire.
+  transformWire::Entry turnedAndScaled()
+  {
+    transformWire::Entry entry;
+    entry.rotation = glm::vec3(0.0f, 90.0f, 0.0f);
+    entry.scale = glm::vec3(2.0f);
+
+    return entry;
+  }
 
   struct Motion {
     std::vector<float> steps;
@@ -507,4 +548,40 @@ TEST(TransformInterpolator, MessagesAfterTheFirstInAFrameWriteNothing)
 
   EXPECT_EQ(rig.interpolator.writeCount(), drawn + 1);
   EXPECT_EQ(rig.x(), 1.0f);
+}
+
+TEST(TransformInterpolator, APartLeftOutKeepsTheNewestReceivedValueWhileBlending)
+{
+  Rig rig;
+  rig.send(10, { 1.0f, 0.0f, 0.0f });
+  rig.interpolator.update();
+  rig.sendParts(13, turnedAndScaled());
+
+  // Part way from the first sample to the second.
+  rig.advanceAndUpdate(TransformInterpolator::defaultDelay + 1.5 * tickSeconds);
+  ASSERT_GT(rig.transform->getLocalScale().x, 1.0f);
+  ASSERT_LT(rig.transform->getLocalScale().x, 2.0f);
+
+  rig.sendParts(14, positionOnly(2.0f));
+  rig.advanceAndUpdate(1.0);
+
+  EXPECT_EQ(rig.x(), 2.0f);
+  EXPECT_EQ(rig.transform->getLocalRotation(), glm::vec3(0.0f, 90.0f, 0.0f));
+  EXPECT_EQ(rig.transform->getLocalScale(), glm::vec3(2.0f));
+}
+
+TEST(TransformInterpolator, ASecondDeltaForATickKeepsWhatOnlyTheFirstCarried)
+{
+  for (const double delay : { TransformInterpolator::defaultDelay, 0.0 })
+  {
+    Rig rig;
+    rig.interpolator.setDelay(delay);
+    rig.sendParts(10, turnedAndScaled());
+    rig.sendParts(10, positionOnly(2.0f));
+    rig.advanceAndUpdate(1.0);
+
+    EXPECT_EQ(rig.x(), 2.0f) << delay;
+    EXPECT_EQ(rig.transform->getLocalRotation(), glm::vec3(0.0f, 90.0f, 0.0f)) << delay;
+    EXPECT_EQ(rig.transform->getLocalScale(), glm::vec3(2.0f)) << delay;
+  }
 }

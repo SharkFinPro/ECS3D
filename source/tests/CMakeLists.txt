@@ -313,6 +313,7 @@ add_executable(${PROJECT_NAME}
   ObjectIdsTest.cpp
   StateDeltaTest.cpp
   TransformWireTest.cpp
+  StateDeltaPartsTest.cpp
   StateDeltaStreamTest.cpp
   TransformInterpolatorTest.cpp
   StatusPayloadTest.cpp

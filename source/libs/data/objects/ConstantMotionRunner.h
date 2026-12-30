@@ -61,6 +61,9 @@ public:
   // Whether views compute this object's pose, so a state delta leaves out the transform as it stands.
   [[nodiscard]] bool isShownByViews(const uuids::uuid& uuid, const Transform& transform, uint64_t changedAfter) const;
 
+  // Whether a motion is moving this object, whether or not views compute it.
+  [[nodiscard]] bool isMoving(const uuids::uuid& uuid) const { return m_states.contains(uuid); }
+
   // Whether any object is in motion, which views need the server's clock for.
   [[nodiscard]] bool isActive() const { return !m_states.empty(); }
 
