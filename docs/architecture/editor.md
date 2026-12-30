@@ -109,7 +109,9 @@ lane (own legend, own `editor.profiler.serverHiddenGroups`, a 20 ms budget line)
 open or the corner readout is on (`profilerPanelState::wantsServerStats`) and fills a `ServerLaneInput`
 (`ProfilerServerLane.h`, plain data, so the library needs no `ECS3DNet`) from
 `net::RemoteStats` each frame; the panel reads it through `setServerLane`. Pause freezes both lanes, each bar click
-selects in its own lane, and the Breakdown table shows the lane clicked last. The stats readout,
+selects in its own lane, and the Breakdown table shows the lane clicked last. Under it, the "GPU passes" and
+"Frame CPU stages" sections show VulkanEngine's own timings from the app's `RendererTimings`, frozen while paused
+([profiling.md](profiling.md#renderer-timings)). The stats readout,
 `editor.viewport.statsReadout` (off by default;
 a checkbox in Settings > Viewport and "Corner readout" in the panel header), is drawn by
 `EditorApp::drawStatsReadout` in the scene overlay callback onto the scene view's draw list, so it survives F10

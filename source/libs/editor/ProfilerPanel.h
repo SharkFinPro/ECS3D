@@ -5,6 +5,7 @@
 #include "ProfilerPanelState.h"
 #include "ProfilerServerLane.h"
 #include <History.h>
+#include <RendererTimings.h>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -17,11 +18,11 @@ namespace profile {
 }
 
 // The editor's "Profiler" window: the editor's own frame lane and the server's tick lane as stacked bars with legends,
-// a per-scope breakdown and the Network section.
+// a per-scope breakdown, the renderer's timings and the Network section.
 // The lane must be read on the thread that records it, so displayGui is called from that thread.
 class ProfilerPanel {
 public:
-  ProfilerPanel(const profile::Lane& lane, SettingsStore& settings);
+  ProfilerPanel(const profile::Lane& lane, const RendererTimings& rendererTimings, SettingsStore& settings);
 
   void displayGui();
 
@@ -44,6 +45,7 @@ public:
 
 private:
   const profile::Lane& m_lane;
+  const RendererTimings& m_rendererTimings;
   SettingsStore& m_settings;
 
   bool m_open = false;
@@ -71,6 +73,7 @@ private:
   std::vector<ServerSnapshotRow> m_frozenSnapshots;
   uint16_t m_frozenConnections = 0;
   std::vector<ServerScriptWindow> m_frozenScriptWindows;
+  std::optional<RendererTimings> m_frozenRendererTimings;
 
   void displayHeader();
 
@@ -80,6 +83,8 @@ private:
 
   void displayBreakdown(const profile::History& history, const std::vector<profile::ViewNode>& nodes,
                         const std::vector<profile::ViewNode>& serverNodes);
+
+  void displayRendererTimings();
 
   void displayNetwork() const;
 

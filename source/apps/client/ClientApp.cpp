@@ -43,6 +43,7 @@
 #include <VulkanEngine/VulkanEngine.h>
 #include <VulkanEngine/components/window/Window.h>
 #include <VulkanEngine/components/imGui/ImGuiInstance.h>
+#include <VulkanEngine/components/profiler/Profiler.h>
 #include <VulkanEngine/components/renderingManager/RenderingManager.h>
 #include <VulkanEngine/components/renderingManager/View.h>
 #include <VulkanEngine/components/renderingManager/ViewRules.h>
@@ -511,6 +512,11 @@ void ClientApp::displayDetailedStats()
   }
   ImGui::EndChild();
 
+  for (const auto& line : rendererTimings::overlayLines(m_rendererTimings, chartSeconds, 5))
+  {
+    ImGui::TextUnformatted(line.c_str());
+  }
+
   const auto intervals = statsOverlay::summarizeIntervals(history, window, m_stateIntervalCounter);
   if (intervals.count == 0)
   {
@@ -779,6 +785,9 @@ void ClientApp::variableUpdate()
     ECS3D_PROFILE_SCOPE("Renderer");
 
     m_renderer->render();
+
+    m_rendererTimings.record(m_renderer->getRenderingManager()->getProfiler()->getFrameStatistics(),
+                             std::chrono::steady_clock::now());
   }
 }
 

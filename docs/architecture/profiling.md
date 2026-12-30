@@ -188,11 +188,12 @@ The editor's lane is drawn by the Profiler panel through `ProfilerCharts` (`ECS3
 drawing for the bars, legend and breakdown table; its pixel math is the headless `ProfilerChartLayout.h`. Nothing
 else reads the editor's lane yet. The app wiring has no headless test.
 
-The client draws its own lane as a top-right overlay (`ClientApp::displayStatsOverlay`, scoped as `Profiler`) that F3
-cycles through off, compact and detailed (`StatsOverlay.h`; `--stats` starts compact). Compact shows the frame time
-and fps over one second plus the inbound rate; detailed adds the frame chart over five seconds, the state-update
-interval, the top five inbound types and the last snapshot's size. The interval is the `stateInterval` counter on the
-client lane, in microseconds: `run()` times each drained `stateDelta` against the previous one
+The client draws its own lane as a top-right overlay (`ClientApp::displayStatsOverlay`, scoped as `Profiler`) that
+F3 cycles through off, compact and detailed (`StatsOverlay.h`; `--stats` starts compact). Compact shows the frame
+time and fps over one second plus the inbound rate; detailed adds the frame chart over five seconds, the [renderer
+timings](#renderer-timings) (GPU average, the five slowest passes and the frame's CPU work and wait), the
+state-update interval, the top five inbound types and the last snapshot's size. The interval is the `stateInterval`
+counter on the client lane, in microseconds: `run()` times each drained `stateDelta` against the previous one
 (`StateUpdateGap`) and adds the frame's largest gap, so frames without a stateDelta hold 0 and are skipped by
 `summarizeIntervals`. The server sends a stateDelta only for transforms that changed or were reparented (a write
 that leaves the value as it was may count too), and none while the scene is stopped. A gap longer than
@@ -201,6 +202,29 @@ long interval. Inbound rates come from `net::TrafficRateMeter` (`TrafficRates.h`
 recomputed every 500 ms and updated every frame, whatever the overlay mode, so it never averages over the time the
 overlay was off. The interval is measured at drain, so a client frame stall or a server hitch of up to that limit
 also shows as a long interval.
+
+## Renderer timings
+
+VulkanEngine times its own GPU passes and CPU stages and publishes them as `vke::FrameStatistics`
+(`getRenderingManager()->getProfiler()`). `RendererTimings` (`render/RendererTimings.h`, headless) keeps them as a
+GPU and a CPU history with a `ScopeTree` each, so `breakdownRows` reads them like a lane. `ClientApp` and
+`EditorApp` own one (4096 samples) and record into it right after every `render()`, whether or not it is shown.
+
+- A frame is published once the GPU has finished it, a few frames (the frames in flight) after it was rendered.
+  Until the next one is published the same record stays, so a repeated frame number is ignored.
+- Spans become nodes by their parents. Same-named siblings, such as several shadow maps or views, are one node whose
+  time and calls add up. A span past the tree's node cap or with a bad parent is dropped with its descendants.
+- The CPU stages cover the whole frame: the render call's stages and "Application", everything between `render()`
+  calls, ECS3D's own work included.
+- CPU spans marked as waits are named with " (wait)". The waited time is also a counter, which splits the CPU
+  stages' frame time into working and waiting.
+- The overlay ranks passes by own time (`slowestPasses`): a pass's window average less its direct children's,
+  clamped at 0, and passes with none are left out. Same-named passes under different parents stay separate.
+- A frame whose GPU timestamps could not be read has no GPU spans and adds no GPU sample, only a CPU one. A device
+  without GPU timing never adds one, and the views say it is not supported.
+- The Profiler panel shows "GPU passes" and "Frame CPU stages" under the Breakdown, over the panel's window, and
+  pausing freezes them. "Last" is the newest published frame: the tables are not tied to the frame selected in the
+  chart, because the renderer reports a frame late. Captures do not include them.
 
 ## Server lane in the Profiler panel
 

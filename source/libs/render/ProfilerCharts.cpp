@@ -179,7 +179,7 @@ namespace profilerCharts {
     }
   }
 
-  void drawBreakdownTable(const std::vector<profile::BreakdownRow>& rows)
+  void drawBreakdownTable(const std::vector<profile::BreakdownRow>& rows, const char* shareHeader)
   {
     constexpr ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp;
 
@@ -193,7 +193,7 @@ namespace profilerCharts {
     ImGui::TableSetupColumn("Avg");
     ImGui::TableSetupColumn("p95");
     ImGui::TableSetupColumn("Max");
-    ImGui::TableSetupColumn("% of frame");
+    ImGui::TableSetupColumn(shareHeader);
     ImGui::TableHeadersRow();
 
     for (const auto& row : rows)

@@ -5,6 +5,7 @@
 #include <CursorLock.h>
 #include <Lane.h>
 #include <ProfilerServerLane.h>
+#include <RendererTimings.h>
 #include <RemoteStats.h>
 #include <Protocol.h>
 #include <TrafficRates.h>
@@ -237,6 +238,7 @@ private:
   vke::EventListener<vke::WindowStateEvent> m_windowStateListener;
 
   profile::Lane m_profileLane{"editor", 4096};
+  RendererTimings m_rendererTimings{4096};
 
   // The editor-wide selection slot (object vs. asset vs. nothing), shared into the panels that read or
   // write it - the object tree, inspector, and asset browser. A viewport pick's callback writes it directly.

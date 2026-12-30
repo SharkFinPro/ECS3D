@@ -18,7 +18,8 @@ namespace profilerCharts {
   // A click on a swatch toggles that group's bit in hiddenMask.
   void drawLegend(std::span<const profile::DisplayGroup> groups, uint32_t& hiddenMask);
 
-  void drawBreakdownTable(const std::vector<profile::BreakdownRow>& rows);
+  // shareHeader names what the rows' share is a share of.
+  void drawBreakdownTable(const std::vector<profile::BreakdownRow>& rows, const char* shareHeader = "% of frame");
 }
 
 #endif
