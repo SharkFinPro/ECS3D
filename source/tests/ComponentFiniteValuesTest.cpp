@@ -118,6 +118,11 @@ namespace {
       return "voice";
     }
 
+    if (field == "toneMap")
+    {
+      return "reinhard";
+    }
+
     if (field == "repeat")
     {
       return "backAndForth";

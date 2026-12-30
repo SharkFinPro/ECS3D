@@ -206,6 +206,9 @@ add_library(${PROJECT_NAME}
   objects/components/AudioListener.h
   objects/components/Environment.cpp
   objects/components/Environment.h
+  objects/components/PostProcessing.cpp
+  objects/components/PostProcessing.h
+  objects/components/PostProcessingRanges.h
   objects/components/SkySettings.h
   objects/components/FogSettings.h
   objects/components/AudioSource.cpp

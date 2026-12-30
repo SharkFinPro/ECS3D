@@ -174,6 +174,8 @@ add_library(${PROJECT_NAME}
   components/AudioSourceEditor.h
   components/EnvironmentEditor.cpp
   components/EnvironmentEditor.h
+  components/PostProcessingEditor.cpp
+  components/PostProcessingEditor.h
   components/CameraEditor.cpp
   components/CameraEditor.h
   components/ConstantMotionEditor.cpp

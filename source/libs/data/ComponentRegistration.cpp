@@ -3,6 +3,7 @@
 #include "objects/components/AudioListener.h"
 #include "objects/components/AudioSource.h"
 #include "objects/components/Environment.h"
+#include "objects/components/PostProcessing.h"
 #include "objects/components/Transform.h"
 #include "objects/components/RigidBody.h"
 #include "objects/components/ModelRenderer.h"
@@ -67,4 +68,7 @@ void registerDataComponents(ComponentRegistry& componentRegistry)
 
   // The sky around the scene.
   componentRegistry.registerComponent("Environment", [] { return std::make_shared<Environment>(); });
+
+  // Post processing set over the player's own, everywhere or around a box.
+  componentRegistry.registerComponent("PostProcessing", [] { return std::make_shared<PostProcessing>(); });
 }

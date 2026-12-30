@@ -25,6 +25,7 @@ namespace addComponentOffer {
     { "Model Renderer",       "ModelRenderer",    ComponentType::modelRenderer    },
     { "Light Renderer",       "LightRenderer",    ComponentType::lightRenderer    },
     { "Environment",          "Environment",      ComponentType::environment      },
+    { "Post Processing",      "PostProcessing",   ComponentType::postProcessing   },
     { "Particle Emitter",     "ParticleEmitter",  ComponentType::particleEmitter  },
     { "Audio Source",         "AudioSource",      ComponentType::audioSource      },
     { "Audio Listener",       "AudioListener",    ComponentType::audioListener    },

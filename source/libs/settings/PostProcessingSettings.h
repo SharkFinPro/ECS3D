@@ -1,22 +1,23 @@
 #ifndef POSTPROCESSINGSETTINGS_H
 #define POSTPROCESSINGSETTINGS_H
 
+#include <objects/components/PostProcessingRanges.h>
 #include <string>
 
 class SettingsStore;
 
 // Per-user preferences for the renderer's per-view post effects. By default only TAA changes the scene image.
 namespace postProcessingSettings {
-  enum class ToneMap { clamp, reinhard, acesFitted, khronosPbrNeutral };
+  using postProcessing::ToneMap;
+  using postProcessing::minExposureEv;
+  using postProcessing::maxExposureEv;
+  using postProcessing::minBloomIntensity;
+  using postProcessing::maxBloomIntensity;
+  using postProcessing::minBloomThreshold;
+  using postProcessing::maxBloomThreshold;
 
   inline constexpr float minTaaCurrentWeight = 0.02f;
   inline constexpr float maxTaaCurrentWeight = 0.5f;
-  inline constexpr float minExposureEv = -10.0f;
-  inline constexpr float maxExposureEv = 10.0f;
-  inline constexpr float minBloomIntensity = 0.0f;
-  inline constexpr float maxBloomIntensity = 1.0f;
-  inline constexpr float minBloomThreshold = 0.0f;
-  inline constexpr float maxBloomThreshold = 10.0f;
 
   struct PostProcessing {
     bool taa = true;

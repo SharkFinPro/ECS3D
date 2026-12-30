@@ -286,6 +286,8 @@ add_executable(${PROJECT_NAME}
   InterpolationSettingsTest.cpp
   PostProcessingSettingsTest.cpp
   PostProcessingConversionTest.cpp
+  PostProcessingBlendTest.cpp
+  PostProcessingTest.cpp
   RenderingSettingsTest.cpp
   SkyConversionTest.cpp
   FogConversionTest.cpp

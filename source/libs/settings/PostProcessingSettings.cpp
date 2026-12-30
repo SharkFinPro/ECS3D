@@ -1,14 +1,12 @@
 #include "PostProcessingSettings.h"
 #include "SettingsStore.h"
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <cstddef>
 
 namespace postProcessingSettings {
   namespace {
-    // The stored names, in ToneMap order.
-    constexpr std::array<const char*, 4> toneMapNames { "clamp", "reinhard", "acesFitted", "khronosPbrNeutral" };
+    using postProcessing::toneMapNames;
 
     [[nodiscard]] float clampNumber(const float value, const float low, const float high, const float fallback)
     {

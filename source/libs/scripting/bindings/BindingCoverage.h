@@ -43,6 +43,7 @@ constexpr std::array<BindingCoverageEntry, static_cast<size_t>(ComponentType::co
   { ComponentType::audioListener,                  BindingStatus::bound },        // AudioListenerBindings
   { ComponentType::audioSource,                    BindingStatus::bound },        // AudioSourceBindings
   { ComponentType::environment,                    BindingStatus::bound },        // EnvironmentBindings
+  { ComponentType::postProcessing,                 BindingStatus::notYetBound },  // no script access yet
   { ComponentType::constantMotion,                 BindingStatus::notYetBound }   // fields have no bindings yet
 }};
 

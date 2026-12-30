@@ -308,13 +308,13 @@ public unsafe class StarterMotionBasicTests : IDisposable
     orbiter.fixedUpdate(0.5f);
     var firstAngle = 22.5f * MathF.PI / 180.0f;
     AssertVec(new Vector3(5f * MathF.Cos(firstAngle), 0f, -5f * MathF.Sin(firstAngle)),
-      Vec3Calls("Transform.setPosition").Last());
+      Vec3Calls("Transform.setWorldPosition").Last());
 
     FakeNatives.Set("Transform.getPosition", new Vector3(100f, 0f, 0f));
     orbiter.fixedUpdate(0.5f);
     var secondAngle = 45.0f * MathF.PI / 180.0f;
     AssertVec(new Vector3(100f + 5f * MathF.Cos(secondAngle), 0f, -5f * MathF.Sin(secondAngle)),
-      Vec3Calls("Transform.setPosition").Last());
+      Vec3Calls("Transform.setWorldPosition").Last());
     Assert.Empty(Warnings());
   }
 
@@ -329,7 +329,7 @@ public unsafe class StarterMotionBasicTests : IDisposable
     orbiter.fixedUpdate(0.5f);
     orbiter.fixedUpdate(0.5f);
 
-    Assert.Empty(Vec3Calls("Transform.setPosition"));
+    Assert.Empty(Vec3Calls("Transform.setWorldPosition"));
     var warnings = Warnings();
     Assert.Single(warnings);
     Assert.Contains("Ghost", warnings[0]);
@@ -338,8 +338,8 @@ public unsafe class StarterMotionBasicTests : IDisposable
     orbiter.fixedUpdate(0.5f);
     orbiter.fixedUpdate(0.5f);
 
-    Assert.NotEmpty(Vec3Calls("Transform.setPosition"));
-    Assert.True(Vec3Calls("Transform.setPosition").Last().X > 20f);
+    Assert.NotEmpty(Vec3Calls("Transform.setWorldPosition"));
+    Assert.True(Vec3Calls("Transform.setWorldPosition").Last().X > 20f);
     Assert.Single(Warnings());
   }
 
@@ -381,25 +381,6 @@ public unsafe class StarterMotionBasicTests : IDisposable
     var rotation = Vec3Calls("Transform.setRotation").Last();
     AssertVec(new Vector3(0f, 1f, 0f), StarterUtils.rotate(rotation, new Vector3(0f, 0f, -1f)));
     AssertVec(new Vector3(0f, 0f, 1f), StarterUtils.rotate(rotation, new Vector3(0f, 1f, 0f)));
-  }
-
-  [Fact]
-  public void Orbiter_WarnsOnceWhenItHasAParentAndNotWhenItIsARoot()
-  {
-    var root = NewScript<Orbiter>();
-    root.start();
-    root.fixedUpdate(0.1f);
-    Assert.Empty(Warnings());
-
-    FakeNatives.Set("Transform.getPosition", new Vector3(1f, 0f, 0f));
-    var child = NewScript<Orbiter>();
-    child.start();
-    child.fixedUpdate(0.1f);
-    child.fixedUpdate(0.1f);
-
-    var warnings = Warnings();
-    Assert.Single(warnings);
-    Assert.Contains("parent", warnings[0]);
   }
 
   [Fact]

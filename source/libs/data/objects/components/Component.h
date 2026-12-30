@@ -47,6 +47,7 @@ enum class ComponentType : uint8_t {
   audioListener,
   audioSource,
   environment,
+  postProcessing,
   constantMotion,
   // Sentinel: total enumerator count, for compile-time completeness checks (see scripting's
   // BindingCoverage.h). Never a real component - new types are appended just above it (the packed
@@ -74,6 +75,7 @@ const std::unordered_map<ComponentType, std::string> componentTypeToString {
   {ComponentType::audioListener, "Audio Listener"},
   {ComponentType::audioSource, "Audio Source"},
   {ComponentType::environment, "Environment"},
+  {ComponentType::postProcessing, "Post Processing"},
   {ComponentType::constantMotion, "Constant Motion"}
 };
 
@@ -110,6 +112,7 @@ const std::unordered_map<ComponentType, std::string> componentTypeToRegistryKey 
   {ComponentType::audioListener, "AudioListener"},
   {ComponentType::audioSource, "AudioSource"},
   {ComponentType::environment, "Environment"},
+  {ComponentType::postProcessing, "PostProcessing"},
   {ComponentType::constantMotion, "ConstantMotion"}
 };
 

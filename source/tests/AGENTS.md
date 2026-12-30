@@ -6,7 +6,9 @@ are in [docs/architecture/testing.md](../../docs/architecture/testing.md).
 - A test that steps a whole scene or body simulation for seconds, or generates the Terrain Basin tiles, goes in
   `integration/` (`ECS3DIntegrationTests`); any other goes here (`ECS3DTests`). A pull request's Debug rows run only
   the latter. Keep a GoogleTest suite name in one of the two executables.
-- The tests stay headless: no window, GPU or server. `ECS3DTestSupport` links `ECS3DData`, `ECS3DSim`,
+- The tests stay headless: no window or GPU. Only `integration/ScriptedPlayersTest.cpp` starts a server, with
+  `ECS3DTestPlayer` processes (`player/`).
+- `ECS3DTestSupport` links `ECS3DData`, `ECS3DSim`,
   `ECS3DSettings`, `ECS3DProfile`, `ECS3DAudio`, `ECS3DNetProtocol`, `ECS3DClrHelp` and the `*Core` libraries of net,
   scripting, server, render and editor. Add a headless source to its core library. Only ImGui core, the editor sources
   that need it, `Gizmo.cpp` and a few engine files compile straight into the tests; `CMakeLists.txt` says why.

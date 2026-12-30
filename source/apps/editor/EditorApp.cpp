@@ -24,6 +24,7 @@
 #include <FramePacing.h>
 #include <FramePacingSettings.h>
 #include <InterpolationSettings.h>
+#include <PostProcessingBlend.h>
 #include <PostProcessingConversion.h>
 #include <PostProcessingSettings.h>
 #include <RenderingSettings.h>
@@ -75,6 +76,7 @@
 #include <components/ParticleEmitterEditor.h>
 #include <components/AudioListenerEditor.h>
 #include <components/EnvironmentEditor.h>
+#include <components/PostProcessingEditor.h>
 #include <components/AudioSourceEditor.h>
 #include <NetClient.h>
 #include <ManagedClientTransport.h>
@@ -706,6 +708,7 @@ void EditorApp::registerEditors()
   registerAudioSourceEditor(*m_componentEditor, m_assetCache, m_assetRegistry.get());
   registerAudioListenerEditor(*m_componentEditor);
   registerEnvironmentEditor(*m_componentEditor);
+  registerPostProcessingEditor(*m_componentEditor);
 }
 
 void EditorApp::setupKeybinds()
@@ -823,6 +826,7 @@ void EditorApp::variableUpdate()
     dropStaleViewCamera(objectManager);
     m_renderSystem->setShownScene(m_projectPacker->getProjectLoadId(), scene ? scene->getUUID() : uuids::uuid{});
     applyViewCamera(objectManager);
+    applyScenePostProcessing(objectManager);
 
     RenderSystem::setGridVisible(*m_assetCache, shouldShowGrid(editorViewportSettings::readShowGrid(*m_settings),
                                                                objectManager && m_viewCameraObject));
@@ -865,7 +869,8 @@ void EditorApp::updateAudio()
   });
 }
 
-// Every frame, so a change in the Settings panel shows at once and a newly opened preview matches the Scene View.
+// Every frame, so a change in the Settings panel shows at once. applyScenePostProcessing then puts the scene's post
+// processing over the Scene View only.
 void EditorApp::applyViewSettings() const
 {
   const auto postProcess = toPostProcessSettings(
@@ -893,6 +898,18 @@ void EditorApp::applyViewSettings() const
       view->setShading(shading);
     }
   }
+}
+
+// After the camera, over the player's settings applyViewSettings gave the Scene View.
+void EditorApp::applyScenePostProcessing(const ObjectManager* objectManager) const
+{
+  const glm::vec3 camera = cameraPositionOf(m_renderSystem->viewParams(*m_assetCache).view);
+  auto settings = toPostProcessSettings(blendPostProcessing(
+    postProcessingSettings::load(*m_settings, postProcessingSettings::editorKeys), objectManager, camera,
+    &m_renderSystem->scenePreview()));
+  settings.fog = m_sceneView->getPostProcessSettings().fog;
+
+  m_sceneView->setPostProcessSettings(settings);
 }
 
 void EditorApp::dropStaleViewCamera(const ObjectManager* objectManager)
