@@ -45,7 +45,7 @@ public class Spinner : ScriptBase
         m_orientation = Quaternion.Normalize(step * m_orientation);
         Vector3 euler = StarterUtils.quaternionToEuler(m_orientation);
         m_lastWritten = euler;
-        transform.setRotation(euler.X, euler.Y, euler.Z);
+        transform.setLocalRotation(euler.X, euler.Y, euler.Z);
     }
 
     private static bool closeTo(Vector3 a, Vector3 b)

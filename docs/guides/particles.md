@@ -134,7 +134,7 @@ public class SparkOnHit : ScriptBase
     {
         if (m_effect.Length > 0)
         {
-            World.spawnEffect(m_effect, transform.getPosition());
+            World.spawnEffect(m_effect, transform.getWorldPosition());
         }
     }
 }

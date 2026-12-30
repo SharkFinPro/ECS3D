@@ -67,7 +67,7 @@ public class Explosion : ScriptBase
             return;
         }
 
-        Vector3 center = transform.getPosition();
+        Vector3 center = transform.getWorldPosition();
         if (m_effect.Length > 0 && World.spawnEffect(m_effect, center).Length == 0 && !m_warnedBadEffect)
         {
             m_warnedBadEffect = true;
@@ -85,7 +85,7 @@ public class Explosion : ScriptBase
                 continue;
             }
 
-            Vector3 position = otherTransform.getPosition();
+            Vector3 position = otherTransform.getWorldPosition();
 
             Vector3 offset = position - center;
             float distance = offset.Length();

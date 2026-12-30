@@ -66,7 +66,7 @@ public class Orbiter : ScriptBase
         double degrees = (m_startAngle + 360.0 * turns) % 360.0;
         float angle = (float)(degrees * (Math.PI / 180.0));
         Vector3 radial = u * MathF.Cos(angle) + v * MathF.Sin(angle);
-        transform.setPosition(center + radial * m_radius);
+        transform.setLocalPosition(center + radial * m_radius);
 
         if (m_faceTravel)
         {
@@ -78,8 +78,8 @@ public class Orbiter : ScriptBase
     // A parent shows up as a world transform that differs from the local one.
     private bool hasParent()
     {
-        return Vector3.Distance(transform.getPosition(), transform.getLocalPosition()) > 1e-4f ||
-               Vector3.Distance(transform.getRotation(), transform.getLocalRotation()) > 1e-3f;
+        return Vector3.Distance(transform.getWorldPosition(), transform.getLocalPosition()) > 1e-4f ||
+               Vector3.Distance(transform.getWorldRotation(), transform.getLocalRotation()) > 1e-3f;
     }
 
     // False while a named center is missing, so the object holds still instead of jumping to the fixed Center.
@@ -93,7 +93,7 @@ public class Orbiter : ScriptBase
 
         if (centerFound && World.tryGetTransform(centerUuid, out Transform centerTransform))
         {
-            center = centerTransform.getPosition();
+            center = centerTransform.getWorldPosition();
             return true;
         }
 
@@ -119,6 +119,6 @@ public class Orbiter : ScriptBase
             -travel.X, -travel.Y, -travel.Z, 0.0f,
             0.0f, 0.0f, 0.0f, 1.0f);
         Vector3 euler = StarterUtils.quaternionToEuler(Quaternion.CreateFromRotationMatrix(basis));
-        transform.setRotation(euler.X, euler.Y, euler.Z);
+        transform.setLocalRotation(euler.X, euler.Y, euler.Z);
     }
 }

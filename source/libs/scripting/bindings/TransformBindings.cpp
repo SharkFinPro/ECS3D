@@ -37,6 +37,24 @@ namespace {
     use(*transform);
     return TransformAccess::done;
   }
+
+  template<typename Set>
+  int32_t setEach(uint64_t* handles, const int32_t count, const glm::vec3* positions, const Set& set)
+  {
+    int32_t reached = 0;
+    for (int32_t i = 0; i < count; ++i)
+    {
+      const auto access = set(handles[i], positions[i].x, positions[i].y, positions[i].z);
+      if (access == TransformAccess::stale)
+      {
+        handles[i] = 0;
+      }
+
+      reached += access == TransformAccess::done ? 1 : 0;
+    }
+
+    return reached;
+  }
 }
 
 TransformBindings TransformBindingsProvider::getBindings()
@@ -58,7 +76,11 @@ TransformBindings TransformBindingsProvider::getBindings()
     .getOrientation = &bindGetOrientation,
     .acquireHandle = &bindAcquireHandle,
     .getPositions = &bindGetPositions,
-    .setPositions = &bindSetPositions
+    .setPositions = &bindSetPositions,
+    .setWorldPosition = &bindSetWorldPosition,
+    .setWorldRotation = &bindSetWorldRotation,
+    .setWorldScale = &bindSetWorldScale,
+    .setWorldPositions = &bindSetWorldPositions
   };
 }
 
@@ -185,17 +207,29 @@ int32_t TransformBindingsProvider::bindGetPositions(uint64_t* handles, const int
 int32_t TransformBindingsProvider::bindSetPositions(uint64_t* handles, const int32_t count,
                                                     const glm::vec3* positions)
 {
-  int32_t reached = 0;
-  for (int32_t i = 0; i < count; ++i)
-  {
-    const auto access = bindSetPosition(handles[i], positions[i].x, positions[i].y, positions[i].z);
-    if (access == TransformAccess::stale)
-    {
-      handles[i] = 0;
-    }
+  return setEach(handles, count, positions, &bindSetPosition);
+}
 
-    reached += access == TransformAccess::done ? 1 : 0;
-  }
+TransformAccess TransformBindingsProvider::bindSetWorldPosition(const uint64_t handle, const float x, const float y,
+                                                                const float z)
+{
+  return withTransform(handle, [&](Transform& transform) { transform.setWorldPosition({ x, y, z }); });
+}
 
-  return reached;
+TransformAccess TransformBindingsProvider::bindSetWorldRotation(const uint64_t handle, const float x, const float y,
+                                                                const float z)
+{
+  return withTransform(handle, [&](Transform& transform) { transform.setWorldRotation({ x, y, z }); });
+}
+
+TransformAccess TransformBindingsProvider::bindSetWorldScale(const uint64_t handle, const float x, const float y,
+                                                             const float z)
+{
+  return withTransform(handle, [&](Transform& transform) { transform.setWorldScale({ x, y, z }); });
+}
+
+int32_t TransformBindingsProvider::bindSetWorldPositions(uint64_t* handles, const int32_t count,
+                                                         const glm::vec3* positions)
+{
+  return setEach(handles, count, positions, &bindSetWorldPosition);
 }

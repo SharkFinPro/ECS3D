@@ -72,7 +72,7 @@ public class Spawner : ScriptBase
         m_warnedNoCapacity = false;
         m_spawned.RemoveAll(id => !World.objectExists(id));
 
-        Vector3 position = transform.getPosition() +
+        Vector3 position = transform.getWorldPosition() +
             new Vector3(distance * MathF.Cos(angle), m_heightOffset, distance * MathF.Sin(angle));
         string uuid = World.spawnPrefab(m_prefab, position);
         if (uuid.Length == 0)

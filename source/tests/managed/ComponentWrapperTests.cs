@@ -55,15 +55,54 @@ public class ComponentWrapperTests : IDisposable
   }
 
   [Fact]
+  public void Transform_WorldGettersAreTheShortOnes()
+  {
+    var transform = new Transform(Id);
+    FakeNatives.Set("Transform.getPosition", new Vector3(1f, 2f, 3f));
+    FakeNatives.Set("Transform.getScale", new Vector3(4f, 5f, 6f));
+    FakeNatives.Set("Transform.getRotation", new Vector3(7f, 8f, 9f));
+
+    Assert.Equal(new Vector3(1f, 2f, 3f), transform.getWorldPosition());
+    Assert.Equal(new Vector3(4f, 5f, 6f), transform.getWorldScale());
+    Assert.Equal(new Vector3(7f, 8f, 9f), transform.getWorldRotation());
+  }
+
+  [Fact]
+  public void Transform_NamedSpaceWritesRouteToTheMatchingNative()
+  {
+    var transform = new Transform(Id);
+    var value = new Vector3(1f, 2f, 3f);
+
+    transform.setWorldPosition(value);
+    transform.setWorldRotation(value);
+    transform.setWorldScale(value);
+    transform.setLocalPosition(value);
+    transform.setLocalRotation(value);
+    transform.setLocalScale(value);
+
+    Assert.Equal(new[]
+    {
+      "Transform.setWorldPosition(obj-1,1,2,3)",
+      "Transform.setWorldRotation(obj-1,1,2,3)",
+      "Transform.setWorldScale(obj-1,1,2,3)",
+      "Transform.setPosition(obj-1,1,2,3)",
+      "Transform.setRotation(obj-1,1,2,3)",
+      "Transform.setScale(obj-1,1,2,3)"
+    }, FakeNatives.Calls);
+  }
+
+  [Fact]
   public void Transform_WritesRouteToTheMatchingNative()
   {
     var transform = new Transform(Id);
 
+#pragma warning disable CS0618 // The obsolete names keep setting local values.
     transform.setScale(1f, 2f, 3f);
     transform.setRotation(4f, 5f, 6f);
     transform.move(7f, 8f, 9f);
     transform.setPosition(10f, 11f, 12f);
     transform.setPosition(new Vector3(13f, 14f, 15f));
+#pragma warning restore CS0618
     transform.start();
     transform.stop();
 
