@@ -200,6 +200,7 @@ private:
   void displayDetailedStats();
 
   void variableUpdate();
+  void applyScenePostProcessing() const;
 
   // Covers the view and lets go of whatever input the server still holds for it.
   void beginLoading();

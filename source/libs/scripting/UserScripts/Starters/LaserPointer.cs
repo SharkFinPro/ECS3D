@@ -47,7 +47,7 @@ public class LaserPointer : ScriptBase
 
         if (hitSomething && World.tryGetTransform(markerUuid, out Transform markerTransform))
         {
-            markerTransform.setLocalPosition(point);
+            markerTransform.setWorldPosition(point);
         }
 
         if (World.tryGetModelRenderer(markerUuid, out ModelRenderer renderer))

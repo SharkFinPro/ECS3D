@@ -118,6 +118,11 @@ namespace {
       return "voice";
     }
 
+    if (field == "toneMap")
+    {
+      return "reinhard";
+    }
+
     return field == "className" ? "Mover" : "12345678-1234-1234-1234-123456789abc";
   }
 

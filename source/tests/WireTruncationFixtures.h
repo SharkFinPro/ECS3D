@@ -13,6 +13,7 @@
 #include "objects/components/AudioListener.h"
 #include "objects/components/AudioSource.h"
 #include "objects/components/Environment.h"
+#include "objects/components/PostProcessing.h"
 #include "objects/components/LightRenderer.h"
 #include "objects/components/ModelRenderer.h"
 #include "objects/components/RigidBody.h"
@@ -115,6 +116,7 @@ namespace wiretest {
     parent->addComponent(std::make_shared<AudioSource>());
     parent->addComponent(std::make_shared<AudioListener>());
     parent->addComponent(std::make_shared<Environment>());
+    parent->addComponent(std::make_shared<PostProcessing>());
 
     const auto child = addChildObject(scene, "Child A", parent);
     fixtures::addSphereCollider(child, 2.5f);

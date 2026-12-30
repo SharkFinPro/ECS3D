@@ -56,9 +56,9 @@ Events: none. Showcase use: used by Welcome (the three accent lights) and Coin R
 ### Orbiter
 
 Object script. Circles a fixed point or a named object, following it if it moves, and can turn to face its
-direction of travel. Use it on a root object: it reads the center in the world and writes its own position
-locally, so a parented orbiter orbits in its parent's frame (it warns if it has a parent, or a `RigidBody`).
-While a named center is missing the object holds still.
+direction of travel. Around a named object it orbits in the world, even as a child. Around the fixed Center it
+orbits in its parent's frame: Center, Radius and Axis are then local, which for a root object is the world.
+While a named center is missing the object holds still. Warns on an object with a `RigidBody`.
 
 | Label | Type | Default |
 |-------|------|---------|
@@ -117,7 +117,7 @@ meters-per-second velocity fields of the body scripts.
 
 Object script. Moves between its start position and start plus an offset (both in the parent's frame),
 pausing at each end with a timer, and can carry bodies standing on top of it. Warns on an object with a
-`RigidBody`: use it on a kinematic object. Carried riders must be root objects.
+`RigidBody`: use it on a kinematic object.
 
 | Label | Type | Default |
 |-------|------|---------|
@@ -127,10 +127,14 @@ pausing at each end with a timer, and can carry bodies standing on top of it. Wa
 | Ease | bool | true |
 | Carry Riders | bool | true |
 
-Ease applies smoothstep to each leg; a leg takes the same time either way. Carry Riders tracks bodies in
-contact (collision enter and exit) whose position is above the platform's top and moves each by the
-platform's own displacement every tick. It moves their position, not their velocity, so a player can still
-walk along a moving platform. Turn it off for a platform that should shove players instead.
+Ease applies smoothstep to each leg; a leg takes the same time either way. Carry Riders tracks colliders in
+contact (collision enter and exit) whose position is above the platform's top and carries the body each
+belongs to: the object itself or its nearest ancestor with a `RigidBody`, root or child, once however many of
+its colliders touch. A body moves by the distance the platform's own path step takes it in the world every
+tick; a moving parent, or the snap back after something else moved the platform, is not added. A body that is
+a child of the platform or of another carried body moves with it, and only once. Carrying moves position, not
+velocity, so a player can still walk along a moving platform. Turn it off for a platform that should shove
+players instead.
 
 Events: none. Showcase use: used by Welcome (the Lift and the Ferry) and Coin Rush (the lifts and pushers).
 
@@ -267,9 +271,10 @@ Publishes: `collected` (or the name in Event Name) with a `CollectedEvent`. Show
 
 ### LaserPointer
 
-Object script. Each tick casts a ray from its object along a direction, turned by the object's rotation and ignoring
-the object itself and any trigger colliders. It moves a marker object to the hit point and hides the marker on a
-miss. When the hit object changes it logs the new object's name (or "nothing").
+Object script. Each tick casts a ray from its object along a direction, turned by the object's rotation and
+ignoring the object itself and any trigger colliders. It moves a marker object, root or child, to the hit
+point and hides the marker on a miss. When the hit object changes it logs the new object's name (or
+"nothing").
 
 | Label | Type | Default |
 |-------|------|---------|
