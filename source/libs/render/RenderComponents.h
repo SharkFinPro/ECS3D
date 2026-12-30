@@ -18,7 +18,8 @@
 #include "ScenePreviewOverlay.h"
 #include <cstdint>
 
-// Non-owning pointers, valid only while the object's components are unchanged: use them within one loop iteration.
+// Non-owning pointers, valid only while the object's components are unchanged. RenderSceneCache holds them until
+// structureRevision or componentRevision moves.
 struct RenderComponents {
   Transform* transform = nullptr;
   ModelRenderer* modelRenderer = nullptr;

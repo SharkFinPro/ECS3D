@@ -179,7 +179,7 @@ namespace {
 
     for (const auto& object : objectManager.getAllObjects())
     {
-      const auto transform = object->getComponent<Transform>(ComponentType::transform);
+      const auto transform = object->findComponent<Transform>(ComponentType::transform);
 
       if (!transform)
       {
@@ -265,7 +265,7 @@ StateDeltaClock unpackStateDelta(const ObjectManager& objectManager, const net::
 {
   return readStateDelta(message, ids, [&](const StateDeltaEntry& entry, const StateDeltaClock&) {
     const auto object = objectManager.getObjectByUUID(entry.uuid);
-    const auto transform = object ? object->getComponent<Transform>(ComponentType::transform) : nullptr;
+    const auto transform = object ? object->findComponent<Transform>(ComponentType::transform) : nullptr;
     if (!transform)
     {
       return;
@@ -1231,7 +1231,7 @@ namespace {
         adoptee.object->setParent(restored);
         restored->addChild(adoptee.object, adoptee.index);
 
-        if (const auto transform = adoptee.object->getComponent<Transform>(ComponentType::transform))
+        if (const auto transform = adoptee.object->findComponent<Transform>(ComponentType::transform))
         {
           transform->loadFromJSON(*adoptee.transform);
         }

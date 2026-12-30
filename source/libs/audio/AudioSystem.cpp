@@ -2,6 +2,7 @@
 #include "AudioAttenuation.h"
 #include <objects/Object.h>
 #include <objects/ObjectManager.h>
+#include <objects/ObjectOrder.h>
 #include <objects/components/AudioSource.h>
 #include <objects/components/Transform.h>
 #include <algorithm>
@@ -68,7 +69,8 @@ void AudioSystem::update(const SceneStatus status, const AudioSceneId& scene, co
     visit(shot, clips, elapsed);
   }
 
-  for (const auto& object : objectManager.getAllObjects())
+  // In list order, which is the order clip loads are requested and voices are started in.
+  for (const auto* object : objectsInListOrder(objectManager, ComponentType::audioSource))
   {
     visit(*object, clips);
   }
@@ -177,8 +179,8 @@ void AudioSystem::holdVoice(VoiceId& voice, bool& finished)
 
 void AudioSystem::visit(const Object& object, const AudioClipLookup& clips)
 {
-  const auto component = object.getComponent<AudioSource>(ComponentType::audioSource);
-  const auto transform = object.getComponent<Transform>(ComponentType::transform);
+  const auto component = object.findComponent<AudioSource>(ComponentType::audioSource);
+  const auto transform = object.findComponent<Transform>(ComponentType::transform);
 
   if (!component || !transform)
   {

@@ -7,7 +7,6 @@
 #include "FogConversion.h"
 #include "LightPlacement.h"
 #include "OutlineColors.h"
-#include "RenderComponents.h"
 #include "SkyConversion.h"
 #include "TerrainSurfacePlan.h"
 #include <terrain/TerrainStore.h>
@@ -166,20 +165,20 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
   m_terrainShadowVotes.clear();
   m_terrainSideVotes.clear();
 
-  // Open sides change a surface's geometry, so every vote is in before the first surface is fetched. Only the
-  // collider slot and the transform are looked up, with the draw loop's conditions.
-  for (const auto& object : objectManager.getAllObjects())
-  {
-    const auto& owned = object->getComponents();
-    const auto collider = owned.find(ComponentType::collider);
+  m_renderScene.refresh(objectManager);
 
-    if (collider == owned.end() || collider->second->getSubType() != ComponentType::SubComponentType_terrain ||
-        !owned.contains(ComponentType::transform))
+  // Open sides change a surface's geometry, so every vote is in before the first surface is fetched, with the draw
+  // loop's conditions.
+  for (const auto index : m_renderScene.terrains())
+  {
+    const auto& components = m_renderScene.entries()[index].components;
+
+    if (!components.transform)
     {
       continue;
     }
 
-    const auto* terrainComponent = static_cast<const Terrain*>(collider->second.get());
+    const auto* terrainComponent = components.terrain;
 
     if (!terrainComponent->getTerrainUUID().is_nil() && terrainComponent->volume())
     {
@@ -187,17 +186,13 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
     }
   }
 
-  const Environment* environment = nullptr;
+  RenderComponents previewStorage;
 
-  for (const auto& object : objectManager.getAllObjects())
+  for (const auto& entry : m_renderScene.entries())
   {
-    const auto components = gatherRenderComponents(*object, &m_scenePreview);
+    const auto* object = entry.object;
+    const auto& components = RenderSceneCache::previewed(entry, &m_scenePreview, previewStorage);
     const auto transform = components.transform;
-
-    if (!environment)
-    {
-      environment = components.environment;
-    }
 
     if (!transform)
     {
@@ -468,6 +463,13 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
   }
   m_terrainDraws.clear();
 
+  const Environment* environment = nullptr;
+
+  if (const auto* entry = m_renderScene.firstEnvironment())
+  {
+    environment = RenderSceneCache::previewed(*entry, &m_scenePreview, previewStorage).environment;
+  }
+
   if (m_view)
   {
     m_view->setSkySettings(environment ? toRendererSky(environment->getSky()) : vke::SkySettings{});
@@ -479,7 +481,7 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
   }
 
   // Particle systems submitted after the compute is recorded are ignored, so they go in before render().
-  m_particleBridge.update(objectManager, assetCache, highlightUUIDs, m_particleFrame, m_sceneViewMask,
+  m_particleBridge.update(m_renderScene, assetCache, highlightUUIDs, m_particleFrame, m_sceneViewMask,
                           &m_scenePreview, m_viewer);
 
   // Release every render resource keyed by a uuid no longer in the scene (object deleted, scene
@@ -506,9 +508,14 @@ void RenderSystem::drawLightGizmos(const ObjectManager& objectManager, GpuAssetC
   const auto [view, fovDegrees, nearPlane, farPlane] = viewParams(assetCache);
   const glm::quat orientation = billboardOrientation(view);
 
-  for (const auto& object : objectManager.getAllObjects())
+  m_renderScene.refresh(objectManager);
+  RenderComponents previewStorage;
+
+  for (const auto index : m_renderScene.lights())
   {
-    const auto components = gatherRenderComponents(*object, &m_scenePreview);
+    const auto& entry = m_renderScene.entries()[index];
+    const auto* object = entry.object;
+    const auto& components = RenderSceneCache::previewed(entry, &m_scenePreview, previewStorage);
     const auto transform = components.transform;
 
     if (!transform || !components.lightRenderer)

@@ -8,6 +8,18 @@
 #include <cmath>
 #include <memory>
 
+namespace
+{
+  // The lowest uuid wins, and the first in getAllObjects() order where uuids repeat.
+  bool precedes(const Object& object, const Object& other)
+  {
+    const auto uuid = object.getUUID();
+    const auto otherUUID = other.getUUID();
+
+    return uuid < otherUUID || (uuid == otherUUID && object.getListOrder() < other.getListOrder());
+  }
+}
+
 namespace terrain
 {
   glm::vec3 streamFocus(const ObjectManager& objects, const uuids::uuid& terrain, const glm::vec3 worldPoint,
@@ -15,7 +27,8 @@ namespace terrain
   {
     const Object* owner = nullptr;
 
-    for (const auto& object : objects.getAllObjects())
+    // getComponent measured faster than findComponent in this file; measure before converting.
+    for (const auto* object : objects.getObjectsWith(ComponentType::collider))
     {
       const auto component = object->getComponent<Terrain>(ComponentType::collider);
       if (!component || component->getTerrainUUID() != terrain ||
@@ -24,9 +37,9 @@ namespace terrain
         continue;
       }
 
-      if (owner == nullptr || object->getUUID() < owner->getUUID())
+      if (owner == nullptr || precedes(*object, *owner))
       {
-        owner = object.get();
+        owner = object;
       }
     }
 
@@ -51,7 +64,7 @@ namespace terrain
   {
     const Object* found = nullptr;
 
-    for (const auto& object : objects.getAllObjects())
+    for (const auto* object : objects.getObjectsWith(ComponentType::playerController))
     {
       const auto controller = object->getComponent<PlayerController>(ComponentType::playerController);
       if (!controller || controller->getPlayerSlot() != slot ||
@@ -60,9 +73,9 @@ namespace terrain
         continue;
       }
 
-      if (found == nullptr || object->getUUID() < found->getUUID())
+      if (found == nullptr || precedes(*object, *found))
       {
-        found = object.get();
+        found = object;
       }
     }
 

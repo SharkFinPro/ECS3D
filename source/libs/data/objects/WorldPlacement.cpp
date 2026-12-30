@@ -7,7 +7,7 @@
 
 std::optional<WorldPlacement> captureWorldPlacement(const std::shared_ptr<Object>& object)
 {
-  const auto transform = object->getComponent<Transform>(ComponentType::transform);
+  const auto transform = object->findComponent<Transform>(ComponentType::transform);
   if (!transform)
   {
     return std::nullopt;
@@ -20,7 +20,7 @@ void restoreWorldPlacement(const std::shared_ptr<Object>& object,
                            const std::shared_ptr<Object>& newParent,
                            const WorldPlacement& placement)
 {
-  const auto transform = object->getComponent<Transform>(ComponentType::transform);
+  const auto transform = object->findComponent<Transform>(ComponentType::transform);
   if (!transform)
   {
     return;
@@ -33,7 +33,7 @@ void restoreWorldPlacement(const std::shared_ptr<Object>& object,
 
   if (newParent)
   {
-    if (const auto parentTransform = newParent->getComponent<Transform>(ComponentType::transform))
+    if (const auto parentTransform = newParent->findComponent<Transform>(ComponentType::transform))
     {
       hasParentTransform = true;
       parentPosition = parentTransform->getPosition();

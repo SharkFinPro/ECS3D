@@ -481,6 +481,7 @@ add_executable(${PROJECT_NAME}
   ObjectManagerLookupTest.cpp
   ObjectJournalTest.cpp
   ObjectManagerScriptPassTest.cpp
+  ObjectsWithComponentTest.cpp
   SceneEditValidationTest.cpp
   SceneEditReparentTest.cpp
   SceneEditRestoreTest.cpp
@@ -535,6 +536,7 @@ add_executable(${PROJECT_NAME}
   FailedAssetListTest.cpp
   MissingAssetFallbackTest.cpp
   RenderComponentsTest.cpp
+  RenderSceneCacheTest.cpp
   LiveObjectTrackerTest.cpp
   TransformPushGateTest.cpp
   TransportLogTest.cpp

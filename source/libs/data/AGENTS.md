@@ -25,10 +25,12 @@ Related design notes: [replication.md](../../../docs/architecture/replication.md
 - A change to `ObjectManager`'s object list, to an object's collider slot, scripts or `ConstantMotion`, or to a
   script's class name or an object's uuid calls `ObjectManager::noteStructureChange()`, or `TerrainBinder` and
   `ConstantMotionRunner` (which holds raw object pointers) keep a stale cache and `ScriptSystem` misses a removed
-  script.
+  script. A change to which components an object holds, other than scripts, calls `noteComponentChange()`, or
+  `RenderSceneCache` draws from stale pointers.
 - `ObjectIndex` backs the uuid and name lookups and holds raw pointers. An object joins or leaves it wherever it
   joins or leaves `getAllObjects()` or the pending additions, and a new write of an `Object`'s uuid or name calls
   `refreshIndex()`.
+  It also keeps the lists behind `getObjectsWith`, which `Object::addComponent` and `removeComponent` maintain.
 - A `stateDelta` carries only the parts of a `Transform` whose update ids moved. A new write of a live value goes
   through the setters, or `touch()` when it replaces the whole, or views never get it.
 - `objectJournal` tells spatial caches what to revisit. A write of a transform or of a collider's geometry, a
