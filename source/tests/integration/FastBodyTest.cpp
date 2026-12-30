@@ -370,18 +370,19 @@ namespace {
     return object;
   }
 
-  // A floor, flat or rising by rise degrees from terrainRiseStart, with a wall 10 units thick whose face is at terrainFace when walled.
+  // A floor raised above terrainFloor, flat or rising by rise degrees from terrainRiseStart, with a wall 10 units thick whose face is at terrainFace when walled.
   // The terrain holds its volume weakly, so the caller keeps what this returns.
-  [[nodiscard]] std::shared_ptr<terrain::TerrainVolume> addTerrainGround(World& world, const bool walled, const float rise = 0.0f)
+  [[nodiscard]] std::shared_ptr<terrain::TerrainVolume> addTerrainGround(World& world, const bool walled, const float rise = 0.0f,
+                                                                          const float raised = 0.0f)
   {
     const auto ground = addObject(world.scene, "Terrain");
     const auto terrain = std::make_shared<Terrain>();
     const auto volume = std::make_shared<terrain::TerrainVolume>(terrainResting::voxel);
     const float slope = std::tan(glm::radians(rise));
-    terrainResting::fillField(*volume, [walled, slope](const glm::vec3 p)
+    terrainResting::fillField(*volume, [walled, slope, raised](const glm::vec3 p)
     {
       const float wall = std::max(terrainFace - p.x, p.x - terrainFace - 10.0f);
-      const float height = p.y - terrainFloor - std::max(0.0f, p.x - terrainRiseStart) * slope;
+      const float height = p.y - terrainFloor - raised - std::max(0.0f, p.x - terrainRiseStart) * slope;
 
       return walled ? std::min(height, wall) : height;
     });
@@ -647,6 +648,32 @@ TEST(FastBody, ATerrainWallBehindARisingTerrainFloorStopsAFastBody)
     {
       world.step();
       ASSERT_LE(positionOf(object).x + half.x, terrainFace + slop) << "tick " << i;
+    }
+  }
+}
+
+// A floor between lattice planes, so the cell at the foot of the wall blurs the two over more of the wall's height.
+TEST(FastBody, ATerrainWallStopsAFastFlatSidedBodyOnAFloorOffTheLattice)
+{
+  constexpr float raised = 0.9f;
+  constexpr float start = 107.0f;
+
+  for (const auto shape : { Resting::box, Resting::hull, Resting::cylinder })
+  {
+    SCOPED_TRACE(::testing::Message() << "shape " << static_cast<int>(shape));
+    World world;
+    const auto volume = addTerrainGround(world, true, 0.0f, raised);
+    const glm::vec2 half = restingHalfSize(shape);
+    const auto object = addResting(world, shape, start);
+    transformOf(object)->setPosition({ start, terrainFloor + raised + half.y - 0.005f, 120.0f });
+    bodyOf(object)->setVelocity(perTick(100));
+    world.collisions.fixedUpdate(*world.scene.objectManager, tick);
+
+    for (int i = 0; i < 20; ++i)
+    {
+      world.step();
+      // It can dip into the wall on the tick it arrives.
+      ASSERT_LE(positionOf(object).x + half.x, terrainFace + 1.0f) << "tick " << i;
     }
   }
 }

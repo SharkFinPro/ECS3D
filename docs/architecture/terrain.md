@@ -443,7 +443,9 @@ margin, at least a tenth of a voxel, capped at 256 steps. The trace stops within
 into (at more than about six degrees, `grazingSine`). Other ground it passes, such as the floor a body rests on, and
 from there each step is at least half a voxel, since the clearance to that ground says nothing about a wall ahead.
 Where the sphere sinks a margin deeper than it started into such ground, as into a rising floor, the trace goes on
-and takes that place only if it meets no facing ground further along.
+and takes that place only if it meets no facing ground further along. Where something else holds such a shape up,
+`levelFootOfWall` turns level the normals that face the sweep and lean back past 45 degrees, which are that blur. Where something else holds such a shape up,
+`levelFootOfWall` turns level the normals that face the sweep and lean back past 45 degrees, which are that blur.
 
 A shape wider than the gap to the floor cannot tell a wall from that floor until it nears the wall, and in the cells
 at the foot of the wall the two blur into one tilted normal. So a shape that passed ground, or stopped where it

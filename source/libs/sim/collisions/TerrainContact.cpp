@@ -54,6 +54,9 @@ namespace collisions {
     // is ahead. Half of the thinnest wall the lattice holds.
     constexpr float alongGroundStep = 0.5f;
 
+    // The cosine of 45 degrees: ground tilted further than that from flat is a wall, as for the solver's supports.
+    constexpr float wallTilt = 0.7071f;
+
     // A trilinear cell holding a crease reads a gradient shorter than one voxel per voxel, and its normal blends the
     // two walls.
     constexpr float reliableGradientLength = 0.9f;
@@ -488,6 +491,28 @@ namespace collisions {
       }
     }
 
+    void levelFootOfWall(std::vector<Contact>& contacts, const glm::vec3& sweep)
+    {
+      const bool resting = std::ranges::any_of(contacts, [](const Contact& contact)
+      {
+        return contact.normal().y >= wallTilt;
+      });
+      if (!resting || sweep == glm::vec3(0))
+      {
+        return;
+      }
+
+      const auto direction = glm::normalize(sweep);
+      for (auto& contact : contacts)
+      {
+        const auto normal = contact.normal();
+        if (normal.y > 0.0f && normal.y < wallTilt && glm::dot(direction, -normal) > grazingSine)
+        {
+          contact.minimumTranslationVector = glm::normalize(glm::vec3(normal.x, 0.0f, normal.z)) * contact.depth();
+        }
+      }
+    }
+
     void shiftTracedContact(Contact& contact, const glm::vec3& sweep, const float fraction)
     {
       const float closed = fraction * std::max(glm::dot(sweep, -contact.normal()), 0.0f);
@@ -857,6 +882,10 @@ namespace collisions {
     if (passed && fraction > 0.0f)
     {
       detail::addContactsAhead(contacts, contactsAt(*setup, sampler, sweep, fraction), sweep);
+    }
+    if (passed)
+    {
+      detail::levelFootOfWall(contacts, sweep);
     }
 
     return contacts;

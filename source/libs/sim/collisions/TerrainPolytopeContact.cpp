@@ -707,6 +707,10 @@ namespace collisions::detail {
       {
         addContactsAhead(probe.contacts, contactsAt(collider, *ground, sampler, sweep, fraction, nullptr), sweep);
       }
+      if (passed)
+      {
+        levelFootOfWall(probe.contacts, sweep);
+      }
 
       return probe;
     }
