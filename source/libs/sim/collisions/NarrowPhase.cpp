@@ -587,8 +587,8 @@ namespace collisions {
     return contact;
   }
 
-  // The contact where a pair whose EPA answer points on along or out across the sweep meets instead. Nullopt leaves that answer
-  // alone: a shape already deep in the other before it moved did not sweep through anything.
+  // The contact where a pair whose EPA answer points on along or out across the sweep meets instead. Nullopt leaves
+  // that answer alone: a shape already deep in the other before it moved did not sweep through anything.
   std::optional<Contact> findMeetingContact(Collider& collider, Collider& other, const glm::vec3& sweep)
   {
     const auto resting = findSweptContact(collider, other, std::nullopt, glm::vec3(0));

@@ -612,4 +612,3 @@ TEST(NarrowPhase, ASweepThroughAWallNearItsEdgeIsNotReportedAsAnOverlap)
   expectNear("normal", contact->normal(), { -1, 0, 0 });
   EXPECT_NEAR(contact->overlap(), -1.9f, 0.02f);
 }
-

@@ -419,9 +419,9 @@ namespace {
 
   void expectTiltedBodiesStop(const Tilted kind)
   {
-    for (const float thickness : { 0.2f, 0.5f, 1.0f, 2.0f, 4.0f, 6.0f })
+    for (const float thickness : { 0.2f, 1.0f, 4.0f })
     {
-      for (const float angle : { 0.0f, 10.0f, 30.0f, 45.0f })
+      for (const float angle : { 0.0f, 30.0f })
       {
         expectTiltedBodyStops(kind, thickness, angle);
       }

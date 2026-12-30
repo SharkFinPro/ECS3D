@@ -98,11 +98,11 @@ four points and a depth for each. `advance` is how much of the depth the first c
   closest points and the sweep's closing distance (`findRoundApproach`).
 - The shortest way out of a sweep through something thin can be on through its far side, or past an edge. When EPA's
   push goes on along the sweep by more than a tenth of `contactMargin`, or reports more than `contactMargin` of
-  overlap, the contact is measured where the pair meets instead. A
-  pair already overlapping, by no more than `contactMargin`, takes the contact it has now. A pair apart is swept
-  only to just past `collisions::timeOfImpact` (a bisection on GJK), where the way out is back, so the normal and
-  the distance left are the ones at the first touch, however the other shape is turned or how far it reaches. A
-  shape already deeper in did not sweep through anything, and keeps the contact EPA gave it.
+  overlap, the contact is measured where the pair meets instead. A pair already overlapping, by no more than
+  `contactMargin`, takes the contact it has now. A pair apart is swept only to just past `collisions::timeOfImpact`
+  (a bisection on GJK), where the way out is back, so the normal and the distance left are the ones at the first
+  touch, however the other shape is turned or how far it reaches. A shape already deeper in did not sweep through
+  anything, and keeps the contact EPA gave it.
 
 ### The solver
 
