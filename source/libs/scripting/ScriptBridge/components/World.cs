@@ -356,6 +356,18 @@ public static unsafe class World
         return false;
     }
 
+    public static bool tryGetConstantMotion(string uuid, out ConstantMotion constantMotion)
+    {
+        if (has(NativeBindings.ConstantMotion.has, uuid))
+        {
+            constantMotion = new ConstantMotion(uuid);
+            return true;
+        }
+
+        constantMotion = null!;
+        return false;
+    }
+
     // Also reaches the script's own object's PlayerController: pass ScriptBase.EntityId as uuid.
     public static bool tryGetPlayerController(string uuid, out PlayerController playerController)
     {
@@ -661,8 +673,8 @@ public static unsafe class World
 
     // Generic component operations, keyed by the same type-name strings the editor's component list and
     // ComponentRegistry use ("RigidBody", "Box", "Sphere", "ModelRenderer", "LightRenderer",
-    // "ParticleEmitter", "AudioSource", "AudioListener", "Environment", "PostProcessing", "PlayerController",
-    // "Camera", "Transform").
+    // "ParticleEmitter", "AudioSource", "AudioListener", "Environment", "PostProcessing", "ConstantMotion",
+    // "PlayerController", "Camera", "Transform").
     // Transform is queryable but not addable/removable (it is structural); Script is not addressable through this
     // API at all (adding one needs a class name).
     //

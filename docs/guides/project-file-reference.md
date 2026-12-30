@@ -70,6 +70,10 @@ An object with a `RigidBody` is not moved.
 | `period` | number | seconds | `0` | How long before the velocity's travel repeats. 0 never does. |
 | `repeat` | string | | `"restart"` | `restart` jumps back to the start, `backAndForth` returns the same way. |
 
+Scripts can change these fields while the scene runs
+([`World.tryGetConstantMotion`](your-first-script.md)). The object carries on from where it is and its travel
+starts again from there.
+
 A script can still move the object: its travel starts again from wherever the script put it, and a rotation or
 scale the script sets leaves the travel alone. Changing any Transform field in
 the editor while the scene runs sends all of them, so the travel starts again from the position the editor held.

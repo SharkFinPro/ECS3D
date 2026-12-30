@@ -143,6 +143,10 @@ To reach other objects, use `World`:
   get and set for each of its settings, such as `post.setExposureEv(-2f)` or `post.setToneMap(ToneMap.AcesFitted)`.
   Numbers are kept inside their ranges. Each tick that changes a value, such as an exposure fade, sends one component
   edit to every player. Stopping the scene restores the saved settings.
+- `World.tryGetConstantMotion(uuid, out ConstantMotion motion)` reaches an object's Constant Motion component, to
+  start, stop or change it, such as `motion.setSpin(0, 90, 0)` or `motion.setVelocity(Vector3.Zero)`. The object
+  carries on from where it is, and its travel starts again from there, so a `BackAndForth` platform changed on
+  its way back heads forward again. Stopping the scene restores the saved values.
 
 Log with `Log.trace`, `Log.debug`, `Log.info`, `Log.warn` and `Log.error`. The output appears in the
 editor's Console with a "[server] " prefix.
