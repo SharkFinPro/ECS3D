@@ -1,6 +1,9 @@
 #include <gtest/gtest.h>
 
+#include "FramePacingSettings.h"
 #include "GraphicsQualitySettings.h"
+#include "PostProcessingSettings.h"
+#include "RenderingSettings.h"
 #include "SettingsStore.h"
 
 #include <array>
@@ -135,6 +138,58 @@ namespace {
       [](Quality& q) { flip(q.models.maxTextureSize, 4096, 0); },
       [](Quality& q) { q.models.compressTextures = !q.models.compressTextures; }
     };
+  }
+
+  using Restore = std::function<void(Quality&, const Quality&)>;
+
+  template<typename... Members>
+  [[nodiscard]] Restore graphicsFields(Members... members)
+  {
+    return [=](Quality& values, const Quality& from) { ((values.graphics.*members = from.graphics.*members), ...); };
+  }
+
+  template<typename Member>
+  [[nodiscard]] Restore modelField(Member member)
+  {
+    return [=](Quality& values, const Quality& from) { values.models.*member = from.models.*member; };
+  }
+
+  // Puts back what the change of the same index touched, and nothing else.
+  [[nodiscard]] std::vector<Restore> fieldRestores()
+  {
+    using G = GraphicsQuality;
+    using M = RenderQuality;
+
+    return {
+      graphicsFields(&G::resolutionMode), graphicsFields(&G::resolutionMode, &G::renderScale),
+      graphicsFields(&G::resolutionMode, &G::targetHeight), graphicsFields(&G::multisampling),
+      graphicsFields(&G::shadows), graphicsFields(&G::shadowMapSize), graphicsFields(&G::cascades),
+      graphicsFields(&G::maxShadowDistance), graphicsFields(&G::maxShadowedLights),
+      graphicsFields(&G::shadowSamples), graphicsFields(&G::smallShadows), graphicsFields(&G::specular),
+      graphicsFields(&G::fog), graphicsFields(&G::bloom), graphicsFields(&G::temporalAntiAliasing),
+      graphicsFields(&G::particleAmount), graphicsFields(&G::particleDistance), graphicsFields(&G::sortParticles),
+      modelField(&M::levelOfDetail), modelField(&M::pixelError), modelField(&M::finestModelLevel),
+      modelField(&M::maxTextureSize), modelField(&M::compressTextures)
+    };
+  }
+
+  // Every setting of either app that a preset leaves alone.
+  [[nodiscard]] std::vector<const char*> keysNoPresetCovers()
+  {
+    std::vector<const char*> keys { renderingSettings::editorKey, renderingSettings::clientKey };
+
+    for (const auto& pacing : { framePacingSettings::editorKeys, framePacingSettings::clientKeys })
+    {
+      keys.insert(keys.end(), { pacing.vsync, pacing.maxFps });
+    }
+
+    for (const auto& post : { postProcessingSettings::editorKeys, postProcessingSettings::clientKeys })
+    {
+      keys.insert(keys.end(), { post.taa, post.taaCurrentWeight, post.toneMap, post.autoExposure, post.exposureEv,
+                                post.bloom, post.bloomIntensity, post.bloomThreshold });
+    }
+
+    return keys;
   }
 
   // Every covered field away from what every preset has.
@@ -397,7 +452,9 @@ TEST(GraphicsQualityPresets, AreRecognizedIgnoringTheUnreadResolution)
 TEST(GraphicsQualityPresets, AnyOneFieldChangedIsCustomAndChangedBackIsThePresetAgain)
 {
   const auto changes = fieldChanges();
+  const auto restores = fieldRestores();
   ASSERT_EQ(changes.size(), coveredFields);
+  ASSERT_EQ(restores.size(), coveredFields);
 
   for (const auto preset : presets)
   {
@@ -410,7 +467,7 @@ TEST(GraphicsQualityPresets, AnyOneFieldChangedIsCustomAndChangedBackIsThePreset
       EXPECT_NE(values, graphics::presetValues(preset));
       EXPECT_EQ(graphics::presetOf(values), Preset::custom);
 
-      values = graphics::presetValues(preset);
+      restores[field](values, graphics::presetValues(preset));
       EXPECT_EQ(graphics::presetOf(values), preset);
     }
   }
@@ -437,18 +494,18 @@ TEST_F(GraphicsQualitySettings, ChoosingAPresetWritesEveryCoveredValueAndNoOther
   {
     SettingsStore settings(m_file);
     graphics::save(settings, unlikeAnyPreset);
-    settings.set("editor.display.vsync", false);
-    settings.set("editor.display.maxFps", 144);
-    settings.set("editor.display.renderingType", std::string("forward"));
-    settings.set("editor.postProcessing.bloom", true);
+    for (const auto* key : keysNoPresetCovers())
+    {
+      settings.set(key, std::string("untouched"));
+    }
 
     graphics::save(settings, graphics::presetValues(preset));
 
     EXPECT_EQ(graphics::loadQuality(settings), graphics::presetValues(preset));
-    EXPECT_FALSE(settings.get<bool>("editor.display.vsync", true));
-    EXPECT_EQ(settings.get<int>("editor.display.maxFps", 0), 144);
-    EXPECT_EQ(settings.get<std::string>("editor.display.renderingType", ""), "forward");
-    EXPECT_TRUE(settings.get<bool>("editor.postProcessing.bloom", false));
+    for (const auto* key : keysNoPresetCovers())
+    {
+      EXPECT_EQ(settings.get<std::string>(key, ""), "untouched") << key;
+    }
   }
 }
 
@@ -468,6 +525,14 @@ TEST_F(GraphicsQualitySettings, APresetSurvivesTheFileAndAHandEditShowsCustom)
     settings.set(renderQualitySettings::pixelErrorKey, 3.5);
     EXPECT_EQ(graphics::presetOf(graphics::loadQuality(settings)), Preset::custom);
   }
+}
+
+TEST_F(GraphicsQualitySettings, AValueTheOldSliderSavedStillReadsAsHigh)
+{
+  SettingsStore settings(m_file);
+  settings.set(renderQualitySettings::pixelErrorKey, 1.0043);
+
+  EXPECT_EQ(graphics::presetOf(graphics::loadQuality(settings)), Preset::high);
 }
 
 TEST(GraphicsQualityPostProcessing, BloomIsOffWhereNotAllowedAndNeverTurnedOn)

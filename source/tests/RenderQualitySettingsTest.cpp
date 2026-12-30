@@ -7,6 +7,7 @@
 #include <limits>
 #include <string>
 #include <system_error>
+#include <utility>
 
 namespace {
   namespace quality = renderQualitySettings;
@@ -100,6 +101,21 @@ TEST_F(RenderQualitySettings, ClampsNumbersIntoTheirRanges)
 
   settings.set(quality::pixelErrorKey, std::numeric_limits<double>::quiet_NaN());
   EXPECT_FLOAT_EQ(quality::load(settings).pixelError, 1.0f);
+}
+
+TEST_F(RenderQualitySettings, APixelErrorIsSnappedToTenthsWhenLoaded)
+{
+  SettingsStore settings(m_file);
+
+  // What the slider saved before it snapped, the ends of the range and a value just past each.
+  for (const auto& [stored, loaded] : { std::pair { 1.0043, 1.0f }, std::pair { 0.5, 0.5f },
+                                        std::pair { 8.0, 8.0f }, std::pair { 0.4999, 0.5f },
+                                        std::pair { 8.0001, 8.0f }, std::pair { 7.96, 8.0f } })
+  {
+    settings.set(quality::pixelErrorKey, stored);
+    EXPECT_EQ(quality::load(settings).pixelError, loaded) << stored;
+    EXPECT_EQ(quality::clamp({ .pixelError = static_cast<float>(stored) }).pixelError, loaded) << stored;
+  }
 }
 
 TEST_F(RenderQualitySettings, AnUnsupportedTextureSizeReadsAsNoLimit)
