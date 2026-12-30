@@ -254,6 +254,28 @@ namespace collisions {
     }
   }
 
+  namespace {
+    // Whether a traced sphere within the contact margin of ground stops there, at ground facing the sweep. The first
+    // place it sinks below deepest into other ground is kept in sunk, at fraction.
+    [[nodiscard]] bool stopsOn(terrain::Sampler& sampler, const glm::vec3& at, const glm::vec3& direction,
+                               const float clearance, const float fraction, float& deepest,
+                               std::optional<float>& sunk)
+    {
+      if (runsInto(sampler, at, direction))
+      {
+        return true;
+      }
+
+      if (clearance < deepest)
+      {
+        sunk = fraction;
+        deepest = std::numeric_limits<float>::lowest();
+      }
+
+      return false;
+    }
+  }
+
   namespace detail {
     // The ground surface nearest from, refined once: the first estimate runs along the gradient at from, the second
     // along the gradient at that estimate.
@@ -354,7 +376,8 @@ namespace collisions {
 
     // The step is the sphere's clearance less half the margin, so the trace settles inside the margin rather than
     // on its edge. The raw distance caps the metric one, which overshoots where the band's edge clamps the corners.
-    // Past ground it runs along, the sphere stops at ground facing it, or on sinking a margin deeper than it began.
+    // Past ground it runs along, the sphere stops at ground facing it. Sinking a margin deeper than it began is the
+    // stop only when none is found: a wall may stand past a floor that rises.
     std::optional<float> reachAlongSweep(terrain::Sampler& sampler, const TerrainFrame& frame, const glm::vec3& center,
                                          const float radius, const glm::vec3& sweep, const float voxelSize,
                                          bool& passed)
@@ -372,6 +395,7 @@ namespace collisions {
       float deepest = 0.0f;
 
       float travelled = 0.0f;
+      std::optional<float> sunk;
       for (int i = 0; i < maxTraceSteps; ++i)
       {
         const auto at = start + direction * travelled;
@@ -383,7 +407,7 @@ namespace collisions {
 
         if (clearance <= contactMargin)
         {
-          if (clearance < deepest || runsInto(sampler, at, direction))
+          if (stopsOn(sampler, at, direction, clearance, travelled / length, deepest, sunk))
           {
             return travelled / length;
           }
@@ -394,7 +418,7 @@ namespace collisions {
 
         if (travelled >= length)
         {
-          return std::nullopt;
+          return sunk;
         }
 
         travelled = std::min(travelled + std::max(clearance - 0.5f * contactMargin, minStep), length);
@@ -459,7 +483,7 @@ namespace collisions {
       // Those that face the sweep are kept over ground resting under the shape.
       if (contacts.size() > maxTerrainManifolds)
       {
-        std::ranges::stable_partition(contacts, faces);
+        std::stable_partition(contacts.begin(), contacts.end(), faces);
         contacts.erase(contacts.begin() + static_cast<std::ptrdiff_t>(maxTerrainManifolds), contacts.end());
       }
     }

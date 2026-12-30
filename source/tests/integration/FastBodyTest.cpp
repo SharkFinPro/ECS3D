@@ -20,6 +20,7 @@
 
 #include <glm/geometric.hpp>
 #include <glm/gtc/quaternion.hpp>
+#include <glm/trigonometric.hpp>
 #include <glm/vec3.hpp>
 #include <algorithm>
 #include <array>
@@ -329,6 +330,7 @@ TEST(FastBody, ATerrainWallStopsAFastBall)
 namespace {
   constexpr float terrainFace = 120.0f;
   constexpr float terrainFloor = 40.0f;
+  constexpr float terrainRiseStart = 100.0f;
 
   enum class Resting { sphere, box, capsule, hull, cylinder };
 
@@ -368,18 +370,20 @@ namespace {
     return object;
   }
 
-  // A flat floor, with a wall 10 units thick whose face is at terrainFace when walled.
+  // A floor, flat or rising by rise degrees from terrainRiseStart, with a wall 10 units thick whose face is at terrainFace when walled.
   // The terrain holds its volume weakly, so the caller keeps what this returns.
-  [[nodiscard]] std::shared_ptr<terrain::TerrainVolume> addTerrainGround(World& world, const bool walled)
+  [[nodiscard]] std::shared_ptr<terrain::TerrainVolume> addTerrainGround(World& world, const bool walled, const float rise = 0.0f)
   {
     const auto ground = addObject(world.scene, "Terrain");
     const auto terrain = std::make_shared<Terrain>();
     const auto volume = std::make_shared<terrain::TerrainVolume>(terrainResting::voxel);
-    terrainResting::fillField(*volume, [walled](const glm::vec3 p)
+    const float slope = std::tan(glm::radians(rise));
+    terrainResting::fillField(*volume, [walled, slope](const glm::vec3 p)
     {
       const float wall = std::max(terrainFace - p.x, p.x - terrainFace - 10.0f);
+      const float height = p.y - terrainFloor - std::max(0.0f, p.x - terrainRiseStart) * slope;
 
-      return walled ? std::min(p.y - terrainFloor, wall) : p.y - terrainFloor;
+      return walled ? std::min(height, wall) : height;
     });
     ground->addComponent(terrain);
     terrain->setVolume(volume);
@@ -620,4 +624,29 @@ TEST(FastBody, ATurnedPlankSetMovingNextToAWallIsStoppedAtIt)
 
   EXPECT_LE(furthest, wallFace + slop);
   EXPECT_GE(furthest, wallFace - slop);
+}
+
+TEST(FastBody, ATerrainWallBehindARisingTerrainFloorStopsAFastBody)
+{
+  constexpr float start = 107.0f;
+  constexpr float rise = 1.0f;
+  const float floorThere = terrainFloor + (start - terrainRiseStart) * std::tan(glm::radians(rise));
+
+  for (const auto shape : restingShapes)
+  {
+    SCOPED_TRACE(::testing::Message() << "shape " << static_cast<int>(shape));
+    World world;
+    const auto volume = addTerrainGround(world, true, rise);
+    const glm::vec2 half = restingHalfSize(shape);
+    const auto object = addResting(world, shape, start);
+    transformOf(object)->setPosition({ start, floorThere + half.y - 0.005f, 120.0f });
+    bodyOf(object)->setVelocity(perTick(200));
+    world.collisions.fixedUpdate(*world.scene.objectManager, tick);
+
+    for (int i = 0; i < 20; ++i)
+    {
+      world.step();
+      ASSERT_LE(positionOf(object).x + half.x, terrainFace + slop) << "tick " << i;
+    }
+  }
 }
