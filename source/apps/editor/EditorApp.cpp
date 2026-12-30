@@ -18,6 +18,7 @@
 #include <AudioSettings.h>
 #include <AudioVolumeApply.h>
 #include <GpuAssetCache.h>
+#include <ImGuiContextAdoption.h>
 #include <LightGizmoVisibility.h>
 #include <GridVisibility.h>
 #include <EditorViewportSettings.h>
@@ -968,7 +969,7 @@ void EditorApp::applyViewCamera(const ObjectManager* objectManager)
 
 void EditorApp::setupImGuiStyle()
 {
-  ImGui::SetCurrentContext(vke::ImGuiInstance::getImGuiContext());
+  adoptImGuiContext(vke::ImGuiInstance::getImGuiContext());
 
   theme::applyStyle();
 
@@ -996,7 +997,7 @@ void EditorApp::restoreLayout()
 
 void EditorApp::saveLayoutIfRequested()
 {
-  ImGui::SetCurrentContext(vke::ImGuiInstance::getImGuiContext());
+  adoptImGuiContext(vke::ImGuiInstance::getImGuiContext());
 
   ImGuiIO& io = ImGui::GetIO();
 
@@ -1013,7 +1014,7 @@ void EditorApp::saveLayoutIfRequested()
 
 void EditorApp::saveLayout()
 {
-  ImGui::SetCurrentContext(vke::ImGuiInstance::getImGuiContext());
+  adoptImGuiContext(vke::ImGuiInstance::getImGuiContext());
 
   size_t size = 0;
   const char* text = ImGui::SaveIniSettingsToMemory(&size);

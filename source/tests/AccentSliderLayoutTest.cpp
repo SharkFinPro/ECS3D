@@ -60,3 +60,27 @@ TEST(AccentSliderLayoutTest, NarrowRowGetsAZeroLengthTrack)
   const SliderLayout negative = sliderLayout(10.0f, -5.0f, 60.0f);
   EXPECT_FLOAT_EQ(negative.trackLength(), 0.0f);
 }
+
+TEST(AccentSliderLayoutTest, WideRowKeepsTheLabelBesideTheTrack)
+{
+  const SliderRowPlan shortLabel = sliderRowPlan(400.0f, 30.0f, 60.0f, 60.0f);
+  EXPECT_FALSE(shortLabel.labelOnOwnLine);
+  EXPECT_FLOAT_EQ(shortLabel.trackOffset, 60.0f);
+
+  const SliderRowPlan longLabel = sliderRowPlan(400.0f, 120.0f, 128.0f, 60.0f);
+  EXPECT_FALSE(longLabel.labelOnOwnLine);
+  EXPECT_FLOAT_EQ(longLabel.trackOffset, 120.0f + sliderLabelGap);
+}
+
+TEST(AccentSliderLayoutTest, NarrowRowPutsTheLabelOnItsOwnLine)
+{
+  constexpr float labelWidth = 120.0f;
+  constexpr float column = 60.0f;
+  const float tightest = labelWidth + sliderLabelGap + sliderMinimumTrack + sliderValueGap + column;
+
+  EXPECT_FALSE(sliderRowPlan(tightest, labelWidth, 0.0f, column).labelOnOwnLine);
+
+  const SliderRowPlan narrow = sliderRowPlan(tightest - 1.0f, labelWidth, 0.0f, column);
+  EXPECT_TRUE(narrow.labelOnOwnLine);
+  EXPECT_FLOAT_EQ(narrow.trackOffset, 0.0f);
+}
