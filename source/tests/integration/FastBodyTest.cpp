@@ -265,25 +265,24 @@ TEST(FastBody, ABallTouchingARoundObstacleIsStopped)
   EXPECT_NEAR(positionOf(object).x, -2.0f, slop);
 }
 
-// Six units is about the thinnest tilted wall the contact solve stops at these speeds, even when it has swept the
-// first move itself.
-TEST(FastBody, ATiltedWallStopsFastBodies)
-{
-  for (const auto shape : shapes)
+namespace {
+  // A wall turned about y, so it is not lined up with a body moving along x.
+  void expectTiltedWallStops(const Shape shape, const float thickness, const float angle)
   {
     for (const auto distance : { 0.5f, 4.0f, 20.0f })
     {
-      for (const auto speed : { 10.0f, 20.0f, 30.0f, 60.0f, 100.0f })
+      for (const auto speed : speeds)
       {
-        SCOPED_TRACE(::testing::Message() << "shape " << static_cast<int>(shape) << ", distance " << distance
-                                          << ", speed " << speed);
+        SCOPED_TRACE(::testing::Message() << "thickness " << thickness << ", angle " << angle << ", distance "
+                                          << distance << ", speed " << speed);
         World world;
-        const auto wall = addObject(world.scene, "Wall", { 0, 0, 0 }, { 3, 500, 500 });
-        transformOf(wall)->setRotation({ 0, 30, 0 });
+        const auto wall = addObject(world.scene, "Wall", { 0, 0, 0 }, { thickness * 0.5f, 500, 500 });
+        transformOf(wall)->setRotation({ 0, angle, 0 });
         fixtures::addBoxCollider(wall);
         const auto normal = transformOf(wall)->getOrientation() * glm::vec3(1, 0, 0);
-        const auto object = world.add(shape, { -5.0f - distance, 0, 0 });
+        const auto object = world.add(shape, { -2.0f - distance - thickness * 0.5f, 0, 0 });
         bodyOf(object)->setVelocity(perTick(speed));
+        world.collisions.fixedUpdate(*world.scene.objectManager, tick);
 
         const int ticks = static_cast<int>(std::ceil((distance + 8.0f) / perTick(speed).x)) + 5;
         float nearest = -1000.0f;
@@ -294,10 +293,37 @@ TEST(FastBody, ATiltedWallStopsFastBodies)
         }
 
         EXPECT_LT(nearest, 0.0f);
-        EXPECT_GT(nearest, -4.7f);
+        // A box reaches furthest from its center, along its diagonal.
+        EXPECT_GT(nearest, -thickness * 0.5f - 1.8f);
       }
     }
   }
+
+  void expectTiltedWallsStop(const Shape shape)
+  {
+    for (const auto thickness : { 0.2f, 0.5f, 1.0f, 2.0f, 4.0f, 6.0f })
+    {
+      for (const auto angle : { 0.0f, 10.0f, 30.0f, 45.0f })
+      {
+        expectTiltedWallStops(shape, thickness, angle);
+      }
+    }
+  }
+}
+
+TEST(FastBody, ATiltedWallStopsAFastSphere)
+{
+  expectTiltedWallsStop(Shape::sphere);
+}
+
+TEST(FastBody, ATiltedWallStopsAFastBox)
+{
+  expectTiltedWallsStop(Shape::box);
+}
+
+TEST(FastBody, ATiltedWallStopsAFastCapsule)
+{
+  expectTiltedWallsStop(Shape::capsule);
 }
 
 TEST(FastBody, ATerrainWallStopsAFastBall)

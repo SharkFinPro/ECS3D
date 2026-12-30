@@ -83,6 +83,10 @@ namespace collisions {
   // distance still between them. A pair that overlaps already answers as without a sweep.
   [[nodiscard]] std::optional<Contact> findContact(Collider& collider, Collider& other, const glm::vec3& sweep);
 
+  // The fraction of sweep collider has moved when it first touches other: zero when they overlap already, nullopt
+  // when they do not meet within it.
+  [[nodiscard]] std::optional<float> timeOfImpact(Collider& collider, Collider& other, const glm::vec3& sweep);
+
   // Whether collider, carried along sweep, passes through other.
   [[nodiscard]] bool approaches(Collider& collider, Collider& other, const glm::vec3& sweep);
 

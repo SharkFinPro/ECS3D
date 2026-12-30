@@ -1,6 +1,7 @@
 #include "ContactSolver.h"
 #include "ComponentAccess.h"
 #include "PhysicsSystem.h"
+#include "collisions/FaceManifold.h"
 #include "collisions/TerrainContact.h"
 #include <objects/Object.h>
 #include <objects/components/Component.h>
@@ -544,14 +545,19 @@ namespace {
       constraint.otherShare = shareTakenBy(other, body, -normal);
 
       constraint.restitution = restitutionOf(body, other, normal);
-      const auto contactPoints = pair.contact.contactPoints();
+      auto contactPoints = pair.contact.contactPoints();
+      const bool spinless = isFastIntoStatic(constraint);
+      if (spinless)
+      {
+        contactPoints = { pair.body ? &body.center : &other.center, 1 };
+      }
       constraint.pointCount = std::min(contactPoints.size(), constraint.points.size());
 
       for (size_t i = 0; i < constraint.pointCount; ++i)
       {
         auto& point = constraint.points[i];
         point.position = contactPoints[i];
-        point.depth = pair.contact.depthAt(i);
+        point.depth = spinless ? pair.contact.overlap() : pair.contact.depthAt(i);
         point.arm = point.position - body.center;
         point.otherArm = point.position - other.center;
         point.normalMass = inverseOrZero(response(constraint, point, normal));
@@ -570,6 +576,34 @@ namespace {
       setUpRolling(constraint, pair);
       loadCached(constraint, previous);
       m_constraints.push_back(constraint);
+    }
+
+    // A corner of a box or hull closing on static geometry by more than half its largest side in a tick would be
+    // stopped by spinning it through radians, which nothing sweeps. Such a contact acts at the body's center and
+    // turns nothing. Round shapes keep their lever, which is what rolls them, and terrain is left as it is.
+    [[nodiscard]] bool isFastIntoStatic(const Constraint& constraint) const
+    {
+      if (constraint.body != staticSlot && constraint.other != staticSlot)
+      {
+        return false;
+      }
+
+      const auto& pair = *constraint.pair;
+      auto* moving = pair.body ? pair.collider : pair.other;
+      const auto* fixed = pair.body ? pair.other : pair.collider;
+      const auto shape = moving->getColliderType();
+      const float closing =
+        -glm::dot(m_bodies[constraint.body].velocity - m_bodies[constraint.other].velocity, constraint.normal);
+      if (!(closing > collisions::contactMargin) ||
+          (shape != ColliderType::boxCollider && shape != ColliderType::convexMeshCollider) ||
+          fixed->getColliderType() == ColliderType::terrainCollider)
+      {
+        return false;
+      }
+
+      const auto box = moving->getBoundingBox();
+
+      return closing > 0.5f * std::max({ box.maxX - box.minX, box.maxY - box.minY, box.maxZ - box.minZ });
     }
 
     void addJoint(const JointPair& pair)
