@@ -57,6 +57,22 @@ Relative to the parent object.
 | `doGravity` | bool | | `true` | |
 | `gravity` | number | m/s^2 along y | `-9.81` | In meters, unlike positions. |
 
+### ConstantMotion
+
+Moves the object by time alone while the scene runs, for wheels, fans and platforms. An object with a `RigidBody` is
+not moved.
+
+| Field | Type | Unit | Default | Notes |
+|-------|------|------|---------|-------|
+| `spin` | 3 numbers | degrees per second | `[0, 0, 0]` | About the object's own axes: the direction is the axis, the length the speed. |
+| `velocity` | 3 numbers | units per second | `[0, 0, 0]` | In the parent's space. |
+| `period` | number | seconds | `0` | How long before the velocity's travel repeats. 0 never does. |
+| `repeat` | string | | `"restart"` | `restart` jumps back to the start, `backAndForth` returns the same way. |
+
+A script can still move the object: its travel starts again from wherever the script put it, and a rotation or
+scale the script sets leaves the travel alone. Changing any Transform field in
+the editor while the scene runs sends all of them, so the travel starts again from the position the editor held.
+
 ### ModelRenderer
 
 Nothing is drawn unless `shouldRender` is true and `modelUUID`, `textureUUID` and `specularMapUUID` are all

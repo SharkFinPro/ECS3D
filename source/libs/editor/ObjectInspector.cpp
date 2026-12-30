@@ -33,6 +33,8 @@ namespace {
     case ComponentType::rigidBody:
     case ComponentType::hingeJoint:
       return gc::SecIcon::rigid;
+    case ComponentType::constantMotion:
+      return gc::SecIcon::transform;
     case ComponentType::modelRenderer:
       return gc::SecIcon::image;
     case ComponentType::lightRenderer:

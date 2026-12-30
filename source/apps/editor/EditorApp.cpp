@@ -71,6 +71,7 @@
 #include <components/ScriptEditor.h>
 #include <components/PlayerControllerEditor.h>
 #include <components/CameraEditor.h>
+#include <components/ConstantMotionEditor.h>
 #include <components/HingeJointEditor.h>
 #include <components/ParticleEmitterEditor.h>
 #include <components/AudioListenerEditor.h>
@@ -701,6 +702,7 @@ void EditorApp::registerEditors()
                        });
   registerPlayerControllerEditor(*m_componentEditor);
   registerCameraEditor(*m_componentEditor);
+  registerConstantMotionEditor(*m_componentEditor);
   registerHingeJointEditor(*m_componentEditor);
   registerParticleEmitterEditor(*m_componentEditor, m_assetCache, m_assetRegistry.get());
   registerAudioSourceEditor(*m_componentEditor, m_assetCache, m_assetRegistry.get());

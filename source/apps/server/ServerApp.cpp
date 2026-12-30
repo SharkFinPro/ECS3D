@@ -254,6 +254,8 @@ void ServerApp::startLoadedScene()
       {
         Log::error(LogCategory::server, e.what());
       }
+
+      m_constantMotion.reset();
     }
 
     // The server is headless (no window), so announce that it's up - otherwise a running server looks
@@ -443,9 +445,9 @@ void ServerApp::run()
     m_statsCursor.ticks += static_cast<uint64_t>(countedTicks);
     m_statsCursor.droppedSteps += static_cast<uint64_t>(droppedSteps);
 
-    const auto runStep = [this, running]
+    const auto runStep = [this, running](const uint64_t tick)
     {
-      fixedUpdate(m_fixedUpdateDt);
+      fixedUpdate(m_fixedUpdateDt, tick);
 
       // The tick's scripts have read this tick's mouse motion and presses, so consume them. With no scripts
       // running, nothing may be left to show up once play starts.
@@ -463,14 +465,16 @@ void ServerApp::run()
     const bool ticked = plan.steps > 0;
     for (int step = 0; step < plan.steps; ++step)
     {
+      // The counter already covers this frame's steps, so the last one is at it.
+      const auto tick = m_simulationTick - static_cast<uint64_t>(plan.steps - 1 - step);
       if (running)
       {
         ECS3D_PROFILE_SCOPE("Server tick");
-        runStep();
+        runStep(tick);
       }
       else
       {
-        runStep();
+        runStep(tick);
       }
     }
 
@@ -826,7 +830,7 @@ void ServerApp::notifyObjectEvents(const std::vector<uuids::uuid>& spawned,
   }
 }
 
-void ServerApp::fixedUpdate(const float dt) const
+void ServerApp::fixedUpdate(const float dt, const uint64_t tick) const
 {
   m_terrainBinder->bind(*m_terrainStore, *m_sceneManager);
 
@@ -846,19 +850,13 @@ void ServerApp::fixedUpdate(const float dt) const
   {
     auto& objectManager = *scene->getObjectManager();
 
+    // Ahead of the scripts, so they read this tick's pose.
     {
-      ECS3D_PROFILE_SCOPE("Scripts");
-
-      {
-        ECS3D_PROFILE_SCOPE("variableUpdate");
-        m_scriptSystem->variableUpdate(*scene);
-      }
-
-      {
-        ECS3D_PROFILE_SCOPE("fixedUpdate");
-        m_scriptSystem->fixedUpdate(*scene, dt);
-      }
+      ECS3D_PROFILE_SCOPE("Constant motion");
+      m_constantMotion.step(objectManager, tick, dt);
     }
+
+    updateScripts(*scene, dt);
 
     {
       ECS3D_PROFILE_SCOPE("Physics");
@@ -889,6 +887,21 @@ void ServerApp::fixedUpdate(const float dt) const
   catch (const std::exception& e)
   {
     Log::error(LogCategory::server, e.what());
+  }
+}
+
+void ServerApp::updateScripts(SceneAsset& scene, const float dt) const
+{
+  ECS3D_PROFILE_SCOPE("Scripts");
+
+  {
+    ECS3D_PROFILE_SCOPE("variableUpdate");
+    m_scriptSystem->variableUpdate(scene);
+  }
+
+  {
+    ECS3D_PROFILE_SCOPE("fixedUpdate");
+    m_scriptSystem->fixedUpdate(scene, dt);
   }
 }
 

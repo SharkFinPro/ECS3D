@@ -131,6 +131,12 @@ void Object::addComponent(const std::shared_ptr<Component>& component)
 
   component->setOwner(this);
 
+  // ConstantMotionRunner lists these objects until the structure changes.
+  if (component->getType() == ComponentType::constantMotion)
+  {
+    ObjectManager::noteStructureChange();
+  }
+
   if (component->getType() == ComponentType::transform)
   {
     // A transform replacing a removed one places this object anew, though no value on it was written.
@@ -179,6 +185,11 @@ void Object::removeComponent(const std::shared_ptr<Component>& componentToRemove
     }
 
     m_components.erase(componentIt);
+
+    if (component->getType() == ComponentType::constantMotion)
+    {
+      ObjectManager::noteStructureChange();
+    }
 
     if (component->getType() == ComponentType::transform)
     {

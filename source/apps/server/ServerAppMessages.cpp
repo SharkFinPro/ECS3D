@@ -506,6 +506,9 @@ void ServerApp::applySceneControl(const net::SceneControlOp op, SceneAsset& scen
     discardScriptBuffers();
   }
 
+  // After the scripts' start, which may move things.
+  controlMotion(plan, wasStopped);
+
   if (plan.resetScene)
   {
     m_sceneManager->resetScene();
@@ -522,5 +525,22 @@ void ServerApp::applySceneControl(const net::SceneControlOp op, SceneAsset& scen
   {
     m_collisionSystem->reset();
     m_particleLifetimeSystem->reset();
+  }
+}
+
+void ServerApp::controlMotion(const SceneControlPlan& plan, const bool wasStopped)
+{
+  if (plan.startScene && wasStopped)
+  {
+    m_constantMotion.reset();
+  }
+  else if (plan.startScene)
+  {
+    m_constantMotion.resume(m_simulationTick);
+  }
+
+  if (plan.pauseScene)
+  {
+    m_constantMotion.pause(m_simulationTick);
   }
 }

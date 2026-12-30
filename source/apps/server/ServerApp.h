@@ -12,6 +12,7 @@
 #include <PlayerLimits.h>
 #include <SnapshotLog.h>
 #include <StateDeltaStream.h>
+#include <objects/ConstantMotionRunner.h>
 #include "BadMessageLimiter.h"
 #include "ServerPolicy.h"
 #include "ResyncThrottle.h"
@@ -145,6 +146,8 @@ private:
   std::shared_ptr<RemoteLogSink> m_remoteLogSink;
 
   StateDeltaStream m_stateDeltaStream;
+  // Written by the const fixed step.
+  mutable ConstantMotionRunner m_constantMotion;
   uint64_t m_simulationTick = 0;
   float m_clockCarry = 0.0f;
 
@@ -252,7 +255,12 @@ private:
 
   void handleStatsSubscribe(const net::Message& message, int32_t senderId);
 
-  void fixedUpdate(float dt) const;
+  void fixedUpdate(float dt, uint64_t tick) const;
+
+  void updateScripts(SceneAsset& scene, float dt) const;
+
+  // Starts, pauses or resumes the ConstantMotion clock with the scene.
+  void controlMotion(const SceneControlPlan& plan, bool wasStopped);
 
   // Feed this tick's collision enter/stay/exit pairs (from CollisionSystem) into the scripts. Bridges
   // sim and scripting at the app level so neither library depends on the other.

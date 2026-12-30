@@ -135,6 +135,25 @@ the samples. So does any other write to a `Transform` (a reparent, an inspector 
 before the terrain brush and a drop while the left button is down, so no edit starts from a delayed value. The gizmo
 hits and draws its handles where the object is drawn, and settles when a drag starts, taking its start values then, and on each frame of the drag.
 
+## Constant motion
+
+A `ConstantMotion` component moves its owner by time alone. It holds authored values only: `spin`, `velocity`,
+`period` and `repeat`. On the server, `ConstantMotionRunner` writes each owner's pose ahead of the scripts, and
+the pose travels in the state delta like any other write.
+
+`constantMotionPose` (`data/objects/ConstantMotionPose.{h,cpp}`) computes it from a segment (the start tick and
+base pose, with the authored values) and the elapsed seconds, in closed form and in double precision. The runner
+keeps the segments. It compares the transform with what it last wrote:
+
+- A position something else wrote restarts the travel from there.
+- A rotation turns the base and keeps the travel's phase, so `period` and `repeat` still apply.
+- A scale restarts nothing.
+- A changed component value starts a segment from the current pose.
+
+Pause holds the pose and resume moves every start tick by the paused time. Ticks count dropped steps, so after a
+server stall the motion is where the clock says. An object that owns a `RigidBody` is not moved. A child of one
+is, so a wheel can spin on a physics car.
+
 ## Scene script previews
 
 A `previewSceneScript` message (`data/ScenePreviewWire.{h,cpp}`) asks the server to keep one scene script's preview
