@@ -60,6 +60,8 @@ add_library(${PROJECT_NAME}
   KeyEvent.h
   ObjectIds.cpp
   ObjectIds.h
+  MotionSegments.cpp
+  MotionSegments.h
   StateDeltaStream.cpp
   StateDeltaStream.h
   TransformInterpolator.cpp

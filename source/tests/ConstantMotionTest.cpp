@@ -51,6 +51,7 @@ namespace {
       while (tick < until)
       {
         runner.step(*scene.objectManager, ++tick, tickSeconds);
+        static_cast<void>(runner.sync(*scene.objectManager, tick));
       }
     }
 

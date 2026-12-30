@@ -113,9 +113,10 @@ enum class MessageType : uint8_t {
   scriptFaults,  // server -> joined views: every script stopped by an exception (replication::buildScriptFaults), on
                  // change and to a joiner after its snapshot. Only an authorized editor of an edit-mode server is
                  // sent the method and message.
-  objectIds      // server -> joined views: (uint32 count, then per entry a uint32 id and a 16 byte uuid, nil to
+  objectIds,     // server -> joined views: (uint32 count, then per entry a uint32 id and a 16 byte uuid, nil to
                  // retire the id), the short ids stateDelta names objects by (ObjectIds.h). Sent before the first
                  // delta that uses them, and the whole table after a snapshot sent to one connection alone.
+  motionSegments // server -> joined views: how ConstantMotion objects move (MotionSegments.h)
   // editComponent/sceneEdit/sceneControl/loadProject/addAsset/renameAsset/removeAsset/terrainChunks/terrainEdit/
   // projectRoot/historyStep are the editor's mutation path; the server only honors them from a connection it
   // authorized as Role::editor at the transport handshake (which carries version + role + token out of band, ahead of
@@ -126,8 +127,8 @@ enum class MessageType : uint8_t {
 // One past the last enumerator. The assert only pins this to the enumerator it names, so it cannot notice a newly
 // appended type: appending a MessageType means updating messageTypeCount, the assert's last enumerator and
 // messageTypeName together. A type left out is counted in bucket 0 and named "unknown".
-inline constexpr std::size_t messageTypeCount = 37;
-static_assert(messageTypeCount == static_cast<std::size_t>(MessageType::objectIds) + 1,
+inline constexpr std::size_t messageTypeCount = 38;
+static_assert(messageTypeCount == static_cast<std::size_t>(MessageType::motionSegments) + 1,
               "messageTypeCount must be one past the last MessageType");
 static_assert(messageTypeCount <= firstReservedTypeByte, "a MessageType must not use a reserved type byte");
 
@@ -172,6 +173,7 @@ static_assert(messageTypeCount <= firstReservedTypeByte, "a MessageType must not
     case MessageType::preloadSounds: return "preloadSounds";
     case MessageType::scriptFaults: return "scriptFaults";
     case MessageType::objectIds: return "objectIds";
+    case MessageType::motionSegments: return "motionSegments";
   }
 
   return "unknown";

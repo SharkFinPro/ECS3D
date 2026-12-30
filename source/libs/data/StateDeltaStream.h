@@ -1,6 +1,7 @@
 #ifndef STATEDELTASTREAM_H
 #define STATEDELTASTREAM_H
 
+#include "MotionSegments.h"
 #include "ObjectIds.h"
 #include "Replication.h"
 #include "scenes/SceneManager.h"
@@ -14,9 +15,16 @@ class ObjectManager;
 class StateDeltaStream {
 public:
   // nullopt while the scene is stopped, and when nothing changed. A paused scene's scripts can still move things,
-  // so it sends like a running one.
+  // so it sends like a running one. Poses views compute from motion are left out, and while any object is in
+  // motion a running scene's delta is sent even when empty, for the server's clock.
   [[nodiscard]] std::optional<net::Message> next(const ObjectManager& objectManager, SceneStatus status,
-                                                 const replication::StateDeltaClock& clock = {});
+                                                 const replication::StateDeltaClock& clock = {},
+                                                 const ConstantMotionRunner* motion = nullptr);
+
+  // nullopt when there are none. Call takeObjectIds() after it, and send the ids first.
+  // holdUntil: see buildMotionSegmentsMessage.
+  [[nodiscard]] std::optional<net::Message> buildMotionSegments(const std::vector<ObjectMotionSegment>& segments,
+                                                                uint64_t holdUntil = 0);
 
   // The objectIds message a view needs before the delta next() just returned. Call it after every next(), since
   // ids are also retired when there is no delta.
