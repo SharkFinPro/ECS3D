@@ -330,3 +330,56 @@ TEST(ParticleDescriptionTest, FrameDeltaIsClamped)
   EXPECT_FLOAT_EQ(clampParticleFrameDelta(-1.0), 0.0f);
   EXPECT_FLOAT_EQ(clampParticleFrameDelta(std::numeric_limits<double>::quiet_NaN()), 0.0f);
 }
+
+TEST(ParticleDescriptionTest, TheAmountScalesRateBurstsAndCapacity)
+{
+  ParticleLayer layer;
+  layer.rate = 40.0f;
+  layer.maxParticles = 1000;
+  layer.bursts = {{0.0f, 20}, {0.5f, 1}};
+
+  auto description = describeParticleLayer(layer, nullptr);
+  scaleParticleAmount(description, 0.25f);
+
+  EXPECT_FLOAT_EQ(description.rate, 10.0f);
+  EXPECT_EQ(description.maxParticles, 250u);
+  ASSERT_EQ(description.bursts.size(), 2u);
+  EXPECT_EQ(description.bursts[0].count, 5u);
+  // A burst that had a particle keeps one.
+  EXPECT_EQ(description.bursts[1].count, 1u);
+  expectValid(description);
+}
+
+TEST(ParticleDescriptionTest, ATinyCapacityKeepsOneParticle)
+{
+  ParticleLayer layer;
+  layer.maxParticles = 1;
+
+  auto description = describeParticleLayer(layer, nullptr);
+  scaleParticleAmount(description, 0.25f);
+
+  EXPECT_EQ(description.maxParticles, 1u);
+  expectValid(description);
+}
+
+TEST(ParticleDescriptionTest, AFullOrUnreadableAmountChangesNothing)
+{
+  ParticleLayer layer;
+  layer.rate = 40.0f;
+  layer.bursts = {{0.0f, 7}};
+
+  for (const float amount : { 1.0f, 2.0f, std::numeric_limits<float>::quiet_NaN() })
+  {
+    auto description = describeParticleLayer(layer, nullptr);
+    scaleParticleAmount(description, amount);
+
+    EXPECT_FLOAT_EQ(description.rate, 40.0f) << amount;
+    EXPECT_EQ(description.maxParticles, layer.maxParticles) << amount;
+    ASSERT_EQ(description.bursts.size(), 1u);
+    EXPECT_EQ(description.bursts[0].count, 7u) << amount;
+  }
+
+  auto halved = describeParticleLayer(layer, nullptr);
+  scaleParticleAmount(halved, 0.5f);
+  EXPECT_FLOAT_EQ(halved.rate, 20.0f);
+}

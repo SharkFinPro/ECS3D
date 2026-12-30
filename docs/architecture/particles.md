@@ -109,6 +109,18 @@ zero, and bursts at or after the duration or with no particles are dropped. The 
 - Whether a one-shot has finished is `particleLayerFinished` (not looping, past its duration, nothing alive). The
   bridge cannot use `vke::ParticleSystem::isFinished`, which stays false while a system is submitted every frame.
 
+### Quality limits
+
+`RenderSystem::setLimits` caps particles per client through `RenderLimits`; the server, the effect asset and the emitter
+are unchanged. `updateIsolated` (the Particle Preview panel) is never capped.
+
+- **Amount** (0 to 1). `scaleParticleAmount` scales each layer's spawn rate, burst counts and capacity in the
+  description; a burst and the capacity keep at least one. A change re-describes the live systems, and a new capacity
+  drops their live particles. At 0 the bridge holds no scene instance, and raising it again starts each as if just
+  loaded, so a one-shot plays again.
+- **Distance** from the camera, 0 for no limit. Beyond it a looping effect is neither advanced nor submitted, so it
+  stands still. A finite one is still advanced and is submitted in no view, so it finishes on time.
+
 **Views.** `RenderSystem::setParticleFrame` carries the scene status and the editor flags; `ClientApp` and `EditorApp`
 feed it the status they track from the server's `sceneStatus` messages. `setSceneViewMask` limits which views a scene
 submission draws in: all of them by default, and the editor masks the Particle Preview view out while the panel is
@@ -153,8 +165,8 @@ section, previews with the viewport controls and the Particle Preview panel, and
 | `ParticleEffectTest.cpp` | the codec: clamping, warnings, limits, `finiteDuration` |
 | `ParticleEffectAssetTest.cpp` | the registry record, validation, cache, `addAsset`, snapshot round trip, undo |
 | `ParticleEmitterTest.cpp` | the component's fields, `playing`, `restart`, JSON and wire refusals |
-| `ParticlePlaybackTest.cpp` | the playback rules, `particlePlaybackFrame`, the isolated frame, `particleLayerFinished` |
-| `ParticleDescriptionTest.cpp` | the mapping and the guarantee that a loaded layer passes the renderer's validator |
+| `ParticlePlaybackTest.cpp` | the playback rules, `particlePlaybackFrame`, the isolated frame, `particleLayerFinished`, the distance limit |
+| `ParticleDescriptionTest.cpp` | the mapping, the particle amount and the guarantee that a loaded layer passes the renderer's validator |
 | `ParticleLifetimeSystemTest.cpp` | the server clock rules |
 | `ParticleEmitterBindingsTest.cpp`, `ParticleEmitterWrapperTests.cs` (managed) | the native bindings and the C# wrapper |
 | `ParticleEffectEditsTest.cpp`, `ParticleCurveEditTest.cpp`, `ParticleEmitterInspectorTest.cpp`, `ParticlePreviewControlsTest.cpp` | the editor's headless decisions |

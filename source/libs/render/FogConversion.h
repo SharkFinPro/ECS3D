@@ -33,4 +33,10 @@ static_assert(Environment::minFogAmbient >= 0.0f && Environment::maxFogAmbient <
   return settings;
 }
 
+// The fog a view draws: the renderer's default, which is off, without an environment or where fog is not allowed.
+[[nodiscard]] inline vke::FogSettings viewFog(const Environment* environment, const bool allowed)
+{
+  return environment && allowed ? toRendererFog(environment->getFog()) : vke::FogSettings{};
+}
+
 #endif //FOGCONVERSION_H

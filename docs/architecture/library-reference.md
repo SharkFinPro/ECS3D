@@ -53,6 +53,11 @@ and a texture size other than 4096, 2048 or 1024 means no limit. Level of detail
 `render/RenderQualityConversion.h` turns it into `vke::LevelOfDetail`, the texture and model limits and the
 compression choice. The renderer keeps the mip levels and levels of detail it makes in a cache per executable, on
 Windows `%LOCALAPPDATA%\VulkanEngine\DerivedData\<executable>`, up to 4 GiB each),
+`graphicsQualitySettings` (caps on what a scene asks the renderer for, under `display.*` keys in the same file:
+resolution, multisampling, shadows, specular, fog, bloom and particles. Choices are saved by name; a number is clamped
+into its range, and an unsupported choice or an unreadable value takes the default. The defaults are the High preset and
+cap nothing. A preset is derived from the values by `presetOf`, never stored. `limitBloom` turns bloom off where it is
+not allowed, after the scene's `PostProcessing` is blended in. The apps do not read these settings yet),
 `renderingSettings` (the rendering type, deferred, forward or ray traced, under separate client and editor keys,
 deferred by default; `render/RenderingTypeConversion.h` turns it into `vke::ViewShading` and the ray tracing switch),
 `audioSettings` (master, music, effects, voice and ambience volumes under separate client and editor keys, see
@@ -227,6 +232,11 @@ first could not. Entries that repeat another's uuid, and so share its render obj
 object only in the second pass, as an entry before them may rebuild it.
 Before resolving, the files of the models still to load are read on the pool together (`ModelPreload.h` picks them;
 `GpuAssetCache::preloadModels`), then loaded in the order asked for.
+
+`RenderSystem::setLimits` takes `RenderLimits.h`, a plain struct of what it caps in a scene without changing it: which
+lights cast shadows (a light that may not has its shadows turned off, ray traced ones included), the directional shadow
+distance, fog (`viewFog` gives the renderer's default, which is off) and particles
+([particles.md](particles.md#quality-limits)). The defaults cap nothing.
 
 `RenderSystem` prunes its per-uuid caches only when the set of drawn uuids
 changes, which the headless `LiveObjectTracker.h` detects with an order-independent signature. A model's render

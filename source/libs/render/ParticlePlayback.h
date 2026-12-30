@@ -4,6 +4,9 @@
 #include <objects/components/ParticleEmitter.h>
 #include <scenes/SceneManager.h>
 
+#include <glm/geometric.hpp>
+#include <glm/vec3.hpp>
+
 #include <cmath>
 #include <cstdint>
 #include <optional>
@@ -30,8 +33,16 @@ struct ParticlePlaybackFrame
   bool effectLoaded = true;
   bool effectLooping = true;
   bool finished = false;
+  // Stands still and is not submitted: a looping effect beyond the particle distance.
+  bool frozen = false;
   ParticlePreviewOverride preview{};
 };
+
+// A limit of 0 is no limit.
+[[nodiscard]] inline bool beyondParticleDistance(const glm::vec3& emitter, const glm::vec3& camera, const float limit)
+{
+  return limit > 0.0f && glm::distance(emitter, camera) > limit;
+}
 
 struct ParticlePlaybackActions
 {
@@ -123,8 +134,8 @@ public:
       }
     }
 
-    actions.draw = true;
-    actions.advance = advanceFor(emitter, frame, preview);
+    actions.draw = !frame.frozen;
+    actions.advance = frame.frozen ? 0.0f : advanceFor(emitter, frame, preview);
     return actions;
   }
 

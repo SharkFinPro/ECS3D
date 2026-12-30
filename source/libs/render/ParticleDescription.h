@@ -18,6 +18,10 @@ namespace vke {
 [[nodiscard]] vke::ParticleEmitterDescription describeParticleLayer(const ParticleLayer& layer,
                                                                     std::shared_ptr<vke::Texture2D> texture);
 
+// Scales the spawn rate, the burst counts and the particle capacity by amount (1 or more changes nothing). A burst
+// keeps at least one particle and the capacity stays at least one.
+void scaleParticleAmount(vke::ParticleEmitterDescription& description, float amount);
+
 // A stable random seed for one layer of one emitter object, so an object looks the same on every run.
 [[nodiscard]] uint32_t particleSeed(const uuids::uuid& object, std::size_t layerIndex);
 

@@ -148,6 +148,11 @@ namespace {
     return mapped;
   }
 
+  uint32_t scaleCount(const uint32_t count, const float amount)
+  {
+    return std::max<uint32_t>(static_cast<uint32_t>(std::llround(static_cast<double>(count) * amount)), 1);
+  }
+
   vke::ParticleShapeDescription mapShapeDescription(const ParticleLayer& layer)
   {
     vke::ParticleShapeDescription shape;
@@ -207,6 +212,25 @@ vke::ParticleEmitterDescription describeParticleLayer(const ParticleLayer& layer
   description.space = mapSpace(layer.space);
 
   return description;
+}
+
+void scaleParticleAmount(vke::ParticleEmitterDescription& description, const float amount)
+{
+  // Also leaves a NaN alone.
+  if (!(amount < 1.0f))
+  {
+    return;
+  }
+
+  const float share = std::max(amount, 0.0f);
+
+  description.rate *= share;
+  description.maxParticles = scaleCount(description.maxParticles, share);
+
+  for (auto& burst : description.bursts)
+  {
+    burst.count = scaleCount(burst.count, share);
+  }
 }
 
 uint32_t particleSeed(const uuids::uuid& object, const std::size_t layerIndex)
