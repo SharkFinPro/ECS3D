@@ -96,8 +96,9 @@ four points and a depth for each. `advance` is how much of the depth the first c
   (`Polytope::faceOnDirection`), so it does not carry EPA's rounding.
 - A swept query stretches the first collider's `SupportShape` along the sweep. Round pairs answer it from their
   closest points and the sweep's closing distance (`findRoundApproach`).
-- The shortest way out of a sweep through something thin can be on through its far side. When EPA's push goes on
-  along the sweep by more than a tenth of `contactMargin`, the contact is measured where the pair meets instead. A
+- The shortest way out of a sweep through something thin can be on through its far side, or past an edge. When EPA's
+  push goes on along the sweep by more than a tenth of `contactMargin`, or reports more than `contactMargin` of
+  overlap, the contact is measured where the pair meets instead. A
   pair already overlapping, by no more than `contactMargin`, takes the contact it has now. A pair apart is swept
   only to just past `collisions::timeOfImpact` (a bisection on GJK), where the way out is back, so the normal and
   the distance left are the ones at the first touch, however the other shape is turned or how far it reaches. A
@@ -145,11 +146,12 @@ What the constraints are made of:
   takes only the share of each impulse that the mass ratio gives it (`shareTakenBy`), as if it weighed what
   presses on it; its support takes the rest. A stack then settles as one of equal bodies does whatever its masses.
 
-**Fast hits on static geometry.** Rotation is not swept, and a corner contact could cancel a fast body's velocity
-by spinning it through radians in one tick, leaving its center to carry on through the other shape. A contact of a
-box or hull that closes on static geometry by more than half the largest side of its collider's bounds in a tick,
-and by more than `contactMargin`, therefore acts at the body's center and turns nothing. Round shapes keep their
-lever, which is what rolls them, and terrain contacts are left as they are.
+**Fast hits on static geometry.** Rotation is not swept, and a corner contact can cancel a fast body's velocity by
+spinning it through radians in one tick, leaving its center to carry on through the other shape. A contact with
+static geometry acts at the body's center and turns nothing when the body closes on it by more than half the
+thinnest side of its collider's bounds in a tick, and one impulse at the middle of the points it reaches would turn
+it by more than `maxUnsweptTurn` (0.15 radians). A face landing flat and a sphere turn nothing by that measure.
+Terrain contacts are left as they are.
 
 **Static geometry.** The static body is the island's slot zero (`staticSlot`). It never moves, so the solver leaves
 it out of relative velocities and pushes and gives it no impulse. That changes no result: its velocity, spin and

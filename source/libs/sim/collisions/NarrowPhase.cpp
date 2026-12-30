@@ -587,7 +587,7 @@ namespace collisions {
     return contact;
   }
 
-  // The contact where a pair whose EPA answer points on along the sweep meets instead. Nullopt leaves that answer
+  // The contact where a pair whose EPA answer points on along or out across the sweep meets instead. Nullopt leaves that answer
   // alone: a shape already deep in the other before it moved did not sweep through anything.
   std::optional<Contact> findMeetingContact(Collider& collider, Collider& other, const glm::vec3& sweep)
   {
@@ -640,9 +640,11 @@ namespace collisions {
     const auto contact = penetrationContact(collider, other, shape, otherShape, simplex, sweep);
 
     // The shortest way out of a sweep through something thin can be on through its far side, a normal that pushes
-    // the shape the way it is already going. A push that goes on by less than this is rounding or a resting jitter.
+    // the shape the way it is already going, or out past an edge, which reads as an overlap there is not. A push that
+    // goes on by less than this is rounding or a resting jitter.
     constexpr float onwardDistance = contactMargin * 0.1f;
-    if (contact && glm::dot(contact->normal(), sweep) > onwardDistance)
+    if (contact && sweep != glm::vec3(0) &&
+        (glm::dot(contact->normal(), sweep) > onwardDistance || contact->overlap() > contactMargin))
     {
       if (const auto meeting = findMeetingContact(collider, other, sweep))
       {

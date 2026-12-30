@@ -1,7 +1,6 @@
 #include "ContactSolver.h"
 #include "ComponentAccess.h"
 #include "PhysicsSystem.h"
-#include "collisions/FaceManifold.h"
 #include "collisions/TerrainContact.h"
 #include <objects/Object.h>
 #include <objects/components/Component.h>
@@ -37,6 +36,9 @@ namespace {
   // Units per second. Two bodies closing slower than this - one settling, or pressed on by gravity each tick - do
   // not bounce, or a resting pile would keep hopping.
   constexpr float minBounceSpeed = 2.0f;
+
+  // Radians in one tick. A fast hit on static geometry that would turn a body by more acts at its center.
+  constexpr float maxUnsweptTurn = 0.15f;
 
   // Cosine of 45 degrees. A contact presses a resting body into its support, as a body stacked on it does, only
   // this close to the support's normal.
@@ -546,10 +548,10 @@ namespace {
 
       constraint.restitution = restitutionOf(body, other, normal);
       auto contactPoints = pair.contact.contactPoints();
-      const bool spinless = isFastIntoStatic(constraint);
-      if (spinless)
+      const auto* unturned = unturnedPointOf(constraint);
+      if (unturned)
       {
-        contactPoints = { pair.body ? &body.center : &other.center, 1 };
+        contactPoints = { unturned, 1 };
       }
       constraint.pointCount = std::min(contactPoints.size(), constraint.points.size());
 
@@ -557,7 +559,7 @@ namespace {
       {
         auto& point = constraint.points[i];
         point.position = contactPoints[i];
-        point.depth = spinless ? pair.contact.overlap() : pair.contact.depthAt(i);
+        point.depth = unturned ? pair.contact.overlap() : pair.contact.depthAt(i);
         point.arm = point.position - body.center;
         point.otherArm = point.position - other.center;
         point.normalMass = inverseOrZero(response(constraint, point, normal));
@@ -578,32 +580,67 @@ namespace {
       m_constraints.push_back(constraint);
     }
 
-    // A corner of a box or hull closing on static geometry by more than half its largest side in a tick would be
-    // stopped by spinning it through radians, which nothing sweeps. Such a contact acts at the body's center and
-    // turns nothing. Round shapes keep their lever, which is what rolls them, and terrain is left as it is.
-    [[nodiscard]] bool isFastIntoStatic(const Constraint& constraint) const
+    // The position of the moving body when a fast contact with static geometry has to act there and turn nothing,
+    // else null. Rotation is not swept: a hit that would turn the body through much of a radian lets its center carry
+    // on through the other shape. Terrain is left as it is.
+    [[nodiscard]] const glm::vec3* unturnedPointOf(const Constraint& constraint) const
     {
-      if (constraint.body != staticSlot && constraint.other != staticSlot)
+      const bool first = constraint.body != staticSlot;
+      if (first == (constraint.other != staticSlot))
       {
-        return false;
+        return nullptr;
       }
 
       const auto& pair = *constraint.pair;
-      auto* moving = pair.body ? pair.collider : pair.other;
-      const auto* fixed = pair.body ? pair.other : pair.collider;
-      const auto shape = moving->getColliderType();
-      const float closing =
-        -glm::dot(m_bodies[constraint.body].velocity - m_bodies[constraint.other].velocity, constraint.normal);
-      if (!(closing > collisions::contactMargin) ||
-          (shape != ColliderType::boxCollider && shape != ColliderType::convexMeshCollider) ||
-          fixed->getColliderType() == ColliderType::terrainCollider)
+      const auto& moving = m_bodies[first ? constraint.body : constraint.other];
+      auto* collider = first ? pair.collider : pair.other;
+      const auto* fixed = first ? pair.other : pair.collider;
+      const auto normal = first ? constraint.normal : -constraint.normal;
+      const float closing = -glm::dot(moving.velocity, normal);
+      if (fixed->getColliderType() == ColliderType::terrainCollider || !(closing > thinnestSide(*collider) * 0.5f))
       {
-        return false;
+        return nullptr;
       }
 
-      const auto box = moving->getBoundingBox();
+      return turnOfStopping(moving, pair.contact, normal, closing) > maxUnsweptTurn ? &moving.center : nullptr;
+    }
 
-      return closing > 0.5f * std::max({ box.maxX - box.minX, box.maxY - box.minY, box.maxZ - box.minZ });
+    [[nodiscard]] static float thinnestSide(Collider& collider)
+    {
+      const auto box = collider.getBoundingBox();
+
+      return std::min({ box.maxX - box.minX, box.maxY - box.minY, box.maxZ - box.minZ });
+    }
+
+    // The radians a tick that one impulse, stopping the body where its contact is this tick, would turn it by. It
+    // acts in the middle of the points the body reaches, so a face landing flat turns nothing.
+    [[nodiscard]] static float turnOfStopping(const SolverBody& body, const collisions::Contact& contact,
+                                              const glm::vec3& normal, const float closing)
+    {
+      const auto points = contact.contactPoints();
+      glm::vec3 sum(0);
+      float gap = closing;
+      int count = 0;
+      for (size_t i = 0; i < points.size(); ++i)
+      {
+        const float pointGap = std::max(-contact.depthAt(i), 0.0f);
+        if (pointGap < closing)
+        {
+          sum += points[i];
+          gap = std::min(gap, pointGap);
+          ++count;
+        }
+      }
+
+      if (count == 0)
+      {
+        return 0.0f;
+      }
+
+      const auto arm = sum / static_cast<float>(count) - body.center;
+      const float impulse = (closing - gap) * inverseOrZero(responseAlong(body, arm, normal));
+
+      return glm::length(body.inverseInertia * glm::cross(arm, normal)) * impulse;
     }
 
     void addJoint(const JointPair& pair)

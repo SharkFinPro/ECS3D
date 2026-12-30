@@ -599,3 +599,17 @@ TEST(NarrowPhase, ASweepThroughATurnedWallStopsOnTheSideItCameFrom)
   // The distance left along the normal: the center's from the wall's middle, less the radius and half the thickness.
   EXPECT_NEAR(contact->overlap(), -(3.0f * normal.x - 1.0f - 0.1f), 0.02f);
 }
+
+TEST(NarrowPhase, ASweepThroughAWallNearItsEdgeIsNotReportedAsAnOverlap)
+{
+  // The shortest way out of this sweep is 1.5 up over the wall's edge, across the sweep.
+  const auto [object, sphere] = makeCollider<SphereCollider>({ -3, 1.5f, 0 });
+  const auto [wallObject, wall] = makeCollider<BoxCollider>({ 0, 0, 0 }, { 0.1f, 2, 20 });
+
+  const auto contact = collisions::findContact(*sphere, *wall, { 20, 0, 0 });
+
+  ASSERT_TRUE(contact.has_value());
+  expectNear("normal", contact->normal(), { -1, 0, 0 });
+  EXPECT_NEAR(contact->overlap(), -1.9f, 0.02f);
+}
+

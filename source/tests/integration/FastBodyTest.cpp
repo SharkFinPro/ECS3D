@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "CollisionSystem.h"
+#include "ConvexMeshFixtures.h"
 #include "PhysicsSystem.h"
 #include "PhysicsTestHelpers.h"
 #include "TerrainRestingFixtures.h"
@@ -12,6 +13,7 @@
 #include "objects/components/Transform.h"
 #include "objects/components/collisions/BoxCollider.h"
 #include "objects/components/collisions/CapsuleCollider.h"
+#include "objects/components/collisions/ConvexMeshCollider.h"
 #include "objects/components/collisions/SphereCollider.h"
 #include "objects/components/collisions/Terrain.h"
 #include "terrain/TerrainVolume.h"
@@ -324,6 +326,137 @@ TEST(FastBody, ATiltedWallStopsAFastBox)
 TEST(FastBody, ATiltedWallStopsAFastCapsule)
 {
   expectTiltedWallsStop(Shape::capsule);
+}
+
+namespace {
+  // A body that is itself tilted, so a corner, an end or a rim arrives first.
+  enum class Tilted { box, rod, longRod, capsule, cylinder, hull };
+
+  void addTilted(const std::shared_ptr<Object>& object, const Tilted kind)
+  {
+    switch (kind)
+    {
+      case Tilted::box:
+        fixtures::addBoxCollider(object);
+        break;
+      case Tilted::rod:
+        transformOf(object)->setScale({ 0.1f, 1.0f, 0.1f });
+        fixtures::addBoxCollider(object);
+        break;
+      case Tilted::longRod:
+        transformOf(object)->setScale({ 0.1f, 2.0f, 0.1f });
+        fixtures::addBoxCollider(object);
+        break;
+      case Tilted::capsule:
+        fixtures::addCapsuleCollider(object, 0.5f, 2.0f);
+        break;
+      case Tilted::cylinder:
+        fixtures::addCylinderCollider(object, 0.5f, 2.0f);
+        break;
+      case Tilted::hull:
+      {
+        const auto hull = std::make_shared<ConvexMeshCollider>();
+        object->addComponent(hull);
+        ASSERT_TRUE(hull->setHull(convexFixtures::tetrahedron()));
+        break;
+      }
+    }
+  }
+
+  struct TiltedHit {
+    float thickness;
+    float angle;
+    float tilt;
+    float gap;
+    float speed;
+  };
+
+  // Whether the body's center stayed on its side of the wall.
+  bool stopsTiltedBody(const Tilted kind, const TiltedHit& hit)
+  {
+    World world;
+    const auto wall = addObject(world.scene, "Wall", { 0, 0, 0 }, { hit.thickness * 0.5f, 500, 500 });
+    transformOf(wall)->setRotation({ 0, hit.angle, 0 });
+    fixtures::addBoxCollider(wall);
+    const auto normal = transformOf(wall)->getOrientation() * glm::vec3(1, 0, 0);
+    const auto object = addObject(world.scene, "Body", { -50, 0, 0 });
+    transformOf(object)->setRotation({ 0, 0, hit.tilt });
+    addTilted(object, kind);
+    addBody(object, false);
+    const float front = colliderOf(*object)->getBoundingBox().maxX + 50.0f;
+    transformOf(object)->setPosition({ -(hit.thickness * 0.5f + hit.gap + front), 0, 0 });
+    bodyOf(object)->setVelocity(perTick(hit.speed));
+    world.collisions.fixedUpdate(*world.scene.objectManager, tick);
+
+    const int ticks = static_cast<int>(std::ceil((hit.gap + 8.0f) / perTick(hit.speed).x)) + 8;
+    for (int i = 0; i < ticks; ++i)
+    {
+      world.step();
+      if (!(glm::dot(positionOf(object), normal) < 0.0f))
+      {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  void expectTiltedBodyStops(const Tilted kind, const float thickness, const float angle)
+  {
+    for (const float tilt : { 0.0f, 10.0f, 15.0f, 20.0f, 45.0f })
+    {
+      for (const float gap : { 0.5f, 4.0f, 20.0f })
+      {
+        for (const float speed : { 7.0f, 10.0f, 20.0f, 30.0f, 60.0f, 100.0f, 200.0f })
+        {
+          EXPECT_TRUE(stopsTiltedBody(kind, { thickness, angle, tilt, gap, speed }))
+            << "thickness " << thickness << ", angle " << angle << ", tilt " << tilt << ", gap " << gap << ", speed "
+            << speed;
+        }
+      }
+    }
+  }
+
+  void expectTiltedBodiesStop(const Tilted kind)
+  {
+    for (const float thickness : { 0.2f, 0.5f, 1.0f, 2.0f, 4.0f, 6.0f })
+    {
+      for (const float angle : { 0.0f, 10.0f, 30.0f, 45.0f })
+      {
+        expectTiltedBodyStops(kind, thickness, angle);
+      }
+    }
+  }
+}
+
+TEST(FastBody, AWallStopsAFastTiltedBox)
+{
+  expectTiltedBodiesStop(Tilted::box);
+}
+
+TEST(FastBody, AWallStopsAFastTiltedRod)
+{
+  expectTiltedBodiesStop(Tilted::rod);
+}
+
+TEST(FastBody, AWallStopsAFastTiltedLongRod)
+{
+  expectTiltedBodiesStop(Tilted::longRod);
+}
+
+TEST(FastBody, AWallStopsAFastTiltedCapsule)
+{
+  expectTiltedBodiesStop(Tilted::capsule);
+}
+
+TEST(FastBody, AWallStopsAFastTiltedCylinder)
+{
+  expectTiltedBodiesStop(Tilted::cylinder);
+}
+
+TEST(FastBody, AWallStopsAFastTiltedHull)
+{
+  expectTiltedBodiesStop(Tilted::hull);
 }
 
 TEST(FastBody, ATerrainWallStopsAFastBall)
