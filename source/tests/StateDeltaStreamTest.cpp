@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "CollisionSystem.h"
+#include "DeltaWire.h"
 #include "PhysicsSystem.h"
 #include "PhysicsTestHelpers.h"
 #include "Replication.h"
@@ -29,8 +30,8 @@ namespace {
   using fixtures::Scene;
   using fixtures::transformOf;
 
-  // uuid string length prefix and text, then three vectors.
-  constexpr std::size_t entryBytes = sizeof(uint32_t) + 36 + 3 * sizeof(glm::vec3);
+  // A short id, then three vectors.
+  constexpr std::size_t entryBytes = sizeof(uint32_t) + 3 * sizeof(glm::vec3);
   constexpr std::size_t headerBytes = sizeof(uint64_t) + sizeof(float) + sizeof(uint32_t);
 
   std::vector<std::shared_ptr<Object>> addObjects(const Scene& scene, const int count)
@@ -49,29 +50,6 @@ namespace {
     return stream.next(*scene.objectManager, SceneStatus::running);
   }
 
-  std::set<std::string> sentUuids(const std::optional<net::Message>& message)
-  {
-    std::set<std::string> uuidStrings;
-    if (!message)
-    {
-      return uuidStrings;
-    }
-
-    net::MessageReader reader(*message);
-    static_cast<void>(reader.read<uint64_t>());
-    static_cast<void>(reader.read<float>());
-    const uint32_t count = reader.read<uint32_t>();
-    for (uint32_t i = 0; i < count; ++i)
-    {
-      uuidStrings.insert(reader.readString());
-      static_cast<void>(reader.read<glm::vec3>());
-      static_cast<void>(reader.read<glm::vec3>());
-      static_cast<void>(reader.read<glm::vec3>());
-    }
-
-    return uuidStrings;
-  }
-
   std::string idOf(const std::shared_ptr<Object>& object)
   {
     return uuids::to_string(object->getUUID());
@@ -84,14 +62,6 @@ namespace {
 
     net::MessageReader reader(snapshot);
     target.objectManager->unpack(reader);
-  }
-
-  void deliver(const std::optional<net::Message>& message, const Scene& view)
-  {
-    if (message)
-    {
-      replication::unpackStateDelta(*view.objectManager, *message);
-    }
   }
 
   std::shared_ptr<Object> viewOf(const Scene& view, const std::shared_ptr<Object>& object)
@@ -118,6 +88,7 @@ TEST(StateDeltaStream, AThousandObjectsAtRestAreSentOnce)
 
 TEST(StateDeltaStream, OnlyTheObjectsThatMovedAreSent)
 {
+  DeltaWire wire;
   const auto scene = makeScene();
   const auto objects = addObjects(scene, 1000);
   StateDeltaStream stream;
@@ -134,11 +105,12 @@ TEST(StateDeltaStream, OnlyTheObjectsThatMovedAreSent)
 
   ASSERT_TRUE(delta.has_value());
   EXPECT_EQ(delta->size(), headerBytes + 10 * entryBytes);
-  EXPECT_EQ(sentUuids(delta), moved);
+  EXPECT_EQ(wire.sentUuids(stream, delta), moved);
 }
 
 TEST(StateDeltaStream, WhatChangesWhileStoppedGoesOutWithTheFirstRunningDelta)
 {
+  DeltaWire wire;
   const auto scene = makeScene();
   const auto first = addObject(scene, "First");
   const auto second = addObject(scene, "Second");
@@ -152,11 +124,12 @@ TEST(StateDeltaStream, WhatChangesWhileStoppedGoesOutWithTheFirstRunningDelta)
   transformOf(second)->setPosition({ 2, 0, 0 });
   EXPECT_FALSE(stream.next(*scene.objectManager, SceneStatus::stopped).has_value());
 
-  EXPECT_EQ(sentUuids(nextRunning(stream, scene)), (std::set<std::string>{ idOf(first), idOf(second) }));
+  EXPECT_EQ(wire.sentUuids(stream, nextRunning(stream, scene)), (std::set<std::string>{ idOf(first), idOf(second) }));
 }
 
 TEST(StateDeltaStream, APausedSceneSendsOnlyWhatMoved)
 {
+  DeltaWire wire;
   const auto scene = makeScene();
   const auto object = addObject(scene, "Object");
   addObject(scene, "Still");
@@ -167,12 +140,14 @@ TEST(StateDeltaStream, APausedSceneSendsOnlyWhatMoved)
 
   transformOf(object)->setPosition({ 1, 0, 0 });
 
-  EXPECT_EQ(sentUuids(stream.next(*scene.objectManager, SceneStatus::paused)), std::set<std::string>{ idOf(object) });
+  const auto moved = stream.next(*scene.objectManager, SceneStatus::paused);
+  EXPECT_EQ(wire.sentUuids(stream, moved), std::set<std::string>{ idOf(object) });
   EXPECT_FALSE(stream.next(*scene.objectManager, SceneStatus::paused).has_value());
 }
 
 TEST(StateDeltaStream, AnObjectThatMovedAwayAndBackIsStillSent)
 {
+  DeltaWire wire;
   const auto scene = makeScene();
   const auto object = addObject(scene, "Object");
   StateDeltaStream stream;
@@ -181,11 +156,12 @@ TEST(StateDeltaStream, AnObjectThatMovedAwayAndBackIsStillSent)
   transformOf(object)->setPosition({ 5, 0, 0 });
   transformOf(object)->setPosition({ 0, 0, 0 });
 
-  EXPECT_EQ(sentUuids(nextRunning(stream, scene)), std::set<std::string>{ idOf(object) });
+  EXPECT_EQ(wire.sentUuids(stream, nextRunning(stream, scene)), std::set<std::string>{ idOf(object) });
 }
 
 TEST(StateDeltaStream, AChildIsNotSentWhenOnlyItsParentMoves)
 {
+  DeltaWire wire;
   const auto scene = makeScene();
   const auto view = makeScene();
   const auto parent = addObject(scene, "Parent");
@@ -199,14 +175,15 @@ TEST(StateDeltaStream, AChildIsNotSentWhenOnlyItsParentMoves)
   transformOf(parent)->setPosition({ 10, 0, 0 });
   const auto delta = nextRunning(stream, scene);
 
-  EXPECT_EQ(sentUuids(delta), std::set<std::string>{ idOf(parent) });
+  EXPECT_EQ(wire.sentUuids(stream, delta), std::set<std::string>{ idOf(parent) });
 
-  deliver(delta, view);
+  wire.deliver(stream, delta, view);
   fixtures::expectNear(transformOf(viewOf(view, child))->getPosition(), glm::vec3(11, 0, 0));
 }
 
 TEST(StateDeltaStream, AnObjectAddedLaterIsSent)
 {
+  DeltaWire wire;
   const auto scene = makeScene();
   addObject(scene, "First");
   StateDeltaStream stream;
@@ -214,11 +191,12 @@ TEST(StateDeltaStream, AnObjectAddedLaterIsSent)
 
   const auto later = addObject(scene, "Later");
 
-  EXPECT_EQ(sentUuids(nextRunning(stream, scene)), std::set<std::string>{ idOf(later) });
+  EXPECT_EQ(wire.sentUuids(stream, nextRunning(stream, scene)), std::set<std::string>{ idOf(later) });
 }
 
 TEST(StateDeltaStream, AReparentedObjectIsSentAgain)
 {
+  DeltaWire wire;
   const auto scene = makeScene();
   addObject(scene, "First");
   const auto second = addObject(scene, "Second");
@@ -228,11 +206,12 @@ TEST(StateDeltaStream, AReparentedObjectIsSentAgain)
 
   child->setParent(second);
 
-  EXPECT_EQ(sentUuids(nextRunning(stream, scene)), std::set<std::string>{ idOf(child) });
+  EXPECT_EQ(wire.sentUuids(stream, nextRunning(stream, scene)), std::set<std::string>{ idOf(child) });
 }
 
 TEST(StateDeltaStream, AChildIsSentWhenItsParentLosesOrGainsItsTransform)
 {
+  DeltaWire wire;
   const auto scene = makeScene();
   const auto parent = addObject(scene, "Parent");
   const auto child = fixtures::addChildObject(scene, "Child", parent);
@@ -242,15 +221,16 @@ TEST(StateDeltaStream, AChildIsSentWhenItsParentLosesOrGainsItsTransform)
 
   parent->removeComponent(parentTransform);
 
-  EXPECT_EQ(sentUuids(nextRunning(stream, scene)), std::set<std::string>{ idOf(child) });
+  EXPECT_EQ(wire.sentUuids(stream, nextRunning(stream, scene)), std::set<std::string>{ idOf(child) });
 
   parent->addComponent(parentTransform);
 
-  EXPECT_EQ(sentUuids(nextRunning(stream, scene)), std::set<std::string>{ idOf(child) });
+  EXPECT_EQ(wire.sentUuids(stream, nextRunning(stream, scene)), std::set<std::string>{ idOf(child) });
 }
 
 TEST(StateDeltaStream, StoppingAndStartingSendsEveryObjectAgain)
 {
+  DeltaWire wire;
   const auto scene = makeScene();
   const auto objects = addObjects(scene, 3);
   scene.objectManager->start();
@@ -261,12 +241,13 @@ TEST(StateDeltaStream, StoppingAndStartingSendsEveryObjectAgain)
   scene.objectManager->stop();
   scene.objectManager->start();
 
-  EXPECT_EQ(sentUuids(nextRunning(stream, scene)),
+  EXPECT_EQ(wire.sentUuids(stream, nextRunning(stream, scene)),
             (std::set<std::string>{ idOf(objects[0]), idOf(objects[1]), idOf(objects[2]) }));
 }
 
 TEST(StateDeltaStream, AViewThatJoinsMidRunMatchesAfterOnlyTheFollowingDeltas)
 {
+  DeltaWire wire;
   const auto scene = makeScene();
   const auto view = makeScene();
   const auto objects = addObjects(scene, 3);
@@ -280,9 +261,9 @@ TEST(StateDeltaStream, AViewThatJoinsMidRunMatchesAfterOnlyTheFollowingDeltas)
   transformOf(objects[1])->setRotation({ 0, 90, 0 });
   snapshotInto(scene, view);
 
-  deliver(nextRunning(stream, scene), view);
+  wire.deliver(stream, nextRunning(stream, scene), view);
   transformOf(objects[2])->setScale({ 2, 2, 2 });
-  deliver(nextRunning(stream, scene), view);
+  wire.deliver(stream, nextRunning(stream, scene), view);
 
   for (const auto& object : objects)
   {
@@ -297,6 +278,7 @@ TEST(StateDeltaStream, AViewThatJoinsMidRunMatchesAfterOnlyTheFollowingDeltas)
 
 TEST(StateDeltaStream, ASleepingSceneStaysSilentUntilSomethingIsPushed)
 {
+  DeltaWire wire;
   const auto scene = makeScene();
   const auto floor = addObject(scene, "Floor", { 0, -1, 0 }, { 20, 1, 20 });
   fixtures::addBoxCollider(floor);
@@ -332,5 +314,5 @@ TEST(StateDeltaStream, ASleepingSceneStaysSilentUntilSomethingIsPushed)
   step();
   step();
 
-  EXPECT_EQ(sentUuids(nextRunning(stream, scene)), std::set<std::string>{ idOf(box) });
+  EXPECT_EQ(wire.sentUuids(stream, nextRunning(stream, scene)), std::set<std::string>{ idOf(box) });
 }

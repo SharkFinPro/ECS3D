@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include "DeltaWire.h"
 #include "Log.h"
 #include "Replication.h"
 #include "RingBufferSink.h"
@@ -71,35 +72,6 @@ namespace {
     message.write(1.0f / 60.0f);
   }
 
-  net::Message deltaOf(const Scene& scene)
-  {
-    net::Message message(net::MessageType::stateDelta);
-    replication::packStateDelta(message, *scene.objectManager);
-
-    return message;
-  }
-
-  // The uuid strings a delta carries, in the order it carries them. Reading them back is what lets a
-  // test say which entry sat where rather than assuming the sender's iteration order stays put.
-  std::vector<std::string> entryUuids(const net::Message& message)
-  {
-    net::MessageReader reader(message);
-
-    std::vector<std::string> uuidStrings;
-    static_cast<void>(reader.read<uint64_t>());
-    static_cast<void>(reader.read<float>());
-    const uint32_t count = reader.read<uint32_t>();
-    for (uint32_t i = 0; i < count; ++i)
-    {
-      uuidStrings.push_back(reader.readString());
-      static_cast<void>(reader.read<glm::vec3>());
-      static_cast<void>(reader.read<glm::vec3>());
-      static_cast<void>(reader.read<glm::vec3>());
-    }
-
-    return uuidStrings;
-  }
-
   // Mirrors MissedComponentEditLogTest's fixture: TearDown runs even when an ASSERT_* inside the test
   // body returns early, so a failing assertion can never leak the ring buffer sink or the lowered minimum
   // level into whichever test happens to run next.
@@ -132,6 +104,7 @@ namespace {
 
 TEST(StateDelta, ReproducesATransformOnTheReceivingScene)
 {
+  DeltaWire wire;
   const auto source = makeScene();
   const auto target = makeScene();
 
@@ -142,7 +115,7 @@ TEST(StateDelta, ReproducesATransformOnTheReceivingScene)
   transformOf(object)->setRotation({ 10, 20, 30 });
   transformOf(object)->setScale({ 2, 4, 8 });
 
-  replication::unpackStateDelta(*target.objectManager, deltaOf(source));
+  replication::unpackStateDelta(*target.objectManager, wire.pack(*source.objectManager), wire.view);
 
   const auto replicated = transformOf(findByName(target, "Object"));
 
@@ -156,6 +129,7 @@ TEST(StateDelta, ReproducesATransformOnTheReceivingScene)
 
 TEST(StateDelta, ApplyingAnUnchangedTransformLeavesTheWorldUpdateIDAlone)
 {
+  DeltaWire wire;
   const auto source = makeScene();
   const auto target = makeScene();
 
@@ -170,13 +144,13 @@ TEST(StateDelta, ApplyingAnUnchangedTransformLeavesTheWorldUpdateIDAlone)
   const auto firstID = firstView->getWorldUpdateID();
   const auto secondID = secondView->getWorldUpdateID();
 
-  replication::unpackStateDelta(*target.objectManager, deltaOf(source));
+  replication::unpackStateDelta(*target.objectManager, wire.pack(*source.objectManager), wire.view);
 
   EXPECT_EQ(firstView->getWorldUpdateID(), firstID);
   EXPECT_EQ(secondView->getWorldUpdateID(), secondID);
 
   transformOf(first)->setPosition({ 4, 5, 6 });
-  replication::unpackStateDelta(*target.objectManager, deltaOf(source));
+  replication::unpackStateDelta(*target.objectManager, wire.pack(*source.objectManager), wire.view);
 
   EXPECT_NE(firstView->getWorldUpdateID(), firstID);
   EXPECT_EQ(secondView->getWorldUpdateID(), secondID);
@@ -184,6 +158,7 @@ TEST(StateDelta, ApplyingAnUnchangedTransformLeavesTheWorldUpdateIDAlone)
 
 TEST(StateDelta, ADeltaThatDiffersInAnyOneVectorMovesTheWorldUpdateID)
 {
+  DeltaWire wire;
   const auto source = makeScene();
   const auto target = makeScene();
 
@@ -194,7 +169,7 @@ TEST(StateDelta, ADeltaThatDiffersInAnyOneVectorMovesTheWorldUpdateID)
   auto last = view->getWorldUpdateID();
   const auto expectChanged = [&]()
   {
-    replication::unpackStateDelta(*target.objectManager, deltaOf(source));
+    replication::unpackStateDelta(*target.objectManager, wire.pack(*source.objectManager), wire.view);
     EXPECT_NE(view->getWorldUpdateID(), last);
     last = view->getWorldUpdateID();
   };
@@ -211,6 +186,7 @@ TEST(StateDelta, ADeltaThatDiffersInAnyOneVectorMovesTheWorldUpdateID)
 
 TEST(StateDelta, SendsWhatARunningSceneShowsRatherThanWhatItWouldSave)
 {
+  DeltaWire wire;
   const auto source = makeScene();
   const auto target = makeScene();
 
@@ -223,7 +199,7 @@ TEST(StateDelta, SendsWhatARunningSceneShowsRatherThanWhatItWouldSave)
   source.objectManager->start();
   transformOf(object)->setPosition({ 4, 5, 6 });
 
-  replication::unpackStateDelta(*target.objectManager, deltaOf(source));
+  replication::unpackStateDelta(*target.objectManager, wire.pack(*source.objectManager), wire.view);
 
   EXPECT_EQ(transformOf(findByName(target, "Object"))->getLocalPosition(), glm::vec3(4, 5, 6));
 
@@ -234,6 +210,7 @@ TEST(StateDelta, SendsWhatARunningSceneShowsRatherThanWhatItWouldSave)
 
 TEST(StateDelta, CarriesLocalTransformsSoAHierarchyIsNotDoubleCounted)
 {
+  DeltaWire wire;
   const auto source = makeScene();
   const auto target = makeScene();
 
@@ -244,10 +221,10 @@ TEST(StateDelta, CarriesLocalTransformsSoAHierarchyIsNotDoubleCounted)
   transformOf(parent)->setPosition({ 10, 0, 0 });
   transformOf(child)->setPosition({ 1, 0, 0 });
 
-  const auto message = deltaOf(source);
-  EXPECT_EQ(entryUuids(message).size(), 2u);
+  const auto message = wire.pack(*source.objectManager);
+  EXPECT_EQ(wire.entryUuids(message).size(), 2u);
 
-  replication::unpackStateDelta(*target.objectManager, message);
+  replication::unpackStateDelta(*target.objectManager, message, wire.view);
 
   const auto replicatedChild = transformOf(findByName(target, "Child"));
 
@@ -260,6 +237,7 @@ TEST(StateDelta, CarriesLocalTransformsSoAHierarchyIsNotDoubleCounted)
 
 TEST(StateDelta, CarriesLocalTransformsUnderARotatedAndScaledParent)
 {
+  DeltaWire wire;
   const auto source = makeScene();
   const auto target = makeScene();
 
@@ -272,7 +250,7 @@ TEST(StateDelta, CarriesLocalTransformsUnderARotatedAndScaledParent)
   transformOf(parent)->setScale({ 2, 3, 4 });
   transformOf(child)->setPosition({ 1, 5, 2 });
 
-  replication::unpackStateDelta(*target.objectManager, deltaOf(source));
+  replication::unpackStateDelta(*target.objectManager, wire.pack(*source.objectManager), wire.view);
 
   const auto replicatedChild = transformOf(findByName(target, "Child"));
 
@@ -287,9 +265,10 @@ TEST(StateDelta, CarriesLocalTransformsUnderARotatedAndScaledParent)
 
 TEST(StateDelta, AnEmptySceneStillPacksACount)
 {
+  DeltaWire wire;
   const auto scene = makeScene();
 
-  const auto message = deltaOf(scene);
+  const auto message = wire.pack(*scene.objectManager);
 
   // The count leads the entries, so an empty scene is four bytes rather than nothing - and the receiver
   // reads a count of zero instead of running off the end of the payload.
@@ -301,6 +280,7 @@ TEST(StateDelta, AnEmptySceneStillPacksACount)
 
 TEST(StateDelta, TheTransformSettersNeverLetANonFiniteValueReachTheDelta)
 {
+  DeltaWire wire;
   const auto source = makeScene();
 
   const auto healthy = addObject(source, "Healthy");
@@ -325,7 +305,7 @@ TEST(StateDelta, TheTransformSettersNeverLetANonFiniteValueReachTheDelta)
   EXPECT_EQ(transformOf(spinning)->getLocalRotation(), glm::vec3(0, 0, 0));
   EXPECT_EQ(transformOf(scaled)->getLocalScale(), glm::vec3(1, 1, 1));
 
-  const auto sent = entryUuids(deltaOf(source));
+  const auto sent = wire.entryUuids(wire.pack(*source.objectManager));
 
   ASSERT_EQ(sent.size(), 5u);
   EXPECT_EQ(sent.front(), uuids::to_string(healthy->getUUID()));
@@ -333,6 +313,7 @@ TEST(StateDelta, TheTransformSettersNeverLetANonFiniteValueReachTheDelta)
 
 TEST(StateDelta, SkipsAnObjectWithNoTransformAtAll)
 {
+  DeltaWire wire;
   const auto source = makeScene();
 
   const auto healthy = addObject(source, "Healthy");
@@ -340,7 +321,7 @@ TEST(StateDelta, SkipsAnObjectWithNoTransformAtAll)
   auto bare = std::make_shared<Object>(std::vector<std::shared_ptr<Component>>{}, "Bare");
   source.objectManager->addObject(bare);
 
-  const auto sent = entryUuids(deltaOf(source));
+  const auto sent = wire.entryUuids(wire.pack(*source.objectManager));
 
   // Nothing in the engine builds one of these today, but the delta is the wrong place to find out: the
   // sender reads three vectors off a component that is not there.
@@ -350,6 +331,7 @@ TEST(StateDelta, SkipsAnObjectWithNoTransformAtAll)
 
 TEST_F(StateDeltaLogTest, LogsAnErrorOnceAndSkipsAnObjectWhoseTransformHasAForeignOwner)
 {
+  DeltaWire wire;
   const auto sink = addRingBuffer();
 
   const auto source = makeScene();
@@ -361,7 +343,7 @@ TEST_F(StateDeltaLogTest, LogsAnErrorOnceAndSkipsAnObjectWhoseTransformHasAForei
   // attaches it. Reach in directly to prove the guard fires if it ever did.
   transformOf(misowned)->setOwner(healthy.get());
 
-  const auto sent = entryUuids(deltaOf(source));
+  const auto sent = wire.entryUuids(wire.pack(*source.objectManager));
 
   ASSERT_EQ(sent.size(), 1u);
   EXPECT_EQ(sent.front(), uuids::to_string(healthy->getUUID()));
@@ -369,7 +351,7 @@ TEST_F(StateDeltaLogTest, LogsAnErrorOnceAndSkipsAnObjectWhoseTransformHasAForei
   // packStateDelta runs every server tick and the bad object stays bad forever, so a second call while
   // it is still foreign-owned must not log again - only the state going from healthy to broken is worth
   // an entry, not every tick it stays broken.
-  entryUuids(deltaOf(source));
+  wire.entryUuids(wire.pack(*source.objectManager));
 
   const auto entries = sink->snapshot();
   ASSERT_EQ(entries.size(), 1u);
@@ -379,16 +361,17 @@ TEST_F(StateDeltaLogTest, LogsAnErrorOnceAndSkipsAnObjectWhoseTransformHasAForei
 
   // Once repaired the object drops out of the reported set, so breaking it again is worth a second entry.
   transformOf(misowned)->setOwner(misowned.get());
-  ASSERT_EQ(entryUuids(deltaOf(source)).size(), 2u);
+  ASSERT_EQ(wire.entryUuids(wire.pack(*source.objectManager)).size(), 2u);
   ASSERT_EQ(sink->snapshot().size(), 1u);
 
   transformOf(misowned)->setOwner(healthy.get());
-  ASSERT_EQ(entryUuids(deltaOf(source)).size(), 1u);
+  ASSERT_EQ(wire.entryUuids(wire.pack(*source.objectManager)).size(), 1u);
   EXPECT_EQ(sink->snapshot().size(), 2u);
 }
 
 TEST_F(StateDeltaLogTest, ChecksForAForeignOwnerEvenOnAnObjectThatDidNotChange)
 {
+  DeltaWire wire;
   const auto sink = addRingBuffer();
 
   const auto source = makeScene();
@@ -398,7 +381,8 @@ TEST_F(StateDeltaLogTest, ChecksForAForeignOwnerEvenOnAnObjectThatDidNotChange)
   transformOf(misowned)->setOwner(healthy.get());
 
   net::Message message(net::MessageType::stateDelta);
-  const auto count = replication::packStateDelta(message, *source.objectManager, Transform::latestUpdateID());
+  const auto count =
+    replication::packStateDelta(message, *source.objectManager, wire.ids, Transform::latestUpdateID());
 
   EXPECT_EQ(count, 0u);
   EXPECT_EQ(sink->snapshot().size(), 1u);
@@ -406,6 +390,7 @@ TEST_F(StateDeltaLogTest, ChecksForAForeignOwnerEvenOnAnObjectThatDidNotChange)
 
 TEST(StateDelta, AnEntryForAnObjectTheReceiverDoesNotHaveDoesNotDerailTheRest)
 {
+  DeltaWire wire;
   const auto source = makeScene();
   const auto target = makeScene();
 
@@ -424,15 +409,15 @@ TEST(StateDelta, AnEntryForAnObjectTheReceiverDoesNotHaveDoesNotDerailTheRest)
   transformOf(unknown)->setPosition({ 2, 0, 0 });
   transformOf(third)->setPosition({ 3, 0, 0 });
 
-  const auto message = deltaOf(source);
+  const auto message = wire.pack(*source.objectManager);
 
   // Asserted rather than assumed: the whole point is an unresolvable entry with entries after it, and
   // if the sender's order ever changed this would quietly stop testing that.
-  const auto sent = entryUuids(message);
+  const auto sent = wire.entryUuids(message);
   ASSERT_EQ(sent.size(), 3u);
   ASSERT_EQ(sent[1], uuids::to_string(unknown->getUUID()));
 
-  replication::unpackStateDelta(*target.objectManager, message);
+  replication::unpackStateDelta(*target.objectManager, message, wire.view);
 
   // The unknown entry is skipped, but its bytes are still consumed - so everything after it lands where
   // it should instead of being read at an offset.
@@ -440,31 +425,33 @@ TEST(StateDelta, AnEntryForAnObjectTheReceiverDoesNotHaveDoesNotDerailTheRest)
   EXPECT_EQ(transformOf(findByName(target, "Third"))->getLocalPosition(), glm::vec3(3, 0, 0));
 }
 
-TEST(StateDelta, AnEntryWithAnUnreadableUuidDoesNotDerailTheRest)
+TEST(StateDelta, AnEntryWithAnUnknownIdDoesNotDerailTheRest)
 {
+  DeltaWire wire;
   const auto source = makeScene();
   const auto target = makeScene();
 
   const auto object = addObject(source, "Object");
   snapshotInto(source, target);
 
-  // Two entries by hand: a uuid that does not parse, then the real one. Same reasoning as above, for the
+  // Two entries by hand: an id the view was never told of, then a real one. Same reasoning as above, for the
   // other way an entry can be unusable.
+  const auto id = wire.assign(object->getUUID());
   net::Message message(net::MessageType::stateDelta);
   writeClock(message);
   message.write<uint32_t>(2);
 
-  message.writeString("not-a-uuid");
+  message.write<uint32_t>(id + 1);
   message.write(glm::vec3(0));
   message.write(glm::vec3(0));
   message.write(glm::vec3(0));
 
-  message.writeString(uuids::to_string(object->getUUID()));
+  message.write(id);
   message.write(glm::vec3(7, 8, 9));
   message.write(glm::vec3(90, 0, 0));
   message.write(glm::vec3(2, 2, 2));
 
-  replication::unpackStateDelta(*target.objectManager, message);
+  replication::unpackStateDelta(*target.objectManager, message, wire.view);
 
   const auto replicated = transformOf(findByName(target, "Object"));
 
@@ -479,25 +466,28 @@ TEST(StateDelta, AnEntryWithAnUnreadableUuidDoesNotDerailTheRest)
 
 TEST(StateDelta, ATruncatedDeltaThrowsAfterApplyingWhatItAlreadyRead)
 {
+  DeltaWire wire;
   const auto source = makeScene();
   const auto target = makeScene();
 
   const auto object = addObject(source, "Object");
   snapshotInto(source, target);
 
+  const auto id = wire.assign(object->getUUID());
+
   net::Message message(net::MessageType::stateDelta);
   writeClock(message);
   message.write<uint32_t>(2);
 
-  message.writeString(uuids::to_string(object->getUUID()));
+  message.write(id);
   message.write(glm::vec3(1, 2, 3));
   message.write(glm::vec3(0));
   message.write(glm::vec3(1));
 
-  // The second entry stops after its uuid.
-  message.writeString(uuids::to_string(object->getUUID()));
+  // The second entry stops after its id.
+  message.write(id);
 
-  EXPECT_THROW(replication::unpackStateDelta(*target.objectManager, message), std::runtime_error);
+  EXPECT_THROW(replication::unpackStateDelta(*target.objectManager, message, wire.view), std::runtime_error);
 
   // Entries are applied as they are read - nothing is staged and nothing is rolled back - so the first
   // one is already in the scene when the second runs out. Pinned because it is the opposite of what a
@@ -507,15 +497,17 @@ TEST(StateDelta, ATruncatedDeltaThrowsAfterApplyingWhatItAlreadyRead)
 
 TEST(StateDelta, AnEmptyPayloadThrowsRatherThanReadingACountThatIsNotThere)
 {
+  DeltaWire wire;
   const auto target = makeScene();
 
   const net::Message message(net::MessageType::stateDelta);
 
-  EXPECT_THROW(replication::unpackStateDelta(*target.objectManager, message), std::runtime_error);
+  EXPECT_THROW(replication::unpackStateDelta(*target.objectManager, message, wire.view), std::runtime_error);
 }
 
 TEST(StateDelta, TransformUnpackReadsPositionRotationScaleInThatOrderAndPackWritesIt)
 {
+  DeltaWire wire;
   // A round trip through pack and unpack would pass if both swapped the same two members, so each side is
   // pinned against hand-written order (position, rotation, scale, matching Transform::serialize and
   // packStateDelta), with three distinct vectors so a swap between any two lands on the wrong member.
@@ -547,14 +539,14 @@ TEST(StateDelta, TransformUnpackReadsPositionRotationScaleInThatOrderAndPackWrit
 
 TEST(StateDelta, TheClockMakesTheRoundTripAndEachEntryReportsIt)
 {
+  DeltaWire wire;
   const Scene source = makeScene();
   fixtures::addObject(source, "Mover");
 
-  net::Message message(net::MessageType::stateDelta);
-  replication::packStateDelta(message, *source.objectManager, 0, { 1234, 0.02f });
+  const auto message = wire.pack(*source.objectManager, { 1234, 0.02f });
 
   int entries = 0;
-  const auto clock = replication::readStateDelta(message,
+  const auto clock = replication::readStateDelta(message, wire.view,
     [&](const replication::StateDeltaEntry&, const replication::StateDeltaClock& header) {
       EXPECT_EQ(header.tick, 1234u);
       ++entries;
@@ -567,6 +559,7 @@ TEST(StateDelta, TheClockMakesTheRoundTripAndEachEntryReportsIt)
 
 TEST(StateDelta, AClockOutOfRangeIsRefusedBeforeAnyEntryIsApplied)
 {
+  DeltaWire wire;
   const Scene source = makeScene();
   const auto object = fixtures::addObject(source, "Mover");
   transformOf(object)->setPosition({ 1.0f, 2.0f, 3.0f });
@@ -587,16 +580,14 @@ TEST(StateDelta, AClockOutOfRangeIsRefusedBeforeAnyEntryIsApplied)
 
   for (const auto& clock : refused)
   {
-    net::Message message(net::MessageType::stateDelta);
-    replication::packStateDelta(message, *source.objectManager, 0, clock);
+    const auto message = wire.pack(*source.objectManager, clock);
 
-    EXPECT_THROW(replication::unpackStateDelta(*target.objectManager, message), std::runtime_error);
+    EXPECT_THROW(replication::unpackStateDelta(*target.objectManager, message, wire.view), std::runtime_error);
     EXPECT_EQ(transformOf(view)->getLocalPosition(), glm::vec3(1.0f, 2.0f, 3.0f));
   }
 
-  net::Message accepted(net::MessageType::stateDelta);
-  replication::packStateDelta(accepted, *source.objectManager, 0, { replication::maxStateDeltaTick, 1.0f });
-  replication::unpackStateDelta(*target.objectManager, accepted);
+  const auto accepted = wire.pack(*source.objectManager, { replication::maxStateDeltaTick, 1.0f });
+  replication::unpackStateDelta(*target.objectManager, accepted, wire.view);
 
   EXPECT_EQ(transformOf(view)->getLocalPosition(), glm::vec3(9.0f));
 }

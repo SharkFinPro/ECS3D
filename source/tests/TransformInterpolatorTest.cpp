@@ -1,4 +1,5 @@
 #include "TransformInterpolator.h"
+#include "DeltaWire.h"
 #include "Replication.h"
 #include "TestScene.h"
 #include "objects/Object.h"
@@ -32,6 +33,7 @@ namespace {
     std::shared_ptr<Transform> transform;
     double time = 100.0;
     TransformInterpolator interpolator{[this] { return time; }};
+    DeltaWire wire;
 
     Rig()
     {
@@ -67,14 +69,12 @@ namespace {
       transformOf(source)->setPosition(position);
       transformOf(source)->setRotation(rotation);
 
-      net::Message message(net::MessageType::stateDelta);
-      replication::packStateDelta(message, *server.objectManager, 0, { tick, tickSeconds });
-      return message;
+      return wire.pack(*server.objectManager, { tick, tickSeconds });
     }
 
     void send(const uint64_t tick, const glm::vec3& position, const glm::vec3& rotation = glm::vec3(0))
     {
-      interpolator.receive(*view.objectManager, deltaAt(tick, position, rotation));
+      interpolator.receive(*view.objectManager, deltaAt(tick, position, rotation), wire.view);
     }
 
     [[nodiscard]] float x() const

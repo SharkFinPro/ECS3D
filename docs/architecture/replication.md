@@ -10,7 +10,8 @@ packed binary blob built by `ProjectPacker` (the wire counterpart of `ProjectSer
 the JSON path for file save/load) — sent to the joining connection alone on join and rebroadcast to
 everyone after a structural change that is not [replayed](#replayed-edits); every view rebuilds from it,
 atomically (a malformed packet leaves the current project intact). Per-tick motion goes as a compact binary **stateDelta**
-(the server's tick, then uuid + local transform per changed object; `data/Replication.{h,cpp}`).
+(the server's tick, then a [short id](#short-object-ids) + local transform per changed object;
+`data/Replication.{h,cpp}`).
 A snapshot ends with the terrain descriptions of every terrain in the sender's `TerrainStore`. Chunk data never
 rides it: it travels in `terrainChunks` messages, which stream to joiners, upload from an editor and echo after edits.
 The terrain messages, revisions, streaming, upload, palette answers and the play restore are in
@@ -28,6 +29,27 @@ carry every later change. The transports queue each connection's messages in ord
 too far behind or fails a send, so a live connection misses none; a view that joins again starts from a snapshot.
 
 A view draws what the deltas carry [a little in the past](#drawing-the-deltas).
+
+### Short object ids
+
+A delta entry names its object by a `uint32`, not by uuid (`data/ObjectIds.{h,cpp}`). One moving object costs 40
+bytes a tick: the id and three vectors. With the 36 character uuid text it cost 76, so 1000 moving objects at 60
+ticks a second take 2.4 MB/s of payload for each view instead of 4.56 MB/s. Learning an id costs 20 bytes once.
+
+The server's `ServerObjectIds` gives an object an id the first time a delta has to name it. Ids start at 1, only
+grow and are never used again while the server runs. Once all are used, the server logs an error and leaves objects
+without one out of the deltas.
+
+An `objectIds` message is a `uint32` count and that many pairs of id and 16 byte uuid. The server sends it to the
+joined connections ahead of the delta that first uses the ids, and the whole table to a joiner after its snapshot.
+It is not droppable. A nil uuid retires an id. Before each delta of a changed scene structure, the server retires
+the ids of uuids the current scene no longer holds, so destroyed objects and a scene left behind do not grow the
+tables. An object that comes back under its uuid first (an undo, or a stop rebuilding the tree) keeps its id, and
+one that comes back later gets a new one.
+
+A view's `ViewObjectIds` changes only through these messages, so it cannot drop an id the server still uses. It
+looks the uuid up in the scene it shows, ignores an entry with an unknown id or uuid, and forgets the table with the
+connection. A malformed message (a count that does not match the payload, or id 0) is refused whole.
 
 Edits flow the other way as typed commands (`editComponent`, `sceneEdit`, `sceneControl`, `loadProject`, `addAsset`,
 `renameAsset`, `removeAsset`, `projectRoot`, `terrainEdit`, and the editor's `terrainChunks` upload) that only a

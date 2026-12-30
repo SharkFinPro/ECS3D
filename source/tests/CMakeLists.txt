@@ -301,6 +301,7 @@ add_executable(${PROJECT_NAME}
   ObjectDestroyedTest.cpp
   SerializationRoundTripTest.cpp
   ProjectSerializerLogTest.cpp
+  ObjectIdsTest.cpp
   StateDeltaTest.cpp
   StateDeltaStreamTest.cpp
   TransformInterpolatorTest.cpp

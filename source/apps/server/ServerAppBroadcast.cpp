@@ -135,6 +135,10 @@ void ServerApp::sendJoinReply(const int32_t connId)
 {
   m_netServer->sendTo(connId, replication::buildEditStatus(m_options.editMode));
   sendSnapshotTo(connId, net::SnapshotReason::join);
+  if (const auto table = m_stateDeltaStream.objectIdTable())
+  {
+    m_netServer->sendTo(connId, *table);
+  }
   greetWithScriptFaults(connId);
 }
 
@@ -288,10 +292,18 @@ void ServerApp::broadcastStateDelta()
     return;
   }
 
-  if (const auto message = m_stateDeltaStream.next(*scene->getObjectManager(), m_sceneManager->getSceneStatus(),
-                                                   { m_simulationTick, m_fixedUpdateDt }))
+  const auto delta = m_stateDeltaStream.next(*scene->getObjectManager(), m_sceneManager->getSceneStatus(),
+                                             { m_simulationTick, m_fixedUpdateDt });
+
+  // Ahead of the delta that uses them.
+  if (const auto ids = m_stateDeltaStream.takeObjectIds())
   {
-    m_netServer->broadcast(*message);
+    m_netServer->sendToConnections({ m_joinedConnections.begin(), m_joinedConnections.end() }, *ids);
+  }
+
+  if (delta)
+  {
+    m_netServer->broadcast(*delta);
   }
 }
 
