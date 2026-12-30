@@ -94,6 +94,15 @@ TEST(FirstPersonTemplate, ProjectLoadsWithMainAsTheCurrentScene)
   EXPECT_EQ(project.sceneManager.getScenes().size(), 1u);
 }
 
+TEST(FirstPersonTemplate, ThePlayersOwnViewLeavesItsBodyOut)
+{
+  const auto prefab = projectJson(templateFolder).at("assets").at("prefabs").at(0);
+  ASSERT_EQ(prefab.at("name"), "Player");
+  const auto player = prefab.at("body");
+
+  EXPECT_TRUE(componentOf(player, "ModelRenderer").at("hiddenFromOwnCamera").get<bool>());
+}
+
 TEST(FirstPersonTemplate, GroundIsFortyByFortyOfFourGridTiles)
 {
   LoadedTemplate project(templateFolder);

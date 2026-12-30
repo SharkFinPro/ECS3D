@@ -219,6 +219,9 @@ itself is drawn at its previewed Transform. A previewed child composes with its 
 that changes both draws the child at neither pose. `transformPushID` marks a previewed transform so `TransformPushGate`
 pushes on the way into and out of a preview.
 
+`PlayerViews.h` decides which views a model or emitter is drawn in
+([camera-and-input.md](camera-and-input.md)).
+
 `ModelSurface.h` hands a `ModelRenderer`'s two-sided, alpha cutoff and texture settings to its render object each
 frame. Of the scroll, only the speed is replicated: the engine accumulates the distance per render object from its own
 frame clock, so the phase is per view, and a scrolling object sends nothing per tick.

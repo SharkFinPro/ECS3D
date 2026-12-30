@@ -1,5 +1,6 @@
 #include "ParticleEmitterEditor.h"
 #include "AssetSlot.h"
+#include "PlayerVisibilityRows.h"
 #include "../AssetDisplay.h"
 #include "../AssetDragDrop.h"
 #include "../ComponentEditor.h"
@@ -74,6 +75,12 @@ void registerParticleEmitterEditor(ComponentEditor& componentEditor,
       if (gc::accentCheckbox("Destroy When Finished", &destroyWhenFinished, mixed.contains("destroyWhenFinished")))
       {
         emitter->setDestroyWhenFinished(destroyWhenFinished);
+        edited = true;
+      }
+
+      if (auto visibility = emitter->getVisibility(); drawPlayerVisibilityRows(visibility, mixed))
+      {
+        emitter->setVisibility(visibility);
         edited = true;
       }
     }

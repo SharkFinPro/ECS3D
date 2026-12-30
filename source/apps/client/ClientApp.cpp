@@ -748,6 +748,8 @@ void ClientApp::variableUpdate()
     if (const auto scene = m_sceneManager->getCurrentScene())
     {
       m_renderSystem->setParticleFrame({m_sceneStatus, false, false});
+      m_renderSystem->setViewer(PlayerViewer<vke::ViewMask>{
+        m_playerSlot < 0 ? std::nullopt : std::optional(m_playerSlot), m_sceneView->getViewMask() });
       m_renderSystem->variableUpdate(*scene->getObjectManager(), *m_assetCache);
 
       m_renderSystem->setShownScene(m_projectPacker->getProjectLoadId(), scene->getUUID());

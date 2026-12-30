@@ -97,6 +97,25 @@ The scene window is the viewport. By default it looks through the Editor Camera,
   where they are, as do collider outlines, the transform gizmo and the view through a scene camera. The Inspector
   keeps showing the scene's own values.
 
+### Hiding drawings from players
+
+Model Renderer and Particle Emitter have two settings that decide which players' views draw them:
+
+- **Hidden From Own Camera** leaves the object out of the view of the player who owns it. The owner is the player
+  of the nearest Player Controller on the object or above it in the tree. Use it on a first-person body. A hidden
+  model still casts its shadow, and others see it as usual.
+- **Visible To Players** chooses the player slots that see it, everyone by default. Untick boxes, or use No One.
+  A player who does not see a model gets no shadow of it either. Slots 64 and up, and a client with no slot, see
+  it only when every box is ticked.
+
+The editor's scene view always shows everything. Check the result in a client.
+
+These settings hide **drawing only**. Every client still receives the object, its position and its components,
+so do not rely on them to keep a secret from a modified client. Lights, sounds and colliders are not affected.
+
+Scripts use `setHiddenFromOwnCamera`, `setVisibleToPlayers`, `showOnlyTo(slot)` and `showToAll()`, and the matching
+getters, on `ModelRenderer` and `ParticleEmitter`. `showOnlyTo` returns false for a slot outside 0 to 63.
+
 ### The transform gizmo
 
 The selected object shows a gizmo for moving, rotating or scaling it.

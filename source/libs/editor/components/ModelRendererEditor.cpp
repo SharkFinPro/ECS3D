@@ -1,5 +1,6 @@
 #include "ModelRendererEditor.h"
 #include "AssetSlot.h"
+#include "PlayerVisibilityRows.h"
 #include "../ComponentEditor.h"
 #include "../AssetDragDrop.h"
 #include "../GuiComponents.h"
@@ -105,6 +106,12 @@ void registerModelRendererEditor(ComponentEditor& componentEditor,
       ImGui::Spacing();
 
       edited |= drawSurfaceRows(*modelRenderer, mixed);
+
+      if (auto visibility = modelRenderer->getVisibility(); drawPlayerVisibilityRows(visibility, mixed))
+      {
+        modelRenderer->setVisibility(visibility);
+        edited = true;
+      }
 
       ImGui::Spacing();
 

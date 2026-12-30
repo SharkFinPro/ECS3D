@@ -84,6 +84,7 @@
             {
               "type": "ModelRenderer",
               "shouldRender": true,
+              "hiddenFromOwnCamera": true,
               "reflectivity": 0.0,
               "modelUUID": "bcf01ddf-e82a-4ed1-90a7-b93b4184f647",
               "textureUUID": "a3628d76-f753-4e27-be83-35744d1ac44d",

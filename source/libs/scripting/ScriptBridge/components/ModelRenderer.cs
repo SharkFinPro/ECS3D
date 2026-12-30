@@ -24,6 +24,10 @@ public unsafe struct ModelRendererBindings
     public delegate* unmanaged<IntPtr, float, float, void> setTextureScrollSpeed;
     public delegate* unmanaged<IntPtr, float> getAlphaCutoff;
     public delegate* unmanaged<IntPtr, float, void> setAlphaCutoff;
+    public delegate* unmanaged<IntPtr, bool> getHiddenFromOwnCamera;
+    public delegate* unmanaged<IntPtr, bool, void> setHiddenFromOwnCamera;
+    public delegate* unmanaged<IntPtr, ulong> getVisibleToPlayers;
+    public delegate* unmanaged<IntPtr, ulong, void> setVisibleToPlayers;
 }
 
 // What an object looks like: its model/texture asset and whether it renders at all. Reached via
@@ -38,6 +42,10 @@ public unsafe struct ModelRendererBindings
 // setModel/setTexture take an asset uuid (as shown by the editor's asset browser) and return false without
 // changing anything when it doesn't name a registered asset of the right type - swapping in a texture uuid
 // for the model (or vice versa) fails safely instead of corrupting the renderer.
+//
+// hiddenFromOwnCamera leaves the object out of the view of the player who owns it: the nearest PlayerController on it
+// or above it holds that player's slot. visibleToPlayers has bit n set for each player slot n (0 to 63) that sees it;
+// showOnlyTo returns false, changing nothing, for a slot outside that range. These hide drawing only, not data.
 public unsafe class ModelRenderer
 {
     private readonly IntPtr _uuid;
@@ -134,4 +142,25 @@ public unsafe class ModelRenderer
         NativeBindings.ModelRenderer.setTextureScrollSpeed(_uuid, x, y);
 
     public void setTextureScrollSpeed(Vector2 speed) => setTextureScrollSpeed(speed.X, speed.Y);
+
+    public bool getHiddenFromOwnCamera() => NativeBindings.ModelRenderer.getHiddenFromOwnCamera(_uuid);
+
+    public void setHiddenFromOwnCamera(bool hidden) => NativeBindings.ModelRenderer.setHiddenFromOwnCamera(_uuid, hidden);
+
+    public ulong getVisibleToPlayers() => NativeBindings.ModelRenderer.getVisibleToPlayers(_uuid);
+
+    public void setVisibleToPlayers(ulong players) => NativeBindings.ModelRenderer.setVisibleToPlayers(_uuid, players);
+
+    public bool showOnlyTo(int playerSlot)
+    {
+        if (playerSlot < 0 || playerSlot >= 64)
+        {
+            return false;
+        }
+
+        setVisibleToPlayers(1UL << playerSlot);
+        return true;
+    }
+
+    public void showToAll() => setVisibleToPlayers(ulong.MaxValue);
 }

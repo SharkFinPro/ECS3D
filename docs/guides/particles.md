@@ -111,7 +111,8 @@ flight move with the object (Local) or stay where they were emitted (World, the 
 
 Reach an emitter from a script with `World.tryGetParticleEmitter(uuid, out ParticleEmitter emitter)`. It has
 `play()`, `stop()`, `restart()`, `getPlaying()`, `getSpeed()`, `setSpeed(float)`, `getEffectUUID()` and
-`setEffect(string)`, which returns false and changes nothing when the uuid is not a particle effect.
+`setEffect(string)`, which returns false and changes nothing when the uuid is not a particle effect. To draw an
+effect for some players only, see [Hiding drawings from players](editor-basics.md#hiding-drawings-from-players).
 
 To play an effect where there is no emitter, call `World.spawnEffect(effectUuid, position)`, with an optional
 rotation in degrees as a third argument. It creates an object that plays the effect and returns its uuid, or an

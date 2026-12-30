@@ -57,7 +57,8 @@ void ParticleBridge::Instance::setEmitting(const bool emit)
 
 void ParticleBridge::update(const ObjectManager& objectManager, GpuAssetCache& assetCache,
                             const std::span<const uuids::uuid> highlightUUIDs, const ParticleFrameContext& context,
-                            const vke::ViewMask viewMask, const ScenePreviewOverlay* scenePreview)
+                            const vke::ViewMask viewMask, const ScenePreviewOverlay* scenePreview,
+                            const std::optional<PlayerViewer<vke::ViewMask>>& viewer)
 {
   const auto now = std::chrono::steady_clock::now();
   const float frameDelta = m_lastUpdate
@@ -92,8 +93,12 @@ void ParticleBridge::update(const ObjectManager& objectManager, GpuAssetCache& a
     frame.effectLooping = !effect || !effect->finiteDuration();
     frame.finished = instanceFinished(instance);
 
+    // An emitter this viewer does not see is still submitted, in no view, so its effect keeps time.
+    const auto views = drawnViews(components.particleEmitter->getVisibility(), *object, viewer, viewMask)
+                         .value_or(vke::ViewMask::none());
+
     step(uuid, instance, *components.particleEmitter, objectMatrix(*components.transform), effect, assetCache, frame,
-         viewMask);
+         views);
   }
 
   // Dropping the last reference retires a system's buffers once no frame in flight uses them.

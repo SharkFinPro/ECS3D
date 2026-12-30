@@ -193,6 +193,30 @@ namespace {
     EXPECT_EQ(renderer->getTextureScrollSpeed(), glm::vec2(-1.0f, 4.0f));
   }
 
+  TEST_F(ModelRendererBindingsTest, VisibilityBindingsRecordOnlyRealChanges)
+  {
+    EXPECT_FALSE(bindings.getHiddenFromOwnCamera(uuid.c_str()));
+    EXPECT_EQ(bindings.getVisibleToPlayers(uuid.c_str()), PlayerVisibility::everyPlayer);
+
+    bindings.setHiddenFromOwnCamera(uuid.c_str(), true);
+    EXPECT_EQ(BindingContext::takeComponentEdits().size(), 1u);
+    bindings.setVisibleToPlayers(uuid.c_str(), 4u);
+    EXPECT_EQ(BindingContext::takeComponentEdits().size(), 1u);
+
+    bindings.setHiddenFromOwnCamera(uuid.c_str(), true);
+    bindings.setVisibleToPlayers(uuid.c_str(), 4u);
+    EXPECT_TRUE(BindingContext::takeComponentEdits().empty());
+
+    EXPECT_TRUE(bindings.getHiddenFromOwnCamera(uuid.c_str()));
+    EXPECT_EQ(bindings.getVisibleToPlayers(uuid.c_str()), 4u);
+    EXPECT_EQ(renderer->getVisibility(), (PlayerVisibility{ true, 4u }));
+
+    const auto missing = uuids::to_string(unknownUUID());
+    bindings.setVisibleToPlayers(missing.c_str(), 1u);
+    EXPECT_EQ(bindings.getVisibleToPlayers(missing.c_str()), 0u);
+    EXPECT_TRUE(BindingContext::takeComponentEdits().empty());
+  }
+
   TEST_F(ModelRendererBindingsTest, AlphaCutoffBindingClampsAndRecordsOnlyRealChanges)
   {
     bindings.setAlphaCutoff(uuid.c_str(), 2.0f);

@@ -216,6 +216,8 @@ add_library(${PROJECT_NAME}
   objects/components/LightRenderer.h
   objects/components/ParticleEmitter.cpp
   objects/components/ParticleEmitter.h
+  objects/components/PlayerVisibility.cpp
+  objects/components/PlayerVisibility.h
   objects/components/collisions/Collider.cpp
   objects/components/collisions/Collider.h
   objects/components/collisions/BoxCollider.cpp

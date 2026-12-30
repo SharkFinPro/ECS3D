@@ -145,8 +145,10 @@ namespace {
         // These default to their upper limit, so they can only change downwards.
         return value.get<double>() + (field == "volume" || field == "fogColor" ? -0.25 : 0.25);
       case nlohmann::json::value_t::number_integer:
-      case nlohmann::json::value_t::number_unsigned:
         return changedInteger(value.get<std::int64_t>());
+      case nlohmann::json::value_t::number_unsigned:
+        // A full 64-bit mask does not fit a signed integer.
+        return value.get<std::uint64_t>() == 0 ? std::uint64_t{ 1 } : value.get<std::uint64_t>() - 1;
       case nlohmann::json::value_t::boolean:
         return !value.get<bool>();
       case nlohmann::json::value_t::string:

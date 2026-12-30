@@ -137,6 +137,11 @@ vke::ViewMask RenderSystem::sceneViewMask() const
   return m_sceneViewMask;
 }
 
+void RenderSystem::setViewer(const std::optional<PlayerViewer<vke::ViewMask>>& viewer)
+{
+  m_viewer = viewer;
+}
+
 void RenderSystem::drawIsolatedParticleEffect(GpuAssetCache& assetCache, const std::optional<uuids::uuid>& effect,
                                               const ParticlePreviewOverride& preview, const vke::ViewMask viewMask)
 {
@@ -208,10 +213,11 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
     if (const auto modelRenderer = components.modelRenderer;
         modelRenderer && modelRenderer->getShouldRender() && modelRenderer->canRender())
     {
-      const auto renderObject = assetCache.getRenderObject(uuid,
-                                                           modelRenderer->getModelUUID(),
-                                                           modelRenderer->getTextureUUID(),
-                                                           modelRenderer->getSpecularMapUUID());
+      const auto views = drawnViews(modelRenderer->getVisibility(), *object, m_viewer, m_sceneViewMask);
+      const auto renderObject = views
+        ? assetCache.getRenderObject(uuid, modelRenderer->getModelUUID(), modelRenderer->getTextureUUID(),
+                                     modelRenderer->getSpecularMapUUID())
+        : nullptr;
 
       if (renderObject)
       {
@@ -230,7 +236,7 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
         renderer->getRenderingManager()->getRenderer3D()->renderPickableObject(
           renderObject,
           vke::PipelineType::object,
-          m_sceneViewMask
+          *views
         );
 
         notePickOwner(renderObject.get(), uuid);
@@ -476,7 +482,7 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
 
   // Particle systems submitted after the compute is recorded are ignored, so they go in before render().
   m_particleBridge.update(objectManager, assetCache, highlightUUIDs, m_particleFrame, m_sceneViewMask,
-                          &m_scenePreview);
+                          &m_scenePreview, m_viewer);
 
   // Release every render resource keyed by a uuid no longer in the scene (object deleted, scene
   // switched, project reloaded) - otherwise these caches grow for the life of the process, and a
