@@ -260,8 +260,7 @@ public class LauncherShellTests
 
     var watch = coordinator.LaunchClientAsync(() => LaunchResult.Started(client), cancel.Token);
     cancel.Cancel();
-    await watch;
-    client.Exit(1);
+    await watch.WaitAsync(TimeSpan.FromSeconds(5));
 
     Assert.Empty(recorder.Notices);
     Assert.Same(client, Assert.Single(ended));
