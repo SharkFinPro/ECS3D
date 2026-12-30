@@ -17,9 +17,9 @@
 // reach a client, since deleteObjectsMarkedForDeletion runs after this tick's structural broadcast.
 //
 // addComponent/removeComponent apply to the object immediately, not buffered past the current tick:
-// Object::addComponent/removeComponent for a non-Script type only ever touch m_components (the object's
-// own ComponentType-keyed map), a map ScriptSystem's fixedUpdate/variableUpdate loops (which range over
-// the ObjectManager's object list and each object's m_scripts vector) do not read - so mutating one
+// Object::addComponent/removeComponent for a non-Script type only ever touch the object's ComponentType-keyed
+// map and the manager's per-type lists. ScriptSystem's fixedUpdate/variableUpdate loops (which range over
+// the ObjectManager's object list and each object's m_scripts vector) read neither - so mutating one
 // object's non-script components mid-pass leaves both loops' iterators alone, even when the object being
 // mutated is the one currently running. hasComponent called later in the same tick already sees the
 // change. Replication is still deferred and batched: the changed object's uuid is recorded on

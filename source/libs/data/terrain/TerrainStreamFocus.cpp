@@ -27,11 +27,12 @@ namespace terrain
   {
     const Object* owner = nullptr;
 
+    // getComponent measured faster than findComponent in this file; measure before converting.
     for (const auto* object : objects.getObjectsWith(ComponentType::collider))
     {
-      const auto component = object->findComponent<Terrain>(ComponentType::collider);
+      const auto component = object->getComponent<Terrain>(ComponentType::collider);
       if (!component || component->getTerrainUUID() != terrain ||
-          !object->findComponent<Transform>(ComponentType::transform))
+          !object->getComponent<Transform>(ComponentType::transform))
       {
         continue;
       }
@@ -47,7 +48,7 @@ namespace terrain
       return worldPoint;
     }
 
-    const auto transform = owner->findComponent<Transform>(ComponentType::transform);
+    const auto transform = owner->getComponent<Transform>(ComponentType::transform);
     const glm::vec3 local = glm::inverse(transform->getOrientation()) * (worldPoint - transform->getPosition());
 
     // A description is validated, so this only protects other callers from a NaN focus.
@@ -65,9 +66,9 @@ namespace terrain
 
     for (const auto* object : objects.getObjectsWith(ComponentType::playerController))
     {
-      const auto controller = object->findComponent<PlayerController>(ComponentType::playerController);
+      const auto controller = object->getComponent<PlayerController>(ComponentType::playerController);
       if (!controller || controller->getPlayerSlot() != slot ||
-          !object->findComponent<Transform>(ComponentType::transform))
+          !object->getComponent<Transform>(ComponentType::transform))
       {
         continue;
       }
@@ -83,6 +84,6 @@ namespace terrain
       return std::nullopt;
     }
 
-    return found->findComponent<Transform>(ComponentType::transform)->getPosition();
+    return found->getComponent<Transform>(ComponentType::transform)->getPosition();
   }
 }

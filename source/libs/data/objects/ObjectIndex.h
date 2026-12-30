@@ -22,8 +22,9 @@ struct ListedObject {
   uint64_t order;
 };
 
-// An ObjectManager's uuid and name lookups and its per-component lists of placed objects. It holds no references: the manager removes an object before it
-// lets go of it. Where keys repeat, the object first in getAllObjects() order wins, then the pending ones.
+// An ObjectManager's uuid and name lookups and its per-component lists of placed objects. It holds no references:
+// the manager removes an object before it lets go of it. Where keys repeat, the object first in getAllObjects()
+// order wins, then the pending ones.
 class ObjectIndex {
 public:
   ObjectIndex() = default;

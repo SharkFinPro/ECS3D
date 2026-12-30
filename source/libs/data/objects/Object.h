@@ -201,7 +201,9 @@ std::shared_ptr<T> Object::getComponent(const ComponentType type) const
   if constexpr (std::is_final_v<T>)
   {
     // Nothing derives from T, so matching the dynamic type is the whole dynamic cast.
-    return component && typeid(*component) == typeid(T) ? std::static_pointer_cast<T>(std::move(component)) : nullptr;
+    const Component* raw = component.get();
+
+    return raw && typeid(*raw) == typeid(T) ? std::static_pointer_cast<T>(std::move(component)) : nullptr;
   }
   else
   {
