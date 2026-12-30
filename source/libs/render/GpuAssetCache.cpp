@@ -699,6 +699,31 @@ terrain::TerrainSurfaceStatus GpuAssetCache::terrainSurfaceStatus(const uuids::u
   return status;
 }
 
+float GpuAssetCache::terrainPendingNear(const uuids::uuid& terrainUUID, const terrain::SampleBox& held,
+                                        const glm::vec3 localPoint, const float radius) const
+{
+  const auto it = m_terrainSurfaces.find(terrainUUID);
+  if (it == m_terrainSurfaces.end())
+  {
+    return 1.0f;
+  }
+
+  const CachedTerrainSurface& cached = it->second;
+  const bool stuck = cached.loggedTooLarge || cached.failedFor.has_value();
+
+  if (!cached.current)
+  {
+    return stuck ? 0.0f : 1.0f;
+  }
+
+  if (!stuck && !terrain::surfaceHolds(cached.currentBounds, cached.desired, held))
+  {
+    return 1.0f;
+  }
+
+  return cached.current->pendingFraction(localPoint, radius);
+}
+
 void GpuAssetCache::trimTerrainSurfaces(const std::unordered_set<uuids::uuid>& drawnTerrains)
 {
   for (auto it = m_terrainSurfaces.begin(); it != m_terrainSurfaces.end();)

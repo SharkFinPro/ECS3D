@@ -18,6 +18,7 @@
 #include <scenes/SceneAsset.h>
 #include <terrain/TerrainBinding.h>
 #include <terrain/TerrainStore.h>
+#include <terrain/TerrainStreamFocus.h>
 #include <objects/ObjectManager.h>
 #include <objects/Object.h>
 #include <GpuAssetCache.h>
@@ -54,6 +55,7 @@
 #include <RenderingTypeConversion.h>
 #include <SettingsStore.h>
 #include <imgui.h>
+#include <glm/matrix.hpp>
 #include <algorithm>
 #include <chrono>
 #include <exception>
@@ -201,6 +203,7 @@ void ClientApp::run()
       if (m_joined && m_netClient->takeConnectionLost())
       {
         m_connectionLost = true;
+        m_loading.cancel();
         m_connectionNotice = "Connection to the server was lost.";
         m_scriptFaults.clear();
         m_objectIds.clear();
@@ -213,9 +216,15 @@ void ClientApp::run()
 
       updateCursorLock();
 
-      if (m_joined)
+      if (m_joined && !m_loading.covering())
       {
         sendInput();
+      }
+      else if (m_joined)
+      {
+        // Dropped rather than replayed at the player once the screen lifts, and the held state is then sent anew.
+        static_cast<void>(m_keyEventRecorder->take());
+        m_inputSent = false;
       }
     }
 
@@ -247,7 +256,7 @@ void ClientApp::updateCursorLock()
 {
   auto inputs = m_cursorGrab->readInputs(*m_sceneView);
   inputs.wanted = m_cursorWanted && !m_connectionLost;
-  inputs.menuOpen = inputs.menuOpen || m_showSoundControls || m_connector || !m_connectionNotice.empty();
+  inputs.menuOpen = inputs.menuOpen || m_showSoundControls || m_connector || m_loading.covering() || !m_connectionNotice.empty();
   inputs.sceneRunning = m_sceneStatus == SceneStatus::running;
   inputs.throughPlayerCamera = resolvePlayerCamera().has_value();
 
@@ -627,6 +636,8 @@ void ClientApp::joinServer()
   net::Message message(net::MessageType::join);
   message.write(m_joinNonce);
   m_netClient->send(message);
+
+  beginLoading();
 }
 
 void ClientApp::stopSpawnedServer()
@@ -722,7 +733,7 @@ void ClientApp::toggleFullscreen()
   Log::info(LogCategory::client, fullscreen ? "Switched to fullscreen." : "Switched to windowed mode.");
 }
 
-void ClientApp::variableUpdate() const
+void ClientApp::variableUpdate()
 {
   {
     ECS3D_PROFILE_SCOPE("Scene prep");
@@ -747,6 +758,8 @@ void ClientApp::variableUpdate() const
     }
   }
 
+  updateLoading();
+
   {
     ECS3D_PROFILE_SCOPE("Audio");
 
@@ -758,6 +771,85 @@ void ClientApp::variableUpdate() const
 
     m_renderer->render();
   }
+}
+
+void ClientApp::beginLoading()
+{
+  m_loading.begin();
+  // Unfocused, with no keys or buttons.
+  m_netClient->send(replication::buildInputState({}));
+}
+
+void ClientApp::updateLoading()
+{
+  if (!m_loading.covering())
+  {
+    return;
+  }
+
+  SceneLoadingStatus status;
+
+  if (!m_loading.awaitingSnapshot())
+  {
+    const auto scene = m_sceneManager->getCurrentScene();
+    const auto camera = glm::vec3(glm::inverse(m_renderSystem->viewParams(*m_assetCache).view)[3]);
+
+    status = scene ? sceneLoadingStatus(*scene->getObjectManager(), *m_terrainStore, camera,
+                                        m_loading.focuses(),
+                                        [this](const uuids::uuid& terrain, const terrain::SampleBox& held,
+                                               const glm::vec3 point, const float radius) {
+                                          return m_assetCache->terrainPendingNear(terrain, held, point, radius);
+                                        })
+                   : SceneLoadingStatus{ true, 1.0f, false };
+    status.playerCameraMissing = m_sceneStatus == SceneStatus::running && m_playerSlot >= 0
+      && !resolvePlayerCamera().has_value();
+  }
+
+  switch (m_loading.update(status))
+  {
+    case LoadingGate::Event::loaded:
+      Log::info(LogCategory::client, "Scene loaded in " + std::to_string(m_loading.elapsedSeconds()) + " s.");
+      break;
+    case LoadingGate::Event::timedOut:
+      Log::warn(LogCategory::client, "The scene was still loading after "
+        + std::to_string(static_cast<int>(loadingTimeLimitSeconds)) + " s; showing it as it is.");
+      break;
+    case LoadingGate::Event::none:
+      displayLoading();
+      break;
+  }
+}
+
+void ClientApp::displayLoading() const
+{
+  const auto viewport = ImGui::GetMainViewport();
+  ImGui::SetNextWindowPos(viewport->Pos);
+  ImGui::SetNextWindowSize(viewport->Size);
+
+  // Stays behind the other windows, so notices and overlays remain readable.
+  constexpr auto flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove
+    | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus
+    | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav;
+
+  ImVec4 background = ImGui::GetStyleColorVec4(ImGuiCol_WindowBg);
+  background.w = 1.0f;
+  ImGui::PushStyleColor(ImGuiCol_WindowBg, background);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+
+  if (ImGui::Begin("Loading", nullptr, flags))
+  {
+    constexpr float barWidth = 320.0f;
+    const float left = (viewport->Size.x - barWidth) * 0.5f;
+
+    ImGui::SetCursorPos(ImVec2(left, viewport->Size.y * 0.5f - ImGui::GetTextLineHeightWithSpacing()));
+    ImGui::TextUnformatted("Loading...");
+    ImGui::SetCursorPosX(left);
+    ImGui::ProgressBar(m_loading.progress(), ImVec2(barWidth, 0.0f));
+  }
+  ImGui::End();
+
+  ImGui::PopStyleVar();
+  ImGui::PopStyleColor();
 }
 
 void ClientApp::updateAudio() const
@@ -868,13 +960,29 @@ void ClientApp::handleSnapshot(const net::Message& message)
   // Full state on join: rebuild the replicated scene from the packed project blob.
   m_projectPacker->unpack(message);
   m_driftDetector.noteSnapshot();
-  m_terrainSync.observeSnapshot(*m_terrainStore, m_projectPacker->getProjectLoadId());
+  const bool newProject = m_terrainSync.observeSnapshot(*m_terrainStore, m_projectPacker->getProjectLoadId());
   m_lastSnapshotBytes = message.size();
 
   const auto scene = m_sceneManager->getCurrentScene();
   Log::info(LogCategory::client, "Applied snapshot (" + std::to_string(message.size()) + " bytes). Current scene: "
     + (scene ? scene->getName() : "<none>") + " ("
     + std::to_string(scene ? scene->getObjectManager()->getAllObjects().size() : 0) + " objects).");
+
+  if (newProject)
+  {
+    // The server restarts a new project's streams from each terrain's origin.
+    beginLoading();
+    m_loading.snapshotApplied({});
+  }
+  else if (m_loading.awaitingSnapshot())
+  {
+    // The server orders a join's stream from the player's position, or the world origin without one.
+    const auto player = scene && m_playerSlot >= 0
+      ? terrain::playerPosition(*scene->getObjectManager(), m_playerSlot) : std::nullopt;
+    m_loading.snapshotApplied(scene
+      ? streamFocuses(*scene->getObjectManager(), *m_terrainStore, player.value_or(glm::vec3(0.0f)))
+      : StreamFocuses{});
+  }
 }
 
 void ClientApp::handleTerrainChunks(const net::Message& message)

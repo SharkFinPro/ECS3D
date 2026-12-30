@@ -15,6 +15,8 @@ add_library(ECS3DRenderCore
   InputView.h
   ParticleDescription.cpp
   ParticleDescription.h
+  SceneLoading.cpp
+  SceneLoading.h
   TerrainSurfaceSampling.cpp
   TerrainSurfaceSampling.h
   TerrainVolumeSource.cpp

@@ -1,0 +1,329 @@
+#include <gtest/gtest.h>
+
+#include "ComponentRegistration.h"
+#include "ComponentRegistry.h"
+#include "SceneLoading.h"
+#include "TerrainSurfacePlan.h"
+#include "objects/Object.h"
+#include "objects/ObjectManager.h"
+#include "objects/components/Transform.h"
+#include "objects/components/collisions/Terrain.h"
+#include "terrain/TerrainStore.h"
+
+#include <glm/vec3.hpp>
+#include <memory>
+#include <uuid.h>
+
+namespace {
+  const auto terrainUUID = uuids::uuid::from_string("11111111-1111-1111-1111-111111111111").value();
+
+  // A chunk is 32 voxels of 2.5 world units, so 80 units a side.
+  constexpr float voxelSize = 2.5f;
+  constexpr terrain::ChunkCoord nearChunk{ 0, 0, 0 };
+  constexpr terrain::ChunkCoord farChunk{ 20, 0, 0 };
+
+  struct World {
+    std::shared_ptr<ComponentRegistry> registry = std::make_shared<ComponentRegistry>();
+    ObjectManager objects;
+    terrain::TerrainStore store;
+    float pending = 0.0f;
+    int queries = 0;
+    glm::vec3 queriedPoint{ 0.0f };
+
+    World()
+      : objects(registry)
+    {
+      registerDataComponents(*registry);
+    }
+
+    void addTerrain(const uint32_t chunkCount, const glm::vec3& position = glm::vec3(0.0f))
+    {
+      store.create({ .uuid = terrainUUID, .voxelSize = voxelSize, .chunkCount = chunkCount });
+
+      const auto object = std::make_shared<Object>("Terrain");
+      object->getComponent<Transform>(ComponentType::transform)->setPosition(position);
+      const auto component = std::make_shared<Terrain>();
+      component->setTerrainUUID(terrainUUID);
+      object->addComponent(component);
+      objects.addObject(object);
+    }
+
+    void receive(const terrain::ChunkCoord coord)
+    {
+      store.setChunk(terrainUUID, coord, terrain::TerrainChunk::uniform(-1, 0), 1);
+    }
+
+    [[nodiscard]] SceneLoadingStatus status(const glm::vec3& camera = glm::vec3(0.0f),
+                                            const StreamFocuses& focuses = {})
+    {
+      return sceneLoadingStatus(objects, store, camera, focuses,
+                                [this](const uuids::uuid&, const terrain::SampleBox&, const glm::vec3 point, float) {
+                                  ++queries;
+                                  queriedPoint = point;
+                                  return pending;
+                                });
+    }
+  };
+
+  struct FakeClock {
+    std::shared_ptr<double> now = std::make_shared<double>(100.0);
+
+    [[nodiscard]] LoadingGate gate() const
+    {
+      return LoadingGate([time = now] { return *time; });
+    }
+  };
+
+  constexpr SceneLoadingStatus ready{ true, 1.0f, false };
+  constexpr SceneLoadingStatus notReady{ false, 0.5f, false };
+  constexpr SceneLoadingStatus noPlayerYet{ true, 1.0f, true };
+}
+
+TEST(SceneLoadingTest, ASceneWithoutTerrainIsReady)
+{
+  World world;
+
+  const auto status = world.status();
+
+  EXPECT_TRUE(status.ready);
+  EXPECT_FLOAT_EQ(status.progress, 1.0f);
+}
+
+TEST(SceneLoadingTest, ATerrainWithNoChunkYetIsNotReady)
+{
+  World world;
+  world.addTerrain(2);
+
+  const auto status = world.status();
+
+  EXPECT_FALSE(status.ready);
+  EXPECT_LT(status.progress, 0.5f);
+  EXPECT_EQ(world.queries, 0);
+}
+
+TEST(SceneLoadingTest, NearChunksCountAsArrivedOnlyOnceTheStreamHasPassedThem)
+{
+  World world;
+  world.addTerrain(3);
+  world.receive(nearChunk);
+
+  EXPECT_FALSE(world.status().ready);
+
+  world.receive(farChunk);
+
+  EXPECT_TRUE(world.status().ready);
+}
+
+TEST(SceneLoadingTest, TheWholeCountIsArrivedWithoutAFartherChunk)
+{
+  World world;
+  world.addTerrain(1);
+  world.receive(nearChunk);
+
+  EXPECT_TRUE(world.status().ready);
+  EXPECT_EQ(world.queries, 1);
+}
+
+TEST(SceneLoadingTest, AnArrivedTerrainWaitsForItsSurface)
+{
+  World world;
+  world.addTerrain(1);
+  world.receive(nearChunk);
+  world.pending = 0.5f;
+
+  const auto building = world.status();
+  EXPECT_FALSE(building.ready);
+  EXPECT_FLOAT_EQ(building.progress, 0.75f);
+
+  world.pending = 0.0f;
+  EXPECT_TRUE(world.status().ready);
+}
+
+TEST(SceneLoadingTest, ATerrainFarFromTheCameraDoesNotWaitForItsSurface)
+{
+  World world;
+  world.addTerrain(50);
+  world.pending = 1.0f;
+  world.receive(farChunk);
+
+  EXPECT_TRUE(world.status().ready);
+  EXPECT_EQ(world.queries, 0);
+}
+
+TEST(SceneLoadingTest, TheSurfaceIsAskedInTheTerrainsLocalSpace)
+{
+  World world;
+  world.addTerrain(1, glm::vec3(1000.0f, 0.0f, 0.0f));
+  world.receive(nearChunk);
+
+  EXPECT_TRUE(world.status(glm::vec3(1010.0f, 5.0f, 0.0f)).ready);
+  EXPECT_FLOAT_EQ(world.queriedPoint.x, 10.0f);
+  EXPECT_FLOAT_EQ(world.queriedPoint.y, 5.0f);
+}
+
+TEST(SceneLoadingTest, AStreamOrderedFromElsewhereHasToPassTheCameraByThatMuchMore)
+{
+  World world;
+  world.addTerrain(50);
+  // Its center is 600 units past the camera: enough for a stream ordered from the camera only.
+  world.receive({ 7, 0, 0 });
+
+  EXPECT_TRUE(world.status().ready);
+  EXPECT_FALSE(world.status(glm::vec3(0.0f), { { terrainUUID, glm::vec3(400.0f, 0.0f, 0.0f) } }).ready);
+}
+
+TEST(SceneLoadingTest, AJoinsFocusStaysWhereTheTerrainStoodAtTheJoin)
+{
+  World world;
+  world.addTerrain(50, glm::vec3(100.0f, 0.0f, 0.0f));
+
+  const auto focuses = streamFocuses(world.objects, world.store, glm::vec3(500.0f, 0.0f, 0.0f));
+
+  ASSERT_TRUE(focuses.contains(terrainUUID));
+  EXPECT_FLOAT_EQ(focuses.at(terrainUUID).x, 400.0f);
+
+  for (const auto& object : world.objects.getAllObjects())
+  {
+    object->getComponent<Transform>(ComponentType::transform)->setPosition(glm::vec3(500.0f, 0.0f, 0.0f));
+  }
+
+  // With the focus recomputed the chunk would be past every near one.
+  world.receive({ 7, 0, 0 });
+  EXPECT_FALSE(world.status(glm::vec3(500.0f, 0.0f, 0.0f), focuses).ready);
+  EXPECT_TRUE(world.status(glm::vec3(500.0f, 0.0f, 0.0f)).ready);
+}
+
+TEST(SceneLoadingTest, NearChunkBoundsCoverOnlyTheChunksWithinTheRadius)
+{
+  World world;
+  world.addTerrain(2);
+  const auto volume = world.store.find(terrainUUID);
+
+  EXPECT_TRUE(nearChunkBounds(*volume, glm::vec3(0.0f), loadingRadius).empty());
+
+  world.receive(nearChunk);
+  world.receive(farChunk);
+  const auto bounds = nearChunkBounds(*volume, glm::vec3(0.0f), loadingRadius);
+
+  EXPECT_EQ(bounds.min, glm::ivec3(0));
+  EXPECT_EQ(bounds.max, glm::ivec3(32));
+}
+
+TEST(SceneLoadingTest, ADrawnSurfaceHoldsWhatItsTerrainMeshesOfTheNearChunks)
+{
+  const terrain::SampleBox drawn{ glm::ivec3(1), glm::ivec3(31) };
+  const terrain::SampleBox near{ glm::ivec3(0), glm::ivec3(32) };
+
+  // An open side insets the desired bounds past the chunk's edge, which no surface meshes.
+  EXPECT_TRUE(terrain::surfaceHolds(drawn, drawn, near));
+  EXPECT_FALSE(terrain::surfaceHolds(drawn, { glm::ivec3(1), glm::ivec3(63) }, { glm::ivec3(0), glm::ivec3(64) }));
+}
+
+TEST(LoadingGateTest, CoversUntilAReadySceneHasHeldForTwoFrames)
+{
+  const FakeClock clock;
+  auto gate = clock.gate();
+  EXPECT_FALSE(gate.covering());
+
+  gate.begin();
+  EXPECT_EQ(gate.update(ready), LoadingGate::Event::none);
+  EXPECT_EQ(gate.update(ready), LoadingGate::Event::none);
+  EXPECT_TRUE(gate.awaitingSnapshot());
+
+  gate.snapshotApplied({});
+  EXPECT_EQ(gate.update(ready), LoadingGate::Event::none);
+  EXPECT_EQ(gate.update(notReady), LoadingGate::Event::none);
+  EXPECT_EQ(gate.update(ready), LoadingGate::Event::none);
+  EXPECT_TRUE(gate.covering());
+
+  EXPECT_EQ(gate.update(ready), LoadingGate::Event::loaded);
+  EXPECT_FALSE(gate.covering());
+  EXPECT_TRUE(gate.loaded());
+  EXPECT_EQ(gate.update(notReady), LoadingGate::Event::none);
+}
+
+TEST(LoadingGateTest, TheTimeLimitReleasesOnce)
+{
+  const FakeClock clock;
+  auto gate = clock.gate();
+  gate.begin();
+
+  *clock.now += loadingTimeLimitSeconds - 0.1;
+  EXPECT_EQ(gate.update(notReady), LoadingGate::Event::none);
+
+  *clock.now += 0.2;
+  EXPECT_EQ(gate.update(notReady), LoadingGate::Event::timedOut);
+  EXPECT_FALSE(gate.covering());
+  EXPECT_FALSE(gate.loaded());
+  EXPECT_EQ(gate.update(notReady), LoadingGate::Event::none);
+}
+
+TEST(LoadingGateTest, ProgressNeverFallsUntilTheNextBegin)
+{
+  const FakeClock clock;
+  auto gate = clock.gate();
+  gate.begin();
+  EXPECT_FLOAT_EQ(gate.progress(), 0.0f);
+
+  gate.snapshotApplied({});
+  gate.update({ false, 0.5f, false });
+  EXPECT_FLOAT_EQ(gate.progress(), 0.55f);
+
+  gate.update({ false, 0.2f, false });
+  EXPECT_FLOAT_EQ(gate.progress(), 0.55f);
+
+  gate.begin();
+  EXPECT_FLOAT_EQ(gate.progress(), 0.0f);
+}
+
+TEST(LoadingGateTest, TheTimeLimitStartsOverAtTheSnapshot)
+{
+  const FakeClock clock;
+  auto gate = clock.gate();
+  gate.begin();
+
+  *clock.now += loadingTimeLimitSeconds - 0.1;
+  gate.snapshotApplied({});
+
+  *clock.now += loadingTimeLimitSeconds - 0.1;
+  EXPECT_EQ(gate.update(notReady), LoadingGate::Event::none);
+
+  *clock.now += 0.2;
+  EXPECT_EQ(gate.update(notReady), LoadingGate::Event::timedOut);
+}
+
+TEST(LoadingGateTest, AMissingPlayerCameraIsWaitedForOnlyDuringTheGracePeriod)
+{
+  const FakeClock clock;
+  auto gate = clock.gate();
+  gate.begin();
+  *clock.now += 5.0;
+  gate.snapshotApplied({});
+
+  *clock.now += playerCameraGraceSeconds - 0.1;
+  EXPECT_EQ(gate.update(noPlayerYet), LoadingGate::Event::none);
+  EXPECT_EQ(gate.update(noPlayerYet), LoadingGate::Event::none);
+
+  *clock.now += 0.2;
+  EXPECT_EQ(gate.update(noPlayerYet), LoadingGate::Event::none);
+  EXPECT_EQ(gate.update(noPlayerYet), LoadingGate::Event::loaded);
+}
+
+TEST(LoadingGateTest, KeepsTheStreamFocusOfTheAwaitedSnapshotOnly)
+{
+  const FakeClock clock;
+  auto gate = clock.gate();
+  gate.begin();
+  gate.snapshotApplied({ { terrainUUID, glm::vec3(1.0f) } });
+  gate.snapshotApplied({ { terrainUUID, glm::vec3(2.0f) } });
+
+  ASSERT_TRUE(gate.focuses().contains(terrainUUID));
+  EXPECT_FLOAT_EQ(gate.focuses().at(terrainUUID).x, 1.0f);
+
+  gate.cancel();
+  EXPECT_FALSE(gate.covering());
+  EXPECT_FALSE(gate.loaded());
+
+  gate.begin();
+  EXPECT_TRUE(gate.focuses().empty());
+}
