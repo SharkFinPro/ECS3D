@@ -197,10 +197,6 @@ public class HostingViewModel : ObservableObject
 
         _clearNotice(NoticeTopic.Hosting);
         Open(name);
-        if (result.Kind == HostStartKind.StartedWithoutWindow && result.Message is not null)
-        {
-            _notify(EarlyExitNotice.Failure(result.Message));
-        }
     }
 
     private void Open(string name)
@@ -231,7 +227,7 @@ public class HostingViewModel : ObservableObject
 
     private void OpenWindow()
     {
-        if (_session.OpenAnotherWindow() is { } error)
+        if (_session.OpenWindow() is { } error)
         {
             _notify(EarlyExitNotice.Failure(error));
         }

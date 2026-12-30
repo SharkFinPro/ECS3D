@@ -51,11 +51,11 @@
   (named after it, the same `ProjectCreator` copy a template gets, always available) and records the sample's id, so
   the shipped folder is never edited. A multiplayer sample (`players.max` above 1) also has a Host button that
   hosts the shipped folder in place through the same flow as a project card's Host a game....
-  Hosting is real: a project card's "Host a game..." starts `ECS3DServer` through `HostSession`, after asking whether to
-  stop a game that is already running. Once the server listens, `HostSession` opens a game window joined to it; a window
-  that fails to start leaves the server running and toasts the error. The launcher then opens the hosting panel
-  (running time, `address : port` rows with Copy, firewall note, Open another game window, Stop server, Hide) and shows
-  a green pill naming the hosted project in the sidebar that reopens it.
+  Hosting is real: a project card's "Host a game..." starts only `ECS3DServer` through `HostSession`, after asking
+  whether to stop a game that is already running. Once the server listens, the launcher opens the hosting panel
+  (running time, `address : port` rows with Copy, firewall note, Open a game window, Stop server, Hide). It also
+  shows a green pill naming the hosted project in the sidebar that reopens the panel. Hosting opens no game window:
+  Open a game window is how to join on this machine.
   The launcher passes `--log-file <user data>/logs/server-<project>-<port>.log`
   (`UserDataDirectory.HostedServerLogFile`) only to the server it hosts, so servers hosted at once write separate logs
   and the toasts name the right one. Editors and clients keep their default log slot, and an early exit of

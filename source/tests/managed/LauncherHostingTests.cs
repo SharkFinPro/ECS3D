@@ -149,20 +149,39 @@ public class LauncherHostingTests
     Assert.Null(rig.Main.Projects.HostTooltip);
   }
 
-  [Theory]
-  [InlineData(EngineExecutable.Server)]
-  [InlineData(EngineExecutable.Client)]
-  public void HostingIsDisabledWithATooltipWhenTheServerOrTheClientIsMissing(EngineExecutable gone)
+  [Fact]
+  public void HostingIsDisabledWithATooltipWhenTheServerIsMissing()
   {
-    var rig = new Rig(gone);
+    var rig = new Rig(EngineExecutable.Server);
 
     Assert.False(rig.Main.HostProjectCommand.CanExecute(Alpha));
-    Assert.Contains(EngineExecutableNames.FileName(gone, HostOs.Linux), rig.Main.Projects.HostTooltip);
+    Assert.Contains(EngineExecutableNames.FileName(EngineExecutable.Server, HostOs.Linux), rig.Main.Projects.HostTooltip);
 
     rig.Host(Alpha);
 
     Assert.Empty(rig.Runner.Launches);
     Assert.False(rig.Hosting.IsHosting);
+  }
+
+  [Fact]
+  public void HostingWorksWithoutTheClientAndOpeningAWindowThenToasts()
+  {
+    var rig = new Rig(EngineExecutable.Client).ListenAfterFirstWait();
+
+    Assert.True(rig.Main.HostProjectCommand.CanExecute(Alpha));
+    Assert.Null(rig.Main.Projects.HostTooltip);
+
+    rig.Host(Alpha);
+
+    Assert.Contains("ECS3DServer", Assert.Single(rig.Runner.Launches).FileName);
+    Assert.True(rig.Hosting.IsHosting);
+    Assert.Null(rig.Toast);
+
+    rig.Hosting.Panel!.OpenWindowCommand.Execute(null);
+
+    Assert.Contains(EngineExecutableNames.FileName(EngineExecutable.Client, HostOs.Linux), rig.Toast);
+    Assert.Single(rig.Runner.Launches);
+    Assert.True(rig.Hosting.IsHosting);
   }
 
   [Fact]
@@ -172,7 +191,8 @@ public class LauncherHostingTests
 
     rig.Host(Alpha);
 
-    Assert.Equal(new[] { "--project", "/work/alpha", "--port", "3000", "--control-stdin" }, ShellFixtures.WithoutLog(rig.Runner.Launches[0].Arguments));
+    var server = Assert.Single(rig.Runner.Launches);
+    Assert.Equal(new[] { "--project", "/work/alpha", "--port", "3000", "--control-stdin" }, ShellFixtures.WithoutLog(server.Arguments));
     Assert.True(rig.Hosting.IsHosting);
     Assert.True(rig.Hosting.IsPanelOpen);
     Assert.Equal("Hosting Alpha", rig.Hosting.PillText);
@@ -263,18 +283,6 @@ public class LauncherHostingTests
 
     Assert.Equal("cannot start", rig.Toast);
     Assert.Null(rig.Main.ToastLogPath);
-  }
-
-  [Fact]
-  public void AHostWindowThatFailsToOpenKeepsTheGameAndToasts()
-  {
-    var rig = new Rig().ListenAfterFirstWait();
-    rig.Runner.FailFor = launch => launch.FileName.Contains("Client") ? "no window" : null;
-
-    rig.Host(Alpha);
-
-    Assert.True(rig.Hosting.IsHosting);
-    Assert.Equal("no window", rig.Toast);
   }
 
   [Fact]
@@ -416,7 +424,7 @@ public class LauncherHostingTests
   }
 
   [Fact]
-  public void OpenAnotherWindowStartsAClientOnTheHostedPort()
+  public void OpenWindowStartsAClientOnTheHostedPort()
   {
     var rig = new Rig().ListenAfterFirstWait();
     rig.Host(Alpha);
@@ -430,7 +438,7 @@ public class LauncherHostingTests
   }
 
   [Fact]
-  public void OpenAnotherWindowToastsWhenTheClientCannotStart()
+  public void OpenWindowToastsWhenTheClientCannotStart()
   {
     var rig = new Rig().ListenAfterFirstWait();
     rig.Host(Alpha);
@@ -439,6 +447,8 @@ public class LauncherHostingTests
     rig.Hosting.Panel!.OpenWindowCommand.Execute(null);
 
     Assert.Equal("no client", rig.Toast);
+    Assert.True(rig.Hosting.IsHosting);
+    Assert.False(rig.Runner.Processes[0].Killed);
   }
 
   [Fact]
@@ -961,19 +971,6 @@ public class LauncherHostingTests
 
     Assert.False(rig.Hosting.IsHosting);
     Assert.Contains("The hosted server exited with code 1", rig.Toast);
-  }
-
-  [Fact]
-  public void AWindowThatFailsToOpenToastsWhileTheServerStaysUpAndThePanelOpens()
-  {
-    var rig = new Rig().ListenAfterFirstWait();
-    rig.Runner.FailFor = launch => launch.FileName.Contains("Client") ? "no window" : null;
-
-    rig.Host(Alpha);
-
-    Assert.True(rig.Hosting.IsHosting);
-    Assert.True(rig.Hosting.IsPanelOpen);
-    Assert.Contains("no window", rig.Toast);
   }
 
   [Fact]
