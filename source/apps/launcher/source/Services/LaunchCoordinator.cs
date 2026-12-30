@@ -70,13 +70,17 @@ public sealed class LaunchCoordinator
         ReportAsync(() => _launcher.ExploreEngine(options), process => WatchEditorAsync(process, options), null);
 
     public Task PlayProjectAsync(string projectFolder) =>
-        ReportAsync(() => _launcher.PlayProject(projectFolder), WatchClientAsync, null);
+        LaunchClientAsync(() => _launcher.PlayProject(projectFolder), CancellationToken.None);
 
     public Task JoinGameAsync(string address, int port) =>
-        ReportAsync(() => _launcher.JoinGame(address, port), WatchClientAsync, null);
+        LaunchClientAsync(() => _launcher.JoinGame(address, port), CancellationToken.None);
 
-    private Task<EarlyExitResult> WatchClientAsync(IRunningProcess process) =>
-        _watcher.WatchAsync(process, EngineExecutable.Client, CancellationToken.None);
+    // For a client the caller starts itself. Cancelling ends the watch without a notice.
+    public Task LaunchClientAsync(Func<LaunchResult> start, CancellationToken cancellationToken) =>
+        ReportAsync(start, process => WatchClientAsync(process, cancellationToken), null);
+
+    private Task<EarlyExitResult> WatchClientAsync(IRunningProcess process, CancellationToken cancellationToken) =>
+        _watcher.WatchAsync(process, EngineExecutable.Client, cancellationToken);
 
     private async Task<EarlyExitResult> WatchEditorAsync(IRunningProcess process, LaunchOptions options)
     {

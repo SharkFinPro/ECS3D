@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 using ECS3DLauncher.Services;
 using Xunit;
@@ -243,6 +245,27 @@ public class LauncherShellTests
     Assert.Empty(runner.Launches);
     var notice = Assert.Single(recorder.Notices);
     Assert.Equal($"ECS3DEditor was not found in {ShellFixtures.EngineFolder}", notice.Message);
+  }
+
+  [Fact]
+  public async Task CancellingAClientWatchGivesNoNoticeButStillEndsTheWatch()
+  {
+    var recorder = new NoticeRecorder();
+    var coordinator = ShellFixtures.CoordinatorFor(
+      ShellFixtures.EngineWithout(), new FakeProcessRunner(), LongWindow, recorder);
+    var client = new FakeRunningProcess();
+    var ended = new List<IRunningProcess>();
+    coordinator.WatchEnded += ended.Add;
+    using var cancel = new CancellationTokenSource();
+
+    var watch = coordinator.LaunchClientAsync(() => LaunchResult.Started(client), cancel.Token);
+    cancel.Cancel();
+    await watch;
+    client.Exit(1);
+
+    Assert.Empty(recorder.Notices);
+    Assert.Same(client, Assert.Single(ended));
+    Assert.False(client.Killed);
   }
 
   [Theory]

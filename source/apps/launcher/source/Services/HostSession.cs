@@ -208,18 +208,13 @@ public sealed class HostSession
         }
     }
 
-    // Returns an error message, or null when the window was started.
-    public string? OpenWindow()
+    // Starts a client from the same engine folder as the server. The caller owns its process.
+    public LaunchResult OpenWindow()
     {
         var port = Port;
-        if (port is null)
-        {
-            return "No game is being hosted.";
-        }
-
-        var result = _launcher.JoinGame(LocalHost, port.Value);
-        result.Process?.Dispose();
-        return result.Error;
+        return port is null
+            ? LaunchResult.Failed("No game is being hosted.")
+            : _launcher.JoinGame(LocalHost, port.Value);
     }
 
     private async Task<HostStartResult> StartCoreAsync(

@@ -451,6 +451,91 @@ public class LauncherHostingTests
     Assert.False(rig.Runner.Processes[0].Killed);
   }
 
+  private static FakeRunningProcess OpenClient(Rig rig)
+  {
+    rig.Hosting.Panel!.OpenWindowCommand.Execute(null);
+    return rig.Runner.Processes[^1];
+  }
+
+  [Fact]
+  public void AnOpenedWindowThatExitsEarlyIsToastedAndTheGameStaysHosted()
+  {
+    var rig = new Rig().ListenAfterFirstWait();
+    rig.Host(Alpha);
+
+    OpenClient(rig).Exit(5);
+
+    Assert.Contains("ECS3DClient", rig.Toast);
+    Assert.Contains("code 5", rig.Toast);
+    Assert.True(rig.Hosting.IsHosting);
+    Assert.True(rig.Hosting.IsPanelOpen);
+    Assert.False(rig.Runner.Processes[0].Killed);
+  }
+
+  [Fact]
+  public void AnOpenedWindowThatExitsCleanlyIsNotToasted()
+  {
+    var rig = new Rig().ListenAfterFirstWait();
+    rig.Host(Alpha);
+
+    OpenClient(rig).Exit(0);
+
+    Assert.Null(rig.Toast);
+  }
+
+  [Fact]
+  public void AnOpenedWindowThatExitsAfterStopServerIsNotToasted()
+  {
+    var rig = new Rig().ListenAfterFirstWait();
+    rig.Host(Alpha);
+    var client = OpenClient(rig);
+
+    rig.Hosting.Panel!.StopCommand.Execute(null);
+    client.Exit(1);
+
+    Assert.Null(rig.Toast);
+  }
+
+  [Fact]
+  public void AnOpenedWindowThatExitsAfterTheServerKeepsTheServersToast()
+  {
+    var rig = new Rig().ListenAfterFirstWait();
+    rig.Host(Alpha);
+    var client = OpenClient(rig);
+
+    rig.Runner.Processes[0].Exit(7);
+    client.Exit(1);
+
+    Assert.Contains("The hosted server exited with code 7", rig.Toast);
+  }
+
+  [Fact]
+  public void AWindowOpenedAfterHostingAgainIsStillWatched()
+  {
+    var rig = new Rig().ListenAfterFirstWait();
+    rig.Host(Alpha);
+    rig.Hosting.Panel!.StopCommand.Execute(null);
+    rig.Probe.Accepts = false;
+    rig.Host(Beta);
+
+    OpenClient(rig).Exit(5);
+
+    Assert.Contains("ECS3DClient exited with code 5", rig.Toast);
+  }
+
+  [Fact]
+  public void AnOpenedWindowsHandleIsReleasedOnceItsWatchEnds()
+  {
+    var rig = new Rig().ListenAfterFirstWait();
+    rig.Host(Alpha);
+    var client = OpenClient(rig);
+    Assert.Equal(0, client.DisposeCount);
+
+    client.Exit(0);
+
+    Assert.Equal(1, client.DisposeCount);
+  }
+
   [Fact]
   public void TickRereadsTheRunningTime()
   {

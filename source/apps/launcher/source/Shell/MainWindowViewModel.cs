@@ -569,10 +569,12 @@ public class MainWindowViewModel : ObservableObject
             hosting.Network,
             () => _settings.Current.HostPort,
             _post,
-            ShowNotice,
-            Ask,
-            () => ActiveNav = "settings",
-            topic => _post(() => ClearToast(topic)));
+            new HostingActions(
+                ShowNotice,
+                Ask,
+                () => ActiveNav = "settings",
+                topic => _post(() => ClearToast(topic)),
+                (start, token) => _coordinator.LaunchClientAsync(start, token)));
         Hosting.PropertyChanged += (_, args) =>
         {
             if (args.PropertyName == nameof(HostingViewModel.IsPanelOpen))
