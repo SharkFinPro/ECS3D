@@ -217,7 +217,9 @@ private:
 
   void prepareEntries(GpuAssetCache& assetCache);
 
-  // Writes only m_preparedEntries[index] and the entry's own render object, as it runs on the renderer's workers.
+  // Runs on the renderer's workers, one call per uuid at a time. Writes m_preparedEntries[index] and what the entry's
+  // uuid owns: the cached render object, its TransformPushGate, and the owner of its preview components (applyPreview
+  // calls setOwner). Entries repeating a uuid are called after the workers.
   void prepareEntry(std::size_t index, GpuAssetCache& assetCache, RenderComponents& previewStorage);
 
   void preloadUnresolvedModels(GpuAssetCache& assetCache);

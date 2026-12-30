@@ -223,7 +223,8 @@ headless `RenderComponents.h` and again only when `ObjectManager::structureRevis
 `RenderSystem::variableUpdate` takes the entries in two passes, sharing the renderer's job pool
 (`vke::parallelRanges`). The first works out each entry's views and gives a render object that needs no resolving its
 transform and surface. The second, on the calling thread and in entry order, submits them, and resolves the assets the
-first could not. Entries that repeat another's uuid, and so share its render object, are prepared after the workers.
+first could not. Entries that repeat another's uuid, and so share its render object, are prepared after the workers and take the render
+object only in the second pass, as an entry before them may rebuild it.
 Before resolving, the files of the models still to load are read on the pool together (`ModelPreload.h` picks them;
 `GpuAssetCache::preloadModels`), then loaded in the order asked for.
 

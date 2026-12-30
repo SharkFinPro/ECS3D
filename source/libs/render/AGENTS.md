@@ -23,8 +23,10 @@ Related design notes: [camera-and-input.md](../../../docs/architecture/camera-an
 - `vke::raii` owns Vulkan handles. Release GPU objects through the engine's deferred release, which waits for the last
   frame that could use them; a project root change applies that way in `RenderSystem::variableUpdate`.
 - `RenderSystem::prepareEntry` runs on the renderer's job pool, many scene entries at once. It reads the scene and
-  writes only its `PreparedEntry` and its own entry's render object. Loading, submitting, and anything that writes a
-  cache or state shared between entries stays in `variableUpdate`, on the calling thread.
+  writes only its `PreparedEntry` and what its uuid owns: the cached render object, that object's `TransformPushGate`,
+  and the owner of the uuid's preview components (`applyPreview` calls `setOwner`). Entries repeating a uuid
+  (`RenderSceneCache::repeatedUuids`) run after the workers and take no cached render object there. Loading,
+  submitting and any other shared write stay in `variableUpdate`, on the calling thread.
 - A view's motion history restarts on a camera cut: `RenderSystem` decides through `CameraCut.h`, so give it
   `setShownScene` each frame before the camera call. `View::setPostProcessSettings` throws too. Its fog belongs to the
   scene's `Environment` (`RenderSystem`, through `FogConversion.h`) and the rest to the user's preferences, built with

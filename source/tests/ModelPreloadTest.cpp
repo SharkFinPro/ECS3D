@@ -1,4 +1,5 @@
 #include <ModelPreload.h>
+#include <assets/AssetRegistry.h>
 
 #include <gtest/gtest.h>
 
@@ -10,16 +11,12 @@
 #include <vector>
 
 namespace {
-  struct Record {
-    std::string path;
-  };
-
   class ModelPreloadTest : public testing::Test {
   protected:
     uuids::uuid addRecord(const std::string& path)
     {
       const auto uuid = newUuid();
-      m_records[uuid] = { path };
+      m_records[uuid] = { .uuid = uuid, .type = AssetType::Model, .path = path };
 
       return uuid;
     }
@@ -32,7 +29,7 @@ namespace {
 
       for (const auto& model : pickModelsToRead(asked,
              [&wasAsked](const std::string& key) { return std::ranges::find(wasAsked, key) != wasAsked.end(); },
-             [this](const uuids::uuid& uuid) -> const Record* {
+             [this](const uuids::uuid& uuid) -> const AssetRecord* {
                const auto found = m_records.find(uuid);
                return found == m_records.end() ? nullptr : &found->second;
              }))
@@ -44,7 +41,7 @@ namespace {
       return paths;
     }
 
-    std::map<uuids::uuid, Record> m_records;
+    std::map<uuids::uuid, AssetRecord> m_records;
   };
 }
 

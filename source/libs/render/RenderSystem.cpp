@@ -213,6 +213,14 @@ void RenderSystem::prepareEntry(const std::size_t index, GpuAssetCache& assetCac
     return;
   }
 
+  // Another entry of the uuid may rebuild the cached render object before this one's turn, so this one asks for it
+  // only then.
+  if (entry.repeatsUuid)
+  {
+    prepared.resolvesModel = true;
+    return;
+  }
+
   const auto reusable = assetCache.findReusableRenderObject(entry.uuid, modelRenderer->getModelUUID(),
                                                             modelRenderer->getTextureUUID(),
                                                             modelRenderer->getSpecularMapUUID());
@@ -230,9 +238,9 @@ void RenderSystem::prepareEntry(const std::size_t index, GpuAssetCache& assetCac
   prepared.renderObject = reusable.renderObject;
 }
 
-// Each entry reads the scene and writes its own cached render object alone, so the entries are spread over the
-// renderer's workers. Whatever is shared between entries (the submission lists, the lights, an asset to resolve)
-// is left to variableUpdate, which takes the entries in order.
+// The entries are spread over the renderer's workers, as each writes only what its uuid owns (see prepareEntry in
+// the header). Whatever is shared between entries (the submission lists, the lights, an asset to resolve) is left to
+// variableUpdate, which takes the entries in order.
 void RenderSystem::prepareEntries(GpuAssetCache& assetCache)
 {
   const auto& entries = m_renderScene.entries();
@@ -255,7 +263,7 @@ void RenderSystem::prepareEntries(GpuAssetCache& assetCache)
     }
   });
 
-  // These write the render object, and a preview's components, of an earlier entry, so they wait for the workers.
+  // A preview's components belong to the uuid, so entries repeating one set their owner after the workers.
   RenderComponents previewStorage;
 
   for (const auto index : m_renderScene.repeatedUuids())
