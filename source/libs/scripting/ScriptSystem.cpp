@@ -1,6 +1,7 @@
 #include "ScriptSystem.h"
 #include "ScriptDirectories.h"
 #include "ScriptFieldEdit.h"
+#include <RefusalLog.h>
 #include "bindings/BindingContext.h"
 #include "bindings/ScriptFaultBindings.h"
 #include <Log.h>
@@ -774,26 +775,28 @@ void ScriptSystem::syncScriptBlob(const uuids::uuid& ownerUUID, const std::share
 
 void ScriptSystem::applyScriptFieldEdit(const uuids::uuid& objectUUID,
                                         const std::string& className,
-                                        const nlohmann::json& fields) const
+                                        const nlohmann::json& fields,
+                                        RefusalLog* refusals) const
 {
   if (!m_engine || !isAttached(objectUUID, className))
   {
     return;
   }
 
-  writeFieldsToInstance(objectUUID, className, fields);
+  writeFieldsToInstance(objectUUID, className, fields, refusals);
 }
 
 void ScriptSystem::applySceneScriptFieldEdit(const uuids::uuid& sceneUUID,
                                              const std::string& className,
-                                             const nlohmann::json& fields) const
+                                             const nlohmann::json& fields,
+                                             RefusalLog* refusals) const
 {
   if (!m_engine || !isSceneScriptAttached(sceneUUID, className))
   {
     return;
   }
 
-  writeFieldsToInstance(sceneUUID, className, fields);
+  writeFieldsToInstance(sceneUUID, className, fields, refusals);
 }
 
 bool ScriptSystem::pollScriptChanges(SceneAsset& scene, const float dt)
@@ -946,7 +949,7 @@ void ScriptSystem::attach(const Object& object, const std::shared_ptr<Script>& s
     if (m_unresolved.add(uuid, className, script))
     {
       Log::warn(LogCategory::script,
-                "Script '" + className + "' on object " + uuidStr +
+                "Script '" + printableText(className) + "' on object " + uuidStr +
                 " could not be instantiated (missing class, failed compile, or throwing constructor); "
                 "its saved field values are kept.");
     }
@@ -1067,7 +1070,7 @@ void ScriptSystem::attachSceneScript(const SceneAsset& scene, const std::shared_
     if (m_unresolvedSceneScripts.add(uuid, className, script))
     {
       Log::warn(LogCategory::script,
-                "Scene script '" + className + "' in scene '" + scene.getName() +
+                "Scene script '" + printableText(className) + "' in scene '" + printableText(scene.getName()) +
                 "' could not be instantiated (missing class, not a SceneScript, failed compile, or throwing "
                 "constructor); its saved field values are kept.");
     }
@@ -1160,7 +1163,8 @@ bool ScriptSystem::isSceneScriptAttached(const uuids::uuid& sceneUUID, const std
 
 void ScriptSystem::writeFieldsToInstance(const uuids::uuid& uuid,
                                          const std::string& className,
-                                         const nlohmann::json& fields) const
+                                         const nlohmann::json& fields,
+                                         RefusalLog* refusals) const
 {
   if (!fields.is_array())
   {
@@ -1195,7 +1199,8 @@ void ScriptSystem::writeFieldsToInstance(const uuids::uuid& uuid,
     // really exposes would otherwise reach a setter and either throw here or fault the script.
     if (const auto reason = scripting::rejectFieldEdit(field, cachedType); !reason.empty())
     {
-      Log::warn(LogCategory::script, "Refused a field edit on " + uuidStr + " (" + className + "): " + reason);
+      refuseOrWarn(refusals, LogCategory::script,
+                   "Refused a field edit on " + uuidStr + " (" + printableText(className) + "): " + reason);
       continue;
     }
 

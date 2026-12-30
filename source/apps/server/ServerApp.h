@@ -41,6 +41,7 @@
 #include <uuid.h>
 
 class ManagedHost;
+class RefusalLog;
 class ComponentRegistry;
 class AssetRegistry;
 class SceneManager;
@@ -230,6 +231,9 @@ private:
   // The only way a client message is refused in the log; disconnects a connection that keeps sending bad ones.
   void reportBadMessage(int32_t connId, const std::string& reason, BadMessageSeverity severity);
 
+  // Reports what a library call refused while handling this connection's message, if anything.
+  void reportRefusals(int32_t connId, const RefusalLog& refusals);
+
   static void logBadMessageLines(const std::vector<std::string>& lines);
 
   // The snapshot that repairs a view after a refused edit, held back while ResyncThrottle says so.
@@ -316,7 +320,7 @@ private:
   void broadcastReplayedEdit(SceneAsset& scene, const nlohmann::json& edit) const;
 
   // Hands a just-applied setSceneScriptFields edit to the running instance; any other edit does nothing.
-  void pushSceneScriptFields(const SceneAsset& scene, const nlohmann::json& edit) const;
+  void pushSceneScriptFields(const SceneAsset& scene, const nlohmann::json& edit, RefusalLog& refusals) const;
 
   void handleLoadProject(const net::Message& message, int32_t senderId);
 

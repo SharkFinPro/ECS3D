@@ -23,6 +23,7 @@
 #include "terrain/TerrainStore.h"
 #include "Log.h"
 #include <Protocol.h>
+#include <RefusalLog.h>
 #include <nlohmann/json.hpp>
 #include <algorithm>
 #include <cstddef>
@@ -431,7 +432,7 @@ void logMissedComponentEdit(const ComponentEditResult result, const net::Message
   try
   {
     net::MessageReader reader(edit);
-    objectUUID = reader.readString();
+    objectUUID = printableText(reader.readString());
 
     const auto componentType = reader.read<ComponentType>();
     const auto nameIt = componentTypeToString.find(componentType);
@@ -439,7 +440,7 @@ void logMissedComponentEdit(const ComponentEditResult result, const net::Message
 
     if (componentType == ComponentType::script)
     {
-      componentName += " (" + reader.readString() + ")";
+      componentName += " (" + printableText(reader.readString()) + ")";
     }
   }
   catch (const std::exception&)
@@ -1675,7 +1676,8 @@ namespace {
   std::shared_ptr<SceneAsset> buildSceneFromAsset(const std::shared_ptr<ComponentRegistry>& componentRegistry,
                                                   const uuids::uuid& uuid,
                                                   const std::string& name,
-                                                  const std::string& body)
+                                                  const std::string& body,
+                                                  RefusalLog* refusals)
   {
     auto scene = std::make_shared<SceneAsset>(uuid, name, componentRegistry);
 
@@ -1687,7 +1689,8 @@ namespace {
     const auto sceneData = nlohmann::json::parse(body, nullptr, false);
     if (!sceneData.is_object() || !sceneData.contains("objects"))
     {
-      Log::warn(LogCategory::assets, "Ignored an addAsset for scene " + name + ": its body is not a scene.");
+      refuseOrWarn(refusals, LogCategory::assets,
+                   "Ignored an addAsset for scene " + printableText(name) + ": its body is not a scene.");
       return nullptr;
     }
 
@@ -1697,12 +1700,14 @@ namespace {
 
       if (sceneData.contains("scripts"))
       {
-        scene->loadScripts(sceneData.at("scripts"));
+        scene->loadScripts(sceneData.at("scripts"), refusals);
       }
     }
     catch (const std::exception& e)
     {
-      Log::warn(LogCategory::assets, "Ignored an addAsset for scene " + name + ": " + e.what());
+      // The exception can quote the body.
+      refuseOrWarn(refusals, LogCategory::assets, "Ignored an addAsset for scene " + printableText(name) + ": "
+                   + printableText(e.what(), RefusalLog::maxReasonLength));
       return nullptr;
     }
 
@@ -1713,7 +1718,8 @@ namespace {
                      SceneManager& sceneManager,
                      const std::shared_ptr<ComponentRegistry>& componentRegistry,
                      const uuids::uuid& uuid,
-                     const nlohmann::json& asset)
+                     const nlohmann::json& asset,
+                     RefusalLog* refusals)
   {
     if (sceneManager.getScene(uuid))
     {
@@ -1731,7 +1737,7 @@ namespace {
     // A body is a SceneAsset::serialize() blob: undo of a scene removal carries the removed scene whole. It
     // loads before anything is added, so a bad body leaves the project untouched.
     const auto scene = buildSceneFromAsset(componentRegistry, uuid, uniqueName,
-                                           asset.value("body", std::string{}));
+                                           asset.value("body", std::string{}), refusals);
     if (!scene)
     {
       return false;
@@ -1739,14 +1745,15 @@ namespace {
 
     sceneManager.addScene(scene);
     // Also register it as an asset so it shows in the browser (double-click to load).
-    assetRegistry.registerAsset({ .uuid = uuid, .type = AssetType::Scene, .path = uniqueName });
+    assetRegistry.registerAsset({ .uuid = uuid, .type = AssetType::Scene, .path = uniqueName }, refusals);
 
     return true;
   }
 
   // registerAsset is first-wins on the path key, so a record of another type already owning it would
   // silently swallow the add. Same-type owners are left to registerAsset (prefab body update, file no-op).
-  bool refuseCrossTypeKey(const AssetRegistry& assetRegistry, const AssetType type, const std::string& key)
+  bool refuseCrossTypeKey(const AssetRegistry& assetRegistry, const AssetType type, const std::string& key,
+                          RefusalLog* refusals)
   {
     if (key.empty())
     {
@@ -1759,17 +1766,18 @@ namespace {
       return false;
     }
 
-    Log::warn(LogCategory::assets, "Ignored an addAsset for " + edits::assetTypeToWireString(type) + " '" + key +
-                                   "': the name belongs to a " + edits::assetTypeToWireString(owner->type) + ".");
+    refuseOrWarn(refusals, LogCategory::assets,
+                 "Ignored an addAsset for " + edits::assetTypeToWireString(type) + " '" + printableText(key) +
+                 "': the name belongs to a " + edits::assetTypeToWireString(owner->type) + ".");
     return true;
   }
 
   // registerAsset silently drops an unusable record (a prefab body that is not a JSON object, a uuid already
   // registered under another path), so report whether the record, or one under its key, is now present.
-  bool registerReportingPresence(AssetRegistry& assetRegistry, const AssetRecord& record)
+  bool registerReportingPresence(AssetRegistry& assetRegistry, const AssetRecord& record, RefusalLog* refusals)
   {
     const auto versionBefore = assetRegistry.getVersion();
-    assetRegistry.registerAsset(record);
+    assetRegistry.registerAsset(record, refusals);
 
     return assetRegistry.getVersion() != versionBefore ||
            (!record.path.empty() && assetRegistry.getByPath(record.path) != nullptr) ||
@@ -1780,7 +1788,8 @@ namespace {
 bool applyAddAsset(AssetRegistry& assetRegistry,
                    SceneManager& sceneManager,
                    const std::shared_ptr<ComponentRegistry>& componentRegistry,
-                   const nlohmann::json& asset)
+                   const nlohmann::json& asset,
+                   RefusalLog* refusals)
 {
   const auto parsed = uuids::uuid::from_string(asset.value("uuid", std::string{}));
   if (!parsed.has_value())
@@ -1793,7 +1802,8 @@ bool applyAddAsset(AssetRegistry& assetRegistry,
 
   if (const auto reason = refuseAddedAssetReason(asset))
   {
-    Log::warn(LogCategory::assets, "Ignored an addAsset for " + type + ": " + *reason + ".");
+    refuseOrWarn(refusals, LogCategory::assets,
+                 "Ignored an addAsset for " + printableText(type) + ": " + *reason + ".");
     return false;
   }
 
@@ -1801,14 +1811,14 @@ bool applyAddAsset(AssetRegistry& assetRegistry,
 
   if (type == "scene")
   {
-    return addSceneAsset(assetRegistry, sceneManager, componentRegistry, uuid, asset);
+    return addSceneAsset(assetRegistry, sceneManager, componentRegistry, uuid, asset, refusals);
   }
 
   if (type == "model" || type == "texture" || type == "script" || type == "terrain" || type == "audio")
   {
     const std::string path = asset.value("path", std::string{});
     const AssetType assetType = edits::assetTypeFromWireString(type);
-    if (refuseCrossTypeKey(assetRegistry, assetType, path))
+    if (refuseCrossTypeKey(assetRegistry, assetType, path, refusals))
     {
       return false;
     }
@@ -1819,7 +1829,7 @@ bool applyAddAsset(AssetRegistry& assetRegistry,
       record.className = asset.value("className", std::string{});
     }
 
-    return registerReportingPresence(assetRegistry, record);
+    return registerReportingPresence(assetRegistry, record, refusals);
   }
 
   if (type == "prefab")
@@ -1829,26 +1839,26 @@ bool applyAddAsset(AssetRegistry& assetRegistry,
     // registerAsset's in-place branch only touches body, so an existing record's own displayName survives
     // a body-only update untouched even though this record carries an empty one.
     const std::string name = asset.value("name", std::string{});
-    if (refuseCrossTypeKey(assetRegistry, AssetType::Prefab, name))
+    if (refuseCrossTypeKey(assetRegistry, AssetType::Prefab, name, refusals))
     {
       return false;
     }
 
     return registerReportingPresence(assetRegistry, { .uuid = uuid, .type = AssetType::Prefab, .path = name,
-      .body = asset.value("body", std::string{}), .displayName = displayName });
+      .body = asset.value("body", std::string{}), .displayName = displayName }, refusals);
   }
 
   if (type == "particleEffect")
   {
     // Name-keyed like a prefab: an existing name updates that effect's body in place, keeping its uuid.
     const std::string name = asset.value("name", std::string{});
-    if (refuseCrossTypeKey(assetRegistry, AssetType::ParticleEffect, name))
+    if (refuseCrossTypeKey(assetRegistry, AssetType::ParticleEffect, name, refusals))
     {
       return false;
     }
 
     return registerReportingPresence(assetRegistry, { .uuid = uuid, .type = AssetType::ParticleEffect, .path = name,
-      .body = asset.value("body", std::string{}), .displayName = displayName });
+      .body = asset.value("body", std::string{}), .displayName = displayName }, refusals);
   }
 
   return false;
@@ -1860,11 +1870,12 @@ bool applyAddAssetWithTerrain(AssetRegistry& assetRegistry,
                               terrain::TerrainStore& terrainStore,
                               const nlohmann::json& asset,
                               const bool expectUpload,
-                              std::optional<terrain::TerrainDescription>* created)
+                              std::optional<terrain::TerrainDescription>* created,
+                              RefusalLog* refusals)
 {
   if (!terrain::hasAddedTerrainBody(asset))
   {
-    return applyAddAsset(assetRegistry, sceneManager, componentRegistry, asset);
+    return applyAddAsset(assetRegistry, sceneManager, componentRegistry, asset, refusals);
   }
 
   // Checked first so a refusal leaves neither the registry nor the store changed.
@@ -1877,7 +1888,7 @@ bool applyAddAssetWithTerrain(AssetRegistry& assetRegistry,
     // A body over a terrain both sides hold replaces its palette; the registry record and the volume stay.
     if (description->voxelSize != held->voxelSize)
     {
-      Log::warn(LogCategory::assets, "Ignored a terrain palette replacement: it changes the voxel size.");
+      refuseOrWarn(refusals, LogCategory::assets, "Ignored a terrain palette replacement: it changes the voxel size.");
       return false;
     }
 
@@ -1885,7 +1896,7 @@ bool applyAddAssetWithTerrain(AssetRegistry& assetRegistry,
     const auto base = terrain::addedTerrainFromPaletteHash(asset);
     if (!base || *base != terrain::paletteHash(held->palette))
     {
-      Log::warn(LogCategory::assets, "Ignored a terrain palette replacement: it was made from another palette.");
+      refuseOrWarn(refusals, LogCategory::assets, "Ignored a terrain palette replacement: it was made from another palette.");
       return false;
     }
 
@@ -1898,13 +1909,14 @@ bool applyAddAssetWithTerrain(AssetRegistry& assetRegistry,
   if (!description || terrainStore.find(description->uuid) != nullptr ||
       (owner != nullptr && owner->type != AssetType::Terrain))
   {
-    Log::warn(LogCategory::assets, "Ignored an addAsset for a terrain: its description is unusable, or the uuid "
-                                   "already belongs to a terrain or another asset.");
+    refuseOrWarn(refusals, LogCategory::assets,
+                 "Ignored an addAsset for a terrain: its description is unusable, or the uuid already belongs to a "
+                 "terrain or another asset.");
     return false;
   }
 
   // registerAsset can drop the record silently, so the store only follows a record that is really there.
-  if (!applyAddAsset(assetRegistry, sceneManager, componentRegistry, asset) ||
+  if (!applyAddAsset(assetRegistry, sceneManager, componentRegistry, asset, refusals) ||
       assetRegistry.getByUUIDOfType(description->uuid, AssetType::Terrain) == nullptr ||
       !terrain::applyAddedTerrain(terrainStore, *description, expectUpload))
   {

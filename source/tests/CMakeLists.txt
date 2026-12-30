@@ -255,6 +255,7 @@ add_executable(${PROJECT_NAME}
   SettingsStoreTest.cpp
   RecentProjectsTest.cpp
   RecentProjectRecordingTest.cpp
+  RefusalLogTest.cpp
   FileReplacementTest.cpp
   FileSinkTest.cpp
   LogFileArchiveTest.cpp

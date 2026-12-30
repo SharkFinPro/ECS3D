@@ -15,6 +15,7 @@ namespace net {
 }
 
 class ObjectManager;
+class RefusalLog;
 class ComponentRegistry;
 class Script;
 
@@ -31,7 +32,8 @@ public:
 
   // Replaces the scene script list from a serialized "scripts" array. An entry that is malformed or repeats
   // a class already loaded is skipped with a warning, so a bad entry degrades the scene instead of failing it.
-  void loadScripts(const nlohmann::json& scriptsData);
+  // A skipped script is logged, or added to `refusals` when one is given.
+  void loadScripts(const nlohmann::json& scriptsData, RefusalLog* refusals = nullptr);
 
   [[nodiscard]] const std::vector<std::shared_ptr<Script>>& getScripts() const;
 
