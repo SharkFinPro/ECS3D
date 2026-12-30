@@ -27,6 +27,8 @@ std::uint64_t TexturePreview::show(const Source& source, const std::uint64_t sce
   if (sceneTexture != 0)
   {
     releaseCopy();
+    // The scene's texture is also missing for a frame when the assets reload, which is no reason to load a copy.
+    m_since = m_now();
     return sceneTexture;
   }
 

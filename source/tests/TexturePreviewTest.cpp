@@ -97,6 +97,21 @@ TEST_F(TexturePreviewTest, LoadsOnlyOnceTheSameTextureHasRested)
   EXPECT_EQ(textures.attempts, 1);
 }
 
+TEST_F(TexturePreviewTest, RestsAgainWhenTheSceneTextureGoesAway)
+{
+  auto preview = make();
+
+  EXPECT_EQ(frame(preview, source("a"), 900), 900u);
+  time += TexturePreview::restDelay * 2;
+  EXPECT_EQ(frame(preview, source("a"), 900), 900u);
+
+  EXPECT_EQ(frame(preview, source("a")), 0u);
+  EXPECT_EQ(textures.attempts, 0);
+
+  time += TexturePreview::restDelay;
+  EXPECT_EQ(frame(preview, source("a")), 1u);
+}
+
 TEST_F(TexturePreviewTest, ClickingQuicklyThroughTexturesLoadsNone)
 {
   auto preview = make();
