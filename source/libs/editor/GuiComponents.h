@@ -920,7 +920,7 @@ namespace gc {
   // glyph). Submits an InvisibleButton spanning the row, so the caller can wrap it in a drag-drop
   // target. Returns true when clicked.
   inline bool assetRefRow(const char* id, const char* kind, const char* name, const ImTextureID thumb,
-                          const SecIcon icon, const ImVec4& iconCol)
+                          const SecIcon icon, const ImVec4& iconCol, const ThumbRegion& region = {})
   {
     const float h = 58.0f;
     const float w = ImGui::GetContentRegionAvail().x;
@@ -940,7 +940,7 @@ namespace gc {
     const float tb = 42.0f, pad = 9.0f;
     const ImVec2 t0(pos.x + pad, pos.y + (h - tb) * 0.5f);
     const ImVec2 t1(t0.x + tb, t0.y + tb);
-    drawThumb(dl, t0, t1, thumb, icon, iconCol, 5.0f);
+    drawThumb(dl, t0, t1, thumb, icon, iconCol, 5.0f, region);
 
     // Folder glyph on the right.
     const float folderR = 8.0f;

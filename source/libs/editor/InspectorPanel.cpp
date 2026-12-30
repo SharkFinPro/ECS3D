@@ -114,7 +114,7 @@ void InspectorPanel::setSceneStopped(const bool stopped)
 
 void InspectorPanel::displayGui(const ObjectManager* objectManager, const std::optional<uuids::uuid>& activeSceneUUID)
 {
-  ImGui::Begin("Inspector");
+  m_assetInspector->setShown(ImGui::Begin("Inspector"));
 
   // Drop a stale asset selection when the registry changed under us and the uuid is gone (an asset
   // deletion, or a fresh snapshot). Gated on the registry version so the membership re-check only
@@ -255,6 +255,11 @@ void InspectorPanel::displayGui(const ObjectManager* objectManager, const std::o
   }
 
   ImGui::End();
+}
+
+void InspectorPanel::endFrame()
+{
+  m_assetInspector->endFrame();
 }
 
 std::vector<uuids::uuid> InspectorPanel::editedObjects() const
