@@ -345,6 +345,65 @@ TEST(RendererTimings, DescribesLiveFigures)
                                       "cpu  5.0 ms working  3.0 ms waiting"}));
 }
 
+namespace {
+  vke::FrameStatistics timedFrame(const uint64_t number, const double gpuMillis, const double cpuMillis,
+                                  const double waitMillis, const std::vector<vke::TimingSpan>& passes)
+  {
+    auto frame = frameOf(number, passes);
+    frame.gpu.frameMilliseconds = gpuMillis;
+    frame.cpu.frameMilliseconds = cpuMillis;
+    frame.cpu.waitMilliseconds = waitMillis;
+
+    return frame;
+  }
+}
+
+TEST(RendererTimings, FiguresCoverOnlyTheWindow)
+{
+  RendererTimings timings(8);
+  timings.record(timedFrame(1, 2.0, 6.0, 1.0, {span("Offscreen", top, 1.5), span("Gone", top, 0.5)}), at(1));
+  timings.record(timedFrame(2, 8.0, 20.0, 9.0, {span("Offscreen", top, 6.0)}), at(20));
+
+  const auto newest = rendererTimings::cpuFigures(timings, 5.0);
+  ASSERT_TRUE(newest);
+  EXPECT_NEAR(newest->frameMillis, 20.0, 1e-9);
+  EXPECT_NEAR(newest->workMillis, 11.0, 1e-9);
+  EXPECT_NEAR(newest->waitMillis, 9.0, 1e-9);
+  EXPECT_EQ(rendererTimings::gpuHeading(timings, 5.0), "GPU passes  avg 8.00 ms  p95 8.00 ms  max 8.00 ms");
+  EXPECT_EQ(rendererTimings::cpuHeading(timings, 5.0),
+            "Frame CPU stages  avg 20.00 ms  (11.00 ms working, 9.00 ms waiting)");
+  EXPECT_EQ(rendererTimings::overlayLines(timings, 5.0, 5),
+            (std::vector<std::string>{"gpu 8.0 ms", "  Offscreen  6.00 ms",
+                                      "cpu  11.0 ms working  9.0 ms waiting"}));
+
+  const auto both = rendererTimings::cpuFigures(timings, 30.0);
+  ASSERT_TRUE(both);
+  EXPECT_NEAR(both->frameMillis, 13.0, 1e-9);
+  EXPECT_NEAR(both->workMillis, 8.0, 1e-9);
+  EXPECT_NEAR(both->waitMillis, 5.0, 1e-9);
+  EXPECT_EQ(rendererTimings::gpuHeading(timings, 30.0), "GPU passes  avg 5.00 ms  p95 8.00 ms  max 8.00 ms");
+  EXPECT_EQ(rendererTimings::cpuHeading(timings, 30.0),
+            "Frame CPU stages  avg 13.00 ms  (8.00 ms working, 5.00 ms waiting)");
+  EXPECT_EQ(rendererTimings::overlayLines(timings, 30.0, 5),
+            (std::vector<std::string>{"gpu 5.0 ms", "  Offscreen  3.75 ms", "  Gone  0.25 ms",
+                                      "cpu  8.0 ms working  5.0 ms waiting"}));
+
+  EXPECT_EQ(passNames(timings, 1, 5), (std::vector<std::string>{"Offscreen"}));
+  EXPECT_EQ(passNames(timings, 2, 5), (std::vector<std::string>{"Offscreen", "Gone"}));
+}
+
+TEST(RendererTimings, LimitsTheOverlayPasses)
+{
+  RendererTimings timings(8);
+  timings.record(frameOf(1, {span("A", top, 4.0), span("B", top, 3.0), span("C", top, 2.0), span("D", top, 1.0)}),
+                 at(1));
+
+  EXPECT_EQ(rendererTimings::overlayLines(timings, 5.0, 2),
+            (std::vector<std::string>{"gpu 4.0 ms", "  A  4.00 ms", "  B  3.00 ms",
+                                      "cpu  5.0 ms working  3.0 ms waiting"}));
+  EXPECT_EQ(rendererTimings::overlayLines(timings, 5.0, 10).size(), 6u);
+}
+
 TEST(RendererTimings, CopyDoesNotFollowLaterRecords)
 {
   RendererTimings timings(8);

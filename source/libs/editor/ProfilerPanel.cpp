@@ -43,11 +43,11 @@ namespace {
   }
 
   void displayTimingTable(const char* id, const profile::History& history, const std::vector<profile::ViewNode>& nodes,
-                          const int windowSeconds)
+                          const int windowSeconds, const char* shareHeader = "% of frame")
   {
     ImGui::PushID(id);
     profilerCharts::drawBreakdownTable(
-      profile::breakdownRows(history, nodes, profile::windowSize(history, windowSeconds), 0));
+      profile::breakdownRows(history, nodes, profile::windowSize(history, windowSeconds), 0), shareHeader);
     ImGui::PopID();
   }
 }
@@ -428,7 +428,7 @@ void ProfilerPanel::displayRendererTimings()
 
   if (ImGui::CollapsingHeader(gpu.c_str(), ImGuiTreeNodeFlags_DefaultOpen))
   {
-    displayTimingTable("gpuPasses", timings.gpuHistory(), timings.gpuNodes(), m_windowSeconds);
+    displayTimingTable("gpuPasses", timings.gpuHistory(), timings.gpuNodes(), m_windowSeconds, "% of GPU time");
   }
 
   const std::string cpu = rendererTimings::cpuHeading(timings, m_windowSeconds) + "###rendererCpu";
