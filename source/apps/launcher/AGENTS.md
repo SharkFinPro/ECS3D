@@ -56,6 +56,7 @@
   (running time, `address : port` rows with Copy, firewall note, Open a game window, Stop server, Hide). It also
   shows a green pill naming the hosted project in the sidebar that reopens the panel. Hosting opens no game window:
   Open a game window is how to join on this machine.
+  A window opened there is watched for an early exit like Play and Join, until hosting ends.
   The launcher passes `--log-file <user data>/logs/server-<project>-<port>.log`
   (`UserDataDirectory.HostedServerLogFile`) only to the server it hosts, so servers hosted at once write separate logs
   and the toasts name the right one. Editors and clients keep their default log slot, and an early exit of

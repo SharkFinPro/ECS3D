@@ -413,13 +413,19 @@ public class LauncherHostSessionTests
   {
     var rig = NewRig().ListenAfterFirstWait();
 
-    Assert.NotNull(rig.Session.OpenWindow());
+    var refused = rig.Session.OpenWindow();
+    Assert.False(refused.Succeeded);
+    Assert.Equal("No game is being hosted.", refused.Error);
     Assert.Empty(rig.Runner.Launches);
 
     await rig.StartAsync();
-    var error = rig.Session.OpenWindow();
+    var result = rig.Session.OpenWindow();
 
-    Assert.Null(error);
+    Assert.True(result.Succeeded);
+    Assert.Null(result.Error);
+    var process = Assert.IsType<FakeRunningProcess>(result.Process);
+    Assert.Same(rig.Runner.Processes[1], process);
+    Assert.Equal(0, process.DisposeCount);
     Assert.Equal(2, rig.Runner.Launches.Count);
     var client = rig.Runner.Launches[1];
     Assert.Contains("ECS3DClient", client.FileName);

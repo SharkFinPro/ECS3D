@@ -10,6 +10,14 @@ using ECS3DLauncher.Services;
 
 namespace ECS3DLauncher.Shell;
 
+// What hosting asks of the shell around it. LaunchClient starts a game window and watches it for an early exit.
+public sealed record HostingActions(
+    Action<LaunchNotice> Notify,
+    Action<PromptRequest, Action<bool>> Ask,
+    Action OpenSettings,
+    Action<NoticeTopic> ClearNotice,
+    Func<Func<LaunchResult>, CancellationToken, Task> LaunchClient);
+
 // Shell state for hosting a game: the one HostSession, the panel, the sidebar pill and the "stop first" question.
 // HostSession raises Ended on a thread-pool thread, so it is handed to the UI thread through post.
 public class HostingViewModel : ObservableObject
@@ -20,34 +28,26 @@ public class HostingViewModel : ObservableObject
     private readonly INetworkInfo _network;
     private readonly Func<int> _port;
     private readonly Action<Action> _post;
-    private readonly Action<LaunchNotice> _notify;
-    private readonly Action<PromptRequest, Action<bool>> _ask;
-    private readonly Action _openSettings;
-    private readonly Action<NoticeTopic> _clearNotice;
+    private readonly HostingActions _actions;
     private HostSession _session;
     private Task _starting = Task.CompletedTask;
     private string? _startingName;
     private HostPanelViewModel? _panel;
     private bool _isPanelOpen;
+    private CancellationTokenSource? _panelLifetime;
 
     public HostingViewModel(
         Func<HostSession> newSession,
         INetworkInfo network,
         Func<int> port,
         Action<Action> post,
-        Action<LaunchNotice> notify,
-        Action<PromptRequest, Action<bool>> ask,
-        Action openSettings,
-        Action<NoticeTopic> clearNotice)
+        HostingActions actions)
     {
         _newSession = newSession;
         _network = network;
         _port = port;
         _post = post;
-        _notify = notify;
-        _ask = ask;
-        _openSettings = openSettings;
-        _clearNotice = clearNotice;
+        _actions = actions;
         _session = NewSession();
         ShowPanelCommand = new RelayCommand(ShowPanel);
     }
@@ -105,7 +105,7 @@ public class HostingViewModel : ObservableObject
 
         if (_session.IsRunning)
         {
-            _ask(
+            _actions.Ask(
                 new PromptRequest(
                     "Stop the current game?",
                     $"Stop the current game and host {name}?",
@@ -177,7 +177,7 @@ public class HostingViewModel : ObservableObject
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             SetStarting(null);
-            _notify(EarlyExitNotice.Failure(exception.Message, NoticeTopic.Hosting));
+            _actions.Notify(EarlyExitNotice.Failure(exception.Message, NoticeTopic.Hosting));
         }
     }
 
@@ -190,12 +190,12 @@ public class HostingViewModel : ObservableObject
 
         if (!result.Succeeded)
         {
-            _notify(new LaunchNotice(
+            _actions.Notify(new LaunchNotice(
                 result.Message ?? "The server could not be started.", result.LogPath, NoticeTopic.Hosting));
             return;
         }
 
-        _clearNotice(NoticeTopic.Hosting);
+        _actions.ClearNotice(NoticeTopic.Hosting);
         Open(name);
     }
 
@@ -203,6 +203,9 @@ public class HostingViewModel : ObservableObject
     {
         var port = _session.Port ?? _port();
         var session = _session;
+        // A server that exited may still have its panel up until the posted event arrives.
+        EndPanelLifetime();
+        _panelLifetime = new CancellationTokenSource();
         Panel = new HostPanelViewModel(
             name,
             port,
@@ -225,13 +228,8 @@ public class HostingViewModel : ObservableObject
         }
     }
 
-    private void OpenWindow()
-    {
-        if (_session.OpenWindow() is { } error)
-        {
-            _notify(EarlyExitNotice.Failure(error));
-        }
-    }
+    private void OpenWindow() =>
+        _actions.LaunchClient(_session.OpenWindow, _panelLifetime?.Token ?? CancellationToken.None).Forget();
 
     // Set by the window, which owns the clipboard. A copy that fails is reported on the toast.
     public Func<string, Task<bool>>? CopyToClipboard { get; set; }
@@ -252,7 +250,7 @@ public class HostingViewModel : ObservableObject
 
         if (!copied)
         {
-            _notify(EarlyExitNotice.Failure($"Could not copy {text}"));
+            _actions.Notify(EarlyExitNotice.Failure($"Could not copy {text}"));
         }
     }
 
@@ -269,13 +267,22 @@ public class HostingViewModel : ObservableObject
     private void OpenSettings()
     {
         IsPanelOpen = false;
-        _openSettings();
+        _actions.OpenSettings();
     }
 
     private void Close()
     {
         IsPanelOpen = false;
         Panel = null;
+        EndPanelLifetime();
+    }
+
+    // Once hosting ends a client losing its connection is not a failure, and must not replace the server's toast.
+    private void EndPanelLifetime()
+    {
+        _panelLifetime?.Cancel();
+        _panelLifetime?.Dispose();
+        _panelLifetime = null;
     }
 
     private void SetStarting(string? name)
@@ -297,6 +304,6 @@ public class HostingViewModel : ObservableObject
             ? $"exited with code {value.ToString(CultureInfo.InvariantCulture)}"
             : "exited";
         Close();
-        _notify(new LaunchNotice($"The hosted server {code}. Log: {end.LogPath}", end.LogPath));
+        _actions.Notify(new LaunchNotice($"The hosted server {code}. Log: {end.LogPath}", end.LogPath));
     }
 }
