@@ -22,6 +22,14 @@ struct ModelRendererBindings
   bool(*setTextureUUID)(const char* uuid, const char* textureUUID);
   void(*setShouldRender)(const char* uuid, bool shouldRender);
   bool(*has)(const char* uuid);
+  bool(*getTwoSided)(const char* uuid);
+  void(*setTwoSided)(const char* uuid, bool twoSided);
+  void(*getTextureOffset)(const char* uuid, float* x, float* y);
+  void(*setTextureOffset)(const char* uuid, float x, float y);
+  void(*getTextureScale)(const char* uuid, float* x, float* y);
+  void(*setTextureScale)(const char* uuid, float x, float y);
+  void(*getTextureScrollSpeed)(const char* uuid, float* x, float* y);
+  void(*setTextureScrollSpeed)(const char* uuid, float x, float y);
 };
 
 class ModelRendererBindingsProvider {
@@ -42,6 +50,17 @@ private:
 
   // Whether the object identified by uuid currently has a ModelRenderer (backs World.tryGetModelRenderer).
   static bool bindHas(const char* uuid);
+
+  // A missing component reads false, or leaves the outputs alone. A setter records an edit only when it changed
+  // the value, so a script can call it every tick.
+  static bool bindGetTwoSided(const char* uuid);
+  static void bindSetTwoSided(const char* uuid, bool twoSided);
+  static void bindGetTextureOffset(const char* uuid, float* x, float* y);
+  static void bindSetTextureOffset(const char* uuid, float x, float y);
+  static void bindGetTextureScale(const char* uuid, float* x, float* y);
+  static void bindSetTextureScale(const char* uuid, float x, float y);
+  static void bindGetTextureScrollSpeed(const char* uuid, float* x, float* y);
+  static void bindSetTextureScrollSpeed(const char* uuid, float x, float y);
 };
 
 

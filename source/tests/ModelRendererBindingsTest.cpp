@@ -11,6 +11,8 @@
 #include "objects/components/ModelRenderer.h"
 
 #include <NewUuid.h>
+#include <glm/vec2.hpp>
+#include <limits>
 #include <memory>
 #include <string>
 #include <uuid.h>
@@ -152,6 +154,61 @@ namespace {
     bindings.setShouldRender(uuid.c_str(), false);
     EXPECT_FALSE(renderer->getShouldRender());
     EXPECT_FALSE(bindings.getShouldRender(uuid.c_str()));
+    EXPECT_EQ(BindingContext::takeComponentEdits().size(), 1u);
+  }
+
+  TEST_F(ModelRendererBindingsTest, SurfaceSettersWriteAndRecordOnlyRealChanges)
+  {
+    const auto recorded = [] { return BindingContext::takeComponentEdits().size(); };
+
+    bindings.setTwoSided(uuid.c_str(), true);
+    EXPECT_EQ(recorded(), 1u);
+    bindings.setTextureOffset(uuid.c_str(), 0.25f, 0.5f);
+    EXPECT_EQ(recorded(), 1u);
+    bindings.setTextureScale(uuid.c_str(), 2.0f, 3.0f);
+    EXPECT_EQ(recorded(), 1u);
+    bindings.setTextureScrollSpeed(uuid.c_str(), -1.0f, 4.0f);
+    EXPECT_EQ(recorded(), 1u);
+
+    EXPECT_TRUE(bindings.getTwoSided(uuid.c_str()));
+    EXPECT_EQ(renderer->getTextureOffset(), glm::vec2(0.25f, 0.5f));
+
+    float x = 0.0f;
+    float y = 0.0f;
+    bindings.getTextureOffset(uuid.c_str(), &x, &y);
+    EXPECT_EQ(glm::vec2(x, y), glm::vec2(0.25f, 0.5f));
+    bindings.getTextureScale(uuid.c_str(), &x, &y);
+    EXPECT_EQ(glm::vec2(x, y), glm::vec2(2.0f, 3.0f));
+    bindings.getTextureScrollSpeed(uuid.c_str(), &x, &y);
+    EXPECT_EQ(glm::vec2(x, y), glm::vec2(-1.0f, 4.0f));
+
+    constexpr float bad = std::numeric_limits<float>::quiet_NaN();
+    bindings.setTwoSided(uuid.c_str(), true);
+    bindings.setTextureOffset(uuid.c_str(), 0.25f, 0.5f);
+    bindings.setTextureScale(uuid.c_str(), bad, 1.0f);
+    bindings.setTextureScrollSpeed(uuid.c_str(), 1.0f, std::numeric_limits<float>::infinity());
+
+    EXPECT_TRUE(BindingContext::takeComponentEdits().empty());
+    EXPECT_EQ(renderer->getTextureScale(), glm::vec2(2.0f, 3.0f));
+    EXPECT_EQ(renderer->getTextureScrollSpeed(), glm::vec2(-1.0f, 4.0f));
+  }
+
+  TEST_F(ModelRendererBindingsTest, SurfaceBindingsOnAMissingObjectDoNothing)
+  {
+    const std::string missing = uuids::to_string(unknownUUID());
+    float x = 7.0f;
+    float y = 8.0f;
+
+    EXPECT_FALSE(bindings.getTwoSided(missing.c_str()));
+    bindings.getTextureScale(missing.c_str(), &x, &y);
+    bindings.setTwoSided(missing.c_str(), true);
+    bindings.setTextureOffset(missing.c_str(), 1.0f, 1.0f);
+
+    EXPECT_EQ(glm::vec2(x, y), glm::vec2(7.0f, 8.0f));
+    EXPECT_TRUE(BindingContext::takeComponentEdits().empty());
+
+    // Positive control: the same call on the live object does record.
+    bindings.setTextureOffset(uuid.c_str(), 1.0f, 1.0f);
     EXPECT_EQ(BindingContext::takeComponentEdits().size(), 1u);
   }
 
