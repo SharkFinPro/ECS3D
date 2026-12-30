@@ -39,7 +39,8 @@ namespace {
   // not bounce, or a resting pile would keep hopping.
   constexpr float minBounceSpeed = 2.0f;
 
-  // Radians in one tick: the most a fast hit on static geometry turns a body.
+  // Radians in one tick: the most the impulse stopping a fast body at static geometry is let turn it. Friction and
+  // a face settling flat can add to it.
   constexpr float maxUnsweptTurn = 0.12f;
 
   // Cosine of 45 degrees. A contact presses a resting body into its support, as a body stacked on it does, only
@@ -595,7 +596,7 @@ namespace {
 
     // How much of its levers a contact with static geometry keeps. Rotation is not swept: a fast hit that turns the
     // body far in one tick lets its center carry on through the other shape, so the levers are drawn in toward the
-    // center until it turns by maxUnsweptTurn and no more. Terrain is left as it is.
+    // center until the impulse stopping it turns it by maxUnsweptTurn. Terrain is left as it is.
     [[nodiscard]] float leverShareOf(const Constraint& constraint) const
     {
       const bool first = constraint.body != staticSlot;
