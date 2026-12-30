@@ -13,6 +13,7 @@ public class Collectible : ScriptBase
 
     // The uuid of an audio asset the collector hears where the pickup is taken; blank plays none.
     [ExposeToEditor("Sound")]
+    [AudioReference]
     private string m_sound = "";
 
     private bool m_collected = false;

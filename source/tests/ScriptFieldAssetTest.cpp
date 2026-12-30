@@ -17,6 +17,7 @@ namespace {
     EXPECT_EQ(scriptFieldAssetType(assetField("string", "model")), AssetType::Model);
     EXPECT_EQ(scriptFieldAssetType(assetField("string", "texture")), AssetType::Texture);
     EXPECT_EQ(scriptFieldAssetType(assetField("string", "particleEffect")), AssetType::ParticleEffect);
+    EXPECT_EQ(scriptFieldAssetType(assetField("string", "audio")), AssetType::Audio);
   }
 
   TEST(ScriptFieldAsset, AFieldWithoutAUsableAssetKindHasNoType)
@@ -26,6 +27,7 @@ namespace {
     EXPECT_FALSE(scriptFieldAssetType(assetField("string", "unknown")));
     EXPECT_FALSE(scriptFieldAssetType(assetField("string", 3)));
     EXPECT_FALSE(scriptFieldAssetType(assetField("float", "texture")));
+    EXPECT_FALSE(scriptFieldAssetType(assetField("float", "audio")));
     EXPECT_FALSE(scriptFieldAssetType(assetField(3, "texture")));
     EXPECT_FALSE(scriptFieldAssetType({ { "name", "m_a" }, { "type", "string" } }));
     EXPECT_FALSE(scriptFieldAssetType({ { "name", "m_a" }, { "asset", "model" } }));

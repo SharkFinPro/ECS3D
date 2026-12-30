@@ -103,12 +103,15 @@ To control a sound on an object, get its source with
 getter and setter for each field, with `setClip(string)` and `getClipUUID()` for the clip.
 `World.tryGetAudioListener` does the same for a listener's Active field.
 
+Put `[AudioReference]` beside `[ExposeToEditor]` on a string field and the Inspector offers a slot that takes only
+sounds. The field holds the sound's UUID as text.
+
 Three [starter scripts](starter-scripts.md#sound) drive a source without code of your own: MotionSound follows how
 fast the object moves, ImpactSound plays on hits, and DayNightSound fades with the sun.
 
 This script turns a radio on and off when a player touches it, with a click. Give the object a Box Collider with Is
-Trigger ticked and no Rigid Body, and an Audio Source with Loop on and Play On Start off. Then type a sound's UUID
-into the Click field.
+Trigger ticked and no Rigid Body, and an Audio Source with Loop on and Play On Start off. Then drag a sound from
+the Assets panel onto the Click slot.
 
 ```csharp
 using ScriptBridge;
@@ -116,6 +119,7 @@ using ScriptBridge;
 public class Radio : ScriptBase
 {
     [ExposeToEditor("Click")]
+    [AudioReference]
     private string m_click = "";
 
     public override void onCollisionEnter(string otherUuid)
