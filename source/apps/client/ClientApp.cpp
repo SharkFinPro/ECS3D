@@ -29,6 +29,7 @@
 #include <InputView.h>
 #include <PostProcessingBlend.h>
 #include <PostProcessingConversion.h>
+#include <RenderQualityConversion.h>
 #include <objects/CameraSelection.h>
 #include <NetClient.h>
 #include <ManagedClientTransport.h>
@@ -54,6 +55,7 @@
 #include <FramePacingSettings.h>
 #include <InterpolationSettings.h>
 #include <PostProcessingSettings.h>
+#include <RenderQualitySettings.h>
 #include <RenderingSettings.h>
 #include <RenderingTypeConversion.h>
 #include <SettingsStore.h>
@@ -668,6 +670,10 @@ void ClientApp::createRenderer()
   // Without this the engine ray traces wherever the device can; it ignores the request elsewhere.
   const auto renderingType = renderingSettings::load(*m_settings, renderingSettings::clientKey);
 
+  // Model and texture detail is one choice for both apps, set in the editor and only read here.
+  const SettingsStore shared(SettingsStore::defaultFile());
+  const auto quality = renderQualitySettings::load(shared);
+
   // The client is a lightweight view, so no custom ImGui style.
   const vke::EngineConfig engineConfig {
     .window {
@@ -686,7 +692,15 @@ void ClientApp::createRenderer()
     .rendering {
       .rayTracingEnabled = usesRayTracing(renderingType),
       .presentMode = presentModeFor(vsync),
-      .frameRateLimit = static_cast<double>(maxFps)
+      .frameRateLimit = static_cast<double>(maxFps),
+      .levelOfDetail = toLevelOfDetail(quality)
+    },
+    .assets {
+      .residency {
+        .maxTextureDimension = toMaxTextureDimension(quality),
+        .finestModelLod = toFinestModelLod(quality)
+      },
+      .textureCompression = toTextureCompression(quality)
     }
   };
 
@@ -704,6 +718,7 @@ void ClientApp::createRenderer()
   logFramePacing(vsync);
   Log::info(LogCategory::client, std::string("Rendering type: ") + renderingSettings::name(
     renderingSettings::supportedType(renderingType, m_renderer->getRenderingManager()->supportsRayTracing())));
+  Log::info(LogCategory::client, "Render quality: " + renderQualitySettings::describe(quality));
   Log::info(LogCategory::client, "Post processing: " + postProcessingSettings::describe(postProcessing));
 
   // ImGui lives in the VulkanEngine library, so this executable's copy of the context pointer starts null.

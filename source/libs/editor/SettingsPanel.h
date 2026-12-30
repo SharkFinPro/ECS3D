@@ -70,6 +70,9 @@ private:
 
   std::optional<bool> m_sessionDebugScripts;
 
+  // Asked of the device once, as the question copies its whole description.
+  bool m_canCompressTextures;
+
   Section m_section = Section::appearance;
 
   bool m_open;
@@ -95,6 +98,8 @@ private:
   void displayMotion() const;
 
   void displayRendering();
+
+  void displayModelsAndTextures();
 
   void displayPostProcessing();
 
