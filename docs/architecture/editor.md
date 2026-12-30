@@ -237,9 +237,9 @@ none), a Group combo, Play On Start, a read-only Playing box as on the emitter, 
 and Max Distance while spatial (or while a multi-selection disagrees about it). Distances are world units, like the
 Transform, and a tooltip says how many make a meter. `AudioSourceEdits.h` holds the decisions: a widget that leaves the
 primary as it was is no edit unless the selection disagrees about that field, and Max Distance is not set below the
-min. A mixed Group previews as a dash. A multi-selection never copies a `maxDistance` the user did not set that only read as the
-`minDistance` beside it (`componentFieldDelta::propagatedKeys`); each other object keeps its own max, which reads as
-the min while the new min passes it. The Audio Listener section
+min. A mixed Group previews as a dash. Setting the min never copies a `maxDistance` that only reads as that min
+(`componentFieldDelta::propagatedKeys`); each other object keeps its own max, which reads as the min while the new min
+passes it. The Audio Listener section
 (`components/AudioListenerEditor.cpp`) has Active and a one-line hint. Playback is in [audio.md](audio.md).
 
 The Terrain component section draws a read-only Chunks and Surface readout, a Sculpt checkbox (terrain mode) and a
