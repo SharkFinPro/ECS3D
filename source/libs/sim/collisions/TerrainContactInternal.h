@@ -123,7 +123,8 @@ namespace collisions::detail {
 
   // Turns level the normals that face sweep and lean back past 45 degrees, when something else holds the shape up:
   // where a floor meets a wall the field blurs the two, and such a normal would send a fast body up and into it.
-  void levelFootOfWall(std::vector<Contact>& contacts, const glm::vec3& sweep);
+  // They then act at center, since the measured points need not surround it and would tip the shape.
+  void levelFootOfWall(std::vector<Contact>& contacts, const glm::vec3& sweep, const glm::vec3& center);
 
   // Drops the members of cluster more than slack further from the ground than its nearest one: with a long sweep
   // behind them they all reach, but only the leading ones are about to touch.

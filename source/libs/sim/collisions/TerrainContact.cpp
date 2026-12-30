@@ -491,7 +491,7 @@ namespace collisions {
       }
     }
 
-    void levelFootOfWall(std::vector<Contact>& contacts, const glm::vec3& sweep)
+    void levelFootOfWall(std::vector<Contact>& contacts, const glm::vec3& sweep, const glm::vec3& center)
     {
       const bool resting = std::ranges::any_of(contacts, [](const Contact& contact)
       {
@@ -509,6 +509,8 @@ namespace collisions {
         if (normal.y > 0.0f && normal.y < wallTilt && glm::dot(direction, -normal) > grazingSine)
         {
           contact.minimumTranslationVector = glm::normalize(glm::vec3(normal.x, 0.0f, normal.z)) * contact.depth();
+          contact.point = center;
+          contact.pointCount = 0;
         }
       }
     }
@@ -885,7 +887,7 @@ namespace collisions {
     }
     if (passed)
     {
-      detail::levelFootOfWall(contacts, sweep);
+      detail::levelFootOfWall(contacts, sweep, 0.5f * (setup->shape.start + setup->shape.end));
     }
 
     return contacts;

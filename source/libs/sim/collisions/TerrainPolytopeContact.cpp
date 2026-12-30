@@ -709,7 +709,7 @@ namespace collisions::detail {
       }
       if (passed)
       {
-        levelFootOfWall(probe.contacts, sweep);
+        levelFootOfWall(probe.contacts, sweep, collider.getPosition());
       }
 
       return probe;
