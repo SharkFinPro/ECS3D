@@ -260,9 +260,10 @@ TEST(TerrainStreamerTest, RequeueForAnotherTerrainChangesNothing)
 }
 
 namespace {
-  void addRow(terrain::TerrainStore& store, const uuids::uuid& uuid, const int from, const int to)
+  void addRow(terrain::TerrainStore& store, const uuids::uuid& uuid, const int from, const int to,
+              const float voxelSize = 1.0f)
   {
-    const auto volume = store.create({ .uuid = uuid });
+    const auto volume = store.create({ .uuid = uuid, .voxelSize = voxelSize });
     ASSERT_NE(volume, nullptr);
 
     for (int x = from; x <= to; ++x)
@@ -288,6 +289,21 @@ TEST(TerrainStreamerTest, ANearTerrainIsSentBeforeABigFarOneThatSortsFirst)
   ASSERT_FALSE(recorder.messages.empty());
   EXPECT_EQ(recorder.messages.front().payload.terrain, terrainB);
   EXPECT_EQ(chunkTotal(recorder.messages), 22u);
+}
+
+TEST(TerrainStreamerTest, TerrainsCompareInWorldUnitsNotSamples)
+{
+  terrain::TerrainStore store;
+  addRow(store, terrainA, 2, 3, 4.0f);
+  addRow(store, terrainB, 5, 6, 1.0f);
+
+  terrain::TerrainStreamer streamer;
+  streamer.start(1, store, originFocus);
+  Recorder recorder;
+  pumpUntilDone(streamer, store, recorder);
+
+  ASSERT_FALSE(recorder.messages.empty());
+  EXPECT_EQ(recorder.messages.front().payload.terrain, terrainB);
 }
 
 TEST(TerrainStreamerTest, TerrainsFillOutwardTogetherWithTiesByUuid)
