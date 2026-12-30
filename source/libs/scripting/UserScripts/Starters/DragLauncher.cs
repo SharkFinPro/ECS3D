@@ -76,7 +76,7 @@ public class DragLauncher : ScriptBase
 
         m_target = hit.objectUuid;
         m_depth = hit.distance;
-        m_grabOffset = hit.point - targetTransform.getPosition();
+        m_grabOffset = hit.point - targetTransform.getWorldPosition();
         m_pull = Vector3.Zero;
     }
 
@@ -92,7 +92,7 @@ public class DragLauncher : ScriptBase
         }
 
         Vector3 cursorPoint = origin + Vector3.Normalize(direction) * m_depth;
-        m_pull = cursorPoint - (targetTransform.getPosition() + m_grabOffset);
+        m_pull = cursorPoint - (targetTransform.getWorldPosition() + m_grabOffset);
     }
 
     private void launch()

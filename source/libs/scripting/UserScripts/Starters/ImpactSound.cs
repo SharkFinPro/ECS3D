@@ -158,7 +158,7 @@ public class ImpactSound : ScriptBase
     // A box collider gives the object's extent; any other shape is taken to be no larger than the object's scale.
     private float watchRadius()
     {
-        Vector3 extent = transform.getScale();
+        Vector3 extent = transform.getWorldScale();
         if (World.tryGetCollider(EntityId, out Collider collider) && collider.getShape() == ColliderShape.Box &&
             collider.tryGetBoxOffset(out Vector3 offset) && collider.tryGetBoxSize(out Vector3 size))
         {
@@ -183,7 +183,7 @@ public class ImpactSound : ScriptBase
 
         (m_nearby, m_previousNearby) = (m_previousNearby, m_nearby);
         m_nearby.Clear();
-        foreach (string uuid in World.overlapSphere(transform.getPosition(), m_watchRadius, ignoreUuid: EntityId))
+        foreach (string uuid in World.overlapSphere(transform.getWorldPosition(), m_watchRadius, ignoreUuid: EntityId))
         {
             if (World.tryGetRigidBody(uuid, out RigidBody body))
             {

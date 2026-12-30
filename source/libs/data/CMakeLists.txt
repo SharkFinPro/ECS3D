@@ -58,6 +58,8 @@ add_library(${PROJECT_NAME}
   Replication.cpp
   Replication.h
   KeyEvent.h
+  ObjectIds.cpp
+  ObjectIds.h
   StateDeltaStream.cpp
   StateDeltaStream.h
   TransformInterpolator.cpp

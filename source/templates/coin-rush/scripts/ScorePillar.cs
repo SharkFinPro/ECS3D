@@ -69,7 +69,7 @@ public class ScorePillar : ScriptBase
         Vector3 position = transform.getLocalPosition();
         Vector3 scale = transform.getLocalScale();
 
-        transform.setScale(scale.X, ScorePillarMath.halfHeight(height), scale.Z);
-        transform.setPosition(position.X, ScorePillarMath.centerY(m_baseY, height), position.Z);
+        transform.setLocalScale(scale.X, ScorePillarMath.halfHeight(height), scale.Z);
+        transform.setLocalPosition(position.X, ScorePillarMath.centerY(m_baseY, height), position.Z);
     }
 }

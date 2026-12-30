@@ -16,6 +16,7 @@ public sealed unsafe class TransformHandleTests : IDisposable
   private static readonly ulong[] Current = new ulong[4];
   private static readonly Vector3[] Written = new Vector3[4];
   private static readonly List<string> Warnings = new();
+  private static readonly List<ulong[]> WorldBatches = new();
   private static int s_acquires;
 
   private readonly TransformBindings _transform = NativeBindings.Transform;
@@ -34,7 +35,8 @@ public sealed unsafe class TransformHandleTests : IDisposable
       setPosition = &SetPosition,
       acquireHandle = &Acquire,
       getPositions = &GetPositions,
-      setPositions = &SetPositions
+      setPositions = &SetPositions,
+      setWorldPositions = &SetWorldPositions
     };
   }
 
@@ -55,6 +57,7 @@ public sealed unsafe class TransformHandleTests : IDisposable
     }
 
     Warnings.Clear();
+    WorldBatches.Clear();
     s_acquires = 0;
     LostTransformWarning.reset();
   }
@@ -71,7 +74,7 @@ public sealed unsafe class TransformHandleTests : IDisposable
     Assert.Equal(21f, transform.getPosition().X);
 
     Current[1] = 31;
-    transform.setPosition(4f, 5f, 6f);
+    transform.setLocalPosition(4f, 5f, 6f);
     Assert.Equal(31f, transform.getPosition().X);
 
     Assert.Equal(new Vector3(4f, 5f, 6f), Written[1]);
@@ -83,11 +86,11 @@ public sealed unsafe class TransformHandleTests : IDisposable
   public void AGoneObjectIsANoOpUntilItIsBackAndWarnsOncePerLoss()
   {
     var transform = new Transform("1");
-    transform.setPosition(1f, 1f, 1f);
+    transform.setLocalPosition(1f, 1f, 1f);
 
     Current[1] = 0;
     Assert.Equal(Vector3.Zero, transform.getPosition());
-    transform.setPosition(2f, 2f, 2f);
+    transform.setLocalPosition(2f, 2f, 2f);
     Assert.Equal(Vector3.One, Written[1]);
     Assert.Contains("'1'", Assert.Single(Warnings));
 
@@ -155,14 +158,33 @@ public sealed unsafe class TransformHandleTests : IDisposable
   {
     var transforms = Wrappers();
     var positions = new[] { Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ };
-    Assert.Equal(3, World.setPositions(transforms, positions));
+    Assert.Equal(3, World.setLocalPositions(transforms, positions));
 
     Current[1] = 21;
     Current[2] = 0;
     Array.Fill(Written, Vector3.Zero);
 
-    Assert.Equal(2, World.setPositions(transforms, positions));
+    Assert.Equal(2, World.setLocalPositions(transforms, positions));
     Assert.Equal(new[] { Vector3.UnitX, Vector3.UnitY, Vector3.Zero, Vector3.Zero }, Written);
+  }
+
+  [Fact]
+  public void AWorldBatchWithAStaleHandleRunsAgainWhole()
+  {
+    var transforms = Wrappers();
+    var positions = new[] { Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ };
+    Assert.Equal(3, World.setWorldPositions(transforms, positions));
+    Assert.Single(WorldBatches);
+
+    Current[0] = 20;
+    WorldBatches.Clear();
+    Array.Fill(Written, Vector3.Zero);
+
+    Assert.Equal(3, World.setWorldPositions(transforms, positions));
+    // The second run has every handle, so the first entry is set before the ones after it again.
+    Assert.Equal(new[] { 20ul, 11ul, 12ul }, WorldBatches[^1]);
+    Assert.Equal(2, WorldBatches.Count);
+    Assert.Equal(new[] { Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ, Vector3.Zero }, Written);
   }
 
   [Fact]
@@ -171,7 +193,8 @@ public sealed unsafe class TransformHandleTests : IDisposable
     var transforms = Wrappers();
 
     Assert.Throws<ArgumentException>(() => World.getPositions(transforms, new Vector3[2]));
-    Assert.Throws<ArgumentException>(() => World.setPositions(transforms, new Vector3[2]));
+    Assert.Throws<ArgumentException>(() => World.setLocalPositions(transforms, new Vector3[2]));
+    Assert.Throws<ArgumentException>(() => World.setWorldPositions(transforms, new Vector3[2]));
   }
 
   [Theory]
@@ -191,11 +214,11 @@ public sealed unsafe class TransformHandleTests : IDisposable
     {
       for (var i = 0; i < 1000; i++)
       {
-        wrappers[0].setPosition(wrappers[0].getPosition());
+        wrappers[0].setLocalPosition(wrappers[0].getPosition());
       }
 
       World.getPositions(transforms, positions);
-      World.setPositions(transforms, positions);
+      World.setLocalPositions(transforms, positions);
     }
 
     // The first pass acquires the handles and fills the array pool.
@@ -259,6 +282,28 @@ public sealed unsafe class TransformHandleTests : IDisposable
   [UnmanagedCallersOnly]
   private static int SetPositions(ulong* handles, int count, Vector3* positions)
   {
+    var reached = 0;
+    for (var i = 0; i < count; i++)
+    {
+      var index = IndexOf(handles[i]);
+      if (index < 0)
+      {
+        handles[i] = 0;
+        continue;
+      }
+
+      Written[index] = positions[i];
+      reached++;
+    }
+
+    return reached;
+  }
+
+  [UnmanagedCallersOnly]
+  private static int SetWorldPositions(ulong* handles, int count, Vector3* positions)
+  {
+    WorldBatches.Add(new ReadOnlySpan<ulong>(handles, count).ToArray());
+
     var reached = 0;
     for (var i = 0; i < count; i++)
     {

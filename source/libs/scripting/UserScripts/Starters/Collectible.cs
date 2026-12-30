@@ -37,7 +37,7 @@ public class Collectible : ScriptBase
 
         if (!string.IsNullOrWhiteSpace(m_sound))
         {
-            World.playSoundFor(player.getPlayerSlot(), m_sound, transform.getPosition());
+            World.playSoundFor(player.getPlayerSlot(), m_sound, transform.getWorldPosition());
         }
 
         World.destroy(EntityId);

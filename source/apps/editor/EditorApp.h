@@ -8,6 +8,7 @@
 #include <RemoteStats.h>
 #include <Protocol.h>
 #include <TrafficRates.h>
+#include <ObjectIds.h>
 #include <TransformInterpolator.h>
 #include <Replication.h>
 #include <ScriptFaultView.h>
@@ -324,6 +325,8 @@ private:
   // Draws the replicated transforms slightly in the past; settled to the newest values wherever they are read
   // for an edit. mutable: fed from the const message-apply path.
   mutable TransformInterpolator m_interpolator{steadyClockSeconds};
+  // The ids stateDelta names objects by; forgotten with the connection.
+  ViewObjectIds m_objectIds;
 
   // The object whose Camera component the viewport looks through ("View" combo in Scene Status), letting
   // the editor see what a client sees. nullopt = the editor's own free-fly camera. Purely local: it's a

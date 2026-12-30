@@ -136,6 +136,10 @@ void EditorApp::applyOtherMessage(const net::Message& message)
   {
     m_scriptFaults.receive(message);
   }
+  else if (message.getType() == net::MessageType::objectIds)
+  {
+    m_objectIds.receive(message);
+  }
   else
   {
     m_audio->receive(message);
@@ -288,7 +292,7 @@ void EditorApp::handleStateDelta(const net::Message& message) const
 {
   if (const auto scene = m_sceneManager->getCurrentScene())
   {
-    m_interpolator.receive(*scene->getObjectManager(), message);
+    m_interpolator.receive(*scene->getObjectManager(), message, m_objectIds);
   }
 }
 

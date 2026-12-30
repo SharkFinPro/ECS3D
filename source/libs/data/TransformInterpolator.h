@@ -14,6 +14,7 @@
 #include <uuid.h>
 
 class ObjectManager;
+class ViewObjectIds;
 class Transform;
 
 namespace net {
@@ -46,7 +47,7 @@ public:
   void beforeApply(const net::Message& message);
 
   // Takes a stateDelta. Applies it at once while the scene is stopped or with no delay.
-  void receive(const ObjectManager& objectManager, const net::Message& message);
+  void receive(const ObjectManager& objectManager, const net::Message& message, const ViewObjectIds& ids);
 
   // Writes the values as of the render time.
   void update();

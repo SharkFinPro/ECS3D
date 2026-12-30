@@ -199,6 +199,8 @@ brought into the terrain owner's local frame by `streamFocus`, or the world orig
 - `ServerApp` pumps at most once per fixed step of wall time (`PhysicsSystem::referenceStep`, 20 ms), even while the
   scene is stopped or paused. Each pump sends at most `defaultStreamBudgetBytes` (256 KiB) per connection, about
   12.5 MiB/s. The first chunk always goes, so a stream cannot stall.
+- A connection's terrains are served a batch at a time, always from the one whose next chunk is nearest its focus
+  in world units (ties by uuid), so they fill outward together.
 - A peer that reads slower eventually reaches the transport's 64 MiB send-queue cap and is dropped.
 - `requeue` sends a coordinate again after an edit. A chunk is read from the live volume when its batch is taken.
 - The server stamps every loaded chunk with a revision after loading files. A project load empties the volumes and

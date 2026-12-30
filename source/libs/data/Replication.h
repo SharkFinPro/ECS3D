@@ -35,11 +35,13 @@ namespace net {
 }
 
 // Per-tick state replication. The full Snapshot (on join) is the packed project blob (ProjectPacker);
-// the StateDelta is the lighter per-tick stream: the uuid + local transform of each object it names, packed as binary
-// straight into the message (count-prefixed entries) rather than JSON. The server packs it from its
-// authoritative scene, the client unpacks it into its replicated view. This lives in ECS3DData (it
+// the StateDelta is the lighter per-tick stream: the short id (ObjectIds.h) and local transform of each object it
+// names, packed as binary straight into the message (count-prefixed entries) rather than JSON. The server packs it
+// from its authoritative scene, the client unpacks it into its replicated view. This lives in ECS3DData (it
 // reads/writes the scene data); the net layer only carries the resulting bytes.
 enum class SceneStatus : uint8_t;
+class ServerObjectIds;
+class ViewObjectIds;
 
 namespace replication {
 
@@ -61,17 +63,17 @@ struct StateDeltaEntry {
 };
 
 // Writes an entry for each object whose Transform::getLocalUpdateID is above changedAfter (0: every object) and
-// returns how many it wrote.
-uint32_t packStateDelta(net::Message& message, const ObjectManager& objectManager, uint64_t changedAfter = 0,
-                        const StateDeltaClock& clock = {});
+// returns how many it wrote. An object without an id is given one in ids, which the receiver needs first.
+uint32_t packStateDelta(net::Message& message, const ObjectManager& objectManager, ServerObjectIds& ids,
+                        uint64_t changedAfter = 0, const StateDeltaClock& clock = {});
 
-// Calls visit for each whole entry with a readable uuid and returns the delta's clock. Throws on a bad clock,
+// Calls visit for each whole entry whose id is in ids and returns the delta's clock. Throws on a bad clock,
 // before any entry, and on a truncated payload, after the entries read whole.
-StateDeltaClock readStateDelta(const net::Message& message,
+StateDeltaClock readStateDelta(const net::Message& message, const ViewObjectIds& ids,
                                const std::function<void(const StateDeltaEntry&, const StateDeltaClock&)>& visit);
 
 // Not transactional: entries read whole before a truncation point are applied, then the read throws.
-void unpackStateDelta(const ObjectManager& objectManager, const net::Message& message);
+void unpackStateDelta(const ObjectManager& objectManager, const net::Message& message, const ViewObjectIds& ids);
 
 // The editor's return path: a single component edit, carried as { object, type, [className], data },
 // where data is the component's own serialize() blob. The server applies it to its authoritative scene
