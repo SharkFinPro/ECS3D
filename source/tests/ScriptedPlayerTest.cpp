@@ -1,0 +1,188 @@
+#include <gtest/gtest.h>
+
+#include "TestScene.h"
+#include <ScriptRunner.h>
+#include <TestScript.h>
+#include <objects/Object.h>
+#include <objects/ObjectManager.h>
+#include <objects/components/Transform.h>
+
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <regex>
+#include <string>
+#include <utility>
+#include <vector>
+
+using testplayer::CommandKind;
+using testplayer::parseScript;
+using testplayer::ScriptRunner;
+using Status = testplayer::ScriptRunner::Status;
+
+namespace {
+  // A runner on a clock the test sets.
+  struct Timed {
+    double now = 0.0;
+    ScriptRunner runner;
+
+    explicit Timed(const std::string& source)
+      : runner(parseScript(source).commands, [this] { return now; })
+    {}
+  };
+}
+
+TEST(ScriptedPlayerParse, ReadsEveryCommand)
+{
+  const auto script = parseScript(
+    "# a comment\r\n"
+    "press w\n"
+    "release W  # another\n"
+    "\n"
+    "tap LeftShift\n"
+    "wait 1.5\n"
+    "expect object \"Big # Box\" within 2\n"
+    "expect gone \"Coin\"\n"
+    "expect moved \"Coin\" 3\n"
+    "expect near \"Coin\" 1 -2 3.5 0.5 within 4\n"
+    "expect sound\n"
+    "log hello there\n");
+
+  ASSERT_EQ(script.error, "");
+  ASSERT_EQ(script.commands.size(), 10u);
+  EXPECT_EQ(script.commands[0].key, 'W');
+  EXPECT_EQ(script.commands[2].key, 340);
+  EXPECT_EQ(script.commands[3].seconds, 1.5);
+  EXPECT_EQ(script.commands[4].text, "Big # Box");
+  EXPECT_EQ(script.commands[4].seconds, 2.0);
+  EXPECT_EQ(script.commands[7].kind, CommandKind::expectNear);
+  EXPECT_EQ(script.commands[7].position, glm::vec3(1.0f, -2.0f, 3.5f));
+  EXPECT_EQ(script.commands[7].distance, 0.5f);
+  EXPECT_EQ(script.commands[9].text, "hello there");
+  EXPECT_EQ(script.commands[9].line, 12);
+}
+
+TEST(ScriptedPlayerParse, SkipsAByteOrderMark)
+{
+  const auto script = parseScript("\xEF\xBB\xBFpress W\n");
+
+  ASSERT_EQ(script.error, "");
+  EXPECT_EQ(script.commands.size(), 1u);
+}
+
+TEST(ScriptedPlayerParse, NamesTheLineOfAnError)
+{
+  const std::vector<std::pair<std::string, std::string>> cases = {
+    { "jump", "unknown command" },
+    { "press Q Q", "unexpected" },
+    { "press Home", "unknown key" },
+    { "release W", "not pressed" },
+    { "wait soon", "must be a number" },
+    { "wait -1", "must not be negative" },
+    { "expect object Box", "double quotes" },
+    { "expect object \"Box", "must end with a quote" },
+    { "expect moved \"Box\"", "missing the distance" },
+    { "expect sound after 2", "within <seconds>" },
+    { "expect smell", "unknown expectation" },
+    { "log", "missing the text" }
+  };
+
+  for (const auto& [line, reason] : cases)
+  {
+    const auto script = parseScript("wait 1\n" + line + "\n");
+    EXPECT_TRUE(script.error.starts_with("line 2: ")) << line << ": " << script.error;
+    EXPECT_NE(script.error.find(reason), std::string::npos) << line << ": " << script.error;
+  }
+
+  EXPECT_NE(parseScript("press W\npress W\n").error.find("already pressed"), std::string::npos);
+}
+
+TEST(ScriptedPlayerKeys, MatchTheScriptsKeyEnum)
+{
+  std::ifstream file(std::filesystem::path(ECS3D_SOURCE_DIR)
+                     / "source/libs/scripting/ScriptBridge/components/InputUtils.cs");
+  const std::string source { std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>() };
+  const auto start = source.find("enum Key");
+  ASSERT_NE(start, std::string::npos);
+  const std::string body = source.substr(start, source.find('}', start) - start);
+
+  const std::regex entry("([A-Z][A-Z0-9]*)\\s*=\\s*([0-9]+)");
+  int count = 0;
+  for (std::sregex_iterator it(body.begin(), body.end(), entry); it != std::sregex_iterator(); ++it, ++count)
+  {
+    EXPECT_EQ(testplayer::keyCode((*it)[1].str()), std::stoi((*it)[2].str())) << (*it)[1].str();
+  }
+
+  EXPECT_GT(count, 50);
+  EXPECT_EQ(testplayer::keyCode("7"), testplayer::keyCode("DIGIT7"));
+}
+
+TEST(ScriptedPlayerRunner, SendsEachKeyChangeAndWaits)
+{
+  Timed timed("press W\ntap Space\nwait 2\nrelease W\n");
+  const testplayer::View view;
+
+  EXPECT_EQ(timed.runner.update(view), Status::running);
+  EXPECT_EQ(timed.runner.takeKeyEvents(), (std::vector<KeyEvent>{ { 'W', true } }));
+  EXPECT_EQ(timed.runner.update(view), Status::running);
+  EXPECT_EQ(timed.runner.takeKeyEvents(), (std::vector<KeyEvent>{ { 32, true }, { 32, false } }));
+  EXPECT_EQ(timed.runner.heldKeys(), std::set<int>{ 'W' });
+
+  EXPECT_EQ(timed.runner.update(view), Status::running);
+  timed.now = 1.9;
+  EXPECT_EQ(timed.runner.update(view), Status::running);
+  EXPECT_TRUE(timed.runner.takeKeyEvents().empty());
+
+  timed.now = 2.0;
+  EXPECT_EQ(timed.runner.update(view), Status::passed);
+  EXPECT_EQ(timed.runner.takeKeyEvents(), (std::vector<KeyEvent>{ { 'W', false } }));
+  EXPECT_TRUE(timed.runner.heldKeys().empty());
+}
+
+TEST(ScriptedPlayerRunner, ExpectationsHoldOnceTheWorldDoes)
+{
+  const fixtures::Scene scene;
+  Timed timed("expect object \"Box\" within 1\n"
+              "expect moved \"Box\" 2 within 1\n"
+              "expect near \"Box\" 3 0 0 0.5\n"
+              "expect sound within 1\n"
+              "expect gone \"Ghost\"\n");
+  testplayer::View view { scene.objectManager.get(), 0 };
+
+  EXPECT_EQ(timed.runner.update(view), Status::running);
+  const auto box = fixtures::addObject(scene, "Box", glm::vec3(0.0f));
+  EXPECT_EQ(timed.runner.update(view), Status::running);
+
+  fixtures::transformOf(box)->setPosition({ 3.0f, 0.0f, 0.0f });
+  EXPECT_EQ(timed.runner.update(view), Status::running);
+  view.soundsHeard = 1;
+  EXPECT_EQ(timed.runner.update(view), Status::passed) << timed.runner.failure();
+}
+
+TEST(ScriptedPlayerRunner, FailsWithTheLineOnceTheTimeIsUp)
+{
+  const fixtures::Scene scene;
+  fixtures::addObject(scene, "Box", glm::vec3(0.0f));
+  const testplayer::View view { scene.objectManager.get(), 1 };
+
+  Timed timed("expect sound\nexpect sound within 2\n");
+  EXPECT_EQ(timed.runner.update(view), Status::running);
+  timed.now = 2.0;
+  EXPECT_EQ(timed.runner.update(view), Status::failed);
+  EXPECT_EQ(timed.runner.failure(), "line 2: no sound was heard within 2 s");
+
+  const std::vector<std::pair<std::string, std::string>> cases = {
+    { "expect object \"Ghost\"", "did not appear" },
+    { "expect gone \"Box\"", "did not go away" },
+    { "expect moved \"Box\" 1", "did not move more than 1 (moved 0)" },
+    { "expect near \"Box\" 5 0 0 1", "it is 5 away" },
+    { "expect near \"Ghost\" 0 0 0 1", "no object \"Ghost\"" }
+  };
+
+  for (const auto& [line, reason] : cases)
+  {
+    Timed failing(line);
+    EXPECT_EQ(failing.runner.update(view), Status::failed) << line;
+    EXPECT_NE(failing.runner.failure().find(reason), std::string::npos) << failing.runner.failure();
+  }
+}
