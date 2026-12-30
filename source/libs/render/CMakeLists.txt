@@ -59,6 +59,7 @@ add_library(${PROJECT_NAME}
   SkyConversion.h
   RenderSystem.cpp
   RenderSystem.h
+  ModelSurface.h
   RenderComponents.h
   ScenePreviewOverlay.h
   LiveObjectTracker.h

@@ -9,6 +9,43 @@
 #include <memory>
 #include <utility>
 
+namespace {
+  bool drawSurfaceRows(ModelRenderer& modelRenderer, const MixedFields& mixed)
+  {
+    bool edited = false;
+
+    bool twoSided = modelRenderer.getTwoSided();
+    if (gc::accentCheckbox("Two Sided", &twoSided, mixed.contains("twoSided")))
+    {
+      modelRenderer.setTwoSided(twoSided);
+      edited = true;
+    }
+
+    glm::vec2 offset = modelRenderer.getTextureOffset();
+    if (gc::xyGuiBoxed("Texture Offset", &offset.x, &offset.y, 0.01f, mixed.contains("textureOffset")))
+    {
+      modelRenderer.setTextureOffset(offset);
+      edited = true;
+    }
+
+    glm::vec2 scale = modelRenderer.getTextureScale();
+    if (gc::xyGuiBoxed("Texture Scale", &scale.x, &scale.y, 0.01f, mixed.contains("textureScale")))
+    {
+      modelRenderer.setTextureScale(scale);
+      edited = true;
+    }
+
+    glm::vec2 speed = modelRenderer.getTextureScrollSpeed();
+    if (gc::xyGuiBoxed("Scroll Speed", &speed.x, &speed.y, 0.01f, mixed.contains("textureScrollSpeed")))
+    {
+      modelRenderer.setTextureScrollSpeed(speed);
+      edited = true;
+    }
+
+    return edited;
+  }
+}
+
 void registerModelRendererEditor(ComponentEditor& componentEditor,
                                  std::shared_ptr<GpuAssetCache> assetCache,
                                  const AssetRegistry* assetRegistry)
@@ -57,6 +94,10 @@ void registerModelRendererEditor(ComponentEditor& componentEditor,
       }
 
       ImGui::TextDisabled("Refraction shows only with ray tracing on.");
+
+      ImGui::Spacing();
+
+      edited |= drawSurfaceRows(*modelRenderer, mixed);
 
       ImGui::Spacing();
 

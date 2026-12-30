@@ -22,12 +22,12 @@ The native tests are two executables, both in `<build-dir>/tests`:
 - `ECS3DIntegrationTests` (`source/tests/integration/`, CTest label `integration`): tests that step a whole scene or
   body simulation for seconds, or generate the nine Terrain Basin tiles.
 
-The rule for a new test: if it only finishes after simulating seconds of a scene or generating the Basin tiles, it is
-an integration test; otherwise it is a unit test. The solver, the narrow phase and terrain contact keep their unit
-coverage in `ECS3DTests`, and `DefaultTerrainTest` generates the showcase terrain there, so a change to them is caught in
-Debug without the integration tests. A GoogleTest suite name belongs
-to one executable only: under per-suite registration it is the CTest test name. Suites that use the shared Terrain
-Basin fixture (`DefaultTerrainTilesTest`) stay in one executable, so the tiles are generated once.
+The rule for a new test: if it only finishes after simulating seconds of a scene or generating the Basin
+tiles, it is an integration test; otherwise it is a unit test. The solver, the narrow phase and terrain
+contact keep their unit coverage in `ECS3DTests`, and `DefaultTerrainTest` generates the showcase terrain
+there, so a change to them is caught in Debug without the integration tests. A GoogleTest suite name belongs
+to one executable only: under per-suite registration it is the CTest test name. Suites that use the shared
+Terrain Basin fixture (`DefaultTerrainTilesTest`) stay in one executable, so the tiles are generated once.
 
 `ECS3D_INTEGRATION_TESTS` (default ON) configures the integration executable. Off, it is neither compiled nor
 registered. `check` builds and runs whatever is configured. To run one set from a built tree, pass
@@ -41,13 +41,20 @@ tests early. CI's per-change Debug rows configure it off; which rows run it is i
 sources they share); it carries their libraries and include directories. `ecs3d_add_test_setup` in
 `source/tests/CMakeLists.txt` gives each executable the rest.
 
+## Scripted player language
+
+`ECS3DTestPlayerCore` (`source/tests/player/`) holds a small timed script language for driving a player.
+`parseScript` reads one command per line (`wait`, `press`, `release`, `tap`, `expect ...`, `log`) and names the line
+of an error. `ScriptRunner` evaluates the commands against the objects and sounds it is shown, on an injected clock.
+Neither touches the network. `ScriptedPlayerTest.cpp` covers both.
+
 ## Native suite
 
 The tests link, through `ECS3DTestSupport`, `ECS3DData`, `ECS3DSim`, `ECS3DSettings`, `ECS3DProfile`,
-`ECS3DAudio`, `ECS3DNetProtocol` and the `*Core` and `ECS3DClrHelp` libraries — not the CLR-hosting `ECS3DNet`
-and `ECS3DScripting`, the renderer or the editor library — so they stay runnable without a window, GPU or
-server. Each of those libraries is the part of its parent that needs neither, and the parent links it, so a source
-compiles once:
+`ECS3DAudio`, `ECS3DNetProtocol`, `ECS3DTestPlayerCore` and the `*Core` and `ECS3DClrHelp` libraries — not the
+CLR-hosting `ECS3DNet` and `ECS3DScripting`, the renderer or the editor library — so they stay runnable
+without a window, GPU or server. Each of those libraries is the part of its parent that needs neither, and the
+parent links it, so a source compiles once:
 
 | Library | Holds |
 |---------|-------|

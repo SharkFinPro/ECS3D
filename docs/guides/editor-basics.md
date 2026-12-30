@@ -75,6 +75,13 @@ The scene window is the viewport. By default it looks through the Editor Camera,
   the order of the Objects panel. The camera that draws the view decides: the player's in the client, the Scene View's in the editor.
   Changes show as you make them. Anti-aliasing stays each player's own.
 - A Light Renderer's Type is Point, Spot or Directional. A directional light is a sun: it shines along its Direction from everywhere, so its position does not matter. Point and spot lights have a Range, and a ranged one needs a far higher Diffuse than a directional light (see [Light brightness](#light-brightness)). Only a directional light has a Shadow Distance. Every light has Cast Shadows and Shadow Softness, which widens the soft edge of its shadows (0 is a hard edge). Softness does not change ray traced shadows.
+- A Model Renderer's Two Sided draws both faces of its triangles, for single sheets such as leaves or flags. With ray
+  tracing, a two-sided model lets light through unbent and ignores its Index of refraction. Texture
+  Offset and Texture Scale move and repeat the texture and specular map over the model. Scroll Speed moves them in
+  repeats per second along X and Y, for water or a conveyor belt; a positive speed moves the image toward the
+  texture's lower coordinates. The scroll also runs while the scene is stopped. Each view scrolls by itself, so two
+  players need not see the same phase. Scripts reach all four through `World.tryGetModelRenderer`
+  (`setTwoSided`, `setTextureOffset`, `setTextureScale`, `setTextureScrollSpeed` and the matching getters).
 - A Model Renderer has Reflectivity, Refractivity (0 to 1; above 0 the model is glass) and Index of refraction
   (1 to 3; 1 does not bend light, glass is about 1.5). Refraction shows only with the Ray tracing rendering type. Glass needs a closed
   mesh: a single-sided sheet has no exit surface.

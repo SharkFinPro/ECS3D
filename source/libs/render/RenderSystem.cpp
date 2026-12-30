@@ -1,4 +1,5 @@
 #include "RenderSystem.h"
+#include "ModelSurface.h"
 #include "GpuAssetCache.h"
 #include "Billboard.h"
 #include "CapsuleGizmo.h"
@@ -224,6 +225,7 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
         renderObject->setReflectivity(modelRenderer->getReflectivity());
         renderObject->setRefractivity(modelRenderer->getRefractivity());
         renderObject->setIndexOfRefraction(modelRenderer->getIndexOfRefraction());
+        pushModelSurface(*renderObject, *modelRenderer);
 
         renderer->getRenderingManager()->getRenderer3D()->renderPickableObject(
           renderObject,

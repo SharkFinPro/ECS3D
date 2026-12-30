@@ -1,6 +1,7 @@
 #ifndef COMPONENTFIELDREADER_H
 #define COMPONENTFIELDREADER_H
 
+#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <nlohmann/json_fwd.hpp>
 #include <uuid.h>
@@ -18,9 +19,12 @@ namespace componentField {
     skipped
   };
 
-  // Both return `current` for null or a number outside float's range, and log a warning naming the field.
+  // All return `current` for null or a number outside float's range, and log a warning naming the field.
   [[nodiscard]] float readFloat(const Component& component, const nlohmann::json& value, const char* field,
                                 float current, NonNumber nonNumber = NonNumber::converted);
+
+  [[nodiscard]] glm::vec2 readVec2(const Component& component, const nlohmann::json& value, const char* field,
+                                   const glm::vec2& current, NonNumber nonNumber = NonNumber::converted);
 
   [[nodiscard]] glm::vec3 readVec3(const Component& component, const nlohmann::json& value, const char* field,
                                    const glm::vec3& current, NonNumber nonNumber = NonNumber::converted);
@@ -44,6 +48,8 @@ namespace componentField {
 
   // For unpack: throws RefusedPayload(refusal) when the value is not finite.
   void requireFinite(float value, const char* refusal);
+
+  void requireFinite(const glm::vec2& value, const char* refusal);
 
   void requireFinite(const glm::vec3& value, const char* refusal);
 }
