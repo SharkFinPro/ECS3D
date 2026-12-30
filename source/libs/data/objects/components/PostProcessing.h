@@ -9,7 +9,7 @@
 struct PostEffects {
   // Off applies everywhere; on applies in and around a box centered on the object.
   bool isVolume = false;
-  // Full edge lengths in world units, along the object's rotated axes. The object's scale does not apply.
+  // Full edge lengths along the object's rotated axes, multiplied per axis by the size of its world scale.
   glm::vec3 volumeSize{ 10.0f };
   float blendDistance = 1.0f;
   // Higher applies later, over lower.

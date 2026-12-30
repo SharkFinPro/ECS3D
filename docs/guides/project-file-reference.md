@@ -247,7 +247,7 @@ Tone mapping, exposure and bloom a scene sets over the player's own settings.
 | Field | Type | Unit | Default | Notes |
 |-------|------|------|---------|-------|
 | `isVolume` | bool | | `false` | `false` applies everywhere. |
-| `volumeSize` | 3 numbers | world units | `[10, 10, 10]` | Full edge lengths of the box, along the object's rotated axes. The object's scale does not apply. 0 to 1000000. |
+| `volumeSize` | 3 numbers | world units at scale 1 | `[10, 10, 10]` | Full edge lengths of the box, along the object's rotated axes, multiplied by its world scale. 0 to 1000000. |
 | `blendDistance` | number | world units | `1` | Soft border outside the box, 0 to 1000000. |
 | `priority` | integer | | `0` | Higher goes over lower. |
 | `toneMap` | string | | `"clamp"` | `"clamp"`, `"reinhard"`, `"acesFitted"` or `"khronosPbrNeutral"`. |

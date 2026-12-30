@@ -22,7 +22,7 @@ namespace {
     return { .isVolume = true, .volumeSize = { 4.0f, 2.0f, 2.0f }, .blendDistance = 4.0f, .exposureEv = 4.0f };
   }
 
-  void addComponent(const fixtures::Scene& scene, const PostEffects& effects, const glm::vec3& rotation = {})
+  std::shared_ptr<Object> addComponent(const fixtures::Scene& scene, const PostEffects& effects, const glm::vec3& rotation = {})
   {
     const auto component = std::make_shared<PostProcessing>();
     component->setEffects(effects);
@@ -30,6 +30,8 @@ namespace {
     const auto object = fixtures::addObject(scene, "Test");
     object->getComponent<Transform>(ComponentType::transform)->setRotation(rotation);
     object->addComponent(component);
+
+    return object;
   }
 
   [[nodiscard]] fixtures::Scene sceneWith(const std::vector<PostEffects>& components,
@@ -93,17 +95,7 @@ TEST(PostProcessingBlend, AVolumeFadesSmoothlyAcrossItsBlendDistance)
   }
 }
 
-TEST(PostProcessingBlend, AZeroBlendDistanceIsAHardEdge)
-{
-  PostEffects effects = volume();
-  effects.blendDistance = 0.0f;
-  const auto scene = sceneWith({ effects });
-
-  EXPECT_FLOAT_EQ(blended(scene, { 2.0f, 0.0f, 0.0f }).exposureEv, 4.0f);
-  EXPECT_FLOAT_EQ(blended(scene, { 2.01f, 0.0f, 0.0f }).exposureEv, 0.0f);
-}
-
-TEST(PostProcessingBlend, TheBoxTurnsWithItsObject)
+TEST(PostProcessingBlend, TheBoxTurnsWithItsObjectAndAZeroBlendDistanceIsAHardEdge)
 {
   PostEffects effects = volume();
   effects.blendDistance = 0.0f;
@@ -112,6 +104,7 @@ TEST(PostProcessingBlend, TheBoxTurnsWithItsObject)
 
   const auto straight = sceneWith({ effects });
   EXPECT_FLOAT_EQ(blended(straight, alongX).exposureEv, 4.0f);
+  EXPECT_FLOAT_EQ(blended(straight, { 2.01f, 0.0f, 0.0f }).exposureEv, 0.0f);
   EXPECT_FLOAT_EQ(blended(straight, alongY).exposureEv, 0.0f);
 
   const auto turned = sceneWith({ effects }, { 0.0f, 0.0f, 90.0f });
@@ -138,13 +131,46 @@ TEST(PostProcessingBlend, OverlappingVolumesApplyByPriorityWhateverTheirOrder)
   EXPECT_EQ(blended(sceneWith({ high, low }), halfway), result);
 }
 
-TEST(PostProcessingBlend, EqualPrioritiesApplyInListOrder)
+TEST(PostProcessingBlend, EqualPrioritiesApplyInTreeOrder)
 {
-  const PostEffects first{ .exposureEv = 1.0f };
-  const PostEffects second{ .exposureEv = 2.0f };
+  const auto scene = fixtures::makeScene();
+  const auto first = addComponent(scene, { .exposureEv = 1.0f });
+  const auto second = addComponent(scene, { .exposureEv = 2.0f });
+  EXPECT_FLOAT_EQ(blended(scene, {}).exposureEv, 2.0f);
 
-  EXPECT_FLOAT_EQ(blended(sceneWith({ first, second }), {}).exposureEv, 2.0f);
-  EXPECT_FLOAT_EQ(blended(sceneWith({ second, first }), {}).exposureEv, 1.0f);
+  // To the end of the root list, then a child after its parent.
+  scene.objectManager->moveObject(first, nullptr, false);
+  EXPECT_FLOAT_EQ(blended(scene, {}).exposureEv, 1.0f);
+
+  scene.objectManager->moveObject(second, first, false);
+  EXPECT_FLOAT_EQ(blended(scene, {}).exposureEv, 2.0f);
+}
+
+TEST(PostProcessingBlend, TheBoxFollowsTheWorldScaleAndTheBorderDoesNot)
+{
+  const auto scene = fixtures::makeScene();
+  const auto parent = fixtures::addObject(scene, "Parent", glm::vec3(0.0f), { 2.0f, 1.0f, 1.0f });
+  const auto child = addComponent(scene, volume());
+  child->getComponent<Transform>(ComponentType::transform)->setScale({ -1.0f, 1.0f, 1.0f });
+  scene.objectManager->moveObject(child, parent, false);
+
+  EXPECT_FLOAT_EQ(blended(scene, { 4.0f, 0.0f, 0.0f }).exposureEv, 4.0f);
+  EXPECT_FLOAT_EQ(blended(scene, { 6.0f, 0.0f, 0.0f }).exposureEv, 2.0f);
+}
+
+TEST(PostProcessingBlend, ASideWithoutBloomHasNoSayInTheThreshold)
+{
+  const auto fadingIn = sceneWith({ { .isVolume = true, .volumeSize = glm::vec3(2.0f), .blendDistance = 4.0f,
+                                      .bloom = true, .bloomThreshold = 5.0f } });
+  const auto fadingOut = sceneWith({ { .isVolume = true, .volumeSize = glm::vec3(2.0f), .blendDistance = 4.0f,
+                                       .bloomThreshold = 5.0f } });
+  const Settings blooming{ .bloom = true, .bloomThreshold = 2.0f };
+  const glm::vec3 halfway{ 3.0f, 0.0f, 0.0f };
+
+  EXPECT_FLOAT_EQ(blended(fadingIn, halfway, { .bloomThreshold = 2.0f }).bloomThreshold, 5.0f);
+  EXPECT_FLOAT_EQ(blended(fadingIn, halfway, { .bloom = true, .bloomIntensity = 0.0f }).bloomThreshold, 5.0f);
+  EXPECT_FLOAT_EQ(blended(fadingOut, halfway, blooming).bloomThreshold, 2.0f);
+  EXPECT_FLOAT_EQ(blended(fadingIn, halfway, blooming).bloomThreshold, 3.5f);
 }
 
 TEST(PostProcessingBlend, ADisabledBloomCountsAsNoIntensityAndTheChoicesSwitchHalfway)

@@ -143,8 +143,8 @@ without the fog keys loads with no fog.
 
 A `PostProcessing` holds one `PostEffects` struct: tone map, manual or automatic exposure with its EV, and bloom
 (on, intensity, threshold), in the ranges of the player's settings, which it is applied over. It applies everywhere, or
-with `isVolume` in a box of `volumeSize` world units around its object, turned with it but not scaled, plus a soft border
-of `blendDistance` outside. `priority` orders overlapping ones. `setEffects` clamps each number and keeps the held value
+with `isVolume` in a box of `volumeSize` around its object, turned with it and multiplied per axis by the absolute value
+of its world scale, plus a soft border of `blendDistance` world units outside. `priority` orders overlapping ones. `setEffects` clamps each number and keeps the held value
 for a non-finite one or an unknown tone map; a payload or file naming an unknown tone map is refused.
 
 `particles/ParticleEffect` is the plain data of a particle effect (up to `ParticleEffect::maxLayers` `ParticleLayer`s: emission, shape, over-life curves, forces and look) with its JSON codec. `serialize` writes `{"version": 1, "layers": [...]}`; `loadFromJSON` clamps every value into the bounds named on `ParticleLayer`, replaces non-finite or wrong-typed input with the default, drops extra layers, bursts and keys, sorts keys by time, and reports each change as a warning string. It returns nullopt unless the body is an object with a non-empty `layers` array. `finiteDuration` is the time until a non-looping effect has finished.
@@ -210,9 +210,9 @@ post-processing settings through `FogConversion.h`, or no fog when the scene has
 The rest of those settings are the user's, with the scene's `PostProcessing` components applied over them by the headless
 `PostProcessingBlend.h`. The client and the editor's Scene View call it each frame after the camera update, for the
 position of the camera they draw with; the Particle Preview keeps the user's own. Components apply in rising `priority`
-(ties in the object list's order), each by its weight at the camera: 1 when global or inside its box, falling along a
+(ties in the object tree's order, depth first), each by its weight at the camera: 1 when global or inside its box, falling along a
 smoothstep to 0 across `blendDistance`. Numbers blend linearly, a disabled bloom counts as intensity 0, and the tone map
-and exposure mode switch at weight 0.5. Temporal anti-aliasing is always the user's.
+and exposure mode switch at weight 0.5. A side that does not bloom leaves the threshold to the other. Temporal anti-aliasing is always the user's.
 
 `ParticlePlayback.h` (the headless per-emitter playback rules), `ParticleBridge` (owned by `RenderSystem`, one
 `vke::ParticleSystem` per effect layer) and `ParticleDescription.h` (the layer-to-renderer mapping, also headless)

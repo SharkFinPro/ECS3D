@@ -866,7 +866,8 @@ void EditorApp::updateAudio()
   });
 }
 
-// Every frame, so a change in the Settings panel shows at once and a newly opened preview matches the Scene View.
+// Every frame, so a change in the Settings panel shows at once. applyScenePostProcessing then puts the scene's post
+// processing over the Scene View only.
 void EditorApp::applyViewSettings() const
 {
   const auto postProcess = toPostProcessSettings(

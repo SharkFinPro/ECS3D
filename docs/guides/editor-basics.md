@@ -69,10 +69,10 @@ The scene window is the viewport. By default it looks through the Editor Camera,
   gizmo handle.
 - An Environment sets the scene's sky: its colors overhead, at the horizon and below, a sun or moon disc, and stars. A Disc Radius or Star Brightness of 0 turns that part off. Only the first Environment in the scene is used, and it lights nothing, so set the lights to match. Put it on the sun of a scene with the DayNightCycle starter and the sky follows the time of day. It also sets the fog: a Fog Density above 0 (typically 0.0005 to 0.02) shows Fog Color, Fog Height Falloff, Fog Base Height, Sun Scatter, Fog Distance and Fog Sky Light. The scene's lights and their shadows and the sky's colors light the fog, so it darkens and tints with them. It draws in every rendering type, and Fog Distance, in world units, is also cut at the camera's far plane. A density of 0 is off and costs nothing.
 - Post Processing sets the tone mapping, exposure (manual or automatic, with its EV) and bloom of a scene, over each
-  player's own settings. Without Volume it applies everywhere. With Volume it applies inside a box of Volume Size, in
-  world units, centered on the object and turned with it (scaling the object does not resize it), and fades out over
-  Blend Distance outside the box. Where several apply, a higher Priority goes over a lower one, and equal ones follow
-  the object list. The camera that draws the view decides: the player's in the client, the Scene View's in the editor.
+  player's own settings. Without Volume it applies everywhere. With Volume it applies inside a box of Volume Size,
+  centered on the object, turned with it and scaled by it, and fades out over Blend Distance, in world units, outside
+  the box. Where several apply, a higher Priority goes over a lower one, and equal ones follow
+  the order of the Objects panel. The camera that draws the view decides: the player's in the client, the Scene View's in the editor.
   Changes show as you make them. Anti-aliasing stays each player's own.
 - A Light Renderer's Type is Point, Spot or Directional. A directional light is a sun: it shines along its Direction from everywhere, so its position does not matter. Point and spot lights have a Range, and a ranged one needs a far higher Diffuse than a directional light (see [Light brightness](#light-brightness)). Only a directional light has a Shadow Distance. Every light has Cast Shadows and Shadow Softness, which widens the soft edge of its shadows (0 is a hard edge). Softness does not change ray traced shadows.
 - A Model Renderer has Reflectivity, Refractivity (0 to 1; above 0 the model is glass) and Index of refraction
