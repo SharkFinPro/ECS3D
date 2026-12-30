@@ -294,6 +294,7 @@ add_executable(${PROJECT_NAME}
   EditorViewportSettingsTest.cpp
   ClientDisplaySettingsTest.cpp
   FramePacingSettingsTest.cpp
+  GraphicsQualitySettingsTest.cpp
   InterpolationSettingsTest.cpp
   PostProcessingSettingsTest.cpp
   PostProcessingConversionTest.cpp
