@@ -734,13 +734,13 @@ namespace gc {
   }
 
   // An accent track slider with a glowing thumb (Friction / Mass / Scale All in the mockup).
-  // Label sits in the left column, or on its own line when the track would get too short; the value sits right-aligned in a fixed-width column after the track, in
-  // the primary text color, so every slider's track ends at the same x. `mixed` (the selected objects
-  // disagree on this field) draws an empty track with a neutral thumb and "-" instead of a fill/thumb
-  // position derived from `*v`, which would otherwise misrepresent it as the settled value - this widget is
-  // hand-drawn rather than a stock ImGui slider, so it has no ImGuiItemFlags_MixedValue to lean on and
-  // renders its own mixed state instead. Dragging still sets a concrete value for the whole selection, same
-  // as any other edit here.
+  // Label sits in the left column, or on its own line when the track would get too short; the value sits
+  // right-aligned in a fixed-width column after the track, in the primary text color, so every slider's track
+  // ends at the same x. `mixed` (the selected objects disagree on this field) draws an empty track with a neutral
+  // thumb and "-" instead of a fill/thumb position derived from `*v`, which would otherwise misrepresent it as the
+  // settled value - this widget is hand-drawn rather than a stock ImGui slider, so it has no
+  // ImGuiItemFlags_MixedValue to lean on and renders its own mixed state instead. Dragging still sets a concrete
+  // value for the whole selection, same as any other edit here.
   inline bool accentSlider(const char* label, float* v, const float min, const float max,
                            const bool mixed = false)
   {
