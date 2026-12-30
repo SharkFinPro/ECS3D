@@ -92,9 +92,9 @@ namespace componentFieldDelta {
     // Puts `key` back to where the gesture began on every object, the primary's included. Call after advance.
     void revert(const std::string& key);
 
-    // The state the object at `index` takes this frame; the primary's (0) is needed only after a revert. It builds on `current`, so fields the gesture
-    // never touched keep live values; a touched field the user did not act on (a side effect) that the primary has
-    // put back returns to the object's start.
+    // The state the object at `index` takes this frame; the primary's (0) is needed only after a revert. It builds on
+    // `current`, so fields the gesture never touched keep live values; a touched field the user did not act on (a side
+    // effect) that the primary has put back returns to the object's start.
     [[nodiscard]] nlohmann::json stateFor(std::size_t index, const nlohmann::json& current) const;
 
   private:

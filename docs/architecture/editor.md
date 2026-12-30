@@ -20,7 +20,8 @@ components the top-level `serialize()` key(s) the user acted on, plus any that c
 `ComponentFieldDelta.h`'s field-delta helpers, while each object's other fields keep whatever values they already
 had. A handler names each key it edits through `MixedFields::edited`, or `picked` for a value chosen from a list, a
 slot or a slider, which may be the one the first object already holds (`MixedFieldNamingTest` checks the handler
-sources). A script field is named `fields.<name>`. A value the component refuses, such as a zero hinge axis, is not named.
+sources). A script field is named `fields.<name>`. A value the component refuses, such as a zero hinge axis, is not
+named.
 `componentFieldDelta::MultiEditGesture` holds a multi-frame edit: each object builds on its current state, a named key
 stays copied for the rest of the gesture (so dragging the first object back to where it began still applies it), and a
 change no widget named, such as a far plane pushed by the near one, returns to each object's own start value when the
