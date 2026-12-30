@@ -135,10 +135,6 @@ void ServerApp::sendJoinReply(const int32_t connId)
 {
   m_netServer->sendTo(connId, replication::buildEditStatus(m_options.editMode));
   sendSnapshotTo(connId, net::SnapshotReason::join);
-  if (const auto table = m_stateDeltaStream.objectIdTable())
-  {
-    m_netServer->sendTo(connId, *table);
-  }
   greetWithScriptFaults(connId);
 }
 
@@ -180,6 +176,16 @@ void ServerApp::sendSnapshotTo(const int32_t connId, const net::SnapshotReason r
                         std::chrono::steady_clock::now()});
 
   m_netServer->sendTo(connId, replication::buildSceneStatus(m_sceneManager->getSceneStatus()));
+
+  if (!m_joinedConnections.contains(connId))
+  {
+    return;
+  }
+
+  if (const auto table = m_stateDeltaStream.objectIdTable())
+  {
+    m_netServer->sendTo(connId, *table);
+  }
 }
 
 void ServerApp::noteProjectEdit()
@@ -295,15 +301,17 @@ void ServerApp::broadcastStateDelta()
   const auto delta = m_stateDeltaStream.next(*scene->getObjectManager(), m_sceneManager->getSceneStatus(),
                                              { m_simulationTick, m_fixedUpdateDt });
 
+  const std::vector<int32_t> joined(m_joinedConnections.begin(), m_joinedConnections.end());
+
   // Ahead of the delta that uses them.
   if (const auto ids = m_stateDeltaStream.takeObjectIds())
   {
-    m_netServer->sendToConnections({ m_joinedConnections.begin(), m_joinedConnections.end() }, *ids);
+    m_netServer->sendToConnections(joined, *ids);
   }
 
   if (delta)
   {
-    m_netServer->broadcast(*delta);
+    m_netServer->sendToConnections(joined, *delta);
   }
 }
 

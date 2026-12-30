@@ -183,6 +183,29 @@ TEST(TransformInterpolator, ItDrawsInThePastAndEndsOnTheExactReceivedValues)
   EXPECT_EQ(rig.interpolator.trackedCount(), 0u);
 }
 
+TEST(TransformInterpolator, AnObjectIdsMessageMidBlendLeavesThePositionAlone)
+{
+  Rig rig;
+  rig.send(10, { 1.0f, 0.0f, 0.0f });
+  // Half a tick before the new sample, in render time.
+  rig.interpolator.update();
+  rig.advance(TransformInterpolator::defaultDelay - tickSeconds / 2.0);
+  rig.interpolator.update();
+
+  const float blended = rig.x();
+  ASSERT_GT(blended, 0.0f);
+  ASSERT_LT(blended, 1.0f);
+
+  rig.interpolator.beforeApply(rig.wire.ids.buildTable().value());
+
+  EXPECT_EQ(rig.x(), blended);
+
+  // Any other message writes the newest value.
+  rig.interpolator.beforeApply(replication::buildSceneStatus(SceneStatus::running));
+
+  EXPECT_EQ(rig.x(), 1.0f);
+}
+
 TEST(TransformInterpolator, RotationBlendsTheShortWay)
 {
   Rig rig;

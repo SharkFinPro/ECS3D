@@ -22,7 +22,7 @@ public:
   // ids are also retired when there is no delta.
   [[nodiscard]] std::optional<net::Message> takeObjectIds() { return m_ids.takeUnsent(); }
 
-  // The whole table, for a view that joins.
+  // The whole table, for a view being sent a snapshot of its own.
   [[nodiscard]] std::optional<net::Message> objectIdTable() const { return m_ids.buildTable(); }
 
 private:

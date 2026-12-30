@@ -19,7 +19,7 @@ The terrain messages, revisions, streaming, upload, palette answers and the play
 
 The server's `StateDeltaStream` (`data/StateDeltaStream.{h,cpp}`) puts in a delta only the objects whose own
 transform was written since the previous one, judged by `Transform::getLocalUpdateID`, and sends nothing when there
-are none or the scene is stopped. So a value that changed and changed back is still sent, and a child is not sent
+are none or the scene is stopped. A delta goes to the joined connections only. So a value that changed and changed back is still sent, and a child is not sent
 when only its parent moves. A paused scene still sends, since script event handlers can move things. What changes
 while stopped goes out with the first delta after it; until then views see it only if a snapshot or a rebroadcast
 edit carries it.
@@ -41,8 +41,8 @@ grow and are never used again while the server runs. Once all are used, the serv
 without one out of the deltas.
 
 An `objectIds` message is a `uint32` count and that many pairs of id and 16 byte uuid. The server sends it to the
-joined connections ahead of the delta that first uses the ids, and the whole table to a joiner after its snapshot.
-It is not droppable. A nil uuid retires an id. Before each delta of a changed scene structure, the server retires
+joined connections ahead of the delta that first uses the ids. A joined connection that is sent a snapshot of its
+own (a join or a [resync](#drift-checksums)) is sent the whole table after it. It is not droppable. A nil uuid retires an id. Before each delta of a changed scene structure, the server retires
 the ids of uuids the current scene no longer holds, so destroyed objects and a scene left behind do not grow the
 tables. An object that comes back under its uuid first (an undo, or a stop rebuilding the tree) keeps its id, and
 one that comes back later gets a new one.

@@ -115,7 +115,7 @@ enum class MessageType : uint8_t {
                  // sent the method and message.
   objectIds      // server -> joined views: (uint32 count, then per entry a uint32 id and a 16 byte uuid, nil to
                  // retire the id), the short ids stateDelta names objects by (ObjectIds.h). Sent before the first
-                 // delta that uses them, and the whole table to a joiner after its snapshot.
+                 // delta that uses them, and the whole table after a snapshot sent to one connection alone.
   // editComponent/sceneEdit/sceneControl/loadProject/addAsset/renameAsset/removeAsset/terrainChunks/terrainEdit/
   // projectRoot/historyStep are the editor's mutation path; the server only honors them from a connection it
   // authorized as Role::editor at the transport handshake (which carries version + role + token out of band, ahead of
