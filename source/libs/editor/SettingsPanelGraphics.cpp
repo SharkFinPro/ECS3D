@@ -181,7 +181,9 @@ namespace {
   {
     bool changed = numberCombo("Map size", values.shadowMapSize, graphics::shadowMapSizes,
                                "512\0" "1024\0" "2048\0");
-    changed |= intSlider("Cascades", values.cascades, graphics::minCascades, graphics::maxCascades, "%d");
+    constexpr std::array<int, 4> cascadeCounts { 1, 2, 3, 4 };
+    static_assert(cascadeCounts.front() == graphics::minCascades && cascadeCounts.back() == graphics::maxCascades);
+    changed |= numberCombo("Cascades", values.cascades, cascadeCounts, "1\0" "2\0" "3\0" "4\0");
     changed |= distanceLimit("Limit shadow distance", values.maxShadowDistance, defaultShadowDistance);
 
     ImGui::BeginDisabled(values.shadows != graphics::Shadows::all);
