@@ -80,6 +80,12 @@ namespace {
 
         EXPECT_EQ(entry.object, objects[i].get());
         expectSame(entry.components, expected);
+        EXPECT_EQ(entry.uuid, objects[i]->getUUID());
+
+        if (expected.transform)
+        {
+          EXPECT_EQ(m_cache.transformPushID(entry, entry.components), expected.transformPushID());
+        }
 
         if (expected.lightRenderer) { lights.push_back(index); }
         if (expected.particleEmitter) { emitters.push_back(index); }
@@ -113,6 +119,107 @@ TEST_F(RenderSceneCacheTest, ARefreshWithNothingChangedKeepsTheEntries)
 
   EXPECT_FALSE(refreshAndCheck());
   EXPECT_EQ(m_cache.rebuildCount(), 1u);
+}
+
+TEST_F(RenderSceneCacheTest, ThePushIdFollowsTheObjectsOwnMoveAndItsParents)
+{
+  refreshAndCheck();
+
+  const auto pushId = [this](const std::shared_ptr<Object>& object) {
+    const auto& entries = m_cache.entries();
+    const auto entry = std::ranges::find(entries, object.get(), &RenderSceneCache::Entry::object);
+
+    return m_cache.transformPushID(*entry, entry->components);
+  };
+
+  const auto rootBefore = pushId(m_first);
+  const auto childBefore = pushId(m_child);
+
+  fixtures::transformOf(m_first)->setPosition({ 1.0f, 2.0f, 3.0f });
+  fixtures::transformOf(m_parent)->setPosition({ 4.0f, 5.0f, 6.0f });
+
+  EXPECT_FALSE(refreshAndCheck());
+  EXPECT_NE(pushId(m_first), rootBefore);
+  EXPECT_NE(pushId(m_child), childBefore);
+
+  // A root that gains a parent follows that parent from then on.
+  manager().moveObject(m_first, m_last, false);
+  EXPECT_TRUE(refreshAndCheck());
+
+  const auto movedBefore = pushId(m_first);
+  fixtures::transformOf(m_last)->setPosition({ 7.0f, 8.0f, 9.0f });
+
+  EXPECT_FALSE(refreshAndCheck());
+  EXPECT_NE(pushId(m_first), movedBefore);
+}
+
+TEST_F(RenderSceneCacheTest, TheAncestorWalkStopsAtAnObjectWithoutATransform)
+{
+  const auto grandchild = fixtures::addChildObject(m_scene, "Grandchild", m_child);
+  m_child->removeComponent(fixtures::transformOf(m_child));
+  refreshAndCheck();
+
+  const auto& entry = m_cache.entries().back();
+  ASSERT_EQ(entry.object, grandchild.get());
+  EXPECT_EQ(entry.ancestorCount, 0u);
+
+  const auto before = m_cache.transformPushID(entry, entry.components);
+  fixtures::transformOf(m_parent)->setPosition({ 1.0f, 0.0f, 0.0f });
+  EXPECT_EQ(m_cache.transformPushID(entry, entry.components), before);
+
+  // With the gap filled, the grandparent counts again.
+  add(m_child, "Transform");
+  EXPECT_TRUE(refreshAndCheck());
+
+  const auto& filled = m_cache.entries().back();
+  EXPECT_EQ(filled.ancestorCount, 2u);
+
+  const auto filledBefore = m_cache.transformPushID(filled, filled.components);
+  fixtures::transformOf(m_parent)->setPosition({ 2.0f, 0.0f, 0.0f });
+  EXPECT_NE(m_cache.transformPushID(filled, filled.components), filledBefore);
+}
+
+TEST_F(RenderSceneCacheTest, AReplayedReorderUnderANewParentIsSeen)
+{
+  refreshAndCheck();
+
+  const auto parentUUID = m_last->getUUID();
+  const auto edit = replication::buildReorderObject(m_child->getUUID(), &parentUUID, 0);
+  ASSERT_EQ(replication::applySceneEdit(manager(), edit), replication::SceneEditResult::applied);
+  EXPECT_TRUE(refreshAndCheck());
+
+  const auto& entry = m_cache.entries()[2];
+  ASSERT_EQ(entry.object, m_child.get());
+
+  const auto before = m_cache.transformPushID(entry, entry.components);
+  fixtures::transformOf(m_last)->setPosition({ 1.0f, 2.0f, 3.0f });
+  EXPECT_NE(m_cache.transformPushID(entry, entry.components), before);
+}
+
+TEST_F(RenderSceneCacheTest, ARemovedParentIsNoLongerFollowed)
+{
+  refreshAndCheck();
+
+  manager().removeObject(m_parent);
+  manager().deleteObjectsMarkedForDeletion();
+  EXPECT_TRUE(refreshAndCheck());
+
+  const auto& entry = m_cache.entries()[1];
+  ASSERT_EQ(entry.object, m_child.get());
+  EXPECT_EQ(entry.ancestorCount, 0u);
+}
+
+TEST_F(RenderSceneCacheTest, AnEntryRepeatingAUuidIsListed)
+{
+  refreshAndCheck();
+  EXPECT_TRUE(m_cache.repeatedUuids().empty());
+
+  manager().addObject(std::make_shared<Object>("Twin", m_first->getUUID()));
+  EXPECT_TRUE(refreshAndCheck());
+
+  EXPECT_EQ(m_cache.repeatedUuids(), std::vector<uint32_t>{ 4 });
+  EXPECT_TRUE(m_cache.entries()[4].repeatsUuid);
+  EXPECT_FALSE(m_cache.entries()[0].repeatsUuid);
 }
 
 TEST_F(RenderSceneCacheTest, ComponentsAddedAndRemovedAreSeen)

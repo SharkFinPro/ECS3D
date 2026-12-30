@@ -254,3 +254,22 @@ TEST_F(SharedAssetLoadsTest, DrainRemovesFailuresAndALaterSuccessLeavesNone)
   EXPECT_NE(m_loads.get("a.glb", good), nullptr);
   EXPECT_TRUE(m_loads.failures().empty());
 }
+
+TEST_F(SharedAssetLoadsTest, HasAnswersForLoadedAndFailedKeysUntilDrained)
+{
+  EXPECT_FALSE(m_loads.has("good"));
+
+  static_cast<void>(m_loads.get("good", [] { return std::make_shared<int>(1); }));
+  static_cast<void>(m_loads.get("threw", []() -> std::shared_ptr<int> { throw std::runtime_error("nope"); }));
+  static_cast<void>(m_loads.get("empty", [] { return std::shared_ptr<int>(); }));
+
+  EXPECT_TRUE(m_loads.has("good"));
+  EXPECT_TRUE(m_loads.has("threw"));
+  EXPECT_TRUE(m_loads.has("empty"));
+  EXPECT_FALSE(m_loads.has("other"));
+
+  m_loads.drain([](std::shared_ptr<int>) {});
+
+  EXPECT_FALSE(m_loads.has("good"));
+  EXPECT_FALSE(m_loads.has("threw"));
+}

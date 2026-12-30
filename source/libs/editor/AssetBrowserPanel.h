@@ -3,6 +3,7 @@
 
 #include "AssetFilter.h"
 #include <assets/AssetRegistry.h>
+#include <imgui.h>
 #include <nlohmann/json_fwd.hpp>
 #include <functional>
 #include <memory>
@@ -101,6 +102,9 @@ private:
   size_t m_lastRegistryVersion = SIZE_MAX; // force rebuild on first frame
   bool m_dirty = true;
 
+  // The tile a drag began on, while that drag lasts.
+  mutable std::optional<uuids::uuid> m_draggedAsset;
+
   // False when the connected server is read-only (not in edit mode); gates create + scene switching.
   bool m_editable = true;
 
@@ -109,6 +113,17 @@ private:
   [[nodiscard]] static const char* assetTypeLabel(AssetType type);
 
   [[nodiscard]] static std::string displayName(const AssetRecord& record);
+
+  struct GridLayout {
+    ImVec2 origin;
+    int columns;
+    float tileWidth;
+    float cellHeight;
+    float gap;
+    float width;
+  };
+
+  void displayTiles(const GridLayout& grid, bool shown) const;
 
   // shown is false while the panel is hidden, so that no thumbnail is asked for.
   void displayAsset(const uuids::uuid& uuid, const AssetRecord& record, float cellSize, const std::string& name,

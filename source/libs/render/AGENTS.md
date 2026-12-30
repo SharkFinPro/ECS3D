@@ -11,7 +11,7 @@ Related design notes: [camera-and-input.md](../../../docs/architecture/camera-an
 - The server does not link this library. `ECS3DRenderCore` holds the sources that need no Vulkan or engine library,
   and the test suite links it. Logic worth testing goes there or in a headless header (`Billboard.h`,
   `CapsuleGizmo.h`, `HullGizmoMesh.h`, `SharedAssetLoads.h`, `MissingAssetFallback.h`, `GridVisibility.h`,
-  `LightGizmoVisibility.h`, `LightPlacement.h`, `ScenePreviewOverlay.h`, `OutlineColors.h`, `InputView.h`, `InputFocus.h`, `CursorLock.h`, `KeyEventLog.h`, `ProfilerChartLayout.h`,
+  `LightGizmoVisibility.h`, `LightPlacement.h`, `ModelPreload.h`, `ScenePreviewOverlay.h`, `OutlineColors.h`, `InputView.h`, `InputFocus.h`, `CursorLock.h`, `KeyEventLog.h`, `ProfilerChartLayout.h`,
   `StatsOverlay.h`, `RendererTimings.h`, `RenderComponents.h`, `RenderSceneCache.h`, `ModelSurface.h`, `PlayerViews.h`, `LiveObjectTracker.h`, `TransformPushGate.h`, `TerrainSurfaceSampling.h`, `TerrainPaletteBinding.h`, `TerrainSurfacePlan.h`, `TerrainSurfaceFeed.h`, `TerrainShadowVotes.h`, `TerrainSideVotes.h`, `TerrainVolumeSource.h`, `ParticlePlayback.h`, `ParticleDescription.h`, `OrbitCamera.h`, `ThumbnailWorker.h`, `ThumbnailAtlas.h`, `AtlasPageWriter.h`, `ContentHash.h`, `TextureThumbnail.h`, `ThumbnailStore.h`, `TextureThumbnails.h`, `TexturePreview.h`, `CameraCut.h`, `PostProcessingConversion.h`, `PostProcessingBlend.h`, `SkyConversion.h`, `FogConversion.h`, `SceneLoading.h`) that the test suite builds without Vulkan.
 - The engine's loaders throw rather than return null. `GpuAssetCache` loads through `SharedAssetLoads.h`, which logs a
   failed load once and remembers it, so `getModel` and `getTexture` return null instead, and every caller tolerates
@@ -22,6 +22,11 @@ Related design notes: [camera-and-input.md](../../../docs/architecture/camera-an
   `RenderSceneCache::previewed` or, for the post-processing blend, by `gatherRenderComponents`.
 - `vke::raii` owns Vulkan handles. Release GPU objects through the engine's deferred release, which waits for the last
   frame that could use them; a project root change applies that way in `RenderSystem::variableUpdate`.
+- `RenderSystem::prepareEntry` runs on the renderer's job pool, many scene entries at once. It reads the scene and
+  writes only its `PreparedEntry` and what its uuid owns: the cached render object, that object's `TransformPushGate`,
+  and the owner of the uuid's preview components (`applyPreview` calls `setOwner`). Entries repeating a uuid
+  (`RenderSceneCache::repeatedUuids`) run after the workers and take no cached render object there. Loading,
+  submitting and any other shared write stay in `variableUpdate`, on the calling thread.
 - A view's motion history restarts on a camera cut: `RenderSystem` decides through `CameraCut.h`, so give it
   `setShownScene` each frame before the camera call. `View::setPostProcessSettings` throws too. Its fog belongs to the
   scene's `Environment` (`RenderSystem`, through `FogConversion.h`) and the rest to the user's preferences, built with

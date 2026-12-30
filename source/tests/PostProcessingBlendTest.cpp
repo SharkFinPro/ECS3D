@@ -146,6 +146,31 @@ TEST(PostProcessingBlend, EqualPrioritiesApplyInTreeOrder)
   EXPECT_FLOAT_EQ(blended(scene, {}).exposureEv, 2.0f);
 }
 
+TEST(PostProcessingBlend, AComponentDeepInTheTreeAmongObjectsWithoutOneApplies)
+{
+  const auto scene = fixtures::makeScene();
+  const Settings player{ .exposureEv = 0.5f };
+
+  fixtures::addObject(scene, "Before");
+  const auto parent = fixtures::addObject(scene, "Parent");
+  const auto child = fixtures::addChildObject(scene, "Child", parent);
+  fixtures::addObject(scene, "After");
+  EXPECT_EQ(blended(scene, {}, player), player);
+
+  const auto deep = std::make_shared<PostProcessing>();
+  deep->setEffects({ .exposureEv = 3.0f });
+  child->addComponent(deep);
+  const auto last = addComponent(scene, { .exposureEv = 5.0f });
+  EXPECT_FLOAT_EQ(blended(scene, {}, player).exposureEv, 5.0f);
+
+  scene.objectManager->removeObject(last);
+  scene.objectManager->deleteObjectsMarkedForDeletion();
+  EXPECT_FLOAT_EQ(blended(scene, {}, player).exposureEv, 3.0f);
+
+  child->removeComponent(deep);
+  EXPECT_EQ(blended(scene, {}, player), player);
+}
+
 TEST(PostProcessingBlend, TheBoxFollowsTheWorldScaleAndTheBorderDoesNot)
 {
   const auto scene = fixtures::makeScene();
