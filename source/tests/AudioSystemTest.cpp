@@ -9,6 +9,7 @@
 #include "objects/components/Transform.h"
 
 #include <AudioSystem.h>
+#include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <limits>
