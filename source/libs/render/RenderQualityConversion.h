@@ -31,4 +31,12 @@
   return values.compressTextures ? vke::TextureCompression::fast : vke::TextureCompression::none;
 }
 
+[[nodiscard]] inline renderQualitySettings::RenderQuality withActiveCompression(
+  renderQualitySettings::RenderQuality values, const vke::TextureCompression active)
+{
+  values.compressTextures = active != vke::TextureCompression::none;
+
+  return values;
+}
+
 #endif  // RENDERQUALITYCONVERSION_H

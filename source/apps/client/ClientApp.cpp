@@ -43,6 +43,7 @@
 #include <ProfileScope.h>
 #include <LogSetup.h>
 #include <VulkanEngine/VulkanEngine.h>
+#include <VulkanEngine/components/assets/AssetManager.h>
 #include <VulkanEngine/components/window/Window.h>
 #include <VulkanEngine/components/imGui/ImGuiInstance.h>
 #include <VulkanEngine/components/profiler/Profiler.h>
@@ -718,7 +719,8 @@ void ClientApp::createRenderer()
   logFramePacing(vsync);
   Log::info(LogCategory::client, std::string("Rendering type: ") + renderingSettings::name(
     renderingSettings::supportedType(renderingType, m_renderer->getRenderingManager()->supportsRayTracing())));
-  Log::info(LogCategory::client, "Render quality: " + renderQualitySettings::describe(quality));
+  Log::info(LogCategory::client, "Render quality: " + renderQualitySettings::describe(
+    withActiveCompression(quality, m_renderer->getAssetManager()->getTextureCompression())));
   Log::info(LogCategory::client, "Post processing: " + postProcessingSettings::describe(postProcessing));
 
   // ImGui lives in the VulkanEngine library, so this executable's copy of the context pointer starts null.

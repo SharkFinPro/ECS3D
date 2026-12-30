@@ -706,7 +706,8 @@ void EditorApp::createRenderer()
   Log::info(LogCategory::editor, std::string("Rendering type: ") + renderingSettings::name(
     renderingSettings::supportedType(renderingType, rendering->supportsRayTracing())));
 
-  Log::info(LogCategory::editor, "Render quality: " + renderQualitySettings::describe(quality));
+  Log::info(LogCategory::editor, "Render quality: " + renderQualitySettings::describe(
+    withActiveCompression(quality, m_renderer->getAssetManager()->getTextureCompression())));
 
   Log::info(LogCategory::editor, "Post processing: " + postProcessingSettings::describe(
     postProcessingSettings::load(*m_settings, postProcessingSettings::editorKeys)));

@@ -42,3 +42,34 @@ TEST(RenderQualityConversion, LevelOfDetailOffDrawsEveryModelWhole)
   EXPECT_FLOAT_EQ(toLevelOfDetail(values).pixelError, 0.0f);
   EXPECT_EQ(toFinestModelLod(values), 0u);
 }
+
+TEST(RenderQualityConversion, ReportsCompressionOffWhenTheRendererUsesNone)
+{
+  const renderQualitySettings::RenderQuality values { .compressTextures = true };
+
+  EXPECT_FALSE(withActiveCompression(values, vke::TextureCompression::none).compressTextures);
+}
+
+TEST(RenderQualityConversion, ReportsCompressionOnWhenTheRendererCompresses)
+{
+  const renderQualitySettings::RenderQuality values { .compressTextures = false };
+
+  EXPECT_TRUE(withActiveCompression(values, vke::TextureCompression::fast).compressTextures);
+}
+
+TEST(RenderQualityConversion, ReportingTheActiveCompressionKeepsEveryOtherSetting)
+{
+  const renderQualitySettings::RenderQuality values {
+    .levelOfDetail = false,
+    .pixelError = 4.0f,
+    .finestModelLevel = 2,
+    .maxTextureSize = 1024
+  };
+
+  const auto reported = withActiveCompression(values, vke::TextureCompression::none);
+
+  EXPECT_EQ(reported.levelOfDetail, values.levelOfDetail);
+  EXPECT_FLOAT_EQ(reported.pixelError, values.pixelError);
+  EXPECT_EQ(reported.finestModelLevel, values.finestModelLevel);
+  EXPECT_EQ(reported.maxTextureSize, values.maxTextureSize);
+}
