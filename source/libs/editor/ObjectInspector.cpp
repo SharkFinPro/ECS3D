@@ -572,7 +572,7 @@ void ObjectInspector::displayMultiComponent(const std::vector<std::shared_ptr<Ob
     }
 
     const auto primaryAfter = primary->serialize();
-    m_multiGesture->advance(mixedKeys, primaryAfter);
+    m_multiGesture->advance(mixedFields.named(), primaryAfter);
 
     if (m_editCallback)
     {

@@ -35,14 +35,15 @@ void registerPlayerControllerEditor(ComponentEditor& componentEditor)
       const float spacing = ImGui::GetStyle().ItemSpacing.x;
       const float dragWidth = ImGui::GetContentRegionAvail().x - 2.0f * (step + spacing);
 
-      if (ImGui::Button("-", ImVec2(step, step)) && slot > 0)
+      const bool slotMixed = mixed.contains("playerSlot");
+      if (ImGui::Button("-", ImVec2(step, step)))
       {
-        --slot;
-        slotEdited = true;
+        slotEdited = slot > 0 || slotMixed;
+        slot = std::max(slot - 1, 0);
       }
       ImGui::SameLine();
       ImGui::SetNextItemWidth(dragWidth);
-      ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, mixed.contains("playerSlot"));
+      ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, slotMixed);
       if (ImGui::DragInt("##playerSlot", &slot, 0.1f, 0, maxPlayerSlot))
       {
         slotEdited = true;
@@ -59,7 +60,7 @@ void registerPlayerControllerEditor(ComponentEditor& componentEditor)
       if (slotEdited)
       {
         playerController->setPlayerSlot(std::max(slot, 0));
-        edited = true;
+        edited = mixed.edited("playerSlot");
       }
     }
 

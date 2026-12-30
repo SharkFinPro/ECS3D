@@ -16,38 +16,40 @@ namespace {
   using audioSourceEdits::change;
 
   bool drawClip(AudioSource& source, const std::shared_ptr<GpuAssetCache>& cache, const AssetRegistry* registry,
-                const bool mixed)
+                const MixedFields& mixed)
   {
+    const bool clipMixed = mixed.contains("clip");
     bool edited = false;
 
     uuids::uuid dropped;
     const AssetSlotStyle clipSlot{ "clipSlot", "Clip", assetDragDrop::audio, false,
                                    assetDisplay::icon(AssetType::Audio), assetDisplay::color(AssetType::Audio) };
-    if (drawAssetSlot(cache, registry, clipSlot, source.getClip(), dropped, mixed))
+    if (drawAssetSlot(cache, registry, clipSlot, source.getClip(), dropped, clipMixed))
     {
       source.setClip(dropped);
-      edited = true;
+      edited = mixed.edited("clip");
     }
 
-    ImGui::BeginDisabled(source.getClip().is_nil() && !mixed);
+    ImGui::BeginDisabled(source.getClip().is_nil() && !clipMixed);
     if (ImGui::SmallButton("Clear##clip"))
     {
       source.setClip(uuids::uuid{});
-      edited = true;
+      edited = mixed.edited("clip");
     }
     ImGui::EndDisabled();
 
     return edited;
   }
 
-  bool drawGroup(AudioSource& source, const bool mixed)
+  bool drawGroup(AudioSource& source, const MixedFields& mixed)
   {
+    const bool groupMixed = mixed.contains("group");
     bool edited = false;
 
     gc::rowLabel("Group");
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
-    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, mixed);
-    const bool open = ImGui::BeginCombo("##AudioGroup", audioSourceEdits::groupPreview(source.getGroup(), mixed));
+    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, groupMixed);
+    const bool open = ImGui::BeginCombo("##AudioGroup", audioSourceEdits::groupPreview(source.getGroup(), groupMixed));
     ImGui::PopItemFlag();
     if (!open)
     {
@@ -56,9 +58,9 @@ namespace {
 
     for (const AudioGroup choice : { AudioGroup::music, AudioGroup::effects, AudioGroup::ambience, AudioGroup::voice })
     {
-      if (ImGui::Selectable(audioSourceEdits::groupLabel(choice), choice == source.getGroup() && !mixed))
+      if (ImGui::Selectable(audioSourceEdits::groupLabel(choice), choice == source.getGroup() && !groupMixed))
       {
-        edited |= change(source, &AudioSource::getGroup, &AudioSource::setGroup, choice);
+        edited |= mixed.picked("group", change(source, &AudioSource::getGroup, &AudioSource::setGroup, choice));
       }
     }
 
@@ -74,7 +76,8 @@ namespace {
     bool playOnStart = source.getPlayOnStart();
     if (gc::accentCheckbox("Play On Start", &playOnStart, mixed.contains("playOnStart")))
     {
-      edited |= change(source, &AudioSource::getPlayOnStart, &AudioSource::setPlayOnStart, playOnStart);
+      edited |= mixed.picked("playOnStart",
+                             change(source, &AudioSource::getPlayOnStart, &AudioSource::setPlayOnStart, playOnStart));
     }
 
     // Read-only, as on the Particle Emitter: it is live runtime state that undo and multi-select do not see.
@@ -86,20 +89,20 @@ namespace {
     bool loop = source.getLoop();
     if (gc::accentCheckbox("Loop", &loop, mixed.contains("loop")))
     {
-      edited |= change(source, &AudioSource::getLoop, &AudioSource::setLoop, loop);
+      edited |= mixed.picked("loop", change(source, &AudioSource::getLoop, &AudioSource::setLoop, loop));
     }
 
     float volume = source.getVolume();
     if (gc::accentSlider("Volume", &volume, AudioSource::minVolume, AudioSource::maxVolume,
                          mixed.contains("volume")))
     {
-      edited |= change(source, &AudioSource::getVolume, &AudioSource::setVolume, volume);
+      edited |= mixed.picked("volume", change(source, &AudioSource::getVolume, &AudioSource::setVolume, volume));
     }
 
     float pitch = source.getPitch();
     if (gc::accentSlider("Pitch", &pitch, AudioSource::minPitch, AudioSource::maxPitch, mixed.contains("pitch")))
     {
-      edited |= change(source, &AudioSource::getPitch, &AudioSource::setPitch, pitch);
+      edited |= mixed.picked("pitch", change(source, &AudioSource::getPitch, &AudioSource::setPitch, pitch));
     }
 
     return edited;
@@ -126,7 +129,7 @@ namespace {
     bool spatial = source.getSpatial();
     if (gc::accentCheckbox("Spatial", &spatial, mixed.contains("spatial")))
     {
-      edited |= change(source, &AudioSource::getSpatial, &AudioSource::setSpatial, spatial);
+      edited |= mixed.picked("spatial", change(source, &AudioSource::getSpatial, &AudioSource::setSpatial, spatial));
     }
 
     if (!audioSourceEdits::showsDistances(source, mixed.contains("spatial")))
@@ -137,13 +140,14 @@ namespace {
     float minDistance = source.getMinDistance();
     if (drawDistance("Min Distance", minDistance, mixed.contains("minDistance")))
     {
-      edited |= change(source, &AudioSource::getMinDistance, &AudioSource::setMinDistance, minDistance);
+      edited |= mixed.picked("minDistance",
+                             change(source, &AudioSource::getMinDistance, &AudioSource::setMinDistance, minDistance));
     }
 
     float maxDistance = source.getMaxDistance();
     if (drawDistance("Max Distance", maxDistance, mixed.contains("maxDistance")))
     {
-      edited |= audioSourceEdits::changeMaxDistance(source, maxDistance);
+      edited |= mixed.picked("maxDistance", audioSourceEdits::changeMaxDistance(source, maxDistance));
     }
 
     return edited;
@@ -163,10 +167,10 @@ void registerAudioSourceEditor(ComponentEditor& componentEditor,
       return false;
     }
 
-    bool edited = drawClip(*source, cache, registry, mixed.contains("clip"));
+    bool edited = drawClip(*source, cache, registry, mixed);
 
     ImGui::Spacing();
-    edited |= drawGroup(*source, mixed.contains("group"));
+    edited |= drawGroup(*source, mixed);
     edited |= drawPlayback(*source, mixed);
     edited |= drawSpatial(*source, mixed);
 

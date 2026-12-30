@@ -9,52 +9,84 @@
 namespace {
   bool drawVolume(PostEffects& effects, const MixedFields& mixed)
   {
-    bool edited = gc::accentCheckbox("Volume", &effects.isVolume, mixed.contains("isVolume"));
+    bool edited = mixed.edited("isVolume", gc::accentCheckbox("Volume", &effects.isVolume, mixed.contains("isVolume")));
 
     if (effects.isVolume || mixed.contains("isVolume"))
     {
-      edited |= gc::xyzGuiBoxed("Volume Size", &effects.volumeSize.x, &effects.volumeSize.y, &effects.volumeSize.z,
-                                0.1f, mixed.contains("volumeSize"));
-      edited |= gc::labeledDrag("Blend Distance", &effects.blendDistance, 0.1f, mixed.contains("blendDistance"));
+      edited |= mixed.edited("volumeSize",
+                             gc::xyzGuiBoxed("Volume Size", &effects.volumeSize.x, &effects.volumeSize.y,
+                                             &effects.volumeSize.z, 0.1f, mixed.contains("volumeSize")));
+      edited |= mixed.edited("blendDistance",
+                             gc::labeledDrag("Blend Distance", &effects.blendDistance, 0.1f,
+                                             mixed.contains("blendDistance")));
     }
 
     gc::rowLabel("Priority");
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
     ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, mixed.contains("priority"));
-    edited |= ImGui::DragInt("##Priority", &effects.priority, 0.1f);
+    edited |= mixed.edited("priority", ImGui::DragInt("##Priority", &effects.priority, 0.1f));
     ImGui::PopItemFlag();
+
+    return edited;
+  }
+
+  // Not ImGui::Combo, which does not report picking the item the primary object already holds.
+  bool drawToneMap(PostEffects& effects, const MixedFields& mixed)
+  {
+    const bool toneMapMixed = mixed.contains("toneMap");
+    const auto current = static_cast<int>(effects.toneMap);
+    bool edited = false;
+
+    gc::rowLabel("Tone Mapping");
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, toneMapMixed);
+    const bool open = ImGui::BeginCombo("##ToneMap", postProcessing::toneMapLabels[current]);
+    ImGui::PopItemFlag();
+    if (!open)
+    {
+      return false;
+    }
+
+    for (int i = 0; i < static_cast<int>(postProcessing::toneMapLabels.size()); ++i)
+    {
+      if (ImGui::Selectable(postProcessing::toneMapLabels[i], i == current && !toneMapMixed))
+      {
+        effects.toneMap = static_cast<postProcessing::ToneMap>(i);
+        edited |= mixed.picked("toneMap", i != current);
+      }
+    }
+
+    ImGui::EndCombo();
 
     return edited;
   }
 
   bool drawExposure(PostEffects& effects, const MixedFields& mixed)
   {
-    int toneMap = static_cast<int>(effects.toneMap);
-
-    gc::rowLabel("Tone Mapping");
-    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
-    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, mixed.contains("toneMap"));
-    bool edited = ImGui::Combo("##ToneMap", &toneMap, postProcessing::toneMapLabels.data(),
-                               static_cast<int>(postProcessing::toneMapLabels.size()));
-    ImGui::PopItemFlag();
-    effects.toneMap = static_cast<postProcessing::ToneMap>(toneMap);
-
-    edited |= gc::accentCheckbox("Automatic Exposure", &effects.autoExposure, mixed.contains("autoExposure"));
-    edited |= gc::accentSlider("Exposure (EV)", &effects.exposureEv, postProcessing::minExposureEv,
-                               postProcessing::maxExposureEv, mixed.contains("exposureEv"));
+    bool edited = drawToneMap(effects, mixed);
+    edited |= mixed.edited("autoExposure",
+                           gc::accentCheckbox("Automatic Exposure", &effects.autoExposure,
+                                              mixed.contains("autoExposure")));
+    edited |= mixed.edited("exposureEv",
+                           gc::accentSlider("Exposure (EV)", &effects.exposureEv, postProcessing::minExposureEv,
+                                            postProcessing::maxExposureEv, mixed.contains("exposureEv")));
 
     return edited;
   }
 
   bool drawBloom(PostEffects& effects, const MixedFields& mixed)
   {
-    bool edited = gc::accentCheckbox("Bloom", &effects.bloom, mixed.contains("bloom"));
+    bool edited = mixed.edited("bloom", gc::accentCheckbox("Bloom", &effects.bloom, mixed.contains("bloom")));
 
     ImGui::BeginDisabled(!effects.bloom && !mixed.contains("bloom"));
-    edited |= gc::accentSlider("Bloom Intensity", &effects.bloomIntensity, postProcessing::minBloomIntensity,
-                               postProcessing::maxBloomIntensity, mixed.contains("bloomIntensity"));
-    edited |= gc::accentSlider("Bloom Threshold", &effects.bloomThreshold, postProcessing::minBloomThreshold,
-                               postProcessing::maxBloomThreshold, mixed.contains("bloomThreshold"));
+    edited |= mixed.edited("bloomIntensity",
+                           gc::accentSlider("Bloom Intensity", &effects.bloomIntensity,
+                                            postProcessing::minBloomIntensity, postProcessing::maxBloomIntensity,
+                                            mixed.contains("bloomIntensity")));
+    edited |= mixed.edited("bloomThreshold",
+                           gc::accentSlider("Bloom Threshold", &effects.bloomThreshold,
+                                            postProcessing::minBloomThreshold, postProcessing::maxBloomThreshold,
+                                            mixed.contains("bloomThreshold")));
     ImGui::EndDisabled();
 
     return edited;

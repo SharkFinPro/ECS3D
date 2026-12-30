@@ -19,35 +19,35 @@ namespace {
     if (gc::accentCheckbox("Two Sided", &twoSided, mixed.contains("twoSided")))
     {
       modelRenderer.setTwoSided(twoSided);
-      edited = true;
+      edited = mixed.edited("twoSided");
     }
 
     float alphaCutoff = modelRenderer.getAlphaCutoff();
     if (gc::accentSlider("Alpha Cutoff", &alphaCutoff, 0.0f, 1.0f, mixed.contains("alphaCutoff")))
     {
       modelRenderer.setAlphaCutoff(alphaCutoff);
-      edited = true;
+      edited = mixed.edited("alphaCutoff");
     }
 
     glm::vec2 offset = modelRenderer.getTextureOffset();
     if (gc::xyGuiBoxed("Texture Offset", &offset.x, &offset.y, 0.01f, mixed.contains("textureOffset")))
     {
       modelRenderer.setTextureOffset(offset);
-      edited = true;
+      edited = mixed.edited("textureOffset");
     }
 
     glm::vec2 scale = modelRenderer.getTextureScale();
     if (gc::xyGuiBoxed("Texture Scale", &scale.x, &scale.y, 0.01f, mixed.contains("textureScale")))
     {
       modelRenderer.setTextureScale(scale);
-      edited = true;
+      edited = mixed.edited("textureScale");
     }
 
     glm::vec2 speed = modelRenderer.getTextureScrollSpeed();
     if (gc::xyGuiBoxed("Scroll Speed", &speed.x, &speed.y, 0.01f, mixed.contains("textureScrollSpeed")))
     {
       modelRenderer.setTextureScrollSpeed(speed);
-      edited = true;
+      edited = mixed.edited("textureScrollSpeed");
     }
 
     return edited;
@@ -76,21 +76,21 @@ void registerModelRendererEditor(ComponentEditor& componentEditor,
       if (gc::accentCheckbox("Render", &shouldRender, mixed.contains("shouldRender")))
       {
         modelRenderer->setShouldRender(shouldRender);
-        edited = true;
+        edited = mixed.edited("shouldRender");
       }
 
       float reflectivity = modelRenderer->getReflectivity();
       if (gc::accentSlider("Reflectivity", &reflectivity, 0.0f, 1.0f, mixed.contains("reflectivity")))
       {
         modelRenderer->setReflectivity(reflectivity);
-        edited = true;
+        edited = mixed.edited("reflectivity");
       }
 
       float refractivity = modelRenderer->getRefractivity();
       if (gc::accentSlider("Refractivity", &refractivity, 0.0f, 1.0f, mixed.contains("refractivity")))
       {
         modelRenderer->setRefractivity(refractivity);
-        edited = true;
+        edited = mixed.edited("refractivity");
       }
 
       float indexOfRefraction = modelRenderer->getIndexOfRefraction();
@@ -98,7 +98,7 @@ void registerModelRendererEditor(ComponentEditor& componentEditor,
                            ModelRenderer::maximumIndexOfRefraction, mixed.contains("indexOfRefraction")))
       {
         modelRenderer->setIndexOfRefraction(indexOfRefraction);
-        edited = true;
+        edited = mixed.edited("indexOfRefraction");
       }
 
       ImGui::TextDisabled("Refraction shows only with ray tracing on.");
@@ -107,11 +107,13 @@ void registerModelRendererEditor(ComponentEditor& componentEditor,
 
       edited |= drawSurfaceRows(*modelRenderer, mixed);
 
-      if (auto visibility = modelRenderer->getVisibility(); drawPlayerVisibilityRows(visibility, mixed))
+      auto visibility = modelRenderer->getVisibility();
+      const bool visibilityEdited = drawPlayerVisibilityRows(visibility, mixed);
+      if (visibilityEdited)
       {
         modelRenderer->setVisibility(visibility);
-        edited = true;
       }
+      edited |= visibilityEdited;
 
       ImGui::Spacing();
 
@@ -123,7 +125,7 @@ void registerModelRendererEditor(ComponentEditor& componentEditor,
       if (drawAssetSlot(cache, registry, modelSlot, modelRenderer->getModelUUID(), dropped))
       {
         modelRenderer->setModelUUID(dropped);
-        edited = true;
+        edited = mixed.edited("modelUUID");
       }
 
       const AssetSlotStyle textureSlot{ "textureSlot", "Texture", assetDragDrop::texture, true,
@@ -131,7 +133,7 @@ void registerModelRendererEditor(ComponentEditor& componentEditor,
       if (drawAssetSlot(cache, registry, textureSlot, modelRenderer->getTextureUUID(), dropped))
       {
         modelRenderer->setTextureUUID(dropped);
-        edited = true;
+        edited = mixed.edited("textureUUID");
       }
 
       const AssetSlotStyle specularSlot{ "specularSlot", "Specular Map", assetDragDrop::texture, true,
@@ -139,7 +141,7 @@ void registerModelRendererEditor(ComponentEditor& componentEditor,
       if (drawAssetSlot(cache, registry, specularSlot, modelRenderer->getSpecularMapUUID(), dropped))
       {
         modelRenderer->setSpecularMapUUID(dropped);
-        edited = true;
+        edited = mixed.edited("specularMapUUID");
       }
     }
 

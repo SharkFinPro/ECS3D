@@ -6,10 +6,12 @@
 #include "edits/EditCommand.h"
 #include "edits/EditHistory.h"
 #include <AudioSourceEdits.h>
+#include <MixedFields.h>
 #include <objects/ComponentFieldDelta.h>
 #include <objects/Object.h>
 #include <objects/components/AudioSource.h>
 #include <objects/components/Camera.h>
+#include <objects/components/ParticleEmitter.h>
 #include <objects/components/Script.h>
 #include <objects/components/collisions/ConvexMeshCollider.h>
 #include <nlohmann/json.hpp>
@@ -39,8 +41,8 @@ namespace {
       }
     }
 
-    // One frame: `widget` edits the primary (or leaves it alone), and the others follow.
-    void frame(const std::function<void()>& widget = [] {})
+    // One frame: `widget` edits the primary (or leaves it alone), naming `named`, and the others follow.
+    void frame(const std::function<void()>& widget = [] {}, const std::vector<std::string>& named = {})
     {
       std::vector<nlohmann::json> jsons;
       for (const auto& component : m_components)
@@ -54,7 +56,7 @@ namespace {
       {
         m_gesture.emplace(jsons);
       }
-      m_gesture->advance(componentFieldDelta::mixedTopLevelKeys(jsons), m_components.front()->serialize());
+      m_gesture->advance(named, m_components.front()->serialize());
 
       for (std::size_t i = 1; i < m_components.size(); ++i)
       {
@@ -107,7 +109,7 @@ namespace {
   }
 }
 
-TEST(MultiEditGesture, AValueDraggedBackToItsStartReturnsTheOthersAndKeepsTheirClip)
+TEST(MultiEditGesture, AMixedValueDraggedBackToItsStartIsStillAppliedToTheOthers)
 {
   const Sources sources;
   sources.primary->setClip(clipU);
@@ -115,11 +117,11 @@ TEST(MultiEditGesture, AValueDraggedBackToItsStartReturnsTheOthersAndKeepsTheirC
   sources.other->setVolume(0.5f);
   auto selection = sources.select();
 
-  selection.frame([&] { sources.primary->setVolume(0.25f); });
+  selection.frame([&] { sources.primary->setVolume(0.25f); }, { "volume" });
   EXPECT_EQ(sources.other->getVolume(), 0.25f);
 
-  selection.frame([&] { sources.primary->setVolume(AudioSource::maxVolume); });
-  EXPECT_EQ(sources.other->getVolume(), 0.5f);
+  selection.frame([&] { sources.primary->setVolume(AudioSource::maxVolume); }, { "volume" });
+  EXPECT_EQ(sources.other->getVolume(), AudioSource::maxVolume);
   EXPECT_EQ(sources.other->getClip(), clipV);
 }
 
@@ -181,22 +183,135 @@ TEST(MultiEditGesture, AMaxRaisedFromEqualDistancesIsCopiedWithTheMin)
   EXPECT_EQ(sources.other->getMaxDistance(), 80.0f);
 }
 
-TEST(MultiEditGesture, AFirstFrameReassertionStaysForTheRestOfTheGesture)
+TEST(MultiEditGesture, ANamedValueThePrimaryHoldsStaysAppliedForTheGesture)
 {
   const Sources sources;
   sources.primary->setClip(clipU);
   sources.other->setClip(clipV);
   auto selection = sources.select();
 
-  selection.frame();
+  selection.frame([] {}, { "clip" });
   EXPECT_EQ(sources.other->getClip(), clipU);
 
-  selection.frame([&] { sources.primary->setVolume(0.25f); });
+  selection.frame([&] { sources.primary->setVolume(0.25f); }, { "volume" });
+  selection.frame();
   EXPECT_EQ(sources.other->getClip(), clipU);
   EXPECT_EQ(sources.other->getVolume(), 0.25f);
+}
+
+TEST(MultiEditGesture, NothingCrossesUntilAFieldIsNamedOrChanges)
+{
+  const Sources sources;
+  sources.primary->setClip(clipU);
+  sources.other->setClip(clipV);
+  sources.other->setLoop(true);
+  auto selection = sources.select();
 
   selection.frame();
-  EXPECT_EQ(sources.other->getClip(), clipU);
+  EXPECT_EQ(sources.other->getClip(), clipV);
+  EXPECT_TRUE(sources.other->getLoop());
+
+  selection.frame([] {}, { "loop" });
+  EXPECT_FALSE(sources.other->getLoop());
+  EXPECT_EQ(sources.other->getClip(), clipV);
+}
+
+TEST(MultiEditGesture, AMixedCheckboxThePrimaryAlreadyHasOnAppliesItAndKeepsEachEffect)
+{
+  for (const std::string key : { "playOnStart", "destroyWhenFinished" })
+  {
+    const auto primary = std::make_shared<ParticleEmitter>();
+    const auto other = std::make_shared<ParticleEmitter>();
+    primary->setEffect(clipU);
+    other->setEffect(clipV);
+    primary->setPlayOnStart(true);
+    primary->setDestroyWhenFinished(true);
+    other->setPlayOnStart(false);
+    other->setDestroyWhenFinished(false);
+    Selection selection({ primary, other });
+
+    selection.frame([] {}, { key });
+
+    EXPECT_EQ(other->serialize().at(key), true) << key;
+    EXPECT_EQ(other->getEffect(), clipV) << key;
+    const auto* untouched = key == "playOnStart" ? "destroyWhenFinished" : "playOnStart";
+    EXPECT_EQ(other->serialize().at(untouched), false) << key;
+  }
+}
+
+TEST(MultiEditGesture, ASpeedDragThatEndsWhereThePrimaryBeganAppliesSpeedOnly)
+{
+  const auto primary = std::make_shared<ParticleEmitter>();
+  const auto other = std::make_shared<ParticleEmitter>();
+  primary->setEffect(clipU);
+  other->setEffect(clipV);
+  other->setSpeed(2.0f);
+  const float speed = primary->getSpeed();
+  Selection selection({ primary, other });
+
+  selection.frame([] {}, { "speed" });
+
+  EXPECT_EQ(other->getSpeed(), speed);
+  EXPECT_EQ(other->getEffect(), clipV);
+}
+
+TEST(MultiEditGesture, ANamedScriptFieldCrossesUnchangedAndAlone)
+{
+  const auto primary = makeMover(1.0f, 5.0f);
+  const auto other = makeMover(3.0f, 9.0f);
+  Selection selection({ primary, other });
+
+  selection.frame([] {}, { "fields.speed" });
+
+  EXPECT_EQ(fieldValue(*other, 0), 1.0f);
+  EXPECT_EQ(fieldValue(*other, 1), 9.0f);
+  EXPECT_EQ(fieldValue(*primary, 1), 5.0f);
+}
+
+TEST(MultiEditGesture, AScriptFieldDraggedBackToItsStartIsStillAppliedToTheOthers)
+{
+  const auto primary = makeMover(1.0f, 5.0f);
+  const auto other = makeMover(3.0f, 9.0f);
+  Selection selection({ primary, other });
+
+  selection.frame([&] { setField(*primary, 0, 2.0f); }, { "fields.speed" });
+  selection.frame([&] { setField(*primary, 0, 1.0f); }, { "fields.speed" });
+
+  EXPECT_EQ(fieldValue(*other, 0), 1.0f);
+  EXPECT_EQ(fieldValue(*other, 1), 9.0f);
+}
+
+TEST(MultiEditGesture, ANamedMaxEqualToTheMinIsStillCopied)
+{
+  const Sources sources;
+  setDistances(*sources.primary, 5.0f, 100.0f);
+  setDistances(*sources.other, 7.0f, 900.0f);
+  auto selection = sources.select();
+
+  selection.frame([&] { sources.primary->setMinDistance(20.0f); }, { "minDistance" });
+  EXPECT_EQ(sources.other->getMaxDistance(), 900.0f);
+
+  selection.frame([&] { sources.primary->setMaxDistance(20.0f); }, { "maxDistance" });
+  EXPECT_EQ(sources.other->getMaxDistance(), 20.0f);
+}
+
+TEST(MixedFields, NamesAWidgetsFieldOnlyWhenItWasUsed)
+{
+  const MixedFields mixed({ "loop" });
+
+  EXPECT_FALSE(mixed.edited("volume", false));
+  EXPECT_TRUE(mixed.edited("pitch"));
+  EXPECT_EQ(mixed.named(), std::vector<std::string>{ "pitch" });
+}
+
+TEST(MixedFields, APickOfThePrimarysOwnValueCountsOnlyWhenMixed)
+{
+  const MixedFields mixed({ "loop" });
+
+  EXPECT_FALSE(mixed.picked("group", false));
+  EXPECT_TRUE(mixed.picked("group", true));
+  EXPECT_TRUE(mixed.picked("loop", false));
+  EXPECT_EQ(mixed.named(), (std::vector<std::string>{ "group", "loop" }));
 }
 
 TEST(MultiEditGesture, AFieldThatChangesUnderTheDragIsNotRolledBack)
@@ -262,9 +377,9 @@ TEST(MultiEditGesture, UndoRestoresEveryObjectAndRedoRepeatsTheGesture)
   objects[1]->addComponent(sources.other);
   auto selection = sources.select();
 
-  selection.frame([&] { sources.primary->setVolume(0.25f); });
-  selection.frame([&] { sources.primary->setVolume(AudioSource::maxVolume); });
-  selection.frame([&] { sources.primary->setMinDistance(20.0f); });
+  selection.frame([&] { sources.primary->setVolume(0.25f); }, { "volume" });
+  selection.frame([&] { sources.primary->setVolume(AudioSource::maxVolume); }, { "volume" });
+  selection.frame([&] { sources.primary->setMinDistance(20.0f); }, { "minDistance" });
 
   const std::vector<std::shared_ptr<AudioSource>> components{ sources.primary, sources.other };
   std::vector<edits::EditCommand> commands;
@@ -273,7 +388,7 @@ TEST(MultiEditGesture, UndoRestoresEveryObjectAndRedoRepeatsTheGesture)
     commands.push_back(edits::EditCommand::componentEdit(objects[i]->getUUID(), selection.start(i),
                                                          components[i]->serialize()));
   }
-  EXPECT_EQ(sources.other->getVolume(), 0.5f);
+  EXPECT_EQ(sources.other->getVolume(), AudioSource::maxVolume);
 
   for (std::size_t i = 0; i < objects.size(); ++i)
   {
@@ -293,7 +408,7 @@ TEST(MultiEditGesture, UndoRestoresEveryObjectAndRedoRepeatsTheGesture)
     EXPECT_EQ(components[i]->getMinDistance(), 20.0f);
   }
 
-  EXPECT_EQ(sources.other->getVolume(), 0.5f);
+  EXPECT_EQ(sources.other->getVolume(), AudioSource::maxVolume);
   EXPECT_EQ(sources.other->getMaxDistance(), 900.0f);
 }
 

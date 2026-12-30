@@ -470,6 +470,8 @@ add_executable(${PROJECT_NAME}
   ObjectComponentsChangedTest.cpp
   RuntimeObjectTest.cpp
   ObjectHierarchyTest.cpp
+  MixedFieldNamingTest.cpp
+  MixedWidgetTest.cpp
   MultiEditGestureTest.cpp
   MultiSelectEditTest.cpp
   ObjectManagerLifecycleTest.cpp

@@ -66,11 +66,11 @@ namespace {
   }
 
   // What the Inspector does to another selected object once the primary has been edited.
-  void propagate(const nlohmann::json& primaryBefore, AudioSource& primary, AudioSource& other)
+  void propagate(const nlohmann::json& primaryBefore, AudioSource& primary, AudioSource& other,
+                 const std::string& named)
   {
-    const auto mixed = componentFieldDelta::mixedTopLevelKeys({ primaryBefore, other.serialize() });
     const auto primaryAfter = primary.serialize();
-    const auto keys = componentFieldDelta::propagatedKeys(mixed, primaryBefore, primaryAfter);
+    const auto keys = componentFieldDelta::propagatedKeys({ named }, primaryBefore, primaryAfter);
 
     other.loadFromJSON(componentFieldDelta::applyKeyDelta(other.serialize(), primaryBefore, primaryAfter, keys));
   }
@@ -211,8 +211,8 @@ TEST(AudioSourceMultiSelect, RaisingTheMinPastTheMaxLeavesTheOthersMax)
   const auto before = primary.serialize();
 
   primary.setMinDistance(20.0f);
-  propagate(before, primary, wide);
-  propagate(before, primary, narrow);
+  propagate(before, primary, wide, "minDistance");
+  propagate(before, primary, narrow, "minDistance");
 
   EXPECT_EQ(wide.getMinDistance(), 20.0f);
   EXPECT_EQ(wide.getMaxDistance(), 500.0f);
@@ -228,7 +228,7 @@ TEST(AudioSourceMultiSelect, LoweringTheMinDoesNotCopyARevealedMax)
   const auto before = primary.serialize();
 
   primary.setMinDistance(5.0f);
-  propagate(before, primary, other);
+  propagate(before, primary, other, "minDistance");
 
   EXPECT_EQ(other.getMinDistance(), 5.0f);
   EXPECT_EQ(other.getMaxDistance(), 500.0f);
@@ -242,7 +242,7 @@ TEST(AudioSourceMultiSelect, AMaxEditStillReachesTheOthers)
   const auto before = primary.serialize();
 
   EXPECT_TRUE(audioSourceEdits::changeMaxDistance(primary, 80.0f));
-  propagate(before, primary, other);
+  propagate(before, primary, other, "maxDistance");
 
   EXPECT_EQ(other.getMinDistance(), 7.0f);
   EXPECT_EQ(other.getMaxDistance(), 80.0f);
@@ -256,7 +256,7 @@ TEST(AudioSourceMultiSelect, DroppingThePrimarysOwnClipAppliesItToTheSelection)
   other.setClip(clipV);
   other.setGroup(AudioGroup::voice);
 
-  propagate(primary.serialize(), primary, other);
+  propagate(primary.serialize(), primary, other, "clip");
 
   EXPECT_EQ(other.getClip(), clipU);
   EXPECT_EQ(other.getGroup(), AudioGroup::voice);
@@ -268,7 +268,7 @@ TEST(AudioSourceMultiSelect, ClearingANilPrimaryClearsTheOtherObject)
   AudioSource other;
   other.setClip(clipV);
 
-  propagate(primary.serialize(), primary, other);
+  propagate(primary.serialize(), primary, other, "clip");
 
   EXPECT_TRUE(other.getClip().is_nil());
 }

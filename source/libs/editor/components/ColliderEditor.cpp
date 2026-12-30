@@ -84,10 +84,10 @@ namespace {
     const float spacing = ImGui::GetStyle().ItemSpacing.x;
     const float dragWidth = ImGui::GetContentRegionAvail().x - 2.0f * (step + spacing);
 
-    if (ImGui::Button("-", ImVec2(step, step)) && layer > 0)
+    if (ImGui::Button("-", ImVec2(step, step)))
     {
-      --layer;
-      layerEdited = true;
+      layerEdited = layer > 0 || layerMixed;
+      layer = std::max(layer - 1, 0);
     }
     ImGui::SameLine();
     ImGui::SetNextItemWidth(dragWidth);
@@ -98,17 +98,17 @@ namespace {
     }
     ImGui::PopItemFlag();
     ImGui::SameLine();
-    if (ImGui::Button("+", ImVec2(step, step)) && layer < 31)
+    if (ImGui::Button("+", ImVec2(step, step)))
     {
-      ++layer;
-      layerEdited = true;
+      layerEdited = layer < 31 || layerMixed;
+      layer = std::min(layer + 1, 31);
     }
     ImGui::PopID();
 
     if (layerEdited)
     {
       collider->setLayer(static_cast<uint32_t>(std::clamp(layer, 0, 31)));
-      edited = true;
+      edited = mixed.edited("layer");
     }
 
     // Which layers this collider collides with, as a checklist popup (bit N = layer N). The button is
@@ -164,7 +164,7 @@ namespace {
     if (maskEdited)
     {
       collider->setMask(mask);
-      edited = true;
+      edited = mixed.edited("mask");
     }
 
     return edited;
@@ -178,7 +178,7 @@ namespace {
     if (gc::accentCheckbox("Render Collider", &renderCollider, mixed.contains("renderCollider")))
     {
       collider->setRenderCollider(renderCollider);
-      return true;
+      return mixed.edited("renderCollider");
     }
 
     return false;
@@ -199,13 +199,13 @@ namespace {
     if (gc::xyzGuiBoxed("Position", &position.x, &position.y, &position.z, 0.1f, mixed.contains("position")))
     {
       shape->setPosition(position);
-      edited = true;
+      edited = mixed.edited("position");
     }
 
     if (gc::xyzGuiBoxed("Rotation", &rotation.x, &rotation.y, &rotation.z, 0.1f, mixed.contains("rotation")))
     {
       shape->setRotation(rotation);
-      edited = true;
+      edited = mixed.edited("rotation");
     }
     ImGui::PopID();
 
@@ -213,14 +213,14 @@ namespace {
     if (gc::labeledDrag("Radius", &radius, 0.1f, mixed.contains("radius")))
     {
       shape->setRadius(radius);
-      edited = true;
+      edited = mixed.edited("radius");
     }
 
     float height = shape->getLocalHeight();
     if (gc::labeledDrag("Height", &height, 0.1f, mixed.contains("height")))
     {
       shape->setHeight(height);
-      edited = true;
+      edited = mixed.edited("height");
     }
 
     return edited;
@@ -246,7 +246,7 @@ namespace {
       if (gc::accentCheckbox("Is Trigger", &isTrigger, mixed.contains("isTrigger")))
       {
         shape->setIsTrigger(isTrigger);
-        edited = true;
+        edited = mixed.edited("isTrigger");
       }
 
       edited |= colliderLayerMaskEditor(shape, mixed);
@@ -282,7 +282,7 @@ namespace {
     // primary already holds it, so it reports an edit then.
     if (drawAssetSlot(cache, registry, slot, collider.getSourceModel(), dropped, hullMixed))
     {
-      edited |= rebuildHullFromModel(collider, cache.get(), dropped, hullMixed);
+      edited |= mixed.edited("sourceModel", rebuildHullFromModel(collider, cache.get(), dropped, hullMixed));
     }
 
     if (hullMixed)
@@ -298,7 +298,8 @@ namespace {
     ImGui::BeginDisabled(hullMixed || collider.getSourceModel().is_nil() || !cache);
     if (ImGui::Button("Rebuild hull"))
     {
-      edited |= rebuildHullFromModel(collider, cache.get(), collider.getSourceModel());
+      edited |= mixed.edited("sourceModel",
+                             rebuildHullFromModel(collider, cache.get(), collider.getSourceModel()));
     }
     ImGui::EndDisabled();
 
@@ -322,19 +323,19 @@ namespace {
     if (gc::xyzGuiBoxed("Position", &position.x, &position.y, &position.z, 0.1f, mixed.contains("position")))
     {
       collider.setPosition(position);
-      edited = true;
+      edited = mixed.edited("position");
     }
 
     if (gc::xyzGuiBoxed("Rotation", &rotation.x, &rotation.y, &rotation.z, 0.1f, mixed.contains("rotation")))
     {
       collider.setRotation(rotation);
-      edited = true;
+      edited = mixed.edited("rotation");
     }
 
     if (gc::xyzGuiBoxed("Scale", &scale.x, &scale.y, &scale.z, 0.1f, mixed.contains("scale")))
     {
       collider.setScale(scale);
-      edited = true;
+      edited = mixed.edited("scale");
     }
     ImGui::PopID();
 
@@ -363,7 +364,7 @@ namespace {
         if (gc::accentCheckbox("Is Trigger", &isTrigger, mixed.contains("isTrigger")))
         {
           hull->setIsTrigger(isTrigger);
-          edited = true;
+          edited = mixed.edited("isTrigger");
         }
 
         edited |= colliderLayerMaskEditor(hull, mixed);
@@ -441,14 +442,14 @@ namespace {
         if (gc::accentCheckbox("Collision", &collisionEnabled, mixed.contains("collisionEnabled")))
         {
           terrain->setCollisionEnabled(collisionEnabled);
-          edited = true;
+          edited = mixed.edited("collisionEnabled");
         }
 
         bool castShadows = terrain->getCastShadows();
         if (gc::accentCheckbox("Cast Shadows", &castShadows, mixed.contains("castShadows")))
         {
           terrain->setCastShadows(castShadows);
-          edited = true;
+          edited = mixed.edited("castShadows");
         }
 
         gc::rowLabel("Open Sides");
@@ -471,7 +472,7 @@ namespace {
           {
             openSides = static_cast<uint8_t>(open ? openSides | side : openSides & ~side);
             terrain->setOpenSides(openSides);
-            edited = true;
+            edited = mixed.edited("openSides");
           }
         }
 
@@ -512,7 +513,7 @@ void registerColliderEditors(ComponentEditor& componentEditor, std::shared_ptr<G
       if (gc::accentCheckbox("Is Trigger", &isTrigger, mixed.contains("isTrigger")))
       {
         box->setIsTrigger(isTrigger);
-        edited = true;
+        edited = mixed.edited("isTrigger");
       }
 
       edited |= colliderLayerMaskEditor(box, mixed);
@@ -525,19 +526,19 @@ void registerColliderEditors(ComponentEditor& componentEditor, std::shared_ptr<G
       if (gc::xyzGuiBoxed("Position", &position.x, &position.y, &position.z, 0.1f, mixed.contains("position")))
       {
         box->setPosition(position);
-        edited = true;
+        edited = mixed.edited("position");
       }
 
       if (gc::xyzGuiBoxed("Rotation", &rotation.x, &rotation.y, &rotation.z, 0.1f, mixed.contains("rotation")))
       {
         box->setRotation(rotation);
-        edited = true;
+        edited = mixed.edited("rotation");
       }
 
       if (gc::xyzGuiBoxed("Scale", &scale.x, &scale.y, &scale.z, 0.1f, mixed.contains("scale")))
       {
         box->setScale(scale);
-        edited = true;
+        edited = mixed.edited("scale");
       }
       ImGui::PopID();
     }
@@ -563,7 +564,7 @@ void registerColliderEditors(ComponentEditor& componentEditor, std::shared_ptr<G
       if (gc::accentCheckbox("Is Trigger", &isTrigger, mixed.contains("isTrigger")))
       {
         sphere->setIsTrigger(isTrigger);
-        edited = true;
+        edited = mixed.edited("isTrigger");
       }
 
       edited |= colliderLayerMaskEditor(sphere, mixed);
@@ -572,7 +573,7 @@ void registerColliderEditors(ComponentEditor& componentEditor, std::shared_ptr<G
       if (gc::labeledDrag("Radius", &radius, 0.1f, mixed.contains("radius")))
       {
         sphere->setRadius(radius);
-        edited = true;
+        edited = mixed.edited("radius");
       }
 
       glm::vec3 position = sphere->getLocalPosition();
@@ -580,7 +581,7 @@ void registerColliderEditors(ComponentEditor& componentEditor, std::shared_ptr<G
       if (gc::xyzGuiBoxed("Position", &position.x, &position.y, &position.z, 0.1f, mixed.contains("position")))
       {
         sphere->setPosition(position);
-        edited = true;
+        edited = mixed.edited("position");
       }
       ImGui::PopID();
     }

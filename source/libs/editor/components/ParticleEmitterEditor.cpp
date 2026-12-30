@@ -35,14 +35,14 @@ void registerParticleEmitterEditor(ComponentEditor& componentEditor,
       if (drawAssetSlot(cache, registry, effectSlot, emitter->getEffect(), dropped, mixed.contains("effect")))
       {
         emitter->setEffect(dropped);
-        edited = true;
+        edited = mixed.edited("effect");
       }
 
       ImGui::BeginDisabled(emitter->getEffect().is_nil() && !mixed.contains("effect"));
       if (ImGui::SmallButton("Clear##effect"))
       {
         emitter->setEffect(uuids::uuid{});
-        edited = true;
+        edited = mixed.edited("effect");
       }
       ImGui::EndDisabled();
 
@@ -52,7 +52,7 @@ void registerParticleEmitterEditor(ComponentEditor& componentEditor,
       if (gc::accentCheckbox("Play On Start", &playOnStart, mixed.contains("playOnStart")))
       {
         emitter->setPlayOnStart(playOnStart);
-        edited = true;
+        edited = mixed.edited("playOnStart");
       }
 
       // Read-only: playing is live runtime state whose authored value must follow Play On Start (an edit while
@@ -68,21 +68,23 @@ void registerParticleEmitterEditor(ComponentEditor& componentEditor,
                            mixed.contains("speed")))
       {
         emitter->setSpeed(speed);
-        edited = true;
+        edited = mixed.edited("speed");
       }
 
       bool destroyWhenFinished = emitter->getDestroyWhenFinished();
       if (gc::accentCheckbox("Destroy When Finished", &destroyWhenFinished, mixed.contains("destroyWhenFinished")))
       {
         emitter->setDestroyWhenFinished(destroyWhenFinished);
-        edited = true;
+        edited = mixed.edited("destroyWhenFinished");
       }
 
-      if (auto visibility = emitter->getVisibility(); drawPlayerVisibilityRows(visibility, mixed))
+      auto visibility = emitter->getVisibility();
+      const bool visibilityEdited = drawPlayerVisibilityRows(visibility, mixed);
+      if (visibilityEdited)
       {
         emitter->setVisibility(visibility);
-        edited = true;
       }
+      edited |= visibilityEdited;
     }
 
     return edited;

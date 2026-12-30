@@ -29,26 +29,26 @@ void registerTransformEditor(ComponentEditor& componentEditor)
       if (gc::xyzGuiBoxed("Position", &position.x, &position.y, &position.z, 0.1f, mixed.contains("position")))
       {
         transform->setPosition(position);
-        edited = true;
+        edited = mixed.edited("position");
       }
 
       if (gc::xyzGuiBoxed("Rotation", &rotation.x, &rotation.y, &rotation.z, 0.1f, mixed.contains("rotation")))
       {
         transform->setRotation(rotation);
-        edited = true;
+        edited = mixed.edited("rotation");
       }
 
       if (gc::xyzGuiBoxed("Scale", &scale.x, &scale.y, &scale.z, 0.1f, mixed.contains("scale")))
       {
         transform->setScale(scale);
-        edited = true;
+        edited = mixed.edited("scale");
       }
 
       float combinedScale = (scale.x + scale.y + scale.z) / 3.0f;
       if (gc::accentSlider("Scale All", &combinedScale, 0.0f, 10.0f, mixed.contains("scale")))
       {
         transform->setScale(glm::vec3(combinedScale));
-        edited = true;
+        edited = mixed.edited("scale");
       }
     }
 

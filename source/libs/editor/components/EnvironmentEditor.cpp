@@ -45,21 +45,27 @@ namespace {
 
   bool drawFog(FogSettings& fog, const MixedFields& mixed)
   {
-    bool edited = fogDensityRow(fog.density, mixed.contains("fogDensity"));
+    bool edited = mixed.edited("fogDensity", fogDensityRow(fog.density, mixed.contains("fogDensity")));
 
     if (fog.density <= 0.0f && !mixed.contains("fogDensity"))
     {
       return edited;
     }
 
-    edited |= skyColorRow("Fog Color", fog.color, mixed.contains("fogColor"));
-    edited |= gc::accentSlider("Fog Height Falloff", &fog.heightFalloff, 0.0f, 0.2f,
-                               mixed.contains("fogHeightFalloff"));
-    edited |= gc::labeledDrag("Fog Base Height", &fog.baseHeight, 0.5f, mixed.contains("fogBaseHeight"));
-    edited |= gc::accentSlider("Sun Scatter", &fog.anisotropy, Environment::minFogAnisotropy,
-                               Environment::maxFogAnisotropy, mixed.contains("fogAnisotropy"));
-    edited |= gc::labeledDrag("Fog Distance", &fog.maxDistance, 5.0f, mixed.contains("fogMaxDistance"));
-    edited |= gc::accentSlider("Fog Sky Light", &fog.ambientIntensity, 0.0f, 2.0f, mixed.contains("fogAmbient"));
+    edited |= mixed.edited("fogColor", skyColorRow("Fog Color", fog.color, mixed.contains("fogColor")));
+    edited |= mixed.edited("fogHeightFalloff",
+                           gc::accentSlider("Fog Height Falloff", &fog.heightFalloff, 0.0f, 0.2f,
+                                            mixed.contains("fogHeightFalloff")));
+    edited |= mixed.edited("fogBaseHeight",
+                           gc::labeledDrag("Fog Base Height", &fog.baseHeight, 0.5f, mixed.contains("fogBaseHeight")));
+    edited |= mixed.edited("fogAnisotropy",
+                           gc::accentSlider("Sun Scatter", &fog.anisotropy, Environment::minFogAnisotropy,
+                                            Environment::maxFogAnisotropy, mixed.contains("fogAnisotropy")));
+    edited |= mixed.edited("fogMaxDistance",
+                           gc::labeledDrag("Fog Distance", &fog.maxDistance, 5.0f, mixed.contains("fogMaxDistance")));
+    edited |= mixed.edited("fogAmbient",
+                           gc::accentSlider("Fog Sky Light", &fog.ambientIntensity, 0.0f, 2.0f,
+                                            mixed.contains("fogAmbient")));
 
     return edited;
   }
@@ -79,25 +85,34 @@ void registerEnvironmentEditor(ComponentEditor& componentEditor)
     FogSettings fog = environment->getFog();
     bool edited = false;
 
-    edited |= skyColorRow("Zenith", sky.zenithColor, mixed.contains("zenithColor"));
-    edited |= skyColorRow("Horizon", sky.horizonColor, mixed.contains("horizonColor"));
-    edited |= skyColorRow("Ground", sky.groundColor, mixed.contains("groundColor"));
-    edited |= gc::accentSlider("Horizon Falloff", &sky.horizonFalloff, 0.5f, 20.0f,
-                               mixed.contains("horizonFalloff"));
-    edited |= gc::accentSlider("Disc Radius", &sky.discRadius, 0.0f, 20.0f, mixed.contains("discRadius"));
+    edited |= mixed.edited("zenithColor", skyColorRow("Zenith", sky.zenithColor, mixed.contains("zenithColor")));
+    edited |= mixed.edited("horizonColor", skyColorRow("Horizon", sky.horizonColor, mixed.contains("horizonColor")));
+    edited |= mixed.edited("groundColor", skyColorRow("Ground", sky.groundColor, mixed.contains("groundColor")));
+    edited |= mixed.edited("horizonFalloff",
+                           gc::accentSlider("Horizon Falloff", &sky.horizonFalloff, 0.5f, 20.0f,
+                                            mixed.contains("horizonFalloff")));
+    edited |= mixed.edited("discRadius",
+                           gc::accentSlider("Disc Radius", &sky.discRadius, 0.0f, 20.0f, mixed.contains("discRadius")));
 
     if (sky.discRadius > 0.0f || mixed.contains("discRadius"))
     {
-      edited |= skyColorRow("Disc Color", sky.discColor, mixed.contains("discColor"));
-      edited |= gc::xyzGuiBoxed("Disc Direction", &sky.discDirection.x, &sky.discDirection.y, &sky.discDirection.z,
-                                0.01f, mixed.contains("discDirection"));
-      edited |= gc::accentSlider("Disc Glow", &sky.discGlow, 0.0f, 2.0f, mixed.contains("discGlow"));
-      edited |= gc::accentSlider("Disc Glow Falloff", &sky.discGlowFalloff, 1.0f, 1000.0f,
-                                 mixed.contains("discGlowFalloff"));
+      edited |= mixed.edited("discColor", skyColorRow("Disc Color", sky.discColor, mixed.contains("discColor")));
+      edited |= mixed.edited("discDirection",
+                             gc::xyzGuiBoxed("Disc Direction", &sky.discDirection.x, &sky.discDirection.y,
+                                             &sky.discDirection.z, 0.01f, mixed.contains("discDirection")));
+      edited |= mixed.edited("discGlow",
+                             gc::accentSlider("Disc Glow", &sky.discGlow, 0.0f, 2.0f, mixed.contains("discGlow")));
+      edited |= mixed.edited("discGlowFalloff",
+                             gc::accentSlider("Disc Glow Falloff", &sky.discGlowFalloff, 1.0f, 1000.0f,
+                                              mixed.contains("discGlowFalloff")));
     }
 
-    edited |= gc::accentSlider("Star Brightness", &sky.starIntensity, 0.0f, 2.0f, mixed.contains("starIntensity"));
-    edited |= gc::accentSlider("Star Density", &sky.starDensity, 0.0f, 1.0f, mixed.contains("starDensity"));
+    edited |= mixed.edited("starIntensity",
+                           gc::accentSlider("Star Brightness", &sky.starIntensity, 0.0f, 2.0f,
+                                            mixed.contains("starIntensity")));
+    edited |= mixed.edited("starDensity",
+                           gc::accentSlider("Star Density", &sky.starDensity, 0.0f, 1.0f,
+                                            mixed.contains("starDensity")));
     edited |= drawFog(fog, mixed);
 
     ImGui::PushTextWrapPos(0.0f);

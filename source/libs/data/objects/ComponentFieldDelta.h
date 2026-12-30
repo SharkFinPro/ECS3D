@@ -61,19 +61,10 @@ namespace componentFieldDelta {
   [[nodiscard]] std::vector<std::string> withLinkedKeys(const std::vector<std::string>& keys,
                                                         const nlohmann::json& after);
 
-  // The members of `mixedKeys` that belong to such a linked group. An edit that leaves the primary object as
-  // it was (a drop of what it already holds) propagates these and nothing else.
-  [[nodiscard]] std::vector<std::string> linkedMixedKeys(const std::vector<std::string>& mixedKeys);
-
-  // The members of `mixedKeys` that an edit leaving the primary unchanged still applies to the whole selection:
-  // the linked hull group, plus an asset slot's "effect" or "clip" (dropping or clearing to what the primary already
-  // holds means "set the selection to this"). Any other mixed key is left alone.
-  [[nodiscard]] std::vector<std::string> reassertedMixedKeys(const std::vector<std::string>& mixedKeys);
-
-  // The keys a multi-selection edit copies from the primary to the other objects, given the primary's state when
-  // the gesture began and now: what changed (else the reasserted mixed keys), plus linked keys. A "maxDistance"
-  // that only read as the "minDistance" beside it is left out.
-  [[nodiscard]] std::vector<std::string> propagatedKeys(const std::vector<std::string>& mixedKeys,
+  // The keys a multi-selection edit copies from the primary to the other objects: those the user acted on
+  // (`namedKeys`, whether or not the primary moved), those that changed between `before` and `after`, and the keys
+  // linked to either. A "maxDistance" that only read as the "minDistance" beside it is left out unless named.
+  [[nodiscard]] std::vector<std::string> propagatedKeys(const std::vector<std::string>& namedKeys,
                                                         const nlohmann::json& before, const nlohmann::json& after);
 
   // `target` with each of `keys` updated from `after`, using `before` to tell which part of a key actually
@@ -84,7 +75,8 @@ namespace componentFieldDelta {
   // `target` already has an entry of that name - every other entry in `target`'s array, and any entry
   // `target` doesn't have, is left exactly as it was. Keys outside `keys` (a target object's own differing
   // fields) are untouched either way, which is the point: this is how one field's edit is applied to every
-  // other selected object without overwriting the rest of their state.
+  // other selected object without overwriting the rest of their state. A key "<key>.<entryName>" copies that one
+  // entry of a named-entry array, changed or not.
   [[nodiscard]] nlohmann::json applyKeyDelta(const nlohmann::json& target, const nlohmann::json& before,
                                              const nlohmann::json& after, const std::vector<std::string>& keys);
 
@@ -94,23 +86,22 @@ namespace componentFieldDelta {
     // Every object's serialized state as the gesture began, the primary's first.
     explicit MultiEditGesture(std::vector<nlohmann::json> starts);
 
-    // `mixedKeys` is what the selection disagrees on; only the first frame's can reassert anything.
-    void advance(const std::vector<std::string>& mixedKeys, const nlohmann::json& primaryNow);
+    // `namedKeys` are the ones the user acted on this frame; they stay propagated for the rest of the gesture.
+    void advance(const std::vector<std::string>& namedKeys, const nlohmann::json& primaryNow);
 
     // The state the object at `index` (1 and up) takes this frame. It builds on `current`, so fields the gesture
-    // never touched keep live values; touched fields the primary has put back return to the object's start.
+    // never touched keep live values; a touched field the user did not act on (a side effect) that the primary has
+    // put back returns to the object's start.
     [[nodiscard]] nlohmann::json stateFor(std::size_t index, const nlohmann::json& current) const;
 
   private:
     std::vector<nlohmann::json> m_starts;
     nlohmann::json m_primaryNow;
-    std::vector<std::string> m_reasserted;
+    std::vector<std::string> m_named;
     std::vector<std::string> m_keys;
 
     // Key and, for a named-entry array, the entry name (else empty).
     std::set<std::pair<std::string, std::string>> m_touched;
-
-    bool m_started = false;
 
     void touch();
   };

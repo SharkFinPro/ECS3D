@@ -724,13 +724,15 @@ namespace gc {
     ImGui::PushID(label);
     ImGui::InvisibleButton("##slider", ImVec2(std::max(1.0f, layout.trackLength()), h));
     const bool active = ImGui::IsItemActive();
+    const bool pressed = ImGui::IsItemActivated();
     ImGui::PopID();
 
     bool edited = false;
     if (active)
     {
       const float nv = sliderValueAt(ImGui::GetIO().MousePos.x, layout, min, max);
-      if (nv != *v)
+      // A press on a mixed slider picks a value even when it is the one `v` already holds.
+      if (nv != *v || (mixed && pressed))
       {
         const float previous = *v;
         *v = nv;

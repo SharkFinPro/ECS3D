@@ -166,6 +166,7 @@ add_library(${PROJECT_NAME}
   components/ScriptFieldAsset.h
   components/ScriptFieldColor.h
   components/ScriptFieldLabel.h
+  components/ScriptFieldString.h
   components/PlayerControllerEditor.cpp
   components/PlayerControllerEditor.h
   components/AudioListenerEditor.cpp

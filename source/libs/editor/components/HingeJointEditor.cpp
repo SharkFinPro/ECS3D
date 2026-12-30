@@ -57,11 +57,13 @@ void registerHingeJointEditor(ComponentEditor& componentEditor)
           const bool picked = ImGui::Selectable(choice.label.c_str(), choice.uuid == connected && !connectedMixed);
           ImGui::PopID();
 
-          if (hingeJointChoices::shouldSetConnected(picked, choice.uuid, connected))
+          const bool moved = hingeJointChoices::shouldSetConnected(picked, choice.uuid, connected);
+          const bool chosen = picked && mixed.picked("connectedObject", moved);
+          if (chosen)
           {
             joint->setConnectedObject(choice.uuid);
-            edited = true;
           }
+          edited |= chosen;
         }
 
         ImGui::EndCombo();
@@ -75,26 +77,26 @@ void registerHingeJointEditor(ComponentEditor& componentEditor)
       if (gc::xyzGuiBoxed("Anchor", &anchor.x, &anchor.y, &anchor.z, 0.01f, mixed.contains("anchor")))
       {
         joint->setAnchor(anchor);
-        edited = true;
+        edited = mixed.edited("anchor");
       }
 
       // The component stores a normalized axis and ignores a zero one.
       if (gc::xyzGuiBoxed("Axis", &axis.x, &axis.y, &axis.z, 0.01f, mixed.contains("axis")))
       {
         joint->setAxis(axis);
-        edited = true;
+        edited = mixed.edited("axis");
       }
 
       if (gc::accentCheckbox("Collide Connected", &collideConnected, mixed.contains("collideConnected")))
       {
         joint->setCollideConnected(collideConnected);
-        edited = true;
+        edited = mixed.edited("collideConnected");
       }
 
       if (gc::labeledDrag("Bearing Damping", &bearingDamping, 0.01f, mixed.contains("bearingDamping")))
       {
         joint->setBearingDamping(std::max(bearingDamping, 0.0f));
-        edited = true;
+        edited = mixed.edited("bearingDamping");
       }
 
       if (ImGui::IsItemHovered())
@@ -107,7 +109,7 @@ void registerHingeJointEditor(ComponentEditor& componentEditor)
       if (gc::accentCheckbox("Limits", &limitsEnabled, limitsMixed))
       {
         joint->setLimitsEnabled(limitsEnabled);
-        edited = true;
+        edited = mixed.edited("limitsEnabled");
       }
 
       if (limitsEnabled || limitsMixed)
@@ -118,7 +120,7 @@ void registerHingeJointEditor(ComponentEditor& componentEditor)
         if (gc::labeledDrag("Lower Limit", &lowerLimit, 0.5f, mixed.contains("lowerLimit")))
         {
           joint->setLowerLimit(lowerLimit);
-          edited = true;
+          edited = mixed.edited("lowerLimit");
         }
 
         if (ImGui::IsItemHovered())
@@ -129,7 +131,7 @@ void registerHingeJointEditor(ComponentEditor& componentEditor)
         if (gc::labeledDrag("Upper Limit", &upperLimit, 0.5f, mixed.contains("upperLimit")))
         {
           joint->setUpperLimit(upperLimit);
-          edited = true;
+          edited = mixed.edited("upperLimit");
         }
 
         if (ImGui::IsItemHovered())

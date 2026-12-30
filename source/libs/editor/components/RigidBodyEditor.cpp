@@ -29,19 +29,19 @@ void registerRigidBodyEditor(ComponentEditor& componentEditor)
       if (gc::accentCheckbox("Do Gravity", &doGravity, mixed.contains("doGravity")))
       {
         rigidBody->setDoGravity(doGravity);
-        edited = true;
+        edited = mixed.edited("doGravity");
       }
 
       if (gc::labeledDrag("Gravity", &gravity, 0.1f, mixed.contains("gravity")))
       {
         rigidBody->setGravity(gravity);
-        edited = true;
+        edited = mixed.edited("gravity");
       }
 
       if (gc::accentSlider("Friction", &friction, 0.0f, 1.0f, mixed.contains("friction")))
       {
         rigidBody->setFriction(friction);
-        edited = true;
+        edited = mixed.edited("friction");
       }
 
       if (ImGui::IsItemHovered())
@@ -54,7 +54,7 @@ void registerRigidBodyEditor(ComponentEditor& componentEditor)
       if (gc::labeledDrag("Mass", &mass, 0.1f, mixed.contains("mass")))
       {
         rigidBody->setMass(mass);
-        edited = true;
+        edited = mixed.edited("mass");
       }
 
       if (ImGui::IsItemHovered())
