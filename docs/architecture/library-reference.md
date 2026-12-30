@@ -12,7 +12,8 @@ panel), `RemoteLogSink` (a bounded queue a server drains to forward its log to e
 renames and prunes earlier runs' logs), `LogFilter`
 (level/category toggles + a case-insensitive text search over a `LogEntry`, headless so it is testable without
 ImGui) and `formatEntry` (the shared `[level][category] message` rendering, prefixed with the time of day, used
-by the panel and its copy button), and the process-wide `Log` facade; `ConsoleWindow`'s `openConsoleWindow`
+by the panel and its copy button), the process-wide `Log` facade, `printableText` (client text made safe to quote in a line) and `RefusalLog` (refusal
+reasons a caller collects instead of having them logged); `ConsoleWindow`'s `openConsoleWindow`
 allocates and attaches a console for GUI (graphical user interface) subsystem apps, and its
 `attachMissingOutputToConsole` points a standard output stream with no handle at the process's console (a server
 spawned with only its stdin redirected); `UserDataDirectory`'s
@@ -171,7 +172,9 @@ a camera-facing, constant-screen-size billboard per `LightRenderer` drawn throug
 like a model, whose orientation/size math is the headless `Billboard.h` (with `LightGizmoVisibility.h` deciding
 when it is drawn) - drives `vke::Camera` and the `vke::View` it is given from the scene's active `Camera` component, and
 reports that same view back through `viewParams` - the view matrix + fov/near/far the editor's viewport
-transform gizmo builds its `gizmo::View` from), `GridVisibility.h` (headless `shouldShowGrid`: the editor grid
+transform gizmo builds its `gizmo::View` from), `ImGuiContextAdoption.h` (`adoptImGuiContext`, which an app calls in place
+of `ImGui::SetCurrentContext`: each executable links its own copy of ImGui, whose word-wrap tables only that call fills),
+`GridVisibility.h` (headless `shouldShowGrid`: the editor grid
 shows only when the preference is on and the View is free-fly; `RenderSystem::setGridVisible` applies it each
 frame, and the client hides the grid), `GpuAssetCache` (UUID → `vke` GPU objects, incl. the per-owner light
 gizmo and the collider gizmo. The collider gizmo takes a part index, so a shape drawn from several meshes keeps
@@ -204,8 +207,9 @@ cell, with a 2 texel gutter, in 1024x1024 pages (49 cells each). `AtlasPageWrite
 change to a new TGA file on its own thread, at most four times a second per page, and removes its files when
 released or destroyed. `ThumbnailWorker` makes thumbnails on 2 to 4 threads with a caller-supplied function,
 newest request first, and does not retry a failure until the file changes. `TextureThumbnails` drives these for
-the editor's Assets panel (see [editor.md](editor.md)); its only engine work, loading and releasing a page
-texture, is `ThumbnailPageLoader`.
+the editor's panels (see [editor.md](editor.md#asset-thumbnails)); its only engine work, loading and releasing a
+page texture, is `ThumbnailPageLoader`. `TexturePreview` holds the Inspector's one full-size copy and uses the same
+loader for it.
 `RenderSystem` reads each object's render components from `RenderSceneCache`, which gathers them through the
 headless `RenderComponents.h` and again only when `ObjectManager::structureRevision` or `componentRevision` moves.
 `ParticleBridge` reads the same cache. `RenderSystem` prunes its per-uuid caches only when the set of drawn uuids

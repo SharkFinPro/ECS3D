@@ -28,6 +28,8 @@ add_library(${PROJECT_NAME}
   LogSetup.h
   LogSlot.cpp
   LogSlot.h
+  PrintableText.h
+  RefusalLog.h
 )
 
 target_link_libraries(${PROJECT_NAME} PUBLIC Threads::Threads)

@@ -84,7 +84,8 @@ It may also carry `"asset"` set to prefab, model, texture, particleEffect or aud
 uuid string. A `vector3` field marked `[Color]` carries `"color": true` the same way, and both draw it as a color picker;
 its value stays the three floats. Script field edits are
 validated (`ScriptFieldEdit.h`) against the instance's exposed fields before any setter runs; a mismatched field is
-refused with a warning and does not fault the script. Exposed fields may be float, int, bool, string or
+refused with a warning (handed to the server's `RefusalLog` for an editor's edit, see
+[apps.md](apps.md#bad-client-messages)) and does not fault the script. Exposed fields may be float, int, bool, string or
 vector3: each type has a `getField*`/`setField*` export, and a string crosses as 8-bit Unicode text that the
 native side frees with `freeString`. `TryConvertFieldValue` takes a string only for a string field and refuses one for
 every other type, and the Inspector draws a string field as a text box.

@@ -106,6 +106,9 @@ public:
   // See ObjectInspector::editedObjects.
   [[nodiscard]] std::vector<uuids::uuid> editedObjects() const;
 
+  // Once a frame, after displayGui or in place of it: releases what the panel did not draw.
+  void endFrame();
+
 private:
   std::shared_ptr<EditorSelection> m_selection;
 

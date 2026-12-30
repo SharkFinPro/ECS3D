@@ -25,6 +25,8 @@ add_library(ECS3DRenderCore
   TerrainSurfaceSampling.h
   TerrainVolumeSource.cpp
   TerrainVolumeSource.h
+  TexturePreview.cpp
+  TexturePreview.h
   TextureThumbnail.cpp
   TextureThumbnail.h
   TextureThumbnails.cpp
@@ -65,6 +67,7 @@ add_library(${PROJECT_NAME}
   SkyConversion.h
   RenderSystem.cpp
   RenderSystem.h
+  ImGuiContextAdoption.h
   ModelSurface.h
   LiveObjectTracker.h
   TransformPushGate.h

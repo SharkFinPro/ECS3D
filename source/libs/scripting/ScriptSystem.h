@@ -21,6 +21,7 @@
 #include <uuid.h>
 
 class ObjectManager;
+class RefusalLog;
 class Object;
 class Component;
 class Script;
@@ -120,7 +121,8 @@ public:
   // The scene-script counterpart of applyScriptFieldEdit; does nothing when that class is not attached.
   void applySceneScriptFieldEdit(const uuids::uuid& sceneUUID,
                                  const std::string& className,
-                                 const nlohmann::json& fields) const;
+                                 const nlohmann::json& fields,
+                                 RefusalLog* refusals = nullptr) const;
 
   // Deliver one collision event to both objects' scripts: objectA's scripts learn of objectB and vice
   // versa. Fed plain uuid pairs by the app (from CollisionSystem's enter/stay/exit lists) so scripting
@@ -150,10 +152,12 @@ public:
   void syncFieldsToData(const ObjectManager& objectManager) const;
 
   // Push an updated field blob from the editor into the live C# instance immediately. Call this after
-  // applyComponentEdit so the running script sees the new values without waiting for a restart.
+  // applyComponentEdit so the running script sees the new values without waiting for a restart. A field that
+  // cannot be written is logged, or added to `refusals` when one is given.
   void applyScriptFieldEdit(const uuids::uuid& objectUUID,
                             const std::string& className,
-                            const nlohmann::json& fields) const;
+                            const nlohmann::json& fields,
+                            RefusalLog* refusals = nullptr) const;
 
   // The scripts stopped by an exception. One drops when its instance detaches or is tried again, and all of them
   // when the scripts stop or reload.
@@ -306,7 +310,8 @@ private:
 
   void writeFieldsToInstance(const uuids::uuid& uuid,
                              const std::string& className,
-                             const nlohmann::json& fields) const;
+                             const nlohmann::json& fields,
+                             RefusalLog* refusals = nullptr) const;
 
   [[nodiscard]] nlohmann::json readFieldsFromInstance(const uuids::uuid& uuid,
                                                       const std::string& className) const;

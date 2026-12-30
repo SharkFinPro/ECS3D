@@ -4,6 +4,7 @@
 #include <nlohmann/json.hpp>
 #include <Log.h>
 #include <Protocol.h>
+#include <RefusalLog.h>
 #include <vector>
 
 namespace {
@@ -30,7 +31,7 @@ std::string terrainAssetPath(const uuids::uuid& uuid)
   return "terrain/" + uuids::to_string(uuid);
 }
 
-void AssetRegistry::registerAsset(const AssetRecord& record)
+void AssetRegistry::registerAsset(const AssetRecord& record, RefusalLog* refusals)
 {
   if (record.type == AssetType::Prefab && !isUsablePrefabBody(record.body))
   {
@@ -39,14 +40,16 @@ void AssetRegistry::registerAsset(const AssetRecord& record)
 
   if (record.type == AssetType::ParticleEffect && !isLoadableEffectBody(record.body))
   {
-    Log::warn(LogCategory::assets, "Refused particle effect '" + record.path + "': its body does not load.");
+    refuseOrWarn(refusals, LogCategory::assets,
+                 "Refused particle effect '" + printableText(record.path) + "': its body does not load.");
 
     return;
   }
 
   if (record.type == AssetType::Terrain && !isCanonicalTerrainRecord(record))
   {
-    Log::warn(LogCategory::assets, "Refused terrain record '" + record.path + "': not the canonical record.");
+    refuseOrWarn(refusals, LogCategory::assets,
+                 "Refused terrain record '" + printableText(record.path) + "': not the canonical record.");
 
     return;
   }
@@ -88,8 +91,8 @@ void AssetRegistry::registerAsset(const AssetRecord& record)
       }
       else
       {
-        Log::debug(LogCategory::assets, "Dropped script record '" + record.path + "': class '" + record.className
-          + "' is already registered from '" + existing.path + "'.");
+        Log::debug(LogCategory::assets, "Dropped script record '" + printableText(record.path) + "': class '"
+          + printableText(record.className) + "' is already registered from '" + printableText(existing.path) + "'.");
       }
 
       return;
@@ -100,8 +103,8 @@ void AssetRegistry::registerAsset(const AssetRecord& record)
   // record and block that path for any other asset after removeAsset.
   if (const auto existing = m_assets.find(record.uuid); existing != m_assets.end())
   {
-    Log::debug(LogCategory::assets, "Dropped record '" + record.path + "': uuid is already registered from '"
-      + existing->second.path + "'.");
+    Log::debug(LogCategory::assets, "Dropped record '" + printableText(record.path)
+      + "': uuid is already registered from '" + printableText(existing->second.path) + "'.");
 
     return;
   }

@@ -27,7 +27,8 @@ instead of silently displaying the primary object's value, via ImGui's `ImGuiIte
 Drag/Checkbox/ColorEdit3 widgets this wraps (a Script field's bool still resolves a mixed click to true itself,
 since the flag only changes the rendering), and hand-drawn for `accentCheckbox`/`accentSlider`, which are not
 built on a stock widget (`accentSlider` draws its value, or the mixed dash, in the primary text color in a
-fixed-width column right of the track, laid out by the headless `AccentSliderLayout.h`); a residual "Mixed
+fixed-width column right of the track, laid out by the headless `AccentSliderLayout.h`, which puts the label
+on its own line when the track would get too short); a residual "Mixed
 values" line still names the few fields with no per-widget indicator (an asset reference slot, the collider mask popup, a non-numeric script field), and each object's edit still
 goes out as its own message, and the finished gesture is recorded as one history entry for all changed objects, see
 [undo-redo.md](undo-redo.md#grouped-entries); Add/Remove
@@ -373,10 +374,16 @@ reads as lost. After a loss the tracker ignores a later `editStatus`, and the ed
 
 ## Asset thumbnails
 
-The Assets panel never loads a full-size texture for a tile. `TextureThumbnails` (`ECS3DRender`) makes a
+The Assets panel's tiles and the asset slots (component slots, the particle effect's and terrain material's
+texture slots and swatches) never load a full-size texture. `TextureThumbnails` (`ECS3DRender`) makes a
 thumbnail of at most 128x128 off the UI thread, packs it into a 1024x1024 atlas page, and only pages become
-textures, at most one loaded per frame. The panel asks only for tiles on screen and draws the type icon until
-the tile's page is loaded. A thumbnail keeps the texture's aspect.
+textures, at most one loaded per frame. They draw the type icon (a terrain swatch its color) until the
+picture's page is loaded. A thumbnail keeps the texture's aspect; the square terrain swatch stretches it.
+
+There is one instance. `EditorThumbnails` hands it to the editor's `GpuAssetCache` (the client sets none) and
+`EditorApp::updateGui` begins its frame before any panel draws and ends it after all have, whichever panels are
+open, since ending drops queued work for pictures not asked for in that frame. The Assets panel asks only for
+tiles on screen.
 
 Paths resolve as `GpuAssetCache` resolves them. A change of project root or an asset reset (which follows an
 import with Replace) starts over, and a removed asset gives up its cell. A cell is shown only from a page written
@@ -387,7 +394,13 @@ Thumbnails are cached in `<user data>/cache/thumbnails`. Page files go in a fold
 `sessions/`, removed when the editor closes; folders a crashed run left are removed at a later start once a day
 old. If that folder cannot be used, tiles keep their icons and one warning is logged.
 
-The Inspector and the component asset slots still show the full-size texture from `GpuAssetCache`.
+The Inspector's texture preview is the one full-size picture. A texture the scene has loaded is drawn from
+`GpuAssetCache::findLoadedTexture`, which never loads and takes no ownership. Otherwise the headless
+`TexturePreview` (`ECS3DRender`) shows the thumbnail, then loads a copy of its own once the selection has rested
+for 0.2 s. It releases the copy through the engine's deferred release when another asset or an object is
+selected, the selection clears, the Inspector is hidden, the asset is removed or given another file, the project
+root changes, an asset reset applies, the scene loads the texture, or the editor closes. A copy that fails to
+load leaves the thumbnail and is not retried until one of those.
 
 ## Mesh check
 

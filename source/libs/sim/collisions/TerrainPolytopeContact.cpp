@@ -522,14 +522,31 @@ namespace collisions::detail {
       });
     }
 
-    // How far along sweep the collider first comes near the ground: its bounding sphere (the center of its bounds,
-    // out to its furthest vertex) is traced, or, when that is too big to see the ground through the band, each vertex
-    // as a point and the earliest taken. Nothing is done for a sweep of a voxel or less.
+    [[nodiscard]] std::optional<float> traceEach(const std::vector<glm::vec3>& points, const TerrainGround& ground,
+                                                 terrain::Sampler& sampler, const glm::vec3& sweep, bool& passed)
+    {
+      std::optional<float> earliest;
+      for (const auto& point : points)
+      {
+        if (const auto reached = reachAlongSweep(sampler, ground.frame, point, 0.0f, sweep, ground.volume->voxelSize(),
+                                                 passed))
+        {
+          earliest = std::min(earliest.value_or(1.0f), *reached);
+        }
+      }
+
+      return earliest;
+    }
+
+    // How far along sweep the collider first meets ground, zero when it meets none. Its bounding sphere (the center
+    // of its bounds, out to its furthest vertex) is traced. Each vertex is traced as a point when that sphere is too
+    // big to see the ground through the band, or runs along ground. Nothing is done for a sweep of a voxel or less.
     [[nodiscard]] float traceFraction(Collider& collider, const TerrainGround& ground, terrain::Sampler& sampler,
-                                      const glm::vec3& sweep)
+                                      const glm::vec3& sweep, bool& passed)
     {
       const float voxelSize = ground.volume->voxelSize();
-      if (!(glm::length(sweep) > voxelSize))
+      const float length = glm::length(sweep);
+      if (!(length > voxelSize))
       {
         return 0.0f;
       }
@@ -546,18 +563,16 @@ namespace collisions::detail {
         radius = std::max(radius, glm::distance(center, vertex));
       }
 
-      if (radius < 0.5f * terrain::bandVoxels * voxelSize)
+      if (!(radius < 0.5f * terrain::bandVoxels * voxelSize))
       {
-        return reachAlongSweep(sampler, ground.frame, center, radius, sweep, voxelSize).value_or(0.0f);
+        return traceEach(vertices, ground, sampler, sweep, passed).value_or(0.0f);
       }
 
-      std::optional<float> earliest;
-      for (const auto& vertex : vertices)
+      auto earliest = reachAlongSweep(sampler, ground.frame, center, radius, sweep, voxelSize, passed);
+      if (passed)
       {
-        if (const auto reached = reachAlongSweep(sampler, ground.frame, vertex, 0.0f, sweep, voxelSize))
-        {
-          earliest = std::min(earliest.value_or(1.0f), *reached);
-        }
+        const auto leading = traceEach(vertices, ground, sampler, sweep, passed);
+        earliest = firstMet(earliest, leading, (radius + voxelSize) / length);
       }
 
       return earliest.value_or(0.0f);
@@ -605,9 +620,54 @@ namespace collisions::detail {
       std::optional<bool> touching;
     };
 
-    // The collider is taken to where it first nears the ground; the contacts are then moved back to where it is.
-    // With judgeTouching, whether it is inside the ground now is judged from the same measure when the sweep is not
-    // traced, since the query points are then the ones it stands at.
+    // The contacts of the collider carried fraction of sweep along, relative to where it is. touching, when given,
+    // is set as measuredPoints judges it, which needs a zero fraction.
+    [[nodiscard]] std::vector<Contact> contactsAt(Collider& collider, const TerrainGround& ground,
+                                                  terrain::Sampler& sampler, const glm::vec3& sweep,
+                                                  const float fraction, std::optional<bool>* touching)
+    {
+      const auto offset = sweep * fraction;
+      const auto remaining = sweep - offset;
+
+      auto measured = measuredPoints(collider, ground, sampler, remaining, offset, touching != nullptr);
+      if (touching != nullptr)
+      {
+        *touching = measured.touching;
+      }
+
+      std::vector<TerrainCandidate> reaching;
+      for (const auto& candidate : measured.candidates)
+      {
+        if (reachesAlong(candidate, remaining))
+        {
+          reaching.push_back(candidate);
+        }
+      }
+
+      std::vector<Contact> contacts;
+      for (auto& cluster : clusterByWall(std::move(reaching)))
+      {
+        if (glm::length(sweep) > ground.volume->voxelSize())
+        {
+          trimToNearest(cluster, 0.5f * ground.volume->voxelSize());
+        }
+
+        size_t points = polytopeManifoldPoints;
+        if (collider.getColliderType() == ColliderType::cylinderCollider)
+        {
+          points = settleCylinderCluster(cluster) ? polytopeManifoldPoints : cylinderLinePoints;
+        }
+
+        contacts.push_back(makeTerrainContact(cluster, points, remaining));
+        shiftTracedContact(contacts.back(), sweep, fraction);
+      }
+
+      return contacts;
+    }
+
+    // The collider is taken to where it first meets the ground; the contacts are then moved back to where it is.
+    // Ground it runs along on the way is measured where it starts. With judgeTouching, whether it is inside the
+    // ground now is judged from that measure when there is one, since the query points are then the ones it stands at.
     [[nodiscard]] PolytopeProbe probePolytope(Collider& collider, Terrain& terrain, const glm::vec3& sweep,
                                               const bool judgeTouching)
     {
@@ -628,49 +688,28 @@ namespace collisions::detail {
 
       terrain::Sampler sampler(*ground->volume);
 
-      const bool longSweep = glm::length(sweep) > ground->volume->voxelSize();
-      const float fraction = traceFraction(collider, *ground, sampler, sweep);
+      bool passed = false;
+      const float fraction = traceFraction(collider, *ground, sampler, sweep, passed);
+      const float first = passed ? 0.0f : fraction;
 
-      const auto offset = sweep * fraction;
-      const auto remaining = sweep - offset;
-
-      bool judgeHere = false;
-      if (judgeTouching && fraction == 0.0f)
+      std::optional<bool>* judged = nullptr;
+      if (judgeTouching && first == 0.0f)
       {
-        judgeHere = sweep == glm::vec3(0) || groundWithin(collider, terrain, glm::vec3(0)).has_value();
         probe.touching = false;
-      }
-
-      auto measured = measuredPoints(collider, *ground, sampler, remaining, offset, judgeHere);
-      if (judgeHere)
-      {
-        probe.touching = measured.touching;
-      }
-
-      std::vector<TerrainCandidate> reaching;
-      for (const auto& candidate : measured.candidates)
-      {
-        if (reachesAlong(candidate, remaining))
+        if (sweep == glm::vec3(0) || groundWithin(collider, terrain, glm::vec3(0)).has_value())
         {
-          reaching.push_back(candidate);
+          judged = &probe.touching;
         }
       }
 
-      for (auto& cluster : clusterByWall(std::move(reaching)))
+      probe.contacts = contactsAt(collider, *ground, sampler, sweep, first, judged);
+      if (passed && fraction > 0.0f)
       {
-        if (longSweep)
-        {
-          trimToNearest(cluster, 0.5f * ground->volume->voxelSize());
-        }
-
-        size_t points = polytopeManifoldPoints;
-        if (collider.getColliderType() == ColliderType::cylinderCollider)
-        {
-          points = settleCylinderCluster(cluster) ? polytopeManifoldPoints : cylinderLinePoints;
-        }
-
-        probe.contacts.push_back(makeTerrainContact(cluster, points, remaining));
-        shiftTracedContact(probe.contacts.back(), sweep, fraction);
+        addContactsAhead(probe.contacts, contactsAt(collider, *ground, sampler, sweep, fraction, nullptr), sweep);
+      }
+      if (passed)
+      {
+        levelFootOfWall(probe.contacts, sweep, collider.getPosition());
       }
 
       return probe;

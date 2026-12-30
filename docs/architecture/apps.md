@@ -32,8 +32,16 @@ connection's first 5 are logged in full, then at most one summary line a minute 
 the latest reason; a dropped connection writes what it still owes. All connections together get 60 lines a minute and
 one line for the rest, so reconnecting does not reset the allowance. Disconnect lines are counted apart, another 60 a
 minute. The info lines for a player slot taken or a statistics subscription changed are limited to 5 a connection
-(`ConnectionLineBudget`). Library code in `libs/data` still logs some refusals of an authorized editor's `addAsset` and
-component edits directly.
+(`ConnectionLineBudget`).
+
+The library calls behind an `addAsset` and a script field edit log their own refusals on a client or a file load, so
+the server passes them a `RefusalLog` (`libs/log/RefusalLog.h`) that collects the reasons instead, and reports them
+as one refusal: the first, with a count. A component or scene edit returns a result, which the server reports. Client
+text quoted in a line goes through `printableText` (`libs/log/PrintableText.h`), on both paths.
+
+Some warnings an editor's message can cause are still written directly: a component's "not a finite number" warning
+while loading a body (`ComponentFieldReader`), the skips of a `loadProject` body, a script that cannot be instantiated,
+a stored script field refused when its instance attaches, and the first of a run of failed scene script previews.
 
 Each report is a refusal or an offense. A refusal is one an honest editor can cause by racing another edit (unknown
 object, rejected or partially applied edit, a held player slot). An offense is a malformed payload, a forbidden or

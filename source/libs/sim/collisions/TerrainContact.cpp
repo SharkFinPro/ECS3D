@@ -47,6 +47,16 @@ namespace collisions {
 
     constexpr int bisectionSteps = 24;
 
+    // The sine of about six degrees: ground the sweep meets at less than this runs along it, so a trace goes past.
+    constexpr float grazingSine = 0.1f;
+
+    // In voxels: the longest step a trace takes past ground it runs along, whose clearance says nothing about what
+    // is ahead. Half of the thinnest wall the lattice holds.
+    constexpr float alongGroundStep = 0.5f;
+
+    // The cosine of 45 degrees: ground tilted further than that from flat is a wall, as for the solver's supports.
+    constexpr float wallTilt = 0.7071f;
+
     // A trilinear cell holding a crease reads a gradient shorter than one voxel per voxel, and its normal blends the
     // two walls.
     constexpr float reliableGradientLength = 0.9f;
@@ -236,6 +246,39 @@ namespace collisions {
     }
   }
 
+  namespace {
+    // Whether the ground nearest at faces against direction. Ground with no gradient counts.
+    [[nodiscard]] bool runsInto(terrain::Sampler& sampler, const glm::vec3& at, const glm::vec3& direction)
+    {
+      const auto gradient = sampler.gradient(at);
+      const float length = glm::length(gradient);
+
+      return !(length >= terrain::minGradientLength) || glm::dot(gradient, -direction) > grazingSine * length;
+    }
+  }
+
+  namespace {
+    // Whether a traced sphere within the contact margin of ground stops there, at ground facing the sweep. The first
+    // place it sinks below deepest into other ground is kept in sunk, at fraction.
+    [[nodiscard]] bool stopsOn(terrain::Sampler& sampler, const glm::vec3& at, const glm::vec3& direction,
+                               const float clearance, const float fraction, float& deepest,
+                               std::optional<float>& sunk)
+    {
+      if (runsInto(sampler, at, direction))
+      {
+        return true;
+      }
+
+      if (clearance < deepest)
+      {
+        sunk = fraction;
+        deepest = std::numeric_limits<float>::lowest();
+      }
+
+      return false;
+    }
+  }
+
   namespace detail {
     // The ground surface nearest from, refined once: the first estimate runs along the gradient at from, the second
     // along the gradient at that estimate.
@@ -336,8 +379,11 @@ namespace collisions {
 
     // The step is the sphere's clearance less half the margin, so the trace settles inside the margin rather than
     // on its edge. The raw distance caps the metric one, which overshoots where the band's edge clamps the corners.
+    // Past ground it runs along, the sphere stops at ground facing it. Sinking a margin deeper than it began is the
+    // stop only when none is found: a wall may stand past a floor that rises.
     std::optional<float> reachAlongSweep(terrain::Sampler& sampler, const TerrainFrame& frame, const glm::vec3& center,
-                                         const float radius, const glm::vec3& sweep, const float voxelSize)
+                                         const float radius, const glm::vec3& sweep, const float voxelSize,
+                                         bool& passed)
     {
       const auto local = frame.inverse * sweep;
       const float length = glm::length(local);
@@ -348,21 +394,34 @@ namespace collisions {
 
       const auto start = frame.toLocal(center);
       const auto direction = local / length;
-      const float minStep = std::min(minTraceStep * voxelSize, 0.5f * contactMargin);
+      float minStep = std::min(minTraceStep * voxelSize, 0.5f * contactMargin);
+      float deepest = 0.0f;
 
       float travelled = 0.0f;
+      std::optional<float> sunk;
       for (int i = 0; i < maxTraceSteps; ++i)
       {
         const auto at = start + direction * travelled;
         const float clearance = std::min(sampler.metricDistance(at), sampler.distance(at) * voxelSize) - radius;
+        if (i == 0)
+        {
+          deepest = std::min(clearance, contactMargin) - contactMargin;
+        }
+
         if (clearance <= contactMargin)
         {
-          return travelled / length;
+          if (stopsOn(sampler, at, direction, clearance, travelled / length, deepest, sunk))
+          {
+            return travelled / length;
+          }
+
+          passed = true;
+          minStep = alongGroundStep * voxelSize;
         }
 
         if (travelled >= length)
         {
-          return std::nullopt;
+          return sunk;
         }
 
         travelled = std::min(travelled + std::max(clearance - 0.5f * contactMargin, minStep), length);
@@ -383,6 +442,96 @@ namespace collisions {
       {
         return member.distance > limit;
       });
+    }
+
+    std::optional<float> firstMet(const std::optional<float> whole, const std::optional<float> points,
+                                  const float reach)
+    {
+      if (!points || (whole && *whole < *points - reach))
+      {
+        return whole;
+      }
+
+      return points;
+    }
+
+    void addContactsAhead(std::vector<Contact>& contacts, const std::vector<Contact>& ahead, const glm::vec3& sweep)
+    {
+      const auto direction = glm::normalize(sweep);
+      const auto faces = [&direction](const Contact& contact)
+      {
+        return glm::dot(direction, -contact.normal()) > grazingSine;
+      };
+
+      // What faces the sweep is measured better ahead: at the start, the floor blurs into the foot of a wall.
+      if (std::ranges::any_of(ahead, faces))
+      {
+        std::erase_if(contacts, faces);
+      }
+
+      for (const auto& contact : ahead)
+      {
+        const auto normal = contact.normal();
+        const bool seen = std::ranges::any_of(contacts, [&normal](const Contact& other)
+        {
+          return glm::dot(other.normal(), normal) >= sameWallCosine;
+        });
+
+        if (!seen)
+        {
+          contacts.push_back(contact);
+        }
+      }
+
+      // Those that face the sweep are kept over ground resting under the shape.
+      if (contacts.size() > maxTerrainManifolds)
+      {
+        std::stable_partition(contacts.begin(), contacts.end(), faces);
+        contacts.erase(contacts.begin() + static_cast<std::ptrdiff_t>(maxTerrainManifolds), contacts.end());
+      }
+    }
+
+    // Turns a contact's normal level. A gap measured along the old normal is longer along the new one.
+    void turnLevel(Contact& contact, const glm::vec3& center)
+    {
+      const auto normal = contact.normal();
+      const auto level = glm::normalize(glm::vec3(normal.x, 0.0f, normal.z));
+      const float stretch = contact.overlap() < 0.0f ? 1.0f / glm::dot(normal, level) : 1.0f;
+
+      contact.minimumTranslationVector = level * (contact.depth() * stretch);
+      contact.advance *= stretch;
+      contact.point = center;
+      contact.pointCount = 0;
+    }
+
+    void levelFootOfWall(std::vector<Contact>& contacts, const glm::vec3& sweep, const glm::vec3& center)
+    {
+      if (sweep == glm::vec3(0))
+      {
+        return;
+      }
+
+      const auto direction = glm::normalize(sweep);
+      const bool supported = std::ranges::any_of(contacts, [&direction](const Contact& contact)
+      {
+        const auto normal = contact.normal();
+
+        return normal.y >= wallTilt && contact.overlap() > -contactMargin &&
+               glm::dot(direction, -normal) <= grazingSine;
+      });
+      if (!supported)
+      {
+        return;
+      }
+
+      for (auto& contact : contacts)
+      {
+        const auto normal = contact.normal();
+        if (normal.y > 0.0f && normal.y < wallTilt && glm::dot(direction, -normal) > grazingSine)
+        {
+          turnLevel(contact, center);
+        }
+      }
     }
 
     void shiftTracedContact(Contact& contact, const glm::vec3& sweep, const float fraction)
@@ -653,6 +802,83 @@ namespace collisions {
     }
   }
 
+  namespace {
+    // The contacts of the shape carried fraction of sweep along, relative to where it is.
+    [[nodiscard]] std::vector<Contact> contactsAt(const Setup& setup, terrain::Sampler& sampler,
+                                                  const glm::vec3& sweep, const float fraction)
+    {
+      auto shifted = setup;
+      shifted.shape.start += sweep * fraction;
+      shifted.shape.end += sweep * fraction;
+      const auto remaining = sweep - sweep * fraction;
+
+      std::vector<Contact> contacts;
+      for (auto& cluster : detail::clusterByWall(gatherCandidates(shifted, sampler, remaining)))
+      {
+        if (glm::length(sweep) > setup.volume->voxelSize())
+        {
+          detail::trimToNearest(cluster, 0.5f * setup.volume->voxelSize());
+        }
+
+        contacts.push_back(detail::makeTerrainContact(cluster, setup.shape.sphere ? 1 : 2, remaining));
+        detail::shiftTracedContact(contacts.back(), sweep, fraction);
+      }
+
+      return contacts;
+    }
+
+    // The earliest of the traces of the shape's query points, each as a sphere of the radius.
+    [[nodiscard]] std::optional<float> traceCore(const Setup& setup, terrain::Sampler& sampler, const glm::vec3& sweep,
+                                                 const float radius, bool& passed)
+    {
+      const float voxelSize = setup.volume->voxelSize();
+
+      std::optional<float> earliest;
+      for (const auto& world : queryPoints(setup.shape, voxelSize))
+      {
+        if (const auto reached = detail::reachAlongSweep(sampler, setup.frame, world, radius, sweep, voxelSize,
+                                                         passed))
+        {
+          earliest = std::min(earliest.value_or(1.0f), *reached);
+        }
+      }
+
+      return earliest;
+    }
+
+    // How far along sweep the shape first meets ground, zero when it meets none. passed is set when it runs along
+    // some on the way, and then its core is traced too, as far as its surface reaches. A core at a wall reads the
+    // wall's own normal, where one short of it blends in the floor.
+    [[nodiscard]] float traceShape(const Setup& setup, terrain::Sampler& sampler, const glm::vec3& sweep,
+                                   bool& passed)
+    {
+      const float voxelSize = setup.volume->voxelSize();
+      const float length = glm::length(sweep);
+      if (!(length > voxelSize))
+      {
+        return 0.0f;
+      }
+
+      const float radius = setup.shape.radius;
+      auto earliest = traceCore(setup, sampler, sweep, radius, passed);
+      // Stopped where it stands counts too: the floor can blur into a wall from there.
+      passed = passed || earliest == 0.0f;
+      if (passed)
+      {
+        const float stretch = 1.0f + radius / length;
+        auto core = traceCore(setup, sampler, sweep * stretch, -contactMargin, passed);
+        if (core)
+        {
+          core = std::min(*core * stretch, 1.0f);
+        }
+
+        earliest = detail::firstMet(earliest, core, (2.0f * radius + voxelSize) / length);
+      }
+
+      return earliest.value_or(0.0f);
+    }
+  }
+
   std::vector<Contact> findTerrainContacts(Collider& collider, Terrain& terrain, const glm::vec3& sweep)
   {
     if (detail::isPolytopeCollider(collider))
@@ -668,45 +894,19 @@ namespace collisions {
 
     terrain::Sampler sampler(*setup->volume);
 
-    // The shape is taken to where it first nears the ground; the contacts are then moved back to where it is.
-    float fraction = 1.0f;
-    bool traced = false;
-    if (glm::length(sweep) > setup->volume->voxelSize())
-    {
-      for (const auto& world : queryPoints(setup->shape, setup->volume->voxelSize()))
-      {
-        if (const auto reached = detail::reachAlongSweep(sampler, setup->frame, world, setup->shape.radius, sweep,
-                                                         setup->volume->voxelSize()))
-        {
-          fraction = std::min(fraction, *reached);
-          traced = true;
-        }
-      }
-    }
+    // The shape is taken to where it first meets the ground; the contacts are then moved back to where it is. Ground
+    // it runs along on the way is measured where it starts.
+    bool passed = false;
+    const float fraction = traceShape(*setup, sampler, sweep, passed);
 
-    auto shifted = *setup;
-    auto remaining = sweep;
-    if (traced && fraction > 0.0f)
+    auto contacts = contactsAt(*setup, sampler, sweep, passed ? 0.0f : fraction);
+    if (passed && fraction > 0.0f)
     {
-      shifted.shape.start += sweep * fraction;
-      shifted.shape.end += sweep * fraction;
-      remaining = sweep * (1.0f - fraction);
+      detail::addContactsAhead(contacts, contactsAt(*setup, sampler, sweep, fraction), sweep);
     }
-    else
+    if (passed)
     {
-      fraction = 0.0f;
-    }
-
-    std::vector<Contact> contacts;
-    for (auto& cluster : detail::clusterByWall(gatherCandidates(shifted, sampler, remaining)))
-    {
-      if (glm::length(sweep) > setup->volume->voxelSize())
-      {
-        detail::trimToNearest(cluster, 0.5f * setup->volume->voxelSize());
-      }
-
-      contacts.push_back(detail::makeTerrainContact(cluster, setup->shape.sphere ? 1 : 2, remaining));
-      detail::shiftTracedContact(contacts.back(), sweep, fraction);
+      detail::levelFootOfWall(contacts, sweep, 0.5f * (setup->shape.start + setup->shape.end));
     }
 
     return contacts;

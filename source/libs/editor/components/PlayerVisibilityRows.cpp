@@ -58,7 +58,7 @@ bool drawPlayerVisibilityRows(PlayerVisibility& visibility, const MixedFields& m
     }
 
     edited |= drawSlotGrid(visibility.visibleToPlayers);
-    ImGui::TextDisabled("Slots 64 and up see it only when every box is ticked.");
+    gc::wrappedHint("Slots 64 and up see it only when every box is ticked.");
     ImGui::TreePop();
   }
 

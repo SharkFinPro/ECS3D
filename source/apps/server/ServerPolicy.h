@@ -2,6 +2,7 @@
 #define SERVERPOLICY_H
 
 #include "BadMessageLimiter.h"
+#include <RefusalLog.h>
 #include <Protocol.h>
 #include <Replication.h>
 #include <RemoteLogSink.h>
@@ -239,6 +240,12 @@ inline constexpr auto serverStatsPeriod = std::chrono::milliseconds(250);
   }
 
   return true;
+}
+
+// What to report for a refused addAsset: the library's own reasons, or the asset type when it gave none.
+[[nodiscard]] inline std::string addAssetRefusalReason(const std::string& type, const RefusalLog& refusals)
+{
+  return refusals.empty() ? "Refused to add an asset (" + printableText(type) + ")." : refusals.combined();
 }
 
 // A missing field is the sender's own fault; every other refusal can come from racing another edit.

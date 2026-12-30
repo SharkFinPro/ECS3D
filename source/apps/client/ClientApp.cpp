@@ -22,6 +22,7 @@
 #include <objects/ObjectManager.h>
 #include <objects/Object.h>
 #include <GpuAssetCache.h>
+#include <ImGuiContextAdoption.h>
 #include <RenderSystem.h>
 #include <InputCapture.h>
 #include <KeyEventRecorder.h>
@@ -706,7 +707,7 @@ void ClientApp::createRenderer()
   Log::info(LogCategory::client, "Post processing: " + postProcessingSettings::describe(postProcessing));
 
   // ImGui lives in the VulkanEngine library, so this executable's copy of the context pointer starts null.
-  ImGui::SetCurrentContext(vke::ImGuiInstance::getImGuiContext());
+  adoptImGuiContext(vke::ImGuiInstance::getImGuiContext());
 }
 
 void ClientApp::logFramePacing(const bool vsyncRequested) const

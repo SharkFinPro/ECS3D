@@ -34,6 +34,7 @@ namespace vke {
 
 class AssetRegistry;
 class TerrainSurfaceFeed;
+class TextureThumbnails;
 enum class AssetType;
 
 // Resolves AssetRegistry uuid->path records into vke resources and caches per-owner RenderObjects
@@ -68,6 +69,14 @@ public:
   std::shared_ptr<vke::Model> getModel(const uuids::uuid& uuid);
 
   std::shared_ptr<vke::Texture2D> getTexture(const uuids::uuid& uuid);
+
+  // The texture only if it is already loaded; never loads one. Nullptr while a reset is scheduled.
+  [[nodiscard]] std::shared_ptr<vke::Texture2D> findLoadedTexture(const uuids::uuid& uuid) const;
+
+  // The small pictures the editor's panels draw. Null unless set, so the client makes none.
+  void setThumbnails(std::shared_ptr<TextureThumbnails> thumbnails);
+
+  [[nodiscard]] TextureThumbnails* thumbnails() const;
 
   // The project's model and texture assets that failed to load and whose record is still registered, sorted by
   // path. Engine assets (gizmos, placeholders) are not listed. Cleared by an asset reset, which retries the loads.
@@ -231,6 +240,8 @@ private:
   void releaseHullGizmo(CachedHullGizmo& cached);
 
   std::shared_ptr<vke::VulkanEngine> m_renderer;
+
+  std::shared_ptr<TextureThumbnails> m_thumbnails;
 
   const AssetRegistry* m_assetRegistry;
 

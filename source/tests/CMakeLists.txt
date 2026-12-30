@@ -123,6 +123,7 @@ add_executable(${PROJECT_NAME}
   FramePacingNotesTest.cpp
   DashedBoxLayoutTest.cpp
   AccentSliderLayoutTest.cpp
+  GuiComponentsTest.cpp
   ObjectTreeDragTest.cpp
   ObjectTreeMoveTest.cpp
   ObjectTreeOrderTest.cpp
@@ -255,6 +256,7 @@ add_executable(${PROJECT_NAME}
   SettingsStoreTest.cpp
   RecentProjectsTest.cpp
   RecentProjectRecordingTest.cpp
+  RefusalLogTest.cpp
   FileReplacementTest.cpp
   FileSinkTest.cpp
   LogFileArchiveTest.cpp
@@ -265,6 +267,7 @@ add_executable(${PROJECT_NAME}
   BillboardTest.cpp
   ThumbnailImageTest.cpp
   ThumbnailStoreTest.cpp
+  TexturePreviewTest.cpp
   TextureThumbnailsTest.cpp
   ThumbnailAtlasTest.cpp
   AtlasPageWriterTest.cpp

@@ -20,6 +20,7 @@ class Object;
 class ObjectManager;
 class Component;
 class AssetRegistry;
+class RefusalLog;
 class SceneManager;
 class ComponentRegistry;
 
@@ -287,10 +288,12 @@ void applyObjectComponentsChanged(ObjectManager& objectManager, const net::Messa
 // as a warning), a prefab under a new name whose body is not a JSON object, or a uuid already registered
 // under another path. A scene add for a uuid already loaded is a no-op that returns true, as is re-adding a
 // file asset of the same type or updating a prefab's body.
+// Why something was refused or skipped is logged, or added to `refusals` when one is given.
 bool applyAddAsset(AssetRegistry& assetRegistry,
                    SceneManager& sceneManager,
                    const std::shared_ptr<ComponentRegistry>& componentRegistry,
-                   const nlohmann::json& asset);
+                   const nlohmann::json& asset,
+                   RefusalLog* refusals = nullptr);
 
 // applyAddAsset, then, for a terrain addAsset that carries a description body (terrain/TerrainAddition.h), the
 // terrain's empty volume in the store; expectUpload also records the upload expectation, which only the server does.
@@ -308,7 +311,8 @@ bool applyAddAssetWithTerrain(AssetRegistry& assetRegistry,
                               terrain::TerrainStore& terrainStore,
                               const nlohmann::json& asset,
                               bool expectUpload,
-                              std::optional<terrain::TerrainDescription>* created = nullptr);
+                              std::optional<terrain::TerrainDescription>* created = nullptr,
+                              RefusalLog* refusals = nullptr);
 
 // Wire (de)serialization for an addAsset blob. The schema is open-ended per asset type, but only a fixed
 // set of string fields is ever consumed (see applyAddAsset), so each is packed length-prefixed (empty

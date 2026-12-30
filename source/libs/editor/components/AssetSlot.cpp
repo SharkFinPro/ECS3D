@@ -3,37 +3,33 @@
 #include "../AssetDragDrop.h"
 #include <assets/AssetRegistry.h>
 #include <GpuAssetCache.h>
-#include <VulkanEngine/components/assets/textures/Texture2D.h>
-#include <exception>
+#include <TextureThumbnails.h>
 #include <string>
 
-ImTextureID textureThumbnail(const std::shared_ptr<GpuAssetCache>& cache, const uuids::uuid& texture)
+SlotThumbnail textureThumbnail(const std::shared_ptr<GpuAssetCache>& cache, const uuids::uuid& texture)
 {
-  if (!cache)
+  auto* thumbnails = cache ? cache->thumbnails() : nullptr;
+  const auto record = thumbnails ? cache->getAssetRegistry()->getByUUIDOfType(texture, AssetType::Texture) : nullptr;
+  if (!record)
   {
-    return 0;
+    return {};
   }
 
-  try
+  const auto tile = thumbnails->tile(uuids::to_string(texture), record->path);
+  if (!tile)
   {
-    if (const auto loaded = cache->getTexture(texture))
-    {
-      return loaded->getImGuiTexture();
-    }
-  }
-  catch (const std::exception&)
-  {
-    // the caller falls back to its icon or color
+    return {};
   }
 
-  return 0;
+  return { static_cast<ImTextureID>(tile->texture),
+           { ImVec2(tile->uv.u0, tile->uv.v0), ImVec2(tile->uv.u1, tile->uv.v1), tile->aspect } };
 }
 
 bool drawAssetSlot(const std::shared_ptr<GpuAssetCache>& cache, const AssetRegistry* registry,
                    const AssetSlotStyle& style, const uuids::uuid& current, uuids::uuid& outUUID, const bool mixed)
 {
   std::string name = mixed ? "Mixed" : "None";
-  ImTextureID thumb = 0;
+  SlotThumbnail thumb;
 
   if (registry && !mixed)
   {
@@ -48,7 +44,7 @@ bool drawAssetSlot(const std::shared_ptr<GpuAssetCache>& cache, const AssetRegis
     }
   }
 
-  gc::assetRefRow(style.id, style.kind, name.c_str(), thumb, style.icon, style.iconColor);
+  gc::assetRefRow(style.id, style.kind, name.c_str(), thumb.texture, style.icon, style.iconColor, thumb.region);
 
   bool dropped = false;
   if (ImGui::BeginDragDropTarget())
