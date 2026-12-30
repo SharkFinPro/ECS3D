@@ -18,7 +18,7 @@ namespace addComponentOffer {
     ComponentType checkType;
   };
 
-  inline constexpr std::array<Entry, 16> entries {{
+  inline constexpr std::array<Entry, 17> entries {{
     { "Rigid Body",           "RigidBody",        ComponentType::rigidBody        },
     { "Hinge Joint",          "HingeJoint",       ComponentType::hingeJoint       },
     { "Constant Motion",      "ConstantMotion",   ComponentType::constantMotion   },
