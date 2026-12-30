@@ -104,12 +104,27 @@ namespace collisions::detail {
                                                               const glm::vec3& backward, float voxelSize,
                                                               float rawDistance);
 
-  // How far along sweep, as a fraction, a sphere at center first comes within the contact margin of the ground,
-  // found by sphere tracing. Nothing when sweep is no longer than a voxel, or the sphere never gets there. When the
-  // step cap runs out first, the fraction travelled so far.
+  // How far along sweep, as a fraction, a sphere at center first comes within the contact margin of ground it runs
+  // into, found by sphere tracing. Ground it runs along or away from is passed, which sets passed. Nothing when sweep
+  // is no longer than a voxel, or the sphere never gets there. When the step cap runs out first, the fraction
+  // travelled so far.
   [[nodiscard]] std::optional<float> reachAlongSweep(terrain::Sampler& sampler, const TerrainFrame& frame,
                                                      const glm::vec3& center, float radius, const glm::vec3& sweep,
-                                                     float voxelSize);
+                                                     float voxelSize, bool& passed);
+
+  // Where to measure a shape that runs along ground, from the trace of the whole of it and of points within it. The
+  // points' is taken, since the whole shape stops in the blurred corner at the foot of a wall, where the wall cannot
+  // yet be told from the floor. A stop more than reach before theirs is something else in the way.
+  [[nodiscard]] std::optional<float> firstMet(std::optional<float> whole, std::optional<float> points, float reach);
+
+  // Adds the contacts found further along sweep to those found at its start, one for each wall the start does not
+  // have. Those found ahead that face the sweep replace the start's that do. At most maxTerrainManifolds are kept.
+  void addContactsAhead(std::vector<Contact>& contacts, const std::vector<Contact>& ahead, const glm::vec3& sweep);
+
+  // Turns level the normals that face sweep and lean back past 45 degrees, when ground the shape touches and runs
+  // along holds it up: where a floor meets a wall the field blurs the two, and such a normal would send a fast body
+  // up and into it. They then act at center, since the measured points need not surround it and would tip the shape.
+  void levelFootOfWall(std::vector<Contact>& contacts, const glm::vec3& sweep, const glm::vec3& center);
 
   // Drops the members of cluster more than slack further from the ground than its nearest one: with a long sweep
   // behind them they all reach, but only the leading ones are about to touch.
