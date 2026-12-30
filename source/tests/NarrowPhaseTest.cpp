@@ -599,4 +599,3 @@ TEST(NarrowPhase, ASweepThroughATurnedWallStopsOnTheSideItCameFrom)
   // The distance left along the normal: the center's from the wall's middle, less the radius and half the thickness.
   EXPECT_NEAR(contact->overlap(), -(3.0f * normal.x - 1.0f - 0.1f), 0.02f);
 }
-
