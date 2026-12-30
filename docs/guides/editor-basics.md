@@ -73,7 +73,8 @@ The scene window is the viewport. By default it looks through the Editor Camera,
   centered on the object, turned with it and scaled by it, and fades out over Blend Distance, in world units, outside
   the box. Where several apply, a higher Priority goes over a lower one, and equal ones follow
   the order of the Objects panel. The camera that draws the view decides: the player's in the client, the Scene View's in the editor.
-  Changes show as you make them. Anti-aliasing stays each player's own.
+  Changes show as you make them. Anti-aliasing stays each player's own. Scripts can change these settings while the
+  scene plays, and stopping discards what they changed.
 - A Light Renderer's Type is Point, Spot or Directional. A directional light is a sun: it shines along its Direction from everywhere, so its position does not matter. Point and spot lights have a Range, and a ranged one needs a far higher Diffuse than a directional light (see [Light brightness](#light-brightness)). Only a directional light has a Shadow Distance. Every light has Cast Shadows and Shadow Softness, which widens the soft edge of its shadows (0 is a hard edge). Softness does not change ray traced shadows.
 - A Model Renderer's Two Sided draws both faces of its triangles, for single sheets such as leaves or flags. With ray
   tracing, a two-sided model lets light through unbent and ignores its Index of refraction. Texture

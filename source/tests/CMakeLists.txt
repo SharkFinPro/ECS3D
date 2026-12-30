@@ -201,6 +201,7 @@ add_executable(${PROJECT_NAME}
   AudioSourceBindingsTest.cpp
   AudioListenerBindingsTest.cpp
   EnvironmentBindingsTest.cpp
+  PostProcessingBindingsTest.cpp
   PlayerControllerBindingsTest.cpp
   PlaySoundTest.cpp
   SoundPreloadTest.cpp

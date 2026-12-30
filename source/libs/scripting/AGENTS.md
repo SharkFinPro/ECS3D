@@ -15,8 +15,8 @@ full notes are in [docs/architecture/scripting.md](../../../docs/architecture/sc
 - Each native binding is a function-pointer struct mirrored by a C# `[StructLayout(Sequential)]` struct and
   registered through `Bridge`. **Add new fields at the end of both**, or the layouts stop matching.
 - `bindings/` covers Transform, RigidBody, InputUtils, World, Camera, Collider, ModelRenderer, LightRenderer,
-  Environment, ParticleEmitter, AudioSource, AudioListener, PlayerController and ScriptFault, plus `InputState` and
-  `BindingContext`.
+  Environment, PostProcessing, ParticleEmitter, AudioSource, AudioListener, PlayerController and ScriptFault, plus
+  `InputState` and `BindingContext`.
   `bindings/BindingCoverage.h` fails the build for a `ComponentType` with no scripting decision.
 - A script wrapper must reach its object through `ObjectHandles` or a uuid lookup on each call, never a cached
   pointer: a preview points the bindings at a scratch copy with the same uuids.
