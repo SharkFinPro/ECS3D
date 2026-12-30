@@ -119,7 +119,7 @@ void registerEnvironmentEditor(ComponentEditor& componentEditor)
     edited |= drawFog(fog, mixed);
 
     ImGui::PushTextWrapPos(0.0f);
-    ImGui::TextDisabled("The first Environment in the scene sets its sky and fog.");
+    gc::wrappedHint("The first Environment in the scene sets its sky and fog.");
     ImGui::PopTextWrapPos();
 
     if (edited)

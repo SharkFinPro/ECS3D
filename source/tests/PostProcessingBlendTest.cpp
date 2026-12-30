@@ -201,7 +201,7 @@ TEST(PostProcessingBlend, ADisabledBloomCountsAsNoIntensityAndTheChoicesSwitchHa
 TEST(PostProcessingBlend, TheCameraPositionComesFromItsViewMatrix)
 {
   const glm::vec3 eye{ 1.0f, 2.0f, 3.0f };
-  const glm::vec3 position = cameraPositionOf(glm::lookAt(eye, glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f)));
+  const glm::vec3 position = cameraPositionOf(glm::lookAtRH(eye, glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f)));
 
   EXPECT_NEAR(position.x, eye.x, 1e-5f);
   EXPECT_NEAR(position.y, eye.y, 1e-5f);

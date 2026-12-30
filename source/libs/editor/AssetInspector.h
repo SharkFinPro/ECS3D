@@ -5,6 +5,7 @@
 #include "ObjectNameField.h"
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -21,6 +22,7 @@ class GpuAssetCache;
 class ObjectInspector;
 class ParticleEffectInspector;
 class PrefabBodyEdits;
+class TexturePreview;
 
 // The Inspector's renderer for the Asset selection kind: a common header (type chip, display name, uuid,
 // path/source) shared by every asset type, plus a per-type body. Most views are read-only; the Prefab body
@@ -95,6 +97,12 @@ public:
   // frames that do not draw an asset: another kind of selection, or nothing selected.
   void commitPendingEdit();
 
+  // False while the Inspector window is hidden, so that no preview is loaded or kept for it.
+  void setShown(bool shown) { m_shown = shown; }
+
+  // Once a frame, after display() has or has not been called: releases a texture preview that was not drawn.
+  void endFrame();
+
 private:
   std::shared_ptr<GpuAssetCache> m_assetCache;
   std::shared_ptr<ComponentRegistry> m_componentRegistry;
@@ -117,6 +125,8 @@ private:
   std::unique_ptr<PrefabBodyEdits> m_prefabEdits;
   std::unique_ptr<ObjectInspector> m_prefabInspector;
   std::unique_ptr<ParticleEffectInspector> m_particleEffectInspector;
+  std::unique_ptr<TexturePreview> m_texturePreview;
+  bool m_shown = true;
 
   // The display-name field of a file asset, prefab or particle effect; the rename is sent once, when the field
   // is left (see ObjectNameField).
@@ -184,8 +194,11 @@ private:
   // Refreshes the file-metadata cache above for `record` (no-op work when its file isn't reachable).
   void refreshMeta(const AssetRecord& record);
 
-  // Large image preview (falling back to the type icon like the browser tiles) + dimensions + size.
+  // Large image preview (falling back to the thumbnail, then the type icon) + dimensions + size.
   void displayTextureBody(const AssetRecord& record);
+
+  // The full-size texture to draw, or 0 while there is none (see TexturePreview).
+  [[nodiscard]] std::uint64_t previewTexture(const AssetRecord& record);
 
   // Type icon (3D preview deferred), file format + size, and mesh stats.
   void displayModelBody(const AssetRecord& record);

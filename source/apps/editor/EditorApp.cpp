@@ -18,6 +18,7 @@
 #include <AudioSettings.h>
 #include <AudioVolumeApply.h>
 #include <GpuAssetCache.h>
+#include <ImGuiContextAdoption.h>
 #include <LightGizmoVisibility.h>
 #include <GridVisibility.h>
 #include <EditorViewportSettings.h>
@@ -37,6 +38,7 @@
 #include <Selection.h>
 #include <EditorTheme.h>
 #include <AssetBrowserPanel.h>
+#include <EditorThumbnails.h>
 #include <SaveUI.h>
 #include <FileDropDialog.h>
 #include <TerrainSaving.h>
@@ -377,6 +379,7 @@ void EditorApp::setupSceneScriptsPanel()
 
 void EditorApp::setupAssetBrowser()
 {
+  m_thumbnails = std::make_unique<EditorThumbnails>(m_assetCache, m_assetRegistry.get());
   m_assetBrowser = std::make_shared<AssetBrowserPanel>(m_assetRegistry.get(), m_assetCache);
   m_assetBrowser->setSelection(m_selection);
   m_assetBrowser->setLoadSceneCallback([this](const uuids::uuid& sceneUUID) { onLoadScene(sceneUUID); });
@@ -968,7 +971,7 @@ void EditorApp::applyViewCamera(const ObjectManager* objectManager)
 
 void EditorApp::setupImGuiStyle()
 {
-  ImGui::SetCurrentContext(vke::ImGuiInstance::getImGuiContext());
+  adoptImGuiContext(vke::ImGuiInstance::getImGuiContext());
 
   theme::applyStyle();
 
@@ -996,7 +999,7 @@ void EditorApp::restoreLayout()
 
 void EditorApp::saveLayoutIfRequested()
 {
-  ImGui::SetCurrentContext(vke::ImGuiInstance::getImGuiContext());
+  adoptImGuiContext(vke::ImGuiInstance::getImGuiContext());
 
   ImGuiIO& io = ImGui::GetIO();
 
@@ -1013,7 +1016,7 @@ void EditorApp::saveLayoutIfRequested()
 
 void EditorApp::saveLayout()
 {
-  ImGui::SetCurrentContext(vke::ImGuiInstance::getImGuiContext());
+  adoptImGuiContext(vke::ImGuiInstance::getImGuiContext());
 
   size_t size = 0;
   const char* text = ImGui::SaveIniSettingsToMemory(&size);

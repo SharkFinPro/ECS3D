@@ -121,8 +121,10 @@ single-threaded step that runs before any target's publish is scheduled), so no 
 publish` races through it; the two engine managed assembly targets additionally depend on each other
 so they publish one at a time, while the launcher (`source/apps/launcher`) publishes independently.
 
-`ECS3D_DOTNET_MAJOR` (in `ECS3DManaged.cmake`) is the major version written into each `runtimeconfig.json` and named
-in the error a player without that runtime gets. The launcher's csproj and each one under `libs/` set their own
+`ECS3D_DOTNET_MAJOR` (in `DotnetVersion.cmake`) is the major version written into each `runtimeconfig.json` and named
+in the error a player without that runtime gets. `FindDotnet.cmake` stops the configure when the SDK that
+`dotnet --version` picks (which follows `global.json`) or every installed runtime is older, and the
+`ECS3DDotnetVersion` test covers that. The launcher's csproj and each one under `libs/` set their own
 `TargetFramework`, and `DotnetRuntimeHelpTest` fails when one disagrees.
 
 Managed assemblies deployed at build time: `ScriptBridge` → `bin/scripts/ScriptBridge`,
@@ -165,7 +167,7 @@ include what you use** - the PCH is not a substitute.
 ## CLR host helpers
 
 `ECS3DClrHost` — `ManagedHost` boots CoreCLR and hands out managed statics as native fn ptrs. Owns the CMake
-helpers (`cmake/ECS3DManaged.cmake`, `FindDotnet.cmake`, `loadCS.cmake`).
+helpers (`cmake/ECS3DManaged.cmake`, `DotnetVersion.cmake`, `FindDotnet.cmake`, `loadCS.cmake`).
 
 ## Templates
 

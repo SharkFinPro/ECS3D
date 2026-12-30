@@ -21,6 +21,12 @@ struct SliderLayout
 // trackEnd at the maximum, so the gap clears it with room to spare.
 inline constexpr float sliderValueGap = 14.0f;
 
+// Least clearance between a label and the track: the thumb reaches its radius of 9 left of the track start.
+inline constexpr float sliderLabelGap = 12.0f;
+
+// A track shorter than this is too short to drag, so the label takes a line of its own.
+inline constexpr float sliderMinimumTrack = 48.0f;
+
 // A row narrower than the value column and gap gets a zero-length track rather than a negative one.
 [[nodiscard]] inline SliderLayout sliderLayout(const float rowX, const float rowWidth, const float valueColumnWidth,
                                                const float gap = sliderValueGap)
@@ -30,6 +36,27 @@ inline constexpr float sliderValueGap = 14.0f;
   layout.valueRight = rowX + std::max(0.0f, rowWidth);
   layout.trackEnd = std::max(layout.trackStart, layout.valueRight - valueColumnWidth - gap);
   return layout;
+}
+
+// How a slider row shares its width with its label.
+struct SliderRowPlan
+{
+  bool labelOnOwnLine = false;
+  float trackOffset = 0.0f;
+};
+
+// `labelColumn` is where a row label puts its control, and `trackOffset` where the track starts, both measured
+// from the left edge of the row.
+[[nodiscard]] inline SliderRowPlan sliderRowPlan(const float rowWidth, const float labelWidth, const float labelColumn,
+                                                 const float valueColumnWidth)
+{
+  const float offset = std::max(labelColumn, labelWidth + sliderLabelGap);
+  if (sliderLayout(0.0f, rowWidth - offset, valueColumnWidth).trackLength() < sliderMinimumTrack)
+  {
+    return { true, 0.0f };
+  }
+
+  return { false, offset };
 }
 
 // Maps a mouse x to a value in [min, max]. Positions beyond either end of the track clamp, so dragging over

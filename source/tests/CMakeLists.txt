@@ -124,6 +124,7 @@ add_executable(${PROJECT_NAME}
   FramePacingNotesTest.cpp
   DashedBoxLayoutTest.cpp
   AccentSliderLayoutTest.cpp
+  GuiComponentsTest.cpp
   ObjectTreeDragTest.cpp
   ObjectTreeMoveTest.cpp
   ObjectTreeOrderTest.cpp
@@ -256,6 +257,7 @@ add_executable(${PROJECT_NAME}
   SettingsStoreTest.cpp
   RecentProjectsTest.cpp
   RecentProjectRecordingTest.cpp
+  RefusalLogTest.cpp
   FileReplacementTest.cpp
   FileSinkTest.cpp
   LogFileArchiveTest.cpp
@@ -266,6 +268,7 @@ add_executable(${PROJECT_NAME}
   BillboardTest.cpp
   ThumbnailImageTest.cpp
   ThumbnailStoreTest.cpp
+  TexturePreviewTest.cpp
   TextureThumbnailsTest.cpp
   ThumbnailAtlasTest.cpp
   AtlasPageWriterTest.cpp
@@ -282,6 +285,7 @@ add_executable(${PROJECT_NAME}
   DockLayoutFitTest.cpp
   DropFlowTest.cpp
   DefaultDockLayoutTest.cpp
+  GlmConventionsTest.cpp
   GridVisibilityTest.cpp
   OrbitCameraTest.cpp
   GizmoVisibilityTest.cpp
@@ -552,11 +556,7 @@ add_executable(${PROJECT_NAME}
   TerrainFormatFixtures.h
   TerrainStreamerFixtures.h
 
-  # What is left here needs ImGui, or calls Gizmo.cpp. Everything else headless is in the *Core libraries.
-
-  # Gizmo.cpp stays out of ECS3DEditorCore because it calls glm::perspective, whose meaning depends on the depth range
-  # its translation unit is compiled with, and ECS3DData instantiates it with the other one.
-  ../libs/editor/Gizmo.cpp
+  # What is left here needs ImGui. Everything else headless is in the *Core libraries.
 
   # The real handler, driven by HingeJointEditorTest.
   ../libs/editor/ComponentEditor.cpp
@@ -767,6 +767,16 @@ add_test(
     -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VcpkgManifestTest.cmake"
 )
 set_tests_properties(ECS3DVcpkgManifest PROPERTIES LABELS "unit")
+
+# Runs FindDotnet.cmake against a fake dotnet, since the machine's own SDK only ever passes the check.
+add_test(
+  NAME ECS3DDotnetVersion
+  COMMAND ${CMAKE_COMMAND}
+    -D "MODULE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/../libs/clrHost/cmake"
+    -D "WORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/dotnet-version"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/DotnetVersionTest.cmake"
+)
+set_tests_properties(ECS3DDotnetVersion PROPERTIES LABELS "unit")
 
 # Ninja and Makefile configures emit compile_commands.json when the top-level project enables the export.
 # sha256sum fails on a missing file and prints one short line, unlike cat of a multi-megabyte database.

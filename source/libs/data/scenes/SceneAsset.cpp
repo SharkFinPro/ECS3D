@@ -5,6 +5,7 @@
 #include <nlohmann/json.hpp>
 #include <Log.h>
 #include <Protocol.h>
+#include <RefusalLog.h>
 #include <algorithm>
 #include <stdexcept>
 #include <utility>
@@ -31,7 +32,7 @@ void SceneAsset::loadObjects(const nlohmann::json& objectsData) const
   }
 }
 
-void SceneAsset::loadScripts(const nlohmann::json& scriptsData)
+void SceneAsset::loadScripts(const nlohmann::json& scriptsData, RefusalLog* refusals)
 {
   m_scripts.clear();
 
@@ -39,7 +40,8 @@ void SceneAsset::loadScripts(const nlohmann::json& scriptsData)
   {
     if (!scriptsData.is_null())
     {
-      Log::warn(LogCategory::assets, "scene '" + m_name + "': 'scripts' is not an array, ignoring it");
+      refuseOrWarn(refusals, LogCategory::assets,
+                   "scene '" + printableText(m_name) + "': 'scripts' is not an array, ignoring it");
     }
 
     return;
@@ -50,7 +52,8 @@ void SceneAsset::loadScripts(const nlohmann::json& scriptsData)
     if (!scriptData.is_object() || !scriptData.contains("className") || !scriptData.at("className").is_string()
         || scriptData.at("className").get<std::string>().empty())
     {
-      Log::warn(LogCategory::assets, "scene '" + m_name + "': skipping a scene script with no class name");
+      refuseOrWarn(refusals, LogCategory::assets,
+                   "scene '" + printableText(m_name) + "': skipping a scene script with no class name");
       continue;
     }
 
@@ -59,8 +62,8 @@ void SceneAsset::loadScripts(const nlohmann::json& scriptsData)
 
     if (!addScript(script))
     {
-      Log::warn(LogCategory::assets,
-                "scene '" + m_name + "': skipping a repeated scene script '" + script->getClassName() + "'");
+      refuseOrWarn(refusals, LogCategory::assets, "scene '" + printableText(m_name)
+                   + "': skipping a repeated scene script '" + printableText(script->getClassName()) + "'");
     }
   }
 }
@@ -215,7 +218,8 @@ std::shared_ptr<SceneAsset> SceneAsset::unpack(net::MessageReader& messageReader
 
     if (!scene->addScript(script))
     {
-      Log::warn(LogCategory::assets, "scene '" + name + "': skipping a repeated or unnamed scene script on the wire");
+      Log::warn(LogCategory::assets,
+                "scene '" + printableText(name) + "': skipping a repeated or unnamed scene script on the wire");
     }
   }
 

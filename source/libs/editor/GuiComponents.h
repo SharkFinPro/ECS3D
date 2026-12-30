@@ -94,16 +94,41 @@ namespace gc {
   // Minimum width of the secondary-text label column on the left of inspector rows.
   constexpr float kLabelColumn = 72.0f;
 
+  // Packed colors ignore the style alpha that BeginDisabled lowers, so draw-list callers scale it in here.
+  inline ImU32 u32Dimmed(ImVec4 c)
+  {
+    c.w *= ImGui::GetStyle().Alpha;
+    return theme::u32(c);
+  }
+
+  inline void textWrappedColored(const ImVec4& color, const char* text)
+  {
+    ImGui::PushTextWrapPos(0.0f);
+    ImGui::TextColored(color, "%s", text);
+    ImGui::PopTextWrapPos();
+  }
+
+  inline void wrappedHint(const char* text)
+  {
+    textWrappedColored(ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled), text);
+  }
+
   // Draws a muted row label and advances to the control column (at least kLabelColumn, but always past
   // the label text so the control never overlaps it).
   // Gap kept between the end of a row label and the start of its control.
   constexpr float kLabelGap = 22.0f;
 
+  // Where rowLabel puts the control, in the window-local coordinates of ImGui::SameLine.
+  [[nodiscard]] inline float rowLabelColumn(const char* label)
+  {
+    return std::max(kLabelColumn, ImGui::CalcTextSize(label).x + kLabelGap);
+  }
+
   inline void rowLabel(const char* label)
   {
     ImGui::AlignTextToFramePadding();
     ImGui::TextColored(theme::t2, "%s", label);
-    ImGui::SameLine(std::max(kLabelColumn, ImGui::CalcTextSize(label).x + kLabelGap));
+    ImGui::SameLine(rowLabelColumn(label));
   }
 
   // Draws a rounded "pill" badge (e.g. the object count or the selected-object type chip) at the
@@ -116,8 +141,8 @@ namespace gc {
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     const ImVec2 size(textSize.x + pad.x * 2.0f, textSize.y + pad.y * 2.0f);
 
-    dl->AddRectFilled(pos, ImVec2(pos.x + size.x, pos.y + size.y), theme::u32(bgCol), size.y * 0.5f);
-    dl->AddText(ImVec2(pos.x + pad.x, pos.y + pad.y), theme::u32(textCol), text);
+    dl->AddRectFilled(pos, ImVec2(pos.x + size.x, pos.y + size.y), u32Dimmed(bgCol), size.y * 0.5f);
+    dl->AddText(ImVec2(pos.x + pad.x, pos.y + pad.y), u32Dimmed(textCol), text);
 
     ImGui::Dummy(size);
   }
@@ -146,7 +171,7 @@ namespace gc {
                             const ImVec4& col = theme::t2)
   {
     const ImVec2 pos = ImGui::GetCursorScreenPos();
-    const float width = drawSpacedText(ImGui::GetWindowDrawList(), pos, theme::u32(col), text,
+    const float width = drawSpacedText(ImGui::GetWindowDrawList(), pos, u32Dimmed(col), text,
                                        letterSpacing, true);
     ImGui::Dummy(ImVec2(width, ImGui::GetTextLineHeight()));
     return width;
@@ -175,21 +200,21 @@ namespace gc {
     const ImVec2 boxMin(pos.x, pos.y + (h - box) * 0.5f);
     const ImVec2 boxMax(boxMin.x + box, boxMin.y + box);
 
-    dl->AddRectFilled(boxMin, boxMax, theme::u32(!mixed && *v ? theme::accent : theme::inset), 5.0f);
+    dl->AddRectFilled(boxMin, boxMax, u32Dimmed(!mixed && *v ? theme::accent : theme::inset), 5.0f);
     if (mixed)
     {
-      dl->AddRect(boxMin, boxMax, theme::u32(theme::line2), 5.0f);
+      dl->AddRect(boxMin, boxMax, u32Dimmed(theme::line2), 5.0f);
       dl->AddLine(ImVec2(boxMin.x + box * 0.24f, boxMin.y + box * 0.5f),
-                  ImVec2(boxMax.x - box * 0.24f, boxMin.y + box * 0.5f), theme::u32(theme::accent), 2.2f);
+                  ImVec2(boxMax.x - box * 0.24f, boxMin.y + box * 0.5f), u32Dimmed(theme::accent), 2.2f);
     }
     else if (!*v)
     {
-      dl->AddRect(boxMin, boxMax, theme::u32(theme::line2), 5.0f);
+      dl->AddRect(boxMin, boxMax, u32Dimmed(theme::line2), 5.0f);
     }
     else
     {
       // Check mark.
-      const ImU32 mark = theme::u32(theme::onAcc);
+      const ImU32 mark = u32Dimmed(theme::onAcc);
       const ImVec2 c0(boxMin.x + box * 0.26f, boxMin.y + box * 0.52f);
       const ImVec2 c1(boxMin.x + box * 0.44f, boxMin.y + box * 0.70f);
       const ImVec2 c2(boxMin.x + box * 0.76f, boxMin.y + box * 0.32f);
@@ -198,7 +223,7 @@ namespace gc {
     }
 
     const ImVec2 ts = ImGui::CalcTextSize(label);
-    dl->AddText(ImVec2(boxMax.x + 11.0f, pos.y + (h - ts.y) * 0.5f), theme::u32(theme::t1), label);
+    dl->AddText(ImVec2(boxMax.x + 11.0f, pos.y + (h - ts.y) * 0.5f), u32Dimmed(theme::t1), label);
 
     return pressed;
   }
@@ -216,12 +241,12 @@ namespace gc {
     ImDrawList* dl = ImGui::GetWindowDrawList();
 
     const bool hovered = ImGui::IsMouseHoveringRect(pos, ImVec2(pos.x + width, pos.y + h));
-    dl->AddRectFilled(pos, ImVec2(pos.x + width, pos.y + h), theme::u32(theme::inset), 5.0f);
-    dl->AddRect(pos, ImVec2(pos.x + width, pos.y + h), theme::u32(hovered ? theme::line2 : theme::line), 5.0f);
+    dl->AddRectFilled(pos, ImVec2(pos.x + width, pos.y + h), u32Dimmed(theme::inset), 5.0f);
+    dl->AddRect(pos, ImVec2(pos.x + width, pos.y + h), u32Dimmed(hovered ? theme::line2 : theme::line), 5.0f);
 
     const float padX = 8.0f;
     const ImVec2 axisSize = ImGui::CalcTextSize(axis);
-    dl->AddText(ImVec2(pos.x + padX, pos.y + (h - axisSize.y) * 0.5f), theme::u32(axisCol), axis);
+    dl->AddText(ImVec2(pos.x + padX, pos.y + (h - axisSize.y) * 0.5f), u32Dimmed(axisCol), axis);
 
     // Transparent DragFloat over the remaining width.
     const float previous = *v;
@@ -473,10 +498,10 @@ namespace gc {
     const float w = padL + iconSize + gap + ts.x + padR;
     const float h = ts.y + padY * 2.0f;
 
-    dl->AddRectFilled(pos, ImVec2(pos.x + w, pos.y + h), theme::u32(bgCol), h * 0.5f);
+    dl->AddRectFilled(pos, ImVec2(pos.x + w, pos.y + h), u32Dimmed(bgCol), h * 0.5f);
     drawSecIcon(dl, ImVec2(pos.x + padL + iconSize * 0.5f, pos.y + h * 0.5f), iconSize, icon,
-                theme::u32(iconCol));
-    dl->AddText(ImVec2(pos.x + padL + iconSize + gap, pos.y + padY), theme::u32(textCol), text);
+                u32Dimmed(iconCol));
+    dl->AddText(ImVec2(pos.x + padL + iconSize + gap, pos.y + padY), u32Dimmed(textCol), text);
 
     ImGui::Dummy(ImVec2(w, h));
   }
@@ -502,19 +527,19 @@ namespace gc {
       // A selected row reads stronger than a hovered one, so hovering the row next to the selected one
       // does not light them identically.
       dl->AddRectFilled(pos, ImVec2(pos.x + w, pos.y + height),
-                        theme::u32(selected ? theme::accSoft : theme::accdim), 6.0f);
+                        u32Dimmed(selected ? theme::accSoft : theme::accdim), 6.0f);
     }
 
     float textX = pos.x + 11.0f;
     if (icon != SecIcon::none)
     {
       drawSecIcon(dl, ImVec2(pos.x + 18.0f, pos.y + height * 0.5f), 15.0f, icon,
-                  theme::u32(hovered || selected ? theme::accent : theme::t2));
+                  u32Dimmed(hovered || selected ? theme::accent : theme::t2));
       textX = pos.x + 34.0f;
     }
     const ImVec2 ts = ImGui::CalcTextSize(label);
     dl->AddText(ImVec2(textX, pos.y + (height - ts.y) * 0.5f),
-                theme::u32(selected ? theme::accent : theme::t1), label);
+                u32Dimmed(selected ? theme::accent : theme::t1), label);
 
     return clicked;
   }
@@ -534,7 +559,7 @@ namespace gc {
     ImGui::PopStyleVar();
 
     drawSecIcon(ImGui::GetWindowDrawList(), ImVec2(pos.x + 18.0f, pos.y + h * 0.5f), 14.0f,
-                SecIcon::search, theme::u32(theme::t3));
+                SecIcon::search, u32Dimmed(theme::t3));
 
     return changed;
   }
@@ -554,14 +579,14 @@ namespace gc {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     if (active)
     {
-      dl->AddRectFilled(pos, ImVec2(pos.x + s, pos.y + s), theme::u32(theme::accent), 6.0f);
+      dl->AddRectFilled(pos, ImVec2(pos.x + s, pos.y + s), u32Dimmed(theme::accent), 6.0f);
     }
     else if (hovered)
     {
-      dl->AddRectFilled(pos, ImVec2(pos.x + s, pos.y + s), theme::u32(theme::overlayHover), 6.0f);
+      dl->AddRectFilled(pos, ImVec2(pos.x + s, pos.y + s), u32Dimmed(theme::overlayHover), 6.0f);
     }
 
-    const ImU32 col = active ? theme::u32(theme::onAcc) : theme::u32(theme::overlayIcon);
+    const ImU32 col = active ? u32Dimmed(theme::onAcc) : u32Dimmed(theme::overlayIcon);
     drawSecIcon(dl, ImVec2(pos.x + s * 0.5f, pos.y + s * 0.5f), 16.0f, icon, col);
 
     return clicked;
@@ -632,12 +657,12 @@ namespace gc {
     const bool hovered = ImGui::IsItemHovered();
 
     dl->AddRectFilled(pos, ImVec2(pos.x + width, pos.y + h),
-                      theme::u32(hovered ? theme::hover : theme::head), 7.0f);
-    dl->AddRect(pos, ImVec2(pos.x + width, pos.y + h), theme::u32(theme::line), 7.0f);
+                      u32Dimmed(hovered ? theme::hover : theme::head), 7.0f);
+    dl->AddRect(pos, ImVec2(pos.x + width, pos.y + h), u32Dimmed(theme::line), 7.0f);
 
     // Chevron (down when open, right when collapsed).
     const ImVec2 cc(pos.x + 18.0f, pos.y + h * 0.5f);
-    const ImU32 chevCol = theme::u32(theme::t3);
+    const ImU32 chevCol = u32Dimmed(theme::t3);
     if (open)
     {
       dl->AddTriangleFilled(ImVec2(cc.x - 4.0f, cc.y - 2.5f), ImVec2(cc.x + 4.0f, cc.y - 2.5f),
@@ -653,11 +678,11 @@ namespace gc {
     float textX = pos.x + 34.0f;
     if (icon != SecIcon::none)
     {
-      drawSecIcon(dl, ImVec2(pos.x + 40.0f, pos.y + h * 0.5f), 14.0f, icon, theme::u32(theme::accent));
+      drawSecIcon(dl, ImVec2(pos.x + 40.0f, pos.y + h * 0.5f), 14.0f, icon, u32Dimmed(theme::accent));
       textX = pos.x + 54.0f;
     }
     const ImVec2 ts = ImGui::CalcTextSize(label);
-    dl->AddText(ImVec2(textX, pos.y + (h - ts.y) * 0.5f), theme::u32(theme::t1), label);
+    dl->AddText(ImVec2(textX, pos.y + (h - ts.y) * 0.5f), u32Dimmed(theme::t1), label);
 
     // Right-aligned remove button.
     if (removable)
@@ -669,9 +694,9 @@ namespace gc {
       const bool bhover = ImGui::IsItemHovered();
       if (bhover)
       {
-        dl->AddRectFilled(bpos, ImVec2(bpos.x + btn, bpos.y + btn), theme::u32(theme::accdim), 5.0f);
+        dl->AddRectFilled(bpos, ImVec2(bpos.x + btn, bpos.y + btn), u32Dimmed(theme::accdim), 5.0f);
       }
-      const ImU32 minusCol = theme::u32(bhover ? theme::danger : theme::t3);
+      const ImU32 minusCol = u32Dimmed(bhover ? theme::danger : theme::t3);
       dl->AddLine(ImVec2(bpos.x + 6.0f, bpos.y + btn * 0.5f),
                   ImVec2(bpos.x + btn - 6.0f, bpos.y + btn * 0.5f), minusCol, 1.8f);
       if (pressed && removeClicked)
@@ -708,30 +733,41 @@ namespace gc {
     return edited;
   }
 
-  // Packed colors ignore the style alpha that BeginDisabled lowers, so draw-list callers scale it in here.
-  inline ImU32 u32Dimmed(ImVec4 c)
+  // Draws a slider's label and leaves the cursor where its track starts.
+  inline void sliderRowLabel(const char* label, const float valueColumnWidth)
   {
-    c.w *= ImGui::GetStyle().Alpha;
-    return theme::u32(c);
+    const float rowStart = ImGui::GetCursorScreenPos().x;
+    const SliderRowPlan plan = sliderRowPlan(ImGui::GetContentRegionAvail().x, ImGui::CalcTextSize(label).x,
+                                             rowLabelColumn(label) - ImGui::GetCursorPosX(), valueColumnWidth);
+
+    if (plan.labelOnOwnLine)
+    {
+      textWrappedColored(theme::t2, label);
+      return;
+    }
+
+    rowLabel(label);
+    ImGui::SetCursorScreenPos(ImVec2(rowStart + plan.trackOffset, ImGui::GetCursorScreenPos().y));
   }
 
   // An accent track slider with a glowing thumb (Friction / Mass / Scale All in the mockup).
-  // Label sits in the left column; the value sits right-aligned in a fixed-width column after the track, in
-  // the primary text color, so every slider's track ends at the same x. `mixed` (the selected objects
-  // disagree on this field) draws an empty track with a neutral thumb and "-" instead of a fill/thumb
-  // position derived from `*v`, which would otherwise misrepresent it as the settled value - this widget is
-  // hand-drawn rather than a stock ImGui slider, so it has no ImGuiItemFlags_MixedValue to lean on and
-  // renders its own mixed state instead. Dragging still sets a concrete value for the whole selection, same
-  // as any other edit here.
+  // Label sits in the left column, or on its own line when the track would get too short; the value sits
+  // right-aligned in a fixed-width column after the track, in the primary text color, so every slider's track
+  // ends at the same x. `mixed` (the selected objects disagree on this field) draws an empty track with a neutral
+  // thumb and "-" instead of a fill/thumb position derived from `*v`, which would otherwise misrepresent it as the
+  // settled value - this widget is hand-drawn rather than a stock ImGui slider, so it has no
+  // ImGuiItemFlags_MixedValue to lean on and renders its own mixed state instead. Dragging still sets a concrete
+  // value for the whole selection, same as any other edit here.
   inline bool accentSlider(const char* label, float* v, const float min, const float max,
                            const bool mixed = false)
   {
-    rowLabel(label);
+    const float valueColumnWidth = ImGui::CalcTextSize("-1000.000").x;
+    sliderRowLabel(label, valueColumnWidth);
 
     const float width = ImGui::GetContentRegionAvail().x;
     const float h = 28.0f;
     const ImVec2 pos = ImGui::GetCursorScreenPos();
-    const SliderLayout layout = sliderLayout(pos.x, width, ImGui::CalcTextSize("-1000.000").x);
+    const SliderLayout layout = sliderLayout(pos.x, width, valueColumnWidth);
 
     ImGui::PushID(label);
     ImGui::InvisibleButton("##slider", ImVec2(std::max(1.0f, layout.trackLength()), h));
@@ -836,15 +872,15 @@ namespace gc {
       const float insetX = (p1.x - p0.x) * 0.5f * (1.0f - std::min(region.aspect, 1.0f));
       const float insetY = (p1.y - p0.y) * 0.5f * (1.0f - std::min(1.0f / region.aspect, 1.0f));
       dl->AddImageRounded(thumb, ImVec2(p0.x + insetX, p0.y + insetY), ImVec2(p1.x - insetX, p1.y - insetY),
-                          region.uv0, region.uv1, IM_COL32_WHITE, rounding);
+                          region.uv0, region.uv1, u32Dimmed(ImVec4(1.0f, 1.0f, 1.0f, 1.0f)), rounding);
       return;
     }
 
     ImVec4 tint = iconCol;
     tint.w = 0.14f;
-    dl->AddRectFilled(p0, p1, theme::u32(tint), rounding);
+    dl->AddRectFilled(p0, p1, u32Dimmed(tint), rounding);
     const ImVec2 center((p0.x + p1.x) * 0.5f, (p0.y + p1.y) * 0.5f);
-    drawSecIcon(dl, center, (p1.y - p0.y) * 0.42f, icon, theme::u32(iconCol));
+    drawSecIcon(dl, center, (p1.y - p0.y) * 0.42f, icon, u32Dimmed(iconCol));
   }
 
   // A square asset grid tile (thumbnail/icon + type badge). Submits an InvisibleButton as the tile, so
@@ -861,17 +897,17 @@ namespace gc {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 p1(pos.x + size, pos.y + size);
 
-    dl->AddRectFilled(pos, p1, theme::u32(theme::inset), 8.0f);
+    dl->AddRectFilled(pos, p1, u32Dimmed(theme::inset), 8.0f);
     drawThumb(dl, pos, p1, thumb, icon, iconCol, 8.0f, region);
     // Selected tiles get a solid 2px accent ring; otherwise hover tints the border and the rest sit on
     // the faint line color.
     if (selected)
     {
-      dl->AddRect(pos, p1, theme::u32(theme::accent), 8.0f, 0, 2.0f);
+      dl->AddRect(pos, p1, u32Dimmed(theme::accent), 8.0f, 0, 2.0f);
     }
     else
     {
-      dl->AddRect(pos, p1, theme::u32(hovered ? theme::accent : theme::line), 8.0f);
+      dl->AddRect(pos, p1, u32Dimmed(hovered ? theme::accent : theme::line), 8.0f);
     }
 
     // Type badge (color dot + kind) top-left.
@@ -879,9 +915,9 @@ namespace gc {
     const float dot = 7.0f, padL = 6.0f, gap = 5.0f, padR = 8.0f, bh = ts.y + 4.0f;
     const ImVec2 b0(pos.x + 7.0f, pos.y + 7.0f);
     const ImVec2 b1(b0.x + padL + dot + gap + ts.x + padR, b0.y + bh);
-    dl->AddRectFilled(b0, b1, theme::u32(theme::cardBadgeBg), bh * 0.5f);
-    dl->AddCircleFilled(ImVec2(b0.x + padL + dot * 0.5f, (b0.y + b1.y) * 0.5f), dot * 0.5f, theme::u32(kindCol));
-    dl->AddText(ImVec2(b0.x + padL + dot + gap, b0.y + 2.0f), theme::u32(theme::cardBadgeText), kind);
+    dl->AddRectFilled(b0, b1, u32Dimmed(theme::cardBadgeBg), bh * 0.5f);
+    dl->AddCircleFilled(ImVec2(b0.x + padL + dot * 0.5f, (b0.y + b1.y) * 0.5f), dot * 0.5f, u32Dimmed(kindCol));
+    dl->AddText(ImVec2(b0.x + padL + dot + gap, b0.y + 2.0f), u32Dimmed(theme::cardBadgeText), kind);
 
     return clicked;
   }
@@ -898,7 +934,7 @@ namespace gc {
   // glyph). Submits an InvisibleButton spanning the row, so the caller can wrap it in a drag-drop
   // target. Returns true when clicked.
   inline bool assetRefRow(const char* id, const char* kind, const char* name, const ImTextureID thumb,
-                          const SecIcon icon, const ImVec4& iconCol)
+                          const SecIcon icon, const ImVec4& iconCol, const ThumbRegion& region = {})
   {
     const float h = 58.0f;
     const float w = ImGui::GetContentRegionAvail().x;
@@ -911,25 +947,25 @@ namespace gc {
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 p1(pos.x + w, pos.y + h);
-    dl->AddRectFilled(pos, p1, theme::u32(theme::inset), 7.0f);
-    dl->AddRect(pos, p1, theme::u32(hovered ? theme::line2 : theme::line), 7.0f);
+    dl->AddRectFilled(pos, p1, u32Dimmed(theme::inset), 7.0f);
+    dl->AddRect(pos, p1, u32Dimmed(hovered ? theme::line2 : theme::line), 7.0f);
 
     // Thumbnail box.
     const float tb = 42.0f, pad = 9.0f;
     const ImVec2 t0(pos.x + pad, pos.y + (h - tb) * 0.5f);
     const ImVec2 t1(t0.x + tb, t0.y + tb);
-    drawThumb(dl, t0, t1, thumb, icon, iconCol, 5.0f);
+    drawThumb(dl, t0, t1, thumb, icon, iconCol, 5.0f, region);
 
     // Folder glyph on the right.
     const float folderR = 8.0f;
     const ImVec2 fc(p1.x - pad - folderR, pos.y + h * 0.5f);
-    drawSecIcon(dl, fc, folderR * 2.0f, SecIcon::folder, theme::u32(theme::t3));
+    drawSecIcon(dl, fc, folderR * 2.0f, SecIcon::folder, u32Dimmed(theme::t3));
 
     // Kind (muted) over filename.
     const float tx = t1.x + 12.0f;
     const float nameMax = (fc.x - folderR - 8.0f) - tx;
-    dl->AddText(ImVec2(tx, pos.y + 13.0f), theme::u32(theme::t3), kind);
-    dl->AddText(ImVec2(tx, pos.y + 31.0f), theme::u32(theme::t1), ellipsize(name, nameMax).c_str());
+    dl->AddText(ImVec2(tx, pos.y + 13.0f), u32Dimmed(theme::t3), kind);
+    dl->AddText(ImVec2(tx, pos.y + 31.0f), u32Dimmed(theme::t1), ellipsize(name, nameMax).c_str());
 
     return clicked;
   }
@@ -961,20 +997,20 @@ namespace gc {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 boxMin(pos.x, pos.y + (h - box) * 0.5f);
     const ImVec2 boxMax(boxMin.x + box, boxMin.y + box);
-    dl->AddRectFilled(boxMin, boxMax, theme::u32(*v ? theme::accent : theme::inset), 5.0f);
+    dl->AddRectFilled(boxMin, boxMax, u32Dimmed(*v ? theme::accent : theme::inset), 5.0f);
     if (!*v)
     {
-      dl->AddRect(boxMin, boxMax, theme::u32(theme::line2), 5.0f);
+      dl->AddRect(boxMin, boxMax, u32Dimmed(theme::line2), 5.0f);
     }
     else
     {
-      const ImU32 mark = theme::u32(theme::onAcc);
+      const ImU32 mark = u32Dimmed(theme::onAcc);
       dl->AddLine(ImVec2(boxMin.x + box * 0.26f, boxMin.y + box * 0.52f),
                   ImVec2(boxMin.x + box * 0.44f, boxMin.y + box * 0.70f), mark, 2.2f);
       dl->AddLine(ImVec2(boxMin.x + box * 0.44f, boxMin.y + box * 0.70f),
                   ImVec2(boxMin.x + box * 0.76f, boxMin.y + box * 0.32f), mark, 2.2f);
     }
-    dl->AddText(ImVec2(boxMax.x + 8.0f, pos.y + (h - ts.y) * 0.5f), theme::u32(theme::t1), label);
+    dl->AddText(ImVec2(boxMax.x + 8.0f, pos.y + (h - ts.y) * 0.5f), u32Dimmed(theme::t1), label);
 
     return pressed;
   }
@@ -1001,11 +1037,11 @@ namespace gc {
     if (hovered)
     {
       dl->AddRectFilled(pos, ImVec2(pos.x + w, pos.y + height),
-                        theme::u32(danger ? theme::v4(58, 35, 38) : theme::accdim), 5.0f);
+                        u32Dimmed(danger ? theme::v4(58, 35, 38) : theme::accdim), 5.0f);
     }
     const ImVec4 iconCol = hovered ? (danger ? theme::danger : theme::accent) : theme::t3;
     const float iconSize = (w < height ? w : height) * 0.48f;
-    drawSecIcon(dl, ImVec2(pos.x + w * 0.5f, pos.y + height * 0.5f), iconSize, icon, theme::u32(iconCol));
+    drawSecIcon(dl, ImVec2(pos.x + w * 0.5f, pos.y + height * 0.5f), iconSize, icon, u32Dimmed(iconCol));
 
     return clicked;
   }
@@ -1107,13 +1143,13 @@ namespace gc {
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 p1(pos.x + w, pos.y + height);
-    drawDashedRect(dl, pos, p1, theme::u32(theme::line2), 5.0f, 4.0f, 1.0f);
+    drawDashedRect(dl, pos, p1, u32Dimmed(theme::line2), 5.0f, 4.0f, 1.0f);
 
     float y = pos.y + (height - static_cast<float>(lines.size()) * lineHeight) * 0.5f;
     for (const auto& line : lines)
     {
       const ImVec2 ts = ImGui::CalcTextSize(line.c_str());
-      dl->AddText(ImVec2(pos.x + (w - ts.x) * 0.5f, y), theme::u32(theme::t3), line.c_str());
+      dl->AddText(ImVec2(pos.x + (w - ts.x) * 0.5f, y), u32Dimmed(theme::t3), line.c_str());
       y += lineHeight;
     }
   }
@@ -1138,14 +1174,14 @@ namespace gc {
     const ImVec2 cc(cx, y + circleR);
     ImVec4 tint = theme::sceneGreen;
     tint.w = 0.15f;
-    dl->AddCircleFilled(cc, circleR, theme::u32(tint));
-    const ImU32 mark = theme::u32(theme::sceneGreen);
+    dl->AddCircleFilled(cc, circleR, u32Dimmed(tint));
+    const ImU32 mark = u32Dimmed(theme::sceneGreen);
     const float s = circleR;
     dl->AddLine(ImVec2(cc.x - s * 0.32f, cc.y + s * 0.02f), ImVec2(cc.x - s * 0.06f, cc.y + s * 0.28f), mark, 2.6f);
     dl->AddLine(ImVec2(cc.x - s * 0.06f, cc.y + s * 0.28f), ImVec2(cc.x + s * 0.36f, cc.y - s * 0.22f), mark, 2.6f);
 
     y += circleR * 2.0f + gap;
-    dl->AddText(ImVec2(cx - ts.x * 0.5f, y), theme::u32(theme::t2), text);
+    dl->AddText(ImVec2(cx - ts.x * 0.5f, y), u32Dimmed(theme::t2), text);
   }
 
   // A centered neutral empty state: a muted icon in a subtle disc over a primary line and an optional
@@ -1172,18 +1208,18 @@ namespace gc {
     float y = origin.y + std::max(0.0f, (avail.y - blockH) * 0.5f);
 
     const ImVec2 cc(cx, y + circleR);
-    dl->AddCircleFilled(cc, circleR, theme::u32(theme::head));
-    drawSecIcon(dl, cc, circleR * 0.9f, icon, theme::u32(theme::t3));
+    dl->AddCircleFilled(cc, circleR, u32Dimmed(theme::head));
+    drawSecIcon(dl, cc, circleR * 0.9f, icon, u32Dimmed(theme::t3));
 
     ImFont* font = ImGui::GetFont();
     const float fontSize = ImGui::GetFontSize();
 
     y += circleR * 2.0f + gap;
-    dl->AddText(font, fontSize, ImVec2(cx - ts.x * 0.5f, y), theme::u32(theme::t2), text, nullptr, wrapWidth);
+    dl->AddText(font, fontSize, ImVec2(cx - ts.x * 0.5f, y), u32Dimmed(theme::t2), text, nullptr, wrapWidth);
     if (subtext)
     {
       y += ts.y + subGap;
-      dl->AddText(font, fontSize, ImVec2(cx - ss.x * 0.5f, y), theme::u32(theme::t3), subtext, nullptr, wrapWidth);
+      dl->AddText(font, fontSize, ImVec2(cx - ss.x * 0.5f, y), u32Dimmed(theme::t3), subtext, nullptr, wrapWidth);
     }
   }
 }

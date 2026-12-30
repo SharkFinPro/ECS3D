@@ -24,12 +24,12 @@ namespace {
   // Looks down -Z from the origin, so a point at (0, 0, -d) has depth d.
   glm::mat4 axisView()
   {
-    return glm::lookAt(glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, -1.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+    return glm::lookAtRH(glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, -1.0f), glm::vec3(0.0f, 1.0f, 0.0f));
   }
 
   void expectFacesEye(const glm::vec3& eye, const glm::vec3& target, const glm::vec3& up)
   {
-    const glm::mat4 view = glm::lookAt(eye, target, up);
+    const glm::mat4 view = glm::lookAtRH(eye, target, up);
     const glm::mat3 rotation = glm::mat3(view);
     const glm::quat orientation = billboardOrientation(view);
 
@@ -45,7 +45,7 @@ namespace {
   float projectedFraction(const glm::mat4& view, const glm::vec3& point, const float size,
                           const float fovDegrees, const float aspect)
   {
-    const glm::mat4 projection = glm::perspective(glm::radians(fovDegrees), aspect, 0.1f, 1000.0f);
+    const glm::mat4 projection = glm::perspectiveRH_ZO(glm::radians(fovDegrees), aspect, 0.1f, 1000.0f);
     const glm::vec3 up = billboardOrientation(view) * glm::vec3(0.0f, 1.0f, 0.0f);
 
     const auto ndcY = [&](const glm::vec3& world)
@@ -102,7 +102,7 @@ TEST(BillboardTest, SizeDependsOnDepthNotDistance)
 TEST(BillboardTest, ProjectedHeightIsTheRequestedFractionOfTheViewport)
 {
   const glm::vec3 eye(1.0f, 2.0f, 3.0f);
-  const glm::mat4 view = glm::lookAt(eye, glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+  const glm::mat4 view = glm::lookAtRH(eye, glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
   const glm::vec3 forward = glm::normalize(-eye);
 
   for (const float fov : { 45.0f, 90.0f })

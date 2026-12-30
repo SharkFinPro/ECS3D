@@ -430,7 +430,7 @@ void EditorApp::drawTerrainMaterialColor(const uuids::uuid& terrainUuid, const s
 bool EditorApp::drawTerrainMaterialSwatch(const MaterialSwatch& swatch, const float side, const bool active,
                                           const std::string& tooltip)
 {
-  ImTextureID thumb = 0;
+  SlotThumbnail thumb;
   if (!swatch.texture.is_nil())
   {
     thumb = textureThumbnail(m_assetCache, swatch.texture);
@@ -438,10 +438,10 @@ bool EditorApp::drawTerrainMaterialSwatch(const MaterialSwatch& swatch, const fl
 
   bool clicked = false;
 
-  if (thumb != 0)
+  if (thumb.texture != 0)
   {
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0f, 0.0f));
-    clicked = ImGui::ImageButton("##material", thumb, ImVec2(side, side));
+    clicked = ImGui::ImageButton("##material", thumb.texture, ImVec2(side, side), thumb.region.uv0, thumb.region.uv1);
     ImGui::PopStyleVar();
   }
   else
