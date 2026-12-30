@@ -28,15 +28,19 @@ public class PingPongMover : ScriptBase
     private bool m_carryRiders = true;
 
     private Vector3 m_start = Vector3.Zero;
+    private Vector3 m_current = Vector3.Zero;
     private float m_progress;
     private float m_direction = 1.0f;
     private bool m_paused;
     private bool m_pausePending;
+
+    // The touching colliders that belong to a RigidBody, their own or an ancestor's.
     private readonly List<string> m_riders = new List<string>();
 
     public override void start()
     {
         m_start = transform.getLocalPosition();
+        m_current = m_start;
         m_progress = 0.0f;
         m_direction = 1.0f;
         m_paused = false;
@@ -74,9 +78,11 @@ public class PingPongMover : ScriptBase
             }
 
             float shaped = m_ease ? m_progress * m_progress * (3.0f - 2.0f * m_progress) : m_progress;
-            // Measured in the world around this move alone, so a moving parent is not counted.
+            // Only the path step is measured: not a moving parent, nor the snap back from a move made by others.
+            transform.setLocalPosition(m_current);
             Vector3 before = transform.getWorldPosition();
-            transform.setLocalPosition(m_start + m_offset * shaped);
+            m_current = m_start + m_offset * shaped;
+            transform.setLocalPosition(m_current);
             displacement = transform.getWorldPosition() - before;
         }
 
@@ -88,7 +94,7 @@ public class PingPongMover : ScriptBase
 
     public override void onCollisionEnter(string otherUuid)
     {
-        if (!m_riders.Contains(otherUuid) && World.tryGetRigidBody(otherUuid, out _))
+        if (!m_riders.Contains(otherUuid) && bodyOf(otherUuid).Length > 0)
         {
             m_riders.Add(otherUuid);
         }
@@ -97,6 +103,17 @@ public class PingPongMover : ScriptBase
     public override void onCollisionExit(string otherUuid)
     {
         m_riders.Remove(otherUuid);
+    }
+
+    // The nearest of this object and its ancestors with a RigidBody of its own, "" for none.
+    private static string bodyOf(string uuid)
+    {
+        while (uuid.Length > 0 && !World.hasComponent(uuid, "RigidBody"))
+        {
+            uuid = World.getParent(uuid);
+        }
+
+        return uuid;
     }
 
     // A Box collider gives the top exactly: its offset plus its size, both times the Y scale (an upright platform is
@@ -115,7 +132,7 @@ public class PingPongMover : ScriptBase
 
     private void carryRiders(Vector3 displacement)
     {
-        Dictionary<string, Transform> onTop = ridersOnTop();
+        Dictionary<string, Transform> onTop = bodiesOnTop();
         foreach ((string uuid, Transform rider) in onTop)
         {
             if (!movedWithAncestor(uuid, onTop))
@@ -125,20 +142,24 @@ public class PingPongMover : ScriptBase
         }
     }
 
-    // Read before any rider moves. Destroyed riders are forgotten.
-    private Dictionary<string, Transform> ridersOnTop()
+    // The bodies with a collider on top, read before any of them moves. Destroyed colliders are forgotten.
+    private Dictionary<string, Transform> bodiesOnTop()
     {
         float top = topHeight();
         var onTop = new Dictionary<string, Transform>();
         for (int i = m_riders.Count - 1; i >= 0; i--)
         {
-            if (!World.tryGetTransform(m_riders[i], out Transform rider))
+            if (!World.tryGetTransform(m_riders[i], out Transform touching))
             {
                 m_riders.RemoveAt(i);
             }
-            else if (rider.getWorldPosition().Y >= top)
+            else if (touching.getWorldPosition().Y >= top)
             {
-                onTop.Add(m_riders[i], rider);
+                string body = bodyOf(m_riders[i]);
+                if (World.tryGetTransform(body, out Transform bodyTransform))
+                {
+                    onTop[body] = bodyTransform;
+                }
             }
         }
 
@@ -146,9 +167,11 @@ public class PingPongMover : ScriptBase
     }
 
     // A child moves with its parent, so under this platform or another carried rider it must not be moved again.
+    // A Transform composes only with its immediate parent's, so the chain ends at an ancestor without one.
     private bool movedWithAncestor(string uuid, Dictionary<string, Transform> carried)
     {
-        for (string parent = World.getParent(uuid); parent.Length > 0; parent = World.getParent(parent))
+        for (string parent = World.getParent(uuid); World.tryGetTransform(parent, out _);
+             parent = World.getParent(parent))
         {
             if (parent == EntityId || carried.ContainsKey(parent))
             {

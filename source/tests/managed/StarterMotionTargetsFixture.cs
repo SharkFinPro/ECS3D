@@ -52,6 +52,8 @@ public abstract unsafe class StarterMotionTargetsFixture : IDisposable
       acquireHandle = &FakeHandles.Acquire,
       has = (delegate* unmanaged<IntPtr, bool>)(void*)(delegate* unmanaged<IntPtr, byte>)&TransformHas
     };
+    NativeBindings.ComponentOps.hasComponent = (delegate* unmanaged<IntPtr, IntPtr, bool>)(void*)
+      (delegate* unmanaged<IntPtr, IntPtr, byte>)&HasComponent;
     NativeBindings.RigidBody = new RigidBodyBindings
     {
       applyForce = &RigidBodyApplyForce,
@@ -127,6 +129,10 @@ public abstract unsafe class StarterMotionTargetsFixture : IDisposable
 
   [UnmanagedCallersOnly]
   private static byte TransformHas(IntPtr u) => Positions.ContainsKey(Id(u)) ? (byte)1 : (byte)0;
+
+  [UnmanagedCallersOnly]
+  private static byte HasComponent(IntPtr u, IntPtr type) =>
+    Id(type) == "RigidBody" && Bodies.Contains(Id(u)) ? (byte)1 : (byte)0;
 
   [UnmanagedCallersOnly]
   private static void RigidBodyApplyForce(IntPtr u, float x, float y, float z, float px, float py, float pz,

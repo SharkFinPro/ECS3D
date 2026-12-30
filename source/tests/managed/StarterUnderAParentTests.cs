@@ -113,7 +113,7 @@ public class StarterUnderAParentTests : StarterWorldFixture
   private void Body(string uuid, Vector3 position)
   {
     _world.Add(uuid, uuid, position);
-    FakeNatives.Set($"RigidBody.has:{uuid}", true);
+    _world.GiveBody(uuid);
   }
 
   private void Child(string uuid, string parent, Vector3 local)
@@ -178,6 +178,78 @@ public class StarterUnderAParentTests : StarterWorldFixture
     AssertVec(new Vector3(10f, 6f, -1f), _world.WorldPositionOf("knob"));
     AssertVec(new Vector3(10f, 4f, -1f), _world.WorldPositionOf("pet"));
     AssertVec(new Vector3(10f, 6f, -1f), _world.WorldPositionOf("hat"));
+  }
+
+  private void Collider(string uuid, string body, Vector3 local)
+  {
+    _world.Add(uuid, uuid, local);
+    _world.Attach(uuid, body);
+  }
+
+  private void AssertBodyAt(float z)
+  {
+    AssertVec(new Vector3(10f, 1f, z), _world.WorldPositionOf("box"));
+    AssertVec(new Vector3(11f, 3f, z), _world.WorldPositionOf("front"));
+    AssertVec(new Vector3(9f, 3f, z), _world.WorldPositionOf("back"));
+  }
+
+  // "box" is one body below the platform's top, with colliders "front" and "back" above it.
+  private PingPongMover PlatformUnderABox()
+  {
+    var platform = Platform();
+    Body("box", new Vector3(10f, 1f, 0f));
+    Collider("front", "box", new Vector3(1f, 2f, 0f));
+    Collider("back", "box", new Vector3(-1f, 2f, 0f));
+    return platform;
+  }
+
+  [Fact]
+  public void PingPongMover_CarriesTheBodyOfATouchingCollider()
+  {
+    var platform = PlatformUnderABox();
+    platform.onCollisionEnter("front");
+
+    Tick(platform, 0.25f);
+
+    AssertBodyAt(-1f);
+  }
+
+  [Fact]
+  public void PingPongMover_CarriesABodyOnceWhileAnyOfItsCollidersTouches()
+  {
+    var platform = PlatformUnderABox();
+    platform.onCollisionEnter("front");
+    platform.onCollisionEnter("back");
+
+    Tick(platform, 0.25f);
+    AssertBodyAt(-1f);
+
+    platform.onCollisionExit("front");
+    Tick(platform, 0.25f);
+    AssertBodyAt(-2f);
+
+    platform.onCollisionExit("back");
+    Tick(platform, 0.25f);
+    AssertBodyAt(-2f);
+  }
+
+  // "lid" hangs under "crate" through "group", which has no Transform, so moving the crate leaves it behind.
+  [Fact]
+  public void PingPongMover_CarriesARiderCutOffByAnAncestorWithoutATransform()
+  {
+    var platform = Platform();
+    Body("crate", new Vector3(10f, 3f, 0f));
+    _world.Add("group", "group", Vector3.Zero);
+    _world.Attach("group", "crate");
+    _world.RemoveTransform("group");
+    Child("lid", "group", new Vector3(10f, 4f, 0f));
+    platform.onCollisionEnter("crate");
+    platform.onCollisionEnter("lid");
+
+    Tick(platform, 0.25f);
+
+    AssertVec(new Vector3(10f, 3f, -1f), _world.WorldPositionOf("crate"));
+    AssertVec(new Vector3(10f, 4f, -1f), _world.WorldPositionOf("lid"));
   }
 
   // A child of a rider that is below the top, and so not carried, is still carried itself.

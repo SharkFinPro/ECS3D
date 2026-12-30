@@ -150,6 +150,19 @@ public class StarterPingPongMoverTests : StarterMotionTargetsFixture
   }
 
   [Fact]
+  public void PingPongMover_AMoveFromOutsideIsUndoneWithoutDraggingRiders()
+  {
+    var script = SidewaysPlatform(true);
+    Tick(script, 0.25f);
+
+    Positions["me"] = new Vector3(0f, 0f, 7f);
+    Tick(script, 0.25f);
+
+    AssertVec(new Vector3(1f, 0f, 0f), Positions["me"]);
+    AssertVec(new Vector3(1f, 1.5f, 0f), Positions["above"]);
+  }
+
+  [Fact]
   public void PingPongMover_CarryRidersOffMovesNobody()
   {
     var script = SidewaysPlatform(false);

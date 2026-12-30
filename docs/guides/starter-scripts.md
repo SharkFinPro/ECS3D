@@ -127,12 +127,14 @@ pausing at each end with a timer, and can carry bodies standing on top of it. Wa
 | Ease | bool | true |
 | Carry Riders | bool | true |
 
-Ease applies smoothstep to each leg; a leg takes the same time either way. Carry Riders tracks bodies in
-contact (collision enter and exit) whose position is above the platform's top and moves each, root or child,
-by the distance the platform's own move takes it in the world every tick (a moving parent's motion is not
-added). A rider that is a child of the platform or of another carried rider moves with it, and only once. It
-moves their position, not their velocity, so a player can still walk along a moving platform. Turn it off for
-a platform that should shove players instead.
+Ease applies smoothstep to each leg; a leg takes the same time either way. Carry Riders tracks colliders in
+contact (collision enter and exit) whose position is above the platform's top and carries the body each
+belongs to: the object itself or its nearest ancestor with a `RigidBody`, root or child, once however many of
+its colliders touch. A body moves by the distance the platform's own path step takes it in the world every
+tick; a moving parent, or the snap back after something else moved the platform, is not added. A body that is
+a child of the platform or of another carried body moves with it, and only once. Carrying moves position, not
+velocity, so a player can still walk along a moving platform. Turn it off for a platform that should shove
+players instead.
 
 Events: none. Showcase use: used by Welcome (the Lift and the Ferry) and Coin Rush (the lifts and pushers).
 
