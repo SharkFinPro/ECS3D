@@ -162,7 +162,9 @@ a camera-facing, constant-screen-size billboard per `LightRenderer` drawn throug
 like a model, whose orientation/size math is the headless `Billboard.h` (with `LightGizmoVisibility.h` deciding
 when it is drawn) - drives `vke::Camera` and the `vke::View` it is given from the scene's active `Camera` component, and
 reports that same view back through `viewParams` - the view matrix + fov/near/far the editor's viewport
-transform gizmo builds its `gizmo::View` from), `GridVisibility.h` (headless `shouldShowGrid`: the editor grid
+transform gizmo builds its `gizmo::View` from), `ImGuiContextAdoption.h` (`adoptImGuiContext`, which an app calls in place
+of `ImGui::SetCurrentContext`: each executable links its own copy of ImGui, whose word-wrap tables only that call fills),
+`GridVisibility.h` (headless `shouldShowGrid`: the editor grid
 shows only when the preference is on and the View is free-fly; `RenderSystem::setGridVisible` applies it each
 frame, and the client hides the grid), `GpuAssetCache` (UUID → `vke` GPU objects, incl. the per-owner light
 gizmo and the collider gizmo. The collider gizmo takes a part index, so a shape drawn from several meshes keeps

@@ -30,6 +30,7 @@ Related design notes: [undo-redo.md](../../../docs/architecture/undo-redo.md),
 - A scene preview's values never enter the replicated scene (Save serializes it, the drift checksum hashes it): they
   only feed the render overlay.
 - Numeric widgets come from `GuiComponents`, which refuse a non-finite entry.
+- A custom-drawn widget colors its vertices with `gc::u32Dimmed`, or `BeginDisabled` does not dim it.
 - Preferences read and write `ECS3DSettings` directly; they are local, not replicated.
 - A file that uses ImGui internals such as `ImGui::GetActiveID` includes `<imgui_internal.h>` itself. MSVC compiles
   without it through a transitive include, but gcc and clang do not.

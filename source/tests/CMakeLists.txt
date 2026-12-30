@@ -123,6 +123,7 @@ add_executable(${PROJECT_NAME}
   FramePacingNotesTest.cpp
   DashedBoxLayoutTest.cpp
   AccentSliderLayoutTest.cpp
+  GuiComponentsTest.cpp
   ObjectTreeDragTest.cpp
   ObjectTreeMoveTest.cpp
   ObjectTreeOrderTest.cpp
