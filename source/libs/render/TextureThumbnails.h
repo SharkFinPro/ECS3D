@@ -17,9 +17,9 @@
 #include <utility>
 #include <vector>
 
-// The small pictures of textures on the Assets panel's tiles and in asset slots. Thumbnails are made and packed into atlas pages off the UI
-// thread, and only the pages become textures. All calls belong to the UI thread. Each frame: sync(),
-// beginFrame(), tile() for every texture picture on screen, endFrame().
+// The small pictures of textures on the Assets panel's tiles and in asset slots. Thumbnails are made and packed
+// into atlas pages off the UI thread, and only the pages become textures. All calls belong to the UI thread. Each
+// frame: sync(), beginFrame(), tile() for every texture picture on screen, endFrame().
 class TextureThumbnails
 {
 public:
