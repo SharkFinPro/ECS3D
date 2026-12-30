@@ -575,6 +575,10 @@ private:
 
   void handlePicking();
 
+  // Tells the interpolator which objects a gizmo drag or an Inspector Transform gesture holds, so that settling and
+  // drawing leave their ConstantMotion alone.
+  void holdEditedObjects();
+
   // The terrain component of the selection when exactly one object is selected and its terrain has a volume.
   [[nodiscard]] std::shared_ptr<Terrain> selectedTerrain() const;
 

@@ -458,6 +458,10 @@ private:
 
   void broadcastSnapshot(net::SnapshotReason reason);
 
+  // Every segment views should hold, for connections whose snapshot dropped theirs. Sent with the tick that
+  // snapshot's poses are of.
+  void sendMotionSegments(const std::vector<int32_t>& connections);
+
   // Sends an applied asset edit to every view, or a snapshot when there is no message for it.
   void broadcastAssetChange(const std::optional<net::Message>& change);
 

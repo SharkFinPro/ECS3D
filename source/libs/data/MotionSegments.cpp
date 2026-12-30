@@ -7,6 +7,11 @@
 #include <algorithm>
 
 namespace {
+  bool endsMotion(const MotionSpec& spec)
+  {
+    return spec.spin == glm::vec3(0) && spec.velocity == glm::vec3(0);
+  }
+
   constexpr std::size_t entryBytes =
     sizeof(uint32_t) + sizeof(uint64_t) + 4 * sizeof(glm::vec3) + sizeof(float) + sizeof(MotionRepeat);
   // Far past any real run, and still an exact number of ticks as a double.
@@ -137,7 +142,7 @@ void ViewMotion::prune(const Lookup& targetOf)
 bool ViewMotion::showSegment(const uuids::uuid& uuid, const Entry& entry, const std::size_t index, const double at,
                              const float tickSeconds, const Show& draw)
 {
-  const auto& [segment, parent] = entry.queue[index];
+  const auto& [segment, parent, superseded] = entry.queue[index];
   const double elapsed = at - static_cast<double>(segment.startTick);
   const auto transform = entry.transform.lock();
   if (elapsed < 0.0 || !transform || parentOf(*transform) != parent)
@@ -145,8 +150,11 @@ bool ViewMotion::showSegment(const uuids::uuid& uuid, const Entry& entry, const 
     return false;
   }
 
-  const bool ending = segment.spec.spin == glm::vec3(0) && segment.spec.velocity == glm::vec3(0);
-  draw(uuid, *transform, constantMotionPose(segment.base, segment.spec, elapsed * tickSeconds), ending);
+  const bool ending = endsMotion(segment.spec);
+  if (!superseded)
+  {
+    draw(uuid, *transform, constantMotionPose(segment.base, segment.spec, elapsed * tickSeconds), ending);
+  }
 
   return ending;
 }
@@ -169,6 +177,23 @@ void ViewMotion::show(const double tick, const float tickSeconds, const Show& dr
 
     return queue.empty();
   });
+}
+
+void ViewMotion::noteDelta(const uuids::uuid& uuid, const uint64_t tick)
+{
+  const auto it = m_objects.find(uuid);
+  if (it == m_objects.end())
+  {
+    return;
+  }
+
+  for (auto& queued : it->second.queue)
+  {
+    if (endsMotion(queued.segment.spec) && queued.segment.startTick <= tick)
+    {
+      queued.superseded = true;
+    }
+  }
 }
 
 void ViewMotion::peek(const double tick, const float tickSeconds, const Show& draw) const

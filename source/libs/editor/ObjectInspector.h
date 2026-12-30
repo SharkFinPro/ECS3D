@@ -92,6 +92,9 @@ public:
 
   [[nodiscard]] bool highlightEnabled() const { return m_highlightObject; }
 
+  // The objects whose Transform a widget gesture in progress has changed.
+  [[nodiscard]] std::vector<uuids::uuid> editedObjects() const;
+
 private:
   std::shared_ptr<ComponentEditor> m_componentEditor;
 

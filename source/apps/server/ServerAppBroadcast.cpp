@@ -129,6 +129,24 @@ void ServerApp::broadcastSnapshot(const net::SnapshotReason reason)
                         std::chrono::steady_clock::now()});
 
   broadcastSceneStatus();
+
+  sendMotionSegments(std::vector<int32_t>(m_joinedConnections.begin(), m_joinedConnections.end()));
+}
+
+void ServerApp::sendMotionSegments(const std::vector<int32_t>& connections)
+{
+  // A stopped scene's objects are as they were authored.
+  if (!scriptsLive())
+  {
+    return;
+  }
+
+  const auto segments = m_stateDeltaStream.buildMotionSegments(m_constantMotion.publishedSegments(),
+                                                               m_simulationTick);
+  if (segments)
+  {
+    m_netServer->sendToConnections(connections, *segments);
+  }
 }
 
 void ServerApp::sendJoinReply(const int32_t connId)
@@ -186,6 +204,8 @@ void ServerApp::sendSnapshotTo(const int32_t connId, const net::SnapshotReason r
   {
     m_netServer->sendTo(connId, *table);
   }
+
+  sendMotionSegments({ connId });
 }
 
 void ServerApp::noteProjectEdit()
@@ -298,14 +318,13 @@ void ServerApp::broadcastStateDelta()
     return;
   }
 
-  // Forgets the motions that ended, so that one that comes back starts from where its object is.
-  if (scriptsLive())
-  {
-    static_cast<void>(m_constantMotion.sync(*scene->getObjectManager(), m_simulationTick));
-  }
-
-  const auto delta = m_stateDeltaStream.next(*scene->getObjectManager(), m_sceneManager->getSceneStatus(),
-                                             { m_simulationTick, m_fixedUpdateDt });
+  auto& objects = *scene->getObjectManager();
+  // Ahead of the delta, which leaves out what views compute from the segments they end up with.
+  const auto changed = scriptsLive() ? m_constantMotion.sync(objects, m_simulationTick)
+                                     : std::vector<ObjectMotionSegment>{};
+  const auto delta = m_stateDeltaStream.next(objects, m_sceneManager->getSceneStatus(),
+                                             { m_simulationTick, m_fixedUpdateDt }, &m_constantMotion);
+  const auto segments = m_stateDeltaStream.buildMotionSegments(changed);
 
   const std::vector<int32_t> joined(m_joinedConnections.begin(), m_joinedConnections.end());
 
@@ -313,6 +332,11 @@ void ServerApp::broadcastStateDelta()
   if (const auto ids = m_stateDeltaStream.takeObjectIds())
   {
     m_netServer->sendToConnections(joined, *ids);
+  }
+
+  if (segments)
+  {
+    m_netServer->sendToConnections(joined, *segments);
   }
 
   if (delta)

@@ -204,6 +204,7 @@ void ClientApp::run()
       if (m_joined && m_netClient->takeConnectionLost())
       {
         m_connectionLost = true;
+        m_interpolator.stopMotion();
         m_loading.cancel();
         m_connectionNotice = "Connection to the server was lost.";
         m_scriptFaults.clear();
@@ -748,6 +749,7 @@ void ClientApp::variableUpdate()
 
     if (const auto scene = m_sceneManager->getCurrentScene())
     {
+      m_interpolator.showMotion(*scene->getObjectManager());
       m_renderSystem->setParticleFrame({m_sceneStatus, false, false});
       // This client's own player camera (the object with our PlayerController slot + a Camera); nullopt falls back
       // to the scene's first active camera / free-fly.
@@ -947,6 +949,13 @@ void ClientApp::applyStructureMessage(const net::Message& message)
 
     case net::MessageType::objectIds:
       m_objectIds.receive(message);
+      break;
+
+    case net::MessageType::motionSegments:
+      if (const auto scene = m_sceneManager->getCurrentScene())
+      {
+        m_interpolator.receiveMotion(*scene->getObjectManager(), message, m_objectIds);
+      }
       break;
 
     case net::MessageType::objectSpawned:

@@ -76,7 +76,8 @@ StateDeltaClock readStateDelta(const net::Message& message, const ViewObjectIds&
                                const std::function<void(const StateDeltaEntry&, const StateDeltaClock&)>& visit);
 
 // Not transactional: entries read whole before a truncation point are applied, then the read throws.
-void unpackStateDelta(const ObjectManager& objectManager, const net::Message& message, const ViewObjectIds& ids);
+StateDeltaClock unpackStateDelta(const ObjectManager& objectManager, const net::Message& message,
+                                 const ViewObjectIds& ids);
 
 // The editor's return path: a single component edit, carried as { object, type, [className], data },
 // where data is the component's own serialize() blob. The server applies it to its authoritative scene

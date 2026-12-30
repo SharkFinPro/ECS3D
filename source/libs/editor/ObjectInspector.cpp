@@ -341,6 +341,27 @@ void ObjectInspector::leaveNameField()
   }
 }
 
+std::vector<uuids::uuid> ObjectInspector::editedObjects() const
+{
+  std::vector<uuids::uuid> objects;
+  const auto takeTransformEdit = [&objects](const PendingEdit& edit) {
+    const auto component = edit.component.lock();
+    if (component && component->getType() == ComponentType::transform)
+    {
+      objects.push_back(edit.objectUUID);
+    }
+  };
+
+  if (m_pendingEdit)
+  {
+    takeTransformEdit(*m_pendingEdit);
+  }
+
+  std::ranges::for_each(m_multiPendingEdits, takeTransformEdit);
+
+  return objects;
+}
+
 void ObjectInspector::commitPendingEdit()
 {
   leaveNameField();

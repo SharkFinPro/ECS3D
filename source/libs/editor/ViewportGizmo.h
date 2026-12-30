@@ -52,6 +52,9 @@ public:
 
   [[nodiscard]] bool dragging() const;
 
+  // The object a drag in progress moves.
+  [[nodiscard]] std::optional<uuids::uuid> dragTarget() const;
+
   [[nodiscard]] gizmo::Mode mode() const;
   void setMode(gizmo::Mode mode);
 

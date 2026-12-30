@@ -1,6 +1,8 @@
 #ifndef TRANSFORMINTERPOLATOR_H
 #define TRANSFORMINTERPOLATOR_H
 
+#include "MotionSegments.h"
+#include "objects/components/Component.h"
 #include "scenes/SceneManager.h"
 #include <glm/gtc/quaternion.hpp>
 #include <glm/vec3.hpp>
@@ -9,7 +11,9 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 #include <uuid.h>
 
@@ -37,6 +41,9 @@ public:
   // In world units (5 are 1 meter) and units per second. A move beyond both is a teleport and is not blended.
   static constexpr float teleportDistance = 5.0f;
   static constexpr float teleportSpeed = 500.0f;
+  // How far past the newest delta's time a ConstantMotion is drawn: more than ordinary jitter, so that movers stop
+  // soon after everything else does when the server stalls.
+  static constexpr double maxMotionLead = 0.1;
 
   explicit TransformInterpolator(Clock clock);
 
@@ -52,8 +59,29 @@ public:
   // Writes the values as of the render time.
   void update();
 
-  // Writes the newest received values, keeping the samples.
+  // Writes the newest received values, keeping the samples, and each ConstantMotion at the newest server time.
   void settle();
+
+  // The same, with only these objects' ConstantMotion: those an edit is about to read or change.
+  void settle(std::span<const uuids::uuid> movers);
+
+  // Takes a motionSegments message.
+  void receiveMotion(const ObjectManager& objectManager, const net::Message& message, const ViewObjectIds& ids);
+
+  // This view sent an edit of a component of the object. After a Transform edit its motion is not written until
+  // the server has echoed the edit and the delta that follows is on screen.
+  void noteEditSent(const uuids::uuid& object, ComponentType component);
+
+  // Forgets every motion, so that nothing moves on a view's own clock. For a lost connection.
+  void stopMotion();
+
+  // Objects the user is changing: their motion is not written over the change.
+  void setEditedObjects(std::vector<uuids::uuid> objects) { m_edited = std::move(objects); }
+
+  [[nodiscard]] std::size_t queuedMotionCount() const { return m_motion.queuedCount(); }
+
+  // Writes the poses of objects in ConstantMotion as of the render time, while the scene runs. Call after update().
+  void showMotion(const ObjectManager& objectManager);
 
   // Objects with live samples; the others cost nothing per frame.
   [[nodiscard]] std::size_t trackedCount() const;
@@ -78,6 +106,14 @@ private:
     uint64_t stamp = 0;
   };
 
+  // A Transform edit on its way to the server and back.
+  struct Hold {
+    int unanswered = 0;
+    bool awaitingDelta = false;
+    // The server time that must be on screen before the motion is drawn again.
+    std::optional<double> releaseAt;
+  };
+
   [[nodiscard]] static Sample makeSample(double time, const glm::vec3& position, const glm::vec3& rotation,
                                          const glm::vec3& scale);
   [[nodiscard]] static Sample blend(const Sample& from, const Sample& to, double time);
@@ -93,6 +129,12 @@ private:
   // Forgets the server clock estimate, for the next delta to set afresh.
   void dropEstimate();
   void settleAndClear();
+  void settleTracks();
+  void settleMotion(std::optional<std::span<const uuids::uuid>> movers);
+  void noteEcho(const uuids::uuid& object);
+  // Waiting holds end once this server time is on screen.
+  void releaseAfter(double serverTime);
+  void writeMotion(const uuids::uuid& uuid, Transform& transform, const MotionPose& pose, bool ending);
 
   Clock m_clock;
   double m_delay = defaultDelay;
@@ -107,6 +149,12 @@ private:
   std::optional<double> m_renderTime;
   double m_lastFrame = 0.0;
   double m_lastServerTime = 0.0;
+  // The newest delta's step length; 0 until one arrives.
+  float m_tickSeconds = 0.0f;
+  ViewMotion m_motion;
+  std::vector<uuids::uuid> m_edited;
+  std::unordered_map<uuids::uuid, Hold> m_holds;
+  bool m_motionSettled = true;
   // The offset of the newest delta alone, whether one arrived since the last update(), and how many such updates
   // in a row found the render time already past it.
   double m_arrivalOffset = 0.0;
