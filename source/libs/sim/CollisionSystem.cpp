@@ -965,7 +965,7 @@ namespace {
     if (body.hasSkippedStep())
     {
       body.setSkippedStep(false);
-      if (const auto transform = body.getOwner()->getComponent<Transform>(ComponentType::transform))
+      if (const auto transform = body.getOwner()->findComponent<Transform>(ComponentType::transform))
       {
         PhysicsSystem::catchUp(body, *transform, dt);
       }
@@ -1243,7 +1243,7 @@ void CollisionSystem::sleepRestingIslands(const std::vector<IslandWork>& islands
     auto& members = m_sleepGroups[group];
     for (const auto& body : bodies)
     {
-      const auto transform = body->getOwner()->getComponent<Transform>(ComponentType::transform);
+      const auto transform = body->getOwner()->findComponent<Transform>(ComponentType::transform);
       body->sleep(transform ? transform->getWorldUpdateID() : 0, group);
       members.push_back(body);
     }
@@ -1523,7 +1523,7 @@ void CollisionSystem::liftOutOfStatic(std::vector<ContactPair>& pairs)
 
     const auto& pair = pairs[index];
     RigidBody* body = pair.body ? pair.body : pair.otherBody;
-    const auto transform = body->getOwner()->getComponent<Transform>(ComponentType::transform);
+    const auto transform = body->getOwner()->findComponent<Transform>(ComponentType::transform);
     if (!transform)
     {
       continue;

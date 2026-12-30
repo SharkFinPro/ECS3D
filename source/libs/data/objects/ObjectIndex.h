@@ -1,6 +1,9 @@
 #ifndef OBJECTINDEX_H
 #define OBJECTINDEX_H
 
+#include "components/Component.h"
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -8,6 +11,7 @@
 #include <string>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 #include <uuid.h>
 
 class Object;
@@ -18,8 +22,9 @@ struct ListedObject {
   uint64_t order;
 };
 
-// An ObjectManager's uuid and name lookups. It holds no references: the manager removes an object before it
-// lets go of it. Where keys repeat, the object first in getAllObjects() order wins, then the pending ones.
+// An ObjectManager's uuid and name lookups and its per-component lists of placed objects. It holds no references:
+// the manager removes an object before it lets go of it. Where keys repeat, the object first in getAllObjects()
+// order wins, then the pending ones.
 class ObjectIndex {
 public:
   ObjectIndex() = default;
@@ -43,6 +48,13 @@ public:
   void refresh(Object& object);
 
   void clear();
+
+  // The placed objects that own a component under type, in no particular order.
+  [[nodiscard]] const std::vector<Object*>& objectsWith(ComponentType type) const;
+
+  // Object calls these when a listed object gains or loses a component.
+  void list(Object& object, ComponentType type);
+  void unlist(Object& object, ComponentType type);
 
   // Constant time. Empty for an object not in getAllObjects(), pending additions included. The pointer is only
   // compared, so it may be of a dead object, as an objectJournal entry can be.
@@ -71,6 +83,11 @@ private:
   std::unordered_map<std::string, Bucket> m_byName;
 
   uint64_t m_nextSequence = 0;
+
+  std::array<std::vector<Object*>, static_cast<std::size_t>(ComponentType::count)> m_objectsWith;
+
+  void listAll(Object& object, uint64_t sequence);
+  void unlistAll(Object& object);
 
   void file(Object& object, const Record& record);
 

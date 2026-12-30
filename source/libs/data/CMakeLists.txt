@@ -177,6 +177,8 @@ add_library(${PROJECT_NAME}
   objects/ObjectJournal.h
   objects/ObjectManager.cpp
   objects/ObjectManager.h
+  objects/ObjectOrder.cpp
+  objects/ObjectOrder.h
   objects/Reparent.cpp
   objects/Reparent.h
   objects/CameraSelection.cpp

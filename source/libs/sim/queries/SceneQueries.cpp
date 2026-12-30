@@ -607,10 +607,10 @@ namespace {
         return false;
       }
 
-      const auto candidateBody = candidate->getComponent<RigidBody>(ComponentType::rigidBody);
+      const auto candidateBody = candidate->findComponent<RigidBody>(ComponentType::rigidBody);
       if (m_body)
       {
-        return candidateBody == m_body;
+        return candidateBody == m_body.get();
       }
 
       return !candidateBody && m_object->isAncestorOf(candidate);
@@ -660,7 +660,7 @@ namespace {
     // The shapes resolve their world placement through accessors that throw when the object has no
     // Transform. This runs from a script binding on the tick loop, where a native exception would unwind
     // through managed frames.
-    const auto transform = object->getComponent<Transform>(ComponentType::transform);
+    const auto transform = object->findComponent<Transform>(ComponentType::transform);
     const bool hit = transform && rayCollider(collider, *transform, ray.origin, ray.dir, best.nearest, t, normal);
 
     if (hit && t <= best.nearest && (!best.found || t < best.nearest || order > best.order))
@@ -691,7 +691,7 @@ namespace {
     }
 
     // Guarded like castAt, and for the same reason.
-    const auto transform = object->getComponent<Transform>(ComponentType::transform);
+    const auto transform = object->findComponent<Transform>(ComponentType::transform);
     if (transform && sphereOverlapsCollider(collider, *transform, center, radius))
     {
       results.push_back(object->getUUID());

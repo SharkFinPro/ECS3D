@@ -31,6 +31,12 @@ public:
   [[nodiscard]] static uint64_t structureRevision();
   static void noteStructureChange();
 
+  // Process-wide: advances whenever any object gains or loses a component other than a script, so a cache of
+  // component pointers can tell when to gather them again. Kept apart from structureRevision, whose readers would
+  // rescan for components they do not hold.
+  [[nodiscard]] static uint64_t componentRevision();
+  static void noteComponentChange();
+
   // Registers the object, wiring it to this manager and to its parent. Starts it too while the scene is
   // running, so an object added mid-run is live rather than inert - a stopped component reads and writes
   // its authored value, which is what the scene saves. duplicateObject and instantiate inherit that.
@@ -178,6 +184,13 @@ public:
   [[nodiscard]] const std::vector<std::shared_ptr<Object>>& getObjects() const;
 
   [[nodiscard]] const std::vector<std::shared_ptr<Object>>& getAllObjects() const;
+
+  // The objects in getAllObjects() that own a component under type (a key of Object::getComponents(), so not
+  // scripts), in no particular order. objectsInListOrder (ObjectOrder.h) orders them.
+  [[nodiscard]] const std::vector<Object*>& getObjectsWith(ComponentType type) const
+  {
+    return m_index.objectsWith(type);
+  }
 
   // Objects addObject deferred while a ScriptPassGuard is alive (see there), not yet spliced into
   // getAllObjects()/getObjects() by flushPendingAdditions. The lookups already see these;

@@ -1,6 +1,7 @@
 #include "PlayerSlots.h"
 #include "objects/Object.h"
 #include "objects/ObjectManager.h"
+#include "objects/ObjectOrder.h"
 #include "objects/components/Camera.h"
 #include "objects/components/Component.h"
 #include "objects/components/PlayerController.h"
@@ -113,9 +114,9 @@ std::vector<int32_t> playerSlotsInScene(const ObjectManager& objectManager)
 {
   std::vector<int32_t> slots;
 
-  for (const auto& object : objectManager.getAllObjects())
+  for (const auto* object : objectManager.getObjectsWith(ComponentType::playerController))
   {
-    if (const auto playerController = object->getComponent<PlayerController>(ComponentType::playerController))
+    if (const auto playerController = object->findComponent<PlayerController>(ComponentType::playerController))
     {
       const int32_t slot = playerController->getPlayerSlot();
       if (slot >= 0 && slot <= maxPlayerSlot)
@@ -147,30 +148,16 @@ std::string permittedViewCamera(const ObjectManager& objectManager, const int32_
   return requested;
 }
 
-namespace {
-  // Tree order, as in findActiveCamera: the flat getAllObjects list does not follow a reorder or a reparent.
-  std::optional<uuids::uuid> firstPlayerCamera(const std::vector<std::shared_ptr<Object>>& objects, const int32_t slot)
-  {
-    for (const auto& object : objects)
-    {
-      const auto playerController = object->getComponent<PlayerController>(ComponentType::playerController);
-      if (playerController && playerController->getPlayerSlot() == slot &&
-          object->getComponent<Camera>(ComponentType::camera))
-      {
-        return object->getUUID();
-      }
-
-      if (const auto found = firstPlayerCamera(object->getChildren(), slot))
-      {
-        return found;
-      }
-    }
-
-    return std::nullopt;
-  }
-}
-
+// Tree order, as in findActiveCamera: the flat getAllObjects list does not follow a reorder or a reparent.
 std::optional<uuids::uuid> findPlayerCamera(const ObjectManager& objectManager, const int32_t slot)
 {
-  return firstPlayerCamera(objectManager.getObjects(), slot);
+  const auto found = firstInTreeOrder(objectManager, ComponentType::camera, [slot](const Object& object)
+  {
+    const auto playerController = object.findComponent<PlayerController>(ComponentType::playerController);
+
+    return playerController && playerController->getPlayerSlot() == slot &&
+           object.findComponent<Camera>(ComponentType::camera);
+  });
+
+  return found ? std::optional(found->getUUID()) : std::nullopt;
 }

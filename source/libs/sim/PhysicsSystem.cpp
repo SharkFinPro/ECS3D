@@ -4,6 +4,7 @@
 #include "UnsweptMotion.h"
 #include <objects/Object.h>
 #include <objects/ObjectManager.h>
+#include <objects/ObjectOrder.h>
 #include <objects/components/Component.h>
 #include <objects/components/FiniteCheck.h>
 #include <objects/components/RigidBody.h>
@@ -80,19 +81,20 @@ void PhysicsSystem::fixedUpdate(const ObjectManager& objectManager, const float 
 
   UnsweptMoveTest unswept(objectManager);
 
-  for (const auto& object : objectManager.getAllObjects())
+  // In list order: a body's unswept move test sees the bodies stepped before it where they moved to.
+  for (const auto* object : objectsInListOrder(objectManager, ComponentType::rigidBody))
   {
-    const auto rigidBody = object->getComponent<RigidBody>(ComponentType::rigidBody);
-    const auto transform = object->getComponent<Transform>(ComponentType::transform);
+    const auto rigidBody = object->findComponent<RigidBody>(ComponentType::rigidBody);
+    const auto transform = object->findComponent<Transform>(ComponentType::transform);
 
-    // getComponent walks to the parent for rigidBody, so guard on ownership to integrate each body exactly once.
-    if (!rigidBody || !transform || rigidBody->getOwner() != object.get())
+    // A body instance another object took over is that object's to integrate.
+    if (!rigidBody || !transform || rigidBody->getOwner() != object)
     {
       continue;
     }
 
     // Terrain is static geometry whatever else its object carries, as it is for CollisionSystem.
-    const auto collider = object->getComponent<Collider>(ComponentType::collider);
+    const auto collider = object->findComponent<Collider>(ComponentType::collider);
     if (collider && collider->isTerrain())
     {
       rigidBody->clearPendingForces();

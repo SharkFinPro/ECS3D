@@ -151,8 +151,8 @@ glm::mat4 boxWorldMatrix(BoxCollider& box)
 
 std::optional<Bounds> queryBounds(const Object& object)
 {
-  const auto collider = object.getComponent<Collider>(ComponentType::collider);
-  if (!collider || !object.getComponent<Transform>(ComponentType::transform))
+  const auto collider = object.findComponent<Collider>(ComponentType::collider);
+  if (!collider || !object.findComponent<Transform>(ComponentType::transform))
   {
     return std::nullopt;
   }

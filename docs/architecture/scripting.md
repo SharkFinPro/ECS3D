@@ -303,11 +303,12 @@ for deletion this tick (`ObjectManager::isMarkedForDeletion`) refuses both too, 
 scene in the same tick's `deleteObjectsMarkedForDeletion` pass, after the structural broadcast that would
 otherwise carry the change - a client would only see the deletion, not the change made just ahead of it.
 add/remove apply to the object immediately - unlike `World.spawnObject`,
-`Object::addComponent`/`removeComponent` for a non-Script type only ever touch `m_components`, a map
-`ScriptSystem`'s `fixedUpdate`/`variableUpdate` loops (which range over the `ObjectManager`'s object list
-and each object's `m_scripts` vector) do not read, so mutating one object's components mid-pass leaves both
-loops' iterators alone, even for the running script's own object - so `hasComponent` called later in the
-same tick already reflects it. Replication is still deferred and batched: the changed object's uuid is
+`Object::addComponent`/`removeComponent` for a non-Script type only ever touch the object's component map and the
+manager's per-type lists. `ScriptSystem`'s `fixedUpdate`/`variableUpdate` loops (which range over the
+`ObjectManager`'s object list and each object's `m_scripts` vector) read neither, so mutating one object's
+components mid-pass leaves both loops' iterators alone, even for the running script's own object - so
+`hasComponent` called later in the same tick already reflects it. Replication is still deferred and batched: the
+changed object's uuid is
 recorded on `BindingContext` (deduped, so several add/remove calls against the same object in a tick still
 cost one resync), and `ServerApp::broadcastStructuralChanges` sends each changed object's current packed
 subtree (`Object::pack` recurses through children) as `objectComponentsChanged` after the tick - a

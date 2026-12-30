@@ -19,6 +19,7 @@
 namespace
 {
   std::atomic<uint64_t> g_structureRevision{1};
+  std::atomic<uint64_t> g_componentRevision{1};
 }
 
 ObjectManager::ObjectManager(std::shared_ptr<ComponentRegistry> componentRegistry)
@@ -36,6 +37,16 @@ uint64_t ObjectManager::structureRevision()
 void ObjectManager::noteStructureChange()
 {
   g_structureRevision.fetch_add(1, std::memory_order_relaxed);
+}
+
+uint64_t ObjectManager::componentRevision()
+{
+  return g_componentRevision.load(std::memory_order_relaxed);
+}
+
+void ObjectManager::noteComponentChange()
+{
+  g_componentRevision.fetch_add(1, std::memory_order_relaxed);
 }
 
 std::shared_ptr<ComponentRegistry> ObjectManager::getComponentRegistry() const

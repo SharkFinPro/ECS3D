@@ -114,6 +114,15 @@ in the inspector (the same handler shape as the capsule), and its outline gizmo 
 which covers pending additions and follows uuid and name changes. Where a uuid or name repeats, both return the
 first object in `getAllObjects()` order, then in the pending additions.
 
+`Object::findComponent<T>` is `getComponent<T>(type).get()` without the reference count, the inherited rigid body
+included. The pointer holds while the object that owns the component still holds it, so a caller does not store it.
+`ObjectManager::getObjectsWith` lists the objects in `getAllObjects()` that own a component under a type (not
+scripts), in no particular order; adding or removing an object or component can reorder or reallocate the list, so
+do neither while iterating it. `objects/ObjectOrder.h` gives that list in `getAllObjects()` order
+(`objectsInListOrder`), or the first match of a depth-first walk of the tree, pending additions under listed
+parents included (`firstInTreeOrder`). `ObjectManager::componentRevision` advances whenever any object gains or
+loses a component other than a script, so a cache of component pointers knows to gather them again.
+
 No component stores a non-finite float that arrives from outside. `unpack` reads the whole body and throws
 `RefusedPayload` before it assigns anything. `loadFromJSON` reads floats through `ComponentFieldReader.h`. A
 JSON null, or a number outside float's range, leaves the held value and logs one warning naming the object,
@@ -201,12 +210,14 @@ newest request first, and does not retry a failure until the file changes. `Text
 the editor's panels (see [editor.md](editor.md#asset-thumbnails)); its only engine work, loading and releasing a
 page texture, is `ThumbnailPageLoader`. `TexturePreview` holds the Inspector's one full-size copy and uses the same
 loader for it.
-`RenderSystem` gathers each object's render components in one pass over its component map through the
-headless `RenderComponents.h`, and prunes its per-uuid caches only when the set of drawn uuids changes, which the
-headless `LiveObjectTracker.h` detects with an order-independent signature. A model's render object gets its
-position, scale and rotation pushed only when `Transform::getWorldUpdateID` differs from the last push, which the
-headless `TransformPushGate.h` remembers per cached render object, so a rebuilt render object is always pushed. Writing
-a transform the value it already holds (a setter, `loadFromJSON` or `unpack`) does not change that id.
+`RenderSystem` reads each object's render components from `RenderSceneCache`, which gathers them through the
+headless `RenderComponents.h` and again only when `ObjectManager::structureRevision` or `componentRevision` moves.
+`ParticleBridge` reads the same cache. `RenderSystem` prunes its per-uuid caches only when the set of drawn uuids
+changes, which the headless `LiveObjectTracker.h` detects with an order-independent signature. A model's render
+object gets its position, scale and rotation pushed only when `Transform::getWorldUpdateID` differs from the last
+push, which the headless `TransformPushGate.h` remembers per cached render object, so a rebuilt render object is
+always pushed. Writing a transform the value it already holds (a setter, `loadFromJSON` or `unpack`) does not
+change that id.
 
 Each frame `RenderSystem` gives its view the sky of the first object with an `Environment`, converted by the headless
 `SkyConversion.h`, or the renderer's default sky when the scene has none. The same object's fog goes into the view's
@@ -227,14 +238,15 @@ play every `ParticleEmitter`. Their rules, the bridge's lifetime and the view ma
 uses. The bridge needs a device and is not unit tested; `ParticlePlaybackTest` and `ParticleDescriptionTest` cover the
 headless parts.
 
-`ScenePreviewOverlay.h` holds the components a scene script preview changed, by object uuid. `gatherRenderComponents`,
-the one lookup drawing uses, puts them in place of the object's own Transform, ModelRenderer, LightRenderer,
-ParticleEmitter and Environment (never adding one), and sets their owner to the object being drawn. They never enter
-the replicated scene, which Save and the drift checksum read. Children of a moved parent, colliders and their outlines,
-terrain collision and the terrain brush, the transform gizmo and a scene camera's view stay as authored; a terrain
-itself is drawn at its previewed Transform. A previewed child composes with its parent's authored Transform, so a script
-that changes both draws the child at neither pose. `transformPushID` marks a previewed transform so `TransformPushGate`
-pushes on the way into and out of a preview.
+`ScenePreviewOverlay.h` holds the components a scene script preview changed, by object uuid. `applyPreview` (in
+`RenderComponents.h`), which drawing reaches through `RenderSceneCache::previewed` or, for the post-processing
+blend, through `gatherRenderComponents`, puts them in place of the object's own Transform, ModelRenderer,
+LightRenderer, ParticleEmitter, Environment and PostProcessing (never adding one), and sets their owner to the
+object being drawn. They never enter the replicated scene, which Save and the drift checksum read. Children of a
+moved parent, colliders and their outlines, terrain collision and the terrain brush, the transform gizmo and a
+scene camera's view stay as authored; a terrain itself is drawn at its previewed Transform. A previewed child
+composes with its parent's authored Transform, so a script that changes both draws the child at neither pose.
+`transformPushID` marks a previewed transform so `TransformPushGate` pushes on the way into and out of a preview.
 
 `PlayerViews.h` decides which views a model or emitter is drawn in
 ([camera-and-input.md](camera-and-input.md)).
