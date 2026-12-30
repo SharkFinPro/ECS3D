@@ -32,7 +32,8 @@ launcher while a game is hosted asks whether to stop the server or keep hosting,
 minimizes instead of closing.
 If the launcher is killed or crashes, the hosted server ends too, so the port is free again.
 
-The game window shows a loading screen until the ground around your player is there, for at most 15 seconds.
+The game window shows a loading screen until the ground around your player is there. It gives up waiting 15
+seconds after the scene arrives.
 
 Each player who joins gets a body at a spawn point. The controls are the same as in
 [Getting started](getting-started.md): W, A, S, D, Space, and the right mouse button to look.

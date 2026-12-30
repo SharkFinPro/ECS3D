@@ -107,8 +107,25 @@ terrain::SampleBox nearChunkBounds(const terrain::TerrainVolume& volume, const g
   return terrain::chunkSampleBounds(near);
 }
 
+StreamFocuses streamFocuses(const ObjectManager& objects, const terrain::TerrainStore& store,
+                            const glm::vec3 worldPoint)
+{
+  StreamFocuses focuses;
+
+  for (const auto& uuid : store.terrains())
+  {
+    if (const auto* description = store.description(uuid))
+    {
+      focuses.emplace(uuid, terrain::streamFocus(objects, uuid, worldPoint, description->voxelSize)
+                              * description->voxelSize);
+    }
+  }
+
+  return focuses;
+}
+
 SceneLoadingStatus sceneLoadingStatus(const ObjectManager& objects, const terrain::TerrainStore& store,
-                                      const glm::vec3 camera, const std::optional<glm::vec3>& streamFocusWorld,
+                                      const glm::vec3 camera, const StreamFocuses& focuses,
                                       const SurfacePendingQuery& surfacePending)
 {
   bool ready = true;
@@ -126,9 +143,7 @@ SceneLoadingStatus sceneLoadingStatus(const ObjectManager& objects, const terrai
     }
 
     const auto uuid = component->getTerrainUUID();
-    const auto* description = store.description(uuid);
-
-    if (!description)
+    if (!store.description(uuid))
     {
       continue;
     }
@@ -136,10 +151,9 @@ SceneLoadingStatus sceneLoadingStatus(const ObjectManager& objects, const terrai
     TerrainView view{ glm::inverse(transform->getOrientation()) * (camera - transform->getPosition()),
                       glm::vec3(0.0f) };
 
-    if (streamFocusWorld)
+    if (const auto found = focuses.find(uuid); found != focuses.end())
     {
-      view.focus = terrain::streamFocus(objects, uuid, *streamFocusWorld, description->voxelSize)
-                   * description->voxelSize;
+      view.focus = found->second;
     }
 
     // A camera or terrain placed at infinity has nothing to show, and the engine refuses such a point.
@@ -165,12 +179,13 @@ void LoadingGate::begin()
 {
   m_state = State::awaitingSnapshot;
   m_beganAt = m_clock();
+  m_waitingSince = m_beganAt;
   m_progress = 0.0f;
   m_readyLastFrame = false;
-  m_streamFocusWorld.reset();
+  m_focuses.clear();
 }
 
-void LoadingGate::snapshotApplied(const std::optional<glm::vec3>& streamFocusWorld)
+void LoadingGate::snapshotApplied(StreamFocuses focuses)
 {
   if (m_state != State::awaitingSnapshot)
   {
@@ -178,8 +193,9 @@ void LoadingGate::snapshotApplied(const std::optional<glm::vec3>& streamFocusWor
   }
 
   m_state = State::loading;
+  m_waitingSince = m_clock();
   m_progress = snapshotProgress;
-  m_streamFocusWorld = streamFocusWorld;
+  m_focuses = std::move(focuses);
 }
 
 void LoadingGate::cancel()
@@ -194,7 +210,9 @@ LoadingGate::Event LoadingGate::update(const SceneLoadingStatus& status)
     return Event::none;
   }
 
-  const bool ready = m_state == State::loading && status.ready;
+  const double waited = m_clock() - m_waitingSince;
+  const bool awaitingPlayer = status.playerCameraMissing && waited < playerCameraGraceSeconds;
+  const bool ready = m_state == State::loading && status.ready && !awaitingPlayer;
 
   if (ready && m_readyLastFrame)
   {
@@ -211,7 +229,7 @@ LoadingGate::Event LoadingGate::update(const SceneLoadingStatus& status)
     m_progress = std::max(m_progress, reached);
   }
 
-  if (elapsedSeconds() >= loadingTimeLimitSeconds)
+  if (waited >= loadingTimeLimitSeconds)
   {
     m_state = State::idle;
     return Event::timedOut;
@@ -245,7 +263,7 @@ double LoadingGate::elapsedSeconds() const
   return m_clock() - m_beganAt;
 }
 
-const std::optional<glm::vec3>& LoadingGate::streamFocusWorld() const
+const StreamFocuses& LoadingGate::focuses() const
 {
-  return m_streamFocusWorld;
+  return m_focuses;
 }

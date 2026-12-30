@@ -133,7 +133,7 @@ its snapshot.
   gets no clicks or scrolling. Links Data+Render+Audio+Settings+Net+ClrHost+Profile+Log. Spawns a local server
   for singleplayer; `--host` connects to an existing server instead. After joining, and on a new project load, an
   opaque "Loading..." screen with a progress bar covers the scene and no input is sent, until the ground around the
-  player shows or 15 seconds pass (see [terrain.md](terrain.md#loading-a-view)).
+  player shows or the 15 second limit passes (see [terrain.md](terrain.md#loading-a-view)).
 - **ECS3DEditor** (`apps/editor`) — client + ImGui tooling (object tree, inspector, asset browser, scene
   controls, the viewport transform gizmo, save/load). `--host`/`--port`/`--project` (folder or file; `--project` is also passed to the spawned server, and `--port` only when given)/`--token` (edit token when attaching to an existing
   edit server)/`--console`/`--server-console` (`--console` opens a console window; Windows builds are GUI-subsystem and have none by

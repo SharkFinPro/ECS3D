@@ -12,7 +12,6 @@
 
 #include <glm/vec3.hpp>
 #include <memory>
-#include <optional>
 #include <uuid.h>
 
 namespace {
@@ -55,9 +54,9 @@ namespace {
     }
 
     [[nodiscard]] SceneLoadingStatus status(const glm::vec3& camera = glm::vec3(0.0f),
-                                            const std::optional<glm::vec3>& focus = std::nullopt)
+                                            const StreamFocuses& focuses = {})
     {
-      return sceneLoadingStatus(objects, store, camera, focus,
+      return sceneLoadingStatus(objects, store, camera, focuses,
                                 [this](const uuids::uuid&, const terrain::SampleBox&, const glm::vec3 point, float) {
                                   ++queries;
                                   queriedPoint = point;
@@ -75,8 +74,9 @@ namespace {
     }
   };
 
-  constexpr SceneLoadingStatus ready{ true, 1.0f };
-  constexpr SceneLoadingStatus notReady{ false, 0.5f };
+  constexpr SceneLoadingStatus ready{ true, 1.0f, false };
+  constexpr SceneLoadingStatus notReady{ false, 0.5f, false };
+  constexpr SceneLoadingStatus noPlayerYet{ true, 1.0f, true };
 }
 
 TEST(SceneLoadingTest, ASceneWithoutTerrainIsReady)
@@ -168,8 +168,29 @@ TEST(SceneLoadingTest, AStreamOrderedFromElsewhereHasToPassTheCameraByThatMuchMo
   // Its center is 600 units past the camera: enough for a stream ordered from the camera only.
   world.receive({ 7, 0, 0 });
 
-  EXPECT_TRUE(world.status(glm::vec3(0.0f), glm::vec3(0.0f)).ready);
-  EXPECT_FALSE(world.status(glm::vec3(0.0f), glm::vec3(400.0f, 0.0f, 0.0f)).ready);
+  EXPECT_TRUE(world.status().ready);
+  EXPECT_FALSE(world.status(glm::vec3(0.0f), { { terrainUUID, glm::vec3(400.0f, 0.0f, 0.0f) } }).ready);
+}
+
+TEST(SceneLoadingTest, AJoinsFocusStaysWhereTheTerrainStoodAtTheJoin)
+{
+  World world;
+  world.addTerrain(50, glm::vec3(100.0f, 0.0f, 0.0f));
+
+  const auto focuses = streamFocuses(world.objects, world.store, glm::vec3(500.0f, 0.0f, 0.0f));
+
+  ASSERT_TRUE(focuses.contains(terrainUUID));
+  EXPECT_FLOAT_EQ(focuses.at(terrainUUID).x, 400.0f);
+
+  for (const auto& object : world.objects.getAllObjects())
+  {
+    object->getComponent<Transform>(ComponentType::transform)->setPosition(glm::vec3(500.0f, 0.0f, 0.0f));
+  }
+
+  // With the focus recomputed the chunk would be past every near one.
+  world.receive({ 7, 0, 0 });
+  EXPECT_FALSE(world.status(glm::vec3(500.0f, 0.0f, 0.0f), focuses).ready);
+  EXPECT_TRUE(world.status(glm::vec3(500.0f, 0.0f, 0.0f)).ready);
 }
 
 TEST(SceneLoadingTest, NearChunkBoundsCoverOnlyTheChunksWithinTheRadius)
@@ -209,7 +230,7 @@ TEST(LoadingGateTest, CoversUntilAReadySceneHasHeldForTwoFrames)
   EXPECT_EQ(gate.update(ready), LoadingGate::Event::none);
   EXPECT_TRUE(gate.awaitingSnapshot());
 
-  gate.snapshotApplied(std::nullopt);
+  gate.snapshotApplied({});
   EXPECT_EQ(gate.update(ready), LoadingGate::Event::none);
   EXPECT_EQ(gate.update(notReady), LoadingGate::Event::none);
   EXPECT_EQ(gate.update(ready), LoadingGate::Event::none);
@@ -244,15 +265,48 @@ TEST(LoadingGateTest, ProgressNeverFallsUntilTheNextBegin)
   gate.begin();
   EXPECT_FLOAT_EQ(gate.progress(), 0.0f);
 
-  gate.snapshotApplied(std::nullopt);
-  gate.update({ false, 0.5f });
+  gate.snapshotApplied({});
+  gate.update({ false, 0.5f, false });
   EXPECT_FLOAT_EQ(gate.progress(), 0.55f);
 
-  gate.update({ false, 0.2f });
+  gate.update({ false, 0.2f, false });
   EXPECT_FLOAT_EQ(gate.progress(), 0.55f);
 
   gate.begin();
   EXPECT_FLOAT_EQ(gate.progress(), 0.0f);
+}
+
+TEST(LoadingGateTest, TheTimeLimitStartsOverAtTheSnapshot)
+{
+  const FakeClock clock;
+  auto gate = clock.gate();
+  gate.begin();
+
+  *clock.now += loadingTimeLimitSeconds - 0.1;
+  gate.snapshotApplied({});
+
+  *clock.now += loadingTimeLimitSeconds - 0.1;
+  EXPECT_EQ(gate.update(notReady), LoadingGate::Event::none);
+
+  *clock.now += 0.2;
+  EXPECT_EQ(gate.update(notReady), LoadingGate::Event::timedOut);
+}
+
+TEST(LoadingGateTest, AMissingPlayerCameraIsWaitedForOnlyDuringTheGracePeriod)
+{
+  const FakeClock clock;
+  auto gate = clock.gate();
+  gate.begin();
+  *clock.now += 5.0;
+  gate.snapshotApplied({});
+
+  *clock.now += playerCameraGraceSeconds - 0.1;
+  EXPECT_EQ(gate.update(noPlayerYet), LoadingGate::Event::none);
+  EXPECT_EQ(gate.update(noPlayerYet), LoadingGate::Event::none);
+
+  *clock.now += 0.2;
+  EXPECT_EQ(gate.update(noPlayerYet), LoadingGate::Event::none);
+  EXPECT_EQ(gate.update(noPlayerYet), LoadingGate::Event::loaded);
 }
 
 TEST(LoadingGateTest, KeepsTheStreamFocusOfTheAwaitedSnapshotOnly)
@@ -260,16 +314,16 @@ TEST(LoadingGateTest, KeepsTheStreamFocusOfTheAwaitedSnapshotOnly)
   const FakeClock clock;
   auto gate = clock.gate();
   gate.begin();
-  gate.snapshotApplied(glm::vec3(1.0f));
-  gate.snapshotApplied(glm::vec3(2.0f));
+  gate.snapshotApplied({ { terrainUUID, glm::vec3(1.0f) } });
+  gate.snapshotApplied({ { terrainUUID, glm::vec3(2.0f) } });
 
-  ASSERT_TRUE(gate.streamFocusWorld().has_value());
-  EXPECT_FLOAT_EQ(gate.streamFocusWorld()->x, 1.0f);
+  ASSERT_TRUE(gate.focuses().contains(terrainUUID));
+  EXPECT_FLOAT_EQ(gate.focuses().at(terrainUUID).x, 1.0f);
 
   gate.cancel();
   EXPECT_FALSE(gate.covering());
   EXPECT_FALSE(gate.loaded());
 
   gate.begin();
-  EXPECT_FALSE(gate.streamFocusWorld().has_value());
+  EXPECT_TRUE(gate.focuses().empty());
 }

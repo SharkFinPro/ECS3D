@@ -626,7 +626,6 @@ void ClientApp::joinServer()
   m_portFile.clear();
   m_netClient->releaseSends();
   m_joined = true;
-  m_loading.begin();
 
   // A random per-session tag so the server can echo back this client's player slot (see handlePlayerSlot).
   std::random_device rd;
@@ -636,6 +635,8 @@ void ClientApp::joinServer()
   net::Message message(net::MessageType::join);
   message.write(m_joinNonce);
   m_netClient->send(message);
+
+  beginLoading();
 }
 
 void ClientApp::stopSpawnedServer()
@@ -771,6 +772,13 @@ void ClientApp::variableUpdate()
   }
 }
 
+void ClientApp::beginLoading()
+{
+  m_loading.begin();
+  // Unfocused, with no keys or buttons.
+  m_netClient->send(replication::buildInputState({}));
+}
+
 void ClientApp::updateLoading()
 {
   if (!m_loading.covering())
@@ -786,12 +794,14 @@ void ClientApp::updateLoading()
     const auto camera = glm::vec3(glm::inverse(m_renderSystem->viewParams(*m_assetCache).view)[3]);
 
     status = scene ? sceneLoadingStatus(*scene->getObjectManager(), *m_terrainStore, camera,
-                                        m_loading.streamFocusWorld(),
+                                        m_loading.focuses(),
                                         [this](const uuids::uuid& terrain, const terrain::SampleBox& held,
                                                const glm::vec3 point, const float radius) {
                                           return m_assetCache->terrainPendingNear(terrain, held, point, radius);
                                         })
-                   : SceneLoadingStatus{ true, 1.0f };
+                   : SceneLoadingStatus{ true, 1.0f, false };
+    status.playerCameraMissing = m_sceneStatus == SceneStatus::running && m_playerSlot >= 0
+      && !resolvePlayerCamera().has_value();
   }
 
   switch (m_loading.update(status))
@@ -956,15 +966,17 @@ void ClientApp::handleSnapshot(const net::Message& message)
   if (newProject)
   {
     // The server restarts a new project's streams from each terrain's origin.
-    m_loading.begin();
-    m_loading.snapshotApplied(std::nullopt);
+    beginLoading();
+    m_loading.snapshotApplied({});
   }
   else if (m_loading.awaitingSnapshot())
   {
     // The server orders a join's stream from the player's position, or the world origin without one.
     const auto player = scene && m_playerSlot >= 0
       ? terrain::playerPosition(*scene->getObjectManager(), m_playerSlot) : std::nullopt;
-    m_loading.snapshotApplied(player.value_or(glm::vec3(0.0f)));
+    m_loading.snapshotApplied(scene
+      ? streamFocuses(*scene->getObjectManager(), *m_terrainStore, player.value_or(glm::vec3(0.0f)))
+      : StreamFocuses{});
   }
 }
 
