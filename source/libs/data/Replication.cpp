@@ -1888,7 +1888,8 @@ bool applyAddAssetWithTerrain(AssetRegistry& assetRegistry,
     // A body over a terrain both sides hold replaces its palette; the registry record and the volume stay.
     if (description->voxelSize != held->voxelSize)
     {
-      refuseOrWarn(refusals, LogCategory::assets, "Ignored a terrain palette replacement: it changes the voxel size.");
+      refuseOrWarn(refusals, LogCategory::assets,
+                   "Ignored a terrain palette replacement: it changes the voxel size.");
       return false;
     }
 
@@ -1896,7 +1897,8 @@ bool applyAddAssetWithTerrain(AssetRegistry& assetRegistry,
     const auto base = terrain::addedTerrainFromPaletteHash(asset);
     if (!base || *base != terrain::paletteHash(held->palette))
     {
-      refuseOrWarn(refusals, LogCategory::assets, "Ignored a terrain palette replacement: it was made from another palette.");
+      refuseOrWarn(refusals, LogCategory::assets,
+                   "Ignored a terrain palette replacement: it was made from another palette.");
       return false;
     }
 
