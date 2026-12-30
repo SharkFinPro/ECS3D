@@ -761,6 +761,16 @@ add_test(
 )
 set_tests_properties(ECS3DVcpkgManifest PROPERTIES LABELS "unit")
 
+# Runs FindDotnet.cmake against a fake dotnet, since the machine's own SDK only ever passes the check.
+add_test(
+  NAME ECS3DDotnetVersion
+  COMMAND ${CMAKE_COMMAND}
+    -D "MODULE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/../libs/clrHost/cmake"
+    -D "WORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/dotnet-version"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/DotnetVersionTest.cmake"
+)
+set_tests_properties(ECS3DDotnetVersion PROPERTIES LABELS "unit")
+
 # Ninja and Makefile configures emit compile_commands.json when the top-level project enables the export.
 # sha256sum fails on a missing file and prints one short line, unlike cat of a multi-megabyte database.
 if(CMAKE_EXPORT_COMPILE_COMMANDS AND CMAKE_GENERATOR MATCHES "^(Ninja|Unix Makefiles)$")

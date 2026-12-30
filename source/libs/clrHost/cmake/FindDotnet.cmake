@@ -3,11 +3,13 @@
 # Sets after find_package(Dotnet REQUIRED):
 #   DOTNET_EXE              - path to the dotnet CLI
 #   DOTNET_RID              - runtime identifier (e.g. linux-x64, win-x64, osx-arm64)
-#   DOTNET_RUNTIME_VERSION  - detected runtime version (e.g. 8.0.5)
+#   DOTNET_RUNTIME_VERSION  - detected runtime version (e.g. 10.0.5)
 #   NETHOST_INCLUDE         - directory containing nethost.h / hostfxr.h
 #   NETHOST_LIB             - path to libnethost.a / nethost.lib
 
 cmake_minimum_required(VERSION 3.20)
+
+include("${CMAKE_CURRENT_LIST_DIR}/DotnetVersion.cmake")
 
 # -- 1. Find the dotnet CLI --
 find_program(DOTNET_EXE dotnet
@@ -22,14 +24,15 @@ find_program(DOTNET_EXE dotnet
 )
 
 if(NOT DOTNET_EXE)
+    ecs3d_dotnet_install_hint(_install_hint)
     message(FATAL_ERROR
       "\n[FindDotnet] dotnet CLI not found.\n"
-      "Install the .NET SDK (>= 8) from: https://dotnet.microsoft.com/download\n"
+      "${_install_hint}\n"
       "Or set -DDOTNET_ROOT=<path> when running cmake.\n"
     )
 endif()
 
-# -- 2. Verify minimum version (>= 8) --
+# -- 2. Verify minimum version (>= ECS3D_DOTNET_MAJOR) --
 execute_process(
   COMMAND ${DOTNET_EXE} --version
   OUTPUT_VARIABLE DOTNET_VERSION_RAW
@@ -44,11 +47,9 @@ if(NOT DOTNET_VERSION_RESULT EQUAL 0)
 endif()
 
 string(REGEX MATCH "^([0-9]+)" DOTNET_MAJOR "${DOTNET_VERSION_RAW}")
-if(DOTNET_MAJOR LESS 8)
-    message(FATAL_ERROR
-      "\n[FindDotnet] .NET ${DOTNET_VERSION_RAW} found, but >= 8.0 is required.\n"
-      "Upgrade at: https://dotnet.microsoft.com/download\n"
-    )
+ecs3d_check_dotnet_sdk_version("${DOTNET_VERSION_RAW}" _version_error)
+if(_version_error)
+    message(FATAL_ERROR "\n[FindDotnet] ${_version_error}\n")
 endif()
 message(STATUS "[FindDotnet] Found .NET SDK ${DOTNET_VERSION_RAW}")
 
@@ -107,14 +108,14 @@ execute_process(
   OUTPUT_STRIP_TRAILING_WHITESPACE
 )
 
-# Pick the highest Microsoft.NETCore.App version >= 8 (list is sorted ascending)
+# Pick the highest Microsoft.NETCore.App version >= ECS3D_DOTNET_MAJOR (list is sorted ascending)
 set(DOTNET_RUNTIME_VERSION "")
 string(REPLACE "\n" ";" _runtime_lines "${_runtimes_raw}")
 foreach(_line IN LISTS _runtime_lines)
     if(_line MATCHES "Microsoft\\.NETCore\\.App ([0-9]+\\.[0-9]+\\.[0-9]+)")
         set(_ver "${CMAKE_MATCH_1}")
         string(REGEX MATCH "^([0-9]+)" _major "${_ver}")
-        if(_major GREATER_EQUAL 8)
+        if(_major GREATER_EQUAL ECS3D_DOTNET_MAJOR)
             set(DOTNET_RUNTIME_VERSION "${_ver}")
         endif()
     endif()
@@ -122,7 +123,7 @@ endforeach()
 
 if(NOT DOTNET_RUNTIME_VERSION)
     message(FATAL_ERROR
-      "\n[FindDotnet] No Microsoft.NETCore.App runtime >= 8 found.\n"
+      "\n[FindDotnet] No Microsoft.NETCore.App runtime >= ${ECS3D_DOTNET_MAJOR} found.\n"
       "Install the .NET Runtime from: https://dotnet.microsoft.com/download\n"
       "Output of 'dotnet --list-runtimes':\n${_runtimes_raw}\n"
     )

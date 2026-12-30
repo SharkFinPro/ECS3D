@@ -2,9 +2,7 @@
 # live in core/cmake/loadCS.cmake, but factored so each lib (ECS3DScripting, ECS3DNet) declares its
 # own assembly and each executable deploys the native runtime shim.
 
-# The .NET major version the managed assemblies target. The launcher's csproj and every one under
-# libs/ must agree, which DotnetRuntimeHelpTest enforces. Cached so that sibling directories see it.
-set(ECS3D_DOTNET_MAJOR 10 CACHE INTERNAL ".NET major version of the managed assemblies")
+include("${CMAKE_CURRENT_LIST_DIR}/DotnetVersion.cmake")
 
 # Build + publish a C# class library next to the executables and emit its runtimeconfig.json (class
 # libs don't get one automatically, and hostfxr needs one to boot). TARGET is the C++ library that

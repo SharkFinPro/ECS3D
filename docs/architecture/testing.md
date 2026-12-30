@@ -191,6 +191,9 @@ differs from the FetchContent tag of the same package, or when a manifest depend
 `vcpkg.json` with VulkanEngine's own manifest (dependencies, platforms, features, baseline and override versions), so a
 change to the renderer's manifest fails it until `vcpkg.json` follows. See [build.md](build.md#dependencies-and-vcpkg).
 
+`ECS3DDotnetVersion` runs `source/tests/cmake/DotnetVersionTest.cmake`, which runs `FindDotnet.cmake` against a fake
+`dotnet` and fails when an SDK older than `ECS3D_DOTNET_MAJOR` is accepted. See [build.md](build.md#managed-assemblies).
+
 ## Managed suite
 
 Managed tests (`source/tests/managed/`) build as `ECS3DManagedTests`, an xUnit project registered
