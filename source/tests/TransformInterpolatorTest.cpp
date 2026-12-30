@@ -12,6 +12,7 @@
 #include <Protocol.h>
 #include <glm/geometric.hpp>
 #include <gtest/gtest.h>
+#include <nlohmann/json.hpp>
 #include <algorithm>
 #include <cmath>
 #include <functional>
