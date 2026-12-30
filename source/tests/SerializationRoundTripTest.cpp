@@ -11,6 +11,7 @@
 #include "objects/components/AudioSource.h"
 #include "objects/components/Camera.h"
 #include "objects/components/Environment.h"
+#include "objects/components/PostProcessing.h"
 #include "objects/components/LightRenderer.h"
 #include "objects/components/ModelRenderer.h"
 #include "objects/components/PlayerController.h"
@@ -249,6 +250,10 @@ namespace {
     environment->setSky({ .horizonColor = { 0.5f, 0.25f, 0.125f }, .starDensity = 0.75f });
     environment->setFog({ .color = { 0.25f, 0.5f, 0.75f }, .density = 0.125f, .baseHeight = 4.0f });
     child->addComponent(environment);
+
+    const auto postProcessing = std::make_shared<PostProcessing>();
+    postProcessing->setEffects({ .isVolume = true, .priority = -2, .bloom = true });
+    child->addComponent(postProcessing);
   }
 
   void addPill(const std::shared_ptr<SceneAsset>& scene)
@@ -730,6 +735,10 @@ namespace {
     EXPECT_EQ(environment->getSky(), (SkySettings{ .horizonColor = { 0.5f, 0.25f, 0.125f }, .starDensity = 0.75f }));
     EXPECT_EQ(environment->getFog(), (FogSettings{ .color = { 0.25f, 0.5f, 0.75f }, .density = 0.125f,
                                                    .baseHeight = 4.0f }));
+
+    const auto postProcessing = child->getComponent<PostProcessing>(ComponentType::postProcessing);
+    ASSERT_NE(postProcessing, nullptr);
+    EXPECT_EQ(postProcessing->getEffects(), (PostEffects{ .isVolume = true, .priority = -2, .bloom = true }));
 
     const auto body = findByName(project, "Body");
     ASSERT_NE(body, nullptr);

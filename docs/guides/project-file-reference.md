@@ -240,6 +240,23 @@ There is no solver for it yet, so it has no effect.
 |-------|------|------|---------|-------|
 | `active` | bool | | `true` | |
 
+### PostProcessing
+
+Tone mapping, exposure and bloom a scene sets over the player's own settings.
+
+| Field | Type | Unit | Default | Notes |
+|-------|------|------|---------|-------|
+| `isVolume` | bool | | `false` | `false` applies everywhere. |
+| `volumeSize` | 3 numbers | world units | `[10, 10, 10]` | Full edge lengths of the box, along the object's rotated axes. The object's scale does not apply. 0 to 1000000. |
+| `blendDistance` | number | world units | `1` | Soft border outside the box, 0 to 1000000. |
+| `priority` | integer | | `0` | Higher goes over lower. |
+| `toneMap` | string | | `"clamp"` | `"clamp"`, `"reinhard"`, `"acesFitted"` or `"khronosPbrNeutral"`. |
+| `autoExposure` | bool | | `false` | |
+| `exposureEv` | number | EV | `0` | -10 to 10. Added to the automatic exposure when that is on. |
+| `bloom` | bool | | `false` | |
+| `bloomIntensity` | number | | `0.05` | 0 to 1. |
+| `bloomThreshold` | number | | `1` | 0 to 10. |
+
 ### Environment
 
 The sky and fog of a scene, taken from the first object that has one.

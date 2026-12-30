@@ -193,6 +193,7 @@ private:
   void displayDetailedStats();
 
   void variableUpdate() const;
+  void applyScenePostProcessing() const;
 
   // Plays the scene's sounds as of the frame about to render.
   void updateAudio() const;

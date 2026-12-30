@@ -43,8 +43,8 @@ persisting; the client keys live in `client-settings.json`, the editor keys in `
 `interpolationSettings` (how far behind the server a view draws replicated transforms, under separate client and
 editor keys, 0 to 250 ms, default 60),
 `PostProcessingSettings` (TAA, tone mapping, exposure and bloom under separate client and editor keys, clamped on
-read; by default only TAA is on. The apps turn it into `vke::PostProcessSettings` with
-`render/PostProcessingConversion.h`),
+read; by default only TAA is on. Its `ToneMap` and ranges are `ECS3DData`'s `PostProcessingRanges.h`, shared with the
+`PostProcessing` component. The apps turn it into `vke::PostProcessSettings` with `render/PostProcessingConversion.h`),
 `renderingSettings` (the rendering type, deferred, forward or ray traced, under separate client and editor keys,
 deferred by default; `render/RenderingTypeConversion.h` turns it into `vke::ViewShading` and the ray tracing switch),
 `audioSettings` (master, music, effects, voice and ambience volumes under separate client and editor keys, see
@@ -141,6 +141,12 @@ about as bright as the sky). `setFog` follows `setSky`'s rules. The fog is lit b
 and by the sky's own colors, so it darkens and tints with them, and it draws in every rendering type. A file saved
 without the fog keys loads with no fog.
 
+A `PostProcessing` holds one `PostEffects` struct: tone map, manual or automatic exposure with its EV, and bloom
+(on, intensity, threshold), in the ranges of the player's settings, which it is applied over. It applies everywhere, or
+with `isVolume` in a box of `volumeSize` world units around its object, turned with it but not scaled, plus a soft border
+of `blendDistance` outside. `priority` orders overlapping ones. `setEffects` clamps each number and keeps the held value
+for a non-finite one or an unknown tone map; a payload or file naming an unknown tone map is refused.
+
 `particles/ParticleEffect` is the plain data of a particle effect (up to `ParticleEffect::maxLayers` `ParticleLayer`s: emission, shape, over-life curves, forces and look) with its JSON codec. `serialize` writes `{"version": 1, "layers": [...]}`; `loadFromJSON` clamps every value into the bounds named on `ParticleLayer`, replaces non-finite or wrong-typed input with the default, drops extra layers, bursts and keys, sorts keys by time, and reports each change as a warning string. It returns nullopt unless the body is an object with a non-empty `layers` array. `finiteDuration` is the time until a non-looping effect has finished.
 
 `terrain/` holds the sparse signed-distance terrain volume and everything that moves it: the store, operations, files,
@@ -199,8 +205,14 @@ a transform the value it already holds (a setter, `loadFromJSON` or `unpack`) do
 
 Each frame `RenderSystem` gives its view the sky of the first object with an `Environment`, converted by the headless
 `SkyConversion.h`, or the renderer's default sky when the scene has none. The same object's fog goes into the view's
-post-processing settings through `FogConversion.h`, or no fog when the scene has none; the rest of those settings stay
-the user's.
+post-processing settings through `FogConversion.h`, or no fog when the scene has none.
+
+The rest of those settings are the user's, with the scene's `PostProcessing` components applied over them by the headless
+`PostProcessingBlend.h`. The client and the editor's Scene View call it each frame after the camera update, for the
+position of the camera they draw with; the Particle Preview keeps the user's own. Components apply in rising `priority`
+(ties in the object list's order), each by its weight at the camera: 1 when global or inside its box, falling along a
+smoothstep to 0 across `blendDistance`. Numbers blend linearly, a disabled bloom counts as intensity 0, and the tone map
+and exposure mode switch at weight 0.5. Temporal anti-aliasing is always the user's.
 
 `ParticlePlayback.h` (the headless per-emitter playback rules), `ParticleBridge` (owned by `RenderSystem`, one
 `vke::ParticleSystem` per effect layer) and `ParticleDescription.h` (the layer-to-renderer mapping, also headless)

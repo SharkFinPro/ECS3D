@@ -880,6 +880,7 @@ private:
   void updateAudio();
 
   void applyViewSettings() const;
+  void applyScenePostProcessing(const ObjectManager* objectManager) const;
 
   void dropStaleViewCamera(const ObjectManager* objectManager);
 

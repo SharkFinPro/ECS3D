@@ -7,6 +7,7 @@
 #include <objects/components/LightRenderer.h>
 #include <objects/components/ModelRenderer.h>
 #include <objects/components/ParticleEmitter.h>
+#include <objects/components/PostProcessing.h>
 #include <objects/components/Transform.h>
 #include <objects/components/collisions/BoxCollider.h>
 #include <objects/components/collisions/CapsuleCollider.h>
@@ -24,6 +25,7 @@ struct RenderComponents {
   LightRenderer* lightRenderer = nullptr;
   ParticleEmitter* particleEmitter = nullptr;
   Environment* environment = nullptr;
+  PostProcessing* postProcessing = nullptr;
   BoxCollider* box = nullptr;
   SphereCollider* sphere = nullptr;
   CapsuleCollider* capsule = nullptr;
@@ -87,6 +89,9 @@ inline void applyPreview(const Object& object, const ScenePreviewOverlay& overla
       case ComponentType::environment:
         substitutePreviewed(found.environment, *component, object);
         break;
+      case ComponentType::postProcessing:
+        substitutePreviewed(found.postProcessing, *component, object);
+        break;
       default:
         break;
     }
@@ -119,6 +124,9 @@ inline void applyPreview(const Object& object, const ScenePreviewOverlay& overla
         break;
       case ComponentType::environment:
         found.environment = static_cast<Environment*>(component.get());
+        break;
+      case ComponentType::postProcessing:
+        found.postProcessing = static_cast<PostProcessing*>(component.get());
         break;
       case ComponentType::collider:
         switch (component->getSubType())

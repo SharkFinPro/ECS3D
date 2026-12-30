@@ -54,6 +54,7 @@ add_library(${PROJECT_NAME}
   AtlasPageSchedule.h
   CameraCut.h
   FogConversion.h
+  PostProcessingBlend.h
   PostProcessingConversion.h
   SkyConversion.h
   RenderSystem.cpp

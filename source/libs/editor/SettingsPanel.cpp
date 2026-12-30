@@ -146,7 +146,8 @@ namespace {
   {
     int toneMap = static_cast<int>(values.toneMap);
     gc::rowLabel("Tone mapping");
-    bool changed = ImGui::Combo("##toneMap", &toneMap, "Clamp\0Reinhard\0ACES fitted\0Khronos PBR Neutral\0");
+    bool changed = ImGui::Combo("##toneMap", &toneMap, postProcessing::toneMapLabels.data(),
+                                static_cast<int>(postProcessing::toneMapLabels.size()));
     values.toneMap = static_cast<postProcessingSettings::ToneMap>(toneMap);
 
     changed |= gc::accentCheckbox("Automatic exposure", &values.autoExposure);
