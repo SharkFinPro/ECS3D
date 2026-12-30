@@ -130,6 +130,8 @@ the renderer does (both in `ECS3DTestSupport`), and
 the fetched VulkanEngine source directory, read from the global `vulkanengine` FetchContent property;
 `source/tests/CMakeLists.txt` stops the configure with a FATAL_ERROR when it is missing. VulkanEngine supplies stb
 (vcpkg's port or a fetch), whose include directory is read from the cached `VKE_STB_INCLUDE_DIR`.
+Some of the renderer's headers use Vulkan's types (`GraphicsQualityConversionTest` includes them), so
+`ECS3DTestSupport` also takes the Vulkan headers' directory from `find_package(Vulkan)`; nothing links the loader.
 
 The tests' own translation units, and `ECS3DTestSupport`, compile without optimization in Release (`/Od`, `-O0`; see
 `source/tests/CMakeLists.txt`). They are most of a Release build's compile time, and the code a test runs hot lives in

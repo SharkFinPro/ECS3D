@@ -18,6 +18,7 @@ TEST(RenderLimitsTest, TheDefaultsCapNothing)
 
   EXPECT_FLOAT_EQ(limitedShadowDistance(limits, 700.0f), 700.0f);
   EXPECT_TRUE(limits.fog);
+  EXPECT_FALSE(limits.lowDetailFog);
   EXPECT_FLOAT_EQ(limits.particleAmount, 1.0f);
   EXPECT_FLOAT_EQ(limits.particleDistance, 0.0f);
 }
@@ -64,8 +65,16 @@ TEST(RenderLimitsTest, FogNeedsAnEnvironmentAndPermission)
   fog.density = 0.5f;
   environment.setFog(fog);
 
-  EXPECT_TRUE(viewFog(&environment, true).enabled);
-  EXPECT_FLOAT_EQ(viewFog(&environment, true).density, 0.5f);
-  EXPECT_FALSE(viewFog(&environment, false).enabled);
-  EXPECT_FALSE(viewFog(nullptr, true).enabled);
+  RenderLimits limits;
+  EXPECT_TRUE(viewFog(&environment, limits).enabled);
+  EXPECT_FLOAT_EQ(viewFog(&environment, limits).density, 0.5f);
+  EXPECT_EQ(viewFog(&environment, limits).detail, vke::FogDetail::full);
+  EXPECT_FALSE(viewFog(nullptr, limits).enabled);
+
+  limits.lowDetailFog = true;
+  EXPECT_EQ(viewFog(&environment, limits).detail, vke::FogDetail::low);
+  EXPECT_FLOAT_EQ(viewFog(&environment, limits).density, 0.5f);
+
+  limits.fog = false;
+  EXPECT_FALSE(viewFog(&environment, limits).enabled);
 }

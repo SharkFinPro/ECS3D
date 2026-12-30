@@ -659,7 +659,7 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
 
     // Only the fog is the scene's; the rest is the user's preferences, which the apps set.
     auto postProcess = m_view->getPostProcessSettings();
-    postProcess.fog = viewFog(environment, m_limits.fog);
+    postProcess.fog = viewFog(environment, m_limits);
     m_view->setPostProcessSettings(postProcess);
   }
 

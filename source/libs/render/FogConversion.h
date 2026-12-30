@@ -3,6 +3,7 @@
 
 #include <objects/components/Environment.h>
 #include <objects/components/FogSettings.h>
+#include "RenderLimits.h"
 #include <VulkanEngine/components/renderingManager/PostProcess.h>
 
 // The component's limits must stay inside what the engine accepts: View::setPostProcessSettings throws otherwise.
@@ -34,9 +35,12 @@ static_assert(Environment::minFogAmbient >= 0.0f && Environment::maxFogAmbient <
 }
 
 // The fog a view draws: the renderer's default, which is off, without an environment or where fog is not allowed.
-[[nodiscard]] inline vke::FogSettings viewFog(const Environment* environment, const bool allowed)
+[[nodiscard]] inline vke::FogSettings viewFog(const Environment* environment, const RenderLimits& limits)
 {
-  return environment && allowed ? toRendererFog(environment->getFog()) : vke::FogSettings{};
+  auto settings = environment && limits.fog ? toRendererFog(environment->getFog()) : vke::FogSettings{};
+  settings.detail = limits.lowDetailFog ? vke::FogDetail::low : vke::FogDetail::full;
+
+  return settings;
 }
 
 #endif //FOGCONVERSION_H

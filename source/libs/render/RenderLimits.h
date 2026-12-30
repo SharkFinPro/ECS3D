@@ -14,6 +14,7 @@ struct RenderLimits {
   ShadowCasters shadows = ShadowCasters::all;
   float maxShadowDistance = 0.0f;  // 0 is the scene's own
   bool fog = true;
+  bool lowDetailFog = false;
   float particleAmount = 1.0f;     // share of each effect's particles, 0 to 1
   float particleDistance = 0.0f;   // from the camera; 0 is no limit
 

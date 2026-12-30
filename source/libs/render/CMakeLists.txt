@@ -62,6 +62,7 @@ add_library(${PROJECT_NAME}
   AtlasPageSchedule.h
   CameraCut.h
   FogConversion.h
+  GraphicsQualityConversion.h
   PostProcessingBlend.h
   PostProcessingConversion.h
   RenderLimits.h
