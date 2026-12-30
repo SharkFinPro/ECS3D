@@ -188,6 +188,22 @@ namespace {
     fixtures::expectNear("scale", readVec3(transform.getLocalScale, uuid), glm::vec3(2, 7, 3), 1e-4f);
   }
 
+  TEST_F(TransformRigidBodyBindingsTest, TransformWorldSettersRefuseANonFiniteValueOnAChild)
+  {
+    const auto uuid = uuidOf(addNestedChild(scene));
+    const auto position = readVec3(transform.getLocalPosition, uuid);
+    const auto scale = readVec3(transform.getLocalScale, uuid);
+    constexpr float nan = std::numeric_limits<float>::quiet_NaN();
+
+    transform.setWorldPosition(handleOf(uuid), nan, 5.0f, 5.0f);
+    transform.setWorldScale(handleOf(uuid), nan, 5.0f, 5.0f);
+    EXPECT_EQ(readVec3(transform.getLocalPosition, uuid), position);
+    EXPECT_EQ(readVec3(transform.getLocalScale, uuid), scale);
+
+    transform.setWorldScale(handleOf(uuid), 5.0f, 5.0f, 5.0f);
+    EXPECT_NE(readVec3(transform.getLocalScale, uuid), scale);
+  }
+
   TEST_F(TransformRigidBodyBindingsTest, TransformWorldBatchPlacesAChildListedAfterItsParent)
   {
     const auto parent = fixtures::addObject(scene, "parent", glm::vec3(1, 0, 0), glm::vec3(2));

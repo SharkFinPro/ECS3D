@@ -161,7 +161,8 @@ void Transform::setWorldScale(const glm::vec3& scale)
     return;
   }
 
-  if (scale != getScale())
+  // unscaled would keep a non-finite axis and write the others.
+  if (finiteCheck::isFinite(scale) && scale != getScale())
   {
     setScale(unscaled(scale, parentTransform->getScale(), m_scale.get()));
   }

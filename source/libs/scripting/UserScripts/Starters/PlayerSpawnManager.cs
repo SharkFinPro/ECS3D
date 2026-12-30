@@ -219,7 +219,7 @@ public class PlayerSpawnManager : SceneScript
 
     private void returnHome(Tracked entry, Transform transform)
     {
-        transform.setLocalPosition(entry.Home);
+        transform.setWorldPosition(entry.Home);
         if (World.tryGetRigidBody(entry.Uuid, out RigidBody body))
         {
             body.setVelocity(Vector3.Zero);

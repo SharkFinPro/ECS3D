@@ -30,6 +30,7 @@ internal sealed unsafe class WorldModel : IDisposable
   internal readonly List<string> Destroyed = new();
   internal readonly List<(string Uuid, string Name)> Renames = new();
   internal readonly List<(string Uuid, Vector3 To)> Moves = new();
+  internal int WorldMoveCount { get; private set; }
   internal readonly List<(int Level, string Message)> LogCalls = new();
 
   internal readonly List<string> Failures = new();
@@ -65,6 +66,9 @@ internal sealed unsafe class WorldModel : IDisposable
     {
       getPosition = &GetPosition,
       setPosition = &SetPosition,
+      setWorldPosition = &SetWorldPosition,
+      setWorldRotation = &FailSetter,
+      setWorldScale = &FailSetter,
       getScale = &FailGetter,
       getRotation = &FailGetter,
       getLocalPosition = &FailGetter,
@@ -209,12 +213,25 @@ internal sealed unsafe class WorldModel : IDisposable
   [UnmanagedCallersOnly]
   private static TransformAccess SetPosition(ulong handle, float x, float y, float z)
   {
+    RecordMove(handle, new Vector3(x, y, z));
+    return TransformAccess.Done;
+  }
+
+  // Nothing here has a parent, so a world position lands where a local one does.
+  [UnmanagedCallersOnly]
+  private static TransformAccess SetWorldPosition(ulong handle, float x, float y, float z)
+  {
+    RecordMove(handle, new Vector3(x, y, z));
+    s_current!.WorldMoveCount++;
+    return TransformAccess.Done;
+  }
+
+  private static void RecordMove(ulong handle, Vector3 to)
+  {
     var model = s_current!;
     var id = FakeHandles.Uuid(handle);
-    var to = new Vector3(x, y, z);
     model._positions[id] = to;
     model.Moves.Add((id, to));
-    return TransformAccess.Done;
   }
 
   [UnmanagedCallersOnly]
