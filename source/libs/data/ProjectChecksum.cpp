@@ -23,6 +23,7 @@ namespace {
     null,
     boolean,
     number,
+    wideInteger,
     string,
     array,
     object
@@ -30,10 +31,35 @@ namespace {
 
   void writeCanonical(net::Message& out, const nlohmann::json& value);
 
+  // An integer a double cannot hold, such as a player mask, is written exactly.
+  [[nodiscard]] bool writeWideInteger(net::Message& out, const nlohmann::json& value)
+  {
+    constexpr int64_t exactLimit = int64_t{1} << std::numeric_limits<double>::digits;
+
+    const bool wide = value.is_number_unsigned()
+      ? value.get<uint64_t>() > static_cast<uint64_t>(exactLimit)
+      : value.is_number_integer() && (value.get<int64_t>() > exactLimit || value.get<int64_t>() < -exactLimit);
+    if (!wide)
+    {
+      return false;
+    }
+
+    out.write(JsonTag::wideInteger);
+    out.write(value.is_number_unsigned() || value.get<int64_t>() >= 0);
+    out.write(value.get<uint64_t>());
+
+    return true;
+  }
+
   // Numbers are read at float precision and integers as the same kind, since a field read back from a C# instance
   // can spell the value an editor sent differently. -0 is 0, and a non-finite number is the null it crosses as.
   void writeCanonicalNumber(net::Message& out, const nlohmann::json& value)
   {
+    if (writeWideInteger(out, value))
+    {
+      return;
+    }
+
     double number = value.get<double>();
     if (!std::isfinite(number))
     {

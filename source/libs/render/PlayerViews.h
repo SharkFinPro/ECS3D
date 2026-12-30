@@ -1,7 +1,9 @@
 #ifndef PLAYERVIEWS_H
 #define PLAYERVIEWS_H
 
+#include <objects/CameraSelection.h>
 #include <objects/Object.h>
+#include <objects/ObjectManager.h>
 #include <objects/components/PlayerController.h>
 #include <objects/components/PlayerVisibility.h>
 #include <cstdint>
@@ -14,11 +16,13 @@
 template <typename ViewMask>
 struct PlayerViewer {
   std::optional<int32_t> playerSlot;
+  // The player owning the camera the view looks through this frame; empty in free-fly and for an unowned camera.
+  std::optional<int32_t> cameraPlayer;
   ViewMask ownView;
 };
 
-// Whether the nearest PlayerController on the object or above it holds the slot.
-[[nodiscard]] inline bool ownedByPlayer(const Object& object, const int32_t slot)
+// The slot of the nearest PlayerController on the object or above it.
+[[nodiscard]] inline std::optional<int32_t> owningPlayer(const Object& object)
 {
   std::shared_ptr<Object> parent;
 
@@ -26,11 +30,20 @@ struct PlayerViewer {
   {
     if (const auto controller = current->getComponent<PlayerController>(ComponentType::playerController))
     {
-      return controller->getPlayerSlot() == slot;
+      return controller->getPlayerSlot();
     }
   }
 
-  return false;
+  return std::nullopt;
+}
+
+// Who owns the camera RenderSystem::updateCamera looks through for the same request.
+[[nodiscard]] inline std::optional<int32_t> cameraPlayerOf(const ObjectManager& objectManager,
+                                                          const std::optional<uuids::uuid>& cameraObject)
+{
+  const auto camera = findActiveCamera(objectManager, cameraObject);
+
+  return camera && cameraViewOf(*camera) ? owningPlayer(*camera) : std::nullopt;
 }
 
 // The views to submit a drawing of the object in, or nullopt when this viewer is not to see it at all. Leaving the
@@ -50,7 +63,7 @@ template <typename ViewMask>
     return std::nullopt;
   }
 
-  if (visibility.hiddenFromOwnCamera && viewer->playerSlot && ownedByPlayer(object, *viewer->playerSlot))
+  if (visibility.hiddenFromOwnCamera && viewer->cameraPlayer && owningPlayer(object) == viewer->cameraPlayer)
   {
     return sceneViews.without(viewer->ownView);
   }

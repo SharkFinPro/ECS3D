@@ -33,8 +33,8 @@ public unsafe struct ParticleEmitterBindings
 // setter goes through the native component's own setter, so speed clamps to [0, 10] and a non-finite speed is
 // ignored. Each change replicates to clients; restart() bumps getRestartSequence() and always replicates.
 //
-// hiddenFromOwnCamera leaves the object out of the view of the player who owns it: the nearest PlayerController on it
-// or above it holds that player's slot. visibleToPlayers has bit n set for each player slot n (0 to 63) that sees it;
+// hiddenFromOwnCamera leaves the object out of a view looking through its owner's camera: the nearest PlayerController
+// at or above each of them holds the same slot. visibleToPlayers has bit n set for each player slot n (0 to 63) that sees it;
 // showOnlyTo returns false, changing nothing, for a slot outside that range. These hide drawing only, not data.
 public unsafe class ParticleEmitter
 {

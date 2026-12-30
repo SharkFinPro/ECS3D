@@ -4,6 +4,7 @@
 
 #include "PlayerViews.h"
 #include "objects/Object.h"
+#include "objects/components/Camera.h"
 #include "objects/components/ModelRenderer.h"
 #include "objects/components/ParticleEmitter.h"
 #include "objects/components/PlayerController.h"
@@ -27,9 +28,15 @@ namespace {
 
   constexpr uint32_t ownBit = 1u << 2;
 
+  // A client of the slot, looking through its own player's camera.
   std::optional<PlayerViewer<Views>> viewerOfSlot(const std::optional<int32_t> slot)
   {
-    return PlayerViewer<Views>{ slot, Views{ ownBit } };
+    return PlayerViewer<Views>{ slot, slot, Views{ ownBit } };
+  }
+
+  void addCamera(const std::shared_ptr<Object>& object)
+  {
+    object->addComponent(std::make_shared<Camera>());
   }
 
   // The bits drawn in, with no value for an object the viewer does not see.
@@ -109,14 +116,47 @@ TEST(PlayerViews, TheNearestControllerDecidesWhoOwnsAnObject)
   const auto crate = fixtures::addObject(scene, "Crate");
   addController(player, 1);
 
-  EXPECT_TRUE(ownedByPlayer(*player, 1));
-  EXPECT_TRUE(ownedByPlayer(*hat, 1));
-  EXPECT_FALSE(ownedByPlayer(*hat, 0));
-  EXPECT_FALSE(ownedByPlayer(*crate, 1));
+  EXPECT_EQ(owningPlayer(*player), 1);
+  EXPECT_EQ(owningPlayer(*hat), 1);
+  EXPECT_EQ(owningPlayer(*crate), std::nullopt);
 
   addController(rider, 2);
-  EXPECT_TRUE(ownedByPlayer(*hat, 2));
-  EXPECT_FALSE(ownedByPlayer(*hat, 1));
+  EXPECT_EQ(owningPlayer(*hat), 2);
+}
+
+TEST(PlayerViews, TheCameraInUseBelongsToThePlayerAboveIt)
+{
+  auto scene = fixtures::makeScene();
+  const auto player = fixtures::addObject(scene, "Player");
+  const auto head = fixtures::addChildObject(scene, "Head", player);
+  const auto deathCamera = fixtures::addObject(scene, "Death camera");
+  addController(player, 1);
+  addCamera(head);
+  addCamera(deathCamera);
+  const auto& objects = *scene.objectManager;
+
+  EXPECT_EQ(cameraPlayerOf(objects, head->getUUID()), 1);
+  EXPECT_EQ(cameraPlayerOf(objects, deathCamera->getUUID()), std::nullopt);
+  // Nothing to look through is free-fly.
+  EXPECT_EQ(cameraPlayerOf(objects, player->getUUID()), std::nullopt);
+  // With no request, the first active camera in tree order.
+  EXPECT_EQ(cameraPlayerOf(objects, std::nullopt), 1);
+}
+
+TEST(PlayerViews, TheOwnersBodyShowsThroughACameraThatIsNotTheirs)
+{
+  auto scene = fixtures::makeScene();
+  const auto player = fixtures::addObject(scene, "Player");
+  addController(player, 1);
+  const PlayerVisibility hidden{ true, PlayerVisibility::everyPlayer };
+  const auto through = [](const std::optional<int32_t> cameraPlayer)
+  {
+    return std::optional(PlayerViewer<Views>{ 1, cameraPlayer, Views{ ownBit } });
+  };
+
+  EXPECT_EQ(drawnBits(hidden, *player, through(1)), ~ownBit);
+  EXPECT_EQ(drawnBits(hidden, *player, through(std::nullopt)), ~0u);
+  EXPECT_EQ(drawnBits(hidden, *player, through(0)), ~0u);
 }
 
 TEST(PlayerViews, HiddenFromOwnCameraLeavesOnlyTheOwnersViewOut)

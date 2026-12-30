@@ -112,8 +112,9 @@ and view bit each frame; the editor gives none, so its views draw everything. `d
 
 - A viewer the mask leaves out gets no model submission, so no shadow or reflection either.
 - Hidden from own camera, a model is submitted with the scene mask `without` the client's view. The renderer casts
-  its shadow into every view whatever the mask. "Own" means the nearest `PlayerController` at or above the object
-  holds the viewer's slot, whichever camera the view looks through.
+  its shadow into every view whatever the mask. "Own" follows the camera in use (`cameraPlayerOf`, the same
+  resolution `updateCamera` makes): the nearest `PlayerController` at or above the object and the one at or above
+  the camera hold the same slot. Free-fly and an unowned scene camera therefore show the body.
 - An emitter the viewer does not see is still submitted, in no view, so its effect keeps time.
 
 Slots run to `maxPlayerSlot` (255), past the mask. A slot of 64 or more, like a client with no slot, sees only
