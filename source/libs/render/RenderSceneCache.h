@@ -2,6 +2,8 @@
 #define RENDERSCENECACHE_H
 
 #include "RenderComponents.h"
+#include <uuid.h>
+#include <algorithm>
 #include <cstdint>
 #include <vector>
 
@@ -16,7 +18,33 @@ public:
     const Object* object;
     // Without a preview; read through previewed() where a preview applies.
     RenderComponents components;
+    // Copied here so the per-frame traversal reads it without loading the object. A write of it notes a structure
+    // change, which gathers the entries again.
+    uuids::uuid uuid;
+
+    // An earlier entry has the same uuid (only a hand-edited project does that), so both draw one render object.
+    bool repeatsUuid = false;
+
+    // The transforms getWorldUpdateID walks to from the object, nearest first, as a range of the cache's list.
+    uint32_t firstAncestor = 0;
+    uint32_t ancestorCount = 0;
   };
+
+  // What TransformPushGate compares for these components, which are the entry's own or its previewed ones:
+  // RenderComponents::transformPushID, read from the ancestors' transforms without walking the objects.
+  [[nodiscard]] uint64_t transformPushID(const Entry& entry, const RenderComponents& shown) const
+  {
+    constexpr uint64_t previewBit = uint64_t{1} << 63;
+
+    uint64_t worldID = shown.transform->getLocalUpdateID();
+
+    for (uint32_t i = 0; i < entry.ancestorCount; ++i)
+    {
+      worldID = std::max(worldID, m_ancestorTransforms[entry.firstAncestor + i]->getLocalUpdateID());
+    }
+
+    return worldID | (shown.previewedTransform ? previewBit : 0);
+  }
 
   void refresh(const ObjectManager& objectManager);
 
@@ -27,6 +55,9 @@ public:
   [[nodiscard]] const std::vector<uint32_t>& lights() const { return m_lights; }
   [[nodiscard]] const std::vector<uint32_t>& particleEmitters() const { return m_particleEmitters; }
   [[nodiscard]] const std::vector<uint32_t>& terrains() const { return m_terrains; }
+
+  // Indices into entries(), ascending, of those that repeat an earlier entry's uuid.
+  [[nodiscard]] const std::vector<uint32_t>& repeatedUuids() const { return m_repeatedUuids; }
 
   // The first entry with an Environment, or null.
   [[nodiscard]] const Entry* firstEnvironment() const;
@@ -53,9 +84,11 @@ private:
   void rebuild(const ObjectManager& objectManager);
 
   std::vector<Entry> m_entries;
+  std::vector<const Transform*> m_ancestorTransforms;
   std::vector<uint32_t> m_lights;
   std::vector<uint32_t> m_particleEmitters;
   std::vector<uint32_t> m_terrains;
+  std::vector<uint32_t> m_repeatedUuids;
   int64_t m_environment = -1;
 
   const ObjectManager* m_objectManager = nullptr;

@@ -394,7 +394,8 @@ picture's page is loaded. A thumbnail keeps the texture's aspect; the square ter
 There is one instance. `EditorThumbnails` hands it to the editor's `GpuAssetCache` (the client sets none) and
 `EditorApp::updateGui` begins its frame before any panel draws and ends it after all have, whichever panels are
 open, since ending drops queued work for pictures not asked for in that frame. The Assets panel asks only for
-tiles on screen.
+tiles on screen: its grid draws only the rows in the window's clip rectangle (`AssetGridRows.h`), and the tile a drag
+began on, which keeps its drag preview when scrolled away.
 
 Paths resolve as `GpuAssetCache` resolves them. A change of project root or an asset reset (which follows an
 import with Replace) starts over, and a removed asset gives up its cell. A cell is shown only from a page written

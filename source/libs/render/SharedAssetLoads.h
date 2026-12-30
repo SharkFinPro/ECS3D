@@ -58,6 +58,12 @@ public:
     return asset;
   }
 
+  // Whether get() was asked for key, loaded or failed.
+  [[nodiscard]] bool has(const std::string& key) const
+  {
+    return m_loads.contains(key);
+  }
+
   // What get() would return for key if it has been asked for, without loading it.
   [[nodiscard]] std::shared_ptr<T> find(const std::string& key) const
   {

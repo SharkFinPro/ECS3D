@@ -3,6 +3,7 @@
 #include "AssetCreateFlow.h"
 #include "AssetDisplay.h"
 #include "AssetDragDrop.h"
+#include "AssetGridRows.h"
 #include "AssetNaming.h"
 #include "DroppedFiles.h"
 #include "GuiComponents.h"
@@ -233,22 +234,14 @@ void AssetBrowserPanel::displayGui()
 
   const ImVec2 origin = ImGui::GetCursorScreenPos();
 
-  int index = 0;
-  for (const auto& [uuid, record] : m_cachedAssets)
+  displayTiles({ origin, columns, tileWidth, cellHeight, gap, available }, shown);
+
+  if (!ImGui::GetDragDropPayload())
   {
-    const int row = index / columns;
-    const int col = index % columns;
-    ImGui::SetCursorScreenPos(ImVec2(origin.x + static_cast<float>(col) * (tileWidth + gap),
-                                     origin.y + static_cast<float>(row) * (cellHeight + gap)));
-
-    ImGui::PushID(uuids::to_string(uuid).c_str());
-    ImGui::BeginGroup();
-    displayAsset(uuid, record, tileWidth, displayName(record), shown);
-    ImGui::EndGroup();
-    ImGui::PopID();
-
-    ++index;
+    m_draggedAsset.reset();
   }
+
+  const int index = static_cast<int>(m_cachedAssets.size());
 
   // Reserve the full grid extent so scrolling + the window content region are correct.
   if (index > 0)
@@ -282,6 +275,46 @@ void AssetBrowserPanel::displayGui()
   }
 
   displayCreateTerrainPopup();
+}
+
+void AssetBrowserPanel::displayTiles(const GridLayout& grid, const bool shown) const
+{
+  const float rowPitch = grid.cellHeight + grid.gap;
+  const auto* drawList = ImGui::GetWindowDrawList();
+  const ImVec2 clipMin = drawList->GetClipRectMin();
+  const ImVec2 clipMax = drawList->GetClipRectMax();
+
+  // A tile outside the clip rectangle would draw and take input nowhere, so only the rows in it are drawn.
+  AssetGridRows rows;
+  if (shown && grid.origin.x < clipMax.x && grid.origin.x + grid.width > clipMin.x)
+  {
+    rows = assetGridRowsInView(static_cast<int>(m_cachedAssets.size()), grid.columns, rowPitch, grid.cellHeight,
+                               grid.origin.y, clipMin.y, clipMax.y);
+  }
+
+  int index = -1;
+  for (const auto& [uuid, record] : m_cachedAssets)
+  {
+    ++index;
+
+    const int row = index / grid.columns;
+    const int col = index % grid.columns;
+
+    // The tile being dragged stays, or scrolling it away would drop its drag preview.
+    if (!rows.contains(row) && !(m_draggedAsset && *m_draggedAsset == uuid))
+    {
+      continue;
+    }
+
+    ImGui::SetCursorScreenPos(ImVec2(grid.origin.x + static_cast<float>(col) * (grid.tileWidth + grid.gap),
+                                     grid.origin.y + static_cast<float>(row) * rowPitch));
+
+    ImGui::PushID(uuids::to_string(uuid).c_str());
+    ImGui::BeginGroup();
+    displayAsset(uuid, record, grid.tileWidth, displayName(record), shown);
+    ImGui::EndGroup();
+    ImGui::PopID();
+  }
 }
 
 void AssetBrowserPanel::displaySearchRow()
@@ -425,6 +458,7 @@ void AssetBrowserPanel::displayAsset(const uuids::uuid& uuid, const AssetRecord&
     {
       const std::string uuidStr = uuids::to_string(uuid);
       ImGui::SetDragDropPayload(payloadId, uuidStr.c_str(), uuidStr.size());
+      m_draggedAsset = uuid;
       ImGui::TextUnformatted(name.c_str());
       ImGui::EndDragDropSource();
     }

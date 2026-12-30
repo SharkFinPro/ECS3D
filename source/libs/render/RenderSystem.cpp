@@ -30,9 +30,13 @@
 #include <glm/gtc/quaternion.hpp>
 #include <Log.h>
 #include <algorithm>
+#include <cstddef>
+#include <cstdint>
 #include <stdexcept>
 #include <string>
 #include <VulkanEngine/VulkanEngine.h>
+#include <VulkanEngine/components/assets/AssetManager.h>
+#include <VulkanEngine/utilities/ParallelRanges.h>
 #include <VulkanEngine/components/camera/Camera.h>
 #include <VulkanEngine/components/assets/objects/RenderObject.h>
 #include <VulkanEngine/components/assets/volume/VolumeSurface.h>
@@ -150,6 +154,188 @@ std::optional<ParticlePreviewStatus> RenderSystem::isolatedParticleStatus() cons
   return m_particleBridge.isolatedStatus();
 }
 
+namespace {
+  // Scene entries a worker prepares at a time.
+  constexpr uint32_t preparedEntryGrain = 256;
+
+  void pushModelState(vke::RenderObject& renderObject, const bool pushesTransform, const Transform& transform,
+                      const ModelRenderer& modelRenderer)
+  {
+    if (pushesTransform)
+    {
+      renderObject.setPosition(transform.getPosition());
+      renderObject.setScale(transform.getScale());
+      renderObject.setOrientationEuler(transform.getRotation());
+    }
+
+    renderObject.setReflectivity(modelRenderer.getReflectivity());
+    renderObject.setRefractivity(modelRenderer.getRefractivity());
+    renderObject.setIndexOfRefraction(modelRenderer.getIndexOfRefraction());
+    pushModelSurface(renderObject, modelRenderer);
+  }
+
+  [[nodiscard]] bool rendersCollider(const RenderComponents& components)
+  {
+    return (components.box && components.box->getRenderCollider()) ||
+           (components.sphere && components.sphere->getRenderCollider()) ||
+           (components.capsule && components.capsule->getRenderCollider()) ||
+           (components.cylinder && components.cylinder->getRenderCollider()) ||
+           (components.convexMesh && components.convexMesh->getRenderCollider());
+  }
+}
+
+void RenderSystem::prepareEntry(const std::size_t index, GpuAssetCache& assetCache, RenderComponents& previewStorage)
+{
+  const auto& entry = m_renderScene.entries()[index];
+  const auto& components = RenderSceneCache::previewed(entry, &m_scenePreview, previewStorage);
+  const auto transform = components.transform;
+
+  if (!transform)
+  {
+    return;
+  }
+
+  auto& prepared = m_preparedEntries[index];
+
+  prepared.rendersCollider = rendersCollider(components);
+
+  const auto modelRenderer = components.modelRenderer;
+
+  if (!modelRenderer || !modelRenderer->getShouldRender() || !modelRenderer->canRender())
+  {
+    return;
+  }
+
+  prepared.views = drawnViews(modelRenderer->getVisibility(), *entry.object, m_viewer, m_sceneViewMask);
+
+  if (!prepared.views)
+  {
+    return;
+  }
+
+  const auto reusable = assetCache.findReusableRenderObject(entry.uuid, modelRenderer->getModelUUID(),
+                                                            modelRenderer->getTextureUUID(),
+                                                            modelRenderer->getSpecularMapUUID());
+
+  if (!reusable.renderObject)
+  {
+    prepared.resolvesModel = true;
+    return;
+  }
+
+  pushModelState(**reusable.renderObject,
+                 reusable.transformPush->needsPush(m_renderScene.transformPushID(entry, components)), *transform,
+                 *modelRenderer);
+
+  prepared.renderObject = reusable.renderObject;
+}
+
+// Each entry reads the scene and writes its own cached render object alone, so the entries are spread over the
+// renderer's workers. Whatever is shared between entries (the submission lists, the lights, an asset to resolve)
+// is left to variableUpdate, which takes the entries in order.
+void RenderSystem::prepareEntries(GpuAssetCache& assetCache)
+{
+  const auto& entries = m_renderScene.entries();
+
+  m_preparedEntries.assign(entries.size(), {});
+
+  const auto pool = assetCache.getRenderer()->getAssetManager()->getJobPool();
+
+  vke::parallelRanges(pool.get(), static_cast<uint32_t>(entries.size()), preparedEntryGrain,
+                      [&](const uint32_t begin, const uint32_t end)
+  {
+    RenderComponents previewStorage;
+
+    for (uint32_t i = begin; i < end; ++i)
+    {
+      if (!entries[i].repeatsUuid)
+      {
+        prepareEntry(i, assetCache, previewStorage);
+      }
+    }
+  });
+
+  // These write the render object, and a preview's components, of an earlier entry, so they wait for the workers.
+  RenderComponents previewStorage;
+
+  for (const auto index : m_renderScene.repeatedUuids())
+  {
+    prepareEntry(index, assetCache, previewStorage);
+  }
+}
+
+// A scene that just arrived needs every model it draws: their files are read together rather than one by one.
+void RenderSystem::preloadUnresolvedModels(GpuAssetCache& assetCache)
+{
+  m_modelsToResolve.clear();
+
+  RenderComponents previewStorage;
+
+  for (std::size_t index = 0; index < m_preparedEntries.size(); ++index)
+  {
+    if (m_preparedEntries[index].resolvesModel)
+    {
+      const auto& entry = m_renderScene.entries()[index];
+      const auto& components = RenderSceneCache::previewed(entry, &m_scenePreview, previewStorage);
+
+      m_modelsToResolve.push_back(components.modelRenderer->getModelUUID());
+    }
+  }
+
+  assetCache.preloadModels(m_modelsToResolve);
+}
+
+void RenderSystem::submitModel(const std::size_t index, const RenderComponents& components, GpuAssetCache& assetCache,
+                               const std::span<const uuids::uuid> highlightUUIDs)
+{
+  const auto& entry = m_renderScene.entries()[index];
+  const auto& prepared = m_preparedEntries[index];
+
+  if (!prepared.renderObject && !prepared.resolvesModel)
+  {
+    return;
+  }
+
+  // The prepared object is used where it is: a copy would count a reference for every object each frame.
+  std::shared_ptr<vke::RenderObject> resolved;
+
+  if (!prepared.renderObject)
+  {
+    const auto modelRenderer = components.modelRenderer;
+
+    resolved = assetCache.getRenderObject(entry.uuid, modelRenderer->getModelUUID(),
+                                          modelRenderer->getTextureUUID(), modelRenderer->getSpecularMapUUID());
+
+    if (resolved)
+    {
+      pushModelState(*resolved,
+                     assetCache.claimTransformPush(entry.uuid, m_renderScene.transformPushID(entry, components)),
+                     *components.transform, *modelRenderer);
+    }
+  }
+
+  const auto& renderObject = prepared.renderObject ? *prepared.renderObject : resolved;
+
+  if (!renderObject)
+  {
+    return;
+  }
+
+  assetCache.getRenderer()->getRenderingManager()->getRenderer3D()->renderPickableObject(
+    renderObject,
+    vke::PipelineType::object,
+    *prepared.views
+  );
+
+  notePickOwner(renderObject.get(), entry.uuid);
+
+  // The editor's selected objects get a screen-space outline in the selection color, submitted after the loop.
+  if (std::ranges::find(highlightUUIDs, entry.uuid) != highlightUUIDs.end())
+  {
+    m_selectionOutlines.push_back(renderObject);
+  }
+}
+
 void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCache& assetCache,
                                  std::span<const uuids::uuid> highlightUUIDs)
 {
@@ -188,9 +374,18 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
 
   RenderComponents previewStorage;
 
-  for (const auto& entry : m_renderScene.entries())
+  const auto renderer3D = renderer->getRenderingManager()->getRenderer3D();
+
+  prepareEntries(assetCache);
+
+  const auto& entries = m_renderScene.entries();
+
+  preloadUnresolvedModels(assetCache);
+
+  for (std::size_t entryIndex = 0; entryIndex < entries.size(); ++entryIndex)
   {
-    const auto* object = entry.object;
+    const auto& entry = entries[entryIndex];
+    const auto& prepared = m_preparedEntries[entryIndex];
     const auto& components = RenderSceneCache::previewed(entry, &m_scenePreview, previewStorage);
     const auto transform = components.transform;
 
@@ -199,49 +394,11 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
       continue;
     }
 
-    const auto uuid = object->getUUID();
+    const auto& uuid = entry.uuid;
 
     m_liveObjects.add(uuid);
 
-    if (const auto modelRenderer = components.modelRenderer;
-        modelRenderer && modelRenderer->getShouldRender() && modelRenderer->canRender())
-    {
-      const auto views = drawnViews(modelRenderer->getVisibility(), *object, m_viewer, m_sceneViewMask);
-      const auto renderObject = views
-        ? assetCache.getRenderObject(uuid, modelRenderer->getModelUUID(), modelRenderer->getTextureUUID(),
-                                     modelRenderer->getSpecularMapUUID())
-        : nullptr;
-
-      if (renderObject)
-      {
-        if (assetCache.claimTransformPush(uuid, components.transformPushID()))
-        {
-          renderObject->setPosition(transform->getPosition());
-          renderObject->setScale(transform->getScale());
-          renderObject->setOrientationEuler(transform->getRotation());
-        }
-
-        renderObject->setReflectivity(modelRenderer->getReflectivity());
-        renderObject->setRefractivity(modelRenderer->getRefractivity());
-        renderObject->setIndexOfRefraction(modelRenderer->getIndexOfRefraction());
-        pushModelSurface(*renderObject, *modelRenderer);
-
-        renderer->getRenderingManager()->getRenderer3D()->renderPickableObject(
-          renderObject,
-          vke::PipelineType::object,
-          *views
-        );
-
-        notePickOwner(renderObject.get(), uuid);
-
-        // The editor's selected objects get a screen-space outline in the selection color, submitted
-        // after the loop (see below).
-        if (std::ranges::find(highlightUUIDs, uuid) != highlightUUIDs.end())
-        {
-          m_selectionOutlines.push_back(renderObject);
-        }
-      }
-    }
+    submitModel(entryIndex, components, assetCache, highlightUUIDs);
 
     if (const auto lightRenderer = components.lightRenderer;
         lightRenderer && canPlaceLight(lightRenderer->getLightType(), transform->getPosition()))
@@ -341,7 +498,11 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
     // outline only, so the object inside stays visible, when its render flag is on.
     std::size_t gizmoParts = 0;
     bool drawsHullGizmo = false;
-    if (const auto box = components.box; box && box->getRenderCollider())
+    if (!prepared.rendersCollider)
+    {
+      // No collider of the object asks for its gizmo, as prepareEntries read.
+    }
+    else if (const auto box = components.box; box && box->getRenderCollider())
     {
       if (const auto gizmo = assetCache.getColliderGizmo(uuid, "assets/models/cube_1x1x1.glb"))
       {
@@ -436,8 +597,6 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
   }
 
   assetCache.trimTerrainSurfaces(m_drawnTerrains);
-
-  const auto renderer3D = renderer->getRenderingManager()->getRenderer3D();
 
   for (const auto& draw : m_terrainDraws)
   {

@@ -30,16 +30,43 @@ void RenderSceneCache::rebuild(const ObjectManager& objectManager)
 
   m_entries.clear();
   m_entries.reserve(objects.size());
+  m_ancestorTransforms.clear();
   m_lights.clear();
   m_particleEmitters.clear();
   m_terrains.clear();
+  m_repeatedUuids.clear();
   m_environment = -1;
 
   for (const auto& object : objects)
   {
     const auto index = static_cast<uint32_t>(m_entries.size());
-    m_entries.push_back({ object.get(), gatherRenderComponents(*object) });
+    const auto firstAncestor = static_cast<uint32_t>(m_ancestorTransforms.size());
+
+    // Stops where Transform::getWorldUpdateID stops: at the first ancestor without a transform.
+    for (auto ancestor = object->getParent(); ancestor; ancestor = ancestor->getParent())
+    {
+      const auto& components = ancestor->getComponents();
+      const auto transformIt = components.find(ComponentType::transform);
+
+      if (transformIt == components.end())
+      {
+        break;
+      }
+
+      m_ancestorTransforms.push_back(static_cast<const Transform*>(transformIt->second.get()));
+    }
+
+    const auto uuid = object->getUUID();
+    const bool repeatsUuid = objectManager.getObjectByUUID(uuid) != object;
+
+    m_entries.push_back({ object.get(), gatherRenderComponents(*object), uuid, repeatsUuid, firstAncestor,
+                          static_cast<uint32_t>(m_ancestorTransforms.size()) - firstAncestor });
     const auto& entry = m_entries.back();
+
+    if (repeatsUuid)
+    {
+      m_repeatedUuids.push_back(index);
+    }
 
     if (entry.components.lightRenderer)
     {

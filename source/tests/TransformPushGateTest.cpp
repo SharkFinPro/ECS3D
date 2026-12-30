@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include <algorithm>
 
 #include <TransformPushGate.h>
 
@@ -163,4 +164,25 @@ TEST(TransformPushGate, LoadingOrUnpackingADifferentValueMovesTheWorldUpdateID)
   transform->unpack(reader);
 
   EXPECT_NE(transform->getWorldUpdateID(), last);
+}
+
+TEST(TransformPushGate, TheWorldUpdateIDFollowsEveryAncestorUntilItIsDestroyed)
+{
+  fixtures::Scene scene;
+  auto grandparent = std::make_shared<Object>("Grandparent");
+  const auto parent = std::make_shared<Object>("Parent");
+  const auto child = std::make_shared<Object>("Child");
+  parent->setParent(grandparent);
+  child->setParent(parent);
+
+  const auto transform = transformOf(child);
+  const auto before = transform->getWorldUpdateID();
+
+  transformOf(grandparent)->setPosition(glm::vec3(1, 0, 0));
+  EXPECT_GT(transform->getWorldUpdateID(), before);
+  EXPECT_EQ(transform->getWorldUpdateID(), transformOf(grandparent)->getLocalUpdateID());
+
+  grandparent.reset();
+  EXPECT_EQ(transform->getWorldUpdateID(),
+            std::max(transform->getLocalUpdateID(), transformOf(parent)->getLocalUpdateID()));
 }

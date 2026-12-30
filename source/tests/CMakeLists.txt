@@ -118,6 +118,7 @@ add_executable(${PROJECT_NAME}
   UnsavedChangesTest.cpp
   ModalPopupsTest.cpp
   AssetFilterTest.cpp
+  AssetGridRowsTest.cpp
   AssetImportTest.cpp
   ConsolePanelLayoutTest.cpp
   SettingsPanelLayoutTest.cpp
@@ -195,6 +196,7 @@ add_executable(${PROJECT_NAME}
   ModelImportCheckTest.cpp
   ProjectErrorListTest.cpp
   ModelRendererBindingsTest.cpp
+  ModelPreloadTest.cpp
   ModelSurfaceTest.cpp
   TransformRigidBodyBindingsTest.cpp
   ObjectHandlesTest.cpp

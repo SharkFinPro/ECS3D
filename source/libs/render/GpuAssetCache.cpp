@@ -1,5 +1,6 @@
 #include "GpuAssetCache.h"
 #include "HullGizmoMesh.h"
+#include "ModelPreload.h"
 #include "TerrainSurfacePlan.h"
 #include "TerrainVolumeSource.h"
 #include <assets/AssetRegistry.h>
@@ -9,6 +10,7 @@
 #include <VulkanEngine/components/assets/AssetManager.h>
 #include <VulkanEngine/components/pipelines/implementations/vertexInputs/Vertex.h>
 #include <VulkanEngine/components/assets/objects/Model.h>
+#include <VulkanEngine/components/assets/objects/ModelFile.h>
 #include <VulkanEngine/components/assets/objects/RenderObject.h>
 #include <VulkanEngine/components/assets/textures/Texture2D.h>
 #include <VulkanEngine/components/assets/volume/VolumeSource.h>
@@ -16,14 +18,51 @@
 #include <VulkanEngine/components/renderingManager/RenderingManager.h>
 #include <VulkanEngine/components/renderingManager/renderer3D/MousePicker.h>
 #include <VulkanEngine/components/renderingManager/renderer3D/Renderer3D.h>
+#include <VulkanEngine/utilities/ParallelRanges.h>
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <exception>
 #include <stdexcept>
 #include <string>
+#include <unordered_set>
 #include <utility>
 #include <vector>
+
+namespace {
+  struct PendingModel {
+    std::string key;
+    std::string label;
+    std::string path;
+    vke::ModelFile file;
+    std::exception_ptr failure;
+  };
+
+  // Reads each file on the pool's workers, keeping what it threw for the caller to report.
+  void readModelFiles(std::vector<PendingModel>& pending, vke::JobPool* const pool)
+  {
+    vke::parallelRanges(pool, static_cast<uint32_t>(pending.size()), 1, [&](const uint32_t begin, const uint32_t end)
+    {
+      for (uint32_t i = begin; i < end; ++i)
+      {
+        if (pending[i].failure)
+        {
+          continue;
+        }
+
+        try
+        {
+          pending[i].file = vke::AssetManager::readModelFile(pending[i].path.c_str());
+        }
+        catch (...)
+        {
+          pending[i].failure = std::current_exception();
+        }
+      }
+    });
+  }
+}
 
 GpuAssetCache::GpuAssetCache(std::shared_ptr<vke::VulkanEngine> renderer, const AssetRegistry* assetRegistry)
   : m_renderer(std::move(renderer)), m_assetRegistry(assetRegistry)
@@ -83,6 +122,54 @@ std::shared_ptr<vke::Model> GpuAssetCache::getModel(const uuids::uuid& uuid)
   return m_models.get(uuids::to_string(uuid), record->path + " (" + uuids::to_string(uuid) + ")", [this, &record] {
     return m_renderer->getAssetManager()->loadModel(resolveRecordPath(record->path).c_str());
   });
+}
+
+void GpuAssetCache::preloadModels(const std::span<const uuids::uuid> modelUUIDs)
+{
+  const auto picked = pickModelsToRead(modelUUIDs,
+    [this](const std::string& key) { return m_models.has(key); },
+    [this](const uuids::uuid& uuid) { return m_assetRegistry->getByUUIDOfType(uuid, AssetType::Model); });
+
+  if (picked.empty())
+  {
+    return;
+  }
+
+  std::vector<PendingModel> pending;
+  pending.reserve(picked.size());
+
+  for (const auto& [uuid, key, recordPath] : picked)
+  {
+    PendingModel model { .key = key, .label = recordPath + " (" + key + ")" };
+
+    try
+    {
+      model.path = resolveRecordPath(recordPath);
+    }
+    catch (...)
+    {
+      model.failure = std::current_exception();
+    }
+
+    pending.push_back(std::move(model));
+  }
+
+  const auto assetManager = m_renderer->getAssetManager();
+
+  readModelFiles(pending, assetManager->getJobPool().get());
+
+  // The device's part, and the log of a failure, in the order the models were asked for.
+  for (auto& model : pending)
+  {
+    static_cast<void>(m_models.get(model.key, model.label, [&] {
+      if (model.failure)
+      {
+        std::rethrow_exception(model.failure);
+      }
+
+      return assetManager->loadModel(std::move(model.file));
+    }));
+  }
 }
 
 std::shared_ptr<vke::Texture2D> GpuAssetCache::getTexture(const uuids::uuid& uuid)
@@ -192,6 +279,7 @@ std::shared_ptr<vke::RenderObject> GpuAssetCache::storeRenderObject(const uuids:
   }
 
   m_renderObjects[ownerUUID] = { renderObject, uuids[0], uuids[1], uuids[2], !resolved.complete(), resolved };
+  m_lastFound = nullptr;
 
   return renderObject;
 }
@@ -204,6 +292,9 @@ std::shared_ptr<vke::RenderObject> GpuAssetCache::getRenderObject(const uuids::u
   const auto it = m_renderObjects.find(ownerUUID);
   const bool sameUUIDs = it != m_renderObjects.end() &&
                          hasUUIDs(it->second, modelUUID, textureUUID, specularMapUUID);
+
+  // claimTransformPush asks about this owner next; elements of the map stay where they are until erased.
+  m_lastFound = it != m_renderObjects.end() ? &*it : nullptr;
 
   if (canReuseWithoutResolving(sameUUIDs, sameUUIDs && it->second.usedPlaceholder))
   {
@@ -227,8 +318,30 @@ std::shared_ptr<vke::RenderObject> GpuAssetCache::getRenderObject(const uuids::u
   return storeRenderObject(ownerUUID, { modelUUID, textureUUID, specularMapUUID }, drawn, assets);
 }
 
+GpuAssetCache::ReusableRenderObject GpuAssetCache::findReusableRenderObject(const uuids::uuid& ownerUUID,
+                                                                           const uuids::uuid& modelUUID,
+                                                                           const uuids::uuid& textureUUID,
+                                                                           const uuids::uuid& specularMapUUID)
+{
+  const auto it = m_renderObjects.find(ownerUUID);
+  const bool sameUUIDs = it != m_renderObjects.end() &&
+                         hasUUIDs(it->second, modelUUID, textureUUID, specularMapUUID);
+
+  if (!canReuseWithoutResolving(sameUUIDs, sameUUIDs && it->second.usedPlaceholder))
+  {
+    return {};
+  }
+
+  return { &it->second.renderObject, &it->second.transformPush };
+}
+
 bool GpuAssetCache::claimTransformPush(const uuids::uuid& ownerUUID, const uint64_t worldUpdateID)
 {
+  if (m_lastFound && m_lastFound->first == ownerUUID)
+  {
+    return m_lastFound->second.transformPush.needsPush(worldUpdateID);
+  }
+
   const auto it = m_renderObjects.find(ownerUUID);
 
   return it == m_renderObjects.end() || it->second.transformPush.needsPush(worldUpdateID);
@@ -770,6 +883,7 @@ void GpuAssetCache::applyPendingReset()
   {
     assetManager->release(std::move(entry.second.renderObject));
   }
+  m_lastFound = nullptr;
   m_renderObjects.clear();
 
   for (auto& entry : m_terrainSurfaces)
@@ -793,6 +907,7 @@ std::uint64_t GpuAssetCache::getResetCount() const
 
 void GpuAssetCache::pruneStale(const std::unordered_set<uuids::uuid>& liveUUIDs)
 {
+  m_lastFound = nullptr;
   std::erase_if(m_renderObjects, [&liveUUIDs](const auto& entry) { return !liveUUIDs.contains(entry.first); });
   std::erase_if(m_colliderGizmos, [&liveUUIDs](const auto& entry) { return !liveUUIDs.contains(entry.first); });
   for (auto it = m_hullGizmos.begin(); it != m_hullGizmos.end();)

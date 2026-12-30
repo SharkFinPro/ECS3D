@@ -69,6 +69,7 @@ add_library(${PROJECT_NAME}
   RenderSystem.cpp
   RenderSystem.h
   ImGuiContextAdoption.h
+  ModelPreload.h
   ModelSurface.h
   LiveObjectTracker.h
   TransformPushGate.h

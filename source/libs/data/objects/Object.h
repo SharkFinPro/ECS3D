@@ -124,6 +124,8 @@ public:
 
 private:
   friend class ObjectIndex;
+  // For the ancestor walk of getWorldUpdateID, which runs per object per frame and holds no ancestor.
+  friend class Transform;
 
   // Descendants resolve their world transform through this object only while it has a Transform, so one
   // arriving or leaving must move their world stamps.

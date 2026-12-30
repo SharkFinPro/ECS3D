@@ -12,6 +12,7 @@
 #include <glm/matrix.hpp>
 #include <glm/vec3.hpp>
 #include <algorithm>
+#include <cstddef>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -84,14 +85,23 @@ inline void blendPostEffects(postProcessingSettings::PostProcessing& values, con
 
 using WeightedPostEffects = std::vector<std::pair<PostEffects, float>>;
 
-// Depth first in tree order: the flat getAllObjects list does not follow a reorder or a reparent.
+// Depth first in tree order: the flat getAllObjects list does not follow a reorder or a reparent. remaining is how
+// many objects with a PostProcessing the walk has yet to meet, and it stops at the last one.
 inline void gatherPostEffects(const std::vector<std::shared_ptr<Object>>& objects, const glm::vec3& camera,
-                              const ScenePreviewOverlay* preview, WeightedPostEffects& applied)
+                              const ScenePreviewOverlay* preview, WeightedPostEffects& applied,
+                              std::size_t& remaining)
 {
   for (const auto& object : objects)
   {
+    if (remaining == 0)
+    {
+      return;
+    }
+
     if (object->getComponents().contains(ComponentType::postProcessing))
     {
+      --remaining;
+
       const auto found = gatherRenderComponents(*object, preview);
       const PostEffects effects = found.postProcessing->getEffects();
 
@@ -101,7 +111,7 @@ inline void gatherPostEffects(const std::vector<std::shared_ptr<Object>>& object
       }
     }
 
-    gatherPostEffects(object->getChildren(), camera, preview, applied);
+    gatherPostEffects(object->getChildren(), camera, preview, applied, remaining);
   }
 }
 
@@ -116,8 +126,16 @@ inline void gatherPostEffects(const std::vector<std::shared_ptr<Object>>& object
     return values;
   }
 
+  // The index knows how many objects hold one, which for most scenes is none, without the walk over every object.
+  std::size_t remaining = objects->getObjectsWith(ComponentType::postProcessing).size();
+
+  if (remaining == 0)
+  {
+    return values;
+  }
+
   WeightedPostEffects applied;
-  gatherPostEffects(objects->getObjects(), camera, preview, applied);
+  gatherPostEffects(objects->getObjects(), camera, preview, applied, remaining);
 
   std::ranges::stable_sort(applied, {}, [](const auto& entry) { return entry.first.priority; });
 

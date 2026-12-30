@@ -87,6 +87,7 @@ add_library(${PROJECT_NAME}
   AssetBrowserPanel.h
   AssetDragDrop.h
   AssetFilter.h
+  AssetGridRows.h
   DashedBoxLayout.h
   SaveUI.cpp
   SaveUI.h

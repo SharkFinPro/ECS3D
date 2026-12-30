@@ -314,9 +314,9 @@ uint64_t Transform::getWorldUpdateID() const
 {
   uint64_t worldID = m_worldStamp;
 
-  // Stops where getPosition/getScale/getRotation stop. Reads the component map directly to skip a refcount
-  // round trip per level, since this runs inside the collision support function.
-  auto ancestor = m_owner->getParent();
+  // Stops where getPosition/getScale/getRotation stop. Reads the parent and the component map directly to skip
+  // refcount round trips per level, since this runs inside the collision support function.
+  const Object* ancestor = m_owner->liveParent();
 
   while (ancestor)
   {
@@ -329,7 +329,7 @@ uint64_t Transform::getWorldUpdateID() const
     }
 
     worldID = std::max(worldID, static_cast<const Transform*>(transformIt->second.get())->m_worldStamp);
-    ancestor = ancestor->getParent();
+    ancestor = ancestor->liveParent();
   }
 
   return worldID;

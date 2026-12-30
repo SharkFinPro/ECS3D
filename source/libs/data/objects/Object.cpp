@@ -73,6 +73,9 @@ void Object::setParent(const std::shared_ptr<Object>& parent)
   m_parent = parent;
   m_parentObject = parent.get();
 
+  // Here rather than in the callers: a replayed move writes the parent without going through the manager.
+  ObjectManager::noteStructureChange();
+
   if (const auto transform = findComponent<Transform>(ComponentType::transform))
   {
     transform->markReparented();

@@ -200,6 +200,30 @@ private:
 
   // Refreshed by each traversal of the scene; the particle bridge reads it too.
   RenderSceneCache m_renderScene;
+
+  // Scratch of variableUpdate, by scene entry: what the pass over the entries that runs on the renderer's workers
+  // found, for the pass that submits in entry order.
+  struct PreparedEntry {
+    // The cached render object, already given this frame's transform and surface; null where there is none to
+    // submit or the asset cache has to resolve it first.
+    const std::shared_ptr<vke::RenderObject>* renderObject = nullptr;
+    std::optional<vke::ViewMask> views;
+    bool resolvesModel = false;
+    bool rendersCollider = false;
+  };
+
+  std::vector<PreparedEntry> m_preparedEntries;
+  std::vector<uuids::uuid> m_modelsToResolve;
+
+  void prepareEntries(GpuAssetCache& assetCache);
+
+  // Writes only m_preparedEntries[index] and the entry's own render object, as it runs on the renderer's workers.
+  void prepareEntry(std::size_t index, GpuAssetCache& assetCache, RenderComponents& previewStorage);
+
+  void preloadUnresolvedModels(GpuAssetCache& assetCache);
+
+  void submitModel(std::size_t index, const RenderComponents& components, GpuAssetCache& assetCache,
+                   std::span<const uuids::uuid> highlightUUIDs);
   ParticleBridge m_particleBridge;
   ParticleFrameContext m_particleFrame;
   ScenePreviewOverlay m_scenePreview;

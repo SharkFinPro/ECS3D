@@ -91,6 +91,24 @@ public:
                                                      const uuids::uuid& textureUUID,
                                                      const uuids::uuid& specularMapUUID);
 
+  // Loads the models getRenderObject would load one at a time for these uuids, reading their files on the
+  // renderer's workers at once; each ends up loaded or failed exactly as a getRenderObject for it would leave it.
+  // For the frame a scene arrives in, which asks for every model of the scene.
+  void preloadModels(std::span<const uuids::uuid> modelUUIDs);
+
+  // What getRenderObject returns where it has nothing to resolve, with the memory claimTransformPush reads: the
+  // owner's cached render object for these uuids. Both null where getRenderObject has work to do. Changes nothing
+  // of the cache, so it runs for different owners at once while nothing else uses the cache.
+  struct ReusableRenderObject {
+    const std::shared_ptr<vke::RenderObject>* renderObject = nullptr;
+    TransformPushGate* transformPush = nullptr;
+  };
+
+  [[nodiscard]] ReusableRenderObject findReusableRenderObject(const uuids::uuid& ownerUUID,
+                                                              const uuids::uuid& modelUUID,
+                                                              const uuids::uuid& textureUUID,
+                                                              const uuids::uuid& specularMapUUID);
+
   // True when the owner's render object needs its transform pushed this frame: the world update id differs from
   // the one last pushed, or nothing was pushed yet. The memory lives with the cached render object, so a rebuilt
   // or replaced render object is always pushed. Also true for an owner with no cached render object.
@@ -255,6 +273,8 @@ private:
   SharedAssetLoads<vke::Model> m_models;
   SharedAssetLoads<vke::Texture2D> m_textures;
   std::unordered_map<uuids::uuid, CachedRenderObject> m_renderObjects;
+  // The entry getRenderObject found last, for the claimTransformPush that follows it; null once the map changes.
+  std::pair<const uuids::uuid, CachedRenderObject>* m_lastFound = nullptr;
   std::unordered_map<uuids::uuid, std::vector<CachedGizmo>> m_colliderGizmos;
   std::unordered_map<uuids::uuid, CachedHullGizmo> m_hullGizmos;
   std::unordered_map<uuids::uuid, std::shared_ptr<vke::RenderObject>> m_lightGizmos;

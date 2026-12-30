@@ -218,7 +218,16 @@ drawing a page texture, is `ThumbnailPageLoader`. `TexturePreview` holds the Ins
 uses the same loader for it.
 `RenderSystem` reads each object's render components from `RenderSceneCache`, which gathers them through the
 headless `RenderComponents.h` and again only when `ObjectManager::structureRevision` or `componentRevision` moves.
-`ParticleBridge` reads the same cache. `RenderSystem` prunes its per-uuid caches only when the set of drawn uuids
+`ParticleBridge` reads the same cache.
+
+`RenderSystem::variableUpdate` takes the entries in two passes, sharing the renderer's job pool
+(`vke::parallelRanges`). The first works out each entry's views and gives a render object that needs no resolving its
+transform and surface. The second, on the calling thread and in entry order, submits them, and resolves the assets the
+first could not. Entries that repeat another's uuid, and so share its render object, are prepared after the workers.
+Before resolving, the files of the models still to load are read on the pool together (`ModelPreload.h` picks them;
+`GpuAssetCache::preloadModels`), then loaded in the order asked for.
+
+`RenderSystem` prunes its per-uuid caches only when the set of drawn uuids
 changes, which the headless `LiveObjectTracker.h` detects with an order-independent signature. A model's render
 object gets its position, scale and rotation pushed only when `Transform::getWorldUpdateID` differs from the last
 push, which the headless `TransformPushGate.h` remembers per cached render object, so a rebuilt render object is
