@@ -61,6 +61,8 @@ private:
   std::unordered_map<uuids::uuid, glm::vec3> m_firstPositions;
 
   void recordFirstPositions(const View& view);
+  // False while the command has to wait, or once it has failed and set m_failure.
+  [[nodiscard]] bool complete(const Command& command, const View& view, double waited);
   void changeKeys(const Command& command);
   // Why the expectation does not hold, empty once it does.
   [[nodiscard]] std::string unmet(const Command& command, const View& view) const;

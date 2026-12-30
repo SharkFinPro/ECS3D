@@ -29,6 +29,12 @@ namespace {
     explicit Timed(const std::string& source)
       : runner(parseScript(source).commands, [this] { return now; })
     {}
+
+    Status updateAt(const double seconds, const testplayer::View& view)
+    {
+      now = seconds;
+      return runner.update(view);
+    }
   };
 }
 
@@ -129,12 +135,10 @@ TEST(ScriptedPlayerRunner, SendsEachKeyChangeAndWaits)
   EXPECT_EQ(timed.runner.heldKeys(), std::set<int>{ 'W' });
 
   EXPECT_EQ(timed.runner.update(view), Status::running);
-  timed.now = 1.9;
-  EXPECT_EQ(timed.runner.update(view), Status::running);
+  EXPECT_EQ(timed.updateAt(1.9, view), Status::running);
   EXPECT_TRUE(timed.runner.takeKeyEvents().empty());
 
-  timed.now = 2.0;
-  EXPECT_EQ(timed.runner.update(view), Status::passed);
+  EXPECT_EQ(timed.updateAt(2.0, view), Status::passed);
   EXPECT_EQ(timed.runner.takeKeyEvents(), (std::vector<KeyEvent>{ { 'W', false } }));
   EXPECT_TRUE(timed.runner.heldKeys().empty());
 }
@@ -167,8 +171,7 @@ TEST(ScriptedPlayerRunner, FailsWithTheLineOnceTheTimeIsUp)
 
   Timed timed("expect sound\nexpect sound within 2\n");
   EXPECT_EQ(timed.runner.update(view), Status::running);
-  timed.now = 2.0;
-  EXPECT_EQ(timed.runner.update(view), Status::failed);
+  EXPECT_EQ(timed.updateAt(2.0, view), Status::failed);
   EXPECT_EQ(timed.runner.failure(), "line 2: no sound was heard within 2 s");
 
   const std::vector<std::pair<std::string, std::string>> cases = {

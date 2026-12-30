@@ -55,31 +55,9 @@ ScriptRunner::Status ScriptRunner::update(const View& view)
     const double waited = now - m_startedAt.value_or(now);
     m_startedAt = m_startedAt.value_or(now);
 
-    if (command.kind == CommandKind::wait)
+    if (!complete(command, view, waited))
     {
-      if (waited < command.seconds)
-      {
-        return Status::running;
-      }
-    }
-    else if (command.kind == CommandKind::log)
-    {
-      Log::info(LogCategory::client, command.text);
-    }
-    else if (isKeyCommand(command.kind))
-    {
-      changeKeys(command);
-    }
-    else if (const std::string reason = unmet(command, view); !reason.empty())
-    {
-      if (waited < command.seconds)
-      {
-        return Status::running;
-      }
-
-      m_failure = "line " + std::to_string(command.line) + ": " + reason + " within " + numberText(command.seconds)
-        + " s";
-      return Status::failed;
+      return m_failure.empty() ? Status::running : Status::failed;
     }
 
     m_soundsExpected += command.kind == CommandKind::expectSound ? 1 : 0;
@@ -93,6 +71,35 @@ ScriptRunner::Status ScriptRunner::update(const View& view)
   }
 
   return m_next < m_commands.size() ? Status::running : Status::passed;
+}
+
+bool ScriptRunner::complete(const Command& command, const View& view, const double waited)
+{
+  if (command.kind == CommandKind::wait)
+  {
+    return waited >= command.seconds;
+  }
+
+  if (command.kind == CommandKind::log)
+  {
+    Log::info(LogCategory::client, command.text);
+    return true;
+  }
+
+  if (isKeyCommand(command.kind))
+  {
+    changeKeys(command);
+    return true;
+  }
+
+  const std::string reason = unmet(command, view);
+  if (!reason.empty() && waited >= command.seconds)
+  {
+    m_failure = "line " + std::to_string(command.line) + ": " + reason + " within " + numberText(command.seconds)
+      + " s";
+  }
+
+  return reason.empty();
 }
 
 std::vector<KeyEvent> ScriptRunner::takeKeyEvents()
