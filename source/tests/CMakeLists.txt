@@ -298,6 +298,8 @@ add_executable(${PROJECT_NAME}
   PostProcessingBlendTest.cpp
   PostProcessingTest.cpp
   RenderingSettingsTest.cpp
+  RenderQualitySettingsTest.cpp
+  RenderQualityConversionTest.cpp
   SkyConversionTest.cpp
   FogConversionTest.cpp
   EditorLayoutSettingsTest.cpp

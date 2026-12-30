@@ -78,6 +78,10 @@ explanatory notes; its Reset to defaults covers frame pacing only), then the int
 (`editor.network.interpolationDelayMs`, read by `EditorApp` every frame), then a Rendering block with the Rendering type choice (`editor.display.renderingType`, `RenderingSettings`, deferred
 by default, ray tracing offered only where supported; `EditorApp` passes it to the engine at creation and applies the
 shading and the ray tracing switch every frame, so the panel only writes the preference);
+a Models and textures block follows (`renderQualitySettings`, one choice for the editor and the client: level of
+detail, its allowed error and finest model level, the largest texture and texture compression), where the panel
+saves a change and passes it to the renderer itself, calling only the setters whose value changed; compression is
+fixed at renderer creation, and its checkbox is disabled where the device cannot compress;
 A Post processing block follows (`PostProcessingSettings`); the panel only writes the preferences, and `EditorApp`
 applies them to the Scene View and the Particle Preview every frame.
 Sound holds the five volume sliders and their reset ([audio.md](audio.md#volumes)).

@@ -47,6 +47,12 @@ editor keys, 0 to 250 ms, default 60),
 `PostProcessingSettings` (TAA, tone mapping, exposure and bloom under separate client and editor keys, clamped on
 read; by default only TAA is on. Its `ToneMap` and ranges are `ECS3DData`'s `PostProcessingRanges.h`, shared with the
 `PostProcessing` component. The apps turn it into `vke::PostProcessSettings` with `render/PostProcessingConversion.h`),
+`renderQualitySettings` (level of detail, its pixel error and finest model level, the largest texture and texture
+compression, under `display.*` keys in the editor's `settings.json` that both apps read; numbers are clamped on read
+and a texture size other than 4096, 2048 or 1024 means no limit. Level of detail and compression are on by default.
+`render/RenderQualityConversion.h` turns it into `vke::LevelOfDetail`, the texture and model limits and the
+compression choice. The renderer keeps the mip levels and levels of detail it makes in a cache per executable, on
+Windows `%LOCALAPPDATA%\VulkanEngine\DerivedData\<executable>`, up to 4 GiB each),
 `renderingSettings` (the rendering type, deferred, forward or ray traced, under separate client and editor keys,
 deferred by default; `render/RenderingTypeConversion.h` turns it into `vke::ViewShading` and the ray tracing switch),
 `audioSettings` (master, music, effects, voice and ambience volumes under separate client and editor keys, see

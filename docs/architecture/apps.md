@@ -136,7 +136,8 @@ its snapshot.
   is FIFO and off is immediate with the engine's fallback, and the effective mode is logged at startup (a warning
   when vsync off ended on any other mode). The post effects
   (`client.display.taa` and the rest, see `PostProcessingSettings`) and `client.display.renderingType` are read
-  from the same file at startup. F2, fixed
+  from the same file at startup. Model and texture detail (the `display.*` keys of `renderQualitySettings`) is not:
+  the client reads it at startup from the editor's `settings.json` and never sets a value there. F2, fixed
   in the client, shows the volume sliders ([audio.md](audio.md#volumes)); while the pointer is on them, the game
   gets no clicks or scrolling. Links Data+Render+Audio+Settings+Net+ClrHost+Profile+Log. Spawns a local server
   for singleplayer; `--host` connects to an existing server instead. After joining, and on a new project load, an
@@ -146,8 +147,9 @@ its snapshot.
   controls, the viewport transform gizmo, save/load). `--host`/`--port`/`--project` (folder or file; `--project` is also passed to the spawned server, and `--port` only when given)/`--token` (edit token when attaching to an existing
   edit server)/`--console`/`--server-console` (`--console` opens a console window; Windows builds are GUI-subsystem and have none by
   default)/`--log-file`/`--no-log-file`. By default spawns its own `--edit` server with a generated
-  token. Links Data+Render+Audio+EditorLib+Net+ClrHost+Profile+Log. It also registers a `RingBufferSink` for its Console panel, since
-  it is the only app with a panel to show one.
+  token. Its `settings.json` also holds the model and texture detail that the client follows. Links
+  Data+Render+Audio+EditorLib+Net+ClrHost+Profile+Log. It also registers a `RingBufferSink` for its Console panel,
+  since it is the only app with a panel to show one.
 - **A spawned local server is local only.** The editor and client pass it `--bind 127.0.0.1`
   (`net::spawnedServerBindArgument`), with or without an explicit `--port`, so other machines cannot reach it and
   the firewall does not prompt. A server started by hand or hosted by the launcher listens on every interface.

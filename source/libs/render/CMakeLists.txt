@@ -64,6 +64,7 @@ add_library(${PROJECT_NAME}
   FogConversion.h
   PostProcessingBlend.h
   PostProcessingConversion.h
+  RenderQualityConversion.h
   SkyConversion.h
   RenderSystem.cpp
   RenderSystem.h

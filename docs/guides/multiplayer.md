@@ -170,6 +170,12 @@ with `--player-max-message`, `--player-rate` (`0` for no rate limit) or `--playe
   your display cannot turn vsync off, the log warns and names the mode used instead. A bad `--fps-limit` value stops
   the client with the reason in the client log, which is visible on screen only with `--console`.
 
+Model and texture detail follows the editor's choice (Settings, Display, Models and textures). The client reads it
+at startup from `settings.json` in your user data folder, not from `client-settings.json`. Without the editor, set it
+there: `display.levelOfDetail` (true or false), `display.levelOfDetailPixelError` (0.5 to 8),
+`display.finestModelLevel` (0 to 3), `display.maxTextureSize` (0 for no limit, 4096, 2048 or 1024) and
+`display.compressTextures` (true or false). Level of detail and compression are on by default.
+
 ## Smooth motion
 
 A client and the editor draw the server's objects a little in the past (60 ms by default) and blend between its

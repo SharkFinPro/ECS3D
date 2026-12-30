@@ -31,6 +31,8 @@ add_library(${PROJECT_NAME}
   PostProcessingSettings.h
   RenderingSettings.cpp
   RenderingSettings.h
+  RenderQualitySettings.cpp
+  RenderQualitySettings.h
   AudioSettings.cpp
   AudioSettings.h
 )

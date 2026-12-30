@@ -48,6 +48,8 @@
 #include <ProfilerPanel.h>
 #include <SceneScriptsPanel.h>
 #include <RingBufferSink.h>
+#include <RenderQualityConversion.h>
+#include <RenderQualitySettings.h>
 #include <SettingsStore.h>
 #include <Keybinds.h>
 #include <EditorCameraSettings.h>
@@ -651,6 +653,8 @@ void EditorApp::createRenderer()
   // Without this the engine ray traces wherever the device can; it ignores the request elsewhere.
   const auto renderingType = renderingSettings::load(*m_settings, renderingSettings::editorKey);
 
+  const auto quality = renderQualitySettings::load(*m_settings);
+
   // Unlike the client, the editor keeps the custom ImGui style.
   const vke::EngineConfig engineConfig {
     .window {
@@ -673,7 +677,15 @@ void EditorApp::createRenderer()
     .rendering {
       .rayTracingEnabled = usesRayTracing(renderingType),
       .presentMode = presentModeFor(vsync),
-      .frameRateLimit = static_cast<double>(maxFps)
+      .frameRateLimit = static_cast<double>(maxFps),
+      .levelOfDetail = toLevelOfDetail(quality)
+    },
+    .assets {
+      .residency {
+        .maxTextureDimension = toMaxTextureDimension(quality),
+        .finestModelLod = toFinestModelLod(quality)
+      },
+      .textureCompression = toTextureCompression(quality)
     }
   };
 
@@ -693,6 +705,9 @@ void EditorApp::createRenderer()
   const auto rendering = m_renderer->getRenderingManager();
   Log::info(LogCategory::editor, std::string("Rendering type: ") + renderingSettings::name(
     renderingSettings::supportedType(renderingType, rendering->supportsRayTracing())));
+
+  Log::info(LogCategory::editor, "Render quality: " + renderQualitySettings::describe(
+    withActiveCompression(quality, m_renderer->getAssetManager()->getTextureCompression())));
 
   Log::info(LogCategory::editor, "Post processing: " + postProcessingSettings::describe(
     postProcessingSettings::load(*m_settings, postProcessingSettings::editorKeys)));
