@@ -32,6 +32,9 @@ namespace renderQualitySettings {
     bool operator==(const RenderQuality&) const = default;
   };
 
+  // To a tenth of a pixel, so that a dragged slider can land on a preset's value again.
+  [[nodiscard]] float snapPixelError(float pixelError);
+
   // Every number into its range; a NaN or an unsupported texture size becomes the default.
   [[nodiscard]] RenderQuality clamp(RenderQuality values);
 

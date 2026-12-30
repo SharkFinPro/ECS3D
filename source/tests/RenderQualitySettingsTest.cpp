@@ -139,3 +139,11 @@ TEST(RenderQualityDescription, NamesEverySetting)
   EXPECT_EQ(quality::describe(changedQuality),
             "level of detail off, largest texture 2048, texture compression off");
 }
+
+TEST(RenderQualityClamp, SnapsADraggedPixelErrorToTenths)
+{
+  EXPECT_FLOAT_EQ(quality::snapPixelError(1.9731f), 2.0f);
+  EXPECT_FLOAT_EQ(quality::snapPixelError(1.0199f), 1.0f);
+  EXPECT_FLOAT_EQ(quality::snapPixelError(0.5f), 0.5f);
+  EXPECT_FLOAT_EQ(quality::snapPixelError(2.3401f), 2.3f);
+}

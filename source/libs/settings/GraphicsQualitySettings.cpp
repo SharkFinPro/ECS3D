@@ -13,7 +13,7 @@ namespace graphicsQualitySettings {
     constexpr std::array<const char*, 5> multisamplingNames { "automatic", "off", "x2", "x4", "x8" };
     constexpr std::array<const char*, 3> shadowsNames { "off", "directional", "all" };
     constexpr std::array<const char*, 3> fogNames { "off", "low", "full" };
-    constexpr std::array<const char*, 4> presetNames { "low", "medium", "high", "custom" };
+    constexpr std::array<const char*, 5> presetNames { "minimal", "low", "medium", "high", "custom" };
 
     template<typename Choice, std::size_t count>
     [[nodiscard]] Choice supportedChoice(const Choice value, const std::array<const char*, count>&,
@@ -87,6 +87,7 @@ namespace graphicsQualitySettings {
       values.specular = settings.get<bool>(specularKey, values.specular);
       values.fog = readChoice(settings, fogKey, fogNames, values.fog);
       values.bloom = settings.get<bool>(bloomKey, values.bloom);
+      values.temporalAntiAliasing = settings.get<bool>(temporalAntiAliasingKey, values.temporalAntiAliasing);
     }
 
     void loadShadows(const SettingsStore& settings, GraphicsQuality& values)
@@ -108,7 +109,30 @@ namespace graphicsQualitySettings {
       values.sortParticles = settings.get<bool>(sortParticlesKey, values.sortParticles);
     }
 
-    [[nodiscard]] GraphicsQuality lowValues()
+    [[nodiscard]] GraphicsQuality minimalGraphics()
+    {
+      return {
+        .resolutionMode = ResolutionMode::target,
+        .targetHeight = 720,
+        .multisampling = Multisampling::off,
+        .shadows = Shadows::off,
+        .shadowMapSize = 512,
+        .cascades = 1,
+        .maxShadowDistance = minDistance,
+        .maxShadowedLights = 0,
+        .shadowSamples = 1,
+        .smallShadows = false,
+        .specular = false,
+        .fog = Fog::off,
+        .bloom = false,
+        .temporalAntiAliasing = false,
+        .particleAmount = 0,
+        .particleDistance = 100.0f,
+        .sortParticles = false
+      };
+    }
+
+    [[nodiscard]] GraphicsQuality lowGraphics()
     {
       return {
         .resolutionMode = ResolutionMode::target,
@@ -130,7 +154,7 @@ namespace graphicsQualitySettings {
       };
     }
 
-    [[nodiscard]] GraphicsQuality mediumValues()
+    [[nodiscard]] GraphicsQuality mediumGraphics()
     {
       return {
         .resolutionMode = ResolutionMode::target,
@@ -143,6 +167,31 @@ namespace graphicsQualitySettings {
         .smallShadows = false,
         .fog = Fog::low
       };
+    }
+
+    [[nodiscard]] bool sameGraphics(GraphicsQuality values, const GraphicsQuality& preset)
+    {
+      if (values.resolutionMode == ResolutionMode::scale)
+      {
+        values.targetHeight = preset.targetHeight;
+      }
+      else
+      {
+        values.renderScale = preset.renderScale;
+      }
+
+      return values == preset;
+    }
+
+    [[nodiscard]] bool sameModels(renderQualitySettings::RenderQuality values,
+                                  const renderQualitySettings::RenderQuality& preset, const bool canCompress)
+    {
+      if (!canCompress)
+      {
+        values.compressTextures = preset.compressTextures;
+      }
+
+      return values == preset;
     }
 
     [[nodiscard]] const char* onOff(const bool value)
@@ -175,7 +224,8 @@ namespace graphicsQualitySettings {
 
       line << ", multisampling " << multisamplingNames[static_cast<std::size_t>(values.multisampling)]
            << ", specular " << onOff(values.specular) << ", fog " << fogNames[static_cast<std::size_t>(values.fog)]
-           << ", bloom " << (values.bloom ? "allowed" : "off");
+           << ", bloom " << (values.bloom ? "allowed" : "off") << ", temporal anti-aliasing "
+           << (values.temporalAntiAliasing ? "allowed" : "off");
     }
 
     void describeShadows(std::ostream& line, const GraphicsQuality& values)
@@ -195,12 +245,14 @@ namespace graphicsQualitySettings {
     }
   }
 
-  GraphicsQuality presetValues(const Preset preset)
+  Quality presetValues(const Preset preset)
   {
     switch (preset)
     {
-      case Preset::low: return lowValues();
-      case Preset::medium: return mediumValues();
+      case Preset::minimal:
+        return { minimalGraphics(), { .pixelError = 4.0f, .finestModelLevel = 1, .maxTextureSize = 1024 } };
+      case Preset::low: return { lowGraphics(), { .pixelError = 2.0f, .maxTextureSize = 1024 } };
+      case Preset::medium: return { mediumGraphics(), { .maxTextureSize = 2048 } };
       case Preset::high:
       case Preset::custom: break;
     }
@@ -208,29 +260,27 @@ namespace graphicsQualitySettings {
     return {};
   }
 
-  Preset presetOf(const GraphicsQuality& values)
+  Preset presetOf(const Quality& values, const bool canCompress)
   {
-    for (const auto preset : { Preset::low, Preset::medium, Preset::high })
+    for (const auto preset : { Preset::minimal, Preset::low, Preset::medium, Preset::high })
     {
-      const GraphicsQuality candidate = presetValues(preset);
-      GraphicsQuality compared = values;
+      const Quality candidate = presetValues(preset);
 
-      if (compared.resolutionMode == ResolutionMode::scale)
-      {
-        compared.targetHeight = candidate.targetHeight;
-      }
-      else
-      {
-        compared.renderScale = candidate.renderScale;
-      }
-
-      if (compared == candidate)
+      if (sameGraphics(values.graphics, candidate.graphics) &&
+          sameModels(values.models, candidate.models, canCompress))
       {
         return preset;
       }
     }
 
     return Preset::custom;
+  }
+
+  int snapRenderScale(const int percent)
+  {
+    const int inRange = std::clamp(percent, minRenderScale, maxRenderScale);
+
+    return (inRange + renderScaleStep / 2) / renderScaleStep * renderScaleStep;
   }
 
   GraphicsQuality clamp(GraphicsQuality values)
@@ -283,25 +333,39 @@ namespace graphicsQualitySettings {
     settings.set(specularKey, clamped.specular);
     writeChoice(settings, fogKey, fogNames, clamped.fog);
     settings.set(bloomKey, clamped.bloom);
+    settings.set(temporalAntiAliasingKey, clamped.temporalAntiAliasing);
     settings.set(particleAmountKey, clamped.particleAmount);
     settings.set(particleDistanceKey, clamped.particleDistance);
     settings.set(sortParticlesKey, clamped.sortParticles);
   }
 
-  postProcessingSettings::PostProcessing limitBloom(postProcessingSettings::PostProcessing values,
-                                                    const GraphicsQuality& quality)
+  Quality loadQuality(const SettingsStore& settings)
+  {
+    return { load(settings), renderQualitySettings::load(settings) };
+  }
+
+  void save(SettingsStore& settings, const Quality& values)
+  {
+    save(settings, values.graphics);
+    renderQualitySettings::save(settings, values.models);
+  }
+
+  postProcessingSettings::PostProcessing limitPostProcessing(postProcessingSettings::PostProcessing values,
+                                                             const GraphicsQuality& quality)
   {
     values.bloom = values.bloom && quality.bloom;
+    values.taa = values.taa && quality.temporalAntiAliasing;
 
     return values;
   }
 
-  std::string describe(const GraphicsQuality& values)
+  std::string describe(const Quality& values, const bool canCompress)
   {
-    const GraphicsQuality clamped = clamp(values);
+    const GraphicsQuality clamped = clamp(values.graphics);
+    const Preset preset = presetOf({ clamped, renderQualitySettings::clamp(values.models) }, canCompress);
     std::ostringstream line;
 
-    line << "graphics " << presetNames[static_cast<std::size_t>(presetOf(clamped))] << ": ";
+    line << "graphics " << presetNames[static_cast<std::size_t>(preset)] << ": ";
     describeImage(line, clamped);
     describeShadows(line, clamped);
     describeParticles(line, clamped);

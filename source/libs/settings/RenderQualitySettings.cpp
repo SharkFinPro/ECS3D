@@ -25,6 +25,11 @@ namespace renderQualitySettings {
     }
   }
 
+  float snapPixelError(const float pixelError)
+  {
+    return std::round(pixelError * 10.0f) / 10.0f;
+  }
+
   RenderQuality clamp(RenderQuality values)
   {
     const RenderQuality defaults;

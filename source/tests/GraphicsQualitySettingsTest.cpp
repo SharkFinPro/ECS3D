@@ -3,15 +3,21 @@
 #include "GraphicsQualitySettings.h"
 #include "SettingsStore.h"
 
+#include <array>
+#include <cstddef>
 #include <filesystem>
+#include <functional>
 #include <limits>
 #include <string>
 #include <system_error>
+#include <vector>
 
 namespace {
   namespace graphics = graphicsQualitySettings;
   using graphics::GraphicsQuality;
   using graphics::Preset;
+  using graphics::Quality;
+  using renderQualitySettings::RenderQuality;
 
   class GraphicsQualitySettings : public testing::Test {
   protected:
@@ -55,10 +61,90 @@ namespace {
     .specular = false,
     .fog = graphics::Fog::off,
     .bloom = false,
+    .temporalAntiAliasing = false,
     .particleAmount = 0,
     .particleDistance = 40.0f,
     .sortParticles = false
   };
+
+  [[nodiscard]] Preset presetOfGraphics(const GraphicsQuality& values)
+  {
+    return graphics::presetOf({ values, {} });
+  }
+
+  // Fails to compile when a field is added, so the lists below cannot fall behind.
+  [[maybe_unused]] void countsEveryField()
+  {
+    [[maybe_unused]] const auto [mode, scale, height, multisampling, shadows, mapSize, cascades, distance, lights,
+                                 samples, small, specular, fog, bloom, temporal, amount, particleDistance, sorting] =
+      GraphicsQuality {};
+    [[maybe_unused]] const auto [detail, error, level, textureSize, compression] = RenderQuality {};
+  }
+
+  constexpr std::size_t coveredFields = 18 + 5;
+
+  template<typename Value, typename Other>
+  void flip(Value& value, const Value first, const Other second)
+  {
+    value = value == first ? static_cast<Value>(second) : first;
+  }
+
+  // One change to each covered field, to a value the preset does not have. Of the two resolution fields the one the
+  // preset's mode reads is changed.
+  [[nodiscard]] std::vector<std::function<void(Quality&)>> fieldChanges()
+  {
+    return {
+      [](Quality& q) {
+        flip(q.graphics.resolutionMode, graphics::ResolutionMode::scale, graphics::ResolutionMode::target);
+      },
+      [](Quality& q) {
+        if (q.graphics.resolutionMode == graphics::ResolutionMode::scale)
+        {
+          flip(q.graphics.renderScale, 75, 100);
+        }
+        else
+        {
+          q.graphics.resolutionMode = graphics::ResolutionMode::scale;
+          q.graphics.renderScale = 75;
+        }
+      },
+      [](Quality& q) {
+        q.graphics.resolutionMode = graphics::ResolutionMode::target;
+        flip(q.graphics.targetHeight, 900, 1440);
+      },
+      [](Quality& q) {
+        flip(q.graphics.multisampling, graphics::Multisampling::x2, graphics::Multisampling::x4);
+      },
+      [](Quality& q) { flip(q.graphics.shadows, graphics::Shadows::off, graphics::Shadows::all); },
+      [](Quality& q) { flip(q.graphics.shadowMapSize, 512, 1024); },
+      [](Quality& q) { flip(q.graphics.cascades, 1, 4); },
+      [](Quality& q) { flip(q.graphics.maxShadowDistance, 500.0f, 600.0f); },
+      [](Quality& q) { flip(q.graphics.maxShadowedLights, 2, 3); },
+      [](Quality& q) { flip(q.graphics.shadowSamples, 4, 16); },
+      [](Quality& q) { q.graphics.smallShadows = !q.graphics.smallShadows; },
+      [](Quality& q) { q.graphics.specular = !q.graphics.specular; },
+      [](Quality& q) { flip(q.graphics.fog, graphics::Fog::off, graphics::Fog::full); },
+      [](Quality& q) { q.graphics.bloom = !q.graphics.bloom; },
+      [](Quality& q) { q.graphics.temporalAntiAliasing = !q.graphics.temporalAntiAliasing; },
+      [](Quality& q) { flip(q.graphics.particleAmount, 25, 0); },
+      [](Quality& q) { flip(q.graphics.particleDistance, 500.0f, 600.0f); },
+      [](Quality& q) { q.graphics.sortParticles = !q.graphics.sortParticles; },
+      [](Quality& q) { q.models.levelOfDetail = !q.models.levelOfDetail; },
+      [](Quality& q) { flip(q.models.pixelError, 4.0f, 5.0f); },
+      [](Quality& q) { flip(q.models.finestModelLevel, 1, 2); },
+      [](Quality& q) { flip(q.models.maxTextureSize, 4096, 0); },
+      [](Quality& q) { q.models.compressTextures = !q.models.compressTextures; }
+    };
+  }
+
+  // Every covered field away from what every preset has.
+  const Quality unlikeAnyPreset {
+    changedQuality,
+    { .levelOfDetail = false, .pixelError = 4.0f, .finestModelLevel = 2, .maxTextureSize = 4096,
+      .compressTextures = false }
+  };
+
+  constexpr std::array presets { Preset::minimal, Preset::low, Preset::medium, Preset::high };
 }
 
 TEST_F(GraphicsQualitySettings, AnEmptyStoreReadsAsHigh)
@@ -66,8 +152,8 @@ TEST_F(GraphicsQualitySettings, AnEmptyStoreReadsAsHigh)
   const SettingsStore settings(m_file);
 
   EXPECT_EQ(graphics::load(settings), GraphicsQuality {});
-  EXPECT_EQ(graphics::load(settings), graphics::presetValues(Preset::high));
-  EXPECT_EQ(graphics::presetOf(graphics::load(settings)), Preset::high);
+  EXPECT_EQ(graphics::loadQuality(settings), graphics::presetValues(Preset::high));
+  EXPECT_EQ(graphics::presetOf(graphics::loadQuality(settings)), Preset::high);
 }
 
 TEST_F(GraphicsQualitySettings, RoundTripsThroughTheFileUnderItsKeys)
@@ -94,6 +180,7 @@ TEST_F(GraphicsQualitySettings, RoundTripsThroughTheFileUnderItsKeys)
   EXPECT_FALSE(settings.get<bool>("display.specular", true));
   EXPECT_EQ(settings.get<std::string>("display.fog", ""), "off");
   EXPECT_FALSE(settings.get<bool>("display.bloom", true));
+  EXPECT_FALSE(settings.get<bool>("display.allowTemporalAntiAliasing", true));
   EXPECT_EQ(settings.get<int>("display.particleAmount", -1), 0);
   EXPECT_FLOAT_EQ(settings.get<float>("display.particleDistance", 0.0f), 40.0f);
   EXPECT_FALSE(settings.get<bool>("display.sortParticles", true));
@@ -153,7 +240,7 @@ TEST_F(GraphicsQualitySettings, NaNsUnsupportedChoicesAndMistypedValuesReadAsThe
   }
 
   for (const auto* key : { graphics::smallShadowsKey, graphics::specularKey, graphics::bloomKey,
-                           graphics::sortParticlesKey })
+                           graphics::temporalAntiAliasingKey, graphics::sortParticlesKey })
   {
     settings.set(key, std::string("false"));
   }
@@ -191,9 +278,41 @@ TEST(GraphicsQualityClamp, RepairsValuesTheCodeSets)
   EXPECT_EQ(graphics::clamp(changedQuality), changedQuality);
 }
 
+TEST(GraphicsQualityPresets, MinimalTurnsTheEffectsOff)
+{
+  const auto minimal = graphics::presetValues(Preset::minimal);
+  const auto& values = minimal.graphics;
+
+  EXPECT_EQ(values.resolutionMode, graphics::ResolutionMode::target);
+  EXPECT_EQ(values.targetHeight, 720);
+  EXPECT_EQ(values.multisampling, graphics::Multisampling::off);
+  EXPECT_EQ(values.shadows, graphics::Shadows::off);
+  EXPECT_EQ(values.shadowMapSize, 512);
+  EXPECT_EQ(values.cascades, 1);
+  EXPECT_FLOAT_EQ(values.maxShadowDistance, 10.0f);
+  EXPECT_EQ(values.maxShadowedLights, 0);
+  EXPECT_EQ(values.shadowSamples, 1);
+  EXPECT_FALSE(values.smallShadows);
+  EXPECT_FALSE(values.specular);
+  EXPECT_EQ(values.fog, graphics::Fog::off);
+  EXPECT_FALSE(values.bloom);
+  EXPECT_FALSE(values.temporalAntiAliasing);
+  EXPECT_EQ(values.particleAmount, 0);
+  EXPECT_FALSE(values.sortParticles);
+  EXPECT_EQ(minimal.models, (RenderQuality { .pixelError = 4.0f, .finestModelLevel = 1, .maxTextureSize = 1024 }));
+}
+
+TEST(GraphicsQualityPresets, OnlyMinimalDisallowsTemporalAntiAliasing)
+{
+  for (const auto preset : { Preset::low, Preset::medium, Preset::high })
+  {
+    EXPECT_TRUE(graphics::presetValues(preset).graphics.temporalAntiAliasing);
+  }
+}
+
 TEST(GraphicsQualityPresets, LowCapsEverythingItNames)
 {
-  const auto low = graphics::presetValues(Preset::low);
+  const auto low = graphics::presetValues(Preset::low).graphics;
 
   EXPECT_EQ(low.resolutionMode, graphics::ResolutionMode::target);
   EXPECT_EQ(low.targetHeight, 720);
@@ -215,7 +334,7 @@ TEST(GraphicsQualityPresets, LowCapsEverythingItNames)
 
 TEST(GraphicsQualityPresets, MediumSitsBetween)
 {
-  const auto medium = graphics::presetValues(Preset::medium);
+  const auto medium = graphics::presetValues(Preset::medium).graphics;
 
   EXPECT_EQ(medium.resolutionMode, graphics::ResolutionMode::target);
   EXPECT_EQ(medium.targetHeight, 1080);
@@ -235,56 +354,176 @@ TEST(GraphicsQualityPresets, MediumSitsBetween)
   EXPECT_TRUE(medium.sortParticles);
 }
 
+TEST(GraphicsQualityPresets, SetTheModelAndTextureDetail)
+{
+  const auto low = graphics::presetValues(Preset::low).models;
+  EXPECT_FLOAT_EQ(low.pixelError, 2.0f);
+  EXPECT_EQ(low.maxTextureSize, 1024);
+
+  const auto medium = graphics::presetValues(Preset::medium).models;
+  EXPECT_FLOAT_EQ(medium.pixelError, 1.0f);
+  EXPECT_EQ(medium.maxTextureSize, 2048);
+
+  EXPECT_EQ(graphics::presetValues(Preset::high).models, RenderQuality {});
+
+  for (const auto preset : { Preset::low, Preset::medium, Preset::high })
+  {
+    const auto models = graphics::presetValues(preset).models;
+    EXPECT_TRUE(models.levelOfDetail);
+    EXPECT_TRUE(models.compressTextures);
+    EXPECT_EQ(models.finestModelLevel, 0);
+  }
+}
+
 TEST(GraphicsQualityPresets, AreRecognizedIgnoringTheUnreadResolution)
 {
-  for (const auto preset : { Preset::low, Preset::medium, Preset::high })
+  for (const auto preset : presets)
   {
     EXPECT_EQ(graphics::presetOf(graphics::presetValues(preset)), preset);
   }
 
-  auto high = graphics::presetValues(Preset::high);
+  auto high = graphics::presetValues(Preset::high).graphics;
   high.targetHeight = 720;
-  EXPECT_EQ(graphics::presetOf(high), Preset::high);
-  high.renderScale = 90;
-  EXPECT_EQ(graphics::presetOf(high), Preset::custom);
+  EXPECT_EQ(presetOfGraphics(high), Preset::high);
 
   auto low = graphics::presetValues(Preset::low);
-  low.renderScale = 60;
+  low.graphics.renderScale = 60;
   EXPECT_EQ(graphics::presetOf(low), Preset::low);
-  low.targetHeight = 900;
-  EXPECT_EQ(graphics::presetOf(low), Preset::custom);
 
-  auto medium = graphics::presetValues(Preset::medium);
-  medium.specular = false;
-  EXPECT_EQ(graphics::presetOf(medium), Preset::custom);
-  EXPECT_EQ(graphics::presetOf(changedQuality), Preset::custom);
-  EXPECT_EQ(graphics::presetValues(Preset::custom), GraphicsQuality {});
+  EXPECT_EQ(graphics::presetOf(unlikeAnyPreset), Preset::custom);
+  EXPECT_EQ(graphics::presetValues(Preset::custom), Quality {});
 }
 
-TEST(GraphicsQualityBloom, IsOffWhereNotAllowedAndNeverTurnedOn)
+TEST(GraphicsQualityPresets, AnyOneFieldChangedIsCustomAndChangedBackIsThePresetAgain)
+{
+  const auto changes = fieldChanges();
+  ASSERT_EQ(changes.size(), coveredFields);
+
+  for (const auto preset : presets)
+  {
+    for (std::size_t field = 0; field < changes.size(); ++field)
+    {
+      SCOPED_TRACE("preset " + std::to_string(static_cast<int>(preset)) + ", field " + std::to_string(field));
+
+      auto values = graphics::presetValues(preset);
+      changes[field](values);
+      EXPECT_NE(values, graphics::presetValues(preset));
+      EXPECT_EQ(graphics::presetOf(values), Preset::custom);
+
+      values = graphics::presetValues(preset);
+      EXPECT_EQ(graphics::presetOf(values), preset);
+    }
+  }
+}
+
+TEST(GraphicsQualityPresets, ADeviceThatCannotCompressTexturesStillShowsThePreset)
+{
+  for (const auto preset : presets)
+  {
+    auto values = graphics::presetValues(preset);
+    values.models.compressTextures = false;
+
+    EXPECT_EQ(graphics::presetOf(values), Preset::custom);
+    EXPECT_EQ(graphics::presetOf(values, false), preset);
+
+    values.models.maxTextureSize = 4096;
+    EXPECT_EQ(graphics::presetOf(values, false), Preset::custom);
+  }
+}
+
+TEST_F(GraphicsQualitySettings, ChoosingAPresetWritesEveryCoveredValueAndNoOtherKey)
+{
+  for (const auto preset : presets)
+  {
+    SettingsStore settings(m_file);
+    graphics::save(settings, unlikeAnyPreset);
+    settings.set("editor.display.vsync", false);
+    settings.set("editor.display.maxFps", 144);
+    settings.set("editor.display.renderingType", std::string("forward"));
+    settings.set("editor.postProcessing.bloom", true);
+
+    graphics::save(settings, graphics::presetValues(preset));
+
+    EXPECT_EQ(graphics::loadQuality(settings), graphics::presetValues(preset));
+    EXPECT_FALSE(settings.get<bool>("editor.display.vsync", true));
+    EXPECT_EQ(settings.get<int>("editor.display.maxFps", 0), 144);
+    EXPECT_EQ(settings.get<std::string>("editor.display.renderingType", ""), "forward");
+    EXPECT_TRUE(settings.get<bool>("editor.postProcessing.bloom", false));
+  }
+}
+
+TEST_F(GraphicsQualitySettings, APresetSurvivesTheFileAndAHandEditShowsCustom)
+{
+  for (const auto preset : presets)
+  {
+    {
+      SettingsStore settings(m_file);
+      graphics::save(settings, graphics::presetValues(preset));
+    }
+
+    SettingsStore settings(m_file);
+    EXPECT_EQ(graphics::loadQuality(settings), graphics::presetValues(preset));
+    EXPECT_EQ(graphics::presetOf(graphics::loadQuality(settings)), preset);
+
+    settings.set(renderQualitySettings::pixelErrorKey, 3.5);
+    EXPECT_EQ(graphics::presetOf(graphics::loadQuality(settings)), Preset::custom);
+  }
+}
+
+TEST(GraphicsQualityPostProcessing, BloomIsOffWhereNotAllowedAndNeverTurnedOn)
 {
   postProcessingSettings::PostProcessing on;
   on.bloom = true;
+  on.taa = false;
   on.bloomIntensity = 0.5f;
 
   GraphicsQuality disallowed;
   disallowed.bloom = false;
 
-  const auto limited = graphics::limitBloom(on, disallowed);
+  const auto limited = graphics::limitPostProcessing(on, disallowed);
   EXPECT_FALSE(limited.bloom);
   EXPECT_FLOAT_EQ(limited.bloomIntensity, 0.5f);
-  EXPECT_TRUE(graphics::limitBloom(on, GraphicsQuality {}).bloom);
-  EXPECT_FALSE(graphics::limitBloom({}, GraphicsQuality {}).bloom);
+  EXPECT_TRUE(graphics::limitPostProcessing(on, GraphicsQuality {}).bloom);
+  EXPECT_FALSE(graphics::limitPostProcessing({}, GraphicsQuality {}).bloom);
+}
+
+TEST(GraphicsQualityPostProcessing, TemporalAntiAliasingIsOffWhereNotAllowedAndNeverTurnedOn)
+{
+  GraphicsQuality disallowed;
+  disallowed.temporalAntiAliasing = false;
+
+  postProcessingSettings::PostProcessing values;
+  values.taa = true;
+  values.taaCurrentWeight = 0.3f;
+
+  const auto limited = graphics::limitPostProcessing(values, disallowed);
+  EXPECT_FALSE(limited.taa);
+  EXPECT_FLOAT_EQ(limited.taaCurrentWeight, 0.3f);
+  EXPECT_TRUE(graphics::limitPostProcessing(values, GraphicsQuality {}).taa);
+
+  values.taa = false;
+  EXPECT_FALSE(graphics::limitPostProcessing(values, GraphicsQuality {}).taa);
 }
 
 TEST(GraphicsQualityDescription, NamesEverySetting)
 {
   EXPECT_EQ(graphics::describe({}),
             "graphics high: render scale 100%, multisampling automatic, specular on, fog full, bloom allowed, "
-            "shadows all (map 2048, 4 cascades, distance from the scene, 16 lights, 16 samples, small on), "
+            "temporal anti-aliasing allowed, shadows all (map 2048, 4 cascades, distance from the scene, 16 lights, "
+            "16 samples, small on), "
             "particles 100% (distance no limit, sorting on)");
-  EXPECT_EQ(graphics::describe(changedQuality),
+  EXPECT_EQ(graphics::describe({ changedQuality, {} }),
             "graphics custom: target height 1440, multisampling x4, specular off, fog off, bloom off, "
-            "shadows directional (map 512, 1 cascades, distance 250, 0 lights, 4 samples, small off), "
+            "temporal anti-aliasing off, shadows directional (map 512, 1 cascades, distance 250, 0 lights, "
+            "4 samples, small off), "
             "particles 0% (distance 40, sorting off)");
+}
+
+TEST(GraphicsQualityClamp, SnapsADraggedRenderScaleToSteps)
+{
+  EXPECT_EQ(graphics::snapRenderScale(100), 100);
+  EXPECT_EQ(graphics::snapRenderScale(73), 75);
+  EXPECT_EQ(graphics::snapRenderScale(72), 70);
+  EXPECT_EQ(graphics::snapRenderScale(1), 50);
+  EXPECT_EQ(graphics::snapRenderScale(500), 100);
 }
