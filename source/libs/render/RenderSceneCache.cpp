@@ -38,7 +38,8 @@ void RenderSceneCache::rebuild(const ObjectManager& objectManager)
   for (const auto& object : objects)
   {
     const auto index = static_cast<uint32_t>(m_entries.size());
-    const auto& entry = m_entries.emplace_back(object.get(), gatherRenderComponents(*object));
+    m_entries.push_back({ object.get(), gatherRenderComponents(*object) });
+    const auto& entry = m_entries.back();
 
     if (entry.components.lightRenderer)
     {

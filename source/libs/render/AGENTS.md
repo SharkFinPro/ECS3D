@@ -18,7 +18,8 @@ Related design notes: [camera-and-input.md](../../../docs/architecture/camera-an
   that. `getRenderObject` alone substitutes the magenta and black `missing_model.glb` and `missing_texture.png`
   (built-in files, never registered in a project), so a missing asset is visible rather than invisible.
 - A scene preview's values never enter the replicated scene (Save serializes it, the drift checksum hashes it): they
-  live in `ScenePreviewOverlay`, which only drawing reads, through `RenderSceneCache::previewed`.
+  live in `ScenePreviewOverlay`, which only drawing reads, through `applyPreview`, reached by
+  `RenderSceneCache::previewed` or, for the post-processing blend, by `gatherRenderComponents`.
 - `vke::raii` owns Vulkan handles. Release GPU objects through the engine's deferred release, which waits for the last
   frame that could use them; a project root change applies that way in `RenderSystem::variableUpdate`.
 - A view's motion history restarts on a camera cut: `RenderSystem` decides through `CameraCut.h`, so give it

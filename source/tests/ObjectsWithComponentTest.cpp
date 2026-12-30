@@ -3,6 +3,7 @@
 #include "TestScene.h"
 #include "ComponentRegistry.h"
 #include "ParticleLifetimeSystem.h"
+#include "PhysicsSystem.h"
 #include "PlayerSlots.h"
 #include "assets/AssetRegistry.h"
 #include "objects/CameraSelection.h"
@@ -215,6 +216,84 @@ TEST(ObjectsWithComponent, ListOrderFollowsGetAllObjectsAfterSwapRemovals)
   const std::vector<Object*> expected{ objects[0].get(), objects[1].get(), objects[2].get(), objects[3].get(),
                                        objects[4].get() };
   EXPECT_EQ(objectsInListOrder(*scene.objectManager, ComponentType::rigidBody), expected);
+}
+
+TEST(ObjectsWithComponent, ASwappedObjectKeepsItsPlaceForALaterRemoval)
+{
+  const auto scene = fixtures::makeScene();
+  const auto first = fixtures::addObject(scene, "First");
+  const auto second = fixtures::addObject(scene, "Second");
+  const auto third = fixtures::addObject(scene, "Third");
+
+  const auto firstCamera = add<Camera>(scene, first, "Camera");
+  add<Camera>(scene, second, "Camera");
+  const auto thirdCamera = add<Camera>(scene, third, "Camera");
+
+  // The third is swapped into the first's place, then removed from there.
+  first->removeComponent(firstCamera);
+  third->removeComponent(thirdCamera);
+
+  EXPECT_EQ(scene.objectManager->getObjectsWith(ComponentType::camera), std::vector<Object*>{ second.get() });
+  expectExact(*scene.objectManager);
+}
+
+TEST(ObjectsWithComponent, AnObjectHeldAcrossAReloadStaysOffTheLists)
+{
+  const auto scene = fixtures::makeScene();
+  const auto held = fixtures::addObject(scene, "Held");
+  const auto saved = scene.objectManager->serialize().at("objects");
+
+  scene.objectManager->restoreFromJSON(saved);
+  add<Camera>(scene, held, "Camera");
+
+  EXPECT_TRUE(scene.objectManager->getObjectsWith(ComponentType::camera).empty());
+  EXPECT_EQ(scene.objectManager->getObjectsWith(ComponentType::transform).size(), 1u);
+  expectExact(*scene.objectManager);
+}
+
+TEST(ObjectsWithComponent, AnObjectTakenByASecondManagerMovesToItsLists)
+{
+  const auto scene = fixtures::makeScene();
+  const auto other = fixtures::makeScene();
+  const auto object = fixtures::addObject(scene, "Object");
+  const auto camera = add<Camera>(scene, object, "Camera");
+
+  other.objectManager->addObject(object);
+  ASSERT_FALSE(lists(*scene.objectManager, ComponentType::camera, object));
+  ASSERT_FALSE(lists(*scene.objectManager, ComponentType::transform, object));
+  ASSERT_TRUE(lists(*other.objectManager, ComponentType::camera, object));
+
+  object->removeComponent(camera);
+  EXPECT_TRUE(scene.objectManager->getObjectsWith(ComponentType::camera).empty());
+  EXPECT_FALSE(lists(*other.objectManager, ComponentType::camera, object));
+  EXPECT_TRUE(lists(*other.objectManager, ComponentType::transform, object));
+}
+
+TEST(ObjectsWithComponent, PhysicsStepsBodiesInListOrder)
+{
+  const auto scene = fixtures::makeScene();
+  const auto blocker = fixtures::addObject(scene, "Blocker", { 3.0f, 0.0f, 0.0f });
+  const auto mover = fixtures::addObject(scene, "Mover");
+
+  std::vector<std::shared_ptr<RigidBody>> bodies;
+  for (const auto& object : { blocker, mover })
+  {
+    fixtures::addSphereCollider(object, 0.5f);
+    bodies.push_back(fixtures::addRigidBody(object));
+    bodies.back()->setDoGravity(false);
+  }
+  bodies[0]->setVelocity({ 0.0f, 10.0f, 0.0f });
+  bodies[1]->setVelocity({ 5.0f, 0.0f, 0.0f });
+
+  // Puts the mover ahead of the blocker in the type list.
+  blocker->removeComponent(bodies[0]);
+  blocker->addComponent(bodies[0]);
+
+  PhysicsSystem::fixedUpdate(*scene.objectManager, PhysicsSystem::referenceStep);
+
+  // The blocker has left the mover's way by the time the mover's move is tested.
+  fixtures::expectNear(fixtures::positionOf(blocker), { 3.0f, 10.0f, 0.0f });
+  fixtures::expectNear(fixtures::positionOf(mover), { 5.0f, 0.0f, 0.0f });
 }
 
 // Each selection below adds the losing object's component first, so the type list starts with it.
