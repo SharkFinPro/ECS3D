@@ -28,7 +28,7 @@ if(NOT DOTNET_EXE)
     message(FATAL_ERROR
       "\n[FindDotnet] dotnet CLI not found.\n"
       "${_install_hint}\n"
-      "Or set -DDOTNET_ROOT=<path> when running cmake.\n"
+      "Or pass -DDOTNET_EXE=<path to dotnet>, or set the DOTNET_ROOT environment variable to its folder.\n"
     )
 endif()
 
@@ -49,7 +49,11 @@ endif()
 string(REGEX MATCH "^([0-9]+)" DOTNET_MAJOR "${DOTNET_VERSION_RAW}")
 ecs3d_check_dotnet_sdk_version("${DOTNET_VERSION_RAW}" _version_error)
 if(_version_error)
-    message(FATAL_ERROR "\n[FindDotnet] ${_version_error}\n")
+    message(FATAL_ERROR
+      "\n[FindDotnet] ${_version_error}\n"
+      "Checked: ${DOTNET_EXE}\n"
+      "To use another one, pass -DDOTNET_EXE=<path to dotnet>.\n"
+    )
 endif()
 message(STATUS "[FindDotnet] Found .NET SDK ${DOTNET_VERSION_RAW}")
 
@@ -246,8 +250,8 @@ if(NOT NETHOST_INCLUDE OR NOT NETHOST_LIB)
       "  Runtime: ${DOTNET_RUNTIME_VERSION}\n\n"
       "Make sure the .NET SDK (not just Runtime) is installed:\n"
       "  https://dotnet.microsoft.com/download\n\n"
-      "If the SDK is in a non-standard location, set:\n"
-      "  -DDOTNET_ROOT=/path/to/dotnet\n"
+      "If the SDK is in a non-standard location, set the environment variable:\n"
+      "  DOTNET_ROOT=/path/to/dotnet\n"
     )
 endif()
 

@@ -1,4 +1,4 @@
-# Runs FindDotnet.cmake against a fake dotnet and checks which SDK versions it accepts.
+# Runs FindDotnet.cmake against a fake dotnet and checks which SDK and runtime versions it accepts.
 # Run as: cmake -D MODULE_DIR=... -D WORK_DIR=... -P DotnetVersionTest.cmake
 
 cmake_minimum_required(VERSION 3.29)
@@ -12,19 +12,38 @@ endforeach()
 file(REMOVE_RECURSE "${WORK_DIR}")
 file(MAKE_DIRECTORY "${WORK_DIR}")
 
-# The fake answers every command with its version. The "--" below keeps cmake from reading the dotnet arguments.
-file(WRITE "${WORK_DIR}/fake_dotnet.cmake"
-  "execute_process(COMMAND \"\${CMAKE_COMMAND}\" -E echo \"\${FAKE_VERSION}\")\n")
+# The fake lists FAKE_RUNTIMES for --list-runtimes and answers everything else with FAKE_VERSION. The "--" below
+# keeps cmake from reading the dotnet arguments.
+file(WRITE "${WORK_DIR}/fake_dotnet.cmake" [=[
+math(EXPR last "${CMAKE_ARGC} - 1")
+if ("${CMAKE_ARGV${last}}" STREQUAL "--list-runtimes")
+  execute_process(COMMAND "${CMAKE_COMMAND}" -E cat "${FAKE_RUNTIMES}")
+else()
+  execute_process(COMMAND "${CMAKE_COMMAND}" -E echo "${FAKE_VERSION}")
+endif()
+]=])
 
 set(_failures "")
 
-# Configures with FindDotnet.cmake from moduleDir and expects `expected` in its output. A script-mode run has no
-# system name, so an accepted SDK still stops later, at the platform check.
-function(expect_output moduleDir version expected)
+# Runs FindDotnet.cmake from moduleDir against an SDK of `version` with the `runtimes` installed, and expects
+# `expected` in its output. A script-mode run has no system name, so it is given one. The nethost paths are preset,
+# which skips the host pack search and its NuGet restore.
+function(expect_output moduleDir version runtimes expected)
+  set(listing "")
+  foreach (runtime IN LISTS runtimes)
+    string(APPEND listing "Microsoft.NETCore.App ${runtime} [/dotnet/shared/Microsoft.NETCore.App]\n")
+  endforeach()
+  file(WRITE "${WORK_DIR}/runtimes.txt" "${listing}")
+
   set(script "${WORK_DIR}/find.cmake")
   file(WRITE "${script}"
     "cmake_minimum_required(VERSION 3.29)\n"
-    "set(DOTNET_EXE \"\${CMAKE_COMMAND}\" \"-DFAKE_VERSION=${version}\" -P \"${WORK_DIR}/fake_dotnet.cmake\" --)\n"
+    "set(CMAKE_SYSTEM_NAME Linux)\n"
+    "set(CMAKE_SYSTEM_PROCESSOR x86_64)\n"
+    "set(NETHOST_INCLUDE unused)\n"
+    "set(NETHOST_LIB unused)\n"
+    "set(DOTNET_EXE \"\${CMAKE_COMMAND}\" \"-DFAKE_VERSION=${version}\"\n"
+    "  \"-DFAKE_RUNTIMES=${WORK_DIR}/runtimes.txt\" -P \"${WORK_DIR}/fake_dotnet.cmake\" --)\n"
     "include(\"${moduleDir}/FindDotnet.cmake\")\n")
   execute_process(COMMAND "${CMAKE_COMMAND}" -P "${script}" OUTPUT_VARIABLE out ERROR_VARIABLE err)
   # message() wraps long errors, so compare with the whitespace collapsed.
@@ -38,11 +57,17 @@ endfunction()
 function(expect_cases moduleDir major)
   math(EXPR previous "${major} - 1")
   set(required ">= ${major}.0 is required. Install the .NET SDK (>= ${major})")
-  expect_output("${moduleDir}" "8.0.100" ".NET SDK 8.0.100 found, but ${required}")
-  expect_output("${moduleDir}" "${previous}.0.300" ".NET SDK ${previous}.0.300 found, but ${required}")
-  expect_output("${moduleDir}" "${major}.0.100" "Found .NET SDK ${major}.0.100")
-  expect_output("${moduleDir}" "${major}.0.100-preview.1" "Found .NET SDK ${major}.0.100-preview.1")
-  expect_output("${moduleDir}" "unknown" "Could not read a .NET SDK version from 'unknown'")
+  set(current "8.0.5;${previous}.0.3;${major}.0.1")
+  expect_output("${moduleDir}" "8.0.100" "${current}" ".NET SDK 8.0.100 found, but ${required}")
+  expect_output("${moduleDir}" "${previous}.0.300" "${current}" ".NET SDK ${previous}.0.300 found, but ${required}")
+  expect_output("${moduleDir}" "${previous}.0.300" "${current}" "pass -DDOTNET_EXE=<path to dotnet>")
+  expect_output("${moduleDir}" "${previous}.0.300" "${current}" "fake_dotnet.cmake")
+  expect_output("${moduleDir}" "${major}.0.100" "${current}" "Found .NET SDK ${major}.0.100")
+  expect_output("${moduleDir}" "${major}.0.100-preview.1" "${current}" "Found .NET SDK ${major}.0.100-preview.1")
+  expect_output("${moduleDir}" "unknown" "${current}" "Could not read a .NET SDK version from 'unknown'")
+  expect_output("${moduleDir}" "${major}.0.100" "${current}" "Runtime version: ${major}.0.1")
+  expect_output("${moduleDir}" "${major}.0.100" "8.0.5;${previous}.0.3"
+    "No Microsoft.NETCore.App runtime >= ${major} found")
   set(_failures "${_failures}" PARENT_SCOPE)
 endfunction()
 
