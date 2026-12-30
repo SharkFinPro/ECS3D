@@ -100,6 +100,9 @@ public:
   // it's safe to call every frame.
   void useFreeFlyCamera(GpuAssetCache& assetCache);
 
+  // How far the free-fly view draws, applied by the next camera call. The client never calls it.
+  void setFreeFlyFarPlane(float farPlane);
+
   // Shows or hides the renderer's ground grid. Cheap enough to call every frame.
   static void setGridVisible(GpuAssetCache& assetCache, bool visible);
 
@@ -113,7 +116,7 @@ public:
 
   // What the viewport is currently looking through: the last view matrix updateCamera pushed for a
   // component camera, or the free-fly camera's own live view matrix when no component camera is active.
-  // Projection is the last values applied (or rejected) by applyProjection, else the free-fly defaults -
+  // Projection is the last values applied (or rejected) by applyProjection, else the free-fly projection -
   // the same fallback updateCamera/enableFreeFlyCamera use before the first frame. The editor's viewport
   // gizmo builds its gizmo::View from this rather than reaching into vke itself.
   struct ViewParams {
@@ -153,7 +156,7 @@ private:
   void noteCamera(const std::optional<uuids::uuid>& camera);
 
   // Re-enables the built-in free-fly camera if it was disabled, and always applies the free-fly
-  // projection default - even when the camera was already enabled, so switching back from a component
+  // projection - even when the camera was already enabled, so switching back from a component
   // camera still resets the projection it may have changed.
   void enableFreeFlyCamera(const std::shared_ptr<vke::VulkanEngine>& renderer);
 
@@ -185,6 +188,7 @@ private:
   // Which camera viewParams() should read from: true once enableFreeFlyCamera has (re-)taken over,
   // false the frame updateCamera pushes a component camera's pose - see m_componentCameraView.
   bool m_freeFlyActive = true;
+  float m_freeFlyFarPlane = 1000.0f;
   glm::mat4 m_componentCameraView{ 1.0f };
 
   // variableUpdate adds every uuid it draws; m_lights and GpuAssetCache's per-object caches are

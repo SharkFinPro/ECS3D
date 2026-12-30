@@ -427,10 +427,24 @@ void SettingsPanel::displayViewport()
 
   ImGui::Spacing();
 
+  ImGui::TextColored(theme::t2, "How far the Editor Camera draws, in world units. Looking through a scene camera "
+                                 "uses that camera's Far Plane.");
+
+  ImGui::Spacing();
+
+  float viewDistance = editorCameraSettings::readViewDistance(*m_settings);
+  if (gc::labeledDrag("View Distance", &viewDistance, 10.0f))
+  {
+    editorCameraSettings::writeViewDistance(*m_settings, viewDistance);
+  }
+
+  ImGui::Spacing();
+
   if (ImGui::Button("Reset to default"))
   {
     editorCameraSettings::writeSpeed(*m_settings, editorCameraSettings::defaultSpeed);
     m_renderer->getCamera()->setSpeed(editorCameraSettings::defaultSpeed);
+    editorCameraSettings::writeViewDistance(*m_settings, editorCameraSettings::defaultViewDistance);
   }
 
   ImGui::Spacing();

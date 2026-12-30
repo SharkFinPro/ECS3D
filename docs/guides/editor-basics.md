@@ -64,6 +64,8 @@ The scene window is the viewport. By default it looks through the Editor Camera,
 - Hold the right mouse button over the viewport and move the mouse to look around. The W, A, S and D keys
   move the camera.
 - Camera speed is a slider in Settings, under Viewport (range 0.1 to 20, default 1).
+- View Distance, in the same place, sets how far the Editor Camera draws in world units (range 100 to 100000,
+  default 1000). A scene camera uses its own Far Plane.
 - Ctrl+click an object to select it, or Ctrl+click empty space to clear the selection. Ctrl+Shift+click
   toggles the object in or out of the current selection. A plain click only focuses the viewport or grabs a
   gizmo handle.
@@ -272,8 +274,8 @@ in your scripts appear here too.
 Open Window, then Settings. It has six sections.
 
 - Appearance: the editor's colors.
-- Viewport: camera speed, Show Grid, the Stats readout (frame, server tick and network figures in the viewport
-  corner), Preview effects (looping particle effects play while the scene is stopped) and the gizmo
+- Viewport: camera speed, View Distance, Show Grid, the Stats readout (frame, server tick and network figures in
+  the viewport corner), Preview effects (looping particle effects play while the scene is stopped) and the gizmo
   snap options. The grid shows only through the Editor Camera.
 - Display: Vertical sync and a frame rate limit (10 to 1000 fps, or Unlimited frame rate). Type a limit and press
   Enter or click away to apply it. The section shows the present mode in use; if the display cannot turn vsync off,

@@ -739,6 +739,71 @@ TEST_F(SettingsStoreTest, EditorCameraSpeedRejectsANonFiniteValue)
   EXPECT_FLOAT_EQ(store.get<float>(editorCameraSettings::key, -1.0f), editorCameraSettings::defaultSpeed);
 }
 
+TEST_F(SettingsStoreTest, EditorViewDistanceFallsBackToTheDefault)
+{
+  const SettingsStore store(m_file);
+
+  EXPECT_FLOAT_EQ(editorCameraSettings::readViewDistance(store), editorCameraSettings::defaultViewDistance);
+}
+
+TEST_F(SettingsStoreTest, EditorViewDistanceRoundTripsThroughTheFile)
+{
+  {
+    SettingsStore store(m_file);
+    editorCameraSettings::writeSpeed(store, 4.5f);
+    editorCameraSettings::writeViewDistance(store, 5000.0f);
+    store.flush();
+  }
+
+  const SettingsStore reloaded(m_file);
+  EXPECT_FLOAT_EQ(editorCameraSettings::readViewDistance(reloaded), 5000.0f);
+  EXPECT_FLOAT_EQ(editorCameraSettings::readSpeed(reloaded), 4.5f);
+}
+
+TEST_F(SettingsStoreTest, EditorViewDistanceClampsAnOutOfRangeStoredValue)
+{
+  writeFile(R"({"editor.viewport.viewDistance": 9000000.0})");
+
+  const SettingsStore store(m_file);
+
+  EXPECT_FLOAT_EQ(editorCameraSettings::readViewDistance(store), editorCameraSettings::maxViewDistance);
+
+  writeFile(R"({"editor.viewport.viewDistance": 1.0})");
+  const SettingsStore below(m_file);
+  EXPECT_FLOAT_EQ(editorCameraSettings::readViewDistance(below), editorCameraSettings::minViewDistance);
+
+  // Positive control: an in-range value comes back unchanged.
+  writeFile(R"({"editor.viewport.viewDistance": 2500.0})");
+  const SettingsStore inRange(m_file);
+  EXPECT_FLOAT_EQ(editorCameraSettings::readViewDistance(inRange), 2500.0f);
+}
+
+TEST_F(SettingsStoreTest, EditorViewDistanceClampsOnWrite)
+{
+  SettingsStore store(m_file);
+
+  editorCameraSettings::writeViewDistance(store, -3.0f);
+
+  // The read clamps again, so check what the write itself stored.
+  EXPECT_FLOAT_EQ(store.get<float>(editorCameraSettings::viewDistanceKey, -1.0f),
+                  editorCameraSettings::minViewDistance);
+
+  editorCameraSettings::writeViewDistance(store, 9000000.0f);
+
+  EXPECT_FLOAT_EQ(store.get<float>(editorCameraSettings::viewDistanceKey, -1.0f),
+                  editorCameraSettings::maxViewDistance);
+}
+
+TEST_F(SettingsStoreTest, EditorViewDistanceRejectsANonFiniteValue)
+{
+  SettingsStore store(m_file);
+
+  editorCameraSettings::writeViewDistance(store, std::numeric_limits<float>::infinity());
+
+  EXPECT_FLOAT_EQ(store.get<float>(editorCameraSettings::viewDistanceKey, -1.0f),
+                  editorCameraSettings::defaultViewDistance);
+}
+
 TEST_F(SettingsStoreTest, DebugScriptsIsOffUntilTheUserTurnsItOnAndSurvivesAReload)
 {
   {

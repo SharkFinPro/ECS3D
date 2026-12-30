@@ -59,7 +59,8 @@ section nav beside the selected section's content, opening centered at a font-re
 (a saved panel layout wins; `SettingsPanelLayout.h` holds that math) with the Keybinds columns sized from
 their content, reading and writing `ECS3DSettings` directly since
 preferences are local, not replicated; Appearance edits the `EditorTheme.h` palette tokens live; Viewport drags
-the free-fly camera speed (`EditorCameraSettings`, applied to `vke::Camera::setSpeed` immediately) and the
+the free-fly camera speed (`EditorCameraSettings`, applied to `vke::Camera::setSpeed` immediately), sets the
+free-fly view distance (also `EditorCameraSettings`, read by `EditorApp` every frame) and drags the
 viewport gizmo's Snap toggle + translate/rotate/scale step sizes (`EditorGizmoSettings`); the terrain brush
 preferences (`EditorTerrainSettings`, no panel yet) are described in
 [terrain.md](terrain.md#terrain-mode-and-the-brush); Display holds vsync and the

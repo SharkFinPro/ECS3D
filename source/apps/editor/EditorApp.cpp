@@ -949,6 +949,8 @@ void EditorApp::dropStaleViewCamera(const ObjectManager* objectManager)
 
 void EditorApp::applyViewCamera(const ObjectManager* objectManager)
 {
+  m_renderSystem->setFreeFlyFarPlane(editorCameraSettings::readViewDistance(*m_settings));
+
   // Look through the selected scene camera, or hand the viewport back to the editor's free-fly camera.
   if (objectManager && m_viewCameraObject)
   {
