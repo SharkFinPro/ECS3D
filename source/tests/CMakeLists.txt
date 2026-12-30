@@ -306,6 +306,7 @@ add_executable(${PROJECT_NAME}
   TransformInterpolatorTest.cpp
   StatusPayloadTest.cpp
   SceneDeleteTest.cpp
+  SceneLoadingTest.cpp
   SceneManagerTest.cpp
   SceneRenameTest.cpp
   ScenePreviewRequestsTest.cpp

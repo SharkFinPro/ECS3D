@@ -1,0 +1,108 @@
+#ifndef SCENELOADING_H
+#define SCENELOADING_H
+
+#include <terrain/TerrainTypes.h>
+#include <terrain/TerrainVolume.h>
+#include <glm/vec3.hpp>
+#include <functional>
+#include <optional>
+#include <uuid.h>
+
+class ObjectManager;
+namespace terrain
+{
+  class TerrainStore;
+}
+
+// Ground within this distance of the camera has to show before a view counts as loaded.
+inline constexpr float loadingRadius = 64.0f * 5.0f;  // 64 m in world units
+// A view that is still not loaded after this long is shown anyway.
+inline constexpr double loadingTimeLimitSeconds = 15.0;
+
+// How much of one frame's scene is there to be seen.
+struct SceneLoadingStatus
+{
+  bool ready = false;
+  float progress = 0.0f;  // [0, 1]
+};
+
+// The share of a terrain's surface near localPoint that does not show yet, 0 when all of it does. held covers the
+// samples of the chunks the view holds there, and point and radius are in the terrain's local space.
+using SurfacePendingQuery = std::function<float(const uuids::uuid& terrain, const terrain::SampleBox& held,
+                                                glm::vec3 localPoint, float radius)>;
+
+// Whether every chunk the stream sends within radius of camera is there. The stream sends the chunks nearest focus
+// first, so one farther out than any near chunk can be proves it. Both points are in the terrain's local space.
+[[nodiscard]] bool nearChunksArrived(const terrain::TerrainVolume& volume, glm::vec3 focus, glm::vec3 camera,
+                                     float radius);
+
+// The sample box around the held chunks within radius of localPoint; empty when there is none.
+[[nodiscard]] terrain::SampleBox nearChunkBounds(const terrain::TerrainVolume& volume, glm::vec3 localPoint,
+                                                 float radius);
+
+// The status of the terrains the objects draw, seen from camera (world space). streamFocusWorld is the point the
+// server ordered the chunk stream from; without one it ordered each terrain from its own origin. To be called after
+// the frame's render submission, so every held chunk has reached its surface.
+[[nodiscard]] SceneLoadingStatus sceneLoadingStatus(const ObjectManager& objects, const terrain::TerrainStore& store,
+                                                    glm::vec3 camera,
+                                                    const std::optional<glm::vec3>& streamFocusWorld,
+                                                    const SurfacePendingQuery& surfacePending);
+
+// Whether a view is still loading its scene, and so should stay covered.
+class LoadingGate
+{
+public:
+  enum class Event
+  {
+    none,
+    loaded,
+    timedOut
+  };
+
+  // clock answers in seconds and only ever rises.
+  explicit LoadingGate(std::function<double()> clock);
+
+  // A join or a new project: covered until a snapshot is applied and the scene it brings is ready.
+  void begin();
+
+  // streamFocusWorld as sceneLoadingStatus takes it. Ignored unless a snapshot is awaited.
+  void snapshotApplied(const std::optional<glm::vec3>& streamFocusWorld);
+
+  // Uncovers without a result, for a view that has nothing left to wait for.
+  void cancel();
+
+  // Once per covered frame. Releases when the scene was ready on two frames in a row, or at the time limit.
+  Event update(const SceneLoadingStatus& status);
+
+  [[nodiscard]] bool covering() const;
+
+  [[nodiscard]] bool awaitingSnapshot() const;
+
+  // True once the latest begin() ended with everything ready, not by the time limit or cancel().
+  [[nodiscard]] bool loaded() const;
+
+  // [0, 1], never falling until the next begin().
+  [[nodiscard]] float progress() const;
+
+  [[nodiscard]] double elapsedSeconds() const;
+
+  [[nodiscard]] const std::optional<glm::vec3>& streamFocusWorld() const;
+
+private:
+  enum class State
+  {
+    idle,
+    awaitingSnapshot,
+    loading,
+    loaded
+  };
+
+  std::function<double()> m_clock;
+  State m_state = State::idle;
+  double m_beganAt = 0.0;
+  float m_progress = 0.0f;
+  bool m_readyLastFrame = false;
+  std::optional<glm::vec3> m_streamFocusWorld;
+};
+
+#endif //SCENELOADING_H

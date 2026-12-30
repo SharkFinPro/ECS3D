@@ -7,6 +7,7 @@
 #include <Lane.h>
 #include <Protocol.h>
 #include <Replication.h>
+#include <SceneLoading.h>
 #include <ScriptFaultView.h>
 #include <StatsOverlay.h>
 #include <TrafficRates.h>
@@ -152,6 +153,9 @@ private:
 
   ScriptFaultView m_scriptFaults;
 
+  // Covers the scene from a join or a new project until the ground around the player shows.
+  LoadingGate m_loading{steadyClockSeconds};
+
   // Sound stops with the connection, while the last view stays on screen.
   bool m_connectionLost = false;
 
@@ -192,7 +196,12 @@ private:
   // The Detailed mode's chart, state-update interval, inbound types and last snapshot size.
   void displayDetailedStats();
 
-  void variableUpdate() const;
+  void variableUpdate();
+
+  // Lifts the loading screen once the frame's submission shows the scene, and draws it until then.
+  void updateLoading();
+
+  void displayLoading() const;
 
   // Plays the scene's sounds as of the frame about to render.
   void updateAudio() const;

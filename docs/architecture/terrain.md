@@ -207,6 +207,29 @@ brought into the terrain owner's local frame by `streamFocus`, or the world orig
   the terrain's origin (`captureVolumes`, `replacedVolumes`).
 - The server logs `Streamed N terrain chunk(s) to connection C` when a stream runs out.
 
+### Loading a view
+
+The client covers the scene with a loading screen from its join, and from each new project load id, until the
+ground around its camera shows ([SceneLoading.h](../../source/libs/render/SceneLoading.h)). Other snapshots do not
+cover it. The scene is still submitted underneath, or nothing would build. No input is sent while covered. A view is
+ready when the snapshot is applied and, for each terrain an object draws:
+
+- **The near chunks have arrived.** A near chunk is one within `loadingRadius` of the camera. The terrain holds its
+  description's chunk count, or a chunk has arrived whose center is farther from the stream's focus than any near
+  chunk's can be. The stream sends nearest first, so the near ones came before it. The focus is the player's
+  position at the join snapshot, and the terrain's origin after a project load. A description with chunks and none
+  received is never ready.
+- **The surface shows them.** The drawn surface's bounds hold the near chunks, and `pendingFraction(point, radius)`
+  there is 0. A terrain with no chunk near the camera waits for no surface.
+
+The answer has to hold on two frames in a row. Models and textures need no wait of their own, since the engine loads
+them inside the first frame that draws them. After `loadingTimeLimitSeconds` the screen lifts anyway with a warning.
+
+The order proof can be wrong in two cases, which show the view early. An edit of a far chunk is echoed ahead of the
+stream. A client that joins while an editor still uploads the project receives chunks in the upload's order, not
+from its player outward. A terrain late in the stream (terrains are sent one after another) holds the screen until
+its first chunks arrive, since a description carries no bounds.
+
 ### Editor upload
 
 An editor's File > Open (not `--project`, whose server reads the files itself) carries terrain by upload.
@@ -674,6 +697,8 @@ the store when the op is sent:
 | `maxTerrainChunksEntries` | 1024 | `TerrainReplication.h` |
 | `defaultStreamBudgetBytes` | 256 KiB per pump | `TerrainStreamPlan.h` |
 | `terrainEchoInterval` | 50 ms | `TerrainEditEcho.h` |
+| `loadingRadius` | 64 m (320 units) | `render/SceneLoading.h` |
+| `loadingTimeLimitSeconds` | 15 s | `render/SceneLoading.h` |
 | `maxRestoreChunks` / `maxRestoreBytes` | 16384 / 16 MiB | `TerrainMaterialRemap.h` |
 | `maxSetChunksMessageBytes` | 32 MiB | `edits/TerrainSetChunks.h` |
 | `maxPinnedBytes` | 512 MiB | `edits/EditHistory.h` |
