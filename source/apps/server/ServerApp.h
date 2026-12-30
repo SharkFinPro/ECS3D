@@ -257,6 +257,8 @@ private:
 
   void fixedUpdate(float dt, uint64_t tick) const;
 
+  void updateScripts(SceneAsset& scene, float dt) const;
+
   // Starts, pauses or resumes the ConstantMotion clock with the scene.
   void controlMotion(const SceneControlPlan& plan, bool wasStopped);
 

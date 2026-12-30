@@ -856,19 +856,7 @@ void ServerApp::fixedUpdate(const float dt, const uint64_t tick) const
       m_constantMotion.step(objectManager, tick, dt);
     }
 
-    {
-      ECS3D_PROFILE_SCOPE("Scripts");
-
-      {
-        ECS3D_PROFILE_SCOPE("variableUpdate");
-        m_scriptSystem->variableUpdate(*scene);
-      }
-
-      {
-        ECS3D_PROFILE_SCOPE("fixedUpdate");
-        m_scriptSystem->fixedUpdate(*scene, dt);
-      }
-    }
+    updateScripts(*scene, dt);
 
     {
       ECS3D_PROFILE_SCOPE("Physics");
@@ -899,6 +887,21 @@ void ServerApp::fixedUpdate(const float dt, const uint64_t tick) const
   catch (const std::exception& e)
   {
     Log::error(LogCategory::server, e.what());
+  }
+}
+
+void ServerApp::updateScripts(SceneAsset& scene, const float dt) const
+{
+  ECS3D_PROFILE_SCOPE("Scripts");
+
+  {
+    ECS3D_PROFILE_SCOPE("variableUpdate");
+    m_scriptSystem->variableUpdate(scene);
+  }
+
+  {
+    ECS3D_PROFILE_SCOPE("fixedUpdate");
+    m_scriptSystem->fixedUpdate(scene, dt);
   }
 }
 
