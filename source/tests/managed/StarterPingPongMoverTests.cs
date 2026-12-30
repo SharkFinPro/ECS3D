@@ -207,18 +207,6 @@ public class StarterPingPongMoverTests : StarterMotionTargetsFixture
   }
 
   [Fact]
-  public void PingPongMover_ARiderThatIsAChildIsNotCarried()
-  {
-    var script = SidewaysPlatform(true);
-    LocalPositions["above"] = new Vector3(0f, 0.5f, 0f);
-
-    Tick(script, 0.25f);
-
-    AssertVec(new Vector3(0.5f, 0f, 0f), Positions["me"]);
-    AssertVec(new Vector3(0f, 1.5f, 0f), Positions["above"]);
-  }
-
-  [Fact]
   public void PingPongMover_TheTopComesFromABoxColliderOffsetAndSize()
   {
     var script = SidewaysPlatform(true);

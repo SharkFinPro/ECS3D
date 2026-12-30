@@ -1,5 +1,5 @@
 // Moves between its start and start + Offset (both in its parent's frame), pausing at each end with `after`, and
-// can carry bodies resting on top. Carried riders must be root objects, whose world and local positions match.
+// can carry bodies resting on top by how far it moves them in the world.
 using System;
 using System.Collections.Generic;
 using System.Numerics;
@@ -28,7 +28,6 @@ public class PingPongMover : ScriptBase
     private bool m_carryRiders = true;
 
     private Vector3 m_start = Vector3.Zero;
-    private Vector3 m_current = Vector3.Zero;
     private float m_progress;
     private float m_direction = 1.0f;
     private bool m_paused;
@@ -38,7 +37,6 @@ public class PingPongMover : ScriptBase
     public override void start()
     {
         m_start = transform.getLocalPosition();
-        m_current = m_start;
         m_progress = 0.0f;
         m_direction = 1.0f;
         m_paused = false;
@@ -76,10 +74,10 @@ public class PingPongMover : ScriptBase
             }
 
             float shaped = m_ease ? m_progress * m_progress * (3.0f - 2.0f * m_progress) : m_progress;
-            Vector3 position = m_start + m_offset * shaped;
-            displacement = position - m_current;
-            m_current = position;
-            transform.setLocalPosition(position);
+            // Measured in the world around this move alone, so a moving parent is not counted.
+            Vector3 before = transform.getWorldPosition();
+            transform.setLocalPosition(m_start + m_offset * shaped);
+            displacement = transform.getWorldPosition() - before;
         }
 
         if (m_carryRiders && displacement != Vector3.Zero && m_riders.Count > 0)
@@ -117,21 +115,47 @@ public class PingPongMover : ScriptBase
 
     private void carryRiders(Vector3 displacement)
     {
+        Dictionary<string, Transform> onTop = ridersOnTop();
+        foreach ((string uuid, Transform rider) in onTop)
+        {
+            if (!movedWithAncestor(uuid, onTop))
+            {
+                rider.setWorldPosition(rider.getWorldPosition() + displacement);
+            }
+        }
+    }
+
+    // Read before any rider moves. Destroyed riders are forgotten.
+    private Dictionary<string, Transform> ridersOnTop()
+    {
         float top = topHeight();
+        var onTop = new Dictionary<string, Transform>();
         for (int i = m_riders.Count - 1; i >= 0; i--)
         {
             if (!World.tryGetTransform(m_riders[i], out Transform rider))
             {
                 m_riders.RemoveAt(i);
-                continue;
             }
-
-            Vector3 position = rider.getWorldPosition();
-            bool isRoot = Vector3.DistanceSquared(position, rider.getLocalPosition()) < 1e-6f;
-            if (isRoot && position.Y >= top)
+            else if (rider.getWorldPosition().Y >= top)
             {
-                rider.setLocalPosition(position + displacement);
+                onTop.Add(m_riders[i], rider);
             }
         }
+
+        return onTop;
+    }
+
+    // A child moves with its parent, so under this platform or another carried rider it must not be moved again.
+    private bool movedWithAncestor(string uuid, Dictionary<string, Transform> carried)
+    {
+        for (string parent = World.getParent(uuid); parent.Length > 0; parent = World.getParent(parent))
+        {
+            if (parent == EntityId || carried.ContainsKey(parent))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

@@ -13,7 +13,7 @@ namespace ECS3DManagedTests;
 // A small stand-in scene for the world-level starters: named objects with positions, prefab spawns that mint
 // uuids ("spawned-1", ...), and destroys. It replaces FakeNatives' World and Transform tables, which answer
 // every uuid alike, and restores them on dispose. Log writes are captured, level 3 being a warning.
-internal sealed unsafe class WorldModel : IDisposable
+internal sealed unsafe partial class WorldModel : IDisposable
 {
   private static WorldModel? s_current;
 
@@ -165,7 +165,7 @@ internal sealed unsafe class WorldModel : IDisposable
   // #lizard forgives
   [UnmanagedCallersOnly]
   private static IntPtr Raycast(float ox, float oy, float oz, float dx, float dy, float dz, float max, uint mask,
-                                IntPtr ignore, byte includeTriggers) => IntPtr.Zero;
+                                IntPtr ignore, byte includeTriggers) => s_current!.Text(s_current.RaycastAnswer);
 
   [UnmanagedCallersOnly]
   private static IntPtr OverlapSphere(float x, float y, float z, float radius, uint mask, IntPtr ignore,
@@ -217,7 +217,7 @@ internal sealed unsafe class WorldModel : IDisposable
     return TransformAccess.Done;
   }
 
-  // Nothing here has a parent, so a world position lands where a local one does.
+  // Without UseParents nothing has a parent, so a world position lands where a local one does.
   [UnmanagedCallersOnly]
   private static TransformAccess SetWorldPosition(ulong handle, float x, float y, float z)
   {

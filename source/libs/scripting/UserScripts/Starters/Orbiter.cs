@@ -1,6 +1,5 @@
 // Circles a point or a named object, following it if it moves, and can turn to face its direction of travel.
-// The center is read in world space and the position is written locally, so the orbiter should be a root
-// object; a parented orbiter orbits in its parent's frame, offset by the parent.
+// Around a named object the orbit is in the world. Around the fixed Center it is in the parent's frame.
 using System;
 using System.Numerics;
 using ScriptBridge;
@@ -40,11 +39,6 @@ public class Orbiter : ScriptBase
         {
             Log.warn("Orbiter: this object has a RigidBody, so physics and the script will fight over its position.");
         }
-
-        if (hasParent())
-        {
-            Log.warn("Orbiter: this object has a parent, so it orbits in its parent's frame; make it a root object.");
-        }
     }
 
     public override void fixedUpdate(float dt)
@@ -66,20 +60,30 @@ public class Orbiter : ScriptBase
         double degrees = (m_startAngle + 360.0 * turns) % 360.0;
         float angle = (float)(degrees * (Math.PI / 180.0));
         Vector3 radial = u * MathF.Cos(angle) + v * MathF.Sin(angle);
-        transform.setLocalPosition(center + radial * m_radius);
+        Vector3 position = center + radial * m_radius;
+        bool inWorld = !string.IsNullOrEmpty(m_centerObject);
+        if (inWorld)
+        {
+            transform.setWorldPosition(position);
+        }
+        else
+        {
+            transform.setLocalPosition(position);
+        }
 
         if (m_faceTravel)
         {
             Vector3 travel = v * MathF.Cos(angle) - u * MathF.Sin(angle);
-            faceAlong(m_radius < 0.0f ? -travel : travel, axis);
+            Vector3 euler = facing(m_radius < 0.0f ? -travel : travel, axis);
+            if (inWorld)
+            {
+                transform.setWorldRotation(euler);
+            }
+            else
+            {
+                transform.setLocalRotation(euler);
+            }
         }
-    }
-
-    // A parent shows up as a world transform that differs from the local one.
-    private bool hasParent()
-    {
-        return Vector3.Distance(transform.getWorldPosition(), transform.getLocalPosition()) > 1e-4f ||
-               Vector3.Distance(transform.getWorldRotation(), transform.getLocalRotation()) > 1e-3f;
     }
 
     // False while a named center is missing, so the object holds still instead of jumping to the fixed Center.
@@ -110,7 +114,7 @@ public class Orbiter : ScriptBase
     }
 
     // Forward is -Z, up is the orbit axis, so the object stays upright in its orbit plane.
-    private void faceAlong(Vector3 travel, Vector3 axis)
+    private static Vector3 facing(Vector3 travel, Vector3 axis)
     {
         Vector3 right = Vector3.Cross(travel, axis);
         Matrix4x4 basis = new Matrix4x4(
@@ -118,7 +122,6 @@ public class Orbiter : ScriptBase
             axis.X, axis.Y, axis.Z, 0.0f,
             -travel.X, -travel.Y, -travel.Z, 0.0f,
             0.0f, 0.0f, 0.0f, 1.0f);
-        Vector3 euler = StarterUtils.quaternionToEuler(Quaternion.CreateFromRotationMatrix(basis));
-        transform.setLocalRotation(euler.X, euler.Y, euler.Z);
+        return StarterUtils.quaternionToEuler(Quaternion.CreateFromRotationMatrix(basis));
     }
 }

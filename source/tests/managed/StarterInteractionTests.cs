@@ -468,7 +468,7 @@ public unsafe class StarterInteractionTests : IDisposable
     AssertVec(new Vector3(-1f, 0f, 0f), new Vector3(ray[3], ray[4], ray[5]));
     Assert.Equal(50f, ray[6]);
     Assert.Equal("laser", args[8]);
-    Assert.Equal(new[] { "Transform.setPosition(mk,1,2,-2)" }, CallsTo("Transform.setPosition"));
+    Assert.Equal(new[] { "Transform.setWorldPosition(mk,1,2,-2)" }, CallsTo("Transform.setWorldPosition"));
     Assert.Equal(new[] { "ModelRenderer.setShouldRender(mk,1)" }, CallsTo("ModelRenderer.setShouldRender"));
   }
 
@@ -507,12 +507,12 @@ public unsafe class StarterInteractionTests : IDisposable
     var laser = NewLaser();
     Aim("target", "Target");
     laser.fixedUpdate(0.1f);
-    Assert.Single(CallsTo("Transform.setPosition"));
+    Assert.Single(CallsTo("Transform.setWorldPosition"));
 
     Miss();
     laser.fixedUpdate(0.1f);
 
-    Assert.Single(CallsTo("Transform.setPosition"));
+    Assert.Single(CallsTo("Transform.setWorldPosition"));
     Assert.Equal("ModelRenderer.setShouldRender(mk,0)", CallsTo("ModelRenderer.setShouldRender").Last());
   }
 
@@ -525,7 +525,7 @@ public unsafe class StarterInteractionTests : IDisposable
     laser.fixedUpdate(0.1f);
 
     Assert.Single(CallsTo("World.raycast"));
-    Assert.Empty(CallsTo("Transform.setPosition"));
+    Assert.Empty(CallsTo("Transform.setWorldPosition"));
     Assert.Empty(CallsTo("ModelRenderer.setShouldRender"));
     Assert.Equal(new[] { "LaserPointer hit 'Target'" }, Infos());
   }
@@ -574,7 +574,7 @@ public unsafe class StarterInteractionTests : IDisposable
     laser.fixedUpdate(0.1f);
 
     Assert.Empty(Infos());
-    Assert.Single(CallsTo("Transform.setPosition"));
+    Assert.Single(CallsTo("Transform.setWorldPosition"));
   }
 
   // ---- ColorOnHit ----

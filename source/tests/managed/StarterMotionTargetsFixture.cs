@@ -22,7 +22,6 @@ public abstract unsafe class StarterMotionTargetsFixture : IDisposable
   protected static readonly Dictionary<string, Vector3> Scales = new();
   protected static readonly Dictionary<string, Vector3> Rotations = new();
   protected static readonly Dictionary<string, Vector3> Velocities = new();
-  protected static readonly Dictionary<string, Vector3> LocalPositions = new();
   private static readonly HashSet<string> Bodies = new();
   protected static readonly List<(string Uuid, Vector3 Delta)> Moves = new();
   protected static readonly List<(string Uuid, Vector3 Force, int Mode)> Forces = new();
@@ -34,7 +33,6 @@ public abstract unsafe class StarterMotionTargetsFixture : IDisposable
     Scales.Clear();
     Rotations.Clear();
     Velocities.Clear();
-    LocalPositions.Clear();
     Bodies.Clear();
     Moves.Clear();
     Forces.Clear();
@@ -45,11 +43,12 @@ public abstract unsafe class StarterMotionTargetsFixture : IDisposable
       getPosition = &TransformGetPosition,
       getScale = &TransformGetScale,
       getRotation = &TransformGetRotation,
-      getLocalPosition = &TransformGetLocalPosition,
+      getLocalPosition = &TransformGetPosition,
       getLocalRotation = &TransformGetRotation,
       setRotation = &TransformSetRotation,
       move = &TransformMove,
       setPosition = &TransformSetPosition,
+      setWorldPosition = &TransformSetPosition,
       acquireHandle = &FakeHandles.Acquire,
       has = (delegate* unmanaged<IntPtr, bool>)(void*)(delegate* unmanaged<IntPtr, byte>)&TransformHas
     };
@@ -94,10 +93,6 @@ public abstract unsafe class StarterMotionTargetsFixture : IDisposable
   [UnmanagedCallersOnly]
   private static TransformAccess TransformGetPosition(ulong handle, Vector3* value) =>
     Out(Positions, handle, value);
-
-  [UnmanagedCallersOnly]
-  private static TransformAccess TransformGetLocalPosition(ulong handle, Vector3* value) =>
-    Out(LocalPositions.ContainsKey(FakeHandles.Uuid(handle)) ? LocalPositions : Positions, handle, value);
 
   [UnmanagedCallersOnly]
   private static TransformAccess TransformGetScale(ulong handle, Vector3* value) => Out(Scales, handle, value);
