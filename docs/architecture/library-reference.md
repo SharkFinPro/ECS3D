@@ -198,8 +198,8 @@ cell, with a 2 texel gutter, in 1024x1024 pages (49 cells each). `AtlasPageWrite
 change to a new TGA file on its own thread, at most four times a second per page, and removes its files when
 released or destroyed. `ThumbnailWorker` makes thumbnails on 2 to 4 threads with a caller-supplied function,
 newest request first, and does not retry a failure until the file changes. `TextureThumbnails` drives these for
-the editor's panels (see [editor.md](editor.md#asset-thumbnails)); its only engine work, loading and releasing a
-page texture, is `ThumbnailPageLoader`. `TexturePreview` holds the Inspector's one full-size copy and uses the same
+the editor's panels (see [editor.md](editor.md#asset-thumbnails)); its only engine work, loading, releasing and
+drawing a page texture, is `ThumbnailPageLoader`. `TexturePreview` holds the Inspector's one full-size copy and uses the same
 loader for it.
 `RenderSystem` gathers each object's render components in one pass over its component map through the
 headless `RenderComponents.h`, and prunes its per-uuid caches only when the set of drawn uuids changes, which the

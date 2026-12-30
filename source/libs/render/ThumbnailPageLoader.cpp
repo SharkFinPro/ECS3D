@@ -1,4 +1,5 @@
 #include "ThumbnailPageLoader.h"
+#include <Log.h>
 #include <VulkanEngine/VulkanEngine.h>
 #include <VulkanEngine/components/assets/AssetManager.h>
 #include <VulkanEngine/components/assets/textures/Texture2D.h>
@@ -29,7 +30,7 @@ TextureThumbnails::PageLoader makeThumbnailPageLoader(std::shared_ptr<vke::Vulka
     }
   };
 
-  loader.drawnId = [textures](const std::uint64_t id) -> std::uint64_t {
+  loader.drawnId = [textures, logged = false](const std::uint64_t id) mutable -> std::uint64_t {
     const auto found = textures->find(id);
     if (found == textures->end())
     {
@@ -40,9 +41,14 @@ TextureThumbnails::PageLoader makeThumbnailPageLoader(std::shared_ptr<vke::Vulka
     {
       return static_cast<std::uint64_t>(found->second->getImGuiTexture());
     }
-    catch (const std::exception&)
+    catch (const std::exception& e)
     {
-      // ImGui has no room for another texture: an icon stands in.
+      // An icon stands in. The next frame asks again.
+      if (!logged)
+      {
+        logged = true;
+        Log::warn(LogCategory::editor, std::string("Could not draw a thumbnail page or preview: ") + e.what());
+      }
       return 0;
     }
   };

@@ -30,6 +30,7 @@ namespace
     int attempts = 0;
     bool throws = false;
     std::uint64_t swaps = 0;  // added to every drawn id, as if the engine had swapped the images
+    bool drawable = true;
 
     TextureThumbnails::PageLoader loader()
     {
@@ -53,7 +54,7 @@ namespace
           return next;
         },
         [this](const std::uint64_t id) { live.erase(id); },
-        [this](const std::uint64_t id) { return id + swaps; }
+        [this](const std::uint64_t id) { return drawable ? id + swaps : 0; }
       };
     }
 
@@ -168,6 +169,21 @@ TEST_F(TextureThumbnailsTest, ATileIsDrawnByTheIdItsPageHasThatFrame)
 
   ASSERT_TRUE(after);
   EXPECT_EQ(after->texture, before->texture + 100);
+  EXPECT_EQ(fake.attempts, 1);
+}
+
+TEST_F(TextureThumbnailsTest, APageThatCannotBeDrawnForAWhileIsNotLoadedAgain)
+{
+  writeTexture(project() / "a.tga", 10);
+  TextureThumbnails thumbnails(cache(), loader(), noWait);
+  thumbnails.sync(project(), 0);
+  ASSERT_TRUE(settle(thumbnails, "a.tga"));
+
+  fake.drawable = false;
+  EXPECT_FALSE(settle(thumbnails, "a.tga"));
+
+  fake.drawable = true;
+  EXPECT_TRUE(frame(thumbnails, "a.tga"));
   EXPECT_EQ(fake.attempts, 1);
 }
 
