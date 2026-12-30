@@ -145,6 +145,10 @@ public class BridgeFieldMarshallingTests
     [ParticleEffectReference]
     public string effect = "";
 
+    [ExposeToEditor("Sound")]
+    [AudioReference]
+    public string sound = "";
+
     [ExposeToEditor("Label")]
     public string label = "";
 
@@ -168,6 +172,7 @@ public class BridgeFieldMarshallingTests
     Assert.Equal("model", byName["model"].GetProperty("asset").GetString());
     Assert.Equal("texture", byName["texture"].GetProperty("asset").GetString());
     Assert.Equal("particleEffect", byName["effect"].GetProperty("asset").GetString());
+    Assert.Equal("audio", byName["sound"].GetProperty("asset").GetString());
     Assert.Equal("string", byName["prefab"].GetProperty("type").GetString());
     Assert.Equal("Prefab", byName["prefab"].GetProperty("displayName").GetString());
     Assert.False(byName["label"].TryGetProperty("asset", out _));
@@ -182,6 +187,24 @@ public class BridgeFieldMarshallingTests
     Assert.Equal("model", new ModelReferenceAttribute().Asset);
     Assert.Equal("texture", new TextureReferenceAttribute().Asset);
     Assert.Equal("particleEffect", new ParticleEffectReferenceAttribute().Asset);
+    Assert.Equal("audio", new AudioReferenceAttribute().Asset);
+  }
+
+  [Fact]
+  public void BuildExposedFieldsJson_TheCollectibleSoundIsAnAudioReference()
+  {
+    using var doc = JsonDocument.Parse(Bridge.BuildExposedFieldsJson(new Collectible()));
+
+    var assets = new System.Collections.Generic.List<string>();
+    foreach (var element in doc.RootElement.EnumerateArray())
+    {
+      if (element.GetProperty("name").GetString() == "m_sound")
+      {
+        assets.Add(element.GetProperty("asset").GetString()!);
+      }
+    }
+
+    Assert.Equal(new[] { "audio" }, assets);
   }
 
   private class ColorFields

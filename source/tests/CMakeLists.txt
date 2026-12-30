@@ -189,6 +189,7 @@ add_executable(${PROJECT_NAME}
   ModelImportCheckTest.cpp
   ProjectErrorListTest.cpp
   ModelRendererBindingsTest.cpp
+  ModelSurfaceTest.cpp
   TransformRigidBodyBindingsTest.cpp
   ObjectHandlesTest.cpp
   LightRendererTest.cpp
@@ -239,6 +240,7 @@ add_executable(${PROJECT_NAME}
   ScriptTimesTest.cpp
   UnresolvedScriptsTest.cpp
   ScriptBindingGapsTest.cpp
+  ScriptedPlayerTest.cpp
   CollisionEventTest.cpp
   CollisionLoopFailureTest.cpp
   CollisionProfileTest.cpp
@@ -561,6 +563,8 @@ if(NOT VKE_STB_INCLUDE_DIR)
 endif()
 set(ECS3D_STB_SOURCE_DIR "${VKE_STB_INCLUDE_DIR}")
 
+add_subdirectory(player)
+
 # What ECS3DTests and ECS3DIntegrationTests share, compiled once for both.
 add_library(ECS3DTestSupport STATIC
   TestScene.cpp
@@ -596,6 +600,7 @@ target_link_libraries(ECS3DTestSupport PUBLIC
   ECS3DSettings
   ECS3DAudio
   ECS3DSim
+  ECS3DTestPlayerCore
   GTest::gtest
   Threads::Threads
 )

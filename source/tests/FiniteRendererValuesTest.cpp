@@ -61,6 +61,11 @@ namespace {
     message.write(reflectivity);
     message.write(refractivity);
     message.write(indexOfRefraction);
+    message.write(false);
+    for (const float value : { 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f })
+    {
+      message.write(value);
+    }
     message.write(uuids::uuid());
     message.write(uuids::uuid());
     message.write(uuids::uuid());

@@ -63,6 +63,35 @@ public class RendererWrapperTests : IDisposable
     }, FakeNatives.Calls);
   }
 
+  [Fact]
+  public void ModelRenderer_ReadsAndWritesTheSurfaceOptions()
+  {
+    var renderer = new ModelRenderer(Id);
+    FakeNatives.Set("ModelRenderer.getTwoSided", true);
+    FakeNatives.Set("ModelRenderer.getTextureOffset", new Vector2(0.25f, 0.5f));
+    FakeNatives.Set("ModelRenderer.getTextureScale", new Vector2(2f, 3f));
+    FakeNatives.Set("ModelRenderer.getTextureScrollSpeed", new Vector2(-1f, 4f));
+
+    Assert.True(renderer.getTwoSided());
+    Assert.Equal(new Vector2(0.25f, 0.5f), renderer.getTextureOffset());
+    Assert.Equal(new Vector2(2f, 3f), renderer.getTextureScale());
+    Assert.Equal(new Vector2(-1f, 4f), renderer.getTextureScrollSpeed());
+
+    FakeNatives.Calls.Clear();
+    renderer.setTwoSided(true);
+    renderer.setTextureOffset(new Vector2(1f, 2f));
+    renderer.setTextureScale(3f, 4f);
+    renderer.setTextureScrollSpeed(new Vector2(5f, 6f));
+
+    Assert.Equal(new[]
+    {
+      "ModelRenderer.setTwoSided(obj-1,1)",
+      "ModelRenderer.setTextureOffset(obj-1,1,2)",
+      "ModelRenderer.setTextureScale(obj-1,3,4)",
+      "ModelRenderer.setTextureScrollSpeed(obj-1,5,6)"
+    }, FakeNatives.Calls);
+  }
+
   // ---- LightRenderer ----
 
   [Fact]
