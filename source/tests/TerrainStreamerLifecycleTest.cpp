@@ -136,25 +136,6 @@ TEST(TerrainStreamerTest, ATerrainTheStoreNoLongerHoldsIsDroppedSilently)
                                   [](const Received& received) { return received.payload.terrain == terrainB; }));
 }
 
-TEST(TerrainStreamerTest, TerrainsAreServedInUUIDOrderFromOneBudget)
-{
-  terrain::TerrainStore store;
-  addTerrain(store, terrainB, 2);
-  addTerrain(store, terrainA, 2);
-
-  terrain::TerrainStreamer streamer;
-  streamer.start(1, store, originFocus);
-
-  Recorder recorder;
-  pumpUntilDone(streamer, store, recorder, 1);
-
-  ASSERT_EQ(recorder.messages.size(), 4u);
-  EXPECT_EQ(recorder.messages[0].payload.terrain, terrainA);
-  EXPECT_EQ(recorder.messages[1].payload.terrain, terrainA);
-  EXPECT_EQ(recorder.messages[2].payload.terrain, terrainB);
-  EXPECT_EQ(recorder.messages[3].payload.terrain, terrainB);
-}
-
 TEST(TerrainStreamerTest, AChunkThatDoesNotFitTheRestOfTheBudgetWaitsForTheNextPump)
 {
   terrain::TerrainStore store;

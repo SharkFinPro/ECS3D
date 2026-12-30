@@ -1,6 +1,7 @@
 #include "TerrainStreamer.h"
 #include "TerrainReplication.h"
 #include <exception>
+#include <limits>
 #include <set>
 #include <stdexcept>
 #include <utility>
@@ -193,60 +194,79 @@ namespace terrain
     connection.active = pending;
   }
 
-  void TerrainStreamer::pumpConnection(const int32_t connId, Connection& connection, TerrainStore& store,
-                                       const Send& send, const size_t budgetBytes)
+  std::map<uuids::uuid, TerrainStreamPlan>::iterator TerrainStreamer::nearestPlan(Connection& connection,
+                                                                                  const TerrainStore& store)
   {
-    size_t remaining = budgetBytes;
-    bool first = true;
+    auto nearest = connection.plans.end();
+    double nearestDistance = std::numeric_limits<double>::infinity();
 
-    for (auto it = connection.plans.begin(); it != connection.plans.end();)
+    for (auto it = connection.plans.begin(); it != connection.plans.end(); ++it)
     {
       const auto volume = store.find(it->first);
-      if (!volume)
+      if (!volume || it->second.done())
       {
-        it = connection.plans.erase(it);
         continue;
       }
 
-      TerrainStreamPlan& plan = it->second;
+      const auto voxelSize = static_cast<double>(volume->voxelSize());
+      const double distance = it->second.nextDistanceSquared() * voxelSize * voxelSize;
 
-      while (!plan.done() && (first || remaining > 0))
+      if (distance < nearestDistance)
       {
-        // Only the connection's first chunk may exceed the budget; a later one waits for the next call.
-        std::vector<StreamedChunk> batch = plan.next(*volume, remaining, maxTerrainChunksEntries, first);
-        if (batch.empty())
-        {
-          if (!plan.done())
-          {
-            remaining = 0;
-          }
+        nearest = it;
+        nearestDistance = distance;
+      }
+    }
 
-          break;
-        }
+    return nearest;
+  }
 
-        const size_t framed = framedSize(batch);
+  void TerrainStreamer::pumpConnection(const int32_t connId, Connection& connection, TerrainStore& store,
+                                       const Send& send, const size_t budgetBytes)
+  {
+    std::erase_if(connection.plans, [&store](const auto& entry) { return !store.find(entry.first); });
 
-        try
-        {
-          const auto entries = makeEntries(store, it->first, batch);
-          send(connId, packTerrainChunks(it->first, entries));
-          connection.sent += entries.size();
-        }
-        catch (...)
-        {
-          for (const StreamedChunk& streamed : batch)
-          {
-            plan.requeue(streamed.coord);
-          }
+    size_t remaining = budgetBytes;
+    bool first = true;
 
-          throw;
-        }
-
-        first = false;
-        remaining = remaining > framed ? remaining - framed : 0;
+    while (first || remaining > 0)
+    {
+      const auto nearest = nearestPlan(connection, store);
+      if (nearest == connection.plans.end())
+      {
+        break;
       }
 
-      ++it;
+      TerrainStreamPlan& plan = nearest->second;
+
+      // Only the connection's first chunk may exceed the budget; a later one waits for the next call.
+      std::vector<StreamedChunk> batch = plan.next(*store.find(nearest->first), remaining, maxTerrainChunksEntries,
+                                                   first);
+      if (batch.empty())
+      {
+        break;
+      }
+
+      const size_t framed = framedSize(batch);
+
+      try
+      {
+        const auto entries = makeEntries(store, nearest->first, batch);
+        send(connId, packTerrainChunks(nearest->first, entries));
+        connection.sent += entries.size();
+      }
+      catch (...)
+      {
+        for (const StreamedChunk& streamed : batch)
+        {
+          plan.requeue(streamed.coord);
+        }
+
+        throw;
+      }
+
+      first = false;
+      remaining = remaining > framed ? remaining - framed : 0;
     }
   }
 

@@ -2,6 +2,7 @@
 #include "TerrainCodec.h"
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <tuple>
 #include <utility>
 
@@ -89,6 +90,11 @@ namespace terrain
   size_t TerrainStreamPlan::pending() const
   {
     return m_queue.size();
+  }
+
+  double TerrainStreamPlan::nextDistanceSquared() const
+  {
+    return m_queue.empty() ? std::numeric_limits<double>::infinity() : m_queue.begin()->distanceSquared;
   }
 
   TerrainStreamPlan::Key TerrainStreamPlan::keyFor(const ChunkCoord coord) const

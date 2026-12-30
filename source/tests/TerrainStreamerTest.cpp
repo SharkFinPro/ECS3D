@@ -258,3 +258,65 @@ TEST(TerrainStreamerTest, RequeueForAnotherTerrainChangesNothing)
   streamer.requeue(terrainA, coords);
   EXPECT_TRUE(streamer.streaming(1));
 }
+
+namespace {
+  void addRow(terrain::TerrainStore& store, const uuids::uuid& uuid, const int from, const int to)
+  {
+    const auto volume = store.create({ .uuid = uuid });
+    ASSERT_NE(volume, nullptr);
+
+    for (int x = from; x <= to; ++x)
+    {
+      volume->setChunk({ x, 0, 0 }, solid());
+    }
+
+    store.stampAllChunks(uuid);
+  }
+}
+
+TEST(TerrainStreamerTest, ANearTerrainIsSentBeforeABigFarOneThatSortsFirst)
+{
+  terrain::TerrainStore store;
+  addRow(store, terrainA, 10, 29);
+  addRow(store, terrainB, 0, 1);
+
+  terrain::TerrainStreamer streamer;
+  streamer.start(1, store, originFocus);
+  Recorder recorder;
+  pumpUntilDone(streamer, store, recorder);
+
+  ASSERT_FALSE(recorder.messages.empty());
+  EXPECT_EQ(recorder.messages.front().payload.terrain, terrainB);
+  EXPECT_EQ(chunkTotal(recorder.messages), 22u);
+}
+
+TEST(TerrainStreamerTest, TerrainsFillOutwardTogetherWithTiesByUuid)
+{
+  terrain::TerrainStore store;
+  addRow(store, terrainA, 0, 2);
+  addRow(store, terrainB, 0, 2);
+
+  terrain::TerrainStreamer streamer;
+  streamer.start(1, store, originFocus);
+  Recorder recorder;
+
+  // A budget of one byte sends exactly one chunk per pump.
+  for (int pumps = 0; streamer.streaming(1) && pumps < 10; ++pumps)
+  {
+    streamer.pump(store, recorder.sender(), 1);
+  }
+
+  std::vector<std::pair<uuids::uuid, int>> order;
+  for (const Received& received : recorder.messages)
+  {
+    for (const auto& entry : received.payload.entries)
+    {
+      order.emplace_back(received.payload.terrain, entry.coord.x);
+    }
+  }
+
+  const std::vector<std::pair<uuids::uuid, int>> expected = {
+    { terrainA, 0 }, { terrainB, 0 }, { terrainA, 1 }, { terrainB, 1 }, { terrainA, 2 }, { terrainB, 2 }
+  };
+  EXPECT_EQ(order, expected);
+}
