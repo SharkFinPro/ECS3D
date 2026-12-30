@@ -197,7 +197,7 @@ namespace {
     return changed;
   }
 
-  [[nodiscard]] bool shadowControls(GraphicsQuality& values)
+  [[nodiscard]] bool shadowControls(GraphicsQuality& values, const bool rayTraced)
   {
     groupHeading("Shadows");
 
@@ -208,6 +208,11 @@ namespace {
     ImGui::EndDisabled();
 
     hint("Shadowed lights counts point lights and spot lights each. Their maps stop at 1024.");
+
+    if (rayTraced)
+    {
+      hint("Ray traced shadows use no maps: only \"Cast by\" changes them. The rest reach the fog's shadows alone.");
+    }
 
     return changed;
   }
@@ -242,12 +247,12 @@ namespace {
     return changed;
   }
 
-  [[nodiscard]] bool graphicsControls(GraphicsQuality& values)
+  [[nodiscard]] bool graphicsControls(GraphicsQuality& values, const bool rayTraced)
   {
     // Not short-circuited: every control has to draw each frame.
     bool changed = resolutionControls(values);
     changed |= antiAliasingQualityControls(values);
-    changed |= shadowControls(values);
+    changed |= shadowControls(values, rayTraced);
     changed |= effectControls(values);
     changed |= particleControls(values);
 
@@ -364,7 +369,7 @@ void SettingsPanel::displayGraphicsQuality()
        "they are.");
 
   // Not short-circuited: every control has to draw each frame.
-  changed |= graphicsControls(quality.graphics);
+  changed |= graphicsControls(quality.graphics, m_renderer->getRenderingManager()->isRayTracingEnabled());
   changed |= modelAndTextureControls(quality.models, m_canCompressTextures);
 
   ImGui::Spacing();

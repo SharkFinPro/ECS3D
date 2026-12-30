@@ -282,7 +282,9 @@ Open Window, then Settings. It has six sections.
   of it at once: Minimal turns shadows, fog, bloom, particles, specular highlights and temporal anti-aliasing off;
   Low and Medium cap them; High, the default, caps nothing. Once any value differs from a preset's, it reads Custom.
   Below it are the render resolution (a percentage of the window or a target height), MSAA and whether temporal
-  anti-aliasing is allowed, shadows, specular highlights, fog, whether bloom is allowed, and particles. Then Models and
+  anti-aliasing is allowed, shadows, specular highlights, fog, whether bloom is allowed, and particles. With the ray
+  tracing rendering type, map size, cascades, shadow distance, filter samples, shadowed lights and small-object shadows
+  do not change ray traced shadows (only the fog's); Cast by does. Then Models and
   textures: Level of detail draws distant models with fewer triangles (Allowed error says how far off they may look,
   from 0.5 to 8 pixels; Model detail caps how fine models are, though those of about 2000 triangles or fewer stay
   whole), Largest texture limits texture size, and Compress textures saves memory with a slight tint in places, from
