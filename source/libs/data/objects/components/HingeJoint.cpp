@@ -117,6 +117,13 @@ glm::vec3 HingeJoint::getAxis() const
   return m_axis.get();
 }
 
+bool HingeJoint::acceptsAxis(const glm::vec3& axis)
+{
+  glm::vec3 normalized;
+
+  return normalizeAxis(axis, normalized);
+}
+
 void HingeJoint::setAxis(const glm::vec3& axis)
 {
   glm::vec3 normalized;

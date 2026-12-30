@@ -445,6 +445,14 @@ namespace componentFieldDelta {
     touch();
   }
 
+  void MultiEditGesture::revert(const std::string& key)
+  {
+    const auto [field, entryName] = splitKey(key);
+    std::erase(m_named, key);
+    restoreField(m_primaryNow, m_starts.front(), field, entryName);
+    m_keys = propagatedKeys(m_named, m_starts.front(), m_primaryNow);
+  }
+
   void MultiEditGesture::touch()
   {
     for (const auto& key : m_keys)

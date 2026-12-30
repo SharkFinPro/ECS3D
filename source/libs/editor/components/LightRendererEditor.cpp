@@ -82,7 +82,9 @@ void registerLightRendererEditor(ComponentEditor& componentEditor)
       gc::rowLabel("Color");
       ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
       ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, mixed.contains("color"));
-      const bool colorEdited = ImGui::ColorEdit3("##Color", value_ptr(color));
+      const glm::vec3 previousColor = color;
+      const bool colorEdited = ImGui::ColorEdit3("##Color", value_ptr(color))
+        && gc::acceptFinite3("Color", value_ptr(color), value_ptr(previousColor));
       ImGui::PopItemFlag();
       if (colorEdited)
       {

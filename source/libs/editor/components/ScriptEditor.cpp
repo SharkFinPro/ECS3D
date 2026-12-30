@@ -107,10 +107,13 @@ bool drawScriptFieldWidgets(nlohmann::json& fields, const MixedFields& mixed, co
     }
     else if (type == "string")
     {
-      if (std::string text; drawScriptFieldString(label.c_str(), field.at("value"), fieldMixed, text))
+      std::string text;
+      const auto change = drawScriptFieldString(label.c_str(), field.at("value"), fieldMixed, text);
+      if (change != ScriptStringEdit::none)
       {
         field["value"] = std::move(text);
-        edited = mixed.edited("fields." + name);
+        const std::string key = "fields." + name;
+        edited = change == ScriptStringEdit::reverted ? mixed.reverted(key) : mixed.edited(key);
       }
     }
     else if (type == "vector3")
@@ -129,13 +132,7 @@ bool drawScriptFieldWidgets(nlohmann::json& fields, const MixedFields& mixed, co
       ImGui::PopItemFlag();
       if (changed)
       {
-        bool finite = true;
-        for (int i = 0; i < 3; ++i)
-        {
-          finite = gc::acceptFinite(name.c_str(), &vec[i], previous[i]) && finite;
-        }
-
-        if (finite)
+        if (gc::acceptFinite3(name.c_str(), vec, previous))
         {
           field["value"] = { vec[0], vec[1], vec[2] };
           edited = mixed.edited("fields." + name);

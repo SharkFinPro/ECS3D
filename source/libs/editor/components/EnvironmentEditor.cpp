@@ -15,7 +15,9 @@ namespace {
     ImGui::PushID(label);
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
     ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, mixed);
-    const bool edited = ImGui::ColorEdit3("##Color", value_ptr(color));
+    const glm::vec3 previous = color;
+    const bool edited = ImGui::ColorEdit3("##Color", value_ptr(color))
+      && gc::acceptFinite3(label, value_ptr(color), value_ptr(previous));
     ImGui::PopItemFlag();
     ImGui::PopID();
 
@@ -99,7 +101,8 @@ void registerEnvironmentEditor(ComponentEditor& componentEditor)
       edited |= mixed.edited("discColor", skyColorRow("Disc Color", sky.discColor, mixed.contains("discColor")));
       edited |= mixed.edited("discDirection",
                              gc::xyzGuiBoxed("Disc Direction", &sky.discDirection.x, &sky.discDirection.y,
-                                             &sky.discDirection.z, 0.01f, mixed.contains("discDirection")));
+                                             &sky.discDirection.z, 0.01f, mixed.contains("discDirection"))
+                             && Environment::acceptsDiscDirection(sky.discDirection));
       edited |= mixed.edited("discGlow",
                              gc::accentSlider("Disc Glow", &sky.discGlow, 0.0f, 2.0f, mixed.contains("discGlow")));
       edited |= mixed.edited("discGlowFalloff",

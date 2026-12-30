@@ -573,25 +573,34 @@ void ObjectInspector::displayMultiComponent(const std::vector<std::shared_ptr<Ob
 
     const auto primaryAfter = primary->serialize();
     m_multiGesture->advance(mixedFields.named(), primaryAfter);
-
-    if (m_editCallback)
+    for (const auto& reverted : mixedFields.revertedKeys())
     {
-      m_editCallback(objects.front()->getUUID(), primary);
+      m_multiGesture->revert(reverted);
     }
-    m_multiPendingEdits[0].after = primaryAfter.dump();
 
-    applyMultiGesture(objects, components);
+    const bool movesPrimary = !mixedFields.revertedKeys().empty();
+    if (!movesPrimary)
+    {
+      if (m_editCallback)
+      {
+        m_editCallback(objects.front()->getUUID(), primary);
+      }
+      m_multiPendingEdits[0].after = primaryAfter.dump();
+    }
+
+    applyMultiGesture(objects, components, movesPrimary ? 0 : 1);
   }
 
   ImGui::PopID();
 }
 
 void ObjectInspector::applyMultiGesture(const std::vector<std::shared_ptr<Object>>& objects,
-                                        const std::vector<std::shared_ptr<Component>>& components)
+                                        const std::vector<std::shared_ptr<Component>>& components,
+                                        const std::size_t first)
 {
   // Each object's own component takes only the gesture's fields - never the whole of the primary's, which would
   // overwrite whatever else already differs about it - and sends its own edit like a single selection does.
-  for (std::size_t i = 1; i < objects.size(); ++i)
+  for (std::size_t i = first; i < objects.size(); ++i)
   {
     // Restored on failure because a loader may assign field by field and be left half-changed.
     const auto snapshot = components[i]->serialize();

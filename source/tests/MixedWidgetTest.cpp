@@ -7,6 +7,8 @@
 
 #include <functional>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace {
   class MixedWidgetTest : public testing::Test {
@@ -78,28 +80,168 @@ TEST_F(MixedWidgetTest, APressOnAMixedSliderAtThePrimarysValueIsAnEdit)
   EXPECT_EQ(value, 0.0f);
 }
 
-TEST_F(MixedWidgetTest, ClickingIntoAMixedStringFieldWritesNothingUntilTyped)
-{
-  const nlohmann::json value = "primary";
-  std::string written = "untouched";
-  const auto field = [&] {
-    std::string text;
-    const bool edited = drawScriptFieldString("Tag", value, true, text);
-    if (edited)
+// The string box as the script handler drives it: the value is what the primary object holds, and each result
+// is counted by what the user did.
+class MixedStringTest : public MixedWidgetTest {
+protected:
+  nlohmann::json m_value = "primary";
+  bool m_mixed = true;
+  int m_typed = 0;
+  int m_reverted = 0;
+  std::string m_written = "untouched";
+
+  [[nodiscard]] std::function<bool()> field()
+  {
+    return [this] {
+      std::string text;
+      const auto change = drawScriptFieldString("Tag", m_value, m_mixed, text);
+      m_typed += change == ScriptStringEdit::typed ? 1 : 0;
+      m_reverted += change == ScriptStringEdit::reverted ? 1 : 0;
+      if (change != ScriptStringEdit::none)
+      {
+        m_written = text;
+      }
+      return change != ScriptStringEdit::none;
+    };
+  }
+
+  void renderFrames()
+  {
+    for (int i = 0; i < 4; ++i)
     {
-      written = text;
+      renderFrame(field());
     }
+  }
+
+  void clickIntoField()
+  {
+    renderFrame(field());
+    click(m_min.x + 5.0f, field());
+  }
+
+  void type(const char character)
+  {
+    ImGui::GetIO().AddInputCharacter(static_cast<unsigned>(character));
+    renderFrames();
+  }
+
+  void press(const ImGuiKey key)
+  {
+    ImGui::GetIO().AddKeyEvent(key, true);
+    renderFrame(field());
+    ImGui::GetIO().AddKeyEvent(key, false);
+    renderFrames();
+  }
+};
+
+TEST_F(MixedStringTest, ClickingIntoAMixedFieldWritesNothingUntilTyped)
+{
+  clickIntoField();
+  EXPECT_EQ(m_edits, 0);
+
+  type('x');
+  EXPECT_EQ(m_written, "x");
+}
+
+TEST_F(MixedStringTest, AFieldThatStaysMixedReportsOnlyWhatIsTyped)
+{
+  clickIntoField();
+
+  type('x');
+  EXPECT_EQ(m_typed, 1);
+  EXPECT_EQ(m_written, "x");
+
+  press(ImGuiKey_Backspace);
+  EXPECT_EQ(m_typed, 2);
+  EXPECT_EQ(m_written, "");
+}
+
+TEST_F(MixedStringTest, EscapeAfterTypingIsReportedAsARevert)
+{
+  clickIntoField();
+  type('x');
+
+  // The selection took the typed text, so the field is no longer mixed.
+  m_value = "x";
+  m_mixed = false;
+  renderFrames();
+  press(ImGuiKey_Escape);
+
+  EXPECT_EQ(m_reverted, 1);
+  EXPECT_EQ(m_typed, 1);
+}
+
+TEST_F(MixedStringTest, EscapeWhileStillMixedIsReportedAsARevert)
+{
+  clickIntoField();
+  type('x');
+  press(ImGuiKey_Escape);
+
+  EXPECT_EQ(m_reverted, 1);
+  EXPECT_EQ(m_typed, 1);
+}
+
+TEST_F(MixedStringTest, EscapeWithoutTypingReportsNothing)
+{
+  clickIntoField();
+  press(ImGuiKey_Escape);
+
+  EXPECT_EQ(m_edits, 0);
+}
+
+// ImGui reports confirming a mixed drag field's own value as an edit, which is what applies it to the selection.
+class MixedDragTest : public MixedWidgetTest {
+protected:
+  // Ctrl+click opens the first field of the last item for text entry.
+  void openTextEntry(const std::function<bool()>& widget)
+  {
+    renderFrame(widget);
+    ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl, true);
+    click(m_min.x + 3.0f, widget);
+    ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl, false);
+    renderFrame(widget);
+  }
+
+  void confirm(const std::function<bool()>& widget)
+  {
+    ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter, true);
+    renderFrame(widget);
+    ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter, false);
+    renderFrame(widget);
+  }
+};
+
+TEST_F(MixedDragTest, ConfirmingTheShownValueIsAnEditOnlyWhenMixed)
+{
+  float value[3] = { 1.0f, 2.0f, 3.0f };
+  int layer = 4;
+  bool mixed = false;
+  const auto mixedItem = [&](const auto& draw) {
+    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, mixed);
+    const bool edited = draw();
+    ImGui::PopItemFlag();
     return edited;
   };
-  renderFrame(field);
+  const std::vector<std::pair<const char*, std::function<bool()>>> widgets{
+    { "labeledDrag", [&] { return gc::labeledDrag("Mass", &value[0], 0.1f, mixed); } },
+    { "xyzGuiBoxed", [&] { return gc::xyzGuiBoxed("Position", &value[0], &value[1], &value[2], 0.1f, mixed); } },
+    { "DragInt", [&] { return mixedItem([&] { return ImGui::DragInt("##layer", &layer); }); } },
+    { "DragFloat3", [&] { return mixedItem([&] { return ImGui::DragFloat3("##vector", value); }); } },
+    { "ColorEdit3", [&] { return mixedItem([&] { return ImGui::ColorEdit3("##color", value); }); } }
+  };
 
-  click(m_min.x + 5.0f, field);
-  renderFrame(field);
-  EXPECT_EQ(m_edits, 0);
-  EXPECT_EQ(written, "untouched");
+  for (const auto& [name, widget] : widgets)
+  {
+    mixed = false;
+    m_edits = 0;
+    openTextEntry(widget);
+    confirm(widget);
+    EXPECT_EQ(m_edits, 0) << name;
 
-  ImGui::GetIO().AddInputCharacter('x');
-  renderFrame(field);
-  renderFrame(field);
-  EXPECT_EQ(written, "x");
+    mixed = true;
+    openTextEntry(widget);
+    EXPECT_EQ(m_edits, 0) << name << " wrote before the value was confirmed";
+    confirm(widget);
+    EXPECT_EQ(m_edits, 1) << name;
+  }
 }

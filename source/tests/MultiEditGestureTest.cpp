@@ -42,7 +42,8 @@ namespace {
     }
 
     // One frame: `widget` edits the primary (or leaves it alone), naming `named`, and the others follow.
-    void frame(const std::function<void()>& widget = [] {}, const std::vector<std::string>& named = {})
+    void frame(const std::function<void()>& widget = [] {}, const std::vector<std::string>& named = {},
+               const std::vector<std::string>& reverted = {})
     {
       std::vector<nlohmann::json> jsons;
       for (const auto& component : m_components)
@@ -58,7 +59,12 @@ namespace {
       }
       m_gesture->advance(named, m_components.front()->serialize());
 
-      for (std::size_t i = 1; i < m_components.size(); ++i)
+      for (const auto& key : reverted)
+      {
+        m_gesture->revert(key);
+      }
+
+      for (std::size_t i = reverted.empty() ? 1 : 0; i < m_components.size(); ++i)
       {
         m_components[i]->loadFromJSON(m_gesture->stateFor(i, m_components[i]->serialize()));
       }
@@ -278,6 +284,24 @@ TEST(MultiEditGesture, AScriptFieldDraggedBackToItsStartIsStillAppliedToTheOther
   selection.frame([&] { setField(*primary, 0, 1.0f); }, { "fields.speed" });
 
   EXPECT_EQ(fieldValue(*other, 0), 1.0f);
+  EXPECT_EQ(fieldValue(*other, 1), 9.0f);
+}
+
+TEST(MultiEditGesture, ARevertGivesEveryObjectBackItsOwnValue)
+{
+  const auto primary = makeMover(1.0f, 5.0f);
+  const auto other = makeMover(3.0f, 9.0f);
+  Selection selection({ primary, other });
+
+  selection.frame([&] { setField(*primary, 0, 2.0f); }, { "fields.speed" });
+  ASSERT_EQ(fieldValue(*other, 0), 2.0f);
+
+  // The text box writes its own idea of the old text into the primary on Escape.
+  selection.frame([&] { setField(*primary, 0, 0.0f); }, {}, { "fields.speed" });
+
+  EXPECT_EQ(fieldValue(*primary, 0), 1.0f);
+  EXPECT_EQ(fieldValue(*other, 0), 3.0f);
+  EXPECT_EQ(fieldValue(*primary, 1), 5.0f);
   EXPECT_EQ(fieldValue(*other, 1), 9.0f);
 }
 

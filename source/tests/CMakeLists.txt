@@ -102,6 +102,7 @@ add_executable(${PROJECT_NAME}
   HingeJointRowsTest.cpp
   HingeJointSolverTest.cpp
   HingeJointTest.cpp
+  HingeJointEditorTest.cpp
   HingeJointInspectorTest.cpp
   ComponentRegistryTest.cpp
   AssetBroadcastTest.cpp
@@ -555,6 +556,8 @@ add_executable(${PROJECT_NAME}
 
   # Gizmo.cpp stays out of ECS3DEditorCore because it calls glm::perspective, whose meaning depends on the depth range
   # its translation unit is compiled with, and ECS3DData instantiates it with the other one.
+  ../libs/editor/ComponentEditor.cpp
+  ../libs/editor/components/HingeJointEditor.cpp
   ../libs/editor/Gizmo.cpp
 
   # ImGui's core is backend-free and needs no window or GPU, so it compiles in with the Objects panel, the viewport

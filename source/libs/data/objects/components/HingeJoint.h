@@ -22,6 +22,8 @@ public:
   // A direction in the owner's local space (rotated, not scaled), stored normalized.
   [[nodiscard]] glm::vec3 getAxis() const;
   void setAxis(const glm::vec3& axis);
+  // Whether setAxis takes `axis`; it refuses a zero or non-finite one.
+  [[nodiscard]] static bool acceptsAxis(const glm::vec3& axis);
 
   // Whether the two jointed bodies' colliders still collide with each other.
   [[nodiscard]] bool getCollideConnected() const;

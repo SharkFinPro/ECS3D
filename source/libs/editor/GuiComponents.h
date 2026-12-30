@@ -36,6 +36,18 @@ namespace gc {
     return false;
   }
 
+  // The three-component form, for a color or vector widget that edits all of them at once.
+  inline bool acceptFinite3(const char* label, float* values, const float* previous)
+  {
+    bool finite = true;
+    for (int i = 0; i < 3; ++i)
+    {
+      finite = acceptFinite(label, &values[i], previous[i]) && finite;
+    }
+
+    return finite;
+  }
+
   // A labelled X/Y/Z drag row. Returns true if any of the three was edited this frame.
   inline bool xyzGui(const char* label,
                      float* x,

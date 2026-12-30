@@ -31,8 +31,8 @@ namespace audioSourceEdits {
     return source.getSpatial() || mixedSpatial;
   }
 
-  // Sets a field and reports whether it moved. A widget that leaves the primary as it was must not count as an
-  // edit, or a multi-selection would take it as a request to copy the primary's clip to every object.
+  // Sets a field and reports whether it moved, so a widget that leaves a single source as it was records no edit.
+  // MixedFields::picked decides for a multi-selection that disagrees.
   template <typename Value, typename Argument>
   bool change(AudioSource& source, Value (AudioSource::*getter)() const, void (AudioSource::*setter)(Argument),
               const Value& value)

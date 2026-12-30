@@ -57,8 +57,7 @@ void registerHingeJointEditor(ComponentEditor& componentEditor)
           const bool picked = ImGui::Selectable(choice.label.c_str(), choice.uuid == connected && !connectedMixed);
           ImGui::PopID();
 
-          const bool moved = hingeJointChoices::shouldSetConnected(picked, choice.uuid, connected);
-          const bool chosen = picked && mixed.picked("connectedObject", moved);
+          const bool chosen = picked && mixed.picked("connectedObject", choice.uuid != connected);
           if (chosen)
           {
             joint->setConnectedObject(choice.uuid);
@@ -84,7 +83,7 @@ void registerHingeJointEditor(ComponentEditor& componentEditor)
       if (gc::xyzGuiBoxed("Axis", &axis.x, &axis.y, &axis.z, 0.01f, mixed.contains("axis")))
       {
         joint->setAxis(axis);
-        edited = mixed.edited("axis");
+        edited |= mixed.edited("axis", HingeJoint::acceptsAxis(axis));
       }
 
       if (gc::accentCheckbox("Collide Connected", &collideConnected, mixed.contains("collideConnected")))

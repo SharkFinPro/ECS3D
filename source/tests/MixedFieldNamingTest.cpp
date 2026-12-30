@@ -7,6 +7,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cstddef>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -115,7 +116,8 @@ TEST(MixedFieldNaming, EveryNamedKeyIsOneSomeComponentSerializes)
   {
     const auto component = scene.componentRegistry->create(type);
     ASSERT_NE(component, nullptr) << type;
-    for (const auto& [key, value] : component->serialize().items())
+    const nlohmann::json data = component->serialize();
+    for (const auto& [key, value] : data.items())
     {
       serialized.insert(key);
     }

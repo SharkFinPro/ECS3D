@@ -41,12 +41,24 @@ public:
     return edited(key, changed || contains(key));
   }
 
+  // The user took back what they typed into `key` (Escape): a multi-selection returns it to each object's own
+  // value. Always an edit.
+  bool reverted(const std::string& key) const
+  {
+    m_reverted.push_back(key);
+
+    return true;
+  }
+
   [[nodiscard]] const std::vector<std::string>& named() const { return m_named; }
+
+  [[nodiscard]] const std::vector<std::string>& revertedKeys() const { return m_reverted; }
 
 private:
   std::unordered_set<std::string> m_keys;
   std::vector<uuids::uuid> m_selected;
   mutable std::vector<std::string> m_named;
+  mutable std::vector<std::string> m_reverted;
 };
 
 #endif //MIXEDFIELDS_H
