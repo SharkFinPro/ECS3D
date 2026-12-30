@@ -67,6 +67,7 @@ set(_mapping
   "glfw3|renderer|glfw"
   "assimp|renderer|assimp"
   "freetype|renderer|freetype"
+  "meshoptimizer|renderer|meshoptimizer"
   "imgui|renderer|imgui"
   "imgui|renderer|imgui_backends"
 )

@@ -21,6 +21,7 @@
       "default-features": false
     },
     "stb",
+    "meshoptimizer",
     {
       "name": "imgui",
       "platform": "!linux",
@@ -42,6 +43,7 @@
     { "name": "assimp", "version": "6.0.6" },
     { "name": "freetype", "version": "2.15.0" },
     { "name": "imgui", "version": "1.93.1" },
-    { "name": "stb", "version-date": "2026-08-02" }
+    { "name": "stb", "version-date": "2026-08-02" },
+    { "name": "meshoptimizer", "version": "1.3" }
   ]
 }
