@@ -63,7 +63,11 @@ Transform::Transform(const glm::vec3& position, const glm::vec3& scale, const gl
     m_position(position),
     m_scale(scale),
     m_rotation(rotation),
-    m_worldStamp(nextStamp())
+    m_worldStamp(nextStamp()),
+    m_positionStamp(m_worldStamp),
+    m_rotationStamp(m_worldStamp),
+    m_scaleStamp(m_worldStamp),
+    m_markedStamp(m_worldStamp)
 {
   loadVariable(m_position);
   loadVariable(m_scale);
@@ -170,17 +174,17 @@ void Transform::setWorldScale(const glm::vec3& scale)
 
 void Transform::setPosition(const glm::vec3 position)
 {
-  assign(m_position, position);
+  assign(m_position, m_positionStamp, position);
 }
 
 void Transform::setScale(const glm::vec3 scale)
 {
-  assign(m_scale, scale);
+  assign(m_scale, m_scaleStamp, scale);
 }
 
 void Transform::setRotation(const glm::vec3 rotation)
 {
-  assign(m_rotation, rotation);
+  assign(m_rotation, m_rotationStamp, rotation);
 }
 
 void Transform::setWorldRotation(const glm::vec3 rotation)
@@ -231,7 +235,7 @@ void Transform::move(const glm::vec3& direction)
   // Scripts reach this through the Move binding, so it needs the same guard the setters have - and the
   // sum is checked rather than the direction, since a finite step off an already huge position
   // overflows to infinity on its own.
-  assign(m_position, m_position.get() + direction);
+  assign(m_position, m_positionStamp, m_position.get() + direction);
 }
 
 void Transform::moveWorld(const glm::vec3& displacement)
@@ -270,9 +274,9 @@ void Transform::loadFromJSON(const nlohmann::json& componentData)
   const auto& scale = componentData.at("scale");
 
   constexpr auto skipped = componentField::NonNumber::skipped;
-  assign(m_position, componentField::readVec3(*this, position, "position", m_position.get(), skipped));
-  assign(m_rotation, componentField::readVec3(*this, rotation, "rotation", m_rotation.get(), skipped));
-  assign(m_scale, componentField::readVec3(*this, scale, "scale", m_scale.get(), skipped));
+  setPosition(componentField::readVec3(*this, position, "position", m_position.get(), skipped));
+  setRotation(componentField::readVec3(*this, rotation, "rotation", m_rotation.get(), skipped));
+  setScale(componentField::readVec3(*this, scale, "scale", m_scale.get(), skipped));
 }
 
 void Transform::pack(net::Message& message) const
@@ -294,9 +298,16 @@ void Transform::unpack(net::MessageReader& messageReader)
   componentField::requireFinite(rotation, "Transform: non-finite rotation");
   componentField::requireFinite(scale, "Transform: non-finite scale");
 
-  assign(m_position, position);
-  assign(m_rotation, rotation);
-  assign(m_scale, scale);
+  const auto before = m_worldStamp;
+  setPosition(position);
+  setRotation(rotation);
+  setScale(scale);
+
+  // A value set whole reaches views exactly, rather than rounded as a later write is.
+  if (m_worldStamp != before)
+  {
+    touch();
+  }
 }
 
 uint64_t Transform::getWorldUpdateID() const
@@ -329,6 +340,26 @@ uint64_t Transform::getLocalUpdateID() const
   return m_worldStamp;
 }
 
+uint64_t Transform::getPositionUpdateID() const
+{
+  return m_positionStamp;
+}
+
+uint64_t Transform::getRotationUpdateID() const
+{
+  return m_rotationStamp;
+}
+
+uint64_t Transform::getScaleUpdateID() const
+{
+  return m_scaleStamp;
+}
+
+uint64_t Transform::getMarkedUpdateID() const
+{
+  return m_markedStamp;
+}
+
 uint64_t Transform::latestUpdateID()
 {
   return g_stampClock;
@@ -339,7 +370,7 @@ void Transform::markReparented()
   touch();
 }
 
-void Transform::assign(ComponentVariable<glm::vec3>& variable, const glm::vec3& value)
+void Transform::assign(ComponentVariable<glm::vec3>& variable, uint64_t& partStamp, const glm::vec3& value)
 {
   // Exact on purpose: any difference, however small, has to reach the caches keyed on the stamp.
   if (!finiteCheck::isFinite(value) || variable.get() == value)
@@ -348,11 +379,12 @@ void Transform::assign(ComponentVariable<glm::vec3>& variable, const glm::vec3& 
   }
 
   variable.set(value);
-  touch();
+  partStamp = m_worldStamp = nextStamp();
+  objectJournal::note(m_owner);
 }
 
 void Transform::touch()
 {
-  m_worldStamp = nextStamp();
+  m_markedStamp = m_worldStamp = nextStamp();
   objectJournal::note(m_owner);
 }

@@ -10,8 +10,8 @@ packed binary blob built by `ProjectPacker` (the wire counterpart of `ProjectSer
 the JSON path for file save/load) — sent to the joining connection alone on join and rebroadcast to
 everyone after a structural change that is not [replayed](#replayed-edits); every view rebuilds from it,
 atomically (a malformed packet leaves the current project intact). Per-tick motion goes as a compact binary **stateDelta**
-(the server's tick, then a [short id](#short-object-ids) + local transform per changed object;
-`data/Replication.{h,cpp}`).
+(the server's tick, then a [short id](#short-object-ids) and the changed parts of the local transform per changed
+object, as [transform entries](#transform-entries); `data/Replication.{h,cpp}`).
 A snapshot ends with the terrain descriptions of every terrain in the sender's `TerrainStore`. Chunk data never
 rides it: it travels in `terrainChunks` messages, which stream to joiners, upload from an editor and echo after edits.
 The terrain messages, revisions, streaming, upload, palette answers and the play restore are in
@@ -26,16 +26,18 @@ while stopped goes out with the first delta after it; until then views see it on
 edit carries it.
 
 Late and slow views stay right without repeats. A joiner's snapshot carries every live transform, and later deltas
-carry every later change. The transports queue each connection's messages in order and drop a connection that falls
-too far behind or fails a send, so a live connection misses none; a view that joins again starts from a snapshot.
+carry every later change, each part of a transform on its own. The transports queue each connection's messages in
+order and drop a connection that falls too far behind or fails a send, so a live connection misses none; a view
+that joins again starts from a snapshot.
 
 A view draws what the deltas carry [a little in the past](#drawing-the-deltas).
 
 ### Short object ids
 
-A delta entry names its object by a `uint32`, not by uuid (`data/ObjectIds.{h,cpp}`). One moving object costs 40
-bytes a tick: the id and three vectors. With the 36 character uuid text it cost 76, so 1000 moving objects at 60
-ticks a second take 2.4 MB/s of payload for each view instead of 4.56 MB/s. Learning an id costs 20 bytes once.
+A delta entry names its object by a `uint32`, not by uuid (`data/ObjectIds.{h,cpp}`), written in 1 byte below 128
+and 2 below 16384. A moving, turning object costs at most 15 bytes a tick with such an id, plus 3 to 12 for the
+first entry of each [cell](#transform-entries), so 1000 of them that share cells take under 1 MB/s of payload for
+each view at 60 ticks a second. Learning an id costs 20 bytes once.
 
 The server's `ServerObjectIds` gives an object an id the first time a delta has to name it. Ids start at 1, only
 grow and are never used again while the server runs. Once all are used, the server logs an error and leaves objects
@@ -54,9 +56,8 @@ connection. A malformed message (a count that does not match the payload, or id 
 
 ### Transform entries
 
-`data/TransformWire.{h,cpp}` encodes one object's entry of a transform delta. A `stateDelta` does not use it: it
-carries whole transforms as raw floats. An entry is a flags byte (1 position, 2 rotation, 4 scale, 8 new cell,
-16 exact), the id as a LEB128 varint of at most 5 bytes, and then what the flags name. An exact entry is the three
+`data/TransformWire.{h,cpp}` encodes an entry as a flags byte (1 position, 2 rotation, 4 scale, 8 new cell, 16
+exact), the id as a LEB128 varint of at most 5 bytes, and then what the flags name. An exact entry is the three
 parts as raw floats, with no other flag. Any other holds, in this order, those present of:
 
 - the new cell: three zigzag varints, each within 2^22 of zero;
@@ -65,12 +66,24 @@ parts as raw floats, with no other flag. Any other holds, in this order, those p
 - the rotation: three 16 bit fractions of a turn, decoded into (-180, 180], so multiples of 45 degrees are exact;
 - the scale: a raw `vec3`.
 
-The caller holds the cell, which starts at zero for each message, and a new cell holds for that entry and the
-later ones. `unpackEntry` refuses an unknown flag, no flag, a new cell without a position, an overlong number or a
-cell out of range.
+The cell is zero at the start of each message, and a new cell holds for that entry and the later ones. The sender
+sorts entries by cell, after those that use none, so that few have to name one. A view refuses an unknown flag, no
+flag, a new cell without a position, an overlong number or a cell out of range, after applying the entries before it.
+
+A part is present when it was written since the previous delta (`Transform::getPositionUpdateID` and its
+siblings), and a view keeps what it holds of the others. While a [constant motion](#constant-motion) moves an
+object, its position and rotation are always present, since the view did not get the poses left out of earlier
+deltas. The entry is exact when the whole transform was marked since the previous delta
+(`getMarkedUpdateID`: made, started, stopped, reparented or unpacked from an edit), when the delta carries
+everything, and when the position is beyond the cells.
 
 Rotations go as Euler angles because `Transform` stores them: a quaternion would come back as other angles. An entry
-refers to nothing sent before the message it is in (no differences from earlier values).
+refers to nothing sent before the message it is in (no differences from earlier values), so a view that just joined
+reads it the same as one that has followed all along.
+
+While a scene runs, a view therefore holds rounded values, with angles in (-180, 180]. An editor's `Transform` edit
+made then sends the whole component, so the parts the user did not touch reach the server as the view holds them.
+Stop discards that with the rest of the run.
 
 Edits flow the other way as typed commands (`editComponent`, `sceneEdit`, `sceneControl`, `loadProject`, `addAsset`,
 `renameAsset`, `removeAsset`, `projectRoot`, `terrainEdit`, and the editor's `terrainChunks` upload) that only a

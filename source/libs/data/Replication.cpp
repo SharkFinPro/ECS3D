@@ -14,6 +14,7 @@
 #include "objects/components/Transform.h"
 #include "objects/components/Script.h"
 #include "ObjectIds.h"
+#include "TransformWire.h"
 #include "ProjectPaths.h"
 #include "WireTypes.h"
 #include "edits/AssetWireType.h"
@@ -31,6 +32,7 @@
 #include <new>
 #include <optional>
 #include <stdexcept>
+#include <tuple>
 #include <unordered_map>
 #include <string>
 #include <unordered_set>
@@ -41,11 +43,110 @@ namespace replication {
 
 namespace {
   struct DeltaEntry {
-    uint32_t id;
-    glm::vec3 position;
-    glm::vec3 rotation;
-    glm::vec3 scale;
+    transformWire::Entry wire;
+    // Whether the entry goes as an offset within a cell, and which one.
+    bool celled;
+    transformWire::Cell cell;
+    // Its place in the scene's order.
+    uint32_t order;
   };
+
+  DeltaEntry makeDeltaEntry(const transformWire::Entry& wire, const std::size_t order)
+  {
+    const bool celled = !wire.exact && wire.position;
+    const auto cell = celled ? transformWire::cellOf(*wire.position) : transformWire::Cell(0);
+
+    return { wire, celled, cell, static_cast<uint32_t>(order) };
+  }
+
+  // Entries without a cell first, then by cell, so that few entries have to name one.
+  std::tuple<bool, int, int, int, uint32_t> sortKey(const DeltaEntry& entry)
+  {
+    return { entry.celled, entry.cell.x, entry.cell.y, entry.cell.z, entry.order };
+  }
+
+  // NaN/inf is never replicated: the receiver would write it straight into the scene.
+  bool hasFiniteValues(const Transform& transform)
+  {
+    return finiteCheck::isFinite(transform.getLocalPosition()) && finiteCheck::isFinite(transform.getLocalRotation()) &&
+      finiteCheck::isFinite(transform.getLocalScale());
+  }
+
+  bool needsExactEntry(const Transform& transform, const uint64_t changedAfter)
+  {
+    return changedAfter == 0 || transform.getMarkedUpdateID() > changedAfter ||
+      !transformWire::fitsCells(transform.getLocalPosition());
+  }
+
+  // The parts written since changedAfter. moving: a ConstantMotion moves the object, so views may lack poses that
+  // earlier deltas left out.
+  void addChangedParts(transformWire::Entry& entry, const Transform& transform, const uint64_t changedAfter,
+                       const bool moving)
+  {
+    // LOCAL transforms: the client rebuilds the world transform by walking parents itself, so a parent-combined
+    // value would double-count under hierarchy.
+    if (moving || transform.getPositionUpdateID() > changedAfter)
+    {
+      entry.position = transform.getLocalPosition();
+    }
+
+    if (moving || transform.getRotationUpdateID() > changedAfter)
+    {
+      entry.rotation = transform.getLocalRotation();
+    }
+
+    if (transform.getScaleUpdateID() > changedAfter)
+    {
+      entry.scale = transform.getLocalScale();
+    }
+  }
+
+  // nullopt when there is nothing to send: a part is not finite, or none was written.
+  std::optional<transformWire::Entry> entryFor(const Transform& transform, const uint64_t changedAfter,
+                                               const bool moving)
+  {
+    if (!hasFiniteValues(transform))
+    {
+      return std::nullopt;
+    }
+
+    transformWire::Entry entry;
+    entry.exact = needsExactEntry(transform, changedAfter);
+    // An exact entry carries every part, as everything was written since 0.
+    addChangedParts(entry, transform, entry.exact ? 0 : changedAfter, moving);
+
+    if (!entry.position && !entry.rotation && !entry.scale)
+    {
+      return std::nullopt;
+    }
+
+    return entry;
+  }
+
+  // The object's entry under its id, unless motion says views compute its pose or there is nothing to send.
+  std::optional<transformWire::Entry> entryToSend(const Object& object, const Transform& transform,
+                                                  ServerObjectIds& ids, const uint64_t changedAfter,
+                                                  const ConstantMotionRunner* motion)
+  {
+    // A full send carries every pose.
+    const bool computed = changedAfter != 0 && motion && motion->isShownByViews(object.getUUID(), transform,
+                                                                                 changedAfter);
+    if (transform.getLocalUpdateID() <= changedAfter || computed)
+    {
+      return std::nullopt;
+    }
+
+    auto entry = entryFor(transform, changedAfter, motion && motion->isMoving(object.getUUID()));
+    const auto id = entry ? ids.idFor(object.getUUID()) : std::nullopt;
+    if (!id)
+    {
+      return std::nullopt;
+    }
+
+    entry->id = *id;
+
+    return entry;
+  }
 
   // A component's owner is set once, by the addComponent that attaches it, and nothing in the engine can attach
   // a component to one object while owning another - so this should be unreachable. Log loudly, once per object
@@ -91,27 +192,9 @@ namespace {
         continue;
       }
 
-      // A full send carries every pose.
-      const bool computed = changedAfter != 0 && motion && motion->isShownByViews(object->getUUID(), *transform,
-                                                                                   changedAfter);
-      if (transform->getLocalUpdateID() <= changedAfter || computed)
+      if (const auto entry = entryToSend(*object, *transform, ids, changedAfter, motion))
       {
-        continue;
-      }
-
-      // Send LOCAL transforms: the client rebuilds the world transform by walking parents itself, so a
-      // parent-combined value would double-count under hierarchy.
-      const auto position = transform->getLocalPosition();
-      const auto rotation = transform->getLocalRotation();
-      const auto scale = transform->getLocalScale();
-
-      // Skip NaN/inf rather than replicate bad data (the receiver would write it straight into the scene).
-      if (finiteCheck::isFinite(position) && finiteCheck::isFinite(rotation) && finiteCheck::isFinite(scale))
-      {
-        if (const auto id = ids.idFor(object->getUUID()))
-        {
-          entries.push_back({ *id, position, rotation, scale });
-        }
+        entries.push_back(makeDeltaEntry(*entry, entries.size()));
       }
     }
 
@@ -128,19 +211,19 @@ uint32_t packStateDelta(net::Message& message, const ObjectManager& objectManage
   static thread_local std::vector<DeltaEntry> entries;
   entries.clear();
   collectDeltaEntries(entries, objectManager, ids, changedAfter, motion);
+  // Not a stable sort, which allocates: the order in the key keeps it deterministic.
+  std::ranges::sort(entries, {}, sortKey);
   const auto count = static_cast<uint32_t>(entries.size());
 
   message.reserve(sizeof(clock.tick) + sizeof(clock.tickSeconds) + sizeof(count) +
-                  entries.size() * (sizeof(uint32_t) + 3 * sizeof(glm::vec3)));
+                  entries.size() * transformWire::maxEntryBytes);
   message.write(clock.tick);
   message.write(clock.tickSeconds);
   message.write(count);
+  transformWire::Cell cell(0);
   for (const auto& entry : entries)
   {
-    message.write(entry.id);
-    message.write(entry.position);
-    message.write(entry.rotation);
-    message.write(entry.scale);
+    transformWire::packEntry(message, entry.wire, cell);
   }
 
   return count;
@@ -162,16 +245,14 @@ StateDeltaClock readStateDelta(const net::Message& message, const ViewObjectIds&
   }
 
   const auto count = reader.read<uint32_t>();
+  transformWire::Cell cell(0);
   for (uint32_t i = 0; i < count; ++i)
   {
-    const auto id = reader.read<uint32_t>();
-    const auto position = reader.read<glm::vec3>();
-    const auto rotation = reader.read<glm::vec3>();
-    const auto scale = reader.read<glm::vec3>();
+    const auto entry = transformWire::unpackEntry(reader, cell);
 
-    if (const auto uuid = ids.uuidOf(id))
+    if (const auto uuid = ids.uuidOf(entry.id))
     {
-      visit({ *uuid, position, rotation, scale }, clock);
+      visit({ *uuid, entry.position, entry.rotation, entry.scale }, clock);
     }
   }
 
@@ -190,9 +271,20 @@ StateDeltaClock unpackStateDelta(const ObjectManager& objectManager, const net::
     }
 
     // The delta carries LOCAL transforms, so write them straight back as local values.
-    transform->setPosition(entry.position);
-    transform->setRotation(entry.rotation);
-    transform->setScale(entry.scale);
+    if (entry.position)
+    {
+      transform->setPosition(*entry.position);
+    }
+
+    if (entry.rotation)
+    {
+      transform->setRotation(*entry.rotation);
+    }
+
+    if (entry.scale)
+    {
+      transform->setScale(*entry.scale);
+    }
   });
 }
 

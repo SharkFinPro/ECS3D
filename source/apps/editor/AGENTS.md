@@ -13,6 +13,8 @@ full notes are in [docs/architecture/apps.md](../../../docs/architecture/apps.md
   lands.
 - The replicated transforms are drawn in the past (`TransformInterpolator`). Code that reads one to make an edit
   runs between `settle()` and `update()`, or calls `settle()` first.
+- A local write to a replicated `Transform` calls the interpolator's `settle()` first and sends the whole
+  component, because a delta does not repeat the parts that did not change.
 - Do not gate forwarded mouse input on `io.WantCaptureMouse`. The 3D viewport is itself an ImGui window, so that flag
   is set whenever the cursor is over the scene. `captureGatedInput` forwards the mouse only while the viewport looks
   through a scene camera and the scene is focused.

@@ -5,11 +5,11 @@
 #include "Replication.h"
 #include "StateDeltaStream.h"
 #include "TestScene.h"
+#include "TransformWire.h"
 #include "WireTypes.h"
 #include "objects/ObjectManager.h"
 
 #include <Protocol.h>
-#include <glm/vec3.hpp>
 #include <cstdint>
 #include <optional>
 #include <set>
@@ -66,13 +66,11 @@ struct DeltaWire {
 
     std::vector<std::string> uuidStrings;
     const auto count = reader.read<uint32_t>();
+    transformWire::Cell cell(0);
     for (uint32_t i = 0; i < count; ++i)
     {
-      const auto uuid = view.uuidOf(reader.read<uint32_t>());
+      const auto uuid = view.uuidOf(transformWire::unpackEntry(reader, cell).id);
       uuidStrings.push_back(uuid ? uuids::to_string(*uuid) : "unknown id");
-      static_cast<void>(reader.read<glm::vec3>());
-      static_cast<void>(reader.read<glm::vec3>());
-      static_cast<void>(reader.read<glm::vec3>());
     }
 
     return uuidStrings;

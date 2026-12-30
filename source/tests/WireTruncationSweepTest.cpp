@@ -86,8 +86,8 @@ TEST(WireTruncationSweep, EveryPrefixOfAStateDeltaIsRefusedAndAppliesOnlyWholeEn
   DeltaWire wire;
   const auto delta = wire.pack(*source.objectManager);
 
-  // The count, then per entry: a short id and three vec3.
-  constexpr std::size_t entryBytes = sizeof(uint32_t) + 3 * sizeof(glm::vec3);
+  // The count, then per entry: flags, a one byte id and three vec3.
+  constexpr std::size_t entryBytes = 2 + 3 * sizeof(glm::vec3);
   constexpr std::size_t headerBytes = sizeof(uint64_t) + sizeof(float) + sizeof(uint32_t);
   ASSERT_EQ(delta.size(), headerBytes + 3 * entryBytes);
 

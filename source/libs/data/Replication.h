@@ -36,8 +36,9 @@ namespace net {
 }
 
 // Per-tick state replication. The full Snapshot (on join) is the packed project blob (ProjectPacker);
-// the StateDelta is the lighter per-tick stream: the short id (ObjectIds.h) and local transform of each object it
-// names, packed as binary straight into the message (count-prefixed entries) rather than JSON. The server packs it
+// the StateDelta is the lighter per-tick stream: the short id (ObjectIds.h) and the changed parts of the local
+// transform of each object it names, packed as binary straight into the message (count-prefixed entries encoded by
+// TransformWire.h) rather than JSON. The server packs it
 // from its authoritative scene, the client unpacks it into its replicated view. This lives in ECS3DData (it
 // reads/writes the scene data); the net layer only carries the resulting bytes.
 enum class SceneStatus : uint8_t;
@@ -58,14 +59,16 @@ inline constexpr float maxStateDeltaTickSeconds = 1.0f;
 
 struct StateDeltaEntry {
   uuids::uuid uuid;
-  glm::vec3 position;
-  glm::vec3 rotation;
-  glm::vec3 scale;
+  // nullopt: unchanged.
+  std::optional<glm::vec3> position;
+  std::optional<glm::vec3> rotation;
+  std::optional<glm::vec3> scale;
 };
 
 // Writes an entry for each object whose Transform::getLocalUpdateID is above changedAfter (0: every object),
-// leaving out the poses motion says views compute, and returns how many it wrote. An object without an id is given
-// one in ids, which the receiver needs first.
+// leaving out the poses motion says views compute, and returns how many it wrote. An entry carries the parts
+// written since changedAfter, rounded; every part exactly when changedAfter is 0 or the transform was marked since.
+// An object without an id is given one in ids, which the receiver needs first.
 uint32_t packStateDelta(net::Message& message, const ObjectManager& objectManager, ServerObjectIds& ids,
                         uint64_t changedAfter = 0, const StateDeltaClock& clock = {},
                         const ConstantMotionRunner* motion = nullptr);

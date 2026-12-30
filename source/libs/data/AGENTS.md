@@ -29,6 +29,8 @@ Related design notes: [replication.md](../../../docs/architecture/replication.md
 - `ObjectIndex` backs the uuid and name lookups and holds raw pointers. An object joins or leaves it wherever it
   joins or leaves `getAllObjects()` or the pending additions, and a new write of an `Object`'s uuid or name calls
   `refreshIndex()`.
+- A `stateDelta` carries only the parts of a `Transform` whose update ids moved. A new write of a live value goes
+  through the setters, or `touch()` when it replaces the whole, or views never get it.
 - `objectJournal` tells spatial caches what to revisit. A write of a transform or of a collider's geometry, a
   transform or collider joining or leaving an object, and an object joining or leaving `getAllObjects()` note the
   object. A new way to do one of these must note it too.
