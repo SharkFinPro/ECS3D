@@ -71,6 +71,20 @@ Use it to go from "Scripts is the tall group" to the specific scope inside it.
 For the server lane, a line under the table names the five script classes that took the most time, in milliseconds
 per tick over the chosen window. It counts `start`, `fixedUpdate`, `variableUpdate`, collision and scene events.
 
+## GPU passes and frame CPU stages
+
+Under the Breakdown are two sections with the renderer's own timings. **GPU passes** shows how long the graphics
+card worked on a frame, by pass, with the average, p95 and maximum in its heading. **Frame CPU stages**, closed at
+first, covers the whole frame as the renderer times it: the stages of the render call, plus "Application", which is
+everything the app does between render calls. Its heading splits the average frame time into working and waiting,
+and stages that only wait are marked "(wait)". The last column of each table is the share of the average GPU time
+(GPU table) or frame time (CPU table).
+
+Passes with the same name under the same parent, such as several shadow maps, share one row that adds them up. The
+figures arrive a few frames after the frame was drawn. So "Last" is the newest frame the renderer has reported, not
+the frame you selected in the chart. Pausing freezes both sections. Saved captures do not include them. On a device
+that cannot time GPU work, the GPU section says so.
+
 ## The Network section
 
 The Network section appears whenever the server lane does. The server's lines (its traffic, snapshots and
@@ -97,11 +111,12 @@ closed.
 
 ## The client overlay and the server log line
 
-The standalone client has its own overlay. Press F3 to cycle it through off, compact and detailed. Compact shows
-the frame time, frames per second and the inbound network rate. Detailed adds a five-second frame chart, the time
-between the server's state updates, the largest incoming message types and the size of the last snapshot. The
-server sends state updates only when something moves, and gaps over 1 s are not counted in that time. Start the
-client with `--stats` to begin in compact.
+The standalone client has its own overlay. Press F3 to cycle it through off, compact and detailed. Compact shows the
+frame time, frames per second and the inbound network rate. Detailed adds a five-second frame chart, the GPU's time
+with its five slowest passes, the frame's CPU time split into working and waiting, the time between the server's
+state updates, the largest incoming message types and the size of the last snapshot. The five passes are ranked by
+their own time, without the passes inside them. The server sends state updates only when something moves, and gaps
+over 1 s are not counted in that time. Start the client with `--stats` to begin in compact.
 
 The server writes its own summary to its log every ten seconds. Change the interval with `--stats-interval <seconds>` on
 the server (a whole number from 0 to 3600), or use 0 to turn the line off. Each line gives the tick average, p50, p95,
@@ -156,3 +171,8 @@ is limited to its refresh rate, or the GPU is the slow part, the time shows up a
 CPU was idle. A frame that is mostly Renderer is limited by the GPU or the display, so cutting script or scene
 work will not make it faster. A frame with a small Renderer block and a tall block elsewhere is limited by the CPU
 in that block.
+
+To tell a GPU-limited frame from a display-limited one, look at
+[GPU passes and frame CPU stages](#gpu-passes-and-frame-cpu-stages). If the GPU time is close to the frame
+time, the GPU is the limit, and the slowest passes show where to look. If the GPU time is well below it and most of
+the render call is waiting, the display or a frame rate cap is setting the pace.

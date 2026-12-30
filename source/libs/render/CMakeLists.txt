@@ -91,6 +91,7 @@ add_library(${PROJECT_NAME}
   ProfilerChartLayout.h
   ProfilerCharts.cpp
   ProfilerCharts.h
+  RendererTimings.h
   SharedAssetLoads.h
   StatsOverlay.h
   TerrainPaletteBinding.h

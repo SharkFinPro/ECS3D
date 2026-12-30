@@ -95,6 +95,7 @@
 #include <VulkanEngine/components/assets/AssetManager.h>
 #include <VulkanEngine/components/camera/Camera.h>
 #include <VulkanEngine/components/imGui/ImGuiInstance.h>
+#include <VulkanEngine/components/profiler/Profiler.h>
 #include <VulkanEngine/components/renderingManager/RenderingManager.h>
 #include <VulkanEngine/components/renderingManager/View.h>
 #include <VulkanEngine/components/renderingManager/ViewRules.h>
@@ -155,7 +156,7 @@ EditorApp::EditorApp(LaunchOptions options)
   m_consoleSink = std::make_shared<RingBufferSink>(2000);
   Log::addSink(m_consoleSink);
   m_consolePanel = std::make_unique<ConsolePanel>(m_consoleSink);
-  m_profilerPanel = std::make_unique<ProfilerPanel>(m_profileLane, *m_settings);
+  m_profilerPanel = std::make_unique<ProfilerPanel>(m_profileLane, m_rendererTimings, *m_settings);
 
   m_assetCache = std::make_shared<GpuAssetCache>(m_renderer, m_assetRegistry.get());
   if (m_options.project.empty())
@@ -869,6 +870,9 @@ void EditorApp::variableUpdate()
     const ScopedZeroWindowPadding sceneWithoutPadding;
 
     m_renderer->render();
+
+    m_rendererTimings.record(m_renderer->getRenderingManager()->getProfiler()->getFrameStatistics(),
+                             std::chrono::steady_clock::now());
   }
 }
 

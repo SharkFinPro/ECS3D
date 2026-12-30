@@ -41,10 +41,21 @@ namespace {
   {
     return std::to_string(seconds) + " s";
   }
+
+  void displayTimingTable(const char* id, const profile::History& history, const std::vector<profile::ViewNode>& nodes,
+                          const int windowSeconds)
+  {
+    ImGui::PushID(id);
+    profilerCharts::drawBreakdownTable(
+      profile::breakdownRows(history, nodes, profile::windowSize(history, windowSeconds), 0));
+    ImGui::PopID();
+  }
 }
 
-ProfilerPanel::ProfilerPanel(const profile::Lane& lane, SettingsStore& settings)
+ProfilerPanel::ProfilerPanel(const profile::Lane& lane, const RendererTimings& rendererTimings,
+                             SettingsStore& settings)
   : m_lane(lane),
+    m_rendererTimings(rendererTimings),
     m_settings(settings),
     m_windowSeconds(profilerPanelState::readWindowSeconds(settings)),
     m_scaleMillis(profilerPanelState::readScaleMillis(settings)),
@@ -78,6 +89,7 @@ void ProfilerPanel::setOpen(const bool open)
     m_frozenSnapshots.clear();
     m_frozenConnections = 0;
     m_frozenScriptWindows.clear();
+    m_frozenRendererTimings.reset();
   }
 }
 
@@ -400,6 +412,33 @@ void ProfilerPanel::displayBreakdown(const profile::History& history, const std:
   }
 }
 
+void ProfilerPanel::displayRendererTimings()
+{
+  if (!m_interaction.paused)
+  {
+    m_frozenRendererTimings.reset();
+  }
+  else if (profilerPanelState::shouldFreeze(true, m_frozenRendererTimings.has_value(), true))
+  {
+    m_frozenRendererTimings.emplace(m_rendererTimings);
+  }
+
+  const RendererTimings& timings = m_frozenRendererTimings ? *m_frozenRendererTimings : m_rendererTimings;
+  const std::string gpu = rendererTimings::gpuHeading(timings, m_windowSeconds) + "###gpuPasses";
+
+  if (ImGui::CollapsingHeader(gpu.c_str(), ImGuiTreeNodeFlags_DefaultOpen))
+  {
+    displayTimingTable("gpuPasses", timings.gpuHistory(), timings.gpuNodes(), m_windowSeconds);
+  }
+
+  const std::string cpu = rendererTimings::cpuHeading(timings, m_windowSeconds) + "###rendererCpu";
+
+  if (ImGui::CollapsingHeader(cpu.c_str()))
+  {
+    displayTimingTable("rendererCpu", timings.cpuHistory(), timings.cpuNodes(), m_windowSeconds);
+  }
+}
+
 void ProfilerPanel::displayNetwork() const
 {
   if (!ImGui::CollapsingHeader("Network", ImGuiTreeNodeFlags_DefaultOpen))
@@ -529,6 +568,7 @@ void ProfilerPanel::displayGui()
     if (history.size() != 0 || m_serverInput != nullptr)
     {
       displayBreakdown(history, nodes, *serverNodes);
+      displayRendererTimings();
     }
 
     if (m_serverInput != nullptr)
