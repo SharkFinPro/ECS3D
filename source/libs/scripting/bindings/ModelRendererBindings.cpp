@@ -128,7 +128,9 @@ ModelRendererBindings ModelRendererBindingsProvider::getBindings()
     .getTextureScale = &bindGetTextureScale,
     .setTextureScale = &bindSetTextureScale,
     .getTextureScrollSpeed = &bindGetTextureScrollSpeed,
-    .setTextureScrollSpeed = &bindSetTextureScrollSpeed
+    .setTextureScrollSpeed = &bindSetTextureScrollSpeed,
+    .getAlphaCutoff = &bindGetAlphaCutoff,
+    .setAlphaCutoff = &bindSetAlphaCutoff
   };
 }
 
@@ -281,4 +283,29 @@ void ModelRendererBindingsProvider::bindGetTextureScrollSpeed(const char* uuid, 
 void ModelRendererBindingsProvider::bindSetTextureScrollSpeed(const char* uuid, const float x, const float y)
 {
   writeVector(uuid, &ModelRenderer::getTextureScrollSpeed, &ModelRenderer::setTextureScrollSpeed, { x, y });
+}
+
+float ModelRendererBindingsProvider::bindGetAlphaCutoff(const char* uuid)
+{
+  const auto modelRenderer = find(uuid);
+
+  return modelRenderer ? modelRenderer->getAlphaCutoff() : 0.0f;
+}
+
+void ModelRendererBindingsProvider::bindSetAlphaCutoff(const char* uuid, const float alphaCutoff)
+{
+  uuids::uuid objectUUID;
+  const auto modelRenderer = find(uuid, &objectUUID);
+  if (!modelRenderer)
+  {
+    return;
+  }
+
+  const auto before = modelRenderer->getAlphaCutoff();
+  modelRenderer->setAlphaCutoff(alphaCutoff);
+
+  if (modelRenderer->getAlphaCutoff() != before)
+  {
+    BindingContext::recordComponentEdit(objectUUID, modelRenderer);
+  }
 }

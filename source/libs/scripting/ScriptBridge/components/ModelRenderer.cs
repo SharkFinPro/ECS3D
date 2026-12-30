@@ -22,11 +22,15 @@ public unsafe struct ModelRendererBindings
     public delegate* unmanaged<IntPtr, float, float, void> setTextureScale;
     public delegate* unmanaged<IntPtr, float*, float*, void> getTextureScrollSpeed;
     public delegate* unmanaged<IntPtr, float, float, void> setTextureScrollSpeed;
+    public delegate* unmanaged<IntPtr, float> getAlphaCutoff;
+    public delegate* unmanaged<IntPtr, float, void> setAlphaCutoff;
 }
 
 // What an object looks like: its model/texture asset and whether it renders at all. Reached via
 // World.tryGetModelRenderer like Transform/RigidBody, since a script typically changes another object's
 // appearance rather than its own.
+//
+// Texels of the texture with less alpha than the cutoff are cut out; 0 is off, and it is clamped to [0, 1].
 //
 // The texture is sampled at uv * scale + offset, then scrolled at the scroll speed in repeats per second. Each view
 // runs its own scroll, so a script that only sets a speed sends nothing per tick. A non-finite value is ignored.
@@ -88,6 +92,11 @@ public unsafe class ModelRenderer
     public bool getTwoSided() => NativeBindings.ModelRenderer.getTwoSided(_uuid);
 
     public void setTwoSided(bool twoSided) => NativeBindings.ModelRenderer.setTwoSided(_uuid, twoSided);
+
+    public float getAlphaCutoff() => NativeBindings.ModelRenderer.getAlphaCutoff(_uuid);
+
+    public void setAlphaCutoff(float alphaCutoff) =>
+        NativeBindings.ModelRenderer.setAlphaCutoff(_uuid, alphaCutoff);
 
     public Vector2 getTextureOffset()
     {
