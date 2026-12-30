@@ -1,5 +1,4 @@
 #include "Polytope.h"
-#include "../ComponentAccess.h"
 #include "Simplex.h"
 #include "Support.h"
 #include "ContactManifold.h"
@@ -13,8 +12,6 @@
 #include <objects/components/collisions/ConvexMeshCollider.h>
 #include <objects/components/collisions/CylinderCollider.h>
 #include <objects/components/collisions/SphereCollider.h>
-#include <objects/components/Transform.h>
-#include <objects/Object.h>
 #include <glm/common.hpp>
 #include <glm/vec2.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -24,7 +21,6 @@
 #include <limits>
 #include <optional>
 #include <span>
-#include <stdexcept>
 #include <tuple>
 #include <utility>
 
@@ -514,40 +510,28 @@ Polytope::ContactPoints Polytope::findContactPoints() const
 
 glm::vec3 Polytope::sphereContactPoint() const
 {
-  const auto transformOf = [](const Collider& collider) {
-    const auto transform = componentAccess::own<Transform>(*collider.getOwner(), ComponentType::transform);
-    if (!transform)
-    {
-      throw std::runtime_error("Collider::EPA::Missing Transform");
-    }
-
-    return transform;
-  };
-
   auto closestPoint = m_closestFaceData.closestPoint;
 
   glm::vec3 pointOfCollision;
 
   if (m_collider->getColliderType() == ColliderType::sphereCollider)
   {
-    const auto transform = transformOf(*m_collider);
     auto direction = glm::normalize(closestPoint);
 
-    pointOfCollision = transform->getPosition() + direction * dynamic_cast<SphereCollider*>(m_collider)->getRadius();
+    pointOfCollision = m_collider->getPosition() + direction * dynamic_cast<SphereCollider*>(m_collider)->getRadius();
 
     return pointOfCollision;
   }
 
   {
-    const auto otherTransform = transformOf(*m_otherCollider);
-
     // closestPoint is a Minkowski-difference point, so its direction runs from m_collider toward
     // m_otherCollider - the opposite of the case above, where the sphere was m_collider itself. Adding
     // it here would land on the far pole of the sphere, away from the other shape; subtracting it lands
     // on the near pole, facing the other shape and inside the overlap.
     auto direction = glm::normalize(closestPoint);
 
-    pointOfCollision = otherTransform->getPosition() - direction * dynamic_cast<SphereCollider*>(m_otherCollider)->getRadius();
+    pointOfCollision =
+      m_otherCollider->getPosition() - direction * dynamic_cast<SphereCollider*>(m_otherCollider)->getRadius();
 
     return pointOfCollision;
   }
