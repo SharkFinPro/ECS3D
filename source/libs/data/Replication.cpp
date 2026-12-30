@@ -4,6 +4,7 @@
 #include "assets/AssetRegistry.h"
 #include "scenes/SceneManager.h"
 #include "scenes/SceneAsset.h"
+#include "objects/ConstantMotionRunner.h"
 #include "objects/Object.h"
 #include "objects/ObjectManager.h"
 #include "objects/Reparent.h"
@@ -65,7 +66,7 @@ namespace {
   }
 
   void collectDeltaEntries(std::vector<DeltaEntry>& entries, const ObjectManager& objectManager,
-                           ServerObjectIds& ids, const uint64_t changedAfter)
+                           ServerObjectIds& ids, const uint64_t changedAfter, const ConstantMotionRunner* motion)
   {
     // Remembered across calls and rebuilt each time from only what is still foreign-owned, so an object that
     // stops being foreign (fixed, or removed and its uuid never reused) would be logged again if it recurred.
@@ -90,7 +91,10 @@ namespace {
         continue;
       }
 
-      if (transform->getLocalUpdateID() <= changedAfter)
+      // A full send carries every pose.
+      const bool computed = changedAfter != 0 && motion && motion->isShownByViews(object->getUUID(), *transform,
+                                                                                   changedAfter);
+      if (transform->getLocalUpdateID() <= changedAfter || computed)
       {
         continue;
       }
@@ -116,13 +120,14 @@ namespace {
 }
 
 uint32_t packStateDelta(net::Message& message, const ObjectManager& objectManager, ServerObjectIds& ids,
-                        const uint64_t changedAfter, const StateDeltaClock& clock)
+                        const uint64_t changedAfter, const StateDeltaClock& clock,
+                        const ConstantMotionRunner* motion)
 {
   // Collected first so the entry count can lead: Message is append-only, so a header cannot be back-patched.
   // Kept between calls, so that a tick allocates no list of its own.
   static thread_local std::vector<DeltaEntry> entries;
   entries.clear();
-  collectDeltaEntries(entries, objectManager, ids, changedAfter);
+  collectDeltaEntries(entries, objectManager, ids, changedAfter, motion);
   const auto count = static_cast<uint32_t>(entries.size());
 
   message.reserve(sizeof(clock.tick) + sizeof(clock.tickSeconds) + sizeof(count) +

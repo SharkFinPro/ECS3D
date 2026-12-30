@@ -15,6 +15,7 @@
 #include <glm/vec3.hpp>
 #include <vector>
 
+class ConstantMotionRunner;
 class Object;
 class ObjectManager;
 class Component;
@@ -62,10 +63,12 @@ struct StateDeltaEntry {
   glm::vec3 scale;
 };
 
-// Writes an entry for each object whose Transform::getLocalUpdateID is above changedAfter (0: every object) and
-// returns how many it wrote. An object without an id is given one in ids, which the receiver needs first.
+// Writes an entry for each object whose Transform::getLocalUpdateID is above changedAfter (0: every object),
+// leaving out the poses motion says views compute, and returns how many it wrote. An object without an id is given
+// one in ids, which the receiver needs first.
 uint32_t packStateDelta(net::Message& message, const ObjectManager& objectManager, ServerObjectIds& ids,
-                        uint64_t changedAfter = 0, const StateDeltaClock& clock = {});
+                        uint64_t changedAfter = 0, const StateDeltaClock& clock = {},
+                        const ConstantMotionRunner* motion = nullptr);
 
 // Calls visit for each whole entry whose id is in ids and returns the delta's clock. Throws on a bad clock,
 // before any entry, and on a truncated payload, after the entries read whole.

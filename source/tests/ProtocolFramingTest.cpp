@@ -373,12 +373,19 @@ TEST(ProtocolFraming, ScriptFaultsIsNamedAndNotAMutation)
   EXPECT_FALSE(net::isMutationMessage(net::MessageType::scriptFaults));
 }
 
-TEST(ProtocolFraming, ObjectIdsIsNamedLastAndIsKeptWhenBehind)
+TEST(ProtocolFraming, ObjectIdsIsNamedAndIsKeptWhenBehind)
 {
   EXPECT_EQ(net::messageTypeName(net::MessageType::objectIds), "objectIds");
-  EXPECT_EQ(static_cast<std::size_t>(net::MessageType::objectIds) + 1, net::messageTypeCount);
   EXPECT_FALSE(net::isMutationMessage(net::MessageType::objectIds));
   EXPECT_FALSE(net::isDroppableWhenBehind(net::MessageType::objectIds));
+}
+
+TEST(ProtocolFraming, MotionSegmentsIsNamedLastAndIsKeptWhenBehind)
+{
+  EXPECT_EQ(net::messageTypeName(net::MessageType::motionSegments), "motionSegments");
+  EXPECT_EQ(static_cast<std::size_t>(net::MessageType::motionSegments) + 1, net::messageTypeCount);
+  EXPECT_FALSE(net::isMutationMessage(net::MessageType::motionSegments));
+  EXPECT_FALSE(net::isDroppableWhenBehind(net::MessageType::motionSegments));
 }
 
 TEST(ProtocolFraming, TheScenePreviewMessagesAreNamedAndNotMutations)

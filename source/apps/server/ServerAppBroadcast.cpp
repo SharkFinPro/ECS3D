@@ -298,6 +298,12 @@ void ServerApp::broadcastStateDelta()
     return;
   }
 
+  // Forgets the motions that ended, so that one that comes back starts from where its object is.
+  if (scriptsLive())
+  {
+    static_cast<void>(m_constantMotion.sync(*scene->getObjectManager(), m_simulationTick));
+  }
+
   const auto delta = m_stateDeltaStream.next(*scene->getObjectManager(), m_sceneManager->getSceneStatus(),
                                              { m_simulationTick, m_fixedUpdateDt });
 
