@@ -351,7 +351,7 @@ TEST_F(StateDeltaLogTest, LogsAnErrorOnceAndSkipsAnObjectWhoseTransformHasAForei
   // packStateDelta runs every server tick and the bad object stays bad forever, so a second call while
   // it is still foreign-owned must not log again - only the state going from healthy to broken is worth
   // an entry, not every tick it stays broken.
-  wire.entryUuids(wire.pack(*source.objectManager));
+  EXPECT_EQ(wire.entryUuids(wire.pack(*source.objectManager)).size(), 1u);
 
   const auto entries = sink->snapshot();
   ASSERT_EQ(entries.size(), 1u);
