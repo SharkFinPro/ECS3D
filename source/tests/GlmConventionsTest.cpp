@@ -1,9 +1,11 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
 #include <regex>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -11,13 +13,24 @@ namespace {
   // VulkanEngine publicly defines GLM_FORCE_DEPTH_ZERO_TO_ONE and the headless libraries do not all, so an inline GLM
   // function reading that define (or the handedness one) has two bodies in one program and the linker keeps either.
   // Name both in the call instead: the math here is right-handed with depth 0 to 1 (perspectiveRH_ZO, lookAtRH).
-  const std::regex dependentCall(
-    R"(glm::((perspective|perspectiveFov|ortho|frustum|infinitePerspective)(RH|LH|ZO|NO)?)"
-    R"(|tweakedInfinitePerspective|project|unProject|lookAt|quatLookAt)\s*(<[^()]*>)?\s*\()");
+  const std::string dependentName =
+    R"(((perspective|perspectiveFov|ortho|frustum|infinitePerspective)(RH|LH|ZO|NO)?)"
+    R"(|tweakedInfinitePerspective|project|unProject|lookAt|quatLookAt))";
 
-  bool callsDefineDependentGlm(const std::string& line)
+  // A bare call that argument-dependent lookup finds, such as lookAt(glmVector, ...), is not seen.
+  const std::regex dependentUse("glm::" + dependentName + R"(\s*(<[^()]*>)?\s*\(|using\s+namespace\s+(::)?glm\b)"
+    + R"(|using\s+(::)?glm::)" + dependentName + R"(\s*[;,])");
+
+  // The 1-based line each rejected use starts on. The whole text is searched, so a call may span lines.
+  std::vector<std::size_t> dependentGlmLines(const std::string& text)
   {
-    return line.find("glm::") != std::string::npos && std::regex_search(line, dependentCall);
+    std::vector<std::size_t> lines;
+    for (auto it = std::sregex_iterator(text.begin(), text.end(), dependentUse); it != std::sregex_iterator(); ++it)
+    {
+      const auto newlines = std::count(text.begin(), text.begin() + it->position(), '\n');
+      lines.push_back(static_cast<std::size_t>(newlines) + 1);
+    }
+    return lines;
   }
 
   struct Scan {
@@ -31,13 +44,17 @@ namespace {
     EXPECT_TRUE(file.is_open()) << "cannot open " << path.generic_string();
     ++scan.files;
 
-    std::string line;
-    for (int number = 1; std::getline(file, line); ++number)
+    std::ostringstream contents;
+    contents << file.rdbuf();
+    const auto text = contents.str();
+    if (text.find("glm") == std::string::npos)
     {
-      if (callsDefineDependentGlm(line))
-      {
-        scan.offenders.push_back(path.generic_string() + ":" + std::to_string(number) + ": " + line);
-      }
+      return;
+    }
+
+    for (const auto line : dependentGlmLines(text))
+    {
+      scan.offenders.push_back(path.generic_string() + ":" + std::to_string(line));
     }
   }
 
@@ -66,16 +83,20 @@ TEST(GlmConventionsTest, TellsDefineDependentCallsFromExplicitOnes)
 {
   for (const auto* call : { "glm::perspective(a, b, c, d)", "glm::perspectiveZO (a)", "glm::orthoRH(a)",
          "glm::frustum(a)", "glm::infinitePerspective(a)", "glm::project(a)", "glm::unProject<float>(a)",
-         "glm::lookAt(a, b, c)" })
+         "glm::lookAt(a, b, c)", "glm::perspective\n  (a)", "using namespace glm;", "using glm::lookAt;",
+         "using ::glm::perspective;" })
   {
-    EXPECT_TRUE(callsDefineDependentGlm(call)) << call;
+    EXPECT_FALSE(dependentGlmLines(call).empty()) << call;
   }
 
   for (const auto* call : { "glm::perspectiveRH_ZO(a)", "glm::orthoRH_ZO(a)", "glm::lookAtRH(a, b, c)",
-         "glm::projectZO(a)", "glm::unProjectZO(a)", "gizmo::project(view, world)", "glm::pickMatrix(a)" })
+         "glm::projectZO(a)", "glm::unProjectZO(a)", "gizmo::project(view, world)", "glm::pickMatrix(a)",
+         "using glm::vec3;", "using glm::lookAtRH;", "using namespace gizmo;" })
   {
-    EXPECT_FALSE(callsDefineDependentGlm(call)) << call;
+    EXPECT_TRUE(dependentGlmLines(call).empty()) << call;
   }
+
+  EXPECT_EQ(dependentGlmLines("a;\nb;\nglm::ortho\n(c);"), std::vector<std::size_t>{ 3 });
 }
 
 TEST(GlmConventionsTest, NoSourceCallsADefineDependentGlmFunction)
