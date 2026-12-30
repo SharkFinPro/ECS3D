@@ -179,12 +179,18 @@ add_library(${PROJECT_NAME}
   objects/CameraSelection.h
   objects/ComponentFieldDelta.cpp
   objects/ComponentFieldDelta.h
+  objects/ConstantMotionPose.cpp
+  objects/ConstantMotionPose.h
+  objects/ConstantMotionRunner.cpp
+  objects/ConstantMotionRunner.h
   objects/WorldPlacement.cpp
   objects/WorldPlacement.h
   objects/components/Component.cpp
   objects/components/Component.h
   objects/components/ComponentFieldReader.cpp
   objects/components/ComponentFieldReader.h
+  objects/components/ConstantMotion.cpp
+  objects/components/ConstantMotion.h
   objects/components/FiniteCheck.h
   objects/components/RotationConvention.h
   objects/components/Transform.cpp

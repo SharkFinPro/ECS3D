@@ -47,6 +47,7 @@ enum class ComponentType : uint8_t {
   audioListener,
   audioSource,
   environment,
+  constantMotion,
   // Sentinel: total enumerator count, for compile-time completeness checks (see scripting's
   // BindingCoverage.h). Never a real component - new types are appended just above it (the packed
   // value is the wire discriminator, so order among real types still matters).
@@ -72,7 +73,8 @@ const std::unordered_map<ComponentType, std::string> componentTypeToString {
   {ComponentType::particleEmitter, "Particle Emitter"},
   {ComponentType::audioListener, "Audio Listener"},
   {ComponentType::audioSource, "Audio Source"},
-  {ComponentType::environment, "Environment"}
+  {ComponentType::environment, "Environment"},
+  {ComponentType::constantMotion, "Constant Motion"}
 };
 
 const std::unordered_map<ComponentType, ComponentType> subComponentTypeToParent {
@@ -107,7 +109,8 @@ const std::unordered_map<ComponentType, std::string> componentTypeToRegistryKey 
   {ComponentType::particleEmitter, "ParticleEmitter"},
   {ComponentType::audioListener, "AudioListener"},
   {ComponentType::audioSource, "AudioSource"},
-  {ComponentType::environment, "Environment"}
+  {ComponentType::environment, "Environment"},
+  {ComponentType::constantMotion, "ConstantMotion"}
 };
 
 class ComponentVariableBase {

@@ -176,6 +176,8 @@ add_library(${PROJECT_NAME}
   components/EnvironmentEditor.h
   components/CameraEditor.cpp
   components/CameraEditor.h
+  components/ConstantMotionEditor.cpp
+  components/ConstantMotionEditor.h
   components/HingeJointEditor.cpp
   components/HingeJointEditor.h
   components/ParticleEmitterEditor.cpp

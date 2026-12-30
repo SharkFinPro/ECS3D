@@ -16,6 +16,7 @@
 #include "objects/components/Script.h"
 #include "objects/components/PlayerController.h"
 #include "objects/components/Camera.h"
+#include "objects/components/ConstantMotion.h"
 #include "objects/components/FixedJoint.h"
 #include "objects/components/HingeJoint.h"
 #include "objects/components/ParticleEmitter.h"
@@ -60,6 +61,9 @@ void registerDataComponents(ComponentRegistry& componentRegistry)
   // A sound on an object, and where the scene is heard from.
   componentRegistry.registerComponent("AudioSource", [] { return std::make_shared<AudioSource>(); });
   componentRegistry.registerComponent("AudioListener", [] { return std::make_shared<AudioListener>(); });
+
+  // Moves its owner by time alone; ConstantMotionRunner drives it.
+  componentRegistry.registerComponent("ConstantMotion", [] { return std::make_shared<ConstantMotion>(); });
 
   // The sky around the scene.
   componentRegistry.registerComponent("Environment", [] { return std::make_shared<Environment>(); });

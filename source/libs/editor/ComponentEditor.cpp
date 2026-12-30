@@ -8,7 +8,8 @@ namespace {
   {
     switch (type)
     {
-      case ComponentType::transform:      return gc::SecIcon::transform;
+      case ComponentType::transform:
+      case ComponentType::constantMotion: return gc::SecIcon::transform;
       case ComponentType::modelRenderer:  return gc::SecIcon::image;
       case ComponentType::lightRenderer:  return gc::SecIcon::image;
       case ComponentType::rigidBody:      return gc::SecIcon::rigid;
