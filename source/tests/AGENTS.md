@@ -11,7 +11,7 @@ are in [docs/architecture/testing.md](../../docs/architecture/testing.md).
 - `ECS3DTestSupport` links `ECS3DData`, `ECS3DSim`,
   `ECS3DSettings`, `ECS3DProfile`, `ECS3DAudio`, `ECS3DNetProtocol`, `ECS3DClrHelp` and the `*Core` libraries of net,
   scripting, server, render and editor. Add a headless source to its core library. Only ImGui core, the editor sources
-  that need it, `Gizmo.cpp` and a few engine files compile straight into the tests; `CMakeLists.txt` says why.
+  that need it and a few engine files compile straight into the tests; `CMakeLists.txt` says why.
 - Add each new test file to the `add_executable` source list in its executable's `CMakeLists.txt`. A file left out
   compiles nothing and adds no coverage.
 - Build a scene through `fixtures::Scene` and the helpers in `TestScene.h` instead of repeating the setup.

@@ -155,8 +155,8 @@ waits for its first save to a folder; `forgetSaveTarget` drops the save file and
 another editor's load), `GuiComponents` (whose numeric widgets refuse a non-finite ctrl-click entry, restoring
 the previous value and logging a warning, since a non-finite float serializes as json null), `Gizmo` (the
 headless translate/rotate/scale manipulator core - hit-testing and drag math over world-space line/triangle
-primitives it hands back for a backend to draw; pure glm, no ImGui/Vulkan, so it compiles straight into
-`ECS3DTests`), `GizmoRenderer` (the backend-neutral drawing interface `Gizmo.h`'s output is drawn through) /
+primitives it hands back for a backend to draw; pure glm, no ImGui/Vulkan, so it is part of
+`ECS3DEditorCore`), `GizmoRenderer` (the backend-neutral drawing interface `Gizmo.h`'s output is drawn through) /
 `ImGuiGizmoRenderer` (its only implementation today, drawing into the scene overlay's `ImDrawList`),
 `ViewportGizmo` (owns the `gizmo::State` and renderer for the current selection, reachable from `EditorApp`'s
 scene overlay callback - see [viewport-gizmos.md](viewport-gizmos.md)). The convex mesh collider handler (in

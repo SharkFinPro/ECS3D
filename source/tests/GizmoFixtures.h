@@ -21,7 +21,7 @@ namespace gizmoFixtures {
       // The drag math tests are written against world axes; the State default is local.
       state.space = gizmo::Space::world;
 
-      view.view = glm::lookAt(glm::vec3(0.0f, 0.0f, 10.0f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+      view.view = glm::lookAtRH(glm::vec3(0.0f, 0.0f, 10.0f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
       view.fovDegrees = 60.0f;
       view.nearPlane = 0.1f;
       view.farPlane = 1000.0f;
@@ -81,7 +81,7 @@ namespace gizmoFixtures {
   inline GizmoFixture makeOffAxisFixture()
   {
     GizmoFixture f;
-    f.view.view = glm::lookAt(glm::vec3(6.0f, 5.0f, 8.0f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+    f.view.view = glm::lookAtRH(glm::vec3(6.0f, 5.0f, 8.0f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
     f.input.view = f.view;
     return f;
   }

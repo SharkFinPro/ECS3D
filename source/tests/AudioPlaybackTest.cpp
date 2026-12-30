@@ -402,7 +402,7 @@ TEST(AudioListenerFromView, IsWhereTheCameraIsAndFacesAsItDoes)
 {
   const glm::vec3 position(3.0f, 2.0f, 1.0f);
   const AudioListenerPose pose =
-    audioListenerFromView(glm::lookAt(position, position + glm::vec3(1, 0, 0), glm::vec3(0, 1, 0)));
+    audioListenerFromView(glm::lookAtRH(position, position + glm::vec3(1, 0, 0), glm::vec3(0, 1, 0)));
 
   fixtures::expectNear("position", pose.position, position);
   fixtures::expectNear("forward", pose.forward, glm::vec3(1, 0, 0));

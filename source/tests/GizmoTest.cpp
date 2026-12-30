@@ -29,6 +29,20 @@ TEST(GizmoTest, ProjectsThePointsWeExpect)
   EXPECT_LT(up->y, center->y);
 }
 
+TEST(GizmoTest, ProjectionMapsTheNearPlaneToDepthZeroAndTheFarPlaneToOne)
+{
+  GizmoFixture f;
+  const glm::mat4 projection = gizmo::projectionMatrix(f.view);
+
+  const auto depthAt = [&](const float distance) {
+    const glm::vec4 clip = projection * glm::vec4(0.0f, 0.0f, -distance, 1.0f);
+    return clip.z / clip.w;
+  };
+
+  EXPECT_NEAR(depthAt(f.view.nearPlane), 0.0f, 1e-4f);
+  EXPECT_NEAR(depthAt(f.view.farPlane), 1.0f, 1e-4f);
+}
+
 TEST(GizmoTest, MouseRayThroughTheCenterPointsAtTheOrigin)
 {
   GizmoFixture f;
@@ -76,7 +90,7 @@ TEST(GizmoTest, HandleScreenLengthIsConstantAcrossDistance)
 {
   const auto measure = [](const float distance) {
     GizmoFixture f;
-    f.view.view = glm::lookAt(glm::vec3(0.0f, 0.0f, distance), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+    f.view.view = glm::lookAtRH(glm::vec3(0.0f, 0.0f, distance), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
     f.input.view = f.view;
     f.state.mode = gizmo::Mode::translate;
 

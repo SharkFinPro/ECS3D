@@ -4,6 +4,8 @@ project(ECS3DEditorLib)
 add_library(ECS3DEditorCore
   AssetReferences.cpp
   AssetReferences.h
+  Gizmo.cpp
+  Gizmo.h
   GizmoEditSending.cpp
   GizmoEditSending.h
   MeshCheck.cpp
@@ -139,8 +141,6 @@ add_library(${PROJECT_NAME}
   KeybindRebindFlow.h
   KeyCapture.h
   KeyHoldRepeat.h
-  Gizmo.cpp
-  Gizmo.h
   GizmoVisibility.h
   GizmoRenderer.h
   ImGuiGizmoRenderer.cpp
