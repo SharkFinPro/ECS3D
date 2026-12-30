@@ -67,7 +67,7 @@ namespace terrain
   private:
     struct Connection
     {
-      // Ordered by uuid so a connection's terrains are served in a deterministic order.
+      // Ordered by uuid, which breaks ties between terrains equally near.
       std::map<uuids::uuid, TerrainStreamPlan> plans;
       size_t sent = 0;
       bool active = false;
@@ -75,7 +75,12 @@ namespace terrain
 
     static void refreshActive(Connection& connection);
 
-    // Sends what one connection's budget allows, serving its terrains in uuid order.
+    // The plan whose next chunk is nearest its focus in world units, so a connection's terrains fill outward
+    // together; end() when nothing is queued.
+    [[nodiscard]] static std::map<uuids::uuid, TerrainStreamPlan>::iterator nearestPlan(Connection& connection,
+                                                                                       const TerrainStore& store);
+
+    // Sends what one connection's budget allows, a batch at a time from the nearest terrain.
     static void pumpConnection(int32_t connId, Connection& connection, TerrainStore& store, const Send& send,
                                size_t budgetBytes);
 
