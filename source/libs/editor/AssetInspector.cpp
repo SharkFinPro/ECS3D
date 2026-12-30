@@ -388,8 +388,8 @@ void AssetInspector::refreshMeta(const AssetRecord& record)
     m_haveImageSize = stbi_info(resolved->string().c_str(), &m_imageWidth, &m_imageHeight, &comp) != 0;
   }
 
-  // Mesh stats come from the loaded vke::Model (its vertex/index arrays are already in memory once the
-  // model is cached). Resolving it here - once per selection - reuses the same cache the renderer uses.
+  // Mesh stats come from the loaded vke::Model. The engine may have to read a large model's arrays again, so this is
+  // done once per selection.
   if (record.type == AssetType::Model)
   {
     try

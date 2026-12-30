@@ -22,6 +22,7 @@ namespace
     int attempts = 0;
     bool fails = false;
     bool throws = false;
+    std::uint64_t swaps = 0;  // added to every drawn id, as if the engine had swapped the images
 
     TextureThumbnails::PageLoader loader()
     {
@@ -43,7 +44,8 @@ namespace
         [this](const std::uint64_t id) {
           ++releases[id];
           live.erase(id);
-        }
+        },
+        [this](const std::uint64_t id) { return id + swaps; }
       };
     }
   };
@@ -95,6 +97,20 @@ TEST_F(TexturePreviewTest, LoadsOnlyOnceTheSameTextureHasRested)
   EXPECT_EQ(frame(preview, source("a")), 1u);
   EXPECT_EQ(frame(preview, source("a")), 1u);
   EXPECT_EQ(textures.attempts, 1);
+}
+
+TEST_F(TexturePreviewTest, TheCopyIsDrawnByTheIdItHasThatFrame)
+{
+  {
+    auto preview = make();
+    EXPECT_EQ(rest(preview, source("a")), 1u);
+
+    textures.swaps = 100;
+    EXPECT_EQ(frame(preview, source("a")), 101u);
+  }
+
+  EXPECT_EQ(textures.attempts, 1);
+  EXPECT_TRUE(textures.live.empty());
 }
 
 TEST_F(TexturePreviewTest, RestsAgainWhenTheSceneTextureGoesAway)

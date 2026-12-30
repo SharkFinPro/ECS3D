@@ -29,6 +29,7 @@ namespace
     int failures = 0;  // how many loads still fail
     int attempts = 0;
     bool throws = false;
+    std::uint64_t swaps = 0;  // added to every drawn id, as if the engine had swapped the images
 
     TextureThumbnails::PageLoader loader()
     {
@@ -51,7 +52,8 @@ namespace
           live.insert(next);
           return next;
         },
-        [this](const std::uint64_t id) { live.erase(id); }
+        [this](const std::uint64_t id) { live.erase(id); },
+        [this](const std::uint64_t id) { return id + swaps; }
       };
     }
 
@@ -151,6 +153,22 @@ TEST_F(TextureThumbnailsTest, ATileHasNoPictureUntilItsPageIsLoaded)
 
   EXPECT_TRUE(fake.live.empty());
   EXPECT_TRUE(std::filesystem::is_empty(cache() / "sessions"));
+}
+
+TEST_F(TextureThumbnailsTest, ATileIsDrawnByTheIdItsPageHasThatFrame)
+{
+  writeTexture(project() / "a.tga", 10);
+  TextureThumbnails thumbnails(cache(), loader(), noWait);
+  thumbnails.sync(project(), 0);
+  const auto before = settle(thumbnails, "a.tga");
+  ASSERT_TRUE(before);
+
+  fake.swaps = 100;
+  const auto after = frame(thumbnails, "a.tga");
+
+  ASSERT_TRUE(after);
+  EXPECT_EQ(after->texture, before->texture + 100);
+  EXPECT_EQ(fake.attempts, 1);
 }
 
 TEST_F(TextureThumbnailsTest, LoadsAtMostOnePageAFrame)
