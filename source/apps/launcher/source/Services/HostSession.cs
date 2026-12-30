@@ -209,7 +209,7 @@ public sealed class HostSession
     }
 
     // Returns an error message, or null when the window was started.
-    public string? OpenAnotherWindow()
+    public string? OpenWindow()
     {
         var port = Port;
         if (port is null)
@@ -283,7 +283,7 @@ public sealed class HostSession
         }
 
         WatchAsync(session, token).Forget();
-        return OpenHostWindow(session, port);
+        return StartedResult(session);
     }
 
     // Null when the port is free. The server exits with one generic failure code whatever went wrong, so a
@@ -308,26 +308,18 @@ public sealed class HostSession
             $"Port {port} is already in use; choose another port in Settings.");
     }
 
-    // A failed game window leaves the server running: others may still join, and the UI can retry.
-    private HostStartResult OpenHostWindow(ActiveSession session, int port)
+    // The server can die after the last listening check, and the watch has then already dropped the session.
+    private HostStartResult StartedResult(ActiveSession session)
     {
-        var window = _launcher.JoinGame(LocalHost, port);
-        window.Process?.Dispose();
-
         int? exitCode;
         lock (_gate)
         {
             exitCode = session.ExitCode;
         }
 
-        if (exitCode is not null)
-        {
-            return ServerExitedResult(exitCode.Value, session.LogPath);
-        }
-
-        return window.Succeeded
-            ? HostStartResult.Of(HostStartKind.Started, null)
-            : HostStartResult.Of(HostStartKind.StartedWithoutWindow, window.Error);
+        return exitCode is not null
+            ? ServerExitedResult(exitCode.Value, session.LogPath)
+            : HostStartResult.Of(HostStartKind.Started, null);
     }
 
     private static HostStartResult CancelledResult() =>

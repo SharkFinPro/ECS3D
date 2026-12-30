@@ -134,7 +134,13 @@ internal sealed class FakeRunningProcess : IRunningProcess
     }
   }
 
-  public Task<int> WaitForExitAsync(CancellationToken cancellationToken) => _exit.Task.WaitAsync(cancellationToken);
+  public Action? OnWaitForExit { get; set; }
+
+  public Task<int> WaitForExitAsync(CancellationToken cancellationToken)
+  {
+    OnWaitForExit?.Invoke();
+    return _exit.Task.WaitAsync(cancellationToken);
+  }
 
   public void Kill()
   {

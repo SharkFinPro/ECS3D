@@ -35,7 +35,7 @@ public class LauncherHostSessionTests
         (span, _) =>
         {
           Clock.Advance(span);
-          DelayLaunchCounts.Add(Runner.Launches.Count);
+          DelayCount++;
           OnDelay?.Invoke();
           return Task.CompletedTask;
         })
@@ -54,7 +54,7 @@ public class LauncherHostSessionTests
 
     public HostSession Session { get; }
 
-    public List<int> DelayLaunchCounts { get; } = [];
+    public int DelayCount { get; private set; }
 
     public Action? OnDelay { get; set; }
 
@@ -83,23 +83,19 @@ public class LauncherHostSessionTests
   }
 
   [Fact]
-  public async Task ServerAndClientGetTheirArgumentListsAndTheClientWaitsForTheProbe()
+  public async Task AStartLaunchesOnlyTheServer()
   {
     var rig = NewRig().ListenAfterFirstWait();
 
     var result = await rig.StartAsync();
 
     Assert.Equal(HostStartKind.Started, result.Kind);
-    Assert.Equal(2, rig.Runner.Launches.Count);
-    var server = rig.Runner.Launches[0];
+    var server = Assert.Single(rig.Runner.Launches);
+    Assert.Contains("ECS3DServer", server.FileName);
     Assert.Equal(new[] { "--project", Folder, "--port", "3001", "--control-stdin" }, ShellFixtures.WithoutLog(server.Arguments));
     Assert.True(server.HideWindow);
-    var client = rig.Runner.Launches[1];
-    Assert.Equal(new[] { "--host", "127.0.0.1", "--port", "3001" }, client.Arguments);
-    Assert.False(client.HideWindow);
-    Assert.Contains("ECS3DClient", client.FileName);
-    Assert.NotEmpty(rig.DelayLaunchCounts);
-    Assert.All(rig.DelayLaunchCounts, count => Assert.Equal(1, count));
+    Assert.False(Assert.Single(rig.Runner.Processes).HasExited);
+    Assert.True(rig.Session.IsRunning);
   }
 
   [Fact]
@@ -128,7 +124,7 @@ public class LauncherHostSessionTests
 
     Assert.Equal(HostStartKind.AlreadyRunning, second.Kind);
     Assert.False(second.Succeeded);
-    Assert.Equal(2, rig.Runner.Launches.Count);
+    Assert.Single(rig.Runner.Launches);
     Assert.Equal(probeCalls, rig.Probe.Calls);
     Assert.False(rig.Runner.Processes[0].Killed);
     Assert.True(rig.Session.IsRunning);
@@ -136,7 +132,7 @@ public class LauncherHostSessionTests
   }
 
   [Fact]
-  public async Task ServerExitingDuringStartupFailsWithCodeAndLogAndNoClient()
+  public async Task ServerExitingDuringStartupFailsWithCodeAndLog()
   {
     var rig = NewRig();
     rig.OnDelay = () => rig.Runner.Processes[0].Exit(7);
@@ -166,7 +162,7 @@ public class LauncherHostSessionTests
     Assert.True(rig.Runner.Processes[0].Killed);
     Assert.Single(rig.Runner.Launches);
     Assert.False(rig.Session.IsRunning);
-    Assert.Equal(5, rig.DelayLaunchCounts.Count);
+    Assert.Equal(5, rig.DelayCount);
   }
 
   [Fact]
@@ -250,17 +246,14 @@ public class LauncherHostSessionTests
   }
 
   [Fact]
-  public async Task ServerDyingWhileTheHostWindowOpensIsReportedAsExited()
+  public async Task ServerDyingRightAfterItStartsListeningIsReportedAsExited()
   {
-    var rig = NewRig().ListenAfterFirstWait();
-    rig.Runner.FailFor = launch =>
+    var rig = NewRig();
+    rig.OnDelay = () =>
     {
-      if (launch.FileName.Contains("ECS3DClient"))
-      {
-        rig.Runner.Processes[0].Exit(9);
-      }
-
-      return null;
+      rig.Probe.Accepts = true;
+      var server = rig.Runner.Processes[0];
+      server.OnWaitForExit = () => server.Exit(9);
     };
 
     var result = await rig.StartAsync();
@@ -281,21 +274,6 @@ public class LauncherHostSessionTests
     Assert.Equal(HostStartKind.LaunchFailed, result.Kind);
     Assert.Contains("no permission", result.Message);
     Assert.False(rig.Session.IsRunning);
-  }
-
-  [Fact]
-  public async Task ClientFailingToLaunchKeepsTheServerRunning()
-  {
-    var rig = NewRig().ListenAfterFirstWait();
-    rig.Runner.FailFor = launch => launch.FileName.Contains("ECS3DClient") ? "no display" : null;
-
-    var result = await rig.StartAsync();
-
-    Assert.Equal(HostStartKind.StartedWithoutWindow, result.Kind);
-    Assert.True(result.Succeeded);
-    Assert.Contains("no display", result.Message);
-    Assert.True(rig.Session.IsRunning);
-    Assert.False(rig.Runner.Processes[0].Killed);
   }
 
   [Fact]
@@ -431,19 +409,22 @@ public class LauncherHostSessionTests
   }
 
   [Fact]
-  public async Task OpenAnotherWindowJoinsLocallyOnlyWhileHosting()
+  public async Task OpenWindowJoinsLocallyOnlyWhileHosting()
   {
     var rig = NewRig().ListenAfterFirstWait();
 
-    Assert.NotNull(rig.Session.OpenAnotherWindow());
+    Assert.NotNull(rig.Session.OpenWindow());
     Assert.Empty(rig.Runner.Launches);
 
     await rig.StartAsync();
-    var extra = rig.Session.OpenAnotherWindow();
+    var error = rig.Session.OpenWindow();
 
-    Assert.Null(extra);
-    Assert.Equal(3, rig.Runner.Launches.Count);
-    Assert.Equal(new[] { "--host", "127.0.0.1", "--port", "3001" }, rig.Runner.Launches[2].Arguments);
+    Assert.Null(error);
+    Assert.Equal(2, rig.Runner.Launches.Count);
+    var client = rig.Runner.Launches[1];
+    Assert.Contains("ECS3DClient", client.FileName);
+    Assert.False(client.HideWindow);
+    Assert.Equal(new[] { "--host", "127.0.0.1", "--port", "3001" }, client.Arguments);
   }
 
   [Fact]

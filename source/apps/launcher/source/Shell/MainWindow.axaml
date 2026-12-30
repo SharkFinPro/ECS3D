@@ -365,7 +365,7 @@
 
                     <Grid ColumnDefinitions="Auto,*,Auto,Auto">
                         <Button Grid.Column="0" Classes="secondary" Theme="{StaticResource BareButton}"
-                                Content="Open another game window" Command="{Binding OpenWindowCommand}" />
+                                Content="Open a game window" Command="{Binding OpenWindowCommand}" />
                         <Button Grid.Column="2" Classes="secondary" Theme="{StaticResource BareButton}"
                                 Content="Stop server" Margin="0,0,8,0" Command="{Binding StopCommand}" />
                         <Button Grid.Column="3" Classes="cta" Theme="{StaticResource BareButton}"

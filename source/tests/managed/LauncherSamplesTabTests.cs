@@ -132,7 +132,7 @@ public class LauncherSamplesTabTests
 
     host.Main.HostSampleCommand.Execute(rush);
 
-    var launch = host.Runner.Launches[0];
+    var launch = Assert.Single(host.Runner.Launches);
     Assert.Contains("ECS3DServer", launch.FileName);
     Assert.Equal(new[] { "--project", FolderOf(LauncherRig.LauncherDir, "rush"), "--port", EnginePorts.Default.ToString(CultureInfo.InvariantCulture), "--control-stdin" }, ShellFixtures.WithoutLog(launch.Arguments));
     Assert.True(host.Main.Hosting.IsHosting);

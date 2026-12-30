@@ -7,7 +7,7 @@ namespace ECS3DLauncher.Services;
 public sealed record ActionState(bool Available, string? Tooltip);
 
 // Which engine actions the located engine can run. Open and Explore need the editor, Play the client,
-// Host the server and the client.
+// Host the server.
 public sealed class EngineActions
 {
     public EngineActions(EngineLocation engine)
@@ -15,7 +15,7 @@ public sealed class EngineActions
         Open = StateFor(engine, EngineExecutable.Editor);
         Explore = StateFor(engine, EngineExecutable.Editor);
         Play = StateFor(engine, EngineExecutable.Client);
-        Host = StateFor(engine, EngineExecutable.Server, EngineExecutable.Client);
+        Host = StateFor(engine, EngineExecutable.Server);
     }
 
     public ActionState Open { get; }

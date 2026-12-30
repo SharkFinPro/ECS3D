@@ -75,15 +75,15 @@ public class LauncherShellTests
   }
 
   [Fact]
-  public void MissingClientDisablesPlayAndHost()
+  public void MissingClientDisablesPlayOnly()
   {
     var actions = new EngineActions(ShellFixtures.EngineWithout(EngineExecutable.Client));
     var expected = $"ECS3DClient was not found in {ShellFixtures.EngineFolder}";
 
     Assert.False(actions.Play.Available);
     Assert.Equal(expected, actions.Play.Tooltip);
-    Assert.False(actions.Host.Available);
-    Assert.Equal(expected, actions.Host.Tooltip);
+    Assert.True(actions.Host.Available);
+    Assert.Null(actions.Host.Tooltip);
     Assert.True(actions.Open.Available);
     Assert.True(actions.Explore.Available);
   }
@@ -101,16 +101,14 @@ public class LauncherShellTests
   }
 
   [Fact]
-  public void HostNamesEverythingItNeedsThatIsMissing()
+  public void HostNamesOnlyTheServerWhenTheClientIsAlsoMissing()
   {
     var engine = ShellFixtures.EngineWithout(EngineExecutable.Client, EngineExecutable.Server);
 
     var actions = new EngineActions(engine);
 
-    Assert.Equal(
-      $"ECS3DClient and ECS3DServer were not found in {ShellFixtures.EngineFolder}",
-      actions.Host.Tooltip);
-    Assert.Equal(engine.Describe(), actions.Host.Tooltip);
+    Assert.Equal($"ECS3DServer was not found in {ShellFixtures.EngineFolder}", actions.Host.Tooltip);
+    Assert.Contains("ECS3DClient", engine.Describe());
   }
 
   [Fact]
