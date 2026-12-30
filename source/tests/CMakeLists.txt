@@ -133,6 +133,7 @@ add_executable(${PROJECT_NAME}
   ComponentVariableTest.cpp
   ConstantMotionSegmentsTest.cpp
   ConstantMotionTest.cpp
+  ConstantMotionViewTest.cpp
   ConvexHullRebuildTest.cpp
   ConvexHullTest.cpp
   ConvexHullValidationTest.cpp

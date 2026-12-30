@@ -19,7 +19,8 @@ The terrain messages, revisions, streaming, upload, palette answers and the play
 
 The server's `StateDeltaStream` (`data/StateDeltaStream.{h,cpp}`) puts in a delta only the objects whose own
 transform was written since the previous one, judged by `Transform::getLocalUpdateID`, and sends nothing when there
-are none or the scene is stopped. A delta goes to the joined connections only. So a value that changed and changed back is still sent, and a child is not sent
+are none or the scene is stopped. [Constant motion](#constant-motion) adds no entries, and while some runs, a running
+scene's delta is sent even when empty. A delta goes to the joined connections only. So a value that changed and changed back is still sent, and a child is not sent
 when only its parent moves. A paused scene still sends, since script event handlers can move things. What changes
 while stopped goes out with the first delta after it; until then views see it only if a snapshot or a rebroadcast
 edit carries it.
@@ -132,18 +133,19 @@ writes the newest received values, so that a reparent or a removal computes worl
 The next frame writes the delayed ones back, and further messages before it cost nothing. A snapshot, a status change and a transform `editComponent` also drop
 the samples. So does any other write to a `Transform` (a reparent, an inspector or gizmo edit), found by
 `getLocalUpdateID`. The editor also writes the newest values (`settle`) before its input handling and panels, and
-before the terrain brush and a drop while the left button is down, so no edit starts from a delayed value. The gizmo
+before the terrain brush and a drop while the left button is down, so no edit starts from a delayed value. Short of
+a release, it writes a `ConstantMotion` there only for the selected objects, the ones edits act on. The gizmo
 hits and draws its handles where the object is drawn, and settles when a drag starts, taking its start values then, and on each frame of the drag.
 
 ## Constant motion
 
 A `ConstantMotion` component moves its owner by time alone. It holds authored values only: `spin`, `velocity`,
 `period` and `repeat`. On the server, `ConstantMotionRunner` writes each owner's pose ahead of the scripts, and
-the pose travels in the state delta like any other write.
+views compute the same pose, so `packStateDelta` leaves those writes out.
 
-`constantMotionPose` (`data/objects/ConstantMotionPose.{h,cpp}`) computes it from a segment (the start tick and
-base pose, with the authored values) and the elapsed seconds, in closed form and in double precision. The runner
-keeps the segments. It compares the transform with what it last wrote:
+`constantMotionPose` (`data/objects/ConstantMotionPose.{h,cpp}`) is the one function both use. It takes a segment
+(start tick, base pose, `spin`, `velocity`, `period`, `repeat`) and the elapsed seconds, in closed form and in
+double precision. The server owns the segments and compares each transform with what it last wrote:
 
 - A position something else wrote restarts the travel from there.
 - A rotation turns the base and keeps the travel's phase, so `period` and `repeat` still apply.
@@ -153,6 +155,36 @@ keeps the segments. It compares the transform with what it last wrote:
 Pause holds the pose and resume moves every start tick by the paused time. Ticks count dropped steps, so after a
 server stall the motion is where the clock says. An object that owns a `RigidBody` is not moved. A child of one
 is, so a wheel can spin on a physics car.
+
+### Segments on views
+
+`motionSegments` (`data/MotionSegments.{h,cpp}`) is a batch of segments, each naming its object by its short id.
+It goes to joined views when a segment is new or changes, ahead of that tick's delta, and every current one goes
+to a connection after its snapshot and id table. It is self-contained, so a view never applies new values to an
+old base.
+
+- A view keeps each object's current segment and those yet to start (`ViewMotion`, beside the interpolator, at
+  most 64), and switches when the render time reaches the next one's start tick. Before the first start the deltas
+  draw the object. A snapshot or a stopped scene drops every segment.
+- The batch that follows a snapshot carries the server's tick. Its segments are not drawn for an earlier one, so a
+  view holds the snapshot's pose until its delayed render time catches up.
+- A view drops the segments of an object it no longer has, and those received before a reparent, whose poses are in
+  the old parent's space. A new parent makes the server send a new segment.
+- `settle()` writes each motion at the newest server time, as it does for delta-drawn objects.
+- The editor holds an object's motion for a gizmo drag or an Inspector `Transform` gesture, and after its own
+  `Transform` edit until the server's echo and the delta after it are on screen. A `ConstantMotion` value being
+  dragged is not held, so it previews live.
+- Motion is drawn at most 100 ms (`maxMotionLead`) past the newest delta, so a stalled server stops the movers. A
+  lost connection drops every segment (`stopMotion`).
+- An ending no newer than a delta already applied to its object is not drawn over it.
+- A segment with no spin and no velocity ends the motion: the component was removed or zeroed, the object gained
+  a `RigidBody`, or something keeps writing over it. The transform is in a delta, which draws it from there.
+- While something writes a position or rotation, no segment is sent and ordinary deltas carry the object. A
+  segment follows once it has been left alone for 200 ms (`quietSeconds`), so a writer that skips ticks costs no
+  segment a write.
+- A write that leaves the segment as it is (a scale) goes out in a delta. The view keeps blending it under the
+  motion's pose.
+- A paused view computes nothing. It holds the pose the resume or pause snapshot gave it.
 
 ## Scene script previews
 

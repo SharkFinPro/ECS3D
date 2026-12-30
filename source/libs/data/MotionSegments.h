@@ -43,6 +43,9 @@ public:
   // segments that tick is past. No tick before an object's hold tick is shown, so it does not step back.
   void show(double tick, float tickSeconds, const Show& draw);
 
+  // A state delta of this tick set the object's transform: an ending that old is not drawn over it.
+  void noteDelta(const uuids::uuid& uuid, uint64_t tick);
+
   // The same poses, forgetting nothing.
   void peek(double tick, float tickSeconds, const Show& draw) const;
 
@@ -54,6 +57,8 @@ private:
   struct Queued {
     MotionSegment segment;
     uuids::uuid parent;
+    // An ending a later delta has overtaken.
+    bool superseded = false;
   };
 
   struct Entry {

@@ -309,6 +309,7 @@ void EditorApp::onEditComponent(const uuids::uuid& objectUUID, const std::shared
 {
   const auto message = replication::buildComponentEdit(objectUUID, component);
   m_netClient->send(message);
+  m_interpolator.noteEditSent(objectUUID, component->getType());
 
   // A value edit joins the history when it commits, so until then the project is only held dirty.
   if (m_playHistory.hasStash())

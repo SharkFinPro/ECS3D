@@ -217,7 +217,8 @@ namespace {
     }), json::array({ { { "type", "Script" }, { "className", "PlayerScript" }, { "fields", json::array() } } }));
   }
 
-  // A floor, wider than a walk lasts, with one walking body for each of two player slots.
+  // A floor, wider than a walk lasts, with one walking body for each of two player slots and a carrier in constant
+  // motion above them.
   [[nodiscard]] json project()
   {
     const std::string scene = "6f0c6a1e-2b64-4c59-9a53-1f0d1c7b9a01";
@@ -226,13 +227,18 @@ namespace {
       { { "type", "Collider" }, { "subType", "Box" }, { "position", { 0, 0, 0 } }, { "rotation", { 0, 0, 0 } },
         { "scale", { 1, 1, 1 } } }
     }), json::array());
+    const json carrier = object("Carrier", "6f0c6a1e-2b64-4c59-9a53-1f0d1c7b9a05", json::array({
+      transform({ 0, 50, 0 }, { 1, 1, 1 }),
+      { { "type", "ConstantMotion" }, { "spin", { 0, 90, 0 } }, { "velocity", { 2, 0, 0 } }, { "period", 0.0 },
+        { "repeat", "restart" } }
+    }), json::array());
 
     return {
       { "formatVersion", 1 },
       { "currentSceneUUID", scene },
       { "assets", { { "scenes", json::array({ {
         { "uuid", scene }, { "name", "Main" }, { "scripts", json::array() },
-        { "objects", json::array({ floor, player(0, -5, "6f0c6a1e-2b64-4c59-9a53-1f0d1c7b9a03"),
+        { "objects", json::array({ floor, carrier, player(0, -5, "6f0c6a1e-2b64-4c59-9a53-1f0d1c7b9a03"),
                                    player(1, 5, "6f0c6a1e-2b64-4c59-9a53-1f0d1c7b9a04") }) }
       } }) } } }
     };
@@ -353,6 +359,15 @@ TEST_F(ScriptedPlayers, OnePlayerSeesTheOtherWalk)
 {
   std::optional<int> exitCode;
   play("press W\nwait 60\n", "expect object \"Player 1\"\nexpect moved \"Player 1\" 3 within 15\n", exitCode);
+
+  EXPECT_EQ(exitCode, 0);
+}
+
+// Its state deltas leave it out, so it moves only if the player works out its motion.
+TEST_F(ScriptedPlayers, AnObjectInConstantMotionMovesForAPlayer)
+{
+  std::optional<int> exitCode;
+  play("wait 60\n", "expect moved \"Carrier\" 3 within 15\n", exitCode);
 
   EXPECT_EQ(exitCode, 0);
 }

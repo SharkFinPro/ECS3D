@@ -14,6 +14,7 @@
 #include <objects/CameraSelection.h>
 #include <objects/Object.h>
 #include <objects/ObjectManager.h>
+#include <objects/components/Transform.h>
 #include <scenes/SceneAsset.h>
 #include <scenes/SceneManager.h>
 #include <terrain/TerrainStore.h>
@@ -31,6 +32,15 @@ namespace {
   // The view a ClientApp window reports, which scripts that aim with the cursor read.
   constexpr float viewWidth = 1280.0f;
   constexpr float viewHeight = 720.0f;
+
+  ViewMotion::Lookup motionTargets(const ObjectManager& objects)
+  {
+    return [&objects](const uuids::uuid& uuid)
+    {
+      const auto object = objects.getObjectByUUID(uuid);
+      return object ? object->getComponent<Transform>(ComponentType::transform) : nullptr;
+    };
+  }
 }
 
 PlayerSession::PlayerSession(std::shared_ptr<net::NetClient> client)
@@ -163,6 +173,7 @@ void PlayerSession::receiveMessage(const net::Message& message)
   switch (message.getType())
   {
     case net::MessageType::snapshot:
+      m_motion.clear();
       m_packer->unpack(message);
       m_hasSnapshot = true;
       break;
@@ -207,8 +218,11 @@ void PlayerSession::applyToScene(const net::Message& message)
   auto& objects = *scene->getObjectManager();
   switch (message.getType())
   {
+    case net::MessageType::motionSegments:
+      m_motion.receive(message, m_objectIds, motionTargets(objects));
+      break;
     case net::MessageType::stateDelta:
-      replication::unpackStateDelta(objects, message, m_objectIds);
+      applyStateDelta(objects, message);
       break;
     case net::MessageType::editComponent:
       replication::applyComponentEdit(objects, message);
@@ -228,6 +242,24 @@ void PlayerSession::applyToScene(const net::Message& message)
     default:
       break;
   }
+}
+
+// The server sends a tick's segments before its delta, and a delta every tick while anything is in motion.
+void PlayerSession::applyStateDelta(const ObjectManager& objects, const net::Message& message)
+{
+  const auto clock = replication::unpackStateDelta(objects, message, m_objectIds);
+
+  m_motion.prune(motionTargets(objects));
+  m_motion.show(static_cast<double>(clock.tick), clock.tickSeconds,
+    [](const uuids::uuid&, Transform& transform, const MotionPose& pose, const bool ending)
+    {
+      // The delta just applied already has the pose an ended motion left.
+      if (!ending)
+      {
+        transform.setPosition(pose.position);
+        transform.setRotation(pose.rotation);
+      }
+    });
 }
 
 View PlayerSession::view() const

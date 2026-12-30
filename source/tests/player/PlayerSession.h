@@ -2,6 +2,7 @@
 #define PLAYERSESSION_H
 
 #include "ScriptRunner.h"
+#include <MotionSegments.h>
 #include <ObjectIds.h>
 #include <Replication.h>
 #include <cstdint>
@@ -12,6 +13,7 @@
 
 class AssetRegistry;
 class ComponentRegistry;
+class ObjectManager;
 class ProjectPacker;
 class SceneManager;
 
@@ -48,6 +50,7 @@ private:
   std::shared_ptr<ProjectPacker> m_packer;
 
   ViewObjectIds m_objectIds;
+  ViewMotion m_motion;
 
   uint64_t m_joinNonce = 0;
   int m_slot = -1;
@@ -60,6 +63,7 @@ private:
   void receive();
   void receiveMessage(const net::Message& message);
   void applyToScene(const net::Message& message);
+  void applyStateDelta(const ObjectManager& objects, const net::Message& message);
   [[nodiscard]] View view() const;
   void sendInput(ScriptRunner& runner);
 };

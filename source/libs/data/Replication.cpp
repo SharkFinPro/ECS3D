@@ -178,9 +178,10 @@ StateDeltaClock readStateDelta(const net::Message& message, const ViewObjectIds&
   return clock;
 }
 
-void unpackStateDelta(const ObjectManager& objectManager, const net::Message& message, const ViewObjectIds& ids)
+StateDeltaClock unpackStateDelta(const ObjectManager& objectManager, const net::Message& message,
+                                 const ViewObjectIds& ids)
 {
-  readStateDelta(message, ids, [&](const StateDeltaEntry& entry, const StateDeltaClock&) {
+  return readStateDelta(message, ids, [&](const StateDeltaEntry& entry, const StateDeltaClock&) {
     const auto object = objectManager.getObjectByUUID(entry.uuid);
     const auto transform = object ? object->getComponent<Transform>(ComponentType::transform) : nullptr;
     if (!transform)

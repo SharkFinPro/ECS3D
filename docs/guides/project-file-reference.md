@@ -59,8 +59,9 @@ Relative to the parent object.
 
 ### ConstantMotion
 
-Moves the object by time alone while the scene runs, for wheels, fans and platforms. An object with a `RigidBody` is
-not moved.
+Moves the object by time alone while the scene runs, for wheels, fans and platforms. Its pose is not sent each
+tick, though a running scene still sends a small empty state delta every tick.
+An object with a `RigidBody` is not moved.
 
 | Field | Type | Unit | Default | Notes |
 |-------|------|------|---------|-------|

@@ -140,6 +140,13 @@ void EditorApp::applyOtherMessage(const net::Message& message)
   {
     m_objectIds.receive(message);
   }
+  else if (message.getType() == net::MessageType::motionSegments)
+  {
+    if (const auto scene = m_sceneManager->getCurrentScene())
+    {
+      m_interpolator.receiveMotion(*scene->getObjectManager(), message, m_objectIds);
+    }
+  }
   else
   {
     m_audio->receive(message);

@@ -109,6 +109,11 @@ bool ViewportGizmo::dragging() const
   return m_state.dragging;
 }
 
+std::optional<uuids::uuid> ViewportGizmo::dragTarget() const
+{
+  return m_editSending.dragTarget();
+}
+
 gizmo::Mode ViewportGizmo::mode() const
 {
   return m_state.mode;

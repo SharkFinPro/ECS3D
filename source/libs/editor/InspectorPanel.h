@@ -103,6 +103,9 @@ public:
   // Highlight toggle is on, else empty (also empty for the None/Asset kinds).
   [[nodiscard]] std::span<const uuids::uuid> getHighlightUUIDs() const;
 
+  // See ObjectInspector::editedObjects.
+  [[nodiscard]] std::vector<uuids::uuid> editedObjects() const;
+
 private:
   std::shared_ptr<EditorSelection> m_selection;
 

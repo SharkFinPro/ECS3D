@@ -45,6 +45,16 @@ namespace {
       return std::nullopt;
     }
   }
+
+  ViewMotion::Lookup motionTargets(const ObjectManager& objectManager)
+  {
+    return [&objectManager](const uuids::uuid& uuid)
+    {
+      const auto object = objectManager.getObjectByUUID(uuid);
+
+      return object ? object->getComponent<Transform>(ComponentType::transform) : nullptr;
+    };
+  }
 }
 
 double steadyClockSeconds()
@@ -68,8 +78,9 @@ void TransformInterpolator::setDelay(const double seconds)
 
 void TransformInterpolator::beforeApply(const net::Message& message)
 {
-  // objectIds changes nothing in the scene.
-  if (message.getType() == net::MessageType::stateDelta || message.getType() == net::MessageType::objectIds)
+  // objectIds and motionSegments change nothing in the scene.
+  if (message.getType() == net::MessageType::stateDelta || message.getType() == net::MessageType::objectIds ||
+      message.getType() == net::MessageType::motionSegments)
   {
     return;
   }
@@ -80,13 +91,21 @@ void TransformInterpolator::beforeApply(const net::Message& message)
   {
     m_tracks.clear();
     dropEstimate();
+    // The server sends the current ones after it.
+    m_motion.clear();
+    m_holds.clear();
   }
   else if (message.getType() == net::MessageType::sceneStatus)
   {
     if (const auto status = replication::parseSceneStatus(message); status && *status != m_status)
     {
       m_status = *status;
+      if (m_status == SceneStatus::stopped)
+      {
+        m_motion.clear();
+      }
       m_tracks.clear();
+      m_holds.clear();
       dropEstimate();
     }
   }
@@ -95,6 +114,7 @@ void TransformInterpolator::beforeApply(const net::Message& message)
     if (const auto object = editedTransform(message))
     {
       m_tracks.erase(*object);
+      noteEcho(*object);
     }
   }
 }
@@ -105,7 +125,14 @@ void TransformInterpolator::receive(const ObjectManager& objectManager, const ne
   if (m_delay <= 0.0 || m_status == SceneStatus::stopped)
   {
     settleAndClear();
-    replication::unpackStateDelta(objectManager, message, ids);
+    const auto applied = replication::unpackStateDelta(objectManager, message, ids);
+    static_cast<void>(replication::readStateDelta(message, ids,
+      [this](const replication::StateDeltaEntry& entry, const replication::StateDeltaClock& header) {
+        m_motion.noteDelta(entry.uuid, header.tick);
+      }));
+    m_tickSeconds = applied.tickSeconds;
+    m_lastServerTime = static_cast<double>(applied.tick) * static_cast<double>(applied.tickSeconds);
+    releaseAfter(m_lastServerTime);
     return;
   }
 
@@ -120,13 +147,134 @@ void TransformInterpolator::receive(const ObjectManager& objectManager, const ne
         return;
       }
 
+      m_motion.noteDelta(entry.uuid, header.tick);
       const double tickSeconds = header.tickSeconds;
       addSample(entry.uuid, transform,
                 makeSample(static_cast<double>(header.tick) * tickSeconds, entry.position, entry.rotation, entry.scale),
                 tickSeconds);
     });
 
+  m_tickSeconds = clock.tickSeconds;
+  // A delta with no entries still moves the newest time on for every motion.
+  m_motionSettled = false;
   observe(static_cast<double>(clock.tick) * static_cast<double>(clock.tickSeconds));
+  releaseAfter(m_lastServerTime);
+}
+
+void TransformInterpolator::noteEditSent(const uuids::uuid& object, const ComponentType component)
+{
+  if (component != ComponentType::transform)
+  {
+    return;
+  }
+
+  auto& hold = m_holds[object];
+  ++hold.unanswered;
+  hold.releaseAt.reset();
+}
+
+void TransformInterpolator::noteEcho(const uuids::uuid& object)
+{
+  if (const auto it = m_holds.find(object); it != m_holds.end())
+  {
+    it->second.unanswered = std::max(it->second.unanswered - 1, 0);
+    // The delta after the echo is the first to hold the edit.
+    it->second.awaitingDelta = true;
+    it->second.releaseAt.reset();
+  }
+}
+
+void TransformInterpolator::releaseAfter(const double serverTime)
+{
+  for (auto& [object, hold] : m_holds)
+  {
+    if (std::exchange(hold.awaitingDelta, false))
+    {
+      hold.releaseAt = serverTime;
+    }
+  }
+}
+
+void TransformInterpolator::stopMotion()
+{
+  m_motion.clear();
+  m_holds.clear();
+}
+
+void TransformInterpolator::receiveMotion(const ObjectManager& objectManager, const net::Message& message,
+                                          const ViewObjectIds& ids)
+{
+  m_motion.receive(message, ids, motionTargets(objectManager));
+  m_motionSettled = false;
+}
+
+void TransformInterpolator::showMotion(const ObjectManager& objectManager)
+{
+  // Also while paused, so that what a deleted or moved object had does not come back with it.
+  m_motion.prune(motionTargets(objectManager));
+
+  const bool delayed = m_delay > 0.0;
+  if (m_status != SceneStatus::running || m_tickSeconds <= 0.0f || (delayed && !m_renderTime))
+  {
+    return;
+  }
+
+  const double time = delayed ? std::min(*m_renderTime, m_lastServerTime + maxMotionLead) : m_lastServerTime;
+  std::erase_if(m_holds, [time](const auto& item) {
+    return item.second.unanswered == 0 && item.second.releaseAt && time >= *item.second.releaseAt;
+  });
+
+  m_motion.show(time / static_cast<double>(m_tickSeconds), m_tickSeconds,
+    [this](const uuids::uuid& uuid, Transform& transform, const MotionPose& pose, const bool ending)
+    {
+      writeMotion(uuid, transform, pose, ending);
+    });
+}
+
+void TransformInterpolator::settleMotion(const std::optional<std::span<const uuids::uuid>> movers)
+{
+  if (m_status != SceneStatus::running || m_tickSeconds <= 0.0f)
+  {
+    return;
+  }
+
+  m_motion.peek(m_lastServerTime / static_cast<double>(m_tickSeconds), m_tickSeconds,
+    [this, movers](const uuids::uuid& uuid, Transform& transform, const MotionPose& pose, const bool ending)
+    {
+      if (!movers || std::ranges::find(*movers, uuid) != movers->end())
+      {
+        writeMotion(uuid, transform, pose, ending);
+      }
+    });
+}
+
+void TransformInterpolator::writeMotion(const uuids::uuid& uuid, Transform& transform, const MotionPose& pose,
+                                        const bool ending)
+{
+  if (std::ranges::find(m_edited, uuid) != m_edited.end() || m_holds.contains(uuid))
+  {
+    return;
+  }
+
+  // A track that still owns the transform keeps it through this write, so that its scale goes on blending.
+  const auto it = m_tracks.find(uuid);
+  const bool tracked = it != m_tracks.end() && it->second.transform.lock().get() == &transform &&
+    it->second.stamp == transform.getLocalUpdateID();
+
+  // Its samples already lead on from the motion's end.
+  if (ending && tracked)
+  {
+    return;
+  }
+
+  transform.setPosition(pose.position);
+  transform.setRotation(pose.rotation);
+  m_motionSettled = false;
+
+  if (tracked)
+  {
+    it->second.stamp = transform.getLocalUpdateID();
+  }
 }
 
 void TransformInterpolator::update()
@@ -159,6 +307,22 @@ void TransformInterpolator::update()
 }
 
 void TransformInterpolator::settle()
+{
+  settleTracks();
+  if (!m_motionSettled)
+  {
+    settleMotion(std::nullopt);
+    m_motionSettled = true;
+  }
+}
+
+void TransformInterpolator::settle(const std::span<const uuids::uuid> movers)
+{
+  settleTracks();
+  settleMotion(movers);
+}
+
+void TransformInterpolator::settleTracks()
 {
   if (m_settled)
   {
@@ -345,6 +509,7 @@ void TransformInterpolator::dropEstimate()
 {
   m_offset.reset();
   m_renderTime.reset();
+  m_tickSeconds = 0.0f;
   m_arrived = false;
   m_lateArrivals = 0;
 }

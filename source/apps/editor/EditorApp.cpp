@@ -251,7 +251,8 @@ void EditorApp::setupSceneOverlay()
       // Whatever ends a drag commits the values the object has then.
       if (m_viewportGizmo->dragging())
       {
-        m_interpolator.settle();
+        holdEditedObjects();
+        m_interpolator.settle(m_selection->items());
       }
 
       const auto gizmoTarget = shouldDrawTransformGizmo(m_viewCameraObject.has_value(), m_terrainTool.active())
@@ -261,9 +262,13 @@ void EditorApp::setupSceneOverlay()
       m_viewportGizmo->update(objectManager, gizmoTarget, view, drawList, m_serverEditable, snap, sceneHovered);
 
       // A terrain stroke or a drop starts from where the server has things, not where they are drawn.
-      if (ImGui::IsMouseDown(ImGuiMouseButton_Left) || ImGui::IsMouseReleased(ImGuiMouseButton_Left))
+      if (ImGui::IsMouseReleased(ImGuiMouseButton_Left))
       {
         m_interpolator.settle();
+      }
+      else if (ImGui::IsMouseDown(ImGuiMouseButton_Left))
+      {
+        m_interpolator.settle(m_selection->items());
       }
 
       updateTerrainMode(view, sceneHovered);
@@ -276,6 +281,17 @@ void EditorApp::setupSceneOverlay()
 
       drawScenePreviewBox(rect);
     });
+}
+
+void EditorApp::holdEditedObjects()
+{
+  auto edited = m_inspectorPanel->editedObjects();
+  if (const auto dragged = m_viewportGizmo->dragTarget())
+  {
+    edited.push_back(*dragged);
+  }
+
+  m_interpolator.setEditedObjects(std::move(edited));
 }
 
 void EditorApp::setupViewportGizmo()
@@ -567,6 +583,7 @@ void EditorApp::run()
         m_remoteStats.disconnected();
         m_scriptFaults.clear();
         m_objectIds.clear();
+        m_interpolator.stopMotion();
         // The server will never answer a released stroke's final-state request now.
         cancelTerrainStroke();
 
@@ -581,7 +598,8 @@ void EditorApp::run()
 
     // The input handling and panels below read transforms to make edits, which must start from the server's
     // newest values. variableUpdate puts the delayed ones back for drawing.
-    m_interpolator.settle();
+    holdEditedObjects();
+    m_interpolator.settle(m_selection->items());
 
     updateScenePreview();
     refreshTerrainMode();
@@ -815,6 +833,8 @@ void EditorApp::variableUpdate()
 
     if (objectManager)
     {
+      holdEditedObjects();
+      m_interpolator.showMotion(*objectManager);
       retargetParticlePreview(*objectManager);
       m_renderSystem->setParticleFrame({m_sceneStatus, true, editorViewportSettings::readPreviewEffects(*m_settings),
                                         m_particlePreview.takeOverride(), m_particlePreview.target()});

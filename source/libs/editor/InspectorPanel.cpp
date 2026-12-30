@@ -257,6 +257,11 @@ void InspectorPanel::displayGui(const ObjectManager* objectManager, const std::o
   ImGui::End();
 }
 
+std::vector<uuids::uuid> InspectorPanel::editedObjects() const
+{
+  return m_objectInspector->editedObjects();
+}
+
 std::span<const uuids::uuid> InspectorPanel::getHighlightUUIDs() const
 {
   if (!m_objectInspector->highlightEnabled() || m_selection->kind() != EditorSelection::Kind::Object)
