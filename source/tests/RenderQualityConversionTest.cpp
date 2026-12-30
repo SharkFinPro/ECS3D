@@ -2,7 +2,7 @@
 
 #include "RenderQualityConversion.h"
 
-TEST(RenderQualityConversion, TheDefaultsAreTheRenderersOwn)
+TEST(RenderQualityConversion, TheDefaultsAreTheRenderersOwnWithCompression)
 {
   const vke::LevelOfDetail renderer;
   const auto levelOfDetail = toLevelOfDetail({});
@@ -11,7 +11,7 @@ TEST(RenderQualityConversion, TheDefaultsAreTheRenderersOwn)
   EXPECT_EQ(levelOfDetail.finestLevel, renderer.finestLevel);
   EXPECT_EQ(toFinestModelLod({}), 0u);
   EXPECT_EQ(toMaxTextureDimension({}), 0u);
-  EXPECT_EQ(toTextureCompression({}), vke::TextureCompression::none);
+  EXPECT_EQ(toTextureCompression({}), vke::TextureCompression::fast);
 }
 
 TEST(RenderQualityConversion, PassesEverySettingOn)
@@ -20,14 +20,14 @@ TEST(RenderQualityConversion, PassesEverySettingOn)
     .pixelError = 4.0f,
     .finestModelLevel = 2,
     .maxTextureSize = 1024,
-    .compressTextures = true
+    .compressTextures = false
   };
 
   EXPECT_FLOAT_EQ(toLevelOfDetail(values).pixelError, 4.0f);
   EXPECT_EQ(toLevelOfDetail(values).finestLevel, 0u);
   EXPECT_EQ(toMaxTextureDimension(values), 1024u);
   EXPECT_EQ(toFinestModelLod(values), 2u);
-  EXPECT_EQ(toTextureCompression(values), vke::TextureCompression::fast);
+  EXPECT_EQ(toTextureCompression(values), vke::TextureCompression::none);
 }
 
 TEST(RenderQualityConversion, LevelOfDetailOffDrawsEveryModelWhole)

@@ -27,7 +27,7 @@ namespace renderQualitySettings {
     float pixelError = 1.0f;
     int finestModelLevel = 0;
     int maxTextureSize = 0;
-    bool compressTextures = false;
+    bool compressTextures = true;
 
     bool operator==(const RenderQuality&) const = default;
   };

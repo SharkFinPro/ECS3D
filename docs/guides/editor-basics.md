@@ -284,8 +284,9 @@ Open Window, then Settings. It has six sections.
   lights), Forward, or Ray tracing where the device can. It is a local setting the editor remembers. Models and
   textures trades detail for speed and memory, for the editor as you change it and for the client from its next start:
   Level of detail draws distant models with fewer triangles (Allowed error says how far off they may look, from 0.5 to
-  8 pixels; Model detail caps how fine any model is drawn), Largest texture limits texture size, and Compress textures
-  saves memory with a slight tint in places, from the next start of either app. Post processing has temporal
+  8 pixels; Model detail caps how fine models are, though those of about 2000 triangles or fewer stay whole), Largest
+  texture limits texture size, and Compress textures saves memory with a slight tint in places, from the next start of either
+  app. Level of detail and Compress textures are on by default. Post processing has temporal
   anti-aliasing (with the share of each new frame; less is smoother but trails more), the tone mapping operator,
   exposure in EV (manual, or added to the automatic one) and bloom (intensity and threshold). It applies to the Scene
   View and the Particle Preview; a scene's Post Processing components go over it in the Scene View. By default

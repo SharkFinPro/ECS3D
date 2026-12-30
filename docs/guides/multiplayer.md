@@ -174,7 +174,7 @@ Model and texture detail follows the editor's choice (Settings, Display, Models 
 at startup from `settings.json` in your user data folder, not from `client-settings.json`. Without the editor, set it
 there: `display.levelOfDetail` (true or false), `display.levelOfDetailPixelError` (0.5 to 8),
 `display.finestModelLevel` (0 to 3), `display.maxTextureSize` (0 for no limit, 4096, 2048 or 1024) and
-`display.compressTextures` (true or false).
+`display.compressTextures` (true or false). Level of detail and compression are on by default.
 
 ## Smooth motion
 

@@ -190,6 +190,11 @@ namespace {
                             "Full\0Half the triangles\0A quarter\0An eighth\0");
     ImGui::EndDisabled();
 
+    ImGui::PushTextWrapPos(0.0f);
+    ImGui::TextColored(theme::t2, "Model detail is the most any model gets. Those of about 2000 triangles or fewer "
+                                   "stay whole.");
+    ImGui::PopTextWrapPos();
+
     return changed;
   }
 

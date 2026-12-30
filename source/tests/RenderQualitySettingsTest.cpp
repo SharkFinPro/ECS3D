@@ -43,7 +43,7 @@ namespace {
     .pixelError = 2.5f,
     .finestModelLevel = 2,
     .maxTextureSize = 2048,
-    .compressTextures = true
+    .compressTextures = false
   };
 }
 
@@ -52,6 +52,8 @@ TEST_F(RenderQualitySettings, AnEmptyStoreReadsAsTheDefaults)
   const SettingsStore settings(m_file);
 
   EXPECT_EQ(quality::load(settings), RenderQuality {});
+  EXPECT_TRUE(quality::load(settings).levelOfDetail);
+  EXPECT_TRUE(quality::load(settings).compressTextures);
 }
 
 TEST_F(RenderQualitySettings, RoundTripsThroughTheFileUnderItsKeys)
@@ -68,7 +70,7 @@ TEST_F(RenderQualitySettings, RoundTripsThroughTheFileUnderItsKeys)
   EXPECT_FLOAT_EQ(settings.get<float>("display.levelOfDetailPixelError", 0.0f), 2.5f);
   EXPECT_EQ(settings.get<int>("display.finestModelLevel", 0), 2);
   EXPECT_EQ(settings.get<int>("display.maxTextureSize", 0), 2048);
-  EXPECT_TRUE(settings.get<bool>("display.compressTextures", false));
+  EXPECT_FALSE(settings.get<bool>("display.compressTextures", true));
 }
 
 TEST_F(RenderQualitySettings, ASecondStoreOnTheSameFileSeesTheSavedValues)
@@ -133,7 +135,7 @@ TEST_F(RenderQualitySettings, MistypedValuesReadAsTheDefaults)
 TEST(RenderQualityDescription, NamesEverySetting)
 {
   EXPECT_EQ(quality::describe({}),
-            "level of detail on (1 px error, model level 0), largest texture no limit, texture compression off");
+            "level of detail on (1 px error, model level 0), largest texture no limit, texture compression on");
   EXPECT_EQ(quality::describe(changedQuality),
-            "level of detail off, largest texture 2048, texture compression on");
+            "level of detail off, largest texture 2048, texture compression off");
 }
