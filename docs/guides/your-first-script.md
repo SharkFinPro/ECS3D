@@ -139,6 +139,10 @@ To reach other objects, use `World`:
 - `World.raycast(origin, direction, maxDistance, out hit)` finds the nearest collider along a ray, and
   `World.overlapSphere(center, radius)` lists the objects a sphere touches. Both ignore trigger colliders unless you
   pass `includeTriggers: true`. Inside a script, plain `raycast` and `overlapSphere` also skip your own object.
+- `World.tryGetPostProcessing(uuid, out PostProcessing post)` reaches an object's Post Processing component, with a
+  get and set for each of its settings, such as `post.setExposureEv(-2f)` or `post.setToneMap(ToneMap.AcesFitted)`.
+  Numbers are kept inside their ranges. Each tick that changes a value, such as an exposure fade, sends one component
+  edit to every player. Stopping the scene restores the saved settings.
 
 Log with `Log.trace`, `Log.debug`, `Log.info`, `Log.warn` and `Log.error`. The output appears in the
 editor's Console with a "[server] " prefix.

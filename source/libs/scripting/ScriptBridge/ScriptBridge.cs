@@ -1012,6 +1012,12 @@ public static class Bridge
     }
 
     [UnmanagedCallersOnly]
+    public static unsafe void registerPostProcessingBindings(PostProcessingBindings bindings)
+    {
+        NativeBindings.PostProcessing = bindings;
+    }
+
+    [UnmanagedCallersOnly]
     public static unsafe void registerScriptFaultBindings(ScriptFaultBindings bindings)
     {
         NativeBindings.ScriptFault = bindings;

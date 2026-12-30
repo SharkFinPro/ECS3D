@@ -30,6 +30,8 @@ internal static unsafe class NativeBindings
 
     internal static EnvironmentBindings Environment;
 
+    internal static PostProcessingBindings PostProcessing;
+
     internal static PlayerControllerBindings PlayerController;
 
     internal static LogBindings Log;
