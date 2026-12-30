@@ -96,6 +96,11 @@ namespace gc {
     ImGui::PopTextWrapPos();
   }
 
+  inline void wrappedHint(const char* text)
+  {
+    textWrappedColored(ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled), text);
+  }
+
   // Draws a muted row label and advances to the control column (at least kLabelColumn, but always past
   // the label text so the control never overlaps it).
   // Gap kept between the end of a row label and the start of its control.

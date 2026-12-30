@@ -101,8 +101,7 @@ void registerModelRendererEditor(ComponentEditor& componentEditor,
         edited = true;
       }
 
-      gc::textWrappedColored(ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled),
-                             "Refraction shows only with ray tracing on.");
+      gc::wrappedHint("Refraction shows only with ray tracing on.");
 
       ImGui::Spacing();
 

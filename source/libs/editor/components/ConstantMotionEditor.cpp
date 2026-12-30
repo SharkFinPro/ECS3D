@@ -52,7 +52,7 @@ namespace {
     }
 
     ImGui::PushTextWrapPos(0.0f);
-    ImGui::TextDisabled("Ignored: physics moves an object with a Rigid Body.");
+    gc::wrappedHint("Ignored: physics moves an object with a Rigid Body.");
     ImGui::PopTextWrapPos();
   }
 }

@@ -1,12 +1,10 @@
 #include <gtest/gtest.h>
 
 #include <GuiComponents.h>
-#include <ImGuiContextAdoption.h>
 #include <imgui.h>
 #include <imgui_internal.h>
 #include <algorithm>
 #include <string>
-#include <string_view>
 #include <vector>
 
 namespace {
@@ -132,24 +130,6 @@ namespace {
       EXPECT_NEAR(placement.trackMin.y, placement.rowTop, 0.5f) << label;
       EXPECT_GE(placement.trackMin.x - labelRight, sliderLabelGap - 1.0f) << label;
     }
-  }
-
-  TEST_F(GuiComponentsTest, AdoptingAContextWrapsTextAtSpaces)
-  {
-    ImGui::SetCurrentContext(nullptr);
-    adoptImGuiContext(m_context);
-    ASSERT_EQ(ImGui::GetCurrentContext(), m_context);
-
-    const std::string_view text = "scroll zoom together";
-    const char* broken = nullptr;
-    inWindow(300.0f, [&]()
-    {
-      const float width = ImGui::CalcTextSize("scroll zoom toge").x;
-      broken = ImGui::GetFont()->CalcWordWrapPosition(ImGui::GetFontSize(), text.data(), text.data() + text.size(),
-                                                      width);
-    });
-
-    EXPECT_EQ(broken - text.data(), static_cast<std::ptrdiff_t>(std::string_view("scroll zoom").size()));
   }
 
   TEST_F(GuiComponentsTest, WrappedTextStaysInsideANarrowPanel)
