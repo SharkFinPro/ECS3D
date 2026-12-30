@@ -17,7 +17,8 @@ namespace {
       case ComponentType::particleEmitter: return gc::SecIcon::sphere;
       case ComponentType::audioSource:
       case ComponentType::audioListener:  return gc::SecIcon::speaker;
-      case ComponentType::environment:    return gc::SecIcon::light;
+      case ComponentType::environment:
+      case ComponentType::postProcessing: return gc::SecIcon::light;
       default:                            return gc::SecIcon::none;
     }
   }

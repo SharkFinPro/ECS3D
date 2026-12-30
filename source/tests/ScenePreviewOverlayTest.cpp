@@ -57,14 +57,15 @@ TEST(ScenePreviewOverlay, EachDrawnComponentTypeIsSubstituted)
 {
   const auto object = makeObject({
     std::make_shared<ModelRenderer>(), std::make_shared<LightRenderer>(),
-    std::make_shared<ParticleEmitter>(), std::make_shared<Environment>()
+    std::make_shared<ParticleEmitter>(), std::make_shared<Environment>(), std::make_shared<PostProcessing>()
   });
   const auto transform = std::make_shared<Transform>();
   const auto model = std::make_shared<ModelRenderer>();
   const auto light = std::make_shared<LightRenderer>();
   const auto emitter = std::make_shared<ParticleEmitter>();
   const auto environment = std::make_shared<Environment>();
-  const auto overlay = overlayFor(*object, { transform, model, light, emitter, environment });
+  const auto postProcessing = std::make_shared<PostProcessing>();
+  const auto overlay = overlayFor(*object, { transform, model, light, emitter, environment, postProcessing });
 
   const auto found = gatherRenderComponents(*object, &overlay);
 
@@ -73,6 +74,7 @@ TEST(ScenePreviewOverlay, EachDrawnComponentTypeIsSubstituted)
   EXPECT_EQ(found.lightRenderer, light.get());
   EXPECT_EQ(found.particleEmitter, emitter.get());
   EXPECT_EQ(found.environment, environment.get());
+  EXPECT_EQ(found.postProcessing, postProcessing.get());
   EXPECT_EQ(transform->getOwner(), object.get());
   EXPECT_TRUE(found.previewedTransform);
 }

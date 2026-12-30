@@ -93,7 +93,7 @@
 - **Precompiled headers** are set up per target at the end of `source/CMakeLists.txt`; a new multi-file target adds
   itself there. **Still include what you use** - the precompiled header is not a substitute.
 - **Dependency direction (must hold unless a deliberate change updates this section):** `log` -> nothing. `protocol` ->
-  nothing. `profile` -> nothing. `audio` -> data + log (+ glm, miniaudio). `settings` -> log (+ json). `data` ->
+  nothing. `profile` -> nothing. `audio` -> data + log (+ glm, miniaudio). `settings` -> data + log (+ json). `data` ->
   protocol + log (+ json/glm/uuid). `sim` -> data + profile. `render` -> renderCore + data + profile + VulkanEngine.
   `editor` -> editorCore + data + render + settings + nfd + log. `net` -> netCore + clrHost. `scripting` ->
   scriptingCore + clrHost. The headless `netCore` -> data + log + profile, `scriptingCore`, `renderCore` -> data + log,
