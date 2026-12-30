@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstdint>
 #include <utility>
+#include <vector>
 
 namespace collisions {
   namespace {
@@ -470,6 +471,43 @@ namespace collisions {
     return findSweptContact(collider, other, std::nullopt, sweep);
   }
 
+  std::optional<float> timeOfImpact(Collider& collider, Collider& other, const glm::vec3& sweep)
+  {
+    const SupportShape otherShape(other);
+    const auto overlapsBy = [&](const float fraction)
+    {
+      Simplex simplex;
+
+      return runGjk(SupportShape(collider, sweep * fraction), otherShape, simplex);
+    };
+
+    if (overlapsBy(0.0f))
+    {
+      return 0.0f;
+    }
+
+    if (!overlapsBy(1.0f))
+    {
+      return std::nullopt;
+    }
+
+    // The swept shape only grows with the fraction, so the first overlapping one can be bisected for. A NaN sweep
+    // never gets here, and the cap bounds a length too large to narrow down.
+    constexpr float tolerance = 1e-3f;
+    constexpr int maxBisections = 24;
+
+    const float length = glm::length(sweep);
+    float apart = 0.0f;
+    float touching = 1.0f;
+    for (int i = 0; i < maxBisections && (touching - apart) * length > tolerance; ++i)
+    {
+      const float middle = (apart + touching) * 0.5f;
+      (overlapsBy(middle) ? touching : apart) = middle;
+    }
+
+    return touching;
+  }
+
   bool approaches(Collider& collider, Collider& other, const glm::vec3& sweep)
   {
     if (isRound(collider) && isRound(other))
@@ -493,24 +531,34 @@ namespace collisions {
   }
 
   namespace {
-  std::optional<Contact> findSweptContact(Collider& collider, Collider& other,
-                                          const std::optional<OverlapWitness>& witness, const glm::vec3& sweep)
+  void addManifold(Contact& contact, const std::vector<glm::vec3>& manifold, const std::vector<float>& depths)
   {
-    const SupportShape shape(collider, sweep);
-    const SupportShape otherShape(other);
-
-    Simplex simplex;
-    if (witness && witness->colliderUpdateID == collider.getWorldUpdateID() &&
-        witness->colliderRevision == collider.getGeometryRevision() &&
-        witness->otherUpdateID == other.getWorldUpdateID() && witness->otherRevision == other.getGeometryRevision())
+    if (manifold.size() <= 1)
     {
-      simplex = witness->simplex;
-    }
-    else if (!runGjk(shape, otherShape, simplex))
-    {
-      return std::nullopt;
+      return;
     }
 
+    contact.pointCount = static_cast<std::uint8_t>(std::min(manifold.size(), contact.points.size()));
+    std::copy_n(manifold.begin(), contact.pointCount, contact.points.begin());
+
+    // The manifold measures its depths from the reference face and EPA along its own normal, so the deepest
+    // point takes the contact's depth and the others keep their distance from it.
+    float deepest = std::numeric_limits<float>::lowest();
+    for (std::size_t i = 0; i < contact.pointCount; ++i)
+    {
+      deepest = std::isnan(depths[i]) ? deepest : std::max(deepest, depths[i]);
+    }
+
+    for (std::size_t i = 0; i < contact.pointCount; ++i)
+    {
+      contact.depths[i] = std::isnan(depths[i]) ? contact.overlap() : contact.overlap() - (deepest - depths[i]);
+    }
+  }
+
+  // The contact EPA gives for a pair GJK found overlapping along the sweep.
+  std::optional<Contact> penetrationContact(Collider& collider, Collider& other, const SupportShape& shape,
+                                            const SupportShape& otherShape, Simplex& simplex, const glm::vec3& sweep)
+  {
     const Polytope polytope(collider, other, shape, otherShape, simplex);
 
     const auto minimumTranslationVector = polytope.getMinimumTranslationVector();
@@ -534,43 +582,73 @@ namespace collisions {
     // The swept shape reaches further toward the other one by the part of the sweep along the normal.
     contact.advance = std::max(glm::dot(-contact.normal(), sweep), 0.0f);
 
-    // The shortest way out of a sweep through something thin can be on through its far side, a normal that pushes
-    // the shape the way it is already going. The pair is then stopped along the motion itself: how far the swept
-    // shape reaches past the other one that way, less the sweep, is the distance left before they meet. A normal
-    // across the motion is left alone, since that is a shape sliding past. So is a shape already that far into the
-    // other one before it moved: it did not sweep through anything, and its way out is the way it is going.
-    constexpr float onwardCosine = 0.5f;
-    const float length = glm::length(sweep);
-    if (length > 0.0f && glm::dot(contact.normal(), sweep) > onwardCosine * length)
+    addManifold(contact, manifold, depths);
+
+    return contact;
+  }
+
+  // The contact where a pair whose EPA answer points on along or out across the sweep meets instead. Nullopt leaves
+  // that answer alone: a shape already deep in the other before it moved did not sweep through anything.
+  std::optional<Contact> findMeetingContact(Collider& collider, Collider& other, const glm::vec3& sweep)
+  {
+    const auto resting = findSweptContact(collider, other, std::nullopt, glm::vec3(0));
+    if (resting)
     {
-      const auto along = sweep / length;
-      const float reach = glm::dot(shape.furthestPoint(along) - otherShape.furthestPoint(-along), along);
-
-      if (reach - length <= contactMargin)
-      {
-        Contact meeting{ -along * std::max(reach, length * 1e-3f), collider.getPosition() };
-        meeting.advance = length;
-
-        return meeting;
-      }
+      return resting->depth() <= contactMargin ? resting : std::nullopt;
     }
 
-    if (manifold.size() > 1)
+    const auto fraction = timeOfImpact(collider, other, sweep);
+    if (!fraction)
     {
-      contact.pointCount = static_cast<std::uint8_t>(std::min(manifold.size(), contact.points.size()));
-      std::copy_n(manifold.begin(), contact.pointCount, contact.points.begin());
+      return std::nullopt;
+    }
 
-      // The manifold measures its depths from the reference face and EPA along its own normal, so the deepest
-      // point takes the contact's depth and the others keep their distance from it.
-      float deepest = std::numeric_limits<float>::lowest();
-      for (std::size_t i = 0; i < contact.pointCount; ++i)
-      {
-        deepest = std::isnan(depths[i]) ? deepest : std::max(deepest, depths[i]);
-      }
+    // Swept just past the touch, the shortest way out is back the way the shape came.
+    constexpr float overshoot = 0.01f;
+    const auto reaching = sweep * std::min(*fraction + overshoot / glm::length(sweep), 1.0f);
 
-      for (std::size_t i = 0; i < contact.pointCount; ++i)
+    const SupportShape shape(collider, reaching);
+    const SupportShape otherShape(other);
+
+    Simplex simplex;
+    if (!runGjk(shape, otherShape, simplex))
+    {
+      return std::nullopt;
+    }
+
+    return penetrationContact(collider, other, shape, otherShape, simplex, reaching);
+  }
+
+  std::optional<Contact> findSweptContact(Collider& collider, Collider& other,
+                                          const std::optional<OverlapWitness>& witness, const glm::vec3& sweep)
+  {
+    const SupportShape shape(collider, sweep);
+    const SupportShape otherShape(other);
+
+    Simplex simplex;
+    if (witness && witness->colliderUpdateID == collider.getWorldUpdateID() &&
+        witness->colliderRevision == collider.getGeometryRevision() &&
+        witness->otherUpdateID == other.getWorldUpdateID() && witness->otherRevision == other.getGeometryRevision())
+    {
+      simplex = witness->simplex;
+    }
+    else if (!runGjk(shape, otherShape, simplex))
+    {
+      return std::nullopt;
+    }
+
+    const auto contact = penetrationContact(collider, other, shape, otherShape, simplex, sweep);
+
+    // The shortest way out of a sweep through something thin can be on through its far side, a normal that pushes
+    // the shape the way it is already going, or out past an edge, which reads as an overlap there is not. A push that
+    // goes on by less than this is rounding or a resting jitter.
+    constexpr float onwardDistance = contactMargin * 0.1f;
+    if (contact && sweep != glm::vec3(0) &&
+        (glm::dot(contact->normal(), sweep) > onwardDistance || contact->overlap() > contactMargin))
+    {
+      if (const auto meeting = findMeetingContact(collider, other, sweep))
       {
-        contact.depths[i] = std::isnan(depths[i]) ? contact.overlap() : contact.overlap() - (deepest - depths[i]);
+        return meeting;
       }
     }
 

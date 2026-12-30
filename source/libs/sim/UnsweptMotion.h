@@ -12,6 +12,10 @@ class Object;
 class ObjectManager;
 class RigidBody;
 
+// The smallest half thickness of the body's thickest solid collider, or a lower bound of it, in world units and
+// however the body is turned: 0 when it has no solid collider.
+[[nodiscard]] float halfThicknessOf(const RigidBody& body);
+
 // Tests moves the contact solve has not swept, for one physics step. The scene's solid colliders and hinged pairs
 // are gathered at the first move that needs them.
 class UnsweptMoveTest {

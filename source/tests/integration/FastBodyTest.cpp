@@ -1,10 +1,12 @@
 #include <gtest/gtest.h>
 
 #include "CollisionSystem.h"
+#include "ConvexMeshFixtures.h"
 #include "PhysicsSystem.h"
 #include "PhysicsTestHelpers.h"
 #include "TerrainRestingFixtures.h"
 #include "TestScene.h"
+#include "UnsweptMotion.h"
 #include "objects/Object.h"
 #include "objects/ObjectManager.h"
 #include "objects/components/HingeJoint.h"
@@ -268,25 +270,24 @@ TEST(FastBody, ABallTouchingARoundObstacleIsStopped)
   EXPECT_NEAR(positionOf(object).x, -2.0f, slop);
 }
 
-// Six units is about the thinnest tilted wall the contact solve stops at these speeds, even when it has swept the
-// first move itself.
-TEST(FastBody, ATiltedWallStopsFastBodies)
-{
-  for (const auto shape : shapes)
+namespace {
+  // A wall turned about y, so it is not lined up with a body moving along x.
+  void expectTiltedWallStops(const Shape shape, const float thickness, const float angle)
   {
     for (const auto distance : { 0.5f, 4.0f, 20.0f })
     {
-      for (const auto speed : { 10.0f, 20.0f, 30.0f, 60.0f, 100.0f })
+      for (const auto speed : speeds)
       {
-        SCOPED_TRACE(::testing::Message() << "shape " << static_cast<int>(shape) << ", distance " << distance
-                                          << ", speed " << speed);
+        SCOPED_TRACE(::testing::Message() << "thickness " << thickness << ", angle " << angle << ", distance "
+                                          << distance << ", speed " << speed);
         World world;
-        const auto wall = addObject(world.scene, "Wall", { 0, 0, 0 }, { 3, 500, 500 });
-        transformOf(wall)->setRotation({ 0, 30, 0 });
+        const auto wall = addObject(world.scene, "Wall", { 0, 0, 0 }, { thickness * 0.5f, 500, 500 });
+        transformOf(wall)->setRotation({ 0, angle, 0 });
         fixtures::addBoxCollider(wall);
         const auto normal = transformOf(wall)->getOrientation() * glm::vec3(1, 0, 0);
-        const auto object = world.add(shape, { -5.0f - distance, 0, 0 });
+        const auto object = world.add(shape, { -2.0f - distance - thickness * 0.5f, 0, 0 });
         bodyOf(object)->setVelocity(perTick(speed));
+        world.collisions.fixedUpdate(*world.scene.objectManager, tick);
 
         const int ticks = static_cast<int>(std::ceil((distance + 8.0f) / perTick(speed).x)) + 5;
         float nearest = -1000.0f;
@@ -297,10 +298,168 @@ TEST(FastBody, ATiltedWallStopsFastBodies)
         }
 
         EXPECT_LT(nearest, 0.0f);
-        EXPECT_GT(nearest, -4.7f);
+        // A box reaches furthest from its center, along its diagonal.
+        EXPECT_GT(nearest, -thickness * 0.5f - 1.8f);
       }
     }
   }
+
+  void expectTiltedWallsStop(const Shape shape)
+  {
+    for (const auto thickness : { 0.2f, 0.5f, 1.0f, 2.0f, 4.0f, 6.0f })
+    {
+      for (const auto angle : { 0.0f, 10.0f, 30.0f, 45.0f })
+      {
+        expectTiltedWallStops(shape, thickness, angle);
+      }
+    }
+  }
+}
+
+TEST(FastBody, ATiltedWallStopsAFastSphere)
+{
+  expectTiltedWallsStop(Shape::sphere);
+}
+
+TEST(FastBody, ATiltedWallStopsAFastBox)
+{
+  expectTiltedWallsStop(Shape::box);
+}
+
+TEST(FastBody, ATiltedWallStopsAFastCapsule)
+{
+  expectTiltedWallsStop(Shape::capsule);
+}
+
+namespace {
+  // A body that is itself tilted, so a corner, an end or a rim arrives first.
+  enum class Tilted { box, rod, longRod, capsule, cylinder, hull };
+
+  void addTilted(const std::shared_ptr<Object>& object, const Tilted kind)
+  {
+    switch (kind)
+    {
+      case Tilted::box:
+        fixtures::addBoxCollider(object);
+        break;
+      case Tilted::rod:
+        transformOf(object)->setScale({ 0.1f, 1.0f, 0.1f });
+        fixtures::addBoxCollider(object);
+        break;
+      case Tilted::longRod:
+        transformOf(object)->setScale({ 0.1f, 2.0f, 0.1f });
+        fixtures::addBoxCollider(object);
+        break;
+      case Tilted::capsule:
+        fixtures::addCapsuleCollider(object, 0.5f, 2.0f);
+        break;
+      case Tilted::cylinder:
+        fixtures::addCylinderCollider(object, 0.5f, 2.0f);
+        break;
+      case Tilted::hull:
+      {
+        const auto hull = std::make_shared<ConvexMeshCollider>();
+        object->addComponent(hull);
+        ASSERT_TRUE(hull->setHull(convexFixtures::tetrahedron()));
+        break;
+      }
+    }
+  }
+
+  struct TiltedHit {
+    float thickness;
+    float angle;
+    float tilt;
+    float gap;
+    float speed;
+  };
+
+  // Whether the body's center stayed on its side of the wall.
+  bool stopsTiltedBody(const Tilted kind, const TiltedHit& hit)
+  {
+    World world;
+    const auto wall = addObject(world.scene, "Wall", { 0, 0, 0 }, { hit.thickness * 0.5f, 500, 500 });
+    transformOf(wall)->setRotation({ 0, hit.angle, 0 });
+    fixtures::addBoxCollider(wall);
+    const auto normal = transformOf(wall)->getOrientation() * glm::vec3(1, 0, 0);
+    const auto object = addObject(world.scene, "Body", { -50, 0, 0 });
+    transformOf(object)->setRotation({ 0, 0, hit.tilt });
+    addTilted(object, kind);
+    addBody(object, false);
+    const float front = colliderOf(*object)->getBoundingBox().maxX + 50.0f;
+    transformOf(object)->setPosition({ -(hit.thickness * 0.5f + hit.gap + front), 0, 0 });
+    bodyOf(object)->setVelocity(perTick(hit.speed));
+    world.collisions.fixedUpdate(*world.scene.objectManager, tick);
+
+    const int ticks = static_cast<int>(std::ceil((hit.gap + 8.0f) / perTick(hit.speed).x)) + 8;
+    for (int i = 0; i < ticks; ++i)
+    {
+      world.step();
+      if (!(glm::dot(positionOf(object), normal) < 0.0f))
+      {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  void expectTiltedBodyStops(const Tilted kind, const float thickness, const float angle)
+  {
+    for (const float tilt : { 0.0f, 10.0f, 15.0f, 20.0f, 45.0f })
+    {
+      for (const float gap : { 0.5f, 4.0f, 20.0f })
+      {
+        for (const float speed : { 7.0f, 10.0f, 20.0f, 30.0f, 60.0f, 100.0f, 200.0f })
+        {
+          EXPECT_TRUE(stopsTiltedBody(kind, { thickness, angle, tilt, gap, speed }))
+            << "thickness " << thickness << ", angle " << angle << ", tilt " << tilt << ", gap " << gap << ", speed "
+            << speed;
+        }
+      }
+    }
+  }
+
+  void expectTiltedBodiesStop(const Tilted kind)
+  {
+    for (const float thickness : { 0.2f, 1.0f, 4.0f })
+    {
+      for (const float angle : { 0.0f, 30.0f })
+      {
+        expectTiltedBodyStops(kind, thickness, angle);
+      }
+    }
+  }
+}
+
+TEST(FastBody, AWallStopsAFastTiltedBox)
+{
+  expectTiltedBodiesStop(Tilted::box);
+}
+
+TEST(FastBody, AWallStopsAFastTiltedRod)
+{
+  expectTiltedBodiesStop(Tilted::rod);
+}
+
+TEST(FastBody, AWallStopsAFastTiltedLongRod)
+{
+  expectTiltedBodiesStop(Tilted::longRod);
+}
+
+TEST(FastBody, AWallStopsAFastTiltedCapsule)
+{
+  expectTiltedBodiesStop(Tilted::capsule);
+}
+
+TEST(FastBody, AWallStopsAFastTiltedCylinder)
+{
+  expectTiltedBodiesStop(Tilted::cylinder);
+}
+
+TEST(FastBody, AWallStopsAFastTiltedHull)
+{
+  expectTiltedBodiesStop(Tilted::hull);
 }
 
 TEST(FastBody, ATerrainWallStopsAFastBall)
@@ -658,6 +817,104 @@ TEST(FastBody, ATurnedPlankSetMovingNextToAWallIsStoppedAtIt)
 
   EXPECT_LE(furthest, wallFace + slop);
   EXPECT_GE(furthest, wallFace - slop);
+}
+
+namespace {
+  struct Drop {
+    glm::vec3 scale;
+    glm::vec3 rotation;
+    float speed;
+    float gap = 0.005f;
+  };
+
+  // A box about to touch the floor, whose top is at y = 0, moving down at speed meters per second.
+  std::shared_ptr<Object> addDroppedBox(World& world, const Drop& drop)
+  {
+    const auto floor = addObject(world.scene, "Floor", { 0, -1, 0 }, { 20, 1, 20 });
+    fixtures::addBoxCollider(floor);
+    const auto object = addObject(world.scene, "Body", { 0, 10, 0 });
+    transformOf(object)->setScale(drop.scale);
+    transformOf(object)->setRotation(drop.rotation);
+    fixtures::addBoxCollider(object);
+    addBody(object, true);
+    const float low = colliderOf(*object)->getBoundingBox().minY - 10.0f;
+    transformOf(object)->setPosition({ 0, drop.gap - low, 0 });
+    bodyOf(object)->setVelocity(glm::vec3(0, -drop.speed, 0) * (PhysicsSystem::unitsPerMeter * tick));
+
+    return object;
+  }
+
+  // Degrees per second, just after the hit.
+  float spinAfterLanding(const Drop& drop)
+  {
+    World world;
+    const auto object = addDroppedBox(world, drop);
+    world.step();
+
+    return glm::length(bodyOf(object)->getAngularVelocity());
+  }
+
+  float heightOfUpAxisAfterFourSeconds(const Drop& drop)
+  {
+    World world;
+    const auto object = addDroppedBox(world, drop);
+    for (int i = 0; i < 200; ++i)
+    {
+      world.step();
+    }
+
+    return std::abs((transformOf(object)->getOrientation() * glm::vec3(0, 1, 0)).y);
+  }
+
+  const glm::vec3 droppedRod{ 0.1f, 1.0f, 0.1f };
+}
+
+TEST(FastBody, AFastLandingOnAnEdgeSpinsTheBodyUpToTheTurnLimit)
+{
+  // The limit is 0.12 radians a tick, about 344 degrees a second; unheld, this hit spins at 800.
+  const float spin = spinAfterLanding({ glm::vec3(0.25f), { 30, 0, 0 }, 5.0f });
+
+  EXPECT_GT(spin, 300.0f);
+  EXPECT_LT(spin, 350.0f);
+}
+
+TEST(FastBody, ALandingSpinsTheSameHoweverTheSceneIsTurned)
+{
+  const float spin = spinAfterLanding({ droppedRod, { 35, 0, 0 }, 2.0f });
+
+  EXPECT_NEAR(spinAfterLanding({ droppedRod, { 35, 45, 0 }, 2.0f }), spin, 1.0f);
+}
+
+TEST(FastBody, AnOrdinaryDropKeepsItsSpin)
+{
+  EXPECT_GT(spinAfterLanding({ droppedRod, { 35, 0, 0 }, 2.0f }), 200.0f);
+  EXPECT_LT(heightOfUpAxisAfterFourSeconds({ droppedRod, { 35, 0, 0 }, 2.0f }), 0.05f);
+}
+
+TEST(FastBody, ATinyRodRestingTiltedOnItsEndTopples)
+{
+  EXPECT_LT(heightOfUpAxisAfterFourSeconds({ { 0.015f, 0.1f, 0.015f }, { 45, 0, 0 }, 0.0f, -0.001f }), 0.05f);
+}
+
+TEST(FastBody, ANearlyFlatFastLandingIsNotSpunUp)
+{
+  // Unheld, this spins at 506 degrees a second: drawing the levers in must not add to it.
+  EXPECT_LT(spinAfterLanding({ glm::vec3(0.25f), { 10, 0, 0 }, 3.5f }), 520.0f);
+}
+
+TEST(FastBody, ACompoundBodyIsAsThickAsItsThickestCollider)
+{
+  World world;
+  const auto object = addObject(world.scene, "Body", { 0, 0, 0 }, { 0.1f, 1.0f, 1.0f });
+  fixtures::addBoxCollider(object);
+  const auto body = addBody(object, false);
+  EXPECT_NEAR(halfThicknessOf(*body), 0.1f, 1e-5f);
+
+  const auto block = fixtures::addChildObject(world.scene, "Block", object);
+  transformOf(block)->setScale({ 5.0f, 0.5f, 0.5f });
+  fixtures::addBoxCollider(block);
+
+  EXPECT_NEAR(halfThicknessOf(*body), 0.5f, 1e-5f);
 }
 
 TEST(FastBody, ATerrainWallBehindARisingTerrainFloorStopsAFastBody)

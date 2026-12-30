@@ -563,3 +563,52 @@ TEST(NarrowPhase, BoxSupportPicksAFurthestCorner)
     }
   }
 }
+
+TEST(NarrowPhase, TimeOfImpactIsTheShareOfTheSweepBeforeTheShapesTouch)
+{
+  const auto [object, box] = makeCollider<BoxCollider>({ -5, 0, 0 });
+  const auto [wallObject, wall] = makeCollider<BoxCollider>({ 0, 0, 0 }, { 0.1f, 20, 20 });
+
+  // The box's face is 3.9 short of the wall's, and the sweep takes it well out the far side.
+  const auto through = collisions::timeOfImpact(*box, *wall, { 10, 0, 0 });
+  ASSERT_TRUE(through.has_value());
+  EXPECT_NEAR(*through, 0.39f, tolerance);
+
+  EXPECT_FALSE(collisions::timeOfImpact(*box, *wall, { 3, 0, 0 }).has_value());
+  EXPECT_FALSE(collisions::timeOfImpact(*box, *wall, { -10, 0, 0 }).has_value());
+
+  moveTo(object, { -1, 0, 0 });
+  const auto overlapping = collisions::timeOfImpact(*box, *wall, { 10, 0, 0 });
+  ASSERT_TRUE(overlapping.has_value());
+  EXPECT_FLOAT_EQ(*overlapping, 0.0f);
+}
+
+TEST(NarrowPhase, ASweepThroughATurnedWallStopsOnTheSideItCameFrom)
+{
+  const auto [object, sphere] = makeCollider<SphereCollider>({ -3, 0, 0 });
+  const auto [wallObject, wall] = makeCollider<BoxCollider>({ 0, 0, 0 }, { 0.1f, 500, 500 });
+  wallObject->getComponent<Transform>(ComponentType::transform)->setRotation({ 0, 30, 0 });
+  const auto normal = wallObject->getComponent<Transform>(ComponentType::transform)->getOrientation() *
+                      glm::vec3(1, 0, 0);
+  const glm::vec3 sweep(20, 0, 0);
+
+  const auto contact = collisions::findContact(*sphere, *wall, sweep);
+
+  ASSERT_TRUE(contact.has_value());
+  expectNear("normal", contact->normal(), -normal);
+  // The distance left along the normal: the center's from the wall's middle, less the radius and half the thickness.
+  EXPECT_NEAR(contact->overlap(), -(3.0f * normal.x - 1.0f - 0.1f), 0.02f);
+}
+
+TEST(NarrowPhase, ASweepThroughAWallNearItsEdgeIsNotReportedAsAnOverlap)
+{
+  // The shortest way out of this sweep is 1.5 up over the wall's edge, across the sweep.
+  const auto [object, sphere] = makeCollider<SphereCollider>({ -3, 1.5f, 0 });
+  const auto [wallObject, wall] = makeCollider<BoxCollider>({ 0, 0, 0 }, { 0.1f, 2, 20 });
+
+  const auto contact = collisions::findContact(*sphere, *wall, { 20, 0, 0 });
+
+  ASSERT_TRUE(contact.has_value());
+  expectNear("normal", contact->normal(), { -1, 0, 0 });
+  EXPECT_NEAR(contact->overlap(), -1.9f, 0.02f);
+}
