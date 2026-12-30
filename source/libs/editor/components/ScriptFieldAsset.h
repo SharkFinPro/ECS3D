@@ -4,8 +4,12 @@
 #include <assets/AssetRegistry.h>
 #include <nlohmann/json.hpp>
 #include <uuid.h>
+#include <algorithm>
+#include <array>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 
 // The asset type a script field's uuid string names, so it is drawn as that type's slot. Empty for a field that
 // is not a string or marks no asset a slot can hold.
@@ -24,28 +28,15 @@
     return std::nullopt;
   }
 
+  static constexpr std::array<std::pair<std::string_view, AssetType>, 5> kinds{{
+    { "prefab", AssetType::Prefab }, { "model", AssetType::Model }, { "texture", AssetType::Texture },
+    { "particleEffect", AssetType::ParticleEffect }, { "audio", AssetType::Audio }
+  }};
+
   const auto kind = asset->get<std::string>();
-  if (kind == "prefab")
-  {
-    return AssetType::Prefab;
-  }
+  const auto match = std::ranges::find(kinds, std::string_view(kind), &std::pair<std::string_view, AssetType>::first);
 
-  if (kind == "model")
-  {
-    return AssetType::Model;
-  }
-
-  if (kind == "texture")
-  {
-    return AssetType::Texture;
-  }
-
-  if (kind == "particleEffect")
-  {
-    return AssetType::ParticleEffect;
-  }
-
-  return std::nullopt;
+  return match == kinds.end() ? std::nullopt : std::optional(match->second);
 }
 
 // The uuid a string field value holds, or the nil uuid for a value that is not a string or not a uuid.

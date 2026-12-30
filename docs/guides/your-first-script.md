@@ -135,10 +135,10 @@ private. Supported types are `float`, `int`, `bool`, `string` and `Vector3`. Any
 A script also has the exposed fields of its base classes, private ones included. If a base class and a derived
 class both expose a field of the same name, only the derived class's field is shown and saved.
 
-Put `[PrefabReference]`, `[ModelReference]`, `[TextureReference]` or `[ParticleEffectReference]` on a `string` field as
-well and the Inspector draws a slot for that kind of asset instead of a text box. Drag a prefab, model, texture or
-particle effect from the Assets panel onto it. Right-click the slot and choose Clear to empty it. The field still holds
-the asset's uuid as text.
+Put `[PrefabReference]`, `[ModelReference]`, `[TextureReference]`, `[ParticleEffectReference]` or `[AudioReference]`
+on a `string` field as well and the Inspector draws a slot for that kind of asset instead of a text box. Drag a prefab,
+model, texture, particle effect or sound from the Assets panel onto it. Right-click the slot and choose Clear to empty
+it. The field still holds the asset's uuid as text.
 
 Put `[Color]` on a `Vector3` field as well and the Inspector draws a color picker for it instead of three number
 boxes. X, Y and Z are red, green and blue, where 1 is full strength. The boxes show 0 to 255.
