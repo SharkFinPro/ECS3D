@@ -6,6 +6,16 @@
 #include <Protocol.h>
 #include <algorithm>
 
+namespace {
+  glm::vec2 readWireVector(net::MessageReader& messageReader)
+  {
+    const auto x = messageReader.read<float>();
+    const auto y = messageReader.read<float>();
+
+    return { x, y };
+  }
+}
+
 ModelRenderer::ModelRenderer()
   : Component(ComponentType::modelRenderer)
 {}
@@ -65,6 +75,61 @@ void ModelRenderer::setIndexOfRefraction(const float indexOfRefraction)
   m_indexOfRefraction = std::clamp(indexOfRefraction, minimumIndexOfRefraction, maximumIndexOfRefraction);
 }
 
+bool ModelRenderer::getTwoSided() const
+{
+  return m_twoSided;
+}
+
+void ModelRenderer::setTwoSided(const bool twoSided)
+{
+  m_twoSided = twoSided;
+}
+
+glm::vec2 ModelRenderer::getTextureOffset() const
+{
+  return m_textureOffset;
+}
+
+void ModelRenderer::setTextureOffset(const glm::vec2& offset)
+{
+  if (!finiteCheck::isFinite(offset))
+  {
+    return;
+  }
+
+  m_textureOffset = offset;
+}
+
+glm::vec2 ModelRenderer::getTextureScale() const
+{
+  return m_textureScale;
+}
+
+void ModelRenderer::setTextureScale(const glm::vec2& scale)
+{
+  if (!finiteCheck::isFinite(scale))
+  {
+    return;
+  }
+
+  m_textureScale = scale;
+}
+
+glm::vec2 ModelRenderer::getTextureScrollSpeed() const
+{
+  return m_textureScrollSpeed;
+}
+
+void ModelRenderer::setTextureScrollSpeed(const glm::vec2& speed)
+{
+  if (!finiteCheck::isFinite(speed))
+  {
+    return;
+  }
+
+  m_textureScrollSpeed = speed;
+}
+
 uuids::uuid ModelRenderer::getModelUUID() const
 {
   return m_modelUUID;
@@ -108,6 +173,10 @@ nlohmann::json ModelRenderer::serialize()
     { "reflectivity", m_reflectivity },
     { "refractivity", m_refractivity },
     { "indexOfRefraction", m_indexOfRefraction },
+    { "twoSided", m_twoSided },
+    { "textureOffset", { m_textureOffset.x, m_textureOffset.y } },
+    { "textureScale", { m_textureScale.x, m_textureScale.y } },
+    { "textureScrollSpeed", { m_textureScrollSpeed.x, m_textureScrollSpeed.y } },
     { "modelUUID", m_modelUUID.is_nil() ? "" : uuids::to_string(m_modelUUID) },
     { "textureUUID", m_textureUUID.is_nil() ? "" : uuids::to_string(m_textureUUID) },
     { "specularMapUUID", m_specularMapUUID.is_nil() ? "" : uuids::to_string(m_specularMapUUID) }
@@ -118,6 +187,9 @@ nlohmann::json ModelRenderer::serialize()
 
 void ModelRenderer::loadFromJSON(const nlohmann::json& componentData)
 {
+  // First, since it refuses a payload before anything is assigned.
+  loadSurfaceFromJSON(componentData);
+
   m_shouldRender = componentData.at("shouldRender");
 
   // A project may omit reflectivity.
@@ -167,6 +239,32 @@ void ModelRenderer::loadFromJSON(const nlohmann::json& componentData)
   }
 }
 
+void ModelRenderer::loadSurfaceFromJSON(const nlohmann::json& componentData)
+{
+  const auto twoSided = componentField::readBool("ModelRenderer", componentData, "twoSided");
+
+  const auto offset = readSurfaceVector(componentData, "textureOffset", m_textureOffset, glm::vec2(0.0f));
+  const auto scale = readSurfaceVector(componentData, "textureScale", m_textureScale, glm::vec2(1.0f));
+  const auto speed = readSurfaceVector(componentData, "textureScrollSpeed", m_textureScrollSpeed, glm::vec2(0.0f));
+
+  m_twoSided = twoSided.value_or(false);
+  setTextureOffset(offset);
+  setTextureScale(scale);
+  setTextureScrollSpeed(speed);
+}
+
+glm::vec2 ModelRenderer::readSurfaceVector(const nlohmann::json& componentData, const char* key,
+                                           const glm::vec2& current, const glm::vec2& absent) const
+{
+  const auto it = componentData.find(key);
+  if (it == componentData.end())
+  {
+    return absent;
+  }
+
+  return componentField::readVec2(*this, *it, key, current, componentField::NonNumber::skipped);
+}
+
 void ModelRenderer::pack(net::Message& message) const
 {
   message.write(ComponentType::modelRenderer);
@@ -175,6 +273,13 @@ void ModelRenderer::pack(net::Message& message) const
   message.write(m_reflectivity);
   message.write(m_refractivity);
   message.write(m_indexOfRefraction);
+
+  message.write(m_twoSided);
+  for (const auto& value : { m_textureOffset, m_textureScale, m_textureScrollSpeed })
+  {
+    message.write(value.x);
+    message.write(value.y);
+  }
 
   message.write(m_modelUUID);
   message.write(m_textureUUID);
@@ -187,6 +292,10 @@ void ModelRenderer::unpack(net::MessageReader& messageReader)
   const auto reflectivity = messageReader.read<float>();
   const auto refractivity = messageReader.read<float>();
   const auto indexOfRefraction = messageReader.read<float>();
+  const auto twoSided = messageReader.read<bool>();
+  const auto textureOffset = readWireVector(messageReader);
+  const auto textureScale = readWireVector(messageReader);
+  const auto textureScrollSpeed = readWireVector(messageReader);
   const auto modelUUID = messageReader.read<uuids::uuid>();
   const auto textureUUID = messageReader.read<uuids::uuid>();
   const auto specularMapUUID = messageReader.read<uuids::uuid>();
@@ -194,11 +303,18 @@ void ModelRenderer::unpack(net::MessageReader& messageReader)
   componentField::requireFinite(reflectivity, "ModelRenderer: non-finite reflectivity");
   componentField::requireFinite(refractivity, "ModelRenderer: non-finite refractivity");
   componentField::requireFinite(indexOfRefraction, "ModelRenderer: non-finite index of refraction");
+  componentField::requireFinite(textureOffset, "ModelRenderer: non-finite texture offset");
+  componentField::requireFinite(textureScale, "ModelRenderer: non-finite texture scale");
+  componentField::requireFinite(textureScrollSpeed, "ModelRenderer: non-finite texture scroll speed");
 
   m_shouldRender = shouldRender;
   setReflectivity(reflectivity);
   setRefractivity(refractivity);
   setIndexOfRefraction(indexOfRefraction);
+  m_twoSided = twoSided;
+  m_textureOffset = textureOffset;
+  m_textureScale = textureScale;
+  m_textureScrollSpeed = textureScrollSpeed;
   m_modelUUID = modelUUID;
   m_textureUUID = textureUUID;
   m_specularMapUUID = specularMapUUID;

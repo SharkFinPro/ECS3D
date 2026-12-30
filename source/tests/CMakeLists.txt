@@ -189,6 +189,7 @@ add_executable(${PROJECT_NAME}
   ModelImportCheckTest.cpp
   ProjectErrorListTest.cpp
   ModelRendererBindingsTest.cpp
+  ModelSurfaceTest.cpp
   TransformRigidBodyBindingsTest.cpp
   ObjectHandlesTest.cpp
   LightRendererTest.cpp

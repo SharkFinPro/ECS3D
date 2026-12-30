@@ -2,6 +2,7 @@
 #define MODELRENDERER_H
 
 #include "Component.h"
+#include <glm/vec2.hpp>
 #include <uuid.h>
 
 class ModelRenderer final : public Component {
@@ -24,6 +25,20 @@ public:
   [[nodiscard]] float getIndexOfRefraction() const;
   void setIndexOfRefraction(float indexOfRefraction);
 
+  [[nodiscard]] bool getTwoSided() const;
+  void setTwoSided(bool twoSided);
+
+  // In texture coordinates: sampled = model uv * scale + offset. The scroll speed is in repeats per second, and each
+  // view accumulates the distance itself.
+  [[nodiscard]] glm::vec2 getTextureOffset() const;
+  void setTextureOffset(const glm::vec2& offset);
+
+  [[nodiscard]] glm::vec2 getTextureScale() const;
+  void setTextureScale(const glm::vec2& scale);
+
+  [[nodiscard]] glm::vec2 getTextureScrollSpeed() const;
+  void setTextureScrollSpeed(const glm::vec2& speed);
+
   [[nodiscard]] uuids::uuid getModelUUID() const;
   void setModelUUID(const uuids::uuid& modelUUID);
 
@@ -44,11 +59,20 @@ public:
   void unpack(net::MessageReader& messageReader) override;
 
 private:
+  void loadSurfaceFromJSON(const nlohmann::json& componentData);
+  [[nodiscard]] glm::vec2 readSurfaceVector(const nlohmann::json& componentData, const char* key,
+                                            const glm::vec2& current, const glm::vec2& absent) const;
+
   bool m_shouldRender = false;
 
   float m_reflectivity = 0.0f;
   float m_refractivity = 0.0f;
   float m_indexOfRefraction = minimumIndexOfRefraction;
+
+  bool m_twoSided = false;
+  glm::vec2 m_textureOffset{0.0f, 0.0f};
+  glm::vec2 m_textureScale{1.0f, 1.0f};
+  glm::vec2 m_textureScrollSpeed{0.0f, 0.0f};
 
   uuids::uuid m_modelUUID;
   uuids::uuid m_textureUUID;
