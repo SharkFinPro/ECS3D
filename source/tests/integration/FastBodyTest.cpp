@@ -6,6 +6,7 @@
 #include "PhysicsTestHelpers.h"
 #include "TerrainRestingFixtures.h"
 #include "TestScene.h"
+#include "UnsweptMotion.h"
 #include "objects/Object.h"
 #include "objects/ObjectManager.h"
 #include "objects/components/HingeJoint.h"
@@ -681,4 +682,102 @@ TEST(FastBody, ATurnedPlankSetMovingNextToAWallIsStoppedAtIt)
 
   EXPECT_LE(furthest, wallFace + slop);
   EXPECT_GE(furthest, wallFace - slop);
+}
+
+namespace {
+  struct Drop {
+    glm::vec3 scale;
+    glm::vec3 rotation;
+    float speed;
+    float gap = 0.005f;
+  };
+
+  // A box about to touch the floor, whose top is at y = 0, moving down at speed meters per second.
+  std::shared_ptr<Object> addDroppedBox(World& world, const Drop& drop)
+  {
+    const auto floor = addObject(world.scene, "Floor", { 0, -1, 0 }, { 20, 1, 20 });
+    fixtures::addBoxCollider(floor);
+    const auto object = addObject(world.scene, "Body", { 0, 10, 0 });
+    transformOf(object)->setScale(drop.scale);
+    transformOf(object)->setRotation(drop.rotation);
+    fixtures::addBoxCollider(object);
+    addBody(object, true);
+    const float low = colliderOf(*object)->getBoundingBox().minY - 10.0f;
+    transformOf(object)->setPosition({ 0, drop.gap - low, 0 });
+    bodyOf(object)->setVelocity(glm::vec3(0, -drop.speed, 0) * (PhysicsSystem::unitsPerMeter * tick));
+
+    return object;
+  }
+
+  // Degrees per second, just after the hit.
+  float spinAfterLanding(const Drop& drop)
+  {
+    World world;
+    const auto object = addDroppedBox(world, drop);
+    world.step();
+
+    return glm::length(bodyOf(object)->getAngularVelocity());
+  }
+
+  float heightOfUpAxisAfterFourSeconds(const Drop& drop)
+  {
+    World world;
+    const auto object = addDroppedBox(world, drop);
+    for (int i = 0; i < 200; ++i)
+    {
+      world.step();
+    }
+
+    return std::abs((transformOf(object)->getOrientation() * glm::vec3(0, 1, 0)).y);
+  }
+
+  const glm::vec3 droppedRod{ 0.1f, 1.0f, 0.1f };
+}
+
+TEST(FastBody, AFastLandingOnAnEdgeSpinsTheBodyUpToTheTurnLimit)
+{
+  // The limit is 0.12 radians a tick, about 344 degrees a second; unheld, this hit spins at 800.
+  const float spin = spinAfterLanding({ glm::vec3(0.25f), { 30, 0, 0 }, 5.0f });
+
+  EXPECT_GT(spin, 300.0f);
+  EXPECT_LT(spin, 350.0f);
+}
+
+TEST(FastBody, ALandingSpinsTheSameHoweverTheSceneIsTurned)
+{
+  const float spin = spinAfterLanding({ droppedRod, { 35, 0, 0 }, 2.0f });
+
+  EXPECT_NEAR(spinAfterLanding({ droppedRod, { 35, 45, 0 }, 2.0f }), spin, 1.0f);
+}
+
+TEST(FastBody, AnOrdinaryDropKeepsItsSpin)
+{
+  EXPECT_GT(spinAfterLanding({ droppedRod, { 35, 0, 0 }, 2.0f }), 200.0f);
+  EXPECT_LT(heightOfUpAxisAfterFourSeconds({ droppedRod, { 35, 0, 0 }, 2.0f }), 0.05f);
+}
+
+TEST(FastBody, ATinyRodRestingTiltedOnItsEndTopples)
+{
+  EXPECT_LT(heightOfUpAxisAfterFourSeconds({ { 0.015f, 0.1f, 0.015f }, { 45, 0, 0 }, 0.0f, -0.001f }), 0.05f);
+}
+
+TEST(FastBody, ANearlyFlatFastLandingIsNotSpunUp)
+{
+  // Unheld, this spins at 506 degrees a second: drawing the levers in must not add to it.
+  EXPECT_LT(spinAfterLanding({ glm::vec3(0.25f), { 10, 0, 0 }, 3.5f }), 520.0f);
+}
+
+TEST(FastBody, ACompoundBodyIsAsThickAsItsThickestCollider)
+{
+  World world;
+  const auto object = addObject(world.scene, "Body", { 0, 0, 0 }, { 0.1f, 1.0f, 1.0f });
+  fixtures::addBoxCollider(object);
+  const auto body = addBody(object, false);
+  EXPECT_NEAR(halfThicknessOf(*body), 0.1f, 1e-5f);
+
+  const auto block = fixtures::addChildObject(world.scene, "Block", object);
+  transformOf(block)->setScale({ 5.0f, 0.5f, 0.5f });
+  fixtures::addBoxCollider(block);
+
+  EXPECT_NEAR(halfThicknessOf(*body), 0.5f, 1e-5f);
 }

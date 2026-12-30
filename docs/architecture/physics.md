@@ -148,10 +148,12 @@ What the constraints are made of:
 
 **Fast hits on static geometry.** Rotation is not swept, and a corner contact can cancel a fast body's velocity by
 spinning it through radians in one tick, leaving its center to carry on through the other shape. A contact with
-static geometry acts at the body's center and turns nothing when the body closes on it by more than half the
-thinnest side of its collider's bounds in a tick, and one impulse at the middle of the points it reaches would turn
-it by more than `maxUnsweptTurn` (0.15 radians). A face landing flat and a sphere turn nothing by that measure.
-Terrain contacts are left as they are.
+static geometry therefore draws its levers in toward the body's center, and the differences between its points'
+depths with them, until one impulse at the middle of the points it reaches turns the body by `maxUnsweptTurn` (0.12
+radians) and no more. The direction of the spin is kept. It does so only when the body closes by more than the half
+thickness of its thickest collider in a tick (`halfThicknessOf`, which turning the scene does not change), so slower
+drops and toppling are not held. A face landing flat and a sphere turn nothing by that measure. Terrain contacts are
+left as they are.
 
 **Static geometry.** The static body is the island's slot zero (`staticSlot`). It never moves, so the solver leaves
 it out of relative velocities and pushes and gives it no impulse. That changes no result: its velocity, spin and

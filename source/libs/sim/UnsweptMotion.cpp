@@ -22,6 +22,7 @@
 #include <cmath>
 #include <limits>
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -92,6 +93,31 @@ namespace {
     }
   }
 
+  // The solid colliders the body moves are those whose simulated body it is.
+  std::vector<std::pair<std::shared_ptr<Object>, std::shared_ptr<Collider>>> solidCollidersOf(const RigidBody& body)
+  {
+    std::vector<std::pair<std::shared_ptr<Object>, std::shared_ptr<Collider>>> solids;
+    std::vector<std::shared_ptr<Object>> pending{ body.getOwner()->shared_from_this() };
+    while (!pending.empty())
+    {
+      const auto object = std::move(pending.back());
+      pending.pop_back();
+      if (PhysicsSystem::simulatedBodyOf(*object).get() != &body)
+      {
+        continue;
+      }
+
+      if (auto collider = solidColliderOf(*object))
+      {
+        solids.emplace_back(object, std::move(collider));
+      }
+
+      pending.insert(pending.end(), object->getChildren().begin(), object->getChildren().end());
+    }
+
+    return solids;
+  }
+
   bool sweptBoundsOverlap(Collider& moving, Collider& other, const glm::vec3& displacement)
   {
     const auto& a = moving.getBoundingBox();
@@ -145,6 +171,17 @@ namespace {
     return into > collisions::contactMargin ||
            (into < -collisions::contactMargin && !collisions::intersects(moving, other));
   }
+}
+
+float halfThicknessOf(const RigidBody& body)
+{
+  float thickest = 0.0f;
+  for (const auto& [object, collider] : solidCollidersOf(body))
+  {
+    thickest = std::max(thickest, halfThicknessOf(*collider));
+  }
+
+  return thickest;
 }
 
 UnsweptMoveTest::UnsweptMoveTest(const ObjectManager& objectManager)
@@ -208,24 +245,10 @@ bool UnsweptMoveTest::meetsSolid(const SolidCollider& other, const RigidBody& bo
 
 bool UnsweptMoveTest::meets(const RigidBody& body, const glm::vec3& displacement)
 {
-  // The solid colliders the body moves are those whose simulated body it is.
   std::vector<SolidCollider> moving;
-  std::vector<std::shared_ptr<Object>> pending{ body.getOwner()->shared_from_this() };
-  while (!pending.empty())
+  for (auto& [object, collider] : solidCollidersOf(body))
   {
-    const auto object = std::move(pending.back());
-    pending.pop_back();
-    if (PhysicsSystem::simulatedBodyOf(*object).get() != &body)
-    {
-      continue;
-    }
-
-    if (auto collider = solidColliderOf(*object))
-    {
-      moving.push_back({ object, std::move(collider) });
-    }
-
-    pending.insert(pending.end(), object->getChildren().begin(), object->getChildren().end());
+    moving.push_back({ object, std::move(collider) });
   }
 
   const float length = glm::length(displacement);
