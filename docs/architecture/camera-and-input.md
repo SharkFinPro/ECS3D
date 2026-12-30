@@ -19,8 +19,8 @@ player camera is labelled with its `PlayerController` slot. A stale choice (obje
 falls back to free-fly. **Field of view (FOV) and near/far drive the actual projection**:
 `RenderSystem::updateCamera` also pushes the active `Camera`'s fov/near/far into `View::setProjectionParameters`
 (only when they differ from what was last applied), and the free-fly fallback
-(`RenderSystem::enableFreeFlyCamera`) resets it to a named default (45/0.1/1000, `vke`'s own defaults)
-unless that default is already applied.
+(`RenderSystem::enableFreeFlyCamera`) resets it to 45/0.1/1000 (`vke`'s own defaults) unless already applied.
+The editor replaces that far plane with its view distance preference through `setFreeFlyFarPlane`.
 When the driving camera changes (free-fly or another
 object's), or the shown scene or project load does, `RenderSystem` calls `View::resetMotionHistory` so temporal
 anti-aliasing does not smear across the cut (`render/CameraCut.h`).

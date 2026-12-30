@@ -35,7 +35,8 @@ keys are kept for the retry), and a file unreadable at write time is moved aside
 catalogue, and the bijective `KeybindTable`) - the headless keybind model, the numeric key/mod values of GLFW
 (the windowing library) spelled out as literals so this library still depends on nothing but json and ECS3DLog -
 `EditorCameraSettings` (clamped get/set for the editor viewport's free-fly camera speed, applied to
-`vke::Camera::setSpeed`), `EditorViewportSettings` (the viewport grid's show/hide preference, default shown),
+`vke::Camera::setSpeed`, and its view distance, the far plane passed to `RenderSystem::setFreeFlyFarPlane`),
+`EditorViewportSettings` (the viewport grid's show/hide preference, default shown),
 `ClientDisplaySettings` (the client's fullscreen preference, kept in its own `client-settings.json`),
 `FramePacingSettings` (vsync and the frame rate cap under separate client and editor keys, the cap clamped on read
 and write, `0` unlimited; the `resolve*` helpers let a command-line flag override for one launch without

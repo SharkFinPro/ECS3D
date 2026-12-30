@@ -48,11 +48,9 @@
 #include <VulkanEngine/components/renderingManager/renderer3D/Renderer3D.h>
 
 namespace {
-  // vke::ViewConfig's defaults, which a new view starts with; named here so the editor's free-fly view keeps
-  // exactly today's look.
+  // vke::ViewConfig's defaults, which a new view starts with; named here so the free-fly view keeps that look.
   constexpr float defaultFreeFlyFovDegrees = 45.0f;
   constexpr float defaultFreeFlyNearPlane = 0.1f;
-  constexpr float defaultFreeFlyFarPlane = 1000.0f;
 
   // A capsule outline is a cylinder between the segment's ends plus a sphere on each end, all in one color so
   // the outline mask merges them into a single silhouette. The end spheres are gizmo parts 0 and 1 and the
@@ -631,10 +629,15 @@ void RenderSystem::enableFreeFlyCamera(const std::shared_ptr<vke::VulkanEngine>&
 
   // Always reconciled, even when the camera itself was already enabled, so switching back from a
   // component camera (which may have changed the projection) still resets it.
-  applyProjection({ defaultFreeFlyFovDegrees, defaultFreeFlyNearPlane, defaultFreeFlyFarPlane });
+  applyProjection({ defaultFreeFlyFovDegrees, defaultFreeFlyNearPlane, m_freeFlyFarPlane });
   noteCamera(std::nullopt);
 
   m_freeFlyActive = true;
+}
+
+void RenderSystem::setFreeFlyFarPlane(const float farPlane)
+{
+  m_freeFlyFarPlane = farPlane;
 }
 
 void RenderSystem::useFreeFlyCamera(GpuAssetCache& assetCache)
@@ -701,7 +704,7 @@ RenderSystem::ViewParams RenderSystem::viewParams(const GpuAssetCache& assetCach
   const glm::mat4 view = m_freeFlyActive ? renderer->getCamera()->getViewMatrix() : m_componentCameraView;
 
   const auto projection = m_appliedProjection.value_or(
-    ProjectionParams{ defaultFreeFlyFovDegrees, defaultFreeFlyNearPlane, defaultFreeFlyFarPlane });
+    ProjectionParams{ defaultFreeFlyFovDegrees, defaultFreeFlyNearPlane, m_freeFlyFarPlane });
 
   return { view, projection.fov, projection.nearPlane, projection.farPlane };
 }
