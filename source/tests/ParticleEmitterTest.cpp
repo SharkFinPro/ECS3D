@@ -81,6 +81,8 @@ namespace {
     message.write(std::uint32_t{ 9 });
     message.write(speed);
     message.write(true);
+    message.write(false);
+    message.write(PlayerVisibility::everyPlayer);
 
     return message;
   }
@@ -546,6 +548,8 @@ TEST(ParticleEmitter, AnEditComponentMessageAppliesToAStoppedEmitterAndARefusedO
   bad.write(std::uint32_t{ 1 });
   bad.write(notANumber);
   bad.write(false);
+  bad.write(false);
+  bad.write(PlayerVisibility::everyPlayer);
 
   EXPECT_EQ(replication::applyComponentEdit(*scene.objectManager, bad),
             replication::ComponentEditResult::malformedPayload);

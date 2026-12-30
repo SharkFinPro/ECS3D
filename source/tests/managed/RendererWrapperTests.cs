@@ -64,6 +64,31 @@ public class RendererWrapperTests : IDisposable
   }
 
   [Fact]
+  public void ModelRenderer_ReadsAndWritesPlayerVisibility()
+  {
+    var renderer = new ModelRenderer(Id);
+    FakeNatives.Set("ModelRenderer.getHiddenFromOwnCamera", true);
+    FakeNatives.Set("ModelRenderer.getVisibleToPlayers", 5UL);
+
+    Assert.True(renderer.getHiddenFromOwnCamera());
+    Assert.Equal(5UL, renderer.getVisibleToPlayers());
+
+    FakeNatives.Calls.Clear();
+    renderer.setHiddenFromOwnCamera(true);
+    Assert.True(renderer.showOnlyTo(63));
+    Assert.False(renderer.showOnlyTo(64));
+    Assert.False(renderer.showOnlyTo(-1));
+    renderer.showToAll();
+
+    Assert.Equal(new[]
+    {
+      "ModelRenderer.setHiddenFromOwnCamera(obj-1,1)",
+      "ModelRenderer.setVisibleToPlayers(obj-1,9223372036854775808)",
+      "ModelRenderer.setVisibleToPlayers(obj-1,18446744073709551615)"
+    }, FakeNatives.Calls);
+  }
+
+  [Fact]
   public void ModelRenderer_ReadsAndWritesTheSurfaceOptions()
   {
     var renderer = new ModelRenderer(Id);

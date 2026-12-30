@@ -79,6 +79,28 @@ internal static unsafe class FakeParticleEmitterNatives
     return Flag("ParticleEmitter.has");
   }
 
+  [UnmanagedCallersOnly]
+  private static byte EmitterGetHiddenFromOwnCamera(IntPtr u)
+  {
+    Rec("ParticleEmitter.getHiddenFromOwnCamera", u);
+    return Flag("ParticleEmitter.getHiddenFromOwnCamera");
+  }
+
+  [UnmanagedCallersOnly]
+  private static void EmitterSetHiddenFromOwnCamera(IntPtr u, byte value) =>
+    Rec("ParticleEmitter.setHiddenFromOwnCamera", u, value);
+
+  [UnmanagedCallersOnly]
+  private static ulong EmitterGetVisibleToPlayers(IntPtr u)
+  {
+    Rec("ParticleEmitter.getVisibleToPlayers", u);
+    return Get<ulong>("ParticleEmitter.getVisibleToPlayers");
+  }
+
+  [UnmanagedCallersOnly]
+  private static void EmitterSetVisibleToPlayers(IntPtr u, ulong value) =>
+    Rec("ParticleEmitter.setVisibleToPlayers", u, value);
+
   internal static ParticleEmitterBindings Make() => new()
   {
     getEffectUUID = &EmitterGetEffectUuid,
@@ -99,6 +121,12 @@ internal static unsafe class FakeParticleEmitterNatives
       (delegate* unmanaged<IntPtr, byte>)&EmitterGetDestroyWhenFinished,
     setDestroyWhenFinished = (delegate* unmanaged<IntPtr, bool, void>)(void*)
       (delegate* unmanaged<IntPtr, byte, void>)&EmitterSetDestroyWhenFinished,
-    has = (delegate* unmanaged<IntPtr, bool>)(void*)(delegate* unmanaged<IntPtr, byte>)&EmitterHas
+    has = (delegate* unmanaged<IntPtr, bool>)(void*)(delegate* unmanaged<IntPtr, byte>)&EmitterHas,
+    getHiddenFromOwnCamera = (delegate* unmanaged<IntPtr, bool>)(void*)
+      (delegate* unmanaged<IntPtr, byte>)&EmitterGetHiddenFromOwnCamera,
+    setHiddenFromOwnCamera = (delegate* unmanaged<IntPtr, bool, void>)(void*)
+      (delegate* unmanaged<IntPtr, byte, void>)&EmitterSetHiddenFromOwnCamera,
+    getVisibleToPlayers = &EmitterGetVisibleToPlayers,
+    setVisibleToPlayers = &EmitterSetVisibleToPlayers
   };
 }

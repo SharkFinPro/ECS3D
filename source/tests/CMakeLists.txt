@@ -514,6 +514,7 @@ add_executable(${PROJECT_NAME}
   KeyEventLogTest.cpp
   ScriptKeyEnumTest.cpp
   PlayerSlotsTest.cpp
+  PlayerVisibilityTest.cpp
   WireTypesTest.cpp
   WireTruncationSweepTest.cpp
   WireTruncation.h

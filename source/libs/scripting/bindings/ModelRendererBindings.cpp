@@ -7,6 +7,7 @@
 #include <objects/components/ModelRenderer.h>
 #include <glm/vec2.hpp>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -109,6 +110,26 @@ namespace {
       BindingContext::recordComponentEdit(objectUUID, modelRenderer);
     }
   }
+
+  void writeVisibility(const char* uuid, const std::optional<bool> hidden, const std::optional<uint64_t> players)
+  {
+    uuids::uuid objectUUID;
+    const auto modelRenderer = find(uuid, &objectUUID);
+    if (!modelRenderer)
+    {
+      return;
+    }
+
+    auto visibility = modelRenderer->getVisibility();
+    visibility.hiddenFromOwnCamera = hidden.value_or(visibility.hiddenFromOwnCamera);
+    visibility.visibleToPlayers = players.value_or(visibility.visibleToPlayers);
+
+    if (visibility != modelRenderer->getVisibility())
+    {
+      modelRenderer->setVisibility(visibility);
+      BindingContext::recordComponentEdit(objectUUID, modelRenderer);
+    }
+  }
 }
 
 ModelRendererBindings ModelRendererBindingsProvider::getBindings()
@@ -130,7 +151,11 @@ ModelRendererBindings ModelRendererBindingsProvider::getBindings()
     .getTextureScrollSpeed = &bindGetTextureScrollSpeed,
     .setTextureScrollSpeed = &bindSetTextureScrollSpeed,
     .getAlphaCutoff = &bindGetAlphaCutoff,
-    .setAlphaCutoff = &bindSetAlphaCutoff
+    .setAlphaCutoff = &bindSetAlphaCutoff,
+    .getHiddenFromOwnCamera = &bindGetHiddenFromOwnCamera,
+    .setHiddenFromOwnCamera = &bindSetHiddenFromOwnCamera,
+    .getVisibleToPlayers = &bindGetVisibleToPlayers,
+    .setVisibleToPlayers = &bindSetVisibleToPlayers
   };
 }
 
@@ -308,4 +333,28 @@ void ModelRendererBindingsProvider::bindSetAlphaCutoff(const char* uuid, const f
   {
     BindingContext::recordComponentEdit(objectUUID, modelRenderer);
   }
+}
+
+bool ModelRendererBindingsProvider::bindGetHiddenFromOwnCamera(const char* uuid)
+{
+  const auto modelRenderer = find(uuid);
+
+  return modelRenderer && modelRenderer->getVisibility().hiddenFromOwnCamera;
+}
+
+uint64_t ModelRendererBindingsProvider::bindGetVisibleToPlayers(const char* uuid)
+{
+  const auto modelRenderer = find(uuid);
+
+  return modelRenderer ? modelRenderer->getVisibility().visibleToPlayers : 0u;
+}
+
+void ModelRendererBindingsProvider::bindSetHiddenFromOwnCamera(const char* uuid, const bool hidden)
+{
+  writeVisibility(uuid, hidden, std::nullopt);
+}
+
+void ModelRendererBindingsProvider::bindSetVisibleToPlayers(const char* uuid, const uint64_t players)
+{
+  writeVisibility(uuid, std::nullopt, players);
 }

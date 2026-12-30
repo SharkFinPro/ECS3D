@@ -112,6 +112,28 @@ internal static unsafe class FakeModelRendererNatives
   [UnmanagedCallersOnly]
   private static void ModelSetAlphaCutoff(IntPtr u, float value) => Rec("ModelRenderer.setAlphaCutoff", u, value);
 
+  [UnmanagedCallersOnly]
+  private static byte ModelGetHiddenFromOwnCamera(IntPtr u)
+  {
+    Rec("ModelRenderer.getHiddenFromOwnCamera", u);
+    return Flag("ModelRenderer.getHiddenFromOwnCamera");
+  }
+
+  [UnmanagedCallersOnly]
+  private static void ModelSetHiddenFromOwnCamera(IntPtr u, byte value) =>
+    Rec("ModelRenderer.setHiddenFromOwnCamera", u, value);
+
+  [UnmanagedCallersOnly]
+  private static ulong ModelGetVisibleToPlayers(IntPtr u)
+  {
+    Rec("ModelRenderer.getVisibleToPlayers", u);
+    return Get<ulong>("ModelRenderer.getVisibleToPlayers");
+  }
+
+  [UnmanagedCallersOnly]
+  private static void ModelSetVisibleToPlayers(IntPtr u, ulong value) =>
+    Rec("ModelRenderer.setVisibleToPlayers", u, value);
+
   internal static ModelRendererBindings Make() => new()
   {
     getModelUUID = &ModelGetModelUuid,
@@ -135,6 +157,12 @@ internal static unsafe class FakeModelRendererNatives
     getTextureScrollSpeed = &ModelGetTextureScrollSpeed,
     setTextureScrollSpeed = &ModelSetTextureScrollSpeed,
     getAlphaCutoff = &ModelGetAlphaCutoff,
-    setAlphaCutoff = &ModelSetAlphaCutoff
+    setAlphaCutoff = &ModelSetAlphaCutoff,
+    getHiddenFromOwnCamera = (delegate* unmanaged<IntPtr, bool>)(void*)
+      (delegate* unmanaged<IntPtr, byte>)&ModelGetHiddenFromOwnCamera,
+    setHiddenFromOwnCamera = (delegate* unmanaged<IntPtr, bool, void>)(void*)
+      (delegate* unmanaged<IntPtr, byte, void>)&ModelSetHiddenFromOwnCamera,
+    getVisibleToPlayers = &ModelGetVisibleToPlayers,
+    setVisibleToPlayers = &ModelSetVisibleToPlayers
   };
 }

@@ -10,6 +10,7 @@
 #include "WireTypes.h"
 #include "objects/components/Component.h"
 #include "objects/components/HingeJoint.h"
+#include "objects/components/ModelRenderer.h"
 
 #include <Protocol.h>
 #include <glm/geometric.hpp>
@@ -143,7 +144,7 @@ namespace {
       { "ModelRenderer",
         { { "reflectivity", 0.3 }, { "refractivity", 0.7 }, { "indexOfRefraction", 1.5 }, { "modelUUID", uuid },
           { "twoSided", true }, { "alphaCutoff", 0.3 }, { "textureOffset", offset2 }, { "textureScale", offset2 },
-          { "textureScrollSpeed", offset2 } } },
+          { "textureScrollSpeed", offset2 }, { "hiddenFromOwnCamera", true }, { "visibleToPlayers", 5u } } },
       { "LightRenderer", { { "lightType", "spot" }, { "direction", offset }, { "range", -0.0 } } },
       { "Box", { { "position", offset }, { "layer", 40 } } },
       { "Sphere", { { "radius", 0.3 } } },
@@ -156,7 +157,8 @@ namespace {
       { "Camera", { { "direction", offset }, { "nearPlane", 5.0 }, { "farPlane", 1.0 } } },
       { "FixedJoint", { { "connectedObject", uuid } } },
       { "HingeJoint", { { "axis", offset }, { "anchor", offset } } },
-      { "ParticleEmitter", { { "effect", uuid }, { "speed", 0.3 } } },
+      { "ParticleEmitter",
+        { { "effect", uuid }, { "speed", 0.3 }, { "hiddenFromOwnCamera", true }, { "visibleToPlayers", 5u } } },
       { "AudioSource", { { "clip", uuid }, { "volume", 0.3 }, { "minDistance", 40.0 }, { "maxDistance", 8.0 } } },
       { "AudioListener", { { "active", false } } },
       { "Environment", { { "zenithColor", { 0.1, 0.7, 0.3 } }, { "discRadius", 0.3 }, { "starDensity", 0.7 },
@@ -272,6 +274,51 @@ TEST(ProjectChecksum, ScriptFieldsThatMeanTheSameHashEqual)
   EXPECT_EQ(checksumOf(source, ChecksumScope::values), checksumOf(view, ChecksumScope::values));
 
   mainScene(view)->findScript("Rules")->setFields(nlohmann::json::array());
+  EXPECT_NE(checksumOf(source, ChecksumScope::values), checksumOf(view, ChecksumScope::values));
+}
+
+TEST(ProjectChecksum, ScriptIntegersTooWideForADoubleHashExactly)
+{
+  const auto source = makeSource();
+  const auto view = viewOf(source);
+  const auto setMask = [](const Project& project, const nlohmann::json& value)
+  {
+    mainScene(project)->findScript("Rules")->setFields(
+      nlohmann::json::array({ { { "name", "players" }, { "value", value } } }));
+  };
+  const auto expectDifferent = [&](const nlohmann::json& a, const nlohmann::json& b)
+  {
+    setMask(source, a);
+    setMask(view, b);
+    EXPECT_NE(checksumOf(source, ChecksumScope::values), checksumOf(view, ChecksumScope::values)) << a << " " << b;
+  };
+
+  constexpr uint64_t every = ~uint64_t{0};
+  constexpr int64_t wide = int64_t{1} << 60;
+  expectDifferent(every, every ^ 1u);
+  expectDifferent(wide, wide + 1);
+  expectDifferent(-wide, -wide - 1);
+  expectDifferent(every, -1);
+
+  // The same value held signed and unsigned agrees.
+  setMask(source, wide);
+  setMask(view, static_cast<uint64_t>(wide));
+  EXPECT_EQ(checksumOf(source, ChecksumScope::values), checksumOf(view, ChecksumScope::values));
+}
+
+TEST(ProjectChecksum, APlayerMaskDifferingInOneBitAltersTheValuesChecksum)
+{
+  const auto withMask = [](const Project& project, const uint64_t players)
+  {
+    const auto renderer = std::make_shared<ModelRenderer>();
+    renderer->setVisibility({ false, players });
+    objectNamed(project, "Lamp")->addComponent(renderer);
+  };
+  const auto source = makeSource();
+  const auto view = viewOf(source);
+  withMask(source, PlayerVisibility::everyPlayer);
+  withMask(view, PlayerVisibility::everyPlayer ^ 1u);
+
   EXPECT_NE(checksumOf(source, ChecksumScope::values), checksumOf(view, ChecksumScope::values));
 }
 

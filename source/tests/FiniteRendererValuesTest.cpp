@@ -67,6 +67,8 @@ namespace {
     {
       message.write(value);
     }
+    message.write(false);
+    message.write(PlayerVisibility::everyPlayer);
     message.write(uuids::uuid());
     message.write(uuids::uuid());
     message.write(uuids::uuid());

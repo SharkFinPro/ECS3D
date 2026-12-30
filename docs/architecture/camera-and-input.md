@@ -105,6 +105,21 @@ On a confirmed switch it resends its input for the new slot and points its View 
 `findPlayerCamera` finds that camera and is shared with `ClientApp`; a player with no `Camera` leaves the view alone.
 The join reply just records the slot, and an unanswered request times out so the combo is not stuck disabled.
 
+**Per-player drawing.** `ModelRenderer` and `ParticleEmitter` each hold a `PlayerVisibility`
+(`hiddenFromOwnCamera` and a 64-bit `visibleToPlayers` mask). The client gives `RenderSystem::setViewer` its slot
+and view bit each frame; the editor gives none, so its views draw everything. `drawnViews`
+(`render/PlayerViews.h`, headless) decides per object:
+
+- A viewer the mask leaves out gets no model submission, so no shadow or reflection either.
+- Hidden from own camera, a model is submitted with the scene mask `without` the client's view. The renderer casts
+  its shadow into every view whatever the mask. "Own" follows the camera in use (`cameraPlayerOf`, the same
+  resolution `updateCamera` makes): the nearest `PlayerController` at or above the object and the one at or above
+  the camera hold the same slot. Free-fly and an unowned scene camera therefore show the body.
+- An emitter the viewer does not see is still submitted, in no view, so its effect keeps time.
+
+Slots run to `maxPlayerSlot` (255), past the mask. A slot of 64 or more, like a client with no slot, sees only
+what has every bit set. Replication is unfiltered: this hides drawing, not data.
+
 **Cursor rays.** Each `inputState` may end with a view block so a script can tell what the player clicked: the uuid
 of the scene camera object the sender renders through (empty when there is none), the cursor relative to the top
 left of the scene view, and that view's size, all in pixels. The size is sent with or without a camera, and

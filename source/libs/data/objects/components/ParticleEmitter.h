@@ -2,6 +2,7 @@
 #define PARTICLEEMITTER_H
 
 #include "Component.h"
+#include "PlayerVisibility.h"
 #include <cstdint>
 #include <uuid.h>
 
@@ -41,6 +42,9 @@ public:
   [[nodiscard]] bool getDestroyWhenFinished() const;
   void setDestroyWhenFinished(bool destroyWhenFinished);
 
+  [[nodiscard]] PlayerVisibility getVisibility() const;
+  void setVisibility(const PlayerVisibility& visibility);
+
   [[nodiscard]] nlohmann::json serialize() override;
 
   void loadFromJSON(const nlohmann::json& componentData) override;
@@ -56,6 +60,7 @@ private:
   ComponentVariable<std::uint32_t> m_restartSequence{0};
   ComponentVariable<float> m_speed{1.0f};
   ComponentVariable<bool> m_destroyWhenFinished{false};
+  ComponentVariable<PlayerVisibility> m_visibility{PlayerVisibility{}};
 };
 
 #endif //PARTICLEEMITTER_H

@@ -2,6 +2,7 @@
 #define PARTICLEBRIDGE_H
 
 #include "ParticlePlayback.h"
+#include "PlayerViews.h"
 #include <scenes/SceneManager.h>
 #include <glm/mat4x4.hpp>
 #include <VulkanEngine/components/renderingManager/ViewMask.h>
@@ -85,7 +86,8 @@ class ParticleBridge {
 public:
   void update(const ObjectManager& objectManager, GpuAssetCache& assetCache,
               std::span<const uuids::uuid> highlightUUIDs, const ParticleFrameContext& context, vke::ViewMask viewMask,
-              const ScenePreviewOverlay* scenePreview = nullptr);
+              const ScenePreviewOverlay* scenePreview = nullptr,
+              const std::optional<PlayerViewer<vke::ViewMask>>& viewer = std::nullopt);
 
   // Plays one instance of the effect at the origin, drawn only in the views viewMask includes, whether or not a scene
   // is loaded. No effect releases the instance.
