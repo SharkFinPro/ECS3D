@@ -1018,6 +1018,12 @@ public static class Bridge
     }
 
     [UnmanagedCallersOnly]
+    public static unsafe void registerConstantMotionBindings(ConstantMotionBindings bindings)
+    {
+        NativeBindings.ConstantMotion = bindings;
+    }
+
+    [UnmanagedCallersOnly]
     public static unsafe void registerScriptFaultBindings(ScriptFaultBindings bindings)
     {
         NativeBindings.ScriptFault = bindings;

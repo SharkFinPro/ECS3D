@@ -523,6 +523,7 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
     var previousEnvironment = NativeBindings.Environment;
     var previousPlayerController = NativeBindings.PlayerController;
     var previousPostProcessing = NativeBindings.PostProcessing;
+    var previousConstantMotion = NativeBindings.ConstantMotion;
     var previousScriptTick = NativeBindings.ScriptTick;
     try
     {
@@ -543,6 +544,7 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
       NativeBindings.Environment = default;
       NativeBindings.PlayerController = default;
       NativeBindings.PostProcessing = default;
+      NativeBindings.ConstantMotion = default;
       NativeBindings.ScriptTick = default;
 
       delegate* unmanaged<int, IntPtr, void> fakeWrite = &FakeLogWrite;
@@ -573,6 +575,8 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
         &Bridge.registerPlayerControllerBindings;
       delegate* unmanaged<PostProcessingBindings, void> registerPostProcessing =
         &Bridge.registerPostProcessingBindings;
+      delegate* unmanaged<ConstantMotionBindings, void> registerConstantMotion =
+        &Bridge.registerConstantMotionBindings;
       delegate* unmanaged<int, int, void> fakeTickNeeds = &FakeSetTickNeeds;
       delegate* unmanaged<ScriptTickBindings, void> registerScriptTick = &Bridge.registerScriptTickBindings;
 
@@ -593,6 +597,7 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
       registerPlayerController(new PlayerControllerBindings { has = fakePredicate });
       registerScriptTick(new ScriptTickBindings { setTickNeeds = fakeTickNeeds });
       registerPostProcessing(new PostProcessingBindings { has = fakePredicate });
+      registerConstantMotion(new ConstantMotionBindings { has = fakePredicate });
 
       Assert.True(NativeBindings.Log.write == fakeWrite);
       Assert.True(NativeBindings.Transform.start == fakeStart);
@@ -610,6 +615,7 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
       Assert.True(NativeBindings.Environment.has == fakePredicate);
       Assert.True(NativeBindings.PlayerController.has == fakePredicate);
       Assert.True(NativeBindings.PostProcessing.has == fakePredicate);
+      Assert.True(NativeBindings.ConstantMotion.has == fakePredicate);
       Assert.True(NativeBindings.ScriptTick.setTickNeeds == fakeTickNeeds);
     }
     finally
@@ -630,6 +636,7 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
       NativeBindings.Environment = previousEnvironment;
       NativeBindings.PlayerController = previousPlayerController;
       NativeBindings.PostProcessing = previousPostProcessing;
+      NativeBindings.ConstantMotion = previousConstantMotion;
       NativeBindings.ScriptTick = previousScriptTick;
     }
   }

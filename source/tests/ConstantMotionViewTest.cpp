@@ -1,8 +1,12 @@
 #include <gtest/gtest.h>
 
 #include "ConstantMotionServer.h"
+#include "Replication.h"
+#include "StructuralChanges.h"
 #include "TransformInterpolator.h"
 #include "WireTypes.h"
+#include "bindings/BindingContext.h"
+#include "bindings/ConstantMotionBindings.h"
 
 namespace {
   using fixtures::expectNear;
@@ -151,6 +155,48 @@ TEST(ConstantMotionView, AnEditMidRunNeverMovesAViewOffTheTruePath)
   }
 
   EXPECT_NEAR(view.position().y, 30.0f - delayTicks, 0.01f);
+}
+
+// A script writes after the motion step, and its change reaches views as a component edit and then a segment.
+TEST(ConstantMotionView, AScriptsChangeMidRunCarriesOnFromThePoseWithANewSegment)
+{
+  MotionServer server;
+  View view(server);
+  run(server, view, 30);
+  BindingContext::setObjectManager(server.scene.objectManager.get());
+  const auto bindings = ConstantMotionBindingsProvider::getBindings();
+  const auto id = uuids::to_string(server.mover->getUUID());
+
+  const auto changed = server.frame([&] { bindings.setVelocity(id.c_str(), 0.0f, 60.0f, 0.0f); });
+  const float corner = server.position().x;
+  EXPECT_NEAR(corner, 31.0f, 0.01f);
+  EXPECT_TRUE(changed.segments.has_value());
+
+  std::vector<net::Message> sent;
+  replicateStructuralChanges(
+    server.scene.objectManager.get(), BindingContext::takeComponentEdits, BindingContext::takeMoves,
+    BindingContext::takeSpawned, BindingContext::takeDestroyed, BindingContext::takeStructuralComponentChanges,
+    [&sent](const net::Message& message) { sent.push_back(message); },
+    [](const std::vector<uuids::uuid>&, const std::vector<uuids::uuid>&) {});
+  ASSERT_EQ(sent.size(), 1u);
+  view.interpolator.beforeApply(sent[0]);
+  ASSERT_EQ(replication::applyComponentEdit(*view.scene.objectManager, sent[0]),
+            replication::ComponentEditResult::applied);
+  view.show(changed);
+
+  for (int i = 1; i <= 30; ++i)
+  {
+    view.show(server.frame());
+    expectNear(server.position(), { corner, static_cast<float>(i), 0 }, 0.01f);
+
+    const auto shown = view.position();
+    const bool before = std::abs(shown.y) < 1e-3f && shown.x <= corner + 1e-3f;
+    const bool after = std::abs(shown.x - corner) < 1e-3f && shown.y >= 0.0f;
+    ASSERT_TRUE(before || after) << i << ": " << shown.x << ", " << shown.y;
+  }
+
+  EXPECT_NEAR(view.position().y, 30.0f - delayTicks, 0.01f);
+  BindingContext::setObjectManager(nullptr);
 }
 
 TEST(ConstantMotionView, AMotionThatIsRemovedOrZeroedLeavesViewsAtTheServersPose)

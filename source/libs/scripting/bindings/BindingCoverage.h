@@ -43,8 +43,8 @@ constexpr std::array<BindingCoverageEntry, static_cast<size_t>(ComponentType::co
   { ComponentType::audioListener,                  BindingStatus::bound },        // AudioListenerBindings
   { ComponentType::audioSource,                    BindingStatus::bound },        // AudioSourceBindings
   { ComponentType::environment,                    BindingStatus::bound },        // EnvironmentBindings
-  { ComponentType::postProcessing,                 BindingStatus::bound },         // PostProcessingBindings
-  { ComponentType::constantMotion,                 BindingStatus::notYetBound }   // fields have no bindings yet
+  { ComponentType::postProcessing,                 BindingStatus::bound },        // PostProcessingBindings
+  { ComponentType::constantMotion,                 BindingStatus::bound }         // ConstantMotionBindings
 }};
 
 // The table is filled positionally: row i must describe ComponentType i, not just appear somewhere in

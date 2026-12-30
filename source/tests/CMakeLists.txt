@@ -131,6 +131,7 @@ add_executable(${PROJECT_NAME}
   ComponentEditTest.cpp
   MissedComponentEditLogTest.cpp
   ComponentVariableTest.cpp
+  ConstantMotionBindingsTest.cpp
   ConstantMotionSegmentsTest.cpp
   ConstantMotionTest.cpp
   ConstantMotionViewTest.cpp
