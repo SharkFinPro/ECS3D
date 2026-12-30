@@ -12,7 +12,8 @@ panel), `RemoteLogSink` (a bounded queue a server drains to forward its log to e
 renames and prunes earlier runs' logs), `LogFilter`
 (level/category toggles + a case-insensitive text search over a `LogEntry`, headless so it is testable without
 ImGui) and `formatEntry` (the shared `[level][category] message` rendering, prefixed with the time of day, used
-by the panel and its copy button), and the process-wide `Log` facade; `ConsoleWindow`'s `openConsoleWindow`
+by the panel and its copy button), the process-wide `Log` facade, `printableText` (client text made safe to quote in a line) and `RefusalLog` (refusal
+reasons a caller collects instead of having them logged); `ConsoleWindow`'s `openConsoleWindow`
 allocates and attaches a console for GUI (graphical user interface) subsystem apps, and its
 `attachMissingOutputToConsole` points a standard output stream with no handle at the process's console (a server
 spawned with only its stdin redirected); `UserDataDirectory`'s
