@@ -308,7 +308,13 @@ std::optional<TextureThumbnails::Tile> TextureThumbnails::tile(const std::string
     return std::nullopt;
   }
 
-  return Tile{ page->second.texture, thumbnail::uvRect(*slot),
+  const auto texture = m_loader.drawnId(page->second.texture);
+  if (texture == 0)
+  {
+    return std::nullopt;
+  }
+
+  return Tile{ texture, thumbnail::uvRect(*slot),
                static_cast<float>(slot->width) / static_cast<float>(slot->height) };
 }
 

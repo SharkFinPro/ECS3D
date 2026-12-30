@@ -401,6 +401,10 @@ import with Replace) starts over, and a removed asset gives up its cell. A cell 
 after its thumbnail was placed, so a reused cell never shows the previous asset. A page that fails to load has
 its thumbnails placed again, up to three times in a row.
 
+The renderer can swap a texture's image between frames, when mip levels come or go, and the id ImGui draws it by
+changes with it. So `PageLoader::drawnId` is asked in every frame and no id is kept. Pages are pinned, since their
+files are gone once loaded and a level taken away could not be read again.
+
 Thumbnails are cached in `<user data>/cache/thumbnails`. Page files go in a folder per run under its
 `sessions/`, removed when the editor closes; folders a crashed run left are removed at a later start once a day
 old. If that folder cannot be used, tiles keep their icons and one warning is logged.

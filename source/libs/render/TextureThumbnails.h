@@ -23,17 +23,19 @@
 class TextureThumbnails
 {
 public:
-  // The only engine work: turning a page file into a texture id (0 on failure, or it may throw) and giving it
-  // back. A released id is not drawn after the frame it is released in.
+  // The only engine work: turning a page file into a texture (a handle, 0 on failure, or it may throw), giving it
+  // back, and naming the id ImGui draws it by. The engine can swap a texture's image, so that id (0 for none) holds
+  // for one frame. A released texture is not drawn after the frame it is released in.
   struct PageLoader
   {
     std::function<std::uint64_t(const std::filesystem::path&)> load;
     std::function<void(std::uint64_t)> release;
+    std::function<std::uint64_t(std::uint64_t)> drawnId;
   };
 
   struct Tile
   {
-    std::uint64_t texture = 0;
+    std::uint64_t texture = 0;  // for this frame only
     thumbnail::UvRect uv;
     float aspect = 1.0f;  // width over height
   };

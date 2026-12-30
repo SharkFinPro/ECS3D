@@ -38,8 +38,8 @@ public:
   TexturePreview(const TexturePreview&) = delete;
   TexturePreview& operator=(const TexturePreview&) = delete;
 
-  // The full-size texture to draw, or 0 while there is none. sceneTexture is the copy the scene already uses, or
-  // 0: it is drawn instead of a copy of this class's own, and is never released here.
+  // The full-size texture to draw this frame, or 0 while there is none. sceneTexture is the copy the scene already
+  // uses, or 0: it is drawn instead of a copy of this class's own, and is never released here.
   [[nodiscard]] std::uint64_t show(const Source& source, std::uint64_t sceneTexture);
 
   // Releases the copy if show() was not called since the last endFrame().

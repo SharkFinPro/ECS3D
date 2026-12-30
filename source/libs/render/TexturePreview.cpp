@@ -37,7 +37,7 @@ std::uint64_t TexturePreview::show(const Source& source, const std::uint64_t sce
     loadCopy();
   }
 
-  return m_copy;
+  return m_copy == 0 ? 0 : m_loader.drawnId(m_copy);
 }
 
 void TexturePreview::endFrame()
