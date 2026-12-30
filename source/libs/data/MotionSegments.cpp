@@ -106,7 +106,7 @@ void ViewMotion::receive(const net::Message& message, const ViewObjectIds& ids, 
 
     // A newer segment replaces those that would start with it or after it.
     std::erase_if(entry.queue,
-                  [&segment](const Queued& other) { return other.segment.startTick >= segment.startTick; });
+                  [start = segment.startTick](const Queued& other) { return other.segment.startTick >= start; });
     entry.queue.push_back({ segment, parentOf(*transform) });
 
     if (entry.queue.size() > maxQueued)
