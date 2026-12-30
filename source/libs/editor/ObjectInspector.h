@@ -161,14 +161,15 @@ private:
   void displayComponent(const uuids::uuid& objectUUID, const std::shared_ptr<Component>& component);
 
   // Renders one component signature common to every object in `objects` against objects[0]'s component,
-  // then propagates whatever top-level field changed to the rest of `objects`' own components (see
+  // then copies the fields the user acted on or changed to the rest of `objects`' own components (see
   // componentFieldDelta::MultiEditGesture). `objects` is the whole multi-selection, all of which are guaranteed to
   // carry `signature` (displayMulti only calls this for common signatures).
   void displayMultiComponent(const std::vector<std::shared_ptr<Object>>& objects, const std::string& signature);
 
-  // Gives every object but the first its state for this frame of the multi-selection gesture, and sends it.
+  // Gives every object from `first` on its state for this frame of the multi-selection gesture, and sends it. The
+  // primary object (0) is one of them only when the gesture moves it back.
   void applyMultiGesture(const std::vector<std::shared_ptr<Object>>& objects,
-                         const std::vector<std::shared_ptr<Component>>& components);
+                         const std::vector<std::shared_ptr<Component>>& components, std::size_t first);
 
   [[nodiscard]] bool canSendName() const { return m_editable && m_sceneEditCallback; }
 

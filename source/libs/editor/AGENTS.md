@@ -29,6 +29,8 @@ Related design notes: [undo-redo.md](../../../docs/architecture/undo-redo.md),
   ImGui. The ImGui code draws. A source that needs no ImGui belongs to `ECS3DEditorCore`, which the suite links.
 - A scene preview's values never enter the replicated scene (Save serializes it, the drift checksum hashes it): they
   only feed the render overlay.
+- A component handler names each field its widgets edit through `MixedFields::edited` or `picked`, or the edit may not
+  reach the rest of a multi-selection.
 - A picture of a texture comes from `textureThumbnail` (`components/AssetSlot.h`), never from
   `GpuAssetCache::getTexture`, which loads full size and keeps it. See
   [editor.md](../../../docs/architecture/editor.md#asset-thumbnails).

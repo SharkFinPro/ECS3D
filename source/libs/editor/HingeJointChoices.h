@@ -100,15 +100,6 @@ namespace hingeJointChoices {
 
     return object ? pathLabel(*object) : std::string(missingLabel);
   }
-
-  // Whether picking `choice` in the open list is an edit. The multi-edit path propagates only the fields that
-  // changed on the primary object, so re-picking the primary's own target while the selection disagrees
-  // would send nothing; it is treated as no edit, like the other mixed pickers.
-  [[nodiscard]] inline bool shouldSetConnected(const bool picked, const uuids::uuid& choice,
-                                               const uuids::uuid& connected)
-  {
-    return picked && choice != connected;
-  }
 }
 
 #endif //HINGEJOINTCHOICES_H

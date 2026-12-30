@@ -89,12 +89,18 @@ TEST(ConvexMultiSelectEdit, LinkedKeysKeepACubeTargetValidWhenATetrahedronMoves)
   EXPECT_EQ(target.getHull().vertices, primary.getHull().vertices);
 }
 
-TEST(ConvexMultiSelectEdit, OnlyMixedHullKeysAreSelectedForAnUnchangedPrimary)
+TEST(ConvexMultiSelectEdit, ANamedSourceModelTakesTheWholeHullAndNothingElse)
 {
-  const std::vector<std::string> mixed{ "layer", "indices", "position", "sourceModel" };
+  ConvexMeshCollider primary;
+  ConvexMeshCollider other;
+  ASSERT_TRUE(other.setHull(convexFixtures::tetrahedron()));
+  other.setLayer(3);
+  const nlohmann::json before = primary.serialize();
 
-  const auto linked = componentFieldDelta::linkedMixedKeys(mixed);
-  EXPECT_EQ(linked, (std::vector<std::string>{ "indices", "sourceModel" }));
+  const auto keys = componentFieldDelta::propagatedKeys({ "sourceModel" }, before, before);
+  other.loadFromJSON(componentFieldDelta::applyKeyDelta(other.serialize(), before, before, keys));
 
-  EXPECT_TRUE(componentFieldDelta::linkedMixedKeys({ "layer", "position" }).empty());
+  EXPECT_EQ(other.getHull().vertices, primary.getHull().vertices);
+  EXPECT_EQ(other.getHull().indices, primary.getHull().indices);
+  EXPECT_EQ(other.getLayer(), 3u);
 }

@@ -9,35 +9,14 @@
 #include "ScriptFieldAsset.h"
 #include "ScriptFieldColor.h"
 #include "ScriptFieldLabel.h"
+#include "ScriptFieldString.h"
 #include <objects/components/Script.h>
 #include <nlohmann/json.hpp>
 #include <uuid.h>
 #include <imgui.h>
-#include <imgui_internal.h>
-#include <cstddef>
 #include <memory>
 #include <string>
 #include <utility>
-
-namespace {
-  int growStringBuffer(ImGuiInputTextCallbackData* data)
-  {
-    if (data->EventFlag == ImGuiInputTextFlags_CallbackResize)
-    {
-      auto* text = static_cast<std::string*>(data->UserData);
-      text->resize(static_cast<std::size_t>(data->BufTextLen));
-      data->Buf = text->data();
-    }
-
-    return 0;
-  }
-
-  bool inputTextString(const char* label, const char* hint, std::string& text)
-  {
-    return ImGui::InputTextWithHint(label, hint, text.data(), text.capacity() + 1,
-                                    ImGuiInputTextFlags_CallbackResize, growStringBuffer, &text);
-  }
-}
 
 bool drawScriptFieldWidgets(nlohmann::json& fields, const MixedFields& mixed, const AssetRegistry* registry,
                             const std::shared_ptr<GpuAssetCache>& cache)
@@ -70,7 +49,7 @@ bool drawScriptFieldWidgets(nlohmann::json& fields, const MixedFields& mixed, co
       if (changed && gc::acceptFinite(name.c_str(), &value, previous))
       {
         field["value"] = value;
-        edited = true;
+        edited = mixed.edited("fields." + name);
       }
     }
     else if (type == "int")
@@ -82,7 +61,7 @@ bool drawScriptFieldWidgets(nlohmann::json& fields, const MixedFields& mixed, co
       if (changed)
       {
         field["value"] = value;
-        edited = true;
+        edited = mixed.edited("fields." + name);
       }
     }
     else if (type == "bool")
@@ -97,7 +76,7 @@ bool drawScriptFieldWidgets(nlohmann::json& fields, const MixedFields& mixed, co
         // value the primary object happened to hold, which can land on false. A click on a mixed
         // checkbox resolves the whole selection to true, matching accentCheckbox's own rule.
         field["value"] = fieldMixed ? true : value;
-        edited = true;
+        edited = mixed.edited("fields." + name);
       }
     }
     else if (const auto assetType = scriptFieldAssetType(field))
@@ -111,7 +90,7 @@ bool drawScriptFieldWidgets(nlohmann::json& fields, const MixedFields& mixed, co
       if (drawAssetSlot(cache, registry, slot, scriptFieldUUID(field.at("value")), dropped, fieldMixed))
       {
         field["value"] = uuids::to_string(dropped);
-        edited = true;
+        edited = mixed.edited("fields." + name);
       }
 
       if (ImGui::BeginPopupContextItem("assetSlotMenu"))
@@ -120,7 +99,7 @@ bool drawScriptFieldWidgets(nlohmann::json& fields, const MixedFields& mixed, co
         if (ImGui::MenuItem("Clear", nullptr, false, fieldMixed || !empty))
         {
           field["value"] = "";
-          edited = true;
+          edited = mixed.edited("fields." + name);
         }
 
         ImGui::EndPopup();
@@ -128,16 +107,13 @@ bool drawScriptFieldWidgets(nlohmann::json& fields, const MixedFields& mixed, co
     }
     else if (type == "string")
     {
-      const auto& value = field.at("value");
-      // A mixed field shows empty with a hint, but not while it is being typed into: the typed text
-      // is the primary's value then, and blanking it would drop every keystroke after the first.
-      const bool typing = ImGui::GetActiveID() == ImGui::GetID(label.c_str());
-      std::string text = value.is_string() && (!fieldMixed || typing) ? value.get<std::string>() : std::string();
-
-      if (inputTextString(label.c_str(), fieldMixed ? "(mixed)" : "", text))
+      std::string text;
+      const auto change = drawScriptFieldString(label.c_str(), field.at("value"), fieldMixed, text);
+      if (change != ScriptStringEdit::none)
       {
         field["value"] = std::move(text);
-        edited = true;
+        const std::string key = "fields." + name;
+        edited = change == ScriptStringEdit::reverted ? mixed.reverted(key) : mixed.edited(key);
       }
     }
     else if (type == "vector3")
@@ -156,16 +132,10 @@ bool drawScriptFieldWidgets(nlohmann::json& fields, const MixedFields& mixed, co
       ImGui::PopItemFlag();
       if (changed)
       {
-        bool finite = true;
-        for (int i = 0; i < 3; ++i)
-        {
-          finite = gc::acceptFinite(name.c_str(), &vec[i], previous[i]) && finite;
-        }
-
-        if (finite)
+        if (gc::acceptFinite3(name.c_str(), vec, previous))
         {
           field["value"] = { vec[0], vec[1], vec[2] };
-          edited = true;
+          edited = mixed.edited("fields." + name);
         }
       }
     }

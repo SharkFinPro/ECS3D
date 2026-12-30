@@ -44,6 +44,8 @@ public:
 
   // Field by field: a non-finite field or a zero disc direction keeps the held value, the rest is clamped.
   void setSky(const SkySettings& sky);
+  // Whether setSky takes `direction` as the disc direction; it refuses a zero or non-finite one.
+  [[nodiscard]] static bool acceptsDiscDirection(const glm::vec3& direction);
 
   [[nodiscard]] FogSettings getFog() const;
 

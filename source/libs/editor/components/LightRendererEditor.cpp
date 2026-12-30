@@ -63,11 +63,12 @@ void registerLightRendererEditor(ComponentEditor& componentEditor)
         for (const LightType choice : { LightType::point, LightType::spot, LightType::directional })
         {
           const bool picked = ImGui::Selectable(lightTypeLabel(choice), choice == type && !mixed.contains("lightType"));
-          if (picked && choice != light->getLightType())
+          const bool chosen = picked && mixed.picked("lightType", choice != light->getLightType());
+          if (chosen)
           {
             light->setLightType(choice);
-            edited = true;
           }
+          edited |= chosen;
         }
 
         ImGui::EndCombo();
@@ -81,12 +82,14 @@ void registerLightRendererEditor(ComponentEditor& componentEditor)
       gc::rowLabel("Color");
       ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
       ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, mixed.contains("color"));
-      const bool colorEdited = ImGui::ColorEdit3("##Color", value_ptr(color));
+      const glm::vec3 previousColor = color;
+      const bool colorEdited = ImGui::ColorEdit3("##Color", value_ptr(color))
+        && gc::acceptFinite3("Color", value_ptr(color), value_ptr(previousColor));
       ImGui::PopItemFlag();
       if (colorEdited)
       {
         light->setColor(color);
-        edited = true;
+        edited = mixed.edited("color");
       }
 
       // A ranged light is attenuated hard, so it needs headroom well past 1 to light anything a few
@@ -96,25 +99,25 @@ void registerLightRendererEditor(ComponentEditor& componentEditor)
       if (gc::accentSlider("Ambient", &ambient, 0.0f, 1.0f, mixed.contains("ambient")))
       {
         light->setAmbient(ambient);
-        edited = true;
+        edited = mixed.edited("ambient");
       }
 
       if (gc::accentSlider("Diffuse", &diffuse, 0.0f, intensityMax, mixed.contains("diffuse")))
       {
         light->setDiffuse(diffuse);
-        edited = true;
+        edited = mixed.edited("diffuse");
       }
 
       if (gc::accentSlider("Specular", &specular, 0.0f, intensityMax, mixed.contains("specular")))
       {
         light->setSpecular(specular);
-        edited = true;
+        edited = mixed.edited("specular");
       }
 
       if (!isDirectional && gc::accentSlider("Range", &range, 0.0f, 100.0f, mixed.contains("range")))
       {
         light->setRange(range);
-        edited = true;
+        edited = mixed.edited("range");
       }
 
       if ((isSpot || isDirectional) &&
@@ -122,27 +125,27 @@ void registerLightRendererEditor(ComponentEditor& componentEditor)
                           mixed.contains("direction")))
       {
         light->setDirection(direction);
-        edited = true;
+        edited = mixed.edited("direction");
       }
 
       if (isSpot && gc::accentSlider("Cone Angle", &coneAngle, LightRenderer::minConeAngleDegrees,
                                      LightRenderer::maxConeAngleDegrees, mixed.contains("coneAngle")))
       {
         light->setConeAngle(coneAngle);
-        edited = true;
+        edited = mixed.edited("coneAngle");
       }
 
       if (isDirectional && gc::accentSlider("Shadow Distance", &shadowDistance, LightRenderer::minShadowDistance,
                                             LightRenderer::maxShadowDistance, mixed.contains("shadowDistance")))
       {
         light->setShadowDistance(shadowDistance);
-        edited = true;
+        edited = mixed.edited("shadowDistance");
       }
 
       if (gc::accentCheckbox("Cast Shadows", &castsShadows, mixed.contains("castsShadows")))
       {
         light->setCastsShadows(castsShadows);
-        edited = true;
+        edited = mixed.edited("castsShadows");
       }
 
       // A script can set up to maxShadowSoftness; past a few texels the edge turns grainy, so the slider stops early.
@@ -153,7 +156,7 @@ void registerLightRendererEditor(ComponentEditor& componentEditor)
                            mixed.contains("shadowSoftness")))
       {
         light->setShadowSoftness(shadowSoftness);
-        edited = true;
+        edited = mixed.edited("shadowSoftness");
       }
       ImGui::EndDisabled();
 

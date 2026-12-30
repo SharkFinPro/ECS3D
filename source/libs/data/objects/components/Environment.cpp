@@ -61,6 +61,11 @@ SkySettings Environment::getSky() const
   return m_sky.get();
 }
 
+bool Environment::acceptsDiscDirection(const glm::vec3& direction)
+{
+  return finiteCheck::isFinite(direction) && glm::length(glm::dvec3(direction)) >= shortestDiscDirection;
+}
+
 void Environment::setSky(const SkySettings& sky)
 {
   SkySettings held = m_sky.get();
@@ -70,8 +75,7 @@ void Environment::setSky(const SkySettings& sky)
   takeColor(held.groundColor, sky.groundColor);
   takeClamped(held.horizonFalloff, sky.horizonFalloff, minHorizonFalloff, maxHorizonFalloff);
 
-  if (finiteCheck::isFinite(sky.discDirection) &&
-      glm::length(glm::dvec3(sky.discDirection)) >= shortestDiscDirection)
+  if (acceptsDiscDirection(sky.discDirection))
   {
     held.discDirection = sky.discDirection;
   }

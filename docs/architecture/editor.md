@@ -15,12 +15,19 @@ Name field is left or the object stops being shown, never per keystroke - the he
 decides when, and keeps the field in step with undo and outside renames; a multi-object selection
 (`ObjectInspector::displayMulti`) shows the components shared across the selected objects - matched by
 `componentFieldDelta::componentSignature`, a collider's subtype or a script's class name counting as part of the
-"kind" - renders each shared component once against the first object, and propagates the top-level `serialize()`
-key(s) that changed to the other objects' own components via `ComponentFieldDelta.h`'s field-delta helpers, so
-an edit lands on the field that actually moved while each object's other fields keep whatever values they
-already had (`componentFieldDelta::MultiEditGesture` holds a multi-frame edit: each object builds
-on its current state, a field put back where the gesture began returns to each object's own start value, and an edit of
-nothing reasserts an asset or hull only on the gesture's first frame); the disagreeing keys are
+"kind" - renders each shared component once against the first object, and copies to the other objects' own
+components the top-level `serialize()` key(s) the user acted on, plus any that changed on the first object, via
+`ComponentFieldDelta.h`'s field-delta helpers, while each object's other fields keep whatever values they already
+had. A handler names each key it edits through `MixedFields::edited`, or `picked` for a value chosen from a list, a
+slot or a slider, which may be the one the first object already holds (`MixedFieldNamingTest` checks the handler
+sources). A script field is named `fields.<name>`. A value the component refuses, such as a zero hinge axis, is not
+named.
+`componentFieldDelta::MultiEditGesture` holds a multi-frame edit: each object builds on its current state, a named key
+stays copied for the rest of the gesture (so dragging the first object back to where it began still applies it), and a
+change no widget named, such as a far plane pushed by the near one, returns to each object's own start value when the
+first object puts it back. Escape in a script string field (`ScriptFieldString.h`) reverts its key
+(`MixedFields::reverted`, `MultiEditGesture::revert`): every object, the first included, gets its own value from the
+start of the gesture. The disagreeing keys are
 threaded into `ComponentEditor::GuiHandler` as a `MixedFields` set (empty
 on the single-selection path) so each differing field's own widget shows a distinct mixed state - a dash -
 instead of silently displaying the primary object's value, via ImGui's `ImGuiItemFlags_MixedValue` for the stock
@@ -168,7 +175,7 @@ reports no edit. Edits are whole-component, so every convex collider edit carrie
 kilobytes. In a multi-object selection the hull keys `vertices`, `indices` and `sourceModel` travel together
 (`componentFieldDelta::withLinkedKeys`), a failing per-object apply is rolled back and skipped with one warning
 per gesture, and Rebuild hull is disabled while those keys differ. A model drop on such a selection still sends
-the edit, and an edit that leaves the primary unchanged propagates only its disagreeing hull keys. Depends on
+the edit, which names `sourceModel` and so carries the whole hull even when the primary already has it. Depends on
 `ECS3DData` + `ECS3DRender` + `ECS3DSettings` + `nfd`.
 
 The particle design that spans the editor, the renderer and the server is in [particles.md](particles.md).
@@ -220,8 +227,8 @@ headless `HingeJointChoices.h` builds only while the combo is open: "(World)" (t
 but the selected ones in the tree's authored order, each labeled by its ancestor path ("Frame / Hinge"), with a short
 uuid suffix when two object labels still match. The closed combo resolves the current target directly: a uuid that
 names no object reads "(missing)" and is kept until another entry is picked, and the joint's own uuid reads "(self)".
-Picking the primary's own target while the selection disagrees is no edit, because a multi-edit propagates only the
-fields that changed on the primary. `MixedFields` carries the selected uuids for that exclusion. Anchor and Axis use
+Picking the primary's own target while the selection disagrees sets it on the others. `MixedFields` carries the
+selected uuids for that exclusion. Anchor and Axis use
 `xyzGuiBoxed`, so a non-finite entry is refused; the component normalizes the axis and ignores a zero one. The Add
 Component menu (`AddComponentOffer.h`) offers Hinge Joint under the same rule as Rigid Body: not on a terrain.
 
@@ -234,10 +241,10 @@ The Audio Source section (`components/AudioSourceEditor.cpp`) has a Clip asset s
 none), a Group combo, Play On Start, a read-only Playing box as on the emitter, Loop, Volume, Pitch, Spatial, and Min
 and Max Distance while spatial (or while a multi-selection disagrees about it). Distances are world units, like the
 Transform, and a tooltip says how many make a meter. `AudioSourceEdits.h` holds the decisions: a widget that leaves the
-primary as it was is no edit, so it cannot make a multi-selection copy the primary's clip, and Max Distance is not set
-below the min. A mixed Group previews as a dash. A multi-selection never copies a `maxDistance` that only read as the
-`minDistance` beside it (`componentFieldDelta::propagatedKeys`); each other object keeps its own max, which reads as
-the min while the new min passes it. The Audio Listener section
+primary as it was is no edit unless the selection disagrees about that field, and Max Distance is not set below the
+min. A mixed Group previews as a dash. Setting the min never copies a `maxDistance` that only reads as that min
+(`componentFieldDelta::propagatedKeys`); each other object keeps its own max, which reads as the min while the new min
+passes it. The Audio Listener section
 (`components/AudioListenerEditor.cpp`) has Active and a one-line hint. Playback is in [audio.md](audio.md).
 
 The Terrain component section draws a read-only Chunks and Surface readout, a Sculpt checkbox (terrain mode) and a

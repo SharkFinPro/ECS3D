@@ -19,10 +19,10 @@ void registerAudioListenerEditor(ComponentEditor& componentEditor)
     bool edited = false;
 
     bool active = listener->isActive();
-    if (gc::accentCheckbox("Active", &active, mixed.contains("active")) && active != listener->isActive())
+    if (gc::accentCheckbox("Active", &active, mixed.contains("active")))
     {
+      edited = mixed.picked("active", active != listener->isActive());
       listener->setActive(active);
-      edited = true;
     }
 
     ImGui::PushTextWrapPos(0.0f);

@@ -98,6 +98,49 @@ namespace componentFieldDelta {
 
       return changed;
     }
+
+    // "fields.speed" is the "speed" entry of "fields"; a plain key has no entry name.
+    std::pair<std::string, std::string> splitKey(const std::string& key)
+    {
+      const auto dot = key.find('.');
+      if (dot == std::string::npos)
+      {
+        return { key, std::string{} };
+      }
+
+      return { key.substr(0, dot), key.substr(dot + 1) };
+    }
+
+    void appendUnique(std::vector<std::string>& keys, const std::string& key)
+    {
+      if (std::ranges::find(keys, key) == keys.end())
+      {
+        keys.push_back(key);
+      }
+    }
+
+    // Only the value crosses over; an entry `target` doesn't have is left alone rather than added.
+    void copyEntries(nlohmann::json& target, const nlohmann::json& source, const std::vector<std::string>& names)
+    {
+      for (auto& targetEntry : target)
+      {
+        if (!targetEntry.contains("name"))
+        {
+          continue;
+        }
+
+        const std::string name = targetEntry.at("name");
+        if (std::ranges::find(names, name) == names.end())
+        {
+          continue;
+        }
+
+        if (const auto* sourceEntry = findEntryByName(source, name); sourceEntry && sourceEntry->contains("value"))
+        {
+          targetEntry["value"] = sourceEntry->at("value");
+        }
+      }
+    }
   }
 
   std::vector<std::string> commonComponentSignatures(const std::vector<std::shared_ptr<Object>>& objects)
@@ -311,36 +354,17 @@ namespace componentFieldDelta {
     }
   }
 
-  std::vector<std::string> linkedMixedKeys(const std::vector<std::string>& mixedKeys)
-  {
-    std::vector<std::string> linked;
-    std::ranges::copy_if(mixedKeys, std::back_inserter(linked), inHullGroup);
-
-    return linked;
-  }
-
-  std::vector<std::string> reassertedMixedKeys(const std::vector<std::string>& mixedKeys)
-  {
-    std::vector<std::string> reasserted;
-    std::ranges::copy_if(mixedKeys, std::back_inserter(reasserted), [](const std::string& key)
-    {
-      return inHullGroup(key) || key == "effect" || key == "clip";
-    });
-
-    return reasserted;
-  }
-
-  std::vector<std::string> propagatedKeys(const std::vector<std::string>& mixedKeys, const nlohmann::json& before,
+  std::vector<std::string> propagatedKeys(const std::vector<std::string>& namedKeys, const nlohmann::json& before,
                                           const nlohmann::json& after)
   {
     auto keys = changedTopLevelKeys(before, after);
-    if (keys.empty())
+    for (const auto& key : namedKeys)
     {
-      // A drop of the hull or asset the primary already holds still means "set the selection to this".
-      keys = reassertedMixedKeys(mixedKeys);
+      appendUnique(keys, key);
     }
 
-    if (std::ranges::find(keys, "minDistance") != keys.end() &&
+    if (std::ranges::find(namedKeys, "maxDistance") == namedKeys.end() &&
+        std::ranges::find(keys, "minDistance") != keys.end() &&
         std::ranges::find(keys, "maxDistance") != keys.end() && maxFollowedMin(before, after))
     {
       std::erase(keys, "maxDistance");
@@ -378,7 +402,8 @@ namespace componentFieldDelta {
 
     for (const auto& key : keys)
     {
-      const auto afterIt = after.find(key);
+      const auto [field, entryName] = splitKey(key);
+      const auto afterIt = after.find(field);
       if (afterIt == after.end())
       {
         continue;
@@ -386,37 +411,19 @@ namespace componentFieldDelta {
 
       // A Script-shaped fields array: merge per entry (by name) instead of replacing the whole array, or
       // every other object's untouched fields would be clobbered by the primary's whole field list.
-      if (isNamedEntryArray(*afterIt) && merged.contains(key) && merged.at(key).is_array())
+      if (isNamedEntryArray(*afterIt) && merged.contains(field) && merged.at(field).is_array())
       {
-        const auto beforeIt = before.find(key);
-        const auto changed = changedEntryNames(beforeIt != before.end() ? *beforeIt : nlohmann::json::array(),
-                                               *afterIt);
+        const auto beforeIt = before.find(field);
+        const auto names = entryName.empty()
+          ? changedEntryNames(beforeIt != before.end() ? *beforeIt : nlohmann::json::array(), *afterIt)
+          : std::vector<std::string>{ entryName };
 
-        for (auto& targetEntry : merged.at(key))
-        {
-          if (!targetEntry.contains("name"))
-          {
-            continue;
-          }
-
-          const std::string name = targetEntry.at("name");
-          if (std::ranges::find(changed, name) == changed.end())
-          {
-            continue;
-          }
-
-          // Only the value crosses over; an entry target doesn't have is left alone rather than added.
-          if (const auto* sourceEntry = findEntryByName(*afterIt, name);
-              sourceEntry && sourceEntry->contains("value"))
-          {
-            targetEntry["value"] = sourceEntry->at("value");
-          }
-        }
-
-        continue;
+        copyEntries(merged.at(field), *afterIt, names);
       }
-
-      merged[key] = *afterIt;
+      else if (entryName.empty())
+      {
+        merged[field] = *afterIt;
+      }
     }
 
     return merged;
@@ -426,51 +433,49 @@ namespace componentFieldDelta {
     : m_starts(std::move(starts))
   {}
 
-  void MultiEditGesture::advance(const std::vector<std::string>& mixedKeys, const nlohmann::json& primaryNow)
+  void MultiEditGesture::advance(const std::vector<std::string>& namedKeys, const nlohmann::json& primaryNow)
   {
-    const auto& primaryBefore = m_starts.front();
-    m_keys = propagatedKeys(m_started ? std::vector<std::string>{} : mixedKeys, primaryBefore, primaryNow);
-
-    if (!m_started && changedTopLevelKeys(primaryBefore, primaryNow).empty())
+    for (const auto& key : namedKeys)
     {
-      m_reasserted = m_keys;
-    }
-    m_started = true;
-
-    for (const auto& key : m_reasserted)
-    {
-      if (std::ranges::find(m_keys, key) == m_keys.end())
-      {
-        m_keys.push_back(key);
-      }
+      appendUnique(m_named, key);
     }
 
+    m_keys = propagatedKeys(m_named, m_starts.front(), primaryNow);
     m_primaryNow = primaryNow;
     touch();
+  }
+
+  void MultiEditGesture::revert(const std::string& key)
+  {
+    const auto [field, entryName] = splitKey(key);
+    std::erase(m_named, key);
+    restoreField(m_primaryNow, m_starts.front(), field, entryName);
+    m_keys = propagatedKeys(m_named, m_starts.front(), m_primaryNow);
   }
 
   void MultiEditGesture::touch()
   {
     for (const auto& key : m_keys)
     {
-      if (m_primaryNow.contains(key) && isNamedEntryArray(m_primaryNow.at(key)))
+      const auto [field, entryName] = splitKey(key);
+      if (entryName.empty() && m_primaryNow.contains(field) && isNamedEntryArray(m_primaryNow.at(field)))
       {
-        for (const auto& name : changedEntryNames(m_starts.front().at(key), m_primaryNow.at(key)))
+        for (const auto& name : changedEntryNames(m_starts.front().at(field), m_primaryNow.at(field)))
         {
-          m_touched.emplace(key, name);
+          m_touched.emplace(field, name);
         }
         continue;
       }
 
-      m_touched.emplace(key, std::string{});
+      m_touched.emplace(field, entryName);
 
       // Setting a min or a near plane can raise the max or far plane beside it, so each object starts again from
       // its own.
-      if (key == "minDistance")
+      if (field == "minDistance")
       {
         m_touched.emplace("maxDistance", std::string{});
       }
-      else if (key == "nearPlane")
+      else if (field == "nearPlane")
       {
         m_touched.emplace("farPlane", std::string{});
       }

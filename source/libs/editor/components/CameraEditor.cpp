@@ -33,7 +33,7 @@ void registerCameraEditor(ComponentEditor& componentEditor)
       if (gc::accentCheckbox("Active", &active, mixed.contains("active")))
       {
         camera->setActive(active);
-        edited = true;
+        edited = mixed.edited("active");
       }
 
       // The direction the camera looks, relative to the object's rotation. (0,0,-1) = the object's forward.
@@ -41,13 +41,13 @@ void registerCameraEditor(ComponentEditor& componentEditor)
                           mixed.contains("direction")))
       {
         camera->setDirection(direction);
-        edited = true;
+        edited = mixed.edited("direction");
       }
 
       if (gc::accentSlider("FOV", &fov, Camera::minFovDegrees, Camera::maxFovDegrees, mixed.contains("fov")))
       {
         camera->setFov(fov);
-        edited = true;
+        edited = mixed.edited("fov");
       }
 
       // The component itself enforces the minimum/relation now; these std::max calls just keep the
@@ -55,13 +55,13 @@ void registerCameraEditor(ComponentEditor& componentEditor)
       if (gc::labeledDrag("Near Plane", &nearPlane, 0.01f, mixed.contains("nearPlane")))
       {
         camera->setNearPlane(std::max(nearPlane, Camera::minNearPlane));
-        edited = true;
+        edited = mixed.edited("nearPlane");
       }
 
       if (gc::labeledDrag("Far Plane", &farPlane, 1.0f, mixed.contains("farPlane")))
       {
         camera->setFarPlane(std::max(farPlane, Camera::minFarPlaneFor(nearPlane)));
-        edited = true;
+        edited = mixed.edited("farPlane");
       }
     }
 

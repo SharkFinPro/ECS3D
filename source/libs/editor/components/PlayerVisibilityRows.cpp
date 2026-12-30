@@ -10,7 +10,7 @@ namespace {
   bool drawSlotGrid(uint64_t& players)
   {
     constexpr int32_t slotsPerRow = 8;
-    bool edited = false;
+    bool toggled = false;
 
     for (int32_t slot = 0; slot < PlayerVisibility::maskSlots; ++slot)
     {
@@ -25,18 +25,19 @@ namespace {
       if (gc::accentCheckboxCompact(std::to_string(slot).c_str(), &visible))
       {
         players ^= bit;
-        edited = true;
+        toggled = true;
       }
     }
 
-    return edited;
+    return toggled;
   }
 }
 
 bool drawPlayerVisibilityRows(PlayerVisibility& visibility, const MixedFields& mixed)
 {
-  bool edited = gc::accentCheckbox("Hidden From Own Camera", &visibility.hiddenFromOwnCamera,
-                                   mixed.contains("hiddenFromOwnCamera"));
+  bool edited = mixed.edited("hiddenFromOwnCamera",
+                             gc::accentCheckbox("Hidden From Own Camera", &visibility.hiddenFromOwnCamera,
+                                                mixed.contains("hiddenFromOwnCamera")));
 
   const char* label = mixed.contains("visibleToPlayers") ? "Visible To Players (mixed)###visibleToPlayers"
                                                          : "Visible To Players###visibleToPlayers";
@@ -46,7 +47,7 @@ bool drawPlayerVisibilityRows(PlayerVisibility& visibility, const MixedFields& m
     if (ImGui::SmallButton("Everyone"))
     {
       visibility.visibleToPlayers = PlayerVisibility::everyPlayer;
-      edited = true;
+      edited = mixed.edited("visibleToPlayers");
     }
 
     ImGui::SameLine();
@@ -54,10 +55,10 @@ bool drawPlayerVisibilityRows(PlayerVisibility& visibility, const MixedFields& m
     if (ImGui::SmallButton("No One"))
     {
       visibility.visibleToPlayers = 0;
-      edited = true;
+      edited = mixed.edited("visibleToPlayers");
     }
 
-    edited |= drawSlotGrid(visibility.visibleToPlayers);
+    edited |= mixed.edited("visibleToPlayers", drawSlotGrid(visibility.visibleToPlayers));
     gc::wrappedHint("Slots 64 and up see it only when every box is ticked.");
     ImGui::TreePop();
   }

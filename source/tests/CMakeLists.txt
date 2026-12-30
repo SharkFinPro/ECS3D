@@ -102,6 +102,7 @@ add_executable(${PROJECT_NAME}
   HingeJointRowsTest.cpp
   HingeJointSolverTest.cpp
   HingeJointTest.cpp
+  HingeJointEditorTest.cpp
   HingeJointInspectorTest.cpp
   ComponentRegistryTest.cpp
   AssetBroadcastTest.cpp
@@ -474,6 +475,8 @@ add_executable(${PROJECT_NAME}
   ObjectComponentsChangedTest.cpp
   RuntimeObjectTest.cpp
   ObjectHierarchyTest.cpp
+  MixedFieldNamingTest.cpp
+  MixedWidgetTest.cpp
   MultiEditGestureTest.cpp
   MultiSelectEditTest.cpp
   ObjectManagerLifecycleTest.cpp
@@ -556,6 +559,10 @@ add_executable(${PROJECT_NAME}
   TerrainStreamerFixtures.h
 
   # What is left here needs ImGui. Everything else headless is in the *Core libraries.
+
+  # The real handler, driven by HingeJointEditorTest.
+  ../libs/editor/ComponentEditor.cpp
+  ../libs/editor/components/HingeJointEditor.cpp
 
   # ImGui's core is backend-free and needs no window or GPU, so it compiles in with the Objects panel, the viewport
   # gizmo and its ImGui renderer to let the suite drive real frames headlessly. The glfw and Vulkan backends stay out.

@@ -219,16 +219,6 @@ TEST(HingeJointChoices, ClosedLabelMatchesTheOpenListEntry)
   EXPECT_TRUE(offers(choices, hinge->getUUID()));
 }
 
-TEST(HingeJointChoices, PickingTheCurrentTargetIsNotAnEditEvenWhenTheSelectionDisagrees)
-{
-  const auto current = uuids::uuid::from_string("123e4567-e89b-12d3-a456-426614174000").value();
-  const auto other = uuids::uuid::from_string("123e4567-e89b-12d3-a456-426614174001").value();
-
-  EXPECT_TRUE(shouldSetConnected(true, other, current));
-  EXPECT_FALSE(shouldSetConnected(true, current, current));
-  EXPECT_FALSE(shouldSetConnected(false, other, current));
-}
-
 TEST(AddComponentOffer, HingeJointIsOfferedOnABodyAndNotOnATerrain)
 {
   const auto scene = fixtures::makeScene();

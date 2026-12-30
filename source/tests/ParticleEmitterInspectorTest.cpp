@@ -112,14 +112,6 @@ TEST_F(ParticleEmitterReferencesTest, CountsAnEmitterInsideAPrefabBody)
   EXPECT_EQ(count(effectV), 0);
 }
 
-TEST(ParticleEmitterMultiSelect, AMixedEffectIsReassertedWhenThePrimaryDoesNotChange)
-{
-  const auto reasserted = componentFieldDelta::reassertedMixedKeys({ "effect", "speed" });
-
-  EXPECT_NE(std::ranges::find(reasserted, "effect"), reasserted.end());
-  EXPECT_EQ(std::ranges::find(reasserted, "speed"), reasserted.end());
-}
-
 TEST(ParticleEmitterMultiSelect, ClearingANilPrimaryClearsTheOtherObject)
 {
   ParticleEmitter primary;
@@ -128,12 +120,9 @@ TEST(ParticleEmitterMultiSelect, ClearingANilPrimaryClearsTheOtherObject)
 
   const auto primaryBefore = primary.serialize();
   const auto primaryAfter = primary.serialize();
-  const auto mixed = componentFieldDelta::mixedTopLevelKeys({ primaryBefore, other.serialize() });
-
   ASSERT_TRUE(componentFieldDelta::changedTopLevelKeys(primaryBefore, primaryAfter).empty());
 
-  const auto keys = componentFieldDelta::withLinkedKeys(componentFieldDelta::reassertedMixedKeys(mixed),
-                                                        primaryAfter);
+  const auto keys = componentFieldDelta::propagatedKeys({ "effect" }, primaryBefore, primaryAfter);
   other.loadFromJSON(componentFieldDelta::applyKeyDelta(other.serialize(), primaryBefore, primaryAfter, keys));
 
   EXPECT_TRUE(other.getEffect().is_nil());
