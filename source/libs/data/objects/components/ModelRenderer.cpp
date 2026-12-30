@@ -130,6 +130,21 @@ void ModelRenderer::setTextureScrollSpeed(const glm::vec2& speed)
   m_textureScrollSpeed = speed;
 }
 
+float ModelRenderer::getAlphaCutoff() const
+{
+  return m_alphaCutoff;
+}
+
+void ModelRenderer::setAlphaCutoff(const float alphaCutoff)
+{
+  if (!finiteCheck::isFinite(alphaCutoff))
+  {
+    return;
+  }
+
+  m_alphaCutoff = std::clamp(alphaCutoff, 0.0f, 1.0f);
+}
+
 uuids::uuid ModelRenderer::getModelUUID() const
 {
   return m_modelUUID;
@@ -174,6 +189,7 @@ nlohmann::json ModelRenderer::serialize()
     { "refractivity", m_refractivity },
     { "indexOfRefraction", m_indexOfRefraction },
     { "twoSided", m_twoSided },
+    { "alphaCutoff", m_alphaCutoff },
     { "textureOffset", { m_textureOffset.x, m_textureOffset.y } },
     { "textureScale", { m_textureScale.x, m_textureScale.y } },
     { "textureScrollSpeed", { m_textureScrollSpeed.x, m_textureScrollSpeed.y } },
@@ -248,6 +264,7 @@ void ModelRenderer::loadSurfaceFromJSON(const nlohmann::json& componentData)
   const auto speed = readSurfaceVector(componentData, "textureScrollSpeed", m_textureScrollSpeed, glm::vec2(0.0f));
 
   m_twoSided = twoSided.value_or(false);
+  setAlphaCutoff(componentField::readOptionalFloat(*this, componentData, "alphaCutoff", m_alphaCutoff).value_or(0.0f));
   setTextureOffset(offset);
   setTextureScale(scale);
   setTextureScrollSpeed(speed);
@@ -275,6 +292,7 @@ void ModelRenderer::pack(net::Message& message) const
   message.write(m_indexOfRefraction);
 
   message.write(m_twoSided);
+  message.write(m_alphaCutoff);
   for (const auto& value : { m_textureOffset, m_textureScale, m_textureScrollSpeed })
   {
     message.write(value.x);
@@ -293,6 +311,7 @@ void ModelRenderer::unpack(net::MessageReader& messageReader)
   const auto refractivity = messageReader.read<float>();
   const auto indexOfRefraction = messageReader.read<float>();
   const auto twoSided = messageReader.read<bool>();
+  const auto alphaCutoff = messageReader.read<float>();
   const auto textureOffset = readWireVector(messageReader);
   const auto textureScale = readWireVector(messageReader);
   const auto textureScrollSpeed = readWireVector(messageReader);
@@ -303,6 +322,7 @@ void ModelRenderer::unpack(net::MessageReader& messageReader)
   componentField::requireFinite(reflectivity, "ModelRenderer: non-finite reflectivity");
   componentField::requireFinite(refractivity, "ModelRenderer: non-finite refractivity");
   componentField::requireFinite(indexOfRefraction, "ModelRenderer: non-finite index of refraction");
+  componentField::requireFinite(alphaCutoff, "ModelRenderer: non-finite alpha cutoff");
   componentField::requireFinite(textureOffset, "ModelRenderer: non-finite texture offset");
   componentField::requireFinite(textureScale, "ModelRenderer: non-finite texture scale");
   componentField::requireFinite(textureScrollSpeed, "ModelRenderer: non-finite texture scroll speed");
@@ -312,6 +332,7 @@ void ModelRenderer::unpack(net::MessageReader& messageReader)
   setRefractivity(refractivity);
   setIndexOfRefraction(indexOfRefraction);
   m_twoSided = twoSided;
+  setAlphaCutoff(alphaCutoff);
   m_textureOffset = textureOffset;
   m_textureScale = textureScale;
   m_textureScrollSpeed = textureScrollSpeed;

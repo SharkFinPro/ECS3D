@@ -9,6 +9,7 @@ template <typename RenderObject>
 void pushModelSurface(RenderObject& renderObject, const ModelRenderer& modelRenderer)
 {
   renderObject.setTwoSided(modelRenderer.getTwoSided());
+  renderObject.setAlphaCutoff(modelRenderer.getAlphaCutoff());
   renderObject.setTextureOffset(modelRenderer.getTextureOffset());
   renderObject.setTextureScale(modelRenderer.getTextureScale());
   renderObject.setTextureScroll(modelRenderer.getTextureScrollSpeed());

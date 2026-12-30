@@ -193,6 +193,23 @@ namespace {
     EXPECT_EQ(renderer->getTextureScrollSpeed(), glm::vec2(-1.0f, 4.0f));
   }
 
+  TEST_F(ModelRendererBindingsTest, AlphaCutoffBindingClampsAndRecordsOnlyRealChanges)
+  {
+    bindings.setAlphaCutoff(uuid.c_str(), 2.0f);
+    EXPECT_EQ(BindingContext::takeComponentEdits().size(), 1u);
+    EXPECT_FLOAT_EQ(bindings.getAlphaCutoff(uuid.c_str()), 1.0f);
+
+    bindings.setAlphaCutoff(uuid.c_str(), 1.0f);
+    bindings.setAlphaCutoff(uuid.c_str(), std::numeric_limits<float>::quiet_NaN());
+    EXPECT_TRUE(BindingContext::takeComponentEdits().empty());
+    EXPECT_FLOAT_EQ(renderer->getAlphaCutoff(), 1.0f);
+
+    const std::string missing = uuids::to_string(unknownUUID());
+    bindings.setAlphaCutoff(missing.c_str(), 0.5f);
+    EXPECT_FLOAT_EQ(bindings.getAlphaCutoff(missing.c_str()), 0.0f);
+    EXPECT_TRUE(BindingContext::takeComponentEdits().empty());
+  }
+
   TEST_F(ModelRendererBindingsTest, SurfaceBindingsOnAMissingObjectDoNothing)
   {
     const std::string missing = uuids::to_string(unknownUUID());

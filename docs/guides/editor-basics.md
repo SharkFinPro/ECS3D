@@ -76,6 +76,10 @@ The scene window is the viewport. By default it looks through the Editor Camera,
   texture's lower coordinates. The scroll also runs while the scene is stopped. Each view scrolls by itself, so two
   players need not see the same phase. Scripts reach all four through `World.tryGetModelRenderer`
   (`setTwoSided`, `setTextureOffset`, `setTextureScale`, `setTextureScrollSpeed` and the matching getters).
+- A Model Renderer's Alpha Cutoff cuts out the parts of its texture whose alpha is below the value, from 0 to 1,
+  for leaves, fences or decals in a PNG with transparency. 0, the default, is off. It is all or nothing, with no
+  partial transparency, and shadows, picking, outlines and ray tracing follow the cut. A sheet usually also needs
+  Two Sided. Scripts use `setAlphaCutoff` and `getAlphaCutoff`.
 - A Model Renderer has Reflectivity, Refractivity (0 to 1; above 0 the model is glass) and Index of refraction
   (1 to 3; 1 does not bend light, glass is about 1.5). Refraction shows only with the Ray tracing rendering type. Glass needs a closed
   mesh: a single-sided sheet has no exit surface.

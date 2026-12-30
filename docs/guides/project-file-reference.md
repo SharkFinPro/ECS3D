@@ -88,6 +88,7 @@ set.
 | `refractivity` | number | 0 to 1 | `0` | Ray tracing only. |
 | `indexOfRefraction` | number | 1 to 3 | `1` | Ray tracing only. |
 | `twoSided` | bool | | `false` | Draws both faces, for single sheets such as leaves or flags. |
+| `alphaCutoff` | number | 0 to 1 | `0` | Cuts out texels with less alpha. `0` is off. |
 | `textureOffset` | 2 numbers | texture repeats | `[0, 0]` | Added after the scale. |
 | `textureScale` | 2 numbers | factor | `[1, 1]` | Above 1 repeats the image. |
 | `textureScrollSpeed` | 2 numbers | repeats per second | `[0, 0]` | Each view scrolls by its own clock. |
