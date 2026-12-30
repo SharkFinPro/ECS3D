@@ -413,8 +413,10 @@ void SettingsPanel::displayViewport()
 {
   gc::sectionLabel("Viewport");
 
+  ImGui::PushTextWrapPos(0.0f);
   ImGui::TextColored(theme::t2, "Speed of the editor's free-fly camera - movement, mouse-look and "
                                  "scroll zoom together. Applies as you drag.");
+  ImGui::PopTextWrapPos();
 
   ImGui::Spacing();
 
@@ -427,8 +429,10 @@ void SettingsPanel::displayViewport()
 
   ImGui::Spacing();
 
+  ImGui::PushTextWrapPos(0.0f);
   ImGui::TextColored(theme::t2, "How far the Editor Camera draws, in world units. Looking through a scene camera "
                                  "uses that camera's Far Plane.");
+  ImGui::PopTextWrapPos();
 
   ImGui::Spacing();
 
