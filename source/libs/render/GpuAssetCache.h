@@ -70,6 +70,9 @@ public:
 
   std::shared_ptr<vke::Texture2D> getTexture(const uuids::uuid& uuid);
 
+  // The texture only if it is already loaded; never loads one. Nullptr while a reset is scheduled.
+  [[nodiscard]] std::shared_ptr<vke::Texture2D> findLoadedTexture(const uuids::uuid& uuid) const;
+
   // The small pictures the editor's panels draw. Null unless set, so the client makes none.
   void setThumbnails(std::shared_ptr<TextureThumbnails> thumbnails);
 

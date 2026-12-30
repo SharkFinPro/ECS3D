@@ -32,18 +32,19 @@
 
 namespace
 {
-// Ends the panels' picture frame however updateGui is left.
+// Brackets the panels' pictures: it ends the frame however updateGui is left.
 class PictureFrame
 {
 public:
-  explicit PictureFrame(EditorThumbnails& thumbnails)
-    : m_thumbnails(thumbnails)
+  PictureFrame(EditorThumbnails& thumbnails, InspectorPanel& inspector)
+    : m_thumbnails(thumbnails), m_inspector(inspector)
   {
     m_thumbnails.beginFrame();
   }
 
   ~PictureFrame()
   {
+    m_inspector.endFrame();
     m_thumbnails.endFrame();
   }
 
@@ -52,12 +53,13 @@ public:
 
 private:
   EditorThumbnails& m_thumbnails;
+  InspectorPanel& m_inspector;
 };
 }
 
 void EditorApp::updateGui()
 {
-  const PictureFrame pictures(*m_thumbnails);
+  const PictureFrame pictures(*m_thumbnails, *m_inspectorPanel);
 
   // Drawn regardless of the GUI toggle below: a window-close request can arrive while the GUI is
   // hidden, and the prompt must not be hideable out from under the user.

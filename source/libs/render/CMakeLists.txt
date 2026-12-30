@@ -21,6 +21,8 @@ add_library(ECS3DRenderCore
   TerrainSurfaceSampling.h
   TerrainVolumeSource.cpp
   TerrainVolumeSource.h
+  TexturePreview.cpp
+  TexturePreview.h
   TextureThumbnail.cpp
   TextureThumbnail.h
   TextureThumbnails.cpp

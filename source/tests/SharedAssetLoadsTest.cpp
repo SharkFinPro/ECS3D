@@ -46,6 +46,19 @@ TEST_F(SharedAssetLoadsTest, LoadsOncePerPathAndSharesTheResult)
   EXPECT_TRUE(m_sink->snapshot().empty());
 }
 
+TEST_F(SharedAssetLoadsTest, FindReturnsWhatWasLoadedWithoutLoading)
+{
+  SharedAssetLoads<int> loads;
+  EXPECT_EQ(loads.find("a.bin"), nullptr);
+
+  const auto loaded = loads.get("a.bin", [] { return std::make_shared<int>(1); });
+  EXPECT_EQ(loads.find("a.bin"), loaded);
+  EXPECT_EQ(loads.find("b.bin"), nullptr);
+
+  // Asking did not remember anything, so the first get still loads.
+  EXPECT_NE(loads.get("b.bin", [] { return std::make_shared<int>(2); }), nullptr);
+}
+
 TEST_F(SharedAssetLoadsTest, ThrowingLoaderYieldsNullAndIsNotRetried)
 {
   int calls = 0;

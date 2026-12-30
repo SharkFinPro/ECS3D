@@ -98,6 +98,11 @@ std::shared_ptr<vke::Texture2D> GpuAssetCache::getTexture(const uuids::uuid& uui
   });
 }
 
+std::shared_ptr<vke::Texture2D> GpuAssetCache::findLoadedTexture(const uuids::uuid& uuid) const
+{
+  return m_resetPending ? nullptr : m_textures.find(uuids::to_string(uuid));
+}
+
 void GpuAssetCache::setThumbnails(std::shared_ptr<TextureThumbnails> thumbnails)
 {
   m_thumbnails = std::move(thumbnails);

@@ -393,7 +393,13 @@ Thumbnails are cached in `<user data>/cache/thumbnails`. Page files go in a fold
 `sessions/`, removed when the editor closes; folders a crashed run left are removed at a later start once a day
 old. If that folder cannot be used, tiles keep their icons and one warning is logged.
 
-The Inspector's texture preview still shows the full-size texture from `GpuAssetCache`.
+The Inspector's texture preview is the one full-size picture. A texture the scene has loaded is drawn from
+`GpuAssetCache::findLoadedTexture`, which never loads and takes no ownership. Otherwise the headless
+`TexturePreview` (`ECS3DRender`) shows the thumbnail, then loads a copy of its own once the selection has rested
+for 0.2 s. It releases the copy through the engine's deferred release when another asset or an object is
+selected, the selection clears, the Inspector is hidden, the asset is removed or given another file, the project
+root changes, an asset reset applies, the scene loads the texture, or the editor closes. A copy that fails to
+load leaves the thumbnail and is not retried until one of those.
 
 ## Mesh check
 

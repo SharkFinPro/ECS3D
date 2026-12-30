@@ -265,6 +265,7 @@ add_executable(${PROJECT_NAME}
   BillboardTest.cpp
   ThumbnailImageTest.cpp
   ThumbnailStoreTest.cpp
+  TexturePreviewTest.cpp
   TextureThumbnailsTest.cpp
   ThumbnailAtlasTest.cpp
   AtlasPageWriterTest.cpp
