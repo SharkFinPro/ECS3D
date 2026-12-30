@@ -102,6 +102,16 @@ internal static unsafe class FakeModelRendererNatives
   private static void ModelSetTextureScrollSpeed(IntPtr u, float x, float y) =>
     Rec("ModelRenderer.setTextureScrollSpeed", u, x, y);
 
+  [UnmanagedCallersOnly]
+  private static float ModelGetAlphaCutoff(IntPtr u)
+  {
+    Rec("ModelRenderer.getAlphaCutoff", u);
+    return Get<float>("ModelRenderer.getAlphaCutoff");
+  }
+
+  [UnmanagedCallersOnly]
+  private static void ModelSetAlphaCutoff(IntPtr u, float value) => Rec("ModelRenderer.setAlphaCutoff", u, value);
+
   internal static ModelRendererBindings Make() => new()
   {
     getModelUUID = &ModelGetModelUuid,
@@ -123,6 +133,8 @@ internal static unsafe class FakeModelRendererNatives
     getTextureScale = &ModelGetTextureScale,
     setTextureScale = &ModelSetTextureScale,
     getTextureScrollSpeed = &ModelGetTextureScrollSpeed,
-    setTextureScrollSpeed = &ModelSetTextureScrollSpeed
+    setTextureScrollSpeed = &ModelSetTextureScrollSpeed,
+    getAlphaCutoff = &ModelGetAlphaCutoff,
+    setAlphaCutoff = &ModelSetAlphaCutoff
   };
 }

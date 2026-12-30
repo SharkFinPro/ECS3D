@@ -67,7 +67,7 @@ Every new random uuid in the C++ engine and apps comes from `newUuid()` (`NewUui
 seeded to its full state and locked, so any thread may call it. Script class assets are the exception: their ids
 are derived from the class name.
 
-`ECS3DData` — the foundation. Component **data** (Transform, RigidBody, ModelRenderer (with `reflectivity`, `refractivity` and `indexOfRefraction`, the last two showing only while ray tracing, plus `twoSided`, `textureOffset`, `textureScale` and `textureScrollSpeed`), LightRenderer (a `LightType` of point, spot or directional, plus a `range` where 0 is unbounded and unattenuated, a `shadowDistance` that only directional lights read, `castsShadows` and a `shadowSoftness` filter radius in shadow map texels; a file with the old `isSpotlight` flag and no `lightType` still loads), Colliders
+`ECS3DData` — the foundation. Component **data** (Transform, RigidBody, ModelRenderer (with `reflectivity`, `refractivity` and `indexOfRefraction`, the last two showing only while ray tracing, plus `twoSided`, `alphaCutoff`, `textureOffset`, `textureScale` and `textureScrollSpeed`), LightRenderer (a `LightType` of point, spot or directional, plus a `range` where 0 is unbounded and unattenuated, a `shadowDistance` that only directional lights read, `castsShadows` and a `shadowSoftness` filter radius in shadow map texels; a file with the old `isSpotlight` flag and no `lightType` still loads), Colliders
 (box, sphere, capsule and cylinder; their cached bounds, support geometry and box frame key on `Transform::getWorldUpdateID`,
 which also moves when an ancestor does or the object is reparented, plus `Collider::getGeometryRevision` for the
 collider's own fields; a convex mesh collider also holds sim-filled caches: face outlines, world face normals and faces, and its local mass distribution, which the sim carries to the world through the collider's world matrix), Script, PlayerController, Camera, HingeJoint, FixedJoint, ParticleEmitter, AudioSource, AudioListener) - whose float and
@@ -219,9 +219,9 @@ itself is drawn at its previewed Transform. A previewed child composes with its 
 that changes both draws the child at neither pose. `transformPushID` marks a previewed transform so `TransformPushGate`
 pushes on the way into and out of a preview.
 
-`ModelSurface.h` hands a `ModelRenderer`'s two-sided and texture settings to its render object each frame. Only the
-scroll speed is replicated: the engine accumulates the distance per render object from its own frame clock, so the
-phase is per view, and a scrolling object sends nothing per tick.
+`ModelSurface.h` hands a `ModelRenderer`'s two-sided, alpha cutoff and texture settings to its render object each
+frame. Of the scroll, only the speed is replicated: the engine accumulates the distance per render object from its own
+frame clock, so the phase is per view, and a scrolling object sends nothing per tick.
 
 A `Terrain` component is drawn through the engine's volume surface, fed by the headless surface feed and palette
 binding. The bridge, its bounds rules, materials, picking and open sides are in [terrain.md](terrain.md#rendering).

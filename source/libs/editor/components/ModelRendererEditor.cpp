@@ -21,6 +21,13 @@ namespace {
       edited = true;
     }
 
+    float alphaCutoff = modelRenderer.getAlphaCutoff();
+    if (gc::accentSlider("Alpha Cutoff", &alphaCutoff, 0.0f, 1.0f, mixed.contains("alphaCutoff")))
+    {
+      modelRenderer.setAlphaCutoff(alphaCutoff);
+      edited = true;
+    }
+
     glm::vec2 offset = modelRenderer.getTextureOffset();
     if (gc::xyGuiBoxed("Texture Offset", &offset.x, &offset.y, 0.01f, mixed.contains("textureOffset")))
     {

@@ -62,6 +62,7 @@ namespace {
     message.write(refractivity);
     message.write(indexOfRefraction);
     message.write(false);
+    message.write(0.0f);
     for (const float value : { 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f })
     {
       message.write(value);

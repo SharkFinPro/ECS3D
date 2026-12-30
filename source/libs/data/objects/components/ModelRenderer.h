@@ -39,6 +39,10 @@ public:
   [[nodiscard]] glm::vec2 getTextureScrollSpeed() const;
   void setTextureScrollSpeed(const glm::vec2& speed);
 
+  // Texels of the texture with less alpha are cut out; 0 is off. The setter clamps to [0, 1].
+  [[nodiscard]] float getAlphaCutoff() const;
+  void setAlphaCutoff(float alphaCutoff);
+
   [[nodiscard]] uuids::uuid getModelUUID() const;
   void setModelUUID(const uuids::uuid& modelUUID);
 
@@ -70,6 +74,7 @@ private:
   float m_indexOfRefraction = minimumIndexOfRefraction;
 
   bool m_twoSided = false;
+  float m_alphaCutoff = 0.0f;
   glm::vec2 m_textureOffset{0.0f, 0.0f};
   glm::vec2 m_textureScale{1.0f, 1.0f};
   glm::vec2 m_textureScrollSpeed{0.0f, 0.0f};
