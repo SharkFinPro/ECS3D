@@ -2,6 +2,7 @@
 #include <assets/AssetRegistry.h>
 #include <objects/Object.h>
 #include <objects/ObjectManager.h>
+#include <objects/ObjectOrder.h>
 #include <objects/components/Component.h>
 #include <objects/components/ParticleEmitter.h>
 #include <particles/ParticleEffect.h>
@@ -17,9 +18,11 @@ std::vector<uuids::uuid> ParticleLifetimeSystem::fixedUpdate(ObjectManager& obje
   std::unordered_set<uuids::uuid> seen;
   const bool validDt = std::isfinite(dt) && dt > 0.0f;
 
-  for (const auto& object : objectManager.getAllObjects())
+  // In list order, which is the order finished effects are queued for removal and reported.
+  for (auto* listed : objectsInListOrder(objectManager, ComponentType::particleEmitter))
   {
-    const auto emitter = object->getComponent<ParticleEmitter>(ComponentType::particleEmitter);
+    const auto object = listed->shared_from_this();
+    const auto emitter = object->findComponent<ParticleEmitter>(ComponentType::particleEmitter);
     if (!emitter || objectManager.isMarkedForDeletion(object))
     {
       continue;

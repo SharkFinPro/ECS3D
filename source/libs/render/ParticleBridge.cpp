@@ -1,9 +1,8 @@
 #include "ParticleBridge.h"
 #include "GpuAssetCache.h"
 #include "ParticleDescription.h"
-#include "RenderComponents.h"
+#include "RenderSceneCache.h"
 #include <assets/AssetRegistry.h>
-#include <objects/ObjectManager.h>
 #include <objects/components/ParticleEmitter.h>
 #include <particles/ParticleEffect.h>
 #include <glm/gtc/matrix_transform.hpp>
@@ -55,7 +54,7 @@ void ParticleBridge::Instance::setEmitting(const bool emit)
   }
 }
 
-void ParticleBridge::update(const ObjectManager& objectManager, GpuAssetCache& assetCache,
+void ParticleBridge::update(const RenderSceneCache& renderScene, GpuAssetCache& assetCache,
                             const std::span<const uuids::uuid> highlightUUIDs, const ParticleFrameContext& context,
                             const vke::ViewMask viewMask, const ScenePreviewOverlay* scenePreview,
                             const std::optional<PlayerViewer<vke::ViewMask>>& viewer)
@@ -71,9 +70,13 @@ void ParticleBridge::update(const ObjectManager& objectManager, GpuAssetCache& a
 
   applyAssetChanges(assetCache);
 
-  for (const auto& object : objectManager.getAllObjects())
+  RenderComponents previewStorage;
+
+  for (const auto index : renderScene.particleEmitters())
   {
-    const auto components = gatherRenderComponents(*object, scenePreview);
+    const auto& entry = renderScene.entries()[index];
+    const auto* object = entry.object;
+    const auto& components = RenderSceneCache::previewed(entry, scenePreview, previewStorage);
 
     if (!components.transform || !components.particleEmitter)
     {

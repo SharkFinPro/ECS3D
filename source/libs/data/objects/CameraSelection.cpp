@@ -1,12 +1,12 @@
 #include "CameraSelection.h"
 #include "Object.h"
 #include "ObjectManager.h"
+#include "ObjectOrder.h"
 #include "components/Camera.h"
 #include "components/Component.h"
 #include "components/PlayerController.h"
 #include "components/Transform.h"
 #include <cmath>
-#include <vector>
 
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
@@ -14,34 +14,16 @@
 #include <glm/gtc/quaternion.hpp>
 #include <glm/trigonometric.hpp>
 
-namespace {
-  // Tree order, which replicates. The flat getAllObjects list does not follow a reorder or a reparent.
-  std::shared_ptr<Object> firstActiveCamera(const std::vector<std::shared_ptr<Object>>& objects,
-                                            const std::optional<uuids::uuid>& only)
-  {
-    for (const auto& object : objects)
-    {
-      const auto camera = object->getComponent<Camera>(ComponentType::camera);
-
-      if ((!only || object->getUUID() == *only) && camera && camera->isActive() &&
-          object->getComponent<Transform>(ComponentType::transform))
-      {
-        return object;
-      }
-
-      if (auto found = firstActiveCamera(object->getChildren(), only))
-      {
-        return found;
-      }
-    }
-
-    return nullptr;
-  }
-}
-
+// Tree order, which replicates. The flat getAllObjects list does not follow a reorder or a reparent.
 std::shared_ptr<Object> findActiveCamera(const ObjectManager& objectManager, const std::optional<uuids::uuid>& only)
 {
-  return firstActiveCamera(objectManager.getObjects(), only);
+  return firstInTreeOrder(objectManager, ComponentType::camera, [&only](const Object& object)
+  {
+    const auto camera = object.findComponent<Camera>(ComponentType::camera);
+
+    return (!only || object.getUUID() == *only) && camera && camera->isActive() &&
+           object.findComponent<Transform>(ComponentType::transform);
+  });
 }
 
 glm::vec3 cameraForward(const glm::vec3& eulerDegrees, const glm::vec3& direction)
@@ -69,8 +51,8 @@ glm::vec3 cameraUp(const glm::vec3& forward)
 
 std::optional<CameraView> cameraViewOf(const Object& object)
 {
-  const auto camera = object.getComponent<Camera>(ComponentType::camera);
-  const auto transform = object.getComponent<Transform>(ComponentType::transform);
+  const auto camera = object.findComponent<Camera>(ComponentType::camera);
+  const auto transform = object.findComponent<Transform>(ComponentType::transform);
 
   if (!camera || !transform)
   {
@@ -123,12 +105,12 @@ std::string cameraLabel(const Object& object)
 {
   std::string label = object.getName();
 
-  if (const auto playerController = object.getComponent<PlayerController>(ComponentType::playerController))
+  if (const auto playerController = object.findComponent<PlayerController>(ComponentType::playerController))
   {
     label += " (Player " + std::to_string(playerController->getPlayerSlot()) + ")";
   }
 
-  if (const auto camera = object.getComponent<Camera>(ComponentType::camera); camera && !camera->isActive())
+  if (const auto camera = object.findComponent<Camera>(ComponentType::camera); camera && !camera->isActive())
   {
     label += " - inactive";
   }

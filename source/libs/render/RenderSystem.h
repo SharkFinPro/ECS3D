@@ -5,6 +5,7 @@
 #include "LiveObjectTracker.h"
 #include "ParticleBridge.h"
 #include "PlayerViews.h"
+#include "RenderSceneCache.h"
 #include "ScenePreviewOverlay.h"
 #include "TerrainShadowVotes.h"
 #include "TerrainSideVotes.h"
@@ -197,6 +198,8 @@ private:
 
   std::vector<std::shared_ptr<vke::RenderObject>> m_selectionOutlines;
 
+  // Refreshed by each traversal of the scene; the particle bridge reads it too.
+  RenderSceneCache m_renderScene;
   ParticleBridge m_particleBridge;
   ParticleFrameContext m_particleFrame;
   ScenePreviewOverlay m_scenePreview;

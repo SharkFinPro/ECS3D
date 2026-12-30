@@ -10,7 +10,7 @@
 
 // The components a scene script preview changed, by object. Only drawing reads them: a preview never enters the
 // replicated scene, which Save serializes and the drift checksum hashes. A held component's owner is whatever the
-// last lookup set (gatherRenderComponents), so it means nothing outside that lookup.
+// last lookup set (applyPreview), so it means nothing outside that lookup.
 class ScenePreviewOverlay {
 public:
   // Each answer replaces the previous one as a whole.

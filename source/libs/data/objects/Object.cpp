@@ -71,8 +71,9 @@ void Object::loadChildren(const nlohmann::json& childrenData, const std::size_t 
 void Object::setParent(const std::shared_ptr<Object>& parent)
 {
   m_parent = parent;
+  m_parentObject = parent.get();
 
-  if (const auto transform = getComponent<Transform>(ComponentType::transform))
+  if (const auto transform = findComponent<Transform>(ComponentType::transform))
   {
     transform->markReparented();
   }
@@ -122,11 +123,24 @@ void Object::addComponent(const std::shared_ptr<Component>& component)
     m_scripts.push_back(component);
     ObjectManager::noteStructureChange();
   }
-  else if (!m_components.emplace(component->getType(), component).second)
+  else
   {
+    const auto [componentIt, added] = m_components.emplace(component->getType(), component);
+
     // An object holds one component per type, so a second of the same type is not added - and must not
     // be given an owner or started, or it would outlive the call as a live orphan.
-    return;
+    if (!added)
+    {
+      return;
+    }
+
+    m_slots[static_cast<std::size_t>(componentIt->first)] = &componentIt->second;
+    ObjectManager::noteComponentChange();
+
+    if (m_listed)
+    {
+      m_index->list(*this, componentIt->first);
+    }
   }
 
   component->setOwner(this);
@@ -184,7 +198,14 @@ void Object::removeComponent(const std::shared_ptr<Component>& componentToRemove
       return;
     }
 
+    m_slots[static_cast<std::size_t>(componentIt->first)] = nullptr;
     m_components.erase(componentIt);
+    ObjectManager::noteComponentChange();
+
+    if (m_listed)
+    {
+      m_index->unlist(*this, component->getType());
+    }
 
     if (component->getType() == ComponentType::constantMotion)
     {
@@ -216,7 +237,7 @@ void Object::refreshChildWorldStamps() const
 {
   for (const auto& child : m_children)
   {
-    if (const auto childTransform = child->getComponent<Transform>(ComponentType::transform))
+    if (const auto childTransform = child->findComponent<Transform>(ComponentType::transform))
     {
       childTransform->markReparented();
     }
@@ -674,22 +695,40 @@ void Object::unpackFields(net::MessageReader& messageReader, const std::size_t d
 
 std::shared_ptr<Component> Object::getComponent(const ComponentType type) const
 {
-  const auto component = m_components.find(type);
+  const auto* component = resolveSlot(type);
 
-  if (component == m_components.end())
+  return component ? *component : nullptr;
+}
+
+const std::shared_ptr<Component>* Object::resolveSlot(const ComponentType type) const
+{
+  if (const auto* component = slotFor(type))
   {
-    if (const auto parent = getParent())
-    {
-      if (type == ComponentType::rigidBody)
-      {
-        return parent->getComponent(type);
-      }
-    }
+    return component;
+  }
 
+  // Only a rigid body is inherited, from the nearest ancestor that has one.
+  if (type != ComponentType::rigidBody)
+  {
     return nullptr;
   }
 
-  return component->second;
+  for (const Object* ancestor = liveParent(); ancestor; ancestor = ancestor->liveParent())
+  {
+    if (const auto* component = ancestor->slotFor(type))
+    {
+      return component;
+    }
+  }
+
+  return nullptr;
+}
+
+const std::shared_ptr<Component>* Object::slotFor(const ComponentType type) const
+{
+  const auto index = static_cast<std::size_t>(type);
+
+  return index < m_slots.size() ? m_slots[index] : nullptr;
 }
 
 void Object::loadFromJSON(const nlohmann::json& objectData)

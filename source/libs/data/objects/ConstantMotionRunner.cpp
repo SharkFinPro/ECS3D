@@ -78,7 +78,7 @@ const std::vector<Object*>& ConstantMotionRunner::objectsWithMotion(const Object
 
 ConstantMotionRunner::State* ConstantMotionRunner::follow(Object& object, Transform& transform, const uint64_t tick)
 {
-  const auto motion = object.getComponent<ConstantMotion>(ComponentType::constantMotion);
+  const auto motion = object.findComponent<ConstantMotion>(ComponentType::constantMotion);
   if (!motion || !motion->isMoving() || constantMotion::ignoredByRigidBody(object))
   {
     return nullptr;
@@ -137,7 +137,7 @@ void ConstantMotionRunner::step(const ObjectManager& objectManager, const uint64
 
   for (auto* object : objectsWithMotion(objectManager))
   {
-    const auto transform = object->getComponent<Transform>(ComponentType::transform);
+    const auto transform = object->findComponent<Transform>(ComponentType::transform);
     // A write found here was made after the previous tick.
     auto* state = transform ? follow(*object, *transform, tick > 0 ? tick - 1 : 0) : nullptr;
     if (!state)
@@ -181,7 +181,7 @@ std::vector<ObjectMotionSegment> ConstantMotionRunner::sync(const ObjectManager&
 
   for (auto* object : objectsWithMotion(objectManager))
   {
-    const auto transform = object->getComponent<Transform>(ComponentType::transform);
+    const auto transform = object->findComponent<Transform>(ComponentType::transform);
     auto* state = transform ? follow(*object, *transform, now) : nullptr;
     if (!state)
     {
@@ -214,7 +214,7 @@ std::vector<ObjectMotionSegment> ConstantMotionRunner::sync(const ObjectManager&
 
     // An object that is gone needs no ending.
     const auto object = objectManager.getObjectByUUID(item.first);
-    if (const auto transform = object ? object->template getComponent<Transform>(ComponentType::transform) : nullptr)
+    if (const auto transform = object ? object->template findComponent<Transform>(ComponentType::transform) : nullptr)
     {
       end(item.first, item.second, *transform, now, out);
       transform->markReparented();

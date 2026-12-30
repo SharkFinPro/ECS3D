@@ -2,7 +2,9 @@
 #define OBJECT_H
 
 #include "ObjectManager.h"
+#include "components/Component.h"
 #include <nlohmann/json_fwd.hpp>
+#include <array>
 #include <vector>
 #include <unordered_map>
 #include <cstddef>
@@ -11,6 +13,8 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <type_traits>
+#include <typeinfo>
 #include <utility>
 #include <uuid.h>
 
@@ -19,8 +23,6 @@ namespace net {
   class MessageReader;
 }
 
-enum class ComponentType : uint8_t;
-class Component;
 class ObjectIndex;
 
 // A wire or JSON payload can claim arbitrarily deep object nesting; recursing that deep in
@@ -75,11 +77,19 @@ public:
   template<typename T>
   [[nodiscard]] std::shared_ptr<T> getComponent(ComponentType type) const;
 
+  // getComponent<T>(type).get() without the reference count. Valid while the object that holds the
+  // component still holds it; do not store it.
+  template<typename T>
+  [[nodiscard]] T* findComponent(ComponentType type) const;
+
   void setManager(ObjectManager* objectManager);
   [[nodiscard]] ObjectManager* getManager() const;
 
   // Whether a manager's lookups hold this object; false once it has left the scene.
   [[nodiscard]] bool isRegistered() const { return m_index != nullptr; }
+
+  // Grows with this object's place in its manager's getAllObjects(); meaningful only while it is in that list.
+  [[nodiscard]] uint64_t getListOrder() const { return m_listOrder; }
 
   [[nodiscard]] std::string getName() const;
   void setName(const std::string& name);
@@ -120,6 +130,10 @@ private:
   void refreshChildWorldStamps() const;
 
   std::unordered_map<ComponentType, std::shared_ptr<Component>> m_components;
+
+  // By ComponentType, the value held in m_components or null. Map elements stay put until they are erased.
+  std::array<const std::shared_ptr<Component>*, static_cast<std::size_t>(ComponentType::count)> m_slots{};
+
   std::vector<std::shared_ptr<Component>> m_scripts;
 
   ObjectManager* m_manager = nullptr;
@@ -127,10 +141,22 @@ private:
   // Set only while a manager's index holds this object, so a removed object never reaches it.
   ObjectIndex* m_index = nullptr;
 
+  // Set while m_index lists this object under each of its component types; pending additions are not listed.
+  bool m_listed = false;
+
+  uint64_t m_listOrder = 0;
+
+  // By ComponentType, this object's position in m_index's list for that type.
+  std::array<uint32_t, static_cast<std::size_t>(ComponentType::count)> m_listPositions{};
+
   // Whether this object has been started, so a component added to it mid-run is started too.
   bool m_started = false;
 
   std::weak_ptr<Object> m_parent;
+
+  // What m_parent was last set from; setParent writes both. Dangles once the parent is destroyed, so
+  // read it only through liveParent.
+  Object* m_parentObject = nullptr;
 
   std::vector<std::shared_ptr<Object>> m_children;
 
@@ -141,6 +167,15 @@ private:
   std::string m_name;
 
   [[nodiscard]] std::shared_ptr<Component> getComponent(ComponentType type) const;
+
+  // What this object itself holds under type, or null.
+  [[nodiscard]] const std::shared_ptr<Component>* slotFor(ComponentType type) const;
+
+  // slotFor, falling back to the nearest ancestor's for a rigid body.
+  [[nodiscard]] const std::shared_ptr<Component>* resolveSlot(ComponentType type) const;
+
+  // getParent().get() without locking. Nothing keeps the parent alive for the caller.
+  [[nodiscard]] const Object* liveParent() const { return m_parent.expired() ? nullptr : m_parentObject; }
 
   void loadFromJSON(const nlohmann::json& objectData);
 
@@ -163,7 +198,31 @@ std::shared_ptr<T> Object::getComponent(const ComponentType type) const
 {
   auto component = getComponent(type);
 
-  return component ? std::dynamic_pointer_cast<T>(std::move(component)) : nullptr;
+  if constexpr (std::is_final_v<T>)
+  {
+    // Nothing derives from T, so matching the dynamic type is the whole dynamic cast.
+    return component && typeid(*component) == typeid(T) ? std::static_pointer_cast<T>(std::move(component)) : nullptr;
+  }
+  else
+  {
+    return component ? std::dynamic_pointer_cast<T>(std::move(component)) : nullptr;
+  }
+}
+
+template<typename T>
+T* Object::findComponent(const ComponentType type) const
+{
+  const auto* slot = resolveSlot(type);
+  Component* component = slot ? slot->get() : nullptr;
+
+  if constexpr (std::is_final_v<T>)
+  {
+    return component && typeid(*component) == typeid(T) ? static_cast<T*>(component) : nullptr;
+  }
+  else
+  {
+    return dynamic_cast<T*>(component);
+  }
 }
 
 #endif //OBJECT_H

@@ -2,63 +2,46 @@
 #include <objects/Object.h>
 #include <objects/CameraSelection.h>
 #include <objects/ObjectManager.h>
+#include <objects/ObjectOrder.h>
 #include <objects/components/AudioListener.h>
 #include <objects/components/PlayerController.h>
 #include <objects/components/Transform.h>
 #include <memory>
-#include <vector>
 
 #include <glm/mat3x3.hpp>
 #include <glm/matrix.hpp>
 #include <glm/gtc/quaternion.hpp>
 
 namespace {
-  struct ListenerSearch {
-    std::optional<std::int32_t> playerSlot;
-    const Object* own = nullptr;
-    const Object* unowned = nullptr;
+  // The player slot of the nearest PlayerController on object or above it.
+  std::optional<std::int32_t> ownerOf(const Object& object)
+  {
+    std::shared_ptr<Object> parent;
 
-    void consider(const Object& object, const std::optional<std::int32_t> owner)
+    for (const Object* current = &object; current; current = parent.get())
     {
-      const auto listener = object.getComponent<AudioListener>(ComponentType::audioListener);
-
-      if (!listener || !listener->isActive() || !object.getComponent<Transform>(ComponentType::transform))
+      if (const auto controller = current->findComponent<PlayerController>(ComponentType::playerController))
       {
-        return;
+        return controller->getPlayerSlot();
       }
 
-      if (!owner)
-      {
-        unowned = unowned ? unowned : &object;
-      }
-      else if (owner == playerSlot)
-      {
-        own = &object;
-      }
+      parent = current->getParent();
     }
 
-    void visit(const std::vector<std::shared_ptr<Object>>& objects, const std::optional<std::int32_t> inherited)
-    {
-      for (const auto& object : objects)
-      {
-        if (own)
-        {
-          return;
-        }
+    return std::nullopt;
+  }
 
-        const auto controller = object->getComponent<PlayerController>(ComponentType::playerController);
-        const auto owner = controller ? std::optional(controller->getPlayerSlot()) : inherited;
+  bool isListening(const Object& object)
+  {
+    const auto listener = object.findComponent<AudioListener>(ComponentType::audioListener);
 
-        consider(*object, owner);
-        visit(object->getChildren(), owner);
-      }
-    }
-  };
+    return listener && listener->isActive() && object.findComponent<Transform>(ComponentType::transform);
+  }
 
   // With a Camera, active or not, the ears face as its view does, so left and right match the picture.
   AudioListenerPose poseOf(const Object& object)
   {
-    const auto transform = object.getComponent<Transform>(ComponentType::transform);
+    const auto transform = object.findComponent<Transform>(ComponentType::transform);
 
     if (const auto camera = cameraViewOf(object))
     {
@@ -80,10 +63,24 @@ std::optional<AudioListenerPose> chooseAudioListener(const ObjectManager& object
                                                      const std::optional<std::int32_t> playerSlot,
                                                      const std::optional<AudioListenerPose>& fallback)
 {
-  ListenerSearch search{ .playerSlot = playerSlot };
-  search.visit(objectManager.getObjects(), std::nullopt);
+  std::shared_ptr<Object> chosen;
 
-  const Object* chosen = search.own ? search.own : search.unowned;
+  // The player's own listener, else one no player owns; the first of either in tree order.
+  if (playerSlot)
+  {
+    chosen = firstInTreeOrder(objectManager, ComponentType::audioListener, [&playerSlot](const Object& object)
+    {
+      return isListening(object) && ownerOf(object) == playerSlot;
+    });
+  }
+
+  if (!chosen)
+  {
+    chosen = firstInTreeOrder(objectManager, ComponentType::audioListener, [](const Object& object)
+    {
+      return isListening(object) && !ownerOf(object);
+    });
+  }
 
   return chosen ? poseOf(*chosen) : fallback;
 }

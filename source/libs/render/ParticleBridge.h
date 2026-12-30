@@ -22,7 +22,7 @@ namespace vke {
 
 class AssetRegistry;
 class GpuAssetCache;
-class ObjectManager;
+class RenderSceneCache;
 class ScenePreviewOverlay;
 struct ParticleEffect;
 
@@ -84,7 +84,8 @@ struct ParticlePreviewStatus
 // before the frame's render().
 class ParticleBridge {
 public:
-  void update(const ObjectManager& objectManager, GpuAssetCache& assetCache,
+  // renderScene must be refreshed this frame.
+  void update(const RenderSceneCache& renderScene, GpuAssetCache& assetCache,
               std::span<const uuids::uuid> highlightUUIDs, const ParticleFrameContext& context, vke::ViewMask viewMask,
               const ScenePreviewOverlay* scenePreview = nullptr,
               const std::optional<PlayerViewer<vke::ViewMask>>& viewer = std::nullopt);

@@ -197,8 +197,9 @@ released or destroyed. `ThumbnailWorker` makes thumbnails on 2 to 4 threads with
 newest request first, and does not retry a failure until the file changes. `TextureThumbnails` drives these for
 the editor's Assets panel (see [editor.md](editor.md)); its only engine work, loading and releasing a page
 texture, is `ThumbnailPageLoader`.
-`RenderSystem` gathers each object's render components in one pass over its component map through the
-headless `RenderComponents.h`, and prunes its per-uuid caches only when the set of drawn uuids changes, which the
+`RenderSystem` reads each object's render components from `RenderSceneCache`, which gathers them through the
+headless `RenderComponents.h` and again only when `ObjectManager::structureRevision` or `componentRevision` moves. It
+prunes its per-uuid caches only when the set of drawn uuids changes, which the
 headless `LiveObjectTracker.h` detects with an order-independent signature. A model's render object gets its
 position, scale and rotation pushed only when `Transform::getWorldUpdateID` differs from the last push, which the
 headless `TransformPushGate.h` remembers per cached render object, so a rebuilt render object is always pushed. Writing
@@ -223,8 +224,8 @@ play every `ParticleEmitter`. Their rules, the bridge's lifetime and the view ma
 uses. The bridge needs a device and is not unit tested; `ParticlePlaybackTest` and `ParticleDescriptionTest` cover the
 headless parts.
 
-`ScenePreviewOverlay.h` holds the components a scene script preview changed, by object uuid. `gatherRenderComponents`,
-the one lookup drawing uses, puts them in place of the object's own Transform, ModelRenderer, LightRenderer,
+`ScenePreviewOverlay.h` holds the components a scene script preview changed, by object uuid. `applyPreview` (in
+`RenderComponents.h`), which drawing reaches through `RenderSceneCache::previewed`, puts them in place of the object's own Transform, ModelRenderer, LightRenderer,
 ParticleEmitter and Environment (never adding one), and sets their owner to the object being drawn. They never enter
 the replicated scene, which Save and the drift checksum read. Children of a moved parent, colliders and their outlines,
 terrain collision and the terrain brush, the transform gizmo and a scene camera's view stay as authored; a terrain

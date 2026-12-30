@@ -15,8 +15,12 @@ add_library(ECS3DRenderCore
   InputView.h
   ParticleDescription.cpp
   ParticleDescription.h
+  RenderComponents.h
+  RenderSceneCache.cpp
+  RenderSceneCache.h
   SceneLoading.cpp
   SceneLoading.h
+  ScenePreviewOverlay.h
   TerrainSurfaceSampling.cpp
   TerrainSurfaceSampling.h
   TerrainVolumeSource.cpp
@@ -62,8 +66,6 @@ add_library(${PROJECT_NAME}
   RenderSystem.cpp
   RenderSystem.h
   ModelSurface.h
-  RenderComponents.h
-  ScenePreviewOverlay.h
   LiveObjectTracker.h
   TransformPushGate.h
   GpuAssetCache.cpp

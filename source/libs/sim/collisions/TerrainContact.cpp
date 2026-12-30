@@ -194,7 +194,7 @@ namespace collisions {
       }
 
       auto volume = terrain.volume();
-      const auto transform = terrain.getOwner()->getComponent<Transform>(ComponentType::transform);
+      const auto transform = terrain.getOwner()->findComponent<Transform>(ComponentType::transform);
       if (!volume || !transform || !(volume->voxelSize() > 0.0f))
       {
         return std::nullopt;

@@ -549,3 +549,51 @@ TEST_F(AudioSystemTest, TheKeptSoundsFollowTheListenerAndTheLastUsablePositionSt
   rejoin(std::nullopt);
   rejoin(AudioListenerPose{ .position = glm::vec3(std::numeric_limits<float>::quiet_NaN()) });
 }
+
+TEST_F(AudioSystemTest, SourcesAmongManySilentObjectsPlayAndAreAskedForInListOrder)
+{
+  const auto early = fixtures::addObject(m_scene, "Early");
+  const auto fillObjects = [this] {
+    for (int i = 0; i < 100; ++i)
+    {
+      fixtures::addObject(m_scene, "Silent");
+    }
+  };
+
+  fillObjects();
+  const Placed middle = addLoop(m_left);
+  fillObjects();
+  const Placed last = addLoop(m_right);
+  fillObjects();
+
+  // Given its source last, but first in the object list.
+  auto source = std::dynamic_pointer_cast<AudioSource>(m_scene.componentRegistry->create("AudioSource"));
+  source->setClip(m_head);
+  source->setSpatial(false);
+  early->addComponent(source);
+
+  std::vector<uuids::uuid> asked;
+  const auto update = [this, &asked] {
+    asked.clear();
+    m_system->update(SceneStatus::running, m_sceneId, *m_scene.objectManager, m_listener,
+                     [this, &asked](const uuids::uuid& uuid) {
+                       asked.push_back(uuid);
+                       return std::optional(m_clips.at(uuid));
+                     });
+  };
+
+  update();
+  EXPECT_EQ(asked, (std::vector{ m_head, m_left, m_right }));
+  EXPECT_EQ(m_engine.voiceCount(), 3u);
+
+  m_scene.objectManager->removeObject(middle.object);
+  m_scene.objectManager->deleteObjectsMarkedForDeletion();
+  update();
+  EXPECT_EQ(asked, (std::vector{ m_head, m_right }));
+  EXPECT_EQ(m_engine.voiceCount(), 2u);
+
+  last.object->removeComponent(last.source);
+  update();
+  EXPECT_EQ(asked, (std::vector{ m_head }));
+  EXPECT_EQ(m_engine.voiceCount(), 1u);
+}
