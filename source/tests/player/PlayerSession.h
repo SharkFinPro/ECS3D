@@ -2,6 +2,7 @@
 #define PLAYERSESSION_H
 
 #include "ScriptRunner.h"
+#include <ObjectIds.h>
 #include <Replication.h>
 #include <cstdint>
 #include <memory>
@@ -45,6 +46,8 @@ private:
   std::shared_ptr<SceneManager> m_sceneManager;
   std::shared_ptr<terrain::TerrainStore> m_terrainStore;
   std::shared_ptr<ProjectPacker> m_packer;
+
+  ViewObjectIds m_objectIds;
 
   uint64_t m_joinNonce = 0;
   int m_slot = -1;

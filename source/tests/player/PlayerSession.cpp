@@ -174,6 +174,10 @@ void PlayerSession::receiveMessage(const net::Message& message)
       }
       break;
 
+    case net::MessageType::objectIds:
+      m_objectIds.receive(message);
+      break;
+
     case net::MessageType::playSound:
       static_cast<void>(replication::readPlaySound(message));
       ++m_soundsHeard;
@@ -204,7 +208,7 @@ void PlayerSession::applyToScene(const net::Message& message)
   switch (message.getType())
   {
     case net::MessageType::stateDelta:
-      replication::unpackStateDelta(objects, message);
+      replication::unpackStateDelta(objects, message, m_objectIds);
       break;
     case net::MessageType::editComponent:
       replication::applyComponentEdit(objects, message);
