@@ -37,6 +37,35 @@ namespace {
 
     return Outcome::read;
   }
+
+  template <typename Vector>
+  Vector readVector(const Component& component, const nlohmann::json& value, const char* field, const Vector& current,
+                    const componentField::NonNumber nonNumber)
+  {
+    if (value.is_null())
+    {
+      componentField::warnNotFinite(component, field);
+      return current;
+    }
+
+    Vector result = current;
+    bool complete = true;
+    bool notFinite = false;
+
+    for (int axis = 0; axis < Vector::length(); ++axis)
+    {
+      const Outcome outcome = readElement(value.at(static_cast<std::size_t>(axis)), nonNumber, result[axis]);
+      complete = complete && outcome == Outcome::read;
+      notFinite = notFinite || outcome == Outcome::notFinite;
+    }
+
+    if (notFinite)
+    {
+      componentField::warnNotFinite(component, field);
+    }
+
+    return complete ? result : current;
+  }
 }
 
 namespace componentField {
@@ -52,32 +81,16 @@ namespace componentField {
     return result;
   }
 
+  glm::vec2 readVec2(const Component& component, const nlohmann::json& value, const char* field,
+                     const glm::vec2& current, const NonNumber nonNumber)
+  {
+    return readVector(component, value, field, current, nonNumber);
+  }
+
   glm::vec3 readVec3(const Component& component, const nlohmann::json& value, const char* field,
                      const glm::vec3& current, const NonNumber nonNumber)
   {
-    if (value.is_null())
-    {
-      warnNotFinite(component, field);
-      return current;
-    }
-
-    glm::vec3 result = current;
-    bool complete = true;
-    bool notFinite = false;
-
-    for (int axis = 0; axis < 3; ++axis)
-    {
-      const Outcome outcome = readElement(value.at(static_cast<std::size_t>(axis)), nonNumber, result[axis]);
-      complete = complete && outcome == Outcome::read;
-      notFinite = notFinite || outcome == Outcome::notFinite;
-    }
-
-    if (notFinite)
-    {
-      warnNotFinite(component, field);
-    }
-
-    return complete ? result : current;
+    return readVector(component, value, field, current, nonNumber);
   }
 
   std::optional<float> readOptionalFloat(const Component& component, const nlohmann::json& data, const char* key,
@@ -170,6 +183,14 @@ namespace componentField {
   }
 
   void requireFinite(const float value, const char* refusal)
+  {
+    if (!finiteCheck::isFinite(value))
+    {
+      throw RefusedPayload(refusal);
+    }
+  }
+
+  void requireFinite(const glm::vec2& value, const char* refusal)
   {
     if (!finiteCheck::isFinite(value))
     {

@@ -231,6 +231,24 @@ namespace gc {
     return edited;
   }
 
+  // The two-axis form of xyzGuiBoxed.
+  inline bool xyGuiBoxed(const char* label, float* x, float* y, const float sensitivity, const bool mixed)
+  {
+    rowLabel(label);
+
+    const float gap = 6.0f;
+    const float w = (ImGui::GetContentRegionAvail().x - gap) / 2.0f;
+
+    bool edited = false;
+    ImGui::PushID(label);
+    edited |= axisField(label, "X", theme::axisX, x, w, sensitivity, mixed);
+    ImGui::SameLine(0.0f, gap);
+    edited |= axisField(label, "Y", theme::axisY, y, w, sensitivity, mixed);
+    ImGui::PopID();
+
+    return edited;
+  }
+
   // Boxed X/Y/Z row matching the mockup: label column, then three equal-width axis fields. `mixed` marks
   // all three axes mixed together - the vec3 is one serialize() key, so a disagreement is reported (and
   // shown) at that whole-key granularity rather than per axis.

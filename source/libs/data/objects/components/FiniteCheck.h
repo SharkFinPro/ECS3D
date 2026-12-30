@@ -1,6 +1,7 @@
 #ifndef FINITECHECK_H
 #define FINITECHECK_H
 
+#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <cmath>
 
@@ -12,6 +13,11 @@ namespace finiteCheck {
   [[nodiscard]] inline bool isFinite(const float value)
   {
     return std::isfinite(value);
+  }
+
+  [[nodiscard]] inline bool isFinite(const glm::vec2& value)
+  {
+    return std::isfinite(value.x) && std::isfinite(value.y);
   }
 
   [[nodiscard]] inline bool isFinite(const glm::vec3& value)

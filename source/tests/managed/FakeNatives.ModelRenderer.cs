@@ -53,6 +53,55 @@ internal static unsafe class FakeModelRendererNatives
     return Flag("ModelRenderer.has");
   }
 
+  [UnmanagedCallersOnly]
+  private static byte ModelGetTwoSided(IntPtr u)
+  {
+    Rec("ModelRenderer.getTwoSided", u);
+    return Flag("ModelRenderer.getTwoSided");
+  }
+
+  [UnmanagedCallersOnly]
+  private static void ModelSetTwoSided(IntPtr u, byte value) => Rec("ModelRenderer.setTwoSided", u, value);
+
+  [UnmanagedCallersOnly]
+  private static void ModelGetTextureOffset(IntPtr u, float* x, float* y)
+  {
+    Rec("ModelRenderer.getTextureOffset", u);
+    var value = Get<Vector2>("ModelRenderer.getTextureOffset");
+    *x = value.X;
+    *y = value.Y;
+  }
+
+  [UnmanagedCallersOnly]
+  private static void ModelSetTextureOffset(IntPtr u, float x, float y) =>
+    Rec("ModelRenderer.setTextureOffset", u, x, y);
+
+  [UnmanagedCallersOnly]
+  private static void ModelGetTextureScale(IntPtr u, float* x, float* y)
+  {
+    Rec("ModelRenderer.getTextureScale", u);
+    var value = Get<Vector2>("ModelRenderer.getTextureScale");
+    *x = value.X;
+    *y = value.Y;
+  }
+
+  [UnmanagedCallersOnly]
+  private static void ModelSetTextureScale(IntPtr u, float x, float y) =>
+    Rec("ModelRenderer.setTextureScale", u, x, y);
+
+  [UnmanagedCallersOnly]
+  private static void ModelGetTextureScrollSpeed(IntPtr u, float* x, float* y)
+  {
+    Rec("ModelRenderer.getTextureScrollSpeed", u);
+    var value = Get<Vector2>("ModelRenderer.getTextureScrollSpeed");
+    *x = value.X;
+    *y = value.Y;
+  }
+
+  [UnmanagedCallersOnly]
+  private static void ModelSetTextureScrollSpeed(IntPtr u, float x, float y) =>
+    Rec("ModelRenderer.setTextureScrollSpeed", u, x, y);
+
   internal static ModelRendererBindings Make() => new()
   {
     getModelUUID = &ModelGetModelUuid,
@@ -65,6 +114,15 @@ internal static unsafe class FakeModelRendererNatives
       (delegate* unmanaged<IntPtr, IntPtr, byte>)&ModelSetTextureUuid,
     setShouldRender = (delegate* unmanaged<IntPtr, bool, void>)(void*)
       (delegate* unmanaged<IntPtr, byte, void>)&ModelSetShouldRender,
-    has = (delegate* unmanaged<IntPtr, bool>)(void*)(delegate* unmanaged<IntPtr, byte>)&ModelHas
+    has = (delegate* unmanaged<IntPtr, bool>)(void*)(delegate* unmanaged<IntPtr, byte>)&ModelHas,
+    getTwoSided = (delegate* unmanaged<IntPtr, bool>)(void*)(delegate* unmanaged<IntPtr, byte>)&ModelGetTwoSided,
+    setTwoSided = (delegate* unmanaged<IntPtr, bool, void>)(void*)
+      (delegate* unmanaged<IntPtr, byte, void>)&ModelSetTwoSided,
+    getTextureOffset = &ModelGetTextureOffset,
+    setTextureOffset = &ModelSetTextureOffset,
+    getTextureScale = &ModelGetTextureScale,
+    setTextureScale = &ModelSetTextureScale,
+    getTextureScrollSpeed = &ModelGetTextureScrollSpeed,
+    setTextureScrollSpeed = &ModelSetTextureScrollSpeed
   };
 }

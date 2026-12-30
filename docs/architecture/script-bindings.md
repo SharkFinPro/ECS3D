@@ -41,6 +41,9 @@ native binding exists): typed through `World.tryGetScript<T>`/`ScriptBase.getScr
 through `World.tryGetScript(uuid, className, out ScriptHandle)`, whose `tryGetField` reads only
 `[ExposeToEditor]` fields and whose `tryInvoke` runs under the target's fault gate and refuses `ScriptBase`'s
 lifecycle methods.
+`ModelRendererBindings` covers the model, texture, `shouldRender`, two-sided and texture offset, scale and scroll
+speed; reflectivity, refraction and the specular map are not exposed. The two-sided and texture setters replicate only
+when they changed the component.
 `ParticleEmitterBindings` covers every field on `ParticleEmitter`: the effect (as a uuid string, validated against
 the `AssetRegistry` as an `AssetType::ParticleEffect` record, with an empty or nil uuid clearing it), playing, play on
 start, speed, destroy when finished, `restart` and the read-only restart sequence, reached via

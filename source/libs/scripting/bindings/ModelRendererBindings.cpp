@@ -5,6 +5,7 @@
 #include <objects/ObjectManager.h>
 #include <objects/components/Component.h>
 #include <objects/components/ModelRenderer.h>
+#include <glm/vec2.hpp>
 #include <memory>
 #include <string>
 #include <utility>
@@ -76,6 +77,38 @@ namespace {
     out = parsed.value();
     return true;
   }
+
+  void readVector(const char* uuid, glm::vec2 (ModelRenderer::*getter)() const, float* x, float* y)
+  {
+    const auto modelRenderer = find(uuid);
+    if (!modelRenderer || !x || !y)
+    {
+      return;
+    }
+
+    const auto value = (modelRenderer.get()->*getter)();
+    *x = value.x;
+    *y = value.y;
+  }
+
+  void writeVector(const char* uuid, glm::vec2 (ModelRenderer::*getter)() const,
+                   void (ModelRenderer::*setter)(const glm::vec2&), const glm::vec2& value)
+  {
+    uuids::uuid objectUUID;
+    const auto modelRenderer = find(uuid, &objectUUID);
+    if (!modelRenderer)
+    {
+      return;
+    }
+
+    const auto before = (modelRenderer.get()->*getter)();
+    (modelRenderer.get()->*setter)(value);
+
+    if ((modelRenderer.get()->*getter)() != before)
+    {
+      BindingContext::recordComponentEdit(objectUUID, modelRenderer);
+    }
+  }
 }
 
 ModelRendererBindings ModelRendererBindingsProvider::getBindings()
@@ -87,7 +120,15 @@ ModelRendererBindings ModelRendererBindingsProvider::getBindings()
     .setModelUUID = &bindSetModelUUID,
     .setTextureUUID = &bindSetTextureUUID,
     .setShouldRender = &bindSetShouldRender,
-    .has = &bindHas
+    .has = &bindHas,
+    .getTwoSided = &bindGetTwoSided,
+    .setTwoSided = &bindSetTwoSided,
+    .getTextureOffset = &bindGetTextureOffset,
+    .setTextureOffset = &bindSetTextureOffset,
+    .getTextureScale = &bindGetTextureScale,
+    .setTextureScale = &bindSetTextureScale,
+    .getTextureScrollSpeed = &bindGetTextureScrollSpeed,
+    .setTextureScrollSpeed = &bindSetTextureScrollSpeed
   };
 }
 
@@ -189,4 +230,55 @@ void ModelRendererBindingsProvider::bindSetShouldRender(const char* uuid, const 
 bool ModelRendererBindingsProvider::bindHas(const char* uuid)
 {
   return find(uuid) != nullptr;
+}
+
+bool ModelRendererBindingsProvider::bindGetTwoSided(const char* uuid)
+{
+  const auto modelRenderer = find(uuid);
+
+  return modelRenderer && modelRenderer->getTwoSided();
+}
+
+void ModelRendererBindingsProvider::bindSetTwoSided(const char* uuid, const bool twoSided)
+{
+  uuids::uuid objectUUID;
+  const auto modelRenderer = find(uuid, &objectUUID);
+  if (!modelRenderer || modelRenderer->getTwoSided() == twoSided)
+  {
+    return;
+  }
+
+  modelRenderer->setTwoSided(twoSided);
+
+  BindingContext::recordComponentEdit(objectUUID, modelRenderer);
+}
+
+void ModelRendererBindingsProvider::bindGetTextureOffset(const char* uuid, float* x, float* y)
+{
+  readVector(uuid, &ModelRenderer::getTextureOffset, x, y);
+}
+
+void ModelRendererBindingsProvider::bindSetTextureOffset(const char* uuid, const float x, const float y)
+{
+  writeVector(uuid, &ModelRenderer::getTextureOffset, &ModelRenderer::setTextureOffset, { x, y });
+}
+
+void ModelRendererBindingsProvider::bindGetTextureScale(const char* uuid, float* x, float* y)
+{
+  readVector(uuid, &ModelRenderer::getTextureScale, x, y);
+}
+
+void ModelRendererBindingsProvider::bindSetTextureScale(const char* uuid, const float x, const float y)
+{
+  writeVector(uuid, &ModelRenderer::getTextureScale, &ModelRenderer::setTextureScale, { x, y });
+}
+
+void ModelRendererBindingsProvider::bindGetTextureScrollSpeed(const char* uuid, float* x, float* y)
+{
+  readVector(uuid, &ModelRenderer::getTextureScrollSpeed, x, y);
+}
+
+void ModelRendererBindingsProvider::bindSetTextureScrollSpeed(const char* uuid, const float x, const float y)
+{
+  writeVector(uuid, &ModelRenderer::getTextureScrollSpeed, &ModelRenderer::setTextureScrollSpeed, { x, y });
 }
