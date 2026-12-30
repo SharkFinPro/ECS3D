@@ -41,7 +41,7 @@ text quoted in a line goes through `printableText` (`libs/log/PrintableText.h`),
 
 Some warnings an editor's message can cause are still written directly: a component's "not a finite number" warning
 while loading a body (`ComponentFieldReader`), the skips of a `loadProject` body, a script that cannot be instantiated,
-and a stored script field refused when its instance attaches.
+a stored script field refused when its instance attaches, and the first of a run of failed scene script previews.
 
 Each report is a refusal or an offense. A refusal is one an honest editor can cause by racing another edit (unknown
 object, rejected or partially applied edit, a held player slot). An offense is a malformed payload, a forbidden or

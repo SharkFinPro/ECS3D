@@ -5,6 +5,7 @@
 #include <ScriptSystem.h>
 #include <NetServer.h>
 #include <Log.h>
+#include <PrintableText.h>
 #include <chrono>
 #include <exception>
 #include <string>
@@ -69,7 +70,8 @@ void ServerApp::sendPreview(const int32_t connId, const ScenePreviewRequest& req
   {
     if (m_previewRequests.noteFailure(connId))
     {
-      Log::error(LogCategory::server, "Previewing scene script '" + request.className + "' failed: " + e.what());
+      Log::error(LogCategory::server, "Previewing scene script '" + printableText(request.className) + "' failed: " +
+                                        printableText(e.what()));
     }
 
     m_netServer->sendTo(connId, previewAnswer(request, ScenePreviewResult::failed));

@@ -26,6 +26,7 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <random>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -277,7 +278,8 @@ TEST(RefusalLog, LoadingABadProjectFileStillLogsEachReason)
     { "assets", { { "particleEffects", { effect } }, { "scenes", { saved } } } }
   };
 
-  const auto path = std::filesystem::temp_directory_path() / "ecs3d_refusal_log_bad_project.json";
+  const auto path = std::filesystem::temp_directory_path() /
+    ("ecs3d_refusal_log_bad_project_" + std::to_string(std::random_device{}()) + ".json");
   std::ofstream(path) << project.dump();
 
   const CapturedLog log;
