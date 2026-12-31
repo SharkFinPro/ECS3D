@@ -199,6 +199,7 @@ void PhysicsSystem::integrate(UnsweptMoveTest& unswept, RigidBody& body, Transfo
                               const float dt)
 {
   advanceSupport(body);
+  body.setBouncedBack(false);
 
   if (const auto displacement = displacementOf(unswept, body, transform); displacement != glm::vec3(0))
   {

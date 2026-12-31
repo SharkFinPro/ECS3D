@@ -492,3 +492,27 @@ TEST(Bounciness, ATumblingBoxGainsNoEnergyFromItsBounces)
     }
   }
 }
+
+TEST(Bounciness, AFastBallStaysBetweenTwoThinWallsCloserThanATicksTravel)
+{
+  for (const bool gravity : { false, true })
+  {
+    SCOPED_TRACE(gravity);
+    World world;
+    world.wall()->setBounciness(1.0f);
+    // Inner faces at x = -2 and 2, so the ball's center has 2 units to cross and travels 3 a tick.
+    for (const float x : { -2.1f, 2.1f })
+    {
+      world.wall({ x, 4, 0 }, { 0.1f, 4, 4 });
+    }
+    const auto ball = world.ball({ 0, 4.0f, 0 }, 1.0f);
+    ball.body->setDoGravity(gravity);
+    ball.body->setVelocity({ 3.0f, 0, 0 });
+
+    for (int i = 0; i < 5 * ticksPerSecond; ++i)
+    {
+      world.step();
+      ASSERT_LT(std::abs(positionOf(ball.object).x), 2.0f) << i;
+    }
+  }
+}

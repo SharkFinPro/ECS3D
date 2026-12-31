@@ -1650,6 +1650,10 @@ namespace {
       // Held on a face or a rolling contact, or at three points or more between its contacts, as a box with an edge
       // on the ground leaning on another is. On one edge alone it is not.
       body.setSteady(solved.supported || solved.loadedPoints >= 3);
+      if (solved.bouncedOffStatic)
+      {
+        body.setBouncedBack(true);
+      }
       if (solved.velocity != body.getVelocity())
       {
         body.setVelocity(solved.velocity);

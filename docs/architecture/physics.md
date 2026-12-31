@@ -37,7 +37,11 @@ contacts handed to the solver), `ContactSolver` (the response) and the narrow ph
   colliding are skipped. Then the body makes the last swept move instead, or none if it was also moved, keeps the new
   velocity, and this tick's solve sweeps it. The path test does not sweep rotation and takes other bodies as standing
   still. A false positive costs one tick per write, so a script that writes every tick moves by the last solved
-  velocity meanwhile.
+  velocity meanwhile. A bounce off static geometry turns a velocity back without sweeping it, so such a solve
+  records none (`RigidBody::isBouncedBack`): the next step tests the move, and a body that would meet something
+  waits a tick for the solve. One whose every bounce
+  meets something again, as a very fast ball between walls closer than a tick's travel, stays where it is while its
+  velocity turns to and fro.
 - Spin below `PhysicsSystem::restAngularSpeed` does not turn a body, and every tick scales the angular velocity by
   `pow(referenceDamping, dt / referenceStep)`: 0.99 per server tick (`PhysicsSystem::referenceStep`, 1/50 s), so spin
   decays at the same rate per second at any tick length. Nothing damps linear velocity, so a body in flight keeps
