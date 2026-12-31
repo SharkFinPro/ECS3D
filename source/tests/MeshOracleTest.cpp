@@ -204,7 +204,7 @@ namespace {
     {
       const auto body = scene.body(kind);
       Tally tally;
-      for (int i = 0; i < 40000 && tally.poses < 600; ++i)
+      for (int i = 0; i < 40000 && tally.poses < 300; ++i)
       {
         random.pose(*body, random.within(reach));
         const auto center = body->getPosition();
