@@ -427,6 +427,27 @@ namespace {
     }
   }
 
+  // The floor stops the sphere first, so it meets the wall only as turned by the floor.
+  TEST(MeshThrow, AFastBodyDoesNotLeaveThroughTheSecondSurfaceOfACorner)
+  {
+    Geometry g;
+    g.floor(-10, 10, -10, 10);
+    g.quad({ 10, 0, -10 }, { 10, 0, 10 }, { 10, 10, 10 }, { 10, 10, -10 }, { -1, 0, 0 });
+    for (const float scale : { 1.0f, 0.6f, 0.3f, 0.2f })
+    {
+      World world(g);
+      const Body body = world.add(Shape::sphere, { 10 - 2.077f * scale, 0.5f + 0.265f * scale, 0 });
+      body.body->setVelocity(glm::vec3(3.452f, -2.933f, 0) * scale);
+      world.collisions.fixedUpdate(*world.scene.objectManager, tick);
+      for (int i = 0; i < 100; ++i)
+      {
+        world.step();
+        ASSERT_LT(body.position().x, 10.0f) << scale;
+        ASSERT_GT(body.position().y, 0.0f) << scale;
+      }
+    }
+  }
+
   // Strips a unit wide whose cuts do not meet those of the strips beside them.
   [[nodiscard]] Geometry tJunctionFloor()
   {
