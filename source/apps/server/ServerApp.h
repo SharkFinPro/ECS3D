@@ -53,6 +53,7 @@ namespace terrain {
 class ProjectSerializer;
 class ProjectPacker;
 class CollisionSystem;
+class PhysicsMaterialTable;
 class ParticleLifetimeSystem;
 class ScriptSystem;
 class ScriptTimes;
@@ -136,6 +137,7 @@ private:
   std::shared_ptr<ProjectPacker> m_projectPacker;
 
   std::shared_ptr<CollisionSystem> m_collisionSystem;
+  std::shared_ptr<PhysicsMaterialTable> m_physicsMaterials;
   std::shared_ptr<ParticleLifetimeSystem> m_particleLifetimeSystem;
   std::shared_ptr<ScriptSystem> m_scriptSystem;
   // Held here so the totals the stats cursors track survive a rebuilt script system.

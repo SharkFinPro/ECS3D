@@ -218,7 +218,8 @@ nlohmann::json StaticMeshCollider::serialize()
     { "isTrigger", m_isTrigger },
     { "layer", m_layer },
     { "mask", m_mask },
-    { "bounciness", m_bounciness }
+    { "bounciness", m_bounciness },
+    { "material", serializeMaterial() }
   };
 }
 
@@ -246,6 +247,7 @@ void StaticMeshCollider::loadFromJSON(const nlohmann::json& componentData)
   }
 
   assign(std::move(data));
+  loadMaterial(componentData);
 }
 
 glm::vec3 StaticMeshCollider::getPosition()
@@ -307,6 +309,7 @@ void StaticMeshCollider::pack(net::Message& message) const
   message.write(m_layer);
   message.write(m_mask);
   message.write(m_bounciness);
+  message.write(m_material);
 }
 
 void StaticMeshCollider::unpack(net::MessageReader& messageReader)
@@ -322,6 +325,7 @@ void StaticMeshCollider::unpack(net::MessageReader& messageReader)
   data.layer = messageReader.read<uint32_t>();
   data.mask = messageReader.read<uint32_t>();
   data.bounciness = messageReader.read<float>();
+  const auto material = messageReader.read<uuids::uuid>();
 
   if (isTrigger)
   {
@@ -337,6 +341,7 @@ void StaticMeshCollider::unpack(net::MessageReader& messageReader)
   componentField::requireFinite(data.bounciness, "StaticMesh: non-finite bounciness");
 
   assign(std::move(data));
+  setMaterial(material);
 }
 
 void StaticMeshCollider::start()

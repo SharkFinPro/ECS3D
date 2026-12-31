@@ -25,7 +25,9 @@ namespace collisions {
   // findTerrainContacts or findMeshContacts, by the surface's type.
   [[nodiscard]] std::vector<Contact> findSurfaceContacts(Collider& collider, Collider& surface, const glm::vec3& sweep);
 
-  [[nodiscard]] SurfaceProbe probeSurface(Collider& collider, Collider& surface, const glm::vec3& sweep);
+  // arrival is probeMesh's.
+  [[nodiscard]] SurfaceProbe probeSurface(Collider& collider, Collider& surface, const glm::vec3& sweep,
+                                          const glm::vec3& arrival);
 
   [[nodiscard]] bool intersectsSurface(Collider& collider, Collider& surface);
 

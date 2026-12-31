@@ -65,6 +65,19 @@ contacts handed to the solver), `ContactSolver` (the response) and the narrow ph
   previous tick's solve recorded: integration hands each tick's record on to the next and clears it. The support
   normal is the flattest upward contact normal that carried load, world up when there was none.
 
+### Physics materials
+
+A `PhysicsMaterial` asset holds a friction (0 to 1000) and a bounciness (0 to 1) that replace those of whatever uses it: a collider's
+`material`. A uuid naming no asset counts as none and is logged
+once.
+
+- `ServerApp` refreshes a `PhysicsMaterialTable` from the asset registry after scripts and before collisions. The table
+  re-reads bodies only when `AssetRegistry::getVersion` moved, so an edit reaches every user that tick.
+- `ContactMaterials` resolves each collider's uuid once per tick, in the broad phase, into a pointer the contact pair
+  carries. A scene without materials resolves to null everywhere and solves as it did without the feature.
+- A sleeper wakes when what its own collider resolves to changes, and any change to what static geometry resolves to wakes
+  every sleeper.
+
 ### Broad phase and islands
 
 `CollisionSystem` sweeps and prunes in minX order. Each collider's bounds are stretched by its body's velocity, so a
@@ -177,7 +190,8 @@ contact of one point both ticks keeps its impulse wherever the point has moved.
 What the constraints are made of:
 
 - **Friction** is Coulomb: at each point it holds up to the coefficient times that point's normal impulse. The
-  coefficient is the geometric mean of the two bodies', and the body's own against static geometry.
+  coefficient is the geometric mean of the two sides', and one side's own where the other has none. A side's is its
+  material's, else its body's; static geometry without a material has none.
 - **Rolling resistance** applies when either collider is a sphere, a capsule or a cylinder: an angular impulse up to a
   tenth of the friction coefficient times the shape's world radius times the load. A capsule or cylinder lying along a
   two-point contact (for a cylinder, one whose points lie along its axis) rolls only about its own axis. A cylinder whose contact normal is within 45 degrees of its axis
@@ -185,8 +199,8 @@ What the constraints are made of:
 - **Restitution** applies between two bodies only. It is full for a body in flight or one struck level with its
   support, and falls linearly to none as the hit presses a resting body into its support, reaching zero at 45
   degrees. The pair takes the lesser of its two sides.
-- **Bounciness** is a collider's own 0 to 1, and a pair takes the larger of its two, so a bouncy ball bounces on a
-  plain floor. A terrain has none. Two moving bodies whose restitution is 0.75 or more (hit about level) keep the
+- **Bounciness** is a side's 0 to 1, its material's or else its collider's own, and a pair takes the larger of its
+  two, so a bouncy ball bounces on a plain floor. A terrain has none. Two moving bodies whose restitution is 0.75 or more (hit about level) keep the
   exchange of step 1, at the bounciness if that is more. Otherwise, where the bounciness is more than the pair's
   restitution (always against static geometry), it replaces the exchange: each point that touches or reaches the other
   shape this tick, and struck at `minBounceSpeed` or more, leaves at the bounciness times that speed, solved with the
@@ -398,8 +412,6 @@ and flat caps for raycasts, the closest point on the solid for sphere overlaps. 
 colliders unless the caller sets `includeTriggers`, so a checkpoint volume does not block sight lines, picks or
 blasts. The library operates on `ECS3DData` via accessors.
 
-### The query bounds tree
-
 `raycastAll`, `shapeCast` and `overlapShape` (`queries/ShapeQueries.cpp`, types in `data/SceneQueryTypes.h`) follow
 the same layer, trigger and ignore rules. A shape is a sphere, box or capsule carried by a probe: a collider on an
 object no manager holds, moved without noting `objectJournal`, so the narrow phase tests it as it stands. A sphere
@@ -417,7 +429,10 @@ also tested at points on its front half, 0.5 voxel apart (at most 4096, so coars
 center can read saturated while its surface is in the ground. It can so touch before `overlapSphere` would. A feature
 narrower than the points' spacing can fall between them: up to that radius the cast stops a fraction of a voxel late,
 and past it (the points are then about 0.039 of the radius apart) a thin spike can be passed altogether and the ground
-under it reported. A capsule wider than the field's band (about 3.5 voxels) is not seen.
+under it reported. A capsule with a radius above about four voxels (the field's band) notices terrain only once its
+segment is within about four voxels of it, in casts and overlaps alike, so it can reach into the ground first.
+
+### The query bounds tree
 
 `SceneQueries` does not try every object. `queries/QueryCache` keeps a `BoundsTree` of the world boxes of one
 manager's colliders. It only picks candidates; the exact shape tests run on live data, so answers match
@@ -483,8 +498,15 @@ the known limits are in [terrain.md](terrain.md#physics).
 ## Static mesh collider
 
 A `StaticMeshCollider` is a static surface (`Collider::isStaticSurface`), as terrain is: its object's rigid body is
-ignored and it is never a trigger. One with no mesh takes part in no pair (`collisions::isInert`). Scene queries do not
-hit it.
+ignored and it is never a trigger. One with no mesh takes part in no pair (`collisions::isInert`).
+
+Rays and sphere overlaps (`queries/MeshQueries`) find its triangles, under any offset, rotation and scale. A ray meets
+front faces only, the counter-clockwise side as seen in the world (a mirroring scale turns the winding back). A mesh
+has no inside: a ray that starts behind a face passes through it, and none reports distance 0 for being enclosed. The
+ray test is watertight, so a ray along a shared edge or through a shared vertex cannot slip between triangles, and a
+tie between triangles goes to the lower index. Under a zero scale that turns a triangle into a line, a ray does not meet it. A sphere overlaps when any triangle comes within its radius, from
+either side. Shape casts, and box and capsule overlaps, do not meet a mesh yet. Its bounds in the query tree are those
+of its triangles' box in the world.
 
 The two kinds of static surface share one path through `CollisionSystem`
 ([StaticSurface.h](../../source/libs/sim/collisions/StaticSurface.h)): each pair gives several contacts from the

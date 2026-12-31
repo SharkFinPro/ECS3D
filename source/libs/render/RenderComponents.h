@@ -14,6 +14,7 @@
 #include <objects/components/collisions/ConvexMeshCollider.h>
 #include <objects/components/collisions/CylinderCollider.h>
 #include <objects/components/collisions/SphereCollider.h>
+#include <objects/components/collisions/StaticMeshCollider.h>
 #include <objects/components/collisions/Terrain.h>
 #include "ScenePreviewOverlay.h"
 #include <cstdint>
@@ -32,6 +33,7 @@ struct RenderComponents {
   CapsuleCollider* capsule = nullptr;
   CylinderCollider* cylinder = nullptr;
   ConvexMeshCollider* convexMesh = nullptr;
+  StaticMeshCollider* staticMesh = nullptr;
   Terrain* terrain = nullptr;
   bool previewedTransform = false;
 
@@ -44,6 +46,21 @@ struct RenderComponents {
     return transform->getWorldUpdateID() | (previewedTransform ? previewBit : 0);
   }
 };
+
+template <typename T>
+[[nodiscard]] bool outlineAsked(const T* collider)
+{
+  return collider && collider->getRenderCollider();
+}
+
+// Whether a collider of the object is outlined. A static mesh is also outlined while its object is highlighted: it is
+// often the only thing showing where the object's solid surface is.
+[[nodiscard]] inline bool rendersCollider(const RenderComponents& components, const bool highlighted)
+{
+  return outlineAsked(components.box) || outlineAsked(components.sphere) || outlineAsked(components.capsule) ||
+         outlineAsked(components.cylinder) || outlineAsked(components.convexMesh) ||
+         outlineAsked(components.staticMesh) || (highlighted && components.staticMesh);
+}
 
 // Puts a previewed component in place of the object's own one; never adds one the object lacks. The component is
 // owned by the live object from here on, so a parented transform composes with its parent.
@@ -146,6 +163,9 @@ inline void applyPreview(const Object& object, const ScenePreviewOverlay& overla
             break;
           case ComponentType::SubComponentType_convexMeshCollider:
             found.convexMesh = static_cast<ConvexMeshCollider*>(component.get());
+            break;
+          case ComponentType::SubComponentType_staticMeshCollider:
+            found.staticMesh = static_cast<StaticMeshCollider*>(component.get());
             break;
           case ComponentType::SubComponentType_terrain:
             found.terrain = static_cast<Terrain*>(component.get());
