@@ -73,7 +73,7 @@ namespace {
     return paste.edit.value_or(nlohmann::json());
   }
 
-  void apply(const Scene& scene, const nlohmann::json& edit)
+  void applyEdit(const Scene& scene, const nlohmann::json& edit)
   {
     ASSERT_EQ(replication::applySceneEdit(*scene.objectManager, edit), replication::SceneEditResult::applied);
   }
@@ -128,7 +128,7 @@ TEST(ObjectClipboard, CopiesTakeNewIdsAndReferencesInsideTheGroupFollowThem)
   addReferenceScript(scene, second, child->getUUID());
 
   const auto edit = pasted(scene, copied(scene, { first->getUUID(), second->getUUID() }));
-  ASSERT_NO_FATAL_FAILURE(apply(scene, edit));
+  ASSERT_NO_FATAL_FAILURE(applyEdit(scene, edit));
 
   const auto& roots = scene.objectManager->getObjects();
   ASSERT_EQ(roots.size(), 5u);
@@ -163,7 +163,7 @@ TEST(ObjectClipboard, PastesIntoAnotherScene)
   addChildObject(source, "Passenger", object);
   const auto target = makeScene();
 
-  ASSERT_NO_FATAL_FAILURE(apply(target, pasted(target, copied(source, { object->getUUID() }))));
+  ASSERT_NO_FATAL_FAILURE(applyEdit(target, pasted(target, copied(source, { object->getUUID() }))));
 
   const auto& roots = target.objectManager->getObjects();
   ASSERT_EQ(roots.size(), 1u);
@@ -180,7 +180,7 @@ TEST(ObjectClipboard, PastingUnderTheSameParentKeepsTheLocalTransformExactly)
   const auto object = addPlaced(scene, "Object", parent, 1.3f);
 
   const auto edit = pasted(scene, copied(scene, { object->getUUID() }), parent);
-  ASSERT_NO_FATAL_FAILURE(apply(scene, edit));
+  ASSERT_NO_FATAL_FAILURE(applyEdit(scene, edit));
 
   const auto copy = transformOf(parent->getChildren().at(1));
   EXPECT_EQ(copy->getLocalPosition(), transformOf(object)->getLocalPosition());
@@ -196,10 +196,10 @@ TEST(ObjectClipboard, PastingElsewhereKeepsTheWorldPlacement)
   const auto object = addPlaced(scene, "Object", parent, 1.3f);
   const auto text = copied(scene, { object->getUUID() });
 
-  ASSERT_NO_FATAL_FAILURE(apply(scene, pasted(scene, text, other)));
+  ASSERT_NO_FATAL_FAILURE(applyEdit(scene, pasted(scene, text, other)));
   expectSameWorld(other->getChildren().at(0), object);
 
-  ASSERT_NO_FATAL_FAILURE(apply(scene, pasted(scene, text)));
+  ASSERT_NO_FATAL_FAILURE(applyEdit(scene, pasted(scene, text)));
   expectSameWorld(scene.objectManager->getObjects().back(), object);
   EXPECT_EQ(other->getChildren().size(), 1u);
 }
@@ -333,12 +333,11 @@ TEST(ObjectClipboard, RefusesATreeThatWouldBeTooDeep)
   const auto scene = makeScene();
   auto deepest = addObject(scene, "Root");
   const auto root = deepest;
-  std::shared_ptr<Object> nextToDeepest;
   for (std::size_t depth = 1; depth <= maxObjectDepth; ++depth)
   {
-    nextToDeepest = deepest;
     deepest = addChildObject(scene, "Deeper", deepest);
   }
+  const auto nextToDeepest = deepest->getParent();
   const auto pair = addObject(scene, "Pair");
   addChildObject(scene, "Leaf", pair);
   const auto text = copied(scene, { pair->getUUID() });
@@ -365,7 +364,7 @@ TEST(ObjectClipboard, ARepeatedUuidInTheTextStillGivesEveryObjectItsOwn)
   content.push_back(content[0]);
 
   const auto edit = pasted(scene, textOf(content));
-  ASSERT_NO_FATAL_FAILURE(apply(scene, edit));
+  ASSERT_NO_FATAL_FAILURE(applyEdit(scene, edit));
 
   std::vector<uuids::uuid> ids;
   for (const auto& root : scene.objectManager->getObjects())
@@ -472,13 +471,13 @@ TEST(ObjectClipboard, APasteIsOneUndoStep)
     auto commands = edits::commandsForSceneEdit(edit, *scene.objectManager);
     ASSERT_TRUE(commands.has_value());
     history.recordBatch(std::move(*commands));
-    ASSERT_NO_FATAL_FAILURE(apply(scene, edit));
+    ASSERT_NO_FATAL_FAILURE(applyEdit(scene, edit));
     ASSERT_EQ(scene.objectManager->getObjects().size(), count * 2);
     ASSERT_EQ(history.undoDepth(), 1u);
 
     const auto outcome = history.undo(*scene.objectManager);
     ASSERT_TRUE(outcome.ok());
-    ASSERT_NO_FATAL_FAILURE(apply(scene, *outcome.jsonPayload));
+    ASSERT_NO_FATAL_FAILURE(applyEdit(scene, *outcome.jsonPayload));
     EXPECT_EQ(rootsOf(scene), before);
   }
 }
