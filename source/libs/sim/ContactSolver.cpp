@@ -279,7 +279,10 @@ namespace {
     glm::dmat3 wideResponse(response);
     if (hasLocks(body) || hasLocks(other))
     {
-      const double trace = wideResponse[0][0] + wideResponse[1][1] + wideResponse[2][2];
+      // No smaller than the bodies' own inverse masses: with their movement locked, all that is left of the trace can
+      // be the rounding in a short arm.
+      const double trace = std::max(wideResponse[0][0] + wideResponse[1][1] + wideResponse[2][2],
+                                    static_cast<double>(body.inverseMass) + other.inverseMass);
       wideResponse += glm::dmat3(trace * lockedJointDamping);
     }
 
@@ -301,8 +304,10 @@ namespace {
     double m00 = glm::dot(directions[0], inverseInertia * directions[0]);
     const double m01 = glm::dot(directions[0], inverseInertia * directions[1]);
     double m11 = glm::dot(directions[1], inverseInertia * directions[1]);
-    // One free axis between the two directions makes it singular, and rounding could then pass for a tiny mass.
-    const double damping = locked ? (m00 + m11) * lockedJointDamping : 0.0;
+    // Locks can leave one direction, or both, with nothing but rounding. Damping by the whole inertia keeps that from
+    // passing for a tiny mass.
+    const double damping =
+      locked ? (inverseInertia[0][0] + inverseInertia[1][1] + inverseInertia[2][2]) * lockedJointDamping : 0.0;
     m00 += damping;
     m11 += damping;
 
