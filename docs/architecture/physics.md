@@ -477,7 +477,7 @@ A fast body stops at a wall one triangle thick. The throws in
 [MeshThrowTest.cpp](../../source/tests/MeshThrowTest.cpp) hold bodies on a mesh inside the same places as on box
 colliders.
 
-Limits against convex colliders: a body
+Limits, as [MeshOracleTest.cpp](../../source/tests/MeshOracleTest.cpp) measures them against convex colliders: a body
 that rotation carries behind a face without its reference point crossing it is not pushed out; faces are met one at a
 time, so a few shallow poses in a hundred at a corner are pushed further than need be, most for a thin disc; a gap
 contact is a plane at one direction, so a fast body passing close by a rim can be slowed by it. A body on rough ground

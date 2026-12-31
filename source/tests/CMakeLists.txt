@@ -430,6 +430,7 @@ add_executable(${PROJECT_NAME}
   MeshFixtures.h
   MeshGeometry.h
   MeshPhysicsTest.cpp
+  MeshOracleTest.cpp
   MeshBodyTest.cpp
   MeshThrowTest.cpp
   MeshTouchTest.cpp
