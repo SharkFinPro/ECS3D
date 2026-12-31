@@ -74,16 +74,20 @@ contacts handed to the solver), `ContactSolver` (the response) and the narrow ph
 
 ### Physics materials
 
-A `PhysicsMaterial` asset holds a friction (0 to 1000) and a bounciness (0 to 1) that replace those of whatever uses it: a collider's
-`material`. A uuid naming no asset counts as none and is logged
-once.
+A `PhysicsMaterial` asset holds a friction (0 to 1000) and a bounciness (0 to 1) that replace those of whatever uses
+it: a collider's `material`, or the `physicsMaterial` of a terrain palette entry. A uuid naming no asset counts as
+none and is logged once.
 
 - `ServerApp` refreshes a `PhysicsMaterialTable` from the asset registry after scripts and before collisions. The table
   re-reads bodies only when `AssetRegistry::getVersion` moved, so an edit reaches every user that tick.
 - `ContactMaterials` resolves each collider's uuid once per tick, in the broad phase, into a pointer the contact pair
   carries. A scene without materials resolves to null everywhere and solves as it did without the feature.
-- A sleeper wakes when what its own collider resolves to changes, and any change to what static geometry resolves to wakes
-  every sleeper.
+- On terrain the material is the ground's: for each contact patch, the palette entry of the solid sample nearest the
+  surface under the middle of its points, where the tick's sweep lands them. Where the middle hangs over no ground,
+  as across a trench, the deepest point is read instead. One patch takes one material, so a body across a border
+  takes that of its middle.
+- A sleeper wakes when what its own collider resolves to changes, and any change to what static geometry or a terrain
+  palette resolves to wakes every sleeper.
 
 ### Broad phase and islands
 
@@ -191,6 +195,10 @@ contact of one point both ticks keeps its impulse wherever the point has moved.
 5. **Separation.** Four passes move the bodies out of overlap, 0.8 of what is past `penetrationSlop` (0.0005) a
    tick, as a push kept apart from the velocity so it adds no speed, and the settle pass runs again on the pushes.
    A resting pair stays the slop into each other, so its contact is an overlap the narrow phase measures.
+   The turn a push gives a body turns its angular velocity too, joints' drift corrections included. A spin left
+   in the world would end up about other axes of the body: cheap spin about a thin body's length would become a
+   tumble with far more energy. A body with locked rotations drops the locked part of the turned spin, and is
+   scaled down if the rest holds more energy than before the turn.
 6. **Finish.** Each contact that carried load records its support (see the step above), the impulses go to the
    cache, and velocities and pushes are written back. A body held on a face (three points or more) or on a rolling
    contact has spin within `restAngularSpeed` of its support's dropped, so it comes exactly to rest.
@@ -208,7 +216,7 @@ What the constraints are made of:
   support, and falls linearly to none as the hit presses a resting body into its support, reaching zero at 45
   degrees. The pair takes the lesser of its two sides.
 - **Bounciness** is a side's 0 to 1, its material's or else its collider's own, and a pair takes the larger of its
-  two, so a bouncy ball bounces on a plain floor. A terrain has none. Two moving bodies whose restitution is 0.75 or more (hit about level) keep the
+  two, so a bouncy ball bounces on a plain floor. A terrain has only what its ground's material gives it. Two moving bodies whose restitution is 0.75 or more (hit about level) keep the
   exchange of step 1, at the bounciness if that is more. Otherwise, where the bounciness is more than the pair's
   restitution (always against static geometry), it replaces the exchange: each point that touches or reaches the other
   shape this tick, and struck at `minBounceSpeed` or more, leaves at the bounciness times that speed, solved with the
@@ -513,8 +521,11 @@ front faces only, the counter-clockwise side as seen in the world (a mirroring s
 has no inside: a ray that starts behind a face passes through it, and none reports distance 0 for being enclosed. The
 ray test is watertight, so a ray along a shared edge or through a shared vertex cannot slip between triangles, and a
 tie between triangles goes to the lower index. Under a zero scale that turns a triangle into a line, a ray does not meet it. A sphere overlaps when any triangle comes within its radius, from
-either side. Shape casts, and box and capsule overlaps, do not meet a mesh yet. Its bounds in the query tree are those
-of its triangles' box in the world.
+either side. Its bounds in the query tree are those of its triangles' box in the world.
+
+`overlapShape` with a box or capsule (`queries/MeshShapeQueries`) tests each triangle near the shape exactly, from
+either side: a box by the separating axes, a capsule by the distance from its core to the triangle. Shape casts do not
+meet a mesh yet.
 
 Every object carries its own copy of its mesh in a file and in a snapshot, however many share one in memory: 100 copies
 of a 100,000 triangle mesh make 240 MB of project file. A message over `TransportBackend.MaxMessageBytes` (64 MiB,

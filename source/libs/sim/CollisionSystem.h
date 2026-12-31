@@ -123,9 +123,10 @@ public:
   // dt is the tick length, which the contact solver needs to combine per-tick velocity with spin.
   void fixedUpdate(const ObjectManager& objectManager, float dt);
 
-  // Where the physics materials' values come from. The caller refreshes the table between ticks. Without this call
-  // no collider has a material.
-  void setMaterialSources(std::shared_ptr<const PhysicsMaterialTable> table);
+  // Where physics materials come from: the asset values, and the palettes that name a terrain's. The caller
+  // refreshes the table between ticks. Without this call no collider has a material.
+  void setMaterialSources(std::shared_ptr<const PhysicsMaterialTable> table,
+                          std::shared_ptr<const terrain::TerrainStore> terrains);
 
   // Collision events for the most recent tick, diffed against the tick before it. enters = pairs new
   // this tick, stays = pairs present both ticks, exits = pairs gone this tick. A pair that turned from trigger to
@@ -310,7 +311,7 @@ private:
 
   void checkCollisions(float dt);
 
-  // Gives each edge its collider's material.
+  // Gives each edge its collider's material, and keeps each terrain's palette materials.
   void resolveMaterials();
 
   // Records on each body the velocity and position this solve leaves it at, which its next move is checked against.
