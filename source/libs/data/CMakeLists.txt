@@ -100,6 +100,8 @@ add_library(${PROJECT_NAME}
   edits/RecordEdits.h
   edits/RecordTerrainEdits.cpp
   edits/RecordTerrainEdits.h
+  edits/StoredComponent.cpp
+  edits/StoredComponent.h
   edits/TerrainRestore.cpp
   edits/TerrainRestore.h
   edits/TerrainSetChunks.cpp
