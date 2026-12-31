@@ -59,8 +59,10 @@ namespace {
 
 TriangleMesh::TriangleMesh(std::vector<glm::vec3> positions, std::vector<uint32_t> indices)
   : m_positions(std::move(positions)), m_indices(std::move(indices)),
-    m_edgeFlags(triangleEdgeFlags(m_positions, m_indices)), m_tree(m_positions, m_indices)
-{}
+    m_edgeFlags(triangleEdgeFlags(m_positions, m_indices, &m_opposite)), m_tree(m_positions, m_indices)
+{
+  coverOuterEdges(m_positions, m_indices, m_tree, m_edgeFlags);
+}
 
 std::shared_ptr<const TriangleMesh> TriangleMesh::create(std::vector<glm::vec3> positions,
                                                          std::vector<uint32_t> indices)
