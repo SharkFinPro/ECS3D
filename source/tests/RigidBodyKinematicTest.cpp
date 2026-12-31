@@ -1,6 +1,7 @@
 #include "KinematicFixtures.h"
 #include "KinematicMotion.h"
 #include "objects/components/collisions/Collider.h"
+#include "objects/components/collisions/StaticMeshCollider.h"
 
 #include <glm/gtc/constants.hpp>
 #include <gtest/gtest.h>
@@ -424,6 +425,25 @@ TEST(RigidBodyKinematic, ARollerCarriesAPlankWithoutSinkingIt)
   EXPECT_LT(fastest, 0.05f);
   // The top of the roller moves towards -x at a turn a second.
   EXPECT_NEAR(plank.speed().x, -glm::two_pi<float>(), 0.1f);
+}
+
+TEST(RigidBodyKinematic, AStaticMeshStaysWhereItIsWhateverItsBodySays)
+{
+  World world(false);
+  const auto mesh = addObject(world.scene, "Mesh", { 0, 0, 0 });
+  mesh->addComponent(std::make_shared<StaticMeshCollider>());
+  const auto meshBody = fixtures::addRigidBody(mesh);
+  const auto moving = cube(world, "Moving", { 5, 0, 0 });
+  for (const auto& body : { meshBody, moving.body })
+  {
+    body->setKinematic(true);
+    body->setVelocity({ 1, 0, 0 });
+  }
+
+  world.run(3);
+
+  EXPECT_EQ(transformOf(mesh)->getPosition(), glm::vec3(0));
+  EXPECT_GT(moving.position().x, 6.0f);
 }
 
 TEST(RigidBodyKinematic, AMoveForgottenCarriesNothing)

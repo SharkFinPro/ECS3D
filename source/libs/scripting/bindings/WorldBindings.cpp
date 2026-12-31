@@ -99,7 +99,10 @@ WorldBindings WorldBindingsProvider::getBindings()
     .getChildren = &bindGetChildren,
     .findChild = &bindFindChild,
     .setParent = &bindSetParent,
-    .loadScene = &bindLoadScene
+    .loadScene = &bindLoadScene,
+    .raycastAll = &bindRaycastAll,
+    .shapeCast = &bindShapeCast,
+    .overlapShape = &bindOverlapShape
   };
 }
 
