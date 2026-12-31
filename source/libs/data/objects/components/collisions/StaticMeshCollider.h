@@ -42,6 +42,9 @@ public:
 
   [[nodiscard]] nlohmann::json serialize() override;
 
+  // serialize() with "mesh" left empty, for a reader that holds getMesh() and has no use for its text.
+  [[nodiscard]] nlohmann::json serializeWithoutMesh() const;
+
   void loadFromJSON(const nlohmann::json& componentData) override;
 
   [[nodiscard]] glm::vec3 getPosition() override;

@@ -193,8 +193,15 @@ reports no edit. Edits are whole-component, so every convex collider edit carrie
 kilobytes. In a multi-object selection the hull keys `vertices`, `indices` and `sourceModel` travel together
 (`componentFieldDelta::withLinkedKeys`), a failing per-object apply is rolled back and skipped with one warning
 per gesture, and Rebuild hull is disabled while those keys differ. A model drop on such a selection still sends
-the edit, which names `sourceModel` and so carries the whole hull even when the primary already has it. Depends on
-`ECS3DData` + `ECS3DRender` + `ECS3DSettings` + `nfd`.
+the edit, which names `sourceModel` and so carries the whole hull even when the primary already has it.
+
+The static mesh collider works the same way over its `mesh`, through `StaticMeshRebuild`, and shows why a source
+model gives no mesh (not loaded, over `maxTriangleMeshVertices` or `maxTriangleMeshTriangles`, counted after
+`weldModelShape` has made one vertex of each position the model repeats). Add Component reads
+the object's model there and then, so the `addComponent` edit carries the mesh as `data` and is one undo step. A
+mesh can be megabytes of text, so the Inspector never serializes it per frame: it takes a `ComponentSnapshot`, which
+holds the shared mesh and serializes the text only for a finished or multi-object edit. Every edit of the component
+still sends the whole mesh. Depends on `ECS3DData` + `ECS3DRender` + `ECS3DSettings` + `nfd`.
 
 The particle design that spans the editor, the renderer and the server is in [particles.md](particles.md).
 A particle effect asset is created from the Assets panel's "New Particle Effect" item (`AssetCreateFlow`, a name in the

@@ -1,6 +1,8 @@
 #include "ColliderEditor.h"
 #include "AssetSlot.h"
 #include "ConvexHullFromModel.h"
+#include "ModelShapeFromCache.h"
+#include "StaticMeshRebuild.h"
 #include "../AssetDragDrop.h"
 #include "../ComponentEditor.h"
 #include "../GuiComponents.h"
@@ -14,6 +16,8 @@
 #include <objects/components/collisions/ConvexMeshCollider.h>
 #include <objects/components/collisions/CylinderCollider.h>
 #include <objects/components/collisions/SphereCollider.h>
+#include <objects/components/collisions/StaticMeshCollider.h>
+#include <objects/Object.h>
 #include <objects/components/collisions/Terrain.h>
 #include <uuid.h>
 #include <glm/vec3.hpp>
@@ -311,7 +315,9 @@ namespace {
     return edited;
   }
 
-  bool convexMeshOffsetEditor(ConvexMeshCollider& collider, const MixedFields& mixed)
+  // The offset position, rotation and scale of a collider shaped by a model.
+  template <typename Shape>
+  bool meshOffsetEditor(Shape& collider, const char* idLabel, const MixedFields& mixed)
   {
     bool edited = false;
 
@@ -319,7 +325,7 @@ namespace {
     glm::vec3 rotation = collider.getLocalRotation();
     glm::vec3 scale = collider.getLocalScale();
 
-    ImGui::PushID("ConvexMeshCollider");
+    ImGui::PushID(idLabel);
     if (gc::xyzGuiBoxed("Position", &position.x, &position.y, &position.z, 0.1f, mixed.contains("position")))
     {
       collider.setPosition(position);
@@ -368,7 +374,7 @@ namespace {
         }
 
         edited |= colliderLayerMaskEditor(hull, mixed);
-        edited |= convexMeshOffsetEditor(*hull, mixed);
+        edited |= meshOffsetEditor(*hull, "ConvexMeshCollider", mixed);
 
         ImGui::Spacing();
         edited |= convexMeshHullEditor(*hull, cache, registry, mixed);
@@ -380,6 +386,168 @@ namespace {
 }
 
 namespace {
+  // What the last rebuild of a static mesh refused to do, shown under its object until a rebuild works.
+  struct RefusedRebuild {
+    uuids::uuid object;
+    std::string problem;
+  };
+
+  // The welded size of a model too big as the renderer holds it, so that it is welded once and not every frame.
+  struct WeldedSize {
+    uuids::uuid model;
+    std::size_t rawVertices = 0;
+    ModelSize size;
+  };
+
+  struct StaticMeshEditorState {
+    RefusedRebuild refused;
+    WeldedSize welded;
+  };
+
+  std::optional<ModelSize> colliderModelSize(GpuAssetCache& cache, const uuids::uuid& model, WeldedSize& welded)
+  {
+    const auto raw = readModelSize(cache, model);
+    if (!raw || staticMeshProblem(raw).empty())
+    {
+      return raw;
+    }
+
+    if (welded.model != model || welded.rawVertices != raw->vertices)
+    {
+      auto shape = readModelShape(cache, model);
+      if (!shape)
+      {
+        return std::nullopt;
+      }
+
+      welded = { model, raw->vertices, modelSizeOf(weldModelShape(std::move(*shape))) };
+    }
+
+    return welded.size;
+  }
+
+  bool rebuildStaticMeshFromModel(StaticMeshCollider& collider, GpuAssetCache& cache, const uuids::uuid& model,
+                                  RefusedRebuild& refused, const bool reportUnchanged = false)
+  {
+    auto build = rebuildStaticMesh(collider, readModelShape(cache, model), model, reportUnchanged);
+    refused = { collider.getOwner()->getUUID(), std::move(build.problem) };
+
+    return build.changed;
+  }
+
+  // Why the collider has not the mesh of its source model, or could not have it rebuilt.
+  void staticMeshNotes(const StaticMeshCollider& collider, GpuAssetCache* cache, StaticMeshEditorState& state)
+  {
+    const auto& refused = state.refused;
+    const auto& source = collider.getSourceModel();
+    const std::string sourceProblem =
+      cache && !source.is_nil() ? staticMeshProblem(colliderModelSize(*cache, source, state.welded)) : std::string{};
+
+    if (!sourceProblem.empty())
+    {
+      gc::textWrappedColored(theme::t3, sourceProblem.c_str());
+    }
+
+    if (refused.object == collider.getOwner()->getUUID() && !refused.problem.empty()
+        && refused.problem != sourceProblem)
+    {
+      gc::textWrappedColored(theme::t3, refused.problem.c_str());
+    }
+  }
+
+  void staticMeshCounts(const StaticMeshCollider& collider, const bool meshMixed)
+  {
+    if (meshMixed)
+    {
+      ImGui::TextDisabled("Mesh: Mixed");
+      return;
+    }
+
+    const auto& mesh = collider.getMesh();
+    ImGui::TextDisabled("Vertices: %zu", mesh ? mesh->positions().size() : std::size_t{ 0 });
+    ImGui::TextDisabled("Triangles: %zu", mesh ? mesh->triangleCount() : std::size_t{ 0 });
+  }
+
+  // True when the button was pressed and the mesh changed.
+  bool staticMeshRebuildButton(StaticMeshCollider& collider, GpuAssetCache* cache, RefusedRebuild& refused,
+                               const bool meshMixed)
+  {
+    bool changed = false;
+
+    // Rebuild would copy the primary object's mesh onto every selected object, so it needs agreement.
+    ImGui::BeginDisabled(meshMixed || collider.getSourceModel().is_nil() || !cache);
+    if (ImGui::Button("Rebuild mesh"))
+    {
+      changed = rebuildStaticMeshFromModel(collider, *cache, collider.getSourceModel(), refused);
+    }
+    ImGui::EndDisabled();
+
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+    {
+      ImGui::SetTooltip("Rebuild the mesh from the source model.");
+    }
+
+    return changed;
+  }
+
+  // The source model slot, the mesh's counts and the Rebuild button. Picking a model builds its mesh at once;
+  // Rebuild redoes it for the model already set. True when the mesh changed.
+  bool staticMeshSourceEditor(StaticMeshCollider& collider, const std::shared_ptr<GpuAssetCache>& cache,
+                              const AssetRegistry* registry, StaticMeshEditorState& state, const MixedFields& mixed)
+  {
+    bool edited = false;
+
+    const bool meshMixed = mixed.contains("mesh") || mixed.contains("sourceModel");
+
+    uuids::uuid dropped;
+    const AssetSlotStyle slot{ "staticMeshModelSlot", "Source Model", assetDragDrop::model, true,
+                               gc::SecIcon::model, theme::modelPurple };
+    if (drawAssetSlot(cache, registry, slot, collider.getSourceModel(), dropped, meshMixed) && cache)
+    {
+      edited |= mixed.edited("sourceModel",
+                             rebuildStaticMeshFromModel(collider, *cache, dropped, state.refused, meshMixed));
+    }
+
+    staticMeshCounts(collider, meshMixed);
+    edited |= mixed.edited("sourceModel", staticMeshRebuildButton(collider, cache.get(), state.refused, meshMixed));
+
+    if (!meshMixed)
+    {
+      staticMeshNotes(collider, cache.get(), state);
+    }
+
+    return edited;
+  }
+
+  void registerStaticMeshEditor(ComponentEditor& componentEditor, std::shared_ptr<GpuAssetCache> assetCache,
+                                const AssetRegistry* assetRegistry)
+  {
+    componentEditor.registerHandler("Static Mesh Collider",
+      [cache = std::move(assetCache), registry = assetRegistry, state = std::make_shared<StaticMeshEditorState>()](
+        const std::shared_ptr<Component>& component, const MixedFields& mixed) -> bool {
+      const auto collider = std::dynamic_pointer_cast<StaticMeshCollider>(component);
+      if (!collider || !ComponentEditor::displayHeader(component))
+      {
+        return false;
+      }
+
+      bool edited = colliderRenderGizmoEditor(collider, mixed);
+
+      if (collider->getOwner()->getComponents().contains(ComponentType::rigidBody))
+      {
+        gc::textWrappedColored(theme::t3, "The Rigid Body is ignored: a static mesh never moves.");
+      }
+
+      edited |= colliderLayerMaskEditor(collider, mixed);
+      edited |= meshOffsetEditor(*collider, "StaticMeshCollider", mixed);
+
+      ImGui::Spacing();
+      edited |= staticMeshSourceEditor(*collider, cache, registry, *state, mixed);
+
+      return edited;
+    });
+  }
+
   // The terrain asset is shown as its uuid until the asset registry names terrains.
   void registerTerrainEditor(ComponentEditor& componentEditor, std::shared_ptr<GpuAssetCache> assetCache,
                              const terrain::TerrainStore* terrainStore,
@@ -490,6 +658,7 @@ void registerColliderEditors(ComponentEditor& componentEditor, std::shared_ptr<G
                              std::function<void(const std::shared_ptr<Terrain>&)> drawMaterials)
 {
   registerConvexMeshEditor(componentEditor, assetCache, assetRegistry);
+  registerStaticMeshEditor(componentEditor, assetCache, assetRegistry);
   registerTerrainEditor(componentEditor, std::move(assetCache), terrainStore, std::move(drawSculpt),
                         std::move(drawMaterials));
 

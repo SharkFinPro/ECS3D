@@ -1,7 +1,9 @@
 #ifndef OBJECTINSPECTOR_H
 #define OBJECTINSPECTOR_H
 
+#include "ComponentSnapshot.h"
 #include "ObjectNameField.h"
+#include "components/StaticMeshRebuild.h"
 #include <edits/EditCommand.h>
 #include <objects/ComponentFieldDelta.h>
 #include <nlohmann/json_fwd.hpp>
@@ -57,6 +59,9 @@ public:
 
   void setSceneEditCallback(SceneEditCallback callback);
 
+  // Where Add Component reads a model's geometry for a static mesh collider.
+  void setModelShapeReader(ModelShapeReader reader);
+
   void setAssetRegistry(const AssetRegistry* registry);
 
   void setEditable(bool editable);
@@ -103,15 +108,15 @@ private:
   MultiEditCommittedCallback m_multiEditCommittedCallback;
   GestureEndedCallback m_gestureEndedCallback;
   SceneEditCallback m_sceneEditCallback;
+  ModelShapeReader m_modelShapeReader;
 
   // The edit being gathered: which component is moving and what it looked like before the gesture
-  // started. The blobs are stored dumped, for the same reason EditCommand stores its own that way - this
-  // header only forward-declares nlohmann::json.
+  // started.
   struct PendingEdit {
     uuids::uuid objectUUID;
     std::weak_ptr<Component> component;
-    std::string before;
-    std::string after;
+    ComponentSnapshot before;
+    ComponentSnapshot after;
   };
 
   std::optional<PendingEdit> m_pendingEdit;

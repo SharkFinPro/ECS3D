@@ -8,6 +8,8 @@ add_library(ECS3DEditorCore
   ClipboardText.h
   ComponentClipboard.cpp
   ComponentClipboard.h
+  ComponentSnapshot.cpp
+  ComponentSnapshot.h
   Gizmo.cpp
   Gizmo.h
   GizmoEditSending.cpp
@@ -26,6 +28,8 @@ add_library(ECS3DEditorCore
   TransientObject.h
   components/ConvexHullRebuild.cpp
   components/ConvexHullRebuild.h
+  components/StaticMeshRebuild.cpp
+  components/StaticMeshRebuild.h
 )
 
 target_include_directories(ECS3DEditorCore PUBLIC
@@ -54,6 +58,8 @@ add_library(${PROJECT_NAME}
   MixedFields.h
   ObjectGUIManager.cpp
   ObjectGUIManager.h
+  ObjectIcon.cpp
+  ObjectIcon.h
   ObjectTreeMove.h
   ObjectTreeOrder.h
   ObjectTreeSearch.h
@@ -173,6 +179,8 @@ add_library(${PROJECT_NAME}
   components/AssetSlot.h
   components/ConvexHullFromModel.cpp
   components/ConvexHullFromModel.h
+  components/ModelShapeFromCache.cpp
+  components/ModelShapeFromCache.h
   components/LightRendererEditor.cpp
   components/LightRendererEditor.h
   components/ColliderEditor.cpp

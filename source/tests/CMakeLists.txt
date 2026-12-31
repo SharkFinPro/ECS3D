@@ -78,6 +78,7 @@ add_executable(${PROJECT_NAME}
   ClipboardTextTest.cpp
   ComponentClipboardInspectorTest.cpp
   ComponentClipboardTest.cpp
+  ComponentSnapshotTest.cpp
   ColliderBoundsTest.cpp
   CapsuleColliderTest.cpp
   CoinRushSampleTest.cpp
@@ -200,6 +201,7 @@ add_executable(${PROJECT_NAME}
   SceneQueryTreeTest.cpp
   ColliderWorldTransformTest.cpp
   StaticMeshColliderTest.cpp
+  StaticMeshRebuildTest.cpp
   StoredComponentTest.cpp
   TriangleMeshTest.cpp
   TransformHierarchyTest.cpp
@@ -605,6 +607,7 @@ add_executable(${PROJECT_NAME}
   # A library holding these would have to link the imgui target, which brings Vulkan and glfw.
   ../libs/editor/ImGuiGizmoRenderer.cpp
   ../libs/editor/ObjectInspector.cpp
+  ../libs/editor/ObjectIcon.cpp
   ../libs/editor/ObjectGUIManager.cpp
   ../libs/editor/ViewportGizmo.cpp
   ${ECS3D_IMGUI_SOURCES}
