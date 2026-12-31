@@ -88,6 +88,9 @@ namespace {
     // What gravity added to its velocity this tick, before the solve.
     glm::vec3 gravity{ 0 };
     bool resting = false;
+    bool bouncedOffStatic = false;
+    // Touches or is jointed to another moving body.
+    bool linked = false;
     glm::vec3 supportNormal{ 0.0f, 1.0f, 0.0f };
     // Held steady on a support this tick, and the spin of what holds it.
     bool supported = false;
@@ -494,6 +497,7 @@ namespace {
 
       for (size_t i = 1; i < m_bodies.size(); ++i)
       {
+        limitBounceEnergy(m_bodies[i]);
         write(m_bodies[i]);
       }
     }
@@ -607,6 +611,7 @@ namespace {
         setUpBounce(constraint, point);
       }
 
+      noteLinks(constraint);
       constraint.closingSpeed = closingSpeedOf(constraint);
       setUpRolling(constraint, pair);
       loadCached(constraint, previous);
@@ -647,6 +652,54 @@ namespace {
       {
         point.bounced = true;
         point.separatingSpeed = constraint.bounciness * struck;
+      }
+    }
+
+    void noteLinks(const Constraint& constraint)
+    {
+      if (constraint.body != staticSlot && constraint.other != staticSlot)
+      {
+        m_bodies[constraint.body].linked = true;
+        m_bodies[constraint.other].linked = true;
+        return;
+      }
+
+      auto& moving = m_bodies[constraint.body == staticSlot ? constraint.other : constraint.body];
+      for (size_t i = 0; i < constraint.pointCount; ++i)
+      {
+        moving.bouncedOffStatic = moving.bouncedOffStatic || constraint.points[i].bounced;
+      }
+    }
+
+    // Friction and the points bounced together can hand a tumbling body more energy than it struck with. A body that
+    // bounced off static geometry and is linked to nothing that moves is held to what it came with, by taking only
+    // the share of the solve's change that keeps its kinetic energy there.
+    void limitBounceEnergy(SolverBody& side) const
+    {
+      if (!side.bouncedOffStatic || side.linked)
+      {
+        return;
+      }
+
+      // What it struck with: its velocity before the solve, without the gravity this tick added.
+      const auto velocity = side.body->getVelocity() - side.gravity;
+      const auto spin = glm::radians(side.body->getAngularVelocity()) * m_dt;
+      const auto change = side.velocity - velocity;
+      const auto spinChange = side.spin - spin;
+      const float mass = 1.0f / side.inverseMass;
+      const auto inertia = glm::inverse(side.inverseInertia);
+
+      // A share s of the change adds s * linear + s * s * square to the kinetic energy.
+      const float linear = mass * glm::dot(velocity, change) + glm::dot(spin, inertia * spinChange);
+      const float square = 0.5f * (mass * glm::dot(change, change) + glm::dot(spinChange, inertia * spinChange));
+      if (linear < 0.0f && linear + square > 0.0f)
+      {
+        const float share = -linear / square;
+        if (std::isfinite(share))
+        {
+          side.velocity = velocity + share * change;
+          side.spin = spin + share * spinChange;
+        }
       }
     }
 
@@ -820,6 +873,8 @@ namespace {
       joint.angularImpulse = { glm::dot(turning, b1), glm::dot(turning, b2) };
 
       setUpLimits(joint, pair);
+      m_bodies[joint.body].linked = true;
+      m_bodies[joint.other].linked = true;
 
       m_joints.push_back(joint);
     }

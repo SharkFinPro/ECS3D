@@ -170,12 +170,14 @@ What the constraints are made of:
 - **Bounciness** is a collider's own 0 to 1, and a pair takes the larger of its two, so a bouncy ball bounces on a
   plain floor. A terrain has none. Two moving bodies whose restitution is 0.75 or more (hit about level) keep the
   exchange of step 1, at the bounciness if that is more. Otherwise, where the bounciness is more than the pair's
-  restitution (always against static geometry), it replaces the exchange: each point that touches or reaches the
-  other shape this tick, and struck at `minBounceSpeed` or more, leaves at the bounciness times that speed, solved
-  with the other points so a box landing flat rises without spin. The speed struck at leaves out the gravity the
-  tick added, so the energy never grows. A point so bounced starts from no cached impulse, caches none (it is
-  reported as bounce impulse) and holds nothing up. The bounce is made where the body is found, so it can turn
-  back short of the surface by up to one tick's travel.
+  restitution (always against static geometry), it replaces the exchange: each point that touches or reaches the other
+  shape this tick, and struck at `minBounceSpeed` or more, leaves at the bounciness times that speed, solved with the
+  other points so a box landing flat rises without spin. The speed struck at leaves out the gravity the tick added, or
+  a perfect bounce would climb. Friction and points bounced together could still hand a tumbling box energy, so a body
+  that bounced off static geometry and is linked to nothing that moves is scaled back to the kinetic energy it struck
+  with (`limitBounceEnergy`); a body that bounces off another body is not held so. A point so bounced starts from no
+  cached impulse, caches none (it is reported as bounce impulse) and holds nothing up. The bounce is made where the
+  body is found, so it can turn back short of the surface by up to one tick's travel.
 - **Shares.** A resting body pressed into its support by a heavier one, within 45 degrees of the support normal,
   takes only the share of each impulse that the mass ratio gives it (`shareTakenBy`), as if it weighed what
   presses on it; its support takes the rest. A stack then settles as one of equal bodies does whatever its masses.
