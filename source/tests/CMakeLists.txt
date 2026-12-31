@@ -89,6 +89,8 @@ add_executable(${PROJECT_NAME}
   CapsuleRollingTest.cpp
   CapsuleSceneQueryTest.cpp
   CylinderColliderTest.cpp
+  CylinderFlushContactTest.cpp
+  CylinderPenetrationTest.cpp
   CylinderGizmoTest.cpp
   CylinderNarrowPhaseTest.cpp
   CylinderPhysicsTest.cpp
@@ -198,6 +200,8 @@ add_executable(${PROJECT_NAME}
   SupportFacesTest.cpp
   SceneQueryTest.cpp
   SceneQueryTreeTest.cpp
+  ShapeQueryRandomTest.cpp
+  ShapeQueryTest.cpp
   ColliderWorldTransformTest.cpp
   StaticMeshColliderTest.cpp
   TriangleMeshTest.cpp
@@ -218,6 +222,7 @@ add_executable(${PROJECT_NAME}
   ModelThumbnailTest.cpp
   ModelSurfaceTest.cpp
   TransformRigidBodyBindingsTest.cpp
+  RigidBodyDampingTest.cpp
   ObjectHandlesTest.cpp
   LightRendererTest.cpp
   ParticleEmitterTest.cpp
