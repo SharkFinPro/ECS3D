@@ -317,9 +317,10 @@ TEST(StaticMeshShapeQueryTest, MirroringAndFlatteningScalesKeepTheFront)
     glm::vec3 scale;
     bool frontUp;
   };
-  for (const auto& [scale, frontUp] : { Case{ { -1, 1, 1 }, true }, Case{ { 1, 1, -1 }, true },
-                                        Case{ { 2, 0, 2 }, true }, Case{ { 1, -1, 1 }, false } })
+  for (const auto& sample : { Case{ { -1, 1, 1 }, true }, Case{ { 1, 1, -1 }, true },
+                              Case{ { 2, 0, 2 }, true }, Case{ { 1, -1, 1 }, false } })
   {
+    const auto& scale = sample.scale;
     const auto scene = fixtures::makeScene();
     addFloor(scene, { .scale = scale });
     const glm::vec3 over{ 4 * scale.x, 0, 4 * scale.z };
@@ -327,10 +328,10 @@ TEST(StaticMeshShapeQueryTest, MirroringAndFlatteningScalesKeepTheFront)
     {
       SCOPED_TRACE(std::string(name) + " " + std::to_string(scale.x) + std::to_string(scale.y));
       const auto from = cast(scene, shape, down);
-      EXPECT_EQ(from.has_value(), frontUp);
+      EXPECT_EQ(from.has_value(), sample.frontUp);
       auto below = shape;
       below.center.y = -5.0f;
-      EXPECT_EQ(cast(scene, below, { 0, 1, 0 }).has_value(), !frontUp);
+      EXPECT_EQ(cast(scene, below, { 0, 1, 0 }).has_value(), !sample.frontUp);
     }
   }
 }
