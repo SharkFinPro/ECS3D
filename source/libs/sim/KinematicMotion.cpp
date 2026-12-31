@@ -56,7 +56,8 @@ void kinematicMotion::forgetWrites(const ObjectManager& objectManager)
   {
     const auto body = object->findComponent<RigidBody>(ComponentType::rigidBody);
     const auto transform = object->findComponent<Transform>(ComponentType::transform);
-    if (!body || !transform || !body->getKinematicStep())
+    // A child without a body of its own is found its ancestor's, whose pose is not the child's.
+    if (!body || body->getOwner() != object.get() || !transform || !body->getKinematicStep())
     {
       continue;
     }

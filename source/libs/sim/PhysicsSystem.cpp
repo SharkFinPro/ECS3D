@@ -128,9 +128,8 @@ void PhysicsSystem::fixedUpdate(const ObjectManager& objectManager, const float 
   clearInertiaCache();
 
   UnsweptMoveTest unswept(objectManager);
-  const auto poses = posesOfPushedBodies(objectManager);
-
   const auto objects = objectsInListOrder(objectManager, ComponentType::rigidBody);
+  const auto poses = posesOfPushedBodies(objects);
 
   // Kinematic bodies first, so a dynamic body's unswept move test sees them where this tick leaves them.
   for (const auto* object : objects)
@@ -194,14 +193,18 @@ void PhysicsSystem::stepKinematic(const Object& object, const float dt)
   kinematicMotion::step(*body, *transform, dt);
 }
 
-PhysicsSystem::Poses PhysicsSystem::posesOfPushedBodies(const ObjectManager& objectManager)
+PhysicsSystem::Poses PhysicsSystem::posesOfPushedBodies(const std::vector<Object*>& objects)
 {
   Poses poses;
-  for (const auto* object : objectsInListOrder(objectManager, ComponentType::rigidBody))
+  for (const auto* object : objects)
   {
     const auto body = object->findComponent<RigidBody>(ComponentType::rigidBody);
-    const auto transform = object->findComponent<Transform>(ComponentType::transform);
-    if (body && transform && !body->getPendingForces().empty())
+    if (!body || body->getOwner() != object || body->getPendingForces().empty())
+    {
+      continue;
+    }
+
+    if (const auto transform = object->findComponent<Transform>(ComponentType::transform))
     {
       poses.try_emplace(body, Pose{ transform->getPosition(), orientationOf(*transform) });
     }

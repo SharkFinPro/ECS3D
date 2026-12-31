@@ -683,3 +683,71 @@ TEST(RigidBodyKinematic, ASpinTooLargeToNameATurnLeavesWhatTouchesItFinite)
   EXPECT_NEAR(box.position().y, 1.5f, 0.1f);
   EXPECT_FALSE(glm::any(glm::isnan(box.speed())));
 }
+
+TEST(RigidBodyKinematic, NestedUnderADynamicBodyItsContactsShareThatBodysIsland)
+{
+  for (const bool dynamicRoot : { true, false })
+  {
+    World world(false);
+    // A kinematic root, a dynamic child and a kinematic grandchild, or a dynamic root and a kinematic grandchild.
+    const auto root = world.box("Root", { 0, 0, 0 }, glm::vec3(1), 2.0f);
+    root.body->setKinematic(!dynamicRoot);
+    const auto child = world.box("Child", { 5, 0, 0 }, glm::vec3(1), 2.0f, root.object);
+    child.body->setKinematic(dynamicRoot);
+    const auto grandchild = world.box("Grandchild", { 5, 0, 0 }, glm::vec3(1), 2.0f, child.object);
+    grandchild.body->setKinematic(true);
+    const auto& dynamic = dynamicRoot ? root : child;
+    const auto onDynamic = cube(world, "OnDynamic", { dynamicRoot ? 0.0f : 5.0f, 1.45f, 0 });
+    const auto onGrandchild = cube(world, "OnGrandchild", { 10, 1.45f, 0 });
+
+    std::vector<std::vector<const Collider*>> islands;
+    world.collisions.observeIslands([&islands](const auto& reported) { islands = reported; });
+    world.step();
+
+    ASSERT_EQ(islands.size(), 1u) << dynamicRoot;
+    for (const auto* part : { &dynamic, &onDynamic, &grandchild, &onGrandchild })
+    {
+      const auto collider = part->object->getComponent<Collider>(ComponentType::collider);
+      EXPECT_NE(std::ranges::find(islands.front(), collider.get()), islands.front().end()) << dynamicRoot;
+    }
+  }
+}
+
+TEST(RigidBodyKinematic, AMoveForgottenUnderAChildWithoutABodyCarriesNothing)
+{
+  World world;
+  const auto platform = platformIn(world, { 1, 0.5f, 1 }, { 0, 0.5f, 0 });
+  const auto child = fixtures::addChildObject(world.scene, "Child", platform.object);
+  transformOf(child)->setPosition({ 3, 0, 0 });
+  const auto box = cube(world, "Box", { 0, 1.5f, 0 });
+  world.run(20);
+
+  kinematicMotion::forgetWrites(*world.scene.objectManager);
+  world.step();
+
+  EXPECT_LT(glm::length(box.speed()), 0.05f);
+}
+
+TEST(RigidBodyKinematic, OfManySleepersAMovingOneWakesThoseItReachesHoweverWideTheyAre)
+{
+  World world;
+  // Reaches under the platform from far to its left.
+  const auto beam = world.box("Beam", { -6, 0.5f, 0 }, { 8, 0.5f, 0.5f }, 4.0f);
+  const auto near = cube(world, "Near", { 3.6f, 0.5f, 0 });
+  const auto left = cube(world, "Left", { -30, 0.5f, 0 });
+  const auto right = cube(world, "Right", { 30, 0.5f, 0 });
+  const auto platform = platformIn(world, { 1, 0.25f, 1 }, { 2, 1.3f, 0 });
+  world.run(150);
+  for (const auto* part : { &beam, &near, &left, &right })
+  {
+    ASSERT_TRUE(part->body->isAsleep());
+  }
+
+  drive(platform, { 0.5f, 0, 0 });
+  world.run(3);
+
+  EXPECT_FALSE(beam.body->isAsleep());
+  EXPECT_FALSE(near.body->isAsleep());
+  EXPECT_TRUE(left.body->isAsleep());
+  EXPECT_TRUE(right.body->isAsleep());
+}
