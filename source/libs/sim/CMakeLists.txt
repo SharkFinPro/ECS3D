@@ -57,6 +57,8 @@ add_library(${PROJECT_NAME}
   queries/ShapeCast.cpp
   queries/ShapeCast.h
   queries/ShapeQueries.cpp
+  queries/TerrainCast.cpp
+  queries/TerrainCast.h
 )
 
 target_include_directories(${PROJECT_NAME} PUBLIC
