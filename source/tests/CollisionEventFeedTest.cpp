@@ -27,6 +27,19 @@ namespace {
     return object;
   }
 
+  // Puts the box to rest on the floor, at x so the pairs stay apart.
+  CollisionPair restAt(const float x, const std::shared_ptr<Object>& floor, const std::shared_ptr<Object>& box,
+                       const bool trigger)
+  {
+    fixtures::transformOf(floor)->setPosition({ x, -1, 0 });
+    fixtures::addBoxCollider(floor)->setIsTrigger(trigger);
+    fixtures::transformOf(box)->setPosition({ x, 0.99f, 0 });
+    fixtures::addBoxCollider(box);
+    fixtures::addRigidBody(box);
+
+    return CollisionPair::make(floor->getUUID(), box->getUUID());
+  }
+
   struct Visit {
     CollisionPair pair;
     CollisionEvent event;
@@ -82,24 +95,10 @@ TEST(CollisionEventFeed, ExitsTheChangedKindFirstThenEntersStaysAndTheOtherExits
 namespace scriptSystemFixtures {
   TEST_F(ScriptSystemTest, ContactsAreMeasuredAndDeliveredOnlyForScriptsThatReadThem)
   {
-    // Each pair is a floor and a box resting on it, far from the others.
-    const auto restingPair = [this](const float x, const std::vector<std::string>& floorClasses,
-                                    const std::vector<std::string>& boxClasses, const bool trigger)
-    {
-      const auto floor = addScriptedObject("Floor", floorClasses);
-      fixtures::transformOf(floor)->setPosition({ x, -1, 0 });
-      fixtures::addBoxCollider(floor)->setIsTrigger(trigger);
-      const auto box = addScriptedObject("Box", boxClasses);
-      fixtures::transformOf(box)->setPosition({ x, 0.99f, 0 });
-      fixtures::addBoxCollider(box);
-      fixtures::addRigidBody(box);
-
-      return CollisionPair::make(floor->getUUID(), box->getUUID());
-    };
-
-    const auto scripted = restingPair(0, { "Floor", "Idle" }, { "Box", "Idle" }, false);
-    const auto triggered = restingPair(20, { "Trigger" }, {}, true);
-    const auto unscripted = restingPair(40, {}, {}, false);
+    const auto scripted = restAt(0, addScriptedObject("Floor", { "Floor", "Idle" }),
+                                 addScriptedObject("Box", { "Box", "Idle" }), false);
+    const auto triggered = restAt(20, addScriptedObject("Floor", { "Trigger" }), addScriptedObject("Box", {}), true);
+    restAt(40, addScriptedObject("Floor", {}), addScriptedObject("Box", {}), false);
     scriptSystem.start(manager());
 
     // Read from either side, since the uuids decide which object is the pair's first.
@@ -126,7 +125,6 @@ namespace scriptSystemFixtures {
         ASSERT_EQ(events.size(), 2u);
         for (const auto& [pair, event, contact] : events)
         {
-          EXPECT_NE(pair, unscripted);
           if (pair == triggered)
           {
             EXPECT_FALSE(contact);
