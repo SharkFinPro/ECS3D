@@ -9,6 +9,8 @@ add_library(ECS3DRenderCore
   Billboard.h
   CursorLock.cpp
   CursorLock.h
+  EntryChanges.cpp
+  EntryChanges.h
   InputFocus.cpp
   InputFocus.h
   InputView.cpp

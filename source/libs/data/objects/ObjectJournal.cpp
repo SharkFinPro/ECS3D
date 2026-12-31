@@ -3,37 +3,48 @@
 #include <atomic>
 
 namespace {
-  std::atomic<uint64_t> g_noteCount{0};
-  std::array<std::atomic<const Object*>, objectJournal::capacity> g_notes{};
+  struct Ring {
+    std::atomic<uint64_t> noteCount{0};
+    std::array<std::atomic<const Object*>, objectJournal::capacity> notes{};
+  };
+
+  std::array<Ring, 2> g_rings;
+
+  Ring& ringOf(const objectJournal::Topic topic)
+  {
+    return g_rings[static_cast<std::size_t>(topic)];
+  }
 }
 
-void objectJournal::note(const Object* object)
+void objectJournal::note(const Object* object, const Topic topic)
 {
   if (!object)
   {
     return;
   }
 
-  const uint64_t slot = g_noteCount.fetch_add(1, std::memory_order_relaxed);
-  g_notes[slot % capacity].store(object, std::memory_order_relaxed);
+  auto& ring = ringOf(topic);
+  const uint64_t slot = ring.noteCount.fetch_add(1, std::memory_order_relaxed);
+  ring.notes[slot % capacity].store(object, std::memory_order_relaxed);
 }
 
-uint64_t objectJournal::position()
+uint64_t objectJournal::position(const Topic topic)
 {
-  return g_noteCount.load(std::memory_order_relaxed);
+  return ringOf(topic).noteCount.load(std::memory_order_relaxed);
 }
 
-bool objectJournal::collectSince(const uint64_t since, std::vector<const Object*>& out)
+bool objectJournal::collectSince(const uint64_t since, std::vector<const Object*>& out, const Topic topic)
 {
-  const uint64_t end = position();
+  const uint64_t end = position(topic);
   if (end - since > capacity)
   {
     return false;
   }
 
+  const auto& ring = ringOf(topic);
   for (uint64_t slot = since; slot < end; ++slot)
   {
-    out.push_back(g_notes[slot % capacity].load(std::memory_order_relaxed));
+    out.push_back(ring.notes[slot % capacity].load(std::memory_order_relaxed));
   }
 
   return true;

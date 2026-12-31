@@ -5,6 +5,7 @@
 #include <uuid.h>
 #include <algorithm>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 class ObjectManager;
@@ -48,6 +49,19 @@ public:
 
   void refresh(const ObjectManager& objectManager);
 
+  // The index of the entry whose object has this Object::getListOrder.
+  [[nodiscard]] std::optional<uint32_t> indexOf(const uint64_t listOrder) const
+  {
+    const auto found = std::ranges::lower_bound(m_listOrders, listOrder);
+
+    if (found == m_listOrders.end() || *found != listOrder)
+    {
+      return std::nullopt;
+    }
+
+    return static_cast<uint32_t>(found - m_listOrders.begin());
+  }
+
   // In getAllObjects() order.
   [[nodiscard]] const std::vector<Entry>& entries() const { return m_entries; }
 
@@ -84,6 +98,8 @@ private:
   void rebuild(const ObjectManager& objectManager);
 
   std::vector<Entry> m_entries;
+  // By entry, ascending as getAllObjects() is.
+  std::vector<uint64_t> m_listOrders;
   std::vector<const Transform*> m_ancestorTransforms;
   std::vector<uint32_t> m_lights;
   std::vector<uint32_t> m_particleEmitters;

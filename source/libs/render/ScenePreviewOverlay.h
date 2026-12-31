@@ -3,6 +3,7 @@
 
 #include <ScenePreviewWire.h>
 #include <objects/components/Component.h>
+#include <cstdint>
 #include <memory>
 #include <unordered_map>
 #include <vector>
@@ -22,11 +23,25 @@ public:
     {
       m_components[objectUUID].push_back(component);
     }
+
+    ++m_revision;
   }
 
   void clear()
   {
+    if (m_components.empty())
+    {
+      return;
+    }
+
     m_components.clear();
+    ++m_revision;
+  }
+
+  // Moves whenever what the overlay holds may have changed.
+  [[nodiscard]] uint64_t revision() const
+  {
+    return m_revision;
   }
 
   [[nodiscard]] bool empty() const
@@ -44,6 +59,7 @@ public:
 
 private:
   std::unordered_map<uuids::uuid, std::vector<std::shared_ptr<Component>>> m_components;
+  uint64_t m_revision = 0;
 };
 
 #endif //SCENEPREVIEWOVERLAY_H

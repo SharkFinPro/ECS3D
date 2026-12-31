@@ -67,6 +67,7 @@ add_executable(${PROJECT_NAME}
   AudioListenerTest.cpp
   AudioOneShotTest.cpp
   AudioSourceTest.cpp
+  EntryChangesTest.cpp
   EnvironmentTest.cpp
   BadMessageLimiterTest.cpp
   BoundsTreeTest.cpp

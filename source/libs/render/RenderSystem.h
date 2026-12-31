@@ -2,6 +2,7 @@
 #define RENDERSYSTEM_H
 
 #include "CameraCut.h"
+#include "EntryChanges.h"
 #include "LiveObjectTracker.h"
 #include "ParticleBridge.h"
 #include "PlayerViews.h"
@@ -210,13 +211,40 @@ private:
   // Refreshed by each traversal of the scene; the particle bridge reads it too.
   RenderSceneCache m_renderScene;
 
-  // Scratch of variableUpdate, by scene entry.
+  // What decides how every entry is drawn, besides the highlighted objects: a change redoes them all.
+  struct EntryInputs {
+    const GpuAssetCache* assetCache = nullptr;
+    // A reset released the render objects.
+    uint64_t resetCount = 0;
+    uint64_t previewRevision = 0;
+    std::optional<PlayerViewer<vke::ViewMask>> viewer;
+    vke::ViewMask sceneViewMask;
+
+    bool operator==(const EntryInputs&) const = default;
+  };
+
+  // By scene entry, kept between frames: only the entries in m_redo are prepared and gathered again.
   std::vector<PreparedEntry<vke::RenderObject, vke::ViewMask>> m_preparedEntries;
+  SubmissionBatch<PreparedEntry<vke::RenderObject, vke::ViewMask>, vke::ObjectSubmission> m_batch;
+  EntryChanges m_entryChanges;
+  EntryRedoList m_redo;
+  EntryInputs m_entryInputs;
+  std::vector<uuids::uuid> m_highlighted;
   std::vector<uuids::uuid> m_modelsToResolve;
-  std::vector<vke::ObjectSubmission> m_submissions;
   // An entry repeating a uuid may rebuild, and so release, a render object that is already gathered, and the renderer
   // protects released objects only from renderObjects on.
   std::vector<std::shared_ptr<vke::RenderObject>> m_keptObjects;
+
+  // Fills m_redo: every entry, or those that changed since the last frame or never settle.
+  void listEntriesToRedo(const ObjectManager& objectManager, const GpuAssetCache& assetCache,
+                         std::span<const uuids::uuid> highlightUUIDs);
+
+  // Brings m_batch up to date with the redone entries; visit is SubmissionBatch's.
+  template <typename Visit>
+  void gatherEntries(Visit&& visit);
+
+  // Records the owners of the gathered models for a pick in flight.
+  void notePickOwners() const;
 
   void prepareEntries(GpuAssetCache& assetCache, std::span<const uuids::uuid> highlightUUIDs);
 

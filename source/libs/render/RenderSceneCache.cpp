@@ -1,4 +1,5 @@
 #include "RenderSceneCache.h"
+#include <objects/Object.h>
 #include <objects/ObjectManager.h>
 
 void RenderSceneCache::refresh(const ObjectManager& objectManager)
@@ -30,6 +31,8 @@ void RenderSceneCache::rebuild(const ObjectManager& objectManager)
 
   m_entries.clear();
   m_entries.reserve(objects.size());
+  m_listOrders.clear();
+  m_listOrders.reserve(objects.size());
   m_ancestorTransforms.clear();
   m_lights.clear();
   m_particleEmitters.clear();
@@ -62,6 +65,7 @@ void RenderSceneCache::rebuild(const ObjectManager& objectManager)
     m_entries.push_back({ object.get(), gatherRenderComponents(*object), uuid, repeatsUuid, firstAncestor,
                           static_cast<uint32_t>(m_ancestorTransforms.size()) - firstAncestor });
     const auto& entry = m_entries.back();
+    m_listOrders.push_back(object->getListOrder());
 
     if (repeatsUuid)
     {

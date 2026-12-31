@@ -231,12 +231,17 @@ uses the same loader for it.
 headless `RenderComponents.h` and again only when `ObjectManager::structureRevision` or `componentRevision` moves.
 `ParticleBridge` reads the same cache.
 
-`RenderSystem::variableUpdate` takes the entries in two passes. The first, on the renderer's job pool
-(`vke::parallelRanges`), works out each entry's views and gives a render object that needs no resolving its
-transform and surface. The second, on the calling thread, gathers the models in entry order into one array
-(`SubmissionBatch.h`) and hands it to `Renderer3D::renderObjects` in one call. It does more than append only for
-an entry that repeats a uuid, has a model to resolve, a light or a terrain, a collider gizmo to draw or release, or is
-selected.
+`RenderSystem::variableUpdate` keeps each entry's `PreparedEntry` and submission between frames and redoes, in two
+passes, only the entries that may draw differently. `EntryChanges` names those `objectJournal` noted: a moved object
+with its descendants, and an object with a written `ModelRenderer` or collider render flag. `EntryRedoList` adds those
+that never settle: the ones with work for the second pass, and models hidden from their owner's camera while there is a
+viewer. Every entry is redone when the cache was rebuilt, a journal overflowed or names too much of the scene, a uuid
+repeats, or the asset cache's reset count, the scene preview, the viewer, the scene view mask or the highlighted objects
+changed. The first pass, on the renderer's job pool (`vke::parallelRanges`), works out an entry's views and gives a
+render object that needs no resolving its transform and surface. The second, on the calling thread, brings the array of
+model submissions, in entry order (`SubmissionBatch.h`), up to date; the whole array goes to
+`Renderer3D::renderObjects` in one call each frame. The second pass does more than submit only for an entry that
+repeats a uuid, has a model to resolve, a light or a terrain, a collider gizmo to draw or release, or is selected.
 Entries that repeat another's uuid, and so share its render object, are prepared after the workers and take the render
 object only in the second pass, as an entry before them may rebuild it.
 Before resolving, the files of the models still to load are read on the pool together (`ModelPreload.h` picks them;
