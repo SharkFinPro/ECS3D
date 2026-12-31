@@ -38,7 +38,8 @@ public:
 
   // The queries below share raycast's layer, trigger and ignore rules. They answer nothing for non-finite input, a
   // zero direction, a negative distance or a shape with no size, and let no exception out. maxDistance alone may be
-  // infinite, for no limit. A static mesh is not yet met by shapeCast, nor by overlapShape with a box or capsule.
+  // infinite, for no limit. A static mesh has no inside: overlapShape finds it when a triangle touches the shape, from either side, and
+  // shapeCast meets only the fronts of its triangles.
 
   // Carry shape along direction and report what it meets first, within maxDistance. A shape that starts overlapping
   // hits at distance 0 with the normal against the cast and the point at its center. Ties go as in raycast.

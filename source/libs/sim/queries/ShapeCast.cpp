@@ -1,4 +1,5 @@
 #include "ShapeCast.h"
+#include "MeshShapeQueries.h"
 #include "QueryInternal.h"
 #include "TerrainCast.h"
 #include "../collisions/NarrowPhase.h"
@@ -10,6 +11,7 @@
 #include <objects/components/collisions/CapsuleCollider.h>
 #include <objects/components/collisions/Collider.h>
 #include <objects/components/collisions/SphereCollider.h>
+#include <objects/components/collisions/StaticMeshCollider.h>
 #include <objects/components/collisions/Terrain.h>
 #include <glm/geometric.hpp>
 #include <algorithm>
@@ -32,6 +34,36 @@ namespace queryDetail {
       return a.minX <= b.maxX + clipSlack && b.minX <= a.maxX + clipSlack &&
              a.minY <= b.maxY + clipSlack && b.minY <= a.maxY + clipSlack &&
              a.minZ <= b.maxZ + clipSlack && b.minZ <= a.maxZ + clipSlack;
+    }
+
+    // The probe as the mesh queries take a shape.
+    [[nodiscard]] meshQueries::Shape meshShape(ShapeProbe& probe)
+    {
+      probe.moveTo(probe.center());
+      meshQueries::Shape shape{ .center = probe.center(), .radius = probe.radius() };
+      if (probe.kind() == QueryShape::Kind::box)
+      {
+        const BoxWorldFrame& frame = static_cast<BoxCollider&>(*probe.collider()).getWorldFrame();
+        shape.box = true;
+        shape.axes = frame.axes;
+        shape.halfExtents = frame.halfExtents;
+      }
+      else if (probe.kind() == QueryShape::Kind::capsule)
+      {
+        const auto [start, end] = static_cast<CapsuleCollider&>(*probe.collider()).getSegment();
+        shape.spine = 0.5f * (end - start);
+      }
+
+      return shape;
+    }
+
+    [[nodiscard]] std::optional<ShapeContact> castAtMesh(ShapeProbe& probe, Collider& target, const glm::vec3& dir,
+                                                         const float maxDistance)
+    {
+      const auto hit = meshQueries::castMesh(static_cast<StaticMeshCollider&>(target), meshShape(probe), dir,
+                                             maxDistance);
+
+      return hit ? std::optional(ShapeContact{ hit->point, hit->normal, hit->distance }) : std::nullopt;
     }
 
     // Exact for a sphere against a sphere or capsule: a ray against that shape grown by the radius.
@@ -221,10 +253,9 @@ namespace queryDetail {
       return terrain && collisions::intersectsTerrain(*probe.collider(), *terrain);
     }
 
-    // A static mesh has no box or capsule overlap yet, and its support is only its bounds'.
     if (collider->getColliderType() == ColliderType::staticMeshCollider)
     {
-      return false;
+      return meshQueries::shapeOverlapsMesh(static_cast<StaticMeshCollider&>(*collider), meshShape(probe));
     }
 
     return boundsMeet(probe.collider()->getBoundingBox(), collider->getBoundingBox()) &&
@@ -234,11 +265,6 @@ namespace queryDetail {
   std::optional<ShapeContact> castShape(ShapeProbe& probe, const std::shared_ptr<Collider>& collider,
                                         const Transform& transform, const glm::vec3& dir, const float maxDistance)
   {
-    if (collider->getColliderType() == ColliderType::staticMeshCollider)
-    {
-      return std::nullopt;
-    }
-
     if (shapeOverlaps(probe, collider, transform))
     {
       return ShapeContact{ probe.center(), -dir, 0.0f };
@@ -247,6 +273,11 @@ namespace queryDetail {
     if (collider->isTerrain())
     {
       return castAtTerrain(probe, collider, transform, dir, maxDistance);
+    }
+
+    if (collider->getColliderType() == ColliderType::staticMeshCollider)
+    {
+      return castAtMesh(probe, *collider, dir, maxDistance);
     }
 
     return castAtCollider(probe, *collider, dir, maxDistance);
