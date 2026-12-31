@@ -2,6 +2,8 @@
 #include "KinematicMotion.h"
 #include "objects/ConstantMotionRunner.h"
 #include "objects/components/ConstantMotion.h"
+#include "assets/AssetRegistry.h"
+#include "assets/PhysicsMaterial.h"
 #include "objects/components/collisions/Collider.h"
 #include "objects/components/collisions/StaticMeshCollider.h"
 #include "bindings/BindingContext.h"
@@ -513,6 +515,31 @@ TEST(RigidBodyKinematic, AStaticMeshStaysWhereItIsWhateverItsBodySays)
 
   EXPECT_EQ(transformOf(mesh)->getPosition(), glm::vec3(0));
   EXPECT_GT(moving.position().x, 6.0f);
+}
+
+TEST(RigidBodyKinematic, TheMaterialOnItsColliderDecidesItsFrictionAsForAnyBody)
+{
+  const auto uuid = uuids::uuid::from_string("aaaaaaaa-0000-0000-0000-000000000001").value();
+  for (const float friction : { 0.0f, 1.0f })
+  {
+    SCOPED_TRACE(friction);
+    AssetRegistry assets;
+    assets.registerAsset({ .uuid = uuid, .type = AssetType::PhysicsMaterial, .path = "Surface",
+                           .body = PhysicsMaterial{ friction, 0.0f }.serialize().dump() });
+    const auto table = std::make_shared<PhysicsMaterialTable>();
+    table->refresh(assets);
+    World world(false);
+    world.collisions.setMaterialSources(table);
+    const auto platform = platformIn(world);
+    platform.object->getComponent<Collider>(ComponentType::collider)->setMaterial(uuid);
+    const auto box = cube(world, "Box", { 0, 1, 0 });
+    world.run(20);
+
+    drive(platform, { 2, 0, 0 });
+    world.run(50);
+
+    EXPECT_NEAR(box.speed().x, friction > 0.0f ? 2.0f : 0.0f, 0.05f);
+  }
 }
 
 TEST(RigidBodyKinematic, AMoveForgottenCarriesNothing)

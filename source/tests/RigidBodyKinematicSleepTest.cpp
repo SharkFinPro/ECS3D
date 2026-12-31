@@ -1,4 +1,6 @@
 #include "KinematicFixtures.h"
+#include "assets/AssetRegistry.h"
+#include "assets/PhysicsMaterial.h"
 #include "objects/components/collisions/Collider.h"
 
 #include <glm/geometric.hpp>
@@ -143,6 +145,33 @@ TEST(RigidBodyKinematic, ASleeperHangingFromOneThatIsTeleportedWakes)
   world.step();
 
   EXPECT_FALSE(arm.body->isAsleep());
+}
+
+TEST(RigidBodyKinematic, ASleeperOnAStillOneWakesWhenItsMaterialChanges)
+{
+  const auto uuid = uuids::uuid::from_string("aaaaaaaa-0000-0000-0000-000000000001").value();
+  AssetRegistry assets;
+  const auto set = [&assets, &uuid](const float friction)
+  {
+    assets.registerAsset({ .uuid = uuid, .type = AssetType::PhysicsMaterial, .path = "Surface",
+                           .body = PhysicsMaterial{ friction, 0.0f }.serialize().dump() });
+  };
+  set(1.0f);
+  const auto table = std::make_shared<PhysicsMaterialTable>();
+  table->refresh(assets);
+  World world(false);
+  world.collisions.setMaterialSources(table);
+  const auto platform = platformIn(world);
+  platform.object->getComponent<Collider>(ComponentType::collider)->setMaterial(uuid);
+  const auto box = cube(world, "Box", { 0, 1, 0 });
+  world.run(100);
+  ASSERT_TRUE(box.body->isAsleep());
+
+  set(0.0f);
+  table->refresh(assets);
+  world.step();
+
+  EXPECT_FALSE(box.body->isAsleep());
 }
 
 TEST(RigidBodyKinematic, AMovingTriggerWakesNothing)
