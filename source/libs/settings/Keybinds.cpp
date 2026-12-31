@@ -188,6 +188,9 @@ const std::array<EditorActionInfo, editorActionCount>& editorActions()
     set(EditorAction::redo, "redo", "Redo", parseChord("Ctrl+Shift+Z"));
     set(EditorAction::deleteSelection, "deleteSelection", "Delete Selection", parseChord("Delete"));
     set(EditorAction::duplicateSelection, "duplicateSelection", "Duplicate Selection", parseChord("Ctrl+D"));
+    set(EditorAction::cutSelection, "cutSelection", "Cut Selection", parseChord("Ctrl+X"));
+    set(EditorAction::copySelection, "copySelection", "Copy Selection", parseChord("Ctrl+C"));
+    set(EditorAction::pasteClipboard, "pasteClipboard", "Paste", parseChord("Ctrl+V"));
     set(EditorAction::focusSelection, "focusSelection", "Focus Selection", parseChord("F"));
     // 1/2/3 rather than W/E/R, which the free-fly camera's WASD movement already claims.
     set(EditorAction::gizmoTranslate, "gizmoTranslate", "Gizmo: Translate", parseChord("1"));

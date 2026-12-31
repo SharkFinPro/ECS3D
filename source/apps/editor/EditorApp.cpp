@@ -791,6 +791,11 @@ void EditorApp::setupKeybinds()
       m_keybindDispatcher->stopRepeat();
     }
   }, defaultKeyHold(EditorAction::duplicateSelection));
+  m_keybindDispatcher->on(EditorAction::cutSelection, [this] { m_objectGUIManager->cutSelection(currentObjects()); });
+  m_keybindDispatcher->on(EditorAction::copySelection, [this] { m_objectGUIManager->copySelection(currentObjects()); });
+  m_keybindDispatcher->on(EditorAction::pasteClipboard, [this] {
+    m_objectGUIManager->pasteClipboard(currentObjects());
+  });
 
   // gizmo::State snapshots mode/space at drag start, so switching mode mid-drag is safe - it just applies
   // to the next drag.

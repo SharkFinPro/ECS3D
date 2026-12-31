@@ -79,6 +79,19 @@ public:
   // whether any edit was sent, so a held Ctrl+D can stop repeating once there is nothing to duplicate.
   [[nodiscard]] bool duplicateSelection(const ObjectManager* objectManager);
 
+  // Whether the matching call below would act. Copying works while read-only; cutting and pasting do not.
+  [[nodiscard]] bool canCopySelection() const;
+  [[nodiscard]] bool canCutSelection() const;
+  [[nodiscard]] bool canPaste(const ObjectManager* objectManager) const;
+
+  // Put the selected objects on the system clipboard (Ctrl+C); cutting also removes them (Ctrl+X). Both leave
+  // the clipboard alone without an object selection.
+  void copySelection(const ObjectManager* objectManager);
+  void cutSelection(const ObjectManager* objectManager);
+
+  // Adds the clipboard's objects beside the primary selected object, or at the scene root (Ctrl+V).
+  void pasteClipboard(const ObjectManager* objectManager);
+
 private:
   SceneEditCallback m_sceneEditCallback;
   AddAssetCallback m_addAssetCallback;
@@ -220,6 +233,16 @@ private:
   // them from the selection - the shared tail of requestDeleteSelection() and the context-menu/row-button
   // Delete paths.
   void performDelete(const std::vector<uuids::uuid>& targets);
+
+  void displayRowMenu(const std::shared_ptr<Object>& row);
+
+  // False, with the reason logged, when the targets could not be put on the clipboard.
+  bool performCopy(const ObjectManager& objectManager, const std::vector<uuids::uuid>& targets);
+
+  void performCut(const ObjectManager& objectManager, const std::vector<uuids::uuid>& targets);
+
+  // Adds the clipboard's objects as parent's last children (null = scene root).
+  void performPaste(const ObjectManager& objectManager, const std::shared_ptr<Object>& parent);
 
   // Sends targets as one duplicateObject op (a single target) or one batch of them (several, after
   // dropping any target whose ancestor is also a target) - the shared tail of duplicateSelection() and
