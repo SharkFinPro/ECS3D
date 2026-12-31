@@ -196,6 +196,8 @@ add_executable(${PROJECT_NAME}
   SupportFacesTest.cpp
   SceneQueryTest.cpp
   SceneQueryTreeTest.cpp
+  ShapeQueryRandomTest.cpp
+  ShapeQueryTest.cpp
   ColliderWorldTransformTest.cpp
   TransformHierarchyTest.cpp
   ColliderBindingsTest.cpp
