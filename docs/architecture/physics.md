@@ -52,7 +52,7 @@ contacts handed to the solver), `ContactSolver` (the response) and the narrow ph
 
 ### Physics materials
 
-A `PhysicsMaterial` asset holds a friction and a bounciness that replace those of whatever uses it: a collider's
+A `PhysicsMaterial` asset holds a friction (0 to 1000) and a bounciness (0 to 1) that replace those of whatever uses it: a collider's
 `material`. A uuid naming no asset counts as none and is logged
 once.
 

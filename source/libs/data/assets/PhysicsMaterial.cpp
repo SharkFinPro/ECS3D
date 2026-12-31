@@ -35,7 +35,7 @@ std::optional<PhysicsMaterial> PhysicsMaterial::loadFromJSON(const nlohmann::jso
     return std::nullopt;
   }
 
-  const auto friction = readValue(body, "friction", std::numeric_limits<float>::max());
+  const auto friction = readValue(body, "friction", maxFriction);
   const auto bounciness = readValue(body, "bounciness", 1.0f);
   if (!friction || !bounciness)
   {

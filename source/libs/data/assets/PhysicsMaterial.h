@@ -12,6 +12,9 @@ class AssetRegistry;
 
 // The body of a PhysicsMaterial asset.
 struct PhysicsMaterial {
+  // Keeps the product the pair's friction is taken from within a float.
+  static constexpr float maxFriction = 1000.0f;
+
   float friction = 0.5f;
   float bounciness = 0.0f;
 
@@ -19,7 +22,7 @@ struct PhysicsMaterial {
 
   [[nodiscard]] nlohmann::json serialize() const;
 
-  // Nothing unless friction is a finite number of 0 or more and bounciness one from 0 to 1.
+  // Nothing unless friction is a number from 0 to maxFriction and bounciness one from 0 to 1.
   [[nodiscard]] static std::optional<PhysicsMaterial> loadFromJSON(const nlohmann::json& body);
 };
 
