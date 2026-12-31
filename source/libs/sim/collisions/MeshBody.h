@@ -26,6 +26,9 @@ namespace collisions::detail {
 
     [[nodiscard]] const glm::vec3& center() const { return m_center; }
 
+    // Whether the body has a circular edge, as a cylinder does.
+    [[nodiscard]] bool hasRim() const { return m_rim; }
+
     // The point of the body's surface furthest along direction, which has unit length.
     [[nodiscard]] glm::vec3 surfacePoint(const glm::vec3& direction) const;
 
@@ -65,6 +68,7 @@ namespace collisions::detail {
     glm::vec3 m_end{ 0 };
     float m_radius = 0.0f;
     bool m_round = false;
+    bool m_rim = false;
     glm::vec3 m_center{ 0 };
 
     std::vector<glm::vec3> m_feature;
