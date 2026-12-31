@@ -39,7 +39,7 @@ public:
   static void catchUp(RigidBody& body, const Transform& transform, float dt);
 
   // A change of velocity at position, in units per tick like the velocity it is added to. Mass does not scale
-  // it: off the center it turns the body as far as an impulse of mass times the change would. The spin is
+  // it: off the center of mass it turns the body as far as an impulse of mass times the change would. The spin is
   // stored in degrees per second, which is what needs dt.
   static void applyVelocityChange(RigidBody& body, const Transform& transform, const glm::vec3& velocityChange,
                                   const glm::vec3& position, float dt);
@@ -70,6 +70,11 @@ public:
   [[nodiscard]] static std::optional<glm::mat3> worldInverseInertia(const RigidBody& body, const Transform& transform);
 
 private:
+  static void stepKinematic(const Object& object, float dt);
+
+  // Whether the object's body is its own and one physics moves.
+  [[nodiscard]] static bool integrates(const Object& object, const RigidBody* body);
+
   // Where a body with queued forces was before the step moved anything, which is what their positions were
   // taken against.
   struct Pose {

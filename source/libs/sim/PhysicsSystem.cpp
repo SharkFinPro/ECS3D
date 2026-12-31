@@ -1,6 +1,8 @@
 #include "PhysicsSystem.h"
+#include "CenterOfMass.h"
 #include "ComponentAccess.h"
 #include "InertiaTensor.h"
+#include "KinematicMotion.h"
 #include "UnsweptMotion.h"
 #include <objects/Object.h>
 #include <objects/ObjectManager.h>
@@ -22,6 +24,7 @@ namespace {
     uint64_t geometryRevision;
     bool trigger;
     uint8_t lockedRotation;
+    glm::vec3 centerOfMass;
     std::optional<glm::mat3> inverse;
   };
 
@@ -115,6 +118,12 @@ void PhysicsSystem::fixedUpdate(const ObjectManager& objectManager, const float 
   const auto objects = objectsInListOrder(objectManager, ComponentType::rigidBody);
   const auto poses = posesOfPushedBodies(objects);
 
+  // Kinematic bodies first, so a dynamic body's unswept move test sees them where this tick leaves them.
+  for (const auto* object : objects)
+  {
+    stepKinematic(*object, dt);
+  }
+
   // In list order: a body's unswept move test sees the bodies stepped before it where they moved to.
   for (const auto* object : objects)
   {
@@ -122,7 +131,7 @@ void PhysicsSystem::fixedUpdate(const ObjectManager& objectManager, const float 
     const auto transform = object->findComponent<Transform>(ComponentType::transform);
 
     // A body instance another object took over is that object's to integrate.
-    if (!rigidBody || !transform || rigidBody->getOwner() != object)
+    if (!transform || !integrates(*object, rigidBody))
     {
       continue;
     }
@@ -150,6 +159,31 @@ void PhysicsSystem::fixedUpdate(const ObjectManager& objectManager, const float 
     rigidBody->setSkippedStep(false);
     step(unswept, *rigidBody, *transform, poses, dt);
   }
+}
+
+bool PhysicsSystem::integrates(const Object& object, const RigidBody* body)
+{
+  return body && body->getOwner() == &object && !body->isKinematic();
+}
+
+void PhysicsSystem::stepKinematic(const Object& object, const float dt)
+{
+  const auto body = object.findComponent<RigidBody>(ComponentType::rigidBody);
+  const auto transform = object.findComponent<Transform>(ComponentType::transform);
+  const auto* collider = componentAccess::own<Collider>(object, ComponentType::collider);
+  if (!body || !body->isKinematic() || !transform || body->getOwner() != &object ||
+      (collider && collider->isStaticSurface()))
+  {
+    return;
+  }
+
+  body->clearPendingForces();
+  body->wake();
+  body->setFalling(false);
+  body->setNextFalling(false);
+  body->setSupportNormal(glm::vec3(0));
+  body->setNextSupportNormal(glm::vec3(0));
+  kinematicMotion::step(*body, *transform, dt);
 }
 
 PhysicsSystem::Poses PhysicsSystem::posesOfPushedBodies(const std::vector<Object*>& objects)
@@ -257,7 +291,7 @@ void PhysicsSystem::applyGravity(RigidBody& body, const Transform& transform, co
 {
   if (body.getDoGravity())
   {
-    applyVelocityChange(body, transform, gravityStep(body, dt), transform.getPosition(), dt);
+    applyVelocityChange(body, transform, gravityStep(body, dt), centerOfMass::worldOf(body, transform), dt);
   }
 }
 
@@ -304,7 +338,10 @@ void PhysicsSystem::integrate(UnsweptMoveTest& unswept, RigidBody& body, Transfo
   if (angularSpeed >= restAngularSpeed)
   {
     const auto turn = glm::angleAxis(glm::radians(angularSpeed) * dt, angularVelocity / angularSpeed);
-    transform.setWorldRotation(glm::degrees(glm::eulerAngles(turn * orientationOf(transform))));
+    centerOfMass::turnAbout(body, transform, [&transform, &turn]
+    {
+      transform.setWorldRotation(glm::degrees(glm::eulerAngles(turn * orientationOf(transform))));
+    });
   }
 
   dampAngular(body, dt);
@@ -322,7 +359,7 @@ void PhysicsSystem::applyVelocityChange(RigidBody& body, const Transform& transf
     body.setNextFalling(true);
   }
 
-  const auto r = position - transform.getPosition();
+  const auto r = position - centerOfMass::worldOf(body, transform);
   if (glm::length(r) <= minLeverArm)
   {
     return;
@@ -355,6 +392,7 @@ std::optional<glm::mat3> PhysicsSystem::worldInverseInertia(const RigidBody& bod
   uint64_t geometryRevision = 0;
   bool trigger = false;
   const uint8_t lockedRotation = body.getLockedRotation();
+  const auto centerOfMass = body.getCenterOfMass();
 
   if (cacheable)
   {
@@ -370,7 +408,7 @@ std::optional<glm::mat3> PhysicsSystem::worldInverseInertia(const RigidBody& bod
 
     if (const auto found = cache.find(&body); found != cache.end() && found->second.worldID == worldID &&
         found->second.geometryRevision == geometryRevision && found->second.trigger == trigger &&
-        found->second.lockedRotation == lockedRotation)
+        found->second.lockedRotation == lockedRotation && found->second.centerOfMass == centerOfMass)
     {
       return found->second.inverse;
     }
@@ -380,7 +418,7 @@ std::optional<glm::mat3> PhysicsSystem::worldInverseInertia(const RigidBody& bod
 
   if (cacheable)
   {
-    cache[&body] = { worldID, geometryRevision, trigger, lockedRotation, inverse };
+    cache[&body] = { worldID, geometryRevision, trigger, lockedRotation, centerOfMass, inverse };
   }
 
   return inverse;
@@ -394,7 +432,7 @@ void PhysicsSystem::clearInertiaCache()
 
 std::optional<glm::mat3> PhysicsSystem::computeWorldInverseInertia(const RigidBody& body, const Transform& transform)
 {
-  auto inertiaTensor = inertia::worldTensor(body.getOwner(), transform);
+  auto inertiaTensor = inertia::worldTensor(body.getOwner(), transform, body.getCenterOfMass());
 
   // With rotation locked, the response is the inverse of the free block of the tensor, not the free part of the
   // whole inverse. A one on each locked diagonal inverts that block alone, and is zeroed afterwards.

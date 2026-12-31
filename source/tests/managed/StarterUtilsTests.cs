@@ -352,6 +352,18 @@ public unsafe class StarterUtilsTests : IDisposable
       .ToArray();
 
   [Fact]
+  public void PlayerScript_SteersAtTheCenterOfMass()
+  {
+    var player = NewPlayer();
+    FakeNatives.Set("RigidBody.getWorldCenterOfMass", new Vector3(3f, -4f, 5f));
+
+    Step(player);
+
+    var call = FakeNatives.Calls.Last(c => c.StartsWith("RigidBody.applyForce(", StringComparison.Ordinal));
+    Assert.EndsWith(",3,-4,5,3)", call);
+  }
+
+  [Fact]
   public void PlayerScript_LooksWithTheRightButtonOnlyUnlessTheCursorLockIsOn()
   {
     var player = NewPlayer();
