@@ -29,6 +29,7 @@
 #include <InputView.h>
 #include <PostProcessingBlend.h>
 #include <PostProcessingConversion.h>
+#include <GraphicsQualityConversion.h>
 #include <RenderQualityConversion.h>
 #include <objects/CameraSelection.h>
 #include <NetClient.h>
@@ -112,6 +113,7 @@ ClientApp::ClientApp(ConnectOptions options)
   m_renderSystem = std::make_shared<RenderSystem>();
   m_renderSystem->setTerrainStore(m_terrainStore);
   m_renderSystem->setView(m_sceneView);
+  m_renderSystem->setLimits(toRenderLimits(m_graphicsQuality));
   m_audio = std::make_unique<AudioPlayback>(*m_assetRegistry);
   m_windowStateListener = m_renderer->getWindow()->on<vke::WindowStateEvent>(
     [this](const vke::WindowStateEvent& event) {
@@ -671,12 +673,13 @@ void ClientApp::createRenderer()
   // Without this the engine ray traces wherever the device can; it ignores the request elsewhere.
   const auto renderingType = renderingSettings::load(*m_settings, renderingSettings::clientKey);
 
-  // Model and texture detail is one choice for both apps, set in the editor and only read here.
+  // Graphics quality and model and texture detail are one choice for both apps, set in the editor and only read here.
   const SettingsStore shared(SettingsStore::defaultFile());
   const auto quality = renderQualitySettings::load(shared);
+  m_graphicsQuality = graphicsQualitySettings::load(shared);
 
   // The client is a lightweight view, so no custom ImGui style.
-  const vke::EngineConfig engineConfig {
+  vke::EngineConfig engineConfig {
     .window {
       .width = 1280,
       .height = 720,
@@ -705,6 +708,8 @@ void ClientApp::createRenderer()
     }
   };
 
+  setGraphicsQuality(engineConfig.rendering, m_graphicsQuality);
+
   m_renderer = std::make_shared<vke::VulkanEngine>(engineConfig);
   const auto postProcessing = postProcessingSettings::load(*m_settings, postProcessingSettings::clientKeys);
 
@@ -712,8 +717,11 @@ void ClientApp::createRenderer()
     .name = "Scene View",
     .presentation = vke::ViewPresentation::mainWindow,
     .camera = m_renderer->getCamera(),
+    .directionalShadows = drawsDirectionalShadows(m_graphicsQuality),
     .shading = toViewShading(renderingType),
-    .postProcess = toPostProcessSettings(postProcessing)
+    .postProcess = toPostProcessSettings(
+      graphicsQualitySettings::limitPostProcessing(postProcessing, m_graphicsQuality)),
+    .resolution = toRenderResolution(m_graphicsQuality)
   });
 
   logFramePacing(vsync);
@@ -721,6 +729,8 @@ void ClientApp::createRenderer()
     renderingSettings::supportedType(renderingType, m_renderer->getRenderingManager()->supportsRayTracing())));
   Log::info(LogCategory::client, "Render quality: " + renderQualitySettings::describe(
     withActiveCompression(quality, m_renderer->getAssetManager()->getTextureCompression())));
+  Log::info(LogCategory::client, "Graphics quality: " + graphicsQualitySettings::describe(
+    { m_graphicsQuality, quality }, m_renderer->getGpuCapabilities().textureCompression));
   Log::info(LogCategory::client, "Post processing: " + postProcessingSettings::describe(postProcessing));
 
   // ImGui lives in the VulkanEngine library, so this executable's copy of the context pointer starts null.
@@ -814,9 +824,10 @@ void ClientApp::applyScenePostProcessing() const
 {
   const auto scene = m_sceneManager->getCurrentScene();
   const glm::vec3 camera = cameraPositionOf(m_renderSystem->viewParams(*m_assetCache).view);
-  auto settings = toPostProcessSettings(blendPostProcessing(
+  const auto blended = blendPostProcessing(
     postProcessingSettings::load(*m_settings, postProcessingSettings::clientKeys),
-    scene ? scene->getObjectManager().get() : nullptr, camera, &m_renderSystem->scenePreview()));
+    scene ? scene->getObjectManager().get() : nullptr, camera, &m_renderSystem->scenePreview());
+  auto settings = toPostProcessSettings(graphicsQualitySettings::limitPostProcessing(blended, m_graphicsQuality));
   settings.fog = m_sceneView->getPostProcessSettings().fog;
 
   m_sceneView->setPostProcessSettings(settings);

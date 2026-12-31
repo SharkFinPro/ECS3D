@@ -5,6 +5,7 @@
 #include "LiveObjectTracker.h"
 #include "ParticleBridge.h"
 #include "PlayerViews.h"
+#include "RenderLimits.h"
 #include "RenderSceneCache.h"
 #include "ScenePreviewOverlay.h"
 #include "TerrainShadowVotes.h"
@@ -53,6 +54,9 @@ public:
 
   // What the particle emitters need besides the objects themselves; the app sets it before each variableUpdate.
   void setParticleFrame(const ParticleFrameContext& context);
+
+  // Caps what the scene asks for, from the next variableUpdate. The isolated particle preview is not capped.
+  void setLimits(const RenderLimits& limits);
 
   [[nodiscard]] std::optional<ParticlePreviewStatus> particlePreviewStatus(const uuids::uuid& emitter) const;
 
@@ -226,6 +230,11 @@ private:
 
   void submitModel(std::size_t index, const RenderComponents& components, GpuAssetCache& assetCache,
                    std::span<const uuids::uuid> highlightUUIDs);
+
+  // Gives the bridge this frame's limits, with the camera they are measured from.
+  void limitParticles(const GpuAssetCache& assetCache);
+
+  RenderLimits m_limits;
   ParticleBridge m_particleBridge;
   ParticleFrameContext m_particleFrame;
   ScenePreviewOverlay m_scenePreview;

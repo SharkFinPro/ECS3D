@@ -1,6 +1,7 @@
 #ifndef CLIENTAPP_H
 #define CLIENTAPP_H
 
+#include <GraphicsQualitySettings.h>
 #include <VulkanEngine/components/window/Window.h>
 #include <CursorLock.h>
 #include <DriftDetector.h>
@@ -103,6 +104,8 @@ private:
   std::shared_ptr<ProjectPacker> m_projectPacker;
 
   std::unique_ptr<SettingsStore> m_settings;
+  // The editor's graphics quality preferences, as of this start.
+  graphicsQualitySettings::GraphicsQuality m_graphicsQuality;
 
   std::shared_ptr<vke::VulkanEngine> m_renderer;
   std::unique_ptr<input::KeyEventRecorder> m_keyEventRecorder;

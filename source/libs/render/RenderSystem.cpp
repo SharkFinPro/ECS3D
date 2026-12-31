@@ -28,6 +28,7 @@
 #include <glm/common.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
+#include <glm/matrix.hpp>
 #include <Log.h>
 #include <algorithm>
 #include <cstddef>
@@ -96,9 +97,9 @@ namespace {
   // The engine throws above its maximum, so the component's clamp must stay inside it.
   static_assert(LightRenderer::maxShadowSoftness <= vke::s_maxShadowFilterRadius);
 
-  void applyShadowSettings(vke::Light& light, const LightRenderer& data)
+  void applyShadowSettings(vke::Light& light, const LightRenderer& data, const RenderLimits& limits)
   {
-    light.setCastsShadows(data.getCastsShadows());
+    light.setCastsShadows(limitedCastsShadows(limits, data.getLightType(), data.getCastsShadows()));
     light.setShadowFilterRadius(data.getShadowSoftness());
   }
 }
@@ -116,6 +117,21 @@ void RenderSystem::setTerrainStore(std::shared_ptr<const terrain::TerrainStore> 
 void RenderSystem::setParticleFrame(const ParticleFrameContext& context)
 {
   m_particleFrame = context;
+}
+
+void RenderSystem::setLimits(const RenderLimits& limits)
+{
+  m_limits = limits;
+}
+
+void RenderSystem::limitParticles(const GpuAssetCache& assetCache)
+{
+  // Last frame's camera where the app moves it after this update.
+  const glm::vec3 camera = m_limits.particleDistance > 0.0f
+    ? glm::vec3(glm::inverse(viewParams(assetCache).view)[3])
+    : glm::vec3(0.0f);
+
+  m_particleBridge.setLimits(m_limits.particleAmount, m_limits.particleDistance, camera);
 }
 
 std::optional<ParticlePreviewStatus> RenderSystem::particlePreviewStatus(const uuids::uuid& emitter) const
@@ -470,7 +486,7 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
         light.spotLight->setPosition(transform->getPosition());
         light.spotLight->setRange(lightRenderer->getRange());
 
-        applyShadowSettings(*light.spotLight, *lightRenderer);
+        applyShadowSettings(*light.spotLight, *lightRenderer, m_limits);
 
         lightingManager->renderLight(light.spotLight);
       }
@@ -481,9 +497,9 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
         light.directionalLight->setDiffuse(lightRenderer->getDiffuse());
         light.directionalLight->setSpecular(lightRenderer->getSpecular());
         light.directionalLight->setDirection(guardDirection(lightRenderer->getDirection(), glm::vec3(0.0f, -1.0f, 0.0f)));
-        light.directionalLight->setShadowDistance(lightRenderer->getShadowDistance());
+        light.directionalLight->setShadowDistance(limitedShadowDistance(m_limits, lightRenderer->getShadowDistance()));
 
-        applyShadowSettings(*light.directionalLight, *lightRenderer);
+        applyShadowSettings(*light.directionalLight, *lightRenderer, m_limits);
 
         lightingManager->renderLight(light.directionalLight);
       }
@@ -496,7 +512,7 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
         light.pointLight->setPosition(transform->getPosition());
         light.pointLight->setRange(lightRenderer->getRange());
 
-        applyShadowSettings(*light.pointLight, *lightRenderer);
+        applyShadowSettings(*light.pointLight, *lightRenderer, m_limits);
 
         lightingManager->renderLight(light.pointLight);
       }
@@ -643,9 +659,11 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
 
     // Only the fog is the scene's; the rest is the user's preferences, which the apps set.
     auto postProcess = m_view->getPostProcessSettings();
-    postProcess.fog = environment ? toRendererFog(environment->getFog()) : vke::FogSettings{};
+    postProcess.fog = viewFog(environment, m_limits);
     m_view->setPostProcessSettings(postProcess);
   }
+
+  limitParticles(assetCache);
 
   // Particle systems submitted after the compute is recorded are ignored, so they go in before render().
   m_particleBridge.update(m_renderScene, assetCache, highlightUUIDs, m_particleFrame, m_sceneViewMask,

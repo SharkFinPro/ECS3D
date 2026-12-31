@@ -277,16 +277,25 @@ Open Window, then Settings. It has six sections.
 - Viewport: camera speed, View Distance, Show Grid, the Stats readout (frame, server tick and network figures in
   the viewport corner), Preview effects (looping particle effects play while the scene is stopped) and the gizmo
   snap options. The grid shows only through the Editor Camera.
-- Display: Vertical sync and a frame rate limit (10 to 1000 fps, or Unlimited frame rate). Type a limit and press
+- Display: Graphics quality, then frame pacing and the rest. Graphics quality trades looks for speed and memory
+  without changing the scene, for the editor as you change it and for the client from its next start. Preset sets all
+  of it at once: Minimal turns shadows, fog, bloom, particles, specular highlights and temporal anti-aliasing off;
+  Low and Medium cap them; High, the default, caps nothing. Once any value differs from a preset's, it reads Custom.
+  Below it are the render resolution (a percentage of the window or a target height), MSAA and whether temporal
+  anti-aliasing is allowed, shadows, specular highlights, fog, whether bloom is allowed, and particles. With the ray
+  tracing rendering type, map size, cascades, shadow distance, filter samples, shadowed lights and small-object shadows
+  do not change ray traced shadows (only the fog's); Cast by does. Then Models and
+  textures: Level of detail draws distant models with fewer triangles (Allowed error says how far off they may look,
+  from 0.5 to 8 pixels; Model detail caps how fine models are, though those of about 2000 triangles or fewer stay
+  whole), Largest texture limits texture size, and Compress textures saves memory with a slight tint in places, from
+  the next start of either app. Reset graphics quality restores High. A preset does not change anything below this
+  block.
+
+  Vertical sync and a frame rate limit (10 to 1000 fps, or Unlimited frame rate). Type a limit and press
   Enter or click away to apply it. The section shows the present mode in use; if the display cannot turn vsync off,
   it says so. Motion has the Interpolation delay: how far behind the server moving objects are drawn (0 to 250 ms,
   default 60; 0 shows updates as they arrive). Below that, Rendering has a Rendering type: Deferred (the default, which stays fast with many
-  lights), Forward, or Ray tracing where the device can. It is a local setting the editor remembers. Models and
-  textures trades detail for speed and memory, for the editor as you change it and for the client from its next start:
-  Level of detail draws distant models with fewer triangles (Allowed error says how far off they may look, from 0.5 to
-  8 pixels; Model detail caps how fine models are, though those of about 2000 triangles or fewer stay whole), Largest
-  texture limits texture size, and Compress textures saves memory with a slight tint in places, from the next start
-  of either app. Level of detail and Compress textures are on by default. Post processing has temporal
+  lights), Forward, or Ray tracing where the device can. It is a local setting the editor remembers. Post processing has temporal
   anti-aliasing (with the share of each new frame; less is smoother but trails more), the tone mapping operator,
   exposure in EV (manual, or added to the automatic one) and bloom (intensity and threshold). It applies to the Scene
   View and the Particle Preview; a scene's Post Processing components go over it in the Scene View. By default

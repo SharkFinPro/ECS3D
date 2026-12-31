@@ -4,6 +4,9 @@
 #include <objects/components/ParticleEmitter.h>
 #include <scenes/SceneManager.h>
 
+#include <glm/geometric.hpp>
+#include <glm/vec3.hpp>
+
 #include <cmath>
 #include <cstdint>
 #include <optional>
@@ -30,8 +33,34 @@ struct ParticlePlaybackFrame
   bool effectLoaded = true;
   bool effectLooping = true;
   bool finished = false;
+  // Stands still and is not submitted: a looping effect beyond the particle distance.
+  bool frozen = false;
   ParticlePreviewOverride preview{};
 };
+
+// A limit of 0 is no limit.
+[[nodiscard]] inline bool beyondParticleDistance(const glm::vec3& emitter, const glm::vec3& camera, const float limit)
+{
+  return limit > 0.0f && glm::distance(emitter, camera) > limit;
+}
+
+// An amount of 0 draws nothing and keeps no playback state.
+[[nodiscard]] inline bool dropsEveryParticle(const float amount)
+{
+  return amount <= 0.0f;
+}
+
+struct ParticleDistanceCull
+{
+  bool frozen = false;
+  bool hidden = false;
+};
+
+// Too far away, a looping effect stands still. A finite one runs on in no view, so that it finishes.
+[[nodiscard]] inline ParticleDistanceCull cullByParticleDistance(const bool distant, const bool effectLooping)
+{
+  return { .frozen = distant && effectLooping, .hidden = distant };
+}
 
 struct ParticlePlaybackActions
 {
@@ -123,8 +152,8 @@ public:
       }
     }
 
-    actions.draw = true;
-    actions.advance = advanceFor(emitter, frame, preview);
+    actions.draw = !frame.frozen;
+    actions.advance = frame.frozen ? 0.0f : advanceFor(emitter, frame, preview);
     return actions;
   }
 

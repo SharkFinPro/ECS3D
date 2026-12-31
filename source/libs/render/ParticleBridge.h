@@ -5,6 +5,7 @@
 #include "PlayerViews.h"
 #include <scenes/SceneManager.h>
 #include <glm/mat4x4.hpp>
+#include <glm/vec3.hpp>
 #include <VulkanEngine/components/renderingManager/ViewMask.h>
 #include <chrono>
 #include <cstddef>
@@ -84,6 +85,10 @@ struct ParticlePreviewStatus
 // before the frame's render().
 class ParticleBridge {
 public:
+  // What update() caps: the share of each effect's particles (0 builds nothing) and the distance from camera past
+  // which an effect is not drawn (0 is no limit). updateIsolated is never capped.
+  void setLimits(float amount, float distance, const glm::vec3& camera);
+
   // renderScene must be refreshed this frame.
   void update(const RenderSceneCache& renderScene, GpuAssetCache& assetCache,
               std::span<const uuids::uuid> highlightUUIDs, const ParticleFrameContext& context, vke::ViewMask viewMask,
@@ -109,6 +114,8 @@ private:
     // The body whose failure was logged, so one broken body is reported once however often it is retried.
     std::shared_ptr<const ParticleEffect> reportedFailure;
     bool emitting = false;
+    // The particle amount its systems are described with.
+    float amount = 1.0f;
     uint64_t lastSeenFrame = 0;
 
     void clear();
@@ -122,6 +129,9 @@ private:
   // Forgets every effect, which re-describes its systems, after a reset released their textures or an asset edit may
   // have added or removed one.
   void applyAssetChanges(const GpuAssetCache& assetCache);
+
+  // Makes every scene instance describe its systems again.
+  void forgetSceneEffects();
 
   [[nodiscard]] static std::optional<ParticlePreviewStatus> statusOf(const Instance& instance);
 
@@ -141,6 +151,9 @@ private:
   std::unordered_map<uuids::uuid, Instance> m_instances;
   Instance m_isolated;
   ParticleEmitter m_isolatedEmitter;
+  float m_amount = 1.0f;
+  float m_distance = 0.0f;
+  glm::vec3 m_camera{ 0.0f };
   std::optional<std::chrono::steady_clock::time_point> m_lastUpdate;
   std::optional<std::chrono::steady_clock::time_point> m_isolatedLastUpdate;
   uint64_t m_frame = 0;

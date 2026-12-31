@@ -686,3 +686,62 @@ TEST(ParticlePlaybackTest, ANilIsolatedEffectDestroysTheInstance)
   EXPECT_FALSE(actions.draw);
   EXPECT_FALSE(playback.hasInstance());
 }
+
+TEST(ParticlePlaybackTest, TheDistanceLimitIsMeasuredFromTheCamera)
+{
+  const glm::vec3 camera(10.0f, 0.0f, 0.0f);
+
+  EXPECT_TRUE(beyondParticleDistance(glm::vec3(31.0f, 0.0f, 0.0f), camera, 20.0f));
+  EXPECT_FALSE(beyondParticleDistance(glm::vec3(29.0f, 0.0f, 0.0f), camera, 20.0f));
+  EXPECT_FALSE(beyondParticleDistance(glm::vec3(1e6f, 0.0f, 0.0f), camera, 0.0f));
+  EXPECT_FALSE(beyondParticleDistance(glm::vec3(std::numeric_limits<float>::quiet_NaN()), camera, 20.0f));
+}
+
+TEST(ParticlePlaybackTest, AnAmountOfZeroDropsEveryParticle)
+{
+  EXPECT_TRUE(dropsEveryParticle(0.0f));
+  EXPECT_FALSE(dropsEveryParticle(0.25f));
+  EXPECT_FALSE(dropsEveryParticle(1.0f));
+}
+
+TEST(ParticlePlaybackTest, OnlyALoopingEffectFreezesPastTheDistance)
+{
+  EXPECT_TRUE(cullByParticleDistance(true, true).frozen);
+  EXPECT_FALSE(cullByParticleDistance(true, false).frozen);
+  EXPECT_FALSE(cullByParticleDistance(false, true).frozen);
+  EXPECT_FALSE(cullByParticleDistance(false, false).frozen);
+}
+
+TEST(ParticlePlaybackTest, EveryEffectPastTheDistanceIsHidden)
+{
+  EXPECT_TRUE(cullByParticleDistance(true, true).hidden);
+  EXPECT_TRUE(cullByParticleDistance(true, false).hidden);
+  EXPECT_FALSE(cullByParticleDistance(false, true).hidden);
+  EXPECT_FALSE(cullByParticleDistance(false, false).hidden);
+}
+
+TEST(ParticlePlaybackTest, AFrozenEmitterStandsStillAndResumes)
+{
+  ParticleEmitter emitter;
+  emitter.setEffect(effectA());
+  ParticlePlayback playback;
+
+  auto frozen = runningFrame();
+  frozen.frozen = true;
+
+  const auto first = playback.step(emitter, frozen);
+  EXPECT_TRUE(first.create);
+  EXPECT_FALSE(first.draw);
+  EXPECT_FLOAT_EQ(first.advance, 0.0f);
+
+  const auto near = playback.step(emitter, runningFrame());
+  EXPECT_FALSE(near.create);
+  EXPECT_FALSE(near.restart);
+  EXPECT_TRUE(near.draw);
+  EXPECT_FLOAT_EQ(near.advance, 0.5f);
+
+  const auto again = playback.step(emitter, frozen);
+  EXPECT_FALSE(again.destroy);
+  EXPECT_FALSE(again.draw);
+  EXPECT_FLOAT_EQ(again.advance, 0.0f);
+}

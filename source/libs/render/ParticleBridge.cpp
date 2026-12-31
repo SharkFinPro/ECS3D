@@ -1,6 +1,7 @@
 #include "ParticleBridge.h"
 #include "GpuAssetCache.h"
 #include "ParticleDescription.h"
+#include "RenderLimits.h"
 #include "RenderSceneCache.h"
 #include <assets/AssetRegistry.h>
 #include <objects/components/ParticleEmitter.h>
@@ -25,9 +26,12 @@ namespace {
            glm::scale(glm::mat4(1.0f), transform.getScale());
   }
 
-  vke::ParticleEmitterDescription describe(const ParticleLayer& layer, GpuAssetCache& assetCache)
+  vke::ParticleEmitterDescription describe(const ParticleLayer& layer, GpuAssetCache& assetCache, const float amount)
   {
-    return describeParticleLayer(layer, layer.texture ? assetCache.getTexture(*layer.texture) : nullptr);
+    auto description = describeParticleLayer(layer, layer.texture ? assetCache.getTexture(*layer.texture) : nullptr);
+    scaleParticleAmount(description, amount);
+
+    return description;
   }
 }
 
@@ -54,6 +58,18 @@ void ParticleBridge::Instance::setEmitting(const bool emit)
   }
 }
 
+void ParticleBridge::setLimits(const float amount, const float distance, const glm::vec3& camera)
+{
+  m_distance = distance;
+  m_camera = camera;
+
+  if (const float limited = limitedParticleAmount(amount); limited != m_amount)
+  {
+    m_amount = limited;
+    forgetSceneEffects();
+  }
+}
+
 void ParticleBridge::update(const RenderSceneCache& renderScene, GpuAssetCache& assetCache,
                             const std::span<const uuids::uuid> highlightUUIDs, const ParticleFrameContext& context,
                             const vke::ViewMask viewMask, const ScenePreviewOverlay* scenePreview,
@@ -69,6 +85,13 @@ void ParticleBridge::update(const RenderSceneCache& renderScene, GpuAssetCache& 
   const auto* registry = assetCache.getAssetRegistry();
 
   applyAssetChanges(assetCache);
+
+  // Dropping the playback state too makes the instances start as if just loaded once particles are allowed again.
+  if (dropsEveryParticle(m_amount))
+  {
+    m_instances.clear();
+    return;
+  }
 
   RenderComponents previewStorage;
 
@@ -88,6 +111,7 @@ void ParticleBridge::update(const RenderSceneCache& renderScene, GpuAssetCache& 
 
     auto& instance = m_instances[uuid];
     instance.lastSeenFrame = m_frame;
+    instance.amount = m_amount;
 
     ParticlePlaybackFrame frame = particlePlaybackFrame(
       context, uuid, std::ranges::find(highlightUUIDs, uuid) != highlightUUIDs.end());
@@ -96,12 +120,16 @@ void ParticleBridge::update(const RenderSceneCache& renderScene, GpuAssetCache& 
     frame.effectLooping = !effect || !effect->finiteDuration();
     frame.finished = instanceFinished(instance);
 
+    const bool distant = beyondParticleDistance(components.transform->getPosition(), m_camera, m_distance);
+    const ParticleDistanceCull cull = cullByParticleDistance(distant, frame.effectLooping);
+    frame.frozen = cull.frozen;
+
     // An emitter this viewer does not see is still submitted, in no view, so its effect keeps time.
     const auto views = drawnViews(components.particleEmitter->getVisibility(), *object, viewer, viewMask)
                          .value_or(vke::ViewMask::none());
 
     step(uuid, instance, *components.particleEmitter, objectMatrix(*components.transform), effect, assetCache, frame,
-         views);
+         cull.hidden ? vke::ViewMask::none() : views);
   }
 
   // Dropping the last reference retires a system's buffers once no frame in flight uses them.
@@ -184,7 +212,11 @@ void ParticleBridge::applyAssetChanges(const GpuAssetCache& assetCache)
   m_seenResetCount = assetCache.getResetCount();
   m_seenRegistryVersion = registryVersion;
   m_isolated.effect.reset();
+  forgetSceneEffects();
+}
 
+void ParticleBridge::forgetSceneEffects()
+{
   for (auto& entry : m_instances)
   {
     entry.second.effect.reset();
@@ -252,7 +284,8 @@ void ParticleBridge::build(const uuids::uuid& uuid, Instance& instance,
     for (std::size_t i = 0; i < effect->layers.size(); ++i)
     {
       instance.systems.push_back(
-        assetManager->createParticleSystem(describe(effect->layers[i], assetCache), particleSeed(uuid, i)));
+        assetManager->createParticleSystem(describe(effect->layers[i], assetCache, instance.amount),
+                                           particleSeed(uuid, i)));
     }
   }
   catch (const std::exception& e)
@@ -278,7 +311,7 @@ void ParticleBridge::refresh(const uuids::uuid& uuid, Instance& instance,
   {
     for (std::size_t i = 0; i < instance.systems.size(); ++i)
     {
-      instance.systems[i]->setDescription(describe(effect->layers[i], assetCache));
+      instance.systems[i]->setDescription(describe(effect->layers[i], assetCache, instance.amount));
     }
   }
   catch (const std::exception& e)

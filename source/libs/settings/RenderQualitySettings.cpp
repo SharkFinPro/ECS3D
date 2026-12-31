@@ -25,13 +25,18 @@ namespace renderQualitySettings {
     }
   }
 
+  float snapPixelError(const float pixelError)
+  {
+    return std::round(pixelError * 10.0f) / 10.0f;
+  }
+
   RenderQuality clamp(RenderQuality values)
   {
     const RenderQuality defaults;
 
     values.pixelError = std::isnan(values.pixelError)
       ? defaults.pixelError
-      : std::clamp(values.pixelError, minPixelError, maxPixelError);
+      : snapPixelError(std::clamp(values.pixelError, minPixelError, maxPixelError));
     values.finestModelLevel = std::clamp(values.finestModelLevel, 0, maxModelLevel);
     values.maxTextureSize = supportedTextureSize(values.maxTextureSize);
 
@@ -44,8 +49,8 @@ namespace renderQualitySettings {
 
     return {
       .levelOfDetail = settings.get<bool>(levelOfDetailKey, defaults.levelOfDetail),
-      .pixelError = static_cast<float>(readNumber(settings, pixelErrorKey, minPixelError, maxPixelError,
-                                                  defaults.pixelError)),
+      .pixelError = snapPixelError(static_cast<float>(readNumber(settings, pixelErrorKey, minPixelError,
+                                                                 maxPixelError, defaults.pixelError))),
       .finestModelLevel = static_cast<int>(readNumber(settings, finestModelLevelKey, 0, maxModelLevel,
                                                       defaults.finestModelLevel)),
       .maxTextureSize = supportedTextureSize(settings.get<double>(maxTextureSizeKey, defaults.maxTextureSize)),

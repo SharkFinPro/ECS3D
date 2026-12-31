@@ -294,12 +294,16 @@ add_executable(${PROJECT_NAME}
   EditorViewportSettingsTest.cpp
   ClientDisplaySettingsTest.cpp
   FramePacingSettingsTest.cpp
+  GraphicsQualityConversionTest.cpp
+  GraphicsQualityPresetTest.cpp
+  GraphicsQualitySettingsTest.cpp
   InterpolationSettingsTest.cpp
   PostProcessingSettingsTest.cpp
   PostProcessingConversionTest.cpp
   PostProcessingBlendTest.cpp
   PostProcessingTest.cpp
   RenderingSettingsTest.cpp
+  RenderLimitsTest.cpp
   RenderQualitySettingsTest.cpp
   RenderQualityConversionTest.cpp
   SkyConversionTest.cpp
@@ -590,6 +594,9 @@ set(ECS3D_STB_SOURCE_DIR "${VKE_STB_INCLUDE_DIR}")
 
 add_subdirectory(player)
 
+# The renderer's resolution and sample count headers use Vulkan's types. Headers only: nothing links the loader.
+find_package(Vulkan REQUIRED)
+
 # What ECS3DTests and ECS3DIntegrationTests share, compiled once for both.
 add_library(ECS3DTestSupport STATIC
   TestScene.cpp
@@ -607,6 +614,7 @@ target_include_directories(ECS3DTestSupport PUBLIC
   # VulkanEngine's files include each other by paths rooted at its source/ directory, which the engine target
   # exports; the tests compile engine sources without linking it, so this adds that root itself.
   ${ECS3D_VULKANENGINE_SOURCE_DIR}/source
+  ${Vulkan_INCLUDE_DIRS}
 )
 
 # The *Core and ClrHelp libraries are the headless parts of the code. Do not link their parents, which would bring
