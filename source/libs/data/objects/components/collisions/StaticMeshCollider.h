@@ -40,6 +40,10 @@ public:
   // The map from the mesh's local space to the world. A negative determinant turns the mesh's winding around.
   [[nodiscard]] const glm::mat4& getWorldMatrix();
 
+  // The matrix as getWorldMatrix or the bounding box last built it, so threads read one placement while the object
+  // that carries the mesh moves. Builds it if none has.
+  [[nodiscard]] const glm::mat4& getPlacedMatrix();
+
   [[nodiscard]] nlohmann::json serialize() override;
 
   void loadFromJSON(const nlohmann::json& componentData) override;

@@ -58,6 +58,9 @@ namespace {
     [[nodiscard]] std::vector<collisions::Contact> contacts(Collider& collider,
                                                             const glm::vec3& sweep = glm::vec3(0)) const
     {
+      // As the collision system does before it asks, so that a moved ground is where it now stands.
+      static_cast<void>(mesh->getWorldMatrix());
+
       return collisions::findMeshContacts(collider, *mesh, sweep);
     }
   };
@@ -309,7 +312,11 @@ TEST(MeshContact, AFastBodyOfEachShapeIsMetAtAThinWall)
     EXPECT_NEAR(found[0].overlap(), -(6.0f - reach), tolerance) << name;
     EXPECT_NEAR(found[0].advance, 20.0f, tolerance) << name;
     EXPECT_TRUE(f.contacts(*collider).empty()) << name;
-    EXPECT_TRUE(f.contacts(*collider, -sweep).empty()) << name;
+    // Moving away, the wall is still within reach, and only as a gap that asks for nothing.
+    for (const auto& contact : f.contacts(*collider, -sweep))
+    {
+      EXPECT_NEAR(contact.overlap(), -(6.0f - reach), tolerance) << name;
+    }
   }
 }
 
@@ -319,11 +326,20 @@ TEST(MeshContact, AFastSphereIsMetAtARimItWouldClip)
   const Fixture f(positions, indices);
   const auto sphere = f.sphere({ 4.0f, 0.5f, 0.25f }, 0.5f);
 
-  const auto found = f.contacts(*sphere, { -4.0f, -0.6f, 0.0f });
+  glm::vec3 sweep(-4.0f, -0.6f, 0.0f);
+  const auto found = f.contacts(*sphere, sweep);
 
   ASSERT_FALSE(found.empty());
-  EXPECT_GT(found[0].normal().x, 0.3f);
-  EXPECT_GT(found[0].normal().y, 0.3f);
+  for (const auto& contact : found)
+  {
+    const float into = glm::dot(sweep, contact.normal()) - contact.overlap();
+    sweep -= contact.normal() * std::min(into, 0.0f);
+  }
+  const auto moved = f.sphere(glm::vec3(4.0f, 0.5f, 0.25f) + sweep, 0.5f);
+  for (const auto& contact : f.contacts(*moved))
+  {
+    EXPECT_LT(contact.overlap(), tolerance);
+  }
 }
 
 TEST(MeshContact, TheOrderOfTrianglesDoesNotChangeTheContacts)
@@ -532,4 +548,94 @@ TEST(MeshContact, AWallTheTickDoesNotReachAddsNoContactBesideTheFloor)
 
   EXPECT_EQ(f.contacts(*box).size(), 1u);
   EXPECT_EQ(f.contacts(*box, { 0.1f, 0, 0 }).size(), 2u);
+}
+
+namespace {
+  // The floor x in [-5, 0], open along x = 0 and at its ends.
+  std::pair<Positions, Indices> ledge()
+  {
+    return { { { -5, 0, -5 }, { 0, 0, -5 }, { 0, 0, 5 }, { -5, 0, 5 } }, { 0, 2, 1, 0, 3, 2 } };
+  }
+
+  // A floor x in [-5, 0] and the wall rising from it at x = 0.
+  std::pair<Positions, Indices> corner()
+  {
+    auto [positions, indices] = ledge();
+    positions.insert(positions.end(), { { 0, 5, -5 }, { 0, 5, 5 } });
+    indices.insert(indices.end(), { 1, 2, 4, 4, 2, 5 });
+
+    return { positions, indices };
+  }
+
+  void expectTheSameContacts(const std::vector<collisions::Contact>& found,
+                             const std::vector<collisions::Contact>& wanted, const std::string& what)
+  {
+    ASSERT_EQ(found.size(), wanted.size()) << what;
+    for (size_t i = 0; i < found.size(); ++i)
+    {
+      expectNear(what.c_str(), found[i].normal(), wanted[i].normal(), tolerance);
+      EXPECT_NEAR(found[i].overlap(), wanted[i].overlap(), tolerance) << what;
+    }
+  }
+
+  // Turning a body by a symmetry of its shape changes only which corner answers for a flat side.
+  void expectEveryYawAlike(const std::pair<Positions, Indices>& geometry, const bool cylinder, const glm::vec3& at,
+                           const glm::vec3& half)
+  {
+    std::vector<collisions::Contact> wanted;
+    for (int step = 0; step < (cylinder ? 8 : 4); ++step)
+    {
+      const Fixture f(geometry.first, geometry.second);
+      const auto object = fixtures::addObject(f.scene, "Body", at, half);
+      std::shared_ptr<Collider> collider;
+      if (cylinder)
+      {
+        collider = fixtures::addCylinderCollider(object, 0.5f, 2.0f);
+      }
+      else
+      {
+        collider = fixtures::addBoxCollider(object);
+      }
+      fixtures::transformOf(object)->setRotation({ 0, static_cast<float>(step) * (cylinder ? 45.0f : 90.0f), 0 });
+
+      const auto found = f.contacts(*collider);
+      if (step == 0)
+      {
+        wanted = found;
+        continue;
+      }
+      expectTheSameContacts(found, wanted, "yaw step " + std::to_string(step) + " at x " + std::to_string(at.x));
+    }
+  }
+}
+
+TEST(MeshContact, ABodyAndItsTurnOntoItselfGetTheSameContacts)
+{
+  const glm::vec3 tall(0.5f, 2.0f, 0.5f);
+  for (const float x : { -0.3f, 0.0f, 0.2f, 0.4f, 0.48f })
+  {
+    // A sunk side over the edge, over its end, and against the wall of the corner.
+    expectEveryYawAlike(ledge(), false, { x, 1.0f, 0.0f }, tall);
+    expectEveryYawAlike(ledge(), false, { x, 1.9f, 5.3f }, tall);
+    expectEveryYawAlike(corner(), false, { x - 0.5f, 1.9f, 0.0f }, tall);
+  }
+  for (const float x : { -0.3f, 0.0f, 0.2f, 0.4f })
+  {
+    expectEveryYawAlike(ledge(), true, { x, 0.9f, 0.0f }, glm::vec3(1));
+    expectEveryYawAlike(corner(), true, { x - 0.5f, 0.95f, 0.0f }, glm::vec3(1));
+  }
+}
+
+TEST(MeshContact, ABoxSunkBesideALedgeIsPushedTheShortWayAtEveryYaw)
+{
+  const auto [positions, indices] = ledge();
+  for (const float yaw : { 0.0f, 90.0f, 180.0f, 270.0f })
+  {
+    const Fixture f(positions, indices);
+    const auto object = fixtures::addObject(f.scene, "Box", { 0.48f, 1.0f, 0.0f }, { 0.5f, 2.0f, 0.5f });
+    const auto box = fixtures::addBoxCollider(object);
+    fixtures::transformOf(object)->setRotation({ 0, yaw, 0 });
+
+    expectOneContact(f.contacts(*box), { 1, 0, 0 }, 0.02f, "yaw " + std::to_string(yaw));
+  }
 }

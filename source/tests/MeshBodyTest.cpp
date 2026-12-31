@@ -19,61 +19,46 @@ namespace {
   constexpr float tolerance = 2e-3f;
   const glm::vec3 up(0, 1, 0);
 
-  // An edge along z in the y = 0 plane, the near side of a floor that reaches toward -x.
+  // A triangle of floor in the y = 0 plane, its near edge along z at x = 0.
   const glm::vec3 first(0, 0, -5);
   const glm::vec3 second(0, 0, 5);
   const glm::vec3 apex(-4, 0, 0);
 }
 
-TEST(MeshBody, AMovingSphereIsCaughtWhereItComesNearASegment)
+TEST(MeshBody, ARoundBodysNearestPointOnATriangleIsFoundByItsFormula)
 {
   auto scene = fixtures::makeScene();
-  const auto sphere = fixtures::addSphereCollider(fixtures::addObject(scene, "Sphere", { 0, 3, 0 }), 0.5f);
+  const auto sphere = fixtures::addSphereCollider(fixtures::addObject(scene, "Sphere", { 0.6f, 0.8f, 0 }), 0.5f);
   const auto body = MeshBody::of(*sphere);
   ASSERT_TRUE(body.has_value());
 
-  const auto hit = body->cast(first, second, glm::vec3(0), { 0, -5, 0 }, 0.05f);
+  const auto nearest = body->closest({ first, second, apex });
 
-  ASSERT_TRUE(hit.has_value());
-  EXPECT_NEAR(hit->fraction, 0.49f, 0.02f);
-  EXPECT_NEAR(3.0f - 5.0f * hit->fraction - 0.5f, hit->gap, tolerance);
-  expectNear(hit->normal, up, tolerance);
-  EXPECT_FALSE(body->cast(first, second, glm::vec3(0), { 0, -1, 0 }, 0.05f).has_value());
+  ASSERT_TRUE(nearest.has_value());
+  EXPECT_NEAR(nearest->distance, 0.5f, tolerance);
+  expectNear(nearest->normal, { 0.6f, 0.8f, 0 }, tolerance);
+  expectNear(nearest->point, { 0, 0, 0 }, tolerance);
 }
 
-TEST(MeshBody, ABoxAcrossAnEdgeIsPushedUpAndNeverDownIntoTheFloor)
+TEST(MeshBody, ABoxThatCrossesATriangleHasNoDirectionFromItsNearestPoint)
 {
   auto scene = fixtures::makeScene();
-  // Sunk 0.1 into the floor and reaching 0.5 past its edge: straight down off the segment would be shortest.
-  const auto box = fixtures::addBoxCollider(fixtures::addObject(scene, "Box", { -0.5f, 0.3f, 0 }, { 1, 0.4f, 1 }));
-  const auto body = MeshBody::of(*box);
-  ASSERT_TRUE(body.has_value());
+  const auto apart = fixtures::addBoxCollider(fixtures::addObject(scene, "Apart", { -1, 1.2f, 0 }));
+  const auto across = fixtures::addBoxCollider(fixtures::addObject(scene, "Across", { -1, 0.9f, 0 }));
 
-  const auto overlap = body->overlapOf(first, second, up, { 1, 0, 0 }, apex);
+  const auto nearest = MeshBody::of(*apart)->closest({ first, second, apex });
 
-  ASSERT_TRUE(overlap.has_value());
-  expectNear(overlap->normal, up, tolerance);
-  EXPECT_NEAR(overlap->gap, -0.1f, tolerance);
-}
-
-TEST(MeshBody, ClearsTellsAPushThatFreesATriangleFromOneThatDoesNot)
-{
-  auto scene = fixtures::makeScene();
-  const auto box = fixtures::addBoxCollider(fixtures::addObject(scene, "Box", { -1, 0.9f, 0 }));
-  const auto body = MeshBody::of(*box);
-  ASSERT_TRUE(body.has_value());
-  const std::array triangle{ first, second, apex };
-
-  EXPECT_NEAR(body->gapTo(triangle, { 0, 0.3f, 0 }), 0.2f, tolerance);
-  EXPECT_TRUE(body->clears(triangle, { 0, 0.101f, 0 }, { 0, 0.2f, 0 }, 1e-3f));
-  EXPECT_FALSE(body->clears(triangle, { 0, 0.05f, 0 }, { 1, 0, 0 }, 1e-3f));
+  ASSERT_TRUE(nearest.has_value());
+  EXPECT_NEAR(nearest->distance, 0.2f, tolerance);
+  expectNear(nearest->normal, up, tolerance);
+  EXPECT_FALSE(MeshBody::of(*across)->closest({ first, second, apex }).has_value());
 }
 
 TEST(MeshBody, ACylinderStandingOnItsCapGivesItsWholeRim)
 {
   auto scene = fixtures::makeScene();
   const auto cylinder = fixtures::addCylinderCollider(fixtures::addObject(scene, "Cylinder", { 0, 1, 0 }), 1.0f, 2.0f);
-  const auto body = MeshBody::of(*cylinder);
+  auto body = MeshBody::of(*cylinder);
   ASSERT_TRUE(body.has_value());
 
   const auto rim = body->feature(up);
