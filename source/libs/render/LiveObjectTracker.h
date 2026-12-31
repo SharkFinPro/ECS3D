@@ -9,8 +9,8 @@
 #include <unordered_set>
 #include <vector>
 
-// Collects the uuids drawn each frame and reports whether the set differs from the last committed one, so
-// callers prune per-uuid caches only when something was added or removed. The comparison is an
+// Collects the uuids gathered between beginFrame and endFrame and reports whether the set differs from the last
+// committed one, so callers prune per-uuid caches only when something was added or removed. The comparison is an
 // order-independent signature; a collision only delays pruning until the next change and never drops a live entry.
 class LiveObjectTracker {
 public:

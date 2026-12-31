@@ -12,7 +12,7 @@ Related design notes: [camera-and-input.md](../../../docs/architecture/camera-an
   and the test suite links it. Logic worth testing goes there or in a headless header (`Billboard.h`,
   `CapsuleGizmo.h`, `ModelThumbnail.h`, `ThumbnailDecoder.h`, `HullGizmoMesh.h`, `SharedAssetLoads.h`, `MissingAssetFallback.h`, `GridVisibility.h`,
   `LightGizmoVisibility.h`, `LightPlacement.h`, `ModelPreload.h`, `ScenePreviewOverlay.h`, `OutlineColors.h`, `InputView.h`, `InputFocus.h`, `CursorLock.h`, `KeyEventLog.h`, `ProfilerChartLayout.h`,
-  `StatsOverlay.h`, `RendererTimings.h`, `RenderComponents.h`, `RenderSceneCache.h`, `ModelSurface.h`, `PlayerViews.h`, `LiveObjectTracker.h`, `TransformPushGate.h`, `TerrainSurfaceSampling.h`, `TerrainPaletteBinding.h`, `TerrainSurfacePlan.h`, `TerrainSurfaceFeed.h`, `TerrainShadowVotes.h`, `TerrainSideVotes.h`, `TerrainVolumeSource.h`, `ParticlePlayback.h`, `ParticleDescription.h`, `OrbitCamera.h`, `ModelFraming.h`, `ThumbnailWorker.h`, `ThumbnailAtlas.h`, `AtlasPageWriter.h`, `ContentHash.h`, `TextureThumbnail.h`, `ThumbnailStore.h`, `TextureThumbnails.h`, `TexturePreview.h`, `CameraCut.h`, `PostProcessingConversion.h`, `PostProcessingBlend.h`, `SkyConversion.h`, `FogConversion.h`, `RenderLimits.h`, `SceneLoading.h`) that the test suite builds without Vulkan.
+  `StatsOverlay.h`, `RendererTimings.h`, `RenderComponents.h`, `RenderSceneCache.h`, `ModelSurface.h`, `PlayerViews.h`, `LiveObjectTracker.h`, `TransformPushGate.h`, `TerrainSurfaceSampling.h`, `TerrainPaletteBinding.h`, `TerrainSurfacePlan.h`, `TerrainSurfaceFeed.h`, `TerrainShadowVotes.h`, `TerrainSideVotes.h`, `TerrainVolumeSource.h`, `ParticlePlayback.h`, `ParticleDescription.h`, `OrbitCamera.h`, `ModelFraming.h`, `ThumbnailWorker.h`, `ThumbnailAtlas.h`, `AtlasPageWriter.h`, `ContentHash.h`, `TextureThumbnail.h`, `ThumbnailStore.h`, `TextureThumbnails.h`, `TexturePreview.h`, `CameraCut.h`, `PostProcessingConversion.h`, `PostProcessingBlend.h`, `SkyConversion.h`, `FogConversion.h`, `RenderLimits.h`, `SceneLoading.h`, `SubmissionBatch.h`) that the test suite builds without Vulkan.
 - The engine's loaders throw rather than return null. `GpuAssetCache` loads through `SharedAssetLoads.h`, which logs a
   failed load once and remembers it, so `getModel` and `getTexture` return null instead, and every caller tolerates
   that. `getRenderObject` alone substitutes the magenta and black `missing_model.glb` and `missing_texture.png`
@@ -22,6 +22,9 @@ Related design notes: [camera-and-input.md](../../../docs/architecture/camera-an
   `RenderSceneCache::previewed` or, for the post-processing blend, by `gatherRenderComponents`.
 - `vke::raii` owns Vulkan handles. Release GPU objects through the engine's deferred release, which waits for the last
   frame that could use them; a project root change applies that way in `RenderSystem::variableUpdate`.
+- Batched render objects (`Renderer3D::renderObjects`) are borrowed until `render()` returns. Between the submission
+  and `render()`, hand one that may have been submitted to `AssetManager::release`, never drop it; pruning may drop,
+  as it only touches objects outside the gathered scene.
 - `RenderSystem::prepareEntry` runs on the renderer's job pool, many scene entries at once. It reads the scene and
   writes only its `PreparedEntry` and what its uuid owns: the cached render object, that object's `TransformPushGate`,
   and the owner of the uuid's preview components (`applyPreview` calls `setOwner`). Entries repeating a uuid
