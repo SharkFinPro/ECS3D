@@ -170,6 +170,27 @@ namespace {
     return edited;
   }
 
+  // Shared by every collider shape but the terrain, which has no bounciness.
+  bool colliderBouncinessEditor(const std::shared_ptr<Collider>& collider, const MixedFields& mixed)
+  {
+    bool edited = false;
+
+    float bounciness = collider->getBounciness();
+    if (gc::accentSlider("Bounciness", &bounciness, 0.0f, 1.0f, mixed.contains("bounciness")))
+    {
+      collider->setBounciness(bounciness);
+      edited = mixed.edited("bounciness");
+    }
+
+    if (ImGui::IsItemHovered())
+    {
+      ImGui::SetTooltip("How much of its approach speed a contact keeps. Two colliders use the larger of theirs.\n"
+                        "0 does not bounce off static geometry; 1 returns to the height it fell from.");
+    }
+
+    return edited;
+  }
+
   // "Render Collider" checkbox, shared by every collider shape since the flag lives on the Collider base.
   // Returns true if it was edited this frame.
   bool colliderRenderGizmoEditor(const std::shared_ptr<Collider>& collider, const MixedFields& mixed)
@@ -249,6 +270,7 @@ namespace {
         edited = mixed.edited("isTrigger");
       }
 
+      edited |= colliderBouncinessEditor(shape, mixed);
       edited |= colliderLayerMaskEditor(shape, mixed);
       edited |= axialShapeEditor(shape, idLabel, mixed);
     }
@@ -367,6 +389,7 @@ namespace {
           edited = mixed.edited("isTrigger");
         }
 
+        edited |= colliderBouncinessEditor(hull, mixed);
         edited |= colliderLayerMaskEditor(hull, mixed);
         edited |= convexMeshOffsetEditor(*hull, mixed);
 
@@ -516,6 +539,7 @@ void registerColliderEditors(ComponentEditor& componentEditor, std::shared_ptr<G
         edited = mixed.edited("isTrigger");
       }
 
+      edited |= colliderBouncinessEditor(box, mixed);
       edited |= colliderLayerMaskEditor(box, mixed);
 
       glm::vec3 position = box->getLocalPosition();
@@ -567,6 +591,7 @@ void registerColliderEditors(ComponentEditor& componentEditor, std::shared_ptr<G
         edited = mixed.edited("isTrigger");
       }
 
+      edited |= colliderBouncinessEditor(sphere, mixed);
       edited |= colliderLayerMaskEditor(sphere, mixed);
 
       float radius = sphere->getLocalRadius();
