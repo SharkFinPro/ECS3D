@@ -65,6 +65,7 @@ namespace {
     collider.setRenderCollider(true);
     collider.setLayer(5);
     collider.setMask(0x21u);
+    collider.setBounciness(0.7f);
   }
 
   net::Message packed(const StaticMeshCollider& collider)
@@ -100,7 +101,7 @@ namespace {
 
   // A wire payload with the given counts and mesh bytes, offsets and flags as given.
   net::Message payload(const uint32_t vertexCount, const uint32_t triangleCount, const std::vector<uint8_t>& mesh,
-                       const bool isTrigger = false, const float offset = 0.0f)
+                       const bool isTrigger = false, const float offset = 0.0f, const float bounciness = 0.0f)
   {
     net::Message message(net::MessageType::undefined);
     message.write(ComponentType::SubComponentType_staticMeshCollider);
@@ -115,6 +116,7 @@ namespace {
     message.write(isTrigger);
     message.write(uint32_t{ 0 });
     message.write(uint32_t{ 1 });
+    message.write(bounciness);
     return message;
   }
 }
@@ -194,6 +196,7 @@ TEST(StaticMeshCollider, KeepsItsMeshAndSettingsThroughJsonAndTheWire)
   EXPECT_EQ(json.at("vertexCount"), 3);
   EXPECT_EQ(json.at("triangleCount"), 1);
   EXPECT_EQ(json.at("mesh"), encodedMesh(positions, indices));
+  EXPECT_EQ(json.at("bounciness"), 0.7f);
 
   auto [loadedObject, loaded] = makeCollider(false);
   loaded->loadFromJSON(json);
@@ -266,7 +269,8 @@ TEST(StaticMeshCollider, RefusesHostileWirePayloadsAndChangesNothing)
   for (const auto& message : { payload(huge, 1, bytes), payload(1, huge, bytes), payload(huge, huge, bytes),
                                payload(0, 1, {}), payload(3, 2, bytes), payload(3, 1, badIndex),
                                payload(3, 1, bytes, true),
-                               payload(3, 1, bytes, false, std::numeric_limits<float>::infinity()) })
+                               payload(3, 1, bytes, false, std::numeric_limits<float>::infinity()),
+                               payload(3, 1, bytes, false, 0.0f, std::numeric_limits<float>::quiet_NaN()) })
   {
     EXPECT_ANY_THROW(unpackInto(*collider, message));
     EXPECT_EQ(collider->serialize(), good);
