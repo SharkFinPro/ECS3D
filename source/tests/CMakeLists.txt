@@ -427,6 +427,7 @@ add_executable(${PROJECT_NAME}
   MeshContactTest.cpp
   MeshCutTest.cpp
   MeshFacesTest.cpp
+  MeshDropTest.cpp
   MeshFixtures.h
   MeshGeometry.h
   MeshPhysicsTest.cpp

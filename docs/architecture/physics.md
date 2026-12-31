@@ -475,7 +475,7 @@ large body, the inside of a bowl crossed at speed) has as many faces to look at.
 
 A fast body stops at a wall one triangle thick. The throws in
 [MeshThrowTest.cpp](../../source/tests/MeshThrowTest.cpp) hold bodies on a mesh inside the same places as on box
-colliders.
+colliders, and [MeshDropTest.cpp](../../source/tests/MeshDropTest.cpp) drops every shape against slabs.
 
 Limits, as [MeshOracleTest.cpp](../../source/tests/MeshOracleTest.cpp) measures them against convex colliders: a body
 that rotation carries behind a face without its reference point crossing it is not pushed out; faces are met one at a

@@ -132,6 +132,24 @@ namespace {
   }
 }
 
+// Past the work it may take to find which edges carry on, edges are left outer, and the mesh still holds.
+TEST(MeshCut, AMeshPiledOnItselfStillBuildsAndHolds)
+{
+  std::mt19937 engine(1);
+  Geometry g;
+  for (int i = 0; i < 2500; ++i)
+  {
+    const float z = static_cast<float>(engine() % 10000u) / 1000.0f - 5.0f;
+    g.triangle({ -5, 0, z }, { 5, 0, -z + 0.5f }, { 5, 0, -z });
+  }
+  World world(g);
+  const auto ball = world.add(Shape::sphere, { 0, 1, 0 });
+
+  world.run(60);
+
+  EXPECT_NEAR(ball.position().y, 0.5f, 0.02f);
+}
+
 TEST(MeshCut, AFloorGivesTheSameContactsHoweverItIsCut)
 {
   Geometry shuffled = floorCut(40, 40, 0.6f);
@@ -192,4 +210,19 @@ TEST(MeshCut, AFastBodyTurnedByAWallStillMeetsTheFloorBesideItsPath)
   const auto contacts = collisions::findMeshContacts(*body.collider, *world.mesh, { 3.21f, -2.38f, 0 });
 
   EXPECT_TRUE(std::ranges::any_of(contacts, [](const auto& contact) { return contact.normal().y > 0.99f; }));
+}
+
+TEST(MeshCut, ASphereAndACapsuleRestOnAFloorOfVeryLargeTriangles)
+{
+  Geometry g;
+  g.square({ 0, 0, 0 }, { 0, 1, 0 }, 1e7f);
+  World world(g);
+  const std::array bodies{ world.add(Shape::sphere, { 3, 1, 5 }), world.add(Shape::capsule, { -40, 2, 9 }),
+                           world.add(Shape::rod, { 120, 2, -77 }) };
+
+  world.run(100);
+
+  EXPECT_NEAR(bodies[0].position().y, 0.5f, 0.02f);
+  EXPECT_NEAR(bodies[1].position().y, 1.0f, 0.02f);
+  EXPECT_NEAR(bodies[2].position().y, 1.0f, 0.02f);
 }
