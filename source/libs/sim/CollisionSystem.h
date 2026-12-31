@@ -3,6 +3,7 @@
 
 #include "ContactSolver.h"
 #include "collisions/NarrowPhase.h"
+#include <CollisionContact.h>
 #include <objects/components/collisions/Collider.h>
 #include <glm/vec3.hpp>
 #include <array>
@@ -47,10 +48,22 @@ struct CollisionEdge {
 struct CollisionPair {
   uuids::uuid a;
   uuids::uuid b;
+  // Not part of the pair's identity. The colliders are only for contactOf in the tick that recorded the pair; a
+  // trigger pair has events but no response.
+  const Collider* colliderA = nullptr;
+  const Collider* colliderB = nullptr;
+  bool trigger = false;
 
   static CollisionPair make(const uuids::uuid& x, const uuids::uuid& y)
   {
-    return x < y ? CollisionPair{x, y} : CollisionPair{y, x};
+    return make(x, nullptr, y, nullptr, false);
+  }
+
+  static CollisionPair make(const uuids::uuid& x, const Collider* colliderX, const uuids::uuid& y,
+                            const Collider* colliderY, const bool trigger)
+  {
+    return x < y ? CollisionPair{ x, y, colliderX, colliderY, trigger }
+                 : CollisionPair{ y, x, colliderY, colliderX, trigger };
   }
 
   // Lexicographic by (a, b) over their bytes, the order uuid's own < gives, compared eight bytes at a time:
@@ -71,7 +84,10 @@ struct CollisionPair {
     return std::strong_ordering::equal;
   }
 
-  bool operator==(const CollisionPair& other) const = default;
+  bool operator==(const CollisionPair& other) const
+  {
+    return a == other.a && b == other.b;
+  }
 
 private:
   // Big-endian, so comparing the words compares the bytes in order.
@@ -109,6 +125,10 @@ public:
   [[nodiscard]] const std::vector<CollisionPair>& getCollisionStays() const { return m_stays; }
   [[nodiscard]] const std::vector<CollisionPair>& getCollisionExits() const { return m_exits; }
 
+  // What the last tick's solve did to pair.a's object, for one of its enters or stays. Nothing for a trigger pair or
+  // one the solve did not measure. Ask before anything changes the scene.
+  [[nodiscard]] std::optional<CollisionContact> contactOf(const CollisionPair& pair) const;
+
   // The impulses the last tick's solve ended with, which the next tick starts from.
   [[nodiscard]] const ContactSolver::Cache& getContactCache() const { return m_contactCache; }
 
@@ -132,7 +152,7 @@ private:
     std::optional<collisions::OverlapWitness> lowerWitness;
     std::optional<collisions::OverlapWitness> higherWitness;
     // Neither side overlaps the other yet, but they close on each other fast enough to meet this tick. Such a
-    // pair is solved, so it meets without sinking in, and raises no collision event until it does overlap.
+    // pair is solved, so it meets without sinking in, and counts as touching only when the solve pushed on it.
     bool approaching = false;
     // A terrain pair's contacts, found in the narrow phase with the body where the solve finds it, so the solve
     // reuses them. Empty for a trigger pair, which is not solved.
@@ -217,6 +237,8 @@ private:
 
   // Last tick's solved impulses by collider pair, which this tick's solve starts from.
   ContactSolver::Cache m_contactCache;
+  // The last tick's length, which contactOf converts by.
+  float m_dt = 0.0f;
 
   std::vector<JointLink> m_jointLinks;
   std::unordered_map<const HingeJoint*, JointBinding> m_jointBindings;
@@ -297,6 +319,14 @@ private:
   // Build this tick's sorted pair set from the per-edge touches and diff it against the previous tick to
   // refresh m_enters/m_stays/m_exits.
   void recordCollisionEvents();
+
+  // Whether this tick's solve ended with an impulse holding the two colliders apart or bouncing them.
+  [[nodiscard]] bool wasPushed(const Collider* collider, const Collider* other) const;
+
+  [[nodiscard]] CollisionPair pairOf(size_t index, size_t other) const;
+
+  // Splits current against the previous tick's pairs into m_enters, m_stays and m_exits.
+  void diffPairs(std::vector<CollisionPair> current);
 
   // Solves the contacts island by island: bodies linked by dynamic-vs-dynamic touches are solved together on
   // one thread, and separate islands in parallel.

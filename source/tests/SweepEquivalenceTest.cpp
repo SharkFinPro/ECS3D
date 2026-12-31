@@ -167,6 +167,45 @@ namespace {
     return pairs;
   }
 
+  // The box a body's collider covers over the tick's motion, which is all a contact can be made within.
+  BoundingBox sweptBox(const std::shared_ptr<Object>& object)
+  {
+    auto box = colliderOf(object)->getBoundingBox();
+    if (const auto body = rigidBodyOf(object))
+    {
+      const auto velocity = body->getVelocity();
+      box.minX += std::min(velocity.x, 0.0f);
+      box.maxX += std::max(velocity.x, 0.0f);
+      box.minY += std::min(velocity.y, 0.0f);
+      box.maxY += std::max(velocity.y, 0.0f);
+      box.minZ += std::min(velocity.z, 0.0f);
+      box.maxZ += std::max(velocity.z, 0.0f);
+    }
+
+    return box;
+  }
+
+  // Every pair that could meet this tick: what a pair reported short of overlapping has to be among.
+  std::vector<CollisionPair> reachablePairs(const SweepScene& sweep)
+  {
+    std::vector<CollisionPair> pairs;
+    for (const auto& body : sweep.objects)
+    {
+      for (const auto& other : sweep.objects)
+      {
+        if (other != body && rigidBodyOf(body) && !inSameAssembly(body, other) &&
+            layersMatch(*colliderOf(body), *colliderOf(other)) && boxesOverlap(sweptBox(body), sweptBox(other)))
+        {
+          pairs.push_back(CollisionPair::make(body->getUUID(), other->getUUID()));
+        }
+      }
+    }
+
+    std::ranges::sort(pairs);
+    pairs.erase(std::unique(pairs.begin(), pairs.end()), pairs.end());
+    return pairs;
+  }
+
   std::vector<CollisionPair> reportedPairs(const CollisionSystem& collisionSystem)
   {
     std::vector<CollisionPair> pairs;
@@ -204,9 +243,13 @@ TEST(SweepEquivalence, PairSetMatchesAnOrderIndependentFullScanEveryTick)
     PhysicsSystem::fixedUpdate(*sweep.scene.objectManager, dt);
 
     const auto expected = referencePairs(sweep);
+    const auto reachable = reachablePairs(sweep);
     collisionSystem.fixedUpdate(*sweep.scene.objectManager, dt);
 
-    EXPECT_EQ(reportedPairs(collisionSystem), expected) << "tick " << tick;
+    // Every overlap is reported, and beyond those only pairs the solve pushed on as they were about to meet.
+    const auto reported = reportedPairs(collisionSystem);
+    EXPECT_TRUE(std::ranges::includes(reported, expected)) << "tick " << tick;
+    EXPECT_TRUE(std::ranges::includes(reachable, reported)) << "tick " << tick;
 
     for (const auto& pair : expected)
     {

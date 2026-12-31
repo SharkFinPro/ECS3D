@@ -83,6 +83,28 @@ order above, for one that approaches. A pair that only touches has no depth to m
 body's other contacts again, each with the sweep or press it was found with, so a pair about to meet is still
 stopped where it meets.
 
+### Events and contacts
+
+A tick's enters, stays and exits are the diff of its touching object pairs against the last tick's. A pair touches when
+either side sees it overlap, when it is a pair of sleepers that touched before, or when it was only approaching and the
+solve ended with a normal or bounce impulse on it. So an enter comes on the tick the hit is solved, and a pair that
+bounces apart without ever overlapping still raises one. A pair with a trigger collider is a trigger pair.
+
+`CollisionSystem::contactOf` gives a solid pair's `CollisionContact` from the contact cache, measured only when asked:
+the points, their load-weighted average, the normal, the closing speed taken before anything was solved, and the
+impulse (normal, bounce and friction) on `pair.a`'s object. Speed and impulse are converted to m/s and newton-seconds.
+A sleeper's kept contacts report speed zero and the impulse they were holding. The narrow phase puts the points of an
+approaching pair on the moving body, so `contactOf` moves the reported ones onto what they meet. The solver's points are
+not changed.
+
+Two limits follow from the solve:
+
+- A hit solved while the body is still short of the other shape is split over two ticks. It may close the gap that
+  tick, so the enter carries the impulse for the rest of its speed and the next stay what stops it. `relativeSpeed`
+  is the whole speed on the enter.
+- A light body under a heavier one takes only a share of its load (see Shares), so the contact below the light body
+  reports less than the whole weight above it.
+
 ### The contact
 
 A `collisions::Contact` holds the translation that moves the first collider out (`minimumTranslationVector`), up to
@@ -266,7 +288,7 @@ saved or replicated.
 - **Asleep.** `PhysicsSystem` does not move or accelerate a sleeper. The sweep does not test a pair with no awake
   body in it (two sleepers, or a sleeper and static geometry): the pair is recorded as `sleeping`, is not solved,
   keeps last tick's touch for the collision events (so a resting pair keeps reporting stay), and its cached impulses
-  are kept for the warm start when it wakes.
+  are kept for the warm start when it wakes and for `contactOf`.
 - **Waking.** Any of these wakes the body's whole group:
   - a queued force, or a change of velocity, angular velocity, mass or gravity (the `RigidBody` setters);
   - a move of its transform from outside (`PhysicsSystem` compares the world update id against the one at sleep);

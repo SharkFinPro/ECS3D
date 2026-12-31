@@ -146,6 +146,8 @@ void CollisionSystem::fixedUpdate(const ObjectManager& objectManager, const floa
 {
   std::vector<std::pair<std::shared_ptr<Object>, const HingeJoint*>> jointOwners;
 
+  m_dt = dt;
+
   {
     ECS3D_PROFILE_SCOPE("Broad phase");
 
@@ -779,6 +781,16 @@ void CollisionSystem::resolveInIslands(const float dt)
     return !sleeping.contains(entry.first.first) && !sleeping.contains(entry.first.second);
   });
 
+  // A sleeper's kept contacts neither close nor bounce.
+  for (auto& [key, contact] : m_contactCache)
+  {
+    contact.closingSpeed = 0.0f;
+    for (auto& point : contact.points)
+    {
+      point.bounceImpulse = 0.0f;
+    }
+  }
+
   for (const auto& island : resolved)
   {
     for (const auto& contact : island)
@@ -898,29 +910,23 @@ void CollisionSystem::recordCollisionEvents()
   std::vector<CollisionPair> current;
   for (size_t i = 0; i < m_collisionEdges.size(); ++i)
   {
-    const auto& selfUUID = m_collisionEdges[i].object->getUUID();
-
     for (const auto other : m_touches[i])
     {
-      current.push_back(CollisionPair::make(selfUUID, m_collisionEdges[other].object->getUUID()));
+      current.push_back(pairOf(i, other));
     }
   }
 
-  // An untested pair of sleepers still touches as it did: nothing in it has moved.
+  // An untested pair of sleepers still touches as it did: nothing in it has moved. A pair still short of each other
+  // that the solve pushed on met this tick, and may bounce apart without ever overlapping.
   for (size_t i = 0; i < m_collisionEdges.size(); ++i)
   {
     for (const auto& hit : m_forwardHits[i])
     {
-      if (!hit.sleeping)
+      const bool slept = hit.sleeping && std::ranges::binary_search(m_previousPairs, pairOf(i, hit.other));
+      if (slept || (hit.approaching && wasPushed(m_collisionEdges[i].collider.get(),
+                                                 m_collisionEdges[hit.other].collider.get())))
       {
-        continue;
-      }
-
-      const auto pair = CollisionPair::make(m_collisionEdges[i].object->getUUID(),
-                                            m_collisionEdges[hit.other].object->getUUID());
-      if (std::ranges::binary_search(m_previousPairs, pair))
-      {
-        current.push_back(pair);
+        current.push_back(pairOf(i, hit.other));
       }
     }
   }
@@ -928,6 +934,43 @@ void CollisionSystem::recordCollisionEvents()
   std::ranges::sort(current);
   current.erase(std::unique(current.begin(), current.end()), current.end());
 
+  diffPairs(std::move(current));
+}
+
+CollisionPair CollisionSystem::pairOf(const size_t index, const size_t other) const
+{
+  const auto& first = m_collisionEdges[index];
+  const auto& second = m_collisionEdges[other];
+
+  return CollisionPair::make(first.object->getUUID(), first.collider.get(), second.object->getUUID(),
+                             second.collider.get(), isTriggerPair(*first.collider, *second.collider));
+}
+
+bool CollisionSystem::wasPushed(const Collider* collider, const Collider* other) const
+{
+  for (uint32_t subIndex = 0; subIndex < collisions::maxTerrainManifolds; ++subIndex)
+  {
+    const auto found = m_contactCache.find(ContactSolver::keyOf(collider, other, subIndex));
+    if (found == m_contactCache.end())
+    {
+      continue;
+    }
+
+    for (size_t i = 0; i < found->second.pointCount; ++i)
+    {
+      const auto& point = found->second.points[i];
+      if (point.normalImpulse + point.bounceImpulse > 0.0f)
+      {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+void CollisionSystem::diffPairs(std::vector<CollisionPair> current)
+{
   // Diff against the previous tick. Both sets are sorted, so the enter/stay/exit split is three linear
   // set operations rather than an O(n^2) rescan.
   m_enters.clear();

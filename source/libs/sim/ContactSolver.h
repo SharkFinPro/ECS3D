@@ -73,6 +73,8 @@ public:
     float normalImpulse = 0.0f;
     // On the first collider's body, in world axes.
     glm::vec3 frictionImpulse{ 0 };
+    // What bouncing added along the normal this tick, apart from normalImpulse so it is never carried over.
+    float bounceImpulse = 0.0f;
   };
 
   struct CachedContact {
@@ -83,6 +85,8 @@ public:
     glm::vec3 rollingImpulse{ 0 };
     std::array<CachedPoint, 4> points{};
     std::uint8_t pointCount = 0;
+    // The fastest any point closed along the normal before the solve, in units per tick.
+    float closingSpeed = 0.0f;
   };
 
   struct PairKey {

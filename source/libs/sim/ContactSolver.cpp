@@ -99,6 +99,7 @@ namespace {
     float normalImpulse = 0.0f;
     std::array<float, 2> tangentImpulse{};
     float pushImpulse = 0.0f;
+    float bounceImpulse = 0.0f;
     // Negative for a point still short of the other shape by that much.
     float depth = 0.0f;
     // The least speed the point may separate at: negative for a point short of its resting overlap, which may
@@ -129,6 +130,7 @@ namespace {
     float friction = 0.0f;
     // How much of the speed its bodies close at they part with again.
     float restitution = 0.0f;
+    float closingSpeed = 0.0f;
     std::array<SolverPoint, 4> points{};
     size_t pointCount = 0;
     // Angular impulse per unit of load that resists rolling, zero when neither side rolls.
@@ -578,9 +580,26 @@ namespace {
         point.separatingSpeed = std::min(point.depth - penetrationSlop, 0.0f);
       }
 
+      constraint.closingSpeed = closingSpeedOf(constraint);
       setUpRolling(constraint, pair);
       loadCached(constraint, previous);
       m_constraints.push_back(constraint);
+    }
+
+    // With the true arms, not the ones drawn in by leverShareOf.
+    [[nodiscard]] float closingSpeedOf(const Constraint& constraint) const
+    {
+      const auto& body = m_bodies[constraint.body];
+      const auto& other = m_bodies[constraint.other];
+      float closing = 0.0f;
+      for (size_t i = 0; i < constraint.pointCount; ++i)
+      {
+        const auto& position = constraint.points[i].position;
+        const auto relative = velocityAt(body, position - body.center) - velocityAt(other, position - other.center);
+        closing = std::max(closing, -glm::dot(relative, constraint.normal));
+      }
+
+      return closing;
     }
 
     [[nodiscard]] static float deepestOf(const collisions::Contact& contact, const size_t pointCount)
@@ -1102,7 +1121,7 @@ namespace {
 
           for (size_t i = 0; i < constraint.pointCount; ++i)
           {
-            const auto& point = constraint.points[i];
+            auto& point = constraint.points[i];
             const float closing = -glm::dot(relativeVelocity(constraint, point), constraint.normal);
 
             // Only a point that is touching, or reaches the other shape this tick, has anything to bounce off.
@@ -1111,8 +1130,9 @@ namespace {
               continue;
             }
 
-            apply(constraint, point,
-                  (1.0f + constraint.restitution) * closing * point.normalMass * constraint.normal);
+            const float impulse = (1.0f + constraint.restitution) * closing * point.normalMass;
+            apply(constraint, point, impulse * constraint.normal);
+            point.bounceImpulse += impulse;
             bounced = true;
           }
         }
@@ -1475,12 +1495,14 @@ namespace {
       result.normal = constraint.normal * side;
       result.rollingImpulse = constraint.rollingImpulse * side;
       result.pointCount = static_cast<std::uint8_t>(constraint.pointCount);
+      result.closingSpeed = constraint.closingSpeed;
       for (size_t i = 0; i < constraint.pointCount; ++i)
       {
         const auto& point = constraint.points[i];
         result.points[i] = { point.position, point.normalImpulse,
                              (point.tangentImpulse[0] * constraint.tangents[0] +
-                              point.tangentImpulse[1] * constraint.tangents[1]) * side };
+                              point.tangentImpulse[1] * constraint.tangents[1]) * side,
+                             point.bounceImpulse };
       }
 
       return result;
