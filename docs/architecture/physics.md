@@ -558,9 +558,18 @@ ray test is watertight, so a ray along a shared edge or through a shared vertex 
 tie between triangles goes to the lower index. Under a zero scale that turns a triangle into a line, a ray does not meet it. A sphere overlaps when any triangle comes within its radius, from
 either side. Its bounds in the query tree are those of its triangles' box in the world.
 
-`overlapShape` with a box or capsule (`queries/MeshShapeQueries`) tests each triangle near the shape exactly, from
-either side: a box by the separating axes, a capsule by the distance from its core to the triangle. Shape casts do not
-meet a mesh yet.
+`overlapShape` and `shapeCast` (`queries/MeshShapeQueries`) take each triangle near the shape or its path exactly: a
+box by the separating axes over the whole cast, a sphere as a ray against the triangle rounded by its radius, and a
+capsule as the same ray against the prism the triangle sweeps along the capsule's core. A shape that touches a
+triangle from either side overlaps, so a cast from there hits at distance 0. Otherwise a cast meets the mesh from in
+front only, judged per touch: among the triangles touched at once, one must not be left through its front (as a ray
+requires) and one, the same or another folded behind it along an outward edge, must have the contact on its front. A
+single triangle is both at a face; at an edge sharper than a right angle two share the work, so a closed mesh is not
+passed through there. A cast passes through a face it comes at from behind, and does not meet the rim of an open
+single-faced sheet while moving even slightly away from its front, as a cast angled a little upward toward a floor's
+edge from above does. Among triangles touched at once the one squarest to the contact answers, which keeps a flat floor's normal at its shared
+edges and corners. A cast that starts inside a concave closed mesh can still meet a sharp inward edge or notch
+from the solid side, since the two faces there read as a touch. Contacts for bodies are not part of this.
 
 Every object carries its own copy of its mesh in a file and in a snapshot, however many share one in memory: 100 copies
 of a 100,000 triangle mesh make 240 MB of project file. A message over `TransportBackend.MaxMessageBytes` (64 MiB,

@@ -125,10 +125,10 @@ local +Y (`radius` default 0.5, full `height` default 1, scaled the same way) wi
 physics.md). The editor adds one through Add Component and edits its position, rotation, radius and height
 in the inspector (the same handler shape as the capsule), and its outline gizmo is placed by `CylinderGizmo.h`.
 A `StaticMeshCollider` holds a `std::shared_ptr<const TriangleMesh>`: positions and indices, a bounding volume
-hierarchy over the triangles with area and per-triangle outer edge and corner flags (`TriangleEdges.h`), all in
+hierarchy over the triangles with area and per-triangle outer and convex edge flags (`TriangleEdges.h`), all in
 local space and immutable. `TriangleMesh::create` returns the live mesh of equal content if there is one. Its box
 is the box around the tree's root box under the collider's world matrix. It takes part in no collision pair
-yet; rays and overlaps find it (see [physics.md](physics.md)). It has no editor accessors.
+yet; scene queries find it (see [physics.md](physics.md)). It has no editor accessors.
 
 `ObjectManager::getObjectByUUID` and `findObjectByName` take constant time through `objects/ObjectIndex.h`,
 which covers pending additions and follows uuid and name changes. Where a uuid or name repeats, both return the
