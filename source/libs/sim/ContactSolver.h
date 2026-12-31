@@ -13,6 +13,7 @@
 class Collider;
 class HingeJoint;
 class RigidBody;
+struct PhysicsMaterial;
 
 // One touching pair of colliders. contact is from collider's point of view: its normal pushes body away from
 // otherBody. Either body is null for static geometry, never both.
@@ -26,6 +27,10 @@ struct ContactPair {
   glm::vec3 sweep{ 0 };
   // The ordinal of this contact among the ones a single pair of colliders produces (terrain gives several).
   uint32_t manifold = 0;
+  // The material of each side where it has one, which then replaces the body's friction and the collider's
+  // bounciness.
+  const PhysicsMaterial* material = nullptr;
+  const PhysicsMaterial* otherMaterial = nullptr;
 };
 
 // One hinge in world space, as the solver sees it this tick: anchor and axis on each side, where otherAnchor is the
