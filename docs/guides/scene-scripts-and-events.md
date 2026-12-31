@@ -141,7 +141,7 @@ overrides `preview` gets a Preview box and a Time slider in the editor's [Script
 | `preview(float time)` | Sets the scene up for a time from 0 to 1, whose meaning is the script's. It runs on a temporary instance, without `start()`, against a copy of the scene, and the changes are thrown away afterwards |
 | `previewStart` | The time to show first |
 
-In a preview, spawns and sounds are ignored and raycasts do not find terrain. Changes to static fields and
+In a preview, spawns and sounds are ignored and raycasts, casts and overlaps do not find terrain. Changes to static fields and
 published events are not undone.
 
 `DayNightCycle` overrides both: `time` is the time of day, as its Start Time field counts it.

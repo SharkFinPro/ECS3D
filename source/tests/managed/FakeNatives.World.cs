@@ -1,6 +1,7 @@
 using System;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using System.Text;
 using ScriptBridge;
 using static ECS3DManagedTests.FakeNatives;
 
@@ -167,6 +168,74 @@ internal static unsafe class FakeWorldNatives
     return Flag("World.setObjectName");
   }
 
+  // A canned hit of a raycastAll or shapeCast; overlapShape is answered with a string[] of uuids.
+  internal sealed record Hit(string Uuid, float Distance, Vector3 Point, Vector3 Normal);
+
+  private const int ResultCapacity = 64;
+
+  // Reused by every call, so a wrapper that kept a pointer would read the next answer.
+  private static readonly QueryRecord* Records =
+    (QueryRecord*)Marshal.AllocHGlobal(ResultCapacity * sizeof(QueryRecord));
+
+  private static readonly byte* Uuids = (byte*)Marshal.AllocHGlobal(ResultCapacity * QueryRecord.UuidLength);
+
+  private static void RecQuery(string name, QueryRequest* q) =>
+    Rec(name, q->shape, q->ignoreUuid, q->origin, q->direction, q->maxDistance, q->rotation, q->halfExtents, q->radius,
+      q->height, q->layerMask, q->includeTriggers);
+
+  private static void WriteUuid(byte* target, string uuid) =>
+    Encoding.ASCII.GetBytes(uuid, new Span<byte>(target, QueryRecord.UuidLength));
+
+  private static void WriteHit(QueryRecord* record, Hit hit)
+  {
+    record->distance = hit.Distance;
+    record->point = hit.Point;
+    record->normal = hit.Normal;
+    WriteUuid(record->uuid, hit.Uuid);
+  }
+
+  [UnmanagedCallersOnly]
+  private static int WorldRaycastAll(QueryRequest* request, QueryRecord** hits)
+  {
+    RecQuery("World.raycastAll", request);
+    var canned = Get<Hit[]>("World.raycastAll") ?? Array.Empty<Hit>();
+    for (var i = 0; i < canned.Length; i++)
+    {
+      WriteHit(Records + i, canned[i]);
+    }
+
+    *hits = Records;
+    return canned.Length;
+  }
+
+  [UnmanagedCallersOnly]
+  private static byte WorldShapeCast(QueryRequest* request, QueryRecord* hit)
+  {
+    RecQuery("World.shapeCast", request);
+    var canned = Get<Hit>("World.shapeCast");
+    if (canned == null)
+    {
+      return 0;
+    }
+
+    WriteHit(hit, canned);
+    return 1;
+  }
+
+  [UnmanagedCallersOnly]
+  private static int WorldOverlapShape(QueryRequest* request, byte** uuids)
+  {
+    RecQuery("World.overlapShape", request);
+    var canned = Get<string[]>("World.overlapShape") ?? Array.Empty<string>();
+    for (var i = 0; i < canned.Length; i++)
+    {
+      WriteUuid(Uuids + i * QueryRecord.UuidLength, canned[i]);
+    }
+
+    *uuids = Uuids;
+    return canned.Length;
+  }
+
   internal static WorldBindings Make() => new()
   {
     findObjectByName = &WorldFindObjectByName,
@@ -201,6 +270,10 @@ internal static unsafe class FakeWorldNatives
     setParent = (delegate* unmanaged<IntPtr, IntPtr, bool, bool>)
       (void*)(delegate* unmanaged<IntPtr, IntPtr, byte, byte>)&WorldSetParent,
     loadScene = (delegate* unmanaged<IntPtr, IntPtr, bool>)
-      (void*)(delegate* unmanaged<IntPtr, IntPtr, byte>)&WorldLoadScene
+      (void*)(delegate* unmanaged<IntPtr, IntPtr, byte>)&WorldLoadScene,
+    raycastAll = &WorldRaycastAll,
+    shapeCast = (delegate* unmanaged<QueryRequest*, QueryRecord*, bool>)
+      (void*)(delegate* unmanaged<QueryRequest*, QueryRecord*, byte>)&WorldShapeCast,
+    overlapShape = &WorldOverlapShape
   };
 }

@@ -170,21 +170,25 @@ namespace {
     }
   }
 
+  // A static surface refuses to be a trigger, and a mesh and its counts only change together.
+  bool keepsDefault(const std::string& key, const std::string& field, const nlohmann::json& value)
+  {
+    const bool mesh = field == "mesh" || field == "vertexCount" || field == "triangleCount";
+
+    return isFixedField(field, value) || ((key == "Terrain" || key == "StaticMesh") && field == "isTrigger")
+           || (key == "StaticMesh" && mesh);
+  }
+
   // A component of one registry key with every serialized field away from its default.
   std::shared_ptr<Component> changedComponent(const ComponentRegistry& registry, const std::string& key)
   {
     const auto component = registry.create(key);
     const auto defaults = component->serialize();
 
-    // A terrain refuses to be a trigger.
-    const auto keepsDefault = [&key](const std::string& field, const nlohmann::json& value) {
-      return isFixedField(field, value) || (key == "Terrain" && field == "isTrigger");
-    };
-
     auto data = defaults;
     for (const auto& [field, value] : defaults.items())
     {
-      data[field] = keepsDefault(field, value) ? value : changed(field, value);
+      data[field] = keepsDefault(key, field, value) ? value : changed(field, value);
     }
 
     component->loadFromJSON(data);
@@ -192,7 +196,7 @@ namespace {
 
     for (const auto& [field, value] : defaults.items())
     {
-      EXPECT_TRUE(keepsDefault(field, value) || held.at(field) != value) << key << " " << field;
+      EXPECT_TRUE(keepsDefault(key, field, value) || held.at(field) != value) << key << " " << field;
     }
 
     return component;
