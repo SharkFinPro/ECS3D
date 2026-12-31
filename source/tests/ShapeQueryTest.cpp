@@ -25,7 +25,6 @@ namespace {
 
   struct Placed {
     std::shared_ptr<Object> object;
-    std::shared_ptr<terrain::TerrainVolume> volume;
     // Highest point, above which the probes start.
     glm::vec3 top;
   };
@@ -34,7 +33,7 @@ namespace {
   {
     if (target == Target::box)
     {
-      return { addBox(scene, glm::vec3(0)), nullptr, { 0, 1, 0 } };
+      return { addBox(scene, glm::vec3(0)), { 0, 1, 0 } };
     }
 
     const auto object = fixtures::addObject(scene, "Target", glm::vec3(0));
@@ -42,16 +41,16 @@ namespace {
     {
       case Target::sphere:
         fixtures::addSphereCollider(object, 1.0f);
-        return { object, nullptr, { 0, 1, 0 } };
+        return { object, { 0, 1, 0 } };
       case Target::capsule:
         fixtures::addCapsuleCollider(object, 1.0f, 4.0f);
-        return { object, nullptr, { 0, 2, 0 } };
+        return { object, { 0, 2, 0 } };
       case Target::cylinder:
         fixtures::addCylinderCollider(object, 1.0f, 2.0f);
-        return { object, nullptr, { 0, 1, 0 } };
+        return { object, { 0, 1, 0 } };
       default:
         object->addComponent(std::make_shared<ConvexMeshCollider>());
-        return { object, nullptr, { 0, 1, 0 } };
+        return { object, { 0, 1, 0 } };
     }
   }
 
