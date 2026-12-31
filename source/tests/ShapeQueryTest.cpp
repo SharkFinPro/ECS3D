@@ -300,6 +300,18 @@ TEST(ShapeQueryTest, AnUnlimitedDistanceReachesWhatIsAheadAndStillMisses)
       EXPECT_FALSE(cast(scene, shape, up, length).has_value());
     }
 
+    for (const auto raycast : { &SceneQueries::raycast, &SceneQueries::raycastBruteForce })
+    {
+      uuids::uuid object;
+      glm::vec3 point;
+      glm::vec3 normal;
+      float distance = 0.0f;
+      ASSERT_TRUE(raycast(*scene.objectManager, start, down, length, 0xFFFFFFFFu, {}, object, point, normal,
+                          distance, false));
+      EXPECT_EQ(object, ground.object->getUUID());
+      EXPECT_NEAR(distance, 30.0f, tolerance);
+    }
+
     std::vector<QueryHit> hits;
     SceneQueries::raycastAll(*scene.objectManager, start, { 1, 0, 0 }, length, {}, hits);
     SceneQueries::raycastAll(*scene.objectManager, start, down, length, {}, hits);
