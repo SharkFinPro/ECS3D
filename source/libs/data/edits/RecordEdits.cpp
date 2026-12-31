@@ -463,7 +463,10 @@ std::optional<EditCommand> commandForSceneEdit(const nlohmann::json& edit, const
       return std::nullopt;
     }
 
-    return EditCommand::addComponent(objectUUID.value(), registryKey, stringField(edit, "className"));
+    const auto data = edit.find("data");
+
+    return EditCommand::addComponent(objectUUID.value(), registryKey, stringField(edit, "className"),
+                                     data != edit.end() ? &*data : nullptr);
   }
 
   if (op == "removeComponent")

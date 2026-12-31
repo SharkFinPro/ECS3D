@@ -1902,9 +1902,16 @@ namespace {
         body.setVelocity(solved.velocity);
       }
 
+      const auto& push = solved.push;
+      if (glm::dot(push, push) > minMove * minMove)
+      {
+        solved.transform->moveWorld(push);
+      }
+
+      auto angularVelocity = turnWithSpin(solved, glm::degrees(solved.spin) / m_dt);
+
       // The passes leave a resting body a trace of spin that only ever approaches zero. Too slow to turn it, it is
       // dropped, so the body comes exactly to rest on its support.
-      auto angularVelocity = glm::degrees(solved.spin) / m_dt;
       const auto supportAngularVelocity = glm::degrees(solved.supportSpin) / m_dt;
       if (solved.supported && glm::length(angularVelocity - supportAngularVelocity) < PhysicsSystem::restAngularSpeed)
       {
@@ -1915,23 +1922,42 @@ namespace {
       {
         body.setAngularVelocity(angularVelocity);
       }
+    }
 
-      const auto& push = solved.push;
-      const auto& turn = solved.turn;
-      if (glm::dot(push, push) > minMove * minMove)
+    // Applies the separation turn and returns the spin turned with it. A spin left where it was in the world would end
+    // up about other axes of the body, turning a thin body's cheap spin about its length into a costly tumble.
+    [[nodiscard]] static glm::vec3 turnWithSpin(const SolverBody& solved, const glm::vec3& spin)
+    {
+      const float angle = glm::length(solved.turn);
+      if (!(angle > minMove))
       {
-        solved.transform->moveWorld(push);
+        return spin;
       }
 
-      const float angle = glm::length(turn);
-      if (angle > minMove)
+      const auto rotation = glm::angleAxis(angle, solved.turn / angle);
+      centerOfMass::turnAbout(*solved.body, *solved.transform, [&solved, &rotation]
       {
-        centerOfMass::turnAbout(body, *solved.transform, [&solved, &turn, angle]
-        {
-          solved.transform->setWorldOrientation(glm::angleAxis(angle, turn / angle) *
-                                                solved.transform->getOrientation());
-        });
+        solved.transform->setWorldOrientation(rotation * solved.transform->getOrientation());
+      });
+      const auto turned = rotation * spin;
+
+      return solved.lockedRotation == 0 ? turned : heldToLocks(solved, spin, turned);
+    }
+
+    // A lock drops part of the turned spin, and what is left can still hold more energy than before the turn.
+    [[nodiscard]] static glm::vec3 heldToLocks(const SolverBody& solved, const glm::vec3& before, const glm::vec3& turned)
+    {
+      const auto allowed = withoutAxes(turned, solved.lockedRotation);
+      const auto inverse = PhysicsSystem::worldInverseInertia(*solved.body, *solved.transform);
+      if (!inverse)
+      {
+        return allowed;
       }
+
+      const float had = glm::dot(before, inertiaOf(solved.inverseInertia) * before);
+      const float has = glm::dot(allowed, inertiaOf(*inverse * solved.inverseMass) * allowed);
+
+      return has > had ? allowed * std::sqrt(had / has) : allowed;
     }
   };
 }
