@@ -239,6 +239,61 @@ namespace {
     return nlohmann::json::object();
   }
 
+  std::optional<Validation> checkParentExists(const ObjectManager& objectManager,
+                                              const std::optional<uuids::uuid>& parentUUID)
+  {
+    if (parentUUID && !objectManager.getObjectByUUID(*parentUUID))
+    {
+      return Validation{ ValidationFailure::targetMissing, *parentUUID };
+    }
+
+    return std::nullopt;
+  }
+
+  // What removing a subtree root expects: it is there, under the recorded parent.
+  Validation checkUnderParent(const ObjectManager& objectManager, const uuids::uuid& objectUUID,
+                              const std::optional<uuids::uuid>& parentUUID)
+  {
+    const auto object = objectManager.getObjectByUUID(objectUUID);
+    if (!object)
+    {
+      return { ValidationFailure::targetMissing, objectUUID };
+    }
+
+    if (!parentMatches(object, parentUUID))
+    {
+      return { ValidationFailure::targetChanged, objectUUID };
+    }
+
+    return {};
+  }
+
+  // What bringing a recorded subtree back expects: its parent is there and none of its uuids is in use.
+  Validation checkRestorable(const ObjectManager& objectManager, const uuids::uuid& objectUUID,
+                             const std::optional<uuids::uuid>& parentUUID, const std::string& subtreeJSON)
+  {
+    if (const auto refusal = checkParentExists(objectManager, parentUUID))
+    {
+      return *refusal;
+    }
+
+    const auto recorded = subtreeUUIDs(nlohmann::json::parse(subtreeJSON));
+    if (!recorded)
+    {
+      return { ValidationFailure::targetChanged, objectUUID };
+    }
+
+    for (const auto& uuid : *recorded)
+    {
+      if (objectManager.getObjectByUUID(uuid))
+      {
+        return { ValidationFailure::targetChanged, uuid };
+      }
+    }
+
+    return {};
+  }
+
   // nullopt when the scene is the one the command was made against, else the refusal. A different scene
   // cannot hold the script list the command recorded.
   std::optional<Validation> checkSceneTarget(const uuids::uuid& sceneUUID, const SceneAsset* scene)
@@ -439,6 +494,73 @@ EditCommand EditCommand::instantiatePrefab(const uuids::uuid& prefabUUID, const 
   return command;
 }
 
+EditCommand EditCommand::subtreeCommand(const CommandKind kind, const uuids::uuid& objectUUID,
+                                        const std::optional<uuids::uuid>& parentUUID,
+                                        const std::size_t siblingIndex, const nlohmann::json& subtree)
+{
+  EditCommand command;
+  command.m_kind = kind;
+  command.m_data = SubtreeData{
+    .objectUUID = objectUUID,
+    .parentUUID = parentUUID,
+    .siblingIndex = siblingIndex,
+    .subtreeJSON = subtree.dump()
+  };
+  return command;
+}
+
+EditCommand EditCommand::pasteObject(const uuids::uuid& objectUUID, const std::optional<uuids::uuid>& parentUUID,
+                                     const std::size_t siblingIndex, const nlohmann::json& subtree)
+{
+  return subtreeCommand(CommandKind::pasteObject, objectUUID, parentUUID, siblingIndex, subtree);
+}
+
+EditCommand EditCommand::cutObject(const uuids::uuid& objectUUID, const std::optional<uuids::uuid>& parentUUID,
+                                   const std::size_t siblingIndex, const nlohmann::json& subtree)
+{
+  return subtreeCommand(CommandKind::cutObject, objectUUID, parentUUID, siblingIndex, subtree);
+}
+
+bool EditCommand::removesSubtree(const bool forUndo) const
+{
+  return (m_kind == CommandKind::pasteObject) == forUndo;
+}
+
+Validation EditCommand::validateSubtree(const ObjectManager& objectManager, const bool forUndo) const
+{
+  const auto& data = std::get<SubtreeData>(m_data);
+
+  if (!removesSubtree(forUndo))
+  {
+    return checkRestorable(objectManager, data.objectUUID, data.parentUUID, data.subtreeJSON);
+  }
+
+  if (m_kind == CommandKind::cutObject)
+  {
+    return checkUnderParent(objectManager, data.objectUUID, data.parentUUID);
+  }
+
+  if (!objectManager.getObjectByUUID(data.objectUUID))
+  {
+    return { ValidationFailure::targetMissing, data.objectUUID };
+  }
+
+  return {};
+}
+
+nlohmann::json EditCommand::buildSubtreeJSON(const bool forUndo) const
+{
+  const auto& data = std::get<SubtreeData>(m_data);
+
+  if (removesSubtree(forUndo))
+  {
+    return replication::buildRemoveSubtree(data.objectUUID);
+  }
+
+  return replication::buildRestoreObject(nlohmann::json::parse(data.subtreeJSON),
+                                         data.parentUUID ? &*data.parentUUID : nullptr, data.siblingIndex);
+}
+
 EditCommand EditCommand::addAsset(const uuids::uuid& assetUUID, const AssetType type, std::string path,
                                   std::string className, std::string body, std::optional<TerrainRestore> terrain)
 {
@@ -628,6 +750,8 @@ uuids::uuid EditCommand::primaryUUID() const
     case CommandKind::removeComponent: return std::get<RemoveComponentData>(m_data).objectUUID;
     case CommandKind::duplicateObject: return std::get<DuplicateObjectData>(m_data).duplicateUUID;
     case CommandKind::instantiatePrefab: return std::get<InstantiatePrefabData>(m_data).instanceUUID;
+    case CommandKind::pasteObject:
+    case CommandKind::cutObject: return std::get<SubtreeData>(m_data).objectUUID;
     case CommandKind::addAsset: return std::get<AddAssetData>(m_data).assetUUID;
     case CommandKind::replaceAsset: return std::get<ReplaceAssetData>(m_data).assetUUID;
     case CommandKind::renameAsset: return std::get<RenameAssetData>(m_data).assetUUID;
@@ -699,6 +823,13 @@ std::string EditCommand::describeForMenu(const ObjectManager& objectManager,
       const auto* record = assetRegistry ? assetRegistry->getByUUID(data.prefabUUID) : nullptr;
       return "Instantiate "
         + (record ? assetFieldName(record->type, record->path, record->className, "Prefab") : std::string("Prefab"));
+    }
+    case CommandKind::pasteObject:
+    case CommandKind::cutObject:
+    {
+      const auto name = jsonFieldOr(std::get<SubtreeData>(m_data).subtreeJSON, "name", "Object");
+      return std::string(m_kind == CommandKind::pasteObject ? "Paste " : "Cut ")
+        + (name.empty() ? std::string("Object") : name);
     }
     case CommandKind::addAsset:
     {
@@ -1016,9 +1147,9 @@ Validation EditCommand::validateForUndo(const ObjectManager& objectManager,
         return { ValidationFailure::targetChanged, data.objectUUID };
       }
 
-      if (data.parentUUID && !objectManager.getObjectByUUID(*data.parentUUID))
+      if (const auto refusal = checkParentExists(objectManager, data.parentUUID))
       {
-        return { ValidationFailure::targetMissing, *data.parentUUID };
+        return *refusal;
       }
 
       const auto removedSubtree = nlohmann::json::parse(data.removedSubtreeJSON);
@@ -1157,6 +1288,9 @@ Validation EditCommand::validateForUndo(const ObjectManager& objectManager,
 
       return {};
     }
+    case CommandKind::pasteObject:
+    case CommandKind::cutObject:
+      return validateSubtree(objectManager, true);
     case CommandKind::addAsset:
     {
       const auto& data = std::get<AddAssetData>(m_data);
@@ -1294,18 +1428,7 @@ Validation EditCommand::validateForRedo(const ObjectManager& objectManager,
 
       // "before" a removal is the object sitting there under the recorded parent - what redo (an ordinary
       // removeObject) is about to remove again.
-      const auto object = objectManager.getObjectByUUID(data.objectUUID);
-      if (!object)
-      {
-        return { ValidationFailure::targetMissing, data.objectUUID };
-      }
-
-      if (!parentMatches(object, data.parentUUID))
-      {
-        return { ValidationFailure::targetChanged, data.objectUUID };
-      }
-
-      return {};
+      return checkUnderParent(objectManager, data.objectUUID, data.parentUUID);
     }
     case CommandKind::reparentObject:
     {
@@ -1449,6 +1572,9 @@ Validation EditCommand::validateForRedo(const ObjectManager& objectManager,
 
       return {};
     }
+    case CommandKind::pasteObject:
+    case CommandKind::cutObject:
+      return validateSubtree(objectManager, false);
     case CommandKind::addAsset:
     {
       const auto& data = std::get<AddAssetData>(m_data);
@@ -1603,6 +1729,9 @@ nlohmann::json EditCommand::buildUndoJSON(const ObjectManager& objectManager) co
       const auto& data = std::get<InstantiatePrefabData>(m_data);
       return replication::buildRemoveSubtree(data.instanceUUID);
     }
+    case CommandKind::pasteObject:
+    case CommandKind::cutObject:
+      return buildSubtreeJSON(true);
     case CommandKind::addSceneScript:
     case CommandKind::removeSceneScript:
     case CommandKind::reorderSceneScript:
@@ -1681,6 +1810,9 @@ nlohmann::json EditCommand::buildRedoJSON(const ObjectManager& objectManager) co
         ? replication::buildInstantiatePrefab(data.prefabUUID, &*data.parentUUID, &data.instanceUUID)
         : replication::buildInstantiatePrefab(data.prefabUUID, nullptr, &data.instanceUUID);
     }
+    case CommandKind::pasteObject:
+    case CommandKind::cutObject:
+      return buildSubtreeJSON(false);
     case CommandKind::addSceneScript:
     case CommandKind::removeSceneScript:
     case CommandKind::reorderSceneScript:

@@ -15,8 +15,8 @@ class SceneManager;
 // free, so a mutation callback records what it sends without learning how a command is shaped.
 //
 // std::nullopt means nothing faithful can be recorded: an op nothing here handles, a uuid that will not
-// parse, a creating op (addObject, duplicateObject, instantiatePrefab) that names no usable uuid for what it
-// creates (absent, unparseable or nil), or a target the view does not have (a view a round trip behind the
+// parse, a creating op (addObject, duplicateObject, instantiatePrefab, restoreObject) that names no usable uuid for
+// what it creates (absent, unparseable or nil), a restoreObject with an "adopt" list, or a target the view does not have (a view a round trip behind the
 // authority). The edit itself still goes out - only the history entry is skipped.
 namespace edits {
 
