@@ -154,7 +154,8 @@ TEST(ComponentClipboard, EveryRigidBodyValueArrives)
   RigidBody target;
   source.loadFromJSON({ { "type", "RigidBody" }, { "velocity", { 1, 2, 3 } }, { "angularVelocity", { 4, 5, 6 } },
                         { "friction", 0.25 }, { "doGravity", false }, { "gravity", -3.5 }, { "mass", 12.0 },
-                        { "linearDamping", 0.75 }, { "angularDamping", 1.5 } });
+                        { "linearDamping", 0.75 }, { "angularDamping", 1.5 },
+                        { "lockedMovement", { false, false, true } }, { "lockedRotation", { true, false, false } } });
   const auto defaults = target.serialize();
   const auto state = source.serialize();
   for (const auto& [key, value] : state.items())
@@ -175,7 +176,8 @@ TEST(ComponentClipboard, EveryBoxColliderValueArrives)
   BoxCollider source;
   BoxCollider target;
   source.loadFromJSON({ { "position", { 1, 2, 3 } }, { "rotation", { 4, 5, 6 } }, { "scale", { 7, 8, 9 } },
-                        { "renderCollider", true }, { "isTrigger", true }, { "layer", 3 }, { "mask", 5 } });
+                        { "renderCollider", true }, { "isTrigger", true }, { "layer", 3 }, { "mask", 5 },
+                        { "bounciness", 0.5f } });
   const auto defaults = target.serialize();
   const auto state = source.serialize();
   for (const auto& [key, value] : state.items())
