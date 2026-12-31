@@ -10,7 +10,7 @@ class Collider;
 class Object;
 class Transform;
 
-// A query shape tested against one collider at a time, for ShapeQueries.cpp.
+// A query shape tested against one collider at a time, for ShapeQueries.cpp and TerrainCast.cpp.
 namespace queryDetail {
   // A collider on an object of its own that no manager holds, so the narrow phase serves the shape unchanged.
   // Writing to it stays out of objectJournal.
@@ -52,6 +52,15 @@ namespace queryDetail {
     glm::vec3 normal{ 0 };
     float distance = 0.0f;
   };
+
+  struct Span {
+    float enter;
+    float exit;
+  };
+
+  // The stretch of the ray, up to maxDistance, inside the box.
+  [[nodiscard]] std::optional<Span> clipRay(const glm::vec3& origin, const glm::vec3& dir, float maxDistance,
+                                            const glm::vec3& low, const glm::vec3& high);
 
   // Where the probe, carried from its center along the unit dir, first meets the collider within maxDistance.
   [[nodiscard]] std::optional<ShapeContact> castShape(ShapeProbe& probe, const std::shared_ptr<Collider>& collider,

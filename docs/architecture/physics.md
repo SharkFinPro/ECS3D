@@ -408,7 +408,16 @@ cast against a sphere or capsule is a ray against that shape grown by the radius
 relative to the sweep's length, and read the normal and point from `findContact` just past the touch. A shape that
 starts overlapping hits at distance 0 with the normal against the cast.
 
-A cast does not hit terrain yet, even one it starts inside; `overlapShape` does see it.
+Terrain has no surface to sweep against, so a cast walks the shape along. It skips a voxel at a time, only over samples
+that prove nothing there can overlap: the field's distance cannot say that, since a heightmap column two samples from a
+wall reads saturated air. Where the proof fails it steps by the shape's thinnest half extent, held between 0.125 and
+0.25 voxels, and bisects the first step that overlaps. A graze shallower than a step can be missed. The walk gives up
+after 16384 steps: 16384 voxels over open air, 2048 to 4096 skimming the ground. A sphere of 3 voxels' radius or more is
+also tested at points on its front half, 0.5 voxel apart (at most 4096, so coarser past about 13 voxels), since its
+center can read saturated while its surface is in the ground. It can so touch before `overlapSphere` would. A feature
+narrower than the points' spacing can fall between them: up to that radius the cast stops a fraction of a voxel late,
+and past it (the points are then about 0.039 of the radius apart) a thin spike can be passed altogether and the ground
+under it reported. A capsule wider than the field's band (about 3.5 voxels) is not seen.
 
 `SceneQueries` does not try every object. `queries/QueryCache` keeps a `BoundsTree` of the world boxes of one
 manager's colliders. It only picks candidates; the exact shape tests run on live data, so answers match
