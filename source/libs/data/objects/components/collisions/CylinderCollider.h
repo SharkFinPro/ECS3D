@@ -4,6 +4,7 @@
 #include "Collider.h"
 #include <glm/geometric.hpp>
 #include <glm/vec3.hpp>
+#include <cmath>
 #include <cstdint>
 
 // A cylinder's center, unit world axis, half height and radius in world space.
@@ -28,12 +29,33 @@ struct CylinderSupport {
     const glm::vec3 radial = direction - along * axis;
     const float radialLength = glm::length(radial);
 
-    if (radialLength > 1e-6f * directionLength)
+    if (radialLength > nearAxial * directionLength)
     {
       return capCenter + radial / radialLength * radius;
     }
 
-    return capCenter;
+    return capCenter + rimOffsetNearAxis(direction);
+  }
+
+private:
+  // Closer to the axis than this share of its length, what is left of a direction in float is mostly the rounding
+  // of the part taken away, the axis being only nearly unit, and it leads to a point that is not furthest.
+  static constexpr float nearAxial = 1e-2f;
+
+  [[nodiscard]] glm::vec3 rimOffsetNearAxis(const glm::vec3& direction) const
+  {
+    const glm::dvec3 unitAxis = glm::normalize(glm::dvec3(axis));
+    const glm::dvec3 wide(direction);
+    const glm::dvec3 radial = wide - glm::dot(wide, unitAxis) * unitAxis;
+    const double radialLength = glm::length(radial);
+
+    // Along the axis every point of the cap is furthest.
+    if (!(radialLength > 1e-12 * glm::length(wide)))
+    {
+      return glm::vec3(0.0f);
+    }
+
+    return glm::vec3(radial / radialLength * static_cast<double>(radius));
   }
 };
 
