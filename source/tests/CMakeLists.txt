@@ -79,6 +79,7 @@ add_executable(${PROJECT_NAME}
   ClipboardTextTest.cpp
   ComponentClipboardInspectorTest.cpp
   ComponentClipboardTest.cpp
+  ComponentSnapshotTest.cpp
   ColliderBoundsTest.cpp
   CapsuleColliderTest.cpp
   CoinRushSampleTest.cpp
