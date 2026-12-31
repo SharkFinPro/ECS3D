@@ -61,6 +61,9 @@ The "Inspector" shows the selected object: a Name field, its components, and its
   (5 per meter). An Audio Listener marks where the scene is heard from. Sounds play while the scene runs.
 - Scripts are not in that list. Drag a script asset from the Assets panel onto the Inspector's Scripts
   area. See [Your first script](your-first-script.md).
+- Right-click a component's or script's header for Copy Component and Paste Values. Paste Values gives the copied
+  values to the same kind of component on the selected object, or on every selected object, as one undo step. The
+  copy goes through the system clipboard, so it also works in another scene or another open editor.
 - With several objects selected, the Inspector shows the components they share. Editing a field changes
   only that field on every selected object. A field whose values differ shows a mixed state (a dash).
   Add Component and the Name field are not available in that view.

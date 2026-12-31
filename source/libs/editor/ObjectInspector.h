@@ -129,6 +129,15 @@ private:
   // the selection changed and flush whatever gesture was in flight before it attaches to the new one.
   std::optional<std::string> m_multiSelectionKey;
 
+  // The component whose header was right-clicked, and the selection it was clicked in.
+  struct ComponentMenu {
+    std::string signature;
+    std::string selectionKey;
+    bool opening = true;
+  };
+
+  std::optional<ComponentMenu> m_componentMenu;
+
   const AssetRegistry* m_assetRegistry = nullptr;
 
   // False when the connected server is read-only (not in edit mode); gates the mutating UI.
@@ -166,6 +175,22 @@ private:
   // carry `signature` (displayMulti only calls this for common signatures).
   void displayMultiComponent(const std::vector<std::shared_ptr<Object>>& objects, const std::string& signature);
 
+  // Call right after a component's handler, with the cursor position from before it.
+  void noteHeaderRightClick(const std::shared_ptr<Component>& component, float headerX, float headerY);
+
+  // The Copy Component / Paste Values popup. Call outside any BeginDisabled.
+  void displayComponentMenu(const std::vector<std::shared_ptr<Object>>& objects);
+
+  void copyComponent(const std::shared_ptr<Component>& component) const;
+
+  // nullopt when the object's component refuses the values or already has them.
+  [[nodiscard]] std::optional<PendingEdit> pasteOnto(const std::shared_ptr<Object>& object,
+                                                     const std::string& signature, const nlohmann::json& source,
+                                                     bool& warned) const;
+
+  // Pastes the clipboard onto the component matching `signature` on every object, as one undo step.
+  void pasteComponentValues(const std::vector<std::shared_ptr<Object>>& objects, const std::string& signature);
+
   // Gives every object from `first` on its state for this frame of the multi-selection gesture, and sends it. The
   // primary object (0) is one of them only when the gesture moves it back.
   void applyMultiGesture(const std::vector<std::shared_ptr<Object>>& objects,
@@ -179,6 +204,11 @@ private:
 
   // Both kinds of in-flight component gesture, not the name.
   void commitGestures();
+
+  // Report one finished gesture: a single object's, or a multi-selection's.
+  void commitEdit(const PendingEdit& edit) const;
+
+  void commitEdits(const std::vector<PendingEdit>& pending) const;
 };
 
 #endif //OBJECTINSPECTOR_H

@@ -621,6 +621,8 @@ namespace gc {
     return clicked;
   }
 
+  constexpr float sectionHeaderHeight = 36.0f;
+
   // A component section header matching the mockup: rounded `head` bar, a chevron that points down when
   // open / right when collapsed, an accent icon, the title, and an optional right-aligned "-" remove
   // button. Open state is persisted in ImGui's per-window storage keyed by `GetID(label)`, which folds in
@@ -640,7 +642,7 @@ namespace gc {
     const ImGuiID stateId = ImGui::GetID(label);
     bool open = storage->GetBool(stateId, true);
 
-    const float h = 36.0f;
+    const float h = sectionHeaderHeight;
     const float width = ImGui::GetContentRegionAvail().x;
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     ImDrawList* dl = ImGui::GetWindowDrawList();

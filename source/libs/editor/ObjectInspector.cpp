@@ -1,6 +1,8 @@
 #include "ObjectInspector.h"
 #include "AddComponentOffer.h"
 #include "AssetDragDrop.h"
+#include "ClipboardText.h"
+#include "ComponentClipboard.h"
 #include "ComponentEditor.h"
 #include "GuiComponents.h"
 #include "MixedFields.h"
@@ -150,6 +152,55 @@ namespace {
     catch (const std::exception& e)
     {
       Log::error(LogCategory::editor, std::string("Multi-select edit could not be rolled back: ") + e.what());
+    }
+  }
+
+  std::string selectionKeyOf(const std::vector<std::shared_ptr<Object>>& objects)
+  {
+    std::string key;
+    for (const auto& object : objects)
+    {
+      key += to_string(object->getUUID()) + ";";
+    }
+
+    return key;
+  }
+
+  void warnClipboard(const std::string& reason)
+  {
+    Log::warn(LogCategory::editor, reason);
+  }
+
+  // The component serialized in `text`, or nullopt after logging why there is none to paste.
+  std::optional<nlohmann::json> readCopiedComponent(const char* text)
+  {
+    auto read = clipboardText::read(text ? text : "", componentClipboard::clipboardKind);
+    if (!read.content)
+    {
+      warnClipboard(read.error);
+    }
+
+    return std::move(read.content);
+  }
+
+  // False, leaving the component as it was, when it refuses the state.
+  bool applyPasted(const std::shared_ptr<Component>& component, const nlohmann::json& snapshot,
+                   const nlohmann::json& source, const uuids::uuid& objectUUID, bool& warned)
+  {
+    try
+    {
+      component->loadFromJSON(componentClipboard::pastedState(snapshot, source, objectUUID));
+      return true;
+    }
+    catch (const std::exception& e)
+    {
+      restoreAfterFailedApply(component, snapshot);
+      if (!warned)
+      {
+        warned = true;
+        warnClipboard(std::string("Paste Values skipped for an object: ") + e.what());
+      }
+      return false;
     }
   }
 
@@ -323,6 +374,8 @@ void ObjectInspector::display(const std::shared_ptr<Object>& object)
   {
     commitPendingEdit();
   }
+
+  displayComponentMenu({ object });
 }
 
 void ObjectInspector::sendNameRenames(const std::vector<ObjectNameField::Rename>& renames) const
@@ -382,12 +435,16 @@ void ObjectInspector::commitGestures()
   const PendingEdit pending = std::move(*m_pendingEdit);
   m_pendingEdit.reset();
 
+  commitEdit(pending);
+}
+
+void ObjectInspector::commitEdit(const PendingEdit& edit) const
+{
   // A gesture that ended where it started is not an edit at all - a click that dragged nowhere, or a
   // value typed back to what it was.
-  if (m_editCommittedCallback && pending.before != pending.after)
+  if (m_editCommittedCallback && edit.before != edit.after)
   {
-    m_editCommittedCallback(pending.objectUUID, nlohmann::json::parse(pending.before),
-                            nlohmann::json::parse(pending.after));
+    m_editCommittedCallback(edit.objectUUID, nlohmann::json::parse(edit.before), nlohmann::json::parse(edit.after));
   }
 
   if (m_gestureEndedCallback)
@@ -408,6 +465,11 @@ void ObjectInspector::commitPendingMultiEdit()
   m_multiPendingSignature.reset();
   m_multiGesture.reset();
 
+  commitEdits(pending);
+}
+
+void ObjectInspector::commitEdits(const std::vector<PendingEdit>& pending) const
+{
   std::vector<edits::EditCommand> commands;
   for (const auto& edit : pending)
   {
@@ -437,11 +499,7 @@ void ObjectInspector::displayMulti(const std::vector<std::shared_ptr<Object>>& o
 
   // A fingerprint of the selected uuids in order: if it changed since last frame (a different set of
   // objects, even if still more than one), whatever gesture was gathering belongs to the old selection.
-  std::string selectionKey;
-  for (const auto& object : objects)
-  {
-    selectionKey += to_string(object->getUUID()) + ";";
-  }
+  const std::string selectionKey = selectionKeyOf(objects);
 
   if (m_multiSelectionKey != selectionKey)
   {
@@ -491,6 +549,8 @@ void ObjectInspector::displayMulti(const std::vector<std::shared_ptr<Object>>& o
       commitPendingMultiEdit();
     }
   }
+
+  displayComponentMenu(objects);
 }
 
 void ObjectInspector::displayMultiComponent(const std::vector<std::shared_ptr<Object>>& objects,
@@ -553,7 +613,11 @@ void ObjectInspector::displayMultiComponent(const std::vector<std::shared_ptr<Ob
   const auto key = componentTypeToString.at(
     primary->getSubType() != ComponentType::SubComponentType_none ? primary->getSubType() : primary->getType());
 
-  if (m_componentEditor->displayGui(key, primary, mixedFields))
+  const ImVec2 headerMin = ImGui::GetCursorScreenPos();
+  const bool edited = m_componentEditor->displayGui(key, primary, mixedFields);
+  noteHeaderRightClick(primary, headerMin.x, headerMin.y);
+
+  if (edited)
   {
     if (!gatheringThisComponent)
     {
@@ -761,7 +825,11 @@ void ObjectInspector::displayComponent(const uuids::uuid& objectUUID, const std:
   const bool gatheringThisComponent = m_pendingEdit && m_pendingEdit->component.lock() == component;
   const std::string frameBefore = gatheringThisComponent ? std::string{} : component->serialize().dump();
 
-  if (m_componentEditor->displayGui(key, component))
+  const ImVec2 headerMin = ImGui::GetCursorScreenPos();
+  const bool edited = m_componentEditor->displayGui(key, component);
+  noteHeaderRightClick(component, headerMin.x, headerMin.y);
+
+  if (edited)
   {
     if (!gatheringThisComponent)
     {
@@ -786,4 +854,143 @@ void ObjectInspector::displayComponent(const uuids::uuid& objectUUID, const std:
   }
 
   ImGui::PopID();
+}
+
+void ObjectInspector::noteHeaderRightClick(const std::shared_ptr<Component>& component, const float headerX,
+                                           const float headerY)
+{
+  // A type with no registered handler draws nothing, so it has no header to click.
+  if (ImGui::GetCursorScreenPos().y <= headerY || !ImGui::IsMouseReleased(ImGuiMouseButton_Right)
+      || !ImGui::IsWindowHovered())
+  {
+    return;
+  }
+
+  const ImVec2 headerMax(headerX + ImGui::GetContentRegionAvail().x, headerY + gc::sectionHeaderHeight);
+  if (ImGui::IsMouseHoveringRect(ImVec2(headerX, headerY), headerMax))
+  {
+    m_componentMenu = ComponentMenu{ componentFieldDelta::componentSignature(component), {} };
+  }
+}
+
+void ObjectInspector::displayComponentMenu(const std::vector<std::shared_ptr<Object>>& objects)
+{
+  constexpr const char* popupId = "##componentMenu";
+
+  if (m_componentMenu && m_componentMenu->opening)
+  {
+    m_componentMenu->opening = false;
+    m_componentMenu->selectionKey = selectionKeyOf(objects);
+    ImGui::OpenPopup(popupId);
+  }
+
+  if (!ImGui::BeginPopup(popupId))
+  {
+    return;
+  }
+
+  const auto component = m_componentMenu && m_componentMenu->selectionKey == selectionKeyOf(objects)
+    ? componentFieldDelta::findComponentBySignature(objects.front(), m_componentMenu->signature) : nullptr;
+
+  if (!component)
+  {
+    ImGui::CloseCurrentPopup();
+  }
+  else if (ImGui::MenuItem("Copy Component"))
+  {
+    copyComponent(component);
+  }
+  else if (ImGui::MenuItem("Paste Values", nullptr, false, m_editable))
+  {
+    pasteComponentValues(objects, m_componentMenu->signature);
+  }
+
+  ImGui::EndPopup();
+}
+
+void ObjectInspector::copyComponent(const std::shared_ptr<Component>& component) const
+{
+  if (const auto text = componentClipboard::copyText(*component))
+  {
+    ImGui::SetClipboardText(text->c_str());
+  }
+  else
+  {
+    warnClipboard("The component holds text that is not UTF-8, so it cannot be copied.");
+  }
+}
+
+std::optional<ObjectInspector::PendingEdit> ObjectInspector::pasteOnto(const std::shared_ptr<Object>& object,
+                                                                       const std::string& signature,
+                                                                       const nlohmann::json& source, bool& warned) const
+{
+  const auto component = componentFieldDelta::findComponentBySignature(object, signature);
+  if (!component)
+  {
+    return std::nullopt;
+  }
+
+  const auto snapshot = component->serialize();
+  if (!applyPasted(component, snapshot, source, object->getUUID(), warned))
+  {
+    return std::nullopt;
+  }
+
+  PendingEdit edit{ object->getUUID(), component, snapshot.dump(), component->serialize().dump() };
+  if (edit.before == edit.after)
+  {
+    return std::nullopt;
+  }
+
+  if (m_editCallback)
+  {
+    m_editCallback(edit.objectUUID, component);
+  }
+
+  return edit;
+}
+
+void ObjectInspector::pasteComponentValues(const std::vector<std::shared_ptr<Object>>& objects,
+                                           const std::string& signature)
+{
+  // Not commitPendingEdit: the object stays shown, so its name field must be left as it is.
+  commitGestures();
+
+  const auto source = readCopiedComponent(ImGui::GetClipboardText());
+  const auto first = componentFieldDelta::findComponentBySignature(objects.front(), signature);
+  if (!source || !first)
+  {
+    return;
+  }
+
+  // Every object's component matches the signature, so the first one stands for their kind.
+  if (const auto mismatch = componentClipboard::kindMismatch(first->serialize(), *source))
+  {
+    warnClipboard(*mismatch);
+    return;
+  }
+
+  std::vector<PendingEdit> pasted;
+  bool warned = false;
+  for (const auto& object : objects)
+  {
+    if (auto edit = pasteOnto(object, signature, *source, warned))
+    {
+      pasted.push_back(std::move(*edit));
+    }
+  }
+
+  if (pasted.empty())
+  {
+    return;
+  }
+
+  if (objects.size() == 1)
+  {
+    commitEdit(pasted.front());
+  }
+  else
+  {
+    commitEdits(pasted);
+  }
 }
