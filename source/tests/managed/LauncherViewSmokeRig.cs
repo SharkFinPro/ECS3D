@@ -23,11 +23,11 @@ internal sealed class NoNetwork : INetworkInfo
 // in the lists below.
 internal sealed class SmokeRig
 {
-  public SmokeRig(Action<SmokeRig>? arrange)
+  public SmokeRig(SmokeScenario scenario)
   {
-    Launcher.AddEngine(LauncherRig.LauncherDir);
-    arrange?.Invoke(this);
-    Main = NewMain(NewHosting());
+    Launcher.AddEngine(LauncherRig.LauncherDir, scenario.MissingExecutables ?? []);
+    scenario.Arrange?.Invoke(this);
+    Main = NewMain(NewHosting(scenario.Network ?? new NoNetwork()));
     WireOsCalls(Main);
   }
 
@@ -44,14 +44,18 @@ internal sealed class SmokeRig
   public MainWindowViewModel Main { get; }
 
   public object[] CommandOwners =>
-    [Main, Main.Projects, Main.Library, Main.Library.Samples, Main.Library.Templates, Main.Learn, Main.Settings, Main.Updates];
+    new object?[]
+    {
+      Main, Main.Projects, Main.Library, Main.Library.Samples, Main.Library.Templates, Main.Learn, Main.Settings,
+      Main.Updates, Main.Hosting, Main.Hosting.Panel, Main.Prompt, Main.JoinDialog, Main.NewProject,
+    }.OfType<object>().ToArray();
 
-  private static HostingServices NewHosting()
+  private static HostingServices NewHosting(INetworkInfo network)
   {
     var probe = new FakePortProbe();
     var clock = new FakeClock();
     return new HostingServices(
-      new NoNetwork(),
+      network,
       launcher => new HostSession(
         launcher,
         probe,
@@ -80,6 +84,7 @@ internal sealed class SmokeRig
       () => Launcher.Time.Now,
       Tree,
       action => action(),
+      new ProjectCreator(Tree, Launcher.Log),
       services)
     {
       ToastDelay = ToastDelays.Never,
@@ -109,7 +114,9 @@ internal sealed record SmokeScenario(
   string Name,
   string Nav,
   Action<SmokeRig>? Arrange = null,
-  Action<MainWindowViewModel>? Adjust = null);
+  Action<MainWindowViewModel>? Adjust = null,
+  EngineExecutable[]? MissingExecutables = null,
+  INetworkInfo? Network = null);
 
 internal static class SmokeScenarios
 {

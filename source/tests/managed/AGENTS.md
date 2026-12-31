@@ -14,8 +14,9 @@ section of [docs/architecture/testing.md](../../../docs/architecture/testing.md)
   `ECS3DManagedTests.csproj` (code-behind plus an `AvaloniaXaml` item) and gets the theme resources it needs from
   the test; `LauncherCardMenuTests.ShowInWindow` hosts it in a themeless window that still joins the visual tree.
   `LauncherViewSmokeTests` presses (invokes, or toggles for a toggle button) every control of the four tab views
-  under the linked launcher theme. A new control is pressed by the sweep, which catches throws and an unbound
-  command, but its effect still needs its own assertion; a new tab view is linked and added there.
+  under the linked launcher theme, and `LauncherMainWindowSmokeTests` every control of the main window in each
+  state it lists. A new control is pressed by the sweep, which catches throws and an unbound command, but its effect
+  still needs its own assertion. A new tab view is linked and added there; a new window overlay needs its own state.
 - ctest runs the suite as several processes, split by class (see CTest entries in the notes), so a test must not
   depend on state another class leaves behind. A test server binds `IPAddress.Loopback`, which avoids a Windows
   Firewall prompt.

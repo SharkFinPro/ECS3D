@@ -201,9 +201,9 @@ change to the renderer's manifest fails it until `vcpkg.json` follows. See [buil
 Managed tests (`source/tests/managed/`) build as `ECS3DManagedTests`, an xUnit project registered
 through `add_test` in `tests/CMakeLists.txt` (guarded on `DOTNET_EXE`; see
 [CTest entries](#ctest-entries)) rather than a native executable. The launcher's `source/Services` (plain C#, no Avalonia) are compiled into it by
-link, and so are its view models, models, `IconKeyConverter`, controls, the four tab views, the two dialogs and
-the launcher's `Theme.axaml`, `Icons.axaml` and `AppStyles.axaml`, over the Avalonia and CommunityToolkit.Mvvm
-packages; the window and `DesignData` stay out. Launcher views and helpers with Avalonia behavior are tested on
+link, and so are its view models, models, `IconKeyConverter`, controls, the four tab views, the two dialogs, the
+main window with its icon and mark, and the launcher's `Theme.axaml`, `Icons.axaml` and `AppStyles.axaml`, over the
+Avalonia and CommunityToolkit.Mvvm packages; `DesignData` stays out. Launcher views and helpers with Avalonia behavior are tested on
 Avalonia's headless platform through `HeadlessUnitTestSession`, in the serial `AvaloniaHeadless` collection. Most of
 those tests load no theme, so they give their windows a template with a content presenter and a
 `PART_VisualLayerManager` (popups need its overlay layer). `LauncherViewSmokeTests` instead installs the real theme
@@ -212,10 +212,15 @@ font assembly is absent) on the application for the length of one test and remov
 tab view over its real view model with fake services, counts the visible, enabled buttons, toggles and context-menu
 items, then presses each one in a fresh view through its automation peer (buttons and menu items are invoked,
 toggles are toggled) and fails on a thrown exception, an unhandled dispatcher exception, a faulted fire-and-forget
-task or a button with no command (only the `...` buttons, which use a click handler, are exempt). Errors raised while
-a view closes are blamed on the target that was pressed. A new control is therefore pressed by the sweep, which
-catches throws and an unbound command, but its effect still needs its own assertion. Canary tests
-(`LauncherViewSmokeCanaryTests`) prove the sweep reports each of those failures.
+task or a button with no command. The `...` buttons and the window's caption buttons use click handlers, so they are
+exempt from that last check. Errors raised while a view closes are blamed on the target that was pressed.
+
+`LauncherMainWindowSmokeTests` runs the same sweep over the real window, with the OS callbacks the window installs
+(headless stand-ins). It has one state each for projects, no engine, a toast, the hosting panel, the hidden panel,
+the quit prompt, the Join dialog and the New Project dialog. A new control is therefore pressed by the sweeps, which
+catch throws and an unbound command, but its effect still needs its own assertion. A new overlay needs its own state.
+Canary tests (in `LauncherViewSmokeCanaryTests` and the window's class) prove the sweep reports each of those
+failures.
 
 The suite covers pure, testable logic via `ProjectReference`s to
 `Transport/ECS3DNetTransport.csproj` (wire framing/handshake) and `ScriptBridge/ScriptBridge.csproj`

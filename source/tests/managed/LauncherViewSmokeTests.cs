@@ -24,18 +24,20 @@ public class LauncherViewSmokeTests
       action();
     });
 
-  private static void AssertSweep(SmokeScenario scenario, int buttonsAtLeast, int menusAtLeast, int menuItemsAtLeast)
+  internal static void AssertSweep(
+    string name, Func<SmokeSubject> show, int buttonsAtLeast, int menusAtLeast, int menuItemsAtLeast)
   {
-    var result = SmokeSweep.Sweep(scenario.Name, () => SmokeSubject.Show(scenario));
+    var result = SmokeSweep.Sweep(name, show);
 
     Assert.True(result.Failures.Count == 0, string.Join(Environment.NewLine, result.Failures));
+    Assert.True(result.Buttons >= buttonsAtLeast, $"{name}: {result.Buttons} buttons, expected {buttonsAtLeast}");
+    Assert.True(result.Menus >= menusAtLeast, $"{name}: {result.Menus} menus, expected {menusAtLeast}");
     Assert.True(
-      result.Buttons >= buttonsAtLeast, $"{scenario.Name}: {result.Buttons} buttons, expected {buttonsAtLeast}");
-    Assert.True(result.Menus >= menusAtLeast, $"{scenario.Name}: {result.Menus} menus, expected {menusAtLeast}");
-    Assert.True(
-      result.MenuItems >= menuItemsAtLeast,
-      $"{scenario.Name}: {result.MenuItems} menu items, expected {menuItemsAtLeast}");
+      result.MenuItems >= menuItemsAtLeast, $"{name}: {result.MenuItems} menu items, expected {menuItemsAtLeast}");
   }
+
+  private static void AssertSweep(SmokeScenario scenario, int buttonsAtLeast, int menusAtLeast, int menuItemsAtLeast) =>
+    AssertSweep(scenario.Name, () => SmokeSubject.Show(scenario), buttonsAtLeast, menusAtLeast, menuItemsAtLeast);
 
   private static Control FindPressable(SmokeSubject subject, string name, string subjectName) =>
     SmokeSweep.Pressables(subject.View).Single(control =>
