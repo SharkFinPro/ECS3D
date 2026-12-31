@@ -14,6 +14,7 @@
 
 #include <glm/geometric.hpp>
 #include <glm/trigonometric.hpp>
+#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <algorithm>
 #include <cmath>
@@ -365,5 +366,135 @@ TEST(MeshContact, AFastBodyComingDownAslantMeetsTheFloorWhereItLands)
     expectNear("normal", found[0].normal(), up, tolerance);
     EXPECT_NEAR(found[0].overlap(), -5.0f, tolerance);
     EXPECT_NEAR(found[0].advance, 10.0f, tolerance);
+  }
+}
+
+namespace {
+  // A strip along z with the given x-y profile, from left to right, facing up and out.
+  std::pair<Positions, Indices> strip(const std::vector<glm::vec2>& profile, const std::vector<float>& z)
+  {
+    Positions positions;
+    Indices indices;
+    for (const auto& point : profile)
+    {
+      for (const float along : z)
+      {
+        positions.emplace_back(point.x, point.y, along);
+      }
+    }
+    const auto rows = static_cast<uint32_t>(z.size());
+    for (uint32_t i = 0; i + 1 < profile.size(); ++i)
+    {
+      for (uint32_t k = 0; k + 1 < rows; ++k)
+      {
+        const uint32_t a = i * rows + k;
+        indices.insert(indices.end(), { a, a + 1, a + rows + 1, a, a + rows + 1, a + rows });
+      }
+    }
+
+    return { positions, indices };
+  }
+
+  void expectOnlyUp(const std::vector<collisions::Contact>& contacts, const float overlap, const std::string& what)
+  {
+    ASSERT_FALSE(contacts.empty()) << what;
+    for (const auto& contact : contacts)
+    {
+      EXPECT_GT(contact.normal().y, 0.99f) << what;
+      EXPECT_NEAR(contact.overlap(), overlap, tolerance) << what;
+    }
+  }
+}
+
+TEST(MeshContact, ABodySunkALittleOverATrenchIsNotPushedOutThroughItsWall)
+{
+  const auto [positions, indices] =
+    strip({ { -5, 0 }, { -0.5f, 0 }, { -0.499f, -2 }, { 0.499f, -2 }, { 0.5f, 0 }, { 5, 0 } }, { -5, 5 });
+  const Fixture f(positions, indices);
+
+  expectOnlyUp(f.contacts(*f.box({ 0.1f, 0.045f, 0 }, { 2, 0.05f, 0.5f })), 0.005f, "plank");
+  expectOnlyUp(f.contacts(*f.box({ 0.1f, 0.045f, 0 }, { 2, 0.05f, 0.5f }), { 0, -0.01f, 0 }), 0.005f, "moving");
+}
+
+TEST(MeshContact, ABodySunkALittleOnAPedestalIsNotPushedOutThroughItsSide)
+{
+  const float h = 0.2f;
+  const Positions positions{ { -h, -1, -h }, { h, -1, -h }, { -h, -1, h }, { h, -1, h },
+                             { -h, 0, -h },  { h, 0, -h },  { -h, 0, h },  { h, 0, h } };
+  const Indices indices{ 4, 6, 7, 4, 7, 5, 0, 1, 3, 0, 3, 2, 1, 5, 7, 1, 7, 3,
+                         0, 2, 6, 0, 6, 4, 2, 3, 7, 2, 7, 6, 0, 4, 5, 0, 5, 1 };
+  const Fixture f(positions, indices);
+
+  expectOnlyUp(f.contacts(*f.box({ 0.3f, 0.045f, 0 }, { 1, 0.05f, 0.5f })), 0.005f, "box");
+  const auto object = fixtures::addObject(f.scene, "Disc", { 0.3f, 0.095f, 0 });
+  const auto disc = fixtures::addCylinderCollider(object, 1.0f, 0.2f);
+  expectOnlyUp(f.contacts(*disc), 0.005f, "disc");
+}
+
+TEST(MeshContact, ASlightRidgeBesideAnAcuteCornerLeavesNoHole)
+{
+  const Positions positions{ { 0, 0, 0 }, { 0, 0, 2 }, { 2, 0, 0 }, { 2, 0, 2 }, { -2, -0.14f, 1 } };
+  const Indices indices{ 0, 1, 2, 2, 1, 3, 1, 0, 4 };
+  const Fixture f(positions, indices);
+
+  for (const float height : { 0.99f, 0.9f, 0.7f })
+  {
+    const auto found = f.contacts(*f.sphere({ 0.99f, height, 0.99f }));
+    ASSERT_FALSE(found.empty()) << height;
+    EXPECT_GT(found[0].overlap(), 0.0f) << height;
+  }
+}
+
+TEST(MeshContact, AMovingSphereGetsItsPointUnderItsMiddle)
+{
+  const auto [positions, indices] = grid(4, 1.0f);
+  const Fixture f(positions, indices);
+  const auto sphere = f.sphere({ 2.8f, 0.5f, 0.25f }, 0.5f);
+
+  const auto found = f.contacts(*sphere, { -1, -0.2f, 0 });
+
+  ASSERT_FALSE(found.empty());
+  for (const auto& contact : found)
+  {
+    for (const auto& point : contact.contactPoints())
+    {
+      EXPECT_NEAR(glm::length(glm::cross(point - sphere->getPosition(), contact.normal())), 0.0f, tolerance);
+    }
+  }
+}
+
+TEST(MeshContact, ARimOfSeveralSegmentsPushesAsOneEdge)
+{
+  const auto [positions, indices] = strip({ { -2, 0 }, { 2, 0 } }, { -2, -1, 0, 1, 2 });
+  const Fixture f(positions, indices);
+
+  for (const glm::vec3 sweep : { glm::vec3(-4, -0.6f, 0), glm::vec3(-1, -0.2f, 0), glm::vec3(-0.4f, -0.1f, 0) })
+  {
+    const auto found = f.contacts(*f.sphere({ 2.0f - sweep.x * 0.8f, 0.5f, 0.25f }, 0.5f), sweep);
+    for (const auto& contact : found)
+    {
+      EXPECT_NEAR(contact.normal().z, 0.0f, tolerance) << sweep.x;
+    }
+  }
+}
+
+TEST(MeshContact, AMeshScaledVerySmallStillCollides)
+{
+  const auto [positions, indices] = grid(2, 10000.0f);
+  const Fixture f(positions, indices);
+  fixtures::transformOf(f.ground)->setScale(glm::vec3(1e-4f));
+
+  EXPECT_EQ(f.contacts(*f.sphere({ 0.1f, 0.9f, 0.2f })).size(), 1u);
+}
+
+TEST(MeshContact, ABoxJustAboveASlightRidgeIsNotPushed)
+{
+  const float rise = 20.0f * std::tan(glm::radians(2.45f));
+  const auto [positions, indices] = strip({ { -20, -rise }, { 0, 0 }, { 20, -rise } }, { -5, 5 });
+  const Fixture f(positions, indices);
+
+  for (const auto& contact : f.contacts(*f.box({ 0, 5.005f, 0 }, { 0.5f, 5, 0.5f })))
+  {
+    EXPECT_LE(contact.overlap(), 0.0f);
   }
 }

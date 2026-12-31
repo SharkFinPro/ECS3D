@@ -1,4 +1,5 @@
 #include "MeshBody.h"
+#include "NarrowPhase.h"
 #include "SupportFaces.h"
 #include <objects/components/collisions/Collider.h>
 #include <glm/geometric.hpp>
@@ -167,7 +168,7 @@ namespace collisions::detail {
       const glm::vec3 u = glm::normalize(glm::cross(cylinder.axis, seed));
       const glm::vec3 v = glm::cross(cylinder.axis, u);
 
-      constexpr int sides = 8;
+      constexpr int sides = 16;
       std::vector<glm::vec3> rim;
       rim.reserve(sides);
       for (int i = 0; i < sides; ++i)
@@ -259,13 +260,16 @@ namespace collisions::detail {
     return { corePoint(-normal) };
   }
 
-  glm::vec3 MeshBody::separation(const glm::vec3& a, const glm::vec3& b, const glm::vec3& offset,
-                                 glm::vec3& onSegment) const
+  glm::vec3 MeshBody::separation(const std::span<const glm::vec3> points, const glm::vec3& offset,
+                                 glm::vec3& onShape) const
   {
     const auto vertexToward = [&](const glm::dvec3& direction)
     {
       const glm::vec3 toward(direction);
-      const glm::vec3 on = glm::dot(-toward, b - a) > 0.0f ? b : a;
+      const glm::vec3 on = *std::ranges::max_element(points, {}, [&toward](const glm::vec3& point)
+      {
+        return glm::dot(-toward, point);
+      });
 
       return Vertex{ glm::dvec3(corePoint(toward)) + glm::dvec3(offset) - glm::dvec3(on), glm::dvec3(on) };
     };
@@ -297,7 +301,7 @@ namespace collisions::detail {
       closest = *point;
     }
 
-    onSegment = glm::vec3(on);
+    onShape = glm::vec3(on);
 
     return glm::dot(closest, closest) > 1e-12 ? glm::vec3(closest) : glm::vec3(0);
   }
@@ -307,11 +311,12 @@ namespace collisions::detail {
   {
     // The distance is convex along a straight move, so stepping to where its slope says it closes never overshoots.
     constexpr int maxSteps = 24;
+    const std::array<glm::vec3, 2> segment{ a, b };
     float fraction = 0.0f;
     for (int step = 0; step < maxSteps; ++step)
     {
       glm::vec3 onSegment;
-      const glm::vec3 away = separation(a, b, offset + sweep * fraction, onSegment);
+      const glm::vec3 away = separation(segment, offset + sweep * fraction, onSegment);
       const float length = glm::length(away);
       if (!(length > 0.0f))
       {
@@ -322,7 +327,7 @@ namespace collisions::detail {
       const float gap = length - m_radius;
       if (gap <= reach)
       {
-        return SegmentHit{ fraction, normal, onSegment };
+        return SegmentHit{ fraction, gap, normal, onSegment };
       }
 
       const float closing = -glm::dot(normal, sweep);
@@ -339,5 +344,64 @@ namespace collisions::detail {
     }
 
     return std::nullopt;
+  }
+  float MeshBody::gapTo(const std::span<const glm::vec3> points, const glm::vec3& offset) const
+  {
+    glm::vec3 onShape;
+
+    return glm::length(separation(points, offset, onShape)) - m_radius;
+  }
+
+  bool MeshBody::clears(const std::span<const glm::vec3> triangle, const glm::vec3& start, const glm::vec3& move,
+                        const float slack) const
+  {
+    constexpr int maxSteps = 24;
+    float fraction = 0.0f;
+    for (int step = 0; step < maxSteps && fraction <= 1.0f; ++step)
+    {
+      glm::vec3 onShape;
+      const glm::vec3 away = separation(triangle, start + move * fraction, onShape);
+      const float length = glm::length(away);
+      if (!(length > 0.0f) || length - m_radius < -slack)
+      {
+        return false;
+      }
+
+      const float closing = -glm::dot(away / length, move);
+      if (!(closing > 0.0f))
+      {
+        return true;
+      }
+      fraction += std::max(length - m_radius, slack) / closing;
+    }
+
+    return fraction > 1.0f;
+  }
+
+  std::optional<SegmentHit> MeshBody::overlapOf(const glm::vec3& a, const glm::vec3& b, const glm::vec3& up,
+                                                 const glm::vec3& out, const glm::vec3& apex) const
+  {
+    const std::array<glm::vec3, 2> segment{ a, b };
+    // Off the segment alone the shortest way may lead down into the mesh. The ground under the face is taken as solid
+    // further than the body reaches, and behind the face it falls away, which leaves the ways up and out.
+    const float reach = glm::distance(surfacePoint(up), surfacePoint(-up)) +
+                        glm::distance(surfacePoint(out), surfacePoint(-out)) + 1.0f;
+    const glm::vec3 down = -up * reach;
+    const glm::vec3 back = -out * reach;
+    const std::array<glm::vec3, 8> ground{ a, b, apex, a + down, b + down, apex + down, a + back + down,
+                                           b + back + down };
+    const auto push = gapTo(segment, glm::vec3(0)) > 0.0f ? std::nullopt : pushOffPoints(m_collider, ground);
+    if (!push)
+    {
+      return std::nullopt;
+    }
+
+    const float depth = glm::length(*push);
+    const glm::vec3 normal = *push / depth;
+    // Just past touching, the closest point of the segment is well defined.
+    glm::vec3 onSegment;
+    separation(segment, *push + normal * 1e-3f, onSegment);
+
+    return SegmentHit{ 0.0f, -depth, normal, onSegment };
   }
 }

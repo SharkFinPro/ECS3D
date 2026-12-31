@@ -19,7 +19,8 @@ namespace collisions {
   //
   // A triangle only pushes a collider whose middle is in front of it. Where two triangles meet flat, concave or
   // turned by less than 5 degrees in world space, the normal is a face's own, so sliding over the seam does not
-  // catch. Open and sharper edges give the edge's normal. The points are on the collider's surface.
+  // catch. Open and sharper edges give the edge's normal. A push that a shallower one already makes good, as out
+  // through the wall of a trench, is left out. The points are on the collider's surface.
   //
   // Reads the collider's world shape as findTerrainContacts does, so a caller on several threads must warm the
   // collider first, and the mesh's world matrix must be current; the mesh side only reads.
