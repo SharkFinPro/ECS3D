@@ -1,6 +1,7 @@
 #ifndef TRIANGLEEDGES_H
 #define TRIANGLEEDGES_H
 
+#include "TriangleTree.h"
 #include <glm/vec3.hpp>
 #include <array>
 #include <cstddef>
@@ -37,5 +38,11 @@ inline constexpr uint32_t noOppositeVertex = 0xFFFFFFFFu;
 [[nodiscard]] std::vector<uint8_t> triangleEdgeFlags(std::span<const glm::vec3> positions,
                                                      std::span<const uint32_t> indices,
                                                      std::vector<uint32_t>* opposite = nullptr);
+
+// Takes the outer bit off each outer edge that faces of the same plane and facing carry on from along all of it, as
+// at a T-junction, where no single neighbor shares both ends. Gives up, leaving edges outer, past a fixed amount of
+// work, which only a mesh piled on itself needs.
+void coverOuterEdges(std::span<const glm::vec3> positions, std::span<const uint32_t> indices, const TriangleTree& tree,
+                     std::vector<uint8_t>& flags);
 
 #endif //TRIANGLEEDGES_H
