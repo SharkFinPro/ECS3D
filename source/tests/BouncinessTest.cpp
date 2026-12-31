@@ -247,6 +247,37 @@ TEST(Bounciness, ABallBouncesOnTerrain)
   EXPECT_NEAR(apexes[0], 0.64f * dropHeight, 0.05f * 0.64f * dropHeight);
 }
 
+TEST(Bounciness, ABouncyBallOnTerrainReboundsLowerEveryTimeThenSleeps)
+{
+  for (const float bounciness : { 0.3f, 0.8f, 0.9f })
+  {
+    SCOPED_TRACE(bounciness);
+    terrainResting::World world(terrainResting::flatGround());
+    auto ball = terrainResting::addBody(world, terrainResting::Shape::sphere, { 48, 1.0f + dropHeight, 48 },
+                                        { 0, 0, 0 }, 0.5f);
+    ball.object->getComponent<Collider>(ComponentType::collider)->setBounciness(bounciness);
+
+    int ticks = 0;
+    const auto apexes = rebounds({ ball.object, ball.body }, [&]
+    {
+      world.tickOnce();
+      ++ticks;
+    }, 1.0f, 100, 30 * ticksPerSecond);
+
+    print("terrain " + std::to_string(bounciness), apexes);
+    ASSERT_FALSE(apexes.empty());
+    EXPECT_GT(apexes.front(), 0.9f * bounciness * bounciness * dropHeight);
+    float previous = dropHeight;
+    for (const float apex : apexes)
+    {
+      ASSERT_LT(apex, previous);
+      previous = apex;
+    }
+    EXPECT_TRUE(ball.body->isAsleep());
+    EXPECT_NEAR(positionOf(ball.object).y, 1.0f, 0.02f);
+  }
+}
+
 TEST(Bounciness, AStackSetDownAtRestStandsAndSleeps)
 {
   World world;
