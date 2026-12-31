@@ -7,7 +7,10 @@
 #include "ProjectCheckCommand.h"
 #include "ProjectChecker.h"
 #include "ProjectSchema.h"
+#include "ProjectSerializer.h"
+#include "assets/AssetRegistry.h"
 #include "objects/components/Component.h"
+#include "scenes/SceneManager.h"
 
 #include <nlohmann/json.hpp>
 #include <uuid.h>
@@ -378,6 +381,19 @@ TEST(ProjectChecker, ChecksAssetRecordsAndTheirBodies)
   EXPECT_TRUE(reports(problems, "body.components[0].position", "missing required key")) << describe(problems);
   EXPECT_TRUE(reports(problems, "layers[0].lifetim", "did you mean 'lifetime'?")) << describe(problems);
   EXPECT_TRUE(reports(problems, "particleEffects[0].body", "not a number")) << describe(problems);
+}
+
+TEST(ProjectChecker, KnowsEveryAssetListASavedProjectHolds)
+{
+  AssetRegistry assets;
+  SceneManager scenes;
+  const auto saved = [&] { return ProjectSerializer(&assets, &scenes, registry()).serialize(); };
+  EXPECT_EQ(describe(check(saved())), "");
+
+  assets.registerAsset({ .uuid = uuids::uuid::from_string(objectUuid).value(), .type = AssetType::PhysicsMaterial,
+                         .path = "Ice", .body = R"({"friction":0.02,"bounciness":0.0})" });
+  ASSERT_FALSE(assets.getAssets().empty());
+  EXPECT_EQ(describe(check(saved())), "");
 }
 
 TEST(ProjectChecker, ReportsRecordsMissingAKeyAndListsThatAreNotArrays)

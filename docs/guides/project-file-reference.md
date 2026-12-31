@@ -22,7 +22,7 @@ lists:
 | `scripts` | `uuid`, `filePath`, `className`, `displayName` |
 | `prefabs` | `uuid`, `name`, `body` (an object in the shape described below), `displayName` |
 | `particleEffects` | `uuid`, `name`, `body` (see [Particles](particles.md)), `displayName` |
-| `physicsMaterials` | `uuid`, `name`, `body` (`{ "friction", "bounciness" }`: friction 0 or more, bounciness 0 to 1), `displayName` |
+| `physicsMaterials` | `uuid`, `name`, `body` (`{ "friction", "bounciness" }`: friction 0 to 1000, bounciness 0 to 1), `displayName` |
 
 The schema of an effect `body` is not listed here. The easiest way to get one is to create the effect in the
 editor, save, and copy its `body`.

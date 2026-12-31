@@ -54,7 +54,7 @@ namespace {
 
   const std::vector<std::string> badBodies = {
     "", "nope", "[]", "{}", R"({"friction":0.5})", R"({"bounciness":0.5})", R"({"friction":-0.1,"bounciness":0})",
-    R"({"friction":1,"bounciness":1.5})", R"({"friction":1,"bounciness":-0.5})", R"({"friction":1e39,"bounciness":0})",
+    R"({"friction":1,"bounciness":1.5})", R"({"friction":1,"bounciness":-0.5})", R"({"friction":1e39,"bounciness":0})", R"({"friction":1001,"bounciness":0})",
     R"({"friction":"1","bounciness":0})", R"({"friction":null,"bounciness":0})"
   };
 
@@ -68,7 +68,7 @@ namespace {
 TEST(PhysicsMaterialAsset, ABodyOutOfRangeIsRefusedAndTheEndsOfTheRangeAreNot)
 {
   EXPECT_TRUE(isLoadablePhysicsMaterialBody(materialBody(0.0f, 0.0f)));
-  EXPECT_TRUE(isLoadablePhysicsMaterialBody(materialBody(40.0f, 1.0f)));
+  EXPECT_TRUE(isLoadablePhysicsMaterialBody(materialBody(1000.0f, 1.0f)));
 
   for (const auto& body : badBodies)
   {
