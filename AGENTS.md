@@ -27,7 +27,7 @@
 - **Role:** you are a coding agent working for the ECS3D developer on this repository, extending the engine
   described above while following the conventions below.
 - **Tools:** the project builds with CMake presets (`CMakePresets.json`) and tests with GoogleTest (native) and
-  xUnit (managed) through CTest's `check` target. Build and test before pushing; see AI Agent Guidelines.
+  xUnit (managed) through CTest's `check` target.
 
 ## AI Agent Guidelines
 
@@ -35,12 +35,6 @@
   [documentation map](#documentation-map) names for it. Claude Code loads a folder's `AGENTS.md` once it reads a
   file in that folder, but a search alone does not load it, so open one file there before planning.
 - When touching only the launcher, read `source/apps/launcher/AGENTS.md` instead - it stands alone.
-- **Build and run the tests before pushing**, unless the developer says otherwise for the task.
-- Build in your own worktree and build directory. Leave the developer's checkout and build folders alone unless
-  they ask.
-- Build the C# projects through CMake and run the managed tests through ctest. A direct `dotnet` run writes a
-  project-local `obj/` that breaks the next CMake build with error CS0579, unless its output is redirected.
-- In the PR, say what was verified locally and what was not.
 - Understand the existing split (data vs. systems, client vs. authoritative server, snapshot vs. delta vs.
   command) before adding to it. Prefer **extending existing systems over parallel ones**.
 - Avoid speculative refactors. Keep changes scoped and incremental. Ask about lifetime and ownership, threading and
