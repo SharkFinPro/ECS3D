@@ -30,12 +30,10 @@ namespace
       return file;
     }
 
-    // Whether a file of this many bytes reaches the importer.
-    bool imports(const std::filesystem::path& file, const std::size_t bytes)
+    // Whether a file of this many bytes reaches the importer: zeros are no image, so any picture is the importer's.
+    bool imports(const std::filesystem::path& file, const std::size_t bytes) const
     {
-      const int before = calls;
-      static_cast<void>(decoder(file, Bytes(bytes)));
-      return calls > before;
+      return decoder(file, Bytes(bytes)).has_value();
     }
 
     int calls = 0;
