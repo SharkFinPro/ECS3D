@@ -367,7 +367,7 @@ private:
   };
 
   // Adds where a kinematic collider was and is, if it moved or changed since the last tick.
-  void addDisturbances(Collider& collider, const RestedCollider& state,
+  void addDisturbances(Collider& collider, const RestedCollider& state, const PhysicsMaterial* material,
                        std::vector<Disturbance>& disturbances) const;
 
   // Wakes the sleepers within each disturbance's bounds, stretched along its motion.

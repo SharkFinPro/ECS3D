@@ -1323,10 +1323,10 @@ void CollisionSystem::wakeKinematicNeighbors(const float dt)
 
     auto& collider = *edge.collider;
     const RestedCollider state{ collider.getBoundingBox(), collider.getLayer(), collider.getMask(),
-                                collider.isTrigger(), 0, edge.body.get() };
+                                collider.isTrigger(), 0, edge.body.get(), valuesOf(edge.material) };
     now.emplace(&collider, state);
 
-    addDisturbances(collider, state, disturbances);
+    addDisturbances(collider, state, edge.material, disturbances);
   }
 
   // One that was removed, or is no longer kinematic, may have held up what slept on it.
@@ -1343,11 +1343,11 @@ void CollisionSystem::wakeKinematicNeighbors(const float dt)
 }
 
 void CollisionSystem::addDisturbances(Collider& collider, const RestedCollider& state,
-                                      std::vector<Disturbance>& disturbances) const
+                                      const PhysicsMaterial* material, std::vector<Disturbance>& disturbances) const
 {
   const auto before = m_kinematicColliders.find(&collider);
   const bool known = before != m_kinematicColliders.end();
-  if (known && !state.body->isMovingKinematic() && before->second.matches(collider))
+  if (known && !state.body->isMovingKinematic() && before->second.matches(collider, material))
   {
     return;
   }
