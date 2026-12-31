@@ -103,6 +103,7 @@ add_executable(${PROJECT_NAME}
   ParticleEffectTest.cpp
   HingeJointCartTest.cpp
   HingeJointFixtures.h
+  KinematicFixtures.h
   HingeJointLimitsTest.cpp
   HingeJointRowsTest.cpp
   HingeJointSolverTest.cpp
@@ -214,9 +215,11 @@ add_executable(${PROJECT_NAME}
   ModelThumbnailTest.cpp
   ModelSurfaceTest.cpp
   TransformRigidBodyBindingsTest.cpp
+  RigidBodyAxisLockDataTest.cpp
   RigidBodyAxisLockTest.cpp
   RigidBodyCenterOfMassTest.cpp
   RigidBodyDampingTest.cpp
+  RigidBodyKinematicSleepTest.cpp
   RigidBodyKinematicTest.cpp
   ObjectHandlesTest.cpp
   LightRendererTest.cpp
@@ -392,6 +395,7 @@ add_executable(${PROJECT_NAME}
   RendererTimingsTest.cpp
   InertiaTensorBehaviorTest.cpp
   InertiaTensorTests.cpp
+  PhysicsForcePointTest.cpp
   PhysicsIntegrationTest.cpp
   PhysicsLandingTest.cpp
   PhysicsSlopeTest.cpp

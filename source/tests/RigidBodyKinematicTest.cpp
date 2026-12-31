@@ -1,4 +1,4 @@
-#include "HingeJointFixtures.h"
+#include "KinematicFixtures.h"
 #include "KinematicMotion.h"
 #include "objects/ConstantMotionRunner.h"
 #include "objects/components/ConstantMotion.h"
@@ -20,74 +20,7 @@ namespace {
   using fixtures::expectNear;
   using fixtures::transformOf;
   using namespace hingeFixtures;
-
-  // The platform's top is at y = 0.5.
-  Part platformIn(World& world, const glm::vec3& halfExtents = { 6, 0.5f, 6 }, const glm::vec3& position = { 0, 0, 0 })
-  {
-    auto part = world.box("Platform", position, halfExtents, 10.0f);
-    part.body->setKinematic(true);
-
-    return part;
-  }
-
-  // In units a second, as a script or file leaves it in the body.
-  void drive(const Part& part, const glm::vec3& unitsPerSecond)
-  {
-    part.body->setVelocity(unitsPerSecond * tick);
-  }
-
-  Part cube(World& world, const std::string& name, const glm::vec3& position)
-  {
-    return world.box(name, position, glm::vec3(0.5f), 2.0f);
-  }
-
-  // A box, a ball and a stack of three standing on the platform.
-  std::vector<Part> ridersOn(World& world)
-  {
-    return { cube(world, "Box", { -3, 1.0f, 0 }), world.wheel("Ball", { 0, 1.0f, 0 }, 2.0f),
-             cube(world, "Low", { 3, 1.0f, 0 }), cube(world, "Middle", { 3, 2.0f, 0 }),
-             cube(world, "High", { 3, 3.0f, 0 }) };
-  }
-
-  std::vector<float> heightsAbove(const Part& platform, const std::vector<Part>& riders)
-  {
-    std::vector<float> heights;
-    for (const auto& rider : riders)
-    {
-      heights.push_back(rider.position().y - platform.position().y);
-    }
-
-    return heights;
-  }
-
-  // The most any rider's height over the platform differs from before, over the ticks.
-  float worstHeightChange(World& world, const Part& platform, const std::vector<Part>& riders,
-                          const std::vector<float>& before, const int ticks)
-  {
-    float worst = 0.0f;
-    for (int i = 0; i < ticks; ++i)
-    {
-      world.step();
-      const auto now = heightsAbove(platform, riders);
-      for (size_t r = 0; r < now.size(); ++r)
-      {
-        worst = std::max(worst, std::fabs(now[r] - before[r]));
-      }
-    }
-
-    return worst;
-  }
-
-  struct Elevator {
-    World world{ false };
-    Part platform = platformIn(world);
-    std::vector<Part> riders = ridersOn(world);
-
-    Elevator()
-    {
-      world.run(50);
-    }
-  };
+  using namespace kinematicFixtures;
 }
 
 TEST(RigidBodyKinematic, ForcesGravityContactsLocksAndDampingLeaveItAsItsOwnerHasIt)
@@ -299,48 +232,6 @@ TEST(RigidBodyKinematic, ATeleportFlingsNothingAndAWriteWithinTheLimitCarries)
   EXPECT_LT(glm::length(box.speed()), 0.05f);
 }
 
-TEST(RigidBodyKinematic, RidersSleepOnAStillOneAndWakeWhenItMovesOrGoes)
-{
-  for (const float speed : { -2.0f, 2.0f })
-  {
-    SCOPED_TRACE(speed);
-    Elevator elevator;
-    elevator.world.run(100);
-    for (const auto& rider : elevator.riders)
-    {
-      ASSERT_TRUE(rider.body->isAsleep());
-    }
-    const auto resting = heightsAbove(elevator.platform, elevator.riders);
-
-    drive(elevator.platform, { 0, speed, 0 });
-
-    EXPECT_LT(worstHeightChange(elevator.world, elevator.platform, elevator.riders, resting, 100), 0.05f);
-    for (const auto& rider : elevator.riders)
-    {
-      EXPECT_FALSE(rider.body->isAsleep());
-    }
-  }
-}
-
-TEST(RigidBodyKinematic, RidersWakeWhenItIsTeleportedAwayOrStopsBeingKinematic)
-{
-  Elevator teleported;
-  Elevator freed;
-  teleported.world.run(100);
-  freed.world.run(100);
-  ASSERT_TRUE(teleported.riders.front().body->isAsleep());
-  ASSERT_TRUE(freed.riders.front().body->isAsleep());
-
-  transformOf(teleported.platform.object)->moveWorld({ 0, -50, 0 });
-  freed.platform.body->setKinematic(false);
-  teleported.world.run(25);
-  freed.world.run(25);
-
-  EXPECT_LT(teleported.riders.front().position().y, 0.0f);
-  EXPECT_FALSE(freed.riders.front().body->isAsleep());
-  EXPECT_LT(freed.platform.position().y, -1.0f);
-}
-
 TEST(RigidBodyKinematic, CrushingABoxAgainstTheFloorStaysFinite)
 {
   World world;
@@ -375,26 +266,6 @@ TEST(RigidBodyKinematic, ASlantedPressSqueezesARestingBallOutAside)
   EXPECT_GT(ball.position().y, 0.49f);
 }
 
-TEST(RigidBodyKinematic, WhatASlowOneCarriesStaysAwake)
-{
-  Elevator elevator;
-  elevator.world.run(100);
-  ASSERT_TRUE(elevator.riders.front().body->isAsleep());
-
-  // Slower than what counts as moving for a body that could sleep.
-  drive(elevator.platform, { 0, 0.02f, 0 });
-  elevator.world.run(2);
-
-  for (int i = 0; i < 60; ++i)
-  {
-    elevator.world.step();
-    for (const auto& rider : elevator.riders)
-    {
-      ASSERT_FALSE(rider.body->isAsleep());
-    }
-  }
-}
-
 TEST(RigidBodyKinematic, AHingeToItFollows)
 {
   World world(false);
@@ -410,21 +281,6 @@ TEST(RigidBodyKinematic, AHingeToItFollows)
   const auto pivot = bob.position() + bob.orientation() * (glm::vec3(0.5f) * glm::vec3(0, 4, 0));
   expectNear(pivot - arm.position(), { 0, 0, 0 }, 0.02f);
   EXPECT_FALSE(bob.body->isAsleep());
-}
-
-TEST(RigidBodyKinematic, StacksOnOneStillPlatformSleepAndWakeOnTheirOwn)
-{
-  Elevator elevator;
-  elevator.world.run(100);
-  ASSERT_TRUE(elevator.riders[0].body->isAsleep());
-  ASSERT_TRUE(elevator.riders[2].body->isAsleep());
-
-  elevator.riders[0].body->setVelocity({ 0, 0.1f, 0 });
-  elevator.world.step();
-
-  EXPECT_FALSE(elevator.riders[0].body->isAsleep());
-  EXPECT_TRUE(elevator.riders[2].body->isAsleep());
-  EXPECT_TRUE(elevator.riders[4].body->isAsleep());
 }
 
 TEST(RigidBodyKinematic, TwoRunsOfTheSameSceneMatchBitForBit)
@@ -571,30 +427,6 @@ TEST(RigidBodyKinematic, ScriptsReadAndWriteItAndOnlyAChangeIsReplicated)
   BindingContext::setObjectManager(nullptr);
 }
 
-TEST(RigidBodyKinematic, ASleeperMadeKinematicStaysWhereItIsAndDoesSoAsDynamicAgain)
-{
-  for (const bool asleep : { true, false })
-  {
-    World world;
-    const auto low = cube(world, "Low", { 0, 0.5f, 0 });
-    const auto high = cube(world, "High", { 0, 1.5f, 0 });
-    world.run(asleep ? 100 : 5);
-    ASSERT_EQ(low.body->isAsleep(), asleep);
-    const float lowest = low.position().y;
-    const float highest = high.position().y;
-
-    for (const bool kinematic : { true, false })
-    {
-      low.body->setKinematic(kinematic);
-      world.run(100);
-
-      EXPECT_NEAR(low.position().y, lowest, 0.01f) << asleep << kinematic;
-      EXPECT_NEAR(high.position().y, highest, 0.01f) << asleep << kinematic;
-      EXPECT_NEAR(glm::length(low.speed()), 0.0f, 0.05f) << asleep << kinematic;
-    }
-  }
-}
-
 TEST(RigidBodyKinematic, UnderADynamicBodyItIsCarriedAlongAndMovesByItsOwnVelocityToo)
 {
   World world(false);
@@ -614,39 +446,6 @@ TEST(RigidBodyKinematic, UnderADynamicBodyItIsCarriedAlongAndMovesByItsOwnVeloci
   EXPECT_NEAR(child.position().z, 2.0f, 0.1f);
   EXPECT_NEAR(rider.position().x, child.position().x, 0.3f);
   EXPECT_NEAR(rider.position().y, child.position().y + 0.75f, 0.02f);
-}
-
-TEST(RigidBodyKinematic, ASleeperHingedToAMovingOneWakesInTheSameTick)
-{
-  World world;
-  const auto owner = cube(world, "Owner", { 0, 0.5f, 0 });
-  const auto platform = platformIn(world, { 1, 0.25f, 1 }, { 10, 0.5f, 0 });
-  hinge(owner, platform.object->getUUID(), { 0, 0, 0 }, { 0, 0, 1 });
-  world.run(100);
-  ASSERT_TRUE(owner.body->isAsleep());
-
-  drive(platform, { 0, 1, 0 });
-  world.step();
-
-  EXPECT_FALSE(owner.body->isAsleep());
-}
-
-TEST(RigidBodyKinematic, AMovingTriggerWakesNothing)
-{
-  for (const bool trigger : { true, false })
-  {
-    World world;
-    const auto sleeper = cube(world, "Sleeper", { 0, 0.5f, 0 });
-    const auto platform = platformIn(world, { 1, 0.25f, 1 }, { 0, 1.3f, 0 });
-    platform.object->getComponent<Collider>(ComponentType::collider)->setIsTrigger(trigger);
-    world.run(100);
-    sleeper.body->sleep(transformOf(sleeper.object)->getWorldUpdateID(), 1);
-
-    drive(platform, { 0.5f, 0, 0 });
-    world.run(3);
-
-    EXPECT_EQ(sleeper.body->isAsleep(), trigger);
-  }
 }
 
 TEST(RigidBodyKinematic, AMoveForgottenCarriesNothing)
@@ -726,28 +525,4 @@ TEST(RigidBodyKinematic, AMoveForgottenUnderAChildWithoutABodyCarriesNothing)
   world.step();
 
   EXPECT_LT(glm::length(box.speed()), 0.05f);
-}
-
-TEST(RigidBodyKinematic, OfManySleepersAMovingOneWakesThoseItReachesHoweverWideTheyAre)
-{
-  World world;
-  // Reaches under the platform from far to its left.
-  const auto beam = world.box("Beam", { -6, 0.5f, 0 }, { 8, 0.5f, 0.5f }, 4.0f);
-  const auto near = cube(world, "Near", { 3.6f, 0.5f, 0 });
-  const auto left = cube(world, "Left", { -30, 0.5f, 0 });
-  const auto right = cube(world, "Right", { 30, 0.5f, 0 });
-  const auto platform = platformIn(world, { 1, 0.25f, 1 }, { 2, 1.3f, 0 });
-  world.run(150);
-  for (const auto* part : { &beam, &near, &left, &right })
-  {
-    ASSERT_TRUE(part->body->isAsleep());
-  }
-
-  drive(platform, { 0.5f, 0, 0 });
-  world.run(3);
-
-  EXPECT_FALSE(beam.body->isAsleep());
-  EXPECT_FALSE(near.body->isAsleep());
-  EXPECT_TRUE(left.body->isAsleep());
-  EXPECT_TRUE(right.body->isAsleep());
 }

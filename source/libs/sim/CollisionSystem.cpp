@@ -1277,19 +1277,7 @@ void CollisionSystem::wakeKinematicNeighbors(const float dt)
                                 collider.isTrigger(), 0, edge.body.get() };
     now.emplace(&collider, state);
 
-    const auto before = m_kinematicColliders.find(&collider);
-    const bool known = before != m_kinematicColliders.end();
-    if (known && !edge.body->isMovingKinematic() && before->second.matches(collider))
-    {
-      continue;
-    }
-
-    const auto motion = collisions::motionOf(edge.body.get());
-    if (known)
-    {
-      disturbances.push_back({ before->second, motion });
-    }
-    disturbances.push_back({ state, motion });
+    addDisturbances(collider, state, disturbances);
   }
 
   // One that was removed, or is no longer kinematic, may have held up what slept on it.
@@ -1303,6 +1291,24 @@ void CollisionSystem::wakeKinematicNeighbors(const float dt)
 
   m_kinematicColliders = std::move(now);
   wakeSleepersNear(disturbances, dt);
+}
+
+void CollisionSystem::addDisturbances(Collider& collider, const RestedCollider& state,
+                                      std::vector<Disturbance>& disturbances) const
+{
+  const auto before = m_kinematicColliders.find(&collider);
+  const bool known = before != m_kinematicColliders.end();
+  if (known && !state.body->isMovingKinematic() && before->second.matches(collider))
+  {
+    return;
+  }
+
+  const auto motion = collisions::motionOf(state.body);
+  if (known)
+  {
+    disturbances.push_back({ before->second, motion });
+  }
+  disturbances.push_back({ state, motion });
 }
 
 void CollisionSystem::wakeSleepersNear(const std::vector<Disturbance>& disturbances, const float dt)
