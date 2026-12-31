@@ -211,6 +211,8 @@ add_executable(${PROJECT_NAME}
   StaticMeshQueryTestHelpers.h
   StaticMeshRebuildTest.cpp
   StaticMeshSphereQueryTest.cpp
+  StaticMeshShapeQueryTest.cpp
+  StaticMeshShapeRandomTest.cpp
   StoredComponentTest.cpp
   TriangleMeshTest.cpp
   TransformHierarchyTest.cpp
@@ -362,6 +364,7 @@ add_executable(${PROJECT_NAME}
   PrefabBodyEditsTest.cpp
   ObjectSpawnTest.cpp
   ObjectDestroyedTest.cpp
+  SeparationTurnTest.cpp
   SerializationRoundTripTest.cpp
   ProjectSerializerLogTest.cpp
   ObjectIdsTest.cpp
