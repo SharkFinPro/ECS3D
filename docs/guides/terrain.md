@@ -133,8 +133,10 @@ Press Play and the terrain is solid ground for physics. Spheres, capsules, boxes
 collide with it. Keep a sphere or capsule radius under about three voxels, because a bigger one can lose
 contact with the ground.
 
-Scripts can read terrain but not change it. `World.raycast` and `World.overlapSphere` hit a terrain that has
-Collision checked, and the hit names the terrain's object. See [Your first script](your-first-script.md).
+Scripts can read terrain but not change it. The raycasts, shape casts and overlaps on `World` hit a terrain that has
+Collision checked, and the hit names the terrain's object. A capsule with a radius above about four voxels is the
+exception: it notices the ground only once its center line is within about four voxels of it, so it can reach into
+the terrain before a cast or overlap reports it. See [Your first script](your-first-script.md).
 
 Editing is closed during play, and Stop returns the terrain to what it was when you pressed Play. Play waits while a
 terrain is still arriving from the server, and the Console says how many chunks have come.
