@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using ScriptBridge;
 using Xunit;
 
@@ -52,6 +53,35 @@ public sealed class TickHandleTests : IDisposable
     public void Schedule() => after(1f, static () => { });
   }
 
+  private class StringContacts : ScriptBase
+  {
+    public override void onCollisionEnter(string otherUuid) {}
+    public override void onCollisionStay(string otherUuid) {}
+    public override void onTriggerEnter(string otherUuid) {}
+    public override void onTriggerStay(string otherUuid) {}
+  }
+
+  private class ReadsEnter : ScriptBase
+  {
+    public override void onCollisionEnter(Collision collision) {}
+
+    public void Schedule() => after(1f, static () => { });
+  }
+
+  private sealed class ReadsEnterThroughItsBase : ReadsEnter
+  {
+  }
+
+  private sealed class ReadsStay : ScriptBase
+  {
+    public override void onCollisionStay(Collision collision)
+      => throw new InvalidOperationException($"stay with {collision.otherUuid} failed");
+  }
+
+  private sealed class SceneLogic : SceneScript
+  {
+  }
+
   private const string Uuid = "tick-uuid";
 
   private readonly IDisposable _natives;
@@ -91,6 +121,65 @@ public sealed class TickHandleTests : IDisposable
     Assert.Equal(TickNeeds.FixedUpdate, NeedsOf(HandleOf<Moves>()));
     Assert.Equal(TickNeeds.FixedUpdate, NeedsOf(HandleOf<MovesThroughItsBase>()));
     Assert.Equal(TickNeeds.VariableUpdate, NeedsOf(HandleOf<Reads>()));
+  }
+
+  [Fact]
+  public void OnlyTheCollisionFormAsksForContactData()
+  {
+    Attach<StringContacts>();
+    Attach<ReadsEnter>();
+    Attach<ReadsEnterThroughItsBase>();
+    Attach<ReadsStay>();
+    Attach<SceneLogic>();
+
+    Assert.Equal(TickNeeds.None, NeedsOf(HandleOf<StringContacts>()));
+    Assert.Equal(TickNeeds.EnterContact, NeedsOf(HandleOf<ReadsEnter>()));
+    Assert.Equal(TickNeeds.EnterContact, NeedsOf(HandleOf<ReadsEnterThroughItsBase>()));
+    Assert.Equal(TickNeeds.StayContact, NeedsOf(HandleOf<ReadsStay>()));
+    Assert.Equal(TickNeeds.None, NeedsOf(HandleOf<SceneLogic>()));
+  }
+
+  [Fact]
+  public void AContactNeedStaysBesideATimerAndGoesWithAFault()
+  {
+    var enters = Attach<ReadsEnter>();
+    enters.Schedule();
+    Assert.Equal(TickNeeds.FixedUpdate | TickNeeds.EnterContact, NeedsOf(HandleOf<ReadsEnter>()));
+
+    Attach<ReadsStay>();
+    Bridge.DeliverCollision(Uuid, nameof(ReadsStay), "other", 1);
+
+    Assert.Equal(TickNeeds.None, NeedsOf(HandleOf<ReadsStay>()));
+  }
+
+  [Fact]
+  public void AReloadThatAddsTheCollisionFormIsReported()
+  {
+    const string name = "Reloaded";
+    var dir = Directory.CreateTempSubdirectory("ecs3d-needs-").FullName;
+    var path = Path.Combine(dir, "script.cs");
+    TickNeeds AttachedNeeds()
+    {
+      Assert.True(Bridge.TryCreateInstance(Bridge.LoadedScriptAssembly!.GetType(name), Uuid, name));
+      return NeedsOf(TickHandles.Of(Bridge.Key(Uuid, name)));
+    }
+
+    try
+    {
+      File.WriteAllText(path, $"using ScriptBridge;\npublic class {name} : ScriptBase {{ }}\n");
+      Bridge.Initialize(dir);
+      Assert.Equal(TickNeeds.None, AttachedNeeds());
+
+      File.WriteAllText(path, $"using ScriptBridge;\npublic class {name} : ScriptBase " +
+                              "{ public override void onCollisionEnter(Collision collision) { } }\n");
+      Assert.True(Bridge.Reload());
+      Assert.Equal(TickNeeds.EnterContact, AttachedNeeds());
+    }
+    finally
+    {
+      Bridge.ResetForTests();
+      Directory.Delete(dir, recursive: true);
+    }
   }
 
   [Fact]

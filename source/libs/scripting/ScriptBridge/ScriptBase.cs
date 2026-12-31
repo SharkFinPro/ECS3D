@@ -25,6 +25,30 @@ public abstract class ScriptBase : ScriptInstance
     // every player's input aggregated together.
     protected PlayerInput input { get; private set; } = null!;
 
+    private TickNeeds? _contactNeeds;
+
+    // Worked out once, since tickNeeds is read again on every timer change.
+    internal override TickNeeds contactNeeds => _contactNeeds ??= overriddenContacts();
+
+    private TickNeeds overriddenContacts()
+    {
+        Action<Collision> enter = onCollisionEnter;
+        Action<Collision> stay = onCollisionStay;
+
+        var needs = TickNeeds.None;
+        if (enter.Method.DeclaringType != typeof(ScriptBase))
+        {
+            needs |= TickNeeds.EnterContact;
+        }
+
+        if (stay.Method.DeclaringType != typeof(ScriptBase))
+        {
+            needs |= TickNeeds.StayContact;
+        }
+
+        return needs;
+    }
+
     internal void initComponents()
     {
         rigidBody = new RigidBody(EntityId);

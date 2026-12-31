@@ -10,6 +10,7 @@ full notes are in [docs/architecture/scripting.md](../../../docs/architecture/sc
 - `fixedUpdate` and `variableUpdate` are made only for instances that reported needing them. Anything added to
   `Bridge.RunFixedUpdate` beyond the timers and the virtual must count in `ScriptInstance.tickNeeds`, or a skipped
   instance loses it. See the Per-tick calls section of the scripting note.
+- A new `ScriptBase` callback that takes a contact must count in `contactNeeds`, or its contact arrives empty.
 - A new callback into a script is timed with `ScriptTimes::measure` around the runtime call
   ([profiling.md](../../../docs/architecture/profiling.md#script-class-times)).
 - Each native binding is a function-pointer struct mirrored by a C# `[StructLayout(Sequential)]` struct and

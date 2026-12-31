@@ -17,6 +17,20 @@
 #include <utility>
 
 namespace {
+  // Exit and trigger events carry no contact.
+  std::optional<TickNeed> contactNeedOf(const CollisionEvent event)
+  {
+    switch (event)
+    {
+      case CollisionEvent::enter:
+        return TickNeed::enterContact;
+      case CollisionEvent::stay:
+        return TickNeed::stayContact;
+      default:
+        return std::nullopt;
+    }
+  }
+
   std::string exposedDisplayName(const nlohmann::json& field)
   {
     const auto it = field.find("displayName");
@@ -610,6 +624,24 @@ bool ScriptSystem::hasScripts(const uuids::uuid& objectA, const uuids::uuid& obj
   return m_engine && (m_attachedIndex.hasAnyAttached(objectA) || m_attachedIndex.hasAnyAttached(objectB));
 }
 
+bool ScriptSystem::needsContact(const uuids::uuid& objectA,
+                                const uuids::uuid& objectB,
+                                const CollisionEvent event) const
+{
+  const auto need = contactNeedOf(event);
+  if (!m_engine || !need)
+  {
+    return false;
+  }
+
+  const auto reads = [this, &need](const AttachedScripts::Instance& instance)
+  {
+    return m_engine->needsTick(instance.handle, *need);
+  };
+
+  return m_attachedIndex.anyInstanceOf(objectA, reads) || m_attachedIndex.anyInstanceOf(objectB, reads);
+}
+
 void ScriptSystem::dispatchCollisionTo(ObjectManager& objectManager,
                                        const uuids::uuid& target,
                                        const uuids::uuid& other,
@@ -632,6 +664,7 @@ void ScriptSystem::dispatchCollisionTo(ObjectManager& objectManager,
   const auto targetStr = uuids::to_string(target);
   const auto otherStr = uuids::to_string(other);
   const auto eventCode = static_cast<int>(event);
+  const auto need = contactNeedOf(event);
 
   for (const auto& scriptComponent : object->getScripts())
   {
@@ -642,14 +675,17 @@ void ScriptSystem::dispatchCollisionTo(ObjectManager& objectManager,
     }
 
     // Only notify instances that have been attached + started (mirrors variableUpdate's guard).
-    if (!isAttached(target, script->getClassName()))
+    const auto className = script->getClassName();
+    const auto* instance = m_attachedIndex.instanceOf(target, className);
+    if (!instance)
     {
       continue;
     }
 
-    const auto className = script->getClassName();
+    const bool reads = contact && need && m_engine->needsTick(instance->handle, *need);
     const auto timing = m_times->measure(className);
-    m_engine->onCollision(targetStr.c_str(), className.c_str(), otherStr.c_str(), eventCode, contact);
+    m_engine->onCollision(targetStr.c_str(), className.c_str(), otherStr.c_str(), eventCode,
+                          reads ? contact : nullptr);
   }
 }
 

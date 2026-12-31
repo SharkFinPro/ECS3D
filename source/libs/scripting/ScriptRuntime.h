@@ -15,10 +15,13 @@ namespace scripting {
 // Names one attached instance in the per-tick calls; 0 names none. Never reused, so a stale one is harmless.
 using ScriptInstanceHandle = std::int32_t;
 
-// The per-tick calls an instance can need. The values are shared with ScriptBridge.TickNeeds.
+// What an instance needs each tick: its per-tick calls, and the contact data of its collision events. The values are
+// shared with ScriptBridge.TickNeeds.
 enum class TickNeed {
   fixedUpdate = 1,
-  variableUpdate = 2
+  variableUpdate = 2,
+  enterContact = 4,
+  stayContact = 8
 };
 
 // What ScriptSystem needs from the managed script host: per-instance lifecycle calls and the
@@ -65,7 +68,7 @@ public:
   virtual void stop(const char* uuid,
                     const char* className) const = 0;
 
-  // Whether the instance needs that call. It can change at any time, from any script.
+  // Whether the instance needs that call or contact data. It can change at any time, from any script.
   [[nodiscard]] virtual bool needsTick(ScriptInstanceHandle handle, TickNeed need) const = 0;
 
   virtual void fixedUpdate(ScriptInstanceHandle handle,

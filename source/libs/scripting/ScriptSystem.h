@@ -143,6 +143,11 @@ public:
   // Whether either object has a script that a collision event would reach, so the app can skip measuring the rest.
   [[nodiscard]] bool hasScripts(const uuids::uuid& objectA, const uuids::uuid& objectB) const;
 
+  // True when an attached script on either object reads the contact data of this event.
+  [[nodiscard]] bool needsContact(const uuids::uuid& objectA,
+                                  const uuids::uuid& objectB,
+                                  CollisionEvent event) const;
+
   // Deliver one scene-wide event to every attached and started scene script of `scene`, in list order.
   // `object` names the spawned or destroyed object and `slot` the player for the events that carry one;
   // the other is passed to the script as empty / -1. Does nothing when no scene script has been started.
@@ -318,7 +323,8 @@ private:
   void startIfNeeded(const uuids::uuid& uuid, const std::string& className);
 
   // Deliver one directed collision event: every attached script on `target` learns it is touching
-  // `other`. One half of dispatchCollisionEvent's both-directions delivery.
+  // `other`, and one that reads this event's contact gets it. One half of dispatchCollisionEvent's both-directions
+  // delivery.
   void dispatchCollisionTo(ObjectManager& objectManager,
                            const uuids::uuid& target,
                            const uuids::uuid& other,

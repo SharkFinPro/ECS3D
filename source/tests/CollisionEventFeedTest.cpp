@@ -78,6 +78,70 @@ TEST(CollisionEventFeed, ExitsTheChangedKindFirstThenEntersStaysAndTheOtherExits
 }
 
 namespace scriptSystemFixtures {
+  TEST_F(ScriptSystemTest, ContactsAreMeasuredAndDeliveredOnlyForScriptsThatReadThem)
+  {
+    // Each pair is a floor and a box resting on it, far from the others.
+    const auto restingPair = [this](const float x, const std::vector<std::string>& floorClasses,
+                                    const std::vector<std::string>& boxClasses, const bool trigger)
+    {
+      const auto floor = addScriptedObject("Floor", floorClasses);
+      fixtures::transformOf(floor)->setPosition({ x, -1, 0 });
+      fixtures::addBoxCollider(floor)->setIsTrigger(trigger);
+      const auto box = addScriptedObject("Box", boxClasses);
+      fixtures::transformOf(box)->setPosition({ x, 0.99f, 0 });
+      fixtures::addBoxCollider(box);
+      fixtures::addRigidBody(box);
+
+      return CollisionPair::make(floor->getUUID(), box->getUUID());
+    };
+
+    const auto scripted = restingPair(0, { "Floor" }, { "Box" }, false);
+    const auto triggered = restingPair(20, { "Trigger" }, {}, true);
+    const auto unscripted = restingPair(40, {}, {}, false);
+    scriptSystem.start(manager());
+
+    CollisionSystem collisions;
+    for (const auto kind : { CollisionEvent::enter, CollisionEvent::stay })
+    {
+      collisions.fixedUpdate(manager(), 0.02f);
+      for (const std::set<TickNeed>& floorNeeds : { std::set<TickNeed>{}, { TickNeed::enterContact },
+                                                    { TickNeed::stayContact } })
+      {
+        state.needsByClass = { { "Floor", floorNeeds }, { "Box", {} } };
+        const auto need = kind == CollisionEvent::enter ? TickNeed::enterContact : TickNeed::stayContact;
+        const bool wanted = floorNeeds.contains(need);
+
+        const auto events = gatherCollisionEvents(collisions, scriptSystem);
+
+        ASSERT_EQ(events.size(), 2u);
+        for (const auto& [pair, event, contact] : events)
+        {
+          EXPECT_NE(pair, unscripted);
+          if (pair == triggered)
+          {
+            EXPECT_FALSE(contact);
+            continue;
+          }
+
+          EXPECT_EQ(pair, scripted);
+          EXPECT_EQ(event, kind);
+          ASSERT_EQ(contact.has_value(), wanted);
+
+          state.calls.clear();
+          state.contacts.clear();
+          scriptSystem.dispatchCollisionEvent(manager(), pair.a, pair.b, event, contact ? &*contact : nullptr);
+
+          ASSERT_EQ(state.contacts.size(), 2u);
+          for (size_t i = 0; i < state.contacts.size(); ++i)
+          {
+            const bool reader = state.calls[i].find("|Floor|") != std::string::npos;
+            EXPECT_EQ(state.contacts[i].has_value(), reader && wanted) << state.calls[i];
+          }
+        }
+      }
+    }
+  }
+
   TEST_F(ScriptSystemTest, CollisionContactReachesEachSideFacingItAndIsNullWhenThereIsNone)
   {
     const auto a = addScriptedObject("A", { "Mover" });

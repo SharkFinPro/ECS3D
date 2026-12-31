@@ -17,6 +17,9 @@ public abstract class ScriptInstance
 
     internal Action? TickNeedsChanged { get; set; }
 
+    // The collision events whose contact data this instance reads.
+    internal virtual TickNeeds contactNeeds => TickNeeds.None;
+
     // fixedUpdate also drives the timers. A method group resolves to the most derived override.
     internal TickNeeds tickNeeds
     {
@@ -24,7 +27,7 @@ public abstract class ScriptInstance
         {
             Action<float> fixedStep = fixedUpdate;
             Action variableStep = variableUpdate;
-            var needs = TickNeeds.None;
+            var needs = contactNeeds;
             if (_timers.hasTimers || fixedStep.Method.DeclaringType != typeof(ScriptInstance))
             {
                 needs |= TickNeeds.FixedUpdate;
