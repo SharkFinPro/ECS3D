@@ -28,14 +28,14 @@ struct TriangleBox {
 
   // Where the ray from origin along direction enters this box widened by pad, in lengths of direction and not
   // below 0; infinity when it misses.
-  [[nodiscard]] float entry(const glm::vec3& origin, const glm::vec3& direction, const float pad) const
+  [[nodiscard]] float entry(const glm::vec3& origin, const glm::vec3& direction, const glm::vec3& pad) const
   {
     float enter = 0.0f;
     float exit = std::numeric_limits<float>::max();
     for (int axis = 0; axis < 3; ++axis)
     {
-      const float low = min[axis] - pad - origin[axis];
-      const float high = max[axis] + pad - origin[axis];
+      const float low = min[axis] - pad[axis] - origin[axis];
+      const float high = max[axis] + pad[axis] - origin[axis];
       if (direction[axis] == 0.0f)
       {
         if (low > 0.0f || high < 0.0f)
@@ -143,8 +143,8 @@ public:
   // Calls visit(triangle index) for the triangles of every leaf the ray enters within limit, nearer nodes first.
   // visit returns the limit from then on, so a hit cuts off what lies beyond it. pad widens every box.
   template <typename Visit>
-  void forEachAlongRay(const glm::vec3& origin, const glm::vec3& direction, float limit, const float pad,
-                       const Visit& visit) const
+  void forEachAlongRay(const glm::vec3& origin, const glm::vec3& direction, float limit,
+                       const glm::vec3& pad, const Visit& visit) const
   {
     std::array<std::pair<uint32_t, float>, 64> stack{};
     std::size_t size = 0;

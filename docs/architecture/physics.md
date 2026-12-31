@@ -460,7 +460,7 @@ Rays and sphere overlaps (`queries/MeshQueries`) find its triangles, under any o
 front faces only, the counter-clockwise side as seen in the world (a mirroring scale turns the winding back). A mesh
 has no inside: a ray that starts behind a face passes through it, and none reports distance 0 for being enclosed. The
 ray test is watertight, so a ray along a shared edge or through a shared vertex cannot slip between triangles, and a
-tie between triangles goes to the lower index. A sphere overlaps when any triangle comes within its radius, from
+tie between triangles goes to the lower index. Under a zero scale that turns a triangle into a line, a ray does not meet it. A sphere overlaps when any triangle comes within its radius, from
 either side. Shape casts, and box and capsule overlaps, do not meet a mesh yet. Its bounds in the query tree are those
 of its triangles' box in the world.
 

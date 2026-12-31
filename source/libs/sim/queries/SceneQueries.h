@@ -21,7 +21,8 @@ public:
   // ignoreObject (nil = none) is skipped along with every collider on the same rigid body (or, for an
   // object with no body, its bodiless descendants), so a caster can exclude its own compound body. A
   // descendant with a rigid body of its own is a separate body and stays hittable. A ray that starts
-  // inside a collider reports it at contact (distance 0). Trigger colliders are skipped unless includeTriggers.
+  // inside a collider reports it at contact (distance 0), except a static mesh, which has no inside. Trigger
+  // colliders are skipped unless includeTriggers.
   static bool raycast(ObjectManager& objectManager,
                       const glm::vec3& origin, const glm::vec3& direction, float maxDistance,
                       uint32_t layerMask, const uuids::uuid& ignoreObject,
