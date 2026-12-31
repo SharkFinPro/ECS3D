@@ -19,16 +19,16 @@ struct ProjectAssetList {
 };
 
 // The lists under "assets" that hold records; "scenes" is checked apart.
-inline constexpr std::array<ProjectAssetList, 7> projectAssetLists{{
+inline constexpr std::array<ProjectAssetList, 8> projectAssetLists{{
   { "models", AssetType::Model }, { "textures", AssetType::Texture }, { "audio", AssetType::Audio },
   { "terrains", AssetType::Terrain }, { "scripts", AssetType::Script }, { "prefabs", AssetType::Prefab },
-  { "particleEffects", AssetType::ParticleEffect }
+  { "particleEffects", AssetType::ParticleEffect }, { "physicsMaterials", AssetType::PhysicsMaterial }
 }};
 
 // The loader keeps one script record per class. True for a record it drops because an earlier one has the class.
 [[nodiscard]] bool isRepeatedScriptClass(const nlohmann::json& record, std::set<std::string>& classes);
 
-// Says what is wrong with the asset records of a project, their prefab and particle effect bodies included.
+// Says what is wrong with the asset records of a project, their bodies included.
 class ProjectAssetChecker {
 public:
   // uuidsReplaced: a prefab body needs no usable uuids, as a spawned copy gets new ones.
@@ -59,6 +59,8 @@ private:
   void checkBody(const std::string& list, const nlohmann::json& body, const std::string& path);
 
   void checkEffectBody(const nlohmann::json& body, const std::string& path);
+
+  void checkMaterialBody(const nlohmann::json& body, const std::string& path);
 };
 
 #endif //PROJECTASSETCHECKER_H

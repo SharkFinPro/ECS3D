@@ -3,8 +3,11 @@
 
 #include "../Component.h"
 #include <glm/vec3.hpp>
+#include <nlohmann/json_fwd.hpp>
+#include <uuid.h>
 #include <cstdint>
 #include <memory>
+#include <string>
 
 class Transform;
 
@@ -70,6 +73,11 @@ public:
   [[nodiscard]] float getBounciness() const;
   void setBounciness(float bounciness);
 
+  // The PhysicsMaterial asset that replaces this collider's bounciness and its body's friction, nil for none. A
+  // terrain takes its materials from its palette, so setting it there is ignored.
+  [[nodiscard]] const uuids::uuid& getMaterial() const;
+  void setMaterial(const uuids::uuid& material);
+
   // Collider gizmo rendering lives in ECS3DRender; m_renderCollider is a plain flag the editor toggles
   // and the render system reads. Shared by every collider shape; each subclass threads it through its
   // own serialize/loadFromJSON/pack/unpack.
@@ -109,9 +117,15 @@ protected:
 
   float m_bounciness = 0.0f;
 
+  uuids::uuid m_material;
+
   bool m_renderCollider = false;
 
   void invalidateBoundingBox();
+
+  // The "material" key of a collider's JSON: empty or absent for none.
+  [[nodiscard]] std::string serializeMaterial() const;
+  void loadMaterial(const nlohmann::json& componentData);
 
   // m_transform_ptr's target without lock()'s atomic ref-count traffic, for per-query hot paths like
   // findFurthestPoint. Throws if the owner has no transform.

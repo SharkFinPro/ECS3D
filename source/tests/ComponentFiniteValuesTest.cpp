@@ -352,6 +352,7 @@ namespace {
     edit.write(std::uint32_t{ 0 });
     edit.write(std::uint32_t{ 1 });
     edit.write(0.0f);
+    edit.write(uuids::uuid{});
     return edit;
   }
 

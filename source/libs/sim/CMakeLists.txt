@@ -16,6 +16,8 @@ add_library(${PROJECT_NAME}
   ContactSolver.cpp
   ContactSolver.h
   CollisionFilters.h
+  ContactMaterials.cpp
+  ContactMaterials.h
   UnsweptMotion.cpp
   UnsweptMotion.h
   collisions/NarrowPhase.cpp

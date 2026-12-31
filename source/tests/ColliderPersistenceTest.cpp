@@ -63,6 +63,7 @@ namespace {
     message.write(layer);
     message.write(distinctiveMask);
     message.write(0.25f);
+    message.write(uuids::uuid{});
 
     net::MessageReader reader(message);
     static_cast<void>(reader.read<ComponentType>());
@@ -85,6 +86,7 @@ namespace {
     message.write(layer);
     message.write(distinctiveMask);
     message.write(0.25f);
+    message.write(uuids::uuid{});
 
     net::MessageReader reader(message);
     static_cast<void>(reader.read<ComponentType>());
@@ -434,10 +436,11 @@ TYPED_TEST(ColliderBounciness, ANonFiniteValueOffTheWireIsRefusedWithNothingAssi
   net::Message packed(net::MessageType::undefined);
   source->pack(packed);
 
-  // Bounciness is packed last: replace it with an infinity.
+  // Bounciness is packed just before the material: replace it with an infinity.
   net::Message hostile(net::MessageType::undefined);
-  hostile.appendBytes(packed.bytes().first(packed.bytes().size() - sizeof(float)));
+  hostile.appendBytes(packed.bytes().first(packed.bytes().size() - sizeof(uuids::uuid) - sizeof(float)));
   hostile.write(std::numeric_limits<float>::infinity());
+  hostile.write(uuids::uuid{});
 
   const auto target = std::make_shared<TypeParam>();
   net::MessageReader reader(hostile);

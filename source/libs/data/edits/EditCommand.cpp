@@ -154,6 +154,7 @@ namespace {
         break;
       case AssetType::Prefab:
       case AssetType::ParticleEffect:
+      case AssetType::PhysicsMaterial:
         asset["name"] = path;
         asset["body"] = body;
         break;
@@ -206,7 +207,8 @@ namespace {
     {
       case AssetType::Scene:
       case AssetType::Prefab:
-      case AssetType::ParticleEffect: name = path; break;
+      case AssetType::ParticleEffect:
+      case AssetType::PhysicsMaterial: name = path; break;
       case AssetType::Script: name = className; break;
       case AssetType::Terrain: name = "Terrain " + std::filesystem::path(path).filename().string().substr(0, 8); break;
       default: name = std::filesystem::path(path).filename().string(); break;

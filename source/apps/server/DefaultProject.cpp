@@ -114,7 +114,8 @@ json capsuleCollider()
     { "isTrigger", false },
     { "layer", 0u },
     { "mask", 0xFFFFFFFFu },
-    { "bounciness", 0.0f }
+    { "bounciness", 0.0f },
+    { "material", "" }
   };
 }
 

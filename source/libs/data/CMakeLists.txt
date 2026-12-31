@@ -75,6 +75,8 @@ add_library(${PROJECT_NAME}
   assets/AssetRecordValidation.h
   assets/AssetRegistry.cpp
   assets/AssetRegistry.h
+  assets/PhysicsMaterial.cpp
+  assets/PhysicsMaterial.h
   assets/ScriptClassAssets.cpp
   assets/ScriptClassAssets.h
   edits/AssetWireType.h

@@ -21,6 +21,7 @@ namespace edits {
     case AssetType::Terrain: return "terrain";
     case AssetType::ParticleEffect: return "particleEffect";
     case AssetType::Audio: return "audio";
+    case AssetType::PhysicsMaterial: return "physicsMaterial";
     default: return "";
   }
 }
@@ -65,6 +66,11 @@ namespace edits {
   if (type == "audio")
   {
     return AssetType::Audio;
+  }
+
+  if (type == "physicsMaterial")
+  {
+    return AssetType::PhysicsMaterial;
   }
 
   return AssetType::Unknown;

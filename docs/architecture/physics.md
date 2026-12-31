@@ -50,6 +50,19 @@ contacts handed to the solver), `ContactSolver` (the response) and the narrow ph
   previous tick's solve recorded: integration hands each tick's record on to the next and clears it. The support
   normal is the flattest upward contact normal that carried load, world up when there was none.
 
+### Physics materials
+
+A `PhysicsMaterial` asset holds a friction and a bounciness that replace those of whatever uses it: a collider's
+`material`. A uuid naming no asset counts as none and is logged
+once.
+
+- `ServerApp` refreshes a `PhysicsMaterialTable` from the asset registry after scripts and before collisions. The table
+  re-reads bodies only when `AssetRegistry::getVersion` moved, so an edit reaches every user that tick.
+- `ContactMaterials` resolves each collider's uuid once per tick, in the broad phase, into a pointer the contact pair
+  carries. A scene without materials resolves to null everywhere and solves as it did without the feature.
+- A sleeper wakes when what its own collider resolves to changes, and any change to what static geometry resolves to wakes
+  every sleeper.
+
 ### Broad phase and islands
 
 `CollisionSystem` sweeps and prunes in minX order. Each collider's bounds are stretched by its body's velocity, so a
@@ -163,7 +176,8 @@ contact of one point both ticks keeps its impulse wherever the point has moved.
 What the constraints are made of:
 
 - **Friction** is Coulomb: at each point it holds up to the coefficient times that point's normal impulse. The
-  coefficient is the geometric mean of the two bodies', and the body's own against static geometry.
+  coefficient is the geometric mean of the two sides', and one side's own where the other has none. A side's is its
+  material's, else its body's; static geometry without a material has none.
 - **Rolling resistance** applies when either collider is a sphere, a capsule or a cylinder: an angular impulse up to a
   tenth of the friction coefficient times the shape's world radius times the load. A capsule or cylinder lying along a
   two-point contact (for a cylinder, one whose points lie along its axis) rolls only about its own axis. A cylinder whose contact normal is within 45 degrees of its axis
@@ -171,8 +185,8 @@ What the constraints are made of:
 - **Restitution** applies between two bodies only. It is full for a body in flight or one struck level with its
   support, and falls linearly to none as the hit presses a resting body into its support, reaching zero at 45
   degrees. The pair takes the lesser of its two sides.
-- **Bounciness** is a collider's own 0 to 1, and a pair takes the larger of its two, so a bouncy ball bounces on a
-  plain floor. A terrain has none. Two moving bodies whose restitution is 0.75 or more (hit about level) keep the
+- **Bounciness** is a side's 0 to 1, its material's or else its collider's own, and a pair takes the larger of its
+  two, so a bouncy ball bounces on a plain floor. A terrain has none. Two moving bodies whose restitution is 0.75 or more (hit about level) keep the
   exchange of step 1, at the bounciness if that is more. Otherwise, where the bounciness is more than the pair's
   restitution (always against static geometry), it replaces the exchange: each point that touches or reaches the other
   shape this tick, and struck at `minBounceSpeed` or more, leaves at the bounciness times that speed, solved with the

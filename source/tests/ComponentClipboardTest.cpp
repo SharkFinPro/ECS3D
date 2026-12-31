@@ -175,7 +175,7 @@ TEST(ComponentClipboard, EveryBoxColliderValueArrives)
   BoxCollider target;
   source.loadFromJSON({ { "position", { 1, 2, 3 } }, { "rotation", { 4, 5, 6 } }, { "scale", { 7, 8, 9 } },
                         { "renderCollider", true }, { "isTrigger", true }, { "layer", 3 }, { "mask", 5 },
-                        { "bounciness", 0.5f } });
+                        { "bounciness", 0.5f }, { "material", "123e4567-e89b-12d3-a456-426614174000" } });
   const auto defaults = target.serialize();
   const auto state = source.serialize();
   for (const auto& [key, value] : state.items())

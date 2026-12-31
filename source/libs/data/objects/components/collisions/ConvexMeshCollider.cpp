@@ -295,7 +295,8 @@ nlohmann::json ConvexMeshCollider::serialize()
     { "isTrigger", m_isTrigger },
     { "layer", m_layer },
     { "mask", m_mask },
-    { "bounciness", m_bounciness }
+    { "bounciness", m_bounciness },
+    { "material", serializeMaterial() }
   };
 }
 
@@ -323,6 +324,7 @@ void ConvexMeshCollider::loadFromJSON(const nlohmann::json& componentData)
   }
 
   assign(std::move(data));
+  loadMaterial(componentData);
 }
 
 glm::vec3 ConvexMeshCollider::getPosition()
@@ -384,6 +386,7 @@ void ConvexMeshCollider::pack(net::Message& message) const
   message.write(m_layer);
   message.write(m_mask);
   message.write(m_bounciness);
+  message.write(m_material);
 }
 
 void ConvexMeshCollider::unpack(net::MessageReader& messageReader)
@@ -400,10 +403,12 @@ void ConvexMeshCollider::unpack(net::MessageReader& messageReader)
   data.layer = messageReader.read<uint32_t>();
   data.mask = messageReader.read<uint32_t>();
   data.bounciness = messageReader.read<float>();
+  const auto material = messageReader.read<uuids::uuid>();
   componentField::requireFinite(data.bounciness, "ConvexMeshCollider: non-finite bounciness");
   requireValidData(data);
 
   assign(std::move(data));
+  setMaterial(material);
 }
 
 void ConvexMeshCollider::start()

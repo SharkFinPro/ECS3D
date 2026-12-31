@@ -392,13 +392,14 @@ body that does not parse or load adds nothing, and so does a scene add for a uui
 already holds. A scene add whose name another scene or any registry path key (a prefab, say) already holds is
 renamed with a " (N)" suffix, and so is a scene loaded from a snapshot or file. Any other add (prefab, model,
 texture, audio, script) whose key belongs to a record of a different type is refused instead, with a warning
-(`applyAddAsset` returns false and the server logs the refusal); a same-type prefab or particle effect updates its body.
+(`applyAddAsset` returns false and the server logs the refusal); a same-type prefab, particle effect or physics material updates its body.
 A reason is logged by `applyAddAsset` itself, or handed to the caller's `RefusalLog` when it passes one, as the server
 does ([apps.md](apps.md#bad-client-messages)). `applyAddAsset` also refuses, with a reason, a record `refuseAddedAssetReason` rejects: a nil uuid; a
 `name` or `displayName` over `maxAssetNameLength` (256) bytes; a model, texture, audio, script or terrain whose path
 is empty, absolute (a leading slash or backslash, a drive letter) or climbs out with `..` (a script with a
 `className` may have no path); a prefab whose body is not a JSON object with a `name` string and `components` and
-`scripts` arrays; a `particleEffect` whose body `ParticleEffect::loadFromJSON` rejects (clamping is not a rejection).
+`scripts` arrays; a `particleEffect` whose body `ParticleEffect::loadFromJSON` rejects (clamping is not a rejection); a
+`physicsMaterial` whose body `PhysicsMaterial::loadFromJSON` rejects.
 Loading a project from disk keeps its own rules and does not run this check, so a record loaded
 under the looser rules (an absolute or legacy path, an over-long name) cannot be restored by undoing its deletion,
 which the server would refuse. `commandForAddAsset` records nothing for a refused record, so a refused add never
@@ -414,6 +415,8 @@ Scenes, prefabs and particle effects share one name space, because the registry 
 A sound is a file-backed record like a texture: a uuid and a project-relative path, with the wire type `audio` and an
 `audio` array in the project file, which an older project may lack. Nothing decodes it.
 A particle effect is a name-keyed record like a prefab, with its JSON body inline and the wire type `particleEffect`; `AssetRegistry::particleEffect(uuid)` returns the parsed effect, cached against the body string. Projects save effects in a `particleEffects` array beside `prefabs`, and the snapshot carries them with the other flat assets. A project record whose effect body no longer loads is refused on load and so dropped on the next save, the same as a prefab.
+A physics material is carried the same way, with the wire type `physicsMaterial` and a `physicsMaterials` array, and
+its body is refused rather than clamped when a value is out of range.
 
 ## Project identity
 
