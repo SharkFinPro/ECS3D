@@ -2,8 +2,10 @@
 
 #include <ClipboardText.h>
 #include <ComponentClipboard.h>
+#include <objects/components/AudioSource.h>
 #include <objects/components/FixedJoint.h>
 #include <objects/components/HingeJoint.h>
+#include <objects/components/ParticleEmitter.h>
 #include <objects/components/RigidBody.h>
 #include <objects/components/Script.h>
 #include <objects/components/collisions/BoxCollider.h>
@@ -12,10 +14,13 @@
 #include <uuid.h>
 
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace {
   using componentClipboard::kindMismatch;
   using componentClipboard::pastedState;
+  using componentClipboard::unfitValue;
 
   const auto ownerId = uuids::uuid::from_string("11111111-1111-4111-8111-111111111111").value();
   const auto otherId = uuids::uuid::from_string("22222222-2222-4222-8222-222222222222").value();
@@ -26,12 +31,13 @@ namespace {
     const auto text = componentClipboard::copyText(source);
     ASSERT_TRUE(text.has_value());
 
-    const auto read = clipboardText::read(*text, componentClipboard::clipboardKind);
-    ASSERT_TRUE(read.content.has_value()) << read.error;
+    const auto parsed = clipboardText::parse(*text, componentClipboard::clipboardKind);
+    ASSERT_TRUE(parsed.content.has_value()) << parsed.error;
 
     const auto before = target.serialize();
-    ASSERT_EQ(kindMismatch(before, *read.content), std::nullopt);
-    target.loadFromJSON(pastedState(before, *read.content, ownerId));
+    ASSERT_EQ(kindMismatch(before, *parsed.content), std::nullopt);
+    ASSERT_EQ(unfitValue(before, *parsed.content), std::nullopt);
+    target.loadFromJSON(pastedState(before, *parsed.content, ownerId));
   }
 
   nlohmann::json field(const std::string& name, const std::string& type, const nlohmann::json& value)
@@ -120,6 +126,62 @@ TEST(ComponentClipboard, ScriptFieldsAreMergedByName)
                                       field("retyped", "int", 7), field("path", "vector3", { 0, 0, 0 }),
                                       field("count", "float", 2.0) });
   EXPECT_EQ(result, expected);
+}
+
+TEST(ComponentClipboard, AScriptFieldTakesOnlyWhatItsDeclaredTypeHolds)
+{
+  const auto target = scriptState({ field("small", "int", 1), field("fraction", "int", 2), field("huge", "float", 3.0),
+                                    field("whole", "float", 4), field("flag", "bool", true),
+                                    field("path", "vector3", { 0, 0, 0 }) });
+  const auto source = scriptState({ field("small", "int", 3000000000u), field("fraction", "int", 2.5),
+                                    field("huge", "float", 1e300), field("whole", "float", 4.5),
+                                    field("flag", "bool", 0), field("path", "vector3", { 1, 1e300, 1 }) });
+  auto expected = target;
+  expected["fields"][3]["value"] = 4.5;
+
+  EXPECT_EQ(pastedState(target, source, ownerId), expected);
+}
+
+TEST(ComponentClipboard, ANumberThatDoesNotFitIsReported)
+{
+  const nlohmann::json target = { { "layer", 1u }, { "slot", -1 }, { "mass", 1.0 }, { "position", { 0.0, 0.0 } },
+                                  { "indices", { 0u, 1u } }, { "vertices", nlohmann::json::array() } };
+  const nlohmann::json fitting = { { "layer", 4294967295u }, { "slot", -2147483647 }, { "mass", 3 },
+                                   { "position", { 1, 2.5 } }, { "indices", { 2u, 3u, 4u } },
+                                   { "vertices", { 1.5 } } };
+  EXPECT_EQ(unfitValue(target, fitting), std::nullopt);
+
+  const std::vector<std::pair<std::string, nlohmann::json>> misfits = {
+    { "layer", -1 }, { "layer", 4294967296ull }, { "layer", 1.5 }, { "slot", 2147483648u }, { "mass", 1e39 },
+    { "mass", "heavy" }, { "position", { 0.0, 1e300 } }, { "indices", { 0u, 1u, -1 } }, { "vertices", { 1e300 } }
+  };
+  for (const auto& [key, value] : misfits)
+  {
+    auto source = fitting;
+    source[key] = value;
+
+    const auto reason = unfitValue(target, source);
+    ASSERT_TRUE(reason.has_value()) << key << " " << value.dump();
+    EXPECT_NE(reason->find(key), std::string::npos) << *reason;
+  }
+}
+
+TEST(ComponentClipboard, TheRestartSequenceIsNotPasted)
+{
+  AudioSource sound;
+  ParticleEmitter emitter;
+  for (Component* component : { static_cast<Component*>(&sound), static_cast<Component*>(&emitter) })
+  {
+    const auto target = component->serialize();
+    auto source = target;
+    source["restartSequence"] = 5;
+    source["playOnStart"] = !target.at("playOnStart").get<bool>();
+
+    const auto result = pastedState(target, source, ownerId);
+
+    EXPECT_EQ(result.at("restartSequence"), target.at("restartSequence"));
+    EXPECT_EQ(result.at("playOnStart"), source.at("playOnStart"));
+  }
 }
 
 TEST(ComponentClipboard, AScriptFieldKeepsItsOwnAssetKind)

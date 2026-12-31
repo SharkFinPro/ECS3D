@@ -4,15 +4,16 @@
 #include <EditBroadcast.h>
 #include <nlohmann/json.hpp>
 
+#include <cstddef>
 #include <string>
 
 namespace {
   void expectRefused(const std::string& text, const std::string& mentioned)
   {
-    const auto read = clipboardText::read(text, "component");
+    const auto parsed = clipboardText::parse(text, "component");
 
-    EXPECT_FALSE(read.content.has_value()) << text.substr(0, 80);
-    EXPECT_NE(read.error.find(mentioned), std::string::npos) << read.error;
+    EXPECT_FALSE(parsed.content.has_value()) << text.substr(0, 80);
+    EXPECT_NE(parsed.error.find(mentioned), std::string::npos) << parsed.error;
   }
 }
 
@@ -23,10 +24,10 @@ TEST(ClipboardText, WhatIsWrittenReadsBack)
   const auto text = clipboardText::write("component", content);
   ASSERT_TRUE(text.has_value());
 
-  const auto read = clipboardText::read(*text, "component");
-  ASSERT_TRUE(read.content.has_value()) << read.error;
-  EXPECT_EQ(*read.content, content);
-  EXPECT_TRUE(read.error.empty());
+  const auto parsed = clipboardText::parse(*text, "component");
+  ASSERT_TRUE(parsed.content.has_value()) << parsed.error;
+  EXPECT_EQ(*parsed.content, content);
+  EXPECT_TRUE(parsed.error.empty());
 }
 
 TEST(ClipboardText, TheEnvelopeNamesItsKindAndVersion)
@@ -56,6 +57,20 @@ TEST(ClipboardText, ForeignTextIsNotSomethingCopiedFromTheEditor)
   {
     expectRefused(text, "not hold something copied from the editor");
   }
+}
+
+TEST(ClipboardText, DeeplyNestedTextIsRefused)
+{
+  // The envelope is one level itself.
+  const auto nested = [](const int levels) {
+    const auto depth = static_cast<std::size_t>(levels - 1);
+    return R"({"ecs3d":"component","version":1,"content":)" + std::string(depth, '[') + "1" + std::string(depth, ']')
+           + "}";
+  };
+
+  EXPECT_TRUE(clipboardText::parse(nested(clipboardText::maxNesting), "component").content.has_value());
+  expectRefused(nested(clipboardText::maxNesting + 1), "nested too deeply");
+  expectRefused(nested(100000), "nested too deeply");
 }
 
 TEST(ClipboardText, ContentThatIsNotUtf8IsNotWritten)

@@ -5,41 +5,34 @@
 namespace {
   constexpr int currentVersion = 1;
 
-  clipboardText::Read refused(std::string error)
+  clipboardText::Parsed refused(std::string error)
   {
     return { std::nullopt, std::move(error) };
   }
-}
 
-namespace clipboardText {
-  std::optional<std::string> write(const std::string_view kind, const nlohmann::json& content)
+  // Discarded when the text is not JSON. The limit is checked while parsing, before anything copies the content.
+  nlohmann::json parseBounded(const std::string_view text, bool& tooDeep)
   {
-    try
-    {
-      return nlohmann::json{ { "ecs3d", kind }, { "version", currentVersion }, { "content", content } }.dump();
-    }
-    catch (const nlohmann::json::exception&)
-    {
-      return std::nullopt;
-    }
+    const auto limitNesting = [&tooDeep](const int depth, const nlohmann::json::parse_event_t event, nlohmann::json&) {
+      const bool opens = event == nlohmann::json::parse_event_t::object_start
+                         || event == nlohmann::json::parse_event_t::array_start;
+      tooDeep = tooDeep || (opens && depth >= clipboardText::maxNesting);
+      return !tooDeep;
+    };
+
+    return nlohmann::json::parse(text, limitNesting, false);
   }
 
-  Read read(const std::string_view text, const std::string_view kind)
+  bool isEnvelope(const nlohmann::json& data)
   {
-    if (text.empty())
-    {
-      return refused("The clipboard is empty.");
-    }
+    return data.is_object() && data.contains("ecs3d") && data["ecs3d"].is_string() && data.contains("version")
+           && data["version"].is_number_integer();
+  }
 
-    if (text.size() > replication::maxCreatedObjectBytes)
-    {
-      return refused("The clipboard holds more than 32 MiB.");
-    }
-
+  clipboardText::Parsed openEnvelope(nlohmann::json data, const std::string_view kind)
+  {
     const std::string foreign = "The clipboard does not hold something copied from the editor.";
-    auto data = nlohmann::json::parse(text, nullptr, false);
-    if (!data.is_object() || !data.contains("ecs3d") || !data["ecs3d"].is_string() || !data.contains("version")
-        || !data["version"].is_number_integer())
+    if (!isEnvelope(data))
     {
       return refused(foreign);
     }
@@ -60,5 +53,41 @@ namespace clipboardText {
     }
 
     return { std::move(data["content"]), {} };
+  }
+}
+
+namespace clipboardText {
+  std::optional<std::string> write(const std::string_view kind, const nlohmann::json& content)
+  {
+    try
+    {
+      return nlohmann::json{ { "ecs3d", kind }, { "version", currentVersion }, { "content", content } }.dump();
+    }
+    catch (const nlohmann::json::exception&)
+    {
+      return std::nullopt;
+    }
+  }
+
+  Parsed parse(const std::string_view text, const std::string_view kind)
+  {
+    if (text.empty())
+    {
+      return refused("The clipboard is empty.");
+    }
+
+    if (text.size() > replication::maxCreatedObjectBytes)
+    {
+      return refused("The clipboard holds more than 32 MiB.");
+    }
+
+    bool tooDeep = false;
+    auto data = parseBounded(text, tooDeep);
+    if (tooDeep)
+    {
+      return refused("The clipboard holds data nested too deeply.");
+    }
+
+    return openEnvelope(std::move(data), kind);
   }
 }

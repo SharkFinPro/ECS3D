@@ -334,10 +334,11 @@ component.
 
 The system clipboard is the only carrier, so a paste works across scenes and between two editors. The headless
 `ClipboardText.h` wraps the content as `{"ecs3d": "<kind>", "version": 1, "content": ...}` and refuses other text,
-kinds, newer versions and anything over 32 MiB without logging the text. `ComponentClipboard.h` holds the paste
+kinds, newer versions, anything over 32 MiB and anything nested more than 128 deep, without logging the text. `ComponentClipboard.h` holds the paste
 rules: the target must have the source's `type`, `subType` and `className`; only keys both have are taken; script
-fields are matched by name and keep the target's value when the declared type or the value's shape differs; and a
-joint is never connected to its own object. A paste reports through the same committed-edit callbacks as a widget
+fields are matched by name and keep the target's value when the declared type differs or the value does not fit it; a
+number that does not fit any other value refuses the paste; `restartSequence` is left alone, since changing it
+restarts playback; and a joint is never connected to its own object. A paste reports through the same committed-edit callbacks as a widget
 gesture, so it is one undo step however many objects it changes. A component that refuses the values is restored.
 
 ## Asset names

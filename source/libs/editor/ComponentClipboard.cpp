@@ -3,6 +3,10 @@
 #include <objects/components/Component.h>
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
 
 namespace {
   constexpr std::array<std::string_view, 3> identityKeys{ "type", "subType", "className" };
@@ -12,20 +16,90 @@ namespace {
     return object.is_object() ? object.value(key, nlohmann::json()) : nlohmann::json();
   }
 
-  // A value the field's widget can read in place of `current`: clipboard text can be edited by hand.
-  bool sameShape(const nlohmann::json& current, const nlohmann::json& pasted)
+  // Playback restarts when this number changes, so it is not a setting.
+  bool isSetting(const std::string_view key)
   {
-    if (current.is_number())
+    return std::ranges::find(identityKeys, key) == identityKeys.end() && key != "restartSequence";
+  }
+
+  bool integerWithin(const nlohmann::json& value, const std::int64_t lowest, const std::int64_t highest)
+  {
+    if (value.is_number_unsigned())
     {
-      return pasted.is_number();
+      return value.get<std::uint64_t>() <= static_cast<std::uint64_t>(highest);
     }
 
-    if (current.is_array())
+    return value.is_number_integer() && value.get<std::int64_t>() >= lowest && value.get<std::int64_t>() <= highest;
+  }
+
+  bool fitsInt32(const nlohmann::json& value)
+  {
+    return integerWithin(value, std::numeric_limits<std::int32_t>::min(), std::numeric_limits<std::int32_t>::max());
+  }
+
+  bool fitsFloat(const nlohmann::json& value)
+  {
+    return value.is_number() && std::abs(value.get<double>()) <= std::numeric_limits<float>::max();
+  }
+
+  bool fits(const nlohmann::json& current, const nlohmann::json& pasted);
+
+  // A list may change length; an element past the end is held like the last one.
+  bool fitsList(const nlohmann::json& current, const nlohmann::json& pasted)
+  {
+    for (std::size_t i = 0; i < pasted.size(); ++i)
     {
-      return pasted.is_array() && std::ranges::equal(current, pasted, sameShape);
+      const bool held = current.empty() ? !pasted[i].is_number() || fitsFloat(pasted[i])
+                                        : fits(current[std::min(i, current.size() - 1)], pasted[i]);
+      if (!held)
+      {
+        return false;
+      }
     }
 
-    return current.type() == pasted.type();
+    return true;
+  }
+
+  // Whether the numbers in `pasted` can be held where `current` has its own.
+  bool fits(const nlohmann::json& current, const nlohmann::json& pasted)
+  {
+    if (current.is_number_unsigned())
+    {
+      return integerWithin(pasted, 0, std::numeric_limits<std::uint32_t>::max());
+    }
+
+    if (current.is_number_integer())
+    {
+      return fitsInt32(pasted);
+    }
+
+    if (current.is_number_float())
+    {
+      return fitsFloat(pasted);
+    }
+
+    return !current.is_array() || !pasted.is_array() || fitsList(current, pasted);
+  }
+
+  // Whether a script field of the declared `type` can read `value`: clipboard text can be edited by hand.
+  bool fitsField(const nlohmann::json& type, const nlohmann::json& current, const nlohmann::json& value)
+  {
+    if (type == "float")
+    {
+      return fitsFloat(value);
+    }
+
+    if (type == "int")
+    {
+      return fitsInt32(value);
+    }
+
+    if (type == "vector3")
+    {
+      return value.is_array() && value.size() == 3 && std::ranges::all_of(value, fitsFloat);
+    }
+
+    return current.type() == value.type();
   }
 
   // The source's value for a script field of the same name and declared type, if it has one.
@@ -37,7 +111,7 @@ namespace {
     });
 
     if (match != sourceFields.end() && field.contains("value") && match->contains("value")
-        && sameShape(field["value"], (*match)["value"]))
+        && fitsField(member(field, "type"), field["value"], (*match)["value"]))
     {
       field["value"] = (*match)["value"];
     }
@@ -79,13 +153,26 @@ namespace componentClipboard {
     return "The clipboard holds a different kind of component than " + name + ".";
   }
 
+  std::optional<std::string> unfitValue(const nlohmann::json& target, const nlohmann::json& source)
+  {
+    for (const auto& [key, value] : target.items())
+    {
+      if (isSetting(key) && source.contains(key) && !fits(value, source.at(key)))
+      {
+        return "The copied value of " + key + " does not fit this component.";
+      }
+    }
+
+    return std::nullopt;
+  }
+
   nlohmann::json pastedState(const nlohmann::json& target, const nlohmann::json& source,
                              const uuids::uuid& targetObject)
   {
     nlohmann::json result = target;
     for (auto& [key, value] : result.items())
     {
-      if (std::ranges::find(identityKeys, key) != identityKeys.end() || !source.contains(key))
+      if (!isSetting(key) || !source.contains(key))
       {
         continue;
       }

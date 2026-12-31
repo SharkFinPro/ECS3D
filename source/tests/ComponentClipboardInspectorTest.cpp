@@ -198,9 +198,9 @@ TEST_F(ComponentClipboardInspectorTest, CopyPutsTheRightClickedComponentOnTheCli
   rightClickHeader();
   chooseMenuItem(copyItem);
 
-  const auto read = clipboardText::read(m_clipboard, componentClipboard::clipboardKind);
-  ASSERT_TRUE(read.content.has_value()) << read.error;
-  EXPECT_EQ(*read.content, bodyOf(source)->serialize());
+  const auto parsed = clipboardText::parse(m_clipboard, componentClipboard::clipboardKind);
+  ASSERT_TRUE(parsed.content.has_value()) << parsed.error;
+  EXPECT_EQ(*parsed.content, bodyOf(source)->serialize());
   EXPECT_FALSE(menuOpen());
   EXPECT_TRUE(nothingReported());
 }
@@ -283,8 +283,27 @@ TEST_F(ComponentClipboardInspectorTest, AValueTheComponentRefusesLeavesItAsItWas
   show({ object });
   auto content = bodyOf(object)->serialize();
   const auto before = content;
+  // Friction is loaded before the value that throws, the mass after it.
+  content["friction"] = 0.875;
   content["mass"] = 9.0;
   content["doGravity"] = "yes";
+  m_clipboard = clipboardText::write("component", content).value();
+
+  pasteOntoShown();
+
+  EXPECT_EQ(bodyOf(object)->serialize(), before);
+  EXPECT_EQ(warnings(), 1);
+  EXPECT_TRUE(nothingReported());
+}
+
+TEST_F(ComponentClipboardInspectorTest, ANumberThatDoesNotFitRefusesTheWholePaste)
+{
+  const auto object = addBody("Target", 1.0f);
+  show({ object });
+  auto content = bodyOf(object)->serialize();
+  const auto before = content;
+  content["friction"] = 0.875;
+  content["mass"] = 1e300;
   m_clipboard = clipboardText::write("component", content).value();
 
   pasteOntoShown();

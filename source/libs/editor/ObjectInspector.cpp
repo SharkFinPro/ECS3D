@@ -174,13 +174,19 @@ namespace {
   // The component serialized in `text`, or nullopt after logging why there is none to paste.
   std::optional<nlohmann::json> readCopiedComponent(const char* text)
   {
-    auto read = clipboardText::read(text ? text : "", componentClipboard::clipboardKind);
-    if (!read.content)
+    auto parsed = clipboardText::parse(text ? text : "", componentClipboard::clipboardKind);
+    if (!parsed.content)
     {
-      warnClipboard(read.error);
+      warnClipboard(parsed.error);
     }
 
-    return std::move(read.content);
+    return std::move(parsed.content);
+  }
+
+  std::optional<std::string> pasteRefusal(const nlohmann::json& target, const nlohmann::json& source)
+  {
+    auto refusal = componentClipboard::kindMismatch(target, source);
+    return refusal ? refusal : componentClipboard::unfitValue(target, source);
   }
 
   // False, leaving the component as it was, when it refuses the state.
@@ -964,9 +970,9 @@ void ObjectInspector::pasteComponentValues(const std::vector<std::shared_ptr<Obj
   }
 
   // Every object's component matches the signature, so the first one stands for their kind.
-  if (const auto mismatch = componentClipboard::kindMismatch(first->serialize(), *source))
+  if (const auto refusal = pasteRefusal(first->serialize(), *source))
   {
-    warnClipboard(*mismatch);
+    warnClipboard(*refusal);
     return;
   }
 
