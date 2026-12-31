@@ -164,6 +164,7 @@ add_executable(${PROJECT_NAME}
   ConvexMeshQueryTest.cpp
   ConvexMultiSelectEditTest.cpp
   HullGizmoMeshTest.cpp
+  MeshGizmoCacheTest.cpp
   HullVerificationTest.cpp
   NonFiniteValuesTest.cpp
   FiniteRendererValuesTest.cpp
@@ -204,6 +205,9 @@ add_executable(${PROJECT_NAME}
   ShapeQueryTest.cpp
   ColliderWorldTransformTest.cpp
   StaticMeshColliderTest.cpp
+  StaticMeshQueryTest.cpp
+  StaticMeshSphereQueryTest.cpp
+  StaticMeshQueryTestHelpers.h
   TriangleMeshTest.cpp
   TransformHierarchyTest.cpp
   ColliderBindingsTest.cpp
