@@ -195,6 +195,10 @@ contact of one point both ticks keeps its impulse wherever the point has moved.
 5. **Separation.** Four passes move the bodies out of overlap, 0.8 of what is past `penetrationSlop` (0.0005) a
    tick, as a push kept apart from the velocity so it adds no speed, and the settle pass runs again on the pushes.
    A resting pair stays the slop into each other, so its contact is an overlap the narrow phase measures.
+   The turn a push gives a body turns its angular velocity too, joints' drift corrections included. A spin left
+   in the world would end up about other axes of the body: cheap spin about a thin body's length would become a
+   tumble with far more energy. A body with locked rotations drops the locked part of the turned spin, and is
+   scaled down if the rest holds more energy than before the turn.
 6. **Finish.** Each contact that carried load records its support (see the step above), the impulses go to the
    cache, and velocities and pushes are written back. A body held on a face (three points or more) or on a rolling
    contact has spin within `restAngularSpeed` of its support's dropped, so it comes exactly to rest.
@@ -517,8 +521,11 @@ front faces only, the counter-clockwise side as seen in the world (a mirroring s
 has no inside: a ray that starts behind a face passes through it, and none reports distance 0 for being enclosed. The
 ray test is watertight, so a ray along a shared edge or through a shared vertex cannot slip between triangles, and a
 tie between triangles goes to the lower index. Under a zero scale that turns a triangle into a line, a ray does not meet it. A sphere overlaps when any triangle comes within its radius, from
-either side. Shape casts, and box and capsule overlaps, do not meet a mesh yet. Its bounds in the query tree are those
-of its triangles' box in the world.
+either side. Its bounds in the query tree are those of its triangles' box in the world.
+
+`overlapShape` with a box or capsule (`queries/MeshShapeQueries`) tests each triangle near the shape exactly, from
+either side: a box by the separating axes, a capsule by the distance from its core to the triangle. Shape casts do not
+meet a mesh yet.
 
 Every object carries its own copy of its mesh in a file and in a snapshot, however many share one in memory: 100 copies
 of a 100,000 triangle mesh make 240 MB of project file. A message over `TransportBackend.MaxMessageBytes` (64 MiB,
