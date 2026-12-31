@@ -486,8 +486,8 @@ is unusable.
 terrain's local space with `terrain::raycast`, and `overlapSphere` reads `Sampler::metricDistance` at the center.
 For a
 sphere whose radius exceeds 0.75 of the band and whose center reads the band, six axis rays as long as the radius also
-count as an overlap. That fallback is axis-only and can miss ground off those axes. Shape casts
-([physics.md](physics.md)) do not hit terrain yet. Layer masks and `ignoreObject`
+count as an overlap. That fallback is axis-only and can miss ground off those axes. Shape casts are in
+[physics.md](physics.md). Layer masks and `ignoreObject`
 apply as for any collider.
 
 **Known limits.**

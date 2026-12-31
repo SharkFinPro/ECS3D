@@ -40,8 +40,7 @@ public:
   // infinite, for no limit.
 
   // Carry shape along direction and report what it meets first, within maxDistance. A shape that starts overlapping
-  // hits at distance 0 with the normal against the cast and the point at its center. Ties go as in raycast. Terrain is not
-  // hit yet.
+  // hits at distance 0 with the normal against the cast and the point at its center. Ties go as in raycast.
   static bool shapeCast(ObjectManager& objectManager, const QueryShape& shape, const glm::vec3& direction,
                         float maxDistance, const QueryFilter& filter, QueryHit& hit);
 
