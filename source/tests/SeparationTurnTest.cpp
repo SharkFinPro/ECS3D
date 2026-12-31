@@ -111,6 +111,21 @@ TEST(SeparationTurn, AThinRodPushedOutOfTheFloorKeepsItsSpinAboutItsLength)
   }
 }
 
+// The turn goes about the center of mass, and the spin still turns with it.
+TEST(SeparationTurn, AnOffCenterRodKeepsItsSpinAboutItsLength)
+{
+  Rod rod = sunkenRod(0.02f, 80.0f, 0.0f);
+  rod.body->setCenterOfMass({ 0.0f, 0.3f, 0.0f });
+  const auto start = rod.axis();
+  rod.body->setAngularVelocity(glm::degrees(start * spinSpeed));
+
+  rod.step();
+
+  EXPECT_GT(glm::degrees(std::acos(glm::dot(start, rod.axis()))), 2.0f);
+  EXPECT_GT(glm::dot(glm::normalize(rod.spin()), rod.axis()), 0.99999f);
+  EXPECT_LT(glm::length(rod.spin()), spinSpeed * 1.001f);
+}
+
 // The push tips a level rod out of level, and the turned spin's vertical part is what the lock drops.
 TEST(SeparationTurn, ARodWithALockedAxisGainsNoEnergyFromThePush)
 {

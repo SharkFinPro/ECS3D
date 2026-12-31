@@ -1,4 +1,5 @@
 #include "ContactSolver.h"
+#include "CenterOfMass.h"
 #include <assets/PhysicsMaterial.h>
 #include "ComponentAccess.h"
 #include "PhysicsSystem.h"
@@ -670,7 +671,7 @@ namespace {
       SolverBody solverBody;
       solverBody.body = body;
       solverBody.transform = transform;
-      solverBody.center = transform->getPosition();
+      solverBody.center = centerOfMass::worldOf(*body, *transform);
       solverBody.inverseMass = 1.0f / mass;
       solverBody.lockedMovement = body->getLockedMovement();
       solverBody.lockedRotation = body->getLockedRotation();
@@ -1839,7 +1840,10 @@ namespace {
       }
 
       const auto rotation = glm::angleAxis(angle, solved.turn / angle);
-      solved.transform->setWorldOrientation(rotation * solved.transform->getOrientation());
+      centerOfMass::turnAbout(*solved.body, *solved.transform, [&solved, &rotation]
+      {
+        solved.transform->setWorldOrientation(rotation * solved.transform->getOrientation());
+      });
       const auto turned = rotation * spin;
 
       return solved.lockedRotation == 0 ? turned : heldToLocks(solved, spin, turned);
