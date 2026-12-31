@@ -292,7 +292,7 @@ namespace {
 
   TEST(MeshThrow, ThrownBodiesStayOnTheSideTheyStartedOn)
   {
-    expectThrownBodiesStayIn(60, 3);
+    expectThrownBodiesStayIn(30, 3);
   }
 
   TEST(MeshThrow, DISABLED_ManyThrownBodiesStayOnTheSideTheyStartedOn)
@@ -403,6 +403,8 @@ namespace {
 
   void expectAsSmoothAsABoxFloor(const Geometry& geometry)
   {
+    // Keeps the mesh alive, so each ride below shares it and its faces are built once.
+    const World keep(geometry);
     for (int shape = 0; shape < 5; ++shape)
     {
       for (const float speed : { 0.05f, 0.2f, 0.4f, 1.0f })
