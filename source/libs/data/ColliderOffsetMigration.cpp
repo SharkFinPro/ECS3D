@@ -68,6 +68,7 @@ namespace {
       case ColliderType::convexMeshCollider:
         return convertShape<ConvexMeshCollider>(collider, transform);
       case ColliderType::terrainCollider:
+      case ColliderType::staticMeshCollider:
         break;
     }
 
