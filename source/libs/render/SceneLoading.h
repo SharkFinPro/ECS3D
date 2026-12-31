@@ -5,6 +5,7 @@
 #include <terrain/TerrainVolume.h>
 #include <glm/vec3.hpp>
 #include <functional>
+#include <optional>
 #include <unordered_map>
 #include <uuid.h>
 
@@ -77,6 +78,10 @@ public:
 
   // focuses as sceneLoadingStatus takes them. Ignored unless a snapshot is awaited.
   void snapshotApplied(StreamFocuses focuses);
+
+  // Covers again, and answers true, when a snapshot moved the view from one scene to another. held is the scene before
+  // it, empty for a view's first, and shown the one after it.
+  bool changeScene(const std::optional<uuids::uuid>& held, const std::optional<uuids::uuid>& shown);
 
   // Uncovers without a result, for a view that has nothing left to wait for.
   void cancel();

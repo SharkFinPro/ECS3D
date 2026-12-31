@@ -210,6 +210,8 @@ private:
   // Covers the view and lets go of whatever input the server still holds for it.
   void beginLoading();
 
+  void releaseInput();
+
   // Lifts the loading screen once the frame's submission shows the scene, and draws it until then.
   void updateLoading();
 

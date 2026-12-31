@@ -12,6 +12,7 @@
 
 #include <glm/vec3.hpp>
 #include <memory>
+#include <optional>
 #include <uuid.h>
 
 namespace {
@@ -77,6 +78,21 @@ namespace {
   constexpr SceneLoadingStatus ready{ true, 1.0f, false };
   constexpr SceneLoadingStatus notReady{ false, 0.5f, false };
   constexpr SceneLoadingStatus noPlayerYet{ true, 1.0f, true };
+
+  const auto heldScene = uuids::uuid::from_string("22222222-2222-2222-2222-222222222222").value();
+  const auto otherScene = uuids::uuid::from_string("33333333-3333-3333-3333-333333333333").value();
+
+  // A gate that loaded its join, with a stream focus.
+  LoadingGate loadedGate(const FakeClock& clock)
+  {
+    auto gate = clock.gate();
+    gate.begin();
+    gate.snapshotApplied({ { terrainUUID, glm::vec3(1.0f) } });
+    gate.update(ready);
+    gate.update(ready);
+
+    return gate;
+  }
 }
 
 TEST(SceneLoadingTest, ASceneWithoutTerrainIsReady)
@@ -326,4 +342,55 @@ TEST(LoadingGateTest, KeepsTheStreamFocusOfTheAwaitedSnapshotOnly)
 
   gate.begin();
   EXPECT_TRUE(gate.focuses().empty());
+}
+
+TEST(LoadingGateTest, AnotherSceneCoversAgainAndKeepsTheStreamFocuses)
+{
+  const FakeClock clock;
+  auto gate = loadedGate(clock);
+
+  EXPECT_TRUE(gate.changeScene(heldScene, otherScene));
+
+  EXPECT_TRUE(gate.covering());
+  EXPECT_FALSE(gate.awaitingSnapshot());
+  EXPECT_FALSE(gate.loaded());
+  EXPECT_LT(gate.progress(), 0.5f);
+  ASSERT_TRUE(gate.focuses().contains(terrainUUID));
+  EXPECT_FLOAT_EQ(gate.focuses().at(terrainUUID).x, 1.0f);
+
+  EXPECT_EQ(gate.update(ready), LoadingGate::Event::none);
+  EXPECT_EQ(gate.update(ready), LoadingGate::Event::loaded);
+}
+
+TEST(LoadingGateTest, ASceneChangeWhileCoveringRestartsTheTimeLimit)
+{
+  const FakeClock clock;
+  auto gate = clock.gate();
+  gate.begin();
+  gate.snapshotApplied({});
+
+  *clock.now += loadingTimeLimitSeconds - 0.1;
+  EXPECT_TRUE(gate.changeScene(heldScene, otherScene));
+
+  *clock.now += loadingTimeLimitSeconds - 0.1;
+  EXPECT_EQ(gate.update(notReady), LoadingGate::Event::none);
+
+  *clock.now += 0.2;
+  EXPECT_EQ(gate.update(notReady), LoadingGate::Event::timedOut);
+}
+
+TEST(LoadingGateTest, ASnapshotWithoutAnotherSceneLeavesALoadedViewAlone)
+{
+  const FakeClock clock;
+  auto gate = loadedGate(clock);
+
+  EXPECT_FALSE(gate.changeScene(heldScene, heldScene));
+  // A view's first snapshot, and a project with no current scene.
+  EXPECT_FALSE(gate.changeScene(std::nullopt, otherScene));
+  EXPECT_FALSE(gate.changeScene(heldScene, std::nullopt));
+
+  EXPECT_FALSE(gate.covering());
+  EXPECT_TRUE(gate.loaded());
+  EXPECT_FLOAT_EQ(gate.progress(), 1.0f);
+  EXPECT_TRUE(gate.focuses().contains(terrainUUID));
 }

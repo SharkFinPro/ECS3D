@@ -198,6 +198,21 @@ void LoadingGate::snapshotApplied(StreamFocuses focuses)
   m_focuses = std::move(focuses);
 }
 
+bool LoadingGate::changeScene(const std::optional<uuids::uuid>& held, const std::optional<uuids::uuid>& shown)
+{
+  if (!held || !shown || *held == *shown)
+  {
+    return false;
+  }
+
+  // The server's streams go on in their order, so their focuses still hold.
+  auto focuses = std::move(m_focuses);
+  begin();
+  snapshotApplied(std::move(focuses));
+
+  return true;
+}
+
 void LoadingGate::cancel()
 {
   m_state = State::idle;

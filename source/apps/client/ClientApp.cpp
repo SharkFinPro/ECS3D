@@ -836,6 +836,11 @@ void ClientApp::applyScenePostProcessing() const
 void ClientApp::beginLoading()
 {
   m_loading.begin();
+  releaseInput();
+}
+
+void ClientApp::releaseInput()
+{
   // Unfocused, with no keys or buttons.
   m_netClient->send(replication::buildInputState({}));
 }
@@ -1024,6 +1029,13 @@ void ClientApp::handleSnapshot(const net::Message& message)
 {
   ECS3D_PROFILE_SCOPE("Snapshot apply");
 
+  const auto currentSceneUUID = [this]
+  {
+    const auto current = m_sceneManager->getCurrentScene();
+    return current ? std::optional(current->getUUID()) : std::nullopt;
+  };
+  const auto heldScene = currentSceneUUID();
+
   // Full state on join: rebuild the replicated scene from the packed project blob.
   m_projectPacker->unpack(message);
   m_driftDetector.noteSnapshot();
@@ -1049,6 +1061,10 @@ void ClientApp::handleSnapshot(const net::Message& message)
     m_loading.snapshotApplied(scene
       ? streamFocuses(*scene->getObjectManager(), *m_terrainStore, player.value_or(glm::vec3(0.0f)))
       : StreamFocuses{});
+  }
+  else if (m_loading.changeScene(heldScene, currentSceneUUID()))
+  {
+    releaseInput();
   }
 }
 
