@@ -56,6 +56,8 @@ Relative to the parent object.
 | `friction` | number | coefficient | `0.5` | |
 | `doGravity` | bool | | `true` | |
 | `gravity` | number | m/s^2 along y | `-9.81` | In meters, unlike positions. |
+| `linearDamping` | number | per second | `0` | The velocity is scaled by `e^(-linearDamping)` each second. 0 or more. |
+| `angularDamping` | number | per second | `0.5` | The same for spin. |
 
 ### ConstantMotion
 
