@@ -188,6 +188,8 @@ add_library(${PROJECT_NAME}
   components/ColliderEditor.h
   components/ColliderSharedEditors.cpp
   components/ColliderSharedEditors.h
+  components/StaticMeshColliderEditor.cpp
+  components/StaticMeshColliderEditor.h
   components/ScriptEditor.cpp
   components/ScriptEditor.h
   components/ScriptFieldAsset.h

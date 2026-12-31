@@ -3,6 +3,7 @@
 #include "../MixedFields.h"
 #include <objects/components/collisions/Collider.h>
 #include <objects/components/collisions/ConvexMeshCollider.h>
+#include <objects/components/collisions/StaticMeshCollider.h>
 #include <glm/vec3.hpp>
 #include <imgui.h>
 #include <algorithm>
@@ -240,3 +241,4 @@ bool meshOffsetEditor(Shape& collider, const char* idLabel, const MixedFields& m
 }
 
 template bool meshOffsetEditor(ConvexMeshCollider&, const char*, const MixedFields&);
+template bool meshOffsetEditor(StaticMeshCollider&, const char*, const MixedFields&);
