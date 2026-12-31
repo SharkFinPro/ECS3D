@@ -90,6 +90,9 @@ namespace {
       checkScript(script, classes);
     }
 
+    // Object adds a script before loading its class, so one following a blank script is dropped as a repeat.
+    require(classes.size() < 2 || !classes.contains(""), "A script in it has no class name.");
+
     for (const auto& child : list(node, "children"))
     {
       checkShape(child, registry, depth + 1);
@@ -285,7 +288,7 @@ namespace objectClipboard {
     auto written = clipboardText::write(clipboardKind, content);
 
     // A cut must not remove objects whose text a paste would refuse.
-    if (written && written->size() > replication::maxCreatedObjectBytes)
+    if (written && !pasteEdit(*written, scene, nullptr).edit)
     {
       return std::nullopt;
     }

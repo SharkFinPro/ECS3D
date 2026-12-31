@@ -358,7 +358,8 @@ objects it changes. A component that refuses the values is restored.
 `ObjectClipboard.h` (also headless) does the same for whole objects. Each entry holds a top-most object's
 `serialize()`, its parent's uuid and its world placement, which is left out when it is not finite. A paste refuses the
 whole text unless every tree has the expected shape and loads into a scratch `ObjectManager` within `maxObjectDepth`,
-and the finished edit is within `maxCreatedObjectBytes`. Under the recorded parent the local transform is kept,
+and the finished edit is within `maxCreatedObjectBytes`. A copy is refused
+unless its text passes a paste at the scene root. Under the recorded parent the local transform is kept,
 elsewhere the world placement. Every object takes a new uuid, and each string in the pasted components and scripts
 that names a copied object's uuid follows it; other references are kept. The result is one `restoreObject`, or a
 batch of them, and a cut is `removeSubtree`, so each is one undo step ([undo-redo.md](undo-redo.md)).

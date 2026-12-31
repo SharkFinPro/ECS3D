@@ -235,6 +235,45 @@ TEST(ObjectClipboard, CopyOfNothingThatExistsIsEmpty)
   EXPECT_FALSE(objectClipboard::copyText(*scene.objectManager, { unknownUUID() }).has_value());
 }
 
+TEST(ObjectClipboard, CopyRefusesWhatAPasteWouldRefuse)
+{
+  const auto scene = makeScene();
+  const auto object = addObject(scene, "Object");
+  addReferenceScript(scene, object, unknownUUID());
+  ASSERT_TRUE(objectClipboard::copyText(*scene.objectManager, { object->getUUID() }).has_value());
+
+  addReferenceScript(scene, object, unknownUUID());
+  ASSERT_EQ(object->getScripts().size(), 2u);
+
+  EXPECT_FALSE(objectClipboard::copyText(*scene.objectManager, { object->getUUID() }).has_value());
+}
+
+TEST(ObjectClipboard, CopyRefusesTextTooLargeToPaste)
+{
+  const auto scene = makeScene();
+  const auto small = addObject(scene, "Small");
+  const auto large = addObject(scene, std::string(replication::maxCreatedObjectBytes, 'a'));
+
+  EXPECT_TRUE(objectClipboard::copyText(*scene.objectManager, { small->getUUID() }).has_value());
+  EXPECT_FALSE(objectClipboard::copyText(*scene.objectManager, { large->getUUID() }).has_value());
+}
+
+TEST(ObjectClipboard, ABlankScriptClassIsRefusedOnlyBesideAnotherScript)
+{
+  const auto scene = makeScene();
+  const auto object = addObject(scene, "Object");
+  addReferenceScript(scene, object, unknownUUID());
+  auto content = contentOf(copied(scene, { object->getUUID() }));
+  auto& scripts = content[0]["object"]["scripts"];
+  const nlohmann::json named = scripts[0];
+  scripts[0]["className"] = "";
+  ASSERT_FALSE(pasted(scene, textOf(content)).is_null());
+
+  scripts.push_back(named);
+
+  EXPECT_NE(refusal(scene, textOf(content)).find("no class name"), std::string::npos);
+}
+
 TEST(ObjectClipboard, RefusesMalformedContentAsAWhole)
 {
   const auto scene = makeScene();

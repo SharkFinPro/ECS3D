@@ -20,7 +20,7 @@ namespace objectClipboard {
   [[nodiscard]] std::vector<std::shared_ptr<Object>> topObjects(const ObjectManager& scene,
                                                                 const std::vector<uuids::uuid>& objects);
 
-  // nullopt when none of the objects exist, or they cannot be written as text a paste would accept.
+  // nullopt when none of the objects exist, or they cannot be written as text that pastes back.
   [[nodiscard]] std::optional<std::string> copyText(const ObjectManager& scene,
                                                     const std::vector<uuids::uuid>& objects);
 
