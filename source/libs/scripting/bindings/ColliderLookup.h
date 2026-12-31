@@ -6,14 +6,14 @@
 #include <objects/ObjectManager.h>
 #include <objects/components/Component.h>
 #include <objects/components/collisions/Collider.h>
+#include <uuid.h>
 #include <memory>
 #include <string>
 
-// What the collider binding sources share.
 namespace colliderLookup {
   // Also hands back the parsed object uuid, so a setter that needs to record a replicated edit doesn't
   // have to re-parse the string it just resolved.
-  inline std::shared_ptr<Collider> find(const char* uuid, uuids::uuid* outObjectUUID = nullptr)
+  [[nodiscard]] inline std::shared_ptr<Collider> find(const char* uuid, uuids::uuid* outObjectUUID = nullptr)
   {
     const auto objectManager = BindingContext::getObjectManager();
     if (!objectManager || !uuid)
