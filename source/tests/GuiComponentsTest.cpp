@@ -178,4 +178,70 @@ namespace {
       }
     }
   }
+
+  TEST_F(GuiComponentsTest, ALongSectionTitleEndsBeforeTheRemoveButton)
+  {
+    float right = 0.0f;
+    float titleRight = 0.0f;
+    inWindow(230.0f, [&]()
+    {
+      right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+      const ImDrawList* list = ImGui::GetWindowDrawList();
+      const int first = list->VtxBuffer.Size;
+      bool removed = false;
+      gc::sectionHeader("Convex Mesh Collider", true, &removed, gc::SecIcon::collider);
+
+      titleRight = 0.0f;
+      for (int i = first; i < list->VtxBuffer.Size; ++i)
+      {
+        if (list->VtxBuffer[i].col == theme::u32(theme::t1))
+        {
+          titleRight = std::max(titleRight, list->VtxBuffer[i].pos.x);
+        }
+      }
+    });
+
+    EXPECT_GT(titleRight, 0.0f);
+    EXPECT_LE(titleRight, right - gc::sectionHeaderButtonSize - gc::sectionHeaderEdge);
+  }
+
+  TEST_F(GuiComponentsTest, ACutSectionTitleShowsInATooltipAndTheRemoveButtonStillClicks)
+  {
+    ImVec2 pos;
+    float width = 0.0f;
+    int removals = 0;
+    const auto frames = [&](const char* title)
+    {
+      inWindow(230.0f, [&]()
+      {
+        pos = ImGui::GetCursorScreenPos();
+        width = ImGui::GetContentRegionAvail().x;
+        bool removed = false;
+        gc::sectionHeader(title, true, &removed);
+        removals += removed ? 1 : 0;
+      });
+    };
+    const auto tooltipShown = []()
+    {
+      const ImGuiWindow* tooltip = ImGui::FindWindowByName("##Tooltip_00");
+      return tooltip && tooltip->WasActive;
+    };
+
+    frames("Rigid Body");
+    ImGuiIO& io = ImGui::GetIO();
+    io.AddMousePosEvent(pos.x + 60.0f, pos.y + gc::sectionHeaderHeight * 0.5f);
+    frames("Rigid Body");
+    EXPECT_FALSE(tooltipShown());
+    frames("Convex Mesh Collider");
+    EXPECT_TRUE(tooltipShown());
+
+    io.AddMousePosEvent(pos.x + width - gc::sectionHeaderEdge - gc::sectionHeaderButtonSize * 0.5f,
+                        pos.y + gc::sectionHeaderHeight * 0.5f);
+    frames("Convex Mesh Collider");
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+    frames("Convex Mesh Collider");
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    frames("Convex Mesh Collider");
+    EXPECT_EQ(removals, 1);
+  }
 }
