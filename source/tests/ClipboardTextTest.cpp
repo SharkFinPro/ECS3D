@@ -74,6 +74,19 @@ TEST(ClipboardText, DeeplyNestedTextIsRefused)
   expectRefused(nested(100000), "nested too deeply");
 }
 
+TEST(ClipboardText, BracketsInsideStringsAreNotNesting)
+{
+  const std::string brackets(clipboardText::maxNesting + 1, '[');
+  const nlohmann::json content = { { "quoted", "\"" + brackets }, { "slashed", "\\" }, { "after", brackets } };
+  const auto text = clipboardText::write("component", content);
+  ASSERT_TRUE(text.has_value());
+
+  const auto parsed = clipboardText::parse(*text, "component");
+
+  ASSERT_TRUE(parsed.content.has_value()) << parsed.error;
+  EXPECT_EQ(*parsed.content, content);
+}
+
 TEST(ClipboardText, ATreeAtTheObjectDepthLimitParses)
 {
   const nlohmann::json field = { { "name", "path" }, { "type", "vector3" }, { "value", { 0, 0, 0 } } };

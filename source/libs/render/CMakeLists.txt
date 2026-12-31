@@ -113,6 +113,7 @@ add_library(${PROJECT_NAME}
   RendererTimings.h
   SharedAssetLoads.h
   StatsOverlay.h
+  SubmissionBatch.h
   TerrainPaletteBinding.h
   TerrainShadowVotes.h
   TerrainSideVotes.h

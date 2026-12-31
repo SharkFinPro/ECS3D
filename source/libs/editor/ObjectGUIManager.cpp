@@ -1,9 +1,11 @@
 #include "ObjectGUIManager.h"
 #include "AssetDragDrop.h"
 #include "GuiComponents.h"
+#include "ObjectClipboard.h"
 #include "ObjectTreeMove.h"
 #include "ObjectTreeOrder.h"
 #include "Selection.h"
+#include <Log.h>
 #include <NewUuid.h>
 #include <Replication.h>
 #include <SettingsStore.h>
@@ -68,6 +70,15 @@ namespace {
     }
 
     return gc::SecIcon::block;
+  }
+
+  void forgetSubtree(EditorSelection& selection, const Object& object)
+  {
+    selection.remove(object.getUUID());
+    for (const auto& child : object.getChildren())
+    {
+      forgetSubtree(selection, *child);
+    }
   }
 
   // The object being dragged in the hierarchy, or null when no object drag is in flight. Resolved once
@@ -218,6 +229,161 @@ bool ObjectGUIManager::duplicateSelection(const ObjectManager* objectManager)
   }
 
   return performDuplicate(objectManager, { m_selection->items().begin(), m_selection->items().end() });
+}
+
+bool ObjectGUIManager::canCopySelection() const
+{
+  return m_selection->kind() == EditorSelection::Kind::Object && !m_selection->empty();
+}
+
+bool ObjectGUIManager::canCutSelection() const
+{
+  return m_editable && canCopySelection();
+}
+
+bool ObjectGUIManager::canPaste(const ObjectManager* objectManager) const
+{
+  return m_editable && objectManager != nullptr;
+}
+
+void ObjectGUIManager::copySelection(const ObjectManager* objectManager)
+{
+  if (objectManager && canCopySelection())
+  {
+    performCopy(*objectManager, { m_selection->items().begin(), m_selection->items().end() });
+  }
+}
+
+void ObjectGUIManager::cutSelection(const ObjectManager* objectManager)
+{
+  if (objectManager && canCutSelection())
+  {
+    performCut(*objectManager, { m_selection->items().begin(), m_selection->items().end() });
+  }
+}
+
+void ObjectGUIManager::pasteClipboard(const ObjectManager* objectManager)
+{
+  if (!canPaste(objectManager))
+  {
+    return;
+  }
+
+  const auto primary = m_selection->objectUUID();
+  const auto beside = primary ? objectManager->getObjectByUUID(*primary) : nullptr;
+  performPaste(*objectManager, beside ? beside->getParent() : nullptr);
+}
+
+bool ObjectGUIManager::performCopy(const ObjectManager& objectManager, const std::vector<uuids::uuid>& targets)
+{
+  const auto copy = objectClipboard::copyText(objectManager, targets);
+  if (!copy.text)
+  {
+    Log::warn(LogCategory::editor, copy.error);
+    return false;
+  }
+
+  ImGui::SetClipboardText(copy.text->c_str());
+
+  // A write can fail without saying so, and a cut must not remove what the clipboard did not take.
+  const char* held = ImGui::GetClipboardText();
+  if (!held || *copy.text != held)
+  {
+    Log::warn(LogCategory::editor, "The clipboard did not take the copied objects.");
+    return false;
+  }
+
+  return true;
+}
+
+void ObjectGUIManager::performCut(const ObjectManager& objectManager, const std::vector<uuids::uuid>& targets)
+{
+  if (!m_sceneEditCallback || !performCopy(objectManager, targets))
+  {
+    return;
+  }
+
+  const auto removed = objectClipboard::topObjects(objectManager, targets);
+  std::vector<nlohmann::json> ops;
+  ops.reserve(removed.size());
+  for (const auto& object : removed)
+  {
+    ops.push_back(replication::buildRemoveSubtree(object->getUUID()));
+  }
+  m_sceneEditCallback(ops.size() == 1 ? ops.front() : replication::buildBatch(ops));
+
+  if (m_selection->kind() == EditorSelection::Kind::Object)
+  {
+    for (const auto& object : removed)
+    {
+      forgetSubtree(*m_selection, *object);
+    }
+  }
+}
+
+void ObjectGUIManager::performPaste(const ObjectManager& objectManager, const std::shared_ptr<Object>& parent)
+{
+  const char* text = ImGui::GetClipboardText();
+  const auto paste = objectClipboard::pasteEdit(text ? text : "", objectManager, parent);
+  if (!paste.edit)
+  {
+    Log::warn(LogCategory::editor, paste.error);
+    return;
+  }
+
+  sendCreation(*paste.edit);
+}
+
+void ObjectGUIManager::displayRowMenu(const std::shared_ptr<Object>& row)
+{
+  const auto& objectManager = *row->getManager();
+
+  if (m_editable && ImGui::MenuItem("Add Child"))
+  {
+    const auto parent = row->getUUID();
+    const auto created = newUuid();
+    sendCreation(replication::buildAddObject("Object", &parent, &created));
+  }
+
+  if (m_editable && ImGui::MenuItem("Cut"))
+  {
+    performCut(objectManager, targetsFor(row));
+  }
+
+  if (ImGui::MenuItem("Copy"))
+  {
+    performCopy(objectManager, targetsFor(row));
+  }
+
+  if (!m_editable)
+  {
+    return;
+  }
+
+  if (ImGui::MenuItem("Paste"))
+  {
+    performPaste(objectManager, row->getParent());
+  }
+
+  if (ImGui::MenuItem("Paste as Child"))
+  {
+    performPaste(objectManager, row);
+  }
+
+  if (ImGui::MenuItem("Duplicate"))
+  {
+    performDuplicate(&objectManager, targetsFor(row));
+  }
+
+  if (ImGui::MenuItem("Save as Prefab"))
+  {
+    saveAsPrefab(row);
+  }
+
+  if (ImGui::MenuItem("Delete"))
+  {
+    performDelete(targetsFor(row));
+  }
 }
 
 void ObjectGUIManager::setSceneEditCallback(SceneEditCallback callback)
@@ -814,32 +980,9 @@ void ObjectGUIManager::displayObjectTree(const std::shared_ptr<Object>& object)
     ImGui::EndDragDropTarget();
   }
 
-  // The context menu is mutation-only (add child / duplicate / delete), so it's suppressed when the
-  // server is read-only.
-  if (m_editable && ImGui::BeginPopupContextItem())
+  if (ImGui::BeginPopupContextItem())
   {
-    if (ImGui::MenuItem("Add Child"))
-    {
-      const auto parent = object->getUUID();
-      const auto created = newUuid();
-      sendCreation(replication::buildAddObject("Object", &parent, &created));
-    }
-
-    if (ImGui::MenuItem("Duplicate"))
-    {
-      performDuplicate(object->getManager(), targetsFor(object));
-    }
-
-    if (ImGui::MenuItem("Save as Prefab"))
-    {
-      saveAsPrefab(object);
-    }
-
-    if (ImGui::MenuItem("Delete"))
-    {
-      performDelete(targetsFor(object));
-    }
-
+    displayRowMenu(object);
     ImGui::EndPopup();
   }
 

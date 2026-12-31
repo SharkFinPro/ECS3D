@@ -819,6 +819,11 @@ private:
   // already in flight.
   void displayEditMenuItems();
 
+  void displayClipboardMenuItems(const ObjectManager* objectManager);
+
+  // The current scene's objects, or null without a scene.
+  [[nodiscard]] const ObjectManager* currentObjects() const;
+
   // One "Undo <label>"/"Redo <label>" menu item, split out of displayEditMenuItems() to keep that function's
   // branching down: isUndo picks the verb, the EditorAction the shortcut comes from, and which of
   // requestUndo()/requestRedo() a click invokes.

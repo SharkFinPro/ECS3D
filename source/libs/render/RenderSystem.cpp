@@ -35,6 +35,7 @@
 #include <cstdint>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <VulkanEngine/VulkanEngine.h>
 #include <VulkanEngine/components/assets/AssetManager.h>
 #include <VulkanEngine/utilities/ParallelRanges.h>
@@ -200,7 +201,8 @@ namespace {
   }
 }
 
-void RenderSystem::prepareEntry(const std::size_t index, GpuAssetCache& assetCache, RenderComponents& previewStorage)
+void RenderSystem::prepareEntry(const std::size_t index, GpuAssetCache& assetCache, RenderComponents& previewStorage,
+                                const std::span<const uuids::uuid> highlightUUIDs)
 {
   const auto& entry = m_renderScene.entries()[index];
   const auto& components = RenderSceneCache::previewed(entry, &m_scenePreview, previewStorage);
@@ -214,7 +216,18 @@ void RenderSystem::prepareEntry(const std::size_t index, GpuAssetCache& assetCac
   auto& prepared = m_preparedEntries[index];
 
   prepared.rendersCollider = rendersCollider(components);
+  prepared.highlighted = std::ranges::find(highlightUUIDs, entry.uuid) != highlightUUIDs.end();
 
+  prepareModel(entry, components, assetCache, prepared);
+
+  prepared.needsVisit = entryNeedsVisit(components, prepared, !m_renderScene.repeatedUuids().empty(),
+                                        assetCache.holdsColliderGizmo(entry.uuid));
+}
+
+void RenderSystem::prepareModel(const RenderSceneCache::Entry& entry, const RenderComponents& components,
+                                GpuAssetCache& assetCache,
+                                PreparedEntry<vke::RenderObject, vke::ViewMask>& prepared)
+{
   const auto modelRenderer = components.modelRenderer;
 
   if (!modelRenderer || !modelRenderer->getShouldRender() || !modelRenderer->canRender())
@@ -248,16 +261,18 @@ void RenderSystem::prepareEntry(const std::size_t index, GpuAssetCache& assetCac
   }
 
   pushModelState(**reusable.renderObject,
-                 reusable.transformPush->needsPush(m_renderScene.transformPushID(entry, components)), *transform,
+                 reusable.transformPush->needsPush(m_renderScene.transformPushID(entry, components)),
+                 *components.transform,
                  *modelRenderer);
 
   prepared.renderObject = reusable.renderObject;
+  prepared.object = reusable.renderObject->get();
 }
 
 // The entries are spread over the renderer's workers, as each writes only what its uuid owns (see prepareEntry in
 // the header). Whatever is shared between entries (the submission lists, the lights, an asset to resolve) is left to
 // variableUpdate, which takes the entries in order.
-void RenderSystem::prepareEntries(GpuAssetCache& assetCache)
+void RenderSystem::prepareEntries(GpuAssetCache& assetCache, const std::span<const uuids::uuid> highlightUUIDs)
 {
   const auto& entries = m_renderScene.entries();
 
@@ -274,7 +289,7 @@ void RenderSystem::prepareEntries(GpuAssetCache& assetCache)
     {
       if (!entries[i].repeatsUuid)
       {
-        prepareEntry(i, assetCache, previewStorage);
+        prepareEntry(i, assetCache, previewStorage, highlightUUIDs);
       }
     }
   });
@@ -284,7 +299,7 @@ void RenderSystem::prepareEntries(GpuAssetCache& assetCache)
 
   for (const auto index : m_renderScene.repeatedUuids())
   {
-    prepareEntry(index, assetCache, previewStorage);
+    prepareEntry(index, assetCache, previewStorage, highlightUUIDs);
   }
 }
 
@@ -309,18 +324,17 @@ void RenderSystem::advanceAssetLoads(GpuAssetCache& assetCache)
   assetCache.advanceLoads(m_modelsToResolve);
 }
 
-void RenderSystem::submitModel(const std::size_t index, const RenderComponents& components, GpuAssetCache& assetCache,
-                               const std::span<const uuids::uuid> highlightUUIDs)
+vke::RenderObject* RenderSystem::resolveModel(const std::size_t index, const RenderComponents& components,
+                                              GpuAssetCache& assetCache)
 {
   const auto& entry = m_renderScene.entries()[index];
   const auto& prepared = m_preparedEntries[index];
 
   if (!prepared.renderObject && !prepared.resolvesModel)
   {
-    return;
+    return nullptr;
   }
 
-  // The prepared object is used where it is: a copy would count a reference for every object each frame.
   std::shared_ptr<vke::RenderObject> resolved;
 
   if (!prepared.renderObject)
@@ -340,24 +354,19 @@ void RenderSystem::submitModel(const std::size_t index, const RenderComponents& 
 
   const auto& renderObject = prepared.renderObject ? *prepared.renderObject : resolved;
 
-  if (!renderObject)
-  {
-    return;
-  }
-
-  assetCache.getRenderer()->getRenderingManager()->getRenderer3D()->renderPickableObject(
-    renderObject,
-    vke::PipelineType::object,
-    *prepared.views
-  );
-
-  notePickOwner(renderObject.get(), entry.uuid);
-
   // The editor's selected objects get a screen-space outline in the selection color, submitted after the loop.
-  if (std::ranges::find(highlightUUIDs, entry.uuid) != highlightUUIDs.end())
+  if (renderObject && prepared.highlighted)
   {
     m_selectionOutlines.push_back(renderObject);
   }
+
+  if (renderObject && !m_renderScene.repeatedUuids().empty())
+  {
+    m_keptObjects.push_back(renderObject);
+  }
+
+  // The asset cache keeps a resolved object alive.
+  return renderObject.get();
 }
 
 void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCache& assetCache,
@@ -368,8 +377,9 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
 
   assetCache.applyPendingReset();
 
-  m_liveObjects.beginFrame();
   m_selectionOutlines.clear();
+  // The render() that drew the last batch has returned.
+  m_keptObjects.clear();
   m_drawnTerrains.clear();
   m_terrainDraws.clear();
   m_terrainShadowVotes.clear();
@@ -400,13 +410,14 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
 
   const auto renderer3D = renderer->getRenderingManager()->getRenderer3D();
 
-  prepareEntries(assetCache);
+  prepareEntries(assetCache, highlightUUIDs);
 
   const auto& entries = m_renderScene.entries();
 
   advanceAssetLoads(assetCache);
 
-  for (std::size_t entryIndex = 0; entryIndex < entries.size(); ++entryIndex)
+  // Called in entry order for the entries with more to do than a submission; returns the model to submit.
+  const auto visit = [&](const std::size_t entryIndex) -> vke::RenderObject*
   {
     const auto& entry = entries[entryIndex];
     const auto& prepared = m_preparedEntries[entryIndex];
@@ -415,14 +426,12 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
 
     if (!transform)
     {
-      continue;
+      return nullptr;
     }
 
     const auto& uuid = entry.uuid;
 
-    m_liveObjects.add(uuid);
-
-    submitModel(entryIndex, components, assetCache, highlightUUIDs);
+    auto* const model = resolveModel(entryIndex, components, assetCache);
 
     if (const auto lightRenderer = components.lightRenderer;
         lightRenderer && canPlaceLight(lightRenderer->getLightType(), transform->getPosition()))
@@ -618,7 +627,19 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
         m_drawnTerrains.insert(terrainUUID);
       }
     }
-  }
+
+    return model;
+  };
+
+  const auto notePick = [&](const std::size_t entryIndex, const vke::RenderObject* const object)
+  {
+    notePickOwner(object, entries[entryIndex].uuid);
+  };
+
+  gatherSubmissions(std::span{ std::as_const(m_preparedEntries) }, m_submissions, visit, notePick);
+
+  // The renderer borrows these until render() returns.
+  renderer3D->renderObjects(m_submissions);
 
   assetCache.trimTerrainSurfaces(m_drawnTerrains);
 
@@ -669,12 +690,32 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
   m_particleBridge.update(m_renderScene, assetCache, highlightUUIDs, m_particleFrame, m_sceneViewMask,
                           &m_scenePreview, m_viewer);
 
-  // Release every render resource keyed by a uuid no longer in the scene (object deleted, scene
-  // switched, project reloaded) - otherwise these caches grow for the life of the process, and a
-  // stale light stays alive forever. No wait is needed for frames in flight: a vke light owns no GPU
-  // resource, and a dropped RenderObject retires what they may still use to the engine's deferred queue.
-  // Every per-uuid cache is filled only for uuids added in the loop above, so pruning matters only when that
-  // set changes.
+  pruneRemovedObjects(assetCache);
+}
+
+// Releases every render resource keyed by a uuid no longer in the scene (object deleted, scene switched, project
+// reloaded) - otherwise these caches grow for the life of the process, and a stale light stays alive forever. No wait
+// is needed for frames in flight: a vke light owns no GPU resource, and a dropped RenderObject retires what they may
+// still use to the engine's deferred queue. Every per-uuid cache is filled only for uuids of the cache's entries, so
+// the set is gathered only when those are.
+void RenderSystem::pruneRemovedObjects(GpuAssetCache& assetCache)
+{
+  if (m_liveRebuildCount == m_renderScene.rebuildCount())
+  {
+    return;
+  }
+
+  m_liveRebuildCount = m_renderScene.rebuildCount();
+  m_liveObjects.beginFrame();
+
+  for (const auto& entry : m_renderScene.entries())
+  {
+    if (entry.components.transform)
+    {
+      m_liveObjects.add(entry.uuid);
+    }
+  }
+
   if (m_liveObjects.endFrame())
   {
     const auto& liveUUIDs = m_liveObjects.liveUUIDs();

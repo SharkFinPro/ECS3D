@@ -139,6 +139,10 @@ public:
   // its old render objects alive; dropping the last reference frees them, as pruneStale does.
   void trimColliderGizmo(const uuids::uuid& ownerUUID, std::size_t partCount);
 
+  // Whether the owner has a collider or hull gizmo to draw or release. Safe to call from several threads while nothing
+  // changes the gizmos.
+  [[nodiscard]] bool holdsColliderGizmo(const uuids::uuid& ownerUUID) const;
+
   // A debug render object for a convex mesh collider's hull, built from the hull's own triangles (white, flat
   // normals), keyed per collider OWNER. It is compared with the hull it was built from on each call and rebuilt
   // (the old model released) only when the hull's content differs; comparing a few hundred vertices is cheaper

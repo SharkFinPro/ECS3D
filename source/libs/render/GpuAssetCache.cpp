@@ -466,6 +466,16 @@ void GpuAssetCache::trimColliderGizmo(const uuids::uuid& ownerUUID, const std::s
   it->second.resize(partCount);
 }
 
+bool GpuAssetCache::holdsColliderGizmo(const uuids::uuid& ownerUUID) const
+{
+  if (m_colliderGizmos.empty() && m_hullGizmos.empty())
+  {
+    return false;
+  }
+
+  return m_colliderGizmos.contains(ownerUUID) || m_hullGizmos.contains(ownerUUID);
+}
+
 void GpuAssetCache::releaseHullGizmo(CachedHullGizmo& cached)
 {
   const auto assetManager = m_renderer->getAssetManager();
@@ -1009,6 +1019,7 @@ std::uint64_t GpuAssetCache::getResetCount() const
 void GpuAssetCache::pruneStale(const std::unordered_set<uuids::uuid>& liveUUIDs)
 {
   m_lastFound = nullptr;
+  // Dropped, not released: a pruned uuid is not in the gathered scene, so no batch still borrows its render object.
   std::erase_if(m_renderObjects, [&liveUUIDs](const auto& entry) { return !liveUUIDs.contains(entry.first); });
   std::erase_if(m_colliderGizmos, [&liveUUIDs](const auto& entry) { return !liveUUIDs.contains(entry.first); });
   for (auto it = m_hullGizmos.begin(); it != m_hullGizmos.end();)

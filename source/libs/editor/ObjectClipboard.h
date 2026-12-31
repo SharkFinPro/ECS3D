@@ -20,9 +20,14 @@ namespace objectClipboard {
   [[nodiscard]] std::vector<std::shared_ptr<Object>> topObjects(const ObjectManager& scene,
                                                                 const std::vector<uuids::uuid>& objects);
 
-  // nullopt when none of the objects exist, or they cannot be written as text that pastes back.
-  [[nodiscard]] std::optional<std::string> copyText(const ObjectManager& scene,
-                                                    const std::vector<uuids::uuid>& objects);
+  // Either the clipboard text, or a sentence saying why the objects could not be copied.
+  struct Copy {
+    std::optional<std::string> text;
+    std::string error;
+  };
+
+  // Refuses text that would not paste back.
+  [[nodiscard]] Copy copyText(const ObjectManager& scene, const std::vector<uuids::uuid>& objects);
 
   // Either the sceneEdit that adds the copies, or a sentence saying why the text was refused.
   struct Paste {

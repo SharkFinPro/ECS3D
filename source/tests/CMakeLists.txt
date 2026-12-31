@@ -131,6 +131,7 @@ add_executable(${PROJECT_NAME}
   DashedBoxLayoutTest.cpp
   AccentSliderLayoutTest.cpp
   GuiComponentsTest.cpp
+  ObjectClipboardPanelTest.cpp
   ObjectClipboardTest.cpp
   ObjectTreeDragTest.cpp
   ObjectTreeMoveTest.cpp
@@ -567,6 +568,7 @@ add_executable(${PROJECT_NAME}
   RenderComponentsTest.cpp
   RenderSceneCacheTest.cpp
   LiveObjectTrackerTest.cpp
+  SubmissionBatchTest.cpp
   TransformPushGateTest.cpp
   TransportLogTest.cpp
   SharedAssetLoadsTest.cpp
