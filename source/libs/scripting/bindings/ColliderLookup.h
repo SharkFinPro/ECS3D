@@ -41,6 +41,27 @@ namespace colliderLookup {
 
     return collider;
   }
+
+  // Applies a setter to a capsule, cylinder or static mesh and replicates the edit only when the stored value changed: the
+  // setters drop non-finite input and clamp negatives, so the requested value says nothing about what was kept.
+  template <typename Shape, typename Getter, typename Setter>
+  bool editShape(const std::shared_ptr<Shape>& shape, const uuids::uuid& objectUUID, Getter getter, Setter setter)
+  {
+    if (!shape)
+    {
+      return false;
+    }
+
+    const auto before = getter(*shape);
+    setter(*shape);
+
+    if (getter(*shape) != before)
+    {
+      BindingContext::recordComponentEdit(objectUUID, shape);
+    }
+
+    return true;
+  }
 }
 
 #endif //COLLIDERLOOKUP_H
