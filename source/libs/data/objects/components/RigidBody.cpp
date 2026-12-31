@@ -2,9 +2,12 @@
 #include "ComponentFieldReader.h"
 #include "FiniteCheck.h"
 #include "WireTypes.h"
+#include "../Object.h"
+#include <Log.h>
 #include <nlohmann/json.hpp>
 #include <Protocol.h>
 #include <algorithm>
+#include <string>
 
 namespace {
   // Zero or negative mass is no body at all - floored here so every path that can set mass (the setter,
@@ -22,6 +25,64 @@ namespace {
     variable.set(std::max(damping, 0.0f));
     return true;
   }
+
+  // Stores the lock and clears the velocity it now holds still. False when the lock did not change.
+  bool storeLock(ComponentVariable<std::uint8_t>& lock, ComponentVariable<glm::vec3>& velocity, const std::uint8_t axes)
+  {
+    const std::uint8_t locked = axes & axisLock::all;
+    if (locked == lock.get())
+    {
+      return false;
+    }
+
+    lock.set(locked);
+    velocity.set(withoutAxes(velocity.get(), locked));
+    return true;
+  }
+
+  nlohmann::json axesToJSON(const std::uint8_t axes)
+  {
+    return { (axes & axisLock::x) != 0, (axes & axisLock::y) != 0, (axes & axisLock::z) != 0 };
+  }
+
+  // Nothing for an absent key, or for a value that is not three bools, which is skipped with a warning.
+  std::optional<std::uint8_t> readAxes(const Component& component, const nlohmann::json& data, const char* key)
+  {
+    const auto it = data.find(key);
+    if (it == data.end())
+    {
+      return std::nullopt;
+    }
+
+    if (it->is_array() && it->size() == 3 && it->at(0).is_boolean() && it->at(1).is_boolean() &&
+        it->at(2).is_boolean())
+    {
+      return static_cast<std::uint8_t>((it->at(0).get<bool>() ? axisLock::x : 0) |
+                                       (it->at(1).get<bool>() ? axisLock::y : 0) |
+                                       (it->at(2).get<bool>() ? axisLock::z : 0));
+    }
+
+    const Object* owner = component.getOwner();
+    const std::string subject = owner ? "Object '" + owner->getName() + "': " : "";
+    Log::warn(LogCategory::assets, subject + "Rigid Body " + key + " is not three bools; keeping the current value.");
+
+    return std::nullopt;
+  }
+
+  void requireAxes(const std::uint8_t axes)
+  {
+    if ((axes & ~axisLock::all) != 0)
+    {
+      throw RefusedPayload("RigidBody: locked axes outside x, y and z");
+    }
+  }
+}
+
+glm::vec3 withoutAxes(const glm::vec3& value, const std::uint8_t locked)
+{
+  return { (locked & axisLock::x) != 0 ? 0.0f : value.x,
+           (locked & axisLock::y) != 0 ? 0.0f : value.y,
+           (locked & axisLock::z) != 0 ? 0.0f : value.z };
 }
 
 RigidBody::RigidBody()
@@ -35,6 +96,8 @@ RigidBody::RigidBody()
   loadVariable(m_mass);
   loadVariable(m_linearDamping);
   loadVariable(m_angularDamping);
+  loadVariable(m_lockedMovement);
+  loadVariable(m_lockedRotation);
 }
 
 void RigidBody::addPendingForce(const glm::vec3& force, const glm::vec3& position, const ForceMode mode)
@@ -65,12 +128,13 @@ void RigidBody::setVelocity(const glm::vec3& velocity)
     return;
   }
 
-  if (velocity != m_velocity.get())
+  const auto allowed = withoutAxes(velocity, getLockedMovement());
+  if (allowed != m_velocity.get())
   {
     wake();
   }
 
-  m_velocity.set(velocity);
+  m_velocity.set(allowed);
 }
 
 glm::vec3 RigidBody::getAngularVelocity() const
@@ -85,12 +149,39 @@ void RigidBody::setAngularVelocity(const glm::vec3& angularVelocity)
     return;
   }
 
-  if (angularVelocity != m_angularVelocity.get())
+  const auto allowed = withoutAxes(angularVelocity, getLockedRotation());
+  if (allowed != m_angularVelocity.get())
   {
     wake();
   }
 
-  m_angularVelocity.set(angularVelocity);
+  m_angularVelocity.set(allowed);
+}
+
+std::uint8_t RigidBody::getLockedMovement() const
+{
+  return m_lockedMovement.get();
+}
+
+void RigidBody::setLockedMovement(const std::uint8_t axes)
+{
+  if (storeLock(m_lockedMovement, m_velocity, axes))
+  {
+    wake();
+  }
+}
+
+std::uint8_t RigidBody::getLockedRotation() const
+{
+  return m_lockedRotation.get();
+}
+
+void RigidBody::setLockedRotation(const std::uint8_t axes)
+{
+  if (storeLock(m_lockedRotation, m_angularVelocity, axes))
+  {
+    wake();
+  }
 }
 
 float RigidBody::getMass() const
@@ -335,7 +426,9 @@ nlohmann::json RigidBody::serialize()
     { "gravity", m_gravity.getInitialValue() },
     { "mass", m_mass.getInitialValue() },
     { "linearDamping", m_linearDamping.getInitialValue() },
-    { "angularDamping", m_angularDamping.getInitialValue() }
+    { "angularDamping", m_angularDamping.getInitialValue() },
+    { "lockedMovement", axesToJSON(m_lockedMovement.getInitialValue()) },
+    { "lockedRotation", axesToJSON(m_lockedRotation.getInitialValue()) }
   };
 
   return data;
@@ -348,6 +441,18 @@ void RigidBody::loadFromJSON(const nlohmann::json& componentData)
   constexpr auto skipped = componentField::NonNumber::skipped;
 
   m_lastSweep.reset();
+
+  // Before the velocities, which they filter.
+  if (const auto axes = readAxes(*this, componentData, "lockedMovement"))
+  {
+    setLockedMovement(*axes);
+  }
+
+  if (const auto axes = readAxes(*this, componentData, "lockedRotation"))
+  {
+    setLockedRotation(*axes);
+  }
+
   setVelocity(readVec3(*this, componentData.at("velocity"), "velocity", m_velocity.get(), skipped));
   setAngularVelocity(readVec3(*this, componentData.at("angularVelocity"), "angularVelocity", m_angularVelocity.get(),
                               skipped));
@@ -381,6 +486,8 @@ void RigidBody::pack(net::Message& message) const
   message.write(m_mass.get());
   message.write(m_linearDamping.get());
   message.write(m_angularDamping.get());
+  message.write(m_lockedMovement.get());
+  message.write(m_lockedRotation.get());
 }
 
 void RigidBody::unpack(net::MessageReader& messageReader)
@@ -393,7 +500,11 @@ void RigidBody::unpack(net::MessageReader& messageReader)
   const auto mass = messageReader.read<float>();
   const auto linearDamping = messageReader.read<float>();
   const auto angularDamping = messageReader.read<float>();
+  const auto lockedMovement = messageReader.read<std::uint8_t>();
+  const auto lockedRotation = messageReader.read<std::uint8_t>();
 
+  requireAxes(lockedMovement);
+  requireAxes(lockedRotation);
   componentField::requireFinite(velocity, "RigidBody: non-finite velocity");
   componentField::requireFinite(friction, "RigidBody: non-finite friction");
   componentField::requireFinite(gravity, "RigidBody: non-finite gravity");
@@ -403,6 +514,8 @@ void RigidBody::unpack(net::MessageReader& messageReader)
   componentField::requireFinite(angularDamping, "RigidBody: non-finite angularDamping");
 
   m_lastSweep.reset();
+  setLockedMovement(lockedMovement);
+  setLockedRotation(lockedRotation);
   setVelocity(velocity);
   setFriction(friction);
   setDoGravity(doGravity);

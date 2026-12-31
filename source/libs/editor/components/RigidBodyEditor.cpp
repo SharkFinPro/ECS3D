@@ -4,7 +4,9 @@
 #include "../MixedFields.h"
 #include <objects/components/RigidBody.h>
 #include <imgui.h>
+#include <cstdint>
 #include <memory>
+#include <utility>
 
 namespace {
   bool displayDamping(RigidBody& rigidBody, const MixedFields& mixed)
@@ -35,6 +37,59 @@ namespace {
     {
       ImGui::SetTooltip("How fast spin dies away by itself: it is scaled by e^(-damping) each second.\n"
                         "0 keeps a free body spinning.");
+    }
+
+    return edited;
+  }
+
+  // A label and an X, Y and Z checkbox for the bits of `axes`. True when one was clicked.
+  bool displayAxes(const char* label, std::uint8_t* axes, const bool mixed, const char* tooltip)
+  {
+    gc::rowLabel(label);
+    if (ImGui::IsItemHovered())
+    {
+      ImGui::SetTooltip("%s", tooltip);
+    }
+
+    bool clicked = false;
+    ImGui::PushID(label);
+    for (const auto& [name, axis] : { std::pair{ "X", axisLock::x }, std::pair{ "Y", axisLock::y },
+                                      std::pair{ "Z", axisLock::z } })
+    {
+      bool locked = (*axes & axis) != 0;
+      if (gc::accentCheckboxCompact(name, &locked, mixed))
+      {
+        *axes = static_cast<std::uint8_t>(locked ? *axes | axis : *axes & ~axis);
+        clicked = true;
+      }
+      ImGui::SameLine();
+    }
+    ImGui::NewLine();
+    ImGui::PopID();
+
+    return clicked;
+  }
+
+  bool displayLocks(RigidBody& rigidBody, const MixedFields& mixed)
+  {
+    bool edited = false;
+    std::uint8_t movement = rigidBody.getLockedMovement();
+    std::uint8_t rotation = rigidBody.getLockedRotation();
+
+    if (displayAxes("Lock Movement", &movement, mixed.contains("lockedMovement"),
+                    "Keeps the body from moving along the checked world axes, whatever pushes it. A script or\n"
+                    "the editor can still place it."))
+    {
+      rigidBody.setLockedMovement(movement);
+      edited = mixed.edited("lockedMovement");
+    }
+
+    if (displayAxes("Lock Rotation", &rotation, mixed.contains("lockedRotation"),
+                    "Keeps physics from turning the body about the checked world axes. Lock X and Z for a\n"
+                    "character that never tips."))
+    {
+      rigidBody.setLockedRotation(rotation);
+      edited = mixed.edited("lockedRotation");
     }
 
     return edited;
@@ -87,6 +142,7 @@ void registerRigidBodyEditor(ComponentEditor& componentEditor)
       }
 
       edited |= displayDamping(*rigidBody, mixed);
+      edited |= displayLocks(*rigidBody, mixed);
 
       if (gc::labeledDrag("Mass", &mass, 0.1f, mixed.contains("mass")))
       {

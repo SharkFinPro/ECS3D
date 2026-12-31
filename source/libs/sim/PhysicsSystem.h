@@ -57,7 +57,8 @@ public:
   static void clearInertiaCache();
 
   // Per unit mass, as a change of velocity turns the body whatever its mass, from the shapes of the body's
-  // colliders (InertiaTensor.h). Empty for a body too degenerate to invert, which then gets no angular response.
+  // colliders (InertiaTensor.h), and zero about the axes its rotation is locked on. Empty for a body too degenerate
+  // to invert, which then gets no angular response.
   [[nodiscard]] static std::optional<glm::mat3> worldInverseInertia(const RigidBody& body, const Transform& transform);
 
 private:

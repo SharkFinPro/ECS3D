@@ -21,6 +21,7 @@ namespace {
     uint64_t worldID;
     uint64_t geometryRevision;
     bool trigger;
+    uint8_t lockedRotation;
     std::optional<glm::mat3> inverse;
   };
 
@@ -71,7 +72,32 @@ namespace {
   // per second squared, so it is scaled to world units.
   glm::vec3 gravityStep(const RigidBody& body, const float dt)
   {
+    if ((body.getLockedMovement() & axisLock::y) != 0)
+    {
+      return glm::vec3(0);
+    }
+
     return { 0.0f, body.getGravity() * PhysicsSystem::unitsPerMeter * dt * dt, 0.0f };
+  }
+
+  // Cuts the locked axes out of a symmetric matrix, leaving the given value on their diagonal.
+  void isolateAxes(glm::mat3& matrix, const uint8_t locked, const float diagonal)
+  {
+    for (int axis = 0; axis < 3; ++axis)
+    {
+      if ((locked & (1 << axis)) == 0)
+      {
+        continue;
+      }
+
+      for (int other = 0; other < 3; ++other)
+      {
+        matrix[axis][other] = 0.0f;
+        matrix[other][axis] = 0.0f;
+      }
+
+      matrix[axis][axis] = diagonal;
+    }
   }
 
   // Damping is a share per second, so the decay over a second is the same at any tick length.
@@ -181,8 +207,10 @@ void PhysicsSystem::catchUp(RigidBody& body, const Transform& transform, const f
 
 void PhysicsSystem::advanceSupport(RigidBody& body)
 {
-  body.setFalling(body.getNextFalling());
-  body.setNextFalling(true);
+  // A body locked along y is held up by the lock.
+  const bool canFall = (body.getLockedMovement() & axisLock::y) == 0;
+  body.setFalling(canFall && body.getNextFalling());
+  body.setNextFalling(canFall);
   body.setSupportNormal(body.getNextSupportNormal());
   body.setNextSupportNormal(glm::vec3(0));
 }
@@ -214,7 +242,7 @@ glm::vec3 PhysicsSystem::displacementOf(UnsweptMoveTest& unswept, const RigidBod
 
   // The new velocity waits for this tick's solve to sweep it. A body still in place meanwhile makes the move the
   // last solve allowed.
-  return inPlace ? swept->velocity : glm::vec3(0);
+  return inPlace ? withoutAxes(swept->velocity, body.getLockedMovement()) : glm::vec3(0);
 }
 
 void PhysicsSystem::integrate(UnsweptMoveTest& unswept, RigidBody& body, Transform& transform,
@@ -287,6 +315,7 @@ std::optional<glm::mat3> PhysicsSystem::worldInverseInertia(const RigidBody& bod
   uint64_t worldID = 0;
   uint64_t geometryRevision = 0;
   bool trigger = false;
+  const uint8_t lockedRotation = body.getLockedRotation();
 
   if (cacheable)
   {
@@ -301,7 +330,8 @@ std::optional<glm::mat3> PhysicsSystem::worldInverseInertia(const RigidBody& bod
     worldID = transform.getWorldUpdateID();
 
     if (const auto found = cache.find(&body); found != cache.end() && found->second.worldID == worldID &&
-        found->second.geometryRevision == geometryRevision && found->second.trigger == trigger)
+        found->second.geometryRevision == geometryRevision && found->second.trigger == trigger &&
+        found->second.lockedRotation == lockedRotation)
     {
       return found->second.inverse;
     }
@@ -311,7 +341,7 @@ std::optional<glm::mat3> PhysicsSystem::worldInverseInertia(const RigidBody& bod
 
   if (cacheable)
   {
-    cache[&body] = { worldID, geometryRevision, trigger, inverse };
+    cache[&body] = { worldID, geometryRevision, trigger, lockedRotation, inverse };
   }
 
   return inverse;
@@ -325,7 +355,12 @@ void PhysicsSystem::clearInertiaCache()
 
 std::optional<glm::mat3> PhysicsSystem::computeWorldInverseInertia(const RigidBody& body, const Transform& transform)
 {
-  const auto inertiaTensor = inertia::worldTensor(body.getOwner(), transform);
+  auto inertiaTensor = inertia::worldTensor(body.getOwner(), transform);
+
+  // With rotation locked, the response is the inverse of the free block of the tensor, not the free part of the
+  // whole inverse. A one on each locked diagonal inverts that block alone, and is zeroed afterwards.
+  const uint8_t locked = body.getLockedRotation();
+  isolateAxes(inertiaTensor, locked, 1.0f);
 
   // A zeroed scale axis puts a zero or non-finite entry on the diagonal. Inverting that gives inf/NaN angular
   // velocity that never recovers, so the body gets no angular response instead of spinning up to garbage.
@@ -337,11 +372,13 @@ std::optional<glm::mat3> PhysicsSystem::computeWorldInverseInertia(const RigidBo
     return std::nullopt;
   }
 
-  const auto inverse = glm::inverse(inertiaTensor);
+  auto inverse = glm::inverse(inertiaTensor);
   if (!finiteCheck::isFinite(glm::vec3(inverse[0][0], inverse[1][1], inverse[2][2])))
   {
     return std::nullopt;
   }
+
+  isolateAxes(inverse, locked, 0.0f);
 
   return inverse;
 }

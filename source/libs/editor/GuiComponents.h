@@ -979,8 +979,9 @@ namespace gc {
   }
 
   // A compact accent checkbox that sizes to its own content (box + label), so several can sit on one row
-  // with SameLine (the asset browser's filter chips). Returns true when toggled.
-  inline bool accentCheckboxCompact(const char* label, bool* v)
+  // with SameLine (the asset browser's filter chips). Returns true when toggled. `mixed` draws and settles as
+  // accentCheckbox's does.
+  inline bool accentCheckboxCompact(const char* label, bool* v, const bool mixed = false)
   {
     const float box = 17.0f;
     const ImVec2 ts = ImGui::CalcTextSize(label);
@@ -993,14 +994,20 @@ namespace gc {
     ImGui::PopID();
     if (pressed)
     {
-      *v = !*v;
+      *v = mixed ? true : !*v;
     }
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 boxMin(pos.x, pos.y + (h - box) * 0.5f);
     const ImVec2 boxMax(boxMin.x + box, boxMin.y + box);
-    dl->AddRectFilled(boxMin, boxMax, u32Dimmed(*v ? theme::accent : theme::inset), 5.0f);
-    if (!*v)
+    dl->AddRectFilled(boxMin, boxMax, u32Dimmed(!mixed && *v ? theme::accent : theme::inset), 5.0f);
+    if (mixed)
+    {
+      dl->AddRect(boxMin, boxMax, u32Dimmed(theme::line2), 5.0f);
+      dl->AddLine(ImVec2(boxMin.x + box * 0.24f, boxMin.y + box * 0.5f),
+                  ImVec2(boxMax.x - box * 0.24f, boxMin.y + box * 0.5f), u32Dimmed(theme::accent), 2.2f);
+    }
+    else if (!*v)
     {
       dl->AddRect(boxMin, boxMax, u32Dimmed(theme::line2), 5.0f);
     }

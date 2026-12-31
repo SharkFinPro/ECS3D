@@ -516,6 +516,8 @@ namespace {
     message.write(mass);
     message.write(0.0f);
     message.write(0.5f);
+    message.write(std::uint8_t{ 0 });
+    message.write(std::uint8_t{ 0 });
 
     net::MessageReader reader(message);
     static_cast<void>(reader.read<ComponentType>());

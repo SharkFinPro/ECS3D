@@ -214,6 +214,7 @@ add_executable(${PROJECT_NAME}
   ModelThumbnailTest.cpp
   ModelSurfaceTest.cpp
   TransformRigidBodyBindingsTest.cpp
+  RigidBodyAxisLockTest.cpp
   RigidBodyDampingTest.cpp
   ObjectHandlesTest.cpp
   LightRendererTest.cpp
