@@ -11,11 +11,49 @@
 #include <objects/components/collisions/SphereCollider.h>
 #include <objects/components/collisions/Terrain.h>
 #include <glm/geometric.hpp>
+#include <algorithm>
+#include <cmath>
 
 namespace queryDetail {
   namespace {
     // Kept under the bounds tree's own padding, so a candidate the tree leaves out is one this would miss too.
     constexpr float clipSlack = 1e-3f;
+    // How much of the sweep beyond the stretch where the boxes meet is still cast, to cover rounding.
+    constexpr float stretchPad = 0.01f;
+    // How far past the touch the probe is put to read the contact.
+    constexpr float overshoot = 2e-3f;
+    // A contact normal may lean this far along the cast, as a grazing one does.
+    constexpr float grazingLean = 0.01f;
+
+    struct Span {
+      float enter;
+      float exit;
+    };
+
+    // The stretch of the ray, up to maxDistance, inside the box.
+    [[nodiscard]] std::optional<Span> clipRay(const glm::vec3& origin, const glm::vec3& dir, const float maxDistance,
+                                              const glm::vec3& low, const glm::vec3& high)
+    {
+      Span span{ 0.0f, maxDistance };
+      for (int axis = 0; axis < 3; ++axis)
+      {
+        if (std::abs(dir[axis]) < 1e-8f)
+        {
+          if (origin[axis] < low[axis] || origin[axis] > high[axis])
+          {
+            return std::nullopt;
+          }
+          continue;
+        }
+
+        const float first = (low[axis] - origin[axis]) / dir[axis];
+        const float second = (high[axis] - origin[axis]) / dir[axis];
+        span.enter = std::max(span.enter, std::min(first, second));
+        span.exit = std::min(span.exit, std::max(first, second));
+      }
+
+      return span.enter <= span.exit ? std::optional(span) : std::nullopt;
+    }
 
     [[nodiscard]] bool boundsMeet(const BoundingBox& a, const BoundingBox& b)
     {
@@ -23,6 +61,86 @@ namespace queryDetail {
              a.minY <= b.maxY + clipSlack && b.minY <= a.maxY + clipSlack &&
              a.minZ <= b.maxZ + clipSlack && b.minZ <= a.maxZ + clipSlack;
     }
+
+    // Exact for a sphere against a sphere or capsule: a ray against that shape grown by the radius.
+    [[nodiscard]] std::optional<ShapeContact> castRound(const ShapeProbe& probe, Collider& target,
+                                                        const glm::vec3& dir, const Span& stretch)
+    {
+      const glm::vec3 from = probe.center() + dir * stretch.enter;
+      const float reach = stretch.exit - stretch.enter;
+      float t = 0.0f;
+      glm::vec3 normal(0);
+      bool hit = false;
+      if (target.getColliderType() == ColliderType::sphereCollider)
+      {
+        auto& sphere = static_cast<SphereCollider&>(target);
+        hit = raySphere(from, dir, sphere.getPosition(), sphere.getRadius() + probe.radius(), reach, t, normal);
+      }
+      else
+      {
+        auto& capsule = static_cast<CapsuleCollider&>(target);
+        hit = rayCapsule(from, dir, capsule.getSegment(), capsule.getRadius() + probe.radius(), reach, t, normal);
+      }
+
+      if (!hit)
+      {
+        return std::nullopt;
+      }
+
+      const float distance = stretch.enter + t;
+
+      return ShapeContact{ probe.center() + dir * distance - normal * probe.radius(), normal, distance };
+    }
+
+    // The contact of the probe just past the touch, or a stand-in facing straight back when there is none to read.
+    [[nodiscard]] ShapeContact touchAt(ShapeProbe& probe, Collider& target, const glm::vec3& dir, const float distance)
+    {
+      probe.moveTo(probe.center() + dir * (distance + overshoot));
+      const auto contact = collisions::findContact(*probe.collider(), target);
+      if (contact && glm::dot(contact->normal(), dir) <= grazingLean)
+      {
+        return { contact->point, contact->normal(), distance };
+      }
+
+      probe.moveTo(probe.center() + dir * distance);
+
+      return { probe.collider()->findFurthestPoint(dir), -dir, distance };
+    }
+
+    [[nodiscard]] std::optional<ShapeContact> castSupport(ShapeProbe& probe, Collider& target, const glm::vec3& dir,
+                                                          const Span& stretch)
+    {
+      const float length = stretch.exit - stretch.enter;
+      probe.moveTo(probe.center() + dir * stretch.enter);
+      const auto fraction = collisions::timeOfImpact(*probe.collider(), target, dir * length);
+      if (!fraction)
+      {
+        return std::nullopt;
+      }
+
+      return touchAt(probe, target, dir, stretch.enter + *fraction * length);
+    }
+
+    [[nodiscard]] std::optional<ShapeContact> castAtCollider(ShapeProbe& probe, Collider& target,
+                                                             const glm::vec3& dir, const float maxDistance)
+    {
+      const BoundingBox& box = target.getBoundingBox();
+      const glm::vec3 grow = probe.halfExtents() + clipSlack;
+      const auto span = clipRay(probe.center(), dir, maxDistance, glm::vec3(box.minX, box.minY, box.minZ) - grow,
+                                glm::vec3(box.maxX, box.maxY, box.maxZ) + grow);
+      if (!span)
+      {
+        return std::nullopt;
+      }
+
+      const Span stretch{ std::max(span->enter - stretchPad, 0.0f), std::min(span->exit + stretchPad, maxDistance) };
+      const bool round = target.getColliderType() == ColliderType::sphereCollider ||
+                         target.getColliderType() == ColliderType::capsuleCollider;
+
+      return probe.kind() == QueryShape::Kind::sphere && round ? castRound(probe, target, dir, stretch)
+                                                               : castSupport(probe, target, dir, stretch);
+    }
+
   }
 
   ShapeProbe::ShapeProbe(const QueryShape::Kind kind)
@@ -87,6 +205,12 @@ namespace queryDetail {
     m_halfExtents = 0.5f * glm::vec3(box.maxX - box.minX, box.maxY - box.minY, box.maxZ - box.minZ);
   }
 
+  void ShapeProbe::moveTo(const glm::vec3& center)
+  {
+    const objectJournal::Silence silence;
+    m_transform->setPosition(center);
+  }
+
   bool shapeOverlaps(ShapeProbe& probe, const std::shared_ptr<Collider>& collider, const Transform& transform)
   {
     // The same test overlapSphere makes.
@@ -95,6 +219,7 @@ namespace queryDetail {
       return sphereOverlapsCollider(collider, transform, probe.center(), probe.radius());
     }
 
+    probe.moveTo(probe.center());
     if (collider->isTerrain())
     {
       const auto terrain = std::dynamic_pointer_cast<Terrain>(collider);
@@ -109,5 +234,21 @@ namespace queryDetail {
 
     return boundsMeet(probe.collider()->getBoundingBox(), collider->getBoundingBox()) &&
            collisions::intersects(*probe.collider(), *collider);
+  }
+
+  std::optional<ShapeContact> castShape(ShapeProbe& probe, const std::shared_ptr<Collider>& collider,
+                                        const Transform& transform, const glm::vec3& dir, const float maxDistance)
+  {
+    if (collider->isTerrain())
+    {
+      return std::nullopt;
+    }
+
+    if (shapeOverlaps(probe, collider, transform))
+    {
+      return ShapeContact{ probe.center(), -dir, 0.0f };
+    }
+
+    return castAtCollider(probe, *collider, dir, maxDistance);
   }
 }

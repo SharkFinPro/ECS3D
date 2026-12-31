@@ -100,6 +100,41 @@ namespace {
     return collider && transform ? Target{ std::move(collider), transform } : Target{};
   }
 
+  struct Nearest {
+    QueryHit& hit;
+    float distance;
+    uint64_t order = 0;
+    bool found = false;
+  };
+
+  struct Cast {
+    ShapeProbe& probe;
+    glm::vec3 dir;
+    float maxDistance;
+  };
+
+  // Every candidate is measured over the whole cast, so the order they are tried in changes nothing. A tie goes to
+  // the later object, as in raycast.
+  void castAt(const std::shared_ptr<Object>& object, const uint64_t order, const Cast& cast, const QueryFilter& filter,
+              const IgnoredBody& ignored, Nearest& nearest)
+  {
+    const auto [collider, transform] = targetOf(object, filter, ignored);
+    if (!collider)
+    {
+      return;
+    }
+
+    const auto contact = castShape(cast.probe, collider, *transform, cast.dir, cast.maxDistance);
+    if (contact && (!nearest.found || contact->distance < nearest.distance ||
+                    (contact->distance == nearest.distance && order > nearest.order)))
+    {
+      nearest.found = true;
+      nearest.order = order;
+      nearest.distance = contact->distance;
+      nearest.hit = { object->getUUID(), contact->point, contact->normal, contact->distance };
+    }
+  }
+
   struct Met {
     float distance;
     uint64_t order;
@@ -146,6 +181,58 @@ namespace {
       results.push_back(object->getUUID());
     }
   }
+}
+
+bool SceneQueries::shapeCast(ObjectManager& objectManager, const QueryShape& shape, const glm::vec3& direction,
+                             const float maxDistance, const QueryFilter& filter, QueryHit& hit)
+{
+  bool found = false;
+  guarded("shapeCast", [&]
+  {
+    const glm::vec3 dir = unitDirection(shape.center, direction, maxDistance);
+    if (dir == glm::vec3(0) || !isSound(shape))
+    {
+      return;
+    }
+
+    const Cast cast{ ShapeProbe::of(shape), dir, finiteReach(maxDistance) };
+    const IgnoredBody ignored(objectManager, filter.ignoreObject);
+    Nearest nearest{ hit, cast.maxDistance };
+    QueryCache& cache = QueryCache::of(objectManager);
+    for (const auto& [object, order, entry] :
+         cache.alongBox(shape.center, cast.probe.halfExtents(), dir, cast.maxDistance))
+    {
+      if (entry <= nearest.distance)
+      {
+        castAt(object->shared_from_this(), order, cast, filter, ignored, nearest);
+      }
+    }
+    found = nearest.found;
+  });
+
+  return found;
+}
+
+bool SceneQueries::shapeCastBruteForce(ObjectManager& objectManager, const QueryShape& shape,
+                                       const glm::vec3& direction, const float maxDistance, const QueryFilter& filter,
+                                       QueryHit& hit)
+{
+  const glm::vec3 dir = unitDirection(shape.center, direction, maxDistance);
+  if (dir == glm::vec3(0) || !isSound(shape))
+  {
+    return false;
+  }
+
+  const Cast cast{ ShapeProbe::of(shape), dir, finiteReach(maxDistance) };
+  const IgnoredBody ignored(objectManager, filter.ignoreObject);
+  Nearest nearest{ hit, cast.maxDistance };
+  const auto& objects = objectManager.getAllObjects();
+  for (size_t index = 0; index < objects.size(); ++index)
+  {
+    castAt(objects[index], index, cast, filter, ignored, nearest);
+  }
+
+  return nearest.found;
 }
 
 void SceneQueries::raycastAll(ObjectManager& objectManager, const glm::vec3& origin, const glm::vec3& direction,
