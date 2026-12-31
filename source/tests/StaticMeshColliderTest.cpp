@@ -6,6 +6,7 @@
 #include "ComponentRegistry.h"
 #include "PhysicsSystem.h"
 #include "PhysicsTestHelpers.h"
+#include "ShapeQueryTestHelpers.h"
 #include "objects/ComponentFieldDelta.h"
 #include "TestPrinters.h"
 #include "TestScene.h"
@@ -319,6 +320,21 @@ TEST(StaticMeshCollider, ItsObjectsRigidBodyIsIgnoredAndNothingCollidesWithIt)
   expectNear(fixtures::positionOf(mesh), glm::vec3(0));
   EXPECT_LT(fixtures::positionOf(falling).y, 0.0f);
   expectNear(fixtures::positionOf(inside), { 0, 0.5f, 0 });
+}
+
+TEST(StaticMeshCollider, NoShapeOverlapsItYet)
+{
+  const auto scene = fixtures::makeScene();
+  const auto mesh = fixtures::addObject(scene, "Mesh");
+  auto collider = std::make_shared<StaticMeshCollider>();
+  mesh->addComponent(collider);
+  ASSERT_TRUE(collider->setMesh(positions, indices));
+
+  // Over the world's origin, where the narrow phase's stand-in for a mesh is.
+  const glm::vec3 center(0.5f);
+  EXPECT_TRUE(shapeFixtures::overlapping(scene, shapeFixtures::sphereShape(center, 2.0f)).empty());
+  EXPECT_TRUE(shapeFixtures::overlapping(scene, shapeFixtures::boxShape(center, glm::vec3(1))).empty());
+  EXPECT_TRUE(shapeFixtures::overlapping(scene, shapeFixtures::capsuleShape(center, 1.0f)).empty());
 }
 
 // Run with --gtest_also_run_disabled_tests --gtest_filter=StaticMeshCollider.DISABLED_*

@@ -101,6 +101,12 @@ namespace queryDetail {
       return terrain && collisions::intersectsTerrain(*probe.collider(), *terrain);
     }
 
+    // A static mesh has no box or capsule overlap yet, and its support is only its bounds'.
+    if (collider->getColliderType() == ColliderType::staticMeshCollider)
+    {
+      return false;
+    }
+
     return boundsMeet(probe.collider()->getBoundingBox(), collider->getBoundingBox()) &&
            collisions::intersects(*probe.collider(), *collider);
   }
