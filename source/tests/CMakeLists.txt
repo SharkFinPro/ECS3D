@@ -353,6 +353,7 @@ add_executable(${PROJECT_NAME}
   PrefabBodyEditsTest.cpp
   ObjectSpawnTest.cpp
   ObjectDestroyedTest.cpp
+  SeparationTurnTest.cpp
   SerializationRoundTripTest.cpp
   ProjectSerializerLogTest.cpp
   ObjectIdsTest.cpp
