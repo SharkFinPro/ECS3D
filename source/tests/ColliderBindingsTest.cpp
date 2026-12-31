@@ -24,6 +24,9 @@
 #include <memory>
 #include <string>
 #include <uuid.h>
+#include <assets/AssetRegistry.h>
+#include <assets/PhysicsMaterial.h>
+#include <nlohmann/json.hpp>
 #include <vector>
 
 namespace {
@@ -108,6 +111,41 @@ TEST_F(ColliderBindingsTest, GetShapeNamesAStaticMesh)
   meshObject->addComponent(std::make_shared<StaticMeshCollider>());
 
   EXPECT_EQ(m_bindings.getShape(uuidOf(meshObject).c_str()), 7);
+}
+
+TEST_F(ColliderBindingsTest, AStaticMeshHasItsOffsetAndVertexCount)
+{
+  const auto meshObject = fixtures::addObject(m_scene, "Mesh");
+  const auto collider = std::make_shared<StaticMeshCollider>();
+  meshObject->addComponent(collider);
+  const auto uuid = uuidOf(meshObject);
+
+  uint32_t count = 7;
+  ASSERT_TRUE(m_bindings.getStaticMeshVertexCount(uuid.c_str(), &count));
+  EXPECT_EQ(count, 0u);
+  ASSERT_TRUE(collider->setMesh({ { 0, 0, 0 }, { 0, 0, 1 }, { 1, 0, 0 } }, { 0, 1, 2 }));
+  ASSERT_TRUE(m_bindings.getStaticMeshVertexCount(uuid.c_str(), &count));
+  EXPECT_EQ(count, 3u);
+
+  EXPECT_TRUE(m_bindings.setStaticMeshOffset(uuid.c_str(), 1.0f, 2.0f, 3.0f));
+  float x = 0, y = 0, z = 0;
+  ASSERT_TRUE(m_bindings.getStaticMeshOffset(uuid.c_str(), &x, &y, &z));
+  EXPECT_EQ(glm::vec3(x, y, z), glm::vec3(1.0f, 2.0f, 3.0f));
+
+  const auto edits = BindingContext::takeComponentEdits();
+  ASSERT_EQ(edits.size(), 1u);
+  EXPECT_EQ(edits[0].first, meshObject->getUUID());
+
+  // An offset the collider drops records nothing.
+  EXPECT_TRUE(m_bindings.setStaticMeshOffset(uuid.c_str(), std::numeric_limits<float>::infinity(), 0.0f, 0.0f));
+  EXPECT_TRUE(BindingContext::takeComponentEdits().empty());
+
+  // Another shape is refused.
+  const auto boxUUID = uuidOf(m_boxObject);
+  EXPECT_FALSE(m_bindings.getStaticMeshOffset(boxUUID.c_str(), &x, &y, &z));
+  EXPECT_FALSE(m_bindings.setStaticMeshOffset(boxUUID.c_str(), 5.0f, 5.0f, 5.0f));
+  EXPECT_FALSE(m_bindings.getStaticMeshVertexCount(boxUUID.c_str(), &count));
+  EXPECT_EQ(count, 3u);
 }
 
 TEST_F(ColliderBindingsTest, GetShapeNamesATerrain)
@@ -752,4 +790,66 @@ TEST_F(ColliderBindingsTest, ConvexMeshAccessorsFailSafelyOnOtherShapesAndTheOth
   // Positive control: the convex accessors work on the hull.
   EXPECT_TRUE(m_bindings.getConvexMeshOffset(hullUUID.c_str(), &x, &y, &z));
   EXPECT_TRUE(m_bindings.getConvexMeshVertexCount(hullUUID.c_str(), &count));
+}
+
+TEST_F(ColliderBindingsTest, AScriptAssignsAndClearsARegisteredPhysicsMaterial)
+{
+  const auto boxUUID = uuidOf(m_boxObject);
+  const std::string materialText = "66666666-6666-6666-6666-666666666666";
+  const auto material = uuids::uuid::from_string(materialText).value();
+
+  AssetRegistry assets;
+  assets.registerAsset({ .uuid = material, .type = AssetType::PhysicsMaterial, .path = "Ice",
+                         .body = PhysicsMaterial{}.serialize().dump() });
+
+  EXPECT_FALSE(m_bindings.setMaterial(boxUUID.c_str(), materialText.c_str()));
+
+  BindingContext::setAssetRegistry(&assets);
+
+  EXPECT_STREQ(m_bindings.getMaterial(boxUUID.c_str()), "");
+  EXPECT_TRUE(m_bindings.setMaterial(boxUUID.c_str(), materialText.c_str()));
+  EXPECT_EQ(m_box->getMaterial(), material);
+  EXPECT_EQ(m_bindings.getMaterial(boxUUID.c_str()), materialText);
+  EXPECT_EQ(BindingContext::takeComponentEdits().size(), 1u);
+
+  EXPECT_TRUE(m_bindings.setMaterial(boxUUID.c_str(), materialText.c_str()));
+  EXPECT_FALSE(m_bindings.setMaterial(boxUUID.c_str(), "not a uuid"));
+  EXPECT_FALSE(m_bindings.setMaterial(boxUUID.c_str(), "77777777-7777-7777-7777-777777777777"));
+  EXPECT_FALSE(m_bindings.setMaterial(uuidOf(m_bareObject).c_str(), materialText.c_str()));
+  EXPECT_EQ(m_box->getMaterial(), material);
+  EXPECT_TRUE(BindingContext::takeComponentEdits().empty());
+
+  EXPECT_TRUE(m_bindings.setMaterial(boxUUID.c_str(), ""));
+  EXPECT_TRUE(m_box->getMaterial().is_nil());
+  EXPECT_EQ(BindingContext::takeComponentEdits().size(), 1u);
+
+  BindingContext::setAssetRegistry(nullptr);
+}
+
+TEST_F(ColliderBindingsTest, ATerrainColliderAndAnAssetOfAnotherTypeAreRefusedAsMaterials)
+{
+  const std::string materialText = "66666666-6666-6666-6666-666666666666";
+  const std::string modelText = "88888888-8888-8888-8888-888888888888";
+  AssetRegistry assets;
+  assets.registerAsset({ .uuid = uuids::uuid::from_string(materialText).value(), .type = AssetType::PhysicsMaterial,
+                         .path = "Ice", .body = PhysicsMaterial{}.serialize().dump() });
+  assets.registerAsset({ .uuid = uuids::uuid::from_string(modelText).value(), .type = AssetType::Model,
+                         .path = "assets/models/a.glb" });
+  BindingContext::setAssetRegistry(&assets);
+
+  const auto terrainObject = fixtures::addObject(m_scene, "Terrain");
+  const auto terrain = std::make_shared<Terrain>();
+  terrainObject->addComponent(terrain);
+  const auto boxUUID = uuidOf(m_boxObject);
+
+  EXPECT_FALSE(m_bindings.setMaterial(uuidOf(terrainObject).c_str(), materialText.c_str()));
+  EXPECT_TRUE(terrain->getMaterial().is_nil());
+  EXPECT_FALSE(m_bindings.setMaterial(boxUUID.c_str(), modelText.c_str()));
+  EXPECT_TRUE(m_box->getMaterial().is_nil());
+  EXPECT_TRUE(BindingContext::takeComponentEdits().empty());
+
+  // The registry and the material are good: the same call succeeds on a box.
+  EXPECT_TRUE(m_bindings.setMaterial(boxUUID.c_str(), materialText.c_str()));
+
+  BindingContext::setAssetRegistry(nullptr);
 }

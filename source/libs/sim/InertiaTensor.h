@@ -46,9 +46,10 @@ namespace inertia {
   // The tensor of the shapes taken together as one unit of mass, weighted by volume, about point.
   [[nodiscard]] glm::mat3 tensorAbout(std::span<const Distribution> shapes, const glm::vec3& point);
 
-  // The body's tensor in world axes about its owner's position. A body with no collider volume is a solid box
-  // whose half-extents are the transform's scale.
-  [[nodiscard]] glm::mat3 worldTensor(const Object* owner, const Transform& transform);
+  // The body's tensor in world axes about its center of mass, an offset local to the owner. A body with no collider
+  // volume is a solid box whose half-extents are the transform's scale.
+  [[nodiscard]] glm::mat3 worldTensor(const Object* owner, const Transform& transform,
+                                      const glm::vec3& centerOfMass = glm::vec3(0.0f));
 }
 
 #endif //INERTIATENSOR_H
