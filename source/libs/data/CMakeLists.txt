@@ -5,6 +5,8 @@ add_library(${PROJECT_NAME}
   AssetBroadcast.h
   AssetImport.cpp
   AssetImport.h
+  Base64.cpp
+  Base64.h
   CollisionContact.h
   ColliderOffsetMigration.cpp
   ColliderOffsetMigration.h
@@ -263,6 +265,12 @@ add_library(${PROJECT_NAME}
   objects/components/collisions/InitialSimplex.h
   objects/components/collisions/QuickHull.cpp
   objects/components/collisions/QuickHull.h
+  objects/components/collisions/TriangleEdges.cpp
+  objects/components/collisions/TriangleEdges.h
+  objects/components/collisions/TriangleMesh.cpp
+  objects/components/collisions/TriangleMesh.h
+  objects/components/collisions/TriangleTree.cpp
+  objects/components/collisions/TriangleTree.h
   objects/components/collisions/WorldFace.h
 )
 

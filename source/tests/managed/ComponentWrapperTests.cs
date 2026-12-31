@@ -200,11 +200,15 @@ public class ComponentWrapperTests : IDisposable
     FakeNatives.Set("RigidBody.getMass", 7f);
     FakeNatives.Set("RigidBody.getFriction", 0.25f);
     FakeNatives.Set("RigidBody.getGravity", -9.5f);
+    FakeNatives.Set("RigidBody.getLinearDamping", 0.75f);
+    FakeNatives.Set("RigidBody.getAngularDamping", 1.5f);
 
     Assert.Equal(new Vector3(1f, 2f, 3f), body.getVelocity());
     Assert.Equal(new Vector3(4f, 5f, 6f), body.getAngularVelocity());
     Assert.Equal(7f, body.getMass());
     Assert.Equal(0.25f, body.getFriction());
+    Assert.Equal(0.75f, body.getLinearDamping());
+    Assert.Equal(1.5f, body.getAngularDamping());
     Assert.Equal(-9.5f, body.getGravity());
     Assert.Equal("RigidBody.getGravity(obj-1)", Last);
   }
@@ -217,12 +221,16 @@ public class ComponentWrapperTests : IDisposable
     body.setMass(2f);
     body.setFriction(0.5f);
     body.setGravity(-3f);
+    body.setLinearDamping(0.25f);
+    body.setAngularDamping(4f);
 
     Assert.Equal(new[]
     {
       "RigidBody.setMass(obj-1,2)",
       "RigidBody.setFriction(obj-1,0.5)",
-      "RigidBody.setGravity(obj-1,-3)"
+      "RigidBody.setGravity(obj-1,-3)",
+      "RigidBody.setLinearDamping(obj-1,0.25)",
+      "RigidBody.setAngularDamping(obj-1,4)"
     }, FakeNatives.Calls);
   }
 
