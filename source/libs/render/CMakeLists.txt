@@ -96,6 +96,7 @@ add_library(${PROJECT_NAME}
   CylinderGizmo.h
   LightGizmoVisibility.h
   LightPlacement.h
+  MeshGizmoCache.h
   GridVisibility.h
   HullGizmoMesh.h
   InputCapture.cpp

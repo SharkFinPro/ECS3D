@@ -80,6 +80,26 @@ TEST(RenderComponents, AConvexMeshColliderSetsOnlyTheConvexMeshField)
   EXPECT_EQ(found.capsule, nullptr);
 }
 
+TEST(RenderComponents, AStaticMeshColliderIsOutlinedWhenAskedOrHighlighted)
+{
+  const auto collider = std::make_shared<StaticMeshCollider>();
+  const auto object = makeObject({collider});
+  const auto found = gatherRenderComponents(*object);
+
+  EXPECT_EQ(found.staticMesh, collider.get());
+  EXPECT_EQ(found.convexMesh, nullptr);
+  EXPECT_FALSE(rendersCollider(found, false));
+  EXPECT_TRUE(rendersCollider(found, true));
+
+  collider->setRenderCollider(true);
+  EXPECT_TRUE(rendersCollider(found, false));
+
+  // Other shapes are outlined by their toggle alone.
+  const auto box = std::make_shared<BoxCollider>();
+  const auto boxObject = makeObject({box});
+  EXPECT_FALSE(rendersCollider(gatherRenderComponents(*boxObject), true));
+}
+
 TEST(RenderComponents, AnObjectWithNoComponentsYieldsAllNull)
 {
   const auto empty = gatherRenderComponents(*makeObject({}));

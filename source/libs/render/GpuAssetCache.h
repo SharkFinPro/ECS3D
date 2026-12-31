@@ -2,6 +2,7 @@
 #define GPUASSETCACHE_H
 
 #include "AssetLoadStatus.h"
+#include "MeshGizmoCache.h"
 #include "BackgroundReads.h"
 #include "FailedAssetList.h"
 #include "FrameBudget.h"
@@ -155,6 +156,14 @@ public:
   // Returns nullptr (logged once per hull) if the model cannot be built.
   std::shared_ptr<vke::RenderObject> getHullGizmo(const uuids::uuid& ownerUUID, const ConvexHull& hull);
 
+  // A debug render object for a static mesh collider's triangles, keyed per collider OWNER; the model behind it is
+  // built once per mesh and shared. Null (logged once per mesh) if it cannot be built.
+  std::shared_ptr<vke::RenderObject> getMeshGizmo(const uuids::uuid& ownerUUID,
+                                                  const std::shared_ptr<const TriangleMesh>& mesh);
+
+  // Releases the owner's mesh gizmo, if any. Called for an owner that is not drawing one this frame.
+  void dropMeshGizmo(const uuids::uuid& ownerUUID);
+
   // The editor's light sprite (a double-sided unit quad textured with the light icon), keyed per light
   // OWNER since each render object carries its own transform. The RenderSystem draws it as a billboard.
   std::shared_ptr<vke::RenderObject> getLightGizmo(const uuids::uuid& ownerUUID);
@@ -287,6 +296,8 @@ private:
 
   void releaseHullGizmo(CachedHullGizmo& cached);
 
+  [[nodiscard]] std::shared_ptr<vke::Model> buildMeshGizmoModel(const TriangleMesh& mesh);
+
   std::shared_ptr<vke::VulkanEngine> m_renderer;
 
   std::shared_ptr<TextureThumbnails> m_thumbnails;
@@ -316,6 +327,8 @@ private:
   std::pair<const uuids::uuid, CachedRenderObject>* m_lastFound = nullptr;
   std::unordered_map<uuids::uuid, std::vector<CachedGizmo>> m_colliderGizmos;
   std::unordered_map<uuids::uuid, CachedHullGizmo> m_hullGizmos;
+
+  MeshGizmoCache<vke::Model, vke::RenderObject> m_meshGizmos;
   std::unordered_map<uuids::uuid, std::shared_ptr<vke::RenderObject>> m_lightGizmos;
   std::unordered_map<uuids::uuid, CachedTerrainSurface> m_terrainSurfaces;
   std::shared_ptr<vke::Model> m_lightGizmoModel;
