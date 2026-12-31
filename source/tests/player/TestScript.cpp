@@ -272,6 +272,19 @@ namespace {
     {
       readExpectation(reader, command);
     }
+    else if (verb == "play" || verb == "pause")
+    {
+      command.kind = verb == "play" ? CommandKind::play : CommandKind::pause;
+    }
+    else if (verb == "shift")
+    {
+      command.kind = CommandKind::shift;
+      command.text = reader.objectName();
+      for (int axis = 0; axis < 3; ++axis)
+      {
+        command.position[axis] = static_cast<float>(reader.number("a distance"));
+      }
+    }
     else if (verb == "log")
     {
       command.kind = CommandKind::log;

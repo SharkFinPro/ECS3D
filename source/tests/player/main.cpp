@@ -21,7 +21,7 @@
 namespace
 {
   constexpr const char* usage =
-    "Usage: ECS3DTestPlayer [--host <address>] --port <port> --script <file> [--log-file <file>]\n"
+    "Usage: ECS3DTestPlayer [--host <address>] --port <port> --script <file> [--log-file <file>] [--role editor]\n"
     "Run it from the directory that holds the engine's executables.\n";
 
   struct Options {
@@ -29,6 +29,7 @@ namespace
     int port = 0;
     std::string script;
     std::string logFile;
+    bool editor = false;
   };
 
   [[nodiscard]] std::optional<Options> parseOptions(const int argc, char** argv)
@@ -53,6 +54,10 @@ namespace
       else if (flag == "--log-file")
       {
         options.logFile = value;
+      }
+      else if (flag == "--role" && (value == "editor" || value == "player"))
+      {
+        options.editor = value == "editor";
       }
       else
       {
@@ -85,7 +90,7 @@ namespace
     host->init("net/Transport");
     const auto client = std::make_shared<net::NetClient>(std::make_shared<net::ManagedClientTransport>(host));
 
-    testplayer::PlayerSession session(client);
+    testplayer::PlayerSession session(client, options.editor);
     return session.play(options.host, options.port, std::move(script.commands));
   }
 }
