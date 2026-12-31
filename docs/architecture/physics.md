@@ -384,7 +384,8 @@ also tested at points on its front half, 0.5 voxel apart (at most 4096, so coars
 center can read saturated while its surface is in the ground. It can so touch before `overlapSphere` would. A feature
 narrower than the points' spacing can fall between them: up to that radius the cast stops a fraction of a voxel late,
 and past it (the points are then about 0.039 of the radius apart) a thin spike can be passed altogether and the ground
-under it reported. A capsule wider than the field's band (about 3.5 voxels) is not seen.
+under it reported. A capsule with a radius above about four voxels (the field's band) notices terrain only once its
+segment is within about four voxels of it, in casts and overlaps alike, so it can reach into the ground first.
 
 ### The query bounds tree
 

@@ -40,6 +40,9 @@ public unsafe struct QueryRecord
 //
 // A cast carries the shape along direction and reports the first collider it meets. A shape that starts overlapping
 // one hits at distance 0, with the normal against the direction and the point at the shape's center.
+//
+// A capsule with a radius above about four voxels notices terrain only once its center line is within about four
+// voxels of it, so it can reach into the ground before a cast or overlap reports it.
 public static unsafe partial class World
 {
     // The values of the native QueryShape::Kind.
@@ -47,7 +50,8 @@ public static unsafe partial class World
     private const int BoxShape = 1;
     private const int CapsuleShape = 2;
 
-    // Every collider along the ray, nearest first, each object once.
+    // Every collider along the ray, nearest first, each object once. Where two are met at the same distance (the ray
+    // starting inside both, or faces in one plane), the first here need not be the one raycast reports.
     public static RaycastHit[] raycastAll(Vector3 origin, Vector3 direction, float maxDistance,
                                           uint layerMask = 0xFFFFFFFFu, string ignoreUuid = "",
                                           bool includeTriggers = false)
