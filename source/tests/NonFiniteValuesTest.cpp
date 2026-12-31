@@ -101,6 +101,8 @@ namespace {
     message.write(fields.mass);
     message.write(fields.linearDamping);
     message.write(fields.angularDamping);
+    message.write(std::uint8_t{ 0 });
+    message.write(std::uint8_t{ 0 });
     return message;
   }
 

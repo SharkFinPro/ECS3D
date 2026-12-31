@@ -51,6 +51,16 @@ contacts handed to the solver), `ContactSolver` (the response) and the narrow ph
   every tick scales its velocity or angular velocity by `exp(-damping * dt)`, so both decay at the same rate per second
   at any tick length. A step damps after its move and before forces and gravity, so a falling body with linear damping
   `d` approaches about `g / d`. At zero linear damping a body in flight keeps its horizontal speed.
+- **Axis locks.** `lockedMovement` and `lockedRotation` are bits per WORLD axis. `RigidBody` keeps both velocities
+  free of any part on a locked axis, so forces, gravity and scripts need no case of their own; a transform a script or
+  the editor writes is not restricted. The rotational response is the inverse of the free block of the inertia tensor
+  (`worldInverseInertia`), not the free part of the whole inverse, which differs for a turned body. The solver moves a
+  body only along its free axes, and `liftOutOfStatic` and an unswept move drop the locked part too. A contact that
+  neither side can answer with 1% of its inverse mass (a normal all but along a locked axis) is left alone, so an
+  overlap the lock forbids closing flings nothing; with one side answering, both take part. A joint with a locked side
+  damps its matrices, which the locks can leave singular, by no less than a share of the bodies' whole inertia or
+  mass. A body locked along y gets no gravity, counts as held rather than falling, and holds what is on it as static
+  geometry does in the settle pass and the bounce.
 - Whether a body is falling, and the normal of what it rests on (`RigidBody::getSupportNormal`), are what the
   previous tick's solve recorded: integration hands each tick's record on to the next and clears it. The support
   normal is the flattest upward contact normal that carried load, world up when there was none.
@@ -390,13 +400,29 @@ blasts. The library operates on `ECS3DData` via accessors.
 
 ### The query bounds tree
 
-`raycastAll` and `overlapShape` (`queries/ShapeQueries.cpp`, types in `data/SceneQueryTypes.h`) follow the same
-layer, trigger and ignore rules. A shape is a sphere, box or capsule carried by a probe: a collider on an object no
-manager holds, written without noting `objectJournal`, so the narrow phase tests it as it stands.
+`raycastAll`, `shapeCast` and `overlapShape` (`queries/ShapeQueries.cpp`, types in `data/SceneQueryTypes.h`) follow
+the same layer, trigger and ignore rules. A shape is a sphere, box or capsule carried by a probe: a collider on an
+object no manager holds, moved without noting `objectJournal`, so the narrow phase tests it as it stands. A sphere
+cast against a sphere or capsule is a ray against that shape grown by the radius. Other pairs run
+`collisions::timeOfImpact` over only the stretch where the two bounding boxes can meet, since its bisection is
+relative to the sweep's length, and read the normal and point from `findContact` just past the touch. A shape that
+starts overlapping hits at distance 0 with the normal against the cast.
+
+Terrain has no surface to sweep against, so a cast walks the shape along. It skips a voxel at a time, only over samples
+that prove nothing there can overlap: the field's distance cannot say that, since a heightmap column two samples from a
+wall reads saturated air. Where the proof fails it steps by the shape's thinnest half extent, held between 0.125 and
+0.25 voxels, and bisects the first step that overlaps. A graze shallower than a step can be missed. The walk gives up
+after 16384 steps: 16384 voxels over open air, 2048 to 4096 skimming the ground. A sphere of 3 voxels' radius or more is
+also tested at points on its front half, 0.5 voxel apart (at most 4096, so coarser past about 13 voxels), since its
+center can read saturated while its surface is in the ground. It can so touch before `overlapSphere` would. A feature
+narrower than the points' spacing can fall between them: up to that radius the cast stops a fraction of a voxel late,
+and past it (the points are then about 0.039 of the radius apart) a thin spike can be passed altogether and the ground
+under it reported. A capsule wider than the field's band (about 3.5 voxels) is not seen.
 
 `SceneQueries` does not try every object. `queries/QueryCache` keeps a `BoundsTree` of the world boxes of one
 manager's colliders. It only picks candidates; the exact shape tests run on live data, so answers match
-the `BruteForce` twins of the queries, the tests' reference, bit for bit.
+the `BruteForce` twins of the queries, the tests' reference, bit for bit. A shape cast asks the tree for a box carried
+along a ray.
 
 A query first refits the listed objects (and descendants) that `objectJournal` names and forgets the unlisted
 ones, so the cost follows the number of changes. It scans the whole manager on the first query, after a load or
