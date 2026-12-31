@@ -100,10 +100,12 @@ namespace {
     }
   }
 
-  // Fields that name the component or cannot simply be changed; an empty list has nothing to change.
+  // Fields that name the component or cannot simply be changed; an empty list has nothing to change. A lock would
+  // clear the velocities changed beside it.
   bool isFixedField(const std::string& field, const nlohmann::json& value)
   {
-    return (value.is_array() && value.empty()) || field == "type" || field == "subType" || field == "indices";
+    return (value.is_array() && value.empty()) || field == "type" || field == "subType" || field == "indices" ||
+           field == "lockedMovement" || field == "lockedRotation";
   }
 
   std::string changedString(const std::string& field)

@@ -51,6 +51,16 @@ contacts handed to the solver), `ContactSolver` (the response) and the narrow ph
   every tick scales its velocity or angular velocity by `exp(-damping * dt)`, so both decay at the same rate per second
   at any tick length. A step damps after its move and before forces and gravity, so a falling body with linear damping
   `d` approaches about `g / d`. At zero linear damping a body in flight keeps its horizontal speed.
+- **Axis locks.** `lockedMovement` and `lockedRotation` are bits per WORLD axis. `RigidBody` keeps both velocities
+  free of any part on a locked axis, so forces, gravity and scripts need no case of their own; a transform a script or
+  the editor writes is not restricted. The rotational response is the inverse of the free block of the inertia tensor
+  (`worldInverseInertia`), not the free part of the whole inverse, which differs for a turned body. The solver moves a
+  body only along its free axes, and `liftOutOfStatic` and an unswept move drop the locked part too. A contact that
+  neither side can answer with 1% of its inverse mass (a normal all but along a locked axis) is left alone, so an
+  overlap the lock forbids closing flings nothing; with one side answering, both take part. A joint with a locked side
+  damps its matrices, which the locks can leave singular, by no less than a share of the bodies' whole inertia or
+  mass. A body locked along y gets no gravity, counts as held rather than falling, and holds what is on it as static
+  geometry does in the settle pass and the bounce.
 - Whether a body is falling, and the normal of what it rests on (`RigidBody::getSupportNormal`), are what the
   previous tick's solve recorded: integration hands each tick's record on to the next and clears it. The support
   normal is the flattest upward contact normal that carried load, world up when there was none.
