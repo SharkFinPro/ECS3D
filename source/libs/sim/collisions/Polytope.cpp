@@ -180,9 +180,8 @@ std::pair<glm::vec3, glm::vec3> capBasisOf(const glm::vec3& axis)
 bool isStandingOnCap(const CylinderSupport& support, const glm::vec3& towardOther)
 {
   const float along = glm::dot(towardOther, support.axis);
-  const auto radialPart = towardOther - along * support.axis;
   const auto [first, second] = capBasisOf(support.axis);
-  const auto radial = glm::length(radialPart) > 1e-6f ? glm::normalize(radialPart) : first;
+  const auto radial = support.radialToward(towardOther).value_or(first);
   const auto facingCap = support.center + (along >= 0.0f ? support.halfHeight : -support.halfHeight) * support.axis;
 
   const float lowest = std::min({ glm::dot(facingCap + support.radius * first, towardOther),
@@ -205,10 +204,8 @@ std::vector<collisions::ManifoldPoint> cylinderContactPoints(CylinderCollider& c
   const glm::vec3& axis = support.axis;
   const float along = glm::dot(towardOther, axis);
 
-  const glm::vec3 radialPart = towardOther - along * axis;
-  const float radialLength = glm::length(radialPart);
   const auto [first, second] = capBasisOf(axis);
-  const glm::vec3 radial = radialLength > 1e-6f ? radialPart / radialLength : first;
+  const glm::vec3 radial = support.radialToward(towardOther).value_or(first);
 
   const glm::vec3 facingCap = support.center + (along >= 0.0f ? support.halfHeight : -support.halfHeight) * axis;
   const std::array<glm::vec3, 4> samples = { facingCap + support.radius * first, facingCap + support.radius * second,
