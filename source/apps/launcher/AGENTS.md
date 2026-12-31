@@ -158,12 +158,15 @@ written atomically, keeps unknown fields, and falls back to defaults with a line
 - **Services stay free of Avalonia and CommunityToolkit references.** This is a convention, so they remain
   plain, testable logic; a type that needs those packages belongs in `Tabs` or `Shared`. `ECS3DManagedTests`
   links `source/Services/**`, the view models (`Shell/*ViewModel.cs`,
-  `Tabs/**/*ViewModel.cs`), `Shared/Models`, `Shared/Converters`, the controls, the four tab views, the two dialogs
-  and `Theme.axaml`, `Icons.axaml` and `AppStyles.axaml`. `LauncherViewSmokeTests` builds each tab view over its view
-  model and presses every enabled button, toggle and context-menu item (toggles are toggled, not clicked). A new
-  control in a tab view is pressed by it, which catches throws and an unbound command, but its effect still needs its
-  own assertion; a new tab view must be linked and added there. A view model not named
-  `*ViewModel.cs` must be added to that link list. Anything that touches the
+  `Tabs/**/*ViewModel.cs`), `Shared/Models`, `Shared/Converters`, the controls, the four tab views, the two dialogs,
+  `MainWindow` with its icon and mark, and `Theme.axaml`, `Icons.axaml` and `AppStyles.axaml`.
+  `LauncherViewSmokeTests` builds each tab view over its view model and presses every enabled button, toggle and
+  context-menu item (toggles are toggled, not clicked). `LauncherMainWindowSmokeTests` does the same over the whole
+  window in these states: projects, no engine, toast, hosting panel, hidden panel, quit prompt, Join dialog and New
+  Project dialog. A new control is pressed in the states that show it, which catches throws and an unbound command,
+  but its effect still needs its own assertion. A new overlay needs its own state there, and a new tab view must be
+  linked and added. A view model not named `*ViewModel.cs` must be added to that link list. Name an asset in XAML
+  with a root-relative path (`/source/Assets/...`), so it also resolves in the tests. Anything that touches the
   filesystem, processes or the environment goes behind an interface or an injected function.
 - **Navigation is centralized.** `MainWindowViewModel.ActiveNav` (a string key) selects `CurrentTab`; the
   window's `ContentControl` maps the active view model to its view by type. Tabs never navigate directly —

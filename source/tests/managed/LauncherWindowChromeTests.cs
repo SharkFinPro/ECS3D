@@ -6,7 +6,7 @@ using Xunit;
 
 namespace ECS3DManagedTests;
 
-// The window's XAML is not compiled into this assembly, so its chrome contract is read from the file. Snapping
+// The chrome contract is read from the window's XAML file, as the headless platform has no window frame. Snapping
 // itself needs a real Win32 window; these pin the settings that give Windows one it can snap.
 public class LauncherWindowChromeTests
 {

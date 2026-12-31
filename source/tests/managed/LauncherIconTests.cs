@@ -7,7 +7,7 @@ using Xunit;
 
 namespace ECS3DManagedTests;
 
-// The window and project files are not compiled into this assembly, so the icon wiring is read from the source tree.
+// The launcher project is not compiled into this assembly, so the icon wiring is read from the source tree.
 public class LauncherIconTests
 {
   private const string IconPath = "source/Assets/launcher.ico";
@@ -60,15 +60,15 @@ public class LauncherIconTests
     }
   }
 
-  // The positive control: the Assets glob is what makes the avares URI below resolvable at run time.
+  // The positive control: the Assets glob is what makes the root-relative URI below resolvable at run time.
   [Fact]
-  public void WindowIconIsAnEmbeddedResourceAtItsAvaresUri()
+  public void WindowIconIsAnEmbeddedResourceAtItsUri()
   {
     var glob = Project().Descendants("AvaloniaResource").Select(e => (string?)e.Attribute("Include"));
     Assert.Contains("source/Assets/**", glob);
 
     var icon = (string?)MainWindow().Attribute("Icon");
-    Assert.Equal($"avares://{ProjectValue("AssemblyName")}/{IconPath}", icon);
+    Assert.Equal($"/{IconPath}", icon);
   }
 
   // The old mark was a Border holding a Path with IconModel; an Image whose Source is the mark file replaces it.
@@ -80,7 +80,7 @@ public class LauncherIconTests
     var first = grid.Elements().Where(e => (string?)e.Attribute("Grid.Column") == "0").ToList();
 
     var image = Assert.Single(first, e => e.Name.LocalName == "Image");
-    Assert.Equal($"avares://{ProjectValue("AssemblyName")}/{MarkPath}", (string?)image.Attribute("Source"));
+    Assert.Equal($"/{MarkPath}", (string?)image.Attribute("Source"));
     Assert.DoesNotContain(first.SelectMany(e => e.DescendantsAndSelf()), e =>
       e.Name.LocalName == "Path" && ((string?)e.Attribute("Data"))?.Contains("IconModel") == true);
   }

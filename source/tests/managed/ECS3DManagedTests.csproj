@@ -56,8 +56,9 @@
          XAML-free CardMenu helper compile into this assembly by link, over the UI packages above. The four tab
          views, the New Project and Join dialogs and EmptyState compile in with their XAML so a headless test drives
          the real bindings, and the launcher's own Theme, Icons and AppStyles are linked so the views resolve their
-         real resources; LauncherViewSmokeTests installs them. The window and DesignData stay out: DesignData builds
-         the real default view model against the user data folder. -->
+         real resources; LauncherViewSmokeTests installs them. The main window compiles in with its XAML and the icon
+         and mark it names. DesignData stays out: it builds the real default view model against the user data
+         folder. -->
     <ItemGroup>
         <Compile Include="../../apps/launcher/source/Services/**/*.cs"
                  Link="Launcher/Services/%(RecursiveDir)%(Filename)%(Extension)" />
@@ -79,6 +80,12 @@
                  Link="Launcher/Shared/Controls/%(Filename)%(Extension)" />
         <AvaloniaXaml Include="../../apps/launcher/source/Shared/Controls/EmptyState.axaml"
                       Link="Launcher/Shared/Controls/%(Filename)%(Extension)" />
+        <Compile Include="../../apps/launcher/source/Shell/MainWindow.axaml.cs"
+                 Link="Launcher/Shell/%(Filename)%(Extension)" />
+        <AvaloniaXaml Include="../../apps/launcher/source/Shell/MainWindow.axaml"
+                      Link="Launcher/Shell/%(Filename)%(Extension)" />
+        <AvaloniaResource Include="../../apps/launcher/source/Assets/launcher.ico;../../apps/launcher/source/Assets/launcher-mark.png"
+                          Link="source/Assets/%(Filename)%(Extension)" />
         <Compile Include="../../apps/launcher/source/Shell/JoinDialog.axaml.cs"
                  Link="Launcher/Shell/%(Filename)%(Extension)" />
         <AvaloniaXaml Include="../../apps/launcher/source/Shell/JoinDialog.axaml"

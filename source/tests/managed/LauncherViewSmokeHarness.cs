@@ -8,12 +8,15 @@ using Avalonia.Automation;
 using Avalonia.Automation.Peers;
 using Avalonia.Automation.Provider;
 using Avalonia.Controls;
+using Avalonia.Controls.Chrome;
 using Avalonia.Controls.Primitives;
+using Avalonia.Input;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using ECS3DLauncher.Services;
 using ECS3DLauncher.Shared.Models;
+using ECS3DLauncher.Shell;
 using ECS3DLauncher.Tabs.Learn;
 using ECS3DLauncher.Tabs.Library;
 using ECS3DLauncher.Tabs.Projects;
@@ -57,6 +60,7 @@ internal sealed class ErrorSink : IDisposable
   }
 }
 
+// A control under test in a shown window. The main window is its own view.
 internal sealed class SmokeSubject : IDisposable
 {
   private readonly Window _window;
@@ -65,6 +69,7 @@ internal sealed class SmokeSubject : IDisposable
   {
     View = view;
     _window = window;
+    _window.Closed += (_, _) => IsClosed = true;
     Rig = rig;
   }
 
@@ -72,20 +77,27 @@ internal sealed class SmokeSubject : IDisposable
 
   public SmokeRig? Rig { get; }
 
+  public bool IsClosed { get; private set; }
+
   public static SmokeSubject Wrap(Control view, SmokeRig? rig = null)
   {
     var window = new Window { Width = 1200, Height = 2600, Content = view, RequestedThemeVariant = ThemeVariant.Dark };
-    window.Show();
-    Dispatcher.UIThread.RunJobs();
-    window.UpdateLayout();
-    return new SmokeSubject(view, window, rig);
+    return Open(new SmokeSubject(view, window, rig));
+  }
+
+  // The window keeps the OS callbacks it installs over the rig's, as they are part of what is under test. The
+  // headless platform's launcher and pickers do nothing and its clipboard is in memory.
+  public static SmokeSubject ShowMain(SmokeScenario scenario, Action<MainWindow>? wire = null)
+  {
+    var rig = NewRig(scenario);
+    var window = new MainWindow { DataContext = rig.Main, RequestedThemeVariant = ThemeVariant.Dark };
+    wire?.Invoke(window);
+    return Open(new SmokeSubject(window, window, rig));
   }
 
   public static SmokeSubject Show(SmokeScenario scenario)
   {
-    var rig = new SmokeRig(scenario.Arrange);
-    rig.Main.ActiveNav = scenario.Nav;
-    scenario.Adjust?.Invoke(rig.Main);
+    var rig = NewRig(scenario);
     var tab = rig.Main.CurrentTab!;
     Control view = tab switch
     {
@@ -106,7 +118,38 @@ internal sealed class SmokeSubject : IDisposable
       owner.ContextMenu!.Close();
     }
 
-    _window.Close();
+    // The main window asks instead of closing while a game is hosted.
+    if (View is MainWindow)
+    {
+      Rig!.Main.StopHosting();
+      Dispatcher.UIThread.RunJobs();
+    }
+
+    if (!IsClosed)
+    {
+      _window.Close();
+    }
+
+    if (!IsClosed)
+    {
+      throw new InvalidOperationException("The window refused to close");
+    }
+  }
+
+  private static SmokeRig NewRig(SmokeScenario scenario)
+  {
+    var rig = new SmokeRig(scenario);
+    rig.Main.ActiveNav = scenario.Nav;
+    scenario.Adjust?.Invoke(rig.Main);
+    return rig;
+  }
+
+  private static SmokeSubject Open(SmokeSubject subject)
+  {
+    subject._window.Show();
+    Dispatcher.UIThread.RunJobs();
+    subject._window.UpdateLayout();
+    return subject;
   }
 }
 
@@ -284,7 +327,10 @@ internal sealed class Sweeper(string name, Func<SmokeSubject> show, ErrorSink er
 
   private void CheckBound(Control control, string label)
   {
-    var clickOnly = ClickOnly.Contains(AutomationProperties.GetName(control));
+    // The caption buttons act on the window itself, from Click handlers.
+    var caption = WindowDecorationProperties.GetElementRole(control) is WindowDecorationsElementRole.MinimizeButton
+      or WindowDecorationsElementRole.MaximizeButton or WindowDecorationsElementRole.CloseButton;
+    var clickOnly = caption || ClickOnly.Contains(AutomationProperties.GetName(control));
     if (control is Button { Command: null } and not ToggleButton && !clickOnly)
     {
       _failures.Add($"[{name}] {label}: a button with no command and no click handler by design does nothing");
