@@ -231,10 +231,13 @@ uses the same loader for it.
 headless `RenderComponents.h` and again only when `ObjectManager::structureRevision` or `componentRevision` moves.
 `ParticleBridge` reads the same cache.
 
-`RenderSystem::variableUpdate` takes the entries in two passes, sharing the renderer's job pool
-(`vke::parallelRanges`). The first works out each entry's views and gives a render object that needs no resolving its
-transform and surface. The second, on the calling thread and in entry order, submits them, and resolves the assets the
-first could not. Entries that repeat another's uuid, and so share its render object, are prepared after the workers and take the render
+`RenderSystem::variableUpdate` takes the entries in two passes. The first, on the renderer's job pool
+(`vke::parallelRanges`), works out each entry's views and gives a render object that needs no resolving its
+transform and surface. The second, on the calling thread, gathers the models in entry order into one array
+(`SubmissionBatch.h`) and hands it to `Renderer3D::renderObjects` in one call. It does more than append only for
+an entry that repeats a uuid, has a model to resolve, a light or a terrain, a collider gizmo to draw or release, or is
+selected.
+Entries that repeat another's uuid, and so share its render object, are prepared after the workers and take the render
 object only in the second pass, as an entry before them may rebuild it.
 Before resolving, the files of the models still to load are read on the pool together (`ModelPreload.h` picks them;
 `GpuAssetCache::preloadModels`), then loaded in the order asked for.
@@ -244,8 +247,9 @@ lights cast shadows (a light that may not has its shadows turned off, ray traced
 distance, fog (`viewFog` gives the renderer's default, which is off) and particles
 ([particles.md](particles.md#quality-limits)). The defaults cap nothing.
 
-`RenderSystem` prunes its per-uuid caches only when the set of drawn uuids
-changes, which the headless `LiveObjectTracker.h` detects with an order-independent signature. A model's render
+`RenderSystem` prunes its per-uuid caches only when the set of uuids with a transform
+changes, which the headless `LiveObjectTracker.h` detects with an order-independent signature; the set is gathered
+only when `RenderSceneCache` rebuilds. A model's render
 object gets its position, scale and rotation pushed only when `Transform::getWorldUpdateID` differs from the last
 push, which the headless `TransformPushGate.h` remembers per cached render object, so a rebuilt render object is
 always pushed. Writing a transform the value it already holds (a setter, `loadFromJSON` or `unpack`) does not

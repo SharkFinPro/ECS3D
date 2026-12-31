@@ -565,6 +565,7 @@ add_executable(${PROJECT_NAME}
   RenderComponentsTest.cpp
   RenderSceneCacheTest.cpp
   LiveObjectTrackerTest.cpp
+  SubmissionBatchTest.cpp
   TransformPushGateTest.cpp
   TransportLogTest.cpp
   SharedAssetLoadsTest.cpp

@@ -8,11 +8,14 @@
 #include "RenderLimits.h"
 #include "RenderSceneCache.h"
 #include "ScenePreviewOverlay.h"
+#include "SubmissionBatch.h"
 #include "TerrainShadowVotes.h"
 #include "TerrainSideVotes.h"
 #include <VulkanEngine/components/renderingManager/ViewMask.h>
+#include <VulkanEngine/components/renderingManager/renderer3D/ObjectSubmission.h>
 #include <glm/mat4x4.hpp>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -196,40 +199,45 @@ private:
   float m_freeFlyFarPlane = 1000.0f;
   glm::mat4 m_componentCameraView{ 1.0f };
 
-  // variableUpdate adds every uuid it draws; m_lights and GpuAssetCache's per-object caches are
-  // pruned of absent uuids (object deleted, scene switched, project reloaded) only when that set changes.
+  // Holds the uuids of the scene's objects with a transform, gathered again when the scene cache rebuilds; m_lights and
+  // GpuAssetCache's per-object caches are pruned of absent uuids (object deleted, scene switched, project reloaded)
+  // only when that set changes.
   LiveObjectTracker m_liveObjects;
+  std::optional<uint64_t> m_liveRebuildCount;
 
   std::vector<std::shared_ptr<vke::RenderObject>> m_selectionOutlines;
 
   // Refreshed by each traversal of the scene; the particle bridge reads it too.
   RenderSceneCache m_renderScene;
 
-  // Scratch of variableUpdate, by scene entry: what the pass over the entries that runs on the renderer's workers
-  // found, for the pass that submits in entry order.
-  struct PreparedEntry {
-    // The cached render object, already given this frame's transform and surface; null where there is none to
-    // submit or the asset cache has to resolve it first.
-    const std::shared_ptr<vke::RenderObject>* renderObject = nullptr;
-    std::optional<vke::ViewMask> views;
-    bool resolvesModel = false;
-    bool rendersCollider = false;
-  };
-
-  std::vector<PreparedEntry> m_preparedEntries;
+  // Scratch of variableUpdate, by scene entry.
+  std::vector<PreparedEntry<vke::RenderObject, vke::ViewMask>> m_preparedEntries;
   std::vector<uuids::uuid> m_modelsToResolve;
+  std::vector<vke::ObjectSubmission> m_submissions;
+  // An entry repeating a uuid may rebuild, and so release, a render object that is already gathered, and the renderer
+  // protects released objects only from renderObjects on.
+  std::vector<std::shared_ptr<vke::RenderObject>> m_keptObjects;
 
-  void prepareEntries(GpuAssetCache& assetCache);
+  void prepareEntries(GpuAssetCache& assetCache, std::span<const uuids::uuid> highlightUUIDs);
 
   // Runs on the renderer's workers, one call per uuid at a time. Writes m_preparedEntries[index] and what the entry's
   // uuid owns: the cached render object, its TransformPushGate, and the owner of its preview components (applyPreview
   // calls setOwner). Entries repeating a uuid are called after the workers.
-  void prepareEntry(std::size_t index, GpuAssetCache& assetCache, RenderComponents& previewStorage);
+  void prepareEntry(std::size_t index, GpuAssetCache& assetCache, RenderComponents& previewStorage,
+                    std::span<const uuids::uuid> highlightUUIDs);
+
+  // prepareEntry's model part: the views, and the cached render object or that it has to be resolved.
+  void prepareModel(const RenderSceneCache::Entry& entry, const RenderComponents& components, GpuAssetCache& assetCache,
+                    PreparedEntry<vke::RenderObject, vke::ViewMask>& prepared);
 
   void preloadUnresolvedModels(GpuAssetCache& assetCache);
 
-  void submitModel(std::size_t index, const RenderComponents& components, GpuAssetCache& assetCache,
-                   std::span<const uuids::uuid> highlightUUIDs);
+  // The entry's render object, resolved where needed, or null; a highlighted one is also noted for its outline.
+  [[nodiscard]] vke::RenderObject* resolveModel(std::size_t index, const RenderComponents& components,
+                                                GpuAssetCache& assetCache);
+
+  // Releases the per-uuid resources of objects that left the scene.
+  void pruneRemovedObjects(GpuAssetCache& assetCache);
 
   // Gives the bridge this frame's limits, with the camera they are measured from.
   void limitParticles(const GpuAssetCache& assetCache);
