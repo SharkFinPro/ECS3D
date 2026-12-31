@@ -78,7 +78,11 @@ RigidBodyBindings RigidBodyBindingsProvider::getBindings()
     .getLinearDamping = &bindGetLinearDamping,
     .setLinearDamping = &bindSetLinearDamping,
     .getAngularDamping = &bindGetAngularDamping,
-    .setAngularDamping = &bindSetAngularDamping
+    .setAngularDamping = &bindSetAngularDamping,
+    .getLockedMovement = &bindGetLockedMovement,
+    .setLockedMovement = &bindSetLockedMovement,
+    .getLockedRotation = &bindGetLockedRotation,
+    .setLockedRotation = &bindSetLockedRotation
   };
 }
 
@@ -304,6 +308,54 @@ void RigidBodyBindingsProvider::bindSetAngularDamping(const char* uuid, const fl
   rigidBody->setAngularDamping(damping);
 
   if (valueChanged(before, rigidBody->getAngularDamping()))
+  {
+    BindingContext::recordComponentEdit(objectUUID, rigidBody);
+  }
+}
+
+int RigidBodyBindingsProvider::bindGetLockedMovement(const char* uuid)
+{
+  const auto rigidBody = find(uuid);
+  return rigidBody ? rigidBody->getLockedMovement() : 0;
+}
+
+void RigidBodyBindingsProvider::bindSetLockedMovement(const char* uuid, const int axes)
+{
+  uuids::uuid objectUUID;
+  const auto rigidBody = find(uuid, &objectUUID);
+  if (!rigidBody)
+  {
+    return;
+  }
+
+  const auto before = rigidBody->getLockedMovement();
+  rigidBody->setLockedMovement(static_cast<std::uint8_t>(axes & axisLock::all));
+
+  if (valueChanged(before, rigidBody->getLockedMovement()))
+  {
+    BindingContext::recordComponentEdit(objectUUID, rigidBody);
+  }
+}
+
+int RigidBodyBindingsProvider::bindGetLockedRotation(const char* uuid)
+{
+  const auto rigidBody = find(uuid);
+  return rigidBody ? rigidBody->getLockedRotation() : 0;
+}
+
+void RigidBodyBindingsProvider::bindSetLockedRotation(const char* uuid, const int axes)
+{
+  uuids::uuid objectUUID;
+  const auto rigidBody = find(uuid, &objectUUID);
+  if (!rigidBody)
+  {
+    return;
+  }
+
+  const auto before = rigidBody->getLockedRotation();
+  rigidBody->setLockedRotation(static_cast<std::uint8_t>(axes & axisLock::all));
+
+  if (valueChanged(before, rigidBody->getLockedRotation()))
   {
     BindingContext::recordComponentEdit(objectUUID, rigidBody);
   }
