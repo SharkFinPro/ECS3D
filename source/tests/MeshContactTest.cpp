@@ -512,3 +512,24 @@ TEST(MeshContact, ACapsuleLyingAcrossManyTrianglesIsHeldByItsTwoEnds)
   ASSERT_EQ(found.size(), 1u);
   EXPECT_EQ(found[0].contactPoints().size(), 2u);
 }
+
+TEST(MeshContact, BothSidesOfAShallowValleyHoldASphereSunkUnequallyIntoThem)
+{
+  const float rise = 20.0f * std::tan(glm::radians(5.0f));
+  const auto [positions, indices] = strip({ { -20, rise }, { 0, 0 }, { 20, rise } }, { -5, 5 });
+  const Fixture f(positions, indices);
+
+  EXPECT_EQ(f.contacts(*f.sphere({ 0.0069f, 1.0004f, 0 })).size(), 2u);
+}
+
+TEST(MeshContact, AWallTheTickDoesNotReachAddsNoContactBesideTheFloor)
+{
+  // A floor and a wall in the x = 1 plane facing -x.
+  const Positions positions{ { -5, 0, -5 }, { -5, 0, 5 }, { 1, 0, -5 }, { 1, 0, 5 }, { 1, 3, -5 }, { 1, 3, 5 } };
+  const Indices indices{ 0, 1, 2, 2, 1, 3, 2, 3, 4, 4, 3, 5 };
+  const Fixture f(positions, indices);
+  const auto box = f.box({ -0.05f, 0.995f, 0 });
+
+  EXPECT_EQ(f.contacts(*box).size(), 1u);
+  EXPECT_EQ(f.contacts(*box, { 0.1f, 0, 0 }).size(), 2u);
+}

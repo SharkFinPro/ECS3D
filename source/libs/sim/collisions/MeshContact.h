@@ -13,7 +13,8 @@ namespace collisions {
   inline constexpr size_t maxMeshManifolds = 8;
 
   // Contacts of collider against the mesh's front faces, each from collider's point of view, one per direction, the
-  // deepest maxMeshManifolds of them in an order that follows their directions. sweep is collider's displacement over
+  // deepest maxMeshManifolds of them in an order that follows their directions. Only the deepest may be a gap the
+  // sweep does not close. sweep is collider's displacement over
   // the coming tick (zero for "as it stands"). Empty when apart, when the mesh is empty or flattened, and for a
   // collider that cannot collide with a mesh.
   //
