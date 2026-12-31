@@ -271,10 +271,18 @@ The switch stops the old scene's scripts (`onSceneUnloading` first), takes the c
 (`scenes/SceneCarry.h`), resets the old scene to its authored state, starts the target and places the carried
 objects in it, then snapshots and starts the target's scripts. Asking for the current scene restarts it. A carried
 object travels with its subtree to the root of the new scene, where it was in the world, and replaces whatever there
-holds one of its uuids. It is the same `Object`, so its components keep their live values, and
-`ScriptSystem::stop(scene, carried)` leaves its script instances attached and started: fields, timers,
-subscriptions and cursor-lock wishes stay, and neither `stop()` nor a second `start()` runs. Preloaded sounds are
-dropped with the old scene, carried scripts' included.
+holds one of its uuids, with that object's children, carried or not. It is the same `Object`, so its components keep
+their live values, and `ScriptSystem::stop(scene, carriedRoots)` leaves its script instances attached and started:
+fields, timers, subscriptions and cursor-lock wishes stay, and neither `stop()` nor a second `start()` runs.
+Preloaded sounds are dropped with the old scene, carried scripts' included.
+
+What travels is settled after `onSceneUnloading`, so what that handler moves under a carried object goes along and
+what it moves out or destroys is stopped and left. An object destroyed by a `stop()` does not travel either.
+
+Physics starts over in the new scene. Contact history is dropped, so a carried script gets no collision exit for
+what it was touching and a new enter for what it touches there, and a carried hinge joint takes its angle at the
+change as its new zero. Terrain dug during the run is put back on an edit server. A play server keeps it, so
+restarting a scene there does not refill it.
 
 A scene started this way is a runtime one. Stop discards the carried objects with everything else the run made and,
 on an edit server, returns to the scene Play was pressed in. Views get a stopped scene status ahead of the snapshot,

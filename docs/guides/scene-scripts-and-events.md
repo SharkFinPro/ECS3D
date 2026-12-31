@@ -90,7 +90,15 @@ restarts it.
 Nothing comes along unless you list it, and that includes the players' bodies. Pass the uuid of each object to
 carry. It arrives with its children, where it was in the world, as the same live object: component values, script
 fields, timers and event subscriptions are kept, and `start()` does not run again. It replaces an object of the
-new scene that has the same uuid. Preloaded sounds are dropped, so preload again any a carried script needs.
+new scene that has the same uuid, along with that object's children. Preloaded sounds are dropped, so preload again
+any a carried script needs.
+
+Collisions and joints start over. A carried script gets no `onCollisionExit` for what it was touching, and gets a new
+`onCollisionEnter` for what it touches in the new scene. A carried hinge joint counts its angle, and so its limits,
+from where it is at the change.
+
+Terrain dug during a run stays dug on a play server, so restarting a scene does not refill it. An edit server, which
+is what the editor plays on, puts it back at each scene change.
 
 The old scene's scripts get `onSceneUnloading`, and the new scene's get `onSceneLoaded` followed by
 `onPlayerJoined` for every player, so place carried objects in the new scene's `onSceneLoaded`:
