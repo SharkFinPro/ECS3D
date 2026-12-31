@@ -8,6 +8,7 @@
 #include <objects/components/collisions/ConvexMeshCollider.h>
 #include <objects/components/collisions/CylinderCollider.h>
 #include <objects/components/collisions/SphereCollider.h>
+#include <objects/components/collisions/StaticMeshCollider.h>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <algorithm>
@@ -75,6 +76,20 @@ namespace {
     return bounds;
   }
 
+  // A flat mesh has no thickness of its own, which the tree would not trust.
+  [[nodiscard]] std::optional<Bounds> meshBounds(StaticMeshCollider& collider)
+  {
+    if (!collider.getMesh() || collider.getMesh()->tree().empty())
+    {
+      return std::nullopt;
+    }
+
+    const BoundingBox& box = collider.getBoundingBox();
+
+    return Bounds{ glm::vec3(box.minX, box.minY, box.minZ) - thinnestExtent,
+                   glm::vec3(box.maxX, box.maxY, box.maxZ) + thinnestExtent };
+  }
+
   [[nodiscard]] std::optional<Bounds> boundsOf(Collider& collider)
   {
     switch (collider.getColliderType())
@@ -112,8 +127,9 @@ namespace {
           abs(cylinder.axis) * std::abs(cylinder.halfHeight) + glm::vec3(std::abs(cylinder.radius));
         return around(cylinder.center, halfExtents);
       }
-      case ColliderType::terrainCollider:
       case ColliderType::staticMeshCollider:
+        return meshBounds(static_cast<StaticMeshCollider&>(collider));
+      case ColliderType::terrainCollider:
         // Its volume is edited in place, and its raymarch is not confined to a box.
         return std::nullopt;
     }

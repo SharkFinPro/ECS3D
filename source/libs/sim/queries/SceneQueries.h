@@ -21,7 +21,8 @@ public:
   // ignoreObject (nil = none) is skipped along with every collider on the same rigid body (or, for an
   // object with no body, its bodiless descendants), so a caster can exclude its own compound body. A
   // descendant with a rigid body of its own is a separate body and stays hittable. A ray that starts
-  // inside a collider reports it at contact (distance 0). Trigger colliders are skipped unless includeTriggers.
+  // inside a collider reports it at contact (distance 0), except a static mesh, which has no inside. Trigger
+  // colliders are skipped unless includeTriggers.
   static bool raycast(ObjectManager& objectManager,
                       const glm::vec3& origin, const glm::vec3& direction, float maxDistance,
                       uint32_t layerMask, const uuids::uuid& ignoreObject,
@@ -37,7 +38,7 @@ public:
 
   // The queries below share raycast's layer, trigger and ignore rules. They answer nothing for non-finite input, a
   // zero direction, a negative distance or a shape with no size, and let no exception out. maxDistance alone may be
-  // infinite, for no limit.
+  // infinite, for no limit. A static mesh is not yet met by shapeCast, nor by overlapShape with a box or capsule.
 
   // Carry shape along direction and report what it meets first, within maxDistance. A shape that starts overlapping
   // hits at distance 0 with the normal against the cast and the point at its center. Ties go as in raycast.

@@ -485,7 +485,15 @@ the known limits are in [terrain.md](terrain.md#physics).
 
 A `StaticMeshCollider` is a static surface (`Collider::isStaticSurface`), as terrain is: its object's rigid body is
 ignored and it is never a trigger. It has no contact generation, so `collisions::isInert` leaves it out of every
-pair and scene queries do not hit it.
+pair.
+
+Rays and sphere overlaps (`queries/MeshQueries`) find its triangles, under any offset, rotation and scale. A ray meets
+front faces only, the counter-clockwise side as seen in the world (a mirroring scale turns the winding back). A mesh
+has no inside: a ray that starts behind a face passes through it, and none reports distance 0 for being enclosed. The
+ray test is watertight, so a ray along a shared edge or through a shared vertex cannot slip between triangles, and a
+tie between triangles goes to the lower index. Under a zero scale that turns a triangle into a line, a ray does not meet it. A sphere overlaps when any triangle comes within its radius, from
+either side. Shape casts, and box and capsule overlaps, do not meet a mesh yet. Its bounds in the query tree are those
+of its triangles' box in the world.
 
 Every object carries its own copy of its mesh in a file and in a snapshot, however many share one in memory: 100 copies
 of a 100,000 triangle mesh make 240 MB of project file. A message over `TransportBackend.MaxMessageBytes` (64 MiB,

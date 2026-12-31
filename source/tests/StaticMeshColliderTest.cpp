@@ -326,7 +326,7 @@ TEST(StaticMeshCollider, ItsObjectsRigidBodyIsIgnoredAndNothingCollidesWithIt)
   expectNear(fixtures::positionOf(inside), { 0, 0.5f, 0 });
 }
 
-TEST(StaticMeshCollider, NoShapeOverlapsItOrMeetsItWhenCastYet)
+TEST(StaticMeshCollider, OnlyASphereShapeOverlapsItAndNoCastMeetsIt)
 {
   const auto scene = fixtures::makeScene();
   const auto mesh = fixtures::addObject(scene, "Mesh");
@@ -336,7 +336,7 @@ TEST(StaticMeshCollider, NoShapeOverlapsItOrMeetsItWhenCastYet)
 
   // Over the world's origin, where the narrow phase's stand-in for a mesh is.
   const glm::vec3 center(0.5f);
-  EXPECT_TRUE(shapeFixtures::overlapping(scene, shapeFixtures::sphereShape(center, 2.0f)).empty());
+  EXPECT_EQ(shapeFixtures::overlapping(scene, shapeFixtures::sphereShape(center, 2.0f)).size(), 1u);
   EXPECT_TRUE(shapeFixtures::overlapping(scene, shapeFixtures::boxShape(center, glm::vec3(1))).empty());
   EXPECT_TRUE(shapeFixtures::overlapping(scene, shapeFixtures::capsuleShape(center, 1.0f)).empty());
 
