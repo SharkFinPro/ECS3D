@@ -290,7 +290,7 @@ TEST(StaticMeshCollider, RefusesEveryPrefixOfItsPayload)
   EXPECT_EQ(target->serialize(), before);
 }
 
-TEST(StaticMeshCollider, ItsObjectsRigidBodyIsIgnoredAndNothingCollidesWithIt)
+TEST(StaticMeshCollider, ItsObjectsRigidBodyIsIgnored)
 {
   const auto scene = fixtures::makeScene();
   const auto mesh = fixtures::addObject(scene, "Mesh");
@@ -301,10 +301,6 @@ TEST(StaticMeshCollider, ItsObjectsRigidBodyIsIgnoredAndNothingCollidesWithIt)
   const auto falling = fixtures::addObject(scene, "Falling", { 20, 0, 0 });
   fixtures::addBoxCollider(falling);
   physicsFixtures::addBody(falling, true);
-  // Overlapping the mesh's object: a collider without contact generation must take part in no pair.
-  const auto inside = fixtures::addObject(scene, "Inside", { 0, 0.5f, 0 });
-  fixtures::addBoxCollider(inside);
-  physicsFixtures::addBody(inside, false);
 
   EXPECT_EQ(PhysicsSystem::simulatedBodyOf(*mesh), nullptr);
   meshBody->setVelocity({ 1, 0, 0 });
@@ -318,6 +314,21 @@ TEST(StaticMeshCollider, ItsObjectsRigidBodyIsIgnoredAndNothingCollidesWithIt)
 
   expectNear(fixtures::positionOf(mesh), glm::vec3(0));
   EXPECT_LT(fixtures::positionOf(falling).y, 0.0f);
+}
+
+TEST(StaticMeshCollider, WithoutAMeshItTakesPartInNoPair)
+{
+  const auto scene = fixtures::makeScene();
+  const auto mesh = fixtures::addObject(scene, "Mesh");
+  mesh->addComponent(std::make_shared<StaticMeshCollider>());
+  const auto inside = fixtures::addObject(scene, "Inside", { 0, 0.5f, 0 });
+  fixtures::addBoxCollider(inside);
+  physicsFixtures::addBody(inside, false);
+
+  CollisionSystem collisions;
+  collisions.fixedUpdate(*scene.objectManager, physicsFixtures::dt);
+
+  EXPECT_TRUE(collisions.getCollisionEnters().empty());
   expectNear(fixtures::positionOf(inside), { 0, 0.5f, 0 });
 }
 
