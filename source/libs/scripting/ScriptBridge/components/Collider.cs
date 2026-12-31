@@ -50,6 +50,12 @@ public unsafe struct ColliderBindings
     public delegate* unmanaged<IntPtr, float, bool> setCylinderRadius;
     public delegate* unmanaged<IntPtr, float*, bool> getCylinderHeight;
     public delegate* unmanaged<IntPtr, float, bool> setCylinderHeight;
+
+    public delegate* unmanaged<IntPtr, IntPtr> getMaterial;
+    public delegate* unmanaged<IntPtr, IntPtr, bool> setMaterial;
+    public delegate* unmanaged<IntPtr, float*, float*, float*, bool> getStaticMeshOffset;
+    public delegate* unmanaged<IntPtr, float, float, float, bool> setStaticMeshOffset;
+    public delegate* unmanaged<IntPtr, uint*, bool> getStaticMeshVertexCount;
 }
 
 // A collider's shape (backed by ColliderBindings.getShape) so a script can branch without knowing the
@@ -72,7 +78,7 @@ public enum ColliderShape
 }
 
 // Reached via World.tryGetCollider like Transform/RigidBody. getShape() names the concrete shape; the
-// box-only, sphere-only, capsule-only, cylinder-only and convex-mesh-only accessors below fail safely (false / neutral default, nothing changed) when
+// box-only, sphere-only, capsule-only, cylinder-only, convex-mesh-only and static-mesh-only accessors below fail safely (false / neutral default, nothing changed) when
 // called on the wrong shape - check getShape() first, or just take the false and move on.
 public unsafe class Collider
 {
@@ -106,6 +112,26 @@ public unsafe class Collider
     public float getBounciness() => NativeBindings.Collider.getBounciness(_uuid);
 
     public bool setBounciness(float bounciness) => NativeBindings.Collider.setBounciness(_uuid, bounciness);
+
+    // The physics material asset's uuid, or an empty string for none. A material replaces the collider's
+    // bounciness and its body's friction.
+    public string getMaterialUUID() =>
+        Marshal.PtrToStringUTF8(NativeBindings.Collider.getMaterial(_uuid)) ?? "";
+
+    // Takes a physics material's asset uuid, or an empty string to clear it. False, changing nothing, for anything
+    // else and on a terrain, whose materials come from its palette.
+    public bool setMaterial(string materialUUID)
+    {
+        var assetPtr = Marshal.StringToCoTaskMemUTF8(materialUUID);
+        try
+        {
+            return NativeBindings.Collider.setMaterial(_uuid, assetPtr);
+        }
+        finally
+        {
+            Marshal.FreeCoTaskMem(assetPtr);
+        }
+    }
 
     public bool tryGetBoxOffset(out Vector3 offset)
     {
@@ -235,6 +261,28 @@ public unsafe class Collider
     {
         uint n = 0;
         var ok = NativeBindings.Collider.getConvexMeshVertexCount(_uuid, &n);
+        count = ok ? n : 0u;
+        return ok;
+    }
+
+    public bool tryGetStaticMeshOffset(out Vector3 offset)
+    {
+        float x = 0, y = 0, z = 0;
+        var ok = NativeBindings.Collider.getStaticMeshOffset(_uuid, &x, &y, &z);
+        offset = ok ? new Vector3(x, y, z) : Vector3.Zero;
+        return ok;
+    }
+
+    // Replicates the whole collider, mesh included, so set it seldom rather than every tick.
+    public bool setStaticMeshOffset(float x, float y, float z) => NativeBindings.Collider.setStaticMeshOffset(_uuid, x, y, z);
+
+    public bool setStaticMeshOffset(Vector3 offset) => setStaticMeshOffset(offset.X, offset.Y, offset.Z);
+
+    // Scripts have no way to change the mesh, so its vertex count is read-only.
+    public bool tryGetStaticMeshVertexCount(out uint count)
+    {
+        uint n = 0;
+        var ok = NativeBindings.Collider.getStaticMeshVertexCount(_uuid, &n);
         count = ok ? n : 0u;
         return ok;
     }
