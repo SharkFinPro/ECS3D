@@ -39,6 +39,10 @@ namespace collisions::detail {
 
     constexpr int rimTraceSamples = 8;
 
+    // Under this sine of tilt the ground's normal cannot say which side is lowest, and a fixed one keeps the lines
+    // still from tick to tick.
+    constexpr float minLowestLineTilt = 1e-6f;
+
     // A cap counts as facing the ground only within this sine of tilt, however small it is.
     constexpr float maxCapTilt = 0.5f;
 
@@ -142,9 +146,9 @@ namespace collisions::detail {
     const auto down = downwardOf(support, ground, sampler, offset);
 
     const float along = glm::dot(down, support.axis);
-    const auto sideways = down - along * support.axis;
-    const float sidewaysLength = glm::length(sideways);
-    const auto radial = sidewaysLength > 1e-6f ? sideways / sidewaysLength : capBasisOf(support.axis).first;
+    const float tilt = glm::length(down - along * support.axis);
+    const auto leaning = support.radialToward(down);
+    const auto radial = leaning && tilt > minLowestLineTilt ? *leaning : capBasisOf(support.axis).first;
 
     const float length = 2.0f * support.halfHeight;
 

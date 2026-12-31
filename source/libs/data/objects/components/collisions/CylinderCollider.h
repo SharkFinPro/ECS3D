@@ -4,7 +4,9 @@
 #include "Collider.h"
 #include <glm/geometric.hpp>
 #include <glm/vec3.hpp>
+#include <cmath>
 #include <cstdint>
+#include <optional>
 
 // A cylinder's center, unit world axis, half height and radius in world space.
 struct CylinderSupport {
@@ -28,12 +30,51 @@ struct CylinderSupport {
     const glm::vec3 radial = direction - along * axis;
     const float radialLength = glm::length(radial);
 
-    if (radialLength > 1e-6f * directionLength)
+    if (radialLength > nearAxial * directionLength)
     {
       return capCenter + radial / radialLength * radius;
     }
 
-    return capCenter;
+    return capCenter + rimOffsetNearAxis(direction);
+  }
+
+  // The unit vector square to the axis on the side direction leans to, none when direction runs along the axis. Take
+  // it from here rather than by subtracting the axial part in float.
+  [[nodiscard]] std::optional<glm::vec3> radialToward(const glm::vec3& direction) const
+  {
+    const glm::vec3 radial = direction - glm::dot(direction, axis) * axis;
+    const float radialLength = glm::length(radial);
+
+    if (radialLength > nearAxial * glm::length(direction))
+    {
+      return radial / radialLength;
+    }
+
+    const glm::vec3 offset = rimOffsetNearAxis(direction);
+    const float offsetLength = glm::length(offset);
+
+    return offsetLength > 0.0f ? std::optional<glm::vec3>(offset / offsetLength) : std::nullopt;
+  }
+
+private:
+  // Closer to the axis than this share of its length, what is left of a direction in float is mostly the rounding
+  // of the part taken away, the axis being only nearly unit, and it leads to a point that is not furthest.
+  static constexpr float nearAxial = 1e-2f;
+
+  [[nodiscard]] glm::vec3 rimOffsetNearAxis(const glm::vec3& direction) const
+  {
+    const glm::dvec3 unitAxis = glm::normalize(glm::dvec3(axis));
+    const glm::dvec3 wide(direction);
+    const glm::dvec3 radial = wide - glm::dot(wide, unitAxis) * unitAxis;
+    const double radialLength = glm::length(radial);
+
+    // Along the axis every point of the cap is furthest.
+    if (!(radialLength > 1e-12 * glm::length(wide)))
+    {
+      return glm::vec3(0.0f);
+    }
+
+    return glm::vec3(radial / radialLength * static_cast<double>(radius));
   }
 };
 
