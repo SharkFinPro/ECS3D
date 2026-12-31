@@ -46,7 +46,8 @@ namespace collisions::detail {
     [[nodiscard]] std::optional<SegmentHit> overlapOf(const glm::vec3& a, const glm::vec3& b, const glm::vec3& up,
                                                       const glm::vec3& out, const glm::vec3& apex) const;
 
-    // Whether the body, moved from start by move, never goes more than slack into the triangle.
+    // Whether the body, moved from start by move, stays out of the triangle; a round one may go slack into it, and any
+    // body may come within slack of it.
     [[nodiscard]] bool clears(std::span<const glm::vec3> triangle, const glm::vec3& start, const glm::vec3& move,
                               float slack) const;
 
