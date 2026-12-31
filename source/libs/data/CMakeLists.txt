@@ -58,6 +58,7 @@ add_library(${PROJECT_NAME}
   PlayerSlots.h
   Replication.cpp
   Replication.h
+  SceneQueryTypes.h
   KeyEvent.h
   ObjectIds.cpp
   ObjectIds.h
