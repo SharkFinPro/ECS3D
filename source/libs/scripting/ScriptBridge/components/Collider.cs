@@ -248,7 +248,7 @@ public unsafe class Collider
 
     public bool setStaticMeshOffset(Vector3 offset) => setStaticMeshOffset(offset.X, offset.Y, offset.Z);
 
-    // The mesh is built from a model in the editor, so scripts can read how many vertices it has but not change it.
+    // Scripts have no way to change the mesh, so its vertex count is read-only.
     public bool tryGetStaticMeshVertexCount(out uint count)
     {
         uint n = 0;
