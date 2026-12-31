@@ -433,6 +433,7 @@ add_executable(${PROJECT_NAME}
   TerrainCodecTest.cpp
   TerrainComponentTest.cpp
   TerrainContactTest.cpp
+  MeshContactFixtures.h
   MeshContactTest.cpp
   MeshFacesTest.cpp
   MeshGeometry.h
