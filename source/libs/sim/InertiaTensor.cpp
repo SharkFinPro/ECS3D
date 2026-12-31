@@ -6,6 +6,7 @@
 #include <objects/components/collisions/BoxCollider.h>
 #include <objects/components/collisions/CapsuleCollider.h>
 #include <objects/components/collisions/Collider.h>
+#include <objects/components/collisions/ColliderPlacement.h>
 #include <objects/components/collisions/ConvexMeshCollider.h>
 #include <objects/components/collisions/CylinderCollider.h>
 #include <objects/components/collisions/SphereCollider.h>
@@ -277,8 +278,10 @@ namespace inertia {
     return tensorOfCovariance(covariance);
   }
 
-  glm::mat3 worldTensor(const Object* owner, const Transform& transform)
+  glm::mat3 worldTensor(const Object* owner, const Transform& transform, const glm::vec3& centerOfMass)
   {
+    const auto center = colliderWorldCenter(transform, centerOfMass);
+
     if (owner)
     {
       // Reused across calls so a response's repeated inertia queries allocate nothing once warm; thread_local
@@ -289,7 +292,7 @@ namespace inertia {
 
       if (!shapes.empty())
       {
-        return tensorAbout(shapes, transform.getPosition());
+        return tensorAbout(shapes, center);
       }
     }
 
@@ -297,6 +300,8 @@ namespace inertia {
     const auto axes = glm::mat3_cast(eulerDegreesToQuat(transform.getRotation()));
     const auto shape = box(transform.getPosition(), axes, glm::abs(transform.getScale()));
 
-    return tensorOfCovariance(shape.covariance);
+    const auto offset = shape.centroid - center;
+
+    return tensorOfCovariance(shape.covariance + glm::outerProduct(offset, offset));
   }
 }

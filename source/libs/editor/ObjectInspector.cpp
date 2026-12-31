@@ -7,6 +7,7 @@
 #include "GuiComponents.h"
 #include "MixedFields.h"
 #include "NameInput.h"
+#include "ObjectIcon.h"
 #include <Log.h>
 #include <Replication.h>
 #include <assets/AssetRegistry.h>
@@ -55,48 +56,23 @@ namespace {
     }
   }
 
-  // Heuristic icon for an object derived from its components (the mockup shows a per-object glyph). The
-  // object tree in ObjectGUIManager keeps its own copy of this mapping for the tree rows.
-  gc::SecIcon iconForObject(const std::shared_ptr<Object>& object)
+  const char* labelForCollider(const ComponentType subType, const bool hasRigidBody)
   {
-    const auto& components = object->getComponents();
-
-    if (components.contains(ComponentType::lightRenderer))
+    switch (subType)
     {
-      return gc::SecIcon::light;
+    case ComponentType::SubComponentType_sphereCollider:
+      return "Sphere";
+    case ComponentType::SubComponentType_capsuleCollider:
+      return "Capsule";
+    case ComponentType::SubComponentType_cylinderCollider:
+      return "Cylinder";
+    case ComponentType::SubComponentType_convexMeshCollider:
+      return "Convex Mesh";
+    case ComponentType::SubComponentType_terrain:
+      return "Terrain";
+    default:
+      return hasRigidBody ? "Rigid Block" : "Block";
     }
-
-    if (const auto collider = components.find(ComponentType::collider); collider != components.end())
-    {
-      if (collider->second->getSubType() == ComponentType::SubComponentType_sphereCollider)
-      {
-        return gc::SecIcon::sphere;
-      }
-      if (collider->second->getSubType() == ComponentType::SubComponentType_capsuleCollider)
-      {
-        return gc::SecIcon::collider;
-      }
-      if (collider->second->getSubType() == ComponentType::SubComponentType_cylinderCollider)
-      {
-        return gc::SecIcon::collider;
-      }
-      if (collider->second->getSubType() == ComponentType::SubComponentType_convexMeshCollider)
-      {
-        return gc::SecIcon::model;
-      }
-      if (collider->second->getSubType() == ComponentType::SubComponentType_terrain)
-      {
-        return gc::SecIcon::collider;
-      }
-      return components.contains(ComponentType::rigidBody) ? gc::SecIcon::rigidblock : gc::SecIcon::block;
-    }
-
-    if (components.contains(ComponentType::modelRenderer))
-    {
-      return gc::SecIcon::model;
-    }
-
-    return gc::SecIcon::block;
   }
 
   // The short type label shown in the inspector's selected-object chip (mirrors iconForObject's
@@ -112,27 +88,7 @@ namespace {
 
     if (const auto collider = components.find(ComponentType::collider); collider != components.end())
     {
-      if (collider->second->getSubType() == ComponentType::SubComponentType_sphereCollider)
-      {
-        return "Sphere";
-      }
-      if (collider->second->getSubType() == ComponentType::SubComponentType_capsuleCollider)
-      {
-        return "Capsule";
-      }
-      if (collider->second->getSubType() == ComponentType::SubComponentType_cylinderCollider)
-      {
-        return "Cylinder";
-      }
-      if (collider->second->getSubType() == ComponentType::SubComponentType_convexMeshCollider)
-      {
-        return "Convex Mesh";
-      }
-      if (collider->second->getSubType() == ComponentType::SubComponentType_terrain)
-      {
-        return "Terrain";
-      }
-      return components.contains(ComponentType::rigidBody) ? "Rigid Block" : "Block";
+      return labelForCollider(collider->second->getSubType(), components.contains(ComponentType::rigidBody));
     }
 
     if (components.contains(ComponentType::modelRenderer))
@@ -280,7 +236,7 @@ void ObjectInspector::displayTypeChip(const std::shared_ptr<Object>& object) con
 {
   const char* typeLabel = labelForObject(object);
   ImGui::SameLine(ImGui::GetContentRegionAvail().x + ImGui::GetCursorPosX() - gc::iconPillWidth(typeLabel));
-  gc::iconPill(iconForObject(object), typeLabel);
+  gc::iconPill(iconForObject(*object), typeLabel);
 }
 
 void ObjectInspector::display(const std::shared_ptr<Object>& object)

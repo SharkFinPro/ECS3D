@@ -71,7 +71,8 @@ namespace terrain
         if (!entry.is_object() || !entry.contains("name") || !entry["name"].is_string() ||
             !entry.contains("albedoTexture") || !readUuid(entry["albedoTexture"], material.albedoTexture) ||
             !entry.contains("specularTexture") || !readUuid(entry["specularTexture"], material.specularTexture) ||
-            !readColor(entry, material.color))
+            !readColor(entry, material.color) ||
+            (entry.contains("physicsMaterial") && !readUuid(entry["physicsMaterial"], material.physicsMaterial)))
         {
           return false;
         }
@@ -97,6 +98,10 @@ namespace terrain
                                   { "albedoTexture", uuids::to_string(material.albedoTexture) },
                                   { "specularTexture", uuids::to_string(material.specularTexture) },
                                   { "color", Json::array({ material.color.r, material.color.g, material.color.b }) } });
+      if (!material.physicsMaterial.is_nil())
+      {
+        body["palette"].back()["physicsMaterial"] = uuids::to_string(material.physicsMaterial);
+      }
     }
 
     return {
