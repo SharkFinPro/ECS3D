@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -139,6 +140,11 @@ public:
   // previous run don't leak into the next run's first diff as spurious enter/exit events.
   void reset();
 
+  // For tests: told each tick the colliders of each island's pairs, before the islands are solved. Unset, it costs
+  // nothing.
+  using IslandObserver = std::function<void(const std::vector<std::vector<const Collider*>>&)>;
+  void observeIslands(IslandObserver observer);
+
   // A solved island whose bodies all stay steadily supported (RigidBody::isSteady), slower than sleepSpeed (units per
   // second) and turning slower than sleepAngularSpeed (degrees per second) for sleepSeconds falls asleep together.
   static constexpr float sleepSpeed = 0.05f;
@@ -230,6 +236,7 @@ private:
   };
 
   std::vector<CollisionEdge> m_collisionEdges;
+  IslandObserver m_islandObserver;
 
   // Per-edge scratch, kept across ticks so its capacity carries over. Only the first m_collisionEdges.size()
   // entries belong to the current tick. m_sweepBoxes is index-aligned with the sorted m_collisionEdges.
@@ -331,9 +338,18 @@ private:
   // Wakes the sleepers by a kinematic collider that moves, changed, or is gone, which may have rested on it.
   void wakeKinematicNeighbors(float dt);
 
-  // Wakes the sleepers within the collider's bounds as they were or are, stretched along motion.
-  void wakeSleepersNear(const std::vector<const CollisionEdge*>& sleepers, const RestedCollider& before,
-                        const RestedCollider& now, const glm::vec3& motion, float dt);
+  // A region a kinematic collider moves through, changed in or left.
+  struct Disturbance {
+    RestedCollider region;
+    glm::vec3 motion;
+  };
+
+  // Wakes the sleepers within each disturbance's bounds, stretched along its motion.
+  void wakeSleepersNear(const std::vector<Disturbance>& disturbances, float dt);
+
+  // The same for one, over the sleepers ordered by the minX of their bounds, the widest of which is widest.
+  void wakeSleepersIn(const Disturbance& disturbance,
+                      const std::vector<std::pair<float, const CollisionEdge*>>& sleepers, float widest, float dt);
 
   // Wakes the sleepers an awake body touches or is about to meet, then tests their untested pairs as the sweep would
   // have, which may reach further sleepers, until no more wake.
@@ -373,6 +389,8 @@ private:
 
   // Solves the contacts island by island: bodies linked by dynamic-vs-dynamic touches are solved together on
   // one thread, and separate islands in parallel.
+  void reportIslands(const std::vector<IslandWork>& islands) const;
+
   void resolveInIslands(float dt);
 
   // Measures the island's contacts and hands them, with its hinges, to the solver.

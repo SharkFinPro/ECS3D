@@ -89,8 +89,8 @@ is never falling and never asleep, and its contacts and joints treat it as infin
 - **Sweeping.** Its motion stretches its broad-phase bounds as a velocity does, so a fast pusher meets a thin body
   and a fast body meets a thin moving wall. Rotation is not swept, and neither is a first written move.
 - **Nested bodies.** A kinematic body under another body is carried by its parent's transform and moves by its own
-  velocities, which are in world space. What it touches feels both, the parent's part a step late. Under a body
-  physics moves it is solved in that body's island.
+  velocities, which are in world space. What it touches feels both, the parent's part a step late. With a body
+  physics moves anywhere above it, it is solved in the island of the outermost body.
 - **Pauses.** A transform written while the scene is paused carries nothing on resume (`forgetWrites`).
 - **Pairs.** Against static geometry or another kinematic body it is not tested, as two static colliders are not:
   no response and no events. A joint between it and static geometry or the world holds nothing.
