@@ -360,9 +360,7 @@ std::shared_ptr<vke::RenderObject> GpuAssetCache::getColliderGizmo(const uuids::
   const auto model = m_gizmoModels.get(modelPath, [this, &modelPath] {
     return m_renderer->getAssetManager()->loadModel(modelPath.c_str());
   });
-  const auto white = m_gizmoTextures.get("assets/textures/white.png", [this] {
-    return m_renderer->getAssetManager()->loadTexture("assets/textures/white.png");
-  });
+  const auto white = whiteTexture();
 
   if (!model || !white)
   {
@@ -377,6 +375,29 @@ std::shared_ptr<vke::RenderObject> GpuAssetCache::getColliderGizmo(const uuids::
     parts.resize(part + 1);
   }
   parts[part] = { renderObject, modelPath };
+
+  return renderObject;
+}
+
+std::shared_ptr<vke::Texture2D> GpuAssetCache::whiteTexture()
+{
+  return m_gizmoTextures.get("assets/textures/white.png", [this] {
+    return m_renderer->getAssetManager()->loadTexture("assets/textures/white.png");
+  });
+}
+
+std::shared_ptr<vke::RenderObject> GpuAssetCache::createPreviewObject(const uuids::uuid& modelUUID)
+{
+  const auto model = getModel(modelUUID);
+  const auto white = whiteTexture();
+
+  if (!model || !white)
+  {
+    return nullptr;
+  }
+
+  auto renderObject = m_renderer->getAssetManager()->loadRenderObject(white, white, model);
+  renderObject->setTwoSided(model->isDoubleSided());
 
   return renderObject;
 }

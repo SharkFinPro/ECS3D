@@ -155,3 +155,63 @@ TEST(OrbitCameraTest, AMovedTargetMovesThePositionByTheSameOffset)
   EXPECT_NEAR(moved.y, offset.y, tolerance);
   EXPECT_NEAR(moved.z, offset.z, tolerance);
 }
+
+TEST(OrbitCameraTest, DistanceLimitsClampTheDistanceAndTheZoom)
+{
+  OrbitCamera camera;
+
+  camera.setDistanceLimits(2.0f, 4.0f);
+  EXPECT_NEAR(camera.distance(), 4.0f, tolerance);
+
+  camera.zoom(1000.0f);
+  EXPECT_NEAR(camera.distance(), 2.0f, tolerance);
+
+  camera.zoom(-1000.0f);
+  EXPECT_NEAR(camera.distance(), 4.0f, tolerance);
+
+  camera.setDistance(3.0f);
+  EXPECT_NEAR(camera.distance(), 3.0f, tolerance);
+
+  camera.setDistance(100.0f);
+  EXPECT_NEAR(camera.distance(), 4.0f, tolerance);
+
+  camera.setDistance(0.1f);
+  EXPECT_NEAR(camera.distance(), 2.0f, tolerance);
+}
+
+TEST(OrbitCameraTest, UnusableDistancesAndLimitsChangeNothing)
+{
+  OrbitCamera camera;
+  constexpr float nan = std::numeric_limits<float>::quiet_NaN();
+  constexpr float inf = std::numeric_limits<float>::infinity();
+
+  camera.setDistance(nan);
+  camera.setDistance(inf);
+  camera.setDistanceLimits(nan, 4.0f);
+  camera.setDistanceLimits(2.0f, inf);
+  camera.setDistanceLimits(4.0f, 2.0f);
+  camera.setDistanceLimits(0.0f, 2.0f);
+  EXPECT_NEAR(camera.distance(), 8.0f, tolerance);
+
+  camera.zoom(1000.0f);
+  EXPECT_NEAR(camera.distance(), OrbitCamera::minDistance, tolerance);
+
+  camera.setDistance(20.0f);
+  EXPECT_NEAR(camera.distance(), 20.0f, tolerance);
+}
+
+TEST(OrbitCameraTest, ResetAnglesRestoresTheAnglesAndKeepsTheDistance)
+{
+  OrbitCamera camera;
+
+  camera.orbit(50.0f, 40.0f);
+  camera.zoom(2.0f);
+  const float distance = camera.distance();
+  EXPECT_NE(camera.yawDegrees(), OrbitCamera::defaultYawDegrees);
+
+  camera.resetAngles();
+
+  EXPECT_NEAR(camera.yawDegrees(), 45.0f, tolerance);
+  EXPECT_NEAR(camera.pitchDegrees(), 25.0f, tolerance);
+  EXPECT_NEAR(camera.distance(), distance, tolerance);
+}

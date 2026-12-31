@@ -83,6 +83,12 @@ namespace assetDisplay {
     }
   }
 
+  // Whether the type's tiles and slots show a picture of the asset instead of its icon.
+  inline bool hasThumbnail(const AssetType type)
+  {
+    return type == AssetType::Texture || type == AssetType::Model;
+  }
+
   // A compact human-readable byte count (B / KB / MB) for a file-size row.
   inline std::string fileSizeString(const std::uintmax_t bytes)
   {

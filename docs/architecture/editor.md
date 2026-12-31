@@ -229,15 +229,28 @@ toggle and Time slider, and the Scene View draws a box with a Stop button (`Scen
 stopped with the panel closed.
 
 The Particle Preview panel (Window menu, closed by default, not persisted) shows the selected particle effect asset, or
-the effect of the selected object's emitter, on its own. While it is open `EditorApp::syncParticlePreviewView` owns a
-second `vke::View` with no camera of its own and calls `RenderSystem::setSceneViewMask` so every scene submission skips
-that view; closing it destroys the view and restores the all-views mask. `drawParticlePreviewPanel` runs each frame,
-with or without a scene, posing the view from an `OrbitCamera` (left drag orbits, the wheel zooms) and calling
+the effect of the selected object's emitter, on its own. While it is open `EditorApp::syncParticlePreviewView` keeps a
+`PreviewView` open in its own window; closing the panel destroys the view. `drawParticlePreviewPanel` runs each frame,
+with or without a scene, posing the view from its `OrbitCamera` (left drag orbits, the wheel zooms) and calling
 `RenderSystem::drawIsolatedParticleEffect`, which plays one `ParticleBridge` instance at the origin under
 `isolatedParticlePlaybackFrame`: it looks like a selected emitter in the stopped editor whatever the scene is doing, so
 looping effects loop and one-shots replay. The panel has its own `ParticlePreviewControls` and status
-(`isolatedParticleStatus`). The ground grid and the scene lights take no view mask, so the grid follows the viewport
-grid setting and the lights still light the panel.
+(`isolatedParticleStatus`). The view renders every frame.
+
+A selected model is drawn live in the Inspector by `ModelPreview`, a second `PreviewView`. Its presentation is
+`ViewPresentation::application`, so `AssetInspector` places the image with `View::drawImage` like any item: dragging it
+orbits, the wheel zooms (and does not scroll the Inspector), double-click reframes. The view is made the first time it
+is drawn and destroyed once no model is selected. The model is drawn at the origin, scaled to one size
+(`ModelFraming.h`), in the built-in white texture. The view renders on request: `PreviewRenderGate` asks for a few frames
+after a change (model, reload, camera, size, lighting detail, ray tracing, level of detail) and while the mesh is still
+changing its levels, and none while idle; the renderer itself renders a view whose size or sample count changed. The model
+and its light are submitted every frame the image is placed, so a frame the renderer adds is complete.
+
+A preview shows one thing alone, through view masks. `EditorApp::syncPreviewViews` passes every live preview's mask to
+`RenderSystem::setSceneViewMask`, which every scene submission and scene light takes (with no preview the mask stays
+all views, so hidden objects shadow as before). The views draw no grid. The model has its own directional light
+(`ModelPreview::submitLight`, beside the camera, casting no shadows) that lights its view alone; particles are unlit, so
+the Particle Preview has none.
 
 The Hinge Joint section (`components/HingeJointEditor.cpp`) edits `connectedObject` through a combo whose entries the
 headless `HingeJointChoices.h` builds only while the combo is open: "(World)" (the nil uuid) first, then every object
@@ -414,11 +427,20 @@ reads as lost. After a loss the tracker ignores a later `editStatus`, and the ed
 
 ## Asset thumbnails
 
-The Assets panel's tiles and the asset slots (component slots, the particle effect's and terrain material's
-texture slots and swatches) never load a full-size texture. `TextureThumbnails` (`ECS3DRender`) makes a
-thumbnail of at most 128x128 off the UI thread, packs it into a 1024x1024 atlas page, and only pages become
-textures, at most one loaded per frame. They draw the type icon (a terrain swatch its color) until the
-picture's page is loaded. A thumbnail keeps the texture's aspect; the square terrain swatch stretches it.
+The Assets panel's tiles and the asset slots (component slots, the particle effect's and terrain material's texture
+slots and swatches) never load a full-size texture or a model's GPU buffers. `TextureThumbnails` (`ECS3DRender`)
+makes a thumbnail of a texture or model of at most 128x128 off the UI thread, packs it into a 1024x1024 atlas page,
+and only pages become textures, at most one loaded per frame. They draw the type icon (a terrain swatch its color)
+until the picture's page is loaded. A thumbnail keeps the texture's aspect; the square terrain swatch stretches it.
+
+A model's picture is drawn in software (`ModelThumbnail.h`): the mesh alone, gray on a transparent background,
+from the front right and above, or from the front left where that would see a flat mesh nearly edge on. The
+editor's decoder (`AssetThumbnailDecoder.h` over the headless `ThumbnailDecoder.h`) reads glb, gltf, obj and fbx
+files with the engine's `vke::importModel`. These keep the icon: a .glb or .gltf over 64 MiB, counting the files it
+names (a missing one counts nothing), one naming a file outside its own folder, an .obj or .fbx over 32 MiB (the
+file alone), and a mesh that overdraws the picture about a thousand times over. Closing the editor waits for the
+imports running. Only the main file's bytes make the cache key, so changing just a .gltf's .bin keeps the old
+picture.
 
 There is one instance. `EditorThumbnails` hands it to the editor's `GpuAssetCache` (the client sets none) and
 `EditorApp::updateGui` begins its frame before any panel draws and ends it after all have, whichever panels are

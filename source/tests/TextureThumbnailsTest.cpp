@@ -11,6 +11,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -331,4 +332,26 @@ TEST_F(TextureThumbnailsTest, RemovesOnlyOldSessionFoldersOfItsOwnNaming)
   EXPECT_FALSE(std::filesystem::exists(stale));
   EXPECT_TRUE(std::filesystem::exists(recent));
   EXPECT_TRUE(std::filesystem::exists(foreign));
+}
+
+TEST_F(TextureThumbnailsTest, ATileShowsWhatTheDecoderMade)
+{
+  std::filesystem::create_directories(project());
+  std::ofstream(project() / "a.model") << "not an image";
+  const ThumbnailStore::Decoder decoder = [](const std::filesystem::path&, const std::span<const std::uint8_t>) {
+    thumbnail::RgbaImage image{ 8, 4, std::vector<std::uint8_t>(8 * 4 * 4, 255) };
+    for (std::size_t i = 0; i < image.pixels.size(); i += 4)
+    {
+      image.pixels[i] = 77;
+    }
+    return std::optional(image);
+  };
+  TextureThumbnails thumbnails(cache(), loader(), noWait, decoder);
+  thumbnails.sync(project(), 0);
+
+  const auto tile = settle(thumbnails, "a.model");
+
+  ASSERT_TRUE(tile);
+  EXPECT_FLOAT_EQ(tile->aspect, 2.0f);
+  EXPECT_EQ(fake.red(*tile), 77);
 }

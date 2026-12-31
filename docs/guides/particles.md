@@ -104,6 +104,7 @@ flight move with the object (Local) or stay where they were emitted (World, the 
   local to your editor and are never sent to the server.
 - Window, Particle Preview opens a view that shows one effect alone at the origin, with the same controls. It
   shows the selected effect asset, or else the selected emitter's effect. Drag in it to orbit and scroll to zoom.
+  The scene's objects, lights and ground grid do not show in it.
 - Press play and emitters follow their Playing state. Pausing the scene freezes the particles, and stopping
   discards runtime changes as it does for everything else.
 

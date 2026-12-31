@@ -82,7 +82,7 @@ namespace scriptSystemFixtures {
     std::set<std::string> unresolvedClasses;
     std::set<std::string> unhealthyClasses;
     int created = 0;
-    // Stands in for what the managed side reports: a class with no entry needs both per-tick calls.
+    // Stands in for what the managed side reports: a class with no entry needs every call and contact.
     std::map<std::string, std::set<TickNeed>> needsByClass;
     // Live instances by handle, as (uuid, class name). Handles are never reused.
     std::map<ScriptInstanceHandle, std::pair<std::string, std::string>> instances;

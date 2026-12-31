@@ -57,9 +57,11 @@ mid-iteration. The spawn bindings refuse while the `ObjectManager` is not starte
 one stays started), so a constructor or `stop()` on a stopped scene cannot add to the authored tree;
 (3) **sim→script events cross at the app, as plain data.** `CollisionSystem` records each tick's colliding
 pairs and diffs them into enter/stay/exit uuid-pair lists; after the collision pass `ServerApp` walks them with
-`forEachCollisionEvent` (`CollisionEventFeed.h`), measures `contactOf` for the solid enters and stays of scripted
-pairs before any handler runs, and hands each to `ScriptSystem::dispatchCollisionEvent` with its
-`CollisionContact` (`ECS3DData`, seen from the first object; the other gets the normal and impulse negated). A solid
+`gatherCollisionEvents` (`CollisionEventFeed.h`), which keeps the pairs with scripts and measures `contactOf` only for
+a solid enter or stay that a script on either object reads (`ScriptSystem::needsContact`, see
+[Per-tick calls](#per-tick-calls)), all before any handler runs, and hands each to
+`ScriptSystem::dispatchCollisionEvent` with its `CollisionContact` (`ECS3DData`, seen from the first object; the other
+gets the normal and impulse negated), which only the instances that read it get. A solid
 pair calls `onCollisionEnter/Stay(Collision)`, whose default calls the `string` form, and `onCollisionExit(string)`;
 a trigger pair calls `onTriggerEnter/Stay/Exit(string)`, whose defaults call the `onCollision*(string)` forms. This is
 the same "buffer plain data, let the app carry it" shape as pending forces, so `sim` does not link `scripting`.
@@ -185,6 +187,10 @@ An instance gets `fixedUpdate` and `variableUpdate` calls only when it needs the
 and has no timer costs no managed transition per tick. It needs `variableUpdate` when its class, or a base class below
 `ScriptBase` or `SceneScript`, overrides it. It needs `fixedUpdate` when that is overridden in the same sense, or while
 it has a timer, since the fixed update drives the timers. `start`, `stop` and events are unaffected.
+
+The same report says which contact data an instance reads. It reads an enter's or a stay's when it overrides the
+`Collision` form of that callback; any other instance gets the event without it, and a pair no script reads it for is
+not measured.
 
 Attaching an instance gives it an integer handle (`ScriptInstanceHandle`), which the two per-tick calls take instead
 of the uuid and class name. A handle is never reused, so one that outlives its instance does nothing. The bridge

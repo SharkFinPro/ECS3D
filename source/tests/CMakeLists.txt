@@ -196,6 +196,7 @@ add_executable(${PROJECT_NAME}
   ColliderOffsetTest.cpp
   WorldBindingsTest.cpp
   ModelFileReferencesTest.cpp
+  ModelFramingTest.cpp
   WorldDestroyTest.cpp
   WorldSceneBindingsTest.cpp
   MeshCheckTest.cpp
@@ -203,6 +204,7 @@ add_executable(${PROJECT_NAME}
   ProjectErrorListTest.cpp
   ModelRendererBindingsTest.cpp
   ModelPreloadTest.cpp
+  ModelThumbnailTest.cpp
   ModelSurfaceTest.cpp
   TransformRigidBodyBindingsTest.cpp
   ObjectHandlesTest.cpp
@@ -282,6 +284,7 @@ add_executable(${PROJECT_NAME}
   TexturePreviewTest.cpp
   TextureThumbnailsTest.cpp
   ThumbnailAtlasTest.cpp
+  ThumbnailDecoderTest.cpp
   AtlasPageWriterTest.cpp
   ThumbnailWorkerTest.cpp
   LightGizmoVisibilityTest.cpp
@@ -360,6 +363,7 @@ add_executable(${PROJECT_NAME}
   ParticleEffectEditsTest.cpp
   ParticleCurveEditTest.cpp
   ParticlePreviewControlsTest.cpp
+  PreviewRenderGateTest.cpp
   ObjectNameFieldTest.cpp
   PrefabTest.cpp
   FixedTimestepTest.cpp

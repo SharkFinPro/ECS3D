@@ -83,7 +83,7 @@ bool drawScriptFieldWidgets(nlohmann::json& fields, const MixedFields& mixed, co
     {
       const std::string kind = scriptFieldLabel(field);
       const AssetSlotStyle slot{ "assetSlot", kind.c_str(), assetDragDrop::payloadId(*assetType),
-                                 *assetType == AssetType::Texture, assetDisplay::icon(*assetType),
+                                 assetDisplay::hasThumbnail(*assetType), assetDisplay::icon(*assetType),
                                  assetDisplay::color(*assetType) };
       uuids::uuid dropped;
 

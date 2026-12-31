@@ -10,7 +10,7 @@
 #include <algorithm>
 #include <cmath>
 
-// The Particle Preview panel's camera: circles a target, so an effect can be looked at from any side.
+// A preview view's camera: circles a target, so what is there can be looked at from any side.
 class OrbitCamera
 {
 public:
@@ -21,6 +21,8 @@ public:
   static constexpr float degreesPerPixel = 0.3f;
   // Distance multiplier per wheel step toward the target.
   static constexpr float zoomPerStep = 0.9f;
+  static constexpr float defaultYawDegrees = 45.0f;
+  static constexpr float defaultPitchDegrees = 25.0f;
 
   // Dragging right swings the camera left around the target, so the scene turns with the pointer; dragging down
   // raises the camera.
@@ -42,7 +44,34 @@ public:
       return;
     }
 
-    m_distance = std::clamp(m_distance * std::pow(zoomPerStep, wheelSteps), minDistance, maxDistance);
+    m_distance = std::clamp(m_distance * std::pow(zoomPerStep, wheelSteps), m_minDistance, m_maxDistance);
+  }
+
+  void setDistance(const float distance)
+  {
+    if (std::isfinite(distance))
+    {
+      m_distance = std::clamp(distance, m_minDistance, m_maxDistance);
+    }
+  }
+
+  // Replaces minDistance and maxDistance for this camera; limits that are not positive and in order change nothing.
+  void setDistanceLimits(const float nearest, const float farthest)
+  {
+    if (!std::isfinite(nearest) || !std::isfinite(farthest) || nearest <= 0.0f || nearest > farthest)
+    {
+      return;
+    }
+
+    m_minDistance = nearest;
+    m_maxDistance = farthest;
+    m_distance = std::clamp(m_distance, m_minDistance, m_maxDistance);
+  }
+
+  void resetAngles()
+  {
+    m_yawDegrees = defaultYawDegrees;
+    m_pitchDegrees = defaultPitchDegrees;
   }
 
   [[nodiscard]] glm::vec3 position() const
@@ -99,9 +128,11 @@ private:
   }
 
   glm::vec3 m_target{0.0f};
-  float m_yawDegrees = 45.0f;
-  float m_pitchDegrees = 25.0f;
+  float m_yawDegrees = defaultYawDegrees;
+  float m_pitchDegrees = defaultPitchDegrees;
   float m_distance = 8.0f;
+  float m_minDistance = minDistance;
+  float m_maxDistance = maxDistance;
 };
 
 #endif //ORBITCAMERA_H

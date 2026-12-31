@@ -234,7 +234,8 @@ separate history for the play session, and Stop returns you to your authored his
 ## The Assets panel
 
 The "Assets" panel shows models, textures, sounds, scripts, prefabs and scenes. It has a search box, a sort combo
-and type filter chips.
+and type filter chips. A texture's tile shows the image and a model's shows its shape; a .glb or .gltf model over 64 MiB
+(counting the files it names) or an .obj or .fbx model over 32 MiB keeps the model icon.
 
 - The plus button, the right-click menu on empty space, and the Assets menu in the title bar create assets: New Scene,
   New Prefab, New Script and New Terrain. The Assets menu also has Import Model, Import Texture and Import Audio
@@ -266,6 +267,8 @@ and type filter chips.
 - The Inspector's Delete Asset button removes an asset after a confirmation. For a scene it also deletes the
   scene's objects and scene scripts; Edit > Undo restores the whole scene. You can't delete the active scene
   or a project's only scene, and scenes can only be deleted while the scene is stopped.
+- A selected model is shown live in the Inspector, on its own and without its textures. Drag with the left mouse
+  button to orbit, scroll to zoom and double-click to reset the view.
 - An object whose model or texture is missing, for example after its asset was deleted, draws as a magenta and black
   checker. Undoing the delete or picking another asset brings the real one back.
 

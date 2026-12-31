@@ -19,6 +19,7 @@ class AssetRegistry;
 class ComponentRegistry;
 class ComponentEditor;
 class GpuAssetCache;
+class ModelPreview;
 class ObjectInspector;
 class ParticleEffectInspector;
 class PrefabBodyEdits;
@@ -69,6 +70,9 @@ public:
   void setUpdatePrefabBodyCallback(UpdatePrefabBodyCallback callback);
 
   void setParticleEffectCallbacks(PreviewParticleEffectCallback preview, CommitParticleEffectCallback commit);
+
+  // Draws the live view of a selected model; without one the type icon stands in.
+  void setModelPreview(std::shared_ptr<ModelPreview> preview);
 
   // True while the registry holds an edit that has not been sent (a particle effect preview).
   [[nodiscard]] bool hasUnsentEdit() const;
@@ -126,6 +130,7 @@ private:
   std::unique_ptr<ObjectInspector> m_prefabInspector;
   std::unique_ptr<ParticleEffectInspector> m_particleEffectInspector;
   std::unique_ptr<TexturePreview> m_texturePreview;
+  std::shared_ptr<ModelPreview> m_modelPreview;
   bool m_shown = true;
 
   // The display-name field of a file asset, prefab or particle effect; the rename is sent once, when the field
@@ -200,8 +205,11 @@ private:
   // The full-size texture to draw, or 0 while there is none (see TexturePreview).
   [[nodiscard]] std::uint64_t previewTexture(const AssetRecord& record);
 
-  // Type icon (3D preview deferred), file format + size, and mesh stats.
+  // Live view, file format + size, and mesh stats.
   void displayModelBody(const AssetRecord& record);
+
+  // The live view and its hint, or the type icon where there is none.
+  void displayModelView(const AssetRecord& record);
 
   // Read-only .cs source preview (from the cached source, loaded editor-side).
   void displayScriptBody();

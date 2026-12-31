@@ -21,6 +21,7 @@ Related design notes: [undo-redo.md](../../../docs/architecture/undo-redo.md),
   `ConsolePanelLayout.h`, `ConsoleView.h`, `FramePacingNotes.h`, `GizmoEditSending.h`, `SceneStatusLayout.h`, `EditorTitleBarLayout.h`,
   `PrefabBodyEdits.h`, `ParticleEffectEdits.h`, `ParticleCurveEdit.h`, `KeybindRebindFlow.h`, `AssetCreateFlow.h`, `ProfilerPanelState.h`, `ProfilerServerLane.h`,
   `ParticlePreviewControls.h`, `ScenePreviewControl.h`, `ScenePreviewBoxLayout.h`, `ChordKeyFilter.h`,
+  `PreviewRenderGate.h`,
   `ProfilerReadout.h`, `TerrainReadout.h`, `ProfilerCapture.h`, `EditorConnectionState.h`, `DockLayoutFit.h`, `TerrainPalettePending.h`,
   `DefaultDockLayout.h`, `PickClick.h`, `GizmoVisibility.h`, `TerrainStroke.h`, `TerrainToolState.h`,
   `TerrainBrushSession.h`, `TerrainCursor.h`, `TerrainCreateFlow.h`, `TerrainPaletteEditor.h`,
@@ -31,8 +32,8 @@ Related design notes: [undo-redo.md](../../../docs/architecture/undo-redo.md),
   only feed the render overlay.
 - A component handler names each field its widgets edit through `MixedFields::edited` or `picked`, or the edit may not
   reach the rest of a multi-selection.
-- A picture of a texture comes from `textureThumbnail` (`components/AssetSlot.h`), never from
-  `GpuAssetCache::getTexture`, which loads full size and keeps it. See
+- A picture of a texture or model comes from `assetThumbnail` or `textureThumbnail` (`components/AssetSlot.h`),
+  never from `GpuAssetCache::getTexture` or `getModel`, which load in full and keep it. See
   [editor.md](../../../docs/architecture/editor.md#asset-thumbnails).
 - Numeric widgets come from `GuiComponents`, which refuse a non-finite entry.
 - A custom-drawn widget colors its vertices with `gc::u32Dimmed`, or `BeginDisabled` does not dim it.

@@ -1,4 +1,5 @@
 #include "AttachedScripts.h"
+#include <utility>
 
 bool AttachedScripts::attach(const uuids::uuid& uuid, const std::string& className,
                              const ScriptInstanceHandle handle)
@@ -34,6 +35,12 @@ bool AttachedScripts::isAttached(const uuids::uuid& uuid, const std::string& cla
 }
 
 AttachedScripts::Instance* AttachedScripts::instanceOf(const uuids::uuid& uuid, const std::string& className)
+{
+  return const_cast<Instance*>(std::as_const(*this).instanceOf(uuid, className));
+}
+
+const AttachedScripts::Instance* AttachedScripts::instanceOf(const uuids::uuid& uuid,
+                                                             const std::string& className) const
 {
   const auto classes = m_classesByUUID.find(uuid);
   if (classes == m_classesByUUID.end())

@@ -925,24 +925,7 @@ void ServerApp::updateScripts(SceneAsset& scene, const float dt) const
 
 void ServerApp::dispatchCollisionEvents(ObjectManager& objectManager) const
 {
-  struct Event {
-    CollisionPair pair;
-    CollisionEvent kind;
-    std::optional<CollisionContact> contact;
-  };
-
-  // All measured before the first handler runs, so no script can move or change what a later contact reads.
-  std::vector<Event> events;
-  forEachCollisionEvent(*m_collisionSystem, [this, &events](const CollisionPair& pair, const CollisionEvent kind)
-  {
-    if (!m_scriptSystem->hasScripts(pair.a, pair.b))
-    {
-      return;
-    }
-
-    const bool solid = kind == CollisionEvent::enter || kind == CollisionEvent::stay;
-    events.push_back({ pair, kind, solid ? m_collisionSystem->contactOf(pair) : std::nullopt });
-  });
+  const auto events = gatherCollisionEvents(*m_collisionSystem, *m_scriptSystem);
 
   // A collision pair notifies both of its objects (each learns of the other); ScriptSystem expands the
   // pair into both directions and skips any object that was destroyed.
