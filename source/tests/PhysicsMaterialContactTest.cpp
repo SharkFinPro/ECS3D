@@ -268,9 +268,9 @@ TEST(PhysicsMaterialContact, AKinematicBodysColliderMaterialDecidesItsFrictionAs
   {
     SCOPED_TRACE(waxed);
     World world;
-    world.set(wax, "Wax", 0.0f, 0.0f);
+    world.set(terrainId, "Wax", 0.0f, 0.0f);
     const auto platform = addObject(world.scene, "Platform", { 0, -1, 0 }, { 20, 1, 20 });
-    fixtures::addBoxCollider(platform)->setMaterial(waxed ? wax : uuids::uuid{});
+    fixtures::addBoxCollider(platform)->setMaterial(waxed ? terrainId : uuids::uuid{});
     const auto driven = addBody(platform, false);
     driven->setKinematic(true);
     const auto box = world.box({ 0, 1, 0 }, 1.0f);
