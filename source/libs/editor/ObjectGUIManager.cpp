@@ -1,4 +1,5 @@
 #include "ObjectGUIManager.h"
+#include "ObjectIcon.h"
 #include "AssetDragDrop.h"
 #include "GuiComponents.h"
 #include "ObjectClipboard.h"
@@ -27,50 +28,6 @@ namespace {
   using objectTreeOrder::rangeBetween;
   using objectTreeOrder::sortModeToString;
   using objectTreeOrder::sortedForDisplay;
-
-  // Heuristic icon for an object derived from its components (the mockup shows a per-object glyph). The
-  // Inspector's ObjectInspector keeps its own copy of this mapping for the selected-object header chip.
-  gc::SecIcon iconForObject(const std::shared_ptr<Object>& object)
-  {
-    const auto& components = object->getComponents();
-
-    if (components.contains(ComponentType::lightRenderer))
-    {
-      return gc::SecIcon::light;
-    }
-
-    if (const auto collider = components.find(ComponentType::collider); collider != components.end())
-    {
-      if (collider->second->getSubType() == ComponentType::SubComponentType_sphereCollider)
-      {
-        return gc::SecIcon::sphere;
-      }
-      if (collider->second->getSubType() == ComponentType::SubComponentType_capsuleCollider)
-      {
-        return gc::SecIcon::collider;
-      }
-      if (collider->second->getSubType() == ComponentType::SubComponentType_cylinderCollider)
-      {
-        return gc::SecIcon::collider;
-      }
-      if (collider->second->getSubType() == ComponentType::SubComponentType_convexMeshCollider)
-      {
-        return gc::SecIcon::model;
-      }
-      if (collider->second->getSubType() == ComponentType::SubComponentType_terrain)
-      {
-        return gc::SecIcon::collider;
-      }
-      return components.contains(ComponentType::rigidBody) ? gc::SecIcon::rigidblock : gc::SecIcon::block;
-    }
-
-    if (components.contains(ComponentType::modelRenderer))
-    {
-      return gc::SecIcon::model;
-    }
-
-    return gc::SecIcon::block;
-  }
 
   void forgetSubtree(EditorSelection& selection, const Object& object)
   {
@@ -918,7 +875,7 @@ void ObjectGUIManager::displayObjectTree(const std::shared_ptr<Object>& object)
 
     const float tx = rmin.x + ImGui::GetTreeNodeToLabelSpacing();
     const float cy = (rmin.y + rmax.y) * 0.5f;
-    gc::drawSecIcon(dl, ImVec2(tx + 8.0f, cy), 16.0f, iconForObject(object), theme::u32(theme::t2));
+    gc::drawSecIcon(dl, ImVec2(tx + 8.0f, cy), 16.0f, iconForObject(*object), theme::u32(theme::t2));
 
     const float textX = tx + 22.0f;
     const float buttonsWidth = showRowButtons ? rowHeight * 2.0f + buttonGap : 0.0f;
