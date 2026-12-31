@@ -207,6 +207,7 @@ add_executable(${PROJECT_NAME}
   ShapeQueryTest.cpp
   ColliderWorldTransformTest.cpp
   StaticMeshColliderTest.cpp
+  StaticMeshInspectorTest.cpp
   StaticMeshQueryTest.cpp
   StaticMeshSphereQueryTest.cpp
   StaticMeshShapeQueryTest.cpp

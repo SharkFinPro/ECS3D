@@ -346,6 +346,7 @@ void EditorApp::setupInspectorPanel()
     onMultiEditCommitted(std::move(commands));
   });
   m_inspectorPanel->setGestureEndedCallback([this] { m_saveUI->endUncommittedEdit(); });
+  m_inspectorPanel->setEditHeldCallback([this] { m_saveUI->beginUncommittedEdit(); });
   m_inspectorPanel->setSceneEditCallback([this](const nlohmann::json& edit) { onSceneEdit(edit); });
   m_inspectorPanel->setLoadSceneCallback([this](const uuids::uuid& sceneUUID) { onLoadScene(sceneUUID); });
   m_inspectorPanel->setRenameAssetCallback([this](const uuids::uuid& assetUUID, const std::string& displayName) {
