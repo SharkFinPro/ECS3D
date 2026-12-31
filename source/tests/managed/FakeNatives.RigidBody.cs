@@ -110,6 +110,26 @@ internal static unsafe class FakeRigidBodyNatives
   private static void RigidBodySetAngularDamping(IntPtr u, float value) =>
     Rec("RigidBody.setAngularDamping", u, value);
 
+  [UnmanagedCallersOnly]
+  private static int RigidBodyGetLockedMovement(IntPtr u)
+  {
+    Rec("RigidBody.getLockedMovement", u);
+    return Get<int>("RigidBody.getLockedMovement");
+  }
+
+  [UnmanagedCallersOnly]
+  private static void RigidBodySetLockedMovement(IntPtr u, int axes) => Rec("RigidBody.setLockedMovement", u, axes);
+
+  [UnmanagedCallersOnly]
+  private static int RigidBodyGetLockedRotation(IntPtr u)
+  {
+    Rec("RigidBody.getLockedRotation", u);
+    return Get<int>("RigidBody.getLockedRotation");
+  }
+
+  [UnmanagedCallersOnly]
+  private static void RigidBodySetLockedRotation(IntPtr u, int axes) => Rec("RigidBody.setLockedRotation", u, axes);
+
   internal static RigidBodyBindings Make() => new()
   {
     applyForce = &RigidBodyApplyForce,
@@ -132,6 +152,10 @@ internal static unsafe class FakeRigidBodyNatives
     getLinearDamping = &RigidBodyGetLinearDamping,
     setLinearDamping = &RigidBodySetLinearDamping,
     getAngularDamping = &RigidBodyGetAngularDamping,
-    setAngularDamping = &RigidBodySetAngularDamping
+    setAngularDamping = &RigidBodySetAngularDamping,
+    getLockedMovement = &RigidBodyGetLockedMovement,
+    setLockedMovement = &RigidBodySetLockedMovement,
+    getLockedRotation = &RigidBodyGetLockedRotation,
+    setLockedRotation = &RigidBodySetLockedRotation
   };
 }
