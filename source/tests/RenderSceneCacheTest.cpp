@@ -10,7 +10,9 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace {
@@ -342,4 +344,28 @@ TEST_F(RenderSceneCacheTest, APreviewIsAppliedOverTheEntries)
   EXPECT_NE(RenderSceneCache::previewed(child, &overlay, storage).transform, child.components.transform);
   EXPECT_EQ(&RenderSceneCache::previewed(child, nullptr, storage), &child.components);
   EXPECT_FALSE(refreshAndCheck());
+}
+
+TEST_F(RenderSceneCacheTest, EveryEntryIsFoundByItsListOrder)
+{
+  const auto expectFound = [this] {
+    refreshAndCheck();
+
+    for (std::size_t i = 0; i < m_cache.entries().size(); ++i)
+    {
+      EXPECT_EQ(m_cache.indexOf(m_cache.entries()[i].object->getListOrder()), static_cast<uint32_t>(i));
+    }
+  };
+
+  expectFound();
+
+  const auto removedOrder = m_first->getListOrder();
+  manager().removeObject(m_first);
+  manager().deleteObjectsMarkedForDeletion();
+  fixtures::addChildObject(m_scene, "Added", m_parent);
+  manager().moveObject(m_last, m_parent, false);
+  expectFound();
+
+  EXPECT_EQ(m_cache.indexOf(removedOrder), std::nullopt);
+  EXPECT_EQ(m_cache.indexOf(~uint64_t{0}), std::nullopt);
 }

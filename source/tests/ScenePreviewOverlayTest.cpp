@@ -218,3 +218,21 @@ TEST(ScenePreviewOverlay, ASavedProjectAndItsChecksumDoNotSeeAPreview)
   EXPECT_EQ(serializer.serialize(), saved);
   EXPECT_EQ(projectChecksum(*project.assetRegistry, *project.sceneManager, ChecksumScope::values), hash);
 }
+
+TEST(ScenePreviewOverlay, TheRevisionMovesWithWhatItHolds)
+{
+  const auto object = makeObject();
+
+  ScenePreviewOverlay overlay;
+  const auto first = overlay.revision();
+
+  overlay.clear();
+  EXPECT_EQ(overlay.revision(), first);
+
+  overlay.replace({ { object->getUUID(), transformAt(glm::vec3(1.0f)) } });
+  const auto replaced = overlay.revision();
+  EXPECT_NE(replaced, first);
+
+  overlay.clear();
+  EXPECT_NE(overlay.revision(), replaced);
+}
