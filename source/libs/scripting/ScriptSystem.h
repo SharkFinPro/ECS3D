@@ -28,11 +28,15 @@ class Script;
 class SceneAsset;
 
 // Which contact-lifecycle callback a dispatched collision event maps to. The integer values are the
-// wire contract with ScriptBridge.Bridge.onCollision (0 = enter, 1 = stay, 2 = exit) - keep them in sync.
+// wire contract with ScriptBridge.Bridge.onCollision (0 = enter, 1 = stay, 2 = exit, 3 = triggerEnter,
+// 4 = triggerStay, 5 = triggerExit) - keep them in sync.
 enum class CollisionEvent {
   enter = 0,
   stay = 1,
-  exit = 2
+  exit = 2,
+  triggerEnter = 3,
+  triggerStay = 4,
+  triggerExit = 5
 };
 
 // Which SceneScript virtual a dispatched scene event maps to. The integer values are the wire contract with
@@ -129,11 +133,15 @@ public:
   // Deliver one collision event to both objects' scripts: objectA's scripts learn of objectB and vice
   // versa. Fed plain uuid pairs by the app (from CollisionSystem's enter/stay/exit lists) so scripting
   // stays independent of sim. Safe if an object was destroyed (its side is skipped); the survivor still
-  // gets the event.
+  // gets the event. contact is as seen by objectA and may be null.
   void dispatchCollisionEvent(ObjectManager& objectManager,
                               const uuids::uuid& objectA,
                               const uuids::uuid& objectB,
-                              CollisionEvent event);
+                              CollisionEvent event,
+                              const CollisionContact* contact = nullptr);
+
+  // Whether either object has a script that a collision event would reach, so the app can skip measuring the rest.
+  [[nodiscard]] bool hasScripts(const uuids::uuid& objectA, const uuids::uuid& objectB) const;
 
   // Deliver one scene-wide event to every attached and started scene script of `scene`, in list order.
   // `object` names the spawned or destroyed object and `slot` the player for the events that carry one;
@@ -314,7 +322,8 @@ private:
   void dispatchCollisionTo(ObjectManager& objectManager,
                            const uuids::uuid& target,
                            const uuids::uuid& other,
-                           CollisionEvent event) const;
+                           CollisionEvent event,
+                           const CollisionContact* contact) const;
 
   void writeFieldsToInstance(const uuids::uuid& uuid,
                              const std::string& className,

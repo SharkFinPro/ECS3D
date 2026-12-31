@@ -494,16 +494,28 @@ TEST(CollisionContact, ATerrainContactSumsEveryManifold)
   EXPECT_NEAR(contact->impulse.y, mass * gravity * tickLength, 0.05f * mass * gravity * tickLength);
 }
 
-TEST(CollisionContact, ATriggerPairHasNoContact)
+TEST(CollisionContact, ATriggerPairHasNoContactAndTurningOneIntoItExitsAndEnters)
 {
   World world;
   const auto floor = world.floor();
-  floor->getComponent<Collider>(ComponentType::collider)->setIsTrigger(true);
-  const auto box = world.body({ 0, 0.99f, 0 }, false, 10.0f, false);
-  world.tick();
+  const auto box = world.body({ 0, 1.01f, 0 }, false);
+  world.run(5);
+  ASSERT_TRUE(world.contactOn(box, floor));
 
-  const auto& enters = world.collisions.getCollisionEnters();
-  ASSERT_EQ(enters.size(), 1u);
-  EXPECT_TRUE(enters.front().trigger);
-  EXPECT_FALSE(world.collisions.contactOf(enters.front()));
+  for (const bool trigger : { true, false })
+  {
+    floor->getComponent<Collider>(ComponentType::collider)->setIsTrigger(trigger);
+    bodyOf(box)->setDoGravity(!trigger);
+    bodyOf(box)->setVelocity({ 0, 0, 0 });
+    world.tick();
+
+    const auto& enters = world.collisions.getCollisionEnters();
+    const auto& exits = world.collisions.getCollisionExits();
+    ASSERT_EQ(enters.size(), 1u) << trigger;
+    ASSERT_EQ(exits.size(), 1u) << trigger;
+    EXPECT_TRUE(world.collisions.getCollisionStays().empty()) << trigger;
+    EXPECT_EQ(enters.front().trigger, trigger);
+    EXPECT_EQ(exits.front().trigger, !trigger);
+    EXPECT_EQ(world.collisions.contactOf(enters.front()).has_value(), !trigger);
+  }
 }

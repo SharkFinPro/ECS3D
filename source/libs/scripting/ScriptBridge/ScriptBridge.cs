@@ -1234,16 +1234,20 @@ public static class Bridge
         }
     }
 
-    // eventType matches CollisionEvent in ScriptSystem.h: 0 = enter, 1 = stay, 2 = exit.
+    // eventType matches CollisionEvent in ScriptSystem.h: 0 = enter, 1 = stay, 2 = exit, 3 to 5 the trigger ones.
+    // contact points at a CollisionContactData, or is zero when there is none.
     [UnmanagedCallersOnly]
-    public static void onCollision(IntPtr uuidPtr, IntPtr classNamePtr, IntPtr otherUuidPtr, int eventType)
+    public static unsafe void onCollision(IntPtr uuidPtr, IntPtr classNamePtr, IntPtr otherUuidPtr, int eventType,
+                                   IntPtr contact)
     {
-        DeliverCollision(Marshal.PtrToStringUTF8(uuidPtr)!, Marshal.PtrToStringUTF8(classNamePtr)!,
-                         Marshal.PtrToStringUTF8(otherUuidPtr)!, eventType);
+        var other = Marshal.PtrToStringUTF8(otherUuidPtr)!;
+        DeliverCollision(Marshal.PtrToStringUTF8(uuidPtr)!, Marshal.PtrToStringUTF8(classNamePtr)!, other, eventType,
+                         contact == IntPtr.Zero ? null : ((CollisionContactData*)contact)->toCollision(other));
     }
 
     // Collision callbacks exist only on ScriptBase; a scene script under the key ignores the event.
-    internal static void DeliverCollision(string uuid, string className, string other, int eventType)
+    internal static void DeliverCollision(string uuid, string className, string other, int eventType,
+                                          Collision? collision = null)
     {
         if (!_instances.TryGetValue(Key(uuid, className), out var found) || found is not ScriptBase instance)
         {
@@ -1254,9 +1258,12 @@ public static class Bridge
         {
             switch (eventType)
             {
-                case 0: instance.onCollisionEnter(other); break;
-                case 1: instance.onCollisionStay(other); break;
+                case 0: instance.onCollisionEnter(collision ?? new Collision(other)); break;
+                case 1: instance.onCollisionStay(collision ?? new Collision(other)); break;
                 case 2: instance.onCollisionExit(other); break;
+                case 3: instance.onTriggerEnter(other); break;
+                case 4: instance.onTriggerStay(other); break;
+                case 5: instance.onTriggerExit(other); break;
             }
         });
     }

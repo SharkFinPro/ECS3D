@@ -19,7 +19,8 @@ resting or the contact manifold: that behavior is tuned as a whole, and the suit
 - Orientation turns by composing a rotation onto it, not by adding to the Euler angles, and the result is written back
   through `Transform::setWorldRotation`.
 - Scripts reach physics only through data: forces queue on the `RigidBody` with a `ForceMode`, and collision events
-  cross to scripts as plain uuid pairs that `ServerApp` carries. This library does not link scripting.
+  cross to scripts as uuid pairs and `CollisionContact` data that `ServerApp` carries. This library does not link
+  scripting.
 - `CollisionSystem` hands each island's contacts to the solver lowest first by bounding-box minY, so a stack settles
   the same wherever along x it sits. Islands solve in parallel, so a solve may write only its own island's bodies. A static collider it
   reads is shared between islands: a new lazy cache on a collider must also be filled by

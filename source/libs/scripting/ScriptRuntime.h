@@ -1,6 +1,7 @@
 #ifndef SCRIPTRUNTIME_H
 #define SCRIPTRUNTIME_H
 
+#include <CollisionContact.h>
 #include <assets/ScriptClassAssets.h>
 #include <cstdint>
 #include <optional>
@@ -72,11 +73,12 @@ public:
 
   virtual void variableUpdate(ScriptInstanceHandle handle) const = 0;
 
-  // event matches CollisionEvent in ScriptSystem.h (0 = enter, 1 = stay, 2 = exit).
+  // event matches CollisionEvent in ScriptSystem.h. contact is as seen by uuid, or null when there is none.
   virtual void onCollision(const char* uuid,
                            const char* className,
                            const char* otherUuid,
-                           int event) const = 0;
+                           int event,
+                           const CollisionContact* contact) const = 0;
 
   // event matches SceneEvent in ScriptSystem.h. objectUuid is "" and slot is -1 when the event carries none.
   virtual void onSceneEvent(const char* sceneUuid,

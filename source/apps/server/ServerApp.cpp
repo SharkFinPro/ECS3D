@@ -1,4 +1,5 @@
 #include "ServerApp.h"
+#include "CollisionEventFeed.h"
 #include "DefaultProject.h"
 #include "DefaultTerrain.h"
 #include "ServerPolicy.h"
@@ -46,6 +47,7 @@
 #include <exception>
 #include <future>
 #include <memory>
+#include <optional>
 #include <string>
 #include <thread>
 #include <utility>
@@ -923,21 +925,26 @@ void ServerApp::updateScripts(SceneAsset& scene, const float dt) const
 
 void ServerApp::dispatchCollisionEvents(ObjectManager& objectManager) const
 {
+  struct Event {
+    CollisionPair pair;
+    CollisionEvent kind;
+    std::optional<CollisionContact> contact;
+  };
+
+  // All measured before the first handler runs, so no script can move or change what a later contact reads.
+  std::vector<Event> events;
+  forEachCollisionEvent(*m_collisionSystem, [this, &events](const CollisionPair& pair, const CollisionEvent kind)
+  {
+    const bool solid = kind == CollisionEvent::enter || kind == CollisionEvent::stay;
+    events.push_back({ pair, kind, solid && m_scriptSystem->hasScripts(pair.a, pair.b)
+                                     ? m_collisionSystem->contactOf(pair)
+                                     : std::nullopt });
+  });
+
   // A collision pair notifies both of its objects (each learns of the other); ScriptSystem expands the
-  // pair into both directions and skips any object that was destroyed. Order enter/stay/exit so a script
-  // sees begin-before-persist and never a stale contact after it ended.
-  for (const auto& pair : m_collisionSystem->getCollisionEnters())
+  // pair into both directions and skips any object that was destroyed.
+  for (const auto& [pair, kind, contact] : events)
   {
-    m_scriptSystem->dispatchCollisionEvent(objectManager, pair.a, pair.b, CollisionEvent::enter);
-  }
-
-  for (const auto& pair : m_collisionSystem->getCollisionStays())
-  {
-    m_scriptSystem->dispatchCollisionEvent(objectManager, pair.a, pair.b, CollisionEvent::stay);
-  }
-
-  for (const auto& pair : m_collisionSystem->getCollisionExits())
-  {
-    m_scriptSystem->dispatchCollisionEvent(objectManager, pair.a, pair.b, CollisionEvent::exit);
+    m_scriptSystem->dispatchCollisionEvent(objectManager, pair.a, pair.b, kind, contact ? &*contact : nullptr);
   }
 }

@@ -76,6 +76,12 @@ public unsafe class StarterContactEffectTests : IDisposable
     return floor;
   }
 
+  // Solid contact events with nothing measured, unless a point is given.
+  private static Collision Touch(string uuid, Vector3? point = null) =>
+    point is Vector3 at ? new Collision(uuid, new[] { at }, at) : new Collision(uuid);
+
+  private static void Enter(ContactEffect floor, string uuid) => floor.onCollisionEnter(Touch(uuid));
+
   private static void Body(string uuid, Vector3 position)
   {
     FakeNatives.Set($"RigidBody.has:{uuid}", true);
@@ -91,7 +97,7 @@ public unsafe class StarterContactEffectTests : IDisposable
     for (var i = 0; i < ticks; i++)
     {
       Step(floor, dt);
-      floor.onCollisionStay(uuid);
+      floor.onCollisionStay(Touch(uuid));
     }
   }
 
@@ -102,7 +108,7 @@ public unsafe class StarterContactEffectTests : IDisposable
     Body("ball", new Vector3(3f, 2f, 4f));
     FakeNatives.SetString("World.raycast", "floor,1.5,3,0.5,4,0,1,0");
 
-    floor.onCollisionEnter("ball");
+    floor.onTriggerEnter("ball");
 
     var spawn = Assert.Single(CallsTo("World.spawnEffect"));
     Assert.StartsWith("World.spawnEffect(" + Effect + ",", spawn);
@@ -115,6 +121,41 @@ public unsafe class StarterContactEffectTests : IDisposable
   }
 
   [Fact]
+  public void AContactPointIsUsedForLandingAndTrailWithoutARay()
+  {
+    var floor = NewFloor();
+    SetField(floor, "m_trailSpacing", 0.5f);
+    Body("ball", new Vector3(3f, 2f, 4f));
+    FakeNatives.SetString("World.raycast", "floor,1.5,3,0.5,4,0,1,0");
+    Speed(4f);
+
+    floor.onCollisionEnter(Touch("ball", new Vector3(1f, 0f, 2f)));
+    Step(floor, 0.125f);
+    floor.onCollisionStay(Touch("ball", new Vector3(2f, 0f, 2f)));
+
+    var spawns = CallsTo("World.spawnEffect");
+    Assert.Equal(2, spawns.Count);
+    Assert.Equal(new Vector3(1f, 0f, 2f), VectorAt(spawns[0], 1));
+    Assert.Equal(new Vector3(2f, 0f, 2f), VectorAt(spawns[1], 1));
+    Assert.Empty(CallsTo("World.raycast"));
+  }
+
+  [Fact]
+  public void ATriggerHostRaisesTheLandingAndTheTrail()
+  {
+    var floor = NewFloor();
+    SetField(floor, "m_trailSpacing", 0.5f);
+    Body("ball", new Vector3(3f, 2f, 4f));
+    Speed(4f);
+
+    floor.onTriggerEnter("ball");
+    Step(floor, 0.125f);
+    floor.onTriggerStay("ball");
+
+    Assert.Equal(2, Spawns());
+  }
+
+  [Fact]
   public void FallsBackToTheBodyPositionWhenTheRayHitsAnotherObjectOrMisses()
   {
     var floor = NewFloor();
@@ -122,10 +163,10 @@ public unsafe class StarterContactEffectTests : IDisposable
     Body("cube", new Vector3(-1f, 6f, 0f));
 
     FakeNatives.SetString("World.raycast", "neighbor,1.5,3,0.5,4,0,1,0");
-    floor.onCollisionEnter("ball");
+    Enter(floor, "ball");
 
     FakeNatives.SetString("World.raycast", null);
-    floor.onCollisionEnter("cube");
+    Enter(floor, "cube");
 
     var spawns = CallsTo("World.spawnEffect");
     Assert.Equal(2, spawns.Count);
@@ -140,7 +181,7 @@ public unsafe class StarterContactEffectTests : IDisposable
     Body("ball", new Vector3(3f, 2f, 4f));
     FakeNatives.SetString("World.raycast", null);
 
-    floor.onCollisionEnter("ball");
+    floor.onTriggerEnter("ball");
 
     Assert.Equal(new[] { "0", "1" }, CallsTo("World.raycast").Select(call => Parts(call)[9]));
   }
@@ -151,12 +192,12 @@ public unsafe class StarterContactEffectTests : IDisposable
     var floor = NewFloor();
     Body("ball", new Vector3(0f, 1f, 0f));
 
-    floor.onCollisionEnter("ball");
+    Enter(floor, "ball");
     Assert.Equal(1, Spawns());
 
     Step(floor, 0.125f);
     floor.onCollisionExit("ball");
-    floor.onCollisionEnter("ball");
+    Enter(floor, "ball");
     Assert.Equal(1, Spawns());
   }
 
@@ -166,11 +207,11 @@ public unsafe class StarterContactEffectTests : IDisposable
     var floor = NewFloor();
     Body("ball", new Vector3(0f, 1f, 0f));
 
-    floor.onCollisionEnter("ball");
+    Enter(floor, "ball");
     Step(floor, 0.125f);
     floor.onCollisionExit("ball");
     Step(floor, 0.5f);
-    floor.onCollisionEnter("ball");
+    Enter(floor, "ball");
 
     Assert.Equal(2, Spawns());
   }
@@ -181,10 +222,10 @@ public unsafe class StarterContactEffectTests : IDisposable
     var floor = NewFloor();
     Body("ball", new Vector3(0f, 1f, 0f));
 
-    floor.onCollisionEnter("ball");
+    Enter(floor, "ball");
     StayTicks(floor, "ball", 8, 0.125f);
     floor.onCollisionExit("ball");
-    floor.onCollisionEnter("ball");
+    Enter(floor, "ball");
 
     Assert.Equal(1, Spawns());
   }
@@ -229,7 +270,7 @@ public unsafe class StarterContactEffectTests : IDisposable
     Body("ball", new Vector3(0f, 1f, 0f));
     Speed(4f);
 
-    floor.onCollisionEnter("ball");
+    Enter(floor, "ball");
     StayTicks(floor, "ball", 8, 0.125f);
     Assert.Equal(1, Spawns());
   }
@@ -260,12 +301,12 @@ public unsafe class StarterContactEffectTests : IDisposable
     FakeNatives.Set("PlayerController.has:player", true);
     Speed(4f);
 
-    floor.onCollisionEnter("player");
+    Enter(floor, "player");
     StayTicks(floor, "player", 8, 0.125f);
     floor.onCollisionExit("player");
     Assert.Equal(0, Spawns());
 
-    floor.onCollisionEnter("ball");
+    Enter(floor, "ball");
     StayTicks(floor, "ball", 8, 0.125f);
     Assert.Equal(5, Spawns());
   }
@@ -279,11 +320,11 @@ public unsafe class StarterContactEffectTests : IDisposable
     Body("ball", new Vector3(0f, 1f, 0f));
     Speed(4f);
 
-    floor.onCollisionEnter("wall");
+    Enter(floor, "wall");
     StayTicks(floor, "wall", 8, 0.125f);
     Assert.Equal(0, Spawns());
 
-    floor.onCollisionEnter("ball");
+    Enter(floor, "ball");
     Assert.Equal(1, Spawns());
   }
 
@@ -295,14 +336,14 @@ public unsafe class StarterContactEffectTests : IDisposable
     Body("ball", new Vector3(0f, 1f, 0f));
     Speed(4f);
 
-    floor.onCollisionEnter("ball");
+    Enter(floor, "ball");
     StayTicks(floor, "ball", 8, 0.125f);
     Assert.Equal(0, Spawns());
 
     SetField(floor, "m_effect", Effect);
     floor.onCollisionExit("ball");
     Step(floor, 0.5f);
-    floor.onCollisionEnter("ball");
+    Enter(floor, "ball");
     Assert.Equal(1, Spawns());
   }
 
@@ -318,16 +359,16 @@ public unsafe class StarterContactEffectTests : IDisposable
 
     for (var i = 0; i < 5; i++)
     {
-      floor.onCollisionEnter($"b{i}");
+      Enter(floor, $"b{i}");
     }
 
     Assert.Equal(2, Spawns());
 
     Step(floor, 0.5f);
-    floor.onCollisionEnter("b5");
+    Enter(floor, "b5");
     Assert.Equal(3, Spawns());
 
-    floor.onCollisionEnter("b6");
+    Enter(floor, "b6");
     Assert.Equal(3, Spawns());
   }
 
@@ -339,13 +380,13 @@ public unsafe class StarterContactEffectTests : IDisposable
     Body("ball", new Vector3(0f, 1f, 0f));
     Speed(4f);
 
-    off.onCollisionEnter("ball");
+    Enter(off, "ball");
     StayTicks(off, "ball", 8, 0.125f);
     Assert.Equal(0, Spawns());
 
     var on = NewFloor();
     SetField(on, "m_maxPerSecond", 1f);
-    on.onCollisionEnter("ball");
+    Enter(on, "ball");
     Assert.Equal(1, Spawns());
   }
 
@@ -356,12 +397,12 @@ public unsafe class StarterContactEffectTests : IDisposable
     SetField(floor, "m_maxPerSecond", 1f);
     FakeNatives.Set("Transform.has", false);
     Body("ghost", new Vector3(0f, 1f, 0f));
-    floor.onCollisionEnter("ghost");
+    Enter(floor, "ghost");
     Assert.Equal(0, Spawns());
 
     FakeNatives.Set("Transform.has", true);
     Body("ball", new Vector3(1f, 1f, 0f));
-    floor.onCollisionEnter("ball");
+    Enter(floor, "ball");
     Assert.Equal(1, Spawns());
   }
 
@@ -372,7 +413,7 @@ public unsafe class StarterContactEffectTests : IDisposable
     SetField(floor, "m_destroyAfter", 1f);
     Body("ball", new Vector3(0f, 1f, 0f));
 
-    floor.onCollisionEnter("ball");
+    Enter(floor, "ball");
     Assert.Equal(1, Spawns());
     Assert.Empty(CallsTo("World.destroyObject"));
 
@@ -390,7 +431,7 @@ public unsafe class StarterContactEffectTests : IDisposable
     SetField(floor, "m_destroyAfter", 0f);
     Body("ball", new Vector3(0f, 1f, 0f));
 
-    floor.onCollisionEnter("ball");
+    Enter(floor, "ball");
     for (var i = 0; i < 20; i++)
     {
       Step(floor, 0.5f);
@@ -408,7 +449,7 @@ public unsafe class StarterContactEffectTests : IDisposable
     for (var i = 0; i < 3; i++)
     {
       Body($"b{i}", new Vector3(i, 1f, 0f));
-      floor.onCollisionEnter($"b{i}");
+      Enter(floor, $"b{i}");
     }
 
     Assert.Equal(3, Spawns());
@@ -431,9 +472,9 @@ public unsafe class StarterContactEffectTests : IDisposable
     SetField(floor, "m_landingAfter", 1000f);
     Body("ball", new Vector3(0f, 1f, 0f));
 
-    floor.onCollisionEnter("ball");
+    Enter(floor, "ball");
     floor.onCollisionExit("ball");
-    floor.onCollisionEnter("ball");
+    Enter(floor, "ball");
     Assert.Equal(1, Spawns());
 
     for (var i = 0; i < 14; i++)
@@ -441,7 +482,7 @@ public unsafe class StarterContactEffectTests : IDisposable
       Step(floor, 0.5f);
     }
 
-    floor.onCollisionEnter("ball");
+    Enter(floor, "ball");
     Assert.Equal(2, Spawns());
   }
 
@@ -452,9 +493,9 @@ public unsafe class StarterContactEffectTests : IDisposable
     SetField(floor, "m_landingAfter", 1000f);
     Body("ball", new Vector3(0f, 1f, 0f));
 
-    floor.onCollisionEnter("ball");
+    Enter(floor, "ball");
     StayTicks(floor, "ball", 20, 0.5f);
-    floor.onCollisionEnter("ball");
+    Enter(floor, "ball");
 
     Assert.Equal(1, Spawns());
   }
@@ -515,15 +556,15 @@ public unsafe class StarterContactEffectTests : IDisposable
     }
 
     FakeNatives.SetString("World.spawnEffect", null);
-    floor.onCollisionEnter("b0");
+    Enter(floor, "b0");
     Assert.Single(Warnings());
 
     FakeNatives.SetString("World.spawnEffect", "puff");
-    floor.onCollisionEnter("b1");
+    Enter(floor, "b1");
     Assert.Single(Warnings());
 
     FakeNatives.SetString("World.spawnEffect", null);
-    floor.onCollisionEnter("b2");
+    Enter(floor, "b2");
     Assert.Equal(2, Warnings().Count);
   }
 }

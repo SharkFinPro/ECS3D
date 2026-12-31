@@ -579,9 +579,10 @@ void ScriptSystem::variableUpdateObjects(ObjectManager& objectManager)
 void ScriptSystem::dispatchCollisionEvent(ObjectManager& objectManager,
                                           const uuids::uuid& objectA,
                                           const uuids::uuid& objectB,
-                                          const CollisionEvent event)
+                                          const CollisionEvent event,
+                                          const CollisionContact* contact)
 {
-  if (!m_engine || (!m_attachedIndex.hasAnyAttached(objectA) && !m_attachedIndex.hasAnyAttached(objectB)))
+  if (!hasScripts(objectA, objectB))
   {
     return;
   }
@@ -591,14 +592,29 @@ void ScriptSystem::dispatchCollisionEvent(ObjectManager& objectManager,
   BindingContext::setObjectManager(&objectManager);
   const BindingContext::SpawnAttachScope spawnAttachScope(&attachSpawnedScripts, this);
 
-  dispatchCollisionTo(objectManager, objectA, objectB, event);
-  dispatchCollisionTo(objectManager, objectB, objectA, event);
+  dispatchCollisionTo(objectManager, objectA, objectB, event, contact);
+
+  std::optional<CollisionContact> mirrored;
+  if (contact)
+  {
+    mirrored = *contact;
+    mirrored->normal = -mirrored->normal;
+    mirrored->impulse = -mirrored->impulse;
+  }
+
+  dispatchCollisionTo(objectManager, objectB, objectA, event, mirrored ? &*mirrored : nullptr);
+}
+
+bool ScriptSystem::hasScripts(const uuids::uuid& objectA, const uuids::uuid& objectB) const
+{
+  return m_engine && (m_attachedIndex.hasAnyAttached(objectA) || m_attachedIndex.hasAnyAttached(objectB));
 }
 
 void ScriptSystem::dispatchCollisionTo(ObjectManager& objectManager,
                                        const uuids::uuid& target,
                                        const uuids::uuid& other,
-                                       const CollisionEvent event) const
+                                       const CollisionEvent event,
+                                       const CollisionContact* contact) const
 {
   if (!m_attachedIndex.hasAnyAttached(target))
   {
@@ -633,7 +649,7 @@ void ScriptSystem::dispatchCollisionTo(ObjectManager& objectManager,
 
     const auto className = script->getClassName();
     const auto timing = m_times->measure(className);
-    m_engine->onCollision(targetStr.c_str(), className.c_str(), otherStr.c_str(), eventCode);
+    m_engine->onCollision(targetStr.c_str(), className.c_str(), otherStr.c_str(), eventCode, contact);
   }
 }
 

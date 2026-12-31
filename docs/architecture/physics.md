@@ -89,7 +89,8 @@ A tick's enters, stays and exits are the diff of its touching object pairs again
 either side sees it overlap, when it is a pair of sleepers that touched before, or when it was only approaching and the
 solve bounced it, since such a pair may part without ever overlapping. Any other approaching pair raises nothing until
 it overlaps, normally the next tick, so a script hearing an enter finds the hit already solved: a body landing on
-static geometry has been stopped. A pair with a trigger collider is a trigger pair. An exit pair carries no colliders.
+static geometry has been stopped. A pair with a trigger collider is a trigger pair. A pair that changes kind while
+touching exits as the old kind and enters as the new. An exit pair carries no colliders.
 
 `CollisionSystem::contactOf` gives a solid pair's `CollisionContact` from the contact cache, measured only when asked:
 the points, their load-weighted average, the normal, the closing speed taken before anything was solved, and the

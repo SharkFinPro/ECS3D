@@ -2,6 +2,8 @@
 #define SCRIPTENGINE_H
 
 #include "ScriptRuntime.h"
+#include <glm/vec3.hpp>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
@@ -58,13 +60,13 @@ public:
 
   void variableUpdate(ScriptInstanceHandle handle) const override;
 
-  // Forward a collision event to one script instance. event matches CollisionEvent in ScriptSystem.h
-  // (0 = enter, 1 = stay, 2 = exit); kept as a raw int here so the ABI layer stays free of scripting's
-  // semantic enum.
+  // Forward a collision event to one script instance. event matches CollisionEvent in ScriptSystem.h; kept as a
+  // raw int here so the ABI layer stays free of scripting's semantic enum.
   void onCollision(const char* uuid,
                    const char* className,
                    const char* otherUuid,
-                   int event) const override;
+                   int event,
+                   const CollisionContact* contact) const override;
 
   // Forward a scene event to one scene script. event matches SceneEvent in ScriptSystem.h; kept as a raw
   // int for the same reason as onCollision.
@@ -136,7 +138,22 @@ private:
   using StopFn = void(*)(const char*, const char*);
   using FixedUpdateFn = void(*)(ScriptInstanceHandle, float);
   using VariableUpdateFn = void(*)(ScriptInstanceHandle);
-  using OnCollisionFn = void(*)(const char*, const char*, const char*, int);
+  // Mirrored by ScriptBridge.CollisionContactData.
+  struct NativeContact {
+    float point[3];
+    float normal[3];
+    float impulse[3];
+    float relativeSpeed;
+    std::int32_t pointCount;
+    const float* points;
+  };
+  static_assert(sizeof(glm::vec3) == 3 * sizeof(float));
+  static_assert(offsetof(NativeContact, point) == 0 && offsetof(NativeContact, normal) == 12 &&
+                offsetof(NativeContact, impulse) == 24 && offsetof(NativeContact, relativeSpeed) == 36 &&
+                offsetof(NativeContact, pointCount) == 40 && offsetof(NativeContact, points) == 48 &&
+                sizeof(NativeContact) == 56);
+
+  using OnCollisionFn = void(*)(const char*, const char*, const char*, int, const NativeContact*);
   using OnSceneEventFn = void(*)(const char*, const char*, int, const char*, int);
   using ReloadFn = bool(*)();
   using InitBridgeFn = void(*)(const char*, uint8_t);

@@ -50,6 +50,8 @@ namespace scriptSystemFixtures {
   struct RuntimeState {
     std::vector<std::string> calls;
     std::vector<SceneEventCall> sceneEvents;
+    // The contact of each onCollision call, in the order of the "collision" entries in calls.
+    std::vector<std::optional<CollisionContact>> contacts;
     // Runs inside onSceneEvent, standing in for a handler's side effects.
     std::function<void(const SceneEventCall&)> sceneEventHook;
     // Run inside start/stop (uuid, class name), standing in for a script that spawns objects.
@@ -224,9 +226,11 @@ namespace scriptSystemFixtures {
       }
     }
 
-    void onCollision(const char* uuid, const char* className, const char* otherUuid, int event) const override
+    void onCollision(const char* uuid, const char* className, const char* otherUuid, int event,
+                     const CollisionContact* contact) const override
     {
       m_state.calls.push_back(describe("collision", uuid, className) + "|" + otherUuid + "|" + std::to_string(event));
+      m_state.contacts.push_back(contact ? std::optional<CollisionContact>(*contact) : std::nullopt);
       runUpdateHook(className);
     }
 

@@ -273,12 +273,12 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
   public void OnCollision_ReachesTheMatchingHandlerWithTheOtherUuidIntact(int eventType, string expected)
   {
     var counter = Seed<Counter>("Counter");
-    delegate* unmanaged<IntPtr, IntPtr, IntPtr, int, void> onCollision = &Bridge.onCollision;
+    delegate* unmanaged<IntPtr, IntPtr, IntPtr, int, IntPtr, void> onCollision = &Bridge.onCollision;
     using var u = new NativeUtf8(Uuid);
     using var c = new NativeUtf8("Counter");
     using var other = new NativeUtf8("other-\u00e9");
 
-    onCollision(u.Ptr, c.Ptr, other.Ptr, eventType);
+    onCollision(u.Ptr, c.Ptr, other.Ptr, eventType, IntPtr.Zero);
 
     Assert.Equal(new[] { expected }, counter.Collisions);
   }
@@ -287,15 +287,15 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
   public void OnCollision_UnknownEventTypeDoesNothing()
   {
     var counter = Seed<Counter>("Counter");
-    delegate* unmanaged<IntPtr, IntPtr, IntPtr, int, void> onCollision = &Bridge.onCollision;
+    delegate* unmanaged<IntPtr, IntPtr, IntPtr, int, IntPtr, void> onCollision = &Bridge.onCollision;
     using var u = new NativeUtf8(Uuid);
     using var c = new NativeUtf8("Counter");
     using var other = new NativeUtf8(Other);
 
-    onCollision(u.Ptr, c.Ptr, other.Ptr, 9);
+    onCollision(u.Ptr, c.Ptr, other.Ptr, 9, IntPtr.Zero);
     Assert.Empty(counter.Collisions);
 
-    onCollision(u.Ptr, c.Ptr, other.Ptr, 0);
+    onCollision(u.Ptr, c.Ptr, other.Ptr, 0, IntPtr.Zero);
     Assert.Single(counter.Collisions);
   }
 

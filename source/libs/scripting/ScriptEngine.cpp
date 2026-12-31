@@ -298,12 +298,29 @@ void ScriptEngine::variableUpdate(const ScriptInstanceHandle handle) const
 void ScriptEngine::onCollision(const char* uuid,
                                const char* className,
                                const char* otherUuid,
-                               const int event) const
+                               const int event,
+                               const CollisionContact* contact) const
 {
-  if (m_onCollision)
+  if (!m_onCollision)
   {
-    m_onCollision(uuid, className, otherUuid, event);
+    return;
   }
+
+  if (!contact)
+  {
+    m_onCollision(uuid, className, otherUuid, event, nullptr);
+    return;
+  }
+
+  const NativeContact native{
+    { contact->point.x, contact->point.y, contact->point.z },
+    { contact->normal.x, contact->normal.y, contact->normal.z },
+    { contact->impulse.x, contact->impulse.y, contact->impulse.z },
+    contact->relativeSpeed,
+    static_cast<std::int32_t>(contact->points.size()),
+    contact->points.empty() ? nullptr : &contact->points.front().x
+  };
+  m_onCollision(uuid, className, otherUuid, event, &native);
 }
 
 void ScriptEngine::onSceneEvent(const char* sceneUuid,
