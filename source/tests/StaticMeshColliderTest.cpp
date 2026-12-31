@@ -66,6 +66,7 @@ namespace {
     collider.setLayer(5);
     collider.setMask(0x21u);
     collider.setBounciness(0.7f);
+    collider.setMaterial(*uuids::uuid::from_string("87654321-4321-4321-4321-cba987654321"));
   }
 
   net::Message packed(const StaticMeshCollider& collider)
@@ -117,6 +118,7 @@ namespace {
     message.write(uint32_t{ 0 });
     message.write(uint32_t{ 1 });
     message.write(bounciness);
+    message.write(uuids::uuid{});
     return message;
   }
 }
@@ -197,6 +199,7 @@ TEST(StaticMeshCollider, KeepsItsMeshAndSettingsThroughJsonAndTheWire)
   EXPECT_EQ(json.at("triangleCount"), 1);
   EXPECT_EQ(json.at("mesh"), encodedMesh(positions, indices));
   EXPECT_EQ(json.at("bounciness"), 0.7f);
+  EXPECT_EQ(json.at("material"), "87654321-4321-4321-4321-cba987654321");
 
   auto [loadedObject, loaded] = makeCollider(false);
   loaded->loadFromJSON(json);
@@ -326,7 +329,7 @@ TEST(StaticMeshCollider, ItsObjectsRigidBodyIsIgnoredAndNothingCollidesWithIt)
   expectNear(fixtures::positionOf(inside), { 0, 0.5f, 0 });
 }
 
-TEST(StaticMeshCollider, NoShapeOverlapsItOrMeetsItWhenCastYet)
+TEST(StaticMeshCollider, OnlyASphereShapeOverlapsItAndNoCastMeetsIt)
 {
   const auto scene = fixtures::makeScene();
   const auto mesh = fixtures::addObject(scene, "Mesh");
@@ -336,7 +339,7 @@ TEST(StaticMeshCollider, NoShapeOverlapsItOrMeetsItWhenCastYet)
 
   // Over the world's origin, where the narrow phase's stand-in for a mesh is.
   const glm::vec3 center(0.5f);
-  EXPECT_TRUE(shapeFixtures::overlapping(scene, shapeFixtures::sphereShape(center, 2.0f)).empty());
+  EXPECT_EQ(shapeFixtures::overlapping(scene, shapeFixtures::sphereShape(center, 2.0f)).size(), 1u);
   EXPECT_TRUE(shapeFixtures::overlapping(scene, shapeFixtures::boxShape(center, glm::vec3(1))).empty());
   EXPECT_TRUE(shapeFixtures::overlapping(scene, shapeFixtures::capsuleShape(center, 1.0f)).empty());
 
