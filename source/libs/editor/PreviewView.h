@@ -10,7 +10,8 @@ namespace vke {
   class RenderingManager;
 }
 
-// A second view of the renderer that shows one thing alone: the view and the camera circling it. open() and close() may only run between frames, never from a view's overlay.
+// A second view of the renderer that shows one thing alone: the view and the camera circling it. open() and close()
+// may only run between frames, never from a view's overlay.
 class PreviewView {
 public:
   PreviewView() = default;
