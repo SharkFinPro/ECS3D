@@ -78,6 +78,7 @@ namespace {
     message.write(false);
     message.write(uint32_t{ 0 });
     message.write(uint32_t{ 0xFFFFFFFFu });
+    message.write(0.0f);
   }
 
   // MessageReader underflow is also a runtime_error, so the text says which check threw.
