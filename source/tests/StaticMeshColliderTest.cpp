@@ -326,7 +326,7 @@ TEST(StaticMeshCollider, ItsObjectsRigidBodyIsIgnoredAndNothingCollidesWithIt)
   expectNear(fixtures::positionOf(inside), { 0, 0.5f, 0 });
 }
 
-TEST(StaticMeshCollider, OnlyASphereShapeOverlapsItYet)
+TEST(StaticMeshCollider, OnlyASphereShapeOverlapsItAndNoCastMeetsIt)
 {
   const auto scene = fixtures::makeScene();
   const auto mesh = fixtures::addObject(scene, "Mesh");
@@ -339,6 +339,12 @@ TEST(StaticMeshCollider, OnlyASphereShapeOverlapsItYet)
   EXPECT_EQ(shapeFixtures::overlapping(scene, shapeFixtures::sphereShape(center, 2.0f)).size(), 1u);
   EXPECT_TRUE(shapeFixtures::overlapping(scene, shapeFixtures::boxShape(center, glm::vec3(1))).empty());
   EXPECT_TRUE(shapeFixtures::overlapping(scene, shapeFixtures::capsuleShape(center, 1.0f)).empty());
+
+  for (const auto& shape : { shapeFixtures::sphereShape({ 0.5f, 5, 0 }), shapeFixtures::boxShape({ 0.5f, 5, 0 }),
+                             shapeFixtures::capsuleShape({ 0.5f, 5, 0 }) })
+  {
+    EXPECT_FALSE(shapeFixtures::cast(scene, shape, { 0, -1, 0 }).has_value());
+  }
 }
 
 namespace {
