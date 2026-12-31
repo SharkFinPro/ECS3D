@@ -74,7 +74,11 @@ RigidBodyBindings RigidBodyBindingsProvider::getBindings()
     .getGravity = &bindGetGravity,
     .setGravity = &bindSetGravity,
     .getDoGravity = &bindGetDoGravity,
-    .setDoGravity = &bindSetDoGravity
+    .setDoGravity = &bindSetDoGravity,
+    .getLinearDamping = &bindGetLinearDamping,
+    .setLinearDamping = &bindSetLinearDamping,
+    .getAngularDamping = &bindGetAngularDamping,
+    .setAngularDamping = &bindSetAngularDamping
   };
 }
 
@@ -252,6 +256,54 @@ void RigidBodyBindingsProvider::bindSetDoGravity(const char* uuid, const bool do
   rigidBody->setDoGravity(doGravity);
 
   if (valueChanged(before, rigidBody->getDoGravity()))
+  {
+    BindingContext::recordComponentEdit(objectUUID, rigidBody);
+  }
+}
+
+float RigidBodyBindingsProvider::bindGetLinearDamping(const char* uuid)
+{
+  const auto rigidBody = find(uuid);
+  return rigidBody ? rigidBody->getLinearDamping() : 0.0f;
+}
+
+void RigidBodyBindingsProvider::bindSetLinearDamping(const char* uuid, const float damping)
+{
+  uuids::uuid objectUUID;
+  const auto rigidBody = find(uuid, &objectUUID);
+  if (!rigidBody)
+  {
+    return;
+  }
+
+  const auto before = rigidBody->getLinearDamping();
+  rigidBody->setLinearDamping(damping);
+
+  if (valueChanged(before, rigidBody->getLinearDamping()))
+  {
+    BindingContext::recordComponentEdit(objectUUID, rigidBody);
+  }
+}
+
+float RigidBodyBindingsProvider::bindGetAngularDamping(const char* uuid)
+{
+  const auto rigidBody = find(uuid);
+  return rigidBody ? rigidBody->getAngularDamping() : 0.0f;
+}
+
+void RigidBodyBindingsProvider::bindSetAngularDamping(const char* uuid, const float damping)
+{
+  uuids::uuid objectUUID;
+  const auto rigidBody = find(uuid, &objectUUID);
+  if (!rigidBody)
+  {
+    return;
+  }
+
+  const auto before = rigidBody->getAngularDamping();
+  rigidBody->setAngularDamping(damping);
+
+  if (valueChanged(before, rigidBody->getAngularDamping()))
   {
     BindingContext::recordComponentEdit(objectUUID, rigidBody);
   }

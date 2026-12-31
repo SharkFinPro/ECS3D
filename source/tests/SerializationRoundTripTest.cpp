@@ -183,6 +183,8 @@ namespace {
     rigidBody->setMass(12.5f);
     rigidBody->setFriction(0.4f);
     rigidBody->setGravity(9.81f);
+    rigidBody->setLinearDamping(0.2f);
+    rigidBody->setAngularDamping(1.75f);
     rigidBody->setDoGravity(false);
     rigidBody->setVelocity({ 1.0f, 2.0f, 3.0f });
     rigidBody->setAngularVelocity({ 0.5f, 0.0f, -0.5f });
