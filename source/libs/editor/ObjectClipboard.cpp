@@ -106,7 +106,8 @@ namespace {
     {
       require(values[axis].is_number(), malformed);
       const auto value = values[axis].get<double>();
-      require(std::abs(value) <= std::numeric_limits<float>::max(), "A position, rotation or scale in it is too large.");
+      require(std::abs(value) <= std::numeric_limits<float>::max(),
+              "A position, rotation or scale in it is too large.");
       result[axis] = static_cast<float>(value);
     }
 
