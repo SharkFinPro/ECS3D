@@ -192,6 +192,7 @@ add_executable(${PROJECT_NAME}
   WorldBindingsTest.cpp
   ModelFileReferencesTest.cpp
   WorldDestroyTest.cpp
+  WorldSceneBindingsTest.cpp
   MeshCheckTest.cpp
   ModelImportCheckTest.cpp
   ProjectErrorListTest.cpp
@@ -239,6 +240,7 @@ add_executable(${PROJECT_NAME}
   ScriptClassAssetsTest.cpp
   ScriptSystemLifecycleTest.cpp
   ScriptSystemFaultsTest.cpp
+  ScriptSystemSceneChangeTest.cpp
   ScriptSystemSceneScriptTest.cpp
   ScriptSystemOrphanSweepTest.cpp
   ScriptSystemSceneEventsTest.cpp

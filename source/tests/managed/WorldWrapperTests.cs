@@ -500,6 +500,21 @@ public class WorldWrapperTests : IDisposable
   }
 
   [Fact]
+  public void LoadScene_PassesTheNameAndTheCarriedUuids()
+  {
+    FakeNatives.Set("World.loadScene", true);
+
+    Assert.True(World.loadScene("Level", "u-1", "u-2"));
+    Assert.True(World.loadScene("Level"));
+    Assert.True(World.loadScene("Level", ""));
+
+    Assert.Equal(new[]
+    {
+      "World.loadScene(Level,u-1,u-2)", "World.loadScene(Level,)", "World.loadScene(Level,(empty))"
+    }, FakeNatives.Calls);
+  }
+
+  [Fact]
   public void SpawnUnderAParent_PlacesInWorldSpaceThenMovesIt()
   {
     FakeNatives.Set("World.objectExists", true);

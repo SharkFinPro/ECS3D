@@ -94,7 +94,9 @@ public:
   // own bookkeeping, so the ObjectManager overloads above never see or stop one.
   void start(SceneAsset& scene);
 
-  void stop(SceneAsset& scene);
+  // Objects in carried are moving to the next scene: their instances are left attached and started, and their
+  // faults and fields are kept.
+  void stop(SceneAsset& scene, const std::unordered_set<uuids::uuid>& carried = {});
 
   void fixedUpdate(SceneAsset& scene, float dt);
 
@@ -249,7 +251,7 @@ private:
   void dropFault(const uuids::uuid& owner, const std::string& className);
 
   // Drops every fault and failed attach, so a script still in the scene is tried, and listed, again.
-  void forgetFailures();
+  void forgetFailures(const std::unordered_set<uuids::uuid>& kept = {});
 
   // syncFields refreshes the data blobs of whatever the caller drives, right before a reload discards the
   // live instances.
@@ -259,7 +261,7 @@ private:
   // The per-object passes shared by the ObjectManager and SceneAsset entry points.
   void startObjects(ObjectManager& objectManager);
 
-  void stopObjects(ObjectManager& objectManager);
+  void stopObjects(ObjectManager& objectManager, const std::unordered_set<uuids::uuid>& carried = {});
 
   void fixedUpdateObjects(ObjectManager& objectManager, float dt);
 

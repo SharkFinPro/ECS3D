@@ -102,6 +102,13 @@ internal static unsafe class FakeWorldNatives
   }
 
   [UnmanagedCallersOnly]
+  private static byte WorldLoadScene(IntPtr name, IntPtr carried)
+  {
+    Rec("World.loadScene", name, carried);
+    return Flag("World.loadScene");
+  }
+
+  [UnmanagedCallersOnly]
   private static IntPtr WorldSpawnEffect(IntPtr effect, float x, float y, float z, float rx, float ry, float rz)
   {
     Rec("World.spawnEffect", effect, x, y, z, rx, ry, rz);
@@ -192,6 +199,8 @@ internal static unsafe class FakeWorldNatives
     getChildren = &WorldGetChildren,
     findChild = &WorldFindChild,
     setParent = (delegate* unmanaged<IntPtr, IntPtr, bool, bool>)
-      (void*)(delegate* unmanaged<IntPtr, IntPtr, byte, byte>)&WorldSetParent
+      (void*)(delegate* unmanaged<IntPtr, IntPtr, byte, byte>)&WorldSetParent,
+    loadScene = (delegate* unmanaged<IntPtr, IntPtr, bool>)
+      (void*)(delegate* unmanaged<IntPtr, IntPtr, byte>)&WorldLoadScene
   };
 }

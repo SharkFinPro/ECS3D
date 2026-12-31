@@ -98,7 +98,8 @@ WorldBindings WorldBindingsProvider::getBindings()
     .getParent = &bindGetParent,
     .getChildren = &bindGetChildren,
     .findChild = &bindFindChild,
-    .setParent = &bindSetParent
+    .setParent = &bindSetParent,
+    .loadScene = &bindLoadScene
   };
 }
 

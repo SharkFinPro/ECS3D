@@ -167,11 +167,15 @@ void ScriptSystem::dropFault(const uuids::uuid& owner, const std::string& classN
   m_faults.pop_back();
 }
 
-void ScriptSystem::forgetFailures()
+void ScriptSystem::forgetFailures(const std::unordered_set<uuids::uuid>& kept)
 {
   collectFaults();
-  m_faults.clear();
+  std::erase_if(m_faults, [&kept](const ScriptFault& fault) { return !kept.contains(fault.owner); });
   m_faultIndex.clear();
+  for (std::size_t index = 0; index < m_faults.size(); ++index)
+  {
+    m_faultIndex.emplace(cacheKey(m_faults[index].owner, m_faults[index].className), index);
+  }
   m_unresolved.clear();
   m_unresolvedSceneScripts.clear();
 }
@@ -249,7 +253,7 @@ void ScriptSystem::stop(ObjectManager& objectManager)
   forgetFailures();
 }
 
-void ScriptSystem::stop(SceneAsset& scene)
+void ScriptSystem::stop(SceneAsset& scene, const std::unordered_set<uuids::uuid>& carried)
 {
   if (!m_engine)
   {
@@ -263,7 +267,7 @@ void ScriptSystem::stop(SceneAsset& scene)
   dispatchSceneEvent(scene, SceneEvent::unloading);
 
   // Object scripts first, then the scene's, so a scene script outlives everything it coordinates.
-  stopObjects(*objectManager);
+  stopObjects(*objectManager, carried);
 
   for (const auto& script : std::vector(scene.getScripts()))
   {
@@ -282,10 +286,10 @@ void ScriptSystem::stop(SceneAsset& scene)
   }
 
   detachSceneScriptOrphans(scene);
-  forgetFailures();
+  forgetFailures(carried);
 }
 
-void ScriptSystem::stopObjects(ObjectManager& objectManager)
+void ScriptSystem::stopObjects(ObjectManager& objectManager, const std::unordered_set<uuids::uuid>& carried)
 {
   // Spawns from a script callback are deferred while this loop runs; see fixedUpdate.
   const ObjectManager::ScriptPassGuard scriptPassGuard(objectManager);
@@ -296,6 +300,11 @@ void ScriptSystem::stopObjects(ObjectManager& objectManager)
 
   for (const auto& object : objects)
   {
+    if (carried.contains(object->getUUID()))
+    {
+      continue;
+    }
+
     for (const auto& scriptComponent : object->getScripts())
     {
       const auto script = std::dynamic_pointer_cast<Script>(scriptComponent);
@@ -322,7 +331,7 @@ void ScriptSystem::stopObjects(ObjectManager& objectManager)
   }
 
   // Anything still attached belongs to a Script component or an object that left the scene during the
-  // run; the loop above cannot reach it, so the sweep is what leaves m_attached empty.
+  // run; the loop above cannot reach it, so the sweep is what leaves only carried instances in m_attached.
   detachOrphans(objectManager);
 }
 

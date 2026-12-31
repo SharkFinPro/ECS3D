@@ -44,6 +44,7 @@ struct WorldBindings
   const char*(*getChildren)(const char* uuid);
   const char*(*findChild)(const char* uuid, const char* name);
   bool(*setParent)(const char* uuid, const char* parentUuid, bool keepWorldTransform);
+  bool(*loadScene)(const char* name, const char* carriedUuids);
 };
 
 class WorldBindingsProvider {
@@ -115,6 +116,11 @@ private:
   // marked-for-deletion object or parent, a loop, or a tree deeper than maxObjectDepth. The parent the object
   // already has is accepted and changes nothing.
   static bool bindSetParent(const char* uuid, const char* parentUuid, bool keepWorldTransform);
+
+  // Records a scene change for the app to make after the tick, carrying the objects in carriedUuids (comma
+  // separated). False, recording nothing, for a scene that is not running or a name no scene has; a carried uuid
+  // that names no live object is left out with a warning.
+  static bool bindLoadScene(const char* name, const char* carriedUuids);
 
   // Ray/overlap queries delegate to the sim implementation the app injected into BindingContext. Both
   // return a comma-delimited string the managed side parses: raycast -> "uuid,dist,px,py,pz,nx,ny,nz" (or
