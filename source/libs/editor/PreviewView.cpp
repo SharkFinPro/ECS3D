@@ -1,8 +1,5 @@
 #include "PreviewView.h"
 #include <Log.h>
-#include <ModelFraming.h>
-#include <VulkanEngine/components/lighting/LightingManager.h>
-#include <VulkanEngine/components/lighting/lights/DirectionalLight.h>
 #include <VulkanEngine/components/renderingManager/RenderingManager.h>
 #include <imgui.h>
 #include <exception>
@@ -71,27 +68,6 @@ void PreviewView::applyCamera() const
   {
     m_view->setCameraParameters(m_camera.position(), m_camera.viewMatrix());
   }
-}
-
-void PreviewView::submitLight(vke::LightingManager& lighting)
-{
-  if (!m_view)
-  {
-    return;
-  }
-
-  const glm::vec3 direction = modelFraming::keyLightDirection(m_camera.position(), m_camera.target());
-
-  if (!m_light)
-  {
-    // Moderate, since a scene's own light never adds to it and white should not clip.
-    m_light = std::dynamic_pointer_cast<vke::DirectionalLight>(
-      lighting.createDirectionalLight(direction, glm::vec3(1.0f), 0.3f, 0.7f, 0.15f));
-    m_light->setCastsShadows(false);
-  }
-
-  m_light->setDirection(direction);
-  lighting.renderLight(m_light, m_view->getViewMask());
 }
 
 void PreviewView::handleWindowInput(const vke::ViewRect& rect)

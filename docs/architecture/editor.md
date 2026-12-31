@@ -242,15 +242,15 @@ A selected model is drawn live in the Inspector by `ModelPreview`, a second `Pre
 orbits, the wheel zooms (and does not scroll the Inspector), double-click reframes. The view is made the first time it
 is drawn and destroyed once no model is selected. The model is drawn at the origin, scaled to one size
 (`ModelFraming.h`), in the built-in white texture. The view renders on request: `PreviewRenderGate` asks for a few frames
-after a change (model, reload, camera, size, lighting detail, ray tracing) and while the mesh is still changing its
-levels of detail, and none while idle; the renderer itself renders a view whose size or sample count changed. The model
+after a change (model, reload, camera, size, lighting detail, ray tracing, level of detail) and while the mesh is still
+changing its levels, and none while idle; the renderer itself renders a view whose size or sample count changed. The model
 and its light are submitted every frame the image is placed, so a frame the renderer adds is complete.
 
 A preview shows one thing alone, through view masks. `EditorApp::syncPreviewViews` passes every live preview's mask to
 `RenderSystem::setSceneViewMask`, which every scene submission and scene light takes (with no preview the mask stays
-all views, so hidden objects shadow as before). Each preview's own directional light (`PreviewView::submitLight`, beside
-the camera, casting no shadows) lights that view alone, and the views draw no grid. Particles are unlit, so the light
-shows only on the model.
+all views, so hidden objects shadow as before). The views draw no grid. The model has its own directional light
+(`ModelPreview::submitLight`, beside the camera, casting no shadows) that lights its view alone; particles are unlit, so
+the Particle Preview has none.
 
 The Hinge Joint section (`components/HingeJointEditor.cpp`) edits `connectedObject` through a combo whose entries the
 headless `HingeJointChoices.h` builds only while the combo is open: "(World)" (the nil uuid) first, then every object

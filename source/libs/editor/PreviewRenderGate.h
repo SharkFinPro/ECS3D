@@ -18,6 +18,11 @@ struct PreviewLook {
   float height = 0.0f;
   int lightingDetail = 0;
   bool rayTracing = false;
+  // What decides the level of detail drawn: the renderer's setting, and what the mesh has made and holds.
+  float lodPixelError = 0.0f;
+  std::uint32_t lodFinestLevel = 0;
+  std::uint32_t meshLodCount = 0;
+  std::uint32_t meshFinestResidentLevel = 0;
 
   bool operator==(const PreviewLook&) const = default;
 };

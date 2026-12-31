@@ -40,7 +40,11 @@ TEST(PreviewRenderGateTest, EveryPartOfTheLookIsAChange)
     +[](PreviewLook& look) { look.width = 301.0f; },
     +[](PreviewLook& look) { look.height = 201.0f; },
     +[](PreviewLook& look) { look.lightingDetail = 1; },
-    +[](PreviewLook& look) { look.rayTracing = true; }
+    +[](PreviewLook& look) { look.rayTracing = true; },
+    +[](PreviewLook& look) { look.lodPixelError = 2.0f; },
+    +[](PreviewLook& look) { look.lodFinestLevel = 1; },
+    +[](PreviewLook& look) { look.meshLodCount = 3; },
+    +[](PreviewLook& look) { look.meshFinestResidentLevel = 1; }
   };
 
   for (const auto change : changes)

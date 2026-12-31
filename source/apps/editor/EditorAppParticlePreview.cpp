@@ -5,7 +5,6 @@
 #include <RenderSystem.h>
 #include <Selection.h>
 #include <VulkanEngine/VulkanEngine.h>
-#include <VulkanEngine/components/lighting/LightingManager.h>
 #include <VulkanEngine/components/renderingManager/RenderingManager.h>
 #include <VulkanEngine/components/renderingManager/View.h>
 #include <VulkanEngine/components/renderingManager/ViewMask.h>
@@ -192,7 +191,6 @@ void EditorApp::drawParticlePreviewPanel(const ObjectManager* objectManager)
   m_particlePanelControls.retarget(effect);
 
   m_particlePanelView.applyCamera();
-  m_particlePanelView.submitLight(*m_renderer->getLightingManager());
   m_renderSystem->drawIsolatedParticleEffect(*m_assetCache, effect, m_particlePanelControls.takeOverride(),
                                              m_particlePanelView.mask());
 }

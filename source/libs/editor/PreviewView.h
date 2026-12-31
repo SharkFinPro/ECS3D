@@ -7,13 +7,10 @@
 #include <memory>
 
 namespace vke {
-  class DirectionalLight;
-  class LightingManager;
   class RenderingManager;
 }
 
-// A second view of the renderer that shows one thing alone: the view, the camera circling it and the light that is its
-// only one. open() and close() may only run between frames, never from a view's overlay.
+// A second view of the renderer that shows one thing alone: the view and the camera circling it. open() and close() may only run between frames, never from a view's overlay.
 class PreviewView {
 public:
   PreviewView() = default;
@@ -44,9 +41,6 @@ public:
 
   void applyCamera() const;
 
-  // Submits the preview's own light to this view alone, from beside the camera. Each frame the view is used.
-  void submitLight(vke::LightingManager& lighting);
-
   // Orbit and zoom for a view in its own window, called from its overlay.
   void handleWindowInput(const vke::ViewRect& rect);
 
@@ -56,7 +50,6 @@ public:
 private:
   std::shared_ptr<vke::RenderingManager> m_rendering;
   std::shared_ptr<vke::View> m_view;
-  std::shared_ptr<vke::DirectionalLight> m_light;
   OrbitCamera m_camera;
   bool m_orbiting = false;
 };

@@ -9,6 +9,7 @@
 #include <optional>
 
 namespace vke {
+  class DirectionalLight;
   class RenderObject;
 }
 
@@ -39,12 +40,16 @@ private:
 
   void releaseObject();
 
+  // Submits the preview's own light to its view alone, from beside the camera.
+  void submitLight();
+
   void requestFrames();
 
   std::shared_ptr<GpuAssetCache> m_assetCache;
   PreviewView m_preview;
   PreviewRenderGate m_gate;
   std::shared_ptr<vke::RenderObject> m_object;
+  std::shared_ptr<vke::DirectionalLight> m_light;
   std::uint64_t m_objectResetCount = 0;
   // The model the camera was framed for, kept while the view is closed so that it is looked at as it was left.
   uuids::uuid m_model;

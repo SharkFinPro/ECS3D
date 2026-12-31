@@ -6,6 +6,8 @@
 #include <VulkanEngine/components/assets/objects/Model.h>
 #include <VulkanEngine/components/assets/objects/RenderObject.h>
 #include <VulkanEngine/components/lighting/LightingManager.h>
+#include <VulkanEngine/components/lighting/lights/DirectionalLight.h>
+#include <VulkanEngine/components/renderingManager/LevelOfDetail.h>
 #include <VulkanEngine/components/renderingManager/RenderingManager.h>
 #include <VulkanEngine/components/renderingManager/renderer3D/Renderer3D.h>
 #include <imgui.h>
@@ -102,6 +104,20 @@ void ModelPreview::sync(const std::optional<uuids::uuid>& selectedModel)
   {
     releaseObject();
     m_preview.close();
+    return;
+  }
+
+  // The object of before a reset holds the old mesh, also while the Inspector is hidden.
+  if (m_object && m_objectResetCount != m_assetCache->getResetCount())
+  {
+    releaseObject();
+  }
+
+  // A reload can leave a model that no longer loads.
+  if (m_preview.isOpen() && !m_assetCache->getModel(m_model))
+  {
+    releaseObject();
+    m_preview.close();
   }
 }
 
@@ -125,11 +141,29 @@ void ModelPreview::submit()
   const auto renderer = m_assetCache->getRenderer();
 
   m_preview.applyCamera();
-  m_preview.submitLight(*renderer->getLightingManager());
+  submitLight();
   renderer->getRenderingManager()->getRenderer3D()->renderObject(m_object, vke::PipelineType::object, nullptr,
                                                                  m_preview.mask());
 
   requestFrames();
+}
+
+void ModelPreview::submitLight()
+{
+  auto& lighting = *m_assetCache->getRenderer()->getLightingManager();
+  auto& camera = m_preview.camera();
+  const glm::vec3 direction = modelFraming::keyLightDirection(camera.position(), camera.target());
+
+  if (!m_light)
+  {
+    // Moderate, since a scene's own light never adds to it and white should not clip.
+    m_light = std::dynamic_pointer_cast<vke::DirectionalLight>(
+      lighting.createDirectionalLight(direction, glm::vec3(1.0f), 0.3f, 0.7f, 0.15f));
+    m_light->setCastsShadows(false);
+  }
+
+  m_light->setDirection(direction);
+  lighting.renderLight(m_light, m_preview.mask());
 }
 
 void ModelPreview::frameModel(const uuids::uuid& model)
@@ -172,6 +206,8 @@ void ModelPreview::requestFrames()
   const auto& mesh = m_object->getModel();
   auto& camera = m_preview.camera();
 
+  const auto& levelOfDetail = renderer->getRenderingManager()->getLevelOfDetail();
+
   const PreviewLook look{
     .model = m_model,
     .mesh = mesh.get(),
@@ -182,7 +218,11 @@ void ModelPreview::requestFrames()
     .width = m_width,
     .height = m_height,
     .lightingDetail = static_cast<int>(renderer->getLightingManager()->getLightingDetail()),
-    .rayTracing = renderer->getRenderingManager()->isRayTracingEnabled()
+    .rayTracing = renderer->getRenderingManager()->isRayTracingEnabled(),
+    .lodPixelError = levelOfDetail.pixelError,
+    .lodFinestLevel = levelOfDetail.finestLevel,
+    .meshLodCount = mesh->getLodCount(),
+    .meshFinestResidentLevel = mesh->getFinestResidentLevel()
   };
 
   const bool streaming = mesh->getResidentLevelsStatus() == vke::ResidentLevelsStatus::changing;
