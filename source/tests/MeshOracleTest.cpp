@@ -326,7 +326,7 @@ namespace {
       transformOf(*bodies.back())->setPosition({ 100, 100, 100 });
     }
 
-    for (int g = 0; g < 16; ++g)
+    for (int g = 0; g < 60; ++g)
     {
       const Ground ground(random, g % 2 == 0 ? 0.02f : 0.12f);
       const auto mesh = scene.mesh(ground.geometry);
@@ -342,7 +342,8 @@ namespace {
 
     EXPECT_EQ(faults.uncovered.count, 0) << faults.uncovered.first;
     // A face's depth is to its plane, which beside a fold is a little more than to the ground.
-    EXPECT_LE(faults.tooDeep.count, 12) << faults.tooDeep.first;
+    // About 6 in 1000 poses of a still body, and 4 of a moving one, over many seeds.
+    EXPECT_LE(faults.tooDeep.count, moving ? 15 : 27) << faults.tooDeep.first;
     EXPECT_LE(faults.offSurface.count, 3) << faults.offSurface.first;
     EXPECT_EQ(faults.torque.count, 0) << faults.torque.first;
     EXPECT_EQ(faults.doubled.count, 0) << faults.doubled.first;
