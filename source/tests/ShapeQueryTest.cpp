@@ -21,9 +21,186 @@ namespace {
   const glm::vec3 down{ 0, -1, 0 };
   const glm::vec3 up{ 0, 1, 0 };
 
-  std::vector<QueryShape> shapes(const glm::vec3& center)
+  enum class Target { sphere, box, capsule, cylinder, hull };
+
+  struct Placed {
+    std::shared_ptr<Object> object;
+    std::shared_ptr<terrain::TerrainVolume> volume;
+    // Highest point, above which the probes start.
+    glm::vec3 top;
+  };
+
+  Placed addTarget(const Scene& scene, const Target target)
   {
-    return { sphereShape(center), boxShape(center), capsuleShape(center) };
+    if (target == Target::box)
+    {
+      return { addBox(scene, glm::vec3(0)), nullptr, { 0, 1, 0 } };
+    }
+
+    const auto object = fixtures::addObject(scene, "Target", glm::vec3(0));
+    switch (target)
+    {
+      case Target::sphere:
+        fixtures::addSphereCollider(object, 1.0f);
+        return { object, nullptr, { 0, 1, 0 } };
+      case Target::capsule:
+        fixtures::addCapsuleCollider(object, 1.0f, 4.0f);
+        return { object, nullptr, { 0, 2, 0 } };
+      case Target::cylinder:
+        fixtures::addCylinderCollider(object, 1.0f, 2.0f);
+        return { object, nullptr, { 0, 1, 0 } };
+      default:
+        object->addComponent(std::make_shared<ConvexMeshCollider>());
+        return { object, nullptr, { 0, 1, 0 } };
+    }
+  }
+
+  struct Probe {
+    const char* name;
+    QueryShape shape;
+    // From its center to its lowest point.
+    float reach;
+  };
+
+  std::vector<Probe> probes(const glm::vec3& center)
+  {
+    return { { "sphere", sphereShape(center), 0.5f }, { "box", boxShape(center), 0.5f },
+             { "capsule", capsuleShape(center), 1.0f } };
+  }
+
+  void expectHit(const std::optional<QueryHit>& hit, const float distance, const glm::vec3& normal,
+                 const float height)
+  {
+    ASSERT_TRUE(hit.has_value());
+    EXPECT_NEAR(hit->distance, distance, tolerance);
+    EXPECT_NEAR(glm::length(hit->normal), 1.0f, 1e-3f);
+    EXPECT_GT(glm::dot(hit->normal, normal), 0.999f);
+    EXPECT_NEAR(hit->point.y, height, 5e-3f);
+  }
+}
+
+TEST(ShapeQueryTest, EveryShapeCastsDownOntoEveryCollider)
+{
+  for (const auto target : { Target::sphere, Target::box, Target::capsule, Target::cylinder, Target::hull })
+  {
+    const auto scene = makeScene();
+    const auto placed = addTarget(scene, target);
+    for (const auto& [name, shape, reach] : probes(placed.top + glm::vec3(0, 8, 0)))
+    {
+      SCOPED_TRACE(std::string(name) + " onto target " + std::to_string(static_cast<int>(target)));
+      for (const float length : { 20.0f, 1.0e6f })
+      {
+        const auto hit = cast(scene, shape, down, length);
+        expectHit(hit, 8.0f - reach, up, placed.top.y);
+        EXPECT_EQ(hit.value_or(QueryHit{}).object, placed.object->getUUID());
+      }
+
+      EXPECT_FALSE(cast(scene, shape, down, 8.0f - reach - 0.05f).has_value());
+      EXPECT_FALSE(cast(scene, shape, up).has_value()) << "behind the start";
+    }
+  }
+}
+
+TEST(ShapeQueryTest, AThinWallIsNotSkippedAtLongRange)
+{
+  const auto scene = makeScene();
+  const auto wall = addBox(scene, { 1000, 0, 0 }, { 0.005f, 5, 5 });
+
+  for (const auto& [name, shape, reach] : probes(glm::vec3(0)))
+  {
+    SCOPED_TRACE(name);
+    const auto hit = cast(scene, shape, { 1, 0, 0 }, 1.0e6f);
+    ASSERT_TRUE(hit.has_value());
+    EXPECT_NEAR(hit->distance, 1000.0f - 0.005f - 0.5f, tolerance);
+    EXPECT_GT(-hit->normal.x, 0.999f);
+  }
+}
+
+TEST(ShapeQueryTest, ACapsulePassesAGapWiderThanItAndIsStoppedByANarrowerOne)
+{
+  for (const float gap : { 1.2f, 0.8f })
+  {
+    const auto scene = makeScene();
+    addBox(scene, { -1.0f - gap * 0.5f, 0, 5 });
+    addBox(scene, { 1.0f + gap * 0.5f, 0, 5 });
+
+    const auto hit = cast(scene, capsuleShape(glm::vec3(0), 0.5f, 1.0f), { 0, 0, 1 }, 20.0f);
+    EXPECT_EQ(hit.has_value(), gap < 1.0f) << "gap " << gap;
+    if (hit)
+    {
+      // The round side reaches the wall's inner corner later than the flat front would.
+      EXPECT_NEAR(hit->distance, 4.0f - std::sqrt(0.25f - 0.16f), tolerance);
+    }
+  }
+}
+
+TEST(ShapeQueryTest, ARotatedBoxMeetsAFloorWithItsCorner)
+{
+  const auto scene = makeScene();
+  addBox(scene, { 0, -1, 0 }, { 10, 1, 10 });
+
+  const auto hit = cast(scene, boxShape({ 0, 5, 0 }, glm::vec3(1), { 0, 0, 45 }), down);
+  expectHit(hit, 5.0f - std::sqrt(2.0f), up, 0.0f);
+  ASSERT_TRUE(hit.has_value());
+  EXPECT_NEAR(hit->point.x, 0.0f, 5e-3f);
+}
+
+TEST(ShapeQueryTest, ACastThatPassesBesideATargetMissesAndOneThatGrazesItHits)
+{
+  const auto scene = makeScene();
+  const auto ball = fixtures::addObject(scene, "Ball", { 10, 0, 0 });
+  fixtures::addSphereCollider(ball, 1.0f);
+
+  for (const auto& shape : { sphereShape({ 0, 1.51f, 0 }), boxShape({ 0, 1.51f, 0 }),
+                             capsuleShape({ 0, 2.01f, 0 }) })
+  {
+    EXPECT_FALSE(cast(scene, shape, { 1, 0, 0 }).has_value());
+  }
+  for (const auto& shape : { sphereShape({ 0, 1.49f, 0 }), boxShape({ 0, 1.49f, 0 }),
+                             capsuleShape({ 0, 1.99f, 0 }) })
+  {
+    const auto hit = cast(scene, shape, { 1, 0, 0 });
+    ASSERT_TRUE(hit.has_value());
+    EXPECT_NEAR(glm::length(hit->normal), 1.0f, 1e-3f);
+    EXPECT_LE(hit->normal.x, 0.02f) << "against the cast";
+  }
+}
+
+TEST(ShapeQueryTest, AShapeThatStartsOverlappingHitsAtOnceWithTheNormalAgainstTheCast)
+{
+  const auto scene = makeScene();
+  addBox(scene, glm::vec3(0));
+  const glm::vec3 center{ 0.5f, 1.2f, 0 };
+
+  for (const auto& [name, shape, reach] : probes(center))
+  {
+    SCOPED_TRACE(name);
+    const auto hit = cast(scene, shape, { 3, 0, 0 });
+    ASSERT_TRUE(hit.has_value());
+    EXPECT_EQ(hit->distance, 0.0f);
+    EXPECT_EQ(hit->normal, glm::vec3(-1, 0, 0));
+    EXPECT_EQ(hit->point, center);
+  }
+}
+
+TEST(ShapeQueryTest, AShapeRestingExactlyOnAFloorHitsItWhenCastIntoIt)
+{
+  const auto scene = makeScene();
+  addBox(scene, { 0, -1, 0 }, { 10, 1, 10 });
+
+  for (const auto& [name, shape, reach] : probes(glm::vec3(0)))
+  {
+    SCOPED_TRACE(name);
+    auto flush = shape;
+    flush.center = { 0, reach, 0 };
+    const auto into = cast(scene, flush, down);
+    ASSERT_TRUE(into.has_value());
+    EXPECT_NEAR(into->distance, 0.0f, tolerance);
+    EXPECT_GT(into->normal.y, 0.999f);
+
+    // Sliding along the surface it rests on either counts as touching or meets nothing.
+    const auto along = cast(scene, flush, { 1, 0, 0 }, 3.0f);
+    EXPECT_TRUE(!along || along->distance == 0.0f);
   }
 }
 
@@ -40,6 +217,17 @@ TEST(ShapeQueryTest, LayersTriggersAndTheIgnoredBodyApplyAsForARay)
   trigger->getComponent<Collider>(ComponentType::collider)->setIsTrigger(true);
   const auto far = addBox(scene, { 12, 0, 0 });
   far->getComponent<Collider>(ComponentType::collider)->setLayer(4);
+
+  const auto shape = sphereShape(glm::vec3(0));
+  const auto first = [&](const QueryFilter& filter)
+  {
+    return cast(scene, shape, { 1, 0, 0 }, 100.0f, filter).value_or(QueryHit{}).object;
+  };
+
+  EXPECT_EQ(first({}), body->getUUID());
+  EXPECT_EQ(first({ .ignoreObject = body->getUUID() }), far->getUUID());
+  EXPECT_EQ(first({ .ignoreObject = body->getUUID(), .includeTriggers = true }), trigger->getUUID());
+  EXPECT_EQ(first({ .layerMask = 1u << 4u }), far->getUUID());
 
   std::vector<QueryHit> all;
   SceneQueries::raycastAll(*scene.objectManager, glm::vec3(0), { 1, 0, 0 }, 100.0f,
@@ -83,6 +271,17 @@ TEST(ShapeQueryTest, AnUnlimitedDistanceReachesWhatIsAheadAndStillMisses)
 
   for (const float length : { infinite, std::numeric_limits<float>::max() })
   {
+    for (const auto& [name, shape, reach] : probes(start))
+    {
+      SCOPED_TRACE(name);
+      const auto ahead = cast(scene, shape, { 1, 0, 0 }, length);
+      ASSERT_TRUE(ahead.has_value());
+      EXPECT_EQ(ahead->object, box->getUUID());
+      EXPECT_NEAR(ahead->distance, 8.5f, tolerance);
+      EXPECT_FALSE(cast(scene, shape, { -1, 0, 0 }, length).has_value());
+      EXPECT_FALSE(cast(scene, shape, up, length).has_value());
+    }
+
     std::vector<QueryHit> hits;
     SceneQueries::raycastAll(*scene.objectManager, start, { 1, 0, 0 }, length, {}, hits);
     SceneQueries::raycastAll(*scene.objectManager, start, down, length, {}, hits);
@@ -136,19 +335,35 @@ TEST(ShapeQueryTest, BoxesAndCapsulesOverlapTerrainTheyReachInto)
   EXPECT_TRUE(overlapping(scene, capsuleShape({ 30, 11.1f, 30 })).empty());
 }
 
+TEST(ShapeQueryTest, ACastDoesNotHitTerrainYet)
+{
+  const auto scene = makeScene();
+  const auto ground = addGround(scene);
+
+  for (const float height : { 30.0f, terrainHeight })
+  {
+    for (const auto& [name, shape, reach] : probes({ 30, height, 30 }))
+    {
+      SCOPED_TRACE(name);
+      EXPECT_FALSE(cast(scene, shape, down).has_value()) << height;
+    }
+  }
+}
+
 TEST(ShapeQueryTest, QueriesLeaveTheJournalAlone)
 {
   const auto scene = makeScene();
   const auto box = addBox(scene, glm::vec3(0));
   const auto ground = addGround(scene);
-  for (const auto& shape : shapes({ 0, 5, 0 }))
+  for (const auto& [name, shape, reach] : probes({ 0, 5, 0 }))
   {
-    overlapping(scene, shape);
+    cast(scene, shape, down);
   }
 
   const auto before = objectJournal::position();
-  for (const auto& shape : shapes({ 30, 20, 30 }))
+  for (const auto& [name, shape, reach] : probes({ 30, 20, 30 }))
   {
+    cast(scene, shape, down);
     overlapping(scene, shape);
   }
   EXPECT_EQ(objectJournal::position(), before);
@@ -163,7 +378,14 @@ TEST(ShapeQueryTest, BadInputAnswersNothing)
   addBox(scene, glm::vec3(0));
   const float nan = std::numeric_limits<float>::quiet_NaN();
   const glm::vec3 start{ 0, 5, 0 };
-  ASSERT_FALSE(overlapping(scene, sphereShape(glm::vec3(0))).empty());
+  ASSERT_TRUE(cast(scene, sphereShape(start), down).has_value());
+
+  EXPECT_FALSE(cast(scene, sphereShape(start), glm::vec3(0)).has_value());
+  EXPECT_FALSE(cast(scene, sphereShape(start), { nan, -1, 0 }).has_value());
+  EXPECT_FALSE(cast(scene, sphereShape(start), { 0, -infinite, 0 }).has_value());
+  EXPECT_FALSE(cast(scene, sphereShape(start), down, -1.0f).has_value());
+  EXPECT_FALSE(cast(scene, sphereShape(start), down, nan).has_value());
+  EXPECT_FALSE(cast(scene, sphereShape(start), down, -infinite).has_value());
 
   const std::vector<QueryShape> unsound{
     sphereShape(glm::vec3(0), 0.0f),
@@ -179,19 +401,14 @@ TEST(ShapeQueryTest, BadInputAnswersNothing)
   };
   for (const auto& shape : unsound)
   {
+    EXPECT_FALSE(cast(scene, shape, down).has_value());
     EXPECT_TRUE(overlapping(scene, shape).empty());
   }
 
   std::vector<QueryHit> hits;
-  SceneQueries::raycastAll(*scene.objectManager, start, down, 10.0f, {}, hits);
-  ASSERT_EQ(hits.size(), 1u);
-  hits.clear();
   SceneQueries::raycastAll(*scene.objectManager, { nan, 0, 0 }, down, 10.0f, {}, hits);
   SceneQueries::raycastAll(*scene.objectManager, start, glm::vec3(0), 10.0f, {}, hits);
   SceneQueries::raycastAll(*scene.objectManager, start, down, -1.0f, {}, hits);
   SceneQueries::raycastAll(*scene.objectManager, start, down, nan, {}, hits);
-  SceneQueries::raycastAll(*scene.objectManager, start, down, -infinite, {}, hits);
-  SceneQueries::raycastAll(*scene.objectManager, start, { 0, -infinite, 0 }, 10.0f, {}, hits);
-  SceneQueries::raycastAll(*scene.objectManager, start, { nan, -1, 0 }, 10.0f, {}, hits);
   EXPECT_TRUE(hits.empty());
 }
