@@ -8,6 +8,8 @@ add_library(ECS3DEditorCore
   ClipboardText.h
   ComponentClipboard.cpp
   ComponentClipboard.h
+  ComponentSnapshot.cpp
+  ComponentSnapshot.h
   Gizmo.cpp
   Gizmo.h
   GizmoEditSending.cpp

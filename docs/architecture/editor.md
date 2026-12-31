@@ -193,7 +193,10 @@ reports no edit. Edits are whole-component, so every convex collider edit carrie
 kilobytes. In a multi-object selection the hull keys `vertices`, `indices` and `sourceModel` travel together
 (`componentFieldDelta::withLinkedKeys`), a failing per-object apply is rolled back and skipped with one warning
 per gesture, and Rebuild hull is disabled while those keys differ. A model drop on such a selection still sends
-the edit, which names `sourceModel` and so carries the whole hull even when the primary already has it. Depends on
+the edit, which names `sourceModel` and so carries the whole hull even when the primary already has it.
+
+A static mesh collider's mesh can be megabytes of text, so the Inspector never serializes it per frame: it takes a
+`ComponentSnapshot`, which holds the shared mesh and serializes the text only for a finished or multi-object edit. Depends on
 `ECS3DData` + `ECS3DRender` + `ECS3DSettings` + `nfd`.
 
 The particle design that spans the editor, the renderer and the server is in [particles.md](particles.md).

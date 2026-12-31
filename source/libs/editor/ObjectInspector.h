@@ -1,6 +1,7 @@
 #ifndef OBJECTINSPECTOR_H
 #define OBJECTINSPECTOR_H
 
+#include "ComponentSnapshot.h"
 #include "ObjectNameField.h"
 #include <edits/EditCommand.h>
 #include <objects/ComponentFieldDelta.h>
@@ -105,13 +106,12 @@ private:
   SceneEditCallback m_sceneEditCallback;
 
   // The edit being gathered: which component is moving and what it looked like before the gesture
-  // started. The blobs are stored dumped, for the same reason EditCommand stores its own that way - this
-  // header only forward-declares nlohmann::json.
+  // started.
   struct PendingEdit {
     uuids::uuid objectUUID;
     std::weak_ptr<Component> component;
-    std::string before;
-    std::string after;
+    ComponentSnapshot before;
+    ComponentSnapshot after;
   };
 
   std::optional<PendingEdit> m_pendingEdit;
