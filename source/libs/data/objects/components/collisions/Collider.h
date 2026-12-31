@@ -65,6 +65,11 @@ public:
   [[nodiscard]] uint32_t getMask() const;
   void setMask(uint32_t mask);
 
+  // How much of its approach speed a contact keeps, 0 to 1. A pair takes the larger of its two. Ignores a
+  // non-finite value and clamps; a terrain has none, so setting it there is ignored.
+  [[nodiscard]] float getBounciness() const;
+  void setBounciness(float bounciness);
+
   // Collider gizmo rendering lives in ECS3DRender; m_renderCollider is a plain flag the editor toggles
   // and the render system reads. Shared by every collider shape; each subclass threads it through its
   // own serialize/loadFromJSON/pack/unpack.
@@ -101,6 +106,8 @@ protected:
 
   uint32_t m_layer = 0;
   uint32_t m_mask = 0xFFFFFFFFu;
+
+  float m_bounciness = 0.0f;
 
   bool m_renderCollider = false;
 

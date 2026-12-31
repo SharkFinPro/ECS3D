@@ -25,6 +25,11 @@ public:
   // the colliders below it as well.
   [[nodiscard]] static std::shared_ptr<RigidBody> simulatedBodyOf(const Object& object);
 
+  // What a tick adds to a body's velocity under its gravity. Velocity is a displacement per tick, so an
+  // acceleration adds a * dt * dt: that makes the fall distance after any time the same at every tick rate. The
+  // gravity is in meters per second squared, so it is scaled to world units.
+  [[nodiscard]] static glm::vec3 gravityStep(const RigidBody& body, float dt);
+
   // What fixedUpdate would have done this tick to a sleeper it passed by, for one woken later in the tick: the
   // support bookkeeping and gravity. A sleeper has no velocity, so the step would have moved it nowhere, and a force
   // queued after fixedUpdate waits for the next tick as it would on an awake body.

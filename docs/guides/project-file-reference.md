@@ -149,6 +149,7 @@ parent it is composed with the object's orientation instead.
 | `position` | 3 numbers | local units | `[0, 0, 0]` | |
 | `rotation` | 3 numbers | degrees | `[0, 0, 0]` | |
 | `scale` | 3 numbers | half sizes | `[1, 1, 1]` | Multiplied by the object's scale. `[1, 1, 1]` is a box 2 units wide. |
+| `bounciness` | number | 0 to 1 | `0` | Share of the approach speed a contact keeps. A pair takes the larger. |
 
 ### Sphere
 
@@ -156,6 +157,7 @@ parent it is composed with the object's orientation instead.
 |-------|------|------|---------|-------|
 | `position` | 3 numbers | local units | `[0, 0, 0]` | |
 | `radius` | number | world units | `1` | Multiplied by the object's largest scale. |
+| `bounciness` | number | 0 to 1 | `0` | Share of the approach speed a contact keeps. A pair takes the larger. |
 
 ### Capsule
 
@@ -165,6 +167,7 @@ parent it is composed with the object's orientation instead.
 | `rotation` | 3 numbers | degrees | `[0, 0, 0]` | The capsule stands along y. |
 | `radius` | number | world units | `0.5` | Multiplied by the larger of the x and z scales. |
 | `height` | number | world units | `2` | Full height with both caps, multiplied by the y scale. |
+| `bounciness` | number | 0 to 1 | `0` | Share of the approach speed a contact keeps. A pair takes the larger. |
 
 ### Cylinder
 
@@ -174,6 +177,7 @@ parent it is composed with the object's orientation instead.
 | `rotation` | 3 numbers | degrees | `[0, 0, 0]` | The cylinder stands along y. |
 | `radius` | number | world units | `0.5` | Multiplied by the larger of the x and z scales. |
 | `height` | number | world units | `1` | Full height, multiplied by the y scale. |
+| `bounciness` | number | 0 to 1 | `0` | Share of the approach speed a contact keeps. A pair takes the larger. |
 
 ### ConvexMesh
 
@@ -185,6 +189,7 @@ parent it is composed with the object's orientation instead.
 | `vertices` | numbers | local units | a cube from -1 to 1 | x, y, z of each vertex in turn. 4 to 256 vertices. |
 | `indices` | whole numbers | | the cube's | Three per triangle, at most 1524. The hull must be closed and convex. |
 | `sourceModel` | uuid | | none | The model the hull was built from. |
+| `bounciness` | number | 0 to 1 | `0` | Share of the approach speed a contact keeps. A pair takes the larger. |
 
 Triangles are counter-clockwise seen from outside, which is not checked on load. A mesh outside the vertex or
 index limits makes the project fail to load.
