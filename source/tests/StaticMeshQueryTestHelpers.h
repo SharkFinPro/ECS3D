@@ -1,6 +1,8 @@
 #ifndef STATICMESHQUERYTESTHELPERS_H
 #define STATICMESHQUERYTESTHELPERS_H
 
+#include <gtest/gtest.h>
+
 #include "ShapeQueryTestHelpers.h"
 #include "objects/components/collisions/StaticMeshCollider.h"
 
