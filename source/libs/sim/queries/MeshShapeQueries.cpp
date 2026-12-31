@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <map>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -116,16 +117,18 @@ namespace {
       const glm::dvec3 on(glm::dot(axis, triangle[0]), glm::dot(axis, triangle[1]), glm::dot(axis, triangle[2]));
       const double low = std::min({ on.x, on.y, on.z });
       const double high = std::max({ on.x, on.y, on.z });
-      half += satSlack * (half + std::max(std::abs(low), std::abs(high)));
+      // Each end has its own slack, so that triangles sharing an edge agree on it however far their other corners.
+      const double from = low - half - satSlack * (half + std::abs(low));
+      const double to = high + half + satSlack * (half + std::abs(high));
       const double speed = glm::dot(axis, dir);
       if (std::abs(speed) < 1e-9)
       {
-        apart = low > half || high < -half;
+        apart = from > 0.0 || to < 0.0;
         return;
       }
 
-      const double first = (low - half) / speed;
-      const double second = (high + half) / speed;
+      const double first = from / speed;
+      const double second = to / speed;
       // The face's own axis comes first, so another has to be clearly later to take the normal from it.
       if (std::min(first, second) > enter + (normal == glm::dvec3(0) ? 0.0 : satSlack))
       {
@@ -337,15 +340,38 @@ namespace {
            isFoldedBehind(placed, face.triangle, front.triangle);
   }
 
+  // Touches that are only one of the two, by distance, until another completes them.
+  struct Waiting {
+    std::multimap<float, Touch> faces;
+    std::multimap<float, Touch> fronts;
+
+    void clear()
+    {
+      faces.clear();
+      fronts.clear();
+    }
+
+    void dropBeyond(const float distance)
+    {
+      faces.erase(faces.upper_bound(distance), faces.end());
+      fronts.erase(fronts.upper_bound(distance), fronts.end());
+    }
+  };
+
   // A surface is met where a triangle touched is approached and one, maybe another, is touched on its front. At an
   // outward edge sharper than a right angle no single triangle is both.
   struct Nearest {
     float limit;
     Touch best;
-    // Touches that are only one of the two, until another completes them.
-    std::vector<Touch>& waiting;
+    Waiting& waiting;
 
     [[nodiscard]] bool found() const { return best.triangle != std::numeric_limits<uint32_t>::max(); }
+
+    // Nothing farther can change the hit: a touch tied with the best may need a partner tied with itself.
+    [[nodiscard]] float horizon() const
+    {
+      return found() ? std::min(best.distance + 2.0f * tiedDistance, limit) : limit;
+    }
 
     // Nearer wins; among one touch, the squarer face, then the lower triangle.
     void take(const Touch& touch)
@@ -359,27 +385,38 @@ namespace {
       }
     }
 
+    // Only touches of the other kind about as far can complete this one, so that no others are compared.
+    void pair(const Placed& placed, const Touch& touch)
+    {
+      const auto& others = touch.approached ? waiting.fronts : waiting.faces;
+      const float to = touch.distance + 2.0f * tiedDistance;
+      for (auto other = others.lower_bound(touch.distance - 2.0f * tiedDistance);
+           other != others.end() && other->first <= to; ++other)
+      {
+        if (touch.approached ? completes(placed, touch, other->second) : completes(placed, other->second, touch))
+        {
+          take(other->second);
+          take(touch);
+        }
+      }
+      (touch.approached ? waiting.faces : waiting.fronts).emplace(touch.distance, touch);
+    }
+
     void offer(const Placed& placed, const Touch& touch)
     {
-      if (touch.distance > limit || (!touch.approached && !touch.inFront()))
+      if (touch.distance > horizon() || (!touch.approached && !touch.inFront()))
       {
         return;
       }
       if (touch.approached && touch.inFront())
       {
         take(touch);
-        return;
       }
-
-      for (const Touch& other : waiting)
+      else
       {
-        if (completes(placed, touch, other) || completes(placed, other, touch))
-        {
-          take(other);
-          take(touch);
-        }
+        pair(placed, touch);
       }
-      waiting.push_back(touch);
+      waiting.dropBeyond(horizon());
     }
   };
 
@@ -479,14 +516,14 @@ namespace meshQueries {
       return std::nullopt;
     }
 
-    thread_local std::vector<Touch> waiting;
+    thread_local Waiting waiting;
     waiting.clear();
     Nearest nearest{ maxDistance, {}, waiting };
     const auto meet = [&](const uint32_t index)
     {
       castAtTriangle(*placed, shape, index, dir, nearest);
 
-      return nearest.found() ? std::min(nearest.best.distance + tiedDistance, maxDistance) : maxDistance;
+      return nearest.horizon();
     };
 
     if (placed->inverse)

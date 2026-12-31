@@ -525,7 +525,8 @@ single triangle is both at a face; at an edge sharper than a right angle two sha
 passed through there. A cast passes through a face it comes at from behind, and does not meet the rim of an open
 single-faced sheet while moving even slightly away from its front, as a cast angled a little upward toward a floor's
 edge from above does. Among triangles touched at once the one squarest to the contact answers, which keeps a flat floor's normal at its shared
-edges and corners. Contacts for bodies are not part of this.
+edges and corners. A cast that starts inside a concave closed mesh can still meet a sharp inward edge or notch
+from the solid side, since the two faces there read as a touch. Contacts for bodies are not part of this.
 
 Every object carries its own copy of its mesh in a file and in a snapshot, however many share one in memory: 100 copies
 of a 100,000 triangle mesh make 240 MB of project file. A message over `TransportBackend.MaxMessageBytes` (64 MiB,

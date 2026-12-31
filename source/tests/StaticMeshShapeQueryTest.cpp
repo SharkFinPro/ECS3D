@@ -43,10 +43,14 @@ namespace {
     return addMesh(scene, grid(8, draw), placing);
   }
 
-  // Closed: the toe along x = 0, rising to 1 at x = 4 over a flat bottom. Its toe is far sharper than a right angle.
-  Geometry wedge()
+  // Closed: the toe along x = 0, rising a quarter of the length over a flat bottom. Its toe is far sharper than a right
+  // angle.
+  Geometry wedge(const float length = 4.0f)
   {
-    return { { { 0, 0, -2 }, { 0, 0, 2 }, { 4, 0, -2 }, { 4, 0, 2 }, { 4, 1, -2 }, { 4, 1, 2 } },
+    const float half = 0.5f * length;
+    const float high = 0.25f * length;
+    return { { { 0, 0, -half }, { 0, 0, half }, { length, 0, -half }, { length, 0, half }, { length, high, -half },
+               { length, high, half } },
              { 0, 2, 3, 0, 3, 1, 0, 5, 4, 0, 1, 5, 2, 4, 5, 2, 5, 3, 0, 4, 2, 1, 3, 5 } };
   }
 
@@ -230,6 +234,32 @@ TEST(StaticMeshShapeQueryTest, ASharpEdgeOfAClosedMeshIsNotPassedThrough)
   }
 }
 
+TEST(StaticMeshShapeQueryTest, ASharpEdgeOfLargeTrianglesIsNotPassedThrough)
+{
+  for (const float length : { 300.0f, 20000.0f })
+  {
+    const auto scene = fixtures::makeScene();
+    addMesh(scene, wedge(length));
+
+    for (const float fall : { 0.0f, -0.001f, -0.02f })
+    {
+      const auto hit = cast(scene, boxShape({ -3, -0.2f, 0 }, glm::vec3(0.5f), { 0, 0, 30 }), { 1, fall, 0 });
+      ASSERT_TRUE(hit.has_value()) << length << " " << fall;
+      EXPECT_LT(hit->distance, 3.0f);
+    }
+  }
+}
+
+TEST(StaticMeshShapeQueryTest, FarCornersDoNotMakeABoxHitEarly)
+{
+  const auto scene = fixtures::makeScene();
+  addMesh(scene, { { { 0, 0, -1 }, { 0, 0, 1 }, { 40000, 0, 0 } }, { 0, 1, 2 } });
+
+  const auto hit = cast(scene, boxShape({ -4.5f, 0, 0 }), { 1, 0, 0 });
+  ASSERT_TRUE(hit.has_value());
+  EXPECT_NEAR(hit->distance, 4.0f, 1e-4f);
+}
+
 TEST(StaticMeshShapeQueryTest, AnInwardEdgeGivesNothingFromBehindItsFaces)
 {
   const auto scene = fixtures::makeScene();
@@ -364,6 +394,26 @@ TEST(StaticMeshShapeQueryTest, TrianglesWithoutAreaAreNeverMet)
     there.center = { 4, 3, 0 };
     there.center.y += 0.5f * reach;
     EXPECT_TRUE(overlapping(scene, there).empty()) << there.center.y;
+  }
+}
+
+TEST(StaticMeshShapeQueryTest, DISABLED_WideGrazeBenchmark)
+{
+  Draw draw{ std::mt19937(3u) };
+  const auto scene = fixtures::makeScene();
+  // Nearly as many triangles as a mesh may have.
+  addMesh(scene, grid(316, draw));
+  cast(scene, sphereShape({ 1, 5, 1 }), down);
+  const std::vector<std::pair<const char*, QueryShape>> shapes{
+    { "box", boxShape({ -4, 0.1f, 158.5f }, { 0.5f, 0.5f, 160 }) },
+    { "capsule", capsuleShape({ -4, 0.1f, 158.5f }, 0.5f, 160.0f, { 90, 0, 0 }) },
+    { "sphere", sphereShape({ -160, 1, 158.5f }, 120.0f) } };
+  for (const auto& [name, shape] : shapes)
+  {
+    const auto begin = std::chrono::steady_clock::now();
+    const auto hit = cast(scene, shape, { 1, 0.001f, 0 }, 1000.0f);
+    const std::chrono::duration<double, std::milli> taken = std::chrono::steady_clock::now() - begin;
+    std::printf("wide %s grazing: %.1f ms, distance %.4f\n", name, taken.count(), hit ? hit->distance : -1.0f);
   }
 }
 

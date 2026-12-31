@@ -49,6 +49,10 @@ namespace {
     // Kept, so that the many calls cost no allocation.
     thread_local std::vector<glm::dvec3> loop;
     thread_local std::vector<glm::dvec3> kept;
+    if (triangleDistance(body.center, triangle) > glm::length(body.half + std::abs(grow)))
+    {
+      return false;
+    }
     loop.clear();
     const glm::dmat3 back = glm::transpose(body.turn);
     for (const auto& corner : triangle)
@@ -165,8 +169,8 @@ namespace {
     return std::pair{ near(0.0) ? 0.0 : turn(near, 0.0, closest), near(limit) ? limit : turn(near, limit, closest) };
   }
 
-  // Where the body first touches the one triangle from the start of the stretch, if it does before the end. A round
-  // shape steps as far as nothing can be met; a box steps finely and then narrows the step down.
+  // Where the body first touches the one triangle from the start of the stretch, if it does before the end. Both step
+  // as far as nothing can be met, a box finely where it is close and then narrowing the step down.
   std::optional<double> touchWithin(const Body& body, const std::array<glm::dvec3, 3>& triangle, const glm::dvec3& dir,
                                     const double start, const double end)
   {
@@ -178,7 +182,7 @@ namespace {
     };
     for (double t = start, before = start; t <= end;)
     {
-      double step = body.box ? 0.02 : 0.0;
+      double step = 0.0;
       if (!body.box)
       {
         const double gap = clearance(body, triangle, dir * t);
@@ -191,6 +195,11 @@ namespace {
       else if (boxMet(t))
       {
         return turn(boxMet, before, t);
+      }
+      else
+      {
+        const double gap = triangleDistance(body.center + dir * t, triangle) - glm::length(body.half);
+        step = std::max(gap, 0.01);
       }
       before = t;
       t += step;
