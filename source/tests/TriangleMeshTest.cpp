@@ -392,3 +392,37 @@ TEST(TriangleEdges, ATriangleWithoutAreaIsAllOuterAndDoesNotSpoilItsNeighbors)
   EXPECT_EQ(flags[2], 0x07);
   EXPECT_EQ(flags[0] & outerEdgeBit(0), 0);
 }
+
+TEST(TriangleMesh, AnEdgeThatOtherFacesCarryOnFromIsNotOuter)
+{
+  // A 2 by 1 slab of floor, and beside its long edge two half as long, meeting it where it has no corner.
+  Positions positions{ { 0, 0, 0 }, { 2, 0, 0 }, { 0, 0, 1 }, { 0, 0, 0 },  { 1, 0, 0 },
+                       { 0, 0, -1 }, { 1, 0, 0 }, { 2, 0, 0 }, { 1, 0, -1 } };
+  const Indices indices{ 1, 0, 2, 3, 4, 5, 6, 7, 8 };
+  const auto outerEdges = [&indices](const Positions& placed)
+  {
+    const auto mesh = TriangleMesh::create(placed, indices);
+    std::array<bool, 3> outer{};
+    for (size_t triangle = 0; triangle < 3; ++triangle)
+    {
+      outer[triangle] = (mesh->edgeFlags(triangle) & outerEdgeBit(0)) != 0;
+    }
+
+    return outer;
+  };
+
+  EXPECT_EQ(outerEdges(positions), (std::array<bool, 3>{ false, false, false }));
+
+  // With the second half gone off, the long edge is only half carried on.
+  Positions half = positions;
+  for (size_t vertex = 6; vertex < 9; ++vertex)
+  {
+    half[vertex].z -= 5.0f;
+  }
+  EXPECT_EQ(outerEdges(half), (std::array<bool, 3>{ true, false, true }));
+
+  // A half turned up from the floor does not carry it on either.
+  Positions turned = positions;
+  turned[8].y = 0.5f;
+  EXPECT_EQ(outerEdges(turned), (std::array<bool, 3>{ true, false, true }));
+}
