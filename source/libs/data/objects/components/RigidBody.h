@@ -146,6 +146,10 @@ public:
   [[nodiscard]] const std::optional<SweptMove>& getLastSweep() const;
   void setLastSweep(const SweptMove& sweep);
 
+  // Set by a solve that bounced the body off static geometry: its sweep does not cover the velocity that left.
+  [[nodiscard]] bool isBouncedBack() const;
+  void setBouncedBack(bool bouncedBack);
+
   void start() override;
 
   void stop() override;
@@ -181,6 +185,7 @@ private:
   std::vector<PendingForce> m_pendingForces;
 
   std::optional<SweptMove> m_lastSweep;
+  bool m_bouncedBack = false;
 
   bool m_asleep = false;
   uint64_t m_sleepStamp = 0;

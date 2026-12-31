@@ -63,6 +63,7 @@ set(ECS3D_IMGUI_SOURCES
 add_executable(${PROJECT_NAME}
   AddAssetConflictLogTest.cpp
   AudioInspectorTest.cpp
+  Base64Test.cpp
   AudioListenerSelectionTest.cpp
   AudioListenerTest.cpp
   AudioOneShotTest.cpp
@@ -71,6 +72,7 @@ add_executable(${PROJECT_NAME}
   EnvironmentTest.cpp
   BackgroundReadsTest.cpp
   BadMessageLimiterTest.cpp
+  BouncinessTest.cpp
   BoundsTreeTest.cpp
   ColliderPersistenceTest.cpp
   ColliderCacheTest.cpp
@@ -88,6 +90,8 @@ add_executable(${PROJECT_NAME}
   CapsuleRollingTest.cpp
   CapsuleSceneQueryTest.cpp
   CylinderColliderTest.cpp
+  CylinderFlushContactTest.cpp
+  CylinderPenetrationTest.cpp
   CylinderGizmoTest.cpp
   CylinderNarrowPhaseTest.cpp
   CylinderPhysicsTest.cpp
@@ -196,7 +200,10 @@ add_executable(${PROJECT_NAME}
   SupportFacesTest.cpp
   SceneQueryTest.cpp
   SceneQueryTreeTest.cpp
+  ShapeQueryRandomTest.cpp
+  ShapeQueryTest.cpp
   ColliderWorldTransformTest.cpp
+  TriangleMeshTest.cpp
   TransformHierarchyTest.cpp
   ColliderBindingsTest.cpp
   ColliderOffsetMigrationTest.cpp
@@ -214,6 +221,7 @@ add_executable(${PROJECT_NAME}
   ModelThumbnailTest.cpp
   ModelSurfaceTest.cpp
   TransformRigidBodyBindingsTest.cpp
+  PhysicsCombinationTest.cpp
   RigidBodyAxisLockDataTest.cpp
   RigidBodyAxisLockTest.cpp
   RigidBodyCenterOfMassTest.cpp
@@ -392,7 +400,6 @@ add_executable(${PROJECT_NAME}
   RendererTimingsTest.cpp
   InertiaTensorBehaviorTest.cpp
   InertiaTensorTests.cpp
-  PhysicsForcePointTest.cpp
   PhysicsIntegrationTest.cpp
   PhysicsLandingTest.cpp
   PhysicsSlopeTest.cpp

@@ -69,19 +69,6 @@ namespace {
     return glm::vec3(0);
   }
 
-  // What integrate adds to the velocity each tick. Velocity is a displacement per tick, so an acceleration adds
-  // a * dt * dt: that makes the fall distance after any time the same at every tick rate. The gravity is in meters
-  // per second squared, so it is scaled to world units.
-  glm::vec3 gravityStep(const RigidBody& body, const float dt)
-  {
-    if ((body.getLockedMovement() & axisLock::y) != 0)
-    {
-      return glm::vec3(0);
-    }
-
-    return { 0.0f, body.getGravity() * PhysicsSystem::unitsPerMeter * dt * dt, 0.0f };
-  }
-
   // Cuts the locked axes out of a symmetric matrix, leaving the given value on their diagonal.
   void isolateAxes(glm::mat3& matrix, const uint8_t locked, const float diagonal)
   {
@@ -242,6 +229,16 @@ void PhysicsSystem::step(UnsweptMoveTest& unswept, RigidBody& body, Transform& t
   applyGravity(body, transform, dt);
 }
 
+glm::vec3 PhysicsSystem::gravityStep(const RigidBody& body, const float dt)
+{
+  if ((body.getLockedMovement() & axisLock::y) != 0)
+  {
+    return glm::vec3(0);
+  }
+
+  return { 0.0f, body.getGravity() * unitsPerMeter * dt * dt, 0.0f };
+}
+
 void PhysicsSystem::catchUp(RigidBody& body, const Transform& transform, const float dt)
 {
   advanceSupport(body);
@@ -292,6 +289,7 @@ void PhysicsSystem::integrate(UnsweptMoveTest& unswept, RigidBody& body, Transfo
                               const float dt)
 {
   advanceSupport(body);
+  body.setBouncedBack(false);
 
   if (const auto displacement = displacementOf(unswept, body, transform); displacement != glm::vec3(0))
   {

@@ -1,0 +1,92 @@
+#ifndef SHAPEQUERYTESTHELPERS_H
+#define SHAPEQUERYTESTHELPERS_H
+
+#include "TestScene.h"
+#include "objects/Object.h"
+#include "objects/ObjectManager.h"
+#include "objects/components/Transform.h"
+#include "objects/components/collisions/BoxCollider.h"
+#include "objects/components/collisions/CapsuleCollider.h"
+#include "objects/components/collisions/ConvexMeshCollider.h"
+#include "objects/components/collisions/CylinderCollider.h"
+#include "objects/components/collisions/SphereCollider.h"
+#include "objects/components/collisions/Terrain.h"
+#include "queries/SceneQueries.h"
+#include "terrain/TerrainGenerators.h"
+#include "terrain/TerrainOps.h"
+#include "terrain/TerrainVolume.h"
+
+#include <glm/vec3.hpp>
+#include <memory>
+#include <vector>
+#include <uuid.h>
+
+namespace shapeFixtures {
+  constexpr float terrainHeight = 10.0f;
+
+  inline QueryShape sphereShape(const glm::vec3& center, const float radius = 0.5f)
+  {
+    return { .kind = QueryShape::Kind::sphere, .center = center, .radius = radius };
+  }
+
+  inline QueryShape boxShape(const glm::vec3& center, const glm::vec3& halfExtents = glm::vec3(0.5f),
+                             const glm::vec3& rotation = glm::vec3(0))
+  {
+    return { .kind = QueryShape::Kind::box, .center = center, .rotation = rotation, .halfExtents = halfExtents };
+  }
+
+  inline QueryShape capsuleShape(const glm::vec3& center, const float radius = 0.5f, const float halfHeight = 1.0f,
+                                 const glm::vec3& rotation = glm::vec3(0))
+  {
+    return { .kind = QueryShape::Kind::capsule, .center = center, .rotation = rotation, .radius = radius,
+             .halfHeight = halfHeight };
+  }
+
+  inline std::vector<uuids::uuid> overlapping(const fixtures::Scene& scene, const QueryShape& shape,
+                                              const QueryFilter& filter = {})
+  {
+    std::vector<uuids::uuid> results;
+    SceneQueries::overlapShape(*scene.objectManager, shape, filter, results);
+
+    return results;
+  }
+
+  // A box whose transform scale is its half extents.
+  inline std::shared_ptr<Object> addBox(const fixtures::Scene& scene, const glm::vec3& position,
+                                        const glm::vec3& halfExtents = glm::vec3(1),
+                                        const glm::vec3& rotation = glm::vec3(0))
+  {
+    const auto object = fixtures::addObject(scene, "Box", position, halfExtents);
+    fixtures::transformOf(object)->setRotation(rotation);
+    fixtures::addBoxCollider(object);
+
+    return object;
+  }
+
+  struct Ground {
+    std::shared_ptr<Object> object;
+    // The terrain only borrows its volume.
+    std::shared_ptr<terrain::TerrainVolume> volume;
+  };
+
+  inline Ground addTerrain(const fixtures::Scene& scene, const std::shared_ptr<terrain::TerrainVolume>& volume)
+  {
+    const auto object = fixtures::addObject(scene, "Ground", glm::vec3(0));
+    const auto terrain = std::make_shared<Terrain>();
+    object->addComponent(terrain);
+    terrain->setVolume(volume);
+
+    return { object, volume };
+  }
+
+  // Flat ground at y = terrainHeight over x and z in [0, 126].
+  inline Ground addGround(const fixtures::Scene& scene)
+  {
+    auto volume = std::make_shared<terrain::TerrainVolume>(2.0f);
+    terrain::commit(*volume, terrain::fillFlat(*volume, { 64, 64 }, terrainHeight, 20.0f, 4));
+
+    return addTerrain(scene, volume);
+  }
+}
+
+#endif //SHAPEQUERYTESTHELPERS_H
