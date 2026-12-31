@@ -231,6 +231,7 @@ add_executable(${PROJECT_NAME}
   PhysicsCombinationTest.cpp
   RigidBodyAxisLockDataTest.cpp
   RigidBodyAxisLockTest.cpp
+  RigidBodyCenterOfMassTest.cpp
   RigidBodyDampingTest.cpp
   ObjectHandlesTest.cpp
   LightRendererTest.cpp

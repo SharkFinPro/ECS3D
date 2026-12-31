@@ -137,4 +137,18 @@ public class StarterFollowerTests : StarterMotionTargetsFixture
     Tick(script, 0.1f);
     AssertVec(new Vector3(0.08f, 0f, 0f), Assert.Single(Forces).Force, 1e-4f);
   }
+
+  [Fact]
+  public void Follower_PushesAtTheCenterOfMass()
+  {
+    AddObject("me", new Vector3(1f, 0f, 0f));
+    AddBody("me");
+    CenterOffsets["me"] = new Vector3(0f, 0.5f, -0.25f);
+    AddNamed("Target", "t1", new Vector3(10f, 0f, 0f));
+    var script = Make<Follower>(("m_target", "Target"));
+
+    Tick(script, 0.1f);
+
+    AssertVec(new Vector3(1f, 0.5f, -0.25f), Assert.Single(ForcePoints));
+  }
 }
