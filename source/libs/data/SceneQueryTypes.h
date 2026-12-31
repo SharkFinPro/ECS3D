@@ -5,7 +5,7 @@
 #include <uuid.h>
 #include <cstdint>
 
-// A shape a scene query tests, in world units.
+// A shape a scene query casts or tests, in world units.
 struct QueryShape {
   enum class Kind : uint8_t { sphere, box, capsule };
 
@@ -29,7 +29,7 @@ struct QueryHit {
   uuids::uuid object;
   glm::vec3 point{ 0 };   // on the surface that was hit
   glm::vec3 normal{ 0 };  // unit, against the ray or cast
-  float distance = 0.0f;  // how far along the ray
+  float distance = 0.0f;  // how far the ray or shape went
 };
 
 #endif //SCENEQUERYTYPES_H

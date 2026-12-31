@@ -86,6 +86,17 @@ namespace {
     }
   };
 
+  // A moving box meets a box where its center's ray meets that box grown by its half extents.
+  struct SweptTest {
+    RayTest ray;
+    glm::vec3 halfExtents;
+
+    [[nodiscard]] std::optional<float> operator()(const Bounds& box, const float pad) const
+    {
+      return ray({ box.min - halfExtents, box.max + halfExtents }, pad);
+    }
+  };
+
   struct SphereTest {
     glm::vec3 center;
     float radius;
@@ -392,6 +403,12 @@ void BoundsTree::alongRay(const glm::vec3& origin, const glm::vec3& dir, const f
                           std::vector<Found>& out) const
 {
   walk(RayTest{ origin, dir, 1.0f / dir, maxDistance }, origin, out);
+}
+
+void BoundsTree::alongBox(const glm::vec3& center, const glm::vec3& halfExtents, const glm::vec3& dir,
+                          const float maxDistance, std::vector<Found>& out) const
+{
+  walk(SweptTest{ { center, dir, 1.0f / dir, maxDistance }, halfExtents }, center, out);
 }
 
 void BoundsTree::nearSphere(const glm::vec3& center, const float radius, std::vector<Found>& out) const
