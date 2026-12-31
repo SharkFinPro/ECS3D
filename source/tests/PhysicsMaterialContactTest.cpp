@@ -262,6 +262,27 @@ TEST(PhysicsMaterialContact, ABodyWithAMaterialMixesWithOneWithout)
   EXPECT_NEAR(iced.position().x - start, expectedSlide(0.2f), 0.08f * expectedSlide(0.2f));
 }
 
+TEST(PhysicsMaterialContact, AKinematicBodysColliderMaterialDecidesItsFrictionAsForAnyBody)
+{
+  for (const bool waxed : { false, true })
+  {
+    SCOPED_TRACE(waxed);
+    World world;
+    world.set(terrainId, "Wax", 0.0f, 0.0f);
+    const auto platform = addObject(world.scene, "Platform", { 0, -1, 0 }, { 20, 1, 20 });
+    fixtures::addBoxCollider(platform)->setMaterial(waxed ? terrainId : uuids::uuid{});
+    const auto driven = addBody(platform, false);
+    driven->setKinematic(true);
+    const auto box = world.box({ 0, 1, 0 }, 1.0f);
+    world.run(ticksPerSecond);
+
+    driven->setVelocity({ 2.0f * tick, 0, 0 });
+    world.run(ticksPerSecond);
+
+    EXPECT_NEAR(box.body->getVelocity().x, waxed ? 0.0f : 2.0f * tick, 0.05f * tick);
+  }
+}
+
 TEST(PhysicsMaterialContact, TheMaterialsBouncinessReplacesTheCollidersAndTheLargerCounts)
 {
   World world;

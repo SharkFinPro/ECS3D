@@ -305,23 +305,6 @@ TEST(StaticMeshQueryTest, LayersAndTheIgnoredObjectApplyToAMesh)
   EXPECT_EQ(all[0].object, object->getUUID());
 }
 
-TEST(StaticMeshQueryTest, ShapeCastsDoNotMeetAMeshYet)
-{
-  Draw draw{ std::mt19937(2u) };
-  const auto scene = fixtures::makeScene();
-  // Bumpy, so that the box around the mesh has room in it.
-  addMesh(scene, grid(4, draw, 2.0f));
-
-  for (const float height : { 5.0f, 1.0f })
-  {
-    for (const auto& shape : { sphereShape({ 2, height, 2 }), boxShape({ 2, height, 2 }),
-                               capsuleShape({ 2, height, 2 }) })
-    {
-      EXPECT_FALSE(cast(scene, shape, { 0, -1, 0 }).has_value()) << height;
-    }
-  }
-}
-
 // Where float world coordinates are coarse next to the mesh, the tree must not cull what the triangle test meets.
 TEST(StaticMeshQueryTest, RaysAndSpheresAreNotCulledFarFromTheOriginOrUnderExtremeScales)
 {
