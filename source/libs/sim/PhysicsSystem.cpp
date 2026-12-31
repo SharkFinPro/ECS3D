@@ -73,6 +73,25 @@ namespace {
   {
     return { 0.0f, body.getGravity() * PhysicsSystem::unitsPerMeter * dt * dt, 0.0f };
   }
+
+  // Damping is a share per second, so the decay over a second is the same at any tick length.
+  void dampLinear(RigidBody& body, const float dt)
+  {
+    const float damping = body.getLinearDamping();
+    if (damping > 0.0f && body.getVelocity() != glm::vec3(0))
+    {
+      body.setVelocity(body.getVelocity() * std::exp(-damping * dt));
+    }
+  }
+
+  void dampAngular(RigidBody& body, const float dt)
+  {
+    const float damping = body.getAngularDamping();
+    if (damping > 0.0f && body.getAngularVelocity() != glm::vec3(0))
+    {
+      body.setAngularVelocity(body.getAngularVelocity() * std::exp(-damping * dt));
+    }
+  }
 }
 
 void PhysicsSystem::fixedUpdate(const ObjectManager& objectManager, const float dt)
@@ -248,6 +267,7 @@ void PhysicsSystem::integrate(UnsweptMoveTest& unswept, RigidBody& body, Transfo
   {
     transform.moveWorld(displacement);
   }
+  dampLinear(body, dt);
 
   // Angular velocity is a world-space axis. Added to the Euler angles, it would turn a tilted body about
   // partly rotated axes, so a restoring torque could never right it and the body would keep spinning.
@@ -261,12 +281,7 @@ void PhysicsSystem::integrate(UnsweptMoveTest& unswept, RigidBody& body, Transfo
     transform.setWorldRotation(glm::degrees(glm::eulerAngles(turn * orientationOf(transform))));
   }
 
-  if (angularSpeed > 0.0f)
-  {
-    // Exact at the server step whatever the libm's pow does with an exponent of one.
-    const float damping = dt == referenceStep ? referenceDamping : std::pow(referenceDamping, dt / referenceStep);
-    body.setAngularVelocity(angularVelocity * damping);
-  }
+  dampAngular(body, dt);
 }
 
 void PhysicsSystem::applyVelocityChange(RigidBody& body, const Transform& transform, const glm::vec3& velocityChange,

@@ -42,10 +42,11 @@ contacts handed to the solver), `ContactSolver` (the response) and the narrow ph
   velocity, and this tick's solve sweeps it. The path test does not sweep rotation and takes other bodies as standing
   still. A false positive costs one tick per write, so a script that writes every tick moves by the last solved
   velocity meanwhile.
-- Spin below `PhysicsSystem::restAngularSpeed` does not turn a body, and every tick scales the angular velocity by
-  `pow(referenceDamping, dt / referenceStep)`: 0.99 per server tick (`PhysicsSystem::referenceStep`, 1/50 s), so spin
-  decays at the same rate per second at any tick length. Nothing damps linear velocity, so a body in flight keeps
-  its horizontal speed.
+- Spin below `PhysicsSystem::restAngularSpeed` does not turn a body.
+- **Damping.** Each body has a `linearDamping` (default 0) and an `angularDamping` (default 0.5), shares per second:
+  every tick scales its velocity or angular velocity by `exp(-damping * dt)`, so both decay at the same rate per second
+  at any tick length. A step damps after its move and before forces and gravity, so a falling body with linear damping
+  `d` approaches about `g / d`. At zero linear damping a body in flight keeps its horizontal speed.
 - Whether a body is falling, and the normal of what it rests on (`RigidBody::getSupportNormal`), are what the
   previous tick's solve recorded: integration hands each tick's record on to the next and clears it. The support
   normal is the flattest upward contact normal that carried load, world up when there was none.

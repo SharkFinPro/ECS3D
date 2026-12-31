@@ -10,6 +10,18 @@ namespace {
   // Zero or negative mass is no body at all - floored here so every path that can set mass (the setter,
   // loading a project, unpacking a replicated snapshot) shares one rule instead of each guarding it separately.
   constexpr float kMinMass = 0.001f;
+
+  // False when nothing was stored, so the caller wakes a sleeper only for a change.
+  bool storeDamping(ComponentVariable<float>& variable, const float damping)
+  {
+    if (!finiteCheck::isFinite(damping) || std::max(damping, 0.0f) == variable.get())
+    {
+      return false;
+    }
+
+    variable.set(std::max(damping, 0.0f));
+    return true;
+  }
 }
 
 RigidBody::RigidBody()
@@ -21,6 +33,8 @@ RigidBody::RigidBody()
   loadVariable(m_gravity);
   loadVariable(m_angularVelocity);
   loadVariable(m_mass);
+  loadVariable(m_linearDamping);
+  loadVariable(m_angularDamping);
 }
 
 void RigidBody::addPendingForce(const glm::vec3& force, const glm::vec3& position, const ForceMode mode)
@@ -112,6 +126,32 @@ void RigidBody::setFriction(const float friction)
   }
 
   m_friction.set(friction);
+}
+
+float RigidBody::getLinearDamping() const
+{
+  return m_linearDamping.get();
+}
+
+void RigidBody::setLinearDamping(const float damping)
+{
+  if (storeDamping(m_linearDamping, damping))
+  {
+    wake();
+  }
+}
+
+float RigidBody::getAngularDamping() const
+{
+  return m_angularDamping.get();
+}
+
+void RigidBody::setAngularDamping(const float damping)
+{
+  if (storeDamping(m_angularDamping, damping))
+  {
+    wake();
+  }
 }
 
 float RigidBody::getGravity() const
@@ -293,7 +333,9 @@ nlohmann::json RigidBody::serialize()
     { "friction", m_friction.getInitialValue() },
     { "doGravity", m_doGravity.getInitialValue() },
     { "gravity", m_gravity.getInitialValue() },
-    { "mass", m_mass.getInitialValue() }
+    { "mass", m_mass.getInitialValue() },
+    { "linearDamping", m_linearDamping.getInitialValue() },
+    { "angularDamping", m_angularDamping.getInitialValue() }
   };
 
   return data;
@@ -313,6 +355,18 @@ void RigidBody::loadFromJSON(const nlohmann::json& componentData)
   setDoGravity(componentData.at("doGravity"));
   setGravity(readFloat(*this, componentData.at("gravity"), "gravity", m_gravity.get(), skipped));
   setMass(readFloat(*this, componentData.at("mass"), "mass", m_mass.get(), skipped));
+
+  if (const auto damping = componentField::readOptionalFloat(*this, componentData, "linearDamping",
+                                                             getLinearDamping()))
+  {
+    setLinearDamping(*damping);
+  }
+
+  if (const auto damping = componentField::readOptionalFloat(*this, componentData, "angularDamping",
+                                                             getAngularDamping()))
+  {
+    setAngularDamping(*damping);
+  }
 }
 
 void RigidBody::pack(net::Message& message) const
@@ -325,6 +379,8 @@ void RigidBody::pack(net::Message& message) const
   message.write(m_gravity.get());
   message.write(m_angularVelocity.get());
   message.write(m_mass.get());
+  message.write(m_linearDamping.get());
+  message.write(m_angularDamping.get());
 }
 
 void RigidBody::unpack(net::MessageReader& messageReader)
@@ -335,12 +391,16 @@ void RigidBody::unpack(net::MessageReader& messageReader)
   const auto gravity = messageReader.read<float>();
   const auto angularVelocity = messageReader.read<glm::vec3>();
   const auto mass = messageReader.read<float>();
+  const auto linearDamping = messageReader.read<float>();
+  const auto angularDamping = messageReader.read<float>();
 
   componentField::requireFinite(velocity, "RigidBody: non-finite velocity");
   componentField::requireFinite(friction, "RigidBody: non-finite friction");
   componentField::requireFinite(gravity, "RigidBody: non-finite gravity");
   componentField::requireFinite(angularVelocity, "RigidBody: non-finite angularVelocity");
   componentField::requireFinite(mass, "RigidBody: non-finite mass");
+  componentField::requireFinite(linearDamping, "RigidBody: non-finite linearDamping");
+  componentField::requireFinite(angularDamping, "RigidBody: non-finite angularDamping");
 
   m_lastSweep.reset();
   setVelocity(velocity);
@@ -349,4 +409,6 @@ void RigidBody::unpack(net::MessageReader& messageReader)
   setGravity(gravity);
   setAngularVelocity(angularVelocity);
   setMass(mass);
+  setLinearDamping(linearDamping);
+  setAngularDamping(angularDamping);
 }
