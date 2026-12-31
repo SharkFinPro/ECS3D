@@ -28,6 +28,9 @@ contacts handed to the solver), `ContactSolver` (the response) and the narrow ph
   finds the contacts, solves them and separates the bodies. The solver so sees a force before it moves anything,
   and what a support or friction holds never moves at all. A force acts on the position one tick after it is
   queued.
+- **Where a force acts.** A queued force's position names a point of the body as it stood when the step began. The
+  step moves and turns that point with the body before taking the lever arm, so a push at the center of a moving
+  body spins it no more than on a still one. The force's direction stays in world space.
 - **Unswept moves.** A velocity or position written since the last solve (a script, a teleport, a new body) has not
   been swept when the next step moves the body. Each solve records the velocity and position it leaves a body at
   (`RigidBody::getLastSweep`), and a body still matching both moves as usual. Otherwise the move still happens

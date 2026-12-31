@@ -11,6 +11,7 @@
 
 #include <Protocol.h>
 #include <glm/geometric.hpp>
+#include <glm/gtc/quaternion.hpp>
 #include <glm/mat4x4.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
@@ -564,4 +565,96 @@ TEST(PhysicsIntegration, UnpackingABodyFloorsAMassOfZeroOrLess)
 
   // Positive control: an ordinary mass unpacks as given.
   EXPECT_FLOAT_EQ(massAfterUnpacking(12.5f), 12.5f);
+}
+namespace {
+  struct Pushed {
+    glm::vec3 velocity;
+    glm::vec3 spin;
+  };
+
+  // One velocity change of (0, 0, 1) at the given offset from the center of a sphere moving as told.
+  Pushed pushOnce(const glm::vec3& velocity, const glm::vec3& spin, const glm::vec3& offset)
+  {
+    const auto scene = makeScene();
+    const auto object = addObject(scene, "Pushed", { 1, 2, 3 });
+    fixtures::addSphereCollider(object, 0.5f);
+    const auto body = addBody(object, false);
+    body->setVelocity(velocity);
+    body->setAngularVelocity(spin);
+    body->addPendingForce({ 0, 0, 1 }, transformOf(object)->getPosition() + offset, ForceMode::velocityChange);
+
+    PhysicsSystem::fixedUpdate(*scene.objectManager, dt);
+
+    return { body->getVelocity(), body->getAngularVelocity() };
+  }
+}
+
+TEST(PhysicsIntegration, APushAtTheCenterOfAMovingBodyDoesNotSpinIt)
+{
+  const auto pushed = pushOnce({ 0.2f, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 });
+
+  EXPECT_EQ(pushed.spin, glm::vec3(0));
+  EXPECT_GT(pushed.velocity.z, 0.0f);
+}
+
+TEST(PhysicsIntegration, AnOffCenterPushSpinsAMovingBodyAsItDoesAStillOne)
+{
+  const auto still = pushOnce({ 0, 0, 0 }, { 0, 0, 0 }, { 0.4f, 0, 0 });
+  const auto moving = pushOnce({ 0.2f, -0.1f, 0.3f }, { 0, 0, 0 }, { 0.4f, 0, 0 });
+
+  ASSERT_GT(glm::length(still.spin), 1.0f);
+  EXPECT_LT(glm::length(moving.spin - still.spin), 1e-2f);
+}
+
+TEST(PhysicsIntegration, AForcePositionTurnsWithATurningBody)
+{
+  constexpr float spin = 300.0f;
+  const auto still = pushOnce({ 0, 0, 0 }, { 0, 0, 0 }, { 0.4f, 0, 0 });
+  const auto turning = pushOnce({ 0, 0, 0 }, { 0, 0, spin }, { 0.4f, 0, 0 });
+  const auto unpushed = pushOnce({ 0, 0, 0 }, { 0, 0, spin }, { 0, 0, 0 });
+
+  const auto gained = turning.spin - unpushed.spin;
+  const auto expected = glm::angleAxis(glm::radians(spin * dt), glm::vec3(0, 0, 1)) * still.spin;
+  EXPECT_LT(glm::length(gained - expected), glm::length(still.spin) * 1e-3f);
+}
+
+TEST(PhysicsIntegration, APushOnABodyHeldShortOfAWallActsWhereItIs)
+{
+  const auto spinAfter = [](const float speed)
+  {
+    const auto scene = makeScene();
+    const auto wall = addObject(scene, "Wall", { 2, 0, 0 });
+    transformOf(wall)->setScale({ 0.1f, 4, 4 });
+    fixtures::addBoxCollider(wall);
+    const auto object = addObject(scene, "Ball", { 0, 0, 0 });
+    fixtures::addSphereCollider(object, 0.5f);
+    const auto body = addBody(object, false);
+    body->setVelocity({ speed, 0, 0 });
+    body->addPendingForce({ 0, 0, 1 }, { 0.4f, 0, 0 }, ForceMode::velocityChange);
+    PhysicsSystem::fixedUpdate(*scene.objectManager, dt);
+
+    // Not swept yet, the move into the wall waits.
+    EXPECT_EQ(transformOf(object)->getPosition(), glm::vec3(0));
+    return body->getAngularVelocity();
+  };
+
+  EXPECT_EQ(spinAfter(3.0f), spinAfter(0.0f));
+}
+
+TEST(PhysicsIntegration, APushWakesASleeperAndActsWhereItIs)
+{
+  const auto scene = makeScene();
+  const auto object = addObject(scene, "Sleeper", { 1, 2, 3 });
+  fixtures::addSphereCollider(object, 0.5f);
+  const auto body = addBody(object, false);
+  body->sleep(transformOf(object)->getWorldUpdateID(), 0);
+  ASSERT_TRUE(body->isAsleep());
+
+  body->addPendingForce({ 0, 0, 1 }, transformOf(object)->getPosition() + glm::vec3(0.4f, 0, 0),
+                        ForceMode::velocityChange);
+  PhysicsSystem::fixedUpdate(*scene.objectManager, dt);
+
+  EXPECT_FALSE(body->isAsleep());
+  const auto expected = pushOnce({ 0, 0, 0 }, { 0, 0, 0 }, { 0.4f, 0, 0 }).spin;
+  EXPECT_LT(glm::length(body->getAngularVelocity() - expected), 1e-2f);
 }

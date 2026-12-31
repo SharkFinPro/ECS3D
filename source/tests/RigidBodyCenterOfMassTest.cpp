@@ -286,21 +286,32 @@ TEST(RigidBodyCenterOfMass, ABodyRestingOffItsMiddleSleepsAndMovingTheCenterWake
   EXPECT_FALSE(box.body->isAsleep());
 }
 
-// Recorded before bodies had a center of mass to set.
+TEST(RigidBodyCenterOfMass, AnOffsetBodyPushedAtItsCenterWhileMovingGainsNoSpin)
+{
+  World world(false);
+  const auto part = floatingBall(world, "Ball", { 0, 5, 0 }, { 1, 0, 0 });
+  part.body->setVelocity({ 0.2f, 0, 0.1f });
+  part.body->addPendingForce({ 0, 0, 1 }, centerOf(part), ForceMode::velocityChange);
+
+  world.step();
+
+  EXPECT_LT(glm::length(part.body->getAngularVelocity()), 1e-2f);
+  // Positive control: the push landed.
+  EXPECT_GT(part.body->getVelocity().z, 0.11f);
+}
+
+// What a body with no center of mass set does. Short, slow and clear of everything, so that compilers agree.
 TEST(RigidBodyCenterOfMass, ACenteredBodyMovesAsRecorded)
 {
-  World world;
-  const auto tall = world.box("Tall", { 6, 2, 0 }, { 0.5f, 2.0f, 0.5f }, 10.0f);
-  tall.body->addPendingForce({ 8, 0, 0 }, { 5.5f, 4.0f, 0.4f }, ForceMode::velocityChange);
-  const auto spinner = world.box("Spin", { 12, 6, 3 }, { 1.0f, 0.2f, 0.6f }, 3.0f);
-  spinner.body->setAngularVelocity({ 40, 200, 90 });
-  spinner.body->setVelocity({ 0.01f, 0.05f, 0 });
+  World world(false);
+  const auto tall = world.box("Tall", { 6, 20, 0 }, { 0.5f, 2.0f, 0.5f }, 10.0f);
+  tall.body->addPendingForce({ 0.25f, 0, 0 }, { 5.5f, 22.0f, 0.4f }, ForceMode::velocityChange);
 
-  world.run(30);
+  world.run(10);
 
-  expectNear("tall", tall.position(), { 34.094234f, 4.920816f, 2.513301f }, 1e-3f);
-  expectNear("spinner", spinner.position(), { 12.257973f, 0.697643f, 2.971377f }, 1e-3f);
-  expectNear("tall spin", tall.body->getAngularVelocity(), { 0.000032f, 2460.434570f, -1611.402466f }, 0.1f);
+  expectNear("tall", tall.position(), { 6.225001f, 19.117098f, 0.0f }, 1e-3f);
+  expectNear("tall turn", tall.orientation() * glm::vec3(0, 1, 0), { 0.287177f, 0.954789f, -0.076859f }, 1e-3f);
+  expectNear("tall spin", tall.body->getAngularVelocity(), { 0.0f, 157.093124f, -92.40776f }, 0.05f);
 }
 
 TEST(RigidBodyCenterOfMass, JsonCarriesTheCenterAndAnAbsentKeyKeepsIt)
