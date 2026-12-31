@@ -1,5 +1,6 @@
 #include "GpuAssetCache.h"
 #include "HullGizmoMesh.h"
+#include <objects/components/collisions/TriangleMesh.h>
 #include "ModelPreload.h"
 #include "TerrainSurfacePlan.h"
 #include "TerrainVolumeSource.h"
@@ -34,6 +35,12 @@
 #include <vector>
 
 namespace {
+  // What MeshGizmoCache gives up its models and render objects to.
+  [[nodiscard]] auto gizmoReleaser(const std::shared_ptr<vke::VulkanEngine>& renderer)
+  {
+    return [&renderer](auto resource) { renderer->getAssetManager()->release(std::move(resource)); };
+  }
+
   // Until a frame has been measured.
   constexpr double firstLoadBudgetSeconds = 0.008;
 
@@ -475,12 +482,12 @@ void GpuAssetCache::trimColliderGizmo(const uuids::uuid& ownerUUID, const std::s
 
 bool GpuAssetCache::holdsColliderGizmo(const uuids::uuid& ownerUUID) const
 {
-  if (m_colliderGizmos.empty() && m_hullGizmos.empty())
+  if (m_colliderGizmos.empty() && m_hullGizmos.empty() && m_meshGizmos.empty())
   {
     return false;
   }
 
-  return m_colliderGizmos.contains(ownerUUID) || m_hullGizmos.contains(ownerUUID);
+  return m_colliderGizmos.contains(ownerUUID) || m_hullGizmos.contains(ownerUUID) || m_meshGizmos.holds(ownerUUID);
 }
 
 void GpuAssetCache::releaseHullGizmo(CachedHullGizmo& cached)
@@ -562,6 +569,53 @@ void GpuAssetCache::dropHullGizmo(const uuids::uuid& ownerUUID)
     releaseHullGizmo(it->second);
     m_hullGizmos.erase(it);
   }
+}
+
+std::shared_ptr<vke::Model> GpuAssetCache::buildMeshGizmoModel(const TriangleMesh& mesh)
+{
+  // An outline follows the positions alone, so vertices stay shared.
+  std::vector<vke::Vertex> vertices(mesh.positions().size());
+
+  for (size_t i = 0; i < vertices.size(); ++i)
+  {
+    vertices[i].pos = mesh.positions()[i];
+    vertices[i].normal = glm::vec3(0.0f, 1.0f, 0.0f);
+    vertices[i].texCoord = glm::vec2(0.0f);
+  }
+
+  try
+  {
+    return m_renderer->getAssetManager()->createModel(vertices, mesh.indices());
+  }
+  catch (const std::exception& e)
+  {
+    Log::warn(LogCategory::assets, std::string("Could not build the static mesh gizmo: ") + e.what());
+    return nullptr;
+  }
+}
+
+std::shared_ptr<vke::RenderObject> GpuAssetCache::getMeshGizmo(const uuids::uuid& ownerUUID,
+                                                               const std::shared_ptr<const TriangleMesh>& mesh)
+{
+  return m_meshGizmos.get(ownerUUID, mesh,
+    [this](const TriangleMesh& built) { return buildMeshGizmoModel(built); },
+    [this](const std::shared_ptr<vke::Model>& model) {
+      const auto white = whiteTexture();
+      auto renderObject = white ? m_renderer->getAssetManager()->loadRenderObject(white, white, model) : nullptr;
+      if (renderObject)
+      {
+        // The triangles are one-sided, and the outline should show from either side.
+        renderObject->setTwoSided(true);
+      }
+
+      return renderObject;
+    },
+    gizmoReleaser(m_renderer));
+}
+
+void GpuAssetCache::dropMeshGizmo(const uuids::uuid& ownerUUID)
+{
+  m_meshGizmos.drop(ownerUUID, gizmoReleaser(m_renderer));
 }
 
 void GpuAssetCache::loadLightGizmoAssets()
@@ -1040,6 +1094,8 @@ void GpuAssetCache::pruneStale(const std::unordered_set<uuids::uuid>& liveUUIDs)
     releaseHullGizmo(it->second);
     it = m_hullGizmos.erase(it);
   }
+
+  m_meshGizmos.keepOnly(liveUUIDs, gizmoReleaser(m_renderer));
 
   std::erase_if(m_lightGizmos, [&liveUUIDs](const auto& entry) { return !liveUUIDs.contains(entry.first); });
 }
