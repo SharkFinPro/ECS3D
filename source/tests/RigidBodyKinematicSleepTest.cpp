@@ -2,6 +2,7 @@
 #include "assets/AssetRegistry.h"
 #include "assets/PhysicsMaterial.h"
 #include "objects/components/collisions/Collider.h"
+#include "terrain/TerrainStore.h"
 
 #include <glm/geometric.hpp>
 #include <gtest/gtest.h>
@@ -160,7 +161,7 @@ TEST(RigidBodyKinematic, ASleeperOnAStillOneWakesWhenItsMaterialChanges)
   const auto table = std::make_shared<PhysicsMaterialTable>();
   table->refresh(assets);
   World world(false);
-  world.collisions.setMaterialSources(table);
+  world.collisions.setMaterialSources(table, std::make_shared<terrain::TerrainStore>());
   const auto platform = platformIn(world);
   platform.object->getComponent<Collider>(ComponentType::collider)->setMaterial(uuid);
   const auto box = cube(world, "Box", { 0, 1, 0 });
