@@ -164,6 +164,7 @@ add_executable(${PROJECT_NAME}
   ConvexMeshQueryTest.cpp
   ConvexMultiSelectEditTest.cpp
   HullGizmoMeshTest.cpp
+  MeshGizmoCacheTest.cpp
   HullVerificationTest.cpp
   NonFiniteValuesTest.cpp
   FiniteRendererValuesTest.cpp
@@ -508,6 +509,8 @@ add_executable(${PROJECT_NAME}
   TemplateValidationTest.cpp
   PhysicsSleepTest.cpp
   PhysicsFrictionHoldTest.cpp
+  PhysicsMaterialAssetTest.cpp
+  PhysicsMaterialContactTest.cpp
   DefaultParticlesTest.cpp
   DefaultProjectTest.cpp
   EmptyTemplateTest.cpp

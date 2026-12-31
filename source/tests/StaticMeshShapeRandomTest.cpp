@@ -163,7 +163,10 @@ namespace {
       return boxShape(center, draw.vector(0.1f, 1.2f), rotation);
     }
 
-    return capsuleShape(center, draw.between(0.1f, 0.8f), draw.between(0.0f, 1.5f), rotation);
+    const float radius = draw.between(0.1f, 0.8f);
+    const float halfHeight = draw.between(0.0f, 1.5f);
+
+    return capsuleShape(center, radius, halfHeight, rotation);
   }
 }
 

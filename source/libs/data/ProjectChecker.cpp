@@ -13,7 +13,9 @@
 #include <exception>
 #include <limits>
 #include <optional>
+#include <string>
 #include <utility>
+#include <vector>
 
 namespace {
   using json = nlohmann::json;
@@ -207,9 +209,12 @@ void ProjectChecker::checkUniqueUuid(const json& value, std::unordered_set<uuids
 void ProjectChecker::checkTopLevel(const json& document)
 {
   projectSchema::reportUnknownKeys(document, { "formatVersion", "assets", "currentSceneUUID" }, "", m_problems);
-  projectSchema::reportUnknownKeys(document.at("assets"), { "scenes", "models", "textures", "audio", "terrains",
-                                                            "scripts", "prefabs", "particleEffects" },
-                                   "assets", m_problems);
+  std::vector<std::string> assetKeys{ "scenes" };
+  for (const auto& [key, type] : projectAssetLists)
+  {
+    assetKeys.emplace_back(key);
+  }
+  projectSchema::reportUnknownKeys(document.at("assets"), assetKeys, "assets", m_problems);
 
   checkMember(document, "formatVersion", 1, "");
   const auto version = document.find("formatVersion");

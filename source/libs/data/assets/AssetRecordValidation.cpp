@@ -1,4 +1,5 @@
 #include "AssetRecordValidation.h"
+#include "PhysicsMaterial.h"
 #include "ProjectPaths.h"
 #include "particles/ParticleEffect.h"
 #include <nlohmann/json.hpp>
@@ -39,6 +40,13 @@ bool isLoadableEffectBody(const std::string& body)
   return !parsed.is_discarded() && ParticleEffect::loadFromJSON(parsed, nullptr).has_value();
 }
 
+bool isLoadablePhysicsMaterialBody(const std::string& body)
+{
+  const auto parsed = nlohmann::json::parse(body, nullptr, false);
+
+  return !parsed.is_discarded() && PhysicsMaterial::loadFromJSON(parsed).has_value();
+}
+
 std::optional<std::string> refuseAddedAssetReason(const nlohmann::json& asset)
 {
   const auto uuid = uuids::uuid::from_string(asset.value("uuid", std::string{}));
@@ -69,6 +77,11 @@ std::optional<std::string> refuseAddedAssetReason(const nlohmann::json& asset)
   if (type == "particleEffect" && !isLoadableEffectBody(asset.value("body", std::string{})))
   {
     return "its body is not a particle effect";
+  }
+
+  if (type == "physicsMaterial" && !isLoadablePhysicsMaterialBody(asset.value("body", std::string{})))
+  {
+    return "its body is not a physics material";
   }
 
   return std::nullopt;
