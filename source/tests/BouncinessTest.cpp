@@ -35,7 +35,6 @@ namespace {
   struct Body {
     std::shared_ptr<Object> object;
     std::shared_ptr<RigidBody> body;
-    std::shared_ptr<Collider> collider;
   };
 
   struct World {
@@ -55,7 +54,7 @@ namespace {
       const auto collider = fixtures::addSphereCollider(object, 1.0f);
       collider->setBounciness(bounciness);
 
-      return { object, physicsFixtures::addBody(object, true), collider };
+      return { object, physicsFixtures::addBody(object, true) };
     }
 
     // Two units a side.
@@ -65,7 +64,7 @@ namespace {
       const auto collider = fixtures::addBoxCollider(object);
       collider->setBounciness(bounciness);
 
-      return { object, physicsFixtures::addBody(object, true), collider };
+      return { object, physicsFixtures::addBody(object, true) };
     }
 
     void step()
@@ -240,7 +239,7 @@ TEST(Bounciness, ABallBouncesOnTerrain)
                                       0.5f);
   ball.object->getComponent<Collider>(ComponentType::collider)->setBounciness(0.8f);
 
-  const auto apexes = rebounds({ ball.object, ball.body, nullptr }, [&world] { world.tickOnce(); }, 1.0f, 1,
+  const auto apexes = rebounds({ ball.object, ball.body }, [&world] { world.tickOnce(); }, 1.0f, 1,
                                5 * ticksPerSecond);
 
   ASSERT_EQ(apexes.size(), 1u);
