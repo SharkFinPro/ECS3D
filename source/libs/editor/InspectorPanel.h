@@ -91,8 +91,9 @@ public:
     std::function<void(const uuids::uuid& assetUUID, const std::string& name, const std::string& before,
                        const std::string& after)> commit);
 
-  // True while the registry holds an asset edit that has not been sent (a particle effect preview).
-  [[nodiscard]] bool hasUnsentAssetEdit() const;
+  // True while the view holds an edit that has not been sent: a particle effect preview, or a gesture on a component
+  // that is sent once.
+  [[nodiscard]] bool hasUnsentEdit() const;
 
   // objectManager may be null (no scene loaded yet): the window is still drawn (empty) so it stays
   // present/dockable instead of popping in and out. activeSceneUUID is the currently loaded scene, used

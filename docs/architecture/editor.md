@@ -201,7 +201,9 @@ model gives no mesh (not loaded, over `maxTriangleMeshVertices` or `maxTriangleM
 the object's model there and then, so the `addComponent` edit carries the mesh as `data` and is one undo step. A
 mesh can be megabytes of text, so the Inspector never serializes it per frame: it takes a `ComponentSnapshot`, which
 holds the shared mesh and serializes the text only for a finished or multi-object edit. Every edit of the component
-still sends the whole mesh. Depends on `ECS3DData` + `ECS3DRender` + `ECS3DSettings` + `nfd`.
+sends the whole mesh, so a gesture on a collider with a mesh is sent once, when it ends (`isSentOnce`), not every
+frame. Until then only this view has it, and `hasUnsentEdit` keeps the drift check from undoing it. Depends on
+`ECS3DData` + `ECS3DRender` + `ECS3DSettings` + `nfd`.
 
 The particle design that spans the editor, the renderer and the server is in [particles.md](particles.md).
 A particle effect asset is created from the Assets panel's "New Particle Effect" item (`AssetCreateFlow`, a name in the

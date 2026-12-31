@@ -18,6 +18,12 @@ ComponentSnapshot::ComponentSnapshot(Component& component)
   m_fields["mesh"] = reinterpret_cast<std::uintptr_t>(m_mesh.get());
 }
 
+bool isSentOnce(const Component& component)
+{
+  return component.getSubType() == ComponentType::SubComponentType_staticMeshCollider
+         && static_cast<const StaticMeshCollider&>(component).getMesh() != nullptr;
+}
+
 nlohmann::json ComponentSnapshot::full() const
 {
   nlohmann::json state = m_fields;
