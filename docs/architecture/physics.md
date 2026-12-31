@@ -65,11 +65,10 @@ colliders link nothing. An island may hold joints and no contacts, so a jointed 
 A trigger pair is recorded for events and gets no response. Each island's pairs are ordered by the lower of their two
 bounding-box minY values (the bounds stretched by the tick's sweep), lowest first, so the solver's passes run up and
 down a stack and the order does not depend on where along x a body sits. With OpenMP the narrow phase runs per sweep
-edge and the solve per
-island, each island on one thread, so results match a serial pass. A terrain edge is the exception: it usually has the
-lowest min x and its sweep reaches every body, so one iteration would test them all serially. Its pairs are tested in a
-parallel loop of their own, run after the per-edge loop rather than nested in it, each writing its own slot so the hits
-stay in ascending edge order.
+edge and the solve per island, each island on one thread, so results match a serial pass. A static surface's edge is the
+exception: it usually has the lowest min x and its sweep reaches every body, so one iteration would test them all
+serially. Its pairs are tested in a parallel loop of their own, run after the per-edge loop rather than nested in it,
+each writing its own slot so the hits stay in ascending edge order.
 
 An exception may not leave an OpenMP loop, so the narrow-phase and island loops catch it per iteration. A failed
 narrow-phase iteration drops only the hits it had not yet found, and the tick still solves the rest. It records no
@@ -178,8 +177,8 @@ depths with them, until one impulse at the middle of the points it reaches turns
 radians). The direction of the spin is kept. That measure leaves out friction and the turn that lays a face flat, so
 a hit can still turn a body further. The levers are drawn in only when the body closes by more than the half thickness
 of its thickest collider in a tick (`halfThicknessOf`, which turning the scene does not change), so slower drops and
-toppling are not held. A face landing flat and a sphere turn nothing by that measure. Terrain contacts are left as
-they are.
+toppling are not held. A face landing flat and a sphere turn nothing by that measure. Contacts with a terrain or a
+static mesh are left as they are.
 
 **Static geometry.** The static body is the island's slot zero (`staticSlot`). It never moves, so the solver leaves
 it out of relative velocities and pushes and gives it no impulse. That changes no result: its velocity, spin and
@@ -299,9 +298,9 @@ saved or replicated.
   - a move of its collider under another body (both the group it slept with and the new owner's wake);
   - one of its group's colliders taken away (its object removed, or its collider or body), since the rest may have
     rested on it;
-  - any change to the static colliders' bounds, layers, masks or trigger flags, or a terrain's revision
-    (`wakeChangedSleepers` hashes them). It wakes every sleeper, since a pile may rest on what changed, so a static
-    collider a script moves every tick keeps the whole scene awake;
+  - any change to the static colliders' bounds, layers, masks or trigger flags, a terrain's revision, or a static
+    mesh's pose or geometry revision (`wakeChangedSleepers` hashes them). It wakes every sleeper, since a pile may rest
+    on what changed, so a static collider a script moves every tick keeps the whole scene awake;
   - a joint to an awake body, or to a static frame that moved (`wakeJointedSleepers`, before the sweep and again before
     the solve), so a joint never spans an awake body and a sleeping one;
   - an awake body touching or about to meet it (`wakeTouchedSleepers`, after the narrow phase). The woken bodies'
@@ -437,8 +436,55 @@ the known limits are in [terrain.md](terrain.md#physics).
 ## Static mesh collider
 
 A `StaticMeshCollider` is a static surface (`Collider::isStaticSurface`), as terrain is: its object's rigid body is
-ignored and it is never a trigger. It has no contact generation, so `collisions::isInert` leaves it out of every
-pair and scene queries do not hit it.
+ignored and it is never a trigger. One with no mesh takes part in no pair (`collisions::isInert`). Scene queries do not
+hit it.
+
+The two kinds of static surface share one path through `CollisionSystem`
+([StaticSurface.h](../../source/libs/sim/collisions/StaticSurface.h)): each pair gives several contacts from the
+dynamic body's view, told apart by `subIndex`, its loop over pairs runs in parallel, and a body lifted out of static
+geometry is measured again by the closest normal. A change of mesh, pose, layer or mask wakes the sleepers.
+
+**Faces** ([MeshFaces.h](../../source/libs/data/objects/components/collisions/MeshFaces.h)). The mesh is queried as
+convex polygons: coplanar triangles joined across edges, or lying along each other at a T-junction, become one face, or
+a few where the plane is not convex, and copies of a triangle count once. Faces are built with the mesh, and so the
+answer does not depend on how a plane is cut.
+
+**Contacts** ([MeshContact.h](../../source/libs/sim/collisions/MeshContact.h)). Each face within reach, the move of
+the tick plus the contact margin in any direction, is met in world space by itself and gives its own distance and
+direction. So a surface the body meets only after another has turned it is already in the solve. A face pushes from
+its front (counter-clockwise; a mirrored world scale turns it over so the outside stays outside), and only a body
+whose reference point is in front of it or came through it in the tick's move. The reference point is inside the body
+(a hull's centroid, otherwise the shape's center). A face larger than the body's reach is cut to it first.
+
+- **Directions.** The face's normal, or across an open rim or a ridge turned 5 degrees or more (judged after scaling)
+  anything between it and the neighbor's. Across a flat, concave or slighter seam the faces answer alone, which is why
+  nothing catches on a floor.
+- **Apart.** The direction to the nearest point. For a fast body it is the one of the separating directions that the
+  move closes last, where the two will meet, so a body is not held off a ledge it goes past.
+- **Overlapping.** The shortest way off the face that its edges allow. The depth is measured along that direction.
+- **One push for one overlap.** A touch is dropped when another's push already keeps the body clear of its face, which
+  keeps a body over a trench or past a table's side from being thrown out through the wall.
+- **Points.** The body's side toward the direction, clipped to the face. Contacts within 5 degrees of each other
+  become one of at most four spread points (a sphere keeps one). The deepest 8 are kept, then ordered by direction, so
+  that warm starting follows a contact as depths trade places.
+
+**Cost.** A face is looked at once, and each touch is held against a bounded number of planes, so the work grows with
+the faces in reach. A body moving fast looks first at what is near, then at the rest of its reach, leaving out the
+parts of the mesh that lie behind the planes already found. Ground with many directions to it (rough ground under a
+large body, the inside of a bowl crossed at speed) has as many faces to look at.
+
+A fast body stops at a wall one triangle thick.
+
+Limits against convex colliders: a body
+that rotation carries behind a face without its reference point crossing it is not pushed out; faces are met one at a
+time, so a few shallow poses in a hundred at a corner are pushed further than need be, most for a thin disc; a gap
+contact is a plane at one direction, so a fast body passing close by a rim can be slowed by it. A body on rough ground
+takes one contact per differing face direction, each of which the solver pays for. Past a fixed budget of work, which
+only meshes piled on themselves reach, edges stay outer and triangles stay apart. Coordinates are floats: thousands of
+units from a mesh's own origin, T-junctions are matched to within rounding there.
+
+[MeshPhysicsTest.cpp](../../source/tests/MeshPhysicsTest.cpp) has a disabled benchmark: 200 mixed bodies on 100,000
+triangles, beside the same on a box floor.
 
 Every object carries its own copy of its mesh in a file and in a snapshot, however many share one in memory: 100 copies
 of a 100,000 triangle mesh make 240 MB of project file. A message over `TransportBackend.MaxMessageBytes` (64 MiB,

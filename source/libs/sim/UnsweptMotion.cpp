@@ -3,7 +3,7 @@
 #include "PhysicsSystem.h"
 #include "collisions/FaceManifold.h"
 #include "collisions/NarrowPhase.h"
-#include "collisions/TerrainContact.h"
+#include "collisions/StaticSurface.h"
 #include "ComponentAccess.h"
 #include <objects/Object.h>
 #include <objects/ObjectManager.h>
@@ -16,7 +16,6 @@
 #include <objects/components/collisions/ConvexMeshCollider.h>
 #include <objects/components/collisions/CylinderCollider.h>
 #include <objects/components/collisions/SphereCollider.h>
-#include <objects/components/collisions/Terrain.h>
 #include <glm/glm.hpp>
 #include <algorithm>
 #include <cmath>
@@ -143,13 +142,18 @@ namespace {
 
   bool goesInto(Collider& moving, Collider& other, const glm::vec3& displacement)
   {
-    if (other.isTerrain())
+    if (other.isStaticSurface())
     {
-      const auto probe = collisions::probeTerrain(moving, static_cast<Terrain&>(other), displacement);
+      const auto probe = collisions::probeSurface(moving, other, displacement);
 
-      return std::ranges::any_of(probe.contacts, [&displacement](const collisions::Contact& contact)
+      // A static mesh also reports what is near but not on the way, so the move has to cross the gap first.
+      const bool mesh = !other.isTerrain();
+
+      return std::ranges::any_of(probe.contacts, [&displacement, mesh](const collisions::Contact& contact)
       {
-        return depthInto(contact, displacement) > collisions::contactMargin;
+        const float gap = mesh ? std::max(-contact.overlap(), 0.0f) : 0.0f;
+
+        return depthInto(contact, displacement) - gap > collisions::contactMargin;
       });
     }
 

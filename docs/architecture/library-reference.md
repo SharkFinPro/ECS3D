@@ -127,8 +127,9 @@ in the inspector (the same handler shape as the capsule), and its outline gizmo 
 A `StaticMeshCollider` holds a `std::shared_ptr<const TriangleMesh>`: positions and indices, a bounding volume
 hierarchy over the triangles with area and per-triangle outer and convex edge flags (`TriangleEdges.h`), all in
 local space and immutable, with the convex faces its triangles make up (`MeshFaces.h`). `TriangleMesh::create` returns the live mesh of equal content if there is one. Its box
-is the box around the tree's root box under the collider's world matrix. It takes part in no collision pair and no
-scene query yet, and has no editor or script accessors.
+is the box around the tree's root box under the collider's world matrix. It collides as static geometry
+([physics.md](physics.md#static-mesh-collider)), takes part in no scene query yet, and has no editor or script
+accessors.
 
 `ObjectManager::getObjectByUUID` and `findObjectByName` take constant time through `objects/ObjectIndex.h`,
 which covers pending additions and follows uuid and name changes. Where a uuid or name repeats, both return the

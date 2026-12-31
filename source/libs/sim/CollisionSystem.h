@@ -3,7 +3,7 @@
 
 #include "ContactSolver.h"
 #include "collisions/NarrowPhase.h"
-#include "collisions/TerrainContact.h"
+#include "collisions/StaticSurface.h"
 #include <CollisionContact.h>
 #include <objects/components/collisions/Collider.h>
 #include <glm/vec3.hpp>
@@ -159,7 +159,7 @@ private:
     bool approaching = false;
     // A terrain pair's contacts, found in the narrow phase with the body where the solve finds it, so the solve
     // reuses them. Empty for a trigger pair, which is not solved.
-    std::optional<std::vector<collisions::Contact>> terrainContacts;
+    std::optional<std::vector<collisions::Contact>> surfaceContacts;
     // Neither side is an awake body, so the pair was not tested. It is not solved, and keeps last tick's touch for
     // the events.
     bool sleeping = false;
@@ -342,7 +342,7 @@ private:
   void recordCollisionEvents();
 
   // The cached manifolds of the pair's colliders, null where there is none.
-  [[nodiscard]] std::array<const ContactSolver::CachedContact*, collisions::maxTerrainManifolds>
+  [[nodiscard]] std::array<const ContactSolver::CachedContact*, collisions::maxSurfaceManifolds>
   manifoldsOf(const CollisionPair& pair) const;
 
   [[nodiscard]] ContactSums sumsOf(const CollisionPair& pair) const;
@@ -384,13 +384,16 @@ private:
   template <typename Visit>
   void forEachCandidate(size_t index, Visit&& visit) const;
 
-  // findCollisions for a terrain edge, whose pairs are tested in a parallel loop of their own. Called outside a
+  // findCollisions for a static surface's edge, whose pairs are tested in a parallel loop of their own. Called outside a
   // parallel region, since the loop is not meant to nest.
-  void findTerrainCollisions(size_t index, std::vector<SweepHit>& hits) const;
+  void findSurfaceCollisions(size_t index, std::vector<SweepHit>& hits) const;
 
   // The narrow phase for the pair of edges index and other, index the lower: the hit to record, or nothing when the
   // pair neither touches nor approaches.
   [[nodiscard]] std::optional<SweepHit> testPair(size_t index, size_t other) const;
+
+  // testPair for a pair with a terrain or a static mesh.
+  [[nodiscard]] std::optional<SweepHit> testSurfacePair(size_t index, size_t other) const;
 
   // A contact is a trigger (events fire, but no physical response) if either collider is flagged as one.
   static bool isTriggerPair(const Collider& collider, const Collider& other);
