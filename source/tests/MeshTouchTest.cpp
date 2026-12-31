@@ -31,11 +31,11 @@ namespace {
   const std::array<Edge, 4> rim{ Edge{ true }, Edge{ true }, Edge{ true }, Edge{ true } };
   const std::array<Edge, 4> seams{};
 
-  Scratch touched(Collider& collider, const std::array<Edge, 4>& edges)
+  Scratch touched(Collider& collider, const std::array<Edge, 4>& edges, const glm::vec3& sweep = glm::vec3(0))
   {
     Scratch scratch;
     auto body = MeshBody::of(collider);
-    const collisions::detail::Query query{ *body, glm::vec3(0), 0.1f, scratch };
+    const collisions::detail::Query query{ *body, sweep, 0.1f, scratch };
     collisions::detail::collectFace(query, Face{ corners, edges, up });
 
     return scratch;
@@ -66,6 +66,18 @@ TEST(MeshTouch, ABodyBehindAFaceOrOutOfReachOfItIsNotTouched)
   EXPECT_TRUE(sphereAt({ 0, -0.5f, 0 }).touches.empty());
   EXPECT_TRUE(sphereAt({ 0, 1.2f, 0 }).touches.empty());
   EXPECT_FALSE(sphereAt({ 0, 1.05f, 0 }).touches.empty());
+}
+
+TEST(MeshTouch, ASphereWhoseMiddleCameThroughASmallFaceIsPushedBackToItsFront)
+{
+  auto scene = fixtures::makeScene();
+  const auto sphere = fixtures::addSphereCollider(fixtures::addObject(scene, "Sphere", { 0.2f, -0.1f, 0 }), 1.0f);
+
+  const Scratch scratch = touched(*sphere, rim, { 0, -0.3f, 0 });
+
+  ASSERT_EQ(scratch.touches.size(), 1u);
+  expectNear(scratch.touches[0].normal, up, tolerance);
+  EXPECT_NEAR(scratch.touches[0].depth, 1.1f, tolerance);
 }
 
 TEST(MeshTouch, AnOpenRimGivesTheLineFromItAndASeamDoesNot)
