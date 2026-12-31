@@ -2,15 +2,15 @@
 #define CLIPBOARDTEXT_H
 
 #include <nlohmann/json.hpp>
+#include <objects/Object.h>
 #include <optional>
 #include <string>
 #include <string_view>
 
 // What the editor puts on the system clipboard: {"ecs3d": "<kind>", "version": 1, "content": ...}.
 namespace clipboardText {
-  // Objects and arrays nested deeper than this are refused: copying JSON recurses once per level. An object tree takes
-  // about two levels per generation.
-  inline constexpr int maxNesting = 128;
+  // Copying JSON recurses once per level, so deeper text is refused. An object tree takes two levels per generation.
+  inline constexpr int maxNesting = 2 * (static_cast<int>(maxObjectDepth) + 1) + 16;
 
   // nullopt when the content cannot be written as JSON, such as a string that is not UTF-8.
   [[nodiscard]] std::optional<std::string> write(std::string_view kind, const nlohmann::json& content);

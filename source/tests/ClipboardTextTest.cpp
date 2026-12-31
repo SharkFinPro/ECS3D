@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <string>
+#include <utility>
 
 namespace {
   void expectRefused(const std::string& text, const std::string& mentioned)
@@ -71,6 +72,25 @@ TEST(ClipboardText, DeeplyNestedTextIsRefused)
   EXPECT_TRUE(clipboardText::parse(nested(clipboardText::maxNesting), "component").content.has_value());
   expectRefused(nested(clipboardText::maxNesting + 1), "nested too deeply");
   expectRefused(nested(100000), "nested too deeply");
+}
+
+TEST(ClipboardText, ATreeAtTheObjectDepthLimitParses)
+{
+  const nlohmann::json field = { { "name", "path" }, { "type", "vector3" }, { "value", { 0, 0, 0 } } };
+  const nlohmann::json script = { { "type", "Script" }, { "fields", nlohmann::json::array({ field }) } };
+  nlohmann::json object = { { "components", nlohmann::json::array({ script }) } };
+  for (std::size_t depth = 0; depth < maxObjectDepth; ++depth)
+  {
+    nlohmann::json parent;
+    parent["children"] = nlohmann::json::array({ std::move(object) });
+    object = std::move(parent);
+  }
+
+  const auto text = clipboardText::write("objects", nlohmann::json::array({ object }));
+  ASSERT_TRUE(text.has_value());
+
+  const auto parsed = clipboardText::parse(*text, "objects");
+  EXPECT_TRUE(parsed.content.has_value()) << parsed.error;
 }
 
 TEST(ClipboardText, ContentThatIsNotUtf8IsNotWritten)

@@ -58,7 +58,8 @@ TEST(ComponentClipboard, EveryRigidBodyValueArrives)
   source.loadFromJSON({ { "type", "RigidBody" }, { "velocity", { 1, 2, 3 } }, { "angularVelocity", { 4, 5, 6 } },
                         { "friction", 0.25 }, { "doGravity", false }, { "gravity", -3.5 }, { "mass", 12.0 } });
   const auto defaults = target.serialize();
-  for (const auto& [key, value] : source.serialize().items())
+  const auto state = source.serialize();
+  for (const auto& [key, value] : state.items())
   {
     if (key != "type")
     {
@@ -78,7 +79,8 @@ TEST(ComponentClipboard, EveryBoxColliderValueArrives)
   source.loadFromJSON({ { "position", { 1, 2, 3 } }, { "rotation", { 4, 5, 6 } }, { "scale", { 7, 8, 9 } },
                         { "renderCollider", true }, { "isTrigger", true }, { "layer", 3 }, { "mask", 5 } });
   const auto defaults = target.serialize();
-  for (const auto& [key, value] : source.serialize().items())
+  const auto state = source.serialize();
+  for (const auto& [key, value] : state.items())
   {
     if (key != "type" && key != "subType")
     {
