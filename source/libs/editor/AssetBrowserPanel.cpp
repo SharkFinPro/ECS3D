@@ -414,13 +414,14 @@ void AssetBrowserPanel::displayFilterChips()
 void AssetBrowserPanel::displayAsset(const uuids::uuid& uuid, const AssetRecord& record, const float cellSize,
                                      const std::string& name, const bool shown) const
 {
-  // Per-type icon + accent color for the card (textures instead show their thumbnail once it is ready).
+  // Per-type icon + accent color for the card (textures and models instead show their thumbnail once it is ready).
   const gc::SecIcon icon = assetDisplay::icon(record.type);
   const ImVec4 iconCol = assetDisplay::color(record.type);
 
   std::optional<TextureThumbnails::Tile> ready;
   auto* thumbnails = m_assetCache->thumbnails();
-  if (thumbnails && record.type == AssetType::Texture && shown && ImGui::IsRectVisible(ImVec2(cellSize, cellSize)))
+  if (thumbnails && assetDisplay::hasThumbnail(record.type) && shown &&
+      ImGui::IsRectVisible(ImVec2(cellSize, cellSize)))
   {
     ready = thumbnails->tile(uuids::to_string(uuid), record.path);
   }

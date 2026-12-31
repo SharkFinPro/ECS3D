@@ -2,31 +2,34 @@
 #define ASSETSLOT_H
 
 #include "../GuiComponents.h"
+#include <assets/AssetRegistry.h>
 #include <imgui.h>
 #include <memory>
 #include <uuid.h>
 
 class GpuAssetCache;
-class AssetRegistry;
 
 // What an asset reference slot shows and accepts.
 struct AssetSlotStyle {
   const char* id;
   const char* kind;
   const char* payloadId;
-  bool isTexture;
+  bool showsThumbnail;
   gc::SecIcon icon;
   ImVec4 iconColor;
 };
 
-// A texture's small picture: the image to draw, and the part of it that holds the picture.
+// An asset's small picture: the image to draw, and the part of it that holds the picture.
 struct SlotThumbnail {
   ImTextureID texture = 0;
   gc::ThumbRegion region{};
 };
 
-// Never loads the texture itself. texture is 0 until the thumbnail is ready, and for good where there is none to
-// give (no cache or thumbnails, an unknown uuid, an image that cannot be read).
+// Never loads the asset itself. type is Texture or Model. texture is 0 until the thumbnail is ready, and for
+// good where there is none to give (no cache or thumbnails, an unknown uuid, a file that cannot be read).
+[[nodiscard]] SlotThumbnail assetThumbnail(const std::shared_ptr<GpuAssetCache>& cache, const uuids::uuid& asset,
+                                           AssetType type);
+
 [[nodiscard]] SlotThumbnail textureThumbnail(const std::shared_ptr<GpuAssetCache>& cache, const uuids::uuid& texture);
 
 // An asset reference slot: shows the assigned asset's thumbnail or icon and filename, and accepts an asset

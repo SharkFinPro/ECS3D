@@ -11,7 +11,10 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <random>
+#include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -344,4 +347,84 @@ TEST_F(ThumbnailStoreTest, ThreadsMayAskForTheSameSourcesAtOnce)
   {
     EXPECT_EQ(file.extension(), ".thumb");
   }
+}
+
+TEST_F(ThumbnailStoreTest, ADecoderMakesWhatIsNotCached)
+{
+  const auto path = source("a.bin", {1, 2, 3});
+  Files sources;
+  std::vector<Bytes> seen;
+  const ThumbnailStore::Decoder decoder = [&](const std::filesystem::path& file,
+                                              const std::span<const std::uint8_t> bytes) {
+    sources.push_back(file);
+    seen.emplace_back(bytes.begin(), bytes.end());
+    return std::optional(RgbaImage{1, 1, {bytes.front(), 2, 3, 255}});
+  };
+  {
+    ThumbnailStore store(cache, ThumbnailStore::defaultMaxBytes, decoder);
+    const auto image = store.load(path);
+    ASSERT_TRUE(image);
+    EXPECT_EQ(image->pixels[0], 1);
+  }
+  ASSERT_EQ(sources.size(), 1u);
+  EXPECT_EQ(sources[0], path);
+  EXPECT_EQ(seen[0], (Bytes{1, 2, 3}));
+
+  ThumbnailStore store(cache, ThumbnailStore::defaultMaxBytes, decoder);
+  ASSERT_TRUE(store.load(path));
+  EXPECT_EQ(sources.size(), 1u);
+
+  writeFile(path, {9, 2, 3, 4});
+  const auto changed = store.load(path);
+  ASSERT_TRUE(changed);
+  EXPECT_EQ(changed->pixels[0], 9);
+  EXPECT_EQ(sources.size(), 2u);
+}
+
+TEST_F(ThumbnailStoreTest, AFailedDecodeIsNotCached)
+{
+  const auto path = source("a.bin", {1, 2, 3});
+  int calls = 0;
+  ThumbnailStore store(cache, ThumbnailStore::defaultMaxBytes,
+                       [&calls](const std::filesystem::path&, const std::span<const std::uint8_t>)
+                         -> std::optional<RgbaImage> {
+                         if (++calls == 1)
+                         {
+                           throw std::runtime_error("broken");
+                         }
+                         if (calls == 2)
+                         {
+                           return std::nullopt;
+                         }
+                         return RgbaImage{1, 1, {7, 2, 3, 255}};
+                       });
+
+  EXPECT_THROW(static_cast<void>(store.load(path)), std::runtime_error);
+  EXPECT_FALSE(store.load(path));
+  EXPECT_TRUE(images().empty());
+  EXPECT_TRUE(store.load(path));
+  EXPECT_EQ(calls, 3);
+}
+
+TEST_F(ThumbnailStoreTest, ASourceRewrittenWhileDecodingIsNotCached)
+{
+  const auto path = source("a.bin", {1, 2, 3});
+  int calls = 0;
+  ThumbnailStore store(cache, ThumbnailStore::defaultMaxBytes,
+                       [&calls](const std::filesystem::path& file, const std::span<const std::uint8_t>) {
+                         if (++calls == 1)
+                         {
+                           writeFile(file, {4, 5, 6, 7});
+                         }
+                         return std::optional(RgbaImage{1, 1, {7, 2, 3, 255}});
+                       });
+
+  EXPECT_TRUE(store.load(path));
+  EXPECT_TRUE(images().empty());
+
+  // The control: an unchanged source is cached.
+  EXPECT_TRUE(store.load(path));
+  EXPECT_TRUE(store.load(path));
+  EXPECT_EQ(calls, 2);
+  EXPECT_EQ(images().size(), 1u);
 }

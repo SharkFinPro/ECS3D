@@ -31,8 +31,8 @@ Related design notes: [undo-redo.md](../../../docs/architecture/undo-redo.md),
   only feed the render overlay.
 - A component handler names each field its widgets edit through `MixedFields::edited` or `picked`, or the edit may not
   reach the rest of a multi-selection.
-- A picture of a texture comes from `textureThumbnail` (`components/AssetSlot.h`), never from
-  `GpuAssetCache::getTexture`, which loads full size and keeps it. See
+- A picture of a texture or model comes from `assetThumbnail` or `textureThumbnail` (`components/AssetSlot.h`),
+  never from `GpuAssetCache::getTexture` or `getModel`, which load in full and keep it. See
   [editor.md](../../../docs/architecture/editor.md#asset-thumbnails).
 - Numeric widgets come from `GuiComponents`, which refuse a non-finite entry.
 - A custom-drawn widget colors its vertices with `gc::u32Dimmed`, or `BeginDisabled` does not dim it.
