@@ -10,17 +10,19 @@
 // time to spare still draws the loading screen.
 inline constexpr double loadingFrameSeconds = 0.030;
 inline constexpr double minLoadBudgetSeconds = 0.004;
+// The floor behind a loading screen, where nobody sees a longer frame and the uploads are what the wait is for.
+inline constexpr double coveredMinLoadBudgetSeconds = 0.015;
 inline constexpr double maxLoadBudgetSeconds = 0.025;
 
 // The next frame's load time: what the last frame left of loadingFrameSeconds without its loading.
 // limitPeriodSeconds is the frame limit's, 0 without one. The limiter's wait cannot be told from work, so the target
 // is past the period: the load time then grows until the frame really gets longer.
 [[nodiscard]] inline double loadBudgetSeconds(const double frameSeconds, const double usedSeconds,
-                                              const double limitPeriodSeconds)
+                                              const double limitPeriodSeconds, const double floorSeconds)
 {
   const double target = std::max(loadingFrameSeconds, 1.1 * limitPeriodSeconds);
 
-  return std::clamp(target - (frameSeconds - usedSeconds), minLoadBudgetSeconds, maxLoadBudgetSeconds);
+  return std::clamp(target - (frameSeconds - usedSeconds), floorSeconds, maxLoadBudgetSeconds);
 }
 
 // The time one frame may spend on work that can wait. Nothing is spent right after beginFrame, so every frame gets

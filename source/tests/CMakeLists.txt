@@ -127,6 +127,7 @@ add_executable(${PROJECT_NAME}
   ConsolePanelLayoutTest.cpp
   SettingsPanelLayoutTest.cpp
   FrameBudgetTest.cpp
+  HiddenSceneWalksTest.cpp
   FramePacingNotesTest.cpp
   DashedBoxLayoutTest.cpp
   AccentSliderLayoutTest.cpp

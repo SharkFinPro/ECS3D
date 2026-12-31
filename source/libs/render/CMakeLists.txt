@@ -12,6 +12,7 @@ add_library(ECS3DRenderCore
   CursorLock.cpp
   CursorLock.h
   FrameBudget.h
+  HiddenSceneWalks.h
   InputFocus.cpp
   InputFocus.h
   InputView.cpp

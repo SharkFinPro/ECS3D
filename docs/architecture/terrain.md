@@ -214,7 +214,8 @@ brought into the terrain owner's local frame by `streamFocus`, or the world orig
 The client covers the scene with a loading screen from its join, from each new project load id, and from a snapshot
 whose current scene differs from the one it held, until the ground around its camera shows
 ([SceneLoading.h](../../source/libs/render/SceneLoading.h)). Other snapshots do not cover it. The scene is
-still submitted underneath, or nothing would build. Covering sends one unfocused, empty
+still submitted underneath, or nothing would build, though only every 8th frame while model reads are pending
+([library-reference.md](library-reference.md)). Covering sends one unfocused, empty
 `inputState`, so the server holds no key or button for the view, and no more input until the screen lifts. A view
 is ready when the snapshot is applied and, for each terrain an object draws:
 
@@ -738,6 +739,8 @@ the store when the op is sent:
 | `playerCameraGraceSeconds` | 1 s | `render/SceneLoading.h` |
 | `loadingFrameSeconds` | 30 ms | `render/FrameBudget.h` |
 | `minLoadBudgetSeconds`, `maxLoadBudgetSeconds` | 4 ms, 25 ms | `render/FrameBudget.h` |
+| `coveredMinLoadBudgetSeconds` | 15 ms | `render/FrameBudget.h` |
+| `HiddenSceneWalks::framesPerWalk` | 8 | `render/HiddenSceneWalks.h` |
 | `firstLoadBudgetSeconds` | 8 ms | `render/GpuAssetCache.cpp` |
 | `maxRestoreChunks` / `maxRestoreBytes` | 16384 / 16 MiB | `TerrainMaterialRemap.h` |
 | `maxSetChunksMessageBytes` | 32 MiB | `edits/TerrainSetChunks.h` |

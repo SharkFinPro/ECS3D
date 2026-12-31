@@ -62,8 +62,9 @@ public:
 
   // Runs a scheduled reset: hands every loaded render object, model and texture to the engine's deferred
   // release, which destroys each only after the last frame that could use it has finished (a thumbnail
-  // texture may still be in flight). Called at the start of RenderSystem::variableUpdate, before this
-  // frame's render objects are submitted; ImGui texture handles taken earlier must not be reused afterward.
+  // texture may still be in flight). Called before a frame's render objects are submitted (by
+  // RenderSystem::variableUpdate, or a client frame that skips it); ImGui texture handles taken earlier must not be
+  // reused afterward.
   void applyPendingReset();
 
   // Counts the resets that applied, so a holder of textures can tell when what it fetched was released.
@@ -97,7 +98,11 @@ public:
                                                      const uuids::uuid& textureUUID,
                                                      const uuids::uuid& specularMapUUID);
 
-  // Once per frame, before getRenderObject, with the models it has yet to resolve: starts the frame's load time,
+  // Whether a loading screen covers the scene, which raises the floor of the frame's load time from the next
+  // advanceLoads.
+  void setSceneCovered(bool covered);
+
+  // Once per frame, before any getRenderObject, with the models it has yet to resolve: starts the frame's load time,
   // has the renderer's workers read the files of the new ones and uploads those already read.
   void advanceLoads(std::span<const uuids::uuid> modelUUIDs);
 
@@ -291,6 +296,7 @@ private:
   std::filesystem::path m_projectRoot;
 
   bool m_resetPending = false;
+  bool m_sceneCovered = false;
   std::uint64_t m_resetCount = 0;
 
   FrameBudget m_budget;

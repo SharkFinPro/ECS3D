@@ -791,7 +791,17 @@ void ClientApp::variableUpdate()
       m_renderSystem->setViewer(PlayerViewer<vke::ViewMask>{
         m_playerSlot < 0 ? std::nullopt : std::optional(m_playerSlot),
         cameraPlayerOf(*scene->getObjectManager(), playerCamera), m_sceneView->getViewMask() });
-      m_renderSystem->variableUpdate(*scene->getObjectManager(), *m_assetCache);
+      m_assetCache->setSceneCovered(m_loading.covering());
+
+      if (m_hiddenWalks.due(m_loading.covering(), m_assetCache->loadStatus()))
+      {
+        m_renderSystem->variableUpdate(*scene->getObjectManager(), *m_assetCache);
+      }
+      else
+      {
+        m_assetCache->applyPendingReset();
+        m_assetCache->advanceLoads({});
+      }
 
       m_renderSystem->setShownScene(m_projectPacker->getProjectLoadId(), scene->getUUID());
 
@@ -869,7 +879,7 @@ void ClientApp::updateLoading()
     // Only a drawn scene advances the loads, so without one there is nothing to wait for.
     if (scene)
     {
-      status.assets = m_assetCache->loadStatus();
+      status.assets = m_hiddenWalks.reported(m_assetCache->loadStatus());
     }
 
     status.playerCameraMissing = m_sceneStatus == SceneStatus::running && m_playerSlot >= 0

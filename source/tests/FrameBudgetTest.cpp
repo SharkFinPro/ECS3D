@@ -71,10 +71,16 @@ TEST_F(FrameBudgetTest, ANewFrameStartsOverWithItsOwnTime)
 TEST(LoadBudgetTest, FillsWhatTheLastFrameLeftWithoutItsLoadingWithinBounds)
 {
   // 18 ms of which 8 were loading.
-  EXPECT_NEAR(loadBudgetSeconds(0.018, 0.008, 0.0), 0.020, 1e-9);
+  EXPECT_NEAR(loadBudgetSeconds(0.018, 0.008, 0.0, minLoadBudgetSeconds), 0.020, 1e-9);
   // A slow frame still loads some, a fast one not without end.
-  EXPECT_DOUBLE_EQ(loadBudgetSeconds(0.100, 0.008, 0.0), minLoadBudgetSeconds);
-  EXPECT_DOUBLE_EQ(loadBudgetSeconds(0.002, 0.0, 0.0), maxLoadBudgetSeconds);
+  EXPECT_DOUBLE_EQ(loadBudgetSeconds(0.100, 0.008, 0.0, minLoadBudgetSeconds), minLoadBudgetSeconds);
+  EXPECT_DOUBLE_EQ(loadBudgetSeconds(0.002, 0.0, 0.0, minLoadBudgetSeconds), maxLoadBudgetSeconds);
+}
+
+TEST(LoadBudgetTest, ACoveredSceneHasAHigherFloor)
+{
+  EXPECT_DOUBLE_EQ(loadBudgetSeconds(0.100, 0.008, 0.0, coveredMinLoadBudgetSeconds), 0.015);
+  EXPECT_DOUBLE_EQ(loadBudgetSeconds(0.002, 0.0, 0.0, coveredMinLoadBudgetSeconds), maxLoadBudgetSeconds);
 }
 
 TEST(LoadBudgetTest, AFrameLimitsWaitDoesNotHoldTheBudgetAtItsFloor)
@@ -85,7 +91,7 @@ TEST(LoadBudgetTest, AFrameLimitsWaitDoesNotHoldTheBudgetAtItsFloor)
 
   for (int frame = 0; frame < 20; ++frame)
   {
-    budget = loadBudgetSeconds(std::max(period, work + budget), budget, period);
+    budget = loadBudgetSeconds(std::max(period, work + budget), budget, period, minLoadBudgetSeconds);
   }
 
   EXPECT_DOUBLE_EQ(budget, maxLoadBudgetSeconds);

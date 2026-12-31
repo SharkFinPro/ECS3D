@@ -143,7 +143,8 @@ its snapshot.
   for singleplayer; `--host` connects to an existing server instead. After joining, on a new project load and on a
   scene change, an opaque loading screen with a progress bar and the count of models loaded covers the scene and no
   input is sent, until the scene's assets and the ground around the player show or 15 seconds pass without progress
-  (see [terrain.md](terrain.md#loading-a-view)).
+  (see [terrain.md](terrain.md#loading-a-view)). Behind that screen the client submits the scene less often and uploads
+  more per frame ([library-reference.md](library-reference.md)).
 - **ECS3DEditor** (`apps/editor`) — client + ImGui tooling (object tree, inspector, asset browser, scene
   controls, the viewport transform gizmo, save/load). `--host`/`--port`/`--project` (folder or file; `--project` is also passed to the spawned server, and `--port` only when given)/`--token` (edit token when attaching to an existing
   edit server)/`--console`/`--server-console` (`--console` opens a console window; Windows builds are GUI-subsystem and have none by
