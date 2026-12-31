@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "CollisionSystem.h"
+#include "ContactMaterials.h"
 #include "Log.h"
 #include "PhysicsSystem.h"
 #include "PhysicsTestHelpers.h"
@@ -23,6 +24,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <utility>
@@ -137,14 +139,15 @@ namespace {
     return 20.0f * 20.0f / (2.0f * friction * 49.05f);
   }
 
-  // Solid below y = 0, with material 0 where x is under the split and 1 from it on.
-  std::shared_ptr<terrain::TerrainVolume> splitGround(World& world, const uuids::uuid& low, const uuids::uuid& high,
-                                                      const float split)
+  // The distance is in world units. A sample takes material 0 or 1, as which says for its position.
+  std::shared_ptr<terrain::TerrainVolume> addGround(World& world, const uuids::uuid& first, const uuids::uuid& second,
+                                                    const std::function<uint8_t(glm::vec3)>& which,
+                                                    const std::function<float(glm::vec3)>& distance)
   {
     terrain::TerrainDescription description;
     description.uuid = terrainId;
-    description.palette.push_back({ .name = "Low", .physicsMaterial = low });
-    description.palette.push_back({ .name = "High", .physicsMaterial = high });
+    description.palette.push_back({ .name = "First", .physicsMaterial = first });
+    description.palette.push_back({ .name = "Second", .physicsMaterial = second });
     const auto volume = world.terrains->create(description);
 
     for (const terrain::ChunkCoord coord : terrain::chunksTouched({ { -32, -32, -32 }, { 64, 32, 32 } }))
@@ -155,8 +158,9 @@ namespace {
       for (int i = 0; i < terrain::samplesPerChunk; ++i)
       {
         const glm::ivec3 sample = origin + glm::ivec3(i % 32, (i / 32) % 32, i / (32 * 32));
-        distances[static_cast<size_t>(i)] = terrain::encodeDistance(static_cast<float>(sample.y));
-        materials[static_cast<size_t>(i)] = static_cast<float>(sample.x) * volume->voxelSize() < split ? 0 : 1;
+        const auto position = glm::vec3(sample) * volume->voxelSize();
+        distances[static_cast<size_t>(i)] = terrain::encodeDistance(distance(position) / volume->voxelSize());
+        materials[static_cast<size_t>(i)] = which(position);
       }
       volume->setChunk(coord, terrain::TerrainChunk::dense(std::move(distances), std::move(materials)));
     }
@@ -168,6 +172,28 @@ namespace {
     component->setVolume(volume);
 
     return volume;
+  }
+
+  float flat(const glm::vec3& position)
+  {
+    return position.y;
+  }
+
+  // Flat ground with the low material where x is under the split and the high one from it on.
+  void splitGround(World& world, const uuids::uuid& low, const uuids::uuid& high, const float split)
+  {
+    addGround(world, low, high, [split](const glm::vec3& p) { return static_cast<uint8_t>(p.x < split ? 0 : 1); }, flat);
+  }
+
+  // The vertical velocity a ball has after the tick or two in which it meets the ground.
+  float reboundOf(World& world, const glm::vec3& position, const glm::vec3& velocity)
+  {
+    const auto ball = world.ball(position);
+    ball.body->setDoGravity(false);
+    ball.body->setVelocity(velocity);
+    world.run(3);
+
+    return ball.body->getVelocity().y;
   }
 }
 
@@ -399,4 +425,58 @@ TEST(PhysicsMaterialContact, APaletteGivenAnotherMaterialWakesWhatRestsOnIt)
   world.step();
 
   EXPECT_FALSE(ball.body->isAsleep());
+}
+
+TEST(PhysicsMaterialContact, AThinTopLayerDecidesTheBounceOfABallStillShortOfIt)
+{
+  const auto top = [](const glm::vec3& p) { return static_cast<uint8_t>(p.y > -1.0f ? 0 : 1); };
+
+  World rubberOnRock;
+  addGround(rubberOnRock, rubber, rough, top, flat);
+  World rockOnRubber;
+  addGround(rockOnRubber, rough, rubber, top, flat);
+
+  EXPECT_GT(reboundOf(rubberOnRock, { 10, 3.9f, 40 }, { 0, -1.5f, 0 }), 0.5f);
+  EXPECT_LT(reboundOf(rockOnRubber, { 10, 3.9f, 40 }, { 0, -1.5f, 0 }), 0.1f);
+}
+
+TEST(PhysicsMaterialContact, AFastDiagonalHitReadsTheGroundWhereItLands)
+{
+  // The ball is still over x = 27 on the tick that lands it at x = 32.
+  World ontoRubber;
+  splitGround(ontoRubber, rough, rubber, 30.0f);
+  World ontoRock;
+  splitGround(ontoRock, rubber, rough, 30.0f);
+
+  EXPECT_GT(reboundOf(ontoRubber, { 19, 14, 40 }, { 8, -8, 0 }), 4.0f);
+  EXPECT_LT(reboundOf(ontoRock, { 19, 14, 40 }, { 8, -8, 0 }), 0.5f);
+}
+
+TEST(PhysicsMaterialContact, APatchWhoseMiddleHangsOverATrenchReadsItsDeepestPoint)
+{
+  World world;
+  // A trench 10 wide and 15 deep across x = 30, with rock on the near side and rubber on the far one.
+  addGround(world, rough, rubber, [](const glm::vec3& p) { return static_cast<uint8_t>(p.x < 30.0f ? 0 : 1); },
+            [](const glm::vec3& p) { return std::max(p.y, -std::max(std::abs(p.x - 30.0f) - 5.0f, -15.0f - p.y)); });
+  world.table->refresh(world.assets);
+  std::shared_ptr<Collider> ground;
+  for (const auto& object : world.scene.objectManager->getAllObjects())
+  {
+    ground = object->getComponent<Collider>(ComponentType::collider);
+  }
+  ASSERT_TRUE(ground && ground->isTerrain());
+  ContactMaterials materials;
+  materials.setSources(world.table, world.terrains);
+  EXPECT_EQ(materials.resolve(*ground), nullptr);
+
+  // A patch with a point on each side of the trench, the far one deeper.
+  collisions::Contact contact{ { 0, 0.01f, 0 }, { 40, -0.01f, 40 } };
+  contact.points = { glm::vec3(20, 0, 40), glm::vec3(40, -0.01f, 40) };
+  contact.depths = { 0.0f, 0.01f };
+  contact.pointCount = 2;
+  std::vector<ContactPair> pairs{ { .other = ground.get(), .contact = contact } };
+  materials.applyGround(pairs);
+
+  ASSERT_NE(pairs[0].otherMaterial, nullptr);
+  EXPECT_EQ(*pairs[0].otherMaterial, *world.table->find(rubber));
 }

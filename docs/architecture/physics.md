@@ -60,8 +60,10 @@ none and is logged once.
   re-reads bodies only when `AssetRegistry::getVersion` moved, so an edit reaches every user that tick.
 - `ContactMaterials` resolves each collider's uuid once per tick, in the broad phase, into a pointer the contact pair
   carries. A scene without materials resolves to null everywhere and solves as it did without the feature.
-- On terrain the material is the ground's: for each contact patch, the palette entry of the solid sample nearest just
-  under the middle of its points. One patch takes one material, so a body across a border takes that of its middle.
+- On terrain the material is the ground's: for each contact patch, the palette entry of the solid sample nearest the
+  surface under the middle of its points, where the tick's sweep lands them. Where the middle hangs over no ground,
+  as across a trench, the deepest point is read instead. One patch takes one material, so a body across a border
+  takes that of its middle.
 - A sleeper wakes when what its own collider resolves to changes, and any change to what static geometry or a terrain
   palette resolves to wakes every sleeper.
 
