@@ -2,10 +2,13 @@
 #define PHYSICSSYSTEM_H
 
 #include <WorldUnits.h>
+#include <glm/gtc/quaternion.hpp>
 #include <glm/mat3x3.hpp>
 #include <glm/vec3.hpp>
 #include <memory>
 #include <optional>
+#include <unordered_map>
+#include <vector>
 
 class Object;
 class ObjectManager;
@@ -24,6 +27,11 @@ public:
   // whose own collider is a terrain has none, and a body on a terrain object is never simulated, so it is none to
   // the colliders below it as well.
   [[nodiscard]] static std::shared_ptr<RigidBody> simulatedBodyOf(const Object& object);
+
+  // What a tick adds to a body's velocity under its gravity. Velocity is a displacement per tick, so an
+  // acceleration adds a * dt * dt: that makes the fall distance after any time the same at every tick rate. The
+  // gravity is in meters per second squared, so it is scaled to world units.
+  [[nodiscard]] static glm::vec3 gravityStep(const RigidBody& body, float dt);
 
   // What fixedUpdate would have done this tick to a sleeper it passed by, for one woken later in the tick: the
   // support bookkeeping and gravity. A sleeper has no velocity, so the step would have moved it nowhere, and a force
@@ -61,7 +69,20 @@ public:
   [[nodiscard]] static std::optional<glm::mat3> worldInverseInertia(const RigidBody& body, const Transform& transform);
 
 private:
-  static void step(UnsweptMoveTest& unswept, RigidBody& body, Transform& transform, float dt);
+  // Where a body with queued forces was before the step moved anything, which is what their positions were
+  // taken against.
+  struct Pose {
+    glm::vec3 position;
+    glm::quat orientation;
+  };
+  using Poses = std::unordered_map<const RigidBody*, Pose>;
+
+  [[nodiscard]] static Poses posesOfPushedBodies(const std::vector<Object*>& objects);
+
+  // Where the point of the body that was at position in that pose is now.
+  [[nodiscard]] static glm::vec3 carriedPoint(const Pose& from, const Transform& transform, const glm::vec3& position);
+
+  static void step(UnsweptMoveTest& unswept, RigidBody& body, Transform& transform, const Poses& poses, float dt);
 
   // Moves the support the body found last tick into place, and starts this tick's search for one.
   static void advanceSupport(RigidBody& body);

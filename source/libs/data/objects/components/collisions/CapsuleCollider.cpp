@@ -112,7 +112,8 @@ nlohmann::json CapsuleCollider::serialize()
     { "renderCollider", m_renderCollider },
     { "isTrigger", m_isTrigger },
     { "layer", m_layer },
-    { "mask", m_mask }
+    { "mask", m_mask },
+    { "bounciness", m_bounciness }
   };
 
   return data;
@@ -133,6 +134,7 @@ void CapsuleCollider::loadFromJSON(const nlohmann::json& componentData)
   m_isTrigger = componentData.value("isTrigger", false);
   setLayer(componentData.value("layer", 0u));
   m_mask = componentData.value("mask", 0xFFFFFFFFu);
+  setBounciness(componentField::readOptionalFloat(*this, componentData, "bounciness", m_bounciness).value_or(0.0f));
 
   invalidateShape();
 }
@@ -180,6 +182,7 @@ void CapsuleCollider::pack(net::Message& message) const
   message.write(m_isTrigger);
   message.write(m_layer);
   message.write(m_mask);
+  message.write(m_bounciness);
 }
 
 void CapsuleCollider::unpack(net::MessageReader& messageReader)
@@ -192,11 +195,13 @@ void CapsuleCollider::unpack(net::MessageReader& messageReader)
   const auto isTrigger = messageReader.read<bool>();
   const auto layer = messageReader.read<uint32_t>();
   const auto mask = messageReader.read<uint32_t>();
+  const auto bounciness = messageReader.read<float>();
 
   componentField::requireFinite(position, "CapsuleCollider: non-finite position");
   componentField::requireFinite(rotation, "CapsuleCollider: non-finite rotation");
   componentField::requireFinite(radius, "CapsuleCollider: non-finite radius");
   componentField::requireFinite(height, "CapsuleCollider: non-finite height");
+  componentField::requireFinite(bounciness, "CapsuleCollider: non-finite bounciness");
 
   m_renderCollider = renderCollider;
   m_position.set(position);
@@ -206,6 +211,7 @@ void CapsuleCollider::unpack(net::MessageReader& messageReader)
   m_isTrigger = isTrigger;
   setLayer(layer);
   m_mask = mask;
+  setBounciness(bounciness);
 
   invalidateShape();
 }
