@@ -8,6 +8,7 @@
 #include <memory>
 #include <optional>
 #include <unordered_map>
+#include <vector>
 
 class Object;
 class ObjectManager;
@@ -75,7 +76,7 @@ private:
   };
   using Poses = std::unordered_map<const RigidBody*, Pose>;
 
-  [[nodiscard]] static Poses posesOfPushedBodies(const ObjectManager& objectManager);
+  [[nodiscard]] static Poses posesOfPushedBodies(const std::vector<Object*>& objects);
 
   // Where the point of the body that was at position in that pose is now.
   [[nodiscard]] static glm::vec3 carriedPoint(const Pose& from, const Transform& transform, const glm::vec3& position);

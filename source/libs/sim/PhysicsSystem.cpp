@@ -80,10 +80,11 @@ void PhysicsSystem::fixedUpdate(const ObjectManager& objectManager, const float 
   clearInertiaCache();
 
   UnsweptMoveTest unswept(objectManager);
-  const auto poses = posesOfPushedBodies(objectManager);
+  const auto objects = objectsInListOrder(objectManager, ComponentType::rigidBody);
+  const auto poses = posesOfPushedBodies(objects);
 
   // In list order: a body's unswept move test sees the bodies stepped before it where they moved to.
-  for (const auto* object : objectsInListOrder(objectManager, ComponentType::rigidBody))
+  for (const auto* object : objects)
   {
     const auto rigidBody = object->findComponent<RigidBody>(ComponentType::rigidBody);
     const auto transform = object->findComponent<Transform>(ComponentType::transform);
@@ -119,14 +120,18 @@ void PhysicsSystem::fixedUpdate(const ObjectManager& objectManager, const float 
   }
 }
 
-PhysicsSystem::Poses PhysicsSystem::posesOfPushedBodies(const ObjectManager& objectManager)
+PhysicsSystem::Poses PhysicsSystem::posesOfPushedBodies(const std::vector<Object*>& objects)
 {
   Poses poses;
-  for (const auto* object : objectsInListOrder(objectManager, ComponentType::rigidBody))
+  for (const auto* object : objects)
   {
     const auto body = object->findComponent<RigidBody>(ComponentType::rigidBody);
-    const auto transform = object->findComponent<Transform>(ComponentType::transform);
-    if (body && transform && !body->getPendingForces().empty())
+    if (!body || body->getOwner() != object || body->getPendingForces().empty())
+    {
+      continue;
+    }
+
+    if (const auto transform = object->findComponent<Transform>(ComponentType::transform))
     {
       poses.try_emplace(body, Pose{ transform->getPosition(), orientationOf(*transform) });
     }

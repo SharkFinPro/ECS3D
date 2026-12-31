@@ -30,7 +30,8 @@ contacts handed to the solver), `ContactSolver` (the response) and the narrow ph
   queued.
 - **Where a force acts.** A queued force's position names a point of the body as it stood when the step began. The
   step moves and turns that point with the body before taking the lever arm, so a push at the center of a moving
-  body spins it no more than on a still one. The force's direction stays in world space.
+  body spins it no more than on a still one. The force's direction stays in world space. A transform written between
+  the script's read and the step still shifts the point against the body.
 - **Unswept moves.** A velocity or position written since the last solve (a script, a teleport, a new body) has not
   been swept when the next step moves the body. Each solve records the velocity and position it leaves a body at
   (`RigidBody::getLastSweep`), and a body still matching both moves as usual. Otherwise the move still happens

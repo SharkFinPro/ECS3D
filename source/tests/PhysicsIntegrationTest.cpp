@@ -675,7 +675,44 @@ TEST(PhysicsIntegration, APushOnABodyHeldShortOfAWallActsWhereItIs)
     return body->getAngularVelocity();
   };
 
-  EXPECT_EQ(spinAfter(3.0f), spinAfter(0.0f));
+  const auto still = spinAfter(0.0f);
+  ASSERT_GT(glm::length(still), 1.0f);
+  EXPECT_EQ(spinAfter(3.0f), still);
+}
+
+TEST(PhysicsIntegration, APushAtTheCenterOfAChildCarriedByItsParentsStepDoesNotSpinIt)
+{
+  const auto scene = makeScene();
+  const auto parent = addObject(scene, "Parent", { 0, 0, 0 });
+  addBody(parent, false)->setVelocity({ 0.2f, 0, 0 });
+  const auto child = fixtures::addChildObject(scene, "Child", parent);
+  transformOf(child)->setPosition({ 0, 3, 0 });
+  fixtures::addSphereCollider(child, 0.5f);
+  const auto body = addBody(child, false);
+  body->addPendingForce({ 0, 0, 1 }, transformOf(child)->getPosition(), ForceMode::velocityChange);
+  const auto before = transformOf(child)->getPosition();
+
+  PhysicsSystem::fixedUpdate(*scene.objectManager, dt);
+
+  ASSERT_GT(transformOf(child)->getPosition().x, before.x + 0.1f);
+  EXPECT_EQ(body->getAngularVelocity(), glm::vec3(0));
+}
+
+TEST(PhysicsIntegration, APushOnABodyAnotherObjectTookOverIsMeasuredFromItsOwner)
+{
+  const auto scene = makeScene();
+  const auto first = addObject(scene, "First", { 0, 0, 0 });
+  fixtures::addSphereCollider(first, 0.5f);
+  const auto body = addBody(first, false);
+  const auto owner = addObject(scene, "Owner", { 5, 0, 0 });
+  fixtures::addSphereCollider(owner, 0.5f);
+  owner->addComponent(body);
+  ASSERT_EQ(body->getOwner(), owner.get());
+  body->addPendingForce({ 0, 0, 1 }, transformOf(owner)->getPosition(), ForceMode::velocityChange);
+
+  PhysicsSystem::fixedUpdate(*scene.objectManager, dt);
+
+  EXPECT_EQ(body->getAngularVelocity(), glm::vec3(0));
 }
 
 TEST(PhysicsIntegration, APushWakesASleeperAndActsWhereItIs)
