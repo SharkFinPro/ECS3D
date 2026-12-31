@@ -207,13 +207,14 @@ void RenderSystem::prepareEntry(const std::size_t index, GpuAssetCache& assetCac
   const auto& entry = m_renderScene.entries()[index];
   const auto& components = RenderSceneCache::previewed(entry, &m_scenePreview, previewStorage);
   const auto transform = components.transform;
+  auto& prepared = m_preparedEntries[index];
+
+  prepared = {};
 
   if (!transform)
   {
     return;
   }
-
-  auto& prepared = m_preparedEntries[index];
 
   prepared.rendersCollider = rendersCollider(components);
   prepared.highlighted = std::ranges::find(highlightUUIDs, entry.uuid) != highlightUUIDs.end();
@@ -235,6 +236,7 @@ void RenderSystem::prepareModel(const RenderSceneCache::Entry& entry, const Rend
     return;
   }
 
+  prepared.viewsFollowOwner = m_viewer && modelRenderer->getVisibility().hiddenFromOwnCamera;
   prepared.views = drawnViews(modelRenderer->getVisibility(), *entry.object, m_viewer, m_sceneViewMask);
 
   if (!prepared.views)
@@ -276,30 +278,86 @@ void RenderSystem::prepareEntries(GpuAssetCache& assetCache, const std::span<con
 {
   const auto& entries = m_renderScene.entries();
 
-  m_preparedEntries.assign(entries.size(), {});
+  const auto redo = m_redo.indices();
+
+  m_preparedEntries.resize(entries.size());
 
   const auto pool = assetCache.getRenderer()->getAssetManager()->getJobPool();
 
-  vke::parallelRanges(pool.get(), static_cast<uint32_t>(entries.size()), preparedEntryGrain,
+  vke::parallelRanges(pool.get(), static_cast<uint32_t>(redo.size()), preparedEntryGrain,
                       [&](const uint32_t begin, const uint32_t end)
   {
     RenderComponents previewStorage;
 
     for (uint32_t i = begin; i < end; ++i)
     {
-      if (!entries[i].repeatsUuid)
+      if (!entries[redo[i]].repeatsUuid)
       {
-        prepareEntry(i, assetCache, previewStorage, highlightUUIDs);
+        prepareEntry(redo[i], assetCache, previewStorage, highlightUUIDs);
       }
     }
   });
 
-  // A preview's components belong to the uuid, so entries repeating one set their owner after the workers.
+  // A preview's components belong to the uuid, so entries repeating one set their owner after the workers. A scene
+  // with any redoes every entry, so all of them are due.
   RenderComponents previewStorage;
 
   for (const auto index : m_renderScene.repeatedUuids())
   {
     prepareEntry(index, assetCache, previewStorage, highlightUUIDs);
+  }
+}
+
+void RenderSystem::listEntriesToRedo(const ObjectManager& objectManager, const GpuAssetCache& assetCache,
+                                     const std::span<const uuids::uuid> highlightUUIDs)
+{
+  const EntryInputs inputs{ &assetCache, assetCache.getResetCount(), m_scenePreview.revision(), m_viewer,
+                            m_sceneViewMask };
+  // Collected every frame, so that the next one starts from here.
+  const bool named = m_entryChanges.collect(objectManager, m_renderScene);
+  const bool sameHighlights = std::ranges::equal(m_highlighted, highlightUUIDs);
+
+  if (named && sameHighlights && inputs == m_entryInputs && m_renderScene.repeatedUuids().empty())
+  {
+    m_redo.redoChanged(m_entryChanges.changed());
+  }
+  else
+  {
+    m_redo.redoAll(m_renderScene.entries().size());
+  }
+
+  m_entryInputs = inputs;
+  m_highlighted.assign(highlightUUIDs.begin(), highlightUUIDs.end());
+}
+
+template <typename Visit>
+void RenderSystem::gatherEntries(Visit&& visit)
+{
+  if (m_redo.isAll())
+  {
+    m_batch.gatherAll(std::span{ m_preparedEntries }, visit);
+  }
+  else
+  {
+    m_batch.gather(std::span{ m_preparedEntries }, m_redo.indices(), visit);
+  }
+
+  m_redo.settle(std::span{ std::as_const(m_preparedEntries) });
+}
+
+void RenderSystem::notePickOwners() const
+{
+  if (m_pickOwners->requestsInFlight == 0)
+  {
+    return;
+  }
+
+  for (std::size_t index = 0; index < m_preparedEntries.size(); ++index)
+  {
+    if (const auto* object = m_preparedEntries[index].object)
+    {
+      notePickOwner(object, m_renderScene.entries()[index].uuid);
+    }
   }
 }
 
@@ -310,7 +368,7 @@ void RenderSystem::advanceAssetLoads(GpuAssetCache& assetCache)
 
   RenderComponents previewStorage;
 
-  for (std::size_t index = 0; index < m_preparedEntries.size(); ++index)
+  for (const auto index : m_redo.indices())
   {
     if (m_preparedEntries[index].resolvesModel)
     {
@@ -410,6 +468,7 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
 
   const auto renderer3D = renderer->getRenderingManager()->getRenderer3D();
 
+  listEntriesToRedo(objectManager, assetCache, highlightUUIDs);
   prepareEntries(assetCache, highlightUUIDs);
 
   const auto& entries = m_renderScene.entries();
@@ -631,15 +690,11 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
     return model;
   };
 
-  const auto notePick = [&](const std::size_t entryIndex, const vke::RenderObject* const object)
-  {
-    notePickOwner(object, entries[entryIndex].uuid);
-  };
-
-  gatherSubmissions(std::span{ std::as_const(m_preparedEntries) }, m_submissions, visit, notePick);
+  gatherEntries(visit);
 
   // The renderer borrows these until render() returns.
-  renderer3D->renderObjects(m_submissions);
+  renderer3D->renderObjects(m_batch.submissions());
+  notePickOwners();
 
   assetCache.trimTerrainSurfaces(m_drawnTerrains);
 

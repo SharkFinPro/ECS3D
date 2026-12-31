@@ -11,6 +11,8 @@ add_library(ECS3DRenderCore
   Billboard.h
   CursorLock.cpp
   CursorLock.h
+  EntryChanges.cpp
+  EntryChanges.h
   FrameBudget.h
   HiddenSceneWalks.h
   InputFocus.cpp

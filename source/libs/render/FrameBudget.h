@@ -10,7 +10,7 @@
 // time to spare still draws the loading screen.
 inline constexpr double loadingFrameSeconds = 0.030;
 inline constexpr double minLoadBudgetSeconds = 0.004;
-// The floor behind a loading screen, where nobody sees a longer frame and the uploads are what the wait is for.
+// The floor behind a loading screen, where nobody plays yet and the uploads are what the wait is for.
 inline constexpr double coveredMinLoadBudgetSeconds = 0.015;
 inline constexpr double maxLoadBudgetSeconds = 0.025;
 

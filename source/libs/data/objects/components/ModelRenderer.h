@@ -67,6 +67,9 @@ public:
   void unpack(net::MessageReader& messageReader) override;
 
 private:
+  template <typename T>
+  void assign(T& held, const T& value);
+
   void loadSurfaceFromJSON(const nlohmann::json& componentData);
   [[nodiscard]] glm::vec2 readSurfaceVector(const nlohmann::json& componentData, const char* key,
                                             const glm::vec2& current, const glm::vec2& absent) const;

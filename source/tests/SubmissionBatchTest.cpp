@@ -6,6 +6,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -26,7 +27,7 @@ namespace {
   };
 
   using Entry = PreparedEntry<FakeRenderObject, vke::ViewMask>;
-  using Submitted = std::vector<std::pair<std::size_t, FakeRenderObject*>>;
+  using Batch = SubmissionBatch<Entry, FakeSubmission>;
 
   Entry ordinary(FakeRenderObject& object, const uint32_t viewBits)
   {
@@ -47,30 +48,32 @@ namespace {
   }
 
   struct Gathered {
-    std::vector<FakeSubmission> submissions;
+    Batch batch;
+    std::vector<Entry> entries;
     std::vector<std::size_t> visits;
-    Submitted submitted;
 
     // visitResults holds, by entry index, what a visit of that entry returns.
-    void gather(const std::vector<Entry>& entries, const std::vector<FakeRenderObject*>& visitResults)
+    auto visit(const std::vector<FakeRenderObject*>& visitResults)
     {
       visits.clear();
-      submitted.clear();
 
-      gatherSubmissions(
-        std::span{ entries }, submissions,
-        [&](const std::size_t index) {
-          visits.push_back(index);
-          return visitResults[index];
-        },
-        [&](const std::size_t index, FakeRenderObject* const object) { submitted.emplace_back(index, object); });
+      return [this, &visitResults](const std::size_t index) {
+        visits.push_back(index);
+        return visitResults[index];
+      };
+    }
+
+    void gatherAll(const std::vector<Entry>& all, const std::vector<FakeRenderObject*>& visitResults)
+    {
+      entries = all;
+      batch.gatherAll(std::span{ entries }, visit(visitResults));
     }
 
     [[nodiscard]] std::vector<FakeRenderObject*> objects() const
     {
       std::vector<FakeRenderObject*> result;
 
-      for (const auto& submission : submissions)
+      for (const auto& submission : batch.submissions())
       {
         result.push_back(submission.object);
       }
@@ -78,6 +81,18 @@ namespace {
       return result;
     }
   };
+
+  void expectSameSubmissions(const std::vector<FakeSubmission>& found, const std::vector<FakeSubmission>& expected)
+  {
+    ASSERT_EQ(found.size(), expected.size());
+
+    for (std::size_t i = 0; i < found.size(); ++i)
+    {
+      EXPECT_EQ(found[i].object, expected[i].object);
+      EXPECT_EQ(found[i].viewMask.getBits(), expected[i].viewMask.getBits());
+      EXPECT_EQ(found[i].pickable, expected[i].pickable);
+    }
+  }
 }
 
 TEST(SubmissionBatchTest, AnEntryWithNothingMoreToDoNeedsNoVisit)
@@ -119,21 +134,17 @@ TEST(SubmissionBatchTest, MixedEntriesAreSubmittedInEntryOrder)
                                     ordinary(objects[3], 8u) };
 
   Gathered gathered;
-  gathered.gather(entries, { nullptr, &objects[1], nullptr, nullptr, nullptr });
+  gathered.gatherAll(entries, { nullptr, &objects[1], nullptr, nullptr, nullptr });
 
   EXPECT_EQ(gathered.objects(), (std::vector<FakeRenderObject*>{ &objects[0], &objects[1], &objects[3] }));
   EXPECT_EQ(gathered.visits, (std::vector<std::size_t>{ 1, 3 }));
-  EXPECT_EQ(gathered.submitted, (Submitted{ { 0, &objects[0] }, { 1, &objects[1] }, { 4, &objects[3] } }));
+  EXPECT_EQ(gathered.entries[1].object, &objects[1]);
+  EXPECT_EQ(gathered.entries[3].object, nullptr);
 
-  ASSERT_EQ(gathered.submissions.size(), 3u);
-  EXPECT_EQ(gathered.submissions[0].viewMask, vke::ViewMask::fromBits(1u));
-  EXPECT_EQ(gathered.submissions[1].viewMask, vke::ViewMask::fromBits(2u));
-  EXPECT_EQ(gathered.submissions[2].viewMask, vke::ViewMask::fromBits(8u));
-
-  for (const auto& submission : gathered.submissions)
-  {
-    EXPECT_TRUE(submission.pickable);
-  }
+  expectSameSubmissions(gathered.batch.submissions(),
+                        { { &objects[0], vke::ViewMask::fromBits(1u), true },
+                          { &objects[1], vke::ViewMask::fromBits(2u), true },
+                          { &objects[3], vke::ViewMask::fromBits(8u), true } });
 }
 
 TEST(SubmissionBatchTest, AVisitedEntrySubmitsWhatTheVisitReturned)
@@ -145,81 +156,180 @@ TEST(SubmissionBatchTest, AVisitedEntrySubmitsWhatTheVisitReturned)
   entry.needsVisit = true;
 
   Gathered gathered;
-  gathered.gather({ entry }, { &returned });
+  gathered.gatherAll({ entry }, { &returned });
   EXPECT_EQ(gathered.objects(), std::vector<FakeRenderObject*>{ &returned });
 
-  gathered.gather({ entry }, { nullptr });
+  gathered.gatherAll({ entry }, { nullptr });
   EXPECT_EQ(gathered.visits, std::vector<std::size_t>{ 0 });
-  EXPECT_TRUE(gathered.submissions.empty());
-  EXPECT_TRUE(gathered.submitted.empty());
+  EXPECT_TRUE(gathered.batch.submissions().empty());
 }
 
-TEST(SubmissionBatchTest, ASecondGatherReplacesTheFirst)
+TEST(SubmissionBatchTest, AGatherOfSomeEntriesPatchesAndRebuilds)
 {
-  std::vector<FakeRenderObject> objects(3);
+  std::vector<FakeRenderObject> objects(4);
 
   Gathered gathered;
-  gathered.gather({ ordinary(objects[0], 1u), ordinary(objects[1], 1u) }, {});
-  ASSERT_EQ(gathered.submissions.size(), 2u);
+  gathered.gatherAll({ ordinary(objects[0], 1u), ordinary(objects[1], 1u), Entry{} }, {});
 
-  gathered.gather({ ordinary(objects[2], 1u) }, {});
-  EXPECT_EQ(gathered.objects(), std::vector<FakeRenderObject*>{ &objects[2] });
-  EXPECT_TRUE(gathered.visits.empty());
+  gathered.entries[1] = ordinary(objects[3], 2u);
+  const std::vector<uint32_t> second{ 1 };
+  gathered.batch.gather(std::span{ gathered.entries }, second, gathered.visit({}));
+  EXPECT_EQ(gathered.objects(), (std::vector<FakeRenderObject*>{ &objects[0], &objects[3] }));
+
+  gathered.entries[0] = Entry{};
+  gathered.entries[2] = visited(4u);
+  const std::vector<uint32_t> others{ 0, 2 };
+  const std::vector<FakeRenderObject*> results{ nullptr, nullptr, &objects[2] };
+  gathered.batch.gather(std::span{ gathered.entries }, others, gathered.visit(results));
+  EXPECT_EQ(gathered.objects(), (std::vector<FakeRenderObject*>{ &objects[3], &objects[2] }));
+  EXPECT_EQ(gathered.visits, std::vector<std::size_t>{ 2 });
 }
 
-TEST(SubmissionBatchTest, ManyEntriesMatchAPlainLoop)
+namespace {
+  // Entries that change at random from frame to frame, kept in a batch the way RenderSystem keeps one.
+  class ChangingScene {
+  public:
+    void frame(const bool first)
+    {
+      const bool resized = m_random() % 20 == 0;
+
+      if (resized)
+      {
+        m_truths.resize(30 + m_random() % 40);
+      }
+
+      const auto changed = change();
+
+      if (first || resized)
+      {
+        m_redo.redoAll(m_truths.size());
+      }
+      else
+      {
+        m_redo.redoChanged(changed);
+        ++m_partialFrames;
+      }
+
+      gather();
+    }
+
+    void expectMatchesAFreshGather()
+    {
+      std::vector<Entry> fresh;
+
+      for (const auto& truth : m_truths)
+      {
+        fresh.push_back(prepare(truth));
+      }
+
+      Batch all;
+      all.gatherAll(std::span{ fresh }, [this](const std::size_t index) { return visitResult(index); });
+      expectSameSubmissions(m_kept.submissions(), all.submissions());
+    }
+
+    [[nodiscard]] std::size_t partialFrames() const { return m_partialFrames; }
+
+  private:
+    struct Truth {
+      int object = -1;
+      uint32_t viewBits = 0;
+      bool needsVisit = false;
+      bool viewsFollowOwner = false;
+    };
+
+    // Returns what a journal would name, in no order.
+    std::vector<uint32_t> change()
+    {
+      std::vector<uint32_t> changed;
+
+      for (uint32_t i = 0; i < m_truths.size(); ++i)
+      {
+        auto& truth = m_truths[i];
+
+        if (m_random() % 10 == 0)
+        {
+          truth = { static_cast<int>(m_random() % 17) - 1, static_cast<uint32_t>(m_random()), m_random() % 5 == 0,
+                    m_random() % 8 == 0 };
+          changed.insert(changed.begin(), i);
+        }
+        else if (truth.viewsFollowOwner && m_random() % 4 == 0)
+        {
+          // A new owner is named by nothing, and only moves the views.
+          truth.viewBits = static_cast<uint32_t>(m_random());
+        }
+      }
+
+      return changed;
+    }
+
+    void gather()
+    {
+      const auto indices = m_redo.indices();
+      ASSERT_TRUE(std::ranges::is_sorted(indices));
+      ASSERT_EQ(std::ranges::adjacent_find(indices), indices.end());
+
+      m_entries.resize(m_truths.size());
+
+      for (const auto index : indices)
+      {
+        m_entries[index] = prepare(m_truths[index]);
+      }
+
+      const auto visit = [this, indices](const std::size_t index) {
+        EXPECT_TRUE(std::ranges::binary_search(indices, static_cast<uint32_t>(index)));
+        return visitResult(index);
+      };
+
+      if (m_redo.isAll())
+      {
+        m_kept.gatherAll(std::span{ m_entries }, visit);
+      }
+      else
+      {
+        m_kept.gather(std::span{ m_entries }, indices, visit);
+      }
+
+      m_redo.settle(std::span{ std::as_const(m_entries) });
+    }
+
+    [[nodiscard]] Entry prepare(const Truth& truth)
+    {
+      Entry entry;
+      entry.views = vke::ViewMask::fromBits(truth.viewBits);
+      entry.needsVisit = truth.needsVisit;
+      entry.viewsFollowOwner = truth.viewsFollowOwner;
+      entry.object = truth.needsVisit ? nullptr : objectOf(truth);
+
+      return entry;
+    }
+
+    [[nodiscard]] FakeRenderObject* objectOf(const Truth& truth)
+    {
+      return truth.object < 0 ? nullptr : &m_objects[truth.object];
+    }
+
+    [[nodiscard]] FakeRenderObject* visitResult(const std::size_t index) { return objectOf(m_truths[index]); }
+
+    std::mt19937 m_random{ 1234 };
+    std::vector<FakeRenderObject> m_objects = std::vector<FakeRenderObject>(16);
+    std::vector<Truth> m_truths = std::vector<Truth>(50);
+    std::vector<Entry> m_entries;
+    Batch m_kept;
+    EntryRedoList m_redo;
+    std::size_t m_partialFrames = 0;
+  };
+}
+
+TEST(SubmissionBatchTest, KeptBatchesMatchAFreshGatherOfEveryEntry)
 {
-  constexpr std::size_t count = 500;
+  ChangingScene scene;
 
-  std::mt19937 random(1234);
-  std::vector<FakeRenderObject> objects(count);
-  std::vector<FakeRenderObject*> visitResults(count, nullptr);
-  std::vector<Entry> entries;
-
-  std::vector<std::size_t> expectedVisits;
-  Submitted expected;
-  std::vector<uint32_t> expectedViews;
-
-  for (std::size_t i = 0; i < count; ++i)
+  for (int frame = 0; frame < 500; ++frame)
   {
-    const auto kind = random() % 4;
-    const auto viewBits = static_cast<uint32_t>(random());
-
-    if (kind == 0)
-    {
-      entries.emplace_back();
-      continue;
-    }
-
-    if (kind == 1)
-    {
-      entries.push_back(ordinary(objects[i], viewBits));
-    }
-    else
-    {
-      entries.push_back(visited(viewBits));
-      visitResults[i] = kind == 2 ? &objects[i] : nullptr;
-      expectedVisits.push_back(i);
-    }
-
-    if (kind != 3)
-    {
-      expected.emplace_back(i, &objects[i]);
-      expectedViews.push_back(viewBits);
-    }
+    SCOPED_TRACE(frame);
+    scene.frame(frame == 0);
+    scene.expectMatchesAFreshGather();
   }
 
-  Gathered gathered;
-  gathered.gather(entries, visitResults);
-
-  EXPECT_EQ(gathered.visits, expectedVisits);
-  EXPECT_EQ(gathered.submitted, expected);
-  ASSERT_EQ(gathered.submissions.size(), expected.size());
-
-  for (std::size_t i = 0; i < expected.size(); ++i)
-  {
-    EXPECT_EQ(gathered.submissions[i].object, expected[i].second);
-    EXPECT_EQ(gathered.submissions[i].viewMask.getBits(), expectedViews[i]);
-    EXPECT_TRUE(gathered.submissions[i].pickable);
-  }
+  EXPECT_GT(scene.partialFrames(), 400u);
 }
