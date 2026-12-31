@@ -2,10 +2,12 @@
 #define PHYSICSSYSTEM_H
 
 #include <WorldUnits.h>
+#include <glm/gtc/quaternion.hpp>
 #include <glm/mat3x3.hpp>
 #include <glm/vec3.hpp>
 #include <memory>
 #include <optional>
+#include <unordered_map>
 
 class Object;
 class ObjectManager;
@@ -65,7 +67,20 @@ public:
   [[nodiscard]] static std::optional<glm::mat3> worldInverseInertia(const RigidBody& body, const Transform& transform);
 
 private:
-  static void step(UnsweptMoveTest& unswept, RigidBody& body, Transform& transform, float dt);
+  // Where a body with queued forces was before the step moved anything, which is what their positions were
+  // taken against.
+  struct Pose {
+    glm::vec3 position;
+    glm::quat orientation;
+  };
+  using Poses = std::unordered_map<const RigidBody*, Pose>;
+
+  [[nodiscard]] static Poses posesOfPushedBodies(const ObjectManager& objectManager);
+
+  // Where the point of the body that was at position in that pose is now.
+  [[nodiscard]] static glm::vec3 carriedPoint(const Pose& from, const Transform& transform, const glm::vec3& position);
+
+  static void step(UnsweptMoveTest& unswept, RigidBody& body, Transform& transform, const Poses& poses, float dt);
 
   // Moves the support the body found last tick into place, and starts this tick's search for one.
   static void advanceSupport(RigidBody& body);
