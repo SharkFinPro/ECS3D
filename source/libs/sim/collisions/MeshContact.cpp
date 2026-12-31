@@ -546,11 +546,46 @@ namespace collisions {
       return touch.points;
     }
 
+    // A line lying along the mesh is cut at each triangle it crosses; only its ends help hold it. A line standing
+    // further off at one end keeps its cuts, which are where a fast body is caught first.
+    [[nodiscard]] std::optional<std::array<Candidate, 2>> endsOfLine(const std::vector<Candidate>& points)
+    {
+      if (points.size() < 3)
+      {
+        return std::nullopt;
+      }
+      const auto furthestFrom = [&points](const glm::vec3& from)
+      {
+        return *std::ranges::max_element(points, {}, [&from](const Candidate& c)
+        {
+          return glm::distance(c.point, from);
+        });
+      };
+      const Candidate first = furthestFrom(points.front().point);
+      const Candidate second = furthestFrom(first.point);
+      const glm::vec3 along = glm::normalize(second.point - first.point);
+      const float depths = (second.depth - first.depth) / glm::distance(first.point, second.point);
+      const bool straight = std::abs(second.depth - first.depth) < contactMargin
+        && std::ranges::all_of(points, [&](const Candidate& c)
+      {
+        const float at = glm::dot(c.point - first.point, along);
+
+        return glm::distance(c.point, first.point + along * at) < detail::dedupeDistance &&
+               c.depth < first.depth + depths * at + detail::dedupeDistance;
+      });
+
+      return straight ? std::optional(std::array{ first, second }) : std::nullopt;
+    }
+
     // At most four of the points: the far ends of the patch and the widest on each side between them, which span a
     // face's corners, with the deepest in place of the one nearest it.
     [[nodiscard]] std::vector<Candidate> corners(const Touch& touch)
     {
       const auto& points = touch.points;
+      if (const auto ends = endsOfLine(points))
+      {
+        return { ends->begin(), ends->end() };
+      }
       if (points.size() <= 4)
       {
         return points;
