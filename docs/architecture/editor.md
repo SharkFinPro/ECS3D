@@ -196,7 +196,12 @@ per gesture, and Rebuild hull is disabled while those keys differ. A model drop 
 the edit, which names `sourceModel` and so carries the whole hull even when the primary already has it.
 
 A static mesh collider's mesh can be megabytes of text, so the Inspector never serializes it per frame: it takes a
-`ComponentSnapshot`, which holds the shared mesh and serializes the text only for a finished or multi-object edit. Depends on
+`ComponentSnapshot`, which holds the shared mesh and serializes the text only for a finished or multi-object edit. Every edit of the component
+sends the whole mesh, so a gesture on a collider with a mesh is sent once, when it ends (`isSentOnce`), not every
+frame. Until then only this view has it: `hasUnsentEdit` keeps the drift check from undoing it, and the project
+counts as changed. A scene control commits it first (`requestSceneControl`), so the server gets the edit before the
+control. What is sent is what the history records, over any change that arrived meanwhile. A component that a
+snapshot replaces, or that is removed, mid-gesture takes the change with it, and a warning is logged. Depends on
 `ECS3DData` + `ECS3DRender` + `ECS3DSettings` + `nfd`.
 
 The particle design that spans the editor, the renderer and the server is in [particles.md](particles.md).
@@ -372,11 +377,18 @@ reads back the copied text.
 
 ## Asset names
 
+A physics material asset is created from "New Physics Material" and edited in the Asset Inspector: friction and
+bounciness, held by `PhysicsMaterialEdits.h` until no widget is active, then sent as one addAsset and one undo step.
+Unlike a particle effect there is no preview, since only the server reads the values. Collider sections and terrain
+palette entries assign one through `drawPhysicsMaterialSlot` (`components/AssetSlot.h`). The delete confirmation
+counts objects that name the material, a terrain's palette included.
+
 The Asset Inspector's Name field sends one rename, when editing ends: Enter, Tab, a click away, another selection,
 or the asset view no longer being drawn. So a typed name is one undo step and one message. Escape restores the old
 name and sends nothing. An emptied name clears the override, so the file-based name shows again.
 
-File assets, prefabs and particle effects share `ObjectNameField.h` with the object Name field, drawn through
+File assets, prefabs, particle effects and physics materials share `ObjectNameField.h` with the object Name field,
+drawn through
 `NameInput.h`. The editor applies an asset rename before the callback returns, so the field releases its held text
 at once, and a rename that did not apply shows the real name. A rename for a deleted asset is not sent. The rename
 is queued and sent after the record is drawn. A scene name has its own field, with the decisions in `AssetNaming.h`.
