@@ -45,12 +45,8 @@ public:
   // per meter.
   static constexpr float unitsPerMeter = worldUnitsPerMeter;
 
-  // The server's fixed tick. Angular damping is defined per this step and scaled to any other dt, so spin decays
-  // at the same rate per second whatever the tick length.
+  // The server's fixed tick.
   static constexpr float referenceStep = 1.0f / 50.0f;
-
-  // The share of angular velocity kept after one referenceStep.
-  static constexpr float referenceDamping = 0.99f;
 
   // Degrees per second. Spin a resting body still carries relative to its support below this is dropped,
   // and any spin below it is too slow to turn a body at all.
@@ -76,7 +72,7 @@ private:
   [[nodiscard]] static glm::vec3 displacementOf(UnsweptMoveTest& unswept, const RigidBody& body,
                                                 const Transform& transform);
 
-  // Moves and turns the body by its velocity and spin.
+  // Moves and turns the body by its velocity and spin, then damps both.
   static void integrate(UnsweptMoveTest& unswept, RigidBody& body, Transform& transform, float dt);
 
   [[nodiscard]] static std::optional<glm::mat3> computeWorldInverseInertia(const RigidBody& body,
