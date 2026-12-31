@@ -201,7 +201,7 @@ index limits makes the project fail to load.
 ### StaticMesh
 
 The triangles of a model, for objects that never move: a rigid body on the same object is ignored. Nothing
-collides with it yet. Raycasts and sphere overlaps find it; box and capsule overlaps and shape casts do not.
+collides with it yet. Raycasts and overlaps find it; shape casts do not yet.
 
 | Field | Type | Unit | Default | Notes |
 |-------|------|------|---------|-------|

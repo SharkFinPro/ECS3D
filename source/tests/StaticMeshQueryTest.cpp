@@ -305,7 +305,7 @@ TEST(StaticMeshQueryTest, LayersAndTheIgnoredObjectApplyToAMesh)
   EXPECT_EQ(all[0].object, object->getUUID());
 }
 
-TEST(StaticMeshQueryTest, ShapeCastsAndBoxAndCapsuleOverlapsDoNotMeetAMeshYet)
+TEST(StaticMeshQueryTest, ShapeCastsDoNotMeetAMeshYet)
 {
   Draw draw{ std::mt19937(2u) };
   const auto scene = fixtures::makeScene();
@@ -320,11 +320,6 @@ TEST(StaticMeshQueryTest, ShapeCastsAndBoxAndCapsuleOverlapsDoNotMeetAMeshYet)
       EXPECT_FALSE(cast(scene, shape, { 0, -1, 0 }).has_value()) << height;
     }
   }
-
-  EXPECT_EQ(overlapping(scene, sphereShape({ 2, 1, 2 }, 2.5f)).size(), 1u);
-  // Over the world's origin, where the narrow phase's stand-in for a mesh is.
-  EXPECT_TRUE(overlapping(scene, boxShape({ 0.5f, 0.5f, 0.5f }, glm::vec3(1))).empty());
-  EXPECT_TRUE(overlapping(scene, capsuleShape({ 0.5f, 0.5f, 0.5f }, 1.0f)).empty());
 }
 
 // Where float world coordinates are coarse next to the mesh, the tree must not cull what the triangle test meets.

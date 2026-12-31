@@ -492,8 +492,11 @@ front faces only, the counter-clockwise side as seen in the world (a mirroring s
 has no inside: a ray that starts behind a face passes through it, and none reports distance 0 for being enclosed. The
 ray test is watertight, so a ray along a shared edge or through a shared vertex cannot slip between triangles, and a
 tie between triangles goes to the lower index. Under a zero scale that turns a triangle into a line, a ray does not meet it. A sphere overlaps when any triangle comes within its radius, from
-either side. Shape casts, and box and capsule overlaps, do not meet a mesh yet. Its bounds in the query tree are those
-of its triangles' box in the world.
+either side. Its bounds in the query tree are those of its triangles' box in the world.
+
+`overlapShape` with a box or capsule (`queries/MeshShapeQueries`) tests each triangle near the shape exactly, from
+either side: a box by the separating axes, a capsule by the distance from its core to the triangle. Shape casts do not
+meet a mesh yet.
 
 Every object carries its own copy of its mesh in a file and in a snapshot, however many share one in memory: 100 copies
 of a 100,000 triangle mesh make 240 MB of project file. A message over `TransportBackend.MaxMessageBytes` (64 MiB,

@@ -51,6 +51,8 @@ add_library(${PROJECT_NAME}
   queries/HullQueries.h
   queries/MeshQueries.cpp
   queries/MeshQueries.h
+  queries/MeshShapeQueries.cpp
+  queries/MeshShapeQueries.h
   queries/PlacedMesh.h
   queries/SceneQueries.cpp
   queries/SceneQueries.h
