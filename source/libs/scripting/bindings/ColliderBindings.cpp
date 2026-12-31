@@ -119,6 +119,8 @@ ColliderBindings ColliderBindingsProvider::getBindings()
     .setLayer = &bindSetLayer,
     .getMask = &bindGetMask,
     .setMask = &bindSetMask,
+    .getBounciness = &bindGetBounciness,
+    .setBounciness = &bindSetBounciness,
     .getBoxOffset = &bindGetBoxOffset,
     .setBoxOffset = &bindSetBoxOffset,
     .getBoxSize = &bindGetBoxSize,
@@ -247,6 +249,33 @@ bool ColliderBindingsProvider::bindSetMask(const char* uuid, const uint32_t mask
   collider->setMask(mask);
 
   BindingContext::recordComponentEdit(objectUUID, collider);
+
+  return true;
+}
+
+float ColliderBindingsProvider::bindGetBounciness(const char* uuid)
+{
+  const auto collider = find(uuid);
+  return collider ? collider->getBounciness() : 0.0f;
+}
+
+bool ColliderBindingsProvider::bindSetBounciness(const char* uuid, const float bounciness)
+{
+  uuids::uuid objectUUID;
+  const auto collider = find(uuid, &objectUUID);
+  if (!collider || collider->isTerrain())
+  {
+    return false;
+  }
+
+  // setBounciness clamps and ignores a non-finite value, so record only a real change.
+  const float before = collider->getBounciness();
+  collider->setBounciness(bounciness);
+
+  if (collider->getBounciness() != before)
+  {
+    BindingContext::recordComponentEdit(objectUUID, collider);
+  }
 
   return true;
 }

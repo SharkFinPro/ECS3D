@@ -170,6 +170,7 @@ private:
     bool isTrigger = false;
     uint32_t layer = 0;
     uint32_t mask = 0xFFFFFFFFu;
+    float bounciness = 0.0f;
   };
 
   void generateWorldVertices(const Transform& transform);
