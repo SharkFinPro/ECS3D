@@ -21,7 +21,7 @@
 namespace
 {
   constexpr const char* usage =
-    "Usage: ECS3DTestPlayer [--host <address>] --port <port> --script <file> [--log-file <file>]\n"
+    "Usage: ECS3DTestPlayer [--host <address>] --port <port> --script <file> [--log-file <file>] [--role editor]\n"
     "Run it from the directory that holds the engine's executables.\n";
 
   struct Options {
@@ -29,32 +29,46 @@ namespace
     int port = 0;
     std::string script;
     std::string logFile;
+    bool editor = false;
   };
+
+  // False for a flag or value the player does not know.
+  [[nodiscard]] bool readOption(Options& options, const std::string& flag, const std::string& value)
+  {
+    if (flag == "--host")
+    {
+      options.host = value;
+    }
+    else if (flag == "--port")
+    {
+      options.port = net::parsePortArgument(value).value_or(0);
+    }
+    else if (flag == "--script")
+    {
+      options.script = value;
+    }
+    else if (flag == "--log-file")
+    {
+      options.logFile = value;
+    }
+    else if (flag == "--role" && (value == "editor" || value == "player"))
+    {
+      options.editor = value == "editor";
+    }
+    else
+    {
+      return false;
+    }
+
+    return true;
+  }
 
   [[nodiscard]] std::optional<Options> parseOptions(const int argc, char** argv)
   {
     Options options;
     for (int i = 1; i + 1 < argc; i += 2)
     {
-      const std::string flag = argv[i];
-      const std::string value = argv[i + 1];
-      if (flag == "--host")
-      {
-        options.host = value;
-      }
-      else if (flag == "--port")
-      {
-        options.port = net::parsePortArgument(value).value_or(0);
-      }
-      else if (flag == "--script")
-      {
-        options.script = value;
-      }
-      else if (flag == "--log-file")
-      {
-        options.logFile = value;
-      }
-      else
+      if (!readOption(options, argv[i], argv[i + 1]))
       {
         return std::nullopt;
       }
@@ -85,7 +99,7 @@ namespace
     host->init("net/Transport");
     const auto client = std::make_shared<net::NetClient>(std::make_shared<net::ManagedClientTransport>(host));
 
-    testplayer::PlayerSession session(client);
+    testplayer::PlayerSession session(client, options.editor);
     return session.play(options.host, options.port, std::move(script.commands));
   }
 }

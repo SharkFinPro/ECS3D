@@ -465,7 +465,8 @@ nlohmann::json RigidBody::serialize()
     { "angularDamping", m_angularDamping.getInitialValue() },
     { "lockedMovement", axesToJSON(m_lockedMovement.getInitialValue()) },
     { "lockedRotation", axesToJSON(m_lockedRotation.getInitialValue()) },
-    { "centerOfMass", { centerOfMass.x, centerOfMass.y, centerOfMass.z } }
+    { "centerOfMass", { centerOfMass.x, centerOfMass.y, centerOfMass.z } },
+    { "kinematic", m_kinematic.getInitialValue() }
   };
 
   return data;
@@ -478,6 +479,12 @@ void RigidBody::loadFromJSON(const nlohmann::json& componentData)
   constexpr auto skipped = componentField::NonNumber::skipped;
 
   m_lastSweep.reset();
+
+  // Before the locks and velocities, which it decides the filtering of.
+  if (const auto it = componentData.find("kinematic"); it != componentData.end())
+  {
+    setKinematic(it->get<bool>());
+  }
 
   // Before the velocities, which they filter.
   if (const auto axes = readAxes(*this, componentData, "lockedMovement"))
@@ -531,6 +538,7 @@ void RigidBody::pack(net::Message& message) const
   message.write(m_lockedMovement.get());
   message.write(m_lockedRotation.get());
   message.write(m_centerOfMass.get());
+  message.write(m_kinematic.get());
 }
 
 void RigidBody::unpack(net::MessageReader& messageReader)
@@ -546,6 +554,7 @@ void RigidBody::unpack(net::MessageReader& messageReader)
   const auto lockedMovement = messageReader.read<std::uint8_t>();
   const auto lockedRotation = messageReader.read<std::uint8_t>();
   const auto centerOfMass = messageReader.read<glm::vec3>();
+  const auto kinematic = messageReader.read<bool>();
 
   requireAxes(lockedMovement);
   requireAxes(lockedRotation);
@@ -559,6 +568,7 @@ void RigidBody::unpack(net::MessageReader& messageReader)
   componentField::requireFinite(centerOfMass, "RigidBody: non-finite centerOfMass");
 
   m_lastSweep.reset();
+  setKinematic(kinematic);
   setLockedMovement(lockedMovement);
   setLockedRotation(lockedRotation);
   setVelocity(velocity);

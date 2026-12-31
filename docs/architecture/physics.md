@@ -97,6 +97,7 @@ bounciness alone, as static geometry is.
 - **Nested bodies.** A kinematic body under another body is carried by its parent's transform and moves by its own
   velocities, which are in world space. What it touches feels both, the parent's part a step late. With a body
   physics moves anywhere above it, it is solved in the island of the outermost body.
+- **Pauses.** A transform written while the scene is paused carries nothing on resume (`forgetWrites`).
 - **Pairs.** Against static geometry or another kinematic body it is not tested, as two static colliders are not:
   no response and no events. A joint between it and static geometry or the world holds nothing.
 - **Islands and sleep.** It joins no islands. What touches a moving one does not fall asleep, and
@@ -108,8 +109,8 @@ bounciness alone, as static geometry is.
 `CollisionSystem` sweeps and prunes in minX order. Each collider's bounds are stretched by its body's velocity, so a
 pair that meets within the tick is found before it overlaps. Each edge scans forward only and tests a pair once,
 from its lower-indexed edge, when either side is dynamic (a body that is not kinematic). A pair whose colliders
-resolve to the same rigid body, or where one object is an ancestor of the other, is skipped before the narrow phase, and so is a pair whose layers do
-not collide and a pair a joint keeps apart (see [Joints](#joints)).
+resolve to the same rigid body, or where one object is an ancestor of the other, is skipped before the narrow phase,
+and so is a pair whose layers do not collide and a pair a joint keeps apart (see [Joints](#joints)).
 
 The narrow phase is not symmetric in its arguments, so each dynamic side asks `collisions::intersects` with itself
 first and keeps its own answer and GJK's final simplex (`OverlapWitness`). A pair neither side sees overlapping is
@@ -117,7 +118,8 @@ asked whether it `approaches`: with the two sweeps against each other, and with 
 standing still, since a body about to be stopped by its own support no longer moves with what falls onto it.
 
 An island is the bodies linked by dynamic-vs-dynamic hits, by one body's hierarchy or by a joint between them; static
-and kinematic colliders link nothing. An island may hold joints and no contacts, so a jointed assembly in free fall is still solved.
+and kinematic colliders link nothing. An island may hold joints and no contacts, so a jointed
+assembly in free fall is still solved.
 A trigger pair is recorded for events and gets no response. Each island's pairs are ordered by the lower of their two
 bounding-box minY values (the bounds stretched by the tick's sweep), lowest first, so the solver's passes run up and
 down a stack and the order does not depend on where along x a body sits. With OpenMP the narrow phase runs per sweep

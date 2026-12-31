@@ -255,13 +255,50 @@ namespace {
     readWithin(reader, command);
   }
 
+  [[nodiscard]] std::optional<CommandKind> keyCommandKind(const std::string& verb)
+  {
+    if (verb == "press")
+    {
+      return CommandKind::press;
+    }
+    if (verb == "release")
+    {
+      return CommandKind::release;
+    }
+    if (verb == "tap")
+    {
+      return CommandKind::tap;
+    }
+
+    return std::nullopt;
+  }
+
+  void readShift(LineReader& reader, Command& command)
+  {
+    command.kind = CommandKind::shift;
+    command.text = reader.objectName();
+    for (int axis = 0; axis < 3; ++axis)
+    {
+      command.position[axis] = static_cast<float>(reader.number("a distance"));
+    }
+  }
+
+  void readLog(LineReader& reader, Command& command)
+  {
+    command.kind = CommandKind::log;
+    command.text = reader.remainder();
+    if (command.text.empty())
+    {
+      reader.fail("missing the text to log");
+    }
+  }
+
   void readCommand(LineReader& reader, Command& command, std::set<int>& held)
   {
     const std::string verb = reader.word("a command");
-    if (verb == "press" || verb == "release" || verb == "tap")
+    if (const auto kind = keyCommandKind(verb))
     {
-      command.kind = verb == "press" ? CommandKind::press
-                                     : verb == "release" ? CommandKind::release : CommandKind::tap;
+      command.kind = *kind;
       readKey(reader, command, held);
     }
     else if (verb == "wait")
@@ -272,14 +309,17 @@ namespace {
     {
       readExpectation(reader, command);
     }
+    else if (verb == "play" || verb == "pause")
+    {
+      command.kind = verb == "play" ? CommandKind::play : CommandKind::pause;
+    }
+    else if (verb == "shift")
+    {
+      readShift(reader, command);
+    }
     else if (verb == "log")
     {
-      command.kind = CommandKind::log;
-      command.text = reader.remainder();
-      if (command.text.empty())
-      {
-        reader.fail("missing the text to log");
-      }
+      readLog(reader, command);
     }
     else
     {

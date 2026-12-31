@@ -1,9 +1,12 @@
 #include "KinematicFixtures.h"
 #include "KinematicMotion.h"
 #include "objects/components/collisions/Collider.h"
+#include "bindings/BindingContext.h"
+#include "bindings/RigidBodyBindings.h"
 
 #include <glm/gtc/constants.hpp>
 #include <gtest/gtest.h>
+#include <nlohmann/json.hpp>
 #include <algorithm>
 #include <cmath>
 #include <memory>
@@ -357,6 +360,47 @@ TEST(RigidBodyKinematic, AgainstStaticGeometryItRaisesNoEvents)
   world.step();
 
   EXPECT_FALSE(world.collisions.getCollisionEnters().empty());
+}
+
+TEST(RigidBodyKinematic, JsonCarriesItAndAnAbsentKeyKeepsIt)
+{
+  RigidBody source;
+  source.setKinematic(true);
+  EXPECT_EQ(source.serialize().at("kinematic"), nlohmann::json(true));
+
+  RigidBody loaded;
+  auto data = source.serialize();
+  data.erase("kinematic");
+  loaded.loadFromJSON(data);
+  EXPECT_FALSE(loaded.isKinematic());
+  loaded.loadFromJSON(source.serialize());
+  EXPECT_TRUE(loaded.isKinematic());
+  loaded.loadFromJSON(data);
+  EXPECT_TRUE(loaded.isKinematic());
+}
+
+TEST(RigidBodyKinematic, ScriptsReadAndWriteItAndOnlyAChangeIsReplicated)
+{
+  World world(false);
+  const auto part = cube(world, "Scripted", { 1, 2, 3 });
+  part.body->setCenterOfMass({ 1, 0, 0 });
+  const auto uuid = uuids::to_string(part.object->getUUID());
+
+  BindingContext::setObjectManager(world.scene.objectManager.get());
+  static_cast<void>(BindingContext::takeComponentEdits());
+  const auto bindings = RigidBodyBindingsProvider::getBindings();
+
+  bindings.setKinematic(uuid.c_str(), false);
+  EXPECT_TRUE(BindingContext::takeComponentEdits().empty());
+  bindings.setKinematic(uuid.c_str(), true);
+  EXPECT_EQ(BindingContext::takeComponentEdits().size(), 1u);
+  EXPECT_TRUE(bindings.getKinematic(uuid.c_str()));
+
+  glm::vec3 center(0);
+  bindings.getWorldCenterOfMass(uuid.c_str(), &center.x, &center.y, &center.z);
+  expectNear(center, { 1, 2, 3 });
+
+  BindingContext::setObjectManager(nullptr);
 }
 
 TEST(RigidBodyKinematic, UnderADynamicBodyItIsCarriedAlongAndMovesByItsOwnVelocityToo)

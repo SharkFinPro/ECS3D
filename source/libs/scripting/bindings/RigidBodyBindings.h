@@ -30,6 +30,8 @@ struct RigidBodyBindings
   void(*getCenterOfMass)(const char* uuid, float* x, float* y, float* z);
   void(*setCenterOfMass)(const char* uuid, float x, float y, float z);
   void(*getWorldCenterOfMass)(const char* uuid, float* x, float* y, float* z);
+  bool(*getKinematic)(const char* uuid);
+  void(*setKinematic)(const char* uuid, bool kinematic);
 };
 
 class RigidBodyBindingsProvider {
@@ -88,6 +90,9 @@ private:
 
   // In world space, placed by the transform of the object that holds the body.
   static void bindGetWorldCenterOfMass(const char* uuid, float* x, float* y, float* z);
+
+  static bool bindGetKinematic(const char* uuid);
+  static void bindSetKinematic(const char* uuid, bool kinematic);
 };
 
 

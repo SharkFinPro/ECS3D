@@ -61,6 +61,7 @@ Relative to the parent object.
 | `lockedMovement` | [bool, bool, bool] | x, y, z | all `false` | World axes physics does not move the body along. |
 | `lockedRotation` | [bool, bool, bool] | x, y, z | all `false` | World axes physics does not turn the body about. |
 | `centerOfMass` | 3 numbers | object space | `[0, 0, 0]` | Where the weight acts and what the body turns about. Turns and scales with the object, like a collider's `position`. |
+| `kinematic` | bool | | `false` | Moved only by its velocities or by writing its transform. Carries and pushes other bodies as if infinitely heavy; `mass`, gravity, damping, locks and `centerOfMass` mean nothing to it. |
 
 ### ConstantMotion
 

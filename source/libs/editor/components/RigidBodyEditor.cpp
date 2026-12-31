@@ -10,6 +10,26 @@
 #include <utility>
 
 namespace {
+  bool displayKinematic(RigidBody& rigidBody, const MixedFields& mixed)
+  {
+    bool edited = false;
+    bool kinematic = rigidBody.isKinematic();
+
+    if (gc::accentCheckbox("Kinematic", &kinematic, mixed.contains("kinematic")))
+    {
+      rigidBody.setKinematic(kinematic);
+      edited = mixed.edited("kinematic");
+    }
+
+    if (ImGui::IsItemHovered())
+    {
+      ImGui::SetTooltip("Moved only by its velocities or by a script, never by forces or contacts. It pushes and\n"
+                        "carries other bodies as if infinitely heavy, as for a moving platform or a door.");
+    }
+
+    return edited;
+  }
+
   bool displayDamping(RigidBody& rigidBody, const MixedFields& mixed)
   {
     bool edited = false;
@@ -139,17 +159,7 @@ void registerRigidBodyEditor(ComponentEditor& componentEditor)
       float friction = rigidBody->getFriction();
       float mass = rigidBody->getMass();
 
-      if (gc::accentCheckbox("Do Gravity", &doGravity, mixed.contains("doGravity")))
-      {
-        rigidBody->setDoGravity(doGravity);
-        edited = mixed.edited("doGravity");
-      }
-
-      if (gc::labeledDrag("Gravity", &gravity, 0.1f, mixed.contains("gravity")))
-      {
-        rigidBody->setGravity(gravity);
-        edited = mixed.edited("gravity");
-      }
+      edited |= displayKinematic(*rigidBody, mixed);
 
       if (gc::accentSlider("Friction", &friction, 0.0f, 1.0f, mixed.contains("friction")))
       {
@@ -162,6 +172,21 @@ void registerRigidBodyEditor(ComponentEditor& componentEditor)
         ImGui::SetTooltip("How much sliding a contact can stop: up to this times how hard the bodies press\n"
                           "together. Two bodies use the geometric mean of theirs; static geometry uses this\n"
                           "body's. 0 is frictionless.");
+      }
+
+      // The rest mean nothing to a kinematic body.
+      ImGui::BeginDisabled(rigidBody->isKinematic() && !mixed.contains("kinematic"));
+
+      if (gc::accentCheckbox("Do Gravity", &doGravity, mixed.contains("doGravity")))
+      {
+        rigidBody->setDoGravity(doGravity);
+        edited = mixed.edited("doGravity");
+      }
+
+      if (gc::labeledDrag("Gravity", &gravity, 0.1f, mixed.contains("gravity")))
+      {
+        rigidBody->setGravity(gravity);
+        edited = mixed.edited("gravity");
       }
 
       edited |= displayDamping(*rigidBody, mixed);
@@ -180,6 +205,8 @@ void registerRigidBodyEditor(ComponentEditor& componentEditor)
                           "and a script's force or impulse moves a heavier body less. Gravity and friction slow\n"
                           "every body alike, whatever its mass.");
       }
+
+      ImGui::EndDisabled();
     }
 
     return edited;

@@ -34,6 +34,8 @@ public unsafe struct RigidBodyBindings
     public delegate* unmanaged<IntPtr, float*, float*, float*, void> getCenterOfMass;
     public delegate* unmanaged<IntPtr, float, float, float, void> setCenterOfMass;
     public delegate* unmanaged<IntPtr, float*, float*, float*, void> getWorldCenterOfMass;
+    public delegate* unmanaged<IntPtr, bool> getKinematic;
+    public delegate* unmanaged<IntPtr, bool, void> setKinematic;
 }
 
 // How RigidBody.applyForce turns a force into a change of velocity. Velocity is in meters per second, as getVelocity
@@ -113,6 +115,12 @@ public unsafe class RigidBody
         NativeBindings.RigidBody.getAngularVelocity(_uuid, &x, &y, &z);
         return new Vector3(x, y, z);
     }
+
+    // A kinematic body moves by its velocities, or as a script writes its transform, and pushes what it meets as if
+    // infinitely heavy. A velocity set this tick moves it from the next one.
+    public bool getKinematic() => NativeBindings.RigidBody.getKinematic(_uuid);
+
+    public void setKinematic(bool kinematic) => NativeBindings.RigidBody.setKinematic(_uuid, kinematic);
 
     public float getMass() => NativeBindings.RigidBody.getMass(_uuid);
 
