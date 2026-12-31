@@ -50,6 +50,7 @@ public:
   [[nodiscard]] const std::vector<PendingForce>& getPendingForces() const;
   void clearPendingForces();
 
+  // The velocity of the center of mass, which is the transform's position only while centerOfMass is zero.
   [[nodiscard]] glm::vec3 getVelocity() const;
   void setVelocity(const glm::vec3& velocity);
 
@@ -66,6 +67,11 @@ public:
 
   [[nodiscard]] float getMass() const;
   void setMass(float mass);
+
+  // Where the body's weight acts and what it turns about, as an offset local to the object: it turns and scales with
+  // it, as a collider offset does.
+  [[nodiscard]] glm::vec3 getCenterOfMass() const;
+  void setCenterOfMass(const glm::vec3& centerOfMass);
 
   [[nodiscard]] float getFriction() const;
   void setFriction(float friction);
@@ -163,6 +169,7 @@ private:
   ComponentVariable<float> m_angularDamping{0.5f};
   ComponentVariable<std::uint8_t> m_lockedMovement{0};
   ComponentVariable<std::uint8_t> m_lockedRotation{0};
+  ComponentVariable<glm::vec3> m_centerOfMass{glm::vec3(0)};
 
   bool m_falling = true;
   bool m_nextFalling = true;

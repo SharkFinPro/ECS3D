@@ -130,6 +130,17 @@ internal static unsafe class FakeRigidBodyNatives
   [UnmanagedCallersOnly]
   private static void RigidBodySetLockedRotation(IntPtr u, int axes) => Rec("RigidBody.setLockedRotation", u, axes);
 
+  [UnmanagedCallersOnly]
+  private static void RigidBodyGetCenterOfMass(IntPtr u, float* x, float* y, float* z)
+  {
+    Rec("RigidBody.getCenterOfMass", u);
+    OutVec3("RigidBody.getCenterOfMass", x, y, z);
+  }
+
+  [UnmanagedCallersOnly]
+  private static void RigidBodySetCenterOfMass(IntPtr u, float x, float y, float z) =>
+    Rec("RigidBody.setCenterOfMass", u, x, y, z);
+
   internal static RigidBodyBindings Make() => new()
   {
     applyForce = &RigidBodyApplyForce,
@@ -156,6 +167,8 @@ internal static unsafe class FakeRigidBodyNatives
     getLockedMovement = &RigidBodyGetLockedMovement,
     setLockedMovement = &RigidBodySetLockedMovement,
     getLockedRotation = &RigidBodyGetLockedRotation,
-    setLockedRotation = &RigidBodySetLockedRotation
+    setLockedRotation = &RigidBodySetLockedRotation,
+    getCenterOfMass = &RigidBodyGetCenterOfMass,
+    setCenterOfMass = &RigidBodySetCenterOfMass
   };
 }

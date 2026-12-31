@@ -497,6 +497,7 @@ TEST(RigidBodyAxisLock, UnpackRefusesBitsOutsideTheThreeAxes)
     message.write(0.5f);
     message.write(static_cast<std::uint8_t>(rotation ? 0 : 8));
     message.write(static_cast<std::uint8_t>(rotation ? 8 : 0));
+    message.write(glm::vec3(0));
     net::MessageReader reader(message);
 
     RigidBody target;

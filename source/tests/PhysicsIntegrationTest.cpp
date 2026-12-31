@@ -518,6 +518,7 @@ namespace {
     message.write(0.5f);
     message.write(std::uint8_t{ 0 });
     message.write(std::uint8_t{ 0 });
+    message.write(glm::vec3(0.0f));
 
     net::MessageReader reader(message);
     static_cast<void>(reader.read<ComponentType>());

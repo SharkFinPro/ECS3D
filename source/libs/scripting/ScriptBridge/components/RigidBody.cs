@@ -31,6 +31,8 @@ public unsafe struct RigidBodyBindings
     public delegate* unmanaged<IntPtr, int, void> setLockedMovement;
     public delegate* unmanaged<IntPtr, int> getLockedRotation;
     public delegate* unmanaged<IntPtr, int, void> setLockedRotation;
+    public delegate* unmanaged<IntPtr, float*, float*, float*, void> getCenterOfMass;
+    public delegate* unmanaged<IntPtr, float, float, float, void> setCenterOfMass;
 }
 
 // How RigidBody.applyForce turns a force into a change of velocity. Velocity is in meters per second, as getVelocity
@@ -74,14 +76,15 @@ public unsafe class RigidBody
         Marshal.FreeCoTaskMem(_uuid);
     }
 
-    // Applied when physics next runs, this tick, at position in world space; off the center it turns the body too.
+    // Applied when physics next runs, this tick, at position in world space; off the center of mass it turns the
+    // body too.
     public void applyForce(float x, float y, float z, float px, float py, float pz, ForceMode mode = ForceMode.Force) =>
         NativeBindings.RigidBody.applyForce(_uuid, x, y, z, px, py, pz, (int)mode);
 
     public void applyForce(Vector3 force, Vector3 position, ForceMode mode = ForceMode.Force)
         => applyForce(force.X, force.Y, force.Z, position.X, position.Y, position.Z, mode);
 
-    // Meters per second.
+    // The velocity of the center of mass, in meters per second.
     public void setVelocity(float x, float y, float z) =>
         NativeBindings.RigidBody.setVelocity(_uuid, x, y, z);
 
@@ -95,7 +98,7 @@ public unsafe class RigidBody
 
     public bool isFalling() => NativeBindings.RigidBody.isFalling(_uuid);
 
-    // Meters per second.
+    // The velocity of the center of mass, in meters per second.
     public Vector3 getVelocity()
     {
         float x = 0, y = 0, z = 0;
@@ -144,4 +147,19 @@ public unsafe class RigidBody
     public Axes getLockedRotation() => (Axes)NativeBindings.RigidBody.getLockedRotation(_uuid);
 
     public void setLockedRotation(Axes axes) => NativeBindings.RigidBody.setLockedRotation(_uuid, (int)axes);
+
+    // Where the body's weight acts and what it turns about, as an offset in the object's local space: it turns and
+    // scales with the object. Zero is the transform's position.
+    public Vector3 getCenterOfMass()
+    {
+        float x = 0, y = 0, z = 0;
+        NativeBindings.RigidBody.getCenterOfMass(_uuid, &x, &y, &z);
+        return new Vector3(x, y, z);
+    }
+
+    public void setCenterOfMass(float x, float y, float z) =>
+        NativeBindings.RigidBody.setCenterOfMass(_uuid, x, y, z);
+
+    public void setCenterOfMass(Vector3 centerOfMass) =>
+        setCenterOfMass(centerOfMass.X, centerOfMass.Y, centerOfMass.Z);
 }

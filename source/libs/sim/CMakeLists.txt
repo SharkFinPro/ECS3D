@@ -10,6 +10,7 @@ add_library(${PROJECT_NAME}
   ComponentAccess.h
   InertiaTensor.cpp
   InertiaTensor.h
+  CenterOfMass.h
   CollisionContacts.cpp
   CollisionSystem.cpp
   CollisionSystem.h

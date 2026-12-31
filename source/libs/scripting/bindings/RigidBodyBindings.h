@@ -27,6 +27,8 @@ struct RigidBodyBindings
   void(*setLockedMovement)(const char* uuid, int axes);
   int(*getLockedRotation)(const char* uuid);
   void(*setLockedRotation)(const char* uuid, int axes);
+  void(*getCenterOfMass)(const char* uuid, float* x, float* y, float* z);
+  void(*setCenterOfMass)(const char* uuid, float x, float y, float z);
 };
 
 class RigidBodyBindingsProvider {
@@ -78,6 +80,10 @@ private:
 
   static int bindGetLockedRotation(const char* uuid);
   static void bindSetLockedRotation(const char* uuid, int axes);
+
+  // Local to the object.
+  static void bindGetCenterOfMass(const char* uuid, float* x, float* y, float* z);
+  static void bindSetCenterOfMass(const char* uuid, float x, float y, float z);
 };
 
 

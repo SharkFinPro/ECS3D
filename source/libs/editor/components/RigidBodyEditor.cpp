@@ -43,6 +43,26 @@ namespace {
     return edited;
   }
 
+  bool displayCenterOfMass(RigidBody& rigidBody, const MixedFields& mixed)
+  {
+    bool edited = false;
+    glm::vec3 center = rigidBody.getCenterOfMass();
+
+    if (gc::xyzGuiBoxed("Center of Mass", &center.x, &center.y, &center.z, 0.01f, mixed.contains("centerOfMass")))
+    {
+      rigidBody.setCenterOfMass(center);
+      edited = mixed.edited("centerOfMass");
+    }
+
+    if (ImGui::IsItemHovered())
+    {
+      ImGui::SetTooltip("Where the body's weight acts and what it turns about, as an offset in the object's own\n"
+                        "space that turns and scales with it. A low center keeps a body upright.");
+    }
+
+    return edited;
+  }
+
   // A label and an X, Y and Z checkbox for the bits of `axes`, each its own field "<key>.<index>" so a
   // multi-selection edit leaves the other axes alone. True when one was clicked.
   bool displayAxes(const char* label, std::uint8_t* axes, const char* key, const MixedFields& mixed,
@@ -146,6 +166,7 @@ void registerRigidBodyEditor(ComponentEditor& componentEditor)
 
       edited |= displayDamping(*rigidBody, mixed);
       edited |= displayLocks(*rigidBody, mixed);
+      edited |= displayCenterOfMass(*rigidBody, mixed);
 
       if (gc::labeledDrag("Mass", &mass, 0.1f, mixed.contains("mass")))
       {

@@ -204,6 +204,7 @@ public class ComponentWrapperTests : IDisposable
     FakeNatives.Set("RigidBody.getAngularDamping", 1.5f);
     FakeNatives.Set("RigidBody.getLockedMovement", 2);
     FakeNatives.Set("RigidBody.getLockedRotation", 5);
+    FakeNatives.Set("RigidBody.getCenterOfMass", new Vector3(7f, -8f, 9f));
 
     Assert.Equal(new Vector3(1f, 2f, 3f), body.getVelocity());
     Assert.Equal(new Vector3(4f, 5f, 6f), body.getAngularVelocity());
@@ -213,6 +214,7 @@ public class ComponentWrapperTests : IDisposable
     Assert.Equal(1.5f, body.getAngularDamping());
     Assert.Equal(Axes.Y, body.getLockedMovement());
     Assert.Equal(Axes.X | Axes.Z, body.getLockedRotation());
+    Assert.Equal(new Vector3(7f, -8f, 9f), body.getCenterOfMass());
     Assert.Equal(-9.5f, body.getGravity());
     Assert.Equal("RigidBody.getGravity(obj-1)", Last);
   }
@@ -229,6 +231,8 @@ public class ComponentWrapperTests : IDisposable
     body.setAngularDamping(4f);
     body.setLockedMovement(Axes.All);
     body.setLockedRotation(Axes.X | Axes.Z);
+    body.setCenterOfMass(1f, -2f, 3f);
+    body.setCenterOfMass(new Vector3(4f, 5f, 6f));
 
     Assert.Equal(new[]
     {
@@ -238,7 +242,9 @@ public class ComponentWrapperTests : IDisposable
       "RigidBody.setLinearDamping(obj-1,0.25)",
       "RigidBody.setAngularDamping(obj-1,4)",
       "RigidBody.setLockedMovement(obj-1,7)",
-      "RigidBody.setLockedRotation(obj-1,5)"
+      "RigidBody.setLockedRotation(obj-1,5)",
+      "RigidBody.setCenterOfMass(obj-1,1,-2,3)",
+      "RigidBody.setCenterOfMass(obj-1,4,5,6)"
     }, FakeNatives.Calls);
   }
 
