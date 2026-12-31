@@ -5,6 +5,7 @@
 #include "objects/components/RigidBody.h"
 
 #include <glm/geometric.hpp>
+#include <glm/gtc/quaternion.hpp>
 #include <glm/vec3.hpp>
 #include <cmath>
 #include <limits>
@@ -21,7 +22,7 @@ namespace {
   const glm::vec3 down{ 0, -1, 0 };
   const glm::vec3 up{ 0, 1, 0 };
 
-  enum class Target { sphere, box, capsule, cylinder, hull };
+  enum class Target { sphere, box, capsule, cylinder, hull, terrain };
 
   struct Placed {
     std::shared_ptr<Object> object;
@@ -32,6 +33,11 @@ namespace {
 
   Placed addTarget(const Scene& scene, const Target target)
   {
+    if (target == Target::terrain)
+    {
+      const auto ground = addGround(scene);
+      return { ground.object, ground.volume, { 30, terrainHeight, 30 } };
+    }
     if (target == Target::box)
     {
       return { addBox(scene, glm::vec3(0)), nullptr, { 0, 1, 0 } };
@@ -81,7 +87,8 @@ namespace {
 
 TEST(ShapeQueryTest, EveryShapeCastsDownOntoEveryCollider)
 {
-  for (const auto target : { Target::sphere, Target::box, Target::capsule, Target::cylinder, Target::hull })
+  for (const auto target : { Target::sphere, Target::box, Target::capsule, Target::cylinder, Target::hull,
+                             Target::terrain })
   {
     const auto scene = makeScene();
     const auto placed = addTarget(scene, target);
@@ -170,16 +177,19 @@ TEST(ShapeQueryTest, AShapeThatStartsOverlappingHitsAtOnceWithTheNormalAgainstTh
 {
   const auto scene = makeScene();
   addBox(scene, glm::vec3(0));
-  const glm::vec3 center{ 0.5f, 1.2f, 0 };
+  const auto ground = addGround(scene);
 
-  for (const auto& [name, shape, reach] : probes(center))
+  for (const glm::vec3 center : { glm::vec3(0.5f, 1.2f, 0), glm::vec3(30, 9.8f, 30) })
   {
-    SCOPED_TRACE(name);
-    const auto hit = cast(scene, shape, { 3, 0, 0 });
-    ASSERT_TRUE(hit.has_value());
-    EXPECT_EQ(hit->distance, 0.0f);
-    EXPECT_EQ(hit->normal, glm::vec3(-1, 0, 0));
-    EXPECT_EQ(hit->point, center);
+    for (const auto& [name, shape, reach] : probes(center))
+    {
+      SCOPED_TRACE(name);
+      const auto hit = cast(scene, shape, { 3, 0, 0 });
+      ASSERT_TRUE(hit.has_value());
+      EXPECT_EQ(hit->distance, 0.0f);
+      EXPECT_EQ(hit->normal, glm::vec3(-1, 0, 0));
+      EXPECT_EQ(hit->point, center);
+    }
   }
 }
 
@@ -187,20 +197,24 @@ TEST(ShapeQueryTest, AShapeRestingExactlyOnAFloorHitsItWhenCastIntoIt)
 {
   const auto scene = makeScene();
   addBox(scene, { 0, -1, 0 }, { 10, 1, 10 });
+  const auto ground = addGround(scene);
 
-  for (const auto& [name, shape, reach] : probes(glm::vec3(0)))
+  for (const glm::vec3 floor : { glm::vec3(0, 0, 0), glm::vec3(30, terrainHeight, 30) })
   {
-    SCOPED_TRACE(name);
-    auto flush = shape;
-    flush.center = { 0, reach, 0 };
-    const auto into = cast(scene, flush, down);
-    ASSERT_TRUE(into.has_value());
-    EXPECT_NEAR(into->distance, 0.0f, tolerance);
-    EXPECT_GT(into->normal.y, 0.999f);
+    for (const auto& [name, shape, reach] : probes(glm::vec3(0)))
+    {
+      SCOPED_TRACE(std::string(name) + " at height " + std::to_string(floor.y));
+      auto flush = shape;
+      flush.center = floor + glm::vec3(0, reach, 0);
+      const auto into = cast(scene, flush, down);
+      ASSERT_TRUE(into.has_value());
+      EXPECT_NEAR(into->distance, 0.0f, tolerance);
+      EXPECT_GT(into->normal.y, 0.999f);
 
-    // Sliding along the surface it rests on either counts as touching or meets nothing.
-    const auto along = cast(scene, flush, { 1, 0, 0 }, 3.0f);
-    EXPECT_TRUE(!along || along->distance == 0.0f);
+      // Sliding along the surface it rests on either counts as touching or meets nothing.
+      const auto along = cast(scene, flush, { 1, 0, 0 }, 3.0f);
+      EXPECT_TRUE(!along || along->distance == 0.0f);
+    }
   }
 }
 
@@ -278,6 +292,10 @@ TEST(ShapeQueryTest, AnUnlimitedDistanceReachesWhatIsAheadAndStillMisses)
       ASSERT_TRUE(ahead.has_value());
       EXPECT_EQ(ahead->object, box->getUUID());
       EXPECT_NEAR(ahead->distance, 8.5f, tolerance);
+      const auto below = cast(scene, shape, down, length);
+      ASSERT_TRUE(below.has_value());
+      EXPECT_EQ(below->object, ground.object->getUUID());
+      EXPECT_NEAR(below->distance, 30.0f - reach, tolerance);
       EXPECT_FALSE(cast(scene, shape, { -1, 0, 0 }, length).has_value());
       EXPECT_FALSE(cast(scene, shape, up, length).has_value());
     }
@@ -335,19 +353,128 @@ TEST(ShapeQueryTest, BoxesAndCapsulesOverlapTerrainTheyReachInto)
   EXPECT_TRUE(overlapping(scene, capsuleShape({ 30, 11.1f, 30 })).empty());
 }
 
-TEST(ShapeQueryTest, ACastDoesNotHitTerrainYet)
+TEST(ShapeQueryTest, ACastCrossesALongStretchOfTerrainAtASlant)
 {
   const auto scene = makeScene();
   const auto ground = addGround(scene);
 
-  for (const float height : { 30.0f, terrainHeight })
+  for (const auto& [name, shape, reach] : probes({ 10, 30, 30 }))
   {
-    for (const auto& [name, shape, reach] : probes({ 30, height, 30 }))
+    SCOPED_TRACE(name);
+    const glm::vec3 direction{ 5, -1, 0 };
+    const auto hit = cast(scene, shape, direction, 1.0e6f);
+    expectHit(hit, (20.0f - reach) * glm::length(direction), up, terrainHeight);
+  }
+}
+
+TEST(ShapeQueryTest, ATurnedTerrainIsCastOntoAlongItsOwnUp)
+{
+  const auto scene = makeScene();
+  const auto ground = addGround(scene);
+  fixtures::transformOf(ground.object)->setRotation({ 0, 0, 90 });
+
+  // Local up is now world -x, and the surface the plane x = -terrainHeight.
+  for (const auto& [name, shape, reach] : probes({ -30, 30, 30 }))
+  {
+    SCOPED_TRACE(name);
+    const float across = shape.kind == QueryShape::Kind::capsule ? 0.5f : reach;
+    const auto hit = cast(scene, shape, { 1, 0, 0 });
+    ASSERT_TRUE(hit.has_value());
+    EXPECT_NEAR(hit->distance, 30.0f - terrainHeight - across, tolerance);
+    EXPECT_LT(hit->normal.x, -0.999f);
+    EXPECT_NEAR(hit->point.x, -terrainHeight, 5e-3f);
+  }
+}
+
+TEST(ShapeQueryTest, ShapesLargerThanTheTerrainsDistanceBandStillLandOnIt)
+{
+  const auto scene = makeScene();
+  const auto ground = addGround(scene);
+
+  for (const auto& shape : { sphereShape({ 40, 40, 40 }, 10.0f), boxShape({ 40, 40, 40 }, glm::vec3(10)) })
+  {
+    const auto hit = cast(scene, shape, down);
+    ASSERT_TRUE(hit.has_value());
+    EXPECT_NEAR(hit->distance, 20.0f, tolerance);
+    EXPECT_GT(hit->normal.y, 0.999f);
+  }
+}
+
+TEST(ShapeQueryTest, ACastDoesNotLeapAWallThatTheFieldBesideItDoesNotShow)
+{
+  const auto scene = makeScene();
+  const auto wall = addHeightfield(scene, 40, 1.0f, [](const int x, const int) { return x == 20 ? 20.0f : 2.0f; });
+
+  for (const float from : { 4.0f, 5.37f, 8.9f, 11.0f })
+  {
+    for (const auto& [name, shape, reach] : probes({ from, 8, 20 }))
     {
       SCOPED_TRACE(name);
-      EXPECT_FALSE(cast(scene, shape, down).has_value()) << height;
+      QueryShape thin = shape;
+      thin.radius = std::min(thin.radius, 0.1f);
+      thin.halfExtents = glm::min(thin.halfExtents, glm::vec3(0.1f));
+      thin.halfHeight = std::min(thin.halfHeight, 0.3f);
+
+      QueryShape dense = thin;
+      float first = -1.0f;
+      for (int i = 0; i < 2000 && first < 0.0f; ++i)
+      {
+        dense.center.x = from + 0.01f * static_cast<float>(i);
+        first = overlapping(scene, dense).empty() ? -1.0f : 0.01f * static_cast<float>(i);
+      }
+      ASSERT_GT(first, 0.0f);
+
+      const auto hit = cast(scene, thin, { 1, 0, 0 }, 40.0f);
+      ASSERT_TRUE(hit.has_value()) << from;
+      EXPECT_EQ(hit->object, wall.object->getUUID());
+      EXPECT_NEAR(hit->distance, first, 0.02f) << from;
+      EXPECT_LT(hit->normal.x, -0.5f);
     }
   }
+}
+
+TEST(ShapeQueryTest, ASphereWiderThanTheBandStopsOnASlope)
+{
+  const auto scene = makeScene();
+  const auto slope = addHeightfield(scene, 64, 1.0f, [](const int x, const int) { return static_cast<float>(x); });
+  const glm::vec3 up45 = glm::normalize(glm::vec3(-1, 1, 0));
+
+  for (const float radius : { 3.5f, 5.0f, 10.0f })
+  {
+    SCOPED_TRACE(radius);
+    const auto hit = cast(scene, sphereShape({ 30, 60, 30 }, radius), down);
+    ASSERT_TRUE(hit.has_value());
+    // The sphere rests on the plane y = x with its center radius from it.
+    EXPECT_NEAR(hit->distance, 30.0f - radius * std::sqrt(2.0f), 0.25f);
+    EXPECT_GT(glm::dot(hit->normal, up45), 0.99f);
+    EXPECT_NEAR(hit->point.y - hit->point.x, 0.0f, 0.5f);
+  }
+}
+
+// Turned about two axes, the beam reaches further down the terrain's own y than the inverse turn would say.
+TEST(ShapeQueryTest, ABeamCastAtTiltedTerrainIsReadInTheTerrainsOwnSpace)
+{
+  const auto scene = makeScene();
+  const auto ground = addHeightfield(scene, 48, 1.0f, [](int, int) { return 8.0f; });
+  const auto transform = fixtures::transformOf(ground.object);
+  transform->setRotation({ 0, 45, 45 });
+  const glm::quat turn = transform->getOrientation();
+
+  const glm::vec3 start = turn * glm::vec3(24, 36, 24);
+  const glm::vec3 down = turn * glm::vec3(0, -1, 0);
+  auto beam = boxShape(start, { 20, 0.2f, 0.2f });
+
+  float first = 0.0f;
+  while (first < 30.0f && overlapping(scene, beam).empty())
+  {
+    first += 0.01f;
+    beam.center = start + down * first;
+  }
+  beam.center = start;
+
+  const auto hit = cast(scene, beam, down, 32.0f);
+  ASSERT_TRUE(hit.has_value());
+  EXPECT_NEAR(hit->distance, first, 0.05f);
 }
 
 TEST(ShapeQueryTest, QueriesLeaveTheJournalAlone)
