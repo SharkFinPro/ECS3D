@@ -164,6 +164,7 @@ add_executable(${PROJECT_NAME}
   ConvexMeshQueryTest.cpp
   ConvexMultiSelectEditTest.cpp
   HullGizmoMeshTest.cpp
+  MeshGizmoCacheTest.cpp
   HullVerificationTest.cpp
   NonFiniteValuesTest.cpp
   FiniteRendererValuesTest.cpp
