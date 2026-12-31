@@ -146,6 +146,8 @@ void CollisionSystem::fixedUpdate(const ObjectManager& objectManager, const floa
 {
   std::vector<std::pair<std::shared_ptr<Object>, const HingeJoint*>> jointOwners;
 
+  m_dt = dt;
+
   {
     ECS3D_PROFILE_SCOPE("Broad phase");
 
@@ -779,6 +781,16 @@ void CollisionSystem::resolveInIslands(const float dt)
     return !sleeping.contains(entry.first.first) && !sleeping.contains(entry.first.second);
   });
 
+  // A sleeper's kept contacts neither close nor bounce.
+  for (auto& [key, contact] : m_contactCache)
+  {
+    contact.closingSpeed = 0.0f;
+    for (auto& point : contact.points)
+    {
+      point.bounceImpulse = 0.0f;
+    }
+  }
+
   for (const auto& island : resolved)
   {
     for (const auto& contact : island)
@@ -898,36 +910,73 @@ void CollisionSystem::recordCollisionEvents()
   std::vector<CollisionPair> current;
   for (size_t i = 0; i < m_collisionEdges.size(); ++i)
   {
-    const auto& selfUUID = m_collisionEdges[i].object->getUUID();
-
     for (const auto other : m_touches[i])
     {
-      current.push_back(CollisionPair::make(selfUUID, m_collisionEdges[other].object->getUUID()));
+      current.push_back(pairOf(i, other));
     }
   }
 
-  // An untested pair of sleepers still touches as it did: nothing in it has moved.
+  // An untested pair of sleepers still touches as it did: nothing in it has moved. A pair still short of each other
+  // may bounce apart without ever overlapping.
+  std::vector<CollisionPair> approaching;
   for (size_t i = 0; i < m_collisionEdges.size(); ++i)
   {
     for (const auto& hit : m_forwardHits[i])
     {
-      if (!hit.sleeping)
+      if (hit.sleeping && std::ranges::binary_search(m_previousPairs, pairOf(i, hit.other)))
       {
-        continue;
+        current.push_back(pairOf(i, hit.other));
       }
-
-      const auto pair = CollisionPair::make(m_collisionEdges[i].object->getUUID(),
-                                            m_collisionEdges[hit.other].object->getUUID());
-      if (std::ranges::binary_search(m_previousPairs, pair))
+      else if (hit.approaching)
       {
-        current.push_back(pair);
+        approaching.push_back(pairOf(i, hit.other));
       }
     }
   }
 
+  auto approaches = splitApproaching(approaching, current);
+
   std::ranges::sort(current);
   current.erase(std::unique(current.begin(), current.end()), current.end());
 
+  diffPairs(std::move(current));
+
+  // A pair in the tick before's approaches was not touching then, so if it is reported now it is an enter.
+  std::ranges::sort(approaches, {}, &ContactSums::pair);
+  m_carried = std::exchange(m_approaches, std::move(approaches));
+}
+
+CollisionPair CollisionSystem::pairOf(const size_t index, const size_t other) const
+{
+  const auto& first = m_collisionEdges[index];
+  const auto& second = m_collisionEdges[other];
+
+  return CollisionPair::make(first.object->getUUID(), first.collider.get(), second.object->getUUID(),
+                             second.collider.get(), isTriggerPair(*first.collider, *second.collider));
+}
+
+std::vector<CollisionSystem::ContactSums> CollisionSystem::splitApproaching(
+  const std::vector<CollisionPair>& approaching, std::vector<CollisionPair>& touching) const
+{
+  std::vector<ContactSums> pushed;
+  for (const auto& pair : approaching)
+  {
+    const auto sums = sumsOf(pair);
+    if (sums.bounced)
+    {
+      touching.push_back(pair);
+    }
+    else if (sums.load > 0.0f)
+    {
+      pushed.push_back(sums);
+    }
+  }
+
+  return pushed;
+}
+
+void CollisionSystem::diffPairs(std::vector<CollisionPair> current)
+{
   // Diff against the previous tick. Both sets are sorted, so the enter/stay/exit split is three linear
   // set operations rather than an O(n^2) rescan.
   m_enters.clear();
@@ -937,6 +986,13 @@ void CollisionSystem::recordCollisionEvents()
   std::ranges::set_difference(current, m_previousPairs, std::back_inserter(m_enters));
   std::ranges::set_intersection(current, m_previousPairs, std::back_inserter(m_stays));
   std::ranges::set_difference(m_previousPairs, current, std::back_inserter(m_exits));
+
+  // An exit's colliders may be gone, and are not this tick's to measure.
+  for (auto& pair : m_exits)
+  {
+    pair.colliderA = nullptr;
+    pair.colliderB = nullptr;
+  }
 
   m_previousPairs = std::move(current);
 }
@@ -951,6 +1007,8 @@ void CollisionSystem::reset()
   m_restedColliders.clear();
   m_staticSignature = 0;
   m_previousPairs.clear();
+  m_approaches.clear();
+  m_carried.clear();
   m_enters.clear();
   m_stays.clear();
   m_exits.clear();

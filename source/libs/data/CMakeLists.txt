@@ -5,6 +5,7 @@ add_library(${PROJECT_NAME}
   AssetBroadcast.h
   AssetImport.cpp
   AssetImport.h
+  CollisionContact.h
   ColliderOffsetMigration.cpp
   ColliderOffsetMigration.h
   ComponentRegistry.cpp

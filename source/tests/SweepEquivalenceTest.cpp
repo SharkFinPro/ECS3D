@@ -167,6 +167,15 @@ namespace {
     return pairs;
   }
 
+  // A bounce can part a pair before it overlaps, which is reported all the same.
+  bool bounced(const CollisionSystem& collisionSystem, const CollisionPair& pair)
+  {
+    const auto& cache = collisionSystem.getContactCache();
+    const auto found = cache.find(ContactSolver::keyOf(pair.colliderA, pair.colliderB));
+    return found != cache.end() &&
+           std::ranges::any_of(found->second.points, [](const auto& point) { return point.bounceImpulse > 0.0f; });
+  }
+
   std::vector<CollisionPair> reportedPairs(const CollisionSystem& collisionSystem)
   {
     std::vector<CollisionPair> pairs;
@@ -206,7 +215,15 @@ TEST(SweepEquivalence, PairSetMatchesAnOrderIndependentFullScanEveryTick)
     const auto expected = referencePairs(sweep);
     collisionSystem.fixedUpdate(*sweep.scene.objectManager, dt);
 
-    EXPECT_EQ(reportedPairs(collisionSystem), expected) << "tick " << tick;
+    const auto reported = reportedPairs(collisionSystem);
+    EXPECT_TRUE(std::ranges::includes(reported, expected)) << "tick " << tick;
+
+    std::vector<CollisionPair> extra;
+    std::ranges::set_difference(reported, expected, std::back_inserter(extra));
+    for (const auto& pair : extra)
+    {
+      EXPECT_TRUE(bounced(collisionSystem, pair)) << "tick " << tick;
+    }
 
     for (const auto& pair : expected)
     {
