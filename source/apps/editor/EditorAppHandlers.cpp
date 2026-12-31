@@ -427,6 +427,11 @@ namespace {
 // Shared by the asset browser's scene double-click and the Inspector's "Load Scene" button.
 void EditorApp::onLoadScene(const uuids::uuid& sceneUUID)
 {
+  sendSceneControl(net::SceneControlOp::loadScene, sceneUUID);
+}
+
+void EditorApp::showLoadedScene(const uuids::uuid& sceneUUID)
+{
   if (const auto scene = m_sceneManager->getScene(sceneUUID))
   {
     // Every recorded command names objects in the scene being left behind.
@@ -435,11 +440,6 @@ void EditorApp::onLoadScene(const uuids::uuid& sceneUUID)
 
     m_sceneManager->loadScene(scene);
   }
-
-  net::Message message(net::MessageType::sceneControl);
-  message.write(net::SceneControlOp::loadScene);
-  message.writeString(uuids::to_string(sceneUUID));
-  m_netClient->send(message);
 }
 
 void EditorApp::pumpTerrainUpload()

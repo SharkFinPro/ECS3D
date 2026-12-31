@@ -434,7 +434,7 @@ void EditorApp::handleProjectChecksum(const net::Message& message)
 {
   // An edit of this editor's own is applied here before the server has it.
   m_driftDetector.noteEditsSent(editsSent(m_netClient->traffic().totalOut()));
-  if (m_inspectorPanel->hasUnsentAssetEdit())
+  if (m_inspectorPanel->hasUnsentEdit())
   {
     m_driftDetector.noteUnsentEdit();
   }
