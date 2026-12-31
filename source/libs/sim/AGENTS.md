@@ -9,6 +9,8 @@ resting or the contact manifold: that behavior is tuned as a whole, and the suit
   `CollisionSystem::fixedUpdate` take `dt` for that.
 - A tick moves each body by its velocity, then applies forces and gravity, then finds and solves the contacts.
   `ContactSolver` owns the response: it changes velocities and pushes bodies out of overlap, and nothing else may.
+- A body's locked axes (`RigidBody::getLockedMovement`, `getLockedRotation`) hold no velocity. Anything that moves or
+  turns a body from a contact, an overlap or an earlier sweep drops the locked part (`withoutAxes`, physics.md).
 - Each solve records where it leaves a body (`RigidBody::setLastSweep`). Code that moves a body between the solve
   and the next step makes that move unswept, which is tested for passing through things (physics.md).
 - A body's gravity is in meters per second squared, applied as `PhysicsSystem::unitsPerMeter` world units per meter,

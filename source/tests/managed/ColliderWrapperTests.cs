@@ -32,11 +32,13 @@ public class ColliderWrapperTests : IDisposable
     FakeNatives.Set("Collider.getIsTrigger", true);
     FakeNatives.Set("Collider.getLayer", 0x10u);
     FakeNatives.Set("Collider.getMask", 0xF0F0F0F0u);
+    FakeNatives.Set("Collider.getBounciness", 0.75f);
 
     Assert.Equal(ColliderShape.Box, collider.getShape());
     Assert.True(collider.getIsTrigger());
     Assert.Equal(0x10u, collider.getLayer());
     Assert.Equal(0xF0F0F0F0u, collider.getMask());
+    Assert.Equal(0.75f, collider.getBounciness());
 
     FakeNatives.Set("Collider.getShape", 0);
     Assert.Equal(ColliderShape.None, collider.getShape());
@@ -59,15 +61,18 @@ public class ColliderWrapperTests : IDisposable
     FakeNatives.Set("Collider.setIsTrigger", true);
     FakeNatives.Set("Collider.setLayer", true);
     FakeNatives.Set("Collider.setMask", false);
+    FakeNatives.Set("Collider.setBounciness", true);
     Assert.True(collider.setIsTrigger(true));
     Assert.True(collider.setLayer(4u));
     Assert.False(collider.setMask(0xFFFFFFFFu));
+    Assert.True(collider.setBounciness(0.5f));
 
     Assert.Equal(new[]
     {
       "Collider.setIsTrigger(obj-1,1)",
       "Collider.setLayer(obj-1,4)",
-      "Collider.setMask(obj-1,4294967295)"
+      "Collider.setMask(obj-1,4294967295)",
+      "Collider.setBounciness(obj-1,0.5)"
     }, FakeNatives.Calls);
   }
 

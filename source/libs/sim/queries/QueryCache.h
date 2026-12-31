@@ -30,6 +30,10 @@ public:
   [[nodiscard]] const std::vector<Candidate>& alongRay(const glm::vec3& origin, const glm::vec3& dir,
                                                        float maxDistance);
 
+  // alongRay for a box of these half extents carried along the ray.
+  [[nodiscard]] const std::vector<Candidate>& alongBox(const glm::vec3& center, const glm::vec3& halfExtents,
+                                                       const glm::vec3& dir, float maxDistance);
+
   // Every object a sphere could overlap, in list order. Valid until the next call.
   [[nodiscard]] const std::vector<Candidate>& nearSphere(const glm::vec3& center, float radius);
 

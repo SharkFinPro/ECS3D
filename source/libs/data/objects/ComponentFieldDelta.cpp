@@ -58,6 +58,36 @@ namespace componentFieldDelta {
       });
     }
 
+    // An array of bools, such as a body's axis locks: each element is its own checkbox, keyed "<key>.<index>".
+    bool isFlagArray(const nlohmann::json& value)
+    {
+      return value.is_array() && !value.empty() &&
+             std::ranges::all_of(value, [](const nlohmann::json& element) { return element.is_boolean(); });
+    }
+
+    // The keys of the elements `value` holds that `other` does not.
+    void appendChangedFlags(std::vector<std::string>& keys, const std::string& key, const nlohmann::json& value,
+                            const nlohmann::json& other)
+    {
+      for (std::size_t i = 0; i < value.size(); ++i)
+      {
+        if (!other.is_array() || i >= other.size() || other.at(i) != value.at(i))
+        {
+          keys.push_back(key + "." + std::to_string(i));
+        }
+      }
+    }
+
+    // Copies element `index` of `source` into `target`, when `index` names one both hold.
+    void copyFlag(nlohmann::json& target, const nlohmann::json& source, const std::string& index)
+    {
+      const auto i = static_cast<std::size_t>(std::stoul(index));
+      if (i < target.size() && i < source.size())
+      {
+        target[i] = source.at(i);
+      }
+    }
+
     const nlohmann::json* findEntryByName(const nlohmann::json& entries, const std::string& name)
     {
       for (const auto& entry : entries)
@@ -231,10 +261,18 @@ namespace componentFieldDelta {
     for (const auto& [key, value] : before.items())
     {
       const auto it = after.find(key);
-      if (it != after.end() && *it != value)
+      if (it == after.end() || *it == value)
       {
-        changed.push_back(key);
+        continue;
       }
+
+      if (isFlagArray(value))
+      {
+        appendChangedFlags(changed, key, value, *it);
+        continue;
+      }
+
+      changed.push_back(key);
     }
 
     return changed;
@@ -290,6 +328,25 @@ namespace componentFieldDelta {
         continue;
       }
 
+      if (isFlagArray(keyValue))
+      {
+        for (std::size_t i = 0; i < keyValue.size(); ++i)
+        {
+          const bool differs = std::any_of(serializedForms.begin() + 1, serializedForms.end(),
+            [&](const nlohmann::json& form) {
+              const auto it = form.find(keyName);
+              return it == form.end() || i >= it->size() || it->at(i) != keyValue.at(i);
+            });
+
+          if (differs)
+          {
+            mixed.push_back(keyName + "." + std::to_string(i));
+          }
+        }
+
+        continue;
+      }
+
       const bool disagrees = std::any_of(serializedForms.begin() + 1, serializedForms.end(),
         [&](const nlohmann::json& form) {
           const auto it = form.find(keyName);
@@ -337,6 +394,12 @@ namespace componentFieldDelta {
       if (entryName.empty())
       {
         target[key] = start.at(key);
+        return;
+      }
+
+      if (isFlagArray(start.at(key)))
+      {
+        copyFlag(target[key], start.at(key), entryName);
         return;
       }
 
@@ -421,6 +484,10 @@ namespace componentFieldDelta {
           : std::vector<std::string>{ entryName };
 
         copyEntries(merged.at(field), *afterIt, names);
+      }
+      else if (!entryName.empty() && isFlagArray(*afterIt) && merged.contains(field))
+      {
+        copyFlag(merged.at(field), *afterIt, entryName);
       }
       else if (entryName.empty())
       {

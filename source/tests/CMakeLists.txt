@@ -72,6 +72,7 @@ add_executable(${PROJECT_NAME}
   EnvironmentTest.cpp
   BackgroundReadsTest.cpp
   BadMessageLimiterTest.cpp
+  BouncinessTest.cpp
   BoundsTreeTest.cpp
   ColliderPersistenceTest.cpp
   ColliderCacheTest.cpp
@@ -221,6 +222,9 @@ add_executable(${PROJECT_NAME}
   ModelThumbnailTest.cpp
   ModelSurfaceTest.cpp
   TransformRigidBodyBindingsTest.cpp
+  PhysicsCombinationTest.cpp
+  RigidBodyAxisLockDataTest.cpp
+  RigidBodyAxisLockTest.cpp
   RigidBodyDampingTest.cpp
   ObjectHandlesTest.cpp
   LightRendererTest.cpp

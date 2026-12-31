@@ -76,7 +76,8 @@ nlohmann::json SphereCollider::serialize()
     { "position", { position.x, position.y, position.z } },
     { "isTrigger", m_isTrigger },
     { "layer", m_layer },
-    { "mask", m_mask }
+    { "mask", m_mask },
+    { "bounciness", m_bounciness }
   };
 
   return data;
@@ -95,6 +96,7 @@ void SphereCollider::loadFromJSON(const nlohmann::json& componentData)
   m_isTrigger = componentData.value("isTrigger", false);
   setLayer(componentData.value("layer", 0u));
   m_mask = componentData.value("mask", 0xFFFFFFFFu);
+  setBounciness(componentField::readOptionalFloat(*this, componentData, "bounciness", m_bounciness).value_or(0.0f));
 
   m_shapeDirty = true;
   invalidateBoundingBox();
@@ -139,6 +141,7 @@ void SphereCollider::pack(net::Message& message) const
   message.write(m_isTrigger);
   message.write(m_layer);
   message.write(m_mask);
+  message.write(m_bounciness);
 }
 
 void SphereCollider::unpack(net::MessageReader& messageReader)
@@ -149,9 +152,11 @@ void SphereCollider::unpack(net::MessageReader& messageReader)
   const auto isTrigger = messageReader.read<bool>();
   const auto layer = messageReader.read<uint32_t>();
   const auto mask = messageReader.read<uint32_t>();
+  const auto bounciness = messageReader.read<float>();
 
   componentField::requireFinite(position, "SphereCollider: non-finite position");
   componentField::requireFinite(radius, "SphereCollider: non-finite radius");
+  componentField::requireFinite(bounciness, "SphereCollider: non-finite bounciness");
 
   m_renderCollider = renderCollider;
   m_position.set(position);
@@ -159,6 +164,7 @@ void SphereCollider::unpack(net::MessageReader& messageReader)
   m_isTrigger = isTrigger;
   setLayer(layer);
   m_mask = mask;
+  setBounciness(bounciness);
 
   m_shapeDirty = true;
   invalidateBoundingBox();
