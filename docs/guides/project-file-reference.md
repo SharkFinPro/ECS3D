@@ -192,7 +192,7 @@ index limits makes the project fail to load.
 ### StaticMesh
 
 The triangles of a model, for objects that never move: a rigid body on the same object is ignored. Nothing
-collides with it or finds it in a scene query yet.
+collides with it yet. Raycasts and sphere overlaps find it; box and capsule overlaps and shape casts do not.
 
 | Field | Type | Unit | Default | Notes |
 |-------|------|------|---------|-------|
