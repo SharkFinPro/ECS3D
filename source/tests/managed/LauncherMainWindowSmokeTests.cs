@@ -313,6 +313,19 @@ public class LauncherMainWindowSmokeTests
     Assert.True(Shows<NewProjectDialog>(subject));
   });
 
+  // The rig's tree cannot create folders, so the attempt fails; its warning must not go to the user's own log file.
+  [Fact]
+  public Task CreateProjectReportsToTheRigsLog() => OnUi(() =>
+  {
+    using var subject = SmokeSubject.ShowMain(Creating);
+    var warnings = subject.Rig!.Launcher.Log.Warnings;
+    Assert.DoesNotContain(warnings, warning => warning.Contains("Smoke"));
+
+    Press(subject, "Create project");
+
+    Assert.Contains(warnings, warning => warning.Contains("Creating project") && warning.Contains("Smoke"));
+  });
+
   [Fact]
   public Task TheSweepBlamesOnlyTheWindowButtonThatThrows() => OnUi(() =>
   {

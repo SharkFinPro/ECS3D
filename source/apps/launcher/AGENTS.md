@@ -165,7 +165,7 @@ written atomically, keeps unknown fields, and falls back to defaults with a line
   window in these states: projects, no engine, toast, hosting panel, hidden panel, quit prompt, Join dialog and New
   Project dialog. A new control is pressed in the states that show it, which catches throws and an unbound command,
   but its effect still needs its own assertion. A new overlay needs its own state there, and a new tab view must be
-  linked and added. A view model not named `*ViewModel.cs` must be added to that link list. Name an asset in XAML
+  linked and added. A view model not named `*ViewModel.cs` must be added to that link list. Name an image or icon in XAML
   with a root-relative path (`/source/Assets/...`), so it also resolves in the tests. Anything that touches the
   filesystem, processes or the environment goes behind an interface or an injected function.
 - **Navigation is centralized.** `MainWindowViewModel.ActiveNav` (a string key) selects `CurrentTab`; the

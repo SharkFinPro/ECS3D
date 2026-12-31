@@ -179,6 +179,12 @@ public class MainWindow : Window
 
     private void OnClose(object? sender, RoutedEventArgs e) => Close();
 
+    protected override void OnClosed(EventArgs e)
+    {
+        base.OnClosed(e);
+        _hostingClock?.Stop();
+    }
+
     // Every close path (the title-bar button, Alt+F4, the OS) ends here; the view model decides.
     protected override void OnClosing(WindowClosingEventArgs e)
     {

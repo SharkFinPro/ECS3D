@@ -84,6 +84,7 @@ internal sealed class SmokeRig
       () => Launcher.Time.Now,
       Tree,
       action => action(),
+      new ProjectCreator(Tree, Launcher.Log),
       services)
     {
       ToastDelay = ToastDelays.Never,
