@@ -12,6 +12,7 @@
 #include "objects/components/collisions/ConvexHull.h"
 #include "objects/components/collisions/ConvexMeshCollider.h"
 #include "objects/components/collisions/CylinderCollider.h"
+#include "objects/components/collisions/StaticMeshCollider.h"
 #include "objects/components/collisions/SphereCollider.h"
 #include "objects/components/collisions/Terrain.h"
 #include "queries/SceneQueries.h"
@@ -99,6 +100,14 @@ TEST_F(ColliderBindingsTest, GetShapeNamesACylinder)
 
   EXPECT_EQ(m_bindings.getShape(uuidOf(cylinderObject).c_str()), 6);
   EXPECT_EQ(m_bindings.getShape(uuidOf(m_capsuleObject).c_str()), 3);
+}
+
+TEST_F(ColliderBindingsTest, GetShapeNamesAStaticMesh)
+{
+  const auto meshObject = fixtures::addObject(m_scene, "Mesh");
+  meshObject->addComponent(std::make_shared<StaticMeshCollider>());
+
+  EXPECT_EQ(m_bindings.getShape(uuidOf(meshObject).c_str()), 7);
 }
 
 TEST_F(ColliderBindingsTest, GetShapeNamesATerrain)

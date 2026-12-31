@@ -533,6 +533,8 @@ namespace queryDetail {
         const auto cylinder = std::dynamic_pointer_cast<CylinderCollider>(collider);
         return cylinder && rayCylinder(origin, dir, cylinder->getWorldSupport(), maxDistance, t, normal);
       }
+      case ColliderType::staticMeshCollider:
+        return false;
       case ColliderType::terrainCollider:
       {
         const auto terrain = std::dynamic_pointer_cast<Terrain>(collider);
@@ -583,6 +585,8 @@ namespace queryDetail {
         const auto cylinder = std::dynamic_pointer_cast<CylinderCollider>(collider);
         return cylinder && sphereOverlapsCylinder(center, radius, cylinder->getWorldSupport());
       }
+      case ColliderType::staticMeshCollider:
+        return false;
       case ColliderType::terrainCollider:
       {
         const auto terrain = std::dynamic_pointer_cast<Terrain>(collider);
@@ -708,6 +712,11 @@ namespace queryDetail {
   {
     return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);
   }
+
+  float finiteReach(const float maxDistance)
+  {
+    return std::min(maxDistance, std::numeric_limits<float>::max());
+  }
 }
 
 bool SceneQueries::raycast(ObjectManager& objectManager,
@@ -730,12 +739,13 @@ bool SceneQueries::raycast(ObjectManager& objectManager,
                              hitObject, hitPoint, hitNormal, hitDistance, includeTriggers);
   }
 
+  const float reach = finiteReach(maxDistance);
   QueryCache& cache = QueryCache::of(objectManager);
-  const auto& candidates = cache.alongRay(origin, dir, maxDistance);
+  const auto& candidates = cache.alongRay(origin, dir, reach);
 
   const IgnoredBody ignored(objectManager, ignoreObject);
   const Ray ray{ origin, dir, layerMask, includeTriggers };
-  RayBest best{ hitObject, hitPoint, hitNormal, hitDistance, maxDistance };
+  RayBest best{ hitObject, hitPoint, hitNormal, hitDistance, reach };
 
   for (const auto& [object, order, entry] : candidates)
   {
@@ -763,7 +773,7 @@ bool SceneQueries::raycastBruteForce(ObjectManager& objectManager,
   const IgnoredBody ignored(objectManager, ignoreObject);
   const auto& objects = objectManager.getAllObjects();
   const Ray ray{ origin, direction / dirLength, layerMask, includeTriggers };
-  RayBest best{ hitObject, hitPoint, hitNormal, hitDistance, maxDistance };
+  RayBest best{ hitObject, hitPoint, hitNormal, hitDistance, finiteReach(maxDistance) };
 
   for (size_t index = 0; index < objects.size(); ++index)
   {

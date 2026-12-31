@@ -30,7 +30,8 @@ enum class ColliderType {
   capsuleCollider,
   cylinderCollider,
   convexMeshCollider,
-  terrainCollider
+  terrainCollider,
+  staticMeshCollider
 };
 
 // Data-only: shape geometry (findFurthestPoint, bounding box). The GJK/EPA narrow phase that consumes it
@@ -51,10 +52,13 @@ public:
   [[nodiscard]] ColliderType getColliderType() const;
   [[nodiscard]] bool isTerrain() const;
 
+  // A terrain or a static mesh: a surface that never moves, whatever rigid body its object carries.
+  [[nodiscard]] bool isStaticSurface() const;
+
   // A trigger still produces collision events but no physical response (no MTV correction, no
   // impulses) - a volume scripts can react to without it blocking anything. Shared by every collider
-  // shape; each subclass threads it through its own serialize/loadFromJSON/pack/unpack. A terrain is never a
-  // trigger: setting true on one is ignored.
+  // shape; each subclass threads it through its own serialize/loadFromJSON/pack/unpack. A static surface is
+  // never a trigger: setting true on one is ignored.
   [[nodiscard]] bool isTrigger() const;
   void setIsTrigger(bool isTrigger);
 

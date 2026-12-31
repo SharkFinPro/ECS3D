@@ -221,6 +221,12 @@ namespace queryDetail {
       return terrain && collisions::intersectsTerrain(*probe.collider(), *terrain);
     }
 
+    // A static mesh has no box or capsule overlap yet, and its support is only its bounds'.
+    if (collider->getColliderType() == ColliderType::staticMeshCollider)
+    {
+      return false;
+    }
+
     return boundsMeet(probe.collider()->getBoundingBox(), collider->getBoundingBox()) &&
            collisions::intersects(*probe.collider(), *collider);
   }
@@ -228,6 +234,11 @@ namespace queryDetail {
   std::optional<ShapeContact> castShape(ShapeProbe& probe, const std::shared_ptr<Collider>& collider,
                                         const Transform& transform, const glm::vec3& dir, const float maxDistance)
   {
+    if (collider->getColliderType() == ColliderType::staticMeshCollider)
+    {
+      return std::nullopt;
+    }
+
     if (shapeOverlaps(probe, collider, transform))
     {
       return ShapeContact{ probe.center(), -dir, 0.0f };

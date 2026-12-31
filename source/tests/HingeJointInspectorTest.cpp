@@ -2,6 +2,7 @@
 
 #include "TestScene.h"
 #include <AddComponentOffer.h>
+#include <objects/components/collisions/StaticMeshCollider.h>
 #include <ComponentRegistry.h>
 #include <HingeJointChoices.h>
 #include <objects/Object.h>
@@ -238,6 +239,11 @@ TEST(AddComponentOffer, HingeJointIsOfferedOnABodyAndNotOnATerrain)
   EXPECT_TRUE(addComponentOffer::isOffered(*body, *rigid));
   EXPECT_FALSE(addComponentOffer::isOffered(*terrain, *hinge));
   EXPECT_FALSE(addComponentOffer::isOffered(*terrain, *rigid));
+
+  const auto staticMesh = fixtures::addObject(scene, "Arch");
+  staticMesh->addComponent(std::make_shared<StaticMeshCollider>());
+  EXPECT_FALSE(addComponentOffer::isOffered(*staticMesh, *hinge));
+  EXPECT_FALSE(addComponentOffer::isOffered(*staticMesh, *rigid));
 
   body->addComponent(std::make_shared<HingeJoint>());
   EXPECT_FALSE(addComponentOffer::isOffered(*body, *hinge));

@@ -462,6 +462,7 @@ namespace collisions {
       case ColliderType::capsuleCollider:
       case ColliderType::cylinderCollider:
       case ColliderType::terrainCollider:
+      case ColliderType::staticMeshCollider:
         break;
     }
 

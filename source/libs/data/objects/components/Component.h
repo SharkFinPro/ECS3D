@@ -49,6 +49,7 @@ enum class ComponentType : uint8_t {
   environment,
   postProcessing,
   constantMotion,
+  SubComponentType_staticMeshCollider,
   // Sentinel: total enumerator count, for compile-time completeness checks (see scripting's
   // BindingCoverage.h). Never a real component - new types are appended just above it (the packed
   // value is the wire discriminator, so order among real types still matters).
@@ -76,7 +77,8 @@ const std::unordered_map<ComponentType, std::string> componentTypeToString {
   {ComponentType::audioSource, "Audio Source"},
   {ComponentType::environment, "Environment"},
   {ComponentType::postProcessing, "Post Processing"},
-  {ComponentType::constantMotion, "Constant Motion"}
+  {ComponentType::constantMotion, "Constant Motion"},
+  {ComponentType::SubComponentType_staticMeshCollider, "Static Mesh Collider"}
 };
 
 const std::unordered_map<ComponentType, ComponentType> subComponentTypeToParent {
@@ -85,13 +87,14 @@ const std::unordered_map<ComponentType, ComponentType> subComponentTypeToParent 
   {ComponentType::SubComponentType_capsuleCollider, ComponentType::collider},
   {ComponentType::SubComponentType_convexMeshCollider, ComponentType::collider},
   {ComponentType::SubComponentType_terrain, ComponentType::collider},
-  {ComponentType::SubComponentType_cylinderCollider, ComponentType::collider}
+  {ComponentType::SubComponentType_cylinderCollider, ComponentType::collider},
+  {ComponentType::SubComponentType_staticMeshCollider, ComponentType::collider}
 };
 
 // Maps a packed ComponentType (the discriminator each component writes first in pack()) back to its
 // ComponentRegistry factory key, so unpack() can reconstruct components from scratch. Colliders pack
-// their subtype, which is keyed by "Box"/"Sphere"/"Capsule"/"Cylinder"/"ConvexMesh"/"Terrain" (matching
-// Object::loadFromJSON's registry lookup).
+// their subtype, which is keyed by "Box"/"Sphere"/"Capsule"/"Cylinder"/"ConvexMesh"/"Terrain"/"StaticMesh"
+// (matching Object::loadFromJSON's registry lookup).
 const std::unordered_map<ComponentType, std::string> componentTypeToRegistryKey {
   {ComponentType::transform, "Transform"},
   {ComponentType::modelRenderer, "ModelRenderer"},
@@ -113,7 +116,8 @@ const std::unordered_map<ComponentType, std::string> componentTypeToRegistryKey 
   {ComponentType::audioSource, "AudioSource"},
   {ComponentType::environment, "Environment"},
   {ComponentType::postProcessing, "PostProcessing"},
-  {ComponentType::constantMotion, "ConstantMotion"}
+  {ComponentType::constantMotion, "ConstantMotion"},
+  {ComponentType::SubComponentType_staticMeshCollider, "StaticMesh"}
 };
 
 class ComponentVariableBase {

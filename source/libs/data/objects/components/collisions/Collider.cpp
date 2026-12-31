@@ -91,6 +91,11 @@ bool Collider::isTerrain() const
   return m_colliderType == ColliderType::terrainCollider;
 }
 
+bool Collider::isStaticSurface() const
+{
+  return isTerrain() || m_colliderType == ColliderType::staticMeshCollider;
+}
+
 bool Collider::isTrigger() const
 {
   return m_isTrigger;
@@ -98,7 +103,7 @@ bool Collider::isTrigger() const
 
 void Collider::setIsTrigger(const bool isTrigger)
 {
-  m_isTrigger = isTrigger && m_colliderType != ColliderType::terrainCollider;
+  m_isTrigger = isTrigger && !isStaticSurface();
 }
 
 uint32_t Collider::getLayer() const

@@ -373,6 +373,9 @@ TEST(EditHistoryDependency, TargetsOverlapByUuidAndFacet)
 
   EXPECT_TRUE(overlaps(edits::EditCommand::removeComponent(object, box),
                        edits::EditCommand::removeComponent(object, sphere)));
+  const auto staticMesh = nlohmann::json{ { "type", "Collider" }, { "subType", "StaticMesh" } };
+  EXPECT_TRUE(overlaps(edits::EditCommand::removeComponent(object, box),
+                       edits::EditCommand::removeComponent(object, staticMesh)));
   const auto textured = nlohmann::json{ { "type", "ModelRenderer" },
                                         { "textureUUID", uuids::to_string(other) } };
   const auto addTexture = edits::EditCommand::addAsset(other, AssetType::Texture, "t.png", "", "");

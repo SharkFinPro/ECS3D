@@ -2,12 +2,10 @@
 #include "ColliderPlacement.h"
 #include "../ComponentFieldReader.h"
 #include "../FiniteCheck.h"
-#include "../RotationConvention.h"
 #include "../Transform.h"
 #include "../../Object.h"
 #include "WireTypes.h"
 #include <glm/glm.hpp>
-#include <glm/gtc/matrix_transform.hpp>
 #include <nlohmann/json.hpp>
 #include <limits>
 #include <stdexcept>
@@ -339,14 +337,7 @@ glm::vec3 ConvexMeshCollider::getScale()
 
 glm::vec3 ConvexMeshCollider::getRotation()
 {
-  const std::shared_ptr<Transform> transform = ownerTransform();
-
-  if (!transform->hasParentTransform())
-  {
-    return m_rotation.get() + transform->getRotation();
-  }
-
-  return quatToEulerDegrees(transform->getOrientation() * eulerDegreesToQuat(m_rotation.get()));
+  return colliderWorldRotation(*ownerTransform(), m_rotation.get());
 }
 
 glm::vec3 ConvexMeshCollider::findFurthestPoint(const glm::vec3& direction)
@@ -427,23 +418,8 @@ void ConvexMeshCollider::stop()
 
 void ConvexMeshCollider::generateWorldVertices(const Transform& transform)
 {
-  glm::mat4 rotationMatrix;
-  if (!transform.hasParentTransform())
-  {
-    // The same additive Euler sum getRotation reports, which the narrow phase and queries rebuild.
-    const auto rotation = transform.getRotation() + m_rotation.get();
-    rotationMatrix = rotate(glm::mat4(1.0f), glm::radians(rotation.z), {0, 0, 1})
-      * rotate(glm::mat4(1.0f), glm::radians(rotation.y), {0, 1, 0})
-      * rotate(glm::mat4(1.0f), glm::radians(rotation.x), {1, 0, 0});
-  }
-  else
-  {
-    rotationMatrix = glm::mat4_cast(transform.getOrientation() * eulerDegreesToQuat(m_rotation.get()));
-  }
-
-  const auto transformationMatrix = translate(glm::mat4(1.0f), colliderWorldCenter(transform, m_position.get()))
-    * rotationMatrix
-    * glm::scale(glm::mat4(1.0f), transform.getScale() * m_scale.get());
+  const auto transformationMatrix =
+    colliderWorldMatrix(transform, m_position.get(), m_rotation.get(), m_scale.get());
 
   m_worldMatrix = transformationMatrix;
 
