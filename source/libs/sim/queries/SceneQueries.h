@@ -9,19 +9,20 @@
 
 class ObjectManager;
 
-// Analytic scene queries (raycast, sphere overlap) over the collider geometry. Lives in sim because it
-// is query *behavior* over the data (the data/systems split), but scripting can't link sim - so the
-// server app injects these two statics into BindingContext as function pointers at startup. The
-// signatures below therefore use only types both sim and scripting can see (data + glm + uuid) and must
-// stay matched to BindingContext::RaycastFn / OverlapSphereFn.
+// Scene queries (rays, shape casts, overlaps) over the collider geometry. Lives in sim because it is query
+// *behavior* over the data (the data/systems split), but scripting can't link sim - so the server app injects the
+// statics scripts call into BindingContext as function pointers at startup. Their signatures therefore use only types
+// both sim and scripting can see (data + glm + uuid) and must stay matched to BindingContext's.
 class SceneQueries {
 public:
   // Cast a ray (origin + normalized direction is computed internally) against every collider whose layer
-  // is in layerMask. Returns true on the nearest hit within maxDistance, writing the outputs only then.
+  // is in layerMask. Returns true on the nearest hit within maxDistance, which may be infinite, writing the outputs
+  // only then.
   // ignoreObject (nil = none) is skipped along with every collider on the same rigid body (or, for an
   // object with no body, its bodiless descendants), so a caster can exclude its own compound body. A
   // descendant with a rigid body of its own is a separate body and stays hittable. A ray that starts
-  // inside a collider reports it at contact (distance 0). Trigger colliders are skipped unless includeTriggers.
+  // inside a collider reports it at contact (distance 0), except a static mesh, which has no inside. Trigger
+  // colliders are skipped unless includeTriggers.
   static bool raycast(ObjectManager& objectManager,
                       const glm::vec3& origin, const glm::vec3& direction, float maxDistance,
                       uint32_t layerMask, const uuids::uuid& ignoreObject,
@@ -37,7 +38,7 @@ public:
 
   // The queries below share raycast's layer, trigger and ignore rules. They answer nothing for non-finite input, a
   // zero direction, a negative distance or a shape with no size, and let no exception out. maxDistance alone may be
-  // infinite, for no limit.
+  // infinite, for no limit. A static mesh is not yet met by shapeCast, nor by overlapShape with a box or capsule.
 
   // Carry shape along direction and report what it meets first, within maxDistance. A shape that starts overlapping
   // hits at distance 0 with the normal against the cast and the point at its center. Ties go as in raycast.

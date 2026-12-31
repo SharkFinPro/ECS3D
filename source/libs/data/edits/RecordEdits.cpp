@@ -566,14 +566,14 @@ std::optional<EditCommand> commandForAddAsset(const nlohmann::json& asset, const
     return std::nullopt;
   }
 
-  // Prefabs, scenes and particle effects carry their display name where the file assets carry a path
+  // Scenes and the body-carrying types carry their display name where the file assets carry a path
   // (AssetRecord::path).
-  const bool nameKeyed = type == AssetType::Prefab || type == AssetType::Scene || type == AssetType::ParticleEffect;
+  const bool nameKeyed = type == AssetType::Scene || carriesBody(type);
   const std::string path = nameKeyed ? stringField(asset, "name") : stringField(asset, "path");
   const std::string className = stringField(asset, "className");
   const std::string body = stringField(asset, "body");
 
-  const bool bodyOwned = type == AssetType::Prefab || type == AssetType::ParticleEffect;
+  const bool bodyOwned = carriesBody(type);
 
   // A new scene is registered under the unique name the server gives it (Replication's addSceneAsset), so a
   // name another asset holds still creates one - record that name, not the requested one.
@@ -587,8 +587,8 @@ std::optional<EditCommand> commandForAddAsset(const nlohmann::json& asset, const
     return EditCommand::addAsset(assetUUID.value(), type, sceneName, className, body);
   }
 
-  // A same-type op over its own uuid and name changes something only when it replaces a prefab's or effect's
-  // body. Every other asset type, and an identical body, leaves the registry as it was.
+  // A same-type op over its own uuid and name changes something only when it replaces a
+  // record's body. Every other asset type, and an identical body, leaves the registry as it was.
   const auto* record = view.getByUUID(assetUUID.value());
   if (record && record->type == type && path == record->path)
   {

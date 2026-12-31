@@ -50,6 +50,9 @@ namespace queryDetail {
                                             const glm::vec3& center, float radius);
 
   [[nodiscard]] bool isFinite(const glm::vec3& value);
+
+  // An unlimited distance becomes the longest finite one, since a terrain ray refuses an infinite length.
+  [[nodiscard]] float finiteReach(float maxDistance);
 }
 
 #endif //QUERYINTERNAL_H

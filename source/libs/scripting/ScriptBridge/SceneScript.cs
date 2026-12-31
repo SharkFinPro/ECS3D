@@ -31,7 +31,7 @@ public abstract class SceneScript : ScriptInstance
     // preview runs on a temporary instance against a copy of the stopped scene, without start(). World calls
     // reach the copy, and what it changes is shown and then thrown away. time is 0-1 and its meaning is the
     // script's, previewStart being the one the editor shows first. A class that does not override preview
-    // has no preview. Spawns and sounds are ignored, terrain is not there for raycasts, and static fields and
+    // has no preview. Spawns and sounds are ignored, terrain is not there for queries, and static fields and
     // published events are not undone.
     public virtual float previewStart => 0.0f;
 
