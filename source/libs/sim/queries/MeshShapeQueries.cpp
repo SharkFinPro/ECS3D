@@ -330,6 +330,13 @@ namespace {
     });
   }
 
+  // Whether one touch, approached, and another, on its front, are the two faces of an outward edge met at once.
+  [[nodiscard]] bool completes(const Placed& placed, const Touch& face, const Touch& front)
+  {
+    return face.approached && front.inFront() && std::abs(face.distance - front.distance) <= tiedDistance &&
+           isFoldedBehind(placed, face.triangle, front.triangle);
+  }
+
   // A surface is met where a triangle touched is approached and one, maybe another, is touched on its front. At an
   // outward edge sharper than a right angle no single triangle is both.
   struct Nearest {
@@ -366,10 +373,7 @@ namespace {
 
       for (const Touch& other : waiting)
       {
-        const Touch& face = touch.approached ? touch : other;
-        const Touch& front = touch.approached ? other : touch;
-        if (face.approached && front.inFront() && std::abs(other.distance - touch.distance) <= tiedDistance &&
-            isFoldedBehind(placed, face.triangle, front.triangle))
+        if (completes(placed, touch, other) || completes(placed, other, touch))
         {
           take(other);
           take(touch);
