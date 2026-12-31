@@ -2,6 +2,7 @@
 #include "NewUuid.h"
 #include "ProjectChecker.h"
 #include "ProjectPaths.h"
+#include "assets/PhysicsMaterial.h"
 #include "particles/ParticleEffect.h"
 #include "scenes/SceneManager.h"
 #include <nlohmann/json.hpp>
@@ -43,6 +44,7 @@ namespace {
       record.className = type == AssetType::Script ? "Sample" : "";
       record.body = type == AssetType::ParticleEffect ? fullEffect().dump() : "";
       record.body = type == AssetType::Prefab ? "{}" : record.body;
+      record.body = type == AssetType::PhysicsMaterial ? PhysicsMaterial{}.serialize().dump() : record.body;
       registry.registerAsset(record);
     }
 
@@ -291,10 +293,24 @@ void ProjectAssetChecker::checkBody(const std::string& list, const json& body, c
   {
     checkEffectBody(body, path);
   }
+  else if (list == "physicsMaterials")
+  {
+    checkMaterialBody(body, path);
+  }
   else if (list == "prefabs")
   {
     const ProjectProblems found = ProjectChecker(m_componentRegistry).checkBody(body, path, m_uuidsReplaced);
     m_problems.insert(m_problems.end(), found.begin(), found.end());
+  }
+}
+
+void ProjectAssetChecker::checkMaterialBody(const json& body, const std::string& path)
+{
+  projectSchema::checkKeys(body, PhysicsMaterial{}.serialize(), path, m_problems);
+
+  if (!PhysicsMaterial::loadFromJSON(body))
+  {
+    error(path, "not a physics material: it needs a \"friction\" of 0 or more and a \"bounciness\" of 0 to 1");
   }
 }
 

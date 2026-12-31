@@ -175,6 +175,9 @@ for a non-finite one or an unknown tone map; a payload or file naming an unknown
 
 `particles/ParticleEffect` is the plain data of a particle effect (up to `ParticleEffect::maxLayers` `ParticleLayer`s: emission, shape, over-life curves, forces and look) with its JSON codec. `serialize` writes `{"version": 1, "layers": [...]}`; `loadFromJSON` clamps every value into the bounds named on `ParticleLayer`, replaces non-finite or wrong-typed input with the default, drops extra layers, bursts and keys, sorts keys by time, and reports each change as a warning string. It returns nullopt unless the body is an object with a non-empty `layers` array. `finiteDuration` is the time until a non-looping effect has finished.
 
+`assets/PhysicsMaterial` is a friction and a bounciness with a strict JSON codec (a value out of range is refused, not
+clamped), and `PhysicsMaterialTable` the parsed materials of a registry ([physics.md](physics.md#physics-materials)).
+
 `terrain/` holds the sparse signed-distance terrain volume and everything that moves it: the store, operations, files,
 messages and streaming. It is described in [terrain.md](terrain.md).
 **No Vulkan, no ImGui.**

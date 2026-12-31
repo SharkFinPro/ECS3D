@@ -88,7 +88,8 @@ nlohmann::json BoxCollider::serialize()
     { "isTrigger", m_isTrigger },
     { "layer", m_layer },
     { "mask", m_mask },
-    { "bounciness", m_bounciness }
+    { "bounciness", m_bounciness },
+    { "material", serializeMaterial() }
   };
 
   return data;
@@ -110,6 +111,7 @@ void BoxCollider::loadFromJSON(const nlohmann::json& componentData)
   setLayer(componentData.value("layer", 0u));
   m_mask = componentData.value("mask", 0xFFFFFFFFu);
   setBounciness(componentField::readOptionalFloat(*this, componentData, "bounciness", m_bounciness).value_or(0.0f));
+  loadMaterial(componentData);
 
   m_meshDirty = true;
   invalidateBoundingBox();
@@ -210,6 +212,7 @@ void BoxCollider::pack(net::Message& message) const
   message.write(m_layer);
   message.write(m_mask);
   message.write(m_bounciness);
+  message.write(m_material);
 }
 
 void BoxCollider::unpack(net::MessageReader& messageReader)
@@ -222,6 +225,7 @@ void BoxCollider::unpack(net::MessageReader& messageReader)
   const auto layer = messageReader.read<uint32_t>();
   const auto mask = messageReader.read<uint32_t>();
   const auto bounciness = messageReader.read<float>();
+  const auto material = messageReader.read<uuids::uuid>();
 
   componentField::requireFinite(position, "BoxCollider: non-finite position");
   componentField::requireFinite(scale, "BoxCollider: non-finite scale");
@@ -236,6 +240,7 @@ void BoxCollider::unpack(net::MessageReader& messageReader)
   setLayer(layer);
   m_mask = mask;
   setBounciness(bounciness);
+  setMaterial(material);
 
   m_meshDirty = true;
   invalidateBoundingBox();

@@ -1848,16 +1848,17 @@ bool applyAddAsset(AssetRegistry& assetRegistry,
       .body = asset.value("body", std::string{}), .displayName = displayName }, refusals);
   }
 
-  if (type == "particleEffect")
+  if (type == "particleEffect" || type == "physicsMaterial")
   {
-    // Name-keyed like a prefab: an existing name updates that effect's body in place, keeping its uuid.
+    // Name-keyed like a prefab: an existing name updates that record's body in place, keeping its uuid.
+    const AssetType assetType = edits::assetTypeFromWireString(type);
     const std::string name = asset.value("name", std::string{});
-    if (refuseCrossTypeKey(assetRegistry, AssetType::ParticleEffect, name, refusals))
+    if (refuseCrossTypeKey(assetRegistry, assetType, name, refusals))
     {
       return false;
     }
 
-    return registerReportingPresence(assetRegistry, { .uuid = uuid, .type = AssetType::ParticleEffect, .path = name,
+    return registerReportingPresence(assetRegistry, { .uuid = uuid, .type = assetType, .path = name,
       .body = asset.value("body", std::string{}), .displayName = displayName }, refusals);
   }
 

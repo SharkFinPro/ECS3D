@@ -26,11 +26,12 @@ namespace {
     const char* what;
   };
 
-  constexpr std::array<Reference, 7> assetReferences{{
+  constexpr std::array<Reference, 8> assetReferences{{
     { "modelUUID", AssetType::Model, "model" }, { "textureUUID", AssetType::Texture, "texture" },
     { "specularMapUUID", AssetType::Texture, "texture" }, { "sourceModel", AssetType::Model, "model" },
     { "terrainUUID", AssetType::Terrain, "terrain" }, { "clip", AssetType::Audio, "sound" },
-    { "effect", AssetType::ParticleEffect, "particle effect" }
+    { "effect", AssetType::ParticleEffect, "particle effect" },
+    { "material", AssetType::PhysicsMaterial, "physics material" }
   }};
 
   struct Project {

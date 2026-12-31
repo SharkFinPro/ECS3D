@@ -56,6 +56,7 @@ void ProjectPacker::pack(net::Message& message) const
       message.write(material.color.r);
       message.write(material.color.g);
       message.write(material.color.b);
+      message.write(material.physicsMaterial);
     }
   }
 }
@@ -136,6 +137,7 @@ void ProjectPacker::unpack(net::MessageReader& reader)
       material.color.r = reader.read<float>();
       material.color.g = reader.read<float>();
       material.color.b = reader.read<float>();
+      material.physicsMaterial = reader.read<uuids::uuid>();
       description.palette.push_back(std::move(material));
     }
 

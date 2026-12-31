@@ -3,6 +3,7 @@
 #include "../Transform.h"
 #include "../../Object.h"
 #include "../../ObjectJournal.h"
+#include <nlohmann/json.hpp>
 #include <algorithm>
 #include <cassert>
 #include <stdexcept>
@@ -132,6 +133,32 @@ void Collider::setBounciness(const float bounciness)
   {
     m_bounciness = std::clamp(bounciness, 0.0f, 1.0f);
   }
+}
+
+const uuids::uuid& Collider::getMaterial() const
+{
+  return m_material;
+}
+
+void Collider::setMaterial(const uuids::uuid& material)
+{
+  if (!isTerrain())
+  {
+    m_material = material;
+  }
+}
+
+std::string Collider::serializeMaterial() const
+{
+  return m_material.is_nil() ? "" : uuids::to_string(m_material);
+}
+
+void Collider::loadMaterial(const nlohmann::json& componentData)
+{
+  const auto it = componentData.find("material");
+  const auto text = it != componentData.end() && it->is_string() ? it->get<std::string>() : std::string{};
+
+  setMaterial(uuids::uuid::from_string(text).value_or(uuids::uuid{}));
 }
 
 bool Collider::getRenderCollider() const

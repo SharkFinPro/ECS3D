@@ -1,4 +1,5 @@
 #include "ContactSolver.h"
+#include <assets/PhysicsMaterial.h>
 #include "ComponentAccess.h"
 #include "PhysicsSystem.h"
 #include "UnsweptMotion.h"
@@ -279,7 +280,8 @@ namespace {
   {
     const auto& pair = *constraint.pair;
     constraint.restitution = restitutionOf(body, other, constraint.normal);
-    const float bounciness = std::max(pair.collider->getBounciness(), pair.other->getBounciness());
+    const float bounciness = std::max(pair.material ? pair.material->bounciness : pair.collider->getBounciness(),
+                                      pair.otherMaterial ? pair.otherMaterial->bounciness : pair.other->getBounciness());
     if (!(bounciness > constraint.restitution))
     {
       return;
@@ -295,11 +297,22 @@ namespace {
     constraint.bounciness = bounciness;
   }
 
-  // The geometric mean of two bodies' coefficients. Static geometry has none of its own, so the body's applies.
-  [[nodiscard]] float frictionOf(const SolverBody& body, const SolverBody& other)
+  // One side's coefficient: its material's, or else its body's. Negative for static geometry with no material.
+  [[nodiscard]] float sideFriction(const SolverBody& side, const PhysicsMaterial* material)
   {
-    const float own = body.body ? std::max(body.body->getFriction(), 0.0f) : -1.0f;
-    const float others = other.body ? std::max(other.body->getFriction(), 0.0f) : -1.0f;
+    if (material)
+    {
+      return material->friction;
+    }
+
+    return side.body ? std::max(side.body->getFriction(), 0.0f) : -1.0f;
+  }
+
+  // The geometric mean of the two sides' coefficients. A side with none takes no part, so the other's applies.
+  [[nodiscard]] float frictionOf(const SolverBody& body, const SolverBody& other, const ContactPair& pair)
+  {
+    const float own = sideFriction(body, pair.material);
+    const float others = sideFriction(other, pair.otherMaterial);
     if (own < 0.0f)
     {
       return std::max(others, 0.0f);
@@ -587,7 +600,7 @@ namespace {
       constraint.tangents[0] = glm::normalize(std::fabs(normal.x) > 0.57735f ? glm::vec3(normal.y, -normal.x, 0.0f)
                                                                               : glm::vec3(0.0f, normal.z, -normal.y));
       constraint.tangents[1] = glm::cross(normal, constraint.tangents[0]);
-      constraint.friction = frictionOf(body, other);
+      constraint.friction = frictionOf(body, other, pair);
       constraint.share = shareTakenBy(body, other, normal);
       constraint.otherShare = shareTakenBy(other, body, -normal);
 
