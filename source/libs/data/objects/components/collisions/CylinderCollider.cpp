@@ -117,7 +117,8 @@ nlohmann::json CylinderCollider::serialize()
     { "renderCollider", m_renderCollider },
     { "isTrigger", m_isTrigger },
     { "layer", m_layer },
-    { "mask", m_mask }
+    { "mask", m_mask },
+    { "bounciness", m_bounciness }
   };
 
   return data;
@@ -138,6 +139,7 @@ void CylinderCollider::loadFromJSON(const nlohmann::json& componentData)
   m_isTrigger = componentData.value("isTrigger", false);
   setLayer(componentData.value("layer", 0u));
   m_mask = componentData.value("mask", 0xFFFFFFFFu);
+  setBounciness(componentField::readOptionalFloat(*this, componentData, "bounciness", m_bounciness).value_or(0.0f));
 
   invalidateShape();
 }
@@ -185,6 +187,7 @@ void CylinderCollider::pack(net::Message& message) const
   message.write(m_isTrigger);
   message.write(m_layer);
   message.write(m_mask);
+  message.write(m_bounciness);
 }
 
 void CylinderCollider::unpack(net::MessageReader& messageReader)
@@ -197,11 +200,13 @@ void CylinderCollider::unpack(net::MessageReader& messageReader)
   const auto isTrigger = messageReader.read<bool>();
   const auto layer = messageReader.read<uint32_t>();
   const auto mask = messageReader.read<uint32_t>();
+  const auto bounciness = messageReader.read<float>();
 
   componentField::requireFinite(position, "CylinderCollider: non-finite position");
   componentField::requireFinite(rotation, "CylinderCollider: non-finite rotation");
   componentField::requireFinite(radius, "CylinderCollider: non-finite radius");
   componentField::requireFinite(height, "CylinderCollider: non-finite height");
+  componentField::requireFinite(bounciness, "CylinderCollider: non-finite bounciness");
 
   m_renderCollider = renderCollider;
   m_position.set(position);
@@ -211,6 +216,7 @@ void CylinderCollider::unpack(net::MessageReader& messageReader)
   m_isTrigger = isTrigger;
   setLayer(layer);
   m_mask = mask;
+  setBounciness(bounciness);
 
   invalidateShape();
 }

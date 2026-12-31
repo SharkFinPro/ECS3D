@@ -28,6 +28,10 @@ contacts handed to the solver), `ContactSolver` (the response) and the narrow ph
   finds the contacts, solves them and separates the bodies. The solver so sees a force before it moves anything,
   and what a support or friction holds never moves at all. A force acts on the position one tick after it is
   queued.
+- **Where a force acts.** A queued force's position names a point of the body as it stood when the step began. The
+  step moves and turns that point with the body before taking the lever arm, so a push at the center of a moving
+  body spins it no more than on a still one. The force's direction stays in world space. A transform written between
+  the script's read and the step still shifts the point against the body.
 - **Unswept moves.** A velocity or position written since the last solve (a script, a teleport, a new body) has not
   been swept when the next step moves the body. Each solve records the velocity and position it leaves a body at
   (`RigidBody::getLastSweep`), and a body still matching both moves as usual. Otherwise the move still happens
@@ -37,12 +41,26 @@ contacts handed to the solver), `ContactSolver` (the response) and the narrow ph
   colliding are skipped. Then the body makes the last swept move instead, or none if it was also moved, keeps the new
   velocity, and this tick's solve sweeps it. The path test does not sweep rotation and takes other bodies as standing
   still. A false positive costs one tick per write, so a script that writes every tick moves by the last solved
-  velocity meanwhile.
+  velocity meanwhile. A bounce off static geometry turns a velocity back without sweeping it, so such a solve
+  records none (`RigidBody::isBouncedBack`): the next step tests the move, and a body that would meet something
+  waits a tick for the solve. One whose every bounce
+  meets something again, as a very fast ball between walls closer than a tick's travel, stays where it is while its
+  velocity turns to and fro.
 - Spin below `PhysicsSystem::restAngularSpeed` does not turn a body.
 - **Damping.** Each body has a `linearDamping` (default 0) and an `angularDamping` (default 0.5), shares per second:
   every tick scales its velocity or angular velocity by `exp(-damping * dt)`, so both decay at the same rate per second
   at any tick length. A step damps after its move and before forces and gravity, so a falling body with linear damping
   `d` approaches about `g / d`. At zero linear damping a body in flight keeps its horizontal speed.
+- **Axis locks.** `lockedMovement` and `lockedRotation` are bits per WORLD axis. `RigidBody` keeps both velocities
+  free of any part on a locked axis, so forces, gravity and scripts need no case of their own; a transform a script or
+  the editor writes is not restricted. The rotational response is the inverse of the free block of the inertia tensor
+  (`worldInverseInertia`), not the free part of the whole inverse, which differs for a turned body. The solver moves a
+  body only along its free axes, and `liftOutOfStatic` and an unswept move drop the locked part too. A contact that
+  neither side can answer with 1% of its inverse mass (a normal all but along a locked axis) is left alone, so an
+  overlap the lock forbids closing flings nothing; with one side answering, both take part. A joint with a locked side
+  damps its matrices, which the locks can leave singular, by no less than a share of the bodies' whole inertia or
+  mass. A body locked along y gets no gravity, counts as held rather than falling, and holds what is on it as static
+  geometry does in the settle pass and the bounce.
 - Whether a body is falling, and the normal of what it rests on (`RigidBody::getSupportNormal`), are what the
   previous tick's solve recorded: integration hands each tick's record on to the next and clears it. The support
   normal is the flattest upward contact normal that carried load, world up when there was none.
@@ -136,16 +154,17 @@ relaxed in the same passes (see [Joints](#joints)). Every contact point is a
 constraint along the normal and two tangents, each keeping the total impulse it has applied so a later pass can
 take some back. Static geometry is one body with no inverse mass. In order:
 
-1. **Bounce.** Pairs that bounce trade their closing speed first, one pair at a time and again while any is still
-   closing at `minBounceSpeed` (two units a second) or more, up to 16 sweeps. A ball striking a row of touching
-   ones so hands its speed along and sends the last one off. Only a point that touches, or reaches the other shape
-   this tick, bounces.
+1. **Bounce.** Pairs with restitution trade their closing speed first, one pair at a time and again while any is
+   still closing at `minBounceSpeed` (two units a second) or more, up to 16 sweeps. A ball striking a row of
+   touching ones so hands its speed along and sends the last one off. Only a point that touches, or reaches the
+   other shape this tick, bounces.
 2. **Warm start.** Each pair starts from the impulses it ended the last tick with (`CollisionSystem`'s contact
    cache, keyed by the collider pair), where the normal still agrees and a point is still about where it was. A
 contact of one point both ticks keeps its impulse wherever the point has moved.
 3. **Velocity passes.** 32 passes over the constraints, alternating direction. Each resists rolling, then holds
    sliding, then stops the points closing, so the normal impulses have the last word. A point short of the other
-   shape may close the distance it has left this tick and no more.
+   shape may close the distance it has left this tick and no more, and a point that bounces (see Bounciness) is
+   made to leave at its bounce speed.
 4. **Settle.** A pass up from the ground stops each body on the one holding it up as on static geometry, friction
    included, for contacts within 45 degrees of vertical. The impulse joins the contact's total, so the next tick
    starts with the body below carrying it.
@@ -164,22 +183,33 @@ What the constraints are made of:
   tenth of the friction coefficient times the shape's world radius times the load. A capsule or cylinder lying along a
   two-point contact (for a cylinder, one whose points lie along its axis) rolls only about its own axis. A cylinder whose contact normal is within 45 degrees of its axis
   stands on a cap and has no rolling resistance, so it rests like a box.
-- **Restitution** applies between two bodies only; what lands on static geometry does not bounce. It is full for a
-  body in flight or one struck level with its support, and falls linearly to none as the hit presses a resting
-  body into its support, reaching zero at 45 degrees. The pair takes the lesser of its two sides.
+- **Restitution** applies between two bodies only. It is full for a body in flight or one struck level with its
+  support, and falls linearly to none as the hit presses a resting body into its support, reaching zero at 45
+  degrees. The pair takes the lesser of its two sides.
+- **Bounciness** is a collider's own 0 to 1, and a pair takes the larger of its two, so a bouncy ball bounces on a
+  plain floor. A terrain has none. Two moving bodies whose restitution is 0.75 or more (hit about level) keep the
+  exchange of step 1, at the bounciness if that is more. Otherwise, where the bounciness is more than the pair's
+  restitution (always against static geometry), it replaces the exchange: each point that touches or reaches the other
+  shape this tick, and struck at `minBounceSpeed` or more, leaves at the bounciness times that speed, solved with the
+  other points so a box landing flat rises without spin. The speed struck at leaves out the gravity the tick added, or
+  a perfect bounce would climb. Friction and points bounced together could still hand a tumbling box energy, so a body
+  that bounced off static geometry and is linked to nothing that moves is scaled back to the kinetic energy it struck
+  with (`limitBounceEnergy`); a body that bounces off another body is not held so. A point so bounced starts from no
+  cached impulse, caches none (it is reported as bounce impulse) and holds nothing up. The bounce is made where the
+  body is found, so it can turn back short of the surface by up to one tick's travel.
 - **Shares.** A resting body pressed into its support by a heavier one, within 45 degrees of the support normal,
   takes only the share of each impulse that the mass ratio gives it (`shareTakenBy`), as if it weighed what
   presses on it; its support takes the rest. A stack then settles as one of equal bodies does whatever its masses.
 
 **Fast hits on static geometry.** Rotation is not swept, and a corner contact can cancel a fast body's velocity by
-spinning it through radians in one tick, leaving its center to carry on through the other shape. A contact with
-static geometry therefore draws its levers in toward the body's center, and the differences between its points'
-depths with them, until one impulse at the middle of the points it reaches turns the body by `maxUnsweptTurn` (0.12
-radians). The direction of the spin is kept. That measure leaves out friction and the turn that lays a face flat, so
-a hit can still turn a body further. The levers are drawn in only when the body closes by more than the half thickness
-of its thickest collider in a tick (`halfThicknessOf`, which turning the scene does not change), so slower drops and
-toppling are not held. A face landing flat and a sphere turn nothing by that measure. Terrain contacts are left as
-they are.
+spinning it through radians in one tick, leaving its center to carry on through the other shape. A contact with static
+geometry therefore draws its levers in toward the body's center, and the differences between its points' depths with
+them, until one impulse at the middle of the points it reaches turns the body by `maxUnsweptTurn` (0.12 radians). For
+a bounce it is the impulse that bounces the body, which changes its whole closing speed and more. The direction of the
+spin is kept. That measure leaves out friction and the turn that lays a face flat, so a hit can still turn a body
+further. The levers are drawn in only when the body closes by more than the half thickness of its thickest collider in
+a tick (`halfThicknessOf`, which turning the scene does not change), so slower drops and toppling are not held. A face
+landing flat and a sphere turn nothing by that measure. Terrain contacts are left as they are.
 
 **Static geometry.** The static body is the island's slot zero (`staticSlot`). It never moves, so the solver leaves
 it out of relative velocities and pushes and gives it no impulse. That changes no result: its velocity, spin and
@@ -370,13 +400,29 @@ blasts. The library operates on `ECS3DData` via accessors.
 
 ### The query bounds tree
 
-`raycastAll` and `overlapShape` (`queries/ShapeQueries.cpp`, types in `data/SceneQueryTypes.h`) follow the same
-layer, trigger and ignore rules. A shape is a sphere, box or capsule carried by a probe: a collider on an object no
-manager holds, written without noting `objectJournal`, so the narrow phase tests it as it stands.
+`raycastAll`, `shapeCast` and `overlapShape` (`queries/ShapeQueries.cpp`, types in `data/SceneQueryTypes.h`) follow
+the same layer, trigger and ignore rules. A shape is a sphere, box or capsule carried by a probe: a collider on an
+object no manager holds, moved without noting `objectJournal`, so the narrow phase tests it as it stands. A sphere
+cast against a sphere or capsule is a ray against that shape grown by the radius. Other pairs run
+`collisions::timeOfImpact` over only the stretch where the two bounding boxes can meet, since its bisection is
+relative to the sweep's length, and read the normal and point from `findContact` just past the touch. A shape that
+starts overlapping hits at distance 0 with the normal against the cast.
+
+Terrain has no surface to sweep against, so a cast walks the shape along. It skips a voxel at a time, only over samples
+that prove nothing there can overlap: the field's distance cannot say that, since a heightmap column two samples from a
+wall reads saturated air. Where the proof fails it steps by the shape's thinnest half extent, held between 0.125 and
+0.25 voxels, and bisects the first step that overlaps. A graze shallower than a step can be missed. The walk gives up
+after 16384 steps: 16384 voxels over open air, 2048 to 4096 skimming the ground. A sphere of 3 voxels' radius or more is
+also tested at points on its front half, 0.5 voxel apart (at most 4096, so coarser past about 13 voxels), since its
+center can read saturated while its surface is in the ground. It can so touch before `overlapSphere` would. A feature
+narrower than the points' spacing can fall between them: up to that radius the cast stops a fraction of a voxel late,
+and past it (the points are then about 0.039 of the radius apart) a thin spike can be passed altogether and the ground
+under it reported. A capsule wider than the field's band (about 3.5 voxels) is not seen.
 
 `SceneQueries` does not try every object. `queries/QueryCache` keeps a `BoundsTree` of the world boxes of one
 manager's colliders. It only picks candidates; the exact shape tests run on live data, so answers match
-the `BruteForce` twins of the queries, the tests' reference, bit for bit.
+the `BruteForce` twins of the queries, the tests' reference, bit for bit. A shape cast asks the tree for a box carried
+along a ray.
 
 A query first refits the listed objects (and descendants) that `objectJournal` names and forgets the unlisted
 ones, so the cost follows the number of changes. It scans the whole manager on the first query, after a load or
