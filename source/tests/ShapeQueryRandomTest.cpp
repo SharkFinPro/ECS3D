@@ -5,8 +5,12 @@
 
 #include <glm/geometric.hpp>
 #include <glm/vec3.hpp>
+#include <chrono>
 #include <cstdint>
+#include <iostream>
 #include <random>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -126,11 +130,26 @@ namespace {
   }
 
   struct Tally {
+    int casts = 0;
     int rays = 0;
     int overlaps = 0;
   };
 
   // Exact on purpose: the tree may only narrow down who is tested.
+  void expectSameCast(const Scene& scene, const QueryShape& shape, const glm::vec3& direction, const float length,
+                      const QueryFilter& filter, Tally& tally)
+  {
+    QueryHit tree;
+    QueryHit brute;
+    const bool found = SceneQueries::shapeCast(*scene.objectManager, shape, direction, length, filter, tree);
+    ASSERT_EQ(found, SceneQueries::shapeCastBruteForce(*scene.objectManager, shape, direction, length, filter, brute));
+    if (found)
+    {
+      ++tally.casts;
+      expectSameHit(tree, brute);
+    }
+  }
+
   void expectSameRayAll(const Scene& scene, const glm::vec3& origin, const glm::vec3& direction, const float length,
                         const QueryFilter& filter, Tally& tally)
   {
@@ -182,11 +201,180 @@ TEST(ShapeQueryRandomTest, TheTreeAnswersAsTheBruteForceLoop)
       const auto direction = random.vector(-1.0f, 1.0f);
       const float length = random.between(0.0f, 60.0f);
       const auto filter = randomFilter(random, scene);
+      expectSameCast(scene, shape, direction, length, filter, tally);
       expectSameRayAll(scene, shape.center, direction, length, filter, tally);
       expectSameOverlap(scene, shape, filter, tally);
     }
   }
 
+  EXPECT_GT(tally.casts, 60);
   EXPECT_GT(tally.rays, 40);
   EXPECT_GT(tally.overlaps, 60);
+}
+
+TEST(ShapeQueryRandomTest, ATinySphereCastAgreesWithARay)
+{
+  Random random{ std::mt19937(11u) };
+  const auto built = randomScene(random, 60, 10.0f);
+  const auto& scene = built.scene;
+  int hits = 0;
+  for (int query = 0; query < 300; ++query)
+  {
+    const auto origin = random.vector(-14.0f, 14.0f);
+    const auto direction = random.vector(-1.0f, 1.0f);
+    uuids::uuid object;
+    glm::vec3 point;
+    glm::vec3 normal;
+    float distance = 0.0f;
+    // Terrain is left out: a sphere and a ray trace its field in different ways.
+    if (!SceneQueries::raycast(*scene.objectManager, origin, direction, 40.0f, 0xFFFFFFFFu, {}, object, point,
+                               normal, distance)
+        || object == built.ground.object->getUUID())
+    {
+      continue;
+    }
+
+    const auto hit = cast(scene, sphereShape(origin, 1e-4f), direction, 40.0f);
+    ASSERT_TRUE(hit.has_value()) << "query " << query;
+    // A sphere can catch an edge the ray passes just beside.
+    if (hit->object == object)
+    {
+      ++hits;
+      EXPECT_NEAR(hit->distance, distance, 0.01f) << "query " << query;
+    }
+    else
+    {
+      EXPECT_LE(hit->distance, distance + 0.01f) << "query " << query;
+    }
+  }
+
+  EXPECT_GT(hits, 60);
+}
+
+TEST(ShapeQueryRandomTest, NothingOverlapsBeforeTheReportedDistance)
+{
+  Random random{ std::mt19937(19u) };
+  const auto built = randomScene(random, 50, 10.0f);
+  const auto& scene = built.scene;
+  int hits = 0;
+  for (int query = 0; query < 80; ++query)
+  {
+    auto shape = randomShape(random, random.vector(-16.0f, 16.0f));
+    const auto start = shape.center;
+    const auto direction = glm::normalize(random.vector(-1.0f, 1.0f));
+    const auto hit = cast(scene, shape, direction, 30.0f);
+    if (hit && hit->distance == 0.0f)
+    {
+      continue;
+    }
+
+    hits += hit.has_value();
+    const float clear = hit ? hit->distance - 0.01f : 30.0f;
+    for (float along = 0.0f; along < clear; along += 0.1f)
+    {
+      shape.center = start + direction * along;
+      ASSERT_TRUE(overlapping(scene, shape).empty()) << "query " << query << " at " << along;
+    }
+    if (hit)
+    {
+      shape.center = start + direction * (hit->distance + 0.01f);
+      EXPECT_FALSE(overlapping(scene, shape).empty()) << "query " << query;
+      EXPECT_NEAR(glm::length(hit->normal), 1.0f, 1e-3f);
+      EXPECT_LE(glm::dot(hit->normal, direction), 0.02f);
+    }
+  }
+
+  EXPECT_GT(hits, 20);
+}
+
+// Over crests and hollows the cast must stop where an overlap first finds the ground, not where a slope seen on the
+// way would have met the shape had it gone on.
+TEST(ShapeQueryRandomTest, ACastOverHillsStopsWhereTheShapeFirstOverlaps)
+{
+  const auto scene = makeScene();
+  const auto ground = addHills(scene);
+  Random random{ std::mt19937(5u) };
+  int hits = 0;
+  for (int query = 0; query < 60; ++query)
+  {
+    const float x = random.between(20.0f, 100.0f);
+    const float y = random.between(18.0f, 24.0f);
+    auto shape = randomShape(random, { x, y, random.between(20.0f, 100.0f) });
+    const auto start = shape.center;
+    const float across = random.between(-1.0f, 1.0f);
+    const float fall = random.between(-0.6f, -0.1f);
+    const auto direction = glm::normalize(glm::vec3(across, fall, random.between(-1.0f, 1.0f)));
+    if (!overlapping(scene, shape).empty())
+    {
+      continue;
+    }
+
+    const auto hit = cast(scene, shape, direction, 30.0f);
+    const float clear = hit ? hit->distance - 0.02f : 0.0f;
+    for (float along = 0.0f; along < clear; along += 0.05f)
+    {
+      shape.center = start + direction * along;
+      ASSERT_TRUE(overlapping(scene, shape).empty()) << "query " << query << " at " << along;
+    }
+    if (hit)
+    {
+      ++hits;
+      shape.center = start + direction * (hit->distance + 0.002f);
+      EXPECT_FALSE(overlapping(scene, shape).empty()) << "query " << query;
+      EXPECT_NEAR(glm::length(hit->normal), 1.0f, 1e-3f);
+      EXPECT_LE(glm::dot(hit->normal, direction), 0.02f) << "query " << query;
+    }
+  }
+
+  EXPECT_GT(hits, 30);
+}
+
+TEST(ShapeQueryRandomTest, DISABLED_Benchmark)
+{
+  Random random{ std::mt19937(3u) };
+  const auto scene = makeScene();
+  for (int i = 0; i < 3000; ++i)
+  {
+    addBox(scene, random.vector(-60.0f, 60.0f), random.vector(0.5f, 1.5f), random.vector(-180.0f, 180.0f));
+  }
+
+  std::vector<std::pair<glm::vec3, glm::vec3>> rays;
+  for (int i = 0; i < 2000; ++i)
+  {
+    const auto origin = random.vector(-60.0f, 60.0f);
+    rays.emplace_back(origin, random.vector(-1.0f, 1.0f));
+  }
+
+  for (const auto& [name, shape] : { std::pair{ "sphere", sphereShape(glm::vec3(0)) },
+                                     std::pair{ "box", boxShape(glm::vec3(0)) },
+                                     std::pair{ "capsule", capsuleShape(glm::vec3(0)) } })
+  {
+    cast(scene, shape, { 0, 1, 0 });
+    int hits = 0;
+    const auto begin = std::chrono::steady_clock::now();
+    for (const auto& [origin, direction] : rays)
+    {
+      auto moved = shape;
+      moved.center = origin;
+      hits += cast(scene, moved, direction, 100.0f).has_value();
+    }
+    const std::chrono::duration<double, std::micro> taken = std::chrono::steady_clock::now() - begin;
+    std::cout << name << ": " << taken.count() / static_cast<double>(rays.size()) << " us per cast, " << hits
+              << " hits of " << rays.size() << "\n";
+  }
+
+  const auto open = makeScene();
+  const auto ground = addGround(open);
+  for (const auto& [name, height, direction] : { std::tuple{ "box onto terrain", 40.0f, glm::vec3(0, -1, 0) },
+                                                 std::tuple{ "box 1 above terrain", 11.5f, glm::vec3(1, 0, 0) } })
+  {
+    const auto shape = boxShape({ 10, height, 60 });
+    const auto begin = std::chrono::steady_clock::now();
+    for (int i = 0; i < 200; ++i)
+    {
+      cast(open, shape, direction, 100.0f);
+    }
+    const std::chrono::duration<double, std::micro> taken = std::chrono::steady_clock::now() - begin;
+    std::cout << name << ": " << taken.count() / 200.0 << " us per cast\n";
+  }
 }
