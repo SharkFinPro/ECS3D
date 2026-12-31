@@ -516,7 +516,8 @@ geometry is measured again by the closest normal. A change of mesh, pose, layer 
 **Faces** ([MeshFaces.h](../../source/libs/data/objects/components/collisions/MeshFaces.h)). The mesh is queried as
 convex polygons: coplanar triangles joined across edges, or lying along each other at a T-junction, become one face, or
 a few where the plane is not convex, and copies of a triangle count once. Faces are built with the mesh, and so the
-answer does not depend on how a plane is cut.
+answer does not depend on how a plane is cut. A plane keeps its separate triangles where joining them would lose a
+piece of its rim.
 
 **Contacts** ([MeshContact.h](../../source/libs/sim/collisions/MeshContact.h)). Each face within reach, the move of
 the tick plus the contact margin in any direction, is met in world space by itself and gives its own distance and
@@ -530,7 +531,8 @@ whose reference point is in front of it or came through it in the tick's move. T
   nothing catches on a floor.
 - **Apart.** The direction to the nearest point. For a fast body it is the one of the separating directions that the
   move closes last, where the two will meet, so a body is not held off a ledge it goes past.
-- **Overlapping.** The shortest way off the face that its edges allow. The depth is measured along that direction.
+- **Overlapping.** The shortest way off the face that its edges allow. The depth is measured along that direction. A
+  body whose reference point came through the face is pushed back along the face's normal, however small the face.
 - **One push for one overlap.** A touch is dropped when another's push already keeps the body clear of its face, which
   keeps a body over a trench or past a table's side from being thrown out through the wall.
 - **Points.** The body's side toward the direction, clipped to the face. Contacts within 5 degrees of each other
