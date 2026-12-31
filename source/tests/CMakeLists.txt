@@ -420,6 +420,7 @@ add_executable(${PROJECT_NAME}
   TerrainComponentTest.cpp
   TerrainContactTest.cpp
   MeshContactTest.cpp
+  MeshOracleTest.cpp
   TerrainCreateFlowTest.cpp
   TerrainCreateHeightmapTest.cpp
   TerrainCreateTestHelpers.h
