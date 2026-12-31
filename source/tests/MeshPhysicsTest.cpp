@@ -78,8 +78,12 @@ namespace {
   // by up to bump.
   Geometry ground(const uint32_t cells, const float bump = 0.0f)
   {
-    std::mt19937 random(11);
-    std::uniform_real_distribution<float> jitter(-0.3f, 0.3f);
+    // std's distributions differ between standard libraries.
+    std::mt19937 engine(11);
+    const auto jitter = [&engine]
+    {
+      return -0.3f + 0.6f * static_cast<float>(engine() % 100000u) / 100000.0f;
+    };
     const float half = static_cast<float>(cells) * 0.5f;
 
     Geometry geometry;
@@ -88,9 +92,9 @@ namespace {
       for (uint32_t x = 0; x <= cells; ++x)
       {
         const bool inner = x > 0 && x < cells && z > 0 && z < cells;
-        const float dx = inner ? jitter(random) : 0.0f;
-        const float dz = inner ? jitter(random) : 0.0f;
-        const float dy = inner ? jitter(random) * bump / 0.3f : 0.0f;
+        const float dx = inner ? jitter() : 0.0f;
+        const float dz = inner ? jitter() : 0.0f;
+        const float dy = inner ? jitter() * bump / 0.3f : 0.0f;
         geometry.positions.emplace_back(static_cast<float>(x) - half + dx, dy, static_cast<float>(z) - half + dz);
       }
     }

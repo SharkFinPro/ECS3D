@@ -87,7 +87,8 @@ namespace collisions {
     }
 
     // Every face's touch within reach, in this thread's scratch, which the next call reuses.
-    [[nodiscard]] Scratch& touchesOf(Collider& collider, StaticMeshCollider& mesh, const glm::vec3& sweep)
+    [[nodiscard]] Scratch& touchesOf(Collider& collider, StaticMeshCollider& mesh, const glm::vec3& sweep,
+                                     const glm::vec3& arrival)
     {
       static thread_local Scratch scratch;
       scratch.touches.clear();
@@ -111,7 +112,7 @@ namespace collisions {
 
       const MeshFrame frame(geometry.get(), matrix);
       const float speed = glm::length(sweep);
-      const Query query{ *body, sweep, speed + contactMargin, scratch };
+      const Query query{ *body, sweep, arrival, speed + contactMargin, scratch };
       const Region region = regionOf(collider, sweep, query.reach + nearReach);
       const float aside = std::min(speed, nearReach) + contactMargin;
       const glm::mat4 toLocal = glm::inverse(matrix);
@@ -137,12 +138,12 @@ namespace collisions {
 
   std::vector<Contact> findMeshContacts(Collider& collider, StaticMeshCollider& mesh, const glm::vec3& sweep)
   {
-    return contactsOf(touchesOf(collider, mesh, sweep), sweep, collider);
+    return contactsOf(touchesOf(collider, mesh, sweep, sweep), sweep, collider);
   }
 
   bool intersectsMesh(Collider& collider, StaticMeshCollider& mesh)
   {
-    return isTouching(touchesOf(collider, mesh, glm::vec3(0)));
+    return isTouching(touchesOf(collider, mesh, glm::vec3(0), glm::vec3(0)));
   }
 
   std::optional<float> distanceToMesh(StaticMeshCollider& mesh, const glm::vec3& point, const glm::vec3& direction)
@@ -183,9 +184,9 @@ namespace collisions {
     return nearest;
   }
 
-  MeshProbe probeMesh(Collider& collider, StaticMeshCollider& mesh, const glm::vec3& sweep)
+  MeshProbe probeMesh(Collider& collider, StaticMeshCollider& mesh, const glm::vec3& sweep, const glm::vec3& arrival)
   {
-    Scratch& scratch = touchesOf(collider, mesh, sweep);
+    Scratch& scratch = touchesOf(collider, mesh, sweep, arrival);
     const bool touching = isTouching(scratch);
 
     return { touching, contactsOf(scratch, sweep, collider), scratch.looked, scratch.reported };

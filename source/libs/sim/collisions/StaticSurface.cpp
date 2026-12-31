@@ -17,7 +17,8 @@ namespace collisions {
     return findMeshContacts(collider, static_cast<StaticMeshCollider&>(surface), sweep);
   }
 
-  SurfaceProbe probeSurface(Collider& collider, Collider& surface, const glm::vec3& sweep)
+  SurfaceProbe probeSurface(Collider& collider, Collider& surface, const glm::vec3& sweep,
+                            const glm::vec3& arrival)
   {
     if (surface.isTerrain())
     {
@@ -26,7 +27,7 @@ namespace collisions {
       return { probe.touching, std::move(probe.contacts) };
     }
 
-    auto probe = probeMesh(collider, static_cast<StaticMeshCollider&>(surface), sweep);
+    auto probe = probeMesh(collider, static_cast<StaticMeshCollider&>(surface), sweep, arrival);
 
     return { probe.touching, std::move(probe.contacts) };
   }

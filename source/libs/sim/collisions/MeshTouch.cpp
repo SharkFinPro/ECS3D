@@ -418,14 +418,14 @@ namespace collisions::detail {
              last.axis == along.axis ? witness : meetingPoint(query, face, last));
     }
 
-    // Whether the body's middle, now behind the face, got there through it this tick.
+    // Whether the body's middle, now behind the face, got there through it on the move that brought it here.
     [[nodiscard]] bool cameThrough(const Query& query, const Face& face)
     {
-      const glm::vec3 from = query.body.center() - query.sweep;
+      const glm::vec3 from = query.body.center() - query.arrival;
       const float before = glm::dot(from - face.corner(0), face.normal);
       const float after = glm::dot(query.body.center() - face.corner(0), face.normal);
 
-      return before > 0.0f && after <= 0.0f && isOver(face, from + query.sweep * (before / (before - after)));
+      return before > 0.0f && after <= 0.0f && isOver(face, from + query.arrival * (before / (before - after)));
     }
   }
 

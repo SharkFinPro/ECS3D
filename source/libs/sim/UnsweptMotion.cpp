@@ -144,7 +144,8 @@ namespace {
   {
     if (other.isStaticSurface())
     {
-      const auto probe = collisions::probeSurface(moving, other, displacement);
+      // The move is yet to be made, so nothing brought the collider where it is.
+      const auto probe = collisions::probeSurface(moving, other, displacement, glm::vec3(0));
 
       // A static mesh also reports what is near but not on the way, so the move has to cross the gap first.
       const bool mesh = !other.isTerrain();

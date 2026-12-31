@@ -55,28 +55,50 @@ namespace {
     }
   };
 
-  // The surface's contact whose normal is closest to the pair's own, which is the same contact after the body moved
-  // unless it is gone (nothing left, or only surface facing another way).
-  std::optional<collisions::Contact> remeasureAgainstSurface(const ContactPair& pair)
-  {
-    constexpr float sameContactCosine = 0.9659258f;
-
-    const auto contacts = collisions::findSurfaceContacts(*pair.collider, *pair.other, pair.sweep);
-    const auto normal = pair.contact.normal();
-
-    std::optional<collisions::Contact> best;
-    float bestCosine = sameContactCosine;
-    for (const auto& contact : contacts)
+  // Measures surface pairs again after a body has moved. A surface gives a collider several contacts, so its answer
+  // is kept for the pairs that follow. Made anew for each move.
+  class SurfaceRemeasure {
+  public:
+    // The surface's contact whose normal is closest to the pair's own, which is the same contact after the body moved
+    // unless it is gone (nothing left, or only surface facing another way).
+    std::optional<collisions::Contact> operator()(const ContactPair& pair)
     {
-      if (const float cosine = glm::dot(contact.normal(), normal); cosine >= bestCosine)
+      constexpr float sameContactCosine = 0.9659258f;
+
+      const auto normal = pair.contact.normal();
+      std::optional<collisions::Contact> best;
+      float bestCosine = sameContactCosine;
+      for (const auto& contact : contactsOf(pair))
       {
-        bestCosine = cosine;
-        best = contact;
+        if (const float cosine = glm::dot(contact.normal(), normal); cosine >= bestCosine)
+        {
+          bestCosine = cosine;
+          best = contact;
+        }
       }
+
+      return best;
     }
 
-    return best;
-  }
+  private:
+    const std::vector<collisions::Contact>& contactsOf(const ContactPair& pair)
+    {
+      if (pair.collider != m_collider || pair.other != m_surface || pair.sweep != m_sweep)
+      {
+        m_collider = pair.collider;
+        m_surface = pair.other;
+        m_sweep = pair.sweep;
+        m_contacts = collisions::findSurfaceContacts(*m_collider, *m_surface, m_sweep);
+      }
+
+      return m_contacts;
+    }
+
+    Collider* m_collider = nullptr;
+    Collider* m_surface = nullptr;
+    glm::vec3 m_sweep{ 0 };
+    std::vector<collisions::Contact> m_contacts;
+  };
 
   constexpr size_t maxJointsLookedUpByScan = 8;
 
@@ -1466,7 +1488,10 @@ void CollisionSystem::findSurfaceCollisions(const size_t index, std::vector<Swee
   std::vector<std::optional<SweepHit>> slots(candidates.size());
   FirstFailure failure;
 
-#pragma omp parallel for default(none) shared(slots, candidates, index, failure) schedule(dynamic, 4) num_threads(6)
+  // Waking the threads costs more than a few pairs do, and every surface in the scene comes through here.
+  constexpr size_t fewestForThreads = 16;
+#pragma omp parallel for default(none) shared(slots, candidates, index, failure) schedule(dynamic, 4) num_threads(6) \
+  if (candidates.size() >= fewestForThreads)
   for (int k = 0; k < static_cast<int>(candidates.size()); ++k)
   {
     const auto [other, sleeping] = candidates[static_cast<size_t>(k)];
@@ -1522,7 +1547,8 @@ std::optional<CollisionSystem::SweepHit> CollisionSystem::testSurfacePair(const 
   }
   else
   {
-    auto probe = collisions::probeSurface(*dynamicEdge.collider, surface, dynamicEdge.sweep);
+    auto probe = collisions::probeSurface(*dynamicEdge.collider, surface, dynamicEdge.sweep,
+                                          dynamicEdge.sweep);
     touching = probe.touching;
     hit.approaching = !touching && !probe.contacts.empty();
     hit.surfaceContacts = std::move(probe.contacts);
@@ -1652,6 +1678,7 @@ void CollisionSystem::liftOutOfStatic(std::vector<ContactPair>& pairs)
 
     transform->moveWorld(lift);
 
+    SurfaceRemeasure remeasure;
     for (size_t i = 0; i < pairs.size(); ++i)
     {
       if (gone[i] || (pairs[i].body != body && pairs[i].otherBody != body))
@@ -1660,7 +1687,7 @@ void CollisionSystem::liftOutOfStatic(std::vector<ContactPair>& pairs)
       }
 
       // Asked the way it was found, so a pair that was about to meet is still stopped where it meets.
-      const auto contact = pairs[i].other->isStaticSurface() ? remeasureAgainstSurface(pairs[i])
+      const auto contact = pairs[i].other->isStaticSurface() ? remeasure(pairs[i])
                            : pairs[i].sweep == glm::vec3(0)
                              ? collisions::findContact(*pairs[i].collider, *pairs[i].other)
                              : collisions::findContact(*pairs[i].collider, *pairs[i].other, pairs[i].sweep);

@@ -165,7 +165,7 @@ private:
     // Neither side overlaps the other yet, but they close on each other fast enough to meet this tick. Such a
     // pair is solved, so it meets without sinking in, and counts as touching only when the solve bounced it.
     bool approaching = false;
-    // A terrain pair's contacts, found in the narrow phase with the body where the solve finds it, so the solve
+    // A static surface pair's contacts, found in the narrow phase with the body where the solve finds it, so the solve
     // reuses them. Empty for a trigger pair, which is not solved.
     std::optional<std::vector<collisions::Contact>> surfaceContacts;
     // Neither side is an awake body, so the pair was not tested. It is not solved, and keeps last tick's touch for
@@ -399,8 +399,8 @@ private:
   template <typename Visit>
   void forEachCandidate(size_t index, Visit&& visit) const;
 
-  // findCollisions for a static surface's edge, whose pairs are tested in a parallel loop of their own. Called outside a
-  // parallel region, since the loop is not meant to nest.
+  // findCollisions for a static surface's edge, whose pairs are tested in a parallel loop of their own.
+  // Called outside a parallel region, since the loop is not meant to nest.
   void findSurfaceCollisions(size_t index, std::vector<SweepHit>& hits) const;
 
   // The narrow phase for the pair of edges index and other, index the lower: the hit to record, or nothing when the
