@@ -441,10 +441,12 @@ add_executable(${PROJECT_NAME}
   MeshFixtures.h
   MeshGeometry.h
   MeshPhysicsGroundTest.cpp
+  MeshPhysicsLedgeTest.cpp
   MeshPhysicsTest.cpp
   MeshBodyTest.cpp
   MeshThrowTest.cpp
   MeshTouchTest.cpp
+  MeshWorld.h
   TerrainCreateFlowTest.cpp
   TerrainCreateHeightmapTest.cpp
   TerrainCreateTestHelpers.h
