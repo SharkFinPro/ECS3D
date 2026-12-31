@@ -454,7 +454,8 @@ outside stays outside):
   touch is dropped when a shallower one, followed, takes the body clear of its triangle, which keeps a body over a
   trench or past a table's side from being thrown out through the wall.
 - **Merging.** Contacts within 5 degrees of each other become one of at most four spread points (a sphere keeps one).
-  The deepest 8 are kept, then ordered by direction, so that warm starting follows a contact as depths trade places.
+  The deepest 8 are kept, then ordered by direction, so that warm starting follows a contact as depths trade places. Beyond the deepest,
+  a gap the tick's move does not close is left out.
 - **Sweep.** The body is met where the tick's move first brings it to a face or edge, so a fast one stops at a wall one
   triangle thick.
 
