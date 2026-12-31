@@ -693,37 +693,42 @@ namespace {
       if (body->isKinematic())
       {
         setUpKinematic(solverBody);
-        m_bodies.push_back(solverBody);
-        return entry->second;
       }
-
-      solverBody.center = centerOfMass::worldOf(*body, *transform);
-      solverBody.inverseMass = 1.0f / mass;
-      solverBody.lockedMovement = body->getLockedMovement();
-      solverBody.lockedRotation = body->getLockedRotation();
-      solverBody.weight = body->getDoGravity()
-                            ? mass * std::fabs(body->getGravity()) * PhysicsSystem::unitsPerMeter * m_dt * m_dt
-                            : 0.0f;
-      if (const auto inverseInertia = PhysicsSystem::worldInverseInertia(*body, *transform))
+      else
       {
-        solverBody.inverseInertia = *inverseInertia * solverBody.inverseMass;
-      }
-      if (body->getDoGravity())
-      {
-        solverBody.gravity = PhysicsSystem::gravityStep(*body, m_dt);
-      }
-      solverBody.velocity = body->getVelocity();
-      solverBody.spin = glm::radians(body->getAngularVelocity()) * m_dt;
-      solverBody.resting = !body->isFalling();
-      const auto supportNormal = body->getSupportNormal();
-      if (glm::dot(supportNormal, supportNormal) > 0.0f)
-      {
-        solverBody.supportNormal = supportNormal;
+        setUpDynamic(solverBody, mass);
       }
 
       m_bodies.push_back(solverBody);
 
       return entry->second;
+    }
+
+    void setUpDynamic(SolverBody& side, const float mass) const
+    {
+      side.center = centerOfMass::worldOf(*side.body, *side.transform);
+      side.inverseMass = 1.0f / mass;
+      side.lockedMovement = side.body->getLockedMovement();
+      side.lockedRotation = side.body->getLockedRotation();
+      side.weight = side.body->getDoGravity()
+                    ? mass * std::fabs(side.body->getGravity()) * PhysicsSystem::unitsPerMeter * m_dt * m_dt
+                    : 0.0f;
+      if (const auto inverseInertia = PhysicsSystem::worldInverseInertia(*side.body, *side.transform))
+      {
+        side.inverseInertia = *inverseInertia * side.inverseMass;
+      }
+      if (side.body->getDoGravity())
+      {
+        side.gravity = PhysicsSystem::gravityStep(*side.body, m_dt);
+      }
+      side.velocity = side.body->getVelocity();
+      side.spin = glm::radians(side.body->getAngularVelocity()) * m_dt;
+      side.resting = !side.body->isFalling();
+      const auto supportNormal = side.body->getSupportNormal();
+      if (glm::dot(supportNormal, supportNormal) > 0.0f)
+      {
+        side.supportNormal = supportNormal;
+      }
     }
 
     // Static geometry that has a velocity: no inverse mass or inertia, and never resting on anything.
@@ -776,6 +781,20 @@ namespace {
       constraint.otherShare = shareTakenBy(other, body, -normal);
 
       setUpRestitution(constraint, body, other);
+      setUpPoints(constraint);
+
+      noteLinks(constraint);
+      constraint.closingSpeed = closingSpeedOf(constraint);
+      setUpRolling(constraint, pair);
+      loadCached(constraint, previous);
+      m_constraints.push_back(constraint);
+    }
+
+    void setUpPoints(Constraint& constraint) const
+    {
+      const auto& pair = *constraint.pair;
+      const auto& body = m_bodies[constraint.body];
+      const auto& other = m_bodies[constraint.other];
       const auto contactPoints = pair.contact.contactPoints();
       const float leverShare = leverShareOf(constraint);
       constraint.pointCount = std::min(contactPoints.size(), constraint.points.size());
@@ -799,12 +818,6 @@ namespace {
         setUpRows(constraint, point);
         setUpBounce(constraint, point);
       }
-
-      noteLinks(constraint);
-      constraint.closingSpeed = closingSpeedOf(constraint);
-      setUpRolling(constraint, pair);
-      loadCached(constraint, previous);
-      m_constraints.push_back(constraint);
     }
 
     void setUpRows(const Constraint& constraint, SolverPoint& point) const
