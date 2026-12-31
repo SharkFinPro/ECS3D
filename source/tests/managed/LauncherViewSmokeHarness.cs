@@ -129,11 +129,6 @@ internal sealed class SmokeSubject : IDisposable
     {
       _window.Close();
     }
-
-    if (!IsClosed)
-    {
-      throw new InvalidOperationException("The window refused to close");
-    }
   }
 
   private static SmokeRig NewRig(SmokeScenario scenario)
@@ -389,6 +384,10 @@ internal sealed class Sweeper(string name, Func<SmokeSubject> show, ErrorSink er
     {
       subject.Dispose();
       Dispatcher.UIThread.RunJobs();
+      if (!subject.IsClosed)
+      {
+        _failures.Add($"[{name}] {label}: the window refused to close");
+      }
     }
     catch (Exception exception)
     {

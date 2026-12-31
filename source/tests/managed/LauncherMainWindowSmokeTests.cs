@@ -69,7 +69,7 @@ public class LauncherMainWindowSmokeTests
     Adjust: main =>
     {
       main.OpenJoinCommand.Execute(null);
-      main.JoinDialog!.Address = "192.168.1.24";
+      main.JoinDialog!.Address = "friend-pc";
     });
 
   // The dialog only offers Create once the drive of the default location is there.
