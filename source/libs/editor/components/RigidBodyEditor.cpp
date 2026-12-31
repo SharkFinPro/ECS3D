@@ -48,7 +48,7 @@ namespace {
     bool edited = false;
     glm::vec3 center = rigidBody.getCenterOfMass();
 
-    if (gc::xyzGuiBoxed("Center of Mass", &center.x, &center.y, &center.z, 0.01f, mixed.contains("centerOfMass")))
+    if (gc::xyzGuiStacked("Center of Mass", &center.x, &center.y, &center.z, 0.01f, mixed.contains("centerOfMass")))
     {
       rigidBody.setCenterOfMass(center);
       edited = mixed.edited("centerOfMass");
