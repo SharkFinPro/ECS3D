@@ -28,9 +28,11 @@ struct PickClick {
 }
 
 // Applies a finished pick to the selection. Plain select replaces, toggle adds or removes, and empty space clears
-// unless toggling. A pick of an object that has since left the scene changes nothing.
-inline void applyPickResult(EditorSelection& selection, const std::optional<uuids::uuid>& picked, const bool toggle,
-                            const std::function<bool(const uuids::uuid&)>& exists)
+// unless toggling. A pick of an object that has since left the scene changes nothing. Returns the object the
+// pick selected, if it selected one.
+inline std::optional<uuids::uuid> applyPickResult(EditorSelection& selection,
+                                                  const std::optional<uuids::uuid>& picked, const bool toggle,
+                                                  const std::function<bool(const uuids::uuid&)>& exists)
 {
   if (!picked.has_value())
   {
@@ -39,12 +41,12 @@ inline void applyPickResult(EditorSelection& selection, const std::optional<uuid
       selection.clear();
     }
 
-    return;
+    return std::nullopt;
   }
 
   if (!exists(*picked))
   {
-    return;
+    return std::nullopt;
   }
 
   if (toggle)
@@ -55,6 +57,8 @@ inline void applyPickResult(EditorSelection& selection, const std::optional<uuid
   {
     selection.selectObject(*picked);
   }
+
+  return selection.contains(*picked) ? picked : std::nullopt;
 }
 
 #endif //PICKCLICK_H

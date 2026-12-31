@@ -50,6 +50,7 @@ add_library(${PROJECT_NAME}
   ObjectGUIManager.h
   ObjectTreeMove.h
   ObjectTreeOrder.h
+  ObjectTreeSearch.h
   ObjectTreeSortMode.h
   InspectorPanel.cpp
   InspectorPanel.h

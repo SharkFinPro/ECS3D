@@ -15,6 +15,13 @@ The "Objects" panel is the hierarchy: every object in the current scene, as a tr
 - Create a root object with the New Object button at the top.
 - A row shows a plus button (add a child) and a minus button (delete the object) while it is selected or under the
   mouse, so names get the full width of a narrow panel the rest of the time.
+- The search box at the top filters the tree by name, ignoring case. Matches show with their parents expanded;
+  a parent that does not match is dimmed. Clearing the box puts the tree back as you left it, and once you leave
+  the box the selected object's row is expanded into view. Creating an object clears the search.
+- While a search is active, a row's Delete and Duplicate skip selected objects the search hides. The Delete and
+  Ctrl+D keys still act on everything selected.
+- Selecting an object by clicking it in the viewport expands its parents and scrolls to its row. If a search is
+  hiding it, the search is cleared.
 - Right-click a row for Add Child, Duplicate, Save as Prefab and Delete.
 - Drag a row onto another row to make it a child of that row. Drop it on empty space to move it to the root.
   The thin drop zones between rows place it at that position among its siblings.
@@ -25,7 +32,8 @@ The "Objects" panel is the hierarchy: every object in the current scene, as a tr
 - A plain click selects one object. Ctrl+click adds or removes one object from the selection. Shift+click
   selects every row between the last clicked row and this one, as the tree is currently displayed.
 - With two or more objects selected, Delete and Ctrl+D act on all of them as a single undoable step.
-- Ctrl+A, while the Objects panel is the focused window, selects every object in the scene.
+- Ctrl+A, while the Objects panel is the focused window, selects every object in the scene. During a search it
+  selects only the matches.
 - The panel header shows how many objects are selected, beside the total object count.
 
 Renaming is done in the Inspector (below), not in the tree. Moving an object under a parent keeps it in the

@@ -1,4 +1,5 @@
 #include "EditorApp.h"
+#include <ObjectGUIManager.h>
 #include <scenes/SceneManager.h>
 #include <scenes/SceneAsset.h>
 #include <objects/ObjectManager.h>
@@ -33,12 +34,17 @@ void EditorApp::applyPick(const std::optional<uuids::uuid>& picked, const bool t
 {
   // Written directly to the shared selection the object tree/inspector read. The result describes the frame
   // the pick was taken in, so the scene may have dropped the object (or been replaced) since.
-  applyPickResult(*m_selection, picked, toggle, [this](const uuids::uuid& uuid)
+  const auto selected = applyPickResult(*m_selection, picked, toggle, [this](const uuids::uuid& uuid)
   {
     const auto scene = m_sceneManager->getCurrentScene();
 
     return scene && scene->getObjectManager()->getObjectByUUID(uuid) != nullptr;
   });
+
+  if (selected)
+  {
+    m_objectGUIManager->revealObject(*selected);
+  }
 }
 
 void EditorApp::handlePicking()

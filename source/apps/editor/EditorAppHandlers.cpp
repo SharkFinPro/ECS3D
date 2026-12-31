@@ -1,4 +1,5 @@
 #include "EditorApp.h"
+#include <ObjectGUIManager.h>
 #include <NewUuid.h>
 #include <ProjectPacker.h>
 #include <EditBroadcast.h>
@@ -232,6 +233,7 @@ void EditorApp::selectPlacedTerrain()
   if (scene && scene->getObjectManager()->getObjectByUUID(*m_placedTerrainObject))
   {
     m_selection->selectObject(*m_placedTerrainObject);
+    m_objectGUIManager->revealObject(*m_placedTerrainObject);
     m_placedTerrainObject.reset();
   }
   else if (std::chrono::steady_clock::now() > m_placedTerrainDeadline)

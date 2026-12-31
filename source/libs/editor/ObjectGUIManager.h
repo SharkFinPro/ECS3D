@@ -1,6 +1,7 @@
 #ifndef OBJECTGUIMANAGER_H
 #define OBJECTGUIMANAGER_H
 
+#include "ObjectTreeSearch.h"
 #include "ObjectTreeSortMode.h"
 #include <nlohmann/json_fwd.hpp>
 #include <functional>
@@ -54,6 +55,10 @@ public:
   // present/dockable instead of popping in and out.
   void displayGui(const ObjectManager* objectManager);
 
+  // Opens the object's ancestors and scrolls its row into view the next time the panel draws, clearing a
+  // search that hides it. Dropped if the object is gone or no longer selected by then.
+  void revealObject(const uuids::uuid& uuid);
+
   // When false (the connected server isn't in edit mode), the tree still renders so the scene can be
   // viewed/inspected, but the add/remove/reparent affordances are disabled.
   void setEditable(bool editable);
@@ -95,6 +100,28 @@ private:
 
   SortMode m_sortMode = SortMode::authored;
 
+  // The search field's text, and the search made from it.
+  char m_search[256] = {};
+  objectTreeSearch::ObjectTreeSearch m_treeSearch;
+
+  // Set for the frame in which the query changed, so matches open under rows collapsed for the last one.
+  bool m_openMatches = false;
+
+  std::optional<uuids::uuid> m_pendingReveal;
+
+  // The query was emptied from the field: reveal the selection once the field is no longer active.
+  bool m_revealOnSearchExit = false;
+
+  // Set by a creation during the tree traversal, applied at the start of the next frame.
+  bool m_clearSearchRequested = false;
+
+  // The reveal being applied by this frame's tree traversal.
+  struct Reveal {
+    uuids::uuid target;
+    std::vector<uuids::uuid> ancestors;
+  };
+  std::optional<Reveal> m_reveal;
+
   // What the object drag in flight moves, resolved once per frame and cleared at the end of it.
   std::vector<std::shared_ptr<Object>> m_moved;
 
@@ -126,6 +153,32 @@ private:
   // mode, and a popup to switch it.
   void displaySortControl();
 
+  void displaySearchField();
+
+  void onSearchEdited();
+
+  void revealAfterSearch();
+
+  // Sends an edit that creates an object, and asks for the search that would hide it to be cleared.
+  void sendCreation(const nlohmann::json& edit);
+
+  void clearSearch();
+
+  // Turns m_pendingReveal into m_reveal once the window is submitting its items.
+  void resolveReveal(const ObjectManager* objectManager, bool windowVisible);
+
+  // Sets the next tree node's open state for a search or a reveal; returns the flags to add to it.
+  [[nodiscard]] int prepareRowOpenState(const uuids::uuid& uuid, bool isLeaf) const;
+
+  [[nodiscard]] bool isHiddenBySearch(const Object& object) const;
+
+  // Whether the row draws as a leaf: no children, or none that the search shows.
+  [[nodiscard]] bool isLeafRow(const Object& object) const;
+
+  // One sibling list in display order, with its reorder drop zones; parent is null for the roots.
+  void displaySiblings(const std::shared_ptr<Object>& parent,
+                       const std::vector<std::shared_ptr<Object>>& siblings);
+
   void displayObjectTree(const std::shared_ptr<Object>& object);
 
   // Applies m_pendingClick (if any) against the now-complete m_visibleOrder, then clears it. See
@@ -135,8 +188,9 @@ private:
   // Resolves m_heldRow once its press has turned into a drag or ended.
   void applyHeldClick();
 
-  // Ctrl+A while this window has focus and no text field is editing: selects every object in the scene
-  // in the tree's depth-first display order. Selecting is not an edit, so it works while read-only.
+  // Ctrl+A while this window has focus and no text field is editing: selects every object in the scene, or
+  // only the matches while searching, in the tree's depth-first display order. Selecting is not an edit, so
+  // it works while read-only.
   void handleSelectAll(const ObjectManager* objectManager);
 
   // False for a target (a row, for a reparent-onto-it drop, or a sibling list's own parent - null for the
@@ -149,8 +203,8 @@ private:
   // last, so a drag can land BETWEEN two siblings at a specific position instead of only being reparented
   // onto a row (which always appends). parent is the sibling list's own parent (null for the scene root);
   // index is the insertion line's slot in that list as it stands (see objectTreeMove::moveBetween).
-  // Skipped entirely outside authored sort mode: alphabetical display order does not match the list an
-  // index addresses, so a zone there could not honestly promise where the drop would land.
+  // Skipped outside authored sort mode and while searching: the rows on screen then do not match the list
+  // an index addresses, so a zone there could not honestly promise where the drop would land.
   void displayReorderDropZone(const std::shared_ptr<Object>& parent, std::size_t index);
 
   // Register the object's serialized blob as a Prefab asset (body carried inline, no file on disk).

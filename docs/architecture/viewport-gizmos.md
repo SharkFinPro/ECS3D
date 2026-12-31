@@ -39,7 +39,8 @@ headless): the left button's rising edge, Ctrl held, the cursor over the scene (
 handle capturing it, so grabbing a handle leaves the selection as it is. The request's callback runs inside a
 later `render()` with the owner's uuid, and `applyPickResult` applies it with the Shift state read at click time:
 Ctrl+click selects the picked object (replacing the selection) or clears it on empty space;
-Ctrl+Shift+click toggles the picked object in/out of the selection, and does nothing on empty space; a plain click
+Ctrl+Shift+click toggles the picked object in/out of the selection, and does nothing on empty space. A pick that
+selects an object also reveals its row in the Objects panel (`ObjectGUIManager::revealObject`). A plain click
 (focusing the viewport, dragging a gizmo handle) leaves the selection as it is. An object that left the scene
 before the callback ran changes nothing. `RenderSystem` maps the picked render object or terrain surface back to
 its object uuid from a table it fills at the submissions only while a request is in flight, and clears when the

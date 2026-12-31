@@ -92,6 +92,8 @@ public:
   [[nodiscard]] uint64_t getListOrder() const { return m_listOrder; }
 
   [[nodiscard]] std::string getName() const;
+  // getName() without the copy. Valid until the name changes.
+  [[nodiscard]] std::string_view getNameView() const { return m_name; }
   void setName(const std::string& name);
 
   void start();

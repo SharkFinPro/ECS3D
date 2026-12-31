@@ -130,6 +130,8 @@ add_executable(${PROJECT_NAME}
   ObjectTreeMoveTest.cpp
   ObjectTreeOrderTest.cpp
   ObjectTreeRowCullingTest.cpp
+  ObjectTreeSearchPanelTest.cpp
+  ObjectTreeSearchTest.cpp
   OutlineColorsTest.cpp
   ComponentEditTest.cpp
   MissedComponentEditLogTest.cpp

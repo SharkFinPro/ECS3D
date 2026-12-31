@@ -15,7 +15,7 @@ Related design notes: [undo-redo.md](../../../docs/architecture/undo-redo.md),
   (`edits/RecordEdits.h` in `ECS3DData`). A new mutation path does the same.
 - A continuous edit, such as a slider drag, sends as it moves but records one before/after pair once no widget is
   active. A prefab body edit flushes to the network only then, since each flush carries the whole body.
-- Keep decisions in headless headers (`ObjectTreeOrder.h`, `ObjectTreeMove.h`, `PlayControls.h`, `UnsavedChanges.h`,
+- Keep decisions in headless headers (`ObjectTreeOrder.h`, `ObjectTreeMove.h`, `ObjectTreeSearch.h`, `PlayControls.h`, `UnsavedChanges.h`,
   `UndoRequestGate.h`,
   `Gizmo.h`, `AssetFilter.h`, `AssetGridRows.h`, `ObjectNameField.h`, `HingeJointChoices.h`, `AddComponentOffer.h`, `AudioSourceEdits.h`, `SettingsPanelLayout.h`, `DashedBoxLayout.h`,
   `ConsolePanelLayout.h`, `ConsoleView.h`, `FramePacingNotes.h`, `GizmoEditSending.h`, `SceneStatusLayout.h`, `EditorTitleBarLayout.h`,
