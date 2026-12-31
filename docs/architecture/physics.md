@@ -168,8 +168,9 @@ What the constraints are made of:
   support, and falls linearly to none as the hit presses a resting body into its support, reaching zero at 45
   degrees. The pair takes the lesser of its two sides.
 - **Bounciness** is a collider's own 0 to 1, and a pair takes the larger of its two, so a bouncy ball bounces on a
-  plain floor. A terrain has none. Where it is more than the pair's restitution (always against static geometry,
-  never between two bodies in flight), it replaces the exchange in step 1: each point that touches or reaches the
+  plain floor. A terrain has none. Two moving bodies whose restitution is 0.75 or more (hit about level) keep the
+  exchange of step 1, at the bounciness if that is more. Otherwise, where the bounciness is more than the pair's
+  restitution (always against static geometry), it replaces the exchange: each point that touches or reaches the
   other shape this tick, and struck at `minBounceSpeed` or more, leaves at the bounciness times that speed, solved
   with the other points so a box landing flat rises without spin. The speed struck at leaves out the gravity the
   tick added, so the energy never grows. A point so bounced starts from no cached impulse, caches none (it is

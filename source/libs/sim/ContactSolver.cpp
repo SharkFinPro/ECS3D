@@ -43,6 +43,10 @@ namespace {
   // a face settling flat can add to it.
   constexpr float maxUnsweptTurn = 0.12f;
 
+  // Two moving bodies with at least this much restitution are about level with each other on their supports, so
+  // they trade their speed however much their colliders bounce, or rounding in a level hit's normal would decide.
+  constexpr float nearlyLevelRestitution = 0.75f;
+
   // Cosine of 45 degrees. A contact presses a resting body into its support, as a body stacked on it does, only
   // this close to the support's normal.
   constexpr float stackedNormalCosine = 0.7071f;
@@ -267,17 +271,25 @@ namespace {
   }
 
   // Where the colliders' bounciness is more than what two free bodies would trade, the velocity rows bounce the
-  // pair by it instead.
+  // pair by it instead, unless the two are moving bodies hit about level.
   void setUpRestitution(Constraint& constraint, const SolverBody& body, const SolverBody& other)
   {
     const auto& pair = *constraint.pair;
     constraint.restitution = restitutionOf(body, other, constraint.normal);
     const float bounciness = std::max(pair.collider->getBounciness(), pair.other->getBounciness());
-    if (bounciness > constraint.restitution)
+    if (!(bounciness > constraint.restitution))
     {
-      constraint.restitution = 0.0f;
-      constraint.bounciness = bounciness;
+      return;
     }
+
+    if (body.body && other.body && constraint.restitution >= nearlyLevelRestitution)
+    {
+      constraint.restitution = bounciness;
+      return;
+    }
+
+    constraint.restitution = 0.0f;
+    constraint.bounciness = bounciness;
   }
 
   // The geometric mean of two bodies' coefficients. Static geometry has none of its own, so the body's applies.

@@ -315,3 +315,136 @@ TEST(Bounciness, AFastTiltedBoxDoesNotBounceThroughAThinFloor)
   std::cout << "tilted box turns " << fastestTurn << " rad a tick\n";
   EXPECT_LT(fastestTurn, 0.35f);
 }
+
+TEST(Bounciness, ACueBallHandsItsSpeedDownARowDespiteARoundingOfTheirHeights)
+{
+  World world;
+  world.wall();
+  std::vector<Body> row;
+  for (const float x : { 0.0f, 2.0f, 4.0f })
+  {
+    row.push_back(world.ball({ x, 1.0f, 0 }, 1.0f));
+    row.back().body->setFriction(0.0f);
+  }
+  const auto cue = world.ball({ -2.4f, 1.0f + 1e-5f, 0 }, 1.0f);
+  cue.body->setFriction(0.0f);
+  cue.body->setVelocity({ 0.2f, 0, 0 });
+
+  world.run(10);
+
+  EXPECT_NEAR(row.back().body->getVelocity().x, 0.2f, 0.01f);
+  EXPECT_NEAR(cue.body->getVelocity().x, 0.0f, 0.01f);
+  EXPECT_NEAR(row[0].body->getVelocity().x, 0.0f, 0.01f);
+  EXPECT_NEAR(row[1].body->getVelocity().x, 0.0f, 0.01f);
+}
+
+namespace {
+  // Kinetic and height energy per unit mass of a ball that does not spin.
+  float energyOf(const Body& body)
+  {
+    const glm::vec3 velocity = body.body->getVelocity() / tick;
+
+    return 0.5f * glm::dot(velocity, velocity) - 9.81f * PhysicsSystem::unitsPerMeter * -positionOf(body.object).y;
+  }
+
+  struct Landing {
+    float highestAfter = 0.0f;
+    // As a share of the energy the drop gave the ball.
+    float mostGain = 0.0f;
+    std::vector<float> lowest;
+    bool woke = false;
+  };
+
+  // A 0.8 ball of mass 10 dropped 10 units onto the last of the boxes standing on the default floor.
+  Landing landOn(World& world, const std::vector<Body>& supports)
+  {
+    constexpr float drop = 10.0f;
+    const float top = positionOf(supports.back().object).y + 1.0f;
+    const auto ball = world.ball({ 0, top + drop + 1.0f, 0 }, 0.8f);
+    const auto total = [&]
+    {
+      float energy = ball.body->getMass() * energyOf(ball);
+      for (const auto& support : supports)
+      {
+        energy += support.body->getMass() * energyOf(support);
+      }
+
+      return energy;
+    };
+    const float start = total();
+    const float dropEnergy = ball.body->getMass() * 9.81f * PhysicsSystem::unitsPerMeter * drop;
+
+    Landing landing;
+    landing.lowest.assign(supports.size(), 100.0f);
+    bool bounced = false;
+    for (int i = 0; i < ticksPerSecond * 3 / 2; ++i)
+    {
+      world.step();
+      landing.woke = landing.woke || !supports.front().body->isAsleep();
+      bounced = bounced || ball.body->getVelocity().y > 0.0f;
+      if (bounced)
+      {
+        landing.highestAfter = std::max(landing.highestAfter, positionOf(ball.object).y - top - 1.0f);
+      }
+      for (size_t n = 0; n < supports.size(); ++n)
+      {
+        landing.lowest[n] = std::min(landing.lowest[n], positionOf(supports[n].object).y);
+      }
+      landing.mostGain = std::max(landing.mostGain, (total() - start) / dropEnergy);
+    }
+
+    return landing;
+  }
+
+  void expectReboundWithoutSinking(const char* what, const Landing& landing)
+  {
+    std::cout << what << ": rebound " << landing.highestAfter << ", energy gain " << landing.mostGain << '\n';
+    EXPECT_GT(landing.highestAfter, 3.0f);
+    EXPECT_LT(landing.highestAfter, 10.0f);
+    // The tick's gravity not yet moved by shows as a few percent of the drop.
+    EXPECT_LT(landing.mostGain, 0.05f);
+    for (size_t i = 0; i < landing.lowest.size(); ++i)
+    {
+      EXPECT_GT(landing.lowest[i], 1.0f + 2.0f * static_cast<float>(i) - 0.05f) << i;
+    }
+  }
+}
+
+TEST(Bounciness, ABallReboundsOffARestingBoxOfAnyMass)
+{
+  for (const float mass : { 1.0f, 10.0f, 100.0f })
+  {
+    SCOPED_TRACE(mass);
+    World world;
+    world.wall();
+    const auto box = world.box({ 0, 1.0f, 0 }, 0.0f);
+    box.body->setMass(mass);
+    world.run(10);
+
+    expectReboundWithoutSinking("on a box", landOn(world, { box }));
+  }
+}
+
+TEST(Bounciness, ABallReboundsOffAStandingStackAndWakesASleeper)
+{
+  for (const int count : { 3, 1 })
+  {
+    SCOPED_TRACE(count);
+    World world;
+    world.wall();
+    std::vector<Body> stack;
+    for (int i = 0; i < count; ++i)
+    {
+      stack.push_back(world.box({ 0, 1.0f + 2.0f * static_cast<float>(i), 0 }, 0.0f));
+    }
+
+    // The single box has had time to sleep.
+    const bool sleeper = count == 1;
+    world.run(sleeper ? 3 * ticksPerSecond : 10);
+    ASSERT_EQ(stack.front().body->isAsleep(), sleeper);
+
+    const auto landing = landOn(world, stack);
+    expectReboundWithoutSinking(sleeper ? "on a sleeper" : "on a stack", landing);
+    EXPECT_TRUE(landing.woke);
+  }
+}
