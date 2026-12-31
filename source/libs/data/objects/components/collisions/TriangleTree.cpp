@@ -81,6 +81,8 @@ void TriangleTree::split(const uint32_t node, const std::span<const TriangleBox>
   m_nodes[node].box = boxOf(boxes, triangles);
   if (count <= leafSize)
   {
+    // nth_element leaves a half's order to the standard library.
+    std::ranges::sort(triangles);
     return;
   }
 

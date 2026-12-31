@@ -60,6 +60,17 @@ namespace {
       }
     }
   }
+
+  // Whether the edge between two corners of the 3 by 3 grid lies on its outline.
+  bool isOnRim(const glm::vec3& a, const glm::vec3& b)
+  {
+    const auto along = [](const float first, const float second)
+    {
+      return first == second && (first == 0.0f || first == 3.0f);
+    };
+
+    return along(a.x, b.x) || along(a.z, b.z);
+  }
 }
 
 TEST(TriangleMesh, RefusesGeometryOverTheLimitsOrNotFinite)
@@ -241,6 +252,33 @@ TEST(TriangleMesh, TheTreeFindsWhatTestingEveryTriangleFinds)
   EXPECT_GT(total, 100u);
 }
 
+TEST(TriangleTree, ALeafsTrianglesAreVisitedInIndexOrder)
+{
+  // Scattered, so that the order a split sorts by is not the order of the indices.
+  std::mt19937 random(7);
+  std::uniform_real_distribution<float> spread(-50.0f, 50.0f);
+  Positions positions;
+  Indices indices;
+  for (uint32_t t = 0; t < 64; ++t)
+  {
+    const glm::vec3 at(spread(random), spread(random), spread(random));
+    positions.insert(positions.end(), { at, at + glm::vec3(1, 0, 0), at + glm::vec3(0, 0, 1) });
+    indices.insert(indices.end(), { 3 * t, 3 * t + 1, 3 * t + 2 });
+  }
+  const auto mesh = TriangleMesh::create(positions, indices);
+  ASSERT_NE(mesh, nullptr);
+
+  std::vector<uint32_t> visited;
+  mesh->tree().forEachOverlapping(mesh->tree().bounds(), [&visited](const uint32_t t) { visited.push_back(t); });
+  ASSERT_EQ(visited.size(), 64u);
+
+  // 64 triangles halve down to leaves of four.
+  for (auto leaf = visited.begin(); leaf != visited.end(); leaf += 4)
+  {
+    EXPECT_TRUE(std::is_sorted(leaf, leaf + 4)) << leaf - visited.begin();
+  }
+}
+
 TEST(TriangleEdges, AFoldIsOuterOnlyWhenItIsConvexByMoreThanFiveDegrees)
 {
   EXPECT_FALSE(sharedEdgeIsOuter(foldedPositions(0.0f), foldedIndices));
@@ -311,12 +349,10 @@ TEST(TriangleEdges, ACornerIsOuterOnlyWhereAnOuterEdgeMeetsIt)
     for (uint32_t corner = 0; corner < 3; ++corner)
     {
       const glm::vec3 p = positions[indices[3 * t + corner]];
-      const bool onRim = p.x == 0.0f || p.x == 3.0f || p.z == 0.0f || p.z == 3.0f;
-      EXPECT_EQ((flags[t] & outerCornerBit(corner)) != 0, onRim) << t << " " << corner;
+      EXPECT_EQ((flags[t] & outerCornerBit(corner)) != 0, isOnRim(p, p)) << t << " " << corner;
 
       const glm::vec3 q = positions[indices[3 * t + (corner + 1) % 3]];
-      const bool rimEdge = (p.x == q.x && (p.x == 0.0f || p.x == 3.0f)) || (p.z == q.z && (p.z == 0.0f || p.z == 3.0f));
-      EXPECT_EQ((flags[t] & outerEdgeBit(corner)) != 0, rimEdge) << t << " " << corner;
+      EXPECT_EQ((flags[t] & outerEdgeBit(corner)) != 0, isOnRim(p, q)) << t << " " << corner;
     }
   }
 }

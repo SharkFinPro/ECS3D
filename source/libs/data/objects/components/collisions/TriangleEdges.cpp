@@ -4,6 +4,7 @@
 #include <array>
 #include <bit>
 #include <cmath>
+#include <tuple>
 #include <unordered_map>
 
 namespace {
@@ -71,7 +72,8 @@ namespace {
       }
     }
 
-    std::ranges::sort(edges, {}, &Edge::ends);
+    // Which of a shared edge's triangles comes first decides which the fold is measured from.
+    std::ranges::sort(edges, {}, [](const Edge& edge) { return std::tuple(edge.ends, edge.triangle, edge.side); });
 
     return edges;
   }
