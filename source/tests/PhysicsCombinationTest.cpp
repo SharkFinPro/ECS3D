@@ -56,13 +56,11 @@ namespace {
     Bounce bounce;
     for (int i = 0; i < 3 * ticksPerSecond; ++i)
     {
-      const float before = ball.speed().y - platform.speed().y;
       world.step();
-      const float after = ball.speed().y - platform.speed().y;
-      if (before < -5.0f && after > 0.0f)
+      const float against = ball.speed().y - platform.speed().y;
+      if (bounce.approach > 5.0f && against > 0.0f)
       {
-        bounce.approach = -before;
-        bounce.leave = after;
+        bounce.leave = against;
         for (int n = 0; n < ticksPerSecond; ++n)
         {
           world.step();
@@ -71,6 +69,7 @@ namespace {
 
         return bounce;
       }
+      bounce.approach = -against;
     }
 
     return std::nullopt;
