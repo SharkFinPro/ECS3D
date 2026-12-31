@@ -67,10 +67,10 @@ a trigger pair calls `onTriggerEnter/Stay/Exit(string)`, whose defaults call the
 the same "buffer plain data, let the app carry it" shape as pending forces, so `sim` does not link `scripting`.
 Dispatch returns before any object lookup for an object with no attached script, so contacts
 between unscripted bodies cost nothing; (4) **sim→script *queries* cross by function-pointer injection.** Query behavior stays in a
-`sim` system (`SceneQueries`: raycast/overlapSphere; the ignored object's same-body colliders are skipped too, but a
+`sim` system (`SceneQueries`: rays, shape casts and overlaps; the ignored object's same-body colliders are skipped too, but a
 descendant with a rigid body of its own is not, and trigger colliders are skipped unless the script passes
 `includeTriggers`), and `ServerApp` injects its statics into
-`BindingContext` (`setRaycast`/`setOverlapSphere`) at startup; the `World` bindings call through them. The
+`BindingContext` (`setRaycast`/`setOverlapSphere`/`setShapeQueries`) at startup; the `World` bindings call through them. The
 injected signatures use only shared types (`ObjectManager`/`glm`/`uuid`), so no library learns the other —
 the pattern to reuse for any future sim query exposed to scripts; (5) **a read-only script binding for
 data the object doesn't own outright** follows the same `Transform`/`RigidBody` shape even when nothing
@@ -265,7 +265,7 @@ attached one's exposed values, so it has no timers or subscriptions, and a throw
 logged once until a preview succeeds or the script is replaced. The changes are the recorded component edits plus
 every `Transform` whose update id moved. A started scene has no preview.
 
-World refuses spawns and sounds on the copy, which is never started, and its terrain has no volume, so raycasts miss
+World refuses spawns and sounds on the copy, which is never started, and its terrain has no volume, so queries miss
 it. Static fields and published events are not undone. Each preview is a new instance, so a message a script reports
 once per instance repeats.
 

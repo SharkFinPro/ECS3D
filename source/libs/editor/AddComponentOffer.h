@@ -38,8 +38,8 @@ namespace addComponentOffer {
     { "Camera",               "Camera",           ComponentType::camera           }
   }};
 
-  // Whether the menu lists the entry for the object. A terrain is static geometry, so it takes no rigid body
-  // and no joint.
+  // Whether the menu lists the entry for the object. A terrain or static mesh is static geometry, so it takes no
+  // rigid body and no joint.
   [[nodiscard]] inline bool isOffered(const Object& object, const Entry& entry)
   {
     const auto& components = object.getComponents();
@@ -52,7 +52,7 @@ namespace addComponentOffer {
     {
       const auto collider = components.find(ComponentType::collider);
 
-      return collider == components.end() || !static_cast<const Collider&>(*collider->second).isTerrain();
+      return collider == components.end() || !static_cast<const Collider&>(*collider->second).isStaticSurface();
     }
 
     return true;

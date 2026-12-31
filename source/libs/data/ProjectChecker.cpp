@@ -413,12 +413,12 @@ void ProjectChecker::checkComponent(const std::string& name, const json& compone
   }
 }
 
-// A field a new component writes as "" holds a uuid. Some loaders ignore any other text without a word.
+// Some loaders ignore text that is no uuid without a word.
 void ProjectChecker::checkUuidFields(const json& component, const json& sample, const std::string& path)
 {
   for (const auto& [key, value] : sample.items())
   {
-    if (value != "" || !component.contains(key))
+    if (!isReferenceField(key) || !component.contains(key))
     {
       continue;
     }

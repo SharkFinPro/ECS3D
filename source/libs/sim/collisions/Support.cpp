@@ -27,6 +27,7 @@ SupportShape::SupportShape(Collider& collider, const glm::vec3& sweep)
       m_hullVertices = static_cast<ConvexMeshCollider&>(collider).getWorldVertices();
       break;
     case ColliderType::terrainCollider:
+    case ColliderType::staticMeshCollider:
       break;
   }
 }

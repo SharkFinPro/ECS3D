@@ -47,6 +47,13 @@ contacts handed to the solver), `ContactSolver` (the response) and the narrow ph
   meets something again, as a very fast ball between walls closer than a tick's travel, stays where it is while its
   velocity turns to and fro.
 - Spin below `PhysicsSystem::restAngularSpeed` does not turn a body.
+- **Center of mass.** `RigidBody::centerOfMass` is an offset in the object's local space, turned and scaled with it
+  like a collider offset, zero by default. The body turns about that point (`CenterOfMass.h`): it is where gravity
+  acts, what contact and joint arms and a force's lever are measured from, and what the inertia is taken about. The
+  body's velocity is that point's, so a spinning body with an offset moves its transform around it, a locked
+  movement axis holds the point rather than the transform, and a script's force at the transform position turns
+  the body; scripts read the point in world space with `getWorldCenterOfMass`, as the shipped scripts that push a
+  body do. Rotation is not swept, so neither is that orbit of the transform.
 - **Damping.** Each body has a `linearDamping` (default 0) and an `angularDamping` (default 0.5), shares per second:
   every tick scales its velocity or angular velocity by `exp(-damping * dt)`, so both decay at the same rate per second
   at any tick length. A step damps after its move and before forces and gravity, so a falling body with linear damping
@@ -220,14 +227,14 @@ What the constraints are made of:
   presses on it; its support takes the rest. A stack then settles as one of equal bodies does whatever its masses.
 
 **Fast hits on static geometry.** Rotation is not swept, and a corner contact can cancel a fast body's velocity by
-spinning it through radians in one tick, leaving its center to carry on through the other shape. A contact with static
-geometry therefore draws its levers in toward the body's center, and the differences between its points' depths with
-them, until one impulse at the middle of the points it reaches turns the body by `maxUnsweptTurn` (0.12 radians). For
-a bounce it is the impulse that bounces the body, which changes its whole closing speed and more. The direction of the
-spin is kept. That measure leaves out friction and the turn that lays a face flat, so a hit can still turn a body
-further. The levers are drawn in only when the body closes by more than the half thickness of its thickest collider in
-a tick (`halfThicknessOf`, which turning the scene does not change), so slower drops and toppling are not held. A face
-landing flat and a sphere turn nothing by that measure. Terrain contacts are left as they are.
+spinning it through radians in one tick, leaving its center to carry on through the other shape. A contact with
+static geometry therefore draws its levers in toward the body's center of mass, and the differences between its points'
+depths with them, until one impulse at the middle of the points it reaches turns the body by `maxUnsweptTurn` (0.12
+radians). For a bounce it is the impulse that bounces the body, which changes its whole closing speed and more. The
+direction of the spin is kept. That measure leaves out friction and the turn that lays a face flat, so a hit can still
+turn a body further. The levers are drawn in only when the body closes by more than the half thickness of its thickest
+collider in a tick (`halfThicknessOf`, which turning the scene does not change), so slower drops and toppling are not
+held. A face landing flat and a sphere turn nothing by that measure. Terrain contacts are left as they are.
 
 **Static geometry.** The static body is the island's slot zero (`staticSlot`). It never moves, so the solver leaves
 it out of relative velocities and pushes and gives it no impulse. That changes no result: its velocity, spin and
@@ -283,7 +290,7 @@ contacts on it settle together.
   island of its dynamic body, and a joint whose bodies all sleep is left out. `solveIsland` builds the world-space
   `JointPair`s after `liftOutOfStatic`, so they use the poses the solve starts from, and the impulses each ends with go
   back to the bindings serially.
-- **Rows.** Per joint the solver computes once per tick the arms from the two centers, the 3x3 point effective mass
+- **Rows.** Per joint the solver computes once per tick the arms from the two centers of mass, the 3x3 point effective mass
   `(1/mA + 1/mB) I - [rA]x IA^-1 [rA]x - [rB]x IB^-1 [rB]x`, two unit directions perpendicular to A's world axis and
   their 2x2 angular effective mass. The point row (relative anchor velocity to zero, an accumulated vector impulse) and
   the two angular rows (relative spin on each perpendicular direction to zero) are warm started from the last tick,
@@ -416,8 +423,6 @@ and flat caps for raycasts, the closest point on the solid for sphere overlaps. 
 colliders unless the caller sets `includeTriggers`, so a checkpoint volume does not block sight lines, picks or
 blasts. The library operates on `ECS3DData` via accessors.
 
-### The query bounds tree
-
 `raycastAll`, `shapeCast` and `overlapShape` (`queries/ShapeQueries.cpp`, types in `data/SceneQueryTypes.h`) follow
 the same layer, trigger and ignore rules. A shape is a sphere, box or capsule carried by a probe: a collider on an
 object no manager holds, moved without noting `objectJournal`, so the narrow phase tests it as it stands. A sphere
@@ -435,7 +440,10 @@ also tested at points on its front half, 0.5 voxel apart (at most 4096, so coars
 center can read saturated while its surface is in the ground. It can so touch before `overlapSphere` would. A feature
 narrower than the points' spacing can fall between them: up to that radius the cast stops a fraction of a voxel late,
 and past it (the points are then about 0.039 of the radius apart) a thin spike can be passed altogether and the ground
-under it reported. A capsule wider than the field's band (about 3.5 voxels) is not seen.
+under it reported. A capsule with a radius above about four voxels (the field's band) notices terrain only once its
+segment is within about four voxels of it, in casts and overlaps alike, so it can reach into the ground first.
+
+### The query bounds tree
 
 `SceneQueries` does not try every object. `queries/QueryCache` keeps a `BoundsTree` of the world boxes of one
 manager's colliders. It only picks candidates; the exact shape tests run on live data, so answers match
@@ -480,7 +488,7 @@ cylinder lying along a hull edge gets the two-point overlap too.
 
 `sim/InertiaTensor.h` computes each collider shape's world-space mass distribution: volume, centroid
 and second moment per unit mass. It combines a body's colliders by volume share into one per-unit-mass inertia
-tensor about the owner's position, with the parallel-axis theorem. `PhysicsSystem::worldInverseInertia` inverts it
+tensor about the body's center of mass, with the parallel-axis theorem. `PhysicsSystem::worldInverseInertia` inverts it
 for a body, so a sphere, capsule, cylinder or hull spins and tips as its own shape does. A body with no usable collider
 falls back to the box of its scale.
 
@@ -497,6 +505,26 @@ that meets only dynamic bodies, and it ignores any `RigidBody` on its object. Th
 contacts like any other static contact, with the contact index as the solver's warm-start `subIndex`. The contact
 generator (`collisions::findTerrainContacts`), fast-body tracing, deep penetration, scene queries, thread safety and
 the known limits are in [terrain.md](terrain.md#physics).
+
+## Static mesh collider
+
+A `StaticMeshCollider` is a static surface (`Collider::isStaticSurface`), as terrain is: its object's rigid body is
+ignored and it is never a trigger. It has no contact generation, so `collisions::isInert` leaves it out of every
+pair.
+
+Rays and sphere overlaps (`queries/MeshQueries`) find its triangles, under any offset, rotation and scale. A ray meets
+front faces only, the counter-clockwise side as seen in the world (a mirroring scale turns the winding back). A mesh
+has no inside: a ray that starts behind a face passes through it, and none reports distance 0 for being enclosed. The
+ray test is watertight, so a ray along a shared edge or through a shared vertex cannot slip between triangles, and a
+tie between triangles goes to the lower index. Under a zero scale that turns a triangle into a line, a ray does not meet it. A sphere overlaps when any triangle comes within its radius, from
+either side. Shape casts, and box and capsule overlaps, do not meet a mesh yet. Its bounds in the query tree are those
+of its triangles' box in the world.
+
+Every object carries its own copy of its mesh in a file and in a snapshot, however many share one in memory: 100 copies
+of a 100,000 triangle mesh make 240 MB of project file. A message over `TransportBackend.MaxMessageBytes` (64 MiB,
+see [transport.md](transport.md)) is not sent, so a scene with about 14 objects at the largest mesh, or about three
+dozen with a 100,000 triangle grid, never reaches a client. The server logs the refusal; the client stays connected
+with nothing to show, and a snapshot it asks for after an edit is refused the same way.
 
 ## Convex mesh collider
 

@@ -164,6 +164,7 @@ add_executable(${PROJECT_NAME}
   ConvexMeshQueryTest.cpp
   ConvexMultiSelectEditTest.cpp
   HullGizmoMeshTest.cpp
+  MeshGizmoCacheTest.cpp
   HullVerificationTest.cpp
   NonFiniteValuesTest.cpp
   FiniteRendererValuesTest.cpp
@@ -203,6 +204,10 @@ add_executable(${PROJECT_NAME}
   ShapeQueryRandomTest.cpp
   ShapeQueryTest.cpp
   ColliderWorldTransformTest.cpp
+  StaticMeshColliderTest.cpp
+  StaticMeshQueryTest.cpp
+  StaticMeshSphereQueryTest.cpp
+  StaticMeshQueryTestHelpers.h
   TriangleMeshTest.cpp
   TransformHierarchyTest.cpp
   ColliderBindingsTest.cpp
@@ -212,6 +217,7 @@ add_executable(${PROJECT_NAME}
   ModelFileReferencesTest.cpp
   ModelFramingTest.cpp
   WorldDestroyTest.cpp
+  WorldQueryBindingsTest.cpp
   WorldSceneBindingsTest.cpp
   MeshCheckTest.cpp
   ModelImportCheckTest.cpp
@@ -224,6 +230,7 @@ add_executable(${PROJECT_NAME}
   PhysicsCombinationTest.cpp
   RigidBodyAxisLockDataTest.cpp
   RigidBodyAxisLockTest.cpp
+  RigidBodyCenterOfMassTest.cpp
   RigidBodyDampingTest.cpp
   ObjectHandlesTest.cpp
   LightRendererTest.cpp

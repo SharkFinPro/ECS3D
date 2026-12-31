@@ -5,6 +5,8 @@
 #include <objects/ObjectManager.h>
 #include <objects/components/Component.h>
 #include <objects/components/RigidBody.h>
+#include <objects/components/Transform.h>
+#include <objects/components/collisions/ColliderPlacement.h>
 #include <memory>
 #include <string>
 
@@ -82,7 +84,10 @@ RigidBodyBindings RigidBodyBindingsProvider::getBindings()
     .getLockedMovement = &bindGetLockedMovement,
     .setLockedMovement = &bindSetLockedMovement,
     .getLockedRotation = &bindGetLockedRotation,
-    .setLockedRotation = &bindSetLockedRotation
+    .setLockedRotation = &bindSetLockedRotation,
+    .getCenterOfMass = &bindGetCenterOfMass,
+    .setCenterOfMass = &bindSetCenterOfMass,
+    .getWorldCenterOfMass = &bindGetWorldCenterOfMass
   };
 }
 
@@ -359,4 +364,42 @@ void RigidBodyBindingsProvider::bindSetLockedRotation(const char* uuid, const in
   {
     BindingContext::recordComponentEdit(objectUUID, rigidBody);
   }
+}
+
+void RigidBodyBindingsProvider::bindGetCenterOfMass(const char* uuid, float* x, float* y, float* z)
+{
+  const auto rigidBody = find(uuid);
+  const auto center = rigidBody ? rigidBody->getCenterOfMass() : glm::vec3(0);
+  *x = center.x;
+  *y = center.y;
+  *z = center.z;
+}
+
+void RigidBodyBindingsProvider::bindSetCenterOfMass(const char* uuid, const float x, const float y, const float z)
+{
+  uuids::uuid objectUUID;
+  const auto rigidBody = find(uuid, &objectUUID);
+  if (!rigidBody)
+  {
+    return;
+  }
+
+  const auto before = rigidBody->getCenterOfMass();
+  rigidBody->setCenterOfMass({ x, y, z });
+
+  if (valueChanged(before, rigidBody->getCenterOfMass()))
+  {
+    BindingContext::recordComponentEdit(objectUUID, rigidBody);
+  }
+}
+
+void RigidBodyBindingsProvider::bindGetWorldCenterOfMass(const char* uuid, float* x, float* y, float* z)
+{
+  const auto rigidBody = find(uuid);
+  const auto* owner = rigidBody ? rigidBody->getOwner() : nullptr;
+  const auto transform = owner ? owner->getComponent<Transform>(ComponentType::transform) : nullptr;
+  const auto center = transform ? colliderWorldCenter(*transform, rigidBody->getCenterOfMass()) : glm::vec3(0);
+  *x = center.x;
+  *y = center.y;
+  *z = center.z;
 }
