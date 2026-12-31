@@ -473,7 +473,9 @@ the faces in reach. A body moving fast looks first at what is near, then at the 
 parts of the mesh that lie behind the planes already found. Ground with many directions to it (rough ground under a
 large body, the inside of a bowl crossed at speed) has as many faces to look at.
 
-A fast body stops at a wall one triangle thick.
+A fast body stops at a wall one triangle thick. The throws in
+[MeshThrowTest.cpp](../../source/tests/MeshThrowTest.cpp) hold bodies on a mesh inside the same places as on box
+colliders.
 
 Limits against convex colliders: a body
 that rotation carries behind a face without its reference point crossing it is not pushed out; faces are met one at a
