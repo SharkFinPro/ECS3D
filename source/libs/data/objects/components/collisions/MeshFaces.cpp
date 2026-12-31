@@ -112,7 +112,7 @@ namespace {
 
       std::array<uint32_t, 3> key{ welded[source.indices[3 * t]], welded[source.indices[3 * t + 1]],
                                    welded[source.indices[3 * t + 2]] };
-      std::ranges::rotate(key, std::ranges::min_element(key));
+      std::rotate(key.begin(), std::ranges::min_element(key), key.end());
       keys.emplace_back(key, t);
     }
     std::ranges::sort(keys);
