@@ -67,15 +67,33 @@ public class ContactEffect : ScriptBase
         }
     }
 
-    public override void onCollisionEnter(Collision collision) => land(collision.otherUuid, contactPoint(collision));
+    // Each ends in its base call, so a subclass that overrides the string form still hears the contact.
+    public override void onCollisionEnter(ScriptBridge.Collision collision)
+    {
+        land(collision.otherUuid, contactPoint(collision));
+        base.onCollisionEnter(collision);
+    }
 
-    public override void onCollisionStay(Collision collision) => touch(collision.otherUuid, contactPoint(collision));
+    public override void onCollisionStay(ScriptBridge.Collision collision)
+    {
+        touch(collision.otherUuid, contactPoint(collision));
+        base.onCollisionStay(collision);
+    }
 
-    public override void onTriggerEnter(string otherUuid) => land(otherUuid, null);
+    public override void onTriggerEnter(string otherUuid)
+    {
+        land(otherUuid, null);
+        base.onTriggerEnter(otherUuid);
+    }
 
-    public override void onTriggerStay(string otherUuid) => touch(otherUuid, null);
+    public override void onTriggerStay(string otherUuid)
+    {
+        touch(otherUuid, null);
+        base.onTriggerStay(otherUuid);
+    }
 
-    private static Vector3? contactPoint(Collision collision) => collision.hasContact ? collision.point : null;
+    private static Vector3? contactPoint(ScriptBridge.Collision collision) =>
+        collision.hasContact ? collision.point : null;
 
     private void land(string otherUuid, Vector3? at)
     {

@@ -935,10 +935,13 @@ void ServerApp::dispatchCollisionEvents(ObjectManager& objectManager) const
   std::vector<Event> events;
   forEachCollisionEvent(*m_collisionSystem, [this, &events](const CollisionPair& pair, const CollisionEvent kind)
   {
+    if (!m_scriptSystem->hasScripts(pair.a, pair.b))
+    {
+      return;
+    }
+
     const bool solid = kind == CollisionEvent::enter || kind == CollisionEvent::stay;
-    events.push_back({ pair, kind, solid && m_scriptSystem->hasScripts(pair.a, pair.b)
-                                     ? m_collisionSystem->contactOf(pair)
-                                     : std::nullopt });
+    events.push_back({ pair, kind, solid ? m_collisionSystem->contactOf(pair) : std::nullopt });
   });
 
   // A collision pair notifies both of its objects (each learns of the other); ScriptSystem expands the

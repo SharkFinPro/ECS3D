@@ -32,7 +32,7 @@ public sealed class Collision
     public Vector3 normal { get; }
 
     // Meters per second the two closed at along the normal before the contact was solved. An object at rest reads about
-    // 0.2, the speed gravity adds each tick.
+    // 0.2 while awake, the speed gravity adds each tick, and 0 once it falls asleep.
     public float relativeSpeed { get; }
 
     // Newton-seconds the contact gave this object, normal, bounce and friction. A light body that takes only a share

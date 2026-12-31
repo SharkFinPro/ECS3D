@@ -150,6 +150,19 @@ public class ShippedScriptsCompileTests : IDisposable
     Assert.Empty(UnsupportedFields(result.Assembly!));
   }
 
+  // A user's global type of the same name wins over `using ScriptBridge`, and one error fails every script.
+  [Theory]
+  [InlineData("public enum Collision { None }")]
+  [InlineData("public class Collision { }")]
+  public void ShippedScripts_CompileBesideAUsersOwnCollisionType(string declaration)
+  {
+    var files = BuiltInFiles().Append(Write("Collision.cs", declaration + "\n")).ToArray();
+
+    var result = ScriptCompiler.Compile(files, debug: false);
+
+    Assert.True(result.Success, Describe(result));
+  }
+
   [Fact]
   public void SyntaxOrTypeError_FailsAndIsReported()
   {

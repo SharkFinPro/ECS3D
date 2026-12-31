@@ -155,6 +155,33 @@ public unsafe class StarterContactEffectTests : IDisposable
     Assert.Equal(2, Spawns());
   }
 
+  private sealed class ListeningFloor : ContactEffect
+  {
+    public readonly List<string> Heard = new();
+
+    public override void onCollisionEnter(string otherUuid) => Heard.Add("enter:" + otherUuid);
+
+    public override void onCollisionStay(string otherUuid) => Heard.Add("stay:" + otherUuid);
+  }
+
+  [Fact]
+  public void ASubclassWithTheStringFormsStillHearsSolidAndTriggerContactsOnce()
+  {
+    var floor = new ListeningFloor { EntityId = "floor" };
+    floor.initComponents();
+    typeof(ContactEffect).GetField("m_effect", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(floor, Effect);
+    Body("ball", new Vector3(3f, 2f, 4f));
+    Body("cube", new Vector3(1f, 2f, 0f));
+
+    Enter(floor, "ball");
+    floor.onCollisionStay(Touch("ball"));
+    floor.onTriggerEnter("cube");
+    floor.onTriggerStay("cube");
+
+    Assert.Equal(new[] { "enter:ball", "stay:ball", "enter:cube", "stay:cube" }, floor.Heard);
+    Assert.Equal(2, Spawns());
+  }
+
   [Fact]
   public void FallsBackToTheBodyPositionWhenTheRayHitsAnotherObjectOrMisses()
   {

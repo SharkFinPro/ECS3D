@@ -224,9 +224,9 @@ particle effect where a body with a `RigidBody` lands on it, and leaves a trail 
 slides or rolls along it. A landing is a body touching the object after it has been away from it for Landing After
 seconds (the first touch always counts), so bounces and the contact flicker of a resting body raise nothing. While a
 body stays in contact and moves faster than Min Trail Speed, one effect plays for every Trail Spacing meters it
-travels. The effect appears at the contact point. A trigger host, which has no contact point, casts a ray straight
-down from the body instead: when the ray hits the host itself, the hit point is used, and when it hits some other
-object, or nothing within 20 units, the body's own position is used.
+travels. The effect appears at the contact point. A contact with a trigger, on either side, has no contact point, so a
+ray is cast straight down from the body instead: when the ray hits the host itself, the hit point is used, and when it
+hits some other object, or nothing within 20 units, the body's own position is used.
 
 | Label | Type | Default |
 |-------|------|---------|

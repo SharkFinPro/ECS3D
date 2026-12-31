@@ -313,12 +313,12 @@ void ScriptEngine::onCollision(const char* uuid,
   }
 
   const NativeContact native{
-    { contact->point.x, contact->point.y, contact->point.z },
-    { contact->normal.x, contact->normal.y, contact->normal.z },
-    { contact->impulse.x, contact->impulse.y, contact->impulse.z },
-    contact->relativeSpeed,
-    static_cast<std::int32_t>(contact->points.size()),
-    contact->points.empty() ? nullptr : &contact->points.front().x
+    .point = { contact->point.x, contact->point.y, contact->point.z },
+    .normal = { contact->normal.x, contact->normal.y, contact->normal.z },
+    .impulse = { contact->impulse.x, contact->impulse.y, contact->impulse.z },
+    .relativeSpeed = contact->relativeSpeed,
+    .pointCount = static_cast<std::int32_t>(contact->points.size()),
+    .points = contact->points.empty() ? nullptr : &contact->points.front().x
   };
   m_onCollision(uuid, className, otherUuid, event, &native);
 }

@@ -1256,16 +1256,29 @@ public static class Bridge
 
         RunGuarded(uuid, className, nameof(onCollision), () =>
         {
-            switch (eventType)
-            {
-                case 0: instance.onCollisionEnter(collision ?? new Collision(other)); break;
-                case 1: instance.onCollisionStay(collision ?? new Collision(other)); break;
-                case 2: instance.onCollisionExit(other); break;
-                case 3: instance.onTriggerEnter(other); break;
-                case 4: instance.onTriggerStay(other); break;
-                case 5: instance.onTriggerExit(other); break;
-            }
+            DeliverSolidContact(instance, other, eventType, collision);
+            DeliverTriggerContact(instance, other, eventType);
         });
+    }
+
+    private static void DeliverSolidContact(ScriptBase instance, string other, int eventType, Collision? collision)
+    {
+        switch (eventType)
+        {
+            case 0: instance.onCollisionEnter(collision ?? new Collision(other)); break;
+            case 1: instance.onCollisionStay(collision ?? new Collision(other)); break;
+            case 2: instance.onCollisionExit(other); break;
+        }
+    }
+
+    private static void DeliverTriggerContact(ScriptBase instance, string other, int eventType)
+    {
+        switch (eventType)
+        {
+            case 3: instance.onTriggerEnter(other); break;
+            case 4: instance.onTriggerStay(other); break;
+            case 5: instance.onTriggerExit(other); break;
+        }
     }
 
     // eventType matches SceneEvent in ScriptSystem.h: 0 = loaded, 1 = unloading, 2 = objectSpawned,

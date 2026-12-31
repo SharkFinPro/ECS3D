@@ -45,7 +45,8 @@ Override any of these on your class. All are `public override`.
 
 A collider marked as a trigger does not push anything. A contact with one raises the trigger events, on both objects.
 Unless you override them they call the `onCollision*(string)` methods, so a script that only has those hears about
-both kinds.
+both kinds. Switching a collider between trigger and solid while something is touching it gives an exit, then an enter,
+also to a script with only the `onCollision*(string)` methods.
 
 Override the `Collision` form of enter or stay to learn where and how hard. It is called for solid contacts only, so
 override one form, not both. `collision.point` is where the surfaces touch and `points` all the places, in world units.
@@ -53,8 +54,8 @@ override one form, not both. `collision.point` is where the surfaces touch and `
 `impulse` is what the contact gave this object, in newton-seconds. On an enter both cover the whole hit, and the
 bodies have already been stopped or have bounced; on a stay they are this tick's (divide the impulse by `dt` for
 newtons). A light body under a heavier one takes only a share of the impulse, so its velocity changes by less. An
-object at rest reads a speed of about 0.2 on its stays, which is what gravity adds each tick. `hasContact` is false
-when nothing was measured. For damage from a hit:
+object at rest reads a speed of about 0.2 on its stays while awake, which is what gravity adds each tick, and 0 once
+it falls asleep. `hasContact` is false when nothing was measured. For damage from a hit:
 
 ```csharp
 public override void onCollisionEnter(Collision collision)
