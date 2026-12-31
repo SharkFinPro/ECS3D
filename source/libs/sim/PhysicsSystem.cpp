@@ -91,9 +91,11 @@ void PhysicsSystem::fixedUpdate(const ObjectManager& objectManager, const float 
   clearInertiaCache();
 
   UnsweptMoveTest unswept(objectManager);
+  const auto objects = objectsInListOrder(objectManager, ComponentType::rigidBody);
+  const auto poses = posesOfPushedBodies(objects);
 
   // In list order: a body's unswept move test sees the bodies stepped before it where they moved to.
-  for (const auto* object : objectsInListOrder(objectManager, ComponentType::rigidBody))
+  for (const auto* object : objects)
   {
     const auto rigidBody = object->findComponent<RigidBody>(ComponentType::rigidBody);
     const auto transform = object->findComponent<Transform>(ComponentType::transform);
@@ -125,8 +127,41 @@ void PhysicsSystem::fixedUpdate(const ObjectManager& objectManager, const float 
     }
 
     rigidBody->setSkippedStep(false);
-    step(unswept, *rigidBody, *transform, dt);
+    step(unswept, *rigidBody, *transform, poses, dt);
   }
+}
+
+PhysicsSystem::Poses PhysicsSystem::posesOfPushedBodies(const std::vector<Object*>& objects)
+{
+  Poses poses;
+  for (const auto* object : objects)
+  {
+    const auto body = object->findComponent<RigidBody>(ComponentType::rigidBody);
+    if (!body || body->getOwner() != object || body->getPendingForces().empty())
+    {
+      continue;
+    }
+
+    if (const auto transform = object->findComponent<Transform>(ComponentType::transform))
+    {
+      poses.try_emplace(body, Pose{ transform->getPosition(), orientationOf(*transform) });
+    }
+  }
+
+  return poses;
+}
+
+glm::vec3 PhysicsSystem::carriedPoint(const Pose& from, const Transform& transform, const glm::vec3& position)
+{
+  const auto orientation = orientationOf(transform);
+
+  // Exact compares: a body that did not move keeps the point to the bit.
+  if (transform.getPosition() == from.position && orientation == from.orientation)
+  {
+    return position;
+  }
+
+  return transform.getPosition() + orientation * glm::inverse(from.orientation) * (position - from.position);
 }
 
 std::shared_ptr<RigidBody> PhysicsSystem::simulatedBodyOf(const Object& object)
@@ -148,17 +183,23 @@ std::shared_ptr<RigidBody> PhysicsSystem::simulatedBodyOf(const Object& object)
   return body && body->getOwner() && holdsTerrain(*body->getOwner()) ? nullptr : body;
 }
 
-void PhysicsSystem::step(UnsweptMoveTest& unswept, RigidBody& body, Transform& transform, const float dt)
+void PhysicsSystem::step(UnsweptMoveTest& unswept, RigidBody& body, Transform& transform, const Poses& poses,
+                         const float dt)
 {
   // The body moves by the velocity the last tick's contacts left it, and only then takes this tick's forces
   // and gravity. The contact solver sees those before they move anything, so what a support or friction
   // holds never moves at all.
   integrate(unswept, body, transform, dt);
 
-  // Any forces a script queued this tick (e.g. PlayerScript's input-driven movement).
-  for (const auto& pending : body.getPendingForces())
+  // Any forces a script queued this tick (e.g. PlayerScript's input-driven movement). A script names a point on
+  // the body as it stood, so the point follows the move and turn just made, or a push at the center would spin it.
+  if (const auto from = poses.find(&body); from != poses.end())
   {
-    applyVelocityChange(body, transform, velocityChangeOf(pending, body.getMass(), dt), pending.position, dt);
+    for (const auto& pending : body.getPendingForces())
+    {
+      const auto position = carriedPoint(from->second, transform, pending.position);
+      applyVelocityChange(body, transform, velocityChangeOf(pending, body.getMass(), dt), position, dt);
+    }
   }
   body.clearPendingForces();
 
