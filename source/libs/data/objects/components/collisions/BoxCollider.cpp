@@ -87,7 +87,8 @@ nlohmann::json BoxCollider::serialize()
     { "renderCollider", m_renderCollider },
     { "isTrigger", m_isTrigger },
     { "layer", m_layer },
-    { "mask", m_mask }
+    { "mask", m_mask },
+    { "bounciness", m_bounciness }
   };
 
   return data;
@@ -108,6 +109,7 @@ void BoxCollider::loadFromJSON(const nlohmann::json& componentData)
   m_isTrigger = componentData.value("isTrigger", false);
   setLayer(componentData.value("layer", 0u));
   m_mask = componentData.value("mask", 0xFFFFFFFFu);
+  setBounciness(componentField::readOptionalFloat(*this, componentData, "bounciness", m_bounciness).value_or(0.0f));
 
   m_meshDirty = true;
   invalidateBoundingBox();
@@ -207,6 +209,7 @@ void BoxCollider::pack(net::Message& message) const
   message.write(m_isTrigger);
   message.write(m_layer);
   message.write(m_mask);
+  message.write(m_bounciness);
 }
 
 void BoxCollider::unpack(net::MessageReader& messageReader)
@@ -218,10 +221,12 @@ void BoxCollider::unpack(net::MessageReader& messageReader)
   const auto isTrigger = messageReader.read<bool>();
   const auto layer = messageReader.read<uint32_t>();
   const auto mask = messageReader.read<uint32_t>();
+  const auto bounciness = messageReader.read<float>();
 
   componentField::requireFinite(position, "BoxCollider: non-finite position");
   componentField::requireFinite(scale, "BoxCollider: non-finite scale");
   componentField::requireFinite(rotation, "BoxCollider: non-finite rotation");
+  componentField::requireFinite(bounciness, "BoxCollider: non-finite bounciness");
 
   m_renderCollider = renderCollider;
   m_position.set(position);
@@ -230,6 +235,7 @@ void BoxCollider::unpack(net::MessageReader& messageReader)
   m_isTrigger = isTrigger;
   setLayer(layer);
   m_mask = mask;
+  setBounciness(bounciness);
 
   m_meshDirty = true;
   invalidateBoundingBox();

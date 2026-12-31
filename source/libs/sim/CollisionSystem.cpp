@@ -198,7 +198,9 @@ void CollisionSystem::recordSweeps() const
 
     if (const auto* transform = componentAccess::own<Transform>(*edge.body->getOwner(), ComponentType::transform))
     {
-      edge.body->setLastSweep({ edge.body->getVelocity(), transform->getPosition() });
+      // A zero record matches no velocity, so the next step tests the move, and makes none if it meets something.
+      const auto swept = edge.body->isBouncedBack() ? glm::vec3(0) : edge.body->getVelocity();
+      edge.body->setLastSweep({ swept, transform->getPosition() });
     }
   }
 }
