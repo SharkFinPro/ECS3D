@@ -4,6 +4,10 @@ project(ECS3DEditorLib)
 add_library(ECS3DEditorCore
   AssetReferences.cpp
   AssetReferences.h
+  ClipboardText.cpp
+  ClipboardText.h
+  ComponentClipboard.cpp
+  ComponentClipboard.h
   Gizmo.cpp
   Gizmo.h
   GizmoEditSending.cpp

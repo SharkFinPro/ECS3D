@@ -72,6 +72,9 @@ add_executable(${PROJECT_NAME}
   BoundsTreeTest.cpp
   ColliderPersistenceTest.cpp
   ColliderCacheTest.cpp
+  ClipboardTextTest.cpp
+  ComponentClipboardInspectorTest.cpp
+  ComponentClipboardTest.cpp
   ColliderBoundsTest.cpp
   CapsuleColliderTest.cpp
   CoinRushSampleTest.cpp
@@ -584,10 +587,12 @@ add_executable(${PROJECT_NAME}
   ../libs/editor/ComponentEditor.cpp
   ../libs/editor/components/HingeJointEditor.cpp
 
-  # ImGui's core is backend-free and needs no window or GPU, so it compiles in with the Objects panel, the viewport
-  # gizmo and its ImGui renderer to let the suite drive real frames headlessly. The glfw and Vulkan backends stay out.
+  # ImGui's core is backend-free and needs no window or GPU, so it compiles in with the Objects panel, the Inspector's
+  # object view, the viewport gizmo and its ImGui renderer to let the suite drive real frames headlessly. The glfw and
+  # Vulkan backends stay out.
   # A library holding these would have to link the imgui target, which brings Vulkan and glfw.
   ../libs/editor/ImGuiGizmoRenderer.cpp
+  ../libs/editor/ObjectInspector.cpp
   ../libs/editor/ObjectGUIManager.cpp
   ../libs/editor/ViewportGizmo.cpp
   ${ECS3D_IMGUI_SOURCES}

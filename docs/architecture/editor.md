@@ -338,6 +338,23 @@ resize during the settle frames. Only the end of a drag that moved or added a no
 startup rebuilds never do. After that, the remembered fractions are rescaled as described above, and a content scale
 change at the same window size leaves them alone: they are fractions of the window.
 
+## Component copy and paste
+
+A right click on a component's header, scripts included, opens Copy Component and Paste Values. `ObjectInspector` finds
+the click from where the handler started drawing, so no handler takes part, and a type that draws nothing has no menu.
+Copy is also offered read-only; Paste Values is not. In a multi-selection Copy takes the first object's component.
+
+The system clipboard is the only carrier, so a paste works across scenes and between two editors. The headless
+`ClipboardText.h` wraps the content as `{"ecs3d": "<kind>", "version": 1, "content": ...}` and refuses other text,
+kinds, newer versions, anything over 32 MiB and anything nested deeper than a tree at `maxObjectDepth` needs, without
+logging the text. `ComponentClipboard.h` holds the paste rules: the target must have the source's `type`, `subType` and
+`className`; only keys both have are taken; script fields are matched by name and keep the target's value when the
+declared type differs or the value does not fit it; a number that does not fit any other value refuses the paste
+(`visibleToPlayers` takes any 64-bit mask, other unsigned settings 32 bits);
+`restartSequence` is left alone, since changing it restarts playback; and a joint is never connected to its own object.
+A paste reports through the same committed-edit callbacks as a widget gesture, so it is one undo step however many
+objects it changes. A component that refuses the values is restored.
+
 ## Asset names
 
 The Asset Inspector's Name field sends one rename, when editing ends: Enter, Tab, a click away, another selection,
