@@ -52,6 +52,8 @@ struct ScriptedCollisionEvent {
                                                                                const ScriptSystem& scripts)
 {
   std::vector<ScriptedCollisionEvent> events;
+  events.reserve(system.getCollisionEnters().size() + system.getCollisionStays().size() +
+                 system.getCollisionExits().size());
   forEachCollisionEvent(system, [&](const CollisionPair& pair, const CollisionEvent kind)
   {
     if (!scripts.hasScripts(pair.a, pair.b))

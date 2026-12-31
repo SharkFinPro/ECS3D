@@ -596,7 +596,7 @@ void ScriptSystem::dispatchCollisionEvent(ObjectManager& objectManager,
                                           const CollisionEvent event,
                                           const CollisionContact* contact)
 {
-  if (!hasScripts(objectA, objectB))
+  if (!m_engine)
   {
     return;
   }
