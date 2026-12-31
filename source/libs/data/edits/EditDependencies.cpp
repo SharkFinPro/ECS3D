@@ -5,6 +5,7 @@
 #include <nlohmann/json.hpp>
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <optional>
 #include <string_view>
 #include <variant>
@@ -80,6 +81,38 @@ namespace {
         addNamedUUIDs(targets, child, own);
       }
     }
+  }
+
+  bool collectUUIDs(std::vector<uuids::uuid>& uuids, const nlohmann::json& node, const std::size_t depth)
+  {
+    if (depth > maxObjectDepth || !node.is_object())
+    {
+      return false;
+    }
+
+    const auto field = node.find("uuid");
+    if (field == node.end() || !field->is_string())
+    {
+      return false;
+    }
+
+    const auto uuid = uuids::uuid::from_string(field->get<std::string>());
+    if (!uuid || uuid->is_nil())
+    {
+      return false;
+    }
+
+    uuids.push_back(*uuid);
+
+    const auto children = node.find("children");
+    if (children == node.end())
+    {
+      return true;
+    }
+
+    return children->is_array() && std::ranges::all_of(*children, [&](const nlohmann::json& child) {
+      return collectUUIDs(uuids, child, depth + 1);
+    });
   }
 
   void addDescendants(std::vector<EditTarget>& targets, const Object& object)
@@ -185,6 +218,13 @@ struct EditCommand::TargetCollector {
     return creationTargets(data.instanceUUID, data.parentUUID, data.prefabUUID);
   }
 
+  Targets operator()(const SubtreeData& data) const
+  {
+    auto targets = creationTargets(data.objectUUID, data.parentUUID, std::nullopt);
+    addSubtree(targets, nlohmann::json::parse(data.subtreeJSON));
+    return targets;
+  }
+
   Targets operator()(const AddAssetData& data) const
   {
     return { target(data.assetUUID, existenceFacet) };
@@ -231,6 +271,17 @@ struct EditCommand::TargetCollector {
   }
 };
 
+std::optional<std::vector<uuids::uuid>> subtreeUUIDs(const nlohmann::json& root)
+{
+  std::vector<uuids::uuid> uuids;
+  if (!collectUUIDs(uuids, root, 0))
+  {
+    return std::nullopt;
+  }
+
+  return uuids;
+}
+
 std::vector<EditTarget> EditCommand::targets() const
 {
   return std::visit(TargetCollector{}, m_data);
@@ -243,7 +294,7 @@ void addLiveDescendants(std::vector<EditTarget>& targets, const std::vector<Edit
   {
     const auto kind = command.kind();
     if (kind != CommandKind::addObject && kind != CommandKind::duplicateObject
-        && kind != CommandKind::instantiatePrefab)
+        && kind != CommandKind::instantiatePrefab && kind != CommandKind::pasteObject)
     {
       continue;
     }

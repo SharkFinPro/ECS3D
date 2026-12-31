@@ -1,4 +1,5 @@
 #include "RecordEdits.h"
+#include "EditDependencies.h"
 #include "RecordTerrainEdits.h"
 #include "AssetWireType.h"
 #include "Replication.h"
@@ -19,6 +20,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <unordered_set>
 #include <uuid.h>
 #include <vector>
 
@@ -115,6 +117,38 @@ namespace {
     parent = view.getObjectByUUID(parsed.value());
 
     return parent != nullptr;
+  }
+
+  // The authority refuses a body naming a uuid twice or one already in use, and undoing an entry recorded for
+  // such a paste would remove the object that holds it.
+  bool areUnused(const ObjectManager& view, const std::vector<uuids::uuid>& uuids)
+  {
+    std::unordered_set<uuids::uuid> seen;
+
+    return std::ranges::all_of(uuids, [&](const uuids::uuid& uuid) {
+      return !view.getObjectByUUID(uuid) && seen.insert(uuid).second;
+    });
+  }
+
+  // A restoreObject the editor sends is a paste. One with an "adopt" list only ever comes from an undo.
+  std::optional<EditCommand> commandForPaste(const nlohmann::json& edit, const ObjectManager& view)
+  {
+    const auto body = edit.find("body");
+    const auto indexField = edit.find("index");
+    if (edit.contains("adopt") || body == edit.end() || indexField == edit.end())
+    {
+      return std::nullopt;
+    }
+
+    const auto index = replication::parseIndexField(*indexField);
+    const auto uuids = subtreeUUIDs(*body);
+    std::shared_ptr<Object> parent;
+    if (!index || !uuids || !areUnused(view, *uuids) || !resolveParent(edit, view, parent))
+    {
+      return std::nullopt;
+    }
+
+    return EditCommand::pasteObject(uuids->front(), uuidOf(parent), *index, *body);
   }
 
   std::optional<EditCommand> commandForRemoveComponent(const nlohmann::json& edit,
@@ -339,6 +373,11 @@ std::optional<EditCommand> commandForSceneEdit(const nlohmann::json& edit, const
                                           appendedIndex(view, parent), prefab->body);
   }
 
+  if (op == "restoreObject")
+  {
+    return commandForPaste(edit, view);
+  }
+
   // Every other op targets an object that has to be in the view for its before state to be readable.
   const auto objectUUID = parseUUIDField(edit, "object");
   if (!objectUUID.has_value())
@@ -356,6 +395,12 @@ std::optional<EditCommand> commandForSceneEdit(const nlohmann::json& edit, const
   {
     return EditCommand::removeObject(objectUUID.value(), uuidOf(object->getParent()),
                                      indexOfSibling(view, object), object->serialize());
+  }
+
+  if (op == "removeSubtree")
+  {
+    return EditCommand::cutObject(objectUUID.value(), uuidOf(object->getParent()),
+                                  indexOfSibling(view, object), object->serialize());
   }
 
   if (op == "renameObject")

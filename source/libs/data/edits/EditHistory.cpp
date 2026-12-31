@@ -31,6 +31,19 @@ namespace {
     return bytes;
   }
 
+  // The verb for a group of one structural kind, or null for a kind with none.
+  const char* groupVerb(const CommandKind kind)
+  {
+    switch (kind)
+    {
+      case CommandKind::removeObject: return "Delete";
+      case CommandKind::duplicateObject: return "Duplicate";
+      case CommandKind::pasteObject: return "Paste";
+      case CommandKind::cutObject: return "Cut";
+      default: return nullptr;
+    }
+  }
+
   std::string describeGroup(const std::vector<EditCommand>& entry, const ObjectManager& objectManager,
                             const AssetRegistry* assetRegistry)
   {
@@ -45,14 +58,9 @@ namespace {
 
     const auto count = std::to_string(entry.size());
 
-    if (allOfKind(CommandKind::removeObject))
+    if (const auto verb = groupVerb(entry.front().kind()); verb && allOfKind(entry.front().kind()))
     {
-      return "Delete " + count + " Objects";
-    }
-
-    if (allOfKind(CommandKind::duplicateObject))
-    {
-      return "Duplicate " + count + " Objects";
+      return std::string(verb) + " " + count + " Objects";
     }
 
     if (allOfKind(CommandKind::componentEdit))

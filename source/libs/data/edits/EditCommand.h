@@ -47,6 +47,8 @@ enum class CommandKind {
   removeComponent,
   duplicateObject,
   instantiatePrefab,
+  pasteObject,
+  cutObject,
   addAsset,
   replaceAsset,
   renameAsset,
@@ -168,6 +170,15 @@ public:
                                                      const uuids::uuid& instanceUUID,
                                                      const std::optional<uuids::uuid>& parentUUID,
                                                      std::size_t siblingIndex, std::string prefabBody);
+
+  // A pasted subtree arriving (a restoreObject with fresh uuids) and one leaving (a removeSubtree), each the other's
+  // reverse. subtree is the root's Object::serialize() blob, objectUUID its uuid.
+  [[nodiscard]] static EditCommand pasteObject(const uuids::uuid& objectUUID,
+                                               const std::optional<uuids::uuid>& parentUUID,
+                                               std::size_t siblingIndex, const nlohmann::json& subtree);
+  [[nodiscard]] static EditCommand cutObject(const uuids::uuid& objectUUID,
+                                             const std::optional<uuids::uuid>& parentUUID,
+                                             std::size_t siblingIndex, const nlohmann::json& subtree);
 
   // terrain is set only for a Terrain asset, whose volume lives outside the registry: undo removes the asset and
   // redo brings it back with those chunks (HistoryOutcome::terrainRestore). Throws std::invalid_argument when the
@@ -314,8 +325,8 @@ public:
   // which is not always this one - e.g. an addObject redo can conflict on its parent instead.
   [[nodiscard]] uuids::uuid primaryUUID() const;
 
-  // Everything this command touches (EditDependencies.cpp). Throws on a removeObject whose stored subtree does not
-  // parse.
+  // Everything this command touches (EditDependencies.cpp). Throws on a removeObject, pasteObject or cutObject whose
+  // stored subtree does not parse.
   [[nodiscard]] std::vector<EditTarget> targets() const;
 
   // A human-readable one-line description of this command ("Rename Cube", "Edit Transform", "Delete Asset
@@ -330,6 +341,14 @@ public:
   [[nodiscard]] friend bool operator==(const EditCommand&, const EditCommand&) = default;
 
 private:
+  [[nodiscard]] static EditCommand subtreeCommand(CommandKind kind, const uuids::uuid& objectUUID,
+                                                  const std::optional<uuids::uuid>& parentUUID,
+                                                  std::size_t siblingIndex, const nlohmann::json& subtree);
+  // The three below are for pasteObject and cutObject only.
+  [[nodiscard]] bool removesSubtree(bool forUndo) const;
+  [[nodiscard]] Validation validateSubtree(const ObjectManager& objectManager, bool forUndo) const;
+  [[nodiscard]] nlohmann::json buildSubtreeJSON(bool forUndo) const;
+
   [[nodiscard]] Validation validateSceneScriptUndo(const SceneAsset* scene) const;
   [[nodiscard]] Validation validateSceneScriptRedo(const SceneAsset* scene) const;
   [[nodiscard]] nlohmann::json buildSceneScriptUndoJSON() const;
@@ -431,6 +450,15 @@ private:
     friend bool operator==(const InstantiatePrefabData&, const InstantiatePrefabData&) = default;
   };
 
+  struct SubtreeData {
+    uuids::uuid objectUUID;
+    std::optional<uuids::uuid> parentUUID;
+    std::size_t siblingIndex = 0;
+    std::string subtreeJSON;
+
+    friend bool operator==(const SubtreeData&, const SubtreeData&) = default;
+  };
+
   struct AddAssetData {
     uuids::uuid assetUUID;
     AssetType type = AssetType::Unknown;
@@ -524,7 +552,7 @@ private:
                                    RemoveComponentData, DuplicateObjectData, InstantiatePrefabData,
                                    AddAssetData, ReplaceAssetData, RenameAssetData, RemoveAssetData,
                                    AddSceneScriptData, RemoveSceneScriptData, ReorderSceneScriptData,
-                                   SetSceneScriptFieldsData, TerrainStrokeData>;
+                                   SetSceneScriptFieldsData, TerrainStrokeData, SubtreeData>;
 
   // targets(), one overload per data type.
   struct TargetCollector;

@@ -302,7 +302,7 @@ connection. A play server ignores them.
 
 ## Structural sceneEdit ops
 
-`sceneEdit` also carries two ops for undoing a deletion: `removeSubtree` deletes an object and its whole
+`sceneEdit` also carries two ops for undo and for cut and paste: `removeSubtree` deletes an object and its whole
 subtree immediately, promoting nothing, unlike `removeObject` (which promotes the removed object's
 children to its own parent in the same call - `applyStructuralEdit`'s `removeObject` branch calls
 `ObjectManager::deleteObjectsMarkedForDeletion` itself rather than waiting for the next tick, the way a

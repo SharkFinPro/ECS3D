@@ -156,6 +156,7 @@ add_executable(${PROJECT_NAME}
   FiniteRendererValuesTest.cpp
   EditHistoryRoundTripTest.cpp
   EditHistoryRoundTripSubtreeTest.cpp
+  EditHistorySubtreeTest.cpp
   EditHistoryLabelTest.cpp
   EditHistoryRefusalKindsTest.cpp
   EditHistoryRefusalTest.cpp
