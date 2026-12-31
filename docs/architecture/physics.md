@@ -72,6 +72,34 @@ contacts handed to the solver), `ContactSolver` (the response) and the narrow ph
   previous tick's solve recorded: integration hands each tick's record on to the next and clears it. The support
   normal is the flattest upward contact normal that carried load, world up when there was none.
 
+### Kinematic bodies
+
+A `RigidBody` with `kinematic` set is static geometry that has a velocity. Only its owner moves it: by its velocity
+and angular velocity, or by writing its transform (a script, the editor). Forces, gravity, damping,
+contacts, joints, axis locks and the center of mass have no effect on it, it turns about its transform position, it
+is never falling and never asleep, and its contacts and joints treat it as infinitely heavy. It is bounced off by
+bounciness alone, as static geometry is. A static surface (terrain or a static mesh) stays where it is, whatever its
+body says.
+
+- **What is felt.** `PhysicsSystem` steps kinematic bodies before the others (`KinematicMotion.h`), and the solver
+  reads the step's record (`RigidBody::KinematicStep`): the velocities the body has now, plus any move of its
+  transform since its last step that the step did not make. A velocity set in one tick therefore moves it from the
+  next, after the solve has seen it, so what rides or is pushed by it moves by the same amount in the same tick.
+  A written transform is only seen once it has happened, so what it carries trails a change by one tick of movement.
+  A write faster than `maxCarriedSpeed` (40 m/s) or `maxCarriedTurnRate` (2000 degrees per second) is a teleport and
+  carries nothing; the velocity fields have no limit.
+- **Riders keep their momentum.** A platform that stops or starts downward faster than gravity leaves what stood on
+  it in flight. Friction carries a rider sideways up to its limit. Where a kinematic body turns about the contact
+  normal, as under a rider on a turntable, the solver gives the contact the arc the other side's center moves along
+  (`arcOf`), or the rider would creep outward.
+  A spin of more than a whole turn a tick turns nothing.
+- **Sweeping.** Its motion stretches its broad-phase bounds as a velocity does, so a fast pusher meets a thin body
+  and a fast body meets a thin moving wall. Rotation is not swept, and neither is a first written move.
+- **Nested bodies.** A kinematic body under another body is carried by its parent's transform and moves by its own
+  velocities, which are in world space. What it touches feels both, the parent's part a step late.
+- **Pairs.** Against static geometry or another kinematic body it is not tested, as two static colliders are not:
+  no response and no events. A joint between it and static geometry or the world holds nothing.
+
 ### Physics materials
 
 A `PhysicsMaterial` asset holds a friction (0 to 1000) and a bounciness (0 to 1) that replace those of whatever uses
@@ -93,8 +121,8 @@ none and is logged once.
 
 `CollisionSystem` sweeps and prunes in minX order. Each collider's bounds are stretched by its body's velocity, so a
 pair that meets within the tick is found before it overlaps. Each edge scans forward only and tests a pair once,
-from its lower-indexed edge, when either side is dynamic. A pair whose colliders resolve to the same rigid body, or
-where one object is an ancestor of the other, is skipped before the narrow phase, and so is a pair whose layers do
+from its lower-indexed edge, when either side is dynamic (a body that is not kinematic). A pair whose colliders
+resolve to the same rigid body, or where one object is an ancestor of the other, is skipped before the narrow phase, and so is a pair whose layers do
 not collide and a pair a joint keeps apart (see [Joints](#joints)).
 
 The narrow phase is not symmetric in its arguments, so each dynamic side asks `collisions::intersects` with itself
@@ -523,9 +551,18 @@ ray test is watertight, so a ray along a shared edge or through a shared vertex 
 tie between triangles goes to the lower index. Under a zero scale that turns a triangle into a line, a ray does not meet it. A sphere overlaps when any triangle comes within its radius, from
 either side. Its bounds in the query tree are those of its triangles' box in the world.
 
-`overlapShape` with a box or capsule (`queries/MeshShapeQueries`) tests each triangle near the shape exactly, from
-either side: a box by the separating axes, a capsule by the distance from its core to the triangle. Shape casts do not
-meet a mesh yet.
+`overlapShape` and `shapeCast` (`queries/MeshShapeQueries`) take each triangle near the shape or its path exactly: a
+box by the separating axes over the whole cast, a sphere as a ray against the triangle rounded by its radius, and a
+capsule as the same ray against the prism the triangle sweeps along the capsule's core. A shape that touches a
+triangle from either side overlaps, so a cast from there hits at distance 0. Otherwise a cast meets the mesh from in
+front only, judged per touch: among the triangles touched at once, one must not be left through its front (as a ray
+requires) and one, the same or another folded behind it along an outward edge, must have the contact on its front. A
+single triangle is both at a face; at an edge sharper than a right angle two share the work, so a closed mesh is not
+passed through there. A cast passes through a face it comes at from behind, and does not meet the rim of an open
+single-faced sheet while moving even slightly away from its front, as a cast angled a little upward toward a floor's
+edge from above does. Among triangles touched at once the one squarest to the contact answers, which keeps a flat floor's normal at its shared
+edges and corners. A cast that starts inside a concave closed mesh can still meet a sharp inward edge or notch
+from the solid side, since the two faces there read as a touch. Contacts for bodies are not part of this.
 
 Every object carries its own copy of its mesh in a file and in a snapshot, however many share one in memory: 100 copies
 of a 100,000 triangle mesh make 240 MB of project file. A message over `TransportBackend.MaxMessageBytes` (64 MiB,

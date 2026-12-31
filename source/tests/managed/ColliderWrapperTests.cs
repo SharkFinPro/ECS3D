@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using ScriptBridge;
 using Xunit;
 
@@ -74,6 +75,28 @@ public class ColliderWrapperTests : IDisposable
       "Collider.setMask(obj-1,4294967295)",
       "Collider.setBounciness(obj-1,0.5)"
     }, FakeNatives.Calls);
+  }
+
+  [Fact]
+  public void Collider_TheMaterialCrossesAsItsUuidString()
+  {
+    var collider = new Collider(Id);
+    var stored = Marshal.StringToCoTaskMemUTF8("material-1");
+
+    try
+    {
+      FakeNatives.Set("Collider.getMaterial", stored);
+      FakeNatives.Set("Collider.setMaterial", true);
+      Assert.Equal("material-1", collider.getMaterialUUID());
+      Assert.True(collider.setMaterial("material-2"));
+    }
+    finally
+    {
+      Marshal.FreeCoTaskMem(stored);
+    }
+
+    Assert.Contains("Collider.getMaterial(obj-1)", FakeNatives.Calls);
+    Assert.Contains("Collider.setMaterial(obj-1,material-2)", FakeNatives.Calls);
   }
 
   [Fact]

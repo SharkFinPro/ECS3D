@@ -40,6 +40,7 @@ add_library(ECS3DScriptingCore
   bindings/ColliderBindings.cpp
   bindings/ColliderBindings.h
   bindings/ColliderLookup.h
+  bindings/ColliderMaterialBindings.cpp
   bindings/ColliderStaticMeshBindings.cpp
   bindings/ModelRendererBindings.cpp
   bindings/ModelRendererBindings.h
