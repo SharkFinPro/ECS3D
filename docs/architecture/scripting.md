@@ -56,10 +56,14 @@ script-spawned object joins the scene the same way a script-destroyed one leaves
 mid-iteration. The spawn bindings refuse while the `ObjectManager` is not started (a stopped scene; a paused
 one stays started), so a constructor or `stop()` on a stopped scene cannot add to the authored tree;
 (3) **sim→script events cross at the app, as plain data.** `CollisionSystem` records each tick's colliding
-pairs and diffs them into enter/stay/exit uuid-pair lists; `ServerApp` hands those to
-`ScriptSystem::dispatchCollisionEvent` (→ `onCollisionEnter/Stay/Exit` script virtuals) after the collision
-pass — the same "buffer plain data, let the app carry it" shape as pending forces, so `sim` does not link
-`scripting`. Dispatch returns before any object lookup for an object with no attached script, so contacts
+pairs and diffs them into enter/stay/exit uuid-pair lists; after the collision pass `ServerApp` walks them with
+`forEachCollisionEvent` (`CollisionEventFeed.h`), measures `contactOf` for the solid enters and stays of scripted
+pairs before any handler runs, and hands each to `ScriptSystem::dispatchCollisionEvent` with its
+`CollisionContact` (`ECS3DData`, seen from the first object; the other gets the normal and impulse negated). A solid
+pair calls `onCollisionEnter/Stay(Collision)`, whose default calls the `string` form, and `onCollisionExit(string)`;
+a trigger pair calls `onTriggerEnter/Stay/Exit(string)`, whose defaults call the `onCollision*(string)` forms. This is
+the same "buffer plain data, let the app carry it" shape as pending forces, so `sim` does not link `scripting`.
+Dispatch returns before any object lookup for an object with no attached script, so contacts
 between unscripted bodies cost nothing; (4) **sim→script *queries* cross by function-pointer injection.** Query behavior stays in a
 `sim` system (`SceneQueries`: raycast/overlapSphere; the ignored object's same-body colliders are skipped too, but a
 descendant with a rigid body of its own is not, and trigger colliders are skipped unless the script passes

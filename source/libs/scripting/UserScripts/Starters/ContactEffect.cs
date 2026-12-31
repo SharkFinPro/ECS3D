@@ -67,7 +67,35 @@ public class ContactEffect : ScriptBase
         }
     }
 
-    public override void onCollisionEnter(string otherUuid)
+    // Each ends in its base call, so a subclass that overrides the string form still hears the contact.
+    public override void onCollisionEnter(ScriptBridge.Collision collision)
+    {
+        land(collision.otherUuid, contactPoint(collision));
+        base.onCollisionEnter(collision);
+    }
+
+    public override void onCollisionStay(ScriptBridge.Collision collision)
+    {
+        touch(collision.otherUuid, contactPoint(collision));
+        base.onCollisionStay(collision);
+    }
+
+    public override void onTriggerEnter(string otherUuid)
+    {
+        land(otherUuid, null);
+        base.onTriggerEnter(otherUuid);
+    }
+
+    public override void onTriggerStay(string otherUuid)
+    {
+        touch(otherUuid, null);
+        base.onTriggerStay(otherUuid);
+    }
+
+    private static Vector3? contactPoint(ScriptBridge.Collision collision) =>
+        collision.hasContact ? collision.point : null;
+
+    private void land(string otherUuid, Vector3? at)
     {
         if (!active())
         {
@@ -80,14 +108,14 @@ public class ContactEffect : ScriptBase
         bool landing = !known || m_time - contact.lastTouch >= m_landingAfter;
         if (landing && contact.body != null)
         {
-            spawnAt(otherUuid);
+            spawnAt(otherUuid, at);
         }
 
         contact.lastTouch = m_time;
         contact.distance = 0.0f;
     }
 
-    public override void onCollisionStay(string otherUuid)
+    private void touch(string otherUuid, Vector3? at)
     {
         if (!active())
         {
@@ -103,7 +131,7 @@ public class ContactEffect : ScriptBase
 
         if (contact.body != null && m_trailSpacing > 0.0f)
         {
-            extendTrail(otherUuid, contact, contact.body.getVelocity().Length());
+            extendTrail(otherUuid, contact, contact.body.getVelocity().Length(), at);
         }
     }
 
@@ -130,7 +158,8 @@ public class ContactEffect : ScriptBase
         m_contacts[otherUuid] = contact;
         return contact;
     }
-    private void extendTrail(string otherUuid, Contact contact, float speed)
+
+    private void extendTrail(string otherUuid, Contact contact, float speed, Vector3? at)
     {
         if (speed < m_minTrailSpeed)
         {
@@ -144,22 +173,21 @@ public class ContactEffect : ScriptBase
         }
 
         // Without a token the distance waits at the spacing so the effect fires as soon as one is back.
-        contact.distance = spawnAt(otherUuid) ? contact.distance % m_trailSpacing : m_trailSpacing;
+        contact.distance = spawnAt(otherUuid, at) ? contact.distance % m_trailSpacing : m_trailSpacing;
     }
 
-    // Returns false when no effect was attempted: the bucket is empty or the body has no Transform.
-    private bool spawnAt(string otherUuid)
+    // at is the contact point, or null to find this object's surface below the body. Returns false when no effect was
+    // attempted: the bucket is empty, or there is no point and the body has no Transform.
+    private bool spawnAt(string otherUuid, Vector3? at)
     {
         ensureBucket();
-        if (m_tokens < 1.0f || !World.tryGetTransform(otherUuid, out Transform other))
+        Vector3? place = at ?? belowBody(otherUuid);
+        if (m_tokens < 1.0f || place is not Vector3 point)
         {
             return false;
         }
 
         m_tokens -= 1.0f;
-
-        Vector3 position = other.getWorldPosition();
-        Vector3 point = surfaceBelow(position, otherUuid, false) ?? surfaceBelow(position, otherUuid, true) ?? position;
 
         string id = World.spawnEffect(m_effect, point);
         if (id.Length == 0)
@@ -176,6 +204,17 @@ public class ContactEffect : ScriptBase
         }
 
         return true;
+    }
+
+    private Vector3? belowBody(string otherUuid)
+    {
+        if (m_tokens < 1.0f || !World.tryGetTransform(otherUuid, out Transform other))
+        {
+            return null;
+        }
+
+        Vector3 position = other.getWorldPosition();
+        return surfaceBelow(position, otherUuid, false) ?? surfaceBelow(position, otherUuid, true) ?? position;
     }
 
     // This object's surface under the body, or null when the ray meets something else first. Triggers are asked for

@@ -255,6 +255,7 @@ add_executable(${PROJECT_NAME}
   ScriptBindingGapsTest.cpp
   ScriptedPlayerTest.cpp
   CollisionContactTest.cpp
+  CollisionEventFeedTest.cpp
   CollisionEventTest.cpp
   CollisionLoopFailureTest.cpp
   CollisionProfileTest.cpp

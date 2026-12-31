@@ -31,7 +31,7 @@ full notes are in [docs/architecture/scripting.md](../../../docs/architecture/sc
 - A spawned object has script instances while still in `getPendingAdditions()`, so a loop that looks for
   instances (orphan sweep, field sync, stop) has to include that list.
 - Scripts reach `sim` only through data: forces queue on the `RigidBody`, queries arrive as function pointers
-  `ServerApp` injects into `BindingContext`, and collision events arrive as plain uuid pairs. This library does not
-  link `sim`.
+  `ServerApp` injects into `BindingContext`, and collision events arrive as uuid pairs with plain contact data. This
+  library does not link `sim`.
 - On the managed side, `ScriptBase` (object scripts) and `SceneScript` (scene scripts) share `ScriptInstance`.
   `ScriptBridge/` builds through CMake only, and its tests live in `source/tests/managed/`.

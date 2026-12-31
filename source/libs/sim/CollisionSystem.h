@@ -120,8 +120,9 @@ public:
   void fixedUpdate(const ObjectManager& objectManager, float dt);
 
   // Collision events for the most recent tick, diffed against the tick before it. enters = pairs new
-  // this tick, stays = pairs present both ticks, exits = pairs gone this tick. Sorted; consumed by the
-  // app to dispatch onCollisionEnter/Stay/Exit into scripts.
+  // this tick, stays = pairs present both ticks, exits = pairs gone this tick. A pair that turned from trigger to
+  // solid or back exits as the old kind and enters as the new. Sorted; consumed by the app to dispatch collision
+  // and trigger events into scripts.
   [[nodiscard]] const std::vector<CollisionPair>& getCollisionEnters() const { return m_enters; }
   [[nodiscard]] const std::vector<CollisionPair>& getCollisionStays() const { return m_stays; }
   [[nodiscard]] const std::vector<CollisionPair>& getCollisionExits() const { return m_exits; }

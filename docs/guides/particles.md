@@ -131,11 +131,11 @@ public class SparkOnHit : ScriptBase
     [ParticleEffectReference]
     private string m_effect = "";
 
-    public override void onCollisionEnter(string otherUuid)
+    public override void onCollisionEnter(Collision collision)
     {
-        if (m_effect.Length > 0)
+        if (m_effect.Length > 0 && collision.hasContact)
         {
-            World.spawnEffect(m_effect, transform.getWorldPosition());
+            World.spawnEffect(m_effect, collision.point);
         }
     }
 }

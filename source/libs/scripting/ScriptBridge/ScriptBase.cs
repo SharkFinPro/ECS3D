@@ -56,10 +56,17 @@ public abstract class ScriptBase : ScriptInstance
                                      bool includeTriggers = false)
         => World.overlapSphere(center, radius, layerMask, EntityId, includeTriggers);
 
-    // Contact events, dispatched by the server after each tick's collision pass. otherUuid is the object
-    // this one is touching; onCollisionEnter fires the tick contact begins, onCollisionStay every tick it
-    // persists, onCollisionExit the tick it ends (otherUuid may already be destroyed by then).
+    // Contact events, dispatched by the server after each tick's collision pass: enter the tick contact begins, stay
+    // every tick it persists, exit the tick it ends (otherUuid may already be destroyed by then). Override either form
+    // of enter and stay; the Collision one gets solid contacts only.
+    public virtual void onCollisionEnter(Collision collision) => onCollisionEnter(collision.otherUuid);
+    public virtual void onCollisionStay(Collision collision) => onCollisionStay(collision.otherUuid);
     public virtual void onCollisionEnter(string otherUuid) {}
     public virtual void onCollisionStay(string otherUuid) {}
     public virtual void onCollisionExit(string otherUuid) {}
+
+    // The same for a pair with a trigger collider, on both of its objects.
+    public virtual void onTriggerEnter(string otherUuid) => onCollisionEnter(otherUuid);
+    public virtual void onTriggerStay(string otherUuid) => onCollisionStay(otherUuid);
+    public virtual void onTriggerExit(string otherUuid) => onCollisionExit(otherUuid);
 }

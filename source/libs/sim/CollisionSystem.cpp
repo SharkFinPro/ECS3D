@@ -983,9 +983,27 @@ void CollisionSystem::diffPairs(std::vector<CollisionPair> current)
   m_stays.clear();
   m_exits.clear();
 
+  std::vector<CollisionPair> kept;
   std::ranges::set_difference(current, m_previousPairs, std::back_inserter(m_enters));
-  std::ranges::set_intersection(current, m_previousPairs, std::back_inserter(m_stays));
+  std::ranges::set_intersection(current, m_previousPairs, std::back_inserter(kept));
   std::ranges::set_difference(m_previousPairs, current, std::back_inserter(m_exits));
+
+  for (const auto& pair : kept)
+  {
+    const auto& before = *std::ranges::lower_bound(m_previousPairs, pair);
+    if (before.trigger == pair.trigger)
+    {
+      m_stays.push_back(pair);
+    }
+    else
+    {
+      m_enters.push_back(pair);
+      m_exits.push_back(before);
+    }
+  }
+
+  std::ranges::sort(m_enters);
+  std::ranges::sort(m_exits);
 
   // An exit's colliders may be gone, and are not this tick's to measure.
   for (auto& pair : m_exits)

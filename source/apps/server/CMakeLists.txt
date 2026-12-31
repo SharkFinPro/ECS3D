@@ -45,6 +45,7 @@ target_link_libraries(ECS3DServerCore PUBLIC
 add_executable(${PROJECT_NAME}
   main.cpp
   BadMessageLimiter.h
+  CollisionEventFeed.h
   ServerApp.cpp
   ServerAppBroadcast.cpp
   ServerAppEdits.cpp
