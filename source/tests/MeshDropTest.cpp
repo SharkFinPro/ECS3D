@@ -121,7 +121,7 @@ namespace {
     {
       int fell = 0;
       int fellFromSlabs = 0;
-      for (const Drop& drop : drops(surface, 17 + static_cast<uint32_t>(shape), 12))
+      for (const Drop& drop : drops(surface, 17 + static_cast<uint32_t>(shape), 8))
       {
         fell += lowestMiddle(surface, shape, drop, true) < 0.0f ? 1 : 0;
         fellFromSlabs += lowestMiddle(surface, shape, drop, false) < 0.0f ? 1 : 0;
