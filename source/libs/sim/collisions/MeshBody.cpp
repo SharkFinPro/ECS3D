@@ -154,6 +154,20 @@ namespace collisions::detail {
       return point;
     }
 
+    // As the cylinder's own support, but still a furthest point when the direction is all but along the axis, where
+    // what rounding leaves of its sideways part points anywhere.
+    [[nodiscard]] glm::vec3 rimPoint(const CylinderSupport& cylinder, const glm::vec3& direction)
+    {
+      const float along = glm::dot(direction, cylinder.axis);
+      const glm::vec3 cap = cylinder.center + cylinder.axis * (along >= 0.0f ? cylinder.halfHeight
+                                                                             : -cylinder.halfHeight);
+      glm::vec3 sideways = direction - cylinder.axis * along;
+      sideways -= cylinder.axis * glm::dot(sideways, cylinder.axis);
+      const float length = glm::length(sideways);
+
+      return length > 1e-5f ? cap + sideways * (cylinder.radius / length) : cap;
+    }
+
     void cylinderFeature(const CylinderSupport& cylinder, const glm::vec3& normal, std::vector<glm::vec3>& out)
     {
       const float alignment = glm::dot(cylinder.axis, normal);
@@ -276,6 +290,8 @@ namespace collisions::detail {
       m_round = true;
     }
 
+    m_rim = type == ColliderType::cylinderCollider;
+
     const auto& box = collider.getBoundingBox();
     m_center = glm::vec3(box.minX + box.maxX, box.minY + box.maxY, box.minZ + box.maxZ) * 0.5f;
     m_feature.reserve(rimSides);
@@ -283,6 +299,10 @@ namespace collisions::detail {
 
   glm::vec3 MeshBody::corePoint(const glm::vec3& direction) const
   {
+    if (m_collider.getColliderType() == ColliderType::cylinderCollider)
+    {
+      return rimPoint(static_cast<CylinderCollider&>(m_collider).getWorldSupport(), direction);
+    }
     if (!m_round)
     {
       return m_shape.furthestPoint(direction);
@@ -532,8 +552,10 @@ namespace collisions::detail {
       }
       if (m_round || m_collider.getColliderType() == ColliderType::cylinderCollider)
       {
-        // Out from the core to a corner, square to the core.
-        const glm::vec3 core = m_round ? closestPointOnSegment(triangle[edge], m_start, m_end) : m_center;
+        // Out from the core to a corner, square to a cylinder's axis.
+        const glm::vec3 core = m_round ? closestPointOnSegment(triangle[edge], m_start, m_end)
+                                       : m_center + m_faceNormals.front() *
+                                           glm::dot(triangle[edge] - m_center, m_faceNormals.front());
         offer(triangle[edge] - core);
       }
     }

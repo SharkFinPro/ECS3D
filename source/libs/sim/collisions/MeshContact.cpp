@@ -47,12 +47,12 @@ namespace collisions {
       size_t first;
       size_t count;
       std::array<glm::vec3, 3> corners; // of its triangle
+      bool dropped = false;
     };
 
     // Kept by each thread so that a triangle costs no allocation.
     struct Scratch {
       std::vector<Touch> touches;
-      std::vector<Touch> doubtful;
       std::vector<Candidate> points;
       std::vector<glm::vec3> polygon;
       std::vector<glm::vec3> clipped;
@@ -216,47 +216,63 @@ namespace collisions {
       return furthest - glm::dot(body.surfacePoint(-direction), direction);
     }
 
-    struct WayOff {
-      glm::vec3 normal;
-      float depth;
-      float shortest; // over every way in front of the face, whatever its edges allow
-    };
-
     // Whether the axis is the better of the two answers. Directions equally short are told apart by themselves, so
     // their order does not count.
-    [[nodiscard]] bool isShorter(const Face& face, const glm::vec3& axis, const float depth, const WayOff& best,
-                                 const float alongFace)
+    [[nodiscard]] bool isShorter(const Face& face, const glm::vec3& axis, const float depth,
+                                 const std::pair<glm::vec3, float>& best, const float alongFace)
     {
-      if (depth < best.depth - depthTie)
+      if (depth < best.second - depthTie)
       {
         return depth < alongFace - detail::dedupeDistance;
       }
 
-      return best.normal != face.normal && depth <= best.depth + depthTie &&
-             std::make_tuple(axis.x, axis.y, axis.z) >
-               std::make_tuple(best.normal.x, best.normal.y, best.normal.z);
+      return best.first != face.normal && depth <= best.second + depthTie &&
+             std::make_tuple(axis.x, axis.y, axis.z) > std::make_tuple(best.first.x, best.first.y, best.first.z);
+    }
+
+    // A rim's curve has a way off between the listed ones, so those are searched about for a shorter.
+    void refine(const Query& query, const Face& face, std::pair<glm::vec3, float>& best)
+    {
+      for (float step = 0.2f; step > 2e-3f; step *= 0.5f)
+      {
+        const glm::vec3 seed = std::abs(best.first.x) < 0.9f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0);
+        const glm::vec3 side = glm::normalize(glm::cross(best.first, seed));
+        const glm::vec3 other = glm::cross(best.first, side);
+        for (const glm::vec3& turn : { side, -side, other, -other })
+        {
+          const glm::vec3 axis = glm::normalize(best.first + turn * step);
+          const float depth = depthAlong(query.body, face.corners, axis);
+          if (depth < best.second - depthTie && isAllowed(face, axis))
+          {
+            best = { axis, depth };
+          }
+        }
+      }
     }
 
     // The least move that takes the body off the triangle, over the face's normal and the directions its edges allow.
-    [[nodiscard]] WayOff shortestWayOff(const Query& query, const Face& face)
+    [[nodiscard]] std::pair<glm::vec3, float> shortestWayOff(const Query& query, const Face& face)
     {
       const float alongFace = depthAlong(query.body, face.corners, face.normal);
-      WayOff best{ face.normal, alongFace, alongFace };
+      std::pair<glm::vec3, float> best{ face.normal, alongFace };
+      // With no outer edge every other direction leans over an inner one.
+      if (!hasOuterEdge(face))
+      {
+        return best;
+      }
+
       query.body.axes(face.corners, query.scratch.axes);
       for (const auto& axis : query.scratch.axes)
       {
-        if (glm::dot(axis, face.normal) < -leanTolerance)
-        {
-          continue;
-        }
-
         const float depth = depthAlong(query.body, face.corners, axis);
-        best.shortest = std::min(best.shortest, depth);
         if (isShorter(face, axis, depth, best, alongFace) && isAllowed(face, axis))
         {
-          best.normal = axis;
-          best.depth = depth;
+          best = { axis, depth };
         }
+      }
+      if (query.body.hasRim())
+      {
+        refine(query, face, best);
       }
 
       return best;
@@ -370,7 +386,8 @@ namespace collisions {
       polygon.assign({ face.corners[support == 6u ? 1 : 0], face.corners[support == 3u ? 1 : 2] });
       for (size_t i = 0; i < feature.size() && !polygon.empty(); ++i)
       {
-        const glm::vec3 side = glm::cross(across, feature[(i + 1) % feature.size()] - feature[i]);
+        // Square to the normal, the direction the points are then taken to the body's side along.
+        const glm::vec3 side = glm::cross(touch.normal, feature[(i + 1) % feature.size()] - feature[i]);
         const float winding = glm::dot(side, feature[(i + 2) % feature.size()] - feature[i]);
         clipBy(query.scratch, feature[i], glm::normalize(winding < 0.0f ? -side : side));
       }
@@ -421,21 +438,10 @@ namespace collisions {
     // The body overlaps the triangle.
     void collectOverlap(const Query& query, const Face& face)
     {
-      const auto [normal, depth, shortest] = shortestWayOff(query, face);
-      if (!(depth > 0.0f))
+      const auto [normal, depth] = shortestWayOff(query, face);
+      if (depth > 0.0f)
       {
-        return;
-      }
-
-      const Touch touch = touchOf(query, face, normal, depth, query.body.surfacePoint(-normal));
-      // Much longer than a way the edges forbid: the overlap may be the neighbor's to answer.
-      if (depth > shortest + detail::dedupeDistance)
-      {
-        query.scratch.doubtful.push_back(touch);
-      }
-      else
-      {
-        query.scratch.touches.push_back(touch);
+        report(query, face, normal, depth, query.body.surfacePoint(-normal));
       }
     }
 
@@ -460,7 +466,9 @@ namespace collisions {
         return;
       }
 
-      report(query, face, *direction, -nearest.distance, nearest.point + nearest.normal * nearest.distance);
+      const glm::vec3 witness = *direction == nearest.normal ? nearest.point + nearest.normal * nearest.distance
+                                                             : query.body.surfacePoint(-*direction);
+      report(query, face, *direction, -nearest.distance, witness);
     }
 
     // One triangle against the body, by themselves: its distance and direction, whatever the others are.
@@ -498,46 +506,50 @@ namespace collisions {
     }
 
     // Whether the plane that other holds the body behind already keeps all of touch's triangle off it. One that pushes
-    // the same way is not: it merges, and brings its points.
+    // the same way no deeper is not: it merges, and brings its points.
     [[nodiscard]] bool isImplied(const Query& query, const Touch& touch, const Touch& other)
     {
-      return glm::dot(other.normal, touch.normal) < sameDirectionCosine &&
+      const bool merges = glm::dot(other.normal, touch.normal) >= sameDirectionCosine &&
+                          touch.depth <= other.depth + detail::dedupeDistance;
+
+      return &other != &touch && !merges &&
              depthAlong(query.body, touch.corners, other.normal) <= other.depth + detail::dedupeDistance;
     }
 
-    // Drops each touch a deeper one already answers for, as at the end of a segmented rim, and then each doubtful one
-    // that what is left answers for.
+    // One push for one overlap: drops each touch whose triangle another's plane already keeps off the body. Shallow
+    // ones answer for deep ones first, as out through the near side of a solid. Then a deep one may answer for one
+    // that leans off its triangle's face, as the last stretch of a rim does for the vertex before it.
     void dropImplied(const Query& query)
     {
       auto& touches = query.scratch.touches;
       std::ranges::sort(touches, [](const Touch& a, const Touch& b)
       {
-        return std::make_tuple(-a.depth, a.normal.x, a.normal.y, a.normal.z) <
-               std::make_tuple(-b.depth, b.normal.x, b.normal.y, b.normal.z);
+        return std::make_tuple(a.depth, a.normal.x, a.normal.y, a.normal.z) <
+               std::make_tuple(b.depth, b.normal.x, b.normal.y, b.normal.z);
       });
 
       size_t kept = 0;
-      const auto isAnswered = [&](const Touch& touch)
-      {
-        return std::any_of(touches.begin(), touches.begin() + static_cast<std::ptrdiff_t>(kept),
-                           [&](const Touch& other) { return isImplied(query, touch, other); });
-      };
       for (size_t i = 0; i < touches.size(); ++i)
       {
-        if (!isAnswered(touches[i]))
+        const auto end = touches.begin() + static_cast<std::ptrdiff_t>(kept);
+        if (std::none_of(touches.begin(), end,
+                         [&](const Touch& other) { return isImplied(query, touches[i], other); }))
         {
           touches[kept++] = touches[i];
         }
       }
       touches.resize(kept);
 
-      for (const auto& touch : query.scratch.doubtful)
+      for (auto& touch : touches)
       {
-        if (!isAnswered(touch))
+        const bool leans = touch.normal != glm::normalize(glm::cross(touch.corners[1] - touch.corners[0],
+                                                                      touch.corners[2] - touch.corners[0]));
+        touch.dropped = leans && std::ranges::any_of(touches, [&](const Touch& other)
         {
-          touches.push_back(touch);
-        }
+          return !other.dropped && isImplied(query, touch, other);
+        });
       }
+      std::erase_if(touches, [](const Touch& touch) { return touch.dropped; });
     }
 
     // How far the touch's direction has to push to keep the body out over the tick.
@@ -613,7 +625,6 @@ namespace collisions {
     {
       static thread_local Scratch scratch;
       scratch.touches.clear();
-      scratch.doubtful.clear();
       scratch.points.clear();
 
       const auto geometry = mesh.getMesh();
