@@ -55,8 +55,9 @@ only the matches while searching, and the header shows the selected count unless
 beside the label; Ctrl+A is panel-local, not a `KeybindTable` action. The header's search field filters the tree
 by name (headless `ObjectTreeSearch.h`, rebuilt each frame): it shows every match and its ancestors, the latter
 dimmed unless they match too, keeps its own open state so the user's survives it, and drops the between-rows drop
-zones, whose indices count hidden siblings. A row's Delete and Duplicate leave out selected objects the search
-hides (the Delete and Ctrl+D keybinds take the whole selection), and creating an object clears the search.
+zones, whose indices count hidden siblings. A row's Cut, Copy, Duplicate and Delete leave out selected
+objects the search hides (the keybinds and the Edit menu take the whole selection), and creating or pasting an
+object clears the search.
 `revealObject`, which a viewport pick and a newly placed terrain call, opens the object's ancestors and scrolls its
 row into view on the next frame the window submits its items, clearing a search that hides it. Emptying the search
 field calls it for the selected object once the field is no longer active, unless a click in the panel ended the
@@ -356,13 +357,15 @@ A paste reports through the same committed-edit callbacks as a widget gesture, s
 objects it changes. A component that refuses the values is restored.
 
 `ObjectClipboard.h` (also headless) does the same for whole objects. Each entry holds a top-most object's
-`serialize()`, its parent's uuid and its world placement, which is left out when it is not finite. A paste refuses the
-whole text unless every tree has the expected shape and loads into a scratch `ObjectManager` within `maxObjectDepth`,
-and the finished edit is within `maxCreatedObjectBytes`. A copy is refused
-unless its text passes a paste at the scene root. Under the recorded parent the local transform is kept,
+`serialize()`, its parent's uuid and its world placement, which is left out when it is not finite. A paste refuses
+the whole text unless every tree has the expected shape and loads into a scratch `ObjectManager` within
+`maxObjectDepth`, and the finished edit is within `maxCreatedObjectBytes`. A copy is refused unless its text passes
+a paste at the scene root, and the reason is logged. Under the recorded parent the local transform is kept,
 elsewhere the world placement. Every object takes a new uuid, and each string in the pasted components and scripts
 that names a copied object's uuid follows it; other references are kept. The result is one `restoreObject`, or a
-batch of them, and a cut is `removeSubtree`, so each is one undo step ([undo-redo.md](undo-redo.md)).
+batch of them, and a cut is `removeSubtree`, so each is one undo step ([undo-redo.md](undo-redo.md)). Copy and Cut
+do nothing without an object selection, a read-only view only copies, and a cut removes nothing unless the clipboard
+reads back the copied text.
 
 ## Asset names
 

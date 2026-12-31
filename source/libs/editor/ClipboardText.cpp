@@ -1,5 +1,6 @@
 #include "ClipboardText.h"
 #include <EditBroadcast.h>
+#include <cstddef>
 #include <utility>
 
 namespace {
@@ -10,17 +11,46 @@ namespace {
     return { std::nullopt, std::move(error) };
   }
 
-  // Discarded when the text is not JSON. The limit is checked while parsing, before anything copies the content.
-  nlohmann::json parseBounded(const std::string_view text, bool& tooDeep)
+  // The position of the quote that ends the string opened at `open`, or past the end without one.
+  std::size_t closingQuote(const std::string_view text, const std::size_t open)
   {
-    const auto limitNesting = [&tooDeep](const int depth, const nlohmann::json::parse_event_t event, nlohmann::json&) {
-      const bool opens = event == nlohmann::json::parse_event_t::object_start
-                         || event == nlohmann::json::parse_event_t::array_start;
-      tooDeep = tooDeep || (opens && depth >= clipboardText::maxNesting);
-      return !tooDeep;
-    };
+    std::size_t i = open + 1;
+    for (; i < text.size() && text[i] != '"'; ++i)
+    {
+      if (text[i] == '\\')
+      {
+        ++i;
+      }
+    }
 
-    return nlohmann::json::parse(text, limitNesting, false);
+    return i;
+  }
+
+  // Scanned rather than given to the parser as a callback, which makes parsing many siblings quadratic.
+  bool nestsTooDeeply(const std::string_view text)
+  {
+    int depth = 0;
+    for (std::size_t i = 0; i < text.size(); ++i)
+    {
+      const char c = text[i];
+      if (c == '"')
+      {
+        i = closingQuote(text, i);
+      }
+      else if (c == '{' || c == '[')
+      {
+        if (++depth > clipboardText::maxNesting)
+        {
+          return true;
+        }
+      }
+      else if (c == '}' || c == ']')
+      {
+        --depth;
+      }
+    }
+
+    return false;
   }
 
   bool isEnvelope(const nlohmann::json& data)
@@ -81,13 +111,13 @@ namespace clipboardText {
       return refused("The clipboard holds more than 32 MiB.");
     }
 
-    bool tooDeep = false;
-    auto data = parseBounded(text, tooDeep);
-    if (tooDeep)
+    // Checked before anything copies the content.
+    if (nestsTooDeeply(text))
     {
       return refused("The clipboard holds data nested too deeply.");
     }
 
-    return openEnvelope(std::move(data), kind);
+    // Discarded when the text is not JSON.
+    return openEnvelope(nlohmann::json::parse(text, nullptr, false), kind);
   }
 }

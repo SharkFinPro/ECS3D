@@ -2,6 +2,7 @@
 #include <scenes/SceneManager.h>
 #include <scenes/SceneAsset.h>
 #include <objects/ObjectManager.h>
+#include <ObjectGUIManager.h>
 #include <Keybinds.h>
 #include <imgui.h>
 #include <optional>
@@ -106,10 +107,37 @@ void EditorApp::displayUndoRedoMenuItem(const bool isUndo, const std::optional<s
   ImGui::EndDisabled();
 }
 
-void EditorApp::displayEditMenuItems()
+const ObjectManager* EditorApp::currentObjects() const
 {
   const auto scene = m_sceneManager->getCurrentScene();
-  const auto* objectManager = scene ? scene->getObjectManager().get() : nullptr;
+  return scene ? scene->getObjectManager().get() : nullptr;
+}
+
+void EditorApp::displayClipboardMenuItems(const ObjectManager* objectManager)
+{
+  const auto item = [this](const char* label, const EditorAction action, const bool enabled) {
+    const std::string shortcut = shortcutFor(*m_keybindTable, action);
+    return ImGui::MenuItem(label, shortcut.empty() ? nullptr : shortcut.c_str(), false, enabled);
+  };
+
+  const bool loaded = objectManager != nullptr;
+  if (item("Cut", EditorAction::cutSelection, loaded && m_objectGUIManager->canCutSelection()))
+  {
+    m_objectGUIManager->cutSelection(objectManager);
+  }
+  if (item("Copy", EditorAction::copySelection, loaded && m_objectGUIManager->canCopySelection()))
+  {
+    m_objectGUIManager->copySelection(objectManager);
+  }
+  if (item("Paste", EditorAction::pasteClipboard, m_objectGUIManager->canPaste(objectManager)))
+  {
+    m_objectGUIManager->pasteClipboard(objectManager);
+  }
+}
+
+void EditorApp::displayEditMenuItems()
+{
+  const auto* objectManager = currentObjects();
 
   const auto undoLabel = objectManager
     ? m_playHistory.current().nextUndoLabel(*objectManager, m_assetRegistry.get())
@@ -125,4 +153,7 @@ void EditorApp::displayEditMenuItems()
 
   displayUndoRedoMenuItem(true, undoLabel, canActOnHistoryItem(undoLabel, m_serverEditable, requestInFlight));
   displayUndoRedoMenuItem(false, redoLabel, canActOnHistoryItem(redoLabel, m_serverEditable, requestInFlight));
+
+  ImGui::Separator();
+  displayClipboardMenuItems(objectManager);
 }

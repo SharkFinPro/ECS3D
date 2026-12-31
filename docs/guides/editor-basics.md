@@ -18,11 +18,18 @@ The "Objects" panel is the hierarchy: every object in the current scene, as a tr
 - The search box at the top filters the tree by name, ignoring case. Matches show with their parents expanded;
   a parent that does not match is dimmed. Clearing the box puts the tree back as you left it, and once you leave
   the box the selected object's row is expanded into view. Creating an object clears the search.
-- While a search is active, a row's Delete and Duplicate skip selected objects the search hides. The Delete and
-  Ctrl+D keys still act on everything selected.
+- While a search is active, a row's Cut, Copy, Duplicate and Delete skip selected objects the search hides. The
+  keys and the Edit menu still act on everything selected.
 - Selecting an object by clicking it in the viewport expands its parents and scrolls to its row. If a search is
   hiding it, the search is cleared.
-- Right-click a row for Add Child, Duplicate, Save as Prefab and Delete.
+- Right-click a row for Add Child, Cut, Copy, Paste, Paste as Child, Duplicate, Save as Prefab and Delete. A
+  read-only view offers Copy alone.
+- Ctrl+C copies the selected objects with everything inside them, Ctrl+X cuts them, and Ctrl+V pastes them beside
+  the selected object, or at the root when no object is selected. The Edit menu has the same three. They go through
+  the system clipboard, so they work across scenes and between two open editors. References between the copied
+  objects, such as a joint or a script field holding an object id, point at the new copies. A paste under another
+  parent stays in the same place in the world. Each cut and each paste is one undo step. Text that is not copied
+  objects pastes nothing, and objects that could not be pasted back are not copied or cut. The Console says why.
 - Drag a row onto another row to make it a child of that row. Drop it on empty space to move it to the root.
   The thin drop zones between rows place it at that position among its siblings.
 - Dragging one of several selected rows moves all of them, as a single undoable step. They keep the order they
@@ -339,6 +346,9 @@ The default keybinds are:
 | Redo | Ctrl+Shift+Z |
 | Delete Selection | Delete |
 | Duplicate Selection | Ctrl+D |
+| Cut Selection | Ctrl+X |
+| Copy Selection | Ctrl+C |
+| Paste | Ctrl+V |
 | Focus Selection | F |
 | Gizmo: Translate | 1 |
 | Gizmo: Rotate | 2 |
