@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -245,8 +246,13 @@ namespace {
   {
     for (size_t i = 0; i < face.size(); ++i)
     {
-      const glm::dvec3& a = face[i];
-      const glm::dvec3& b = face[(i + 1) % face.size()];
+      glm::dvec3 a = face[i];
+      glm::dvec3 b = face[(i + 1) % face.size()];
+      // The two triangles of an edge take it the same way round, so that their entries tie even on a graze.
+      if (std::tie(b.x, b.y, b.z) < std::tie(a.x, a.y, a.z))
+      {
+        std::swap(a, b);
+      }
       // The float ray starts beside the edge: from far off, its rounding would be larger than the shape.
       const double near = std::max(glm::dot((a + b) * 0.5, dir) - glm::distance(a, b) - radius, 0.0);
       const glm::dvec3 origin = dir * near;
@@ -297,27 +303,79 @@ namespace {
     return entry;
   }
 
-  struct Nearest {
-    MeshHit hit;
-    float limit;
-    float facing = 0.0f;
+  // What one triangle makes of the cast on its own.
+  struct Touch {
+    float distance = 0.0f;
+    glm::vec3 normal{ 0 };
+    // How squarely the contact normal stands on the triangle's front.
+    float square = 0.0f;
     uint32_t triangle = std::numeric_limits<uint32_t>::max();
+    // The cast does not leave through the front, as a ray that meets the triangle does not.
+    bool approached = false;
 
-    [[nodiscard]] bool found() const { return triangle != std::numeric_limits<uint32_t>::max(); }
+    [[nodiscard]] bool inFront() const { return square >= -backLean; }
+  };
+
+  // Whether the other triangle lies on or behind the face's plane, as the two sides of an outward edge or corner do.
+  [[nodiscard]] bool isFoldedBehind(const Placed& placed, const uint32_t face, const uint32_t other)
+  {
+    const Corners corners = placed.corners(face);
+    const glm::dvec3 normal(faceNormal(corners, !placed.inverse).value_or(glm::vec3(0)));
+
+    return std::ranges::all_of(placed.corners(other), [&](const glm::vec3& corner)
+    {
+      const glm::dvec3 from = glm::dvec3(corner) - glm::dvec3(corners[0]);
+
+      return glm::dot(from, normal) <= restingDepth + satSlack * 10.0 * glm::length(from);
+    });
+  }
+
+  // A surface is met where a triangle touched is approached and one, maybe another, is touched on its front. At an
+  // outward edge sharper than a right angle no single triangle is both.
+  struct Nearest {
+    float limit;
+    Touch best;
+    // Touches that are only one of the two, until another completes them.
+    std::vector<Touch>& waiting;
+
+    [[nodiscard]] bool found() const { return best.triangle != std::numeric_limits<uint32_t>::max(); }
 
     // Nearer wins; among one touch, the squarer face, then the lower triangle.
-    [[nodiscard]] bool isBeatenBy(const float distance, const float square, const uint32_t index) const
+    void take(const Touch& touch)
     {
-      if (!found())
+      const bool tied = found() && std::abs(touch.distance - best.distance) <= tiedDistance;
+      const bool squarer = touch.square > best.square ||
+                           (touch.square == best.square && touch.triangle < best.triangle);
+      if (!found() || (tied ? squarer : touch.distance < best.distance))
       {
-        return distance <= limit;
+        best = touch;
       }
-      if (std::abs(distance - hit.distance) > tiedDistance)
+    }
+
+    void offer(const Placed& placed, const Touch& touch)
+    {
+      if (touch.distance > limit || (!touch.approached && !touch.inFront()))
       {
-        return distance < hit.distance;
+        return;
+      }
+      if (touch.approached && touch.inFront())
+      {
+        take(touch);
+        return;
       }
 
-      return square > facing || (square == facing && index < triangle);
+      for (const Touch& other : waiting)
+      {
+        const Touch& face = touch.approached ? touch : other;
+        const Touch& front = touch.approached ? other : touch;
+        if (face.approached && front.inFront() && std::abs(other.distance - touch.distance) <= tiedDistance &&
+            isFoldedBehind(placed, face.triangle, front.triangle))
+        {
+          take(other);
+          take(touch);
+        }
+      }
+      waiting.push_back(touch);
     }
   };
 
@@ -326,9 +384,7 @@ namespace {
   {
     const Corners corners = placed.corners(index);
     const auto front = faceNormal(corners, !placed.inverse);
-    // As a ray: only a cast that does not leave through the front can meet it. A wall gone through from behind would
-    // otherwise be met in the plane, along the edges its triangles share.
-    if (!front || glm::dot(dir, *front) > awayLean)
+    if (!front)
     {
       return;
     }
@@ -348,15 +404,11 @@ namespace {
       entry = enterRound(shape, triangle, glm::dvec3(dir));
     }
 
-    const float square = glm::dot(entry.normal, *front);
-    if (!entry.found || square < -backLean || !nearest.isBeatenBy(entry.distance, square, index))
+    if (entry.found)
     {
-      return;
+      nearest.offer(placed, { entry.distance, entry.normal, glm::dot(entry.normal, *front), index,
+                              glm::dot(dir, *front) <= awayLean });
     }
-
-    nearest.hit = { glm::vec3(0), entry.normal, entry.distance };
-    nearest.facing = square;
-    nearest.triangle = index;
   }
 
   // The box, in the mesh's space, that holds what a world box of these half extents becomes there.
@@ -368,8 +420,8 @@ namespace {
   [[nodiscard]] glm::vec3 touchPoint(const Placed& placed, const Shape& shape, const Nearest& nearest,
                                      const glm::vec3& dir)
   {
-    const Triangle triangle = relativeTo(placed.corners(nearest.triangle), shape.center);
-    const glm::dvec3 at = glm::dvec3(dir) * static_cast<double>(nearest.hit.distance);
+    const Triangle triangle = relativeTo(placed.corners(nearest.best.triangle), shape.center);
+    const glm::dvec3 at = glm::dvec3(dir) * static_cast<double>(nearest.best.distance);
     const glm::dvec3 point = shape.box ? boxTouchPoint(shape, triangle, at)
                                        : nearestToCore(shape, triangle, at).first;
 
@@ -423,12 +475,14 @@ namespace meshQueries {
       return std::nullopt;
     }
 
-    Nearest nearest{ {}, maxDistance };
+    thread_local std::vector<Touch> waiting;
+    waiting.clear();
+    Nearest nearest{ maxDistance, {}, waiting };
     const auto meet = [&](const uint32_t index)
     {
       castAtTriangle(*placed, shape, index, dir, nearest);
 
-      return nearest.found() ? std::min(nearest.hit.distance + tiedDistance, maxDistance) : maxDistance;
+      return nearest.found() ? std::min(nearest.best.distance + tiedDistance, maxDistance) : maxDistance;
     };
 
     if (placed->inverse)
@@ -450,8 +504,6 @@ namespace meshQueries {
       return std::nullopt;
     }
 
-    nearest.hit.point = touchPoint(*placed, shape, nearest, dir);
-
-    return nearest.hit;
+    return MeshHit{ touchPoint(*placed, shape, nearest, dir), nearest.best.normal, nearest.best.distance };
   }
 }

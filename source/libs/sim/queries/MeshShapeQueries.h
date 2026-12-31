@@ -29,9 +29,10 @@ namespace meshQueries {
   // Whether any triangle touches the shape, from either side.
   [[nodiscard]] bool shapeOverlapsMesh(StaticMeshCollider& collider, const Shape& shape);
 
-  // Where the shape, carried along the unit dir, first touches the front of a triangle within maxDistance. Like a ray,
-  // it passes through a triangle it comes at from behind, and does not meet one it moves away from the back of. A
-  // shape that overlaps the mesh already is the caller's to answer.
+  // Where the shape, carried along the unit dir, first touches the mesh from in front within maxDistance: among the
+  // triangles touched at once, one is not left through its front and one, maybe another on an outward edge, has the
+  // contact on its front. So like a ray it passes through a face from behind. A shape that overlaps the mesh already is
+  // the caller's to answer.
   [[nodiscard]] std::optional<MeshHit> castMesh(StaticMeshCollider& collider, const Shape& shape,
                                                 const glm::vec3& dir, float maxDistance);
 }

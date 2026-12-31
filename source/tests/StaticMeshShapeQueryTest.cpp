@@ -43,6 +43,23 @@ namespace {
     return addMesh(scene, grid(8, draw), placing);
   }
 
+  // Closed: the toe along x = 0, rising to 1 at x = 4 over a flat bottom. Its toe is far sharper than a right angle.
+  Geometry wedge()
+  {
+    return { { { 0, 0, -2 }, { 0, 0, 2 }, { 4, 0, -2 }, { 4, 0, 2 }, { 4, 1, -2 }, { 4, 1, 2 } },
+             { 0, 2, 3, 0, 3, 1, 0, 5, 4, 0, 1, 5, 2, 4, 5, 2, 5, 3, 0, 4, 2, 1, 3, 5 } };
+  }
+
+  Geometry turnedOver(Geometry geometry)
+  {
+    for (size_t i = 0; i < geometry.indices.size(); i += 3)
+    {
+      std::swap(geometry.indices[i + 1], geometry.indices[i + 2]);
+    }
+
+    return geometry;
+  }
+
   void expectUp(const std::optional<QueryHit>& hit)
   {
     ASSERT_TRUE(hit.has_value());
@@ -191,6 +208,76 @@ TEST(StaticMeshShapeQueryTest, ASideOnCastStopsAtTheRim)
     EXPECT_NEAR(hit->point.x, 0.0f, tolerance);
     EXPECT_LT(hit->distance, 5.0f);
     EXPECT_GT(hit->distance, 3.4f);
+  }
+}
+
+TEST(StaticMeshShapeQueryTest, ASharpEdgeOfAClosedMeshIsNotPassedThrough)
+{
+  const auto scene = fixtures::makeScene();
+  addMesh(scene, wedge());
+
+  for (const auto& shape : { sphereShape({ -3, -0.2f, 0 }), boxShape({ -3, -0.2f, 0 }),
+                             capsuleShape({ -3, -0.2f, 0 }, 0.5f, 1.0f, { 90, 0, 0 }) })
+  {
+    for (const float fall : { 0.0f, -0.001f, -0.02f })
+    {
+      const auto hit = cast(scene, shape, { 1, fall, 0 });
+      ASSERT_TRUE(hit.has_value()) << fall;
+      EXPECT_LT(hit->distance, 2.7f);
+      EXPECT_NEAR(hit->point.x, 0.0f, 0.1f);
+      EXPECT_LT(glm::dot(hit->normal, glm::vec3(1, fall, 0)), 0.0f);
+    }
+  }
+}
+
+TEST(StaticMeshShapeQueryTest, AnInwardEdgeGivesNothingFromBehindItsFaces)
+{
+  const auto scene = fixtures::makeScene();
+  // The wedge turned inside out: its faces look into it, so its toe is an edge of a hole in something solid.
+  addMesh(scene, turnedOver(wedge()));
+
+  // Under the floor of the hole, where only the two faces together would make the edge a touch.
+  const auto hit = cast(scene, sphereShape({ -3, -0.2f, 0 }), { 1, -0.02f, 0 });
+  EXPECT_TRUE(!hit || hit->distance > 3.5f) << hit->distance;
+}
+
+TEST(StaticMeshShapeQueryTest, ASheetOfTwoBackToBackFacesIsMetFromEitherSideAndAtItsRim)
+{
+  const auto scene = fixtures::makeScene();
+  addMesh(scene, { { { 0, 0, 0 }, { 8, 0, 0 }, { 0, 0, 8 } }, { 0, 2, 1, 0, 1, 2 } });
+
+  for (const auto& [name, shape, reach] : shapesAt({ 2, 0, 2 }))
+  {
+    SCOPED_TRACE(name);
+    for (const float side : { 1.0f, -1.0f })
+    {
+      auto off = shape;
+      off.center.y = side * 5.0f;
+      const auto hit = cast(scene, off, { 0, -side, 0 });
+      ASSERT_TRUE(hit.has_value());
+      EXPECT_NEAR(hit->distance, 5.0f - reach, tolerance);
+      EXPECT_GT(hit->normal.y * side, 0.999f);
+
+      off.center = { -5, side * 0.1f, 2 };
+      EXPECT_TRUE(cast(scene, off, { 1, 0, 0 }).has_value());
+      EXPECT_TRUE(cast(scene, off, { 1, -side * 0.01f, 0 }).has_value());
+    }
+  }
+}
+
+TEST(StaticMeshShapeQueryTest, AHitIsNeverBeyondTheDistanceAsked)
+{
+  const auto scene = fixtures::makeScene();
+  // A small ledge a hair above a wider floor, its face the less square to the contact.
+  addMesh(scene, { { { 0.3f, 0.10005f, -2 }, { 0.3f, 0.10005f, 2 }, { 2, 0.10005f, 0 },
+                     { -3, 0, -3 }, { 0, 0, 3 }, { 3, 0, -3 } },
+                   { 0, 1, 2, 3, 4, 5 } });
+
+  for (const float length : { 4.49996f, 4.49997f, 4.49999f, 4.5f, 4.6f })
+  {
+    const auto hit = cast(scene, sphereShape({ 0, 5, 0 }), down, length);
+    ASSERT_TRUE(hit.has_value()) << length;
+    EXPECT_LE(hit->distance, length);
   }
 }
 

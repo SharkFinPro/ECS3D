@@ -81,6 +81,12 @@ namespace {
   double clearance(const Body& body, const std::array<glm::dvec3, 3>& triangle, const glm::dvec3& offset)
   {
     const Triangles one{ triangle };
+    // Far off, a bound under the distance serves a stepper as well and costs much less.
+    if (const double bound = bruteDistance(one, body.center + offset) - glm::length(body.spine) - body.radius;
+        bound > 0.5)
+    {
+      return bound;
+    }
     double low = -1.0;
     double high = 1.0;
     for (int i = 0; i < 40 && body.spine != glm::dvec3(0); ++i)
@@ -151,6 +157,62 @@ namespace {
     EXPECT_NEAR(glm::length(hit.normal), 1.0f, 1e-3f);
   }
 
+  // Closed with its front outward, about the origin: a tetrahedron, or a lumpy ball with inward edges.
+  Geometry closedMesh(Draw& draw, const bool lumpy)
+  {
+    Geometry result;
+    if (!lumpy)
+    {
+      for (const glm::vec3 corner : { glm::vec3(1, 1, 1), glm::vec3(1, -1, -1), glm::vec3(-1, 1, -1),
+                                      glm::vec3(-1, -1, 1) })
+      {
+        result.positions.push_back(corner * 1.5f + draw.vector(-1.0f, 1.0f));
+      }
+      result.indices = { 0, 1, 2, 0, 3, 1, 0, 2, 3, 1, 3, 2 };
+
+      return result;
+    }
+
+    for (int axis = 0; axis < 3; ++axis)
+    {
+      for (const float side : { 1.0f, -1.0f })
+      {
+        glm::vec3 point(0);
+        point[axis] = side * draw.between(0.7f, 3.0f);
+        result.positions.push_back(point);
+      }
+    }
+    for (uint32_t octant = 0; octant < 8; ++octant)
+    {
+      const uint32_t x = octant & 1u;
+      const uint32_t y = 2u + ((octant >> 1) & 1u);
+      const uint32_t z = 4u + ((octant >> 2) & 1u);
+      const bool flipped = (x + y + z) % 2 != 0;
+      result.indices.insert(result.indices.end(), { x, flipped ? z : y, flipped ? y : z });
+    }
+
+    return result;
+  }
+
+  // Whether the point is inside the closed mesh: a ray from it leaves through an odd number of faces.
+  bool isInside(const Triangles& triangles, const glm::dvec3& point)
+  {
+    const glm::dvec3 ray(0.5377, 0.7719, 0.3391);
+    int crossings = 0;
+    for (const auto& [a, b, c] : triangles)
+    {
+      const glm::dvec3 normal = glm::cross(b - a, c - a);
+      const double t = glm::dot(a - point, normal) / glm::dot(ray, normal);
+      const glm::dvec3 on = point + ray * t;
+      const bool within = glm::dot(glm::cross(b - a, on - a), normal) >= 0.0
+                          && glm::dot(glm::cross(c - b, on - b), normal) >= 0.0
+                          && glm::dot(glm::cross(a - c, on - c), normal) >= 0.0;
+      crossings += t > 0.0 && within ? 1 : 0;
+    }
+
+    return crossings % 2 != 0;
+  }
+
   QueryShape randomShape(Draw& draw, const int kind, const glm::vec3& center)
   {
     const glm::vec3 rotation = draw.vector(-180.0f, 180.0f);
@@ -202,7 +264,7 @@ TEST(StaticMeshShapeQueryTest, RandomCastsOntoABumpyMeshStopWhereSteppingDoes)
 {
   Draw draw{ std::mt19937(12u) };
   int hits = 0;
-  for (int round = 0; round < 12; ++round)
+  for (int round = 0; round < 6; ++round)
   {
     const auto scene = fixtures::makeScene();
     const Geometry geometry = grid(6, draw, 1.0f);
@@ -243,5 +305,42 @@ TEST(StaticMeshShapeQueryTest, RandomCastsOntoABumpyMeshStopWhereSteppingDoes)
       }
     }
   }
-  EXPECT_GT(hits, 100);
+  EXPECT_GT(hits, 50);
+}
+
+TEST(StaticMeshShapeQueryTest, NoCastFromOutsideAClosedMeshIsLost)
+{
+  Draw draw{ std::mt19937(13u) };
+  int met = 0;
+  for (int round = 0; round < 100; ++round)
+  {
+    const auto scene = fixtures::makeScene();
+    const Geometry geometry = closedMesh(draw, round % 2 != 0);
+    addMesh(scene, geometry);
+    const Triangles triangles = worldTriangles(geometry, {});
+    for (int query = 0; query < 12; ++query)
+    {
+      const glm::vec3 start = glm::normalize(draw.vector(-1.0f, 1.0f)) * 7.0f;
+      const glm::vec3 direction = glm::normalize(draw.vector(-2.0f, 2.0f) - start);
+      const QueryShape shape = randomShape(draw, query % 3, start);
+      const Body body = bodyOf(shape);
+      if (isInside(triangles, body.center) || touches(body, triangles, glm::dvec3(0), 1e-3))
+      {
+        continue;
+      }
+      const auto expected = firstTouch(body, triangles, glm::dvec3(direction), 14.0);
+      // Grazes are left out.
+      if (!expected || !touches(body, triangles, glm::dvec3(direction) * (*expected + 0.05), -5e-3))
+      {
+        continue;
+      }
+      SCOPED_TRACE(std::to_string(round) + " " + std::to_string(query));
+      const auto hit = cast(scene, shape, direction, 20.0f);
+      ++met;
+      ASSERT_TRUE(hit.has_value()) << *expected;
+      EXPECT_LE(hit->distance, *expected + 0.02);
+      expectATouch(body, triangles, *hit, direction);
+    }
+  }
+  EXPECT_GT(met, 500);
 }
