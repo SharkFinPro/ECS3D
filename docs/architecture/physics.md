@@ -398,8 +398,6 @@ and flat caps for raycasts, the closest point on the solid for sphere overlaps. 
 colliders unless the caller sets `includeTriggers`, so a checkpoint volume does not block sight lines, picks or
 blasts. The library operates on `ECS3DData` via accessors.
 
-### The query bounds tree
-
 `raycastAll`, `shapeCast` and `overlapShape` (`queries/ShapeQueries.cpp`, types in `data/SceneQueryTypes.h`) follow
 the same layer, trigger and ignore rules. A shape is a sphere, box or capsule carried by a probe: a collider on an
 object no manager holds, moved without noting `objectJournal`, so the narrow phase tests it as it stands. A sphere
@@ -419,6 +417,8 @@ narrower than the points' spacing can fall between them: up to that radius the c
 and past it (the points are then about 0.039 of the radius apart) a thin spike can be passed altogether and the ground
 under it reported. A capsule with a radius above about four voxels (the field's band) notices terrain only once its
 segment is within about four voxels of it, in casts and overlaps alike, so it can reach into the ground first.
+
+### The query bounds tree
 
 `SceneQueries` does not try every object. `queries/QueryCache` keeps a `BoundsTree` of the world boxes of one
 manager's colliders. It only picks candidates; the exact shape tests run on live data, so answers match
