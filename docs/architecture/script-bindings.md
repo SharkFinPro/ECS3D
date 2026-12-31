@@ -17,7 +17,9 @@ falling state; `isFalling` is the read-only query scripts get). It also leaves o
 the contact normal its support pressed on it with.
 `ColliderBindings` covers the shared trigger, layer, mask, bounciness and physics material (by asset uuid; a terrain
 refuses one). It also covers each shape's offset and size:
-box size, sphere radius, capsule and cylinder radius and height (the cylinder's is the full height from cap to cap), and the convex mesh's offset and read-only vertex count. `getShape` also reports a terrain (5), which has no accessors of its own.
+box size, sphere radius, capsule and cylinder radius and height (the cylinder's is the full height from cap to cap), and the
+convex and static meshes' offset and read-only vertex count. Anything a script sets on a static mesh collider replicates
+the whole component, mesh included. `getShape` also reports a terrain (5), which has no accessors of its own.
 A shape's accessors fail safely on a collider of another shape. `CameraBindings` covers every field on
 `Camera`; its setters clamp fov/near/far to the same valid range as the editor UI (`Camera::minFovDegrees`/
 `maxFovDegrees`/`minNearPlane`/`minFarPlaneFor`), so a script cannot produce a degenerate projection.

@@ -1,9 +1,6 @@
 #include "ColliderBindings.h"
 #include "BindingContext.h"
 #include "ColliderLookup.h"
-#include <objects/Object.h>
-#include <objects/ObjectManager.h>
-#include <objects/components/Component.h>
 #include <objects/components/collisions/BoxCollider.h>
 #include <objects/components/collisions/CapsuleCollider.h>
 #include <objects/components/collisions/Collider.h>
@@ -11,7 +8,6 @@
 #include <objects/components/collisions/CylinderCollider.h>
 #include <objects/components/collisions/SphereCollider.h>
 #include <memory>
-#include <string>
 
 namespace {
   using colliderLookup::editShape;
@@ -98,7 +94,10 @@ ColliderBindings ColliderBindingsProvider::getBindings()
     .getCylinderHeight = &bindGetCylinderHeight,
     .setCylinderHeight = &bindSetCylinderHeight,
     .getMaterial = &bindGetMaterial,
-    .setMaterial = &bindSetMaterial
+    .setMaterial = &bindSetMaterial,
+    .getStaticMeshOffset = &bindGetStaticMeshOffset,
+    .setStaticMeshOffset = &bindSetStaticMeshOffset,
+    .getStaticMeshVertexCount = &bindGetStaticMeshVertexCount
   };
 }
 
