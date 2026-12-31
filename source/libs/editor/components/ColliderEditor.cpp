@@ -5,6 +5,7 @@
 #include "../ComponentEditor.h"
 #include "../GuiComponents.h"
 #include "../MixedFields.h"
+#include "../PhysicsMaterialUse.h"
 #include "../TerrainReadout.h"
 #include <GpuAssetCache.h>
 #include <terrain/TerrainStore.h>
@@ -189,7 +190,9 @@ namespace {
       edited = mixed.edited("material");
     }
 
-    ImGui::BeginDisabled(!collider->getMaterial().is_nil() && !mixed.contains("material"));
+    const bool replaced = !mixed.contains("material") &&
+                          physicsMaterialUse::applies(sources.registry, collider->getMaterial());
+    ImGui::BeginDisabled(replaced);
 
     float bounciness = collider->getBounciness();
     if (gc::accentSlider("Bounciness", &bounciness, 0.0f, 1.0f, mixed.contains("bounciness")))
@@ -206,7 +209,7 @@ namespace {
 
     ImGui::EndDisabled();
 
-    if (!collider->getMaterial().is_nil() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+    if (replaced && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
     {
       ImGui::SetTooltip("The material's friction and bounciness replace this and the body's friction.");
     }

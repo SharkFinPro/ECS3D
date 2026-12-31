@@ -285,7 +285,8 @@ A physics material is an asset holding friction (0 to 1000) and bounciness (0 to
 setting. Create one with New Physics Material, select it and set its values in the Inspector.
 
 - Drag it onto the Material slot of a collider. It then replaces that collider's Bounciness and its Rigid Body's
-  friction. Clear removes it.
+  friction. Clear removes it. After the material asset is deleted, the slot says it is missing and the collider's own
+  values apply again.
 - Drag it onto the Material slot of a terrain's paint material (see [Terrain](terrain.md)) to give that ground its
   own friction and bounciness.
 - Changing the asset changes every surface that uses it, while the scene runs too.

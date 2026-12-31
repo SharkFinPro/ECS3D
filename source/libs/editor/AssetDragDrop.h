@@ -66,6 +66,18 @@ namespace assetDragDrop {
     return type ? registry.getByUUIDOfType(uuid, *type) : nullptr;
   }
 
+  // What a slot says when it has no record to show: unresolved is for a uuid that names no such asset.
+  [[nodiscard]] inline const char* emptySlotName(const uuids::uuid& current, const bool mixed,
+                                                 const char* unresolved)
+  {
+    if (mixed)
+    {
+      return "Mixed";
+    }
+
+    return current.is_nil() ? "None" : unresolved;
+  }
+
   // The scene a dropped payload names, or nothing when the bytes (a uuid string with no terminator) do not
   // parse or the registry holds no Scene record for it. Kept free of ImGui so it can be tested headless.
   [[nodiscard]] inline std::optional<uuids::uuid> sceneFromPayload(const void* data, const int size,

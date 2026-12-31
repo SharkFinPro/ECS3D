@@ -18,6 +18,8 @@ struct AssetSlotStyle {
   bool showsThumbnail;
   gc::SecIcon icon;
   ImVec4 iconColor;
+  // Shown for a uuid that names no asset of the slot's type.
+  const char* unresolved = "None";
 };
 
 // An asset's small picture: the image to draw, and the part of it that holds the picture.

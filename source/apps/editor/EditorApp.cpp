@@ -741,7 +741,7 @@ void EditorApp::createRenderer()
 void EditorApp::registerEditors()
 {
   registerTransformEditor(*m_componentEditor);
-  registerRigidBodyEditor(*m_componentEditor);
+  registerRigidBodyEditor(*m_componentEditor, m_assetRegistry.get());
   registerModelRendererEditor(*m_componentEditor, m_assetCache, m_assetRegistry.get());
   registerLightRendererEditor(*m_componentEditor);
   registerColliderEditors(*m_componentEditor, m_assetCache, m_assetRegistry.get(), m_terrainStore.get(),

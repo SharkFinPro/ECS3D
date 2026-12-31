@@ -781,3 +781,31 @@ TEST_F(ColliderBindingsTest, AScriptAssignsAndClearsARegisteredPhysicsMaterial)
 
   BindingContext::setAssetRegistry(nullptr);
 }
+
+TEST_F(ColliderBindingsTest, ATerrainColliderAndAnAssetOfAnotherTypeAreRefusedAsMaterials)
+{
+  const std::string materialText = "66666666-6666-6666-6666-666666666666";
+  const std::string modelText = "88888888-8888-8888-8888-888888888888";
+  AssetRegistry assets;
+  assets.registerAsset({ .uuid = uuids::uuid::from_string(materialText).value(), .type = AssetType::PhysicsMaterial,
+                         .path = "Ice", .body = PhysicsMaterial{}.serialize().dump() });
+  assets.registerAsset({ .uuid = uuids::uuid::from_string(modelText).value(), .type = AssetType::Model,
+                         .path = "assets/models/a.glb" });
+  BindingContext::setAssetRegistry(&assets);
+
+  const auto terrainObject = fixtures::addObject(m_scene, "Terrain");
+  const auto terrain = std::make_shared<Terrain>();
+  terrainObject->addComponent(terrain);
+  const auto boxUUID = uuidOf(m_boxObject);
+
+  EXPECT_FALSE(m_bindings.setMaterial(uuidOf(terrainObject).c_str(), materialText.c_str()));
+  EXPECT_TRUE(terrain->getMaterial().is_nil());
+  EXPECT_FALSE(m_bindings.setMaterial(boxUUID.c_str(), modelText.c_str()));
+  EXPECT_TRUE(m_box->getMaterial().is_nil());
+  EXPECT_TRUE(BindingContext::takeComponentEdits().empty());
+
+  // The registry and the material are good: the same call succeeds on a box.
+  EXPECT_TRUE(m_bindings.setMaterial(boxUUID.c_str(), materialText.c_str()));
+
+  BindingContext::setAssetRegistry(nullptr);
+}

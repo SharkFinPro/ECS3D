@@ -1,16 +1,30 @@
 #include "RigidBodyEditor.h"
 #include "../ComponentEditor.h"
+#include "../EditorTheme.h"
 #include "../GuiComponents.h"
 #include "../MixedFields.h"
+#include "../PhysicsMaterialUse.h"
 #include <objects/components/RigidBody.h>
 #include <imgui.h>
 #include <memory>
 
-void registerRigidBodyEditor(ComponentEditor& componentEditor)
+namespace {
+  void noteMaterialFriction(const Component& rigidBody, const AssetRegistry* registry)
+  {
+    const auto* owner = rigidBody.getOwner();
+
+    if (owner && physicsMaterialUse::onOwnCollider(registry, *owner))
+    {
+      gc::textWrappedColored(theme::t2, "The collider's physics material replaces this friction at that collider.");
+    }
+  }
+}
+
+void registerRigidBodyEditor(ComponentEditor& componentEditor, const AssetRegistry* assetRegistry)
 {
   // Keyed by the componentTypeToString display name (what ObjectGUIManager looks the handler up by).
   componentEditor.registerHandler("Rigid Body",
-    [](const std::shared_ptr<Component>& component, const MixedFields& mixed) -> bool {
+    [assetRegistry](const std::shared_ptr<Component>& component, const MixedFields& mixed) -> bool {
     const auto rigidBody = std::dynamic_pointer_cast<RigidBody>(component);
     if (!rigidBody)
     {
@@ -50,6 +64,8 @@ void registerRigidBodyEditor(ComponentEditor& componentEditor)
                           "together. Two bodies use the geometric mean of theirs; static geometry uses this\n"
                           "body's. 0 is frictionless.");
       }
+
+      noteMaterialFriction(*component, assetRegistry);
 
       if (gc::labeledDrag("Mass", &mass, 0.1f, mixed.contains("mass")))
       {
