@@ -10,6 +10,9 @@ add_library(${PROJECT_NAME}
   ComponentAccess.h
   InertiaTensor.cpp
   InertiaTensor.h
+  KinematicMotion.cpp
+  KinematicMotion.h
+  CenterOfMass.h
   CollisionContacts.cpp
   CollisionSystem.cpp
   CollisionSystem.h
@@ -65,6 +68,9 @@ add_library(${PROJECT_NAME}
   queries/HullQueries.h
   queries/MeshQueries.cpp
   queries/MeshQueries.h
+  queries/MeshShapeQueries.cpp
+  queries/MeshShapeQueries.h
+  queries/PlacedMesh.h
   queries/SceneQueries.cpp
   queries/SceneQueries.h
   queries/ShapeCast.cpp

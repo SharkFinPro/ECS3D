@@ -57,7 +57,8 @@ The record never carries data.
 
 **[TerrainStore](../../source/libs/data/terrain/TerrainStore.h)** holds each terrain's volume and
 `TerrainDescription`: voxel size, material palette (`TerrainMaterial`: name, albedo texture uuid, specular texture
-uuid and a linear RGB `color` drawn when the albedo is nil) and the `chunkCount` a snapshot announced. The palette
+uuid, a linear RGB `color` drawn when the albedo is nil and a physics material uuid,
+[physics.md](physics.md#physics-materials)) and the `chunkCount` a snapshot announced. The palette
 holds at most `maxPaletteSize` (16, the renderer's limit) entries, names at most `maxMaterialNameLength` (256) bytes.
 
 - `reconcile(registry)` drops terrains whose record is gone and creates an empty default terrain for each new record.
@@ -266,7 +267,8 @@ only the authorized editor may send).
 A terrain created while a project is open is an `addAsset` with `assetType` `"terrain"`, the canonical path and a
 `body` holding the description as JSON (`addTerrainAssetJson`,
 [TerrainAddition.h](../../source/libs/data/terrain/TerrainAddition.h)):
-`voxelSize`, `chunkCount` and a `palette` of `name`, `albedoTexture`, `specularTexture` and `color`. The wire has no
+`voxelSize`, `chunkCount` and a `palette` of `name`, `albedoTexture`, `specularTexture`, `color` and, only when set,
+`physicsMaterial` (`terrain.json` writes it the same way, so a file without it loads). The wire has no
 terrain field, so the existing `body` string carries it, and the registry record never holds a body.
 
 - `applyAddAssetWithTerrain` (shared by the server and the creating editor) parses the body once and refuses, changing

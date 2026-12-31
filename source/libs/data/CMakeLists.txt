@@ -100,6 +100,8 @@ add_library(${PROJECT_NAME}
   edits/RecordEdits.h
   edits/RecordTerrainEdits.cpp
   edits/RecordTerrainEdits.h
+  edits/StoredComponent.cpp
+  edits/StoredComponent.h
   edits/TerrainRestore.cpp
   edits/TerrainRestore.h
   edits/TerrainSetChunks.cpp
@@ -210,6 +212,7 @@ add_library(${PROJECT_NAME}
   objects/components/Transform.cpp
   objects/components/Transform.h
   objects/components/RigidBody.cpp
+  objects/components/RigidBodyKinematic.cpp
   objects/components/RigidBody.h
   objects/components/Script.cpp
   objects/components/Script.h

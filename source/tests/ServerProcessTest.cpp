@@ -258,7 +258,9 @@ TEST(ServerProcess, StopEndsAChildThatIgnoresTheEndOfItsInput)
 TEST(ServerProcess, ALaunchedChildThatFinishesHasExited)
 {
   net::ServerProcess process;
-  ASSERT_TRUE(process.launch("ECS3DTests", { .arguments = "--gtest_list_tests", .showConsole = false }));
+  // Lists no test: printing thousands of names can take the child longer than the deadline on a busy machine.
+  ASSERT_TRUE(process.launch("ECS3DTests", { .arguments = "--gtest_list_tests --gtest_filter=-*",
+                                             .showConsole = false }));
 
   const auto deadline = std::chrono::steady_clock::now() + 30s;
   while (!process.hasExited() && std::chrono::steady_clock::now() < deadline)
