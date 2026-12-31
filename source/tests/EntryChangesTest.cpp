@@ -348,6 +348,25 @@ namespace {
     const fixtures::Scene& m_scene;
     std::mt19937 m_random{ 4321 };
   };
+
+  // Checks every entry left out of redo against the frame before, and counts the redone ones that did change.
+  void expectOthersAsBefore(const RenderSceneCache& cache, const std::vector<bool>& redo, std::vector<Look>& seen,
+                            std::size_t& redrawn)
+  {
+    const auto& entries = cache.entries();
+    seen.resize(entries.size());
+
+    for (std::size_t i = 0; i < entries.size(); ++i)
+    {
+      const auto look = lookOf(cache, entries[i]);
+      const bool same = look == seen[i];
+
+      ASSERT_TRUE(redo[i] || same) << "entry " << i;
+
+      redrawn += same ? 0 : 1;
+      seen[i] = look;
+    }
+  }
 }
 
 TEST(EntryChangesEquivalenceTest, AnEntryThatIsNotNamedIsDrawnAsBefore)
@@ -371,32 +390,17 @@ TEST(EntryChangesEquivalenceTest, AnEntryThatIsNotNamedIsDrawnAsBefore)
 
     cache.refresh(*scene.objectManager);
     const bool named = changes.collect(*scene.objectManager, cache);
-    const auto& entries = cache.entries();
-    std::vector<bool> redo(entries.size(), !named);
+    std::vector<bool> redo(cache.entries().size(), !named);
 
     for (const auto index : changes.changed())
     {
       redo[index] = true;
     }
 
-    seen.resize(entries.size());
+    std::size_t redrawn = 0;
+    ASSERT_NO_FATAL_FAILURE(expectOthersAsBefore(cache, redo, seen, redrawn));
 
-    for (std::size_t i = 0; i < entries.size(); ++i)
-    {
-      const auto look = lookOf(cache, entries[i]);
-
-      if (!redo[i])
-      {
-        ASSERT_TRUE(look == seen[i]) << "entry " << i;
-      }
-      else if (named && !(look == seen[i]))
-      {
-        ++namedChanges;
-      }
-
-      seen[i] = look;
-    }
-
+    namedChanges += named ? redrawn : 0;
     namedFrames += named ? 1 : 0;
   }
 
