@@ -5,7 +5,8 @@
 #include <vector>
 
 // A solid contact as one of its two objects sees it, in the units scripts use. On the enter, relativeSpeed and impulse
-// cover the whole hit, the ticks the objects were about to meet included; on a stay they are this tick's.
+// cover the whole hit, the tick before included if the objects were about to meet on it; on a stay they are this
+// tick's.
 struct CollisionContact {
   std::vector<glm::vec3> points;      // world units, on the touching surfaces
   glm::vec3 point{ 0 };               // average of points weighted by load, plain average when none carries any

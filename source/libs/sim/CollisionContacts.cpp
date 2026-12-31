@@ -160,11 +160,13 @@ CollisionSystem::ContactSums CollisionSystem::wholeSumsOf(const CollisionPair& p
 {
   auto sums = sumsOf(pair);
 
-  const auto earlier = std::ranges::lower_bound(m_entered, pair, {}, &ContactSums::pair);
-  if (earlier != m_entered.end() && earlier->pair == pair)
+  const auto earlier = std::ranges::lower_bound(m_carried, pair, {}, &ContactSums::pair);
+  if (earlier != m_carried.end() && earlier->pair == pair)
   {
     sums.closingSpeed = std::max(sums.closingSpeed, earlier->closingSpeed);
     sums.impulse += earlier->impulse;
+    sums.weightedNormal += earlier->weightedNormal;
+    sums.load += earlier->load;
   }
 
   return sums;

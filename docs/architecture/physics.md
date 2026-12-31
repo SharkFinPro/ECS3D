@@ -95,9 +95,10 @@ static geometry has been stopped. A pair with a trigger collider is a trigger pa
 the points, their load-weighted average, the normal, the closing speed taken before anything was solved, and the
 impulse (normal, bounce and friction) on `pair.a`'s object. Speed and impulse are converted to m/s and newton-seconds.
 
-- **The whole hit.** What the solve did to a pair while it was only approaching is kept by pair, for as long as each
-  tick pushes on it again. Its enter reports the largest closing speed and the summed impulse, those ticks included.
-  A stay reports its own tick only, and a pair that stops approaching without touching drops what was kept.
+- **The whole hit.** What the solve did to a pair that was only approaching is kept for one tick. If the pair enters on
+  the next, the enter reports the larger closing speed and both ticks' impulse and normal. Nothing older is kept, so a
+  pair held short of touching tick after tick (a rider on a platform lowered under it) does not add its weight up, and
+  a hit that took several approach ticks reports only the last of them. A stay reports its own tick.
 - **Impulse is the contact's**, equal and opposite on the two sides. A light body under a heavier one takes only a
   share of it (see Shares), so its velocity changes by less than the impulse says, and the contact below it reports
   less than the whole weight above.

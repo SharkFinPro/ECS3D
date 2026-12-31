@@ -127,8 +127,8 @@ public:
   [[nodiscard]] const std::vector<CollisionPair>& getCollisionExits() const { return m_exits; }
 
   // The contact the last tick's solve made on pair.a's object, for one of its enters or stays. An enter's covers the
-  // whole hit, the ticks the two were about to meet included. Nothing for an exit, a trigger pair or one the solve did
-  // not measure. Ask before anything changes the scene.
+  // whole hit, the tick before included if the two were about to meet on it. Nothing for an exit, a trigger pair or
+  // one the solve did not measure. Ask before anything changes the scene.
   [[nodiscard]] std::optional<CollisionContact> contactOf(const CollisionPair& pair) const;
 
   // The impulses the last tick's solve ended with, which the next tick starts from.
@@ -268,10 +268,10 @@ private:
   std::vector<CollisionPair> m_stays;
   std::vector<CollisionPair> m_exits;
 
-  // Pairs the solve pushed on that have yet to be seen touching, and those of the last tick's that entered on it,
-  // whose enter reports them too. Both sorted by pair.
+  // Pairs the solve pushed on short of touching, this tick's and the tick before's, sorted by pair. An enter reports
+  // the earlier tick's with its own. Only one tick is kept, so a pair held short of touching does not add up.
   std::vector<ContactSums> m_approaches;
-  std::vector<ContactSums> m_entered;
+  std::vector<ContactSums> m_carried;
 
   // The bodies that fell asleep together, by group, which wake together.
   std::unordered_map<uint64_t, std::vector<std::weak_ptr<RigidBody>>> m_sleepGroups;
@@ -346,15 +346,12 @@ private:
 
   [[nodiscard]] ContactSums sumsOf(const CollisionPair& pair) const;
 
-  // sumsOf, with what the approaches before an enter did.
+  // sumsOf, with what the approach the tick before did.
   [[nodiscard]] ContactSums wholeSumsOf(const CollisionPair& pair) const;
 
   // Adds the bounced pairs to touching, and gives the sums of those only pushed.
   [[nodiscard]] std::vector<ContactSums> splitApproaching(const std::vector<CollisionPair>& approaching,
                                                           std::vector<CollisionPair>& touching) const;
-
-  // Hands what earlier approaches did to the pairs that entered, and keeps it for those still approaching.
-  void carryApproaches(std::vector<ContactSums> approaches);
 
   [[nodiscard]] CollisionPair pairOf(size_t index, size_t other) const;
 

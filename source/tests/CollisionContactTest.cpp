@@ -274,6 +274,38 @@ TEST(CollisionContact, AnApproachThatNeverTouchesIsForgotten)
   EXPECT_LT(glm::length(contact->impulse), 0.5f);
 }
 
+TEST(CollisionContact, ARiderOnASinkingPlatformDoesNotAddItsWeightUp)
+{
+  World world;
+  const auto platform = world.floor();
+  const auto box = world.body({ 0, 0.99f, 0 }, false);
+  world.run(20);
+
+  int apart = 0;
+  for (int i = 0; i < 100; ++i)
+  {
+    fixtures::transformOf(platform)->setPosition(fixtures::positionOf(platform) - glm::vec3(0, 0.05f, 0));
+    world.tick();
+    apart += world.pairOf(box, platform) ? 0 : 1;
+  }
+  ASSERT_GT(apart, 80);
+  ASSERT_FALSE(world.pairOf(box, platform));
+
+  for (int i = 0; i < 10 && world.collisions.getCollisionEnters().empty(); ++i)
+  {
+    world.tick();
+  }
+
+  const auto contact = world.contactOn(box, platform);
+  ASSERT_TRUE(contact);
+  const float weight = 10.0f * gravity * tickLength;
+  std::cout << "[platform] apart " << apart << " ticks, enter impulse " << contact->impulse.y << " of " << weight
+            << " a tick, speed " << contact->relativeSpeed << std::endl;
+  // The fall the rider is stopped from, at the platform's 0.5 m/s, and no more than two ticks of weight.
+  EXPECT_LT(contact->impulse.y, 10.0f * 0.5f + 2.2f * weight);
+  EXPECT_LT(contact->relativeSpeed, 1.0f);
+}
+
 TEST(CollisionContact, AnExitHasNoCollidersAndNoContact)
 {
   World world;
@@ -371,8 +403,8 @@ TEST(CollisionContact, ABounceSolvedShortOfMeetingReportsPointsBetweenTheBodies)
     std::cout << "[points] " << name << ": gap " << gap << ", point " << between << " above the target, spread "
               << worst << std::endl;
     EXPECT_LT(worst, 0.1f) << name;
-    EXPECT_GT(between, -0.1f) << name;
-    EXPECT_LT(between, std::max(gap, 0.0f) + 0.1f) << name;
+    ASSERT_GT(gap, 0.5f) << name;
+    EXPECT_NEAR(between, gap * 0.5f, 0.1f) << name;
   }
 }
 

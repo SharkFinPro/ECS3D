@@ -28,6 +28,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
+#include <utility>
 #include <uuid.h>
 
 namespace {
@@ -940,7 +941,10 @@ void CollisionSystem::recordCollisionEvents()
   current.erase(std::unique(current.begin(), current.end()), current.end());
 
   diffPairs(std::move(current));
-  carryApproaches(std::move(approaches));
+
+  // A pair in the tick before's approaches was not touching then, so if it is reported now it is an enter.
+  std::ranges::sort(approaches, {}, &ContactSums::pair);
+  m_carried = std::exchange(m_approaches, std::move(approaches));
 }
 
 CollisionPair CollisionSystem::pairOf(const size_t index, const size_t other) const
@@ -970,30 +974,6 @@ std::vector<CollisionSystem::ContactSums> CollisionSystem::splitApproaching(
   }
 
   return pushed;
-}
-
-void CollisionSystem::carryApproaches(std::vector<ContactSums> approaches)
-{
-  std::ranges::sort(approaches, {}, &ContactSums::pair);
-  m_entered.clear();
-
-  for (const auto& earlier : m_approaches)
-  {
-    if (std::ranges::binary_search(m_enters, earlier.pair))
-    {
-      m_entered.push_back(earlier);
-      continue;
-    }
-
-    const auto again = std::ranges::lower_bound(approaches, earlier.pair, {}, &ContactSums::pair);
-    if (again != approaches.end() && again->pair == earlier.pair)
-    {
-      again->closingSpeed = std::max(again->closingSpeed, earlier.closingSpeed);
-      again->impulse += earlier.impulse;
-    }
-  }
-
-  m_approaches = std::move(approaches);
 }
 
 void CollisionSystem::diffPairs(std::vector<CollisionPair> current)
@@ -1029,7 +1009,7 @@ void CollisionSystem::reset()
   m_staticSignature = 0;
   m_previousPairs.clear();
   m_approaches.clear();
-  m_entered.clear();
+  m_carried.clear();
   m_enters.clear();
   m_stays.clear();
   m_exits.clear();
