@@ -66,6 +66,9 @@ struct ColliderBindings
   bool(*setCylinderRadius)(const char* uuid, float radius);
   bool(*getCylinderHeight)(const char* uuid, float* height);
   bool(*setCylinderHeight)(const char* uuid, float height);
+
+  const char*(*getMaterial)(const char* uuid);
+  bool(*setMaterial)(const char* uuid, const char* materialUUID);
 };
 
 class ColliderBindingsProvider {
@@ -88,6 +91,11 @@ private:
   // A terrain has no bounciness, so setting one there is refused.
   static float bindGetBounciness(const char* uuid);
   static bool bindSetBounciness(const char* uuid, float bounciness);
+
+  // The physics material's asset uuid, empty for none; the string lives until the next call on this thread. Setting
+  // takes a registered physics material or an empty string to clear, and is refused on a terrain.
+  static const char* bindGetMaterial(const char* uuid);
+  static bool bindSetMaterial(const char* uuid, const char* materialUUID);
 
   // Box-only: false (out params untouched / component unchanged) when the collider is missing or is a
   // different shape.

@@ -1,5 +1,6 @@
 #include "ColliderBindings.h"
 #include "BindingContext.h"
+#include "ColliderLookup.h"
 #include <objects/Object.h>
 #include <objects/ObjectManager.h>
 #include <objects/components/Component.h>
@@ -13,36 +14,7 @@
 #include <string>
 
 namespace {
-  // Also hands back the parsed object uuid, so a setter that needs to record a replicated edit doesn't
-  // have to re-parse the string it just resolved.
-  std::shared_ptr<Collider> find(const char* uuid, uuids::uuid* outObjectUUID = nullptr)
-  {
-    const auto objectManager = BindingContext::getObjectManager();
-    if (!objectManager || !uuid)
-    {
-      return nullptr;
-    }
-
-    const auto parsed = uuids::uuid::from_string(std::string(uuid));
-    if (!parsed.has_value())
-    {
-      return nullptr;
-    }
-
-    const auto object = objectManager->getObjectByUUID(parsed.value());
-    if (!object)
-    {
-      return nullptr;
-    }
-
-    const auto collider = object->getComponent<Collider>(ComponentType::collider);
-    if (collider && outObjectUUID)
-    {
-      *outObjectUUID = parsed.value();
-    }
-
-    return collider;
-  }
+  using colliderLookup::find;
 
   // Narrows to the concrete shape, failing (nullptr) when the collider is some other shape - the fail-safe
   // half of the box/sphere-only accessors.
@@ -144,7 +116,9 @@ ColliderBindings ColliderBindingsProvider::getBindings()
     .getCylinderRadius = &bindGetCylinderRadius,
     .setCylinderRadius = &bindSetCylinderRadius,
     .getCylinderHeight = &bindGetCylinderHeight,
-    .setCylinderHeight = &bindSetCylinderHeight
+    .setCylinderHeight = &bindSetCylinderHeight,
+    .getMaterial = &bindGetMaterial,
+    .setMaterial = &bindSetMaterial
   };
 }
 

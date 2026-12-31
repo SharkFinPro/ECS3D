@@ -38,6 +38,8 @@ add_library(ECS3DScriptingCore
   bindings/CameraBindings.h
   bindings/ColliderBindings.cpp
   bindings/ColliderBindings.h
+  bindings/ColliderLookup.h
+  bindings/ColliderMaterialBindings.cpp
   bindings/ModelRendererBindings.cpp
   bindings/ModelRendererBindings.h
   bindings/LightRendererBindings.cpp
