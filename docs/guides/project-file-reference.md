@@ -59,6 +59,8 @@ Relative to the parent object.
 | `gravity` | number | m/s^2 along y | `-9.81` | In meters, unlike positions. |
 | `linearDamping` | number | per second | `0` | The velocity is scaled by `e^(-linearDamping)` each second. 0 or more. |
 | `angularDamping` | number | per second | `0.5` | The same for spin. |
+| `lockedMovement` | [bool, bool, bool] | x, y, z | all `false` | World axes physics does not move the body along. |
+| `lockedRotation` | [bool, bool, bool] | x, y, z | all `false` | World axes physics does not turn the body about. |
 
 ### ConstantMotion
 

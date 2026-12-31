@@ -18,6 +18,7 @@
 
 #include <glm/vec3.hpp>
 #include <memory>
+#include <optional>
 #include <vector>
 #include <uuid.h>
 
@@ -40,6 +41,17 @@ namespace shapeFixtures {
   {
     return { .kind = QueryShape::Kind::capsule, .center = center, .rotation = rotation, .radius = radius,
              .halfHeight = halfHeight };
+  }
+
+  inline std::optional<QueryHit> cast(const fixtures::Scene& scene, const QueryShape& shape,
+                                      const glm::vec3& direction, const float maxDistance = 1000.0f,
+                                      const QueryFilter& filter = {})
+  {
+    QueryHit hit;
+    const bool found =
+      SceneQueries::shapeCast(*scene.objectManager, shape, direction, maxDistance, filter, hit);
+
+    return found ? std::optional(hit) : std::nullopt;
   }
 
   inline std::vector<uuids::uuid> overlapping(const fixtures::Scene& scene, const QueryShape& shape,

@@ -39,6 +39,12 @@ public:
   // zero direction, a negative distance or a shape with no size, and let no exception out. maxDistance alone may be
   // infinite, for no limit.
 
+  // Carry shape along direction and report what it meets first, within maxDistance. A shape that starts overlapping
+  // hits at distance 0 with the normal against the cast and the point at its center. Ties go as in raycast. Terrain is not
+  // hit yet.
+  static bool shapeCast(ObjectManager& objectManager, const QueryShape& shape, const glm::vec3& direction,
+                        float maxDistance, const QueryFilter& filter, QueryHit& hit);
+
   // Appends a hit for every object the ray meets, nearest first, ties in list order.
   static void raycastAll(ObjectManager& objectManager, const glm::vec3& origin, const glm::vec3& direction,
                          float maxDistance, const QueryFilter& filter, std::vector<QueryHit>& results);
@@ -46,6 +52,9 @@ public:
   // Appends every object the shape overlaps, in list order. A sphere gives overlapSphere's answer.
   static void overlapShape(ObjectManager& objectManager, const QueryShape& shape, const QueryFilter& filter,
                            std::vector<uuids::uuid>& results);
+
+  static bool shapeCastBruteForce(ObjectManager& objectManager, const QueryShape& shape, const glm::vec3& direction,
+                                  float maxDistance, const QueryFilter& filter, QueryHit& hit);
 
   static void raycastAllBruteForce(ObjectManager& objectManager, const glm::vec3& origin, const glm::vec3& direction,
                                    float maxDistance, const QueryFilter& filter, std::vector<QueryHit>& results);

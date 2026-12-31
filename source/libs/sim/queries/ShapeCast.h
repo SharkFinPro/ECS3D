@@ -4,6 +4,7 @@
 #include <SceneQueryTypes.h>
 #include <glm/vec3.hpp>
 #include <memory>
+#include <optional>
 
 class Collider;
 class Object;
@@ -20,8 +21,11 @@ namespace queryDetail {
     // This thread's probe of the shape's kind, sized, turned and placed as the shape is. The shape must be sound.
     [[nodiscard]] static ShapeProbe& of(const QueryShape& shape);
 
+    void moveTo(const glm::vec3& center);
+
     [[nodiscard]] QueryShape::Kind kind() const { return m_kind; }
     [[nodiscard]] const std::shared_ptr<Collider>& collider() const { return m_collider; }
+    // Where the shape itself is, wherever the probe has been moved to since.
     [[nodiscard]] const glm::vec3& center() const { return m_center; }
     [[nodiscard]] float radius() const { return m_radius; }
     [[nodiscard]] const glm::vec3& halfExtents() const { return m_halfExtents; }
@@ -39,9 +43,20 @@ namespace queryDetail {
     float m_radius = 0.0f;
   };
 
-  // Whether the probe overlaps the collider. The caller has checked the owner has a Transform.
+  // Whether the probe, at its center, overlaps the collider. The caller has checked the owner has a Transform.
   [[nodiscard]] bool shapeOverlaps(ShapeProbe& probe, const std::shared_ptr<Collider>& collider,
                                    const Transform& transform);
+
+  struct ShapeContact {
+    glm::vec3 point{ 0 };
+    glm::vec3 normal{ 0 };
+    float distance = 0.0f;
+  };
+
+  // Where the probe, carried from its center along the unit dir, first meets the collider within maxDistance.
+  [[nodiscard]] std::optional<ShapeContact> castShape(ShapeProbe& probe, const std::shared_ptr<Collider>& collider,
+                                                      const Transform& transform, const glm::vec3& dir,
+                                                      float maxDistance);
 }
 
 #endif //SHAPECAST_H
