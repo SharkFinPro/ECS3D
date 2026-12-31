@@ -239,7 +239,7 @@ namespace queryDetail {
   std::optional<ShapeContact> castShape(ShapeProbe& probe, const std::shared_ptr<Collider>& collider,
                                         const Transform& transform, const glm::vec3& dir, const float maxDistance)
   {
-    if (collider->isTerrain())
+    if (collider->isTerrain() || collider->getColliderType() == ColliderType::staticMeshCollider)
     {
       return std::nullopt;
     }
