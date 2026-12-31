@@ -27,8 +27,7 @@
 - **Role:** you are a coding agent working for the ECS3D developer on this repository, extending the engine
   described above while following the conventions below.
 - **Tools:** the project builds with CMake presets (`CMakePresets.json`) and tests with GoogleTest (native) and
-  xUnit (managed) through CTest's `check` target. The developer runs builds and tests, not the agent; see
-  AI Agent Guidelines.
+  xUnit (managed) through CTest's `check` target. Build and test before pushing; see AI Agent Guidelines.
 
 ## AI Agent Guidelines
 
@@ -36,11 +35,11 @@
   [documentation map](#documentation-map) names for it. Claude Code loads a folder's `AGENTS.md` once it reads a
   file in that folder, but a search alone does not load it, so open one file there before planning.
 - When touching only the launcher, read `source/apps/launcher/AGENTS.md` instead - it stands alone.
-- **The developer builds and runs the tests, not the agent.** Do not invoke `cmake --build`, and do not run
-  `dotnet build`, `dotnet publish` or `dotnet test` on any C# project here. A direct `dotnet` run writes a
-  project-local `obj/` that breaks the next CMake build with error CS0579; the C# projects build through CMake and
-  the managed tests through ctest. State clearly that a change is unverified and needs compiling on the
-  developer's machine.
+- **Build and run the tests before pushing.** Use your own worktree and build directory, never the developer's
+  checkout or build folders. Do not run `dotnet build`, `dotnet publish` or `dotnet test` on any C# project in the
+  default output location: a direct `dotnet` run writes a project-local `obj/` that breaks the next CMake build
+  with error CS0579. The C# projects build through CMake and the managed tests through ctest. State what was and
+  was not verified locally.
 - Understand the existing split (data vs. systems, client vs. authoritative server, snapshot vs. delta vs.
   command) before adding to it. Prefer **extending existing systems over parallel ones**.
 - Avoid speculative refactors. Keep changes scoped and incremental. Ask about lifetime and ownership, threading and
