@@ -5,6 +5,8 @@
 #include <Log.h>
 #include <Protocol.h>
 #include <RefusalLog.h>
+#include <atomic>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -17,6 +19,13 @@ namespace {
     const auto parsed = nlohmann::json::parse(body, nullptr, false);
 
     return !parsed.is_discarded() && parsed.is_object();
+  }
+
+  size_t nextVersion()
+  {
+    static std::atomic<size_t> last{ 0 };
+
+    return ++last;
   }
 
   bool isCanonicalTerrainRecord(const AssetRecord& record)
@@ -46,6 +55,14 @@ void AssetRegistry::registerAsset(const AssetRecord& record, RefusalLog* refusal
     return;
   }
 
+  if (record.type == AssetType::PhysicsMaterial && !isLoadablePhysicsMaterialBody(record.body))
+  {
+    refuseOrWarn(refusals, LogCategory::assets,
+                 "Refused physics material '" + printableText(record.path) + "': its body does not load.");
+
+    return;
+  }
+
   if (record.type == AssetType::Terrain && !isCanonicalTerrainRecord(record))
   {
     refuseOrWarn(refusals, LogCategory::assets,
@@ -57,16 +74,15 @@ void AssetRegistry::registerAsset(const AssetRecord& record, RefusalLog* refusal
   if (const auto pathIt = m_loadedPaths.find(record.path);
       !record.path.empty() && pathIt != m_loadedPaths.end())
   {
-    // Prefabs and particle effects are the assets whose payload can change after registration: re-saving
+    // Types that carry a body are the assets whose payload can change after registration: re-saving
     // under an existing name updates the body in place and KEEPS the original uuid, so a script or scene
     // holding that uuid keeps working. Every other type is first-wins (re-importing a file is a no-op).
     // The body was already validated above, so a corrupt update never overwrites a good one.
     if (const auto existing = m_assets.find(pathIt->second);
-        (record.type == AssetType::Prefab || record.type == AssetType::ParticleEffect)
-        && existing != m_assets.end() && existing->second.type == record.type)
+        carriesBody(record.type) && existing != m_assets.end() && existing->second.type == record.type)
     {
       existing->second.body = record.body;
-      ++m_version;
+      m_version = nextVersion();
     }
 
     return;
@@ -87,7 +103,7 @@ void AssetRegistry::registerAsset(const AssetRecord& record, RefusalLog* refusal
       {
         existing.path = record.path;
         m_loadedPaths.emplace(record.path, uuid);
-        ++m_version;
+        m_version = nextVersion();
       }
       else
       {
@@ -116,7 +132,7 @@ void AssetRegistry::registerAsset(const AssetRecord& record, RefusalLog* refusal
     m_loadedPaths.emplace(record.path, record.uuid);
   }
 
-  ++m_version;
+  m_version = nextVersion();
 }
 
 void AssetRegistry::renameAsset(const uuids::uuid& uuid, const std::string& displayName)
@@ -130,7 +146,7 @@ void AssetRegistry::renameAsset(const uuids::uuid& uuid, const std::string& disp
   // Display-only: `path` (the key, and the name-key for prefabs/scenes) stays put, so nothing that
   // resolves the asset by path or uuid is disturbed - only the shown name changes.
   it->second.displayName = displayName;
-  ++m_version;
+  m_version = nextVersion();
 }
 
 bool AssetRegistry::setScriptKind(const uuids::uuid& uuid, const ScriptKind kind, const bool hasPreview)
@@ -144,7 +160,7 @@ bool AssetRegistry::setScriptKind(const uuids::uuid& uuid, const ScriptKind kind
 
   it->second.scriptKind = kind;
   it->second.hasPreview = hasPreview;
-  ++m_version;
+  m_version = nextVersion();
 
   return true;
 }
@@ -168,7 +184,7 @@ void AssetRegistry::removeAsset(const uuids::uuid& uuid)
 
   m_effectCache.erase(uuid);
   m_assets.erase(it);
-  ++m_version;
+  m_version = nextVersion();
 }
 
 void AssetRegistry::clear()
@@ -176,7 +192,7 @@ void AssetRegistry::clear()
   m_assets.clear();
   m_loadedPaths.clear();
   m_effectCache.clear();
-  ++m_version;
+  m_version = nextVersion();
 }
 
 size_t AssetRegistry::getVersion() const
@@ -277,6 +293,7 @@ nlohmann::json AssetRegistry::serialize() const
     { "scripts", nlohmann::json::array() },
     { "prefabs", nlohmann::json::array() },
     { "particleEffects", nlohmann::json::array() },
+    { "physicsMaterials", nlohmann::json::array() },
     { "terrains", nlohmann::json::array() },
     { "audio", nlohmann::json::array() }
   };
@@ -327,10 +344,12 @@ nlohmann::json AssetRegistry::serialize() const
         break;
       }
       case AssetType::ParticleEffect:
+      case AssetType::PhysicsMaterial:
       {
         auto body = nlohmann::json::parse(record.body, nullptr, false);
+        const char* list = record.type == AssetType::ParticleEffect ? "particleEffects" : "physicsMaterials";
 
-        data["particleEffects"].push_back(withDisplayName({
+        data[list].push_back(withDisplayName({
           { "name", record.path },
           { "uuid", uuidString },
           { "body", body.is_discarded() ? nlohmann::json(nullptr) : std::move(body) }
@@ -436,13 +455,19 @@ void AssetRegistry::loadFromJSON(const nlohmann::json& assetsData)
     }
   }
 
-  if (assetsData.contains("particleEffects"))
+  for (const auto& [list, type] : { std::pair{ "particleEffects", AssetType::ParticleEffect },
+                                    std::pair{ "physicsMaterials", AssetType::PhysicsMaterial } })
   {
-    for (const auto& assetData : assetsData.at("particleEffects"))
+    if (!assetsData.contains(list))
+    {
+      continue;
+    }
+
+    for (const auto& assetData : assetsData.at(list))
     {
       registerAsset({
         .uuid = uuids::uuid::from_string(std::string(assetData.at("uuid"))).value(),
-        .type = AssetType::ParticleEffect,
+        .type = type,
         .path = assetData.at("name"),
         .body = assetData.value("body", nlohmann::json()).dump(),
         .displayName = assetData.value("displayName", std::string{})
@@ -462,7 +487,7 @@ void AssetRegistry::pack(net::Message& message) const
     if (record.type == AssetType::Model || record.type == AssetType::Texture
         || record.type == AssetType::Script || record.type == AssetType::Prefab
         || record.type == AssetType::ParticleEffect || record.type == AssetType::Terrain
-        || record.type == AssetType::Audio)
+        || record.type == AssetType::Audio || record.type == AssetType::PhysicsMaterial)
     {
       records.push_back(&record);
     }

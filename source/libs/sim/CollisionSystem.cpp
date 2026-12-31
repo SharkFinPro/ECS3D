@@ -140,6 +140,25 @@ namespace {
   {
     return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
   }
+
+  // A material as the values a sleeper remembers, out of any asset's range for none.
+  PhysicsMaterial valuesOf(const PhysicsMaterial* material)
+  {
+    return material ? *material : PhysicsMaterial{ -1.0f, -1.0f };
+  }
+}
+
+void CollisionSystem::setMaterialSources(std::shared_ptr<const PhysicsMaterialTable> table)
+{
+  m_materials.setSources(std::move(table));
+}
+
+void CollisionSystem::resolveMaterials()
+{
+  for (auto& edge : m_collisionEdges)
+  {
+    edge.material = m_materials.resolve(*edge.collider);
+  }
 }
 
 void CollisionSystem::fixedUpdate(const ObjectManager& objectManager, const float dt)
@@ -425,6 +444,8 @@ void CollisionSystem::checkCollisions(const float dt)
 
   {
     ECS3D_PROFILE_SCOPE("Broad phase");
+
+    resolveMaterials();
 
     // Before the bounds are swept, so a body woken here moves with this tick's velocity like any other.
     wakeChangedSleepers(dt);
@@ -849,7 +870,7 @@ void CollisionSystem::solveIsland(const IslandWork& island, std::vector<ContactS
       for (size_t i = 0; i < contacts.size(); ++i)
       {
         pairs.push_back({ dynamicEdge.body.get(), nullptr, dynamicEdge.collider.get(), &terrain, contacts[i],
-                          dynamicEdge.sweep, static_cast<uint32_t>(i) });
+                          dynamicEdge.sweep, static_cast<uint32_t>(i), dynamicEdge.material });
       }
 
       continue;
@@ -888,7 +909,7 @@ void CollisionSystem::solveIsland(const IslandWork& island, std::vector<ContactS
     if (contact)
     {
       pairs.push_back({ first.body.get(), second.body.get(), first.collider.get(), second.collider.get(), *contact,
-                        askedWith });
+                        askedWith, 0, first.material, second.material });
     }
   }
 
@@ -1019,6 +1040,7 @@ void CollisionSystem::diffPairs(std::vector<CollisionPair> current)
 
 void CollisionSystem::reset()
 {
+  m_materials.reset();
   m_contactCache.clear();
   m_jointBindings.clear();
   m_jointLinks.clear();
@@ -1051,13 +1073,13 @@ namespace {
   }
 }
 
-bool CollisionSystem::RestedCollider::matches(Collider& collider) const
+bool CollisionSystem::RestedCollider::matches(Collider& collider, const PhysicsMaterial* current) const
 {
   const auto& box = collider.getBoundingBox();
 
   return bounds.minX == box.minX && bounds.maxX == box.maxX && bounds.minY == box.minY && bounds.maxY == box.maxY &&
     bounds.minZ == box.minZ && bounds.maxZ == box.maxZ && layer == collider.getLayer() &&
-    mask == collider.getMask() && trigger == collider.isTrigger();
+    mask == collider.getMask() && trigger == collider.isTrigger() && material == valuesOf(current);
 }
 
 void CollisionSystem::wakeGroup(RigidBody& body, const float dt)
@@ -1115,6 +1137,10 @@ void CollisionSystem::wakeChangedSleepers(const float dt)
     const std::array<uint32_t, 3> filter{ edge.collider->getLayer(), edge.collider->getMask(),
                                           edge.collider->isTrigger() ? 1u : 0u };
     feed(filter.data(), sizeof(filter));
+    if (edge.material)
+    {
+      feed(edge.material, sizeof(PhysicsMaterial));
+    }
     if (isTerrain(*edge.collider))
     {
       if (const auto volume = static_cast<const Terrain&>(*edge.collider).volume())
@@ -1158,7 +1184,7 @@ void CollisionSystem::wakeChangedSleepers(const float dt)
 
     sleepingNow.insert(edge.collider.get());
     const auto rested = m_restedColliders.find(edge.collider.get());
-    if (staticChanged || rested == m_restedColliders.end() || !rested->second.matches(*edge.collider))
+    if (staticChanged || rested == m_restedColliders.end() || !rested->second.matches(*edge.collider, edge.material))
     {
       wakeGroup(*edge.body, dt);
       m_restedColliders.erase(edge.collider.get());
@@ -1342,7 +1368,7 @@ void CollisionSystem::sleepRestingIslands(const std::vector<IslandWork>& islands
     {
       m_restedColliders[edge.collider.get()] = { edge.collider->getBoundingBox(), edge.collider->getLayer(),
                                                  edge.collider->getMask(), edge.collider->isTrigger(),
-                                                 edge.body->getSleepGroup(), edge.body.get() };
+                                                 edge.body->getSleepGroup(), edge.body.get(), valuesOf(edge.material) };
     }
   }
 }

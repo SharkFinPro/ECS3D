@@ -22,6 +22,7 @@ lists:
 | `scripts` | `uuid`, `filePath`, `className`, `displayName` |
 | `prefabs` | `uuid`, `name`, `body` (an object in the shape described below), `displayName` |
 | `particleEffects` | `uuid`, `name`, `body` (see [Particles](particles.md)), `displayName` |
+| `physicsMaterials` | `uuid`, `name`, `body` (`{ "friction", "bounciness" }`: friction 0 to 1000, bounciness 0 to 1), `displayName` |
 
 The schema of an effect `body` is not listed here. The easiest way to get one is to create the effect in the
 editor, save, and copy its `body`.
@@ -154,6 +155,7 @@ parent it is composed with the object's orientation instead.
 | `rotation` | 3 numbers | degrees | `[0, 0, 0]` | |
 | `scale` | 3 numbers | half sizes | `[1, 1, 1]` | Multiplied by the object's scale. `[1, 1, 1]` is a box 2 units wide. |
 | `bounciness` | number | 0 to 1 | `0` | Share of the approach speed a contact keeps. A pair takes the larger. |
+| `material` | uuid | | none | A `physicsMaterials` entry. It replaces `bounciness` and the body's `friction` at this collider's contacts. |
 
 ### Sphere
 
@@ -162,6 +164,7 @@ parent it is composed with the object's orientation instead.
 | `position` | 3 numbers | local units | `[0, 0, 0]` | |
 | `radius` | number | world units | `1` | Multiplied by the object's largest scale. |
 | `bounciness` | number | 0 to 1 | `0` | Share of the approach speed a contact keeps. A pair takes the larger. |
+| `material` | uuid | | none | A `physicsMaterials` entry. It replaces `bounciness` and the body's `friction` at this collider's contacts. |
 
 ### Capsule
 
@@ -172,6 +175,7 @@ parent it is composed with the object's orientation instead.
 | `radius` | number | world units | `0.5` | Multiplied by the larger of the x and z scales. |
 | `height` | number | world units | `2` | Full height with both caps, multiplied by the y scale. |
 | `bounciness` | number | 0 to 1 | `0` | Share of the approach speed a contact keeps. A pair takes the larger. |
+| `material` | uuid | | none | A `physicsMaterials` entry. It replaces `bounciness` and the body's `friction` at this collider's contacts. |
 
 ### Cylinder
 
@@ -182,6 +186,7 @@ parent it is composed with the object's orientation instead.
 | `radius` | number | world units | `0.5` | Multiplied by the larger of the x and z scales. |
 | `height` | number | world units | `1` | Full height, multiplied by the y scale. |
 | `bounciness` | number | 0 to 1 | `0` | Share of the approach speed a contact keeps. A pair takes the larger. |
+| `material` | uuid | | none | A `physicsMaterials` entry. It replaces `bounciness` and the body's `friction` at this collider's contacts. |
 
 ### ConvexMesh
 
@@ -194,6 +199,7 @@ parent it is composed with the object's orientation instead.
 | `indices` | whole numbers | | the cube's | Three per triangle, at most 1524. The hull must be closed and convex. |
 | `sourceModel` | uuid | | none | The model the hull was built from. |
 | `bounciness` | number | 0 to 1 | `0` | Share of the approach speed a contact keeps. A pair takes the larger. |
+| `material` | uuid | | none | A `physicsMaterials` entry. It replaces `bounciness` and the body's `friction` at this collider's contacts. |
 
 Triangles are counter-clockwise seen from outside, which is not checked on load. A mesh outside the vertex or
 index limits makes the project fail to load.
@@ -213,6 +219,7 @@ collides with it yet. Raycasts and sphere overlaps find it; box and capsule over
 | `mesh` | string | | `""` | Base64 of little-endian data: x, y, z of each vertex as 32-bit floats, then three 32-bit unsigned vertex indices per triangle. |
 | `sourceModel` | uuid | | none | The model the mesh was built from. |
 | `bounciness` | number | 0 to 1 | `0` | Share of the approach speed a contact keeps. A pair takes the larger. |
+| `material` | uuid | | none | A `physicsMaterials` entry. It replaces `bounciness` and the body's `friction` at this collider's contacts. |
 
 A triangle's front is the side it is counter-clockwise from. With `vertexCount` 0, `triangleCount` 0 and an empty
 `mesh` there is no mesh. A mesh that does not match its counts, names a vertex it does not have or holds a
