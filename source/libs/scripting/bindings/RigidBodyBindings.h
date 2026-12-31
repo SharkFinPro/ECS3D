@@ -19,6 +19,10 @@ struct RigidBodyBindings
   void(*setGravity)(const char* uuid, float gravity);
   bool(*getDoGravity)(const char* uuid);
   void(*setDoGravity)(const char* uuid, bool doGravity);
+  float(*getLinearDamping)(const char* uuid);
+  void(*setLinearDamping)(const char* uuid, float damping);
+  float(*getAngularDamping)(const char* uuid);
+  void(*setAngularDamping)(const char* uuid, float damping);
 };
 
 class RigidBodyBindingsProvider {
@@ -57,6 +61,12 @@ private:
 
   static bool bindGetDoGravity(const char* uuid);
   static void bindSetDoGravity(const char* uuid, bool doGravity);
+
+  static float bindGetLinearDamping(const char* uuid);
+  static void bindSetLinearDamping(const char* uuid, float damping);
+
+  static float bindGetAngularDamping(const char* uuid);
+  static void bindSetAngularDamping(const char* uuid, float damping);
 };
 
 
