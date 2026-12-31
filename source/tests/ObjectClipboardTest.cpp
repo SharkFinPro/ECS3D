@@ -58,7 +58,7 @@ namespace {
 
   nlohmann::json contentOf(const std::string& text)
   {
-    return clipboardText::read(text, objectClipboard::clipboardKind).content.value();
+    return clipboardText::parse(text, objectClipboard::clipboardKind).content.value();
   }
 
   std::string textOf(const nlohmann::json& content)

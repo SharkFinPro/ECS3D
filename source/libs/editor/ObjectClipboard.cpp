@@ -296,13 +296,13 @@ namespace objectClipboard {
   {
     try
     {
-      const auto read = clipboardText::read(text, clipboardKind);
-      if (!read.content)
+      const auto parsed = clipboardText::parse(text, clipboardKind);
+      if (!parsed.content)
       {
-        return { std::nullopt, read.error };
+        return { std::nullopt, parsed.error };
       }
 
-      auto bodies = rebuildBodies(*read.content, scene, parent);
+      auto bodies = rebuildBodies(*parsed.content, scene, parent);
 
       IdMap renamed;
       for (auto& body : bodies)
