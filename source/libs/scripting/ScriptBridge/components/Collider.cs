@@ -243,6 +243,7 @@ public unsafe class Collider
         return ok;
     }
 
+    // Replicates the whole collider, mesh included, so set it seldom rather than every tick.
     public bool setStaticMeshOffset(float x, float y, float z) => NativeBindings.Collider.setStaticMeshOffset(_uuid, x, y, z);
 
     public bool setStaticMeshOffset(Vector3 offset) => setStaticMeshOffset(offset.X, offset.Y, offset.Z);
