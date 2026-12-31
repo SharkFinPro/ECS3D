@@ -286,14 +286,12 @@ namespace gc {
     return edited;
   }
 
-  // Boxed X/Y/Z row matching the mockup: label column, then three equal-width axis fields. `mixed` marks
-  // all three axes mixed together - the vec3 is one serialize() key, so a disagreement is reported (and
-  // shown) at that whole-key granularity rather than per axis.
-  inline bool xyzGuiBoxed(const char* label, float* x, float* y, float* z, const float sensitivity = 0.1f,
-                          const bool mixed = false)
+  // Three equal-width axis fields across the rest of the line. `mixed` marks all three axes mixed together -
+  // the vec3 is one serialize() key, so a disagreement is reported (and shown) at that whole-key granularity
+  // rather than per axis.
+  inline bool xyzFields(const char* label, float* x, float* y, float* z, const float sensitivity,
+                        const bool mixed)
   {
-    rowLabel(label);
-
     const float gap = 6.0f;
     const float avail = ImGui::GetContentRegionAvail().x;
     const float w = (avail - gap * 2.0f) / 3.0f;
@@ -308,6 +306,24 @@ namespace gc {
     ImGui::PopID();
 
     return edited;
+  }
+
+  // Boxed X/Y/Z row matching the mockup: label column, then the axis fields.
+  inline bool xyzGuiBoxed(const char* label, float* x, float* y, float* z, const float sensitivity = 0.1f,
+                          const bool mixed = false)
+  {
+    rowLabel(label);
+
+    return xyzFields(label, x, y, z, sensitivity, mixed);
+  }
+
+  // xyzGuiBoxed with the label on its own line, for one long enough to leave the fields too narrow to read.
+  inline bool xyzGuiStacked(const char* label, float* x, float* y, float* z, const float sensitivity,
+                            const bool mixed)
+  {
+    textWrappedColored(theme::t2, label);
+
+    return xyzFields(label, x, y, z, sensitivity, mixed);
   }
 
   // Simple vector icon set drawn with ImDrawList (stand-in for the mockup's Lucide icons; the icon
