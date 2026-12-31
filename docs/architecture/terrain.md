@@ -222,8 +222,9 @@ is ready when the snapshot is applied and, for each terrain an object draws:
   description's chunk count, or a chunk has arrived whose center is farther from the stream's focus than any near
   chunk's can be. The stream sends a terrain's chunks nearest first, so the near ones came before it. The focus is
   the player's position at the join snapshot, taken into each terrain's frame once, and the terrain's origin after a
-  project load. A scene change leaves the streams, and so the focus, as they were. A description with chunks and none
-  received is never ready.
+  project load. A scene change leaves the streams, and so the focus, as they were. The server restarts the stream of a
+  volume an editor replaced after the join from the terrain's origin, which the view does not follow, so that screen
+  may lift early. A description with chunks and none received is never ready.
 - **The surface shows them.** The drawn surface's bounds hold the near chunks, and `pendingFraction(point, radius)`
   there is 0. A terrain with no chunk near the camera waits for no surface.
 

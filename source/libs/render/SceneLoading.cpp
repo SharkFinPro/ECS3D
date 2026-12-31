@@ -171,11 +171,6 @@ SceneLoadingStatus sceneLoadingStatus(const ObjectManager& objects, const terrai
   return { ready, terrains == 0 ? 1.0f : total / static_cast<float>(terrains) };
 }
 
-bool snapshotChangesScene(const std::optional<uuids::uuid>& held, const std::optional<uuids::uuid>& shown)
-{
-  return held && shown && *held != *shown;
-}
-
 LoadingGate::LoadingGate(std::function<double()> clock)
   : m_clock(std::move(clock))
 {}
@@ -201,6 +196,21 @@ void LoadingGate::snapshotApplied(StreamFocuses focuses)
   m_waitingSince = m_clock();
   m_progress = snapshotProgress;
   m_focuses = std::move(focuses);
+}
+
+bool LoadingGate::changeScene(const std::optional<uuids::uuid>& held, const std::optional<uuids::uuid>& shown)
+{
+  if (!held || !shown || *held == *shown)
+  {
+    return false;
+  }
+
+  // The server's streams go on in their order, so their focuses still hold.
+  auto focuses = std::move(m_focuses);
+  begin();
+  snapshotApplied(std::move(focuses));
+
+  return true;
 }
 
 void LoadingGate::cancel()

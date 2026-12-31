@@ -836,6 +836,11 @@ void ClientApp::applyScenePostProcessing() const
 void ClientApp::beginLoading()
 {
   m_loading.begin();
+  releaseInput();
+}
+
+void ClientApp::releaseInput()
+{
   // Unfocused, with no keys or buttons.
   m_netClient->send(replication::buildInputState({}));
 }
@@ -1057,12 +1062,9 @@ void ClientApp::handleSnapshot(const net::Message& message)
       ? streamFocuses(*scene->getObjectManager(), *m_terrainStore, player.value_or(glm::vec3(0.0f)))
       : StreamFocuses{});
   }
-  else if (snapshotChangesScene(heldScene, currentSceneUUID()))
+  else if (m_loading.changeScene(heldScene, currentSceneUUID()))
   {
-    // The server's streams go on in their order, so the focuses still hold; beginLoading drops them.
-    auto focuses = m_loading.focuses();
-    beginLoading();
-    m_loading.snapshotApplied(std::move(focuses));
+    releaseInput();
   }
 }
 

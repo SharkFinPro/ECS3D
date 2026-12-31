@@ -59,11 +59,6 @@ using StreamFocuses = std::unordered_map<uuids::uuid, glm::vec3>;
                                                     glm::vec3 camera, const StreamFocuses& focuses,
                                                     const SurfacePendingQuery& surfacePending);
 
-// Whether a snapshot moved a view from one scene to another, which covers it again. held is the scene before the
-// snapshot, empty for a view's first, and shown the one after it.
-[[nodiscard]] bool snapshotChangesScene(const std::optional<uuids::uuid>& held,
-                                        const std::optional<uuids::uuid>& shown);
-
 // Whether a view is still loading its scene, and so should stay covered.
 class LoadingGate
 {
@@ -83,6 +78,10 @@ public:
 
   // focuses as sceneLoadingStatus takes them. Ignored unless a snapshot is awaited.
   void snapshotApplied(StreamFocuses focuses);
+
+  // Covers again, and answers true, when a snapshot moved the view from one scene to another. held is the scene before
+  // it, empty for a view's first, and shown the one after it.
+  bool changeScene(const std::optional<uuids::uuid>& held, const std::optional<uuids::uuid>& shown);
 
   // Uncovers without a result, for a view that has nothing left to wait for.
   void cancel();
