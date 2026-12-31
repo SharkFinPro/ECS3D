@@ -200,6 +200,7 @@ add_executable(${PROJECT_NAME}
   ProjectErrorListTest.cpp
   ModelRendererBindingsTest.cpp
   ModelPreloadTest.cpp
+  ModelThumbnailTest.cpp
   ModelSurfaceTest.cpp
   TransformRigidBodyBindingsTest.cpp
   ObjectHandlesTest.cpp

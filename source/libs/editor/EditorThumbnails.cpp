@@ -1,4 +1,6 @@
 #include "EditorThumbnails.h"
+#include "AssetDisplay.h"
+#include <AssetThumbnailDecoder.h>
 #include <GpuAssetCache.h>
 #include <UserDataDirectory.h>
 #include <TextureThumbnails.h>
@@ -12,7 +14,8 @@ EditorThumbnails::EditorThumbnails(std::shared_ptr<GpuAssetCache> assetCache, co
   : m_assetCache(std::move(assetCache)), m_assetRegistry(assetRegistry)
 {
   m_assetCache->setThumbnails(std::make_shared<TextureThumbnails>(
-    userDataDirectory() / "cache" / "thumbnails", makeThumbnailPageLoader(m_assetCache->getRenderer())));
+    userDataDirectory() / "cache" / "thumbnails", makeThumbnailPageLoader(m_assetCache->getRenderer()),
+    thumbnail::AtlasPageWriter::defaultInterval, makeAssetThumbnailDecoder()));
 }
 
 EditorThumbnails::~EditorThumbnails()
@@ -30,8 +33,8 @@ void EditorThumbnails::beginFrame()
     m_registryVersion = m_assetRegistry->getVersion();
     thumbnails->retain([this](const std::string& id, const std::string& recordPath) {
       const auto uuid = uuids::uuid::from_string(id);
-      const auto record = uuid ? m_assetRegistry->getByUUIDOfType(*uuid, AssetType::Texture) : nullptr;
-      return record && record->path == recordPath;
+      const auto record = uuid ? m_assetRegistry->getByUUID(*uuid) : nullptr;
+      return record && assetDisplay::hasThumbnail(record->type) && record->path == recordPath;
     });
   }
 

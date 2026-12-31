@@ -17,9 +17,9 @@
 #include <utility>
 #include <vector>
 
-// The small pictures of textures on the Assets panel's tiles and in asset slots. Thumbnails are made and packed
-// into atlas pages off the UI thread, and only the pages become textures. All calls belong to the UI thread. Each
-// frame: sync(), beginFrame(), tile() for every texture picture on screen, endFrame().
+// The small pictures of textures and models on the Assets panel's tiles and in asset slots. Thumbnails are made and
+// packed into atlas pages off the UI thread, and only the pages become textures. All calls belong to the UI thread.
+// Each frame: sync(), beginFrame(), tile() for every asset picture on screen, endFrame().
 class TextureThumbnails
 {
 public:
@@ -44,9 +44,10 @@ public:
   static constexpr int pageLoadRetries = 3;
 
   // folder holds the thumbnail cache and, under sessions/, this run's page files. If it cannot be used, that is
-  // logged and tile() never returns a picture.
+  // logged and tile() never returns a picture. decoder is the ThumbnailStore's.
   TextureThumbnails(const std::filesystem::path& folder, PageLoader loader,
-                    std::chrono::milliseconds writeInterval = thumbnail::AtlasPageWriter::defaultInterval);
+                    std::chrono::milliseconds writeInterval = thumbnail::AtlasPageWriter::defaultInterval,
+                    ThumbnailStore::Decoder decoder = {});
 
   // Waits for the thumbnails being made, then releases the pages and removes this run's page files.
   ~TextureThumbnails();
@@ -85,7 +86,8 @@ private:
     std::uint64_t ticket = 0;
   };
 
-  void start(const std::filesystem::path& folder, std::chrono::milliseconds writeInterval);
+  void start(const std::filesystem::path& folder, std::chrono::milliseconds writeInterval,
+             ThumbnailStore::Decoder decoder);
   void reset();
   void placeFinished();
   void loadOnePage();

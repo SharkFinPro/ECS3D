@@ -13,6 +13,8 @@ add_library(ECS3DRenderCore
   InputFocus.h
   InputView.cpp
   InputView.h
+  ModelThumbnail.cpp
+  ModelThumbnail.h
   ParticleDescription.cpp
   ParticleDescription.h
   RenderComponents.h
@@ -59,6 +61,8 @@ target_link_libraries(ECS3DRenderCore PUBLIC
 target_compile_definitions(ECS3DRenderCore PRIVATE GLM_FORCE_DEPTH_ZERO_TO_ONE)
 
 add_library(${PROJECT_NAME}
+  AssetThumbnailDecoder.cpp
+  AssetThumbnailDecoder.h
   AtlasPageSchedule.h
   CameraCut.h
   FogConversion.h

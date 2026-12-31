@@ -120,7 +120,7 @@ void registerModelRendererEditor(ComponentEditor& componentEditor,
       // Drag an asset out of the AssetBrowserPanel onto these slots to assign it.
       uuids::uuid dropped;
 
-      const AssetSlotStyle modelSlot{ "modelSlot", "Model", assetDragDrop::model, false,
+      const AssetSlotStyle modelSlot{ "modelSlot", "Model", assetDragDrop::model, true,
                                       gc::SecIcon::model, theme::modelPurple };
       if (drawAssetSlot(cache, registry, modelSlot, modelRenderer->getModelUUID(), dropped))
       {

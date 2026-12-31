@@ -6,16 +6,17 @@
 #include <TextureThumbnails.h>
 #include <string>
 
-SlotThumbnail textureThumbnail(const std::shared_ptr<GpuAssetCache>& cache, const uuids::uuid& texture)
+SlotThumbnail assetThumbnail(const std::shared_ptr<GpuAssetCache>& cache, const uuids::uuid& asset,
+                             const AssetType type)
 {
   auto* thumbnails = cache ? cache->thumbnails() : nullptr;
-  const auto record = thumbnails ? cache->getAssetRegistry()->getByUUIDOfType(texture, AssetType::Texture) : nullptr;
+  const auto record = thumbnails ? cache->getAssetRegistry()->getByUUIDOfType(asset, type) : nullptr;
   if (!record)
   {
     return {};
   }
 
-  const auto tile = thumbnails->tile(uuids::to_string(texture), record->path);
+  const auto tile = thumbnails->tile(uuids::to_string(asset), record->path);
   if (!tile)
   {
     return {};
@@ -23,6 +24,11 @@ SlotThumbnail textureThumbnail(const std::shared_ptr<GpuAssetCache>& cache, cons
 
   return { static_cast<ImTextureID>(tile->texture),
            { ImVec2(tile->uv.u0, tile->uv.v0), ImVec2(tile->uv.u1, tile->uv.v1), tile->aspect } };
+}
+
+SlotThumbnail textureThumbnail(const std::shared_ptr<GpuAssetCache>& cache, const uuids::uuid& texture)
+{
+  return assetThumbnail(cache, texture, AssetType::Texture);
 }
 
 bool drawAssetSlot(const std::shared_ptr<GpuAssetCache>& cache, const AssetRegistry* registry,
@@ -37,9 +43,9 @@ bool drawAssetSlot(const std::shared_ptr<GpuAssetCache>& cache, const AssetRegis
     {
       name = assetDisplay::name(*record);
 
-      if (style.isTexture)
+      if (style.showsThumbnail)
       {
-        thumb = textureThumbnail(cache, current);
+        thumb = assetThumbnail(cache, current, record->type);
       }
     }
   }

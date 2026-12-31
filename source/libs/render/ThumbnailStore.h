@@ -4,12 +4,13 @@
 #include "ThumbnailImage.h"
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <mutex>
 #include <optional>
 #include <span>
 #include <string>
 
-// Texture thumbnails kept on disk under a folder the caller owns. images/ holds one file per distinct source
+// Asset thumbnails kept on disk under a folder the caller owns. images/ holds one file per distinct source
 // content, and index/ one small file per source path, so an unchanged source is not read again.
 //
 // load() may be called from any number of threads at once, and several programs may share the folder.
@@ -20,7 +21,13 @@ class ThumbnailStore
 public:
   static constexpr std::uint64_t defaultMaxBytes = 256ULL * 1024 * 1024;
 
-  explicit ThumbnailStore(std::filesystem::path folder, std::uint64_t maxBytes = defaultMaxBytes);
+  // Makes the picture of a source not cached yet, from its path and bytes; its result must fit a thumbnail.
+  // Runs on the threads that call load(), several at once. An empty one decodes the bytes as an image.
+  using Decoder = std::function<std::optional<thumbnail::RgbaImage>(const std::filesystem::path& source,
+                                                                    std::span<const std::uint8_t> bytes)>;
+
+  explicit ThumbnailStore(std::filesystem::path folder, std::uint64_t maxBytes = defaultMaxBytes,
+                          Decoder decoder = {});
 
   // Nullopt when the source cannot be read or decoded; failures are not remembered. Reads and decodes on the
   // calling thread.
@@ -52,6 +59,7 @@ private:
 
   std::filesystem::path m_folder;
   std::uint64_t m_maxBytes;
+  Decoder m_decoder;
 
   std::mutex m_sizeMutex;
   std::optional<std::uint64_t> m_bytes;

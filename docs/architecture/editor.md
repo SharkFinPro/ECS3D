@@ -399,10 +399,17 @@ reads as lost. After a loss the tracker ignores a later `editStatus`, and the ed
 ## Asset thumbnails
 
 The Assets panel's tiles and the asset slots (component slots, the particle effect's and terrain material's
-texture slots and swatches) never load a full-size texture. `TextureThumbnails` (`ECS3DRender`) makes a
-thumbnail of at most 128x128 off the UI thread, packs it into a 1024x1024 atlas page, and only pages become
+texture slots and swatches) never load a full-size texture or a model's GPU buffers. `TextureThumbnails`
+(`ECS3DRender`) makes a thumbnail of a texture or model of at most 128x128 off the UI thread, packs it into a 1024x1024 atlas page, and only pages become
 textures, at most one loaded per frame. They draw the type icon (a terrain swatch its color) until the
 picture's page is loaded. A thumbnail keeps the texture's aspect; the square terrain swatch stretches it.
+
+A model's picture is drawn in software (`ModelThumbnail.h`): the mesh alone, gray on a transparent background,
+from the front right and above, or from the front left where that would see a flat mesh nearly edge on. The
+editor's decoder (`AssetThumbnailDecoder.h`) reads glb, gltf, obj and fbx files with the engine's
+`vke::importModel`. A file over 128 MiB, or a mesh that overdraws the picture about a thousand times over, keeps
+the icon. The picture is cached like a texture's, by the content of the model file itself, so a change only to
+the external `.bin` of a `.gltf` is not noticed.
 
 There is one instance. `EditorThumbnails` hands it to the editor's `GpuAssetCache` (the client sets none) and
 `EditorApp::updateGui` begins its frame before any panel draws and ends it after all have, whichever panels are

@@ -166,9 +166,15 @@ namespace
   }
 }
 
-ThumbnailStore::ThumbnailStore(std::filesystem::path folder, const std::uint64_t maxBytes)
-  : m_folder(std::move(folder)), m_maxBytes(maxBytes)
+ThumbnailStore::ThumbnailStore(std::filesystem::path folder, const std::uint64_t maxBytes, Decoder decoder)
+  : m_folder(std::move(folder)), m_maxBytes(maxBytes), m_decoder(std::move(decoder))
 {
+  if (!m_decoder)
+  {
+    m_decoder = [](const std::filesystem::path&, const std::span<const std::uint8_t> bytes) {
+      return thumbnail::decodeThumbnail(bytes);
+    };
+  }
 }
 
 std::optional<thumbnail::RgbaImage> ThumbnailStore::load(const std::filesystem::path& source)
@@ -195,7 +201,7 @@ std::optional<thumbnail::RgbaImage> ThumbnailStore::load(const std::filesystem::
   auto image = loadImage(key);
   if (!image)
   {
-    image = thumbnail::decodeThumbnail(*bytes);
+    image = m_decoder(source, *bytes);
     if (!image)
     {
       return std::nullopt;

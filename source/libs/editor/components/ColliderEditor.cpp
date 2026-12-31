@@ -276,7 +276,7 @@ namespace {
     const bool hullMixed = mixed.contains("vertices") || mixed.contains("indices") || mixed.contains("sourceModel");
 
     uuids::uuid dropped;
-    const AssetSlotStyle slot{ "convexModelSlot", "Source Model", assetDragDrop::model, false,
+    const AssetSlotStyle slot{ "convexModelSlot", "Source Model", assetDragDrop::model, true,
                                gc::SecIcon::model, theme::modelPurple };
     // A drop on a mixed selection sets every selected hull to the dropped model on purpose, even when the
     // primary already holds it, so it reports an edit then.

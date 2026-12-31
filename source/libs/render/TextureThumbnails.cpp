@@ -57,22 +57,23 @@ namespace
 }
 
 TextureThumbnails::TextureThumbnails(const std::filesystem::path& folder, PageLoader loader,
-                                     const std::chrono::milliseconds writeInterval)
+                                     const std::chrono::milliseconds writeInterval, ThumbnailStore::Decoder decoder)
   : m_loader(std::move(loader)), m_touched(std::chrono::steady_clock::now())
 {
   try
   {
-    start(folder, writeInterval);
+    start(folder, writeInterval, std::move(decoder));
   }
   catch (const std::exception& e)
   {
     m_worker.reset();
 
-    Log::warn(LogCategory::editor, std::string("Texture thumbnails are off, tiles show icons: ") + e.what());
+    Log::warn(LogCategory::editor, std::string("Asset thumbnails are off, tiles show icons: ") + e.what());
   }
 }
 
-void TextureThumbnails::start(const std::filesystem::path& folder, const std::chrono::milliseconds writeInterval)
+void TextureThumbnails::start(const std::filesystem::path& folder, const std::chrono::milliseconds writeInterval,
+                              ThumbnailStore::Decoder decoder)
 {
   const auto sessions = folder / "sessions";
   removeStaleSessions(sessions);
@@ -81,7 +82,7 @@ void TextureThumbnails::start(const std::filesystem::path& folder, const std::ch
   std::filesystem::create_directories(session);
   m_session = session;
 
-  m_store = std::make_unique<ThumbnailStore>(folder);
+  m_store = std::make_unique<ThumbnailStore>(folder, ThumbnailStore::defaultMaxBytes, std::move(decoder));
 
   const auto logged = std::make_shared<std::atomic_flag>();
   m_writer = std::make_unique<thumbnail::AtlasPageWriter>(m_session, writeInterval,
