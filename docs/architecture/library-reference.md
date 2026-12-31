@@ -205,7 +205,8 @@ collider's hull gets its own per-owner model that `createModel` builds from the 
 headless `HullGizmoMesh.h`, flat-shaded and outlined like the box gizmo, rebuilt and the old model released only
 when the hull's content changes, and released when the object stops drawing a hull gizmo. A static mesh collider is
 outlined from its own triangles while its toggle is on or its object is highlighted: one model per `TriangleMesh`,
-shared by the objects that draw it, through the headless `MeshGizmoCache.h`. All parts share one
+shared by the objects that draw it and kept while the mesh is alive, through the headless `MeshGizmoCache.h`. All
+parts share one
 outline color so the outline mask merges them; the collider gizmo's shared mesh and texture, and the model and
 texture assets that `getModel`/`getTexture` resolve by uuid, and only a record of that type (keyed by asset
 uuid, logged by path), load once through the headless `SharedAssetLoads.h`, which logs a throwing load once and

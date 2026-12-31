@@ -5,6 +5,7 @@
 
 #include <glm/vec3.hpp>
 #include <memory>
+#include <stdexcept>
 #include <vector>
 
 namespace {
@@ -66,7 +67,7 @@ TEST_F(MeshGizmoCacheTest, BuildsOneModelForAMeshAndOneObjectForEachOwner)
   EXPECT_EQ(m_released, 0);
 }
 
-TEST_F(MeshGizmoCacheTest, ReleasesTheModelWithItsLastOwner)
+TEST_F(MeshGizmoCacheTest, KeepsTheModelOfALivingMeshWithNoOwner)
 {
   const auto mesh = triangle(1.0f);
   static_cast<void>(get(m_first, mesh));
@@ -76,34 +77,81 @@ TEST_F(MeshGizmoCacheTest, ReleasesTheModelWithItsLastOwner)
   EXPECT_EQ(m_released, 1);
   EXPECT_FALSE(m_cache.holds(m_first));
   EXPECT_TRUE(m_cache.holds(m_second));
+  EXPECT_FALSE(m_cache.empty());
 
   m_cache.drop(m_second, releaser());
-  EXPECT_EQ(m_released, 3);
+  EXPECT_EQ(m_released, 2);
+  EXPECT_TRUE(m_cache.empty());
 
   static_cast<void>(get(m_first, mesh));
-  EXPECT_EQ(m_models, 2);
+  EXPECT_EQ(m_models, 1);
+}
+
+TEST_F(MeshGizmoCacheTest, ReleasesTheModelOnceItsMeshIsGoneAndUnowned)
+{
+  auto mesh = triangle(1.0f);
+  static_cast<void>(get(m_first, mesh));
+
+  // Owned: the render object still draws the model.
+  mesh.reset();
+  m_cache.keepOnly({ m_first }, releaser());
+  EXPECT_EQ(m_released, 0);
+
+  m_cache.drop(m_first, releaser());
+  EXPECT_EQ(m_released, 2);
+
+  // Unowned first, gone later: the next sweep takes it.
+  auto other = triangle(2.0f);
+  static_cast<void>(get(m_first, other));
+  m_cache.drop(m_first, releaser());
+  EXPECT_EQ(m_released, 3);
+
+  other.reset();
+  m_cache.keepOnly({}, releaser());
+  EXPECT_EQ(m_released, 4);
+}
+
+TEST_F(MeshGizmoCacheTest, AnObjectThatCannotBeMadeLeavesNoOwnerBehind)
+{
+  auto mesh = triangle(1.0f);
+  const auto failingObject = [](const std::shared_ptr<FakeModel>&) -> std::shared_ptr<FakeObject> {
+    throw std::runtime_error("no render object");
+  };
+
+  EXPECT_THROW(static_cast<void>(m_cache.get(m_first, mesh,
+                 [](const TriangleMesh&) { return std::make_shared<FakeModel>(); }, failingObject, releaser())),
+               std::runtime_error);
+  EXPECT_FALSE(m_cache.holds(m_first));
+
+  mesh.reset();
+  m_cache.keepOnly({}, releaser());
+  EXPECT_EQ(m_released, 1);
 }
 
 TEST_F(MeshGizmoCacheTest, AnOwnerGivenAnotherMeshLetsGoOfTheFirst)
 {
-  const auto first = get(m_first, triangle(1.0f));
-  const auto replaced = get(m_first, triangle(2.0f));
+  const auto one = triangle(1.0f);
+  const auto two = triangle(2.0f);
+  const auto first = get(m_first, one);
+  const auto replaced = get(m_first, two);
 
   EXPECT_NE(first, replaced);
   EXPECT_EQ(m_models, 2);
-  EXPECT_EQ(m_released, 2);
+  EXPECT_EQ(m_released, 1);
 }
 
 TEST_F(MeshGizmoCacheTest, KeepOnlyDropsTheOtherOwners)
 {
-  static_cast<void>(get(m_first, triangle(1.0f)));
-  static_cast<void>(get(m_second, triangle(2.0f)));
+  const auto one = triangle(1.0f);
+  const auto two = triangle(2.0f);
+  static_cast<void>(get(m_first, one));
+  static_cast<void>(get(m_second, two));
 
   m_cache.keepOnly({ m_second }, releaser());
 
   EXPECT_FALSE(m_cache.holds(m_first));
   EXPECT_TRUE(m_cache.holds(m_second));
-  EXPECT_EQ(m_released, 2);
+  EXPECT_EQ(m_released, 1);
 }
 
 TEST_F(MeshGizmoCacheTest, AFailedBuildIsNotRetried)

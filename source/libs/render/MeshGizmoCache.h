@@ -11,6 +11,7 @@
 class TriangleMesh;
 
 // What draws static mesh outlines: one model per mesh, however many objects draw it, and a render object per object.
+// A model is kept while its mesh is alive, drawn or not, so that selecting an object again does not rebuild it.
 // release takes each model and render object the cache gives up.
 template <typename Model, typename RenderObject>
 class MeshGizmoCache {
@@ -23,7 +24,7 @@ public:
   {
     if (const auto found = m_owners.find(owner); found != m_owners.end())
     {
-      if (found->second.mesh == mesh.get())
+      if (found->second.shared->mesh.lock() == mesh)
       {
         return found->second.object;
       }
@@ -31,16 +32,18 @@ public:
       forget(found, release);
     }
 
-    auto& shared = m_models[mesh.get()];
-    if (shared.owners == 0)
-    {
-      shared.mesh = mesh;
-      shared.model = buildModel(*mesh);
-    }
-    ++shared.owners;
+    sweep(release);
 
-    auto object = shared.model ? makeObject(shared.model) : nullptr;
-    m_owners.emplace(owner, Owned{ mesh.get(), object });
+    // Swept above, so an entry whose mesh is gone still has owners, which hold it until they are forgotten.
+    auto& shared = m_models[mesh.get()];
+    if (!shared || shared->mesh.lock() != mesh)
+    {
+      shared = std::make_shared<Shared>(Shared{ mesh, buildModel(*mesh) });
+    }
+
+    auto object = shared->model ? makeObject(shared->model) : nullptr;
+    m_owners.emplace(owner, Owned{ shared, object });
+    ++shared->owners;
 
     return object;
   }
@@ -51,6 +54,7 @@ public:
     if (const auto found = m_owners.find(owner); found != m_owners.end())
     {
       forget(found, release);
+      sweep(release);
     }
   }
 
@@ -66,25 +70,29 @@ public:
       }
       it = next;
     }
+
+    sweep(release);
   }
 
   [[nodiscard]] bool holds(const uuids::uuid& owner) const { return m_owners.contains(owner); }
 
+  [[nodiscard]] bool empty() const { return m_owners.empty(); }
+
 private:
-  // The mesh is held so that its address cannot come to name another one.
+  // Weak, so that drawing a mesh does not keep it alive.
   struct Shared {
-    std::shared_ptr<const TriangleMesh> mesh;
+    std::weak_ptr<const TriangleMesh> mesh;
     std::shared_ptr<Model> model;
     std::size_t owners = 0;
   };
 
   struct Owned {
-    const TriangleMesh* mesh;
+    std::shared_ptr<Shared> shared;
     std::shared_ptr<RenderObject> object;
   };
 
   std::unordered_map<uuids::uuid, Owned> m_owners;
-  std::unordered_map<const TriangleMesh*, Shared> m_models;
+  std::unordered_map<const TriangleMesh*, std::shared_ptr<Shared>> m_models;
 
   template <typename Release>
   void forget(const typename std::unordered_map<uuids::uuid, Owned>::iterator owner, const Release& release)
@@ -94,17 +102,38 @@ private:
       release(std::move(owner->second.object));
     }
 
-    const auto shared = m_models.find(owner->second.mesh);
-    if (--shared->second.owners == 0)
+    Shared& shared = *owner->second.shared;
+    if (--shared.owners == 0 && shared.mesh.expired())
     {
-      if (shared->second.model)
-      {
-        release(std::move(shared->second.model));
-      }
-      m_models.erase(shared);
+      releaseModel(shared, release);
     }
 
     m_owners.erase(owner);
+  }
+
+  template <typename Release>
+  static void releaseModel(Shared& shared, const Release& release)
+  {
+    if (shared.model)
+    {
+      release(std::exchange(shared.model, nullptr));
+    }
+  }
+
+  // Gives up the models of meshes that are gone and have no owner left.
+  template <typename Release>
+  void sweep(const Release& release)
+  {
+    std::erase_if(m_models, [&release](auto& entry) {
+      Shared& shared = *entry.second;
+      if (shared.owners != 0 || !shared.mesh.expired())
+      {
+        return false;
+      }
+
+      releaseModel(shared, release);
+      return true;
+    });
   }
 };
 

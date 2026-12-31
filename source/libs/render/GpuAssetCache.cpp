@@ -482,6 +482,11 @@ void GpuAssetCache::trimColliderGizmo(const uuids::uuid& ownerUUID, const std::s
 
 bool GpuAssetCache::holdsColliderGizmo(const uuids::uuid& ownerUUID) const
 {
+  if (m_colliderGizmos.empty() && m_hullGizmos.empty() && m_meshGizmos.empty())
+  {
+    return false;
+  }
+
   return m_colliderGizmos.contains(ownerUUID) || m_hullGizmos.contains(ownerUUID) || m_meshGizmos.holds(ownerUUID);
 }
 
