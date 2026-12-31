@@ -9,11 +9,13 @@ public abstract class SceneScript : ScriptInstance
 
     // Scene-wide events, delivered only while the scene runs. onSceneLoaded fires once after every script has
     // started, then onPlayerJoined for each player already connected. onSceneUnloading fires before any
-    // script stops. Spawn and destroy events name one object each, a spawned subtree's descendants included.
+    // script stops, on a stop or a World.loadScene. Spawn and destroy events name one object each, a spawned
+    // subtree's descendants included.
     // A script started mid-run (added while running, or re-created by a hot reload) misses onSceneLoaded and
     // those start-time joins; World.getPlayerSlots() lists the players already in. A failed project load
     // that restarts the scene delivers unloading, then loaded again. An editor edit that fails part way
-    // reports no spawn or destroy events.
+    // reports no spawn or destroy events. World.loadScene delivers unloading to the old scene's scripts, then loaded
+    // and the joins to the new scene's.
     public virtual void onSceneLoaded() {}
 
     public virtual void onSceneUnloading() {}

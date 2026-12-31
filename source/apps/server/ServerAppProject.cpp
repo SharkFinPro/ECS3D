@@ -6,6 +6,7 @@
 #include <Replication.h>
 #include <scenes/SceneManager.h>
 #include <scenes/SceneAsset.h>
+#include <scenes/SceneCarry.h>
 #include <terrain/TerrainAddition.h>
 #include <terrain/TerrainEdit.h>
 #include <terrain/TerrainEditApply.h>
@@ -81,6 +82,7 @@ void ServerApp::handleLoadProject(const net::Message& message, const int32_t sen
   m_pendingScriptRoot.reset();
 
   m_terrainPlaySnapshot.clear();
+  m_playedScene.reset();
 
   // The project is in; a failure here leaves terrain behind it, not the scene, so the load still finishes.
   resetTerrainForLoadedProject();
@@ -453,57 +455,19 @@ void ServerApp::startScriptsLogged(SceneAsset& scene) const
   }
 }
 
-void ServerApp::stopScriptsLogged(SceneAsset& scene) const
+void ServerApp::stopScriptsLogged(SceneAsset& scene, const std::vector<uuids::uuid>& carriedRoots) const
 {
+  // Kept if the stop throws.
+  auto carried = subtreeUUIDs(*scene.getObjectManager(), carriedRoots);
+
   try
   {
-    m_scriptSystem->stop(scene);
+    carried = m_scriptSystem->stop(scene, carriedRoots);
   }
   catch (const std::exception& e)
   {
     Log::error(LogCategory::server, e.what());
   }
 
-  discardScriptBuffers();
-}
-
-bool ServerApp::loadScene(const std::string& sceneUUID)
-{
-  const auto parsed = uuids::uuid::from_string(sceneUUID);
-  if (!parsed.has_value())
-  {
-    return false;
-  }
-
-  const auto scene = m_sceneManager->getScene(parsed.value());
-  if (!scene)
-  {
-    return false;
-  }
-
-  // Stop the outgoing scene's scripts before switching the active scene.
-  if (const auto current = m_sceneManager->getCurrentScene())
-  {
-    stopScriptsLogged(*current);
-  }
-
-  const bool wasStopped = m_sceneManager->getSceneStatus() == SceneStatus::stopped;
-
-  m_sceneManager->loadScene(scene);
-  endScenePreviews();
-
-  if (restoreTerrainOnSceneSwitch(wasStopped))
-  {
-    restoreTerrainAfterStop();
-  }
-
-  // New scene: contact history from the previous scene is meaningless here.
-  m_collisionSystem->reset();
-  m_particleLifetimeSystem->reset();
-
-  Log::info(LogCategory::server, "Switched to scene '" + scene->getName() + "' ("
-    + std::to_string(scene->getObjectManager()->getAllObjects().size()) + " objects, stopped).");
-
-  broadcastSnapshot(net::SnapshotReason::sceneControl);
-  return true;
+  discardScriptBuffers(carried);
 }

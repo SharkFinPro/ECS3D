@@ -29,6 +29,7 @@ public unsafe struct WorldBindings
     public delegate* unmanaged<IntPtr, IntPtr> getChildren;
     public delegate* unmanaged<IntPtr, IntPtr, IntPtr> findChild;
     public delegate* unmanaged<IntPtr, IntPtr, bool, bool> setParent;
+    public delegate* unmanaged<IntPtr, IntPtr, bool> loadScene;
 }
 
 // Mirrors the native SoundShape.
@@ -172,6 +173,30 @@ public static unsafe class World
         {
             Marshal.FreeCoTaskMem(parentPtr);
             Marshal.FreeCoTaskMem(uuidPtr);
+        }
+    }
+
+    // Move the running game to the project's scene of this name at the end of the tick. Views switch, players keep
+    // their slots, and asking for the current scene restarts it. The listed objects (uuids) come along with their
+    // children as the same live objects: values, script fields, timers and subscriptions are kept and start() does
+    // not run again. Nothing else is carried. The last call in a tick wins. Returns false, and logs, for an unknown
+    // name or a stopped scene; an unknown object is left behind with a warning.
+    public static bool loadScene(string name, params string[] carriedObjects)
+    {
+        // Named, since a lone empty uuid would otherwise join to nothing and go unreported.
+        string carried = string.Join(",", Array.ConvertAll(carriedObjects ?? Array.Empty<string>(),
+            uuid => string.IsNullOrEmpty(uuid) ? "(empty)" : uuid));
+
+        var namePtr = Marshal.StringToCoTaskMemUTF8(name);
+        var carriedPtr = Marshal.StringToCoTaskMemUTF8(carried);
+        try
+        {
+            return NativeBindings.World.loadScene(namePtr, carriedPtr);
+        }
+        finally
+        {
+            Marshal.FreeCoTaskMem(carriedPtr);
+            Marshal.FreeCoTaskMem(namePtr);
         }
     }
 

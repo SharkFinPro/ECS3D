@@ -65,6 +65,7 @@ records the scene's name (its record's `path`) as the before value, since a scen
 its undo and redo validations compare against that name. Both stacks are cleared wherever the authored scene they refer to is replaced: load project
 (New/Open), scene switch, and (re)connect (any stashed authored history goes too). A snapshot clears them too when its active scene
 differs from the one the history was recorded against, as after another editor's load or scene switch.
+A script's scene change during play clears the editor's undo history as any scene switch does.
 `edits/HistoryScope.h` tracks that scene. Play does not clear them:
 pressing Start stashes the authored history (`edits/PlaySessionHistory.h`) and runs the session on a fresh
 one, keeping authored commands apart from play-time ones (only structural and name edits made while playing

@@ -214,7 +214,9 @@ view; the small triangle in a panel's top-left corner brings the tab bar back an
 A scene always starts Stopped after it is loaded. Scripts and physics run only while it is Running.
 
 **Stop discards every runtime change.** Objects spawned by scripts, objects destroyed, and any edit you made
-while playing are thrown away, and the scene returns to what you authored before pressing Play.
+while playing are thrown away, and the scene returns to what you authored before pressing Play. If a script
+[changed scenes](scene-scripts-and-events.md#changing-scenes) during play, Stop returns to the scene you pressed Play
+in, and the undo history is cleared.
 
 ## Undo and redo
 

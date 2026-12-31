@@ -36,6 +36,9 @@ public:
 
   [[nodiscard]] const std::unordered_map<uuids::uuid, std::shared_ptr<SceneAsset>>& getScenes() const;
 
+  // Null when no scene has exactly this name.
+  [[nodiscard]] std::shared_ptr<SceneAsset> findSceneByName(const std::string& name) const;
+
   // Scenes key their AssetRegistry record off their display name, so two scenes cannot share a name
   // without one becoming unselectable. Returns `desiredName` unchanged if it is free, or if it already
   // belongs to `uuid` itself (so re-registering an already-known scene never renames it); otherwise

@@ -104,6 +104,8 @@ add_library(${PROJECT_NAME}
   particles/ParticleEffectCodecWrite.cpp
   particles/ParticleEffectCodec.h
   particles/ParticleEffect.h
+  scenes/SceneCarry.cpp
+  scenes/SceneCarry.h
   scenes/SceneManager.cpp
   scenes/SceneManager.h
   scenes/SceneAsset.cpp

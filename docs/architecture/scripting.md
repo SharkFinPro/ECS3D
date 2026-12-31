@@ -259,6 +259,35 @@ World refuses spawns and sounds on the copy, which is never started, and its ter
 it. Static fields and published events are not undone. Each preview is a new instance, so a message a script reports
 once per instance repeats.
 
+## Changing scenes
+
+`World.loadScene(name, carriedObjects...)` asks for another scene of the project while the game runs. The binding
+only records the request on `BindingContext` (the last one in a tick wins) and finds the scene through the query
+`ServerApp` injects, so an unknown name is refused there and then. `ServerApp::run` skips the frame's remaining fixed
+steps after a step that left a request, replicates that step's structural changes, and then switches
+(`ServerAppScenes.cpp`). A request made while the scene is paused waits for the resume.
+
+The switch stops the old scene's scripts (`onSceneUnloading` first), takes the carried objects out
+(`scenes/SceneCarry.h`), resets the old scene to its authored state, starts the target and places the carried
+objects in it, then snapshots and starts the target's scripts. Asking for the current scene restarts it. A carried
+object travels with its subtree to the root of the new scene, where it was in the world, and replaces whatever there
+holds one of its uuids, with that object's children, carried or not. It is the same `Object`, so its components keep
+their live values, and `ScriptSystem::stop(scene, carriedRoots)` leaves its script instances attached and started:
+fields, timers, subscriptions and cursor-lock wishes stay, and neither `stop()` nor a second `start()` runs.
+Preloaded sounds are dropped with the old scene, carried scripts' included.
+
+What travels is settled after `onSceneUnloading`, so what that handler moves under a carried object goes along and
+what it moves out or destroys is stopped and left. An object destroyed by a `stop()` does not travel either.
+
+Physics starts over in the new scene. Contact history is dropped, so a carried script gets no collision exit for
+what it was touching and a new enter for what it touches there, and a carried hinge joint takes its angle at the
+change as its new zero. Terrain dug during the run is put back on an edit server. A play server keeps it, so
+restarting a scene there does not refill it.
+
+A scene started this way is a runtime one. Stop discards the carried objects with everything else the run made and,
+on an edit server, returns to the scene Play was pressed in. Views get a stopped scene status ahead of the snapshot,
+so they drop the old scene's sounds, and an editor its play history.
+
 ## Structural operations from scripts
 
 `World.setObjectName(uuid, name)` renames a live object at once, refusing an unknown or marked-for-deletion object

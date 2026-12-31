@@ -105,6 +105,30 @@ void ObjectManager::addObject(const std::shared_ptr<Object>& object)
   }
 }
 
+void ObjectManager::adoptSubtree(const std::shared_ptr<Object>& root)
+{
+  listSubtree(root);
+  m_objects.push_back(root);
+  noteStructureChange();
+}
+
+void ObjectManager::listSubtree(const std::shared_ptr<Object>& object)
+{
+  object->setManager(this);
+  m_allObjects.push_back(object);
+  m_index.add(*object, false);
+
+  if (m_started)
+  {
+    object->start();
+  }
+
+  for (const auto& child : object->getChildren())
+  {
+    listSubtree(child);
+  }
+}
+
 ObjectManager::ScriptPassGuard::ScriptPassGuard(ObjectManager& manager)
   : m_manager(manager)
 {

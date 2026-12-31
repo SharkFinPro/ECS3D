@@ -51,7 +51,7 @@ Override any of these on a `SceneScript`. They are `public override void`.
 | Method | When |
 |--------|------|
 | `onSceneLoaded()` | Once, after every script has started, when the scene runs |
-| `onSceneUnloading()` | When the scene stops, before any script's `stop()` |
+| `onSceneUnloading()` | When the scene stops or a script changes scenes, before any script's `stop()` |
 | `onObjectSpawned(string uuid)` | An object appeared, once per object in a spawned subtree |
 | `onObjectDestroyed(string uuid)` | An object was removed; runs once for each object in a destroyed subtree |
 | `onPlayerJoined(int slot)` | A player took a slot. Players already connected get it after loaded |
@@ -79,6 +79,57 @@ catch up after a reload:
 The joins are not sent again, because a script such as `PlayerSpawnManager` would give a player a second body.
 At the first start of a scene, players already connected get `onPlayerJoined` as well as being in the list, so
 make both paths safe to run for the same slot.
+
+## Changing scenes
+
+`World.loadScene(name)` moves the running game to another scene of the project, for example from a lobby to a
+level. The change happens at the end of the tick. Every view switches, and players stay connected in their slots.
+It returns `false`, and logs an error, when the project has no scene of that name. Loading the current scene
+restarts it.
+
+Nothing comes along unless you list it, and that includes the players' bodies. Pass the uuid of each object to
+carry. It arrives with its children, where it was in the world, as the same live object: component values, script
+fields, timers and event subscriptions are kept, and `start()` does not run again. It replaces an object of the
+new scene that has the same uuid, along with that object's children. Preloaded sounds are dropped, so preload again
+any a carried script needs.
+
+Collisions and joints start over. A carried script gets no `onCollisionExit` for what it was touching, and gets a new
+`onCollisionEnter` for what it touches in the new scene. A carried hinge joint counts its angle, and so its limits,
+from where it is at the change.
+
+Terrain dug during a run stays dug on a play server, so restarting a scene does not refill it. An edit server, which
+is what the editor plays on, puts it back at each scene change.
+
+The old scene's scripts get `onSceneUnloading`, and the new scene's get `onSceneLoaded` followed by
+`onPlayerJoined` for every player, so place carried objects in the new scene's `onSceneLoaded`:
+
+```csharp
+using System.Numerics;
+using ScriptBridge;
+
+public class LobbyExit : SceneScript
+{
+    public override void start()
+    {
+        after(10.0f, () => World.loadScene("Level", World.findObjectByName("Player 1")));
+    }
+}
+
+public class LevelEntrance : SceneScript
+{
+    public override void onSceneLoaded()
+    {
+        string player = World.findObjectByName("Player 1");
+
+        if (World.tryGetTransform(player, out Transform transform))
+        {
+            transform.setLocalPosition(new Vector3(0, 2, 0));
+        }
+    }
+}
+```
+
+In the editor, pressing Stop returns to the scene you pressed Play in.
 
 ## Preview members
 

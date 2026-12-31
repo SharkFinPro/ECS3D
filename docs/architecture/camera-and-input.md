@@ -57,7 +57,8 @@ multi-viewport platform window) has focus; an unfocused snapshot carries no keys
 **Lock Cursor** field is on). The wish belongs to the asking object and lives in `BindingContext` by uuid, so a preview
 cannot reach it. A slot is locked while some existing object that holds it through its `PlayerController` wishes so,
 which carries a wish over a player leaving and rejoining. Removing only the script that asked leaves the wish until
-the object or the scene goes. Stopping, switching or loading a scene drops every wish. After each server loop
+the object or the scene goes. Stopping, switching or loading a scene drops every wish, except those of objects a
+script [carries into the next scene](scripting.md#changing-scenes). After each server loop
 iteration `CursorLockRoster` sends a `cursorLock` message to each joined connection whose state changed, which covers
 a script changing it and a connection taking the slot.
 

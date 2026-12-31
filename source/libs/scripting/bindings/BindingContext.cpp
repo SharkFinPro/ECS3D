@@ -32,6 +32,8 @@ void* BindingContext::s_attachContext = nullptr;
 BindingContext::RaycastFn BindingContext::s_raycast = nullptr;
 BindingContext::OverlapSphereFn BindingContext::s_overlapSphere = nullptr;
 BindingContext::PlayerSlotsQuery BindingContext::s_playerSlotsQuery;
+BindingContext::SceneQuery BindingContext::s_sceneQuery;
+std::optional<BindingContext::SceneChange> BindingContext::s_sceneChange;
 
 BindingContext::SpawnAttachScope::SpawnAttachScope(const AttachSpawnedFn attach, void* context)
   : m_previousAttach(std::exchange(s_attachSpawned, attach)),
@@ -63,7 +65,8 @@ BindingContext::PreviewScope::PreviewScope(ObjectManager& objectManager)
     m_soundsThisTick(std::exchange(s_soundsThisTick, 0)),
     m_soundCapWarned(std::exchange(s_soundCapWarned, false)),
     m_cursorLockWishes(std::exchange(s_cursorLockWishes, {})),
-    m_preloads(std::exchange(s_preloads, {}))
+    m_preloads(std::exchange(s_preloads, {})),
+    m_sceneChange(std::exchange(s_sceneChange, std::nullopt))
 {}
 
 BindingContext::PreviewScope::~PreviewScope()
@@ -79,6 +82,7 @@ BindingContext::PreviewScope::~PreviewScope()
   s_soundCapWarned = m_soundCapWarned;
   s_cursorLockWishes = std::move(m_cursorLockWishes);
   s_preloads = std::move(m_preloads);
+  s_sceneChange = std::move(m_sceneChange);
 }
 
 void BindingContext::setStepSeconds(const float stepSeconds)
@@ -260,9 +264,24 @@ bool BindingContext::isCursorLockWanted(const uuids::uuid& objectUUID)
   return s_cursorLockWishes.contains(objectUUID);
 }
 
-void BindingContext::clearCursorLocks()
+void BindingContext::clearCursorLocks(const std::unordered_set<uuids::uuid>& kept)
 {
-  s_cursorLockWishes.clear();
+  std::erase_if(s_cursorLockWishes, [&kept](const uuids::uuid& uuid) { return !kept.contains(uuid); });
+}
+
+void BindingContext::requestSceneChange(SceneChange change)
+{
+  s_sceneChange = std::move(change);
+}
+
+bool BindingContext::isSceneChangeRequested()
+{
+  return s_sceneChange.has_value();
+}
+
+std::optional<BindingContext::SceneChange> BindingContext::takeSceneChange()
+{
+  return std::exchange(s_sceneChange, std::nullopt);
 }
 
 std::unordered_set<int32_t> BindingContext::resolveCursorLockSlots(const ObjectManager& objectManager)
@@ -357,4 +376,14 @@ void BindingContext::setPlayerSlotsQuery(PlayerSlotsQuery query)
 const BindingContext::PlayerSlotsQuery& BindingContext::getPlayerSlotsQuery()
 {
   return s_playerSlotsQuery;
+}
+
+void BindingContext::setSceneQuery(SceneQuery query)
+{
+  s_sceneQuery = std::move(query);
+}
+
+const BindingContext::SceneQuery& BindingContext::getSceneQuery()
+{
+  return s_sceneQuery;
 }

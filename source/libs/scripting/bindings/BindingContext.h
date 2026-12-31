@@ -8,6 +8,8 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
+#include <string>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -51,6 +53,14 @@ public:
 
   using AttachSpawnedFn = void(*)(void* context, Object& root);
 
+  // A scene a script asked to move to, with the objects to take along.
+  struct SceneChange {
+    uuids::uuid scene;
+    std::vector<uuids::uuid> carried;
+  };
+  // The uuid of the project's scene with this name, if there is one.
+  using SceneQuery = std::function<std::optional<uuids::uuid>(const std::string& name)>;
+
   // While alive, attachSpawned hands what a script spawned to `attach`; a null one does nothing. The previous
   // one comes back on destruction.
   class SpawnAttachScope {
@@ -88,6 +98,7 @@ public:
     bool m_soundCapWarned;
     std::unordered_set<uuids::uuid> m_cursorLockWishes;
     Preloads m_preloads;
+    std::optional<SceneChange> m_sceneChange;
   };
 
   static void setObjectManager(ObjectManager* objectManager);
@@ -159,7 +170,8 @@ public:
   // The objects whose scripts want their player's cursor locked. Unlike the buffers above it persists across ticks.
   static void setCursorLockWanted(const uuids::uuid& objectUUID, bool wanted);
   [[nodiscard]] static bool isCursorLockWanted(const uuids::uuid& objectUUID);
-  static void clearCursorLocks();
+  // Wishes of the objects in kept stay.
+  static void clearCursorLocks(const std::unordered_set<uuids::uuid>& kept = {});
 
   // The player slots held, through a PlayerController, by an object that wants the lock. Forgets the wishes of
   // objects objectManager no longer has.
@@ -178,6 +190,11 @@ public:
   // For a stopped or changed scene.
   static void discardPreloads();
 
+  // Replaces an earlier request the app has not taken.
+  static void requestSceneChange(SceneChange change);
+  [[nodiscard]] static bool isSceneChangeRequested();
+  [[nodiscard]] static std::optional<SceneChange> takeSceneChange();
+
   // The fixed step in seconds that script velocities are converted with: a velocity in meters per second is
   // stored as a displacement per tick. ScriptSystem sets it from each tick's dt; before the first tick it is the
   // server's reference step.
@@ -194,6 +211,9 @@ public:
 
   static void setPlayerSlotsQuery(PlayerSlotsQuery query);
   [[nodiscard]] static const PlayerSlotsQuery& getPlayerSlotsQuery();
+
+  static void setSceneQuery(SceneQuery query);
+  [[nodiscard]] static const SceneQuery& getSceneQuery();
 
 private:
   static ObjectManager* s_objectManager;
@@ -212,6 +232,7 @@ private:
 
   static std::unordered_set<uuids::uuid> s_cursorLockWishes;
   static Preloads s_preloads;
+  static std::optional<SceneChange> s_sceneChange;
 
   static float s_stepSeconds;
 
@@ -221,6 +242,7 @@ private:
   static RaycastFn s_raycast;
   static OverlapSphereFn s_overlapSphere;
   static PlayerSlotsQuery s_playerSlotsQuery;
+  static SceneQuery s_sceneQuery;
 };
 
 
