@@ -93,6 +93,8 @@ ColliderBindings ColliderBindingsProvider::getBindings()
     .setCylinderRadius = &bindSetCylinderRadius,
     .getCylinderHeight = &bindGetCylinderHeight,
     .setCylinderHeight = &bindSetCylinderHeight,
+    .getMaterial = &bindGetMaterial,
+    .setMaterial = &bindSetMaterial,
     .getStaticMeshOffset = &bindGetStaticMeshOffset,
     .setStaticMeshOffset = &bindSetStaticMeshOffset,
     .getStaticMeshVertexCount = &bindGetStaticMeshVertexCount

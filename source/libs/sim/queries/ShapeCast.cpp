@@ -57,6 +57,15 @@ namespace queryDetail {
       return shape;
     }
 
+    [[nodiscard]] std::optional<ShapeContact> castAtMesh(ShapeProbe& probe, Collider& target, const glm::vec3& dir,
+                                                         const float maxDistance)
+    {
+      const auto hit = meshQueries::castMesh(static_cast<StaticMeshCollider&>(target), meshShape(probe), dir,
+                                             maxDistance);
+
+      return hit ? std::optional(ShapeContact{ hit->point, hit->normal, hit->distance }) : std::nullopt;
+    }
+
     // Exact for a sphere against a sphere or capsule: a ray against that shape grown by the radius.
     [[nodiscard]] std::optional<ShapeContact> castRound(const ShapeProbe& probe, Collider& target,
                                                         const glm::vec3& dir, const Span& stretch)
@@ -256,11 +265,6 @@ namespace queryDetail {
   std::optional<ShapeContact> castShape(ShapeProbe& probe, const std::shared_ptr<Collider>& collider,
                                         const Transform& transform, const glm::vec3& dir, const float maxDistance)
   {
-    if (collider->getColliderType() == ColliderType::staticMeshCollider)
-    {
-      return std::nullopt;
-    }
-
     if (shapeOverlaps(probe, collider, transform))
     {
       return ShapeContact{ probe.center(), -dir, 0.0f };
@@ -269,6 +273,11 @@ namespace queryDetail {
     if (collider->isTerrain())
     {
       return castAtTerrain(probe, collider, transform, dir, maxDistance);
+    }
+
+    if (collider->getColliderType() == ColliderType::staticMeshCollider)
+    {
+      return castAtMesh(probe, *collider, dir, maxDistance);
     }
 
     return castAtCollider(probe, *collider, dir, maxDistance);

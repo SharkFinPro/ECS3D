@@ -188,7 +188,28 @@ const glm::mat4& StaticMeshCollider::getWorldMatrix()
   return m_worldMatrix;
 }
 
+const glm::mat4& StaticMeshCollider::getPlacedMatrix()
+{
+  if (!m_worldValid)
+  {
+    refreshWorld();
+  }
+
+  return m_worldMatrix;
+}
+
 nlohmann::json StaticMeshCollider::serialize()
+{
+  nlohmann::json data = serializeWithoutMesh();
+  if (m_mesh)
+  {
+    data["mesh"] = m_mesh->encoded();
+  }
+
+  return data;
+}
+
+nlohmann::json StaticMeshCollider::serializeWithoutMesh() const
 {
   const auto position = m_position.getInitialValue();
   const auto rotation = m_rotation.getInitialValue();
@@ -203,7 +224,7 @@ nlohmann::json StaticMeshCollider::serialize()
     { "sourceModel", m_sourceModel.is_nil() ? "" : uuids::to_string(m_sourceModel) },
     { "vertexCount", m_mesh ? m_mesh->positions().size() : 0 },
     { "triangleCount", m_mesh ? m_mesh->triangleCount() : 0 },
-    { "mesh", m_mesh ? m_mesh->encoded() : std::string{} },
+    { "mesh", std::string{} },
     { "renderCollider", m_renderCollider },
     { "isTrigger", m_isTrigger },
     { "layer", m_layer },
