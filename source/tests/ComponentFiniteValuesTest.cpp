@@ -174,9 +174,11 @@ namespace {
     const auto component = registry.create(key);
     const auto defaults = component->serialize();
 
-    // A terrain refuses to be a trigger.
+    // A static surface refuses to be a trigger, and a mesh and its counts only change together.
     const auto keepsDefault = [&key](const std::string& field, const nlohmann::json& value) {
-      return isFixedField(field, value) || (key == "Terrain" && field == "isTrigger");
+      const bool mesh = field == "mesh" || field == "vertexCount" || field == "triangleCount";
+      return isFixedField(field, value) || ((key == "Terrain" || key == "StaticMesh") && field == "isTrigger")
+             || (key == "StaticMesh" && mesh);
     };
 
     auto data = defaults;

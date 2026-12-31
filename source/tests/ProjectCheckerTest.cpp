@@ -127,6 +127,11 @@ namespace
       return "collisions/" + component + "Collider.cpp";
     }
 
+    if (component == "StaticMesh")
+    {
+      return "collisions/StaticMeshCollider.cpp";
+    }
+
     return component == "Terrain" ? "collisions/Terrain.cpp" : component + ".cpp";
   }
 }
@@ -407,7 +412,8 @@ TEST(ProjectChecker, WarnsAboutEveryReferenceFieldThatNamesNothing)
     const json sample = component(name);
     for (const auto& [key, value] : sample.items())
     {
-      if (value != "" || key == "className")
+      // A static mesh's mesh is base64 data, not a reference.
+      if (value != "" || key == "className" || key == "mesh")
       {
         continue;
       }

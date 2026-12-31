@@ -429,6 +429,12 @@ contacts like any other static contact, with the contact index as the solver's w
 generator (`collisions::findTerrainContacts`), fast-body tracing, deep penetration, scene queries, thread safety and
 the known limits are in [terrain.md](terrain.md#physics).
 
+## Static mesh collider
+
+A `StaticMeshCollider` is a static surface (`Collider::isStaticSurface`), as terrain is: its object's rigid body is
+ignored and it is never a trigger. It has no contact generation, so `collisions::isInert` leaves it out of every
+pair and scene queries do not hit it.
+
 ## Convex mesh collider
 
 The `ConvexMeshCollider` component (`data/objects/components/collisions/`) holds its

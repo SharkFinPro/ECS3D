@@ -198,6 +198,7 @@ add_executable(${PROJECT_NAME}
   SceneQueryTest.cpp
   SceneQueryTreeTest.cpp
   ColliderWorldTransformTest.cpp
+  StaticMeshColliderTest.cpp
   TriangleMeshTest.cpp
   TransformHierarchyTest.cpp
   ColliderBindingsTest.cpp
