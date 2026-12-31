@@ -29,6 +29,7 @@ struct RigidBodyBindings
   void(*setLockedRotation)(const char* uuid, int axes);
   void(*getCenterOfMass)(const char* uuid, float* x, float* y, float* z);
   void(*setCenterOfMass)(const char* uuid, float x, float y, float z);
+  void(*getWorldCenterOfMass)(const char* uuid, float* x, float* y, float* z);
 };
 
 class RigidBodyBindingsProvider {
@@ -84,6 +85,9 @@ private:
   // Local to the object.
   static void bindGetCenterOfMass(const char* uuid, float* x, float* y, float* z);
   static void bindSetCenterOfMass(const char* uuid, float x, float y, float z);
+
+  // In world space, placed by the transform of the object that holds the body.
+  static void bindGetWorldCenterOfMass(const char* uuid, float* x, float* y, float* z);
 };
 
 

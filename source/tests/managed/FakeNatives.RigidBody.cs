@@ -138,6 +138,13 @@ internal static unsafe class FakeRigidBodyNatives
   }
 
   [UnmanagedCallersOnly]
+  private static void RigidBodyGetWorldCenterOfMass(IntPtr u, float* x, float* y, float* z)
+  {
+    Rec("RigidBody.getWorldCenterOfMass", u);
+    OutVec3("RigidBody.getWorldCenterOfMass", x, y, z);
+  }
+
+  [UnmanagedCallersOnly]
   private static void RigidBodySetCenterOfMass(IntPtr u, float x, float y, float z) =>
     Rec("RigidBody.setCenterOfMass", u, x, y, z);
 
@@ -169,6 +176,7 @@ internal static unsafe class FakeRigidBodyNatives
     getLockedRotation = &RigidBodyGetLockedRotation,
     setLockedRotation = &RigidBodySetLockedRotation,
     getCenterOfMass = &RigidBodyGetCenterOfMass,
-    setCenterOfMass = &RigidBodySetCenterOfMass
+    setCenterOfMass = &RigidBodySetCenterOfMass,
+    getWorldCenterOfMass = &RigidBodyGetWorldCenterOfMass
   };
 }

@@ -53,7 +53,7 @@ public class Follower : ScriptBase
 
         if (World.tryGetRigidBody(EntityId, out _))
         {
-            steer(heading, distance - m_stopDistance, position, dt);
+            steer(heading, distance - m_stopDistance, dt);
             return;
         }
 
@@ -64,7 +64,7 @@ public class Follower : ScriptBase
         }
     }
 
-    private void steer(Vector3 heading, float remaining, Vector3 position, float dt)
+    private void steer(Vector3 heading, float remaining, float dt)
     {
         Vector3 velocity = rigidBody.getVelocity();
         if (m_ignoreHeight)
@@ -82,7 +82,7 @@ public class Follower : ScriptBase
         Vector3 change = (heading * m_speed - velocity) * Grip;
         if (change.LengthSquared() > 0.0f)
         {
-            rigidBody.applyForce(change, position, ForceMode.VelocityChange);
+            rigidBody.applyForce(change, rigidBody.getWorldCenterOfMass(), ForceMode.VelocityChange);
         }
     }
 }

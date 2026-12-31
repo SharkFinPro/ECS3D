@@ -5,6 +5,8 @@
 #include <objects/ObjectManager.h>
 #include <objects/components/Component.h>
 #include <objects/components/RigidBody.h>
+#include <objects/components/Transform.h>
+#include <objects/components/collisions/ColliderPlacement.h>
 #include <memory>
 #include <string>
 
@@ -84,7 +86,8 @@ RigidBodyBindings RigidBodyBindingsProvider::getBindings()
     .getLockedRotation = &bindGetLockedRotation,
     .setLockedRotation = &bindSetLockedRotation,
     .getCenterOfMass = &bindGetCenterOfMass,
-    .setCenterOfMass = &bindSetCenterOfMass
+    .setCenterOfMass = &bindSetCenterOfMass,
+    .getWorldCenterOfMass = &bindGetWorldCenterOfMass
   };
 }
 
@@ -388,4 +391,15 @@ void RigidBodyBindingsProvider::bindSetCenterOfMass(const char* uuid, const floa
   {
     BindingContext::recordComponentEdit(objectUUID, rigidBody);
   }
+}
+
+void RigidBodyBindingsProvider::bindGetWorldCenterOfMass(const char* uuid, float* x, float* y, float* z)
+{
+  const auto rigidBody = find(uuid);
+  const auto* owner = rigidBody ? rigidBody->getOwner() : nullptr;
+  const auto transform = owner ? owner->getComponent<Transform>(ComponentType::transform) : nullptr;
+  const auto center = transform ? colliderWorldCenter(*transform, rigidBody->getCenterOfMass()) : glm::vec3(0);
+  *x = center.x;
+  *y = center.y;
+  *z = center.z;
 }

@@ -121,7 +121,7 @@ public class PlayerScript : ScriptBase
             m_rising = steer.Y > 0.0f;
         }
 
-        rigidBody.applyForce(steer, transform.getWorldPosition(), ForceMode.VelocityChange);
+        rigidBody.applyForce(steer, rigidBody.getWorldCenterOfMass(), ForceMode.VelocityChange);
 
         m_heading = Vector3.Zero;
         m_sprinting = false;

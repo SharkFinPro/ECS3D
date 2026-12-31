@@ -128,6 +128,22 @@ public unsafe class StarterInteractionTests : IDisposable
   }
 
   [Fact]
+  public void Explosion_PushesAtTheObjectUnlessItsCenterOfMassIsMoved()
+  {
+    var explosion = NewExplosion(fireEvery: 0.1f);
+    Body("a", new Vector3(14f, 0f, 0f));
+    FakeNatives.SetString("World.overlapSphere", "a");
+    FakeNatives.Set("RigidBody.getWorldCenterOfMass", new Vector3(14f, 1f, -2f));
+
+    explosion.fixedUpdate(0.25f);
+    Assert.EndsWith(",14,0,0,3)", CallsTo("RigidBody.applyForce").Last());
+
+    FakeNatives.Set("RigidBody.getCenterOfMass", new Vector3(0f, 1f, -2f));
+    explosion.fixedUpdate(0.25f);
+    Assert.EndsWith(",14,1,-2,3)", CallsTo("RigidBody.applyForce").Last());
+  }
+
+  [Fact]
   public void Explosion_CooldownSwallowsAPressInsideItAndAllowsOneAfter()
   {
     var explosion = NewExplosion(cooldown: 1.5f);

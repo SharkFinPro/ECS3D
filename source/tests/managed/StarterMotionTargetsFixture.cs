@@ -25,6 +25,8 @@ public abstract unsafe class StarterMotionTargetsFixture : IDisposable
   private static readonly HashSet<string> Bodies = new();
   protected static readonly List<(string Uuid, Vector3 Delta)> Moves = new();
   protected static readonly List<(string Uuid, Vector3 Force, int Mode)> Forces = new();
+  protected static readonly List<Vector3> ForcePoints = new();
+  protected static readonly Dictionary<string, Vector3> CenterOffsets = new();
 
   protected StarterMotionTargetsFixture()
   {
@@ -36,6 +38,8 @@ public abstract unsafe class StarterMotionTargetsFixture : IDisposable
     Bodies.Clear();
     Moves.Clear();
     Forces.Clear();
+    ForcePoints.Clear();
+    CenterOffsets.Clear();
 
     NativeBindings.Log = new LogBindings { write = &RecordLog };
     NativeBindings.Transform = new TransformBindings
@@ -58,6 +62,7 @@ public abstract unsafe class StarterMotionTargetsFixture : IDisposable
     {
       applyForce = &RigidBodyApplyForce,
       getVelocity = &RigidBodyGetVelocity,
+      getWorldCenterOfMass = &RigidBodyGetWorldCenterOfMass,
       has = (delegate* unmanaged<IntPtr, bool>)(void*)(delegate* unmanaged<IntPtr, byte>)&RigidBodyHas
     };
   }
@@ -136,8 +141,21 @@ public abstract unsafe class StarterMotionTargetsFixture : IDisposable
 
   [UnmanagedCallersOnly]
   private static void RigidBodyApplyForce(IntPtr u, float x, float y, float z, float px, float py, float pz,
-                                          int mode) =>
+                                          int mode)
+  {
     Forces.Add((Id(u), new Vector3(x, y, z), mode));
+    ForcePoints.Add(new Vector3(px, py, pz));
+  }
+
+  [UnmanagedCallersOnly]
+  private static void RigidBodyGetWorldCenterOfMass(IntPtr u, float* x, float* y, float* z)
+  {
+    var uuid = Id(u);
+    var center = Positions.GetValueOrDefault(uuid) + CenterOffsets.GetValueOrDefault(uuid);
+    *x = center.X;
+    *y = center.Y;
+    *z = center.Z;
+  }
 
   [UnmanagedCallersOnly]
   private static void RigidBodyGetVelocity(IntPtr u, float* x, float* y, float* z) => Out(Velocities, u, x, y, z);

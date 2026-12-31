@@ -96,7 +96,9 @@ public class Explosion : ScriptBase
             }
 
             ++hit;
-            body.applyForce(blastDirection(offset, distance) * magnitude, position, ForceMode.VelocityChange);
+            // A center moved off the transform takes the push itself, so the blast does not spin the body.
+            Vector3 at = body.getCenterOfMass() == Vector3.Zero ? position : body.getWorldCenterOfMass();
+            body.applyForce(blastDirection(offset, distance) * magnitude, at, ForceMode.VelocityChange);
         }
 
         Log.info($"Explosion hit {hit} bodies");

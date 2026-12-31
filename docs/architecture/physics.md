@@ -44,7 +44,8 @@ contacts handed to the solver), `ContactSolver` (the response) and the narrow ph
   acts, what contact and joint arms and a force's lever are measured from, and what the inertia is taken about. The
   body's velocity is that point's, so a spinning body with an offset moves its transform around it, a locked
   movement axis holds the point rather than the transform, and a script's force at the transform position turns
-  the body. Rotation is not swept, so neither is that orbit of the transform.
+  the body; scripts read the point in world space with `getWorldCenterOfMass`, as the shipped scripts that push a
+  body do. Rotation is not swept, so neither is that orbit of the transform.
 - **Damping.** Each body has a `linearDamping` (default 0) and an `angularDamping` (default 0.5), shares per second:
   every tick scales its velocity or angular velocity by `exp(-damping * dt)`, so both decay at the same rate per second
   at any tick length. A step damps after its move and before forces and gravity, so a falling body with linear damping

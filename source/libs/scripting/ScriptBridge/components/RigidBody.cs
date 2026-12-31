@@ -33,6 +33,7 @@ public unsafe struct RigidBodyBindings
     public delegate* unmanaged<IntPtr, int, void> setLockedRotation;
     public delegate* unmanaged<IntPtr, float*, float*, float*, void> getCenterOfMass;
     public delegate* unmanaged<IntPtr, float, float, float, void> setCenterOfMass;
+    public delegate* unmanaged<IntPtr, float*, float*, float*, void> getWorldCenterOfMass;
 }
 
 // How RigidBody.applyForce turns a force into a change of velocity. Velocity is in meters per second, as getVelocity
@@ -154,6 +155,14 @@ public unsafe class RigidBody
     {
         float x = 0, y = 0, z = 0;
         NativeBindings.RigidBody.getCenterOfMass(_uuid, &x, &y, &z);
+        return new Vector3(x, y, z);
+    }
+
+    // The same point in world space, on the object that holds the body. A force applied there does not turn it.
+    public Vector3 getWorldCenterOfMass()
+    {
+        float x = 0, y = 0, z = 0;
+        NativeBindings.RigidBody.getWorldCenterOfMass(_uuid, &x, &y, &z);
         return new Vector3(x, y, z);
     }
 

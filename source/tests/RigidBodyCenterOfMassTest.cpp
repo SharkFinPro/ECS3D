@@ -343,3 +343,30 @@ TEST(RigidBodyCenterOfMass, ScriptsReadAndWriteTheCenterAndOnlyAChangeIsReplicat
 
   BindingContext::setObjectManager(nullptr);
 }
+
+TEST(RigidBodyCenterOfMass, ScriptsReadTheWorldCenterFromTheObjectThatHoldsTheBody)
+{
+  const auto scene = fixtures::makeScene();
+  const auto object = addObject(scene, "Owner", { 10, 2, 0 });
+  const auto transform = object->getComponent<Transform>(ComponentType::transform);
+  transform->setRotation({ 0, 90, 0 });
+  transform->setScale({ 2, 2, 2 });
+  fixtures::addRigidBody(object)->setCenterOfMass({ 1, 3, 0 });
+  const auto child = fixtures::addChildObject(scene, "Child", object);
+
+  BindingContext::setObjectManager(scene.objectManager.get());
+  const auto bindings = RigidBodyBindingsProvider::getBindings();
+
+  for (const auto& asked : { object, child })
+  {
+    glm::vec3 center(0);
+    bindings.getWorldCenterOfMass(uuids::to_string(asked->getUUID()).c_str(), &center.x, &center.y, &center.z);
+    fixtures::expectNear("center", center, { 10, 8, -2 }, 1e-4f);
+  }
+
+  glm::vec3 none(1);
+  bindings.getWorldCenterOfMass("not-a-uuid", &none.x, &none.y, &none.z);
+  EXPECT_EQ(none, glm::vec3(0));
+
+  BindingContext::setObjectManager(nullptr);
+}
