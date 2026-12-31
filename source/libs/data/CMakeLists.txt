@@ -271,6 +271,8 @@ add_library(${PROJECT_NAME}
   objects/components/collisions/QuickHull.h
   objects/components/collisions/MeshFaces.cpp
   objects/components/collisions/MeshFaces.h
+  objects/components/collisions/MeshOutline.cpp
+  objects/components/collisions/MeshOutline.h
   objects/components/collisions/TriangleEdges.cpp
   objects/components/collisions/TriangleEdges.h
   objects/components/collisions/TriangleMesh.cpp
