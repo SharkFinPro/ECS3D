@@ -1,6 +1,7 @@
 #ifndef TRIANGLEMESH_H
 #define TRIANGLEMESH_H
 
+#include "MeshFaces.h"
 #include "TriangleTree.h"
 #include <glm/vec3.hpp>
 #include <cstddef>
@@ -51,6 +52,10 @@ public:
   // In the mesh's local space.
   [[nodiscard]] const TriangleTree& tree() const { return m_tree; }
 
+  // What collision is found against, and its tree, also in local space.
+  [[nodiscard]] const MeshFaces& faces() const { return m_faces; }
+  [[nodiscard]] const TriangleTree& faceTree() const { return *m_faceTree; }
+
   // Little-endian floats, and little-endian uint32s.
   [[nodiscard]] std::span<const uint8_t> positionBytes() const;
   [[nodiscard]] std::span<const uint8_t> indexBytes() const;
@@ -64,6 +69,8 @@ private:
   std::vector<uint32_t> m_opposite;
   std::vector<uint8_t> m_edgeFlags;
   TriangleTree m_tree;
+  MeshFaces m_faces;
+  std::unique_ptr<const TriangleTree> m_faceTree;
 
   mutable std::once_flag m_encodeOnce;
   mutable std::string m_encoded;

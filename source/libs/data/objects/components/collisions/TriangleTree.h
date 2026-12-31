@@ -39,6 +39,9 @@ public:
 
   TriangleTree(std::span<const glm::vec3> positions, std::span<const uint32_t> indices);
 
+  // Over any items by their boxes. One that was never added to is left out.
+  explicit TriangleTree(std::span<const TriangleBox> boxes);
+
   // True when no triangle has area.
   [[nodiscard]] bool empty() const { return m_nodes.empty(); }
 
@@ -49,6 +52,13 @@ public:
   template <typename Visit>
   void forEachOverlapping(const TriangleBox& query, const Visit& visit) const
   {
+    forEachWhere([&query](const TriangleBox& box) { return box.overlaps(query); }, visit);
+  }
+
+  // Calls visit(index) for each item whose own box is wanted. wanted must hold for every box around one it holds for.
+  template <typename Wanted, typename Visit>
+  void forEachWhere(const Wanted& wanted, const Visit& visit) const
+  {
     // Median splits keep the depth near log2 of the triangle count, so the stack cannot fill.
     std::array<uint32_t, 64> stack{};
     std::size_t size = m_nodes.empty() ? 0 : 1;
@@ -56,7 +66,7 @@ public:
     while (size > 0)
     {
       const Node& node = m_nodes[stack[--size]];
-      if (!node.box.overlaps(query))
+      if (!wanted(node.box))
       {
         continue;
       }
@@ -70,7 +80,7 @@ public:
 
       for (uint32_t i = node.first; i < node.first + node.count; ++i)
       {
-        if (m_leafBoxes[i].overlaps(query))
+        if (wanted(m_leafBoxes[i]))
         {
           visit(m_leafTriangles[i]);
         }
@@ -83,6 +93,7 @@ private:
   std::vector<uint32_t> m_leafTriangles;
   std::vector<TriangleBox> m_leafBoxes;
 
+  void build(std::span<const TriangleBox> boxes);
   void split(uint32_t node, std::span<const TriangleBox> boxes);
 };
 

@@ -61,7 +61,19 @@ TriangleMesh::TriangleMesh(std::vector<glm::vec3> positions, std::vector<uint32_
   : m_positions(std::move(positions)), m_indices(std::move(indices)),
     m_edgeFlags(triangleEdgeFlags(m_positions, m_indices, &m_opposite)), m_tree(m_positions, m_indices)
 {
-  coverOuterEdges(m_positions, m_indices, m_tree, m_edgeFlags);
+  std::vector<std::pair<uint32_t, uint32_t>> covering;
+  coverOuterEdges(m_positions, m_indices, m_tree, m_edgeFlags, &covering);
+  m_faces = buildMeshFaces(m_positions, m_indices, m_edgeFlags, m_opposite, covering);
+
+  std::vector<TriangleBox> boxes(m_faces.size());
+  for (std::size_t face = 0; face < boxes.size(); ++face)
+  {
+    for (const auto& corner : m_faces.cornersOf(face))
+    {
+      boxes[face].add(corner);
+    }
+  }
+  m_faceTree = std::make_unique<const TriangleTree>(std::span<const TriangleBox>(boxes));
 }
 
 std::shared_ptr<const TriangleMesh> TriangleMesh::create(std::vector<glm::vec3> positions,
