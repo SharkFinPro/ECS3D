@@ -55,7 +55,8 @@ namespace {
   std::vector<std::shared_ptr<Collider>> everyShape()
   {
     return { std::make_shared<BoxCollider>(), std::make_shared<SphereCollider>(), std::make_shared<CapsuleCollider>(),
-             std::make_shared<CylinderCollider>(), std::make_shared<ConvexMeshCollider>(), std::make_shared<StaticMeshCollider>() };
+             std::make_shared<CylinderCollider>(), std::make_shared<ConvexMeshCollider>(),
+             std::make_shared<StaticMeshCollider>() };
   }
 }
 

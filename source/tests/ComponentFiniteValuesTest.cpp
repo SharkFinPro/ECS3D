@@ -576,9 +576,7 @@ TEST(ComponentFiniteValues, AProjectWithANullFloatLoadsAndNamesTheObjectAndField
   auto blob = crateProject();
   ASSERT_TRUE(replaceBoxScale(blob, { nullptr, 1.0f, 1.0f }));
 
-  const auto* info = testing::UnitTest::GetInstance()->current_test_info();
-  const auto directory = std::filesystem::temp_directory_path()
-    / ("ecs3d-" + std::string(info->test_suite_name()) + "-" + std::string(info->name()));
+  const auto directory = std::filesystem::temp_directory_path() / "ecs3d-ComponentFiniteValues-AProjectWithANullFloat";
   std::filesystem::create_directories(directory);
   const auto file = (directory / "project.json").string();
   {
