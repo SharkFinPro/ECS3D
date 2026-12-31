@@ -6,6 +6,41 @@
 #include <imgui.h>
 #include <memory>
 
+namespace {
+  bool displayDamping(RigidBody& rigidBody, const MixedFields& mixed)
+  {
+    bool edited = false;
+    float linearDamping = rigidBody.getLinearDamping();
+    float angularDamping = rigidBody.getAngularDamping();
+
+    if (gc::labeledDrag("Linear Damping", &linearDamping, 0.01f, mixed.contains("linearDamping")))
+    {
+      rigidBody.setLinearDamping(linearDamping);
+      edited = mixed.edited("linearDamping");
+    }
+
+    if (ImGui::IsItemHovered())
+    {
+      ImGui::SetTooltip("How fast a moving body slows by itself: its velocity is scaled by e^(-damping) each\n"
+                        "second. 0 keeps a body in flight at its speed.");
+    }
+
+    if (gc::labeledDrag("Angular Damping", &angularDamping, 0.01f, mixed.contains("angularDamping")))
+    {
+      rigidBody.setAngularDamping(angularDamping);
+      edited = mixed.edited("angularDamping");
+    }
+
+    if (ImGui::IsItemHovered())
+    {
+      ImGui::SetTooltip("How fast spin dies away by itself: it is scaled by e^(-damping) each second.\n"
+                        "0 keeps a free body spinning.");
+    }
+
+    return edited;
+  }
+}
+
 void registerRigidBodyEditor(ComponentEditor& componentEditor)
 {
   // Keyed by the componentTypeToString display name (what ObjectGUIManager looks the handler up by).
@@ -50,6 +85,8 @@ void registerRigidBodyEditor(ComponentEditor& componentEditor)
                           "together. Two bodies use the geometric mean of theirs; static geometry uses this\n"
                           "body's. 0 is frictionless.");
       }
+
+      edited |= displayDamping(*rigidBody, mixed);
 
       if (gc::labeledDrag("Mass", &mass, 0.1f, mixed.contains("mass")))
       {

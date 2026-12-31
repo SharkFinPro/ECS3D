@@ -89,6 +89,27 @@ internal static unsafe class FakeRigidBodyNatives
   [UnmanagedCallersOnly]
   private static void RigidBodySetDoGravity(IntPtr u, byte value) => Rec("RigidBody.setDoGravity", u, value);
 
+  [UnmanagedCallersOnly]
+  private static float RigidBodyGetLinearDamping(IntPtr u)
+  {
+    Rec("RigidBody.getLinearDamping", u);
+    return Get<float>("RigidBody.getLinearDamping");
+  }
+
+  [UnmanagedCallersOnly]
+  private static void RigidBodySetLinearDamping(IntPtr u, float value) => Rec("RigidBody.setLinearDamping", u, value);
+
+  [UnmanagedCallersOnly]
+  private static float RigidBodyGetAngularDamping(IntPtr u)
+  {
+    Rec("RigidBody.getAngularDamping", u);
+    return Get<float>("RigidBody.getAngularDamping");
+  }
+
+  [UnmanagedCallersOnly]
+  private static void RigidBodySetAngularDamping(IntPtr u, float value) =>
+    Rec("RigidBody.setAngularDamping", u, value);
+
   internal static RigidBodyBindings Make() => new()
   {
     applyForce = &RigidBodyApplyForce,
@@ -107,6 +128,10 @@ internal static unsafe class FakeRigidBodyNatives
     getDoGravity =
       (delegate* unmanaged<IntPtr, bool>)(void*)(delegate* unmanaged<IntPtr, byte>)&RigidBodyGetDoGravity,
     setDoGravity =
-      (delegate* unmanaged<IntPtr, bool, void>)(void*)(delegate* unmanaged<IntPtr, byte, void>)&RigidBodySetDoGravity
+      (delegate* unmanaged<IntPtr, bool, void>)(void*)(delegate* unmanaged<IntPtr, byte, void>)&RigidBodySetDoGravity,
+    getLinearDamping = &RigidBodyGetLinearDamping,
+    setLinearDamping = &RigidBodySetLinearDamping,
+    getAngularDamping = &RigidBodyGetAngularDamping,
+    setAngularDamping = &RigidBodySetAngularDamping
   };
 }
