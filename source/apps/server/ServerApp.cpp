@@ -105,6 +105,11 @@ ServerApp::ServerApp(LaunchOptions options)
   BindingContext::setRaycast(&SceneQueries::raycast);
   BindingContext::setOverlapSphere(&SceneQueries::overlapSphere);
   BindingContext::setPlayerSlotsQuery([this] { return m_playerSlots.heldSlots(); });
+  BindingContext::setSceneQuery([this](const std::string& name)
+  {
+    const auto scene = m_sceneManager->findSceneByName(name);
+    return scene ? std::optional(scene->getUUID()) : std::nullopt;
+  });
 
   // The World spawnPrefab binding resolves a prefab uuid to its body through the registry. Injected once:
   // loadProject reassigns the registry's contents, never the object.
@@ -269,6 +274,7 @@ void ServerApp::startLoadedScene()
 ServerApp::~ServerApp()
 {
   BindingContext::setPlayerSlotsQuery(nullptr);
+  BindingContext::setSceneQuery(nullptr);
 
   if (m_netServer)
   {
@@ -465,6 +471,12 @@ void ServerApp::run()
     const bool ticked = plan.steps > 0;
     for (int step = 0; step < plan.steps; ++step)
     {
+      // The rest of the frame's steps would run in the scene being left.
+      if (running && BindingContext::isSceneChangeRequested())
+      {
+        break;
+      }
+
       // The counter already covers this frame's steps, so the last one is at it.
       const auto tick = m_simulationTick - static_cast<uint64_t>(plan.steps - 1 - step);
       if (running)
@@ -490,6 +502,9 @@ void ServerApp::run()
         ECS3D_PROFILE_SCOPE("Structural");
         broadcastStructuralChanges();
       }
+
+      // After the step's own changes, which belong to the scene being left.
+      changeSceneIfRequested();
 
       {
         ECS3D_PROFILE_SCOPE("State delta");
@@ -776,7 +791,7 @@ void ServerApp::startSceneScripts(SceneAsset& scene) const
   broadcastStructuralChanges();
 }
 
-void ServerApp::discardScriptBuffers()
+void ServerApp::discardScriptBuffers(const std::unordered_set<uuids::uuid>& carried)
 {
   // Whatever an unloading handler (or a stopping script) buffered names objects the stop rebuild is about to
   // replace, so replicating it next tick would describe objects that no longer exist.
@@ -786,8 +801,9 @@ void ServerApp::discardScriptBuffers()
   [[maybe_unused]] const auto componentEdits = BindingContext::takeComponentEdits();
   [[maybe_unused]] const auto componentChanges = BindingContext::takeStructuralComponentChanges();
   BindingContext::discardSounds();
-  BindingContext::clearCursorLocks();
+  BindingContext::clearCursorLocks(carried);
   BindingContext::discardPreloads();
+  [[maybe_unused]] const auto sceneChange = BindingContext::takeSceneChange();
 }
 
 void ServerApp::notifyPlayerJoined(const int32_t slot) const

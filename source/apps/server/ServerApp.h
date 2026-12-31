@@ -389,8 +389,9 @@ private:
   // Starts the scene's scripts, then tells its scene scripts about every player already bound.
   void startSceneScripts(SceneAsset& scene) const;
 
-  // Drops what script code buffered for replication, for a stop where the objects it names are replaced.
-  static void discardScriptBuffers();
+  // Drops what script code buffered for replication, for a stop where the objects it names are replaced. The
+  // cursor-lock wishes of objects in carried stay.
+  static void discardScriptBuffers(const std::unordered_set<uuids::uuid>& carried = {});
 
   // The streamer's focus callback for a connection: the point in a terrain's sample space its stream starts from, which
   // is its player's position in the current scene, else the world origin.
@@ -410,7 +411,7 @@ private:
 
   void startScriptsLogged(SceneAsset& scene) const;
 
-  void stopScriptsLogged(SceneAsset& scene) const;
+  void stopScriptsLogged(SceneAsset& scene, const std::unordered_set<uuids::uuid>& carried = {}) const;
 
   void handleAddAsset(const net::Message& message, int32_t senderId);
   // Tells the editor that sent a terrain palette edit whether it was accepted; nothing for any other edit.
@@ -428,6 +429,21 @@ private:
 
   // False when the uuid names no scene.
   [[nodiscard]] bool loadScene(const std::string& sceneUUID);
+
+  // Makes scene the current, stopped one once the outgoing scripts have stopped.
+  void switchCurrentScene(const std::shared_ptr<SceneAsset>& scene, bool wasStopped);
+
+  // Makes the scene change a script asked for, unless the scene is not running.
+  void changeSceneIfRequested();
+
+  void changeScene(const std::shared_ptr<SceneAsset>& target, const std::vector<uuids::uuid>& carriedRoots);
+
+  void resumeAfterFailedSceneChange();
+
+  // After a Stop, goes back to the scene Play was pressed in.
+  void returnToPlayedScene();
+
+  std::optional<uuids::uuid> m_playedScene;
 
   // Drains m_remoteLogSink (capped, so one storm-sized batch cannot dominate a send) and forwards what
   // comes out to editor connections as a serverLog message. Called once per run() loop iteration rather

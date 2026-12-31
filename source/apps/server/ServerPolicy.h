@@ -7,6 +7,7 @@
 #include <Replication.h>
 #include <RemoteLogSink.h>
 #include <ServerLog.h>
+#include <scenes/SceneAsset.h>
 #include <scenes/SceneManager.h>
 #include <terrain/TerrainEditApply.h>
 #include <terrain/TerrainEditEcho.h>
@@ -16,6 +17,7 @@
 #include <cstdint>
 #include <exception>
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -367,6 +369,19 @@ struct SceneControlPlan
 [[nodiscard]] constexpr bool restoreTerrainOnSceneSwitch(const bool wasStopped) noexcept
 {
   return !wasStopped;
+}
+
+// The scene Stop goes back to: the one Play was pressed in, when a script has since left it and it still exists.
+[[nodiscard]] inline std::shared_ptr<SceneAsset> sceneToReturnTo(const SceneManager& scenes,
+                                                                 const std::optional<uuids::uuid>& played)
+{
+  const auto current = scenes.getCurrentScene();
+  if (!played || (current && current->getUUID() == *played))
+  {
+    return nullptr;
+  }
+
+  return scenes.getScene(*played);
 }
 
 // What the server does with a join. A connection joins once; answering a repeat would rebuild and resend the

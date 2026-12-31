@@ -497,6 +497,7 @@ void ServerApp::applySceneControl(const net::SceneControlOp op, SceneAsset& scen
 
   if (plan.startScripts)
   {
+    m_playedScene = scene.getUUID();
     startSceneScripts(scene);
   }
 
@@ -512,6 +513,7 @@ void ServerApp::applySceneControl(const net::SceneControlOp op, SceneAsset& scen
   if (plan.resetScene)
   {
     m_sceneManager->resetScene();
+    returnToPlayedScene();
   }
 
   if (plan.restoreTerrain)

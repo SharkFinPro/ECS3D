@@ -1,10 +1,12 @@
 #include <gtest/gtest.h>
 
+#include <ComponentRegistry.h>
 #include <Protocol.h>
 #include <RemoteLogSink.h>
 #include <Replication.h>
 #include <ServerLog.h>
 #include <ServerPolicy.h>
+#include <scenes/SceneAsset.h>
 
 #include <chrono>
 #include <cstddef>
@@ -722,4 +724,25 @@ TEST(ServerPolicy, TheClockCountsDroppedStepsAndCarriesTheirRemainder)
   EXPECT_EQ(clockStepCount(1, 0.0f, step, carry), 1u);
   EXPECT_EQ(clockStepCount(3, 0.35f, step, carry), 20u);
   EXPECT_EQ(clockStepCount(3, 0.035f, step, carry), 5u);
+}
+
+TEST(ServerPolicyTest, StopReturnsToThePlayedSceneOnlyWhenAnotherIsCurrentAndItStillExists)
+{
+  const auto registry = std::make_shared<ComponentRegistry>();
+  const auto playedUUID = uuids::uuid::from_string("11111111-1111-1111-1111-111111111111").value();
+  const auto otherUUID = uuids::uuid::from_string("22222222-2222-2222-2222-222222222222").value();
+  const auto played = std::make_shared<SceneAsset>(playedUUID, "Played", registry);
+  const auto other = std::make_shared<SceneAsset>(otherUUID, "Other", registry);
+
+  SceneManager scenes;
+  scenes.addScene(played);
+  scenes.addScene(other);
+  scenes.loadScene(other);
+
+  EXPECT_EQ(sceneToReturnTo(scenes, playedUUID), played);
+  EXPECT_EQ(sceneToReturnTo(scenes, std::nullopt), nullptr);
+  EXPECT_EQ(sceneToReturnTo(scenes, otherUUID), nullptr);
+
+  ASSERT_TRUE(scenes.removeScene(playedUUID));
+  EXPECT_EQ(sceneToReturnTo(scenes, playedUUID), nullptr);
 }

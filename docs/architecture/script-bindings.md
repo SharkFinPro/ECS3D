@@ -82,6 +82,10 @@ clip that is no `AssetType::Audio` record, a non-finite number, an unknown group
 `WorldBindings::preloadSound` remembers a clip on `BindingContext` for the running scene, for views to
 [load ahead](audio.md#preloading). It returns false for a clip that is no `AssetType::Audio` record, a stopped scene
 or a new clip past `maxPreloadedSounds`.
+`WorldBindings::loadScene` records a [scene change](scripting.md#changing-scenes) on `BindingContext` from a scene
+name and a comma-separated list of object uuids to carry. It returns false for a scene that is not running or an
+unknown name, which is logged as an error and leaves an earlier request standing. A uuid that is malformed, unknown
+or of an object being destroyed is left out with a warning.
 The current scene's scene scripts are reached through `World.tryGetSceneScript<T>` or, from any script,
 `getSceneScript<T>` and `requireSceneScript<T>`, which logs one error per caller instance and type for each stretch when
 none is attached. A faulted scene script is skipped, as an object script is.

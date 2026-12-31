@@ -244,6 +244,93 @@ namespace {
     };
   }
 
+  // Main has a traveler that counts its own ticks and a scene script that takes it to Second once both players are
+  // in; each scene also has an object of its own.
+  constexpr const char* sceneSwitcherScript = R"(using ScriptBridge;
+
+public class SceneSwitcher : SceneScript
+{
+    private float m_time;
+    private bool m_asked;
+
+    public override void fixedUpdate(float dt)
+    {
+        m_time += dt;
+        if (m_asked || m_time < 1.0f || World.getPlayerSlots().Length < 2)
+        {
+            return;
+        }
+
+        m_asked = true;
+        Log.info($"switcher: Nowhere {World.loadScene("Nowhere")}");
+        World.loadScene("Second", World.findObjectByName("Traveler"));
+    }
+
+    public override void onSceneUnloading() => Log.info("switcher: unloading");
+}
+
+public class ArrivalWatcher : SceneScript
+{
+    public override void onSceneLoaded()
+    {
+        bool kept = World.tryGetScript(World.findObjectByName("Traveler"), out TravelerTicks traveler)
+            && traveler.Ticks >= 40;
+        Log.info($"arrival: loaded, count kept {kept}");
+    }
+
+    public override void onPlayerJoined(int slot) => Log.info($"arrival: joined {slot}");
+}
+
+public class TravelerTicks : ScriptBase
+{
+    private bool m_reported;
+
+    public int Ticks { get; private set; }
+
+    public override void start() => Log.info("traveler: start");
+
+    public override void fixedUpdate(float dt)
+    {
+        ++Ticks;
+        if (!m_reported && World.findObjectByName("Second only") != "")
+        {
+            m_reported = true;
+            Log.info("traveler: ticking in Second");
+        }
+    }
+}
+)";
+
+  [[nodiscard]] json sceneScript(const std::string& className)
+  {
+    return { { "type", "Script" }, { "className", className }, { "fields", json::array() } };
+  }
+
+  [[nodiscard]] json scene(const std::string& name, const std::string& uuid, const std::string& script, json objects)
+  {
+    return { { "uuid", uuid }, { "name", name }, { "scripts", json::array({ sceneScript(script) }) },
+             { "objects", std::move(objects) } };
+  }
+
+  [[nodiscard]] json twoScenes()
+  {
+    const std::string main = "7a1b2c3d-0000-4000-8000-000000000001";
+    const auto still = json::array({ transform({ 0, 0, 0 }, { 1, 1, 1 }) });
+    const json traveler = object("Traveler", "7a1b2c3d-0000-4000-8000-000000000003", still,
+                                 json::array({ sceneScript("TravelerTicks") }));
+    const json mainOnly = object("Main only", "7a1b2c3d-0000-4000-8000-000000000004", still, json::array());
+    const json secondOnly = object("Second only", "7a1b2c3d-0000-4000-8000-000000000005", still, json::array());
+
+    return {
+      { "formatVersion", 1 },
+      { "currentSceneUUID", main },
+      { "assets", { { "scenes", json::array({
+        scene("Main", main, "SceneSwitcher", json::array({ traveler, mainOnly })),
+        scene("Second", "7a1b2c3d-0000-4000-8000-000000000002", "ArrivalWatcher", json::array({ secondOnly }))
+      }) } } }
+    };
+  }
+
   // The host finds a runtime that no installer registered (a user-local one) only through DOTNET_ROOT.
   void pointChildrenAtDotnet()
   {
@@ -379,4 +466,40 @@ TEST_F(ScriptedPlayers, FailsWhenTheOtherPlayerStandsStill)
 
   EXPECT_EQ(exitCode, 1);
   EXPECT_TRUE(logs("observer.log", "line 2: \"Player 1\" did not move more than 3"));
+}
+
+TEST_F(ScriptedPlayers, AScriptTakesBothPlayersToAnotherSceneWithACarriedObject)
+{
+  write("project.ecs3d", twoScenes().dump());
+  std::filesystem::create_directories(m_directory / "scripts");
+  write("scripts/SceneSwitcher.cs", sceneSwitcherScript);
+
+  std::optional<int> exitCode;
+  play("wait 60\n",
+       "expect object \"Main only\"\nexpect gone \"Main only\" within 20\nexpect object \"Second only\"\n"
+       "expect object \"Traveler\"\n",
+       exitCode);
+
+  EXPECT_EQ(exitCode, 0);
+  ASSERT_TRUE(awaitLog(*m_server, "server.log", "traveler: ticking in Second"));
+
+  const std::string log = contentsOf(m_directory / "server.log");
+  const auto refused = log.find("switcher: Nowhere False");
+  const auto unloading = log.find("switcher: unloading");
+  const auto loaded = log.find("arrival: loaded, count kept True");
+  const auto joined = log.find("arrival: joined 0");
+
+  ASSERT_NE(refused, std::string::npos);
+  ASSERT_NE(unloading, std::string::npos);
+  ASSERT_NE(loaded, std::string::npos);
+  ASSERT_NE(joined, std::string::npos);
+  EXPECT_LT(refused, unloading);
+  EXPECT_LT(unloading, loaded);
+  EXPECT_LT(loaded, joined);
+  EXPECT_NE(log.find("arrival: joined 1"), std::string::npos);
+  EXPECT_NE(log.find("no scene is named 'Nowhere'"), std::string::npos);
+
+  const auto started = log.find("traveler: start");
+  ASSERT_NE(started, std::string::npos);
+  EXPECT_EQ(log.find("traveler: start", started + 1), std::string::npos);
 }

@@ -51,6 +51,7 @@ add_executable(${PROJECT_NAME}
   ServerAppMessages.cpp
   ServerAppPreview.cpp
   ServerAppProject.cpp
+  ServerAppScenes.cpp
   ServerApp.h
   ResyncThrottle.h
   ScenePreviewRequests.h
