@@ -10,6 +10,7 @@
 #include "ProjectSerializer.h"
 #include "assets/AssetRegistry.h"
 #include "objects/components/Component.h"
+#include "objects/components/collisions/StaticMeshCollider.h"
 #include "scenes/SceneManager.h"
 
 #include <nlohmann/json.hpp>
@@ -128,6 +129,11 @@ namespace
     if (collider)
     {
       return "collisions/" + component + "Collider.cpp";
+    }
+
+    if (component == "StaticMesh")
+    {
+      return "collisions/StaticMeshCollider.cpp";
     }
 
     return component == "Terrain" ? "collisions/Terrain.cpp" : component + ".cpp";
@@ -288,6 +294,20 @@ TEST(ProjectChecker, ReportsTextThatIsNoUuidInEveryUuidField)
   }
 }
 
+TEST(ProjectChecker, TakesAStaticMeshsDataForNoUuid)
+{
+  StaticMeshCollider collider;
+  ASSERT_TRUE(collider.setMesh({ { 0, 0, 0 }, { 0, 0, 1 }, { 1, 0, 0 } }, { 0, 1, 2 }));
+  const json mesh = collider.serialize();
+  ASSERT_FALSE(mesh.at("mesh").get<std::string>().empty());
+
+  const auto scene = check(projectWith(json::array({ mesh })));
+  EXPECT_TRUE(scene.empty()) << describe(scene);
+
+  const auto prefab = check(projectWithPrefab(prefabBody(json::array({ mesh }))));
+  EXPECT_TRUE(prefab.empty()) << describe(prefab);
+}
+
 TEST(ProjectChecker, WarnsAboutAComponentNamedInTheWrongSlot)
 {
   json box = component("Box");
@@ -423,7 +443,8 @@ TEST(ProjectChecker, WarnsAboutEveryReferenceFieldThatNamesNothing)
     const json sample = component(name);
     for (const auto& [key, value] : sample.items())
     {
-      if (value != "" || key == "className")
+      // A static mesh's mesh is base64 data, not a reference.
+      if (value != "" || key == "className" || key == "mesh")
       {
         continue;
       }

@@ -239,6 +239,12 @@ namespace {
   }
 }
 
+bool isReferenceField(const std::string& key)
+{
+  return key == "connectedObject" ||
+         std::ranges::any_of(assetReferences, [&key](const Reference& entry) { return key == entry.key; });
+}
+
 void checkProjectReferences(const json& document, ProjectProblems& problems)
 {
   const json& assets = member(document, "assets");

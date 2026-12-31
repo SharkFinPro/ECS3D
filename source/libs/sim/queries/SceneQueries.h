@@ -9,15 +9,15 @@
 
 class ObjectManager;
 
-// Analytic scene queries (raycast, sphere overlap) over the collider geometry. Lives in sim because it
-// is query *behavior* over the data (the data/systems split), but scripting can't link sim - so the
-// server app injects these two statics into BindingContext as function pointers at startup. The
-// signatures below therefore use only types both sim and scripting can see (data + glm + uuid) and must
-// stay matched to BindingContext::RaycastFn / OverlapSphereFn.
+// Scene queries (rays, shape casts, overlaps) over the collider geometry. Lives in sim because it is query
+// *behavior* over the data (the data/systems split), but scripting can't link sim - so the server app injects the
+// statics scripts call into BindingContext as function pointers at startup. Their signatures therefore use only types
+// both sim and scripting can see (data + glm + uuid) and must stay matched to BindingContext's.
 class SceneQueries {
 public:
   // Cast a ray (origin + normalized direction is computed internally) against every collider whose layer
-  // is in layerMask. Returns true on the nearest hit within maxDistance, writing the outputs only then.
+  // is in layerMask. Returns true on the nearest hit within maxDistance, which may be infinite, writing the outputs
+  // only then.
   // ignoreObject (nil = none) is skipped along with every collider on the same rigid body (or, for an
   // object with no body, its bodiless descendants), so a caster can exclude its own compound body. A
   // descendant with a rigid body of its own is a separate body and stays hittable. A ray that starts

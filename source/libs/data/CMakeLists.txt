@@ -252,6 +252,8 @@ add_library(${PROJECT_NAME}
   objects/components/collisions/CylinderCollider.h
   objects/components/collisions/SphereCollider.cpp
   objects/components/collisions/SphereCollider.h
+  objects/components/collisions/StaticMeshCollider.cpp
+  objects/components/collisions/StaticMeshCollider.h
   objects/components/collisions/Terrain.cpp
   objects/components/collisions/Terrain.h
   objects/components/collisions/ConvexHull.cpp

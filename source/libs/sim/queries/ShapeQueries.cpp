@@ -43,12 +43,6 @@ namespace {
     return sound ? direction / length : glm::vec3(0);
   }
 
-  // An unlimited distance becomes the longest finite one, since a terrain ray refuses an infinite length.
-  [[nodiscard]] float finiteReach(const float maxDistance)
-  {
-    return std::min(maxDistance, std::numeric_limits<float>::max());
-  }
-
   [[nodiscard]] bool hasSize(const float size)
   {
     return size > 0.0f && std::isfinite(2.0f * size);

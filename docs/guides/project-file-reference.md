@@ -137,14 +137,14 @@ The light is at the object's position.
 
 | Field | Type | Unit | Default | Notes |
 |-------|------|------|---------|-------|
-| `isTrigger` | bool | | `false` | A terrain cannot be one. |
+| `isTrigger` | bool | | `false` | A terrain or static mesh cannot be one. |
 | `layer` | whole number | 0 to 31 | `0` | |
 | `mask` | whole number | bit per layer | `4294967295` | Two colliders meet when each mask has the other's layer. |
 | `renderCollider` | bool | | `false` | Draws the outline. |
 
 A collider's `position` is an offset in the object's local space: the object's scale and rotation apply to it.
 
-A `rotation` on a `Box`, `Capsule`, `Cylinder` or `ConvexMesh` is added to the object's per axis. Under a
+A `rotation` on a `Box`, `Capsule`, `Cylinder`, `ConvexMesh` or `StaticMesh` is added to the object's per axis. Under a
 parent it is composed with the object's orientation instead.
 
 ### Box
@@ -203,6 +203,26 @@ parent it is composed with the object's orientation instead.
 
 Triangles are counter-clockwise seen from outside, which is not checked on load. A mesh outside the vertex or
 index limits makes the project fail to load.
+
+### StaticMesh
+
+The triangles of a model, for objects that never move: a rigid body on the same object is ignored. Nothing
+collides with it or finds it in a scene query yet.
+
+| Field | Type | Unit | Default | Notes |
+|-------|------|------|---------|-------|
+| `position` | 3 numbers | local units | `[0, 0, 0]` | |
+| `rotation` | 3 numbers | degrees | `[0, 0, 0]` | |
+| `scale` | 3 numbers | factor | `[1, 1, 1]` | Applied to the mesh, then the object's scale. |
+| `vertexCount` | whole number | | `0` | At most 200000. |
+| `triangleCount` | whole number | | `0` | At most 200000. |
+| `mesh` | string | | `""` | Base64 of little-endian data: x, y, z of each vertex as 32-bit floats, then three 32-bit unsigned vertex indices per triangle. |
+| `sourceModel` | uuid | | none | The model the mesh was built from. |
+| `bounciness` | number | 0 to 1 | `0` | Share of the approach speed a contact keeps. A pair takes the larger. |
+
+A triangle's front is the side it is counter-clockwise from. With `vertexCount` 0, `triangleCount` 0 and an empty
+`mesh` there is no mesh. A mesh that does not match its counts, names a vertex it does not have or holds a
+non-finite number makes the project fail to load.
 
 ### Terrain
 
