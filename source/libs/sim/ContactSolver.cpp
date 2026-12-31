@@ -43,6 +43,10 @@ namespace {
   // a face settling flat can add to it.
   constexpr float maxUnsweptTurn = 0.12f;
 
+  // Two moving bodies with at least this much restitution are about level with each other on their supports, so
+  // they trade their speed however much their colliders bounce, or rounding in a level hit's normal would decide.
+  constexpr float nearlyLevelRestitution = 0.75f;
+
   // Cosine of 45 degrees. A contact presses a resting body into its support, as a body stacked on it does, only
   // this close to the support's normal.
   constexpr float stackedNormalCosine = 0.7071f;
@@ -60,6 +64,13 @@ namespace {
 
   constexpr float minMove = 1e-7f;
 
+  // A side answers an impulse when it moves by this share of what its mass alone would give, and locks can leave it
+  // less. With no side answering, dividing by the little left would fling one to close what its lock all but forbids.
+  constexpr float minLockedResponse = 0.01f;
+
+  // The share of a joint matrix's trace added to its diagonal when a side is locked and it may be singular.
+  constexpr double lockedJointDamping = 1e-3;
+
   // Joint velocity passes run again after the settle pass, which moves a body's velocity without its joints.
   constexpr int postSettleJointPasses = 4;
 
@@ -73,6 +84,9 @@ namespace {
     glm::vec3 center{ 0 };
     float inverseMass = 0.0f;
     glm::mat3 inverseInertia{ 0.0f };
+    // axisLock bits. The inertia already leaves the locked rotations out.
+    std::uint8_t lockedMovement = 0;
+    std::uint8_t lockedRotation = 0;
     // Units and radians per tick.
     glm::vec3 velocity{ 0 };
     glm::vec3 spin{ 0 };
@@ -81,7 +95,12 @@ namespace {
     glm::vec3 turn{ 0 };
     // Its weight as the impulse gravity gives it over one tick.
     float weight = 0.0f;
+    // What gravity added to its velocity this tick, before the solve.
+    glm::vec3 gravity{ 0 };
     bool resting = false;
+    bool bouncedOffStatic = false;
+    // Touches or is jointed to another moving body.
+    bool linked = false;
     glm::vec3 supportNormal{ 0.0f, 1.0f, 0.0f };
     // Held steady on a support this tick, and the spin of what holds it.
     bool supported = false;
@@ -100,6 +119,8 @@ namespace {
     std::array<float, 2> tangentImpulse{};
     float pushImpulse = 0.0f;
     float bounceImpulse = 0.0f;
+    // Leaves at its bounce speed this tick, so its impulse holds nothing up and is not carried over.
+    bool bounced = false;
     // Negative for a point still short of the other shape by that much.
     float depth = 0.0f;
     // The least speed the point may separate at: negative for a point short of its resting overlap, which may
@@ -130,6 +151,8 @@ namespace {
     float friction = 0.0f;
     // How much of the speed its bodies close at they part with again.
     float restitution = 0.0f;
+    // The colliders' bounciness when the velocity rows bounce the pair by it, otherwise zero.
+    float bounciness = 0.0f;
     float closingSpeed = 0.0f;
     std::array<SolverPoint, 4> points{};
     size_t pointCount = 0;
@@ -195,27 +218,141 @@ namespace {
     return body.push + glm::cross(body.turn, arm);
   }
 
+  // Locked axes hold no velocity to begin with, so clearing them after a change leaves the free ones as they are.
+  void holdLocked(glm::vec3& motion, const SolverBody& body)
+  {
+    motion = withoutAxes(motion, body.lockedMovement);
+  }
+
   void applyImpulse(SolverBody& body, const glm::vec3& impulse, const glm::vec3& arm)
   {
     body.velocity += impulse * body.inverseMass;
+    holdLocked(body.velocity, body);
     body.spin += body.inverseInertia * glm::cross(arm, impulse);
   }
 
   void applyPush(SolverBody& body, const glm::vec3& impulse, const glm::vec3& arm)
   {
     body.push += impulse * body.inverseMass;
+    holdLocked(body.push, body);
     body.turn += body.inverseInertia * glm::cross(arm, impulse);
+  }
+
+  // How fast a unit impulse along direction moves the center along it.
+  [[nodiscard]] float linearResponse(const SolverBody& body, const glm::vec3& direction)
+  {
+    if (body.lockedMovement == 0)
+    {
+      return body.inverseMass;
+    }
+
+    const auto allowed = withoutAxes(direction, body.lockedMovement);
+
+    return body.inverseMass * glm::dot(allowed, allowed);
   }
 
   // How fast a unit impulse along direction at arm moves that point along it.
   [[nodiscard]] float responseAlong(const SolverBody& body, const glm::vec3& arm, const glm::vec3& direction)
   {
-    return body.inverseMass + glm::dot(glm::cross(body.inverseInertia * glm::cross(arm, direction), arm), direction);
+    return linearResponse(body, direction) +
+           glm::dot(glm::cross(body.inverseInertia * glm::cross(arm, direction), arm), direction);
+  }
+
+  // Static geometry never answers, and an unlocked body always does.
+  [[nodiscard]] bool answers(const SolverBody& body, const float response)
+  {
+    return body.inverseMass > 0.0f && response >= minLockedResponse * body.inverseMass;
   }
 
   [[nodiscard]] float inverseOrZero(const float value)
   {
     return value > 1e-12f ? 1.0f / value : 0.0f;
+  }
+
+  // The mass the body alone puts against an impulse along direction at arm, zero when it does not answer.
+  [[nodiscard]] float massAlone(const SolverBody& body, const glm::vec3& arm, const glm::vec3& direction)
+  {
+    const float response = responseAlong(body, arm, direction);
+
+    return answers(body, response) ? inverseOrZero(response) : 0.0f;
+  }
+
+  [[nodiscard]] bool hasLocks(const SolverBody& body)
+  {
+    return body.lockedMovement != 0 || body.lockedRotation != 0;
+  }
+
+  [[nodiscard]] glm::mat3 linearMassOf(const SolverBody& body)
+  {
+    const auto mass = withoutAxes(glm::vec3(body.inverseMass), body.lockedMovement);
+
+    return { mass.x, 0.0f, 0.0f, 0.0f, mass.y, 0.0f, 0.0f, 0.0f, mass.z };
+  }
+
+  // The inverse of the point's effective mass, zero when it has none.
+  [[nodiscard]] glm::mat3 pointMassOf(const SolverBody& body, const SolverBody& other, const glm::vec3& arm,
+                                      const glm::vec3& otherArm)
+  {
+    const auto armSkew = skew(arm);
+    const auto otherArmSkew = skew(otherArm);
+    const glm::mat3 response = linearMassOf(body) + linearMassOf(other) -
+                               armSkew * body.inverseInertia * armSkew -
+                               otherArmSkew * other.inverseInertia * otherArmSkew;
+    // The matrix is symmetric positive definite, so a double inverse stays accurate however far the anchor is from
+    // the center; only a non-positive or non-finite result is refused. Locks can leave it singular, and the damping
+    // then keeps the directions neither side can move in from taking any part.
+    glm::dmat3 wideResponse(response);
+    if (hasLocks(body) || hasLocks(other))
+    {
+      // No smaller than the bodies' own inverse masses: with their movement locked, all that is left of the trace can
+      // be the rounding in a short arm.
+      const double trace = std::max(wideResponse[0][0] + wideResponse[1][1] + wideResponse[2][2],
+                                    static_cast<double>(body.inverseMass) + other.inverseMass);
+      wideResponse += glm::dmat3(trace * lockedJointDamping);
+    }
+
+    const double determinant = glm::determinant(wideResponse);
+    if (!std::isfinite(determinant) || !(determinant > 0.0))
+    {
+      return glm::mat3(0.0f);
+    }
+
+    const glm::mat3 inverse(glm::inverse(wideResponse));
+
+    return isFinite(inverse[0]) && isFinite(inverse[1]) && isFinite(inverse[2]) ? inverse : glm::mat3(0.0f);
+  }
+
+  // The inverse effective mass of the spin on two directions, as a symmetric 2x2: (00, 01, 11).
+  [[nodiscard]] glm::vec3 angularMassOf(const glm::mat3& inverseInertia, const std::array<glm::vec3, 2>& directions,
+                                        const bool locked)
+  {
+    double m00 = glm::dot(directions[0], inverseInertia * directions[0]);
+    const double m01 = glm::dot(directions[0], inverseInertia * directions[1]);
+    double m11 = glm::dot(directions[1], inverseInertia * directions[1]);
+    // Locks can leave one direction, or both, with nothing but rounding. Damping by the whole inertia keeps that from
+    // passing for a tiny mass.
+    const double damping =
+      locked ? (inverseInertia[0][0] + inverseInertia[1][1] + inverseInertia[2][2]) * lockedJointDamping : 0.0;
+    m00 += damping;
+    m11 += damping;
+
+    const double determinant = m00 * m11 - m01 * m01;
+    if (!std::isfinite(determinant) || !(determinant > 0.0))
+    {
+      return glm::vec3(0);
+    }
+
+    const glm::vec3 inverse(glm::dvec3(m11, -m01, m00) / determinant);
+
+    return isFinite(inverse) ? inverse : glm::vec3(0);
+  }
+
+  [[nodiscard]] float axialMassOf(const glm::mat3& inverseInertia, const glm::vec3& axis, const bool locked)
+  {
+    const float response = glm::dot(axis, inverseInertia * axis);
+    const float mean = (inverseInertia[0][0] + inverseInertia[1][1] + inverseInertia[2][2]) / 3.0f;
+
+    return locked && response < minLockedResponse * mean ? 0.0f : inverseOrZero(response);
   }
 
   // A resting body pressed into its support by a heavier one moves as if it weighed what presses on it: the
@@ -258,6 +395,28 @@ namespace {
     }
 
     return std::min(bounceOf(body, normal), bounceOf(other, -normal));
+  }
+
+  // Where the colliders' bounciness is more than what two free bodies would trade, the velocity rows bounce the
+  // pair by it instead, unless the two are moving bodies hit about level.
+  void setUpRestitution(Constraint& constraint, const SolverBody& body, const SolverBody& other)
+  {
+    const auto& pair = *constraint.pair;
+    constraint.restitution = restitutionOf(body, other, constraint.normal);
+    const float bounciness = std::max(pair.collider->getBounciness(), pair.other->getBounciness());
+    if (!(bounciness > constraint.restitution))
+    {
+      return;
+    }
+
+    if (body.body && other.body && constraint.restitution >= nearlyLevelRestitution)
+    {
+      constraint.restitution = bounciness;
+      return;
+    }
+
+    constraint.restitution = 0.0f;
+    constraint.bounciness = bounciness;
   }
 
   // The geometric mean of two bodies' coefficients. Static geometry has none of its own, so the body's applies.
@@ -462,6 +621,7 @@ namespace {
 
       for (size_t i = 1; i < m_bodies.size(); ++i)
       {
+        limitBounceEnergy(m_bodies[i]);
         write(m_bodies[i]);
       }
     }
@@ -499,12 +659,18 @@ namespace {
       solverBody.transform = transform;
       solverBody.center = transform->getPosition();
       solverBody.inverseMass = 1.0f / mass;
+      solverBody.lockedMovement = body->getLockedMovement();
+      solverBody.lockedRotation = body->getLockedRotation();
       solverBody.weight = body->getDoGravity()
                             ? mass * std::fabs(body->getGravity()) * PhysicsSystem::unitsPerMeter * m_dt * m_dt
                             : 0.0f;
       if (const auto inverseInertia = PhysicsSystem::worldInverseInertia(*body, *transform))
       {
         solverBody.inverseInertia = *inverseInertia * solverBody.inverseMass;
+      }
+      if (body->getDoGravity())
+      {
+        solverBody.gravity = PhysicsSystem::gravityStep(*body, m_dt);
       }
       solverBody.velocity = body->getVelocity();
       solverBody.spin = glm::radians(body->getAngularVelocity()) * m_dt;
@@ -551,7 +717,7 @@ namespace {
       constraint.share = shareTakenBy(body, other, normal);
       constraint.otherShare = shareTakenBy(other, body, -normal);
 
-      constraint.restitution = restitutionOf(body, other, normal);
+      setUpRestitution(constraint, body, other);
       const auto contactPoints = pair.contact.contactPoints();
       const float leverShare = leverShareOf(constraint);
       constraint.pointCount = std::min(contactPoints.size(), constraint.points.size());
@@ -567,23 +733,114 @@ namespace {
                                         : pair.contact.depthAt(i);
         point.arm = (point.position - body.center) * leverShare;
         point.otherArm = (point.position - other.center) * leverShare;
-        point.normalMass = inverseOrZero(response(constraint, point, normal));
-        point.normalTurn = body.inverseInertia * glm::cross(point.arm, normal);
-        point.otherNormalTurn = other.inverseInertia * glm::cross(point.otherArm, normal);
-        for (size_t t = 0; t < 2; ++t)
-        {
-          point.tangentMass[t] = inverseOrZero(response(constraint, point, constraint.tangents[t]));
-          point.tangentTurn[t] = body.inverseInertia * glm::cross(point.arm, constraint.tangents[t]);
-          point.otherTangentTurn[t] = other.inverseInertia * glm::cross(point.otherArm, constraint.tangents[t]);
-        }
-
-        point.separatingSpeed = std::min(point.depth - penetrationSlop, 0.0f);
+        setUpRows(constraint, point);
+        setUpBounce(constraint, point);
       }
 
+      noteLinks(constraint);
       constraint.closingSpeed = closingSpeedOf(constraint);
       setUpRolling(constraint, pair);
       loadCached(constraint, previous);
       m_constraints.push_back(constraint);
+    }
+
+    void setUpRows(const Constraint& constraint, SolverPoint& point) const
+    {
+      const auto& body = m_bodies[constraint.body];
+      const auto& other = m_bodies[constraint.other];
+      const auto& normal = constraint.normal;
+      point.normalMass = inverseOrZero(response(constraint, point, normal));
+      point.normalTurn = body.inverseInertia * glm::cross(point.arm, normal);
+      point.otherNormalTurn = other.inverseInertia * glm::cross(point.otherArm, normal);
+      for (size_t t = 0; t < 2; ++t)
+      {
+        point.tangentMass[t] = inverseOrZero(response(constraint, point, constraint.tangents[t]));
+        point.tangentTurn[t] = body.inverseInertia * glm::cross(point.arm, constraint.tangents[t]);
+        point.otherTangentTurn[t] = other.inverseInertia * glm::cross(point.otherArm, constraint.tangents[t]);
+      }
+
+      point.separatingSpeed = std::min(point.depth - penetrationSlop, 0.0f);
+    }
+
+    // A point that touches, or reaches the other shape this tick, leaves at its share of the speed it struck at.
+    // That speed leaves out the gravity this tick added, or a perfect bounce would climb by a tick of it each time.
+    void setUpBounce(const Constraint& constraint, SolverPoint& point) const
+    {
+      if (!(constraint.bounciness > 0.0f))
+      {
+        return;
+      }
+
+      const float closing = -glm::dot(relativeVelocity(constraint, point), constraint.normal);
+      const auto fall = m_bodies[constraint.body].gravity - m_bodies[constraint.other].gravity;
+      const float struck = closing + glm::dot(fall, constraint.normal);
+      if (closing > -point.depth && struck >= minBounceSpeed * m_dt)
+      {
+        point.bounced = true;
+        point.separatingSpeed = constraint.bounciness * struck;
+      }
+    }
+
+    void noteLinks(const Constraint& constraint)
+    {
+      if (constraint.body != staticSlot && constraint.other != staticSlot)
+      {
+        m_bodies[constraint.body].linked = true;
+        m_bodies[constraint.other].linked = true;
+        return;
+      }
+
+      auto& moving = m_bodies[constraint.body == staticSlot ? constraint.other : constraint.body];
+      for (size_t i = 0; i < constraint.pointCount; ++i)
+      {
+        moving.bouncedOffStatic = moving.bouncedOffStatic || constraint.points[i].bounced;
+      }
+    }
+
+    // A locked axis has no inverse inertia and neither spin nor change on it, so any value stands in for its inertia.
+    [[nodiscard]] static glm::mat3 inertiaOf(glm::mat3 inverseInertia)
+    {
+      for (int axis = 0; axis < 3; ++axis)
+      {
+        if (!(inverseInertia[axis][axis] > 0.0f))
+        {
+          inverseInertia[axis][axis] = 1.0f;
+        }
+      }
+
+      return glm::inverse(inverseInertia);
+    }
+
+    // Friction and the points bounced together can hand a tumbling body more energy than it struck with. A body that
+    // bounced off static geometry and is linked to nothing that moves is held to what it came with, by taking only
+    // the share of the solve's change that keeps its kinetic energy there.
+    void limitBounceEnergy(SolverBody& side) const
+    {
+      if (!side.bouncedOffStatic || side.linked)
+      {
+        return;
+      }
+
+      // What it struck with: its velocity before the solve, without the gravity this tick added.
+      const auto velocity = side.body->getVelocity() - side.gravity;
+      const auto spin = glm::radians(side.body->getAngularVelocity()) * m_dt;
+      const auto change = side.velocity - velocity;
+      const auto spinChange = side.spin - spin;
+      const float mass = 1.0f / side.inverseMass;
+      const auto inertia = inertiaOf(side.inverseInertia);
+
+      // A share s of the change adds s * linear + s * s * square to the kinetic energy.
+      const float linear = mass * glm::dot(velocity, change) + glm::dot(spin, inertia * spinChange);
+      const float square = 0.5f * (mass * glm::dot(change, change) + glm::dot(spinChange, inertia * spinChange));
+      if (linear < 0.0f && linear + square > 0.0f)
+      {
+        const float share = -linear / square;
+        if (std::isfinite(share))
+        {
+          side.velocity = velocity + share * change;
+          side.spin = spin + share * spinChange;
+        }
+      }
     }
 
     // With the true arms, not the ones drawn in by leverShareOf.
@@ -615,7 +872,7 @@ namespace {
 
     // How much of its levers a contact with static geometry keeps. Rotation is not swept: a fast hit that turns the
     // body far in one tick lets its center carry on through the other shape, so the levers are drawn in toward the
-    // center until the impulse stopping it turns it by maxUnsweptTurn. Terrain is left as it is.
+    // center until the impulse stopping or bouncing it turns it by maxUnsweptTurn. Terrain is left as it is.
     [[nodiscard]] float leverShareOf(const Constraint& constraint) const
     {
       const bool first = constraint.body != staticSlot;
@@ -628,7 +885,7 @@ namespace {
 
       const auto normal = first ? constraint.normal : -constraint.normal;
       const auto& moving = m_bodies[first ? constraint.body : constraint.other];
-      const float share = shareTurningNoMoreThan(maxUnsweptTurn, moving, pair.contact, normal);
+      const float share = shareTurningNoMoreThan(maxUnsweptTurn, moving, pair.contact, normal, constraint.bounciness);
       // A move within the body's half thickness cannot take its center through, and drops and toppling stay as
       // they are. The body is only asked for its thickness when the hit would be held back.
       if (share < 1.0f && !(-glm::dot(moving.velocity, normal) > halfThicknessOf(*moving.body)))
@@ -640,9 +897,11 @@ namespace {
     }
 
     // The share of the arm to the middle of the points the body reaches at which the impulse stopping it there turns
-    // it by limit radians a tick: 1 when the whole arm turns it no further. A face landing flat turns nothing.
+    // it by limit radians a tick: 1 when the whole arm turns it no further. A face landing flat turns nothing. A
+    // stop takes the speed past the gap, a bounce all of it and the bounce speed, from wherever the body is.
     [[nodiscard]] static float shareTurningNoMoreThan(const float limit, const SolverBody& body,
-                                                      const collisions::Contact& contact, const glm::vec3& normal)
+                                                      const collisions::Contact& contact, const glm::vec3& normal,
+                                                      const float bounciness)
     {
       const float closing = -glm::dot(body.velocity, normal);
       const auto points = contact.contactPoints();
@@ -660,24 +919,27 @@ namespace {
         }
       }
 
-      if (count == 0)
+      // A body locked along the normal is not stopped by turning it less.
+      const float linear = linearResponse(body, normal);
+      if (count == 0 || !(linear > 0.0f))
       {
         return 1.0f;
       }
 
-      // A share s of the arm turns the body by s * spin * need / (mass + s * s * twist).
+      // A share s of the arm turns the body by s * spin / (mass + s * s * twist).
       const auto torque = glm::cross(sum / static_cast<float>(count) - body.center, normal);
       const auto spinPerImpulse = body.inverseInertia * torque;
-      const float spin = glm::length(spinPerImpulse) * (closing - gap);
+      const float change = bounciness > 0.0f ? (1.0f + bounciness) * closing : closing - gap;
+      const float spin = glm::length(spinPerImpulse) * change;
       const float twist = glm::dot(torque, spinPerImpulse);
-      if (!(spin > limit * (body.inverseMass + twist)))
+      if (!(spin > limit * (linear + twist)))
       {
         return 1.0f;
       }
 
-      const float root = std::sqrt(std::max(spin * spin - 4.0f * twist * body.inverseMass * limit * limit, 0.0f));
+      const float root = std::sqrt(std::max(spin * spin - 4.0f * twist * linear * limit * limit, 0.0f));
 
-      return 2.0f * body.inverseMass * limit / (spin + root);
+      return 2.0f * linear * limit / (spin + root);
     }
 
     void addJoint(const JointPair& pair)
@@ -704,23 +966,7 @@ namespace {
       joint.arm = pair.anchor - body.center;
       joint.otherArm = pair.otherAnchor - other.center;
 
-      const auto armSkew = skew(joint.arm);
-      const auto otherArmSkew = skew(joint.otherArm);
-      const glm::mat3 response = glm::mat3(body.inverseMass + other.inverseMass) -
-                                 armSkew * body.inverseInertia * armSkew -
-                                 otherArmSkew * other.inverseInertia * otherArmSkew;
-      // The matrix is symmetric positive definite, so a double inverse stays accurate however far the anchor is from
-      // the center; only a non-positive or non-finite result is refused.
-      const glm::dmat3 wideResponse(response);
-      const double determinant = glm::determinant(wideResponse);
-      if (std::isfinite(determinant) && determinant > 0.0)
-      {
-        const glm::mat3 inverse(glm::inverse(wideResponse));
-        if (isFinite(inverse[0]) && isFinite(inverse[1]) && isFinite(inverse[2]))
-        {
-          joint.pointMass = inverse;
-        }
-      }
+      joint.pointMass = pointMassOf(body, other, joint.arm, joint.otherArm);
 
       joint.axis = pair.axis;
       joint.perpendicular[0] = glm::normalize(std::fabs(joint.axis.x) > 0.57735f
@@ -731,20 +977,9 @@ namespace {
       const glm::mat3 inverseInertia = body.inverseInertia + other.inverseInertia;
       const auto& b1 = joint.perpendicular[0];
       const auto& b2 = joint.perpendicular[1];
-      const double m00 = glm::dot(b1, inverseInertia * b1);
-      const double m01 = glm::dot(b1, inverseInertia * b2);
-      const double m11 = glm::dot(b2, inverseInertia * b2);
-      const double angularDeterminant = m00 * m11 - m01 * m01;
-      if (std::isfinite(angularDeterminant) && angularDeterminant > 0.0)
-      {
-        const glm::vec3 inverse(glm::dvec3(m11, -m01, m00) / angularDeterminant);
-        if (isFinite(inverse))
-        {
-          joint.angularMass = inverse;
-        }
-      }
-
-      joint.axialMass = inverseOrZero(glm::dot(joint.axis, inverseInertia * joint.axis));
+      const bool turnLocked = body.lockedRotation != 0 || other.lockedRotation != 0;
+      joint.angularMass = angularMassOf(inverseInertia, joint.perpendicular, turnLocked);
+      joint.axialMass = axialMassOf(inverseInertia, joint.axis, turnLocked);
       joint.gap = pair.anchor - pair.otherAnchor;
       joint.misalignment = glm::cross(pair.axis, pair.otherAxis);
 
@@ -753,6 +988,8 @@ namespace {
       joint.angularImpulse = { glm::dot(turning, b1), glm::dot(turning, b2) };
 
       setUpLimits(joint, pair);
+      m_bodies[joint.body].linked = true;
+      m_bodies[joint.other].linked = true;
 
       m_joints.push_back(joint);
     }
@@ -1071,6 +1308,12 @@ namespace {
       for (size_t i = 0; i < constraint.pointCount; ++i)
       {
         auto& point = constraint.points[i];
+        // A lock set since could leave the point unable to take back what it would be given.
+        if (point.normalMass == 0.0f)
+        {
+          continue;
+        }
+
         size_t nearest = cached.pointCount;
         float nearestDistance = cachedPointReach * cachedPointReach;
         for (size_t c = 0; c < cached.pointCount; ++c)
@@ -1091,6 +1334,12 @@ namespace {
         }
 
         taken[nearest] = true;
+        // A bounce starts from nothing: what held the point last tick would add to it.
+        if (point.bounced)
+        {
+          continue;
+        }
+
         point.normalImpulse = cached.points[nearest].normalImpulse;
         for (size_t t = 0; t < 2; ++t)
         {
@@ -1164,8 +1413,15 @@ namespace {
     [[nodiscard]] float response(const Constraint& constraint, const SolverPoint& point,
                                  const glm::vec3& direction) const
     {
-      return constraint.share * responseAlong(m_bodies[constraint.body], point.arm, direction) +
-             constraint.otherShare * responseAlong(m_bodies[constraint.other], point.otherArm, direction);
+      const auto& body = m_bodies[constraint.body];
+      const auto& other = m_bodies[constraint.other];
+      const float own = responseAlong(body, point.arm, direction);
+      const float others = responseAlong(other, point.otherArm, direction);
+
+      // Both are moved once either answers, so the little a locked one gives still counts.
+      return answers(body, own) || answers(other, others)
+               ? constraint.share * own + constraint.otherShare * others
+               : 0.0f;
     }
 
     // Slot zero never moves: its velocity and push stay zero, so it is left out of the relative motion. Only a second
@@ -1202,12 +1458,14 @@ namespace {
     {
       auto& body = m_bodies[constraint.body];
       body.velocity += impulse * constraint.share * body.inverseMass;
+      holdLocked(body.velocity, body);
       body.spin += turn * constraint.share;
 
       if (constraint.other != staticSlot)
       {
         auto& other = m_bodies[constraint.other];
         other.velocity += -impulse * constraint.otherShare * other.inverseMass;
+        holdLocked(other.velocity, other);
         other.spin -= otherTurn * constraint.otherShare;
       }
     }
@@ -1343,6 +1601,11 @@ namespace {
     {
       std::vector<bool> grounded(m_bodies.size(), false);
       grounded[0] = true;
+      // A body locked along y holds what is on it as the ground does.
+      for (size_t i = 1; i < m_bodies.size(); ++i)
+      {
+        grounded[i] = (m_bodies[i].lockedMovement & axisLock::y) != 0;
+      }
 
       for (auto& constraint : m_constraints)
       {
@@ -1389,8 +1652,7 @@ namespace {
           auto wanted = point.tangentImpulse;
           for (size_t t = 0; t < 2; ++t)
           {
-            wanted[t] -= inverseOrZero(responseAlong(upper, arm, constraint.tangents[t])) *
-                         glm::dot(relative, constraint.tangents[t]);
+            wanted[t] -= massAlone(upper, arm, constraint.tangents[t]) * glm::dot(relative, constraint.tangents[t]);
           }
 
           const float grip = constraint.friction * point.normalImpulse;
@@ -1414,7 +1676,7 @@ namespace {
         {
           auto& point = constraint.points[i];
           const auto& arm = bodyAbove ? point.arm : point.otherArm;
-          const float mass = inverseOrZero(responseAlong(upper, arm, constraint.normal));
+          const float mass = massAlone(upper, arm, constraint.normal);
 
           if (pushes)
           {
@@ -1443,9 +1705,15 @@ namespace {
     void noteSupport(const Constraint& constraint)
     {
       float load = 0.0f;
+      size_t held = 0;
       for (size_t i = 0; i < constraint.pointCount; ++i)
       {
-        load += constraint.points[i].normalImpulse + constraint.points[i].pushImpulse;
+        const auto& point = constraint.points[i];
+        if (!point.bounced)
+        {
+          load += point.normalImpulse + point.pushImpulse;
+          ++held;
+        }
       }
 
       if (load <= 0.0f)
@@ -1453,12 +1721,12 @@ namespace {
         return;
       }
 
-      m_bodies[constraint.body].loadedPoints += constraint.pointCount;
-      m_bodies[constraint.other].loadedPoints += constraint.pointCount;
+      m_bodies[constraint.body].loadedPoints += held;
+      m_bodies[constraint.other].loadedPoints += held;
 
       // A face, or the contact of a shape that rolls, holds a body still. Balanced on an edge or a corner it
       // is not at rest, however slowly it has started to fall.
-      const bool steady = constraint.pointCount >= 3 || constraint.rollingGrip > 0.0f;
+      const bool steady = held >= 3 || constraint.rollingGrip > 0.0f;
       noteSupport(m_bodies[constraint.body], m_bodies[constraint.other], constraint.normal, steady);
       noteSupport(m_bodies[constraint.other], m_bodies[constraint.body], -constraint.normal, steady);
     }
@@ -1499,10 +1767,12 @@ namespace {
       for (size_t i = 0; i < constraint.pointCount; ++i)
       {
         const auto& point = constraint.points[i];
-        result.points[i] = { point.position, point.normalImpulse,
+        const float held = point.bounced ? 0.0f : point.normalImpulse;
+        const float bounce = point.bounceImpulse + (point.bounced ? point.normalImpulse : 0.0f);
+        result.points[i] = { point.position, held,
                              (point.tangentImpulse[0] * constraint.tangents[0] +
                               point.tangentImpulse[1] * constraint.tangents[1]) * side,
-                             point.bounceImpulse };
+                             bounce };
       }
 
       return result;
@@ -1513,7 +1783,11 @@ namespace {
       auto& body = *solved.body;
       // Held on a face or a rolling contact, or at three points or more between its contacts, as a box with an edge
       // on the ground leaning on another is. On one edge alone it is not.
-      body.setSteady(solved.supported || solved.loadedPoints >= 3);
+      body.setSteady(solved.supported || solved.loadedPoints >= 3 || (solved.lockedMovement & axisLock::y) != 0);
+      if (solved.bouncedOffStatic)
+      {
+        body.setBouncedBack(true);
+      }
       if (solved.velocity != body.getVelocity())
       {
         body.setVelocity(solved.velocity);

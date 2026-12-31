@@ -9,10 +9,10 @@
 // ModelRendererBindings pattern: a C-ABI struct of function pointers, resolved against the server's
 // current ObjectManager via BindingContext.
 //
-// getShape returns a small integer shared with the managed ColliderShape enum: 0 = none (no collider, or
-// an unresolved uuid), 1 = box, 2 = sphere, 3 = capsule, 4 = convex mesh, 5 = terrain, 6 = cylinder,
-// 7 = static mesh. The common get* accessors (isTrigger/layer/mask) return a neutral default when the object has
-// no collider - the same convention as ModelRendererBindings::getShouldRender.
+// getShape returns a small integer shared with the managed ColliderShape enum: 0 = none (no collider, or an
+// unresolved uuid), 1 = box, 2 = sphere, 3 = capsule, 4 = convex mesh, 5 = terrain, 6 = cylinder, 7 = static mesh.
+// The common get* accessors (isTrigger/layer/mask/bounciness) return a neutral default when the object has no
+// collider - the same convention as ModelRendererBindings::getShouldRender.
 //
 // The box-only, sphere-only, capsule-only, cylinder-only and convex-mesh-only accessors fail safely when the collider is the other shape (or missing):
 // a getter returns false and leaves its out params untouched, a setter returns false and changes nothing.
@@ -33,6 +33,9 @@ struct ColliderBindings
 
   uint32_t(*getMask)(const char* uuid);
   bool(*setMask)(const char* uuid, uint32_t mask);
+
+  float(*getBounciness)(const char* uuid);
+  bool(*setBounciness)(const char* uuid, float bounciness);
 
   bool(*getBoxOffset)(const char* uuid, float* x, float* y, float* z);
   bool(*setBoxOffset)(const char* uuid, float x, float y, float z);
@@ -81,6 +84,10 @@ private:
 
   static uint32_t bindGetMask(const char* uuid);
   static bool bindSetMask(const char* uuid, uint32_t mask);
+
+  // A terrain has no bounciness, so setting one there is refused.
+  static float bindGetBounciness(const char* uuid);
+  static bool bindSetBounciness(const char* uuid, float bounciness);
 
   // Box-only: false (out params untouched / component unchanged) when the collider is missing or is a
   // different shape.
