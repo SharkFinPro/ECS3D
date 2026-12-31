@@ -91,6 +91,23 @@ TEST(RigidBodyDamping, BothDecayByTheExponentialOverASecondAtAnyTickRate)
   }
 }
 
+TEST(RigidBodyDamping, AStepMovesByTheUndampedVelocityThenDamps)
+{
+  constexpr float damping = 2.0f;
+  constexpr float tick = 0.1f;
+
+  const auto scene = makeScene();
+  const auto object = addObject(scene, "Free", { 0, 0, 0 });
+  const auto body = addBody(object, false);
+  body->setLinearDamping(damping);
+  body->setVelocity({ 2.0f, 0.0f, 0.0f });
+
+  PhysicsSystem::fixedUpdate(*scene.objectManager, tick);
+
+  EXPECT_NEAR(fixtures::positionOf(object).x, 2.0f, 1e-5f);
+  EXPECT_NEAR(body->getVelocity().x, 2.0f * std::exp(-damping * tick), 1e-5f);
+}
+
 TEST(RigidBodyDamping, ZeroDampingKeepsABodysSpeedAndSpinExactly)
 {
   const auto kept = afterOneSecond(PhysicsSystem::referenceStep, 0.0f, 0.0f);
@@ -106,9 +123,11 @@ TEST(RigidBodyDamping, ZeroDampingKeepsABodysSpeedAndSpinExactly)
 TEST(RigidBodyDamping, AFallingDampedBodyNearsItsTerminalSpeed)
 {
   constexpr float damping = 2.0f;
-  constexpr float terminal = 9.81f * PhysicsSystem::unitsPerMeter / damping;
+  constexpr float tick = PhysicsSystem::referenceStep;
+  // Gravity is added after the tick's damping, so the last tick's gain is still whole.
+  const float terminal = 9.81f * PhysicsSystem::unitsPerMeter * tick / (1.0f - std::exp(-damping * tick));
 
-  EXPECT_NEAR(fallSpeedAfterFiveSeconds(damping), terminal, terminal * 0.03f);
+  EXPECT_NEAR(fallSpeedAfterFiveSeconds(damping), terminal, terminal * 0.001f);
   // Positive control: undamped, the same fall is many times faster.
   EXPECT_GT(fallSpeedAfterFiveSeconds(0.0f), 5.0f * terminal);
 }
