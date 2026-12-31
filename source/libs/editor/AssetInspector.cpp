@@ -826,10 +826,11 @@ void AssetInspector::displayDeleteConfirmationModal(const AssetRecord& record)
       ImGui::TextColored(theme::scriptAmber, "The scene's objects and scene scripts are deleted with it.");
       ImGui::TextColored(theme::t3, "Edit > Undo restores the whole scene.");
     }
-    // Any references are left to dangle (the slots show "None") - warn how many.
+    // References are kept and then name a missing asset - warn how many objects hold one.
     else if (m_pendingRefCount > 0)
     {
-      ImGui::TextColored(theme::scriptAmber, "Referenced by %d object%s - those references will be left empty.",
+      ImGui::TextColored(theme::scriptAmber, "Referenced by %d object%s - the references stay and will point at a "
+                         "missing asset.",
                          m_pendingRefCount, m_pendingRefCount == 1 ? "" : "s");
     }
 
