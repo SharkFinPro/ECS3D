@@ -143,34 +143,34 @@ TEST(CollisionContact, ARestingBodyReportsItsWeightAwakeAndAsleep)
     float degrees;
   };
 
-  for (const auto& [name, sphere, degrees] : { Case{ "box", false, 0.0f }, Case{ "sphere", true, 0.0f },
-                                               Case{ "slope", false, 20.0f } })
+  for (const auto& testCase : { Case{ "box", false, 0.0f }, Case{ "sphere", true, 0.0f },
+                                Case{ "slope", false, 20.0f } })
   {
     for (const float mass : { 2.0f, 50.0f })
     {
       World world;
-      const auto floor = world.floor(degrees);
-      const float angle = glm::radians(degrees);
+      const auto floor = world.floor(testCase.degrees);
+      const float angle = glm::radians(testCase.degrees);
       // Just above the face, along its normal.
       const auto body = world.body(glm::vec3(0, -1, 0) + glm::vec3(-std::sin(angle), std::cos(angle), 0) * 2.01f,
-                                   sphere, mass);
-      fixtures::transformOf(body)->setRotation({ 0, 0, degrees });
+                                   testCase.sphere, mass);
+      fixtures::transformOf(body)->setRotation({ 0, 0, testCase.degrees });
 
       world.run(20);
-      ASSERT_FALSE(bodyOf(body)->isAsleep()) << name;
+      ASSERT_FALSE(bodyOf(body)->isAsleep()) << testCase.name;
       // A ball has nothing to hold it on a slope, so only the flat cases and the box carry.
       const auto awake = world.contactOn(body, floor);
-      ASSERT_TRUE(awake) << name;
-      expectCarries(*awake, mass, name);
-      EXPECT_NEAR(awake->relativeSpeed, gravity * tickLength, 0.05f) << name;
+      ASSERT_TRUE(awake) << testCase.name;
+      expectCarries(*awake, mass, testCase.name);
+      EXPECT_NEAR(awake->relativeSpeed, gravity * tickLength, 0.05f) << testCase.name;
       expectNear(awake->normal, glm::vec3(-std::sin(angle), std::cos(angle), 0), 1e-3f);
 
       world.run(100);
-      ASSERT_TRUE(bodyOf(body)->isAsleep()) << name;
+      ASSERT_TRUE(bodyOf(body)->isAsleep()) << testCase.name;
       const auto asleep = world.contactOn(body, floor);
-      ASSERT_TRUE(asleep) << name;
-      expectCarries(*asleep, mass, name);
-      EXPECT_EQ(asleep->relativeSpeed, 0.0f) << name;
+      ASSERT_TRUE(asleep) << testCase.name;
+      expectCarries(*asleep, mass, testCase.name);
+      EXPECT_EQ(asleep->relativeSpeed, 0.0f) << testCase.name;
     }
   }
 }
@@ -210,36 +210,89 @@ TEST(CollisionContact, IsTheMirrorImageFromTheOtherSideOfThePair)
   EXPECT_EQ(other->points.size(), one->points.size());
 }
 
-// A body still short of the floor may close the gap on the tick the hit is solved, so that tick's impulse is only part
-// and the next one's stops it.
-TEST(CollisionContact, AFallEntersOnceWithItsSpeedAndIsStoppedByTheImpulsesOfTwoTicks)
-{
-  constexpr float speed = 4.0f;
-  constexpr float mass = 3.0f;
+// A box falling onto the floor with nothing but its own speed. Ticks until the tick that slows it short of the floor.
+namespace {
+  constexpr float fallSpeed = 4.0f;
+  constexpr float fallMass = 3.0f;
 
+  std::shared_ptr<Object> fallToApproach(World& world)
+  {
+    const auto box = world.body({ 0, 2.5f, 0 }, false, fallMass, false);
+    const float start = -fallSpeed * unitsPerMeter * tickLength;
+    bodyOf(box)->setVelocity({ 0, start, 0 });
+
+    for (int i = 0; i < 10 && bodyOf(box)->getVelocity().y == start; ++i)
+    {
+      world.tick();
+    }
+
+    return box;
+  }
+}
+
+TEST(CollisionContact, AFallEntersOnceStoppedWithTheWholeHit)
+{
   World world;
   const auto floor = world.floor();
-  const auto box = world.body({ 0, 2.5f, 0 }, false, mass, false);
-  bodyOf(box)->setVelocity({ 0, -speed * unitsPerMeter * tickLength, 0 });
+  const auto box = fallToApproach(world);
+  ASSERT_LT(bodyOf(box)->getVelocity().y, 0.0f) << "partly stopped";
+  EXPECT_TRUE(world.collisions.getCollisionEnters().empty());
 
-  for (int i = 0; i < 10 && world.collisions.getCollisionEnters().empty(); ++i)
-  {
-    world.tick();
-  }
-
+  world.tick();
+  ASSERT_EQ(world.collisions.getCollisionEnters().size(), 1u);
+  EXPECT_NEAR(bodyOf(box)->getVelocity().y, 0.0f, 1e-3f);
   const auto hit = world.contactOn(box, floor);
   ASSERT_TRUE(hit);
-  EXPECT_NEAR(hit->relativeSpeed, speed, 0.01f);
-  EXPECT_GT(hit->impulse.y, 0.0f);
+  std::cout << "[speed] " << hit->relativeSpeed << ", enter impulse " << hit->impulse.y << std::endl;
+  EXPECT_NEAR(hit->relativeSpeed, fallSpeed, 0.01f);
+  expectNear(hit->impulse, { 0, fallMass * fallSpeed, 0 }, 0.05f * fallMass * fallSpeed);
 
   world.tick();
   EXPECT_TRUE(world.collisions.getCollisionEnters().empty());
   const auto rest = world.contactOn(box, floor);
   ASSERT_TRUE(rest);
-  std::cout << "[speed] " << hit->relativeSpeed << ", impulses " << hit->impulse.y << " + " << rest->impulse.y
-            << std::endl;
-  expectNear(hit->impulse + rest->impulse, { 0, mass * speed, 0 }, 0.05f * mass * speed);
-  EXPECT_NEAR(bodyOf(box)->getVelocity().y, 0.0f, 1e-3f);
+  EXPECT_NEAR(rest->impulse.y, 0.0f, 0.05f);
+  EXPECT_NEAR(rest->relativeSpeed, 0.0f, 0.05f);
+}
+
+TEST(CollisionContact, AnApproachThatNeverTouchesIsForgotten)
+{
+  World world;
+  const auto floor = world.floor();
+  const auto box = fallToApproach(world);
+  ASSERT_TRUE(world.collisions.getCollisionEnters().empty());
+
+  bodyOf(box)->setVelocity({ 0, 0, 0 });
+  fixtures::transformOf(box)->setPosition({ 0, 10.0f, 0 });
+  world.tick();
+
+  fixtures::transformOf(box)->setPosition({ 0, 0.99f, 0 });
+  world.tick();
+  const auto contact = world.contactOn(box, floor);
+  ASSERT_TRUE(contact);
+  EXPECT_NEAR(contact->relativeSpeed, 0.0f, 0.05f);
+  EXPECT_LT(glm::length(contact->impulse), 0.5f);
+}
+
+TEST(CollisionContact, AnExitHasNoCollidersAndNoContact)
+{
+  World world;
+  const auto floor = world.floor();
+  const auto box = world.body({ 0, 0.99f, 0 }, false, 10.0f, false);
+  world.tick();
+  ASSERT_TRUE(world.contactOn(box, floor));
+
+  // About to land again from short of the floor: the pair has a contact cached, and has exited.
+  fixtures::transformOf(box)->setPosition({ 0, 2.0f, 0 });
+  bodyOf(box)->setVelocity({ 0, -1.5f, 0 });
+  world.tick();
+
+  ASSERT_EQ(world.collisions.getCollisionExits().size(), 1u);
+  ASSERT_FALSE(world.collisions.getContactCache().empty());
+  const auto& exit = world.collisions.getCollisionExits().front();
+  EXPECT_EQ(exit.colliderA, nullptr);
+  EXPECT_EQ(exit.colliderB, nullptr);
+  EXPECT_FALSE(world.collisions.contactOf(exit));
 }
 
 TEST(CollisionContact, BallsThatBounceApartStillEnterWithTheChangeInMomentum)
@@ -287,49 +340,78 @@ TEST(CollisionContact, APairClosingOnItsOwnButNotOnEachOtherRaisesNothing)
   EXPECT_EQ(world.collisions.getCollisionEnters().size(), 1u);
 }
 
-TEST(CollisionContact, PointsLieOnTheGroundEvenWhenTheHitIsSolvedShortOfIt)
+// Only a bounce is reported short of meeting, and its points belong between the two bodies.
+TEST(CollisionContact, ABounceSolvedShortOfMeetingReportsPointsBetweenTheBodies)
 {
-  for (const std::string name : { "box", "sphere", "terrain sphere", "terrain box" })
+  for (const std::string name : { "box", "sphere" })
   {
     World world;
-    const bool onTerrain = name.starts_with("terrain");
-    std::shared_ptr<Object> ground;
-    auto volume = std::make_shared<terrain::TerrainVolume>(1.0f);
-    if (onTerrain)
-    {
-      terrainResting::fillField(*volume, terrainResting::flatGround());
-      ground = fixtures::addObject(world.scene, "Terrain");
-      auto terrain = std::make_shared<Terrain>();
-      ground->addComponent(terrain);
-      terrain->setVolume(volume);
-    }
-    else
-    {
-      ground = world.floor();
-    }
-
+    const bool sphere = name == "sphere";
+    const auto target = world.body({ 0, 0, 0 }, sphere, 10.0f, false);
+    const auto mover = world.body({ 0, 5.5f, 0 }, sphere, 10.0f, false);
     // Two units a tick, so the hit is solved with well over half a unit still to go.
-    const auto body = world.body({ onTerrain ? 30.0f : 0.0f, 5.5f, onTerrain ? 30.0f : 0.0f },
-                                 name.ends_with("sphere"), 10.0f, false);
-    bodyOf(body)->setVelocity({ 0, -2.0f, 0 });
+    bodyOf(mover)->setVelocity({ 0, -2.0f, 0 });
 
     for (int i = 0; i < 10 && world.collisions.getCollisionEnters().empty(); ++i)
     {
       world.tick();
     }
 
-    ASSERT_GT(fixtures::positionOf(body).y - 1.0f, 0.3f) << name << " must still be short of the ground";
-    const auto contact = world.contactOn(body, ground);
+    const float below = fixtures::positionOf(target).y + 1.0f;
+    const float gap = fixtures::positionOf(mover).y - 1.0f - below;
+    const auto contact = world.contactOn(mover, target);
     ASSERT_TRUE(contact) << name;
-    float worst = std::abs(contact->point.y);
+    const float between = contact->point.y - below;
+    float worst = 0.0f;
     for (const auto& point : contact->points)
     {
-      worst = std::max(worst, std::abs(point.y));
+      worst = std::max(worst, std::abs(point.y - contact->point.y));
     }
 
-    std::cout << "[points] " << name << ": short by " << fixtures::positionOf(body).y - 1.0f
-              << ", farthest point " << worst << " from the surface" << std::endl;
+    std::cout << "[points] " << name << ": gap " << gap << ", point " << between << " above the target, spread "
+              << worst << std::endl;
     EXPECT_LT(worst, 0.1f) << name;
+    EXPECT_GT(between, -0.1f) << name;
+    EXPECT_LT(between, std::max(gap, 0.0f) + 0.1f) << name;
+  }
+}
+
+// A box sliding along the floor into a wall of the same terrain: the floor manifold overlaps as the wall's is still
+// short, and the two normals are square to each other.
+TEST(CollisionContact, EachManifoldsPointsMoveAlongItsOwnNormal)
+{
+  constexpr float wall = terrainResting::center;
+
+  terrainResting::World world([](const glm::vec3 p) { return std::min(p.y, wall - p.x); });
+  const auto box = terrainResting::addBody(world, terrainResting::Shape::box, { wall - 2.0f, 0.99f, 48.0f },
+                                           { 0, 0, 0 }, 0.0f);
+  box.body->setVelocity({ 2.0f, 0, 0 });
+  world.tickOnce();
+
+  ASSERT_EQ(world.collisions.getCollisionEnters().size(), 1u);
+  const auto pair = world.collisions.getCollisionEnters().front();
+  const auto contact = world.collisions.contactOf(pair);
+  ASSERT_TRUE(contact);
+
+  size_t reported = 0;
+  float farthestMoved = 0.0f;
+  const auto& cache = world.collisions.getContactCache();
+  for (uint32_t subIndex = 0; subIndex < collisions::maxTerrainManifolds; ++subIndex)
+  {
+    const auto found = cache.find(ContactSolver::keyOf(pair.colliderA, pair.colliderB, subIndex));
+    for (size_t i = 0; found != cache.end() && i < found->second.pointCount; ++i)
+    {
+      const auto moved = contact->points.at(reported++) - found->second.points[i].position;
+      EXPECT_LT(glm::length(glm::cross(moved, found->second.normal)), 1e-3f) << subIndex;
+      farthestMoved = std::max(farthestMoved, glm::length(moved));
+    }
+  }
+
+  std::cout << "[wall] " << reported << " points, farthest moved " << farthestMoved << std::endl;
+  EXPECT_GT(farthestMoved, 0.3f) << "the wall's points start short of it";
+  for (const auto& point : contact->points)
+  {
+    EXPECT_LT(std::abs(std::min(point.y, wall - point.x)), 0.1f);
   }
 }
 

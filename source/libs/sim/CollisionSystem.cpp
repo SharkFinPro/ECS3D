@@ -917,24 +917,30 @@ void CollisionSystem::recordCollisionEvents()
   }
 
   // An untested pair of sleepers still touches as it did: nothing in it has moved. A pair still short of each other
-  // that the solve pushed on met this tick, and may bounce apart without ever overlapping.
+  // may bounce apart without ever overlapping.
+  std::vector<CollisionPair> approaching;
   for (size_t i = 0; i < m_collisionEdges.size(); ++i)
   {
     for (const auto& hit : m_forwardHits[i])
     {
-      const bool slept = hit.sleeping && std::ranges::binary_search(m_previousPairs, pairOf(i, hit.other));
-      if (slept || (hit.approaching && wasPushed(m_collisionEdges[i].collider.get(),
-                                                 m_collisionEdges[hit.other].collider.get())))
+      if (hit.sleeping && std::ranges::binary_search(m_previousPairs, pairOf(i, hit.other)))
       {
         current.push_back(pairOf(i, hit.other));
       }
+      else if (hit.approaching)
+      {
+        approaching.push_back(pairOf(i, hit.other));
+      }
     }
   }
+
+  auto approaches = splitApproaching(approaching, current);
 
   std::ranges::sort(current);
   current.erase(std::unique(current.begin(), current.end()), current.end());
 
   diffPairs(std::move(current));
+  carryApproaches(std::move(approaches));
 }
 
 CollisionPair CollisionSystem::pairOf(const size_t index, const size_t other) const
@@ -946,27 +952,48 @@ CollisionPair CollisionSystem::pairOf(const size_t index, const size_t other) co
                              second.collider.get(), isTriggerPair(*first.collider, *second.collider));
 }
 
-bool CollisionSystem::wasPushed(const Collider* collider, const Collider* other) const
+std::vector<CollisionSystem::ContactSums> CollisionSystem::splitApproaching(
+  const std::vector<CollisionPair>& approaching, std::vector<CollisionPair>& touching) const
 {
-  for (uint32_t subIndex = 0; subIndex < collisions::maxTerrainManifolds; ++subIndex)
+  std::vector<ContactSums> pushed;
+  for (const auto& pair : approaching)
   {
-    const auto found = m_contactCache.find(ContactSolver::keyOf(collider, other, subIndex));
-    if (found == m_contactCache.end())
+    const auto sums = sumsOf(pair);
+    if (sums.bounced)
     {
-      continue;
+      touching.push_back(pair);
     }
-
-    for (size_t i = 0; i < found->second.pointCount; ++i)
+    else if (sums.load > 0.0f)
     {
-      const auto& point = found->second.points[i];
-      if (point.normalImpulse + point.bounceImpulse > 0.0f)
-      {
-        return true;
-      }
+      pushed.push_back(sums);
     }
   }
 
-  return false;
+  return pushed;
+}
+
+void CollisionSystem::carryApproaches(std::vector<ContactSums> approaches)
+{
+  std::ranges::sort(approaches, {}, &ContactSums::pair);
+  m_entered.clear();
+
+  for (const auto& earlier : m_approaches)
+  {
+    if (std::ranges::binary_search(m_enters, earlier.pair))
+    {
+      m_entered.push_back(earlier);
+      continue;
+    }
+
+    const auto again = std::ranges::lower_bound(approaches, earlier.pair, {}, &ContactSums::pair);
+    if (again != approaches.end() && again->pair == earlier.pair)
+    {
+      again->closingSpeed = std::max(again->closingSpeed, earlier.closingSpeed);
+      again->impulse += earlier.impulse;
+    }
+  }
+
+  m_approaches = std::move(approaches);
 }
 
 void CollisionSystem::diffPairs(std::vector<CollisionPair> current)
@@ -981,6 +1008,13 @@ void CollisionSystem::diffPairs(std::vector<CollisionPair> current)
   std::ranges::set_intersection(current, m_previousPairs, std::back_inserter(m_stays));
   std::ranges::set_difference(m_previousPairs, current, std::back_inserter(m_exits));
 
+  // An exit's colliders may be gone, and are not this tick's to measure.
+  for (auto& pair : m_exits)
+  {
+    pair.colliderA = nullptr;
+    pair.colliderB = nullptr;
+  }
+
   m_previousPairs = std::move(current);
 }
 
@@ -994,6 +1028,8 @@ void CollisionSystem::reset()
   m_restedColliders.clear();
   m_staticSignature = 0;
   m_previousPairs.clear();
+  m_approaches.clear();
+  m_entered.clear();
   m_enters.clear();
   m_stays.clear();
   m_exits.clear();

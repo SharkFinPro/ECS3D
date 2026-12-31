@@ -87,23 +87,23 @@ stopped where it meets.
 
 A tick's enters, stays and exits are the diff of its touching object pairs against the last tick's. A pair touches when
 either side sees it overlap, when it is a pair of sleepers that touched before, or when it was only approaching and the
-solve ended with a normal or bounce impulse on it. So an enter comes on the tick the hit is solved, and a pair that
-bounces apart without ever overlapping still raises one. A pair with a trigger collider is a trigger pair.
+solve bounced it, since such a pair may part without ever overlapping. Any other approaching pair raises nothing until
+it overlaps, normally the next tick, so a script hearing an enter finds the hit already solved: a body landing on
+static geometry has been stopped. A pair with a trigger collider is a trigger pair. An exit pair carries no colliders.
 
 `CollisionSystem::contactOf` gives a solid pair's `CollisionContact` from the contact cache, measured only when asked:
 the points, their load-weighted average, the normal, the closing speed taken before anything was solved, and the
 impulse (normal, bounce and friction) on `pair.a`'s object. Speed and impulse are converted to m/s and newton-seconds.
-A sleeper's kept contacts report speed zero and the impulse they were holding. The narrow phase puts the points of an
-approaching pair on the moving body, so `contactOf` moves the reported ones onto what they meet. The solver's points are
-not changed.
 
-Two limits follow from the solve:
-
-- A hit solved while the body is still short of the other shape is split over two ticks. It may close the gap that
-  tick, so the enter carries the impulse for the rest of its speed and the next stay what stops it. `relativeSpeed`
-  is the whole speed on the enter.
-- A light body under a heavier one takes only a share of its load (see Shares), so the contact below the light body
-  reports less than the whole weight above it.
+- **The whole hit.** What the solve did to a pair while it was only approaching is kept by pair, for as long as each
+  tick pushes on it again. Its enter reports the largest closing speed and the summed impulse, those ticks included.
+  A stay reports its own tick only, and a pair that stops approaching without touching drops what was kept.
+- **Impulse is the contact's**, equal and opposite on the two sides. A light body under a heavier one takes only a
+  share of it (see Shares), so its velocity changes by less than the impulse says, and the contact below it reports
+  less than the whole weight above.
+- **Sleepers.** Their kept contacts report speed zero and the impulse they were holding.
+- **Points.** The narrow phase puts the points of an approaching manifold on the moving body, so `contactOf` moves the
+  reported ones onto what they meet, each manifold along its own normal. The solver's points are not changed.
 
 ### The contact
 

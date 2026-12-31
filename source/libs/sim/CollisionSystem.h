@@ -3,6 +3,7 @@
 
 #include "ContactSolver.h"
 #include "collisions/NarrowPhase.h"
+#include "collisions/TerrainContact.h"
 #include <CollisionContact.h>
 #include <objects/components/collisions/Collider.h>
 #include <glm/vec3.hpp>
@@ -125,8 +126,9 @@ public:
   [[nodiscard]] const std::vector<CollisionPair>& getCollisionStays() const { return m_stays; }
   [[nodiscard]] const std::vector<CollisionPair>& getCollisionExits() const { return m_exits; }
 
-  // What the last tick's solve did to pair.a's object, for one of its enters or stays. Nothing for a trigger pair or
-  // one the solve did not measure. Ask before anything changes the scene.
+  // The contact the last tick's solve made on pair.a's object, for one of its enters or stays. An enter's covers the
+  // whole hit, the ticks the two were about to meet included. Nothing for an exit, a trigger pair or one the solve did
+  // not measure. Ask before anything changes the scene.
   [[nodiscard]] std::optional<CollisionContact> contactOf(const CollisionPair& pair) const;
 
   // The impulses the last tick's solve ended with, which the next tick starts from.
@@ -152,7 +154,7 @@ private:
     std::optional<collisions::OverlapWitness> lowerWitness;
     std::optional<collisions::OverlapWitness> higherWitness;
     // Neither side overlaps the other yet, but they close on each other fast enough to meet this tick. Such a
-    // pair is solved, so it meets without sinking in, and counts as touching only when the solve pushed on it.
+    // pair is solved, so it meets without sinking in, and counts as touching only when the solve bounced it.
     bool approaching = false;
     // A terrain pair's contacts, found in the narrow phase with the body where the solve finds it, so the solve
     // reuses them. Empty for a trigger pair, which is not solved.
@@ -235,6 +237,19 @@ private:
   // The edges each edge touches, ascending, which the collision events are built from.
   std::vector<std::vector<size_t>> m_touches;
 
+  // What the solve did to one pair, summed over its manifolds, in solver units and from pair.a's side.
+  struct ContactSums {
+    CollisionPair pair;
+    float closingSpeed = 0.0f;
+    glm::vec3 impulse{ 0 };
+    // Each normal weighted by the load on it.
+    glm::vec3 weightedNormal{ 0 };
+    glm::vec3 firstNormal{ 0 };
+    float load = 0.0f;
+    bool bounced = false;
+    bool measured = false;
+  };
+
   // Last tick's solved impulses by collider pair, which this tick's solve starts from.
   ContactSolver::Cache m_contactCache;
   // The last tick's length, which contactOf converts by.
@@ -252,6 +267,11 @@ private:
   std::vector<CollisionPair> m_enters;
   std::vector<CollisionPair> m_stays;
   std::vector<CollisionPair> m_exits;
+
+  // Pairs the solve pushed on that have yet to be seen touching, and those of the last tick's that entered on it,
+  // whose enter reports them too. Both sorted by pair.
+  std::vector<ContactSums> m_approaches;
+  std::vector<ContactSums> m_entered;
 
   // The bodies that fell asleep together, by group, which wake together.
   std::unordered_map<uint64_t, std::vector<std::weak_ptr<RigidBody>>> m_sleepGroups;
@@ -320,8 +340,21 @@ private:
   // refresh m_enters/m_stays/m_exits.
   void recordCollisionEvents();
 
-  // Whether this tick's solve ended with an impulse holding the two colliders apart or bouncing them.
-  [[nodiscard]] bool wasPushed(const Collider* collider, const Collider* other) const;
+  // The cached manifolds of the pair's colliders, null where there is none.
+  [[nodiscard]] std::array<const ContactSolver::CachedContact*, collisions::maxTerrainManifolds>
+  manifoldsOf(const CollisionPair& pair) const;
+
+  [[nodiscard]] ContactSums sumsOf(const CollisionPair& pair) const;
+
+  // sumsOf, with what the approaches before an enter did.
+  [[nodiscard]] ContactSums wholeSumsOf(const CollisionPair& pair) const;
+
+  // Adds the bounced pairs to touching, and gives the sums of those only pushed.
+  [[nodiscard]] std::vector<ContactSums> splitApproaching(const std::vector<CollisionPair>& approaching,
+                                                          std::vector<CollisionPair>& touching) const;
+
+  // Hands what earlier approaches did to the pairs that entered, and keeps it for those still approaching.
+  void carryApproaches(std::vector<ContactSums> approaches);
 
   [[nodiscard]] CollisionPair pairOf(size_t index, size_t other) const;
 

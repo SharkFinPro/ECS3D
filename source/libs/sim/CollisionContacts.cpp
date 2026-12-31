@@ -37,7 +37,8 @@ namespace {
     }
   }
 
-  // normal points from other toward collider. A static side holds its surface; two bodies are met halfway.
+  // normal points from other toward collider. Only a bounce between two bodies is reported short of meeting, so the
+  // two are met halfway.
   void moveOntoSurfaces(std::vector<glm::vec3>& points, const glm::vec3& normal, Collider& collider, Collider& other)
   {
     const float mine = glm::dot(collider.findFurthestPoint(-normal), normal);
@@ -47,19 +48,9 @@ namespace {
       return;
     }
 
-    float target = (mine + theirs) * 0.5f;
-    if (!PhysicsSystem::simulatedBodyOf(*collider.getOwner()))
-    {
-      target = mine;
-    }
-    else if (!PhysicsSystem::simulatedBodyOf(*other.getOwner()))
-    {
-      target = theirs;
-    }
-
     for (auto& point : points)
     {
-      point += normal * (target - glm::dot(point, normal));
+      point += normal * ((mine + theirs) * 0.5f - glm::dot(point, normal));
     }
   }
 
@@ -95,36 +86,88 @@ namespace {
     return total > 0.0f ? weighted / total : plain / static_cast<float>(points.size());
   }
 
-  // The contact's sums over every manifold of the pair, seen from one collider's side.
-  struct ContactSums {
-    CollisionContact contact;
-    // The load on each of contact.points.
-    std::vector<float> loads;
-    glm::vec3 weightedNormal{ 0 };
-    glm::vec3 firstNormal{ 0 };
-    float load = 0.0f;
-
-    void add(const ContactSolver::CachedContact& cached, const float side)
+  // Adds one manifold's points, moved onto the surfaces along its own normal, and the load on each.
+  void addPoints(const ContactSolver::CachedContact& cached, const float side, Collider& a, Collider& b,
+                 std::vector<glm::vec3>& points, std::vector<float>& loads)
+  {
+    std::vector<glm::vec3> found;
+    for (size_t i = 0; i < cached.pointCount; ++i)
     {
-      const auto normal = cached.normal * side;
-      if (contact.points.empty())
-      {
-        firstNormal = normal;
-      }
-
-      contact.relativeSpeed = std::max(contact.relativeSpeed, cached.closingSpeed);
-      for (size_t i = 0; i < cached.pointCount; ++i)
-      {
-        const auto& point = cached.points[i];
-        const float pushed = point.normalImpulse + point.bounceImpulse;
-        contact.points.push_back(point.position);
-        loads.push_back(pushed);
-        contact.impulse += normal * pushed + point.frictionImpulse * side;
-        weightedNormal += normal * pushed;
-        load += pushed;
-      }
+      found.push_back(cached.points[i].position);
+      loads.push_back(cached.points[i].normalImpulse + cached.points[i].bounceImpulse);
     }
-  };
+
+    correctPoints(found, cached.normal * side, a, b);
+    points.insert(points.end(), found.begin(), found.end());
+  }
+
+  float sideOf(const ContactSolver::CachedContact& cached, const CollisionPair& pair)
+  {
+    return cached.first == pair.colliderA ? 1.0f : -1.0f;
+  }
+}
+
+std::array<const ContactSolver::CachedContact*, collisions::maxTerrainManifolds>
+CollisionSystem::manifoldsOf(const CollisionPair& pair) const
+{
+  std::array<const ContactSolver::CachedContact*, collisions::maxTerrainManifolds> manifolds{};
+  for (uint32_t subIndex = 0; subIndex < collisions::maxTerrainManifolds; ++subIndex)
+  {
+    const auto found = m_contactCache.find(ContactSolver::keyOf(pair.colliderA, pair.colliderB, subIndex));
+    if (found != m_contactCache.end())
+    {
+      manifolds[subIndex] = &found->second;
+    }
+  }
+
+  return manifolds;
+}
+
+CollisionSystem::ContactSums CollisionSystem::sumsOf(const CollisionPair& pair) const
+{
+  ContactSums sums{ pair };
+  for (const auto* cached : manifoldsOf(pair))
+  {
+    if (!cached)
+    {
+      continue;
+    }
+
+    const float side = sideOf(*cached, pair);
+    const auto normal = cached->normal * side;
+    if (!sums.measured)
+    {
+      sums.firstNormal = normal;
+      sums.measured = true;
+    }
+
+    sums.closingSpeed = std::max(sums.closingSpeed, cached->closingSpeed);
+    for (size_t i = 0; i < cached->pointCount; ++i)
+    {
+      const auto& point = cached->points[i];
+      const float pushed = point.normalImpulse + point.bounceImpulse;
+      sums.impulse += normal * pushed + point.frictionImpulse * side;
+      sums.weightedNormal += normal * pushed;
+      sums.load += pushed;
+      sums.bounced = sums.bounced || point.bounceImpulse > 0.0f;
+    }
+  }
+
+  return sums;
+}
+
+CollisionSystem::ContactSums CollisionSystem::wholeSumsOf(const CollisionPair& pair) const
+{
+  auto sums = sumsOf(pair);
+
+  const auto earlier = std::ranges::lower_bound(m_entered, pair, {}, &ContactSums::pair);
+  if (earlier != m_entered.end() && earlier->pair == pair)
+  {
+    sums.closingSpeed = std::max(sums.closingSpeed, earlier->closingSpeed);
+    sums.impulse += earlier->impulse;
+  }
+
+  return sums;
 }
 
 std::optional<CollisionContact> CollisionSystem::contactOf(const CollisionPair& pair) const
@@ -134,33 +177,31 @@ std::optional<CollisionContact> CollisionSystem::contactOf(const CollisionPair& 
     return std::nullopt;
   }
 
-  ContactSums sums;
-  for (uint32_t subIndex = 0; subIndex < collisions::maxTerrainManifolds; ++subIndex)
-  {
-    const auto found = m_contactCache.find(ContactSolver::keyOf(pair.colliderA, pair.colliderB, subIndex));
-    if (found != m_contactCache.end())
-    {
-      sums.add(found->second, found->second.first == pair.colliderA ? 1.0f : -1.0f);
-    }
-  }
-
-  auto& contact = sums.contact;
-  if (contact.points.empty())
+  const auto sums = wholeSumsOf(pair);
+  if (!sums.measured)
   {
     return std::nullopt;
   }
 
+  CollisionContact contact;
+  std::vector<float> loads;
+  // findFurthestPoint is not const only because it is virtual and caches.
+  for (const auto* cached : manifoldsOf(pair))
+  {
+    if (cached)
+    {
+      addPoints(*cached, sideOf(*cached, pair), const_cast<Collider&>(*pair.colliderA),
+                const_cast<Collider&>(*pair.colliderB), contact.points, loads);
+    }
+  }
+
+  contact.point = averagePoint(contact.points, loads);
   const float length = glm::length(sums.weightedNormal);
   contact.normal = length > 1e-6f * sums.load ? sums.weightedNormal / length : sums.firstNormal;
 
-  // findFurthestPoint is not const only because it is virtual and caches.
-  correctPoints(contact.points, contact.normal, const_cast<Collider&>(*pair.colliderA),
-                const_cast<Collider&>(*pair.colliderB));
-  contact.point = averagePoint(contact.points, sums.loads);
-
   const float toUnits = 1.0f / (PhysicsSystem::unitsPerMeter * m_dt);
-  contact.relativeSpeed *= toUnits;
-  contact.impulse *= toUnits;
+  contact.relativeSpeed = sums.closingSpeed * toUnits;
+  contact.impulse = sums.impulse * toUnits;
 
   return contact;
 }
