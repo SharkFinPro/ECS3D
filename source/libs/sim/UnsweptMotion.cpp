@@ -146,9 +146,14 @@ namespace {
     {
       const auto probe = collisions::probeSurface(moving, other, displacement);
 
-      return std::ranges::any_of(probe.contacts, [&displacement](const collisions::Contact& contact)
+      // A static mesh also reports what is near but not on the way, so the move has to cross the gap first.
+      const bool mesh = !other.isTerrain();
+
+      return std::ranges::any_of(probe.contacts, [&displacement, mesh](const collisions::Contact& contact)
       {
-        return depthInto(contact, displacement) > collisions::contactMargin;
+        const float gap = mesh ? std::max(-contact.overlap(), 0.0f) : 0.0f;
+
+        return depthInto(contact, displacement) - gap > collisions::contactMargin;
       });
     }
 

@@ -20,9 +20,9 @@ namespace collisions {
   //
   // Every triangle the collider could reach by moving as far as the sweep, in any direction, gives its own distance
   // and direction, so a surface the body only meets after another has turned it is already there. A triangle only
-  // pushes a collider whose middle is in front of it. Where two triangles meet flat, concave or turned by less than
-  // 5 degrees in world space, the normal is a face's own, so sliding over the seam does not catch. Open and sharper
-  // edges give the edge's normal. The points are on the collider's surface.
+  // pushes a collider whose middle is in front of it, or came through it in this move. Where two triangles meet flat,
+  // concave or turned by less than 5 degrees in world space, the normal is a face's own, so sliding over the seam does
+  // not catch. Open and sharper edges give the edge's normal. The points are on the collider's surface.
   //
   // Reads the collider's world shape as findTerrainContacts does, so a caller on several threads must warm the
   // collider first. The mesh is taken where it was last placed (getPlacedMatrix) and is only read.

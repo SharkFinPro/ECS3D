@@ -4,6 +4,7 @@
 #include "PhysicsSystem.h"
 #include "PhysicsTestHelpers.h"
 #include "TestScene.h"
+#include "UnsweptMotion.h"
 #include "objects/Object.h"
 #include "objects/ObjectManager.h"
 #include "objects/components/RigidBody.h"
@@ -774,4 +775,17 @@ TEST(MeshPhysics, BodiesOnTrenchesStairsAndLedgesNeitherJumpNorGainEnergy)
       EXPECT_LT(fall.gained, 1.0f) << kind << " " << i;
     }
   }
+}
+
+TEST(MeshPhysics, AnUnsweptMoveMeetsAMeshWallOnlyWhenItCrossesTheGapToIt)
+{
+  Geometry geometry;
+  geometry.quad({ 2, -3, -3 }, { 2, -3, 3 }, { 2, 3, 3 }, { 2, 3, -3 });
+  World world(geometry);
+  // A unit sphere-radius gap of 1 to the wall.
+  const Body body = world.add(Shape::sphere, { 0.5f, 0, 0 });
+  UnsweptMoveTest unswept(*world.scene.objectManager);
+
+  EXPECT_FALSE(unswept.meets(*body.body, { 0.8f, 0, 0 }));
+  EXPECT_TRUE(unswept.meets(*body.body, { 1.5f, 0, 0 }));
 }

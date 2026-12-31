@@ -1054,7 +1054,7 @@ namespace collisions {
   std::optional<float> distanceToMesh(StaticMeshCollider& mesh, const glm::vec3& point, const glm::vec3& direction)
   {
     const auto geometry = mesh.getMesh();
-    const glm::mat4 matrix = geometry ? mesh.getWorldMatrix() : glm::mat4(0.0f);
+    const glm::mat4 matrix = geometry ? mesh.getPlacedMatrix() : glm::mat4(0.0f);
     if (isFlattened(matrix))
     {
       return std::nullopt;
