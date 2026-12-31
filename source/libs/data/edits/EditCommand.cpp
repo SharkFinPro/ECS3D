@@ -10,8 +10,10 @@
 #include "scenes/SceneScriptEdits.h"
 #include <nlohmann/json.hpp>
 #include <Protocol.h>
+#include <algorithm>
 #include <filesystem>
 #include <stdexcept>
+#include <vector>
 
 namespace edits {
 
@@ -294,6 +296,48 @@ namespace {
     return {};
   }
 
+  // The first object at or under object whose uuid is not in recorded.
+  std::optional<uuids::uuid> findUnrecorded(const Object& object, const std::vector<uuids::uuid>& recorded)
+  {
+    if (std::ranges::find(recorded, object.getUUID()) == recorded.end())
+    {
+      return object.getUUID();
+    }
+
+    for (const auto& child : object.getChildren())
+    {
+      if (const auto unrecorded = findUnrecorded(*child, recorded))
+      {
+        return unrecorded;
+      }
+    }
+
+    return std::nullopt;
+  }
+
+  // As checkUnderParent, but also refuses when the removal would take an object the undo could not bring back.
+  Validation checkRemovableAsRecorded(const ObjectManager& objectManager, const uuids::uuid& objectUUID,
+                                      const std::optional<uuids::uuid>& parentUUID, const std::string& subtreeJSON)
+  {
+    if (const auto validation = checkUnderParent(objectManager, objectUUID, parentUUID); !validation.ok())
+    {
+      return validation;
+    }
+
+    const auto recorded = subtreeUUIDs(nlohmann::json::parse(subtreeJSON));
+    if (!recorded)
+    {
+      return { ValidationFailure::targetChanged, objectUUID };
+    }
+
+    if (const auto added = findUnrecorded(*objectManager.getObjectByUUID(objectUUID), *recorded))
+    {
+      return { ValidationFailure::targetChanged, *added };
+    }
+
+    return {};
+  }
+
   // nullopt when the scene is the one the command was made against, else the refusal. A different scene
   // cannot hold the script list the command recorded.
   std::optional<Validation> checkSceneTarget(const uuids::uuid& sceneUUID, const SceneAsset* scene)
@@ -537,7 +581,7 @@ Validation EditCommand::validateSubtree(const ObjectManager& objectManager, cons
 
   if (m_kind == CommandKind::cutObject)
   {
-    return checkUnderParent(objectManager, data.objectUUID, data.parentUUID);
+    return checkRemovableAsRecorded(objectManager, data.objectUUID, data.parentUUID, data.subtreeJSON);
   }
 
   if (!objectManager.getObjectByUUID(data.objectUUID))

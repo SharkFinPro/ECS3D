@@ -83,10 +83,12 @@ A `restoreObject` the editor sends records `pasteObject`, and a `removeSubtree` 
 (`commandForSceneEdit`). The two are each other's inverse and hold the same data: the root's parent and sibling index,
 and the whole serialized subtree. So one direction sends `removeSubtree` and the other `restoreObject` with the recorded
 body, which brings back the same uuids, and children are never promoted as they are by `removeObject`. A pasted body
-carries fresh uuids, so it has no `"adopt"` list; a `restoreObject` with one records nothing, since only an undo sends it.
+carries fresh uuids, so it has no `"adopt"` list; a `restoreObject` with one records nothing, since only an undo sends
+it.
 
-Restoring needs the recorded parent to exist and every uuid of the subtree to be free. Removing needs the root to exist,
-and redoing a cut also needs it under the recorded parent. A removal takes whatever is inside the root by then.
+Restoring needs the recorded parent to exist and every uuid of the subtree to be free. Removing needs the root to exist.
+Undoing a paste then takes whatever is inside the root. Redoing a cut also needs the root under the recorded parent, and
+is refused when an object the cut did not record is inside it, since undoing again could not bring that object back.
 
 ## Refused steps
 
@@ -116,7 +118,8 @@ that overlaps the collected targets is dropped, and its targets join the set. Wh
 are the union of its commands'.
 
 Undoing an add, duplicate, prefab instantiation or paste removes whatever is inside the created object by then. So
-on the undo stack such an entry also depends on every live descendant of that object. The redo stack has no such rule.
+on the undo stack such an entry also depends on every live descendant of that object. A redo never removes an object
+its command did not record, so the redo stack needs no such rule.
 
 `HistoryOutcome` carries the refused step's label and the number of further steps dropped, which the editor
 logs.

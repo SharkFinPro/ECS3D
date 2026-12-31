@@ -287,6 +287,54 @@ TEST(EditHistorySubtree, RemovingIsRefusedWhenTheRootIsNotWhereItWasRecorded)
   EXPECT_EQ(undone.conflict, uuidOfNode(body));
 }
 
+TEST(EditHistorySubtree, RedoingACutIsRefusedOnceSomethingWasAddedInsideIt)
+{
+  // Added under the root, added deeper down, or nothing added at all.
+  for (const int depth : { 0, 1, -1 })
+  {
+    SCOPED_TRACE(depth);
+    const auto scene = makeScene();
+    const auto family = addFamily(scene);
+    const auto targetUUID = family.target->getUUID();
+    const auto childUUID = family.target->getChildren().at(0)->getUUID();
+    edits::EditHistory history;
+    ASSERT_NO_FATAL_FAILURE(send(scene, history, replication::buildRemoveSubtree(targetUUID)));
+    ASSERT_NO_FATAL_FAILURE(undoStep(scene, history));
+
+    const auto added = someOtherUUID();
+    if (depth >= 0)
+    {
+      const auto& under = depth == 0 ? targetUUID : childUUID;
+      ASSERT_NO_FATAL_FAILURE(apply(scene, replication::buildAddObject("Added", &under, &added)));
+    }
+
+    const auto outcome = history.redo(*scene.objectManager);
+    EXPECT_EQ(outcome.result, depth >= 0 ? HistoryResult::targetChanged : HistoryResult::applied);
+    if (depth >= 0)
+    {
+      EXPECT_EQ(outcome.conflict, added);
+      EXPECT_TRUE(isLive(scene, added));
+      EXPECT_TRUE(isLive(scene, targetUUID));
+    }
+  }
+}
+
+TEST(EditHistorySubtree, RedoingACutGoesThroughWithPartOfItGoneOrChanged)
+{
+  const auto scene = makeScene();
+  const auto family = addFamily(scene);
+  const auto targetUUID = family.target->getUUID();
+  const auto childUUID = family.target->getChildren().at(0)->getUUID();
+  edits::EditHistory history;
+  ASSERT_NO_FATAL_FAILURE(send(scene, history, replication::buildRemoveSubtree(targetUUID)));
+  ASSERT_NO_FATAL_FAILURE(undoStep(scene, history));
+  ASSERT_NO_FATAL_FAILURE(apply(scene, replication::buildRenameObject(targetUUID, "Renamed")));
+  ASSERT_NO_FATAL_FAILURE(apply(scene, replication::buildRemoveSubtree(childUUID)));
+
+  ASSERT_NO_FATAL_FAILURE(redoStep(scene, history));
+  EXPECT_FALSE(isLive(scene, targetUUID));
+}
+
 TEST(EditHistorySubtree, OnlyAFaithfulPasteOrCutIsRecorded)
 {
   const auto scene = makeScene();
