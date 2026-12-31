@@ -40,6 +40,10 @@ public:
   // dir must be unit length and maxDistance not negative. Appends in no particular order.
   void alongRay(const glm::vec3& origin, const glm::vec3& dir, float maxDistance, std::vector<Found>& out) const;
 
+  // alongRay for a box of these half extents whose center travels the ray.
+  void alongBox(const glm::vec3& center, const glm::vec3& halfExtents, const glm::vec3& dir, float maxDistance,
+                std::vector<Found>& out) const;
+
   void nearSphere(const glm::vec3& center, float radius, std::vector<Found>& out) const;
 
   // How many leaves inserts have had to build again to keep the tree shallow.

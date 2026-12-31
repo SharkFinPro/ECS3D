@@ -1634,7 +1634,13 @@ void CollisionSystem::liftOutOfStatic(std::vector<ContactPair>& pairs)
     }
 
     const auto away = pair.body ? pair.contact.normal() : -pair.contact.normal();
-    transform->moveWorld(away * (pair.contact.overlap() - deepOverlap * 0.5f));
+    const auto lift = withoutAxes(away * (pair.contact.overlap() - deepOverlap * 0.5f), body->getLockedMovement());
+    if (lift == glm::vec3(0))
+    {
+      continue;
+    }
+
+    transform->moveWorld(lift);
 
     for (size_t i = 0; i < pairs.size(); ++i)
     {

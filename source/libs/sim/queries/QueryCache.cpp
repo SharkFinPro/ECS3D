@@ -211,6 +211,18 @@ const std::vector<QueryCache::Candidate>& QueryCache::alongRay(const glm::vec3& 
   return m_candidates;
 }
 
+const std::vector<QueryCache::Candidate>& QueryCache::alongBox(const glm::vec3& center, const glm::vec3& halfExtents,
+                                                               const glm::vec3& dir, const float maxDistance)
+{
+  m_found.clear();
+  m_tree.alongBox(center, halfExtents, dir, maxDistance, m_found);
+  gather();
+  // A cast measures each candidate on its own, so nearest first holds with unbounded entries too.
+  std::ranges::sort(m_candidates, {}, &Candidate::entry);
+
+  return m_candidates;
+}
+
 const std::vector<QueryCache::Candidate>& QueryCache::nearSphere(const glm::vec3& center, const float radius)
 {
   m_found.clear();
