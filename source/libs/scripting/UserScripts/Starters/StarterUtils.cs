@@ -207,6 +207,11 @@ public sealed class TargetRef
 
 public static class StarterUtils
 {
+    // Whether physics moves the object, so a script writing its transform would fight it. A kinematic body is the
+    // script's to move.
+    public static bool hasDynamicBody(string uuid) =>
+        World.tryGetRigidBody(uuid, out RigidBody body) && !body.getKinematic();
+
     // One-shot lookup of an object by name: its uuid, or "" when the name is empty or nothing has it.
     public static string resolveObject(string name)
     {

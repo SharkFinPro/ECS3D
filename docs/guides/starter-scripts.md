@@ -17,8 +17,9 @@ It assumes you have read [Your first script](your-first-script.md) and
 - Per-tick logic runs in `fixedUpdate(float dt)`, so behavior is the same on every machine.
 - Objects are referred to by name, and prefabs, textures and particle effects by uuid (universally unique identifier) string.
 - A script that cannot find a named object logs one warning, does nothing, and looks again about once a second.
-- Several scripts move an object's position or rotation directly. On an object that also has a `RigidBody`,
-  most of them log one warning that physics and the script will fight. The notes below say which cooperate.
+- Several scripts move an object's position or rotation directly. On an object that also has a `RigidBody` that is
+  not kinematic, most of them log one warning that physics and the script will fight. The notes below say which
+  cooperate. A kinematic `RigidBody` suits them all, and carries and pushes other bodies as they move it.
 
 Showcase use lists the planned sample scenes that use each script: the Welcome scene, the Physics Playground
 sample, the Coin Rush sample and the built-in project's Particles scene.
@@ -42,7 +43,7 @@ prefabs).
 ### Bobber
 
 Object script. Moves its object back and forth along an axis on a sine wave around the position it had at
-start. Positions are local, so a child bobs in its parent's frame. Warns on an object with a `RigidBody`.
+start. Positions are local, so a child bobs in its parent's frame. Warns on an object with a `RigidBody` that is not kinematic.
 
 | Label | Type | Default |
 |-------|------|---------|
@@ -58,7 +59,7 @@ Events: none. Showcase use: used by Welcome (the three accent lights) and Coin R
 Object script. Circles a fixed point or a named object, following it if it moves, and can turn to face its
 direction of travel. Around a named object it orbits in the world, even as a child. Around the fixed Center it
 orbits in its parent's frame: Center, Radius and Axis are then local, which for a root object is the world.
-While a named center is missing the object holds still. Warns on an object with a `RigidBody`.
+While a named center is missing the object holds still. Warns on an object with a `RigidBody` that is not kinematic.
 
 | Label | Type | Default |
 |-------|------|---------|
@@ -76,7 +77,7 @@ angle. Events: none. Showcase use: used by Welcome (the Moon around the Earth).
 ### LookAtTarget
 
 Object script. Turns so its forward direction (-Z) faces a named object or a player's body, at a capped turn
-rate. Use it on a root object: a child's aim is in its parent's frame. Warns on an object with a `RigidBody`.
+rate. Use it on a root object: a child's aim is in its parent's frame. Warns on an object with a `RigidBody` that is not kinematic.
 
 | Label | Type | Default |
 |-------|------|---------|
@@ -93,9 +94,9 @@ Events: none. Showcase use: used by Welcome (the Watcher, which tracks the playe
 ### Follower
 
 Object script. Moves toward a named object or a player's body and stops inside a distance of it. With a
-`RigidBody` it steers the body's velocity the way the player script does, so it collides and can be pushed;
-without one it steps its position. Use it on a root object: positions are read in the world and moved in the
-parent's frame.
+`RigidBody` that is not kinematic it steers the body's velocity the way the player script does, so it collides and
+can be pushed; otherwise it steps its position. Use it on a root object: positions are read in the world and moved
+in the parent's frame.
 
 | Label | Type | Default |
 |-------|------|---------|
@@ -116,8 +117,8 @@ The speeds of PingPongMover and the other position movers are positional, in wor
 meters-per-second velocity fields of the body scripts.
 
 Object script. Moves between its start position and start plus an offset (both in the parent's frame),
-pausing at each end with a timer, and can carry bodies standing on top of it. Warns on an object with a
-`RigidBody`: use it on a kinematic object.
+pausing at each end with a timer, and can carry bodies standing on top of it. With a kinematic `RigidBody`,
+physics carries them; without a `RigidBody` the script does. Warns on an object with a body that is not kinematic.
 
 | Label | Type | Default |
 |-------|------|---------|

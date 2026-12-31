@@ -26,6 +26,7 @@ public abstract unsafe class StarterMotionTargetsFixture : IDisposable
   protected static readonly List<(string Uuid, Vector3 Delta)> Moves = new();
   protected static readonly List<(string Uuid, Vector3 Force, int Mode)> Forces = new();
   protected static readonly List<Vector3> ForcePoints = new();
+  protected static readonly HashSet<string> Kinematic = new();
   protected static readonly Dictionary<string, Vector3> CenterOffsets = new();
 
   protected StarterMotionTargetsFixture()
@@ -39,6 +40,7 @@ public abstract unsafe class StarterMotionTargetsFixture : IDisposable
     Moves.Clear();
     Forces.Clear();
     ForcePoints.Clear();
+    Kinematic.Clear();
     CenterOffsets.Clear();
 
     NativeBindings.Log = new LogBindings { write = &RecordLog };
@@ -63,6 +65,8 @@ public abstract unsafe class StarterMotionTargetsFixture : IDisposable
       applyForce = &RigidBodyApplyForce,
       getVelocity = &RigidBodyGetVelocity,
       getWorldCenterOfMass = &RigidBodyGetWorldCenterOfMass,
+      getKinematic =
+        (delegate* unmanaged<IntPtr, bool>)(void*)(delegate* unmanaged<IntPtr, byte>)&RigidBodyGetKinematic,
       has = (delegate* unmanaged<IntPtr, bool>)(void*)(delegate* unmanaged<IntPtr, byte>)&RigidBodyHas
     };
   }
@@ -146,6 +150,9 @@ public abstract unsafe class StarterMotionTargetsFixture : IDisposable
     Forces.Add((Id(u), new Vector3(x, y, z), mode));
     ForcePoints.Add(new Vector3(px, py, pz));
   }
+
+  [UnmanagedCallersOnly]
+  private static byte RigidBodyGetKinematic(IntPtr u) => Kinematic.Contains(Id(u)) ? (byte)1 : (byte)0;
 
   [UnmanagedCallersOnly]
   private static void RigidBodyGetWorldCenterOfMass(IntPtr u, float* x, float* y, float* z)

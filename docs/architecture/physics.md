@@ -64,11 +64,36 @@ contacts handed to the solver), `ContactSolver` (the response) and the narrow ph
   previous tick's solve recorded: integration hands each tick's record on to the next and clears it. The support
   normal is the flattest upward contact normal that carried load, world up when there was none.
 
+### Kinematic bodies
+
+A `RigidBody` with `kinematic` set is static geometry that has a velocity. Only its owner moves it: by its velocity
+and angular velocity, or by writing its transform (a script, the editor, `ConstantMotion`). Forces, gravity, damping,
+contacts, joints, axis locks and the center of mass have no effect on it, it turns about its transform position, it
+is never falling and never asleep, and its contacts and joints treat it as infinitely heavy and never bounce off it.
+
+- **What is felt.** `PhysicsSystem` steps kinematic bodies before the others (`KinematicMotion.h`), and the solver
+  reads the step's record (`RigidBody::KinematicStep`): the velocities the body has now, plus any move of its
+  transform since its last step that the step did not make. A velocity set in one tick therefore moves it from the
+  next, after the solve has seen it, so what rides or is pushed by it moves by the same amount in the same tick.
+  A written transform is only seen once it has happened, so what it carries trails a change by one tick of movement.
+  A write faster than `maxCarriedSpeed` (40 m/s) or `maxCarriedTurnRate` (2000 degrees per second) is a teleport and
+  carries nothing; the velocity fields have no limit.
+- **Riders keep their momentum.** A platform that stops or starts downward faster than gravity leaves what stood on
+  it in flight. Friction carries a rider sideways up to its limit. On a turning platform the solver gives each
+  contact the arc the other side's center moves along (`arcOf`), or a rider would creep outward.
+- **Sweeping.** Its motion stretches its broad-phase bounds as a velocity does, so a fast pusher meets a thin body
+  and a fast body meets a thin moving wall. Rotation is not swept, and neither is a first written move.
+- **Pairs.** Against static geometry or another kinematic body it is not tested, as two static colliders are not:
+  no response and no events. A joint between it and static geometry or the world holds nothing.
+- **Islands and sleep.** It joins no islands. What touches a moving one does not fall asleep, and
+  `CollisionSystem::wakeKinematicNeighbors` wakes the sleepers by one that moves, changes or is removed. Bodies on a
+  still one sleep as on the ground.
+
 ### Broad phase and islands
 
 `CollisionSystem` sweeps and prunes in minX order. Each collider's bounds are stretched by its body's velocity, so a
 pair that meets within the tick is found before it overlaps. Each edge scans forward only and tests a pair once,
-from its lower-indexed edge, when either side is dynamic. A pair whose colliders resolve to the same rigid body, or
+from its lower-indexed edge, when either side is dynamic (a body that is not kinematic). A pair whose colliders resolve to the same rigid body, or
 where one object is an ancestor of the other, is skipped before the narrow phase, and so is a pair whose layers do
 not collide and a pair a joint keeps apart (see [Joints](#joints)).
 
@@ -78,7 +103,7 @@ asked whether it `approaches`: with the two sweeps against each other, and with 
 standing still, since a body about to be stopped by its own support no longer moves with what falls onto it.
 
 An island is the bodies linked by dynamic-vs-dynamic hits, by one body's hierarchy or by a joint between them; static
-colliders link nothing. An island may hold joints and no contacts, so a jointed assembly in free fall is still solved.
+and kinematic colliders link nothing. An island may hold joints and no contacts, so a jointed assembly in free fall is still solved.
 A trigger pair is recorded for events and gets no response. Each island's pairs are ordered by the lower of their two
 bounding-box minY values (the bounds stretched by the tick's sweep), lowest first, so the solver's passes run up and
 down a stack and the order does not depend on where along x a body sits. With OpenMP the narrow phase runs per sweep

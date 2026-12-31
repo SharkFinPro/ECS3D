@@ -62,6 +62,8 @@ public:
   [[nodiscard]] static std::optional<glm::mat3> worldInverseInertia(const RigidBody& body, const Transform& transform);
 
 private:
+  static void stepKinematic(const Object& object, float dt);
+
   static void step(UnsweptMoveTest& unswept, RigidBody& body, Transform& transform, float dt);
 
   // Moves the support the body found last tick into place, and starts this tick's search for one.

@@ -13,6 +13,9 @@ resting or the contact manifold: that behavior is tuned as a whole, and the suit
   turns a body from a contact, an overlap or an earlier sweep drops the locked part (`withoutAxes`, physics.md).
 - A body turns about its center of mass (`CenterOfMass.h`), not its transform position: take arms from
   `centerOfMass::worldOf`, turn a body through `centerOfMass::turnAbout`, and read its velocity as that point's.
+- A kinematic body is static geometry with a velocity: decide "can this be moved" with `collisions::isDynamic` (in
+  the solver, a zero inverse mass), not with whether there is a body, and how far a body moves this tick with
+  `collisions::motionOf`, not its velocity (physics.md, Kinematic bodies).
 - Each solve records where it leaves a body (`RigidBody::setLastSweep`). Code that moves a body between the solve
   and the next step makes that move unswept, which is tested for passing through things (physics.md).
 - A body's gravity is in meters per second squared, applied as `PhysicsSystem::unitsPerMeter` world units per meter,

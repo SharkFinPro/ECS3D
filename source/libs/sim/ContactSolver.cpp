@@ -1,5 +1,6 @@
 #include "ContactSolver.h"
 #include "CenterOfMass.h"
+#include "CollisionFilters.h"
 #include "ComponentAccess.h"
 #include "PhysicsSystem.h"
 #include "UnsweptMotion.h"
@@ -87,6 +88,8 @@ namespace {
     // Units and radians per tick.
     glm::vec3 velocity{ 0 };
     glm::vec3 spin{ 0 };
+    // A kinematic body's turn over the tick, when it turns.
+    std::optional<glm::quat> turning;
     // The move out of overlap, kept apart from the velocity so it adds no speed.
     glm::vec3 push{ 0 };
     glm::vec3 turn{ 0 };
@@ -134,6 +137,10 @@ namespace {
     const ContactPair* pair = nullptr;
     glm::vec3 normal{ 0 };
     std::array<glm::vec3, 2> tangents{};
+    // What a turning kinematic side adds to the velocity of the other side along its arc, past what its spin gives
+    // in a straight line. One for the whole contact, taken at the other side's center, so its points agree.
+    glm::vec3 arc{ 0 };
+    bool curved = false;
     // How much of each impulse the two sides take themselves. Less than all of it for a resting body under a
     // heavier one, whose support takes the rest.
     float share = 1.0f;
@@ -194,6 +201,26 @@ namespace {
   [[nodiscard]] bool isFinite(const glm::vec3& v)
   {
     return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
+  }
+
+  // Static geometry and kinematic bodies: no impulse moves them.
+  [[nodiscard]] bool isFixed(const SolverBody& body)
+  {
+    return body.inverseMass == 0.0f;
+  }
+
+  // Where a turning kinematic body takes the point this tick, less where its spin would in a straight line. Without
+  // it a rider would creep outward on a turntable.
+  [[nodiscard]] glm::vec3 arcOf(const SolverBody& body, const glm::vec3& position)
+  {
+    if (!body.turning)
+    {
+      return glm::vec3(0);
+    }
+
+    const auto arm = position - body.center;
+
+    return *body.turning * arm - arm - glm::cross(body.spin, arm);
   }
 
   [[nodiscard]] glm::vec3 velocityAt(const SolverBody& body, const glm::vec3& arm)
@@ -349,7 +376,7 @@ namespace {
   // sinking through the light one for as long as their impulses take to even out.
   [[nodiscard]] float shareTakenBy(const SolverBody& side, const SolverBody& pusher, const glm::vec3& pushDirection)
   {
-    if (!side.body || !pusher.body || !side.resting ||
+    if (isFixed(side) || isFixed(pusher) || !side.resting ||
         glm::dot(pushDirection, side.supportNormal) >= -stackedNormalCosine)
     {
       return 1.0f;
@@ -377,7 +404,7 @@ namespace {
   // Free bodies trade their closing speed.
   [[nodiscard]] float restitutionOf(const SolverBody& body, const SolverBody& other, const glm::vec3& normal)
   {
-    if (!body.body || !other.body)
+    if (isFixed(body) || isFixed(other))
     {
       return 0.0f;
     }
@@ -587,7 +614,10 @@ namespace {
 
       for (size_t i = 1; i < m_bodies.size(); ++i)
       {
-        write(m_bodies[i]);
+        if (!isFixed(m_bodies[i]))
+        {
+          write(m_bodies[i]);
+        }
       }
     }
 
@@ -622,6 +652,13 @@ namespace {
       SolverBody solverBody;
       solverBody.body = body;
       solverBody.transform = transform;
+      if (body->isKinematic())
+      {
+        setUpKinematic(solverBody);
+        m_bodies.push_back(solverBody);
+        return entry->second;
+      }
+
       solverBody.center = centerOfMass::worldOf(*body, *transform);
       solverBody.inverseMass = 1.0f / mass;
       solverBody.lockedMovement = body->getLockedMovement();
@@ -645,6 +682,24 @@ namespace {
       m_bodies.push_back(solverBody);
 
       return entry->second;
+    }
+
+    // Static geometry that has a velocity: no inverse mass or inertia, and never resting on anything.
+    static void setUpKinematic(SolverBody& side)
+    {
+      side.center = side.transform->getPosition();
+      const auto& step = side.body->getKinematicStep();
+      if (!step)
+      {
+        return;
+      }
+
+      side.velocity = step->motion;
+      side.spin = step->turn;
+      if (const float angle = glm::length(step->turn); angle > 0.0f)
+      {
+        side.turning = glm::angleAxis(angle, step->turn / angle);
+      }
     }
 
     void addConstraint(const ContactPair& pair, const ContactSolver::Cache& previous)
@@ -683,6 +738,11 @@ namespace {
       const float leverShare = leverShareOf(constraint);
       constraint.pointCount = std::min(contactPoints.size(), constraint.points.size());
       const float deepest = deepestOf(pair.contact, constraint.pointCount);
+      constraint.curved = body.turning || other.turning;
+      constraint.arc = arcOf(body, other.center) - arcOf(other, body.center);
+      // Only a moving body's levers are drawn in: a kinematic body moves at its true ones.
+      const float share = isFixed(body) ? 1.0f : leverShare;
+      const float otherShare = isFixed(other) ? 1.0f : leverShare;
 
       for (size_t i = 0; i < constraint.pointCount; ++i)
       {
@@ -692,8 +752,8 @@ namespace {
         // further to close them.
         point.depth = leverShare < 1.0f ? std::lerp(deepest, pair.contact.depthAt(i), leverShare)
                                         : pair.contact.depthAt(i);
-        point.arm = (point.position - body.center) * leverShare;
-        point.otherArm = (point.position - other.center) * leverShare;
+        point.arm = (point.position - body.center) * share;
+        point.otherArm = (point.position - other.center) * otherShare;
         point.normalMass = inverseOrZero(response(constraint, point, normal));
         point.normalTurn = body.inverseInertia * glm::cross(point.arm, normal);
         point.otherNormalTurn = other.inverseInertia * glm::cross(point.otherArm, normal);
@@ -745,20 +805,21 @@ namespace {
     // center until the impulse stopping it turns it by maxUnsweptTurn. Terrain is left as it is.
     [[nodiscard]] float leverShareOf(const Constraint& constraint) const
     {
-      const bool first = constraint.body != staticSlot;
+      const bool first = !isFixed(m_bodies[constraint.body]);
       const auto& pair = *constraint.pair;
       const auto* fixed = first ? pair.other : pair.collider;
-      if (first == (constraint.other != staticSlot) || fixed->getColliderType() == ColliderType::terrainCollider)
+      if (first == !isFixed(m_bodies[constraint.other]) || fixed->getColliderType() == ColliderType::terrainCollider)
       {
         return 1.0f;
       }
 
       const auto normal = first ? constraint.normal : -constraint.normal;
       const auto& moving = m_bodies[first ? constraint.body : constraint.other];
-      const float share = shareTurningNoMoreThan(maxUnsweptTurn, moving, pair.contact, normal);
+      const auto velocity = moving.velocity - m_bodies[first ? constraint.other : constraint.body].velocity;
+      const float share = shareTurningNoMoreThan(maxUnsweptTurn, moving, velocity, pair.contact, normal);
       // A move within the body's half thickness cannot take its center through, and drops and toppling stay as
       // they are. The body is only asked for its thickness when the hit would be held back.
-      if (share < 1.0f && !(-glm::dot(moving.velocity, normal) > halfThicknessOf(*moving.body)))
+      if (share < 1.0f && !(-glm::dot(velocity, normal) > halfThicknessOf(*moving.body)))
       {
         return 1.0f;
       }
@@ -769,9 +830,10 @@ namespace {
     // The share of the arm to the middle of the points the body reaches at which the impulse stopping it there turns
     // it by limit radians a tick: 1 when the whole arm turns it no further. A face landing flat turns nothing.
     [[nodiscard]] static float shareTurningNoMoreThan(const float limit, const SolverBody& body,
-                                                      const collisions::Contact& contact, const glm::vec3& normal)
+                                                      const glm::vec3& velocity, const collisions::Contact& contact,
+                                                      const glm::vec3& normal)
     {
-      const float closing = -glm::dot(body.velocity, normal);
+      const float closing = -glm::dot(velocity, normal);
       const auto points = contact.contactPoints();
       glm::vec3 sum(0);
       float gap = closing;
@@ -1289,8 +1351,11 @@ namespace {
     {
       const auto velocity = velocityAt(m_bodies[constraint.body], point.arm);
 
-      return constraint.other == staticSlot ? velocity
-                                            : velocity - velocityAt(m_bodies[constraint.other], point.otherArm);
+      const auto relative = constraint.other == staticSlot
+                              ? velocity
+                              : velocity - velocityAt(m_bodies[constraint.other], point.otherArm);
+
+      return constraint.curved ? relative + constraint.arc : relative;
     }
 
     [[nodiscard]] glm::vec3 relativePush(const Constraint& constraint, const SolverPoint& point) const
@@ -1463,7 +1528,7 @@ namespace {
       // A body locked along y holds what is on it as the ground does.
       for (size_t i = 1; i < m_bodies.size(); ++i)
       {
-        grounded[i] = (m_bodies[i].lockedMovement & axisLock::y) != 0;
+        grounded[i] = isFixed(m_bodies[i]) || (m_bodies[i].lockedMovement & axisLock::y) != 0;
       }
 
       for (auto& constraint : m_constraints)
@@ -1476,7 +1541,7 @@ namespace {
 
         const size_t above = bodyAbove ? constraint.body : constraint.other;
         const size_t below = bodyAbove ? constraint.other : constraint.body;
-        if (!grounded[below] || above == 0)
+        if (!grounded[below] || isFixed(m_bodies[above]))
         {
           continue;
         }
@@ -1588,7 +1653,7 @@ namespace {
     // support it rests on, so a body in a valley rests on the gentler side.
     static void noteSupport(SolverBody& side, const SolverBody& support, const glm::vec3& normal, const bool steady)
     {
-      if (!side.body || normal.y <= sideContactNormalY)
+      if (isFixed(side) || normal.y <= sideContactNormalY)
       {
         return;
       }

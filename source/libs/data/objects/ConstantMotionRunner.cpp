@@ -3,6 +3,7 @@
 #include "ObjectManager.h"
 #include "components/Component.h"
 #include "components/ConstantMotion.h"
+#include "components/RigidBody.h"
 #include "components/Transform.h"
 #include <cmath>
 #include <unordered_set>
@@ -21,7 +22,10 @@ namespace {
 
 bool constantMotion::ignoredByRigidBody(const Object& object)
 {
-  return object.getComponents().contains(ComponentType::rigidBody);
+  const auto& components = object.getComponents();
+  const auto found = components.find(ComponentType::rigidBody);
+
+  return found != components.end() && !static_cast<const RigidBody&>(*found->second).isKinematic();
 }
 
 void ConstantMotionRunner::reset()

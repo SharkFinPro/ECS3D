@@ -280,8 +280,8 @@ void CollisionSystem::gatherJoints(const ObjectManager& objectManager,
         found->second.connectedId == connectedId && found->second.anchor == link.anchor &&
         found->second.axis == link.axis && found->second.frameBody == link.otherBody.get())
     {
-      // A static frame that moved takes the joint's body with it, which may be asleep.
-      link.frameMoved = !link.otherBody && found->second.frameStamp != frameStamp;
+      // A static or kinematic frame that moved takes the joint's body with it, which may be asleep.
+      link.frameMoved = !collisions::isDynamic(link.otherBody.get()) && found->second.frameStamp != frameStamp;
       found->second.frameStamp = frameStamp;
       continue;
     }
@@ -386,7 +386,16 @@ void CollisionSystem::wakeJointedSleepers(const float dt)
         continue;
       }
 
-      if (!link.body || !link.otherBody || link.body->isAsleep() == link.otherBody->isAsleep())
+      // A moving kinematic owner takes what it is hinged to with it.
+      if (link.body && link.body->isMovingKinematic() && link.otherBody && link.otherBody->isAsleep())
+      {
+        wakeGroup(*link.otherBody, dt);
+        woke = true;
+        continue;
+      }
+
+      if (!collisions::isDynamic(link.body.get()) || !collisions::isDynamic(link.otherBody.get()) ||
+          link.body->isAsleep() == link.otherBody->isAsleep())
       {
         continue;
       }
@@ -430,7 +439,7 @@ void CollisionSystem::checkCollisions(const float dt)
     for (auto& edge : m_collisionEdges)
     {
       edge.bounds = edge.collider->getBoundingBox();
-      edge.sweep = edge.body ? edge.body->getVelocity() : glm::vec3(0);
+      edge.sweep = collisions::motionOf(edge.body.get());
       edge.bounds.minX += std::min(edge.sweep.x, 0.0f);
       edge.bounds.maxX += std::max(edge.sweep.x, 0.0f);
       edge.bounds.minY += std::min(edge.sweep.y, 0.0f);
@@ -473,8 +482,8 @@ void CollisionSystem::checkCollisions(const float dt)
     for (size_t i = 0; i < edgeCount; ++i)
     {
       const auto& edge = m_collisionEdges[i];
-      m_sweepBoxes[i] = { edge.bounds, edge.layer, edge.mask, edge.body != nullptr,
-                          edge.body != nullptr && !edge.body->isAsleep() };
+      m_sweepBoxes[i] = { edge.bounds, edge.layer, edge.mask, collisions::isDynamic(edge.body.get()),
+                          collisions::isAwake(edge.body.get()) };
     }
   }
 
@@ -598,7 +607,16 @@ void CollisionSystem::resolveInIslands(const float dt)
   for (size_t i = 0; i < edgeCount; ++i)
   {
     const auto& edge = m_collisionEdges[i];
-    if (edge.body)
+    const bool dynamic = collisions::isDynamic(edge.body.get());
+    if (edge.body && !dynamic)
+    {
+      // The solver reads a kinematic body's pose from several islands at once, so it is computed here first.
+      if (const auto* transform = componentAccess::own<Transform>(*edge.body->getOwner(), ComponentType::transform))
+      {
+        static_cast<void>(transform->getPosition());
+      }
+    }
+    else if (dynamic)
     {
       if (const auto [entry, inserted] = edgeOfRootBody.try_emplace(rootBodyOwnerOf(*edge.body), i); !inserted)
       {
@@ -614,13 +632,14 @@ void CollisionSystem::resolveInIslands(const float dt)
       }
 
       const auto& other = m_collisionEdges[hit.other];
-      if (edge.body && other.body)
+      const bool otherDynamic = collisions::isDynamic(other.body.get());
+      if (dynamic && otherDynamic)
       {
         parent[find(i)] = find(hit.other);
       }
       else
       {
-        collisions::warmContactCaches(edge.body ? *other.collider : *edge.collider);
+        collisions::warmContactCaches(dynamic ? *other.collider : *edge.collider);
       }
     }
   }
@@ -637,7 +656,7 @@ void CollisionSystem::resolveInIslands(const float dt)
     std::unordered_map<const RigidBody*, size_t> nodeOfBody;
     for (size_t i = 0; i < edgeCount; ++i)
     {
-      if (m_collisionEdges[i].body)
+      if (collisions::isDynamic(m_collisionEdges[i].body.get()))
       {
         nodeOfBody.try_emplace(m_collisionEdges[i].body.get(), i);
       }
@@ -645,7 +664,7 @@ void CollisionSystem::resolveInIslands(const float dt)
 
     const auto nodeOf = [&](const std::shared_ptr<RigidBody>& body)
     {
-      if (!body)
+      if (!collisions::isDynamic(body.get()))
       {
         return noNode;
       }
@@ -668,7 +687,11 @@ void CollisionSystem::resolveInIslands(const float dt)
       const auto& link = m_jointLinks[k];
 
       // A hinge between sleepers has nothing to solve.
-      if ((!link.body || link.body->isAsleep()) && (!link.otherBody || link.otherBody->isAsleep()))
+      const auto rests = [](const RigidBody* body)
+      {
+        return !collisions::isDynamic(body) || body->isAsleep();
+      };
+      if (rests(link.body.get()) && rests(link.otherBody.get()))
       {
         continue;
       }
@@ -699,7 +722,7 @@ void CollisionSystem::resolveInIslands(const float dt)
         continue;
       }
 
-      auto& slot = islandOf[find(edge.body ? i : hit.other)];
+      auto& slot = islandOf[find(collisions::isDynamic(edge.body.get()) ? i : hit.other)];
       if (slot == std::numeric_limits<size_t>::max())
       {
         slot = islands.size();
@@ -827,7 +850,8 @@ void CollisionSystem::solveIsland(const IslandWork& island, std::vector<ContactS
   {
     // The narrow phase is not symmetric in its arguments, so the contact is asked for the way the sweep saw it.
     const auto& hit = *ref.hit;
-    const bool lowerFirst = hit.approaching ? m_collisionEdges[ref.lower].body != nullptr : hit.lowerSees;
+    const bool lowerFirst =
+      hit.approaching ? collisions::isDynamic(m_collisionEdges[ref.lower].body.get()) : hit.lowerSees;
     const auto& first = m_collisionEdges[lowerFirst ? ref.lower : hit.other];
     const auto& second = m_collisionEdges[lowerFirst ? hit.other : ref.lower];
     const auto& witness = hit.lowerSees ? hit.lowerWitness : hit.higherWitness;
@@ -1023,6 +1047,7 @@ void CollisionSystem::reset()
   m_jointedPairs.clear();
   m_sleepGroups.clear();
   m_restedColliders.clear();
+  m_kinematicColliders.clear();
   m_staticSignature = 0;
   m_previousPairs.clear();
   m_approaches.clear();
@@ -1176,7 +1201,70 @@ void CollisionSystem::wakeChangedSleepers(const float dt)
     rested = m_restedColliders.erase(rested);
   }
 
+  wakeKinematicNeighbors(dt);
+
   wakeJointedSleepers(dt);
+}
+
+void CollisionSystem::wakeKinematicNeighbors(const float dt)
+{
+  std::unordered_map<const Collider*, RestedCollider> now;
+  for (const auto& edge : m_collisionEdges)
+  {
+    if (!edge.body || !edge.body->isKinematic())
+    {
+      continue;
+    }
+
+    auto& collider = *edge.collider;
+    const RestedCollider state{ collider.getBoundingBox(), collider.getLayer(), collider.getMask(),
+                                collider.isTrigger(), 0, edge.body.get() };
+    now.emplace(&collider, state);
+
+    const auto before = m_kinematicColliders.find(&collider);
+    const bool known = before != m_kinematicColliders.end();
+    if (known && !edge.body->isMovingKinematic() && before->second.matches(collider))
+    {
+      continue;
+    }
+
+    wakeSleepersNear(known ? before->second : state, glm::vec3(0), dt);
+    wakeSleepersNear(state, collisions::motionOf(edge.body.get()), dt);
+  }
+
+  // One that was removed, or is no longer kinematic, may have held up what slept on it.
+  for (const auto& [collider, state] : m_kinematicColliders)
+  {
+    if (!now.contains(collider))
+    {
+      wakeSleepersNear(state, glm::vec3(0), dt);
+    }
+  }
+
+  m_kinematicColliders = std::move(now);
+}
+
+void CollisionSystem::wakeSleepersNear(const RestedCollider& moved, const glm::vec3& motion, const float dt)
+{
+  const auto low = glm::min(motion, glm::vec3(0)) - collisions::contactMargin;
+  const auto high = glm::max(motion, glm::vec3(0)) + collisions::contactMargin;
+  const auto& region = moved.bounds;
+
+  for (const auto& edge : m_collisionEdges)
+  {
+    if (!collisions::isDynamic(edge.body.get()) || !edge.body->isAsleep())
+    {
+      continue;
+    }
+
+    const auto& box = edge.collider->getBoundingBox();
+    if (box.maxX >= region.minX + low.x && box.minX <= region.maxX + high.x && box.maxY >= region.minY + low.y &&
+        box.minY <= region.maxY + high.y && box.maxZ >= region.minZ + low.z && box.minZ <= region.maxZ + high.z &&
+        collisions::layersCollide(moved.layer, moved.mask, edge.collider->getLayer(), edge.collider->getMask()))
+    {
+      wakeGroup(*edge.body, dt);
+    }
+  }
 }
 
 void CollisionSystem::wakeTouchedSleepers(const float dt)
@@ -1184,8 +1272,7 @@ void CollisionSystem::wakeTouchedSleepers(const float dt)
   const size_t edgeCount = m_collisionEdges.size();
   const auto awake = [this](const size_t index)
   {
-    const auto& body = m_collisionEdges[index].body;
-    return body && !body->isAsleep();
+    return collisions::isAwake(m_collisionEdges[index].body.get());
   };
 
   // A pair that throws is dropped, and the failure is rethrown once the rest are tested.
@@ -1223,7 +1310,7 @@ void CollisionSystem::wakeTouchedSleepers(const float dt)
     // The woken took their step, so their pairs are tested with the sweep it gave them.
     for (auto& edge : m_collisionEdges)
     {
-      if (edge.body && !edge.body->isAsleep())
+      if (collisions::isDynamic(edge.body.get()) && !edge.body->isAsleep())
       {
         edge.sweep = edge.body->getVelocity();
       }
@@ -1278,12 +1365,15 @@ void CollisionSystem::sleepRestingIslands(const std::vector<IslandWork>& islands
   for (const auto& island : islands)
   {
     std::vector<std::shared_ptr<RigidBody>> bodies;
+    // What a moving kinematic body carries or pushes stays awake.
+    bool carried = false;
     for (const auto& ref : island.pairs)
     {
       for (const size_t side : { ref.lower, ref.hit->other })
       {
         const auto& body = m_collisionEdges[side].body;
-        if (body && solved.insert(body.get()).second)
+        carried = carried || (body && body->isMovingKinematic());
+        if (collisions::isDynamic(body.get()) && solved.insert(body.get()).second)
         {
           bodies.push_back(body);
         }
@@ -1294,7 +1384,8 @@ void CollisionSystem::sleepRestingIslands(const std::vector<IslandWork>& islands
     {
       for (const auto& body : { m_jointLinks[k].body, m_jointLinks[k].otherBody })
       {
-        if (body && solved.insert(body.get()).second)
+        carried = carried || (body && body->isMovingKinematic());
+        if (collisions::isDynamic(body.get()) && solved.insert(body.get()).second)
         {
           bodies.push_back(body);
         }
@@ -1304,7 +1395,7 @@ void CollisionSystem::sleepRestingIslands(const std::vector<IslandWork>& islands
     bool allRested = !bodies.empty();
     for (const auto& body : bodies)
     {
-      const bool resting = !body->getNextFalling() && body->isSteady() &&
+      const bool resting = !carried && !body->getNextFalling() && body->isSteady() &&
         glm::length(body->getVelocity()) < sleepStep && glm::length(body->getAngularVelocity()) < sleepAngularSpeed;
       body->setRestTicks(resting ? body->getRestTicks() + 1 : 0);
       allRested = allRested && body->getRestTicks() >= restTicksToSleep;
@@ -1327,7 +1418,7 @@ void CollisionSystem::sleepRestingIslands(const std::vector<IslandWork>& islands
 
   for (const auto& edge : m_collisionEdges)
   {
-    if (!edge.body)
+    if (!collisions::isDynamic(edge.body.get()))
     {
       continue;
     }
@@ -1486,7 +1577,7 @@ std::optional<CollisionSystem::SweepHit> CollisionSystem::testPair(const size_t 
     const auto& dynamicEdge = lowerIsTerrain ? other : edge;
     auto& terrain = static_cast<Terrain&>(lowerIsTerrain ? *edge.collider : *other.collider);
 
-    if (dynamicEdge.body == nullptr)
+    if (!collisions::isDynamic(dynamicEdge.body.get()))
     {
       return std::nullopt;
     }
@@ -1564,7 +1655,8 @@ void CollisionSystem::liftOutOfStatic(std::vector<ContactPair>& pairs)
 
   const auto isDeepInStatic = [](const ContactPair& pair)
   {
-    return (pair.body == nullptr) != (pair.otherBody == nullptr) && pair.contact.overlap() > deepOverlap;
+    return collisions::isDynamic(pair.body) != collisions::isDynamic(pair.otherBody) &&
+           pair.contact.overlap() > deepOverlap;
   };
 
   std::vector<size_t> deep;
@@ -1598,14 +1690,15 @@ void CollisionSystem::liftOutOfStatic(std::vector<ContactPair>& pairs)
     }
 
     const auto& pair = pairs[index];
-    RigidBody* body = pair.body ? pair.body : pair.otherBody;
+    const bool first = collisions::isDynamic(pair.body);
+    RigidBody* body = first ? pair.body : pair.otherBody;
     const auto transform = body->getOwner()->findComponent<Transform>(ComponentType::transform);
     if (!transform)
     {
       continue;
     }
 
-    const auto away = pair.body ? pair.contact.normal() : -pair.contact.normal();
+    const auto away = first ? pair.contact.normal() : -pair.contact.normal();
     const auto lift = withoutAxes(away * (pair.contact.overlap() - deepOverlap * 0.5f), body->getLockedMovement());
     if (lift == glm::vec3(0))
     {

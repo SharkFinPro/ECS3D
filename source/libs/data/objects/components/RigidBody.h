@@ -2,6 +2,7 @@
 #define RIGIDBODY_H
 
 #include "Component.h"
+#include <glm/gtc/quaternion.hpp>
 #include <glm/vec3.hpp>
 #include <cstdint>
 #include <optional>
@@ -64,6 +65,29 @@ public:
 
   [[nodiscard]] std::uint8_t getLockedRotation() const;
   void setLockedRotation(std::uint8_t axes);
+
+  // A kinematic body is moved only by its owner, by its velocities or by writing its transform. Forces, gravity,
+  // damping, contacts, joints, locks and the center of mass have no effect on it, and it pushes as if infinitely heavy.
+  [[nodiscard]] bool isKinematic() const;
+  void setKinematic(bool kinematic);
+
+  // Runtime state of a kinematic body's last physics step, never serialized or packed.
+  struct KinematicStep {
+    // The world pose the step left, which a later difference shows was written by someone else.
+    glm::vec3 position{ 0 };
+    glm::quat orientation{ 1, 0, 0, 0 };
+    // The velocities the next step moves by, so that the contact solve sees a change before it moves anything.
+    glm::vec3 velocity{ 0 };
+    glm::vec3 angularVelocity{ 0 };
+    // What the contact solve treats the body as doing: units and radians (about the vector's direction) a tick.
+    glm::vec3 motion{ 0 };
+    glm::vec3 turn{ 0 };
+  };
+
+  [[nodiscard]] const std::optional<KinematicStep>& getKinematicStep() const;
+  void setKinematicStep(const KinematicStep& step);
+
+  [[nodiscard]] bool isMovingKinematic() const;
 
   [[nodiscard]] float getMass() const;
   void setMass(float mass);
@@ -170,6 +194,7 @@ private:
   ComponentVariable<std::uint8_t> m_lockedMovement{0};
   ComponentVariable<std::uint8_t> m_lockedRotation{0};
   ComponentVariable<glm::vec3> m_centerOfMass{glm::vec3(0)};
+  ComponentVariable<bool> m_kinematic{false};
 
   bool m_falling = true;
   bool m_nextFalling = true;
@@ -181,6 +206,8 @@ private:
   std::vector<PendingForce> m_pendingForces;
 
   std::optional<SweptMove> m_lastSweep;
+
+  std::optional<KinematicStep> m_kinematicStep;
 
   bool m_asleep = false;
   uint64_t m_sleepStamp = 0;

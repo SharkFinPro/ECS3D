@@ -2,6 +2,7 @@
 #include "CenterOfMass.h"
 #include "ComponentAccess.h"
 #include "InertiaTensor.h"
+#include "KinematicMotion.h"
 #include "UnsweptMotion.h"
 #include <objects/Object.h>
 #include <objects/ObjectManager.h>
@@ -128,14 +129,22 @@ void PhysicsSystem::fixedUpdate(const ObjectManager& objectManager, const float 
 
   UnsweptMoveTest unswept(objectManager);
 
+  const auto objects = objectsInListOrder(objectManager, ComponentType::rigidBody);
+
+  // Kinematic bodies first, so a dynamic body's unswept move test sees them where this tick leaves them.
+  for (const auto* object : objects)
+  {
+    stepKinematic(*object, dt);
+  }
+
   // In list order: a body's unswept move test sees the bodies stepped before it where they moved to.
-  for (const auto* object : objectsInListOrder(objectManager, ComponentType::rigidBody))
+  for (const auto* object : objects)
   {
     const auto rigidBody = object->findComponent<RigidBody>(ComponentType::rigidBody);
     const auto transform = object->findComponent<Transform>(ComponentType::transform);
 
     // A body instance another object took over is that object's to integrate.
-    if (!rigidBody || !transform || rigidBody->getOwner() != object)
+    if (!rigidBody || !transform || rigidBody->getOwner() != object || rigidBody->isKinematic())
     {
       continue;
     }
@@ -163,6 +172,25 @@ void PhysicsSystem::fixedUpdate(const ObjectManager& objectManager, const float 
     rigidBody->setSkippedStep(false);
     step(unswept, *rigidBody, *transform, dt);
   }
+}
+
+void PhysicsSystem::stepKinematic(const Object& object, const float dt)
+{
+  const auto body = object.findComponent<RigidBody>(ComponentType::rigidBody);
+  const auto transform = object.findComponent<Transform>(ComponentType::transform);
+  const auto* collider = componentAccess::own<Collider>(object, ComponentType::collider);
+  if (!body || !body->isKinematic() || !transform || body->getOwner() != &object || (collider && collider->isTerrain()))
+  {
+    return;
+  }
+
+  body->clearPendingForces();
+  body->wake();
+  body->setFalling(false);
+  body->setNextFalling(false);
+  body->setSupportNormal(glm::vec3(0));
+  body->setNextSupportNormal(glm::vec3(0));
+  kinematicMotion::step(*body, *transform, dt);
 }
 
 std::shared_ptr<RigidBody> PhysicsSystem::simulatedBodyOf(const Object& object)

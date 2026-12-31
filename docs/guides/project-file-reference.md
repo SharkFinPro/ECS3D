@@ -61,12 +61,13 @@ Relative to the parent object.
 | `lockedMovement` | [bool, bool, bool] | x, y, z | all `false` | World axes physics does not move the body along. |
 | `lockedRotation` | [bool, bool, bool] | x, y, z | all `false` | World axes physics does not turn the body about. |
 | `centerOfMass` | 3 numbers | object space | `[0, 0, 0]` | Where the weight acts and what the body turns about. Turns and scales with the object, like a collider's `position`. |
+| `kinematic` | bool | | `false` | Moved only by its velocities or by writing its transform. Carries and pushes other bodies as if infinitely heavy; `mass`, gravity, damping, locks and `centerOfMass` mean nothing to it. |
 
 ### ConstantMotion
 
 Moves the object by time alone while the scene runs, for wheels, fans and platforms. Its pose is not sent each
 tick, though a running scene still sends a small empty state delta every tick.
-An object with a `RigidBody` is not moved.
+An object with a `RigidBody` is moved only if the body is `kinematic`, and then carries other bodies.
 
 | Field | Type | Unit | Default | Notes |
 |-------|------|------|---------|-------|

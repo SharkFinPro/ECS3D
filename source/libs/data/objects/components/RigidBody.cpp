@@ -27,7 +27,8 @@ namespace {
   }
 
   // Stores the lock and clears the velocity it now holds still. False when the lock did not change.
-  bool storeLock(ComponentVariable<std::uint8_t>& lock, ComponentVariable<glm::vec3>& velocity, const std::uint8_t axes)
+  bool storeLock(ComponentVariable<std::uint8_t>& lock, ComponentVariable<glm::vec3>& velocity, const std::uint8_t axes,
+                 const bool kinematic)
   {
     const std::uint8_t locked = axes & axisLock::all;
     if (locked == lock.get())
@@ -36,7 +37,11 @@ namespace {
     }
 
     lock.set(locked);
-    velocity.set(withoutAxes(velocity.get(), locked));
+    if (!kinematic)
+    {
+      velocity.set(withoutAxes(velocity.get(), locked));
+    }
+
     return true;
   }
 
@@ -99,6 +104,7 @@ RigidBody::RigidBody()
   loadVariable(m_lockedMovement);
   loadVariable(m_lockedRotation);
   loadVariable(m_centerOfMass);
+  loadVariable(m_kinematic);
 }
 
 void RigidBody::addPendingForce(const glm::vec3& force, const glm::vec3& position, const ForceMode mode)
@@ -129,7 +135,7 @@ void RigidBody::setVelocity(const glm::vec3& velocity)
     return;
   }
 
-  const auto allowed = withoutAxes(velocity, getLockedMovement());
+  const auto allowed = isKinematic() ? velocity : withoutAxes(velocity, getLockedMovement());
   if (allowed != m_velocity.get())
   {
     wake();
@@ -150,7 +156,7 @@ void RigidBody::setAngularVelocity(const glm::vec3& angularVelocity)
     return;
   }
 
-  const auto allowed = withoutAxes(angularVelocity, getLockedRotation());
+  const auto allowed = isKinematic() ? angularVelocity : withoutAxes(angularVelocity, getLockedRotation());
   if (allowed != m_angularVelocity.get())
   {
     wake();
@@ -166,7 +172,7 @@ std::uint8_t RigidBody::getLockedMovement() const
 
 void RigidBody::setLockedMovement(const std::uint8_t axes)
 {
-  if (storeLock(m_lockedMovement, m_velocity, axes))
+  if (storeLock(m_lockedMovement, m_velocity, axes, isKinematic()))
   {
     wake();
   }
@@ -179,10 +185,49 @@ std::uint8_t RigidBody::getLockedRotation() const
 
 void RigidBody::setLockedRotation(const std::uint8_t axes)
 {
-  if (storeLock(m_lockedRotation, m_angularVelocity, axes))
+  if (storeLock(m_lockedRotation, m_angularVelocity, axes, isKinematic()))
   {
     wake();
   }
+}
+
+bool RigidBody::isKinematic() const
+{
+  return m_kinematic.get();
+}
+
+void RigidBody::setKinematic(const bool kinematic)
+{
+  if (kinematic == m_kinematic.get())
+  {
+    return;
+  }
+
+  wake();
+  m_kinematic.set(kinematic);
+  m_kinematicStep.reset();
+
+  if (!kinematic)
+  {
+    m_velocity.set(withoutAxes(m_velocity.get(), getLockedMovement()));
+    m_angularVelocity.set(withoutAxes(m_angularVelocity.get(), getLockedRotation()));
+  }
+}
+
+const std::optional<RigidBody::KinematicStep>& RigidBody::getKinematicStep() const
+{
+  return m_kinematicStep;
+}
+
+void RigidBody::setKinematicStep(const KinematicStep& step)
+{
+  m_kinematicStep = step;
+}
+
+bool RigidBody::isMovingKinematic() const
+{
+  return isKinematic() && m_kinematicStep &&
+         (m_kinematicStep->motion != glm::vec3(0) || m_kinematicStep->turn != glm::vec3(0));
 }
 
 float RigidBody::getMass() const
@@ -369,7 +414,7 @@ void RigidBody::setSkippedStep(const bool skipped)
 
 bool RigidBody::isFalling() const
 {
-  return m_falling;
+  return m_falling && !isKinematic();
 }
 
 void RigidBody::setFalling(const bool falling)
@@ -421,12 +466,14 @@ void RigidBody::start()
 {
   Component::start();
   m_lastSweep.reset();
+  m_kinematicStep.reset();
 }
 
 void RigidBody::stop()
 {
   Component::stop();
   m_lastSweep.reset();
+  m_kinematicStep.reset();
 }
 
 nlohmann::json RigidBody::serialize()
@@ -447,7 +494,8 @@ nlohmann::json RigidBody::serialize()
     { "angularDamping", m_angularDamping.getInitialValue() },
     { "lockedMovement", axesToJSON(m_lockedMovement.getInitialValue()) },
     { "lockedRotation", axesToJSON(m_lockedRotation.getInitialValue()) },
-    { "centerOfMass", { centerOfMass.x, centerOfMass.y, centerOfMass.z } }
+    { "centerOfMass", { centerOfMass.x, centerOfMass.y, centerOfMass.z } },
+    { "kinematic", m_kinematic.getInitialValue() }
   };
 
   return data;
@@ -460,6 +508,12 @@ void RigidBody::loadFromJSON(const nlohmann::json& componentData)
   constexpr auto skipped = componentField::NonNumber::skipped;
 
   m_lastSweep.reset();
+
+  // Before the locks and velocities, which it decides the filtering of.
+  if (const auto it = componentData.find("kinematic"); it != componentData.end())
+  {
+    setKinematic(it->get<bool>());
+  }
 
   // Before the velocities, which they filter.
   if (const auto axes = readAxes(*this, componentData, "lockedMovement"))
@@ -513,6 +567,7 @@ void RigidBody::pack(net::Message& message) const
   message.write(m_lockedMovement.get());
   message.write(m_lockedRotation.get());
   message.write(m_centerOfMass.get());
+  message.write(m_kinematic.get());
 }
 
 void RigidBody::unpack(net::MessageReader& messageReader)
@@ -528,6 +583,7 @@ void RigidBody::unpack(net::MessageReader& messageReader)
   const auto lockedMovement = messageReader.read<std::uint8_t>();
   const auto lockedRotation = messageReader.read<std::uint8_t>();
   const auto centerOfMass = messageReader.read<glm::vec3>();
+  const auto kinematic = messageReader.read<bool>();
 
   requireAxes(lockedMovement);
   requireAxes(lockedRotation);
@@ -541,6 +597,7 @@ void RigidBody::unpack(net::MessageReader& messageReader)
   componentField::requireFinite(centerOfMass, "RigidBody: non-finite centerOfMass");
 
   m_lastSweep.reset();
+  setKinematic(kinematic);
   setLockedMovement(lockedMovement);
   setLockedRotation(lockedRotation);
   setVelocity(velocity);

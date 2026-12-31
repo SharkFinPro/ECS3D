@@ -87,7 +87,9 @@ RigidBodyBindings RigidBodyBindingsProvider::getBindings()
     .setLockedRotation = &bindSetLockedRotation,
     .getCenterOfMass = &bindGetCenterOfMass,
     .setCenterOfMass = &bindSetCenterOfMass,
-    .getWorldCenterOfMass = &bindGetWorldCenterOfMass
+    .getWorldCenterOfMass = &bindGetWorldCenterOfMass,
+    .getKinematic = &bindGetKinematic,
+    .setKinematic = &bindSetKinematic
   };
 }
 
@@ -398,8 +400,34 @@ void RigidBodyBindingsProvider::bindGetWorldCenterOfMass(const char* uuid, float
   const auto rigidBody = find(uuid);
   const auto* owner = rigidBody ? rigidBody->getOwner() : nullptr;
   const auto transform = owner ? owner->getComponent<Transform>(ComponentType::transform) : nullptr;
-  const auto center = transform ? colliderWorldCenter(*transform, rigidBody->getCenterOfMass()) : glm::vec3(0);
+  // A kinematic body turns about its transform, whatever its offset.
+  const auto offset = rigidBody && !rigidBody->isKinematic() ? rigidBody->getCenterOfMass() : glm::vec3(0);
+  const auto center = transform ? colliderWorldCenter(*transform, offset) : glm::vec3(0);
   *x = center.x;
   *y = center.y;
   *z = center.z;
+}
+
+bool RigidBodyBindingsProvider::bindGetKinematic(const char* uuid)
+{
+  const auto rigidBody = find(uuid);
+  return rigidBody && rigidBody->isKinematic();
+}
+
+void RigidBodyBindingsProvider::bindSetKinematic(const char* uuid, const bool kinematic)
+{
+  uuids::uuid objectUUID;
+  const auto rigidBody = find(uuid, &objectUUID);
+  if (!rigidBody)
+  {
+    return;
+  }
+
+  const auto before = rigidBody->isKinematic();
+  rigidBody->setKinematic(kinematic);
+
+  if (valueChanged(before, rigidBody->isKinematic()))
+  {
+    BindingContext::recordComponentEdit(objectUUID, rigidBody);
+  }
 }
