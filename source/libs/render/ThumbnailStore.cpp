@@ -207,6 +207,12 @@ std::optional<thumbnail::RgbaImage> ThumbnailStore::load(const std::filesystem::
       return std::nullopt;
     }
 
+    // A decoder may read the file again, so one rewritten meanwhile could be kept under the old content's hash.
+    if (stamp(source) != current)
+    {
+      return image;
+    }
+
     write(imageFile(key), encodeImage(*image));
   }
 

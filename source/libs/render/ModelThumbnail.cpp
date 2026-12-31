@@ -4,10 +4,8 @@
 #include <glm/trigonometric.hpp>
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <cmath>
 #include <limits>
-#include <string>
 #include <vector>
 
 namespace thumbnail
@@ -128,7 +126,6 @@ namespace thumbnail
     {
       glm::dvec3 low(std::numeric_limits<double>::max());
       glm::dvec3 high(std::numeric_limits<double>::lowest());
-      const Fit plain{ view };
       for (std::size_t first = 0; first + 3 <= mesh.indices.size(); first += 3)
       {
         if (const auto triangle = triangleAt(mesh, first))
@@ -303,18 +300,6 @@ namespace thumbnail
 
       return result;
     }
-  }
-
-  bool isModelFile(const std::filesystem::path& file)
-  {
-    const auto extension = file.extension().u8string();
-    std::string lower;
-    for (const char8_t c : extension)
-    {
-      lower += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    }
-
-    return lower == ".glb" || lower == ".gltf" || lower == ".obj" || lower == ".fbx";
   }
 
   std::optional<RgbaImage> drawModelThumbnail(const std::span<const glm::vec3> positions,

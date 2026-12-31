@@ -280,6 +280,7 @@ add_executable(${PROJECT_NAME}
   TexturePreviewTest.cpp
   TextureThumbnailsTest.cpp
   ThumbnailAtlasTest.cpp
+  ThumbnailDecoderTest.cpp
   AtlasPageWriterTest.cpp
   ThumbnailWorkerTest.cpp
   LightGizmoVisibilityTest.cpp

@@ -307,15 +307,3 @@ TEST(ModelThumbnail, AMeshThatOverdrawsThePictureWithoutEndIsGivenUp)
   EXPECT_TRUE(repeat(200));
   EXPECT_FALSE(repeat(3000));
 }
-
-TEST(ModelThumbnail, ModelFilesAreKnownByExtensionInAnyCase)
-{
-  for (const auto* name : { "a.glb", "a.GLTF", "dir.png/a.Obj", "a.fbx" })
-  {
-    EXPECT_TRUE(thumbnail::isModelFile(name)) << name;
-  }
-  for (const auto* name : { "a.png", "a.tga", "glb", "a.glb.png" })
-  {
-    EXPECT_FALSE(thumbnail::isModelFile(name)) << name;
-  }
-}

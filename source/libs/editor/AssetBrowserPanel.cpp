@@ -420,7 +420,8 @@ void AssetBrowserPanel::displayAsset(const uuids::uuid& uuid, const AssetRecord&
 
   std::optional<TextureThumbnails::Tile> ready;
   auto* thumbnails = m_assetCache->thumbnails();
-  if (thumbnails && assetDisplay::hasThumbnail(record.type) && shown && ImGui::IsRectVisible(ImVec2(cellSize, cellSize)))
+  if (thumbnails && assetDisplay::hasThumbnail(record.type) && shown &&
+      ImGui::IsRectVisible(ImVec2(cellSize, cellSize)))
   {
     ready = thumbnails->tile(uuids::to_string(uuid), record.path);
   }

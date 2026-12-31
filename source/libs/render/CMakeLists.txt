@@ -35,6 +35,8 @@ add_library(ECS3DRenderCore
   TextureThumbnails.h
   ThumbnailAtlas.cpp
   ThumbnailAtlas.h
+  ThumbnailDecoder.cpp
+  ThumbnailDecoder.h
   ThumbnailImage.cpp
   ThumbnailImage.h
   ThumbnailStore.cpp

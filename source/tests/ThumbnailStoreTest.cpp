@@ -405,3 +405,26 @@ TEST_F(ThumbnailStoreTest, AFailedDecodeIsNotCached)
   EXPECT_TRUE(store.load(path));
   EXPECT_EQ(calls, 3);
 }
+
+TEST_F(ThumbnailStoreTest, ASourceRewrittenWhileDecodingIsNotCached)
+{
+  const auto path = source("a.bin", {1, 2, 3});
+  int calls = 0;
+  ThumbnailStore store(cache, ThumbnailStore::defaultMaxBytes,
+                       [&calls](const std::filesystem::path& file, const std::span<const std::uint8_t>) {
+                         if (++calls == 1)
+                         {
+                           writeFile(file, {4, 5, 6, 7});
+                         }
+                         return std::optional(RgbaImage{1, 1, {7, 2, 3, 255}});
+                       });
+
+  EXPECT_TRUE(store.load(path));
+  EXPECT_TRUE(images().empty());
+
+  // The control: an unchanged source is cached.
+  EXPECT_TRUE(store.load(path));
+  EXPECT_TRUE(store.load(path));
+  EXPECT_EQ(calls, 2);
+  EXPECT_EQ(images().size(), 1u);
+}

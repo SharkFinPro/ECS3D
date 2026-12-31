@@ -25,8 +25,8 @@ struct SlotThumbnail {
   gc::ThumbRegion region{};
 };
 
-// Never loads the asset itself. type is Texture or Model. texture is 0 until the thumbnail is ready, and for good where there is none to
-// give (no cache or thumbnails, an unknown uuid, a file that cannot be read).
+// Never loads the asset itself. type is Texture or Model. texture is 0 until the thumbnail is ready, and for
+// good where there is none to give (no cache or thumbnails, an unknown uuid, a file that cannot be read).
 [[nodiscard]] SlotThumbnail assetThumbnail(const std::shared_ptr<GpuAssetCache>& cache, const uuids::uuid& asset,
                                            AssetType type);
 

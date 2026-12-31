@@ -39,6 +39,8 @@ private:
     std::string path;
     std::uintmax_t size = 0;
     std::int64_t modified = 0;
+
+    bool operator==(const SourceStamp&) const = default;
   };
 
   [[nodiscard]] static std::optional<SourceStamp> stamp(const std::filesystem::path& source);

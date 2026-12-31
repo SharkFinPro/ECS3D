@@ -1,6 +1,6 @@
 #include "AssetThumbnailDecoder.h"
 #include "ModelThumbnail.h"
-#include "TextureThumbnail.h"
+#include "ThumbnailDecoder.h"
 #include <ProjectPaths.h>
 #include <VulkanEngine/components/assets/objects/ModelImport.h>
 #include <glm/gtc/quaternion.hpp>
@@ -28,13 +28,5 @@ namespace
 
 ThumbnailStore::Decoder makeAssetThumbnailDecoder()
 {
-  return [](const std::filesystem::path& source,
-            const std::span<const std::uint8_t> bytes) -> std::optional<thumbnail::RgbaImage> {
-    if (!thumbnail::isModelFile(source))
-    {
-      return thumbnail::decodeThumbnail(bytes);
-    }
-
-    return bytes.size() > thumbnail::maxModelFileBytes ? std::nullopt : drawModelFile(source);
-  };
+  return thumbnail::makeThumbnailDecoder(drawModelFile);
 }
