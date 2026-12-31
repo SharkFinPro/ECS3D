@@ -399,6 +399,57 @@ TEST(ShapeQueryTest, ShapesLargerThanTheTerrainsDistanceBandStillLandOnIt)
   }
 }
 
+TEST(ShapeQueryTest, ACastDoesNotLeapAWallThatTheFieldBesideItDoesNotShow)
+{
+  const auto scene = makeScene();
+  const auto wall = addHeightfield(scene, 40, 1.0f, [](const int x, const int) { return x == 20 ? 20.0f : 2.0f; });
+
+  for (const float from : { 4.0f, 5.37f, 8.9f, 11.0f })
+  {
+    for (const auto& [name, shape, reach] : probes({ from, 8, 20 }))
+    {
+      SCOPED_TRACE(name);
+      QueryShape thin = shape;
+      thin.radius = std::min(thin.radius, 0.1f);
+      thin.halfExtents = glm::min(thin.halfExtents, glm::vec3(0.1f));
+      thin.halfHeight = std::min(thin.halfHeight, 0.3f);
+
+      QueryShape dense = thin;
+      float first = -1.0f;
+      for (int i = 0; i < 2000 && first < 0.0f; ++i)
+      {
+        dense.center.x = from + 0.01f * static_cast<float>(i);
+        first = overlapping(scene, dense).empty() ? -1.0f : 0.01f * static_cast<float>(i);
+      }
+      ASSERT_GT(first, 0.0f);
+
+      const auto hit = cast(scene, thin, { 1, 0, 0 }, 40.0f);
+      ASSERT_TRUE(hit.has_value()) << from;
+      EXPECT_EQ(hit->object, wall.object->getUUID());
+      EXPECT_NEAR(hit->distance, first, 0.02f) << from;
+      EXPECT_LT(hit->normal.x, -0.5f);
+    }
+  }
+}
+
+TEST(ShapeQueryTest, ASphereWiderThanTheBandStopsOnASlope)
+{
+  const auto scene = makeScene();
+  const auto slope = addHeightfield(scene, 64, 1.0f, [](const int x, const int) { return static_cast<float>(x); });
+  const glm::vec3 up45 = glm::normalize(glm::vec3(-1, 1, 0));
+
+  for (const float radius : { 3.5f, 5.0f, 10.0f })
+  {
+    SCOPED_TRACE(radius);
+    const auto hit = cast(scene, sphereShape({ 30, 60, 30 }, radius), down);
+    ASSERT_TRUE(hit.has_value());
+    // The sphere rests on the plane y = x with its center radius from it.
+    EXPECT_NEAR(hit->distance, 30.0f - radius * std::sqrt(2.0f), 0.25f);
+    EXPECT_GT(glm::dot(hit->normal, up45), 0.99f);
+    EXPECT_NEAR(hit->point.y - hit->point.x, 0.0f, 0.5f);
+  }
+}
+
 TEST(ShapeQueryTest, QueriesLeaveTheJournalAlone)
 {
   const auto scene = makeScene();

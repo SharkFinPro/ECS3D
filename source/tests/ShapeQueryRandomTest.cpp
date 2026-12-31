@@ -2,6 +2,7 @@
 
 #include "ShapeQueryTestHelpers.h"
 #include "objects/components/RigidBody.h"
+#include "terrain/TerrainSampling.h"
 
 #include <glm/geometric.hpp>
 #include <glm/vec3.hpp>
@@ -185,6 +186,27 @@ namespace {
     ASSERT_EQ(overlapping(scene, shape, filter), brute);
     tally.overlaps += static_cast<int>(brute.size());
   }
+
+  // Whether any of many points over the sphere is in the ground. overlapSphere can miss that for a sphere wider than
+  // the field's band.
+  bool surfaceInGround(const Ground& ground, const glm::vec3& center, const float radius)
+  {
+    terrain::Sampler sampler(*ground.volume);
+    const float spacing = 0.4f * ground.volume->voxelSize();
+    const int count = static_cast<int>(12.6f * (radius / spacing) * (radius / spacing));
+    for (int i = 0; i < count; ++i)
+    {
+      const float y = 1.0f - 2.0f * (static_cast<float>(i) + 0.5f) / static_cast<float>(count);
+      const float out = std::sqrt(1.0f - y * y);
+      const float angle = 2.39996f * static_cast<float>(i);
+      if (sampler.distance(center + radius * glm::vec3(out * std::cos(angle), y, out * std::sin(angle))) < 0.0f)
+      {
+        return true;
+      }
+    }
+
+    return false;
+  }
 }
 
 TEST(ShapeQueryRandomTest, TheTreeAnswersAsTheBruteForceLoop)
@@ -329,6 +351,70 @@ TEST(ShapeQueryRandomTest, ACastOverHillsStopsWhereTheShapeFirstOverlaps)
   EXPECT_GT(hits, 30);
 }
 
+// Walls, a diagonal ridge, a spike and a cliff, which the field beside them does not show. Grazes shallower than a
+// cast's step are not asked about.
+TEST(ShapeQueryRandomTest, ACastOverHostileTerrainStopsWhereDenseSteppingDoes)
+{
+  Random random{ std::mt19937(11u) };
+  int checked = 0;
+
+  for (const float voxel : { 0.5f, 1.0f, 2.5f })
+  {
+    for (int kind = 0; kind < 4; ++kind)
+    {
+      const auto scene = makeScene();
+      const auto ground = addHeightfield(scene, 48, voxel, [kind, voxel](const int x, const int z)
+      {
+        const bool tall = kind == 0 ? x == 24 : kind == 1 ? x + z == 48 : kind == 2 ? x == 24 && z == 24 : x > 24;
+        return (tall ? 14.0f : 2.0f) * voxel;
+      });
+
+      for (int i = 0; i < 24; ++i)
+      {
+        const glm::vec3 aim = random.vector(20.0f, 28.0f) * voxel * glm::vec3(1, 0, 1)
+                              + glm::vec3(0, random.between(2.5f, 12.0f) * voxel, 0);
+        const float heading = random.between(0.0f, 6.28f);
+        const glm::vec3 direction = glm::normalize(glm::vec3(std::cos(heading), i % 2 ? random.between(-1.0f, 0.3f) : 0.0f,
+                                                             std::sin(heading)));
+        const glm::vec3 start = aim - direction * 16.0f * voxel;
+        const glm::vec3 turn = random.vector(0.0f, 360.0f);
+        const QueryShape shapes[] = { sphereShape(start, 0.1f * voxel),
+                                      boxShape(start, glm::vec3(2.0f, 0.3f, 1.0f) * voxel, turn),
+                                      capsuleShape(start, 0.3f * voxel, 1.5f * voxel, turn),
+                                      sphereShape(start, 5.0f * voxel) };
+        QueryShape shape = shapes[i % 4];
+        const float step = 0.05f * voxel;
+        const auto touches = [&](const float distance)
+        {
+          shape.center = start + direction * distance;
+          return (i % 4 == 3 && surfaceInGround(ground, shape.center, shape.radius)) ||
+                 !overlapping(scene, shape).empty();
+        };
+
+        float first = 0.0f;
+        while (first < 30.0f * voxel && !touches(first))
+        {
+          first += step;
+        }
+        if (first == 0.0f || first >= 30.0f * voxel || !touches(first + 0.25f * voxel))
+        {
+          continue;
+        }
+        shape.center = start;
+
+        const auto hit = cast(scene, shape, direction, 32.0f * voxel);
+        ASSERT_TRUE(hit.has_value()) << voxel << " " << kind << " " << i;
+        EXPECT_LT(hit->distance, first + 0.25f * voxel) << voxel << " " << kind << " " << i;
+        // A wide sphere is judged by points on its surface, which fall elsewhere than the test's.
+        EXPECT_GT(hit->distance, first - (i % 4 == 3 ? 0.6f * voxel : step)) << voxel << " " << kind << " " << i;
+        ++checked;
+      }
+    }
+  }
+
+  EXPECT_GT(checked, 150);
+}
+
 TEST(ShapeQueryRandomTest, DISABLED_Benchmark)
 {
   Random random{ std::mt19937(3u) };
@@ -366,7 +452,9 @@ TEST(ShapeQueryRandomTest, DISABLED_Benchmark)
   const auto open = makeScene();
   const auto ground = addGround(open);
   for (const auto& [name, height, direction] : { std::tuple{ "box onto terrain", 40.0f, glm::vec3(0, -1, 0) },
-                                                 std::tuple{ "box 1 above terrain", 11.5f, glm::vec3(1, 0, 0) } })
+                                                 std::tuple{ "box 1 above terrain", 11.5f, glm::vec3(1, 0, 0) },
+                                                 std::tuple{ "box flush along terrain", 10.501f,
+                                                             glm::vec3(1, 0, 0) } })
   {
     const auto shape = boxShape({ 10, height, 60 });
     const auto begin = std::chrono::steady_clock::now();

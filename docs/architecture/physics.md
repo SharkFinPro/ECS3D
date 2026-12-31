@@ -377,11 +377,14 @@ cast against a sphere or capsule is a ray against that shape grown by the radius
 relative to the sweep's length, and read the normal and point from `findContact` just past the touch. A shape that
 starts overlapping hits at distance 0 with the normal against the cast.
 
-Terrain has no surface to sweep against, and `findTerrainContacts` extrapolates a tangent plane, which stops a shape
-short of a crest it would pass over. So a cast walks the shape instead: it skips what the distance field shows to be
-air, then steps by the shape's thinnest half extent, held between 0.125 and 0.25 voxels, and bisects the first step
-that overlaps. A graze shallower than a step can be missed, a cast that skims the ground for more than 16384 steps
-ends without a hit, and a capsule wider than the field's band (about 3.5 voxels) is not seen.
+Terrain has no surface to sweep against, so a cast walks the shape along. It skips a voxel at a time, only over
+samples that prove nothing there can overlap: the field's distance cannot say that, since a heightmap column two samples
+from a wall reads saturated air. Where the proof fails it steps by the shape's thinnest half extent, held between 0.125
+and 0.25 voxels, and bisects the first step that overlaps. A graze shallower than a step can be missed. The walk gives up
+after 16384 steps: 16384 voxels over open air, 2048 to 4096 skimming the ground. A sphere of 3 voxels' radius or more is
+also tested at points on its front half, 0.5 voxel apart (at most 4096, so coarser past about 13 voxels), since its
+center can read saturated while its surface is in the ground. It can so touch before `overlapSphere` would, and stop a
+fraction of a voxel late on a thin feature. A capsule wider than the field's band (about 3.5 voxels) is not seen.
 
 `SceneQueries` does not try every object. `queries/QueryCache` keeps a `BoundsTree` of the world boxes of one
 manager's colliders. It only picks candidates; the exact shape tests run on live data, so answers match

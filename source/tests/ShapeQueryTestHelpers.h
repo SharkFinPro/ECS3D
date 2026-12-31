@@ -102,6 +102,27 @@ namespace shapeFixtures {
     return addTerrain(scene, volume);
   }
 
+  // A heightmap terrain of side x side columns, one sample apart at voxelSize, its heights in world units.
+  template<typename Height>
+  Ground addHeightfield(const fixtures::Scene& scene, const int side, const float voxelSize, const Height& heightAt)
+  {
+    constexpr float tallest = 64.0f;
+    std::vector<uint16_t> pixels(static_cast<size_t>(side) * static_cast<size_t>(side));
+    for (int z = 0; z < side; ++z)
+    {
+      for (int x = 0; x < side; ++x)
+      {
+        pixels[static_cast<size_t>(z * side + x)] =
+          static_cast<uint16_t>(std::lround(heightAt(x, z) / tallest * 65535.0f));
+      }
+    }
+
+    auto volume = std::make_shared<terrain::TerrainVolume>(voxelSize);
+    terrain::commit(*volume, terrain::fillFromHeightmap(*volume, { pixels, side, side }, tallest, 8.0f, 4));
+
+    return addTerrain(scene, volume);
+  }
+
   // Rolling ground between heights 6 and 14 over x and z in [0, 126].
   inline Ground addHills(const fixtures::Scene& scene)
   {
