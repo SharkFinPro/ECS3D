@@ -432,7 +432,7 @@ void CollisionSystem::checkCollisions(const float dt)
     for (auto& edge : m_collisionEdges)
     {
       edge.bounds = edge.collider->getBoundingBox();
-      edge.sweep = edge.body ? edge.body->getVelocity() : glm::vec3(0);
+      edge.sweep = collisions::motionOf(edge.body.get());
       edge.bounds.minX += std::min(edge.sweep.x, 0.0f);
       edge.bounds.maxX += std::max(edge.sweep.x, 0.0f);
       edge.bounds.minY += std::min(edge.sweep.y, 0.0f);
@@ -475,8 +475,8 @@ void CollisionSystem::checkCollisions(const float dt)
     for (size_t i = 0; i < edgeCount; ++i)
     {
       const auto& edge = m_collisionEdges[i];
-      m_sweepBoxes[i] = { edge.bounds, edge.layer, edge.mask, edge.body != nullptr,
-                          edge.body != nullptr && !edge.body->isAsleep() };
+      m_sweepBoxes[i] = { edge.bounds, edge.layer, edge.mask, collisions::isDynamic(edge.body.get()),
+                          collisions::isAwake(edge.body.get()) };
     }
   }
 
@@ -829,7 +829,8 @@ void CollisionSystem::solveIsland(const IslandWork& island, std::vector<ContactS
   {
     // The narrow phase is not symmetric in its arguments, so the contact is asked for the way the sweep saw it.
     const auto& hit = *ref.hit;
-    const bool lowerFirst = hit.approaching ? m_collisionEdges[ref.lower].body != nullptr : hit.lowerSees;
+    const bool lowerFirst =
+      hit.approaching ? collisions::isDynamic(m_collisionEdges[ref.lower].body.get()) : hit.lowerSees;
     const auto& first = m_collisionEdges[lowerFirst ? ref.lower : hit.other];
     const auto& second = m_collisionEdges[lowerFirst ? hit.other : ref.lower];
     const auto& witness = hit.lowerSees ? hit.lowerWitness : hit.higherWitness;
@@ -1186,8 +1187,7 @@ void CollisionSystem::wakeTouchedSleepers(const float dt)
   const size_t edgeCount = m_collisionEdges.size();
   const auto awake = [this](const size_t index)
   {
-    const auto& body = m_collisionEdges[index].body;
-    return body && !body->isAsleep();
+    return collisions::isAwake(m_collisionEdges[index].body.get());
   };
 
   // A pair that throws is dropped, and the failure is rethrown once the rest are tested.
@@ -1225,7 +1225,7 @@ void CollisionSystem::wakeTouchedSleepers(const float dt)
     // The woken took their step, so their pairs are tested with the sweep it gave them.
     for (auto& edge : m_collisionEdges)
     {
-      if (edge.body && !edge.body->isAsleep())
+      if (collisions::isDynamic(edge.body.get()) && !edge.body->isAsleep())
       {
         edge.sweep = edge.body->getVelocity();
       }
@@ -1285,7 +1285,7 @@ void CollisionSystem::sleepRestingIslands(const std::vector<IslandWork>& islands
       for (const size_t side : { ref.lower, ref.hit->other })
       {
         const auto& body = m_collisionEdges[side].body;
-        if (body && solved.insert(body.get()).second)
+        if (collisions::isDynamic(body.get()) && solved.insert(body.get()).second)
         {
           bodies.push_back(body);
         }
@@ -1296,7 +1296,7 @@ void CollisionSystem::sleepRestingIslands(const std::vector<IslandWork>& islands
     {
       for (const auto& body : { m_jointLinks[k].body, m_jointLinks[k].otherBody })
       {
-        if (body && solved.insert(body.get()).second)
+        if (collisions::isDynamic(body.get()) && solved.insert(body.get()).second)
         {
           bodies.push_back(body);
         }
@@ -1329,7 +1329,7 @@ void CollisionSystem::sleepRestingIslands(const std::vector<IslandWork>& islands
 
   for (const auto& edge : m_collisionEdges)
   {
-    if (!edge.body)
+    if (!collisions::isDynamic(edge.body.get()))
     {
       continue;
     }
@@ -1488,7 +1488,7 @@ std::optional<CollisionSystem::SweepHit> CollisionSystem::testPair(const size_t 
     const auto& dynamicEdge = lowerIsTerrain ? other : edge;
     auto& terrain = static_cast<Terrain&>(lowerIsTerrain ? *edge.collider : *other.collider);
 
-    if (dynamicEdge.body == nullptr)
+    if (!collisions::isDynamic(dynamicEdge.body.get()))
     {
       return std::nullopt;
     }
@@ -1566,7 +1566,8 @@ void CollisionSystem::liftOutOfStatic(std::vector<ContactPair>& pairs)
 
   const auto isDeepInStatic = [](const ContactPair& pair)
   {
-    return (pair.body == nullptr) != (pair.otherBody == nullptr) && pair.contact.overlap() > deepOverlap;
+    return collisions::isDynamic(pair.body) != collisions::isDynamic(pair.otherBody) &&
+           pair.contact.overlap() > deepOverlap;
   };
 
   std::vector<size_t> deep;
@@ -1600,14 +1601,15 @@ void CollisionSystem::liftOutOfStatic(std::vector<ContactPair>& pairs)
     }
 
     const auto& pair = pairs[index];
-    RigidBody* body = pair.body ? pair.body : pair.otherBody;
+    const bool first = collisions::isDynamic(pair.body);
+    RigidBody* body = first ? pair.body : pair.otherBody;
     const auto transform = body->getOwner()->findComponent<Transform>(ComponentType::transform);
     if (!transform)
     {
       continue;
     }
 
-    const auto away = pair.body ? pair.contact.normal() : -pair.contact.normal();
+    const auto away = first ? pair.contact.normal() : -pair.contact.normal();
     const auto lift = withoutAxes(away * (pair.contact.overlap() - deepOverlap * 0.5f), body->getLockedMovement());
     if (lift == glm::vec3(0))
     {

@@ -35,6 +35,24 @@ namespace collisions {
     return (mask & (1u << otherLayer)) != 0u && (otherMask & (1u << layer)) != 0u;
   }
 
+  // Whether contacts and forces move the body. Static geometry has none.
+  [[nodiscard]] inline bool isDynamic(const RigidBody* body)
+  {
+    return body != nullptr;
+  }
+
+  // How far the body moves its colliders in the tick the solve is for.
+  [[nodiscard]] inline glm::vec3 motionOf(const RigidBody* body)
+  {
+    return body ? body->getVelocity() : glm::vec3(0);
+  }
+
+  // Whether something about the body can change what it touches.
+  [[nodiscard]] inline bool isAwake(const RigidBody* body)
+  {
+    return body && !body->isAsleep();
+  }
+
   // Colliders that belong to one body never touch each other: they move together, and a response between
   // them would push the body against itself. Static colliders (no body) are not one assembly.
   [[nodiscard]] inline bool partOfSameAssembly(const std::shared_ptr<Object>& object, const RigidBody* body,
