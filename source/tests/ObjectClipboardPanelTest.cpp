@@ -126,6 +126,40 @@ namespace {
             ImGuiMouseButton_Left);
     }
 
+    // Types into the empty search field, then leaves it.
+    void search(const char* query)
+    {
+      const ImGuiID field = ImGui::FindWindowByName("Objects")->GetID("##ObjectSearch");
+      for (float y = 0.0f; y < 500.0f; y += 4.0f)
+      {
+        ImGui::GetIO().AddMousePosEvent(120.0f, y);
+        renderFrame();
+        if (m_context->HoveredId == field)
+        {
+          click(ImVec2(120.0f, y + 4.0f), ImGuiMouseButton_Left);
+          ImGui::GetIO().AddInputCharactersUTF8(query);
+          renderFrames();
+          ImGui::ClearActiveID();
+          renderFrames();
+          return;
+        }
+      }
+      FAIL() << "No search field";
+    }
+
+    // Selects Alpha and Beta, then searches so that only Beta's row is left.
+    void selectBothAndHideAlpha()
+    {
+      m_selection->addObject(m_alpha->getUUID());
+      m_selection->addObject(m_beta->getUUID());
+      search("Beta");
+    }
+
+    [[nodiscard]] bool clipboardHolds(const std::shared_ptr<Object>& object) const
+    {
+      return m_clipboard.find(uuids::to_string(object->getUUID())) != std::string::npos;
+    }
+
     [[nodiscard]] std::ptrdiff_t warnings() const
     {
       const auto entries = m_sink->snapshot();
@@ -317,4 +351,43 @@ TEST_F(ObjectClipboardPanelTest, TheRowMenuCutsCopiesAndPastes)
   ASSERT_EQ(m_edits.size(), 3u);
   EXPECT_EQ(m_edits.back().at("op"), "removeSubtree");
   EXPECT_NE(m_clipboard.find("Alpha"), std::string::npos);
+}
+
+TEST_F(ObjectClipboardPanelTest, ARowCutDuringASearchLeavesTheHiddenSelectionAlone)
+{
+  ASSERT_NO_FATAL_FAILURE(selectBothAndHideAlpha());
+
+  chooseFromRowMenu(m_beta, cutItem);
+
+  ASSERT_EQ(m_edits.size(), 1u);
+  EXPECT_EQ(m_edits[0].at("op"), "removeSubtree");
+  EXPECT_EQ(m_edits[0].at("object"), uuids::to_string(m_beta->getUUID()));
+  EXPECT_TRUE(clipboardHolds(m_beta));
+  EXPECT_FALSE(clipboardHolds(m_alpha));
+  EXPECT_TRUE(m_selection->contains(m_alpha->getUUID()));
+  EXPECT_FALSE(m_selection->contains(m_beta->getUUID()));
+}
+
+TEST_F(ObjectClipboardPanelTest, ARowCopyDuringASearchTakesOnlyTheShownObjects)
+{
+  ASSERT_NO_FATAL_FAILURE(selectBothAndHideAlpha());
+
+  chooseFromRowMenu(m_beta, copyItem);
+
+  EXPECT_TRUE(clipboardHolds(m_beta));
+  EXPECT_FALSE(clipboardHolds(m_alpha));
+  EXPECT_TRUE(m_edits.empty());
+}
+
+TEST_F(ObjectClipboardPanelTest, TheCutShortcutDuringASearchTakesTheWholeSelection)
+{
+  ASSERT_NO_FATAL_FAILURE(selectBothAndHideAlpha());
+
+  m_gui.cutSelection(objects());
+
+  ASSERT_EQ(m_edits.size(), 1u);
+  EXPECT_EQ(m_edits[0].at("op"), "batch");
+  EXPECT_EQ(m_edits[0].at("ops").size(), 2u);
+  EXPECT_TRUE(clipboardHolds(m_alpha));
+  EXPECT_TRUE(clipboardHolds(m_beta));
 }
