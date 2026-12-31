@@ -95,6 +95,7 @@ add_library(${PROJECT_NAME}
   MissingAssetFallback.h
   ParticleBridge.cpp
   ParticleBridge.h
+  ModelFraming.h
   OrbitCamera.h
   OutlineColors.h
   ProfilerChartLayout.h

@@ -37,6 +37,7 @@
 #include <ComponentEditor.h>
 #include <ObjectGUIManager.h>
 #include <InspectorPanel.h>
+#include <ModelPreview.h>
 #include <Selection.h>
 #include <EditorTheme.h>
 #include <AssetBrowserPanel.h>
@@ -331,6 +332,8 @@ void EditorApp::setupInspectorPanel()
 {
   m_inspectorPanel = std::make_shared<InspectorPanel>(m_componentEditor, m_componentRegistry, m_assetCache);
   m_inspectorPanel->setSelection(m_selection);
+  m_modelPreview = std::make_shared<ModelPreview>(m_assetCache);
+  m_inspectorPanel->setModelPreview(m_modelPreview);
   m_inspectorPanel->setAssetRegistry(m_assetRegistry.get());
   m_inspectorPanel->setEditCallback([this](const uuids::uuid& objectUUID, const std::shared_ptr<Component>& component) {
     onEditComponent(objectUUID, component);
@@ -503,10 +506,7 @@ EditorApp::~EditorApp()
     m_renderer->getAssetManager()->release(std::move(m_titleBarMark));
   }
 
-  if (m_particlePreviewView)
-  {
-    m_particlePreviewView->setOverlay({});
-  }
+  m_particlePanelView.clearOverlay();
 
   saveLayout();
   m_settings->flush();
@@ -851,7 +851,7 @@ void EditorApp::variableUpdate()
 
   const auto quality = graphicsQualitySettings::load(*m_settings);
 
-  syncParticlePreviewView();
+  syncPreviewViews();
   applyViewSettings(quality);
   applyGraphicsQuality(quality);
 
@@ -874,6 +874,8 @@ void EditorApp::variableUpdate()
     }
 
     drawParticlePreviewPanel(objectManager);
+    // After the scene's update, which applies a pending asset reset.
+    m_modelPreview->submit();
 
     dropStaleViewCamera(objectManager);
     m_renderSystem->setShownScene(m_projectPacker->getProjectLoadId(), scene ? scene->getUUID() : uuids::uuid{});
@@ -941,7 +943,7 @@ void EditorApp::applyViewSettings(const graphicsQualitySettings::GraphicsQuality
     applyRayTracing(*rendering, rayTracing);
   }
 
-  for (const auto& view : { m_sceneView, m_particlePreviewView })
+  for (const auto& view : { m_sceneView, m_particlePanelView.view() })
   {
     if (view)
     {

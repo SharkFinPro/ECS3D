@@ -19,6 +19,7 @@ class Component;
 class ComponentRegistry;
 class ComponentEditor;
 class GpuAssetCache;
+class ModelPreview;
 class EditorSelection;
 class ObjectInspector;
 class AssetInspector;
@@ -40,6 +41,8 @@ public:
                  std::shared_ptr<GpuAssetCache> assetCache);
 
   ~InspectorPanel();
+
+  void setModelPreview(std::shared_ptr<ModelPreview> preview);
 
   // The shared selection slot owned by EditorApp (same instance the object tree + viewport picking
   // write): the panel dispatches on its kind and the highlight derives from it.

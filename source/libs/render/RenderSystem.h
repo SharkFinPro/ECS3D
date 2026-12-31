@@ -63,8 +63,8 @@ public:
   // What a scene script preview changed, drawn in place of the replicated components. The editor fills it.
   [[nodiscard]] ScenePreviewOverlay& scenePreview();
 
-  // The views every scene submission (models, outlines, terrain, particles, light gizmos) is drawn in. The default
-  // is every view; the editor masks the Particle Preview view out so the scene does not show there.
+  // The views every scene submission (models, outlines, terrain, particles, light gizmos, lights) is drawn in. The
+  // default is every view; the editor masks its preview views out so the scene does not show or light there.
   void setSceneViewMask(vke::ViewMask mask);
   [[nodiscard]] vke::ViewMask sceneViewMask() const;
 

@@ -31,6 +31,11 @@ void InspectorPanel::setSelection(std::shared_ptr<EditorSelection> selection)
   m_selection = std::move(selection);
 }
 
+void InspectorPanel::setModelPreview(std::shared_ptr<ModelPreview> preview)
+{
+  m_assetInspector->setModelPreview(std::move(preview));
+}
+
 void InspectorPanel::setAssetRegistry(const AssetRegistry* registry)
 {
   m_assetRegistry = registry;

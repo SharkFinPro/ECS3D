@@ -3,6 +3,7 @@
 #include "AssetNaming.h"
 #include "GuiComponents.h"
 #include "ModalPopups.h"
+#include "ModelPreview.h"
 #include "NameInput.h"
 #include "ObjectInspector.h"
 #include "ParticleEffectInspector.h"
@@ -87,6 +88,11 @@ void AssetInspector::setReferenceCountCallback(ReferenceCountCallback callback)
 void AssetInspector::setUpdatePrefabBodyCallback(UpdatePrefabBodyCallback callback)
 {
   m_prefabEdits->setSendCallback(std::move(callback));
+}
+
+void AssetInspector::setModelPreview(std::shared_ptr<ModelPreview> preview)
+{
+  m_modelPreview = std::move(preview);
 }
 
 bool AssetInspector::hasUnsentEdit() const
@@ -525,18 +531,7 @@ void AssetInspector::displayModelBody(const AssetRecord& record)
   gc::sectionLabel("Preview");
   ImGui::Spacing();
 
-  // A live 3D preview needs an offscreen render target the engine doesn't expose yet, so stand in the
-  // type icon.
-  const float scale = m_assetCache->getRenderer()->getWindow()->getContentScale();
-  const float boxW = ImGui::GetContentRegionAvail().x;
-  const float boxH = std::min(boxW, 200.0f * scale);
-  const ImVec2 p0 = ImGui::GetCursorScreenPos();
-  const ImVec2 p1(p0.x + boxW, p0.y + boxH);
-  ImDrawList* dl = ImGui::GetWindowDrawList();
-  dl->AddRectFilled(p0, p1, theme::u32(theme::inset), 8.0f);
-  gc::drawThumb(dl, p0, p1, 0, assetDisplay::icon(record.type), assetDisplay::color(record.type), 8.0f);
-  dl->AddRect(p0, p1, theme::u32(theme::line), 8.0f);
-  ImGui::Dummy(ImVec2(boxW, boxH));
+  displayModelView(record);
 
   ImGui::Spacing();
 
@@ -562,6 +557,29 @@ void AssetInspector::displayModelBody(const AssetRecord& record)
     gc::rowLabel("Triangles");
     ImGui::TextColored(theme::t2, "%zu", m_indexCount / 3);
   }
+}
+
+void AssetInspector::displayModelView(const AssetRecord& record)
+{
+  const float scale = m_assetCache->getRenderer()->getWindow()->getContentScale();
+  const float boxW = ImGui::GetContentRegionAvail().x;
+  const float boxH = std::min(boxW, 200.0f * scale);
+
+  if (m_shown && m_modelPreview && m_modelPreview->show(record.uuid, boxW, boxH))
+  {
+    ImGui::PushStyleColor(ImGuiCol_Text, theme::t3);
+    ImGui::TextWrapped("Drag to orbit, scroll to zoom, double-click to reset");
+    ImGui::PopStyleColor();
+    return;
+  }
+
+  const ImVec2 p0 = ImGui::GetCursorScreenPos();
+  const ImVec2 p1(p0.x + boxW, p0.y + boxH);
+  ImDrawList* dl = ImGui::GetWindowDrawList();
+  dl->AddRectFilled(p0, p1, theme::u32(theme::inset), 8.0f);
+  gc::drawThumb(dl, p0, p1, 0, assetDisplay::icon(record.type), assetDisplay::color(record.type), 8.0f);
+  dl->AddRect(p0, p1, theme::u32(theme::line), 8.0f);
+  ImGui::Dummy(ImVec2(boxW, boxH));
 }
 
 void AssetInspector::displayAudioBody() const

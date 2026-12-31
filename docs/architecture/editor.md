@@ -229,15 +229,28 @@ toggle and Time slider, and the Scene View draws a box with a Stop button (`Scen
 stopped with the panel closed.
 
 The Particle Preview panel (Window menu, closed by default, not persisted) shows the selected particle effect asset, or
-the effect of the selected object's emitter, on its own. While it is open `EditorApp::syncParticlePreviewView` owns a
-second `vke::View` with no camera of its own and calls `RenderSystem::setSceneViewMask` so every scene submission skips
-that view; closing it destroys the view and restores the all-views mask. `drawParticlePreviewPanel` runs each frame,
-with or without a scene, posing the view from an `OrbitCamera` (left drag orbits, the wheel zooms) and calling
+the effect of the selected object's emitter, on its own. While it is open `EditorApp::syncParticlePreviewView` keeps a
+`PreviewView` open in its own window; closing the panel destroys the view. `drawParticlePreviewPanel` runs each frame,
+with or without a scene, posing the view from its `OrbitCamera` (left drag orbits, the wheel zooms) and calling
 `RenderSystem::drawIsolatedParticleEffect`, which plays one `ParticleBridge` instance at the origin under
 `isolatedParticlePlaybackFrame`: it looks like a selected emitter in the stopped editor whatever the scene is doing, so
 looping effects loop and one-shots replay. The panel has its own `ParticlePreviewControls` and status
-(`isolatedParticleStatus`). The ground grid and the scene lights take no view mask, so the grid follows the viewport
-grid setting and the lights still light the panel.
+(`isolatedParticleStatus`). The view renders every frame.
+
+A selected model is drawn live in the Inspector by `ModelPreview`, a second `PreviewView`. Its presentation is
+`ViewPresentation::application`, so `AssetInspector` places the image with `View::drawImage` like any item: dragging it
+orbits, the wheel zooms (and does not scroll the Inspector), double-click reframes. The view is made the first time it
+is drawn and destroyed once no model is selected. The model is drawn at the origin, scaled to one size
+(`ModelFraming.h`), in the built-in white texture. The view renders on request: `PreviewRenderGate` asks for a few frames
+after a change (model, reload, camera, size, lighting detail, ray tracing) and while the mesh is still changing its
+levels of detail, and none while idle; the renderer itself renders a view whose size or sample count changed. The model
+and its light are submitted every frame the image is placed, so a frame the renderer adds is complete.
+
+A preview shows one thing alone, through view masks. `EditorApp::syncPreviewViews` passes every live preview's mask to
+`RenderSystem::setSceneViewMask`, which every scene submission and scene light takes (with no preview the mask stays
+all views, so hidden objects shadow as before). Each preview's own directional light (`PreviewView::submitLight`, beside
+the camera, casting no shadows) lights that view alone, and the views draw no grid. Particles are unlit, so the light
+shows only on the model.
 
 The Hinge Joint section (`components/HingeJointEditor.cpp`) edits `connectedObject` through a combo whose entries the
 headless `HingeJointChoices.h` builds only while the combo is open: "(World)" (the nil uuid) first, then every object

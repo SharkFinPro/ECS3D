@@ -122,6 +122,10 @@ public:
   std::shared_ptr<vke::RenderObject> getColliderGizmo(const uuids::uuid& ownerUUID, const std::string& modelPath,
                                                       std::size_t part = 0);
 
+  // A new render object of the model in the built-in white texture, for a preview that shows it alone; the caller
+  // owns it and releases it. Null for a model that cannot be loaded. It does not follow an asset reset.
+  [[nodiscard]] std::shared_ptr<vke::RenderObject> createPreviewObject(const uuids::uuid& modelUUID);
+
   // Releases the owner's gizmo parts from partCount upward, and all of them for zero. Called each frame with the
   // number of parts the owner's shape drew, so a gizmo that is switched off or changes shape does not keep
   // its old render objects alive; dropping the last reference frees them, as pruneStale does.
@@ -216,6 +220,8 @@ private:
   };
 
   using GpuRenderAssets = RenderAssets<vke::Model, vke::Texture2D>;
+
+  [[nodiscard]] std::shared_ptr<vke::Texture2D> whiteTexture();
 
   [[nodiscard]] GpuRenderAssets resolveRenderAssets(const uuids::uuid& modelUUID, const uuids::uuid& textureUUID,
                                                     const uuids::uuid& specularMapUUID);

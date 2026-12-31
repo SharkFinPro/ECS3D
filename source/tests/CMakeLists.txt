@@ -193,6 +193,7 @@ add_executable(${PROJECT_NAME}
   ColliderOffsetTest.cpp
   WorldBindingsTest.cpp
   ModelFileReferencesTest.cpp
+  ModelFramingTest.cpp
   WorldDestroyTest.cpp
   WorldSceneBindingsTest.cpp
   MeshCheckTest.cpp
@@ -357,6 +358,7 @@ add_executable(${PROJECT_NAME}
   ParticleEffectEditsTest.cpp
   ParticleCurveEditTest.cpp
   ParticlePreviewControlsTest.cpp
+  PreviewRenderGateTest.cpp
   ObjectNameFieldTest.cpp
   PrefabTest.cpp
   FixedTimestepTest.cpp

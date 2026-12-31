@@ -264,8 +264,8 @@ and exposure mode switch at weight 0.5. A side that does not bloom leaves the th
 `vke::ParticleSystem` per effect layer) and `ParticleDescription.h` (the layer-to-renderer mapping, also headless)
 play every `ParticleEmitter`. Their rules, the bridge's lifetime and the view mask are in
 [particles.md](particles.md#client-side). The apps drive them through `RenderSystem::setParticleFrame`,
-`setSceneViewMask` and `drawIsolatedParticleEffect`; `OrbitCamera.h` is the headless camera the Particle Preview panel
-uses. The bridge needs a device and is not unit tested; `ParticlePlaybackTest` and `ParticleDescriptionTest` cover the
+`setSceneViewMask` and `drawIsolatedParticleEffect`; `OrbitCamera.h` is the headless camera of the editor's preview views
+and `ModelFraming.h` places a previewed model ([editor.md](editor.md)). The bridge needs a device and is not unit tested; `ParticlePlaybackTest` and `ParticleDescriptionTest` cover the
 headless parts.
 
 `ScenePreviewOverlay.h` holds the components a scene script preview changed, by object uuid. `applyPreview` (in

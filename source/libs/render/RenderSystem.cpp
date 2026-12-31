@@ -488,7 +488,7 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
 
         applyShadowSettings(*light.spotLight, *lightRenderer, m_limits);
 
-        lightingManager->renderLight(light.spotLight);
+        lightingManager->renderLight(light.spotLight, m_sceneViewMask);
       }
       else if (lightType == LightType::directional)
       {
@@ -501,7 +501,7 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
 
         applyShadowSettings(*light.directionalLight, *lightRenderer, m_limits);
 
-        lightingManager->renderLight(light.directionalLight);
+        lightingManager->renderLight(light.directionalLight, m_sceneViewMask);
       }
       else
       {
@@ -514,7 +514,7 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
 
         applyShadowSettings(*light.pointLight, *lightRenderer, m_limits);
 
-        lightingManager->renderLight(light.pointLight);
+        lightingManager->renderLight(light.pointLight, m_sceneViewMask);
       }
     }
 
