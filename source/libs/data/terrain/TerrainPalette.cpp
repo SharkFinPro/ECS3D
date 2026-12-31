@@ -208,9 +208,9 @@ namespace terrain
         feed(static_cast<uint8_t>(character), 1);
       }
 
-      for (const uuids::uuid* texture : { &material.albedoTexture, &material.specularTexture })
+      for (const uuids::uuid* asset : { &material.albedoTexture, &material.specularTexture, &material.physicsMaterial })
       {
-        for (const std::byte byte : texture->as_bytes())
+        for (const std::byte byte : asset->as_bytes())
         {
           feed(static_cast<uint8_t>(byte), 1);
         }

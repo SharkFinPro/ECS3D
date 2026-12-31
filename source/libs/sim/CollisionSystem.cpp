@@ -148,13 +148,15 @@ namespace {
   }
 }
 
-void CollisionSystem::setMaterialSources(std::shared_ptr<const PhysicsMaterialTable> table)
+void CollisionSystem::setMaterialSources(std::shared_ptr<const PhysicsMaterialTable> table,
+                                         std::shared_ptr<const terrain::TerrainStore> terrains)
 {
-  m_materials.setSources(std::move(table));
+  m_materials.setSources(std::move(table), std::move(terrains));
 }
 
 void CollisionSystem::resolveMaterials()
 {
+  m_materials.beginTick();
   for (auto& edge : m_collisionEdges)
   {
     edge.material = m_materials.resolve(*edge.collider);
@@ -914,6 +916,8 @@ void CollisionSystem::solveIsland(const IslandWork& island, std::vector<ContactS
   }
 
   liftOutOfStatic(pairs);
+  // After the lift, which may have changed where a body meets the ground.
+  m_materials.applyGround(pairs);
 
   // After the lift, which may have moved a body the hinge holds.
   std::vector<JointPair> joints;
@@ -1140,6 +1144,14 @@ void CollisionSystem::wakeChangedSleepers(const float dt)
     if (edge.material)
     {
       feed(edge.material, sizeof(PhysicsMaterial));
+    }
+    if (const auto* ground = m_materials.groundOf(*edge.collider))
+    {
+      for (const auto* material : *ground)
+      {
+        const auto values = valuesOf(material);
+        feed(&values, sizeof(values));
+      }
     }
     if (isTerrain(*edge.collider))
     {
