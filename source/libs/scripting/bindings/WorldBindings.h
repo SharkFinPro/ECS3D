@@ -2,8 +2,34 @@
 #define WORLDBINDINGS_H
 
 #include <OneShotSound.h>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
+
+// What a shape query or an all-hit ray asks, laid out as World.Queries.cs's QueryRequest.
+struct ScriptQuery
+{
+  const char* ignoreUuid;
+  float origin[3];  // the ray's start, or the shape's center
+  float direction[3];
+  float maxDistance;
+  float rotation[3];
+  float halfExtents[3];
+  float radius;
+  float height;  // the capsule's full height
+  uint32_t layerMask;
+  int32_t shape;  // QueryShape::Kind
+  int32_t includeTriggers;
+};
+
+// One hit, laid out as QueryRecord. The uuid is its 36 characters, unterminated.
+struct ScriptQueryHit
+{
+  float distance;
+  float point[3];
+  float normal[3];
+  char uuid[36];
+};
 
 // Scene/world queries exposed to scripts. Mirrors the TransformBindings pattern: a C-ABI struct of
 // function pointers registered with the managed side through Bridge, resolved against the server's
@@ -45,6 +71,12 @@ struct WorldBindings
   const char*(*findChild)(const char* uuid, const char* name);
   bool(*setParent)(const char* uuid, const char* parentUuid, bool keepWorldTransform);
   bool(*loadScene)(const char* name, const char* carriedUuids);
+
+  // The results of these point into thread-local buffers, valid until the next such call on the same thread.
+  int32_t(*raycastAll)(const ScriptQuery* query, const ScriptQueryHit** hits);
+  bool(*shapeCast)(const ScriptQuery* query, ScriptQueryHit* hit);
+  // uuids receives the returned number of uuids, 36 characters each, back to back.
+  int32_t(*overlapShape)(const ScriptQuery* query, const char** uuids);
 };
 
 class WorldBindingsProvider {
@@ -121,6 +153,11 @@ private:
   // separated). False, recording nothing, for a scene that is not running or a name no scene has; a carried uuid
   // that names no live object is left out with a warning.
   static bool bindLoadScene(const char* name, const char* carriedUuids);
+
+  // Each returns nothing, and lets no exception out, when nothing is injected.
+  static int32_t bindRaycastAll(const ScriptQuery* query, const ScriptQueryHit** hits);
+  static bool bindShapeCast(const ScriptQuery* query, ScriptQueryHit* hit);
+  static int32_t bindOverlapShape(const ScriptQuery* query, const char** uuids);
 
   // Ray/overlap queries delegate to the sim implementation the app injected into BindingContext. Both
   // return a comma-delimited string the managed side parses: raycast -> "uuid,dist,px,py,pz,nx,ny,nz" (or

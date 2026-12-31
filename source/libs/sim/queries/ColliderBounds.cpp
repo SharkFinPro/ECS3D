@@ -113,6 +113,7 @@ namespace {
         return around(cylinder.center, halfExtents);
       }
       case ColliderType::terrainCollider:
+      case ColliderType::staticMeshCollider:
         // Its volume is edited in place, and its raymarch is not confined to a box.
         return std::nullopt;
     }

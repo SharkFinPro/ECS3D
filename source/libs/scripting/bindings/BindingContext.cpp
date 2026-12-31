@@ -31,6 +31,7 @@ BindingContext::AttachSpawnedFn BindingContext::s_attachSpawned = nullptr;
 void* BindingContext::s_attachContext = nullptr;
 BindingContext::RaycastFn BindingContext::s_raycast = nullptr;
 BindingContext::OverlapSphereFn BindingContext::s_overlapSphere = nullptr;
+BindingContext::ShapeQueryFns BindingContext::s_shapeQueries;
 BindingContext::PlayerSlotsQuery BindingContext::s_playerSlotsQuery;
 BindingContext::SceneQuery BindingContext::s_sceneQuery;
 std::optional<BindingContext::SceneChange> BindingContext::s_sceneChange;
@@ -366,6 +367,16 @@ void BindingContext::setOverlapSphere(const OverlapSphereFn overlapSphere)
 BindingContext::OverlapSphereFn BindingContext::getOverlapSphere()
 {
   return s_overlapSphere;
+}
+
+void BindingContext::setShapeQueries(const ShapeQueryFns& queries)
+{
+  s_shapeQueries = queries;
+}
+
+const BindingContext::ShapeQueryFns& BindingContext::getShapeQueries()
+{
+  return s_shapeQueries;
 }
 
 void BindingContext::setPlayerSlotsQuery(PlayerSlotsQuery query)

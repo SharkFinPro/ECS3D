@@ -30,6 +30,9 @@ public unsafe struct WorldBindings
     public delegate* unmanaged<IntPtr, IntPtr, IntPtr> findChild;
     public delegate* unmanaged<IntPtr, IntPtr, bool, bool> setParent;
     public delegate* unmanaged<IntPtr, IntPtr, bool> loadScene;
+    public delegate* unmanaged<QueryRequest*, QueryRecord**, int> raycastAll;
+    public delegate* unmanaged<QueryRequest*, QueryRecord*, bool> shapeCast;
+    public delegate* unmanaged<QueryRequest*, byte**, int> overlapShape;
 }
 
 // Mirrors the native SoundShape.
@@ -61,7 +64,7 @@ public struct RaycastHit
 
 // World queries available to any user script: find objects, read names, and enumerate the scene.
 // Returned uuids can be handed to a Transform/RigidBody wrapper to read/write another object's state.
-public static unsafe class World
+public static unsafe partial class World
 {
     public static string findObjectByName(string name)
     {
