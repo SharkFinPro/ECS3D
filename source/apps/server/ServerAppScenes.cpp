@@ -98,7 +98,7 @@ void ServerApp::changeScene(const std::shared_ptr<SceneAsset>& target, const std
   const auto source = m_sceneManager->getCurrentScene();
   auto& sourceObjects = *source->getObjectManager();
 
-  stopScriptsLogged(*source, subtreeUUIDs(sourceObjects, carriedRoots));
+  stopScriptsLogged(*source, carriedRoots);
   const auto carried = takeCarriedObjects(sourceObjects, carriedRoots);
 
   switchCurrentScene(target, false);

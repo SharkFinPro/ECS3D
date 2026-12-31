@@ -6,6 +6,7 @@
 #include <Replication.h>
 #include <scenes/SceneManager.h>
 #include <scenes/SceneAsset.h>
+#include <scenes/SceneCarry.h>
 #include <terrain/TerrainAddition.h>
 #include <terrain/TerrainEdit.h>
 #include <terrain/TerrainEditApply.h>
@@ -454,11 +455,14 @@ void ServerApp::startScriptsLogged(SceneAsset& scene) const
   }
 }
 
-void ServerApp::stopScriptsLogged(SceneAsset& scene, const std::unordered_set<uuids::uuid>& carried) const
+void ServerApp::stopScriptsLogged(SceneAsset& scene, const std::vector<uuids::uuid>& carriedRoots) const
 {
+  // Kept if the stop throws.
+  auto carried = subtreeUUIDs(*scene.getObjectManager(), carriedRoots);
+
   try
   {
-    m_scriptSystem->stop(scene, carried);
+    carried = m_scriptSystem->stop(scene, carriedRoots);
   }
   catch (const std::exception& e)
   {

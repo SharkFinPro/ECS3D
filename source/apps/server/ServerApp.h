@@ -411,7 +411,7 @@ private:
 
   void startScriptsLogged(SceneAsset& scene) const;
 
-  void stopScriptsLogged(SceneAsset& scene, const std::unordered_set<uuids::uuid>& carried = {}) const;
+  void stopScriptsLogged(SceneAsset& scene, const std::vector<uuids::uuid>& carriedRoots = {}) const;
 
   void handleAddAsset(const net::Message& message, int32_t senderId);
   // Tells the editor that sent a terrain palette edit whether it was accepted; nothing for any other edit.

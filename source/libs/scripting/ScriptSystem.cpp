@@ -10,6 +10,7 @@
 #include <objects/components/Component.h>
 #include <objects/components/Script.h>
 #include <scenes/SceneAsset.h>
+#include <scenes/SceneCarry.h>
 #include <nlohmann/json.hpp>
 #include <algorithm>
 #include <system_error>
@@ -253,11 +254,11 @@ void ScriptSystem::stop(ObjectManager& objectManager)
   forgetFailures();
 }
 
-void ScriptSystem::stop(SceneAsset& scene, const std::unordered_set<uuids::uuid>& carried)
+std::unordered_set<uuids::uuid> ScriptSystem::stop(SceneAsset& scene, const std::vector<uuids::uuid>& carriedRoots)
 {
   if (!m_engine)
   {
-    return;
+    return subtreeUUIDs(*scene.getObjectManager(), carriedRoots);
   }
 
   const auto objectManager = scene.getObjectManager();
@@ -267,8 +268,37 @@ void ScriptSystem::stop(SceneAsset& scene, const std::unordered_set<uuids::uuid>
   dispatchSceneEvent(scene, SceneEvent::unloading);
 
   // Object scripts first, then the scene's, so a scene script outlives everything it coordinates.
-  stopObjects(*objectManager, carried);
+  stopLeftBehind(*objectManager, carriedRoots);
+  stopSceneScripts(scene);
 
+  // Again, for what a scene script's stop() moved or destroyed.
+  auto carried = stopLeftBehind(*objectManager, carriedRoots);
+  forgetFailures(carried);
+
+  return carried;
+}
+
+std::unordered_set<uuids::uuid> ScriptSystem::stopLeftBehind(ObjectManager& objectManager,
+                                                             const std::vector<uuids::uuid>& carriedRoots)
+{
+  auto carried = subtreeUUIDs(objectManager, carriedRoots);
+
+  while (true)
+  {
+    stopObjects(objectManager, carried);
+
+    auto next = subtreeUUIDs(objectManager, carriedRoots);
+    if (next == carried)
+    {
+      return carried;
+    }
+
+    carried = std::move(next);
+  }
+}
+
+void ScriptSystem::stopSceneScripts(const SceneAsset& scene)
+{
   for (const auto& script : std::vector(scene.getScripts()))
   {
     const auto& className = script->getClassName();
@@ -286,7 +316,6 @@ void ScriptSystem::stop(SceneAsset& scene, const std::unordered_set<uuids::uuid>
   }
 
   detachSceneScriptOrphans(scene);
-  forgetFailures(carried);
 }
 
 void ScriptSystem::stopObjects(ObjectManager& objectManager, const std::unordered_set<uuids::uuid>& carried)

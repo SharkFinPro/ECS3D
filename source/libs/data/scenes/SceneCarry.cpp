@@ -5,13 +5,18 @@
 #include <iterator>
 
 namespace {
-  void collectSubtree(const Object& object, std::unordered_set<uuids::uuid>& out)
+  // A marked object's children are still walked: the deletion pass moves the unmarked ones up.
+  void collectSubtree(const ObjectManager& objects, const std::shared_ptr<Object>& object,
+                      std::unordered_set<uuids::uuid>& out)
   {
-    out.insert(object.getUUID());
-
-    for (const auto& child : object.getChildren())
+    if (!objects.isMarkedForDeletion(object))
     {
-      collectSubtree(*child, out);
+      out.insert(object->getUUID());
+    }
+
+    for (const auto& child : object->getChildren())
+    {
+      collectSubtree(objects, child, out);
     }
   }
 
@@ -25,7 +30,7 @@ namespace {
     {
       const auto object = from.getObjectByUUID(uuid);
 
-      if (object && !from.isMarkedForDeletion(object) && std::ranges::find(listed, object) == listed.end())
+      if (object && std::ranges::find(listed, object) == listed.end())
       {
         listed.push_back(object);
       }
@@ -64,9 +69,11 @@ std::unordered_set<uuids::uuid> subtreeUUIDs(const ObjectManager& objects, const
 
   for (const auto& root : roots)
   {
-    if (const auto object = objects.getObjectByUUID(root))
+    const auto object = objects.getObjectByUUID(root);
+
+    if (object && !objects.isMarkedForDeletion(object))
     {
-      collectSubtree(*object, uuids);
+      collectSubtree(objects, object, uuids);
     }
   }
 
@@ -76,6 +83,7 @@ std::unordered_set<uuids::uuid> subtreeUUIDs(const ObjectManager& objects, const
 std::vector<std::shared_ptr<Object>> takeCarriedObjects(ObjectManager& from, const std::vector<uuids::uuid>& uuids)
 {
   from.flushPendingAdditions();
+  from.deleteObjectsMarkedForDeletion();
 
   // All chosen before any is detached, which would change who is below whom.
   auto roots = carriedRoots(from, uuids);

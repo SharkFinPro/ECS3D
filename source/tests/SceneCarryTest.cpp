@@ -156,7 +156,27 @@ TEST_F(SceneCarryTest, SkipsUnknownAndDoomedObjects)
   const auto carried = carry({ doomed->getUUID(), otherUUID, kept->getUUID() });
 
   EXPECT_EQ(carried, std::vector{ kept });
-  EXPECT_EQ(from->getObjectManager()->getObjectByUUID(doomed->getUUID()), doomed);
+  EXPECT_EQ(from->getObjectManager()->getObjectByUUID(doomed->getUUID()), nullptr);
+  EXPECT_EQ(to->getObjectManager()->getObjectByUUID(doomed->getUUID()), nullptr);
+}
+
+TEST_F(SceneCarryTest, ADoomedDescendantStaysAndItsChildMovesUp)
+{
+  const auto parent = add(*from, "Parent", { 10, 0, 0 });
+  const auto child = add(*from, "Child", { 1, 0, 0 }, parent);
+  const auto grandchild = add(*from, "Grandchild", { 0, 1, 0 }, child);
+  startBoth();
+  from->getObjectManager()->removeObject(child);
+
+  EXPECT_EQ(subtreeUUIDs(*from->getObjectManager(), { parent->getUUID() }),
+            (std::unordered_set{ parent->getUUID(), grandchild->getUUID() }));
+
+  carry({ parent->getUUID() });
+
+  EXPECT_EQ(to->getObjectManager()->getObjectByUUID(child->getUUID()), nullptr);
+  EXPECT_EQ(grandchild->getParent(), parent);
+  EXPECT_EQ(to->getObjectManager()->getAllObjects().size(), 2U);
+  expectNear(positionOf(grandchild), { 11, 1, 0 });
 }
 
 TEST_F(SceneCarryTest, TakesAnObjectStillWaitingToBeAdded)

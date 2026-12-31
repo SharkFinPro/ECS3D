@@ -244,8 +244,8 @@ namespace {
     };
   }
 
-  // Main has a traveler that counts its own ticks and a scene script that takes it to Second once both players are
-  // in; each scene also has an object of its own.
+  // Main has a traveler that counts its own ticks and a scene script that takes it to Second once both players have
+  // been in for a while; each scene also has an object of its own.
   constexpr const char* sceneSwitcherScript = R"(using ScriptBridge;
 
 public class SceneSwitcher : SceneScript
@@ -255,8 +255,14 @@ public class SceneSwitcher : SceneScript
 
     public override void fixedUpdate(float dt)
     {
+        if (m_asked || World.getPlayerSlots().Length < 2)
+        {
+            return;
+        }
+
+        // Counted from the second join, so the observer has seen Main before the switch.
         m_time += dt;
-        if (m_asked || m_time < 1.0f || World.getPlayerSlots().Length < 2)
+        if (m_time < 2.0f)
         {
             return;
         }

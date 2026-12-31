@@ -94,9 +94,9 @@ public:
   // own bookkeeping, so the ObjectManager overloads above never see or stop one.
   void start(SceneAsset& scene);
 
-  // Objects in carried are moving to the next scene: their instances are left attached and started, and their
-  // faults and fields are kept.
-  void stop(SceneAsset& scene, const std::unordered_set<uuids::uuid>& carried = {});
+  // carriedRoots move to the next scene with what is below them: those instances are left attached and started, and
+  // their faults and fields are kept. Returns the objects that travel, settled once onSceneUnloading has run.
+  std::unordered_set<uuids::uuid> stop(SceneAsset& scene, const std::vector<uuids::uuid>& carriedRoots = {});
 
   void fixedUpdate(SceneAsset& scene, float dt);
 
@@ -262,6 +262,12 @@ private:
   void startObjects(ObjectManager& objectManager);
 
   void stopObjects(ObjectManager& objectManager, const std::unordered_set<uuids::uuid>& carried = {});
+
+  // Stops everything that does not travel with carriedRoots, until no stop() changes what does. Returns what travels.
+  std::unordered_set<uuids::uuid> stopLeftBehind(ObjectManager& objectManager,
+                                                 const std::vector<uuids::uuid>& carriedRoots);
+
+  void stopSceneScripts(const SceneAsset& scene);
 
   void fixedUpdateObjects(ObjectManager& objectManager, float dt);
 
