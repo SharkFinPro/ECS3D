@@ -77,7 +77,8 @@ contacts handed to the solver), `ContactSolver` (the response) and the narrow ph
 A `RigidBody` with `kinematic` set is static geometry that has a velocity. Only its owner moves it: by its velocity
 and angular velocity, or by writing its transform (a script, the editor, `ConstantMotion`). Forces, gravity, damping,
 contacts, joints, axis locks and the center of mass have no effect on it, it turns about its transform position, it
-is never falling and never asleep, and its contacts and joints treat it as infinitely heavy. It is bounced off by bounciness alone, as static geometry is.
+is never falling and never asleep, and its contacts and joints treat it as infinitely heavy. It is bounced off by
+bounciness alone, as static geometry is.
 
 - **What is felt.** `PhysicsSystem` steps kinematic bodies before the others (`KinematicMotion.h`), and the solver
   reads the step's record (`RigidBody::KinematicStep`): the velocities the body has now, plus any move of its
@@ -87,8 +88,9 @@ is never falling and never asleep, and its contacts and joints treat it as infin
   A write faster than `maxCarriedSpeed` (40 m/s) or `maxCarriedTurnRate` (2000 degrees per second) is a teleport and
   carries nothing; the velocity fields have no limit.
 - **Riders keep their momentum.** A platform that stops or starts downward faster than gravity leaves what stood on
-  it in flight. Friction carries a rider sideways up to its limit. On a turning platform the solver gives each
-  contact the arc the other side's center moves along (`arcOf`), or a rider would creep outward.
+  it in flight. Friction carries a rider sideways up to its limit. Where a kinematic body turns about the contact
+  normal, as under a rider on a turntable, the solver gives the contact the arc the other side's center moves along
+  (`arcOf`), or the rider would creep outward.
   A spin of more than a whole turn a tick turns nothing.
 - **Sweeping.** Its motion stretches its broad-phase bounds as a velocity does, so a fast pusher meets a thin body
   and a fast body meets a thin moving wall. Rotation is not swept, and neither is a first written move.
@@ -99,16 +101,16 @@ is never falling and never asleep, and its contacts and joints treat it as infin
 - **Pairs.** Against static geometry or another kinematic body it is not tested, as two static colliders are not:
   no response and no events. A joint between it and static geometry or the world holds nothing.
 - **Islands and sleep.** It joins no islands. What touches a moving one does not fall asleep, and
-  `CollisionSystem::wakeKinematicNeighbors` wakes the sleepers by one that moves, changes or is removed. Bodies on a
-  still one sleep as on the ground.
+  `CollisionSystem::wakeKinematicNeighbors` wakes the sleepers by one that moves, changes or is removed, and a move of
+  one that owns a hinge wakes what hangs from it. Bodies on a still one sleep as on the ground.
 
 ### Broad phase and islands
 
 `CollisionSystem` sweeps and prunes in minX order. Each collider's bounds are stretched by its body's velocity, so a
 pair that meets within the tick is found before it overlaps. Each edge scans forward only and tests a pair once,
-from its lower-indexed edge, when either side is dynamic (a body that is not kinematic). A pair whose colliders resolve to the same rigid body, or
-where one object is an ancestor of the other, is skipped before the narrow phase, and so is a pair whose layers do
-not collide and a pair a joint keeps apart (see [Joints](#joints)).
+from its lower-indexed edge, when either side is dynamic (a body that is not kinematic). A pair whose colliders
+resolve to the same rigid body, or where one object is an ancestor of the other, is skipped before the narrow phase,
+and so is a pair whose layers do not collide and a pair a joint keeps apart (see [Joints](#joints)).
 
 The narrow phase is not symmetric in its arguments, so each dynamic side asks `collisions::intersects` with itself
 first and keeps its own answer and GJK's final simplex (`OverlapWitness`). A pair neither side sees overlapping is
@@ -116,7 +118,8 @@ asked whether it `approaches`: with the two sweeps against each other, and with 
 standing still, since a body about to be stopped by its own support no longer moves with what falls onto it.
 
 An island is the bodies linked by dynamic-vs-dynamic hits, by one body's hierarchy or by a joint between them; static
-and kinematic colliders link nothing. An island may hold joints and no contacts, so a jointed assembly in free fall is still solved.
+and kinematic colliders link nothing. An island may hold joints and no contacts, so a jointed
+assembly in free fall is still solved.
 A trigger pair is recorded for events and gets no response. Each island's pairs are ordered by the lower of their two
 bounding-box minY values (the bounds stretched by the tick's sweep), lowest first, so the solver's passes run up and
 down a stack and the order does not depend on where along x a body sits. With OpenMP the narrow phase runs per sweep
@@ -231,7 +234,7 @@ What the constraints are made of:
   other points so a box landing flat rises without spin. The speed struck at leaves out the gravity the tick added, or
   a perfect bounce would climb. Friction and points bounced together could still hand a tumbling box energy, so a body
   that bounced off static geometry and is linked to nothing that moves is scaled back to the kinetic energy it struck
-  with (`limitBounceEnergy`), as seen from the fastest kinematic surface it touches; a body that bounces off another
+  with (`limitBounceEnergy`), as seen from the fastest kinematic surface it bounces off; a body that bounces off another
   dynamic body is not held so. A point so bounced starts from no
   cached impulse, caches none (it is reported as bounce impulse) and holds nothing up. The bounce is made where the
   body is found, so it can turn back short of the surface by up to one tick's travel.

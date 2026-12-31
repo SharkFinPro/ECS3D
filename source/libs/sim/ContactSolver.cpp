@@ -92,8 +92,6 @@ namespace {
     // Units and radians per tick.
     glm::vec3 velocity{ 0 };
     glm::vec3 spin{ 0 };
-    // A kinematic body's turn over the tick, when it turns.
-    std::optional<glm::quat> turning;
     // The move out of overlap, kept apart from the velocity so it adds no speed.
     glm::vec3 push{ 0 };
     glm::vec3 turn{ 0 };
@@ -103,7 +101,7 @@ namespace {
     glm::vec3 gravity{ 0 };
     bool resting = false;
     bool bouncedOffStatic = false;
-    // The fastest velocity of the static or kinematic surfaces it touches this tick.
+    // The fastest velocity of the static or kinematic surfaces it bounces off this tick.
     glm::vec3 surface{ 0 };
     // Touches or is jointed to another moving body.
     bool linked = false;
@@ -224,18 +222,21 @@ namespace {
     return body.inverseMass == 0.0f;
   }
 
-  // Where a turning kinematic body takes the point this tick, less where its spin would in a straight line. Without
-  // it a rider would creep outward on a turntable.
-  [[nodiscard]] glm::vec3 arcOf(const SolverBody& body, const glm::vec3& position)
+  // Where a kinematic body turning about the normal takes the point this tick, less where its spin would in a straight
+  // line: without it a rider would creep outward on a turntable. A turn across the normal, as a roller's, carries
+  // nothing around.
+  [[nodiscard]] glm::vec3 arcOf(const SolverBody& body, const glm::vec3& position, const glm::vec3& normal)
   {
-    if (!body.turning)
+    const auto about = normal * glm::dot(body.spin, normal);
+    const float angle = glm::length(about);
+    if (!isFixed(body) || !(angle > 0.0f))
     {
       return glm::vec3(0);
     }
 
     const auto arm = position - body.center;
 
-    return *body.turning * arm - arm - glm::cross(body.spin, arm);
+    return glm::angleAxis(angle, about / angle) * arm - arm - glm::cross(about, arm);
   }
 
   [[nodiscard]] glm::vec3 velocityAt(const SolverBody& body, const glm::vec3& arm)
@@ -743,10 +744,6 @@ namespace {
 
       side.velocity = step->motion;
       side.spin = step->turn;
-      if (const float angle = glm::length(step->turn); angle > 0.0f)
-      {
-        side.turning = glm::angleAxis(angle, step->turn / angle);
-      }
     }
 
     void addConstraint(const ContactPair& pair, const ContactSolver::Cache& previous)
@@ -799,8 +796,8 @@ namespace {
       const float leverShare = leverShareOf(constraint);
       constraint.pointCount = std::min(contactPoints.size(), constraint.points.size());
       const float deepest = deepestOf(pair.contact, constraint.pointCount);
-      constraint.curved = body.turning || other.turning;
-      constraint.arc = arcOf(body, other.center) - arcOf(other, body.center);
+      constraint.arc = arcOf(body, other.center, constraint.normal) - arcOf(other, body.center, constraint.normal);
+      constraint.curved = constraint.arc != glm::vec3(0);
       // Only a moving body's levers are drawn in: a kinematic body moves at its true ones.
       const float share = isFixed(body) ? 1.0f : leverShare;
       const float otherShare = isFixed(other) ? 1.0f : leverShare;
@@ -876,7 +873,7 @@ namespace {
         const auto& point = constraint.points[i];
         moving.bouncedOffStatic = moving.bouncedOffStatic || point.bounced;
         const auto surface = velocityAt(fixed, point.position - fixed.center);
-        if (glm::dot(surface, surface) > glm::dot(moving.surface, moving.surface))
+        if (point.bounced && glm::dot(surface, surface) > glm::dot(moving.surface, moving.surface))
         {
           moving.surface = surface;
         }
@@ -899,7 +896,7 @@ namespace {
 
     // Friction and the points bounced together can hand a tumbling body more energy than it struck with. A body that
     // bounced off static geometry and is linked to nothing that moves is held to what it came with, by taking only
-    // the share of the solve's change that keeps its kinetic energy there, as seen from the surface it met.
+    // the share of the solve's change that keeps its kinetic energy there, as seen from the surface it bounced off.
     void limitBounceEnergy(SolverBody& side) const
     {
       if (!side.bouncedOffStatic || side.linked)
@@ -1691,13 +1688,7 @@ namespace {
     // starts with the body below carrying it too.
     void settleOnSupports(const bool pushes)
     {
-      std::vector<bool> grounded(m_bodies.size(), false);
-      grounded[0] = true;
-      // A body locked along y holds what is on it as the ground does.
-      for (size_t i = 1; i < m_bodies.size(); ++i)
-      {
-        grounded[i] = isFixed(m_bodies[i]) || (m_bodies[i].lockedMovement & axisLock::y) != 0;
-      }
+      auto grounded = groundedAtStart();
 
       for (auto& constraint : m_constraints)
       {
@@ -1719,6 +1710,20 @@ namespace {
           grounded[above] = true;
         }
       }
+    }
+
+    // Which bodies already hold what is on them as the ground does.
+    [[nodiscard]] std::vector<bool> groundedAtStart() const
+    {
+      std::vector<bool> grounded(m_bodies.size(), false);
+      grounded[0] = true;
+      // A body locked along y holds as one that is fixed.
+      for (size_t i = 1; i < m_bodies.size(); ++i)
+      {
+        grounded[i] = isFixed(m_bodies[i]) || (m_bodies[i].lockedMovement & axisLock::y) != 0;
+      }
+
+      return grounded;
     }
 
     // Stops the upper body of the contact against the lower one, which is not moved. Returns the contact's load.

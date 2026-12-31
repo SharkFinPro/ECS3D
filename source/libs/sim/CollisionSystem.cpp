@@ -149,6 +149,13 @@ namespace {
     return body != nullptr;
   }
 
+  // Whether box meets bounds grown by low and high, but for the far side along x, which the caller's order covers.
+  bool reachedBy(const BoundingBox& box, const BoundingBox& bounds, const glm::vec3& low, const glm::vec3& high)
+  {
+    return box.maxX >= bounds.minX + low.x && box.maxY >= bounds.minY + low.y && box.minY <= bounds.maxY + high.y &&
+           box.maxZ >= bounds.minZ + low.z && box.minZ <= bounds.maxZ + high.z;
+  }
+
   bool isFinite(const glm::vec3& v)
   {
     return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
@@ -289,6 +296,7 @@ void CollisionSystem::gatherJoints(const ObjectManager& objectManager,
     const auto* frame = frameOf(link);
     const uint64_t frameStamp = frame ? frame->getWorldUpdateID() : 0;
     const auto& transform = *componentAccess::own<Transform>(*link.owner, ComponentType::transform);
+    const uint64_t ownerStamp = transform.getWorldUpdateID();
     const auto connectedId = link.connected ? link.connected->getUUID() : uuids::uuid{};
     const auto found = m_jointBindings.find(link.joint);
     if (found != m_jointBindings.end() && found->second.ownerId == link.owner->getUUID() &&
@@ -298,6 +306,9 @@ void CollisionSystem::gatherJoints(const ObjectManager& objectManager,
       // A static or kinematic frame that moved takes the joint's body with it, which may be asleep.
       link.frameMoved = !collisions::isDynamic(link.otherBody.get()) && found->second.frameStamp != frameStamp;
       found->second.frameStamp = frameStamp;
+      // A kinematic owner that was teleported is not moving, yet has left what it holds.
+      link.ownerMoved = link.body && link.body->isKinematic() && found->second.ownerStamp != ownerStamp;
+      found->second.ownerStamp = ownerStamp;
       continue;
     }
 
@@ -309,6 +320,7 @@ void CollisionSystem::gatherJoints(const ObjectManager& objectManager,
     binding.axis = link.axis;
     binding.frameBody = link.otherBody.get();
     binding.frameStamp = frameStamp;
+    binding.ownerStamp = ownerStamp;
     binding.localAnchor = worldAnchorOf(transform, link.anchor);
     binding.localAxis = worldAxisOf(transform, link.axis);
     const auto reference = perpendicularTo(binding.localAxis);
@@ -388,6 +400,11 @@ bool CollisionSystem::isJointedPair(const CollisionEdge& a, const CollisionEdge&
 
 RigidBody* CollisionSystem::carriedSleeperOf(const JointLink& link)
 {
+  if (link.ownerMoved && link.otherBody && link.otherBody->isAsleep())
+  {
+    return link.otherBody.get();
+  }
+
   for (const auto& [mover, sleeper] : { std::pair{ link.body.get(), link.otherBody.get() },
                                         std::pair{ link.otherBody.get(), link.body.get() } })
   {
@@ -400,6 +417,28 @@ RigidBody* CollisionSystem::carriedSleeperOf(const JointLink& link)
   return nullptr;
 }
 
+RigidBody* CollisionSystem::sleeperToWake(const JointLink& link)
+{
+  if (link.frameMoved && link.body && link.body->isAsleep())
+  {
+    return link.body.get();
+  }
+
+  // A moving or teleported kinematic side takes what it is hinged to with it.
+  if (auto* carried = carriedSleeperOf(link))
+  {
+    return carried;
+  }
+
+  if (!collisions::isDynamic(link.body.get()) || !collisions::isDynamic(link.otherBody.get()) ||
+      link.body->isAsleep() == link.otherBody->isAsleep())
+  {
+    return nullptr;
+  }
+
+  return link.body->isAsleep() ? link.body.get() : link.otherBody.get();
+}
+
 void CollisionSystem::wakeJointedSleepers(const float dt)
 {
   // A woken group can hold a body another hinge joins to a sleeper, so go on until none is left.
@@ -408,29 +447,11 @@ void CollisionSystem::wakeJointedSleepers(const float dt)
     woke = false;
     for (const auto& link : m_jointLinks)
     {
-      if (link.frameMoved && link.body && link.body->isAsleep())
+      if (auto* sleeper = sleeperToWake(link))
       {
-        wakeGroup(*link.body, dt);
+        wakeGroup(*sleeper, dt);
         woke = true;
-        continue;
       }
-
-      // A moving kinematic side takes what it is hinged to with it.
-      if (auto* carried = carriedSleeperOf(link))
-      {
-        wakeGroup(*carried, dt);
-        woke = true;
-        continue;
-      }
-
-      if (!collisions::isDynamic(link.body.get()) || !collisions::isDynamic(link.otherBody.get()) ||
-          link.body->isAsleep() == link.otherBody->isAsleep())
-      {
-        continue;
-      }
-
-      wakeGroup(link.body->isAsleep() ? *link.body : *link.otherBody, dt);
-      woke = true;
     }
   }
 }
@@ -1364,8 +1385,7 @@ void CollisionSystem::wakeSleepersIn(const Disturbance& disturbance,
   {
     const auto& edge = *next->second;
     const auto& box = edge.collider->getBoundingBox();
-    if (edge.body->isAsleep() && box.maxX >= bounds.minX + low.x && box.maxY >= bounds.minY + low.y &&
-        box.minY <= bounds.maxY + high.y && box.maxZ >= bounds.minZ + low.z && box.minZ <= bounds.maxZ + high.z &&
+    if (edge.body->isAsleep() && reachedBy(box, bounds, low, high) &&
         collisions::layersCollide(region.layer, region.mask, edge.collider->getLayer(), edge.collider->getMask()))
     {
       wakeGroup(*edge.body, dt);

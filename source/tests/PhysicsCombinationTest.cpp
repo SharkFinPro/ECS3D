@@ -177,6 +177,42 @@ TEST(PhysicsCombination, ASidewaysPlatformCarriesTheBallItBouncesWithoutTakingIt
   EXPECT_GT(ball.speed().x, 5.0f);
 }
 
+// A surface the ball only touches is not what its bounce is measured against.
+TEST(PhysicsCombination, ABouncyBallBouncesOffTheFloorTheSameBesideAKinematicBodyItOnlyTouches)
+{
+  for (const bool spinning : { false, true })
+  {
+    SCOPED_TRACE(spinning);
+    World world;
+    const glm::vec3 position(-0.99f, 0.501f, 0);
+    const auto beside = spinning ? world.wheel("Beside", position, 2.0f)
+                                 : world.box("Beside", position, { 0.5f, 2, 2 }, 2.0f);
+    beside.body->setKinematic(true);
+    beside.body->setFriction(0.0f);
+    if (spinning)
+    {
+      beside.body->setAngularVelocity({ 0, 0, -180 });
+    }
+    else
+    {
+      beside.body->setVelocity(glm::vec3(0, -8, 0) * tick);
+    }
+    // The step records what the solve is to see before the ball arrives.
+    world.step();
+
+    // Slow enough beside the spinner to still touch it where the bounce is solved.
+    const float speed = spinning ? 5.0f : 10.0f;
+    const auto ball = world.wheel("Ball", { 0, 0.501f, 0 }, 2.0f);
+    colliderOf(ball)->setBounciness(1.0f);
+    ball.body->setFriction(0.0f);
+    ball.body->setVelocity(glm::vec3(0, -speed, 0) * tick);
+
+    world.step();
+
+    EXPECT_NEAR(ball.speed().y, speed, 0.1f * speed);
+  }
+}
+
 TEST(PhysicsCombination, ATumblingBouncyCubeGainsNoEnergyWithAnyAxisLocked)
 {
   struct Locks {

@@ -129,6 +129,22 @@ TEST(RigidBodyKinematic, ASleeperHingedToAMovingOneWakesInTheSameTick)
   EXPECT_FALSE(owner.body->isAsleep());
 }
 
+TEST(RigidBodyKinematic, ASleeperHangingFromOneThatIsTeleportedWakes)
+{
+  World world(false);
+  const auto carrier = Part{ fixtures::addObject(world.scene, "Carrier"), nullptr };
+  fixtures::addRigidBody(carrier.object)->setKinematic(true);
+  const auto arm = cube(world, "Arm", { 0, -2, 0 });
+  hinge(carrier, arm.object->getUUID(), { 0, 0, 0 }, { 0, 0, 1 });
+  world.run(100);
+  ASSERT_TRUE(arm.body->isAsleep());
+
+  transformOf(carrier.object)->moveWorld({ 10, 0, 0 });
+  world.step();
+
+  EXPECT_FALSE(arm.body->isAsleep());
+}
+
 TEST(RigidBodyKinematic, AMovingTriggerWakesNothing)
 {
   for (const bool trigger : { true, false })

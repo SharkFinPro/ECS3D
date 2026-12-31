@@ -203,6 +203,8 @@ private:
     bool collideConnected = false;
     // The static frame the hinge holds to moved since last tick.
     bool frameMoved = false;
+    // The kinematic owner was moved since last tick.
+    bool ownerMoved = false;
   };
 
   // The pose a hinge holds, from the tick it was first solved in, and the impulses it ended the last tick with. The
@@ -217,6 +219,8 @@ private:
     const RigidBody* frameBody = nullptr;
     // The frame's Transform::getWorldUpdateID when last read, to tell a static frame moved.
     uint64_t frameStamp = 0;
+    // The same for the owner's transform, read only for a kinematic owner.
+    uint64_t ownerStamp = 0;
     glm::vec3 localAnchor{ 0 };
     glm::vec3 localAxis{ 1, 0, 0 };
     glm::vec3 ownerReference{ 1, 0, 0 };
@@ -327,7 +331,10 @@ private:
   // awake body and a sleeping one.
   void wakeJointedSleepers(float dt);
 
-  // The sleeping side of a joint whose other side is a moving kinematic body, if it has one.
+  // The side of a joint that has to wake, if either has.
+  [[nodiscard]] static RigidBody* sleeperToWake(const JointLink& link);
+
+  // The sleeping side of a joint whose other side is a moving or moved kinematic body, if it has one.
   [[nodiscard]] static RigidBody* carriedSleeperOf(const JointLink& link);
 
   [[nodiscard]] bool isJointedPair(const CollisionEdge& a, const CollisionEdge& b) const;

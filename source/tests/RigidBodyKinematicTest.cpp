@@ -6,6 +6,7 @@
 #include "bindings/BindingContext.h"
 #include "bindings/RigidBodyBindings.h"
 
+#include <glm/gtc/constants.hpp>
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 #include <algorithm>
@@ -446,6 +447,52 @@ TEST(RigidBodyKinematic, UnderADynamicBodyItIsCarriedAlongAndMovesByItsOwnVeloci
   EXPECT_NEAR(child.position().z, 2.0f, 0.1f);
   EXPECT_NEAR(rider.position().x, child.position().x, 0.3f);
   EXPECT_NEAR(rider.position().y, child.position().y + 0.75f, 0.02f);
+}
+
+TEST(RigidBodyKinematic, ReleasedInFrontOfAThinWallItDoesNotGoThrough)
+{
+  World world(false);
+  const auto wall = addObject(world.scene, "Wall", { 0, 0, 0 }, { 0.05f, 2, 2 });
+  fixtures::addBoxCollider(wall);
+  const auto ball = world.wheel("Ball", { -3, 0, 0 }, 1.0f);
+  ball.body->setDoGravity(false);
+  ball.body->setKinematic(true);
+  drive(ball, { 100, 0, 0 });
+  world.run(2);
+  ASSERT_NEAR(ball.position().x, -1.0f, 1e-3f);
+
+  ball.body->setKinematic(false);
+  world.run(5);
+
+  EXPECT_LT(ball.position().x, 0.0f);
+}
+
+TEST(RigidBodyKinematic, ARollerCarriesAPlankWithoutSinkingIt)
+{
+  World world(false);
+  const auto roller = addObject(world.scene, "Roller", { 0, 0, 0 }, { 1, 1, 1 });
+  fixtures::addCylinderCollider(roller, 1.0f, 4.0f);
+  transformOf(roller)->setRotation({ 90, 0, 0 });
+  const auto rollerBody = fixtures::addRigidBody(roller);
+  rollerBody->setKinematic(true);
+  rollerBody->setAngularVelocity({ 0, 0, 360 });
+  const auto plank = world.box("Plank", { 0, 1.25f, 0 }, { 20, 0.25f, 1 }, 2.0f);
+  plank.body->setLockedRotation(axisLock::all);
+  world.run(50);
+
+  float lowest = plank.position().y;
+  float fastest = 0.0f;
+  for (int i = 0; i < 50; ++i)
+  {
+    world.step();
+    lowest = std::min(lowest, plank.position().y);
+    fastest = std::max(fastest, std::fabs(plank.speed().y));
+  }
+
+  EXPECT_GT(lowest, 1.248f);
+  EXPECT_LT(fastest, 0.05f);
+  // The top of the roller moves towards -x at a turn a second.
+  EXPECT_NEAR(plank.speed().x, -glm::two_pi<float>(), 0.1f);
 }
 
 TEST(RigidBodyKinematic, AMoveForgottenCarriesNothing)

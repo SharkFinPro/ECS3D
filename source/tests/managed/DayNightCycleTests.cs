@@ -327,6 +327,18 @@ public class DayNightCycleTests : StarterWorldFixture
   }
 
   [Fact]
+  public void ALightWithAKinematicBody_IsNotWarnedAbout()
+  {
+    var cycle = NewCycle(0.25f);
+    FakeNatives.Set("RigidBody.has", true);
+    FakeNatives.Set("RigidBody.getKinematic", true);
+
+    cycle.fixedUpdate(0.02f);
+
+    Assert.Empty(_world.Warnings);
+  }
+
+  [Fact]
   public void ALightWithARigidBody_WarnsOnceThatPhysicsAndTheScriptFight()
   {
     var cycle = NewCycle(0.25f);

@@ -130,11 +130,7 @@ bool PlayerSession::run(ScriptRunner& runner)
     if (joined)
     {
       const auto status = runner.update(view());
-      sendInput(runner);
-      for (const auto& command : runner.takeEditorCommands())
-      {
-        sendEditorCommand(command);
-      }
+      sendCommands(runner);
 
       if (status == ScriptRunner::Status::failed)
       {
@@ -272,6 +268,15 @@ View PlayerSession::view() const
 {
   const auto scene = m_sceneManager->getCurrentScene();
   return { scene ? scene->getObjectManager().get() : nullptr, m_soundsHeard };
+}
+
+void PlayerSession::sendCommands(ScriptRunner& runner)
+{
+  sendInput(runner);
+  for (const auto& command : runner.takeEditorCommands())
+  {
+    sendEditorCommand(command);
+  }
 }
 
 void PlayerSession::sendEditorCommand(const Command& command) const

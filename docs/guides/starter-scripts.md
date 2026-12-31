@@ -427,7 +427,7 @@ diffuse scale with it (so the scene is never fully dark), and a spot or directio
 arc's center (for a directional sun, that is the way its light travels). A directional sun's diffuse follows
 its height alone, from a fifth at the horizon to full overhead, and is off below the horizon, so it never
 lights the scene from underneath. It
-warns if the light has no `LightRenderer` (its position and sky still change) or has a `RigidBody`. On stop it
+warns if the light has no `LightRenderer` (its position and sky still change) or has a `RigidBody` that is not kinematic. On stop it
 puts the light's diffuse back.
 
 To see a time of day without playing the scene, tick Preview under DayNightCycle in the editor's Scripts panel and drag

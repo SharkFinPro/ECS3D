@@ -67,6 +67,7 @@ private:
   void applyStateDelta(const ObjectManager& objects, const net::Message& message);
   [[nodiscard]] View view() const;
   void sendInput(ScriptRunner& runner);
+  void sendCommands(ScriptRunner& runner);
   void sendEditorCommand(const Command& command) const;
 };
 

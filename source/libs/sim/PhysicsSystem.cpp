@@ -131,7 +131,7 @@ void PhysicsSystem::fixedUpdate(const ObjectManager& objectManager, const float 
     const auto transform = object->findComponent<Transform>(ComponentType::transform);
 
     // A body instance another object took over is that object's to integrate.
-    if (!rigidBody || !transform || rigidBody->getOwner() != object || rigidBody->isKinematic())
+    if (!transform || !integrates(*object, rigidBody))
     {
       continue;
     }
@@ -159,6 +159,11 @@ void PhysicsSystem::fixedUpdate(const ObjectManager& objectManager, const float 
     rigidBody->setSkippedStep(false);
     step(unswept, *rigidBody, *transform, poses, dt);
   }
+}
+
+bool PhysicsSystem::integrates(const Object& object, const RigidBody* body)
+{
+  return body && body->getOwner() == &object && !body->isKinematic();
 }
 
 void PhysicsSystem::stepKinematic(const Object& object, const float dt)
