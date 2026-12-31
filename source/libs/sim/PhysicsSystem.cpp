@@ -2,6 +2,7 @@
 #include "CenterOfMass.h"
 #include "ComponentAccess.h"
 #include "InertiaTensor.h"
+#include "KinematicMotion.h"
 #include "UnsweptMotion.h"
 #include <objects/Object.h>
 #include <objects/ObjectManager.h>
@@ -117,6 +118,12 @@ void PhysicsSystem::fixedUpdate(const ObjectManager& objectManager, const float 
   const auto objects = objectsInListOrder(objectManager, ComponentType::rigidBody);
   const auto poses = posesOfPushedBodies(objects);
 
+  // Kinematic bodies first, so a dynamic body's unswept move test sees them where this tick leaves them.
+  for (const auto* object : objects)
+  {
+    stepKinematic(*object, dt);
+  }
+
   // In list order: a body's unswept move test sees the bodies stepped before it where they moved to.
   for (const auto* object : objects)
   {
@@ -124,7 +131,7 @@ void PhysicsSystem::fixedUpdate(const ObjectManager& objectManager, const float 
     const auto transform = object->findComponent<Transform>(ComponentType::transform);
 
     // A body instance another object took over is that object's to integrate.
-    if (!rigidBody || !transform || rigidBody->getOwner() != object)
+    if (!transform || !integrates(*object, rigidBody))
     {
       continue;
     }
@@ -152,6 +159,30 @@ void PhysicsSystem::fixedUpdate(const ObjectManager& objectManager, const float 
     rigidBody->setSkippedStep(false);
     step(unswept, *rigidBody, *transform, poses, dt);
   }
+}
+
+bool PhysicsSystem::integrates(const Object& object, const RigidBody* body)
+{
+  return body && body->getOwner() == &object && !body->isKinematic();
+}
+
+void PhysicsSystem::stepKinematic(const Object& object, const float dt)
+{
+  const auto body = object.findComponent<RigidBody>(ComponentType::rigidBody);
+  const auto transform = object.findComponent<Transform>(ComponentType::transform);
+  const auto* collider = componentAccess::own<Collider>(object, ComponentType::collider);
+  if (!body || !body->isKinematic() || !transform || body->getOwner() != &object || (collider && collider->isTerrain()))
+  {
+    return;
+  }
+
+  body->clearPendingForces();
+  body->wake();
+  body->setFalling(false);
+  body->setNextFalling(false);
+  body->setSupportNormal(glm::vec3(0));
+  body->setNextSupportNormal(glm::vec3(0));
+  kinematicMotion::step(*body, *transform, dt);
 }
 
 PhysicsSystem::Poses PhysicsSystem::posesOfPushedBodies(const std::vector<Object*>& objects)

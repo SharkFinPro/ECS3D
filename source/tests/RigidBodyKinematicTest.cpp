@@ -1,0 +1,439 @@
+#include "KinematicFixtures.h"
+#include "KinematicMotion.h"
+
+#include <glm/gtc/constants.hpp>
+#include <gtest/gtest.h>
+#include <nlohmann/json.hpp>
+#include <algorithm>
+#include <cmath>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace {
+  using fixtures::addObject;
+  using fixtures::expectNear;
+  using fixtures::transformOf;
+  using namespace hingeFixtures;
+  using namespace kinematicFixtures;
+}
+
+TEST(RigidBodyKinematic, ForcesGravityContactsLocksAndDampingLeaveItAsItsOwnerHasIt)
+{
+  World world(false);
+  const auto platform = platformIn(world);
+  platform.body->setLockedMovement(axisLock::all);
+  platform.body->setLockedRotation(axisLock::all);
+  platform.body->setLinearDamping(5.0f);
+  platform.body->setCenterOfMass({ 3, 0, 0 });
+  drive(platform, { 1, 2, 3 });
+  platform.body->addPendingForce({ 100, 100, 100 }, { 1, 0, 0 }, ForceMode::velocityChange);
+  const auto heavy = world.box("Heavy", { 0, 2, 0 }, glm::vec3(0.5f), 1000.0f);
+
+  world.run(101);
+
+  // A velocity moves it from the step after it is first seen.
+  expectNear(platform.position(), glm::vec3(1, 2, 3) * (100.0f * tick), 1e-3f);
+  expectNear(platform.body->getVelocity(), glm::vec3(1, 2, 3) * tick, 1e-6f);
+  EXPECT_EQ(platform.body->getAngularVelocity(), glm::vec3(0));
+  EXPECT_FALSE(platform.body->isFalling());
+  EXPECT_NEAR(heavy.position().y - platform.position().y, 1.0f, 0.01f);
+}
+
+TEST(RigidBodyKinematic, TurnsAboutItsTransformWhateverItsCenterOfMass)
+{
+  World world(false);
+  const auto platform = platformIn(world);
+  platform.body->setCenterOfMass({ 1, 0, 0 });
+  platform.body->setAngularVelocity({ 0, 90, 0 });
+
+  world.run(51);
+
+  expectNear(platform.position(), { 0, 0, 0 }, 1e-5f);
+  expectNear(platform.orientation() * glm::vec3(1, 0, 0), { 0, 0, -1 }, 1e-3f);
+}
+
+TEST(RigidBodyKinematic, CarriesRidersUpAndDownAtTheirHeight)
+{
+  for (const float speed : { 2.0f, -2.0f, 10.0f, -10.0f })
+  {
+    SCOPED_TRACE(speed);
+    Elevator elevator;
+    const auto resting = heightsAbove(elevator.platform, elevator.riders);
+
+    drive(elevator.platform, { 0, speed, 0 });
+    elevator.world.run(75);
+
+    EXPECT_LT(worstHeightChange(elevator.world, elevator.platform, elevator.riders, resting, 100), 0.01f);
+    for (const auto& rider : elevator.riders)
+    {
+      EXPECT_NEAR(rider.speed().y, speed, 0.05f);
+      EXPECT_FALSE(rider.body->isFalling());
+    }
+  }
+}
+
+TEST(RigidBodyKinematic, KeepsRidersOnAsItSpeedsUpAndSlowsGentlerThanGravity)
+{
+  for (const float direction : { 1.0f, -1.0f })
+  {
+    SCOPED_TRACE(direction);
+    Elevator elevator;
+    const auto resting = heightsAbove(elevator.platform, elevator.riders);
+
+    // 20 units a second each second, up to 10 and back to none.
+    float worst = 0.0f;
+    for (int i = 1; i <= 75; ++i)
+    {
+      const int step = i <= 25 ? i : (i <= 50 ? 25 : 75 - i);
+      drive(elevator.platform, { 0, direction * 0.4f * static_cast<float>(step), 0 });
+      worst = std::max(worst, worstHeightChange(elevator.world, elevator.platform, elevator.riders, resting, 1));
+    }
+    worst = std::max(worst, worstHeightChange(elevator.world, elevator.platform, elevator.riders, resting, 50));
+
+    EXPECT_LT(worst, 0.01f);
+  }
+}
+
+TEST(RigidBodyKinematic, ARiderKeepsItsMomentumWhenThePlatformStopsDeadAndLandsWithoutBouncing)
+{
+  Elevator elevator;
+  const auto resting = heightsAbove(elevator.platform, elevator.riders);
+  drive(elevator.platform, { 0, 10, 0 });
+  elevator.world.run(75);
+
+  drive(elevator.platform, { 0, 0, 0 });
+  const float thrown = worstHeightChange(elevator.world, elevator.platform, elevator.riders, resting, 150);
+
+  // 10 units a second carries about 10 * 10 / (2 * 49) = 1 unit on.
+  EXPECT_GT(thrown, 0.8f);
+  EXPECT_LT(worstHeightChange(elevator.world, elevator.platform, elevator.riders, resting, 50), 0.02f);
+}
+
+TEST(RigidBodyKinematic, FrictionCarriesABoxSidewaysUpToItsLimit)
+{
+  World world(false);
+  const auto platform = platformIn(world, { 40, 0.5f, 6 });
+  const auto box = cube(world, "Box", { 0, 1, 0 });
+  world.run(50);
+
+  // 10 units a second each second is well under 0.5 * 49.
+  for (int i = 1; i <= 25; ++i)
+  {
+    drive(platform, { 0.2f * static_cast<float>(i), 0, 0 });
+    world.step();
+  }
+  world.run(25);
+  const float offset = box.position().x - platform.position().x;
+  world.run(100);
+
+  EXPECT_NEAR(box.position().x - platform.position().x, offset, 0.01f);
+  EXPECT_LT(std::fabs(offset), 0.3f);
+  EXPECT_NEAR(box.speed().x, 5.0f, 0.01f);
+
+  // All at once the box is left behind until friction catches it up.
+  const float before = box.position().x - platform.position().x;
+  drive(platform, { 25, 0, 0 });
+  world.run(100);
+
+  EXPECT_LT(box.position().x - platform.position().x, before - 4.0f);
+  EXPECT_NEAR(box.speed().x, 25.0f, 0.1f);
+}
+
+TEST(RigidBodyKinematic, ATurntableCarriesABoxAtItsRim)
+{
+  World world(false);
+  const auto platform = platformIn(world);
+  const auto box = cube(world, "Box", { 4, 1, 0 });
+  world.run(50);
+  platform.body->setAngularVelocity({ 0, 90, 0 });
+  world.run(25);
+  const auto local = glm::inverse(platform.orientation()) * (box.position() - platform.position());
+
+  world.run(400);
+
+  const auto after = glm::inverse(platform.orientation()) * (box.position() - platform.position());
+  expectNear(after, local, 0.05f);
+  EXPECT_NEAR(box.body->getAngularVelocity().y, 90.0f, 0.5f);
+}
+
+TEST(RigidBodyKinematic, PushesARowOfBoxesWithoutBeingSlowedOrEnteringThem)
+{
+  World world;
+  const auto pusher = platformIn(world, { 0.5f, 1, 2 }, { -4, 1.05f, 0 });
+  const std::vector<Part> row{ cube(world, "A", { -2, 0.5f, 0 }), cube(world, "B", { -0.8f, 0.5f, 0 }),
+                               cube(world, "C", { 0.4f, 0.5f, 0 }) };
+  drive(pusher, { 4, 0, 0 });
+
+  world.run(201);
+
+  EXPECT_NEAR(pusher.position().x, 12.0f, 1e-3f);
+  float behind = pusher.position().x;
+  float room = 1.0f;
+  for (const auto& box : row)
+  {
+    EXPECT_GT(box.position().x - behind, room - 0.02f);
+    EXPECT_LT(std::fabs(box.position().z), 0.5f);
+    behind = box.position().x;
+  }
+}
+
+TEST(RigidBodyKinematic, AScriptWritingItsTransformCarriesAsAVelocityDoes)
+{
+  World driven(false);
+  World written(false);
+  const auto drivenPlatform = platformIn(driven);
+  const auto writtenPlatform = platformIn(written);
+  const auto drivenBox = cube(driven, "Box", { 0, 1, 0 });
+  const auto writtenBox = cube(written, "Box", { 0, 1, 0 });
+  driven.run(50);
+  written.run(50);
+
+  const glm::vec3 perSecond(3, 2, 0);
+  drive(drivenPlatform, perSecond);
+  for (int i = 0; i < 100; ++i)
+  {
+    driven.step();
+    transformOf(writtenPlatform.object)->moveWorld(perSecond * tick);
+    written.step();
+  }
+
+  // A written move is felt once it has happened, so the box trails it by the tick it started in.
+  const auto drivenOffset = drivenBox.position() - drivenPlatform.position();
+  const auto writtenOffset = writtenBox.position() - writtenPlatform.position();
+  expectNear(writtenOffset, drivenOffset - glm::vec3(3 * tick, 0, 0), 0.02f);
+  expectNear(writtenBox.speed(), perSecond, 0.05f);
+}
+
+TEST(RigidBodyKinematic, ATeleportFlingsNothingAndAWriteWithinTheLimitCarries)
+{
+  World world(false);
+  const auto platform = platformIn(world, { 40, 0.5f, 40 });
+  const auto box = cube(world, "Box", { 0, 1, 0 });
+  world.run(50);
+
+  // The limit is 40 meters a second, 4 units a tick. Friction takes a tick's worth of what is carried.
+  transformOf(platform.object)->moveWorld({ 3.9f, 0, 0 });
+  world.step();
+  EXPECT_GT(box.speed().x, 0.3f);
+
+  world.run(100);
+  transformOf(platform.object)->moveWorld({ 4.1f, 0, 0 });
+  world.step();
+  EXPECT_LT(glm::length(box.speed()), 0.05f);
+
+  transformOf(platform.object)->setRotation({ 0, 120, 0 });
+  world.step();
+  EXPECT_LT(glm::length(box.speed()), 0.05f);
+}
+
+TEST(RigidBodyKinematic, CrushingABoxAgainstTheFloorStaysFinite)
+{
+  World world;
+  const auto press = platformIn(world, { 2, 0.5f, 2 }, { 0, 3, 0 });
+  const auto box = cube(world, "Box", { 0, 0.5f, 0 });
+  world.run(20);
+  drive(press, { 0, -2, 0 });
+
+  world.run(75);
+
+  EXPECT_LT(press.position().y, 1.0f);
+  EXPECT_TRUE(std::isfinite(glm::length(box.position())));
+  EXPECT_LT(glm::length(box.position()), 20.0f);
+  EXPECT_LT(glm::length(box.speed()), 60.0f);
+}
+
+TEST(RigidBodyKinematic, ASlantedPressSqueezesARestingBallOutAside)
+{
+  World world;
+  const auto press = platformIn(world, { 2, 0.3f, 2 }, { 0, 3, 0 });
+  transformOf(press.object)->setRotation({ 0, 0, 25 });
+  const auto ball = world.wheel("Ball", { 0, 0.5f, 0 }, 1.0f);
+  press.body->setFriction(0.0f);
+  ball.body->setFriction(0.0f);
+  world.run(20);
+  drive(press, { 0, -2, 0 });
+
+  world.run(55);
+
+  // The wedge moves it aside at the press speed over the tangent of the slant.
+  EXPECT_NEAR(ball.speed().x, 2.0f / std::tan(glm::radians(25.0f)), 0.3f);
+  EXPECT_GT(ball.position().y, 0.49f);
+}
+
+TEST(RigidBodyKinematic, TwoRunsOfTheSameSceneMatchBitForBit)
+{
+  const auto run = []
+  {
+    Elevator elevator;
+    drive(elevator.platform, { 2, 3, 1 });
+    elevator.platform.body->setAngularVelocity({ 0, 45, 0 });
+    elevator.world.run(100);
+
+    std::vector<glm::vec3> positions;
+    for (const auto& rider : elevator.riders)
+    {
+      positions.push_back(rider.position());
+    }
+
+    return positions;
+  };
+
+  EXPECT_EQ(run(), run());
+}
+
+TEST(RigidBodyKinematic, AFastPusherDoesNotPassThroughAThinBody)
+{
+  World world(false);
+  const auto pusher = platformIn(world, { 0.5f, 2, 2 }, { -10, 0, 0 });
+  const auto pane = world.box("Pane", { 0, 0, 0 }, { 0.05f, 1, 1 }, 1.0f);
+  pane.body->setDoGravity(false);
+  drive(pusher, { 100, 0, 0 });
+
+  world.run(25);
+
+  EXPECT_GT(pusher.position().x, 30.0f);
+  EXPECT_GT(pane.position().x, pusher.position().x + 0.5f);
+}
+
+TEST(RigidBodyKinematic, AFastBodyDoesNotPassThroughAMovingThinPlatform)
+{
+  World world(false);
+  const auto wall = platformIn(world, { 0.05f, 4, 4 }, { 4, 0, 0 });
+  const auto ball = world.wheel("Ball", { -4, 0, 0 }, 1.0f);
+  ball.body->setDoGravity(false);
+  drive(wall, { -10, 0, 0 });
+  ball.body->setVelocity({ 100 * tick, 0, 0 });
+
+  world.run(25);
+
+  EXPECT_LT(ball.position().x, wall.position().x);
+  EXPECT_NEAR(ball.speed().x, -10.0f, 0.1f);
+}
+
+TEST(RigidBodyKinematic, ATurningPaddleHitsABallOutOfItsWay)
+{
+  World world;
+  const auto paddle = platformIn(world, { 3, 0.5f, 0.2f }, { 0, 0.55f, 0 });
+  const auto ball = world.wheel("Ball", { 2.5f, 0.5f, -1.0f }, 1.0f);
+  paddle.body->setAngularVelocity({ 0, 180, 0 });
+
+  world.run(25);
+
+  EXPECT_GT(glm::length(glm::vec2(ball.speed().x, ball.speed().z)), 3.0f);
+  EXPECT_LT(glm::length(ball.speed()), 20.0f);
+  const auto local = glm::inverse(paddle.orientation()) * (ball.position() - paddle.position());
+  EXPECT_TRUE(std::fabs(local.z) > 0.65f || std::fabs(local.x) > 3.4f);
+}
+
+TEST(RigidBodyKinematic, AgainstStaticGeometryItRaisesNoEvents)
+{
+  World world;
+  platformIn(world, { 1, 1, 1 }, { 0, 0.5f, 0 });
+
+  world.step();
+
+  EXPECT_TRUE(world.collisions.getCollisionEnters().empty());
+
+  cube(world, "Box", { 1.4f, 0.5f, 0 });
+  world.step();
+
+  EXPECT_FALSE(world.collisions.getCollisionEnters().empty());
+}
+
+TEST(RigidBodyKinematic, ReleasedInFrontOfAThinWallItDoesNotGoThrough)
+{
+  World world(false);
+  const auto wall = addObject(world.scene, "Wall", { 0, 0, 0 }, { 0.05f, 2, 2 });
+  fixtures::addBoxCollider(wall);
+  const auto ball = world.wheel("Ball", { -3, 0, 0 }, 1.0f);
+  ball.body->setDoGravity(false);
+  ball.body->setKinematic(true);
+  drive(ball, { 100, 0, 0 });
+  world.run(2);
+  ASSERT_NEAR(ball.position().x, -1.0f, 1e-3f);
+
+  ball.body->setKinematic(false);
+  world.run(5);
+
+  EXPECT_LT(ball.position().x, 0.0f);
+}
+
+TEST(RigidBodyKinematic, ARollerCarriesAPlankWithoutSinkingIt)
+{
+  World world(false);
+  const auto roller = addObject(world.scene, "Roller", { 0, 0, 0 }, { 1, 1, 1 });
+  fixtures::addCylinderCollider(roller, 1.0f, 4.0f);
+  transformOf(roller)->setRotation({ 90, 0, 0 });
+  const auto rollerBody = fixtures::addRigidBody(roller);
+  rollerBody->setKinematic(true);
+  rollerBody->setAngularVelocity({ 0, 0, 360 });
+  const auto plank = world.box("Plank", { 0, 1.25f, 0 }, { 20, 0.25f, 1 }, 2.0f);
+  plank.body->setLockedRotation(axisLock::all);
+  world.run(50);
+
+  float lowest = plank.position().y;
+  float fastest = 0.0f;
+  for (int i = 0; i < 50; ++i)
+  {
+    world.step();
+    lowest = std::min(lowest, plank.position().y);
+    fastest = std::max(fastest, std::fabs(plank.speed().y));
+  }
+
+  EXPECT_GT(lowest, 1.248f);
+  EXPECT_LT(fastest, 0.05f);
+  // The top of the roller moves towards -x at a turn a second.
+  EXPECT_NEAR(plank.speed().x, -glm::two_pi<float>(), 0.1f);
+}
+
+TEST(RigidBodyKinematic, AMoveForgottenCarriesNothing)
+{
+  for (const bool forgotten : { true, false })
+  {
+    World world;
+    const auto platform = platformIn(world, { 4, 0.5f, 4 }, { 0, 0.5f, 0 });
+    const auto box = cube(world, "Box", { 0, 1.5f, 0 });
+    world.run(20);
+
+    transformOf(platform.object)->setPosition({ 0.5f, 0.5f, 0 });
+    if (forgotten)
+    {
+      kinematicMotion::forgetWrites(*world.scene.objectManager);
+    }
+    world.step();
+
+    EXPECT_EQ(std::fabs(box.speed().x) < 0.01f, forgotten) << box.speed().x;
+  }
+}
+
+TEST(RigidBodyKinematic, ASpinTooLargeToNameATurnLeavesWhatTouchesItFinite)
+{
+  World world;
+  const auto platform = platformIn(world, { 4, 0.5f, 4 }, { 0, 0.5f, 0 });
+  const auto box = cube(world, "Box", { 2, 1.5f, 0 });
+  world.run(20);
+
+  platform.body->setAngularVelocity({ 0, 1e20f, 0 });
+  world.run(20);
+
+  EXPECT_NEAR(box.position().x, 2.0f, 0.1f);
+  EXPECT_NEAR(box.position().y, 1.5f, 0.1f);
+  EXPECT_FALSE(glm::any(glm::isnan(box.speed())));
+}
+
+TEST(RigidBodyKinematic, AMoveForgottenUnderAChildWithoutABodyCarriesNothing)
+{
+  World world;
+  const auto platform = platformIn(world, { 1, 0.5f, 1 }, { 0, 0.5f, 0 });
+  const auto child = fixtures::addChildObject(world.scene, "Child", platform.object);
+  transformOf(child)->setPosition({ 3, 0, 0 });
+  const auto box = cube(world, "Box", { 0, 1.5f, 0 });
+  world.run(20);
+
+  kinematicMotion::forgetWrites(*world.scene.objectManager);
+  world.step();
+
+  EXPECT_LT(glm::length(box.speed()), 0.05f);
+}

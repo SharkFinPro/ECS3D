@@ -35,22 +35,34 @@ namespace collisions {
     return (mask & (1u << otherLayer)) != 0u && (otherMask & (1u << layer)) != 0u;
   }
 
-  // Whether contacts and forces move the body. Static geometry has none.
+  // Whether contacts and forces move the body. Static geometry has none, and a kinematic body counts as static
+  // geometry that has a velocity.
   [[nodiscard]] inline bool isDynamic(const RigidBody* body)
   {
-    return body != nullptr;
+    return body && !body->isKinematic();
   }
 
   // How far the body moves its colliders in the tick the solve is for.
   [[nodiscard]] inline glm::vec3 motionOf(const RigidBody* body)
   {
-    return body ? body->getVelocity() : glm::vec3(0);
+    if (!body)
+    {
+      return glm::vec3(0);
+    }
+
+    if (body->isKinematic())
+    {
+      return body->getKinematicStep() ? body->getKinematicStep()->motion : glm::vec3(0);
+    }
+
+    return body->getVelocity();
   }
 
-  // Whether something about the body can change what it touches.
+  // Whether something about the body can change what it touches: a dynamic body not asleep, or a kinematic one on
+  // the move.
   [[nodiscard]] inline bool isAwake(const RigidBody* body)
   {
-    return body && !body->isAsleep();
+    return isDynamic(body) ? !body->isAsleep() : body && body->isMovingKinematic();
   }
 
   // Colliders that belong to one body never touch each other: they move together, and a response between

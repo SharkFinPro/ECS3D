@@ -208,6 +208,7 @@ add_library(${PROJECT_NAME}
   objects/components/Transform.cpp
   objects/components/Transform.h
   objects/components/RigidBody.cpp
+  objects/components/RigidBodyKinematic.cpp
   objects/components/RigidBody.h
   objects/components/Script.cpp
   objects/components/Script.h

@@ -1,5 +1,6 @@
 #include "ContactSolver.h"
 #include "CenterOfMass.h"
+#include "CollisionFilters.h"
 #include "ComponentAccess.h"
 #include "PhysicsSystem.h"
 #include "UnsweptMotion.h"
@@ -145,6 +146,10 @@ namespace {
     const ContactPair* pair = nullptr;
     glm::vec3 normal{ 0 };
     std::array<glm::vec3, 2> tangents{};
+    // What a turning kinematic side adds to the velocity of the other side along its arc, past what its spin gives
+    // in a straight line. One for the whole contact, taken at the other side's center, so its points agree.
+    glm::vec3 arc{ 0 };
+    bool curved = false;
     // How much of each impulse the two sides take themselves. Less than all of it for a resting body under a
     // heavier one, whose support takes the rest.
     float share = 1.0f;
@@ -209,10 +214,27 @@ namespace {
     return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
   }
 
-  // Static geometry: no impulse moves it.
+  // Static geometry and kinematic bodies: no impulse moves them.
   [[nodiscard]] bool isFixed(const SolverBody& body)
   {
     return body.inverseMass == 0.0f;
+  }
+
+  // Where a kinematic body turning about the normal takes the point this tick, less where its spin would in a straight
+  // line: without it a rider would creep outward on a turntable. A turn across the normal, as a roller's, carries
+  // nothing around.
+  [[nodiscard]] glm::vec3 arcOf(const SolverBody& body, const glm::vec3& position, const glm::vec3& normal)
+  {
+    const auto about = normal * glm::dot(body.spin, normal);
+    const float angle = glm::length(about);
+    if (!isFixed(body) || !(angle > 0.0f))
+    {
+      return glm::vec3(0);
+    }
+
+    const auto arm = position - body.center;
+
+    return glm::angleAxis(angle, about / angle) * arm - arm - glm::cross(about, arm);
   }
 
   [[nodiscard]] glm::vec3 velocityAt(const SolverBody& body, const glm::vec3& arm)
@@ -628,8 +650,11 @@ namespace {
 
       for (size_t i = 1; i < m_bodies.size(); ++i)
       {
-        limitBounceEnergy(m_bodies[i]);
-        write(m_bodies[i]);
+        if (!isFixed(m_bodies[i]))
+        {
+          limitBounceEnergy(m_bodies[i]);
+          write(m_bodies[i]);
+        }
       }
     }
 
@@ -664,7 +689,14 @@ namespace {
       SolverBody solverBody;
       solverBody.body = body;
       solverBody.transform = transform;
-      setUpDynamic(solverBody, mass);
+      if (body->isKinematic())
+      {
+        setUpKinematic(solverBody);
+      }
+      else
+      {
+        setUpDynamic(solverBody, mass);
+      }
 
       m_bodies.push_back(solverBody);
 
@@ -696,6 +728,20 @@ namespace {
       {
         side.supportNormal = supportNormal;
       }
+    }
+
+    // Static geometry that has a velocity: no inverse mass or inertia, and never resting on anything.
+    static void setUpKinematic(SolverBody& side)
+    {
+      side.center = side.transform->getPosition();
+      const auto& step = side.body->getKinematicStep();
+      if (!step)
+      {
+        return;
+      }
+
+      side.velocity = step->motion;
+      side.spin = step->turn;
     }
 
     void addConstraint(const ContactPair& pair, const ContactSolver::Cache& previous)
@@ -748,6 +794,11 @@ namespace {
       const float leverShare = leverShareOf(constraint);
       constraint.pointCount = std::min(contactPoints.size(), constraint.points.size());
       const float deepest = deepestOf(pair.contact, constraint.pointCount);
+      constraint.arc = arcOf(body, other.center, constraint.normal) - arcOf(other, body.center, constraint.normal);
+      constraint.curved = constraint.arc != glm::vec3(0);
+      // Only a moving body's levers are drawn in: a kinematic body moves at its true ones.
+      const float share = isFixed(body) ? 1.0f : leverShare;
+      const float otherShare = isFixed(other) ? 1.0f : leverShare;
 
       for (size_t i = 0; i < constraint.pointCount; ++i)
       {
@@ -757,8 +808,8 @@ namespace {
         // further to close them.
         point.depth = leverShare < 1.0f ? std::lerp(deepest, pair.contact.depthAt(i), leverShare)
                                         : pair.contact.depthAt(i);
-        point.arm = (point.position - body.center) * leverShare;
-        point.otherArm = (point.position - other.center) * leverShare;
+        point.arm = (point.position - body.center) * share;
+        point.otherArm = (point.position - other.center) * otherShare;
         setUpRows(constraint, point);
         setUpBounce(constraint, point);
       }
@@ -812,7 +863,8 @@ namespace {
         return;
       }
 
-      auto& moving = !isFixed(body) ? body : other;
+      const bool first = !isFixed(body);
+      auto& moving = first ? body : other;
       for (size_t i = 0; i < constraint.pointCount; ++i)
       {
         moving.bouncedOffStatic = moving.bouncedOffStatic || constraint.points[i].bounced;
@@ -1454,8 +1506,11 @@ namespace {
     {
       const auto velocity = velocityAt(m_bodies[constraint.body], point.arm);
 
-      return constraint.other == staticSlot ? velocity
-                                            : velocity - velocityAt(m_bodies[constraint.other], point.otherArm);
+      const auto relative = constraint.other == staticSlot
+                              ? velocity
+                              : velocity - velocityAt(m_bodies[constraint.other], point.otherArm);
+
+      return constraint.curved ? relative + constraint.arc : relative;
     }
 
     [[nodiscard]] glm::vec3 relativePush(const Constraint& constraint, const SolverPoint& point) const
@@ -1623,13 +1678,7 @@ namespace {
     // starts with the body below carrying it too.
     void settleOnSupports(const bool pushes)
     {
-      std::vector<bool> grounded(m_bodies.size(), false);
-      grounded[0] = true;
-      // A body locked along y holds what is on it as the ground does.
-      for (size_t i = 1; i < m_bodies.size(); ++i)
-      {
-        grounded[i] = (m_bodies[i].lockedMovement & axisLock::y) != 0;
-      }
+      auto grounded = groundedAtStart();
 
       for (auto& constraint : m_constraints)
       {
@@ -1651,6 +1700,20 @@ namespace {
           grounded[above] = true;
         }
       }
+    }
+
+    // Which bodies already hold what is on them as the ground does.
+    [[nodiscard]] std::vector<bool> groundedAtStart() const
+    {
+      std::vector<bool> grounded(m_bodies.size(), false);
+      grounded[0] = true;
+      // A body locked along y holds as one that is fixed.
+      for (size_t i = 1; i < m_bodies.size(); ++i)
+      {
+        grounded[i] = isFixed(m_bodies[i]) || (m_bodies[i].lockedMovement & axisLock::y) != 0;
+      }
+
+      return grounded;
     }
 
     // Stops the upper body of the contact against the lower one, which is not moved. Returns the contact's load.

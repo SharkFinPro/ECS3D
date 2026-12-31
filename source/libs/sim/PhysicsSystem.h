@@ -70,6 +70,11 @@ public:
   [[nodiscard]] static std::optional<glm::mat3> worldInverseInertia(const RigidBody& body, const Transform& transform);
 
 private:
+  static void stepKinematic(const Object& object, float dt);
+
+  // Whether the object's body is its own and one physics moves.
+  [[nodiscard]] static bool integrates(const Object& object, const RigidBody* body);
+
   // Where a body with queued forces was before the step moved anything, which is what their positions were
   // taken against.
   struct Pose {
