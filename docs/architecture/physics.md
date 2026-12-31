@@ -70,7 +70,7 @@ contacts handed to the solver), `ContactSolver` (the response) and the narrow ph
 ### Kinematic bodies
 
 A `RigidBody` with `kinematic` set is static geometry that has a velocity. Only its owner moves it: by its velocity
-and angular velocity, or by writing its transform (a script, the editor). Forces, gravity, damping,
+and angular velocity, or by writing its transform (a script, the editor, `ConstantMotion`). Forces, gravity, damping,
 contacts, joints, axis locks and the center of mass have no effect on it, it turns about its transform position, it
 is never falling and never asleep, and its contacts and joints treat it as infinitely heavy and never bounce off it.
 

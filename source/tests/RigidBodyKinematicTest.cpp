@@ -1,5 +1,7 @@
 #include "HingeJointFixtures.h"
 #include "KinematicMotion.h"
+#include "objects/ConstantMotionRunner.h"
+#include "objects/components/ConstantMotion.h"
 #include "objects/components/collisions/Collider.h"
 #include "bindings/BindingContext.h"
 #include "bindings/RigidBodyBindings.h"
@@ -503,6 +505,29 @@ TEST(RigidBodyKinematic, AgainstStaticGeometryItRaisesNoEvents)
   world.step();
 
   EXPECT_FALSE(world.collisions.getCollisionEnters().empty());
+}
+
+TEST(RigidBodyKinematic, ConstantMotionMovesAKinematicBodyAndStillIgnoresADynamicOne)
+{
+  World world(false);
+  const auto platform = platformIn(world);
+  const auto motion = std::make_shared<ConstantMotion>();
+  motion->setVelocity({ 2, 0, 0 });
+  platform.object->addComponent(motion);
+  const auto box = cube(world, "Box", { 0, 1, 0 });
+  EXPECT_FALSE(constantMotion::ignoredByRigidBody(*platform.object));
+  EXPECT_TRUE(constantMotion::ignoredByRigidBody(*box.object));
+
+  ConstantMotionRunner runner;
+  for (uint64_t i = 1; i <= 150; ++i)
+  {
+    runner.step(*world.scene.objectManager, i, tick);
+    world.step();
+  }
+
+  EXPECT_GT(platform.position().x, 5.0f);
+  EXPECT_NEAR(box.speed().x, 2.0f, 0.05f);
+  EXPECT_NEAR(box.position().x, platform.position().x, 0.2f);
 }
 
 TEST(RigidBodyKinematic, JsonCarriesItAndAnAbsentKeyKeepsIt)

@@ -139,6 +139,21 @@ public class StarterFollowerTests : StarterMotionTargetsFixture
   }
 
   [Fact]
+  public void Follower_WithAKinematicBodyStepsItsPosition()
+  {
+    AddObject("me", Vector3.Zero);
+    AddBody("me");
+    Kinematic.Add("me");
+    AddNamed("Target", "t1", new Vector3(10f, 0f, 0f));
+    var script = Make<Follower>(("m_target", "Target"));
+
+    Tick(script, 0.25f);
+
+    Assert.Single(Moves);
+    Assert.Empty(Forces);
+  }
+
+  [Fact]
   public void Follower_PushesAtTheCenterOfMass()
   {
     AddObject("me", new Vector3(1f, 0f, 0f));

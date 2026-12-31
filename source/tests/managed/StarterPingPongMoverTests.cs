@@ -163,6 +163,33 @@ public class StarterPingPongMoverTests : StarterMotionTargetsFixture
   }
 
   [Fact]
+  public void PingPongMover_AKinematicBodyIsNoFightAndPhysicsCarriesItsRiders()
+  {
+    var script = SidewaysPlatform(true);
+    AddBody("me");
+    Kinematic.Add("me");
+    script.start();
+
+    Ticks(script, 2, 0.25f);
+
+    Assert.Empty(Warnings());
+    AssertVec(new Vector3(1f, 0f, 0f), Positions["me"]);
+    AssertVec(new Vector3(0f, 1.5f, 0f), Positions["above"]);
+  }
+
+  [Fact]
+  public void PingPongMover_UnderAKinematicBodyItCarriesItsRidersItself()
+  {
+    var script = SidewaysPlatform(true);
+    UnderABody.Add("me");
+    Kinematic.Add("me");
+
+    Ticks(script, 2, 0.25f);
+
+    AssertVec(new Vector3(1f, 1.5f, 0f), Positions["above"]);
+  }
+
+  [Fact]
   public void PingPongMover_CarryRidersOffMovesNobody()
   {
     var script = SidewaysPlatform(false);

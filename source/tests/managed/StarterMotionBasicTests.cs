@@ -264,6 +264,30 @@ public unsafe class StarterMotionBasicTests : IDisposable
     Assert.Contains("RigidBody", warnings[0]);
   }
 
+  [Theory]
+  [InlineData(typeof(Bobber))]
+  [InlineData(typeof(Orbiter))]
+  [InlineData(typeof(LookAtTarget))]
+  public void AMotionScript_WarnsOfADynamicBodyAndNotOfAKinematicOne(Type type)
+  {
+    FakeNatives.Set("RigidBody.has", true);
+    FakeNatives.Set("RigidBody.getKinematic", true);
+    StartNew(type);
+    Assert.Empty(Warnings());
+
+    FakeNatives.Set("RigidBody.getKinematic", false);
+    StartNew(type);
+    Assert.Single(Warnings());
+  }
+
+  private static void StartNew(Type type)
+  {
+    var script = (ScriptBase)Activator.CreateInstance(type)!;
+    script.EntityId = "u-self";
+    script.initComponents();
+    script.start();
+  }
+
   [Fact]
   public void Orbiter_ReachesTheQuarterPointAfterAQuarterPeriodAroundTheFixedCenter()
   {

@@ -23,9 +23,12 @@ public abstract unsafe class StarterMotionTargetsFixture : IDisposable
   protected static readonly Dictionary<string, Vector3> Rotations = new();
   protected static readonly Dictionary<string, Vector3> Velocities = new();
   private static readonly HashSet<string> Bodies = new();
+  // Objects with no body of their own that a lookup finds an ancestor's for.
+  protected static readonly HashSet<string> UnderABody = new();
   protected static readonly List<(string Uuid, Vector3 Delta)> Moves = new();
   protected static readonly List<(string Uuid, Vector3 Force, int Mode)> Forces = new();
   protected static readonly List<Vector3> ForcePoints = new();
+  protected static readonly HashSet<string> Kinematic = new();
   protected static readonly Dictionary<string, Vector3> CenterOffsets = new();
 
   protected StarterMotionTargetsFixture()
@@ -39,6 +42,8 @@ public abstract unsafe class StarterMotionTargetsFixture : IDisposable
     Moves.Clear();
     Forces.Clear();
     ForcePoints.Clear();
+    Kinematic.Clear();
+    UnderABody.Clear();
     CenterOffsets.Clear();
 
     NativeBindings.Log = new LogBindings { write = &RecordLog };
@@ -63,6 +68,8 @@ public abstract unsafe class StarterMotionTargetsFixture : IDisposable
       applyForce = &RigidBodyApplyForce,
       getVelocity = &RigidBodyGetVelocity,
       getWorldCenterOfMass = &RigidBodyGetWorldCenterOfMass,
+      getKinematic =
+        (delegate* unmanaged<IntPtr, bool>)(void*)(delegate* unmanaged<IntPtr, byte>)&RigidBodyGetKinematic,
       has = (delegate* unmanaged<IntPtr, bool>)(void*)(delegate* unmanaged<IntPtr, byte>)&RigidBodyHas
     };
   }
@@ -148,6 +155,9 @@ public abstract unsafe class StarterMotionTargetsFixture : IDisposable
   }
 
   [UnmanagedCallersOnly]
+  private static byte RigidBodyGetKinematic(IntPtr u) => Kinematic.Contains(Id(u)) ? (byte)1 : (byte)0;
+
+  [UnmanagedCallersOnly]
   private static void RigidBodyGetWorldCenterOfMass(IntPtr u, float* x, float* y, float* z)
   {
     var uuid = Id(u);
@@ -161,7 +171,8 @@ public abstract unsafe class StarterMotionTargetsFixture : IDisposable
   private static void RigidBodyGetVelocity(IntPtr u, float* x, float* y, float* z) => Out(Velocities, u, x, y, z);
 
   [UnmanagedCallersOnly]
-  private static byte RigidBodyHas(IntPtr u) => Bodies.Contains(Id(u)) ? (byte)1 : (byte)0;
+  private static byte RigidBodyHas(IntPtr u) =>
+    Bodies.Contains(Id(u)) || UnderABody.Contains(Id(u)) ? (byte)1 : (byte)0;
 
   protected static string[] Warnings() =>
     LogCalls.Where(c => c.Level == 3).Select(c => c.Message).ToArray();
