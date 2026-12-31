@@ -392,6 +392,7 @@ add_executable(${PROJECT_NAME}
   RendererTimingsTest.cpp
   InertiaTensorBehaviorTest.cpp
   InertiaTensorTests.cpp
+  PhysicsForcePointTest.cpp
   PhysicsIntegrationTest.cpp
   PhysicsLandingTest.cpp
   PhysicsSlopeTest.cpp
