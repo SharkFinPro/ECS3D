@@ -19,7 +19,8 @@ change.
 - A `Sampler` caches chunks, so build a new one after an edit.
 - Changing `encodeChunk` output bumps `codecVersion`, and changing the files bumps `terrainFormatVersion`, since
   region
-  file names hash the codec. A save writes region files first, replaces `terrain.json` after them, and deletes
+  file names hash the codec. An optional key that an older file simply lacks needs no bump: `TerrainFormat` refuses
+  every version but its own, so a bump stops existing projects from loading. A save writes region files first, replaces `terrain.json` after them, and deletes
   unreferenced files only once
   the index has landed, so it never overwrites a file the current index names.
 - This folder takes no Vulkan, ImGui or sim include, like the rest of `ECS3DData`.

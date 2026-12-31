@@ -173,6 +173,7 @@ namespace terrain
         material.color.r = reader.read<float>();
         material.color.g = reader.read<float>();
         material.color.b = reader.read<float>();
+        material.physicsMaterial = reader.read<uuids::uuid>();
       }
 
       if (!unpackRestore(reader, payload.restore))
@@ -290,6 +291,7 @@ namespace terrain
       message.writeString(material.name);
       message.write(material.albedoTexture).write(material.specularTexture);
       message.write(material.color.r).write(material.color.g).write(material.color.b);
+      message.write(material.physicsMaterial);
     }
 
     message.write(restore.restored).write(restore.from);

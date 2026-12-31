@@ -1,8 +1,10 @@
 #include <gtest/gtest.h>
 
 #include "ProjectAssetChecker.h"
+#include "ProjectPacker.h"
 #include "RecordEditsFixtures.h"
 #include "Replication.h"
+#include "TerrainFormatFixtures.h"
 #include "TestScene.h"
 #include "assets/AssetRecordValidation.h"
 #include "assets/AssetRegistry.h"
@@ -18,6 +20,11 @@
 #include "objects/components/collisions/SphereCollider.h"
 #include "objects/components/collisions/Terrain.h"
 #include "scenes/SceneManager.h"
+#include "terrain/TerrainAddition.h"
+#include "terrain/TerrainEdit.h"
+#include "terrain/TerrainFormat.h"
+#include "terrain/TerrainMaterialRemap.h"
+#include "terrain/TerrainPalette.h"
 
 #include <Protocol.h>
 #include <nlohmann/json.hpp>
@@ -279,4 +286,65 @@ TEST(PhysicsMaterialAsset, ATerrainColliderTakesNone)
   terrain.setMaterial(someOtherUUID());
 
   EXPECT_TRUE(terrain.getMaterial().is_nil());
+}
+
+TEST(PhysicsMaterialAsset, APaletteEntryKeepsItsMaterialThroughEveryEncoding)
+{
+  auto description = terrainFormatFixtures::makeDescription();
+  const auto plainHash = terrain::paletteHash(description.palette);
+
+  // Old descriptions and terrain files have no such key.
+  const auto plain = terrain::addTerrainAssetJson(description);
+  EXPECT_EQ(plain.at("body").get<std::string>().find("physicsMaterial"), std::string::npos);
+
+  description.palette[1].physicsMaterial = someOtherUUID();
+  EXPECT_NE(terrain::paletteHash(description.palette), plainHash);
+
+  const auto added = terrain::parseAddedTerrain(terrain::addTerrainAssetJson(description));
+  ASSERT_TRUE(added.has_value());
+  EXPECT_EQ(added->palette, description.palette);
+  const auto addedPlain = terrain::parseAddedTerrain(plain);
+  ASSERT_TRUE(addedPlain.has_value());
+  EXPECT_TRUE(addedPlain->palette[1].physicsMaterial.is_nil());
+
+  terrain::TerrainIndex index;
+  index.description = description;
+  const auto text = terrain::writeIndex(index);
+  ASSERT_TRUE(text.has_value());
+  terrain::TerrainIndex read;
+  std::string error;
+  ASSERT_TRUE(terrain::parseIndex({ reinterpret_cast<const uint8_t*>(text->data()), text->size() }, description.uuid,
+                                  read, error)) << error;
+  EXPECT_EQ(read.description.palette, description.palette);
+
+  const auto remap = terrain::remapForMove(2, 0, 1);
+  ASSERT_TRUE(remap.has_value());
+  const auto edit = terrain::unpackTerrainEdit(
+    terrain::packRemapEdit(description.uuid, 1, *remap, plainHash, description.palette, {}));
+  ASSERT_TRUE(edit.has_value());
+  EXPECT_EQ(edit->palette, description.palette);
+}
+
+TEST(PhysicsMaterialAsset, ASnapshotCarriesPaletteMaterials)
+{
+  const fixtures::Scene scene;
+  AssetRegistry assets;
+  SceneManager scenes;
+  terrain::TerrainStore store;
+  auto description = terrainFormatFixtures::makeDescription();
+  description.palette[0].physicsMaterial = someOtherUUID();
+  assets.registerAsset({ .uuid = description.uuid, .type = AssetType::Terrain,
+                         .path = terrainAssetPath(description.uuid) });
+  ASSERT_NE(store.create(description), nullptr);
+
+  net::Message message(net::MessageType::snapshot);
+  ProjectPacker(&assets, &scenes, scene.componentRegistry, &store).pack(message);
+
+  AssetRegistry viewAssets;
+  SceneManager viewScenes;
+  terrain::TerrainStore viewStore;
+  ProjectPacker(&viewAssets, &viewScenes, scene.componentRegistry, &viewStore).unpack(message);
+
+  ASSERT_NE(viewStore.description(description.uuid), nullptr);
+  EXPECT_EQ(viewStore.description(description.uuid)->palette, description.palette);
 }

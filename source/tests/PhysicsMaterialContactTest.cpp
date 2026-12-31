@@ -14,11 +14,15 @@
 #include "objects/components/Transform.h"
 #include "objects/components/collisions/BoxCollider.h"
 #include "objects/components/collisions/SphereCollider.h"
+#include "objects/components/collisions/Terrain.h"
+#include "terrain/TerrainChunk.h"
+#include "terrain/TerrainStore.h"
 
 #include <glm/geometric.hpp>
 #include <glm/vec3.hpp>
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <utility>
@@ -37,7 +41,7 @@ namespace {
   const auto ice = uuids::uuid::from_string("aaaaaaaa-0000-0000-0000-000000000001").value();
   const auto rough = uuids::uuid::from_string("aaaaaaaa-0000-0000-0000-000000000002").value();
   const auto rubber = uuids::uuid::from_string("aaaaaaaa-0000-0000-0000-000000000003").value();
-  const auto wax = uuids::uuid::from_string("aaaaaaaa-0000-0000-0000-000000000004").value();
+  const auto terrainId = uuids::uuid::from_string("aaaaaaaa-0000-0000-0000-000000000004").value();
 
   struct Body {
     std::shared_ptr<Object> object;
@@ -55,10 +59,11 @@ namespace {
     CollisionSystem collisions;
     AssetRegistry assets;
     std::shared_ptr<PhysicsMaterialTable> table = std::make_shared<PhysicsMaterialTable>();
+    std::shared_ptr<terrain::TerrainStore> terrains = std::make_shared<terrain::TerrainStore>();
 
     World()
     {
-      collisions.setMaterialSources(table);
+      collisions.setMaterialSources(table, terrains);
       set(ice, "Ice", 0.02f, 0.0f);
       set(rough, "Rough", 2.0f, 0.0f);
       set(rubber, "Rubber", 0.5f, 0.8f);
@@ -131,6 +136,39 @@ namespace {
   {
     return 20.0f * 20.0f / (2.0f * friction * 49.05f);
   }
+
+  // Solid below y = 0, with material 0 where x is under the split and 1 from it on.
+  std::shared_ptr<terrain::TerrainVolume> splitGround(World& world, const uuids::uuid& low, const uuids::uuid& high,
+                                                      const float split)
+  {
+    terrain::TerrainDescription description;
+    description.uuid = terrainId;
+    description.palette.push_back({ .name = "Low", .physicsMaterial = low });
+    description.palette.push_back({ .name = "High", .physicsMaterial = high });
+    const auto volume = world.terrains->create(description);
+
+    for (const terrain::ChunkCoord coord : terrain::chunksTouched({ { -32, -32, -32 }, { 64, 32, 32 } }))
+    {
+      std::vector<int16_t> distances(terrain::samplesPerChunk);
+      std::vector<uint8_t> materials(terrain::samplesPerChunk);
+      const glm::ivec3 origin = terrain::chunkOrigin(coord);
+      for (int i = 0; i < terrain::samplesPerChunk; ++i)
+      {
+        const glm::ivec3 sample = origin + glm::ivec3(i % 32, (i / 32) % 32, i / (32 * 32));
+        distances[static_cast<size_t>(i)] = terrain::encodeDistance(static_cast<float>(sample.y));
+        materials[static_cast<size_t>(i)] = static_cast<float>(sample.x) * volume->voxelSize() < split ? 0 : 1;
+      }
+      volume->setChunk(coord, terrain::TerrainChunk::dense(std::move(distances), std::move(materials)));
+    }
+
+    const auto object = addObject(world.scene, "Terrain");
+    const auto component = std::make_shared<Terrain>();
+    object->addComponent(component);
+    component->setTerrainUUID(terrainId);
+    component->setVolume(volume);
+
+    return volume;
+  }
 }
 
 TEST(PhysicsMaterialContact, ABoxOfIceSlidesDownARampARoughOneStaysOn)
@@ -166,11 +204,11 @@ TEST(PhysicsMaterialContact, AStaticSideTakesPartOnlyWithAMaterial)
   {
     SCOPED_TRACE(what);
     World world;
-    world.set(wax, "Wax", 0.08f, 0.0f);
+    world.set(terrainId, "Wax", 0.08f, 0.0f);
     const auto floor = world.floor();
     const auto box = world.box({ -40, 1, 0 }, 0.5f);
-    box.collider->setMaterial(onBox ? wax : uuids::uuid{});
-    floor->setMaterial(onFloor ? wax : uuids::uuid{});
+    box.collider->setMaterial(onBox ? terrainId : uuids::uuid{});
+    floor->setMaterial(onFloor ? terrainId : uuids::uuid{});
 
     EXPECT_NEAR(slideDistance(world, box), expectedSlide(expected), 0.08f * expectedSlide(expected));
   }
@@ -303,4 +341,62 @@ TEST(PhysicsMaterialContact, ARemovedAssetCountsAsNoneAndIsReportedOnceUntilItRe
   const float start = box.position().x;
   world.run(ticksPerSecond);
   EXPECT_GT(box.position().x - start, 18.0f);
+}
+
+TEST(PhysicsMaterialContact, ABoxSlidesOnOneTerrainMaterialAndStopsOnTheOther)
+{
+  World world;
+  splitGround(world, ice, rough, 30.0f);
+  const auto box = world.box({ 0, 1, 40 }, 0.5f);
+  world.run(ticksPerSecond);
+
+  box.body->setVelocity({ 30.0f * tick, 0, 0 });
+  world.run(ticksPerSecond / 2);
+  // Ice: sqrt(0.5 * 0.02) is a tenth, which takes under 3 units a second off in half a second.
+  EXPECT_GT(box.body->getVelocity().x / tick, 26.0f);
+
+  world.run(5 * ticksPerSecond);
+  // Past the split, sqrt(0.5 * 2) stops it within 30 * 30 / 98 units.
+  EXPECT_NEAR(box.body->getVelocity().x, 0.0f, 0.01f);
+  EXPECT_GT(box.position().x, 30.0f);
+  EXPECT_LT(box.position().x, 41.0f);
+}
+
+TEST(PhysicsMaterialContact, ABallBouncesOnOneTerrainMaterialOnly)
+{
+  World world;
+  splitGround(world, rubber, rough, 30.0f);
+  const auto onRubber = world.ball({ 10, 11, 40 });
+  const auto onRough = world.ball({ 50, 11, 40 });
+
+  float rubberHighest = 0.0f;
+  float roughHighest = 0.0f;
+  for (int i = 0; i < 3 * ticksPerSecond; ++i)
+  {
+    world.step();
+    if (i > 40)
+    {
+      rubberHighest = std::max(rubberHighest, onRubber.position().y);
+      roughHighest = std::max(roughHighest, onRough.position().y);
+    }
+  }
+
+  EXPECT_GT(rubberHighest, 5.0f);
+  EXPECT_LT(roughHighest, 1.1f);
+}
+
+TEST(PhysicsMaterialContact, APaletteGivenAnotherMaterialWakesWhatRestsOnIt)
+{
+  World world;
+  splitGround(world, rough, rough, 30.0f);
+  const auto ball = world.box({ 10, 1, 40 }, 0.5f);
+  world.run(3 * ticksPerSecond);
+  ASSERT_TRUE(ball.body->isAsleep());
+
+  auto description = *world.terrains->description(terrainId);
+  description.palette[0].physicsMaterial = ice;
+  ASSERT_TRUE(world.terrains->applyDescription(description));
+  world.step();
+
+  EXPECT_FALSE(ball.body->isAsleep());
 }

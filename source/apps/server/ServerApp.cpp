@@ -92,7 +92,7 @@ ServerApp::ServerApp(LaunchOptions options)
                                                   m_terrainStore.get());
   m_collisionSystem = std::make_shared<CollisionSystem>();
   m_physicsMaterials = std::make_shared<PhysicsMaterialTable>();
-  m_collisionSystem->setMaterialSources(m_physicsMaterials);
+  m_collisionSystem->setMaterialSources(m_physicsMaterials, m_terrainStore);
   m_particleLifetimeSystem = std::make_shared<ParticleLifetimeSystem>();
   m_netServer = std::make_shared<net::NetServer>(std::make_shared<net::ManagedServerTransport>(m_host));
 

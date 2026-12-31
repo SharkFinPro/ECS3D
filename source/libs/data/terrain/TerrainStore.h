@@ -24,6 +24,8 @@ namespace terrain
     uuids::uuid specularTexture;
     // Linear RGB in [0,1], drawn as the flat albedo when albedoTexture is nil; a textured material ignores it.
     glm::vec3 color{ 1.0f };
+    // The PhysicsMaterial asset of this ground, nil for none.
+    uuids::uuid physicsMaterial;
 
     bool operator==(const TerrainMaterial&) const = default;
   };
