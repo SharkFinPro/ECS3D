@@ -9,6 +9,7 @@
 #include <objects/Object.h>
 #include <objects/components/Component.h>
 #include <CollisionSystem.h>
+#include <KinematicMotion.h>
 #include <ParticleLifetimeSystem.h>
 #include <ScriptSystem.h>
 #include <bindings/BindingContext.h>
@@ -488,6 +489,12 @@ void ServerApp::applySceneControl(const net::SceneControlOp op, SceneAsset& scen
     }
 
     m_sceneManager->startScene();
+
+    // A platform dragged while paused is not to fling what stands on it.
+    if (!wasStopped)
+    {
+      kinematicMotion::forgetWrites(*scene.getObjectManager());
+    }
   }
 
   if (plan.pauseScene)

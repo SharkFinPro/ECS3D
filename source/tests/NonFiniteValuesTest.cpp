@@ -105,6 +105,7 @@ namespace {
     message.write(std::uint8_t{ 0 });
     message.write(std::uint8_t{ 0 });
     message.write(fields.centerOfMass);
+    message.write(false);
     return message;
   }
 

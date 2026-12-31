@@ -292,6 +292,8 @@ private:
     [[nodiscard]] bool matches(Collider& collider) const;
   };
   std::unordered_map<const Collider*, RestedCollider> m_restedColliders;
+  // Each kinematic body's collider as it was last tick, in no sleep group.
+  std::unordered_map<const Collider*, RestedCollider> m_kinematicColliders;
   // What the static colliders were last tick: their bounds, layers, masks, trigger flags and, for a terrain, its
   // revision. A change wakes every sleeper, since one may have rested on what changed.
   uint64_t m_staticSignature = 0;
@@ -318,10 +320,20 @@ private:
   // awake body and a sleeping one.
   void wakeJointedSleepers(float dt);
 
+  // The sleeping side of a joint whose other side is a moving kinematic body, if it has one.
+  [[nodiscard]] static RigidBody* carriedSleeperOf(const JointLink& link);
+
   [[nodiscard]] bool isJointedPair(const CollisionEdge& a, const CollisionEdge& b) const;
 
   // Wakes the sleepers something changed under or about since last tick, before the sweep pairs anything.
   void wakeChangedSleepers(float dt);
+
+  // Wakes the sleepers by a kinematic collider that moves, changed, or is gone, which may have rested on it.
+  void wakeKinematicNeighbors(float dt);
+
+  // Wakes the sleepers within the collider's bounds as they were or are, stretched along motion.
+  void wakeSleepersNear(const std::vector<const CollisionEdge*>& sleepers, const RestedCollider& before,
+                        const RestedCollider& now, const glm::vec3& motion, float dt);
 
   // Wakes the sleepers an awake body touches or is about to meet, then tests their untested pairs as the sweep would
   // have, which may reach further sleepers, until no more wake.
