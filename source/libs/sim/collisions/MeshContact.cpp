@@ -538,6 +538,43 @@ namespace collisions {
     return isTouching(touchesOf(collider, mesh, glm::vec3(0)));
   }
 
+  std::optional<float> distanceToMesh(StaticMeshCollider& mesh, const glm::vec3& point, const glm::vec3& direction)
+  {
+    const auto geometry = mesh.getMesh();
+    const glm::mat4 matrix = geometry ? mesh.getWorldMatrix() : glm::mat4(0.0f);
+    const float determinant = glm::determinant(glm::mat3(matrix));
+    if (!(std::abs(determinant) > 1e-12f))
+    {
+      return std::nullopt;
+    }
+
+    constexpr float reach = 4.0f;
+    const glm::mat4 toLocal = glm::inverse(matrix);
+    TriangleBox box;
+    box.add(glm::vec3(toLocal * glm::vec4(point - direction * reach, 1.0f)));
+    box.add(glm::vec3(toLocal * glm::vec4(point + direction * reach, 1.0f)));
+
+    const MeshFrame frame{ &mesh, geometry.get(), matrix, determinant < 0.0f };
+    std::optional<float> nearest;
+    geometry->tree().forEachOverlapping(box, [&](const uint32_t triangle)
+    {
+      const auto face = faceOf(frame, triangle);
+      const float facing = face ? glm::dot(direction, face->normal) : 0.0f;
+      if (!(facing < 0.0f))
+      {
+        return;
+      }
+
+      const float distance = glm::dot(face->corners[0] - point, face->normal) / facing;
+      if (std::abs(distance) <= std::abs(nearest.value_or(reach)) && isOver(*face, point + direction * distance))
+      {
+        nearest = distance;
+      }
+    });
+
+    return nearest;
+  }
+
   MeshProbe probeMesh(Collider& collider, StaticMeshCollider& mesh, const glm::vec3& sweep)
   {
     auto touches = touchesOf(collider, mesh, sweep);

@@ -4,6 +4,7 @@
 #include "NarrowPhase.h"
 #include <glm/vec3.hpp>
 #include <cstddef>
+#include <optional>
 #include <vector>
 
 class Collider;
@@ -33,6 +34,10 @@ namespace collisions {
     bool touching = false;
     std::vector<Contact> contacts;
   };
+
+  // How far from point along the unit direction the mesh's surface is, negative when it is behind, within a few units.
+  [[nodiscard]] std::optional<float> distanceToMesh(StaticMeshCollider& mesh, const glm::vec3& point,
+                                                    const glm::vec3& direction);
 
   // intersectsMesh and findMeshContacts in one.
   [[nodiscard]] MeshProbe probeMesh(Collider& collider, StaticMeshCollider& mesh, const glm::vec3& sweep);

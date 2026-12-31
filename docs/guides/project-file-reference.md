@@ -191,8 +191,8 @@ index limits makes the project fail to load.
 
 ### StaticMesh
 
-The triangles of a model, for objects that never move: a rigid body on the same object is ignored. Nothing
-collides with it or finds it in a scene query yet.
+The triangles of a model, for objects that never move: a rigid body on the same object is ignored. Bodies
+collide with the front of each triangle; scene queries do not find the mesh yet.
 
 | Field | Type | Unit | Default | Notes |
 |-------|------|------|---------|-------|

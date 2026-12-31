@@ -33,6 +33,8 @@ add_library(${PROJECT_NAME}
   collisions/MeshBody.h
   collisions/MeshContact.cpp
   collisions/MeshContact.h
+  collisions/StaticSurface.cpp
+  collisions/StaticSurface.h
   collisions/PlanarHull.cpp
   collisions/PlanarHull.h
   collisions/Support.cpp

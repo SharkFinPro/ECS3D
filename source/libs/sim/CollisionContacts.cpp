@@ -1,8 +1,10 @@
 #include "CollisionSystem.h"
 #include "PhysicsSystem.h"
+#include "collisions/MeshContact.h"
 #include "collisions/TerrainContact.h"
 #include "collisions/TerrainContactInternal.h"
 #include <objects/Object.h>
+#include <objects/components/collisions/StaticMeshCollider.h>
 #include <objects/components/collisions/Terrain.h>
 #include <terrain/TerrainSampling.h>
 #include <glm/glm.hpp>
@@ -37,6 +39,15 @@ namespace {
     }
   }
 
+  // moveOntoGround for a static mesh, along the normal to the nearest face on that line.
+  void moveOntoMesh(glm::vec3& point, const glm::vec3& towardBody, StaticMeshCollider& mesh)
+  {
+    if (const auto gap = collisions::distanceToMesh(mesh, point, -towardBody))
+    {
+      point -= towardBody * *gap;
+    }
+  }
+
   // normal points from other toward collider. Only a bounce between two bodies is reported short of meeting, so the
   // two are met halfway.
   void moveOntoSurfaces(std::vector<glm::vec3>& points, const glm::vec3& normal, Collider& collider, Collider& other)
@@ -54,20 +65,36 @@ namespace {
     }
   }
 
+  // Onto the static surface of the pair; towardBody points from it toward the other collider.
+  void moveOntoStatic(std::vector<glm::vec3>& points, const glm::vec3& towardBody, Collider& surface)
+  {
+    for (auto& point : points)
+    {
+      if (surface.isTerrain())
+      {
+        moveOntoGround(point, towardBody, static_cast<Terrain&>(surface));
+      }
+      else
+      {
+        moveOntoMesh(point, towardBody, static_cast<StaticMeshCollider&>(surface));
+      }
+    }
+  }
+
   void correctPoints(std::vector<glm::vec3>& points, const glm::vec3& normal, Collider& a, Collider& b)
   {
-    if (a.isTerrain() || b.isTerrain())
+    if (a.isStaticSurface())
     {
-      auto& terrain = static_cast<Terrain&>(a.isTerrain() ? a : b);
-      for (auto& point : points)
-      {
-        moveOntoGround(point, a.isTerrain() ? -normal : normal, terrain);
-      }
-
-      return;
+      moveOntoStatic(points, -normal, a);
     }
-
-    moveOntoSurfaces(points, normal, a, b);
+    else if (b.isStaticSurface())
+    {
+      moveOntoStatic(points, normal, b);
+    }
+    else
+    {
+      moveOntoSurfaces(points, normal, a, b);
+    }
   }
 
   // Weighted by the load on each, or plain when none carries any.
@@ -107,11 +134,11 @@ namespace {
   }
 }
 
-std::array<const ContactSolver::CachedContact*, collisions::maxTerrainManifolds>
+std::array<const ContactSolver::CachedContact*, collisions::maxSurfaceManifolds>
 CollisionSystem::manifoldsOf(const CollisionPair& pair) const
 {
-  std::array<const ContactSolver::CachedContact*, collisions::maxTerrainManifolds> manifolds{};
-  for (uint32_t subIndex = 0; subIndex < collisions::maxTerrainManifolds; ++subIndex)
+  std::array<const ContactSolver::CachedContact*, collisions::maxSurfaceManifolds> manifolds{};
+  for (uint32_t subIndex = 0; subIndex < collisions::maxSurfaceManifolds; ++subIndex)
   {
     const auto found = m_contactCache.find(ContactSolver::keyOf(pair.colliderA, pair.colliderB, subIndex));
     if (found != m_contactCache.end())
