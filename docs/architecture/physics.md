@@ -228,7 +228,8 @@ What the constraints are made of:
   other points so a box landing flat rises without spin. The speed struck at leaves out the gravity the tick added, or
   a perfect bounce would climb. Friction and points bounced together could still hand a tumbling box energy, so a body
   that bounced off static geometry and is linked to nothing that moves is scaled back to the kinetic energy it struck
-  with (`limitBounceEnergy`); a body that bounces off another body is not held so. A point so bounced starts from no
+  with (`limitBounceEnergy`), as seen from the fastest kinematic surface it bounces off; a body that bounces off another
+  dynamic body is not held so. A point so bounced starts from no
   cached impulse, caches none (it is reported as bounce impulse) and holds nothing up. The bounce is made where the
   body is found, so it can turn back short of the surface by up to one tick's travel.
 - **Shares.** A resting body pressed into its support by a heavier one, within 45 degrees of the support normal,

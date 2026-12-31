@@ -101,6 +101,8 @@ namespace {
     glm::vec3 gravity{ 0 };
     bool resting = false;
     bool bouncedOffStatic = false;
+    // The fastest velocity of the static or kinematic surfaces it bounces off this tick.
+    glm::vec3 surface{ 0 };
     // Touches or is jointed to another moving body.
     bool linked = false;
     glm::vec3 supportNormal{ 0.0f, 1.0f, 0.0f };
@@ -865,9 +867,16 @@ namespace {
 
       const bool first = !isFixed(body);
       auto& moving = first ? body : other;
+      const auto& fixed = first ? other : body;
       for (size_t i = 0; i < constraint.pointCount; ++i)
       {
-        moving.bouncedOffStatic = moving.bouncedOffStatic || constraint.points[i].bounced;
+        const auto& point = constraint.points[i];
+        moving.bouncedOffStatic = moving.bouncedOffStatic || point.bounced;
+        const auto surface = velocityAt(fixed, point.position - fixed.center);
+        if (point.bounced && glm::dot(surface, surface) > glm::dot(moving.surface, moving.surface))
+        {
+          moving.surface = surface;
+        }
       }
     }
 
@@ -887,7 +896,7 @@ namespace {
 
     // Friction and the points bounced together can hand a tumbling body more energy than it struck with. A body that
     // bounced off static geometry and is linked to nothing that moves is held to what it came with, by taking only
-    // the share of the solve's change that keeps its kinetic energy there.
+    // the share of the solve's change that keeps its kinetic energy there, as seen from the surface it bounced off.
     void limitBounceEnergy(SolverBody& side) const
     {
       if (!side.bouncedOffStatic || side.linked)
@@ -898,13 +907,14 @@ namespace {
       // What it struck with: its velocity before the solve, without the gravity this tick added.
       const auto velocity = side.body->getVelocity() - side.gravity;
       const auto spin = glm::radians(side.body->getAngularVelocity()) * m_dt;
+      const auto relative = velocity - side.surface;
       const auto change = side.velocity - velocity;
       const auto spinChange = side.spin - spin;
       const float mass = 1.0f / side.inverseMass;
       const auto inertia = inertiaOf(side.inverseInertia);
 
       // A share s of the change adds s * linear + s * s * square to the kinetic energy.
-      const float linear = mass * glm::dot(velocity, change) + glm::dot(spin, inertia * spinChange);
+      const float linear = mass * glm::dot(relative, change) + glm::dot(spin, inertia * spinChange);
       const float square = 0.5f * (mass * glm::dot(change, change) + glm::dot(spinChange, inertia * spinChange));
       if (linear < 0.0f && linear + square > 0.0f)
       {
