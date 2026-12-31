@@ -31,6 +31,10 @@ add_library(${PROJECT_NAME}
   collisions/ManifoldInternal.h
   collisions/MeshBody.cpp
   collisions/MeshBody.h
+  collisions/MeshFace.cpp
+  collisions/MeshFace.h
+  collisions/MeshTouch.cpp
+  collisions/MeshTouch.h
   collisions/PlanarHull.cpp
   collisions/PlanarHull.h
   collisions/Support.cpp
