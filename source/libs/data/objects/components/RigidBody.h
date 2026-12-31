@@ -23,6 +23,17 @@ enum class ForceMode : std::uint8_t {
   velocityChange = 3
 };
 
+// The world axes a body can be locked along and about, as bits. They cross the scripting ABI as ScriptBridge's Axes.
+namespace axisLock {
+  inline constexpr std::uint8_t x = 1;
+  inline constexpr std::uint8_t y = 2;
+  inline constexpr std::uint8_t z = 4;
+  inline constexpr std::uint8_t all = x | y | z;
+}
+
+// The vector with its parts on the locked axes zeroed.
+[[nodiscard]] glm::vec3 withoutAxes(const glm::vec3& value, std::uint8_t locked);
+
 class RigidBody final : public Component {
 public:
   RigidBody();
@@ -44,6 +55,14 @@ public:
 
   [[nodiscard]] glm::vec3 getAngularVelocity() const;
   void setAngularVelocity(const glm::vec3& angularVelocity);
+
+  // Neither velocity ever has a part on a locked axis: the setters drop it and locking an axis clears it. A
+  // transform written from outside physics is not restricted.
+  [[nodiscard]] std::uint8_t getLockedMovement() const;
+  void setLockedMovement(std::uint8_t axes);
+
+  [[nodiscard]] std::uint8_t getLockedRotation() const;
+  void setLockedRotation(std::uint8_t axes);
 
   [[nodiscard]] float getMass() const;
   void setMass(float mass);
@@ -121,6 +140,10 @@ public:
   [[nodiscard]] const std::optional<SweptMove>& getLastSweep() const;
   void setLastSweep(const SweptMove& sweep);
 
+  // Set by a solve that bounced the body off static geometry: its sweep does not cover the velocity that left.
+  [[nodiscard]] bool isBouncedBack() const;
+  void setBouncedBack(bool bouncedBack);
+
   void start() override;
 
   void stop() override;
@@ -142,6 +165,8 @@ private:
   ComponentVariable<float> m_mass{10.0f};
   ComponentVariable<float> m_linearDamping{0.0f};
   ComponentVariable<float> m_angularDamping{0.5f};
+  ComponentVariable<std::uint8_t> m_lockedMovement{0};
+  ComponentVariable<std::uint8_t> m_lockedRotation{0};
 
   bool m_falling = true;
   bool m_nextFalling = true;
@@ -153,6 +178,7 @@ private:
   std::vector<PendingForce> m_pendingForces;
 
   std::optional<SweptMove> m_lastSweep;
+  bool m_bouncedBack = false;
 
   bool m_asleep = false;
   uint64_t m_sleepStamp = 0;

@@ -27,6 +27,10 @@ public unsafe struct RigidBodyBindings
     public delegate* unmanaged<IntPtr, float, void> setLinearDamping;
     public delegate* unmanaged<IntPtr, float> getAngularDamping;
     public delegate* unmanaged<IntPtr, float, void> setAngularDamping;
+    public delegate* unmanaged<IntPtr, int> getLockedMovement;
+    public delegate* unmanaged<IntPtr, int, void> setLockedMovement;
+    public delegate* unmanaged<IntPtr, int> getLockedRotation;
+    public delegate* unmanaged<IntPtr, int, void> setLockedRotation;
 }
 
 // How RigidBody.applyForce turns a force into a change of velocity. Velocity is in meters per second, as getVelocity
@@ -43,6 +47,17 @@ public enum ForceMode
     Impulse = 2,
     // Meters per second, added to the velocity whatever the mass.
     VelocityChange = 3
+}
+
+// The world axes a body can be locked along and about. The values must match axisLock in RigidBody.h.
+[Flags]
+public enum Axes : byte
+{
+    None = 0,
+    X = 1,
+    Y = 2,
+    Z = 4,
+    All = X | Y | Z
 }
 
 public unsafe class RigidBody
@@ -119,4 +134,14 @@ public unsafe class RigidBody
     public float getAngularDamping() => NativeBindings.RigidBody.getAngularDamping(_uuid);
 
     public void setAngularDamping(float damping) => NativeBindings.RigidBody.setAngularDamping(_uuid, damping);
+
+    // Physics does not move the body along a locked world axis or turn it about one, and its velocities have no part
+    // there. A transform a script writes is not restricted.
+    public Axes getLockedMovement() => (Axes)NativeBindings.RigidBody.getLockedMovement(_uuid);
+
+    public void setLockedMovement(Axes axes) => NativeBindings.RigidBody.setLockedMovement(_uuid, (int)axes);
+
+    public Axes getLockedRotation() => (Axes)NativeBindings.RigidBody.getLockedRotation(_uuid);
+
+    public void setLockedRotation(Axes axes) => NativeBindings.RigidBody.setLockedRotation(_uuid, (int)axes);
 }
