@@ -2,6 +2,8 @@
 
 #include <ClipboardText.h>
 #include <ComponentClipboard.h>
+#include <ComponentRegistration.h>
+#include <ComponentRegistry.h>
 #include <objects/components/AudioSource.h>
 #include <objects/components/FixedJoint.h>
 #include <objects/components/HingeJoint.h>
@@ -13,6 +15,8 @@
 #include <nlohmann/json.hpp>
 #include <uuid.h>
 
+#include <map>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -48,6 +52,99 @@ namespace {
   nlohmann::json scriptState(const nlohmann::json& fields, const std::string& className = "Mover")
   {
     return { { "type", "Script" }, { "className", className }, { "fields", fields } };
+  }
+
+  // Settings away from their defaults, per registry key, for the types where a few are cheap to write.
+  std::map<std::string, nlohmann::json> nonDefaultSettings()
+  {
+    const nlohmann::json collider = { { "isTrigger", true }, { "layer", 31 }, { "mask", 4294967295u } };
+    const nlohmann::json tetrahedron = {
+      { "vertices", { 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1 } }, { "indices", { 0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3 } }
+    };
+
+    return {
+      { "Transform", { { "position", { 1, 2, 3 } } } },
+      { "RigidBody", { { "mass", 12.0 } } },
+      { "ModelRenderer", { { "hiddenFromOwnCamera", true }, { "visibleToPlayers", 9223372036854775809ull } } },
+      { "ParticleEmitter", { { "visibleToPlayers", 5 }, { "speed", 2.0 } } },
+      { "Box", collider },
+      { "Sphere", collider },
+      { "Capsule", collider },
+      { "Cylinder", collider },
+      { "ConvexMesh", tetrahedron },
+      { "Terrain", { { "openSides", 5 }, { "mask", 4294967295u } } },
+      { "PlayerController", { { "playerSlot", 2147483647 } } },
+      { "PostProcessing", { { "priority", -2147483647 } } },
+      { "AudioSource", { { "volume", 0.5 } } },
+      { "Script", scriptState(nlohmann::json::array({ field("speed", "float", 9.0), field("count", "int", -3) })) }
+    };
+  }
+
+  void expectWholeCopy(Component& source, Component& target)
+  {
+    const auto text = componentClipboard::copyText(source);
+    ASSERT_TRUE(text.has_value());
+    const auto parsed = clipboardText::parse(*text, componentClipboard::clipboardKind);
+    ASSERT_TRUE(parsed.content.has_value()) << parsed.error;
+
+    const auto before = target.serialize();
+    ASSERT_EQ(kindMismatch(before, *parsed.content), std::nullopt);
+    ASSERT_EQ(unfitValue(before, *parsed.content), std::nullopt);
+
+    auto expected = source.serialize();
+    if (before.contains("restartSequence"))
+    {
+      expected["restartSequence"] = before.at("restartSequence");
+    }
+
+    const auto pasted = pastedState(before, *parsed.content, ownerId);
+    EXPECT_EQ(pasted, expected);
+    target.loadFromJSON(pasted);
+    EXPECT_EQ(target.serialize(), expected);
+  }
+}
+
+TEST(ComponentClipboard, EveryRegisteredComponentPastesAtItsDefaults)
+{
+  ComponentRegistry registry;
+  registerDataComponents(registry);
+  ASSERT_TRUE(registry.isRegistered("Script"));
+
+  for (const auto& name : registry.registeredNames())
+  {
+    SCOPED_TRACE(name);
+    expectWholeCopy(*registry.create(name), *registry.create(name));
+  }
+}
+
+TEST(ComponentClipboard, RegisteredComponentsPasteTheirSettings)
+{
+  ComponentRegistry registry;
+  registerDataComponents(registry);
+
+  for (const auto& [name, settings] : nonDefaultSettings())
+  {
+    SCOPED_TRACE(name);
+    const auto source = registry.create(name);
+    const auto target = registry.create(name);
+
+    auto state = source->serialize();
+    for (const auto& [key, value] : settings.items())
+    {
+      ASSERT_TRUE(state.contains(key)) << key;
+      state[key] = value;
+    }
+    source->loadFromJSON(state);
+    ASSERT_NE(source->serialize(), target->serialize());
+
+    // Script fields are only pasted onto fields the target already has.
+    if (name == "Script")
+    {
+      target->loadFromJSON(scriptState(nlohmann::json::array({ field("speed", "float", 1.0),
+                                                              field("count", "int", 0) })));
+    }
+
+    expectWholeCopy(*source, *target);
   }
 }
 

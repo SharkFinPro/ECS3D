@@ -349,7 +349,8 @@ The system clipboard is the only carrier, so a paste works across scenes and bet
 kinds, newer versions, anything over 32 MiB and anything nested deeper than a tree at `maxObjectDepth` needs, without
 logging the text. `ComponentClipboard.h` holds the paste rules: the target must have the source's `type`, `subType` and
 `className`; only keys both have are taken; script fields are matched by name and keep the target's value when the
-declared type differs or the value does not fit it; a number that does not fit any other value refuses the paste;
+declared type differs or the value does not fit it; a number that does not fit any other value refuses the paste
+(`visibleToPlayers` takes any 64-bit mask, other unsigned settings 32 bits);
 `restartSequence` is left alone, since changing it restarts playback; and a joint is never connected to its own object.
 A paste reports through the same committed-edit callbacks as a widget gesture, so it is one undo step however many
 objects it changes. A component that refuses the values is restored.

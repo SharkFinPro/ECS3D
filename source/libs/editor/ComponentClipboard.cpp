@@ -81,6 +81,17 @@ namespace {
     return !current.is_array() || !pasted.is_array() || fitsList(current, pasted);
   }
 
+  bool fitsSetting(const std::string& key, const nlohmann::json& current, const nlohmann::json& pasted)
+  {
+    // A bit for each player slot, so unlike other unsigned settings it uses all 64 bits.
+    if (key == "visibleToPlayers")
+    {
+      return pasted.is_number_unsigned() || (pasted.is_number_integer() && pasted.get<std::int64_t>() >= 0);
+    }
+
+    return fits(current, pasted);
+  }
+
   // Whether a script field of the declared `type` can read `value`: clipboard text can be edited by hand.
   bool fitsField(const nlohmann::json& type, const nlohmann::json& current, const nlohmann::json& value)
   {
@@ -157,7 +168,7 @@ namespace componentClipboard {
   {
     for (const auto& [key, value] : target.items())
     {
-      if (isSetting(key) && source.contains(key) && !fits(value, source.at(key)))
+      if (isSetting(key) && source.contains(key) && !fitsSetting(key, value, source.at(key)))
       {
         return "The copied value of " + key + " does not fit this component.";
       }
