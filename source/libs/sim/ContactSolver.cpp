@@ -60,8 +60,8 @@ namespace {
 
   constexpr float minMove = 1e-7f;
 
-  // The least of its own inverse mass or inertia a locked body may answer an impulse with and still be asked to.
-  // Dividing by less would fling it, or what presses on it, to close an overlap its lock all but forbids.
+  // A side answers an impulse when it moves by this share of what its mass alone would give, and locks can leave it
+  // less. With no side answering, dividing by the little left would fling one to close what its lock all but forbids.
   constexpr float minLockedResponse = 0.01f;
 
   // The share of a joint matrix's trace added to its diagonal when a side is locked and it may be singular.
@@ -241,15 +241,27 @@ namespace {
   // How fast a unit impulse along direction at arm moves that point along it.
   [[nodiscard]] float responseAlong(const SolverBody& body, const glm::vec3& arm, const glm::vec3& direction)
   {
-    const float response = linearResponse(body, direction) +
-                           glm::dot(glm::cross(body.inverseInertia * glm::cross(arm, direction), arm), direction);
+    return linearResponse(body, direction) +
+           glm::dot(glm::cross(body.inverseInertia * glm::cross(arm, direction), arm), direction);
+  }
 
-    return body.lockedMovement != 0 && response < minLockedResponse * body.inverseMass ? 0.0f : response;
+  // Static geometry never answers, and an unlocked body always does.
+  [[nodiscard]] bool answers(const SolverBody& body, const float response)
+  {
+    return body.inverseMass > 0.0f && response >= minLockedResponse * body.inverseMass;
   }
 
   [[nodiscard]] float inverseOrZero(const float value)
   {
     return value > 1e-12f ? 1.0f / value : 0.0f;
+  }
+
+  // The mass the body alone puts against an impulse along direction at arm, zero when it does not answer.
+  [[nodiscard]] float massAlone(const SolverBody& body, const glm::vec3& arm, const glm::vec3& direction)
+  {
+    const float response = responseAlong(body, arm, direction);
+
+    return answers(body, response) ? inverseOrZero(response) : 0.0f;
   }
 
   [[nodiscard]] bool hasLocks(const SolverBody& body)
@@ -1259,8 +1271,15 @@ namespace {
     [[nodiscard]] float response(const Constraint& constraint, const SolverPoint& point,
                                  const glm::vec3& direction) const
     {
-      return constraint.share * responseAlong(m_bodies[constraint.body], point.arm, direction) +
-             constraint.otherShare * responseAlong(m_bodies[constraint.other], point.otherArm, direction);
+      const auto& body = m_bodies[constraint.body];
+      const auto& other = m_bodies[constraint.other];
+      const float own = responseAlong(body, point.arm, direction);
+      const float others = responseAlong(other, point.otherArm, direction);
+
+      // Both are moved once either answers, so the little a locked one gives still counts.
+      return answers(body, own) || answers(other, others)
+               ? constraint.share * own + constraint.otherShare * others
+               : 0.0f;
     }
 
     // Slot zero never moves: its velocity and push stay zero, so it is left out of the relative motion. Only a second
@@ -1491,8 +1510,7 @@ namespace {
           auto wanted = point.tangentImpulse;
           for (size_t t = 0; t < 2; ++t)
           {
-            wanted[t] -= inverseOrZero(responseAlong(upper, arm, constraint.tangents[t])) *
-                         glm::dot(relative, constraint.tangents[t]);
+            wanted[t] -= massAlone(upper, arm, constraint.tangents[t]) * glm::dot(relative, constraint.tangents[t]);
           }
 
           const float grip = constraint.friction * point.normalImpulse;
@@ -1516,7 +1534,7 @@ namespace {
         {
           auto& point = constraint.points[i];
           const auto& arm = bodyAbove ? point.arm : point.otherArm;
-          const float mass = inverseOrZero(responseAlong(upper, arm, constraint.normal));
+          const float mass = massAlone(upper, arm, constraint.normal);
 
           if (pushes)
           {

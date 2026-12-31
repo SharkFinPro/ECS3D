@@ -13,6 +13,7 @@
 #include <glm/gtc/quaternion.hpp>
 #include <glm/matrix.hpp>
 #include <glm/trigonometric.hpp>
+#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <nlohmann/json.hpp>
 #include <uuid.h>
@@ -581,6 +582,49 @@ namespace {
 
     return range;
   }
+
+  struct Collision {
+    float energyBefore = 0.0f;
+    float energyAfter = 0.0f;
+    // What the pair's momentum along y and z moved by, over the momentum brought in.
+    float momentumError = 0.0f;
+    float separating = 0.0f;
+  };
+
+  // A ball of massB moving along x strikes a 1 kg ball locked along x. The line between them leans towardZ away
+  // from x, so that much of the locked ball's answer is free.
+  Collision strikeLockedBall(const float massB, const float towardZ, const float friction)
+  {
+    World world(false);
+    const glm::vec3 normal(std::sqrt(1.0f - towardZ * towardZ), 0.0f, towardZ);
+    const glm::vec3 velocity(0.2f, 0.0f, 0.0f);
+    const auto locked = world.wheel("Locked", { 0, 10, 0 }, 1.0f);
+    const auto striker = world.wheel("Striker", glm::vec3(0, 10, 0) - normal * 0.999f - velocity, massB);
+    for (const auto* part : { &locked, &striker })
+    {
+      part->body->setDoGravity(false);
+      part->body->setAngularDamping(0.0f);
+      part->body->setFriction(friction);
+    }
+    locked.body->setLockedMovement(axisLock::x);
+    striker.body->setVelocity(velocity);
+    world.step();
+
+    const auto energyOf = [](const Part& part)
+    {
+      const auto spin = glm::radians(part.body->getAngularVelocity()) * tick;
+      const float linear = glm::dot(part.body->getVelocity(), part.body->getVelocity());
+      // A solid sphere's inertia is 0.4 m r^2.
+      return 0.5f * part.body->getMass() * (linear + 0.4f * wheelRadius * wheelRadius * glm::dot(spin, spin));
+    };
+
+    const auto a = locked.body->getVelocity();
+    const auto b = striker.body->getVelocity();
+    const auto momentum = a + massB * b;
+
+    return { 0.5f * massB * glm::dot(velocity, velocity), energyOf(locked) + energyOf(striker),
+             glm::length(glm::vec2(momentum.y, momentum.z)) / (massB * velocity.x), glm::dot(a - b, normal) };
+  }
 }
 
 TEST(RigidBodyAxisLock, AHingedPanelLockedUprightKeepsSpinningFromAnyYaw)
@@ -600,6 +644,44 @@ TEST(RigidBodyAxisLock, AHingedPanelLockedUprightKeepsSpinningFromAnyYaw)
         EXPECT_NEAR(range.fastest, unlocked.fastest, 1.0f) << yaw << " " << toBody << " " << hingeAt;
       }
     }
+  }
+}
+
+TEST(RigidBodyAxisLock, AStrikeAlmostAlongALockedAxisKeepsEnergyAndTheFreeMomentum)
+{
+  for (const float massB : { 1.0f, 10.0f, 200.0f, 1000.0f })
+  {
+    for (const float towardZ : { 0.02f, 0.085f, 0.099f, 0.101f, 0.3f })
+    {
+      const auto slick = strikeLockedBall(massB, towardZ, 0.0f);
+      EXPECT_NEAR(slick.energyAfter, slick.energyBefore, 0.01f * slick.energyBefore) << massB << " " << towardZ;
+      EXPECT_LT(slick.momentumError, 1e-3f) << massB << " " << towardZ;
+      EXPECT_GT(slick.separating, -1e-3f) << massB << " " << towardZ;
+
+      const auto rough = strikeLockedBall(massB, towardZ, 0.5f);
+      EXPECT_LT(rough.energyAfter, 1.001f * rough.energyBefore) << massB << " " << towardZ;
+      EXPECT_LT(rough.momentumError, 1e-3f) << massB << " " << towardZ;
+    }
+  }
+}
+
+TEST(RigidBodyAxisLock, AHeavyBallDoesNotPassThroughAPinnedOneHitAboutItsCenter)
+{
+  for (const float offCenter : { 0.0f, 0.02f })
+  {
+    World world(false);
+    const auto pinned = world.wheel("Pinned", { 0, 10, 0 }, 1.0f);
+    pinned.body->setLockedMovement(everyAxis);
+    pinned.body->setDoGravity(false);
+    const auto striker = world.wheel("Striker", { -2, 10, offCenter }, 200.0f);
+    striker.body->setDoGravity(false);
+    striker.body->setVelocity({ 0.2f, 0, 0 });
+
+    world.run(ticksPerSecond);
+
+    EXPECT_LT(striker.position().x, -0.9f) << offCenter;
+    EXPECT_LE(striker.body->getVelocity().x, 0.0f) << offCenter;
+    EXPECT_EQ(pinned.position(), glm::vec3(0, 10, 0)) << offCenter;
   }
 }
 
