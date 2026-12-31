@@ -23,6 +23,10 @@ public unsafe struct RigidBodyBindings
     public delegate* unmanaged<IntPtr, float, void> setGravity;
     public delegate* unmanaged<IntPtr, bool> getDoGravity;
     public delegate* unmanaged<IntPtr, bool, void> setDoGravity;
+    public delegate* unmanaged<IntPtr, float> getLinearDamping;
+    public delegate* unmanaged<IntPtr, float, void> setLinearDamping;
+    public delegate* unmanaged<IntPtr, float> getAngularDamping;
+    public delegate* unmanaged<IntPtr, float, void> setAngularDamping;
 }
 
 // How RigidBody.applyForce turns a force into a change of velocity. Velocity is in meters per second, as getVelocity
@@ -106,4 +110,13 @@ public unsafe class RigidBody
     public bool getDoGravity() => NativeBindings.RigidBody.getDoGravity(_uuid);
 
     public void setDoGravity(bool doGravity) => NativeBindings.RigidBody.setDoGravity(_uuid, doGravity);
+
+    // Damping is a share per second: the velocity or spin is scaled by exp(-damping * dt) each tick.
+    public float getLinearDamping() => NativeBindings.RigidBody.getLinearDamping(_uuid);
+
+    public void setLinearDamping(float damping) => NativeBindings.RigidBody.setLinearDamping(_uuid, damping);
+
+    public float getAngularDamping() => NativeBindings.RigidBody.getAngularDamping(_uuid);
+
+    public void setAngularDamping(float damping) => NativeBindings.RigidBody.setAngularDamping(_uuid, damping);
 }

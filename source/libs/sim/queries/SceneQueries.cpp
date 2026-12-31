@@ -2,6 +2,7 @@
 #include "ColliderBounds.h"
 #include "HullQueries.h"
 #include "QueryCache.h"
+#include "QueryInternal.h"
 #include <objects/Object.h>
 #include <objects/ObjectManager.h>
 #include <objects/components/Component.h>
@@ -26,9 +27,13 @@
 #include <memory>
 #include <utility>
 
+using namespace queryDetail;
+
 namespace {
   constexpr float kEpsilon = 1e-8f;
+}
 
+namespace queryDetail {
   // The object's collider if a query tests it: on a masked layer, and not a trigger unless triggers were asked for.
   std::shared_ptr<Collider> queryCollider(const std::shared_ptr<Object>& object, const uint32_t layerMask,
                                           const bool includeTriggers)
@@ -41,7 +46,9 @@ namespace {
 
     return collider;
   }
+}
 
+namespace {
   // Ray vs sphere. dir must be normalized. Writes the nearest forward hit distance + surface normal.
   bool raySphere(const glm::vec3& origin, const glm::vec3& dir, const glm::vec3& center, const float radius,
                  const float maxDistance, float& tHit, glm::vec3& normal)
@@ -487,7 +494,9 @@ namespace {
 
     return false;
   }
+}
 
+namespace queryDetail {
   // Ray vs one collider, whatever its shape. The caller has checked the owner has a Transform.
   bool rayCollider(const std::shared_ptr<Collider>& collider, const Transform& transform, const glm::vec3& origin,
                    const glm::vec3& dir, const float maxDistance, float& t, glm::vec3& normal)
@@ -584,48 +593,39 @@ namespace {
     return false;
   }
 
-  // What a caster's ignoreObject excludes: the object itself and whatever shares its body - the same
-  // non-null rigid body, or, when it has none, its own bodiless descendants. A descendant with a rigid
-  // body of its own is a different body and stays hittable.
-  class IgnoredBody {
-  public:
-    IgnoredBody(const ObjectManager& objectManager, const uuids::uuid& ignoreObject)
-      : m_uuid(ignoreObject),
-        m_object(objectManager.getObjectByUUID(ignoreObject))
+  IgnoredBody::IgnoredBody(const ObjectManager& objectManager, const uuids::uuid& ignoreObject)
+    : m_uuid(ignoreObject),
+      m_object(objectManager.getObjectByUUID(ignoreObject))
+  {
+    if (m_object)
     {
-      if (m_object)
-      {
-        m_body = m_object->getComponent<RigidBody>(ComponentType::rigidBody);
-      }
+      m_body = m_object->getComponent<RigidBody>(ComponentType::rigidBody);
+    }
+  }
+
+  bool IgnoredBody::skips(const std::shared_ptr<Object>& candidate) const
+  {
+    if (candidate->getUUID() == m_uuid)
+    {
+      return true;
     }
 
-    [[nodiscard]] bool skips(const std::shared_ptr<Object>& candidate) const
+    if (!m_object)
     {
-      if (candidate->getUUID() == m_uuid)
-      {
-        return true;
-      }
-
-      if (!m_object)
-      {
-        return false;
-      }
-
-      const auto candidateBody = candidate->findComponent<RigidBody>(ComponentType::rigidBody);
-      if (m_body)
-      {
-        return candidateBody == m_body.get();
-      }
-
-      return !candidateBody && m_object->isAncestorOf(candidate);
+      return false;
     }
 
-  private:
-    uuids::uuid m_uuid;
-    std::shared_ptr<Object> m_object;
-    std::shared_ptr<RigidBody> m_body;
-  };
+    const auto candidateBody = candidate->findComponent<RigidBody>(ComponentType::rigidBody);
+    if (m_body)
+    {
+      return candidateBody == m_body.get();
+    }
 
+    return !candidateBody && m_object->isAncestorOf(candidate);
+  }
+}
+
+namespace {
   struct Ray {
     glm::vec3 origin;
     glm::vec3 dir;
@@ -701,7 +701,9 @@ namespace {
       results.push_back(object->getUUID());
     }
   }
+}
 
+namespace queryDetail {
   [[nodiscard]] bool isFinite(const glm::vec3& value)
   {
     return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);

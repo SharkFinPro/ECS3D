@@ -51,6 +51,13 @@ public:
   [[nodiscard]] float getFriction() const;
   void setFriction(float friction);
 
+  // The share per second that slows a body: each tick scales its velocity (or spin) by exp(-damping * dt).
+  [[nodiscard]] float getLinearDamping() const;
+  void setLinearDamping(float damping);
+
+  [[nodiscard]] float getAngularDamping() const;
+  void setAngularDamping(float damping);
+
   [[nodiscard]] float getGravity() const;
   void setGravity(float gravity);
 
@@ -114,6 +121,10 @@ public:
   [[nodiscard]] const std::optional<SweptMove>& getLastSweep() const;
   void setLastSweep(const SweptMove& sweep);
 
+  // Set by a solve that bounced the body off static geometry: its sweep does not cover the velocity that left.
+  [[nodiscard]] bool isBouncedBack() const;
+  void setBouncedBack(bool bouncedBack);
+
   void start() override;
 
   void stop() override;
@@ -133,6 +144,8 @@ private:
   ComponentVariable<float> m_gravity{-9.81f};
   ComponentVariable<glm::vec3> m_angularVelocity{glm::vec3(0)};
   ComponentVariable<float> m_mass{10.0f};
+  ComponentVariable<float> m_linearDamping{0.0f};
+  ComponentVariable<float> m_angularDamping{0.5f};
 
   bool m_falling = true;
   bool m_nextFalling = true;
@@ -144,6 +157,7 @@ private:
   std::vector<PendingForce> m_pendingForces;
 
   std::optional<SweptMove> m_lastSweep;
+  bool m_bouncedBack = false;
 
   bool m_asleep = false;
   uint64_t m_sleepStamp = 0;

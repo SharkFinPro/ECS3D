@@ -292,7 +292,8 @@ nlohmann::json ConvexMeshCollider::serialize()
     { "renderCollider", m_renderCollider },
     { "isTrigger", m_isTrigger },
     { "layer", m_layer },
-    { "mask", m_mask }
+    { "mask", m_mask },
+    { "bounciness", m_bounciness }
   };
 }
 
@@ -311,6 +312,8 @@ void ConvexMeshCollider::loadFromJSON(const nlohmann::json& componentData)
   data.isTrigger = componentData.value("isTrigger", false);
   data.layer = componentData.value("layer", 0u);
   data.mask = componentData.value("mask", 0xFFFFFFFFu);
+  data.bounciness =
+    componentField::readOptionalFloat(*this, componentData, "bounciness", m_bounciness).value_or(0.0f);
 
   if (const auto it = componentData.find("sourceModel"); it != componentData.end() && it->is_string())
   {
@@ -371,6 +374,7 @@ void ConvexMeshCollider::pack(net::Message& message) const
   message.write(m_isTrigger);
   message.write(m_layer);
   message.write(m_mask);
+  message.write(m_bounciness);
 }
 
 void ConvexMeshCollider::unpack(net::MessageReader& messageReader)
@@ -386,6 +390,8 @@ void ConvexMeshCollider::unpack(net::MessageReader& messageReader)
   data.isTrigger = messageReader.read<bool>();
   data.layer = messageReader.read<uint32_t>();
   data.mask = messageReader.read<uint32_t>();
+  data.bounciness = messageReader.read<float>();
+  componentField::requireFinite(data.bounciness, "ConvexMeshCollider: non-finite bounciness");
   requireValidData(data);
 
   assign(std::move(data));
@@ -450,6 +456,7 @@ void ConvexMeshCollider::assign(Data data)
   m_isTrigger = data.isTrigger;
   setLayer(data.layer);
   m_mask = data.mask;
+  setBounciness(data.bounciness);
 
   invalidateGeometry();
 }

@@ -58,7 +58,7 @@ TEST(HingeJointSolver, ABodyHingedAboutZKeepsItsSpinAboutZAndLosesItAboutX)
   const auto axis = body.orientation() * glm::vec3(0, 0, 1);
   const float along = glm::dot(spin, axis);
   const float across = glm::length(spin - axis * along);
-  EXPECT_NEAR(along, 90.0f * PhysicsSystem::referenceDamping, 0.5f);
+  EXPECT_NEAR(along, 90.0f * std::exp(-body.body->getAngularDamping() * PhysicsSystem::referenceStep), 0.5f);
   EXPECT_LT(across, 0.5f);
 }
 
@@ -78,7 +78,7 @@ TEST(HingeJointSolver, TheBearingBrakesTheSpinAboutTheAxis)
 
   const float freeSpin = free.body->getAngularVelocity().z;
   const float dampedSpin = damped.body->getAngularVelocity().z;
-  const float engine = std::pow(PhysicsSystem::referenceDamping, 50.0f);
+  const float engine = std::exp(-free.body->getAngularDamping() * 50.0f * PhysicsSystem::referenceStep);
   const float expected = std::pow(1.0f - 2.0f * tick, 50.0f);
   EXPECT_NEAR(freeSpin, 360.0f * engine, 360.0f * engine * 0.01f);
   EXPECT_NEAR(dampedSpin / freeSpin, expected, expected * 0.05f);

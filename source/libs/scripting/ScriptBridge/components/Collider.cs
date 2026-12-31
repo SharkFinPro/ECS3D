@@ -18,6 +18,9 @@ public unsafe struct ColliderBindings
     public delegate* unmanaged<IntPtr, uint> getMask;
     public delegate* unmanaged<IntPtr, uint, bool> setMask;
 
+    public delegate* unmanaged<IntPtr, float> getBounciness;
+    public delegate* unmanaged<IntPtr, float, bool> setBounciness;
+
     public delegate* unmanaged<IntPtr, float*, float*, float*, bool> getBoxOffset;
     public delegate* unmanaged<IntPtr, float, float, float, bool> setBoxOffset;
     public delegate* unmanaged<IntPtr, float*, float*, float*, bool> getBoxSize;
@@ -54,7 +57,7 @@ public unsafe struct ColliderBindings
 }
 
 // A collider's shape (backed by ColliderBindings.getShape) so a script can branch without knowing the
-// concrete type up front, plus the shape-shared trigger/layer/mask fields and per-shape shape/offset
+// concrete type up front, plus the shape-shared trigger/layer/mask/bounciness fields and per-shape shape/offset
 // accessors. An offset is local to the object: it turns and scales with it. New shapes add their own group of
 // accessors the same way, without touching ColliderShape or the common members here.
 //
@@ -102,6 +105,11 @@ public unsafe class Collider
     public uint getMask() => NativeBindings.Collider.getMask(_uuid);
 
     public bool setMask(uint mask) => NativeBindings.Collider.setMask(_uuid, mask);
+
+    // How much of its approach speed a contact keeps, 0 to 1. A terrain has none, so setting it there returns false.
+    public float getBounciness() => NativeBindings.Collider.getBounciness(_uuid);
+
+    public bool setBounciness(float bounciness) => NativeBindings.Collider.setBounciness(_uuid, bounciness);
 
     public bool tryGetBoxOffset(out Vector3 offset)
     {
