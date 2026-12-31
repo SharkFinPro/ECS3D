@@ -51,6 +51,10 @@ public:
 
   void removeObjectFromRoot(const std::shared_ptr<Object>& object);
 
+  // Registers a live, parentless object and its descendants that belong to no manager, keeping their tree. Starts
+  // them while the scene is running, which leaves an already started one as it is.
+  void adoptSubtree(const std::shared_ptr<Object>& root);
+
   // Appends object to parent's children (null = scene root), keeping its world transform or its local one. Safe
   // during a script pass, pending additions included. The caller has checked canMoveUnder (Reparent.h).
   void moveObject(const std::shared_ptr<Object>& object, const std::shared_ptr<Object>& parent,
@@ -225,6 +229,8 @@ private:
   std::shared_ptr<void> m_queryCache;
 
   void eraseSubtree(const std::shared_ptr<Object>& object);
+
+  void listSubtree(const std::shared_ptr<Object>& object);
 
   // Puts the pending roots other than skipped in the root list ahead of their flush.
   void listPendingRoots(const std::shared_ptr<Object>& skipped);

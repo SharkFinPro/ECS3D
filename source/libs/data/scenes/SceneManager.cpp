@@ -43,6 +43,19 @@ const std::unordered_map<uuids::uuid, std::shared_ptr<SceneAsset>>& SceneManager
   return m_scenes;
 }
 
+std::shared_ptr<SceneAsset> SceneManager::findSceneByName(const std::string& name) const
+{
+  for (const auto& [uuid, scene] : m_scenes)
+  {
+    if (scene->getName() == name)
+    {
+      return scene;
+    }
+  }
+
+  return nullptr;
+}
+
 std::string SceneManager::uniqueSceneName(const uuids::uuid& uuid, const std::string& desiredName,
                                           const std::function<bool(const std::string&)>& isTakenElsewhere) const
 {

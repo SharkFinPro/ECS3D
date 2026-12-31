@@ -330,6 +330,7 @@ add_executable(${PROJECT_NAME}
   StateDeltaStreamTest.cpp
   TransformInterpolatorTest.cpp
   StatusPayloadTest.cpp
+  SceneCarryTest.cpp
   SceneDeleteTest.cpp
   SceneLoadingTest.cpp
   SceneManagerTest.cpp
