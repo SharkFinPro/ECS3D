@@ -47,6 +47,10 @@ public unsafe struct ColliderBindings
     public delegate* unmanaged<IntPtr, float, bool> setCylinderRadius;
     public delegate* unmanaged<IntPtr, float*, bool> getCylinderHeight;
     public delegate* unmanaged<IntPtr, float, bool> setCylinderHeight;
+
+    public delegate* unmanaged<IntPtr, float*, float*, float*, bool> getStaticMeshOffset;
+    public delegate* unmanaged<IntPtr, float, float, float, bool> setStaticMeshOffset;
+    public delegate* unmanaged<IntPtr, uint*, bool> getStaticMeshVertexCount;
 }
 
 // A collider's shape (backed by ColliderBindings.getShape) so a script can branch without knowing the
@@ -69,7 +73,7 @@ public enum ColliderShape
 }
 
 // Reached via World.tryGetCollider like Transform/RigidBody. getShape() names the concrete shape; the
-// box-only, sphere-only, capsule-only, cylinder-only and convex-mesh-only accessors below fail safely (false / neutral default, nothing changed) when
+// box-only, sphere-only, capsule-only, cylinder-only, convex-mesh-only and static-mesh-only accessors below fail safely (false / neutral default, nothing changed) when
 // called on the wrong shape - check getShape() first, or just take the false and move on.
 public unsafe class Collider
 {
@@ -227,6 +231,27 @@ public unsafe class Collider
     {
         uint n = 0;
         var ok = NativeBindings.Collider.getConvexMeshVertexCount(_uuid, &n);
+        count = ok ? n : 0u;
+        return ok;
+    }
+
+    public bool tryGetStaticMeshOffset(out Vector3 offset)
+    {
+        float x = 0, y = 0, z = 0;
+        var ok = NativeBindings.Collider.getStaticMeshOffset(_uuid, &x, &y, &z);
+        offset = ok ? new Vector3(x, y, z) : Vector3.Zero;
+        return ok;
+    }
+
+    public bool setStaticMeshOffset(float x, float y, float z) => NativeBindings.Collider.setStaticMeshOffset(_uuid, x, y, z);
+
+    public bool setStaticMeshOffset(Vector3 offset) => setStaticMeshOffset(offset.X, offset.Y, offset.Z);
+
+    // The mesh is built from a model in the editor, so scripts can read how many vertices it has but not change it.
+    public bool tryGetStaticMeshVertexCount(out uint count)
+    {
+        uint n = 0;
+        var ok = NativeBindings.Collider.getStaticMeshVertexCount(_uuid, &n);
         count = ok ? n : 0u;
         return ok;
     }

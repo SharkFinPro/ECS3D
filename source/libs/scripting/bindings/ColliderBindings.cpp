@@ -7,6 +7,7 @@
 #include <objects/components/collisions/CapsuleCollider.h>
 #include <objects/components/collisions/Collider.h>
 #include <objects/components/collisions/ConvexMeshCollider.h>
+#include <objects/components/collisions/StaticMeshCollider.h>
 #include <objects/components/collisions/CylinderCollider.h>
 #include <objects/components/collisions/SphereCollider.h>
 #include <memory>
@@ -71,7 +72,12 @@ namespace {
     return std::dynamic_pointer_cast<ConvexMeshCollider>(find(uuid, outObjectUUID));
   }
 
-  // Applies a setter to a capsule or cylinder and replicates the edit only when the stored value changed: the
+  std::shared_ptr<StaticMeshCollider> findStaticMesh(const char* uuid, uuids::uuid* outObjectUUID = nullptr)
+  {
+    return std::dynamic_pointer_cast<StaticMeshCollider>(find(uuid, outObjectUUID));
+  }
+
+  // Applies a setter to a capsule, cylinder or static mesh and replicates the edit only when the stored value changed: the
   // setters drop non-finite input and clamp negatives, so the requested value says nothing about what was kept.
   template <typename Shape, typename Getter, typename Setter>
   bool editShape(const std::shared_ptr<Shape>& shape, const uuids::uuid& objectUUID, Getter getter, Setter setter)
@@ -142,7 +148,10 @@ ColliderBindings ColliderBindingsProvider::getBindings()
     .getCylinderRadius = &bindGetCylinderRadius,
     .setCylinderRadius = &bindSetCylinderRadius,
     .getCylinderHeight = &bindGetCylinderHeight,
-    .setCylinderHeight = &bindSetCylinderHeight
+    .setCylinderHeight = &bindSetCylinderHeight,
+    .getStaticMeshOffset = &bindGetStaticMeshOffset,
+    .setStaticMeshOffset = &bindSetStaticMeshOffset,
+    .getStaticMeshVertexCount = &bindGetStaticMeshVertexCount
   };
 }
 
@@ -584,4 +593,42 @@ bool ColliderBindingsProvider::bindSetCylinderHeight(const char* uuid, const flo
   return editCylinder(uuid,
                       [](const CylinderCollider& cylinder) { return cylinder.getLocalHeight(); },
                       [&](CylinderCollider& cylinder) { cylinder.setHeight(height); });
+}
+
+bool ColliderBindingsProvider::bindGetStaticMeshOffset(const char* uuid, float* x, float* y, float* z)
+{
+  const auto mesh = findStaticMesh(uuid);
+  if (!mesh)
+  {
+    return false;
+  }
+
+  const auto offset = mesh->getLocalPosition();
+  *x = offset.x;
+  *y = offset.y;
+  *z = offset.z;
+
+  return true;
+}
+
+bool ColliderBindingsProvider::bindSetStaticMeshOffset(const char* uuid, const float x, const float y, const float z)
+{
+  uuids::uuid objectUUID;
+  const auto mesh = findStaticMesh(uuid, &objectUUID);
+  return editShape(mesh, objectUUID,
+                   [](const StaticMeshCollider& collider) { return collider.getLocalPosition(); },
+                   [&](StaticMeshCollider& collider) { collider.setPosition({ x, y, z }); });
+}
+
+bool ColliderBindingsProvider::bindGetStaticMeshVertexCount(const char* uuid, uint32_t* count)
+{
+  const auto mesh = findStaticMesh(uuid);
+  if (!mesh)
+  {
+    return false;
+  }
+
+  *count = mesh->getMesh() ? static_cast<uint32_t>(mesh->getMesh()->positions().size()) : 0u;
+
+  return true;
 }

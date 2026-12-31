@@ -14,7 +14,7 @@
 // 7 = static mesh. The common get* accessors (isTrigger/layer/mask) return a neutral default when the object has
 // no collider - the same convention as ModelRendererBindings::getShouldRender.
 //
-// The box-only, sphere-only, capsule-only, cylinder-only and convex-mesh-only accessors fail safely when the collider is the other shape (or missing):
+// The box-only, sphere-only, capsule-only, cylinder-only, convex-mesh-only and static-mesh-only accessors fail safely when the collider is the other shape (or missing):
 // a getter returns false and leaves its out params untouched, a setter returns false and changes nothing.
 // A setter that returns true but whose underlying component setter can silently ignore its input (a
 // non-finite offset/size/radius, a layer clamped to a value already in effect) only calls
@@ -63,6 +63,10 @@ struct ColliderBindings
   bool(*setCylinderRadius)(const char* uuid, float radius);
   bool(*getCylinderHeight)(const char* uuid, float* height);
   bool(*setCylinderHeight)(const char* uuid, float height);
+
+  bool(*getStaticMeshOffset)(const char* uuid, float* x, float* y, float* z);
+  bool(*setStaticMeshOffset)(const char* uuid, float x, float y, float z);
+  bool(*getStaticMeshVertexCount)(const char* uuid, uint32_t* count);
 };
 
 class ColliderBindingsProvider {
@@ -117,6 +121,11 @@ private:
   static bool bindSetCylinderRadius(const char* uuid, float radius);
   static bool bindGetCylinderHeight(const char* uuid, float* height);
   static bool bindSetCylinderHeight(const char* uuid, float height);
+
+  // Static-mesh-only: what the convex mesh has, under the same fail-safe rule. The vertex count is 0 without a mesh.
+  static bool bindGetStaticMeshOffset(const char* uuid, float* x, float* y, float* z);
+  static bool bindSetStaticMeshOffset(const char* uuid, float x, float y, float z);
+  static bool bindGetStaticMeshVertexCount(const char* uuid, uint32_t* count);
 
   // Whether the object identified by uuid currently has a Collider of any shape (backs World.tryGetCollider).
   static bool bindHas(const char* uuid);
