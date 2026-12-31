@@ -42,7 +42,8 @@ namespace componentFieldDelta {
   // The top-level keys where `before` and `after` disagree (present in both, compared by value equality).
   // Exact equality is correct here - this detects whether the *stored* values are identical, not whether
   // two computed results are close, so there is no tolerance to apply. A key missing from either side is
-  // ignored (serialize() always emits the same key set for a given component kind).
+  // ignored (serialize() always emits the same key set for a given component kind). An array of bools is reported per
+  // element, as "<key>.<index>".
   [[nodiscard]] std::vector<std::string> changedTopLevelKeys(const nlohmann::json& before,
                                                               const nlohmann::json& after);
 
@@ -51,7 +52,8 @@ namespace componentFieldDelta {
   // element input is never mixed. A key whose value is a Script-shaped "fields" array (a list of json
   // objects each carrying a "name") is compared entry by entry instead of as one opaque blob, and a
   // disagreeing entry is reported as "<key>.<entryName>" (e.g. "fields.speed") rather than just "fields" -
-  // otherwise one differing script field would read as the whole field list being mixed.
+  // otherwise one differing script field would read as the whole field list being mixed. An array of bools is compared
+  // element by element too, as "<key>.<index>".
   [[nodiscard]] std::vector<std::string> mixedTopLevelKeys(
     const std::vector<nlohmann::json>& serializedForms);
 

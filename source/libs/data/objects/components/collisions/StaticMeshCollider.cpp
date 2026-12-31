@@ -217,7 +217,8 @@ nlohmann::json StaticMeshCollider::serialize()
     { "renderCollider", m_renderCollider },
     { "isTrigger", m_isTrigger },
     { "layer", m_layer },
-    { "mask", m_mask }
+    { "mask", m_mask },
+    { "bounciness", m_bounciness }
   };
 }
 
@@ -237,6 +238,7 @@ void StaticMeshCollider::loadFromJSON(const nlohmann::json& componentData)
   data.renderCollider = componentData.value("renderCollider", false);
   data.layer = componentData.value("layer", 0u);
   data.mask = componentData.value("mask", 0xFFFFFFFFu);
+  data.bounciness = componentField::readOptionalFloat(*this, componentData, "bounciness", m_bounciness).value_or(0.0f);
 
   if (const auto it = componentData.find("sourceModel"); it != componentData.end() && it->is_string())
   {
@@ -304,6 +306,7 @@ void StaticMeshCollider::pack(net::Message& message) const
   message.write(m_isTrigger);
   message.write(m_layer);
   message.write(m_mask);
+  message.write(m_bounciness);
 }
 
 void StaticMeshCollider::unpack(net::MessageReader& messageReader)
@@ -318,6 +321,7 @@ void StaticMeshCollider::unpack(net::MessageReader& messageReader)
   const bool isTrigger = messageReader.read<bool>();
   data.layer = messageReader.read<uint32_t>();
   data.mask = messageReader.read<uint32_t>();
+  data.bounciness = messageReader.read<float>();
 
   if (isTrigger)
   {
@@ -330,6 +334,7 @@ void StaticMeshCollider::unpack(net::MessageReader& messageReader)
   {
     refuse("non-finite offset");
   }
+  componentField::requireFinite(data.bounciness, "StaticMesh: non-finite bounciness");
 
   assign(std::move(data));
 }
@@ -358,6 +363,7 @@ void StaticMeshCollider::assign(Data data)
   m_renderCollider = data.renderCollider;
   setLayer(data.layer);
   m_mask = data.mask;
+  setBounciness(data.bounciness);
 
   invalidateBoundingBox();
 }

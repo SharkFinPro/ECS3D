@@ -46,9 +46,7 @@ namespace queryDetail {
 
     return collider;
   }
-}
 
-namespace {
   // Ray vs sphere. dir must be normalized. Writes the nearest forward hit distance + surface normal.
   bool raySphere(const glm::vec3& origin, const glm::vec3& dir, const glm::vec3& center, const float radius,
                  const float maxDistance, float& tHit, glm::vec3& normal)
@@ -86,7 +84,9 @@ namespace {
     normal = offsetLength > kEpsilon ? offset / offsetLength : -dir;
     return true;
   }
+}
 
+namespace {
   // Ray vs the side of a capsule's core segment, clipped to the segment: the finite cylinder between the end
   // spheres. Same inside-the-shape convention as raySphere. dir must be normalized.
   bool rayCapsuleSide(const glm::vec3& origin, const glm::vec3& dir, const CapsuleSegment& segment, const float radius,
@@ -148,7 +148,9 @@ namespace {
     normal = offsetLength > kEpsilon ? offset / offsetLength : -dir;
     return true;
   }
+}
 
+namespace queryDetail {
   // Ray vs capsule: the nearest hit among its side and its two end spheres. dir must be normalized.
   bool rayCapsule(const glm::vec3& origin, const glm::vec3& dir, const CapsuleSegment& segment, const float radius,
                   const float maxDistance, float& tHit, glm::vec3& normal)
@@ -178,7 +180,9 @@ namespace {
 
     return hit;
   }
+}
 
+namespace {
   float distanceSquaredToSegment(const glm::vec3& point, const CapsuleSegment& segment)
   {
     const glm::vec3 span = segment.end - segment.start;
