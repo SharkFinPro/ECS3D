@@ -13,6 +13,7 @@
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <nlohmann/json.hpp>
+#include <uuid.h>
 #include <array>
 #include <cstddef>
 #include <limits>
@@ -235,4 +236,52 @@ TEST(ModelSurface, AScrollingObjectSendsNoDelta)
   // Positive control: the same stream does send when the object moves.
   object->getComponent<Transform>(ComponentType::transform)->setPosition({ 1.0f, 0.0f, 0.0f });
   EXPECT_TRUE(stream.next(*scene.objectManager, SceneStatus::running).has_value());
+}
+
+TEST(ModelSurface, AClearedSlotLoadsOntoAComponentThatStillHoldsAnAsset)
+{
+  const auto asset = uuids::uuid::from_string("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa").value();
+  const std::array setters{ &ModelRenderer::setModelUUID, &ModelRenderer::setTextureUUID,
+                            &ModelRenderer::setSpecularMapUUID };
+  const std::array getters{ &ModelRenderer::getModelUUID, &ModelRenderer::getTextureUUID,
+                            &ModelRenderer::getSpecularMapUUID };
+
+  for (std::size_t cleared = 0; cleared < setters.size(); ++cleared)
+  {
+    ModelRenderer renderer;
+    for (const auto setter : setters)
+    {
+      (renderer.*setter)(asset);
+    }
+    auto data = renderer.serialize();
+    ModelRenderer source;
+    source.loadFromJSON(data);
+    (source.*setters[cleared])(uuids::uuid{});
+
+    renderer.loadFromJSON(source.serialize());
+
+    for (std::size_t slot = 0; slot < getters.size(); ++slot)
+    {
+      EXPECT_EQ((renderer.*getters[slot])(), slot == cleared ? uuids::uuid{} : asset) << cleared << " " << slot;
+    }
+  }
+}
+
+TEST(ModelSurface, ASlotThatIsNotAUuidKeepsTheCurrentAsset)
+{
+  const auto asset = uuids::uuid::from_string("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa").value();
+  ModelRenderer renderer;
+  renderer.setModelUUID(asset);
+  renderer.setTextureUUID(asset);
+  renderer.setSpecularMapUUID(asset);
+  auto data = renderer.serialize();
+  data["modelUUID"] = "model";
+  data["textureUUID"] = "texture";
+  data["specularMapUUID"] = "specular";
+
+  renderer.loadFromJSON(data);
+
+  EXPECT_EQ(renderer.getModelUUID(), asset);
+  EXPECT_EQ(renderer.getTextureUUID(), asset);
+  EXPECT_EQ(renderer.getSpecularMapUUID(), asset);
 }

@@ -5,6 +5,7 @@
 #include <nlohmann/json.hpp>
 #include <Protocol.h>
 #include <algorithm>
+#include <string>
 
 namespace {
   glm::vec2 readWireVector(net::MessageReader& messageReader)
@@ -13,6 +14,13 @@ namespace {
     const auto y = messageReader.read<float>();
 
     return { x, y };
+  }
+
+  // serialize() writes "" for an empty slot. Text that is not a uuid keeps the current asset.
+  void readAssetSlot(const nlohmann::json& data, const char* key, uuids::uuid& slot)
+  {
+    const std::string text = data.at(key);
+    slot = text.empty() ? uuids::uuid{} : uuids::uuid::from_string(text).value_or(slot);
   }
 }
 
@@ -250,20 +258,9 @@ void ModelRenderer::loadFromJSON(const nlohmann::json& componentData)
     setIndexOfRefraction(minimumIndexOfRefraction);
   }
 
-  if (const auto modelUUID = uuids::uuid::from_string(std::string(componentData.at("modelUUID"))); modelUUID.has_value())
-  {
-    m_modelUUID = modelUUID.value();
-  }
-
-  if (const auto textureUUID = uuids::uuid::from_string(std::string(componentData.at("textureUUID"))); textureUUID.has_value())
-  {
-    m_textureUUID = textureUUID.value();
-  }
-
-  if (const auto specularMapUUID = uuids::uuid::from_string(std::string(componentData.at("specularMapUUID"))); specularMapUUID.has_value())
-  {
-    m_specularMapUUID = specularMapUUID.value();
-  }
+  readAssetSlot(componentData, "modelUUID", m_modelUUID);
+  readAssetSlot(componentData, "textureUUID", m_textureUUID);
+  readAssetSlot(componentData, "specularMapUUID", m_specularMapUUID);
 }
 
 void ModelRenderer::loadSurfaceFromJSON(const nlohmann::json& componentData)
