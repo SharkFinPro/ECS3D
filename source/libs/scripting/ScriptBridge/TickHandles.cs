@@ -10,7 +10,9 @@ internal enum TickNeeds
 {
     None = 0,
     FixedUpdate = 1,
-    VariableUpdate = 2
+    VariableUpdate = 2,
+    EnterContact = 4,
+    StayContact = 8
 }
 
 [StructLayout(LayoutKind.Sequential)]

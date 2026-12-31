@@ -7,7 +7,9 @@
 #include "objects/components/collisions/BoxCollider.h"
 
 #include <memory>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -23,6 +25,19 @@ namespace {
     }
 
     return object;
+  }
+
+  // Puts the box to rest on the floor, at x so the pairs stay apart.
+  CollisionPair restAt(const float x, const std::shared_ptr<Object>& floor, const std::shared_ptr<Object>& box,
+                       const bool trigger)
+  {
+    fixtures::transformOf(floor)->setPosition({ x, -1, 0 });
+    fixtures::addBoxCollider(floor)->setIsTrigger(trigger);
+    fixtures::transformOf(box)->setPosition({ x, 0.99f, 0 });
+    fixtures::addBoxCollider(box);
+    fixtures::addRigidBody(box);
+
+    return CollisionPair::make(floor->getUUID(), box->getUUID());
   }
 
   struct Visit {
@@ -78,6 +93,63 @@ TEST(CollisionEventFeed, ExitsTheChangedKindFirstThenEntersStaysAndTheOtherExits
 }
 
 namespace scriptSystemFixtures {
+  TEST_F(ScriptSystemTest, ContactsAreMeasuredAndDeliveredOnlyForScriptsThatReadThem)
+  {
+    const auto scripted = restAt(0, addScriptedObject("Floor", { "Floor", "Idle" }),
+                                 addScriptedObject("Box", { "Box", "Idle" }), false);
+    const auto triggered = restAt(20, addScriptedObject("Floor", { "Trigger" }), addScriptedObject("Box", {}), true);
+    restAt(40, addScriptedObject("Floor", {}), addScriptedObject("Box", {}), false);
+    scriptSystem.start(manager());
+
+    // Read from either side, since the uuids decide which object is the pair's first.
+    const std::vector<std::pair<std::string, std::set<TickNeed>>> readers{
+      { "Floor", {} },
+      { "Floor", { TickNeed::enterContact } },
+      { "Floor", { TickNeed::stayContact } },
+      { "Box", { TickNeed::enterContact } },
+      { "Box", { TickNeed::stayContact } }
+    };
+    CollisionSystem collisions;
+    for (const auto kind : { CollisionEvent::enter, CollisionEvent::stay })
+    {
+      collisions.fixedUpdate(manager(), 0.02f);
+      for (const auto& [readerClass, needs] : readers)
+      {
+        state.needsByClass = { { "Floor", {} }, { "Box", {} }, { "Idle", {} } };
+        state.needsByClass[readerClass] = needs;
+        const auto need = kind == CollisionEvent::enter ? TickNeed::enterContact : TickNeed::stayContact;
+        const bool wanted = needs.contains(need);
+
+        const auto events = gatherCollisionEvents(collisions, scriptSystem);
+
+        ASSERT_EQ(events.size(), 2u);
+        for (const auto& [pair, event, contact] : events)
+        {
+          if (pair == triggered)
+          {
+            EXPECT_FALSE(contact);
+            continue;
+          }
+
+          EXPECT_EQ(pair, scripted);
+          EXPECT_EQ(event, kind);
+          ASSERT_EQ(contact.has_value(), wanted);
+
+          state.calls.clear();
+          state.contacts.clear();
+          scriptSystem.dispatchCollisionEvent(manager(), pair.a, pair.b, event, contact ? &*contact : nullptr);
+
+          ASSERT_EQ(state.contacts.size(), 4u);
+          for (size_t i = 0; i < state.contacts.size(); ++i)
+          {
+            const bool reader = state.calls[i].find("|" + readerClass + "|") != std::string::npos;
+            EXPECT_EQ(state.contacts[i].has_value(), reader && wanted) << state.calls[i];
+          }
+        }
+      }
+    }
+  }
+
   TEST_F(ScriptSystemTest, CollisionContactReachesEachSideFacingItAndIsNullWhenThereIsNone)
   {
     const auto a = addScriptedObject("A", { "Mover" });

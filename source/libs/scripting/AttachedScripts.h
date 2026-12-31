@@ -2,6 +2,7 @@
 #define ATTACHEDSCRIPTS_H
 
 #include "ScriptRuntime.h"
+#include <algorithm>
 #include <string>
 #include <unordered_map>
 #include <uuid.h>
@@ -27,6 +28,17 @@ public:
 
   // nullptr when the pair is not attached. Stays valid until the pair is detached.
   [[nodiscard]] Instance* instanceOf(const uuids::uuid& uuid, const std::string& className);
+
+  [[nodiscard]] const Instance* instanceOf(const uuids::uuid& uuid, const std::string& className) const;
+
+  // True when any instance attached to the object matches.
+  template <typename Predicate>
+  [[nodiscard]] bool anyInstanceOf(const uuids::uuid& uuid, Predicate&& matches) const
+  {
+    const auto classes = m_classesByUUID.find(uuid);
+    return classes != m_classesByUUID.end() &&
+           std::ranges::any_of(classes->second, [&matches](const auto& entry) { return matches(entry.second); });
+  }
 
   [[nodiscard]] bool hasAnyAttached(const uuids::uuid& uuid) const;
 

@@ -4,6 +4,8 @@
 #include <CollisionSystem.h>
 #include <ScriptSystem.h>
 #include <algorithm>
+#include <optional>
+#include <vector>
 
 // Calls visit(pair, event) for each of the last tick's collision events, in the order scripts get them. A pair that
 // changed between trigger and solid exits as the old kind before it enters as the new, so a script that tracks
@@ -36,6 +38,34 @@ void forEachCollisionEvent(const CollisionSystem& system, Visit&& visit)
   }
 
   exits(false);
+}
+
+struct ScriptedCollisionEvent {
+  CollisionPair pair;
+  CollisionEvent kind;
+  std::optional<CollisionContact> contact;
+};
+
+// The last tick's events for scripted pairs, a contact measured only where a script reads it. All are measured before
+// the first handler runs, so no script can move or change what a later contact reads.
+[[nodiscard]] inline std::vector<ScriptedCollisionEvent> gatherCollisionEvents(const CollisionSystem& system,
+                                                                               const ScriptSystem& scripts)
+{
+  std::vector<ScriptedCollisionEvent> events;
+  events.reserve(system.getCollisionEnters().size() + system.getCollisionStays().size() +
+                 system.getCollisionExits().size());
+  forEachCollisionEvent(system, [&](const CollisionPair& pair, const CollisionEvent kind)
+  {
+    if (!scripts.hasScripts(pair.a, pair.b))
+    {
+      return;
+    }
+
+    const bool measured = scripts.needsContact(pair.a, pair.b, kind);
+    events.push_back({ pair, kind, measured ? system.contactOf(pair) : std::nullopt });
+  });
+
+  return events;
 }
 
 #endif //COLLISIONEVENTFEED_H
