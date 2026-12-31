@@ -14,7 +14,9 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <numeric>
 #include <optional>
+#include <ranges>
 #include <tuple>
 #include <utility>
 
@@ -365,12 +367,25 @@ namespace collisions {
       }
     }
 
-    // Where the triangle's edge that faces along the normal runs across the body's facing side.
+    // Cuts the scratch polygon down to what the body's side covers along the normal.
+    void clipToSide(Scratch& scratch, const std::vector<glm::vec3>& side, const glm::vec3& normal)
+    {
+      auto& polygon = scratch.polygon;
+      for (size_t i = 0; i < side.size() && !polygon.empty(); ++i)
+      {
+        // Square to the normal, the direction the points are then taken to the body's side along.
+        const glm::vec3 inward = glm::cross(normal, side[(i + 1) % side.size()] - side[i]);
+        const float winding = glm::dot(inward, side[(i + 2) % side.size()] - side[i]);
+        clipBy(scratch, side[i], glm::normalize(winding < 0.0f ? -inward : inward));
+      }
+    }
+
+    // Where the triangle, or its edge that leads along the normal, runs across the body's facing side.
     void addEdgePoints(const Query& query, const Face& face, const Touch& touch)
     {
       const uint32_t support = supportOf(face, touch.normal);
       const auto& feature = query.body.feature(touch.normal);
-      if (feature.size() < 3 || (support != 3u && support != 6u && support != 5u))
+      if (feature.size() < 3)
       {
         return;
       }
@@ -383,14 +398,12 @@ namespace collisions {
       }
 
       auto& polygon = query.scratch.polygon;
-      polygon.assign({ face.corners[support == 6u ? 1 : 0], face.corners[support == 3u ? 1 : 2] });
-      for (size_t i = 0; i < feature.size() && !polygon.empty(); ++i)
+      polygon.assign(face.corners.begin(), face.corners.end());
+      if (support == 3u || support == 5u || support == 6u)
       {
-        // Square to the normal, the direction the points are then taken to the body's side along.
-        const glm::vec3 side = glm::cross(touch.normal, feature[(i + 1) % feature.size()] - feature[i]);
-        const float winding = glm::dot(side, feature[(i + 2) % feature.size()] - feature[i]);
-        clipBy(query.scratch, feature[i], glm::normalize(winding < 0.0f ? -side : side));
+        polygon.assign({ face.corners[support == 6u ? 1 : 0], face.corners[support == 3u ? 1 : 2] });
       }
+      clipToSide(query.scratch, feature, touch.normal);
 
       for (const auto& point : polygon)
       {
@@ -445,36 +458,183 @@ namespace collisions {
       }
     }
 
-    // Both the plane through the nearest point and, above it, the face's own keep the body off the triangle. Of the
-    // two, the one the sweep runs less into: the first would brake a body still far above a floor it is coming to.
+    // A direction the body is apart from the triangle along, by gap now.
+    struct Parting {
+      glm::vec3 axis;
+      float gap;
+      float closes; // how many sweeps until they meet along it
+      float left;   // the gap after one
+    };
+
+    [[nodiscard]] Parting partingAlong(const Query& query, const glm::vec3& axis, const float gap)
+    {
+      const float into = -glm::dot(query.sweep, axis);
+
+      return { axis, gap, into > 1e-9f ? gap / into : std::numeric_limits<float>::max(), gap - into };
+    }
+
+    [[nodiscard]] bool closesLater(const Parting& a, const Parting& b)
+    {
+      return a.closes > b.closes + depthTie || (a.closes >= b.closes - depthTie && a.left > b.left + depthTie);
+    }
+
+    // Of the directions that part the two, the one the sweep closes last: where they would meet. Any other would
+    // hold the body off a triangle it goes past.
+    [[nodiscard]] Parting lastToClose(const Query& query, const Face& face, const Parting& nearest, const float height)
+    {
+      Parting last = nearest;
+      const auto offer = [&](const Parting& parting)
+      {
+        if (closesLater(parting, last))
+        {
+          last = parting;
+        }
+      };
+      if (height >= 0.0f)
+      {
+        offer(partingAlong(query, face.normal, height));
+      }
+
+      auto& axes = query.scratch.axes;
+      query.body.axes(face.corners, axes);
+      for (const auto& axis : axes)
+      {
+        const float gap = -depthAlong(query.body, face.corners, axis);
+        if (gap > 0.0f && isAllowed(face, axis))
+        {
+          offer(partingAlong(query, axis, gap));
+        }
+      }
+
+      return last;
+    }
+
+    // The point itself where the body's side, an edge or a convex polygon, covers it, else the side's nearest.
+    [[nodiscard]] glm::vec3 nearestOfSide(const std::vector<glm::vec3>& side, const glm::vec3& axis,
+                                          const glm::vec3& point)
+    {
+      glm::vec3 nearest = side.front();
+      float winding = 0.0f;
+      bool inside = side.size() > 2;
+      for (size_t i = 0; i < side.size(); ++i)
+      {
+        const glm::vec3& a = side[i];
+        const glm::vec3& b = side[(i + 1) % side.size()];
+        const float turn = glm::dot(glm::cross(b - a, point - a), axis);
+        inside = inside && !(turn * winding < 0.0f);
+        winding = winding == 0.0f ? turn : winding;
+
+        const glm::vec3 on = detail::closestPointOnSegment(point, a, b);
+        if (glm::distance(on, point) < glm::distance(nearest, point))
+        {
+          nearest = on;
+        }
+      }
+
+      return inside ? point : nearest;
+    }
+
+    // The body's point that reaches the triangle when the two meet along axis.
+    [[nodiscard]] glm::vec3 meetingPoint(const Query& query, const Face& face, const Parting& parting)
+    {
+      const glm::vec3 moved = query.sweep * std::min(parting.closes, 1.0f);
+      const auto& feature = query.body.feature(parting.axis);
+      const glm::vec3 middle = std::accumulate(feature.begin(), feature.end(), glm::vec3(0)) /
+                               static_cast<float>(feature.size());
+
+      std::array<glm::vec3, 3> ahead{};
+      size_t count = 0;
+      const float furthest = std::max({ glm::dot(face.corners[0], parting.axis),
+                                        glm::dot(face.corners[1], parting.axis),
+                                        glm::dot(face.corners[2], parting.axis) });
+      for (const auto& corner : face.corners)
+      {
+        if (glm::dot(corner, parting.axis) >= furthest - 1e-3f)
+        {
+          ahead[count++] = corner;
+        }
+      }
+
+      if (count == 3 || feature.size() == 1)
+      {
+        return middle;
+      }
+
+      // Where the triangle's part that leads is, brought back to the body as it is now and onto its side.
+      glm::vec3 point = (count == 1 ? ahead[0] : detail::closestPointOnSegment(middle + moved, ahead[0], ahead[1])) -
+                        moved;
+      const glm::vec3 across = feature.size() > 2
+                                 ? glm::normalize(glm::cross(feature[1] - feature[0], feature[2] - feature[0]))
+                                 : parting.axis;
+      const float facing = glm::dot(parting.axis, across);
+      if (std::abs(facing) > 0.5f)
+      {
+        point -= parting.axis * (glm::dot(point - feature[0], across) / facing);
+      }
+
+      return nearestOfSide(feature, parting.axis, point);
+    }
+
+    // What of the body's side lies over the face, when the nearest point is the neighbor's to answer: a side all but
+    // parallel to them is nearest one of the two and rests on both.
+    void reportOverFace(const Query& query, const Face& face, const float height)
+    {
+      auto& points = query.scratch.points;
+      Touch touch{ face.normal, -height, points.size(), 0, face.corners };
+      addFacePoints(query, face, touch);
+      touch.count = points.size() - touch.first;
+      if (touch.count == 0)
+      {
+        return;
+      }
+
+      touch.depth = std::ranges::max(points | std::views::drop(touch.first), {}, &Candidate::depth).depth;
+      query.scratch.touches.push_back(touch);
+    }
+
     void reportApart(const Query& query, const Face& face, const detail::Nearest& nearest, const float height)
     {
       const auto direction = limited(face, nearest);
       if (!direction)
       {
-        return;
-      }
-
-      const auto into = [&query](const glm::vec3& normal, const float gap)
-      {
-        return -glm::dot(query.sweep, normal) - gap;
-      };
-      if (height >= 0.0f && into(face.normal, height) < into(*direction, nearest.distance) - detail::dedupeDistance)
-      {
-        report(query, face, face.normal, -height, query.body.surfacePoint(-face.normal));
+        if (glm::dot(nearest.normal, face.normal) >= sameDirectionCosine)
+        {
+          reportOverFace(query, face, height);
+        }
 
         return;
       }
 
+      const Parting along = partingAlong(query, *direction, nearest.distance);
       const glm::vec3 witness = *direction == nearest.normal ? nearest.point + nearest.normal * nearest.distance
                                                              : query.body.surfacePoint(-*direction);
-      report(query, face, *direction, -nearest.distance, witness);
+      // A plane the sweep stops short of holds nothing back.
+      if (!(along.left < 0.0f))
+      {
+        report(query, face, *direction, -nearest.distance, witness);
+
+        return;
+      }
+
+      const Parting last = lastToClose(query, face, along, height);
+      report(query, face, last.axis, -last.gap,
+             last.axis == along.axis ? witness : meetingPoint(query, face, last));
+    }
+
+    // Whether the body's middle, now behind the face, got there through it this tick.
+    [[nodiscard]] bool cameThrough(const Query& query, const Face& face)
+    {
+      const glm::vec3 from = query.body.center() - query.sweep;
+      const float before = glm::dot(from - face.corners[0], face.normal);
+      const float after = glm::dot(query.body.center() - face.corners[0], face.normal);
+
+      return before > 0.0f && after <= 0.0f && isOver(face, from + query.sweep * (before / (before - after)));
     }
 
     // One triangle against the body, by themselves: its distance and direction, whatever the others are.
     void collectTriangle(const Query& query, const Face& face)
     {
-      if (!(glm::dot(query.body.center() - face.corners[0], face.normal) > 0.0f))
+      if (!(glm::dot(query.body.center() - face.corners[0], face.normal) > 0.0f) && !cameThrough(query, face))
       {
         return;
       }
