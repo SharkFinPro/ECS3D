@@ -49,6 +49,30 @@ struct StaticMeshBuild {
 [[nodiscard]] StaticMeshBuild rebuildStaticMesh(StaticMeshCollider& collider, std::optional<ModelShape> shape,
                                                 const uuids::uuid& sourceModel, bool reportUnchanged = false);
 
+// What a refused rebuild said, kept while the collider it was on goes on being drawn, so that it goes with the
+// selection.
+class RebuildRefusal {
+public:
+  // Call every frame the collider is drawn, before any rebuild. scope tells one selection's widgets from another's.
+  void drawn(const uuids::uuid& object, unsigned int scope, int frame);
+
+  // What a rebuild from the model said; an empty problem clears.
+  void set(const uuids::uuid& model, std::string problem);
+
+  [[nodiscard]] const std::string& problem() const { return m_problem; }
+  [[nodiscard]] const uuids::uuid& model() const { return m_model; }
+
+  // The problem, naming the refused model, which need not be the collider's.
+  [[nodiscard]] std::string text(const std::string& modelName) const;
+
+private:
+  uuids::uuid m_object;
+  uuids::uuid m_model;
+  std::string m_problem;
+  unsigned int m_scope = 0;
+  int m_frame = 0;
+};
+
 // The addComponent edit for a registry key. A static mesh collider arrives with the mesh of the object's model, so
 // adding it is one edit, and one undo step; with a model that gives no mesh it still records that model.
 [[nodiscard]] nlohmann::json buildAddComponentEdit(const Object& object, const std::string& key,

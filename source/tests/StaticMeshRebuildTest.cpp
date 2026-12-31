@@ -116,6 +116,37 @@ TEST(StaticMeshRebuild, TheLimitCountsVerticesAndTriangles)
   EXPECT_NE(staticMeshProblem(std::nullopt).find("not loaded"), std::string::npos);
 }
 
+TEST(StaticMeshRebuild, ARefusalStaysWhileItsColliderIsDrawnAndNamesTheModel)
+{
+  const uuids::uuid object = otherModel;
+  RebuildRefusal refusal;
+  const auto drawnAndRefused = [&refusal, &object] {
+    refusal.drawn(object, 1, 10);
+    refusal.set(sourceModel, "Too big.");
+  };
+
+  drawnAndRefused();
+  refusal.drawn(object, 1, 11);
+  EXPECT_EQ(refusal.model(), sourceModel);
+  EXPECT_EQ(refusal.text("bumps.obj"), "Could not use bumps.obj. Too big.");
+
+  // Another object, another selection of the same one, or a frame on which it was not drawn.
+  refusal.drawn(sourceModel, 1, 12);
+  EXPECT_TRUE(refusal.problem().empty());
+
+  drawnAndRefused();
+  refusal.drawn(object, 2, 11);
+  EXPECT_TRUE(refusal.problem().empty());
+
+  drawnAndRefused();
+  refusal.drawn(object, 1, 13);
+  EXPECT_TRUE(refusal.problem().empty());
+
+  drawnAndRefused();
+  refusal.set(sourceModel, {});
+  EXPECT_TRUE(refusal.problem().empty());
+}
+
 TEST(StaticMeshRebuild, AddingToAnObjectWithAModelIsOneEditThatUndoesAndRedoes)
 {
   const auto scene = fixtures::makeScene();

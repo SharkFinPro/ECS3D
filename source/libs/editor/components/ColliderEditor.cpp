@@ -4,6 +4,7 @@
 #include "ModelShapeFromCache.h"
 #include "StaticMeshRebuild.h"
 #include "../AssetDragDrop.h"
+#include "../AssetDisplay.h"
 #include "../ComponentEditor.h"
 #include "../GuiComponents.h"
 #include "../MixedFields.h"
@@ -386,12 +387,6 @@ namespace {
 }
 
 namespace {
-  // What the last rebuild of a static mesh refused to do, shown under its object until a rebuild works.
-  struct RefusedRebuild {
-    uuids::uuid object;
-    std::string problem;
-  };
-
   // The welded size of a model too big as the renderer holds it, so that it is welded once and not every frame.
   struct WeldedSize {
     uuids::uuid model;
@@ -400,7 +395,7 @@ namespace {
   };
 
   struct StaticMeshEditorState {
-    RefusedRebuild refused;
+    RebuildRefusal refusal;
     WeldedSize welded;
   };
 
@@ -427,31 +422,37 @@ namespace {
   }
 
   bool rebuildStaticMeshFromModel(StaticMeshCollider& collider, GpuAssetCache& cache, const uuids::uuid& model,
-                                  RefusedRebuild& refused, const bool reportUnchanged = false)
+                                  RebuildRefusal& refusal, const bool reportUnchanged = false)
   {
     auto build = rebuildStaticMesh(collider, readModelShape(cache, model), model, reportUnchanged);
-    refused = { collider.getOwner()->getUUID(), std::move(build.problem) };
+    refusal.set(model, std::move(build.problem));
 
     return build.changed;
   }
 
-  // Why the collider has not the mesh of its source model, or could not have it rebuilt.
-  void staticMeshNotes(const StaticMeshCollider& collider, GpuAssetCache* cache, StaticMeshEditorState& state)
+  // Why the collider has not the mesh of its source model, and why another could not be used. A mixed selection has
+  // no one source model to speak of.
+  void staticMeshNotes(const StaticMeshCollider& collider, GpuAssetCache* cache, const AssetRegistry* registry,
+                       StaticMeshEditorState& state, const bool meshMixed)
   {
-    const auto& refused = state.refused;
     const auto& source = collider.getSourceModel();
-    const std::string sourceProblem =
-      cache && !source.is_nil() ? staticMeshProblem(colliderModelSize(*cache, source, state.welded)) : std::string{};
+    std::string sourceProblem;
+    if (!meshMixed && cache && !source.is_nil())
+    {
+      sourceProblem = staticMeshProblem(colliderModelSize(*cache, source, state.welded));
+    }
 
     if (!sourceProblem.empty())
     {
       gc::textWrappedColored(theme::t3, sourceProblem.c_str());
     }
 
-    if (refused.object == collider.getOwner()->getUUID() && !refused.problem.empty()
-        && refused.problem != sourceProblem)
+    const auto& refusal = state.refusal;
+    if (!refusal.problem().empty() && (refusal.model() != source || refusal.problem() != sourceProblem))
     {
-      gc::textWrappedColored(theme::t3, refused.problem.c_str());
+      const auto* record = registry ? registry->getByUUID(refusal.model()) : nullptr;
+      const auto name = record ? assetDisplay::name(*record) : std::string{ "the model" };
+      gc::textWrappedColored(theme::t3, refusal.text(name).c_str());
     }
   }
 
@@ -469,7 +470,7 @@ namespace {
   }
 
   // True when the button was pressed and the mesh changed.
-  bool staticMeshRebuildButton(StaticMeshCollider& collider, GpuAssetCache* cache, RefusedRebuild& refused,
+  bool staticMeshRebuildButton(StaticMeshCollider& collider, GpuAssetCache* cache, RebuildRefusal& refusal,
                                const bool meshMixed)
   {
     bool changed = false;
@@ -478,7 +479,7 @@ namespace {
     ImGui::BeginDisabled(meshMixed || collider.getSourceModel().is_nil() || !cache);
     if (ImGui::Button("Rebuild mesh"))
     {
-      changed = rebuildStaticMeshFromModel(collider, *cache, collider.getSourceModel(), refused);
+      changed = rebuildStaticMeshFromModel(collider, *cache, collider.getSourceModel(), refusal);
     }
     ImGui::EndDisabled();
 
@@ -505,16 +506,13 @@ namespace {
     if (drawAssetSlot(cache, registry, slot, collider.getSourceModel(), dropped, meshMixed) && cache)
     {
       edited |= mixed.edited("sourceModel",
-                             rebuildStaticMeshFromModel(collider, *cache, dropped, state.refused, meshMixed));
+                             rebuildStaticMeshFromModel(collider, *cache, dropped, state.refusal, meshMixed));
     }
 
     staticMeshCounts(collider, meshMixed);
-    edited |= mixed.edited("sourceModel", staticMeshRebuildButton(collider, cache.get(), state.refused, meshMixed));
+    edited |= mixed.edited("sourceModel", staticMeshRebuildButton(collider, cache.get(), state.refusal, meshMixed));
 
-    if (!meshMixed)
-    {
-      staticMeshNotes(collider, cache.get(), state);
-    }
+    staticMeshNotes(collider, cache.get(), registry, state, meshMixed);
 
     return edited;
   }
@@ -526,7 +524,13 @@ namespace {
       [cache = std::move(assetCache), registry = assetRegistry, state = std::make_shared<StaticMeshEditorState>()](
         const std::shared_ptr<Component>& component, const MixedFields& mixed) -> bool {
       const auto collider = std::dynamic_pointer_cast<StaticMeshCollider>(component);
-      if (!collider || !ComponentEditor::displayHeader(component))
+      if (!collider)
+      {
+        return false;
+      }
+
+      state->refusal.drawn(collider->getOwner()->getUUID(), ImGui::GetID("staticMeshRefusal"), ImGui::GetFrameCount());
+      if (!ComponentEditor::displayHeader(component))
       {
         return false;
       }

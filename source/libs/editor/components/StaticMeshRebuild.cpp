@@ -68,17 +68,40 @@ std::string staticMeshProblem(const std::optional<ModelSize>& size)
 {
   if (!size)
   {
-    return "The source model is not loaded.";
+    return "The model is not loaded.";
   }
 
   if (size->vertices > maxTriangleMeshVertices || size->triangles > maxTriangleMeshTriangles)
   {
-    return "The source model is over the limit: " + std::to_string(size->vertices) + " vertices and "
+    return "The model is over the limit: " + std::to_string(size->vertices) + " vertices and "
          + std::to_string(size->triangles) + " triangles, at most " + std::to_string(maxTriangleMeshVertices)
          + " and " + std::to_string(maxTriangleMeshTriangles) + ".";
   }
 
   return {};
+}
+
+void RebuildRefusal::drawn(const uuids::uuid& object, const unsigned int scope, const int frame)
+{
+  if (object != m_object || scope != m_scope || frame > m_frame + 1)
+  {
+    m_problem.clear();
+  }
+
+  m_object = object;
+  m_scope = scope;
+  m_frame = frame;
+}
+
+void RebuildRefusal::set(const uuids::uuid& model, std::string problem)
+{
+  m_model = model;
+  m_problem = std::move(problem);
+}
+
+std::string RebuildRefusal::text(const std::string& modelName) const
+{
+  return "Could not use " + modelName + ". " + m_problem;
 }
 
 StaticMeshBuild rebuildStaticMesh(StaticMeshCollider& collider, std::optional<ModelShape> shape,
@@ -96,7 +119,7 @@ StaticMeshBuild rebuildStaticMesh(StaticMeshCollider& collider, std::optional<Mo
 
   if (build.problem.empty() && !collider.setMesh(std::move(shape->positions), std::move(shape->indices)))
   {
-    build.problem = "The source model has no triangles a mesh collider can use.";
+    build.problem = "The model has no triangles a mesh collider can use.";
   }
 
   if (!build.problem.empty())
