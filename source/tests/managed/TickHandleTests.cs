@@ -55,15 +55,23 @@ public sealed class TickHandleTests : IDisposable
 
   private class StringContacts : ScriptBase
   {
-    public override void onCollisionEnter(string otherUuid) {}
-    public override void onCollisionStay(string otherUuid) {}
-    public override void onTriggerEnter(string otherUuid) {}
-    public override void onTriggerStay(string otherUuid) {}
+    public string Last = "";
+
+    public override void onCollisionEnter(string otherUuid) => Last = otherUuid;
+
+    public override void onCollisionStay(string otherUuid) => Last = otherUuid;
+
+    public override void onTriggerEnter(string otherUuid) => Last = otherUuid;
+
+    public override void onTriggerStay(string otherUuid) => Last = otherUuid;
   }
 
   private class ReadsEnter : ScriptBase
   {
-    public override void onCollisionEnter(Collision collision) {}
+    public override void onCollisionEnter(Collision collision)
+    {
+      // Overriding it is all the bridge looks at.
+    }
 
     public void Schedule() => after(1f, static () => { });
   }

@@ -7,6 +7,7 @@
 #include "objects/components/collisions/BoxCollider.h"
 
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -100,12 +101,12 @@ namespace scriptSystemFixtures {
     const auto unscripted = restingPair(40, {}, {}, false);
     scriptSystem.start(manager());
 
+    const std::vector<std::set<TickNeed>> floorNeedSets{ {}, { TickNeed::enterContact }, { TickNeed::stayContact } };
     CollisionSystem collisions;
     for (const auto kind : { CollisionEvent::enter, CollisionEvent::stay })
     {
       collisions.fixedUpdate(manager(), 0.02f);
-      for (const std::set<TickNeed>& floorNeeds : { std::set<TickNeed>{}, { TickNeed::enterContact },
-                                                    { TickNeed::stayContact } })
+      for (const auto& floorNeeds : floorNeedSets)
       {
         state.needsByClass = { { "Floor", floorNeeds }, { "Box", {} } };
         const auto need = kind == CollisionEvent::enter ? TickNeed::enterContact : TickNeed::stayContact;
