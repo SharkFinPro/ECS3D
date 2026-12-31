@@ -58,8 +58,8 @@ dimmed unless they match too, keeps its own open state so the user's survives it
 zones, whose indices count hidden siblings. `revealObject`, which a viewport pick and a newly placed terrain call,
 and which clearing the search calls for the selected object, opens the object's ancestors and scrolls its row into
 view on the next frame the window submits its items, clearing a search that hides it; the range, row-action
-targets, depth-first order, count label and sort rules live in the headless `ObjectTreeOrder.h`; the viewport has its own rule, described under Viewport
-gizmos below. A plain press on a row of a multi-object selection keeps the selection, and selects that row alone
+targets, depth-first order, count label and sort rules live in the headless `ObjectTreeOrder.h`; the viewport has
+its own rule, described under Viewport gizmos below. A plain press on a row of a multi-object selection keeps the selection, and selects that row alone
 only on a release without a drag. Dragging such a row moves the whole selection. An object whose ancestor also
 moves stays inside it, and the rest keep their scene order. A drop onto a row or the empty area puts them last
 under that parent, in order, including the ones already there; a single object already there is left alone. A
