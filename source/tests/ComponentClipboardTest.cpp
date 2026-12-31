@@ -155,7 +155,8 @@ TEST(ComponentClipboard, EveryRigidBodyValueArrives)
   source.loadFromJSON({ { "type", "RigidBody" }, { "velocity", { 1, 2, 3 } }, { "angularVelocity", { 4, 5, 6 } },
                         { "friction", 0.25 }, { "doGravity", false }, { "gravity", -3.5 }, { "mass", 12.0 },
                         { "linearDamping", 0.75 }, { "angularDamping", 1.5 },
-                        { "lockedMovement", { false, false, true } }, { "lockedRotation", { true, false, false } } });
+                        { "lockedMovement", { false, false, true } }, { "lockedRotation", { true, false, false } },
+                        { "centerOfMass", { 0.5, -1.0, 0.25 } } });
   const auto defaults = target.serialize();
   const auto state = source.serialize();
   for (const auto& [key, value] : state.items())
