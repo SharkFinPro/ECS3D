@@ -12,6 +12,7 @@
 #include <objects/components/AudioSource.h>
 #include <objects/components/Camera.h>
 #include <objects/components/ParticleEmitter.h>
+#include <objects/components/RigidBody.h>
 #include <objects/components/Script.h>
 #include <objects/components/collisions/ConvexMeshCollider.h>
 #include <nlohmann/json.hpp>
@@ -441,4 +442,24 @@ TEST(AudioSourceInspector, AMixedGroupPreviewsAsADash)
   EXPECT_STREQ(audioSourceEdits::groupPreview(AudioGroup::voice, true), "-");
   EXPECT_STREQ(audioSourceEdits::groupPreview(AudioGroup::voice, false), "Voice");
   EXPECT_STREQ(audioSourceEdits::groupPreview(AudioGroup::ambience, false), "Ambience");
+}
+
+TEST(MultiEditGesture, OneLockCheckboxLeavesEveryObjectsOtherAxes)
+{
+  const auto primary = std::make_shared<RigidBody>();
+  const auto other = std::make_shared<RigidBody>();
+  primary->setLockedMovement(axisLock::x);
+  other->setLockedMovement(axisLock::y);
+
+  const auto mixed = componentFieldDelta::mixedTopLevelKeys({ primary->serialize(), other->serialize() });
+  EXPECT_EQ(mixed, (std::vector<std::string>{ "lockedMovement.0", "lockedMovement.1" }));
+
+  Selection selection({ primary, other });
+  selection.frame([&] { primary->setLockedMovement(axisLock::x | axisLock::z); }, { "lockedMovement.2" });
+  EXPECT_EQ(other->getLockedMovement(), axisLock::y | axisLock::z);
+
+  // A mixed box the primary already has checked: named, though the primary does not move.
+  selection.frame([] {}, { "lockedMovement.0" });
+  EXPECT_EQ(primary->getLockedMovement(), axisLock::x | axisLock::z);
+  EXPECT_EQ(other->getLockedMovement(), axisLock::x | axisLock::y | axisLock::z);
 }
