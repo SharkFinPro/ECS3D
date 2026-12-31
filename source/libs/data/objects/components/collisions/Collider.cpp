@@ -126,7 +126,13 @@ bool Collider::getRenderCollider() const
 
 void Collider::setRenderCollider(const bool renderCollider)
 {
+  if (m_renderCollider == renderCollider)
+  {
+    return;
+  }
+
   m_renderCollider = renderCollider;
+  objectJournal::note(m_owner, objectJournal::Topic::look);
 }
 
 void Collider::invalidateBoundingBox()

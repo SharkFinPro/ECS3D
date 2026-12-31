@@ -2,6 +2,7 @@
 #include "ComponentFieldReader.h"
 #include "FiniteCheck.h"
 #include "WireTypes.h"
+#include "../ObjectJournal.h"
 #include <nlohmann/json.hpp>
 #include <Protocol.h>
 #include <algorithm>
@@ -17,16 +18,29 @@ namespace {
   }
 
   // serialize() writes "" for an empty slot. Text that is not a uuid keeps the current asset.
-  void readAssetSlot(const nlohmann::json& data, const char* key, uuids::uuid& slot)
+  uuids::uuid readAssetSlot(const nlohmann::json& data, const char* key, const uuids::uuid& held)
   {
     const std::string text = data.at(key);
-    slot = text.empty() ? uuids::uuid{} : uuids::uuid::from_string(text).value_or(slot);
+    return text.empty() ? uuids::uuid{} : uuids::uuid::from_string(text).value_or(held);
   }
 }
 
 ModelRenderer::ModelRenderer()
   : Component(ComponentType::modelRenderer)
 {}
+
+// Every write of a held value goes through here, or views go on drawing the old one.
+template <typename T>
+void ModelRenderer::assign(T& held, const T& value)
+{
+  if (held == value)
+  {
+    return;
+  }
+
+  held = value;
+  objectJournal::note(m_owner, objectJournal::Topic::look);
+}
 
 bool ModelRenderer::getShouldRender() const
 {
@@ -35,7 +49,7 @@ bool ModelRenderer::getShouldRender() const
 
 void ModelRenderer::setShouldRender(const bool shouldRender)
 {
-  m_shouldRender = shouldRender;
+  assign(m_shouldRender, shouldRender);
 }
 
 float ModelRenderer::getReflectivity() const
@@ -50,7 +64,7 @@ void ModelRenderer::setReflectivity(const float reflectivity)
     return;
   }
 
-  m_reflectivity = reflectivity;
+  assign(m_reflectivity, reflectivity);
 }
 
 float ModelRenderer::getRefractivity() const
@@ -65,7 +79,7 @@ void ModelRenderer::setRefractivity(const float refractivity)
     return;
   }
 
-  m_refractivity = std::clamp(refractivity, 0.0f, 1.0f);
+  assign(m_refractivity, std::clamp(refractivity, 0.0f, 1.0f));
 }
 
 float ModelRenderer::getIndexOfRefraction() const
@@ -80,7 +94,7 @@ void ModelRenderer::setIndexOfRefraction(const float indexOfRefraction)
     return;
   }
 
-  m_indexOfRefraction = std::clamp(indexOfRefraction, minimumIndexOfRefraction, maximumIndexOfRefraction);
+  assign(m_indexOfRefraction, std::clamp(indexOfRefraction, minimumIndexOfRefraction, maximumIndexOfRefraction));
 }
 
 bool ModelRenderer::getTwoSided() const
@@ -90,7 +104,7 @@ bool ModelRenderer::getTwoSided() const
 
 void ModelRenderer::setTwoSided(const bool twoSided)
 {
-  m_twoSided = twoSided;
+  assign(m_twoSided, twoSided);
 }
 
 glm::vec2 ModelRenderer::getTextureOffset() const
@@ -105,7 +119,7 @@ void ModelRenderer::setTextureOffset(const glm::vec2& offset)
     return;
   }
 
-  m_textureOffset = offset;
+  assign(m_textureOffset, offset);
 }
 
 glm::vec2 ModelRenderer::getTextureScale() const
@@ -120,7 +134,7 @@ void ModelRenderer::setTextureScale(const glm::vec2& scale)
     return;
   }
 
-  m_textureScale = scale;
+  assign(m_textureScale, scale);
 }
 
 glm::vec2 ModelRenderer::getTextureScrollSpeed() const
@@ -135,7 +149,7 @@ void ModelRenderer::setTextureScrollSpeed(const glm::vec2& speed)
     return;
   }
 
-  m_textureScrollSpeed = speed;
+  assign(m_textureScrollSpeed, speed);
 }
 
 float ModelRenderer::getAlphaCutoff() const
@@ -150,7 +164,7 @@ void ModelRenderer::setAlphaCutoff(const float alphaCutoff)
     return;
   }
 
-  m_alphaCutoff = std::clamp(alphaCutoff, 0.0f, 1.0f);
+  assign(m_alphaCutoff, std::clamp(alphaCutoff, 0.0f, 1.0f));
 }
 
 const PlayerVisibility& ModelRenderer::getVisibility() const
@@ -160,7 +174,7 @@ const PlayerVisibility& ModelRenderer::getVisibility() const
 
 void ModelRenderer::setVisibility(const PlayerVisibility& visibility)
 {
-  m_visibility = visibility;
+  assign(m_visibility, visibility);
 }
 
 uuids::uuid ModelRenderer::getModelUUID() const
@@ -170,7 +184,7 @@ uuids::uuid ModelRenderer::getModelUUID() const
 
 void ModelRenderer::setModelUUID(const uuids::uuid& modelUUID)
 {
-  m_modelUUID = modelUUID;
+  assign(m_modelUUID, modelUUID);
 }
 
 uuids::uuid ModelRenderer::getTextureUUID() const
@@ -180,7 +194,7 @@ uuids::uuid ModelRenderer::getTextureUUID() const
 
 void ModelRenderer::setTextureUUID(const uuids::uuid& textureUUID)
 {
-  m_textureUUID = textureUUID;
+  assign(m_textureUUID, textureUUID);
 }
 
 uuids::uuid ModelRenderer::getSpecularMapUUID() const
@@ -190,7 +204,7 @@ uuids::uuid ModelRenderer::getSpecularMapUUID() const
 
 void ModelRenderer::setSpecularMapUUID(const uuids::uuid& specularMapUUID)
 {
-  m_specularMapUUID = specularMapUUID;
+  assign(m_specularMapUUID, specularMapUUID);
 }
 
 bool ModelRenderer::canRender() const
@@ -225,7 +239,7 @@ void ModelRenderer::loadFromJSON(const nlohmann::json& componentData)
   // First, since it refuses a payload before anything is assigned.
   loadSurfaceFromJSON(componentData);
 
-  m_shouldRender = componentData.at("shouldRender");
+  setShouldRender(componentData.at("shouldRender").get<bool>());
 
   // A project may omit reflectivity.
   if (const auto it = componentData.find("reflectivity"); it != componentData.end())
@@ -258,9 +272,9 @@ void ModelRenderer::loadFromJSON(const nlohmann::json& componentData)
     setIndexOfRefraction(minimumIndexOfRefraction);
   }
 
-  readAssetSlot(componentData, "modelUUID", m_modelUUID);
-  readAssetSlot(componentData, "textureUUID", m_textureUUID);
-  readAssetSlot(componentData, "specularMapUUID", m_specularMapUUID);
+  setModelUUID(readAssetSlot(componentData, "modelUUID", m_modelUUID));
+  setTextureUUID(readAssetSlot(componentData, "textureUUID", m_textureUUID));
+  setSpecularMapUUID(readAssetSlot(componentData, "specularMapUUID", m_specularMapUUID));
 }
 
 void ModelRenderer::loadSurfaceFromJSON(const nlohmann::json& componentData)
@@ -272,8 +286,8 @@ void ModelRenderer::loadSurfaceFromJSON(const nlohmann::json& componentData)
   const auto scale = readSurfaceVector(componentData, "textureScale", m_textureScale, glm::vec2(1.0f));
   const auto speed = readSurfaceVector(componentData, "textureScrollSpeed", m_textureScrollSpeed, glm::vec2(0.0f));
 
-  m_twoSided = twoSided.value_or(false);
-  m_visibility = visibility;
+  setTwoSided(twoSided.value_or(false));
+  setVisibility(visibility);
   setAlphaCutoff(componentField::readOptionalFloat(*this, componentData, "alphaCutoff", m_alphaCutoff).value_or(0.0f));
   setTextureOffset(offset);
   setTextureScale(scale);
@@ -339,17 +353,17 @@ void ModelRenderer::unpack(net::MessageReader& messageReader)
   componentField::requireFinite(textureScale, "ModelRenderer: non-finite texture scale");
   componentField::requireFinite(textureScrollSpeed, "ModelRenderer: non-finite texture scroll speed");
 
-  m_shouldRender = shouldRender;
+  setShouldRender(shouldRender);
   setReflectivity(reflectivity);
   setRefractivity(refractivity);
   setIndexOfRefraction(indexOfRefraction);
-  m_twoSided = twoSided;
+  setTwoSided(twoSided);
   setAlphaCutoff(alphaCutoff);
-  m_textureOffset = textureOffset;
-  m_textureScale = textureScale;
-  m_textureScrollSpeed = textureScrollSpeed;
-  m_visibility = visibility;
-  m_modelUUID = modelUUID;
-  m_textureUUID = textureUUID;
-  m_specularMapUUID = specularMapUUID;
+  setTextureOffset(textureOffset);
+  setTextureScale(textureScale);
+  setTextureScrollSpeed(textureScrollSpeed);
+  setVisibility(visibility);
+  setModelUUID(modelUUID);
+  setTextureUUID(textureUUID);
+  setSpecularMapUUID(specularMapUUID);
 }

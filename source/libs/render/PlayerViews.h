@@ -19,6 +19,8 @@ struct PlayerViewer {
   // The player owning the camera the view looks through this frame; empty in free-fly and for an unowned camera.
   std::optional<int32_t> cameraPlayer;
   ViewMask ownView;
+
+  bool operator==(const PlayerViewer&) const = default;
 };
 
 // The slot of the nearest PlayerController on the object or above it.

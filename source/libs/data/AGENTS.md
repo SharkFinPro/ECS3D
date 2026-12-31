@@ -34,9 +34,10 @@ Related design notes: [replication.md](../../../docs/architecture/replication.md
   It also keeps the lists behind `getObjectsWith`, which `Object::addComponent` and `removeComponent` maintain.
 - A `stateDelta` carries only the parts of a `Transform` whose update ids moved. A new write of a live value goes
   through the setters, or `touch()` when it replaces the whole, or views never get it.
-- `objectJournal` tells spatial caches what to revisit. A write of a transform or of a collider's geometry, a
-  transform or collider joining or leaving an object, and an object joining or leaving `getAllObjects()` note the
-  object. A new way to do one of these must note it too.
+- `objectJournal` tells caches what to revisit. In its `space` topic (spatial caches), a write of a transform or of a
+  collider's geometry, a transform or collider joining or leaving an object, and an object joining or leaving
+  `getAllObjects()` note the object. In its `look` topic (drawing), a changed `ModelRenderer` value or collider
+  render flag does. A new way to do one of these must note it too.
 - A `sceneEdit` op that `replayableEdit` accepts is replayed by every view. It must give the same result there as on
   the server ([replication.md](../../../docs/architecture/replication.md#replayed-edits)).
 - Recursion into a wire or JSON object tree stops at `maxObjectDepth` (`objects/Object.h`).
