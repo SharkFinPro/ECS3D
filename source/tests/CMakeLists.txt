@@ -203,6 +203,7 @@ add_executable(${PROJECT_NAME}
   ShapeQueryRandomTest.cpp
   ShapeQueryTest.cpp
   ColliderWorldTransformTest.cpp
+  StaticMeshColliderTest.cpp
   TriangleMeshTest.cpp
   TransformHierarchyTest.cpp
   ColliderBindingsTest.cpp

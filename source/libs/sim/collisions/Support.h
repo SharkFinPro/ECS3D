@@ -51,6 +51,7 @@ private:
       case ColliderType::convexMeshCollider:
         return ConvexMeshCollider::furthestOf(m_hullVertices, direction);
       case ColliderType::terrainCollider:
+      case ColliderType::staticMeshCollider:
         break;
     }
 

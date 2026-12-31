@@ -533,6 +533,8 @@ namespace queryDetail {
         const auto cylinder = std::dynamic_pointer_cast<CylinderCollider>(collider);
         return cylinder && rayCylinder(origin, dir, cylinder->getWorldSupport(), maxDistance, t, normal);
       }
+      case ColliderType::staticMeshCollider:
+        return false;
       case ColliderType::terrainCollider:
       {
         const auto terrain = std::dynamic_pointer_cast<Terrain>(collider);
@@ -583,6 +585,8 @@ namespace queryDetail {
         const auto cylinder = std::dynamic_pointer_cast<CylinderCollider>(collider);
         return cylinder && sphereOverlapsCylinder(center, radius, cylinder->getWorldSupport());
       }
+      case ColliderType::staticMeshCollider:
+        return false;
       case ColliderType::terrainCollider:
       {
         const auto terrain = std::dynamic_pointer_cast<Terrain>(collider);
