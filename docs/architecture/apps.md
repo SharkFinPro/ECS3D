@@ -141,8 +141,10 @@ its snapshot.
   in the client, shows the volume sliders ([audio.md](audio.md#volumes)); while the pointer is on them, the game
   gets no clicks or scrolling. Links Data+Render+Audio+Settings+Net+ClrHost+Profile+Log. Spawns a local server
   for singleplayer; `--host` connects to an existing server instead. After joining, on a new project load and on a
-  scene change, an opaque "Loading..." screen with a progress bar covers the scene and no input is sent, until the
-  ground around the player shows or the 15 second limit passes (see [terrain.md](terrain.md#loading-a-view)).
+  scene change, an opaque loading screen with a progress bar and the count of models loaded covers the scene and no
+  input is sent, until the scene's assets and the ground around the player show or 15 seconds pass without progress
+  (see [terrain.md](terrain.md#loading-a-view)). Behind that screen the client submits the scene less often and uploads
+  more per frame ([library-reference.md](library-reference.md)).
 - **ECS3DEditor** (`apps/editor`) — client + ImGui tooling (object tree, inspector, asset browser, scene
   controls, the viewport transform gizmo, save/load). `--host`/`--port`/`--project` (folder or file; `--project` is also passed to the spawned server, and `--port` only when given)/`--token` (edit token when attaching to an existing
   edit server)/`--console`/`--server-console` (`--console` opens a console window; Windows builds are GUI-subsystem and have none by

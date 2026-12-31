@@ -5,12 +5,16 @@ project(ECS3DRender)
 add_library(ECS3DRenderCore
   AtlasPageWriter.cpp
   AtlasPageWriter.h
+  AssetLoadStatus.h
+  BackgroundReads.h
   Billboard.cpp
   Billboard.h
   CursorLock.cpp
   CursorLock.h
   EntryChanges.cpp
   EntryChanges.h
+  FrameBudget.h
+  HiddenSceneWalks.h
   InputFocus.cpp
   InputFocus.h
   InputView.cpp

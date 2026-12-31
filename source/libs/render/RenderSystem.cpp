@@ -361,8 +361,8 @@ void RenderSystem::notePickOwners() const
   }
 }
 
-// A scene that just arrived needs every model it draws: their files are read together rather than one by one.
-void RenderSystem::preloadUnresolvedModels(GpuAssetCache& assetCache)
+// The models still to resolve are read in the background, and the cache starts its frame of loading.
+void RenderSystem::advanceAssetLoads(GpuAssetCache& assetCache)
 {
   m_modelsToResolve.clear();
 
@@ -379,7 +379,7 @@ void RenderSystem::preloadUnresolvedModels(GpuAssetCache& assetCache)
     }
   }
 
-  assetCache.preloadModels(m_modelsToResolve);
+  assetCache.advanceLoads(m_modelsToResolve);
 }
 
 vke::RenderObject* RenderSystem::resolveModel(const std::size_t index, const RenderComponents& components,
@@ -473,7 +473,7 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
 
   const auto& entries = m_renderScene.entries();
 
-  preloadUnresolvedModels(assetCache);
+  advanceAssetLoads(assetCache);
 
   // Called in entry order for the entries with more to do than a submission; returns the model to submit.
   const auto visit = [&](const std::size_t entryIndex) -> vke::RenderObject*

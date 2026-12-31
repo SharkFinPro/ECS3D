@@ -214,7 +214,8 @@ brought into the terrain owner's local frame by `streamFocus`, or the world orig
 The client covers the scene with a loading screen from its join, from each new project load id, and from a snapshot
 whose current scene differs from the one it held, until the ground around its camera shows
 ([SceneLoading.h](../../source/libs/render/SceneLoading.h)). Other snapshots do not cover it. The scene is
-still submitted underneath, or nothing would build. Covering sends one unfocused, empty
+still submitted underneath, or nothing would build, though only every 8th frame while model reads are pending
+([library-reference.md](library-reference.md)). Covering sends one unfocused, empty
 `inputState`, so the server holds no key or button for the view, and no more input until the screen lifts. A view
 is ready when the snapshot is applied and, for each terrain an object draws:
 
@@ -231,9 +232,12 @@ is ready when the snapshot is applied and, for each terrain an object draws:
 While the scene runs, a view with a player slot but no player camera also stays covered for
 `playerCameraGraceSeconds` after the snapshot, so a script can spawn the player.
 
-The answer has to hold on two frames in a row. Models and textures need no wait of their own, since the engine loads
-them inside the first frame that draws them. The screen lifts anyway, with a warning, `loadingTimeLimitSeconds`
-after covering without a snapshot, or that long after applying it.
+Models and textures load over several frames
+([library-reference.md](library-reference.md#ecs3drender)), so a view is also not ready while the last frame left one
+out, the bar follows the smaller of the terrain's share and the models', and the screen counts the models.
+
+The answer has to hold on two frames in a row. The screen lifts anyway, with a warning, `loadingTimeLimitSeconds`
+after covering without a snapshot, or that long after applying it or after the last asset load finished.
 
 The order proof can be wrong, which shows the view early: an edit of a far chunk is echoed ahead of the stream,
 and a client that joins while an editor still uploads the project receives chunks in the upload's order. Chunks a
@@ -733,6 +737,11 @@ the store when the op is sent:
 | `loadingRadius` | 64 m (320 units) | `render/SceneLoading.h` |
 | `loadingTimeLimitSeconds` | 15 s | `render/SceneLoading.h` |
 | `playerCameraGraceSeconds` | 1 s | `render/SceneLoading.h` |
+| `loadingFrameSeconds` | 30 ms | `render/FrameBudget.h` |
+| `minLoadBudgetSeconds`, `maxLoadBudgetSeconds` | 4 ms, 25 ms | `render/FrameBudget.h` |
+| `coveredMinLoadBudgetSeconds` | 15 ms | `render/FrameBudget.h` |
+| `HiddenSceneWalks::framesPerWalk` | 8 | `render/HiddenSceneWalks.h` |
+| `firstLoadBudgetSeconds` | 8 ms | `render/GpuAssetCache.cpp` |
 | `maxRestoreChunks` / `maxRestoreBytes` | 16384 / 16 MiB | `TerrainMaterialRemap.h` |
 | `maxSetChunksMessageBytes` | 32 MiB | `edits/TerrainSetChunks.h` |
 | `maxPinnedBytes` | 512 MiB | `edits/EditHistory.h` |

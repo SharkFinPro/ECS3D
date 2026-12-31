@@ -258,7 +258,7 @@ private:
   void prepareModel(const RenderSceneCache::Entry& entry, const RenderComponents& components, GpuAssetCache& assetCache,
                     PreparedEntry<vke::RenderObject, vke::ViewMask>& prepared);
 
-  void preloadUnresolvedModels(GpuAssetCache& assetCache);
+  void advanceAssetLoads(GpuAssetCache& assetCache);
 
   // The entry's render object, resolved where needed, or null; a highlighted one is also noted for its outline.
   [[nodiscard]] vke::RenderObject* resolveModel(std::size_t index, const RenderComponents& components,

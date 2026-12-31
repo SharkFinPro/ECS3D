@@ -325,6 +325,90 @@ TEST(LoadingGateTest, AMissingPlayerCameraIsWaitedForOnlyDuringTheGracePeriod)
   EXPECT_EQ(gate.update(noPlayerYet), LoadingGate::Event::loaded);
 }
 
+namespace {
+  SceneLoadingStatus loadingModels(const std::size_t loaded, const std::size_t total, const float progress = 1.0f,
+                                   const std::size_t completed = 0)
+  {
+    return { true, progress, false, { loaded, total, false, completed } };
+  }
+}
+
+TEST(LoadingGateTest, UnsettledAssetsKeepTheViewCovered)
+{
+  const FakeClock clock;
+  auto gate = clock.gate();
+  gate.begin();
+  gate.snapshotApplied({});
+
+  for (int frame = 0; frame < 3; ++frame)
+  {
+    EXPECT_EQ(gate.update(loadingModels(2, 2)), LoadingGate::Event::none);
+  }
+
+  EXPECT_EQ(gate.update(ready), LoadingGate::Event::none);
+  EXPECT_EQ(gate.update(ready), LoadingGate::Event::loaded);
+}
+
+TEST(LoadingGateTest, ProgressFollowsTheSmallerOfTheSceneAndTheModels)
+{
+  const FakeClock clock;
+  auto gate = clock.gate();
+  gate.begin();
+  gate.snapshotApplied({});
+
+  gate.update(loadingModels(1, 4));
+  EXPECT_FLOAT_EQ(gate.progress(), 0.325f);
+
+  gate.update(loadingModels(4, 4, 0.5f));
+  EXPECT_FLOAT_EQ(gate.progress(), 0.55f);
+
+  gate.update(loadingModels(0, 0));
+  EXPECT_FLOAT_EQ(gate.progress(), 1.0f);
+}
+
+TEST(LoadingGateTest, TheTimeLimitStartsOverWithEachLoadAndStillFires)
+{
+  const FakeClock clock;
+  auto gate = clock.gate();
+  gate.begin();
+  gate.snapshotApplied({});
+
+  // Every model is there, and textures are still arriving.
+  for (std::size_t completed = 100; completed <= 102; ++completed)
+  {
+    *clock.now += loadingTimeLimitSeconds - 0.1;
+    EXPECT_EQ(gate.update(loadingModels(4, 4, 1.0f, completed)), LoadingGate::Event::none);
+  }
+
+  *clock.now += loadingTimeLimitSeconds - 0.1;
+  EXPECT_EQ(gate.update(loadingModels(4, 4, 1.0f, 102)), LoadingGate::Event::none);
+
+  *clock.now += 0.2;
+  EXPECT_EQ(gate.update(loadingModels(4, 4, 1.0f, 102)), LoadingGate::Event::timedOut);
+}
+
+TEST(LoadingGateTest, ALoadedModelDoesNotExtendTheGracePeriod)
+{
+  const FakeClock clock;
+  auto gate = clock.gate();
+  gate.begin();
+  gate.snapshotApplied({});
+
+  *clock.now += playerCameraGraceSeconds + 0.1;
+  auto status = noPlayerYet;
+  status.assets = { 1, 1, true, 1 };
+
+  EXPECT_EQ(gate.update(status), LoadingGate::Event::none);
+  EXPECT_EQ(gate.update(status), LoadingGate::Event::loaded);
+}
+
+TEST(LoadingTextTest, CountsTheModelsStillLoading)
+{
+  EXPECT_EQ(loadingText({ 12, 40, false }), "Loading models 12 of 40");
+  EXPECT_EQ(loadingText({ 40, 40, false }), "Loading...");
+  EXPECT_EQ(loadingText({}), "Loading...");
+}
+
 TEST(LoadingGateTest, KeepsTheStreamFocusOfTheAwaitedSnapshotOnly)
 {
   const FakeClock clock;

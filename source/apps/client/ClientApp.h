@@ -4,6 +4,7 @@
 #include <GraphicsQualitySettings.h>
 #include <VulkanEngine/components/window/Window.h>
 #include <CursorLock.h>
+#include <HiddenSceneWalks.h>
 #include <DriftDetector.h>
 #include <Lane.h>
 #include <Protocol.h>
@@ -163,6 +164,7 @@ private:
 
   // Covers the scene from a join or a new project until the ground around the player shows.
   LoadingGate m_loading{steadyClockSeconds};
+  HiddenSceneWalks m_hiddenWalks;
 
   // Sound stops with the connection, while the last view stays on screen.
   bool m_connectionLost = false;
@@ -215,7 +217,7 @@ private:
   // Lifts the loading screen once the frame's submission shows the scene, and draws it until then.
   void updateLoading();
 
-  void displayLoading() const;
+  void displayLoading(const AssetLoadStatus& assets) const;
 
   // Plays the scene's sounds as of the frame about to render.
   void updateAudio() const;

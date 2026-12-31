@@ -21,14 +21,14 @@ namespace {
       return uuid;
     }
 
-    // The record paths picked, with the keys in wasAsked already asked of the cache.
+    // The record paths picked, with the models in wasAsked already asked of the cache.
     std::vector<std::string> picked(const std::vector<uuids::uuid>& asked,
-                                    const std::vector<std::string>& wasAsked = {}) const
+                                    const std::vector<uuids::uuid>& wasAsked = {}) const
     {
       std::vector<std::string> paths;
 
       for (const auto& model : pickModelsToRead(asked,
-             [&wasAsked](const std::string& key) { return std::ranges::find(wasAsked, key) != wasAsked.end(); },
+             [&wasAsked](const uuids::uuid& uuid) { return std::ranges::find(wasAsked, uuid) != wasAsked.end(); },
              [this](const uuids::uuid& uuid) -> const AssetRecord* {
                const auto found = m_records.find(uuid);
                return found == m_records.end() ? nullptr : &found->second;
@@ -59,16 +59,13 @@ TEST_F(ModelPreloadTest, ModelsAlreadyAskedForOrWithoutARecordAreLeftOut)
   const auto b = addRecord("b.glb");
   const auto c = addRecord("c.glb");
 
-  EXPECT_EQ(picked({ a, newUuid(), b, c }, { uuids::to_string(b) }), (std::vector<std::string>{ "a.glb", "c.glb" }));
+  EXPECT_EQ(picked({ a, newUuid(), b, c }, { b }), (std::vector<std::string>{ "a.glb", "c.glb" }));
 }
 
-TEST_F(ModelPreloadTest, FewerThanTwoAreNotWorthReadingTogether)
+TEST_F(ModelPreloadTest, ASingleModelIsReadToo)
 {
   const auto a = addRecord("a.glb");
-  const auto b = addRecord("b.glb");
 
   EXPECT_TRUE(picked({}).empty());
-  EXPECT_TRUE(picked({ a, a, a }).empty());
-  EXPECT_TRUE(picked({ a, b }, { uuids::to_string(a) }).empty());
-  EXPECT_EQ(picked({ a, b }).size(), 2u);
+  EXPECT_EQ(picked({ a, a, a }), (std::vector<std::string>{ "a.glb" }));
 }

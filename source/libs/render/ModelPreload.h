@@ -14,9 +14,8 @@ struct ModelToRead {
   std::string recordPath;
 };
 
-// Which of the models a frame asks for have files worth reading together: each once, without those already asked of
-// the cache (wasAsked, by key) and those without a record (findRecord returns null). None where fewer than two are
-// left, which gain nothing over loading in turn.
+// Which of the models a frame asks for have files to read: each once, without those already asked of the cache
+// (wasAsked) and those without a record (findRecord returns null).
 template <typename WasAsked, typename FindRecord>
 [[nodiscard]] std::vector<ModelToRead> pickModelsToRead(const std::span<const uuids::uuid> modelUUIDs,
                                                         const WasAsked& wasAsked, const FindRecord& findRecord)
@@ -26,27 +25,16 @@ template <typename WasAsked, typename FindRecord>
 
   for (const auto& uuid : modelUUIDs)
   {
-    if (!seen.insert(uuid).second)
-    {
-      continue;
-    }
-
-    auto key = uuids::to_string(uuid);
-
-    if (wasAsked(key))
+    // The key string is built only for a model to read: a frame asks for thousands.
+    if (!seen.insert(uuid).second || wasAsked(uuid))
     {
       continue;
     }
 
     if (const auto* record = findRecord(uuid))
     {
-      picked.push_back({ uuid, std::move(key), record->path });
+      picked.push_back({ uuid, uuids::to_string(uuid), record->path });
     }
-  }
-
-  if (picked.size() < 2)
-  {
-    picked.clear();
   }
 
   return picked;

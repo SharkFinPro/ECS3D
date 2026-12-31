@@ -240,12 +240,25 @@ repeats, or the asset cache's reset count, the scene preview, the viewer, the sc
 changed. The first pass, on the renderer's job pool (`vke::parallelRanges`), works out an entry's views and gives a
 render object that needs no resolving its transform and surface. The second, on the calling thread, brings the array of
 model submissions, in entry order (`SubmissionBatch.h`), up to date; the whole array goes to
-`Renderer3D::renderObjects` in one call each frame. The second pass does more than submit only for an entry that
+`Renderer3D::renderObjects` in one call on each frame it runs. The second pass does more than submit only for an entry that
 repeats a uuid, has a model to resolve, a light or a terrain, a collider gizmo to draw or release, or is selected.
 Entries that repeat another's uuid, and so share its render object, are prepared after the workers and take the render
 object only in the second pass, as an entry before them may rebuild it.
-Before resolving, the files of the models still to load are read on the pool together (`ModelPreload.h` picks them;
-`GpuAssetCache::preloadModels`), then loaded in the order asked for.
+
+A scene's models and textures load over several frames. Before resolving, `GpuAssetCache::advanceLoads` has the job
+pool read the files of new models (`ModelPreload.h` picks them, `BackgroundReads.h` holds them; a job never touches
+the cache or the renderer) and uploads those already read. Half the pool's workers at most read at once, at priority
+0: ahead of a terrain's first build, behind the frame's own parallel loops. Uploads, texture loads, render object
+creation and terrain palettes charge `FrameBudget.h`, whose time per frame is what the last one left of 30 ms (more
+under a lower frame limit) without its loading (4 to 25 ms, at least 15 while a loading screen covers the scene); once a frame has spent it, or while a model is still being read, `getRenderObject`
+returns the owner's previous render object or none and a terrain keeps its palette. `loadStatus` reports this
+(`AssetLoadStatus.h`) to the client's loading screen. `getModel` and `getTexture` still load at once for their other
+callers, particle textures included.
+
+While the client's loading screen covers the scene and model reads are pending, only every 8th frame runs
+`RenderSystem::variableUpdate` (`HiddenSceneWalks.h`), so the other frames' time goes to the uploads; those only
+advance the cache's loads, ask for nothing new and never report it settled. Terrain surfaces advance on the frames that
+walk.
 
 `RenderSystem::setLimits` takes `RenderLimits.h`, a plain struct of what it caps in a scene without changing it: which
 lights cast shadows (a light that may not has its shadows turned off, ray traced ones included), the directional shadow
