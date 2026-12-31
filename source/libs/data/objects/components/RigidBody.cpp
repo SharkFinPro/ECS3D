@@ -423,6 +423,16 @@ void RigidBody::setLastSweep(const SweptMove& sweep)
   m_lastSweep = sweep;
 }
 
+bool RigidBody::isBouncedBack() const
+{
+  return m_bouncedBack;
+}
+
+void RigidBody::setBouncedBack(const bool bouncedBack)
+{
+  m_bouncedBack = bouncedBack;
+}
+
 void RigidBody::start()
 {
   Component::start();

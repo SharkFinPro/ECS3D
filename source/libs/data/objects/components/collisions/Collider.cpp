@@ -1,7 +1,9 @@
 #include "Collider.h"
+#include "../FiniteCheck.h"
 #include "../Transform.h"
 #include "../../Object.h"
 #include "../../ObjectJournal.h"
+#include <algorithm>
 #include <cassert>
 #include <stdexcept>
 
@@ -117,6 +119,19 @@ uint32_t Collider::getMask() const
 void Collider::setMask(const uint32_t mask)
 {
   m_mask = mask;
+}
+
+float Collider::getBounciness() const
+{
+  return m_bounciness;
+}
+
+void Collider::setBounciness(const float bounciness)
+{
+  if (finiteCheck::isFinite(bounciness) && !isTerrain())
+  {
+    m_bounciness = std::clamp(bounciness, 0.0f, 1.0f);
+  }
 }
 
 bool Collider::getRenderCollider() const
