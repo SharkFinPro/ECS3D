@@ -2,6 +2,7 @@
 #define BINDINGCONTEXT_H
 
 #include <OneShotSound.h>
+#include <SceneQueryTypes.h>
 #include <objects/Reparent.h>
 #include <glm/vec3.hpp>
 #include <cstddef>
@@ -48,6 +49,13 @@ public:
                             const uuids::uuid&, uuids::uuid&, glm::vec3&, glm::vec3&, float&, bool);
   using OverlapSphereFn = void(*)(ObjectManager&, const glm::vec3&, float, uint32_t,
                                   const uuids::uuid&, std::vector<uuids::uuid>&, bool);
+  struct ShapeQueryFns {
+    void(*raycastAll)(ObjectManager&, const glm::vec3&, const glm::vec3&, float, const QueryFilter&,
+                      std::vector<QueryHit>&) = nullptr;
+    bool(*shapeCast)(ObjectManager&, const QueryShape&, const glm::vec3&, float, const QueryFilter&,
+                     QueryHit&) = nullptr;
+    void(*overlapShape)(ObjectManager&, const QueryShape&, const QueryFilter&, std::vector<uuids::uuid>&) = nullptr;
+  };
   // The slots held by connections, ascending.
   using PlayerSlotsQuery = std::function<std::vector<int32_t>()>;
 
@@ -209,6 +217,9 @@ public:
   static void setOverlapSphere(OverlapSphereFn overlapSphere);
   [[nodiscard]] static OverlapSphereFn getOverlapSphere();
 
+  static void setShapeQueries(const ShapeQueryFns& queries);
+  [[nodiscard]] static const ShapeQueryFns& getShapeQueries();
+
   static void setPlayerSlotsQuery(PlayerSlotsQuery query);
   [[nodiscard]] static const PlayerSlotsQuery& getPlayerSlotsQuery();
 
@@ -241,6 +252,7 @@ private:
 
   static RaycastFn s_raycast;
   static OverlapSphereFn s_overlapSphere;
+  static ShapeQueryFns s_shapeQueries;
   static PlayerSlotsQuery s_playerSlotsQuery;
   static SceneQuery s_sceneQuery;
 };

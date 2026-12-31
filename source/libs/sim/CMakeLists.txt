@@ -16,6 +16,8 @@ add_library(${PROJECT_NAME}
   ContactSolver.cpp
   ContactSolver.h
   CollisionFilters.h
+  ContactMaterials.cpp
+  ContactMaterials.h
   UnsweptMotion.cpp
   UnsweptMotion.h
   collisions/NarrowPhase.cpp
@@ -59,6 +61,8 @@ add_library(${PROJECT_NAME}
   queries/QueryInternal.h
   queries/HullQueries.cpp
   queries/HullQueries.h
+  queries/MeshQueries.cpp
+  queries/MeshQueries.h
   queries/SceneQueries.cpp
   queries/SceneQueries.h
   queries/ShapeCast.cpp

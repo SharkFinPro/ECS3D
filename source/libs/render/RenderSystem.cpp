@@ -57,6 +57,26 @@ namespace {
   constexpr float defaultFreeFlyFovDegrees = 45.0f;
   constexpr float defaultFreeFlyNearPlane = 0.1f;
 
+  // The outline of a static mesh collider's triangles, or its release when collider is null or has no mesh.
+  void drawStaticMeshGizmo(const std::shared_ptr<vke::VulkanEngine>& renderer, GpuAssetCache& assetCache,
+                           const uuids::uuid& uuid, StaticMeshCollider* collider, const vke::ViewMask viewMask)
+  {
+    if (!collider || !collider->getMesh())
+    {
+      assetCache.dropMeshGizmo(uuid);
+      return;
+    }
+
+    if (const auto gizmo = assetCache.getMeshGizmo(uuid, collider->getMesh()))
+    {
+      gizmo->setPosition(collider->getPosition());
+      gizmo->setScale(collider->getScale());
+      gizmo->setOrientationEuler(collider->getRotation());
+
+      renderer->getRenderingManager()->getRenderer3D()->renderOutline(gizmo, colliderOutlineColor, viewMask);
+    }
+  }
+
   // A capsule outline is a cylinder between the segment's ends plus a sphere on each end, all in one color so
   // the outline mask merges them into a single silhouette. The end spheres are gizmo parts 0 and 1 and the
   // cylinder is part 2, so a capsule with no core segment needs only the first two. Returns the part count.
@@ -190,15 +210,6 @@ namespace {
     renderObject.setIndexOfRefraction(modelRenderer.getIndexOfRefraction());
     pushModelSurface(renderObject, modelRenderer);
   }
-
-  [[nodiscard]] bool rendersCollider(const RenderComponents& components)
-  {
-    return (components.box && components.box->getRenderCollider()) ||
-           (components.sphere && components.sphere->getRenderCollider()) ||
-           (components.capsule && components.capsule->getRenderCollider()) ||
-           (components.cylinder && components.cylinder->getRenderCollider()) ||
-           (components.convexMesh && components.convexMesh->getRenderCollider());
-  }
 }
 
 void RenderSystem::prepareEntry(const std::size_t index, GpuAssetCache& assetCache, RenderComponents& previewStorage,
@@ -216,8 +227,8 @@ void RenderSystem::prepareEntry(const std::size_t index, GpuAssetCache& assetCac
     return;
   }
 
-  prepared.rendersCollider = rendersCollider(components);
   prepared.highlighted = std::ranges::find(highlightUUIDs, entry.uuid) != highlightUUIDs.end();
+  prepared.rendersCollider = rendersCollider(components, prepared.highlighted);
 
   prepareModel(entry, components, assetCache, prepared);
 
@@ -653,6 +664,8 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
     }
 
     assetCache.trimColliderGizmo(uuid, gizmoParts);
+    drawStaticMeshGizmo(renderer, assetCache, uuid,
+                        prepared.rendersCollider ? components.staticMesh : nullptr, m_sceneViewMask);
 
     if (!drawsHullGizmo)
     {
