@@ -1,6 +1,7 @@
 #include "SceneQueries.h"
 #include "ColliderBounds.h"
 #include "HullQueries.h"
+#include "MeshQueries.h"
 #include "QueryCache.h"
 #include "QueryInternal.h"
 #include <objects/Object.h>
@@ -14,6 +15,7 @@
 #include <objects/components/collisions/ConvexMeshCollider.h>
 #include <objects/components/collisions/CylinderCollider.h>
 #include <objects/components/collisions/SphereCollider.h>
+#include <objects/components/collisions/StaticMeshCollider.h>
 #include <objects/components/collisions/Terrain.h>
 #include <terrain/TerrainRaycast.h>
 #include <terrain/TerrainSampling.h>
@@ -397,6 +399,14 @@ namespace {
     return true;
   }
 
+  bool spheresOverlap(SphereCollider& sphere, const glm::vec3& center, const float radius)
+  {
+    const glm::vec3 delta = sphere.getPosition() - center;
+    const float combined = sphere.getRadius() + radius;
+
+    return dot(delta, delta) <= combined * combined;
+  }
+
   // Whether a sphere overlaps an oriented box, via the closest point on the box to the sphere centre.
   bool sphereOverlapsBox(const glm::vec3& center, const float radius, const glm::mat4& boxMatrix)
   {
@@ -534,7 +544,10 @@ namespace queryDetail {
         return cylinder && rayCylinder(origin, dir, cylinder->getWorldSupport(), maxDistance, t, normal);
       }
       case ColliderType::staticMeshCollider:
-        return false;
+      {
+        const auto mesh = std::dynamic_pointer_cast<StaticMeshCollider>(collider);
+        return mesh && meshQueries::rayMesh(*mesh, origin, dir, maxDistance, t, normal);
+      }
       case ColliderType::terrainCollider:
       {
         const auto terrain = std::dynamic_pointer_cast<Terrain>(collider);
@@ -554,14 +567,7 @@ namespace queryDetail {
       case ColliderType::sphereCollider:
       {
         const auto sphere = std::dynamic_pointer_cast<SphereCollider>(collider);
-        if (!sphere)
-        {
-          return false;
-        }
-
-        const glm::vec3 delta = sphere->getPosition() - center;
-        const float combined = sphere->getRadius() + radius;
-        return dot(delta, delta) <= combined * combined;
+        return sphere && spheresOverlap(*sphere, center, radius);
       }
       case ColliderType::capsuleCollider:
       {
@@ -586,7 +592,10 @@ namespace queryDetail {
         return cylinder && sphereOverlapsCylinder(center, radius, cylinder->getWorldSupport());
       }
       case ColliderType::staticMeshCollider:
-        return false;
+      {
+        const auto mesh = std::dynamic_pointer_cast<StaticMeshCollider>(collider);
+        return mesh && meshQueries::sphereOverlapsMesh(*mesh, center, radius);
+      }
       case ColliderType::terrainCollider:
       {
         const auto terrain = std::dynamic_pointer_cast<Terrain>(collider);
