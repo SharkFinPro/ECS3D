@@ -63,6 +63,7 @@ set(ECS3D_IMGUI_SOURCES
 add_executable(${PROJECT_NAME}
   AddAssetConflictLogTest.cpp
   AudioInspectorTest.cpp
+  Base64Test.cpp
   AudioListenerSelectionTest.cpp
   AudioListenerTest.cpp
   AudioOneShotTest.cpp
@@ -199,6 +200,7 @@ add_executable(${PROJECT_NAME}
   ShapeQueryRandomTest.cpp
   ShapeQueryTest.cpp
   ColliderWorldTransformTest.cpp
+  TriangleMeshTest.cpp
   TransformHierarchyTest.cpp
   ColliderBindingsTest.cpp
   ColliderOffsetMigrationTest.cpp
