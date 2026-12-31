@@ -206,6 +206,8 @@ void RigidBody::setKinematic(const bool kinematic)
   wake();
   m_kinematic.set(kinematic);
   m_kinematicStep.reset();
+  // A step a sleeper was passed by is not one to catch up on once it is kinematic.
+  m_skippedStep = m_skippedStep && !kinematic;
 
   if (!kinematic)
   {

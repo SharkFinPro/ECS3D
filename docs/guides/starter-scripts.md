@@ -118,7 +118,8 @@ meters-per-second velocity fields of the body scripts.
 
 Object script. Moves between its start position and start plus an offset (both in the parent's frame),
 pausing at each end with a timer, and can carry bodies standing on top of it. With a kinematic `RigidBody`,
-physics carries them; without a `RigidBody` the script does. Warns on an object with a body that is not kinematic.
+physics carries them; without a `RigidBody` of its own the script does. A collider on a child with no body of its
+own, moved against a kinematic parent, carries nothing by physics. Warns on an object with a body that is not kinematic.
 
 | Label | Type | Default |
 |-------|------|---------|

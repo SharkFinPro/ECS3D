@@ -84,8 +84,13 @@ is never falling and never asleep, and its contacts and joints treat it as infin
 - **Riders keep their momentum.** A platform that stops or starts downward faster than gravity leaves what stood on
   it in flight. Friction carries a rider sideways up to its limit. On a turning platform the solver gives each
   contact the arc the other side's center moves along (`arcOf`), or a rider would creep outward.
+  A spin of more than a whole turn a tick turns nothing.
 - **Sweeping.** Its motion stretches its broad-phase bounds as a velocity does, so a fast pusher meets a thin body
   and a fast body meets a thin moving wall. Rotation is not swept, and neither is a first written move.
+- **Nested bodies.** A kinematic body under another body is carried by its parent's transform and moves by its own
+  velocities, which are in world space. What it touches feels both, the parent's part a step late. Under a body
+  physics moves it is solved in that body's island.
+- **Pauses.** A transform written while the scene is paused carries nothing on resume (`forgetWrites`).
 - **Pairs.** Against static geometry or another kinematic body it is not tested, as two static colliders are not:
   no response and no events. A joint between it and static geometry or the world holds nothing.
 - **Islands and sleep.** It joins no islands. What touches a moving one does not fall asleep, and

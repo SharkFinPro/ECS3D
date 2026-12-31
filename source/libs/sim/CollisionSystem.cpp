@@ -136,6 +136,19 @@ namespace {
     return root;
   }
 
+  // Whether the solve of an island may write what the body's pose reads: its own, for a body physics moves, or the
+  // transform of one it is nested under. Such a body joins the island of that root.
+  bool joinsIslands(const RigidBody* body)
+  {
+    if (!body)
+    {
+      return false;
+    }
+
+    return collisions::isDynamic(body) ||
+      collisions::isDynamic(rootBodyOwnerOf(*body)->findComponent<RigidBody>(ComponentType::rigidBody));
+  }
+
   bool isFinite(const glm::vec3& v)
   {
     return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
@@ -371,6 +384,20 @@ bool CollisionSystem::isJointedPair(const CollisionEdge& a, const CollisionEdge&
   return std::ranges::binary_search(m_jointedPairs, keys, JointedPairLess{});
 }
 
+RigidBody* CollisionSystem::carriedSleeperOf(const JointLink& link)
+{
+  for (const auto& [mover, sleeper] : { std::pair{ link.body.get(), link.otherBody.get() },
+                                        std::pair{ link.otherBody.get(), link.body.get() } })
+  {
+    if (mover && mover->isMovingKinematic() && sleeper && sleeper->isAsleep())
+    {
+      return sleeper;
+    }
+  }
+
+  return nullptr;
+}
+
 void CollisionSystem::wakeJointedSleepers(const float dt)
 {
   // A woken group can hold a body another hinge joins to a sleeper, so go on until none is left.
@@ -386,10 +413,10 @@ void CollisionSystem::wakeJointedSleepers(const float dt)
         continue;
       }
 
-      // A moving kinematic owner takes what it is hinged to with it.
-      if (link.body && link.body->isMovingKinematic() && link.otherBody && link.otherBody->isAsleep())
+      // A moving kinematic side takes what it is hinged to with it.
+      if (auto* carried = carriedSleeperOf(link))
       {
-        wakeGroup(*link.otherBody, dt);
+        wakeGroup(*carried, dt);
         woke = true;
         continue;
       }
@@ -604,19 +631,16 @@ void CollisionSystem::resolveInIslands(const float dt)
 
   // The solver moves both bodies of a dynamic pair, so those bodies share an island. A static collider is only
   // read, so it links nothing - but its lazily built contact caches are filled here, before any thread reads it.
+  std::vector<bool> joins(edgeCount);
+  for (size_t i = 0; i < edgeCount; ++i)
+  {
+    joins[i] = joinsIslands(m_collisionEdges[i].body.get());
+  }
+
   for (size_t i = 0; i < edgeCount; ++i)
   {
     const auto& edge = m_collisionEdges[i];
-    const bool dynamic = collisions::isDynamic(edge.body.get());
-    if (edge.body && !dynamic)
-    {
-      // The solver reads a kinematic body's pose from several islands at once, so it is computed here first.
-      if (const auto* transform = componentAccess::own<Transform>(*edge.body->getOwner(), ComponentType::transform))
-      {
-        static_cast<void>(transform->getPosition());
-      }
-    }
-    else if (dynamic)
+    if (joins[i])
     {
       if (const auto [entry, inserted] = edgeOfRootBody.try_emplace(rootBodyOwnerOf(*edge.body), i); !inserted)
       {
@@ -632,14 +656,13 @@ void CollisionSystem::resolveInIslands(const float dt)
       }
 
       const auto& other = m_collisionEdges[hit.other];
-      const bool otherDynamic = collisions::isDynamic(other.body.get());
-      if (dynamic && otherDynamic)
+      if (joins[i] && joins[hit.other])
       {
         parent[find(i)] = find(hit.other);
       }
       else
       {
-        collisions::warmContactCaches(dynamic ? *other.collider : *edge.collider);
+        collisions::warmContactCaches(joins[i] ? *other.collider : *edge.collider);
       }
     }
   }
@@ -656,7 +679,7 @@ void CollisionSystem::resolveInIslands(const float dt)
     std::unordered_map<const RigidBody*, size_t> nodeOfBody;
     for (size_t i = 0; i < edgeCount; ++i)
     {
-      if (collisions::isDynamic(m_collisionEdges[i].body.get()))
+      if (joins[i])
       {
         nodeOfBody.try_emplace(m_collisionEdges[i].body.get(), i);
       }
@@ -664,7 +687,7 @@ void CollisionSystem::resolveInIslands(const float dt)
 
     const auto nodeOf = [&](const std::shared_ptr<RigidBody>& body)
     {
-      if (!collisions::isDynamic(body.get()))
+      if (!joinsIslands(body.get()))
       {
         return noNode;
       }
@@ -722,7 +745,7 @@ void CollisionSystem::resolveInIslands(const float dt)
         continue;
       }
 
-      auto& slot = islandOf[find(collisions::isDynamic(edge.body.get()) ? i : hit.other)];
+      auto& slot = islandOf[find(joins[i] ? i : hit.other)];
       if (slot == std::numeric_limits<size_t>::max())
       {
         slot = islands.size();
@@ -1063,7 +1086,7 @@ namespace {
     body.wake();
     body.clearSleepGroup();
 
-    if (body.hasSkippedStep())
+    if (body.hasSkippedStep() && !body.isKinematic())
     {
       body.setSkippedStep(false);
       if (const auto transform = body.getOwner()->findComponent<Transform>(ComponentType::transform))
@@ -1208,6 +1231,16 @@ void CollisionSystem::wakeChangedSleepers(const float dt)
 
 void CollisionSystem::wakeKinematicNeighbors(const float dt)
 {
+  // Collected once, so each moving kinematic collider looks through the sleepers alone.
+  std::vector<const CollisionEdge*> sleepers;
+  for (const auto& edge : m_collisionEdges)
+  {
+    if (collisions::isDynamic(edge.body.get()) && edge.body->isAsleep())
+    {
+      sleepers.push_back(&edge);
+    }
+  }
+
   std::unordered_map<const Collider*, RestedCollider> now;
   for (const auto& edge : m_collisionEdges)
   {
@@ -1228,8 +1261,7 @@ void CollisionSystem::wakeKinematicNeighbors(const float dt)
       continue;
     }
 
-    wakeSleepersNear(known ? before->second : state, glm::vec3(0), dt);
-    wakeSleepersNear(state, collisions::motionOf(edge.body.get()), dt);
+    wakeSleepersNear(sleepers, known ? before->second : state, state, collisions::motionOf(edge.body.get()), dt);
   }
 
   // One that was removed, or is no longer kinematic, may have held up what slept on it.
@@ -1237,32 +1269,40 @@ void CollisionSystem::wakeKinematicNeighbors(const float dt)
   {
     if (!now.contains(collider))
     {
-      wakeSleepersNear(state, glm::vec3(0), dt);
+      wakeSleepersNear(sleepers, state, state, glm::vec3(0), dt);
     }
   }
 
   m_kinematicColliders = std::move(now);
 }
 
-void CollisionSystem::wakeSleepersNear(const RestedCollider& moved, const glm::vec3& motion, const float dt)
+void CollisionSystem::wakeSleepersNear(const std::vector<const CollisionEdge*>& sleepers, const RestedCollider& before,
+                                       const RestedCollider& now, const glm::vec3& motion, const float dt)
 {
   const auto low = glm::min(motion, glm::vec3(0)) - collisions::contactMargin;
   const auto high = glm::max(motion, glm::vec3(0)) + collisions::contactMargin;
-  const auto& region = moved.bounds;
-
-  for (const auto& edge : m_collisionEdges)
+  // A trigger holds nothing up.
+  const auto reaches = [&low, &high](const RestedCollider& region, const Collider& sleeper, const BoundingBox& box)
   {
-    if (!collisions::isDynamic(edge.body.get()) || !edge.body->isAsleep())
+    const auto& bounds = region.bounds;
+
+    return !region.trigger && box.maxX >= bounds.minX + low.x && box.minX <= bounds.maxX + high.x &&
+      box.maxY >= bounds.minY + low.y && box.minY <= bounds.maxY + high.y && box.maxZ >= bounds.minZ + low.z &&
+      box.minZ <= bounds.maxZ + high.z &&
+      collisions::layersCollide(region.layer, region.mask, sleeper.getLayer(), sleeper.getMask());
+  };
+
+  for (const auto* edge : sleepers)
+  {
+    if (!edge->body->isAsleep())
     {
       continue;
     }
 
-    const auto& box = edge.collider->getBoundingBox();
-    if (box.maxX >= region.minX + low.x && box.minX <= region.maxX + high.x && box.maxY >= region.minY + low.y &&
-        box.minY <= region.maxY + high.y && box.maxZ >= region.minZ + low.z && box.minZ <= region.maxZ + high.z &&
-        collisions::layersCollide(moved.layer, moved.mask, edge.collider->getLayer(), edge.collider->getMask()))
+    const auto& box = edge->collider->getBoundingBox();
+    if (reaches(now, *edge->collider, box) || reaches(before, *edge->collider, box))
     {
-      wakeGroup(*edge.body, dt);
+      wakeGroup(*edge->body, dt);
     }
   }
 }

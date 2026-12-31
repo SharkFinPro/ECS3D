@@ -320,6 +320,9 @@ private:
   // awake body and a sleeping one.
   void wakeJointedSleepers(float dt);
 
+  // The sleeping side of a joint whose other side is a moving kinematic body, if it has one.
+  [[nodiscard]] static RigidBody* carriedSleeperOf(const JointLink& link);
+
   [[nodiscard]] bool isJointedPair(const CollisionEdge& a, const CollisionEdge& b) const;
 
   // Wakes the sleepers something changed under or about since last tick, before the sweep pairs anything.
@@ -328,8 +331,9 @@ private:
   // Wakes the sleepers by a kinematic collider that moves, changed, or is gone, which may have rested on it.
   void wakeKinematicNeighbors(float dt);
 
-  // Wakes the sleepers within the collider's bounds, stretched along motion.
-  void wakeSleepersNear(const RestedCollider& moved, const glm::vec3& motion, float dt);
+  // Wakes the sleepers within the collider's bounds as they were or are, stretched along motion.
+  void wakeSleepersNear(const std::vector<const CollisionEdge*>& sleepers, const RestedCollider& before,
+                        const RestedCollider& now, const glm::vec3& motion, float dt);
 
   // Wakes the sleepers an awake body touches or is about to meet, then tests their untested pairs as the sweep would
   // have, which may reach further sleepers, until no more wake.

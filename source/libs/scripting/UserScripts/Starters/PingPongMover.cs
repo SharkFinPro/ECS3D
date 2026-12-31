@@ -86,8 +86,10 @@ public class PingPongMover : ScriptBase
             displacement = transform.getWorldPosition() - before;
         }
 
-        // Physics carries what rides a kinematic body.
-        bool scriptCarries = m_carryRiders && !(World.tryGetRigidBody(EntityId, out RigidBody own) && own.getKinematic());
+        // Physics carries what rides this object's own kinematic body. An ancestor's body does not move with this
+        // object's own path, so there the script carries.
+        bool scriptCarries = m_carryRiders && !(World.hasComponent(EntityId, "RigidBody") &&
+                                                World.tryGetRigidBody(EntityId, out RigidBody own) && own.getKinematic());
         if (scriptCarries && displacement != Vector3.Zero && m_riders.Count > 0)
         {
             carryRiders(displacement);

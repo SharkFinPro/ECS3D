@@ -2,6 +2,7 @@
 #include "KinematicMotion.h"
 #include "objects/ConstantMotionRunner.h"
 #include "objects/components/ConstantMotion.h"
+#include "objects/components/collisions/Collider.h"
 #include "bindings/BindingContext.h"
 #include "bindings/RigidBodyBindings.h"
 
@@ -568,4 +569,117 @@ TEST(RigidBodyKinematic, ScriptsReadAndWriteItAndOnlyAChangeIsReplicated)
   expectNear(center, { 1, 2, 3 });
 
   BindingContext::setObjectManager(nullptr);
+}
+
+TEST(RigidBodyKinematic, ASleeperMadeKinematicStaysWhereItIsAndDoesSoAsDynamicAgain)
+{
+  for (const bool asleep : { true, false })
+  {
+    World world;
+    const auto low = cube(world, "Low", { 0, 0.5f, 0 });
+    const auto high = cube(world, "High", { 0, 1.5f, 0 });
+    world.run(asleep ? 100 : 5);
+    ASSERT_EQ(low.body->isAsleep(), asleep);
+    const float lowest = low.position().y;
+    const float highest = high.position().y;
+
+    for (const bool kinematic : { true, false })
+    {
+      low.body->setKinematic(kinematic);
+      world.run(100);
+
+      EXPECT_NEAR(low.position().y, lowest, 0.01f) << asleep << kinematic;
+      EXPECT_NEAR(high.position().y, highest, 0.01f) << asleep << kinematic;
+      EXPECT_NEAR(glm::length(low.speed()), 0.0f, 0.05f) << asleep << kinematic;
+    }
+  }
+}
+
+TEST(RigidBodyKinematic, UnderADynamicBodyItIsCarriedAlongAndMovesByItsOwnVelocityToo)
+{
+  World world(false);
+  const auto root = cube(world, "Root", { 0, 0, 0 });
+  root.body->setDoGravity(false);
+  root.body->setLinearDamping(0.0f);
+  drive(root, { 1, 0, 0 });
+  // The root halves what is under it.
+  const auto child = world.box("Child", { 0, 6, 0 }, { 4, 0.5f, 4 }, 1.0f, root.object);
+  child.body->setKinematic(true);
+  drive(child, { 0, 0, 1 });
+  const auto rider = cube(world, "Rider", { 0, 4, 0 });
+
+  world.run(2 * ticksPerSecond);
+
+  EXPECT_NEAR(child.position().x, root.position().x, 0.05f);
+  EXPECT_NEAR(child.position().z, 2.0f, 0.1f);
+  EXPECT_NEAR(rider.position().x, child.position().x, 0.3f);
+  EXPECT_NEAR(rider.position().y, child.position().y + 0.75f, 0.02f);
+}
+
+TEST(RigidBodyKinematic, ASleeperHingedToAMovingOneWakesInTheSameTick)
+{
+  World world;
+  const auto owner = cube(world, "Owner", { 0, 0.5f, 0 });
+  const auto platform = platformIn(world, { 1, 0.25f, 1 }, { 10, 0.5f, 0 });
+  hinge(owner, platform.object->getUUID(), { 0, 0, 0 }, { 0, 0, 1 });
+  world.run(100);
+  ASSERT_TRUE(owner.body->isAsleep());
+
+  drive(platform, { 0, 1, 0 });
+  world.step();
+
+  EXPECT_FALSE(owner.body->isAsleep());
+}
+
+TEST(RigidBodyKinematic, AMovingTriggerWakesNothing)
+{
+  for (const bool trigger : { true, false })
+  {
+    World world;
+    const auto sleeper = cube(world, "Sleeper", { 0, 0.5f, 0 });
+    const auto platform = platformIn(world, { 1, 0.25f, 1 }, { 0, 1.3f, 0 });
+    platform.object->getComponent<Collider>(ComponentType::collider)->setIsTrigger(trigger);
+    world.run(100);
+    sleeper.body->sleep(transformOf(sleeper.object)->getWorldUpdateID(), 1);
+
+    drive(platform, { 0.5f, 0, 0 });
+    world.run(3);
+
+    EXPECT_EQ(sleeper.body->isAsleep(), trigger);
+  }
+}
+
+TEST(RigidBodyKinematic, AMoveForgottenCarriesNothing)
+{
+  for (const bool forgotten : { true, false })
+  {
+    World world;
+    const auto platform = platformIn(world, { 4, 0.5f, 4 }, { 0, 0.5f, 0 });
+    const auto box = cube(world, "Box", { 0, 1.5f, 0 });
+    world.run(20);
+
+    transformOf(platform.object)->setPosition({ 0.5f, 0.5f, 0 });
+    if (forgotten)
+    {
+      kinematicMotion::forgetWrites(*world.scene.objectManager);
+    }
+    world.step();
+
+    EXPECT_EQ(std::fabs(box.speed().x) < 0.01f, forgotten) << box.speed().x;
+  }
+}
+
+TEST(RigidBodyKinematic, ASpinTooLargeToNameATurnLeavesWhatTouchesItFinite)
+{
+  World world;
+  const auto platform = platformIn(world, { 4, 0.5f, 4 }, { 0, 0.5f, 0 });
+  const auto box = cube(world, "Box", { 2, 1.5f, 0 });
+  world.run(20);
+
+  platform.body->setAngularVelocity({ 0, 1e20f, 0 });
+  world.run(20);
+
+  EXPECT_NEAR(box.position().x, 2.0f, 0.1f);
+  EXPECT_NEAR(box.position().y, 1.5f, 0.1f);
+  EXPECT_FALSE(glm::any(glm::isnan(box.speed())));
 }
