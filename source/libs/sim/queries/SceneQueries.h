@@ -1,6 +1,7 @@
 #ifndef SCENEQUERIES_H
 #define SCENEQUERIES_H
 
+#include <SceneQueryTypes.h>
 #include <glm/vec3.hpp>
 #include <cstdint>
 #include <vector>
@@ -33,6 +34,24 @@ public:
                             const glm::vec3& center, float radius, uint32_t layerMask,
                             const uuids::uuid& ignoreObject,
                             std::vector<uuids::uuid>& results, bool includeTriggers = false);
+
+  // The queries below share raycast's layer, trigger and ignore rules. They answer nothing for non-finite input, a
+  // zero direction, a negative distance or a shape with no size, and let no exception out. maxDistance alone may be
+  // infinite, for no limit.
+
+  // Appends a hit for every object the ray meets, nearest first, ties in list order.
+  static void raycastAll(ObjectManager& objectManager, const glm::vec3& origin, const glm::vec3& direction,
+                         float maxDistance, const QueryFilter& filter, std::vector<QueryHit>& results);
+
+  // Appends every object the shape overlaps, in list order. A sphere gives overlapSphere's answer.
+  static void overlapShape(ObjectManager& objectManager, const QueryShape& shape, const QueryFilter& filter,
+                           std::vector<uuids::uuid>& results);
+
+  static void raycastAllBruteForce(ObjectManager& objectManager, const glm::vec3& origin, const glm::vec3& direction,
+                                   float maxDistance, const QueryFilter& filter, std::vector<QueryHit>& results);
+
+  static void overlapShapeBruteForce(ObjectManager& objectManager, const QueryShape& shape, const QueryFilter& filter,
+                                     std::vector<uuids::uuid>& results);
 
   // The same answers found by trying every object, without the bounds tree. The tree's reference in tests.
   static bool raycastBruteForce(ObjectManager& objectManager,

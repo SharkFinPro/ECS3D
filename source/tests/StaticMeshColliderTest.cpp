@@ -6,6 +6,7 @@
 #include "ComponentRegistry.h"
 #include "PhysicsSystem.h"
 #include "PhysicsTestHelpers.h"
+#include "ShapeQueryTestHelpers.h"
 #include "objects/ComponentFieldDelta.h"
 #include "TestPrinters.h"
 #include "TestScene.h"
@@ -64,6 +65,7 @@ namespace {
     collider.setRenderCollider(true);
     collider.setLayer(5);
     collider.setMask(0x21u);
+    collider.setBounciness(0.7f);
   }
 
   net::Message packed(const StaticMeshCollider& collider)
@@ -99,7 +101,7 @@ namespace {
 
   // A wire payload with the given counts and mesh bytes, offsets and flags as given.
   net::Message payload(const uint32_t vertexCount, const uint32_t triangleCount, const std::vector<uint8_t>& mesh,
-                       const bool isTrigger = false, const float offset = 0.0f)
+                       const bool isTrigger = false, const float offset = 0.0f, const float bounciness = 0.0f)
   {
     net::Message message(net::MessageType::undefined);
     message.write(ComponentType::SubComponentType_staticMeshCollider);
@@ -114,6 +116,7 @@ namespace {
     message.write(isTrigger);
     message.write(uint32_t{ 0 });
     message.write(uint32_t{ 1 });
+    message.write(bounciness);
     return message;
   }
 }
@@ -193,6 +196,7 @@ TEST(StaticMeshCollider, KeepsItsMeshAndSettingsThroughJsonAndTheWire)
   EXPECT_EQ(json.at("vertexCount"), 3);
   EXPECT_EQ(json.at("triangleCount"), 1);
   EXPECT_EQ(json.at("mesh"), encodedMesh(positions, indices));
+  EXPECT_EQ(json.at("bounciness"), 0.7f);
 
   auto [loadedObject, loaded] = makeCollider(false);
   loaded->loadFromJSON(json);
@@ -265,7 +269,8 @@ TEST(StaticMeshCollider, RefusesHostileWirePayloadsAndChangesNothing)
   for (const auto& message : { payload(huge, 1, bytes), payload(1, huge, bytes), payload(huge, huge, bytes),
                                payload(0, 1, {}), payload(3, 2, bytes), payload(3, 1, badIndex),
                                payload(3, 1, bytes, true),
-                               payload(3, 1, bytes, false, std::numeric_limits<float>::infinity()) })
+                               payload(3, 1, bytes, false, std::numeric_limits<float>::infinity()),
+                               payload(3, 1, bytes, false, 0.0f, std::numeric_limits<float>::quiet_NaN()) })
   {
     EXPECT_ANY_THROW(unpackInto(*collider, message));
     EXPECT_EQ(collider->serialize(), good);
@@ -321,30 +326,58 @@ TEST(StaticMeshCollider, ItsObjectsRigidBodyIsIgnoredAndNothingCollidesWithIt)
   expectNear(fixtures::positionOf(inside), { 0, 0.5f, 0 });
 }
 
+TEST(StaticMeshCollider, NoShapeOverlapsItYet)
+{
+  const auto scene = fixtures::makeScene();
+  const auto mesh = fixtures::addObject(scene, "Mesh");
+  auto collider = std::make_shared<StaticMeshCollider>();
+  mesh->addComponent(collider);
+  ASSERT_TRUE(collider->setMesh(positions, indices));
+
+  // Over the world's origin, where the narrow phase's stand-in for a mesh is.
+  const glm::vec3 center(0.5f);
+  EXPECT_TRUE(shapeFixtures::overlapping(scene, shapeFixtures::sphereShape(center, 2.0f)).empty());
+  EXPECT_TRUE(shapeFixtures::overlapping(scene, shapeFixtures::boxShape(center, glm::vec3(1))).empty());
+  EXPECT_TRUE(shapeFixtures::overlapping(scene, shapeFixtures::capsuleShape(center, 1.0f)).empty());
+}
+
+namespace {
+  // A bumpy grid.
+  std::pair<std::vector<glm::vec3>, std::vector<uint32_t>> hundredThousandTriangles()
+  {
+    constexpr uint32_t columns = 250;
+    constexpr uint32_t rows = 200;
+    std::vector<glm::vec3> points;
+    std::vector<uint32_t> triangles;
+    for (uint32_t z = 0; z <= rows; ++z)
+    {
+      for (uint32_t x = 0; x <= columns; ++x)
+      {
+        points.emplace_back(static_cast<float>(x), static_cast<float>((x * 7 + z * 13) % 11) * 0.02f,
+                            static_cast<float>(z));
+      }
+    }
+    for (uint32_t z = 0; z < rows; ++z)
+    {
+      for (uint32_t x = 0; x < columns; ++x)
+      {
+        const uint32_t i = z * (columns + 1) + x;
+        const uint32_t next = i + columns + 1;
+        triangles.insert(triangles.end(), { i, next, i + 1, i + 1, next, next + 1 });
+      }
+    }
+
+    return { points, triangles };
+  }
+}
+
 // Run with --gtest_also_run_disabled_tests --gtest_filter=StaticMeshCollider.DISABLED_*
 TEST(StaticMeshCollider, DISABLED_TimesAHundredThousandTriangles)
 {
-  constexpr uint32_t columns = 250;
-  constexpr uint32_t rows = 200;
-  std::vector<glm::vec3> points;
-  std::vector<uint32_t> triangles;
-  for (uint32_t z = 0; z <= rows; ++z)
-  {
-    for (uint32_t x = 0; x <= columns; ++x)
-    {
-      points.emplace_back(static_cast<float>(x), static_cast<float>((x * 7 + z * 13) % 11) * 0.02f,
-                          static_cast<float>(z));
-    }
-  }
-  for (uint32_t z = 0; z < rows; ++z)
-  {
-    for (uint32_t x = 0; x < columns; ++x)
-    {
-      const uint32_t i = z * (columns + 1) + x;
-      const uint32_t next = i + columns + 1;
-      triangles.insert(triangles.end(), { i, next, i + 1, i + 1, next, next + 1 });
-    }
-  }
+  // Named one by one, as older clang captures no structured binding in a lambda.
+  const auto grid = hundredThousandTriangles();
+  const auto& points = grid.first;
+  const auto& triangles = grid.second;
 
   const auto time = [](const char* what, const auto& work)
   {
@@ -354,8 +387,10 @@ TEST(StaticMeshCollider, DISABLED_TimesAHundredThousandTriangles)
     std::printf("%-40s %9.3f ms\n", what, taken.count());
   };
 
-  auto [object, collider] = makeCollider(false);
-  auto [otherObject, other] = makeCollider(false);
+  const auto held = makeCollider(false);
+  const auto otherHeld = makeCollider(false);
+  const auto& collider = held.second;
+  const auto& other = otherHeld.second;
   nlohmann::json json;
   nlohmann::json copy;
   net::Message message(net::MessageType::undefined);

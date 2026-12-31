@@ -10,15 +10,27 @@ namespace {
 
   std::array<Ring, 2> g_rings;
 
+  thread_local int t_silences = 0;
+
   Ring& ringOf(const objectJournal::Topic topic)
   {
     return g_rings[static_cast<std::size_t>(topic)];
   }
 }
 
+objectJournal::Silence::Silence()
+{
+  ++t_silences;
+}
+
+objectJournal::Silence::~Silence()
+{
+  --t_silences;
+}
+
 void objectJournal::note(const Object* object, const Topic topic)
 {
-  if (!object)
+  if (!object || t_silences > 0)
   {
     return;
   }

@@ -21,7 +21,7 @@ namespace {
 
   // Everything a query writes, so a test can assert the outputs were left alone as readily as it
   // asserts what they became.
-  struct QueryHit {
+  struct RayHit {
     uuids::uuid object;
     glm::vec3 point{ 0.0f };
     glm::vec3 normal{ 0.0f };
@@ -76,7 +76,7 @@ namespace {
   // Named for what it wraps rather than "raycast": an unqualified helper sharing a name with the thing
   // under test invites the wrong overload, and glm sits in every argument's associated namespaces.
   bool castRay(const Scene& scene, const glm::vec3& origin, const glm::vec3& direction,
-               const float maxDistance, QueryHit& hit,
+               const float maxDistance, RayHit& hit,
                const uint32_t layerMask = allLayers, const uuids::uuid& ignoreObject = {})
   {
     return SceneQueries::raycast(*scene.objectManager, origin, direction, maxDistance, layerMask,
@@ -104,7 +104,7 @@ TEST(SceneQuery, RaycastFindsNothingInAnEmptyScene)
 {
   const auto scene = makeScene();
 
-  QueryHit hit;
+  RayHit hit;
   EXPECT_FALSE(castRay(scene, { 0, 0, 0 }, { 0, 0, 1 }, 100.0f, hit));
 }
 
@@ -113,7 +113,7 @@ TEST(SceneQuery, RaycastReportsTheFaceItEntersThrough)
   const auto scene = makeScene();
   const auto box = addBox(scene, { 0, 0, 10 }, glm::vec3(1));
 
-  QueryHit hit;
+  RayHit hit;
   ASSERT_TRUE(castRay(scene, { 0, 0, 0 }, { 0, 0, 1 }, 100.0f, hit));
 
   EXPECT_EQ(hit.object, box->getUUID());
@@ -132,7 +132,7 @@ TEST(SceneQuery, RaycastReportsTheNearestOfSeveralHits)
 
   // The far one is registered first on purpose: the nearest has to win on distance, not on the order
   // getAllObjects happens to walk.
-  QueryHit hit;
+  RayHit hit;
   ASSERT_TRUE(castRay(scene, { 0, 0, 0 }, { 0, 0, 1 }, 100.0f, hit));
 
   EXPECT_EQ(hit.object, infront->getUUID());
@@ -145,7 +145,7 @@ TEST(SceneQuery, RaycastStopsAtMaxDistanceButReachesItExactly)
   const auto scene = makeScene();
   addBox(scene, { 0, 0, 10 }, glm::vec3(1));
 
-  QueryHit hit;
+  RayHit hit;
   EXPECT_FALSE(castRay(scene, { 0, 0, 0 }, { 0, 0, 1 }, 8.5f, hit));
 
   // The bound is inclusive, so a face at exactly maxDistance is a hit. That the comparison lands on the
@@ -160,7 +160,7 @@ TEST(SceneQuery, RaycastFromInsideABoxReportsContactAtTheOrigin)
   const auto scene = makeScene();
   const auto box = addBox(scene, { 0, 0, 0 }, glm::vec3(1));
 
-  QueryHit hit;
+  RayHit hit;
   ASSERT_TRUE(castRay(scene, { 0, 0, 0 }, { 0, 0, 1 }, 100.0f, hit));
 
   // Documented behavior, and the one gameplay leans on: a body already penetrating a collider still
@@ -175,7 +175,7 @@ TEST(SceneQuery, RaycastFromInsideASphereReportsContactAtTheOrigin)
   const auto scene = makeScene();
   addSphere(scene, { 0, 0, 0 }, 2.0f);
 
-  QueryHit hit;
+  RayHit hit;
   ASSERT_TRUE(castRay(scene, { 0, 0, 0 }, { 0, 0, 1 }, 100.0f, hit));
 
   EXPECT_NEAR(hit.distance, 0.0f, 1e-4f);
@@ -187,7 +187,7 @@ TEST(SceneQuery, RaycastIgnoresTheObjectItIsToldTo)
   const auto infront = addBox(scene, { 0, 0, 10 }, glm::vec3(1));
   const auto behind = addBox(scene, { 0, 0, 20 }, glm::vec3(1));
 
-  QueryHit hit;
+  RayHit hit;
   ASSERT_TRUE(castRay(scene, { 0, 0, 0 }, { 0, 0, 1 }, 100.0f, hit, allLayers, infront->getUUID()));
 
   // The caster excluding its own collider, without which every ground check hits the caster's own feet.
@@ -201,7 +201,7 @@ TEST(SceneQuery, RaycastSkipsAColliderWhoseLayerIsNotInTheMask)
   const auto box = addBox(scene, { 0, 0, 10 }, glm::vec3(1));
   setColliderLayer(box, 3);
 
-  QueryHit hit;
+  RayHit hit;
   EXPECT_FALSE(castRay(scene, { 0, 0, 0 }, { 0, 0, 1 }, 100.0f, hit, ~(1u << 3)));
   EXPECT_TRUE(castRay(scene, { 0, 0, 0 }, { 0, 0, 1 }, 100.0f, hit, 1u << 3));
 }
@@ -211,7 +211,7 @@ TEST(SceneQuery, RaycastNormalizesTheDirectionItIsGiven)
   const auto scene = makeScene();
   addBox(scene, { 0, 0, 10 }, glm::vec3(1));
 
-  QueryHit hit;
+  RayHit hit;
   ASSERT_TRUE(castRay(scene, { 0, 0, 0 }, { 0, 0, 5 }, 100.0f, hit));
 
   // The distance is in world units either way, so maxDistance keeps meaning the same thing whether or
@@ -230,7 +230,7 @@ TEST(SceneQuery, RaycastRefusesADirectionOfNoLength)
   // a box misses by accident - while raySphere falls through its own checks and reports a NaN hit.
   addSphere(scene, { 0, 0, 10 }, 2.0f);
 
-  QueryHit hit;
+  RayHit hit;
   EXPECT_FALSE(castRay(scene, { 0, 0, 0 }, { 0, 0, 0 }, 100.0f, hit));
 }
 
@@ -239,7 +239,7 @@ TEST(SceneQuery, RaycastLeavesItsOutputsAloneWhenItMisses)
   const auto scene = makeScene();
   addBox(scene, { 0, 0, 10 }, glm::vec3(1));
 
-  QueryHit hit{ {}, { 1, 2, 3 }, { 4, 5, 6 }, 7.0f };
+  RayHit hit{ {}, { 1, 2, 3 }, { 4, 5, 6 }, 7.0f };
 
   // Fired away from the box. The header promises the outputs are written only on a hit, and a caller
   // that keeps its previous result across a miss depends on that.
@@ -255,7 +255,7 @@ TEST(SceneQuery, RaycastSeesAScaledBoxAtItsScaledSize)
   const auto scene = makeScene();
   addBox(scene, { 0, 0, 10 }, { 1, 1, 4 });
 
-  QueryHit hit;
+  RayHit hit;
   ASSERT_TRUE(castRay(scene, { 0, 0, 0 }, { 0, 0, 1 }, 100.0f, hit));
 
   // Four times deeper along z, so the near face moves from 9 to 6 - the query has to see the box the
@@ -277,7 +277,7 @@ TEST(SceneQuery, RaycastReportsTheFaceNormalOfARotatedBox)
   // Offset off the axis on purpose. Fired down the centre line the ray would meet the rotated box
   // exactly on a corner, where two slabs tie and the answer pins which axis the loop looked at first
   // rather than the geometry.
-  QueryHit hit;
+  RayHit hit;
   ASSERT_TRUE(castRay(scene, { 0.5f, 0, 0 }, { 0, 0, 1 }, 100.0f, hit));
 
   // Turned 45 degrees about y, the ray enters through the +x face of the box's own frame. In that
@@ -297,7 +297,7 @@ TEST(SceneQuery, RaycastPassingBesideABoxMisses)
 
   // The box spans x -1 to 1. Passing just outside the +x face misses, and the same ray nudged just inside
   // hits, so the miss is the lateral offset and not a ray that cannot reach the box at all.
-  QueryHit hit;
+  RayHit hit;
   EXPECT_FALSE(castRay(scene, { 1.05f, 0, 0 }, { 0, 0, 1 }, 100.0f, hit));
   ASSERT_TRUE(castRay(scene, { 0.95f, 0, 0 }, { 0, 0, 1 }, 100.0f, hit));
   EXPECT_EQ(hit.object, box->getUUID());
@@ -312,7 +312,7 @@ TEST(SceneQuery, RaycastRunningParallelToABoxFaceJustOutsideMisses)
   // Travelling along x, parallel to the +y face: the y and z slabs are both parallel to the ray, so the
   // result rests on the starting-side check alone. Just above the face misses; just below runs through the
   // box and enters at its -x face, 9 along.
-  QueryHit hit;
+  RayHit hit;
   EXPECT_FALSE(castRay(scene, { -10, 1.01f, 10 }, { 1, 0, 0 }, 100.0f, hit));
   ASSERT_TRUE(castRay(scene, { -10, 0.99f, 10 }, { 1, 0, 0 }, 100.0f, hit));
   EXPECT_NEAR(hit.distance, 9.0f, 1e-4f);
@@ -323,7 +323,7 @@ TEST(SceneQuery, RaycastPassingBesideASphereMisses)
   const auto scene = makeScene();
   const auto sphere = addSphere(scene, { 0, 0, 10 }, 2.0f);
 
-  QueryHit hit;
+  RayHit hit;
   EXPECT_FALSE(castRay(scene, { 2.05f, 0, 0 }, { 0, 0, 1 }, 100.0f, hit));
   ASSERT_TRUE(castRay(scene, { 1.95f, 0, 0 }, { 0, 0, 1 }, 100.0f, hit));
   EXPECT_EQ(hit.object, sphere->getUUID());
@@ -336,7 +336,7 @@ TEST(SceneQuery, RaycastIgnoresAShapeEntirelyBehindTheOrigin)
   const auto box = addBox(scene, { 0, 0, -30 }, glm::vec3(1));
 
   // Both lie dead along the ray's line, but behind it. Turned around, the same ray hits each in turn.
-  QueryHit hit;
+  RayHit hit;
   EXPECT_FALSE(castRay(scene, { 0, 0, 0 }, { 0, 0, 1 }, 100.0f, hit));
 
   ASSERT_TRUE(castRay(scene, { 0, 0, 0 }, { 0, 0, -1 }, 100.0f, hit));
@@ -354,7 +354,7 @@ TEST(SceneQuery, RaycastMaxDistanceSeparatesNonRoundHitDistances)
 
   // The near face is at 9.3. A limit a hair under it misses and a hair over it hits, so the comparison is
   // against the real distance and not a rounded one.
-  QueryHit hit;
+  RayHit hit;
   EXPECT_FALSE(castRay(scene, { 0, 0, 0 }, { 0, 0, 1 }, 9.299f, hit));
   ASSERT_TRUE(castRay(scene, { 0, 0, 0 }, { 0, 0, 1 }, 9.301f, hit));
   EXPECT_NEAR(hit.distance, 9.3f, 1e-4f);
@@ -366,7 +366,7 @@ TEST(SceneQuery, RaycastMaxDistanceSeparatesNonRoundSphereHitDistances)
   addSphere(scene, { 0, 0, 12.37f }, 2.1f);
 
   // The near surface is at 12.37 - 2.1 = 10.27.
-  QueryHit hit;
+  RayHit hit;
   EXPECT_FALSE(castRay(scene, { 0, 0, 0 }, { 0, 0, 1 }, 10.269f, hit));
   ASSERT_TRUE(castRay(scene, { 0, 0, 0 }, { 0, 0, 1 }, 10.271f, hit));
   EXPECT_NEAR(hit.distance, 10.27f, 1e-4f);
@@ -383,7 +383,7 @@ TEST(SceneQuery, RaycastMatchesTheRzRyRxBoxRotationOnAllThreeAxes)
   const auto box = addBox(scene, { 0, 0, 0 }, { 1, 2, 3 });
   box->getComponent<Transform>(ComponentType::transform)->setRotation({ 30, 40, 50 });
 
-  QueryHit hit;
+  RayHit hit;
   ASSERT_TRUE(castRay(scene, { 10, 0, 0 }, { -1, 0, 0 }, 100.0f, hit));
   EXPECT_NEAR(hit.distance, 7.96915f, 1e-3f);
 
@@ -400,7 +400,7 @@ TEST(SceneQuery, RaycastSeesASphereAtItsScaledRadius)
   const auto sphere = addSphere(scene, { 0, 0, 10 }, 2.0f);
   sphere->getComponent<Transform>(ComponentType::transform)->setScale({ 1, 1, 3 });
 
-  QueryHit hit;
+  RayHit hit;
   ASSERT_TRUE(castRay(scene, { 0, 0, 0 }, { 0, 0, 1 }, 100.0f, hit));
 
   // A sphere stays a sphere under a non-uniform scale: the radius takes the largest axis, so 2 becomes
@@ -414,7 +414,7 @@ TEST(SceneQuery, RaycastHitsASphereAtItsSurface)
   const auto scene = makeScene();
   const auto sphere = addSphere(scene, { 0, 0, 10 }, 2.0f);
 
-  QueryHit hit;
+  RayHit hit;
   ASSERT_TRUE(castRay(scene, { 0, 0, 0 }, { 0, 0, 1 }, 100.0f, hit));
 
   EXPECT_EQ(hit.object, sphere->getUUID());
@@ -573,7 +573,7 @@ TEST(SceneQuery, ABoxColliderWithoutATransformIsNotReachable)
   // binding, where the exception would unwind through managed frames.
   box->removeComponent(box->getComponent<Transform>(ComponentType::transform));
 
-  QueryHit hit;
+  RayHit hit;
   EXPECT_NO_THROW({
     EXPECT_FALSE(castRay(scene, { 0, 0, 0 }, { 0, 0, 1 }, 100.0f, hit));
     EXPECT_TRUE(sphereOverlaps(scene, { 0, 0, 10 }, 5.0f).empty());
@@ -590,7 +590,7 @@ TEST(SceneQuery, ASphereColliderWithoutATransformIsNotReachable)
   // threw straight out of the query instead of being skipped.
   sphere->removeComponent(sphere->getComponent<Transform>(ComponentType::transform));
 
-  QueryHit hit;
+  RayHit hit;
   EXPECT_NO_THROW({
     EXPECT_FALSE(castRay(scene, { 0, 0, 0 }, { 0, 0, 1 }, 100.0f, hit));
     EXPECT_TRUE(sphereOverlaps(scene, { 0, 0, 10 }, 5.0f).empty());
@@ -604,7 +604,7 @@ TEST(SceneQuery, RaycastSkipsAChildColliderOfTheIgnoredBody)
   addChildBox(scene, body, { 0, 0, 10 });
   const auto separate = addBox(scene, { 0, 0, 20 }, glm::vec3(1));
 
-  QueryHit hit;
+  RayHit hit;
   ASSERT_TRUE(castRay(scene, { 0, 0, 0 }, { 0, 0, 1 }, 100.0f, hit, allLayers, body->getUUID()));
 
   EXPECT_EQ(hit.object, separate->getUUID());
@@ -618,7 +618,7 @@ TEST(SceneQuery, RaycastHitsAChildColliderWhenNothingIsIgnored)
   const auto child = addChildBox(scene, body, { 0, 0, 10 });
   addBox(scene, { 0, 0, 20 }, glm::vec3(1));
 
-  QueryHit hit;
+  RayHit hit;
   ASSERT_TRUE(castRay(scene, { 0, 0, 0 }, { 0, 0, 1 }, 100.0f, hit));
 
   EXPECT_EQ(hit.object, child->getUUID());
@@ -633,7 +633,7 @@ TEST(SceneQuery, RaycastSkipsAGrandchildColliderOfTheIgnoredBody)
   addChildBox(scene, middle, { 0, 0, 10 });
   const auto separate = addBox(scene, { 0, 0, 20 }, glm::vec3(1));
 
-  QueryHit hit;
+  RayHit hit;
   ASSERT_TRUE(castRay(scene, { 0, 0, 0 }, { 0, 0, 1 }, 100.0f, hit, allLayers, body->getUUID()));
 
   EXPECT_EQ(hit.object, separate->getUUID());
@@ -647,7 +647,7 @@ TEST(SceneQuery, RaycastSkipsASiblingColliderOnTheSameBodyAsTheIgnoredChild)
   addChildBox(scene, body, { 0, 0, 10 });
   const auto separate = addBox(scene, { 0, 0, 20 }, glm::vec3(1));
 
-  QueryHit hit;
+  RayHit hit;
   ASSERT_TRUE(castRay(scene, { 0, 0, 0 }, { 0, 0, 1 }, 100.0f, hit, allLayers, own->getUUID()));
 
   EXPECT_EQ(hit.object, separate->getUUID());
@@ -661,7 +661,7 @@ TEST(SceneQuery, RaycastStillHitsASiblingWhenTheIgnoredObjectHasNoBody)
   const auto sibling = addChildBox(scene, parent, { 0, 0, 10 });
 
   // Two null bodies are not the same body.
-  QueryHit hit;
+  RayHit hit;
   ASSERT_TRUE(castRay(scene, { 0, 0, 0 }, { 0, 0, 1 }, 100.0f, hit, allLayers, own->getUUID()));
 
   EXPECT_EQ(hit.object, sibling->getUUID());
@@ -673,7 +673,7 @@ TEST(SceneQuery, RaycastWithAnIgnoredUuidThatResolvesToNothingSkipsNothing)
   const auto body = addCompoundBody(scene);
   const auto child = addChildBox(scene, body, { 0, 0, 10 });
 
-  QueryHit hit;
+  RayHit hit;
   ASSERT_TRUE(castRay(scene, { 0, 0, 0 }, { 0, 0, 1 }, 100.0f, hit, allLayers,
                       uuids::uuid::from_string("11111111-2222-3333-4444-555555555555").value()));
 
@@ -742,7 +742,7 @@ TEST(SceneQuery, RaycastStillHitsADescendantWithItsOwnBody)
   fixtures::addRigidBody(projectile);
   addBox(scene, { 0, 0, 20 }, glm::vec3(1));
 
-  QueryHit hit;
+  RayHit hit;
   ASSERT_TRUE(castRay(scene, { 0, 0, 0 }, { 0, 0, 1 }, 100.0f, hit, allLayers, body->getUUID()));
 
   EXPECT_EQ(hit.object, projectile->getUUID());
@@ -769,7 +769,7 @@ TEST(SceneQuery, IgnoringABodyThatOwnsACollider)
   const auto child = addChildBox(scene, body, { 0, 0, 10 });
   const auto separate = addBox(scene, { 0, 0, 20 }, glm::vec3(1));
 
-  QueryHit hit;
+  RayHit hit;
   ASSERT_TRUE(castRay(scene, { 0, 0, 0 }, { 0, 0, 1 }, 100.0f, hit));
   EXPECT_EQ(hit.object, body->getUUID());
 
@@ -797,7 +797,7 @@ TEST(SceneQuery, RaycastPassesThroughATriggerUnlessAskedForIt)
   const auto wall = addBox(scene, { 0, 0, 10 }, glm::vec3(1));
   trigger->getComponent<Collider>(ComponentType::collider)->setIsTrigger(true);
 
-  QueryHit hit;
+  RayHit hit;
   ASSERT_TRUE(castRay(scene, { 0, 0, 0 }, { 0, 0, 1 }, 100.0f, hit));
   EXPECT_EQ(hit.object, wall->getUUID());
   EXPECT_NEAR(hit.distance, 9.0f, 1e-4f);

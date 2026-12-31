@@ -1409,3 +1409,37 @@ TEST(TerrainContact, AWideCylinderInALopsidedCreaseReportsTheDeeperLineBesideIts
   // Positive control: lifted 0.2 clear of both walls it touches nothing.
   EXPECT_TRUE(contactsOf(world, *world.cylinderAt({ centerX, 3.3f, centerZ }, 3.0f, 2.0f, { 90, 0, 0 })).empty());
 }
+
+// Close to standing, what a float leaves of the downward direction across the axis points largely along it.
+TEST(TerrainContact, TheQueryPointsOfANearlyStandingCylinderStayOnIt)
+{
+  for (const bool sloped : { false, true })
+  {
+    World world(sloped ? slopedGround() : flatGround());
+    const auto ground = collisions::detail::prepareGround(*world.terrain);
+    ASSERT_TRUE(ground.has_value());
+    terrain::Sampler sampler(*world.volume);
+    const auto cylinder = world.cylinderAt({ centerX, sloped ? 17.5f : 0.05f, centerZ }, 1.0f, 0.1f);
+    const auto transform = fixtures::transformOf(world.scene.objectManager->getAllObjects().back());
+    const float lean = sloped ? 20.0f : 0.0f;
+
+    float outside = 0.0f;
+    for (int i = 0; i < 3600; ++i)
+    {
+      const float tilt = std::pow(10.0f, -5.0f + static_cast<float>(i % 4)) * static_cast<float>(1 + i % 7);
+      transform->setRotation({ tilt, 0.1f * static_cast<float>(i), lean + (i % 2 == 0 ? tilt : -tilt) });
+      const auto points = collisions::detail::cylinderQueryPoints(*cylinder, *ground, sampler, glm::vec3(0));
+      const auto& shape = cylinder->getWorldSupport();
+      const glm::dvec3 axis = glm::normalize(glm::dvec3(shape.axis));
+      for (const auto& point : points.points)
+      {
+        const glm::dvec3 from = glm::dvec3(point) - glm::dvec3(shape.center);
+        const double along = glm::dot(from, axis);
+        outside = std::max({ outside, static_cast<float>(std::abs(along)) - shape.halfHeight,
+                             static_cast<float>(glm::length(from - along * axis)) - shape.radius });
+      }
+    }
+
+    EXPECT_LT(outside, 1e-3f) << sloped;
+  }
+}

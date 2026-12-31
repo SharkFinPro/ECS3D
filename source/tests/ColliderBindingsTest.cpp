@@ -211,6 +211,36 @@ TEST_F(ColliderBindingsTest, CommonFieldsRoundTripThroughEitherShape)
   EXPECT_EQ(m_box->getMask(), 0x1u);
 }
 
+TEST_F(ColliderBindingsTest, BouncinessRoundTripsClampsAndRecordsOnlyARealChange)
+{
+  const auto boxUUID = uuidOf(m_boxObject);
+
+  EXPECT_EQ(m_bindings.getBounciness(boxUUID.c_str()), 0.0f);
+  EXPECT_TRUE(m_bindings.setBounciness(boxUUID.c_str(), 3.0f));
+  EXPECT_EQ(m_bindings.getBounciness(boxUUID.c_str()), 1.0f);
+  EXPECT_EQ(m_box->getBounciness(), 1.0f);
+  EXPECT_EQ(BindingContext::takeComponentEdits().size(), 1u);
+
+  EXPECT_TRUE(m_bindings.setBounciness(boxUUID.c_str(), 1.0f));
+  EXPECT_TRUE(m_bindings.setBounciness(boxUUID.c_str(), std::numeric_limits<float>::quiet_NaN()));
+  EXPECT_EQ(m_box->getBounciness(), 1.0f);
+  EXPECT_TRUE(BindingContext::takeComponentEdits().empty());
+}
+
+TEST_F(ColliderBindingsTest, ATerrainOrAMissingColliderRefusesBounciness)
+{
+  const auto terrainObject = fixtures::addObject(m_scene, "Terrain");
+  terrainObject->addComponent(std::make_shared<Terrain>());
+
+  for (const auto& uuid : { uuidOf(terrainObject), uuidOf(m_bareObject) })
+  {
+    EXPECT_FALSE(m_bindings.setBounciness(uuid.c_str(), 0.5f));
+    EXPECT_EQ(m_bindings.getBounciness(uuid.c_str()), 0.0f);
+  }
+
+  EXPECT_TRUE(BindingContext::takeComponentEdits().empty());
+}
+
 TEST_F(ColliderBindingsTest, CommonFieldsOnAnObjectWithNoColliderAreNeutralAndRefuseToSet)
 {
   const auto bareUUID = uuidOf(m_bareObject);
