@@ -53,11 +53,17 @@ namespace {
         fixtures::addSphereCollider(object, random.between(0.3f, 2.0f));
         break;
       case 2:
-        fixtures::addCapsuleCollider(object, random.between(0.3f, 1.0f), random.between(1.0f, 5.0f));
+      {
+        const float radius = random.between(0.3f, 1.0f);
+        fixtures::addCapsuleCollider(object, radius, random.between(1.0f, 5.0f));
         break;
+      }
       case 3:
-        fixtures::addCylinderCollider(object, random.between(0.3f, 1.5f), random.between(0.5f, 4.0f));
+      {
+        const float radius = random.between(0.3f, 1.5f);
+        fixtures::addCylinderCollider(object, radius, random.between(0.5f, 4.0f));
         break;
+      }
       default:
         object->addComponent(std::make_shared<ConvexMeshCollider>());
         break;
@@ -79,8 +85,8 @@ namespace {
     Scene& scene = result.scene;
     for (int i = 0; i < count; ++i)
     {
-      const auto object = fixtures::addObject(scene, "Object", random.vector(-spread, spread),
-                                              random.vector(0.5f, 2.0f));
+      const auto position = random.vector(-spread, spread);
+      const auto object = fixtures::addObject(scene, "Object", position, random.vector(0.5f, 2.0f));
       fixtures::transformOf(object)->setRotation(random.vector(-180.0f, 180.0f));
       addShape(random, object);
     }
@@ -98,7 +104,10 @@ namespace {
       case 0:
         return sphereShape(center, random.between(0.2f, 1.5f));
       case 1:
-        return boxShape(center, random.vector(0.2f, 1.5f), random.vector(-180.0f, 180.0f));
+      {
+        const auto half = random.vector(0.2f, 1.5f);
+        return boxShape(center, half, random.vector(-180.0f, 180.0f));
+      }
       default:
       {
         const float radius = random.between(0.2f, 1.0f);
@@ -192,6 +201,7 @@ namespace {
   bool surfaceInGround(const Ground& ground, const glm::vec3& center, const float radius)
   {
     terrain::Sampler sampler(*ground.volume);
+    const glm::quat inverse = glm::inverse(fixtures::transformOf(ground.object)->getOrientation());
     const float spacing = 0.4f * ground.volume->voxelSize();
     const int count = static_cast<int>(12.6f * (radius / spacing) * (radius / spacing));
     for (int i = 0; i < count; ++i)
@@ -199,7 +209,8 @@ namespace {
       const float y = 1.0f - 2.0f * (static_cast<float>(i) + 0.5f) / static_cast<float>(count);
       const float out = std::sqrt(1.0f - y * y);
       const float angle = 2.39996f * static_cast<float>(i);
-      if (sampler.distance(center + radius * glm::vec3(out * std::cos(angle), y, out * std::sin(angle))) < 0.0f)
+      const glm::vec3 offset = radius * glm::vec3(out * std::cos(angle), y, out * std::sin(angle));
+      if (sampler.distance(inverse * (center + offset)) < 0.0f)
       {
         return true;
       }
@@ -351,8 +362,8 @@ TEST(ShapeQueryRandomTest, ACastOverHillsStopsWhereTheShapeFirstOverlaps)
   EXPECT_GT(hits, 30);
 }
 
-// Walls, a diagonal ridge, a spike and a cliff, which the field beside them does not show. Grazes shallower than a
-// cast's step are not asked about.
+// Walls, a diagonal ridge, a spike and a cliff, which the field beside them does not show, on flat and tilted
+// terrain. Grazes shallower than a cast's step are not asked about.
 TEST(ShapeQueryRandomTest, ACastOverHostileTerrainStopsWhereDenseSteppingDoes)
 {
   Random random{ std::mt19937(11u) };
@@ -369,14 +380,21 @@ TEST(ShapeQueryRandomTest, ACastOverHostileTerrainStopsWhereDenseSteppingDoes)
         return (tall ? 14.0f : 2.0f) * voxel;
       });
 
-      for (int i = 0; i < 24; ++i)
+      // Every other round the terrain is turned about all three axes, and the casts with it.
+      const glm::vec3 tilt = (kind + static_cast<int>(voxel)) % 2 ? glm::vec3(35, 20, 50) : glm::vec3(0);
+      fixtures::transformOf(ground.object)->setRotation(tilt);
+      const glm::quat orientation = fixtures::transformOf(ground.object)->getOrientation();
+
+      for (int i = 0; i < 48; ++i)
       {
-        const glm::vec3 aim = random.vector(20.0f, 28.0f) * voxel * glm::vec3(1, 0, 1)
-                              + glm::vec3(0, random.between(2.5f, 12.0f) * voxel, 0);
+        const glm::vec3 across = random.vector(20.0f, 28.0f) * voxel;
+        const float height = random.between(2.5f, 12.0f) * voxel;
         const float heading = random.between(0.0f, 6.28f);
-        const glm::vec3 direction = glm::normalize(glm::vec3(std::cos(heading), i % 2 ? random.between(-1.0f, 0.3f) : 0.0f,
-                                                             std::sin(heading)));
-        const glm::vec3 start = aim - direction * 16.0f * voxel;
+        const float fall = random.between(-1.0f, 0.3f);
+        const bool slanted = i / 4 % 2 == 1;
+        const glm::vec3 local = glm::normalize(glm::vec3(std::cos(heading), slanted ? fall : 0.0f, std::sin(heading)));
+        const glm::vec3 direction = orientation * local;
+        const glm::vec3 start = orientation * (glm::vec3(across.x, height, across.z) - local * 16.0f * voxel);
         const glm::vec3 turn = random.vector(0.0f, 360.0f);
         const QueryShape shapes[] = { sphereShape(start, 0.1f * voxel),
                                       boxShape(start, glm::vec3(2.0f, 0.3f, 1.0f) * voxel, turn),
@@ -412,7 +430,7 @@ TEST(ShapeQueryRandomTest, ACastOverHostileTerrainStopsWhereDenseSteppingDoes)
     }
   }
 
-  EXPECT_GT(checked, 150);
+  EXPECT_GT(checked, 300);
 }
 
 TEST(ShapeQueryRandomTest, DISABLED_Benchmark)
@@ -421,7 +439,9 @@ TEST(ShapeQueryRandomTest, DISABLED_Benchmark)
   const auto scene = makeScene();
   for (int i = 0; i < 3000; ++i)
   {
-    addBox(scene, random.vector(-60.0f, 60.0f), random.vector(0.5f, 1.5f), random.vector(-180.0f, 180.0f));
+    const auto position = random.vector(-60.0f, 60.0f);
+    const auto half = random.vector(0.5f, 1.5f);
+    addBox(scene, position, half, random.vector(-180.0f, 180.0f));
   }
 
   std::vector<std::pair<glm::vec3, glm::vec3>> rays;

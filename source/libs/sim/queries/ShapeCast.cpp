@@ -248,6 +248,44 @@ namespace queryDetail {
       return true;
     }
 
+    // samplesReach over only the samples outside provenFirst to provenLast, so a large shape reads each step just
+    // what it has newly moved over.
+    [[nodiscard]] bool newSamplesReach(const terrain::TerrainVolume& volume, glm::ivec3 first, glm::ivec3 last,
+                                       const glm::ivec3& provenFirst, const glm::ivec3& provenLast, const int16_t bar)
+    {
+      const auto reach = [&](const glm::ivec3& low, const glm::ivec3& high)
+      {
+        return volume.isAirWithin({ low, high + 1 }) || samplesReach(volume, low, high, bar);
+      };
+
+      // Cuts away the slabs outside the proven box, an axis at a time.
+      for (int axis = 0; axis < 3 && glm::all(glm::lessThanEqual(first, last)); ++axis)
+      {
+        if (first[axis] < provenFirst[axis])
+        {
+          glm::ivec3 end = last;
+          end[axis] = std::min(last[axis], provenFirst[axis] - 1);
+          if (!reach(first, end))
+          {
+            return false;
+          }
+          first[axis] = end[axis] + 1;
+        }
+        if (last[axis] > provenLast[axis] && first[axis] <= last[axis])
+        {
+          glm::ivec3 begin = first;
+          begin[axis] = std::max(first[axis], provenLast[axis] + 1);
+          if (!reach(begin, last))
+          {
+            return false;
+          }
+          last[axis] = begin[axis] - 1;
+        }
+      }
+
+      return true;
+    }
+
     // Points over the half of a sphere that faces dir, about spacing apart, relative to its center. A sphere first
     // meets ground with that half.
     [[nodiscard]] std::vector<glm::vec3> frontOfSphere(const glm::vec3& dir, const float radius, const float spacing)
@@ -284,7 +322,7 @@ namespace queryDetail {
 
     private:
       // Whether nothing can overlap between the two distances along the cast.
-      [[nodiscard]] bool clear(float from, float to) const;
+      [[nodiscard]] bool clear(float from, float to);
 
       [[nodiscard]] bool overlaps(float distance);
 
@@ -313,6 +351,9 @@ namespace queryDetail {
       // no overlap.
       glm::vec3 m_half{ 0 };
       int16_t m_bar = 0;
+      // The samples last found to reach m_bar; none to begin with.
+      glm::ivec3 m_provenFirst{ 1 };
+      glm::ivec3 m_provenLast{ 0 };
       float m_fineStep = 0.0f;
       // Set only for a wide sphere.
       std::vector<glm::vec3> m_surface;
@@ -361,25 +402,41 @@ namespace queryDetail {
       m_half = glm::abs(turn[0]) * read.x + glm::abs(turn[1]) * read.y + glm::abs(turn[2]) * read.z;
     }
 
-    bool TerrainMarch::clear(const float from, const float to) const
+    bool TerrainMarch::clear(const float from, const float to)
     {
       const glm::vec3 a = m_origin + m_localDir * from;
       const glm::vec3 b = m_origin + m_localDir * to;
       const float voxelSize = m_volume.voxelSize();
-      const auto within = [&](const glm::vec3& low, const glm::vec3& high, const int16_t bar)
+      const auto within = [&](const glm::vec3& low, const glm::vec3& high, const int16_t bar,
+                              glm::ivec3& provenFirst, glm::ivec3& provenLast)
       {
         // Held to the occupied samples, past which all is air.
         const glm::vec3 first = glm::max(glm::floor(low / voxelSize - sampleSlack), glm::vec3(m_occupied.min));
         const glm::vec3 last = glm::min(glm::floor(high / voxelSize + sampleSlack) + 1.0f, glm::vec3(m_occupied.max));
+        if (glm::any(glm::greaterThan(first, last)))
+        {
+          return true;
+        }
+        if (!newSamplesReach(m_volume, glm::ivec3(first), glm::ivec3(last), provenFirst, provenLast, bar))
+        {
+          return false;
+        }
+        provenFirst = glm::ivec3(first);
+        provenLast = glm::ivec3(last);
 
-        return glm::any(glm::greaterThan(first, last)) ||
-               m_volume.isAirWithin({ glm::ivec3(first), glm::ivec3(last) + 1 }) ||
-               samplesReach(m_volume, glm::ivec3(first), glm::ivec3(last), bar);
+        return true;
       };
 
+      if (!within(glm::min(a, b) - m_half, glm::max(a, b) + m_half, m_bar, m_provenFirst, m_provenLast))
+      {
+        return false;
+      }
+
       // A wide sphere is also tested as overlapSphere tests it, at its center.
-      return within(glm::min(a, b) - m_half, glm::max(a, b) + m_half, m_bar) &&
-             (m_surface.empty() || within(glm::min(a, b), glm::max(a, b), terrain::airDistance));
+      glm::ivec3 noneFirst{ 1 };
+      glm::ivec3 noneLast{ 0 };
+
+      return m_surface.empty() || within(glm::min(a, b), glm::max(a, b), terrain::airDistance, noneFirst, noneLast);
     }
 
     std::optional<glm::vec3> TerrainMarch::deepestPoint(const glm::vec3& center)

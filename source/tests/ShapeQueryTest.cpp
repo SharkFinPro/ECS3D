@@ -5,6 +5,7 @@
 #include "objects/components/RigidBody.h"
 
 #include <glm/geometric.hpp>
+#include <glm/gtc/quaternion.hpp>
 #include <glm/vec3.hpp>
 #include <cmath>
 #include <limits>
@@ -448,6 +449,32 @@ TEST(ShapeQueryTest, ASphereWiderThanTheBandStopsOnASlope)
     EXPECT_GT(glm::dot(hit->normal, up45), 0.99f);
     EXPECT_NEAR(hit->point.y - hit->point.x, 0.0f, 0.5f);
   }
+}
+
+// Turned about two axes, the beam reaches further down the terrain's own y than the inverse turn would say.
+TEST(ShapeQueryTest, ABeamCastAtTiltedTerrainIsReadInTheTerrainsOwnSpace)
+{
+  const auto scene = makeScene();
+  const auto ground = addHeightfield(scene, 48, 1.0f, [](int, int) { return 8.0f; });
+  const auto transform = fixtures::transformOf(ground.object);
+  transform->setRotation({ 0, 45, 45 });
+  const glm::quat turn = transform->getOrientation();
+
+  const glm::vec3 start = turn * glm::vec3(24, 36, 24);
+  const glm::vec3 down = turn * glm::vec3(0, -1, 0);
+  auto beam = boxShape(start, { 20, 0.2f, 0.2f });
+
+  float first = 0.0f;
+  while (first < 30.0f && overlapping(scene, beam).empty())
+  {
+    first += 0.01f;
+    beam.center = start + down * first;
+  }
+  beam.center = start;
+
+  const auto hit = cast(scene, beam, down, 32.0f);
+  ASSERT_TRUE(hit.has_value());
+  EXPECT_NEAR(hit->distance, first, 0.05f);
 }
 
 TEST(ShapeQueryTest, QueriesLeaveTheJournalAlone)
