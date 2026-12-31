@@ -6,6 +6,7 @@
 #include <imgui.h>
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <utility>
 
 namespace {
@@ -42,8 +43,10 @@ namespace {
     return edited;
   }
 
-  // A label and an X, Y and Z checkbox for the bits of `axes`. True when one was clicked.
-  bool displayAxes(const char* label, std::uint8_t* axes, const bool mixed, const char* tooltip)
+  // A label and an X, Y and Z checkbox for the bits of `axes`, each its own field "<key>.<index>" so a
+  // multi-selection edit leaves the other axes alone. True when one was clicked.
+  bool displayAxes(const char* label, std::uint8_t* axes, const char* key, const MixedFields& mixed,
+                   const char* tooltip)
   {
     gc::rowLabel(label);
     if (ImGui::IsItemHovered())
@@ -53,14 +56,15 @@ namespace {
 
     bool clicked = false;
     ImGui::PushID(label);
-    for (const auto& [name, axis] : { std::pair{ "X", axisLock::x }, std::pair{ "Y", axisLock::y },
-                                      std::pair{ "Z", axisLock::z } })
+    for (const auto& [name, index] : { std::pair{ "X", 0 }, std::pair{ "Y", 1 }, std::pair{ "Z", 2 } })
     {
+      const auto axis = static_cast<std::uint8_t>(1 << index);
+      const auto field = std::string(key) + "." + std::to_string(index);
       bool locked = (*axes & axis) != 0;
-      if (gc::accentCheckboxCompact(name, &locked, mixed))
+      if (gc::accentCheckboxCompact(name, &locked, mixed.contains(field)))
       {
         *axes = static_cast<std::uint8_t>(locked ? *axes | axis : *axes & ~axis);
-        clicked = true;
+        clicked = mixed.edited(field);
       }
       ImGui::SameLine();
     }
@@ -72,27 +76,26 @@ namespace {
 
   bool displayLocks(RigidBody& rigidBody, const MixedFields& mixed)
   {
-    bool edited = false;
     std::uint8_t movement = rigidBody.getLockedMovement();
     std::uint8_t rotation = rigidBody.getLockedRotation();
 
-    if (displayAxes("Lock Movement", &movement, mixed.contains("lockedMovement"),
-                    "Keeps the body from moving along the checked world axes, whatever pushes it. A script or\n"
-                    "the editor can still place it."))
+    const bool movementClicked = displayAxes("Lock Movement", &movement, "lockedMovement", mixed,
+      "Keeps the body from moving along the checked world axes, whatever pushes it. A script or\n"
+      "the editor can still place it.");
+    if (movementClicked)
     {
       rigidBody.setLockedMovement(movement);
-      edited = mixed.edited("lockedMovement");
     }
 
-    if (displayAxes("Lock Rotation", &rotation, mixed.contains("lockedRotation"),
-                    "Keeps physics from turning the body about the checked world axes. Lock X and Z for a\n"
-                    "character that never tips."))
+    const bool rotationClicked = displayAxes("Lock Rotation", &rotation, "lockedRotation", mixed,
+      "Keeps physics from turning the body about the checked world axes. Lock X and Z for a\n"
+      "character that never tips.");
+    if (rotationClicked)
     {
       rigidBody.setLockedRotation(rotation);
-      edited = mixed.edited("lockedRotation");
     }
 
-    return edited;
+    return movementClicked || rotationClicked;
   }
 }
 
