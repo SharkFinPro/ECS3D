@@ -387,10 +387,10 @@ private:
   // Splits current against the previous tick's pairs into m_enters, m_stays and m_exits.
   void diffPairs(std::vector<CollisionPair> current);
 
-  // Solves the contacts island by island: bodies linked by dynamic-vs-dynamic touches are solved together on
-  // one thread, and separate islands in parallel.
   void reportIslands(const std::vector<IslandWork>& islands) const;
 
+  // Solves the contacts island by island: bodies linked by dynamic-vs-dynamic touches are solved together on
+  // one thread, and separate islands in parallel.
   void resolveInIslands(float dt);
 
   // Measures the island's contacts and hands them, with its hinges, to the solver.

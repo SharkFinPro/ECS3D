@@ -68,6 +68,19 @@ TEST(ScriptedPlayerParse, ReadsEveryCommand)
   EXPECT_EQ(script.commands[9].line, 12);
 }
 
+TEST(ScriptedPlayerParse, ReadsTheEditorCommands)
+{
+  const auto script = parseScript("play\npause\nshift \"Lift\" 0 0.5 -1\n");
+
+  ASSERT_EQ(script.error, "");
+  ASSERT_EQ(script.commands.size(), 3u);
+  EXPECT_EQ(script.commands[0].kind, CommandKind::play);
+  EXPECT_EQ(script.commands[1].kind, CommandKind::pause);
+  EXPECT_EQ(script.commands[2].kind, CommandKind::shift);
+  EXPECT_EQ(script.commands[2].text, "Lift");
+  EXPECT_EQ(script.commands[2].position, glm::vec3(0.0f, 0.5f, -1.0f));
+}
+
 TEST(ScriptedPlayerParse, SkipsAByteOrderMark)
 {
   const auto script = parseScript("\xEF\xBB\xBFpress W\n");

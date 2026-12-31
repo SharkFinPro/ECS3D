@@ -337,6 +337,30 @@ public class TravelerTicks : ScriptBase
     };
   }
 
+  // A kinematic platform with a box on it.
+  [[nodiscard]] json platform()
+  {
+    const std::string scene = "8b2c3d4e-0000-4000-8000-000000000001";
+    const json box = { { "type", "Collider" }, { "subType", "Box" }, { "position", { 0, 0, 0 } },
+                       { "rotation", { 0, 0, 0 } }, { "scale", { 1, 1, 1 } } };
+    json body = { { "type", "RigidBody" }, { "velocity", { 0, 0, 0 } }, { "angularVelocity", { 0, 0, 0 } },
+                  { "friction", 0.5 }, { "doGravity", true }, { "gravity", -9.81 }, { "mass", 4.0 } };
+    const json rider = object("Rider", "8b2c3d4e-0000-4000-8000-000000000003",
+                              json::array({ transform({ 0, 2, 0 }, { 1, 1, 1 }), box, body }), json::array());
+    body["kinematic"] = true;
+    const json lift = object("Lift", "8b2c3d4e-0000-4000-8000-000000000002",
+                             json::array({ transform({ 0, 0, 0 }, { 4, 1, 4 }), box, body }), json::array());
+
+    return {
+      { "formatVersion", 1 },
+      { "currentSceneUUID", scene },
+      { "assets", { { "scenes", json::array({ {
+        { "uuid", scene }, { "name", "Main" }, { "scripts", json::array() },
+        { "objects", json::array({ lift, rider }) }
+      } }) } } }
+    };
+  }
+
   // The host finds a runtime that no installer registered (a user-local one) only through DOTNET_ROOT.
   void pointChildrenAtDotnet()
   {
@@ -447,6 +471,37 @@ protected:
     }
   }
 };
+
+// Kept as a write, the move would fling the box several units up.
+TEST_F(ScriptedPlayers, APlatformMovedWhilePausedFlingsNothingOnResume)
+{
+  write("project.ecs3d", platform().dump());
+  write("editor.txt",
+        "play\nwait 1\npause\nwait 0.5\nshift \"Lift\" 0 0.6 0\nexpect near \"Lift\" 0 0.6 0 0.05 within 10\n"
+        "wait 0.5\nplay\nwait 0.6\nexpect near \"Rider\" 0 2.6 0 1\n");
+
+  const path portFile = m_directory / "port.txt";
+  m_server.emplace(path(ECS3D_TEST_SERVER),
+                   std::vector<path> { "--project", m_directory / "project.ecs3d", "--bind", "127.0.0.1", "--port", "0",
+                                       "--port-file", portFile, "--ephemeral", "--open-edit", "--log-file",
+                                       m_directory / "server.log" },
+                   path(ECS3D_TEST_SERVER).parent_path());
+  const auto port = net::waitForPortFile(portFile, scenarioTimeout,
+                                         [this] { return m_server->exitCode().has_value(); });
+  ASSERT_EQ(port.status, net::PortFileWait::found);
+
+  m_observer.emplace(path(ECS3D_TEST_PLAYER),
+                     std::vector<path> { "--port", std::to_string(port.port), "--script", m_directory / "editor.txt",
+                                         "--log-file", m_directory / "observer.log", "--role", "editor" },
+                     path(ECS3D_TEST_SERVER).parent_path());
+  std::optional<int> exitCode;
+  while (!(exitCode = m_observer->exitCode()) && std::chrono::steady_clock::now() < m_deadline)
+  {
+    std::this_thread::sleep_for(20ms);
+  }
+
+  EXPECT_EQ(exitCode, 0);
+}
 
 TEST_F(ScriptedPlayers, OnePlayerSeesTheOtherWalk)
 {

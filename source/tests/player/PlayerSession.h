@@ -31,7 +31,7 @@ namespace testplayer {
 // The replicated project of one joined player, and the input it sends, without a window.
 class PlayerSession {
 public:
-  explicit PlayerSession(std::shared_ptr<net::NetClient> client);
+  explicit PlayerSession(std::shared_ptr<net::NetClient> client, bool editor = false);
   ~PlayerSession();
 
   PlayerSession(const PlayerSession&) = delete;
@@ -43,6 +43,7 @@ public:
 
 private:
   std::shared_ptr<net::NetClient> m_client;
+  bool m_editor = false;
   std::shared_ptr<ComponentRegistry> m_componentRegistry;
   std::shared_ptr<AssetRegistry> m_assetRegistry;
   std::shared_ptr<SceneManager> m_sceneManager;
@@ -66,6 +67,7 @@ private:
   void applyStateDelta(const ObjectManager& objects, const net::Message& message);
   [[nodiscard]] View view() const;
   void sendInput(ScriptRunner& runner);
+  void sendEditorCommand(const Command& command) const;
 };
 
 }

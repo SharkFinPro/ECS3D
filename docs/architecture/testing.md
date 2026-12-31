@@ -44,7 +44,7 @@ sources they share); it carries their libraries and include directories. `ecs3d_
 
 ## Scripted players
 
-`ECS3DTestPlayer` (`source/tests/player/`) joins a server as a player without a window, plays a timed script and
+`ECS3DTestPlayer` (`source/tests/player/`) joins a server without a window, as a player or with `--role editor`, plays a timed script and
 exits 0, or 1 with a message when an expectation fails, the join is refused or the connection drops. It links only
 data, net, the CLR host and log, so it needs a dotnet runtime but no GPU or display. It is built into
 `<build-dir>/tests` and does not ship. Run it from `<build-dir>/bin`, where the transport assembly is:
@@ -75,6 +75,8 @@ connecting, and an error names its line.
 | `expect near "<name>" <x> <y> <z> <tolerance>` | The object is this close to the point. |
 | `expect sound` | A script's one-shot sound arrived; each `expect sound` takes one. |
 | `log <text>` | Prints the text. |
+| `play`, `pause` | As an editor, starts or pauses the scene. |
+| `shift "<name>" <x> <y> <z>` | As an editor, moves the object by this much with a component edit. |
 
 An expectation may end in `within <seconds>`; without it, it must hold at that moment. Distances are in world
 units (5 are 1 meter). The player sends no mouse movement or buttons; its cursor rests at the center of a 1280

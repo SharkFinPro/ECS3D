@@ -43,8 +43,9 @@ namespace {
   }
 }
 
-PlayerSession::PlayerSession(std::shared_ptr<net::NetClient> client)
+PlayerSession::PlayerSession(std::shared_ptr<net::NetClient> client, const bool editor)
   : m_client(std::move(client)),
+    m_editor(editor),
     m_componentRegistry(std::make_shared<ComponentRegistry>()),
     m_assetRegistry(std::make_shared<AssetRegistry>()),
     m_sceneManager(std::make_shared<SceneManager>()),
@@ -74,8 +75,9 @@ bool PlayerSession::play(const std::string& host, const int port, std::vector<Co
 bool PlayerSession::join(const std::string& host, const int port)
 {
   net::ServerConnector::Hooks hooks;
-  hooks.attempt = [client = m_client, host](const int attemptPort) {
-    return client->connect(host, attemptPort, net::Role::player, "");
+  const auto role = m_editor ? net::Role::editor : net::Role::player;
+  hooks.attempt = [client = m_client, host, role](const int attemptPort) {
+    return client->connect(host, attemptPort, role, "");
   };
   hooks.close = [client = m_client] { client->disconnect(); };
 
@@ -129,6 +131,10 @@ bool PlayerSession::run(ScriptRunner& runner)
     {
       const auto status = runner.update(view());
       sendInput(runner);
+      for (const auto& command : runner.takeEditorCommands())
+      {
+        sendEditorCommand(command);
+      }
 
       if (status == ScriptRunner::Status::failed)
       {
@@ -266,6 +272,36 @@ View PlayerSession::view() const
 {
   const auto scene = m_sceneManager->getCurrentScene();
   return { scene ? scene->getObjectManager().get() : nullptr, m_soundsHeard };
+}
+
+void PlayerSession::sendEditorCommand(const Command& command) const
+{
+  if (command.kind != CommandKind::shift)
+  {
+    net::Message message(net::MessageType::sceneControl);
+    message.write(command.kind == CommandKind::play ? net::SceneControlOp::start : net::SceneControlOp::pause);
+    m_client->send(message);
+    return;
+  }
+
+  const auto objects = view().objects;
+  if (!objects)
+  {
+    return;
+  }
+
+  for (const auto& object : objects->getAllObjects())
+  {
+    const auto transform = object->getComponent<Transform>(ComponentType::transform);
+    if (object->getName() == command.text && transform)
+    {
+      transform->setPosition(transform->getPosition() + command.position);
+      m_client->send(replication::buildComponentEdit(object->getUUID(), transform));
+      return;
+    }
+  }
+
+  Log::warn(LogCategory::client, "No object \"" + command.text + "\" to shift.");
 }
 
 void PlayerSession::sendInput(ScriptRunner& runner)
