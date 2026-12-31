@@ -14,6 +14,8 @@ add_library(ECS3DEditorCore
   GizmoEditSending.h
   MeshCheck.cpp
   MeshCheck.h
+  ObjectClipboard.cpp
+  ObjectClipboard.h
   ProfilerCapture.cpp
   ProfilerCapture.h
   TerrainCreateFlow.cpp
