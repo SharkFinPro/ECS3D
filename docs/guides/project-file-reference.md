@@ -58,6 +58,8 @@ Relative to the parent object.
 | `gravity` | number | m/s^2 along y | `-9.81` | In meters, unlike positions. |
 | `linearDamping` | number | per second | `0` | The velocity is scaled by `e^(-linearDamping)` each second. 0 or more. |
 | `angularDamping` | number | per second | `0.5` | The same for spin. |
+| `lockedMovement` | [bool, bool, bool] | x, y, z | all `false` | World axes physics does not move the body along. |
+| `lockedRotation` | [bool, bool, bool] | x, y, z | all `false` | World axes physics does not turn the body about. |
 
 ### ConstantMotion
 
@@ -151,6 +153,7 @@ parent it is composed with the object's orientation instead.
 | `position` | 3 numbers | local units | `[0, 0, 0]` | |
 | `rotation` | 3 numbers | degrees | `[0, 0, 0]` | |
 | `scale` | 3 numbers | half sizes | `[1, 1, 1]` | Multiplied by the object's scale. `[1, 1, 1]` is a box 2 units wide. |
+| `bounciness` | number | 0 to 1 | `0` | Share of the approach speed a contact keeps. A pair takes the larger. |
 
 ### Sphere
 
@@ -158,6 +161,7 @@ parent it is composed with the object's orientation instead.
 |-------|------|------|---------|-------|
 | `position` | 3 numbers | local units | `[0, 0, 0]` | |
 | `radius` | number | world units | `1` | Multiplied by the object's largest scale. |
+| `bounciness` | number | 0 to 1 | `0` | Share of the approach speed a contact keeps. A pair takes the larger. |
 
 ### Capsule
 
@@ -167,6 +171,7 @@ parent it is composed with the object's orientation instead.
 | `rotation` | 3 numbers | degrees | `[0, 0, 0]` | The capsule stands along y. |
 | `radius` | number | world units | `0.5` | Multiplied by the larger of the x and z scales. |
 | `height` | number | world units | `2` | Full height with both caps, multiplied by the y scale. |
+| `bounciness` | number | 0 to 1 | `0` | Share of the approach speed a contact keeps. A pair takes the larger. |
 
 ### Cylinder
 
@@ -176,6 +181,7 @@ parent it is composed with the object's orientation instead.
 | `rotation` | 3 numbers | degrees | `[0, 0, 0]` | The cylinder stands along y. |
 | `radius` | number | world units | `0.5` | Multiplied by the larger of the x and z scales. |
 | `height` | number | world units | `1` | Full height, multiplied by the y scale. |
+| `bounciness` | number | 0 to 1 | `0` | Share of the approach speed a contact keeps. A pair takes the larger. |
 
 ### ConvexMesh
 
@@ -187,6 +193,7 @@ parent it is composed with the object's orientation instead.
 | `vertices` | numbers | local units | a cube from -1 to 1 | x, y, z of each vertex in turn. 4 to 256 vertices. |
 | `indices` | whole numbers | | the cube's | Three per triangle, at most 1524. The hull must be closed and convex. |
 | `sourceModel` | uuid | | none | The model the hull was built from. |
+| `bounciness` | number | 0 to 1 | `0` | Share of the approach speed a contact keeps. A pair takes the larger. |
 
 Triangles are counter-clockwise seen from outside, which is not checked on load. A mesh outside the vertex or
 index limits makes the project fail to load.
@@ -205,6 +212,7 @@ collide with the front of each triangle; scene queries do not find the mesh yet.
 | `triangleCount` | whole number | | `0` | At most 200000. |
 | `mesh` | string | | `""` | Base64 of little-endian data: x, y, z of each vertex as 32-bit floats, then three 32-bit unsigned vertex indices per triangle. |
 | `sourceModel` | uuid | | none | The model the mesh was built from. |
+| `bounciness` | number | 0 to 1 | `0` | Share of the approach speed a contact keeps. A pair takes the larger. |
 
 A triangle's front is the side it is counter-clockwise from. With `vertexCount` 0, `triangleCount` 0 and an empty
 `mesh` there is no mesh. A mesh that does not match its counts, names a vertex it does not have or holds a

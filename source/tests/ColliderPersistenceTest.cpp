@@ -1,9 +1,12 @@
 #include <gtest/gtest.h>
 
 #include "objects/components/collisions/BoxCollider.h"
+#include "objects/components/collisions/CapsuleCollider.h"
 #include "objects/components/collisions/Collider.h"
 #include "objects/components/collisions/ConvexMeshCollider.h"
+#include "objects/components/collisions/CylinderCollider.h"
 #include "objects/components/collisions/SphereCollider.h"
+#include "objects/components/collisions/Terrain.h"
 #include "WireTypes.h"
 
 #include <Protocol.h>
@@ -11,6 +14,7 @@
 #include <nlohmann/json.hpp>
 #include <cstdint>
 #include <initializer_list>
+#include <limits>
 #include <memory>
 
 namespace {
@@ -58,6 +62,7 @@ namespace {
     message.write(true);
     message.write(layer);
     message.write(distinctiveMask);
+    message.write(0.25f);
 
     net::MessageReader reader(message);
     static_cast<void>(reader.read<ComponentType>());
@@ -79,6 +84,7 @@ namespace {
     message.write(true);
     message.write(layer);
     message.write(distinctiveMask);
+    message.write(0.25f);
 
     net::MessageReader reader(message);
     static_cast<void>(reader.read<ComponentType>());
@@ -368,4 +374,83 @@ TEST(ColliderPersistence, AnOutOfRangeConvexMeshLayerIsClampedOnLoad)
   loaded->loadFromJSON(saved);
 
   EXPECT_EQ(loaded->getLayer(), 31u);
+}
+
+template <typename T>
+class ColliderBounciness : public ::testing::Test {};
+
+using BouncyShapes = ::testing::Types<BoxCollider, SphereCollider, CapsuleCollider, CylinderCollider,
+                                      ConvexMeshCollider>;
+TYPED_TEST_SUITE(ColliderBounciness, BouncyShapes);
+
+TYPED_TEST(ColliderBounciness, RoundTripsThroughJsonAndTheWire)
+{
+  const auto collider = std::make_shared<TypeParam>();
+  collider->setBounciness(0.35f);
+
+  EXPECT_FLOAT_EQ(throughJson(collider)->getBounciness(), 0.35f);
+  EXPECT_FLOAT_EQ(throughTheWire(collider)->getBounciness(), 0.35f);
+}
+
+TYPED_TEST(ColliderBounciness, LoadsZeroWithoutAKeyAndClampsAStoredValue)
+{
+  auto saved = std::make_shared<TypeParam>()->serialize();
+  const auto loaded = std::make_shared<TypeParam>();
+
+  loaded->setBounciness(0.5f);
+  saved.erase("bounciness");
+  loaded->loadFromJSON(saved);
+  EXPECT_EQ(loaded->getBounciness(), 0.0f);
+
+  saved["bounciness"] = 5.0f;
+  loaded->loadFromJSON(saved);
+  EXPECT_EQ(loaded->getBounciness(), 1.0f);
+
+  // What a non-finite float saves as keeps the current value.
+  saved["bounciness"] = nullptr;
+  loaded->loadFromJSON(saved);
+  EXPECT_EQ(loaded->getBounciness(), 1.0f);
+}
+
+TYPED_TEST(ColliderBounciness, IsClampedByTheSetterWhichIgnoresNonFiniteValues)
+{
+  const auto collider = std::make_shared<TypeParam>();
+
+  collider->setBounciness(2.0f);
+  EXPECT_EQ(collider->getBounciness(), 1.0f);
+  collider->setBounciness(-1.0f);
+  EXPECT_EQ(collider->getBounciness(), 0.0f);
+
+  collider->setBounciness(0.25f);
+  collider->setBounciness(std::numeric_limits<float>::quiet_NaN());
+  collider->setBounciness(std::numeric_limits<float>::infinity());
+  EXPECT_EQ(collider->getBounciness(), 0.25f);
+}
+
+TYPED_TEST(ColliderBounciness, ANonFiniteValueOffTheWireIsRefusedWithNothingAssigned)
+{
+  const auto source = std::make_shared<TypeParam>();
+  source->setLayer(7);
+  net::Message packed(net::MessageType::undefined);
+  source->pack(packed);
+
+  // Bounciness is packed last: replace it with an infinity.
+  net::Message hostile(net::MessageType::undefined);
+  hostile.appendBytes(packed.bytes().first(packed.bytes().size() - sizeof(float)));
+  hostile.write(std::numeric_limits<float>::infinity());
+
+  const auto target = std::make_shared<TypeParam>();
+  net::MessageReader reader(hostile);
+  static_cast<void>(reader.read<ComponentType>());
+  EXPECT_ANY_THROW(target->unpack(reader));
+  EXPECT_EQ(target->getLayer(), 0u);
+}
+
+TEST(ColliderPersistence, ATerrainHasNoBounciness)
+{
+  const auto terrain = std::make_shared<Terrain>();
+  terrain->setBounciness(0.5f);
+
+  EXPECT_EQ(terrain->getBounciness(), 0.0f);
+  EXPECT_FALSE(terrain->serialize().contains("bounciness"));
 }
