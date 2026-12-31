@@ -206,6 +206,9 @@ add_executable(${PROJECT_NAME}
   ShapeQueryTest.cpp
   ColliderWorldTransformTest.cpp
   StaticMeshColliderTest.cpp
+  StaticMeshQueryTest.cpp
+  StaticMeshSphereQueryTest.cpp
+  StaticMeshQueryTestHelpers.h
   StoredComponentTest.cpp
   TriangleMeshTest.cpp
   TransformHierarchyTest.cpp
@@ -216,6 +219,7 @@ add_executable(${PROJECT_NAME}
   ModelFileReferencesTest.cpp
   ModelFramingTest.cpp
   WorldDestroyTest.cpp
+  WorldQueryBindingsTest.cpp
   WorldSceneBindingsTest.cpp
   MeshCheckTest.cpp
   ModelImportCheckTest.cpp
@@ -505,6 +509,8 @@ add_executable(${PROJECT_NAME}
   TemplateValidationTest.cpp
   PhysicsSleepTest.cpp
   PhysicsFrictionHoldTest.cpp
+  PhysicsMaterialAssetTest.cpp
+  PhysicsMaterialContactTest.cpp
   DefaultParticlesTest.cpp
   DefaultProjectTest.cpp
   EmptyTemplateTest.cpp

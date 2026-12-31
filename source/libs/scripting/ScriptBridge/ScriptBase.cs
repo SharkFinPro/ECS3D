@@ -71,7 +71,7 @@ public abstract class ScriptBase : ScriptInstance
     // Scene queries that automatically ignore this script's own object and the colliders of its own body
     // (a compound body's child colliders), so a ray/overlap cast from an object does not report itself.
     // Use these instead of the World.* versions unless you specifically want
-    // self included (World.raycast/overlapSphere take an optional ignoreUuid too). Triggers are skipped by default.
+    // self included (the World.* ones take an optional ignoreUuid too). Triggers are skipped by default.
     protected bool raycast(Vector3 origin, Vector3 direction, float maxDistance, out RaycastHit hit,
                            uint layerMask = 0xFFFFFFFF, bool includeTriggers = false)
         => World.raycast(origin, direction, maxDistance, out hit, layerMask, EntityId, includeTriggers);
@@ -79,6 +79,40 @@ public abstract class ScriptBase : ScriptInstance
     protected string[] overlapSphere(Vector3 center, float radius, uint layerMask = 0xFFFFFFFF,
                                      bool includeTriggers = false)
         => World.overlapSphere(center, radius, layerMask, EntityId, includeTriggers);
+
+    protected RaycastHit[] raycastAll(Vector3 origin, Vector3 direction, float maxDistance,
+                                      uint layerMask = 0xFFFFFFFF, bool includeTriggers = false)
+        => World.raycastAll(origin, direction, maxDistance, layerMask, EntityId, includeTriggers);
+
+    protected bool sphereCast(Vector3 center, float radius, Vector3 direction, float maxDistance, out RaycastHit hit,
+                              uint layerMask = 0xFFFFFFFF, bool includeTriggers = false)
+        => World.sphereCast(center, radius, direction, maxDistance, out hit, layerMask, EntityId, includeTriggers);
+
+    // #lizard forgives
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Major Code Smell", "S107",
+        Justification = "Mirrors World.boxCast.")]
+    protected bool boxCast(Vector3 center, Vector3 halfExtents, Vector3 rotation, Vector3 direction,
+                           float maxDistance, out RaycastHit hit, uint layerMask = 0xFFFFFFFF,
+                           bool includeTriggers = false)
+        => World.boxCast(center, halfExtents, rotation, direction, maxDistance, out hit, layerMask, EntityId,
+                         includeTriggers);
+
+    // #lizard forgives
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Major Code Smell", "S107",
+        Justification = "Mirrors World.capsuleCast.")]
+    protected bool capsuleCast(Vector3 center, float radius, float height, Vector3 rotation, Vector3 direction,
+                               float maxDistance, out RaycastHit hit, uint layerMask = 0xFFFFFFFF,
+                               bool includeTriggers = false)
+        => World.capsuleCast(center, radius, height, rotation, direction, maxDistance, out hit, layerMask, EntityId,
+                             includeTriggers);
+
+    protected string[] overlapBox(Vector3 center, Vector3 halfExtents, Vector3 rotation,
+                                  uint layerMask = 0xFFFFFFFF, bool includeTriggers = false)
+        => World.overlapBox(center, halfExtents, rotation, layerMask, EntityId, includeTriggers);
+
+    protected string[] overlapCapsule(Vector3 center, float radius, float height, Vector3 rotation,
+                                      uint layerMask = 0xFFFFFFFF, bool includeTriggers = false)
+        => World.overlapCapsule(center, radius, height, rotation, layerMask, EntityId, includeTriggers);
 
     // Contact events, dispatched by the server after each tick's collision pass: enter the tick contact begins, stay
     // every tick it persists, exit the tick it ends (otherUuid may already be destroyed by then). Override either form
