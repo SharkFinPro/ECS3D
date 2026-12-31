@@ -11,6 +11,7 @@
 #include <ProjectSerializer.h>
 #include <ProjectPacker.h>
 #include <assets/AssetRegistry.h>
+#include <assets/PhysicsMaterial.h>
 #include <scenes/SceneManager.h>
 #include <scenes/SceneAsset.h>
 #include <terrain/TerrainBinding.h>
@@ -90,6 +91,8 @@ ServerApp::ServerApp(LaunchOptions options)
   m_projectPacker = std::make_shared<ProjectPacker>(m_assetRegistry.get(), m_sceneManager.get(), m_componentRegistry,
                                                   m_terrainStore.get());
   m_collisionSystem = std::make_shared<CollisionSystem>();
+  m_physicsMaterials = std::make_shared<PhysicsMaterialTable>();
+  m_collisionSystem->setMaterialSources(m_physicsMaterials);
   m_particleLifetimeSystem = std::make_shared<ParticleLifetimeSystem>();
   m_netServer = std::make_shared<net::NetServer>(std::make_shared<net::ManagedServerTransport>(m_host));
 
@@ -103,9 +106,11 @@ ServerApp::ServerApp(LaunchOptions options)
   }
 
   // Scene queries live in sim, which scripting can't link; inject them into BindingContext so the World
-  // raycast/overlapSphere bindings can call them.
+  // query bindings can call them.
   BindingContext::setRaycast(&SceneQueries::raycast);
   BindingContext::setOverlapSphere(&SceneQueries::overlapSphere);
+  BindingContext::setShapeQueries({ .raycastAll = &SceneQueries::raycastAll, .shapeCast = &SceneQueries::shapeCast,
+                                    .overlapShape = &SceneQueries::overlapShape });
   BindingContext::setPlayerSlotsQuery([this] { return m_playerSlots.heldSlots(); });
   BindingContext::setSceneQuery([this](const std::string& name)
   {
@@ -883,6 +888,8 @@ void ServerApp::fixedUpdate(const float dt, const uint64_t tick) const
 
     {
       ECS3D_PROFILE_SCOPE("Collisions");
+      // After the scripts, so an asset changed this tick is the one solved with.
+      m_physicsMaterials->refresh(*m_assetRegistry);
       m_collisionSystem->fixedUpdate(objectManager, dt);
     }
 
