@@ -208,6 +208,8 @@ add_executable(${PROJECT_NAME}
   StaticMeshColliderTest.cpp
   StaticMeshQueryTest.cpp
   StaticMeshSphereQueryTest.cpp
+  StaticMeshShapeQueryTest.cpp
+  StaticMeshShapeRandomTest.cpp
   StaticMeshQueryTestHelpers.h
   StoredComponentTest.cpp
   TriangleMeshTest.cpp
@@ -624,6 +626,7 @@ add_executable(${PROJECT_NAME}
   # A library holding these would have to link the imgui target, which brings Vulkan and glfw.
   ../libs/editor/ImGuiGizmoRenderer.cpp
   ../libs/editor/ObjectInspector.cpp
+  ../libs/editor/ObjectIcon.cpp
   ../libs/editor/ObjectGUIManager.cpp
   ../libs/editor/ViewportGizmo.cpp
   ${ECS3D_IMGUI_SOURCES}
