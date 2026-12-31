@@ -369,11 +369,18 @@ reads back the copied text.
 
 ## Asset names
 
+A physics material asset is created from "New Physics Material" and edited in the Asset Inspector: friction and
+bounciness, held by `PhysicsMaterialEdits.h` until no widget is active, then sent as one addAsset and one undo step.
+Unlike a particle effect there is no preview, since only the server reads the values. Collider sections and terrain
+palette entries assign one through `drawPhysicsMaterialSlot` (`components/AssetSlot.h`). The delete confirmation
+counts objects that name the material, a terrain's palette included.
+
 The Asset Inspector's Name field sends one rename, when editing ends: Enter, Tab, a click away, another selection,
 or the asset view no longer being drawn. So a typed name is one undo step and one message. Escape restores the old
 name and sends nothing. An emptied name clears the override, so the file-based name shows again.
 
-File assets, prefabs and particle effects share `ObjectNameField.h` with the object Name field, drawn through
+File assets, prefabs, particle effects and physics materials share `ObjectNameField.h` with the object Name field,
+drawn through
 `NameInput.h`. The editor applies an asset rename before the callback returns, so the field releases its held text
 at once, and a rename that did not apply shows the real name. A rename for a deleted asset is not sent. The rename
 is queued and sent after the record is drawn. A scene name has its own field, with the decisions in `AssetNaming.h`.

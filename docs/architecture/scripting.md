@@ -84,10 +84,10 @@ without deciding its scripting story can't go unnoticed. A script's exposed fiel
 base classes declare, up to the engine's own base types. The most derived exposed field of a name hides the
 others, even when its type is unsupported. A Script field entry may carry a `displayName`, the
 `[ExposeToEditor]` label the Inspector shows; a bare attribute shows the field name.
-It may also carry `"asset"` set to prefab, model, texture, particleEffect or audio, from `[PrefabReference]`,
-`[ModelReference]`, `[TextureReference]`, `[ParticleEffectReference]` or `[AudioReference]` (subclasses of
-`AssetReferenceAttribute`) on a string field. The Inspector and the Scene Scripts panel draw that as that type's `AssetSlot`, and the value stays the
-uuid string. A `vector3` field marked `[Color]` carries `"color": true` the same way, and both draw it as a color picker;
+It may also carry `"asset"` set to prefab, model, texture, particleEffect, audio or physicsMaterial, from
+`[PrefabReference]`, `[ModelReference]`, `[TextureReference]`, `[ParticleEffectReference]`, `[AudioReference]` or
+`[PhysicsMaterialReference]` (subclasses of `AssetReferenceAttribute`) on a string field. The Inspector and the Scene
+Scripts panel draw that as that type's `AssetSlot`, and the value stays the uuid string. A `vector3` field marked `[Color]` carries `"color": true` the same way, and both draw it as a color picker;
 its value stays the three floats. Script field edits are
 validated (`ScriptFieldEdit.h`) against the instance's exposed fields before any setter runs; a mismatched field is
 refused with a warning (handed to the server's `RefusalLog` for an editor's edit, see

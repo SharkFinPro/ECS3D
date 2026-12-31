@@ -34,7 +34,7 @@ SlotThumbnail textureThumbnail(const std::shared_ptr<GpuAssetCache>& cache, cons
 bool drawAssetSlot(const std::shared_ptr<GpuAssetCache>& cache, const AssetRegistry* registry,
                    const AssetSlotStyle& style, const uuids::uuid& current, uuids::uuid& outUUID, const bool mixed)
 {
-  std::string name = mixed ? "Mixed" : "None";
+  std::string name = assetDragDrop::emptySlotName(current, mixed, style.unresolved);
   SlotThumbnail thumb;
 
   if (registry && !mixed)
@@ -69,4 +69,30 @@ bool drawAssetSlot(const std::shared_ptr<GpuAssetCache>& cache, const AssetRegis
   }
 
   return dropped;
+}
+
+std::optional<uuids::uuid> drawPhysicsMaterialSlot(const std::shared_ptr<GpuAssetCache>& cache,
+                                                   const AssetRegistry* registry, const uuids::uuid& current,
+                                                   const bool mixed)
+{
+  const AssetSlotStyle style{ "materialSlot", "Material", assetDragDrop::physicsMaterial, false,
+                              assetDisplay::icon(AssetType::PhysicsMaterial),
+                              assetDisplay::color(AssetType::PhysicsMaterial), "Missing material" };
+
+  std::optional<uuids::uuid> chosen;
+  uuids::uuid dropped;
+
+  if (drawAssetSlot(cache, registry, style, current, dropped, mixed))
+  {
+    chosen = dropped;
+  }
+
+  ImGui::BeginDisabled(current.is_nil() && !mixed);
+  if (ImGui::SmallButton("Clear##physicsMaterial"))
+  {
+    chosen = uuids::uuid{};
+  }
+  ImGui::EndDisabled();
+
+  return chosen;
 }

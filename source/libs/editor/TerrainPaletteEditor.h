@@ -214,6 +214,14 @@ public:
     });
   }
 
+  [[nodiscard]] static Result setPhysicsMaterial(const std::vector<terrain::TerrainMaterial>& palette,
+                                                 const size_t index, const uuids::uuid& material)
+  {
+    return run(palette, [&](auto& copy) {
+      return terrain::setMaterialPhysics(copy, index, material);
+    });
+  }
+
   // The Materials list shows this many lines before it scrolls.
   static constexpr size_t maxVisibleRows = 8;
 

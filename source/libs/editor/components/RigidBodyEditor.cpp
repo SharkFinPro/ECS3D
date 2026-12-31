@@ -1,7 +1,9 @@
 #include "RigidBodyEditor.h"
 #include "../ComponentEditor.h"
+#include "../EditorTheme.h"
 #include "../GuiComponents.h"
 #include "../MixedFields.h"
+#include "../PhysicsMaterialUse.h"
 #include <objects/components/RigidBody.h>
 #include <imgui.h>
 #include <cstdint>
@@ -10,6 +12,60 @@
 #include <utility>
 
 namespace {
+  bool displayGravity(RigidBody& rigidBody, const MixedFields& mixed)
+  {
+    bool edited = false;
+    bool doGravity = rigidBody.getDoGravity();
+    float gravity = rigidBody.getGravity();
+
+    if (gc::accentCheckbox("Do Gravity", &doGravity, mixed.contains("doGravity")))
+    {
+      rigidBody.setDoGravity(doGravity);
+      edited = mixed.edited("doGravity");
+    }
+
+    if (gc::labeledDrag("Gravity", &gravity, 0.1f, mixed.contains("gravity")))
+    {
+      rigidBody.setGravity(gravity);
+      edited = mixed.edited("gravity") || edited;
+    }
+
+    return edited;
+  }
+
+  void noteMaterialFriction(const Component& rigidBody, const AssetRegistry* registry)
+  {
+    const auto* owner = rigidBody.getOwner();
+
+    if (owner && physicsMaterialUse::onOwnCollider(registry, *owner))
+    {
+      gc::textWrappedColored(theme::t2, "The collider's physics material replaces this friction at that collider.");
+    }
+  }
+
+  bool displayFriction(RigidBody& rigidBody, const MixedFields& mixed, const AssetRegistry* registry)
+  {
+    bool edited = false;
+    float friction = rigidBody.getFriction();
+
+    if (gc::accentSlider("Friction", &friction, 0.0f, 1.0f, mixed.contains("friction")))
+    {
+      rigidBody.setFriction(friction);
+      edited = mixed.edited("friction");
+    }
+
+    if (ImGui::IsItemHovered())
+    {
+      ImGui::SetTooltip("How much sliding a contact can stop: up to this times how hard the bodies press\n"
+                        "together. Two bodies use the geometric mean of theirs; static geometry uses this\n"
+                        "body's. 0 is frictionless.");
+    }
+
+    noteMaterialFriction(rigidBody, registry);
+
+    return edited;
+  }
+
   bool displayDamping(RigidBody& rigidBody, const MixedFields& mixed)
   {
     bool edited = false;
@@ -97,13 +153,34 @@ namespace {
 
     return movementClicked || rotationClicked;
   }
+
+  bool displayMass(RigidBody& rigidBody, const MixedFields& mixed)
+  {
+    bool edited = false;
+    float mass = rigidBody.getMass();
+
+    if (gc::labeledDrag("Mass", &mass, 0.1f, mixed.contains("mass")))
+    {
+      rigidBody.setMass(mass);
+      edited = mixed.edited("mass");
+    }
+
+    if (ImGui::IsItemHovered())
+    {
+      ImGui::SetTooltip("How heavy the body is. When two bodies collide or push, the lighter one moves more,\n"
+                        "and a script's force or impulse moves a heavier body less. Gravity and friction slow\n"
+                        "every body alike, whatever its mass.");
+    }
+
+    return edited;
+  }
 }
 
-void registerRigidBodyEditor(ComponentEditor& componentEditor)
+void registerRigidBodyEditor(ComponentEditor& componentEditor, const AssetRegistry* assetRegistry)
 {
   // Keyed by the componentTypeToString display name (what ObjectGUIManager looks the handler up by).
   componentEditor.registerHandler("Rigid Body",
-    [](const std::shared_ptr<Component>& component, const MixedFields& mixed) -> bool {
+    [assetRegistry](const std::shared_ptr<Component>& component, const MixedFields& mixed) -> bool {
     const auto rigidBody = std::dynamic_pointer_cast<RigidBody>(component);
     if (!rigidBody)
     {
@@ -114,51 +191,11 @@ void registerRigidBodyEditor(ComponentEditor& componentEditor)
 
     if (ComponentEditor::displayHeader(component))
     {
-      bool doGravity = rigidBody->getDoGravity();
-      float gravity = rigidBody->getGravity();
-      float friction = rigidBody->getFriction();
-      float mass = rigidBody->getMass();
-
-      if (gc::accentCheckbox("Do Gravity", &doGravity, mixed.contains("doGravity")))
-      {
-        rigidBody->setDoGravity(doGravity);
-        edited = mixed.edited("doGravity");
-      }
-
-      if (gc::labeledDrag("Gravity", &gravity, 0.1f, mixed.contains("gravity")))
-      {
-        rigidBody->setGravity(gravity);
-        edited = mixed.edited("gravity");
-      }
-
-      if (gc::accentSlider("Friction", &friction, 0.0f, 1.0f, mixed.contains("friction")))
-      {
-        rigidBody->setFriction(friction);
-        edited = mixed.edited("friction");
-      }
-
-      if (ImGui::IsItemHovered())
-      {
-        ImGui::SetTooltip("How much sliding a contact can stop: up to this times how hard the bodies press\n"
-                          "together. Two bodies use the geometric mean of theirs; static geometry uses this\n"
-                          "body's. 0 is frictionless.");
-      }
-
-      edited |= displayDamping(*rigidBody, mixed);
-      edited |= displayLocks(*rigidBody, mixed);
-
-      if (gc::labeledDrag("Mass", &mass, 0.1f, mixed.contains("mass")))
-      {
-        rigidBody->setMass(mass);
-        edited = mixed.edited("mass");
-      }
-
-      if (ImGui::IsItemHovered())
-      {
-        ImGui::SetTooltip("How heavy the body is. When two bodies collide or push, the lighter one moves more,\n"
-                          "and a script's force or impulse moves a heavier body less. Gravity and friction slow\n"
-                          "every body alike, whatever its mass.");
-      }
+      edited = displayGravity(*rigidBody, mixed);
+      edited = displayFriction(*rigidBody, mixed, assetRegistry) || edited;
+      edited = displayDamping(*rigidBody, mixed) || edited;
+      edited = displayLocks(*rigidBody, mixed) || edited;
+      edited = displayMass(*rigidBody, mixed) || edited;
     }
 
     return edited;

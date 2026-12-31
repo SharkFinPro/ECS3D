@@ -34,7 +34,7 @@
 #include <string>
 
 namespace {
-  constexpr std::array<std::pair<AssetType, const char*>, 8> kAssetTypeLabels {{
+  constexpr std::array<std::pair<AssetType, const char*>, 9> kAssetTypeLabels {{
     { AssetType::Model,   "Model"   },
     { AssetType::Texture, "Texture" },
     { AssetType::Audio,   "Audio"   },
@@ -43,6 +43,7 @@ namespace {
     { AssetType::Prefab,  "Prefab"  },
     { AssetType::Terrain, "Terrain" },
     { AssetType::ParticleEffect, "Particle Effect" },
+    { AssetType::PhysicsMaterial, "Physics Material" },
   }};
 
   // Pick a single existing file through the OS dialog. filters = { { label, "ext1,ext2" }, ... }.
@@ -536,6 +537,12 @@ void AssetBrowserPanel::displayCreateItems()
   {
     beginCreate(AssetCreateFlow::Type::ParticleEffect, "",
                 assetNaming::uniqueParticleEffectName(*m_assetRegistry, "New Particle Effect"));
+  }
+
+  if (ImGui::MenuItem("New Physics Material"))
+  {
+    beginCreate(AssetCreateFlow::Type::PhysicsMaterial, "",
+                assetNaming::uniquePhysicsMaterialName(*m_assetRegistry, "New Physics Material"));
   }
 
   if (ImGui::MenuItem("New Script"))

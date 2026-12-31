@@ -2,6 +2,7 @@
 #define ASSETNAMING_H
 
 #include <assets/AssetRegistry.h>
+#include <assets/PhysicsMaterial.h>
 #include <assets/ScriptClassAssets.h>
 #include <particles/ParticleEffect.h>
 #include <functional>
@@ -171,6 +172,16 @@ namespace assetNaming {
     effect.layers.emplace_back();
 
     return effect.serialize().dump();
+  }
+
+  [[nodiscard]] inline std::string defaultPhysicsMaterialBody()
+  {
+    return PhysicsMaterial{}.serialize().dump();
+  }
+
+  [[nodiscard]] inline std::string uniquePhysicsMaterialName(const AssetRegistry& registry, const std::string& base)
+  {
+    return uniqueNameOfType(registry, AssetType::PhysicsMaterial, base);
   }
 
   [[nodiscard]] inline std::string uniqueParticleEffectName(const AssetRegistry& registry, const std::string& base)

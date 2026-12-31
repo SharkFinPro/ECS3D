@@ -20,9 +20,9 @@
 // addAsset blob per type and the scene activated after a create. The panel draws, copies and writes files.
 class AssetCreateFlow {
 public:
-  enum class Type { None, Model, Texture, Scene, Script, Prefab, ParticleEffect, Audio };
+  enum class Type { None, Model, Texture, Scene, Script, Prefab, ParticleEffect, Audio, PhysicsMaterial };
 
-  // A model/texture/audio import or scene/script/prefab/particle effect creation awaiting a name.
+  // A model/texture/audio import or scene/script/prefab/particle effect/physics material creation awaiting a name.
   struct PendingAsset {
     Type type = Type::None;
     std::string sourcePath; // the picked file, for Model/Texture/Audio
@@ -130,11 +130,9 @@ public:
     {
       m_error = "A script named " + name + " already exists.";
     }
-    else if ((m_pending.type == Type::Prefab || m_pending.type == Type::Scene ||
-              m_pending.type == Type::ParticleEffect) &&
-             assetNaming::isNameTaken(registry, AssetType::Prefab, name))
+    else if (sharesSceneNames(m_pending.type) && assetNaming::isNameTaken(registry, AssetType::Prefab, name))
     {
-      m_error = "A scene, prefab or particle effect named " + name + " already exists.";
+      m_error = "A scene, prefab, particle effect or physics material named " + name + " already exists.";
     }
     else
     {
@@ -205,6 +203,9 @@ public:
       case Type::ParticleEffect:
         return { { "assetType", "particleEffect" }, { "uuid", uuid }, { "name", name },
                  { "body", assetNaming::defaultParticleEffectBody() } };
+      case Type::PhysicsMaterial:
+        return { { "assetType", "physicsMaterial" }, { "uuid", uuid }, { "name", name },
+                 { "body", assetNaming::defaultPhysicsMaterialBody() } };
       case Type::Script:
         return { { "assetType", "script" }, { "uuid", uuid }, { "path", "scripts/" + name + ".cs" },
                  { "className", name } };
@@ -249,6 +250,13 @@ public:
   }
 
 private:
+  // The types whose assets are told apart by name alone, so one name serves them all.
+  [[nodiscard]] static bool sharesSceneNames(const Type type)
+  {
+    return type == Type::Prefab || type == Type::Scene || type == Type::ParticleEffect ||
+           type == Type::PhysicsMaterial;
+  }
+
   [[nodiscard]] static std::string unsupportedSoundReason()
   {
     std::string formats;

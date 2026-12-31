@@ -146,6 +146,8 @@ add_library(${PROJECT_NAME}
   ScenePreviewControl.h
   AssetNaming.h
   AssetCreateFlow.h
+  PhysicsMaterialEdits.h
+  PhysicsMaterialUse.h
   ModelImportCheck.h
   ModelMeshWarnings.cpp
   ModelMeshWarnings.h

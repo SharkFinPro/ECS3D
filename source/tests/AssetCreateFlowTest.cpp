@@ -2,6 +2,7 @@
 
 #include <AssetCreateFlow.h>
 #include <assets/AssetRegistry.h>
+#include <assets/PhysicsMaterial.h>
 #include <particles/ParticleEffect.h>
 
 #include <cstdio>
@@ -183,11 +184,11 @@ TEST_F(AssetCreateFlowTest, ASceneNameCollidingWithAPrefabIsRefusedAndTheOtherWa
 
   m_flow.begin(AssetCreateFlow::Type::Scene, "", "Shared");
   EXPECT_FALSE(m_flow.validate(m_registry, noFiles));
-  EXPECT_EQ(m_flow.error(), "A scene, prefab or particle effect named Shared already exists.");
+  EXPECT_EQ(m_flow.error(), "A scene, prefab, particle effect or physics material named Shared already exists.");
 
   m_flow.begin(AssetCreateFlow::Type::Prefab, "", "Level");
   EXPECT_FALSE(m_flow.validate(m_registry, noFiles));
-  EXPECT_EQ(m_flow.error(), "A scene, prefab or particle effect named Level already exists.");
+  EXPECT_EQ(m_flow.error(), "A scene, prefab, particle effect or physics material named Level already exists.");
 
   m_flow.begin(AssetCreateFlow::Type::Scene, "", "Unused");
   EXPECT_TRUE(m_flow.validate(m_registry, noFiles));
@@ -205,7 +206,8 @@ TEST_F(AssetCreateFlowTest, AParticleEffectNameSharesTheSceneAndPrefabNameSpace)
   {
     m_flow.begin(Type::ParticleEffect, "", taken);
     EXPECT_FALSE(m_flow.validate(m_registry, noFiles)) << taken;
-    EXPECT_EQ(m_flow.error(), std::string("A scene, prefab or particle effect named ") + taken + " already exists.");
+    EXPECT_EQ(m_flow.error(),
+              std::string("A scene, prefab, particle effect or physics material named ") + taken + " already exists.");
   }
 
   m_flow.begin(Type::ParticleEffect, "", "Sparks");
@@ -458,4 +460,24 @@ TEST_F(AssetCreateFlowTest, CancelClearsThePendingRequest)
   EXPECT_EQ(m_flow.pending().type, AssetCreateFlow::Type::None);
   EXPECT_TRUE(m_flow.pending().sourcePath.empty());
   EXPECT_STREQ(m_flow.pending().name, "");
+}
+
+TEST_F(AssetCreateFlowTest, ANewPhysicsMaterialIsRegisteredWithTheDefaultValuesInTheSharedNameSpace)
+{
+  addParticleEffect("Smoke");
+  m_flow.begin(AssetCreateFlow::Type::PhysicsMaterial, "", "Smoke");
+  EXPECT_FALSE(m_flow.validate(m_registry, {}));
+
+  EXPECT_EQ(assetNaming::uniquePhysicsMaterialName(m_registry, "New Physics Material"), "New Physics Material");
+
+  m_flow.begin(AssetCreateFlow::Type::PhysicsMaterial, "", "Ice");
+  ASSERT_TRUE(m_flow.validate(m_registry, {}));
+  const auto blob = m_flow.addAssetJson(makeUUID(200), "", "");
+
+  EXPECT_EQ(blob.at("assetType").get<std::string>(), "physicsMaterial");
+  EXPECT_EQ(blob.at("name").get<std::string>(), "Ice");
+
+  const auto body = PhysicsMaterial::loadFromJSON(nlohmann::json::parse(blob.at("body").get<std::string>()));
+  ASSERT_TRUE(body.has_value());
+  EXPECT_EQ(*body, PhysicsMaterial{});
 }

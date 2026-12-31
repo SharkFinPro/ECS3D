@@ -167,6 +167,19 @@ namespace terrain
     return std::nullopt;
   }
 
+  std::optional<std::string> setMaterialPhysics(std::vector<TerrainMaterial>& palette, const size_t index,
+                                                const uuids::uuid& material)
+  {
+    if (const auto reason = checkIndex(palette, index))
+    {
+      return reason;
+    }
+
+    palette[index].physicsMaterial = material;
+
+    return std::nullopt;
+  }
+
   std::optional<std::string> setMaterialColor(std::vector<TerrainMaterial>& palette, const size_t index,
                                               const glm::vec3& color)
   {
