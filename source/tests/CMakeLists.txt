@@ -214,6 +214,7 @@ add_executable(${PROJECT_NAME}
   ModelThumbnailTest.cpp
   ModelSurfaceTest.cpp
   TransformRigidBodyBindingsTest.cpp
+  RigidBodyAxisLockDataTest.cpp
   RigidBodyAxisLockTest.cpp
   RigidBodyCenterOfMassTest.cpp
   RigidBodyDampingTest.cpp
@@ -392,6 +393,7 @@ add_executable(${PROJECT_NAME}
   RendererTimingsTest.cpp
   InertiaTensorBehaviorTest.cpp
   InertiaTensorTests.cpp
+  PhysicsForcePointTest.cpp
   PhysicsIntegrationTest.cpp
   PhysicsLandingTest.cpp
   PhysicsSlopeTest.cpp
