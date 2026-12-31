@@ -404,9 +404,9 @@ void ObjectInspector::commitEdit(const PendingEdit& edit) const
 {
   // A gesture that ended where it started is not an edit at all - a click that dragged nowhere, or a
   // value typed back to what it was.
-  if (m_editCommittedCallback && edit.before != edit.after)
+  if (m_editCommittedCallback && edit.before.comparable() != edit.after.comparable())
   {
-    m_editCommittedCallback(edit.objectUUID, nlohmann::json::parse(edit.before), nlohmann::json::parse(edit.after));
+    m_editCommittedCallback(edit.objectUUID, edit.before.full(), edit.after.full());
   }
 
   if (m_gestureEndedCallback)
@@ -435,10 +435,10 @@ void ObjectInspector::commitEdits(const std::vector<PendingEdit>& pending) const
   std::vector<edits::EditCommand> commands;
   for (const auto& edit : pending)
   {
-    if (edit.before != edit.after)
+    if (edit.before.comparable() != edit.after.comparable())
     {
-      commands.push_back(edits::EditCommand::componentEdit(edit.objectUUID, nlohmann::json::parse(edit.before),
-                                                           nlohmann::json::parse(edit.after)));
+      commands.push_back(
+        edits::EditCommand::componentEdit(edit.objectUUID, edit.before.full(), edit.after.full()));
     }
   }
 
@@ -536,11 +536,14 @@ void ObjectInspector::displayMultiComponent(const std::vector<std::shared_ptr<Ob
 
   ImGui::PushID(signature.c_str());
 
+  std::vector<ComponentSnapshot> snapshots;
   std::vector<nlohmann::json> jsons;
+  snapshots.reserve(components.size());
   jsons.reserve(components.size());
   for (const auto& component : components)
   {
-    jsons.push_back(component->serialize());
+    snapshots.emplace_back(*component);
+    jsons.push_back(snapshots.back().comparable());
   }
 
   const auto mixedKeys = componentFieldDelta::mixedTopLevelKeys(jsons);
@@ -589,12 +592,14 @@ void ObjectInspector::displayMultiComponent(const std::vector<std::shared_ptr<Ob
       m_multiPendingSignature = signature;
       m_multiApplyWarned = false;
       m_multiPendingEdits.clear();
+      std::vector<nlohmann::json> starts;
       for (std::size_t i = 0; i < objects.size(); ++i)
       {
-        m_multiPendingEdits.push_back(PendingEdit{ objects[i]->getUUID(), components[i], jsons[i].dump(),
-                                                   jsons[i].dump() });
+        m_multiPendingEdits.push_back(PendingEdit{ objects[i]->getUUID(), components[i], snapshots[i],
+                                                   snapshots[i] });
+        starts.push_back(snapshots[i].full());
       }
-      m_multiGesture.emplace(std::move(jsons));
+      m_multiGesture.emplace(std::move(starts));
     }
 
     const auto primaryAfter = primary->serialize();
@@ -611,7 +616,7 @@ void ObjectInspector::displayMultiComponent(const std::vector<std::shared_ptr<Ob
       {
         m_editCallback(objects.front()->getUUID(), primary);
       }
-      m_multiPendingEdits[0].after = primaryAfter.dump();
+      m_multiPendingEdits[0].after = ComponentSnapshot(*primary);
     }
 
     applyMultiGesture(objects, components, movesPrimary ? 0 : 1);
@@ -649,7 +654,7 @@ void ObjectInspector::applyMultiGesture(const std::vector<std::shared_ptr<Object
     {
       m_editCallback(objects[i]->getUUID(), components[i]);
     }
-    m_multiPendingEdits[i].after = components[i]->serialize().dump();
+    m_multiPendingEdits[i].after = ComponentSnapshot(*components[i]);
   }
 }
 
@@ -781,11 +786,15 @@ void ObjectInspector::displayComponent(const uuids::uuid& objectUUID, const std:
   ImGui::PushID(componentIdentity(objectUUID, component).c_str());
 
   // displayGui edits the component in place, so by the time it reports a change the previous value is
-  // already gone: serializing the selected object's few components once a frame is the price of still
+  // already gone: a snapshot of the selected object's few components once a frame is the price of still
   // knowing it. Skipped while this component is the one already being gathered - its "before" is the
   // value from the frame the gesture started on, not from this one.
   const bool gatheringThisComponent = m_pendingEdit && m_pendingEdit->component.lock() == component;
-  const std::string frameBefore = gatheringThisComponent ? std::string{} : component->serialize().dump();
+  std::optional<ComponentSnapshot> frameBefore;
+  if (!gatheringThisComponent)
+  {
+    frameBefore.emplace(*component);
+  }
 
   const ImVec2 headerMin = ImGui::GetCursorScreenPos();
   const bool edited = m_componentEditor->displayGui(key, component);
@@ -796,10 +805,10 @@ void ObjectInspector::displayComponent(const uuids::uuid& objectUUID, const std:
     if (!gatheringThisComponent)
     {
       commitPendingEdit();
-      m_pendingEdit = PendingEdit{ objectUUID, component, frameBefore, frameBefore };
+      m_pendingEdit = PendingEdit{ objectUUID, component, *frameBefore, *frameBefore };
     }
 
-    m_pendingEdit->after = component->serialize().dump();
+    m_pendingEdit->after = ComponentSnapshot(*component);
 
     if (m_editCallback)
     {
@@ -892,14 +901,15 @@ std::optional<ObjectInspector::PendingEdit> ObjectInspector::pasteOnto(const std
     return std::nullopt;
   }
 
+  const ComponentSnapshot before(*component);
   const auto snapshot = component->serialize();
   if (!applyPasted(component, snapshot, source, object->getUUID(), warned))
   {
     return std::nullopt;
   }
 
-  PendingEdit edit{ object->getUUID(), component, snapshot.dump(), component->serialize().dump() };
-  if (edit.before == edit.after)
+  PendingEdit edit{ object->getUUID(), component, before, ComponentSnapshot(*component) };
+  if (edit.before.comparable() == edit.after.comparable())
   {
     return std::nullopt;
   }
