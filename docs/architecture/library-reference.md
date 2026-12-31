@@ -124,6 +124,11 @@ local +Y (`radius` default 0.5, full `height` default 1, scaled the same way) wi
 `CollisionSystem` collides it with every other shape through GJK/EPA and scene queries hit it exactly (see
 physics.md). The editor adds one through Add Component and edits its position, rotation, radius and height
 in the inspector (the same handler shape as the capsule), and its outline gizmo is placed by `CylinderGizmo.h`.
+A `StaticMeshCollider` holds a `std::shared_ptr<const TriangleMesh>`: positions and indices, a bounding volume
+hierarchy over the triangles with area and per-triangle outer edge and corner flags (`TriangleEdges.h`), all in
+local space and immutable. `TriangleMesh::create` returns the live mesh of equal content if there is one. Its box
+is the box around the tree's root box under the collider's world matrix. It takes part in no collision pair
+yet; rays and sphere overlaps find it (see [physics.md](physics.md)). It has no editor or script accessors.
 
 `ObjectManager::getObjectByUUID` and `findObjectByName` take constant time through `objects/ObjectIndex.h`,
 which covers pending additions and follows uuid and name changes. Where a uuid or name repeats, both return the
@@ -201,7 +206,10 @@ cylinder (`models/cylinder.glb`) plus two end spheres, placed by the headless `C
 mesh alone, placed at its world center by `CylinderGizmo.h`. A convex mesh
 collider's hull gets its own per-owner model that `createModel` builds from the hull's triangles through the
 headless `HullGizmoMesh.h`, flat-shaded and outlined like the box gizmo, rebuilt and the old model released only
-when the hull's content changes, and released when the object stops drawing a hull gizmo. All parts share one
+when the hull's content changes, and released when the object stops drawing a hull gizmo. A static mesh collider is
+outlined from its own triangles while its toggle is on or its object is highlighted: one model per `TriangleMesh`,
+shared by the objects that draw it and kept while the mesh is alive, through the headless `MeshGizmoCache.h`. All
+parts share one
 outline color so the outline mask merges them; the collider gizmo's shared mesh and texture, and the model and
 texture assets that `getModel`/`getTexture` resolve by uuid, and only a record of that type (keyed by asset
 uuid, logged by path), load once through the headless `SharedAssetLoads.h`, which logs a throwing load once and

@@ -416,8 +416,6 @@ and flat caps for raycasts, the closest point on the solid for sphere overlaps. 
 colliders unless the caller sets `includeTriggers`, so a checkpoint volume does not block sight lines, picks or
 blasts. The library operates on `ECS3DData` via accessors.
 
-### The query bounds tree
-
 `raycastAll`, `shapeCast` and `overlapShape` (`queries/ShapeQueries.cpp`, types in `data/SceneQueryTypes.h`) follow
 the same layer, trigger and ignore rules. A shape is a sphere, box or capsule carried by a probe: a collider on an
 object no manager holds, moved without noting `objectJournal`, so the narrow phase tests it as it stands. A sphere
@@ -435,7 +433,10 @@ also tested at points on its front half, 0.5 voxel apart (at most 4096, so coars
 center can read saturated while its surface is in the ground. It can so touch before `overlapSphere` would. A feature
 narrower than the points' spacing can fall between them: up to that radius the cast stops a fraction of a voxel late,
 and past it (the points are then about 0.039 of the radius apart) a thin spike can be passed altogether and the ground
-under it reported. A capsule wider than the field's band (about 3.5 voxels) is not seen.
+under it reported. A capsule with a radius above about four voxels (the field's band) notices terrain only once its
+segment is within about four voxels of it, in casts and overlaps alike, so it can reach into the ground first.
+
+### The query bounds tree
 
 `SceneQueries` does not try every object. `queries/QueryCache` keeps a `BoundsTree` of the world boxes of one
 manager's colliders. It only picks candidates; the exact shape tests run on live data, so answers match
@@ -497,6 +498,26 @@ that meets only dynamic bodies, and it ignores any `RigidBody` on its object. Th
 contacts like any other static contact, with the contact index as the solver's warm-start `subIndex`. The contact
 generator (`collisions::findTerrainContacts`), fast-body tracing, deep penetration, scene queries, thread safety and
 the known limits are in [terrain.md](terrain.md#physics).
+
+## Static mesh collider
+
+A `StaticMeshCollider` is a static surface (`Collider::isStaticSurface`), as terrain is: its object's rigid body is
+ignored and it is never a trigger. It has no contact generation, so `collisions::isInert` leaves it out of every
+pair.
+
+Rays and sphere overlaps (`queries/MeshQueries`) find its triangles, under any offset, rotation and scale. A ray meets
+front faces only, the counter-clockwise side as seen in the world (a mirroring scale turns the winding back). A mesh
+has no inside: a ray that starts behind a face passes through it, and none reports distance 0 for being enclosed. The
+ray test is watertight, so a ray along a shared edge or through a shared vertex cannot slip between triangles, and a
+tie between triangles goes to the lower index. Under a zero scale that turns a triangle into a line, a ray does not meet it. A sphere overlaps when any triangle comes within its radius, from
+either side. Shape casts, and box and capsule overlaps, do not meet a mesh yet. Its bounds in the query tree are those
+of its triangles' box in the world.
+
+Every object carries its own copy of its mesh in a file and in a snapshot, however many share one in memory: 100 copies
+of a 100,000 triangle mesh make 240 MB of project file. A message over `TransportBackend.MaxMessageBytes` (64 MiB,
+see [transport.md](transport.md)) is not sent, so a scene with about 14 objects at the largest mesh, or about three
+dozen with a 100,000 triangle grid, never reaches a client. The server logs the refusal; the client stays connected
+with nothing to show, and a snapshot it asks for after an edit is refused the same way.
 
 ## Convex mesh collider
 

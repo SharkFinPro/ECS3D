@@ -239,6 +239,7 @@ namespace inertia {
       case ColliderType::cylinderCollider:
         return cylinderOf(static_cast<CylinderCollider&>(collider));
       case ColliderType::terrainCollider:
+      case ColliderType::staticMeshCollider:
         break;
     }
 

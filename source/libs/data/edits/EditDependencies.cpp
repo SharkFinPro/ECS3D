@@ -34,8 +34,8 @@ namespace {
     }
 
     // An object holds one collider, so every collider key names the same slot.
-    constexpr std::array<std::string_view, 6> colliderKeys{ "Box", "Sphere", "Capsule", "Cylinder", "ConvexMesh",
-                                                            "Terrain" };
+    constexpr std::array<std::string_view, 7> colliderKeys{ "Box", "Sphere", "Capsule", "Cylinder", "ConvexMesh",
+                                                            "Terrain", "StaticMesh" };
     const bool collider = std::ranges::find(colliderKeys, registryKey) != colliderKeys.end();
 
     return "component:" + (collider ? std::string("Collider") : registryKey);
