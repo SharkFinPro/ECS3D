@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -139,6 +140,11 @@ public:
   // previous run don't leak into the next run's first diff as spurious enter/exit events.
   void reset();
 
+  // For tests: told each tick the colliders of each island's pairs, before the islands are solved. Unset, it costs
+  // nothing.
+  using IslandObserver = std::function<void(const std::vector<std::vector<const Collider*>>&)>;
+  void observeIslands(IslandObserver observer);
+
   // A solved island whose bodies all stay steadily supported (RigidBody::isSteady), slower than sleepSpeed (units per
   // second) and turning slower than sleepAngularSpeed (degrees per second) for sleepSeconds falls asleep together.
   static constexpr float sleepSpeed = 0.05f;
@@ -197,6 +203,8 @@ private:
     bool collideConnected = false;
     // The static frame the hinge holds to moved since last tick.
     bool frameMoved = false;
+    // The kinematic owner was moved since last tick.
+    bool ownerMoved = false;
   };
 
   // The pose a hinge holds, from the tick it was first solved in, and the impulses it ended the last tick with. The
@@ -211,6 +219,8 @@ private:
     const RigidBody* frameBody = nullptr;
     // The frame's Transform::getWorldUpdateID when last read, to tell a static frame moved.
     uint64_t frameStamp = 0;
+    // The same for the owner's transform, read only for a kinematic owner.
+    uint64_t ownerStamp = 0;
     glm::vec3 localAnchor{ 0 };
     glm::vec3 localAxis{ 1, 0, 0 };
     glm::vec3 ownerReference{ 1, 0, 0 };
@@ -230,6 +240,7 @@ private:
   };
 
   std::vector<CollisionEdge> m_collisionEdges;
+  IslandObserver m_islandObserver;
 
   // Per-edge scratch, kept across ticks so its capacity carries over. Only the first m_collisionEdges.size()
   // entries belong to the current tick. m_sweepBoxes is index-aligned with the sorted m_collisionEdges.
@@ -292,6 +303,8 @@ private:
     [[nodiscard]] bool matches(Collider& collider) const;
   };
   std::unordered_map<const Collider*, RestedCollider> m_restedColliders;
+  // Each kinematic body's collider as it was last tick, in no sleep group.
+  std::unordered_map<const Collider*, RestedCollider> m_kinematicColliders;
   // What the static colliders were last tick: their bounds, layers, masks, trigger flags and, for a terrain, its
   // revision. A change wakes every sleeper, since one may have rested on what changed.
   uint64_t m_staticSignature = 0;
@@ -318,10 +331,36 @@ private:
   // awake body and a sleeping one.
   void wakeJointedSleepers(float dt);
 
+  // The side of a joint that has to wake, if either has.
+  [[nodiscard]] static RigidBody* sleeperToWake(const JointLink& link);
+
+  // The sleeping side of a joint whose other side is a moving or moved kinematic body, if it has one.
+  [[nodiscard]] static RigidBody* carriedSleeperOf(const JointLink& link);
+
   [[nodiscard]] bool isJointedPair(const CollisionEdge& a, const CollisionEdge& b) const;
 
   // Wakes the sleepers something changed under or about since last tick, before the sweep pairs anything.
   void wakeChangedSleepers(float dt);
+
+  // Wakes the sleepers by a kinematic collider that moves, changed, or is gone, which may have rested on it.
+  void wakeKinematicNeighbors(float dt);
+
+  // A region a kinematic collider moves through, changed in or left.
+  struct Disturbance {
+    RestedCollider region;
+    glm::vec3 motion;
+  };
+
+  // Adds where a kinematic collider was and is, if it moved or changed since the last tick.
+  void addDisturbances(Collider& collider, const RestedCollider& state,
+                       std::vector<Disturbance>& disturbances) const;
+
+  // Wakes the sleepers within each disturbance's bounds, stretched along its motion.
+  void wakeSleepersNear(const std::vector<Disturbance>& disturbances, float dt);
+
+  // The same for one, over the sleepers ordered by the minX of their bounds, the widest of which is widest.
+  void wakeSleepersIn(const Disturbance& disturbance,
+                      const std::vector<std::pair<float, const CollisionEdge*>>& sleepers, float widest, float dt);
 
   // Wakes the sleepers an awake body touches or is about to meet, then tests their untested pairs as the sweep would
   // have, which may reach further sleepers, until no more wake.
@@ -358,6 +397,8 @@ private:
 
   // Splits current against the previous tick's pairs into m_enters, m_stays and m_exits.
   void diffPairs(std::vector<CollisionPair> current);
+
+  void reportIslands(const std::vector<IslandWork>& islands) const;
 
   // Solves the contacts island by island: bodies linked by dynamic-vs-dynamic touches are solved together on
   // one thread, and separate islands in parallel.

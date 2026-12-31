@@ -95,9 +95,13 @@ bounciness alone, as static geometry is.
 - **Sweeping.** Its motion stretches its broad-phase bounds as a velocity does, so a fast pusher meets a thin body
   and a fast body meets a thin moving wall. Rotation is not swept, and neither is a first written move.
 - **Nested bodies.** A kinematic body under another body is carried by its parent's transform and moves by its own
-  velocities, which are in world space. What it touches feels both, the parent's part a step late.
+  velocities, which are in world space. What it touches feels both, the parent's part a step late. With a body
+  physics moves anywhere above it, it is solved in the island of the outermost body.
 - **Pairs.** Against static geometry or another kinematic body it is not tested, as two static colliders are not:
   no response and no events. A joint between it and static geometry or the world holds nothing.
+- **Islands and sleep.** It joins no islands. What touches a moving one does not fall asleep, and
+  `CollisionSystem::wakeKinematicNeighbors` wakes the sleepers by one that moves, changes or is removed, and a move of
+  one that owns a hinge wakes what hangs from it. Bodies on a still one sleep as on the ground.
 
 ### Broad phase and islands
 
@@ -113,7 +117,7 @@ asked whether it `approaches`: with the two sweeps against each other, and with 
 standing still, since a body about to be stopped by its own support no longer moves with what falls onto it.
 
 An island is the bodies linked by dynamic-vs-dynamic hits, by one body's hierarchy or by a joint between them; static
-colliders link nothing. An island may hold joints and no contacts, so a jointed assembly in free fall is still solved.
+and kinematic colliders link nothing. An island may hold joints and no contacts, so a jointed assembly in free fall is still solved.
 A trigger pair is recorded for events and gets no response. Each island's pairs are ordered by the lower of their two
 bounding-box minY values (the bounds stretched by the tick's sweep), lowest first, so the solver's passes run up and
 down a stack and the order does not depend on where along x a body sits. With OpenMP the narrow phase runs per sweep
