@@ -456,13 +456,6 @@ namespace collisions::detail {
     return Nearest{ length, away / length, onTriangle };
   }
 
-  bool MeshBody::isClear(const std::array<glm::vec3, 3>& triangle, const glm::vec3& offset) const
-  {
-    glm::vec3 onTriangle;
-
-    return glm::length(separation(triangle, offset, onTriangle)) > std::max(m_radius - 1e-3f, touching);
-  }
-
   void MeshBody::findAxes()
   {
     const auto type = m_collider.getColliderType();

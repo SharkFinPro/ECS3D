@@ -43,9 +43,6 @@ namespace collisions::detail {
     // that overlaps it, other than the triangle's own normal.
     void axes(const std::array<glm::vec3, 3>& triangle, std::vector<glm::vec3>& out);
 
-    // Whether the body moved by offset is apart from the triangle.
-    [[nodiscard]] bool isClear(const std::array<glm::vec3, 3>& triangle, const glm::vec3& offset) const;
-
   private:
     explicit MeshBody(Collider& collider);
 
