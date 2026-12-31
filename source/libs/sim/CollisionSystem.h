@@ -344,6 +344,10 @@ private:
     glm::vec3 motion;
   };
 
+  // Adds where a kinematic collider was and is, if it moved or changed since the last tick.
+  void addDisturbances(Collider& collider, const RestedCollider& state,
+                       std::vector<Disturbance>& disturbances) const;
+
   // Wakes the sleepers within each disturbance's bounds, stretched along its motion.
   void wakeSleepersNear(const std::vector<Disturbance>& disturbances, float dt);
 
