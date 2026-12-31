@@ -45,17 +45,21 @@ namespace {
   // Whether anything of the triangle is left once it is cut down to the box, grown by grow.
   bool clipsIntoBox(const Body& body, const std::array<glm::dvec3, 3>& triangle, const double grow)
   {
-    std::vector<glm::dvec3> loop;
+    // Kept, so that the many calls cost no allocation.
+    thread_local std::vector<glm::dvec3> loop;
+    thread_local std::vector<glm::dvec3> kept;
+    loop.clear();
+    const glm::dmat3 back = glm::transpose(body.turn);
     for (const auto& corner : triangle)
     {
-      loop.push_back(glm::transpose(body.turn) * (corner - body.center));
+      loop.push_back(back * (corner - body.center));
     }
     for (int plane = 0; plane < 6 && !loop.empty(); ++plane)
     {
       const int axis = plane / 2;
       const double sign = plane % 2 == 0 ? 1.0 : -1.0;
       const double limit = body.half[axis] + grow;
-      std::vector<glm::dvec3> kept;
+      kept.clear();
       for (size_t i = 0; i < loop.size(); ++i)
       {
         const glm::dvec3 current = loop[i];
@@ -71,28 +75,37 @@ namespace {
           kept.push_back(current + (next - current) * (here / (here - there)));
         }
       }
-      loop = kept;
+      loop.swap(kept);
     }
 
     return !loop.empty();
   }
 
-  // From the triangle to the round shape's surface, negative inside, with the body moved by offset.
+  // From the triangle to the round shape's surface, negative inside, with the body moved by offset. While that is
+  // clearly positive, only a bound under it, which the center alone gives.
   double clearance(const Body& body, const std::array<glm::dvec3, 3>& triangle, const glm::dvec3& offset)
   {
-    const Triangles one{ triangle };
+    const glm::dvec3 center = body.center + offset;
+    const double fromCenter = triangleDistance(center, triangle);
+    if (body.spine == glm::dvec3(0))
+    {
+      return fromCenter - body.radius;
+    }
+    if (const double bound = fromCenter - glm::length(body.spine) - body.radius; bound > 0.01)
+    {
+      return bound;
+    }
     double low = -1.0;
     double high = 1.0;
-    for (int i = 0; i < 40 && body.spine != glm::dvec3(0); ++i)
+    for (int i = 0; i < 40; ++i)
     {
       const double third = (high - low) / 3.0;
-      const bool lower = bruteDistance(one, body.center + offset + body.spine * (low + third))
-                         <= bruteDistance(one, body.center + offset + body.spine * (high - third));
+      const bool lower = triangleDistance(center + body.spine * (low + third), triangle)
+                         <= triangleDistance(center + body.spine * (high - third), triangle);
       (lower ? high : low) = lower ? high - third : low + third;
     }
-    const double along = body.spine == glm::dvec3(0) ? 0.0 : (low + high) * 0.5;
 
-    return bruteDistance(one, body.center + offset + body.spine * along) - body.radius;
+    return triangleDistance(center + body.spine * ((low + high) * 0.5), triangle) - body.radius;
   }
 
   bool touches(const Body& body, const Triangles& triangles, const glm::dvec3& offset, const double grow)
