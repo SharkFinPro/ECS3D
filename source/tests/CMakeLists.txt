@@ -207,6 +207,7 @@ add_executable(${PROJECT_NAME}
   ModelFileReferencesTest.cpp
   ModelFramingTest.cpp
   WorldDestroyTest.cpp
+  WorldQueryBindingsTest.cpp
   WorldSceneBindingsTest.cpp
   MeshCheckTest.cpp
   ModelImportCheckTest.cpp

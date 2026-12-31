@@ -86,6 +86,9 @@ or a new clip past `maxPreloadedSounds`.
 name and a comma-separated list of object uuids to carry. It returns false for a scene that is not running or an
 unknown name, which is logged as an error and leaves an earlier request standing. A uuid that is malformed, unknown
 or of an object being destroyed is left out with a warning.
+`raycastAll`, `shapeCast` (the sphere, box and capsule casts) and `overlapShape` (the box and capsule overlaps) cross
+as one `ScriptQuery` struct, and their results come back as fixed-size records in a thread-local native buffer: one
+call whatever the number of hits, and on the managed side one string per hit, its uuid. They let no exception out.
 The current scene's scene scripts are reached through `World.tryGetSceneScript<T>` or, from any script,
 `getSceneScript<T>` and `requireSceneScript<T>`, which logs one error per caller instance and type for each stretch when
 none is attached. A faulted scene script is skipped, as an object script is.
