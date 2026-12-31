@@ -100,8 +100,9 @@ namespace {
       const glm::dvec3 on(glm::dot(axis, triangle[0]), glm::dot(axis, triangle[1]), glm::dot(axis, triangle[2]));
       const double low = std::min({ on.x, on.y, on.z });
       const double high = std::max({ on.x, on.y, on.z });
-      half += satSlack * (half + std::max(std::abs(low), std::abs(high)));
-      apart = low > half || high < -half;
+      // Each end has its own slack, so that triangles sharing an edge agree on it however far their other corners.
+      apart = low - half - satSlack * (half + std::abs(low)) > 0.0 ||
+              high + half + satSlack * (half + std::abs(high)) < 0.0;
     }
   };
 
