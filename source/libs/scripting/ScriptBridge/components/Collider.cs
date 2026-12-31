@@ -50,6 +50,9 @@ public unsafe struct ColliderBindings
     public delegate* unmanaged<IntPtr, float, bool> setCylinderRadius;
     public delegate* unmanaged<IntPtr, float*, bool> getCylinderHeight;
     public delegate* unmanaged<IntPtr, float, bool> setCylinderHeight;
+
+    public delegate* unmanaged<IntPtr, IntPtr> getMaterial;
+    public delegate* unmanaged<IntPtr, IntPtr, bool> setMaterial;
 }
 
 // A collider's shape (backed by ColliderBindings.getShape) so a script can branch without knowing the
@@ -105,6 +108,26 @@ public unsafe class Collider
     public float getBounciness() => NativeBindings.Collider.getBounciness(_uuid);
 
     public bool setBounciness(float bounciness) => NativeBindings.Collider.setBounciness(_uuid, bounciness);
+
+    // The physics material asset's uuid, or an empty string for none. A material replaces the collider's
+    // bounciness and its body's friction.
+    public string getMaterialUUID() =>
+        Marshal.PtrToStringUTF8(NativeBindings.Collider.getMaterial(_uuid)) ?? "";
+
+    // Takes a physics material's asset uuid, or an empty string to clear it. False, changing nothing, for anything
+    // else and on a terrain, whose materials come from its palette.
+    public bool setMaterial(string materialUUID)
+    {
+        var assetPtr = Marshal.StringToCoTaskMemUTF8(materialUUID);
+        try
+        {
+            return NativeBindings.Collider.setMaterial(_uuid, assetPtr);
+        }
+        finally
+        {
+            Marshal.FreeCoTaskMem(assetPtr);
+        }
+    }
 
     public bool tryGetBoxOffset(out Vector3 offset)
     {

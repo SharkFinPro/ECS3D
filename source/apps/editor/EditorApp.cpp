@@ -353,11 +353,15 @@ void EditorApp::setupInspectorPanel()
   });
   m_inspectorPanel->setRemoveAssetCallback([this](const uuids::uuid& assetUUID) { onRemoveAsset(assetUUID); });
   m_inspectorPanel->setAssetReferenceCountCallback([this](const uuids::uuid& assetUUID) {
-    return countAssetReferences(*m_sceneManager, *m_assetRegistry, assetUUID);
+    return countAssetReferences(*m_sceneManager, *m_assetRegistry, assetUUID, m_terrainStore.get());
   });
   m_inspectorPanel->setUpdatePrefabBodyCallback([this](const uuids::uuid& assetUUID, const std::string& name,
                                                        const std::string& body) {
     onUpdatePrefabBody(assetUUID, name, body);
+  });
+  m_inspectorPanel->setPhysicsMaterialCallback([this](const uuids::uuid& assetUUID, const std::string& name,
+                                                      const std::string& body) {
+    onUpdatePhysicsMaterial(assetUUID, name, body);
   });
   m_inspectorPanel->setParticleEffectCallbacks(
     [this](const uuids::uuid& assetUUID, const std::string& name, const std::string& body) {

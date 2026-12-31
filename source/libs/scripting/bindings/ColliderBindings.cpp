@@ -1,5 +1,6 @@
 #include "ColliderBindings.h"
 #include "BindingContext.h"
+#include <assets/AssetRegistry.h>
 #include <objects/Object.h>
 #include <objects/ObjectManager.h>
 #include <objects/components/Component.h>
@@ -144,7 +145,9 @@ ColliderBindings ColliderBindingsProvider::getBindings()
     .getCylinderRadius = &bindGetCylinderRadius,
     .setCylinderRadius = &bindSetCylinderRadius,
     .getCylinderHeight = &bindGetCylinderHeight,
-    .setCylinderHeight = &bindSetCylinderHeight
+    .setCylinderHeight = &bindSetCylinderHeight,
+    .getMaterial = &bindGetMaterial,
+    .setMaterial = &bindSetMaterial
   };
 }
 
@@ -274,6 +277,54 @@ bool ColliderBindingsProvider::bindSetBounciness(const char* uuid, const float b
 
   if (collider->getBounciness() != before)
   {
+    BindingContext::recordComponentEdit(objectUUID, collider);
+  }
+
+  return true;
+}
+
+const char* ColliderBindingsProvider::bindGetMaterial(const char* uuid)
+{
+  static thread_local std::string text;
+
+  const auto collider = find(uuid);
+  text = collider && !collider->getMaterial().is_nil() ? uuids::to_string(collider->getMaterial()) : "";
+
+  return text.c_str();
+}
+
+bool ColliderBindingsProvider::bindSetMaterial(const char* uuid, const char* materialUUID)
+{
+  uuids::uuid objectUUID;
+  const auto collider = find(uuid, &objectUUID);
+  if (!collider || collider->isTerrain() || !materialUUID)
+  {
+    return false;
+  }
+
+  const std::string text(materialUUID);
+  uuids::uuid material;
+
+  if (!text.empty())
+  {
+    const auto parsed = uuids::uuid::from_string(text);
+    if (!parsed)
+    {
+      return false;
+    }
+
+    const auto assets = BindingContext::getAssetRegistry();
+    if (!parsed->is_nil() && (!assets || !assets->getByUUIDOfType(*parsed, AssetType::PhysicsMaterial)))
+    {
+      return false;
+    }
+
+    material = *parsed;
+  }
+
+  if (collider->getMaterial() != material)
+  {
+    collider->setMaterial(material);
     BindingContext::recordComponentEdit(objectUUID, collider);
   }
 

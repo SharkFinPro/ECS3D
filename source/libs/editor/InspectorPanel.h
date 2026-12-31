@@ -84,6 +84,10 @@ public:
   void setUpdatePrefabBodyCallback(std::function<void(const uuids::uuid& assetUUID, const std::string& name,
                                                       const std::string& body)> callback);
 
+  // Forwarded to the asset inspector: one call per finished edit of a physics material.
+  void setPhysicsMaterialCallback(std::function<void(const uuids::uuid& assetUUID, const std::string& name,
+                                                     const std::string& body)> callback);
+
   // Forwarded to the asset inspector's particle effect editor: the preview updates the local registry only; the
   // commit records the one history entry and sends the edit.
   void setParticleEffectCallbacks(

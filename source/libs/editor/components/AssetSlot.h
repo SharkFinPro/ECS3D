@@ -5,6 +5,7 @@
 #include <assets/AssetRegistry.h>
 #include <imgui.h>
 #include <memory>
+#include <optional>
 #include <uuid.h>
 
 class GpuAssetCache;
@@ -39,5 +40,11 @@ struct SlotThumbnail {
 bool drawAssetSlot(const std::shared_ptr<GpuAssetCache>& cache, const AssetRegistry* registry,
                    const AssetSlotStyle& style, const uuids::uuid& current, uuids::uuid& outUUID,
                    bool mixed = false);
+
+// A physics material slot with its Clear button. Returns the material dropped on it, the nil uuid for Clear, or
+// nothing when neither happened.
+[[nodiscard]] std::optional<uuids::uuid> drawPhysicsMaterialSlot(const std::shared_ptr<GpuAssetCache>& cache,
+                                                                 const AssetRegistry* registry,
+                                                                 const uuids::uuid& current, bool mixed = false);
 
 #endif //ASSETSLOT_H

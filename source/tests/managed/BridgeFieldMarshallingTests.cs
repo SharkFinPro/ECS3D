@@ -188,6 +188,7 @@ public class BridgeFieldMarshallingTests
     Assert.Equal("texture", new TextureReferenceAttribute().Asset);
     Assert.Equal("particleEffect", new ParticleEffectReferenceAttribute().Asset);
     Assert.Equal("audio", new AudioReferenceAttribute().Asset);
+    Assert.Equal("physicsMaterial", new PhysicsMaterialReferenceAttribute().Asset);
   }
 
   [Fact]

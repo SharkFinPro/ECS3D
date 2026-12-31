@@ -400,6 +400,11 @@ void EditorApp::drawTerrainMaterialSurface(const uuids::uuid& terrainUuid, const
   {
     run(TerrainPaletteEditor::setSpecular(paletteOf(*m_terrainStore, terrainUuid), index, dropped), {});
   }
+
+  if (const auto chosen = drawPhysicsMaterialSlot(m_assetCache, m_assetRegistry.get(), material.physicsMaterial))
+  {
+    run(TerrainPaletteEditor::setPhysicsMaterial(paletteOf(*m_terrainStore, terrainUuid), index, *chosen), {});
+  }
 }
 
 void EditorApp::drawTerrainMaterialColor(const uuids::uuid& terrainUuid, const size_t index,

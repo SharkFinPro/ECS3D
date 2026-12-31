@@ -18,6 +18,7 @@ namespace {
     EXPECT_EQ(scriptFieldAssetType(assetField("string", "texture")), AssetType::Texture);
     EXPECT_EQ(scriptFieldAssetType(assetField("string", "particleEffect")), AssetType::ParticleEffect);
     EXPECT_EQ(scriptFieldAssetType(assetField("string", "audio")), AssetType::Audio);
+    EXPECT_EQ(scriptFieldAssetType(assetField("string", "physicsMaterial")), AssetType::PhysicsMaterial);
   }
 
   TEST(ScriptFieldAsset, AFieldWithoutAUsableAssetKindHasNoType)

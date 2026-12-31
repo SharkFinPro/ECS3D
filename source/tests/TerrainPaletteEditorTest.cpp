@@ -193,6 +193,14 @@ TEST(TerrainPaletteEditorIntents, MoveRenameAndTextureEditsChangeOnlyTheirEntry)
   EXPECT_EQ(albedo.palette[1].albedoTexture, newTexture);
   EXPECT_EQ(albedo.palette[1].specularTexture, specularId);
 
+  const auto physics = TerrainPaletteEditor::setPhysicsMaterial(paletteOf(2), 1, newTexture);
+  ASSERT_TRUE(physics.ok());
+  EXPECT_EQ(physics.palette[1].physicsMaterial, newTexture);
+  EXPECT_TRUE(physics.palette[0].physicsMaterial.is_nil());
+  EXPECT_EQ(physics.palette[1].albedoTexture, albedoId);
+  EXPECT_FALSE(TerrainPaletteEditor::setPhysicsMaterial(paletteOf(2), 2, newTexture).ok());
+  EXPECT_TRUE(TerrainPaletteEditor::setPhysicsMaterial(physics.palette, 1, {}).palette[1].physicsMaterial.is_nil());
+
   const auto specular = TerrainPaletteEditor::setSpecular(paletteOf(2), 1, newTexture);
   ASSERT_TRUE(specular.ok());
   EXPECT_EQ(specular.palette[1].specularTexture, newTexture);
