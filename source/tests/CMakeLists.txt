@@ -68,6 +68,7 @@ add_executable(${PROJECT_NAME}
   AudioOneShotTest.cpp
   AudioSourceTest.cpp
   EnvironmentTest.cpp
+  BackgroundReadsTest.cpp
   BadMessageLimiterTest.cpp
   BoundsTreeTest.cpp
   ColliderPersistenceTest.cpp
@@ -125,6 +126,7 @@ add_executable(${PROJECT_NAME}
   AssetImportTest.cpp
   ConsolePanelLayoutTest.cpp
   SettingsPanelLayoutTest.cpp
+  FrameBudgetTest.cpp
   FramePacingNotesTest.cpp
   DashedBoxLayoutTest.cpp
   AccentSliderLayoutTest.cpp

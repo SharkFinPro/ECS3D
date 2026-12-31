@@ -1,7 +1,10 @@
 #ifndef GPUASSETCACHE_H
 #define GPUASSETCACHE_H
 
+#include "AssetLoadStatus.h"
+#include "BackgroundReads.h"
 #include "FailedAssetList.h"
+#include "FrameBudget.h"
 #include "MissingAssetFallback.h"
 #include <array>
 #include "SharedAssetLoads.h"
@@ -30,6 +33,7 @@ namespace vke {
   class Texture2D;
   class RenderObject;
   class VolumeSurface;
+  struct ModelFile;
 }
 
 class AssetRegistry;
@@ -85,16 +89,20 @@ public:
   // Keyed by owning object, not asset triple: two objects sharing a model get distinct render
   // objects. Rebuilds when the owner's model/texture/specular UUIDs change. A model or texture that cannot be
   // resolved is replaced by a magenta and black placeholder (logged once per asset), and the object rebuilds
-  // once the real asset resolves. Returns nullptr only if a needed placeholder failed to load.
+  // once the real asset resolves. While the model is still being read, or the frame's load time is used up, it
+  // returns the owner's previous render object, or nullptr for an owner without one. Otherwise returns nullptr only
+  // if a needed placeholder failed to load.
   std::shared_ptr<vke::RenderObject> getRenderObject(const uuids::uuid& ownerUUID,
                                                      const uuids::uuid& modelUUID,
                                                      const uuids::uuid& textureUUID,
                                                      const uuids::uuid& specularMapUUID);
 
-  // Loads the models getRenderObject would load one at a time for these uuids, reading their files on the
-  // renderer's workers at once; each ends up loaded or failed exactly as a getRenderObject for it would leave it.
-  // For the frame a scene arrives in, which asks for every model of the scene.
-  void preloadModels(std::span<const uuids::uuid> modelUUIDs);
+  // Once per frame, before getRenderObject, with the models it has yet to resolve: starts the frame's load time,
+  // has the renderer's workers read the files of the new ones and uploads those already read.
+  void advanceLoads(std::span<const uuids::uuid> modelUUIDs);
+
+  // As of the last frame's advanceLoads and the loads asked for since.
+  [[nodiscard]] AssetLoadStatus loadStatus() const;
 
   // What getRenderObject returns where it has nothing to resolve, with the memory claimTransformPush reads: the
   // owner's cached render object for these uuids. Both null where getRenderObject has work to do. Changes nothing
@@ -223,8 +231,15 @@ private:
 
   [[nodiscard]] std::shared_ptr<vke::Texture2D> whiteTexture();
 
-  [[nodiscard]] GpuRenderAssets resolveRenderAssets(const uuids::uuid& modelUUID, const uuids::uuid& textureUUID,
-                                                    const uuids::uuid& specularMapUUID);
+  // Empty when the model is still being read, or the frame's load time is used up before or between the loads.
+  [[nodiscard]] std::optional<GpuRenderAssets> resolveRenderAssets(const uuids::uuid& modelUUID,
+                                                                   const uuids::uuid& textureUUID,
+                                                                   const uuids::uuid& specularMapUUID);
+
+  void requestModelReads(std::span<const uuids::uuid> modelUUIDs);
+
+  // False when the frame's load time ran out before every texture of the palette was asked for.
+  [[nodiscard]] bool loadPaletteTextures(std::span<const terrain::TerrainMaterial> palette);
 
   [[nodiscard]] std::string describeAsset(const uuids::uuid& uuid, AssetType type) const;
 
@@ -273,6 +288,12 @@ private:
 
   bool m_resetPending = false;
   std::uint64_t m_resetCount = 0;
+
+  FrameBudget m_budget;
+  BackgroundReads<vke::ModelFile> m_modelReads;
+  // Every model a read was considered for since the last reset.
+  std::unordered_set<uuids::uuid> m_requestedModels;
+  bool m_loadsDeferred = false;
 
   // Keyed by asset uuid, so a record removed and re-added gets a fresh load; a failing asset is logged once
   // and not retried.

@@ -288,8 +288,8 @@ void RenderSystem::prepareEntries(GpuAssetCache& assetCache)
   }
 }
 
-// A scene that just arrived needs every model it draws: their files are read together rather than one by one.
-void RenderSystem::preloadUnresolvedModels(GpuAssetCache& assetCache)
+// The models still to resolve are read in the background, and the cache starts its frame of loading.
+void RenderSystem::advanceAssetLoads(GpuAssetCache& assetCache)
 {
   m_modelsToResolve.clear();
 
@@ -306,7 +306,7 @@ void RenderSystem::preloadUnresolvedModels(GpuAssetCache& assetCache)
     }
   }
 
-  assetCache.preloadModels(m_modelsToResolve);
+  assetCache.advanceLoads(m_modelsToResolve);
 }
 
 void RenderSystem::submitModel(const std::size_t index, const RenderComponents& components, GpuAssetCache& assetCache,
@@ -404,7 +404,7 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
 
   const auto& entries = m_renderScene.entries();
 
-  preloadUnresolvedModels(assetCache);
+  advanceAssetLoads(assetCache);
 
   for (std::size_t entryIndex = 0; entryIndex < entries.size(); ++entryIndex)
   {

@@ -215,7 +215,7 @@ private:
   // Lifts the loading screen once the frame's submission shows the scene, and draws it until then.
   void updateLoading();
 
-  void displayLoading() const;
+  void displayLoading(const AssetLoadStatus& assets) const;
 
   // Plays the scene's sounds as of the frame about to render.
   void updateAudio() const;

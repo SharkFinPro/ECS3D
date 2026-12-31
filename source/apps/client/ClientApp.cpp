@@ -866,6 +866,12 @@ void ClientApp::updateLoading()
                                           return m_assetCache->terrainPendingNear(terrain, held, point, radius);
                                         })
                    : SceneLoadingStatus{ true, 1.0f, false };
+    // Only a drawn scene advances the loads, so without one there is nothing to wait for.
+    if (scene)
+    {
+      status.assets = m_assetCache->loadStatus();
+    }
+
     status.playerCameraMissing = m_sceneStatus == SceneStatus::running && m_playerSlot >= 0
       && !resolvePlayerCamera().has_value();
   }
@@ -877,15 +883,15 @@ void ClientApp::updateLoading()
       break;
     case LoadingGate::Event::timedOut:
       Log::warn(LogCategory::client, "The scene was still loading after "
-        + std::to_string(static_cast<int>(loadingTimeLimitSeconds)) + " s; showing it as it is.");
+        + std::to_string(static_cast<int>(m_loading.elapsedSeconds())) + " s; showing it as it is.");
       break;
     case LoadingGate::Event::none:
-      displayLoading();
+      displayLoading(status.assets);
       break;
   }
 }
 
-void ClientApp::displayLoading() const
+void ClientApp::displayLoading(const AssetLoadStatus& assets) const
 {
   const auto viewport = ImGui::GetMainViewport();
   ImGui::SetNextWindowPos(viewport->Pos);
@@ -907,7 +913,7 @@ void ClientApp::displayLoading() const
     const float left = (viewport->Size.x - barWidth) * 0.5f;
 
     ImGui::SetCursorPos(ImVec2(left, viewport->Size.y * 0.5f - ImGui::GetTextLineHeightWithSpacing()));
-    ImGui::TextUnformatted("Loading...");
+    ImGui::TextUnformatted(loadingText(assets).c_str());
     ImGui::SetCursorPosX(left);
     ImGui::ProgressBar(m_loading.progress(), ImVec2(barWidth, 0.0f));
   }

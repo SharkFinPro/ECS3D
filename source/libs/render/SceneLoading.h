@@ -1,11 +1,13 @@
 #ifndef SCENELOADING_H
 #define SCENELOADING_H
 
+#include "AssetLoadStatus.h"
 #include <terrain/TerrainTypes.h>
 #include <terrain/TerrainVolume.h>
 #include <glm/vec3.hpp>
 #include <functional>
 #include <optional>
+#include <string>
 #include <unordered_map>
 #include <uuid.h>
 
@@ -17,7 +19,8 @@ namespace terrain
 
 // Ground within this distance of the camera has to show before a view counts as loaded.
 inline constexpr float loadingRadius = 64.0f * 5.0f;  // 64 m in world units
-// A view is shown anyway this long after waiting for its snapshot, and again this long after applying it.
+// A view is shown anyway this long after waiting for its snapshot, and again this long after applying it or after
+// its last model arrived.
 inline constexpr double loadingTimeLimitSeconds = 15.0;
 // How long after the snapshot a view waits for a script to spawn its player before taking the scene's camera.
 inline constexpr double playerCameraGraceSeconds = 1.0;
@@ -29,7 +32,11 @@ struct SceneLoadingStatus
   float progress = 0.0f;  // [0, 1]
   // The scene runs and this view has a player slot, but no camera of its own yet.
   bool playerCameraMissing = false;
+  AssetLoadStatus assets{};
 };
+
+// The line the loading screen shows over its progress bar.
+[[nodiscard]] std::string loadingText(const AssetLoadStatus& assets);
 
 // The share of a terrain's surface near localPoint that does not show yet, 0 when all of it does. held covers the
 // samples of the chunks the view holds there, and point and radius are in the terrain's local space.
@@ -87,7 +94,7 @@ public:
   void cancel();
 
   // Once per covered frame. Releases when the scene was ready on two frames in a row, or at the time limit. A missing player
-  // camera counts against ready during the grace period.
+  // camera counts against ready during the grace period, and so do assets that are not settled.
   Event update(const SceneLoadingStatus& status);
 
   [[nodiscard]] bool covering() const;
@@ -118,6 +125,9 @@ private:
   double m_beganAt = 0.0;
   // What the time limit and the grace period count from.
   double m_waitingSince = 0.0;
+  // The models ready at the last update, and when that number last changed, which the time limit also counts from.
+  std::size_t m_assetsReady = 0;
+  double m_assetsChangedAt = 0.0;
   float m_progress = 0.0f;
   bool m_readyLastFrame = false;
   StreamFocuses m_focuses;

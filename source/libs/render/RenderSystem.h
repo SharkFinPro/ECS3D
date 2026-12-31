@@ -226,7 +226,7 @@ private:
   // calls setOwner). Entries repeating a uuid are called after the workers.
   void prepareEntry(std::size_t index, GpuAssetCache& assetCache, RenderComponents& previewStorage);
 
-  void preloadUnresolvedModels(GpuAssetCache& assetCache);
+  void advanceAssetLoads(GpuAssetCache& assetCache);
 
   void submitModel(std::size_t index, const RenderComponents& components, GpuAssetCache& assetCache,
                    std::span<const uuids::uuid> highlightUUIDs);

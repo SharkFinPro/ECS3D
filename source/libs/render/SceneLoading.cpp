@@ -74,6 +74,16 @@ namespace
   }
 }
 
+std::string loadingText(const AssetLoadStatus& assets)
+{
+  if (assets.ready >= assets.total)
+  {
+    return "Loading...";
+  }
+
+  return "Loading models " + std::to_string(assets.ready) + " of " + std::to_string(assets.total);
+}
+
 bool nearChunksArrived(const terrain::TerrainVolume& volume, const glm::vec3 focus, const glm::vec3 camera,
                        const float radius)
 {
@@ -180,6 +190,8 @@ void LoadingGate::begin()
   m_state = State::awaitingSnapshot;
   m_beganAt = m_clock();
   m_waitingSince = m_beganAt;
+  m_assetsReady = 0;
+  m_assetsChangedAt = m_beganAt;
   m_progress = 0.0f;
   m_readyLastFrame = false;
   m_focuses.clear();
@@ -225,9 +237,16 @@ LoadingGate::Event LoadingGate::update(const SceneLoadingStatus& status)
     return Event::none;
   }
 
-  const double waited = m_clock() - m_waitingSince;
-  const bool awaitingPlayer = status.playerCameraMissing && waited < playerCameraGraceSeconds;
-  const bool ready = m_state == State::loading && status.ready && !awaitingPlayer;
+  const double now = m_clock();
+
+  if (status.assets.ready != m_assetsReady)
+  {
+    m_assetsReady = status.assets.ready;
+    m_assetsChangedAt = now;
+  }
+
+  const bool awaitingPlayer = status.playerCameraMissing && now - m_waitingSince < playerCameraGraceSeconds;
+  const bool ready = m_state == State::loading && status.ready && status.assets.settled && !awaitingPlayer;
 
   if (ready && m_readyLastFrame)
   {
@@ -240,11 +259,14 @@ LoadingGate::Event LoadingGate::update(const SceneLoadingStatus& status)
 
   if (m_state == State::loading)
   {
-    const float reached = snapshotProgress + ((1.0f - snapshotProgress) * std::clamp(status.progress, 0.0f, 1.0f));
+    const float models = status.assets.total == 0
+      ? 1.0f : static_cast<float>(status.assets.ready) / static_cast<float>(status.assets.total);
+    const float share = std::clamp(std::min(status.progress, models), 0.0f, 1.0f);
+    const float reached = snapshotProgress + ((1.0f - snapshotProgress) * share);
     m_progress = std::max(m_progress, reached);
   }
 
-  if (waited >= loadingTimeLimitSeconds)
+  if (now - std::max(m_waitingSince, m_assetsChangedAt) >= loadingTimeLimitSeconds)
   {
     m_state = State::idle;
     return Event::timedOut;

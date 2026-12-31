@@ -236,8 +236,14 @@ headless `RenderComponents.h` and again only when `ObjectManager::structureRevis
 transform and surface. The second, on the calling thread and in entry order, submits them, and resolves the assets the
 first could not. Entries that repeat another's uuid, and so share its render object, are prepared after the workers and take the render
 object only in the second pass, as an entry before them may rebuild it.
-Before resolving, the files of the models still to load are read on the pool together (`ModelPreload.h` picks them;
-`GpuAssetCache::preloadModels`), then loaded in the order asked for.
+
+A scene's models and textures load over several frames. Before resolving, `GpuAssetCache::advanceLoads` has the job
+pool read the files of new models (`ModelPreload.h` picks them, `BackgroundReads.h` holds them; a job never touches
+the cache or the renderer) and uploads those already read. Uploads, texture loads, render object creation and terrain
+palettes charge `FrameBudget.h`; once a frame has spent it, or while a model is still being read, `getRenderObject`
+returns the owner's previous render object or none and a terrain keeps its palette. `loadStatus` reports this
+(`AssetLoadStatus.h`) to the client's loading screen. `getModel` and `getTexture` still load at once for their other
+callers.
 
 `RenderSystem::setLimits` takes `RenderLimits.h`, a plain struct of what it caps in a scene without changing it: which
 lights cast shadows (a light that may not has its shadows turned off, ray traced ones included), the directional shadow
