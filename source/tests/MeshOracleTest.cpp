@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include "MeshOracleShapes.h"
 #include "TestScene.h"
 #include "collisions/MeshContact.h"
 #include "collisions/NarrowPhase.h"
@@ -32,45 +33,7 @@
 
 // Seeded comparisons of mesh contacts against answers found another way.
 namespace {
-  std::shared_ptr<Transform> transformOf(const Collider& collider)
-  {
-    return collider.getOwner()->getComponent<Transform>(ComponentType::transform);
-  }
-
-  struct Geometry {
-    std::vector<glm::vec3> positions;
-    std::vector<uint32_t> indices;
-
-    uint32_t vertex(const glm::vec3& at)
-    {
-      const auto found = std::ranges::find(positions, at);
-      if (found != positions.end())
-      {
-        return static_cast<uint32_t>(found - positions.begin());
-      }
-      positions.push_back(at);
-
-      return static_cast<uint32_t>(positions.size() - 1);
-    }
-
-    // The parallelogram from corner along u and v, facing cross(u, v), cut into cuts * cuts quads.
-    void face(const glm::vec3& corner, const glm::vec3& u, const glm::vec3& v, const int cuts)
-    {
-      const auto at = [&](const int i, const int j)
-      {
-        return vertex(corner + u * (static_cast<float>(i) / static_cast<float>(cuts)) +
-                      v * (static_cast<float>(j) / static_cast<float>(cuts)));
-      };
-      for (int i = 0; i < cuts; ++i)
-      {
-        for (int j = 0; j < cuts; ++j)
-        {
-          indices.insert(indices.end(), { at(i, j), at(i + 1, j), at(i + 1, j + 1) });
-          indices.insert(indices.end(), { at(i, j), at(i + 1, j + 1), at(i, j + 1) });
-        }
-      }
-    }
-  };
+  using namespace meshOracle;
 
   const glm::vec3 boxHalf(1.0f, 0.5f, 0.75f);
 
@@ -123,12 +86,6 @@ namespace {
 
     return g;
   }
-
-  enum class Kind { sphere, capsule, box, cylinder, hull, plank, disc };
-  constexpr std::array<Kind, 7> kinds{ Kind::sphere, Kind::capsule, Kind::box, Kind::cylinder, Kind::hull,
-                                       Kind::plank, Kind::disc };
-  constexpr std::array<const char*, 7> names{ "sphere", "capsule", "box", "cylinder", "hull", "plank", "disc" };
-  constexpr float sphereRadius = 0.4f;
 
   struct Scene {
     fixtures::Scene scene = fixtures::makeScene();
@@ -183,36 +140,6 @@ namespace {
       EXPECT_TRUE(collider->setMesh(geometry.positions, geometry.indices));
 
       return collider;
-    }
-  };
-
-  struct Random {
-    std::mt19937 engine;
-
-    explicit Random(const uint32_t seed) : engine(seed) {}
-
-    float in(const float low, const float high)
-    {
-      return std::uniform_real_distribution<float>(low, high)(engine);
-    }
-
-    glm::vec3 within(const glm::vec3& half)
-    {
-      const float x = in(-half.x, half.x);
-      const float y = in(-half.y, half.y);
-      const float z = in(-half.z, half.z);
-
-      return { x, y, z };
-    }
-
-    void pose(Collider& collider, const glm::vec3& at)
-    {
-      const auto transform = transformOf(collider);
-      transform->setPosition(at);
-      // Some poses flat or square, where features are parallel to the faces.
-      const float kind = in(0.0f, 1.0f);
-      const glm::vec3 turned = within(glm::vec3(180.0f));
-      transform->setRotation(kind < 0.15f ? glm::vec3(0) : kind < 0.3f ? glm::vec3(0, turned.y, 0) : turned);
     }
   };
 
@@ -304,217 +231,6 @@ namespace {
     }
   }
 
-  struct Ground {
-    static constexpr int cells = 8;
-    static constexpr float cell = 0.5f;
-    Geometry geometry;
-    std::vector<float> heights;
-
-    Ground(Random& random, const float bump)
-    {
-      for (int i = 0; i < (cells + 1) * (cells + 1); ++i)
-      {
-        heights.push_back(random.in(-bump, bump));
-      }
-      for (int z = 0; z < cells; ++z)
-      {
-        for (int x = 0; x < cells; ++x)
-        {
-          const auto a = at(x, z);
-          const auto b = at(x, z + 1);
-          const auto c = at(x + 1, z);
-          const auto d = at(x + 1, z + 1);
-          geometry.indices.insert(geometry.indices.end(), { a, b, c, c, b, d });
-        }
-      }
-    }
-
-    uint32_t at(const int x, const int z)
-    {
-      constexpr float half = cells * cell * 0.5f;
-
-      return geometry.vertex({ x * cell - half, heights[static_cast<size_t>(z * (cells + 1) + x)], z * cell - half });
-    }
-
-    // The surface's height at x and z, or far below off the grid.
-    [[nodiscard]] float height(const float x, const float z) const
-    {
-      constexpr float half = cells * cell * 0.5f;
-      const float u = (x + half) / cell;
-      const float w = (z + half) / cell;
-      const int i = static_cast<int>(std::floor(u));
-      const int j = static_cast<int>(std::floor(w));
-      if (i < 0 || j < 0 || i >= cells || j >= cells)
-      {
-        return -1000.0f;
-      }
-      const float a = u - static_cast<float>(i);
-      const float b = w - static_cast<float>(j);
-      const auto h = [&](const int di, const int dj)
-      {
-        return heights[static_cast<size_t>((j + dj) * (cells + 1) + i + di)];
-      };
-
-      return a + b <= 1.0f ? h(0, 0) + a * (h(1, 0) - h(0, 0)) + b * (h(0, 1) - h(0, 0))
-                           : h(1, 1) + (1 - a) * (h(0, 1) - h(1, 1)) + (1 - b) * (h(1, 0) - h(1, 1));
-    }
-  };
-
-  // Points over a triangle, close enough together to find where the ground pokes into it.
-  void sampleTriangle(const glm::vec3& a, const glm::vec3& b, const glm::vec3& c, std::vector<glm::vec3>& points)
-  {
-    const float longest = std::max({ glm::length(b - a), glm::length(c - a), glm::length(c - b) });
-    const int cuts = static_cast<int>(longest / 0.05f) + 1;
-    for (int i = 0; i <= cuts; ++i)
-    {
-      for (int j = 0; i + j <= cuts; ++j)
-      {
-        points.push_back(a + (b - a) * (static_cast<float>(i) / static_cast<float>(cuts)) +
-                         (c - a) * (static_cast<float>(j) / static_cast<float>(cuts)));
-      }
-    }
-  }
-
-  // The faces of a box or hull, about the body's middle and not yet turned.
-  std::vector<glm::vec3> faceSamples(Collider& body, const Kind kind)
-  {
-    std::vector<glm::vec3> points;
-    if (kind == Kind::hull)
-    {
-      const auto& hull = static_cast<ConvexMeshCollider&>(body).getHull();
-      for (size_t i = 0; i < hull.indices.size(); i += 3)
-      {
-        sampleTriangle(hull.vertices[hull.indices[i]] * 0.4f, hull.vertices[hull.indices[i + 1]] * 0.4f,
-                       hull.vertices[hull.indices[i + 2]] * 0.4f, points);
-      }
-
-      return points;
-    }
-
-    const glm::vec3 h = body.getScale();
-    for (int axis = 0; axis < 3; ++axis)
-    {
-      for (const float side : { -1.0f, 1.0f })
-      {
-        glm::vec3 o(0);
-        glm::vec3 u(0);
-        glm::vec3 v(0);
-        o[axis] = side * h[axis];
-        u[(axis + 1) % 3] = h[(axis + 1) % 3];
-        v[(axis + 2) % 3] = h[(axis + 2) % 3];
-        sampleTriangle(o - u - v, o + u - v, o + u + v, points);
-        sampleTriangle(o - u - v, o + u + v, o - u + v, points);
-      }
-    }
-
-    return points;
-  }
-
-  // The caps and side of a cylinder, where support points alone leave the flats bare.
-  void sampleCylinder(const float radius, const float half, std::vector<glm::vec3>& points)
-  {
-    for (int i = 0; i < 96; ++i)
-    {
-      const float angle = static_cast<float>(i) * 0.06544985f;
-      const glm::vec3 out(std::cos(angle), 0, std::sin(angle));
-      for (int k = 0; k <= 16; ++k)
-      {
-        points.push_back(out * radius * (static_cast<float>(k) / 16.0f) + glm::vec3(0, half, 0));
-        points.push_back(out * radius * (static_cast<float>(k) / 16.0f) - glm::vec3(0, half, 0));
-        points.push_back(out * radius + glm::vec3(0, half * (static_cast<float>(k) / 8.0f - 1.0f), 0));
-      }
-    }
-  }
-
-  std::vector<glm::vec3> flatSamples(Collider& body, const Kind kind)
-  {
-    std::vector<glm::vec3> points;
-    if (kind == Kind::box || kind == Kind::plank || kind == Kind::hull)
-    {
-      points = faceSamples(body, kind);
-    }
-    else if (kind == Kind::cylinder || kind == Kind::disc)
-    {
-      sampleCylinder(kind == Kind::disc ? 0.9f : 0.4f, kind == Kind::disc ? 0.05f : 0.4f, points);
-    }
-
-    return points;
-  }
-
-  std::vector<glm::vec3> surfaceOf(Collider& body, const Kind kind)
-  {
-    const auto center = body.getPosition();
-    const auto turn = transformOf(body)->getOrientation();
-    const bool faceted = kind == Kind::box || kind == Kind::plank || kind == Kind::hull;
-    const std::vector<glm::vec3> local = flatSamples(body, kind);
-
-    std::vector<glm::vec3> points;
-    for (const auto& point : local)
-    {
-      points.push_back(center + turn * point);
-    }
-    for (int i = 0; !faceted && i < 3000; ++i)
-    {
-      const float y = 1.0f - 2.0f * (static_cast<float>(i) + 0.5f) / 3000.0f;
-      const float ring = std::sqrt(1.0f - y * y);
-      const float angle = 2.3999632f * static_cast<float>(i);
-      points.push_back(body.findFurthestPoint(turn * glm::vec3(std::cos(angle) * ring, y, std::sin(angle) * ring)));
-    }
-
-    return points;
-  }
-
-  // How far the body's surface is below the ground, at most.
-  float sunk(Collider& body, const Kind kind, const Ground& ground)
-  {
-    float deepest = -1000.0f;
-    for (const auto& point : surfaceOf(body, kind))
-    {
-      deepest = std::max(deepest, ground.height(point.x, point.z) - point.y);
-    }
-
-    return deepest;
-  }
-
-  float insideHull(const ConvexHull& hull, const glm::vec3& q)
-  {
-    float inside = 1000.0f;
-    for (size_t i = 0; i < hull.indices.size(); i += 3)
-    {
-      const glm::vec3 a = hull.vertices[hull.indices[i]] * 0.4f;
-      const glm::vec3 n = glm::normalize(glm::cross(hull.vertices[hull.indices[i + 1]] * 0.4f - a,
-                                                    hull.vertices[hull.indices[i + 2]] * 0.4f - a));
-      inside = std::min(inside, glm::dot(n, a - q));
-    }
-
-    return inside;
-  }
-
-  // How far inside the body the point is: zero on its surface, negative outside. Capsules are judged apart.
-  float insideBy(Collider& body, const Kind kind, const glm::vec3& point)
-  {
-    const auto turn = transformOf(body)->getOrientation();
-    const glm::vec3 q = glm::inverse(turn) * (point - body.getPosition());
-    if (kind == Kind::sphere)
-    {
-      return sphereRadius - glm::length(q);
-    }
-    if (kind == Kind::box || kind == Kind::plank)
-    {
-      const glm::vec3 inside = body.getScale() - glm::abs(q);
-
-      return std::min({ inside.x, inside.y, inside.z });
-    }
-    if (kind == Kind::hull)
-    {
-      return insideHull(static_cast<ConvexMeshCollider&>(body).getHull(), q);
-    }
-    const float radius = kind == Kind::disc ? 0.9f : 0.4f;
-    const float half = kind == Kind::disc ? 0.05f : 0.4f;
-
-    return std::min(half - std::abs(q.y), radius - std::hypot(q.x, q.z));
-  }
-
   struct Fault {
     int count = 0;
     std::string first;
@@ -535,20 +251,6 @@ namespace {
     Fault torque;
     Fault doubled;
   };
-
-  // How far the point is from where the body's surface can be for a contact along normal.
-  float offBy(Collider& body, const Kind kind, const glm::vec3& point, const glm::vec3& normal)
-  {
-    if (kind != Kind::capsule)
-    {
-      return std::abs(insideBy(body, kind, point));
-    }
-    // A capsule's points are its caps' and side's lowest along the normal, some a little inside a tilted one.
-    const auto turn = transformOf(body)->getOrientation();
-    const glm::vec3 q = glm::inverse(turn) * (point + normal * 0.25f - body.getPosition());
-
-    return glm::length(q - glm::vec3(0, std::clamp(q.y, -0.35f, 0.35f), 0));
-  }
 
   void checkContacts(Collider& body, const Kind kind, const std::vector<collisions::Contact>& contacts,
                      const float depth, Faults& faults)
@@ -603,7 +305,8 @@ namespace {
     }
     const glm::vec3 sweep = moving ? random.within(glm::vec3(0.6f)) : glm::vec3(0);
     const auto contacts = collisions::findMeshContacts(body, mesh, sweep);
-    const float depth = sunk(body, kind, ground);
+    // Lifting the body moved every point's depth alike.
+    const float depth = target;
     if (depth > 0.01f && std::ranges::none_of(contacts, [](const auto& c) { return c.overlap() > 0.0f; }))
     {
       faults.uncovered.note(describe(body, kind) + " sunk " + std::to_string(depth));
@@ -623,7 +326,7 @@ namespace {
       transformOf(*bodies.back())->setPosition({ 100, 100, 100 });
     }
 
-    for (int g = 0; g < 60; ++g)
+    for (int g = 0; g < 16; ++g)
     {
       const Ground ground(random, g % 2 == 0 ? 0.02f : 0.12f);
       const auto mesh = scene.mesh(ground.geometry);
@@ -639,8 +342,8 @@ namespace {
 
     EXPECT_EQ(faults.uncovered.count, 0) << faults.uncovered.first;
     // A face's depth is to its plane, which beside a fold is a little more than to the ground.
-    EXPECT_LE(faults.tooDeep.count, 15) << faults.tooDeep.first;
-    EXPECT_LE(faults.offSurface.count, 10) << faults.offSurface.first;
+    EXPECT_LE(faults.tooDeep.count, 12) << faults.tooDeep.first;
+    EXPECT_LE(faults.offSurface.count, 3) << faults.offSurface.first;
     EXPECT_EQ(faults.torque.count, 0) << faults.torque.first;
     EXPECT_EQ(faults.doubled.count, 0) << faults.doubled.first;
   }

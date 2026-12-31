@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "CollisionSystem.h"
+#include "MeshWorld.h"
 #include "PhysicsSystem.h"
 #include "PhysicsTestHelpers.h"
 #include "TestScene.h"
@@ -29,137 +30,12 @@
 
 // Bodies on a static mesh held to the same bodies on box colliders of the same shape.
 namespace {
+  using namespace meshWorld;
   using fixtures::addObject;
   using fixtures::transformOf;
   using physicsFixtures::addBody;
 
-  constexpr float tick = 1.0f / 50.0f;
   constexpr float root2 = 1.41421356f;
-
-  enum class Shape { sphere, box, capsule, cylinder, hull };
-  constexpr std::array<const char*, 5> shapeNames{ "sphere", "box", "capsule", "cylinder", "hull" };
-
-  struct Geometry {
-    std::vector<glm::vec3> positions;
-    std::vector<uint32_t> indices;
-
-    // Wound to face along normal.
-    void quad(glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 d, const glm::vec3& normal)
-    {
-      if (glm::dot(glm::cross(b - a, c - a), normal) < 0.0f)
-      {
-        std::swap(a, d);
-        std::swap(b, c);
-      }
-      const auto first = static_cast<uint32_t>(positions.size());
-      positions.insert(positions.end(), { a, b, c, d });
-      indices.insert(indices.end(), { first, first + 1, first + 2, first, first + 2, first + 3 });
-    }
-
-    // A rectangle of the plane y = height, facing up.
-    void floor(const float x0, const float x1, const float z0, const float z1, const float height = 0.0f)
-    {
-      quad({ x0, height, z0 }, { x1, height, z0 }, { x1, height, z1 }, { x0, height, z1 }, { 0, 1, 0 });
-    }
-
-    void solid(const glm::vec3& low, const glm::vec3& high)
-    {
-      for (int axis = 0; axis < 3; ++axis)
-      {
-        for (const float side : { low[axis], high[axis] })
-        {
-          const int u = (axis + 1) % 3;
-          const int v = (axis + 2) % 3;
-          std::array<glm::vec3, 4> corner{ low, high, high, low };
-          corner[1][u] = high[u];
-          corner[1][v] = low[v];
-          corner[2][u] = high[u];
-          corner[2][v] = high[v];
-          corner[3][u] = low[u];
-          corner[3][v] = high[v];
-          corner[0][u] = low[u];
-          corner[0][v] = low[v];
-          for (auto& point : corner)
-          {
-            point[axis] = side;
-          }
-          glm::vec3 normal(0);
-          normal[axis] = side == high[axis] ? 1.0f : -1.0f;
-          quad(corner[0], corner[1], corner[2], corner[3], normal);
-        }
-      }
-    }
-  };
-
-  struct Body {
-    std::shared_ptr<Object> object;
-    std::shared_ptr<RigidBody> body;
-    std::shared_ptr<Collider> collider;
-
-    [[nodiscard]] glm::vec3 position() const
-    {
-      return transformOf(object)->getPosition();
-    }
-  };
-
-  struct World {
-    fixtures::Scene scene = fixtures::makeScene();
-    CollisionSystem collisions;
-    std::shared_ptr<StaticMeshCollider> mesh;
-
-    World() = default;
-
-    explicit World(const Geometry& geometry)
-    {
-      const auto ground = addObject(scene, "Ground");
-      mesh = std::make_shared<StaticMeshCollider>();
-      ground->addComponent(mesh);
-      EXPECT_TRUE(mesh->setMesh(geometry.positions, geometry.indices));
-    }
-
-    void block(const glm::vec3& center, const glm::vec3& half, const float roll = 0.0f)
-    {
-      const auto object = addObject(scene, "block", center, half);
-      fixtures::addBoxCollider(object);
-      transformOf(object)->setRotation({ 0, 0, roll });
-    }
-
-    Body add(const Shape shape, const glm::vec3& at, const glm::vec3& turn = glm::vec3(0))
-    {
-      const bool halved = shape == Shape::box || shape == Shape::hull;
-      const auto object = addObject(scene, "body", at, glm::vec3(halved ? 0.5f : 1.0f));
-      transformOf(object)->setRotation(turn);
-
-      std::shared_ptr<Collider> collider;
-      switch (shape)
-      {
-        case Shape::sphere:
-          collider = fixtures::addSphereCollider(object, 0.5f);
-          break;
-        case Shape::box:
-          collider = fixtures::addBoxCollider(object);
-          break;
-        case Shape::capsule:
-          collider = fixtures::addCapsuleCollider(object, 0.5f, 2.0f);
-          break;
-        case Shape::cylinder:
-          collider = fixtures::addCylinderCollider(object, 0.5f, 1.0f);
-          break;
-        case Shape::hull:
-          collider = std::make_shared<ConvexMeshCollider>();
-          object->addComponent(collider);
-          break;
-      }
-
-      return { object, addBody(object, true), collider };
-    }
-
-    void step()
-    {
-      PhysicsSystem::fixedUpdate(*scene.objectManager, tick);
-      collisions.fixedUpdate(*scene.objectManager, tick);
-    }
-  };
 
   // std's distributions differ between standard libraries.
   struct Random {

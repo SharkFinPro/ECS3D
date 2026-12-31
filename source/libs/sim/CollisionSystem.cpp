@@ -55,28 +55,50 @@ namespace {
     }
   };
 
-  // The surface's contact whose normal is closest to the pair's own, which is the same contact after the body moved
-  // unless it is gone (nothing left, or only surface facing another way).
-  std::optional<collisions::Contact> remeasureAgainstSurface(const ContactPair& pair)
-  {
-    constexpr float sameContactCosine = 0.9659258f;
-
-    const auto contacts = collisions::findSurfaceContacts(*pair.collider, *pair.other, pair.sweep);
-    const auto normal = pair.contact.normal();
-
-    std::optional<collisions::Contact> best;
-    float bestCosine = sameContactCosine;
-    for (const auto& contact : contacts)
+  // Measures surface pairs again after a body has moved. A surface gives a collider several contacts, so its answer
+  // is kept for the pairs that follow. Made anew for each move.
+  class SurfaceRemeasure {
+  public:
+    // The surface's contact whose normal is closest to the pair's own, which is the same contact after the body moved
+    // unless it is gone (nothing left, or only surface facing another way).
+    std::optional<collisions::Contact> operator()(const ContactPair& pair)
     {
-      if (const float cosine = glm::dot(contact.normal(), normal); cosine >= bestCosine)
+      constexpr float sameContactCosine = 0.9659258f;
+
+      const auto normal = pair.contact.normal();
+      std::optional<collisions::Contact> best;
+      float bestCosine = sameContactCosine;
+      for (const auto& contact : contactsOf(pair))
       {
-        bestCosine = cosine;
-        best = contact;
+        if (const float cosine = glm::dot(contact.normal(), normal); cosine >= bestCosine)
+        {
+          bestCosine = cosine;
+          best = contact;
+        }
       }
+
+      return best;
     }
 
-    return best;
-  }
+  private:
+    const std::vector<collisions::Contact>& contactsOf(const ContactPair& pair)
+    {
+      if (pair.collider != m_collider || pair.other != m_surface || pair.sweep != m_sweep)
+      {
+        m_collider = pair.collider;
+        m_surface = pair.other;
+        m_sweep = pair.sweep;
+        m_contacts = collisions::findSurfaceContacts(*m_collider, *m_surface, m_sweep);
+      }
+
+      return m_contacts;
+    }
+
+    Collider* m_collider = nullptr;
+    Collider* m_surface = nullptr;
+    glm::vec3 m_sweep{ 0 };
+    std::vector<collisions::Contact> m_contacts;
+  };
 
   constexpr size_t maxJointsLookedUpByScan = 8;
 
@@ -132,6 +154,25 @@ namespace {
   bool isFinite(const glm::vec3& v)
   {
     return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
+  }
+
+  // A material as the values a sleeper remembers, out of any asset's range for none.
+  PhysicsMaterial valuesOf(const PhysicsMaterial* material)
+  {
+    return material ? *material : PhysicsMaterial{ -1.0f, -1.0f };
+  }
+}
+
+void CollisionSystem::setMaterialSources(std::shared_ptr<const PhysicsMaterialTable> table)
+{
+  m_materials.setSources(std::move(table));
+}
+
+void CollisionSystem::resolveMaterials()
+{
+  for (auto& edge : m_collisionEdges)
+  {
+    edge.material = m_materials.resolve(*edge.collider);
   }
 }
 
@@ -418,6 +459,8 @@ void CollisionSystem::checkCollisions(const float dt)
 
   {
     ECS3D_PROFILE_SCOPE("Broad phase");
+
+    resolveMaterials();
 
     // Before the bounds are swept, so a body woken here moves with this tick's velocity like any other.
     wakeChangedSleepers(dt);
@@ -833,7 +876,8 @@ void CollisionSystem::solveIsland(const IslandWork& island, std::vector<ContactS
       // A static surface gives several contacts, each from the dynamic collider's point of view.
       const bool surfaceFirst = first.collider->isStaticSurface();
       const auto& dynamicEdge = surfaceFirst ? second : first;
-      auto& surface = surfaceFirst ? *first.collider : *second.collider;
+      const auto& surfaceEdge = surfaceFirst ? first : second;
+      auto& surface = *surfaceEdge.collider;
 
       std::vector<collisions::Contact> measured;
       const auto& contacts = hit.surfaceContacts
@@ -843,7 +887,7 @@ void CollisionSystem::solveIsland(const IslandWork& island, std::vector<ContactS
       for (size_t i = 0; i < contacts.size(); ++i)
       {
         pairs.push_back({ dynamicEdge.body.get(), nullptr, dynamicEdge.collider.get(), &surface, contacts[i],
-                          dynamicEdge.sweep, static_cast<uint32_t>(i) });
+                          dynamicEdge.sweep, static_cast<uint32_t>(i), dynamicEdge.material, surfaceEdge.material });
       }
 
       continue;
@@ -882,7 +926,7 @@ void CollisionSystem::solveIsland(const IslandWork& island, std::vector<ContactS
     if (contact)
     {
       pairs.push_back({ first.body.get(), second.body.get(), first.collider.get(), second.collider.get(), *contact,
-                        askedWith });
+                        askedWith, 0, first.material, second.material });
     }
   }
 
@@ -1013,6 +1057,7 @@ void CollisionSystem::diffPairs(std::vector<CollisionPair> current)
 
 void CollisionSystem::reset()
 {
+  m_materials.reset();
   m_contactCache.clear();
   m_jointBindings.clear();
   m_jointLinks.clear();
@@ -1045,13 +1090,13 @@ namespace {
   }
 }
 
-bool CollisionSystem::RestedCollider::matches(Collider& collider) const
+bool CollisionSystem::RestedCollider::matches(Collider& collider, const PhysicsMaterial* current) const
 {
   const auto& box = collider.getBoundingBox();
 
   return bounds.minX == box.minX && bounds.maxX == box.maxX && bounds.minY == box.minY && bounds.maxY == box.maxY &&
     bounds.minZ == box.minZ && bounds.maxZ == box.maxZ && layer == collider.getLayer() &&
-    mask == collider.getMask() && trigger == collider.isTrigger();
+    mask == collider.getMask() && trigger == collider.isTrigger() && material == valuesOf(current);
 }
 
 void CollisionSystem::wakeGroup(RigidBody& body, const float dt)
@@ -1109,6 +1154,10 @@ void CollisionSystem::wakeChangedSleepers(const float dt)
     const std::array<uint32_t, 3> filter{ edge.collider->getLayer(), edge.collider->getMask(),
                                           edge.collider->isTrigger() ? 1u : 0u };
     feed(filter.data(), sizeof(filter));
+    if (edge.material)
+    {
+      feed(edge.material, sizeof(PhysicsMaterial));
+    }
     if (edge.collider->getColliderType() == ColliderType::staticMeshCollider)
     {
       // A turn or a new mesh can leave the bounds as they were.
@@ -1159,7 +1208,7 @@ void CollisionSystem::wakeChangedSleepers(const float dt)
 
     sleepingNow.insert(edge.collider.get());
     const auto rested = m_restedColliders.find(edge.collider.get());
-    if (staticChanged || rested == m_restedColliders.end() || !rested->second.matches(*edge.collider))
+    if (staticChanged || rested == m_restedColliders.end() || !rested->second.matches(*edge.collider, edge.material))
     {
       wakeGroup(*edge.body, dt);
       m_restedColliders.erase(edge.collider.get());
@@ -1343,7 +1392,7 @@ void CollisionSystem::sleepRestingIslands(const std::vector<IslandWork>& islands
     {
       m_restedColliders[edge.collider.get()] = { edge.collider->getBoundingBox(), edge.collider->getLayer(),
                                                  edge.collider->getMask(), edge.collider->isTrigger(),
-                                                 edge.body->getSleepGroup(), edge.body.get() };
+                                                 edge.body->getSleepGroup(), edge.body.get(), valuesOf(edge.material) };
     }
   }
 }
@@ -1439,7 +1488,10 @@ void CollisionSystem::findSurfaceCollisions(const size_t index, std::vector<Swee
   std::vector<std::optional<SweepHit>> slots(candidates.size());
   FirstFailure failure;
 
-#pragma omp parallel for default(none) shared(slots, candidates, index, failure) schedule(dynamic, 4) num_threads(6)
+  // Waking the threads costs more than a few pairs do, and every surface in the scene comes through here.
+  constexpr size_t fewestForThreads = 16;
+#pragma omp parallel for default(none) shared(slots, candidates, index, failure) schedule(dynamic, 4) num_threads(6) \
+  if (candidates.size() >= fewestForThreads)
   for (int k = 0; k < static_cast<int>(candidates.size()); ++k)
   {
     const auto [other, sleeping] = candidates[static_cast<size_t>(k)];
@@ -1495,7 +1547,8 @@ std::optional<CollisionSystem::SweepHit> CollisionSystem::testSurfacePair(const 
   }
   else
   {
-    auto probe = collisions::probeSurface(*dynamicEdge.collider, surface, dynamicEdge.sweep);
+    auto probe = collisions::probeSurface(*dynamicEdge.collider, surface, dynamicEdge.sweep,
+                                          dynamicEdge.sweep);
     touching = probe.touching;
     hit.approaching = !touching && !probe.contacts.empty();
     hit.surfaceContacts = std::move(probe.contacts);
@@ -1625,6 +1678,7 @@ void CollisionSystem::liftOutOfStatic(std::vector<ContactPair>& pairs)
 
     transform->moveWorld(lift);
 
+    SurfaceRemeasure remeasure;
     for (size_t i = 0; i < pairs.size(); ++i)
     {
       if (gone[i] || (pairs[i].body != body && pairs[i].otherBody != body))
@@ -1633,7 +1687,7 @@ void CollisionSystem::liftOutOfStatic(std::vector<ContactPair>& pairs)
       }
 
       // Asked the way it was found, so a pair that was about to meet is still stopped where it meets.
-      const auto contact = pairs[i].other->isStaticSurface() ? remeasureAgainstSurface(pairs[i])
+      const auto contact = pairs[i].other->isStaticSurface() ? remeasure(pairs[i])
                            : pairs[i].sweep == glm::vec3(0)
                              ? collisions::findContact(*pairs[i].collider, *pairs[i].other)
                              : collisions::findContact(*pairs[i].collider, *pairs[i].other, pairs[i].sweep);

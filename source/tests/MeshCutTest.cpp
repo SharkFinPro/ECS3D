@@ -172,7 +172,7 @@ TEST(MeshCut, ALargeRestingBodyOnAFinelyCutFloorMeetsOneFace)
   const auto object = addObject(world.scene, "body", { 0, 3.99f, 0 }, glm::vec3(4.0f));
   const auto collider = fixtures::addBoxCollider(object);
 
-  const auto probe = collisions::probeMesh(*collider, *world.mesh, { 0, -0.02f, 0 });
+  const auto probe = collisions::probeMesh(*collider, *world.mesh, { 0, -0.02f, 0 }, { 0, -0.02f, 0 });
   EXPECT_EQ(probe.contacts.size(), 1u);
   EXPECT_EQ(probe.faces, 1u);
   EXPECT_EQ(probe.touches, 1u);
@@ -191,7 +191,7 @@ TEST(MeshCut, AFastBodyOverRoughGroundLooksAtLittleOfIt)
   const auto object = addObject(world.scene, "body", { 0, 0.53f, 0 }, glm::vec3(0.5f));
   const auto collider = fixtures::addBoxCollider(object);
 
-  const auto probe = collisions::probeMesh(*collider, *world.mesh, { 20, 0, 0 });
+  const auto probe = collisions::probeMesh(*collider, *world.mesh, { 20, 0, 0 }, { 20, 0, 0 });
   EXPECT_FALSE(probe.contacts.empty());
   EXPECT_GT(probe.faces, 100u);
   EXPECT_LT(probe.faces, 3000u) << "of " << g.indices.size() / 3;
