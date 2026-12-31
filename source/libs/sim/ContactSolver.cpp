@@ -1,6 +1,5 @@
 #include "ContactSolver.h"
 #include "CenterOfMass.h"
-#include "CollisionFilters.h"
 #include "ComponentAccess.h"
 #include "PhysicsSystem.h"
 #include "UnsweptMotion.h"

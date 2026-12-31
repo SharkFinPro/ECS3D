@@ -171,7 +171,8 @@ void PhysicsSystem::stepKinematic(const Object& object, const float dt)
   const auto body = object.findComponent<RigidBody>(ComponentType::rigidBody);
   const auto transform = object.findComponent<Transform>(ComponentType::transform);
   const auto* collider = componentAccess::own<Collider>(object, ComponentType::collider);
-  if (!body || !body->isKinematic() || !transform || body->getOwner() != &object || (collider && collider->isTerrain()))
+  if (!body || !body->isKinematic() || !transform || body->getOwner() != &object ||
+      (collider && collider->isStaticSurface()))
   {
     return;
   }

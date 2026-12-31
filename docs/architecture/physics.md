@@ -78,7 +78,8 @@ A `RigidBody` with `kinematic` set is static geometry that has a velocity. Only 
 and angular velocity, or by writing its transform (a script, the editor). Forces, gravity, damping,
 contacts, joints, axis locks and the center of mass have no effect on it, it turns about its transform position, it
 is never falling and never asleep, and its contacts and joints treat it as infinitely heavy. It is bounced off by
-bounciness alone, as static geometry is.
+bounciness alone, as static geometry is. A static surface (terrain or a static mesh) stays where it is, whatever its
+body says.
 
 - **What is felt.** `PhysicsSystem` steps kinematic bodies before the others (`KinematicMotion.h`), and the solver
   reads the step's record (`RigidBody::KinematicStep`): the velocities the body has now, plus any move of its
