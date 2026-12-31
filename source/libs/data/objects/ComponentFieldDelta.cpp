@@ -306,11 +306,13 @@ namespace componentFieldDelta {
   }
 
   namespace {
-    const std::vector<std::string> hullGroup{ "vertices", "indices", "sourceModel" };
+    // A convex hull's and a triangle mesh's geometry: each component has only its own of these.
+    const std::vector<std::string> geometryGroup{ "vertices",    "indices",       "mesh",
+                                                  "vertexCount", "triangleCount", "sourceModel" };
 
-    bool inHullGroup(const std::string& key)
+    bool inGeometryGroup(const std::string& key)
     {
-      return std::ranges::find(hullGroup, key) != hullGroup.end();
+      return std::ranges::find(geometryGroup, key) != geometryGroup.end();
     }
 
     // An audio source reads its max distance as at least the min, so a min edit can move it without being an edit
@@ -375,7 +377,7 @@ namespace componentFieldDelta {
 
   std::vector<std::string> withLinkedKeys(const std::vector<std::string>& keys, const nlohmann::json& after)
   {
-    constexpr auto inGroup = inHullGroup;
+    constexpr auto inGroup = inGeometryGroup;
 
     std::vector<std::string> linked = keys;
 
@@ -384,7 +386,7 @@ namespace componentFieldDelta {
       return linked;
     }
 
-    for (const auto& key : hullGroup)
+    for (const auto& key : geometryGroup)
     {
       if (after.contains(key) && std::ranges::find(linked, key) == linked.end())
       {

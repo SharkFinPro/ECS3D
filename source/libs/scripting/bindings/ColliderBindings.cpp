@@ -171,6 +171,8 @@ int ColliderBindingsProvider::bindGetShape(const char* uuid)
       return 5;
     case ColliderType::cylinderCollider:
       return 6;
+    case ColliderType::staticMeshCollider:
+      return 7;
   }
 
   return 0; // unreachable for a valid ColliderType; keeps this a well-formed non-void function under gcc

@@ -93,9 +93,9 @@ void PhysicsSystem::fixedUpdate(const ObjectManager& objectManager, const float 
       continue;
     }
 
-    // Terrain is static geometry whatever else its object carries, as it is for CollisionSystem.
+    // A static surface stays put whatever else its object carries, as it does for CollisionSystem.
     const auto collider = object->findComponent<Collider>(ComponentType::collider);
-    if (collider && collider->isTerrain())
+    if (collider && collider->isStaticSurface())
     {
       rigidBody->clearPendingForces();
       continue;
@@ -120,21 +120,21 @@ void PhysicsSystem::fixedUpdate(const ObjectManager& objectManager, const float 
 
 std::shared_ptr<RigidBody> PhysicsSystem::simulatedBodyOf(const Object& object)
 {
-  const auto holdsTerrain = [](const Object& owner)
+  const auto holdsStaticSurface = [](const Object& owner)
   {
     const auto* collider = componentAccess::own<Collider>(owner, ComponentType::collider);
 
-    return collider && collider->isTerrain();
+    return collider && collider->isStaticSurface();
   };
 
-  if (holdsTerrain(object))
+  if (holdsStaticSurface(object))
   {
     return nullptr;
   }
 
   auto body = object.getComponent<RigidBody>(ComponentType::rigidBody);
 
-  return body && body->getOwner() && holdsTerrain(*body->getOwner()) ? nullptr : body;
+  return body && body->getOwner() && holdsStaticSurface(*body->getOwner()) ? nullptr : body;
 }
 
 void PhysicsSystem::step(UnsweptMoveTest& unswept, RigidBody& body, Transform& transform, const float dt)

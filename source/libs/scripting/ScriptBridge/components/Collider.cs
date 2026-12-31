@@ -64,7 +64,8 @@ public enum ColliderShape
     Capsule = 3,
     ConvexMesh = 4,
     Terrain = 5,
-    Cylinder = 6
+    Cylinder = 6,
+    StaticMesh = 7
 }
 
 // Reached via World.tryGetCollider like Transform/RigidBody. getShape() names the concrete shape; the
