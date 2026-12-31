@@ -23,6 +23,10 @@ struct RigidBodyBindings
   void(*setLinearDamping)(const char* uuid, float damping);
   float(*getAngularDamping)(const char* uuid);
   void(*setAngularDamping)(const char* uuid, float damping);
+  int(*getLockedMovement)(const char* uuid);
+  void(*setLockedMovement)(const char* uuid, int axes);
+  int(*getLockedRotation)(const char* uuid);
+  void(*setLockedRotation)(const char* uuid, int axes);
 };
 
 class RigidBodyBindingsProvider {
@@ -67,6 +71,13 @@ private:
 
   static float bindGetAngularDamping(const char* uuid);
   static void bindSetAngularDamping(const char* uuid, float damping);
+
+  // axisLock bits; bits outside x, y and z are dropped.
+  static int bindGetLockedMovement(const char* uuid);
+  static void bindSetLockedMovement(const char* uuid, int axes);
+
+  static int bindGetLockedRotation(const char* uuid);
+  static void bindSetLockedRotation(const char* uuid, int axes);
 };
 
 

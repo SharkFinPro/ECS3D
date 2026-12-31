@@ -186,8 +186,10 @@ namespace {
     rigidBody->setLinearDamping(0.2f);
     rigidBody->setAngularDamping(1.75f);
     rigidBody->setDoGravity(false);
-    rigidBody->setVelocity({ 1.0f, 2.0f, 3.0f });
+    rigidBody->setVelocity({ 1.0f, 0.0f, 3.0f });
     rigidBody->setAngularVelocity({ 0.5f, 0.0f, -0.5f });
+    rigidBody->setLockedMovement(axisLock::y);
+    rigidBody->setLockedRotation(axisLock::y);
     body->addComponent(rigidBody);
 
     const auto boxCollider = std::make_shared<BoxCollider>();
@@ -751,7 +753,9 @@ namespace {
     ASSERT_NE(body, nullptr);
     const auto rigidBody = body->getComponent<RigidBody>(ComponentType::rigidBody);
     ASSERT_NE(rigidBody, nullptr);
-    EXPECT_EQ(rigidBody->getVelocity(), glm::vec3(1.0f, 2.0f, 3.0f));
+    EXPECT_EQ(rigidBody->getVelocity(), glm::vec3(1.0f, 0.0f, 3.0f));
+    EXPECT_EQ(rigidBody->getLockedMovement(), axisLock::y);
+    EXPECT_EQ(rigidBody->getLockedRotation(), axisLock::y);
     EXPECT_EQ(rigidBody->getAngularVelocity(), glm::vec3(0.5f, 0.0f, -0.5f));
 
     const auto lamp = findByName(project, "Lamp");
