@@ -1,6 +1,7 @@
 #ifndef SUBMISSIONBATCH_H
 #define SUBMISSIONBATCH_H
 
+#include "RenderComponents.h"
 #include <cstddef>
 #include <memory>
 #include <optional>
@@ -23,6 +24,17 @@ struct PreparedEntry {
   // Has work for the calling thread beyond submitting object.
   bool needsVisit = false;
 };
+
+// Whether an entry with a transform has work for the calling thread beyond submitting the object prepared for it. A
+// scene that repeats a uuid visits all of them, as each render object has to be kept alive there.
+template <typename RenderObject, typename ViewMask>
+[[nodiscard]] bool entryNeedsVisit(const RenderComponents& components,
+                                   const PreparedEntry<RenderObject, ViewMask>& prepared, const bool sceneRepeatsUuids,
+                                   const bool holdsColliderGizmo)
+{
+  return sceneRepeatsUuids || holdsColliderGizmo || prepared.resolvesModel || prepared.highlighted ||
+         prepared.rendersCollider || components.lightRenderer || components.terrain;
+}
 
 // Replaces submissions with those of the entries, in entry order. visit(index) is called for an entry that needs it and
 // returns what to submit, or null; submitted(index, object) follows each submission.

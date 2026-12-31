@@ -1,5 +1,7 @@
 #include <SubmissionBatch.h>
 
+#include <objects/components/LightRenderer.h>
+#include <objects/components/collisions/Terrain.h>
 #include <VulkanEngine/components/renderingManager/ViewMask.h>
 
 #include <gtest/gtest.h>
@@ -76,6 +78,38 @@ namespace {
       return result;
     }
   };
+}
+
+TEST(SubmissionBatchTest, AnEntryWithNothingMoreToDoNeedsNoVisit)
+{
+  FakeRenderObject object;
+
+  EXPECT_FALSE(entryNeedsVisit(RenderComponents{}, Entry{}, false, false));
+  EXPECT_FALSE(entryNeedsVisit(RenderComponents{}, ordinary(object, 1u), false, false));
+}
+
+TEST(SubmissionBatchTest, EachReasonAloneNeedsAVisit)
+{
+  EXPECT_TRUE(entryNeedsVisit(RenderComponents{}, Entry{}, true, false));
+  EXPECT_TRUE(entryNeedsVisit(RenderComponents{}, Entry{}, false, true));
+
+  for (const auto flag : { &Entry::resolvesModel, &Entry::highlighted, &Entry::rendersCollider })
+  {
+    Entry entry;
+    entry.*flag = true;
+
+    EXPECT_TRUE(entryNeedsVisit(RenderComponents{}, entry, false, false));
+  }
+
+  LightRenderer light;
+  RenderComponents lit;
+  lit.lightRenderer = &light;
+  EXPECT_TRUE(entryNeedsVisit(lit, Entry{}, false, false));
+
+  Terrain terrain;
+  RenderComponents ground;
+  ground.terrain = &terrain;
+  EXPECT_TRUE(entryNeedsVisit(ground, Entry{}, false, false));
 }
 
 TEST(SubmissionBatchTest, MixedEntriesAreSubmittedInEntryOrder)

@@ -24,7 +24,8 @@ Related design notes: [camera-and-input.md](../../../docs/architecture/camera-an
   frame that could use them; a project root change applies that way in `RenderSystem::variableUpdate`.
 - Batched render objects (`Renderer3D::renderObjects`) are borrowed until `render()` returns. Between the submission
   and `render()`, hand one that may have been submitted to `AssetManager::release`, never drop it; pruning may drop,
-  as it only touches objects outside the gathered scene.
+  as it only touches objects outside the gathered scene. A scene that repeats a uuid can release one during the gather,
+  so `m_keptObjects` holds those until the next frame.
 - `RenderSystem::prepareEntry` runs on the renderer's job pool, many scene entries at once. It reads the scene and
   writes only its `PreparedEntry` and what its uuid owns: the cached render object, that object's `TransformPushGate`,
   and the owner of the uuid's preview components (`applyPreview` calls `setOwner`). Entries repeating a uuid

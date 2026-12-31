@@ -214,6 +214,9 @@ private:
   std::vector<PreparedEntry<vke::RenderObject, vke::ViewMask>> m_preparedEntries;
   std::vector<uuids::uuid> m_modelsToResolve;
   std::vector<vke::ObjectSubmission> m_submissions;
+  // An entry repeating a uuid may rebuild, and so release, a render object that is already gathered, and the renderer
+  // protects released objects only from renderObjects on.
+  std::vector<std::shared_ptr<vke::RenderObject>> m_keptObjects;
 
   void prepareEntries(GpuAssetCache& assetCache, std::span<const uuids::uuid> highlightUUIDs);
 
@@ -222,6 +225,10 @@ private:
   // calls setOwner). Entries repeating a uuid are called after the workers.
   void prepareEntry(std::size_t index, GpuAssetCache& assetCache, RenderComponents& previewStorage,
                     std::span<const uuids::uuid> highlightUUIDs);
+
+  // prepareEntry's model part: the views, and the cached render object or that it has to be resolved.
+  void prepareModel(const RenderSceneCache::Entry& entry, const RenderComponents& components, GpuAssetCache& assetCache,
+                    PreparedEntry<vke::RenderObject, vke::ViewMask>& prepared);
 
   void preloadUnresolvedModels(GpuAssetCache& assetCache);
 

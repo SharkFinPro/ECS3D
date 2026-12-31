@@ -217,9 +217,17 @@ void RenderSystem::prepareEntry(const std::size_t index, GpuAssetCache& assetCac
 
   prepared.rendersCollider = rendersCollider(components);
   prepared.highlighted = std::ranges::find(highlightUUIDs, entry.uuid) != highlightUUIDs.end();
-  prepared.needsVisit = entry.repeatsUuid || prepared.highlighted || prepared.rendersCollider ||
-                        components.lightRenderer || components.terrain || assetCache.holdsColliderGizmo(entry.uuid);
 
+  prepareModel(entry, components, assetCache, prepared);
+
+  prepared.needsVisit = entryNeedsVisit(components, prepared, !m_renderScene.repeatedUuids().empty(),
+                                        assetCache.holdsColliderGizmo(entry.uuid));
+}
+
+void RenderSystem::prepareModel(const RenderSceneCache::Entry& entry, const RenderComponents& components,
+                                GpuAssetCache& assetCache,
+                                PreparedEntry<vke::RenderObject, vke::ViewMask>& prepared)
+{
   const auto modelRenderer = components.modelRenderer;
 
   if (!modelRenderer || !modelRenderer->getShouldRender() || !modelRenderer->canRender())
@@ -249,12 +257,12 @@ void RenderSystem::prepareEntry(const std::size_t index, GpuAssetCache& assetCac
   if (!reusable.renderObject)
   {
     prepared.resolvesModel = true;
-    prepared.needsVisit = true;
     return;
   }
 
   pushModelState(**reusable.renderObject,
-                 reusable.transformPush->needsPush(m_renderScene.transformPushID(entry, components)), *transform,
+                 reusable.transformPush->needsPush(m_renderScene.transformPushID(entry, components)),
+                 *components.transform,
                  *modelRenderer);
 
   prepared.renderObject = reusable.renderObject;
@@ -352,6 +360,11 @@ vke::RenderObject* RenderSystem::resolveModel(const std::size_t index, const Ren
     m_selectionOutlines.push_back(renderObject);
   }
 
+  if (renderObject && !m_renderScene.repeatedUuids().empty())
+  {
+    m_keptObjects.push_back(renderObject);
+  }
+
   // The asset cache keeps a resolved object alive.
   return renderObject.get();
 }
@@ -365,6 +378,8 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
   assetCache.applyPendingReset();
 
   m_selectionOutlines.clear();
+  // The render() that drew the last batch has returned.
+  m_keptObjects.clear();
   m_drawnTerrains.clear();
   m_terrainDraws.clear();
   m_terrainShadowVotes.clear();
