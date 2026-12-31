@@ -103,9 +103,11 @@ ServerApp::ServerApp(LaunchOptions options)
   }
 
   // Scene queries live in sim, which scripting can't link; inject them into BindingContext so the World
-  // raycast/overlapSphere bindings can call them.
+  // query bindings can call them.
   BindingContext::setRaycast(&SceneQueries::raycast);
   BindingContext::setOverlapSphere(&SceneQueries::overlapSphere);
+  BindingContext::setShapeQueries({ .raycastAll = &SceneQueries::raycastAll, .shapeCast = &SceneQueries::shapeCast,
+                                    .overlapShape = &SceneQueries::overlapShape });
   BindingContext::setPlayerSlotsQuery([this] { return m_playerSlots.heldSlots(); });
   BindingContext::setSceneQuery([this](const std::string& name)
   {
