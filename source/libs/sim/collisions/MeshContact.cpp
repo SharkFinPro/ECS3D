@@ -410,7 +410,7 @@ namespace collisions {
       const float own = needOf(touch, query.sweep);
       const float need = needOf(other, query.sweep);
       // A shallow touch is left no more overlapped than it mostly started.
-      const float slack = std::min(2e-3f, 0.25f * own);
+      const float slack = std::min(detail::dedupeDistance, 0.25f * own);
       if (!(need > 0.0f) || !(need + slack < own))
       {
         return false;
@@ -691,6 +691,16 @@ namespace collisions {
         {
           add(*same, candidate.point, candidate.depth);
         }
+      }
+
+      // Beyond the deepest, a gap the tick's move does not close only costs the solver.
+      if (!merged.empty())
+      {
+        const auto idle = std::remove_if(merged.begin() + 1, merged.end(), [&sweep](const Touch& touch)
+        {
+          return !(needOf(touch, sweep) > 0.0f);
+        });
+        merged.erase(idle, merged.end());
       }
 
       sortByDirection(merged);
