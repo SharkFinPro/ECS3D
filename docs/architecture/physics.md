@@ -195,6 +195,10 @@ contact of one point both ticks keeps its impulse wherever the point has moved.
 5. **Separation.** Four passes move the bodies out of overlap, 0.8 of what is past `penetrationSlop` (0.0005) a
    tick, as a push kept apart from the velocity so it adds no speed, and the settle pass runs again on the pushes.
    A resting pair stays the slop into each other, so its contact is an overlap the narrow phase measures.
+   The turn a push gives a body turns its angular velocity too, joints' drift corrections included. A spin left
+   in the world would end up about other axes of the body: cheap spin about a thin body's length would become a
+   tumble with far more energy. A body with locked rotations drops the locked part of the turned spin, and is
+   scaled down if the rest holds more energy than before the turn.
 6. **Finish.** Each contact that carried load records its support (see the step above), the impulses go to the
    cache, and velocities and pushes are written back. A body held on a face (three points or more) or on a rolling
    contact has spin within `restAngularSpeed` of its support's dropped, so it comes exactly to rest.
