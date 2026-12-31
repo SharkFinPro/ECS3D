@@ -140,6 +140,17 @@ namespace {
     return std::nullopt;
   }
 
+  // That the hit is where the shape, moved there, first touches, and its point and normal make sense.
+  void expectATouch(const Body& body, const Triangles& triangles, const QueryHit& hit, const glm::vec3& direction)
+  {
+    const glm::dvec3 moved = glm::dvec3(direction) * static_cast<double>(hit.distance);
+    EXPECT_TRUE(touches(body, triangles, moved, 2e-3));
+    EXPECT_FALSE(touches(body, triangles, moved - glm::dvec3(direction) * 0.01, -2e-3));
+    EXPECT_LT(bruteDistance(triangles, glm::dvec3(hit.point)), 2e-3);
+    EXPECT_LT(glm::dot(hit.normal, direction), 0.011f);
+    EXPECT_NEAR(glm::length(hit.normal), 1.0f, 1e-3f);
+  }
+
   QueryShape randomShape(Draw& draw, const int kind, const glm::vec3& center)
   {
     const glm::vec3 rotation = draw.vector(-180.0f, 180.0f);
@@ -225,12 +236,7 @@ TEST(StaticMeshShapeQueryTest, RandomCastsOntoABumpyMeshStopWhereSteppingDoes)
       if (hit)
       {
         ++hits;
-        const glm::dvec3 moved = glm::dvec3(direction) * static_cast<double>(hit->distance);
-        EXPECT_TRUE(touches(body, triangles, moved, 2e-3));
-        EXPECT_FALSE(touches(body, triangles, moved - glm::dvec3(direction) * 0.01, -2e-3));
-        EXPECT_LT(bruteDistance(triangles, glm::dvec3(hit->point)), 2e-3);
-        EXPECT_LT(glm::dot(hit->normal, direction), 0.011f);
-        EXPECT_NEAR(glm::length(hit->normal), 1.0f, 1e-3f);
+        expectATouch(body, triangles, *hit, direction);
       }
     }
   }
