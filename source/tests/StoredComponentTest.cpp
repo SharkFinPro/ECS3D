@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "Replication.h"
+#include <Protocol.h>
 #include "TestScene.h"
 #include "edits/EditCommand.h"
 #include "edits/RecordEdits.h"
@@ -72,4 +73,59 @@ TEST(StoredComponent, AnAddedComponentIsRedoneWithTheDataItArrivedWith)
   // The model is a reference of the step, as it is of a removal.
   const auto targets = command->targets();
   EXPECT_TRUE(std::ranges::any_of(targets, [&model](const auto& target) { return target.uuid == model; }));
+}
+
+namespace {
+  nlohmann::json meshCollider(const float size)
+  {
+    StaticMeshCollider collider;
+    static_cast<void>(collider.setMesh({ { 0, 0, 0 }, { size, 0, 0 }, { 0, 0, size } }, { 0, 1, 2 }));
+    return collider.serialize();
+  }
+}
+
+TEST(StoredComponent, UndoAndRedoOfAMeshComponentEditSendTheMeshText)
+{
+  const auto scene = fixtures::makeScene();
+  const auto object = fixtures::addObject(scene, "Room");
+  const auto before = meshCollider(1.0f);
+  const auto after = meshCollider(2.0f);
+
+  const auto command = edits::EditCommand::componentEdit(object->getUUID(), before, after);
+  const auto undo = command.buildUndoMessage(*scene.objectManager);
+  const auto redo = command.buildRedoMessage(*scene.objectManager);
+
+  ASSERT_EQ(replication::applySceneEdit(*scene.objectManager,
+                                        replication::buildAddComponent(object->getUUID(), "StaticMesh", &after)),
+            replication::SceneEditResult::applied);
+
+  replication::applyComponentEdit(*scene.objectManager, undo);
+  EXPECT_EQ(object->getComponent<Collider>(ComponentType::collider)->serialize(), before);
+
+  replication::applyComponentEdit(*scene.objectManager, redo);
+  EXPECT_EQ(object->getComponent<Collider>(ComponentType::collider)->serialize(), after);
+}
+
+TEST(StoredComponent, UndoOfARemovalPutsTheMeshBack)
+{
+  const auto scene = fixtures::makeScene();
+  const auto object = fixtures::addObject(scene, "Room");
+  const auto data = meshCollider(1.0f);
+  ASSERT_EQ(replication::applySceneEdit(*scene.objectManager,
+                                        replication::buildAddComponent(object->getUUID(), "StaticMesh", &data)),
+            replication::SceneEditResult::applied);
+
+  const auto remove = replication::buildRemoveComponent(object->getUUID(),
+                                                        object->getComponent<Collider>(ComponentType::collider));
+  const auto command = edits::commandForSceneEdit(remove, *scene.objectManager);
+  ASSERT_TRUE(command.has_value());
+  ASSERT_EQ(replication::applySceneEdit(*scene.objectManager, remove), replication::SceneEditResult::applied);
+
+  ASSERT_EQ(replication::applySceneEdit(*scene.objectManager, command->buildUndoJSON(*scene.objectManager)),
+            replication::SceneEditResult::applied);
+  EXPECT_EQ(object->getComponent<Collider>(ComponentType::collider)->serialize(), data);
+
+  ASSERT_EQ(replication::applySceneEdit(*scene.objectManager, command->buildRedoJSON(*scene.objectManager)),
+            replication::SceneEditResult::applied);
+  EXPECT_EQ(object->getComponent<Collider>(ComponentType::collider), nullptr);
 }
