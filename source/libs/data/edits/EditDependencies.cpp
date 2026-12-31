@@ -164,20 +164,26 @@ struct EditCommand::TargetCollector {
   Targets operator()(const ComponentEditData& data) const
   {
     Targets targets{ target(data.objectUUID, componentFacet(data.registryKey, data.className)) };
-    addNamedUUIDs(targets, nlohmann::json::parse(data.beforeJSON), data.objectUUID);
-    addNamedUUIDs(targets, nlohmann::json::parse(data.afterJSON), data.objectUUID);
+    addNamedUUIDs(targets, data.before.fields(), data.objectUUID);
+    addNamedUUIDs(targets, data.after.fields(), data.objectUUID);
     return targets;
   }
 
   Targets operator()(const AddComponentData& data) const
   {
-    return { target(data.objectUUID, componentFacet(data.registryKey, data.className)) };
+    Targets targets{ target(data.objectUUID, componentFacet(data.registryKey, data.className)) };
+    if (data.added)
+    {
+      addNamedUUIDs(targets, data.added->fields(), data.objectUUID);
+    }
+
+    return targets;
   }
 
   Targets operator()(const RemoveComponentData& data) const
   {
     Targets targets{ target(data.objectUUID, componentFacet(data.registryKey, data.className)) };
-    addNamedUUIDs(targets, nlohmann::json::parse(data.removedComponentJSON), data.objectUUID);
+    addNamedUUIDs(targets, data.removed.fields(), data.objectUUID);
     return targets;
   }
 

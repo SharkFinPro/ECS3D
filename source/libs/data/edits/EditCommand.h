@@ -2,6 +2,7 @@
 #define EDITCOMMAND_H
 
 #include "EditDependencies.h"
+#include "StoredComponent.h"
 #include "TerrainRestore.h"
 #include "TerrainStrokeTypes.h"
 #include "assets/AssetRegistry.h"
@@ -142,9 +143,11 @@ public:
                                                 std::string beforeName,
                                                 std::string afterName);
 
+  // added is the serialize() blob the edit carried as "data", which redo sends again; null for a blank component.
   [[nodiscard]] static EditCommand addComponent(const uuids::uuid& objectUUID,
                                                 std::string registryKey,
-                                                std::string className = {});
+                                                std::string className = {},
+                                                const nlohmann::json* added = nullptr);
 
   // removedComponent is the removed component's serialize() blob; registryKey/className are derived from
   // it the same way componentEdit derives them. Undo puts it back with an addComponent that carries this
@@ -364,8 +367,8 @@ private:
     uuids::uuid objectUUID;
     std::string registryKey;
     std::string className; // empty unless a script
-    std::string beforeJSON; // dumped Component::serialize() blob
-    std::string afterJSON;
+    StoredComponent before;
+    StoredComponent after;
 
     friend bool operator==(const ComponentEditData&, const ComponentEditData&) = default;
   };
@@ -418,6 +421,7 @@ private:
     uuids::uuid objectUUID;
     std::string registryKey;
     std::string className;
+    std::optional<StoredComponent> added;
 
     friend bool operator==(const AddComponentData&, const AddComponentData&) = default;
   };
@@ -426,7 +430,7 @@ private:
     uuids::uuid objectUUID;
     std::string registryKey;
     std::string className;
-    std::string removedComponentJSON;
+    StoredComponent removed;
 
     friend bool operator==(const RemoveComponentData&, const RemoveComponentData&) = default;
   };
