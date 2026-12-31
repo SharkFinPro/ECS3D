@@ -1,6 +1,7 @@
 #ifndef COLLISIONSYSTEM_H
 #define COLLISIONSYSTEM_H
 
+#include "ContactMaterials.h"
 #include "ContactSolver.h"
 #include "collisions/NarrowPhase.h"
 #include "collisions/TerrainContact.h"
@@ -42,6 +43,9 @@ struct CollisionEdge {
   // How far the body of the collider moves this tick, which bounds is stretched along so the sweep finds what it
   // is about to reach.
   glm::vec3 sweep{ 0 };
+
+  // Resolved once per tick, null for none.
+  const PhysicsMaterial* material = nullptr;
 };
 
 // An unordered colliding pair, stored canonically (a < b) so the same contact recorded from either
@@ -119,6 +123,10 @@ class CollisionSystem {
 public:
   // dt is the tick length, which the contact solver needs to combine per-tick velocity with spin.
   void fixedUpdate(const ObjectManager& objectManager, float dt);
+
+  // Where the physics materials' values come from. The caller refreshes the table between ticks. Without this call
+  // no collider has a material.
+  void setMaterialSources(std::shared_ptr<const PhysicsMaterialTable> table);
 
   // Collision events for the most recent tick, diffed against the tick before it. enters = pairs new
   // this tick, stays = pairs present both ticks, exits = pairs gone this tick. A pair that turned from trigger to
@@ -262,6 +270,8 @@ private:
     bool measured = false;
   };
 
+  ContactMaterials m_materials;
+
   // Last tick's solved impulses by collider pair, which this tick's solve starts from.
   ContactSolver::Cache m_contactCache;
   // The last tick's length, which contactOf converts by.
@@ -299,8 +309,10 @@ private:
     uint64_t group;
     // Compared only, never dereferenced.
     const RigidBody* body;
+    // The material's values then, both negative for none.
+    PhysicsMaterial material;
 
-    [[nodiscard]] bool matches(Collider& collider) const;
+    [[nodiscard]] bool matches(Collider& collider, const PhysicsMaterial* current) const;
   };
   std::unordered_map<const Collider*, RestedCollider> m_restedColliders;
   // Each kinematic body's collider as it was last tick, in no sleep group.
@@ -310,6 +322,9 @@ private:
   uint64_t m_staticSignature = 0;
 
   void checkCollisions(float dt);
+
+  // Gives each edge its collider's material.
+  void resolveMaterials();
 
   // Records on each body the velocity and position this solve leaves it at, which its next move is checked against.
   void recordSweeps() const;
