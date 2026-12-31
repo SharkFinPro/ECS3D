@@ -32,7 +32,7 @@ namespace {
     return uuidOfNode(body.at("children").at(0));
   }
 
-  void apply(const Scene& scene, const nlohmann::json& edit)
+  void applyEdit(const Scene& scene, const nlohmann::json& edit)
   {
     ASSERT_EQ(replication::applySceneEdit(*scene.objectManager, edit), replication::SceneEditResult::applied);
   }
@@ -43,21 +43,21 @@ namespace {
     auto commands = edits::commandsForSceneEdit(edit, *scene.objectManager);
     ASSERT_TRUE(commands.has_value());
     history.recordBatch(std::move(*commands));
-    apply(scene, edit);
+    applyEdit(scene, edit);
   }
 
   void undoStep(const Scene& scene, edits::EditHistory& history)
   {
     const auto outcome = history.undo(*scene.objectManager);
     ASSERT_TRUE(outcome.ok());
-    apply(scene, *outcome.jsonPayload);
+    applyEdit(scene, *outcome.jsonPayload);
   }
 
   void redoStep(const Scene& scene, edits::EditHistory& history)
   {
     const auto outcome = history.redo(*scene.objectManager);
     ASSERT_TRUE(outcome.ok());
-    apply(scene, *outcome.jsonPayload);
+    applyEdit(scene, *outcome.jsonPayload);
   }
 
   nlohmann::json rootsOf(const Scene& scene)
@@ -231,7 +231,7 @@ TEST(EditHistorySubtree, RedoingAPasteIsRefusedWhileOneOfItsUUIDsIsInUse)
     if (taken)
     {
       ASSERT_NO_FATAL_FAILURE(
-        apply(scene, replication::buildRestoreObject(body.at("children").at(0), nullptr, 0)));
+        applyEdit(scene, replication::buildRestoreObject(body.at("children").at(0), nullptr, 0)));
     }
 
     const auto outcome = history.redo(*scene.objectManager);
@@ -274,14 +274,14 @@ TEST(EditHistorySubtree, RemovingIsRefusedWhenTheRootIsNotWhereItWasRecorded)
   edits::EditHistory history;
   ASSERT_NO_FATAL_FAILURE(send(scene, history, replication::buildRemoveSubtree(targetUUID)));
   ASSERT_NO_FATAL_FAILURE(undoStep(scene, history));
-  ASSERT_NO_FATAL_FAILURE(apply(scene, replication::buildReparentObject(targetUUID)));
+  ASSERT_NO_FATAL_FAILURE(applyEdit(scene, replication::buildReparentObject(targetUUID)));
   const auto redone = history.redo(*scene.objectManager);
   EXPECT_EQ(redone.result, HistoryResult::targetChanged);
   EXPECT_EQ(redone.conflict, targetUUID);
 
   const auto body = clipboardBody("Pasted");
   ASSERT_NO_FATAL_FAILURE(send(scene, history, replication::buildRestoreObject(body, nullptr, 0)));
-  ASSERT_NO_FATAL_FAILURE(apply(scene, replication::buildRemoveSubtree(uuidOfNode(body))));
+  ASSERT_NO_FATAL_FAILURE(applyEdit(scene, replication::buildRemoveSubtree(uuidOfNode(body))));
   const auto undone = history.undo(*scene.objectManager);
   EXPECT_EQ(undone.result, HistoryResult::targetMissing);
   EXPECT_EQ(undone.conflict, uuidOfNode(body));
@@ -305,7 +305,7 @@ TEST(EditHistorySubtree, RedoingACutIsRefusedOnceSomethingWasAddedInsideIt)
     if (depth >= 0)
     {
       const auto& under = depth == 0 ? targetUUID : childUUID;
-      ASSERT_NO_FATAL_FAILURE(apply(scene, replication::buildAddObject("Added", &under, &added)));
+      ASSERT_NO_FATAL_FAILURE(applyEdit(scene, replication::buildAddObject("Added", &under, &added)));
     }
 
     const auto outcome = history.redo(*scene.objectManager);
@@ -314,6 +314,34 @@ TEST(EditHistorySubtree, RedoingACutIsRefusedOnceSomethingWasAddedInsideIt)
     {
       EXPECT_EQ(outcome.conflict, added);
       EXPECT_TRUE(isLive(scene, added));
+      EXPECT_TRUE(isLive(scene, targetUUID));
+    }
+  }
+}
+
+TEST(EditHistorySubtree, RedoingACutIsRefusedOnceARecordedObjectHasMovedOut)
+{
+  for (const bool moved : { false, true })
+  {
+    SCOPED_TRACE(moved);
+    const auto scene = makeScene();
+    const auto family = addFamily(scene);
+    const auto targetUUID = family.target->getUUID();
+    const auto childUUID = family.target->getChildren().at(0)->getUUID();
+    edits::EditHistory history;
+    ASSERT_NO_FATAL_FAILURE(send(scene, history, replication::buildRemoveSubtree(targetUUID)));
+    ASSERT_NO_FATAL_FAILURE(undoStep(scene, history));
+    if (moved)
+    {
+      ASSERT_NO_FATAL_FAILURE(applyEdit(scene, replication::buildReparentObject(childUUID)));
+    }
+
+    const auto outcome = history.redo(*scene.objectManager);
+    EXPECT_EQ(outcome.result, moved ? HistoryResult::targetChanged : HistoryResult::applied);
+    if (moved)
+    {
+      EXPECT_EQ(outcome.conflict, childUUID);
+      EXPECT_TRUE(isLive(scene, childUUID));
       EXPECT_TRUE(isLive(scene, targetUUID));
     }
   }
@@ -328,8 +356,8 @@ TEST(EditHistorySubtree, RedoingACutGoesThroughWithPartOfItGoneOrChanged)
   edits::EditHistory history;
   ASSERT_NO_FATAL_FAILURE(send(scene, history, replication::buildRemoveSubtree(targetUUID)));
   ASSERT_NO_FATAL_FAILURE(undoStep(scene, history));
-  ASSERT_NO_FATAL_FAILURE(apply(scene, replication::buildRenameObject(targetUUID, "Renamed")));
-  ASSERT_NO_FATAL_FAILURE(apply(scene, replication::buildRemoveSubtree(childUUID)));
+  ASSERT_NO_FATAL_FAILURE(applyEdit(scene, replication::buildRenameObject(targetUUID, "Renamed")));
+  ASSERT_NO_FATAL_FAILURE(applyEdit(scene, replication::buildRemoveSubtree(childUUID)));
 
   ASSERT_NO_FATAL_FAILURE(redoStep(scene, history));
   EXPECT_FALSE(isLive(scene, targetUUID));
@@ -368,6 +396,10 @@ TEST(EditHistorySubtree, OnlyAFaithfulPasteOrCutIsRecorded)
   EXPECT_FALSE(record(with("/index", "0")).has_value());
   EXPECT_FALSE(record(with("/parent", uuids::to_string(someOtherUUID()))).has_value());
   EXPECT_FALSE(record(with("/adopt", nlohmann::json::array())).has_value());
+  const auto liveUUID = uuids::to_string(scene.object->getUUID());
+  EXPECT_FALSE(record(with("/body/uuid", liveUUID)).has_value());
+  EXPECT_FALSE(record(with("/body/children/0/uuid", liveUUID)).has_value());
+  EXPECT_FALSE(record(with("/body/children/0/uuid", uuids::to_string(uuidOfNode(body)))).has_value());
 
   const auto cut = record(replication::buildRemoveSubtree(scene.object->getUUID()));
   ASSERT_TRUE(cut.has_value());

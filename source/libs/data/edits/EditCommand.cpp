@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <stdexcept>
+#include <unordered_set>
 #include <vector>
 
 namespace edits {
@@ -297,9 +298,9 @@ namespace {
   }
 
   // The first object at or under object whose uuid is not in recorded.
-  std::optional<uuids::uuid> findUnrecorded(const Object& object, const std::vector<uuids::uuid>& recorded)
+  std::optional<uuids::uuid> findUnrecorded(const Object& object, const std::unordered_set<uuids::uuid>& recorded)
   {
-    if (std::ranges::find(recorded, object.getUUID()) == recorded.end())
+    if (!recorded.contains(object.getUUID()))
     {
       return object.getUUID();
     }
@@ -315,7 +316,36 @@ namespace {
     return std::nullopt;
   }
 
-  // As checkUnderParent, but also refuses when the removal would take an object the undo could not bring back.
+  bool isInside(const std::shared_ptr<Object>& object, const std::shared_ptr<Object>& root)
+  {
+    for (auto current = object; current; current = current->getParent())
+    {
+      if (current == root)
+      {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  // The first recorded object that is live somewhere other than under root.
+  std::optional<uuids::uuid> findMovedOut(const ObjectManager& objectManager, const std::shared_ptr<Object>& root,
+                                          const std::unordered_set<uuids::uuid>& recorded)
+  {
+    for (const auto& uuid : recorded)
+    {
+      if (const auto object = objectManager.getObjectByUUID(uuid); object && !isInside(object, root))
+      {
+        return uuid;
+      }
+    }
+
+    return std::nullopt;
+  }
+
+  // As checkUnderParent, but also refuses when undoing the removal could not restore the scene: the removal would
+  // take an object that was not recorded, or a recorded one has moved out and its uuid would still be in use.
   Validation checkRemovableAsRecorded(const ObjectManager& objectManager, const uuids::uuid& objectUUID,
                                       const std::optional<uuids::uuid>& parentUUID, const std::string& subtreeJSON)
   {
@@ -330,9 +360,16 @@ namespace {
       return { ValidationFailure::targetChanged, objectUUID };
     }
 
-    if (const auto added = findUnrecorded(*objectManager.getObjectByUUID(objectUUID), *recorded))
+    const std::unordered_set<uuids::uuid> expected(recorded->begin(), recorded->end());
+    const auto root = objectManager.getObjectByUUID(objectUUID);
+    if (const auto added = findUnrecorded(*root, expected))
     {
       return { ValidationFailure::targetChanged, *added };
+    }
+
+    if (const auto moved = findMovedOut(objectManager, root, expected))
+    {
+      return { ValidationFailure::targetChanged, *moved };
     }
 
     return {};

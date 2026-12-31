@@ -84,11 +84,14 @@ A `restoreObject` the editor sends records `pasteObject`, and a `removeSubtree` 
 and the whole serialized subtree. So one direction sends `removeSubtree` and the other `restoreObject` with the recorded
 body, which brings back the same uuids, and children are never promoted as they are by `removeObject`. A pasted body
 carries fresh uuids, so it has no `"adopt"` list; a `restoreObject` with one records nothing, since only an undo sends
-it.
+it. Nor does one whose body repeats a uuid or names a live one: the server refuses it, and undoing an entry for it would
+remove the object already holding that uuid.
 
 Restoring needs the recorded parent to exist and every uuid of the subtree to be free. Removing needs the root to exist.
 Undoing a paste then takes whatever is inside the root. Redoing a cut also needs the root under the recorded parent, and
 is refused when an object the cut did not record is inside it, since undoing again could not bring that object back.
+It is also refused when a recorded object is live outside the root: its uuid would be in use, so the next undo could
+not restore the subtree. A recorded object that no longer exists does not refuse.
 
 ## Refused steps
 

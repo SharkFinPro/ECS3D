@@ -16,9 +16,9 @@ class SceneManager;
 //
 // std::nullopt means nothing faithful can be recorded: an op nothing here handles, a uuid that will not
 // parse, a creating op (addObject, duplicateObject, instantiatePrefab, restoreObject) that names no usable
-// uuid for what it creates (absent, unparseable or nil), a restoreObject with an "adopt" list, or a target
-// the view does not have (a view a round trip behind the authority). The edit itself still goes out - only
-// the history entry is skipped.
+// uuid for what it creates (absent, unparseable or nil), a restoreObject with an "adopt" list or whose body
+// repeats a uuid or names one the view already holds, or a target the view does not have (a view a round trip
+// behind the authority). The edit itself still goes out - only the history entry is skipped.
 namespace edits {
 
 // assetRegistry is only read for instantiatePrefab, to capture the prefab's current body alongside the

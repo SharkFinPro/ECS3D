@@ -20,6 +20,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <unordered_set>
 #include <uuid.h>
 #include <vector>
 
@@ -118,6 +119,17 @@ namespace {
     return parent != nullptr;
   }
 
+  // The authority refuses a body naming a uuid twice or one already in use, and undoing an entry recorded for
+  // such a paste would remove the object that holds it.
+  bool areUnused(const ObjectManager& view, const std::vector<uuids::uuid>& uuids)
+  {
+    std::unordered_set<uuids::uuid> seen;
+
+    return std::ranges::all_of(uuids, [&](const uuids::uuid& uuid) {
+      return !view.getObjectByUUID(uuid) && seen.insert(uuid).second;
+    });
+  }
+
   // A restoreObject the editor sends is a paste. One with an "adopt" list only ever comes from an undo.
   std::optional<EditCommand> commandForPaste(const nlohmann::json& edit, const ObjectManager& view)
   {
@@ -131,7 +143,7 @@ namespace {
     const auto index = replication::parseIndexField(*indexField);
     const auto uuids = subtreeUUIDs(*body);
     std::shared_ptr<Object> parent;
-    if (!index || !uuids || !resolveParent(edit, view, parent))
+    if (!index || !uuids || !areUnused(view, *uuids) || !resolveParent(edit, view, parent))
     {
       return std::nullopt;
     }
