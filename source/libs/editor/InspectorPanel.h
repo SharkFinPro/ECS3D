@@ -64,6 +64,9 @@ public:
 
   void setGestureEndedCallback(std::function<void()> callback);
 
+  // See ObjectInspector::setEditHeldCallback.
+  void setEditHeldCallback(std::function<void()> callback);
+
   void setSceneEditCallback(SceneEditCallback callback);
 
   // Forwarded to the asset inspector's scene view (same callback the asset browser uses).
@@ -90,6 +93,10 @@ public:
     std::function<void(const uuids::uuid& assetUUID, const std::string& name, const std::string& body)> preview,
     std::function<void(const uuids::uuid& assetUUID, const std::string& name, const std::string& before,
                        const std::string& after)> commit);
+
+  // Sends and records whatever the inspectors still hold: a component gesture, a typed name, a prefab body and a
+  // particle effect preview.
+  void commitPendingEdit();
 
   // True while the view holds an edit that has not been sent: a particle effect preview, or a gesture on a component
   // that is sent once.

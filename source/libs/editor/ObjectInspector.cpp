@@ -219,6 +219,11 @@ void ObjectInspector::setModelShapeReader(ModelShapeReader reader)
   m_modelShapeReader = std::move(reader);
 }
 
+void ObjectInspector::setEditHeldCallback(std::function<void()> callback)
+{
+  m_editHeldCallback = std::move(callback);
+}
+
 void ObjectInspector::setSceneEditCallback(SceneEditCallback callback)
 {
   m_sceneEditCallback = std::move(callback);
@@ -395,6 +400,11 @@ void ObjectInspector::sendGestureFrame(PendingEdit& edit, const std::shared_ptr<
   if (isSentOnce(*component))
   {
     edit.unsent = true;
+    if (m_editHeldCallback)
+    {
+      m_editHeldCallback();
+    }
+
     return;
   }
 
@@ -417,12 +427,36 @@ bool ObjectInspector::sendGestureResult(const PendingEdit& edit) const
   }
 
   const auto component = edit.component.lock();
-  if (component && m_editCallback)
+  if (!component)
+  {
+    return false;
+  }
+
+  // What is sent is what the history records, so a change that arrived during the gesture loses to it.
+  if (ComponentSnapshot(*component).comparable() != edit.after.comparable())
+  {
+    component->loadFromJSON(edit.after.full());
+  }
+
+  if (m_editCallback)
   {
     m_editCallback(edit.objectUUID, component);
   }
 
-  return component != nullptr;
+  return true;
+}
+
+void ObjectInspector::warnOfDroppedEdits(const std::span<const PendingEdit> edits)
+{
+  const auto dropped = [](const PendingEdit& edit) {
+    return edit.unsent && edit.component.expired() && edit.before.comparable() != edit.after.comparable();
+  };
+
+  if (std::ranges::any_of(edits, dropped))
+  {
+    Log::warn(LogCategory::editor, "A change to a component was dropped: the component was replaced or removed "
+                                   "before the change could be sent");
+  }
 }
 
 void ObjectInspector::commitPendingEdit()
@@ -452,6 +486,8 @@ void ObjectInspector::commitEdit(const PendingEdit& edit) const
 {
   // A gesture that ended where it started is not an edit at all - a click that dragged nowhere, or a
   // value typed back to what it was.
+  warnOfDroppedEdits({ &edit, 1 });
+
   if (sendGestureResult(edit) && m_editCommittedCallback)
   {
     m_editCommittedCallback(edit.objectUUID, edit.before.full(), edit.after.full());
@@ -480,6 +516,8 @@ void ObjectInspector::commitPendingMultiEdit()
 
 void ObjectInspector::commitEdits(const std::vector<PendingEdit>& pending) const
 {
+  warnOfDroppedEdits(pending);
+
   std::vector<edits::EditCommand> commands;
   for (const auto& edit : pending)
   {

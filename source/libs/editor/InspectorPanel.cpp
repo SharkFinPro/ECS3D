@@ -72,6 +72,11 @@ void InspectorPanel::setGestureEndedCallback(std::function<void()> callback)
   m_objectInspector->setGestureEndedCallback(std::move(callback));
 }
 
+void InspectorPanel::setEditHeldCallback(std::function<void()> callback)
+{
+  m_objectInspector->setEditHeldCallback(std::move(callback));
+}
+
 void InspectorPanel::setSceneEditCallback(SceneEditCallback callback)
 {
   m_objectInspector->setSceneEditCallback(std::move(callback));
@@ -100,6 +105,12 @@ void InspectorPanel::setAssetReferenceCountCallback(std::function<int(const uuid
 void InspectorPanel::setUpdatePrefabBodyCallback(std::function<void(const uuids::uuid& assetUUID, const std::string& name, const std::string& body)> callback)
 {
   m_assetInspector->setUpdatePrefabBodyCallback(std::move(callback));
+}
+
+void InspectorPanel::commitPendingEdit()
+{
+  m_objectInspector->commitPendingEdit();
+  m_assetInspector->commitPendingEdit();
 }
 
 bool InspectorPanel::hasUnsentEdit() const

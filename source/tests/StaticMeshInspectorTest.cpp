@@ -7,13 +7,19 @@
 #include <ObjectInspector.h>
 #include <Protocol.h>
 #include <Replication.h>
+#include <RingBufferSink.h>
+#include <SceneControlRequest.h>
+#include <UnsavedChanges.h>
 #include <objects/Object.h>
 #include <objects/ObjectManager.h>
 #include <objects/components/collisions/StaticMeshCollider.h>
+#include <Log.h>
+#include <edits/PlaySessionHistory.h>
 #include <glm/vec3.hpp>
 #include <imgui.h>
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdio>
 #include <map>
@@ -76,10 +82,14 @@ namespace {
       m_inspector.setMultiEditCommittedCallback([this](std::vector<edits::EditCommand> commands) {
         m_commands = std::move(commands);
       });
+      m_inspector.setEditHeldCallback([this] { m_unsaved.beginUncommittedEdit(); });
+      m_inspector.setGestureEndedCallback([this] { m_unsaved.endUncommittedEdit(); });
+      Log::addSink(m_log);
     }
 
     void TearDown() override
     {
+      Log::removeSink(m_log);
       ImGui::DestroyContext(m_context);
     }
 
@@ -148,6 +158,31 @@ namespace {
       renderFrame();
     }
 
+    [[nodiscard]] std::ptrdiff_t droppedWarnings() const
+    {
+      return std::ranges::count_if(m_log->snapshot(), [](const auto& entry) {
+        return entry.level == LogLevel::warn && entry.message.contains("was dropped");
+      });
+    }
+
+    void recordInto(edits::PlaySessionHistory& history)
+    {
+      m_inspector.setEditCommittedCallback(
+        [&history](const uuids::uuid& uuid, const nlohmann::json& before, const nlohmann::json& after) {
+          history.current().record(edits::EditCommand::componentEdit(uuid, before, after));
+        });
+    }
+
+    ImVec2 dragBack(ImVec2 at, const int frames)
+    {
+      for (int i = 0; i < frames; ++i)
+      {
+        at.x -= 3.0f;
+        mouse(at, true);
+      }
+      return at;
+    }
+
     // Holds the drag widget and moves it, a frame for each step. Returns where the mouse is.
     ImVec2 startDrag(const int frames)
     {
@@ -197,6 +232,8 @@ namespace {
     std::map<uuids::uuid, nlohmann::json> m_sent;
     std::vector<Commit> m_committed;
     std::vector<edits::EditCommand> m_commands;
+    UnsavedChanges m_unsaved;
+    std::shared_ptr<RingBufferSink> m_log = std::make_shared<RingBufferSink>();
   };
 }
 
@@ -239,14 +276,12 @@ TEST_F(StaticMeshInspectorTest, ADragBackToTheStartSendsNothing)
   const auto room = addCollider("Room", 2);
   show({ room });
 
-  const ImVec2 at = startDrag(10);
-  ImVec2 back = at;
-  for (int i = 0; i < 10; ++i)
-  {
-    back.x -= 3.0f;
-    mouse(back, true);
-  }
-  release(back);
+  const ImVec2 at = dragBack(startDrag(10), 10);
+  EXPECT_TRUE(m_unsaved.isDirty(0));
+  release(at);
+
+  EXPECT_FALSE(m_unsaved.isDirty(0));
+  EXPECT_EQ(droppedWarnings(), 0);
 
   EXPECT_EQ(m_sends, 0);
   EXPECT_TRUE(m_committed.empty());
@@ -303,6 +338,86 @@ TEST_F(StaticMeshInspectorTest, AColliderRemovedMidDragIsNeitherSentNorRecorded)
 
   EXPECT_EQ(m_sends, 0);
   EXPECT_TRUE(m_committed.empty());
+  EXPECT_FALSE(m_unsaved.isDirty(0));
+  EXPECT_EQ(droppedWarnings(), 1);
+}
+
+TEST_F(StaticMeshInspectorTest, ASelectionReplacedMidDragWarnsOnce)
+{
+  const auto first = addCollider("First", 2);
+  const auto second = addCollider("Second", 2, 1.0f);
+  show({ first, second });
+
+  const ImVec2 at = startDrag(10);
+  first->removeComponent(meshColliderOf(first));
+  second->removeComponent(meshColliderOf(second));
+  m_inspector.commitPendingEdit();
+
+  EXPECT_EQ(droppedWarnings(), 1);
+  EXPECT_EQ(m_sends, 0);
+  static_cast<void>(at);
+}
+
+TEST_F(StaticMeshInspectorTest, AHeldDragIsAnUnsavedChange)
+{
+  const auto room = addCollider("Room", 2);
+  show({ room });
+  EXPECT_FALSE(m_unsaved.isDirty(0));
+
+  static_cast<void>(startDrag(5));
+
+  EXPECT_TRUE(m_unsaved.isDirty(0));
+}
+
+TEST_F(StaticMeshInspectorTest, AStartSendsAHeldDragAndRecordsItBeforeTheHistoriesSwap)
+{
+  const auto room = addCollider("Room", 2);
+  show({ room });
+  edits::PlaySessionHistory history;
+  static_cast<void>(history.observeStatus(SceneStatus::stopped));
+  const auto authored = history.authoredPosition();
+  recordInto(history);
+
+  static_cast<void>(startDrag(5));
+  int sendsAtControl = -1;
+  const bool swapped = requestSceneControl(net::SceneControlOp::start, history,
+    [this] { m_inspector.commitPendingEdit(); }, [&] { sendsAtControl = m_sends; });
+
+  EXPECT_TRUE(swapped);
+  EXPECT_EQ(sendsAtControl, 1);
+  EXPECT_NE(history.authoredPosition(), authored);
+  EXPECT_FALSE(history.current().canUndo());
+}
+
+TEST_F(StaticMeshInspectorTest, AStopSendsAHeldDragAheadOfItself)
+{
+  const auto room = addCollider("Room", 2);
+  show({ room });
+  edits::PlaySessionHistory history;
+  static_cast<void>(history.observeStatus(SceneStatus::running));
+  recordInto(history);
+
+  static_cast<void>(startDrag(5));
+  int sendsAtControl = -1;
+  static_cast<void>(requestSceneControl(net::SceneControlOp::stop, history,
+    [this] { m_inspector.commitPendingEdit(); }, [&] { sendsAtControl = m_sends; }));
+
+  EXPECT_EQ(sendsAtControl, 1);
+}
+
+TEST_F(StaticMeshInspectorTest, AHeldDragIsSentAsItIsRecorded)
+{
+  const auto room = addCollider("Room", 2);
+  show({ room });
+
+  const ImVec2 at = startDrag(10);
+  meshColliderOf(room)->setRenderCollider(true);
+  release(at);
+
+  ASSERT_EQ(m_committed.size(), 1u);
+  EXPECT_EQ(m_sends, 1);
+  EXPECT_EQ(m_sent[room->getUUID()], m_committed.front().after);
+  EXPECT_EQ(meshColliderOf(room)->serialize(), m_committed.front().after);
 }
 
 TEST_F(StaticMeshInspectorTest, DISABLED_DragBytes)

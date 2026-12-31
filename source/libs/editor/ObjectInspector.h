@@ -10,6 +10,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -56,6 +57,9 @@ public:
   void setMultiEditCommittedCallback(MultiEditCommittedCallback callback);
 
   void setGestureEndedCallback(GestureEndedCallback callback);
+
+  // Fires for a frame of a gesture that changed a component and sent nothing, so the change is not lost unnoticed.
+  void setEditHeldCallback(std::function<void()> callback);
 
   void setSceneEditCallback(SceneEditCallback callback);
 
@@ -111,6 +115,7 @@ private:
   MultiEditCommittedCallback m_multiEditCommittedCallback;
   GestureEndedCallback m_gestureEndedCallback;
   SceneEditCallback m_sceneEditCallback;
+  std::function<void()> m_editHeldCallback;
   ModelShapeReader m_modelShapeReader;
 
   // The edit being gathered: which component is moving and what it looked like before the gesture
@@ -221,6 +226,9 @@ private:
   // Sends what a finished gesture still holds back. False when there is nothing to record: it ended where it
   // started, or its component went before it could be sent.
   [[nodiscard]] bool sendGestureResult(const PendingEdit& edit) const;
+
+  // Once for the gesture, however many of its edits lost their component before they could be sent.
+  static void warnOfDroppedEdits(std::span<const PendingEdit> edits);
 
   // Report one finished gesture: a single object's, or a multi-selection's.
   void commitEdit(const PendingEdit& edit) const;
