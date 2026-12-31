@@ -66,6 +66,7 @@ namespace {
     collider.setLayer(5);
     collider.setMask(0x21u);
     collider.setBounciness(0.7f);
+    collider.setMaterial(*uuids::uuid::from_string("87654321-4321-4321-4321-cba987654321"));
   }
 
   net::Message packed(const StaticMeshCollider& collider)
@@ -117,6 +118,7 @@ namespace {
     message.write(uint32_t{ 0 });
     message.write(uint32_t{ 1 });
     message.write(bounciness);
+    message.write(uuids::uuid{});
     return message;
   }
 }
@@ -197,6 +199,7 @@ TEST(StaticMeshCollider, KeepsItsMeshAndSettingsThroughJsonAndTheWire)
   EXPECT_EQ(json.at("triangleCount"), 1);
   EXPECT_EQ(json.at("mesh"), encodedMesh(positions, indices));
   EXPECT_EQ(json.at("bounciness"), 0.7f);
+  EXPECT_EQ(json.at("material"), "87654321-4321-4321-4321-cba987654321");
 
   auto [loadedObject, loaded] = makeCollider(false);
   loaded->loadFromJSON(json);

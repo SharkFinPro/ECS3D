@@ -219,6 +219,7 @@ collides with it or finds it in a scene query yet.
 | `mesh` | string | | `""` | Base64 of little-endian data: x, y, z of each vertex as 32-bit floats, then three 32-bit unsigned vertex indices per triangle. |
 | `sourceModel` | uuid | | none | The model the mesh was built from. |
 | `bounciness` | number | 0 to 1 | `0` | Share of the approach speed a contact keeps. A pair takes the larger. |
+| `material` | uuid | | none | A `physicsMaterials` entry. It replaces `bounciness` and the body's `friction` at this collider's contacts. |
 
 A triangle's front is the side it is counter-clockwise from. With `vertexCount` 0, `triangleCount` 0 and an empty
 `mesh` there is no mesh. A mesh that does not match its counts, names a vertex it does not have or holds a

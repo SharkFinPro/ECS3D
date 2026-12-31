@@ -16,6 +16,7 @@
 #include "objects/components/collisions/ConvexMeshCollider.h"
 #include "objects/components/collisions/CylinderCollider.h"
 #include "objects/components/collisions/SphereCollider.h"
+#include "objects/components/collisions/StaticMeshCollider.h"
 #include "objects/components/collisions/Terrain.h"
 #include "scenes/SceneManager.h"
 
@@ -54,7 +55,7 @@ namespace {
   std::vector<std::shared_ptr<Collider>> everyShape()
   {
     return { std::make_shared<BoxCollider>(), std::make_shared<SphereCollider>(), std::make_shared<CapsuleCollider>(),
-             std::make_shared<CylinderCollider>(), std::make_shared<ConvexMeshCollider>() };
+             std::make_shared<CylinderCollider>(), std::make_shared<ConvexMeshCollider>(), std::make_shared<StaticMeshCollider>() };
   }
 }
 
