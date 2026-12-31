@@ -1,5 +1,6 @@
 #include "ShapeCast.h"
 #include "QueryInternal.h"
+#include "TerrainCast.h"
 #include "../collisions/NarrowPhase.h"
 #include "../collisions/TerrainContact.h"
 #include <objects/Object.h>
@@ -13,6 +14,7 @@
 #include <glm/geometric.hpp>
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace queryDetail {
   namespace {
@@ -24,36 +26,6 @@ namespace queryDetail {
     constexpr float overshoot = 2e-3f;
     // A contact normal may lean this far along the cast, as a grazing one does.
     constexpr float grazingLean = 0.01f;
-
-    struct Span {
-      float enter;
-      float exit;
-    };
-
-    // The stretch of the ray, up to maxDistance, inside the box.
-    [[nodiscard]] std::optional<Span> clipRay(const glm::vec3& origin, const glm::vec3& dir, const float maxDistance,
-                                              const glm::vec3& low, const glm::vec3& high)
-    {
-      Span span{ 0.0f, maxDistance };
-      for (int axis = 0; axis < 3; ++axis)
-      {
-        if (std::abs(dir[axis]) < 1e-8f)
-        {
-          if (origin[axis] < low[axis] || origin[axis] > high[axis])
-          {
-            return std::nullopt;
-          }
-          continue;
-        }
-
-        const float first = (low[axis] - origin[axis]) / dir[axis];
-        const float second = (high[axis] - origin[axis]) / dir[axis];
-        span.enter = std::max(span.enter, std::min(first, second));
-        span.exit = std::min(span.exit, std::max(first, second));
-      }
-
-      return span.enter <= span.exit ? std::optional(span) : std::nullopt;
-    }
 
     [[nodiscard]] bool boundsMeet(const BoundingBox& a, const BoundingBox& b)
     {
@@ -140,7 +112,30 @@ namespace queryDetail {
       return probe.kind() == QueryShape::Kind::sphere && round ? castRound(probe, target, dir, stretch)
                                                                : castSupport(probe, target, dir, stretch);
     }
+  }
 
+  std::optional<Span> clipRay(const glm::vec3& origin, const glm::vec3& dir, const float maxDistance,
+                              const glm::vec3& low, const glm::vec3& high)
+  {
+    Span span{ 0.0f, maxDistance };
+    for (int axis = 0; axis < 3; ++axis)
+    {
+      if (std::abs(dir[axis]) < 1e-8f)
+      {
+        if (origin[axis] < low[axis] || origin[axis] > high[axis])
+        {
+          return std::nullopt;
+        }
+        continue;
+      }
+
+      const float first = (low[axis] - origin[axis]) / dir[axis];
+      const float second = (high[axis] - origin[axis]) / dir[axis];
+      span.enter = std::max(span.enter, std::min(first, second));
+      span.exit = std::min(span.exit, std::max(first, second));
+    }
+
+    return span.enter <= span.exit ? std::optional(span) : std::nullopt;
   }
 
   ShapeProbe::ShapeProbe(const QueryShape::Kind kind)
@@ -233,14 +228,14 @@ namespace queryDetail {
   std::optional<ShapeContact> castShape(ShapeProbe& probe, const std::shared_ptr<Collider>& collider,
                                         const Transform& transform, const glm::vec3& dir, const float maxDistance)
   {
-    if (collider->isTerrain())
-    {
-      return std::nullopt;
-    }
-
     if (shapeOverlaps(probe, collider, transform))
     {
       return ShapeContact{ probe.center(), -dir, 0.0f };
+    }
+
+    if (collider->isTerrain())
+    {
+      return castAtTerrain(probe, collider, transform, dir, maxDistance);
     }
 
     return castAtCollider(probe, *collider, dir, maxDistance);
