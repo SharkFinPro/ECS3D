@@ -1231,6 +1231,12 @@ void CollisionSystem::wakeChangedSleepers(const float dt)
 
 void CollisionSystem::wakeKinematicNeighbors(const float dt)
 {
+  const auto kinematic = [](const CollisionEdge& edge) { return edge.body && edge.body->isKinematic(); };
+  if (m_kinematicColliders.empty() && std::ranges::none_of(m_collisionEdges, kinematic))
+  {
+    return;
+  }
+
   // Collected once, so each moving kinematic collider looks through the sleepers alone.
   std::vector<const CollisionEdge*> sleepers;
   for (const auto& edge : m_collisionEdges)
@@ -1244,7 +1250,7 @@ void CollisionSystem::wakeKinematicNeighbors(const float dt)
   std::unordered_map<const Collider*, RestedCollider> now;
   for (const auto& edge : m_collisionEdges)
   {
-    if (!edge.body || !edge.body->isKinematic())
+    if (!kinematic(edge))
     {
       continue;
     }
