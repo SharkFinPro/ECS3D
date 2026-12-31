@@ -21,7 +21,7 @@ namespace {
 
   bool isNameKeyed(const AssetType type)
   {
-    return type == AssetType::Prefab || type == AssetType::ParticleEffect || type == AssetType::Scene;
+    return carriesBody(type) || type == AssetType::Scene;
   }
 
   // The record an applied addAsset left behind, which keeps an older uuid when the name or class already had one.

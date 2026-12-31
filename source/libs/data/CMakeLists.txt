@@ -78,6 +78,8 @@ add_library(${PROJECT_NAME}
   assets/AssetRecordValidation.h
   assets/AssetRegistry.cpp
   assets/AssetRegistry.h
+  assets/PhysicsMaterial.cpp
+  assets/PhysicsMaterial.h
   assets/ScriptClassAssets.cpp
   assets/ScriptClassAssets.h
   edits/AssetWireType.h
@@ -269,6 +271,8 @@ add_library(${PROJECT_NAME}
   objects/components/collisions/QuickHull.h
   objects/components/collisions/MeshFaces.cpp
   objects/components/collisions/MeshFaces.h
+  objects/components/collisions/MeshOutline.cpp
+  objects/components/collisions/MeshOutline.h
   objects/components/collisions/TriangleEdges.cpp
   objects/components/collisions/TriangleEdges.h
   objects/components/collisions/TriangleMesh.cpp
