@@ -85,6 +85,8 @@ namespace {
     float gravity = -4.5f;
     glm::vec3 angularVelocity{ -1.0f, 0.5f, 2.0f };
     float mass = 7.5f;
+    float linearDamping = 0.25f;
+    float angularDamping = 1.25f;
   };
 
   net::Message packedRigidBody(const RigidBodyFields& fields)
@@ -97,6 +99,8 @@ namespace {
     message.write(fields.gravity);
     message.write(fields.angularVelocity);
     message.write(fields.mass);
+    message.write(fields.linearDamping);
+    message.write(fields.angularDamping);
     return message;
   }
 
@@ -116,6 +120,8 @@ namespace {
     EXPECT_FLOAT_EQ(rigidBody.getFriction(), expected.friction) << what;
     EXPECT_FLOAT_EQ(rigidBody.getGravity(), expected.gravity) << what;
     EXPECT_FLOAT_EQ(rigidBody.getMass(), expected.mass) << what;
+    EXPECT_FLOAT_EQ(rigidBody.getLinearDamping(), expected.linearDamping) << what;
+    EXPECT_FLOAT_EQ(rigidBody.getAngularDamping(), expected.angularDamping) << what;
     EXPECT_EQ(rigidBody.getDoGravity(), expected.doGravity) << what;
   }
 
@@ -128,6 +134,8 @@ namespace {
     next.gravity = -1.0f;
     next.angularVelocity = { 8.0f, 8.0f, 8.0f };
     next.mass = 20.0f;
+    next.linearDamping = 3.0f;
+    next.angularDamping = 4.0f;
     return next;
   }
 
@@ -294,6 +302,14 @@ TEST(NonFiniteValues, RigidBodySettersIgnoreThem)
   expectFloatSetterIgnoresNonFinite("RigidBody gravity", -9.81f,
     [&](const float value) { rigidBody.setGravity(value); },
     [&] { return rigidBody.getGravity(); });
+
+  expectFloatSetterIgnoresNonFinite("RigidBody linear damping", 0.3f,
+    [&](const float value) { rigidBody.setLinearDamping(value); },
+    [&] { return rigidBody.getLinearDamping(); });
+
+  expectFloatSetterIgnoresNonFinite("RigidBody angular damping", 1.5f,
+    [&](const float value) { rigidBody.setAngularDamping(value); },
+    [&] { return rigidBody.getAngularDamping(); });
 }
 
 TEST(NonFiniteValues, RigidBodyUnpackRefusesANonFiniteVelocity)
@@ -321,6 +337,14 @@ TEST(NonFiniteValues, RigidBodyUnpackRefusesANonFiniteGravity)
 TEST(NonFiniteValues, RigidBodyUnpackRefusesANonFiniteMass)
 {
   expectUnpackRefusesNonFinite("mass", [](RigidBodyFields& fields, const float value) { fields.mass = value; });
+}
+
+TEST(NonFiniteValues, RigidBodyUnpackRefusesANonFiniteDamping)
+{
+  expectUnpackRefusesNonFinite("linear damping",
+    [](RigidBodyFields& fields, const float value) { fields.linearDamping = value; });
+  expectUnpackRefusesNonFinite("angular damping",
+    [](RigidBodyFields& fields, const float value) { fields.angularDamping = value; });
 }
 
 TEST(NonFiniteValues, RigidBodyLoadFromJsonDropsNonFiniteInsteadOfThrowing)

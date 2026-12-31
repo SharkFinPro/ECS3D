@@ -51,6 +51,13 @@ public:
   [[nodiscard]] float getFriction() const;
   void setFriction(float friction);
 
+  // The share per second that slows a body: each tick scales its velocity (or spin) by exp(-damping * dt).
+  [[nodiscard]] float getLinearDamping() const;
+  void setLinearDamping(float damping);
+
+  [[nodiscard]] float getAngularDamping() const;
+  void setAngularDamping(float damping);
+
   [[nodiscard]] float getGravity() const;
   void setGravity(float gravity);
 
@@ -137,6 +144,8 @@ private:
   ComponentVariable<float> m_gravity{-9.81f};
   ComponentVariable<glm::vec3> m_angularVelocity{glm::vec3(0)};
   ComponentVariable<float> m_mass{10.0f};
+  ComponentVariable<float> m_linearDamping{0.0f};
+  ComponentVariable<float> m_angularDamping{0.5f};
 
   bool m_falling = true;
   bool m_nextFalling = true;
