@@ -197,6 +197,8 @@ add_executable(${PROJECT_NAME}
   SupportFacesTest.cpp
   SceneQueryTest.cpp
   SceneQueryTreeTest.cpp
+  ShapeQueryRandomTest.cpp
+  ShapeQueryTest.cpp
   ColliderWorldTransformTest.cpp
   StaticMeshColliderTest.cpp
   TriangleMeshTest.cpp
@@ -217,6 +219,7 @@ add_executable(${PROJECT_NAME}
   ModelThumbnailTest.cpp
   ModelSurfaceTest.cpp
   TransformRigidBodyBindingsTest.cpp
+  RigidBodyDampingTest.cpp
   ObjectHandlesTest.cpp
   LightRendererTest.cpp
   ParticleEmitterTest.cpp
