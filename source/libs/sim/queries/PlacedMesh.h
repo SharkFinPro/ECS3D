@@ -15,7 +15,7 @@
 #include <optional>
 #include <utility>
 
-// A static mesh collider's triangles in the world, for the mesh queries; not part of the query interface.
+// What MeshQueries.cpp and MeshShapeQueries.cpp share; not part of the query interface.
 namespace meshQueries::detail {
   // Of the world coordinates involved, to cover the rounding of a query and of the triangles it is tested against.
   constexpr float roundingPad = 2e-6f;

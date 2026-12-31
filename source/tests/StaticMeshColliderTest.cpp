@@ -326,21 +326,6 @@ TEST(StaticMeshCollider, ItsObjectsRigidBodyIsIgnoredAndNothingCollidesWithIt)
   expectNear(fixtures::positionOf(inside), { 0, 0.5f, 0 });
 }
 
-TEST(StaticMeshCollider, NoShapeCastMeetsItYet)
-{
-  const auto scene = fixtures::makeScene();
-  const auto mesh = fixtures::addObject(scene, "Mesh");
-  auto collider = std::make_shared<StaticMeshCollider>();
-  mesh->addComponent(collider);
-  ASSERT_TRUE(collider->setMesh(positions, indices));
-
-  for (const auto& shape : { shapeFixtures::sphereShape({ 0.5f, 5, 0 }), shapeFixtures::boxShape({ 0.5f, 5, 0 }),
-                             shapeFixtures::capsuleShape({ 0.5f, 5, 0 }) })
-  {
-    EXPECT_FALSE(shapeFixtures::cast(scene, shape, { 0, -1, 0 }).has_value());
-  }
-}
-
 namespace {
   // A bumpy grid.
   std::pair<std::vector<glm::vec3>, std::vector<uint32_t>> hundredThousandTriangles()

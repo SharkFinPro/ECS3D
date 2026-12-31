@@ -106,6 +106,51 @@ namespace {
     });
   }
 
+  // The first distance at which the body touches, found by stepping: as far as nothing can be met for a round shape.
+  std::optional<double> firstTouch(const Body& body, const Triangles& triangles, const glm::dvec3& dir,
+                                   const double limit)
+  {
+    double before = 0.0;
+    for (double t = 0.0; t <= limit;)
+    {
+      double step = 0.01;
+      bool met = false;
+      if (body.box)
+      {
+        met = touches(body, triangles, dir * t, 0.0);
+      }
+      else
+      {
+        double nearest = std::numeric_limits<double>::max();
+        for (const auto& triangle : triangles)
+        {
+          nearest = std::min(nearest, clearance(body, triangle, dir * t));
+        }
+        met = nearest <= 1e-6;
+        step = std::max(nearest, 1e-3);
+      }
+      if (met)
+      {
+        return body.box ? before : t;
+      }
+      before = t;
+      t += step;
+    }
+
+    return std::nullopt;
+  }
+
+  // That the hit is where the shape, moved there, first touches, and its point and normal make sense.
+  void expectATouch(const Body& body, const Triangles& triangles, const QueryHit& hit, const glm::vec3& direction)
+  {
+    const glm::dvec3 moved = glm::dvec3(direction) * static_cast<double>(hit.distance);
+    EXPECT_TRUE(touches(body, triangles, moved, 2e-3));
+    EXPECT_FALSE(touches(body, triangles, moved - glm::dvec3(direction) * 0.01, -2e-3));
+    EXPECT_LT(bruteDistance(triangles, glm::dvec3(hit.point)), 2e-3);
+    EXPECT_LT(glm::dot(hit.normal, direction), 0.011f);
+    EXPECT_NEAR(glm::length(hit.normal), 1.0f, 1e-3f);
+  }
+
   QueryShape randomShape(Draw& draw, const int kind, const glm::vec3& center)
   {
     const glm::vec3 rotation = draw.vector(-180.0f, 180.0f);
@@ -148,4 +193,52 @@ TEST(StaticMeshShapeQueryTest, RandomOverlapsAgreeWithALoopOverEveryTriangle)
   }
   EXPECT_GT(hits, 200);
   EXPECT_LT(hits, 1000);
+}
+
+TEST(StaticMeshShapeQueryTest, RandomCastsOntoABumpyMeshStopWhereSteppingDoes)
+{
+  Draw draw{ std::mt19937(12u) };
+  int hits = 0;
+  for (int round = 0; round < 12; ++round)
+  {
+    const auto scene = fixtures::makeScene();
+    const Geometry geometry = grid(6, draw, 1.0f);
+    const Placing placing = randomPlacing(draw);
+    addMesh(scene, geometry, placing);
+    const Triangles triangles = worldTriangles(geometry, placing);
+    const glm::dmat4 matrix = matrixOf(placing);
+    const auto placed = [&](const glm::vec3& local) { return glm::vec3(matrix * glm::dvec4(local, 1.0)); };
+    // The front is the side the mesh's own y points to.
+    const glm::dvec3 across = glm::cross(glm::dvec3(matrix[2]), glm::dvec3(matrix[0]));
+    const glm::vec3 front = glm::normalize(glm::vec3(across))
+                            * (glm::dot(across, glm::dvec3(matrix[1])) < 0.0 ? -1.0f : 1.0f);
+    for (int query = 0; query < 15; ++query)
+    {
+      const glm::vec3 over = placed({ draw.between(1, 5), 0.5f, draw.between(1, 5) });
+      const glm::vec3 aim = placed({ draw.between(1, 5), 0.5f, draw.between(1, 5) });
+      const float height = 3.0f * std::abs(placing.scale.y) + 4.0f;
+      const glm::vec3 start = over + front * height;
+      const glm::vec3 direction = glm::normalize(aim - start);
+      const QueryShape shape = randomShape(draw, query % 3, start);
+      const Body body = bodyOf(shape);
+      if (touches(body, triangles, glm::dvec3(0), 1e-3))
+      {
+        continue;
+      }
+      SCOPED_TRACE(std::to_string(round) + " " + std::to_string(query));
+      const auto hit = cast(scene, shape, direction, 40.0f);
+      const auto expected = firstTouch(body, triangles, glm::dvec3(direction), 40.0);
+      if (expected)
+      {
+        ASSERT_TRUE(hit.has_value()) << *expected;
+        EXPECT_LE(hit->distance, *expected + 0.02);
+      }
+      if (hit)
+      {
+        ++hits;
+        expectATouch(body, triangles, *hit, direction);
+      }
+    }
+  }
+  EXPECT_GT(hits, 100);
 }

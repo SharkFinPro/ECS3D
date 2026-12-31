@@ -494,9 +494,14 @@ ray test is watertight, so a ray along a shared edge or through a shared vertex 
 tie between triangles goes to the lower index. Under a zero scale that turns a triangle into a line, a ray does not meet it. A sphere overlaps when any triangle comes within its radius, from
 either side. Its bounds in the query tree are those of its triangles' box in the world.
 
-`overlapShape` with a box or capsule (`queries/MeshShapeQueries`) tests each triangle near the shape exactly, from
-either side: a box by the separating axes, a capsule by the distance from its core to the triangle. Shape casts do not
-meet a mesh yet.
+`overlapShape` and `shapeCast` (`queries/MeshShapeQueries`) take each triangle near the shape or its path exactly: a
+box by the separating axes over the whole cast, a sphere as a ray against the triangle rounded by its radius, and a
+capsule as the same ray against the prism the triangle sweeps along the capsule's core. A shape that touches a
+triangle from either side overlaps, so a cast from there hits at distance 0. Otherwise a cast meets fronts only, as a
+ray does: it passes through a triangle it comes at from behind, and one it moves away from the back of, so a cast
+slightly upward does not meet the rim of an open sheet from above. Among triangles touched at once the one squarest to
+the contact answers, which keeps a flat floor's normal at its shared edges and corners. Contacts for bodies are not
+part of this.
 
 Every object carries its own copy of its mesh in a file and in a snapshot, however many share one in memory: 100 copies
 of a 100,000 triangle mesh make 240 MB of project file. A message over `TransportBackend.MaxMessageBytes` (64 MiB,
