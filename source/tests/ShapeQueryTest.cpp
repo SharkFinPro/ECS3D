@@ -25,8 +25,8 @@ namespace {
   enum class Target { sphere, box, capsule, cylinder, hull, terrain };
 
   struct Placed {
-    std::shared_ptr<Object> object;
-    std::shared_ptr<terrain::TerrainVolume> volume;
+    // The volume is set for the terrain alone, which only borrows it.
+    Ground target;
     // Highest point, above which the probes start.
     glm::vec3 top;
   };
@@ -35,12 +35,11 @@ namespace {
   {
     if (target == Target::terrain)
     {
-      const auto ground = addGround(scene);
-      return { ground.object, ground.volume, { 30, terrainHeight, 30 } };
+      return { addGround(scene), { 30, terrainHeight, 30 } };
     }
     if (target == Target::box)
     {
-      return { addBox(scene, glm::vec3(0)), nullptr, { 0, 1, 0 } };
+      return { { addBox(scene, glm::vec3(0)) }, { 0, 1, 0 } };
     }
 
     const auto object = fixtures::addObject(scene, "Target", glm::vec3(0));
@@ -48,16 +47,16 @@ namespace {
     {
       case Target::sphere:
         fixtures::addSphereCollider(object, 1.0f);
-        return { object, nullptr, { 0, 1, 0 } };
+        return { { object }, { 0, 1, 0 } };
       case Target::capsule:
         fixtures::addCapsuleCollider(object, 1.0f, 4.0f);
-        return { object, nullptr, { 0, 2, 0 } };
+        return { { object }, { 0, 2, 0 } };
       case Target::cylinder:
         fixtures::addCylinderCollider(object, 1.0f, 2.0f);
-        return { object, nullptr, { 0, 1, 0 } };
+        return { { object }, { 0, 1, 0 } };
       default:
         object->addComponent(std::make_shared<ConvexMeshCollider>());
-        return { object, nullptr, { 0, 1, 0 } };
+        return { { object }, { 0, 1, 0 } };
     }
   }
 
@@ -99,7 +98,7 @@ TEST(ShapeQueryTest, EveryShapeCastsDownOntoEveryCollider)
       {
         const auto hit = cast(scene, shape, down, length);
         expectHit(hit, 8.0f - reach, up, placed.top.y);
-        EXPECT_EQ(hit.value_or(QueryHit{}).object, placed.object->getUUID());
+        EXPECT_EQ(hit.value_or(QueryHit{}).object, placed.target.object->getUUID());
       }
 
       EXPECT_FALSE(cast(scene, shape, down, 8.0f - reach - 0.05f).has_value());
