@@ -1,4 +1,5 @@
 #include "EditorApp.h"
+#include <ModelPreview.h>
 #include <ObjectGUIManager.h>
 #include <scenes/SceneManager.h>
 #include <scenes/SceneAsset.h>
@@ -72,7 +73,7 @@ void EditorApp::handlePicking()
   click.sceneHovered = mousePicker->canMousePick();
   click.gizmoCaptured = m_viewportGizmo->capturesMouseAt({ io.MousePos.x, io.MousePos.y });
   click.toolOwnsMouse = m_terrainTool.active();
-  click.otherViewHovered = m_particlePreviewView && m_particlePreviewView->isHovered();
+  click.otherViewHovered = m_particlePanelView.isHovered() || m_modelPreview->preview().isHovered();
 
   m_mouseWasPressed = pressed;
 

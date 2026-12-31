@@ -20,7 +20,7 @@
 #include <UndoRequestGate.h>
 #include <ProjectIdentityCheck.h>
 #include <ProjectLoadTracker.h>
-#include <OrbitCamera.h>
+#include <PreviewView.h>
 #include <ParticleBridge.h>
 #include <ParticlePreviewControls.h>
 #include <ScenePreviewBoxLayout.h>
@@ -87,6 +87,7 @@ class GpuAssetCache;
 class ComponentEditor;
 class ObjectGUIManager;
 class InspectorPanel;
+class ModelPreview;
 class EditorThumbnails;
 class AssetBrowserPanel;
 class SaveUI;
@@ -252,6 +253,7 @@ private:
   std::shared_ptr<ComponentEditor> m_componentEditor;
   std::shared_ptr<ObjectGUIManager> m_objectGUIManager;
   std::shared_ptr<InspectorPanel> m_inspectorPanel;
+  std::shared_ptr<ModelPreview> m_modelPreview;
   std::shared_ptr<AssetBrowserPanel> m_assetBrowser;
   std::unique_ptr<EditorThumbnails> m_thumbnails;
   std::shared_ptr<SaveUI> m_saveUI;
@@ -373,11 +375,9 @@ private:
 
   // The Particle Preview panel: a second view that shows one effect alone. It exists only while the panel is open,
   // and the scene is masked out of it while it does. The state is the editor's own and is never sent anywhere.
-  std::shared_ptr<vke::View> m_particlePreviewView;
+  PreviewView m_particlePanelView;
   bool m_particlePreviewPanelOpen = false;
-  OrbitCamera m_particlePreviewCamera;
   ParticlePreviewControls m_particlePanelControls;
-  bool m_particlePreviewOrbiting = false;
   uint32_t m_serverNodesEpoch = 0;
 
   // The player slot the server bound this connection's input to (-1 until it says). Changes only when the
@@ -774,9 +774,12 @@ private:
   void drawParticlePreviewControls(ParticlePreviewControls& controls,
                                    const std::optional<ParticlePreviewStatus>& status);
 
-  // Creates or destroys the Particle Preview view to match the panel, and masks the scene out of it. Runs before
-  // the frame's first render submission.
+  // Creates or destroys the Particle Preview view to match the panel.
   void syncParticlePreviewView();
+
+  // Opens and closes the preview views, then masks the scene out of all that are live. Runs before the frame's first
+  // render submission.
+  void syncPreviewViews();
 
   // The effect the panel shows: the selected effect asset, else the effect of the selected object's emitter.
   [[nodiscard]] std::optional<uuids::uuid> particlePreviewEffect(const ObjectManager* objectManager) const;
@@ -786,7 +789,6 @@ private:
 
   // The panel view's overlay: orbit and zoom input, and the controls box.
   void drawParticlePreviewPanelOverlay(const vke::ViewRect& rect);
-  void handleParticlePreviewOrbitInput(const vke::ViewRect& rect);
 
   void fillServerLane();
 

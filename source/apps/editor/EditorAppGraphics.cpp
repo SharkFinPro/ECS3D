@@ -1,5 +1,6 @@
 #include "EditorApp.h"
 #include <GraphicsQualityConversion.h>
+#include <ModelPreview.h>
 #include <RenderSystem.h>
 #include <VulkanEngine/VulkanEngine.h>
 #include <VulkanEngine/components/lighting/LightingManager.h>
@@ -72,10 +73,13 @@ void EditorApp::applyGraphicsQuality(const graphicsQualitySettings::GraphicsQual
     m_sceneView->setDirectionalShadows(shadows);
   }
 
-  // The preview shows an effect alone, so it never draws the scene's cascades.
-  if (m_particlePreviewView)
+  // The previews show one thing alone, so they never draw the scene's cascades.
+  for (const auto& view : { m_particlePanelView.view(), m_modelPreview->preview().view() })
   {
-    applyResolution(*m_particlePreviewView, quality);
+    if (view)
+    {
+      applyResolution(*view, quality);
+    }
   }
 
   m_renderSystem->setLimits(toRenderLimits(quality));

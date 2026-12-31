@@ -123,8 +123,8 @@ zero, and bursts at or after the duration or with no particles are dropped. The 
 
 **Views.** `RenderSystem::setParticleFrame` carries the scene status and the editor flags; `ClientApp` and `EditorApp`
 feed it the status they track from the server's `sceneStatus` messages. `setSceneViewMask` limits which views a scene
-submission draws in: all of them by default, and the editor masks the Particle Preview view out while the panel is
-open. `drawIsolatedParticleEffect` plays one extra instance at the origin
+submission draws in: all of them by default, and the editor masks its preview views out while they are
+open ([editor.md](editor.md)). `drawIsolatedParticleEffect` plays one extra instance at the origin
 under `isolatedParticlePlaybackFrame`, drawn only in its own view mask, which is how the Particle Preview panel shows an
 effect alone.
 
