@@ -508,22 +508,6 @@ namespace collisions {
     return touching;
   }
 
-  std::optional<glm::vec3> pushOffPoints(Collider& collider, const std::span<const glm::vec3> points)
-  {
-    const SupportShape shape(collider);
-    const SupportShape other(points);
-    Simplex simplex;
-    if (!runGjk(shape, other, simplex))
-    {
-      return std::nullopt;
-    }
-
-    const Polytope polytope(collider, collider, shape, other, simplex);
-    const glm::vec3 translation = polytope.getMinimumTranslationVector();
-
-    return translation == glm::vec3(0) ? std::nullopt : std::optional(-translation);
-  }
-
   bool approaches(Collider& collider, Collider& other, const glm::vec3& sweep)
   {
     if (isRound(collider) && isRound(other))

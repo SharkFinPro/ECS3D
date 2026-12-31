@@ -102,9 +102,6 @@ namespace collisions {
   // which need no GJK, and for a pair apart.
   [[nodiscard]] bool intersects(Collider& collider, Collider& other, std::optional<OverlapWitness>& witness);
 
-  // The least move of collider that takes it off the convex hull of the points; nullopt when they do not overlap.
-  [[nodiscard]] std::optional<glm::vec3> pushOffPoints(Collider& collider, std::span<const glm::vec3> points);
-
   // Fills every cache findContact and the contact response build lazily on a collider (box world frame, hull face
   // normals and support faces), so threads that only read the collider afterward never write it.
   void warmContactCaches(Collider& collider);

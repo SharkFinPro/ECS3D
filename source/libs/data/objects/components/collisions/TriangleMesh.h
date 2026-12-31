@@ -41,7 +41,8 @@ public:
   // The bits of TriangleEdges.h.
   [[nodiscard]] uint8_t edgeFlags(const std::size_t triangle) const { return m_edgeFlags[triangle]; }
 
-  // For edge e of the triangle, the neighbor's vertex off it, or noOppositeVertex when the edge is outer.
+  // For edge e of the triangle, the neighbor's vertex off it, or noOppositeVertex when the edge is outer or covered
+  // by other faces.
   [[nodiscard]] uint32_t oppositeVertex(const std::size_t triangle, const std::size_t edge) const
   {
     return m_opposite[3 * triangle + edge];

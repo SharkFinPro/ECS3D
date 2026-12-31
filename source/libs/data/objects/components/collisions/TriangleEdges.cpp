@@ -4,6 +4,7 @@
 #include <array>
 #include <bit>
 #include <cmath>
+#include <optional>
 #include <tuple>
 #include <unordered_map>
 #include <utility>
@@ -109,6 +110,86 @@ namespace {
     return height <= level && glm::dot(normal, other) < 0.0 ? Seam::outer : Seam::inner;
   }
 
+  // An edge of one triangle: its start, its run, and the unit directions up and off the triangle.
+  struct Rim {
+    glm::dvec3 from;
+    glm::dvec3 along;
+    glm::dvec3 normal;
+    glm::dvec3 outward;
+    double length;
+  };
+
+  using Span = std::pair<double, double>;
+
+  // The part of the rim, as fractions of it, that lies over the triangle when nudged off the rim's own side.
+  [[nodiscard]] std::optional<Span> coveredBy(const Rim& rim, const std::array<glm::dvec3, 3>& corners)
+  {
+    const glm::dvec3 normal = glm::normalize(normalOf(corners[0], corners[1], corners[2]));
+    const double tolerance = rim.length * 1.0e-4;
+    const glm::dvec3 from = rim.from + rim.outward * (tolerance * 2.0);
+    if (glm::dot(normal, rim.normal) < 1.0 - 1.0e-6 ||
+        std::abs(glm::dot(normal, rim.from - corners[0])) > tolerance ||
+        std::abs(glm::dot(normal, rim.from + rim.along - corners[0])) > tolerance)
+    {
+      return std::nullopt;
+    }
+
+    Span span{ 0.0, 1.0 };
+    for (std::size_t side = 0; side < 3; ++side)
+    {
+      const glm::dvec3 out = glm::normalize(glm::cross(corners[(side + 1) % 3] - corners[side], normal));
+      const double start = glm::dot(out, from - corners[side]) - tolerance;
+      const double rate = glm::dot(out, rim.along);
+      if (std::abs(rate) <= 1.0e-12 * rim.length)
+      {
+        span.second = start > 0.0 ? -1.0 : span.second;
+      }
+      else if (rate > 0.0)
+      {
+        span.second = std::min(span.second, -start / rate);
+      }
+      else
+      {
+        span.first = std::max(span.first, -start / rate);
+      }
+    }
+
+    return span.first < span.second ? std::optional(span) : std::nullopt;
+  }
+
+  [[nodiscard]] bool isWhole(std::vector<Span>& spans)
+  {
+    constexpr double slack = 1.0e-3;
+    std::ranges::sort(spans);
+    double reached = 0.0;
+    for (const auto& [first, second] : spans)
+    {
+      if (first > reached + slack)
+      {
+        return false;
+      }
+      reached = std::max(reached, second);
+    }
+
+    return reached >= 1.0 - slack;
+  }
+
+  [[nodiscard]] std::array<glm::dvec3, 3> cornersOf(const std::span<const glm::vec3> positions,
+                                                    const std::span<const uint32_t> indices, const std::size_t triangle)
+  {
+    return { glm::dvec3(positions[indices[3 * triangle]]), glm::dvec3(positions[indices[3 * triangle + 1]]),
+             glm::dvec3(positions[indices[3 * triangle + 2]]) };
+  }
+
+  [[nodiscard]] Rim rimOf(const std::array<glm::dvec3, 3>& corners, const std::size_t side)
+  {
+    const glm::dvec3 from = corners[side];
+    const glm::dvec3 along = corners[(side + 1) % 3] - from;
+    const glm::dvec3 normal = glm::normalize(normalOf(corners[0], corners[1], corners[2]));
+
+    return { from, along, normal, glm::normalize(glm::cross(along, normal)), glm::length(along) };
+  }
+
   void markShared(const std::span<const glm::vec3> positions, const std::span<const uint32_t> indices,
                   const Edge& first, const Edge& second, std::vector<uint8_t>& flags, std::vector<uint32_t>* opposite)
   {
@@ -156,6 +237,46 @@ bool hasArea(const glm::vec3& a, const glm::vec3& b, const glm::vec3& c)
 
   // The height over the longest edge is at least a millionth of it.
   return glm::dot(normal, normal) > 1.0e-12 * longest * longest;
+}
+
+void coverOuterEdges(const std::span<const glm::vec3> positions, const std::span<const uint32_t> indices,
+                     const TriangleTree& tree, std::vector<uint8_t>& flags)
+{
+  std::size_t budget = 8'000'000;
+  std::vector<Span> spans;
+
+  for (std::size_t edge = 0; edge < flags.size() * 3 && budget > 0; ++edge)
+  {
+    const std::size_t triangle = edge / 3;
+    const auto side = static_cast<uint32_t>(edge % 3);
+    const auto corners = cornersOf(positions, indices, triangle);
+    if ((flags[triangle] & outerEdgeBit(side)) == 0 || !hasArea(corners[0], corners[1], corners[2]))
+    {
+      continue;
+    }
+
+    const Rim rim = rimOf(corners, side);
+    TriangleBox box;
+    box.add(glm::vec3(rim.from) - static_cast<float>(rim.length * 1.0e-3));
+    box.add(glm::vec3(rim.from) + static_cast<float>(rim.length * 1.0e-3));
+    box.add(glm::vec3(rim.from + rim.along) - static_cast<float>(rim.length * 1.0e-3));
+    box.add(glm::vec3(rim.from + rim.along) + static_cast<float>(rim.length * 1.0e-3));
+
+    spans.clear();
+    tree.forEachOverlapping(box, [&](const uint32_t other)
+    {
+      budget -= budget > 0 ? 1 : 0;
+      if (const auto span = other == triangle ? std::nullopt : coveredBy(rim, cornersOf(positions, indices, other)))
+      {
+        spans.push_back(*span);
+      }
+    });
+
+    if (isWhole(spans))
+    {
+      flags[triangle] &= static_cast<uint8_t>(~outerEdgeBit(side));
+    }
+  }
 }
 
 std::vector<uint8_t> triangleEdgeFlags(const std::span<const glm::vec3> positions,

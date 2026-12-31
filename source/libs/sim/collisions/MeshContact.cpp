@@ -12,9 +12,11 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <optional>
 #include <tuple>
+#include <utility>
 
 namespace collisions {
   namespace {
@@ -24,6 +26,9 @@ namespace collisions {
     // Contacts and seams within 5 degrees of each other count as one direction.
     constexpr float sameDirectionCosine = 0.9961947f;
     constexpr float minimumContactDepth = 1e-6f;
+    // How far a direction may lean over an edge, or a gap exceed the sweep, by rounding.
+    constexpr float leanTolerance = 5e-3f;
+    constexpr float depthTie = 1e-5f;
 
     // A triangle in the world, counter-clockwise about normal. Edge e runs from corner e to corner (e + 1) % 3.
     struct Face {
@@ -34,49 +39,32 @@ namespace collisions {
       std::array<float, 3> spread{}; // for a convex edge that is not outer, the sine of its turn
     };
 
-    // Body surface points pressing along one direction, with how far each is past the mesh now.
+    // How far one triangle is into the body along the one direction it pushes, negative while apart, and the body's
+    // points that meet it: count of them from first in the scratch points.
     struct Touch {
       glm::vec3 normal;
-      std::array<glm::vec3, 3> triangle{};
+      float depth;
+      size_t first;
+      size_t count;
+      std::array<glm::vec3, 3> corners; // of its triangle
+      bool dropped = false;
+    };
+
+    // Kept by each thread so that a triangle costs no allocation.
+    struct Scratch {
+      std::vector<Touch> touches;
       std::vector<Candidate> points;
-      float deepest = std::numeric_limits<float>::lowest();
+      std::vector<glm::vec3> polygon;
+      std::vector<glm::vec3> clipped;
+      std::vector<glm::vec3> axes;
     };
 
-    // An edge's touch, with the edge, the point of it the body is nearest and how far the body was moved to meet it.
-    struct EdgeContact {
-      std::array<glm::vec3, 2> ends;
-      glm::vec3 nearest;
-      glm::vec3 moved;
-      Touch touch;
+    struct Query {
+      MeshBody& body;
+      glm::vec3 sweep;
+      float reach; // the longest way the body can come this tick, in any direction
+      Scratch& scratch;
     };
-
-    struct EdgeHit {
-      detail::SegmentHit hit;
-      glm::vec3 moved;
-    };
-
-    struct Found {
-      std::vector<Touch> faces;
-      std::vector<EdgeContact> edges;
-    };
-
-    // Clipping a two-point feature goes out and back, so a point can arrive twice.
-    void add(Touch& touch, const glm::vec3& point, const float depth)
-    {
-      touch.deepest = std::max(touch.deepest, depth);
-      const auto known = std::ranges::find_if(touch.points, [&point](const Candidate& kept)
-      {
-        return glm::distance(kept.point, point) < detail::dedupeDistance;
-      });
-      if (known == touch.points.end())
-      {
-        touch.points.push_back({ point, depth });
-      }
-      else
-      {
-        known->depth = std::max(known->depth, depth);
-      }
-    }
 
     struct MeshFrame {
       const StaticMeshCollider* collider;
@@ -162,292 +150,433 @@ namespace collisions {
       return true;
     }
 
-    // The move of a corner that shifts the edges before and after it outward by first and second.
-    [[nodiscard]] glm::vec3 miterOf(const Face& face, const size_t corner, const float first, const float second)
+    [[nodiscard]] bool hasOuterEdge(const Face& face)
     {
-      const glm::vec3 before = outwardOf(face, (corner + 2) % 3);
-      const glm::vec3 after = outwardOf(face, corner);
-      const float cosine = glm::dot(before, after);
-      const float det = 1.0f - cosine * cosine;
-      if (!(det > 1e-6f))
-      {
-        return before * first;
-      }
-
-      const glm::vec3 miter = before * ((first - cosine * second) / det) + after * ((second - cosine * first) / det);
-      // A sliver's corner would otherwise reach far off the mesh.
-      const float limit = 8.0f * std::max(first, second);
-      const float length = glm::length(miter);
-
-      return length > limit ? miter * (limit / length) : miter;
+      return face.outer[0] || face.outer[1] || face.outer[2];
     }
 
-    // The triangle's outline, its slightly convex edges moved out by the gap that opens between the two faces'
-    // normals at this height, so a round body crossing one is always over one of them.
-    [[nodiscard]] std::vector<glm::vec3> outlineOf(const Face& face, const float height)
+    // Whether the edge allows a direction that leans over it from the face: an outer one as far round as the
+    // neighbor's face, an open one any way up, and an inner one not past the turn between the two faces.
+    [[nodiscard]] bool allows(const Face& face, const size_t edge, const glm::vec3& direction)
     {
-      std::vector<glm::vec3> outline(face.corners.begin(), face.corners.end());
-      for (size_t corner = 0; corner < 3; ++corner)
+      const float lean = glm::dot(direction, outwardOf(face, edge));
+      if (face.outer[edge])
       {
-        const float first = height * face.spread[(corner + 2) % 3];
-        const float second = height * face.spread[corner];
-        if (first > 0.0f || second > 0.0f)
-        {
-          outline[corner] += miterOf(face, corner, first, second);
-        }
+        return !(lean > leanTolerance) ||
+               glm::dot(direction, face.normal) >= std::max(face.fold[edge], 0.0f) - leanTolerance;
       }
 
-      return outline;
+      return !(lean > face.spread[edge] + leanTolerance);
     }
 
-    struct Query {
-      const MeshBody& body;
-      glm::vec3 sweep;
-    };
-
-    // The part of the body's facing feature over the triangle, once the sweep has brought it to the plane.
-    [[nodiscard]] Touch faceTouch(const Query& query, const Face& face, const glm::vec3& moved)
+    // The corners of the triangle furthest along direction, as bits.
+    [[nodiscard]] uint32_t supportOf(const Face& face, const glm::vec3& direction)
     {
-      std::vector<glm::vec3> feature = query.body.feature(face.normal);
-      for (auto& point : feature)
+      const std::array<float, 3> along{ glm::dot(face.corners[0], direction), glm::dot(face.corners[1], direction),
+                                        glm::dot(face.corners[2], direction) };
+      const float most = std::max({ along[0], along[1], along[2] });
+
+      uint32_t corners = 0;
+      for (uint32_t i = 0; i < 3; ++i)
       {
-        point += moved;
+        corners |= along[i] >= most - detail::dedupeDistance ? 1u << i : 0u;
       }
 
-      // Only a point or a line can fall between two faces; a face's own polygon reaches both.
-      const float height = feature.size() <= 2
-        ? std::max(glm::dot(query.body.center() - face.corners[0], face.normal), 0.0f)
-        : 0.0f;
-      Touch touch{ face.normal, face.corners };
-      for (const auto& point : detail::clipToPolygon(std::move(feature), outlineOf(face, height), face.normal))
-      {
-        const glm::vec3 now = point - moved;
-        add(touch, now, -glm::dot(now - face.corners[0], face.normal));
-      }
-
-      // A rim or a hull's face stands in for the surface and can leave out its deepest point.
-      const glm::vec3 lowest = query.body.surfacePoint(-face.normal);
-      const float depth = -glm::dot(lowest - face.corners[0], face.normal);
-      if (depth > touch.deepest + detail::dedupeDistance && isOver(face, lowest + moved))
-      {
-        add(touch, lowest, depth);
-      }
-
-      return touch;
+      return corners;
     }
 
-    // Whether an edge's contact may point along normal: on the outer side of the edge and no further round than the
-    // neighbor's face.
-    [[nodiscard]] bool pointsOffEdge(const Face& face, const size_t edge, const glm::vec3& normal)
+    // A body may be pushed off along direction only if the edges that hold the triangle's furthest part allow it.
+    [[nodiscard]] bool isAllowed(const Face& face, const glm::vec3& direction)
     {
-      constexpr float tolerance = 1e-3f;
-
-      return glm::dot(normal, outwardOf(face, edge)) >= -tolerance &&
-             glm::dot(normal, face.normal) >= std::max(face.fold[edge], -tolerance) - tolerance;
-    }
-
-    [[nodiscard]] std::optional<EdgeHit> hitEdge(const Query& query, const Face& face, const size_t edge)
-    {
-      const glm::vec3& a = face.corners[edge];
-      const glm::vec3& b = face.corners[(edge + 1) % 3];
-      constexpr float reach = contactMargin * 0.9f;
-      if (const auto hit = query.body.cast(a, b, glm::vec3(0), query.sweep, reach))
+      if (glm::dot(direction, face.normal) < -leanTolerance)
       {
-        return EdgeHit{ *hit, query.sweep * hit->fraction };
+        return false;
       }
 
-      // A body already across the edge is asked again from above the face, coming down onto it.
-      const float below = -glm::dot(query.body.surfacePoint(-face.normal) - face.corners[0], face.normal);
-      if (!(below > 0.0f))
-      {
-        return std::nullopt;
-      }
-      const auto overlap = query.body.overlapOf(a, b, face.normal, outwardOf(face, edge),
-                                                face.corners[(edge + 2) % 3]);
-
-      return overlap ? std::optional(EdgeHit{ *overlap, glm::vec3(0) }) : std::nullopt;
-    }
-
-    // Where the edge runs across the body's face, or else the body's nearest point.
-    [[nodiscard]] Touch edgeTouch(const Query& query, const Face& face, const size_t edge, const EdgeHit& met)
-    {
-      const auto& [hit, moved] = met;
-      const glm::vec3& normal = hit.normal;
-      Touch touch{ normal, face.corners };
-
-      std::vector<glm::vec3> feature = query.body.feature(normal);
-      if (feature.size() >= 3)
-      {
-        for (auto& point : feature)
-        {
-          point += moved;
-        }
-        const glm::vec3 across = glm::normalize(glm::cross(feature[1] - feature[0], feature[2] - feature[0]));
-        const float facing = glm::dot(normal, across);
-        const std::vector<glm::vec3> segment{ face.corners[edge], face.corners[(edge + 1) % 3] };
-        const std::vector<glm::vec3> outline = facing > 0.0f ? feature
-                                                             : std::vector(feature.rbegin(), feature.rend());
-        for (const auto& point : std::abs(facing) > 0.5f ? detail::clipToPolygon(segment, outline, normal)
-                                                         : std::vector<glm::vec3>{})
-        {
-          const glm::vec3 now = point - normal * (glm::dot(point - feature[0], across) / facing) - moved;
-          add(touch, now, glm::dot(point - now, normal));
-        }
-      }
-
-      const float depth = glm::dot(hit.point - query.body.surfacePoint(-normal), normal);
-      if (!(touch.deepest >= depth - detail::dedupeDistance))
-      {
-        add(touch, hit.point + normal * hit.gap - moved, depth);
-      }
-
-      return touch;
-    }
-
-    void collectEdges(const Query& query, const Face& face, std::vector<EdgeContact>& edges)
-    {
+      const uint32_t support = supportOf(face, direction);
       for (size_t edge = 0; edge < 3; ++edge)
       {
-        if (!face.outer[edge])
+        const uint32_t ends = 1u << edge | 1u << (edge + 1) % 3;
+        if ((support & ~ends) == 0 && !allows(face, edge, direction))
+        {
+          return false;
+        }
+      }
+
+      return true;
+    }
+
+    // How far the body has to move along direction to be past all of the triangle.
+    [[nodiscard]] float depthAlong(const MeshBody& body, const std::array<glm::vec3, 3>& corners,
+                                   const glm::vec3& direction)
+    {
+      const float furthest = std::max({ glm::dot(corners[0], direction), glm::dot(corners[1], direction),
+                                        glm::dot(corners[2], direction) });
+
+      return furthest - glm::dot(body.surfacePoint(-direction), direction);
+    }
+
+    // Whether the axis is the better of the two answers. Directions equally short are told apart by themselves, so
+    // their order does not count.
+    [[nodiscard]] bool isShorter(const Face& face, const glm::vec3& axis, const float depth,
+                                 const std::pair<glm::vec3, float>& best, const float alongFace)
+    {
+      if (depth < best.second - depthTie)
+      {
+        return depth < alongFace - detail::dedupeDistance;
+      }
+
+      return best.first != face.normal && depth <= best.second + depthTie &&
+             std::make_tuple(axis.x, axis.y, axis.z) > std::make_tuple(best.first.x, best.first.y, best.first.z);
+    }
+
+    // A rim's curve has a way off between the listed ones, so those are searched about for a shorter.
+    void refine(const Query& query, const Face& face, std::pair<glm::vec3, float>& best)
+    {
+      for (float step = 0.2f; step > 2e-3f; step *= 0.5f)
+      {
+        const glm::vec3 seed = std::abs(best.first.x) < 0.9f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0);
+        const glm::vec3 side = glm::normalize(glm::cross(best.first, seed));
+        const glm::vec3 other = glm::cross(best.first, side);
+        for (const glm::vec3& turn : { side, -side, other, -other })
+        {
+          const glm::vec3 axis = glm::normalize(best.first + turn * step);
+          const float depth = depthAlong(query.body, face.corners, axis);
+          if (depth < best.second - depthTie && isAllowed(face, axis))
+          {
+            best = { axis, depth };
+          }
+        }
+      }
+    }
+
+    // The least move that takes the body off the triangle, over the face's normal and the directions its edges allow.
+    [[nodiscard]] std::pair<glm::vec3, float> shortestWayOff(const Query& query, const Face& face)
+    {
+      const float alongFace = depthAlong(query.body, face.corners, face.normal);
+      std::pair<glm::vec3, float> best{ face.normal, alongFace };
+      // With no outer edge every other direction leans over an inner one.
+      if (!hasOuterEdge(face))
+      {
+        return best;
+      }
+
+      query.body.axes(face.corners, query.scratch.axes);
+      for (const auto& axis : query.scratch.axes)
+      {
+        const float depth = depthAlong(query.body, face.corners, axis);
+        if (isShorter(face, axis, depth, best, alongFace) && isAllowed(face, axis))
+        {
+          best = { axis, depth };
+        }
+      }
+      if (query.body.hasRim())
+      {
+        refine(query, face, best);
+      }
+
+      return best;
+    }
+
+    // Whether the point lies on the edge's line.
+    [[nodiscard]] bool isOnEdge(const Face& face, const size_t edge, const glm::vec3& point)
+    {
+      return std::abs(glm::dot(outwardOf(face, edge), point - face.corners[edge])) < 10.0f * detail::dedupeDistance;
+    }
+
+    // The direction a triangle pushes along toward its nearest point to the body. Empty when that is over an inner
+    // edge the body is past, which is the neighbor's to answer.
+    [[nodiscard]] std::optional<glm::vec3> limited(const Face& face, const detail::Nearest& nearest)
+    {
+      glm::vec3 direction = nearest.normal;
+      for (size_t edge = 0; edge < 3; ++edge)
+      {
+        if (face.outer[edge] || !isOnEdge(face, edge, nearest.point))
         {
           continue;
         }
 
-        const auto met = hitEdge(query, face, edge);
-        if (met && pointsOffEdge(face, edge, met->hit.normal))
+        if (!allows(face, edge, nearest.normal))
         {
-          edges.push_back({ { face.corners[edge], face.corners[(edge + 1) % 3] }, met->hit.point, met->moved,
-                            edgeTouch(query, face, edge, *met) });
+          return std::nullopt;
+        }
+        if (glm::dot(nearest.normal, outwardOf(face, edge)) > 0.0f)
+        {
+          direction = face.normal;
         }
       }
+
+      return glm::dot(direction, face.normal) > 0.99999f ? face.normal : direction;
     }
 
-    void collectTriangle(const Query& query, const Face& face, Found& found)
+    void addPoint(const Query& query, const Touch& touch, const glm::vec3& point, const float depth)
     {
-      const glm::vec3& normal = face.normal;
-      if (!(glm::dot(query.body.center() - face.corners[0], normal) > 0.0f))
+      auto& points = query.scratch.points;
+      const bool known = std::any_of(points.begin() + static_cast<std::ptrdiff_t>(touch.first), points.end(),
+                                     [&point](const Candidate& kept)
+      {
+        return glm::distance(kept.point, point) < detail::dedupeDistance;
+      });
+      if (!known)
+      {
+        points.push_back({ point, std::min(depth, touch.depth) });
+      }
+    }
+
+    // Cuts the scratch polygon down to what lies on the inward side of the plane through origin.
+    void clipBy(Scratch& scratch, const glm::vec3& origin, const glm::vec3& inward)
+    {
+      auto& input = scratch.polygon;
+      auto& output = scratch.clipped;
+      output.clear();
+      for (size_t i = 0; i < input.size(); ++i)
+      {
+        const glm::vec3& current = input[i];
+        const glm::vec3& next = input[(i + 1) % input.size()];
+        const float here = glm::dot(inward, current - origin);
+        const float there = glm::dot(inward, next - origin);
+        if (here >= -detail::dedupeDistance)
+        {
+          output.push_back(current);
+        }
+        if ((here > detail::dedupeDistance && there < -detail::dedupeDistance) ||
+            (here < -detail::dedupeDistance && there > detail::dedupeDistance))
+        {
+          output.push_back(current + (next - current) * (here / (here - there)));
+        }
+      }
+      input.swap(output);
+    }
+
+    // The part of the body's facing side that lies over the triangle.
+    void addFacePoints(const Query& query, const Face& face, const Touch& touch)
+    {
+      auto& polygon = query.scratch.polygon;
+      const auto& feature = query.body.feature(face.normal);
+      polygon.assign(feature.begin(), feature.end());
+      for (size_t edge = 0; edge < 3 && !polygon.empty(); ++edge)
+      {
+        clipBy(query.scratch, face.corners[edge], -outwardOf(face, edge));
+      }
+
+      for (const auto& point : polygon)
+      {
+        addPoint(query, touch, point, -glm::dot(point - face.corners[0], face.normal));
+      }
+    }
+
+    // Where the triangle's edge that faces along the normal runs across the body's facing side.
+    void addEdgePoints(const Query& query, const Face& face, const Touch& touch)
+    {
+      const uint32_t support = supportOf(face, touch.normal);
+      const auto& feature = query.body.feature(touch.normal);
+      if (feature.size() < 3 || (support != 3u && support != 6u && support != 5u))
       {
         return;
       }
 
-      const glm::vec3 lowest = query.body.surfacePoint(-normal);
-      const float height = glm::dot(lowest - face.corners[0], normal);
-      const float approach = std::min(glm::dot(query.sweep, normal), 0.0f);
-      if (!(height + approach < contactMargin))
+      const glm::vec3 across = glm::normalize(glm::cross(feature[1] - feature[0], feature[2] - feature[0]));
+      const float facing = glm::dot(touch.normal, across);
+      if (!(std::abs(facing) > 0.5f))
       {
         return;
       }
 
-      const float fraction = approach < 0.0f && height > 0.0f ? std::min(height / -approach, 1.0f) : 0.0f;
-      const glm::vec3 moved = query.sweep * fraction;
-      Touch over = faceTouch(query, face, moved);
-
-      // With its lowest point over the triangle the body meets the face, and no edge can be nearer.
-      const size_t before = found.edges.size();
-      if (!isOver(face, lowest + moved))
+      auto& polygon = query.scratch.polygon;
+      polygon.assign({ face.corners[support == 6u ? 1 : 0], face.corners[support == 3u ? 1 : 2] });
+      for (size_t i = 0; i < feature.size() && !polygon.empty(); ++i)
       {
-        collectEdges(query, face, found.edges);
+        // Square to the normal, the direction the points are then taken to the body's side along.
+        const glm::vec3 side = glm::cross(touch.normal, feature[(i + 1) % feature.size()] - feature[i]);
+        const float winding = glm::dot(side, feature[(i + 2) % feature.size()] - feature[i]);
+        clipBy(query.scratch, feature[i], glm::normalize(winding < 0.0f ? -side : side));
       }
 
-      // An edge turned from the face that the body is less deep past is the real contact, as over a peak.
-      const bool replaced = std::any_of(found.edges.begin() + static_cast<std::ptrdiff_t>(before), found.edges.end(),
-                                        [&over, &normal](const EdgeContact& edge)
+      for (const auto& point : polygon)
       {
-        return glm::dot(edge.touch.normal, normal) < 0.9999f && edge.touch.deepest < over.deepest;
-      });
-      if (!over.points.empty() && !replaced)
-      {
-        found.faces.push_back(std::move(over));
+        const glm::vec3 on = point - touch.normal * (glm::dot(point - feature[0], across) / facing);
+        addPoint(query, touch, on, glm::dot(point - on, touch.normal));
       }
     }
 
-    // Deepest first, and by place among equals, so the order does not follow the tree's.
-    [[nodiscard]] bool comesBefore(const Touch& a, const Touch& b)
+    // witness is a point of the body's surface to stand in when its sides give none, or lie less deep.
+    [[nodiscard]] Touch touchOf(const Query& query, const Face& face, const glm::vec3& normal, const float depth,
+                                const glm::vec3& witness)
     {
-      const auto key = [](const Touch& touch)
+      auto& points = query.scratch.points;
+      Touch touch{ normal, depth, points.size(), 0, face.corners };
+      if (normal == face.normal)
       {
-        const auto& point = touch.points.front().point;
-
-        return std::make_tuple(-touch.deepest, point.x, point.y, point.z, touch.normal.x, touch.normal.y,
-                               touch.normal.z);
-      };
-
-      return key(a) < key(b);
-    }
-
-    // An edge's end is not the nearest point of the mesh when another edge through it is closer at that moment.
-    [[nodiscard]] bool isPastItsEdge(const Query& query, const EdgeContact& contact,
-                                     const std::vector<EdgeContact>& edges)
-    {
-      const auto& nearest = contact.nearest;
-      const auto isEnd = [&nearest](const std::array<glm::vec3, 2>& ends)
+        addFacePoints(query, face, touch);
+      }
+      else
       {
-        return glm::distance(ends[0], nearest) < detail::dedupeDistance ||
-               glm::distance(ends[1], nearest) < detail::dedupeDistance;
-      };
-      if (!isEnd(contact.ends))
-      {
-        return false;
+        addEdgePoints(query, face, touch);
       }
 
-      const float toEnd = query.body.gapTo(std::array{ nearest }, contact.moved);
-
-      return std::ranges::any_of(edges, [&](const EdgeContact& other)
+      float deepest = std::numeric_limits<float>::lowest();
+      for (size_t i = touch.first; i < points.size(); ++i)
       {
-        return isEnd(other.ends) && query.body.gapTo(other.ends, contact.moved) < toEnd - detail::dedupeDistance;
+        deepest = std::max(deepest, points[i].depth);
+      }
+      if (!(deepest >= depth - detail::dedupeDistance))
+      {
+        addPoint(query, touch, witness, depth);
+      }
+
+      touch.count = points.size() - touch.first;
+
+      return touch;
+    }
+
+    void report(const Query& query, const Face& face, const glm::vec3& normal, const float depth,
+                const glm::vec3& witness)
+    {
+      query.scratch.touches.push_back(touchOf(query, face, normal, depth, witness));
+    }
+
+    // The body overlaps the triangle.
+    void collectOverlap(const Query& query, const Face& face)
+    {
+      const auto [normal, depth] = shortestWayOff(query, face);
+      if (depth > 0.0f)
+      {
+        report(query, face, normal, depth, query.body.surfacePoint(-normal));
+      }
+    }
+
+    // Both the plane through the nearest point and, above it, the face's own keep the body off the triangle. Of the
+    // two, the one the sweep runs less into: the first would brake a body still far above a floor it is coming to.
+    void reportApart(const Query& query, const Face& face, const detail::Nearest& nearest, const float height)
+    {
+      const auto direction = limited(face, nearest);
+      if (!direction)
+      {
+        return;
+      }
+
+      const auto into = [&query](const glm::vec3& normal, const float gap)
+      {
+        return -glm::dot(query.sweep, normal) - gap;
+      };
+      if (height >= 0.0f && into(face.normal, height) < into(*direction, nearest.distance) - detail::dedupeDistance)
+      {
+        report(query, face, face.normal, -height, query.body.surfacePoint(-face.normal));
+
+        return;
+      }
+
+      const glm::vec3 witness = *direction == nearest.normal ? nearest.point + nearest.normal * nearest.distance
+                                                             : query.body.surfacePoint(-*direction);
+      report(query, face, *direction, -nearest.distance, witness);
+    }
+
+    // One triangle against the body, by themselves: its distance and direction, whatever the others are.
+    void collectTriangle(const Query& query, const Face& face)
+    {
+      if (!(glm::dot(query.body.center() - face.corners[0], face.normal) > 0.0f))
+      {
+        return;
+      }
+
+      const glm::vec3 lowest = query.body.surfacePoint(-face.normal);
+      const float height = glm::dot(lowest - face.corners[0], face.normal);
+      if (!(height <= query.reach))
+      {
+        return;
+      }
+
+      // With a lowest point over the triangle the face's own plane is the nearest, whichever such point it is.
+      if (isOver(face, lowest) && (height >= 0.0f || !hasOuterEdge(face)))
+      {
+        report(query, face, face.normal, -height, lowest);
+
+        return;
+      }
+
+      const auto nearest = query.body.closest(face.corners);
+      if (!nearest)
+      {
+        collectOverlap(query, face);
+      }
+      else if (nearest->distance <= query.reach)
+      {
+        reportApart(query, face, *nearest, height);
+      }
+    }
+
+    // Whether the plane that other holds the body behind already keeps all of touch's triangle off it. One that pushes
+    // the same way no deeper is not: it merges, and brings its points.
+    [[nodiscard]] bool isImplied(const Query& query, const Touch& touch, const Touch& other)
+    {
+      const bool merges = glm::dot(other.normal, touch.normal) >= sameDirectionCosine &&
+                          touch.depth <= other.depth + detail::dedupeDistance;
+
+      return &other != &touch && !merges &&
+             depthAlong(query.body, touch.corners, other.normal) <= other.depth + detail::dedupeDistance;
+    }
+
+    // One push for one overlap: drops each touch whose triangle another's plane already keeps off the body. Shallow
+    // ones answer for deep ones first, as out through the near side of a solid. Then a deep one may answer for one
+    // that leans off its triangle's face, as the last stretch of a rim does for the vertex before it.
+    void dropImplied(const Query& query)
+    {
+      auto& touches = query.scratch.touches;
+      std::ranges::sort(touches, [](const Touch& a, const Touch& b)
+      {
+        return std::make_tuple(a.depth, a.normal.x, a.normal.y, a.normal.z) <
+               std::make_tuple(b.depth, b.normal.x, b.normal.y, b.normal.z);
       });
+
+      size_t kept = 0;
+      for (size_t i = 0; i < touches.size(); ++i)
+      {
+        const auto end = touches.begin() + static_cast<std::ptrdiff_t>(kept);
+        if (std::none_of(touches.begin(), end,
+                         [&](const Touch& other) { return isImplied(query, touches[i], other); }))
+        {
+          touches[kept++] = touches[i];
+        }
+      }
+      touches.resize(kept);
+
+      for (auto& touch : touches)
+      {
+        const bool leans = touch.normal != glm::normalize(glm::cross(touch.corners[1] - touch.corners[0],
+                                                                      touch.corners[2] - touch.corners[0]));
+        touch.dropped = leans && std::ranges::any_of(touches, [&](const Touch& other)
+        {
+          return !other.dropped && isImplied(query, touch, other);
+        });
+      }
+      std::erase_if(touches, [](const Touch& touch) { return touch.dropped; });
     }
 
     // How far the touch's direction has to push to keep the body out over the tick.
-    [[nodiscard]] float needOf(const Touch& touch, const glm::vec3& sweep)
+    [[nodiscard]] float needOf(const float depth, const glm::vec3& normal, const glm::vec3& sweep)
     {
-      return touch.deepest + std::max(glm::dot(sweep, -touch.normal), 0.0f);
+      return depth + std::max(glm::dot(sweep, -normal), 0.0f);
     }
 
-    // Whether pushing the body out of other's triangle already takes it clear of touch's.
-    [[nodiscard]] bool isExplainedBy(const Query& query, const Touch& touch, const Touch& other)
+    // A gap longer than the tick's move cannot be closed, whatever turns the body. The nearest one within the margin
+    // stays, for a body that is at rest.
+    void dropUnreachable(const Query& query)
     {
-      const float own = needOf(touch, query.sweep);
-      const float need = needOf(other, query.sweep);
-      // A shallow touch is left no more overlapped than it mostly started.
-      const float slack = std::min(detail::dedupeDistance, 0.25f * own);
-      if (!(need > 0.0f) || !(need + slack < own))
+      auto& touches = query.scratch.touches;
+      float nearest = std::numeric_limits<float>::lowest();
+      for (const auto& touch : touches)
       {
-        return false;
+        nearest = std::max(nearest, touch.depth);
       }
 
-      const float now = std::max(other.deepest, 0.0f);
-      const glm::vec3 move = query.sweep + other.normal * (std::max(need, 0.0f) - now);
-
-      return query.body.clears(touch.triangle, other.normal * (now + slack), move, slack);
-    }
-
-    // A face's depth is measured along its own normal however far behind it the body reaches, as past the side of a
-    // table top or into the wall of a trench. A touch is dropped when a shallower one that stays already explains it.
-    void dropExplained(const Query& query, std::vector<Touch>& touches)
-    {
-      std::ranges::sort(touches, [&query](const Touch& a, const Touch& b)
+      const float longest = glm::length(query.sweep) + leanTolerance;
+      std::erase_if(touches, [&](const Touch& touch)
       {
-        const float first = needOf(a, query.sweep);
-        const float second = needOf(b, query.sweep);
+        const bool resting = touch.depth >= nearest &&
+                             needOf(touch.depth, touch.normal, query.sweep) > -contactMargin;
 
-        return first != second ? first < second : comesBefore(a, b);
+        return !(-touch.depth <= longest) && !resting;
       });
-
-      std::vector<Touch> kept;
-      for (auto& touch : touches)
-      {
-        const bool pushes = needOf(touch, query.sweep) > 0.0f;
-        const bool explained = pushes && std::ranges::any_of(kept, [&](const Touch& other)
-        {
-          return isExplainedBy(query, touch, other);
-        });
-        if (!explained)
-        {
-          kept.push_back(std::move(touch));
-        }
-      }
-      touches = std::move(kept);
     }
 
     // Whether the matrix squashes the mesh to a plane or less, whatever its size.
@@ -475,75 +604,92 @@ namespace collisions {
       return local;
     }
 
-    // Leaves in found.faces the touches, from faces and edges alike, that hold the body back.
-    void settle(const Query& query, Found& found)
+    [[nodiscard]] TriangleBox localQueryBox(Collider& collider, const float reach, const glm::mat4& toLocal)
     {
-      const glm::vec3& sweep = query.sweep;
-      for (const auto& contact : found.edges)
+      const auto& box = collider.getBoundingBox();
+      const glm::vec3 low = glm::vec3(box.minX, box.minY, box.minZ) - reach;
+      const glm::vec3 high = glm::vec3(box.maxX, box.maxY, box.maxZ) + reach;
+
+      TriangleBox local;
+      for (int i = 0; i < 8; ++i)
       {
-        if (!isPastItsEdge(query, contact, found.edges))
-        {
-          found.faces.push_back(contact.touch);
-        }
+        const glm::vec3 corner((i & 1) ? high.x : low.x, (i & 2) ? high.y : low.y, (i & 4) ? high.z : low.z);
+        local.add(glm::vec3(toLocal * glm::vec4(corner, 1.0f)));
       }
 
-      // A point further out than the margin can do nothing, and may not even be on the surface.
-      for (auto& touch : found.faces)
-      {
-        std::erase_if(touch.points, [&](const Candidate& candidate)
-        {
-          return !(candidate.depth + std::max(glm::dot(sweep, -touch.normal), 0.0f) > -contactMargin);
-        });
-      }
-      std::erase_if(found.faces, [&sweep](const Touch& touch)
-      {
-        return touch.points.empty() || !(needOf(touch, sweep) > -contactMargin);
-      });
-      dropExplained(query, found.faces);
+      return local;
     }
 
-    [[nodiscard]] std::vector<Touch> touchesOf(Collider& collider, StaticMeshCollider& mesh, const glm::vec3& sweep)
+    // Every triangle's touch within reach, in this thread's scratch, which the next call reuses.
+    [[nodiscard]] Scratch& touchesOf(Collider& collider, StaticMeshCollider& mesh, const glm::vec3& sweep)
     {
+      static thread_local Scratch scratch;
+      scratch.touches.clear();
+      scratch.points.clear();
+
       const auto geometry = mesh.getMesh();
-      const auto body = MeshBody::of(collider);
+      auto body = MeshBody::of(collider);
       if (!geometry || !body)
       {
-        return {};
+        return scratch;
       }
 
-      const glm::mat4 matrix = mesh.getWorldMatrix();
+      const glm::mat4& matrix = mesh.getPlacedMatrix();
       if (isFlattened(matrix))
       {
-        return {};
+        return scratch;
       }
 
       const MeshFrame frame{ &mesh, geometry.get(), matrix, glm::determinant(glm::mat3(matrix)) < 0.0f };
-      const Query query{ *body, sweep };
-      Found found;
-      geometry->tree().forEachOverlapping(localQueryBox(collider, sweep, glm::inverse(matrix)),
+      const Query query{ *body, sweep, glm::length(sweep) + contactMargin, scratch };
+      geometry->tree().forEachOverlapping(localQueryBox(collider, query.reach, glm::inverse(matrix)),
                                           [&](const uint32_t triangle)
       {
         if (const auto face = faceOf(frame, triangle))
         {
-          collectTriangle(query, *face, found);
+          collectTriangle(query, *face);
         }
       });
+      dropImplied(query);
+      dropUnreachable(query);
 
-      settle(query, found);
+      return scratch;
+    }
 
-      return std::move(found.faces);
+    // Body surface points pressing along one direction, with how far each is past the mesh now.
+    struct Group {
+      glm::vec3 normal;
+      float deepest;
+      std::vector<Candidate> points;
+    };
+
+    // Clipping a two-point feature goes out and back, and neighbors meet on a seam, so a point can arrive twice.
+    void add(Group& group, const Candidate& candidate)
+    {
+      const auto known = std::ranges::find_if(group.points, [&candidate](const Candidate& kept)
+      {
+        return glm::distance(kept.point, candidate.point) < detail::dedupeDistance;
+      });
+      if (known == group.points.end())
+      {
+        group.points.push_back(candidate);
+      }
+      else
+      {
+        known->depth = std::max(known->depth, candidate.depth);
+      }
     }
 
     // One point can be the furthest by two of corners' measures.
     [[nodiscard]] std::vector<Candidate> distinctOf(const std::vector<Candidate>& points)
     {
-      Touch touch{};
+      Group group{};
       for (const auto& candidate : points)
       {
-        add(touch, candidate.point, candidate.depth);
+        add(group, candidate);
       }
 
-      return touch.points;
+      return group.points;
     }
 
     // A line lying along the mesh is cut at each triangle it crosses; only its ends help hold it. A line standing
@@ -579,9 +725,9 @@ namespace collisions {
 
     // At most four of the points: the far ends of the patch and the widest on each side between them, which span a
     // face's corners, with the deepest in place of the one nearest it.
-    [[nodiscard]] std::vector<Candidate> corners(const Touch& touch)
+    [[nodiscard]] std::vector<Candidate> corners(const Group& group)
     {
-      const auto& points = touch.points;
+      const auto& points = group.points;
       if (const auto ends = endsOfLine(points))
       {
         return { ends->begin(), ends->end() };
@@ -604,7 +750,7 @@ namespace collisions {
 
       const Candidate first = furthest([&](const Candidate& c) { return glm::distance(c.point, middle); });
       const Candidate second = furthest([&](const Candidate& c) { return glm::distance(c.point, first.point); });
-      const glm::vec3 side = glm::cross(touch.normal, second.point - first.point);
+      const glm::vec3 side = glm::cross(group.normal, second.point - first.point);
       std::vector<Candidate> chosen{ first, second,
                                      furthest([&](const Candidate& c) { return glm::dot(side, c.point); }),
                                      furthest([&](const Candidate& c) { return -glm::dot(side, c.point); }) };
@@ -622,17 +768,17 @@ namespace collisions {
       return distinctOf(chosen);
     }
 
-    [[nodiscard]] Contact makeContact(const Touch& touch, const glm::vec3& sweep)
+    [[nodiscard]] Contact makeContact(const Group& group, const glm::vec3& sweep)
     {
-      const std::vector<Candidate> points = corners(touch);
+      const std::vector<Candidate> points = corners(group);
 
-      float advance = std::max(glm::dot(sweep, -touch.normal), 0.0f);
-      if (!(touch.deepest + advance > minimumContactDepth))
+      float advance = std::max(glm::dot(sweep, -group.normal), 0.0f);
+      if (!(group.deepest + advance > minimumContactDepth))
       {
-        advance = minimumContactDepth - touch.deepest;
+        advance = minimumContactDepth - group.deepest;
       }
 
-      Contact contact{ touch.normal * (touch.deepest + advance), points.front().point };
+      Contact contact{ group.normal * (group.deepest + advance), points.front().point };
       contact.advance = advance;
       if (points.size() < 2)
       {
@@ -651,83 +797,93 @@ namespace collisions {
 
     // Deepest first picks which are kept, but depths trade places from tick to tick, and the solver warm starts a
     // contact by its place. Directions this far apart keep theirs.
-    void sortByDirection(std::vector<Touch>& touches)
+    void sortByDirection(std::vector<Group>& groups)
     {
-      std::ranges::sort(touches, {}, [](const Touch& touch)
+      std::ranges::sort(groups, {}, [](const Group& group)
       {
-        return glm::dot(touch.normal, glm::vec3(0.771f, 0.514f, 0.376f));
+        return glm::dot(group.normal, glm::vec3(0.771f, 0.514f, 0.376f));
       });
     }
 
-    // One contact for each direction, at most maxMeshManifolds.
-    // A sphere has one surface point along a normal, so a merged contact keeps the deepest's alone.
-    [[nodiscard]] std::vector<Contact> mergeTouches(std::vector<Touch> touches, const glm::vec3& sweep,
-                                                    const bool onePoint)
+    // The touches the sweep goes furthest into first, and by direction and place among equals, so the order does not
+    // follow the tree's.
+    void sortByNeed(Scratch& scratch, const glm::vec3& sweep)
     {
-      std::ranges::sort(touches, comesBefore);
-
-      std::vector<Touch> merged;
-      for (const auto& touch : touches)
+      std::ranges::sort(scratch.touches, [&](const Touch& a, const Touch& b)
       {
-        const auto same = std::ranges::find_if(merged, [&touch](const Touch& other)
+        const auto key = [&](const Touch& touch)
         {
-          return glm::dot(touch.normal, other.normal) >= sameDirectionCosine;
+          const glm::vec3 point = touch.count > 0 ? scratch.points[touch.first].point : glm::vec3(0);
+
+          return std::make_tuple(-needOf(touch.depth, touch.normal, sweep), touch.normal.x, touch.normal.y,
+                                 touch.normal.z, point.x, point.y, point.z);
+        };
+
+        return key(a) < key(b);
+      });
+    }
+
+    // One group for each direction, at most maxMeshManifolds, each as deep as its deepest touch. A sphere has one
+    // surface point along a direction, so a group of it keeps the first alone.
+    [[nodiscard]] std::vector<Group> groupsOf(Scratch& scratch, const glm::vec3& sweep, const bool onePoint)
+    {
+      sortByNeed(scratch, sweep);
+
+      std::vector<Group> groups;
+      for (const auto& touch : scratch.touches)
+      {
+        auto same = std::ranges::find_if(groups, [&touch](const Group& group)
+        {
+          return glm::dot(touch.normal, group.normal) >= sameDirectionCosine;
         });
-        if (same == merged.end())
+        if (same == groups.end())
         {
-          if (merged.size() < maxMeshManifolds)
+          if (groups.size() == maxMeshManifolds)
           {
-            merged.push_back(touch);
+            continue;
           }
-          continue;
+          groups.push_back({ touch.normal, touch.depth, {} });
+          same = groups.end() - 1;
         }
-
-        if (onePoint)
+        else if (onePoint)
         {
           continue;
         }
 
-        for (const auto& candidate : touch.points)
+        same->deepest = std::max(same->deepest, touch.depth);
+        for (size_t i = touch.first; i < touch.first + touch.count; ++i)
         {
-          add(*same, candidate.point, candidate.depth);
+          add(*same, scratch.points[i]);
         }
       }
+      sortByDirection(groups);
 
-      // Beyond the deepest, a gap the tick's move does not close only costs the solver.
-      if (!merged.empty())
-      {
-        const auto idle = std::remove_if(merged.begin() + 1, merged.end(), [&sweep](const Touch& touch)
-        {
-          return !(needOf(touch, sweep) > 0.0f);
-        });
-        merged.erase(idle, merged.end());
-      }
+      return groups;
+    }
 
-      sortByDirection(merged);
-
+    [[nodiscard]] std::vector<Contact> contactsOf(Scratch& scratch, const glm::vec3& sweep, Collider& collider)
+    {
       std::vector<Contact> contacts;
-      contacts.reserve(merged.size());
-      for (const auto& touch : merged)
+      for (const auto& group : groupsOf(scratch, sweep, collider.getColliderType() == ColliderType::sphereCollider))
       {
-        contacts.push_back(makeContact(touch, sweep));
+        contacts.push_back(makeContact(group, sweep));
       }
 
       return contacts;
     }
 
-    [[nodiscard]] bool isTouching(const std::vector<Touch>& touches)
+    [[nodiscard]] bool isTouching(const Scratch& scratch)
     {
-      return std::ranges::any_of(touches, [](const Touch& touch)
+      return std::ranges::any_of(scratch.touches, [](const Touch& touch)
       {
-        return touch.deepest > 0.0f;
+        return touch.depth > 0.0f;
       });
     }
   }
 
   std::vector<Contact> findMeshContacts(Collider& collider, StaticMeshCollider& mesh, const glm::vec3& sweep)
   {
-    return mergeTouches(touchesOf(collider, mesh, sweep), sweep,
-                        collider.getColliderType() == ColliderType::sphereCollider);
+    return contactsOf(touchesOf(collider, mesh, sweep), sweep, collider);
   }
 
   bool intersectsMesh(Collider& collider, StaticMeshCollider& mesh)
@@ -773,10 +929,9 @@ namespace collisions {
 
   MeshProbe probeMesh(Collider& collider, StaticMeshCollider& mesh, const glm::vec3& sweep)
   {
-    auto touches = touchesOf(collider, mesh, sweep);
-    const bool touching = isTouching(touches);
+    Scratch& scratch = touchesOf(collider, mesh, sweep);
+    const bool touching = isTouching(scratch);
 
-    return { touching, mergeTouches(std::move(touches), sweep,
-                                   collider.getColliderType() == ColliderType::sphereCollider) };
+    return { touching, contactsOf(scratch, sweep, collider) };
   }
 }

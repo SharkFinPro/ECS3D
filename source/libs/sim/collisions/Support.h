@@ -28,11 +28,6 @@ public:
   // With a sweep, the shape answers for everything it passes through when carried along that displacement.
   explicit SupportShape(Collider& collider, const glm::vec3& sweep = glm::vec3(0));
 
-  // The convex hull of points the caller keeps alive, as of an edge of a mesh.
-  explicit SupportShape(std::span<const glm::vec3> points)
-    : m_sweep(0.0f), m_type(ColliderType::convexMeshCollider), m_hullVertices(points)
-  {}
-
   [[nodiscard]] glm::vec3 furthestPoint(const glm::vec3& direction) const
   {
     const auto point = furthestPointAtRest(direction);
