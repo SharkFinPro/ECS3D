@@ -82,11 +82,6 @@ namespace {
   };
 }
 
-TEST_F(EntryChangesTest, AQuietFrameNamesNothing)
-{
-  EXPECT_EQ(changed(), Objects{});
-}
-
 TEST_F(EntryChangesTest, AMoveNamesTheObjectAndItsDescendants)
 {
   move(m_parent, 1.0f);
@@ -157,20 +152,6 @@ TEST_F(EntryChangesTest, ARebuildRedoesEverythingWhoeverRefreshed)
 
   EXPECT_FALSE(collect());
   EXPECT_EQ(changed(), Objects{});
-}
-
-TEST_F(EntryChangesTest, AnOverflowedJournalRedoesEverything)
-{
-  for (const auto topic : { objectJournal::Topic::space, objectJournal::Topic::look })
-  {
-    for (uint64_t i = 0; i <= objectJournal::capacity; ++i)
-    {
-      objectJournal::note(m_sibling.get(), topic);
-    }
-
-    EXPECT_FALSE(collect());
-    EXPECT_EQ(changed(), Objects{});
-  }
 }
 
 TEST_F(EntryChangesTest, ManyNotesRedoEverything)

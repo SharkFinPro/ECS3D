@@ -37,7 +37,8 @@ Related design notes: [replication.md](../../../docs/architecture/replication.md
 - `objectJournal` tells caches what to revisit. In its `space` topic (spatial caches), a write of a transform or of a
   collider's geometry, a transform or collider joining or leaving an object, and an object joining or leaving
   `getAllObjects()` note the object. In its `look` topic (drawing), a changed `ModelRenderer` value or collider
-  render flag does. A new way to do one of these must note it too.
+  render flag does; a collider load or unpack writes that flag under its `space` note. A new way to do one of these
+  must note it too.
 - A `sceneEdit` op that `replayableEdit` accepts is replayed by every view. It must give the same result there as on
   the server ([replication.md](../../../docs/architecture/replication.md#replayed-edits)).
 - Recursion into a wire or JSON object tree stops at `maxObjectDepth` (`objects/Object.h`).
