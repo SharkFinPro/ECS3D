@@ -35,7 +35,7 @@ namespace {
 
       m_gui.setSelection(m_selection);
       m_gui.setEditable(true);
-      m_gui.setSceneEditCallback([](const nlohmann::json&) {});
+      m_gui.setSceneEditCallback([this](const nlohmann::json& edit) { m_edits.push_back(edit.dump()); });
       renderFrames();
     }
 
@@ -101,12 +101,12 @@ namespace {
     }
 
     // The height at which the pointer is over the item, found by hovering down the window.
-    [[nodiscard]] std::optional<float> hoverY(const ImGuiID id)
+    [[nodiscard]] std::optional<float> hoverY(const ImGuiID id, const float x = rowX)
     {
       std::optional<float> found;
       for (float y = 0.0f; y < windowHeight && !found; y += 4.0f)
       {
-        ImGui::GetIO().AddMousePosEvent(rowX, y);
+        ImGui::GetIO().AddMousePosEvent(x, y);
         renderFrame();
         if (m_context->HoveredId == id)
         {
@@ -124,9 +124,9 @@ namespace {
       return hoverY(rowId(object)).has_value();
     }
 
-    void click(const float y)
+    void click(const float y, const float x = rowX)
     {
-      ImGui::GetIO().AddMousePosEvent(rowX, y);
+      ImGui::GetIO().AddMousePosEvent(x, y);
       renderFrame();
       ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, true);
       renderFrame();
@@ -171,6 +171,20 @@ namespace {
       renderFrames();
     }
 
+    void clickDeleteButton(const std::shared_ptr<Object>& object)
+    {
+      // The minus button sits at the row's right end, and shows because the row is selected.
+      const float x = windowWidth - 24.0f;
+      const auto button = hoverY(ImHashStr("##b", 0, ImHashStr("deleteObject", 0, seedOf(object))), x);
+      ASSERT_TRUE(button.has_value());
+      click(*button + 4.0f, x);
+    }
+
+    [[nodiscard]] bool removes(const std::shared_ptr<Object>& object) const
+    {
+      return m_edits.size() == 1 && m_edits.front().find(object->getUUIDCString()) != std::string::npos;
+    }
+
     void selectAll()
     {
       ImGui::SetWindowFocus("Objects");
@@ -191,6 +205,7 @@ namespace {
     std::shared_ptr<Object> m_beta;
     std::shared_ptr<Object> m_needle;
     std::shared_ptr<Object> m_gamma;
+    std::vector<std::string> m_edits;
     std::shared_ptr<EditorSelection> m_selection = std::make_shared<EditorSelection>();
     ObjectGUIManager m_gui;
   };
@@ -426,4 +441,99 @@ TEST_F(ObjectTreeSearchPanelTest, ClickingARowDoesNotScroll)
 
   EXPECT_EQ(m_selection->objectUUID(), std::optional(lowest->getUUID()));
   EXPECT_FLOAT_EQ(window()->Scroll.y, scroll);
+}
+
+TEST_F(ObjectTreeSearchPanelTest, ARowDeleteSparesSelectedObjectsTheSearchHides)
+{
+  addNested();
+  selectAll();
+  ASSERT_EQ(m_selection->size(), 4u);
+  search("beta");
+
+  clickDeleteButton(m_beta);
+
+  EXPECT_TRUE(removes(m_alpha));
+  EXPECT_TRUE(removes(m_beta));
+  EXPECT_FALSE(removes(m_needle));
+  EXPECT_FALSE(removes(m_gamma));
+}
+
+TEST_F(ObjectTreeSearchPanelTest, ARowDeleteWithoutASearchTakesTheWholeSelection)
+{
+  addNested();
+  selectAll();
+  ASSERT_EQ(m_selection->size(), 4u);
+
+  clickDeleteButton(m_alpha);
+
+  EXPECT_TRUE(removes(m_alpha));
+  EXPECT_TRUE(removes(m_beta));
+  EXPECT_TRUE(removes(m_needle));
+  EXPECT_TRUE(removes(m_gamma));
+}
+
+TEST_F(ObjectTreeSearchPanelTest, EmptyingTheQueryRevealsOnceTheFieldIsLeft)
+{
+  addFillers();
+  addNested();
+  m_selection->selectObject(m_needle->getUUID());
+  editQuery("needle");
+
+  editQuery("");
+
+  EXPECT_FLOAT_EQ(window()->Scroll.y, 0.0f);
+
+  ImGui::ClearActiveID();
+  renderFrames();
+
+  EXPECT_GT(window()->Scroll.y, 0.0f);
+  EXPECT_TRUE(visible(m_needle));
+}
+
+TEST_F(ObjectTreeSearchPanelTest, ANewQueryDropsTheRevealOfTheEmptiedOne)
+{
+  addFillers();
+  addNested();
+  m_selection->selectObject(m_needle->getUUID());
+  editQuery("needle");
+  editQuery("");
+
+  type("a");
+  ImGui::ClearActiveID();
+  renderFrames();
+
+  EXPECT_FLOAT_EQ(window()->Scroll.y, 0.0f);
+  EXPECT_FALSE(visible(m_fillers[0]));
+}
+
+TEST_F(ObjectTreeSearchPanelTest, LeavingTheEmptiedFieldByClickingARowDoesNotScroll)
+{
+  addFillers();
+  addNested();
+  m_selection->selectObject(m_needle->getUUID());
+  editQuery("needle");
+  editQuery("");
+  const auto row = hoverY(rowId(m_fillers[0]));
+  ASSERT_TRUE(row.has_value());
+
+  click(*row + 4.0f);
+  renderFrames();
+
+  EXPECT_EQ(m_selection->objectUUID(), std::optional(m_fillers[0]->getUUID()));
+  EXPECT_FLOAT_EQ(window()->Scroll.y, 0.0f);
+}
+
+TEST_F(ObjectTreeSearchPanelTest, CreatingAnObjectClearsTheSearch)
+{
+  addNested();
+  search("needle");
+  ASSERT_FALSE(visible(m_gamma));
+  const auto button = hoverY(window()->GetID("New Object"));
+  ASSERT_TRUE(button.has_value());
+
+  click(*button + 4.0f);
+  renderFrames();
+
+  EXPECT_EQ(m_edits.size(), 1u);
+  EXPECT_TRUE(visible(m_gamma));
 }

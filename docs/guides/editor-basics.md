@@ -16,8 +16,10 @@ The "Objects" panel is the hierarchy: every object in the current scene, as a tr
 - A row shows a plus button (add a child) and a minus button (delete the object) while it is selected or under the
   mouse, so names get the full width of a narrow panel the rest of the time.
 - The search box at the top filters the tree by name, ignoring case. Matches show with their parents expanded;
-  a parent that does not match is dimmed. Clearing the box puts the tree back as you left it, with the selected
-  object's row expanded into view.
+  a parent that does not match is dimmed. Clearing the box puts the tree back as you left it, and once you leave
+  the box the selected object's row is expanded into view. Creating an object clears the search.
+- While a search is active, a row's Delete and Duplicate skip selected objects the search hides. The Delete and
+  Ctrl+D keys still act on everything selected.
 - Selecting an object by clicking it in the viewport expands its parents and scrolls to its row. If a search is
   hiding it, the search is cleared.
 - Right-click a row for Add Child, Duplicate, Save as Prefab and Delete.

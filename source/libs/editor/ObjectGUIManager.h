@@ -109,6 +109,12 @@ private:
 
   std::optional<uuids::uuid> m_pendingReveal;
 
+  // The query was emptied from the field: reveal the selection once the field is no longer active.
+  bool m_revealOnSearchExit = false;
+
+  // Set by a creation during the tree traversal, applied at the start of the next frame.
+  bool m_clearSearchRequested = false;
+
   // The reveal being applied by this frame's tree traversal.
   struct Reveal {
     uuids::uuid target;
@@ -148,6 +154,13 @@ private:
   void displaySortControl();
 
   void displaySearchField();
+
+  void onSearchEdited();
+
+  void revealAfterSearch();
+
+  // Sends an edit that creates an object, and asks for the search that would hide it to be cleared.
+  void sendCreation(const nlohmann::json& edit);
 
   void clearSearch();
 

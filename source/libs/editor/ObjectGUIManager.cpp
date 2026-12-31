@@ -98,7 +98,13 @@ namespace {
 
 std::vector<uuids::uuid> ObjectGUIManager::targetsFor(const std::shared_ptr<Object>& row) const
 {
-  return objectTreeOrder::actionTargets(*m_selection, row->getUUID());
+  auto targets = objectTreeOrder::actionTargets(*m_selection, row->getUUID());
+  // A row acts on nothing the user cannot see; the keybinds still take the whole selection.
+  if (m_treeSearch.active())
+  {
+    std::erase_if(targets, [this](const uuids::uuid& id) { return !m_treeSearch.isShown(id); });
+  }
+  return targets;
 }
 
 void ObjectGUIManager::performDelete(const std::vector<uuids::uuid>& targets)
@@ -276,11 +282,16 @@ void ObjectGUIManager::revealObject(const uuids::uuid& uuid)
 
 void ObjectGUIManager::displaySearchField()
 {
-  if (!gc::searchField("##ObjectSearch", m_search, sizeof(m_search), "Search objects"))
+  if (gc::searchField("##ObjectSearch", m_search, sizeof(m_search), "Search objects"))
   {
-    return;
+    onSearchEdited();
   }
 
+  revealAfterSearch();
+}
+
+void ObjectGUIManager::onSearchEdited()
+{
   const bool wasActive = m_treeSearch.active();
   if (!m_treeSearch.setQuery(m_search))
   {
@@ -288,14 +299,38 @@ void ObjectGUIManager::displaySearchField()
   }
 
   m_openMatches = m_treeSearch.active();
+  m_revealOnSearchExit = wasActive && !m_treeSearch.active();
+}
 
-  if (wasActive && !m_treeSearch.active())
+void ObjectGUIManager::revealAfterSearch()
+{
+  // Revealing while the field is still in use could scroll it out of view.
+  if (!m_revealOnSearchExit || ImGui::GetActiveID() == ImGui::GetID("##ObjectSearch"))
   {
-    if (const auto primary = m_selection->objectUUID())
-    {
-      revealObject(*primary);
-    }
+    return;
   }
+
+  m_revealOnSearchExit = false;
+
+  // A click in this panel is aimed at something on screen, which a scroll would move.
+  const bool clickedHere = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) &&
+    (ImGui::IsMouseClicked(ImGuiMouseButton_Left) || ImGui::IsMouseClicked(ImGuiMouseButton_Right));
+  if (const auto primary = m_selection->objectUUID(); primary && !clickedHere)
+  {
+    revealObject(*primary);
+  }
+}
+
+void ObjectGUIManager::sendCreation(const nlohmann::json& edit)
+{
+  if (!m_sceneEditCallback)
+  {
+    return;
+  }
+
+  m_sceneEditCallback(edit);
+  // The new object's name rarely matches the search, so it would arrive unseen.
+  m_clearSearchRequested = true;
 }
 
 void ObjectGUIManager::clearSearch()
@@ -397,6 +432,12 @@ void ObjectGUIManager::displayGui(const ObjectManager* objectManager)
 {
   const bool windowVisible = ImGui::Begin("Objects");
 
+  if (m_clearSearchRequested)
+  {
+    clearSearch();
+    m_clearSearchRequested = false;
+  }
+
   // A fresh snapshot rebuilds every Object behind a new shared_ptr; the selection only keeps uuids
   // (never a pointer), so this drops the ones that no longer resolve to anything rather than leaving
   // them to linger as a selection nothing on screen matches.
@@ -458,7 +499,7 @@ void ObjectGUIManager::displayGui(const ObjectManager* objectManager)
   if (gc::accentButton("New Object", gc::SecIcon::plus))
   {
     const auto created = newUuid();
-    m_sceneEditCallback(replication::buildAddObject("Object", nullptr, &created));
+    sendCreation(replication::buildAddObject("Object", nullptr, &created));
   }
   ImGui::EndDisabled();
 
@@ -505,11 +546,11 @@ void ObjectGUIManager::displayGui(const ObjectManager* objectManager)
       if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(assetDragDrop::prefab))
       {
         const std::string uuidStr(static_cast<const char*>(payload->Data), payload->DataSize);
-        if (const auto prefab = uuids::uuid::from_string(uuidStr); prefab.has_value() && m_sceneEditCallback)
+        if (const auto prefab = uuids::uuid::from_string(uuidStr); prefab.has_value())
         {
           // The server resolves the prefab uuid to its body on disk, instantiates, and broadcasts the result.
           const auto instance = newUuid();
-          m_sceneEditCallback(replication::buildInstantiatePrefab(prefab.value(), nullptr, &instance));
+          sendCreation(replication::buildInstantiatePrefab(prefab.value(), nullptr, &instance));
         }
       }
 
@@ -761,12 +802,12 @@ void ObjectGUIManager::displayObjectTree(const std::shared_ptr<Object>& object)
     if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(assetDragDrop::prefab))
     {
       const std::string uuidStr(static_cast<const char*>(payload->Data), payload->DataSize);
-      if (const auto prefab = uuids::uuid::from_string(uuidStr); prefab.has_value() && m_sceneEditCallback)
+      if (const auto prefab = uuids::uuid::from_string(uuidStr); prefab.has_value())
       {
         // Same op as the empty-space drop, but with this row as the parent instead of the scene root.
         const auto parent = object->getUUID();
         const auto instance = newUuid();
-        m_sceneEditCallback(replication::buildInstantiatePrefab(prefab.value(), &parent, &instance));
+        sendCreation(replication::buildInstantiatePrefab(prefab.value(), &parent, &instance));
       }
     }
 
@@ -777,11 +818,11 @@ void ObjectGUIManager::displayObjectTree(const std::shared_ptr<Object>& object)
   // server is read-only.
   if (m_editable && ImGui::BeginPopupContextItem())
   {
-    if (ImGui::MenuItem("Add Child") && m_sceneEditCallback)
+    if (ImGui::MenuItem("Add Child"))
     {
       const auto parent = object->getUUID();
       const auto created = newUuid();
-      m_sceneEditCallback(replication::buildAddObject("Object", &parent, &created));
+      sendCreation(replication::buildAddObject("Object", &parent, &created));
     }
 
     if (ImGui::MenuItem("Duplicate"))
@@ -815,7 +856,7 @@ void ObjectGUIManager::displayObjectTree(const std::shared_ptr<Object>& object)
     {
       const auto parent = object->getUUID();
       const auto created = newUuid();
-      m_sceneEditCallback(replication::buildAddObject("Object", &parent, &created));
+      sendCreation(replication::buildAddObject("Object", &parent, &created));
     }
 
     ImGui::SameLine(0.0f, buttonGap);
@@ -912,7 +953,8 @@ void ObjectGUIManager::handleSelectAll(const ObjectManager* objectManager)
   }
 
   auto all = objectTreeOrder::depthFirstOrder(objectManager->getObjects(), m_sortMode);
-  // Never anything the search hides: a Delete after this must not remove what the user cannot see.
+  // Only the matches, not the rows shown for context. A match's own hidden children still go with it in a
+  // Delete.
   if (m_treeSearch.active())
   {
     std::erase_if(all, [this](const uuids::uuid& id) { return !m_treeSearch.isMatch(id); });
