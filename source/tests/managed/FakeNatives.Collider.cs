@@ -58,6 +58,20 @@ internal static unsafe class FakeColliderNatives
   }
 
   [UnmanagedCallersOnly]
+  private static float ColliderGetBounciness(IntPtr u)
+  {
+    Rec("Collider.getBounciness", u);
+    return Get<float>("Collider.getBounciness");
+  }
+
+  [UnmanagedCallersOnly]
+  private static byte ColliderSetBounciness(IntPtr u, float value)
+  {
+    Rec("Collider.setBounciness", u, value);
+    return Flag("Collider.setBounciness");
+  }
+
+  [UnmanagedCallersOnly]
   private static byte ColliderGetBoxOffset(IntPtr u, float* x, float* y, float* z)
   {
     Rec("Collider.getBoxOffset", u);
@@ -249,6 +263,9 @@ internal static unsafe class FakeColliderNatives
       (delegate* unmanaged<IntPtr, uint, byte>)&ColliderSetLayer,
     getMask = &ColliderGetMask,
     setMask = (delegate* unmanaged<IntPtr, uint, bool>)(void*)(delegate* unmanaged<IntPtr, uint, byte>)&ColliderSetMask,
+    getBounciness = &ColliderGetBounciness,
+    setBounciness = (delegate* unmanaged<IntPtr, float, bool>)(void*)
+      (delegate* unmanaged<IntPtr, float, byte>)&ColliderSetBounciness,
     getBoxOffset = (delegate* unmanaged<IntPtr, float*, float*, float*, bool>)(void*)
       (delegate* unmanaged<IntPtr, float*, float*, float*, byte>)&ColliderGetBoxOffset,
     setBoxOffset = (delegate* unmanaged<IntPtr, float, float, float, bool>)(void*)

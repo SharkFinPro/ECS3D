@@ -49,10 +49,14 @@ add_library(${PROJECT_NAME}
   queries/ColliderBounds.h
   queries/QueryCache.cpp
   queries/QueryCache.h
+  queries/QueryInternal.h
   queries/HullQueries.cpp
   queries/HullQueries.h
   queries/SceneQueries.cpp
   queries/SceneQueries.h
+  queries/ShapeCast.cpp
+  queries/ShapeCast.h
+  queries/ShapeQueries.cpp
 )
 
 target_include_directories(${PROJECT_NAME} PUBLIC
