@@ -261,6 +261,25 @@ TEST_F(WorldQueryBindingsTest, AQueryThatThrowsAnswersNothing)
   EXPECT_TRUE(touching(shapeAt(QueryShape::Kind::box, 0)).empty());
 }
 
+// A scene preview points the bindings at a copy, whose terrain has no volume.
+TEST_F(WorldQueryBindingsTest, APreviewQueriesItsOwnCopyAndMissesTerrainThere)
+{
+  const auto authored = addBox(scene, { 5, 0, 0 });
+  const auto copy = fixtures::makeScene();
+  const auto inCopy = addBox(copy, { 9, 0, 0 });
+  const auto unloaded = fixtures::addObject(copy, "Ground", glm::vec3(0));
+  unloaded->addComponent(std::make_shared<Terrain>());
+
+  {
+    const BindingContext::PreviewScope preview(*copy.objectManager);
+    EXPECT_EQ(along(ray(0, 0, 0)), std::vector<std::string>{ uuidOf(inCopy) });
+    EXPECT_TRUE(casts(shapeAt(QueryShape::Kind::box, 0)));
+    EXPECT_EQ(touching(shapeAt(QueryShape::Kind::box, 9)), std::vector<std::string>{ uuidOf(inCopy) });
+  }
+
+  EXPECT_EQ(along(ray(0, 0, 0)), std::vector<std::string>{ uuidOf(authored) });
+}
+
 TEST_F(WorldQueryBindingsTest, NothingInjectedOrNoSceneFindsNothing)
 {
   addBox(scene, { 0, 0, 0 });
