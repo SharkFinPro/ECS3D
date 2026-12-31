@@ -119,6 +119,7 @@ namespace {
       message.write(red);
       message.write(1.0f);
       message.write(1.0f);
+      message.write(uuids::uuid{});
     }
 
     return message;
@@ -232,7 +233,7 @@ TEST(TerrainSnapshot, OnlyTheDescriptionsRideTheSnapshotNeverChunkData)
 
   const size_t uuidSize = sizeof(uuids::uuid);
   const size_t header = uuidSize + sizeof(float) + 2 * sizeof(uint32_t);
-  const size_t grass = sizeof(uint32_t) + std::string("grass").size() + 2 * uuidSize + 3 * sizeof(float);
+  const size_t grass = sizeof(uint32_t) + std::string("grass").size() + 3 * uuidSize + 3 * sizeof(float);
   const size_t descriptions = header + grass + header;
 
   EXPECT_EQ(withTerrain - plain, descriptions);

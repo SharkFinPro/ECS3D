@@ -439,8 +439,8 @@ EditCommand EditCommand::componentEdit(const uuids::uuid& objectUUID, const nloh
     .objectUUID = objectUUID,
     .registryKey = registryKeyFromComponentJSON(after),
     .className = after.value("className", std::string{}),
-    .beforeJSON = before.dump(),
-    .afterJSON = after.dump()
+    .before = StoredComponent(before),
+    .after = StoredComponent(after)
   };
   return command;
 }
@@ -521,14 +521,15 @@ EditCommand EditCommand::renameObject(const uuids::uuid& objectUUID, std::string
 }
 
 EditCommand EditCommand::addComponent(const uuids::uuid& objectUUID, std::string registryKey,
-                                      std::string className)
+                                      std::string className, const nlohmann::json* added)
 {
   EditCommand command;
   command.m_kind = CommandKind::addComponent;
   command.m_data = AddComponentData{
     .objectUUID = objectUUID,
     .registryKey = std::move(registryKey),
-    .className = std::move(className)
+    .className = std::move(className),
+    .added = added ? std::optional<StoredComponent>(std::in_place, *added) : std::nullopt
   };
   return command;
 }
@@ -541,7 +542,7 @@ EditCommand EditCommand::removeComponent(const uuids::uuid& objectUUID, const nl
     .objectUUID = objectUUID,
     .registryKey = registryKeyFromComponentJSON(removedComponent),
     .className = removedComponent.value("className", std::string{}),
-    .removedComponentJSON = removedComponent.dump()
+    .removed = StoredComponent(removedComponent)
   };
   return command;
 }
@@ -1199,7 +1200,7 @@ Validation EditCommand::validateForUndo(const ObjectManager& objectManager,
         return { ValidationFailure::targetMissing, data.objectUUID };
       }
 
-      if (component->serialize() != nlohmann::json::parse(data.afterJSON))
+      if (component->serialize() != data.after.json())
       {
         return { ValidationFailure::targetChanged, data.objectUUID };
       }
@@ -1485,7 +1486,7 @@ Validation EditCommand::validateForRedo(const ObjectManager& objectManager,
         return { ValidationFailure::targetMissing, data.objectUUID };
       }
 
-      if (component->serialize() != nlohmann::json::parse(data.beforeJSON))
+      if (component->serialize() != data.before.json())
       {
         return { ValidationFailure::targetChanged, data.objectUUID };
       }
@@ -1600,7 +1601,7 @@ Validation EditCommand::validateForRedo(const ObjectManager& objectManager,
         return { ValidationFailure::targetMissing, data.objectUUID };
       }
 
-      if (component->serialize() != nlohmann::json::parse(data.removedComponentJSON))
+      if (component->serialize() != data.removed.json())
       {
         return { ValidationFailure::targetChanged, data.objectUUID };
       }
@@ -1799,7 +1800,7 @@ nlohmann::json EditCommand::buildUndoJSON(const ObjectManager& objectManager) co
     case CommandKind::removeComponent:
     {
       const auto& data = std::get<RemoveComponentData>(m_data);
-      const auto removed = nlohmann::json::parse(data.removedComponentJSON);
+      const auto removed = data.removed.json();
       return replication::buildAddComponent(data.objectUUID, data.registryKey, &removed);
     }
     case CommandKind::duplicateObject:
@@ -1871,9 +1872,18 @@ nlohmann::json EditCommand::buildRedoJSON(const ObjectManager& objectManager) co
     case CommandKind::addComponent:
     {
       const auto& data = std::get<AddComponentData>(m_data);
-      return data.registryKey == "Script"
-        ? replication::buildAddScript(data.objectUUID, data.className)
-        : replication::buildAddComponent(data.objectUUID, data.registryKey);
+      if (data.registryKey == "Script")
+      {
+        return replication::buildAddScript(data.objectUUID, data.className);
+      }
+
+      if (!data.added)
+      {
+        return replication::buildAddComponent(data.objectUUID, data.registryKey);
+      }
+
+      const auto added = data.added->json();
+      return replication::buildAddComponent(data.objectUUID, data.registryKey, &added);
     }
     case CommandKind::removeComponent:
     {
@@ -1914,7 +1924,7 @@ net::Message EditCommand::buildUndoMessage(const ObjectManager& objectManager) c
     {
       const auto& data = std::get<ComponentEditData>(m_data);
       const auto component = buildDescriptorComponent(objectManager, data.registryKey, data.className);
-      component->loadFromJSON(nlohmann::json::parse(data.beforeJSON));
+      component->loadFromJSON(data.before.json());
       return replication::buildComponentEdit(data.objectUUID, component);
     }
     case CommandKind::addAsset:
@@ -1960,7 +1970,7 @@ net::Message EditCommand::buildRedoMessage(const ObjectManager& objectManager) c
     {
       const auto& data = std::get<ComponentEditData>(m_data);
       const auto component = buildDescriptorComponent(objectManager, data.registryKey, data.className);
-      component->loadFromJSON(nlohmann::json::parse(data.afterJSON));
+      component->loadFromJSON(data.after.json());
       return replication::buildComponentEdit(data.objectUUID, component);
     }
     case CommandKind::addAsset:

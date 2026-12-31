@@ -176,20 +176,26 @@ namespace staticMeshFixtures {
     return glm::distance(point, a + (b - a) * along);
   }
 
+  inline double triangleDistance(const glm::dvec3& point, const std::array<glm::dvec3, 3>& triangle)
+  {
+    const auto& [a, b, c] = triangle;
+    const glm::dvec3 normal = glm::normalize(glm::cross(b - a, c - a));
+    const glm::dvec3 foot = point - normal * glm::dot(point - a, normal);
+    const bool within = glm::dot(glm::cross(b - a, foot - a), normal) >= 0.0
+                        && glm::dot(glm::cross(c - b, foot - b), normal) >= 0.0
+                        && glm::dot(glm::cross(a - c, foot - c), normal) >= 0.0;
+
+    return within ? glm::distance(point, foot)
+                  : glm::min(segmentDistance(point, a, b),
+                             glm::min(segmentDistance(point, b, c), segmentDistance(point, c, a)));
+  }
+
   inline double bruteDistance(const std::vector<std::array<glm::dvec3, 3>>& triangles, const glm::dvec3& point)
   {
     double best = std::numeric_limits<double>::max();
-    for (const auto& [a, b, c] : triangles)
+    for (const auto& triangle : triangles)
     {
-      const glm::dvec3 normal = glm::normalize(glm::cross(b - a, c - a));
-      const glm::dvec3 foot = point - normal * glm::dot(point - a, normal);
-      const bool within = glm::dot(glm::cross(b - a, foot - a), normal) >= 0.0
-                          && glm::dot(glm::cross(c - b, foot - b), normal) >= 0.0
-                          && glm::dot(glm::cross(a - c, foot - c), normal) >= 0.0;
-      const double distance = within ? glm::distance(point, foot)
-                                     : glm::min(segmentDistance(point, a, b),
-                                                glm::min(segmentDistance(point, b, c), segmentDistance(point, c, a)));
-      best = glm::min(best, distance);
+      best = glm::min(best, triangleDistance(point, triangle));
     }
 
     return best;
