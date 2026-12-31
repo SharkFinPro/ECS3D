@@ -6,10 +6,10 @@
 #include <cmath>
 #include <tuple>
 #include <unordered_map>
+#include <utility>
 
 namespace {
-  constexpr double innerCosine = 0.9961946980917455; // cos 5 degrees
-  constexpr double concaveSlope = 1.0e-6;
+  constexpr double levelSlope = 1.0e-6;
 
   struct Edge {
     uint64_t ends = 0;     // the two welded vertex ids, the lower one high
@@ -78,12 +78,14 @@ namespace {
     return edges;
   }
 
-  [[nodiscard]] bool isInnerPair(const std::span<const glm::vec3> positions, const std::span<const uint32_t> indices,
-                                 const Edge& first, const Edge& second)
+  enum class Seam { outer, convex, inner };
+
+  [[nodiscard]] Seam seamOf(const std::span<const glm::vec3> positions, const std::span<const uint32_t> indices,
+                            const Edge& first, const Edge& second)
   {
     if (first.ascending == second.ascending)
     {
-      return false;
+      return Seam::outer;
     }
 
     const auto corner = [&positions, &indices](const Edge& edge, const uint32_t offset)
@@ -93,15 +95,41 @@ namespace {
 
     const glm::dvec3 normal = glm::normalize(normalOf(corner(first, 0), corner(first, 1), corner(first, 2)));
     const glm::dvec3 other = glm::normalize(normalOf(corner(second, 0), corner(second, 1), corner(second, 2)));
-    if (glm::dot(normal, other) >= innerCosine)
+
+    // Where the neighbor's far corner is against this face: below makes a ridge.
+    const glm::dvec3 across = corner(second, 2) - corner(first, 0);
+    const double height = glm::dot(normal, across);
+    const double level = levelSlope * glm::length(across);
+    if (height < -level)
     {
-      return true;
+      return Seam::convex;
     }
 
-    // Concave when the neighbor's far corner rises above this face. A sheet folded flat back does not.
-    const glm::dvec3 across = corner(second, 2) - corner(first, 0);
+    // Level and facing the other way is a sheet folded flat back.
+    return height <= level && glm::dot(normal, other) < 0.0 ? Seam::outer : Seam::inner;
+  }
 
-    return glm::dot(normal, across) > concaveSlope * glm::length(across);
+  void markShared(const std::span<const glm::vec3> positions, const std::span<const uint32_t> indices,
+                  const Edge& first, const Edge& second, std::vector<uint8_t>& flags, std::vector<uint32_t>* opposite)
+  {
+    const Seam seam = seamOf(positions, indices, first, second);
+    if (seam == Seam::outer)
+    {
+      return;
+    }
+
+    for (const auto& [edge, neighbor] : { std::pair{ &first, &second }, std::pair{ &second, &first } })
+    {
+      flags[edge->triangle] &= static_cast<uint8_t>(~outerEdgeBit(edge->side));
+      if (seam == Seam::convex)
+      {
+        flags[edge->triangle] |= convexEdgeBit(edge->side);
+      }
+      if (opposite)
+      {
+        (*opposite)[3 * edge->triangle + edge->side] = indices[3 * neighbor->triangle + (neighbor->side + 2) % 3];
+      }
+    }
   }
 }
 
@@ -131,15 +159,18 @@ bool hasArea(const glm::vec3& a, const glm::vec3& b, const glm::vec3& c)
 }
 
 std::vector<uint8_t> triangleEdgeFlags(const std::span<const glm::vec3> positions,
-                                       const std::span<const uint32_t> indices)
+                                       const std::span<const uint32_t> indices, std::vector<uint32_t>* opposite)
 {
-  constexpr uint8_t allOuter = 0x3F;
+  constexpr uint8_t allOuter = 0x07;
 
   const std::vector<uint32_t> welded = weld(positions);
   const std::vector<Edge> edges = sortedEdges(positions, indices, welded);
 
   std::vector<uint8_t> flags(indices.size() / 3, allOuter);
-  std::vector<bool> outerVertex(positions.size(), false);
+  if (opposite)
+  {
+    opposite->assign(indices.size(), noOppositeVertex);
+  }
 
   for (std::size_t begin = 0, end = 0; begin < edges.size(); begin = end)
   {
@@ -148,22 +179,9 @@ std::vector<uint8_t> triangleEdgeFlags(const std::span<const glm::vec3> position
       ++end;
     }
 
-    if (end - begin == 2 && isInnerPair(positions, indices, edges[begin], edges[begin + 1]))
+    if (end - begin == 2)
     {
-      flags[edges[begin].triangle] &= static_cast<uint8_t>(~outerEdgeBit(edges[begin].side));
-      flags[edges[begin + 1].triangle] &= static_cast<uint8_t>(~outerEdgeBit(edges[begin + 1].side));
-      continue;
-    }
-
-    outerVertex[edges[begin].ends >> 32] = true;
-    outerVertex[edges[begin].ends & 0xFFFFFFFFu] = true;
-  }
-
-  for (const Edge& edge : edges)
-  {
-    if (!outerVertex[welded[indices[3 * edge.triangle + edge.side]]])
-    {
-      flags[edge.triangle] &= static_cast<uint8_t>(~outerCornerBit(edge.side));
+      markShared(positions, indices, edges[begin], edges[begin + 1], flags, opposite);
     }
   }
 

@@ -29,6 +29,8 @@ add_library(${PROJECT_NAME}
   collisions/FaceManifold.cpp
   collisions/FaceManifold.h
   collisions/ManifoldInternal.h
+  collisions/MeshBody.cpp
+  collisions/MeshBody.h
   collisions/PlanarHull.cpp
   collisions/PlanarHull.h
   collisions/Support.cpp
