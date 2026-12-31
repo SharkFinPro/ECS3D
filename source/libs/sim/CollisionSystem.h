@@ -1,6 +1,7 @@
 #ifndef COLLISIONSYSTEM_H
 #define COLLISIONSYSTEM_H
 
+#include "ContactMaterials.h"
 #include "ContactSolver.h"
 #include "collisions/NarrowPhase.h"
 #include "collisions/StaticSurface.h"
@@ -41,6 +42,9 @@ struct CollisionEdge {
   // How far the body of the collider moves this tick, which bounds is stretched along so the sweep finds what it
   // is about to reach.
   glm::vec3 sweep{ 0 };
+
+  // Resolved once per tick, null for none.
+  const PhysicsMaterial* material = nullptr;
 };
 
 // An unordered colliding pair, stored canonically (a < b) so the same contact recorded from either
@@ -119,6 +123,10 @@ public:
   // dt is the tick length, which the contact solver needs to combine per-tick velocity with spin.
   void fixedUpdate(const ObjectManager& objectManager, float dt);
 
+  // Where the physics materials' values come from. The caller refreshes the table between ticks. Without this call
+  // no collider has a material.
+  void setMaterialSources(std::shared_ptr<const PhysicsMaterialTable> table);
+
   // Collision events for the most recent tick, diffed against the tick before it. enters = pairs new
   // this tick, stays = pairs present both ticks, exits = pairs gone this tick. A pair that turned from trigger to
   // solid or back exits as the old kind and enters as the new. Sorted; consumed by the app to dispatch collision
@@ -157,7 +165,7 @@ private:
     // Neither side overlaps the other yet, but they close on each other fast enough to meet this tick. Such a
     // pair is solved, so it meets without sinking in, and counts as touching only when the solve bounced it.
     bool approaching = false;
-    // A terrain pair's contacts, found in the narrow phase with the body where the solve finds it, so the solve
+    // A static surface pair's contacts, found in the narrow phase with the body where the solve finds it, so the solve
     // reuses them. Empty for a trigger pair, which is not solved.
     std::optional<std::vector<collisions::Contact>> surfaceContacts;
     // Neither side is an awake body, so the pair was not tested. It is not solved, and keeps last tick's touch for
@@ -251,6 +259,8 @@ private:
     bool measured = false;
   };
 
+  ContactMaterials m_materials;
+
   // Last tick's solved impulses by collider pair, which this tick's solve starts from.
   ContactSolver::Cache m_contactCache;
   // The last tick's length, which contactOf converts by.
@@ -288,8 +298,10 @@ private:
     uint64_t group;
     // Compared only, never dereferenced.
     const RigidBody* body;
+    // The material's values then, both negative for none.
+    PhysicsMaterial material;
 
-    [[nodiscard]] bool matches(Collider& collider) const;
+    [[nodiscard]] bool matches(Collider& collider, const PhysicsMaterial* current) const;
   };
   std::unordered_map<const Collider*, RestedCollider> m_restedColliders;
   // What the static colliders were last tick: their bounds, layers, masks, trigger flags and, for a terrain, its
@@ -297,6 +309,9 @@ private:
   uint64_t m_staticSignature = 0;
 
   void checkCollisions(float dt);
+
+  // Gives each edge its collider's material.
+  void resolveMaterials();
 
   // Records on each body the velocity and position this solve leaves it at, which its next move is checked against.
   void recordSweeps() const;
@@ -384,8 +399,8 @@ private:
   template <typename Visit>
   void forEachCandidate(size_t index, Visit&& visit) const;
 
-  // findCollisions for a static surface's edge, whose pairs are tested in a parallel loop of their own. Called outside a
-  // parallel region, since the loop is not meant to nest.
+  // findCollisions for a static surface's edge, whose pairs are tested in a parallel loop of their own.
+  // Called outside a parallel region, since the loop is not meant to nest.
   void findSurfaceCollisions(size_t index, std::vector<SweepHit>& hits) const;
 
   // The narrow phase for the pair of edges index and other, index the lower: the hit to record, or nothing when the

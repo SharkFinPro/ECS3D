@@ -45,8 +45,10 @@ namespace collisions {
   [[nodiscard]] std::optional<float> distanceToMesh(StaticMeshCollider& mesh, const glm::vec3& point,
                                                     const glm::vec3& direction);
 
-  // intersectsMesh and findMeshContacts in one.
-  [[nodiscard]] MeshProbe probeMesh(Collider& collider, StaticMeshCollider& mesh, const glm::vec3& sweep);
+  // intersectsMesh and findMeshContacts in one. arrival is the move that brought collider where it is, which
+  // findMeshContacts takes to be sweep: zero when sweep is only asked about.
+  [[nodiscard]] MeshProbe probeMesh(Collider& collider, StaticMeshCollider& mesh, const glm::vec3& sweep,
+                                    const glm::vec3& arrival);
 }
 
 #endif //MESHCONTACT_H

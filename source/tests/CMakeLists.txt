@@ -164,6 +164,7 @@ add_executable(${PROJECT_NAME}
   ConvexMeshQueryTest.cpp
   ConvexMultiSelectEditTest.cpp
   HullGizmoMeshTest.cpp
+  MeshGizmoCacheTest.cpp
   HullVerificationTest.cpp
   NonFiniteValuesTest.cpp
   FiniteRendererValuesTest.cpp
@@ -204,6 +205,9 @@ add_executable(${PROJECT_NAME}
   ShapeQueryTest.cpp
   ColliderWorldTransformTest.cpp
   StaticMeshColliderTest.cpp
+  StaticMeshQueryTest.cpp
+  StaticMeshSphereQueryTest.cpp
+  StaticMeshQueryTestHelpers.h
   TriangleMeshTest.cpp
   TransformHierarchyTest.cpp
   ColliderBindingsTest.cpp
@@ -213,6 +217,7 @@ add_executable(${PROJECT_NAME}
   ModelFileReferencesTest.cpp
   ModelFramingTest.cpp
   WorldDestroyTest.cpp
+  WorldQueryBindingsTest.cpp
   WorldSceneBindingsTest.cpp
   MeshCheckTest.cpp
   ModelImportCheckTest.cpp
@@ -428,16 +433,21 @@ add_executable(${PROJECT_NAME}
   TerrainCodecTest.cpp
   TerrainComponentTest.cpp
   TerrainContactTest.cpp
+  MeshContactCasesTest.cpp
+  MeshContactFixtures.h
   MeshContactTest.cpp
   MeshCutTest.cpp
   MeshFacesTest.cpp
   MeshFixtures.h
   MeshGeometry.h
+  MeshPhysicsGroundTest.cpp
+  MeshPhysicsLedgeTest.cpp
   MeshPhysicsTest.cpp
   MeshOracleTest.cpp
   MeshBodyTest.cpp
   MeshThrowTest.cpp
   MeshTouchTest.cpp
+  MeshWorld.h
   TerrainCreateFlowTest.cpp
   TerrainCreateHeightmapTest.cpp
   TerrainCreateTestHelpers.h
@@ -512,6 +522,8 @@ add_executable(${PROJECT_NAME}
   TemplateValidationTest.cpp
   PhysicsSleepTest.cpp
   PhysicsFrictionHoldTest.cpp
+  PhysicsMaterialAssetTest.cpp
+  PhysicsMaterialContactTest.cpp
   DefaultParticlesTest.cpp
   DefaultProjectTest.cpp
   EmptyTemplateTest.cpp

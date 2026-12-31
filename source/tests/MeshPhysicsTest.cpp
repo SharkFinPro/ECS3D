@@ -1,10 +1,10 @@
 #include <gtest/gtest.h>
 
+#include "MeshWorld.h"
 #include "CollisionSystem.h"
 #include "PhysicsSystem.h"
 #include "PhysicsTestHelpers.h"
 #include "TestScene.h"
-#include "UnsweptMotion.h"
 #include "objects/Object.h"
 #include "objects/ObjectManager.h"
 #include "objects/components/RigidBody.h"
@@ -21,10 +21,8 @@
 #include <glm/vec3.hpp>
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <cmath>
 #include <cstdint>
-#include <cstdio>
 #include <memory>
 #include <random>
 #include <string>
@@ -32,72 +30,12 @@
 #include <vector>
 
 namespace {
+  using namespace meshWorld;
   using fixtures::addObject;
   using fixtures::transformOf;
   using physicsFixtures::addBody;
 
-  constexpr float tick = 1.0f / 50.0f;
   constexpr int ticksPerSecond = 50;
-
-  enum class Shape { sphere, box, capsule, cylinder, hull };
-  constexpr std::array<Shape, 5> allShapes{ Shape::sphere, Shape::box, Shape::capsule, Shape::cylinder, Shape::hull };
-
-  const char* nameOf(const Shape shape)
-  {
-    constexpr std::array<const char*, 5> names{ "sphere", "box", "capsule", "cylinder", "hull" };
-
-    return names[static_cast<size_t>(shape)];
-  }
-
-  struct Geometry {
-    std::vector<glm::vec3> positions;
-    std::vector<uint32_t> indices;
-
-    void quad(const glm::vec3& a, const glm::vec3& b, const glm::vec3& c, const glm::vec3& d)
-    {
-      const auto first = static_cast<uint32_t>(positions.size());
-      positions.insert(positions.end(), { a, b, c, d });
-      indices.insert(indices.end(), { first, first + 1, first + 2, first, first + 2, first + 3 });
-    }
-  };
-
-  void addGridTriangles(Geometry& geometry, const uint32_t cells)
-  {
-    for (uint32_t z = 0; z < cells; ++z)
-    {
-      for (uint32_t x = 0; x < cells; ++x)
-      {
-        const uint32_t i = z * (cells + 1) + x;
-        const uint32_t next = i + cells + 1;
-        geometry.indices.insert(geometry.indices.end(), { i, next, i + 1, i + 1, next, next + 1 });
-      }
-    }
-  }
-
-  // A floor of cells * cells unit quads centered on the origin, its inner vertices moved about in x and z, and in y
-  // by up to bump.
-  Geometry ground(const uint32_t cells, const float bump = 0.0f)
-  {
-    std::mt19937 random(11);
-    std::uniform_real_distribution<float> jitter(-0.3f, 0.3f);
-    const float half = static_cast<float>(cells) * 0.5f;
-
-    Geometry geometry;
-    for (uint32_t z = 0; z <= cells; ++z)
-    {
-      for (uint32_t x = 0; x <= cells; ++x)
-      {
-        const bool inner = x > 0 && x < cells && z > 0 && z < cells;
-        const float dx = inner ? jitter(random) : 0.0f;
-        const float dz = inner ? jitter(random) : 0.0f;
-        const float dy = inner ? jitter(random) * bump / 0.3f : 0.0f;
-        geometry.positions.emplace_back(static_cast<float>(x) - half + dx, dy, static_cast<float>(z) - half + dz);
-      }
-    }
-    addGridTriangles(geometry, cells);
-
-    return geometry;
-  }
 
   // The same ground with a small triangle one unit down, far off to one side.
   Geometry withPit(Geometry geometry)
@@ -108,87 +46,6 @@ namespace {
 
     return geometry;
   }
-
-  struct Body {
-    std::shared_ptr<Object> object;
-    std::shared_ptr<RigidBody> body;
-    std::shared_ptr<Collider> collider;
-
-    [[nodiscard]] glm::vec3 position() const
-    {
-      return transformOf(object)->getPosition();
-    }
-  };
-
-  struct World {
-    fixtures::Scene scene = fixtures::makeScene();
-    CollisionSystem collisions;
-    std::shared_ptr<Object> floor;
-    std::shared_ptr<StaticMeshCollider> mesh;
-
-    World() = default;
-
-    explicit World(const Geometry& geometry)
-    {
-      floor = addObject(scene, "Ground");
-      mesh = std::make_shared<StaticMeshCollider>();
-      floor->addComponent(mesh);
-      EXPECT_TRUE(mesh->setMesh(geometry.positions, geometry.indices));
-    }
-
-    // The box floor the mesh floors are held to: its top is the plane y = 0.
-    static World onABox(const float halfWidth)
-    {
-      World world;
-      world.floor = addObject(world.scene, "Floor", { 0, -1, 0 }, { halfWidth, 1, halfWidth });
-      fixtures::addBoxCollider(world.floor);
-
-      return world;
-    }
-
-    // Every shape is one unit across and rests with its center at restingHeight above a flat floor.
-    Body add(const Shape shape, const glm::vec3& at)
-    {
-      const auto object = addObject(scene, nameOf(shape), at, glm::vec3(shape == Shape::box ||
-                                                                         shape == Shape::hull ? 0.5f : 1.0f));
-      std::shared_ptr<Collider> collider;
-      switch (shape)
-      {
-        case Shape::sphere:
-          collider = fixtures::addSphereCollider(object, 0.5f);
-          break;
-        case Shape::box:
-          collider = fixtures::addBoxCollider(object);
-          break;
-        case Shape::capsule:
-          collider = fixtures::addCapsuleCollider(object, 0.5f, 2.0f);
-          break;
-        case Shape::cylinder:
-          collider = fixtures::addCylinderCollider(object, 0.5f, 1.0f);
-          break;
-        case Shape::hull:
-          collider = std::make_shared<ConvexMeshCollider>();
-          object->addComponent(collider);
-          break;
-      }
-
-      return { object, addBody(object, true), collider };
-    }
-
-    void step()
-    {
-      PhysicsSystem::fixedUpdate(*scene.objectManager, tick);
-      collisions.fixedUpdate(*scene.objectManager, tick);
-    }
-
-    void run(const int ticks)
-    {
-      for (int i = 0; i < ticks; ++i)
-      {
-        step();
-      }
-    }
-  };
 
   float restingHeight(const Shape shape)
   {
@@ -604,190 +461,4 @@ TEST(MeshPhysics, ATriggerOverAMeshRaisesAPairAndPushesNothing)
 
   EXPECT_EQ(world.collisions.getCollisionEnters().size(), 1u);
   EXPECT_EQ(ball.position(), glm::vec3(0, 0.3f, 0));
-}
-
-TEST(MeshPhysics, DISABLED_TimesTwoHundredBodiesOnAHundredThousandTriangles)
-{
-  const auto timed = [](World& world, const char* what)
-  {
-    std::vector<Body> bodies;
-    for (int i = 0; i < 200; ++i)
-    {
-      bodies.push_back(world.add(allShapes[static_cast<size_t>(i) % allShapes.size()],
-                                 { -40.0f + 4.0f * static_cast<float>(i % 20), 2.0f,
-                                   -20.0f + 4.0f * static_cast<float>(i / 20) }));
-    }
-
-    const auto measure = [&](const int ticks, const bool stir)
-    {
-      double total = 0.0;
-      for (int i = 0; i < ticks; ++i)
-      {
-        if (stir && i % 25 == 0)
-        {
-          for (size_t b = 0; b < bodies.size(); ++b)
-          {
-            bodies[b].body->setVelocity({ b % 2 == 0 ? 0.05f : -0.05f, 0, b % 3 == 0 ? 0.04f : -0.04f });
-          }
-        }
-        const auto start = std::chrono::steady_clock::now();
-        world.collisions.fixedUpdate(*world.scene.objectManager, tick);
-        total += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
-        PhysicsSystem::fixedUpdate(*world.scene.objectManager, tick);
-      }
-
-      return total / ticks;
-    };
-
-    world.run(ticksPerSecond);
-    const double awake = measure(200, true);
-    world.run(8 * ticksPerSecond);
-    const auto asleep = std::ranges::count_if(bodies, [](const Body& body) { return body.body->isAsleep(); });
-    std::printf("%s: %.3f ms a tick of collision awake, %.3f ms with %d of 200 asleep\n", what, awake,
-                measure(100, false), static_cast<int>(asleep));
-  };
-
-  ASSERT_GT(ground(224).indices.size() / 3, 100000u);
-  World bumpy(ground(224, 0.25f));
-  timed(bumpy, "bumpy mesh");
-  World flat(ground(224));
-  timed(flat, "flat mesh");
-  World box = World::onABox(112.0f);
-  timed(box, "box");
-}
-
-namespace {
-  // A closed box mesh from low to high, facing out.
-  void addBlock(Geometry& geometry, const glm::vec3& low, const glm::vec3& high)
-  {
-    const glm::vec3 a(low.x, high.y, low.z);
-    const glm::vec3 b(low.x, high.y, high.z);
-    const glm::vec3 c(high.x, high.y, high.z);
-    const glm::vec3 d(high.x, high.y, low.z);
-    const glm::vec3 e(low.x, low.y, low.z);
-    const glm::vec3 f(low.x, low.y, high.z);
-    const glm::vec3 g(high.x, low.y, high.z);
-    const glm::vec3 h(high.x, low.y, low.z);
-    geometry.quad(a, b, c, d);
-    geometry.quad(e, h, g, f);
-    geometry.quad(h, d, c, g);
-    geometry.quad(e, f, b, a);
-    geometry.quad(f, g, c, b);
-    geometry.quad(e, a, d, h);
-  }
-
-  // Ground surfaces whose sides and steps a body's face reaches far behind.
-  Geometry awkward(const std::string& kind)
-  {
-    Geometry geometry;
-    if (kind == "trench")
-    {
-      geometry.quad({ -5, 0, -5 }, { -5, 0, 5 }, { -0.5f, 0, 5 }, { -0.5f, 0, -5 });
-      geometry.quad({ -0.5f, 0, -5 }, { -0.5f, 0, 5 }, { -0.499f, -2, 5 }, { -0.499f, -2, -5 });
-      geometry.quad({ -0.499f, -2, -5 }, { -0.499f, -2, 5 }, { 0.499f, -2, 5 }, { 0.499f, -2, -5 });
-      geometry.quad({ 0.499f, -2, -5 }, { 0.499f, -2, 5 }, { 0.5f, 0, 5 }, { 0.5f, 0, -5 });
-      geometry.quad({ 0.5f, 0, -5 }, { 0.5f, 0, 5 }, { 5, 0, 5 }, { 5, 0, -5 });
-    }
-    else if (kind == "pedestal")
-    {
-      addBlock(geometry, { -0.2f, -1, -0.2f }, { 0.2f, 0, 0.2f });
-    }
-    else if (kind == "stairs")
-    {
-      addBlock(geometry, { -3, -1, -2 }, { 0, 0, 2 });
-      addBlock(geometry, { 0, -1.3f, -2 }, { 0.6f, -0.3f, 2 });
-      addBlock(geometry, { 0.6f, -1.6f, -2 }, { 3, -0.6f, 2 });
-    }
-    else if (kind == "table")
-    {
-      addBlock(geometry, { -1, -0.05f, -1 }, { 1, 0, 1 });
-    }
-    else
-    {
-      addBlock(geometry, { -2, -0.02f, -0.05f }, { 2, 0, 0.05f });
-    }
-
-    return geometry;
-  }
-
-  struct Drop {
-    Shape shape;
-    glm::vec3 scale;
-    glm::vec3 at;
-    float turn;
-  };
-
-  struct Fall {
-    float jump = 0.0f;   // the furthest a tick moved the body past its speed
-    float gained = 0.0f; // the most its energy rose over what it started with
-  };
-
-  Fall fallOnto(const std::string& kind, const Drop& drop)
-  {
-    World world(awkward(kind));
-    const auto body = world.add(drop.shape, drop.at);
-    transformOf(body.object)->setScale(drop.scale);
-    transformOf(body.object)->setRotation({ 0, 0, drop.turn });
-    const float gravity = -body.body->getGravity() * PhysicsSystem::unitsPerMeter;
-    const auto energy = [&body, gravity]
-    {
-      // A rigid body's velocity is its move over one tick.
-      const glm::vec3 velocity = body.body->getVelocity() / tick;
-
-      // The last term makes the sum exact in free fall, where a body moves before it speeds up.
-      return 0.5f * glm::dot(velocity, velocity) + gravity * (body.position().y + 0.5f * velocity.y * tick);
-    };
-
-    const float start = energy();
-    Fall fall;
-    for (int step = 0; step < 2 * ticksPerSecond; ++step)
-    {
-      const glm::vec3 before = body.position();
-      const float speed = glm::length(body.body->getVelocity());
-      world.step();
-      fall.jump = std::max(fall.jump, glm::distance(body.position(), before) - speed);
-      fall.gained = std::max(fall.gained, energy() - start);
-    }
-
-    return fall;
-  }
-}
-
-TEST(MeshPhysics, BodiesOnTrenchesStairsAndLedgesNeitherJumpNorGainEnergy)
-{
-  // The first is a plank and the second a box, each sunk a little, then others falling across the edges.
-  const std::vector<Drop> drops{
-    { Shape::box, { 2, 0.05f, 0.5f }, { 0.1f, 0.045f, 0 }, 0 },
-    { Shape::box, { 1, 0.05f, 0.5f }, { 0.3f, 0.045f, 0 }, 0 },
-    { Shape::box, { 0.5f, 0.5f, 0.5f }, { 0.55f, 1.2f, 0.1f }, 17 },
-    { Shape::sphere, { 1, 1, 1 }, { 0.45f, 1.0f, 0.0f }, 0 },
-    { Shape::capsule, { 1, 1, 1 }, { 0.2f, 1.4f, 0.0f }, 80 },
-    { Shape::cylinder, { 1, 1, 1 }, { 0.6f, 1.1f, 0.0f }, 35 },
-    { Shape::hull, { 0.5f, 0.5f, 0.5f }, { -0.55f, 1.2f, 0.0f }, 25 },
-  };
-
-  for (const std::string kind : { "trench", "pedestal", "stairs", "table", "ledge" })
-  {
-    for (size_t i = 0; i < drops.size(); ++i)
-    {
-      const Fall fall = fallOnto(kind, drops[i]);
-      EXPECT_LT(fall.jump, 0.06f) << kind << " " << i;
-      EXPECT_LT(fall.gained, 1.0f) << kind << " " << i;
-    }
-  }
-}
-
-TEST(MeshPhysics, AnUnsweptMoveMeetsAMeshWallOnlyWhenItCrossesTheGapToIt)
-{
-  Geometry geometry;
-  geometry.quad({ 2, -3, -3 }, { 2, -3, 3 }, { 2, 3, 3 }, { 2, 3, -3 });
-  // A floor well below, so the body is inside the mesh's bounds before it reaches the wall.
-  geometry.quad({ -6, -3, -3 }, { -6, -3, 3 }, { 2, -3, 3 }, { 2, -3, -3 });
-  World world(geometry);
-  // A unit sphere-radius gap of 1 to the wall.
-  const Body body = world.add(Shape::sphere, { 0.5f, 0, 0 });
-  UnsweptMoveTest unswept(*world.scene.objectManager);
-
-  EXPECT_FALSE(unswept.meets(*body.body, { 0.95f, 0, 0 }));
-  EXPECT_TRUE(unswept.meets(*body.body, { 1.5f, 0, 0 }));
 }

@@ -7,7 +7,6 @@
 #include <limits>
 #include <numeric>
 #include <optional>
-#include <ranges>
 #include <tuple>
 #include <utility>
 
@@ -385,7 +384,8 @@ namespace collisions::detail {
         return;
       }
 
-      touch.depth = std::ranges::max(points | std::views::drop(touch.first), {}, &Candidate::depth).depth;
+      touch.depth = std::ranges::max_element(points.begin() + static_cast<std::ptrdiff_t>(touch.first), points.end(), {},
+                                             &Candidate::depth)->depth;
       query.scratch.touches.push_back(touch);
     }
 
@@ -418,21 +418,22 @@ namespace collisions::detail {
              last.axis == along.axis ? witness : meetingPoint(query, face, last));
     }
 
-    // Whether the body's middle, now behind the face, got there through it this tick.
+    // Whether the body's middle, now behind the face, got there through it on the move that brought it here.
     [[nodiscard]] bool cameThrough(const Query& query, const Face& face)
     {
-      const glm::vec3 from = query.body.center() - query.sweep;
+      const glm::vec3 from = query.body.center() - query.arrival;
       const float before = glm::dot(from - face.corner(0), face.normal);
       const float after = glm::dot(query.body.center() - face.corner(0), face.normal);
 
-      return before > 0.0f && after <= 0.0f && isOver(face, from + query.sweep * (before / (before - after)));
+      return before > 0.0f && after <= 0.0f && isOver(face, from + query.arrival * (before / (before - after)));
     }
   }
 
   void collectFace(const Query& query, const Face& face)
   {
     ++query.scratch.looked;
-    if (!(glm::dot(query.body.center() - face.corner(0), face.normal) > 0.0f) && !cameThrough(query, face))
+    const bool behind = !(glm::dot(query.body.center() - face.corner(0), face.normal) > 0.0f);
+    if (behind && !cameThrough(query, face))
     {
       return;
     }
@@ -444,8 +445,9 @@ namespace collisions::detail {
       return;
     }
 
-    // With a lowest point over the triangle the face's own plane is the nearest, whichever such point it is.
-    if (isOver(face, lowest) && (height >= 0.0f || !hasOuterEdge(face)))
+    // With a lowest point over the triangle the face's own plane is the nearest, whichever such point it is. A body
+    // that came through goes back the way it came: the nearest point from behind would push it on out of the back.
+    if (behind || (isOver(face, lowest) && (height >= 0.0f || !hasOuterEdge(face))))
     {
       report(query, face, face.normal, -height, lowest);
 
