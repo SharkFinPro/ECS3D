@@ -9,6 +9,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -56,6 +57,9 @@ public:
 
   void setGestureEndedCallback(GestureEndedCallback callback);
 
+  // Fires for a frame of a gesture that changed a component and sent nothing, so the change is not lost unnoticed.
+  void setEditHeldCallback(std::function<void()> callback);
+
   void setSceneEditCallback(SceneEditCallback callback);
 
   void setAssetRegistry(const AssetRegistry* registry);
@@ -96,6 +100,9 @@ public:
   // The objects whose Transform a widget gesture in progress has changed.
   [[nodiscard]] std::vector<uuids::uuid> editedObjects() const;
 
+  // Whether a gesture in progress has changed a component without sending it yet (see isSentOnce).
+  [[nodiscard]] bool hasUnsentEdit() const;
+
 private:
   std::shared_ptr<ComponentEditor> m_componentEditor;
 
@@ -104,6 +111,7 @@ private:
   MultiEditCommittedCallback m_multiEditCommittedCallback;
   GestureEndedCallback m_gestureEndedCallback;
   SceneEditCallback m_sceneEditCallback;
+  std::function<void()> m_editHeldCallback;
 
   // The edit being gathered: which component is moving and what it looked like before the gesture
   // started.
@@ -112,6 +120,8 @@ private:
     std::weak_ptr<Component> component;
     ComponentSnapshot before;
     ComponentSnapshot after;
+    // The server has not seen the gesture yet.
+    bool unsent = false;
   };
 
   std::optional<PendingEdit> m_pendingEdit;
@@ -204,6 +214,16 @@ private:
 
   // Both kinds of in-flight component gesture, not the name.
   void commitGestures();
+
+  // Sends a frame of a gesture, unless the component's gesture is sent once, when it ends.
+  void sendGestureFrame(PendingEdit& edit, const std::shared_ptr<Component>& component) const;
+
+  // Sends what a finished gesture still holds back. False when there is nothing to record: it ended where it
+  // started, or its component went before it could be sent.
+  [[nodiscard]] bool sendGestureResult(const PendingEdit& edit) const;
+
+  // Once for the gesture, however many of its edits lost their component before they could be sent.
+  static void warnOfDroppedEdits(std::span<const PendingEdit> edits);
 
   // Report one finished gesture: a single object's, or a multi-selection's.
   void commitEdit(const PendingEdit& edit) const;

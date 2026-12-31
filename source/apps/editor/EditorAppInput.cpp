@@ -1,4 +1,5 @@
 #include "EditorApp.h"
+#include <InspectorPanel.h>
 #include <ModelPreview.h>
 #include <ObjectGUIManager.h>
 #include <scenes/SceneManager.h>
@@ -202,9 +203,24 @@ void EditorApp::sendInput()
   m_netClient->send(replication::buildInputState(input::toPayload(snapshot)));
 }
 
-void EditorApp::sendSceneControl(const net::SceneControlOp op) const
+void EditorApp::sendSceneControl(const net::SceneControlOp op, const std::optional<uuids::uuid>& sceneUUID)
 {
-  net::Message message(net::MessageType::sceneControl);
-  message.write(op);
-  m_netClient->send(message);
+  const auto commit = [this] { m_inspectorPanel->commitPendingEdit(); };
+  const auto send = [this, op, &sceneUUID] {
+    net::Message message(net::MessageType::sceneControl);
+    message.write(op);
+
+    if (sceneUUID)
+    {
+      showLoadedScene(*sceneUUID);
+      message.writeString(uuids::to_string(*sceneUUID));
+    }
+
+    m_netClient->send(message);
+  };
+
+  if (requestSceneControl(op, m_playHistory, commit, send))
+  {
+    clearUndoRedoPending();
+  }
 }

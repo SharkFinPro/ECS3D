@@ -112,6 +112,7 @@ add_library(${PROJECT_NAME}
   UndoRequestGate.h
   EditorConnectionState.h
   PlayControls.h
+  SceneControlRequest.h
   SceneStatusLayout.h
   EditorTitleBarLayout.h
   DockLayoutFit.h

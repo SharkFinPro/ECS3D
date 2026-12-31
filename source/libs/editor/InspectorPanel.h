@@ -64,6 +64,9 @@ public:
 
   void setGestureEndedCallback(std::function<void()> callback);
 
+  // See ObjectInspector::setEditHeldCallback.
+  void setEditHeldCallback(std::function<void()> callback);
+
   void setSceneEditCallback(SceneEditCallback callback);
 
   // Forwarded to the asset inspector's scene view (same callback the asset browser uses).
@@ -91,8 +94,13 @@ public:
     std::function<void(const uuids::uuid& assetUUID, const std::string& name, const std::string& before,
                        const std::string& after)> commit);
 
-  // True while the registry holds an asset edit that has not been sent (a particle effect preview).
-  [[nodiscard]] bool hasUnsentAssetEdit() const;
+  // Sends and records whatever the inspectors still hold: a component gesture, a typed name, a prefab body and a
+  // particle effect preview.
+  void commitPendingEdit();
+
+  // True while the view holds an edit that has not been sent: a particle effect preview, or a gesture on a component
+  // that is sent once.
+  [[nodiscard]] bool hasUnsentEdit() const;
 
   // objectManager may be null (no scene loaded yet): the window is still drawn (empty) so it stays
   // present/dockable instead of popping in and out. activeSceneUUID is the currently loaded scene, used

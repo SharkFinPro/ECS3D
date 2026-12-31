@@ -26,6 +26,7 @@
 #include <ScenePreviewBoxLayout.h>
 #include <ScenePreviewControl.h>
 #include <PlayControls.h>
+#include <SceneControlRequest.h>
 #include <Selection.h>
 #include <TerrainCreateFlow.h>
 #include <DefaultDockLayout.h>
@@ -509,6 +510,9 @@ private:
 
   void onLoadScene(const uuids::uuid& sceneUUID);
 
+  // Switches the local view ahead of the server's snapshot.
+  void showLoadedScene(const uuids::uuid& sceneUUID);
+
   // Makes the scene image (a screen rect) a drop target for scene assets; called from the scene overlay.
   void acceptSceneDrop(float x, float y, float width, float height);
 
@@ -716,7 +720,8 @@ private:
 
   void sendInput();
 
-  void sendSceneControl(net::SceneControlOp op) const;
+  // Every scene control goes through here. sceneUUID is the scene to load, for loadScene only.
+  void sendSceneControl(net::SceneControlOp op, const std::optional<uuids::uuid>& sceneUUID = std::nullopt);
 
   // Shared tail of undo()/redo(): sends whichever payload the outcome carries through the normal send
   // path, or logs why nothing was sent. isUndo only picks the wording ("undo" vs. "redo") for the log.
