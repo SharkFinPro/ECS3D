@@ -621,7 +621,58 @@ namespace gc {
     return clicked;
   }
 
+  // Truncates `text` with a trailing ellipsis so it fits within `maxWidth` at the current font.
+  inline std::string ellipsize(const char* text, const float maxWidth)
+  {
+    if (ImGui::CalcTextSize(text).x <= maxWidth)
+    {
+      return text;
+    }
+
+    std::string s = text;
+    while (!s.empty() && ImGui::CalcTextSize((s + "...").c_str()).x > maxWidth)
+    {
+      s.pop_back();
+    }
+    return s + "...";
+  }
+
   constexpr float sectionHeaderHeight = 36.0f;
+  constexpr float sectionHeaderButtonSize = 22.0f;
+  constexpr float sectionHeaderEdge = 7.0f;
+
+  // Points down when open, right when collapsed.
+  inline void drawSectionChevron(ImDrawList* dl, const ImVec2& center, const bool open)
+  {
+    const ImU32 color = u32Dimmed(theme::t3);
+    if (open)
+    {
+      dl->AddTriangleFilled(ImVec2(center.x - 4.0f, center.y - 2.5f), ImVec2(center.x + 4.0f, center.y - 2.5f),
+                            ImVec2(center.x, center.y + 3.5f), color);
+    }
+    else
+    {
+      dl->AddTriangleFilled(ImVec2(center.x - 2.5f, center.y - 4.0f), ImVec2(center.x - 2.5f, center.y + 4.0f),
+                            ImVec2(center.x + 3.5f, center.y), color);
+    }
+  }
+
+  // The "-" button with its top left corner at `pos`. Returns true when pressed.
+  inline bool sectionRemoveButton(ImDrawList* dl, const ImVec2& pos)
+  {
+    const float btn = sectionHeaderButtonSize;
+    ImGui::SetCursorScreenPos(pos);
+    const bool pressed = ImGui::InvisibleButton("##rm", ImVec2(btn, btn));
+    const bool hovered = ImGui::IsItemHovered();
+    if (hovered)
+    {
+      dl->AddRectFilled(pos, ImVec2(pos.x + btn, pos.y + btn), u32Dimmed(theme::accdim), 5.0f);
+    }
+    dl->AddLine(ImVec2(pos.x + 6.0f, pos.y + btn * 0.5f), ImVec2(pos.x + btn - 6.0f, pos.y + btn * 0.5f),
+                u32Dimmed(hovered ? theme::danger : theme::t3), 1.8f);
+
+    return pressed;
+  }
 
   // A component section header matching the mockup: rounded `head` bar, a chevron that points down when
   // open / right when collapsed, an accent icon, the title, and an optional right-aligned "-" remove
@@ -629,7 +680,7 @@ namespace gc {
   // whatever id scope the caller has pushed - callers must push a stable scope (not an address that can
   // be freed and reused) if the state should survive the underlying object being rebuilt. Callers keep
   // the same bool-returning shape as ImGui::CollapsingHeader. Sets `*removeClicked` when the "-" is
-  // pressed.
+  // pressed. A title that would reach the button is cut short and shown whole in a tooltip.
   inline bool sectionHeader(const char* label, const bool removable, bool* removeClicked,
                             const SecIcon icon = SecIcon::none)
   {
@@ -662,19 +713,7 @@ namespace gc {
                       u32Dimmed(hovered ? theme::hover : theme::head), 7.0f);
     dl->AddRect(pos, ImVec2(pos.x + width, pos.y + h), u32Dimmed(theme::line), 7.0f);
 
-    // Chevron (down when open, right when collapsed).
-    const ImVec2 cc(pos.x + 18.0f, pos.y + h * 0.5f);
-    const ImU32 chevCol = u32Dimmed(theme::t3);
-    if (open)
-    {
-      dl->AddTriangleFilled(ImVec2(cc.x - 4.0f, cc.y - 2.5f), ImVec2(cc.x + 4.0f, cc.y - 2.5f),
-                            ImVec2(cc.x, cc.y + 3.5f), chevCol);
-    }
-    else
-    {
-      dl->AddTriangleFilled(ImVec2(cc.x - 2.5f, cc.y - 4.0f), ImVec2(cc.x - 2.5f, cc.y + 4.0f),
-                            ImVec2(cc.x + 3.5f, cc.y), chevCol);
-    }
+    drawSectionChevron(dl, ImVec2(pos.x + 18.0f, pos.y + h * 0.5f), open);
 
     // Accent icon + title.
     float textX = pos.x + 34.0f;
@@ -683,25 +722,19 @@ namespace gc {
       drawSecIcon(dl, ImVec2(pos.x + 40.0f, pos.y + h * 0.5f), 14.0f, icon, u32Dimmed(theme::accent));
       textX = pos.x + 54.0f;
     }
-    const ImVec2 ts = ImGui::CalcTextSize(label);
-    dl->AddText(ImVec2(textX, pos.y + (h - ts.y) * 0.5f), u32Dimmed(theme::t1), label);
+    const float buttonWidth = removable ? sectionHeaderButtonSize + sectionHeaderEdge : 0.0f;
+    const std::string shown = ellipsize(label, pos.x + width - buttonWidth - sectionHeaderEdge - textX);
+    dl->AddText(ImVec2(textX, pos.y + (h - ImGui::CalcTextSize(label).y) * 0.5f), u32Dimmed(theme::t1),
+                shown.c_str());
+    if (hovered && shown != label)
+    {
+      ImGui::SetTooltip("%s", label);
+    }
 
-    // Right-aligned remove button.
     if (removable)
     {
-      const float btn = 22.0f;
-      const ImVec2 bpos(pos.x + width - btn - 7.0f, pos.y + (h - btn) * 0.5f);
-      ImGui::SetCursorScreenPos(bpos);
-      const bool pressed = ImGui::InvisibleButton("##rm", ImVec2(btn, btn));
-      const bool bhover = ImGui::IsItemHovered();
-      if (bhover)
-      {
-        dl->AddRectFilled(bpos, ImVec2(bpos.x + btn, bpos.y + btn), u32Dimmed(theme::accdim), 5.0f);
-      }
-      const ImU32 minusCol = u32Dimmed(bhover ? theme::danger : theme::t3);
-      dl->AddLine(ImVec2(bpos.x + 6.0f, bpos.y + btn * 0.5f),
-                  ImVec2(bpos.x + btn - 6.0f, bpos.y + btn * 0.5f), minusCol, 1.8f);
-      if (pressed && removeClicked)
+      const ImVec2 buttonPos(pos.x + width - buttonWidth, pos.y + (h - sectionHeaderButtonSize) * 0.5f);
+      if (sectionRemoveButton(dl, buttonPos) && removeClicked)
       {
         *removeClicked = true;
       }
@@ -838,22 +871,6 @@ namespace gc {
   // ------------------------------------------------------------------------------------------------
   // Asset widgets (asset grid card + model-renderer reference row)
   // ------------------------------------------------------------------------------------------------
-
-  // Truncates `text` with a trailing ellipsis so it fits within `maxWidth` at the current font.
-  inline std::string ellipsize(const char* text, const float maxWidth)
-  {
-    if (ImGui::CalcTextSize(text).x <= maxWidth)
-    {
-      return text;
-    }
-
-    std::string s = text;
-    while (!s.empty() && ImGui::CalcTextSize((s + "...").c_str()).x > maxWidth)
-    {
-      s.pop_back();
-    }
-    return s + "...";
-  }
 
   // The part of a texture a thumbnail shows, and its width over height.
   struct ThumbRegion
