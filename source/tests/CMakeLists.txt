@@ -130,6 +130,7 @@ add_executable(${PROJECT_NAME}
   DashedBoxLayoutTest.cpp
   AccentSliderLayoutTest.cpp
   GuiComponentsTest.cpp
+  ObjectClipboardPanelTest.cpp
   ObjectClipboardTest.cpp
   ObjectTreeDragTest.cpp
   ObjectTreeMoveTest.cpp

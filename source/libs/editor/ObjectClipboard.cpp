@@ -19,7 +19,7 @@
 namespace {
   using IdMap = std::unordered_map<uuids::uuid, std::string>;
 
-  constexpr const char* malformed = "An object in it is malformed.";
+  constexpr const char* malformed = "An object is malformed.";
 
   void require(const bool condition, const std::string& reason)
   {
@@ -52,7 +52,7 @@ namespace {
   void checkScript(const nlohmann::json& script, std::unordered_set<std::string>& classes)
   {
     const auto name = text(script, "className");
-    require(classes.insert(name).second, "An object in it has two " + name + " scripts.");
+    require(classes.insert(name).second, "An object has two " + name + " scripts.");
   }
 
   // A second component of one type is dropped by Object, then loaded without an owner, so it is refused here.
@@ -73,13 +73,13 @@ namespace {
         continue;
       }
 
-      require(types.insert(created->getType()).second, "An object in it has two " + type + " components.");
+      require(types.insert(created->getType()).second, "An object has two " + type + " components.");
     }
   }
 
   void checkShape(const nlohmann::json& node, const ComponentRegistry& registry, const std::size_t depth)
   {
-    require(depth <= maxObjectDepth, "Its objects are nested too deeply.");
+    require(depth <= maxObjectDepth, "The objects are nested too deeply.");
     static_cast<void>(text(node, "name"));
     require(uuids::uuid::from_string(text(node, "uuid")).has_value(), malformed);
     std::unordered_set<std::string> classes;
@@ -91,7 +91,7 @@ namespace {
     }
 
     // Object adds a script before loading its class, so one following a blank script is dropped as a repeat.
-    require(classes.size() < 2 || !classes.contains(""), "A script in it has no class name.");
+    require(classes.size() < 2 || !classes.contains(""), "A script has no class name.");
 
     for (const auto& child : list(node, "children"))
     {
@@ -110,7 +110,7 @@ namespace {
       require(values[axis].is_number(), malformed);
       const auto value = values[axis].get<double>();
       require(std::abs(value) <= std::numeric_limits<float>::max(),
-              "A position, rotation or scale in it is too large.");
+              "A position, rotation or scale is too large.");
       result[axis] = static_cast<float>(value);
     }
 
@@ -175,7 +175,7 @@ namespace {
   std::vector<nlohmann::json> rebuildBodies(const nlohmann::json& content, const ObjectManager& scene,
                                             const std::shared_ptr<Object>& parent)
   {
-    require(content.is_array() && !content.empty(), "It holds no objects.");
+    require(content.is_array() && !content.empty(), "There are no objects.");
 
     const auto registry = scene.getComponentRegistry();
     const std::size_t baseDepth = parent ? ancestorDepth(parent) + 1 : 0;
@@ -262,6 +262,56 @@ namespace {
 
     return ops.size() == 1 ? ops.front() : replication::buildBatch(ops);
   }
+
+  // Throws the reason when the content cannot be added under `parent`.
+  nlohmann::json buildEdit(const nlohmann::json& content, const ObjectManager& scene,
+                           const std::shared_ptr<Object>& parent)
+  {
+    auto bodies = rebuildBodies(content, scene, parent);
+
+    IdMap renamed;
+    for (auto& body : bodies)
+    {
+      assignIds(body, renamed);
+    }
+
+    for (auto& body : bodies)
+    {
+      repointObject(body, renamed);
+    }
+
+    auto edit = restoreEdit(bodies, scene, parent);
+    // Loading fills in defaults, so the edit can outgrow the text it came from.
+    require(edit.dump().size() <= replication::maxCreatedObjectBytes, "The objects are too large to send.");
+
+    return edit;
+  }
+
+  // Why a paste at the scene root would refuse text just copied, or empty when it would not.
+  std::string copyRefusal(const std::string& copied, const ObjectManager& scene)
+  {
+    if (copied.size() > replication::maxCreatedObjectBytes)
+    {
+      return "They take more than 32 MiB as text.";
+    }
+
+    // Nesting is the only thing left that can make the parser refuse text written here.
+    const auto parsed = clipboardText::parse(copied, objectClipboard::clipboardKind);
+    if (!parsed.content)
+    {
+      return "They hold data nested too deeply.";
+    }
+
+    try
+    {
+      static_cast<void>(buildEdit(*parsed.content, scene, nullptr));
+      return {};
+    }
+    catch (const std::exception& e)
+    {
+      return e.what();
+    }
+  }
 }
 
 namespace objectClipboard {
@@ -272,8 +322,10 @@ namespace objectClipboard {
     return top;
   }
 
-  std::optional<std::string> copyText(const ObjectManager& scene, const std::vector<uuids::uuid>& objects)
+  Copy copyText(const ObjectManager& scene, const std::vector<uuids::uuid>& objects)
   {
+    const std::string failed = "The objects could not be copied. ";
+
     nlohmann::json content = nlohmann::json::array();
     for (const auto& object : topObjects(scene, objects))
     {
@@ -282,18 +334,22 @@ namespace objectClipboard {
 
     if (content.empty())
     {
-      return std::nullopt;
+      return { std::nullopt, failed + "None of them exist anymore." };
     }
 
     auto written = clipboardText::write(clipboardKind, content);
-
-    // A cut must not remove objects whose text a paste would refuse.
-    if (written && !pasteEdit(*written, scene, nullptr).edit)
+    if (!written)
     {
-      return std::nullopt;
+      return { std::nullopt, failed + "A name or value in them is not valid UTF-8 text." };
     }
 
-    return written;
+    // A cut must not remove objects whose text a paste would refuse.
+    if (const auto reason = copyRefusal(*written, scene); !reason.empty())
+    {
+      return { std::nullopt, failed + reason };
+    }
+
+    return { std::move(written), {} };
   }
 
   Paste pasteEdit(const std::string_view text, const ObjectManager& scene, const std::shared_ptr<Object>& parent)
@@ -306,24 +362,7 @@ namespace objectClipboard {
         return { std::nullopt, parsed.error };
       }
 
-      auto bodies = rebuildBodies(*parsed.content, scene, parent);
-
-      IdMap renamed;
-      for (auto& body : bodies)
-      {
-        assignIds(body, renamed);
-      }
-
-      for (auto& body : bodies)
-      {
-        repointObject(body, renamed);
-      }
-
-      auto edit = restoreEdit(bodies, scene, parent);
-      // Loading fills in defaults, so the edit can outgrow the text it came from.
-      require(edit.dump().size() <= replication::maxCreatedObjectBytes, "The objects are too large to send.");
-
-      return { std::move(edit), {} };
+      return { buildEdit(*parsed.content, scene, parent), {} };
     }
     catch (const std::exception& e)
     {

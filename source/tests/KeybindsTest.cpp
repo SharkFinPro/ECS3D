@@ -156,6 +156,9 @@ TEST_F(Keybinds, DefaultTableMatchesTheSpecCatalogue)
   EXPECT_EQ(formatChord(*table.binding(EditorAction::redo)), "Ctrl+Shift+Z");
   EXPECT_EQ(formatChord(*table.binding(EditorAction::deleteSelection)), "Delete");
   EXPECT_EQ(formatChord(*table.binding(EditorAction::duplicateSelection)), "Ctrl+D");
+  EXPECT_EQ(formatChord(*table.binding(EditorAction::cutSelection)), "Ctrl+X");
+  EXPECT_EQ(formatChord(*table.binding(EditorAction::copySelection)), "Ctrl+C");
+  EXPECT_EQ(formatChord(*table.binding(EditorAction::pasteClipboard)), "Ctrl+V");
   EXPECT_EQ(formatChord(*table.binding(EditorAction::focusSelection)), "F");
 
   // 1/2/3 rather than W/E/R, which the free-fly camera's WASD movement already claims.

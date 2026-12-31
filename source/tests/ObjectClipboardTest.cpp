@@ -46,19 +46,21 @@ namespace {
     script->setFields({ { { "name", "target" }, { "type", "string" }, { "value", uuids::to_string(target) } } });
   }
 
-  uuids::uuid idOf(const nlohmann::json& node)
-  {
-    return uuids::uuid::from_string(node.at("uuid").get<std::string>()).value();
-  }
-
   std::string copied(const Scene& scene, const std::vector<uuids::uuid>& objects)
   {
-    return objectClipboard::copyText(*scene.objectManager, objects).value();
+    return objectClipboard::copyText(*scene.objectManager, objects).text.value();
   }
 
   nlohmann::json contentOf(const std::string& text)
   {
     return clipboardText::parse(text, objectClipboard::clipboardKind).content.value();
+  }
+
+  std::string copyError(const Scene& scene, const std::shared_ptr<Object>& object)
+  {
+    const auto copy = objectClipboard::copyText(*scene.objectManager, { object->getUUID() });
+    EXPECT_FALSE(copy.text.has_value());
+    return copy.error;
   }
 
   std::string textOf(const nlohmann::json& content)
@@ -231,8 +233,12 @@ TEST(ObjectClipboard, CopyOfNothingThatExistsIsEmpty)
   const auto scene = makeScene();
   addObject(scene, "Object");
 
-  EXPECT_FALSE(objectClipboard::copyText(*scene.objectManager, {}).has_value());
-  EXPECT_FALSE(objectClipboard::copyText(*scene.objectManager, { unknownUUID() }).has_value());
+  for (const auto& targets : { std::vector<uuids::uuid>{}, std::vector{ unknownUUID() } })
+  {
+    const auto copy = objectClipboard::copyText(*scene.objectManager, targets);
+    EXPECT_FALSE(copy.text.has_value());
+    EXPECT_EQ(copy.error, "The objects could not be copied. None of them exist anymore.");
+  }
 }
 
 TEST(ObjectClipboard, CopyRefusesWhatAPasteWouldRefuse)
@@ -240,12 +246,12 @@ TEST(ObjectClipboard, CopyRefusesWhatAPasteWouldRefuse)
   const auto scene = makeScene();
   const auto object = addObject(scene, "Object");
   addReferenceScript(scene, object, unknownUUID());
-  ASSERT_TRUE(objectClipboard::copyText(*scene.objectManager, { object->getUUID() }).has_value());
+  ASSERT_TRUE(objectClipboard::copyText(*scene.objectManager, { object->getUUID() }).text.has_value());
 
   addReferenceScript(scene, object, unknownUUID());
   ASSERT_EQ(object->getScripts().size(), 2u);
 
-  EXPECT_FALSE(objectClipboard::copyText(*scene.objectManager, { object->getUUID() }).has_value());
+  EXPECT_EQ(copyError(scene, object), "The objects could not be copied. An object has two Follower scripts.");
 }
 
 TEST(ObjectClipboard, CopyRefusesTextTooLargeToPaste)
@@ -254,8 +260,25 @@ TEST(ObjectClipboard, CopyRefusesTextTooLargeToPaste)
   const auto small = addObject(scene, "Small");
   const auto large = addObject(scene, std::string(replication::maxCreatedObjectBytes, 'a'));
 
-  EXPECT_TRUE(objectClipboard::copyText(*scene.objectManager, { small->getUUID() }).has_value());
-  EXPECT_FALSE(objectClipboard::copyText(*scene.objectManager, { large->getUUID() }).has_value());
+  EXPECT_TRUE(objectClipboard::copyText(*scene.objectManager, { small->getUUID() }).text.has_value());
+  EXPECT_NE(copyError(scene, large).find("more than 32 MiB"), std::string::npos);
+}
+
+TEST(ObjectClipboard, CopySaysWhyTextCannotBeWrittenOrReadBack)
+{
+  const auto scene = makeScene();
+  const auto unwritable = addObject(scene, "Bad \xff name");
+  EXPECT_NE(copyError(scene, unwritable).find("not valid UTF-8"), std::string::npos);
+
+  const auto object = addObject(scene, "Object");
+  addReferenceScript(scene, object, unknownUUID());
+  nlohmann::json nested = nlohmann::json::array();
+  for (int i = 0; i < clipboardText::maxNesting; ++i)
+  {
+    nested = nlohmann::json::array({ nested });
+  }
+  std::dynamic_pointer_cast<Script>(object->getScripts().at(0))->setFields(nested);
+  EXPECT_NE(copyError(scene, object).find("nested too deeply"), std::string::npos);
 }
 
 TEST(ObjectClipboard, ABlankScriptClassIsRefusedOnlyBesideAnotherScript)
