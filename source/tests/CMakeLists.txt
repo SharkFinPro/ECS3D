@@ -208,6 +208,7 @@ add_executable(${PROJECT_NAME}
   StaticMeshQueryTest.cpp
   StaticMeshSphereQueryTest.cpp
   StaticMeshQueryTestHelpers.h
+  StoredComponentTest.cpp
   TriangleMeshTest.cpp
   TransformHierarchyTest.cpp
   ColliderBindingsTest.cpp
