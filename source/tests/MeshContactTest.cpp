@@ -498,3 +498,17 @@ TEST(MeshContact, ABoxJustAboveASlightRidgeIsNotPushed)
     EXPECT_LE(contact.overlap(), 0.0f);
   }
 }
+
+TEST(MeshContact, ACapsuleLyingAcrossManyTrianglesIsHeldByItsTwoEnds)
+{
+  const auto [positions, indices] = grid(8, 0.5f);
+  const Fixture f(positions, indices);
+  const auto object = fixtures::addObject(f.scene, "Capsule", { 0.1f, 0.49f, 0.2f });
+  const auto capsule = fixtures::addCapsuleCollider(object, 0.5f, 3.0f);
+  fixtures::transformOf(object)->setRotation({ 0, 0, 90 });
+
+  const auto found = f.contacts(*capsule);
+
+  ASSERT_EQ(found.size(), 1u);
+  EXPECT_EQ(found[0].contactPoints().size(), 2u);
+}
