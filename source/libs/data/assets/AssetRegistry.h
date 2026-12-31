@@ -27,8 +27,16 @@ enum class AssetType {
   Prefab,
   Terrain,
   ParticleEffect,
-  Audio
+  Audio,
+  PhysicsMaterial
 };
+
+// A type whose record is keyed by its name and carries its content as a JSON body, which saving under that name
+// again updates in place.
+[[nodiscard]] constexpr bool carriesBody(const AssetType type)
+{
+  return type == AssetType::Prefab || type == AssetType::ParticleEffect || type == AssetType::PhysicsMaterial;
+}
 
 // Which host a Script record's class can attach to. Packed raw over the wire, so only ever APPEND.
 enum class ScriptKind : uint8_t {
@@ -44,11 +52,11 @@ enum class ScriptKind : uint8_t {
 struct AssetRecord {
   uuids::uuid uuid;
   AssetType type = AssetType::Unknown;
-  std::string path;        // scenes, prefabs and particle effects store their display name here instead;
+  std::string path;        // scenes and the body-carrying types store their display name here instead;
                            // terrains terrainAssetPath
   std::string className;   // scripts only
-  std::string body;        // prefabs and particle effects only: a serialized Object blob
-                           // (Object::serialize().dump()) or the effect JSON
+  std::string body;        // the body-carrying types only: a serialized Object blob
+                           // (Object::serialize().dump()), the effect JSON or the material JSON
   std::string displayName; // optional rename override: when non-empty it replaces the derived display
                            // name (see assetDisplay::name). The file on disk and `path` (the registry
                            // key) never change - a rename is display-only.
@@ -63,13 +71,13 @@ struct AssetRecord {
 // A Prefab is the exception that carries its payload: the body travels inline (in the project file and
 // the snapshot) rather than as a file on disk, because the authoritative server needs it to instantiate
 // and may share no filesystem with the editor that made it. It is an opaque JSON blob threaded straight
-// through serialize/pack, exactly like Script::m_fields. A ParticleEffect record works the same way, with the
-// effect JSON as its body.
+// through serialize/pack, exactly like Script::m_fields. A ParticleEffect or PhysicsMaterial record works the same
+// way, with that JSON as its body.
 class AssetRegistry {
 public:
   // First-wins: re-registering an existing path or an existing uuid keeps the original record. The one
-  // exception is a Prefab or ParticleEffect, whose body is updated in place (keeping its uuid). A
-  // ParticleEffect whose body does not load is refused.
+  // exception is a type that carries a body, which is updated in place (keeping its uuid). A ParticleEffect or
+  // PhysicsMaterial whose body does not load is refused.
   // A refused record is logged, or added to `refusals` when one is given.
   void registerAsset(const AssetRecord& record, RefusalLog* refusals = nullptr);
 
@@ -112,8 +120,8 @@ public:
   // cache is mutated here, so this const method is not thread-safe, like the rest of the registry.
   [[nodiscard]] std::shared_ptr<const ParticleEffect> particleEffect(const uuids::uuid& uuid) const;
 
-  // Monotonically incremented by registerAsset and clear. Consumers can cache
-  // derived views and invalidate when this value changes.
+  // Rises with every change and is never shared by two registries, so it stays a valid cache key when one
+  // registry is moved into another.
   [[nodiscard]] size_t getVersion() const;
 
   [[nodiscard]] nlohmann::json serialize() const;
