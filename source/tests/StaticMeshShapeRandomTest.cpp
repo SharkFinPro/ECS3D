@@ -10,6 +10,7 @@
 #include <limits>
 #include <random>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -45,17 +46,21 @@ namespace {
   // Whether anything of the triangle is left once it is cut down to the box, grown by grow.
   bool clipsIntoBox(const Body& body, const std::array<glm::dvec3, 3>& triangle, const double grow)
   {
-    std::vector<glm::dvec3> loop;
+    // Kept, so that the many calls cost no allocation.
+    thread_local std::vector<glm::dvec3> loop;
+    thread_local std::vector<glm::dvec3> kept;
+    loop.clear();
+    const glm::dmat3 back = glm::transpose(body.turn);
     for (const auto& corner : triangle)
     {
-      loop.push_back(glm::transpose(body.turn) * (corner - body.center));
+      loop.push_back(back * (corner - body.center));
     }
     for (int plane = 0; plane < 6 && !loop.empty(); ++plane)
     {
       const int axis = plane / 2;
       const double sign = plane % 2 == 0 ? 1.0 : -1.0;
       const double limit = body.half[axis] + grow;
-      std::vector<glm::dvec3> kept;
+      kept.clear();
       for (size_t i = 0; i < loop.size(); ++i)
       {
         const glm::dvec3 current = loop[i];
@@ -71,34 +76,37 @@ namespace {
           kept.push_back(current + (next - current) * (here / (here - there)));
         }
       }
-      loop = kept;
+      loop.swap(kept);
     }
 
     return !loop.empty();
   }
 
-  // From the triangle to the round shape's surface, negative inside, with the body moved by offset.
+  // From the triangle to the round shape's surface, negative inside, with the body moved by offset. While that is
+  // clearly positive, only a bound under it, which the center alone gives.
   double clearance(const Body& body, const std::array<glm::dvec3, 3>& triangle, const glm::dvec3& offset)
   {
-    const Triangles one{ triangle };
-    // Far off, a bound under the distance serves a stepper as well and costs much less.
-    if (const double bound = bruteDistance(one, body.center + offset) - glm::length(body.spine) - body.radius;
-        bound > 0.5)
+    const glm::dvec3 center = body.center + offset;
+    const double fromCenter = triangleDistance(center, triangle);
+    if (body.spine == glm::dvec3(0))
+    {
+      return fromCenter - body.radius;
+    }
+    if (const double bound = fromCenter - glm::length(body.spine) - body.radius; bound > 0.01)
     {
       return bound;
     }
     double low = -1.0;
     double high = 1.0;
-    for (int i = 0; i < 40 && body.spine != glm::dvec3(0); ++i)
+    for (int i = 0; i < 30; ++i)
     {
       const double third = (high - low) / 3.0;
-      const bool lower = bruteDistance(one, body.center + offset + body.spine * (low + third))
-                         <= bruteDistance(one, body.center + offset + body.spine * (high - third));
+      const bool lower = triangleDistance(center + body.spine * (low + third), triangle)
+                         <= triangleDistance(center + body.spine * (high - third), triangle);
       (lower ? high : low) = lower ? high - third : low + third;
     }
-    const double along = body.spine == glm::dvec3(0) ? 0.0 : (low + high) * 0.5;
 
-    return bruteDistance(one, body.center + offset + body.spine * along) - body.radius;
+    return triangleDistance(center + body.spine * ((low + high) * 0.5), triangle) - body.radius;
   }
 
   bool touches(const Body& body, const Triangles& triangles, const glm::dvec3& offset, const double grow)
@@ -112,38 +120,103 @@ namespace {
     });
   }
 
-  // The first distance at which the body touches, found by stepping: as far as nothing can be met for a round shape.
-  std::optional<double> firstTouch(const Body& body, const Triangles& triangles, const glm::dvec3& dir,
-                                   const double limit)
+  // Where the value, convex along the cast, is least over [0, limit].
+  template <typename Value>
+  double lowest(const Value& value, const double limit)
   {
-    double before = 0.0;
-    for (double t = 0.0; t <= limit;)
+    double low = 0.0;
+    double high = limit;
+    for (int i = 0; i < 30; ++i)
     {
-      double step = 0.01;
-      bool met = false;
-      if (body.box)
+      const double third = (high - low) / 3.0;
+      const bool lower = value(low + third) <= value(high - third);
+      (lower ? high : low) = lower ? high - third : low + third;
+    }
+
+    return (low + high) * 0.5;
+  }
+
+  // Where met turns true between a distance where it is not and one where it is.
+  template <typename Met>
+  double turn(const Met& met, double without, double with)
+  {
+    for (int i = 0; i < 20; ++i)
+    {
+      const double middle = (without + with) * 0.5;
+      (met(middle) ? with : without) = middle;
+    }
+
+    return with;
+  }
+
+  // The stretch of the cast in which the triangle is near enough the body's center to be touched at all.
+  std::optional<std::pair<double, double>> window(const Body& body, const std::array<glm::dvec3, 3>& triangle,
+                                                  const glm::dvec3& dir, const double limit)
+  {
+    const double reach = body.box ? glm::length(body.half) : glm::length(body.spine) + body.radius;
+    const auto from = [&](const double t) { return triangleDistance(body.center + dir * t, triangle); };
+    const auto near = [&](const double t) { return from(t) <= reach + 1e-3; };
+    const double closest = lowest(from, limit);
+    if (!near(closest))
+    {
+      return std::nullopt;
+    }
+
+    return std::pair{ near(0.0) ? 0.0 : turn(near, 0.0, closest), near(limit) ? limit : turn(near, limit, closest) };
+  }
+
+  // Where the body first touches the one triangle from the start of the stretch, if it does before the end. A round
+  // shape steps as far as nothing can be met; a box steps finely and then narrows the step down.
+  std::optional<double> touchWithin(const Body& body, const std::array<glm::dvec3, 3>& triangle, const glm::dvec3& dir,
+                                    const double start, const double end)
+  {
+    const auto boxMet = [&](const double t)
+    {
+      Body moved = body;
+      moved.center += dir * t;
+      return clipsIntoBox(moved, triangle, 0.0);
+    };
+    for (double t = start, before = start; t <= end;)
+    {
+      double step = body.box ? 0.02 : 0.0;
+      if (!body.box)
       {
-        met = touches(body, triangles, dir * t, 0.0);
-      }
-      else
-      {
-        double nearest = std::numeric_limits<double>::max();
-        for (const auto& triangle : triangles)
+        const double gap = clearance(body, triangle, dir * t);
+        if (gap <= 1e-6)
         {
-          nearest = std::min(nearest, clearance(body, triangle, dir * t));
+          return t;
         }
-        met = nearest <= 1e-6;
-        step = std::max(nearest, 1e-3);
+        step = std::max(gap, 1e-3);
       }
-      if (met)
+      else if (boxMet(t))
       {
-        return body.box ? before : t;
+        return turn(boxMet, before, t);
       }
       before = t;
       t += step;
     }
 
     return std::nullopt;
+  }
+
+  // The first distance at which the body touches any triangle.
+  std::optional<double> firstTouch(const Body& body, const Triangles& triangles, const glm::dvec3& dir,
+                                   const double limit)
+  {
+    std::optional<double> first;
+    for (const auto& triangle : triangles)
+    {
+      const auto stretch = window(body, triangle, dir, limit);
+      if (!stretch)
+      {
+        continue;
+      }
+      const auto met = touchWithin(body, triangle, dir, stretch->first,
+                                   std::min(stretch->second, first.value_or(limit)));
+      first = met ? met : first;
+    }
+
+    return first;
   }
 
   // That the hit is where the shape, moved there, first touches, and its point and normal make sense.
@@ -230,6 +303,56 @@ namespace {
 
     return capsuleShape(center, radius, halfHeight, rotation);
   }
+  // False for a start inside or touching, a miss and a graze, which are left out.
+  bool expectMetFromOutside(const fixtures::Scene& scene, const Triangles& triangles, const QueryShape& shape,
+                            const glm::vec3& direction)
+  {
+    const Body body = bodyOf(shape);
+    if (isInside(triangles, body.center) || touches(body, triangles, glm::dvec3(0), 1e-3))
+    {
+      return false;
+    }
+    const auto expected = firstTouch(body, triangles, glm::dvec3(direction), 14.0);
+    if (!expected || !touches(body, triangles, glm::dvec3(direction) * (*expected + 0.05), -5e-3))
+    {
+      return false;
+    }
+
+    SCOPED_TRACE("from " + std::to_string(shape.center.x) + " " + std::to_string(shape.center.y));
+    const auto hit = cast(scene, shape, direction, 20.0f);
+    EXPECT_TRUE(hit.has_value()) << *expected;
+    if (hit)
+    {
+      EXPECT_LE(hit->distance, *expected + 0.02);
+      expectATouch(body, triangles, *hit, direction);
+    }
+
+    return true;
+  }
+
+  // Casts every kind of shape from outside random closed meshes of one sort; returns how many met a mesh.
+  int castFromOutside(const bool lumpy, const uint32_t seed)
+  {
+    Draw draw{ std::mt19937(seed) };
+    int met = 0;
+    for (int round = 0; round < 50; ++round)
+    {
+      const auto scene = fixtures::makeScene();
+      const Geometry geometry = closedMesh(draw, lumpy);
+      addMesh(scene, geometry);
+      const Triangles triangles = worldTriangles(geometry, {});
+      for (int query = 0; query < 12; ++query)
+      {
+        const glm::vec3 start = glm::normalize(draw.vector(-1.0f, 1.0f)) * 7.0f;
+        const glm::vec3 direction = glm::normalize(draw.vector(-2.0f, 2.0f) - start);
+        const QueryShape shape = randomShape(draw, query % 3, start);
+        met += expectMetFromOutside(scene, triangles, shape, direction) ? 1 : 0;
+      }
+    }
+
+    return met;
+  }
+
 }
 
 TEST(StaticMeshShapeQueryTest, RandomOverlapsAgreeWithALoopOverEveryTriangle)
@@ -308,39 +431,12 @@ TEST(StaticMeshShapeQueryTest, RandomCastsOntoABumpyMeshStopWhereSteppingDoes)
   EXPECT_GT(hits, 50);
 }
 
-TEST(StaticMeshShapeQueryTest, NoCastFromOutsideAClosedMeshIsLost)
+TEST(StaticMeshShapeQueryTest, NoCastFromOutsideATetrahedronIsLost)
 {
-  Draw draw{ std::mt19937(13u) };
-  int met = 0;
-  for (int round = 0; round < 100; ++round)
-  {
-    const auto scene = fixtures::makeScene();
-    const Geometry geometry = closedMesh(draw, round % 2 != 0);
-    addMesh(scene, geometry);
-    const Triangles triangles = worldTriangles(geometry, {});
-    for (int query = 0; query < 12; ++query)
-    {
-      const glm::vec3 start = glm::normalize(draw.vector(-1.0f, 1.0f)) * 7.0f;
-      const glm::vec3 direction = glm::normalize(draw.vector(-2.0f, 2.0f) - start);
-      const QueryShape shape = randomShape(draw, query % 3, start);
-      const Body body = bodyOf(shape);
-      if (isInside(triangles, body.center) || touches(body, triangles, glm::dvec3(0), 1e-3))
-      {
-        continue;
-      }
-      const auto expected = firstTouch(body, triangles, glm::dvec3(direction), 14.0);
-      // Grazes are left out.
-      if (!expected || !touches(body, triangles, glm::dvec3(direction) * (*expected + 0.05), -5e-3))
-      {
-        continue;
-      }
-      SCOPED_TRACE(std::to_string(round) + " " + std::to_string(query));
-      const auto hit = cast(scene, shape, direction, 20.0f);
-      ++met;
-      ASSERT_TRUE(hit.has_value()) << *expected;
-      EXPECT_LE(hit->distance, *expected + 0.02);
-      expectATouch(body, triangles, *hit, direction);
-    }
-  }
-  EXPECT_GT(met, 500);
+  EXPECT_GT(castFromOutside(false, 13u), 250);
+}
+
+TEST(StaticMeshShapeQueryTest, NoCastFromOutsideALumpyMeshIsLost)
+{
+  EXPECT_GT(castFromOutside(true, 14u), 250);
 }
