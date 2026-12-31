@@ -269,9 +269,133 @@ void ObjectGUIManager::setSortMode(const SortMode mode)
   }
 }
 
+void ObjectGUIManager::revealObject(const uuids::uuid& uuid)
+{
+  m_pendingReveal = uuid;
+}
+
+void ObjectGUIManager::displaySearchField()
+{
+  if (!gc::searchField("##ObjectSearch", m_search, sizeof(m_search), "Search objects"))
+  {
+    return;
+  }
+
+  const bool wasActive = m_treeSearch.active();
+  if (!m_treeSearch.setQuery(m_search))
+  {
+    return;
+  }
+
+  m_openMatches = m_treeSearch.active();
+
+  if (wasActive && !m_treeSearch.active())
+  {
+    if (const auto primary = m_selection->objectUUID())
+    {
+      revealObject(*primary);
+    }
+  }
+}
+
+void ObjectGUIManager::clearSearch()
+{
+  m_search[0] = '\0';
+  m_treeSearch.setQuery(m_search);
+
+  // An active field edits its own copy of the text, which would come back over the cleared buffer.
+  const ImGuiID field = ImGui::GetID("##ObjectSearch");
+  if (auto* state = ImGui::GetInputTextState(field); state && ImGui::GetActiveID() == field)
+  {
+    state->ReloadUserBufAndMoveToEnd();
+  }
+}
+
+void ObjectGUIManager::resolveReveal(const ObjectManager* objectManager, const bool windowVisible)
+{
+  m_reveal.reset();
+  if (!m_pendingReveal)
+  {
+    return;
+  }
+
+  const auto object = objectManager ? objectManager->getObjectByUUID(*m_pendingReveal) : nullptr;
+  if (!object || m_selection->kind() != EditorSelection::Kind::Object || !m_selection->contains(*m_pendingReveal))
+  {
+    m_pendingReveal.reset();
+    return;
+  }
+
+  if (!windowVisible)
+  {
+    return;
+  }
+
+  if (isHiddenBySearch(*object))
+  {
+    clearSearch();
+  }
+
+  m_reveal = Reveal{ *m_pendingReveal, objectTreeSearch::ancestorsOf(object) };
+  m_pendingReveal.reset();
+}
+
+int ObjectGUIManager::prepareRowOpenState(const uuids::uuid& uuid, const bool isLeaf) const
+{
+  ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_None;
+
+  // A search keeps its own open state, so the user's is as they left it when the search is cleared.
+  if (m_treeSearch.active())
+  {
+    ImGui::SetNextItemStorageID(ImGui::GetID("##searchNode"));
+    flags = ImGuiTreeNodeFlags_DefaultOpen;
+
+    if (m_openMatches && !isLeaf)
+    {
+      ImGui::SetNextItemOpen(true);
+    }
+  }
+
+  if (m_reveal && std::ranges::find(m_reveal->ancestors, uuid) != m_reveal->ancestors.end())
+  {
+    ImGui::SetNextItemOpen(true);
+  }
+
+  return flags;
+}
+
+bool ObjectGUIManager::isHiddenBySearch(const Object& object) const
+{
+  return m_treeSearch.active() && !m_treeSearch.isShown(object.getUUID());
+}
+
+bool ObjectGUIManager::isLeafRow(const Object& object) const
+{
+  return std::ranges::all_of(object.getChildren(), [this](const std::shared_ptr<Object>& child) {
+    return isHiddenBySearch(*child);
+  });
+}
+
+void ObjectGUIManager::displaySiblings(const std::shared_ptr<Object>& parent,
+                                       const std::vector<std::shared_ptr<Object>>& siblings)
+{
+  std::vector<std::shared_ptr<Object>> scratch;
+  const auto& sorted = sortedForDisplay(siblings, m_sortMode, scratch);
+
+  displayReorderDropZone(parent, 0);
+  for (std::size_t i = 0; i < sorted.size(); ++i)
+  {
+    if (!isHiddenBySearch(*sorted[i]))
+    {
+      displayObjectTree(sorted[i]);
+    }
+    displayReorderDropZone(parent, i + 1);
+  }
+}
+
 void ObjectGUIManager::displayGui(const ObjectManager* objectManager)
 {
-  ImGui::Begin("Objects");
+  const bool windowVisible = ImGui::Begin("Objects");
 
   // A fresh snapshot rebuilds every Object behind a new shared_ptr; the selection only keeps uuids
   // (never a pointer), so this drops the ones that no longer resolve to anything rather than leaving
@@ -321,6 +445,10 @@ void ObjectGUIManager::displayGui(const ObjectManager* objectManager)
 
     ImGui::Spacing();
 
+    displaySearchField();
+
+    ImGui::Spacing();
+
     displaySortControl();
 
     ImGui::Spacing();
@@ -340,21 +468,23 @@ void ObjectGUIManager::displayGui(const ObjectManager* objectManager)
 
   if (objectManager)
   {
+    m_treeSearch.update(objectManager->getObjects());
+  }
+  resolveReveal(objectManager, windowVisible);
+
+  if (objectManager)
+  {
     if (const auto dragged = draggedObject(objectManager))
     {
       m_moved = objectTreeMove::movedObjects(*m_selection, *objectManager, dragged->getUUID());
     }
     m_visibleOrder.clear();
 
-    std::vector<std::shared_ptr<Object>> sortedRootsScratch;
-    const auto& roots = sortedForDisplay(objectManager->getObjects(), m_sortMode, sortedRootsScratch);
-
-    displayReorderDropZone(nullptr, 0);
-    for (std::size_t i = 0; i < roots.size(); ++i)
+    if (m_treeSearch.active() && !m_treeSearch.anyShown())
     {
-      displayObjectTree(roots[i]);
-      displayReorderDropZone(nullptr, i + 1);
+      gc::emptyState(gc::SecIcon::search, "No matches", "Try another name.");
     }
+    displaySiblings(nullptr, objectManager->getObjects());
 
     // A Shift-click range needs the full on-screen order, which isn't known until every row above has
     // been visited - so the click a row registered this frame is only resolved now.
@@ -390,6 +520,8 @@ void ObjectGUIManager::displayGui(const ObjectManager* objectManager)
   ImGui::End();
 
   m_moved.clear();
+  m_reveal.reset();
+  m_openMatches = false;
 }
 
 bool ObjectGUIManager::canAcceptObjectDrop(const std::shared_ptr<Object>& target) const
@@ -400,7 +532,7 @@ bool ObjectGUIManager::canAcceptObjectDrop(const std::shared_ptr<Object>& target
 
 void ObjectGUIManager::displayReorderDropZone(const std::shared_ptr<Object>& parent, const std::size_t index)
 {
-  if (!m_editable || m_sortMode != SortMode::authored)
+  if (!m_editable || m_sortMode != SortMode::authored || m_treeSearch.active())
   {
     return;
   }
@@ -506,7 +638,7 @@ void ObjectGUIManager::displayObjectTree(const std::shared_ptr<Object>& object)
 
   const bool isSelected = m_selection->kind() == EditorSelection::Kind::Object &&
                            m_selection->contains(object->getUUID());
-  const bool isLeaf = object->getChildren().empty();
+  const bool isLeaf = isLeafRow(*object);
 
   ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_FramePadding |
                              ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_AllowOverlap |
@@ -527,7 +659,12 @@ void ObjectGUIManager::displayObjectTree(const std::shared_ptr<Object>& object)
   ImGui::PushStyleColor(ImGuiCol_HeaderActive, theme::accdim);
   // Taller rows than the default frame padding so the row + its inline buttons have more breathing room.
   ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x, 11.0f));
+  flags |= prepareRowOpenState(object->getUUID(), isLeaf);
   const bool open = ImGui::TreeNodeEx("##node", flags);
+  if (m_reveal && m_reveal->target == object->getUUID())
+  {
+    ImGui::ScrollToItem(ImGuiScrollFlags_KeepVisibleCenterY);
+  }
   ImGui::PopStyleVar();
   ImGui::PopStyleColor(3);
 
@@ -580,7 +717,10 @@ void ObjectGUIManager::displayObjectTree(const std::shared_ptr<Object>& object)
     const float buttonsWidth = showRowButtons ? rowHeight * 2.0f + buttonGap : 0.0f;
     const float nameMax = rmax.x - textX - buttonsWidth - nameEndMargin;
     const std::string shown = gc::ellipsize(object->getName().c_str(), nameMax);
-    dl->AddText(ImVec2(textX, cy - ImGui::GetTextLineHeight() * 0.5f), theme::u32(theme::t1), shown.c_str());
+    // A row shown only because something under it matches is dimmed.
+    const bool context = m_treeSearch.active() && !m_treeSearch.isMatch(object->getUUID());
+    dl->AddText(ImVec2(textX, cy - ImGui::GetTextLineHeight() * 0.5f), theme::u32(context ? theme::t3 : theme::t1),
+                shown.c_str());
 
     if (shown != object->getName() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenOverlappedByItem))
     {
@@ -689,16 +829,7 @@ void ObjectGUIManager::displayObjectTree(const std::shared_ptr<Object>& object)
 
   if (open && !isLeaf)
   {
-    std::vector<std::shared_ptr<Object>> sortedChildrenScratch;
-    const auto& children = sortedForDisplay(object->getChildren(), m_sortMode, sortedChildrenScratch);
-
-    displayReorderDropZone(object, 0);
-    for (std::size_t i = 0; i < children.size(); ++i)
-    {
-      displayObjectTree(children[i]);
-      displayReorderDropZone(object, i + 1);
-    }
-
+    displaySiblings(object, object->getChildren());
     ImGui::TreePop();
   }
 
@@ -780,7 +911,12 @@ void ObjectGUIManager::handleSelectAll(const ObjectManager* objectManager)
     return;
   }
 
-  const auto all = objectTreeOrder::depthFirstOrder(objectManager->getObjects(), m_sortMode);
+  auto all = objectTreeOrder::depthFirstOrder(objectManager->getObjects(), m_sortMode);
+  // Never anything the search hides: a Delete after this must not remove what the user cannot see.
+  if (m_treeSearch.active())
+  {
+    std::erase_if(all, [this](const uuids::uuid& id) { return !m_treeSearch.isMatch(id); });
+  }
   if (all.empty())
   {
     return;

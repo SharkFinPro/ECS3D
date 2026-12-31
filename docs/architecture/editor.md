@@ -50,10 +50,15 @@ an ordered set of uuids rather than a single one, `Selection.h` - the back of th
 Inspector/gizmo show; in the tree, a plain click replaces it, Ctrl-click toggles membership, and Shift-click
 selects the contiguous range between an anchor uuid and the clicked row in the tree's current on-screen order,
 which `ObjectGUIManager` tracks itself each frame since collapsed nodes and the sort mode both affect what "on
-screen order" means; Ctrl+A in the focused panel selects the whole scene depth-first in the current sort mode, and
-the header shows the selected count unless the panel is too narrow to fit it beside the label; Ctrl+A is
-panel-local, not a `KeybindTable` action; the range, row-action targets, depth-first order, count label and
-sort rules live in the headless `ObjectTreeOrder.h`; the viewport has its own rule, described under Viewport
+screen order" means; Ctrl+A in the focused panel selects the whole scene depth-first in the current sort mode, or
+only the matches while searching, and the header shows the selected count unless the panel is too narrow to fit it
+beside the label; Ctrl+A is panel-local, not a `KeybindTable` action. The header's search field filters the tree
+by name (headless `ObjectTreeSearch.h`, rebuilt each frame): it shows every match and its ancestors, the latter
+dimmed unless they match too, keeps its own open state so the user's survives it, and drops the between-rows drop
+zones, whose indices count hidden siblings. `revealObject`, which a viewport pick and a newly placed terrain call,
+and which clearing the search calls for the selected object, opens the object's ancestors and scrolls its row into
+view on the next frame the window submits its items, clearing a search that hides it; the range, row-action
+targets, depth-first order, count label and sort rules live in the headless `ObjectTreeOrder.h`; the viewport has its own rule, described under Viewport
 gizmos below. A plain press on a row of a multi-object selection keeps the selection, and selects that row alone
 only on a release without a drag. Dragging such a row moves the whole selection. An object whose ancestor also
 moves stays inside it, and the rest keep their scene order. A drop onto a row or the empty area puts them last

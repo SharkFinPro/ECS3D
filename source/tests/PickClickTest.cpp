@@ -188,6 +188,27 @@ TEST(PickClickApplyTest, APickedObjectThatLeftTheSceneChangesNothing)
   EXPECT_EQ(selection.objectUUID(), std::optional(idB));
 }
 
+TEST(PickClickApplyTest, APickReturnsTheObjectItSelected)
+{
+  EditorSelection selection;
+
+  EXPECT_EQ(applyPickResult(selection, idA, false, always), std::optional(idA));
+  EXPECT_EQ(applyPickResult(selection, idB, true, always), std::optional(idB));
+}
+
+TEST(PickClickApplyTest, APickThatSelectsNothingReturnsNothing)
+{
+  EditorSelection selection;
+  selection.selectObject(idA);
+
+  // Toggled off, gone from the scene, and empty space with and without toggling.
+  EXPECT_EQ(applyPickResult(selection, idA, true, always), std::nullopt);
+  EXPECT_EQ(applyPickResult(selection, idB, false, never), std::nullopt);
+  EXPECT_EQ(applyPickResult(selection, std::nullopt, true, always), std::nullopt);
+  EXPECT_EQ(applyPickResult(selection, std::nullopt, false, always), std::nullopt);
+  EXPECT_EQ(applyPickResult(selection, idA, false, always), std::optional(idA));
+}
+
 TEST(PickClickApplyTest, TheExistenceCheckReceivesThePickedUuid)
 {
   EditorSelection selection;
