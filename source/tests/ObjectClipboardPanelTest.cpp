@@ -263,7 +263,9 @@ TEST_F(ObjectClipboardPanelTest, ACutThatCannotBeCopiedRemovesNothing)
   m_gui.cutSelection(objects());
 
   EXPECT_TRUE(m_edits.empty());
-  EXPECT_EQ(warnings(), 1);
+  ASSERT_EQ(warnings(), 1);
+  EXPECT_EQ(m_sink->snapshot().back().message,
+            "The objects could not be copied. A name or value in them is not valid UTF-8 text.");
   EXPECT_EQ(m_clipboard, "mine");
 }
 

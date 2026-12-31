@@ -276,18 +276,18 @@ void ObjectGUIManager::pasteClipboard(const ObjectManager* objectManager)
 
 bool ObjectGUIManager::performCopy(const ObjectManager& objectManager, const std::vector<uuids::uuid>& targets)
 {
-  const auto text = objectClipboard::copyText(objectManager, targets);
-  if (!text)
+  const auto copy = objectClipboard::copyText(objectManager, targets);
+  if (!copy.text)
   {
-    Log::warn(LogCategory::editor, "The objects could not be copied to the clipboard.");
+    Log::warn(LogCategory::editor, copy.error);
     return false;
   }
 
-  ImGui::SetClipboardText(text->c_str());
+  ImGui::SetClipboardText(copy.text->c_str());
 
   // A write can fail without saying so, and a cut must not remove what the clipboard did not take.
   const char* held = ImGui::GetClipboardText();
-  if (!held || *text != held)
+  if (!held || *copy.text != held)
   {
     Log::warn(LogCategory::editor, "The clipboard did not take the copied objects.");
     return false;

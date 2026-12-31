@@ -29,7 +29,7 @@ The "Objects" panel is the hierarchy: every object in the current scene, as a tr
   the system clipboard, so they work across scenes and between two open editors. References between the copied
   objects, such as a joint or a script field holding an object id, point at the new copies. A paste under another
   parent stays in the same place in the world. Each cut and each paste is one undo step. Text that is not copied
-  objects pastes nothing, and the Console says why.
+  objects pastes nothing, and objects that could not be pasted back are not copied or cut. The Console says why.
 - Drag a row onto another row to make it a child of that row. Drop it on empty space to move it to the root.
   The thin drop zones between rows place it at that position among its siblings.
 - Dragging one of several selected rows moves all of them, as a single undoable step. They keep the order they
