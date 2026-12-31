@@ -399,6 +399,14 @@ namespace {
     return true;
   }
 
+  bool spheresOverlap(SphereCollider& sphere, const glm::vec3& center, const float radius)
+  {
+    const glm::vec3 delta = sphere.getPosition() - center;
+    const float combined = sphere.getRadius() + radius;
+
+    return dot(delta, delta) <= combined * combined;
+  }
+
   // Whether a sphere overlaps an oriented box, via the closest point on the box to the sphere centre.
   bool sphereOverlapsBox(const glm::vec3& center, const float radius, const glm::mat4& boxMatrix)
   {
@@ -559,14 +567,7 @@ namespace queryDetail {
       case ColliderType::sphereCollider:
       {
         const auto sphere = std::dynamic_pointer_cast<SphereCollider>(collider);
-        if (!sphere)
-        {
-          return false;
-        }
-
-        const glm::vec3 delta = sphere->getPosition() - center;
-        const float combined = sphere->getRadius() + radius;
-        return dot(delta, delta) <= combined * combined;
+        return sphere && spheresOverlap(*sphere, center, radius);
       }
       case ColliderType::capsuleCollider:
       {

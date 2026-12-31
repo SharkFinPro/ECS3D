@@ -1,12 +1,9 @@
 #include <gtest/gtest.h>
 
-#include "ShapeQueryTestHelpers.h"
-#include "objects/components/collisions/StaticMeshCollider.h"
-#include "queries/MeshQueries.h"
+#include "StaticMeshQueryTestHelpers.h"
 
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
-#include <glm/gtc/matrix_transform.hpp>
 #include <glm/vec3.hpp>
 #include <array>
 #include <chrono>
@@ -20,143 +17,7 @@
 #include <vector>
 
 namespace {
-  using namespace shapeFixtures;
-
-  struct Geometry {
-    std::vector<glm::vec3> positions;
-    std::vector<uint32_t> indices;
-  };
-
-  struct Placing {
-    glm::vec3 position{ 0 };
-    glm::vec3 rotation{ 0 };
-    glm::vec3 scale{ 1 };
-  };
-
-  struct Draw {
-    std::mt19937 engine;
-
-    float between(const float low, const float high)
-    {
-      return low + (high - low) * static_cast<float>(engine() % 100000u) / 100000.0f;
-    }
-
-    glm::vec3 vector(const float low, const float high)
-    {
-      const float x = between(low, high);
-      const float y = between(low, high);
-      const float z = between(low, high);
-
-      return { x, y, z };
-    }
-  };
-
-  // A grid of side x side cells over [0, side] in x and z, front up, its inner vertices jittered in the plane.
-  Geometry grid(const int side, Draw& draw, const float height = 0.0f)
-  {
-    Geometry result;
-    for (int z = 0; z <= side; ++z)
-    {
-      for (int x = 0; x <= side; ++x)
-      {
-        const bool inner = x > 0 && x < side && z > 0 && z < side;
-        const float dx = inner ? draw.between(-0.3f, 0.3f) : 0.0f;
-        const float dz = inner ? draw.between(-0.3f, 0.3f) : 0.0f;
-        const float y = height > 0.0f ? draw.between(0.0f, height) : 0.0f;
-        result.positions.emplace_back(static_cast<float>(x) + dx, y, static_cast<float>(z) + dz);
-      }
-    }
-    for (int z = 0; z < side; ++z)
-    {
-      for (int x = 0; x < side; ++x)
-      {
-        const auto a = static_cast<uint32_t>(z * (side + 1) + x);
-        const auto b = a + static_cast<uint32_t>(side + 1);
-        result.indices.insert(result.indices.end(), { a, b, a + 1, a + 1, b, b + 1 });
-      }
-    }
-
-    return result;
-  }
-
-  Geometry soup(const int triangles, Draw& draw)
-  {
-    Geometry result;
-    for (int i = 0; i < triangles; ++i)
-    {
-      const glm::vec3 center = draw.vector(-4.0f, 4.0f);
-      for (int corner = 0; corner < 3; ++corner)
-      {
-        result.indices.push_back(static_cast<uint32_t>(result.positions.size()));
-        result.positions.push_back(center + draw.vector(-1.5f, 1.5f));
-      }
-    }
-
-    return result;
-  }
-
-  // Closed, front outward, from -1 to 1.
-  Geometry cube()
-  {
-    Geometry result;
-    for (int corner = 0; corner < 8; ++corner)
-    {
-      result.positions.emplace_back((corner & 1) != 0 ? 1.0f : -1.0f, (corner & 2) != 0 ? 1.0f : -1.0f,
-                                    (corner & 4) != 0 ? 1.0f : -1.0f);
-    }
-    result.indices = { 0, 2, 3, 0, 3, 1, 4, 5, 7, 4, 7, 6, 0, 1, 5, 0, 5, 4,
-                       2, 6, 7, 2, 7, 3, 0, 4, 6, 0, 6, 2, 1, 3, 7, 1, 7, 5 };
-
-    return result;
-  }
-
-  std::shared_ptr<Object> addMesh(const fixtures::Scene& scene, const Geometry& geometry, const Placing& placing = {})
-  {
-    const auto object = fixtures::addObject(scene, "Mesh", placing.position, placing.scale);
-    fixtures::transformOf(object)->setRotation(placing.rotation);
-    const auto collider = std::make_shared<StaticMeshCollider>();
-    object->addComponent(collider);
-    EXPECT_TRUE(collider->setMesh(geometry.positions, geometry.indices));
-
-    return object;
-  }
-
-  std::shared_ptr<StaticMeshCollider> colliderOf(const std::shared_ptr<Object>& object)
-  {
-    return object->getComponent<StaticMeshCollider>(ComponentType::collider);
-  }
-
-  glm::dmat4 matrixOf(const Placing& placing)
-  {
-    const glm::dvec3 turn = glm::radians(glm::dvec3(placing.rotation));
-
-    return glm::translate(glm::dmat4(1), glm::dvec3(placing.position))
-           * glm::rotate(glm::dmat4(1), turn.z, { 0, 0, 1 }) * glm::rotate(glm::dmat4(1), turn.y, { 0, 1, 0 })
-           * glm::rotate(glm::dmat4(1), turn.x, { 1, 0, 0 }) * glm::scale(glm::dmat4(1), glm::dvec3(placing.scale));
-  }
-
-  // The triangles in the world, front counter-clockwise.
-  std::vector<std::array<glm::dvec3, 3>> worldTriangles(const Geometry& geometry, const Placing& placing)
-  {
-    const glm::dmat4 matrix = matrixOf(placing);
-    const bool mirrored = placing.scale.x * placing.scale.y * placing.scale.z < 0.0f;
-    std::vector<std::array<glm::dvec3, 3>> result;
-    for (size_t i = 0; i < geometry.indices.size(); i += 3)
-    {
-      std::array<glm::dvec3, 3> corners;
-      for (size_t corner = 0; corner < 3; ++corner)
-      {
-        corners[corner] = glm::dvec3(matrix * glm::dvec4(geometry.positions[geometry.indices[i + corner]], 1.0));
-      }
-      if (mirrored)
-      {
-        std::swap(corners[1], corners[2]);
-      }
-      result.push_back(corners);
-    }
-
-    return result;
-  }
+  using namespace staticMeshFixtures;
 
   struct Met {
     double distance = std::numeric_limits<double>::max();
@@ -200,63 +61,83 @@ namespace {
     return best;
   }
 
-  double segmentDistance(const glm::dvec3& point, const glm::dvec3& a, const glm::dvec3& b)
+  // The mesh's own rim has a triangle on one side only.
+  bool onRim(const glm::vec3& a, const glm::vec3& b)
   {
-    const double length = glm::dot(b - a, b - a);
-    const double along = length > 0.0 ? glm::clamp(glm::dot(point - a, b - a) / length, 0.0, 1.0) : 0.0;
-
-    return glm::distance(point, a + (b - a) * along);
+    return (a.x == b.x && (a.x == 0.0f || a.x == 10.0f)) || (a.z == b.z && (a.z == 0.0f || a.z == 10.0f));
   }
 
-  double bruteDistance(const std::vector<std::array<glm::dvec3, 3>>& triangles, const glm::dvec3& point)
+  // How many rays through one side of a triangle of the 10 x 10 grid, from in front of it, meet nothing.
+  int missedAlongEdge(const fixtures::Scene& scene, const Geometry& geometry, const Placing& placing,
+                      const size_t triangle, Draw& draw)
   {
-    double best = std::numeric_limits<double>::max();
-    for (const auto& [a, b, c] : triangles)
+    const size_t next = triangle / 3 * 3 + (triangle + 1) % 3;
+    const glm::vec3 a = geometry.positions[geometry.indices[triangle]];
+    const glm::vec3 b = geometry.positions[geometry.indices[next]];
+    if (onRim(a, b))
     {
-      const glm::dvec3 normal = glm::normalize(glm::cross(b - a, c - a));
-      const glm::dvec3 foot = point - normal * glm::dot(point - a, normal);
-      const bool within = glm::dot(glm::cross(b - a, foot - a), normal) >= 0.0
-                          && glm::dot(glm::cross(c - b, foot - b), normal) >= 0.0
-                          && glm::dot(glm::cross(a - c, foot - c), normal) >= 0.0;
-      const double distance = within ? glm::distance(point, foot)
-                                     : glm::min(segmentDistance(point, a, b),
-                                                glm::min(segmentDistance(point, b, c), segmentDistance(point, c, a)));
-      best = glm::min(best, distance);
+      return 0;
     }
 
-    return best;
-  }
-
-  std::optional<QueryHit> ray(const fixtures::Scene& scene, const glm::vec3& origin, const glm::vec3& direction,
-                              const float length = 1000.0f, const QueryFilter& filter = {})
-  {
-    QueryHit hit;
-    const bool found = SceneQueries::raycast(*scene.objectManager, origin, direction, length, filter.layerMask,
-                                             filter.ignoreObject, hit.object, hit.point, hit.normal, hit.distance);
-
-    return found ? std::optional(hit) : std::nullopt;
-  }
-
-  bool sphereTouches(const fixtures::Scene& scene, const glm::vec3& center, const float radius)
-  {
-    std::vector<uuids::uuid> results;
-    SceneQueries::overlapSphere(*scene.objectManager, center, radius, 0xFFFFFFFFu, {}, results);
-
-    return !results.empty();
-  }
-
-  Placing randomPlacing(Draw& draw)
-  {
-    Placing placing{ draw.vector(-20.0f, 20.0f), draw.vector(-180.0f, 180.0f), draw.vector(0.3f, 3.0f) };
-    for (int axis = 0; axis < 3; ++axis)
+    // The side the front faces once a mirroring scale has turned the winding.
+    const auto first = worldTriangles(geometry, placing)[0];
+    const glm::vec3 up = glm::normalize(glm::cross(glm::vec3(first[1] - first[0]), glm::vec3(first[2] - first[0])));
+    const glm::dmat4 matrix = matrixOf(placing);
+    int missed = 0;
+    for (const float along : { 0.0f, draw.between(0.01f, 0.99f), 0.5f })
     {
-      if (draw.engine() % 3 == 0)
+      const glm::vec3 target(matrix * glm::dvec4(glm::mix(a, b, along), 1.0));
+      const bool corner = along == 0.0f && (a.x == 0.0f || a.x == 10.0f || a.z == 0.0f || a.z == 10.0f);
+      const float lift = draw.between(2.0f, 9.0f);
+      const glm::vec3 origin = target + up * lift + draw.vector(-2.0f, 2.0f);
+      if (!corner && glm::dot(origin - target, up) > 0.5f && !ray(scene, origin, target - origin))
       {
-        placing.scale[axis] = -placing.scale[axis];
+        ++missed;
       }
     }
 
-    return placing;
+    return missed;
+  }
+
+  // Rays and spheres aimed inside each triangle, close to one of its edges, that meet nothing.
+  int missedByAnEdge(const fixtures::Scene& scene, const Geometry& geometry, const glm::mat4& world)
+  {
+    const auto at = [&](const size_t index)
+    {
+      return glm::vec3(world * glm::vec4(geometry.positions[geometry.indices[index]], 1.0f));
+    };
+
+    int missed = 0;
+    for (size_t first = 0; first < geometry.indices.size(); first += 3)
+    {
+      const glm::vec3 a = at(first);
+      const glm::vec3 b = at(first + 1);
+      const glm::vec3 c = at(first + 2);
+      const glm::vec3 up = glm::normalize(glm::vec3(glm::cross(glm::dvec3(b - a), glm::dvec3(c - a))));
+      const glm::vec3 target = a * 0.48f + b * 0.48f + c * 0.04f;
+      missed += ray(scene, target + up * 3.0f, -up).has_value() ? 0 : 1;
+      missed += sphereTouches(scene, target + up * 0.5f, 0.6f) ? 0 : 1;
+    }
+
+    return missed;
+  }
+
+  int missedAtTheRim(const fixtures::Scene& scene, const Geometry& geometry, const glm::dmat4& world)
+  {
+    int missed = 0;
+    for (const glm::vec3& local : geometry.positions)
+    {
+      if (local.x > 0.0f && local.x < 8.0f && local.z > 0.0f && local.z < 8.0f)
+      {
+        continue;
+      }
+
+      const glm::vec3 vertex(glm::dvec3(world * glm::dvec4(local, 1.0)));
+      missed += ray(scene, vertex + glm::vec3(0, 3, 0), { 0, -1, 0 }).has_value() ? 0 : 1;
+      missed += sphereTouches(scene, vertex, 1e-4f) ? 0 : 1;
+    }
+
+    return missed;
   }
 }
 
@@ -308,37 +189,10 @@ TEST(StaticMeshQueryTest, RaysAlongSharedEdgesAndThroughVerticesNeverSlipBetween
   {
     const auto scene = fixtures::makeScene();
     addMesh(scene, geometry, placing);
-    const glm::dmat4 matrix = matrixOf(placing);
-    // The side the front faces once a mirroring scale has turned the winding.
-    const glm::vec3 up = glm::normalize(glm::cross(glm::vec3(worldTriangles(geometry, placing)[0][1]
-                                                             - worldTriangles(geometry, placing)[0][0]),
-                                                   glm::vec3(worldTriangles(geometry, placing)[0][2]
-                                                             - worldTriangles(geometry, placing)[0][0])));
     int missed = 0;
     for (size_t triangle = 0; triangle < geometry.indices.size(); ++triangle)
     {
-      const size_t next = triangle / 3 * 3 + (triangle + 1) % 3;
-      const glm::vec3 a = geometry.positions[geometry.indices[triangle]];
-      const glm::vec3 b = geometry.positions[geometry.indices[next]];
-      // The mesh's own rim has a triangle on one side only.
-      const bool rim = (a.x == b.x && (a.x == 0.0f || a.x == 10.0f))
-                       || (a.z == b.z && (a.z == 0.0f || a.z == 10.0f));
-      if (rim)
-      {
-        continue;
-      }
-
-      for (const float along : { 0.0f, draw.between(0.01f, 0.99f), 0.5f })
-      {
-        const glm::vec3 target(matrix * glm::dvec4(glm::mix(a, b, along), 1.0));
-        const bool corner = along == 0.0f && (a.x == 0.0f || a.x == 10.0f || a.z == 0.0f || a.z == 10.0f);
-        const float lift = draw.between(2.0f, 9.0f);
-        const glm::vec3 origin = target + up * lift + draw.vector(-2.0f, 2.0f);
-        if (!corner && glm::dot(origin - target, up) > 0.5f && !ray(scene, origin, target - origin))
-        {
-          ++missed;
-        }
-      }
+      missed += missedAlongEdge(scene, geometry, placing, triangle, draw);
     }
 
     EXPECT_EQ(missed, 0);
@@ -364,37 +218,6 @@ TEST(StaticMeshQueryTest, OnlyFrontFacesAreMetAndAMeshHasNoInside)
     ASSERT_TRUE(through.has_value());
     EXPECT_EQ(through->object, behind->getUUID());
   }
-}
-
-TEST(StaticMeshQueryTest, SpheresAgreeWithALoopOverEveryTriangle)
-{
-  Draw draw{ std::mt19937(6u) };
-  int checked = 0;
-  for (int round = 0; round < 40; ++round)
-  {
-    const Geometry geometry = round % 2 == 0 ? soup(60, draw) : grid(8, draw, 2.0f);
-    const Placing placing = randomPlacing(draw);
-    const auto scene = fixtures::makeScene();
-    addMesh(scene, geometry, placing);
-    const auto triangles = worldTriangles(geometry, placing);
-
-    for (int i = 0; i < 100; ++i)
-    {
-      const auto& near = triangles[draw.engine() % triangles.size()];
-      const glm::vec3 center = glm::vec3(near[0]) + draw.vector(-3.0f, 3.0f);
-      const auto distance = static_cast<float>(bruteDistance(triangles, center));
-      if (distance < 0.05f)
-      {
-        continue;
-      }
-
-      ++checked;
-      EXPECT_TRUE(sphereTouches(scene, center, distance * 1.001f + 1e-3f)) << round << " " << i;
-      EXPECT_FALSE(sphereTouches(scene, center, distance * 0.999f - 1e-3f)) << round << " " << i;
-    }
-  }
-
-  EXPECT_GT(checked, 3000);
 }
 
 TEST(StaticMeshQueryTest, NoMeshAndTrianglesWithoutAreaAreNeverMet)
@@ -516,92 +339,23 @@ TEST(StaticMeshQueryTest, RaysAndSpheresAreNotCulledFarFromTheOriginOrUnderExtre
     SCOPED_TRACE(placing.position.x);
     const auto scene = fixtures::makeScene();
     const auto object = addMesh(scene, geometry, placing);
-    const glm::mat4 world = colliderOf(object)->getWorldMatrix();
-    const auto at = [&](const size_t index)
-    {
-      return glm::vec3(world * glm::vec4(geometry.positions[geometry.indices[index]], 1.0f));
-    };
-
-    int missed = 0;
-    for (size_t first = 0; first < geometry.indices.size(); first += 3)
-    {
-      const glm::vec3 a = at(first);
-      const glm::vec3 b = at(first + 1);
-      const glm::vec3 c = at(first + 2);
-      const glm::vec3 up = glm::normalize(glm::vec3(glm::cross(glm::dvec3(b - a), glm::dvec3(c - a))));
-      // Inside the triangle, close to one of its edges.
-      const glm::vec3 target = a * 0.48f + b * 0.48f + c * 0.04f;
-      missed += ray(scene, target + up * 3.0f, -up).has_value() ? 0 : 1;
-      missed += sphereTouches(scene, target + up * 0.5f, 0.6f) ? 0 : 1;
-    }
-    EXPECT_EQ(missed, 0);
+    EXPECT_EQ(missedByAnEdge(scene, geometry, colliderOf(object)->getWorldMatrix()), 0);
   }
+}
 
-  // At the rim vertices as floats hold them in the world, which is up to half a step outside every triangle's box in
-  // the mesh. The triangle test still meets them, so the tree must not cull them.
+// At the rim vertices as floats hold them in the world, which is up to half a step outside every triangle's box in the
+// mesh. The triangle test still meets them, so the tree must not cull them.
+TEST(StaticMeshQueryTest, RaysAndSpheresAreNotCulledAtTheRimOfAMeshFarFromTheOrigin)
+{
+  Draw draw{ std::mt19937(12u) };
+  const Geometry geometry = grid(8, draw);
   for (const glm::vec3 position : { glm::vec3(1e5f, 0, 1e5f), glm::vec3(-3e5f, 0, 2e4f) })
   {
     SCOPED_TRACE(position.x);
     const auto scene = fixtures::makeScene();
     const auto object = addMesh(scene, geometry, { position, { 0, 30, 0 } });
-    const glm::dmat4 world(colliderOf(object)->getWorldMatrix());
-    int missed = 0;
-    for (const glm::vec3& local : geometry.positions)
-    {
-      if (local.x > 0.0f && local.x < 8.0f && local.z > 0.0f && local.z < 8.0f)
-      {
-        continue;
-      }
-
-      const glm::vec3 vertex(glm::dvec3(world * glm::dvec4(local, 1.0)));
-      missed += ray(scene, vertex + glm::vec3(0, 3, 0), { 0, -1, 0 }).has_value() ? 0 : 1;
-      missed += sphereTouches(scene, vertex, 1e-4f) ? 0 : 1;
-    }
-    EXPECT_EQ(missed, 0);
+    EXPECT_EQ(missedAtTheRim(scene, geometry, glm::dmat4(colliderOf(object)->getWorldMatrix())), 0);
   }
-}
-
-// A scale of zero leaves lines, whose "planes" are rounding noise.
-TEST(StaticMeshQueryTest, SpheresMeasureATriangleFlattenedIntoALine)
-{
-  Draw draw{ std::mt19937(21u) };
-  int wrong = 0;
-  for (int round = 0; round < 200; ++round)
-  {
-    const Geometry geometry{ { draw.vector(-5, 5), draw.vector(-5, 5), draw.vector(-5, 5) }, { 0, 1, 2 } };
-    const Placing placing{ draw.vector(-9, 9), draw.vector(-180, 180), { draw.between(0.5f, 2), 0, 0 } };
-    const auto scene = fixtures::makeScene();
-    const auto object = addMesh(scene, geometry, placing);
-    const glm::mat4 world = colliderOf(object)->getWorldMatrix();
-    std::array<glm::dvec3, 3> line;
-    for (int i = 0; i < 3; ++i)
-    {
-      line[i] = glm::dvec3(glm::vec3(world * glm::vec4(geometry.positions[i], 1.0f)));
-    }
-
-    const glm::vec3 center = draw.vector(-40, 40);
-    const auto distance = static_cast<float>(glm::min(segmentDistance(center, line[0], line[1]),
-                                                      glm::min(segmentDistance(center, line[1], line[2]),
-                                                               segmentDistance(center, line[2], line[0]))));
-    wrong += sphereTouches(scene, center, distance * 1.01f + 0.01f) ? 0 : 1;
-    wrong += sphereTouches(scene, center, distance * 0.99f - 0.01f) ? 1 : 0;
-  }
-
-  EXPECT_EQ(wrong, 0);
-}
-
-// Nearly on one line, and far from it: the float normal of these corners puts the point over the face.
-TEST(StaticMeshQueryTest, TheNearestPointOfAThinTriangleIsNotTakenFromANoisyNormal)
-{
-  const std::array<glm::vec3, 3> corners{ glm::vec3(-6.554357051849365f, 2.662787914276123f, -8.951074600219727f),
-                                          glm::vec3(-6.793333530426025f, 1.5674564838409424f, -6.022903919219971f),
-                                          glm::vec3(-6.739714622497559f, 1.813214898109436f, -6.679894924163818f) };
-  const glm::vec3 point(-4.790674209594727f, 12.88271713256836f, -35.94920349121094f);
-
-  const double expected = bruteDistance({ { glm::dvec3(corners[0]), glm::dvec3(corners[1]),
-                                            glm::dvec3(corners[2]) } }, glm::dvec3(point));
-  EXPECT_NEAR(glm::distance(glm::dvec3(point), meshQueries::closestPoint(point, corners)), expected, 1e-3);
-  EXPECT_GT(expected, 28.0);
 }
 
 TEST(StaticMeshQueryTest, AFlattenedMeshLeavesOutWhatHasNoAreaAndNeverReportsABadNormal)
