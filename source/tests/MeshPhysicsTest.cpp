@@ -781,11 +781,13 @@ TEST(MeshPhysics, AnUnsweptMoveMeetsAMeshWallOnlyWhenItCrossesTheGapToIt)
 {
   Geometry geometry;
   geometry.quad({ 2, -3, -3 }, { 2, -3, 3 }, { 2, 3, 3 }, { 2, 3, -3 });
+  // A floor well below, so the body is inside the mesh's bounds before it reaches the wall.
+  geometry.quad({ -6, -3, -3 }, { -6, -3, 3 }, { 2, -3, 3 }, { 2, -3, -3 });
   World world(geometry);
   // A unit sphere-radius gap of 1 to the wall.
   const Body body = world.add(Shape::sphere, { 0.5f, 0, 0 });
   UnsweptMoveTest unswept(*world.scene.objectManager);
 
-  EXPECT_FALSE(unswept.meets(*body.body, { 0.8f, 0, 0 }));
+  EXPECT_FALSE(unswept.meets(*body.body, { 0.95f, 0, 0 }));
   EXPECT_TRUE(unswept.meets(*body.body, { 1.5f, 0, 0 }));
 }

@@ -448,6 +448,17 @@ namespace {
     }
   }
 
+  // Each goes past the ledge's edge more than its own size in a tick: one is turned there, one comes through the top.
+  TEST(MeshThrow, AFastBodyPastALedgesEdgeDoesNotEndUpInTheLedge)
+  {
+    const Geometry geometry = geometryOf(Place::ledge);
+    const Throw box{ { 0.9644f, 1.2169f, 0 }, { -1.4116f, -1.8811f, -0.6097f }, { 171.1584f, 169.1208f, 96.6132f } };
+    const Throw hull{ { 0.3165f, 1.9634f, 0 }, { -0.8156f, -1.5016f, 0.9400f }, { 292.1796f, 58.4136f, 350.5968f } };
+
+    EXPECT_FALSE(run(World(geometry), Place::ledge, Shape::box, box, 150).escaped);
+    EXPECT_FALSE(run(World(geometry), Place::ledge, Shape::hull, hull, 150).escaped);
+  }
+
   // Strips a unit wide whose cuts do not meet those of the strips beside them.
   [[nodiscard]] Geometry tJunctionFloor()
   {
