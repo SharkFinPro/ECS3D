@@ -314,6 +314,7 @@ TEST(CylinderPenetrationTest, CylindersAreAsDeepInBoxesHullsAndCylindersAsASearc
   expectAccurate(cylinders, std::span(cylinders).subspan(3, 1));
 }
 
+// A guard: these pairs were right before cylinders' near-axial points were.
 TEST(CylinderPenetrationTest, OtherShapesAreAsDeepInCylindersAsASearchSays)
 {
   const Kind others[] = { flats[0], flats[2], flats[3], rounds[0], rounds[1] };

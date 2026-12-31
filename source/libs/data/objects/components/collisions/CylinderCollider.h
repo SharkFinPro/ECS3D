@@ -6,6 +6,7 @@
 #include <glm/vec3.hpp>
 #include <cmath>
 #include <cstdint>
+#include <optional>
 
 // A cylinder's center, unit world axis, half height and radius in world space.
 struct CylinderSupport {
@@ -35,6 +36,24 @@ struct CylinderSupport {
     }
 
     return capCenter + rimOffsetNearAxis(direction);
+  }
+
+  // The unit vector square to the axis on the side direction leans to, none when direction runs along the axis. Take
+  // it from here rather than by subtracting the axial part in float.
+  [[nodiscard]] std::optional<glm::vec3> radialToward(const glm::vec3& direction) const
+  {
+    const glm::vec3 radial = direction - glm::dot(direction, axis) * axis;
+    const float radialLength = glm::length(radial);
+
+    if (radialLength > nearAxial * glm::length(direction))
+    {
+      return radial / radialLength;
+    }
+
+    const glm::vec3 offset = rimOffsetNearAxis(direction);
+    const float offsetLength = glm::length(offset);
+
+    return offsetLength > 0.0f ? std::optional<glm::vec3>(offset / offsetLength) : std::nullopt;
   }
 
 private:
