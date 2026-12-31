@@ -35,12 +35,11 @@ namespace {
   {
     ScriptQuery query = ray(x, 0, 0);
     query.shape = static_cast<int32_t>(kind);
-    query.radius = 0.5f;
+    query.radius = 0.4f;
     query.height = 4.0f;
-    for (float& half : query.halfExtents)
-    {
-      half = 0.5f;
-    }
+    query.halfExtents[0] = 0.75f;
+    query.halfExtents[1] = 0.5f;
+    query.halfExtents[2] = 0.25f;
 
     return query;
   }
@@ -136,25 +135,28 @@ TEST_F(WorldQueryBindingsTest, RaycastAllReturnsManyHitsNearestFirst)
 TEST_F(WorldQueryBindingsTest, EachShapeCastsWithItsOwnSize)
 {
   const auto box = addBox(scene, { 10, 0, 0 });
-
-  for (const auto& [kind, distance] : { std::pair{ QueryShape::Kind::sphere, 8.5f },
-                                        std::pair{ QueryShape::Kind::box, 8.5f },
-                                        std::pair{ QueryShape::Kind::capsule, 8.5f } })
+  const auto expectCast = [&](const ScriptQuery& query, const float distance)
   {
-    const ScriptQuery query = shapeAt(kind, 0);
     ScriptQueryHit hit{};
     ASSERT_TRUE(bindings.shapeCast(&query, &hit));
     EXPECT_EQ(uuidOf(hit), uuidOf(box));
     EXPECT_NEAR(hit.distance, distance, tolerance);
     EXPECT_NEAR(hit.normal[0], -1.0f, tolerance);
-  }
+  };
+
+  expectCast(shapeAt(QueryShape::Kind::sphere, 0), 8.6f);
+  expectCast(shapeAt(QueryShape::Kind::box, 0), 8.25f);
+  expectCast(shapeAt(QueryShape::Kind::capsule, 0), 8.6f);
+
+  // Turned about y, the box leads with its z half extent.
+  ScriptQuery turned = shapeAt(QueryShape::Kind::box, 0);
+  turned.rotation[1] = 90.0f;
+  expectCast(turned, 8.75f);
 
   // Lying along x, the capsule reaches 2 ahead of its center.
   ScriptQuery lying = shapeAt(QueryShape::Kind::capsule, 0);
   lying.rotation[2] = 90.0f;
-  ScriptQueryHit hit{};
-  ASSERT_TRUE(bindings.shapeCast(&lying, &hit));
-  EXPECT_NEAR(hit.distance, 7.0f, tolerance);
+  expectCast(lying, 7.0f);
 
   ScriptQuery away = shapeAt(QueryShape::Kind::box, 0);
   away.direction[0] = -1.0f;
@@ -163,12 +165,17 @@ TEST_F(WorldQueryBindingsTest, EachShapeCastsWithItsOwnSize)
 
 TEST_F(WorldQueryBindingsTest, EachShapeOverlapsWithItsOwnSize)
 {
-  const auto first = addBox(scene, { 0, 0, 0 });
-  const auto second = addBox(scene, { 0, 2.5f, 0 });
-  const std::vector<std::string> both{ uuidOf(first), uuidOf(second) };
+  const std::string middle = uuidOf(addBox(scene, { 0, 0, 0 }));
+  const std::string above = uuidOf(addBox(scene, { 0, 2.5f, 0 }));
+  const std::string beside = uuidOf(addBox(scene, { 1.6f, 0, 0 }));
+  const std::string behind = uuidOf(addBox(scene, { 0, 0, 1.6f }));
 
-  EXPECT_EQ(touching(shapeAt(QueryShape::Kind::box, 0)), std::vector<std::string>{ uuidOf(first) });
-  EXPECT_EQ(touching(shapeAt(QueryShape::Kind::capsule, 0)), both);
+  EXPECT_EQ(touching(shapeAt(QueryShape::Kind::sphere, 0)), std::vector<std::string>{ middle });
+  EXPECT_EQ(touching(shapeAt(QueryShape::Kind::box, 0)), (std::vector<std::string>{ middle, beside }));
+  EXPECT_EQ(touching(shapeAt(QueryShape::Kind::capsule, 0)), (std::vector<std::string>{ middle, above }));
+  ScriptQuery turned = shapeAt(QueryShape::Kind::box, 0);
+  turned.rotation[1] = 90.0f;
+  EXPECT_EQ(touching(turned), (std::vector<std::string>{ middle, behind }));
   EXPECT_TRUE(touching(shapeAt(QueryShape::Kind::box, 30)).empty());
 }
 
