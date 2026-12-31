@@ -6,6 +6,7 @@
 #include "ComponentRegistry.h"
 #include "PhysicsSystem.h"
 #include "PhysicsTestHelpers.h"
+#include "objects/ComponentFieldDelta.h"
 #include "TestPrinters.h"
 #include "TestScene.h"
 #include "objects/Object.h"
@@ -21,6 +22,7 @@
 #include <glm/matrix.hpp>
 #include <glm/vec3.hpp>
 #include <nlohmann/json.hpp>
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -376,4 +378,34 @@ TEST(StaticMeshCollider, DISABLED_TimesAHundredThousandTriangles)
   time("load from nothing (builds)", [&] { collider->loadFromJSON(json); });
   std::printf("base64 %zu bytes, wire %zu bytes\n", json.at("mesh").get_ref<const std::string&>().size(),
               message.size());
+}
+
+TEST(StaticMeshCollider, AnEditOfOneMeshCarriesItsDataCountsAndSourceToAnother)
+{
+  StaticMeshCollider primary;
+  ASSERT_TRUE(primary.setMesh(positions, indices));
+  const nlohmann::json before = primary.serialize();
+  // The same counts, so that only the data differs.
+  auto moved = positions;
+  moved[0].y = 5.0f;
+  ASSERT_TRUE(primary.setMesh(moved, indices));
+  const nlohmann::json after = primary.serialize();
+
+  StaticMeshCollider target;
+  ASSERT_TRUE(target.setMesh({ { 0, 0, 0 }, { 0, 0, 1 }, { 1, 0, 0 }, { 1, 0, 1 } }, { 0, 1, 2, 2, 1, 3 }));
+  target.setLayer(3);
+
+  const auto changed = componentFieldDelta::changedTopLevelKeys(before, after);
+  ASSERT_EQ(changed, std::vector<std::string>{ "mesh" });
+  const auto linked = componentFieldDelta::withLinkedKeys(changed, after);
+  for (const auto* key : { "mesh", "vertexCount", "triangleCount", "sourceModel" })
+  {
+    EXPECT_NE(std::ranges::find(linked, std::string(key)), linked.end()) << key;
+  }
+
+  ASSERT_NO_THROW(target.loadFromJSON(componentFieldDelta::applyKeyDelta(target.serialize(), before, after, linked)));
+  ASSERT_NE(target.getMesh(), nullptr);
+  EXPECT_EQ(target.getMesh()->positions(), moved);
+  EXPECT_EQ(target.getMesh()->indices(), indices);
+  EXPECT_EQ(target.getLayer(), 3u);
 }

@@ -8,6 +8,7 @@
 #include "ProjectChecker.h"
 #include "ProjectSchema.h"
 #include "objects/components/Component.h"
+#include "objects/components/collisions/StaticMeshCollider.h"
 
 #include <nlohmann/json.hpp>
 #include <uuid.h>
@@ -288,6 +289,20 @@ TEST(ProjectChecker, ReportsTextThatIsNoUuidInEveryUuidField)
   {
     EXPECT_TRUE(reports(problems, key, "not a uuid")) << key << "\n" << describe(problems);
   }
+}
+
+TEST(ProjectChecker, TakesAStaticMeshsDataForNoUuid)
+{
+  StaticMeshCollider collider;
+  ASSERT_TRUE(collider.setMesh({ { 0, 0, 0 }, { 0, 0, 1 }, { 1, 0, 0 } }, { 0, 1, 2 }));
+  const json mesh = collider.serialize();
+  ASSERT_FALSE(mesh.at("mesh").get<std::string>().empty());
+
+  const auto scene = check(projectWith(json::array({ mesh })));
+  EXPECT_TRUE(scene.empty()) << describe(scene);
+
+  const auto prefab = check(projectWithPrefab(prefabBody(json::array({ mesh }))));
+  EXPECT_TRUE(prefab.empty()) << describe(prefab);
 }
 
 TEST(ProjectChecker, WarnsAboutAComponentNamedInTheWrongSlot)

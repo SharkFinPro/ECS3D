@@ -29,6 +29,13 @@ namespace {
     return value.get<std::size_t>();
   }
 
+  [[nodiscard]] bool holds(const std::shared_ptr<const TriangleMesh>& mesh, const std::size_t vertexCount,
+                           const std::size_t triangleCount, const std::string& text)
+  {
+    return mesh && mesh->positions().size() == vertexCount && mesh->triangleCount() == triangleCount
+        && mesh->encoded() == text;
+  }
+
   // Null for no mesh. current is returned undecoded when the text is its own.
   [[nodiscard]] std::shared_ptr<const TriangleMesh> readMesh(const nlohmann::json& data,
                                                              const std::shared_ptr<const TriangleMesh>& current)
@@ -48,8 +55,7 @@ namespace {
       refuse("the mesh does not match its counts");
     }
 
-    if (current && current->positions().size() == vertexCount && current->triangleCount() == triangleCount
-        && current->encoded() == text)
+    if (holds(current, vertexCount, triangleCount, text))
     {
       return current;
     }

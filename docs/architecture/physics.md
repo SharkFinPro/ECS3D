@@ -435,6 +435,12 @@ A `StaticMeshCollider` is a static surface (`Collider::isStaticSurface`), as ter
 ignored and it is never a trigger. It has no contact generation, so `collisions::isInert` leaves it out of every
 pair and scene queries do not hit it.
 
+Every object carries its own copy of its mesh in a file and in a snapshot, however many share one in memory: 100 copies
+of a 100,000 triangle mesh make 240 MB of project file. A message over `TransportBackend.MaxMessageBytes` (64 MiB,
+see [transport.md](transport.md)) is not sent, so a scene with about 14 objects at the largest mesh, or about three
+dozen with a 100,000 triangle grid, never reaches a client. The server logs the refusal; the client stays connected
+with nothing to show, and a snapshot it asks for after an edit is refused the same way.
+
 ## Convex mesh collider
 
 The `ConvexMeshCollider` component (`data/objects/components/collisions/`) holds its
