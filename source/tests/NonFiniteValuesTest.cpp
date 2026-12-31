@@ -87,6 +87,7 @@ namespace {
     float mass = 7.5f;
     float linearDamping = 0.25f;
     float angularDamping = 1.25f;
+    glm::vec3 centerOfMass{ 0.5f, -1.0f, 0.25f };
   };
 
   net::Message packedRigidBody(const RigidBodyFields& fields)
@@ -103,6 +104,7 @@ namespace {
     message.write(fields.angularDamping);
     message.write(std::uint8_t{ 0 });
     message.write(std::uint8_t{ 0 });
+    message.write(fields.centerOfMass);
     return message;
   }
 
@@ -124,6 +126,7 @@ namespace {
     EXPECT_FLOAT_EQ(rigidBody.getMass(), expected.mass) << what;
     EXPECT_FLOAT_EQ(rigidBody.getLinearDamping(), expected.linearDamping) << what;
     EXPECT_FLOAT_EQ(rigidBody.getAngularDamping(), expected.angularDamping) << what;
+    EXPECT_EQ(rigidBody.getCenterOfMass(), expected.centerOfMass) << what;
     EXPECT_EQ(rigidBody.getDoGravity(), expected.doGravity) << what;
   }
 
@@ -138,6 +141,7 @@ namespace {
     next.mass = 20.0f;
     next.linearDamping = 3.0f;
     next.angularDamping = 4.0f;
+    next.centerOfMass = { 2.0f, 2.0f, 2.0f };
     return next;
   }
 
@@ -347,6 +351,8 @@ TEST(NonFiniteValues, RigidBodyUnpackRefusesANonFiniteDamping)
     [](RigidBodyFields& fields, const float value) { fields.linearDamping = value; });
   expectUnpackRefusesNonFinite("angular damping",
     [](RigidBodyFields& fields, const float value) { fields.angularDamping = value; });
+  expectUnpackRefusesNonFinite("center of mass",
+    [](RigidBodyFields& fields, const float value) { fields.centerOfMass.y = value; });
 }
 
 TEST(NonFiniteValues, RigidBodyLoadFromJsonDropsNonFiniteInsteadOfThrowing)
