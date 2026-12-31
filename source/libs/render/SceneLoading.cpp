@@ -171,6 +171,11 @@ SceneLoadingStatus sceneLoadingStatus(const ObjectManager& objects, const terrai
   return { ready, terrains == 0 ? 1.0f : total / static_cast<float>(terrains) };
 }
 
+bool snapshotChangesScene(const std::optional<uuids::uuid>& held, const std::optional<uuids::uuid>& shown)
+{
+  return held && shown && *held != *shown;
+}
+
 LoadingGate::LoadingGate(std::function<double()> clock)
   : m_clock(std::move(clock))
 {}

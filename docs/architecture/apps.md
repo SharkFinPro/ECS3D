@@ -140,7 +140,7 @@ its snapshot.
   the client reads it at startup from the editor's `settings.json` and never sets a value there. F2, fixed
   in the client, shows the volume sliders ([audio.md](audio.md#volumes)); while the pointer is on them, the game
   gets no clicks or scrolling. Links Data+Render+Audio+Settings+Net+ClrHost+Profile+Log. Spawns a local server
-  for singleplayer; `--host` connects to an existing server instead. After joining, and on a new project load, an
+  for singleplayer; `--host` connects to an existing server instead. After joining, on a new project load and on a scene change, an
   opaque "Loading..." screen with a progress bar covers the scene and no input is sent, until the ground around the
   player shows or the 15 second limit passes (see [terrain.md](terrain.md#loading-a-view)).
 - **ECS3DEditor** (`apps/editor`) — client + ImGui tooling (object tree, inspector, asset browser, scene

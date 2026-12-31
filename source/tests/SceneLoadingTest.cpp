@@ -12,6 +12,7 @@
 
 #include <glm/vec3.hpp>
 #include <memory>
+#include <optional>
 #include <uuid.h>
 
 namespace {
@@ -326,4 +327,16 @@ TEST(LoadingGateTest, KeepsTheStreamFocusOfTheAwaitedSnapshotOnly)
 
   gate.begin();
   EXPECT_TRUE(gate.focuses().empty());
+}
+
+TEST(SceneLoadingTest, OnlyASnapshotOfAnotherSceneThanTheOneHeldCoversAgain)
+{
+  const auto held = uuids::uuid::from_string("22222222-2222-2222-2222-222222222222").value();
+  const auto other = uuids::uuid::from_string("33333333-3333-3333-3333-333333333333").value();
+
+  EXPECT_TRUE(snapshotChangesScene(held, other));
+  EXPECT_FALSE(snapshotChangesScene(held, held));
+  // A view's first snapshot, and a project with no current scene.
+  EXPECT_FALSE(snapshotChangesScene(std::nullopt, other));
+  EXPECT_FALSE(snapshotChangesScene(held, std::nullopt));
 }

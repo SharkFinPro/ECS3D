@@ -5,6 +5,7 @@
 #include <terrain/TerrainVolume.h>
 #include <glm/vec3.hpp>
 #include <functional>
+#include <optional>
 #include <unordered_map>
 #include <uuid.h>
 
@@ -57,6 +58,11 @@ using StreamFocuses = std::unordered_map<uuids::uuid, glm::vec3>;
 [[nodiscard]] SceneLoadingStatus sceneLoadingStatus(const ObjectManager& objects, const terrain::TerrainStore& store,
                                                     glm::vec3 camera, const StreamFocuses& focuses,
                                                     const SurfacePendingQuery& surfacePending);
+
+// Whether a snapshot moved a view from one scene to another, which covers it again. held is the scene before the
+// snapshot, empty for a view's first, and shown the one after it.
+[[nodiscard]] bool snapshotChangesScene(const std::optional<uuids::uuid>& held,
+                                        const std::optional<uuids::uuid>& shown);
 
 // Whether a view is still loading its scene, and so should stay covered.
 class LoadingGate

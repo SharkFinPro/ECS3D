@@ -1024,6 +1024,13 @@ void ClientApp::handleSnapshot(const net::Message& message)
 {
   ECS3D_PROFILE_SCOPE("Snapshot apply");
 
+  const auto currentSceneUUID = [this]
+  {
+    const auto current = m_sceneManager->getCurrentScene();
+    return current ? std::optional(current->getUUID()) : std::nullopt;
+  };
+  const auto heldScene = currentSceneUUID();
+
   // Full state on join: rebuild the replicated scene from the packed project blob.
   m_projectPacker->unpack(message);
   m_driftDetector.noteSnapshot();
@@ -1049,6 +1056,13 @@ void ClientApp::handleSnapshot(const net::Message& message)
     m_loading.snapshotApplied(scene
       ? streamFocuses(*scene->getObjectManager(), *m_terrainStore, player.value_or(glm::vec3(0.0f)))
       : StreamFocuses{});
+  }
+  else if (snapshotChangesScene(heldScene, currentSceneUUID()))
+  {
+    // The server's streams go on in their order, so the focuses still hold; beginLoading drops them.
+    auto focuses = m_loading.focuses();
+    beginLoading();
+    m_loading.snapshotApplied(std::move(focuses));
   }
 }
 
