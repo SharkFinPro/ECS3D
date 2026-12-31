@@ -104,6 +104,12 @@ bool InspectorPanel::hasUnsentAssetEdit() const
   return m_assetInspector->hasUnsentEdit();
 }
 
+void InspectorPanel::setPhysicsMaterialCallback(
+  std::function<void(const uuids::uuid& assetUUID, const std::string& name, const std::string& body)> callback)
+{
+  m_assetInspector->setPhysicsMaterialCallback(std::move(callback));
+}
+
 void InspectorPanel::setParticleEffectCallbacks(
   std::function<void(const uuids::uuid& assetUUID, const std::string& name, const std::string& body)> preview,
   std::function<void(const uuids::uuid& assetUUID, const std::string& name, const std::string& before,

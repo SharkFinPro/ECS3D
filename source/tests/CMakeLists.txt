@@ -517,6 +517,8 @@ add_executable(${PROJECT_NAME}
   PhysicsFrictionHoldTest.cpp
   PhysicsMaterialAssetTest.cpp
   PhysicsMaterialContactTest.cpp
+  PhysicsMaterialEditsTest.cpp
+  PhysicsMaterialUseTest.cpp
   DefaultParticlesTest.cpp
   DefaultProjectTest.cpp
   EmptyTemplateTest.cpp

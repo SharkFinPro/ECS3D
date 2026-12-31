@@ -514,6 +514,8 @@ private:
 
   void onUpdatePrefabBody(const uuids::uuid& assetUUID, const std::string& name, const std::string& body);
 
+  void onUpdatePhysicsMaterial(const uuids::uuid& assetUUID, const std::string& name, const std::string& body);
+
   void onPreviewParticleEffect(const uuids::uuid& assetUUID, const std::string& name, const std::string& body);
 
   void onCommitParticleEffect(const uuids::uuid& assetUUID, const std::string& name, const std::string& before,
