@@ -22,7 +22,7 @@ namespace {
   using fixtures::makeScene;
   using fixtures::Scene;
 
-  struct QueryHit
+  struct RayHit
   {
     uuids::uuid object;
     glm::vec3 point{ 0.0f };
@@ -51,7 +51,7 @@ namespace {
   }
 
   bool castRay(const Scene& scene, const glm::vec3& origin, const glm::vec3& direction, const float maxDistance,
-               QueryHit& hit)
+               RayHit& hit)
   {
     return SceneQueries::raycast(*scene.objectManager, origin, direction, maxDistance, allLayers, {},
                                  hit.object, hit.point, hit.normal, hit.distance);
@@ -84,7 +84,7 @@ TEST(ConvexMeshQuery, ARayHitsTheNearFaceOfAHullAndReportsItsNormal)
   const auto scene = makeScene();
   const auto hull = addHull(scene, { 0, 0, 0 });
 
-  QueryHit hit;
+  RayHit hit;
   ASSERT_TRUE(castRay(scene, { 5, 0, 0 }, { -1, 0, 0 }, 100.0f, hit));
 
   EXPECT_EQ(hit.object, hull->getUUID());
@@ -98,7 +98,7 @@ TEST(ConvexMeshQuery, ARayThatPassesBesideOrFallsShortOfAHullMisses)
   const auto scene = makeScene();
   addHull(scene, { 0, 0, 0 });
 
-  QueryHit hit;
+  RayHit hit;
 
   // The control: the same ray aimed at the hull hits.
   EXPECT_TRUE(castRay(scene, { 5, 0.5f, 0 }, { -1, 0, 0 }, 100.0f, hit));
@@ -113,7 +113,7 @@ TEST(ConvexMeshQuery, TheHullIsPlacedByItsTransform)
   const auto scene = makeScene();
   addHull(scene, { 10, 0, 0 }, { 2, 1, 1 });
 
-  QueryHit hit;
+  RayHit hit;
   ASSERT_TRUE(castRay(scene, { 20, 0, 0 }, { -1, 0, 0 }, 100.0f, hit));
 
   // Spans x 8..12 once scaled.
@@ -126,7 +126,7 @@ TEST(ConvexMeshQuery, ARayStartedInsideAHullReportsContactAtItsOrigin)
   const auto scene = makeScene();
   addHull(scene, { 0, 0, 0 });
 
-  QueryHit hit;
+  RayHit hit;
   ASSERT_TRUE(castRay(scene, { 0.5f, 0.2f, 0.1f }, { 0, 0, 1 }, 100.0f, hit));
 
   EXPECT_FLOAT_EQ(hit.distance, 0.0f);
@@ -138,7 +138,7 @@ TEST(ConvexMeshQuery, ARayHitsASlantedFaceWithItsOwnNormal)
   const auto scene = makeScene();
   addTetrahedron(scene, { 0, 0, 0 });
 
-  QueryHit hit;
+  RayHit hit;
   ASSERT_TRUE(castRay(scene, { 0, 0, -5 }, { 0, 0, 1 }, 100.0f, hit));
 
   // The back face runs from the base edge (y -1, z -1) up to the apex (y 1, z 0), so its plane is
@@ -209,7 +209,7 @@ TEST(ConvexMeshQuery, AMirroredHullIsQueriedLikeTheUnmirroredOne)
     const auto scene = makeScene();
     const auto hull = addHull(scene, { 0, 0, 0 }, { mirror, 1, 1 });
 
-    QueryHit hit;
+    RayHit hit;
     ASSERT_TRUE(castRay(scene, { 5, 0, 0 }, { -1, 0, 0 }, 100.0f, hit));
     EXPECT_NEAR(hit.distance, 4.0f, 1e-4f);
     expectNear("normal", hit.normal, { 1, 0, 0 });
@@ -232,7 +232,7 @@ TEST(ConvexMeshQuery, AHullCollapsedByAZeroScaleOverlapsNothing)
   EXPECT_FALSE(overlapsObject(scene, collapsed, { 5, 0, 0 }, 0.1f));
   EXPECT_FALSE(overlapsObject(scene, collapsed, { 0, 3, 0 }, 0.5f));
 
-  QueryHit hit;
+  RayHit hit;
   ASSERT_TRUE(castRay(scene, { 15, 0, 0 }, { -1, 0, 0 }, 100.0f, hit));
   EXPECT_EQ(hit.object, normal->getUUID());
 }
@@ -248,7 +248,7 @@ TEST(ConvexMeshQuery, AVerySmallHullBehavesLikeAScaledDownHull)
   EXPECT_FALSE(overlapsObject(scene, hull, { 1.5f * size, 0, 0 }, 0.4f * size));
   EXPECT_FALSE(overlapsObject(scene, hull, { 1.0f, 0, 0 }, 0.1f));
 
-  QueryHit hit;
+  RayHit hit;
   ASSERT_TRUE(castRay(scene, { 1.0f, 0, 0 }, { -1, 0, 0 }, 100.0f, hit));
   EXPECT_NEAR(hit.distance, 1.0f - size, 1e-4f);
 }

@@ -78,7 +78,7 @@ namespace {
     }
 
     // A static box whose top is the plane through the origin, turned about z.
-    std::shared_ptr<Collider> floor(const float degrees = 0.0f)
+    std::shared_ptr<Collider> addFloor(const float degrees = 0.0f)
     {
       const auto object = addObject(scene, "Floor", { 0, -1, 0 }, { 200, 1, 20 });
       transformOf(object)->setRotation({ 0, 0, degrees });
@@ -200,7 +200,7 @@ namespace {
 TEST(PhysicsMaterialContact, ABoxOfIceSlidesDownARampARoughOneStaysOn)
 {
   World world;
-  world.floor(20.0f);
+  world.addFloor(20.0f);
   const glm::vec3 up(-std::sin(glm::radians(20.0f)), std::cos(glm::radians(20.0f)), 0.0f);
   const auto slippery = world.box(up + glm::vec3(0, 0, -5), 1.0f, 20.0f);
   const auto plain = world.box(up + glm::vec3(0, 0, 5), 1.0f, 20.0f);
@@ -220,30 +220,32 @@ TEST(PhysicsMaterialContact, AStaticSideTakesPartOnlyWithAMaterial)
     const char* what;
     bool onBox;
     bool onFloor;
-    float expected;
+    // The pair's.
+    float friction;
   };
 
   // The body's friction is 0.5, the floor's material and the box's both 0.08.
-  for (const auto& [what, onBox, onFloor, expected] : {
+  for (const auto& sample : {
          Case{ "neither", false, false, 0.5f }, Case{ "floor", false, true, std::sqrt(0.5f * 0.08f) },
          Case{ "box", true, false, 0.08f }, Case{ "both", true, true, 0.08f } })
   {
-    SCOPED_TRACE(what);
+    SCOPED_TRACE(sample.what);
     World world;
     world.set(terrainId, "Wax", 0.08f, 0.0f);
-    const auto floor = world.floor();
+    const auto floor = world.addFloor();
     const auto box = world.box({ -40, 1, 0 }, 0.5f);
-    box.collider->setMaterial(onBox ? terrainId : uuids::uuid{});
-    floor->setMaterial(onFloor ? terrainId : uuids::uuid{});
+    box.collider->setMaterial(sample.onBox ? terrainId : uuids::uuid{});
+    floor->setMaterial(sample.onFloor ? terrainId : uuids::uuid{});
 
-    EXPECT_NEAR(slideDistance(world, box), expectedSlide(expected), 0.08f * expectedSlide(expected));
+    const float expected = expectedSlide(sample.friction);
+    EXPECT_NEAR(slideDistance(world, box), expected, 0.08f * expected);
   }
 }
 
 TEST(PhysicsMaterialContact, ABodyWithAMaterialMixesWithOneWithout)
 {
   World world;
-  world.floor()->setMaterial(rough);
+  world.addFloor()->setMaterial(rough);
   // Two boxes on the rough floor, a plain one of friction 0.125 and one of ice.
   const auto plain = world.box({ -40, 1, -5 }, 0.125f);
   const auto iced = world.box({ -40, 1, 5 }, 0.125f);
@@ -263,7 +265,7 @@ TEST(PhysicsMaterialContact, ABodyWithAMaterialMixesWithOneWithout)
 TEST(PhysicsMaterialContact, TheMaterialsBouncinessReplacesTheCollidersAndTheLargerCounts)
 {
   World world;
-  const auto floor = world.floor();
+  const auto floor = world.addFloor();
   floor->setMaterial(rough);
   floor->setBounciness(1.0f);
   const auto dull = world.ball({ -20, 11, 0 });
@@ -292,7 +294,7 @@ TEST(PhysicsMaterialContact, TheMaterialsBouncinessReplacesTheCollidersAndTheLar
 TEST(PhysicsMaterialContact, EditingTheAssetMovesEveryUserTheNextTickAndWakesThem)
 {
   World world;
-  world.floor(20.0f);
+  world.addFloor(20.0f);
   const glm::vec3 up(-std::sin(glm::radians(20.0f)), std::cos(glm::radians(20.0f)), 0.0f);
   std::vector<Body> users;
   for (const float z : { -6.0f, 0.0f, 6.0f })
@@ -327,7 +329,7 @@ TEST(PhysicsMaterialContact, EditingTheAssetMovesEveryUserTheNextTickAndWakesThe
 TEST(PhysicsMaterialContact, EditingTheGroundsAssetWakesWhatRestsOnIt)
 {
   World world;
-  const auto floor = world.floor(20.0f);
+  const auto floor = world.addFloor(20.0f);
   floor->setMaterial(rough);
   const glm::vec3 up(-std::sin(glm::radians(20.0f)), std::cos(glm::radians(20.0f)), 0.0f);
   const auto box = world.box(up, 2.0f, 20.0f);
@@ -345,7 +347,7 @@ TEST(PhysicsMaterialContact, EditingTheGroundsAssetWakesWhatRestsOnIt)
 TEST(PhysicsMaterialContact, ARemovedAssetCountsAsNoneAndIsReportedOnceUntilItReturns)
 {
   World world;
-  world.floor();
+  world.addFloor();
   const auto box = world.box({ -40, 1, 0 }, 0.5f);
   box.collider->setMaterial(ice);
 

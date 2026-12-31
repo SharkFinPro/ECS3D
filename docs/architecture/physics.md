@@ -28,6 +28,10 @@ contacts handed to the solver), `ContactSolver` (the response) and the narrow ph
   finds the contacts, solves them and separates the bodies. The solver so sees a force before it moves anything,
   and what a support or friction holds never moves at all. A force acts on the position one tick after it is
   queued.
+- **Where a force acts.** A queued force's position names a point of the body as it stood when the step began. The
+  step moves and turns that point with the body before taking the lever arm, so a push at the center of a moving
+  body spins it no more than on a still one. The force's direction stays in world space. A transform written between
+  the script's read and the step still shifts the point against the body.
 - **Unswept moves.** A velocity or position written since the last solve (a script, a teleport, a new body) has not
   been swept when the next step moves the body. Each solve records the velocity and position it leaves a body at
   (`RigidBody::getLastSweep`), and a body still matching both moves as usual. Otherwise the move still happens
@@ -42,10 +46,11 @@ contacts handed to the solver), `ContactSolver` (the response) and the narrow ph
   waits a tick for the solve. One whose every bounce
   meets something again, as a very fast ball between walls closer than a tick's travel, stays where it is while its
   velocity turns to and fro.
-- Spin below `PhysicsSystem::restAngularSpeed` does not turn a body, and every tick scales the angular velocity by
-  `pow(referenceDamping, dt / referenceStep)`: 0.99 per server tick (`PhysicsSystem::referenceStep`, 1/50 s), so spin
-  decays at the same rate per second at any tick length. Nothing damps linear velocity, so a body in flight keeps
-  its horizontal speed.
+- Spin below `PhysicsSystem::restAngularSpeed` does not turn a body.
+- **Damping.** Each body has a `linearDamping` (default 0) and an `angularDamping` (default 0.5), shares per second:
+  every tick scales its velocity or angular velocity by `exp(-damping * dt)`, so both decay at the same rate per second
+  at any tick length. A step damps after its move and before forces and gravity, so a falling body with linear damping
+  `d` approaches about `g / d`. At zero linear damping a body in flight keeps its horizontal speed.
 - Whether a body is falling, and the normal of what it rests on (`RigidBody::getSupportNormal`), are what the
   previous tick's solve recorded: integration hands each tick's record on to the next and clears it. The support
   normal is the flattest upward contact normal that carried load, world up when there was none.
@@ -403,9 +408,13 @@ blasts. The library operates on `ECS3DData` via accessors.
 
 ### The query bounds tree
 
+`raycastAll` and `overlapShape` (`queries/ShapeQueries.cpp`, types in `data/SceneQueryTypes.h`) follow the same
+layer, trigger and ignore rules. A shape is a sphere, box or capsule carried by a probe: a collider on an object no
+manager holds, written without noting `objectJournal`, so the narrow phase tests it as it stands.
+
 `SceneQueries` does not try every object. `queries/QueryCache` keeps a `BoundsTree` of the world boxes of one
 manager's colliders. It only picks candidates; the exact shape tests run on live data, so answers match
-`raycastBruteForce` and `overlapSphereBruteForce`, the tests' reference, bit for bit.
+the `BruteForce` twins of the queries, the tests' reference, bit for bit.
 
 A query first refits the listed objects (and descendants) that `objectJournal` names and forgets the unlisted
 ones, so the cost follows the number of changes. It scans the whole manager on the first query, after a load or
