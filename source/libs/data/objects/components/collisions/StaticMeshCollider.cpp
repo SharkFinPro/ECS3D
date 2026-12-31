@@ -188,6 +188,16 @@ const glm::mat4& StaticMeshCollider::getWorldMatrix()
   return m_worldMatrix;
 }
 
+const glm::mat4& StaticMeshCollider::getPlacedMatrix()
+{
+  if (!m_worldValid)
+  {
+    refreshWorld();
+  }
+
+  return m_worldMatrix;
+}
+
 nlohmann::json StaticMeshCollider::serialize()
 {
   const auto position = m_position.getInitialValue();

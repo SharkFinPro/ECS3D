@@ -1,14 +1,19 @@
 #include "MeshBody.h"
-#include "NarrowPhase.h"
+#include "ManifoldInternal.h"
 #include "SupportFaces.h"
 #include <objects/components/collisions/Collider.h>
 #include <glm/geometric.hpp>
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <utility>
 
 namespace collisions::detail {
   namespace {
+    constexpr int rimSides = 16;
+    // Nearer than this, the two give no direction.
+    constexpr float touching = 1e-5f;
+
     // A corner of the difference of the two shapes, with the point of the segment it came from.
     struct Vertex {
       glm::dvec3 w;
@@ -149,7 +154,7 @@ namespace collisions::detail {
       return point;
     }
 
-    [[nodiscard]] std::vector<glm::vec3> cylinderFeature(const CylinderSupport& cylinder, const glm::vec3& normal)
+    void cylinderFeature(const CylinderSupport& cylinder, const glm::vec3& normal, std::vector<glm::vec3>& out)
     {
       const float alignment = glm::dot(cylinder.axis, normal);
       if (std::abs(alignment) < 0.7071f)
@@ -158,8 +163,9 @@ namespace collisions::detail {
         const float length = glm::length(radial);
         const glm::vec3 side = length > 0.0f ? radial * (cylinder.radius / length) : glm::vec3(0);
         const glm::vec3 half = cylinder.axis * cylinder.halfHeight;
+        out.assign({ cylinder.center - half + side, cylinder.center + half + side });
 
-        return { cylinder.center - half + side, cylinder.center + half + side };
+        return;
       }
 
       const glm::vec3 cap = cylinder.center + cylinder.axis * (alignment > 0.0f ? -cylinder.halfHeight
@@ -168,16 +174,67 @@ namespace collisions::detail {
       const glm::vec3 u = glm::normalize(glm::cross(cylinder.axis, seed));
       const glm::vec3 v = glm::cross(cylinder.axis, u);
 
-      constexpr int sides = 16;
-      std::vector<glm::vec3> rim;
-      rim.reserve(sides);
-      for (int i = 0; i < sides; ++i)
+      out.clear();
+      for (int i = 0; i < rimSides; ++i)
       {
-        const float angle = 6.2831853f * static_cast<float>(i) / static_cast<float>(sides);
-        rim.push_back(cap + (u * std::cos(angle) + v * std::sin(angle)) * cylinder.radius);
+        const float angle = 6.2831853f * static_cast<float>(i) / static_cast<float>(rimSides);
+        out.push_back(cap + (u * std::cos(angle) + v * std::sin(angle)) * cylinder.radius);
+      }
+    }
+
+    [[nodiscard]] glm::vec3 closestOnTrianglePoint(const glm::vec3& p, const std::array<glm::vec3, 3>& t)
+    {
+      const auto& [a, b, c] = t;
+      const glm::vec3 normal = glm::cross(b - a, c - a);
+      const float area = glm::dot(normal, normal);
+      const float v = glm::dot(glm::cross(p - a, c - a), normal) / area;
+      const float w = glm::dot(glm::cross(b - a, p - a), normal) / area;
+      if (v >= 0.0f && w >= 0.0f && v + w <= 1.0f)
+      {
+        return a + (b - a) * v + (c - a) * w;
       }
 
-      return rim;
+      glm::vec3 best = closestPointOnSegment(p, a, b);
+      for (const glm::vec3& point : { closestPointOnSegment(p, b, c), closestPointOnSegment(p, c, a) })
+      {
+        best = glm::distance(point, p) < glm::distance(best, p) ? point : best;
+      }
+
+      return best;
+    }
+
+    // The closest points of two segments, the first's and then the second's. They must not be parallel to matter:
+    // the ends of each against the other are tried as well by the caller.
+    [[nodiscard]] std::pair<glm::vec3, glm::vec3> crossingPoints(const glm::vec3& p, const glm::vec3& q,
+                                                                 const glm::vec3& a, const glm::vec3& b)
+    {
+      const glm::vec3 first = q - p;
+      const glm::vec3 second = b - a;
+      const glm::vec3 across = glm::cross(first, second);
+      const float area = glm::dot(across, across);
+      const float along = area > 1e-12f ? glm::dot(glm::cross(a - p, second), across) / area : 0.0f;
+      const glm::vec3 on = p + first * std::clamp(along, 0.0f, 1.0f);
+      const glm::vec3 onSecond = closestPointOnSegment(on, a, b);
+
+      return { closestPointOnSegment(onSecond, p, q), onSecond };
+    }
+
+    [[nodiscard]] bool crosses(const glm::vec3& p, const glm::vec3& q, const std::array<glm::vec3, 3>& t)
+    {
+      const auto& [a, b, c] = t;
+      const glm::vec3 normal = glm::cross(b - a, c - a);
+      const float from = glm::dot(normal, p - a);
+      const float to = glm::dot(normal, q - a);
+      if (from * to > 0.0f || from == to)
+      {
+        return false;
+      }
+
+      const glm::vec3 point = p + (q - p) * (from / (from - to));
+
+      return glm::dot(glm::cross(b - a, point - a), normal) >= 0.0f &&
+             glm::dot(glm::cross(c - b, point - b), normal) >= 0.0f &&
+             glm::dot(glm::cross(a - c, point - c), normal) >= 0.0f;
     }
   }
 
@@ -221,6 +278,7 @@ namespace collisions::detail {
 
     const auto& box = collider.getBoundingBox();
     m_center = glm::vec3(box.minX + box.maxX, box.minY + box.maxY, box.minZ + box.maxZ) * 0.5f;
+    m_feature.reserve(rimSides);
   }
 
   glm::vec3 MeshBody::corePoint(const glm::vec3& direction) const
@@ -238,26 +296,46 @@ namespace collisions::detail {
     return m_round ? corePoint(direction) + direction * m_radius : corePoint(direction);
   }
 
-  std::vector<glm::vec3> MeshBody::feature(const glm::vec3& normal) const
+  const std::vector<glm::vec3>& MeshBody::feature(const glm::vec3& normal)
+  {
+    if (m_featureNormal != normal)
+    {
+      buildFeature(normal);
+      m_featureNormal = normal;
+    }
+
+    return m_feature;
+  }
+
+  void MeshBody::buildFeature(const glm::vec3& normal)
   {
     if (m_round)
     {
       const glm::vec3 down = normal * m_radius;
+      m_feature.assign({ m_start - down });
+      if (m_start != m_end)
+      {
+        m_feature.push_back(m_end - down);
+      }
 
-      return m_start == m_end ? std::vector{ m_start - down } : std::vector{ m_start - down, m_end - down };
+      return;
     }
 
     if (m_collider.getColliderType() == ColliderType::cylinderCollider)
     {
-      return cylinderFeature(static_cast<CylinderCollider&>(m_collider).getWorldSupport(), normal);
+      cylinderFeature(static_cast<CylinderCollider&>(m_collider).getWorldSupport(), normal, m_feature);
+
+      return;
     }
 
     if (const auto face = supportFaceToward(m_collider, -normal))
     {
-      return face->corners;
+      m_feature.assign(face->corners.begin(), face->corners.end());
     }
-
-    return { corePoint(-normal) };
+    else
+    {
+      m_feature.assign({ corePoint(-normal) });
+    }
   }
 
   glm::vec3 MeshBody::separation(const std::span<const glm::vec3> points, const glm::vec3& offset,
@@ -306,102 +384,158 @@ namespace collisions::detail {
     return glm::dot(closest, closest) > 1e-12 ? glm::vec3(closest) : glm::vec3(0);
   }
 
-  std::optional<SegmentHit> MeshBody::cast(const glm::vec3& a, const glm::vec3& b, const glm::vec3& offset,
-                                           const glm::vec3& sweep, const float reach) const
+  std::optional<Nearest> MeshBody::closestRound(const std::array<glm::vec3, 3>& triangle) const
   {
-    // The distance is convex along a straight move, so stepping to where its slope says it closes never overshoots.
-    constexpr int maxSteps = 24;
-    const std::array<glm::vec3, 2> segment{ a, b };
-    float fraction = 0.0f;
-    for (int step = 0; step < maxSteps; ++step)
-    {
-      glm::vec3 onSegment;
-      const glm::vec3 away = separation(segment, offset + sweep * fraction, onSegment);
-      const float length = glm::length(away);
-      if (!(length > 0.0f))
-      {
-        return std::nullopt;
-      }
-
-      const glm::vec3 normal = away / length;
-      const float gap = length - m_radius;
-      if (gap <= reach)
-      {
-        return SegmentHit{ fraction, gap, normal, onSegment };
-      }
-
-      const float closing = -glm::dot(normal, sweep);
-      if (!(closing > 0.0f))
-      {
-        break;
-      }
-
-      fraction += (gap - reach * 0.5f) / closing;
-      if (fraction > 1.0f)
-      {
-        break;
-      }
-    }
-
-    return std::nullopt;
-  }
-  float MeshBody::gapTo(const std::span<const glm::vec3> points, const glm::vec3& offset) const
-  {
-    glm::vec3 onShape;
-
-    return glm::length(separation(points, offset, onShape)) - m_radius;
-  }
-
-  bool MeshBody::clears(const std::span<const glm::vec3> triangle, const glm::vec3& start, const glm::vec3& move,
-                        const float slack) const
-  {
-    constexpr int maxSteps = 24;
-    float fraction = 0.0f;
-    for (int step = 0; step < maxSteps && fraction <= 1.0f; ++step)
-    {
-      glm::vec3 onShape;
-      const glm::vec3 away = separation(triangle, start + move * fraction, onShape);
-      const float length = glm::length(away);
-      if (!(length > 0.0f) || length - m_radius < -slack)
-      {
-        return false;
-      }
-
-      const float closing = -glm::dot(away / length, move);
-      if (!(closing > 0.0f))
-      {
-        return true;
-      }
-      fraction += std::max(length - m_radius, slack) / closing;
-    }
-
-    return fraction > 1.0f;
-  }
-
-  std::optional<SegmentHit> MeshBody::overlapOf(const glm::vec3& a, const glm::vec3& b, const glm::vec3& up,
-                                                 const glm::vec3& out, const glm::vec3& apex) const
-  {
-    const std::array<glm::vec3, 2> segment{ a, b };
-    // Off the segment alone the shortest way may lead down into the mesh. The ground under the face is taken as solid
-    // further than the body reaches, and behind the face it falls away, which leaves the ways up and out.
-    const float reach = glm::distance(surfacePoint(up), surfacePoint(-up)) +
-                        glm::distance(surfacePoint(out), surfacePoint(-out)) + 1.0f;
-    const glm::vec3 down = -up * reach;
-    const glm::vec3 back = -out * reach;
-    const std::array<glm::vec3, 8> ground{ a, b, apex, a + down, b + down, apex + down, a + back + down,
-                                           b + back + down };
-    const auto push = gapTo(segment, glm::vec3(0)) > 0.0f ? std::nullopt : pushOffPoints(m_collider, ground);
-    if (!push)
+    if (m_start != m_end && crosses(m_start, m_end, triangle))
     {
       return std::nullopt;
     }
 
-    const float depth = glm::length(*push);
-    const glm::vec3 normal = *push / depth;
-    // Just past touching, the closest point of the segment is well defined.
-    glm::vec3 onSegment;
-    separation(segment, *push + normal * 1e-3f, onSegment);
+    std::pair<glm::vec3, glm::vec3> best{ m_start, closestOnTrianglePoint(m_start, triangle) };
+    const auto offer = [&best](const glm::vec3& core, const glm::vec3& on)
+    {
+      if (glm::distance(core, on) < glm::distance(best.first, best.second))
+      {
+        best = { core, on };
+      }
+    };
+    if (m_start != m_end)
+    {
+      offer(m_end, closestOnTrianglePoint(m_end, triangle));
+      for (size_t edge = 0; edge < 3; ++edge)
+      {
+        const auto [core, on] = crossingPoints(m_start, m_end, triangle[edge], triangle[(edge + 1) % 3]);
+        offer(core, on);
+      }
+    }
 
-    return SegmentHit{ 0.0f, -depth, normal, onSegment };
+    const float length = glm::distance(best.first, best.second);
+    if (!(length > touching))
+    {
+      return std::nullopt;
+    }
+
+    return Nearest{ length - m_radius, (best.first - best.second) / length, best.second };
+  }
+
+  std::optional<Nearest> MeshBody::closest(const std::array<glm::vec3, 3>& triangle) const
+  {
+    if (m_round)
+    {
+      return closestRound(triangle);
+    }
+
+    glm::vec3 onTriangle;
+    const glm::vec3 away = separation(triangle, glm::vec3(0), onTriangle);
+    const float length = glm::length(away);
+    if (!(length > touching))
+    {
+      return std::nullopt;
+    }
+
+    return Nearest{ length, away / length, onTriangle };
+  }
+
+  bool MeshBody::isClear(const std::array<glm::vec3, 3>& triangle, const glm::vec3& offset) const
+  {
+    glm::vec3 onTriangle;
+
+    return glm::length(separation(triangle, offset, onTriangle)) > std::max(m_radius - 1e-3f, touching);
+  }
+
+  void MeshBody::findAxes()
+  {
+    const auto type = m_collider.getColliderType();
+    if (m_round)
+    {
+      if (m_start != m_end)
+      {
+        m_edgeDirections.push_back(glm::normalize(m_end - m_start));
+      }
+    }
+    else if (type == ColliderType::cylinderCollider)
+    {
+      const auto cylinder = static_cast<CylinderCollider&>(m_collider).getWorldSupport();
+      m_faceNormals.push_back(cylinder.axis);
+      m_edgeDirections.push_back(cylinder.axis);
+      std::vector<glm::vec3> rim;
+      cylinderFeature(cylinder, cylinder.axis, rim);
+      for (size_t i = 0; i < rim.size() / 2; ++i)
+      {
+        m_edgeDirections.push_back(glm::normalize(rim[i + 1] - rim[i]));
+        m_faceNormals.push_back(glm::normalize(glm::cross(m_edgeDirections.back(), cylinder.axis)));
+      }
+    }
+    else
+    {
+      for (const auto& face : supportFacesOf(m_collider))
+      {
+        m_faceNormals.push_back(face.normal);
+        for (size_t i = 0; i < face.corners.size(); ++i)
+        {
+          addEdgeDirection(face.corners[(i + 1) % face.corners.size()] - face.corners[i]);
+        }
+      }
+    }
+  }
+
+  void MeshBody::addEdgeDirection(const glm::vec3& edge)
+  {
+    const float length = glm::length(edge);
+    if (!(length > 0.0f))
+    {
+      return;
+    }
+
+    const glm::vec3 direction = edge / length;
+    const bool known = std::ranges::any_of(m_edgeDirections, [&direction](const glm::vec3& other)
+    {
+      return std::abs(glm::dot(direction, other)) > 0.9999f;
+    });
+    if (!known)
+    {
+      m_edgeDirections.push_back(direction);
+    }
+  }
+
+  void MeshBody::axes(const std::array<glm::vec3, 3>& triangle, std::vector<glm::vec3>& out)
+  {
+    if (!m_hasAxes)
+    {
+      findAxes();
+      m_hasAxes = true;
+    }
+
+    out.clear();
+    const auto offer = [&out](const glm::vec3& axis)
+    {
+      const float length = glm::length(axis);
+      if (length > 1e-4f)
+      {
+        out.push_back(axis / length);
+        out.push_back(-axis / length);
+      }
+    };
+
+    const glm::vec3 normal = glm::cross(triangle[1] - triangle[0], triangle[2] - triangle[0]);
+    for (const auto& face : m_faceNormals)
+    {
+      offer(face);
+    }
+    for (size_t edge = 0; edge < 3; ++edge)
+    {
+      const glm::vec3 along = glm::normalize(triangle[(edge + 1) % 3] - triangle[edge]);
+      offer(glm::normalize(glm::cross(along, normal)));
+      for (const auto& direction : m_edgeDirections)
+      {
+        offer(glm::cross(along, direction));
+      }
+      if (m_round || m_collider.getColliderType() == ColliderType::cylinderCollider)
+      {
+        // Out from the core to a corner, square to the core.
+        const glm::vec3 core = m_round ? closestPointOnSegment(triangle[edge], m_start, m_end) : m_center;
+        offer(triangle[edge] - core);
+      }
+    }
   }
 }
