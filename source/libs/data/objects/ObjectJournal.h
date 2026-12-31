@@ -22,6 +22,16 @@ namespace objectJournal {
 
   inline constexpr uint64_t capacity = 1u << 16u;
 
+  // Keeps this thread's notes out of the journal while it lives, for writes to an object no manager will ever hold.
+  class Silence {
+  public:
+    Silence();
+    ~Silence();
+
+    Silence(const Silence&) = delete;
+    Silence& operator=(const Silence&) = delete;
+  };
+
   // A null object is ignored. Safe to call from several threads; reading must not overlap a write.
   void note(const Object* object, Topic topic = Topic::space);
 
