@@ -290,6 +290,8 @@ private:
   std::uint64_t m_resetCount = 0;
 
   FrameBudget m_budget;
+  // When advanceLoads was last called; the time since is the frame the budget follows.
+  std::optional<double> m_lastAdvance;
   BackgroundReads<vke::ModelFile> m_modelReads;
   // Every model a read was considered for since the last reset.
   std::unordered_set<uuids::uuid> m_requestedModels;

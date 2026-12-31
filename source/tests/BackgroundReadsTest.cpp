@@ -7,6 +7,7 @@
 
 #include <NewUuid.h>
 
+#include <atomic>
 #include <functional>
 #include <memory>
 #include <stdexcept>
@@ -18,17 +19,17 @@
 namespace {
   class BackgroundReadsTest : public testing::Test {
   protected:
-    // Jobs run when the test says so.
+    // Reader jobs run when the test says so.
     void ask(const uuids::uuid& uuid, const std::string& label, std::function<int()> read)
     {
-      m_reads.request(uuid, label, std::move(read),
+      m_reads.request(uuid, label, std::move(read), m_maxReaders,
                       [this](auto job) { m_jobs.emplace_back(std::move(job)); });
     }
 
     void ask(const uuids::uuid& uuid, const std::string& label, const int file)
     {
       ask(uuid, label, [this, file] {
-        ++m_readCount;
+        m_filesRead.push_back(file);
         return file;
       });
     }
@@ -49,33 +50,53 @@ namespace {
 
     BackgroundReads<int> m_reads;
     std::vector<std::function<void()>> m_jobs;
-    int m_readCount = 0;
+    std::vector<int> m_filesRead;
+    std::size_t m_maxReaders = 1;
     const uuids::uuid m_first = newUuid();
     const uuids::uuid m_second = newUuid();
     const uuids::uuid m_third = newUuid();
   };
 }
 
-TEST_F(BackgroundReadsTest, FinishedReadsAreTakenInTheOrderAskedFor)
+TEST_F(BackgroundReadsTest, FinishedReadsAreTakenInOrderAndAnUnfinishedOneHoldsNoneBack)
 {
-  ask(m_first, "a", 1);
+  m_maxReaders = 2;
+  std::vector<std::string> meanwhile;
+
+  // While the first reader is at a, the second reads b and c.
+  ask(m_first, "a", [this, &meanwhile] {
+    m_jobs[1]();
+    meanwhile = take(1);
+    return 1;
+  });
   ask(m_second, "b", 2);
-  m_jobs[1]();
+  ask(m_third, "c", 3);
   m_jobs[0]();
 
-  EXPECT_EQ(take(), (std::vector<std::string>{ "a", "b" }));
+  EXPECT_EQ(meanwhile, std::vector<std::string>{ "b" });
+  EXPECT_EQ(take(), (std::vector<std::string>{ "a", "c" }));
   EXPECT_EQ(take(), std::vector<std::string>{});
 }
 
-TEST_F(BackgroundReadsTest, AnUnfinishedReadDoesNotHoldBackLaterOnes)
+TEST_F(BackgroundReadsTest, FewReadersReadEverythingInTheOrderAskedFor)
 {
-  ask(m_first, "a", 1);
-  ask(m_second, "b", 2);
-  m_jobs[1]();
+  m_maxReaders = 2;
 
-  EXPECT_EQ(take(), std::vector<std::string>{ "b" });
-  EXPECT_TRUE(m_reads.isPending(m_first));
-  EXPECT_FALSE(m_reads.isPending(m_second));
+  for (int file = 0; file < 5; ++file)
+  {
+    ask(newUuid(), std::to_string(file), file);
+  }
+
+  ASSERT_EQ(m_jobs.size(), 2u);
+  m_jobs[0]();
+  m_jobs[1]();
+  EXPECT_EQ(m_filesRead, (std::vector<int>{ 0, 1, 2, 3, 4 }));
+
+  // Both have ended, so the next request starts one.
+  ask(newUuid(), "5", 5);
+  ASSERT_EQ(m_jobs.size(), 3u);
+  m_jobs[2]();
+  EXPECT_EQ(m_filesRead.back(), 5);
 }
 
 TEST_F(BackgroundReadsTest, StopsWhenTheBudgetIsSpentAndGoesOnLater)
@@ -83,7 +104,6 @@ TEST_F(BackgroundReadsTest, StopsWhenTheBudgetIsSpentAndGoesOnLater)
   ask(m_first, "a", 1);
   ask(m_second, "b", 2);
   m_jobs[0]();
-  m_jobs[1]();
 
   EXPECT_EQ(take(1), std::vector<std::string>{ "a" });
   EXPECT_TRUE(m_reads.isPending(m_second));
@@ -113,21 +133,43 @@ TEST_F(BackgroundReadsTest, AFailedReadThrowsItsReasonOnce)
   EXPECT_EQ(reasons, std::vector<std::string>{ "no such file" });
 }
 
-TEST_F(BackgroundReadsTest, ACancelledReadIsNeverRead)
+TEST_F(BackgroundReadsTest, ACancelledReadIsNeverReadAndTheNextLoadIsRead)
 {
   ask(m_first, "a", 1);
   m_reads.cancel();
   m_jobs[0]();
 
-  EXPECT_EQ(m_readCount, 0);
+  EXPECT_TRUE(m_filesRead.empty());
   EXPECT_FALSE(m_reads.isPending(m_first));
   EXPECT_EQ(m_reads.total(), 0u);
 
   // Asked again, it is read.
   ask(m_first, "a", 1);
+  ASSERT_EQ(m_jobs.size(), 2u);
   m_jobs[1]();
 
-  EXPECT_EQ(m_readCount, 1);
+  EXPECT_EQ(take(), std::vector<std::string>{ "a" });
+}
+
+TEST_F(BackgroundReadsTest, AReaderBusyAtACancelReadsTheNextLoad)
+{
+  ask(m_first, "a", [this] {
+    m_reads.cancel();
+    ask(m_third, "c", 3);
+    return 1;
+  });
+  ask(m_second, "b", 2);
+  m_jobs[0]();
+
+  EXPECT_EQ(m_jobs.size(), 1u);
+  EXPECT_EQ(m_filesRead, std::vector<int>{ 3 });
+  EXPECT_EQ(take(), std::vector<std::string>{ "c" });
+}
+
+TEST_F(BackgroundReadsTest, AJobThatRunsAtOnceReadsBeforeTheRequestReturns)
+{
+  m_reads.request(m_first, "a", [] { return 1; }, 1, [](auto job) { job(); });
+
   EXPECT_EQ(take(), std::vector<std::string>{ "a" });
 }
 
@@ -138,7 +180,7 @@ TEST_F(BackgroundReadsTest, AJobMayOutliveTheReads)
 
   {
     BackgroundReads<int> gone;
-    gone.request(m_first, "a", [&reads] { return ++reads; },
+    gone.request(m_first, "a", [&reads] { return ++reads; }, 1,
                  [&jobs](auto job) { jobs.emplace_back(std::move(job)); });
   }
 
@@ -156,11 +198,10 @@ TEST_F(BackgroundReadsTest, CountsTheCurrentLoadAndStartsOverOnceItIsDone)
   EXPECT_EQ(m_reads.total(), 2u);
 
   m_jobs[0]();
-  take();
+  take(1);
   EXPECT_EQ(m_reads.ready(), 1u);
   EXPECT_EQ(m_reads.total(), 2u);
 
-  m_jobs[1]();
   take();
   EXPECT_EQ(m_reads.ready(), 2u);
   EXPECT_EQ(m_reads.total(), 2u);
@@ -191,7 +232,6 @@ TEST_F(BackgroundReadsTest, TakenIntoSharedLoadsAModelIsNotLoadedTwiceAndAFailur
   // Loaded directly while its read is pending.
   const auto direct = loads.get("a", [] { return std::make_shared<int>(5); });
   m_jobs[0]();
-  m_jobs[1]();
 
   int uploads = 0;
   m_reads.takeFinished([] { return false; },
@@ -212,23 +252,39 @@ TEST_F(BackgroundReadsTest, TakenIntoSharedLoadsAModelIsNotLoadedTwiceAndAFailur
   EXPECT_EQ(sink->snapshot().size(), 1u);
 }
 
-TEST_F(BackgroundReadsTest, TakesWhatOtherThreadsRead)
+TEST_F(BackgroundReadsTest, WithRealThreadsEveryRequestIsReadOnceByAtMostTheReadersAllowed)
 {
+  constexpr int count = 2000;
+  constexpr int maxReaders = 4;
+  std::vector<std::atomic<int>> timesRead(count);
+  std::atomic<int> reading{ 0 };
+  std::atomic<int> mostReading{ 0 };
   std::vector<std::thread> threads;
-
-  for (int file = 0; file < 16; ++file)
-  {
-    m_reads.request(newUuid(), std::to_string(file), [file] { return file; },
-                    [&threads](auto job) { threads.emplace_back(std::move(job)); });
-  }
 
   int sum = 0;
   const auto add = [&sum](const uuids::uuid&, const std::string&, const auto& load) { sum += load(); };
 
-  while (m_reads.ready() < m_reads.total())
+  for (int file = 0; file < count; ++file)
   {
-    m_reads.takeFinished([] { return false; }, add);
-    std::this_thread::yield();
+    m_reads.request(newUuid(), std::to_string(file), [&timesRead, &reading, &mostReading, file] {
+      const int now = ++reading;
+      int most = mostReading.load();
+
+      while (now > most && !mostReading.compare_exchange_weak(most, now))
+      {
+      }
+
+      ++timesRead[file];
+      --reading;
+      return file;
+    }, maxReaders, [&threads](auto job) { threads.emplace_back(std::move(job)); });
+
+    // Lets the readers run dry now and then, so requests meet readers that are ending.
+    if (file % 7 == 0)
+    {
+      std::this_thread::yield();
+      m_reads.takeFinished([] { return false; }, add);
+    }
   }
 
   for (auto& thread : threads)
@@ -236,5 +292,14 @@ TEST_F(BackgroundReadsTest, TakesWhatOtherThreadsRead)
     thread.join();
   }
 
-  EXPECT_EQ(sum, 120);
+  m_reads.takeFinished([] { return false; }, add);
+
+  EXPECT_EQ(m_reads.ready(), m_reads.total());
+  EXPECT_EQ(sum, count * (count - 1) / 2);
+  EXPECT_LE(mostReading.load(), maxReaders);
+
+  for (const auto& times : timesRead)
+  {
+    EXPECT_EQ(times.load(), 1);
+  }
 }

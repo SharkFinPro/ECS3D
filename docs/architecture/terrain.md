@@ -736,7 +736,9 @@ the store when the op is sent:
 | `loadingRadius` | 64 m (320 units) | `render/SceneLoading.h` |
 | `loadingTimeLimitSeconds` | 15 s | `render/SceneLoading.h` |
 | `playerCameraGraceSeconds` | 1 s | `render/SceneLoading.h` |
-| `frameLoadBudgetSeconds` | 8 ms | `render/GpuAssetCache.cpp` |
+| `loadingFrameSeconds` | 30 ms | `render/FrameBudget.h` |
+| `minLoadBudgetSeconds`, `maxLoadBudgetSeconds` | 4 ms, 25 ms | `render/FrameBudget.h` |
+| `firstLoadBudgetSeconds` | 8 ms | `render/GpuAssetCache.cpp` |
 | `maxRestoreChunks` / `maxRestoreBytes` | 16384 / 16 MiB | `TerrainMaterialRemap.h` |
 | `maxSetChunksMessageBytes` | 32 MiB | `edits/TerrainSetChunks.h` |
 | `maxPinnedBytes` | 512 MiB | `edits/EditHistory.h` |

@@ -239,8 +239,10 @@ object only in the second pass, as an entry before them may rebuild it.
 
 A scene's models and textures load over several frames. Before resolving, `GpuAssetCache::advanceLoads` has the job
 pool read the files of new models (`ModelPreload.h` picks them, `BackgroundReads.h` holds them; a job never touches
-the cache or the renderer) and uploads those already read. Uploads, texture loads, render object creation and terrain
-palettes charge `FrameBudget.h`; once a frame has spent it, or while a model is still being read, `getRenderObject`
+the cache or the renderer) and uploads those already read. Half the pool's workers at most read at once, at priority
+0: ahead of a terrain's first build, behind the frame's own parallel loops. Uploads, texture loads, render object
+creation and terrain palettes charge `FrameBudget.h`, whose time per frame is what the last one left of 30 ms without
+its loading (4 to 25 ms); once a frame has spent it, or while a model is still being read, `getRenderObject`
 returns the owner's previous render object or none and a terrain keeps its palette. `loadStatus` reports this
 (`AssetLoadStatus.h`) to the client's loading screen. `getModel` and `getTexture` still load at once for their other
 callers.

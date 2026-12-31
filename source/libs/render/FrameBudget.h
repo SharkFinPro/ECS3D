@@ -1,8 +1,21 @@
 #ifndef FRAMEBUDGET_H
 #define FRAMEBUDGET_H
 
+#include <algorithm>
 #include <functional>
 #include <utility>
+
+// The frame time loading aims for, and the bounds of its share: it moves on in a slow frame too, and a frame with
+// time to spare still draws the loading screen.
+inline constexpr double loadingFrameSeconds = 0.030;
+inline constexpr double minLoadBudgetSeconds = 0.004;
+inline constexpr double maxLoadBudgetSeconds = 0.025;
+
+// The next frame's load time: what the last frame left of loadingFrameSeconds without its loading.
+[[nodiscard]] inline double loadBudgetSeconds(const double frameSeconds, const double usedSeconds)
+{
+  return std::clamp(loadingFrameSeconds - (frameSeconds - usedSeconds), minLoadBudgetSeconds, maxLoadBudgetSeconds);
+}
 
 // The time one frame may spend on work that can wait. Nothing is spent right after beginFrame, so every frame gets
 // at least one piece done. A run inside another would count twice, so none may be nested.
@@ -13,14 +26,21 @@ public:
     : m_seconds(seconds), m_clock(std::move(clock))
   {}
 
-  void beginFrame()
+  void beginFrame(const double seconds)
   {
+    m_seconds = seconds;
     m_used = 0.0;
   }
 
   [[nodiscard]] bool spent() const
   {
     return m_used >= m_seconds;
+  }
+
+  // The time of the runs since beginFrame.
+  [[nodiscard]] double used() const
+  {
+    return m_used;
   }
 
   // Returns what work returns, and counts its time also when it throws.

@@ -34,11 +34,11 @@
 #include <vector>
 
 namespace {
-  // Half of a 60 Hz frame, so a scene that is loading still draws.
-  constexpr double frameLoadBudgetSeconds = 0.008;
+  // Until a frame has been measured.
+  constexpr double firstLoadBudgetSeconds = 0.008;
 
-  // Above the engine's level-of-detail builder and streamers, below what the frame itself asks of the pool.
-  constexpr int modelReadPriority = std::numeric_limits<int>::min() + 2;
+  // Ahead of a terrain's first build, which is below 0, and behind the frame's own parallel loops.
+  constexpr int modelReadPriority = 0;
 
   double steadySeconds()
   {
@@ -60,7 +60,7 @@ namespace {
 
 GpuAssetCache::GpuAssetCache(std::shared_ptr<vke::VulkanEngine> renderer, const AssetRegistry* assetRegistry)
   : m_renderer(std::move(renderer)), m_assetRegistry(assetRegistry),
-    m_budget(frameLoadBudgetSeconds, steadySeconds)
+    m_budget(firstLoadBudgetSeconds, steadySeconds)
 {
   // Both apps build their cache once from the renderer, and RenderSystem::requestPick is the only pick path.
   m_renderer->getRenderingManager()->getRenderer3D()->getMousePicker()->setPickMode(vke::PickMode::onRequest);
@@ -127,6 +127,8 @@ void GpuAssetCache::requestModelReads(const std::span<const uuids::uuid> modelUU
   }
 
   const auto pool = m_renderer->getAssetManager()->getJobPool();
+  // Half the workers, as the engine's level-of-detail builder takes, so the frame keeps the rest.
+  const std::size_t maxReaders = pool ? std::max(pool->workerCount() / 2, 1u) : 1;
 
   for (const auto& model : picked)
   {
@@ -143,6 +145,7 @@ void GpuAssetCache::requestModelReads(const std::span<const uuids::uuid> modelUU
       [root = m_projectRoot, path = model.recordPath] {
         return vke::AssetManager::readModelFile(assetFilePath(root, path).c_str());
       },
+      maxReaders,
       [&pool](auto job) {
         if (pool)
         {
@@ -158,7 +161,10 @@ void GpuAssetCache::requestModelReads(const std::span<const uuids::uuid> modelUU
 
 void GpuAssetCache::advanceLoads(const std::span<const uuids::uuid> modelUUIDs)
 {
-  m_budget.beginFrame();
+  const double now = steadySeconds();
+  m_budget.beginFrame(m_lastAdvance ? loadBudgetSeconds(now - *m_lastAdvance, m_budget.used())
+                                    : firstLoadBudgetSeconds);
+  m_lastAdvance = now;
   m_loadsDeferred = false;
 
   requestModelReads(modelUUIDs);

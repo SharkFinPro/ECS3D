@@ -19,7 +19,7 @@ namespace {
 
 TEST_F(FrameBudgetTest, IsSpentOnceTheRunsOfAFrameHaveUsedItsTime)
 {
-  m_budget.beginFrame();
+  m_budget.beginFrame(1.0);
   EXPECT_FALSE(m_budget.spent());
 
   spend(0.75);
@@ -48,12 +48,24 @@ TEST_F(FrameBudgetTest, CountsWorkThatThrows)
   EXPECT_TRUE(m_budget.spent());
 }
 
-TEST_F(FrameBudgetTest, ANewFrameStartsOver)
+TEST_F(FrameBudgetTest, ANewFrameStartsOverWithItsOwnTime)
 {
   spend(2.0);
   ASSERT_TRUE(m_budget.spent());
+  EXPECT_DOUBLE_EQ(m_budget.used(), 2.0);
 
-  m_budget.beginFrame();
+  m_budget.beginFrame(3.0);
+  EXPECT_DOUBLE_EQ(m_budget.used(), 0.0);
 
+  spend(2.0);
   EXPECT_FALSE(m_budget.spent());
+}
+
+TEST(LoadBudgetTest, FillsWhatTheLastFrameLeftWithoutItsLoadingWithinBounds)
+{
+  // 18 ms of which 8 were loading.
+  EXPECT_NEAR(loadBudgetSeconds(0.018, 0.008), 0.020, 1e-9);
+  // A slow frame still loads some, a fast one not without end.
+  EXPECT_DOUBLE_EQ(loadBudgetSeconds(0.100, 0.008), minLoadBudgetSeconds);
+  EXPECT_DOUBLE_EQ(loadBudgetSeconds(0.002, 0.0), maxLoadBudgetSeconds);
 }
