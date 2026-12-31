@@ -152,6 +152,9 @@ namespace {
       { "Cylinder", { { "rotation", offset }, { "height", 0.7 } } },
       { "ConvexMesh", { { "scale", { 0.1, 0.7, 0.3 } }, { "sourceModel", uuid } } },
       { "Terrain", { { "terrainUUID", uuid }, { "openSides", 3 } } },
+      // One triangle: (0,0,0), (1,0,0), (0,1,0).
+      { "StaticMesh", { { "vertexCount", 3 }, { "triangleCount", 1 },
+                        { "mesh", "AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAAAAAAEAAAACAAAA" } } },
       { "Script", { { "className", "A" }, { "fields", { { "x", 0.1 } } } } },
       { "PlayerController", { { "playerSlot", 2 } } },
       { "Camera", { { "direction", offset }, { "nearPlane", 5.0 }, { "farPlane", 1.0 } } },

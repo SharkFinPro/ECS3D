@@ -15,9 +15,15 @@
 
 // Which colliders can meet at all, shared by the contact sweep and the test of an unswept move.
 namespace collisions {
-  // A terrain with collision off or no volume to collide with takes part in no pair.
+  // A terrain with collision off or no volume to collide with takes part in no pair. A static mesh has no contact
+  // generation, so it takes part in none either.
   [[nodiscard]] inline bool isInert(const Collider& collider)
   {
+    if (collider.getColliderType() == ColliderType::staticMeshCollider)
+    {
+      return true;
+    }
+
     if (!collider.isTerrain())
     {
       return false;
